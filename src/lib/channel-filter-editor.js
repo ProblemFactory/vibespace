@@ -44,6 +44,7 @@ import * as chanCaps from '../channel-caps.js';
 import { routeErrorText, wakeWhyText, principalKindText, groupTitle, principalText, accessAuthorityText, watcherHowText, grainSummaryText, clampNoteText, notifySentence, notifyAnswers, watcherOfAnswers } from './channel-words.js';
 // the ONE principal picker (search + list, keyed, recent picks) — never a <select> of the whole roster
 import { principalPicker, rosterFromApp } from './principal-picker.js';
+import { goneGroupWords, archivedNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, principalOfRow, exceptRemoved } from './principal-picker-model.js';   // lane grants-unify: «除了» — a stored row drawn, a pick written
 /** lane held-except-doors: a grant-model principal's key (what a Save that takes an exception away names — `removeExcept`). */
 const pkOfPrincipal = (p) => (p.kind === 'group' ? `group:${p.id}` : p.kind === 'conversation' ? `conversation:${p.key}` : 'everyone');
@@ -145,7 +146,9 @@ function principalChoices(app, stored = []) {
     if (!cid || out.some((w) => w.kind === 'agent' && w.id === cid)) continue;
     out.push({ value: `agent:${cid}`, label: t('Agent · {name}', { name: s.name || cid }), kind: 'agent', id: cid, name: s.name || null });
   }
-  for (const g of groups) if (g && g.id) out.push({ value: `group:${g.id}`, label: t('Group · {name}', { name: groupTitle(g) }), kind: 'group', id: g.id, name: groupTitle(g) || null });
+  // row B-96a4: an archived group is a choice only where it is stored already (it gives nothing), and says that it is archived
+  const held = new Set(stored.filter((r) => r && r.principal && r.principal.kind === 'group').map((r) => r.principal.id));
+  for (const g of groups) if (g && g.id && (!g.archived || held.has(g.id))) out.push({ value: `group:${g.id}`, label: t('Group · {name}', { name: g.archived ? archivedNamed(groupTitle(g)) : groupTitle(g) }), kind: 'group', id: g.id, name: groupTitle(g) || null, ...(g.archived ? { archived: true } : {}) });
   for (const r of stored) {
     const p = r && r.principal;
     if (!p || p.kind === 'everyone' || out.some((w) => w.kind === p.kind && w.id === p.id)) continue;
@@ -353,13 +356,13 @@ export function grantAccessBody(app, st, body, { close, target, notify = true, r
   const pickRows = () => {
     const live = rosterFromApp(app);
     const have = new Set(live.map((r) => r.key));
-    for (const c of principalChoices(app, st.access)) if (c.kind !== 'everyone' && !have.has(c.value)) live.unshift({ key: c.value, kind: c.kind === 'group' ? 'group' : 'agent', id: c.id, name: c.name || c.id, hint: t('not live now'), groupIds: [], groupNames: [] });
+    for (const c of principalChoices(app, st.access)) if (c.kind !== 'everyone' && !have.has(c.value)) live.unshift({ key: c.value, kind: c.kind === 'group' ? 'group' : 'agent', id: c.id, name: c.archived ? archivedNamed(c.name || c.id) : c.name || c.id, hint: c.archived ? '' : t('not live now'), groupIds: [], groupNames: [] });
     return live;
   };
   body.appendChild(fieldLabel(t('Access')));
   // «除了» (lane grants-unify): with a Task Group or All agents picked, the folded exception row leaves members OUT of
   // this grain's access (they read nothing here through that row — their own row elsewhere still counts)
-  const exPick = rowToPick({ to: [], except: st.except || [] }, pickRows(), { everyoneKey: EVERYONE_KEY, notRunning: t('not live now'), deletedGroup: t('a deleted Task Group') });
+  const exPick = rowToPick({ to: [], except: st.except || [] }, pickRows(), { everyoneKey: EVERYONE_KEY, notRunning: t('not live now'), ...goneGroupWords(app) });
   picker = principalPicker({
     items: pickRows, app, multi: true, selected: rows.map((r) => r.key), autofocus: true,
     except: { selected: exPick.except, extra: exPick.extra }, only: { keys: [...onlyWas] },   // the chain's cure (C): the «仅本组» switch
@@ -1130,7 +1133,7 @@ export async function showNotifyDialog(app, target) {
   // «除了» (lane grants-unify): with a Task Group or All agents notified, ONE folded exception row leaves members OUT of
   // this grain's notifications — never woken (never billed) through that row; THE picker's own row over the notified
   // principals (its main list hidden — the rows above pick them)
-  const exPick = rowToPick({ to: [], except: st.watchExcept || [] }, rosterFromApp(app), { everyoneKey: EVERYONE_KEY, notRunning: t('not live now'), deletedGroup: t('a deleted Task Group') });
+  const exPick = rowToPick({ to: [], except: st.watchExcept || [] }, rosterFromApp(app), { everyoneKey: EVERYONE_KEY, notRunning: t('not live now'), ...goneGroupWords(app) });
   const exPicker = principalPicker({ items: () => rosterFromApp(app), app, multi: true, selected: [], cls: 'pp-except-only', label: t('Who gets woken?'), everyone: { key: EVERYONE_KEY },
     except: { selected: exPick.except, extra: exPick.extra }, onChange: () => syncUnexcept() });
   exPicker.el.classList.add('chan-watch-except');

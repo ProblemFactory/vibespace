@@ -14,6 +14,8 @@ export const reachWord = (kind) => (kind === 'instance' ? t('The whole VibeSpace
 /** A kind's help (its title): what the key may then do; 整个 VibeSpace says it plainly — including the owner's own conversations. */
 export const reachTitle = (kind, groupsText = '') => (kind === 'instance' ? t('This key may act on every conversation here, including yours')
   : kind === 'groups' ? t('Rename, end or archive the conversations of: {groups}', { groups: groupsText }) : t('Rename, end or archive only the conversations it opens with this key (and itself)'));
+/** The Task Groups a first-use card names, as its title says them: the ids, and how many more there are (the engine names four; its last piece is «+n») */
+export const askedGroupsText = (groups) => groups.map((g) => { const m = /^\+(\d+)$/.exec(g); return m ? t('+{n} more', { n: m[1] }) : g; }).join(', ');
 /** A stored reach (a grant row's) → its kind, for the chip. */
 export const kindOf = (reach) => reachKind(reach);
 /** The Task Group ids a stored reach names (none unless it is a groups reach). */

@@ -22,8 +22,8 @@ export function heldRefusalText(code) {
   // r5789 (2): the raw-API body's two refusals, by their codes (the hotfix: a body is its proposal's own file)
   if (code === 'api_body_unread') return t('The request\'s body could not be read from storage right now — nothing ran; the card still waits: approve it again once the storage answers');
   if (code === 'api_body_not_kept') return t('The body could not be kept on disk (the storage did not write it) — nothing was filed; press it again');
-  if (code === 'groups_unreadable') return t('Task Groups cannot be read right now, and this access comes through a Task Group — nothing ran; the card stays. Decide it again once they read.');
-  if (code === 'groups_unknown_filed') return t('This was filed while Task Groups could not be read, and this access comes through a Task Group — nothing ran. Reject it and let the agent ask again.');
+  if (code === 'groups_unreadable') return t('Task Groups cannot be read right now, and this access depends on one — nothing ran; the card stays. Decide it again once they read.');
+  if (code === 'groups_unknown_filed') return t('This was filed while Task Groups could not be read, and this access depends on one — nothing ran. Reject it and let the agent ask again.');
   return null;
 }
 /** Approve / Reject / 重新提交 — the same route from every surface; Approve and Resubmit name the frozen digest they were

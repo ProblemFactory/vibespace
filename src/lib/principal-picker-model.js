@@ -302,7 +302,7 @@ export function principalOfEntry(p) {
  * what a door names a removal by and sends a kept entry as (never re-resolved: the machine dialog named it
  * `conversation:<cid>` and every Save was refused except_unnamed).
  */
-export function rowToPick(row, rows, { everyoneKey = 'everyone:*', notRunning = '', deletedGroup = '' } = {}) {
+export function rowToPick(row, rows, { everyoneKey = 'everyone:*', notRunning = '', deletedGroup = '', archivedGroup = null } = {}) {   // row B-96a4: archivedGroup(id) → the name an ARCHIVED group is drawn by, null = the caller knows none of that id
   const list = (Array.isArray(rows) ? rows : []).filter((r) => r && r.key != null);
   const extra = [];
   const storedKey = {};
@@ -321,7 +321,8 @@ export function rowToPick(row, rows, { everyoneKey = 'everyone:*', notRunning = 
       const hit = list.find((r) => r.kind === 'group' && String(r.id) === String(p.id));
       if (hit) return String(hit.key);
       const k = `group:${p.id}`;
-      if (!extra.some((x) => x.key === k)) extra.push({ key: k, kind: 'group', id: String(p.id), name: p.name || String(p.id), hint: deletedGroup, groupIds: [], groupNames: [] });
+      const kept = typeof archivedGroup === 'function' ? archivedGroup(String(p.id)) : null;
+      if (!extra.some((x) => x.key === k)) extra.push({ key: k, kind: 'group', id: String(p.id), name: kept || p.name || String(p.id), hint: kept ? '' : deletedGroup, groupIds: [], groupNames: [] });
       return k;
     }
     if (p.kind === 'conversation') {

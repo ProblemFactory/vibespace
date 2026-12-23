@@ -8,6 +8,7 @@
 // 添加 → 「网站登录…」: the owner's own login (the site's address, the user name, the password, an optional paired two-step entry).
 import { notSignIn } from './person-input.js'; // B-b589 (c): the chrome's own boxes that are no sign-in wear the «not a sign-in» marks
 import { t } from './i18n.js';
+import { subjectsNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { fetchJson, showToast, createModalShell } from './utils.js';
 import { showTotpAddDialog } from './vault-totp-row.js';   // lane vault-2fa-pick: the add dialog's «Two-step code…» door (an empty vault's list offers it)
 import { otpField } from './vault-otp-field.js';   // lane vault-2fa-pick: the two-step field's OWN list (never the browser's native one)
@@ -28,7 +29,7 @@ export async function loadLogins() {
 function principalName(e, data) {
   const k = keyOfEntry(e);
   if (k === 'everyone') return t('Everyone');
-  const all = [...((data && data.subjects && data.subjects.sessions) || []), ...((data && data.subjects && data.subjects.groups) || [])];
+  const all = subjectsNamed(data && data.subjects);
   const hit = all.find((s) => keyOfSubject(s.subject) === k);
   return hit ? hit.name : e.name || (e.kind === 'group' ? `${t('Task group')} ${e.id}` : String(e.key || ''));
 }

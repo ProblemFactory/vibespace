@@ -723,6 +723,10 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     const mine = by.kind === 'agent' && by.actorId && keyId && by.actorId === keyId;
     return { ...r, ended: { ...r.ended, by: mine ? { kind: 'agent', actorId: by.actorId, name: by.name ? beltRow({ name: by.name }).name : null, ...(by.forced ? { forced: true } : {}) } : { kind: by.kind === 'agent' ? 'agent' : 'person' } } };
   };
+  // row B-96a4: a list of groups may hold marks (an archived group that only leaves out); the verdict takes them, an answer never shows one
+  // and no word a caller types is ever one (required here: a suite's scratch copy of this file carries no sibling)
+  const livingOf = (list) => require('../grant-model.js').livingOf(list);
+  const shownRow = (r) => (Array.isArray(r.groups) ? { ...r, groups: livingOf(r.groups) } : r);
   const groupsOfLive = (s, id) => { try { return groupsOf(s, id) || []; } catch { return null; } };   // the chain's cure (the U3d should): null = could not be read (unreadable, never «no groups»)
   // lane lg-group-parents U3d: the ONE reader's ancestors; a read that throws (or answers no list) is null = UNREADABLE (its read, 2);
   // restack 416 (r311 (b)): the ancestors of no group are none — groups with NO reader wired are unknown (a forgotten wiring fails closed)
@@ -748,7 +752,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       // --task: the Task Group is one the CALLER belongs to — conversations.bind's own rule (lane open-task-binds: the open now
       // writes the same membership a bind does, so it asks what a bind asks)
       if (spec.taskId) { const held = O().tasksUnread ? O().tasksUnread('opening a conversation in a Task Group') : null; if (held) return { ok: false, code: 'TASK_GROUPS_UNREAD', why: held }; }   // THE STORE HELD UNREAD (lane bl-windows): by its name, never «not in that Task Group»
-      if (spec.taskId && !(caller.groups || []).includes(spec.taskId)) return { ok: false, code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group' };   // B-3190 follow-up r2: its own cause on the For-you card (no grant cures it)
+      if (spec.taskId && !livingOf(caller.groups).includes(spec.taskId)) return { ok: false, code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group' };   // B-3190 follow-up r2: its own cause on the For-you card (no grant cures it)
       const birthBy = spec.taskId ? { name: caller.name || caller.sessionKey || caller.conversationId, key: keyId, session: caller.sessionKey || null } : null;
       const r = await O().openConversation(spec, byOf(caller, keyId), { birthBy });
       if (!r || !r.ok) return r;
@@ -784,7 +788,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const { caller, keyId } = ctx;
       { const held = O().tasksUnread ? O().tasksUnread('adding a conversation to a Task Group') : null; if (held) return { ok: false, code: 'TASK_GROUPS_UNREAD', why: held }; }   // THE STORE HELD UNREAD: by its name, never «not granted»
       // the Task Group is one the CALLER belongs to (a key granted to a group is used by that group's own conversations)
-      if (!(caller.groups || []).includes(args.task)) return { ok: false, code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group' };
+      if (!livingOf(caller.groups).includes(args.task)) return { ok: false, code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group' };
       try {
         O().bindConversation({ webuiId: t.id }, args.task, byOf(caller, keyId), { note: boundNote(idOf(t.s) || t.id, { name: caller.name || caller.sessionKey || caller.conversationId, key: keyId }), noteSession: caller.sessionKey || null });
         // the deferred-save census: «bound» is said once task-groups.json holds it (bounded, as every Task Group act's answer); not yet ⇒
@@ -870,7 +874,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
         if (self || (v && v.ok)) rows.push(self ? { ...r, self: true } : beltRow(r)); else beyond++;
         if (!self && v && v.code === 'groups_unreadable') heldOut++;   // a held refusal is SAID in the answer (beyondWhy), never a silent «beyond reach»
       }
-      for (let i = 0; i < rows.length; i++) rows[i] = endedByFor(rows[i], ctx.keyId);   // who ended it, toward an agent (lane end-obeys-verdict: must 5)
+      for (let i = 0; i < rows.length; i++) rows[i] = shownRow(endedByFor(rows[i], ctx.keyId));   // who ended it, toward an agent (lane end-obeys-verdict: must 5)
       const keys = new Set(rows.map((r) => r.key || (r.id ? `webui:${r.id}` : null)).filter(Boolean));   // a waiting fork holds a browser by its live name
       // a browser's name passes the same belt (a profile's label may be another conversation's words — lane browsers-stop)
       const browsers = Array.isArray(snap.browsers) ? snap.browsers.filter((b) => !Array.isArray(b.holders) || !b.holders.length || b.holders.some((k) => keys.has(k))).map((b) => (b && b.name ? { ...b, name: beltRow({ name: b.name }).name } : b)) : null;

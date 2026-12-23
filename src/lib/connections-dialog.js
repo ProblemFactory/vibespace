@@ -22,6 +22,7 @@ import { fetchJson, showToast, createModalShell, getStateSync, showConfirmDialog
 import { btn, el, icon } from './channel-chrome.js';
 import { stampAt } from './page-time.js';   // the ONE formatter of a time a person reads
 import { principalPicker, rosterFromApp } from './principal-picker.js';
+import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, pickToRow, exceptRemoved } from './principal-picker-model.js';
 import { enterSubmits } from './chat-enter-keys.js';
 import { recordState, rowRecord, whoState, grantRefusalKind, lastWakeWords } from './connections-dialog-model.js';   // r10989: the reads' three states, the grant's own refusal words   // Enter that an input method does not own (test-enter-census)
@@ -31,7 +32,7 @@ const at = (ms) => (Number.isFinite(ms) ? stampAt(ms, { words: true }) : '');
 const EVERYONE_KEY = 'everyone:*';
 const grantKey = (id) => `connection\u0000${id}`;   // the grants mirror's key (src/grant-model.js rowKey)
 const words = (s) => String(s == null ? '' : s).trim().split(/[\s,]+/).filter(Boolean);
-const pickWords = () => ({ everyoneKey: EVERYONE_KEY, notRunning: t('not running now'), deletedGroup: t('a deleted Task Group') });
+const pickWords = (app) => ({ everyoneKey: EVERYONE_KEY, notRunning: t('not running now'), ...goneGroupWords(app) });
 /** a picker key → the principal key a stored entry carries (what `removeExcept` names) */
 const principalKeyOf = (k, drawn) => (drawn && drawn.storedKey && drawn.storedKey[k]) || (/^agent:/.test(k) ? 'conversation:' + k.slice(6) : k === EVERYONE_KEY ? 'everyone' : k);
 
@@ -87,7 +88,7 @@ const heldWords = (h) => t('{name} — held back since {when}: its value reads a
 /** «Who may use it» in words, from the grants mirror's row: nobody said, never an empty picker read as a state */
 function whoSentence(stored, app) {
   if (!stored || !Array.isArray(stored.to) || !stored.to.length) return t('No conversation may use it yet.');
-  const drawn = rowToPick(stored, rosterFromApp(app), pickWords());
+  const drawn = rowToPick(stored, rosterFromApp(app), pickWords(app));
   const rows = [...rosterFromApp(app), ...(drawn.extra || [])];
   const nameOf = (k) => (k === EVERYONE_KEY ? t('All agents') : ((rows.find((x) => String(x.key) === String(k)) || {}).name || k));
   const who = drawn.selected.map(nameOf).join(', ');
@@ -97,7 +98,7 @@ function whoSentence(stored, app) {
 /** WHO MAY USE IT — THE principal picker for ONE connection (its All row, its 除了); one save through the grants store's one writer */
 function whoDialog(app, row, stored, done) {
   const roster = rosterFromApp(app);
-  const drawn = rowToPick(stored, roster, pickWords());
+  const drawn = rowToPick(stored, roster, pickWords(app));
   const extra = drawn.extra || [];
   const held = drawn.except;
   let picker = null, start = null, open = true;   // open: r11052 T3 — a refusal is said in this dialog's own line while it stands

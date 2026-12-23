@@ -136,30 +136,54 @@ function resolveRows(rows, { home = '/', kindOf = () => 'missing' } = {}) {
   return out;
 }
 
-/** 主开发 r14862, unit two's follow: EVERY folder a RELATIVE row could resolve to, whatever the facts not read yet answer — a
- *  superset of resolveRows' candidates read from the rows and home alone (no kind asked): each base is home, every rooted row
- *  (the group's first folder is one of them) and every folder an earlier path row could leave behind (its folder, or its parent
- *  when it is a file; an earlier relative row by its own candidates), joined with the row's relative part. For a row still
- *  «reading» resolveRows keeps only the candidate in flight (and membership's under-include drops even that), so a door that
- *  must say whether such a row COULD hold a conversation asks this. → { [row index]: string[] } for every relative path row
- *  (or only those `wanted` names). */
-function relativeCandidates(rows, { home = '/' } = {}, wanted = null) {
+/** 主开发 r14862, unit two's follow; row B-96a4: the folders a RELATIVE row could resolve to, whatever the facts not read yet answer, THAT HOLD
+ *  one of `near` (the folders of who asks) — a superset of resolveRows' candidates read from the rows and home alone (no kind asked): each
+ *  base is home, every rooted row (the group's first folder is one of them) and every folder an earlier path row could leave behind
+ *  (its folder, or its parent when it is a file; an earlier relative row by its own candidates), joined with the row's relative part.
+ *  For a row still «reading» resolveRows keeps only the candidate in flight (and membership's under-include drops even that), so a
+ *  door that must say whether such a row COULD hold a conversation asks this. → { [row index]: string[] } for every relative path
+ *  row (or only those `wanted` names).
+ *  NEVER BY LISTING THEM: each relative row can double the folders of the rows before it, so a table of twenty could mean a million. It goes from
+ *  the asked folder BACK (holdersOf): a table costs its rows times the parts of that folder times the parts its rows can take away. */
+function relativeCandidates(rows, { home = '/', near } = {}, wanted = null) {
   const H = trimSlash(home || '/');
   const rooted = (p) => (p === '~' ? H : p.startsWith('~/') ? normAbs(joinPath(H, p.slice(2))) : normAbs(p));
-  const list = Array.isArray(rows) ? rows : [];
-  const firsts = list.filter((r) => r && !r.ref && typeof r.path === 'string' && isRooted(r.path) && !isRemote(r.path)).map((r) => rooted(r.path));
-  const could = [], out = {};
-  list.forEach((r, i) => {
-    could[i] = [];
-    if (!r || r.ref || typeof r.path !== 'string' || !r.path || isRemote(r.path)) return;
-    if (isRooted(r.path)) { const a = rooted(r.path); could[i] = [a, parentOf(a)]; return; }
-    const bases = new Set([H, ...firsts]);
-    for (let k = 0; k < i; k++) for (const f of could[k]) bases.add(f);
-    const cands = [...new Set([...bases].map((b) => normAbs(joinPath(b, r.path))))];
-    could[i] = [...new Set(cands.flatMap((c) => [c, parentOf(c)]))];
-    if (!Array.isArray(wanted) || wanted.includes(i)) out[i] = cands;
+  const steps = (Array.isArray(rows) ? rows : []).map((r) => {
+    if (!r || r.ref || typeof r.path !== 'string' || !r.path || isRemote(r.path)) return null;
+    if (isRooted(r.path)) return { at: partsOf(rooted(r.path)) };
+    let ups = 0; const own = [];
+    for (const s of partsOf(r.path)) { if (s === '.') continue; if (s !== '..') own.push(s); else if (own.length) own.pop(); else ups++; }
+    return { ups, own };
   });
+  const holders = near.map((p) => holdersOf(steps, partsOf(normAbs(H)), partsOf(normAbs(p)))), out = {};
+  steps.forEach((s, i) => { if (s && s.own && (!Array.isArray(wanted) || wanted.includes(i))) out[i] = [...new Set(holders.flatMap((h) => h(i)))]; });
   return out;
+}
+const partsOf = (p) => p.split('/').filter(Boolean);
+/** (row index) → the folders that row could mean which hold `asked` (its parts), itself among them; never `/`: the folder rule finds nobody by it.
+ *  A step is a rooted row's `at`, or a relative row's `ups` (the parts it takes away from its base) and `own` (the parts it adds) */
+function holdersOf(steps, home, asked) {
+  const fixed = [home, ...steps.filter((s) => s && s.at).map((s) => s.at)], deepest = [Math.max(...fixed.map((f) => f.length))];   // …of the bases row i can have
+  steps.forEach((s, i) => deepest.push(Math.max(deepest[i], s && s.own ? Math.max(0, deepest[i] - s.ups) + s.own.length : 0)));
+  const endsWith = (len, part) => part.length <= len && part.every((p, k) => p === asked[len - part.length + k]);   // the first `len` parts of the asked folder do
+  const known = new Map();
+  /** does a base row `i` can have, its last `ups` parts taken away, spell the first `len` parts of the asked folder? */
+  const reach = (i, len, ups) => {
+    if (ups >= deepest[i]) return len === 0;   // nothing is left of any of them (above `/` is `/`)
+    const left = (f) => Math.max(0, f.length - ups) === len && endsWith(len, f.slice(0, len));
+    if (i === 0) return fixed.some(left);
+    const key = `${i} ${len} ${ups}`; if (known.has(key)) return known.get(key);
+    const s = steps[i - 1];   // the row before: what it leaves behind is its folder, or its parent when it is a file
+    const yes = reach(i - 1, len, ups) || (!!s && [ups, ups + 1].some((n) => {
+      if (s.at) return Math.max(0, s.at.length - n) === len && endsWith(len, s.at.slice(0, len));
+      if (n >= s.own.length) return reach(i - 1, len, s.ups + n - s.own.length);
+      const part = s.own.slice(0, s.own.length - n);
+      return endsWith(len, part) && reach(i - 1, len - part.length, s.ups);
+    }));
+    known.set(key, yes);
+    return yes;
+  };
+  return (i) => asked.map((_, k) => k + 1).filter((len) => endsWith(len, steps[i].own) && reach(i, len - steps[i].own.length, steps[i].ups)).map((len) => `/${asked.slice(0, len).join('/')}`);
 }
 
 /** The old folders[]: every 'discover' row with a path (a rooted folder matches by its string even while it is not

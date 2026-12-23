@@ -12,6 +12,7 @@
 import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell, agoText } from './utils.js';
 import { principalPicker } from './principal-picker.js';
+import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, pickToRow } from './principal-picker-model.js';
 import { showUnlock } from './vault-unlock.js';
 import { loadTotp } from './vault-totp-row.js';
@@ -42,7 +43,7 @@ function grantDialog({ id, scope, resource, name, title, head = null, consequenc
   const roster = rosterFromSubjects((data && data.subjects) || {});
   const grants = ((data && data.entries) || []).flatMap((e) => e.grants || []);
   const stored = rowAt(grants, resource);
-  const words = { everyoneKey: EVERYONE_KEY, notRunning: t('not running now'), deletedGroup: t('a deleted Task Group') };
+  const words = { everyoneKey: EVERYONE_KEY, notRunning: t('not running now'), ...goneGroupWords(data && data.subjects) };
   const drawn = rowToPick(stored, roster, words);
   const extra = drawn.extra || [];
   const held = drawn.except;
@@ -71,7 +72,7 @@ function grantDialog({ id, scope, resource, name, title, head = null, consequenc
   for (const sc of SCOPES) if (SCOPES.indexOf(sc) > at) { const g = ownRowOf({ origin: ownLogin.origin, user: ownLogin.user, grants: loginRows }, sc); rowsBy[sc] = g ? { to: g.to || [], except: g.except || [] } : null; }
   rowsBy[scope] = stored;
   // the subjects: Everyone, the Task Groups, the running conversations — and a stopped one a row names (in its «to» or its «除了»)
-  const subjects = [{ key: 'everyone', groupIds: [] }, ...roster.map((r) => ({ key: r.kind === 'group' ? `group:${r.id}` : `conversation:${r.id}`, groupIds: r.kind === 'group' ? [] : (r.groupIds || []) }))];
+  const subjects = [{ key: 'everyone', groupIds: [] }, ...roster.map((r) => ({ key: r.kind === 'group' ? `group:${r.id}` : `conversation:${r.id}`, ...(r.kind === 'group' ? { groupIds: [] } : { groupIds: r.ownGroupIds || [], inheritedGroupIds: r.aboveGroupIds || [] }) }))];   // row B-96a4: the hub's two lists as they are (its archived groups marked): the model reads them
   const named = new Map();
   for (const r of Object.values(rowsBy)) for (const p of [...((r && r.to) || []), ...((r && r.except) || [])]) if (p && p.kind === 'conversation' && p.key != null && !subjects.some((x) => x.key === `conversation:${p.key}`)) { subjects.push({ key: `conversation:${p.key}`, groupIds: [] }); named.set(`conversation:${p.key}`, p.name || null); }
   const plan = drawPlan({ byWhat: byWhat || {}, scope, rows: rowsBy, subjects });
@@ -85,6 +86,7 @@ function grantDialog({ id, scope, resource, name, title, head = null, consequenc
   const hintOf = new Map();
   for (const [k, sc] of Object.entries(plan.also)) hintOf.set(pk(k), alsoWords(sc) + (k === 'everyone' ? evWords : ''));
   for (const [k, sc] of Object.entries(plan.leftOut)) hintOf.set(pk(k), leftOutWords(sc));
+  for (const k of plan.unread) hintOf.set(pk(k), t('unknown — its Task Groups could not be read'));   // row B-96a4: the fill answers the same until the folder is read
   // a stopped conversation the plan speaks of has its row too — «not running now» (its name as the row stored it)
   const spoken = [...plan.locked.map((l) => l.key), ...Object.keys(plan.also), ...Object.keys(plan.leftOut)];
   const stopped = [...new Set(spoken)].filter((k) => k.startsWith('conversation:') && !own.some((r) => r.key === pk(k)))

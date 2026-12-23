@@ -20,6 +20,7 @@ import { frameKeyOf } from './desktop-seamless.js';
 import { pickerModel, shareSummary, MODES, proposalOf, setProposal, launchShare, launchSummary, rememberedCount } from '../window-reach.js';
 // the ONE principal picker (channel-polish, 2026-09-27): search + list + chips, keyed rows patched in place
 import { principalPicker } from './principal-picker.js';
+import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { folderTail } from './principal-picker-model.js';
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
 
@@ -79,10 +80,11 @@ function pickerItemsOf(model, { roster = null, app = null } = {}) {
     try { tgs = sb && typeof sb._getSessionTaskGroups === 'function' && w.id ? sb._getSessionTaskGroups(w) || [] : []; } catch { tgs = []; }
     out.push({ key: `session:${s.key}`, kind: 'agent', id: s.key, name: s.name, folder: folderTail(w.cwd), backend: w.backend || 'claude', live: true, checked: s.checked, hint: s.checked && s.by && s.by !== 'user' ? originWord(s.by) : '', groupIds: tgs.map((g) => g.id), groupNames: tgs.map((g) => groupTitle(g)), ref: { kind: 'session', row: s } });
   }
+  const { archivedGroup } = goneGroupWords(app);   // row B-96a4
   for (const o of model.others) {
-    const k = o.principal.kind === 'group' ? 'group' : 'session';
+    const k = o.principal.kind === 'group' ? 'group' : 'session', shelved = k === 'group' ? archivedGroup(o.principal.id) : null;
     const row = k === 'session' ? { id: o.principal.id, key: o.principal.id, name: o.principal.name } : { id: o.principal.id, name: o.principal.name };
-    out.push({ key: `${k}:${o.principal.id}`, kind: k === 'group' ? 'group' : 'agent', id: o.principal.id, name: o.principal.name || o.principal.id, checked: true, hint: k === 'session' ? t('not running now') : t('not in the list now'), groupIds: [], groupNames: [], ref: { kind: k, row } });
+    out.push({ key: `${k}:${o.principal.id}`, kind: k === 'group' ? 'group' : 'agent', id: o.principal.id, name: shelved || o.principal.name || o.principal.id, checked: true, hint: k === 'session' ? t('not running now') : shelved ? '' : t('not in the list now'), groupIds: [], groupNames: [], ref: { kind: k, row } });
   }
   return out;
 }
@@ -99,7 +101,8 @@ export function renderPicker(container, { model, onToggle, onMode, onExcept = nu
   const items = pickerItemsOf(model, { roster, app });
   // lane grants-unify — «除了»: the share's exceptions as picker keys (+ a row for one not running now)
   const exceptKeys = (model.except || []).map((p) => `${p.kind === 'group' ? 'group' : 'session'}:${p.id}`);
-  const exceptExtra = (model.except || []).filter((p) => !items.some((r) => r.key === `${p.kind === 'group' ? 'group' : 'session'}:${p.id}`)).map((p) => ({ key: `${p.kind === 'group' ? 'group' : 'session'}:${p.id}`, kind: p.kind === 'group' ? 'group' : 'agent', id: p.id, name: p.name || String(p.id).slice(0, 8), hint: p.kind === 'group' ? t('not in the list now') : t('not running now'), groupIds: [], groupNames: [], ref: { kind: p.kind === 'group' ? 'group' : 'session', row: { id: p.id, key: p.id, name: p.name } } }));
+  const { archivedGroup } = goneGroupWords(app), shelved = (p) => (p.kind === 'group' ? archivedGroup(p.id) : null);   // row B-96a4
+  const exceptExtra = (model.except || []).filter((p) => !items.some((r) => r.key === `${p.kind === 'group' ? 'group' : 'session'}:${p.id}`)).map((p) => ({ key: `${p.kind === 'group' ? 'group' : 'session'}:${p.id}`, kind: p.kind === 'group' ? 'group' : 'agent', id: p.id, name: shelved(p) || p.name || String(p.id).slice(0, 8), hint: p.kind === 'group' ? (shelved(p) ? '' : t('not in the list now')) : t('not running now'), groupIds: [], groupNames: [], ref: { kind: p.kind === 'group' ? 'group' : 'session', row: { id: p.id, key: p.id, name: p.name } } }));
   if (!st) {
     container.textContent = '';
     st = { items, sel: [], onToggle: null, onExcept: null, onOnly: null, exceptExtra, onlyNow: new Set(model.onlyKeys || []) };

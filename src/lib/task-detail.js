@@ -12,6 +12,7 @@ import { pathField } from './path-field.js'; // lane path-field's component — 
 import { personChange, fillHeld, holdFill, PROSE } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { KEY_FILES } from '../task-context.js'; // PURE: the Context table's default key files (the store's rules)
 import { principalPicker, rosterFromApp } from './principal-picker.js'; // lane grants-unify: the «除了» row of the visibility
+import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, pickToRow, exceptSaved } from './principal-picker-model.js';
 
 /**
@@ -748,7 +749,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     // exception row (its main list is this group, picked and hidden), one PATCH per change through the ONE writer
     const evGroupKey = `group:${task.id}`;
     const evRows = () => rosterFromApp(app).filter((r) => r.kind === 'agent' || r.key === evGroupKey);
-    const evPick = rowToPick({ to: [{ kind: 'group', id: task.id }], except: task.externalVisibilityExcept || [] }, evRows(), { notRunning: t('not running now'), deletedGroup: t('a deleted Task Group') });
+    const evPick = rowToPick({ to: [{ kind: 'group', id: task.id }], except: task.externalVisibilityExcept || [] }, evRows(), { notRunning: t('not running now'), ...goneGroupWords(app) });
     let evHeld = evPick.except.slice();   // lane held-except-doors: the 除了 as stored now
     const evExcept = principalPicker({
       items: () => evRows(), app, multi: true, selected: [evGroupKey], cls: 'pp-except-only',

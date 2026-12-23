@@ -55,6 +55,10 @@
  *     (`sharesGroup`) read own groups only — their readers never pass `inheritedGroupIds`;
  *   · an unreadable Task Group store (`groupsUnreadable`) leaves the ancestors undecided as well — the same refusal.
  *
+ * AN ARCHIVED TASK GROUP (row B-96a4, 主开发 r15950 / r15955, lane bl-fleet) GIVES NOTHING AND STILL LEAVES OUT. It stands in the same two
+ * lists as a MARK, made and read by this file alone («an archived Task Group in a caller's lists», below): never read for `to`, read for
+ * `except`. A refusal it decided says `archived: true`.
+ *
  * LEGACY. Every shape the census found on disk maps to rows here (`fromExitGrant`, `fromBrowserOwner`,
  * `fromWindowRecord`, `fromAutomationGrant`, `fromAutomationReach`, `fromChannelAccess`, `fromChannelRow`,
  * `fromChannelApiRows`, `fromChannelWatchers`, `fromGroupVisibility`) — used by the ONE migration
@@ -592,22 +596,70 @@ function onlyCarried(was, to) {
 }
 const ONLY_UNNAMED_WORDS = 'this Save would let the child groups of a Task Group marked «only this group» in — nothing was written; open the dialog again and say it with the switch';
 
+// ── an archived Task Group in a caller's lists ───────────────────────────────
+/** row B-96a4 (主开发 r15950 / r15955, lane bl-fleet). The two lists of a caller's groups (its own, and the ones above) hold living groups as
+ *  their ids. A group that ONLY LEAVES OUT stands there as a mark: its id, a sign no id may hold, and a word:
+ *    out      the caller is of this archived group, or the group stands above one, and no living group of the caller reaches it
+ *    reading  the group is archived and whether the caller is of it is not known yet (its folder is still being read): a row that leaves out
+ *             THIS group is refused `groups_unreadable`; every other row is judged as if the mark were not there
+ *  A word this release does not know is undecided too (`reading`), never «no group».
+ *  THE SIGN AND THE WORDS STAND IN THIS FILE ALONE. The verdict takes a marked list as it is; every other reader of such a list (who shares a
+ *  group, a list for a page or for an agent, a count) asks `livingOf`: a mark is no group there. */
+const MARK_SIGN = '#';
+const markOut = (id) => `${id}${MARK_SIGN}out`;
+const markReading = (id) => `${id}${MARK_SIGN}reading`;
+/** may this be a Task Group's id at all? One that holds the sign would be read as a mark */
+const holdsMark = (id) => str(id).includes(MARK_SIGN);
+/** a list as it was handed out → `{living, out, reading}`, ids alone, in their order (a list that is none → all empty) */
+function splitGroups(list) {
+  const living = [], out = [], reading = [];
+  for (const g of Array.isArray(list) ? list : []) {
+    if (g === undefined || g === null || g === '') continue;
+    const s = String(g), at = s.indexOf(MARK_SIGN);
+    if (at < 0) living.push(s);
+    else if (at > 0) (s === markOut(s.slice(0, at)) ? out : reading).push(s.slice(0, at));
+  }
+  return { living, out, reading };
+}
+const livingOf = (list) => splitGroups(list).living;
+/** every group, of its own and above, whose exception leaves the caller out: living and archived (one still being read is not known yet) */
+const leaversOf = (own, above = []) => [...new Set([own, above].flatMap((l) => { const g = splitGroups(l); return [...g.living, ...g.out]; }))];
+/** does the list wait on an archived group's folder? Whoever HOLDS a thing (an open exit, a window, a browser, a message owed) keeps it on `groups_unreadable`
+ *  while this says so, as on a membership still being read, and is judged again when the read lands */
+const stillReading = (list) => splitGroups(list).reading.length > 0;
+/** the list without what is still being read. A refusal that stands over it too does not wait on any folder: it is the row's own answer, and is said as such */
+const settledOf = (list) => { const g = splitGroups(list); return [...g.living, ...g.out.map(markOut)]; };
+/** A LIST OF OWN TASK GROUPS TAKEN EARLIER (a proposal, a stash, an ask, an «always allow», a create's picks), AS THE STORE DECIDES EACH ID NOW.
+ *  `read` = the store's one reader (tasks.grantGroupsOf): a living group stands plain, an archived one marked, a gone one is dropped, and the road
+ *  above is walked again. The road recorded beside the list is never used: a mark on it could come back as a membership. A read that throws is
+ *  UNREADABLE, never «in no group». No reader handed = a stand-in: the list as recorded. `who` = the conversation the list is of (its key or its own
+ *  id): an id written down as «still being read» is decided by what the store knows of that conversation, not only of the group.
+ *  → { ids, inherited, unreadable } (+ `again: true`: what is still being read here is asked anew at the next judgment, so that one may know more) */
+function groupsAsNow(read, ids, inherited = [], who = null) {
+  const own = (Array.isArray(ids) ? ids : []).map(String);
+  if (typeof read !== 'function') return { ids: own, inherited: Array.isArray(inherited) ? inherited.map(String) : [], unreadable: !Array.isArray(inherited) };
+  try { const now = read(own, who); return { ids: now.ids.map(String), inherited: now.inherited.map(String), unreadable: false, ...(now.again === true ? { again: true } : {}) }; } catch { return { ids: own, inherited: [], unreadable: true }; }
+}
+
 // ── the verdict ─────────────────────────────────────────────────────────────
 /** The caller's facts, normalized: its keys (a Set), its groups (a Set), the ancestors of its groups (a Set — never one of
- *  its own: an id in both is its own), the two fault flags. */
+ *  its own: an id in both is its own), the groups that only leave out (`marks`: id → 'own' | 'above' | 'reading'; never one that is
+ *  living in either list, and a decided mark before an undecided one), the two fault flags. */
 function factsOf(f = {}) {
   const keys = new Set();
   for (const k of [f.conversationKey, ...(Array.isArray(f.conversationKeys) ? f.conversationKeys : [])]) if (k !== undefined && k !== null && k !== '') keys.add(String(k));
-  const idsOf = (a) => (Array.isArray(a) ? a : []).filter((g) => g !== undefined && g !== null && g !== '').map(String);
-  const groups = new Set(idsOf(f.groupIds));
-  const inherited = new Set(idsOf(f.inheritedGroupIds).filter((g) => !groups.has(g)));
+  const own = splitGroups(f.groupIds), above = splitGroups(f.inheritedGroupIds);
+  const groups = new Set(own.living);
+  const inherited = new Set(above.living.filter((g) => !groups.has(g)));
+  const marks = new Map();
+  for (const [ids, word] of [[own.out, 'own'], [above.out, 'above'], [own.reading, 'reading'], [above.reading, 'reading']]) for (const g of ids) if (!groups.has(g) && !inherited.has(g) && !marks.has(g)) marks.set(g, word);
   // the U1 read (4): a lineage handed in a shape the model cannot read is UNREADABLE (an exception over a parent must never be
   // read as «no ancestors» — fail closed, groups_unreadable)
   const badLineage = f.inheritedGroupIds !== undefined && f.inheritedGroupIds !== null && !Array.isArray(f.inheritedGroupIds);
   // row B-98ea: a LINKED caller (a conversation of a linked VibeSpace, as that one states it) carries `peer` — its link id. A malformed one is
   // kept as a link id no entry can hold, so it can never be read as «no link» (a local caller)
   const peer = f.peer === undefined || f.peer === null ? null : PEER_LINK_RE.test(String(f.peer)) ? String(f.peer) : '!';
-  return { keys, groups, inherited, unreadable: !!f.groupsUnreadable || badLineage, forkPending: !!f.forkPending, forkOf: f.forkOf ? String(f.forkOf) : null, peer };
+  return { keys, groups, inherited, marks, unreadable: !!f.groupsUnreadable || badLineage, forkPending: !!f.forkPending, forkOf: f.forkOf ? String(f.forkOf) : null, peer };
 }
 const SPECIFIC = Object.freeze({ conversation: 2, group: 1, everyone: 0, peer: -1 });   // row B-98ea: a linked VibeSpace's entry ranks below every local one (it is only ever judged alone)
 /** How SPECIFIC an admission's kind is — its own › a Task Group's › All agents' (B-3190 follow-up: the automation keys' pick
@@ -630,12 +682,15 @@ function judgePrepared(n, F) {
   // those name this instance's own conversations and groups); a caller without one NEVER meets a peer entry, in `to` or in `except`
   // (unit 3, 主开发 r11081: a peer exception leaves out ONE conversation of its own link, by the key that instance states)
   const peerCaller = F.peer !== null && F.peer !== undefined;
-  let exceptUndecided = false;
+  let exceptUndecided = false, reading = null;
   for (const x of row.except) {
     if (x.kind === 'peer') { if (peerCaller && x.peer === F.peer && F.keys.has(x.key)) return { state: 'excepted', row, entry: x }; continue; }
     if (peerCaller) continue;
     if (x.kind === 'group' && F.inherited && F.inherited.has(x.id)) return { state: 'excepted', row, entry: x, inherited: true };   // lane lg-group-parents rule ③: a group's exception covers its descendants, always (the cure (B): it says it came through a parent)
     if (x.kind === 'conversation' && F.forkOf && x.key === F.forkOf) return { state: 'excepted', row, entry: x };
+    const mark = x.kind === 'group' && F.marks ? F.marks.get(x.id) : undefined;   // B-96a4: an archived group still leaves out (and only here is a mark read: it gives nothing)
+    if (mark === 'reading') { exceptUndecided = true; reading = reading || x; }
+    else if (mark) return { state: 'excepted', row, entry: x, archived: true, ...(mark === 'above' ? { inherited: true } : {}) };
     if (x.kind === 'conversation' && F.keys.has(x.key)) return { state: 'excepted', row, entry: x };
     if (x.kind === 'group') { if (F.groups.has(x.id)) return { state: 'excepted', row, entry: x }; if (F.unreadable) exceptUndecided = true; }
   }
@@ -648,7 +703,7 @@ function judgePrepared(n, F) {
     else if (e.kind === 'conversation') { if (F.keys.has(e.key)) hits.push(e); }
     else if (e.kind === 'group') { if (F.groups.has(e.id) || (!e.only && toInherited && toInherited.has(e.id))) hits.push(e); else { if (e.only && !onlyHeld && toInherited && toInherited.has(e.id)) onlyHeld = e; if (F.unreadable) groupUndecided = true; } }   // lane lg-group-parents rule ②: «含子组» unless «仅本组»
   }
-  if (hits.length) return exceptUndecided ? { state: 'unreadable', row } : { state: 'ok', row, hits: hits.sort((a, b) => SPECIFIC[b.kind] - SPECIFIC[a.kind]) };
+  if (hits.length) return exceptUndecided ? { state: 'unreadable', row, ...(reading && !F.unreadable ? { entry: reading } : {}) } : { state: 'ok', row, hits: hits.sort((a, b) => SPECIFIC[b.kind] - SPECIFIC[a.kind]) };
   if (groupUndecided) return { state: 'unreadable', row };
   return { state: 'no', row, ...(onlyHeld ? { only: onlyHeld } : {}) };
 }
@@ -699,9 +754,9 @@ function verdictOf(judged, F) {
     for (const h of hits) if (viaParent(h.entry)) h.inherited = true;   // the chain's cure (B): each hit a parent's entry made says so (a door names it, never re-reads the groups)
     return { ok: true, via: hits[0].entry.kind, row: hits[0].row, entry: hits[0].entry, hits, ...(viaParent(hits[0].entry) ? { inherited: true } : {}) };
   }
-  if (unreadable) return { ok: false, code: 'groups_unreadable', row: unreadable.row };
+  if (unreadable) return { ok: false, code: 'groups_unreadable', row: unreadable.row, ...(unreadable.entry ? { entry: unreadable.entry } : {}) };
   if (unknown) return { ok: false, code: 'unknown_shape', why: unknown.why };
-  if (excepted) return { ok: false, code: 'excepted', row: excepted.row, entry: excepted.entry, ...(excepted.inherited ? { inherited: true } : {}) };
+  if (excepted) return { ok: false, code: 'excepted', row: excepted.row, entry: excepted.entry, ...(excepted.inherited ? { inherited: true } : {}), ...(excepted.archived ? { archived: true } : {}) };
   if (F.forkPending) return { ok: false, code: 'fork_pending' };
   // the chain's cure (B): a child held out by a «仅本组» entry is told THAT (`only` = the entry, `row` = its row) — never a bare «not granted»
   return { ok: false, code: 'not_granted', ...(onlyHeld ? { only: onlyHeld.only, row: onlyHeld.row } : {}) };
@@ -714,22 +769,28 @@ const LINEAGE_WORDS = Object.freeze({
   through: (n) => `through its parent Task Group "${n}"`,
   excepted: (n) => `left out through its parent Task Group "${n}" (leaving a group out leaves out every group under it)`,
   only: (n) => `the grant names its parent Task Group "${n}" as "this group only" — its child groups are not included; the owner can switch that entry to include them`,
+  archived: (n) => `left out through the archived Task Group "${n}": an archived group gives nothing and still leaves its conversations out; the owner lifts it in this grant's Except list`,
+  archivedAbove: (n) => `left out through the Task Group "${n}", which stands above its own: an archived group on that road gives nothing and still leaves its conversations out; the owner lifts it in this grant's Except list`,
 });
 function lineageWords(v, nameOf = null) {
   if (!v || typeof v !== 'object') return '';
   const nm = (e) => { const id = e && e.id; let n = null; try { n = typeof nameOf === 'function' ? nameOf(id) : null; } catch { n = null; } return String(n || id || '?'); };
   if (v.ok === true && v.inherited && v.entry && v.entry.kind === 'group') return LINEAGE_WORDS.through(nm(v.entry));
+  if (v.ok === false && v.code === 'excepted' && v.archived && v.entry) return v.inherited ? LINEAGE_WORDS.archivedAbove(nm(v.entry)) : LINEAGE_WORDS.archived(nm(v.entry));   // B-96a4: before the next line, which knows no archive
   if (v.ok === false && v.code === 'excepted' && v.inherited && v.entry) return LINEAGE_WORDS.excepted(nm(v.entry));
   if (v.ok === false && v.code === 'not_granted' && v.only && v.only.kind === 'group') return LINEAGE_WORDS.only(nm(v.only));
   return '';
 }
+/** row B-96a4: the same words for a door that says no lineage — '' unless an ARCHIVED Task Group is what leaves the caller out (`; …`, to be put behind the door's own sentence) */
+const archivedWords = (v, nameOf = null) => (v && v.ok === false && v.archived ? `; ${lineageWords(v, nameOf)}` : '');
 /** Every admitting `{row, entry}` (a MAX door's input) — `admits(...).hits`, [] when refused. */
 function hitsOf(rows, facts = {}) { const v = admits(rows, facts); return v.ok ? v.hits : []; }
 /** Do two conversations share a Task Group (msg-acl's «same group ⇒ full mutual reach» default — not a stored grant, but
- *  a membership test, so it lives here with every other one)? */
+ *  a membership test, so it lives here with every other one)? A LIVING one: two members of one archived group hold the same mark, and a
+ *  mark joins nobody (B-96a4). */
 function sharesGroup(groupsA, groupsB) {
-  const b = new Set((Array.isArray(groupsB) ? groupsB : []).filter(Boolean).map(String));
-  return (Array.isArray(groupsA) ? groupsA : []).some((g) => g && b.has(String(g)));
+  const b = new Set(livingOf(groupsB));
+  return livingOf(groupsA).some((g) => b.has(g));
 }
 /** Is this principal NAMED by a row — in `to` or `except` (the permissions window's «rows that name X»)? */
 function names(row, principal) {
@@ -1131,7 +1192,8 @@ const LEGACY = Object.freeze({
 });
 
 module.exports = {
-  LINEAGE_WORDS, lineageWords,   // the chain's cure (B)
+  LINEAGE_WORDS, lineageWords, archivedWords,   // the chain's cure (B)
+  markOut, markReading, holdsMark, splitGroups, livingOf, leaversOf, stillReading, settledOf, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
   DOORS, PRINCIPAL_KINDS, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry

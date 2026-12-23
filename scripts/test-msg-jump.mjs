@@ -51,15 +51,15 @@ const F = 'f0f0f0f0-7777-4000-8000-000000000007';   // phi — a far session the
 const Z = 'abababab-8888-4000-8000-000000000008';   // zeta — in the roster, its Task Groups unread, running nowhere
 let worlds = 0;
 /** ONE WORLD: the routes, the engine and the ladder — the real modules, or a red copy of one of them */
-function world({ AR = AR0, DELIVER = D0, GE = GE0, routeDeliver = (d) => d, engineAs = (e) => e, wrap = {}, alsoInbox = [], onAuthorize = null, withHold = false } = {}) {   // r13239: alsoInbox (a wrapped conversation that ALSO has a CLI inbox), onAuthorize (a move begun inside the spend gate)
+function world({ AR = AR0, DELIVER = D0, GE = GE0, routeDeliver = (d) => d, engineAs = (e) => e, wrap = {}, alsoInbox = [], onAuthorize = null, withHold = false, common = [] } = {}) {   // common: the Task Groups alpha and delta are both of (row B-96a4: as the roster lists them); r13239: alsoInbox (a wrapped conversation that ALSO has a CLI inbox), onAuthorize (a move begun inside the spend gate)
   const dataDir = path.join(ROOT, 'w' + (++worlds));
   fs.mkdirSync(dataDir, { recursive: true });
   const store = createChannelStore({ dir: path.join(dataDir, 'channels') });
   const roster = [
-    { cid: A, name: 'alpha', groups: ['tg1'], reachability: null },
+    { cid: A, name: 'alpha', groups: ['tg1', ...common], reachability: null },
     { cid: B, name: 'beta', groups: ['tg1'], reachability: null },
     { cid: C, name: 'gamma', groups: ['tg1'], reachability: null },
-    { cid: D, name: 'delta', groups: ['tg2'], reachability: 'messageable' },
+    { cid: D, name: 'delta', groups: ['tg2', ...common], reachability: 'messageable' },
     { cid: E, name: 'epsilon', groups: ['tg1'], reachability: null },
     { cid: F, name: 'phi', groups: ['tg1'], reachability: null },      // a FAR session the hub holds a local record of (its `host`)
     { cid: Z, name: 'zeta', groups: [], reachability: 'messageable' }, // in the roster, its Task Groups not read; runs nowhere: STOPPED
@@ -155,6 +155,10 @@ const leg3 = async (w) => ({ now: await w.send('delta', 'now'), gap: await w.sen
   ok(g.job.status === 403 && g.job.body.code === 'jump-reach', '(3) a JOB token reaches what its owner reaches, never more: «kill» refused the same way', g.job);
   const x = await leg3(world({ AR: red(ROUTES, REACH_FROM, "if (false) return res.status(403)", 'no-reach') }));
   ok(x.now.status !== 403, '(3) RED: without the Task-Group fence a «now» crosses unrelated groups', x.now);
+  // row B-96a4: the one Task Group both are of is ARCHIVED: it joins nobody, so neither stops the other; living, it does (the control)
+  const shelved = [require(path.join(REPO, 'src/grant-model.js')).markOut('tg9')], lives = await leg3(world({ common: ['tg9'] })), shut = await leg3(world({ common: shelved })), RAW = await leg3(world({ common: shelved, GE: red(ENGINE, 'return GM.sharesGroup(a.groups, b.groups);', 'return (a.groups || []).some((g) => (b.groups || []).includes(g));', 'raw-lists') }));
+  ok(lives.now.status === 200 && lives.job.body.code === 'jump-paced' && shut.now.status === 403 && shut.now.body.code === 'jump-reach' && shut.job.status === 403 && shut.gap.status === 200, '(3) one Task Group in common, ARCHIVED: «now» and «kill» are refused as between strangers, and a plain word still goes; living: the first is served, and the next in the same moment waits for its pace alone', { lives: [lives.now.status, lives.job.status, lives.job.body.code], shut: [shut.now, shut.job.status, shut.gap.status] });
+  ok(RAW.now.status === 200, '(3) RED (the two lists as they are): one conversation of an archived Task Group stops the other', RAW.now);
 }
 // (4)-(8) the ladder's verdict through the route
 {

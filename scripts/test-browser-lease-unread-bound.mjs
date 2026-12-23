@@ -249,7 +249,7 @@ try {
     const lin = () => { throw new Error('the lineage read threw'); };
     const rl = await sceneT(K, 'lineage', { lineage: lin });
     ok(rl.bound === B.UNREAD_BOUND_CODE, 'a LINEAGE read that throws (its own groups read) marks the lease too: bounded at 61 s', rl);
-    const rlr = await sceneT(MC.load('src/server/browser-keeper.js', anchored(KSRC, '(g.unreadable || (lineRead && lineRead.unreadable))', '(g.unreadable)', 'no lineage mark'), 'r3b-lin'), 'lineage-red', { lineage: lin });
+    const rlr = await sceneT(MC.load('src/server/browser-keeper.js', anchored(KSRC, '(g.unreadable || (lineRead && lineRead.unreadable) || GM.stillReading(g.ids))', '(g.unreadable)', 'no lineage mark'), 'r3b-lin'), 'lineage-red', { lineage: lin });
     ok(rlr.bound === null, 'RED (the mark without the lineage read): a lease whose lineage cannot be read never gets a clock — ③b reads it', rlr);
     const sceneE = async (Kmod, tag) => {
       const w = keeperOf(Kmod, tag); unread(KEY);

@@ -119,7 +119,7 @@ function omitted(model) {
   for (const r of copiesCensus(MC.files, MC.dir, REPO, { minCopies: 1, label: '② ' })) ok(r.pass, r.name, r.detail);
 }
 
-function rig({ sessions = [], stored = [], groupsThrow = false, doors = {}, noAgent = () => false, onGroups = null, mod = MU, grants = null } = {}) {
+function rig({ sessions = [], stored = [], groupsThrow = false, doors = {}, noAgent = () => false, onGroups = null, groupsAs = null, mod = MU, grants = null } = {}) {
   const activeSessions = new Map(sessions.map((s) => [s.id, s]));
   const seen = [];
   const mk = (name) => ({ [name === 'browser' ? 'admitsFor' : 'mayUseFor']: (f) => { seen.push({ name, f }); return []; } });
@@ -127,7 +127,7 @@ function rig({ sessions = [], stored = [], groupsThrow = false, doors = {}, noAg
   const mu = mod.create({
     activeSessions, sessionKeyOf: (s, id) => (s.backendSessionId ? `${s.backend}:${s.backendSessionId}` : `webui:${id}`), addressableId: (s) => s.backendSessionId || null,
     storedRow: async (key) => stored.find((r) => r.sessionKey === key) || null,
-    groupsOf: (q) => { if (onGroups) onGroups(q); if (groupsThrow) throw new Error('tasks.json unreadable'); return q.sessionKey === 'codex:c1' || q.cwd === '/w/lane' ? [{ id: 'g1', title: 'Lane' }] : []; },
+    groupsOf: (q) => { if (onGroups) onGroups(q); if (groupsThrow) throw new Error('tasks.json unreadable'); if (groupsAs) return groupsAs; return q.sessionKey === 'codex:c1' || q.cwd === '/w/lane' ? [{ id: 'g1', title: 'Lane' }] : []; },
     noAgentOf: noAgent, browserKeyOf: (cid) => (cid === 'c9' ? 'bk-0000beef' : ''), grants, doors: D, log: () => { },
   });
   return { mu, seen };
@@ -146,6 +146,13 @@ console.log('— ③ THE FACTS: live, not live (its stored facts), unknown group
   const r = await U.mu.viewFor('claude:c2');
   ok(r.ok && r.view.facts.groupsUnknown && U.seen.length === 7 && U.seen.every((x) => (x.f.groupsUnreadable === true)), '③ the Task Group store unreadable ⇒ the facts say UNKNOWN and every one of the seven door listers is told (groupsUnreadable)', U.seen.map((x) => x.name));
   ok((await U.mu.viewFor('claude:nobody')).code === 'not_found', '③ no conversation with that key live or listed ⇒ not_found');
+  // row B-96a4: the one group of this conversation is archived: no group is named, and every door judges by its mark
+  const GM = require('../src/grant-model.js'), OF = [{ id: 'sess-4', backend: 'claude', backendSessionId: 'c4', cwd: '/x' }], as = () => Object.assign([], { ids: [GM.markOut('g1')] });
+  const handed = async (mod) => { const A = rig({ sessions: OF, groupsAs: as(), mod }), v = await A.mu.viewFor('claude:c4'), x = (await A.mu.factsOf('claude:c4')).facts; return { ok: v.ok, named: x.groups.length, ids: x.groupIds, doors: A.seen.filter((s) => JSON.stringify(s.name === 'browser' ? s.f.taskIds : s.f.groupIds) === JSON.stringify([GM.markOut('g1')])).length, of: A.seen.length }; };
+  const arch = await handed(MU), MCg = mutantCopies('may-use-archived', REPO), MSRC = fs.readFileSync(path.join(REPO, 'src/server/may-use.js'), 'utf8');
+  ok(arch.ok && arch.named === 0 && arch.ids.length === 1 && arch.doors === 7 && arch.of === 7, '③ the one group ARCHIVED: none is named, and each of the seven door listers is handed its mark (an «Except» still holds)', arch);
+  const names = await handed(MCg.load('src/server/may-use.js', anchored(MSRC, 'groupIds = Array.isArray(said.ids) ? said.ids.map(str) : groups.map((g) => g.id);', 'groupIds = groups.map((g) => g.id);', 'the doors are handed the living groups alone'), 'names-alone'));
+  ok(names.ok && names.doors === 0 && names.ids.length === 0, '③ RED (the named groups alone): the page says a door is open that leaves the archived group out', names);
   const T = rig({ sessions: [{ id: 'sess-3', backend: 'shell', cwd: '/x' }], noAgent: (b) => b === 'shell' });
   const t = await T.mu.viewFor('webui:sess-3');
   ok(t.ok && t.view.facts.noAgent && T.seen.length === 0, '③ a Terminal with no agent: no door is asked at all', T.seen.map((x) => x.name));

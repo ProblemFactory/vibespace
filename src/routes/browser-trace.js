@@ -66,6 +66,7 @@ const BS = require('../browser-sessions.js'); // 2026-09-27: the session ids and
 /** How many of one session's actions `GET /api/browser/sessions?session=` carries (the newest; `entriesTotal` says how many there are). */
 const ENTRIES_MAX = 1000;
 const B = require('../browser-profiles.js');
+const GM = require('../grant-model.js'); // row B-96a4: a list of a holder's Task Groups for the page names living ones alone
 const HM = require('../browser-human.js'); // BROWSE YOURSELF (B-6ae8): the user's own key (`hu-<hex>`) names his recorded sessions
 /** verify r1 (H1): the user's recorded browsing (his sessions, his acts, their frames) is answered to HIS cookie only — an
  *  agent's session / job token (an auth-off instance answers every cookie route) is refused `agent_forbidden` for his
@@ -401,7 +402,7 @@ router.get('/api/browser/profiles/:id/use', (req, res) => {
     const use = useViewOf(p, live, cache);
     // `live` = a running session carries the key; a STOPPED holder's Task Groups are not readable now, so the dialog's
     // "will lose it" count mirrors the keeper's re-judge (kept, undecided, when a Task Group row could admit it)
-    const usedBy = usedByOf(p.id, conversationRows()).map((u) => ({ key: u.browserKey, sessionId: u.sessionId, name: u.name, leased: !!u.leased, pinned: !!u.pinned, ...(u.peer ? { peer: u.peer } : {}), live: !!u.sessionId, taskIds: typeof k.taskIdsForKey === 'function' ? k.taskIdsForKey(u.browserKey).ids : [] }));
+    const usedBy = usedByOf(p.id, conversationRows()).map((u) => ({ key: u.browserKey, sessionId: u.sessionId, name: u.name, leased: !!u.leased, pinned: !!u.pinned, ...(u.peer ? { peer: u.peer } : {}), live: !!u.sessionId, taskIds: typeof k.taskIdsForKey === 'function' ? GM.livingOf(k.taskIdsForKey(u.browserKey).ids) : [] }));   // row B-96a4: an archived group is none of them: it gives nothing
     let createdBy = null;
     if (p.createdBy) {
       const l = live.get(p.createdBy) || null;

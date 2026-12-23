@@ -575,6 +575,7 @@ function create(deps = {}) {
     // `takeWaitMs` how long a second chain waits for a start in flight (B-1ca5, default 30 s). A suite narrows them to reach a
     // bound with a few records.
     heldBound = null,
+    groupsNow = null,   // row B-96a4: the same reader's whole answer (own ids taken earlier → { ids, inherited } as the store decides them NOW: tasks.grantGroupsOf)
     lineageOf = null,   // B-4852: the Task Group store's ONE lineage reader (ids → ancestors) — an ENDED conversation's recorded own groups are re-read with it
     // B-1ca5 follow-up: `({adapterId, convId}) => void`, told when a chain starts waiting for a start in flight — a suite's
     // signal that the second chain reached its read (never a fixed sleep); null in production
@@ -641,6 +642,8 @@ function create(deps = {}) {
   // U3c unit C (主开发 r11120 C1–C5): what the account's OWN PAGE reads of the run (the one line of a hold a person must lift, the end
   // lines, the working line) — built OFF the loop at the run's tick and read here as it stands (the row never reads a file); the person's
   // facts a PERSON hold was met on (its lift); the owed conversations counted off the loop (the working line's figure)
+  /** row B-96a4: the store's reader of a list of own Task Groups taken earlier (GM.groupsAsNow); a suite's lineage reader alone re-reads the road above; null = as recorded */
+  const ownNow = typeof groupsNow === 'function' ? groupsNow : typeof lineageOf === 'function' ? (ids) => ({ ids, inherited: lineageOf(ids) || [] }) : null;
   const oldMailViews = new Map();       // account → {line: 'hold', why, words?} | {line: 'wait', why} | {line: 'end', kept, refused, sig} | {line: 'working', figure} | absent (nothing said)
   const oldMailPersonSig = new Map();   // account → the person's facts when a PERSON hold was met (a sign-in, the account switched on, the storage limit): a change lifts it
   const oldMailCounts = new Map();      // account → {owed: n | null, at, counting} — the owed conversations after the cursor
@@ -9454,7 +9457,7 @@ function create(deps = {}) {
   // never judged «not a member» on that answer — a delivery first waits for the read (readMembership: bounded, off the loop),
   // then judges a fresh roster. The wake (onFresh), the recall note (noteRecall) and the reaction digest (flushSide) do.
   const unreadNow = (cids = null) => {
-    try { const want = Array.isArray(cids) ? new Set(cids.map(String)) : null; return (liveSessions() || []).some((x) => x && x.groupsUnread && (!want || want.has(String(x.cid)))); } catch { return false; }
+    try { const want = Array.isArray(cids) ? new Set(cids.map(String)) : null; return (liveSessions() || []).some((x) => x && (x.groupsUnread || x.groupsReading) && (!want || want.has(String(x.cid)))); } catch { return false; }
   };
   const readFirst = async (cids = null) => {
     if (typeof readMembership !== 'function' || !unreadNow(cids)) return 0;
@@ -9474,7 +9477,7 @@ function create(deps = {}) {
   const HELD_PER_CONV = Math.max(1, Math.floor(Number(heldBound && heldBound.perConv) || 50));
   const heldUnread = new Map();   // `${adapterId}/${convId}` → {adapterId, convId, cids: Set, wake: Map(record id → {r, at, pks: Set}), notes: Map(vid → Set(cid))}
   let heldTimer = null, heldBusy = false;
-  const liveUnreadCids = () => { try { return (liveSessions() || []).filter((x) => x && x.cid && x.groupsUnread).map((x) => String(x.cid)); } catch { return []; } };
+  const liveUnreadCids = () => { try { return (liveSessions() || []).filter((x) => x && x.cid && (x.groupsUnread || x.groupsReading)).map((x) => String(x.cid)); } catch { return []; } };
   /** The member a per-member watcher key names (`agent:<cid>`, `everyone:*><cid>`, `group:<G>><cid>`); null for a group's own. */
   const cidOfPk = (pk) => { const k = String(pk || ''); const i = k.indexOf('>'); return i >= 0 ? k.slice(i + 1) : k.startsWith('agent:') ? k.slice(6) : null; };
   // L4: PAST THE BOUND IT IS SAID — one line a (conversation, member), again only after that member's hold cleared (its read
@@ -13572,6 +13575,7 @@ function create(deps = {}) {
   // ══════════════════════════════════════════════════════════════════════════
   let coldDoorsLate = null;   // B-f37d C3: the promote doors, made last (they read access's reach and auth's records)
   const engineCtx = {
+    ownNow,   // row B-96a4: a recorded list of own Task Groups, as the store decides it now
     agentTitle, agentId, agentEnvelope, KEY_FILE, CUSTOM_KEY, PENDING_FLOW_TTL_MS, DUPLICATE_FIELDS, INBOX_KEY, i18nKey, INBOX_SOURCE, RESOLVED_BY,
     RECONCILE_SECONDS, ESTIMATE_CAP, registry, liveSessions, log, now, userTodos, serverSetting, broadcast, deliver, integrations, mountClients,
     fetchFn, store, box, flows, signState, consentRowOf, consentDepsOf, agentsWanted, resolveIntegration, rowOf, live, paceCarry, BOOT_ID,
@@ -14125,14 +14129,19 @@ function create(deps = {}) {
   // ended conversation keeps the recorded ones
   // B-4852: an ENDED one re-reads its recorded OWN groups' ancestors NOW (a parent removed since no longer counts); a read that throws
   // is UNKNOWN (a parent's grant undecided, refused by name; the own groups still judged) — never the wider lineage recorded at filing
-  const lineageNowOf = (ctx) => { if (typeof lineageOf !== 'function') return ctx; let inh = []; try { inh = (lineageOf(Array.isArray(ctx.groups) ? ctx.groups.map(String) : []) || []).map(String); } catch { inh = null; } return { ...ctx, inheritedGroups: inh }; };   // a read that throws is UNKNOWN (null ⇒ unreadable), never «no parents» (主开发 07:59Z, the seventh site)
+  // row B-96a4: its OWN recorded groups are decided anew too (one archived since only leaves out, a gone one is dropped)
+  const lineageNowOf = (ctx) => { if (!ownNow) return ctx; const at = GM.groupsAsNow(ownNow, ctx.groups, [], ctx.id); return { ...ctx, groups: at.ids, inheritedGroups: at.unreadable ? null : at.inherited, ...(at.again ? { again: true } : {}) }; };   // a read that throws is UNKNOWN (null ⇒ unreadable), never «no parents» (主开发 07:59Z, the seventh site)
   /** r5809 (lane bl-proposals): the hour window's one door, its list, a conversation's own entry (src/server/channels-grants.js). */
   async function setApiWindow(cred, principal, fn, { by = 'user' } = {}) { if (/^agent:/.test(String(by))) return { ok: false, code: 'not-yours', error: 'an hour window is the user\'s to allow' }; return CG.setApiWindow(cred, principal, fn, { by }); }
   function apiWindows() { return CG.apiWindows(); }
   function apiEntryOf(cred, principal) { return CG.apiEntryOf(cred, principal); }
   // B-a64a's third part (主开发 r9269 (i)): the answer says `unknown` when the principal it judged has groups or a lineage that could not be
   // read (the store held, a roster row still being read, a lineage read that threw) — a prune never ends a standing approval on it
-  function apiTierFor(ctx, cred) { const live = ctx && ctx.kind === 'agent' ? liveGroupsOf(ctx.id) : null; const j = live ? { ...ctx, groups: live.groups, inheritedGroups: live.inherited, ...(live.groupsUnreadable === true ? { groupsUnreadable: true } : {}) } : ctx && ctx.kind === 'agent' ? lineageNowOf(ctx) : ctx; const r = ACL.effectiveApi(j, String(cred || ''), apiGrants()); return j && (j.groupsUnreadable === true || j.inheritedGroups === null) ? { ...r, unknown: true } : r; }
+  // row B-96a4: `reading` = the list judged waits on an archived group's folder ('now' = the next ask may know more: its conversation runs, or the
+  // store kept what it was asked with; 'filed' = written so on the record, nothing kept: it stays so); `unknown` with it only where a row that would
+  // give more waits on it (`waits` = the tier that row would give): every other row is judged as ever. `unread` = a RUNNING conversation's groups
+  // could not be read at this ask. A running conversation is judged by its list NOW: a record's own «its groups could not be read» was about the list it holds
+  function apiTierFor(ctx, cred) { const live = ctx && ctx.kind === 'agent' ? liveGroupsOf(ctx.id) : null; const j = live ? { ...ctx, groups: live.groups, inheritedGroups: live.inherited, groupsUnreadable: live.groupsUnreadable === true || require('./groups-hold.js').held() } : ctx && ctx.kind === 'agent' ? lineageNowOf(ctx) : ctx; const r = ACL.effectiveApi(j, String(cred || ''), apiGrants()); const waits = j && [j.groups, j.inheritedGroups].some((x) => GM.stillReading(x)); return j && (j.groupsUnreadable === true || j.inheritedGroups === null) ? { ...r, unknown: true, ...(live && (live.groupsUnreadable === true || live.inherited === null) ? { unread: true } : {}) } : waits ? { ...r, reading: live || j.again === true ? 'now' : 'filed', ...(r.waits ? { unknown: true } : {}) } : r; }
   /** A Channels account as a raw-API credential: its kind, its adapter's DECLARED raw-API row (`api`), its label, its
    *  bearer, the account's meter. `null` = no such account. */
   function apiCredential(adapterId) {

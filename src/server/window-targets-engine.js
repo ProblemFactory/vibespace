@@ -980,7 +980,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     const ctx = facts ? ctxOf(facts) : { sessionKeys: [], groupIds: [] };
     const apps = (keeper.listApps() || []).filter((rec) => rec && rec.origin !== 'desktop');
     const shared = apps.filter((rec) => R.reachFor(reachRecord(rec.id), ctx).level === 'exposed');
-    const reachUnreadable = ctx.unreadable ? apps.filter((rec) => R.reachFor(reachRecord(rec.id), ctx).unreadable).length : 0;
+    const reachUnreadable = ctx.unreadable || [ctx.groupIds, ctx.inheritedGroupIds].some(GM.stillReading) ? apps.filter((rec) => R.reachFor(reachRecord(rec.id), ctx).unreadable).length : 0;
     const rows = wt.targetRows(shared, { a11yApps, sessionPids: (rec) => pidsOf(rec) }).map((r) => {
       const l = leases.get(r.handle);
       const rec = shared.find((x) => x.id === r.handle);

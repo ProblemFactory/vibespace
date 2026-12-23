@@ -37,7 +37,7 @@ import { techFoldHtml } from './plain-words.js'; // lane ui-plain-words: an item
 import { dateOf, stampAt } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { UI_ICONS } from './icons.js';
 import { getFileIcon } from './file-types.js';
-import { REACH_CHOICES, reachWord, reachTitle } from './automation-reach.js'; // lane key-instance-scope: the first-use card's reach choices (one spelling with the For-you window and the Vault window)
+import { REACH_CHOICES, reachWord, reachTitle, askedGroupsText } from './automation-reach.js'; // lane key-instance-scope: the first-use card's reach choices (one spelling with the For-you window and the Vault window)
 import { isSettingKey, SETTINGS_SCHEMA } from './settings-schema.js'; // lane setting-doors pick 1: THE client's schema test — a `vibespace://settings/<key>` link only when the key IS a row
 import { linkedHtml, segmentText, maskedLinkNote, maskedNoteOf } from './foryou-links.js'; // PURE (lane foryou-attachments): THE links in an item's words — one grammar with the chat
 import { cardWords, progressWords } from './app-card-model.js'; // design 009: THE words of an app install's one card (PURE)
@@ -263,7 +263,7 @@ const reachPickHtml = (i, t) => {
   const name = `ut-ak-reach-${String(i.id || i.action.askId || '')}-${++reachSeq}`; // r11: this copy's own group
   const picked = reachPickOf(i.id);
   return `<div class="ut-ak-reach" role="radiogroup" aria-label="${escHtml(t('Reach'))}"><span class="ut-ak-reach-lbl">${escHtml(t('Reach'))}</span>`
-    + REACH_CHOICES.filter((r) => r !== 'groups' || groups.length).map((r) => `<label class="ut-ak-reach-opt ut-ak-reach-${r}" title="${escHtml(reachTitle(r, groups.join(', ')))}"><input type="radio" name="${escHtml(name)}" value="${r}"${r === picked ? ' checked' : ''}> ${escHtml(reachWord(r))}</label>`).join('')
+    + REACH_CHOICES.filter((r) => r !== 'groups' || groups.length).map((r) => `<label class="ut-ak-reach-opt ut-ak-reach-${r}" title="${escHtml(reachTitle(r, askedGroupsText(groups)))}"><input type="radio" name="${escHtml(name)}" value="${r}"${r === picked ? ' checked' : ''}> ${escHtml(reachWord(r))}</label>`).join('')
     + '</div>';
 };
 const hubAskHtml = (i, t, detail, noPick = false) => (i && i.action && HELD_ASKS.includes(i.action.type)

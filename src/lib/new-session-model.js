@@ -174,8 +174,8 @@ export function chanCardShape({ adaptersRead = false, rows = 0, unknown = 0, lis
   if (unknown > 0) return { shape: 'reading', withReading: true };
   return { shape: 'noacc', withReading: false };
 }
-export function accountRows(adapters = [], grains = {}, taskIds = [], excepts = {}, names = null) {
-  const ctx = { kind: 'agent', id: NEW_CONVERSATION, groups: (Array.isArray(taskIds) ? taskIds : []).map(String) };
+export function accountRows(adapters = [], grains = {}, taskIds = [], excepts = {}, names = null, inherited = []) {   // row B-96a4: `inherited` = the groups above the picked ones, so what leaves out through one of them is not drawn as given
+  const ctx = { kind: 'agent', id: NEW_CONVERSATION, groups: (Array.isArray(taskIds) ? taskIds : []).map(String), inheritedGroups: (Array.isArray(inherited) ? inherited : []).map(String) };
   const out = [];
   for (const a of Array.isArray(adapters) ? adapters : []) {
     if (!a || !a.id || a.builtin || a.listed === false || (a.reach && a.reach !== 'grants')) continue;
@@ -200,24 +200,32 @@ export function accountRows(adapters = [], grains = {}, taskIds = [], excepts = 
  *  the road runs through an archived group, which itself gives nothing. */
 /** r5943 (1): the picked groups the HUB will count — its membership skips an ARCHIVED group (task-groups.js
  *  _groupsForSessionWalk), so the form judges only the picked groups that stand: `tasks` = the page's records → the picked ids
- *  that are listed and not archived (a group the page does not list is not judged: no lock from what the page cannot see). */
-export function liveGroupIds(taskIds = [], tasks = []) {
+ *  that are listed and not archived (a group the page does not list is not judged: no lock from what the page cannot see).
+ *  Row B-96a4, for both: `mark` = the grant model's markOut, handed in: an archived group gives nothing and still LEAVES OUT, so it stands
+ *  in the list as its mark; and what only an archived pick reaches is marked too (the store's own two walks, task-groups.js grantGroupsOf).
+ *  None handed ⇒ the living groups alone. */
+export function liveGroupIds(taskIds = [], tasks = [], mark = null) {
   const byId = new Map((Array.isArray(tasks) ? tasks : []).filter((x) => x && x.id).map((x) => [String(x.id), x]));
-  return (Array.isArray(taskIds) ? taskIds : []).map(String).filter((id) => byId.has(id) && !byId.get(id).archived);
+  return (Array.isArray(taskIds) ? taskIds : []).map(String).filter((id) => byId.has(id) && (mark || !byId.get(id).archived)).map((id) => (byId.get(id).archived ? mark(id) : id));
 }
-export function lineageOf(taskIds = [], tasks = []) {
+export function lineageOf(taskIds = [], tasks = [], mark = null) {
   const byId = new Map((Array.isArray(tasks) ? tasks : []).filter((x) => x && x.id).map((x) => [String(x.id), x]));
-  const start = (Array.isArray(taskIds) ? taskIds : []).map(String);
-  const seen = new Set(start), out = [], queue = start.filter((x) => byId.has(x) && !byId.get(x).archived);
-  while (queue.length) {
-    const g = byId.get(queue.shift());
-    for (const p of (g && Array.isArray(g.parents) ? g.parents : []).map(String)) {
-      if (seen.has(p) || !byId.has(p)) continue;
-      seen.add(p);
-      queue.push(p);
-      if (!byId.get(p).archived) out.push(p);
+  const start = (Array.isArray(taskIds) ? taskIds : []).map(String), shelved = (id) => !!byId.get(id).archived;
+  const said = new Set(start), out = [];
+  const walk = (queue, say) => {
+    const seen = new Set(queue);   // each walk its own: a living pick's road runs through another pick, archived or not, and says what is above it
+    while (queue.length) {
+      const g = byId.get(queue.shift());
+      for (const p of (g && Array.isArray(g.parents) ? g.parents : []).map(String)) {
+        if (seen.has(p) || !byId.has(p)) continue;
+        seen.add(p);
+        queue.push(p);
+        const as = said.has(p) ? null : say(p); if (as) { said.add(p); out.push(as); }
+      }
     }
-  }
+  };
+  walk(start.filter((x) => byId.has(x) && !shelved(x)), (p) => (!shelved(p) ? p : mark ? mark(p) : null));
+  if (mark) walk(start.filter((x) => byId.has(x) && shelved(x)), mark);
   return out;
 }
 /** 「自动化密钥」's ticks: `keys` = the store's own list (GET /api/automation/keys — the records and their grants, never a value)

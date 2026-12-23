@@ -22,6 +22,7 @@ const { isUtf8 } = require('buffer');   // B-4f7e's follow (主开发 r9584 (1))
 const F = require('../channel-api.js');
 const G = require('../channel-api-group.js');
 const WIN = require('../channel-api-window.js');
+const GM = require('../grant-model.js');   // B-96a4: a view names living Task Groups alone
 const W = require('../api-call-words.js');   // r5809: the hour's notice says the call in its own words   // r5809: the hour window's one writer and reader   // r5730 / r5731 (lane bl-proposals): one press for many — the cover's ONE judge
 const { toAgentText } = require('../peer-text.js');
 const HC = require('../hidden-chars.js');   // B-1e09 (r14130 M8): a card shows what runs — the vault run door's own helper
@@ -325,11 +326,20 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   // agent to stop trying. Nothing is loosened: every such act was refused at once before, and still is. The clock is read at calls only,
   // in memory (no timer; a hub start carries none); the store's read ends every spell (offShapeLift below)
   const groupsHeldNow = () => require('./groups-hold.js').held();
+  // row B-96a4: a row that would give more waits on what this conversation's groups are: an archived one's folder (`reading`), or a running
+  // conversation's list that could not be read at this ask (`unread`); `waits` = the tier that row would give
+  const waitsOn = (t) => !!(t && t.unknown === true && t.waits && (t.reading || t.unread));
+  // …and a tier that lets a standing approval stand: it holds one now, or cannot be told; where it waits on an archived group's folder, only if the
+  // row that waits would hold one (a row lowered to Read ends it, whatever that folder says)
+  const mayStand = (t, keep = ['write-ask', 'write-auto', 'write-all']) => keep.includes(t.tier) || (t.unknown === true && (!t.reading || keep.includes(t.waits)));
+  const anyRowWaits = (ctx) => { const own = tierNow(ctx, ''); if (!own.reading && !own.unread) return false; const e = eng(); return [...new Set((e && typeof e.apiGrants === 'function' ? e.apiGrants() : []).map((g) => g && g.scope && g.scope.id).filter(Boolean))].some((c) => waitsOn(tierNow(ctx, c))); };
   const unreadSince = new Map();   // conversation id → the first call of its unread spell that read no tier (at most 5000; the oldest leave)
   // `ran` (r9318 (1)): the tier asked AGAIN after the vendor answered — the same code, the words of a call that DID reach the vendor
   const noTier = (ctx, { ran = false } = {}) => {
-    if (!groupsHeldNow()) { if (unreadSince.size) unreadSince.clear(); return NOT_GRANTED(); }
     const k = String((ctx && ctx.id) || '');
+    // row B-96a4: an archived group of ITS OWN still being read is an unread spell too, once a row of ANY credential waits on that folder: then the same
+    // answer for any id (its clock is this conversation's alone). No row waits on it ⇒ it is judged as if the group were not there: not granted
+    if (!groupsHeldNow() && !anyRowWaits(ctx)) { unreadSince.delete(k); return NOT_GRANTED(); }
     if (!unreadSince.has(k)) { if (unreadSince.size >= 5000) unreadSince.delete(unreadSince.keys().next().value); unreadSince.set(k, now()); }
     const r = now() - unreadSince.get(k) >= F.GROUPS_UNREAD_BOUND_MS ? F.groupsUnreadBound() : F.groupsUnreadNow();
     return ran ? { ...r, error: F.GROUPS_UNREAD_WITHHELD, withheld: true } : r;
@@ -339,8 +349,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   // its OWN call is: a KNOWN tier below Read + write (the store read, nothing unknown) on a credential a Task Group row decides ends ITS
   // shapes on that credential, saved and pushed as the prune does. Left (the kb says it): a conversation re-added before it ever calls again
   const endOwnShapes = (ctx, cred, tr) => {
-    if (groupsHeldNow() || hold.held() || !tr || tr.unknown === true || (ctx && ctx.groupsUnreadable === true)) return;
-    if (['write-ask', 'write-auto', 'write-all'].includes(tr.tier) || !groupDecides(cred)) return;
+    if (groupsHeldNow() || hold.held() || !tr || mayStand(tr) || (ctx && ctx.groupsUnreadable === true)) return;
+    if (!groupDecides(cred)) return;
     const pk = pkOf(ctx), n = state.shapes.length;
     state.shapes = state.shapes.filter((s) => !(s.cred === cred && s.principal === pk));
     if (state.shapes.length !== n) { save(); notifyOwner([]); }
@@ -744,12 +754,14 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   function bodyShaOf(f) { const v = bodyFactsOf(f); if (!v) return null; if (!v.sha256 && f.body) v.sha256 = crypto.createHash('sha256').update(Buffer.from(f.body, 'base64')).digest('hex'); return v.sha256; }
   /** THE CARDS' FROZEN FACTS of one proposal, from this module's memory (r5729: the cards read the whole record file per sync before) */
   function frozenFactsOf(id) { const p = state.proposals[String(id || '')]; const f = p && p.frozen; if (!f) return null; const v = bodyFactsOf(f); return { headers: f.headers || {}, bodySha: v ? bodyShaOf(f) : null, bodyBytes: v ? v.bytes : 0, bodyKind: v ? v.kind : null }; }
+  /** the principal of a card as a page reads it: the record's group lists may hold marks (an archived group that only leaves out: src/grant-model.js) */
+  const shownPrincipal = (q) => (q && typeof q === 'object' ? { ...q, ...Object.fromEntries(['groups', 'inheritedGroups'].filter((k) => Array.isArray(q[k])).map((k) => [k, GM.livingOf(q[k])])) } : q);
   function proposalView(p0, { agent = false } = {}) {
     const p = shownOf(p0);   // r12388 (1): a card whose person's press is still landing reads as before the press
     const f = p.frozen;
     const bf = bodyFactsOf(f);
     return {
-      id: p.id, status: p.status, cred: p.cred, credLabel: p.credLabel, at: p.at, conv: p.conv, principal: agent ? undefined : p.principal,
+      id: p.id, status: p.status, cred: p.cred, credLabel: p.credLabel, at: p.at, conv: p.conv, principal: agent ? undefined : shownPrincipal(p.principal),
       method: f.method, host: f.host, path: f.path, query: f.query, digest: f.digest, sensitive: p.sensitive, offersAlways: p.offersAlways,
       body: bf ? bf.shown : null, bodyBytes: bf ? bf.bytes : 0, ...(bf && bf.kind ? { bodyKind: bf.kind } : {}),
       ...(bf && bf.parts ? { bodyParts: bf.parts.parts.map(({ at, ...x }) => x), ...(bf.parts.more ? { bodyPartsMore: bf.parts.more } : {}) } : {}),   // r5789 must 1: a form drawn by its parts (a picture's byte range stays here)
@@ -790,7 +802,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const list = allCreds().map((c) => ({ ...c, ...tierNow(ctx, c.id) })).filter((c) => c.tier !== 'none');
     const mh = mountsHeldOf();   // B-f276 (r3230's table): mounts.json held — a mount's credentials are UNKNOWN, never «none granted»
     // B-a64a's third part: while Task Groups are held, the credentials held THROUGH one are not listed — said, never a silent shorter list
-    return { ok: true, ...(mh ? { mountsHeld: mh } : {}), ...(groupsHeldNow() ? { groupsHeld: 'they cannot be read right now — the credentials this conversation holds through a Task Group are not listed until they read' } : {}), creds: list.map((c) => ({ id: c.id, kind: c.kind, label: c.label, source: c.source, tier: c.tier, tierSays: F.TIER_SAYS[c.tier] || c.tier, perDay: c.perDay || F.BUDGET_DEFAULT.perDay, perMin: F.BUDGET_DEFAULT.perMin,
+    return { ok: true, ...(mh ? { mountsHeld: mh } : {}), ...(groupsHeldNow() ? { groupsHeld: 'they cannot be read right now — the credentials this conversation holds through a Task Group are not listed until they read' } : tierNow(ctx, '').reading ? { groupsHeld: 'the folder of an archived one this conversation may belong to is still being read — a credential whose grant leaves that Task Group out is not listed until it is read' } : tierNow(ctx, '').unread ? { groupsHeld: 'the ones this conversation is in could not be read just now — a credential it holds through a Task Group, or whose grant leaves one out, is not listed until they are' } : {}), creds: list.map((c) => ({ id: c.id, kind: c.kind, label: c.label, source: c.source, tier: c.tier, tierSays: F.TIER_SAYS[c.tier] || c.tier, perDay: c.perDay || F.BUDGET_DEFAULT.perDay, perMin: F.BUDGET_DEFAULT.perMin,
       // B-1e09: a storage's roads, and for rclone its remote as rclone names it (the agent writes rclone paths with it: no grammar of ours)
       ...(c.roads ? { roads: c.roads } : {}),
       ...(c.roads && c.roads.includes('rclone') ? { remote: remoteOf(c.id), rcloneUsage: `vibespace-channels api ${c.id} rclone <command> [paths first, then flags] — \`vibespace-channels api docs ${c.id}\` lists the commands by class` } : {}) })) };
@@ -1068,7 +1080,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // never reads a held store's silence as «the account was removed»)
     const mountsHeld = (() => { try { const m = getMounts(); return !!(m && typeof m.unreadWords === 'function' && m.unreadWords()); } catch { return false; } })();
     const windows = (() => { try { const t = now(); return (e && typeof e.apiWindows === 'function' ? e.apiWindows() : []).filter((w) => w.until > t).map((w) => { const h = hourRan.get(hourKey(w.cred, w.conv, w.cls, w.at)); return { ...w, ran: (h && h.n) || 0 }; }); } catch { return []; } })();   // r5809: the hour windows still open; r5931 (h): the calls each sent (this process's count)
-    return { ...(hold.held() ? { held: hold.words(), code: 'api_unread' } : {}), ok: true, ...(mountsHeld ? { mountsHeld: true } : {}), creds: allCreds().map((c) => ({ ...c, grants: rows.filter((g) => g.scope && g.scope.id === c.id).map((g) => ({ principal: g.principal, tier: g.api, perDay: g.perDay || null })), except: e && typeof e.apiExceptOf === 'function' ? e.apiExceptOf(c.id) : [], shapes: state.shapes.filter((s) => s.cred === c.id), sensitive: (F.vendorRowOf(credentialOf(c.id)) || { sensitive: [] }).sensitive.map((re) => re.source), ...(c.roads && c.roads.includes('rclone') ? { rcloneSensitive: [...F.RCLONE_SENSITIVE.map((x) => `rclone ${x}`), 'move-not-plainly-in'] } : {}) })), proposals: Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(0, 50).map((p) => proposalView(p)), windows };
+    return { ...(hold.held() ? { held: hold.words(), code: 'api_unread' } : {}), ok: true, ...(mountsHeld ? { mountsHeld: true } : {}), creds: allCreds().map((c) => ({ ...c, grants: rows.filter((g) => g.scope && g.scope.id === c.id).map((g) => ({ principal: g.principal, tier: g.api, perDay: g.perDay || null })), except: e && typeof e.apiExceptOf === 'function' ? e.apiExceptOf(c.id) : [], shapes: state.shapes.filter((s) => s.cred === c.id).map(shownPrincipal), sensitive: (F.vendorRowOf(credentialOf(c.id)) || { sensitive: [] }).sensitive.map((re) => re.source), ...(c.roads && c.roads.includes('rclone') ? { rcloneSensitive: [...F.RCLONE_SENSITIVE.map((x) => `rclone ${x}`), 'move-not-plainly-in'] } : {}) })), proposals: Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(0, 50).map((p) => proposalView(p)), windows };
   }
   async function setTiers(cred, list, { by = 'user', except = undefined, removeExcept = [] } = {}) {
     const e = eng();
@@ -1120,13 +1132,14 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   // the unknown DECIDES when any row of the credential is a Task Group's or leaves a Task Group out (the delta read: access that comes
   // THROUGH a group reads the held [] as a known «none» — «no longer holds» there was false too)
   const groupDecides = (cred, tiers = null) => { const e = eng(); return (e && typeof e.apiGrants === 'function' ? e.apiGrants() : []).some((g) => g && g.scope && g.scope.id === cred && (!tiers || tiers.includes(g.api)) && ((g.principal && g.principal.kind === 'group') || (Array.isArray(g.except) && g.except.some((x) => x && x.kind === 'group')))); };
-  const heldTierUnknown = (ctx, cred) => ctx.groupsUnreadable === true && groupDecides(cred);
+  // row B-96a4: …and so does a row that waits on an archived group's folder (the engine's tier judge says so: `unknown` beside `reading`)
+  const heldTierUnknown = (ctx, cred) => (ctx.groupsUnreadable === true && groupDecides(cred)) || waitsOn(tierNow(ctx, cred));
   /** the tier rule a kept «always allow» shape answers — setTiers' prune and the lift's (r3005) */
   function shapeStays(s, cred, heldNow, mark, KEEP = ['write-ask', 'write-auto', 'write-all']) {
     if (s.cred !== cred) return true;
     if (!heldNow && s.keptHeld === true) return false;
-    const sc = shapeCtx(s);
-    if (KEEP.includes(tierNow(sc, cred).tier)) return true;
+    const sc = shapeCtx(s), t = tierNow(sc, cred);
+    if (KEEP.includes(t.tier) || (!heldNow && waitsOn(t) && KEEP.includes(t.waits))) return true;   // row B-96a4: never ended on what is not known — while the row that waits would still hold it; its conversation's own next call, or the next change, judges it
     if (heldNow && sc.groupsUnreadable === true && groupDecides(cred, KEEP)) { if (s.keptHeld !== true) { s.keptHeld = true; mark.stamped = true; } return true; }
     return false;
   }
@@ -1177,9 +1190,10 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     try { notifyOwner(Object.keys(state.proposals)); } catch { }
     try { endRunningCommandsAtStart(); } catch (e) { log.warn(`[channel-api] a running command card was not ended at the lift: ${(e && e.code) || 'an error without a code'}`); }   // r14162
   }
-  const HELD_TIER_WORDS = 'Task Groups cannot be read right now, and this access comes through a Task Group — nothing ran; the card stays — decide it again once they read';
-  const FILED_UNREAD_WORDS = 'This was filed while Task Groups could not be read, and this access comes through a Task Group — the agent\'s groups then are unknown, so nothing ran; reject it and let the agent ask again';
-  const unknownRefusal = (pr) => (pr && pr.groupsUnreadable !== true && require('./groups-hold.js').held() ? { ok: false, code: 'groups_unreadable', error: HELD_TIER_WORDS } : { ok: false, code: 'groups_unknown_filed', error: FILED_UNREAD_WORDS });
+  const HELD_TIER_WORDS = 'Task Groups cannot be read right now, and this access depends on one — nothing ran; the card stays — decide it again once they read';
+  const FILED_UNREAD_WORDS = 'This was filed while Task Groups could not be read, and this access depends on one — the agent\'s groups then are unknown, so nothing ran; reject it and let the agent ask again';
+  const nowUnread = (t) => !!t && (t.reading === 'now' || t.unread === true);   // row B-96a4: the next press may know more
+  const unknownRefusal = (pr) => (pr && pr.groupsUnreadable !== true && (require('./groups-hold.js').held() || nowUnread(tierNow(judgedCtx(pr), ''))) ? { ok: false, code: 'groups_unreadable', error: HELD_TIER_WORDS } : { ok: false, code: 'groups_unknown_filed', error: FILED_UNREAD_WORDS });
   const shapeCtx = (s) => { const i = String(s.principal).indexOf(':'); return { kind: s.principal.slice(0, i), id: s.principal.slice(i + 1), groups: s.groups || [], inheritedGroups: s.inheritedGroups === null ? null : (s.inheritedGroups || []), ...markOf(s), ...require('./groups-hold.js').fact() }; };
   /** `digest` = the frozen digest the user's card was drawn from: a record that changed since (a restart over an edited
    *  file) runs nothing (verify r1 M3). */
@@ -1512,7 +1526,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       const sc = shapeCtx(s);
       if (sc.groupsUnreadable === true || sc.inheritedGroups === null) return true;
       let t; try { t = e.apiTierFor(sc, s.cred); } catch { return true; }
-      return !t || t.unknown === true || KEEP.includes(t.tier);
+      return !t || mayStand(t, KEEP);
     };
     let kept; try { kept = state.shapes.filter(stands); } catch { return; }
     if (kept.length === state.shapes.length) return;

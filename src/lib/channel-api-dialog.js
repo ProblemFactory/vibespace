@@ -9,6 +9,7 @@ import { t } from './i18n.js';
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { techFold } from './plain-words.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
+import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, principalOfRow, exceptRemoved } from './principal-picker-model.js';   // lane grants-unify: «除了» — a stored row drawn, a pick written
 import { placeApiGroups, onApiCards, sayLogOwed } from './channel-api-card-view.js';
 import * as G from '../channel-api-group.js';   // r5931 (d): a press refused whole, in the person's words by its code   // B-2198 part 2: the ONE card (chat · Outbox · For you · here)
@@ -136,7 +137,7 @@ export async function showApiAccessDialog(app, cred) {
     const onlyWire = (r) => { if (!r.principal || r.principal.kind !== 'group') return r.principal; const { only: _o, ...b } = r.principal; const on = picker && picker.onlyKeys ? (picker.onlyKeys() || []).includes(r.key) : r.onlyWas; return on ? { ...b, only: true } : r.onlyWas ? { ...b, only: false } : b; };
     const wire = () => rows.map((r) => ({ principal: onlyWire(r), tier: r.tier, perDay: r.perDay, allWrite: !!r.allWrite }));
     // «除了» (lane grants-unify): with a Task Group or All agents granted, the members left OUT of this credential's tier
-    const exPick = rowToPick({ to: [], except: cur.except || [] }, rosterFromApp(app), { everyoneKey: 'everyone:*', notRunning: t('not running now'), deletedGroup: t('a deleted Task Group') });
+    const exPick = rowToPick({ to: [], except: cur.except || [] }, rosterFromApp(app), { everyoneKey: 'everyone:*', notRunning: t('not running now'), ...goneGroupWords(app) });
     let picker = null;
     // lane held-except-doors: the stored 除了 (`held`) rides while its row is not offered; every one a Save takes away is SAID
     // (the line under the picker) and NAMED (`removeExcept`) — the ONE writer refuses an unnamed drop

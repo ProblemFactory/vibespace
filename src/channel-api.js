@@ -470,7 +470,7 @@ function streamTooLarge(bound, { stated = null, received = null } = {}) {
  *  a hub start carries none) the refusal is its own closed code, which tells an agent to stop trying. */
 const GROUPS_UNREAD_BOUND_MS = 60e3;
 function groupsUnreadNow() {
-  return refuse('groups_unreadable', 'Task Groups cannot be read right now, so access that comes through a Task Group could not be judged — nothing ran; it is judged again by itself once they read: try again in a minute');
+  return refuse('groups_unreadable', 'Task Groups cannot be read right now, so access that depends on one could not be judged — nothing ran; it is judged again by itself once they read: try again in a minute');
 }
 function groupsUnreadBound() {
   return refuse('api_groups_unread_bound', `whether this conversation still holds access to that credential could not be read for ${Math.round(GROUPS_UNREAD_BOUND_MS / 1000)} s — the Task Groups' folder could not be read; nothing ran. Stop trying it now: it is judged again by itself once they read, and your always-allowed calls are kept`);

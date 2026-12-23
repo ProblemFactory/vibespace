@@ -453,9 +453,9 @@ fs.realpathSync.native = real.native;
   // two groups whose relative 'proj' row could each hold CWD (home's candidate, and the second's rooted row's parent); OUT no candidate holds
   const T11 = tasksOf({ 'T-store': { ctx: [row('proj', 'discover')] }, 'T-store2': { ctx: [row(P('store', 'x'), 'notes'), row('proj', 'discover')] } });   // home IS the storage mount below
   const TCm = require(path.join(REPO, 'src/task-context.js'));
-  const rc = (TCm.relativeCandidates([row(P('A'), 'notes'), row('sub', 'discover')], { home: HOME })[1] || []);
-  ok(rc.includes(P('A', 'sub')) && rc.includes(P('home', 'sub')) && rc.includes(P('sub')),
-    '⑪ (b) the candidates of a relative row, read from the rows and home alone (TC.relativeCandidates): the earlier row\'s folder, the group\'s first folder (and its parent, were it a file) and home, each with the row\'s relative part', rc);
+  const rcRows = [row(P('A'), 'notes'), row('sub', 'discover')], rc = TCm.relativeCandidates(rcRows, { home: HOME, near: [P('A', 'sub', 'w'), P('home', 'sub', 'w'), P('sub', 'w')] })[1], rcOut = TCm.relativeCandidates(rcRows, { home: HOME, near: [P('B', 'sub', 'w')] })[1];
+  ok(JSON.stringify([...rc].sort()) === JSON.stringify([P('A', 'sub'), P('home', 'sub'), P('sub')].sort()) && rcOut.length === 0,
+    '⑪ (b) the candidates of a relative row, read from the rows and home alone (TC.relativeCandidates): the earlier row\'s folder, the group\'s first folder (and its parent, were it a file) and home, each with the row\'s relative part; the ones that hold who asks, and none for a folder under no other base', { rc, rcOut });
   const stalled = { call: () => new Promise(() => { }) };   // a storage reader that never answers (a placed stall, never load)
   const answering = { call: async (op, p) => { if (op === 'realpath') return { path: await fs.promises.realpath(p.path) }; const st = await fs.promises.stat(p.path); return { isDirectory: st.isDirectory(), isFile: st.isFile() }; } };
   const doorOf = (ARm, tg, cwd) => {

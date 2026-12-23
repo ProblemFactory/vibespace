@@ -418,7 +418,7 @@ function openedOf(raw) {
  * `target` = { conversationId, webuiId?, groups?, forkOf? (a waiting fork's source) }. → { ok: true, by: 'self' | 'opener' | 'instance' | 'groups' }
  * | { ok: false, code, why, reach? } (the refusal names the reach the grant has, and the door that widens it).
  */
-function reachVerdict({ keyId = '', caller = '', target = {}, opened = [], reach = 'opened', reachRows = null } = {}) {
+function reachVerdict({ keyId = '', caller = '', target = {}, opened = [], reach = 'opened', reachRows = null, nameOf = null } = {}) {
   const t = target && typeof target === 'object' ? target : {};
   const cid = str(t.conversationId) || null, wid = str(t.webuiId) || null;
   if (!cid && !wid) return { ok: false, code: 'not_found', why: 'no conversation named' };
@@ -436,7 +436,7 @@ function reachVerdict({ keyId = '', caller = '', target = {}, opened = [], reach
   const rrows = (Array.isArray(reachRows) ? reachRows : [reachRowOf({ reach: r })]).filter(Boolean);
   const rv = GM.admits(rrows, facts);
   if (rv.ok) return { ok: true, by: rv.via === 'everyone' ? 'instance' : 'groups' };
-  if (rv.code === 'excepted') return { ok: false, code: 'excepted', reach: reachKind(r), why: 'the owner left that conversation out of this grant\'s reach (an exception on the key\'s row in the Vault window) — ask the owner to lift it' };
+  if (rv.code === 'excepted') return { ok: false, code: 'excepted', reach: reachKind(r), why: `the owner left that conversation out of this grant's reach (an exception on the key's row in the Vault window) — ask the owner to lift it${GM.archivedWords(rv, nameOf)}` };
   // THE STORE HELD UNREAD (the hold's law, 主开发 2026-11-19 05:42Z): a target whose Task Groups are unknown is refused BY NAME — never «not in the groups»
   if (rv.code === 'groups_unreadable') return { ok: false, code: 'groups_unreadable', reach: reachKind(r), why: 'the Task Groups could not be read just now, so whether this grant reaches that conversation is unknown — nothing was done; try again in a moment' };   // lane lg-group-parents U3d (its read, 2): a target whose PARENTS could not be read lands here too — a parent's «除了» still leaves the child's conversation out (restack 415: the chain's own copy of this refusal, below the release's, was dead — removed)
   const kind = reachKind(r);
@@ -476,14 +476,14 @@ function useVerdict({ key = null, grants = [], subject = '', subjectGroups = [],
     if (g.subject === 'external') continue;
     const v = GM.admits([useRowOf(g)].filter(Boolean), facts);
     const canAdmit = !(g.mode === 'once' && g.spentAt);   // B-3190 follow-up: a spent once-grant can never admit — it decides nothing, excepted or undecided
-    if (v.ok) cands.push({ g, via: v.via, inherited: v.inherited === true }); else if (v.code === 'excepted' && canAdmit) excepted = true;
+    if (v.ok) cands.push({ g, via: v.via, inherited: v.inherited === true }); else if (v.code === 'excepted' && canAdmit) excepted = excepted || v;
     else if (v.code === 'not_granted' && v.only && canAdmit && !onlyHeld) onlyHeld = { kind: 'group', id: v.only.id };   // the chain's cure (B)
     // B-3190 r1: a grant a Task Group decides, not judged (the groups unreadable), counts only when it COULD be used — a spent
     // once-grant could not, read or not; `could` = the best of them (how specific it could be, its mode) — pickKey's question
     else if (v.code === 'groups_unreadable' && canAdmit) { const c = { spec: viaRank(undecidedVia(g)), always: g.mode === 'always' }; if (!could || c.spec > could.spec || (c.spec === could.spec && c.always && !could.always)) could = c; }
   }
   const unreadable = !!could, cx = could ? { could } : {};
-  if (!cands.length) return { ok: false, code: unreadable ? 'groups_unreadable' : excepted ? 'excepted' : 'not_granted', ...cx, ...(!unreadable && !excepted && onlyHeld ? { only: onlyHeld } : {}) };
+  if (!cands.length) return { ok: false, code: unreadable ? 'groups_unreadable' : excepted ? 'excepted' : 'not_granted', ...cx, ...(!unreadable && excepted && excepted.archived ? { left: excepted } : {}), ...(!unreadable && !excepted && onlyHeld ? { only: onlyHeld } : {}) };   // row B-96a4: `left` = the model's verdict where an archived group is why (the door says it by GM.archivedWords)
   // B-3190: the MOST SPECIFIC grant is the one this use rides — the caller's own › a Task Group's › All agents' (a stable sort:
   // the store's order breaks a tie). A released once-grant to All agents is no longer spent by the call the owner's «Allow once»
   // answered (key-grant-everyone r2's minor: the grant the answer wrote stayed unspent, the next open ran with no card)

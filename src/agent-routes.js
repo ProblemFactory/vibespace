@@ -12,6 +12,7 @@ const { jobWhere, answersEveryThrow, answerCreateFailed } = require('./server/jo
 const path = require('path');
 const crypto = require('crypto');
 const OF = require('./server/owner-facts.js'); // lane agent-context-owner-facts (B-7960): the owner's clock + tray words — every time and tray sentence an agent reads here
+const GM = require('./grant-model.js');   // B-96a4: an answer to an agent names living Task Groups alone
 const { sameToken } = require('./pairing-token.js'); // B-8dda: every vsst_ lookup compares in constant time
 
 // ── stash → injection block (drain-at-render) ─────────────────────────────
@@ -68,7 +69,7 @@ const clipBytes = (text, max) => { const b = Buffer.from(String(text), 'utf-8');
 // block). The census names the three by their door names.
 const msgPeerRow = (ep, st, lv) => ({
   name: ep.t.name ? agentText(ep.t.name, { kind: 'line', max: 200 }) : null, conversationId: ep.cid, level: lv,
-  groups: ep.groups, state: st.state || null, stateReason: st.reason ? agentText(st.reason, { kind: 'line', max: 300 }) : null,
+  groups: GM.livingOf(ep.groups), state: st.state || null, stateReason: st.reason ? agentText(st.reason, { kind: 'line', max: 300 }) : null,
   machine: ep.t.host || null, mode: ep.t.mode || null,
 });
 const msgGroupsAnswer = (groups) => groups.map((g) => ({ id: g.id, name: agentText(g.name, { kind: 'line', max: 200 }), pair: !!g.pair, archived: !!g.archivedAt, ...(g.closed ? { closed: { why: g.closed.why, at: g.closed.at } } : {}), unread: g.unread, notify: g.notify, members: g.members.map((m) => ({ name: agentText(m.name || m.member, { kind: 'line', max: 200 }), conversationId: m.member, notify: m.notify, live: m.live })) }));
@@ -1939,6 +1940,7 @@ function findVisible(jm, caller, ref) { return findVisibleIn([...jm.jobs.values(
 // COORDINATION boundary, not a security one (same-OS-user agents could always
 // reach the raw CLI sockets); it exists so groups stay quiet by default.
 const msgAcl = require('./msg-acl.js');
+const { groupIdsFor } = require('./server/roster-pass.js');
 const _msgRate = new Map(); // senderCid|targetKey → {ts, h}
 // the identical-text floor compares a DIGEST (lane-redact verify r9): the map kept the last message's TEXT per pair — a group
 // message's words in the server's memory, pruned only past 500 pairs, that "Clear content…" of the message never reaches
@@ -1977,14 +1979,14 @@ function _msgEndpoints(exceptId) {
     // parent was refused `ambiguous`. ONE predicate with server.js's roster (`liveSessions`): addressableId.
     const cid = addressableId(t);
     if (!cid) continue;
-    const groups = (tasks.groupsForSession({ sessionKey: sessionStatusKey(t, tid), cwd: t.cwd, hostId: t.host || null, initialGroupId: t._initialGroupId, initialGroupIds: t._initialGroupIds }) || []).map((g) => g.id);
+    const groups = [...groupIdsFor(tasks, { sessionKey: sessionStatusKey(t, tid), cwd: t.cwd, hostId: t.host || null, initialGroupId: t._initialGroupId, initialGroupIds: t._initialGroupIds })];   // row B-96a4: marked ones too — whoever asks «the same group» asks the model (sharesGroup, livingOf)
     out.push({ id: tid, t, cid, groups, reachability: t._msgReachability || null });
   }
   return out;
 }
 // lane grants-unify: a Task Group's outside visibility = its ROWS of the ONE grants store (msg-acl judges them — a member left out is not exposed)
 const _groupExtVis = (gid) => { try { const g = require('./server/grants-store.js').store(); return g ? g.rowsFor('group-visibility', String(gid)) : []; } catch { return []; } };
-const _myGroupIds = (s, id) => (tasks.groupsForSession({ sessionKey: sessionStatusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }) || []).map((g) => g.id);
+const _myGroupIds = (s, id) => [...groupIdsFor(tasks, { sessionKey: sessionStatusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds })];
 app.get('/api/agent/msg/peers', (req, res) => {
   const who = msgCaller(req, res);   // a session, or a job speaking for its owner conversation
   if (!who) return;

@@ -85,6 +85,7 @@ const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the
 const { REDACTED } = require('../secret-shapes.js');
 const marksIn = (t) => String(t == null ? '' : t).split(REDACTED).length - 1;
 const msgAcl = require('../msg-acl.js');
+const GM = require('../grant-model.js');   // B-96a4: who shares a Task Group is the grant model's answer
 // "Clear content…" (2026-09-28): the replacement record, the fold every reader applies, the clear itself
 const RC = require('../record-clear.js');
 
@@ -212,8 +213,7 @@ function create({
     if (!by || !to || by === to) return false;
     const a = sessionOf(by), b = sessionOf(to);
     if (!a || !b) return false;
-    const bg = new Set((b.groups || []).filter(Boolean));
-    return (a.groups || []).some((g) => g && bg.has(g));
+    return GM.sharesGroup(a.groups, b.groups);   // B-96a4: by living groups: an archived one joins nobody
   }
   /** THE DISPATCH LEDGER (verify r1 ②, lane worker-dispatch): what each brief (its key = sha256 of sender | worker |
    *  text, minted by src/server/worker-dispatch.js) already did — `compactAt` the instant `/compact` was typed for it,
@@ -2262,7 +2262,7 @@ function create({
    *  belongs to — the SAME roster reach is judged over (the owner reaches
    *  every live session). Structure only; the client words it. */
   function liveRoster() {
-    return live().map((s) => ({ cid: s.cid, name: s.name ? G.cleanName(s.name) || null : null, groups: Array.isArray(s.groups) ? s.groups.slice() : [] }));
+    return live().map((s) => ({ cid: s.cid, name: s.name ? G.cleanName(s.name) || null : null, groups: GM.livingOf(s.groups) }));
   }
 
   /** The groups a conversation belongs to, each with its unread count. */

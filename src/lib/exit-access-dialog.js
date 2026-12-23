@@ -21,6 +21,7 @@
 import { t } from './i18n.js';
 import { createModalShell, showToast, hostsHeldWords } from './utils.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
+import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { agoText } from './user-todos-row.js';
 import { accessOfView, summaryOf, grantedOf, spawnFailureText } from '../exit-reach.js';
 import { rowToPick, exceptRemoved } from './principal-picker-model.js';
@@ -216,7 +217,7 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
       // lane held-except-doors: the list's 除了 is drawn under Nobody too (a Nobody list keeps it — `held`, ridden verbatim
       // while its row is not offered)
       const pick = rowToPick({ to: [...(g.mode === 'everyone' ? [{ kind: 'everyone' }] : []), ...(g.mode === 'nobody' ? [] : g.who || [])], except: g.except || [] },
-        roster(), { everyoneKey: EVERYONE_KEY, notRunning: t('not running now'), deletedGroup: t('a deleted Task Group') });
+        roster(), { everyoneKey: EVERYONE_KEY, notRunning: t('not running now'), ...goneGroupWords(app) });
       const extra = pick.extra;
       const selected = pick.selected;
       const held = pick.except;

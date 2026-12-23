@@ -20,8 +20,14 @@
 //   · A builder that throws is not kept: the throw reaches the reader exactly as before.
 // `builds()` counts the builds (the drill's counting roster).
 
+const { stillReading } = require('../grant-model.js');   // PURE (row B-96a4)
+
 /** The live roster of the session map (moved from server.js `liveSessions`, unchanged): every addressable conversation, its
  *  Task Groups, its webui id and reachability — and the FINGERPRINT of what it reads. */
+/** row B-96a4 — A LIVE CONVERSATION'S GROUP IDS AS THE GRANT DOORS TAKE THEM, for the roster and the agent routes (one line, both): the store's
+ *  memberIds — its archived groups ride it, marked (grant-model), and its `unread` flag. A stand-in store of a suite holds records alone. */
+const groupIdsFor = (tasks, a) => (typeof tasks.memberIds === 'function' ? tasks.memberIds(a) : ((gs) => Object.assign(gs.map((g) => g.id), gs.unread ? { unread: true } : {}))(tasks.groupsForSession(a) || []));
+
 function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
   const heads = () => {
     const out = [];
@@ -37,13 +43,15 @@ function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
   // B-43bc (the B-55dc residual): an entry whose Task Groups answer is STILL BEING READ (the drawing door's `unread`) says so —
   // `groupsUnread: true`, set only then (a read entry is byte-identical to before) — so the channels readers can wait for the
   // read (readUnread below) instead of judging «not a member» on it and dropping a delivery
+  // row B-96a4: `groupsReading: true` = an ARCHIVED group's folder is what is still being read: every row but one that leaves out that
+  // group is judged as ever, and a delivery such a row held back is kept the same way
   const build = () => heads().map(([id, s, cid]) => {
     let groups = [], unread = false, inherited = [];
-    try { const gs = tasks().groupsForSession({ sessionKey: statusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }) || []; groups = gs.map((g) => g.id); unread = !!gs.unread; } catch { unread = true; }   // B-a64a's follow (主开发 r9318 (3)): a groups read that THROWS is unread, never «in no group» (the API prune ends shapes on a known none)
+    try { const ids = groupIdsFor(tasks(), { sessionKey: statusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }); groups = [...ids]; unread = !!ids.unread; } catch { unread = true; }   // B-a64a's follow (主开发 r9318 (3)): a groups read that THROWS is unread, never «in no group» (the API prune ends shapes on a known none)
     // lane lg-group-parents U3c: the ancestors of those groups (the ONE reader) — the channel doors' lineage; `groups` stays own
     // (msg-acl's «the same group» and group-visibility read only it — rule ④)
     try { const tk = tasks(); inherited = tk && typeof tk.grantGroupsOf === 'function' ? tk.grantGroupsOf(groups).inherited : []; } catch { inherited = null; }   // the restack's cure: a read that throws is UNKNOWN (null ⇒ groupsUnreadable downstream), never «no parents»
-    return { cid, name: s.name || null, groups, inherited, webuiId: id, reachability: s._msgReachability || null, ...(unread ? { groupsUnread: true } : {}) };
+    return { cid, name: s.name || null, groups, inherited, webuiId: id, reachability: s._msgReachability || null, ...(unread ? { groupsUnread: true } : {}), ...(stillReading(groups) ? { groupsReading: true } : {}) };
   });
   /** B-43bc — THE DECIDING DOOR FOR THE ROSTER: before a channels delivery judges a member (a wake, a recall note, a reaction
    *  digest), the live conversations (`cids`, or all) whose membership facts were never read are READ — the Task Groups'
@@ -115,4 +123,4 @@ function createRosterPass(build, { fingerprint = null } = {}) {
   return { read, sessionOf, pass, invalidate, builds: () => builds };
 }
 
-module.exports = { createRosterPass, sessionRoster };
+module.exports = { createRosterPass, sessionRoster, groupIdsFor };

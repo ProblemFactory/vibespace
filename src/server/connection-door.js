@@ -50,7 +50,7 @@ const HUB_ONLY = 'this conversation runs on a paired machine; a connection\'s to
 const WAITS = 'nothing was run; this conversation now waits for the sign-in: it is woken once the person approves it if it runs on this VibeSpace then, else at a later status check; a wake refused then (by the spend guard, or with no way in) reaches it at its next turn';
 const STATE = (lr) => (!lr ? 'unknown' : lr.signedIn === true ? 'signed in' : lr.signedIn === false ? 'signed out' : 'unknown');
 
-function create({ app = null, activeSessions, getStore, getEngine = () => null, getGrants, getJobs = () => null, getRecord = () => null, groupsOf = null, lineageOf = null,
+function create({ app = null, activeSessions, getStore, getEngine = () => null, getGrants, getJobs = () => null, getRecord = () => null, groupsOf = null, lineageOf = null, groupNameOf = null,
   serverSetting = () => undefined, env = process.env, log = console } = {}) {
   const on = () => { try { return serverSetting('connections.cliLogins') === true; } catch { return false; } };
   const bearerOf = (req) => String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '');
@@ -103,7 +103,7 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
     try { rows = grants && typeof grants.rowsFor === 'function' ? grants.rowsFor(DOOR, row.id) : null; } catch { rows = null; }
     if (!Array.isArray(rows) || rows.some((r) => r && r.unreadable)) return no('grants_unreadable', 'who may use what cannot be read right now');
     const v = GM.admits(rows, factsOf(c.s, c.id));
-    if (!v.ok) return no('not_granted', v.code === 'groups_unreadable' ? 'this conversation\'s Task Groups cannot be read right now, and a group could decide' : v.code === 'excepted' ? 'this conversation is excepted from the connection' : 'the connection is not open to this conversation');
+    if (!v.ok) return no('not_granted', v.code === 'groups_unreadable' ? 'this conversation\'s Task Groups cannot be read right now, and a group could decide' : v.code === 'excepted' ? `this conversation is excepted from the connection${GM.archivedWords(v, groupNameOf)}` : 'the connection is not open to this conversation');
     return { ok: true, row };
   }
   /** the declared fields of a connection — never the tool's raw answer */

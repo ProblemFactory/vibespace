@@ -18,6 +18,13 @@ export const doorBtn = (door, label, extra = '') => `<button type="button" class
 // one resource = { key, cls, icon, name, what, end (the desktop's door / mark), sub (its rows), sum + badge (the phone's line), body (the phone's rows) }
 export const provRow = (r) => `<div class="ns-prov${r.cls ? ' ' + r.cls : ''}" ${r.data || ''}><span class="ns-pv-tick">${r.icon}</span><span class="ns-pv-name">${escHtml(r.name)}</span><span class="ns-pv-what">${escHtml(r.what || '')}</span><span class="ns-pv-end">${r.end || ''}</span>${r.sub ? `<div class="ns-pv-sub">${r.sub}</div>` : ''}</div>`;
 export const accLine = (r, open) => `<div class="ns-res${open ? ' open' : ''}${r.cls ? ' ' + r.cls : ''}" ${r.data || ''}><button type="button" class="ns-res-h" data-res-tog="${r.key}" aria-expanded="${open}"><span class="ns-res-ic">${r.icon}</span><span class="ns-res-t"><b>${escHtml(r.name)}</b><small>${escHtml(r.sum || '')}</small></span>${r.badge || '<span></span>'}<span class="ns-res-chev" aria-hidden="true">›</span></button><div class="ns-res-body">${r.body != null ? r.body : r.sub || ''}</div></div>`;
+/** What leaves the conversation out, in words (`p` = the exception that did; none = its own). Row B-96a4: an ARCHIVED Task Group gives
+ *  nothing and still leaves out, so it says why and where it is lifted (`archivedName(id)` → its title, null for any other). */
+export function leftOutWords(p, { exceptName, archivedName = null }) {
+  const gone = p && p.kind === 'group' && typeof archivedName === 'function' ? archivedName(p.id) : null;
+  if (gone) return t('left out through the archived Task Group “{name}”: an archived group gives nothing and still leaves out its conversations and those of the groups under it. Take it out of this grant’s Except list to let them in; the group stands at the end of the Task Groups list, marked archived.', { name: gone });
+  return t('left out — Except: {name}', { name: p ? exceptName(p) : t('this conversation') });
+}
 export const authWords = (a) => (a === 'send' ? t('can send') : t('draft only'));
 const kindChip = (r) => `<span class="ns-chan-k">${escHtml(r.vendor || r.kind)}</span>`;
 export function grantedAccountHtml(r, { groupNameOf, exceptName, quoted }) {
@@ -33,7 +40,7 @@ export function tickAccountHtml(r, { ticked, words }) {
 // source and that grant's 「除了」, no second grant; `left`: a grant's 「除了」 leaves this conversation out — said, the tick still
 // offered. `busy`: a write is out (Properties).
 const verbWord = (verb) => { const s = SCOPES.find((x) => x.verb === verb); return s ? t(s.label) : verb; };
-export function keyRowHtml(r, { ticked = false, words = ['', ''], groupNameOf = (id) => id, exceptName = () => '', quoted = (n) => n.join(', '), busy = false } = {}) {
+export function keyRowHtml(r, { ticked = false, words = ['', ''], groupNameOf = (id) => id, exceptName = () => '', archivedName = null, quoted = (n) => n.join(', '), busy = false } = {}) {
   const id = escHtml(r.id);
   const verbs = (r.scopes || []).map(verbWord).join(' · ');
   const what = verbs ? `<span class="ns-pv-via dim ns-key-verbs">${escHtml(verbs)}</span>` : '';
@@ -44,7 +51,7 @@ export function keyRowHtml(r, { ticked = false, words = ['', ''], groupNameOf = 
     const exc = (r.except || []).map((p) => `<span class="ns-exc">${escHtml(t('Except: '))}<b>${escHtml(exceptName(p))}</b></span>`).join('');
     return `<div class="ns-acc granted ns-key" data-key-row="${id}"><input type="checkbox" checked disabled aria-label="${escHtml(t('“{name}” comes through {source}', { name: r.name, source: src }))}">${name}<span class="ns-pv-via">${escHtml(src)}${exc}</span>${what}</div>`;
   }
-  const left = r.left ? `<span class="ns-pv-via dim ns-key-left">${escHtml(t('left out — Except: {name}', { name: exceptName(r.left) }))}</span>` : '';
+  const left = r.left ? `<span class="ns-pv-via dim ns-key-left">${escHtml(leftOutWords(r.left, { exceptName, archivedName }))}</span>` : '';
   // r5943 (1): a grant that leaves a GROUP out may leave this conversation out by a group it joins by its folder (the page cannot
   // judge that) — said beside the tick, never drawn as given
   const maybeSrc = r.maybe ? (r.maybe.kind === 'everyone' ? t('all agents') : t('Task Group {names}', { names: quoted([groupNameOf(r.maybe.id)]) })) : '';

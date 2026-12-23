@@ -40,6 +40,7 @@ import { grainState } from './channel-filter-editor.js';
 import * as CF from '../channel-filter.js';   // THE channel door's verdict (rowNames) — the account model asks it (unit what-it-may-use)
 import { provRow, accLine, doorBtn, grantedAccountHtml, tickAccountHtml, keyRowHtml } from './may-use-rows.js';
 import { listedUseRow } from '../automation-keys.js'; // r5746 unit two: a listed grant's row, for THE model's verdict
+import { archivedNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import * as GM from '../grant-model.js'; // THE grant model (admits) — the key ticks never judge membership by themselves
 import { openVaultWindow } from './vault-window.js';
 import { withCreateAccess } from '../new-session-spec.js';
@@ -218,7 +219,8 @@ export function installNewSessionForm(App) {
   /** 「频道」's rows: THE account model, each access row judged by THE channel door's own verdict (channel-filter rowNames —
    *  unit what-it-may-use: one rule, never a membership test of the form's own); a conversation not created yet is on no list. */
   App.prototype._nsAccountRows = function () {
-    return accountRows(this._ns?.adapters || [], this._ns?.grains || {}, this._nsTaskIds(), this._ns?.excepts || {}, (row, ctx) => CF.rowNames(row, ctx));
+    const [ids, above] = this._nsGroupsAsJudged();
+    return accountRows(this._ns?.adapters || [], this._ns?.grains || {}, ids, this._ns?.excepts || {}, (row, ctx) => CF.rowNames(row, ctx), above);
   };
   /** The accounts ticked for THIS conversation (rows a picked group already grants are not ticks). */
   App.prototype._nsChannelTicks = function () {
@@ -230,9 +232,14 @@ export function installNewSessionForm(App) {
   App.prototype._nsKeyRows = function () {
     const k = this._ns && this._ns.keys;
     if (!k || !k.ok) return [];
-    const tasks = this.sidebar?._tasks || [];
-    const ids = liveGroupIds(this._nsTaskIds?.() || [], tasks);   // r5943 (1): the hub skips an archived group — so does the form
-    return keyRows(k.list, ids, lineageOf(ids, tasks), (g, F) => { const row = listedUseRow(g); return row ? GM.admits([row], F) : null; });
+    const [ids, above] = this._nsGroupsAsJudged();
+    return keyRows(k.list, ids, above, (g, F) => { const row = listedUseRow(g); return row ? GM.admits([row], F) : null; });
+  };
+  /** The picked Task Groups and the ones above them, as the hub will judge them (r5943 (1)): an archived one gives nothing and still leaves
+   *  out (row B-96a4), so it stands as the grant model's mark; one the page does not list is not judged. */
+  App.prototype._nsGroupsAsJudged = function () {
+    const picked = this._nsTaskIds?.() || [], tasks = this.sidebar?._tasks || [];
+    return [liveGroupIds(picked, tasks, GM.markOut), lineageOf(picked, tasks, GM.markOut)];
   };
   /** What Create writes: the ticked keys not reached already (a reached key gets no second grant). */
   App.prototype._nsKeyTicks = function () {
@@ -616,7 +623,7 @@ export function installNewSessionForm(App) {
   // ── RIGHT: 能用什么 — what the session may use, READ from the left; cards on the desktop, an accordion on the phone ──
   /** A granted row's 「除了」 member, by name (a conversation: the sidebar's own name ladder; a group: its title). */
   App.prototype._nsExceptName = function (p) {
-    if (p.kind === 'group') { const g = this.sidebar?._taskById?.(p.id); return g ? groupName(g) : t('a deleted Task Group'); }
+    if (p.kind === 'group') { const g = this.sidebar?._taskById?.(p.id); return g ? (g.archived ? archivedNamed(groupName(g)) : groupName(g)) : t('a deleted Task Group'); }
     const k = String(p.key || p.id || ''); const bare = k.slice(k.indexOf(':') + 1);   // a conversation key: '<backend>:<id>' (or the bare id)
     const s = (this.sidebar?._allSessions || []).find((x) => x.backendSessionId === bare || x.sessionId === bare);
     return (s && sessionDisplayName(s)) || (p.name ? String(p.name) : t('a conversation not live now'));
@@ -705,7 +712,7 @@ export function installNewSessionForm(App) {
         : ks.state === 'locked' && kRows.length ? `<div class="ns-pv-via ns-key-say" data-key-say="locked">${escHtml(t('The vault is locked: a key ticked here is granted now and works once you unlock the vault'))}</div>` : '';
     const gone = ks && ks.ok ? vanishedTicks(kRows, this._ns.keyTicks) : [];   // r5943 (3): a ticked key gone since — said, never silent
     const keyGone = gone.length ? `<div class="ns-pv-via ns-key-say" data-key-say="gone">${escHtml(t('Ticked before and no longer in the store (revoked or removed) — not given: {names}', { names: quoted(gone) }))}</div>` : '';
-    const keyLines = ks && ks.ok ? (kRows.map((r) => keyRowHtml(r, { ticked: !!this._ns.keyTicks[r.id], groupNameOf: (id) => groupName(this.sidebar?._taskById?.(id) || { id }), exceptName: (p) => this._nsExceptName(p), quoted,
+    const keyLines = ks && ks.ok ? (kRows.map((r) => keyRowHtml(r, { ticked: !!this._ns.keyTicks[r.id], groupNameOf: (id) => groupName(this.sidebar?._taskById?.(id) || { id }), exceptName: (p) => this._nsExceptName(p), archivedName: (id) => { const g = this.sidebar?._taskById?.(id); return g && g.archived ? groupName(g) : null; }, quoted,
       words: [t('Given to this conversation at create'), t('Not given — tick to give it to this conversation')] })).join('')
       || `<div class="ns-pv-via dim" data-key-say="none">${escHtml(t('No automation key yet'))}</div>`) : '';
     const kReached = kRows.filter((r) => r.reached).length, kTicked = kRows.filter((r) => !r.reached && this._ns.keyTicks[r.id]).length;

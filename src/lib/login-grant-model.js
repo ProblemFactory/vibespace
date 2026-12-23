@@ -1,11 +1,13 @@
 // WHO MAY HAVE A WEB LOGIN FILLED — THE GRANT DIALOGS' MODEL (the owner 2026-11-17: «这个界面逻辑有点问题 最上面那个选项会影响下面的表格
-// 内容，容易引起困惑。另外这里配置apply之后似乎会直接对所有网站login生效？»). PURE — imports nothing; node-imported by
+// 内容，容易引起困惑。另外这里配置apply之后似乎会直接对所有网站login生效？»). PURE — imports the grant model alone; node-imported by
 // scripts/test-login-grant-model.mjs. THE LAWS (主开发 19:53Z / 19:59Z):
 //   · ONE DIALOG, ONE RESOURCE — a login's dialog is about THAT login (`origin#user`); nothing in it changes what its list means;
 //   · a WIDER grant has its own door — «any account on a site» (`origin#*`) and «any site» (`*`), each its own dialog;
 //   · WHAT IS TRUE IS SHOWN — a subject a wider row admits is drawn ticked AND locked, «through» that row, with its door: by the
 //     hub's «by what» (src/browser-login.js byWhatOf — the fill's own rule), never a second test here;
 //   · the house picker (src/lib/principal-picker.js) with «除了»; the store, the rule and the routes stay as they are.
+
+import GM from '../grant-model.js'; // PURE — row B-96a4: which of a conversation's groups give, and which leave it out (an archived one only leaves out)
 
 /** The three grant scopes, narrowest first (= src/browser-login.js scopeOf). */
 export const SCOPES = Object.freeze(['this-account', 'any-account', 'any-site']);
@@ -20,8 +22,8 @@ export function rosterFromSubjects(subjects = {}) {
   const sessions = ((subjects && subjects.sessions) || []).map((s) => {
     const m = /^session:(.+)$/.exec(String((s && s.subject) || ''));
     if (!m) return null;
-    const gids = Array.isArray(s.groupIds) ? s.groupIds.map(String) : [];
-    return { key: `agent:${m[1]}`, kind: 'agent', id: m[1], name: String(s.name || m[1].slice(0, 8)), backend: s.backend || 'claude', live: true, groupIds: gids, groupNames: gids.map(nameOfGroup) };
+    const gids = GM.livingOf(s.groupIds);
+    return { key: `agent:${m[1]}`, kind: 'agent', id: m[1], name: String(s.name || m[1].slice(0, 8)), backend: s.backend || 'claude', live: true, groupIds: gids, groupNames: gids.map(nameOfGroup), ownGroupIds: Array.isArray(s.groupIds) ? s.groupIds : [], aboveGroupIds: Array.isArray(s.inheritedGroupIds) ? s.inheritedGroupIds : [] };   // the two lists as the hub hands them: what drawPlan judges by
   }).filter(Boolean);
   return [...groups, ...sessions];
 }
@@ -62,6 +64,9 @@ export function lockedFor(byWhat = {}, scope = 'this-account', everyoneKey = EVE
   return out;
 }
 
+/** row B-96a4: does row `r` refuse conversation `s` only because a Task Group it may be of is still being read? The fill's own question, the grant model's */
+const waitsOn = (r, s) => !!r && [s.groupIds, s.inheritedGroupIds].some(GM.stillReading)
+  && GM.admits([{ door: 'browser-login', resource: '*', to: r.to, except: r.except }], { conversationKey: String(s.key).slice('conversation:'.length), groupIds: s.groupIds, inheritedGroupIds: s.inheritedGroupIds }).code === 'groups_unreadable';
 /** THE ONE DRAWING of a grant dialog (主开发 00:28Z — after three rounds: ONE record per subject, drawn and nothing else). From the
  *  hub's «by what» (the fill's own verdict per subject) and the rows themselves (`rows` = { 'this-account', 'any-account', 'any-site' }
  *  → { to, except } in the grant model's spelling, null = none), for the dialog of `scope`:
@@ -71,8 +76,10 @@ export function lockedFor(byWhat = {}, scope = 'this-account', everyoneKey = EVE
  *    (a person who leaves D out here must see that D can still be filled — the owner's own confusion);
  *  · `everyone` — Everyone admitted by a wider row: ONE line, its row's exceptions named; the subjects it covers through that same
  *    row are not drawn one by one — never one this row leaves out (it stays a locked «still» line);
- *  · `leftOut[k]` — a subject NO row admits that a row holding Everyone leaves out (itself or its Task Group): marked with that row.
- *  `subjects` = [{ key: principal key, groupIds }]. PURE. */
+ *  · `leftOut[k]` — a subject NO row admits that a row holding Everyone leaves out (itself or its Task Group): marked with that row;
+ *  · `unread` — a conversation no row admits yet, and one may once a Task Group's folder is read (row B-96a4): never drawn as let in.
+ *  `subjects` = [{ key: principal key, groupIds, inheritedGroupIds? }] — the hub's two lists of a conversation as they are (row B-96a4: an
+ *  archived group is marked there; it, and every group above, can leave the conversation out: GM.leaversOf). PURE. */
 export function drawPlan({ byWhat = {}, scope = 'this-account', rows = {}, subjects = [] } = {}) {
   const at = SCOPES.indexOf(scope);
   const keys = (list) => (Array.isArray(list) ? list : []).map(principalKeyOf).filter(Boolean);
@@ -83,9 +90,11 @@ export function drawPlan({ byWhat = {}, scope = 'this-account', rows = {}, subje
   const exOf = (sc) => { const r = rows[sc]; return r && (r.to || []).some((p) => p && p.kind === 'everyone') ? keys(r.except) : []; };
   const outOf = (ex, k, groups) => ex.includes(k) || groups.some((g) => ex.includes(`group:${g}`));
   const evWide = wider('everyone')[0] || null;
-  const plan = { scope, selected: [...held], exceptChips: [...exceptHere], locked: [], also: {}, leftOut: {}, everyone: evWide ? { through: evWide, except: exOf(evWide), own: held.has('everyone') } : null };
+  const plan = { scope, selected: [...held], exceptChips: [...exceptHere], locked: [], also: {}, leftOut: {}, unread: [], everyone: evWide ? { through: evWide, except: exOf(evWide), own: held.has('everyone') } : null };
   for (const s of Array.isArray(subjects) ? subjects : []) {
-    const k = String(s.key), groups = (s.groupIds || []).map(String), w = wider(k);
+    const k = String(s.key), groups = GM.leaversOf(s.groupIds, s.inheritedGroupIds), w = wider(k);
+    const waits = !w.length && !ordered(k).includes(scope) && SCOPES.some((sc) => waitsOn(rows[sc], s));   // asked first: the fill says «could not be read» of one that is ticked here, or left out by another row, too
+    if (waits) plan.unread.push(k);
     if (held.has(k)) { if (w.length) plan.also[k] = w[0]; continue; }
     if (ordered(k).includes(scope)) continue;   // admitted HERE through a held Task Group or Everyone — that chip says it
     const outHere = outOf([...exceptHere], k, groups);
@@ -94,24 +103,25 @@ export function drawPlan({ byWhat = {}, scope = 'this-account', rows = {}, subje
       plan.locked.push({ key: k, through: w[0], still: outHere });
       continue;
     }
-    const by = SCOPES.find((sc) => outOf(exOf(sc), k, groups));
+    const by = waits ? null : SCOPES.find((sc) => outOf(exOf(sc), k, groups));
     if (by) plan.leftOut[k] = by;
   }
   return plan;
 }
 /** WHAT A PERSON READS on the page drawn from `plan` about subject `s` — from the drawing alone: a locked line, a ticked chip, a
- *  «除了» chip, a held Task Group / Everyone, the Everyone line, a mark. → { admitted, through?, also?, leftOut? }. The walk in
+ *  «除了» chip, a held Task Group / Everyone, the Everyone line, a mark. → { admitted, through?, also?, leftOut?, unread? }. The walk in
  *  scripts/test-login-grant-model.mjs holds it equal to the fill's verdict for every small case. */
 export function pageSays(plan, s) {
-  const k = String(s.key), groups = (s.groupIds || []).map(String);
+  const k = String(s.key), groups = GM.livingOf(s.groupIds), leavers = GM.leaversOf(s.groupIds, s.inheritedGroupIds);
   const has = (list, x) => (list || []).includes(x);
   const lk = plan.locked.find((l) => l.key === k);
   if (lk) return { admitted: true, through: lk.through };
+  if (has(plan.unread, k)) return { admitted: false, leftOut: null, unread: true };
   if (has(plan.selected, k)) return { admitted: true, through: plan.scope, also: plan.also[k] || null };
-  if (has(plan.exceptChips, k) || groups.some((g) => has(plan.exceptChips, `group:${g}`))) return { admitted: false, leftOut: plan.leftOut[k] || null };
+  if (has(plan.exceptChips, k) || leavers.some((g) => has(plan.exceptChips, `group:${g}`))) return { admitted: false, leftOut: plan.leftOut[k] || null };
   if (k !== 'everyone' && (has(plan.selected, 'everyone') || groups.some((g) => has(plan.selected, `group:${g}`)))) return { admitted: true, through: plan.scope };
   const evLine = plan.locked.find((l) => l.key === 'everyone');
-  if (evLine && k !== 'everyone' && !has(plan.everyone.except, k) && !groups.some((g) => has(plan.everyone.except, `group:${g}`))) return { admitted: true, through: evLine.through };
+  if (evLine && k !== 'everyone' && !has(plan.everyone.except, k) && !leavers.some((g) => has(plan.everyone.except, `group:${g}`))) return { admitted: true, through: evLine.through };
   return { admitted: false, leftOut: plan.leftOut[k] || null };
 }
 

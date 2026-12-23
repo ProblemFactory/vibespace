@@ -84,16 +84,17 @@ function create({
     const bk = live ? str(s._browserKey) : (() => { try { return str(browserKeyOf(cid)); } catch { return ''; } })();
     const conversationKeys = [...new Set([...(cid ? [cid] : []), ...(live ? [`webui:${live.id}`] : []), ...(bk ? [bk] : [])])];
     const sessionKeys = [...new Set([...(cid ? [`${backend}:${cid}`] : []), ...(live ? [`webui:${live.id}`] : [])])];
-    let groups = [], groupsUnreadable = false;
+    let groups = [], groupIds = [], groupsUnreadable = false;   // row B-96a4: `groupIds` = what the doors judge (an archived group's mark among them), `groups` = the living ones, named
     try {
-      groups = (groupsOf({ sessionKey: (live && str(sessionKeyOf(s, live.id))) || key, cwd: s.cwd || '', hostId: str(s.host || s.hostId) || null, initialGroupId: live ? s._initialGroupId : undefined, initialGroupIds: live ? s._initialGroupIds : undefined }) || [])
-        .filter((g) => g && g.id).map((g) => ({ id: str(g.id), name: groupName(g) }));
+      const said = groupsOf({ sessionKey: (live && str(sessionKeyOf(s, live.id))) || key, cwd: s.cwd || '', hostId: str(s.host || s.hostId) || null, initialGroupId: live ? s._initialGroupId : undefined, initialGroupIds: live ? s._initialGroupIds : undefined }) || [];
+      groups = said.filter((g) => g && g.id).map((g) => ({ id: str(g.id), name: groupName(g) }));
+      groupIds = Array.isArray(said.ids) ? said.ids.map(str) : groups.map((g) => g.id);
     } catch (e) { groupsUnreadable = true; log(`[may-use] ${key}: the Task Group list could not be read (${e && e.message}) — group grants said «unknown»`); }
     // lane lg-group-parents (restack 412): the ancestors of those groups — a parent's row admits the child at every door; a lineage
     // that cannot be read is unreadable too, never «no parents»
     let inheritedGroupIds = [];
-    if (!groupsUnreadable && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groups.map((g) => g.id)) || []).map(str); } catch (e) { groupsUnreadable = true; log(`[may-use] ${key}: the Task Groups' parents could not be read (${e && e.message}) — group grants said «unknown»`); } }
-    return { ok: true, ms: swept ? null : ms(t0), swept, facts: { key, live: !!live, webuiId: live ? live.id : null, cid, forkOf: live ? waitingForkOf(s) : null, browserKey: bk, conversationKeys, sessionKeys, groups, groupIds: groups.map((g) => g.id), inheritedGroupIds, groupsUnreadable,
+    if (!groupsUnreadable && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groupIds) || []).map(str); } catch (e) { groupsUnreadable = true; log(`[may-use] ${key}: the Task Groups' parents could not be read (${e && e.message}) — group grants said «unknown»`); } }
+    return { ok: true, ms: swept ? null : ms(t0), swept, facts: { key, live: !!live, webuiId: live ? live.id : null, cid, forkOf: live ? waitingForkOf(s) : null, browserKey: bk, conversationKeys, sessionKeys, groups, groupIds, inheritedGroupIds, groupsUnreadable,
       remote: !!(s.hostId || s.host), host: str(s.hostId || s.host) || null, noAgent: !!noAgentOf(backend), backend,
       // B-5b8a: the «SSH keys» row is drawn where the notice applies — a harness carrying its hook, on this hub's own machine; B-1bdf
       // unit 2a (主开发 r9179): on a PAIRED machine ONLY from that machine's own register receipt (s._noticeThere, kept by the dial / ssh

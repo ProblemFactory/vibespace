@@ -85,11 +85,14 @@ const SHAPES = (s) => [
   { sessionKey: s.key, cwd: s.cwd, realCwd: s.real },
   { sessionKey: s.also, alsoKeys: [s.key], cwd: s.cwd, initialGroupIds: s.spawnedList },   // row B-34bd: a stopped job's owner, asked by every spelling at once
 ];
+let shelvedSeen = 0;   // row B-96a4: archived groups the walk found, over every ask of a check
 function check(tg, asks) {
   const bad = [];
   for (const s of asks) for (const a of SHAPES(s)) {
     const i1 = tg.groupsForSession(a), i2 = tg.groupsForSession(a), w = tg._groupsForSessionWalk(a);
     if (!same(i1, w) || !same(i2, w)) bad.push(`${JSON.stringify(a)}: index [${ids(i1)}] / again [${ids(i2)}] / walk [${ids(w)}]`);
+    const x1 = tg._memberAnswer(a, true), xw = tg._groupsForSessionWalk(a, true); shelvedSeen += xw.length;   // …the archived ones, asked apart (null: the index has a doubt, and the walk answers)
+    if (x1 && !same(x1, xw)) bad.push(`${JSON.stringify(a)}: the archived ones: index [${ids(x1)}] / walk [${ids(xw)}]`);
   }
   return bad;
 }
@@ -130,9 +133,10 @@ function seeded(T, seed) {
 // ── the legs: (T) → { ok, detail } ────────────────────────────────────────────────────────────────────────────────────
 const LEGS = {
   async equality(T) {
-    const bad = []; let n = 0;
+    const bad = []; let n = 0; shelvedSeen = 0;
     for (let seed = 1; seed <= 40; seed++) { const s = seeded(T, seed); const b = check(s.tg, s.asks); n += s.asks.length * 6; bad.push(...b.map((x) => `store ${seed}: ${x}`)); }
-    return { ok: bad.length === 0, detail: `40 seeded stores × 12 sessions × 6 call shapes (${n} asks, each asked twice): ${bad.length} differ from the walk${bad.length ? ' — ' + bad.slice(0, 2).join(' | ') : ''}` };
+    if (shelvedSeen < 100) bad.push(`NOT FORMED: ${shelvedSeen} archived groups found by the walk`);
+    return { ok: bad.length === 0, detail: `40 seeded stores × 12 sessions × 6 call shapes (${n} asks, each asked twice, ${shelvedSeen} archived groups found): ${bad.length} differ from the walk${bad.length ? ' — ' + bad.slice(0, 2).join(' | ') : ''}` };
   },
   async writers(T) {
     const s = seeded(T, 101), tg = s.tg, out = [];
@@ -353,7 +357,7 @@ function bench(T) {
 const TG = fs.readFileSync(path.join(REPO, 'src/task-groups.js'), 'utf8');
 const PATCHES = {
   'no-signature': ["memberSig(tasks) === ix.sig && ", '', 'writers', 'a rev change keeps the index whatever moved (the signature check out)'],
-  'no-identity': [" && ix.groups.every((g) => tasks[g.key] === g.t)", '', 'writers', 'an equal copy keeps the old record (the identity check out)'],
+  'no-identity': [" && [...ix.groups, ...ix.archived].every((g) => tasks[g.key] === g.t)", '', 'writers', 'an equal copy keeps the old record (the identity check out)'],
   'no-bound': ["      if (e !== undefined && e === g.resEntry && e.gen === this._mfacts.gen() && now - e.at < 4000) continue;\n", "      if (g.resKey !== null) continue;\n", 'folder-bound', 'the folders never re-derived (the 4 s bound out)'],
   'no-cap': ["if (ix.results.size >= MEMBER_RESULTS_MAX) {", 'if (false) {', 'result-bound', 'the result map unbounded (the cap out)'],
   'no-real-path': ["    const real = this._realHere(cwd, realCwd, hostId);\n    const cwds = [cwd, real && real !== cwd ? real : null].filter(Boolean);\n    const keys = ", "    const real = this._realHere(cwd, realCwd, hostId);\n    const cwds = [cwd].filter(Boolean);\n    const keys = ", 'real-path', 'the cwds reduced to the cwd alone (主开发\'s mutant a)'],
@@ -361,8 +365,11 @@ const PATCHES = {
   'cache-256': ["if (this._mresCache.size > Math.max(256, 2 * Object.keys(this._state.tasks || {}).length + 64)) this._mresCache.clear();", "if (this._mresCache.size > 256) this._mresCache.clear();", 'cache-cliff', 'the resolver\'s cache back at a fixed 256 cleared whole'],
   'hub-real-for-remote': ["    if (!onOtherMachine(hostId)) return this._realOf(cwd, realCwd);", "    return this._realOf(cwd, realCwd);", 'other-machine', 'another machine\'s path resolved by the hub\'s realpath (the checkpoint as it was, B-df5f)'],
   // row B-34bd: who was taken out — read by the index as by the walk, part of what membership reads, and of the answer's key
-  'marks-not-in-index': ["left: leftIndex(t.left), rows:", 'left: new Map(), rows:', 'equality', 'the index built without who was taken out (the walk alone reads it)'],
+  'marks-not-in-index': ["...memberRowOf(t, () => g.paths), rows:", '...memberRowOf(t, () => g.paths), left: new Map(), rows:', 'equality', 'the index built without who was taken out (the walk alone reads it)'],
   'marks-not-signed': ["t.sessions ?? null, t.left ?? null, t.ctx ?? null]", 't.sessions ?? null, null, t.ctx ?? null]', 'marks', 'a mark written alone moves nothing the index is judged by'],
+  // row B-96a4: the archived groups, answered apart
+  'archived-dropped': ["archived: ix.archived.filter(inIt) }", 'archived: [] }', 'equality', 'the index answers no archived group (the walk alone does)'],
+  'archived-folders-stale': ["    for (const g of [...ix.groups, ...ix.archived]) {\n      if (!g.rows) continue;", "    for (const g of ix.groups) {\n      if (!g.rows) continue;", 'equality', 'the folders of an archived group are never derived'],
   'also-not-in-key': ["JSON.stringify([keys.length > 1 ? keys : keys[0] || '', cwds, spawned, ", "JSON.stringify([keys[0] || '', cwds, spawned, ", 'marks', 'the other names of the same conversation left out of the answer\'s key'],
   'no-fallback': ["try { ans = this._memberAnswer(args || {}); } catch { ans = null; }", 'ans = this._memberAnswer(args || {});', 'doubts', 'a throw of the index reaches the caller (the fallback out)'],
 };
@@ -392,8 +399,9 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
   // the restack for 2.369.412 (the meeting with B-55dc): B-55dc's DECIDING doors hand a conversation's cwd too — membershipRead,
   // groupsForSessionDecided, memberIds (the drawing door's ids, its flag kept) and the keeper's taskGroupReadFor (the create's)
   // + the seam's helper (2.369.411 × .412, lane bl-windows): grantMemberIds(tasks, facts, …) — its callers hand the facts (its SECOND
-  // argument), and its own memberIds(a) is ONE declared pass-through (the helper's line, below)
-  const CALLS = /\b(groupsForSession|groupsForSessionDecided|membershipRead|memberIds|taskGroupDefaultFor|taskGroupCapFor|stampGroupCap|taskGroupReadFor|grantMemberIds)\(/g;
+  // argument), and its own memberIds(a) is ONE declared pass-through (the helper's line, below). Row B-96a4: the roster's helper is one more
+  // (src/server/roster-pass.js groupIdsFor(tasks, facts)), its line two pass-throughs: the store's marked ids, or a stand-in's records
+  const CALLS = /\b(groupsForSession|groupsForSessionDecided|membershipRead|memberIds|taskGroupDefaultFor|taskGroupCapFor|stampGroupCap|taskGroupReadFor|grantMemberIds|groupIdsFor)\(/g;
   const inside = (t, open, o, c) => { let d = 0, q = null; for (let k = open; k < t.length; k++) { const ch = t[k];
     if (q) { if (ch === '\\') { k++; continue; } if (ch === q) q = null; continue; }
     if (ch === "'" || ch === '"' || ch === '`') { q = ch; continue; }
@@ -415,7 +423,7 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
   const NAME_ALONE = /const groupName = data\.resume && data\.resumeId && !data\.fork \? \{ sessionKey: `\$\{backend\}:\$\{data\.resumeId\}` \} : \{\};/.test(fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8'));
   const litOf = (x0, via) => { const x = NAME_ALONE ? x0.replace(/^(\{?\s*)\.\.\.groupName, /, '$1') : x0; return /\.\.\./.test(x) ? { unseen: `${via || 'a literal'} holds a spread` } : /\bcwd\b/.test(x) ? { facts: x, via } : null; };
   const factsOf = (t, name, a, at = t.length) => {
-    const x = argsOf(a)[name === 'stampGroupCap' || name === 'grantMemberIds' ? 1 : 0] || '';
+    const x = argsOf(a)[['stampGroupCap', 'grantMemberIds', 'groupIdsFor'].includes(name) ? 1 : 0] || '';
     if (x.startsWith('{')) return litOf(x);
     if (/^[A-Za-z_$][\w$]*\s*=/.test(x) || x === '') return null;
     if (!/^[A-Za-z_$][\w$]*$/.test(x)) return { unseen: x };
@@ -436,7 +444,8 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
   // that line, only a bare parameter: the same shape anywhere else is UNSEEN (the control below)
   let passes = 0;
   const lineOf = (t, at) => t.slice(t.lastIndexOf('\n', at) + 1, (t.indexOf('\n', at) + 1 || t.length + 1) - 1);
-  const helperPass = (t, file, m, a) => file === path.join('src', 'server', 'mounts-plugins-wiring.js') && m[1] === 'memberIds' && /^const grantMemberIds = \(tasks, a(?:, [A-Za-z_$][\w$]*)?\) => /.test(lineOf(t, m.index)) && argsOf(a)[0] === 'a';
+  const helperPass = (t, file, m, a) => argsOf(a)[0] === 'a' && ((file === path.join('src', 'server', 'mounts-plugins-wiring.js') && m[1] === 'memberIds' && /^const grantMemberIds = \(tasks, a(?:, [A-Za-z_$][\w$]*)?\) => /.test(lineOf(t, m.index)))
+    || (file === path.join('src', 'server', 'roster-pass.js') && ['memberIds', 'groupsForSession'].includes(m[1]) && /^const groupIdsFor = \(tasks, a\) => /.test(lineOf(t, m.index))));
   // THE OWED PIN'S GROUP FACTS (lane bl-jobs, the browser registry unit — block line 236; checkpoint 60's red): a create the HELD profile
   // registry could not judge OWES its pin, and its Task-Group facts travel WITH the owe — built ONCE where the create is held
   // (src/ws-create.js `const gf = { cwd, hostId: data.hostId || null, … }`, carried as `groupFacts: gf`), persisted WHOLE in the
@@ -461,7 +470,7 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
   const bad = [];
   let calls = 0, viaVar = 0;
   for (const f of files) { const t = fs.readFileSync(path.join(REPO, f), 'utf8'); let m; CALLS.lastIndex = 0; while ((m = CALLS.exec(t))) { const a = argOf(t, m.index + m[0].length - 1); const x = a != null && factsOf(t, m[1], a, m.index); if (x && x.facts) { calls++; if (x.via) viaVar++; } } for (const x of missing(t, f)) bad.push(`${f}: ${x}`); }
-  ok(calls >= 26 && viaVar >= 2 && bad.length === 0 && reentries === 4 && passes === 1 && waits === 1, `B-df5f: every call handing the store a conversation's cwd hands its machine (hostId) — ${calls} calls in src/ + server.js (groupsForSession, B-55dc's deciding doors and the create's Task-Group facts; the store's own ${reentries} re-entries pass their caller's facts — 2.369.411's groupIdsForGrant among them; the seam's ONE helper grantMemberIds passes ${passes}, its callers rows here; the keeper's waiting cap re-stamps ${waits} time (retryWaitingCaps) with the facts its own first call was handed), ${viaVar} of them through a variable read at its object literal${bad.length ? ' · MISSING: ' + bad.join(' | ') : ''}`);
+  ok(calls >= 26 && viaVar >= 2 && bad.length === 0 && reentries === 4 && passes === 3 && waits === 1, `B-df5f: every call handing the store a conversation's cwd hands its machine (hostId) — ${calls} calls in src/ + server.js (groupsForSession, B-55dc's deciding doors and the create's Task-Group facts; the store's own ${reentries} re-entries pass their caller's facts — 2.369.411's groupIdsForGrant among them; the seam's ONE helper grantMemberIds passes 1 and the roster's groupIdsFor 2 (${passes} in all), their callers rows here; the keeper's waiting cap re-stamps ${waits} time (retryWaitingCaps) with the facts its own first call was handed), ${viaVar} of them through a variable read at its object literal${bad.length ? ' · MISSING: ' + bad.join(' | ') : ''}`);
   { const before = waits, KPF = path.join('src', 'server', 'browser-keeper.js'), SEEN = "  function retryWaitingCaps() { for (const [k, f] of [...capWaiting]) stampGroupCap(k, f); }\n  function stampGroupCap(browserKey, facts = {}) { capWaiting.set(bk, facts || {}); }";
     ok(missing(SEEN, KPF).length === 0 && gateOf(/UNSEEN/.test(missing(SEEN, 'src/server/other.js').join(''))) && verdictOf(/UNSEEN/.test(missing("  const later = () => { for (const [k, f] of [...capWaiting]) stampGroupCap(k, f); };\n  function stampGroupCap(browserKey, facts = {}) { capWaiting.set(bk, facts || {}); }", KPF).join(''))),
       'CONTROL (the keeper\'s waiting cap): its re-stamp with the facts the first call handed passes ONLY on the line of retryWaitingCaps in the keeper (another file, another line: UNSEEN, a red)');
@@ -470,7 +479,8 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
   { const before = passes, MPF = path.join('src', 'server', 'mounts-plugins-wiring.js');
     ok(gateOf(/UNSEEN/.test(missing("const grantMemberIds = (tasks, a) => tasks.memberIds(a);", 'src/server/other.js').join(''))) && gateOf(/UNSEEN/.test(missing("const otherHelper = (tasks, a) => tasks.memberIds(a);", MPF).join('')))
       && missing("const grantMemberIds = (tasks, a, reader) => (tasks.isHeldUnread() ? tasks.groupIdsForGrant(a, reader) : tasks.memberIds(a));", MPF).length === 0
-      && missing("x = grantMemberIds(tasks, { sessionKey: k, cwd: s.cwd });", MPF).length === 1 && missing("x = grantMemberIds(tasks, { sessionKey: k, cwd: s.cwd, hostId: s.host || null });", MPF).length === 0,
+      && missing("x = grantMemberIds(tasks, { sessionKey: k, cwd: s.cwd });", MPF).length === 1 && missing("x = grantMemberIds(tasks, { sessionKey: k, cwd: s.cwd, hostId: s.host || null });", MPF).length === 0
+      && gateOf(/UNSEEN/.test(missing("const groupIdsFor = (tasks, a) => tasks.memberIds(a);", MPF).join(''))) && missing("const groupIdsFor = (tasks, a) => tasks.memberIds(a);", path.join('src', 'server', 'roster-pass.js')).length === 0 && missing("x = groupIdsFor(tasks, { sessionKey: k, cwd: s.cwd });", MPF).length === 1,
       'CONTROL (the seam\'s helper): its memberIds(a) passes ONLY on its own line in the wiring (the same line in another file, another name: UNSEEN, a red); a CALLER of it that hands a cwd without its machine is caught, one with it passes');
     passes = before; }
   ok(gateOf(OWED_BUILT) && owedPasses === 2, `the owed pin's group facts: built ONCE with the machine (src/ws-create.js: gf = { ...groupName, cwd, hostId: data.hostId || null, … } → groupFacts: gf) and handed on as they are at the read — ${owedPasses} declared hand-ons (the keeper's stampGroupCap, the key module's taskGroupCapFor)`);

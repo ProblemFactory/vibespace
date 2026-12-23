@@ -16,6 +16,9 @@
 //     exception ALWAYS covers the descendants (`only` refused there), own beats inherited, the facts' sameness test,
 //     prepared ≡ unprepared; CONTROLS — patched copies (no inherited hit · `only` ignored · an exception over own groups
 //     only) turn ⑥ red.
+//   ⑦ row B-96a4 (主开发 r15950 / r15955): AN ARCHIVED TASK GROUP in a caller's lists is a MARK — it gives nothing at any door, from
+//     either list, and still leaves out, and the refusal says so; one still being read refuses only a row that leaves out THAT group; a
+//     mark joins nobody; no row can name one. CONTROLS — five patched copies, each red at its own leg.
 // Fast (PURE, in-process).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -319,6 +322,59 @@ console.log('⑥ lane lg-group-parents: a child group uses what its parents are 
     ok(src.split(G4).length === 2, 'CONTROL setup: the rule-④ guard is found exactly once');
     const M4 = MZ.load('src/grant-model.js', anchored(src, G4, '  const toInherited = F.inherited;', 'rule4-off'), 'rule4-off');
     ok(verdictOf(M4.admits([{ door: 'group-visibility', resource: 'tg-p', to: [{ kind: 'group', id: 'tg-p', level: 'visible' }], except: [] }], child).ok), 'CONTROL (rule ④): a model without the guard admits a child through its parent\'s visibility row — the rule-④ leg would be red');
+  } finally { try { fs.rmSync(MZ.dir, { recursive: true, force: true }); } catch { } }
+}
+
+// ═══ ⑦ row B-96a4: AN ARCHIVED TASK GROUP IN A CALLER'S LISTS ════════════════════
+console.log('⑦ row B-96a4: an archived Task Group gives nothing and still leaves its conversations out');
+{
+  const G = { kind: 'group', id: 'tg-a' }, P = { kind: 'group', id: 'tg-p' }, Q = { kind: 'group', id: 'tg-q' }, all = { kind: 'everyone' }, me = { kind: 'conversation', key: 'k-me' };
+  const facts = (own, above = []) => ({ conversationKey: 'k-me', groupIds: own, inheritedGroupIds: above });
+  const out = GM.markOut, reading = GM.markReading;
+  /** the legs over one copy of the model → the names of the ones that fail (the product: none; each patched copy: its own) */
+  const judge = (M) => {
+    const bad = [], is = (name, c) => { if (!c) bad.push(name); };
+    const own = facts([M.markOut('tg-a')]), above = facts(['tg-c'], [M.markOut('tg-p')]), unread = facts([M.markReading('tg-a')]);
+    const x = M.admits([row([all], [G])], own), y = M.admits([row([all], [P])], above);
+    is('own: left out', x.code === 'excepted' && x.entry.id === 'tg-a' && x.archived === true && x.inherited === undefined);
+    is('above: left out', y.code === 'excepted' && y.entry.id === 'tg-p' && y.archived === true && y.inherited === true);
+    is('it gives nothing', GM.DOORS.every((door) => [facts([M.markOut('tg-a')], [M.markOut('tg-p')]), facts([M.markReading('tg-a')], [M.markReading('tg-p')])].every((f) => [G, P, { ...G, only: true }, { ...P, only: true }].every((to) => { const v = M.admits([{ door, resource: { 'browser-login': '*', 'vault-use': 'secrets:secret:abc1234567#secret', 'vault-job': 'secrets:secret:abc1234567#secret', 'sign-in-place': 'ssh', connection: 'cn-0123456789ab' }[door] || 'r-1', to: [to], except: [] }], f); return v.ok === false && v.code === 'not_granted'; }))));
+    const z = M.admits([row([all], [G])], unread);
+    is('still being read: refused, and the group is named', z.code === 'groups_unreadable' && z.entry && z.entry.id === 'tg-a');
+    is('still being read: a row that leaves out another group, and one that leaves out none, is judged as if it were not there', M.admits([row([all], [Q])], unread).ok === true && M.admits([row([all])], unread).ok === true && M.admits([row([Q])], unread).code === 'not_granted' && M.admits([row([Q], [G])], unread).code === 'not_granted');
+    is('a word it does not know is undecided', M.admits([row([all], [G])], facts([`${M.markOut('tg-a')}-later`])).code === 'groups_unreadable');
+    is('a mark joins nobody', M.sharesGroup([M.markOut('tg-a')], [M.markOut('tg-a')]) === false && M.sharesGroup([M.markReading('tg-a')], [M.markReading('tg-a')]) === false && M.sharesGroup([M.markOut('tg-a'), 'tg-c'], ['tg-c', M.markOut('tg-a')]) === true);
+    return bad;
+  };
+  const real = judge(GM);
+  for (const name of ['own: left out', 'above: left out', 'it gives nothing', 'still being read: refused, and the group is named', 'still being read: a row that leaves out another group, and one that leaves out none, is judged as if it were not there', 'a word it does not know is undecided', 'a mark joins nobody']) ok(!real.includes(name), `an archived Task Group, ${name}`, real);
+  // plain wins: a living group of the caller reaches it too, so it gives and leaves out as every living one, and no word of an archive is said
+  const both = facts(['tg-d', out('tg-c')], [out('tg-p'), 'tg-p']), gives = GM.admits([row([P])], both), leaves = GM.admits([row([all], [P])], both);
+  ok(gives.ok === true && gives.inherited === true && leaves.code === 'excepted' && leaves.archived === undefined, 'a group that a living one reaches as well is a living one: it gives, and leaves out with no word of an archive', { gives, leaves });
+  ok(GM.admits([row([all], [G])], facts([reading('tg-a'), out('tg-a')])).code === 'excepted', 'decided beats undecided: an archived group read one way and still being read the other leaves out');
+  ok(GM.admits([row([all], [G, me])], facts([reading('tg-a')])).code === 'excepted', 'an exception that does decide is said before a group that is still being read');
+  ok(GM.admits([row([all], [G]), row([me])], facts([out('tg-a')])).ok === true, 'rows add: the caller\'s own row elsewhere still counts');
+  const store = GM.admits([row([all], [G])], { ...facts([reading('tg-a')]), groupsUnreadable: true });
+  ok(store.code === 'groups_unreadable' && store.entry === undefined, 'the whole store unread: as before, and no single group is blamed', store);
+  // no row can hold one, so nothing a person wrote is ever read as a mark
+  ok([out('tg-a'), reading('tg-a')].every((id) => GM.holdsMark(id) && !GM.GROUP_ID_RE.test(id) && GM.validateWrite('exit', 'h:use', { to: [{ kind: 'group', id }] }).code === 'bad_principal' && GM.validateWrite('exit', 'h:use', { to: [all], except: [{ kind: 'group', id }] }).code === 'bad_except' && GM.normRow(row([all], [{ kind: 'group', id }])).ok === false) && !GM.holdsMark('T-261002-night-crew'), 'no row names a mark: the write refuses it, in both lists, and a stored exception that holds one voids its row');
+  ok(J(GM.livingOf(['b', out('x'), 'a', reading('y'), 'c'])) === J(['b', 'a', 'c']) && J(GM.livingOf(null)) === '[]' && J(GM.splitGroups(['a', out('x'), reading('y'), null, ''])) === J({ living: ['a'], out: ['x'], reading: ['y'] }), 'livingOf: the living ids, in their order; a list that is none holds none');
+  const cases = [facts([out('tg-a')]), facts([reading('tg-a')], [out('tg-p')]), both], rows = [row([all], [G]), row([P]), row([all], [P], 'exit', 'h:run')];
+  ok(cases.every((f) => J(GM.admits(rows.map(GM.prepareRow), GM.prepareFacts(f))) === J(GM.admits(rows, f))), 'prepared ≡ unprepared over marked lists');
+  const says = (v) => GM.lineageWords(v, (id) => ({ 'tg-a': 'Night crew', 'tg-p': 'All crews' })[id]);
+  const w1 = says(GM.admits([row([all], [G])], facts([out('tg-a')]))), w2 = says(GM.admits([row([all], [P])], facts([out('tg-a')], [out('tg-p')])));
+  ok(w1 === GM.LINEAGE_WORDS.archived('Night crew') && w2 === GM.LINEAGE_WORDS.archivedAbove('All crews') && [w1, w2].every((w) => w.includes('still leaves its conversations out') && w.includes('Except list')) && !w2.includes('the archived Task Group "All crews"'), 'the refusal says it: by the archived group\'s name, and of a group above only what is so (it may be living itself)', [w1, w2]);
+  // CONTROLS
+  const MZ = mutantCopies('grant-model-archived', REPO);
+  try {
+    const src = fs.readFileSync(path.join(REPO, 'src/grant-model.js'), 'utf-8');
+    for (const [name, from, to, red] of [
+      ['the mark is not read for an exception', 'const mark = x.kind === \'group\' && F.marks ? F.marks.get(x.id) : undefined;', 'const mark = undefined;', ['own: left out', 'above: left out', 'still being read: refused, and the group is named', 'a word it does not know is undecided']],
+      ['a mark is read as its group', 'const groups = new Set(own.living);', 'const groups = new Set([...own.living, ...own.out]);', ['own: left out', 'it gives nothing']],
+      ['a group still being read refuses every row', "  let exceptUndecided = false, reading = null;", "  let exceptUndecided = !!F.marks && [...F.marks.values()].includes('reading'), reading = null;", ['still being read: a row that leaves out another group, and one that leaves out none, is judged as if it were not there']],
+      ['a word it does not know is dropped', '(s === markOut(s.slice(0, at)) ? out : reading).push(s.slice(0, at));', '(s === markOut(s.slice(0, at)) ? out : s === markReading(s.slice(0, at)) ? reading : []).push(s.slice(0, at));', ['a word it does not know is undecided']],
+      ['two marks are one group', '  const b = new Set(livingOf(groupsB));\n  return livingOf(groupsA).some(', '  const b = new Set(groupsB);\n  return groupsA.some(', ['a mark joins nobody']],
+    ]) { const got = judge(MZ.load('src/grant-model.js', anchored(src, from, to, name), name.replace(/ /g, '-'))); ok(J(got) === J(red), `CONTROL: ${name}: red at ${red.length === 1 ? 'its leg' : `its ${red.length} legs`}, and at no other`, got); }
   } finally { try { fs.rmSync(MZ.dir, { recursive: true, force: true }); } catch { } }
 }
 

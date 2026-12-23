@@ -116,11 +116,13 @@ function baseTree() {
     return dst;
   } catch { return null; }
 }
-/** A mutant of roster-pass.js ALONE (it requires nothing): the patched module beside this tree's own wiring — the memo's
+/** A mutant of roster-pass.js ALONE (it requires the PURE grant model and nothing else: this tree's own, by its path): the patched module beside this tree's own wiring — the memo's
  *  life and the freeze read `RP` directly, a fingerprint mutant hands its `sessionRoster` to this tree's wiring. */
 function rpMutant(name, edits) {
   let src = fs.readFileSync(path.join(HEAD_T, 'src/server/roster-pass.js'), 'utf8');
   for (const [a, b] of edits) { if (!src.includes(a)) throw new Error(`mutant ${name}: anchor not in roster-pass.js: ${a.slice(0, 90)}`); src = src.replace(a, b); }
+  const need = "require('../grant-model.js')"; if (src.split('require(').length !== 2 || !src.includes(need)) throw new Error(`mutant ${name}: roster-pass.js requires more than the grant model`);
+  src = src.replace(need, () => `require(${JSON.stringify(path.join(HEAD_T, 'src/grant-model.js'))})`);
   const d = path.join(ROOT, 'rp-mutants', name); fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(d, 'roster-pass.js'), src);
   const RP = createRequire(path.join(d, 'x.js'))('./roster-pass.js');
@@ -605,14 +607,17 @@ for (const leg of ['count:list', 'count:listFor', 'count:announce', 'count:acces
 
 say(`  [${(performance.now() - t00).toFixed(0)} ms]`); say('② nothing seen changes — the corpus through master and this tree in lockstep');
 async function equality() {
-  const xs = [await world(BASE_A), await world(HEAD)];
+  const xs = [await world(BASE_A), await world(HEAD)], GM = HEAD.req('./src/grant-model.js'), marks = new Set();
   const step = async (name, f) => {
     const got = [];
     for (const x of xs) got.push(await f(x));
     // lane lg-group-parents U3c: this tree's roster carries each member's lineage (`inherited`) — an EMPTY one is the base's
     // answer (no parents in this corpus), so it is left out of the comparison; a non-empty one would still show
-    const noLineage = (v) => JSON.parse(JSON.stringify(v === undefined ? null : v, (k, val) => (k === 'inherited' && Array.isArray(val) && !val.length ? undefined : val)));
-    const d = firstDiff(noLineage(got[0]), noLineage(got[1]));
+    // row B-96a4: + the mark of an ARCHIVED group that leaves the caller out («T-c#out»; «T-c#reading» until its folder was read). It gives
+    // nothing, so it is no group of the base's answer; what was left out of the comparison is kept (`marks`) and judged below
+    const asBase = (v) => JSON.parse(JSON.stringify(v === undefined ? null : v, (k, val) => (k === 'inherited' && Array.isArray(val) && !val.length ? undefined
+      : Array.isArray(val) && val.some((g) => typeof g === 'string' && GM.holdsMark(g)) ? (val.filter((g) => GM.holdsMark(g)).forEach((g) => marks.add(g)), GM.livingOf(val)) : val)));
+    const d = firstDiff(asBase(got[0]), asBase(got[1]));
     ok(!d, `equal to ${BASE}: ${name}`, d || undefined);
   };
   await step('seeded (list, listFor, liveRoster, reach, liveness, groupsOfSession, membersNow)', (x) => readAll(x));
@@ -640,6 +645,7 @@ async function equality() {
   await step('an unarchive ⇒ revived', async (x) => { x.st.userState = { archivedSessions: x.st.userState.archivedSessions.filter((k) => k !== `claude:${C.L7}`) }; return { out: await x.w.groups.noteUserState(), store: storeOf(x), read: readAll(x) }; });
   { const rb = await run('gone:true-when-it-acts', BASE_A), rh = await run('gone:true-when-it-acts', HEAD); ok(rb.closedB === 'gD' && rh.closedB === rb.closedB, `equal to ${BASE}: a conversation that writes its first transcript while the sweep awaits an earlier act — master closed [${rb.closedB}], this tree [${rh.closedB}]`); }
   await step('every forSweep verdict = the per-id verdict of master', async (x) => { const j = typeof x.liveness.forSweep === 'function' ? await x.liveness.forSweep() : x.liveness; return CORPUS_CIDS.map((c) => j(c)); });
+  ok(marks.has('T-c#out') && [...marks].every((m) => m === 'T-c#out' || m === 'T-c#reading'), 'what the comparison leaves out is the one archived group of the corpus, as who it leaves out — no other group, and not nothing', [...marks]);
 }
 if (BASE_A) await equality(); else say(`  SKIP ② — ${BASE} is not in this clone (a depth-1 checkout): the equality legs run on a full clone`);
 

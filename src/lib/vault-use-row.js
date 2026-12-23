@@ -26,6 +26,7 @@ import { dateOf as pageDateOf } from './page-time.js'; // lane ui-language: the 
 import { needLine, settingsDoor } from './need-line.js'; // lane ui-needs-a-button (vault-grants-4)
 import { fetchJson, showToast, createModalShell } from './utils.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
+import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, pickToRow, principalOfEntry, exceptHoldsConversation } from './principal-picker-model.js';
 import { revealLeftMs, revealHeaders, forgetReveal, askRevealPassword, revealWords, heldRowWords } from './vault-reveal.js';
 import { landingOf, fieldsDiffer, sameField } from './landing-merge.js'; // B-f212: THE LANDING LAW — a landing never takes a person's unsaved pick
@@ -257,7 +258,7 @@ export function showUseGrantDialog(row, { app = null, refresh = () => {} } = {})
   const entryHosts = Array.isArray(u.entryHosts) ? u.entryHosts : [];
   const members = (u.to || []).filter(Boolean);
   const roster = () => rosterFromApp(app);
-  const pickWords = () => ({ everyoneKey: EVERYONE_KEY, notRunning: t('not running now'), deletedGroup: t('a deleted Task Group') });
+  const pickWords = () => ({ everyoneKey: EVERYONE_KEY, notRunning: t('not running now'), ...goneGroupWords(app) });
   const stored = rowToPick({ to: members, except: u.except || [] }, roster(), pickWords());   // r11: each member by its principal (`principal`)
   const extra = stored.extra || [];
   // r11 (主开发's acceptance of r10, MINOR 3): THE ROW THE NEXT SAVE IS COMPARED AGAINST — the row as the dialog opened, then

@@ -125,12 +125,15 @@ function validateGrant(input = {}) {
 /** Does a grant name THIS principal (itself, one of its groups, or every agent)? lane grants-unify: THE model's
  *  `admits` over the grant's principal alone, minus the grant row's `except` (the members of its Task Group / of All
  *  agents the owner LEFT OUT — a left-out member is not named by this row; its own row still counts, rows add). */
-function principalApplies(ctx, grant) {
+function principalApplies(ctx, grant) { return applies(ctx, grant).ok; }
+const NAMES_NOBODY = Object.freeze({ ok: false, code: 'not_granted' });
+/** the same with the model's own verdict (its code): `groups_unreadable` = this row could not be judged yet, never «does not name it» */
+function applies(ctx, grant) {
   const p = grant && grant.principal;
-  if (!p || !ctx || ctx.kind !== 'agent' || !ctx.id) return false;
+  if (!p || !ctx || ctx.kind !== 'agent' || !ctx.id) return NAMES_NOBODY;
   const n = preparedOf(grant, p);
-  if (!n) return false;
-  return GM.admits([n], factsFor(ctx)).ok;
+  if (!n) return NAMES_NOBODY;
+  return GM.admits([n], factsFor(ctx));
 }
 // A CHECK IS A LOOKUP (lane grants-read-is-a-lookup, 主开发 2026-11-16 — the hub's reach walk re-normalised every grant at every
 // check: ~2.5 M normalisations a walk): the grant's one-entry row is normalised ONCE per PRINCIPAL object (the channel door
@@ -182,15 +185,19 @@ function effective(ctx, target, grants) {
   return { level, via, grantId: winner ? grantId(winner) : null };
 }
 
-/** THE API TIER of a principal on ONE credential: MAX over the rows naming it (itself, its groups, everyone). */
+/** THE API TIER of a principal on ONE credential: MAX over the rows naming it (itself, its groups, everyone). `waits` (row
+ *  B-96a4) = the tier of a row that would give MORE and could not be judged yet (a Task Group's folder unread): the tier said is not the last word. */
 function effectiveApi(ctx, cred, grants) {
-  let tier = 'none', winner = null;
+  let tier = 'none', winner = null, waits = 'none';
   for (const g of Array.isArray(grants) ? grants : []) {
-    if (!g || !API_TIERS.includes(g.api) || !principalApplies(ctx, g) || !g.scope || g.scope.kind !== 'adapter' || g.scope.id !== cred) continue;
+    if (!g || !API_TIERS.includes(g.api) || !g.scope || g.scope.kind !== 'adapter' || g.scope.id !== cred) continue;
+    const v = applies(ctx, g);
+    if (!v.ok && v.code !== 'groups_unreadable') continue;
     const api = g.api === API_NAMED_ONLY && g.principal.kind !== 'agent' ? 'write-auto' : g.api;   // only a NAMED agent holds Full trust
+    if (!v.ok) { if (API_RANK[api] > API_RANK[waits]) waits = api; continue; }
     if (API_RANK[api] > API_RANK[tier]) { tier = api; winner = g; }   // widen only
   }
-  return { tier, grantId: winner ? grantId(winner) : null, perDay: winner && Number(winner.perDay) > 0 ? Number(winner.perDay) : null };
+  return { tier, grantId: winner ? grantId(winner) : null, perDay: winner && Number(winner.perDay) > 0 ? Number(winner.perDay) : null, ...(API_RANK[waits] > API_RANK[tier] ? { waits } : {}) };
 }
 
 /** Add or replace the ONE row for (principal, scope, origin); other origins untouched. */

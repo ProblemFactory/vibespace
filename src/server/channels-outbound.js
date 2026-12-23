@@ -15,6 +15,7 @@ const P = require('../channel-policy.js');
 const { owedOutcome, LIVE_FALLS, fallWhy } = require('../channel-groups.js');   // lane paced-wake-retry: a fall's cause and its words, from the ONE list
 const { isPress } = require('../write-origin.js');   // lane owner-press-attended r2: an attended receipt / send rides the door's PRESS (`pressed`)
 const ACL = require('../channel-acl.js');
+const GM = require('../grant-model.js');   // B-96a4: who shares a Task Group is the grant model's answer
 // r2268: an «unknown outcome» item's name is derived from its proposal's id (whoever settles the outcome retracts it by it);
 // the heal retracts at most HEAL_BOUND items a pass
 const UNKNOWN_ITEM_PREFIX = 'outbox-unknown:';
@@ -37,7 +38,7 @@ function create(engineCtx) {
     userTodos, deliver, store, agentsWanted, live, BOOT_ID, adapterRecords, adapterFor, affordable, vendor, effectiveConvCaps, humanNameOf,
     accountsBrief, conversationName, notify, kick, budgetRefusal, outlived, reactionsPerMin, threadIxOf, vocabularyOf, reactionsFor, offerNow,
     threadRefresh, rxBackedOff, rxBackoffRefusal, notePages, noteRxRateLimit, appendSides, react, unreact, refreshConvCaps, track, policyFor,
-    policyRequiresReview, authorityCapsFor, healP2, effectiveFor, billedWake, reachFor, groupsOfSession, inheritedOfSession, convFor, stillSees, effectiveForAccount,
+    policyRequiresReview, authorityCapsFor, healP2, effectiveFor, billedWake, reachFor, groupsOfSession, inheritedOfSession, ownNow = null, convFor, stillSees, effectiveForAccount,
     accountScopeGrants, recallMessage, collectWindowMs, CG,
   } = engineCtx;
 
@@ -175,6 +176,7 @@ function create(engineCtx) {
     const also = alsoView(p);   // lane bl-msg B-9b9c
     return {
       ...p, ...(p.convId && conversationName(p.adapterId, p.convId) ? { title: conversationName(p.adapterId, p.convId) } : {}),   // B-c127: the conversation's name NOW (a proposal froze its title — or the raw id — when it was drafted)
+      ...Object.fromEntries(['drafterGroups', 'drafterInherited'].filter((k) => Array.isArray(p[k])).map((k) => [k, GM.livingOf(p[k])])),   // row B-96a4: a mark (an archived group that only leaves out) is no group to a reader of the card
       ...(also ? { also } : {}),   // lane bl-msg B-9b9c: the other replies to this message, resolved now
       ...(!restHeldBy(p) && !p.attachmentsGoneAt && restOf(p).length ? { restLeft: restOf(p).length } : {}),   // lane bl-msg B-da74: «Send the rest» is offered
       adapterLabel: rec ? (rec.label || rec.id) : p.adapterId, identityWarning: c ? caps.identityWarning(c) : null, ttlAt, canDecide: p.state === 'awaiting-approval',
@@ -257,7 +259,10 @@ function create(engineCtx) {
    *  withdraw verdicts read): what a receipt judges reach by when the drafter's session is not live at the decision. */
   // …and ITS OWN MARK when they were read while Task Groups were held (`drafterGroupsUnreadable`): unknown for good, never «no
   // group» once the store reads (the follow-owed read's MUST)
-  const drafterGroupsOf = (ctx) => (ctx && ctx.kind === 'agent' && Array.isArray(ctx.groups) ? { ...(ctx.groups.length ? { drafterGroups: ctx.groups.map(String).slice(0, 50) } : {}), ...(Array.isArray(ctx.inheritedGroups) && ctx.inheritedGroups.length ? { drafterInherited: ctx.inheritedGroups.map(String).slice(0, 50) } : {}), ...(ctx.groupsUnreadable === true ? { drafterGroupsUnreadable: true } : {}) } : {});   // lane lg-group-parents U3c: + the drafter's lineage at draft time
+  // row B-96a4: OVER THE BOUND A LIST IS UNKNOWN, never cut: the group past the cut could be the one a grant leaves out. The road above is
+  // kept beside it, cut as before: nobody judges by it (GM.groupsAsNow walks it again)
+  const GROUPS_KEPT_MAX = 200;   // the archived groups that leave the conversation out stand in it too, and nobody tidies those away
+  const drafterGroupsOf = (ctx) => (ctx && ctx.kind === 'agent' && Array.isArray(ctx.groups) ? { ...(ctx.groups.length ? { drafterGroups: ctx.groups.map(String).slice(0, GROUPS_KEPT_MAX) } : {}), ...(Array.isArray(ctx.inheritedGroups) && ctx.inheritedGroups.length ? { drafterInherited: ctx.inheritedGroups.map(String).slice(0, GROUPS_KEPT_MAX) } : {}), ...(ctx.groupsUnreadable === true || ctx.groups.length > GROUPS_KEPT_MAX ? { drafterGroupsUnreadable: true } : {}) } : {});   // lane lg-group-parents U3c: + the drafter's lineage at draft time
   /** Does the DRAFTER of `p` still see where it drafted? — the receipt's question (no route principal at hand: the
    *  agent's own grants + its groups' — the LIVE session's, else the ones recorded at draft time: a group-granted
    *  drafter whose session ended before the decision still sees, and hears its receipt whole). A built-in Agents
@@ -271,9 +276,10 @@ function create(engineCtx) {
     try { live = (liveSessions() || []).find((x) => x && x.cid === String(d.id)) || null; } catch { live = null; }
     // a list recorded while Task Groups were held keeps its mark while the drafter is STOPPED (a stopped conversation's membership cannot
     // be read through the live rule — groupsOfSession answers [] for it); live, its live groups judge
-    const groups = live ? (Array.isArray(live.groups) ? live.groups.slice() : []) : (Array.isArray(p.drafterGroups) ? p.drafterGroups.slice() : []);
-    const inheritedGroups = live ? (Array.isArray(live.inherited) ? live.inherited.slice() : []) : (Array.isArray(p.drafterInherited) ? p.drafterInherited.slice() : []);   // lane lg-group-parents U3c
-    return stillSees({ kind: 'agent', id: String(d.id), name: d.name || null, groups, inheritedGroups, ...((!live && p.drafterGroupsUnreadable === true) || (live && (live.inherited === null || live.groupsUnread === true)) ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact(), msgLevelFor: () => 'none' }, p.adapterId, scopeConvOf(p));   // the hold rides EVERY group list — read now or recorded (主开发 05:42Z (3): an ended drafter's recorded groups were refused while held at the base)
+    const kept = live ? null : GM.groupsAsNow(ownNow, p.drafterGroups, p.drafterInherited || [], d.id);   // row B-96a4: the recorded own groups as they are NOW (one archived since then only leaves out)
+    const groups = live ? (Array.isArray(live.groups) ? live.groups.slice() : []) : kept.ids;
+    const inheritedGroups = live ? (Array.isArray(live.inherited) ? live.inherited.slice() : []) : kept.inherited;   // lane lg-group-parents U3c
+    return stillSees({ kind: 'agent', id: String(d.id), name: d.name || null, groups, inheritedGroups, ...((!live && (p.drafterGroupsUnreadable === true || kept.unreadable)) || (live && (live.inherited === null || live.groupsUnread === true)) ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact(), msgLevelFor: () => 'none' }, p.adapterId, scopeConvOf(p));   // the hold rides EVERY group list — read now or recorded (主开发 05:42Z (3): an ended drafter's recorded groups were refused while held at the base)
   }
   /**
    * WHAT WAITS IN AN AGENT'S NEXT-TURN STASH IS RE-JUDGED WHEN IT IS READ (lane channel-threads verify r3, IDENTITY —
@@ -307,7 +313,7 @@ function create(engineCtx) {
     if (!Array.isArray(ih)) ih = cid && typeof inheritedOfSession === 'function' ? inheritedOfSession(String(cid)) : [];
     const named = [...new Set((keys || []).filter(Boolean).map(String))].slice(0, STASH_ABOUT_KEYS_MAX);
     const places = [...new Set((handed || []).map((k) => named.indexOf(String(k))))].filter((i) => i >= 0);
-    return { ...(unread ? { groupsUnreadable: true } : {}), keys: named, ...(account ? { account: String(account) } : {}), groups: g.map(String).slice(0, 50), ...(ih.length ? { inherited: ih.map(String).slice(0, 50) } : {}), ...(wake === true ? { wake: true } : {}), ...(places.length ? { shows: places } : {}) };
+    return { ...(unread || g.length > GROUPS_KEPT_MAX ? { groupsUnreadable: true } : {}), keys: named, ...(account ? { account: String(account) } : {}), groups: g.map(String).slice(0, GROUPS_KEPT_MAX), ...(ih.length ? { inherited: ih.map(String).slice(0, GROUPS_KEPT_MAX) } : {}), ...(wake === true ? { wake: true } : {}), ...(places.length ? { shows: places } : {}) };
   };
   // `memo` = ONE read of one queue (the ladder hands a fresh Map per pass): the live session is looked up once, and a
   // (groups, key) verdict is asked once — a 30-entry stash read is one roster lookup + one reach per distinct key
@@ -323,26 +329,32 @@ function create(engineCtx) {
       if (!M.has('live')) { let live = null; try { live = (liveSessions() || []).find((x) => x && x.cid === String(cid)) || null; } catch { live = null; } M.set('live', live); }
       const live = M.get('live');
       // a list recorded while held keeps its mark while the recipient is STOPPED (no live membership to read); live, its live groups judge
-      const groups = live ? (Array.isArray(live.groups) ? live.groups.slice() : []) : (Array.isArray(a.groups) ? a.groups.map(String) : []);
-      const inheritedGroups = live ? (Array.isArray(live.inherited) ? live.inherited.slice() : []) : (Array.isArray(a.inherited) ? a.inherited.map(String) : []);   // lane lg-group-parents U3c
-      const ctx = { kind: 'agent', id: String(cid), name: null, groups, inheritedGroups, ...((!live && a.groupsUnreadable === true) || (live && (live.inherited === null || live.groupsUnread === true)) ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact(), msgLevelFor: () => 'none' };   // the hold rides EVERY group list — read now or recorded (主开发 05:42Z (3))
-      const gk = `${ctx.groupsUnreadable === true ? '?' : ''}${groups.join('\u0000')}` + '\u0002' + inheritedGroups.join('\u0000');   // the mark is part of the answer (the delta read: a marked and an unmarked entry shared a verdict)
-      const seesKey = (adapterId, convId) => {
-        const mk = `${gk}\u0001${adapterId}\u0001${convId === null ? '' : convId}`;
-        if (!M.has(mk)) M.set(mk, msgAclAccount(adapterId) || stillSees(ctx, adapterId, convId));
+      const kept = live ? null : GM.groupsAsNow(ownNow, a.groups, a.inherited || [], cid);   // row B-96a4: as `drafterSees`
+      const groups = live ? (Array.isArray(live.groups) ? live.groups.slice() : []) : kept.ids;
+      const inheritedGroups = live ? (Array.isArray(live.inherited) ? live.inherited.slice() : []) : kept.inherited;   // lane lg-group-parents U3c
+      const ctx = { kind: 'agent', id: String(cid), name: null, groups, inheritedGroups, ...((!live && (a.groupsUnreadable === true || kept.unreadable)) || (live && (live.inherited === null || live.groupsUnread === true)) ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact(), msgLevelFor: () => 'none' };   // the hold rides EVERY group list — read now or recorded (主开发 05:42Z (3))
+      const gkOf = (c) => `${c.groupsUnreadable === true ? '?' : ''}${c.groups.join('\u0000')}` + '\u0002' + c.inheritedGroups.join('\u0000');   // the mark is part of the answer (the delta read: a marked and an unmarked entry shared a verdict)
+      const seesKey = (c, adapterId, convId) => {
+        const mk = `${gkOf(c)}\u0001${adapterId}\u0001${convId === null ? '' : convId}`;
+        if (!M.has(mk)) M.set(mk, msgAclAccount(adapterId) || stillSees(c, adapterId, convId));
         return M.get(mk);
       };
-      for (const k of Array.isArray(a.keys) ? a.keys.map(String) : []) {
-        const i = k.indexOf('/');
-        if (i <= 0) { sees = false; break; }
-        if (!seesKey(k.slice(0, i), k.slice(i + 1))) { sees = false; break; }
-      }
-      if (sees && a.account && !seesKey(String(a.account), null)) sees = false;
+      const seesAll = (c) => {
+        for (const k of Array.isArray(a.keys) ? a.keys.map(String) : []) { const i = k.indexOf('/'); if (i <= 0 || !seesKey(c, k.slice(0, i), k.slice(i + 1))) return false; }
+        return !a.account || seesKey(c, String(a.account), null);
+      };
+      sees = seesAll(ctx);
       // UNKNOWN, never a drop (the follow-owed read: B-55dc's law): refused only because the groups are unknown (held now, or
       // recorded while held) ⇒ the entry is said as HELD BACK — its words withheld, the reason true — never deleted in silence
       // (the delta read: «refused only by the unknown» tested one way missed access that comes THROUGH a group — with the groups
       // unknown, any refusal is unknown: said as held back, its words withheld)
-      if (!sees && ctx.groupsUnreadable === true && !(entry.source === 'channel-receipt' && entry.ref)) return { text: HELD_STASH_TEXT };
+      // row B-96a4: …and an archived group's folder still being read: only where the refusal waits on it (without it the conversation would see it). A conversation
+      // that runs hears the read land, the read of its whole list too: its word, a receipt too, is KEPT as it is and judged again at the next read of the stash (the
+      // words «held back» take its own away for good). A store that is HELD is not a read on its way: said as held back, as ever
+      const waits = !sees && ctx.groupsUnreadable !== true && [groups, inheritedGroups].some(GM.stillReading) && seesAll({ ...ctx, groups: GM.settledOf(groups), inheritedGroups: GM.settledOf(inheritedGroups) });
+      const toCome = !sees && !!live && (live.groupsUnread === true || live.inherited === null) && require('./groups-hold.js').fact().groupsUnreadable !== true;
+      if (toCome || (waits && live)) return { keep: true };
+      if (!sees && (ctx.groupsUnreadable === true || waits) && !(entry.source === 'channel-receipt' && entry.ref)) return { text: HELD_STASH_TEXT };
     }
     if (sees) return null;
     if (entry.source === 'channel-receipt' && entry.ref) {
@@ -1412,8 +1424,7 @@ function create(engineCtx) {
       if (p.convId) { const { en, rec } = convFor(p.adapterId, p.convId); visible = !!(en && rec && ACL.canSee(reachFor(ctx, rec, en).level)); }
       else visible = ACL.canSee(ACL.effective(ctx, { key: '', adapterId: p.adapterId }, accountScopeGrants(p.adapterId)).level);
     } catch { visible = false; }
-    const mine = Array.isArray(ctx.groups) ? ctx.groups : [];
-    const sibling = d.kind === 'agent' && d.id ? groupsOfSession(d.id).some((g) => mine.includes(g)) : false;
+    const sibling = d.kind === 'agent' && d.id ? GM.sharesGroup(groupsOfSession(d.id), ctx.groups) : false;   // B-96a4: by living groups: an archived one joins nobody
     if (!visible && !sibling) return { ok: false, code: 'not-found', error: 'no such proposal (not found, or not yours)' };
     return { ok: false, code: 'not-yours', error: verdict.why, state: p.state };
   }

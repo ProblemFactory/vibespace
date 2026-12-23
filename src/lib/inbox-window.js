@@ -29,7 +29,7 @@ import { UI_ICONS } from './icons.js';
 import { pressVerdict } from './press-arm.js'; // verify-r6 V1: an Allow counts only once its pane has been shown ARM_MS
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { registerMenuItem } from './contributions.js';
-import { REACH_CHOICES, reachWord, reachTitle } from './automation-reach.js'; // lane key-instance-scope: an automation card's reach choices in the pane
+import { REACH_CHOICES, reachWord, reachTitle, askedGroupsText } from './automation-reach.js'; // lane key-instance-scope: an automation card's reach choices in the pane
 import { inboxModel, actionWords, mountProposalRows, proposalPressOf, heldWords } from './user-todos-actions.js'; // THE store + the verbs (one implementation with the popup)
 import { sortGroups, openLayout, nextLayout, entriesFor, splitNotices, isNotice, noticeGroups, noticeReadAll, tabCounts, originOf, ORIGIN_LABELS } from './user-todos-layout.js'; // PURE: the popup's order, notices, counts; «Mark all read»'s ids
 import { movedLine, controlKey, paintWorking } from './user-todos-row.js'; // r10866: a press refused because its item moved — the row's one line; r10911: a press in flight
@@ -611,7 +611,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     if (c.sig.reach !== reachSig) {
       c.reach.setAttribute('aria-label', t('Reach'));
       c.reach.replaceChildren(...(rk ? [mk('span', 'iw-reach-lbl', t('Reach')), ...REACH_CHOICES.filter((r) => r !== 'groups' || rk.groups.length).map((r) => {
-        const lab = mk('label', `iw-reach-opt iw-reach-${r}`); lab.title = reachTitle(r, rk.groups.join(', '));
+        const lab = mk('label', `iw-reach-opt iw-reach-${r}`); lab.title = reachTitle(r, askedGroupsText(rk.groups));
         const rb = mk('input'); rb.type = 'radio'; rb.name = `iw-ak-reach-${rk.askId}`; rb.value = r; rb.checked = r === 'opened';
         lab.append(rb, mk('span', null, reachWord(r)));
         return lab;

@@ -15,7 +15,8 @@ import { escHtml, fetchJson, showToast, getStateSync } from './utils.js';
 import { t, resolveLang } from './i18n.js';
 import { UI_ICONS } from './icons.js';
 import { sessionDisplayName } from '../session-name.js';
-import { provRow, accLine, doorBtn, grantedAccountHtml, tickAccountHtml, authWords, keyRowHtml } from './may-use-rows.js';
+import { provRow, accLine, doorBtn, grantedAccountHtml, tickAccountHtml, authWords, keyRowHtml, leftOutWords } from './may-use-rows.js';
+import { archivedNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { groupReach, keyRowsOfView } from './new-session-model.js';
 import { openVaultWindow } from './vault-window.js';
 import { openWhoDialog } from './browser-who-dialog.js';
@@ -62,12 +63,14 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
   function how(r) {
     if (r.state === 'ok') return r.via === 'self' ? t('itself') : r.via === 'group' ? t('through Task Group {name}', { name: quoted([groupNameOf(app, r.groupId, st.data)]) }) : t('all agents');
     if (r.state === 'request') return t('may ask for it — the request comes to you');   // a reach row at «may request»: never «may see»
-    if (r.state === 'excepted') return t('left out — Except: {name}', { name: r.except ? exceptName(r.except) : t('this conversation') });
+    if (r.state === 'excepted') return leftOutWords(r.except, { exceptName, archivedName });
     if (r.state === 'closed') return t('not open to this conversation');   // B-e630: its door («Who can use it») is on the row
     return r.code === 'groups_unreadable' ? t('unknown — its Task Groups could not be read') : r.code === 'automation_unread' ? t('unknown — the automation keys could not be read (nothing is lost)') : r.code === 'window_reach_unread' ? t('unknown — the windows’ share modes could not be read (nothing is lost)') : r.code === 'vault_use_marks_unread' ? t('unknown — the vault-use marks could not be read (nothing is lost; they are read again by itself)') : r.code === 'marks_undecided' ? t('unknown — this entry\'s vault-use marks were damaged; save «Who may use it» on it to decide (nothing is lost)') : t('cannot be read by this release');   // r3104 (a)
   }
+  // row B-96a4: the title of an ARCHIVED Task Group (it still leaves out), null for any other
+  function archivedName(id) { const g = app.sidebar?._taskById?.(id); return g && g.archived ? String(g.title || g.name || g.id) : null; }
   function exceptName(p) {
-    if (p.kind === 'group') return groupNameOf(app, p.id, st.data);
+    if (p.kind === 'group') { const gone = archivedName(p.id); return gone ? archivedNamed(gone) : groupNameOf(app, p.id, st.data); }
     const k = String(p.key || p.id || ''); const bare = k.slice(k.indexOf(':') + 1);
     const s = (app.sidebar?._allSessions || []).find((x) => x.backendSessionId === bare || x.sessionId === bare || x.backendSessionId === k);
     return (s && sessionDisplayName(s)) || t('a conversation not live now');
@@ -121,7 +124,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
       let top;
       if (a.state === 'granted') top = grantedAccountHtml(a, { groupNameOf: (id) => groupNameOf(app, id, st.data), exceptName, quoted });
       else if (a.state === 'own' || a.state === 'none') top = tickAccountHtml(a, { ticked: a.state === 'own', words: [t('Given to this conversation itself · {authority} — untick to take it back', { authority: authWords(a.authority) }), t('Not given — tick to let this conversation see it (draft only)')] });
-      else top = `<div class="ns-acc" data-acc-row="${escHtml(a.id)}"><span class="ns-acc-n"><span class="ns-chan-k">${escHtml(a.vendor || a.kind)}</span>${escHtml(a.label)}</span><span class="ns-pv-via dim">${escHtml(a.state === 'excepted' ? t('left out — Except: {name}', { name: a.exceptedBy ? exceptName(a.exceptedBy) : t('this conversation') }) : t('unknown — its Task Groups could not be read'))}</span><span class="ns-acc-end">${doorBtn('chan', t('Channels window'), `data-acc="${escHtml(a.id)}"`)}</span></div>`;
+      else top = `<div class="ns-acc" data-acc-row="${escHtml(a.id)}"><span class="ns-acc-n"><span class="ns-chan-k">${escHtml(a.vendor || a.kind)}</span>${escHtml(a.label)}</span><span class="ns-pv-via dim">${escHtml(a.state === 'excepted' ? leftOutWords(a.exceptedBy, { exceptName, archivedName }) : t('unknown — its Task Groups could not be read'))}</span><span class="ns-acc-end">${doorBtn('chan', t('Channels window'), `data-acc="${escHtml(a.id)}"`)}</span></div>`;
       const chanDoor = doorBtn('chan', t('Channels window'), `data-acc="${escHtml(a.id)}"`);
       const kids = [
         ...x.rules.map((r) => line(r, '', r.detail && r.detail.authority ? authWords(r.detail.authority) : '')), moreOf({ more: x.rulesMore, moreRequest: x.rulesMoreRequest, moreOut: x.rulesMoreOut, moreClosed: x.rulesMoreClosed }, chanDoor),
@@ -172,7 +175,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
       const say = unread ? `<div class="ns-pv-via ns-key-say err" data-key-say="unread">${escHtml(t('The automation keys could not be read ({why}) — nothing is lost', { why: (ks && !ks.ok && ks.why) || t('the keys file could not be read') }))}</div>`
         : ks.state === 'locked' && st.keyRows.length ? `<div class="ns-pv-via ns-key-say" data-key-say="locked">${escHtml(t('The vault is locked: a key ticked here is granted now and works once you unlock the vault'))}</div>` : '';
       const lines = unread ? kk.rows.filter((r) => r.code !== 'automation_unread').map((r) => line(r, '')).join('')
-        : st.keyRows.map((r) => keyRowHtml(r, { ticked: r.own.length > 0, busy: st.keyBusy.has(r.id), groupNameOf: (id) => groupNameOf(app, id, st.data), exceptName, quoted,
+        : st.keyRows.map((r) => keyRowHtml(r, { ticked: r.own.length > 0, busy: st.keyBusy.has(r.id), groupNameOf: (id) => groupNameOf(app, id, st.data), exceptName, archivedName, quoted,
           words: [t('Given to this conversation itself — untick to take it back'), t('Not given — tick to give it to this conversation')] })).join('') || none(t('No automation key yet'));
       const n = st.keyRows.filter((r) => r.own.length || r.reached).length;
       res.push({ key: 'keys', data: 'data-row="keys"', icon: ic('link'), name: t('Automation keys'), what: t('An outside party uses a key on its behalf — one tick per key; its value is never shown'), end: keyDoor,

@@ -80,7 +80,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
       // Group — a conversation removed from the group (or whose group is deleted) loses the kept profile AT ONCE like a
       // narrowing (its tab closes, a mediated grant is revoked), not at its next command. The keeper singleton is null before install.
       try {
-        const rj = require('./browser-keeper.js').keeper()?.rejudgeAll?.('task-groups-changed');
+        const rj = require('./browser-keeper.js').keeper()?.rejudgeAll?.('task-groups-changed', { changed: ch && ch.ids });
         tellBrowserEnded(rj && rj.detached, { activeSessions, sessionStatus, sessionStatusKey });
       } catch (e) { console.warn('[browser] the Task Group change re-judge failed — ' + (e && e.message)); }
     },
@@ -118,7 +118,7 @@ function tellBrowserEnded(detached, { activeSessions = new Map(), sessionStatus 
     const s = d.sessionId ? activeSessions.get(d.sessionId) : null;
     if (!s) continue;
     const label = (() => { try { return require('./browser-keeper.js').keeper()?.profile?.(d.profileId)?.label || ''; } catch { return ''; } })();
-    try { sessionStatus().pushNotice(sessionStatusKey(s, d.sessionId), { ...require('../browser-profiles.js').profileChangeNotice({ was: label, now: '', by: 'user', handles: [] }), kind: 'browser-profile' }); } catch { /* optional */ }
+    try { sessionStatus().pushNotice(sessionStatusKey(s, d.sessionId), { ...require('../browser-profiles.js').profileChangeNotice({ was: label, now: '', by: 'user', handles: [], archived: d.archived }), kind: 'browser-profile' }); } catch { /* optional */ }
   }
 }
 

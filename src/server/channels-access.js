@@ -3889,7 +3889,7 @@ function create(engineCtx) {
     // B-43bc: a hit held for a member whose Task Groups are still being READ (the roster's `groupsUnread`) is not «gone»: its
     // watcher left the live list only because the answer is not read yet — kept until a pass judges it on a read answer
     let unreadCids = new Set();
-    try { unreadCids = new Set((liveSessions() || []).filter((x) => x && x.cid && x.groupsUnread).map((x) => String(x.cid))); } catch { unreadCids = new Set(); }
+    try { unreadCids = new Set((liveSessions() || []).filter((x) => x && x.cid && (x.groupsUnread || x.groupsReading)).map((x) => String(x.cid))); } catch { unreadCids = new Set(); }
     const heldFor = (pk) => { if (!unreadCids.size || typeof pk !== 'string') return false; const i = pk.lastIndexOf('>'); const cid = i >= 0 ? pk.slice(i + 1) : pk.startsWith('agent:') ? pk.slice(6) : ''; return !!cid && unreadCids.has(cid); };
     for (const en of store.index.rowsOf(adapterId)) {   // B-dfa4 cut 1: this account's rows only
       if (!en || en.adapterId !== adapterId || (onlyKey && en.key !== onlyKey)) continue;

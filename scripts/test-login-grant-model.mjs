@@ -16,6 +16,7 @@
 //      own admits, asked row by row (a second oracle, never byWhatOf — which is held to it too), for every case of 18 row shapes per
 //      row (two principals, two exceptions, the left-out one named directly, an except-only row, a stopped conversation): 17496
 //      cases; the marks «不在「全部」里» and «仍经由» held too; RED controls = six faults compiled back in.
+//   ⑧ AN ARCHIVED TASK GROUP, A GROUP ABOVE, ONE STILL BEING READ (row B-96a4): the plan and the page over every shape of three rows
 //   ⑥ THE CURE (主开发 22:41Z, three musts + shoulds): «by what» names Everyone and its Task Groups (RED: the empty-facts probe); the
 //      dialog's plan — Everyone as ONE line, its own grant removable beside a wider one, a stopped conversation a wider row holds;
 //      the agent's three refusals name the header's doors; the picker skips a locked row; a hidden press in the dialogs stays hidden.
@@ -34,11 +35,13 @@ const BL = require('../src/browser-login.js');
 const GM = require('../src/grant-model.js');
 const M = await import(pathToFileURL(path.join(REPO, 'src/lib/login-grant-model.js')).href);
 const PM = await import(pathToFileURL(path.join(REPO, 'src/lib/principal-picker-model.js')).href);
-/** an in-memory copy of a src ES module with `from` replaced — its anchor exactly once */
+/** an in-memory copy of a src ES module with `from` replaced — its anchor exactly once; its own relative imports (the grant model, row B-96a4)
+ *  named whole, since a copy in memory has no folder */
 async function esMutant(rel, from, to) {
   const src = fs.readFileSync(path.join(REPO, rel), 'utf8');
   if (src.split(from).length !== 2) throw new Error(`mutant: ${rel} holds ${JSON.stringify(from.slice(0, 60))} not exactly once`);
-  return import('data:text/javascript;base64,' + Buffer.from(src.split(from).join(to)).toString('base64'));
+  const whole = src.split(from).join(to).replace(/(\nimport [^\n]*? from ')(\.\.?\/[^']+)'/g, (_, head, at) => `${head}${pathToFileURL(path.join(REPO, path.dirname(rel), at)).href}'`);
+  return import('data:text/javascript;base64,' + Buffer.from(whole).toString('base64'));
 }
 
 const ORIGIN = 'https://shop.example.test', LOGIN = `${ORIGIN}#alice`;
@@ -176,7 +179,11 @@ console.log('⑤ WHAT THE LOGIN HOLDS — its two-step code bound or unbound by 
   //   PURE), so the stubbed bundles carry it (test-vault-paste ⑬b / ⑬c green with it)
   // + ./person-input.js (B-b589 (c), 主开发 r6115: the «not a sign-in» marks on its site / name boxes, the ONE list): it imports nothing,
   //   so the stubbed bundles carry it as they are (vault-otp-field.js and blur-commit.js read it too)
-  ok(JSON.stringify(imports) === JSON.stringify(['./i18n.js', './person-input.js', './use-login-words.js', './utils.js', './vault-otp-field.js', './vault-totp-row.js']) && !/agoText/.test(ROW.split('\n').filter((l) => /^import /.test(l)).join('\n'))
+  // + ./task-delete-words.js (row B-96a4: a grant that names an archived or a deleted group says which): words, no dialog — it imports the
+  //   stubbed i18n.js and PURE may-use-model.js alone, so the stubbed bundles carry it
+  const WORDS = fs.readFileSync(path.join(REPO, 'src/lib/task-delete-words.js'), 'utf8').split('\n').filter((l) => /^import /.test(l)).map((l) => (/from '([^']+)'/.exec(l) || [])[1]).sort();
+  ok(WORDS.join() === '../may-use-model.js,./i18n.js', 'the words of a gone group import i18n.js and the PURE model alone', WORDS);
+  ok(JSON.stringify(imports) === JSON.stringify(['./i18n.js', './person-input.js', './task-delete-words.js', './use-login-words.js', './utils.js', './vault-otp-field.js', './vault-totp-row.js']) && !/agoText/.test(ROW.split('\n').filter((l) => /^import /.test(l)).join('\n'))
     && !/^import /m.test(fs.readFileSync(path.join(REPO, 'src/lib/use-login-words.js'), 'utf8')),
     'the row module imports no dialog and nothing new (the paste box and the login card bundle it with a stubbed utils.js) — the window hands it `held` and the openers', imports);
 }
@@ -339,6 +346,42 @@ console.log('⑦ THE WALK (主开发 00:28Z; 03:08Z): for EVERY case of the thre
   ok(gateOf(/const plan = drawPlan\(\{ byWhat: byWhat \|\| \{\}, scope, rows: rowsBy, subjects \}\);/.test(G2)) && gateOf(/hint: hintOf\.get\(EVERYONE_KEY\) \|\|/.test(G2)) && !/lockedFor\(|lockedPlan\(/.test(G2)
     && verdictOf(/\|\| \{\}\)\.grants \|\| \[\];/.test(G2)),
     'WIRING: the dialog draws the plan — its locked lines, its hints, the Everyone row\'s own text («also through» + the exceptions) — and reads no other verdict; a login missing from the list falls back to NO rows (never another site\'s)');
+}
+
+console.log('⑧ AN ARCHIVED TASK GROUP, A GROUP ABOVE, ONE STILL BEING READ (row B-96a4): the page says of each conversation what the fill does');
+{
+  // g1 under g0. Six conversations: of g1 while it lives · of g1 archived · of g1, archived and its folder not read yet · of g2, also under g0 · of g1 archived,
+  // and perhaps of g9, archived and not read yet (one row may leave it out for sure while another waits) · of none
+  const everyBut = (...ids) => ({ to: [everyone], except: ids.map(group) }), OPTS = [null, everyBut(), everyBut('g1'), everyBut('g0'), { to: [group('g1')], except: [] }, { to: [everyone, conv('conv-reading')], except: [group('g1')] }, { to: [everyone], except: [conv('conv-reading'), group('g9')] }];
+  const WHO = { living: [['g1'], ['g0']], archived: [[GM.markOut('g1')], [GM.markOut('g0')]], reading: [[GM.markReading('g1')], [GM.markReading('g0')]], beside: [['g2'], ['g0']], both: [[GM.markOut('g1'), GM.markReading('g9')], []], none: [[], []] };
+  // the hub's subjects → the roster → the plan's subjects: the road the dialog itself goes (its line, pinned below)
+  const roster = M.rosterFromSubjects({ sessions: Object.entries(WHO).map(([w, [own, above]]) => ({ subject: `session:conv-${w}`, name: w, groupIds: own, inheritedGroupIds: above })), groups: [{ subject: 'group:g1', name: 'G' }] });
+  const subjectsOf = (list) => [{ key: 'everyone', groupIds: [] }, ...list.filter((r) => r.kind === 'agent').map((r) => ({ key: `conversation:${r.id}`, groupIds: r.ownGroupIds || [], inheritedGroupIds: r.aboveGroupIds || [] }))], subjects = subjectsOf(roster);
+  const at = (w) => roster.find((r) => r.id === `conv-${w}`), chips = [at('living').groupIds, at('archived').groupIds, at('reading').groupIds].map((x) => x.join());
+  ok(chips.join(' · ') === 'g1 ·  · ' && at('archived').ownGroupIds.join() === GM.markOut('g1') && at('archived').aboveGroupIds.join() === GM.markOut('g0'), '⑧ the roster names the living groups alone, and keeps the hub\'s two lists as they are for the plan', { chips, archived: at('archived') });
+  const verdictOn = (r, s) => (r ? GM.admits([row(LOGIN, r.to, r.except)], s.key === 'everyone' ? { conversationKey: '#probe' } : { conversationKey: s.key.slice(13), groupIds: s.groupIds, inheritedGroupIds: s.inheritedGroupIds }) : { ok: false, code: 'not_granted' });
+  const walk = (Mod) => {
+    let cases = 0, unread = 0; const wrong = [];
+    for (const ta of OPTS) for (const aa of OPTS) for (const as of OPTS) for (const scope of M.SCOPES) {
+      const all = { 'this-account': ta, 'any-account': aa, 'any-site': as }, from = M.SCOPES.indexOf(scope), rows = {}; for (const sc of M.SCOPES.slice(from)) rows[sc] = all[sc] || (sc === scope ? { to: [], except: [] } : null);
+      const byWhat = {}; for (const s of subjects) byWhat[s.key] = M.SCOPES.filter((sc) => verdictOn(all[sc], s).ok);
+      const plan = Mod.drawPlan({ byWhat, scope, rows, subjects });
+      for (const s of subjects) {
+        const by = M.SCOPES.slice(from).filter((sc) => verdictOn(all[sc], s).ok), codes = M.SCOPES.slice(from).map((sc) => verdictOn(all[sc], s).code), page = Mod.pageSays(plan, s), waits = !by.length && codes.includes('groups_unreadable'), out = !by.length && !waits ? M.SCOPES.slice(from).find((sc) => verdictOn(all[sc], s).code === 'excepted' && all[sc].to.some((p) => p.kind === 'everyone')) || null : null;
+        cases++; if (waits) unread++;
+        if (page.admitted !== by.length > 0 || !!page.unread !== waits || (page.leftOut || null) !== out) wrong.push({ who: s.key, scope, rows: all, by, codes, page, plan: { leftOut: plan.leftOut, unread: plan.unread } });
+      }
+    }
+    return { cases, unread, wrong };
+  };
+  const w = walk(M);
+  ok(w.cases === OPTS.length ** 3 * M.SCOPES.length * subjects.length && w.unread > 100 && w.wrong.length === 0, `⑧ over ${w.cases} subjects of ${OPTS.length ** 3} row shapes: let in, left out and by which row, or not known yet (${w.unread} times), as the grant model says`, w.wrong.slice(0, 3));
+  const SRC = 'src/lib/login-grant-model.js', LEAVE = 'const k = String(s.key), groups = GM.leaversOf(s.groupIds, s.inheritedGroupIds), w = wider(k);', PAGE = 'leavers = GM.leaversOf(s.groupIds, s.inheritedGroupIds);', WAITS = '    if (waits) plan.unread.push(k);\n';
+  const names = (x) => [...new Set(x.wrong.map((y) => y.who.replace('conversation:conv-', '')))].sort().join(), drawn = walk(await esMutant(SRC, LEAVE, LEAVE.replace('GM.leaversOf(s.groupIds, s.inheritedGroupIds)', 'GM.livingOf(s.groupIds)'))), read = walk(await esMutant(SRC, PAGE, 'leavers = GM.livingOf(s.groupIds);')), blind = walk(await esMutant(SRC, WAITS, ''));
+  ok(drawn.wrong.length > 0 && /archived/.test(names(drawn)) && read.wrong.some((x) => x.page.admitted && /archived/.test(x.who)), '⑧ RED (the living groups alone, in the plan or on the page): a conversation of the archived group is drawn as let in, or loses the word why not', { plan: names(drawn), page: names(read) });
+  ok(blind.wrong.length > 0 && names(blind) === 'both,reading' && blind.wrong.some((x) => x.page.admitted), '⑧ RED (what is still being read is not marked): the dialog draws it as let in while the fill answers «could not be read»', { wrong: blind.wrong.length, who: names(blind) });
+  const G3 = fs.readFileSync(path.join(REPO, 'src/lib/vault-login-grants.js'), 'utf8');
+  ok(verdictOf(G3.includes('{ groupIds: r.ownGroupIds || [], inheritedGroupIds: r.aboveGroupIds || [] }')) && verdictOf(G3.includes("for (const k of plan.unread) hintOf.set(pk(k), t('unknown — its Task Groups could not be read'))")), '⑧ the dialog hands the plan the two lists, and says «unknown» under a conversation the plan marks');
 }
 
 console.log(fail ? `\nFAIL (${fail} failed, ${pass} passed)` : `\nALL PASS (${pass})`);

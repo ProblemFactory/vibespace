@@ -84,12 +84,23 @@ function landingAnswerOf(tasks, saved, body, notYet = null) {
   if (held) return { status: 503, body: { error: `this change was not kept: ${tasks.unreadRefusal('this change')}`, code: 'TASK_GROUPS_UNREAD', notKept: true } };
   return { status: 200, body: { ...body, notOnDisk: true, ...(notYet || {}) } };
 }
-const damagedOf = (u) => !!u && (u.why === 'did not parse' || u.why === 'not the expected shape');
+// row B-96a4 (主开发 r15955): an id that holds grant-model's sign would be read as an ARCHIVED group's mark. No door of VibeSpace gives or takes one
+// (a new group's id is minted, the two imports refuse it by name), so only a file edited by hand holds it: held as a damaged one is, and said with its id
+const SIGNED_WHY = 'a group id holds a sign VibeSpace keeps for itself';
+const UNREAD_TEXT_SIGNED = "Task Groups cannot be read — a group in {file} has an id VibeSpace cannot use: {id}"; // ui-words: an English KEY (zh / ja rows)
+const UNREAD_DETAIL_SIGNED = "The file in VibeSpace's data folder is kept exactly as it is: nothing writes it. An id is letters, digits, “-” and “_” after “T-”; “#” is VibeSpace's own sign. Give that group an id without it, in both places where it stands, and VibeSpace reads the file again within minutes. Until then Task Groups are not shown and nothing is recorded."; // ui-words: an English KEY (zh / ja rows)
+const signedOf = (u) => !!u && u.why === SIGNED_WHY;
+/** store-read's answer for the store's file, with one thing more: a file with such an id is not read — held by name, with the id */
+function groupsAnswer(a) {
+  const id = a.state === 'data' ? Object.entries(a.value.tasks).flatMap(([k, t]) => [k, t.id]).find((x) => typeof x === 'string' && holdsMark(x)) : undefined;
+  return id === undefined ? a : { state: 'unreadable', code: 'group id', why: SIGNED_WHY, id: agentLine(id, 80), writable: false };
+}
+const damagedOf = (u) => !!u && (u.why === 'did not parse' || u.why === 'not the expected shape' || signedOf(u));
 const fillWords = (t, p) => t.replace(/\{(\w+)\}/g, (m, k) => (k in p ? String(p[k]) : m));
 /** the person's words while the store is held (the For-you notice, once) → {text, detail, i18n} */
 function unreadNoticeWords(u) {
-  const p = { file: u.file, code: u.code };
-  const [T, D] = appearedOf(u) ? [UNREAD_TEXT_APPEARED, UNREAD_DETAIL_APPEARED] : damagedOf(u) ? [UNREAD_TEXT_DAMAGED, UNREAD_DETAIL_DAMAGED] : [UNREAD_TEXT, UNREAD_DETAIL];
+  const p = { file: u.file, code: u.code, ...(u.id ? { id: u.id } : {}) };
+  const [T, D] = appearedOf(u) ? [UNREAD_TEXT_APPEARED, UNREAD_DETAIL_APPEARED] : signedOf(u) ? [UNREAD_TEXT_SIGNED, UNREAD_DETAIL_SIGNED] : damagedOf(u) ? [UNREAD_TEXT_DAMAGED, UNREAD_DETAIL_DAMAGED] : [UNREAD_TEXT, UNREAD_DETAIL];
   const D2 = appearedOf(u) ? null : UNREAD_WATCHES;   // r6744 (lane bl-vault): the lost-wake clause as its OWN line (an «appeared» hold loses no wake)
   return { text: fillWords(T, p), detail: [D, D2].filter(Boolean).map((x) => fillWords(x, p)).join('\n'), i18n: { text: { key: T, params: p }, detail: [D, D2].filter(Boolean).map((key) => ({ key, params: p })) } };
 }
@@ -100,6 +111,7 @@ const { readExactSync, readWholeSync } = require('./read-exact.js');   // r7700:
 const TC = require('./task-context.js'); // PURE: the Context table's rows, resolution, derivations, budget plan (lane task-group-context)
 const { pickColorSeq } = require('./task-color-seq');
 const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
+const { markOut, markReading, splitGroups, holdsMark } = require('./grant-model.js'); // PURE (row B-96a4): an archived group's id in a grant's list
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a progress note / detail a reader sees never carries a credential in the clear
 // lane cli-call-timeouts: one TASK.md mirror write's bound (each op through SafeFs / fs.promises) and the retry after a miss
 const MIRROR_BOUND_MS = 10000;
@@ -108,6 +120,7 @@ const MIRROR_RETRY_MS = 30000;
 // asks between two rebuilds — one per distinct (session key, cwd + its realpath, spawned-into ids) asked, i.e. every live
 // and discovered session × its cwds — and is CLEARED at the cap (an answer is recomputed, never wrong)
 const MEMBER_RESULTS_MAX = 2048;
+const READING_ASKS_MAX = 2048;   // row B-96a4: conversations whose archived groups were still being read when they were asked for (_noteReading)
 // row B-34bd: an add that may not undo who took the conversation out (task-membership leftWithout) — refused by name, nothing written
 const takenOut = (by) => Object.assign(new Error(by === 'person' ? 'a person took this conversation out of that Task Group — only a person puts it back' : 'this conversation was taken out of that Task Group after it was started — adding it again is a new add, not its start\'s'), { code: 'taken_out' });
 // B-55dc: the membership facts' reader when the store has no SafeFs worker (suites; an embedded store) — fs.promises, the
@@ -130,6 +143,13 @@ function memberSig(tasks) {
   for (const [k, t] of Object.entries(tasks)) h.update(JSON.stringify(t && typeof t === 'object' ? [k, t.id, !!t.archived, t.createdAt ?? null, t.sessions ?? null, t.left ?? null, t.ctx ?? null] : [k, typeof t]) + '\n');
   return h.digest('hex');
 }
+// …a group as task-membership's one question reads it (`dirs`: its folders, asked only when the list and the marks leave it open)
+const memberRowOf = (t, dirs) => ({ id: t.id, sessions: new Set(Array.isArray(t.sessions) ? t.sessions : []), left: leftIndex(t.left), dirs });
+const startedIn = (one, many) => new Set([...(Array.isArray(many) ? many : []), one].filter((x) => typeof x === 'string' && x));
+const OUTSIDE_ID = /^T-[\w-]{1,60}$/;   // an id a file or a bundle may bring (never one that holds grant-model's sign: row B-96a4)
+const DISCOVER = (r) => !!r && Array.isArray(r.tags) && r.tags.includes('discover');
+const RELATIVE_FIND = (r) => DISCOVER(r) && !r.ref && typeof r.path === 'string' && !ROOTED_ROW(r.path);   // …one whose folder hangs on what is on disk
+const ageOf = (t) => (Number.isFinite(t.createdAt) ? t.createdAt : 0), byAge = (a, b) => ageOf(a) - ageOf(b);
 // Backlog PRIORITY + the ownership-aware selection every READ uses (TASK.md,
 // the per-turn reminders, the show/backlog listing) — the store keeps every
 // item; which ones a read shows is decided there (2026-09-22).
@@ -449,7 +469,7 @@ class TaskGroupManager {
     // by MIRROR_BOUND_MS. A route answers after the store write; mirrorStateOf(id) says when the copy is behind.
     this._mirrorFs = typeof mirrorFs === 'function' ? mirrorFs : (mirrorFs ? () => mirrorFs : () => null);
     // a landed storage fact that differs from the kept one drops the derived caches (the next ask re-derives)
-    this._facts = require('./storage-facts.js').create({ safeFs: () => this._mirrorFs(), onLanded: () => { for (const c of [this._resCache, this._walkCache, this._sigCache]) if (c) c.clear(); } });
+    this._facts = require('./storage-facts.js').create({ safeFs: () => this._mirrorFs(), onLanded: () => { for (const c of [this._resCache, this._walkCache, this._sigCache, this._mresCache]) if (c) c.clear(); if (this._handedUnread) this._memberMoved('stat'); } });   // row B-96a4: …and an answer handed out «still being read» is settled by a storage fact as by any other
     // B-55dc: THE MEMBERSHIP ANSWER COSTS THE MAIN LOOP NO FILE CALL — a discover row's kind and a cwd's realpath are the last
     // OFF-LOOP read (SafeFs's worker, else fs.promises); a read that changes who is a member says so once (_memberMoved)
     this._mfacts = require('./member-facts.js').create({ reader: () => this._mirrorFs(), fallback: MEMBER_FALLBACK, onMoved: (op, p, v) => this._memberMoved(op, p, v), log: (m) => console.log(`[task-groups] ${m}`) });
@@ -587,11 +607,11 @@ class TaskGroupManager {
     // restart) lands the write the last one handed the writer before it reads (a hub's boot owes nothing: no wait)
     try { const W = this._writer(); if (W.pending(this._file)) W.flushSync([this._file]); } catch { }
     const read = (f) => { try { return { text: timedSync('task-groups.read', () => fs.readFileSync(f, 'utf-8')) }; } catch (error) { return { error }; } };
-    const a = SR.storeAnswer(read(this._file), { valid: STORE_SHAPE });
+    const a = groupsAnswer(SR.storeAnswer(read(this._file), { valid: STORE_SHAPE }));
     if (a.state === 'data') { this._state = a.value; return true; }
     this._state = { version: 1, tasks: {} };
     if (a.state !== 'missing') { this._holdUnread(a, this._file); return null; } // NEVER written over: held
-    const l = SR.storeAnswer(read(this._legacyFile), { valid: STORE_SHAPE });
+    const l = groupsAnswer(SR.storeAnswer(read(this._legacyFile), { valid: STORE_SHAPE }));
     if (l.state === 'data') { this._state = l.value; this._mark.missingRead(); this._save({ boot: true }); return true; } // migrate tasks.json → task-groups.json (r3616: its first write exclusive — task-groups.json was not there) (lane lg-store-writes U5: a boot save, landed before the boot's migrations read the file)
     if (l.state === 'unreadable') { this._holdUnread(l, this._legacyFile); return null; } // the old file EXISTS and could not be read: held, never started over
     this._mark.missingRead();   // THE FIRST LANDING (r3616): absent at this start — its first write is an exclusive create
@@ -603,10 +623,11 @@ class TaskGroupManager {
   _holdUnread(a, file) {
     const was = this._unread;
     this._unread = { file: path.basename(file), code: String(a.code || a.why || 'unreadable'), why: String(a.why || 'unreadable'), at: (was && was.at) || Date.now() };
+    if (a.id) this._unread.id = a.id;   // row B-96a4: the group id that holds the model's sign
     if (!was) console.warn(`[tasks] ${this._unread.file} could not be read (${this._unread.code}: ${this._unread.why}) — HELD: kept exactly as it is, nothing writes it, nothing is recorded until it reads; read again soon`);
     // r5778 should 2: a hold that CHANGES its kind (appeared → damaged, appeared → a read error …) says its new words: the notice said
     // for the old kind is lifted and the new one said once (an «appeared … reads it again by itself» never stands over a damaged file)
-    const kindOf = (u) => (appearedOf(u) ? 'appeared' : damagedOf(u) ? 'damaged' : 'unread');
+    const kindOf = (u) => (appearedOf(u) ? 'appeared' : signedOf(u) ? `id ${u.id}` : damagedOf(u) ? 'damaged' : 'unread');
     if (was && this._unreadSaid && kindOf(was) !== kindOf(this._unread)) { try { this._unreadNotice && typeof this._unreadNotice.lift === 'function' && this._unreadNotice.lift(this._unreadSaid.handle); } catch { /* its own words */ } this._unreadSaid = null; }
     this._sayUnread();
     if (!this._unreadSaid && typeof setImmediate === 'function') setImmediate(() => this._sayUnread()); // the boot builds the For-you door after this store: said once it stands
@@ -625,7 +646,7 @@ class TaskGroupManager {
     // is marked `firstOfHold`, and the grant readers log only that one
     // …PER READER (`reader`: the logging callers name themselves — a silent reader never takes another's one line)
     if (this._unread) { try { this._refuseUnread('judging a grant by Task Group'); } catch (e) { const said = this._grantSaid || (this._grantSaid = new Map()), k = String(reader); if (said.get(k) !== this._unread.at) { said.set(k, this._unread.at); e.firstOfHold = true; } throw e; } }
-    return (this.groupsForSession(args) || []).map((g) => g.id);
+    return [...(this.groupsForSession(args) || []).map((g) => g.id), ...this.archivedMarks(args)];
   }
   /** the ONE line an agent's hook injection carries while the store is held (主开发 00:41Z (b)) — else null: never «in no group» in silence */
   unreadHookLine() { const u = this._unread; return u ? `VibeSpace: Task Groups cannot be read right now — ${u.file} in VibeSpace's data folder ${appearedOf(u) ? 'appeared after this start found none and has not been read yet' : `${damagedOf(u) ? 'is damaged' : 'could not be read'} (${u.code})`}. This conversation's Task Groups are UNKNOWN, not empty: their context is not shown and vibespace-task is refused until the store reads again.` : null; }
@@ -658,7 +679,7 @@ class TaskGroupManager {
     if (this._unreadP) return this._unreadP;
     const job = this._unreadP = (async () => {
       const read = (f) => fs.promises.readFile(f, 'utf-8').then((text) => ({ text }), (error) => ({ error }));
-      const a = SR.storeAnswer(await read(this._file), { valid: STORE_SHAPE });
+      const a = groupsAnswer(SR.storeAnswer(await read(this._file), { valid: STORE_SHAPE }));
       let state = null, existed = null, held = null; const file = this._file;
       if (a.state === 'data') { state = a.value; existed = true; }
       // GONE SINCE THE HOLD (the reader's must): a hold PROVES the file was there — a read that now finds no file (a detached mount, a
@@ -666,7 +687,7 @@ class TaskGroupManager {
       // START judges a truly absent file (the boot's rule), the reads go on meanwhile (the storage may come back)
       else if (a.state === 'missing' && this._unread.file === path.basename(this._legacyFile)) {
         // the hold was the LEGACY file's (task-groups.json absent at the boot, tasks.json unreadable): read IT again — migrated forward when it answers
-        const l = SR.storeAnswer(await read(this._legacyFile), { valid: STORE_SHAPE });
+        const l = groupsAnswer(SR.storeAnswer(await read(this._legacyFile), { valid: STORE_SHAPE }));
         if (l.state === 'data') { state = l.value; existed = 'legacy'; }
         else if (l.state === 'missing') held = { code: 'ENOENT', why: 'the file is not there since it could not be read' };
         else held = l;
@@ -1047,8 +1068,10 @@ class TaskGroupManager {
   /** «STILL READING» NEVER READS AS MEMBER (cure r1, the readers' MUST 2): a RELATIVE discover row resolves against the
    *  previous row's folder (`prev`), then the group's first DIR (`first`), then home — the first that EXISTS. While a base it
    *  could use, or the candidate it stopped at, is still being read, the release might have answered another folder (the
-   *  home candidate is the wide one), so the row admits NOTHING until its facts are read: under-include only, flagged. */
-  _memberUnderInclude(list, res) {
+   *  home candidate is the wide one), so the row admits NOTHING until its facts are read: under-include only, flagged.
+   *  `exact` (row B-96a4, _doubtRes): a row that found its folder under `prev` never asked `first`, so an unknown `first` has no say in it. The
+   *  living answer keeps the wider caution: there it lasts for one read, here for as long as a mount does not answer. */
+  _memberUnderInclude(list, res, exact = false) {
     let firstUnknown = false;   // `first` = the first rooted row that is a dir: a rooted row still being read before it could be it
     for (let i = 0; i < list.length; i++) {
       const r = list[i], x = res[i];
@@ -1057,10 +1080,11 @@ class TaskGroupManager {
       if (x && x.kind === 'reading') { firstUnknown = true; break; }
     }
     let prevUnknown = false;    // `prev` = the nearest earlier row that resolved to a dir / a file: still being read ⇒ unknown
+    const baseUnknown = (x) => prevUnknown || (firstUnknown && !(exact && x && x.via === 'prev'));
     for (let i = 0; i < list.length; i++) {
       const r = list[i], x = res[i];
       if (!r || r.ref || typeof r.path !== 'string' || TC.isRemote(r.path)) continue;
-      if (!ROOTED_ROW(r.path) && Array.isArray(r.tags) && r.tags.includes('discover') && (prevUnknown || firstUnknown || !x || x.kind === 'reading')) {
+      if (!ROOTED_ROW(r.path) && Array.isArray(r.tags) && r.tags.includes('discover') && (baseUnknown(x) || !x || x.kind === 'reading')) {
         res[i] = { abs: null, kind: 'reading', via: null, unread: true };
       }
       const y = res[i];
@@ -1069,7 +1093,7 @@ class TaskGroupManager {
       // `prev`) is unknown too, whatever it answered. Only a ROOTED row that was itself read, or a relative row resolved
       // while nothing above it was unknown, clears it (a missing / blocked row moves no `prev` and clears nothing).
       if (y && y.kind === 'reading') prevUnknown = true;
-      else if (!ROOTED_ROW(r.path) && (prevUnknown || firstUnknown)) prevUnknown = true;
+      else if (!ROOTED_ROW(r.path) && baseUnknown(x)) prevUnknown = true;
       else if (y && (y.kind === 'dir' || y.kind === 'file')) prevUnknown = false;
     }
   }
@@ -2399,12 +2423,107 @@ class TaskGroupManager {
   }
 
   /** B-55dc: the member groups' IDS, carrying the drawing door's `unread` flag (a `.map` would drop it) — server.js's two
-   *  synchronous wrappers (the exit's and the window reach's `groupsOf`) read this, so a re-judge there can keep */
+   *  synchronous wrappers (the exit's and the window reach's `groupsOf`) read this, so a re-judge there can keep.
+   *  row B-96a4: A LIST FOR A GRANT'S FACTS — the archived groups of the conversation ride it, each under grant-model's mark. Whoever
+   *  asks «is it in that group» or draws a name asks groupsForSession, or grant-model livingOf over this */
   memberIds(args = {}) {
     const gs = this.groupsForSession(args) || [];
-    const ids = gs.map((g) => g.id);
+    const ids = [...gs.map((g) => g.id), ...this.archivedMarks(args)];
     if (gs.unread) Object.defineProperty(ids, 'unread', { value: true, enumerable: false });
     return ids;
+  }
+
+  /** row B-96a4 — AN ARCHIVED GROUP GIVES NOTHING AND STILL LEAVES ITS CONVERSATIONS OUT: the archived groups this ask is of, by the one question
+   *  the living ones are asked (the same index entry, the walk on any doubt), as grant-model's marks — `<id>#out`, and `<id>#reading` for one
+   *  whose folder rows were never read and could bring the ask in. `unread` never says that one: the living answer does not hang on it. */
+  archivedMarks(args = {}) {
+    const a = args || {};
+    let out = null;
+    try { out = this._memberAnswer(a, true); } catch { out = null; }
+    if (!out) out = this._groupsForSessionWalk(a, true);
+    const reading = this._archivedReading(a, out);
+    if (reading.length) { this._handedUnread = true; this._noteReading(a); }   // …the landing that ends it re-judges whoever was refused, or kept, on it
+    return [...out.filter((g) => !reading.includes(g)).map((g) => markOut(g.id)), ...reading.map((g) => markReading(g.id))];
+  }
+  /** …the archived groups that MAY hold this ask and are not SURE to (`out` holds it; _sureOf), by the one question, asked over the folders a read still owed could bring:
+   *    a relative row not read               any of its candidate folders (_unreadFolders): still «reading», or on a mount that does not answer;
+   *    the conversation's own folder unread  (it may be a link to anywhere) any archived group that finds conversations by a folder of this machine.
+   *  So a folder that never answers holds back only a conversation that works where that row could lead, never everybody. A conversation of
+   *  another machine waits for no read of the hub's. */
+  _archivedReading(a = {}, out = null) {
+    const ix = this._memberIndex();   // its rows hold each group's member list ready
+    const found = this._mayHold(a, ix ? ix.archived : Object.values((this._state && this._state.tasks) || {}).filter((t) => t && typeof t === 'object' && t.archived).map((t) => ({ t, ...memberRowOf(t, () => []) })));
+    if (!found.length) return [];
+    const sure = out || this._groupsForSessionWalk(a, true);
+    return found.filter((t) => !sure.includes(t) || !this._sureOf(t, a)).sort(byAge);
+  }
+  /** a group the answer found this ask in, and no mount that does not answer had a say in it: where one did, a relative row was taken for the next
+   *  folder it could mean (home's, say) and would mean the one behind the mount */
+  _sureOf(t, a) {
+    if (!this._ctxRows(t).some(RELATIVE_FIND)) return true;
+    const res = this._doubtRes(t);
+    return res === this._memberRes(t) || isMemberOf(memberRowOf(t, () => memberFolders(this._ctxRows(t), res)), this._askOf(a));
+  }
+  /** what the one question is asked with (isMemberOf), of a call's own arguments */
+  _askOf({ sessionKey, alsoKeys, cwd, realCwd, hostId, initialGroupId, initialGroupIds }) {
+    return { keys: this._askedKeys(sessionKey, alsoKeys), own: this._ownName(initialGroupIds), started: startedIn(initialGroupId, initialGroupIds), cwds: [cwd, this._realHere(cwd, realCwd, hostId)].filter(Boolean), hostId };
+  }
+  /** …of the groups `rows` (the index's, or memberRowOf's), those a folder not read yet could make the ask's */
+  _mayHold(a, rows) {
+    const { cwd, hostId } = a || {};
+    if (typeof cwd !== 'string' || !cwd || onOtherMachine(hostId)) return [];
+    const byFolder = rows.filter((g) => this._ctxRows(g.t).some((r) => DISCOVER(r) && typeof r.path === 'string' && !TC.isRemote(r.path)));
+    if (!byFolder.length) return [];
+    const ask = this._askOf(a), cwds = ask.cwds, own = cwds.length < 2 && this._ownFolderUnread(cwd);
+    return byFolder.filter((g) => {
+      if (!own && !this._ctxRows(g.t).some(RELATIVE_FIND)) return false;   // its folders are written in full: no read moves them
+      const may = own ? [cwd] : this._unreadFolders(g.t, cwds, this._doubtRes(g.t)) || [cwd];   // null: the bound itself in doubt, counted
+      return may.length > 0 && isMemberOf({ ...g, dirs: () => may.map((p) => ({ path: p, recursive: true, host: null })) }, ask);
+    }).map((g) => g.t);
+  }
+  /** A LIST WITH SUCH A MARK CAN BE WRITTEN DOWN (a draft, a waiting word, an «always allow»), and its conversation can be over when it is judged:
+   *  what the conversation was asked with is kept here by its own id, so the judgment asks again (_readingNow). In memory: after a start of the
+   *  hub a stopped conversation's mark stays «not known», refused by name for the rows that leave that group out. */
+  _noteReading(a) {
+    const c = conversationOf(String((a && a.sessionKey) || '')), m = this._readingAsks || (this._readingAsks = new Map());
+    if (!c) return;
+    m.delete(c); if (m.size >= READING_ASKS_MAX) m.delete(m.keys().next().value);
+    m.set(c, { sessionKey: a.sessionKey, alsoKeys: a.alsoKeys, cwd: a.cwd, realCwd: a.realCwd, hostId: a.hostId, initialGroupId: a.initialGroupId, initialGroupIds: a.initialGroupIds });
+  }
+  /** ids written down as «still being read» → what each is NOW for the conversation `who`: found (living or archived), still being read, or (in none of
+   *  the three) not of the group. Nobody named, or nothing kept of that conversation: still being read, never a guess. `again` = it was asked anew,
+   *  so the next judgment may know more. A group that lives again is asked as the archived one was: a folder on a mount that does not answer is no «no» */
+  _readingNow(ids, who) {
+    const a = ids.length && who && this._readingAsks ? this._readingAsks.get(conversationOf(String(who))) : null;
+    if (!a) return { living: [], out: [], reading: ids, again: false };
+    const list = this.memberIds(a), now = splitGroups(list), living = ids.filter((id) => now.living.includes(id)), out = ids.filter((id) => now.out.includes(id));
+    const open = ids.filter((id) => !living.includes(id) && !out.includes(id)), alive = open.filter((id) => !this._state.tasks[id].archived);
+    const may = alive.length ? this._mayHold(a, alive.map((id) => ({ t: this._state.tasks[id], ...memberRowOf(this._state.tasks[id], () => []) }))).map((t) => t.id) : [];
+    return { living, out, reading: open.filter((id) => (alive.includes(id) ? !!list.unread || may.includes(id) : now.reading.includes(id))), again: true };
+  }
+  /** the folder a conversation works in: its real path was never read (the ask starts it). A blocked or a storage one is never read: it is matched as written */
+  _ownFolderUnread(cwd) { return path.isAbsolute(cwd) && !DOOR.blocked(cwd) && !SP.storageRootOf(cwd) && this._mfacts.real(cwd) === undefined; }
+  /** the RELATIVE discover rows of `t` that are «reading» in `res` (its indexes) */
+  _readingRows(t, res) { return this._ctxRows(t).map((r, i) => (RELATIVE_FIND(r) && res[i] && res[i].kind === 'reading' ? i : -1)).filter((i) => i >= 0); }
+  /** …and the folders these rows could turn out to be that hold one of `near` (TC.relativeCandidates: home, the rooted rows, every earlier row's
+   *  folder, each joined with the row's relative part): [] = none; null = the bound itself in doubt */
+  _unreadFolders(t, near, res) {
+    const at = this._readingRows(t, res);
+    if (!at.length) return [];
+    try { const c = TC.relativeCandidates(this._ctxRows(t), { home: this._home, near }, at); return at.flatMap((i) => c[i] || []); } catch { return null; }
+  }
+  /** _memberRes for who asks what a group LEAVES OUT (row B-96a4): a mount that does not answer (blocked by its door, or an error that states no
+   *  fact) is a folder not read. The living answer passes over it, as before: there it only gives nothing. The folder such a mount hangs on is
+   *  one (the living answer takes it so too); what is behind it is what nobody knows. Kept as _memberRes keeps */
+  _doubtRes(t) {
+    const res = this._memberRes(t);
+    if (!res.some((x) => x && x.kind === 'blocked')) return res;
+    const list = this._ctxRows(t), key = `blocked\u0001${this._resKey(list)}`, gen = this._mfacts.gen(), now = Date.now(), hit = this._mresCache.get(key);
+    if (hit && hit.gen === gen && now - hit.at < 4000) return hit.res;
+    const wide = TC.resolveRows(list, { home: this._home, kindOf: (a) => { const k = this._memberKindOf(a); return k !== 'blocked' ? k : DOOR.blocked(a) === a ? 'dir' : 'reading'; } });
+    this._memberUnderInclude(list, wide, true);
+    this._mresCache.set(key, { res: wide, at: now, gen });
+    return wide;
   }
 
   /** 主开发 r14859, unit two — THE LAW «not read is never "not a member"»: the ids of the live groups whose RELATIVE discover
@@ -2413,29 +2532,19 @@ class TaskGroupManager {
    *  admits nothing (_memberUnderInclude), so an empty answer beside it is not «not a member»: an agent door asks this before
    *  it says so. A ROOTED row matches by its string whatever its kind — never here. No file call (the membership resolution).
    *  r14862 (b): given a conversation (`cwd`, `realCwd`, `hostId`), only the rows that COULD hold it count — one of the row's
-   *  candidate folders (TC.relativeCandidates: home, the rooted rows, every earlier row's folder, each joined with the row's
-   *  relative part) holds its folder or that folder's real path as last read; a relative row is the hub's, so a conversation of
+   *  candidate folders (_unreadFolders) holds its folder or that folder's real path as last read; a relative row is the hub's, so a conversation of
    *  another machine is held by none. With no conversation: every reading row (the store's own view). */
   membershipRowsReading({ cwd = null, realCwd = null, hostId = null } = {}) {
     const out = [];
-    const discover = (r) => r && !r.ref && Array.isArray(r.tags) && r.tags.includes('discover') && typeof r.path === 'string';
     const asked = typeof cwd === 'string' && !!cwd;
     if (asked && onOtherMachine(hostId)) return out;
     let cwds = [];
     if (asked) { let real = null; try { real = this._realHere(cwd, realCwd, hostId); } catch { real = null; } cwds = [cwd, real && real !== cwd ? real : null].filter(Boolean); }
     for (const t of Object.values((this._state && this._state.tasks) || {})) {
       if (!t || typeof t !== 'object' || t.archived) continue;
-      const rows = this._ctxRows(t);
-      if (!rows.some((r) => discover(r) && !ROOTED_ROW(r.path) && !TC.isRemote(r.path))) continue;
-      let res = [];
-      try { res = this._memberRes(t); } catch { res = []; }
-      const reading = [];
-      rows.forEach((r, i) => { if (discover(r) && !ROOTED_ROW(r.path) && !TC.isRemote(r.path) && res[i] && res[i].kind === 'reading') reading.push(i); });
-      if (!reading.length) continue;
-      if (!asked) { out.push(t.id); continue; }
-      let cands = {};
-      try { cands = TC.relativeCandidates(rows, { home: this._home }, reading); } catch { cands = null; }
-      if (!cands || reading.some((i) => (cands[i] || []).some((f) => cwds.some((c) => insideFolder(c, f))))) out.push(t.id);   // a doubt in the bound itself: counted
+      let res = []; try { res = this._memberRes(t); } catch { res = []; }
+      const could = asked ? this._unreadFolders(t, cwds, res) : this._readingRows(t, res);
+      if (!could || could.length) out.push(t.id);   // null, a doubt in the bound itself: counted
     }
     return out;
   }
@@ -2485,24 +2594,24 @@ class TaskGroupManager {
     let ix = this._mix;
     if (ix && (ix.tasks !== tasks || ix.rev !== rev)) {
       // …and every record it answers with is still the store's own object (an import may replace one with an equal copy)
-      if (ix.tasks === tasks && memberSig(tasks) === ix.sig && ix.groups.every((g) => tasks[g.key] === g.t)) { ix.rev = rev; this._mixStats.kept++; }
+      if (ix.tasks === tasks && memberSig(tasks) === ix.sig && [...ix.groups, ...ix.archived].every((g) => tasks[g.key] === g.t)) { ix.rev = rev; this._mixStats.kept++; }
       else ix = this._mix = null;
     }
     if (!ix) {
-      const groups = [];
+      const groups = [], archived = [];   // row B-96a4: the archived ones beside them — asked the same, answered apart (_memberAnswer)
       for (const [key, t] of Object.entries(tasks)) {
         if (!t || typeof t !== 'object') return null;
-        if (t.archived) continue;
-        if (!(t.createdAt == null || Number.isFinite(t.createdAt))) return null;
-        const g = { key, t, id: t.id, sessions: new Set(Array.isArray(t.sessions) ? t.sessions : []), left: leftIndex(t.left), rows: this._ctxRows(t).length > 0, resKey: null, resEntry: null, paths: [], dirs: () => g.paths, fsig: '' };
-        groups.push(g);
+        if (!t.archived && !(t.createdAt == null || Number.isFinite(t.createdAt))) return null;
+        const g = { key, t, ...memberRowOf(t, () => g.paths), rows: this._ctxRows(t).length > 0, resKey: null, resEntry: null, paths: [], fsig: '' };
+        (t.archived ? archived : groups).push(g);
       }
       groups.sort((a, b) => (a.t.createdAt || 0) - (b.t.createdAt || 0));
-      ix = this._mix = { tasks, rev, sig: memberSig(tasks), groups, results: new Map() };
+      archived.sort((a, b) => byAge(a.t, b.t));
+      ix = this._mix = { tasks, rev, sig: memberSig(tasks), groups, archived, results: new Map() };
       this._mixStats.builds++;
     }
     let moved = false;
-    for (const g of ix.groups) {
+    for (const g of [...ix.groups, ...ix.archived]) {
       if (!g.rows) continue;   // no rows ⇒ no folders (the walk's _res answers [] there, uncached)
       const e = g.resKey !== null && this._mresCache ? this._mresCache.get(g.resKey) : undefined;
       if (e !== undefined && e === g.resEntry && e.gen === this._mfacts.gen() && now - e.at < 4000) continue;
@@ -2524,12 +2633,14 @@ class TaskGroupManager {
    *  → its own name, `webui:<id>`, or null: whoever took the SOURCE out decided about the source, so the ask must know the two apart (askedAs) */
   _ownName(initialGroupIds) { if (!Array.isArray(initialGroupIds)) return null; try { return this._borrowedNameOf(initialGroupIds) || null; } catch { return null; } }
 
-  _memberAnswer({ sessionKey, alsoKeys, cwd, realCwd, hostId, initialGroupId, initialGroupIds } = {}) {
+  /** the index's answer: the living groups, or (`archived`, row B-96a4) the archived ones; one kept entry holds both */
+  _memberAnswer({ sessionKey, alsoKeys, cwd, realCwd, hostId, initialGroupId, initialGroupIds } = {}, archived = false) {
     for (const v of [sessionKey, cwd, realCwd, hostId]) if (v != null && typeof v !== 'string') return null;   // a shape the index does not key
     if (alsoKeys != null && !Array.isArray(alsoKeys)) return null;
     const ix = this._memberIndex();
     if (!ix) return null;
-    const spawned = [...new Set([...(Array.isArray(initialGroupIds) ? initialGroupIds : []), initialGroupId].filter((x) => typeof x === 'string' && x))].sort();
+    if (archived && !ix.archived.length) return [];
+    const spawned = [...startedIn(initialGroupId, initialGroupIds)].sort();
     const real = this._realHere(cwd, realCwd, hostId);
     const cwds = [cwd, real && real !== cwd ? real : null].filter(Boolean);
     const keys = this._askedKeys(sessionKey, alsoKeys), own = this._ownName(initialGroupIds);
@@ -2539,11 +2650,12 @@ class TaskGroupManager {
     if (hit) this._mixStats.hits++;
     else {
       const sp = new Set(spawned);
-      hit = ix.groups.filter((g) => isMemberOf(g, { keys, own, started: sp, cwds, hostId }));   // row B-34bd: THE ONE QUESTION, the walk's below
+      const inIt = (g) => isMemberOf(g, { keys, own, started: sp, cwds, hostId });   // row B-34bd: THE ONE QUESTION, the walk's below
+      hit = { groups: ix.groups.filter(inIt), archived: ix.archived.filter(inIt) };
       if (ix.results.size >= MEMBER_RESULTS_MAX) { ix.results.clear(); this._mixStats.cleared++; }
       ix.results.set(hkey, hit);
     }
-    return hit.map((g) => g.t);
+    return (archived ? hit.archived : hit.groups).map((g) => g.t);
   }
 
   /** B-df5f: the cwd's realpath — the hub's own (`_realOf`) for a conversation of THIS machine; for one of another machine
@@ -2606,28 +2718,31 @@ class TaskGroupManager {
 
   /** The facts THIS ask needs that were never read (their reads started): the cwd's realpath, and every path a discover
    *  group's resolution asks — a rooted row (a file is no folder), each relative candidate, the group's first folder. */
-  _memberNeeds({ cwd, realCwd, hostId } = {}, { rowsOnly = false } = {}) {
+  _memberNeeds(args = {}, { rowsOnly = false } = {}) {
+    const { cwd, realCwd, hostId } = args || {};
     if (!rowsOnly && (typeof cwd !== 'string' || !cwd)) return [];   // a key alone needs no file fact
-    const discover = (r) => r && Array.isArray(r.tags) && r.tags.includes('discover');
-    const groups = Object.values((this._state && this._state.tasks) || {}).filter((t) => t && typeof t === 'object' && !t.archived && this._ctxRows(t).some(discover));
-    if (!groups.length) return [];   // no discover row anywhere: no folder can make anyone a member — no file fact matters
-    const need = [];
-    const local = (p) => typeof p === 'string' && path.isAbsolute(p) && !DOOR.blocked(p) && !SP.storageRootOf(p);
-    // THE ROWS: only a RELATIVE discover row's folder depends on what is on disk (its candidates, and the rows that are its
-    // bases). A ROOTED discover row matches by its string — a dir, a missing path and «reading» alike, and a file can hold
-    // no cwd — so its kind never moves a membership: never read for it
-    for (const t of groups) {
-      const rows = this._ctxRows(t);
-      if (!rows.some((r) => discover(r) && typeof r.path === 'string' && !ROOTED_ROW(r.path))) continue;
-      TC.resolveRows(rows, { home: this._home, kindOf: (p) => { const k = this._memberKindOf(p); if (k === 'reading' && local(p)) need.push(['stat', p]); return k; } });
-    }
+    const groups = Object.values((this._state && this._state.tasks) || {}).filter((t) => t && typeof t === 'object' && !t.archived && this._ctxRows(t).some(DISCOVER));
+    // row B-96a4: …and an ARCHIVED group whose folder could hold this ask: what it leaves out is decided on that read (never in the rows' half: the living answer does not hang on it)
+    const archived = rowsOnly ? [] : this._archivedReading(args);
+    if (!groups.length && !archived.length) return [];   // no discover row anywhere: no folder can make anyone a member — no file fact matters
+    const need = [...groups, ...archived].flatMap((t) => this._rowReadsOwed(t));
     if (rowsOnly) return need;
     // THE CWD's REALPATH can only ADD a group whose folders do not already hold the cwd itself: read it only then — and
     // only for a conversation of the hub (B-df5f _realHere: another machine's cwd is matched as written, never read here)
-    if (!realCwd && !onOtherMachine(hostId) && local(cwd) && groups.some((t) => !this.foldersOf(t).some((f) => insideFolder(cwd, f))) && this._mfacts.real(cwd) === undefined) need.push(['realpath', cwd]);
+    if (!realCwd && !onOtherMachine(hostId) && (archived.length || groups.some((t) => !this.foldersOf(t).some((f) => insideFolder(cwd, f)))) && this._ownFolderUnread(cwd)) need.push(['realpath', cwd]);
     return need;
   }
 
+
+  /** THE ROWS of one group whose reads are owed: only a RELATIVE discover row's folder depends on what is on disk (its candidates, and
+   *  the rows that are its bases). A ROOTED discover row matches by its string — a dir, a missing path and «reading» alike, and a file
+   *  can hold no cwd — so its kind never moves a membership: never read for it */
+  _rowReadsOwed(t) {
+    const rows = this._ctxRows(t), need = [];
+    if (!rows.some((r) => DISCOVER(r) && typeof r.path === 'string' && !ROOTED_ROW(r.path))) return need;
+    TC.resolveRows(rows, { home: this._home, kindOf: (p) => { const k = this._memberKindOf(p); if (k === 'reading' && typeof p === 'string' && path.isAbsolute(p) && !DOOR.blocked(p) && !SP.storageRootOf(p)) need.push(['stat', p]); return k; } });
+    return need;
+  }
 
   /** a landed fact that differs from the kept one: when it MOVES a membership answer — a discover group's folders changed,
    *  or a cwd's realpath (a symlinked cwd) landed — the store's own change signal goes out ONCE (coalesced into one tick):
@@ -2649,7 +2764,7 @@ class TaskGroupManager {
       // «every group» (the readers' should: a null signal pushed every group's delta to every page)
       for (const [cwd, rp, host] of reals) {
         for (const t of Object.values((this._state && this._state.tasks) || {})) {
-          if (!t || typeof t !== 'object' || t.archived) continue;
+          if (!t || typeof t !== 'object') continue;   // row B-96a4: an archived group is named too — what it leaves out moved
           const fo = this.memberFoldersOf(t).filter((f) => folderOnHost(f, host));   // B-06de × B-16d7 (the meeting, LAW): only the rows on THAT machine — a far machine's moved folder never names a hub row's group, nor the hub's a far row's
           if (fo.some((f) => insideFolder(rp, f)) && !fo.some((f) => insideFolder(cwd, f))) moved.add(t.id);
         }
@@ -2669,17 +2784,17 @@ class TaskGroupManager {
 
   // THE WALK — membership as it was asked before the index, kept as the index's answer on any doubt and as its
   // equality pin (scripts/test-groups-sweep-on-change.mjs: every call shape ≡ the walk over seeded stores)
-  _groupsForSessionWalk({ sessionKey, alsoKeys, cwd, realCwd, hostId, initialGroupId, initialGroupIds } = {}) {
-    const spawnedInto = new Set([...(Array.isArray(initialGroupIds) ? initialGroupIds : []), initialGroupId].filter((x) => typeof x === 'string' && x));
+  _groupsForSessionWalk({ sessionKey, alsoKeys, cwd, realCwd, hostId, initialGroupId, initialGroupIds } = {}, archived = false) {
+    const spawnedInto = startedIn(initialGroupId, initialGroupIds);
     const real = this._realHere(cwd, realCwd, hostId);
     const cwds = [cwd, real && real !== cwd ? real : null].filter(Boolean);
     const out = [], keys = this._askedKeys(sessionKey, alsoKeys), own = this._ownName(initialGroupIds);
     for (const t of Object.values(this._state.tasks)) {
-      if (t.archived) continue;
+      if (!!t.archived !== archived) continue;
       // lane task-group-context: the 自动发现会话 rows (recursive) — B-06de: of the conversation's OWN machine
-      if (isMemberOf({ id: t.id, sessions: new Set(Array.isArray(t.sessions) ? t.sessions : []), left: leftIndex(t.left), dirs: () => this.memberFoldersOf(t) }, { keys, own, started: spawnedInto, cwds, hostId })) out.push(t);
+      if (isMemberOf(memberRowOf(t, () => this.memberFoldersOf(t)), { keys, own, started: spawnedInto, cwds, hostId })) out.push(t);
     }
-    return out.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    return out.sort(archived ? byAge : (a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   }
 
   // Injection payload for a session across N groups. 0 → '' (caller falls back
@@ -2971,17 +3086,39 @@ class TaskGroupManager {
     }
     return out;
   }
-  /** THE ONE READER the grant doors take a caller's groups from: `groups` (records or ids — groupsForSession's answer) →
-   *  `{ ids, inherited }` = its own group ids and their ancestors (grant-model `groupIds` / `inheritedGroupIds`). */
-  grantGroupsOf(groups) {
+  /** THE ONE READER the grant doors take a caller's groups from: `groups` (groupsForSession's records, memberIds' ids, or ids kept
+   *  with a request or a proposal) → `{ ids, inherited }` = its own group ids and those above them (grant-model `groupIds` /
+   *  `inheritedGroupIds`). Row B-96a4, each own id decided HERE, NOW, whatever it was when it was written down: a living group is
+   *  plain, an archived one is marked (it gives nothing and leaves out), one this store does not hold is gone. The road up runs
+   *  through archived groups: what a LIVING own group reaches gives and leaves out; an archived group on it, and whatever only an
+   *  archived own group reaches, leaves out alone. One own group's folder still being read: it and what only it reaches say so; written down
+   *  earlier, it is decided anew too, by what the store kept of the conversation `who` (_readingNow). */
+  grantGroupsOf(groups, who = null) {
     // the release's hold (2.369.411) meets B-91a7: while the store is HELD unread, a parent's members are UNKNOWN by name — refused as
     // groupIdsForGrant refuses (TASK_GROUPS_UNREAD), never «no parents» (every caller maps the throw to unreadable)
     this._refuseUnread('judging a grant by Task Group (its parent groups)');
-    const ids = [...new Set((Array.isArray(groups) ? groups : []).map((g) => String(g && typeof g === 'object' ? g.id : g)).filter((x) => x && x !== 'undefined' && x !== 'null'))];
-    const out = { ids, inherited: this.ancestorsOf(ids) };
+    const handed = splitGroups((Array.isArray(groups) ? groups : []).map((g) => (g && typeof g === 'object' ? g.id : g)));
+    const archived = (id) => !!this._state.tasks[id].archived, held = (ids) => [...new Set(ids)].filter((id) => this._has(id));
+    const waited = this._readingNow(held(handed.reading), who);
+    const mine = held([...handed.living, ...handed.out, ...waited.living, ...waited.out]), plain = mine.filter((id) => !archived(id)), left = mine.filter(archived);
+    const reading = waited.reading.filter((id) => !mine.includes(id));   // never found a member: it is never a living group's right
+    const said = new Set(mine), inherited = [];
+    const put = (ids, as) => { for (const id of ids) if (!said.has(id)) { said.add(id); inherited.push(as(id)); } };
+    put(this._above(plain), (id) => (archived(id) ? markOut(id) : id));
+    put(this._above(left), markOut);
+    for (const id of reading) said.add(id);
+    put(this._above(reading), markReading);
+    const out = { ids: [...plain, ...left.map(markOut), ...reading.map(markReading)], inherited };
+    if (reading.length && waited.again) Object.defineProperty(out, 'again', { value: true, enumerable: false });   // what is still being read here is asked anew at the next judgment
     // B-55dc meets B-91a7 (the restack): a membership still being READ under-includes its ancestors too — the drawing door's
     // non-enumerable `unread` rides on BOTH lists (a door that keeps on it sees it on the lineage), never dropped by the walk
     if (groups && groups.unread) for (const a of [out.ids, out.inherited]) Object.defineProperty(a, 'unread', { value: true, enumerable: false });
+    return out;
+  }
+  /** every group above `ids`, archived ones too, nearest first; never one of `ids` (ancestorsOf answers what these GIVE: its six other readers) */
+  _above(ids) {
+    const seen = new Set(ids), out = [], queue = [...ids];
+    while (queue.length) for (const p of this.parentsOf(queue.shift())) if (!seen.has(p)) { seen.add(p); queue.push(p); out.push(p); }
     return out;
   }
   /** The heal (the boot's load and importBundle): every group's parents re-read as the writer would take them — gone ids,
@@ -3309,20 +3446,24 @@ class TaskGroupManager {
   }
   /** row B-96a4: WHAT THE CONFIRM OF A DELETE COUNTS — rightsOf, and what reaches its sessions by the groups around it: `above` = the rows
    *  its parent groups were given (not «this group only») and the ones that leave a parent out; `children` = its child groups, when anything
-   *  reaches them through it (an ARCHIVED group gives nothing itself, but the road to its child groups runs through it: ancestorsOf). A
+   *  reaches them through it (an ARCHIVED group gives nothing itself, but the road to its child groups runs through it: ancestorsOf). By the
+   *  archive's law (second unit) an archived group still LEAVES OUT, itself, those under it and through it: what leaves out any group above
+   *  counts, an archived one's too, whether this group lives or not, and an archived child group counts when anything leaves it out. A
    *  read only: a delete takes the rows of the group itself, never a parent's. */
   deleteFactsOf(id) {
     const mine = this.rightsOf(id); if (!mine.ok) return mine;
-    const g = this._grants(), t = this._state.tasks[id], above = { to: [], except: [] }, kids = this._descendantsOf(id).filter((c) => !this._state.tasks[c].archived).length;
-    const seen = new Set([id]), road = g && t && (!t.archived || kids) ? [...this.parentsOf(id)] : [];
+    const g = this._grants(), t = this._state.tasks[id], above = { to: [], except: [] };
+    const under = this._descendantsOf(id), kids = under.filter((c) => !this._state.tasks[c].archived).length;
+    const seen = new Set([id]), road = g && t ? [...this.parentsOf(id)] : [];
     while (road.length) {
       const a = road.shift(); if (seen.has(a)) continue;
-      seen.add(a); road.push(...this.parentsOf(a)); if (this._state.tasks[a].archived) continue;
+      seen.add(a); road.push(...this.parentsOf(a));
       const r = g.groupHolds(a); if (!r.ok) return { ok: false, code: r.code, error: r.error };
-      above.to.push(...r.to.filter((x) => !x.only)); above.except.push(...r.except);
+      if (!this._state.tasks[a].archived && (!t.archived || kids)) above.to.push(...r.to.filter((x) => !x.only));
+      above.except.push(...r.except);
     }
-    const reaches = above.to.length || above.except.length || mine.except.length || mine.to.some((x) => !x.only);
-    return { ...mine, above, children: reaches ? kids : 0 };
+    const leaves = above.except.length || mine.except.length, gives = above.to.length || (t && !t.archived && mine.to.some((x) => !x.only));   // what an archived group was given reaches nobody under it
+    return { ...mine, above, children: leaves ? under.length : gives ? kids : 0 };
   }
   /** steps 1 and 2 of a delete: what it was given goes, one landed write a store. A write that fails keeps the group and says what it lost. */
   _takeRights(id, mine, by = {}) {
@@ -4178,7 +4319,7 @@ class TaskGroupManager {
       fm[key] = val;
     }
     const id = fm.vibespace_task;
-    if (typeof id !== 'string' || !/^T-[\w-]{1,60}$/.test(id)) throw new Error('missing/invalid vibespace_task id in frontmatter');
+    if (typeof id !== 'string' || !OUTSIDE_ID.test(id)) throw new Error(`missing/invalid vibespace_task id in frontmatter${typeof id === 'string' && id ? `: ${agentLine(id, 80)}` : ''}`);
     const body = text.slice(m[0].length);
     // Objective = text under "## Objective". Stop only at a KNOWN next section
     // (legacy Plan/Checklist headings still recognized as STOPS so an old
@@ -4322,17 +4463,20 @@ class TaskGroupManager {
     }
   }
 
+  /** the ids of the last import's groups this store did not take (no id of its form): the import's answer tells the person */
+  notImported() { return [...(this._notImported || [])]; }
   importBundle(bundle, { bearer = false, log = (m) => console.log(m) } = {}) {
     this._refuseUnread('an import'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
     { const no = this._archiveImportCheck(); if (no) throw no; }   // B-0248 step 3 (c), r2292: what the archive is owed is WRITTEN before a group is replaced (else NEITHER place) — its door awaited that (importArchiveSettled, B-574d); checked here at its use (r13005 (2)), or nothing moves, refused by name
     const items = Array.isArray(bundle?.tasks) ? bundle.tasks : [];
     // every group's archived months read STRICTLY first (主开发 00:41Z (e)): one that could not be read refuses the import before ANY group is applied — and what was read is what the loop merges (never a second read that could fail half-way)
     const pre = new Map();
-    for (const raw of items) { if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !/^T-[\w-]{1,60}$/.test(raw.id) || !archivableId(raw.id)) continue; const months = bundle.archive && bundle.archive[raw.id]; if (!months || typeof months !== 'object') continue; const have = new Map(); for (const [m, text] of Object.entries(months)) if (/^\d{4}-\d{2}$/.test(m) && typeof text === 'string') have.set(m, this._monthEntries(raw.id, m + '.ndjson', { strict: true })); pre.set(raw.id, have); }
+    for (const raw of items) { if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !OUTSIDE_ID.test(raw.id) || !archivableId(raw.id)) continue; const months = bundle.archive && bundle.archive[raw.id]; if (!months || typeof months !== 'object') continue; const have = new Map(); for (const [m, text] of Object.entries(months)) if (/^\d{4}-\d{2}$/.test(m) && typeof text === 'string') have.set(m, this._monthEntries(raw.id, m + '.ndjson', { strict: true })); pre.set(raw.id, have); }
     let n = 0;
+    const notTaken = this._notImported = [];
     const late = new Set();   // lane lg-group-parents: the bundle's groups — their edges are judged after the store's own
     for (const raw of items) {
-      if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !/^T-[\w-]{1,60}$/.test(raw.id)) continue;
+      if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !OUTSIDE_ID.test(raw.id)) { notTaken.push(agentLine((raw && raw.id) || '—', 80)); continue; }   // row B-96a4: said by name (notImported), never dropped in silence
       const now = Date.now();
       { const rd = pre.get(raw.id); pre.delete(raw.id); this._importArchive(raw.id, bundle.archive && bundle.archive[raw.id], rd); }   // taken ONCE: the same id twice reads again after the first wrote
       this._legacy.delete(raw.id);   // the imported record is whole — no held old fields of a replaced one

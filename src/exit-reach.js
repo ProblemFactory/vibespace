@@ -266,7 +266,7 @@ function exitVerdict(access, grant, ctx = {}) {
     if (g.mode === 'everyone') return { ok: true, via: 'everyone', row: null };
     return { ok: true, via: v.via === 'conversation' ? 'session' : 'group', row: v.entry, ...(v.inherited ? { inherited: true } : {}) };   // the chain's cure (B): + through a parent
   }
-  if (v.code === 'excepted') return refuse('excepted', { grant, except: v.entry ? GM.bareOf(v.entry) : null, ...(v.inherited ? { inherited: true } : {}) });
+  if (v.code === 'excepted') return refuse('excepted', { grant, except: v.entry ? GM.bareOf(v.entry) : null, ...(v.inherited ? { inherited: true } : {}), ...(v.archived ? { archived: true } : {}) });   // row B-96a4: + an archived group's exception
   return refuse(REFUSALS.includes(v.code) ? v.code : 'not_granted', { grant, ...(v.code === 'not_granted' && v.only ? { only: GM.bareOf(v.only) } : {}) });   // the chain's cure (B): + the «仅本组» entry that held a child out
 }
 /** the chain's cure (B): an exitVerdict answer → the grant model's lineage words ('' when the lineage decided nothing) —
@@ -274,7 +274,7 @@ function exitVerdict(access, grant, ctx = {}) {
 function lineageOfVerdict(v, nameOf = null) {
   if (!v) return '';
   if (v.ok) return GM.lineageWords({ ok: true, inherited: !!v.inherited, entry: v.row }, nameOf);
-  if (v.code === 'excepted') return GM.lineageWords({ ok: false, code: 'excepted', inherited: !!v.inherited, entry: v.except }, nameOf);
+  if (v.code === 'excepted') return GM.lineageWords({ ok: false, code: 'excepted', inherited: !!v.inherited, archived: !!v.archived, entry: v.except }, nameOf);
   return GM.lineageWords({ ok: false, code: v.code, only: v.only || null }, nameOf);
 }
 /** What an AGENT sees of a machine: its own two answers — never another principal, never a name. */

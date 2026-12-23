@@ -30,6 +30,7 @@
 // line of words where an unrestricted set says 任何 and more than three picks say 「N 种」 (the names in its title).
 import { notSignIn } from './person-input.js'; // B-b589 (c): the chrome's own boxes that are no sign-in wear the «not a sign-in» marks
 import { t } from './i18n.js';
+import GM from '../grant-model.js'; // PURE — row B-96a4: livingOf
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { valueWord, modelLabelWords } from './value-words.js'; // lane ui-language: an owner's act (key.mint …) in words (the walk's vault-grants-1)
 import { fetchJson, showToast, showConfirmDialog, createModalShell, createPopover } from './utils.js';
@@ -38,6 +39,7 @@ import { BACKEND_META } from './agent-meta.js';
 import { enterSubmits } from './chat-enter-keys.js'; // an Enter that ends an IME composition never submits
 import { vaultWaitLine } from './vault-unlock.js'; // lane vault-slow-load: the audit says it is reading
 import { principalPicker } from './principal-picker.js'; // lane grants-unify: 授权给… is THE picker (with its «除了» row)
+import { goneGroupWords, subjectsNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, principalOfRow, exceptRemoved } from './principal-picker-model.js'; // lane grants-unify: a stored exception drawn, a pick written
 import { REACH_CHOICES, reachWord, reachTitle, kindOf, groupsOf } from './automation-reach.js'; // lane key-instance-scope: ONE spelling of the reach's words
 
@@ -328,7 +330,7 @@ export async function loadAutomation() {
  *  else its id. */
 function subjectName(subject, data) {
   if (subject === EVERYONE_SUBJECT) return t('All agents');
-  const all = [...((data && data.subjects && data.subjects.sessions) || []), ...((data && data.subjects && data.subjects.groups) || [])];
+  const all = subjectsNamed(data && data.subjects);
   const hit = all.find((s) => s.subject === subject);
   if (hit) return hit.name;
   return String(subject).replace(/^session:/, '').replace(/^group:/, t('Task group') + ' ');
@@ -353,7 +355,7 @@ const EVERYONE_GLYPH = [['circle', { cx: 6, cy: 5.5, r: 2.2 }], ['path', { d: 'M
  *  sidebar kept (the hub sends it), else the id — a conversation's shortened to 8 characters. */
 function grantName(g, data) {
   if (g.subject === EVERYONE_SUBJECT) return t('All agents');
-  const all = [...((data && data.subjects && data.subjects.sessions) || []), ...((data && data.subjects && data.subjects.groups) || [])];
+  const all = subjectsNamed(data && data.subjects);
   const hit = all.find((s) => s.subject === g.subject);
   if (hit) return hit.name;
   if (g.name) return g.name;
@@ -532,7 +534,7 @@ function reachRows(initial, data, { id }) {
   const box = el('div', 'vw-ak-reach-rows');
   const kind = initial ? kindOf(initial) : 'opened', had = initial ? groupsOf(initial) : [];
   const groups = ((data && data.subjects && data.subjects.groups) || []).map((g) => ({ id: String(g.subject).replace(/^group:/, ''), name: g.name }));
-  for (const h of had) if (!groups.some((g) => g.id === h)) groups.push({ id: h, name: h });   // a group the store names that the picker no longer lists
+  for (const h of had) if (!groups.some((g) => g.id === h)) groups.push({ id: h, name: goneGroupWords(data && data.subjects).archivedGroup(h) || h });   // a group the store names that the picker no longer lists
   const radios = [], gboxes = [];
   const glist = el('div', 'vw-ak-reach-groups');
   for (const r of REACH_CHOICES) {
@@ -609,15 +611,16 @@ export function showGrantPicker(key, data, { refresh } = {}) {
   // group's members), and every subject a grant names that is not running now (kept, said so)
   const live = [
     ...(subjects.groups || []).map((g) => ({ key: g.subject, kind: 'group', id: String(g.subject).replace(/^group:/, ''), name: g.name, groupIds: [], groupNames: [] })),
-    ...(subjects.sessions || []).map((x) => ({ key: x.subject, kind: 'agent', id: String(x.subject).replace(/^session:/, ''), name: x.name, backend: x.backend, groupIds: x.groupIds || [], groupNames: [] })),
+    ...(subjects.sessions || []).map((x) => ({ key: x.subject, kind: 'agent', id: String(x.subject).replace(/^session:/, ''), name: x.name, backend: x.backend, groupIds: GM.livingOf(x.groupIds), groupNames: [] })),
   ];
+  const gone = goneGroupWords(subjects);
   for (const g of always) if (!live.some((r) => r.key === g.subject) && /^(session|group):/.test(g.subject)) {
     const grp = g.subject.startsWith('group:');
-    live.push({ key: g.subject, kind: grp ? 'group' : 'agent', id: g.subject.replace(/^(session|group):/, ''), name: grantName(g, data), hint: grp ? t('a deleted Task Group') : t('not running now'), groupIds: [], groupNames: [] });
+    live.push({ key: g.subject, kind: grp ? 'group' : 'agent', id: g.subject.replace(/^(session|group):/, ''), name: grantName(g, data), hint: grp ? (gone.archivedGroup(g.subject.slice(6)) ? '' : gone.deletedGroup) : t('not running now'), groupIds: [], groupNames: [] });
   }
   const storedExcept = [];
   for (const g of always) for (const x of g.except || []) if (!storedExcept.some((y) => JSON.stringify(y) === JSON.stringify(x))) storedExcept.push(x);
-  const exPick = rowToPick({ to: [], except: storedExcept }, live, { notRunning: t('not running now'), deletedGroup: t('a deleted Task Group') });
+  const exPick = rowToPick({ to: [], except: storedExcept }, live, { notRunning: t('not running now'), ...gone });
   const exRows = () => [...live, ...exPick.extra];
   picker = principalPicker({ items: () => live, multi: true, selected: [...had.keys()].filter((k) => k === EVERYONE_SUBJECT || live.some((r) => r.key === k)), autofocus: true,
     placeholder: t('Search sessions and groups…'), label: t('Grant "{name}" to', { name: key.name }), emptyText: t('Nothing to pick: no conversation is running and there is no task group'),

@@ -144,7 +144,7 @@ const makes = (T, title, times) => { const { tg } = world({ T }), out = []; for 
   ];
   const bad = READERS.filter(([f, re, form]) => !read(f).includes(re) || !new RegExp(re.slice(1, -1)).test(form(long))).map(([f, , , what]) => `${f}: ${what}`);
   ok(long.length === 42 && bad.length === 0, `the longest id (42 characters) is read by each of the ${READERS.length} checks of its form, as they stand in the source`, { long, bad });
-  const four = Array.from({ length: 4 }, () => long).join(' ').length, cut = /groups: \[\.\.\.q\.groups\.slice\(0, (\d+)\)\.map\(\(g\) => g\.slice\('group:'\.length\)\), \.\.\.\(q\.groups\.length > \1 \? \[`\+\$\{q\.groups\.length - \1\}`\] : \[\]\)\]\.join\(' '\)/.exec(read('src/server/automation-engine.js'));
+  const four = Array.from({ length: 4 }, () => long).join(' ').length, cut = /groups: \(\(mine\) => \[\.\.\.mine\.slice\(0, (\d+)\), \.\.\.\(mine\.length > \1 \? \[`\+\$\{mine\.length - \1\}`\] : \[\]\)\]\.join\(' '\)\)\(groupIdsOfAsk\(q\)\)/.exec(read('src/server/automation-engine.js'));
   ok(!!cut && cut[1] === '4' && four + ' +9999'.length <= 200, 'a key\'s question carries whole ids: as many as its field of 200 characters holds, and how many more there are', { cut: cut && cut[1], four });
 }
 
@@ -353,7 +353,10 @@ function routesOf(tg, wire = WIRE) {
   f.tg.update(f.a, { archived: true }); const shelved = await routesOf(f.tg)('GET /api/tasks/:id/rights', f.a); f.tg.update(low, { archived: true }); const lone = await routesOf(f.tg)('GET /api/tasks/:id/rights', f.a);
   if (!put.ok || !put2.ok) throw new Error(`NOT FORMED: rows of the groups around it: ${JSON.stringify([put, put2]).slice(0, 300)}`);
   ok(around.body.above === 1 && around.body.childGroups === 1 && around.body.leftOut === 5 && JSON.stringify(around.body.kinds) === JSON.stringify(want.kinds), 'a parent group\'s rows that reach its sessions and the places that leave a parent out are counted, its child groups too; «this group only» is not', around);
-  ok(shelved.body.above === 1 && shelved.body.childGroups === 1 && !lone.body.above && !lone.body.childGroups, 'an ARCHIVED group stands on the road to its child groups: its parents and children are counted while a child group lives, and only then', { shelved, lone });
+  ok(shelved.body.above === 1 && shelved.body.childGroups === 1 && !lone.body.above && lone.body.childGroups === 1 && [shelved, lone].every((x) => x.body.leftOut === 5), 'an ARCHIVED group stands on the road to its child groups: what its parents give is counted while a child group lives; what leaves out is counted for every child group, an archived one too (an archived group still leaves out)', { shelved, lone });
+  const NOTOLD = M.load('src/task-groups.js', anchored(SRC, 'children: leaves ? under.length : gives ? kids : 0', 'children: kids', 'only living child groups'), 'only-living-children'), g0 = await hub({ T: NOTOLD }), low0 = g0.tg.create({ title: 'Below' }).id;
+  g0.tg.update(low0, { parents: [g0.a] }); g0.tg.update(g0.a, { archived: true }); g0.tg.update(low0, { archived: true }); const bare0 = await routesOf(g0.tg)('GET /api/tasks/:id/rights', g0.a);
+  ok(bare0.body.leftOut === 4 && !bare0.body.childGroups, 'RED (living child groups alone counted): the sessions of an archived child group are let in with no word of it', bare0);
   ok(JSON.stringify(alone.body) === '{"kinds":{"exits":1},"leftOut":0}', 'nothing of it reaches a child group: no word of child groups', alone);
   const u = await unread('grants.json', (f) => fs.writeFileSync(f, '{ not a document')), asku = routesOf(u.tg), q = await asku('GET /api/tasks/:id/rights', u.a), d = await asku('DELETE /api/tasks/:id', u.a);
   ok(q.status === 200 && q.body.unknown === true && !q.body.kinds && d.status === 503 && d.body.code === 'TASK_RIGHTS_KEPT' && d.body.cause === 'store_unreadable', 'a record that cannot be read: the confirm is told «unknown», never a count of nothing; the delete answers 503', { q, d });
@@ -463,7 +466,7 @@ console.log('⑪ what the confirm says');
   silent = true; const p2 = ask({ id: 'g2', title: 'Crew' }); await until(() => answer); answer(false); await p2; end(); await p1;
   ok(twice === 1 && asked.join() === '2,2' && gone2.join() === 'g1', 'the question stands once whatever the presses; while a delete still runs another group can be asked about; a hub that does not answer is said without a count; «no» deletes nothing', { twice, asked, gone: gone2 });
   const keys = [...read('src/lib/task-delete-words.js').matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]), lost = keys.filter((k) => !zh[k] || !ja[k]);
-  ok(keys.length === 19 && lost.length === 0, `each of its ${keys.length} sentences and names stands in both dictionaries`, lost);
+  ok(keys.length === 21 && lost.length === 0, `each of its ${keys.length} sentences and names stands in both dictionaries`, lost);
   const S = read('src/lib/sidebar-tasks.js'), D = read('src/lib/task-detail.js');
   ok(S.split('this._taskDelete(').length === 2 && S.includes('remove: (id) => this._taskDelete(id)') && !D.includes('_taskDelete(') && S.includes('this._askTaskDelete(t)') && D.includes('sidebar._askTaskDelete(task)'), 'a page deletes a group through the one question, from the card\'s menu and from its Details');
   const C = MU.groupRightsCount({ to: [{ door: 'channel-reach', resource: 'account:m' }, { door: 'channel-watch', resource: 'account:m#user' }, { door: 'channel-api', resource: 'm' }, { door: 'exit', resource: 'h:use' }, { door: 'exit', resource: 'h:run' }, { door: 'automation-key-use', resource: 'g' }, { door: 'automation-key-reach', resource: 'g' }, { door: 'channel-api', resource: 'mount:s3' }], codes: ['mail'] });

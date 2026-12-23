@@ -3752,8 +3752,8 @@ function profileChangedRefusal({ was, now } = {}) {
   };
 }
 /** §3.8 layer ②: the free notice that rides the user's next message. */
-function profileChangeNotice({ was = '', now = '', at = 0, by = 'user', handles = [] } = {}) {
-  return { kind: 'browser-profile', was: was || null, now: now || null, at: Number(at) || 0, by, handles: Array.isArray(handles) ? handles.map((h) => (typeof h === 'string' ? h : h.handle)) : [] };
+function profileChangeNotice({ was = '', now = '', at = 0, by = 'user', handles = [], archived = null } = {}) {   // row B-96a4: `archived` = the Task Group whose archive ended the hold, by its belted name
+  return { kind: 'browser-profile', was: was || null, now: now || null, at: Number(at) || 0, by, ...(archived ? { archived: String(archived) } : {}), handles: Array.isArray(handles) ? handles.map((h) => (typeof h === 'string' ? h : h.handle)) : [] };
 }
 /** lane browser-display-holders (the owner 2026-10-25): THE CONVERSATIONS HOLDING a profile — one row per conversation
  *  (a lease's session, else its key), never the person's own browsing row (`human`). A browser display's `holders` is
@@ -3783,7 +3783,7 @@ function renderProfileChangeNotice(n) {
   const now = n.now || 'ephemeral (no profile)';
   const list = n.handles && n.handles.length ? ` Attached now: ${n.handles.join(', ')}.` : '';
   return '<system-reminder>\n'
-    + `browser profile changed: ${was} → ${now} (by ${n.by || 'user'}).${list}\n`
+    + `browser profile changed: ${was} → ${now} (${n.archived ? `the Task Group "${n.archived}" is archived` : `by ${n.by || 'user'}`}).${list}\n`
     + 'Your next `vibespace-browser` command lands on the NEW default after being refused once with profile_changed so you notice. `vibespace-browser status` shows the current set.\n'
     + '</system-reminder>';
 }

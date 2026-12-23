@@ -60,6 +60,8 @@ const GM = require('../grant-model.js');   // lane grants-unify: THE grant model
 // lane lg-group-parents U3d (its read, 3): a caller's lineage as the model reads it — none (undefined / null: no lineage handed), a
 // list, or anything else as handed: the model reads that as unreadable, never as «no parents»
 const lineageIn = (x) => (x == null ? [] : Array.isArray(x) ? x.map(String) : x);
+/** the living Task Groups an ask was filed with (`q.groups`: `group:<id>`; one may be a mark, an archived group that only leaves out: row B-96a4) — what its card names and its answer can give */
+const groupIdsOfAsk = (q) => GM.livingOf((q.groups || []).map((x) => String(x).slice('group:'.length)));
 const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // r5716 (1): the store's read again OFF the loop, on its ladder, one read out at a time   // B-f276 (主开发 r5680): the store-read law's answer — missing, unreadable, corrupt (torn or another shape), data
 const GS = require('./grants-store.js');   // lane grants-unify: a grant's WHO and REACH are rows of the ONE grants store
@@ -87,7 +89,7 @@ function writeJsonAtomic(file, obj) {
  */
 function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date.now(), log = () => {}, randomBytes = crypto.randomBytes, grants: grantsStore = null,
   timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h) }, openFacts = {}, attention = null,
-  maintainerSha = () => process.env[A.MAINTAINER_SHA_ENV], groupNameOf = null } = {}) {   // the chain's cure (B): + groupNameOf (tasks.lineageNameOf)   // lane fleet-feedback-marks: the instance's maintainer key, by its sha
+  maintainerSha = () => process.env[A.MAINTAINER_SHA_ENV], groupNameOf = null, groupsNow = null } = {}) {   // row B-96a4: groupsNow = tasks.grantGroupsOf (a list taken before a wait, as the store decides it now)   // the chain's cure (B): + groupNameOf (tasks.lineageNameOf)   // lane fleet-feedback-marks: the instance's maintainer key, by its sha
   if (!dataDir || !vault) throw new TypeError('automation-engine: dataDir and vault are required');
   // lane automation-open-limits: the facts an open's limits are judged over — a folder's real path (null = missing) and the
   // hub's defaults for what an open does not name (the wiring hands the account store's and the instance's)
@@ -540,7 +542,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // own answer (once or always) settles only that card, in answer() (q-048 verify M3: one card per verb)
     // lane grants-unify: «covers» is THE model's answer over the new grant's use row (its own conversation, one of its
     // Task Groups — minus the members the owner left out), never a hand-written membership test
-    const covers = (g, q) => GM.admits([A.useRowOf(g)].filter(Boolean), { conversationKeys: [String(q.subject).replace(/^session:/, '')], groupIds: (q.groups || []).map((x) => String(x).replace(/^group:/, '')), ...(q.groupsUnreadable === true ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact() , inheritedGroupIds: lineageIn(q.inherited) }).ok;   // the ask's RECORDED groups judged under the hold (held ⇒ never «covered»: the card stays the person's)   // lane lg-group-parents U3d: + the asker's lineage (recorded on the ask)
+    const covers = (g, q) => { const at = GM.groupsAsNow(groupsNow, (q.groups || []).map((x) => String(x).replace(/^group:/, '')), lineageIn(q.inherited), String(q.subject).replace(/^session:/, '')); return GM.admits([A.useRowOf(g)].filter(Boolean), { conversationKeys: [String(q.subject).replace(/^session:/, '')], groupIds: at.ids, ...(q.groupsUnreadable === true || at.unreadable ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact() , inheritedGroupIds: at.inherited }).ok; };   // the ask's RECORDED groups judged under the hold (held ⇒ never «covered»: the card stays the person's)   // lane lg-group-parents U3d: + the asker's lineage (recorded on the ask)
     if (mode === 'always' && !fromAsk) for (const q of [...asks.values()]) if (q.keyId === k.id && added.some((g) => covers(g, q))) settle(q, 'always', { answeredBy: by, why: 'granted' });
     return { ok: true, added };
   }
@@ -761,7 +763,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
               detail: [...(onlyLine ? [onlyLine] : []), ...(openLine ? [openLine] : []), ...(rootsLine ? [rootsLine] : []), { key: D1 },
                 // lane key-instance-scope: the card offers the grant's REACH beside its answers (the client draws the three choices off action.groups)
                 { key: 'The reach says which other conversations it may rename, end or archive with this key: only the ones it opens (the default), the conversations of its Task Groups, or every conversation on this VibeSpace — change it later on the key\'s row in the Vault window.' }, { key: D_ALL }] },
-            action: { type: 'automation-ask', askId, keyId: key.id, key: String(key.name).slice(0, 60), verb, subject, groups: [...q.groups.slice(0, 4).map((g) => g.slice('group:'.length)), ...(q.groups.length > 4 ? [`+${q.groups.length - 4}`] : [])].join(' ') },   // the caller's Task Group ids, space-joined (an action field is a string of at most 200 characters; an id is up to 42 — row B-96a4 —: four whole ones, never a cut one, then «+n» for the rest; the answer grants by `q.groups`, all of them)
+            action: { type: 'automation-ask', askId, keyId: key.id, key: String(key.name).slice(0, 60), verb, subject, groups: ((mine) => [...mine.slice(0, 4), ...(mine.length > 4 ? [`+${mine.length - 4}`] : [])].join(' '))(groupIdsOfAsk(q)) },   // the caller's Task Group ids, space-joined (an action field is a string of at most 200 characters; an id is up to 42 — row B-96a4 —: four whole ones, never a cut one, then «+n» for the rest; the answer grants by all of them)
           });
           q.todoId = it && it.id;
         } catch (e) {
@@ -788,10 +790,13 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (a === 'deny') { settle(q, 'denied', { answeredBy, why: 'answered' }); return { ok: true, state: 'denied' }; }
     const rk = reach == null || reach === '' ? 'opened' : reach;
     if (!A.REACHES.includes(rk)) return named('bad_args', 'the reach is opened, groups or instance');
-    const groups = q.groups.map((s) => s.slice('group:'.length));
-    if (rk === 'groups' && !groups.length) return named('bad_args', 'that conversation is in no Task Group — the reach is opened or instance');
+    const groups = groupIdsOfAsk(q);
+    // row B-96a4: the card can have waited for minutes — a group archived since is not in the reach the answer writes (it would come alive when the group does)
+    const at = GM.groupsAsNow(groupsNow, groups), standing = GM.livingOf(at.ids);
+    if (rk === 'groups' && at.unreadable) return named('groups_unreadable', 'the Task Groups cannot be read right now, so the reach «its Task Groups» cannot be written — nothing was granted; the card stays');
+    if (rk === 'groups' && !standing.length) return named('bad_args', 'that conversation is in no Task Group — the reach is opened or instance');
     if (vaultState() !== 'unlocked') { settle(q, 'vault_locked', { answeredBy }); return named('vault_locked'); }
-    const g = grant(q.keyId, [q.subject], { by: answeredBy, mode: a === 'always' ? 'always' : 'once', fromAsk: true, reach: rk === 'groups' ? { taskGroups: groups } : rk });
+    const g = grant(q.keyId, [q.subject], { by: answeredBy, mode: a === 'always' ? 'always' : 'once', fromAsk: true, reach: rk === 'groups' ? { taskGroups: standing } : rk });
     if (!g.ok) { settle(q, 'denied', { answeredBy, why: g.code }); return g; }
     settle(q, a === 'always' ? 'always' : 'allowed', { answeredBy, why: 'answered' });   // THIS card only (verify M3: another verb's card waits for its own answer)
     return { ok: true, state: a === 'always' ? 'always' : 'allowed' };
@@ -966,12 +971,13 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (r.outcome !== 'allowed' && r.outcome !== 'always') return done({ ...named(r.outcome === 'expired' ? 'ask_expired' : 'ask_denied'), args: v0.args }, key.id, { ask: r.outcome });
       db = read();
       if (db.bad) return done({ ...named('failed', `${unreadWords()} — nothing ran`), args: v0.args }, key.id, { ask: asked });   // r3001
-      verdict = A.useVerdict({ key: keyById(key.id), grants: liveGrants(), subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, subjectLive: caller.live !== false, verb, vaultState: vaultState() });
+      const at = GM.groupsAsNow(groupsNow, groups, inherited, caller.conversationId);   // row B-96a4: the card can have waited for minutes — its groups as they are now
+      verdict = A.useVerdict({ key: keyById(key.id), grants: liveGrants(), subject, subjectGroups: at.ids, subjectGroupsUnreadable: groupsUnreadable || at.unreadable, subjectInherited: at.inherited, subjectLive: caller.live !== false, verb, vaultState: vaultState() });
       // once: the grant the answer wrote — spent by THIS call (a joined call finds it spent and asks again)
     }
     // lane grants-unify: a conversation the owner LEFT OUT of the key's Task Group grant is refused BY NAME — never a first-use card
     // asking the owner again about the very conversation he excluded
-    if (!verdict.ok) return done({ ...named(verdict.code, verdict.code === 'verb_not_in_scope' ? `the key "${key.name}" does not hold ${verb} — the owner adds it with Edit… in the Vault window` : verdict.code === 'excepted' ? `the owner left this conversation out of the key "${key.name}"'s grant to a Task Group or to all agents (an exception on the key's row in the Vault window) — ask the owner to lift it, or to grant the key to this conversation` : verdict.code === 'groups_unreadable' ? `this conversation's Task Groups could not be read just now, so the key "${key.name}"'s grant to a Task Group or to all agents could not be judged — nothing ran (never «in no Task Group»); call again in a moment` : null), args: v0.args }, key.id, asked ? { ask: asked } : {});
+    if (!verdict.ok) return done({ ...named(verdict.code, verdict.code === 'verb_not_in_scope' ? `the key "${key.name}" does not hold ${verb} — the owner adds it with Edit… in the Vault window` : verdict.code === 'excepted' ? `the owner left this conversation out of the key "${key.name}"'s grant to a Task Group or to all agents (an exception on the key's row in the Vault window) — ask the owner to lift it, or to grant the key to this conversation${GM.archivedWords(verdict.left, groupNameOf)}` : verdict.code === 'groups_unreadable' ? `this conversation's Task Groups could not be read just now, so the key "${key.name}"'s grant to a Task Group or to all agents could not be judged — nothing ran (never «in no Task Group»); call again in a moment` : null), args: v0.args }, key.id, asked ? { ask: asked } : {});
     // THE ONCE RESERVATION (lane key-grant-everyone r2 — a check-then-write across an await is a race: three conversations
     // opening at once on ONE once-grant to All agents all ran, and two parallel opens on a conversation's once-grant did on
     // the base): a once-grant the verdict admits is SPENT HERE, in the verdict's own turn — before the limits' await — so a
@@ -1014,7 +1020,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // OPENED it (the store's rows) or it is the caller itself (A.reachVerdict; B-3190: a grant NAMING the target is no reach of
     // its own) — the key's own opens and the grant's reach bound what it reaches, never the caller's say-so
     // + the GRANT'S REACH this use rides (lane key-instance-scope: the widest of the caller's always-grants, else the once-grant's — useVerdict)
-    const reach = (target) => { const v = A.reachVerdict({ keyId: key.id, caller: caller.conversationId, target, opened: openedAtStamp, reach: verdict.reach, reachRows: verdict.reachRows }); if (v.ok && v.by === 'opener' && target && target.webuiId && target.conversationId) noteOpened({ keyId: key.id, webuiId: target.webuiId, conversationId: target.conversationId }); return v; };
+    const reach = (target) => { const v = A.reachVerdict({ keyId: key.id, caller: caller.conversationId, target, opened: openedAtStamp, reach: verdict.reach, reachRows: verdict.reachRows, nameOf: groupNameOf }); if (v.ok && v.by === 'opener' && target && target.webuiId && target.conversationId) noteOpened({ keyId: key.id, webuiId: target.webuiId, conversationId: target.conversationId }); return v; };
     try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, reopenMode: (facts) => reopenMode(keyById(key.id) || key, facts) }); }   // scopes: lane login-request-card (a refusal teaches only a verb the key holds)
     catch (e) { return done({ ...named('failed', String((e && e.message) || e).slice(0, 200)), args: v0.args }, key.id, asked ? { ask: asked } : {}); }
     // THE OPENER'S ROW: a successful open is remembered by the key that made it (the webui id now, the conversation id when known)

@@ -182,7 +182,7 @@ class ExitProxyManager {
     const keys = addressableId(s) ? R.callerKeys(s, sessionId) : [`webui:${sessionId}`];
     let groupIds = [], unreadable = false, unread = false;
     if (groups && typeof this.groupsOf === 'function') {
-      try { const gs = this.groupsOf(s, sessionId) || []; groupIds = gs.map((g) => String(g && typeof g === 'object' ? g.id : g)); if (gs.unread) { unreadable = true; unread = true; } }
+      try { const gs = this.groupsOf(s, sessionId) || []; groupIds = gs.map((g) => String(g && typeof g === 'object' ? g.id : g)); if (gs.unread) { unreadable = true; unread = true; } else if (GM.stillReading(groupIds)) unread = true;   /* row B-96a4: only a row that leaves out THAT archived group is not judged yet: its holder is kept as below */ }
       catch (e) { unreadable = true; if (!(e && e.code === 'TASK_GROUPS_UNREAD') || e.firstOfHold) this.log(`group membership unreadable for ${sessionId}: ${e.message}`); }   // a held store: one line a hold (lane bl-windows)
     }
     // lane lg-group-parents U3a: the ancestors of those groups (a child uses what its parents are granted; a parent's «除了»

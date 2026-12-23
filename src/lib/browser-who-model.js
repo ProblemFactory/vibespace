@@ -209,7 +209,7 @@ export function pickerRows(view, { sessions = [], groups = [], groupsOfSession =
     if (!w || typeof w !== 'object' || whoRowAs(w, 'section') !== 'picker') continue;   // 主开发 r7813: the picker's kinds only (THE ONE MAP)
     if (w.kind === 'task') {
       const key = `task:${w.id}`;
-      if (!wire.has(key)) exceptExtra.push({ key, kind: 'group', id: w.id, name: w.title ? String(w.title) : t('a deleted Task Group'), hint: w.title ? '' : t('not in the list now'), groupIds: [], groupNames: [] });
+      if (!wire.has(key)) exceptExtra.push({ key, kind: 'group', id: w.id, name: w.title ? String(w.title) : t('a deleted Task Group'), hint: w.title ? (w.archived ? t('archived') : '') : t('not in the list now'), groupIds: [], groupNames: [] });
       exceptWire.set(key, { kind: 'task', id: w.id });
       exceptSelected.push(key); exceptPk.set(key, `group:${w.id}`);
       continue;

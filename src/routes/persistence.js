@@ -2456,6 +2456,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       let tasksN = 0;
       try { apply('tasks', (d) => { if (d && typeof d === 'object') tasksN = getTasks?.()?.importBundle?.(d, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }); }); }   // lane lg-group-parents: a bearer's import brings no lineage
       catch (e) { if (e && (e.code === 'EVSARCHIVEBUSY' || e.code === 'EVSARCHIVEFAILING')) return afterAllG(movedOf(), (bad) => { exitSafe(res); res.status(e.code === 'EVSARCHIVEFAILING' ? 503 : 409).json({ error: `${e.code === 'EVSARCHIVEFAILING' ? "the Activity log's archive write keeps failing" : "the Activity log's storage is still writing"} — the Task Groups were not imported${applied.length ? `; already applied: ${applied.join(', ')}` : ''}`, code: e.code, applied, ...(bad.length ? { storesNotOnDisk: bad } : {}) }); }); throw e; }   // (the belt behind the whole refusal above: what was applied is named)   // B-0248 (c): told once the stores written before it landed
+      const groupsLeft = applied.includes('tasks') ? getTasks?.()?.notImported?.() || [] : [];   // row B-96a4: groups whose id VibeSpace does not take — the rest is imported, the person is told which
       // r13005 (2): the prices' hold, asked before the groups' wait, read AGAIN at the pricing section's use — held now, the section refuses
       // by its own code and nothing after it is applied
       const afterTasks = () => {
@@ -2564,7 +2565,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
             exitSafe(res);
             if (accountsUnlanded) return res.status(503).json({ error: `the accounts section was not imported: ${accountsUnlanded.message}${bad.length ? `; not on disk yet: ${bad.join(', ')} — kept and written again` : ''}`, code: 'not-durable', applied, notOnDisk: ['accounts.json', ...bad], notImported: ['accounts'] });   // r3977 (1): said by name, with every section that WAS applied
             if (bad.length) return res.status(503).json({ error: `not on disk yet: ${bad.join(', ')} could not be written — the import is kept and written again`, code: 'not-durable', applied, notOnDisk: bad });
-            res.json({ success: true, applied, clientPrefs, ...(held.length ? { held } : {}), ...(setAsideSaid.length ? { setAside: setAsideSaid } : {}) });   // held: the sections a held machines list refused; setAside: the damaged stores this import replaced (B-225b)
+            res.json({ success: true, applied, clientPrefs, ...(held.length ? { held } : {}), ...(setAsideSaid.length ? { setAside: setAsideSaid } : {}), ...(groupsLeft.length ? { groupsNotImported: groupsLeft.slice(0, 20), groupsNotImportedCount: groupsLeft.length } : {}) });   // held: the sections a held machines list refused; setAside: the damaged stores this import replaced (B-225b)
           });
         }
       };

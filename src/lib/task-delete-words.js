@@ -1,6 +1,7 @@
 // row B-96a4 (主开发 r15843 / r15860, lane bl-fleet) — THE DELETE OF A TASK GROUP, AS THE PAGE ASKS AND SAYS IT: the one question (what the
 // group was allowed goes with it; the places that keep its sessions out may let them in again) and a refused delete's words. Words over
 // t() only; the counts are the hub's own, asked at the press (GET /api/tasks/:id/rights), and a hub that cannot tell is said without a count.
+// And how a grant names a group it can no longer be given to: an archived or a deleted one (goneGroupWords, at the end).
 import { t } from './i18n.js';
 import { GROUP_KINDS } from '../may-use-model.js';
 
@@ -46,3 +47,14 @@ export function deleteRefusedText(d) {
   const say = d && Object.hasOwn(REFUSED, String(d.code)) ? REFUSED[d.code] : null;
   return say ? say(String(d.why || d.code), d.cause || null) : null;
 }
+
+/** row B-96a4 — A STORED TASK GROUP THE ROSTER DOES NOT OFFER, in the words rowToPick draws it by: an ARCHIVED one by its name, said as
+ *  archived (it gives nothing any more and still leaves its sessions out, so its ✕ is how a person lets them in), any other «a deleted Task
+ *  Group». `from` = the app (the sidebar's list) or the hub's subjects ({archived: [{subject, name}]}, conversationSubjects). */
+export const archivedNamed = (name) => `${name} ${t('(archived)')}`;
+export function goneGroupWords(from) {
+  const listed = () => (from && Array.isArray(from.archived) ? from.archived.map((g) => ({ id: String(g.subject).replace(/^group:/, ''), title: g.name })) : ((from && from.sidebar && from.sidebar._tasks) || []).filter((g) => g && g.archived));
+  return { deletedGroup: t('a deleted Task Group'), archivedGroup: (id) => { const g = listed().find((x) => String(x.id) === String(id)); return g ? archivedNamed(g.title || g.name || g.id) : null; } };
+}
+/** the hub's subjects as names: the running conversations, the Task Groups it offers, and the archived ones a grant can still name */
+export const subjectsNamed = (subjects) => { const s = subjects || {}; return [...(s.sessions || []), ...(s.groups || []), ...(s.archived || []).map((g) => ({ ...g, name: archivedNamed(g.name) }))]; };

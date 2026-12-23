@@ -45,7 +45,7 @@ const REMINDERS_MAX = 2048;
 const named = (code, error, extra = {}) => ({ ok: false, code, error, ...extra });
 const str = (v) => (v === undefined || v === null ? '' : String(v));
 
-function create({ vault, dataDir = null, grants = null, totpCode = null, forYou = null, now = () => Date.now(), randomBytes = crypto.randomBytes, log = () => {}, cardMs = CARD_MS } = {}) {
+function create({ vault, dataDir = null, grants = null, totpCode = null, forYou = null, now = () => Date.now(), randomBytes = crypto.randomBytes, log = () => {}, cardMs = CARD_MS, groupNameOf = null } = {}) {   // row B-96a4: groupNameOf = tasks.lineageNameOf (an archived group that leaves the caller out is named)
   if (!vault) throw new TypeError('browser-logins: a vault is required');
   const store = () => { const g = typeof grants === 'function' ? grants() : grants; return g || require('./grants-store.js').store(); };
   const cards = new Map();        // id -> {id, name, origin, username, password, existing, shown, at, item, timer} (human takeover save-login card)
@@ -420,6 +420,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     }
 
     const v = BL.fillVerdict({
+      nameOf: groupNameOf,
       tabOrigin,
       inFrame: !!inFrame,
       skipOrigin: !!skipOrigin,

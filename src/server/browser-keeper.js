@@ -68,6 +68,7 @@ const STH = require('../store-read-hold.js');   // r3261: the takeover requests 
 /** a registry the store-read law calls data: a plain object with its profiles list (a parse that is not one is CORRUPT — it was a silent
  *  EMPTY registry, then written over the file) */
 const REG_VALID = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.profiles);
+const GM = require('../grant-model.js'); // PURE — row B-96a4: does a list wait on an archived group's folder (stillReading)
 const GS = require('./grants-store.js'); // lane grants-unify: "Who can use it" is a row of the ONE grants store
 const KEEPER_MAKE_SAY_MS = 60 * 1000; // B-e674 follow (r694 (4)): a keeper create in flight longer than this is said once in the journal
 const BIdle = require('../browser-idle.js'); // lane browser-swiftshader-cpu: a browser nobody watches and nobody drives paints nothing
@@ -411,6 +412,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   // Task Group admits anyone the keeper judges itself (the routes hand their own taskIds to attach).
   taskIdsForKey = null, taskInfo = null,
   groupNameOf = null,   // the chain's cure (B): a group id → its belted name (tasks.lineageNameOf) for the lineage words
+  groupsNow = null,   // row B-96a4: (own Task Group ids taken earlier) → { ids, inherited } as the store decides them now (tasks.grantGroupsOf)
   groupLineageOf = null,   // lane lg-group-parents U3b: (own Task Group ids) → their ancestors (tasks.grantGroupsOf — the ONE reader)
   // lane grants-unify (2026-10-23): "Who can use it" is a ROW of the ONE grants store (door `browser-profile`) — `grants` =
   // the store (or a getter; absent ⇒ the store of this data dir); a conversation is named there by its conversation id, so
@@ -4035,6 +4037,19 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     }
     return null;
   }
+  /** row B-96a4: THE ARCHIVE THAT ENDED A HOLD, as the notice names it (its belted name), or null: a person's change of the list, or of who is in a group,
+   *  ended it, and the notice says «by user». `why` = what asked: a change of the list itself is a person's always. `changed` = the groups the store's
+   *  change named (none = not known). Left out through an archived group: that one. Given to a group, or to one above it, that is archived NOW and was
+   *  just changed: that one. A living group is never named, though it stands as a mark while only an archived one reaches it. */
+  function archivedNamedBy(p, ids, above, why, changed = null) {
+    const row = B.grantRowOf(p);
+    if (!row || !['task-groups-changed', 'verb-time', 'unread-reread'].includes(why)) return null;
+    const said = (list, x, below = false) => list.some((e) => e.kind === 'group' && String(e.id) === x && !(below && e.only));
+    const now = (x) => GM.groupsAsNow(groupsNow, [x]), marks = [ids, above].flatMap((l) => GM.splitGroups(l).out).filter((x) => GM.splitGroups(now(x).ids).out.includes(x));   // archived itself
+    const recent = (x) => !Array.isArray(changed) || !changed.length || changed.includes(x), road = (x) => GM.leaversOf([], now(x).inherited);
+    const id = marks.find((x) => said(row.except, x)) || marks.find((x) => recent(x) && (said(row.to, x) || road(x).some((u) => said(row.to, u, true))));
+    return id ? (typeof groupNameOf === 'function' && groupNameOf(id)) || id : null;
+  }
   /**
    * THE RE-JUDGE (§3.1, ONE function): every lease on `profileId` (only the conversation `onlyKey`'s, when given) is
    * judged by the list as it is NOW with the holder's Task Groups as they are NOW (`facts` = the asker's, already read,
@@ -4042,7 +4057,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    * its next message through the route's notice); the Task Group list unreadable ⇒ KEPT and reported `undecided`.
    * → `{detached:[{browserKey, sessionId}], undecided:[browserKey]}`.
    */
-  function rejudgeLeases(profileId, why = 'rejudge', { onlyKey = null, facts = null, quietUndecided = false } = {}) {
+  function rejudgeLeases(profileId, why = 'rejudge', { onlyKey = null, facts = null, quietUndecided = false, changed = null } = {}) {
     const out = { detached: [], undecided: [] };
     const p = profile(profileId);
     if (!p || isEph(p)) return out;
@@ -4064,9 +4079,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (may.ok) { clearUnread(profileId, l.browserKey); continue; }   // row B-a64a: a readable judgement clears the lease's unread clock
       // row B-a64a (r9250 (5)): A THROW IS «NOT READ», NEVER «NO» — a judgement whose keys read threw is marked and kept, never ended
       if (g.keysUnread) { markUnread(p, l.browserKey, l.sessionId || null); out.undecided.push(l.browserKey); continue; }
-      if (may.code === 'groups_unreadable' && (g.unreadable || (lineRead && lineRead.unreadable))) markUnread(p, l.browserKey, l.sessionId || null);   // row B-a64a: its unread clock starts — a folder unread or a lineage read that threw (r9197 (4)); a stopped holder's undecided is neither
+      if (may.code === 'groups_unreadable' && (g.unreadable || (lineRead && lineRead.unreadable) || GM.stillReading(g.ids))) markUnread(p, l.browserKey, l.sessionId || null);   // row B-a64a: its unread clock starts — a folder unread or a lineage read that threw (r9197 (4)); a stopped holder's undecided is neither · row B-96a4: an archived group's folder unread too
       if (may.code === 'groups_unreadable') { out.undecided.push(l.browserKey); if (!quietUndecided) log.log?.(`[browser] ${profileId}: ${l.browserKey} kept (${why}) — ${g.live === false && !g.unreadable ? 'no running session carries it, so its Task Groups are judged at its next command' : 'its Task Groups could not be read'}; whether the list still admits it is undecided`); continue; }
-      try { detach({ profileId, browserKey: l.browserKey, by: 'user' }); out.detached.push({ browserKey: l.browserKey, sessionId: l.sessionId || null, ...(lp ? { peer: lp.link } : {}) }); closeLeaseSession(p, l.browserKey, why); }
+      const gone = peerRoad ? null : archivedNamedBy(p, g.ids, lineRead && lineRead.inherited, why, changed);
+      try { detach({ profileId, browserKey: l.browserKey, by: 'user' }); out.detached.push({ browserKey: l.browserKey, sessionId: l.sessionId || null, ...(lp ? { peer: lp.link } : {}), ...(gone ? { archived: gone } : {}) }); closeLeaseSession(p, l.browserKey, why); }
       catch (e) { log.warn?.(`[browser] ${profileId}: ${why} could not detach ${lp ? 'the linked holder ' : ''}${l.browserKey} — ${e && e.message}`); }
     }
     return out;
@@ -4084,7 +4100,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    * (this runs on every task-store write). Only `only` lists with a Task Group row can change by a group change, and
    * only profiles with a lease are walked. → {profiles, detached:[{browserKey, sessionId, profileId}], undecided:[key]}
    */
-  function rejudgeAll(why = 'task-groups-changed') {
+  function rejudgeAll(why = 'task-groups-changed', { changed = null } = {}) {   // `changed`: the Task Groups the store's change named
     ensureLoaded();
     const out = { profiles: 0, detached: [], undecided: [] };
     for (const p of [...reg.profiles]) {
@@ -4094,7 +4110,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (!row || ![...row.to, ...row.except].some((e) => e.kind === 'group')) continue;
       if (!reg.leases.some((l) => l.profileId === p.id)) continue;
       out.profiles++;
-      const r = rejudgeLeases(p.id, why, { quietUndecided: true });
+      const r = rejudgeLeases(p.id, why, { quietUndecided: true, changed });
       for (const d of r.detached) out.detached.push({ ...d, profileId: p.id });
       for (const u of r.undecided) out.undecided.push(u);
     }
@@ -4160,7 +4176,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   function mayAttachAtCreate(id, { taskIds = [] } = {}) {
     const p = profile(String(id || ''));
     if (!p || isEph(p)) return { ok: false, code: 'not-found', error: `no profile ${id}` };
-    return mayAttachL(p, { browserKey: '', taskIds: Array.isArray(taskIds) ? taskIds.map(String) : [] });
+    const at = GM.groupsAsNow(groupsNow, taskIds);   // row B-96a4: picks as the page sent them, or as an owed create wrote them down: one can be archived by now
+    return mayAttachL(p, { browserKey: '', taskIds: at.ids, groupsUnreadable: at.unreadable });
   }
   /** «WHAT IT MAY USE» (Session Properties, unit what-it-may-use): every listed profile judged for ONE existing conversation by
    *  THE door's verdict (`B.mayAttach` — its keys, its browser key, its Task Groups now), answered as may-use-model answer

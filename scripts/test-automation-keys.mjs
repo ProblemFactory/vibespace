@@ -1852,7 +1852,7 @@ console.log('⑮ THE ARCHIVE VERB (lane conversations-archive-verb) — the row,
 // B-3190: the rule (b) the release had — «a grant of this key names it», keyed to the KEY (with or without lane
 // key-grant-everyone's All-agents carve-out) — put back into a copy at the signature and the facts line (a RED control)
 const B3190 = (() => {
-  const SIG = "function reachVerdict({ keyId = '', caller = '', target = {}, opened = [], reach = 'opened', reachRows = null } = {}) {";
+  const SIG = "function reachVerdict({ keyId = '', caller = '', target = {}, opened = [], reach = 'opened', reachRows = null, nameOf = null } = {}) {";
   // lane lg-group-parents U3d: the target's lineage as handed + whether its groups could be read (the line carries its comment)
   const FACTS = "  const facts = { conversationKeys: cid ? [cid] : [`webui:${wid}`], groupIds: (Array.isArray(t.groups) ? t.groups : []).filter(Boolean).map(String), inheritedGroupIds: Array.isArray(t.inherited) ? t.inherited.filter(Boolean).map(String) : t.inherited, groupsUnreadable: t.groupsUnreadable === true };   // the U3d read (2, 3): a lineage that could not be read is unreadable\n";
   const anchored = () => SRC.split(SIG).length === 2 && SRC.split(FACTS).length === 2;
@@ -2011,7 +2011,7 @@ console.log('⑰b THE CARD\'S REACH (lane key-instance-scope) — the first-use 
   const s6 = await six(ENG, 'reach-six');
   ok(gateOf(s6.ok) && s6.shown === `${SIX.slice(0, 4).join(' ')} +2` && s6.shown.length <= 200 && verdictOf(JSON.stringify(s6.reach) === JSON.stringify(SIX)), 'a caller in six Task Groups: the card shows four whole ids and «+2», and the answer grants for all six', s6);
   const ESRC = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
-  const r6 = await six(M.load('src/server/automation-engine.js', editAnchor(ESRC, "const groups = q.groups.map((s) => s.slice('group:'.length));", "const groups = q.groups.slice(0, 4).map((s) => s.slice('group:'.length));", 'src/server/automation-engine.js'), 'grants-what-is-shown'), 'reach-six-red');
+  const r6 = await six(M.load('src/server/automation-engine.js', editAnchor(ESRC, 'const groups = groupIdsOfAsk(q);', 'const groups = groupIdsOfAsk(q).slice(0, 4);', 'src/server/automation-engine.js'), 'grants-what-is-shown'), 'reach-six-red');
   ok(gateOf(r6.ok) && verdictOf(JSON.stringify(r6.reach) === JSON.stringify(SIX.slice(0, 4))), 'RED (an answer that grants for the groups the card has room for): two of the six get nothing', r6.reach);
 }
 
@@ -2867,7 +2867,7 @@ console.log('㉒ B-3190 — a key reaches what ITS grant says; the most specific
   // (5) a spent once-grant decides nothing — in the excepted branch as in the unreadable one
   const spentEx = A.useVerdict({ key: K(), grants: [G({ subject: 'group:T-1', mode: 'once', spentAt: NOW, use: { door: 'automation-key-use', resource: 'ag-000000000001', to: [{ kind: 'group', id: 'T-1' }], except: [{ kind: 'conversation', key: 'conv-x' }] } })], subject: 'session:conv-x', subjectGroups: ['T-1'], verb: 'conversations.rename', vaultState: 'unlocked' });
   ok(spentEx.ok === false && spentEx.code === 'not_granted', 'follow-up (5): a SPENT once-grant that would except the caller decides nothing (not_granted, the first-use road) — as a spent undecided one', spentEx);
-  ok(gateOf(/const v = A\.reachVerdict\(\{ keyId: key\.id, caller: caller\.conversationId, target, opened: openedAtStamp, reach: verdict\.reach, reachRows: verdict\.reachRows \}\)/.test(ENGS))
+  ok(gateOf(/const v = A\.reachVerdict\(\{ keyId: key\.id, caller: caller\.conversationId, target, opened: openedAtStamp, reach: verdict\.reach, reachRows: verdict\.reachRows, nameOf: groupNameOf \}\)/.test(ENGS))
     && gateOf(/call again in a moment\$\{pick\.works \? `, or call with --key \$\{pick\.works\.id\} \(«\$\{pick\.works\.name\}», granted to this conversation now\)` : ''\}` : null/.test(ENGS))
     && (fs.readFileSync(path.join(ROOT, 'src/server/conversation-ops.js'), 'utf8').match(/code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group'/g) || []).length === 2
     && gateOf(/const lg = liveGrants\(\);/.test(ENGS)) && gateOf(/const gs = lg\.filter\(\(g\) => g\.keyId === k\.id/.test(ENGS))

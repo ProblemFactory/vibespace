@@ -952,9 +952,9 @@ module.exports = { ...adapter, consent: Object.freeze({ mode: 'ephemeral', landi
       { heldNow = false; const r1 = await world({ Orch: RedClock, tag: 'red-clock' }); heldNow = true; await codeAt(r1, 0); const r2 = await world({ Orch: RedClock, d: r1.d, e: r1.eng, skew: 90e3, tag: 'red-clock2' }); out.redClock = (await r2.api.call(ctxOf(r1, 'conv-A'), { cred: 'acme-1', method: 'POST', path: '/v1/items', body: '{}' })).code; heldNow = false; delete globalThis.__a64aUnread; }
       const RedPrune = MUT.load('src/server/channel-api.js', mutate(OSRC0, '    let kept; try { kept = state.shapes.filter(stands); } catch { return; }', '    let kept; try { kept = state.shapes.filter((s) => s.keptHeld !== true); } catch { return; }'), 'a64a-no-prune');
       out.redPrune = await pruneScene(RedPrune, 'red-prune');
-      const RedUnknown = MUT.load('src/server/channel-api.js', mutate(OSRC0, '      return !t || t.unknown === true || KEEP.includes(t.tier);', '      return !t || KEEP.includes(t.tier);'), 'a64a-ends-on-unknown');
+      const RedUnknown = MUT.load('src/server/channel-api.js', mutate(OSRC0, '      return !t || mayStand(t, KEEP);', '      return !t || KEEP.includes(t.tier);'), 'a64a-ends-on-unknown');
       out.redUnknown = await unknownScene(RedUnknown, ENG, 'red-unknown');
-      const NEWJ = "const r = ACL.effectiveApi(j, String(cred || ''), apiGrants()); return j && (j.groupsUnreadable === true || j.inheritedGroups === null) ? { ...r, unknown: true } : r; }";
+      const NEWJ = "const r = ACL.effectiveApi(j, String(cred || ''), apiGrants()); const waits = j && [j.groups, j.inheritedGroups].some((x) => GM.stillReading(x)); return j && (j.groupsUnreadable === true || j.inheritedGroups === null) ? { ...r, unknown: true, ...(live && (live.groupsUnreadable === true || live.inherited === null) ? { unread: true } : {}) } : waits ? { ...r, reading: live || j.again === true ? 'now' : 'filed', ...(r.waits ? { unknown: true } : {}) } : r; }";
       const EngNoFlag = MUT.load('src/server/channels-engine.js', mutate(ESRC2, NEWJ, "return ACL.effectiveApi(j, String(cred || ''), apiGrants()); }"), 'a64a-engine-no-flag');
       out.redFlag = await unknownScene(ORCH, EngNoFlag, 'red-flag');
       const RedRanCall = MUT.load('src/server/channel-api.js', mutate(OSRC0, "    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran: sent }), ...(owed || {}) };", "    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx), ...(owed || {}) };"), 'a64a-call-says-nothing-ran');
@@ -963,7 +963,7 @@ module.exports = { ...adapter, consent: Object.freeze({ mode: 'ephemeral', landi
       out.redRanFetch = (await ranScene(RedRanFetch, 'red-ran-fetch')).approve.words;
       const RedStopped = MUT.load('src/server/channel-api.js', mutate(OSRC0, "    endOwnShapes(ctx, cred, tr);   // r9318 (2): a stopped conversation's shape ends at its own known not-member read\n", ''), 'a64a-stopped-outlives');
       out.redStopped = await stoppedScene(RedStopped, 'red-stopped');
-      const RedRoster = MUT.load('src/server/roster-pass.js', mutate(textOf('src/server/roster-pass.js'), 'unread = !!gs.unread; } catch { unread = true; }', 'unread = !!gs.unread; } catch { }'), 'a64a-roster-throw-none');
+      const RedRoster = MUT.load('src/server/roster-pass.js', mutate(textOf('src/server/roster-pass.js'), 'unread = !!ids.unread; } catch { unread = true; }', 'unread = !!ids.unread; } catch { }'), 'a64a-roster-throw-none');
       out.redRoster = JSON.stringify(rosterOf(RedRoster).map((x) => ({ groups: x.groups, unread: x.groupsUnread === true })));
       const RedNoGroupTouched = MUT.load('src/server/channel-api.js', mutate(OSRC0, '      if (!groupDecides(s.cred)) return true;', '      if (!groupDecides(s.cred)) return false;'), 'a64a-prune-touches-no-group');
       out.redNoGroup = await pruneScene(RedNoGroupTouched, 'red-nogroup');

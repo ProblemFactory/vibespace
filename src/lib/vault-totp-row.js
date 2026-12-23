@@ -14,6 +14,7 @@
 // nothing), and a person's 预览 starts the ten automatic re-asks again, as 看码 does (acceptance r2).
 import { notSignIn } from './person-input.js'; // B-b589 (c): the chrome's own boxes that are no sign-in wear the «not a sign-in» marks
 import { t } from './i18n.js';
+import { subjectsNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { fetchJson, showToast, copyText, createModalShell } from './utils.js';
 import { CLIPBOARD_CLEAR_MS } from '../vault-inventory.js';
 import { addPlanOf, ADD_DEFAULTS, ADD_CHOICES, grantsNotesOf } from '../totp.js';   // PURE: the add dialog's model (scripts/test-totp.mjs ⑩)
@@ -31,7 +32,7 @@ export async function loadTotp() {
   return r && r.ok ? r : null;
 }
 function subjectName(subject, data) {
-  const all = [...((data && data.subjects && data.subjects.sessions) || []), ...((data && data.subjects && data.subjects.groups) || [])];
+  const all = subjectsNamed(data && data.subjects);
   const hit = all.find((s) => s.subject === subject);
   return hit ? hit.name : String(subject).replace(/^session:/, '').replace(/^group:/, t('Task group') + ' ');
 }
@@ -168,7 +169,8 @@ export function showTotpGrantPicker(entry, data, { refresh } = {}) {
     }
   };
   section(t('Conversations'), subjects.sessions || []);
-  section(t('Task groups'), subjects.groups || []);
+  // row B-96a4: an archived group is listed only while it holds a grant of this code (to be taken back), never as a new pick
+  section(t('Task groups'), [...(subjects.groups || []), ...subjectsNamed({ archived: subjects.archived }).filter((g) => had.has(g.subject))]);
   if (!boxes.length) body.append(el('div', 'vw-empty', t('Nothing to pick: no conversation is running and there is no task group')));
   body.append(el('div', 'vw-ak-hint', t('A conversation granted the code gets the current code (vibespace-vault totp) — never the seed. A conversation\'s grant ends when that conversation ends.')));
   const f = el('div', 'dialog-footer');

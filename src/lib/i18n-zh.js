@@ -894,6 +894,9 @@ export default {
   "Task Groups cannot be read right now — For you says why": "任务组暂时无法读取——原因见「待你处理」",
   "Task Groups cannot be read right now — this window stays and fills in when they read again": "任务组暂时无法读取——这个窗口保留，读取恢复后会自动填充",
   "Task Groups cannot be read — {file} in VibeSpace's data folder is damaged": "任务组无法读取——VibeSpace 数据文件夹里的 {file} 已损坏",
+  "Task Groups cannot be read — a group in {file} has an id VibeSpace cannot use: {id}": "任务组无法读取——{file} 里有一个任务组的 ID 是 VibeSpace 不能用的：{id}",
+  "The file in VibeSpace's data folder is kept exactly as it is: nothing writes it. An id is letters, digits, “-” and “_” after “T-”; “#” is VibeSpace's own sign. Give that group an id without it, in both places where it stands, and VibeSpace reads the file again within minutes. Until then Task Groups are not shown and nothing is recorded.": "VibeSpace 数据文件夹里的这个文件原样保留，不会被写入。ID 是「T-」后面跟字母、数字、「-」和「_」；「#」是 VibeSpace 自己用的符号。把这个任务组的 ID 改成不带「#」的，它出现的两处都要改，几分钟内 VibeSpace 会重新读取。在此之前任务组不显示，也不记录任何内容。",
+  "Task Groups not imported ({n}): VibeSpace cannot use their ids: {ids}.": "有 {n} 个任务组没有导入：VibeSpace 不能用它们的 ID：{ids}。",
   "It is kept exactly as it is: nothing writes it, and it will not read better by itself. Put a backup of it in its place (read within minutes), or move it aside and restart VibeSpace — a start then finds no file and begins with no Task Groups. Until then Task Groups are not shown and nothing is recorded.": "它原样保留，不会被写入，也不会自己变好。把它的备份放回原处（几分钟内会读到），或把它移开并重启 VibeSpace——启动时找不到文件，就从没有任务组开始。在此之前任务组不显示，也不记录任何内容。",
   "A channel watch by a Task Group, or one that leaves a Task Group out, wakes nobody until it reads; what arrives meanwhile stays in its channel.": "由任务组发起或排除某个任务组的频道监听，在读到之前不会唤醒任何人；其间到达的内容留在频道里。",   // r6744 (lane bl-vault, the U3 follow): the Task Groups holds' second detail line (split off their long rows: no store kept those whole)
   "Task Groups were found after VibeSpace started — {file} appeared in VibeSpace's data folder after this start found none": "任务组是在 VibeSpace 启动后才出现的——本次启动时数据文件夹里没有 {file}，之后它出现了",
@@ -9745,8 +9748,8 @@ export default {
   "Denied — nothing changed": "已拒绝——没有任何改动",
   "Approved — the agent is woken by it from now on": "已批准——从现在起它会唤醒这个 agent",
   "That request was already decided": "这个申请已经处理过了",
-  "Task Groups cannot be read right now, and this access comes through a Task Group \u2014 nothing ran; the card stays. Decide it again once they read.": "现在读不到任务组，而这项权限来自某个任务组——什么都没有运行；卡片保留。等任务组读到后再决定。",
-  "This was filed while Task Groups could not be read, and this access comes through a Task Group \u2014 nothing ran. Reject it and let the agent ask again.": "这项请求是在读不到任务组时提交的，而这项权限来自某个任务组——什么都没有运行。请拒绝它，让 agent 重新请求。",
+  "Task Groups cannot be read right now, and this access depends on one \u2014 nothing ran; the card stays. Decide it again once they read.": "现在读不到任务组，而这项权限取决于任务组——什么都没有运行；卡片保留。等任务组读到后再决定。",
+  "This was filed while Task Groups could not be read, and this access depends on one \u2014 nothing ran. Reject it and let the agent ask again.": "这项请求是在读不到任务组时提交的，而这项权限取决于任务组——什么都没有运行。请拒绝它，让 agent 重新请求。",
   "Agents see the list of group chats": "agent 可以看到群聊列表",
   "Agents see the list of single chats": "agent 可以看到单聊列表",
   "Agents see the list of mail subjects": "agent 可以看到邮件主题列表",   // 主开发 r8849 (lane card-door-in-chat): a mail account's ONE directory switch
@@ -16838,6 +16841,7 @@ export default {
   "hosts {list}": "主机 {list}",
   "itself": "它本身",
   "left out — Except: {name}": "被排除 —— 除了：{name}",
+  "left out through the archived Task Group “{name}”: an archived group gives nothing and still leaves out its conversations and those of the groups under it. Take it out of this grant’s Except list to let them in; the group stands at the end of the Task Groups list, marked archived.": "经已归档的任务组「{name}」被排除：归档的组不再给出任何东西，仍把它的对话和它下面各组的对话排除在外。要让它们进来，把它从这条授权的「除了」列表里去掉；这个组排在任务组列表的最后，标着「已归档」。",
   "locked": "已锁",
   "not on this machine": "不在这台机器上",
   "run commands on it": "在那台机器上跑命令",

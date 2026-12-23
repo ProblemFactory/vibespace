@@ -893,6 +893,9 @@ export default {
   "Task Groups cannot be read right now — For you says why": "タスクグループを今は読み込めません——理由は「あなた宛て」にあります",
   "Task Groups cannot be read right now — this window stays and fills in when they read again": "タスクグループを今は読み込めません——このウィンドウは残り、読み込めるようになると表示されます",
   "Task Groups cannot be read — {file} in VibeSpace's data folder is damaged": "タスクグループを読み込めません — VibeSpace のデータフォルダーの {file} が壊れています",
+  "Task Groups cannot be read — a group in {file} has an id VibeSpace cannot use: {id}": "タスクグループを読み込めません — {file} に、VibeSpace が使えない ID のタスクグループがあります：{id}",
+  "The file in VibeSpace's data folder is kept exactly as it is: nothing writes it. An id is letters, digits, “-” and “_” after “T-”; “#” is VibeSpace's own sign. Give that group an id without it, in both places where it stands, and VibeSpace reads the file again within minutes. Until then Task Groups are not shown and nothing is recorded.": "VibeSpace のデータフォルダーにあるこのファイルはそのまま保たれ、書き込まれません。ID は「T-」のあとに英数字と「-」「_」を続けたものです。「#」は VibeSpace が自分で使う記号です。このタスクグループの ID を「#」のないものに、書かれている 2 か所とも直してください。数分以内に VibeSpace がもう一度読み込みます。それまでタスクグループは表示されず、何も記録されません。",
+  "Task Groups not imported ({n}): VibeSpace cannot use their ids: {ids}.": "インポートされなかったタスクグループ（{n}）：VibeSpace はこれらの ID を使えません：{ids}。",
   "It is kept exactly as it is: nothing writes it, and it will not read better by itself. Put a backup of it in its place (read within minutes), or move it aside and restart VibeSpace — a start then finds no file and begins with no Task Groups. Until then Task Groups are not shown and nothing is recorded.": "ファイルはそのまま保たれ、書き込まれず、自然に直ることもありません。バックアップを元の場所に戻す（数分以内に読み込まれます）か、ファイルを別の場所へ移して VibeSpace を再起動してください——起動時にファイルがなければ、タスクグループなしで始まります。それまでタスクグループは表示されず、何も記録されません。",
   "A channel watch by a Task Group, or one that leaves a Task Group out, wakes nobody until it reads; what arrives meanwhile stays in its channel.": "タスクグループによる、またはタスクグループを除外するチャンネルの監視は、読み込めるまで誰も起こしません。その間に届いたものはチャンネルに残ります。",   // r6744 (lane bl-vault, the U3 follow): the Task Groups holds' second detail line (split off their long rows: no store kept those whole)
   "Task Groups were found after VibeSpace started — {file} appeared in VibeSpace's data folder after this start found none": "タスクグループは VibeSpace の起動後に見つかりました——起動時にはデータフォルダに {file} がなく、その後に現れました",
@@ -9744,8 +9747,8 @@ export default {
   "Denied — nothing changed": "拒否しました——何も変わっていません",
   "Approved — the agent is woken by it from now on": "承認しました——今後これでエージェントが起こされます",
   "That request was already decided": "この申請はすでに決定済みです",
-  "Task Groups cannot be read right now, and this access comes through a Task Group \u2014 nothing ran; the card stays. Decide it again once they read.": "いまタスクグループを読めません。このアクセスはタスクグループ経由です — 何も実行していません。カードは残ります。読めるようになってから決めてください。",
-  "This was filed while Task Groups could not be read, and this access comes through a Task Group \u2014 nothing ran. Reject it and let the agent ask again.": "これはタスクグループを読めない間に出されたもので、このアクセスはタスクグループ経由です — 何も実行していません。却下して、エージェントにもう一度依頼させてください。",
+  "Task Groups cannot be read right now, and this access depends on one \u2014 nothing ran; the card stays. Decide it again once they read.": "いまタスクグループを読めません。このアクセスはタスクグループによって決まります — 何も実行していません。カードは残ります。読めるようになってから決めてください。",
+  "This was filed while Task Groups could not be read, and this access depends on one \u2014 nothing ran. Reject it and let the agent ask again.": "これはタスクグループを読めない間に出されたもので、このアクセスはタスクグループによって決まります — 何も実行していません。却下して、エージェントにもう一度依頼させてください。",
   "Agents see the list of group chats": "エージェントがグループチャットの一覧を見られる",
   "Agents see the list of single chats": "エージェントが個別チャットの一覧を見られる",
   "Agents see the list of mail subjects": "エージェントがメールの件名の一覧を見られる",   // 主开发 r8849 (lane card-door-in-chat): a mail account's ONE directory switch
@@ -16837,6 +16840,7 @@ export default {
   "hosts {list}": "ホスト {list}",
   "itself": "この会話そのもの",
   "left out — Except: {name}": "除外 — 除く：{name}",
+  "left out through the archived Task Group “{name}”: an archived group gives nothing and still leaves out its conversations and those of the groups under it. Take it out of this grant’s Except list to let them in; the group stands at the end of the Task Groups list, marked archived.": "アーカイブ済みのタスクグループ「{name}」により除外：アーカイブしたグループは何も許可せず、そのグループと配下のグループの会話を引き続き除外します。許可するには、この許可の「除外」リストからこのグループを外してください。グループはタスクグループ一覧の最後に「アーカイブ済み」の印付きで並びます。",
   "locked": "ロック中",
   "not on this machine": "このマシン上ではありません",
   "run commands on it": "そのマシンでコマンドを実行",

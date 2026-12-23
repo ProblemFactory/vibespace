@@ -301,6 +301,14 @@ process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }
     store.pace.set({ v: 1, pairs: {}, senders: {} });   // the sender's 8-per-minute floor is not this leg's subject
     const rL = await run(wL, cidN(10));
     ok(gateOf(rL.ok) && ge.reach(SENDER, cidN(10)) === 'messageable' && ge.sharesGroup(SENDER, cidN(10)) === false && gateOf(of(wL).every((x) => !/\/compact/.test(x.text))) && rL.record.compacted === 'skipped' && gateOf(/Task Group you both belong to/.test(rL.record.why)) && rL.record.wake.billed === true, '④: an opened reach (messageable, no shared Task Group) ⇒ the brief without a compaction, said; the wake unchanged', rL.record);
+    // (l2) row B-96a4: the one Task Group both are of is ARCHIVED — it joins nobody: the brief goes, nothing is compacted
+    const GM = require(path.join(REPO, 'src/grant-model.js')), GEN = 'src/server/groups-engine.js', shut = [GM.markOut('tg-1')], of1 = activeSessions.get('w-sender'), had = of1._groups;
+    const wL2 = 'w-shelved', wL3 = 'w-shelved-red'; for (const [w, n] of [[wL2, 14], [wL3, 15]]) mkWorker(w, cidN(n), { groups: shut, reach: 'messageable' });
+    of1._groups = shut; store.pace.set({ v: 1, pairs: {}, senders: {} });
+    const rL2 = await run(wL2, cidN(14)), geRaw = mutantCopies('wdisp-shelved', REPO).load(GEN, editAnchor(read(GEN), 'return GM.sharesGroup(a.groups, b.groups);', 'return (a.groups || []).some((x) => (b.groups || []).includes(x));', GEN), 'raw-lists').create({ store, deliver, roster, groupSetting: () => 'none', log: quiet });
+    const rL3 = await run(wL3, cidN(15), {}, mkDispatcher(5000, { getGroups: () => geRaw })), joined = [ge, geRaw].map((x) => x.sharesGroup(SENDER, cidN(14))); of1._groups = had;
+    ok(gateOf(rL2.ok) && joined.join() === 'false,true' && gateOf(of(wL2).every((x) => !/\/compact/.test(x.text))) && rL2.record.compacted === 'skipped' && gateOf(/Task Group you both belong to/.test(rL2.record.why)), 'two conversations of one ARCHIVED Task Group share none: the one does not compact the other — the brief goes without a compaction, said', { joined, record: rL2.record });
+    ok(rL3.ok && of(wL3).some((x) => /\/compact/.test(x.text)), 'RED (the two lists as they are): an archived group lets one conversation wipe the context of another', rL3.record);
     // (m) ②: the coordinator retries the SAME brief after its answer was lost — a replay, nothing re-sent (the ledger, not the pace: cleared)
     store.pace.set({ v: 1, pairs: {}, senders: {} });
     const tapeBefore = tape.length, authsBefore = auths.length;
