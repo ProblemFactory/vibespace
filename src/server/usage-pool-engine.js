@@ -4756,6 +4756,7 @@ const RESTART_WAIT_OF = Object.freeze({ 'hour-cap': 'waitsHour', 'day-cap': 'wai
 // only by the process the restart started, with its notice then: feedOwedCrossLine); nothing goes to For you.
 const _restartSaid = new Map();   // server id → { kind, ep } the wait said this episode (cleared when a restart goes out or the session is gone)
 let _restartEp = 0;
+const waitSaidSince = (sid, ep) => ((_restartSaid.get(sid) || {}).ep || 0) > ep;   // a wait's line was written for it after `ep` (said once an episode: the same wait met again writes none)
 function restartLine(poolId, t, s, kind, more = null) {
   try {
     const key = restartLineKeys()[kind]; if (!key) return;
@@ -5063,7 +5064,7 @@ async function hubStart(poolId, t, road, identity) {
   // row B-34bd: a fork of it that waits for its first message came while this place waited (sendColdRestart asks the same): nothing is ended
   const waitsOn = require('../claude-lock-capture.js').forkWaitingOn(activeSessions, t.backendSessionId, t.serverId);
   if (waitsOn) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsFork', 'fork-waits', { fork: waitsOn.name || '?' }); waited('fork-waits'); return { ok: false, why: 'a fork of it waits for its first message' }; }
-  if (t.backendSessionId && require('../claude-lock-capture.js').addressableId(s) !== t.backendSessionId) { waited('its window holds another conversation'); return { ok: false, why: 'its window now holds another conversation (a clear or a fork)' }; }   // (r5961 (a)) never the person's CURRENT conversation
+  if (t.backendSessionId && require('../claude-lock-capture.js').addressableId(s) !== t.backendSessionId) { try { s._heldRestartAskedAt = 0; } catch { } waited('its window holds another conversation'); return { ok: false, why: 'its window now holds another conversation (a clear or a fork)' }; }   // (r5961 (a)) never the person's CURRENT conversation
   const landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s) || t.to);   // a move that hands a go (r6083 (e)) or a model keeps its own target; else the pool's choice of THIS moment
   // (r5961 (c)) it LANDS where it is judged and charged: a member the pool no longer lists (nor its fallback) is caught here — nothing done
   { const listed = poolMembershipOf(poolId), fb = poolFallbackSet(accounts.get(poolId)) || new Set();
@@ -10907,6 +10908,7 @@ const _fbMovedRecently = new Map();   // (r4199 (4), r4204) server id → {to, a
 function fallbackMoveOf(sid, now = Date.now(), { made = true } = {}) {
   const k = String(sid || ''), e = _fbInFlight.get(k) || _fbQueue.get(k);
   if (e) return e.to || null;
+  const w = _fbPress.get(k); if (w && w.waits) return w.to;   // held for the spend ledger's write: under way as a queued one is
   if (!made) return null;
   const m = _fbMovedRecently.get(k);
   return m && now - m.at >= 0 && now - m.at < FALLBACK_DWELL_MS ? m.to : null;
@@ -10939,21 +10941,46 @@ function queueFallbackMove(poolId, sid, to, by = 'pool', now = Date.now()) {
   if (by !== 'person') { const b = _fbBackoff.get(sid); if (b && b.to === to && b.until > now) return null; }   // (r3041 (c)) refused: backed off (a press is its own authority)
   const q = _fbQueue.get(sid);
   if (q && q.to === to && (q.by === 'person' || by === 'pool')) return q;
+  if (q && q.by === 'person' && by !== 'person') return q;   // 主开发 r16751: the place the person pressed last stands — the pool's own pass never puts another over it
   const e = { poolId, sid, to, by, at: q && q.to === to ? q.at : now };
   _fbQueue.set(sid, e);
   return e;
 }
-/** 主开发 r15131: the person pressed THIS conversation's move (its card's Allow, its own way back), not the pool's whole list — kept on its
- *  entry, so its restart states the pool over an account saved with the conversation before the press. */
-function ownPress(sid) { const e = _fbQueue.get(sid) || _fbInFlight.get(sid); if (e) e.own = true; }
+// server id → its LAST press {to, own, left, waits, behind}: `own` = the person pressed THIS conversation's move (its card's Allow, its own way back), not the pool's
+// whole list — kept on its entry, so its restart states the pool over an account saved with the conversation before the press (主开发 r15131) · `waits` = it waits for the spend ledger's write now · `left` = what is left of its one bound on such
+// waits (null = the whole; they alone are counted: no turn in between, no place in the queue) · `behind` = the stamp of the restart on its way that the queue let it go for
+const _fbPress = new Map();
+/** A PERSON'S PRESS on one conversation (主开发 r16751): the one function of a press made now and of one made AGAIN (`again`: at the spend ledger's landing, or
+ *  behind a turn that began meanwhile), so a held press does at its landing what a press does at that instant. THE PLACE PRESSED LAST WINS: a press that
+ *  comes back and finds a newer one is over. A press that finds a move of this conversation on its way rides it (`e.press`): should that move wait for a turn
+ *  or not be made after all, this press is what is asked again (endPress). → the entry that answers for it, or null */
+function pressFallbackMove(poolId, sid, to, { own = false, now = Date.now(), again = null } = {}) {
+  const last = _fbPress.get(sid);
+  if (again && last !== again) return null;
+  const p = again || { to, own: own || !!(last && last.waits && last.to === to && last.own), left: null, waits: false, behind: 0 };   // pressed again while the first still waits: one press of that place, the mark kept
+  p.waits = false;
+  _fbPress.set(sid, p);
+  const e = queueFallbackMove(poolId, sid, p.to, 'person', now);
+  e.press = p;
+  if (e.to === p.to) e.own = p.own = !!(p.own || e.own);   // the mark is the PLACE's: a move it rides to another one is not this press's own
+  return e;
+}
+/** A turn began while the move's record was written: it waits for the stop as what it was, a press as that press, the pool's as the pool's. The in-flight mark goes first, or the entry would be the one in flight, never queued again */
+function queueBehindTurn(e, to, now) {
+  _fbInFlight.delete(e.sid);
+  const p = e.press;
+  if (!p) { queueFallbackMove(e.poolId, e.sid, to, e.by, now); return; }
+  if (p.to === e.to) p.to = to;
+  pressFallbackMove(e.poolId, e.sid, p.to, { now, again: p });
+}
 /** Start every queued move the pace and the turns allow; ONE toast a (pool, provider) for what this batch moved. → the batch's promise */
 function pumpFallbackMoves(now = Date.now()) {
   while (_fbMovedAt.length && now - _fbMovedAt[0] >= 60e3) _fbMovedAt.shift();
-  for (const sid of [..._fbBackoff.keys()]) if (!activeSessions.get(sid)) _fbBackoff.delete(sid);   // (r3148 (2)) a conversation that is gone keeps no backoff
+  for (const m of [_fbBackoff, _fbPress]) for (const sid of [...m.keys()]) if (!activeSessions.get(sid)) m.delete(sid);   // (r3148 (2)) a conversation that is gone keeps no backoff, and no press
   const ready = [];
   for (const e of [..._fbQueue.values()]) {
     const s = activeSessions.get(e.sid);
-    if (!s || s._accountId !== e.poolId || restartInFlight(s, now)) { _fbQueue.delete(e.sid); continue; }   // gone, or its restart is already on the way
+    if (!s || s._accountId !== e.poolId || restartInFlight(s, now)) { _fbQueue.delete(e.sid); if (s && e.press) e.press.behind = Number(s._heldRestartAskedAt) || 0; continue; }   // gone, or its restart is already on the way: a press is that restart's to answer (endPress)
     if (e.by !== 'person' && crossProviderMode((accounts.get(e.poolId) || {}).crossProvider) !== 'allow') { _fbQueue.delete(e.sid); continue; }   // (r2939 MUST) the pool's setting is no longer 'allow': its own entries go
     if (!inTurnOf(s)) ready.push(e);   // a turn in flight waits for its end (scene 5): it finishes where it started
   }
@@ -10966,7 +10993,7 @@ function pumpFallbackMoves(now = Date.now()) {
     _fbQueue.delete(e.sid);
     _fbInFlight.set(e.sid, e);
     if (e.by !== 'person') _fbMovedAt.push(now); else pressing++;
-    started.push(Promise.resolve().then(() => (/^pv-/.test(String(e.to)) ? executeFallbackMove(e, now) : executeFallbackBack(e, now))).then((r) => ({ e, r }), () => ({ e, r: { moved: false, why: 'failed' } })).then((x) => { const free = () => { if (_fbInFlight.get(e.sid) === e) _fbInFlight.delete(e.sid); if (e.by === 'person' && [..._fbQueue.values()].some((q) => q.by === 'person')) { try { pumpFallbackMoves(); } catch { } } }; if (x.r && x.r.landing) x.r.landing.then(free, free); else free(); return x; }));   // (r3041 MUST) a press's slot: freed when its restart LANDS, never at the send   // (F3a) an entry onto a member is a move BACK
+    started.push(Promise.resolve().then(() => (/^pv-/.test(String(e.to)) ? executeFallbackMove(e, now) : executeFallbackBack(e, now))).then((r) => ({ e, r }), () => ({ e, r: { moved: false, why: 'failed' } })).then((x) => { const free = () => { if (_fbInFlight.get(e.sid) === e) _fbInFlight.delete(e.sid); const again = !(x.r && x.r.moved) && endPress(e, x.r || {}); if ((again || e.by === 'person') && [..._fbQueue.values()].some((q) => q.by === 'person')) { try { pumpFallbackMoves(); } catch { } } }; if (x.r && x.r.landing) x.r.landing.then(free, free); else free(); return x; }));   // (r3041 MUST) a press's slot: freed when its restart LANDS, never at the send   // (F3a) an entry onto a member is a move BACK
   }
   const waiting = [..._fbQueue.values()].some((e) => e.by !== 'person');
   if (waiting && !_fbPumpTimer && _fbMovedAt.length) {
@@ -11005,7 +11032,7 @@ async function executeFallbackMove(e, now = Date.now()) {
   if (!j.d) { console.log(`[pool] fallback ${e.poolId}/${e.sid}: the move to ${e.to} is not made — ${j.why}`); return { moved: false, why: j.why }; }
   const x = j.d.cross;
   // (r3148 (5)) NO BACKEND ID ⇒ nothing to resume on the fallback (the carry keys on it): refused BEFORE anything — no check, no record, no slot past this turn
-  if (!(j.s2.claudeSessionId || j.s2.backendSessionId)) { sayOnce(j.s2, e.sid, 'no-resume-id', fillWith(FALLBACK_NO_RESUME_ID, { provider: nameOf(e.to) })); console.log(`[pool] fallback ${e.poolId}/${e.sid}: not moved to ${e.to} — the conversation has no backend id to resume`); return { moved: false, why: 'no-resume-id' }; }
+  if (!(j.s2.claudeSessionId || j.s2.backendSessionId)) { const told = sayOnce(j.s2, e.sid, 'no-resume-id', fillWith(FALLBACK_NO_RESUME_ID, { provider: nameOf(e.to) })); console.log(`[pool] fallback ${e.poolId}/${e.sid}: not moved to ${e.to} — the conversation has no backend id to resume`); return { moved: false, why: 'no-resume-id', told }; }
   // (r2939 (4)) THE PROVIDER's REFUSALS BEFORE THE KILL — the ones the create would meet after it (the provider's model rule; the
   // machine's managed Claude settings): refused ⇒ not moved, said in the conversation's own line
   const refused = await fallbackRefusal(e.to, x.toModel, convBackend(j.s2));   // (r3041 (b), r3148 (6)) the conversation's OWN backend — the SAME expression the restart sends — and the model its create gets
@@ -11013,9 +11040,9 @@ async function executeFallbackMove(e, now = Date.now()) {
     const b = _fbBackoff.get(e.sid), n = b && b.to === e.to ? b.n + 1 : 1, wait = Math.min(FALLBACK_REFUSED_BACKOFF_MAX_MS, FALLBACK_REFUSED_BACKOFF_MS * 2 ** (n - 1));
     _fbBackoff.set(e.sid, { to: e.to, n, until: Date.now() + wait });   // (r3041 (c)) not queued by the pool again before then (a pool slot is not spent on it each pass)
     while (_fbBackoff.size > 4096) _fbBackoff.delete(_fbBackoff.keys().next().value);   // (r3148 (2)) capped as the said-once map is
-    const key = e.by === 'person' && refused.key === FALLBACK_REFUSED_UNCHECKED ? FALLBACK_REFUSED_UNCHECKED_PRESS : refused.key;   // (r3148 (4)) under a press nothing asks again
+    const byPress = e.by === 'person' || !!(e.press && e.press.to === e.to), key = byPress && refused.key === FALLBACK_REFUSED_UNCHECKED ? FALLBACK_REFUSED_UNCHECKED_PRESS : refused.key;   // (r3148 (4)) under a press nothing asks again; one that rides the pool's move there reads its words
     const line = fillWith(key, { provider: nameOf(e.to), ...refused.params });
-    if (e.by === 'person') { try { feedPeerCard(j.s2, { fromName: 'VibeSpace', kind: 'notification', text: line }); } catch { } }   // (r3148 (3)) a PRESS refused is said each time (its toast promised the line)
+    if (byPress) { try { feedPeerCard(j.s2, { fromName: 'VibeSpace', kind: 'notification', text: line }); } catch { } }   // (r3148 (3)) a PRESS refused is said each time (its toast promised the line)
     else sayOnce(j.s2, e.sid, 'refused:' + e.to, line);
     console.log(`[pool] fallback ${e.poolId}/${e.sid}: ${e.to} refuses it before the move — ${refused.whyJournal || refused.why} (the pool asks again in ${Math.round(wait / 60e3)} min)`);
     return { moved: false, why: 'refused' };
@@ -11032,12 +11059,12 @@ async function executeFallbackMove(e, now = Date.now()) {
   const j2 = fallbackJudge(e.poolId, e.sid, e.to, Date.now(), e.by);
   const s3 = activeSessions.get(e.sid);
   if (!j2.d || !s3) { clearFallbackRecord(j.s2); console.log(`[pool] fallback ${e.poolId}/${e.sid}: judged again after its record landed — not moved (${j2.why || 'gone'})`); return { moved: false, why: j2.why || 'gone' }; }
-  if (inTurnOf(s3)) { clearFallbackRecord(s3); _fbInFlight.delete(e.sid); queueFallbackMove(e.poolId, e.sid, e.to, e.by, now); if (e.own) ownPress(e.sid); return { moved: false, why: 'in-turn' }; }   // a turn began meanwhile: it waits for the stop
+  if (inTurnOf(s3)) { clearFallbackRecord(s3); queueBehindTurn(e, e.to, now); return { moved: false, why: 'in-turn' }; }   // a turn began meanwhile: it waits for the stop
   // (r6039 (2)) a hub restart that waits AFTER this answered: the record cleared as on a move not made — never half-moved
-  const onWait = (whyWait) => { clearFallbackRecord(s3); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); pressAtLanding(e, whyWait); };
-  const r = applyCrossMove(e.poolId, e.sid, s3, j2.curFor, j2.d, Date.now(), { why: 'fallback', record, quiet: true, onWait, own: e.own === true });
-  if (!r.moved) { clearFallbackRecord(s3); pressAtLanding(e, r.why); }   // (r2939 (1)) no record left on a conversation that did not move (no client)
-  else { endFallbackEpisode(e.sid); noteFallbackMoveMade(e.sid, e.to); if (e.by === 'person') r.landing = awaitFallbackLanding(s3.claudeSessionId || s3.backendSessionId, e.sid); }   // (r3041 MUST) a press's slot waits for the LANDING
+  const onWait = (whyWait) => { clearFallbackRecord(s3); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); if (endPress(e, { why: whyWait, told: waitSaidSince(e.sid, ep) })) pumpFallbackMoves(); };
+  const ep = askedAnew(e), r = applyCrossMove(e.poolId, e.sid, s3, j2.curFor, j2.d, Date.now(), { why: 'fallback', record, quiet: true, onWait, own: e.own === true });
+  if (!r.moved) { clearFallbackRecord(s3); r.told = waitSaidSince(e.sid, ep); }   // (r2939 (1)) no record left on a conversation that did not move (no client)
+  else { e.asked = Number(s3._heldRestartAskedAt) || 0; endFallbackEpisode(e.sid); noteFallbackMoveMade(e.sid, e.to); if (e.by === 'person') r.landing = awaitFallbackLanding(s3.claudeSessionId || s3.backendSessionId, e.sid); }   // (r3041 MUST) a press's slot waits for the LANDING
   return r;
 }
 // (r3148 (1)) a conversation's line is a STORED string — never translated (it stays English): plain strings, no dictionary rows
@@ -11048,25 +11075,54 @@ const FALLBACK_REFUSED_UNCHECKED_PRESS = '{provider} cannot take this conversati
 const FALLBACK_NO_RESUME_ID = '{provider} cannot take this conversation yet: it has no conversation of its own the provider could resume — nothing moved';   // (r3148 (5))
 const FALLBACK_LEDGER_UNWRITTEN = 'Could not move to {provider}: VibeSpace could not save its record of turns nobody typed — nothing moved; press again in a moment';
 const FALLBACK_HUB_STOPPED = 'Could not move to {provider}: VibeSpace was stopping — nothing moved; press again';
+const FALLBACK_NOT_MADE = 'Could not move to {provider}: when it came to your press, the move could not be made — nothing moved';
+/** The press a move that did not go stands for: its own — or a later one the queue let go because THIS move's restart was on its way already */
+function pressAnsweredBy(e) { const last = _fbPress.get(e.sid); return last && last.behind && last.behind === e.asked ? last : e.press; }
+const PRESS_TOLD = new Set(['refused', 'record-unsaved', 'gone', 'already-there', 'not-on-fallback']);   // ends that always say themselves, or leave nothing to say
+/** A press is asked of the guard itself, never answered by the list of restarts held for the ledger (sendColdRestart): that list is let go by a landing alone, and
+ *  none comes any more once another process holds the ledger — the press would be told «wait» by the one and «there is room» by the other, for ever.
+ *  → the count of waits said so far (waitSaidSince) */
+function askedAnew(e) { if (e.press) _restartsForLedger.delete(e.sid); return _restartEp; }
+/** A MOVE THAT DID NOT GO, at once or when its restart's turn in the hub's line came, AND THE PRESS IT STANDS FOR (主开发 r16751: the place pressed last wins, no
+ *  press is lost). Held for the ledger's write: the press waits for it. A press of ANOTHER place was not judged by this move: it goes on by itself; so does one that
+ *  rode the pool's own, unless that end was said (`told`: a line of it was written). Else the move's end is the press's, and the conversation says so where nothing
+ *  else did: its page heard «queued» alone. → true: the queue has it again */
+function endPress(e, { why = null, told = false } = {}) {
+  if (e.over) return false; e.over = true;   // ONE end a move: a page that could not be sent to ends it as a wait, and once more as its answer
+  if (_fbInFlight.get(e.sid) === e) _fbInFlight.delete(e.sid);   // this try is over: a press made from now on is no rider of it
+  const p = pressAnsweredBy(e), s = activeSessions.get(e.sid);
+  if (!p || p !== _fbPress.get(e.sid) || !s || s._accountId !== e.poolId || why === 'in-turn') return false;   // 'in-turn': queueBehindTurn has it
+  const here = p.to === e.to, said = told || PRESS_TOLD.has(why);
+  p.behind = 0;
+  if (e.own && here) p.own = true;
+  if (why === 'ledger-unwritten') { pressAtLanding(e, p); return false; }
+  if (why === 'joined') { p.behind = Number(s._heldRestartAskedAt) || 0; return false; }   // a restart of it still stands in the line: a fallback move's end answers for this one too
+  if (!here || (e.by !== 'person' && !said)) return !!pressFallbackMove(e.poolId, e.sid, p.to, { again: p });
+  if (!said) { try { feedPeerCard(s, { fromName: 'VibeSpace', kind: 'notification', text: fillWith(FALLBACK_NOT_MADE, { provider: nameOf(p.to) }) }); } catch { } }
+  return false;
+}
 /** B-574d (主开发 r15568 (1)): A PERSON'S PRESS HELD ONLY FOR THE SPEND LEDGER'S OWN WRITE is asked again by that write's landing, judged from
  *  the top as at its first ask (the pool's pass at the landing makes the pool's own moves, never a press's). One bound for the press, not
  *  one a try; past it, or while that write fails, its conversation says that nothing moved: a press is never lost without a word. The hub's
- *  stop ends the wait too: no write failed, and the conversation says that (主开发 r16628) */
-function pressAtLanding(e, why) {
-  if (why !== 'ledger-unwritten' || e.by !== 'person') return;
-  const SG = require('./spend-guard.js'), landBy = e.landBy || Date.now() + SG.LEDGER_WAIT_MS;
-  SG.whenLedgerLands(landBy - Date.now()).then((landed) => {
+ *  stop ends the wait too: no write failed, and the conversation says that (主开发 r16628). Pressed again meanwhile, this one is over: the last
+ *  press says its own end */
+function pressAtLanding(e, p) {
+  const SG = require('./spend-guard.js'), from = Date.now(), left = p.left ?? SG.LEDGER_WAIT_MS;
+  p.waits = true;
+  (left > 0 ? SG.whenLedgerHasRoom(left) : Promise.resolve(false)).then((landed) => {   // not `whenLedgerLands`: that write may have landed while the move's record was put back
+    if (_fbPress.get(e.sid) !== p) return;
+    p.waits = false;
+    p.left = Math.max(0, left - Math.max(1, Date.now() - from));
     const s = activeSessions.get(e.sid);
     if (!s || s._accountId !== e.poolId) return;   // it ended, or left the pool, while the press waited
     if (!landed) {
       const ends = SG.hubEnds();
       console.log(`[pool] fallback ${e.poolId}/${e.sid}: the press to move it is not made — ${ends ? 'the hub stops' : 'ledger-unwritten'}; its conversation says so`);
-      try { feedPeerCard(s, { fromName: 'VibeSpace', kind: 'notification', text: fillWith(ends ? FALLBACK_HUB_STOPPED : FALLBACK_LEDGER_UNWRITTEN, { provider: nameOf(e.to) }) }); } catch { }
+      try { feedPeerCard(s, { fromName: 'VibeSpace', kind: 'notification', text: fillWith(ends ? FALLBACK_HUB_STOPPED : FALLBACK_LEDGER_UNWRITTEN, { provider: nameOf(p.to) }) }); } catch { }
+      tellFallbackFacts(e.poolId, Date.now());   // the strip no longer says «on its way»
       return;
     }
-    if (_fbInFlight.get(e.sid) === e) _fbInFlight.delete(e.sid);   // its own end may not have run yet: the entry in flight is never queued
-    const q = queueFallbackMove(e.poolId, e.sid, e.to, 'person');
-    if (q && q.by === 'person') { q.landBy = landBy; if (e.own) ownPress(e.sid); }   // r15131: the person's own press of THIS conversation stays its own
+    pressFallbackMove(e.poolId, e.sid, p.to, { again: p });
     pumpFallbackMoves();
   }).catch((err) => { console.warn(`[pool] fallback ${e.poolId}/${e.sid}: asked at the spend ledger's landing, it threw: ${(err && err.code) || (err && err.name) || 'error'}`); });
 }
@@ -11225,15 +11281,15 @@ async function executeFallbackBack(e, now = Date.now()) {
   const removed2 = !!a2 && !(poolFallbackSet(a2) || new Set()).has(held);
   const dwellOwed = removed && !removed2 && e.by !== 'person' && Date.now() - (Number(rec.at) || 0) < FALLBACK_DWELL_MS;
   if (!s3 || !a2 || (e.by !== 'person' && crossProviderMode(a2.crossProvider) !== 'allow') || !to2 || to2 !== to || dwellOwed) { if (s3) { try { await writeFallbackRecord(s3, rec); } catch { } } console.log(`[pool] fallback back ${e.poolId}/${e.sid}: judged again after its record landed — not moved`); return { moved: false, why: !s3 ? 'gone' : 'judged-again' }; }   // the record as it was (no `back` left)
-  if (inTurnOf(s3)) { try { await writeFallbackRecord(s3, rec); } catch { } _fbInFlight.delete(e.sid); queueFallbackMove(e.poolId, e.sid, to, e.by, now); if (e.own) ownPress(e.sid); return { moved: false, why: 'in-turn' }; }   // (r3319 (2), r3338 (5)) in this order: the record put back as it was (no `back`), then the in-flight mark dropped (else the entry stays the one in flight and is never queued), then queued again   // the in-flight mark goes first, or the entry would be the one in flight (never queued again)
+  if (inTurnOf(s3)) { try { await writeFallbackRecord(s3, rec); } catch { } queueBehindTurn(e, to, now); return { moved: false, why: 'in-turn' }; }   // (r3319 (2), r3338 (5)) in this order: the record put back as it was (no `back`), then queued again
   s3._poolFallback = back;
   const pv = poolProviderOf(a);
   const d = { to, cross: { from: providerLabel(pv(held)), fromId: held, to: providerLabel(pv(to)), toId: providerKey(pv(to)), model: rec.toModel || null, toModel: backModelOf(rec, s3) || null, fallbackOnly: false, back: true, removed: removed2 } };
   // (r6039 (2)) a hub restart that waits AFTER this answered: the record as it was (no `back`) — never half-moved
-  const onWait = (whyWait) => { s3._poolFallback = rec; Promise.resolve().then(() => writeFallbackRecord(s3, rec)).catch(() => { }).then(() => pressAtLanding(e, whyWait)); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); };
-  const r = applyCrossMove(e.poolId, e.sid, s3, held, d, Date.now(), { why: 'fallback-back', quiet: true, onWait, own: e.own === true });
-  if (!r.moved) { s3._poolFallback = rec; try { await writeFallbackRecord(s3, rec); } catch { } pressAtLanding(e, r.why); }   // a restart that could not be made (no page open): the record as it was — never half-moved
-  if (r.moved) noteFallbackMoveMade(e.sid, to);   // (r4204) a move BACK is a move made too: a stale page's «Move to» on it is never «already»
+  const onWait = (whyWait) => { const told = waitSaidSince(e.sid, ep); s3._poolFallback = rec; Promise.resolve().then(() => writeFallbackRecord(s3, rec)).catch(() => { }).then(() => { if (endPress(e, { why: whyWait, told })) pumpFallbackMoves(); }); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); };
+  const ep = askedAnew(e), r = applyCrossMove(e.poolId, e.sid, s3, held, d, Date.now(), { why: 'fallback-back', quiet: true, onWait, own: e.own === true });
+  if (!r.moved) { r.told = waitSaidSince(e.sid, ep); s3._poolFallback = rec; try { await writeFallbackRecord(s3, rec); } catch { } }   // a restart that could not be made (no page open): the record as it was — never half-moved
+  if (r.moved) { e.asked = Number(s3._heldRestartAskedAt) || 0; noteFallbackMoveMade(e.sid, to); }   // (r4204) a move BACK is a move made too: a stale page's «Move to» on it is never «already»
   if (r.moved && e.by === 'person') r.landing = awaitFallbackLanding(s3.claudeSessionId || s3.backendSessionId, e.sid);   // a press's slot waits for the LANDING (its resumed conversation is seen)
   return r;
 }
@@ -11293,6 +11349,7 @@ function fallbackFactOf(sid, now = Date.now(), { shown = false } = {}) {
   }
   if (a.crossProvider === 'allow') return null;   // the pool moves by itself: no «Move to» press is drawn (r3918 (2))
   if (_fbQueue.has(sid) || _fbInFlight.has(sid)) return null;   // already on its way (its own press, or the item's Allow once): no second press
+  const press = _fbPress.get(sid); if (press && press.waits) return null;   // …or held for the spend ledger's write
   for (const q of _fbAsks.values()) if (q.poolId === poolId && q.sids.has(sid)) return { can: { sid, poolId, provider: q.pv, label: labelOf(q.pv), askId: q.askId } };
   return null;
 }
@@ -11312,11 +11369,10 @@ function fallbackMoveBack(poolId, sids = null, now = Date.now()) {
     if (!to) { if (v.why === 'no-first-model') noModel++; else if (v.why === 'default-lapsed') lapsed++; else if (v.why === 'family-unknown') familyUnknown++; continue; }   // (r3338 (2)) each reason counted, said in the reply
     // (r3886 (F)) PRESSED TWICE LANDS ONCE: a conversation whose move back is already the person's (queued by a press, or out) is
     // counted apart — `already` — never as queued a second time (the queue is keyed by the conversation)
-    const q0 = _fbQueue.get(sid), was = _fbInFlight.has(sid) || !!(q0 && q0.to === to && q0.by === 'person');
-    queueFallbackMove(poolId, sid, to, 'person', now); if (was) already++; else n++;
-    if (Array.isArray(sids) && sids.length === 1) ownPress(sid);
+    const q0 = _fbQueue.get(sid), h0 = _fbPress.get(sid), was = _fbInFlight.has(sid) || !!(q0 && q0.to === to && q0.by === 'person') || !!(h0 && h0.waits && h0.to === to);
+    pressFallbackMove(poolId, sid, to, { own: Array.isArray(sids) && sids.length === 1, now }); if (was) already++; else n++;
   }
-  if (n) pumpFallbackMoves(now);
+  if (n || already) pumpFallbackMoves(now);
   tellFallbackStatus(poolId); tellFallbackFacts(poolId, now);   // (r4199 (6)) the strip's fact pushed after a move back
   return { queued: n, already, noModel, lapsed, familyUnknown, otherRecord };
 }
@@ -11437,7 +11493,7 @@ function answerFallbackAsk(q, answer, now = Date.now(), { sid = null } = {}) {
       if (way && way === q.pv) return { ok: true, state: 'already', moved: false, queued: 0, already: 1, sid: String(sid), to: way, toLabel: labelOf(way) };   // (r4204) ONLY to the place the press named (this ask's provider)
       return { ok: false, status: 409, code: 'not_waiting', error: 'that conversation is not one of this pool\'s waiting for this provider' };
     }
-    queueFallbackMove(q.poolId, String(sid), q.pv, 'person', now); ownPress(String(sid));
+    pressFallbackMove(q.poolId, String(sid), q.pv, { own: true, now });
     q.sids.delete(String(sid));
     if (!q.sids.size) settle('allowed');
     else { try { drawFallbackAsk(q, accounts.get(q.poolId)); } catch { } }   // (r4199 (5)) the For-you item's count drawn again at once: the others still wait
@@ -11447,7 +11503,7 @@ function answerFallbackAsk(q, answer, now = Date.now(), { sid = null } = {}) {
   if (answer === 'deny') { _fbAskQuiet.set(q.key, now + CROSS_ASK_QUIET_MS); settle('denied'); tellFallbackFacts(q.poolId, now); console.log(`[pool] fallback ${q.poolId}: denied — nothing moves to ${q.pv} (not asked again for 6 h)`); return { ok: true, state: 'denied', moved: false, moving: 0 }; }
   if (answer === 'always') { try { accounts.updatePool(q.poolId, { crossProvider: 'allow' }); } catch (e) { return { ok: false, status: 400, code: 'pool_gone', error: e.message }; } }
   const sids = [...q.sids.keys()].filter((sid) => activeSessions.get(sid)?._accountId === q.poolId);
-  for (const sid of sids) queueFallbackMove(q.poolId, sid, q.pv, 'person', now);
+  for (const sid of sids) pressFallbackMove(q.poolId, sid, q.pv, { now });
   settle(answer === 'always' ? 'always' : 'allowed');
   pumpFallbackMoves(now); tellFallbackFacts(q.poolId, now);
   return { ok: true, state: answer === 'always' ? 'always' : 'allowed', moved: false, queued: sids.length, ...(sids.length ? {} : { why: 'gone' }) };   // (r3041 (a)) QUEUED, not moved: each move is said by the hub's own count when it is made (a refused one in its own line)
@@ -11782,7 +11838,7 @@ function boundBroadcastMoved(backend, conv, r) {
 //     the arm goes and the move's own line is said. A message a person sends first, a Stop or the switch pressed takes its place.
 const _goOnOwed = new Map();       // conversation key → {key, fromSid, to, at, since}: good for GO_ON_OWED_MS (round 425)
 const _goOnOut = new Map();        // webui id → {sent, mark}: a continue asked of the queue; a SENT one stays for its run's life (feedOwedLine: that run is never told «nothing was sent»)
-const GO_ON_PROOF_MS = 5000, GO_ON_ARM_MS = 60e3, GO_ON_POLL_MS = 500, GO_ON_OWED_MS = 5 * 60e3;
+const GO_ON_PROOF_MS = 5000, GO_ON_ARM_MS = 60e3, GO_ON_POLL_MS = Number(OT.lookMs ?? 500), GO_ON_OWED_MS = 5 * 60e3;
 /** the continue's facts of a conversation that still stands (`stop` = the wall's, kept on the move's decision) */
 function goOnFacts(session, stop) {
   let enabled = false; try { enabled = !!session && getAutoResume()?.enabledFor?.(session) === true; } catch { enabled = false; }

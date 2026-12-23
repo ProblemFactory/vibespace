@@ -216,7 +216,8 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     const inbox = await inboxOpened(cid, r.sessionId);
     // B-0ec4: taken back while its session was being resumed — the session stands, idle; no frame, no turn, no charge. Asked AFTER the wait
     // alone: until then a delivery that asks for the conversation takes this start over (the park's `onStart`), claim and all
-    if (entry.withdrawn) { sh.releaseWake(cid, claim); return { ok: true, outcome: 'running', code: 'taken-back', sessionId: r.sessionId, why: 'the message it was resumed for was taken back by its sender — nothing was handed over' }; }
+    const takenBack = { ok: true, outcome: 'running', code: 'taken-back', sessionId: r.sessionId, why: 'the message it was resumed for was taken back by its sender — nothing was handed over' };
+    if (entry.withdrawn) { sh.releaseWake(cid, claim); return takenBack; }
     if (!inbox.ok) {
       sh.releaseWake(cid, claim);
       const missed = again && inbox.code === 'inbox_gone' ? 'it ended before its words were handed over' : inbox.why;   // r10846: the again road's session had its inbox
@@ -255,6 +256,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (heldFor(ho) && !late.has(entry)) return { ok: false, outcome: 'refused', code: 'spend', spendWhy: ho.why, why: ho.error, sessionId: r.sessionId, rule: rule || null, grantBy, jobs };
     while (heldFor(ho)) {
       await liftOf(heldFor(ho));
+      if (entry.withdrawn) return takenBack;   // …or in this wait (its claim was given back at the refusal), unless another delivery took the start over
       const anew = sh.claimForWake(cid, { bare: peer, back: true });
       if (anew.code === 'in_flight' || (anew.code === 'nothing_waiting' && !Number(anew.kept))) { ho = anew; break; }   // told while it waited for the lift, by an answer of its own (its confirm still to come, or in), or on their way by another hand-over (a turn's end that waited for the same lift): no frame, said below as at the last door
       const no = claimRefusal(anew);

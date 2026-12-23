@@ -68,7 +68,7 @@ console.log('㉔ the resume line block: its later legs (moved from test-pool-nev
   { const c = await clearScene(engMod);
     ck(`㉔ (r5961 (a)) a window that no longer addresses the conversation (cleared while its place waited): its start does nothing — the hub ended only the first (${c.ended.join(',')}), the cleared window runs on; the member both are on counts the first's restart alone (${c.cb0} → ${countOf(c.w, c.b)})`,
       c.ended.join() === c.a && c.w.sessions.has(c.b) && countOf(c.w, c.b) === c.cb0 + 1, { ended: c.ended });
-    const noJudge = M.load(ENG_REL, anchored(engText, "  if (t.backendSessionId && require('../claude-lock-capture.js').addressableId(s) !== t.backendSessionId) { waited('its window holds another conversation'); return { ok: false, why: 'its window now holds another conversation (a clear or a fork)' }; }", '  void 0;', 'the window still addresses it'), 'restart-no-window-judge');
+    const noJudge = M.load(ENG_REL, anchored(engText, "  if (t.backendSessionId && require('../claude-lock-capture.js').addressableId(s) !== t.backendSessionId) { try { s._heldRestartAskedAt = 0; } catch { } waited('its window holds another conversation'); return { ok: false, why: 'its window now holds another conversation (a clear or a fork)' }; }", '  void 0;', 'the window still addresses it'), 'restart-no-window-judge');
     const r = await clearScene(noJudge);
     ck(`㉔ RED: a start that does not judge the window again ends the person's CURRENT conversation (${r.ended.join(',')})`, r.ended.includes(r.b), { ended: r.ended }); }
   // 主开发 r5961 (c): THE RESUME LANDS ON THE MEMBER IT WAS JUDGED AND CHARGED ON — the resume's own chooser (ws-create's resumeOf) at the reopen

@@ -256,24 +256,30 @@ async function openHeld(Mod, end) {
   const x = await openHeld(red(OPS, "await require('./spend-guard.js').askAtLandings(askSpend);", 'askSpend();', 'the open that waits for no landing'), (H) => H.land());
   ck('④ RED: an open that waits for no landing is refused at once, and nothing opens', x.before.answered === true && x.code === 'spend_refused' && x.made === 0, x); }
 /** the create answers after the open's own ninety seconds (that timer is run by the leg): the key was told «no answer», and the conversation opens
- *  later all the same — or never does */
-async function openLate(Mod, opens = true) {
+ *  later all the same — or never does. `no` = the refusal it ends in · `inTime`: it answers before those ninety seconds */
+async function openLate(Mod, opens = true, { no = { code: 'spawn_failed', message: 'placed' }, inTime = false } = {}) {
   const H = hold(), sessions = new Map(), G = {}; wire(G, H); let bound = null, answerNow = null; const gate = new Promise((r) => { answerNow = r; }), realTimer = globalThis.setTimeout;
-  const ops = Mod.forDeps({ spendGuard: G, activeSessions: sessions, getSessionKey: () => '', specTables: () => TABLES, WS_OPEN: 1, handleCreate: async (ws, data) => { await gate; const id = 'sess-op-' + (++n); if (opens) sessions.set(id, { name: data.sessionName, cwd: data.cwd, mode: data.mode, backend: data.backend, clients: new Map([[ws, {}]]) }); ws.send(JSON.stringify(opens ? { type: 'created', sessionId: id, reqId: data.reqId } : { type: 'error', code: 'spawn_failed', message: 'placed', reqId: data.reqId })); } });
+  const ops = Mod.forDeps({ spendGuard: G, activeSessions: sessions, getSessionKey: () => '', specTables: () => TABLES, WS_OPEN: 1, handleCreate: async (ws, data) => { await gate; const id = 'sess-op-' + (++n); if (opens) sessions.set(id, { name: data.sessionName, cwd: data.cwd, mode: data.mode, backend: data.backend, clients: new Map([[ws, {}]]) }); ws.send(JSON.stringify(opens ? { type: 'created', sessionId: id, reqId: data.reqId } : { type: 'error', ...no, reqId: data.reqId })); } });
   globalThis.setTimeout = (fn, ms, ...a) => { if (ms === Mod.OPEN_TIMEOUT_MS) { bound = fn; return realTimer(() => { }, 0); } return realTimer(fn, ms, ...a); };
   let r = null;
   try { ops.openConversation({ backend: 'claude', mode: 'chat', name: 'a made-up worker', cwd: ROOT }, { kind: 'automation', key: 'ak1', keyName: 'dispatch', subject: 'session:c0ffee', cid: 'c0ffee', sessionKey: 'claude:c0ffee' }).then((x) => { r = x; }); await until(() => !!bound); } finally { globalThis.setTimeout = realTimer; }
-  bound(); await until(() => !!r); await turns();
+  if (inTime) answerNow(); else bound();
+  await until(() => !!r); await turns();
   const told = { code: r.code, words: JSON.stringify(r).includes('later') }, out = { ...fourMinutesOn(H), counted: counted(H) };
   const log = console.log, lines = []; console.log = (...a) => lines.push(a.join(' '));
   try { answerNow(); await turns(30); } finally { console.log = log; }
   H.guard.flush();
-  return { told, out, opened: sessions.size, counted: counted(H), listed: H.onDisk().open.holds.length, said: lines.filter((l) => /^\[automation\] opened sess-op-\d+ chat\/claude for session:c0ffee \(key ak1\) after its 90 s/.test(l)).length };
+  return { told, out, reads: JSON.stringify(r) + lines.join(' '), opened: sessions.size, counted: counted(H), listed: H.onDisk().open.holds.length, said: lines.filter((l) => /^\[automation\] opened sess-op-\d+ chat\/claude for session:c0ffee \(key ak1\) after its 90 s/.test(l)).length };
 }
 { const mod = require(path.join(REPO, OPS)), kept = (r) => r.told.code === 'open_timeout' && !r.told.words && r.out.retired === 0 && r.out.listed === 1 && r.out.counted === 0 && r.listed === 0;
   const r = await openLate(mod), no = await openLate(mod, false);
   ck('④ a create that answers after the open\'s ninety seconds: the key is told «no answer» then, the place in the ceiling stays (a kill would count it), and the conversation that opens after all is counted once and has its one line in the journal', kept(r) && r.opened === 1 && r.counted === 1 && r.said === 1, r);
   ck('④ …and one that ends in an error gives the place back, uncounted, and no line says it opened', kept(no) && no.opened === 0 && no.counted === 0 && no.said === 0, no);
+  // (主开发 r16751) A REFUSAL THAT NAMES ANOTHER CONVERSATION in a person's words (`message`) and without that name (`unnamed`): what the key reads
+  const no2 = { code: 'fork-waits', message: 'placed: «A made-up fork» waits', unnamed: 'placed: a fork of it waits' }, reads = (x) => [x.told.code, x.reads.includes('A made-up fork'), x.reads.includes(no2.unnamed)].join();
+  const soon1 = await openLate(mod, false, { no: no2, inTime: true }), late1 = await openLate(mod, false, { no: no2 }), byName = await openLate(red(OPS, 'String(m.unnamed || m.message ||', 'String(m.message ||', 'the words a person is told'), false, { no: no2, inTime: true });
+  ck('④ a create refused in words that name another conversation: in time, the key reads the sentence without that name; behind its ninety seconds it was told «no answer», and the refusal that comes later is in no answer and in no line of the journal — its place given back, uncounted', reads(soon1) === 'fork-waits,false,true' && reads(late1) === 'open_timeout,false,false' && kept(late1) && [soon1, late1].every((x) => x.opened === 0 && x.counted === 0 && x.said === 0 && x.listed === 0), { soon1, late1 });
+  ck('④ RED: the words a person is told, handed to the key: it reads the other conversation\'s name', reads(byName) === 'fork-waits,true,false', byName);
   const mute = await openLate(red(OPS, '    if (r.later) r.later.then((late) => { if (late && ', '    if (r.later) r.later.then((late) => { if (false && ', 'a late open nobody hears of'));
   ck('④ RED: without that line a conversation that opened behind «no answer» leaves no word anywhere', mute.opened === 1 && mute.said === 0, mute);
   const x = await openLate(red(OPS, '    if (r.later) { const done = keepOpenHold(', '    if (false) { const done = keepOpenHold(', 'no answer read as not opened')), y = await openLate(red(OPS, 'guard.keepHoldsWhile(() => [...openHolds]);', 'guard.keepHoldsWhile(() => []);', 'the late open nobody keeps'));

@@ -27,7 +27,7 @@ export function ledgerHold(dir, { Guard = require(path.join(REPO, 'src/server/sp
   Guard.noteGateWait('ledger-unwritten'); guard.flush();
   const free = () => guard.snapshot().ledgerSlots.free;
   const H = {
-    guard, logs, free,
+    guard, logs, free, dir,
     /** every booked turn let go (another account's), the write that would book more kept back → how many went */
     useUp() { kept = kept || new Map(); let n = 0; while (free() > 0 && n < 99) { guard.authorize({ reason: 'job-notification', session: null, identity: { key: 'made-up-other', name: 'Other' } }); n++; } return n; },
     /** the write kept back lands now; the lift's listeners run after this call returns (a microtask) */

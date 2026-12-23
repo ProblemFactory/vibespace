@@ -1479,14 +1479,15 @@ console.log('\n§3 the route over the real engine');
         const wc2 = world({ root: wc.root, credits: null, engine: preO });
         ok('restart/open CONTROL: an engine that revives without charging shows the ledger EMPTY after the restart — the legs above see the rule', (wc2.eng._resetCreditTries.get(wc2.A) || {}).outcome === 'unknown' && wc2.charged() === 0, `ledger=${wc2.charged()}`);
         // B-574d: THE SAME PRESS, ITS HOLD LISTED — the ledger was written while the attempt was open, so the next start counts that hold as
-        // left open; the revive tells the turn by the hold its record kept: one stamp, under the credit's own name
-        const listedRun = (engine) => { const wl = world({ keyed: true, sends: false, ackMs: 60000 }), at = (f) => JSON.parse(fs.readFileSync(path.join(wl.root, 'data', f), 'utf8'));
+        // left open; the revive tells the turn by the hold its record kept: one stamp, under the credit's own name. (主开发 r16751) with the GO on
+        // that same record beside the hold (its wrapper read first and was told yes), and with none (its wrapper still reads)
+        const listedRun = (engine, go = true) => { const wl = world({ keyed: true, sends: false, ackMs: 60000 }); wl.s1.stubHold = !go; const at = (f) => JSON.parse(fs.readFileSync(path.join(wl.root, 'data', f), 'utf8'));
           wl.quietly(() => wl.call('POST', wl.A, { body: { sessionId: 'cx1' } })); wl.eng.spendGuard.flush();
-          const hold = (wl.eng._resetCreditTries.get(wl.A) || {}).hold, listed = (at('spend-budget.json').open || {}).holds || [], kept = at('reset-credit-tries.json').tries.map((x) => x.hold);
+          const hold = (wl.eng._resetCreditTries.get(wl.A) || {}).hold, listed = (at('spend-budget.json').open || {}).holds || [], kept = at('reset-credit-tries.json').tries, one = kept[0] || {};
           const wn = world({ root: wl.root, credits: null, ...(engine ? { engine } : {}) }), after = at('reset-credit-tries.json').tries;
-          return { listed: !!hold && listed.length === 1 && listed[0].id === hold, kept: kept.length === 1 && kept[0] === hold, charged: wn.charged(), as: (wn.eng.spendGuard.snapshot().budget.instance || []).map((x) => x.reason), told: after.length === 1 && after[0].charged === true && !after[0].hold }; };
-        const li = listedRun(), told = "hold: r.hold ? String(r.hold) : null });", lr = listedRun(require(MUTRC.write('src/server/usage-pool-engine.js', editAnchor(esrcO, told, 'hold: null });', "src/server/usage-pool-engine.js"), 'revive-no-hold')));
-        ok('restart/open, the hold LISTED by the ledger (B-574d): the start counts it as left open and the revive tells that same turn — one stamp, under the credit\'s own name; its record then keeps no hold', li.listed && li.kept && li.charged === 1 && li.as.join() === 'codex-reset-credit' && li.told, JSON.stringify(li));
+          return { listed: !!hold && listed.length === 1 && listed[0].id === hold, kept: kept.length === 1 && one.hold === hold && Number(one.goAt) > 0 === go && wl.goes.length === (go ? 1 : 0), from: after.length === 1 && after[0].sentAt === (go ? one.goAt : one.at), charged: wn.charged(), as: (wn.eng.spendGuard.snapshot().budget.instance || []).map((x) => x.reason), told: after.length === 1 && after[0].charged === true && !after[0].hold }; };
+        const li = listedRun(), ln = listedRun(undefined, false), told = "hold: r.hold ? String(r.hold) : null });", lr = listedRun(require(MUTRC.write('src/server/usage-pool-engine.js', editAnchor(esrcO, told, 'hold: null });', "src/server/usage-pool-engine.js"), 'revive-no-hold')));
+        ok('restart/open, the hold LISTED by the ledger (B-574d): the start counts it as left open and the revive tells that same turn — one stamp, under the credit\'s own name; its record then keeps no hold. So with the go beside the hold on that record (it went out from the go) and with no go yet', [li, ln].every((x) => x.listed && x.kept && x.from && x.charged === 1 && x.as.join() === 'codex-reset-credit' && x.told), JSON.stringify([li, ln]));
         ok('restart/open, the hold LISTED CONTROL: a revive that names no hold counts the one press twice', lr.listed && lr.kept && lr.charged === 2, JSON.stringify(lr));
       }
       // verify r2 (4, reproduced): a TORN / unreadable attempts file at boot was silently ignored — no line, the bytes

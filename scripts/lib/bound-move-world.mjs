@@ -41,8 +41,9 @@ export const CID = () => `ab5eed00-0000-4000-8000-${String(++seq).padStart(12, '
 export const step = (i, type, at, content) => JSON.stringify({ step_index: i, source: type === 'USER_INPUT' ? 'USER' : 'MODEL', type, status: 'DONE', created_at: new Date(Math.floor(at / 1000) * 1000).toISOString(), content });   // agy keeps whole seconds
 
 /** one hub: two accounts (Work, Home; `third`: one more), a pool of them, the real engine and the real core over one map of live sessions.
+ *  `lookMs` = the pause between two looks at a line that is owed while its continue is held (the engine's own is half a second)
  *  `refuse` = the hub's one send says no (server.js sendToSession: nothing written) · `holders` = the real holder record too (src/server/conversation-holders.js): a move's line is kept on its row */
-export function world({ eng: EM = ENG, ar: AM = AR, settings = {}, mode = 'allow', holders = false, third = false, refuse = false, paceMs = 5 } = {}) {
+export function world({ eng: EM = ENG, ar: AM = AR, settings = {}, mode = 'allow', holders = false, third = false, refuse = false, paceMs = 5, lookMs = undefined } = {}) {
   const root = scratchDir('goeson-w' + (++seq)), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache');
   fs.mkdirSync(cacheDir, { recursive: true });
   const w = { root, dataDir, sessions: new Map(), sent: [], refused: [], said: [], told: [], notices: [], charged: [], calls: [], journal: [], moves: [], items: [], ends: [], marks: [], road: null, answer: null, during: null };
@@ -76,7 +77,7 @@ export function world({ eng: EM = ENG, ar: AM = AR, settings = {}, mode = 'allow
     broadcastToSession() { }, serverNotice: (key, text) => { w.notices.push(text); }, serverSetting, getAccounts: () => w.am, getHosts: () => null, getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { },
     adapterRegistry: registry, getAutoResume: () => ar, getQuotaProbe: () => null, getSessionMetaStore: () => null, conversationHolders: () => w.CH, conversationMove: () => ({ move: (o) => w.move(o) }), getRestartRoad: () => w.road,
     getUserTodos: () => ({ add: (key, o) => { const it = { id: 'td' + (w.items.length + 1), key, ...o }; w.items.push(it); return it; }, setStatus: (id, status, by) => { const it = w.items.find((x) => x.id === id); if (it) Object.assign(it, { status, by }); }, openItems: () => [], onStatus() { }, idsWhere: () => [] }),
-    offerTiming: { paceMs, gateWaitMs: 2000, floorMs: 0, pollMs: 2 },
+    offerTiming: { paceMs, gateWaitMs: 2000, floorMs: 0, pollMs: 2, lookMs },
   });
   const SG = w.eng.spendGuard, note0 = SG.note;
   SG.note = (o) => { w.charged.push(`${o.reason} on ${o.identity && o.identity.key === w.LAND ? 'Home' : 'another'}`); return note0.call(SG, o); };   // counted for real, and read here

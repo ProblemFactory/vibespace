@@ -2035,9 +2035,9 @@ console.log('\n§3f B-3b0f: an unreadable ledger refuses every unattended turn b
     // B-574d (r16329): a notice HELD BECAUSE THE LEDGER WAS NOT ON DISK YET says so at each of its three places — the press that asks for
     // it (the toast), the card of the hand-over that brings it later, and the line the agent reads — and never the ceiling's words
     const JMh = require(path.join(REPO, 'src/job-model.js')), heldU = { kind: 'spend-cap', why: 'ledger-unwritten' };
-    const threeOf = (SS, JB) => {
-      const said = (l) => SS.handOverRefusalWords({ code: 'spend_refused', why: 'ledger-unwritten', identity: ID }, T[l], { now }).text, card = SS.heldWhyOf([SS.heldKeyOf(heldU)]);
-      return { toast: { en: said('en'), zh: said('zh'), ja: said('ja') }, card: { en: card, zh: T.zh(card), ja: T.ja(card) }, agent: JB.renderNotifStash([{ ts: now, jobId: 'j-held', jobName: 'nightly', text: 'done', held: heldU }]) };
+    const threeOf = (SS, JB, held = heldU) => {
+      const said = (l) => SS.handOverRefusalWords({ code: 'spend_refused', why: 'ledger-unwritten', identity: ID }, T[l], { now }).text, card = SS.heldWhyOf([SS.heldKeyOf(held)]);
+      return { toast: { en: said('en'), zh: said('zh'), ja: said('ja') }, card: { en: card, zh: T.zh(card), ja: T.ja(card) }, agent: JB.renderNotifStash([{ ts: now, jobId: 'j-held', jobName: 'nightly', text: 'done', held }]) };
     };
     const w3 = threeOf(SSm, JMh), all3 = JSON.stringify(w3), CEIL = /spending ceiling|spend ceiling/;
     ok('§3f A NOTICE HELD FOR THE LEDGER\'S LANDING (ledger-unwritten): the toast, the hand-over\'s card and the agent\'s line each say the record was not saved to disk yet — en, and zh and ja where a person reads — never a ceiling, never the bare why',
@@ -2048,6 +2048,12 @@ console.log('\n§3f B-3b0f: an unreadable ledger refuses every unattended turn b
       const r3 = threeOf(noCard.mod, noLine.mod);
       ok('§3f CONTROL: without them the card and the agent\'s line say «the spending ceiling held them» — a limit nobody reached — RED', gateOf(CEIL.test(r3.card.en)) && verdictOf(!r3.agent.includes('was not saved to disk yet')), JSON.stringify(r3));
     }
+    // (主开发 r16751) …AND ONE THAT WAS SENT BEFORE AND NEVER ANSWERED FOR (src/jobs.js noteUnanswered keeps the hold it had): the card has room for one
+    // word, and it is the possible REPEAT; the agent reads both, the hold and the repeat
+    const heldB = { ...heldU, maybeDelivered: true, unanswered: true }, wb = threeOf(SSm, JMh, heldB), wordOf = (w) => [w.card.en === SSm.HELD_WHY['maybe-unanswered'], w.card.en === SSm.HELD_WHY['spend-unwritten'], w.agent.includes('was not saved to disk yet. Some were sent before and no answer came back — one or more may have reached you already')].join();
+    ok('§3f A NOTICE BOTH UNANSWERED AND HELD FOR THE LEDGER\'S LANDING: the card says that no answer came back and some may have reached the agent already (en, zh, ja), never the hold alone; the agent reads the hold and then the possible repeat, and no word of a server that stopped', wordOf(wb) === 'true,false,true' && !/MISSING/.test(wb.card.zh + wb.card.ja) && wb.card.zh !== wb.card.en && wb.card.ja !== wb.card.en && !wb.agent.includes('The server stopped'), JSON.stringify(wb));
+    const holdFirst = mutantModule('src/stash-summary.js', [['(held.maybeDelivered === true ? (held.unanswered', "(held.maybeDelivered === true && held.why !== 'ledger-unwritten' ? (held.unanswered"]]), wh = holdFirst.err ? null : threeOf(holdFirst.mod, JMh, heldB);
+    ok('§3f CONTROL: a card that names the hold first says nothing of a possible repeat — RED', !!wh && wordOf(wh) === 'false,true,true', holdFirst.err || JSON.stringify(wh));
   }
   // RED CONTROLS — patched copies of the real modules
   {   // the release's load: an unreadable file is an empty budget
@@ -3953,7 +3959,10 @@ console.log('\n§5f B-0a33: a reservation is counted where its turn runs — eve
 }
 
 console.log('\n§5c the charge is debited to the identity the authorization resolved');
-landAtOnce();   // B-574d: from here on a scene spends its turns in one turn of the loop, most on a clock of their own — the write between two of them is placed at the ask (the hold itself = §3f, §5e and test-spend-ledger-slots)
+// B-574d: from here on a scene spends its turns in one turn of the loop, most on a clock of their own — the write between two of them is placed at the ask (the
+// hold itself = §3f, §5e). SO NOTHING BELOW PROVES THE ORDER «the booking on disk, then the turn», nor that a producer waits for it (主开发 r16751). These hold it, with a
+// real guard and a placed landing: test-spend-ledger-slots, test-spend-ledger-producers, test-spend-held-lift §13, test-pool-fallback-press, test-bound-move-goes-on ⑯, test-pool-auto-members
+landAtOnce();
 {
   // A patched copy of the REAL ladder, as a SIBLING of the original (its
   // relative requires — ../backend-caps.js, ./wrapper-files.js — resolve only

@@ -39,7 +39,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { scratch } from './scratch.mjs';
+import { scratch, landedIn } from './scratch.mjs';
 import { unasked } from './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already (`first: true` in §8: one nobody asked)
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -1051,6 +1051,7 @@ if (!probe) {
       const SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
       const landed = await SW.whenDurable([ACF, ARF], { timeoutMs: 10000 });
       const why = landed ? null : (SW.whyNotDurable(ACF) || SW.whyNotDurable(ARF) || { why: 'not landed in 10 s' });
+      landedIn(dataDir);   // B-574d: the link's line in the slot ledger is queued too (src/slot-transitions.js), and makes its folder anew when it lands
       try { am.close(); } catch { }
       SW.forget(ACF); SW.forget(ARF);
       fs.rmSync(gateRoot, { recursive: true, force: true });
@@ -1093,6 +1094,7 @@ if (!probe) {
     const was = gateWorld();
     if (!was) ok('§4i′ SKIP — pools unsupported on this platform', true);
     else {
+      landedIn(was.dataDir);   // B-574d: the link's queued line first — landing after the remove it would make the folder anew, and the late write would land into that
       was.am.updatePool(was.P, { hot: false });   // the late write: accounts.json owed by the writer's thread
       const owedAtEnd = SW.whyNotDurable(was.ACF) === null && SW.owed(was.ACF) !== null;
       try { was.ar.stop(); } catch { }
@@ -1101,11 +1103,11 @@ if (!probe) {
       const whyWas = SW.whyNotDurable(was.ACF);
       try { was.am.close(); } catch { }
       SW.forget(was.ACF);   // the owed write let go (its folder is gone): no retry outlives the leg
-      ok('§4i′ RED FORMED AT WILL (主开发 r13537): a save handed to the writer\'s thread right before the world\'s end, the end as it was (a remove at once) — the write was owed at the remove and never lands into the folder that went', owedAtEnd === true && landedWas === false, { owedAtEnd, landedWas, why: whyWas });
+      ok('§4i′ RED FORMED AT WILL (主开发 r13537): a save handed to the writer\'s thread right before the world\'s end, the end as it was (a remove at once) — the write was owed at the remove and never lands into the folder that went', owedAtEnd === true && landedWas === false, JSON.stringify({ owedAtEnd, landedWas, why: whyWas }));
       const now = gateWorld();
       now.am.updatePool(now.P, { hot: false });   // the same late write
       const ended = await now.end();
-      ok('§4i′ THE SAME LATE WRITE, the end as it is: it LANDED before the folder went, the folder gone whole, nothing owed after', ended.landed === true && !fs.existsSync(now.root) && SW.whyNotDurable(now.ACF) === null, { ended, rootLeft: fs.existsSync(now.root) });
+      ok('§4i′ THE SAME LATE WRITE, the end as it is: it LANDED before the folder went, the folder gone whole, nothing owed after', ended.landed === true && !fs.existsSync(now.root) && SW.whyNotDurable(now.ACF) === null, JSON.stringify({ ended, rootLeft: fs.existsSync(now.root) }));
     }
   }
   const g = await fire();

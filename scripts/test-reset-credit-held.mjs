@@ -793,7 +793,10 @@ ok(free19(x19v), 'RED CONTROL (the verb of a press that reads nothing first is n
 const x19d = await goRun(MUT.load(ENG, anchored(ESRC, '  t.goAt = Date.now();\n  if (persistResetCreditTries()) return true;\n', '  t.goAt = Date.now();\n  return true;\n', 'the go in memory only'), 'rct-19-disk'), 'go');
 ok(x19d.diskAtGo === false, 'RED CONTROL (the go in memory only): the wrapper is told to send while the disk says it never was — red', x19d);
 
-landAtOnce();   // B-574d: from here on minutes pass on a leg's own clock between two turns nobody typed, in one turn of the loop: no write of the spend ledger could land there
+// B-574d: from here on minutes pass on a leg's own clock between two turns nobody typed, in one turn of the loop: no write of the spend ledger could land there. SO NOTHING
+// BELOW PROVES THE ORDER «the booking on disk, then the turn» (主开发 r16751) — for the automatic rung and the press that is test-spend-ledger-producers ② and test-spend-ledger-slots;
+// for the other producers test-spend-held-lift §13, test-pool-fallback-press, test-bound-move-goes-on ⑯, test-pool-auto-members
+landAtOnce();
 console.log('⑳ (r15736 (1)) THE AUTOMATIC RUNG in a pool, its carrier silent: one account\'s credit is held, no conversation is');
 const poolRun = async (engine, { late = false, keyed = true } = {}) => {
   const arms = [], w = world({ engine, session: true, mode: 'auto', warm: true, pool: true, arms, keyed }), H = inHand(), out = {};

@@ -1109,7 +1109,7 @@ console.log('— §4 the move there (unit F2): every member out, the switch, the
   ok(prPl2.queued === 0 && prPl2.already === 6 && wPl.restarts().length === 6,
     '(r3886 (F)) PRESSED TWICE LANDS ONCE: the second press queues nothing and says the six already on their way (never «queued» again); six restarts in all, not twelve', { second: prPl2, restarts: wPl.restarts().length });
   { // RED (loaded, run): an engine copy whose press counts a conversation already on its way as queued again
-    const wTw2 = world({ engM: M.load('src/server/usage-pool-engine.js', anchored(ENG, "queueFallbackMove(poolId, sid, to, 'person', now); if (was) already++; else n++;", "queueFallbackMove(poolId, sid, to, 'person', now); n++;", 'pressed twice counted twice'), 'eng-press-twice') });
+    const wTw2 = world({ engM: M.load('src/server/usage-pool-engine.js', anchored(ENG, 'sids.length === 1, now }); if (was) already++; else n++;', 'sids.length === 1, now }); n++;', 'pressed twice counted twice'), 'eng-press-twice') });
     wTw2.client(); heal(wTw2); for (let i = 0; i < 3; i++) onFbRec(wTw2, 'tw' + i, { fromModel: 'sonnet' });
     await wTw2.pass();
     wTw2.eng.fallbackMoveBack(wTw2.P); const again = wTw2.eng.fallbackMoveBack(wTw2.P);

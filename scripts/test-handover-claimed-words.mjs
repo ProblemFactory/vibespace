@@ -26,7 +26,8 @@
 //     and what an answer holds is left to it there too, and come back for: the automatic one, a look for what was left, a look for a job's
 //     notice (also when that notice has gone by the lift), a start that answered after its bound (that answer lost, or confirmed before the
 //     lift; or a turn's end hands the word over at that very lift, or fails to). TWO LIFTS IN A ROW with the same words left: each look asks
-//     the gate as any other, and one lost answer gives ONE post, never one a lift. REDS: each half cut
+//     the gate as any other, and one lost answer gives ONE post, never one a lift. A look held beside a notice the agent handed
+//     back leaves that notice's own quiet standing, and a late start whose message is taken back in that wait hands nothing over (主开发 r16751). REDS: each half cut
 // Run: node scripts/test-handover-claimed-words.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -588,6 +589,35 @@ await run('⑧ a look for a job\'s notice, beside a word an answer holds', async
   ok(x.first === '1/0' && x.held === 1 && x.posts === 2 && x.units === 'stash-reachable,stash-reachable,stash-reachable' && x.left === 0, 'the notice goes at the lift, alone; the word beside it is come back for once its answer is lost — each posted once', x);
   ok(gone.first === '0/0' && gone.held === 1 && gone.posts === 1 && gone.units === 'stash-reachable,stash-reachable' && gone.left === 0, 'the notice gone by the lift: the word it had passed by is looked for all the same, handed once', gone);
   ok(red.posts === 0 && red.left === 1, 'RED CONTROL (a held look forgets what it passed by): the word waits for a prompt nobody types', red);
+});
+await run('⑧ a look held beside a notice the agent handed back (主开发 r16751)', async () => {
+  const go = (S) => over('heldback', S, async (H, minutes, form) => {
+    const s = H.goLive(); STORES.message.put(H, 'WORD-LEFT'); await H.answer(); STORES.notice.put(H, 'WORD-BACK', OWED); H.strip(); await H.looks();
+    form(H.posts.length === 1 && times(H.posts, 'WORD-BACK') === 1 && times(H.posts, 'WORD-LEFT') === 0, 'the notice is posted, the word an answer holds passed by');
+    form(H.view.restoreHandedOver(CID, H.posts[0], { kind: 'notification' }) === 1, 'the agent hands the frame back, and its notice waits again');
+    lost(s); H.gate.unjudged = true; await minutes(1);
+    form(H.units.join() === 'stash-reachable,stash-reachable' && H.posts.length === 1 && H.later.length === 0, `the look for the word left is refused by a gate that cannot judge (${H.units.join()}, ${H.later.length})`);
+    H.deliver.drainStash(CID); form(STORES.message.all(H).length === 0 && STORES.notice.all(H).length === 1, 'that word leaves by another road before the lift');
+    await lift(H); await minutes(3); const back = H.posts.length, asked = H.units.length; STORES.notice.put(H, 'WORD-NEW', { ...OWED, ts: Date.now() + 1000 }); H.strip(); await H.looks();
+    return { back, asked, fresh: times(H.posts, 'WORD-NEW'), left: STORES.notice.all(H).length };
+  });
+  const x = await go(SH), red = await go(copyOf(SP, [['if (q.before) wakeQuiet.set(c, q.before); else wakeQuiet.delete(c);', 'wakeQuiet.delete(c);']], 'the lift forgets that it was handed back'));
+  ok(x.back === 1 && x.asked === 2 && x.fresh === 1 && x.left === 0, 'the hold keeps the quiet it came upon: the notice handed back is not posted again at the lift, nothing is asked for it; a newer notice goes all the same', x);
+  ok(red.back === 2, 'RED CONTROL (the lift forgets that it was handed back): the same notice is posted once more, billed', red);
+});
+await run('⑧ a late start whose message is taken back in that wait (主开发 r16751)', async () => {
+  const go = (W) => over('lateback', SH, async (H, minutes, form) => {
+    let open; const slow = new Promise((r) => { open = r; }); H.goLive(); H.ends(); STORES.message.put(H, 'WORD-OTHER'); H.atReopen = () => slow; H.gate.unjudged = true;
+    H.deliver.parkEndedWake(CID, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · nightly', meta: { jobId: 'jb-nightly', jobName: 'nightly' } });
+    const p = H.advance(3 * MIN); await until(() => H.wakes.length === 1, 'the line gave that start up at its bound'); open(); await p;
+    await until(() => H.units.length === 1, 'the late start\'s hand-over is asked for'); await H.quiet();
+    form(H.posts.length === 0 && H.deliver.withdrawOwed(CID, 'jobs', () => 'end') === 1, 'it is refused by a gate that cannot judge, and its message is taken back while it waits');
+    await lift(H); await until(() => H.logs.some((l) => l.includes('its sender had taken the message back') || l.includes('after the line\'s bound, and then: delivered')), 'the late start has ended'); await H.quiet();
+    return { posts: H.posts.length, units: H.units.join(), window: H.windowLines.length, left: STORES.message.all(H).length };
+  }, { W, bound: 40 });
+  const x = await go(DWO), red = await go(copyOf(WP, [['      if (entry.withdrawn) return takenBack;', '      ']], 'the late start does not look again'));
+  ok(x.posts === 0 && x.units === 'job-notification' && x.window === 0 && x.left === 1, 'taken back while the late start waits for the lift: no frame, nothing asked again, no word on its window of a delivery; what else waits rides the next prompt, as where it is taken back before the first ask', x);
+  ok(red.posts === 1 && red.units === 'job-notification,job-notification', 'RED CONTROL (it does not look again): a turn is booked for a message that was taken back', red);
 });
 await run('⑧ a start that answered after its bound', async () => {
   const go = ({ S = SH, W = DWO, meanwhile = 'told' } = {}) => over('heldlate', S, async (H, minutes, form) => {

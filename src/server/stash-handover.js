@@ -316,7 +316,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   const wakeMisses = new Map();   // cid → { n, at }: such looks so far, for the owed notices up to `at` (a newer one is counted from its own first look)
   const wakeChains = new Map();   // cid → { step, at, left }: the conversation's next check is scheduled, and when (no words; `left`: for words left to an answer alone)
   const wakeBusy = new Set();     // cid: its check is running
-  const wakeQuiet = new Map();    // cid → { why: 'away' | 'refused' | 'handed' | 'held', at, held? }: its chain ended; `at` = the newest owed notice it saw; `held` = the hold whose lift checks it again (quietUntilLift)
+  const wakeQuiet = new Map();    // cid → { why: 'away' | 'refused' | 'handed' | 'held', at, held?, before? }: its chain ended; `at` = the newest owed notice it saw; `held` = the hold whose lift checks it again, `before` = the quiet that hold came upon (quietUntilLift)
   // THE WAKE'S SESSION BY THE LADDER'S PREDICATE (主开发's round wdtmcza5y, the must): a PENDING FORK carries its parent's id —
   // never the parent's window (addressableId: «never a pending fork»); its payload arms nothing, its window is never checked
   // nor handed over (else a fork kept a stopped parent's chain stepping out to every 10 minutes for as long as it stayed pending)
@@ -393,12 +393,17 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   // is held, and a look that came between its lift and its hand-over took the words, and the wake was told «failed» over words this chain posted.
   // A wake SET ASIDE by its producer or over kept entries alone (`waitsHeld`) hands nothing over for now: what else is owed there is this chain's
   const parkOwns = (cid) => { const d = getDeliver(); try { return !!(d && typeof d.endedEntries === 'function' && d.endedEntries(cid).some((e) => e && e.resumedAs && !e.waitsHeld)); } catch { return false; } };
-  function quietUntilLift(cid, why) { quiet(cid, 'held'); wakeQuiet.get(cid).held = String(why); waitForLift(why); }
+  /** …and the quiet it comes upon stands again at the lift (主开发 r16751): a notice the agent handed back, or one refused by name, is covered by that one,
+   *  and a look held for OTHER words must not have it posted once more */
+  function quietUntilLift(cid, why) {
+    const q = wakeQuiet.get(cid), before = !q || quietAt(cid) < 0 ? null : q.held ? q.before : q;
+    quiet(cid, 'held'); Object.assign(wakeQuiet.get(cid), { held: String(why), before }); waitForLift(why);
+  }
   function waitForLift(why) {
     if (closed) return;   // the stop took the listener down: the next start's own roads ask what it left
     const SG = require('./spend-guard.js');
     if (!offGateLift) offGateLift = SG.onGateFree(({ whys = [] } = {}) => {
-      for (const [c, q] of [...wakeQuiet]) if (q.held && whys.includes(q.held)) { wakeQuiet.delete(c); if (mayArm(c)) armWake(c, 0, 0); else if (leftOf(c).length) armWake(c, 0, 0, true); }   // a look for words left to an answer alone is owed to the lift too (nothing else is owed a wake there)
+      for (const [c, q] of [...wakeQuiet]) if (q.held && whys.includes(q.held)) { if (q.before) wakeQuiet.set(c, q.before); else wakeQuiet.delete(c); if (mayArm(c)) armWake(c, 0, 0); else if (leftOf(c).length) armWake(c, 0, 0, true); }   // a look for words left to an answer alone is owed to the lift too (nothing else is owed a wake there)
       for (const [c, q] of [...armedHeld]) if (whys.includes(q.held)) { armedHeld.delete(c); runArmed(c, q.why, true).catch((e) => log.warn?.(`[stash] ${c}: the armed hand-over asked at the lift failed — ${(e && (e.code || e.name)) || 'error'}`)); }
       if (!armedHeld.size && ![...wakeQuiet.values()].some((q) => q.held)) stopLiftWait();
     });

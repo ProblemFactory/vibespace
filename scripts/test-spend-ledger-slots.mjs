@@ -627,20 +627,25 @@ console.log('§12 the asks do no file work on the hub\'s loop; a guard made agai
 
 console.log('§13 through the writer\'s own THREAD: the folder\'s sync and the keeper ride the job to it');
 {
-  const scene = async (Writer = SW) => {
+  /** `all`: the store asks the third option too (`flushed: false`, its appended lines not synced one by one), and appends a line between its two whole writes */
+  const scene = async (Writer = SW, all = false) => {
     const d = newDir('thread'), seen = path.join(d, 'folder-syncs'), lock = path.join(d, LOCK), file = path.join(d, LEDGER);
-    const watched = MUT.write(THREAD, anchored(text(THREAD), "const FS = require('fs');", `const FS = Object.assign(Object.create(require('fs')), { fsyncSync(fd) { const f = require('fs'); if (f.fstatSync(fd).isDirectory()) f.appendFileSync(${J(seen)}, 's'); return f.fsyncSync(fd); } });`, 'the folder syncs told'), 'watched' + dirs);
+    const watched = MUT.write(THREAD, anchored(text(THREAD), "const FS = require('fs');", `const FS = Object.assign(Object.create(require('fs')), { fsyncSync(fd) { const f = require('fs'); f.appendFileSync(${J(seen)}, f.fstatSync(fd).isDirectory() ? 's' : 'f'); return f.fsyncSync(fd); } });`, 'the syncs told'), 'watched' + dirs), told = (c) => { try { return fs.readFileSync(seen, 'utf8').split(c).length - 1; } catch { return 0; } };
     const W = Writer.create({ log: quiet, workerPath: watched }), keeper = { lock, token: 'mine', take: 1 };
     // its bound is a named answer, and keeps the loop up while the thread works (the writer's timers and its thread are unref'd: an empty loop ends the run with exit 13)
-    const write = (bytes) => new Promise((done) => { const bound = setTimeout(() => done('no answer within 10 s'), 10_000); W.dirty(file, { name: 'spend-budget.write', produce: () => bytes, debounceMs: 0, urgent: true, memory: true, syncDir: true, keeper, onWritten: (good, err) => { clearTimeout(bound); done(good ? 'written' : (err && err.code) || 'error'); } }); });
-    fs.writeFileSync(lock, J({ token: 'mine', take: 1 })); const first = await write('{"n":1}'), syncs = (() => { try { return fs.readFileSync(seen, 'utf8').length; } catch { return 0; } })();
+    const write = (bytes) => new Promise((done) => { const bound = setTimeout(() => done('no answer within 10 s'), 10_000); W.dirty(file, { name: 'spend-budget.write', produce: () => bytes, debounceMs: 0, urgent: true, memory: true, ...(all ? { flushed: false } : {}), syncDir: true, keeper, onWritten: (good, err) => { clearTimeout(bound); done(good ? 'written' : (err && err.code) || 'error'); } }); });
+    fs.writeFileSync(lock, J({ token: 'mine', take: 1 })); const first = await write('{"n":1}'), syncs = told('s'), whole = told('f'), line = all ? await write({ append: '\n{"n":"a line"}' }) : null, lines = told('f') - whole;
     fs.writeFileSync(lock, J({ token: 'not-ours', take: 1 })); const second = await write('{"n":2}');
-    return { first, syncs, second, stands: fs.readFileSync(file, 'utf8') };
+    return { first, syncs, whole, line, lines, second, stands: fs.readFileSync(file, 'utf8') };
   };
   const a = await scene(), r = await scene(MUT.load(WRITER, anchored(text(WRITER), 'rewrite: p.rewrite || null, ...p.asks, folder', 'rewrite: p.rewrite || null, folder', 'a job that asks nothing'), 'asks-nothing'));
   ok(!!(a.first === 'written' && a.syncs >= 1), 'the thread syncs the folder after its rename', J(a));
   ok(!!(a.second === 'ENOTKEEPER' && a.stands === '{"n":1}'), 'the thread reads the lock: a file kept by another is not written over', J(a));
   ok(!!(r.first === 'written' && r.syncs === 0 && r.second === 'written' && r.stands === '{"n":2}'), 'RED CONTROL: a job that carries neither ⇒ no sync, and the write lands over the keeper\'s file', J(r));
+  // (主开发 r16751) ONE STORE THAT ASKS ALL THREE: no store does today (the channels' audit asks the first, the spend ledger the other two) — each keeps its own meaning
+  const three = await scene(SW, true), rf = await scene(MUT.load(WRITER, anchored(text(WRITER), '    if (p.append && s.flushed === false) msg.flushed = false;\n', '', 'an append that forgets what its store asked'), 'asks-no-flushed'), true);
+  ok(!!(three.first === 'written' && three.whole >= 1 && three.syncs >= 1 && three.line === 'written' && three.lines === 0 && three.second === 'ENOTKEEPER' && three.stands === '{"n":1}\n{"n":"a line"}'), 'one store that asks for its lines unsynced, its folder synced and its keeper read: its whole write is synced, and its folder; its line lands unsynced; a file kept by another is not written over', J(three));
+  ok(!!(rf.line === 'written' && rf.lines >= 1 && rf.syncs >= 1 && rf.second === 'ENOTKEEPER'), 'RED CONTROL: the first of the three lost on its way to the thread ⇒ each line is synced, the other two hold', J(rf));
 }
 
 console.log('§14 a START books nothing (主开发 r16329): what stands booked when a hub ends is spent for the hour and the day, on every account and the instance');

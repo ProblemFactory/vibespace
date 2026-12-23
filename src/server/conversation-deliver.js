@@ -1952,7 +1952,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // B-574d: a wake refused at its hand-over's own door waits for the lift ASIDE, its own session on it: a turn that ends on that session
     // meanwhile is another hand's all the same (otherHandOf) — the mark leaves now, and the lift finds a conversation that runs again
     if (why === 'turn-end') { const used = (retry[cid] || []).filter((x) => isEnded(x) && !x.inflight && x.waitsLift && x.resumedAs); if (used.length) { for (const x of used) delete x.resumedAs; log(`[deliver] ${cid}: ${otherHandOf(cid, {}, why)} while that wake waited for the spend gate — the words ride that hand's turns`); handRetry(); } }
-    const ends =(retry[cid] || []).filter((x) => isEnded(x) && !x.inflight && !x.ho && !x.waitsReadopt && !aside(x));   // a wake that waits for the re-adoption runs at its settle (readoptSettled); a held one (B-f276 1a) at the lift
+    const ends = (retry[cid] || []).filter((x) => isEnded(x) && !x.inflight && !x.ho && !x.waitsReadopt && !aside(x));   // a wake that waits for the re-adoption runs at its settle (readoptSettled); a held one (B-f276 1a) at the lift
     const waiting = (retry[cid] || []).filter((x) => isEnded(x) && !x.inflight && !x.ho && x.waitsReadopt && !aside(x));   // …unless it runs again first (a person resumed it): then that is its answer too
     if (!ends.length && !waiting.length) return;
     if (hostsHeld() && !localSessionFor(cid) && ownerHostOf(cid)) { for (const e of [...ends, ...waiting]) e.nextAt = clock.now() + 30e3; handRetry(); scheduleRetry(); return; }   // B-95fc U1: a held list ENDS NOTHING (bl-jobs: never «running» with nobody to carry it) — asked again after the read
