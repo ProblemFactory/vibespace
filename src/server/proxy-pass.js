@@ -309,6 +309,16 @@ function failureSayer({ log = console, now = Date.now, windowMs = FAILURE_SAY_WI
     return true;
   };
 }
+/** AN ANSWER THAT HAS BEGUN IS CUT: its connection ends without the answer's own end. Over HTTP/1.1 the missing end says «broken». To a browser of
+ *  HTTP/1.0 (a front that asks the hub so among them) an answer with neither a length nor chunks ends where its connection does: an
+ *  ordinary close would hand a page or a download that broke in the middle on as a WHOLE one, so there the connection is RESET. Two are closed
+ *  without a reset: one over TLS, where Node has none (it closes without TLS's own last word: its reader can tell, if it looks), and one whose own
+ *  end is on its way out already (its browser ended its side): asked for a reset then, Node neither resets nor closes it */
+function cutOff(res) {
+  const s = res.socket;
+  try { if (res.req.httpVersionMinor === 0 && s && !(s.writableEnded && !s.writableLength)) { s.resetAndDestroy(); return; } } catch { /* TLS */ }
+  try { res.destroy(); } catch { /* gone */ }
+}
 /** the plain reply: its status, its words and the error's CODE when it is one (capitals, digits, «_») — nothing else of the error */
 /** r12346 S6: a hub whose own road reaches the web through its ENVIRONMENT's proxy (Node's proxyEnv on the global agent) — the sealed
  *  road never uses it (it would resolve the target past the connection's judge): a sealed page's network failure says so */
@@ -316,10 +326,10 @@ const ENV_PROXY_WORDS = Object.freeze({ en: 'VibeSpace reaches the web through a
 const envProxyOn = () => !!((http.globalAgent.options || {}).proxyEnv || (https.globalAgent.options || {}).proxyEnv);
 function failureReply(res, err, lang = 'en', say = null, note = '') {
   if (say) { try { say(err); } catch { /* the reply first */ } }
-  if (res.headersSent) { try { res.destroy(); } catch { /* gone */ } return; }
+  if (res.headersSent) return void cutOff(res);
   const k = FAILURE_KINDS[failureKind(err)], code = err && /^[A-Z][A-Z0-9_]{1,31}$/.test(String(err.code || '')) ? String(err.code) : '';
   const body = `${k.words[lang] || k.words.en}${code ? ` (${code})` : ''}${note ? ` ${note}` : ''}\n`;
-  try { res.writeHead(k.status, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(body); } catch { try { res.destroy(); } catch { /* gone */ } }
+  try { res.writeHead(k.status, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(body); } catch { cutOff(res); }
 }
 
 /** A SITE NEVER ENDS THE HUB, AND NEVER LEAVES A BROWSER WAITING WITHOUT AN END (row B-9d93, 主开发 r15093 / r15108). The package runs its
@@ -372,16 +382,15 @@ function headOf(from) {
  *  reads a site's links and its Location): said here to nobody, before a site's address can be in it */
 { const emit = process.emitWarning; process.emitWarning = () => { }; try { URLL.parse('http://a:b/'); } catch { /* none */ } finally { process.emitWarning = emit; } }
 /** the end of an answer that broke after its head went out: all the browser was given is sent, then its connection closes WITHOUT the
- *  answer's own end (no closing chunk, a length not reached), which a browser reads as broken. A browser of HTTP/1.0 (a front that asks so
- *  among them) is given neither, its answer ends where the connection does: there the connection is RESET. The hub's compressor (server.js
+ *  answer's own end (no closing chunk, a length not reached), which a browser reads as broken; a browser of HTTP/1.0 is given neither: cutOff,
+ *  after the last piece is out. The hub's compressor (server.js
  *  mounts it before these doors) holds back what it has not pressed yet, so it is emptied first; it is found by the one public thing that
  *  names it: asked for the drain of an answer it presses, it answers itself and not the answer. The wait of one turn: Node keeps a turn's
  *  last chunk in the answer until the turn ends */
 function endBroken(res) {
-  const reset = (s) => { try { s.resetAndDestroy(); } catch { res.destroy(); } };   // a connection that cannot be reset (not TCP) is ended
   const close = () => setImmediate(() => {
-    const s = res.socket; if (!s || typeof s.destroySoon !== 'function') return res.destroy();
-    if (res.req.httpVersionMinor === 0) return s.write('', () => reset(s));   // after the last piece is out
+    const s = res.socket; if (!s || typeof s.destroySoon !== 'function') return cutOff(res);
+    if (res.req.httpVersionMinor === 0) return s.write('', () => cutOff(res));   // after the last piece is out
     return s.destroySoon();
   });
   const press = res.on('drain', () => { /* only to ask who answers */ });
@@ -401,7 +410,7 @@ function siteAnswer(data, { res, steps, fitting, lang, say, tell, boundMs }) {
   const fault = (word, err) => {
     if (broken) return;
     broken = true; told(say, word); if (word === 'step') told(tell, err, STEP_MET);
-    timer = setTimeout(() => { told(say, 'late'); res.destroy(); }, boundMs); if (timer.unref) timer.unref();
+    timer = setTimeout(() => { told(say, 'late'); cutOff(res); }, boundMs); if (timer.unref) timer.unref();
     if (!site.complete && !site.destroyed) site.destroy();
   };
   const refuse = (word, err) => { fault(word, err); if (!done) plain(); };
@@ -412,7 +421,7 @@ function siteAnswer(data, { res, steps, fitting, lang, say, tell, boundMs }) {
     done = true; start();
     if (broken) endBroken(res); else res.end();
   };
-  const held = (fn) => (...a) => { try { return fn(...a); } catch (err) { done = true; refuse('step', err); res.destroy(); return undefined; } };   // nothing here is thrown into Node's own loop; `done` first: no plain reply, the answer ends broken
+  const held = (fn) => (...a) => { try { return fn(...a); } catch (err) { done = true; refuse('step', err); cutOff(res); return undefined; } };   // nothing here is thrown into Node's own loop; `done` first: no plain reply, the answer ends broken
   const failed = held((s, err) => {   // a stream's error, heard once a stream
     if (done || spent.has(s)) return;
     spent.add(s); fault(s === site ? 'aborted' : faultOf(err), err);

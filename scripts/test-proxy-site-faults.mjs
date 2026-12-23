@@ -21,7 +21,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { Duplex, Readable } from 'node:stream';
+import { Duplex, Readable, Transform } from 'node:stream';
 import { anchored, deadPort, scratchDir } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { endChild } from './lib/ends-by-identity.mjs';
@@ -141,8 +141,8 @@ const ask = (h, u, { headers = {}, method = 'GET', onAnswer = null } = {}) => wi
   });
   q.on('error', (e) => resolve({ status: 0, headers: {}, bytes: Buffer.alloc(0), text: '', how: String(e.code) })); q.end();
 }), `an answer to ${u.split('/').pop()}`);
-/** a browser on a bare connection: `text` as it came, `how` it ended (null = not yet) */
-const wire = (h, words) => { const w = { text: '', how: null }, c = net.connect(h.port, '127.0.0.1', () => c.write(words)); c.setEncoding('latin1'); w.sock = c; c.on('data', (d) => { w.text += d; }); c.on('error', (e) => { w.how = w.how || String(e.code); }); c.on('end', () => { w.how = w.how || 'ended'; }); c.on('close', () => { w.how = w.how || 'closed'; }); return w; };
+/** a browser on a bare connection: `text` as it came, `how` it ended (null = not yet). `asks`: an «end» alone is not believed, see ④ HTTP/1.0. `still`: it reads nothing until its socket is resumed */
+const wire = (h, words, { asks = false, still = false } = {}) => { const w = { text: '', how: null }, c = net.connect({ port: h.port, host: '127.0.0.1', allowHalfOpen: asks }, () => c.write(words)); if (still) c.pause(); c.setEncoding('latin1'); w.sock = c; c.on('data', (d) => { w.text += d; }); c.on('error', (e) => { w.how = w.how || String(e.code); }); c.on('end', () => { if (asks && !w.how) return void c.write('x', (e) => { w.how = w.how || (e ? String(e.code) : 'ended'); c.destroy(); }); w.how = w.how || 'ended'; }); c.on('close', () => { w.how = w.how || 'closed'; }); return w; };
 const socketAsk = (h, u) => wire(h, `GET ${u} HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`);
 const nextAfter = async (h) => { const w = wire(h, upload(h.sealed('/switch', RP), 600000, 'part')); await until(() => w.text.includes('HTTP/1.1 502 ') || w.how, 'the plain reply'); w.sock.write('x'.repeat(600000 - 4) + `GET ${h.sealed('/small')} HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: ${DOC}\r\n\r\n`); return w; };   // an upload to a site that answers nothing, its rest sent once the plain reply is there (what the hub had passed on before is then never the whole of it), and the browser's next ask behind it
 const upload = (u, length, body) => `POST ${u} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\nContent-Length: ${length}\r\n\r\n${body}`;
@@ -166,7 +166,7 @@ const BARE = cutAll([   // the release's: the package as it is, in all four plac
 // five of the cures taken out of one copy, each read by a leg of its own: the compressor emptied, the reset, the upload read on, the port's warning, the end of a socket the site does not open
 const BLUNT = cutAll([
   ['  if (!press || press === res || typeof press.flush !== \'function\') return close();\n', '  return close();\n', 'the compressor emptied'],
-  ['    if (res.req.httpVersionMinor === 0) return s.write(\'\', () => reset(s));   // after the last piece is out\n', '', 'the reset'],
+  ['    if (res.req.httpVersionMinor === 0) return s.write(\'\', () => cutOff(res));   // after the last piece is out\n', '', 'the reset'],
   [' req.unpipe(asked); req.resume(); if (!ask.answer)', ' if (!ask.answer)', 'the upload read on'],
   ['try { URLL.parse(\'http://a:b/\'); } catch { /* none */ } finally', 'try { /* not said */ } finally', 'the port\'s warning'],
   ['    let over = false;\n', '    return;\n    let over = false;\n', 'the socket\'s end'],
@@ -269,10 +269,54 @@ await section('④', async () => {
   ok(upNow && upOld && stands, '④ a browser that leaves inside its upload, after the site\'s whole answer: the site\'s connection ends with it (RED, the release\'s copy: three later pages have come and gone, and it still stands)', [upNow, upOld, stands]);
   });
   // a browser of HTTP/1.0: its answer ends where the connection does, so a broken one must not end as a whole one does
-  const old10 = (h) => { const w = wire(h, `GET ${h.sealed('/abortedpage')} HTTP/1.0\r\nHost: 127.0.0.1\r\nAccept: ${DOC}\r\n\r\n`); return until(() => w.how, 'its end').then(() => [w.how, w.text.slice(0, 13), /\r\n(?:content-length|transfer-encoding):/i.test(w.text)]); };
+  // THE BROWSER'S OWN READER: where the last bytes and the reset lie there at one look, the reader of Node 22 (libuv 1.51, uv__stream_io) reports an ordinary end and never asks the system for the error;
+  // Node 24's reads again and gets it. So this browser asks the system itself (`asks`): at an «end» it writes one byte, which a connection that was reset answers with ECONNRESET
+  const old10 = (h) => { const w = wire(h, `GET ${h.sealed('/abortedpage')} HTTP/1.0\r\nHost: 127.0.0.1\r\nAccept: ${DOC}\r\n\r\n`, { asks: true }); return until(() => w.how, 'its end').then(() => [w.how, w.text.slice(0, 13), /\r\n(?:content-length|transfer-encoding):/i.test(w.text)]); };
   await section('④ a browser of HTTP/1.0', async () => {
   const [ten, tenRed] = [await old10(H), await old10(DULL)];
   ok(JSON.stringify(ten) === JSON.stringify(['ECONNRESET', 'HTTP/1.1 200 ', false]) && JSON.stringify(tenRed) === JSON.stringify(['ended', 'HTTP/1.1 200 ', false]), '④ a browser of HTTP/1.0, whose answer has neither a length nor chunks: a broken one is RESET (RED, the reset out of a copy: it ends as a whole one does)', [ten, tenRed]);
+  });
+  // …and with no luck in it: the hub's door in this process, and a browser that reads nothing until the hub's own socket has said «close». The bytes and the reset always lie there together then
+  const held10 = async (M, asks, { u = '/abortedpage', steps = [], opts = {}, begun = null, minor = 0, serve = null } = {}) => {
+    let over = false; const door = serve || M.answered(require('unblocker'), { prefix: '/proxy/', responseMiddleware: steps }, { say() { }, tell() { }, ...opts }), s = http.createServer((q, r) => door(q, r, () => r.destroy())); s.on('connection', (c) => c.on('close', () => { over = true; }));
+    await new Promise((r) => s.listen(0, '127.0.0.1', r)); const w = wire({ port: s.address().port }, `GET ${H.own(u)} HTTP/1.${minor}\r\nHost: 127.0.0.1\r\nAccept: ${DOC}\r\n\r\n`, { asks, still: true });
+    try { if (begun) await begun(); await until(() => over, 'the end of the hub\'s own socket'); const early = w.how || w.text; w.sock.resume(); await until(() => w.how, 'its end'); return [early, w.how, w.text.slice(0, 13)]; } finally { w.sock.destroy(); s.close(); }
+  };
+  await section('④ a browser of HTTP/1.0 that reads late', async () => {
+  const cut = require(copy('    if (res.req.httpVersionMinor === 0) return s.write(\'\', () => cutOff(res));   // after the last piece is out\n', '', 'the reset', 'no-reset'));
+  const now = await held10(PPM, true), red = await held10(cut, true), was = []; for (let i = 0; i < 5; i++) was.push((await held10(PPM, false))[1]);
+  ok(JSON.stringify([now, red]) === JSON.stringify([['', 'ECONNRESET', 'HTTP/1.1 200 '], ['', 'ended', 'HTTP/1.1 200 ']]), '④ …and one that reads only when it is all over: the reset is still told from an ordinary end (RED, the reset out of a copy: it ends as a whole one does)', [now, red]);
+  const [major, minor] = process.versions.uv.split('.').map(Number), skips = major === 1 && minor < 52;   // 1.51.0 has the short cut, 1.52.1 has it no more
+  ok(was.every((x) => x === (skips ? 'ended' : 'ECONNRESET')), `④ RED (the reading as it was: the «end» believed), five times over: ${was.join(', ')} — ${skips ? 'the reset is not seen' : 'this Node reads again, nothing to miss'} (node ${process.version}, libuv ${process.versions.uv})`, was);
+  });
+  // EVERY PLACE THAT CUTS AN ANSWER THAT HAS BEGUN (cutOff): the bound of a broken one whose browser takes nothing, a step that throws in the middle of it, the failure's reply after its head.
+  // To a browser of HTTP/1.0 an ordinary close there says «whole»: a cut page, a cut download
+  await section('④ an answer cut in the middle, HTTP/1.0', async () => {
+  const plainEnd = require(copy('  try { if (res.req.httpVersionMinor === 0 && s && !(s.writableEnded && !s.writableLength)) { s.resetAndDestroy(); return; } } catch { /* TLS */ }\n', '', 'the cut of an answer to HTTP/1.0', 'plain-cut'));
+  const odd = function hubStep(data) { delete data.headers['content-length']; data.stream = data.stream.pipe(new Transform({ readableObjectMode: true, transform(c, e, cb) { this.push(c); setImmediate(() => { this.push(7); cb(); }); } })); };   // its second piece is none that can be written (an answer no text step reads: this one is the last)
+  // its browser takes nothing, so the hub reads the site no more (the same count at thirty looks in a row, longer than the first knock of a connection at a full window), and hears nothing of its end either: the site's answer is broken off on the hub's own side
+  let breakOff = null; const grabs = function hubStep(data) { breakOff = () => data.remoteResponse.destroy(new Error('gone')); };
+  const stuck = async () => { let was = 0, same = 0; await until(() => { same = seen.sent && seen.sent === was ? same + 1 : 0; was = seen.sent; return same >= 30; }, 'the site held back'); breakOff(); };
+  const ways = (M, say) => [
+    ['the bound', { u: '/endless', steps: [grabs], opts: { boundMs: 40, say }, begun: stuck }],
+    ['a step that throws', { u: '/big', steps: [odd], opts: { say } }],
+    ['the failure\'s reply', { serve: (q, r) => { r.writeHead(200, { 'content-type': 'text/plain' }); r.write('half', () => M.failureReply(r, new Error('x'))); } }],
+  ];
+  const read = async (M, minor) => { const got = [], said = []; for (const [what, o] of ways(M, (w) => said.push(w))) { seen.sent = said.length = 0; const [early, how, head] = await held10(M, true, { ...o, minor }); got.push(`${what} (${said.join(', ')}): ${early || how} ${head.trim()}`); } return got; };
+  const ten = await read(PPM, 0), tenRed = await read(plainEnd, 0), eleven = await read(PPM, 1), as = (how) => JSON.stringify(['the bound (aborted, late)', 'a step that throws (step)', 'the failure\'s reply ()'].map((w) => `${w}: ${how} HTTP/1.1 200`));
+  ok(JSON.stringify(ten) === as('ECONNRESET'), '④ an answer to HTTP/1.0 cut in the middle, at the bound, by a step that throws, by the failure\'s reply: the connection is RESET, so a page or a download that broke never reads as a whole one', ten);
+  ok(JSON.stringify(tenRed) === as('ended'), '④ RED (an ordinary close, in a copy: as it was): each of the three ends as a whole answer does', tenRed);
+  ok(JSON.stringify(eleven) === as('ended'), '④ over HTTP/1.1 the connection closes as before: the missing end of the answer says it', eleven);
+  });
+  // a browser that ended its side: Node ends the hub's side too, and a cut that comes while that end is on its way out can reset nothing (libuv refuses, and Node then never closes the connection)
+  await section('④ a cut behind the connection\'s own end', async () => {
+  const behind = async (M) => {
+    let over = false; const s = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/plain' }); r.write('half', () => { r.socket.end(); process.nextTick(() => M.failureReply(r, new Error('x'))); }); }); s.on('connection', (c) => c.on('close', () => { over = true; }));
+    await new Promise((r) => s.listen(0, '127.0.0.1', r)); const w = wire({ port: s.address().port }, 'GET / HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n', { asks: true });
+    await until(() => w.how, 'its end'); for (let i = 0; i < 3; i++) await ask(H, H.sealed('/small')); s.close(); return [w.how, over];
+  };
+  const now = await behind(PPM), red = await behind(require(copy(' && !(s.writableEnded && !s.writableLength)', '', 'the end on its way out', 'always-reset')));
+  ok(JSON.stringify([now, red]) === '[["ended",true],["ended",false]]', '④ …and one whose own end is on its way out is closed (RED, asked for a reset all the same, in a copy: the hub\'s connection still stands after three later pages)', [now, red]);
   });
   // the rest of an upload that nobody reads
   await section('④ an upload nobody reads', async () => {
@@ -294,7 +338,7 @@ await section('④', async () => {
   const open = await bounded(PPM, true), before = open.got; open.site.push('two'); await turn(1); const after = open.got; open.site.complete = true; open.site.push(null); await until(() => open.got.endsWith('\r\n0\r\n\r\n'), 'its own end');
   ok(before.includes('one') && !before.includes('two') && after.includes('two') && open.said.length === 0 && !open.sock.destroyed, '④ an answer that goes well has no bound: silent for three bounds, its next piece goes through at once, its end is its own', [before, after, open.said]);
   const brk = async (M) => { const x = await bounded(M, false); const early = [...x.said]; x.site.destroy(new Error('gone')); await turn(3 * B); return [early.length, ...x.said, x.sock.destroyed]; };
-  const late = await brk(PPM), lateRed = await brk(require(copy('    timer = setTimeout(() => { told(say, \'late\'); res.destroy(); }, boundMs); if (timer.unref) timer.unref();\n', '', 'the bound', 'no-bound')));
+  const late = await brk(PPM), lateRed = await brk(require(copy('    timer = setTimeout(() => { told(say, \'late\'); cutOff(res); }, boundMs); if (timer.unref) timer.unref();\n', '', 'the bound', 'no-bound')));
   ok(JSON.stringify(late) === JSON.stringify([0, 'aborted', 'late', true]), '④ a broken answer whose browser takes nothing: its connection ends at the bound, said as late', late);
   ok(JSON.stringify(lateRed) === JSON.stringify([0, 'aborted', false]), '④ RED (no bound, in a copy): the connection still stands after three bounds', lateRed);
   });
