@@ -118,6 +118,9 @@ const CLIENT_REFUSED = /\b(?:deleted_client|invalid_client)\b/;
 // 主开发 r16005 (lane bl-storage): A SIGN-IN THAT IS OVER, in the program's own words at a start — its token no longer renewed (lib/oauthutil, both
 // versions), or refused by the vendor's service. Never a bare 401 or «expired»: a path or a certificate can hold those
 const SIGN_IN_OVER = /couldn't fetch token: invalid_grant\b|: (?:InvalidAuthenticationToken|unauthenticated): /;
+// …the last of a start's lines that says so ('' = none), as a person reads it under the row's sentence (r16059): without the program's hint, a command for a
+// settings file of its own that nobody here has
+const signInOverLine = (lines) => (lines.filter((l) => SIGN_IN_OVER.test(providerWords(l))).pop() || '').replace(/ - try refreshing with "rclone config reconnect [^"\n]*"/g, '').trim().slice(0, 1000);
 const READ_DENIED = new RegExp(String.raw`${STATUS_AT('40[13]')}|Unauthorized|unauthenticated|invalid_grant|InvalidAuthenticationToken|AccessDenied|Forbidden`, 'i');
 // r10551 (the rate refusal unit's short round): THE ROW's VERDICT AFTER THE FRESH CHECKS IS ONE PURE TABLE — from (the mountpoint lists ·
 // what the row shows: none, the sign-in words, «downloads are rejected», the busy words · the access answer · the read answer · an
@@ -2286,8 +2289,7 @@ class MountManager {
       return ok;
     }
     const id = m.id;
-    let tail = '';
-    tail = causeLines(this.tailMountLog(id, 3, { current: true })).slice(-2).join(' ');
+    const last = causeLines(this.tailMountLog(id, 3, { current: true })).slice(-2), tail = last.join(' ');
     // "not empty": something wrote into the bare directory while it started —
     // isolate the strays (the connect-time stranded move) and retry ONCE
     if (r === 'died' && /is not empty/i.test(tail) && !opts.retried) {
@@ -2297,11 +2299,14 @@ class MountManager {
     const T = this._startingT || MountManager.STARTING;
     let msg = tail || 'rclone exited before mounting', coded = null;   // B-af94 (its read): the code is recorded WITH the words, after the kill's await
     if (r === 'died' && clientRefused(this, m, providerWords(tail))) { coded = ['google_client_refused', {}]; msg = MW.wordsFor(coded[0], coded[1]); }   // r15278: never the program's «maybe token expired?» (its own log keeps it)
+    // r16005 / r16059: A REFUSED SIGN-IN, where this start's own lines name it (read before the kill): the program ends on it, its last lines saying so (box
+    // row 3819, R1), or stands still behind it for ever, no port, no mount (R3), where the line may stand further up. The row says the one thing the
+    // person can do; the program's line stays under it (`said`)
+    const said = coded ? '' : signInOverLine(r === 'died' ? last : this.tailMountLog(id, 20, { current: true }));
+    const over = said && this._oauthBacked(m) ? ['start_sign_in_over', { said }] : null;
+    if (r === 'died' && over) { coded = over; msg = MW.wordsFor(coded[0], coded[1]); }
     if (r !== 'died') {
-      // r16005: WHY it stood still, where its own log names it (this start's lines only): a refused sign-in can leave the program waiting for ever, no
-      // port, no mount (box row 3819, R3) — «made no progress … will retry» hid the one thing the person can do. Read before the kill
-      const over = this._oauthBacked(m) && SIGN_IN_OVER.test(providerWords(this.tailMountLog(id, 20, { current: true }).join('\n')));
-      coded = over ? ['start_sign_in_over', {}] : r === 'hung' ? ['start_hung', { s: Math.round(T.hungMs / 1000) }] : ['start_ceiling', { min: Math.round(T.ceilingMs / 60e3) }];
+      coded = over || (r === 'hung' ? ['start_hung', { s: Math.round(T.hungMs / 1000) }] : ['start_ceiling', { min: Math.round(T.ceilingMs / 60e3) }]);
       msg = MW.wordsFor(coded[0], coded[1]);
       console.warn(`[mounts] mount ${id}: its ${r} daemon (never mounted) — killed`);
       await this._killMountDaemon(mp);

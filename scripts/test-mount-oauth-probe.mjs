@@ -495,7 +495,8 @@ const limitedScene = async (proto) => {
   const tw = await tried(NOWAIT.prototype, SAYS);
   ok(`RED (a copy whose sweep does not wait): the storage is tried again by itself (${tw})`, tw === 1);
 
-  // 2h. 主开发 r16005: A START THE HUB ENDED ITSELF, its own log naming the refused sign-in. With a root folder id named (a storage's «Extra options»)
+  // 2h. 主开发 r16005 / r16059: A START THAT DID NOT COME UP, its own log naming the refused sign-in. Asked for its root, rclone ENDS on that refusal (row
+  // 3819's R1) and the row showed its raw line, with a hint nobody here can follow. With a root folder id named (a storage's «Extra options»)
   // rclone waits for ever behind that refusal, no port and no mount (box row 3819): the row said «made no progress … will retry» and it was tried
   // again and again. The real manager's settling over a real log file; the program's end is a stand-in
   const WORDS = require(path.join(REPO, 'src/mount-error-words.js')).WORDS, OVER = WORDS.start_sign_in_over, HUNG = require(path.join(REPO, 'src/mount-error-words.js')).wordsFor('start_hung', { s: 60 });
@@ -506,19 +507,31 @@ const limitedScene = async (proto) => {
     const n = { kills: 0, said: 0 };
     const self = { _logDir: logs, _errors: new Map(), _state: { mounts: [] }, _startingT: { hungMs: 60e3, ceilingMs: 15 * 60e3 }, tailMountLog: proto.tailMountLog, _oauthBacked: proto._oauthBacked, _sayCoded: proto._sayCoded, unblockPath: () => { }, _notify: () => { }, _killMountDaemon: async () => { n.kills++; }, _noteReconnectBackoff: () => { }, _saidKilled: () => { n.said++; } };
     const up = (await calm(() => proto._startSettled.call(self, m, '/mp', r))).v;
-    return { up, row: self._errors.get(m.id), code: proto._errorCodeOf.call(self, m.id).errorCode || '', ...n };
+    const c = proto._errorCodeOf.call(self, m.id); return { up, row: self._errors.get(m.id), code: c.errorCode || '', under: (c.errorParams && c.errorParams.said) || '', ...n };
   };
   const at = (text) => `${MARK} 2026-12-22T17:00:00Z ===\n${text}`;
   const H1 = await ended(P, OD, 'hung', at(LAST)), H2 = await ended(P, OD, 'ceiling', at(LAST + '2026/12/22 17:00:20 NOTICE: vfs cache: cleaned\n')), H3 = await ended(P, OD, 'hung', at('2026/12/22 17:00:19 ERROR : OneDrive root \'\': Could not get first deltaLink: unauthenticated: Unauthenticated\n'));
   ok(`a start the hub ended, its log naming the refused sign-in: the row says so under its code (${H1.code}), at both bounds, the program ended and its stop told as before — ${H1.row}`,
     [H1, H2, H3].every((h) => h.up === false && h.row === OVER && h.code === 'start_sign_in_over' && h.kills === 1 && h.said === 1), JSON.stringify([H1, H2, H3]));
+  const HINT = ' - try refreshing with "rclone config reconnect VS:"', ENDS = '2026/12/22 17:00:13 CRITICAL: Failed to create file system for "VS:": failed to get root: Get "https://graph.microsoft.com/v1.0/drives/standin0000000001/root": couldn\'t fetch token: invalid_grant: maybe token expired?' + HINT + '\n';   // row 3819's own line, R1
+  const D1 = await ended(P, OD, 'died', at(ENDS)), D2 = await ended(P, { id: 'gd9', type: 'drive' }, 'died', at('2026/12/22 17:00:12 NOTICE: a line of another kind\n' + DEAD));
+  ok(`a start that ENDED BY ITSELF on that refusal says the same under the same code, nothing left to end (${D1.code}) — ${D1.row}`, [D1, D2].every((d) => d.up === false && d.row === OVER && d.code === 'start_sign_in_over' && d.kills === 0 && d.said === 0), JSON.stringify([D1, D2]));
+  ok(`under it, for all of them, the program's own line whole but for the hint nobody here can follow — ${D1.under}`, D1.under === ENDS.replace(HINT, '').trim() && H1.under === LAST.replace(HINT, '').trim() && H2.under === H1.under && D2.under === DEAD.replace(HINT, '').trim() && /: unauthenticated: Unauthenticated$/.test(H3.under) && ![D1, D2, H1, H2, H3].some((x) => /rclone config/.test(x.under)));
+  const OTHER = '2026/12/22 17:00:14 CRITICAL: Fatal error: failed to mount FUSE fs: fusermount: exit status 1', E1 = await ended(P, OD, 'died', at(`${ENDS}2026/12/22 17:00:14 NOTICE: one more line\n${OTHER}\n`)), E2 = await ended(P, { id: 'wd9', type: 'webdav' }, 'died', at(ENDS));
+  ok('a start that ended on something else says that, whatever its log held before, and a storage with no sign-in page keeps the program\'s own words, nothing drawn under either', E1.row.endsWith(OTHER) && E1.code === '' && E1.under === '' && E2.row === ENDS.trim() && E2.code === '' && E2.under === '', JSON.stringify([E1, E2]));
   const K = [await ended(P, OD, 'hung', at('2026/12/22 17:00:19 NOTICE: still reading the cache\n')), await ended(P, OD, 'hung', `${LAST}${at('2026/12/22 17:01:19 NOTICE: started again\n')}`), await ended(P, { id: 'wd9', type: 'webdav' }, 'hung', at(LAST)),
     await ended(P, OD, 'hung', at('2026/12/22 17:00:19 ERROR : couldn\'t fetch token: invalid_grant: a file: Failed to copy: connection reset\n')), await ended(P, OD, 'hung', at('2026/12/22 17:00:19 ERROR : OneDrive root \'\': Get "…": couldn\'t fetch token: connection refused\n'))];
-  ok('anything else keeps the words it had: a log that names no refusal, a refusal of an EARLIER start, a storage with no sign-in page, a file so named, a token that could not be fetched for the network\'s sake', K.every((k) => k.row === HUNG && k.code === 'start_hung'), JSON.stringify(K.map((k) => k.row)));
+  ok('anything else keeps the words it had: a log that names no refusal, a refusal of an EARLIER start, a storage with no sign-in page, a file so named, a token that could not be fetched for the network\'s sake', K.every((k) => k.row === HUNG && k.code === 'start_hung' && k.under === ''), JSON.stringify(K.map((k) => k.row)));
   ok('it waits for the person: no reconnect by itself, a parked storage\'s tries end on it, and the row draws its Re-authorize button (the page\'s own rule)', await tried(P, OVER) === 0 && stops(P, OVER) === true && !!rule && new RegExp(rule[1], 'i').test(OVER) && await tried(P, HUNG) === 1);
-  const NOWHY = require(MCG.write('src/mounts.js', anchored(src, "coded = over ? ['start_sign_in_over', {}] : r === 'hung'", "coded = r === 'hung'", 'why it stood still'), 'no-start-why')).MountManager;
-  const RW = await ended(NOWHY.prototype, OD, 'hung', at(LAST));
-  ok(`RED (a copy that does not read why): the row says only that it made no progress, and it is tried again — ${RW.row}`, RW.row === HUNG && await tried(NOWHY.prototype, RW.row) === 1);
+  // THE PAGE's own fold, run from its text over a stand-in of the elements it makes; that the row draws it right under the sentence, and in a browser: test-mount-park-chrome ⑥d
+  const page = read('src/lib/sidebar-mounts.js'), cut = page.slice(page.indexOf('export function detailsFold('), page.indexOf('\n}\n', page.indexOf('export function detailsFold(')) + 2).replace('export ', '');
+  const el = (tag) => ({ tag, className: '', textContent: '', kids: [], append(...k) { this.kids.push(...k); } });
+  const fold = new Function('document', 'tr', `${cut}; return detailsFold;`)({ createElement: el }, (s) => s)(D1.under);
+  ok('the page folds that line under the sentence, as the machines\' failure lines are (one door for both), and draws nothing where none came', fold.tag === 'details' && fold.className === 'mounts-errline-details' && fold.kids.map((k) => `${k.tag}:${k.textContent}`).join('|') === `summary:Details|pre:${D1.under}`
+    && /row\.appendChild\(err\);\n[^\n]*\n\s*const said = m\.errorParams && m\.errorParams\.said,[^\n]*\n\s*if \(said\) \{ const fold = detailsFold\(said\);[^\n]*row\.appendChild\(fold\); \}/.test(page) && (page.match(/detailsFold\(/g) || []).length === 3);
+  const NOWHY = require(MCG.write('src/mounts.js', anchored(src, 'const over = said && this._oauthBacked(m) ?', 'const over = false ?', 'why it did not come up'), 'no-start-why')).MountManager;
+  const RW = await ended(NOWHY.prototype, OD, 'hung', at(LAST)), RD = await ended(NOWHY.prototype, OD, 'died', at(ENDS));
+  ok(`RED (a copy that does not read why): the row says only that it made no progress, and it is tried again (${RW.row}); one that ended shows the raw line with its hint`, RW.row === HUNG && await tried(NOWHY.prototype, RW.row) === 1 && RD.row.includes(HINT) && RD.code === '');
 }
 
 // ── 2b. the 2.368.8 refinement: listing fine ≠ reads fine ──

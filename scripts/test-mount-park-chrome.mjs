@@ -21,6 +21,8 @@
 //   ⑥c a HUNG ROOT CHECK's rows (主开发 r9711 / r9714 / r9718): «unanswered» (its minutes) and its «next check» form in the reader's
 //      language, drawn like «limited», each offering the control its words name first (Disconnect) WITH the bare folder's caution; the
 //      teardown's own words (its cause and minutes, M7) on a row not connected, which offers the second control (Connect)
+//   ⑥d a START THAT ENDED ON A REFUSED SIGN-IN (主开发 r16059): the one sentence in the reader's language, its Re-authorize button, and under it
+//      «Details» with the program's own line, drawn whole inside the row when opened, still open after the list is drawn again (the same PLANT's form)
 // NOT FORMED HERE: ⑤ the row after the mount is back — the sweep's alive verdict on a MOUNTED storage, and no mount of any kind runs on
 // the kit; test-mount-park-tries (c) and (M3) prove it on the real manager.
 // Run: node scripts/test-mount-park-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
@@ -121,12 +123,15 @@ const WORDS = {
   en: { job: 'which is not connected right now', parked: 'trying again by itself at', foryou: 'tries again by itself at', door: 'is reconnecting by itself', head: 'Couldn’t connect:', limited: 'slowing down or refusing its requests', show: 'Show in Remote' },
   zh: { job: '而它现在没有连接', parked: '自动重试', foryou: '自动重试', door: '正在自动重新连接', head: '连接失败:', limited: '放慢或拒绝它的请求', show: '' },
 };
+// ⑥d: what the hub sends for a start that ended on a refused sign-in — its sentence, and the program's own line (box row 3819's, R1, the hint cut)
+const OVER_ROW = { words: require(path.join(repo, 'src/mount-error-words.js')).WORDS.start_sign_in_over, said: '2026/12/22 17:00:13 CRITICAL: Failed to create file system for "VS:": failed to get root: Get "https://graph.microsoft.com/v1.0/drives/standin0000000001/root": couldn\'t fetch token: invalid_grant: maybe token expired?' };
 // «limited» (⑥): a PLANT in the page's own answer — rclone available, ONE connected row coded liveness_limited and a control row not connected
 const LIMITED_PLANT = `(() => { const F = window.fetch; window.fetch = async function (input, init) { const r = await F.apply(this, arguments); try {
   const u = new URL(typeof input === 'string' ? input : input.url, location.href), m = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-  if (m !== 'GET' || u.pathname !== '/api/mounts' || !r.ok || !(window.__vsLimitedPlant || window.__vsPacedPlant || window.__vsRootPlant)) return r;
+  if (m !== 'GET' || u.pathname !== '/api/mounts' || !r.ok || !(window.__vsLimitedPlant || window.__vsPacedPlant || window.__vsRootPlant || window.__vsOverPlant)) return r;
   const j = await r.clone().json(); j.rcloneAvailable = true;
-  j.mounts = window.__vsRootPlant ? [{ id: 'vs-unans', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage not answering', errorCode: 'liveness_unanswered', errorParams: { min: 16 }, probe: { verdict: 'unanswered', strikes: 0 } },
+  j.mounts = window.__vsOverPlant ? [{ id: 'vs-over', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: false, error: ${JSON.stringify(OVER_ROW.words)}, errorCode: 'start_sign_in_over', errorParams: { said: ${JSON.stringify(OVER_ROW.said)} } }]
+    : window.__vsRootPlant ? [{ id: 'vs-unans', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage not answering', errorCode: 'liveness_unanswered', errorParams: { min: 16 }, probe: { verdict: 'unanswered', strikes: 0 } },
     { id: 'vs-next', name: 'Work drive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage not answering', errorCode: 'liveness_unansweredNext', errorParams: {}, probe: { verdict: 'dead', strikes: 1 } },
     { id: 'vs-ctl', name: 'Drive', type: 'drive', desired: 'mounted', mounted: false, error: 'storage stopped answering', errorCode: 'liveness_waitedOut', errorParams: { min: 16 } }] : [window.__vsPacedPlant ? { id: 'vs-pace', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage slow because its requests to the provider are paced', errorCode: 'liveness_paced', errorParams: { r: 2, m: 41 }, probe: { verdict: 'paced', strikes: 0 } }
     : { id: 'vs-lim', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage waiting on its provider', errorCode: 'liveness_limited', errorParams: {}, probe: { verdict: 'limited', strikes: 0 } },
@@ -277,6 +282,32 @@ try {
       ok(!!dis && !!con && un.includes(dis) && un.includes(con) && un.includes(CAUTION[lang]) && Array.isArray(ctl.un) && ctl.un.includes(dis) && Array.isArray(ctl.nx) && ctl.nx.includes(dis) && Array.isArray(ctl.off) && ctl.off.includes(con),
         `⑥c ${tag}: «unanswered» names the row's own controls with the bare folder's caution — its row offers «${dis}» (${JSON.stringify(ctl.un)}), the row not connected «${con}» (${JSON.stringify(ctl.off)})`, ctl);
       ok(typeof gone === 'string' && gone.includes(wantD), `⑥c ${tag}: the teardown's row names its cause and minutes — «${(gone || '').slice(0, 110)}»`);
+    }
+  }
+  // ⑥d 主开发 r16059: a start that ended on a refused sign-in — the sentence, its button, and the program's own line in «Details» under them
+  console.log('⑥d r16059: a start that ended on a refused sign-in — its sentence, Re-authorize, the program\'s own line under them');
+  const SAY = { en: OVER_ROW.words, zh: label('src/lib/i18n-zh.js', OVER_ROW.words), ja: label('src/lib/i18n-ja.js', OVER_ROW.words) };
+  const foldNow = () => evalJs(`(() => { const r = [...document.querySelectorAll('.mounts-row[data-mount-name]')].find((x) => x.dataset.mountName === 'OneDrive'), e = r && r.querySelector('.mounts-errline'), f = e && e.nextElementSibling, p = f && f.querySelector('pre'), b = e && e.querySelector('.mounts-reauth-btn');
+    if (!f || !p) return { line: e ? e.textContent : null, fold: false }; const R = r.getBoundingClientRect(), Q = p.getBoundingClientRect();
+    return { line: e.textContent, btn: b ? b.textContent : null, fold: f.matches('details.mounts-errline-details'), open: f.open, text: p.textContent, tall: Math.round(Q.height), inside: Q.left >= R.left && Q.right <= R.right + 1 && p.scrollWidth <= p.clientWidth + 1, asked: r.style.opacity }; })()`);
+  for (const lang of ['en', 'zh', 'ja']) {
+    for (const [form, size] of [['desktop', desk], ['phone', phone]]) {
+      await size();
+      await cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__vsOverPlant = true;' });
+      await load(lang); const tag = `${lang}.${form}`;
+      ok(await openRemote(), `⑥d ${tag}: the Remote column opens with the planted row`);
+      const shut = await foldNow();
+      await shot(`6d-sign-in-over.${tag}.png`);
+      ok(!!SAY[lang] && !!shut && String(shut.line).includes(SAY[lang]) && !!shut.btn && shut.btn.includes('OneDrive') && shut.fold && shut.open === false && shut.tall === 0,
+        `⑥d ${tag}: the row says the one sentence with its button «${shut && shut.btn}», the program's own line folded under them — «${shut && shut.line}»`, shut);
+      await evalJs(`(() => { const s = [...document.querySelectorAll('.mounts-row[data-mount-name] > details.mounts-errline-details > summary')][0]; if (s) s.click(); return !!s; })()`); await sleep(300);
+      const open = await foldNow();
+      await shot(`6d-sign-in-over-open.${tag}.png`);
+      ok(!!open && open.open === true && open.text === OVER_ROW.said && open.tall > 0 && open.inside === true && !open.asked,
+        `⑥d ${tag}: opened, the program's own line is drawn whole inside the row (${open && open.tall} px tall), and the press asked for no connect`, open);
+      await evalJs(`(() => { const r = document.querySelector('.mounts-row[data-mount-name]'); if (r) r.dataset.vsOld = '1'; app.sidebar._renderMounts(); return true; })()`);
+      const fresh = await until(`(() => { const r = document.querySelector('.mounts-row[data-mount-name]'); return !!r && !r.dataset.vsOld; })()`, { timeout: 10000 }), again = await foldNow();
+      ok(!!fresh && !!again && again.open === true && again.text === OVER_ROW.said, `⑥d ${tag}: it is still open after the list is drawn again`, again);
     }
   }
 } catch (e) {

@@ -61,6 +61,14 @@ export function mountErrorText(m) {
   // B-edbe's pictures (r7419): a row's time is said in the PAGE's zone by the page's one formatter, as the item, the door and the start say it
   return MW.wordsFor(m && m.errorCode, (m && m.errorParams) || {}, { t: tr, lang: resolveLang(), clock: (ms) => when(ms) }) || String((m && m.error) || '');
 }
+/** The program's own text under a row's sentence: ONE fold, «Details» (a machine's failure line; a storage's start that names its cause) */
+export function detailsFold(raw) {
+  const fold = document.createElement('details'); fold.className = 'mounts-errline-details';
+  const sm = document.createElement('summary'); sm.textContent = tr('Details');
+  const pre = document.createElement('pre'); pre.textContent = String(raw || '').slice(0, 2000);
+  fold.append(sm, pre);
+  return fold;
+}
 /** …a mounts route's refusal (mounts-dialog api(): e.code + e.body.params beside e.message) */
 export function thrownText(e, fallback = '') {
   return MW.wordsFor(e && e.code, (e && e.body && e.body.params) || {}, { t: tr, lang: resolveLang() }) || (e && e.message) || fallback;
@@ -975,6 +983,9 @@ export function installSidebarMounts(Sidebar) {
           err.appendChild(fix);
         }
         row.appendChild(err);
+        // 主开发 r16059: what the program itself said stays readable under the sentence that stands for it; a fold the person opened stays open over a redraw
+        const said = m.errorParams && m.errorParams.said, open = this._saidOpen ||= new Set();
+        if (said) { const fold = detailsFold(said); fold.open = open.has(m.id); fold.ontoggle = () => { if (fold.open) open.add(m.id); else open.delete(m.id); }; row.appendChild(fold); }
       }
       // B-1e09 (主开发 r14128 §2 / r14130 M6): A STORAGE USED DIRECTLY — ONE line on a row THE SERVER calls a direct storage (`direct`:
       // the provider's fact, never a type name here), built as the machine row's «who may use it» line; its count rides the same row
@@ -1284,10 +1295,7 @@ export function installSidebarMounts(Sidebar) {
       } });
       const err = needLine({ words: e.text, doors, tone: 'fail', cls: 'mounts-errline' });
       err.title = raw;
-      more = document.createElement('details'); more.className = 'mounts-errline-details';
-      const sm = document.createElement('summary'); sm.textContent = tr('Details');
-      const pre = document.createElement('pre'); pre.textContent = raw.slice(0, 2000);
-      more.append(sm, pre);
+      more = detailsFold(raw);
       return { nodes: [err, more], place };
     },
     /** B-a31a cure 2: the row's status face patched IN PLACE (mounts-live.js patchHostFace) → 'same' | 'patched' | 'none' */
