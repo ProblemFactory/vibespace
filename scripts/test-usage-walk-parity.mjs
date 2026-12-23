@@ -1241,11 +1241,11 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
     for (const [what, place, n] of rows) { const x = await both(place); ok(gateOf(x.off.w) && gateOf(x.here.w) && said(x.off.w) === said(x.here.w) && x.off.w.events.length === n && x.off.left === 0, `H1 ${what} refused: the same ${n} events and cursors from both forms`, { off: x.off.err && x.off.err.message, here: x.here.err && x.here.err.message, n: x.off.w && x.off.w.events.length }); }
     const io = await both(refuse('read', main1, 'EIO'));
     ok(io.off.err && io.here.err && io.off.err.code === 'EIO' && io.here.err.code === 'EIO' && io.off.left === 0, 'H1 a read that fails in the middle of a file ends the walk by the disk\'s own word in both forms (its caller keeps the older cursors), the open file closed first', { off: io.off.err && io.off.err.message, here: io.here.err && io.here.err.message, left: io.off.left });
-    // a day folder that goes away while the rollouts are being listed: no rollout this pass, as when the folder cannot be listed; the next walk reads them all
+    // a day folder that goes away while the rollouts are being listed: that one is passed by, the others are read (r16419; one of them twice, behind its link); the next walk reads it
     const day = path.join(cx, '2026', '12', '02'), aside = path.join(h, 'aside'); let moved = false;
     const gone = await watched(walkO, {}, (v, p) => { if (v === 'list' && !moved && p === day) { moved = true; fs.renameSync(day, aside); } });
     fs.renameSync(aside, day); const next = walkO({ home: h, codexSessionsDir: cx, cursors: gone.w ? gone.w.cursors : {} });
-    ok(moved && gateOf(gone.w) && gone.w.events.length === 4 && next.events.length === 5 && J([...gone.w.events, ...next.events].sort()) === J([...base.events].sort()), `H1 a day folder gone in the middle of the listing: ${gone.w && gone.w.events.length} events now, the rollouts' ${next.events.length} at the next walk, none twice`, gone.err);
+    ok(moved && gateOf(gone.w) && gone.w.events.length === 8 && next.events.length === 1 && J([...gone.w.events, ...next.events].sort()) === J([...base.events].sort()), `H1 a day folder gone in the middle of the listing: ${gone.w && gone.w.events.length} events now, that folder's ${next.events.length} at the next walk, none twice`, gone.err);
   }
   // 主开发 r15941 (5): WHO RUNS BETWEEN TWO CALLS — a transcript cut, or replaced by a longer one, between its stat and its open (the call before
   // it no longer holds the hub): what is read ends at the size the stat gave, and two walks tell each request of the file once
@@ -1297,13 +1297,13 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
       let x; try { x = await watched(walkFn, {}, (v, p) => { if (v === 'list' && p.startsWith(cx)) on = true; }); } finally { DOOR.blocked = b0; console.warn = warn0; }
       return { on, err: x.err, lines: says.filter((l) => l.includes('walk left ' + cx)).length };
     };
-    const ml = await midList(walkO), mr = await midList(redO('codexRead = true; } catch { leave(codexDir); } }', 'codexRead = true; } catch { } }', 'left-unsaid'));
+    const ml = await midList(walkO), mr = await midList(redO('codexRead = !rollouts.missed; } catch (e) { missed(e); leave(codexDir); } }', 'codexRead = true; } catch { } }', 'left-unsaid'));
     ok(ml.on && ml.err === null && ml.lines === 1, 'H1 a storage blocked while the rollouts are listed: the walk says once that it left them', ml);
     ok(mr.on && mr.err === null && mr.lines === 0, 'RED (the listing\'s refusal swallowed): left, and no line says so', mr);
     for (const [i, [tag, from, to]] of [
       ['asked at the budget points alone', '    if (++meter.ops >= meter.opsBudget) { meter.ops = 0; yield; }\n    return leave(dir);\n', '    if (++meter.ops < meter.opsBudget) return false;\n    meter.ops = 0; yield;\n    return leave(dir);\n'],
       ['not asked before an open', '    if (leave(dir)) return;\n    try { fd = ', '    try { fd = '],
-      ['not asked by the reader of the project folder', 'makeProjectCwdReader(leave);', 'makeProjectCwdReader();'],
+      ['not asked by the reader of the project folder', 'makeProjectCwdReader(leave, missed);', 'makeProjectCwdReader(null, missed);'],
       ['not asked while the rollouts are listed', '{ if (DOOR.blocked(root)) throw DOOR.refusal(root); };', '{ };']].entries()) {
       const r = await every(redO(from, to, 'unasked-' + i), true); ok(r.bad.length === 1 && r.bad[0].asked, `RED (the hub's word ${tag}): blocked at call ${r.calls} (${r.bad[0] && r.bad[0].call}), it went on with «${r.bad[0] && r.bad[0].after}»`, r);
     }

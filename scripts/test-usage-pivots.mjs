@@ -97,9 +97,11 @@ const dash = fs.readFileSync(path.join(REPO, 'src/lib/usage-dashboard.js'), 'utf
 const judge = (w, d) => {
   const bad = [];
   if (/'session:origin',\s*'project:origin'/.test(w)) bad.push('a literal list of both origin crosses (asked unconditionally)');
-  const load = w.slice(w.indexOf('  const load = async () => {'), w.indexOf('  const askPivots = async () => {'));
+  const load = w.slice(w.indexOf('  const load = async () => {'), w.indexOf('  const fill = async (gen, fq) => {'));
   if (!/const eager = state\.view === 'dash' \? panelPivots\(currentPanels\(\)\)\.filter\(\(k\) => !unboundedPivot\(k\)\) : \[\];\n\s*const pivots = \[\.\.\.new Set\(\[\.\.\.state\.held, \.\.\.eager\]\)\];/.test(load)) bad.push('the load does not ask for held + BOUNDED crosses only');
   if ((load.match(/qs\.set\('pivot'/g) || []).length !== 1) bad.push('the load sets `pivot` other than once');
+  // B-54e3: the ask the window makes by itself while a walk stands: what it holds and what is drawn, never a cross nobody has looked at
+  if (!/keys = \[\.\.\.new Set\(\[\.\.\.state\.held, \.\.\.Object\.keys\(state\.data\.pivots \|\| \{\}\)\]\)\]\.slice\(0, 8\);\s*if \(keys\.length\) qs\.set\('pivot', keys\.join\(','\)\);/.test(w) || (w.match(/qs\.set\('pivot'/g) || []).length !== 3) bad.push('the window\'s own ask asks for other splits than those held and drawn');
   if (!/const unboundedPivot = \(key\) => key\.split\(':'\)\.some\(\(dim\) => dim === 'session' \|\| dim === 'project'\);/.test(w)) bad.push('the unbounded rule moved');
   const askP = w.slice(w.indexOf('  const askPivots = async () => {'), w.indexOf('  const onScreen = '));
   if (!/qs\.set\('only', 'pivots'\);/.test(askP) || !/if \(gen !== state\.gen\) return;/.test(askP) || !/missing\.map\(\(k\) => \[k, got\.pivots\[k\] \|\| \[\]\]\)/.test(askP)) bad.push('the ask is not only=pivots / not dropped when a load overtook it / can re-ask an unanswered key');
@@ -115,6 +117,25 @@ const BASE_LINE = "const pivots = [...new Set([...ORIGIN_PIVOTS, ...panelPivots(
 const planted = win.replace(/const pivots = \[\.\.\.new Set\(\[\.\.\.state\.held, \.\.\.eager\]\)\];/, BASE_LINE);
 const red = judge(planted, dash);
 ok(planted !== win && red.length >= 2, `CONTROL: the base's unconditional fetch planted back into the load ⇒ RED (${red.join(' | ')})`, red);
+// B-54e3 (主开发 r16419): the window's lines whose behaviour only the slow suite reads (test-usage-window-wait-chrome ⑥) — a moved or a dropped one is red here first
+const LINES = [
+  ['nothing that comes by itself is painted over a price somebody types in, or a field somebody stands in', "if (state.view === 'pricing' && (state.pricingTyped || document.activeElement?.classList?.contains('usage-price-inp')) && !pricesHeldOf(state.data) && root.querySelector('.usage-price-inp')) return;"],
+  ['the price table built anew holds nothing typed', "tiers: {}, accounts: {} };\n  state.pricingTyped = false;"],
+  ['…and typing marks it', "wrap.addEventListener('input', () => { state.pricingTyped = true; });"],
+  ['a split that comes back for older totals is asked again, never laid beside the newer ones', 'if (of !== state.data) { render(); return; }'],
+  ['the ticking second paints no price table', "else if (state.view !== 'pricing') render(); }\n  };"],
+  ['a split beside a walk that stands is asked at once; the early answer\'s waits for its fill', 'if (state.asking || state.loading || !state.data || state.pivotErr || (state.fill && !state.fill.failed && !lacksWalkAlone(state.data))) return;'],
+  ['a split drawn while the fill was out stays beside the same figures', 'const stay = got && !got.error && state.data && JSON.stringify(got.totals) === JSON.stringify(state.data.totals) ? state.data.pivots : null;'],
+  ['a split refused alone while the fill was out is asked again once the fill has landed', ': got; state.fill = state.pivotErr = null; noteOptions(); }'],
+  ['a page nobody sees asks nothing', 'hidden: () => document.hidden });'],
+  ['…and asks once when it is shown', "const pageShown = () => own.shown();\n  document.addEventListener('visibilitychange', pageShown);"],
+  ['a window that closed asks nothing and hears nothing', "own.rest(); document.removeEventListener('visibilitychange', pageShown);"],
+  ['a load takes the asks over', 'state.reaskT = null; own.rest();'],
+  ['the window hands back the walk its answer lacked, by its name', "qs.set('again', String(state.data.walk.id || ''));"],
+];
+const lost = (w) => LINES.filter(([, line]) => w.split(line).length !== 2).map(([what]) => what);
+ok(lost(win).length === 0, `the window's own lines, each once (${LINES.length})`, lost(win));
+ok(LINES.every(([what, line]) => lost(win.replace(line, '')).join() === what), 'CONTROL: each line taken out ⇒ that one is named', LINES.map(([, line]) => lost(win.replace(line, ''))));
 
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

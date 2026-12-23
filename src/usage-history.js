@@ -70,6 +70,9 @@ const TAIL_DEDUP_MIN = 256 * 1024, TAIL_DEDUP_MAX = 4 * 1024 * 1024;
 const COMMIT_SLICE_BYTES = 1024 * 1024, COMMIT_MARK = 'commit-unlanded.json', COMMIT_MARK_V = 1;
 const WALK_WAIT_MS = 60e3;   // a walk still waiting for the disk past this says so once (`_walkWait`, 主开发 r15237 (4))
 const WALK_ASK_MS = 5e3;     // a message's cost waits for the walk in flight this long, then answers from the ledger as it stands (B-54e3, 主开发 r15941 (3))
+const WALK_FIGURES_MS = 20e3;   // the Usage window's whole figures wait for it this long, then they are told as of the last walk that ended (B-54e3, 主开发 r16052)
+const WALK_FRESH_MS = 180e3;   // the ledger holds «the newest usage» when the last walk that ended well BEGAN no longer ago than this (`walkTold`)
+const WALK_STANDS_MS = 10e3;    // one call of the walk out this long: a page is told that the disk does not answer (`walkState`)
 const { readExact } = require('./read-exact.js');
 const DEFAULT_PRICING = {
   // Fable 5 — $10/$50 (2× Opus; Mythos-class). NOTE: Fable uses a newer tokenizer
@@ -429,6 +432,10 @@ class UsageHistory {
     this._pricingFile = this._heldDefaults ? null : this._pricing; this._pricing = this._withCatalog(this._pricingFile || this._heldDefaults); PRICED.add(new WeakRef(this)); // the effective table (lane cli-update-needs-nothing) — r3145 unit 2: held, no file table (the defaults price the deciding roads)
     this._scanning = false;
     this._lastScan = 0;
+    this._walkFrom = 0; this._walkGood = 0; this._walkPausedAt = 0;   // B-54e3 (`walkTold`): when the last walk began · when the last one that ended WELL began · since when the mount door stops the walks (0: it does not)
+    // …and the same by COUNT and by a clock that never steps (主开发 r16419): the walks begun in this life of the hub, the last that ended well, its start on performance.now's
+    // clock · since when every walk that ended has ended badly (0: the last one ended well)
+    this._walkNo = 0; this._walkGoodNo = 0; this._walkGoodT = 0; this._walkBadAt = 0; this._walkBads = 0; this._walkLife = require('crypto').randomUUID().slice(0, 8);
     // lane ledger-dedup-law: F1's per-shard rid index, F4's sampled shapes + paused shards (r4: host × month), the dedup jobs
     // in flight, the holds of the paused months (r4), F2's hub-kept device cursors (one file per machine beside the ledger),
     // the duplicates journal's per-host counts
@@ -808,8 +815,11 @@ class UsageHistory {
     // redo the full transcript stat-sweep (+ meta/attrib reload). Throttle:
     // new events land at most ~15s late; the 3-min background rescan and the
     // in-memory event cache (below) make requests read-only in the common case.
-    if (!force && this._lastScanAt && Date.now() - this._lastScanAt < 15000) return { skipped: true };
-    if (!force && this._pausedNow()) return { skipped: true, paused: true };
+    // …and over at once where the clock on the wall was set back (B-54e3, 主开发 r16491): the difference is below nought then, for as long as the step was
+    const pause = Date.now() - this._lastScanAt;
+    if (!force && this._lastScanAt && pause >= 0 && pause < 15000) return { skipped: true };
+    if (!force && this._pausedNow()) { this._walkPausedAt = this._walkPausedAt || Date.now(); return { skipped: true, paused: true }; }
+    this._walkPausedAt = 0;
     this._scanForced = !!force;
     this._lastScanAt = Date.now();
     this._scanning = true; this._lastReWalked = 0; this._walkWaitSaid = false;
@@ -825,7 +835,27 @@ class UsageHistory {
     const ms = this.walkWaitMs || WALK_WAIT_MS;
     const t = this._walkWaitSaid ? null : setTimeout(() => { if (this._walkWaitSaid) return; this._walkWaitSaid = true; console.warn(`[usage-history] walk-waits: the usage walk has waited ${Math.round(ms / 1000)} s for the disk of ${where} (${what}) — it waits on with its rows in hand, and no other walk starts beside it (said once a walk)`); }, ms);
     t?.unref?.();
-    try { return await work(); } finally { clearTimeout(t); }
+    this._walkCall = { at: Date.now(), t0: performance.now(), place: where === 'the data folder' ? 'data' : 'conversations' };
+    try { return await work(); } finally { clearTimeout(t); this._walkCall = null; }
+  }
+
+  /** the name a page is handed for a walk, and hands back (`again`): its count in this life of the hub — never a time (a clock set back would make every later walk an earlier
+   *  one) · back → the count; a name of another life: 1, every walk of this one began after it; none: 0 */
+  _walkName(no) { return `${this._walkLife}-${no}`; }
+  walkNoOf(said) { const m = /^(\w{1,16})-(\d{1,12})$/.exec(String(said || '')); return !m ? 0 : m[1] === this._walkLife ? Number(m[2]) : 1; }
+  /** since when every walk that ended has failed, or left something unread */
+  _walkEndedBad() { this._walkBadAt = this._walkBadAt || Date.now(); this._walkBads++; }
+  /** WHAT A PAGE IS TOLD OF THE WALK IN FLIGHT (B-54e3, 主开发 r16052) → null: none is; else { since (its start), stands: null | { since, place } } — `stands`:
+   *  one call of it is out for WALK_STANDS_MS (or the mount door stops the walks), so the disk of `place` ('conversations' | 'data') does not answer. The figures and the look-ups told
+   *  beside it are as of the last walk that ENDED. */
+  walkState() {
+    if (this._scanning) {
+      const c = this._walkCall;
+      return { since: this._walkFrom, stands: c && performance.now() - c.t0 >= (this.walkStandsMs || WALK_STANDS_MS) ? { since: c.at, place: c.place } : null };
+    }
+    if (!this._walkPausedAt) return null;
+    let data = false; try { data = !!this._paused([this.dir]); } catch { }
+    return { since: Date.now(), stands: { since: this._walkPausedAt, place: data ? 'data' : 'conversations' } };
   }
 
   /** The promise of the scan in flight, or of the last one (a reader awaits it
@@ -840,15 +870,41 @@ class UsageHistory {
   }
   /** a person's look-up waits for the walk until `until` (performance.now's clock) at the latest; that moment gone, it reads the ledger as it is */
   async _walkUntil(until) { const left = until - performance.now(); if (left > 0) await this.scanSettled(left); }
+  /** the whole figures of the Usage window wait no longer than WALK_FIGURES_MS (B-54e3, 主开发 r16052): a walk that stands is told beside them (`walkState`) */
+  figuresSettled() { return this.scanSettled(this.figuresWalkMs || WALK_FIGURES_MS); }
+  /** are the rows of walk `no` in the ledger? That walk or a later one ended WELL (it left nothing unread for its storage's sake), and began no longer than WALK_FRESH_MS ago:
+   *  a walk's rows are as old as its reads, however late it ended (one that stood for an hour brings hour-old figures) */
+  walkIn(no) { return this._walkGoodNo >= Math.max(1, no) && this._walkAge() < WALK_FRESH_MS; }
+  /** how long ago the last walk that ended well began: the larger of the two ages (主开发 r16491) — the clock that never steps does not count the time this machine slept, the one
+   *  on the wall may have been set back */
+  _walkAge() { return Math.max(performance.now() - this._walkGoodT, Date.now() - this._walkGood); }
+  /** WHAT AN ANSWER SAYS OF ITS FIGURES' AGE (B-54e3) → {}: nothing, they are whole · { walk: { id, since, stands, failed? } }: they lack the newest usage (`walkState`; `id` =
+   *  the walk that would bring it — the one out, else the next) · `failed` = { since }: every walk that ended since then ended badly, so the reading fails (主开发 r16419); after ONE
+   *  that did, the next one out now is «still being read» (r16491).
+   *  `walking`: the ask's wait ended before the walk it waited for · `again`: that `id`, handed back by the page (`walkNoOf`). A first ask lacks it too when the last walk ended
+   *  badly (it failed, it left something unread, the mount door stopped it, the accounts list is unread); no walk ever begun: nothing is said. · { asOf }: the walk the page
+   *  lacked ended well but long ago, and the one begun after it is still OUT (walks that take minutes): whole, as of its start — else «so far» would never end there */
+  walkTold(walking, again = 0) {
+    const good = this._walkGoodNo, st = this.walkState(), next = this._scanning ? this._walkNo : this._walkNo + 1;
+    const lacks = (no) => ({ walk: { stands: null, since: Date.now(), ...st, id: this._walkName(no), ...(this._walkBadAt && !(this._scanning && this._walkBads < 2) ? { failed: { since: this._walkBadAt } } : {}) } });
+    if (again > 0) {
+      if (this.walkIn(again)) return {};
+      if (good >= again && this._scanning && !st.stands) return { asOf: Math.round(Date.now() - this._walkAge()) };   // told in the wall clock's words of now, never a moment still to come
+      return lacks(good >= again ? again : next);
+    }
+    const bad = !!this._walkPausedAt || (!this._scanning && this._walkNo !== good);
+    return !walking && !bad && (!good || this.walkIn(0)) ? {} : lacks(next);
+  }
   _askUntil() { return performance.now() + (this.askWalkMs || WALK_ASK_MS); }
   _pausedNow() { try { return !!this._paused([this.projectsDir, this.codexSessionsDir, this.dir]); } catch { return false; } }
 
   async _walkAndAppend() {
-    let added = 0, filesTouched = 0;
+    let added = 0, filesTouched = 0; const from = this._walkFrom = Date.now(), no = ++this._walkNo, began = performance.now();
+    let left = null;   // what the walk left unread (runUsageWalk's `unread`): said on the answer, below the block
     // r3060 Q1: THE WALK WAITS while the accounts list is unread — its cursors do not move, so its first pass after the lift (its own
     // next tick) bakes those events ONCE, by the read list; nothing baked before the hold is touched
     try {   // B-54e3: the wait below ENDS this walk like every other road (`finally`) — outside it `_scanning` stood until a restart and no walk ever ran again
-      if (this._accountsListHeld()) { if (!this._accountsHeldSaid) { this._accountsHeldSaid = true; console.log('[usage-history] the ledger walk waits — the accounts list could not be read; nothing baked until it reads'); } return { added: 0, filesTouched: 0, held: true }; }
+      if (this._accountsListHeld()) { if (!this._accountsHeldSaid) { this._accountsHeldSaid = true; console.log('[usage-history] the ledger walk waits — the accounts list could not be read; nothing baked until it reads'); } this._walkEndedBad(); return { added: 0, filesTouched: 0, held: true }; }
       this._accountsHeldSaid = false;
       const meta = await this._metaMapAsync();
       this._lastMetaMap = meta; // reused by aggregate() for session-name labels
@@ -966,6 +1022,7 @@ class UsageHistory {
       }
       if (tailUnread) {   // r7436 (2): a lasting fault is said ONCE a cause (each scan still drops its walk while it stands)
         if (!(this._tailSaid ||= new Set()).has(tailCause)) { this._tailSaid.add(tailCause); console.warn(`[usage] a shard's tail was not read (${tailUnread}) — this walk appends nothing; the next scan walks again from the same cursors (said once while this cause stands)`); }
+        this._walkEndedBad();   // (B-54e3) a page is told that the reading fails, and since when
         return { added: 0, filesTouched, dropped: 'tail-unread' };
       }
       // r10634 (9): A COMMIT THAT STOPPED BETWEEN TWO SLICES (a kill, a stop) left COMMIT_MARK — each shard's size and inode before
@@ -979,6 +1036,7 @@ class UsageHistory {
       if (!(unlanded && unlanded.unread) && this._markSaidKeys) this._markSaidKeys.clear();
       if (unlanded && unlanded.unread) {
         if (!(this._markSaidKeys ||= new Set()).has(unlanded.cause)) { this._markSaidKeys.add(unlanded.cause); console.warn(`[usage] the rows a stopped commit left were not read (${unlanded.unread}) — this walk appends nothing; the next scan walks again from the same cursors`); }
+        this._walkEndedBad();
         return { added: 0, filesTouched, dropped: 'unlanded-unread' };
       }
       // A repair re-read the cursor store WHILE this walk was parked at a
@@ -1067,13 +1125,16 @@ class UsageHistory {
       this._liftCaps();   // the readers read on: every row of the pass is in its shard, the cursors handed to the writer
       if (markGen != null && this._cursorsJson === JSON.stringify(this._cursors)) await this._clearUnlandedIf(markGen);   // already on disk (nothing owed)
       if (appendedNow) await this._absorbStepped(); // usage-cpu U5: the rows it appended are in the cache, taken a slice a turn, before the scan settles
-      this._lastScan = Date.now();
+      this._lastScan = Date.now(); left = walk.unread || null;
+      // B-54e3 (主开发 r16419): A WALK THAT LEFT SOMETHING UNREAD for its storage's sake did not end well: what it read is in, the newest usage is not known to be
+      if (!left) { this._walkGood = from; this._walkGoodNo = no; this._walkGoodT = began; this._walkBadAt = 0; this._walkBads = 0; this._walkLeftSaid = false; }
+      else { this._walkEndedBad(); if (!this._walkLeftSaid) { this._walkLeftSaid = true; console.warn(`[usage-history] the usage walk left part of the conversations' folders unread (${left.code}): what it read is in, the rest is read by a later walk (said once until one reads them all)`); } }
     } catch (e) {
-      if (e && e.paused) return { added: 0, filesTouched: 0, paused: true }; // the mount-health gate stopped it mid-walk (the cursors as it found them)
-      console.error('[usage-history] scan failed:', e && e.message);
+      if (e && e.paused) { this._walkPausedAt = Date.now(); return { added: 0, filesTouched: 0, paused: true }; } // the mount-health gate stopped it mid-walk (the cursors as it found them)
+      this._walkEndedBad(); console.error('[usage-history] scan failed:', e && e.message);
       return { added: 0, filesTouched, error: String((e && e.message) || e) };
     } finally { this._scanning = false; if (this._commitCaps) this._liftCaps(); }   // r10737 R3: never left capped, whatever road the walk took
-    return { added, filesTouched, reWalked: this._lastReWalked || 0 };
+    return { added, filesTouched, reWalked: this._lastReWalked || 0, ...(left ? { unread: left } : {}) };
   }
 
   /** Remote-host events (2.127.0): ingest the NDJSON a host-side

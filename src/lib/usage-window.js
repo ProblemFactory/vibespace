@@ -9,7 +9,7 @@ import { showContextMenu } from './utils.js';
 import { escHtml, fetchJson, showToast, copyText, heldWordsOf } from './utils.js';
 import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
 import { registerWindowType } from './window-types.js';
-import { ledgerNoteEl, ledgerLoadingOf, isEarlyPartial } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
+import { ledgerNoteEl, ledgerNote, ledgerLoadingOf, isEarlyPartial, ownAsks } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
 import { tailOf } from './account-tails.js'; // B-ba7d: a usage row carries no key tail — the person's read does
 import { costWords, unpricedOf, unpricedModels, priceKeyOf, keepUnpriced, alsoPrices, rateProblem, pricesTornWords, pricesHeldOf, usageCsvLines, pricesHeldInLists } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
 import { onHeldLists } from './held-lists.js'; // r3837 (1): the family's own signal — the window follows the prices' hold
@@ -18,6 +18,9 @@ import { onHeldLists } from './held-lists.js'; // r3837 (1): the family's own si
 // says what it leaves out; the window fills the rest by a second ask. The waited time shows after WAIT_SAY_MS; an ask past its bound is
 // aborted and SAID with a Retry — never an endless «Loading…». A suite hands shorter bounds: openUsageWindow(app, { bounds }).
 const WAIT_SAY_MS = 3000, EARLY_BOUND_MS = 45e3, FILL_BOUND_MS = 120e3;
+// B-54e3 (主开发 r16052): a whole answer that says a walk had not ended (`walk`) is asked again by the window itself, this long after it came — r16419: twice as long at each
+// ask in a row, two minutes at the most (`ownAsks`)
+const WALK_AGAIN_MS = 15e3, WALK_MOST_MS = 120e3;
 /** fetchJson with a deadline → {got, timedOut} (an ask past its bound is aborted — the window says so, never waits on it for ever) */
 async function askBounded(url, ms) {
   const ac = typeof AbortController === 'function' ? new AbortController() : null;
@@ -135,7 +138,8 @@ export function openUsageWindow(app, opts = {}) {
     // start and its ticking line, the fill (the second ask: {at} | {failed, waitedMs}), the early ask that did not come back
     dataKey: null, waitStart: 0, waitT: null, fill: null, notBack: null,
   };
-  const bounds = { say: WAIT_SAY_MS, early: EARLY_BOUND_MS, fill: FILL_BOUND_MS, ...(opts.bounds || {}) };
+  const bounds = { say: WAIT_SAY_MS, early: EARLY_BOUND_MS, fill: FILL_BOUND_MS, walk: WALK_AGAIN_MS, walkMost: WALK_MOST_MS, ...(opts.bounds || {}) };
+  const own = ownAsks({ ask: () => askOwn(), first: bounds.walk, most: bounds.walkMost, hidden: () => document.hidden });   // B-54e3: the asks by itself while a walk stands
   const viewKey = () => JSON.stringify([state.range, state.range === 'custom' ? [state.customFrom, state.customTo] : null, state.backend || '', state.account || '', state.device || '']);
   const waitWords = () => { const n = Math.floor((Date.now() - state.waitStart) / 1000); return Date.now() - state.waitStart >= bounds.say ? t('Loading… {n} s', { n }) : t('Loading…'); };
   /** the waited time, said once a second on the line that shows it (a bare loading line, the fill's line) — never a repaint */
@@ -143,7 +147,7 @@ export function openUsageWindow(app, opts = {}) {
     if (!alive()) { stopTick(); return; }
     const el = root.querySelector('.usage-wait-said');
     if (el && state.loading && !state.data) el.textContent = waitWords();
-    else if (state.fill && !state.fill.failed && Date.now() - state.fill.at >= bounds.say) { const n = root.querySelector('.usage-ledger-note-fill-reading'); if (n) n.textContent = t('Reading the rest… {n} s', { n: Math.floor((Date.now() - state.fill.at) / 1000) }); else render(); }
+    else if (state.fill && !state.fill.failed && Date.now() - state.fill.at >= bounds.say) { const n = root.querySelector('.usage-ledger-note-fill-reading'); if (n) n.textContent = t('Reading the rest… {n} s', { n: Math.floor((Date.now() - state.fill.at) / 1000) }); else if (state.view !== 'pricing') render(); }
   };
   const armTick = () => { if (!state.waitT) state.waitT = setInterval(tick, 1000); };
   function stopTick() { if (state.waitT) { clearInterval(state.waitT); state.waitT = null; } }
@@ -176,6 +180,23 @@ export function openUsageWindow(app, opts = {}) {
     return qs;
   };
 
+  /** the chips of accounts and devices: every one an answer of this window ever named */
+  const noteOptions = () => {
+    if (!state.account && state.data?.groups?.account) {
+      // Union, not replace: switching to a narrower range must not drop chips
+      // for accounts that simply have no data there. Host buckets are DEVICES,
+      // not accounts — they live in the Device row (2.128.0).
+      const have = new Map((state.acctOptions || []).map(r => [r.key, r]));
+      for (const r of state.data.groups.account) if (r.type !== 'host') have.set(r.key, r);
+      state.acctOptions = [...have.values()];
+    }
+    if (!state.device && state.data?.groups?.host) {
+      const have = new Map((state.deviceOptions || []).map(r => [r.key, r]));
+      for (const r of state.data.groups.host) have.set(r.key, r);
+      state.deviceOptions = [...have.values()];
+    }
+  };
+
   const load = async () => {
     if (!alive()) return; // a closed window asks nothing (the re-ask, the harvest's reply, a late Retry)
     state.loading = true; state.gen++;
@@ -187,7 +208,7 @@ export function openUsageWindow(app, opts = {}) {
     const qs = filterQuery();
     if (qs.has('from') && state.range !== 'custom') { state.loadFrom = Number(qs.get('from')); state.loadFromKey = state.range; }
     if (state.attendedRetry) { state.attendedRetry = false; qs.set('retry', '1'); } // a person's Retry: the ledger's first load is tried now (never the unattended backoff)
-    clearTimeout(state.reaskT); state.reaskT = null;
+    clearTimeout(state.reaskT); state.reaskT = null; own.rest();
     // B-f95d ②: the held pivots + the BOUNDED crosses the dashboard draws — never
     // a session/project cross nobody has scrolled to (the first paint asks for none)
     const eager = state.view === 'dash' ? panelPivots(currentPanels()).filter((k) => !unboundedPivot(k)) : [];
@@ -213,19 +234,7 @@ export function openUsageWindow(app, opts = {}) {
       state.loadError = got?.error || t('the server did not answer');
       showToast(t('Could not load usage: {msg}', { msg: state.loadError }), { type: 'error' });
     } else { state.data = got; state.dataKey = key; }
-    if (!state.account && state.data?.groups?.account) {
-      // Union, not replace: switching to a narrower range must not drop chips
-      // for accounts that simply have no data there. Host buckets are DEVICES,
-      // not accounts — they live in the Device row (2.128.0).
-      const have = new Map((state.acctOptions || []).map(r => [r.key, r]));
-      for (const r of state.data.groups.account) if (r.type !== 'host') have.set(r.key, r);
-      state.acctOptions = [...have.values()];
-    }
-    if (!state.device && state.data?.groups?.host) {
-      const have = new Map((state.deviceOptions || []).map(r => [r.key, r]));
-      for (const r of state.data.groups.host) have.set(r.key, r);
-      state.deviceOptions = [...have.values()];
-    }
+    noteOptions();
     state.loading = false; stopTick(); render();
     if (isEarlyPartial(state.data)) fill(gen, fq);   // B-cdad: the rest, by the window's second ask
   };
@@ -236,28 +245,53 @@ export function openUsageWindow(app, opts = {}) {
     const { got, timedOut } = await askBounded('/api/usage-stats?' + fq.toString(), bounds.fill);
     if (!alive() || gen !== state.gen) return;
     stopTick();
-    if (got && !got.error) { state.data = got; state.fill = null; }
+    // …a split drawn meanwhile stays where the figures it was made of do (B-54e3); of older ones its panel asks again
+    const stay = got && !got.error && state.data && JSON.stringify(got.totals) === JSON.stringify(state.data.totals) ? state.data.pivots : null;
+    if (got && !got.error) { state.data = stay ? { ...got, pivots: { ...stay, ...(got.pivots || {}) } } : got; state.fill = state.pivotErr = null; noteOptions(); }   // a split refused alone meanwhile is asked again (r16491)
     else state.fill = { failed: timedOut ? 'timeout' : (got && got.error) || t('the server did not answer'), waitedMs: Date.now() - state.fill.at };
     render();
+    walkAgain();   // a fill that failed beside a walk still out too: its line says that this window asks again by itself
   };
+  // B-54e3 (主开发 r16052): WHILE A WALK STANDS the window asks again by itself, quietly — the figures it has stay drawn, repainted only when an
+  // answer says something else; the first answer with every walk ended takes the line down. A load (a range, a filter, a Retry) takes over.
+  // `again` = the walk this answer lacked: the hub starts no new one when it has ended meanwhile — else, on a disk where each walk outlasts the
+  // wait, no answer is ever whole. What an answer SAYS = its totals, its prices and the lines under them
+  const toldOf = (d) => JSON.stringify([d.walk ? [d.walk.stands || 0, d.walk.failed || 0] : null, d.totals, d.prices, ledgerNote(d, 0)]);   // 0: an answer's age is no news
+  const walkAgain = () => { if (state.data?.walk) own.next(); else own.rest(); };
+  const askOwn = async () => {
+    if (!alive() || !state.data?.walk) return;
+    const gen = state.gen;
+    // every split drawn now is asked with the totals: none is ever kept older than they are (past the route's cap of eight its panel asks for it)
+    const qs = filterQuery(), keys = [...new Set([...state.held, ...Object.keys(state.data.pivots || {})])].slice(0, 8);
+    if (keys.length) qs.set('pivot', keys.join(',')); qs.set('again', String(state.data.walk.id || ''));
+    const { got } = await askBounded('/api/usage-stats?' + qs.toString(), bounds.fill);
+    if (!alive() || gen !== state.gen) return;
+    if (got && !got.error && (state.fill || state.pivotErr || toldOf(got) !== toldOf(state.data))) { state.data = got; state.fill = state.pivotErr = null; noteOptions(); render(); }
+    walkAgain();
+  };
+  const pageShown = () => own.shown();
+  document.addEventListener('visibilitychange', pageShown);
 
   // ── B-f95d ②: a panel whose pivot the answer lacks shows a wait note and asks
   // for it the first time it is ON SCREEN (an IntersectionObserver on the page:
   // the window's scrolling body clips it, a minimized window never intersects).
   // One ask at a time, for every held pivot the answer lacks; an asked key the
   // server did not answer is filled empty, so a panel never asks twice.
+  // …B-54e3 (主开发 r16419): but beside a walk that stands the fill waits for it, twenty seconds: figures that lack the newest usage ALONE get their split at once, of the same rows
+  const lacksWalkAlone = (d) => !!d.walk && !(d.early && (Number.isFinite(d.early.olderBefore) || Number(d.early.rowsUnread) > 0));
   const askPivots = async () => {
-    if (state.asking || state.loading || !state.data || state.pivotErr || (state.fill && !state.fill.failed)) return; // B-cdad: a fill in flight carries every held pivot
+    if (state.asking || state.loading || !state.data || state.pivotErr || (state.fill && !state.fill.failed && !lacksWalkAlone(state.data))) return; // B-cdad: a fill in flight carries every held pivot
     const missing = [...state.held].filter((k) => !state.data.pivots?.[k]).slice(0, 8); // the route's cap
     if (!missing.length) return;
     state.asking = true;
-    const gen = state.gen, qs = filterQuery();
+    const gen = state.gen, of = state.data, qs = filterQuery();
     qs.set('pivot', missing.join(','));
     qs.set('only', 'pivots');
     const got = await fetchJson('/api/usage-stats?' + qs.toString());
     state.asking = false;
     if (!alive()) return;
     if (gen !== state.gen) return; // a load went out meanwhile — it carries every held pivot
+    if (of !== state.data) { render(); return; }   // B-54e3: the window's own ask brought newer totals meanwhile — this split is of the older ones: its panel asks again
     if (!got || got.error || !got.pivots) state.pivotErr = got?.error || t('the server did not answer');
     else state.data = { ...state.data, pivots: { ...(state.data.pivots || {}), ...Object.fromEntries(missing.map((k) => [k, got.pivots[k] || []])) } };
     render();
@@ -289,6 +323,10 @@ export function openUsageWindow(app, opts = {}) {
   };
 
   const render = () => {
+    // B-54e3: nothing that comes by itself (an answer, a harvest, a reload) is drawn over the price editor somebody types in, or stands in a field of (主开发 r16419: the next
+    // key would go nowhere): a paint builds it anew and drops
+    // the typing. Its own buttons take the typing back first, the way back draws what came; a hold of the prices is said there all the same, and its end too
+    if (state.view === 'pricing' && (state.pricingTyped || document.activeElement?.classList?.contains('usage-price-inp')) && !pricesHeldOf(state.data) && root.querySelector('.usage-price-inp')) return;
     // A repaint of the SAME view keeps the reader where they were: a pivot that
     // arrives because its panel was scrolled into view must not throw the window
     // back to the top (B-f95d ②). A view switch starts at the top.
@@ -408,7 +446,7 @@ export function openUsageWindow(app, opts = {}) {
   const withPivot = (key, sec) => { pivotHere(key, sec, { note: false }); return sec; };
 
   const prevClose = winInfo.onClose;
-  winInfo.onClose = () => { closed = true; clearTimeout(state.reaskT); stopTick(); state.reaskT = null; state.ledgerLoading = null; destroyCharts(root); for (const io of state.seen.splice(0)) io.disconnect(); prevClose?.(); };
+  winInfo.onClose = () => { closed = true; clearTimeout(state.reaskT); own.rest(); document.removeEventListener('visibilitychange', pageShown); stopTick(); state.reaskT = null; state.ledgerLoading = null; destroyCharts(root); for (const io of state.seen.splice(0)) io.disconnect(); prevClose?.(); };
   winInfo._reloadUsage = load;
   // r3837 (1): THE PAGE FOLLOWS THE PRICES' HOLD. The held sentence says VibeSpace reads them again by itself: when the family's
   // list (the hub's `held-lists`) says the prices' hold started or ended and this window's answer says otherwise, it loads again
@@ -560,7 +598,7 @@ function renderControls(app, state, load, rerender) {
   };
   const priceBtn = document.createElement('button'); priceBtn.className = 'usage-btn'; priceBtn.textContent = t('Pricing…');
   priceBtn.title = t('Edit per-model rates and per-account discounts');
-  priceBtn.onclick = () => { state.view = 'pricing'; rerender(); };
+  priceBtn.onclick = () => { state.view = 'pricing'; state.pricingTyped = false; rerender(); };
   const csv = document.createElement('button'); csv.className = 'usage-btn usage-export'; csv.textContent = t('Export CSV');
   csv.onclick = () => exportCsv(state.data);
   // B-cdad: an early answer's partial totals are never written to a file as the whole — the export waits for the rest
@@ -587,6 +625,7 @@ function renderPricingEditor(state, rerender, reload) {
     return wrap;
   }
   const pricing = (state.data && state.data.pricing) || { tiers: {}, accounts: {} };
+  state.pricingTyped = false;   // B-54e3 (主开发 r16419): these fields are new, nothing is typed in them (a hold that ended left the mark, and no paint came through it any more)
   wrap.addEventListener('input', () => { state.pricingTyped = true; });   // r3837: the person typed here (the held branch says it if a hold lands first)
   // Accounts from the UNFILTERED union — the editor must list every account,
   // not just whatever the currently-active backend/account filter left visible

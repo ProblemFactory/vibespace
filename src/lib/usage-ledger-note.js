@@ -31,6 +31,10 @@ export const LEDGER_NOTE_WORDS = {
   earlyOlder: 'Partial: the usage before {time} is still being read — these totals and every panel below leave it out',
   earlySlots: 'Partial: {n} older rows in {k} quarter-hours are still being read — these totals and every panel below leave those rows out',
   earlyWalk: 'The newest usage is still being read — these numbers are as of the last read',
+  // B-54e3 (主开发 r16052): the walk that reads the newest usage STANDS — a disk does not answer. Said since when, never a figure that looks whole
+  walkStands: 'The newest usage is missing: the disk with the conversations has not answered since {time} — these numbers are as of the last read; this window asks again by itself',
+  walkStandsData: 'The newest usage is missing: the disk of VibeSpace\'s data folder has not answered since {time} — these numbers are as of the last read; this window asks again by itself',
+  walkFails: 'The newest usage is missing: reading it has failed since {time} — these numbers are as of the last read; this window asks again by itself',   // B-54e3 (主开发 r16419): every walk since then ended badly
   fillReading: 'Reading the rest… {n} s',
   fillNotBack: 'The rest did not come back in {n} s — these totals and every panel below still leave it out',
   fillFailed: 'The rest could not be read ({why}) — these totals and every panel below still leave it out',
@@ -53,18 +57,21 @@ export const AS_OF_LAG_MS = 60e3; // a walk answers as of its start; more than a
 const hhmm = (ms) => { const x = new Date(ms); return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
 const hhmmss = (ms) => { const x = new Date(ms); return [x.getHours(), x.getMinutes(), x.getSeconds()].map((v) => String(v).padStart(2, '0')).join(':'); };
 export const LOADING_REASK_MIN_MS = 1000;
-/** B-cdad: does this answer leave something out (the early answer)? — the window draws «so far» under every total, and asks the rest */
-export const isEarlyPartial = (d) => !!(d && d.early && (Number.isFinite(d.early.olderBefore) || Number(d.early.rowsUnread) > 0 || d.early.walk));
+/** B-cdad: does this answer leave something out (the early answer, or a whole one that a standing walk kept from the newest usage)? — the window draws «so far» under every total, and asks the rest */
+export const isEarlyPartial = (d) => !!(d && (d.walk || (d.early && (Number.isFinite(d.early.olderBefore) || Number(d.early.rowsUnread) > 0 || d.early.walk))));
+/** B-54e3 (主开发 r16052): what is said of a walk the answer did not wait for (`walk`: { since, stands, failed }): a disk that does not answer; else a reading that fails each
+ *  time (r16419), since when; else still reading */
+const walkLine = (walk, stamp) => { const s = walk && walk.stands; return s ? { kind: 'walk-stands', words: s.place === 'data' ? LEDGER_NOTE_WORDS.walkStandsData : LEDGER_NOTE_WORDS.walkStands, vars: { time: stamp(s.since) } } : walk && walk.failed ? { kind: 'walk-fails', words: LEDGER_NOTE_WORDS.walkFails, vars: { time: stamp(walk.failed.since) } } : { kind: 'early', words: LEDGER_NOTE_WORDS.earlyWalk, vars: {} }; };
 /** B-cdad: the early answer's lines → [{kind, words, vars}]; `fill` = the window's second ask: {at} while it runs (its waited time
  *  is said from `sayMs`), {failed: 'timeout' | words, waitedMs} when it did not land; `stamp(ms)` = the caller's ONE formatter of a time
  *  (the window hands page-time's sentence form — this PURE module builds none) */
 export function earlyNote(d, { fill = null, now = Date.now(), sayMs = 3000, stamp = (ms) => String(ms) } = {}) {
   const out = [];
   if (!isEarlyPartial(d)) return out;
-  const e = d.early;
+  const e = d.early || {};
   if (Number.isFinite(e.olderBefore)) out.push({ kind: 'early', words: LEDGER_NOTE_WORDS.earlyOlder, vars: { time: stamp(e.olderBefore) } });
   if (Number(e.rowsUnread) > 0) out.push({ kind: 'early', words: LEDGER_NOTE_WORDS.earlySlots, vars: { n: Number(e.rowsUnread), k: Number(e.slotsUnread) || 0 } });
-  if (e.walk) out.push({ kind: 'early', words: LEDGER_NOTE_WORDS.earlyWalk, vars: {} });
+  if (e.walk || d.walk) out.push(walkLine(d.walk, stamp));
   if (fill && fill.failed) out.push({ kind: 'fill-failed', words: fill.failed === 'timeout' ? LEDGER_NOTE_WORDS.fillNotBack : LEDGER_NOTE_WORDS.fillFailed, vars: { n: Math.round((Number(fill.waitedMs) || 0) / 1000), why: String(fill.failed).slice(0, 160) } });
   else if (fill && Number.isFinite(fill.at) && now - fill.at >= sayMs) out.push({ kind: 'fill-reading', words: LEDGER_NOTE_WORDS.fillReading, vars: { n: Math.floor((now - fill.at) / 1000) } });
   return out;
@@ -76,11 +83,35 @@ export function ledgerLoadingOf(got, now = Date.now()) {
   const at = Number.isFinite(got.nextTryAt) && got.nextTryAt > now ? got.nextTryAt : now + 5000;
   return { words: got.running ? LEDGER_NOTE_WORDS.loadingRunning : LEDGER_NOTE_WORDS.loading, vars: { time: hhmmss(at) }, reaskInMs: Math.max(LOADING_REASK_MIN_MS, at - now), nextTryAt: at };
 }
-/** The notes an answer carries: [{kind, words, vars}] (empty = nothing to say). */
-export function ledgerNote(d, now = Date.now()) {
+/** B-54e3 (主开发 r16052): ONE MESSAGE'S ROW, ASKED FOR AGAIN BY ITSELF — `ask()` → the ledger's answer, `show(r)` draws it; not `found` ⇒ asked
+ *  again at the pace, while `alive()` (its popup is open); at the pace's end it is left with the last word it drew */
+export const LEDGER_AGAIN_MS = [5e3, 1e4, 15e3, 3e4, 3e4, 6e4, 6e4];
+export function askUntilFound({ ask, alive, show, pace = LEDGER_AGAIN_MS, later = setTimeout }) {
+  const once = (n) => Promise.resolve(ask()).then((r) => {
+    if (!alive()) return;
+    show(r);
+    if (!(r && r.found) && pace[n]) later(() => { if (alive()) once(n + 1); }, pace[n]);
+  }).catch(() => { });
+  return once(0);
+}
+/** B-54e3 (主开发 r16419): THE WINDOW'S OWN ASKS, one timer. `next()` = one more is due: `first` ms after this answer, twice as long at each ask in a row, `most` at the most
+ *  (an answer is a whole fold: a disk that stands for a weekend is not worth one every fifteen seconds) · a page nobody sees (`hidden()`) asks nothing: what was due is asked
+ *  ONCE when it is shown (`shown()`, told by the page), the pace begun anew · `rest()` = nothing is due any more (the figures are whole, a load took over, the window closed) */
+export function ownAsks({ ask, first, most, hidden = () => false, later = setTimeout, drop = clearTimeout }) {
+  let timer = null, due = false, asked = 0;
+  const go = () => { timer = null; due = hidden(); if (due) return; asked++; ask(); };
+  const stop = () => { drop(timer); timer = null; due = false; };
+  return {
+    next() { stop(); timer = later(go, Math.min(first * 2 ** asked, most)); },
+    rest() { stop(); asked = 0; },
+    shown() { if (due && !hidden()) { go(); asked = 0; } },
+  };
+}
+/** The notes an answer carries: [{kind, words, vars}] (empty = nothing to say). `stamp`: the caller's ONE formatter of a time (as earlyNote's): it says the DAY where it is not today's */
+export function ledgerNote(d, now = Date.now(), { stamp = hhmm } = {}) {
   const out = [];
   if (d && d.partial && d.partial.missingRows > 0) out.push({ kind: 'partial', words: LEDGER_NOTE_WORDS.partial, vars: { n: d.partial.missingRows } });
-  if (d && Number.isFinite(d.asOf) && now - d.asOf > AS_OF_LAG_MS) out.push({ kind: 'asof', words: LEDGER_NOTE_WORDS.asOf, vars: { time: hhmm(d.asOf) } });
+  if (d && Number.isFinite(d.asOf) && now - d.asOf > AS_OF_LAG_MS) out.push({ kind: 'asof', words: LEDGER_NOTE_WORDS.asOf, vars: { time: stamp(d.asOf) } });
   for (const p of (d && Array.isArray(d.ingestPaused) ? d.ingestPaused : []).slice(0, 4)) {
     const r = (p && p.remedy) || {}, dr = (p && p.drain) || null, draining = !!(dr && (dr.state === 'failed' || dr.state === 'draining'));
     const words = p.waiting ? LEDGER_NOTE_WORDS.pausedReading : dr && dr.state === 'failed' ? LEDGER_NOTE_WORDS.pausedDrainFailed : dr && dr.state === 'draining' ? LEDGER_NOTE_WORDS.pausedDraining : LEDGER_NOTE_WORDS[(Object.prototype.hasOwnProperty.call(PAUSED_WORDS, r.state) && PAUSED_WORDS[r.state]) || 'pausedNone'];
@@ -100,7 +131,7 @@ export function ledgerNote(d, now = Date.now()) {
 }
 /** The element under the totals (null when there is nothing to say); `t` = the window's translator. */
 export function ledgerNoteEl(doc, d, t, now = Date.now(), { fill = null, sayMs = 3000, stamp } = {}) {
-  const notes = [...earlyNote(d, { fill, now, sayMs, ...(stamp ? { stamp } : {}) }), ...ledgerNote(d, now)];
+  const notes = [...earlyNote(d, { fill, now, sayMs, ...(stamp ? { stamp } : {}) }), ...ledgerNote(d, now, stamp ? { stamp } : {})];
   if (!notes.length) return null;
   const el = doc.createElement('div');
   el.className = 'usage-ledger-note';

@@ -68,6 +68,7 @@ import { stoppedWhyFor, stoppedWhyText, exitedLineOf, readOnlyNote, stoppedReaso
 import { fineScrollEntry, pushFine, FINE_SCROLL_MS } from './scroll-forensics.js'; // lane run-open-jump (B-a7a9): the FINE scroll trace after a run toggle / the ↓ (PURE)
 import { NeedsCards, hiddenRecord } from './chat-needs-card.js'; // lane chat-needs-you-card: this conversation's own For-you items as cards in its chat + the «waiting for you · N» chip
 import { endLineWords } from './left-behind-line.js'; // B-69a7: a press's outcome said in place (the line never grows)
+import { askUntilFound } from './usage-ledger-note.js'; // B-54e3: a message the usage ledger does not hold yet is asked for again while its popup is open
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
 import { lateFocus, openClock, PAGE_START } from './late-focus.js'; // B-c87d: the rewind answer's focus goes through THE door (the keyboard stays where the person last put it)
 const REWIND_FILES_ASK_MS = 20000;     // B-437e U3: the files dry run's bound (the door's own: its dry run 15 s + the file times 5 s)
@@ -3323,8 +3324,11 @@ class ChatView {
       row.className = 'msg-meta-row';
       row.innerHTML = `<span class="msg-meta-label">${escHtml(label)}</span><span class="msg-meta-val">${escHtml(val)}</span>`;
       pop.querySelector('.msg-meta-copy')?.before(row);
+      return row.lastElementChild;
     };
-    const addBillingRow = (val) => addAsyncRow(t('Billing account'), val);
+    // one row, its value replaced when a later ask knows more (B-54e3, 主开发 r16052)
+    const addBillingRow = (val) => { if (billing) billing.textContent = val; else billing = addAsyncRow(t('Billing account'), val); };
+    let billing = null;
     // Session-level billing identity — the fallback truth when per-request
     // attribution can't answer (no request id on the record, or the remote
     // harvest hasn't landed yet). Real report: rows with no requestId showed
@@ -3361,7 +3365,8 @@ class ChatView {
       const q = new URLSearchParams();
       if (meta.requestId) q.set('rid', meta.requestId);
       if (meta.msgId) q.set('mid', meta.msgId);
-      fetchJson('/api/usage-stats/rid-info?' + q.toString()).then((r) => {
+      // B-54e3 (主开发 r16052): a message the ledger does not hold yet is asked for again by the popup itself while it is open
+      askUntilFound({ ask: () => fetchJson('/api/usage-stats/rid-info?' + q.toString()), alive: () => pop.isConnected, show: (r) => {
         let val;
         if (r?.found) {
           if (r.atype === 'host') {
@@ -3382,9 +3387,12 @@ class ChatView {
           // the hub's ledger has not loaded yet (its first load failed and is tried again — lane ledger-boot-load): never «not in the ledger yet»
           const sb = sessionBilling();
           val = (sb ? sb + ' · ' : '') + t('the usage ledger is still loading');
-        } else if (isRemote) {
+        } else if (isRemote && r?.walk?.stands?.place !== 'data') {   // the data folder's disk holds a paired machine's rows too
           const sb = sessionBilling();
           val = (sb ? sb + ' · ' : '') + t('remote — reaches the ledger about a minute after the turn ends');
+        } else if (r?.walk?.stands) {
+          const sb = sessionBilling();
+          val = (sb ? sb + ' · ' : '') + t('not in the ledger yet — a disk the usage is read from does not answer');
         } else {
           // not scanned yet (≤15s) — still name the session's billing identity
           // so the row is never blank about WHO will be billed
@@ -3400,7 +3408,7 @@ class ChatView {
           if (!meta.model && r.model) addAsyncRow(t('Model'), r.model);
           if (!meta.effort && r.effort) addAsyncRow(t('Effort'), effortDisplay(this._backendId(), r.effort, { model: r.model || meta.model }));
         }
-      }).catch(() => { });
+      } });
     } else {
       // record carries NEITHER id (rare: synthetic/system records) — the only
       // honest answer left is the session-level billing identity.

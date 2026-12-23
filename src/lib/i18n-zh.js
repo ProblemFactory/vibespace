@@ -18271,6 +18271,10 @@ export default {
   "Partial: {n} older rows in {k} quarter-hours are still being read — these totals and every panel below leave those rows out": "不完整：{k} 个十五分钟段里的 {n} 条较早记录仍在读取——以上合计和下方每个面板都没有算进去",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The newest usage is still being read — these numbers are as of the last read": "最新的用量仍在读取——这些数字截至上一次读取",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "Reading the rest… {n} s": "正在读取其余部分… {n} 秒",   // B-cdad (主开发 r8851): the Usage window's wait, said
+  "The newest usage is missing: the disk with the conversations has not answered since {time} — these numbers are as of the last read; this window asks again by itself": "缺少最新的用量：存放对话的磁盘自 {time} 起没有回应——这些数字截至上一次读取；本窗口会自动再问",   // B-54e3 (主开发 r16052): a usage walk that stands on a disk, said
+  "The newest usage is missing: the disk of VibeSpace's data folder has not answered since {time} — these numbers are as of the last read; this window asks again by itself": "缺少最新的用量：VibeSpace 数据文件夹所在的磁盘自 {time} 起没有回应——这些数字截至上一次读取；本窗口会自动再问",   // B-54e3 (主开发 r16052): a usage walk that stands on a disk, said
+  "The newest usage is missing: reading it has failed since {time} — these numbers are as of the last read; this window asks again by itself": "缺少最新的用量：自 {time} 起读取一直失败——这些数字截至上一次读取；本窗口会自动再问",   // B-54e3 (主开发 r16419): every walk since then ended badly
+  "not in the ledger yet — a disk the usage is read from does not answer": "尚未入账——读取用量所需的磁盘没有回应",   // B-54e3 (主开发 r16052): a usage walk that stands on a disk, said
   // record 3128's hole (lane hub-loop-stalls, 主开发 r8906): a month whose newest usage waits on its paired machine
   "The newest usage of {machine} for {month} waits on that machine while its ledger file is read — nothing is lost: it is recorded once the read ends": "{machine} 在 {month} 的最新用量还在那台机器上等待，这边正在读取它的账本文件——没有丢失：读完后就会记录",
   "The newest usage of {machine} for {month} waits on that machine: its ledger file could not be read ({error}) — nothing is lost: it is asked again at the machine's next harvest": "{machine} 在 {month} 的最新用量还在那台机器上等待：它的账本文件读不了（{error}）——没有丢失：那台机器下次收集时会再问一次",

@@ -247,17 +247,27 @@ app.get('/api/usage-stats', async (req, res) => {
     // pick up anything new before answering — and answer only from the
     // SETTLED walk: the scan yields every MiB (perf ⑥), so a reader that did
     // not await would total a ledger the walk has not committed yet (or one a
-    // scan already in flight is about to extend)
+    // scan already in flight is about to extend) — B-54e3 (主开发 r16052): for 20 s at most; past that the figures are as of the last
+    // walk that ENDED and the answer SAYS it (`walk`: since when, and whether a disk does not answer), the window asks again by itself
     // ledger-boot-load follow-up: a PERSON'S Retry (retry=1, the Usage window's button) is attended — the first load is tried now
     if (req.query.retry === '1') { try { usageHistory.retryBootLoad?.(); } catch { } }
-    usageHistory.scan();
+    // again=<walk.id of the answer before>: the window's own ask. That walk, or a later one, has ended well: answered at once, whole, and no walk
+    // is started for it (on a slow disk the next one would keep this answer from being whole as well)
+    const again = usageHistory.walkNoOf(req.query.again), has = again > 0 && usageHistory.walkIn(again);
+    // only=pivots (B-f95d ②, 2.369.274): a panel that came on screen asks for
+    // ITS pivot — the answer is { pivots, asOf?, partial? }, never the totals and
+    // groups the window already holds (All time here: 5.1 MB it would re-send) — B-54e3 (主开发 r16419): and at once, from what the ledger holds: it is a split of
+    // totals already drawn, so it begins no walk and waits for none (beside one that stands the panel said «Loading…» for twenty seconds)
+    const onlyPivots = req.query.only === 'pivots';
+    if (!has && !onlyPivots) usageHistory.scan();
     // B-cdad (主开发 r8851): THE EARLY ASK (early=1 — the Usage window's FIRST ask only; every other caller is answered as before): the
     // walk in flight is awaited at most 1.5 s (usageHistory.earlyWalkMs: a suite's seam) (else this answer is as of the last walk that settled — no half
     // ledger: a walk appends at its end — and says so: early.walk); the fold answers from memory and says what it left out
     const early = req.query.early === '1';
     let walking = false;
-    if (early) { let tm = null; walking = await Promise.race([usageHistory.scanSettled().then(() => false), new Promise((r) => { tm = setTimeout(() => r(true), usageHistory.earlyWalkMs || 1500); })]); clearTimeout(tm); }
-    else await usageHistory.scanSettled();
+    if (has || onlyPivots) { /* nothing to wait for */ } else if (early) { let tm = null; walking = await Promise.race([usageHistory.scanSettled().then(() => false), new Promise((r) => { tm = setTimeout(() => r(true), usageHistory.earlyWalkMs || 1500); })]); clearTimeout(tm); }
+    else walking = !!(await usageHistory.figuresSettled())?.walking;
+    const told = onlyPivots ? {} : usageHistory.walkTold(walking, again);   // asked BEFORE the fold: a walk that ends beside it is not in its figures
     const from = req.query.from ? parseInt(req.query.from, 10) : null;
     const to = req.query.to ? parseInt(req.query.to, 10) : null;
     const backend = req.query.backend || null;
@@ -274,10 +284,6 @@ app.get('/api/usage-stats', async (req, res) => {
       : null;
     // host = the DEVICE filter ('local' | a host id) — top-level over the view
     const hostFilter = req.query.host ? String(req.query.host) : null;
-    // only=pivots (B-f95d ②, 2.369.274): a panel that came on screen asks for
-    // ITS pivot — the answer is { pivots, asOf?, partial? }, never the totals and
-    // groups the window already holds (All time here: 5.1 MB it would re-send)
-    const onlyPivots = req.query.only === 'pivots';
     const ac = new AbortController(); // B-9428 r3: a request that went away leaves the fold queue
     req.on?.('close', () => { if (!res.writableEnded) ac.abort(); });
     let answer;
@@ -290,7 +296,8 @@ app.get('/api/usage-stats', async (req, res) => {
     // lane ledger-dedup-law F4: a machine whose usage is NOT being recorded (its shard out of shape) is said in the window —
     // a state the answer carries, never only a console line
     // B-cdad: what the early answer left out — the older days (olderBefore), straddling slots' older rows, the walk in flight; none: no field
-    if (early) { const e = { ...(answer.early || {}), ...(walking ? { walk: true } : {}) }; answer = { ...answer }; if (Object.keys(e).length) answer.early = e; else delete answer.early; }
+    if (early) { const e = { ...(answer.early || {}), ...(told.walk ? { walk: true } : {}) }; answer = { ...answer }; if (Object.keys(e).length) answer.early = e; else delete answer.early; }
+    answer = { ...answer, ...told };
     const paused = usageHistory.ingestPaused?.() || [];
     if (paused.length) answer = { ...answer, ingestPaused: paused };
     // record 3128's hole (主开发 r8906): a month whose newest usage still WAITS on its paired machine (its ledger file being read or
@@ -312,7 +319,7 @@ app.get('/api/usage-stats/rid-info', async (req, res) => {
     // both transports share (the 2.267.3 rule), so the popup can attribute
     // EVERY reply, not just history-rebuilt ones.
     const ev = await usageHistory.eventForMessage({ rid: req.query.rid ? String(req.query.rid) : null, mid: req.query.mid ? String(req.query.mid) : null });
-    if (!ev) return res.json({ found: false });
+    if (!ev) { const walk = usageHistory.walkState(); return res.json({ found: false, ...(walk ? { walk } : {}) }); }   // B-54e3 (主开发 r16052): not in the ledger as of the last walk that ended — one is out, and maybe a disk does not answer
     let poolName = null;
     try { poolName = ev.pool ? (accounts.get(ev.pool)?.name || null) : null; } catch { }
     let hostName = null;
