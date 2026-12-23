@@ -210,10 +210,10 @@ else await (async () => {
     const { settled } = await page({ settled: { ceilingMs: 15000, where: 'the title bar\'s page' } });
     if (!settled) ok(false, 'the scene did not come: the page booted and at rest, in 15 s');
   };
-  const tapAt = async (x, y) => { await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await sleep(60); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(350); };
+  const tapAt = async (x, y) => { await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await sleep(60); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await atRest('behind a tap'); };
   const centre = (sel) => evalJs(`(() => { const e = ${sel.startsWith('(') ? sel : `document.querySelector(${JSON.stringify(sel)})`}; if (!e) return null; const b = e.getBoundingClientRect(); return b.width && b.height ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null; })()`);
   const tap = async (sel) => { const p = await centre(sel); if (!p) return false; await tapAt(p.x, p.y); return true; };
-  const longPress = async (sel, holdMs = 700) => { const p = await centre(sel); if (!p) return false; await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] }); await sleep(holdMs); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(300); return true; };
+  const longPress = async (sel, holdMs = 700) => { const p = await centre(sel); if (!p) return false; await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] }); await sleep(holdMs); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await atRest('behind a long press', { anyHold: true }); return true; };
   const shot = async (name) => { if (!SHOTS) return; try { const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.result.data, 'base64')); } catch (e) { console.log(`    (shot ${name}: ${e.message})`); } };
   const settle = () => evalJs('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => r(true), 60))))');
   /** the page at rest: the bar's parts, and what hangs under it or stands on it (each shown child of the page but the toasts), read the same through four frames,
@@ -514,7 +514,7 @@ else await (async () => {
 
   // ── ⑥ THE ⋯'S PRESSES (r2): a second press closes it — a finger's AND a mouse's; Settings from the ⋯ is keyed to ⚙ ──
   console.log('⑥ the ⋯\'s presses');
-  const clickAt = async (x, y) => { await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }); await sleep(50); await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }); await sleep(350); };
+  const clickAt = async (x, y) => { await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }); await sleep(50); await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }); await atRest('behind a click'); };
   const press = async (sel, mouse) => { const p = await centre(sel); if (!p) return false; if (mouse) await clickAt(p.x, p.y); else await tapAt(p.x, p.y); return true; };
   const MENUS = `(() => { const top = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 60)); return !!h && el.contains(h); };
     const gs = [...document.querySelectorAll('.global-settings-popover')], m = document.querySelector('.context-menu.mnav-more-menu');
@@ -1070,7 +1070,7 @@ else await (async () => {
   await longPress('#mobile-nav-new');
   const hint1 = await filesHint();
   ok(hint1 === 'Back to ~', `G1 — with the home's explorer open the 文件 row SAYS its one act by the FOLDER's name: «${hint1}» (the explorer's own breadcrumb for the home, never its path — a second explorer is that explorer's «Open in new window»)`, hint1);
-  await tap(FILES_ROW);
+  await tap(FILES_ROW); await sleep(300);   // time for a second one to come
   ok(gateOf(await waitFor(`app.wm.windows.get(app.wm.activeWindowId)?.type === 'files'`, 8000)) && verdictOf(await evalJs(`[...app.wm.windows.values()].filter((w) => w.type === 'files').length === 1`)),
     'a second time reveals the same explorer — the files door\'s press (never a second explorer)', await evalJs(`[...app.wm.windows.values()].map((w) => w.type).join(',')`));
 
