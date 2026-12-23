@@ -154,7 +154,7 @@ try {
   await section(async () => {
     const N_LINES = 40, FROM = 24, recs = chat(minutes(N_LINES));
     // each kind at five moments: before the first record, inside an older page, where two pages meet (line 16), right above the loaded part, inside it; a
-    // deliverable at the last four: of a time before a file's first record the whole load draws none (src/artifacts.js cardPlacement: the chip is its home),
+    // deliverable at the last four: of a time before a file's first record the whole load draws none (src/artifacts.js cardPlacement: the chip is its home; a gap of its own, older than the pages),
     // the older pages lay it at the head (§2, the last leg)
     const MOMENTS = [-5, 10, 15, 23, 30], names = Object.keys(KINDS), many = names.filter((k) => k !== 'the counted line'), momentsOf = (k) => (k === 'a deliverable' ? MOMENTS.slice(1) : MOMENTS);
     const fill = (s) => { for (const m of MOMENTS) many.forEach((k, i) => { if (momentsOf(k).includes(m)) KINDS[k](s, when(m) + 10000 + i * 5000, `${k} of minute ${m}`); }); };
@@ -214,6 +214,17 @@ try {
     ok(fell.off.length === 0, 'a file whose times go back: each card stands once, on one page or in the list', fell.off);
     const head = await over([null, null, ...minutes(N_LINES).slice(2)], [when(-3), when(0), when(1) + 1000]);
     ok(head.off.length === 0, 'a card older than the file\'s first time stands once, on the page of the file\'s head', head.off);
+    // A DELIVERABLE OF A TIME BEFORE THE FILE's FIRST RECORD: a whole load draws no card for it (src/artifacts.js cardPlacement, older than these pages: the chip
+    // is its home). The first page draws it, and the card is the right one of the two (主开发 r16263)
+    const early = chat(minutes(N_LINES)), made = (s) => KINDS['a deliverable'](s, when(-5), 'an old chart'), files = (cards) => (cards || []).filter((m) => kindOf(m) === 'a deliverable').length;
+    const drawn = async (by) => {
+      const x = await world(early, { from: FROM, stores: made, by }), out = [files(x.list())];
+      for (const on of SETTINGS) { const p = await upward(x, 5, on); out.push([files(p[0].messages.slice(0, 1)), files(p.flatMap((r) => r.messages || []))]); }
+      return out;
+    };
+    const NOPAGE = MUT.load('src/normalizers.js', changed('src/normalizers.js', [['{ if (Number(block.firstAt) > 0) leftToPages(mm, block); return null; }', 'return null;']], 'an-old-file-on-no-page'), 'an-old-file-on-no-page');
+    const whole = await world(early, { stores: made, live: false }), now = await drawn(N), none1 = await drawn(NOPAGE);
+    ok(files(whole.list()) === 0 && J(now) === J([0, [1, 1], [1, 1]]) && J(none1) === J([0, [0, 0], [0, 0]]), 'a file the agent made before the conversation\'s first record: a whole load has no card for it, the older pages lay it once, first on the first page; RED (not kept for the pages): on none', { whole: files(whole.list()), now, none1 });
   });
 
   console.log('§3 THE PILE GOES ONLY WHERE THE OLDER PAGES CAN BRING THE CARDS');
