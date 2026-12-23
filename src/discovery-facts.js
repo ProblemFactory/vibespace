@@ -905,23 +905,29 @@ function lockStart(lock, startOf = null) {
 /** …the two starts it chooses from: the lock's own word, and what the machine that listed it read of the process under that number */
 const lockOwnStart = (lock) => { const own = lock && lock.procStart != null ? String(lock.procStart) : ''; return /^\d{1,20}$/.test(own) ? 'l' + own : null; };
 const lockNowStart = (lock, startOf) => PI.shownStart(lock && lock.startTok) || PI.shownStart(startOf && startOf.get(Number(lock && lock.pid))) || null;
-const bornAfterLock = (lock, now) => now[0] === 'u' && Date.parse(now.slice(1) + ' UTC') > Number(lock.startedAt) + 5000;
+/** …and whether ps's text says that process was born after the lock was written. Asked first: a Mac's lock carries the text of its own birth
+ *  (`procStartFt`). Where that is the very text read now, the process wrote the lock, whatever the two clocks say (one set back between the
+ *  birth and the lock); in another form, or another zone, the two never agree and nothing changes */
+const lockOwnText = (lock) => (typeof lock.procStartFt === 'string' ? lock.procStartFt.trim().replace(/\s+/g, ' ') : '');
+const bornAfterLock = (lock, now) => now[0] === 'u' && lockOwnText(lock) !== now.slice(1) && Date.parse(now.slice(1) + ' UTC') > Number(lock.startedAt) + 5000;
 
 /** B-55ac (主开发 r16353): THE NUMBER THIS LOCK NAMES IS ANOTHER PROCESS'S NOW, by the start `now` that machine read under it: it is not the
  *  one the lock states (both in ticks), or ps's text says that process was born after the lock was written. Such a lock was left by a CLI
  *  that was killed or whose machine restarted: no conversation runs there, though somebody answers under its number. PROOF ONLY: a start
  *  nobody could read, two that compare with nothing (a lock that states none where ticks are read) or a lock whose time is no
- *  millisecond of a clock (none, or seconds: it would read as 1970) is false, and the lock stands. */
-function lockOutlived(lock, now) {
+ *  millisecond of a clock (none, or seconds: it would read as 1970) is false, and the lock stands. The text counts where the machine says
+ *  it is a `mac`: its kernel writes the birth down once, at the fork, so a clock set later moves nothing; another system may add the
+ *  time of its boot at each reading, and there a step of the clock would end a living conversation (主开发 r16381). */
+function lockOutlived(lock, now, mac = false) {
   const own = lockOwnStart(lock); if (!now) return false;
   if (now[0] === 'l') return !!own && now !== own;
-  return Number(lock.startedAt) >= 1e12 && bornAfterLock(lock, now);
+  return mac && Number(lock.startedAt) >= 1e12 && bornAfterLock(lock, now);
 }
 
 
 /**
  * interpretDiscoveryLines — the ONE interpretation of the discovery fact
- * lines (LOCK/LT/J/H/N/T/C/HC/NC/SC/CO/K) into resumable session cards. It was ~120 lines
+ * lines (OS/LOCK/LT/J/H/N/T/C/HC/NC/SC/CO/K) into resumable session cards. It was ~120 lines
  * inline in hosts.discoverSessions; extracting it (R5 step 2 of
  * docs/design-three-tier.md) lets the DEVICE compute its own claims (the
  * `discovery.v2` op) with the byte-identical logic the server used to run
@@ -941,8 +947,9 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
   const titleText = new Map(); // jsonl path -> its TT lines (the CLI's own title — titleFromText picks the newest)
   const codexOpen = new Set(); // thread ids held open by a codex process (S3: CO lines)
   const codexAgent = new Map(); // rollout path -> SC tokens (sub-agent classification, 2026-09-24)
-  const tailIds = new Map(); // jsonl path -> [sessionIds in tail, last = current writer]
+  const tailIds = new Map(), tailRead = new Set(); // jsonl path -> [sessionIds in tail, last = current writer]; every path with a T line, one that names nobody included
   const startOf = new Map(); // B-55ac: a live lock's pid -> the start THAT machine read of the process under it (LT lines)
+  let mac = false; // …and whether that machine says it is a Mac (the OS line; an older agent says nothing): lockOutlived
   const realOf = new Map(); // B-16d7: a listed cwd -> the real path THAT machine resolved (R lines; only when they differ)
   for (const line of out.split('\n')) {
     if (line.startsWith('K ')) {
@@ -960,6 +967,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
     }
     if (line.startsWith('LOCK ')) { try { locks.push(JSON.parse(line.slice(5))); } catch {} }
     else if (line.startsWith('LT ')) { const m = /^LT (\d+) (.+?)\r?$/.exec(line); if (m && PI.shownStart(m[2])) startOf.set(Number(m[1]), m[2]); }
+    else if (line.startsWith('OS ')) mac = line.slice(3).trim() === 'Darwin';
     else if (line.startsWith('J ')) {
       const m = line.match(/^J ([\d.]+) (\d+) (.+)$/);
       if (m) jsonls.push({ mtime: parseFloat(m[1]) * 1000, size: +m[2], path: m[3] });
@@ -998,7 +1006,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
       const t = line.indexOf('\t');
       if (t > 2) {
         const ids = line.slice(t + 1).split(',').map(s => s.trim()).filter(s => /^[\w-]+$/.test(s));
-        if (ids.length) tailIds.set(line.slice(2, t), ids);
+        tailRead.add(line.slice(2, t)); if (ids.length) tailIds.set(line.slice(2, t), ids);
       }
     } else if (line.startsWith('R ')) {
       // B-16d7: «R <cwd>\t<real>» — the machine's OWN real path of a cwd it lists (a symlinked folder); the hub never resolves
@@ -1043,8 +1051,10 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
   };
   for (const j of jsonls) dirGroup(path.basename(path.dirname(j.path))).jsonls.push(j);
   // B-55ac: a lock a dead CLI left names no running conversation. It COUNTS in the match below and takes nothing: left out, a folder with
-  // its transcript and one new conversation would be «one lock, one transcript», and the new one would be given the old one's unread
-  const dead = new Set(locks.filter((l) => lockOutlived(l, lockNowStart(l, startOf))));
+  // its transcript and one new conversation would be «one lock, one transcript», and the new one would be given the old one's unread. Tails
+  // are read of the 60 newest transcripts of the 200 listed: a dead one's past them is its own by its NAME, or the match by time would
+  // hand it to that new conversation (主开发 r16381)
+  const dead = new Set(locks.filter((l) => lockOutlived(l, lockNowStart(l, startOf), mac))), deadIds = new Set([...dead].map((l) => l.sessionId));
   for (const lock of locks) dirGroup(encode(lock.cwd)).locks.push(lock);
   const claimed = new Set(); // jsonl paths
   const runningIds = new Set();
@@ -1055,7 +1065,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
     const claims = claimJsonls(
       g.locks.map(l => ({ sessionId: dead.has(l) ? null : l.sessionId || null, exactOnly: dead.has(l), lock: l })),
       jmetas,
-      (j) => tailIds.get(j.path) || null,
+      (j) => tailIds.get(j.path) || (deadIds.has(j.id) && !tailRead.has(j.path) ? [j.id] : null),
     );
     const matchedLocks = new Set();
     for (const [jid, w] of claims) {
@@ -1188,6 +1198,7 @@ async function realCwdsOf(snap, { eachMs = 1000, budgetMs = 3000, fsp = fs.promi
  */
 function synthesizeDiscoveryLines(snap) {
   const lines = [];
+  if (snap?.platform === 'darwin') lines.push('OS Darwin'); // B-55ac: as the ssh listing says it (lockOutlived)
   for (const l of (snap?.locks || [])) lines.push('LOCK ' + JSON.stringify(l));
   for (const j of (snap?.jsonls || [])) {
     const fp = `/HOME/.claude/projects/${j.projDir}/${j.file}`;

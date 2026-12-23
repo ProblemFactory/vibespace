@@ -488,7 +488,7 @@ function computeDiscoverySnapshot() {
     if (Array.isArray(codexOpen) && codexOpen.length > DISCOVERY_CODEX_OPEN_MAX) { var codexOpenLeft = codexOpen.length - DISCOVERY_CODEX_OPEN_MAX; codexOpen = codexOpen.slice(0, DISCOVERY_CODEX_OPEN_MAX); }
   } catch { }
   const left = { ...(foldersLeft ? { folders: foldersLeft } : {}), ...(locksLeft ? { locks: locksLeft } : {}), ...(typeof codexOpenLeft === 'number' && codexOpenLeft ? { codexOpen: codexOpenLeft } : {}) };
-  return { locks, jsonls: top, codexRollouts, codexOpen: codexOpen || [], ...(Object.keys(left).length ? { left } : {}) };
+  return { platform: process.platform, locks, jsonls: top, codexRollouts, codexOpen: codexOpen || [], ...(Object.keys(left).length ? { left } : {}) };
 }
 if (process.argv.includes('--codex-holders-child')) {
   // B-7e2d (主开发 r14696 / r14710 (4)): codex-own-thread's ONE walk, in a child as the snapshot's is — the holders the judge needs
@@ -2664,7 +2664,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
               if (r.error) { mux.control({ op: 'discovery-result', id: msg.id, error: r.error, code: r.code }); return; }
               snap = r.snap; stale = r.stale || null;
             } else snap = computeDiscoverySnapshot();   // msg.forceInline: a parity suite's pin only (the hub never sends it)
-            mux.control({ op: 'discovery-result', id: msg.id, locks: snap.locks, jsonls: snap.jsonls, codexRollouts: snap.codexRollouts, ...(snap.left ? { left: snap.left } : {}), ...(stale ? { stale } : {}), codexOpen: snap.codexOpen || [], realCwds: snap.realCwds || [] });
+            mux.control({ op: 'discovery-result', id: msg.id, platform: snap.platform, locks: snap.locks, jsonls: snap.jsonls, codexRollouts: snap.codexRollouts, ...(snap.left ? { left: snap.left } : {}), ...(stale ? { stale } : {}), codexOpen: snap.codexOpen || [], realCwds: snap.realCwds || [] });
           } catch (e) { mux.control({ op: 'discovery-result', id: msg.id, error: e.message }); }
         })();
         return;

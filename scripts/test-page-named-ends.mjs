@@ -238,22 +238,26 @@ await section('§ 4 the lists hand the page the start', async () => {
   ok(of(byNumber, 'conv-d').status === 'remote-running' && of(byNumber, 'conv-d').pid === D.pid && of(byNumber, 'conv-b').pidStart === B.start, 'RED (a copy whose listing reads that start only where the lock states none): the dead conversation is listed as running under the other program\'s number', of(byNumber, 'conv-d'));
   // the login shell of that machine reads the script: in every shell here a living one keeps its row and its start, a dead one has none —
   // with a process folder, and without one
+  const noFolder = (script, os = 'Darwin') => script.split('/proc/').join(`${ROOT}/no-proc/`).split('$(uname -s 2>/dev/null)').join(os);
   const byShell = [];
   for (const sh of shells) for (const gone of [false, true]) {
-    hm._ssh = async (h, script) => runHere(sh, gone ? script.split('/proc/').join(`${ROOT}/no-proc/`) : script);
+    hm._ssh = async (h, script) => runHere(sh, gone ? noFolder(script) : script);
     const rows = await hm.discoverSessions('h2', { ttlMs: 0 }), b = of(rows, 'conv-b');
     byShell.push([`${sh.join(' ')}${gone ? ', no process folder' : ''}`, of(rows, 'conv-a').pid === A.pid && of(rows, 'conv-a').pidStart === A.start && b.pid === B.pid && (gone ? /^u[A-Z]/.test(String(b.pidStart)) : b.pidStart === B.start) && !runs(rows, 'conv-d') && !runs(rows, 'conv-e')]);
   }
   ok(byShell.length >= 4 && byShell.every(([, right]) => right), `the listing's script in every shell here (${shells.length}), with a process folder and without one`, byShell);
-  hm._ssh = async (h, script) => runHere(['sh'], script.split('/proc/').join(`${ROOT}/no-proc/`));   // …and a machine with no process folder
+  hm._ssh = async (h, script) => runHere(['sh'], noFolder(script));   // …and a machine with no process folder that says it is a Mac
   const mac = await hm.discoverSessions('h2', { ttlMs: 0 });
   ok(/^u[A-Z]/.test(String(of(mac, 'conv-b').pidStart)) && PI.shownStart(of(mac, 'conv-b').pidStart) !== null, 'the ssh list of a machine with no process folder: ps\'s start, in the one form', of(mac, 'conv-b'));
   ok(!runs(mac, 'conv-c') && ends(mac, 'remote-stopped') && !over(C), '…and a lock older than the process that holds its number now: that process did not write it, so no conversation runs there', { c: of(mac, 'conv-c'), ended: both(mac) });
+  hm._ssh = async (h, script) => runHere(['sh'], noFolder(script, 'FreeBSD'));
+  const bsd = await hm.discoverSessions('h2', { ttlMs: 0 });
+  ok(of(bsd, 'conv-c').pid === C.pid && of(bsd, 'conv-c').pidStart === undefined && of(bsd, 'conv-b').pid === B.pid && runs(bsd, 'conv-d') && runs(bsd, 'conv-e'), '…where it says it is another system, ps\'s text proves nothing: every lock stands, and the row whose start does not fit its lock has none, so its Terminate ends nobody', [of(bsd, 'conv-c'), ...both(bsd)]);
   const snap = spawnSync(process.execPath, [path.join(REPO, 'src/agentd/agentd.js'), '--discovery-snapshot-child'], { encoding: 'utf8', timeout: 60000, env: { PATH: process.env.PATH, HOME } });
   let facts = null; try { facts = JSON.parse(snap.stdout); } catch { }
   const DF = require('../src/discovery-facts.js'), dev = facts ? DF.interpretDiscoveryLines(DF.synthesizeDiscoveryLines(facts), { hostId: 'h1', hostName: 'far-one', claimJsonls: SS.claimJsonls }) : [];
   ok(of(dev, 'conv-a').pidStart === A.start && of(dev, 'conv-b').pidStart === B.start, 'a device\'s own snapshot: the same two rows, the same starts', { dev, err: String(snap.stderr).slice(0, 300) });
-  ok(ends(dev, 'remote-stopped'), '…and the two dead conversations are no running ones there either, the one whose number a claude has included', both(dev));
+  ok(ends(dev, 'remote-stopped') && facts?.platform === process.platform, '…and the two dead conversations are no running ones there either, the one whose number a claude has included; the snapshot says which system it is', { rows: both(dev), platform: facts && facts.platform });
   const older = facts ? DF.interpretDiscoveryLines(DF.synthesizeDiscoveryLines({ ...facts, locks: facts.locks.map(({ startTok, ...l }) => l) }), { hostId: 'h1', hostName: 'far-one', claimJsonls: SS.claimJsonls }) : [];
   ok(of(older, 'conv-a').pidStart === A.start && of(older, 'conv-b').pid === B.pid && of(older, 'conv-b').pidStart === undefined, 'an older device agent\'s snapshot: the lock\'s own start still counts; a lock that states none gives a row with no start (its end is refused by name)', older);
   // the hub's own road to a paired machine: an agent whose finished cards carry the start is asked for them; an OLDER one says

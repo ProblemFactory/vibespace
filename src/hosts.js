@@ -4580,8 +4580,10 @@ class HostManager {
       vs_t0=$(date +%s); vs_seen='|'; command -v timeout >/dev/null 2>&1 && vs_to=1 || vs_to=
       vs_real() { [ -n "$1" ] && [ -n "$vs_to" ] || return 0; case "$vs_seen" in *"|$1|"*) return 0 ;; esac; vs_seen="$vs_seen$1|"; [ $(( $(date +%s) - vs_t0 )) -lt 4 ] || return 0; case "$1" in /*) ;; *) return 0 ;; esac; case "$1" in *[[:cntrl:]]*|*\\\\*) return 0 ;; esac; vs_r=$(timeout -k 1 2 sh -c 'cd -P -- "$1" 2>/dev/null && pwd -P' _ "$1" </dev/null 2>/dev/null); case "$vs_r" in ''|*[[:cntrl:]]*) return 0 ;; esac; printf 'R %s\\t%s\\n' "$1" "$vs_r"; return 0; }
       # LT = B-55ac: the start of the process a lock's number names NOW, read HERE for every live lock: a lock that states another one was
-      # left by a CLI that has ended (discovery-facts lockOutlived); where it states none (a Mac's) the row's Terminate hands it back (lockStart)
+      # left by a CLI that has ended (discovery-facts lockOutlived); where it states none (a Mac's) the row's Terminate hands it back (lockStart).
+      # OS = which system answers: ps's text of a birth is a proof on a Mac alone
       ${PI.startTokShellFn()}
+      echo "OS $(uname -s 2>/dev/null)"
       find "$HOME"/.claude/sessions -maxdepth 1 -name '*.json' 2>/dev/null | while read -r f; do
         pid=$(basename "$f" .json)
         kill -0 "$pid" 2>/dev/null && { echo "LOCK $(cat "$f")"; vs_real "$(grep -o '"cwd":"[^"]*"' "$f" 2>/dev/null | head -n 1 | cut -d'"' -f4)"; vs_st=$(vs_start_tok "$pid"); [ -n "$vs_st" ] && echo "LT $pid $vs_st"; }

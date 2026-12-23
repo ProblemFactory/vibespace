@@ -147,6 +147,7 @@ fs.appendFileSync(path.join(proj, SID + '.jsonl'),
   JSON.stringify({ type: 'user', sessionId: SID, timestamp: new Date().toISOString(), message: { role: 'user', content: 'tail marker' } }) + '\n');
 const snapChild = await dm.discoverySnapshot();
 const snapInline = await dm._request({ op: 'discovery-snapshot', forceInline: true });
+ok(snapChild.platform === process.platform && snapInline.platform === process.platform, `the reply says which system answers (${snapChild.platform}): the hub reads ps's text as a proof on a Mac alone`);
 ok(!snapChild.error && snapChild.jsonls?.length === 1 && snapChild.jsonls[0].file === SID + '.jsonl',
   `snapshot lists exactly the TOP-LEVEL transcript (subagent files are not resumable sessions) (${snapChild.jsonls?.length})`);
 ok(gateOf(Array.isArray(snapChild.codexRollouts)) && snapChild.codexRollouts.length === 1, 'snapshot (child) sees the codex rollout');

@@ -144,6 +144,9 @@ await section('§ 3 where a start comes from', async () => {
   const T = 'uTue Dec 15 23:01:05 2026', born = Date.parse('Tue Dec 15 23:01:05 2026 UTC'), at = (ms, more = {}) => DF.lockStart({ pid: 41, startedAt: born - ms, startTok: T, ...more });
   ok(at(0) === T && at(4000) === T && at(5000) === T && at(6000) === null && at(3600e3) === null && at(-60000) === T, 'the lock\'s margin: a start up to five seconds later than the lock is its own, a later one is another process\'s', [at(0), at(5000), at(6000)]);
   ok(at(6000, { procStart: '77' }) === 'l77' && at(0, { procStart: 77 }) === 'l77', 'a lock that states its start is asked nothing else');
+  const FT = 'Tue Dec 15 23:01:05 2026', fifth = { startedAt: Date.parse('Sat Dec 5 23:01:05 2026 UTC') - 60000, startTok: 'uSat Dec 5 23:01:05 2026' };
+  ok(at(60000, { procStartFt: FT }) === T && DF.lockStart({ pid: 41, ...fifth, procStartFt: 'Sat Dec  5 23:01:05 2026' }) === fifth.startTok, 'a Mac\'s lock that carries that very text of its own birth: the process is its own, whatever the lock\'s time says (ps pads a day of one digit)', [at(60000, { procStartFt: FT }), at(60000)]);
+  ok(at(60000, { procStartFt: 'Tue Dec 15 15:01:05 2026' }) === null && at(60000, { procStartFt: 7 }) === null && at(0, { procStartFt: 'another form' }) === T, '…a text in another zone or form is no word on it: the margin alone', at(60000, { procStartFt: 'Tue Dec 15 15:01:05 2026' }));
   ok(at(0, { startTok: 'l1; true' }) === null && at(0, { startTok: 'pTue Dec 15 23:01:05 2026' }) === null && at(0, { startTok: undefined }) === null && DF.lockStart({ pid: 41, startedAt: born }, new Map([[41, T], [42, 'l9']])) === T, 'a start of another form is none; one the listing read for that number counts');
   const wide = M.load('src/discovery-facts.js', anchored(read('src/discovery-facts.js'), 'Number(lock.startedAt) + 5000;', 'Infinity;', 'no margin'), 'no-margin');
   ok(wide.lockStart({ pid: 41, startedAt: born - 3600e3, startTok: T }) === T, 'RED (a copy with no margin): an hour-old lock takes the start of the process that has its number now');
@@ -169,8 +172,8 @@ await section('§ 4 a lock whose number another process has now', async () => {
   // somebody alive under it. Two conversations in one folder: `dead` under test, and one that runs beside it
   const U = 'uTue Dec 15 23:01:05 2026', born = Date.parse('Tue Dec 15 23:01:05 2026 UTC'), { claimJsonls } = require(`../${STORE}`);
   const lock = (o) => `LOCK ${JSON.stringify({ cwd: '/w/listed', startedAt: born, ...o })}`, file = (sid) => `J ${born / 1000} 900 /home/u/.claude/projects/-w-listed/${sid}.jsonl`;
-  const list = (Mod, more, now) => {
-    const rows = Mod.interpretDiscoveryLines([lock({ pid: 41, sessionId: 'dead', ...more }), ...(now ? [`LT 41 ${now}`] : []), lock({ pid: 42, sessionId: 'beside', procStart: '78' }), 'LT 42 l78', file('dead'), file('beside'), ''].join('\n'), { hostId: 'h1', hostName: 'far-one', claimJsonls });
+  const list = (Mod, more, now, os = 'Darwin') => {
+    const rows = Mod.interpretDiscoveryLines([...(os ? [`OS ${os}`] : []), lock({ pid: 41, sessionId: 'dead', ...more }), ...(now ? [`LT 41 ${now}`] : []), lock({ pid: 42, sessionId: 'beside', procStart: '78' }), 'LT 42 l78', file('dead'), file('beside'), ''].join('\n'), { hostId: 'h1', hostName: 'far-one', claimJsonls });
     const of = (sid) => rows.filter((s) => s.sessionId === sid).map((s) => `${s.status} ${s.pid || '-'} ${s.pidStart || '-'}`).join(' and ');
     return `${of('dead')} | ${of('beside')}`;
   };
@@ -178,6 +181,7 @@ await section('§ 4 a lock whose number another process has now', async () => {
   const want = [
     ['the start it states is the one read there now: it runs', own, 'l77', `remote-running 41 l77${BESIDE}`],
     ['another start: another process, the conversation has ended', own, 'l99', ENDED],
+    ['the start it states, on a machine whose clock was set forward an hour since: ticks are compared with ticks, it runs', { ...own, startedAt: born - 3600e3 }, 'l77', `remote-running 41 l77${BESIDE}`],
     ['a start nobody could read proves nothing: it stays', own, null, `remote-running 41 l77${BESIDE}`],
     ['a line of another form is no start', own, 'l99; true', `remote-running 41 l77${BESIDE}`],
     ['no start stated, ticks read: nothing to compare, it stays', {}, 'l99', `remote-running 41 l99${BESIDE}`],
@@ -188,21 +192,44 @@ await section('§ 4 a lock whose number another process has now', async () => {
     ['…nor one in seconds', { startedAt: born / 1000 }, U, `remote-running 41 -${BESIDE}`],
     ['…nor one that has no such field', { startedAt: undefined }, U, `remote-running 41 ${U}${BESIDE}`],
     ['the agent\'s own word beside the lock counts as that line does', { ...own, startTok: 'l99' }, null, ENDED],
+    ['a Mac\'s lock that carries the very text of that birth: its own process, the clock was set back at its start: it runs', { startedAt: born - 60000, procStartFt: U.slice(1) }, U, `remote-running 41 ${U}${BESIDE}`],
+    ['…one that carries another birth\'s text: another process', { ...old, procStartFt: 'Tue Dec 15 22:00:00 2026' }, U, ENDED],
+    ['a system that is no Mac and has no process folder may add its boot\'s time at each reading: the text proves nothing, it stays', old, U, `remote-running 41 -${BESIDE}`, 'FreeBSD'],
+    ['…nor does it where the machine does not say what it is (an older agent)', { ...own, ...old }, U, `remote-running 41 l77${BESIDE}`, null],
   ];
-  const got = want.map(([what, more, now, said]) => [what, list(DF, more, now), said]);
+  const got = want.map(([what, more, now, said, os]) => [what, list(DF, more, now, os), said]);
   for (const [what, is, said] of got) ok(is === said, `a paired machine's list: ${what}`, is);
   const FACTS = 'src/discovery-facts.js', byNumber = M.load(FACTS, anchored(read(FACTS), 'return !!own && now !== own;', 'return false;', 'the number alone'), 'the-number-alone');
   ok(list(byNumber, own, 'l99') === `remote-running 41 l77${BESIDE}`, 'RED (a copy that does not compare the two ticks): the conversation that has ended is listed as running, at every reading', list(byNumber, own, 'l99'));
-  const seconds = M.load(FACTS, anchored(read(FACTS), 'Number(lock.startedAt) >= 1e12 && bornAfterLock(lock, now)', 'bornAfterLock(lock, now)', 'any time'), 'any-time');
+  const seconds = M.load(FACTS, anchored(read(FACTS), 'mac && Number(lock.startedAt) >= 1e12 && bornAfterLock(lock, now)', 'mac && bornAfterLock(lock, now)', 'any time'), 'any-time');
   ok(list(seconds, { startedAt: born / 1000 }, U) === ENDED, 'RED (a copy that takes any time): a lock that tells its time in seconds loses its living conversation', list(seconds, { startedAt: born / 1000 }, U));
+  const system = M.load(FACTS, anchored(read(FACTS), 'return mac && Number(', 'return Number(', 'any system'), 'any-system');
+  ok(list(system, old, U, 'FreeBSD') === ENDED, 'RED (a copy that reads ps\'s text on any system): a step of that machine\'s clock would end a living conversation', list(system, old, U, 'FreeBSD'));
+  const wordless = M.load(FACTS, anchored(read(FACTS), 'lockOwnText(lock) !== now.slice(1) && ', '', 'no word of its own'), 'no-word-of-its-own'), back = { startedAt: born - 60000, procStartFt: U.slice(1) };
+  ok(list(wordless, back, U) === ENDED, 'RED (a copy that does not ask the lock\'s own text first): a clock set back at its start loses a living conversation', list(wordless, back, U));
+  // an agent's snapshot says which system it is, and the hub's lines carry it: the same rule on both roads
+  const viaAgent = (platform) => DF.interpretDiscoveryLines(DF.synthesizeDiscoveryLines({ platform, locks: [{ pid: 41, sessionId: 'dead', cwd: '/w/listed', ...old, startTok: U }], jsonls: [{ projDir: '-w-listed', file: 'dead.jsonl', mtimeMs: born, size: 900 }] }), { hostId: 'h1', hostName: 'far-one', claimJsonls }).map((s) => `${s.status} ${s.pid || '-'}`).join(' and ');
+  ok(viaAgent('darwin') === 'remote-stopped -' && viaAgent('freebsd') === 'remote-running 41' && viaAgent(undefined) === 'remote-running 41', 'by an agent\'s snapshot: a Mac\'s proves it, another system\'s and an older agent\'s do not', ['darwin', 'freebsd', undefined].map(viaAgent));
+  const AGENT = read('src/agentd/agentd.js');
+  ok(/\n  return \{ platform: process\.platform, locks, jsonls: top,/.test(AGENT) && AGENT.split("mux.control({ op: 'discovery-result', id: msg.id, platform: snap.platform, locks: snap.locks,").length === 2 && read(HOSTS).split('\n      echo "OS $(uname -s 2>/dev/null)"\n').length === 2, '…and both roads say it: the agent\'s snapshot, whose reply on the wire hands it on, and one line of the ssh listing');
   // more folders, each with the dead conversation's transcript alone: a new conversation there has written nothing yet; the dead one was
   // resumed and keeps its id; and one resumed under a new id, as an older CLI does: the file keeps its name, its tail names who writes it
-  const folder = (Mod, tail, ...locks) => Mod.interpretDiscoveryLines([...locks, file('dead'), `T /home/u/.claude/projects/-w-listed/dead.jsonl\tdead,${tail}`, ''].join('\n'), { hostId: 'h1', hostName: 'far-one', claimJsonls }).map((s) => `${s.sessionId} ${s.status} ${s.pid || '-'} ${s.pidStart || '-'}`).sort().join(' and ');
+  const folder = (Mod, tail, ...locks) => Mod.interpretDiscoveryLines([...locks, file('dead'), ...(tail === null ? [] : [`T /home/u/.claude/projects/-w-listed/dead.jsonl\tdead,${tail}`]), ''].join('\n'), { hostId: 'h1', hostName: 'far-one', claimJsonls }).map((s) => `${s.sessionId} ${s.status} ${s.pid || '-'} ${s.pidStart || '-'}`).sort().join(' and ');
   const left = [lock({ pid: 41, sessionId: 'dead', ...own }), 'LT 41 l99'], fresh = lock({ pid: 43, sessionId: 'fresh', procStart: '79' }), resumed = lock({ pid: 43, sessionId: 'dead', procStart: '79' }), next = lock({ pid: 43, sessionId: 'next', procStart: '79' });
   const beside = folder(DF, '', ...left, fresh), again = folder(DF, '', ...left, resumed), renamed = folder(DF, 'next,', ...left, next);
   ok(beside === 'dead remote-stopped - - and fresh remote-running 43 l79', 'a new conversation with no transcript yet is listed as itself, never under the dead one\'s name', beside);
   ok(again === 'dead remote-running 43 l79', 'the dead conversation resumed: one row, running, with the number and start of the process that runs it', again);
   ok(renamed === 'dead remote-running 43 l79', '…resumed under a new id: that file is being written, so it is no stopped conversation to resume a second time', renamed);
+  // a machine lists its 200 newest transcripts and reads the tail of 60: the dead one's may have none
+  const unread = folder(DF, null, ...left, fresh), unreadAgain = folder(DF, null, ...left, resumed);
+  ok(unread === beside && unreadAgain === again, 'the same two where that transcript\'s tail was not read: its name says whose it is', { unread, unreadAgain });
+  // …while a tail that was read and names nobody (one very large record at the end) says nothing by its file's name: an older CLI's resume
+  // under a new id may be writing it, and a file that is written is no stopped conversation
+  const blank = (Mod) => Mod.interpretDiscoveryLines([...left, next, file('dead'), 'T /home/u/.claude/projects/-w-listed/dead.jsonl\t', ''].join('\n'), { hostId: 'h1', hostName: 'far-one', claimJsonls }).map((s) => `${s.sessionId} ${s.status} ${s.pid || '-'}`).sort().join(' and ');
+  const always = M.load(FACTS, anchored(read(FACTS), 'deadIds.has(j.id) && !tailRead.has(j.path) ?', 'deadIds.has(j.id) ?', 'its name always'), 'its-name-always');
+  ok(blank(DF) === 'dead remote-running 43' && blank(always) === 'dead remote-stopped - and next remote-running 43', 'a tail that was read and names nobody leaves the file to the one living lock there; RED (a copy that takes the name then too): a file being written stands as stopped', { is: blank(DF), always: blank(always) });
+  const nameless = M.load(FACTS, anchored(read(FACTS), '(deadIds.has(j.id) && !tailRead.has(j.path) ? [j.id] : null)', 'null', 'its name unasked'), 'its-name-unasked');
+  ok(folder(nameless, null, ...left, fresh) === 'dead remote-running 43 l79', 'RED (a copy that does not ask its name): the match by time hands that transcript to the new conversation, and a Terminate on the old name would end the new one', folder(nameless, null, ...left, fresh));
   const forgets = M.load(FACTS, anchored(read(FACTS), 'for (const lock of locks) dirGroup', 'for (const lock of locks.filter((l) => !dead.has(l))) dirGroup', 'left out'), 'left-out');
   ok(folder(forgets, '', ...left, fresh) === 'dead remote-running 43 l79', 'RED (a copy that leaves the dead lock out of the match): the new process stands under the dead conversation\'s name, and its Terminate would end the new one', folder(forgets, '', ...left, fresh));
   const takes = M.load(FACTS, anchored(read(FACTS), 'dead.has(l) ? null : l.sessionId || null', 'l.sessionId || null', 'takes its own'), 'takes-its-own');
