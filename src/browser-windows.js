@@ -504,6 +504,7 @@ function watchRefusalWords({ refused = '', why = '', error = '' } = {}, tIn) {
     case 'driving': return t('you drive this window — its chip switches the agent’s tab');
     case 'not_your_tab': return t('Another conversation’s — open its live view to use it');
     case 'unavailable': return t('this server cannot show another tab');
+    case 'tab_moving': return t('the view is moving to the tab the agent works in — do it again in a moment'); // row B-b134
     case 'unreadable': return why === 'unreachable' ? t('the tab could not be reached') : why === 'no_screencast' ? t('the tab refused a screencast') : why === 'no_tab' ? t('the tab is gone') : t('the tab could not be shown');
     default: return String(error || refused || '');
   }

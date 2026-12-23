@@ -2437,7 +2437,7 @@ async function cureNames(mods) {
     const fact = JSON.stringify(h.dialogs.factFor({ ...T, consume: false }));
     e1.heldAt = 0;
     const pkName = Dx.tabName({ title: e1.title, url: e1.url });   // (the passkey tab's name: pkTabName = tabName of the tab's title and url)
-    const takeoverName = Dx.tabName({ title: own1.title, url: own1.url });   // (the takeover request names the tab askTabOf reads — ownTabs' first)
+    const takeoverName = Dx.tabName({ title: own1.title, url: own1.url });   // (the takeover request names one of the conversation's own tabs — askTabOf over ownTabs)
     const e2 = h.dialogs._watches.get(s.pid).targets.get(t2);
     e2.heldAt = Date.now();   // (closeTab by id closes only a tab nobody can answer — page_busy's way out)
     const close = await h.dialogs.closeTab(T, { targetId: t2 });

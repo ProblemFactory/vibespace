@@ -22,6 +22,9 @@
 //   ⑧ (row B-d62d's second follow, 主开发 r10382 (7)) A NAMED ROW REDRAWN BY A FAILED START's CLAUSE: a profile's row drawn before
 //      its start failed is REBUILT when the failed record arrives in the page's store (the row's keyed signature carries the clause,
 //      read through the one reader) and says it; rebuilt again when a Stop clears it
+//   ⑨ (row B-b134, 主开发 r15595 (c) / r15649 (8)) THE PAGE THAT CANNOT BE REACHED: a third conversation asks on a page the driver has lost
+//      since; Take over says «正在接管…» while the view tries, then ONE dialog asks: «取消» leaves the browser with the agent, «接管这个页面»
+//      drives the page on show (a real click reaches it) — real presses, the real hub, a stand-in browser that knows the agent's page
 // Artifacts: PNG + JSON per state under /tmp/vibespace-tq-ui-shots/run-<pid>-<time>/. SKIPs without chrome / dtach.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -32,6 +35,7 @@ import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
+import { startFakeKernel } from './fixtures/fake-kernel.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
@@ -81,22 +85,23 @@ BORN.arm(cleanup);   // every road out (an exit, a throw, a signal: 130): the st
 
 /** The fake upstream stream server (the real 0.32.0 shapes), its tab count controllable. */
 const URL0 = 'https://www.larksuite.com/en_sg/';
-async function fakeUpstream({ fps = 2 } = {}) {
+async function fakeUpstream({ fps = 2, rows = null } = {}) { // rows (⑨): the tabs record's rows as given; `mouse` counts the presses the hub forwarded
   const port = await freePort();
   const clients = new Set();
   const wss = new WebSocketServer({ port, host: '127.0.0.1' });
   await new Promise((r) => wss.on('listening', r));
-  const state = { tabs: 1 };
-  const tabsMsg = () => JSON.stringify({ type: 'tabs', timestamp: Date.now(), tabs: Array.from({ length: state.tabs }, (_, i) => ({ tabId: 't' + (i + 1), title: i === 0 ? 'Lark | 飞书 — Sign in' : `Tab ${i + 1} — docs.example.com/a/very/long/path/${i}`, url: i === 0 ? URL0 : `https://docs.example.com/a/very/long/path/${i}`, active: i === 0, type: 'page', label: null })) });
+  const state = { tabs: 1, mouse: 0 };
+  const tabsMsg = () => JSON.stringify({ type: 'tabs', timestamp: Date.now(), tabs: rows || Array.from({ length: state.tabs }, (_, i) => ({ tabId: 't' + (i + 1), title: i === 0 ? 'Lark | 飞书 — Sign in' : `Tab ${i + 1} — docs.example.com/a/very/long/path/${i}`, url: i === 0 ? URL0 : `https://docs.example.com/a/very/long/path/${i}`, active: i === 0, type: 'page', label: null })) });
   const frameMsg = () => JSON.stringify({ ...FRAME, metadata: { ...FRAME.metadata, timestamp: Date.now() } });
   wss.on('connection', (ws) => {
     clients.add(ws);
     ws.send(JSON.stringify(FIX.server_to_client.status)); ws.send(tabsMsg());
     ws.send(JSON.stringify({ type: 'url', url: URL0, timestamp: Date.now() }));
+    ws.on('message', (d) => { try { const m = JSON.parse(String(d)); if (m.type === 'input_mouse' && /Pressed$/.test(m.eventType)) state.mouse++; } catch { /* binary */ } });
     ws.on('close', () => clients.delete(ws));
   });
   const timer = setInterval(() => { for (const c of clients) if (c.readyState === 1) c.send(frameMsg()); }, 1000 / fps);
-  return { port, clients, setTabs(n) { state.tabs = n; for (const c of clients) if (c.readyState === 1) c.send(tabsMsg()); }, close() { clearInterval(timer); for (const c of clients) { try { c.terminate(); } catch { } } return new Promise((r) => wss.close(() => r())); } };
+  return { port, clients, mouse: () => state.mouse, setTabs(n) { state.tabs = n; for (const c of clients) if (c.readyState === 1) c.send(tabsMsg()); }, close() { clearInterval(timer); for (const c of clients) { try { c.terminate(); } catch { } } return new Promise((r) => wss.close(() => r())); } };
 }
 
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
@@ -126,7 +131,9 @@ let ports = {}; try { ports = JSON.parse(fs.readFileSync(path.join(st, 'ports.js
 if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
 if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['1800'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the browser of ' + ns); s = { pid: c.pid }; writeState(s); } out({ success: true, data: { url: b } }); process.exit(0); }
-if (a === 'get' && b === 'cdp-url') { out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
+if (a === 'get' && b === 'cdp-url') { let own = null; try { own = JSON.parse(fs.readFileSync(path.join(st, 'cdp.json'), 'utf8'))[ns]; } catch {} out({ success: true, data: { cdpUrl: own || 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
+// (⑨) a session whose tab list the suite wrote: answered once its hold is gone (4 s at most)
+if (a === 'tab' && b === 'list' && fs.existsSync(path.join(st, 'tabs-' + ns + '.json'))) { const t0 = Date.now(), hold = path.join(st, 'hold-' + ns); while (fs.existsSync(hold) && Date.now() - t0 < 4000) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40); out({ success: true, data: { tabs: JSON.parse(fs.readFileSync(path.join(st, 'tabs-' + ns + '.json'), 'utf8')) } }); process.exit(0); }
 if (a === 'stream' && b === 'status') { const port = ports[ns] || ports['*'] || null; if (!port) { out({ success: false, data: null, error: 'fake: no stream for ' + ns }); process.exit(1); } out({ success: true, data: { connected: true, enabled: true, port, screencasting: false } }); process.exit(0); }
 if (a === 'stream' && b === 'enable') { out({ success: false, data: null, error: 'Streaming is already enabled for this session' }); process.exit(1); }
 if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) signalBorn(s.pid, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1, failed: [], sessions: [] } }); process.exit(0); }
@@ -379,6 +386,46 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
     await mark8('drawn failed');
     const cleared8 = await until(async () => { await setRec8({ profileId: P8, state: 'stopped' }); const r = await rowNow8(); return r && r.mark === null && r.why !== CLAUSE8 ? r : null; }, 10000, 300);
     ok(gateOf(cleared8), '⑧ r10382 (7): a Stop clears the clause — the row is REBUILT again (its mark gone) and says it no more', cleared8);
+    // ⑨ row B-b134: THE PAGE THAT CANNOT BE REACHED. The stand-in browser holds the agent's page (so the hub remembers it and the request
+    // names it), while the driver's own tab list has the blank one alone: the hub's `tab` verb finds the page gone, as when the agent's tab
+    // was closed since. The driver's answer is held until the button was read.
+    const SHOWN9 = 'B'.repeat(32), PAGE9 = 'https://signin.example.test/login', c3 = await create('r3', 'Sign-in helper'), S3 = c3 && c3.sessionId;
+    const env3 = S3 ? await until(() => sessionEnvOf(S3), 10000, 250) : null, ns9 = env3 && env3.AGENT_BROWSER_NAMESPACE;
+    if (!ok(gateOf(env3) && gateOf(ns9), '⑨ a third conversation, its own environment and its own browser\'s name are readable')) return;
+    const row9 = { tabId: 't1', targetId: SHOWN9, title: 'New tab', url: 'about:blank', active: true, type: 'page', label: null };
+    const up9 = await fakeUpstream({ rows: [row9] }), fk9 = await startFakeKernel({ firstUrl: PAGE9, mode: { standard: true, hexIds: true } });
+    procs.add({ kill: () => { up9.close(); fk9.close(); } });
+    const inAb = (name, value) => fs.writeFileSync(path.join(AB_STATE, name), typeof value === 'string' ? value : JSON.stringify(value)), HOLD9 = path.join(AB_STATE, 'hold-' + ns9);
+    inAb('ports.json', { '*': upE.port, [ns9]: up9.port }); inAb('cdp.json', { [ns9]: fk9.wsUrl }); inAb(`tabs-${ns9}.json`, [row9]);
+    await runCli(env3, ['open', PAGE9]);
+    const again9 = await runCli(env3, ['open', PAGE9]); // …the running browser's next verb: the hub's watch stands on it from here
+    const W9 = 'Type the code from your phone', ask9 = async () => { const a = await runCli(env3, ['ask-human', W9]); const r = ((await j('GET', '/api/browser/takeovers')).json.requests || []).find((x) => x.text === W9) || null; return { code: a.code, id: r && r.id, url: r ? r.url : null, o: a.o.slice(0, 300) }; };
+    const first9 = await ask9();
+    if (!ok(again9.code === 0 && first9.code === 0 && gateOf(first9.id) && first9.url === PAGE9, '⑨ the request names the page the agent is on (the card\'s address)', first9)) return;
+    await load('zh', 'dark'); await until(() => evaluate('(window.app._browserTakeovers || []).length === 1'), 15000); await evaluate('window.app.openBrowserProfiles(); 1');
+    await until(() => evaluate(`!!(${panelSel} && ${rowEl(first9.id)})`), 15000); await frames();
+    const live9 = `[...window.app.wm.windows.values()].find((w) => w.type === 'browser-live' && w._browserLive && w._browserLive.state().sessionId === ${JSON.stringify(S3)})`;
+    const OK9 = `[...document.querySelectorAll('.dialog-footer .btn-create')].find((b) => b.textContent === ${JSON.stringify(tr('zh', 'Take over this page'))})`, TAKE9 = `${live9}.element.querySelector('.browser-live-mode-btn')`;
+    const see9 = () => evaluate(`(() => { const w = ${live9}, b = ${OK9}; if (!w) return null; const s = w._browserLive.state(), d = b && b.closest('.dialog-footer').parentElement; return { take: ${TAKE9}.textContent, mode: s.mode, mine: !!s.mine, dialog: d ? d.textContent : null, off: b ? b.disabled : null }; })()`);
+    const press9 = async (how) => { // Take over is pressed, the driver's answer held: the button's word; then the answer, and the dialog
+      fs.writeFileSync(HOLD9, '1'); let waits = null, asked = null;
+      try { if (!(await press(how))) return { pressed: false }; waits = await until(async () => { const s = await see9(); return s && s.take === tr('zh', 'Taking over…') ? s : null; }, 15000); await frames(); if (waits) await shot(path.join(SHOTS, `live-zh-taking-over-${how === TAKE9 ? 2 : 1}.png`)); } finally { fs.rmSync(HOLD9, { force: true }); }
+      asked = await until(async () => { const s = await see9(); return s && s.dialog && !s.off ? s : null; }, 15000);
+      return { pressed: true, waits, asked };
+    };
+    const WHY9 = tr('zh', 'The page to take over could not be brought into this view: {why}. You have not taken over.').replace('{why}', tr('zh', 'that tab is gone'));
+    const said9 = (r) => gateOf(r.pressed) && gateOf(r.waits) && r.waits.dialog === null && r.waits.mode !== 'takeover' && gateOf(r.asked) && r.asked.dialog.includes(tr('zh', 'Take over the page on show?')) && r.asked.dialog.includes(WHY9) && r.asked.mode !== 'takeover' && r.asked.take === tr('zh', 'Take over');
+    const one9 = await press9(`${rowEl(first9.id)}.querySelector('.btq-take')`);
+    ok(said9(one9), '⑨ Take over on the row opens the live view, the button says «正在接管…» while it tries (no dialog yet, nobody drives), then ONE dialog says that the page is gone, that nothing was taken over, and asks', one9);
+    await shot(path.join(SHOTS, 'live-zh-take-this-page.png'));
+    const left9 = [await press(`${OK9}.parentElement.querySelector('.btn-cancel')`), await until(async () => { const s = await see9(); return s && s.dialog === null ? s : null; }, 5000)]; await sleep(600);
+    const after9 = await see9(), q9 = ((await j('GET', '/api/browser/takeovers')).json.requests || []).find((x) => x.id === first9.id);
+    ok(gateOf(left9[0]) && gateOf(left9[1]) && after9.mode !== 'takeover' && after9.dialog === null && gateOf(q9) && q9.url === '' && up9.mouse() === 0, '⑨ «取消» leaves it: nobody drives, the request still waits, and its card names no page that is gone', { after9, q9 });
+    const re9 = await ask9(), two9 = await press9(TAKE9);
+    ok(re9.id === first9.id && re9.url === PAGE9 && said9(two9), '⑨ asked again (the same request, its page named again), Take over in the view that stands: the same word on the button, the same question', { re9, two9 });
+    const chose9 = await press(OK9), drives9 = await until(async () => { const s = await see9(); return s && s.mode === 'takeover' && s.mine && s.dialog === null ? s : null; }, 10000); await frames();
+    const clicked9 = await until(async () => { await press(`${live9}.element.querySelector('.browser-live-img')`); return up9.mouse() > 0; }, 8000, 400);
+    ok(gateOf(chose9) && gateOf(drives9) && gateOf(clicked9), '⑨ «接管这个页面» takes over: the person drives the page on show, and a click on its picture reaches the browser', { drives9, mouse: up9.mouse() });
   } catch (e) {
     ok(false, 'the suite ran to its end', (e && (e.stack || e.message)) + '\n' + journal.slice(-1200));
   }

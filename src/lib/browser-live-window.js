@@ -444,6 +444,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     // lane browser-windows: the tab THIS viewer watches instead of the agent's ({targetId, mode, pending}) and the bridge's
     // "the tab on show paints nothing" verdict ({targetId, since}) — both said on the watch line
     watch: null, bg: null,
+    takeWaits: false, takeAsk: false, // row B-b134: a Take over that waits for the view to reach the agent's tab; the choice that is asked when it did not
     takeOnOpen: takeFlag, ask: null, // lane browser-takeover-queue: take the controls at the first hello; the open request this view shows
   };
   const row = () => sessionRow(app, sessionId);
@@ -970,6 +971,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     moreBtn.dataset.mode = !taken ? 'watch' : st.mine ? 'takeover' : 'other'; // the ⋯ wears the badge's colour while the badge is folded into it (its words change ⇒ the fold re-runs ⇒ renderMore)
     // ONE toggle: Take over while the agent drives, Hand back while anybody does (any viewer may hand back, §4.3)
     takeBtn.style.display = taken ? 'none' : '';
+    if (!H) takeBtn.textContent = st.takeWaits ? t('Taking over…') : t('Take over'); // row B-b134: the press waits for the view to reach the agent's tab (the button stays live: a second press says so)
     handBtn.style.display = taken ? '' : 'none';
     // BROWSE YOURSELF: his window never hands back (his tab is his own) — Continue browsing (nobody holds it) / Continue
     // here (another window of his holds it: the controls move here); nothing while this window drives or his browsing ended
@@ -1129,6 +1131,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     const byCode = { no_answer: t('no answer from the browser'), no_reply: t('the browser has not answered it'), not_dispatched: t('the browser was never asked to act on it'), browser_refused: t('the browser refused it'), upstream_gone: t('the browser stream closed'), 'no-upstream': t('the browser stream is not connected'), 'watch-mode': t('you are not driving this browser'), no_grant: t('this conversation no longer holds that browser'),
       other_tab: t('it reached another tab than the one you are looking at and was refused there'), tab_switched: t('the browser moved to another tab while you were driving — hand back and take over again to drive it'), // verify r3
       moved_unseen: t('the view was just connected to this browser again and waits for its first picture'), // 主开发 r15416 (a)
+      tab_moving: t('the view is moving to the tab the agent works in — do it again in a moment'), // row B-b134: their Take over waits for it
       text_too_long: t('the browser takes at most 3 characters in one key'), too_long: t('it is more text than one paste may carry'), empty: t('there was nothing to type') }; // lane live-input
     const partial = f && Number(f.landed) > 0 ? ' ' + t('({n} characters reached the page first)', { n: f.landed }) : '';
     return (byCode[f && f.code] || t('it was refused')) + (f && f.error && !byCode[f.code] ? ' — ' + String(f.error).slice(0, 160) : '') + partial;
@@ -1823,7 +1826,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     if (key) st.tabActs.delete(key);
     const act = (pend && pend.act) || m.act;
     if (!m.ok) {
-      const why = ['not_your_tab', 'tabs_unreadable', 'no_such_tab', 'take_over_first', 'last_tab', 'mediated_tabs', 'stop_failed'].includes(m.code) ? tabRefusalText(m.code, {}, t) : String(m.error || m.code || t('server unreachable'));
+      const why = ['not_your_tab', 'tabs_unreadable', 'no_such_tab', 'take_over_first', 'last_tab', 'mediated_tabs', 'stop_failed'].includes(m.code) ? tabRefusalText(m.code, {}, t) : m.code === 'tab_moving' ? t('the view is moving to the tab the agent works in — do it again in a moment') : String(m.error || m.code || t('server unreachable'));
       st.tabError = { act, code: m.code || null, why, at: Date.now() };
       showToast(act === 'stop' ? t('Could not stop the page: {why}', { why }) : act === 'close' ? t('Could not close the tab: {why}', { why }) : t('Could not switch tabs: {why}', { why }), { type: 'error' });
     } else if (act === 'stop') { showToast(t('Stopped loading “{title}”', { title: (pend && pend.title) || '' }), { duration: 3000 });
@@ -2416,7 +2419,9 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   app.ws?.onGlobal?.(onGlobal);
 
   // ── the socket ──
-  function send(obj) { try { if (st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify(obj)); } catch { /* closing */ } }
+  function send(obj) { try { if (st.ws && st.ws.readyState === 1) { st.ws.send(JSON.stringify(obj)); return true; } } catch { /* closing */ } return false; }
+  /** row B-b134: a Take over that waited (or could not be sent) ended with its connection — said, never lost in silence. */
+  function takeLost() { st.takeWaits = false; showToast(t('You have not taken over: the connection to this browser was lost. Press Take over again when it is back.'), { type: 'warn', duration: 6000 }); }
   function connect() {
     if (st.closed) return;
     if (st.reconnectTimer) { clearTimeout(st.reconnectTimer); st.reconnectTimer = null; }
@@ -2438,6 +2443,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       // lane J r2: the server hands a takeover back when the holder's socket goes (`viewer-left`) — so do we: the
       // keyboard is released at once (a dead socket must never swallow what you type next)
       if (st.mine) { st.mode = 'watch'; st.mine = false; st.holder = null; renderMode(); }
+      if (st.takeWaits) { if (st.closed) st.takeWaits = false; else { takeLost(); renderMode(); } }
       if (st.closed) return; if (!st.error) { setStatus(t('Connection lost'), { error: true, reconnect: true }); scheduleReconnect(); }
     };
     ws.onerror = () => { /* onclose follows */ };
@@ -2454,7 +2460,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
         st.bg = null; st.bgClearedAt = 0; clearTimeout(st.bgSettleTimer); // its read's M3: the verdict was the old socket's — the hub replays a live one after hello (reset FIRST: unmountX re-renders the line)
         renderWatchLine(); // its read (N1): a page-picture view mounts no X — its line is re-rendered here, never left on the old verdict
         xp.ticket = null; xp.asking = false; xp.failed = null; unmountX(); // lane browser-x-in-window: the old socket's ticket died with it — asked again below
-        st.mode = m.mode || 'watch'; st.holder = m.holder || null; st.viewers = m.viewers || 1; st.target = m.target || null;
+        st.mode = m.mode || 'watch'; st.holder = m.holder || null; st.viewers = m.viewers || 1; st.target = m.target || null; st.takeWaits = false;
         st.you = m.you || null; st.mine = !!m.mine; st.modeSince = Number(m.since) || 0;
         st.remotePlatform = typeof m.platform === 'string' ? m.platform : null; // lane live-input: the browser's OS (⌘ chords are translated for a non-Mac one)
         renderMode(); renderViewers(); renderTitle(); renderStrip(); renderBackend(); renderRec(); syncTrace(); renderOwner(); renderBind();
@@ -2472,7 +2478,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
         const was = st.mode, wasMine = st.mine, wasSince = st.modeSince;
         // B-e674 follow (r694 (3)): the handback says what stays — this takeover's tabs this view lists, marked as opened in it
         if (was === 'takeover' && wasMine && (m.mode || 'watch') === 'watch') st.lastStays = handbackStayText(takeoverStays({ tabs: st.tabs, made: st.tabMade, since: wasSince }), t);
-        st.mode = m.mode || 'watch'; st.holder = m.holder || null; st.mine = !!m.mine; st.modeSince = Number(m.since) || 0; st.modeCause = m.cause || null;
+        st.mode = m.mode || 'watch'; st.holder = m.holder || null; st.mine = !!m.mine; st.modeSince = Number(m.since) || 0; st.modeCause = m.cause || null; if (st.mode === 'takeover') st.takeWaits = false;
         st.wakes = Number.isInteger(m.wakes) ? m.wakes : null; // r6 A-F9: what a Hand back from this view wakes
         renderMode(); renderFit(); // builder r2: the fit chip's words name who drives (a shared browser held while YOU drive)
         renderPicture(); // the owner's report 2026-11-19: a takeover drives the window (the X picture); a handback re-judges it
@@ -2593,7 +2599,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
           if (step.clearedAt) { st.bgClearedAt = step.clearedAt; st.bgClearedByWatch = true; clearTimeout(st.bgSettleTimer); st.bgSettleTimer = setTimeout(() => renderPicture(), BG_SETTLE_MS + 50); }
           else if (step.clearedAt === 0 && st.bgClearedByWatch) { st.bgClearedAt = 0; st.bgClearedByWatch = false; clearTimeout(st.bgSettleTimer); } }
         if (m.targetId) st.watch = { targetId: String(m.targetId), mode: m.mode === 'polling' ? 'polling' : 'screencast', pending: !!m.pending, title: st.watch && st.watch.targetId === String(m.targetId) ? st.watch.title : '', live: m.live === true, capped: Number.isInteger(m.capped) ? m.capped : null }; // r4689: the kernel's draw / its cap
-        else { if (st.watch && m.ended) showToast(t('Back on the agent’s tab — the tab you watched is gone'), { duration: 3000 }); st.watch = null; }
+        else { if (st.watch && m.ended) showToast(m.ended === 'not_drivable' ? t('The tab you were watching cannot be taken over from here. This view no longer shows it.') : t('Back on the agent’s tab — the tab you watched is gone'), { duration: m.ended === 'not_drivable' ? 5000 : 3000 }); st.watch = null; }
         renderTabRow(); renderWatchLine(); renderPicture(); // its read's S3: a watch moves the picture's verdict
         renderUrl(); // row B-1202 (5): the address follows the picture on show
         break;
@@ -2642,8 +2648,11 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       case 'trace': if (m.entry && timeline.push(m.entry)) renderTraceBtn(); break;
       case 'agent-tab-followed': showToast(t('The view moved to the tab the agent works in'), { duration: 4000 }); break; // row B-1202 (2): the hub's move, said in one sentence
       // M2 (r7948): a move that failed is said in one sentence, its reason in plain words (the next press is judged by what stands)
-      case 'agent-tab-follow-failed': showToast(t('The view could not move to the tab the agent works in: {why}', { why: m.code === 'no_such_tab' ? t('that tab is gone') : m.code === 'not_your_tab' ? t('that tab is not the agent’s') : m.code === 'browser_stopped' ? t('its browser is not running on this machine') : t('the browser did not answer') }), { type: 'warn', duration: 6000 }); break;
+      case 'agent-tab-follow-failed': showToast(t('The view could not move to the tab the agent works in: {why}', { why: unreachedWhy(m.code) }), { type: 'warn', duration: 6000 }); break;
+      case 'takeover-waits': st.takeWaits = true; renderMode(); break; // row B-b134: the view first moves to the page the agent asked about — the button says so
       case 'refused':
+        if (st.takeWaits && m.verb === 'takeover') { st.takeWaits = false; renderMode(); } // the answer to their press alone: another refusal leaves it waiting
+        if (m.code === 'agent_tab_unreached') { takeHere(m.why); break; }
         if (m.code === 'held') showToast(t('Another viewer holds the controls'), { type: 'warn' });
         else if (m.code === 'browser_restarting') showToast(t('The browser is restarting — take over again in a few seconds, when it is back'), { type: 'warn' }); // verify r2 (H2)
         else if (m.code === 'size_pinned') showToast(t('The picture size is pinned at {w}×{h} — change it from the window menu', { w: Number(m.width) || 0, h: Number(m.height) || 0 }), { type: 'warn' }); // lane launch-picture-size: "Fit here" refused by name
@@ -2655,8 +2664,18 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       default: break;
     }
   }
+  /** Why the view did not reach a tab, in a person's words. */
+  function unreachedWhy(code) { return code === 'no_such_tab' ? t('that tab is gone') : code === 'not_your_tab' ? t('that tab is not the agent’s') : code === 'browser_stopped' ? t('its browser is not running on this machine') : code === 'not_movable' ? t('VibeSpace cannot switch the tabs of this browser') : code === 'input' ? t('your last click or key was still on its way') : code === 'other_page' ? t('the agent asks about another page now') : t('the browser did not answer'); }
+  /** row B-b134 (主开发 r15595 (c)): the page the agent asked about was not reached — nothing was taken over; the person chooses: the page on
+   *  show, or nothing. */
+  async function takeHere(why) {
+    if (st.takeAsk) return;
+    st.takeAsk = true;
+    let yes = false; try { yes = await showConfirmDialog({ title: t('Take over the page on show?'), message: t('The page to take over could not be brought into this view: {why}. You have not taken over.', { why: unreachedWhy(why) }), confirmText: t('Take over this page'), cancelDefault: true /* it opens seconds after the press: an Enter typed elsewhere meanwhile takes over nothing */ }); } finally { st.takeAsk = false; }
+    if (yes && !st.closed && !(st.mode === 'takeover' && st.mine) && !send({ type: 'takeover', here: true })) takeLost();
+  }
   function switchTo(profileRef) {
-    st.profileRef = profileRef || '';
+    st.profileRef = profileRef || ''; st.takeWaits = false;
     st.error = null; st.target = null; st.bg = null; st.bgClearedAt = 0; clearTimeout(st.bgSettleTimer); // the next hello names the pane (its read's M3: no verdict carried to another browser) (MULTIVIEW: a strip tab may name a helper's browser or EPHEMERAL_REF)
     if (st.stopped || st.hollow) { st.stopped = false; st.stoppedHow = null; st.hollow = false; renderMode(); } // a new pane has no last frame to grey
     st.pkRelay = null; st.prRelay = null; st.pkPid = null; st.frames = 0; st.url = ''; st.activeSeen = null; st.tabs = []; st.tabsStale = tabsStaleStep(st.tabsStale, 'switch'); st.tabOwners = {}; st.tabFront = null; st.tabMade = {}; st.tabTitles = {}; st.tabNames = {}; st.tabWindows = {}; st.tabLeases = []; st.tabActs.clear(); st.console = []; st.running = false; st.reconnects = 0;
@@ -2863,6 +2882,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   takeBtn.onclick = () => {
     // BROWSE YOURSELF: Continue here (another window of his holds his tab: the controls MOVE here) / Continue browsing
     if (H) { send({ type: st.mode === 'takeover' && !st.mine ? 'claim' : 'takeover' }); focusSink({ press: true }); return; }
+    if (st.takeWaits) { showToast(t('The view is still changing its tab. Your takeover begins by itself when it is there.'), { duration: 4000 }); return; } // row B-b134
     if (!(st.mode === 'takeover' && st.mine)) send({ type: 'takeover' });
   }; // the `mode` answer claims the keyboard (renderMode)
   handBtn.onclick = () => { if (st.claimed) releaseHeld(); send({ type: 'handback', ...(Number.isInteger(st.wakes) && st.wakes > 0 ? { expectWakes: st.wakes } : {}) }); }; // verify r2 (H3): a key held in the page is let go BEFORE the handback (after it this viewer's input is refused); r6 A-F9: the count the button said

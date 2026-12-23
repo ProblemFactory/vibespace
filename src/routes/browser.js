@@ -2288,13 +2288,23 @@ router.post('/api/agent/browser/audit', async (req, res) => {
     if (profileId && tabObj && (tabObj.switched || tabObj.new) && tabTid && ctx.dialogs && typeof ctx.dialogs.noteActiveTab === 'function') {
       try { const t0 = dialogTargetFor(k, f, profileId); if (t0.ok) ctx.dialogs.noteActiveTab(t0, tabTid); } catch { /* optional */ }
     }
+    // int347: `daemonSaw` = the dialog type the verb's own daemon printed (its «… dialog is blocking the page» line) — awaited on the watch
+    const saw = req.body?.daemonSaw && typeof req.body.daemonSaw === 'object' && typeof req.body.daemonSaw.type === 'string' ? { type: req.body.daemonSaw.type.slice(0, 24) } : null;
+    const dlg = profileId ? await dialogAnswerFor(k, f, profileId, { arm: false, outcome: req.body?.dialog ? 'held-by-dialog' : req.body?.loop ? 'loop' : req.body?.timedOut ? 'timeout' : 'ok', ended: true, bind: tabAck, saw }) : (endVerb(f), {}); // lane site-reset: a verb cut at a navigation loop is not a timeout (the loop explains it)
     // row B-1202 (主开发 r7635): the tab the CLI reports (`tab new`, `tab <id>`, `window new`) is the conversation's tab — the live view's
-    // bridge is told; it moves the session there by the session's own `tab <id>` only where the daemon's stream names another tab active
+    // bridge is told; it moves the session there by the session's own `tab <id>` only where the daemon's stream names another tab active.
+    // row B-b134 (主开发 r15565 (2)): ONLY a tab that is this conversation's own by the hub's table (after the bind above: a `tab new`'s is
+    // bound to it there) — another conversation's tab, or nobody's, is named to no view and in no line of the journal
     if (profileId && tabObj && (tabObj.switched || tabObj.new) && tabTid && typeof ctx.agentTab === 'function') {
-      try { ctx.agentTab({ sessionId: f.sessionId, browserKey: f.browserKey, profileId, targetId: tabTid }); } catch { /* optional */ }
+      try {
+        const t = dialogTargetFor(k, f, profileId); // the view of a helper's own browser stands under the helper's key
+        if (ownsReportedTab(k, t, tabTid, { opened: tabObj.new === true })) ctx.agentTab({ sessionId: f.sessionId, browserKey: t.browserKey, profileId, targetId: tabTid });
+        else console.log(`[browser] ${f.browserKey} on ${profileId}: the tab its CLI reported is not one of its own by the hub's table — its live view is not told`);
+      } catch { /* optional */ }
     } else if (profileId && typeof req.body?.activeTab === 'string' && typeof ctx.agentTab === 'function') {
-      // 主开发 r15380 (1): the tab a navigation verb ENDED on (read by the CLI): nothing to follow — a stream that does not list it is another driver's
-      try { ctx.agentTab({ sessionId: f.sessionId, browserKey: f.browserKey, profileId, targetId: req.body.activeTab, seen: true }); } catch { /* optional */ }
+      // 主开发 r15380 (1): the tab a navigation verb ENDED on (read by the CLI): nothing to follow — a stream that does not list it is another
+      // driver's (row B-b134: one of its own by the hub's table, as above)
+      try { const t = dialogTargetFor(k, f, profileId); if (ownsReportedTab(k, t, req.body.activeTab)) ctx.agentTab({ sessionId: f.sessionId, browserKey: t.browserKey, profileId, targetId: req.body.activeTab, seen: true }); } catch { /* optional */ }
     }
     // 主开发 r15413 (i): a verb the browser's own driver ran has ENDED — a live view whose stream mirrored nothing since it began (`since`)
     // stands on another driver's. Never a verb the hub itself runs, never one that failed (it may have reached no driver); a helper's verb names its own key
@@ -2302,9 +2312,6 @@ router.post('/api/agent/browser/audit', async (req, res) => {
       const kid = typeof req.body?.handle === 'string' && require('../browser-profiles.js').isChildKey(req.body.handle) && require('../browser-profiles.js').parentKeyOf(req.body.handle) === f.browserKey ? req.body.handle : null;
       try { ctx.agentVerb({ sessionId: f.sessionId, browserKey: kid || f.browserKey, profileId, since }); } catch { /* optional */ }
     }
-    // int347: `daemonSaw` = the dialog type the verb's own daemon printed (its «… dialog is blocking the page» line) — awaited on the watch
-    const saw = req.body?.daemonSaw && typeof req.body.daemonSaw === 'object' && typeof req.body.daemonSaw.type === 'string' ? { type: req.body.daemonSaw.type.slice(0, 24) } : null;
-    const dlg = profileId ? await dialogAnswerFor(k, f, profileId, { arm: false, outcome: req.body?.dialog ? 'held-by-dialog' : req.body?.loop ? 'loop' : req.body?.timedOut ? 'timeout' : 'ok', ended: true, bind: tabAck, saw }) : (endVerb(f), {}); // lane site-reset: a verb cut at a navigation loop is not a timeout (the loop explains it)
     if (profileId && Array.isArray(req.body?.snapshotRefs) && ctx.dialogs && typeof ctx.dialogs.noteSnapshot === 'function') {
       try { const tSnap = dialogTargetFor(k, f, profileId); if (tSnap.ok) await ctx.dialogs.noteSnapshot(tSnap, { parsedRefs: req.body.snapshotRefs.slice(0, 16384), since }); } catch { /* optional */ } // B-21cc (r2849): no read — the verb's own /resolve instant decides whether a mover came between
     }
@@ -2438,6 +2445,26 @@ function dialogTargetFor(k, f, profileId) {
   if (!held) return { ok: false, code: 'not_attached', error: 'this conversation holds no lease on that browser' };
   if (!letGo) { const jv = judgedLease(k, f, p.id); if (jv) return jv; }   // an act that only lets go (a passkey ask cancelled, its own tab closed) never asks
   return { ok: true, profileId: p.id, ephemeral: false, sessionId: f.sessionId, browserKey: f.browserKey };
+}
+/** row B-b134 (主开发 r15565 (2)): WHOSE A TAB IS, by the hub's own tables. Every tab of a conversation's own browser is its own. On a shared
+ *  one the other holders are asked FIRST (the keeper's record of each one's tabs, the person's own browsing too): the watch's scope of a
+ *  conversation holds the tab its live view shows, whoever made it. */
+const hasTab = (l, id) => (Array.isArray(l) ? l : []).some((x) => String((x && x.targetId) || x).toUpperCase() === id);
+function anotherHolds(k, t, id) {
+  if (t.ephemeral || typeof k.holderTabs !== 'function') return false;
+  const up = (x) => String(x || '').replace(/\.\d+$/, '');
+  return require('../server/browser-dialogs.js').holdersOfKeeper(k)(t.profileId).some((h) => up(h.browserKey) !== up(t.browserKey) && hasTab(k.holderTabs(t.profileId, h.browserKey), id));
+}
+/** …is a REPORTED tab this conversation's: the watch's own tabs of it, or the keeper's record. `opened` = its CLI opened it just now and
+ *  the watch has not seen it yet (a `window new`): nobody else names it, so it is its own. */
+function ownsReportedTab(k, t, targetId, { opened = false } = {}) {
+  if (!t || !t.ok || !targetId) return false;
+  if (t.ephemeral) return true;
+  const id = String(targetId).toUpperCase(), D = ctx.dialogs;
+  if (anotherHolds(k, t, id)) return false;
+  if (D && typeof D.ownTabs === 'function' && hasTab(D.ownTabs(t), id)) return true;
+  if (typeof k.holderTabs === 'function' && hasTab(k.holderTabs(t.profileId, t.browserKey), id)) return true;
+  return !!opened && (!D || typeof D.ownsTab !== 'function' || ['not-found', 'not_watched'].includes(D.ownsTab(t, targetId).code));
 }
 function endVerb(f, profileId = null) { try { ctx.dialogs?.verbEnded?.(f.browserKey, { profileId: profileId || null }); } catch { /* optional */ } }
 /** lane vault-login r22: while a vault secret stands filled in a tab before submission/navigation, refuse reading/eval/capture verbs by name (`login_fill_live`). */
@@ -3179,16 +3206,21 @@ router.post('/api/agent/browser/backend', async (req, res) => {
  * target rule). ONE request per lease: a second ask re-asserts it (the same id). `withdraw` ends it; `status` reads it.
  * The words the CLI prints are composed HERE (the CLI ships without src/): `line`. A job never asks (its conversation can).
  */
+/** row B-b134 (主开发 r15565 (3)): THE PAGE THE CARD NAMES IS THE PAGE THE VIEW OPENS ON — the tab the bridge would bring a person to who
+ *  opens the view now (viewTabFor: the agent's remembered tab), looked up among this conversation's OWN tabs; none ⇒ no page, and the card
+ *  says that it does not know (the agent's answer says how to cure it). Before, it named the tab that navigated last, or the lease's last
+ *  address. Its id goes into the keeper's record alone: the view then opens on that very tab whatever the hub forgets meanwhile. */
 function askTabOf(k, f, profileId) {
+  const none = { url: '', title: '', targetId: '' };
   try {
     let pid = profileId || null;
     if (!pid) { const st = k.statusFor(f.browserKey); pid = st && st.ephemeral ? st.ephemeral.profileId : null; }
-    const t = pid ? dialogTargetFor(k, f, pid) : null;
-    const tabs = t && t.ok && ctx.dialogs && typeof ctx.dialogs.ownTabs === 'function' ? ctx.dialogs.ownTabs(t) : [];
-    if (tabs.length) return { url: String(tabs[0].url || ''), title: String(tabs[0].title || '') };
-  } catch { /* no watch: the lease's last url below */ }
-  let l = null; try { l = profileId ? (k.leasesFor(f.browserKey) || []).find((x) => x.profileId === profileId) || null : null; } catch { l = null; }
-  return { url: (l && l.lastUrl) || '', title: '' };
+    const t = pid ? dialogTargetFor(k, f, pid) : null, D = ctx.dialogs;
+    if (!t || !t.ok || !D || typeof D.ownTabs !== 'function') return none;
+    const id = String((typeof ctx.viewTab === 'function' ? ctx.viewTab({ sessionId: t.sessionId, browserKey: t.browserKey, profileId: t.profileId, ephemeral: t.ephemeral }) : typeof D.rememberedTabOf === 'function' ? D.rememberedTabOf(t, { own: true }) : null) || '').toUpperCase();
+    const e = id && !anotherHolds(k, t, id) ? D.ownTabs(t).find((x) => String(x.targetId).toUpperCase() === id) : null;
+    return e ? { url: String(e.url || ''), title: String(e.title || ''), targetId: id } : none;
+  } catch { return none; }
 }
 router.post('/api/agent/browser/takeover-request', (req, res) => {
   const k = keeperOr503(res); if (!k) return;

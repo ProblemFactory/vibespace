@@ -494,7 +494,7 @@ function create({ keeper = null, deliver = null, serverSetting = () => undefined
   function onRequest(ev) {
     const rec = ev && ev.request;
     if (!rec || !rec.id) return;
-    if (ev.kind === 'asked' || ev.kind === 'reasserted' || ev.kind === 'parked') { fileRequestItem(rec); return; }
+    if (ev.kind === 'asked' || ev.kind === 'reasserted' || ev.kind === 'parked' || ev.kind === 'page' /* row B-b134: its page changed — the same item, its words anew */) { fileRequestItem(rec); return; }
     if (rec.state === 'done' || rec.state === 'withdrawn') {
       resolveRequestItem(rec);
       if (rec.how === 'done') tellDone(rec, { pressed: ev.pressed }).then((o) => log.log?.(`[browser] takeover request ${rec.id}: marked done by the person — the agent ${o.told === 'delivered' ? 'is told now' : o.told === 'stashed' ? 'is told with its next turn' : o.told === 'noticed' ? 'reads it at its next turn' : 'could not be told'}`)).catch(() => { });

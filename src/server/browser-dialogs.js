@@ -206,7 +206,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   // tab's. `tabMoves`: the newest mover of a browser (a page born or gone, the watch blind, the person's tab act) and of a
   // conversation (its own tab verbs, a takeover, a handback) — one global count, so an epoch never repeats. `snapSlots`: each
   // conversation's NEWEST snapshot on a browser (references and counts only), replaced by a newer note, gone with the conversation.
-  const tabMoves = { byProfile: new Map(), byConv: new Map() };
+  const tabMoves = { byProfile: new Map(), byConv: new Map(), byDriver: new Map() }; // byDriver (row B-b134): one session on one browser, by its slot's key
   let tabMoveSeq = 0;
   // r2992 (5): ONE CLOCK — a mover's and a navigation's instant are stamped on the KEEPER's clock, the one the route stamps a verb's
   // /resolve instant (`since`) with (routes/browser.js resolvedAt); the dialogs' own `now` only where the keeper has none
@@ -6033,22 +6033,31 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
    *  after the snapshot) costs a refusal by name, or a reference resolved on the read tab by its own role and name — never a wrong
    *  site: the site is judged there. A browser-wide mover on a SHARED profile (another conversation's `tab new`, a page it opened or
    *  closed, a re-armed watch) refuses THIS conversation's next fill by reference too: it fails closed, and the refusal names the
-   *  cure (a fresh `snapshot -i`, or a CSS selector). */
+   *  cure (a fresh `snapshot -i`, or a CSS selector).
+   *  row B-b134 (主开发 r15858 (g)): `driver` = a verb of the hub's moved ONE session on ONE browser (the live view's move to the agent's tab):
+   *  the mark is that driver's there alone — never the conversation's on another browser, never its parent's when a helper's was moved. */
   const TAB_MOVERS = Object.freeze(['tab-verb', 'tab-route', 'page-born', 'page-gone', 'watch-down', 'person-tab-act', 'takeover', 'handback']);
-  function moveTab(why, { profileId = null, browserKey = null } = {}) {
+  function moveTab(why, { profileId = null, browserKey = null, driver = false } = {}) {
     if (!TAB_MOVERS.includes(why)) return { ok: false, error: `not a tab mover: ${why}` };
     const bk = browserKey ? parentKey(browserKey) : '';
     const pid = profileId ? String(profileId) : '';
-    if (!bk && !pid) return { ok: false, error: 'a tab mover names a browser or a conversation' };
+    if (driver ? !bk || !pid : !bk && !pid) return { ok: false, error: 'a tab mover names a browser or a conversation' };
     const rec = { seq: ++tabMoveSeq, at: clockNow(), why };
-    if (bk) tabMoves.byConv.set(bk, rec); else tabMoves.byProfile.set(pid, rec);
+    if (driver) tabMoves.byDriver.set(slotKeyOf(pid, browserKey), rec); else if (bk) tabMoves.byConv.set(bk, rec); else tabMoves.byProfile.set(pid, rec);
     return { ok: true, seq: rec.seq };
   }
-  /** The epoch a conversation's tab stands at on one browser: the newest mover of the browser or of the conversation. */
+  /** row B-b134 (r16008 (e)): at a browser's stop its drivers' marks go, and the newest is kept as the browser's own mover (one entry a
+   *  browser): no new bump, and nothing forgets that the tab moved. Here, beside moveTab: these two alone write the epoch. */
+  function foldDriverMoves(pid) {
+    let last = null;
+    for (const [k, m] of [...tabMoves.byDriver]) if (k.startsWith(`${pid}\0`)) { tabMoves.byDriver.delete(k); if (!last || m.seq > last.seq) last = m; }
+    if (last && last.seq > (tabMoves.byProfile.get(pid) || { seq: 0 }).seq) tabMoves.byProfile.set(pid, last);
+  }
+  /** The epoch a conversation's tab stands at on one browser: the newest mover of the browser, of the conversation or of this driver there. */
   function tabEpochOf(profileId, browserKey) {
     const P = tabMoves.byProfile.get(String(profileId || ''));
-    const C = browserKey ? tabMoves.byConv.get(parentKey(browserKey)) : null;
-    return { seq: Math.max(P ? P.seq : 0, C ? C.seq : 0), at: Math.max(P ? P.at : 0, C ? C.at : 0) };
+    const C = browserKey ? tabMoves.byConv.get(parentKey(browserKey)) : null, D = browserKey ? tabMoves.byDriver.get(slotKeyOf(profileId, browserKey)) : null;
+    return { seq: Math.max(P ? P.seq : 0, C ? C.seq : 0, D ? D.seq : 0), at: Math.max(P ? P.at : 0, C ? C.at : 0, D ? D.at : 0) };
   }
   const slotKeyOf = (profileId, browserKey) => `${String(profileId || '')}\0${String(browserKey || '') || '*'}`; // r2992 (2): one per DRIVER — the browser's own key, a helper's apart from its parent's
   /** r2849 (4): a browser's slots (its stop, a fresh start), or one driver's (its lease ended) — never another's. r3159 (1): a MOVER
@@ -6060,16 +6069,17 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const pid = String(profileId || '');
     if (!pid) return;
     if (browserKey) {
-      snapSlots.delete(slotKeyOf(pid, browserKey));
+      snapSlots.delete(slotKeyOf(pid, browserKey)); tabMoves.byDriver.delete(slotKeyOf(pid, browserKey));
       if (parentKey(browserKey) === String(browserKey) && !holdsAnyLease(browserKey)) tabMoves.byConv.delete(String(browserKey));
       return;
     }
     for (const k of [...snapSlots.keys()]) if (k.startsWith(`${pid}\0`)) snapSlots.delete(k);
+    foldDriverMoves(pid); // row B-b134: a conversation's OWN browser ends by its stop, never by a lease's end
   }
   /** r3159 (1): whether a conversation still holds a lease on any browser (the keeper's registry; unknown ⇒ it does). */
   function holdsAnyLease(browserKey) { try { return !(keeper && typeof keeper.leasesFor === 'function') || (keeper.leasesFor(String(browserKey)) || []).length > 0; } catch { return true; } }
   /** A suite's look at the moves' two maps (r2992 (4)): their keys only. */
-  function tabMovesOf() { return { conversations: [...tabMoves.byConv.keys()], browsers: [...tabMoves.byProfile.keys()] }; }
+  function tabMovesOf() { return { conversations: [...tabMoves.byConv.keys()], browsers: [...tabMoves.byProfile.keys()], drivers: [...tabMoves.byDriver.keys()] }; }
   function writeSnapshotRefs(w, e, specs, { seq, at }) {
     e.snapshotRefs = { specs, resolved: new Map(), map: null, at, navSeq: e.navSeq || 0, seq };
     e.snapshotExpiredByNav = false;
@@ -6194,12 +6204,14 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     };
   }
   /** B-21cc (r2849 (5)): the tab a snapshot's frame note may describe WITHOUT a read — the conversation's only tab in scope, else the
-   *  tab its last tab ack (or the fill's own read) named while no mover came after it; else none: silent rather than wrong. */
-  function rememberedTabOf(target) {
+   *  tab its last tab ack (or the fill's own read) named while no mover came after it; else none: silent rather than wrong.
+   *  row B-b134: `own` = asked for a person (the tab their view goes to, the page the ask's card names): in a conversation's OWN browser every
+   *  tab is its own, as ownTabs reads it — the scope below is the tab its standing view shows there, the very one the agent may not be in. */
+  function rememberedTabOf(target, { own = false } = {}) {
     const pid = String((target && target.profileId) || '');
     const w = watches.get(pid);
     if (!w || w.state !== 'open') return null;
-    const scope = scopeFor(target);
+    const scope = own && target && target.ephemeral ? null : scopeFor(target);
     const all = [...w.targets.values()].filter((x) => inScope(scope, x.targetId)); // r2992: a tab born and not yet attached counts too
     const tabs = all.filter((x) => x.sid);
     if (all.length === 1) return tabs.length === 1 ? tabs[0].targetId : null;

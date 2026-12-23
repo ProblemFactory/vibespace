@@ -279,9 +279,14 @@ Exit codes: `0` ok · `1` a typed refusal, or the page command itself failed ·
   A login, a captcha, a payment, a choice only they can make: ONE request,
   listed at the top of the user's **Agent browser** window («Waiting for you» —
   every conversation's requests in one place, however many tasks run) and as
-  ONE urgent item in their For you tray; they press **Take over** there (your
-  live view opens with the controls theirs), **Done** (they did it elsewhere)
-  or **Reply** (a line to you, no takeover). It is about the browser your
+  ONE urgent item in their For you tray; they press **Take over** there (the
+  controls are then theirs, on the tab you are in as you ask, also in a live
+  view that already stood open on another tab; a tab of yours they picked in
+  it themselves is the one they drive), **Done** (they did it elsewhere) or
+  **Reply** (a line to you, no takeover). So run `tab <ref>` on the tab that needs them,
+  then ask. Where VibeSpace cannot tell which tab you are in (a page opened a
+  pop-up), the answer to your ask says so, the request names no page and the
+  person drives the tab the browser is on. It is about the browser your
   command lands on (`--profile <handle>` names another of yours). After
   asking, END YOUR TURN: the handback arrives as a message naming the current
   URL and the request it answers. A page verb you run meanwhile WAITS for it

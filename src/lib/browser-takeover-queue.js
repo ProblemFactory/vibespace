@@ -120,7 +120,7 @@ export function createTakeoverSection(app) {
     const said = t('The agent asks you: {words}', { words: w.words });
     if (p.words.textContent !== said) p.words.textContent = said;
     p.words.title = w.words;
-    const pg = w.page ? t('Page: {page}', { page: w.page }) : '';
+    const pg = w.page ? t('Page: {page}', { page: w.page }) : w.live ? t('Page: not known — its live view shows the tab the browser is on') : ''; // row B-b134: never a guess
     if (p.page.textContent !== pg) p.page.textContent = pg;
     p.page.title = req.url || '';
     p.page.style.display = pg ? '' : 'none';

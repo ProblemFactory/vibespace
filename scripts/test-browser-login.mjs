@@ -1772,7 +1772,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
       const a = d.indexOf('  function moveTab('), b = d.indexOf("  /** The epoch a conversation's tab stands at");
       const out = { body: a > 0 && b > a, writesOutside: [], calls: [] };
       for (const [rel, s] of Object.entries(files)) {
-        for (const pat of ['tabMoves.byConv.set(', 'tabMoves.byProfile.set(', '++tabMoveSeq', 'tabMoveSeq++', 'tabMoveSeq +=']) { let i = -1; while ((i = s.indexOf(pat, i + 1)) >= 0) if (!(rel === 'src/server/browser-dialogs.js' && i > a && i < b)) out.writesOutside.push(`${rel}: ${pat}`); }
+        for (const pat of ['tabMoves.byConv.set(', 'tabMoves.byProfile.set(', 'tabMoves.byDriver.set(', '++tabMoveSeq', 'tabMoveSeq++', 'tabMoveSeq +=']) { let i = -1; while ((i = s.indexOf(pat, i + 1)) >= 0) if (!(rel === 'src/server/browser-dialogs.js' && i > a && i < b)) out.writesOutside.push(`${rel}: ${pat}`); }
         const re = /moveTab\((?:'([a-z-]+)'|(ev\.kind))/g; let m;
         while ((m = re.exec(s))) out.calls.push(`${rel}: ${m[1] || m[2]}`);
       }
@@ -1968,6 +1968,32 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     const pr = await pruneScene(Dm);
     ok(gateOf(pr.before.conversations.includes(T.browserKey)) && gateOf(pr.before.browsers.includes(T.profileId)) && gateOf(pr.afterHelper.conversations.includes(T.browserKey)) && !pr.afterEnd.conversations.includes(T.browserKey) && gateOf(pr.afterEnd.browsers.includes(T.profileId)) && verdictOf(pr.afterStop.browsers.includes(T.profileId)),
       'B-21cc (r2992 (4), r3159 (1)): THE MOVES\' MAPS — the conversation\'s entry goes when it holds NO lease on any browser (a helper\'s end keeps it); the browser\'s own mover STAYS at its stop (a stop is a mover a later note is judged against)', pr);
+    // row B-b134 (主开发 r15858 (g)): A VERB OF THE HUB'S MOVED ONE SESSION ON ONE BROWSER (the live view's move to the agent's tab) — a helper's
+    // own session, or this conversation on another browser, says nothing of the tab the conversation stands on here; its mark goes with its lease
+    const driverScene = async (Dmod) => {
+      const w = await worldD(Dmod), H = T.browserKey + '.1', act = (profileId, browserKey) => w.moveTab('person-tab-act', { profileId, browserKey, driver: true });
+      await sleepD(3); w.moveTab('person-tab-act', { profileId: T.profileId }); await sleepD(3); w.noteActiveTab(T, tidO); await sleepD(3);
+      const of = (browserKey) => w.rememberedTabOf({ ...T, browserKey }), before = [of(T.browserKey), of(H)];
+      act(T.profileId, H); const byHelper = [of(T.browserKey), of(H)]; act('bp-b21cc-other', T.browserKey); const elsewhere = of(T.browserKey), nameless = w.moveTab('person-tab-act', { browserKey: T.browserKey, driver: true }).ok;
+      act(T.profileId, T.browserKey); const here = of(T.browserKey), marks = [w.tabMovesOf().drivers.length];
+      for (const browserKey of [H, T.browserKey]) { fire(leaseFns, { kind: 'detach', browserKey, profileId: T.profileId }); marks.push(w.tabMovesOf().drivers.length); }
+      act(T.profileId, T.browserKey); act('bp-b21cc-other', T.browserKey); const of2 = () => { const m = w.tabMovesOf(); return [m.drivers.length, m.browsers.includes(T.profileId)]; }, stop = [of2()]; // (r16008 (e)) a conversation's own browser ends by its stop, no lease's end is told
+      fire(leaseFns, { kind: 'browser-stopped', profileId: T.profileId }); stop.push(of2());
+      w.shutdown();
+      return { before, byHelper, elsewhere, nameless, here, marks, stop };
+    };
+    const dr = await driverScene(Dm);
+    ok(dr.before.join() === [tidO, tidO].join() && dr.byHelper[0] === tidO && dr.byHelper[1] === null && dr.elsewhere === tidO && dr.nameless === false && dr.here === null, 'row B-b134: a move of ONE session on ONE browser is that session\'s alone — a helper\'s, or the conversation\'s own on another browser, leaves the hub knowing the tab the conversation stands on here; its own here does not', dr);
+    ok(dr.marks.join() === '3,2,1', '…and each mark goes when that session\'s lease on that browser ends', dr.marks);
+    ok(dr.stop.length === 2 && dr.stop[0][0] === 2 && dr.stop[1][0] === 1 && dr.stop[1][1] === true, '…or when that browser stops (a conversation\'s own one ends so, and tells no lease\'s end): its marks go, another browser\'s stays, and the browser keeps one mover of its own', dr.stop);
+    {
+      const drS = await driverScene(MD.load('src/server/browser-dialogs.js', anchored(bdD, 'if (k.startsWith(`${pid}\\0`)) { tabMoves.byDriver.delete(k);', 'if (false) { tabMoves.byDriver.delete(k);', 'row B-b134 control: the marks kept at the stop'), 'driver-kept'));
+      ok(drS.stop.length === 2 && drS.stop[1][0] === 2, 'RED CONTROL (dropped by a lease\'s end alone): the mark of a conversation\'s own browser stays for the life of the hub', drS.stop);
+    }
+    {
+      const drR = await driverScene(MD.load('src/server/browser-dialogs.js', anchored(bdD, 'if (driver) tabMoves.byDriver.set(slotKeyOf(pid, browserKey), rec); else if (bk)', 'if (bk)', 'row B-b134 control: the move noted for the conversation'), 'driver-wide'));
+      ok(drR.byHelper[0] === null, 'RED CONTROL (noted for the whole conversation): a helper\'s move makes the hub forget its parent\'s tab', drR);
+    }
     // r3159 (1a): a conversation that still holds a lease on ANOTHER browser — that other lease's end never forgets ITS mover: a snapshot
     // whose verb was in flight when its own tab act moved the tab stays unknown, never adopted on the moved tab
     const pruneLive = async (Dmod) => {
@@ -2129,6 +2155,17 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
       const stale = w.rememberedTabOf(T);
       w.shutdown();
       ok(stale === tidO, 'RED CONTROL (r2849 (5)): the ack trusted after a mover names a tab the driver may have left — the frame note\'s leg below can go red', { stale });
+    }
+    // row B-b134: IN A CONVERSATION'S OWN BROWSER a standing view's tab is its whole scope (production's setTabsOf), so the note above answers THAT
+    // tab; asked for a person (the view's own opening, a press, the ask's card) every tab of it is the agent's: the one it works in
+    {
+      const w = await worldD(Dm), E = { ...T, ephemeral: true }; w.setTabsOf(() => [tidS]);
+      await sleepD(3); w.moveTab('person-tab-act', { profileId: T.profileId }); await sleepD(3); w.noteActiveTab(T, tidO);
+      const own = { note: w.rememberedTabOf(E), person: w.rememberedTabOf(E, { own: true }), shared: w.rememberedTabOf(T, { own: true }) };
+      await sleepD(3); w.moveTab('tab-verb', { browserKey: T.browserKey }); own.moved = w.rememberedTabOf(E, { own: true });
+      w.shutdown();
+      ok(own.person === tidO && own.moved === null, 'row B-b134: in a conversation\'s own browser the hub names a person the tab the agent works in, whatever tab a view stands on — and none after a mover', own);
+      ok(own.note === tidS && own.shared === tidS, 'RED, as a fact (the scope asked as the frame note asks it): it names the tab the view stands on; a browser that others may hold keeps that scope for a person too', own);
     }
     fkD.closeTarget(tidO); await sleepD(80);
     const f4 = w5d.rememberedTabOf(T);

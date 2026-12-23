@@ -25,7 +25,10 @@
 //      its end. RED: the route without the tab;
 //   ⑨ THE RECORDER alone (no viewer): a step of the present driver is recorded after the move, with its own address; the steps in flight at
 //      the swap end there. RED: never asked; never told;
-//   ⑩ THE ASK STARTS NOTHING: one launch-free read for every kind of target, and a silent driver is left alone. RED: the opening's road.
+//   ⑩ THE ASK STARTS NOTHING: one launch-free read for every kind of target, and a silent driver is left alone. RED: the opening's road;
+//   ⑪ WITH ROW B-b134 (the view goes to the page the agent asked about, at a press of Take over): that page stands in the PRESENT driver's
+//      browser while the view is on the replaced one's stream. The press itself asks which driver serves; the hub's move that is out goes on
+//      across the swap; a tab the person was watching stays theirs; a move given up after the swap leaves no window without a picture. RED: each.
 // Port 0, scratch dirs only.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -176,6 +179,7 @@ async function newViewer(mod, { url = NEW_URL } = {}) {
 // ═══ ② THE HOLDER ═════════════════════════════════════════════════════════════
 // THE LEGS THAT WAIT ON THE PRODUCT'S OWN CLOCKS (a fresh picture's second, a step's after picture) run in worlds of their own beside other sections; judged in theirs
 const still = stillPages();                                   // ③'s
+const meets = meetings();                                     // ⑪'s
 part('② a takeover: its holder stays the holder; a takeover is itself a fact');
 {
   const O = await oldDriver(), N = await newDriver({ late: 'new' });
@@ -594,7 +598,7 @@ async function fenced(Rmod) {
   const w = await world({ opts: { driverListMs: 20 } }); w.serve = O.port;
   const v1 = await w.view(); await until(() => v1.got.some(isPic('old')));
   const told = [], ran = []; let verb = null;
-  const k = { ...w.keeper, agentTabAct: async () => verb, profileByRef: () => ({ id: P1, label: 'Work' }), profile: () => ({ id: P1, label: 'Work' }), leasesFor: () => [], noteLeaseUrl() { }, audit() { } };
+  const k = { ...w.keeper, agentTabAct: async () => verb, profileByRef: () => ({ id: P1, label: 'Work' }), profile: () => ({ id: P1, label: 'Work' }), leasesFor: () => [{ profileId: P1 }], holderTabs: () => [{ targetId: OLD_TAB }], noteLeaseUrl() { }, audit() { } };
   Rmod.setup({ keeper: k, activeSessions: w.active, notice() { }, tasksForSession: () => [], agentTab: (q) => { told.push(q); return w.br.noteAgentTab(q); }, agentVerb: (q) => { ran.push(q); return w.br.noteAgentVerb(q); } });
   const app = express(); app.use(express.json()); app.use(Rmod.router);
   const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); closers.push(() => { srv.closeAllConnections?.(); srv.close(); });
@@ -603,7 +607,7 @@ async function fenced(Rmod) {
   const out = {
     list: await tab({ ok: true, profileId: P1, view: { tabs: [] } }), closed: await tab({ ok: true, profileId: P1, closed: { targetId: NEW_TAB } }), pass: await tab({ ok: true, passthrough: true, switched: { targetId: NEW_TAB } }), refused: await tab({ ok: false, code: 'not_your_tab', error: 'not yours', status: 403 }),
     own: await tab({ ok: true, profileId: P1, switched: { targetId: OLD_TAB } }),
-    auditTab: await post('audit', { profile: P1, verb: 'tab', ok: true, tab: { switched: true, targetId: OLD_TAB } }), auditNav: await post('audit', { profile: P1, verb: 'open', ok: true, activeTab: OLD_TAB }), auditClick: await post('audit', { profile: P1, verb: 'click', ok: true }),
+    auditTab: await post('audit', { profile: P1, verb: 'tab', ok: true, tab: { switched: true, targetId: OLD_TAB } }), auditNav: await post('audit', { profile: P1, verb: 'open', ok: true, activeTab: OLD_TAB }), auditFar: await post('audit', { profile: P1, verb: 'open', ok: true, activeTab: THIRD }), auditClick: await post('audit', { profile: P1, verb: 'click', ok: true }),
     // r15413 (i): every verb the driver itself ran tells its END with the hub's own instant it began; one the hub ran, a failed one, one with no instant do not
     ran: await post('audit', { profile: P1, verb: 'click', ok: true, since: 7 }), kid: await post('audit', { profile: P1, verb: 'snapshot', ok: true, since: 7, handle: KID }), ranNot: [await post('audit', { profile: P1, verb: 'fill', ok: true, since: 7 }), await post('audit', { profile: P1, verb: 'tab', ok: true, since: 7 }), await post('audit', { profile: P1, verb: 'click', ok: false, since: 7 }), await post('audit', { profile: P1, verb: 'click', ok: true })],
   };
@@ -620,7 +624,7 @@ const ROUTES = require('../' + ROUTE);
   ok(one(g.opened, NEW_TAB, false) && one(g.own, OLD_TAB, false), 'a fenced `tab new` and a `tab <id>` report the conversation\'s tab ONCE, with its session, key and profile', { opened: g.opened, own: g.own });
   ok(g.moved, '…and the whole road runs: the present driver\'s tab is not in the old stream\'s list, the port is asked, the view shows it', g.opened);
   ok([g.list, g.closed, g.pass, g.refused].every((x) => x.told.length === 0) && g.refused.status === 403, 'a list, a close, a refused one, and a verb the CLI runs itself report nothing here', { list: g.list, closed: g.closed, pass: g.pass, refused: g.refused });
-  ok(one(g.auditTab, OLD_TAB, false) && one(g.auditNav, OLD_TAB, true) && g.auditClick.told.length === 0, 'the audit road: a tab verb\'s tab is reported as before, the tab a navigation ended on only as SEEN, any other verb\'s nothing', { tab: g.auditTab, nav: g.auditNav, click: g.auditClick });
+  ok(one(g.auditTab, OLD_TAB, false) && one(g.auditNav, OLD_TAB, true) && g.auditClick.told.length === 0 && g.auditFar.status === 200 && g.auditFar.told.length === 0, 'the audit road: a tab verb\'s tab is reported as before, the tab a navigation ended on only as SEEN, any other verb\'s nothing, and neither is one that is not this conversation\'s own by the hub\'s table', { tab: g.auditTab, nav: g.auditNav, click: g.auditClick, far: g.auditFar });
   const end = (x, key) => x.ran.length === 1 && x.ran[0].since === 7 && x.ran[0].browserKey === key && x.ran[0].profileId === P1 && x.ran[0].sessionId === 'sess-a';
   ok(end(g.ran, KA) && end(g.kid, KID) && g.ranNot.every((x) => x.status === 200 && x.ran.length === 0), 'a verb the driver ran tells its end, with the instant it began (a helper\'s under its own key); a verb the hub itself ran, a failed one and one with no instant tell nothing', { ran: g.ran, kid: g.kid, not: g.ranNot });
   const rsrc = read(ROUTE), CALL = 'if (tidR && !r.passthrough && typeof ctx.agentTab === \'function\')';
@@ -762,7 +766,55 @@ async function silentDriver(mod, tag) {
   ok(red.started > 0, 'RED (asked by the road a view OPENS by): a command goes to the silent session, and a driver is started beside the one that stands', red);
 }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 12 })) ok(r.pass === true, r.name, r.detail);
+// ═══ ⑪ THE PAGE THE AGENT ASKED ABOUT, IN THE PRESENT DRIVER's BROWSER ═════════
+part('⑪ Take over goes to the page the agent asked about, and that page stands in the present driver\'s browser');
+/** The person's view stands on the replaced driver's stream; the driver is started anew, and THIRD is one of its tabs (its own active one is
+ *  NEW_TAB). `how`: `press` = the open request names THIRD; `look` = no request, the person was watching THIRD in that view, and the new
+ *  stream names its tabs only after the press; `never` = the verb ran and the stream never names THIRD. The session's verb runs in the
+ *  driver that serves it, so it answers once the view stands on the new stream (`red`: or after a moment, where it never comes there). */
+async function meeting(mod, how, { red = false, moveMs = 4000 } = {}) {
+  const asked = [], rows = (id) => tabsRec([NEW_TAB, NEW_URL, id === NEW_TAB], [THIRD, 'https://third.example/', id === THIRD]);
+  const O = await oldDriver({ tabs: tabsRec([OLD_TAB, OLD_URL, true], [THIRD, 'https://third.example/', false]) }), N = await driver({ tabs: rows(NEW_TAB), url: NEW_URL, early: 'left', mute: how === 'look' });
+  let req = null, r = null;
+  const w = await world({ mod, opts: { tabMoveMs: moveMs }, keeper: {
+    tabOwnersFor: async () => ({ ok: true, owners: { [OLD_TAB]: 'agent', [NEW_TAB]: 'agent', [THIRD]: 'agent' }, mediated: false, adoptable: false }), watchTabFor: async () => ({ ok: true, close() { } }),
+    openRequestFor: () => req, dropRequestPage: () => { req = { ...req, targetId: '', url: '' }; return true; }, agentTabFollowable: () => ({ ok: true }),
+    agentTabFollow: async ({ targetId, stillWanted }) => { await until(() => r.port === N.port && r.activeTarget === NEW_TAB && !r.moved && (how === 'look' || r.stats.followHeld || red), red ? 700 : 3900); if (stillWanted && !stillWanted()) return { ok: false, code: 'superseded' }; w.follows.push(targetId); if (how !== 'never') N.say(rows(THIRD)); return { ok: true, targetId }; },
+    ...(how === 'never' ? { freshFrameFor: async (_t, o) => { asked.push(o.targetId); return { ok: true, data: pic('asked for'), clientWidth: 10, clientHeight: 10, targetId: o.targetId }; } } : {}) } });
+  w.serve = O.port; const v1 = await w.view(); await until(() => v1.got.some(isPic('old')) && v1.got.some((m) => m.type === 'tab-owners')); r = w.relay();
+  const of = (t) => v1.got.filter((m) => m.type === t), past = () => { w.past(); w.serve = N.port; };
+  if (how === 'look') { v1.send({ type: 'watch-tab', targetId: THIRD }); await until(() => of('watching').length === 1); past(); await w.view(); await until(() => r.port === N.port && !r.lastOwners); }
+  else { req = { id: 'tr-0000c0f1', asks: 1, targetId: THIRD, url: 'https://third.example/' }; past(); }
+  const asks0 = w.asks.length; v1.send({ type: 'takeover' });
+  if (how === 'look') { await until(() => of('takeover-waits').length + of('mode-ack').length > 0); N.say(rows(NEW_TAB)); }
+  await until(() => of('mode-ack').length + of('refused').length > 0, 3990);
+  const out = { asks: w.asks.length - asks0, moved: r.port === N.port, begun: of('mode-ack').length, refused: of('refused').map((m) => `${m.code}:${m.why || ''}`), ended: of('watching').map((m) => m.ended).filter(Boolean) };
+  if (how === 'never') await until(() => v1.got.some(isPic('asked for')), red ? 1300 : 3990);
+  else if (out.begun && out.moved) { await until(() => r.activeTarget && !r.moved); N.say(frameRec('work')); await until(() => v1.got.some(isPic('work'))); v1.send(click(9)); await until(() => v1.receipts().length > 0); out.click = v1.receipts()[0].ok; out.acts = N.acts.length; }
+  Object.assign(out, { follows: w.follows.slice(), on: r.activeTarget, anchor: r.anchor && r.anchor.target, left: v1.got.some(isPic('left')), asked });
+  w.end(); O.close(); N.close();
+  return out;
+}
+function meetings() {
+  const mute = M.load(BRIDGE, anchored(bsrc, "    askDriver(relay, 'a takeover asked'); // r15380: a page this stream never names", "    // r15380: a page this stream never names", 'B-b134 RED (1): the waiting press asks nothing'), 'press-asks-nothing');
+  const lets = M.load(BRIDGE, anchored(bsrc, 'if (!relay.following && !(relay.toTab && relay.toTab.out)) relay.followTo = null;', 'if (!relay.following) relay.followTo = null;', 'B-b134 RED (2): the swap forgets the move that is out'), 'move-forgotten');
+  const whose = M.load(BRIDGE, anchored(bsrc, "relay.lastOwners || relay.ownersWas || '{}'", "relay.lastOwners || '{}'", 'B-b134 RED (3): whose tab is not kept'), 'whose-not-kept');
+  const bare = M.load(BRIDGE, anchored(bsrc, '      if (relay.moves) freshOwed(relay); // the view moved to another driver while this was out', '      // the view moved to another driver while this was out', 'B-b134 RED (4): no picture owed'), 'nothing-owed');
+  return Promise.all([meeting(BR, 'press'), meeting(BR, 'look'), meeting(BR, 'never', { moveMs: 1500 }), meeting(mute, 'press', { red: true, moveMs: 900 }), meeting(lets, 'press', { red: true }), meeting(whose, 'look', { red: true }), meeting(bare, 'never', { red: true, moveMs: 1500 })]);
+}
+{
+  const [press, look, never, muteRed, letsRed, whoseRed, bareRed] = await meets;
+  const drives = (x) => x.moved && x.begun === 1 && x.refused.length === 0 && x.follows.join() === THIRD && x.on === THIRD && x.anchor === THIRD && x.click === true && x.acts === 1;
+  ok(drives(press) && press.asks === 1 && !press.left, 'the request\'s page is in the present driver\'s browser: the press asks which driver serves (once), the view moves there, the takeover begins ON THAT PAGE, no picture of the tab in between is shown, and the click lands', press);
+  ok(drives(look) && look.ended.length === 0, 'a tab the person was WATCHING as the driver changed is still theirs: the press goes to it, and nothing says that it cannot be driven', look);
+  ok(never.moved && never.begun === 0 && never.refused.join() === 'agent_tab_unreached:no_answer' && !never.left && never.asked.join() === NEW_TAB, 'the verb ran and the stream never names the page: nobody drives, that is said, and the window gets ONE fresh picture of the tab on show', never);
+  ok(!muteRed.moved && muteRed.begun === 0 && muteRed.refused.join() === 'agent_tab_unreached:no_answer', 'RED (a press that waits asks nothing): the view stays on the replaced driver\'s stream, which never names the page: «not reached»', muteRed);
+  ok(letsRed.left, 'RED (the swap forgets the move that is out): the tab in between is shown', letsRed);
+  ok(whoseRed.follows.length === 0 && whoseRed.ended.join() === 'not_drivable' && whoseRed.anchor === NEW_TAB, 'RED (whose each tab is, forgotten at the swap): their own tab «cannot be taken over from here», and another one is driven', whoseRed);
+  ok(bareRed.refused.length === 1 && bareRed.asked.length === 0, 'RED (no picture owed after a move given up): the window keeps the replaced driver\'s picture', bareRed);
+}
+
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 16 })) ok(r.pass === true, r.name, r.detail);
 ok(ranOut.length === 0, 'no wait of this suite ran out at its whole bound (4 s): a condition that never comes true is named here, by its own words', ranOut);
 console.log('  a part\'s time, ms: ' + parts.map(([n, t0], i) => `${n} ${(parts[i + 1] ? parts[i + 1][1] : Date.now()) - t0}`).join(' · '));
 for (const c of closers) { try { c(); } catch { /* closed */ } }

@@ -1832,6 +1832,8 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       agentTab: (q) => (browserStream && typeof browserStream.noteAgentTab === 'function' ? browserStream.noteAgentTab(q) : null),
       // 主开发 r15413: a verb of the agent's ended — a live view whose stream mirrored nothing of it stands on another driver's
       agentVerb: (q) => browserStream?.noteAgentVerb?.(q),
+      // row B-b134 (主开发 r15565): the tab a person's view would open on — the page the ask's card names
+      viewTab: (q) => (browserStream && typeof browserStream.viewTabFor === 'function' ? browserStream.viewTabFor(q) : null),
       // row B-8b15 (主开发 r8038): a press refused as covered is a step of its own; a press not judged carries the note to its step
       traceCoverAct: (q) => browserStream?.tapCoverAct?.(q),
       traceCoverNote: (q) => browserStream?.tapCoverNote?.(q),

@@ -369,10 +369,17 @@ function sweepInputReceipts(book, now, { ms = INPUT_RECEIPT_MS } = {}) {
   for (const [rid, at] of [...book.pending]) { const own = book.deadlines && book.deadlines.get(rid); if ((Number(now) || 0) - at > (own || ms)) { book.pending.delete(rid); if (book.deadlines) book.deadlines.delete(rid); book.failed++; n++; book.failing = { code: 'no_answer', error: null }; } }
   return n;
 }
+const TEXT_RECORD_MS = 10; // …the pace a record of a text act is given
 /** lane live-input: how long a text act of `chunks` records may take to be answered — the stream server dispatches one
  *  record after the other (MEASURED 0.38.1: 20 000 characters = 6 667 records in 3.6 s on a quiet page, a page that
  *  works on every keystroke far slower), so the wait grows with the act: the base + 10 ms a record, at most 2 min. */
-function textReceiptMs(chunks) { return Math.min(120000, INPUT_RECEIPT_MS + 10 * Math.max(0, Number(chunks) || 0)); }
+function textReceiptMs(chunks) { return Math.min(120000, INPUT_RECEIPT_MS + TEXT_RECORD_MS * Math.max(0, Number(chunks) || 0)); }
+/** row B-b134 (主开发 r16008 (a)): WHEN WHAT WAS HANDED TO A DIRECT LEASE's STREAM HAS LANDED — nobody answers there, so it is counted: a record
+ *  now, a piece of a text TEXT_LAND_MS after the one before it. That is the pace measured above (0.54 ms a piece) with a margin of between
+ *  three and four; never the receipt's 10 ms, which is a patience: a paste of 4 500 characters would hold a move of the view for 15 s. And
+ *  never later than TEXT_LAND_MAX_MS from now, however much was pasted. A page slower than the margin may still be typing when the view moves. */
+const TEXT_LAND_MS = 2, TEXT_LAND_MAX_MS = 15000;
+function landedBy(landAt, now, { text = false } = {}) { return Math.min(Math.max(Number(landAt) || 0, now) + (text ? TEXT_LAND_MS : 0), now + TEXT_LAND_MAX_MS); }
 /** Strip the view's `rid` off a record before it goes upstream (the stream server gets its own shape only). */
 function withoutRid(msg) { if (!isObj(msg) || msg.rid === undefined) return msg; const { rid, ...rest } = msg; return rest; }
 
@@ -406,13 +413,18 @@ function takeoverAnchor(activeTarget, now) { return { target: activeTarget == nu
  *  a `window new`), `fresh` = that report not judged yet, `active` = the stream's own active row (what the live view and Take over show),
  *  `takeover` + `personTab` = a person drives having chosen a tab by its chip (that choice stands until the browser is given back),
  *  `moving` = a move of the hub's in flight → {act: 'none' | 'move' | 'wait', why, consumed}: ONE judgment a report (`consumed`) — the
- *  daemon's later choices are its own, never fought; where the two rows agree nothing is sent. */
-function followVerdict({ agentTab = null, fresh = false, active = null, takeover = false, personTab = null, moving = false } = {}) {
+ *  daemon's later choices are its own, never fought; where the two rows agree nothing is sent.
+ *  row B-b134 (主开发 r15565 / r15595): `born` = no report but the tab a PERSON's opening of the view, or their Take over, asks for — never
+ *  while a person drives. `input` = a person's input holds the tab on show (one on its way to it; a mouse button they hold there while they
+ *  drive, r15858 (c)): nothing moves before it is done, and a report is not used up. */
+function followVerdict({ agentTab = null, fresh = false, active = null, takeover = false, personTab = null, moving = false, born = false, input = false } = {}) {
   const want = String(agentTab || '').toUpperCase(), cur = String(active || '').toUpperCase();
   if (!want || !fresh) return { act: 'none', why: 'no report to judge', consumed: false };
+  if (born && takeover) return { act: 'none', why: 'a person drives', consumed: true };
   if (!cur) return { act: 'wait', why: 'the stream has not named its tab yet', consumed: false };
   if (cur === want) return { act: 'none', why: 'they agree', consumed: true };
   if (takeover && personTab) return { act: 'none', why: 'a person drives and chose a tab by its chip', consumed: true };
+  if (input) return { act: 'wait', why: "a person's input is on the way to the tab on show", consumed: false };
   if (moving) return { act: 'wait', why: 'a move is in flight', consumed: false };
   return { act: 'move', why: 'the stream names another tab active', consumed: true };
 }
@@ -439,6 +451,10 @@ function takeoverAnchorStep(anchor, { activeTarget = null, now = 0, graceMs = TA
 }
 /** The receipt an input gets while the takeover is switched (the bridge forwards nothing). */
 function tabSwitchedReceipt(anchor) { return { ok: false, code: 'tab_switched', error: 'the browser moved to another tab while you were driving — hand back and take over again to drive it', from: anchor && anchor.switched ? anchor.switched.from : null, to: anchor && anchor.switched ? anchor.switched.to : null }; }
+/** row B-b134: the receipt an input gets while its person's Take over waits for the view to reach the agent's tab (nothing is forwarded: it would cross the move). */
+function tabMovingReceipt() { return { ok: false, code: 'tab_moving', error: 'the view is moving to the tab the agent works in — do it again in a moment' }; }
+/** row B-b134 (主开发 r15595 (c)): the answer to a Take over whose page was not reached — nothing was taken over; the person chooses. */
+function takeoverUnreached(why) { return { code: 'agent_tab_unreached', why: String(why || 'failed').slice(0, 40), error: 'the page to take over could not be brought into this view — nothing was taken over' }; }
 
 // ── P3 (§4.3): the viewer's input → the stream server's CDP-shaped records ──
 /** The modifier bitmask off a DOM event's four flags. */
@@ -1088,9 +1104,9 @@ module.exports = {
   modifiersOf, mouseRecord, wheelRecord, keyRecord, touchRecord,
   clickCountNext, MULTI_CLICK_MS, MULTI_CLICK_PX, // lane live-input: a double / triple click and a drag reach the page (text can be selected to copy)
   // lane S2 (naive study 2 T4): every input has a receipt
-  INPUT_RECEIPT_MS, receiptBook, noteInputSent, noteInputReceipt, sweepInputReceipts, withoutRid, textReceiptMs,
+  INPUT_RECEIPT_MS, receiptBook, noteInputSent, noteInputReceipt, sweepInputReceipts, withoutRid, textReceiptMs, TEXT_LAND_MS, TEXT_LAND_MAX_MS, landedBy /* row B-b134 */,
   // verify r3: a takeover is anchored to the tab it began on (an agent's switch while the user drives is refused at the bridge)
-  TAKEOVER_ANCHOR_GRACE_MS, TABS_RECORD_LATENCY_P99_MS, takeoverAnchor, takeoverAnchorStep, tabSwitchedReceipt, // verify r4: the grace is 3 × the measured p99
+  TAKEOVER_ANCHOR_GRACE_MS, TABS_RECORD_LATENCY_P99_MS, takeoverAnchor, takeoverAnchorStep, tabSwitchedReceipt, tabMovingReceipt, takeoverUnreached /* row B-b134 */, // verify r4: the grace is 3 × the measured p99
   // lane J r2: the picture's placement (top-aligned) and text a viewer hands the page (a paste, an IME composition)
   LIVE_ALIGN, textRecords, TEXT_MAX,
   // lane live-input: the browser's measured 3-unit cap on a key event's text, the chunker, the viewer's one-record act

@@ -41,6 +41,7 @@ function editAnchor(text, from, to, file, mode = 'one') {
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m, { got: a, want: b });
 const M = mutantCopies('takeover-request', ROOT);
 const T0 = Date.UTC(2026, 9, 23, 18, 0, 0);
+const TAB = 'B134' + 'C'.repeat(28), TAB2 = 'B134' + 'D'.repeat(28);
 const base = (o = {}) => R.newRequest({ id: 'tr-0000aaaa', browserKey: 'bk-aaaa', profileId: 'bp-bank', conversationKey: 'claude:c1', sessionId: 'sess-1', conversationName: 'Bank reconcile', profileLabel: 'bank', text: 'Log in to the bank and solve the captcha', url: 'https://bank.example/login', title: 'Sign in — Bank', at: T0, ...o });
 
 console.log('① the record');
@@ -88,6 +89,18 @@ console.log('③ one request per lease — a re-ask re-asserts');
   ok(R.reassert(R.transition(base(), 'done', {}).rec, { text: 'x' }).code === 'closed', 'a closed request is never re-asserted (a new ask on that lease is a new request)');
   const tk = R.transition(base(), 'take', { at: T0 + 1 }).rec;
   ok(R.reassert(tk, { text: 'y', at: T0 + 2 }).rec.state === 'taken', 'a re-ask while the person drives keeps it taken');
+  // row B-b134 (主开发 r15565 (3)): the ask says which page its view opens on — another one, or that it does not know: the first ask's page is never named for the second
+  const other = R.reassert(base(), { text: 'z', url: 'https://bank.example/step-2', title: '', at: T0 + 3 }).rec, none = R.reassert(base(), { text: 'z', url: '', title: '', at: T0 + 3 }).rec;
+  eq([other.url, other.title, none.url, none.title], ['https://bank.example/step-2', '', '', ''], 'a re-ask that hands a page replaces the address AND the title, by nothing too (not known now)');
+  // …and THE TAB ITSELF (r15595): kept in the record, so the view opens on that very tab; replaced with the page, by nothing too; no reader is handed it
+  const tab = base({ targetId: TAB.toLowerCase() }), kept = R.reassert(tab, { text: 'z', at: T0 + 3 }).rec, moved = R.reassert(tab, { text: 'z', url: 'https://bank.example/step-2', title: '', targetId: TAB2, at: T0 + 3 }).rec, lost = R.reassert(tab, { text: 'z', url: '', title: '', at: T0 + 3 }).rec, gone = R.pageGone(tab);
+  eq([tab.targetId, kept.targetId, moved.targetId, lost.targetId, base({ targetId: 'https://x' }).targetId, base().targetId], [TAB, TAB, TAB2, '', '', ''], 'the record keeps the tab the ask names (an id only), a re-ask that hands no page keeps it, one that hands a page replaces it — by nothing where none is named');
+  eq([gone.url, gone.title, gone.targetId, gone.id, gone.state, gone.text, gone.asks], ['', '', '', tab.id, 'waiting', tab.text, 1], 'a page the person does not see leaves the record whole but its page (pageGone)');
+  // …and read back from the disk: a request of the release names a page and no tab ⇒ the card says that it does not know; one that keeps its tab keeps its page; a closed one is history
+  const back = (o, how) => { const r = R.readBack({ ...base(o), ...(how || {}) }); return [r.state, r.takenBy, r.url, r.targetId]; };
+  eq([back({}), back({ targetId: TAB }), back({ targetId: TAB }, { state: 'taken', takenBy: 7 }), back({}, { state: 'done' })], [['waiting', null, '', ''], ['waiting', null, 'https://bank.example/login', TAB], ['waiting', null, 'https://bank.example/login', TAB], ['done', null, 'https://bank.example/login', '']], 'row B-b134: an open request written before its tab was kept is read back with no page; one that keeps its tab is read back whole, its taking ended by the restart');
+  const told = { row: R.viewOf(tab), queue: R.queueOf([tab]), agent: R.agentRequestView(tab, T0), refusal: R.humanAskedRefusal(tab, { now: T0 }), item: R.itemOf(tab), words: [R.askAnswer(tab), R.askAnswer(tab, { reasserted: true }), R.statusAnswer(tab, T0), R.doneText(tab), R.withdrawAnswer(tab)] };
+  ok(told.queue.length === 1 && Object.entries(told).every(([, v]) => !JSON.stringify(v).toUpperCase().includes(TAB)), 'the tab\'s id is in no row a client draws, no answer to the agent, no For-you item', told);
 }
 
 console.log('④ who may see it');
@@ -118,6 +131,8 @@ console.log('⑥ the agent\'s words');
   const ans = R.askAnswer(r, {});
   ok(gateOf(/request tr-0000aaaa/.test(ans)) && gateOf(ans.includes('"Log in to the bank and solve the captcha"')) && gateOf(/waits until they hand back or you withdraw/.test(ans)) && gateOf(ans.includes('vibespace-browser ask-human --withdraw')) && verdictOf(/end your turn now — the handback arrives as a message/.test(ans)), 'the ask\'s answer: the id, the words, where the person sees it, the next verb WAITS, the withdraw, the turn may end');
   ok(gateOf(/asked again — the same request tr-0000aaaa \(no second row\)/.test(R.askAnswer(r, { reasserted: true }))) && verdictOf(/cut at 300/.test(R.askAnswer(r, { cut: 300 }))), 'a re-ask says it is the same request; a cut says so');
+  const un = base({ url: '', title: '' }), curing = /names no page and Take over drives the tab the browser is on\. .*withdraw .*run `vibespace-browser tab <ref>` on that tab, then ask again/;
+  ok(gateOf(curing.test(R.askAnswer(un)) && curing.test(R.askAnswer(un, { reasserted: true }))) && !/names no page/.test(ans), 'row B-b134: an ask whose page the hub does not know tells the agent so, with its cure (`tab <ref>` on its own tab, then ask again) — an ask that names a page says nothing of it');
   const h = R.humanAskedRefusal(r, { handles: ['bank'], now: T0 + 120000 });
   eq([h.ok, h.code, h.handles, h.request.id, h.request.state, h.request.waitMs, h.request.pollMs], [false, 'human_asked', ['bank'], 'tr-0000aaaa', 'waiting', R.WAIT_MS, R.POLL_MS], 'human_asked: typed, the handles, the request with the wait\'s budget (the CLI ships without src/ — the server says it)');
   ok(gateOf(/your command did NOT run yet/.test(h.error)) && gateOf(/2 min ago/.test(h.error)) && gateOf(/up to 90 s/.test(h.request.waitLine)) && gateOf(/End your turn: their handback arrives as a message/.test(h.request.stillLine)) && verdictOf(/Do not retry in a loop/.test(h.request.stillLine)), 'the refusal and the wait\'s two lines say what ran (nothing), how long it waits, and what to do after');
@@ -158,6 +173,14 @@ console.log('⑧ the rail badge — the real attention model');
   eq(R.takeoverBadge([w1], T0, {}), 0, 'no attention model handed in ⇒ 0 (never a guess)');
 }
 
+console.log('⑧b row B-b134: a page the hub does not know is said, never guessed');
+{
+  const known = R.itemOf(base()), un = R.itemOf(R.reassert(base(), { text: 'z', url: '', title: '', at: T0 + 3 }).rec);
+  ok(gateOf(/^Page: /m.test(known.detail)) && !known.detail.includes(R.PAGE_UNKNOWN) && un.detail.split('\n')[1] === R.PAGE_UNKNOWN && un.i18n.detail[0].key === R.PAGE_UNKNOWN && un.i18n.detail.length === 2, 'the For-you item names the page, or says in the same place that it is not known (in the reader\'s language: a key)', { known: known.detail, un });
+  const rd = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'), key = JSON.stringify(R.PAGE_UNKNOWN);
+  ok(gateOf(rd('src/lib/browser-takeover-queue.js').includes(`t('${R.PAGE_UNKNOWN}')`)) && verdictOf(['src/lib/i18n-zh.js', 'src/lib/i18n-ja.js'].every((f) => rd(f).split(`${key}: `).length === 2)), 'PIN: the Agent browser window\'s card says the SAME sentence, in zh and ja');
+}
+
 console.log('⑨ mutants');
 {
   const SRC = fs.readFileSync(path.join(ROOT, 'src/browser-takeover-request.js'), 'utf8');
@@ -170,6 +193,15 @@ console.log('⑨ mutants');
   ok(SRC.split(n2).length === 2, 'mutant anchor 2 present once');
   const Two = M.load('src/browser-takeover-request.js', editAnchor(SRC, n2, "  return { ok: false, code: 'closed', rec };\n", "src/browser-takeover-request.js"), 'reask-new-row');
   ok(Two.reassert(Two.newRequest({ id: 'tr-0000aaaa', browserKey: 'bk-a', text: 'x' }), { text: 'y' }).ok === false, 'MUTANT: a re-ask that never re-asserts (the keeper then files a SECOND row) — the ③ row reddens on it');
+  const n3 = "...(url === undefined && title === undefined ? {} : { url: cleanUrl(url), title: cleanLine(title, LIMITS.titleChars).text, targetId: cleanTab(targetId) })";
+  const Kept = M.load('src/browser-takeover-request.js', editAnchor(SRC, n3, 'url: cleanUrl(url) || rec.url, title: cleanLine(title, LIMITS.titleChars).text || rec.title, targetId: cleanTab(targetId) || rec.targetId', 'src/browser-takeover-request.js'), 'first-page-kept');
+  const k3 = Kept.reassert(base({ targetId: TAB }), { text: 'z', url: '', title: '', at: T0 + 3 }).rec;
+  ok(k3.url === 'https://bank.example/login' && k3.targetId === TAB, 'RED (the release\'s re-ask, row B-b134): the first ask\'s page stands beside words about another — the ③ row reddens on it');
+  const Old = M.load('src/browser-takeover-request.js', editAnchor(SRC, "return isOpen(r) && !cleanTab(r.targetId) && (r.url || r.title) ? pageGone(r) : r;", 'return r;', 'src/browser-takeover-request.js'), 'old-row-kept');
+  ok(Old.readBack(base()).url === 'https://bank.example/login', 'RED (the old row read back as it stands): the card names a page, and Take over goes to the tab on show');
+  const n4 = "url: rec.url, title: rec.title, at: rec.at,";
+  const Told = M.load('src/browser-takeover-request.js', editAnchor(SRC, n4, 'url: rec.url, title: rec.title, targetId: rec.targetId, at: rec.at,', 'src/browser-takeover-request.js'), 'tab-id-told');
+  ok(JSON.stringify(Told.viewOf(base({ targetId: TAB }))).includes(TAB), 'RED (row B-b134): a row that carries the tab\'s id — the ③ row on who is handed it reddens on it');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

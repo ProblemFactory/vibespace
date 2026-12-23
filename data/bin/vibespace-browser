@@ -1025,7 +1025,10 @@ async function runPage(c) {
     const t = await call('POST', '/api/agent/browser/tab', { handle: handle || '', argv: rest }, { soft: true });
     if (!(t && !t._failed && t.passthrough)) {
       for (const h of head) console.error(h);
-      const audit = (ok) => call('POST', '/api/agent/browser/audit', { profile: profileId0(r), verb: 'tab', ok, ...(Number(r.at) > 0 ? { since: Number(r.at) } : {}) }, { soft: true }).catch(() => null);
+      // row B-b134 (主开发 r15565): the command as typed (a listing moves no tab) and the tab the hub's verb opened or switched to, in the
+      // shape the own-browser road hands below — without it the hub forgot, at every tab verb here, which tab this conversation is on
+      const tabNow = t.opened && t.opened.targetId ? { new: true, targetId: t.opened.targetId } : t.switched && t.switched.targetId ? { switched: true, targetId: t.switched.targetId } : null;
+      const audit = (ok) => call('POST', '/api/agent/browser/audit', { profile: profileId0(r), verb: 'tab', ok, tabArgv: rest.slice(0, 12).map(String), ...(ok && tabNow ? { tab: tabNow } : {}), ...(Number(r.at) > 0 ? { since: Number(r.at) } : {}) }, { soft: true }).catch(() => null);
       if (t._failed) { printRefusal(t); await audit(false); process.exit(1); }
       const au = await audit(true);
       const v = t.view || { tabs: [], others: 0 };

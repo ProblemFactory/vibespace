@@ -14231,6 +14231,7 @@ export default {
   "waiting · {ago} · set aside in For you": "在等你 · {ago} · 已在「待你处理」里搁置",
   "The agent asks you: {words}": "agent 请你：{words}",
   "Page: {page}": "页面：{page}",
+  "Page: not known — its live view shows the tab the browser is on": "页面：不知道是哪一页——它的实时视图会显示浏览器所在的标签页",   // row B-b134 (lane bl-tests-chrome, 主开发 r15565 (3))
   "its own browser": "它自己的浏览器",
   "Go to this conversation": "转到这个对话",
   "Go to the live view you are driving": "转到你正在操作的实时视图",
@@ -18395,6 +18396,7 @@ export default {
   "Your login shell did not answer.": "你的登录 shell 没有回应。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
   "Nothing was started — check again.": "没有启动任何东西——请再查看一次。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
   "The view moved to the tab the agent works in": "画面已转到智能体正在使用的标签页",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
+  "the view is moving to the tab the agent works in — do it again in a moment": "画面正在转到智能体正在使用的标签页——请稍后再试一次",   // row B-b134 (lane bl-tests-chrome, 主开发 r15565)
   "This tab does not answer — the view is moving to the tab the agent works in; take over again in a moment": "这个标签页没有响应——画面正在转到智能体正在使用的标签页；请稍后再接管",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
   "The agent’s tab does not answer — there is nothing to take over until it answers": "智能体的标签页没有响应——在它响应之前无法接管",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
   "The agent’s tab: {url}": "智能体的标签页：{url}",   // row B-1202 (lane bl-tests-chrome, 主开发 r7650 (5)): the address beside a watched picture, the agent's marked as such
@@ -18403,6 +18405,16 @@ export default {
   "that tab is not the agent’s": "那个标签页不是智能体的",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
   "its browser is not running on this machine": "它的浏览器不在这台机器上运行",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
   "the browser did not answer": "浏览器没有应答",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
+  "The view is still changing its tab. Your takeover begins by itself when it is there.": "视图还在切换标签页，到了会自动开始接管。",
+  "You have not taken over: the connection to this browser was lost. Press Take over again when it is back.": "还没有接管：和这个浏览器的连接断开了。连接恢复后请再点一次「接管」。",
+  "your last click or key was still on its way": "你刚才的点击或按键还在送达途中",
+  "the agent asks about another page now": "智能体现在请你处理的是另一个页面",
+  "Taking over…": "正在接管…",   // row B-b134 (lane bl-tests-chrome, 主开发 r15595)
+  "Take over the page on show?": "接管当前显示的页面？",   // row B-b134 (lane bl-tests-chrome, 主开发 r15595)
+  "The page to take over could not be brought into this view: {why}. You have not taken over.": "要接管的页面没能切换到这个视图里：{why}。你还没有接管。",   // row B-b134 (lane bl-tests-chrome, 主开发 r15595)
+  "The tab you were watching cannot be taken over from here. This view no longer shows it.": "你刚才查看的标签页不能在这里接管，这个视图已不再显示它。",   // row B-b134 (lane bl-tests-chrome, 主开发 r15649)
+  "Take over this page": "接管这个页面",   // row B-b134 (lane bl-tests-chrome, 主开发 r15595)
+  "VibeSpace cannot switch the tabs of this browser": "VibeSpace 无法切换这个浏览器的标签页",   // row B-b134 (lane bl-tests-chrome, 主开发 r15595)
   "a row this version cannot read": "一行此版本读不懂的条目",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7996): a row this version cannot read
   "VibeSpace cannot read this row of the list — it may let someone use the profile; choose Change… to set the list again": "VibeSpace 读不懂名单里的这一行——它可能让某人能使用这个配置；请选「更改…」重新设定名单",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7996): a row this version cannot read
   "all its conversations": "它的所有对话",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7853): a linked chip's reach words

@@ -404,13 +404,19 @@ async function staleLeg(BSmod) {
   const g5m = (await until(() => Wv.of('watching').some((m) => m.refused === 'unreadable'), 1500)) ? Wv.of('watching').find((m) => m.refused === 'unreadable') : null;
   k.watchFail = null;
   ok(!!g5m && g5m.why === 'unreachable' && W.watchRefusalWords(g5m, null) === 'the tab could not be reached', 'G5 a capture that could not reach the tab is refused `unreadable` WITH its code (`why: unreachable`) — the view words it by code', g5m);
-  Wv.send({ type: 'watch-tab', targetId: T2 });
-  await until(() => calls.watch.filter((x) => x === T2).length === 3, 1500);
-  const stops1 = calls.stops;
-  Wv.send({ type: 'takeover' });
-  ok(verdictOf(await until(() => calls.stops > stops1 && Wv.of('watching').some((m) => m.targetId === null && /took over/.test(String(m.ended || ''))), 1500)), 'a TAKEOVER ends the taker\'s watch (it drives the agent\'s tab) — said');
-  Wv.send({ type: 'watch-tab', targetId: T2 });
+  // row B-b134 (r15649 (2)): A PERSON'S OWN CHOICE STANDS. The watched tab is this conversation's own ⇒ Take over drives THAT one: the
+  // session is moved to it by its own tab verb, its pump is closed, and no watch «ends»; earlier null records stand, so they are counted
+  const follows = [], tabsNow = (on) => U.emit({ type: 'tabs', tabs: [{ tabId: 't1', targetId: T1, active: on === T1, url: 'https://a.test/', title: 'a' }, { tabId: 't2', targetId: T2, active: on === T2, url: 'https://b.test/', title: 'b' }] });
+  k.agentTabFollow = async ({ targetId, stillWanted }) => { if (!stillWanted()) return { ok: false, code: 'superseded' }; follows.push(targetId); tabsNow(targetId); return { ok: true, targetId }; };
+  const back = () => Wv.of('watching').filter((m) => m.targetId === null), acks = () => Wv.of('mode-ack').filter((m) => m.ok).length, relayNow = () => [...B.bridge._relays.values()][0];
+  const took = async (id) => { const stops = calls.stops, nulls = back().length, n = acks(), seen = Wv.of('watching').filter((m) => m.targetId === id).length; Wv.send({ type: 'watch-tab', targetId: id }); const watched = await until(() => Wv.of('watching').filter((m) => m.targetId === id).length > seen, 1500); Wv.send({ type: 'takeover' }); const begun = await until(() => acks() > n && relayNow().mode === 'takeover', 2500); const r = relayNow(); return { watched, begun, closed: calls.stops - stops, said: back().slice(nulls).map((m) => m.ended || null), on: String((r.anchor && r.anchor.target) || '').toUpperCase(), follows: [...follows] }; };
+  const own = await took(T2);
+  ok(gateOf(own.watched) && gateOf(own.begun) && own.on === T2 && own.follows.join() === T2 && own.closed >= 1 && JSON.stringify(own.said) === '[null]', 'TAKE OVER while watching another tab of the agent\'s drives THAT tab: the session is moved to it once, the watch\'s pump is closed, and no word says that a watch ended', own);
+  Wv.send({ type: 'watch-tab', targetId: T1 });
   ok(verdictOf(await until(() => Wv.of('watching').some((m) => m.refused === 'driving'), 1500)), 'the holder\'s watch-tab is refused `driving` (its chip switches the agent\'s tab instead)');
+  { const n = acks(); Wv.send({ type: 'handback' }); await until(() => acks() > n && relayNow().mode !== 'takeover', 1500); tabsNow(T1); await until(() => String(relayNow().activeTarget || '').toUpperCase() === T1, 1500); }
+  const foreign = await took(T3);
+  ok(gateOf(foreign.watched) && gateOf(foreign.begun) && foreign.on === T1 && foreign.follows.join() === T2 && foreign.closed >= 1 && JSON.stringify(foreign.said) === '["not_drivable"]', '…while watching ANOTHER conversation\'s tab: that tab is not driven (the takeover is on the one on show, nothing is moved), and the watch ends with one word the page says as a sentence', foreign);
   // c. the chip acts are journaled and answered
   Wv.send({ type: 'tab-act', act: 'switch', targetId: T1, rid: 7 });
   ok(gateOf(await until(() => Wv.of('tab-ack').some((m) => m.rid === 7 && m.ok && m.broughtForward), 2000)) && verdictOf(B.logs.some((l) => /tab switch on A1111111 — brought the agent's current tab to the front of its window/.test(l))), 'U0b(c): a chip click on the agent\'s current tab while driving is a BRING-FORWARD — answered (`broughtForward`) and journaled');

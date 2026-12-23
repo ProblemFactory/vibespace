@@ -11,8 +11,8 @@
  *
  *   · THE RECORD: { id, browserKey, profileId (null = the conversation's own managed browser), ephemeral, conversationKey
  *     (the For-you key), sessionId (the live session that asked — a hint: the client finds the conversation by its
- *     browserKey), conversationName, profileLabel, text (the agent's words, ≤ LIMITS.textChars), url + title (the tab it
- *     is about), at (the first ask), askedAt (the last), asks, state, takenAt, takenBy, doneAt, how, parked, itemId }.
+ *     browserKey), conversationName, profileLabel, text (the agent's words, ≤ LIMITS.textChars), url + title (the tab its
+ *     live view opens on; both empty = VibeSpace does not know which, and the card says so — row B-b134), at (the first ask), askedAt (the last), asks, state, takenAt, takenBy, doneAt, how, parked, itemId }.
  *   · ONE REQUEST PER LEASE (browserKey × profileId): a second ask on the same lease while one is open RE-ASSERTS it (the
  *     same id, its new words, a newer askedAt) — never a second row.
  *   · THE STATE FOLLOWS THE LEASE'S INPUT SIDE (the keeper's takeover road, src/server/browser-keeper.js §4.3 P3):
@@ -69,25 +69,39 @@ function askVerdict({ text = '', lease = null } = {}) {
   return { ok: true, text: w.text, cut: w.cut };
 }
 
+/** row B-b134 (主开发 r15595): the CDP id of the tab the page is on — kept in the keeper's record alone, so the view opens on that very tab
+ *  whatever the hub forgets meanwhile; no view of a request, no answer and no line of the journal carries it. */
+const cleanTab = (x) => { const s = str(x).toUpperCase(); return /^[0-9A-F]{16,64}$/.test(s) ? s : ''; };
 /** A NEW request (state waiting). `id` / `at` come from the caller (the keeper's clock and its random id). */
-function newRequest({ id, browserKey, profileId = null, ephemeral = false, conversationKey = null, sessionId = null, conversationName = '', profileLabel = '', text = '', url = '', title = '', at = 0 } = {}) {
+function newRequest({ id, browserKey, profileId = null, ephemeral = false, conversationKey = null, sessionId = null, conversationName = '', profileLabel = '', text = '', url = '', title = '', targetId = '', at = 0 } = {}) {
   const w = cleanLine(text, LIMITS.textChars);
   return {
     id: str(id), browserKey: str(browserKey), profileId: profileId ? str(profileId) : null, ephemeral: !!ephemeral || !profileId,
     conversationKey: conversationKey ? str(conversationKey).slice(0, 200) : null, sessionId: sessionId ? str(sessionId).slice(0, 80) : null,
     conversationName: cleanLine(conversationName, 120).text, profileLabel: cleanLine(profileLabel, 120).text,
-    text: w.text, url: cleanUrl(url), title: cleanLine(title, LIMITS.titleChars).text,
+    text: w.text, url: cleanUrl(url), title: cleanLine(title, LIMITS.titleChars).text, targetId: cleanTab(targetId),
     at: num(at), askedAt: num(at), asks: 1, state: 'waiting', takenAt: 0, takenBy: null, doneAt: 0, how: null, parked: false, itemId: null,
   };
 }
 /** A second ask on the SAME open lease: the same record, its new words (and tab), a newer askedAt — the parking ends
- *  (an ask again is a fact that raises it back to band 1). A closed record is never re-asserted (a new ask is new). */
-function reassert(rec, { text = '', url = '', title = '', at = 0, sessionId = null, conversationName = null } = {}) {
+ *  (an ask again is a fact that raises it back to band 1). A closed record is never re-asserted (a new ask is new).
+ *  row B-b134: an ask that hands a page replaces BOTH its url and its title, by nothing too (`''` = not known now): the tab of the
+ *  first ask is never named for the second. An ask that hands neither keeps the page as it was. */
+function reassert(rec, { text = '', url = undefined, title = undefined, targetId = undefined, at = 0, sessionId = null, conversationName = null } = {}) {
   if (!isOpen(rec)) return { ok: false, code: 'closed', rec };
   const w = cleanLine(text, LIMITS.textChars);
-  const next = { ...rec, text: w.text || rec.text, url: cleanUrl(url) || rec.url, title: cleanLine(title, LIMITS.titleChars).text || rec.title, askedAt: Math.max(num(at), num(rec.askedAt)), asks: num(rec.asks) + 1, parked: false,
+  const next = { ...rec, text: w.text || rec.text, ...(url === undefined && title === undefined ? {} : { url: cleanUrl(url), title: cleanLine(title, LIMITS.titleChars).text, targetId: cleanTab(targetId) }), askedAt: Math.max(num(at), num(rec.askedAt)), asks: num(rec.asks) + 1, parked: false,
     ...(sessionId ? { sessionId: str(sessionId).slice(0, 80) } : {}), ...(conversationName ? { conversationName: cleanLine(conversationName, 120).text } : {}) };
   return { ok: true, rec: next, changed: true };
+}
+
+/** row B-b134: the page a person does not see (its tab gone, or they drive another): the record names none any more — the card says so. */
+const pageGone = (rec) => ({ ...rec, url: '', title: '', targetId: '' });
+/** A record as it is read back from the disk: nobody drives across a restart (taken ⇒ waiting), and an open one written before its tab was
+ *  kept (row B-b134) names no page — which tab it meant is not known, and Take over would go to another than the card says. */
+function readBack(rec) {
+  const r = rec.state === 'taken' ? { ...rec, state: 'waiting', takenBy: null } : rec;
+  return isOpen(r) && !cleanTab(r.targetId) && (r.url || r.title) ? pageGone(r) : r;
 }
 
 /** A keeper handback's cause → what it does to the request: the person's own Hand back (explicit, «hand back and
@@ -126,7 +140,7 @@ function seeVerdict({ request = null, viewer = null, leaseHeld = false } = {}) {
   return { ok: false, why: 'nobody else sees a request' };
 }
 
-/** The row a client draws (no internals: the viewer id never leaves the keeper). */
+/** The row a client draws (no internals: the viewer id and the tab's id never leave the keeper). */
 function viewOf(rec, { live = true } = {}) {
   if (!rec) return null;
   return { id: rec.id, state: rec.state, browserKey: rec.browserKey, profileId: rec.profileId, ephemeral: !!rec.ephemeral, conversationKey: rec.conversationKey, sessionId: rec.sessionId,
@@ -170,7 +184,7 @@ const WITHDRAW_CMD = '`vibespace-browser ask-human --withdraw`';
 function askAnswer(rec, { reasserted = false, cut = 0 } = {}) {
   const where = rec.profileLabel ? `the "${rec.profileLabel}" browser` : 'your browser';
   const head = reasserted ? `asked again — the same request ${rec.id} (no second row), now ${quoted(rec.text)}` : `asked a human to take over ${where}: ${quoted(rec.text)} (request ${rec.id})`;
-  return `${head}${cut ? ` — your words were cut at ${cut} characters` : ''}. The person sees it at the top of the Agent browser window and in For you. Your next \`vibespace-browser\` verb on this browser waits until they hand back or you withdraw (${WITHDRAW_CMD}); you may end your turn now — the handback arrives as a message.`;
+  return `${head}${cut ? ` — your words were cut at ${cut} characters` : ''}. The person sees it at the top of the Agent browser window and in For you.${rec.url || rec.title ? '' : ' ' + PAGE_UNKNOWN_AGENT} Your next \`vibespace-browser\` verb on this browser waits until they hand back or you withdraw (${WITHDRAW_CMD}); you may end your turn now — the handback arrives as a message.`;
 }
 function withdrawAnswer(rec) { return `withdrew request ${rec.id} (${quoted(rec.text)}) — nobody is asked any more; your verbs on this browser run again`; }
 function statusAnswer(rec, now = 0) {
@@ -203,15 +217,19 @@ function doneText(rec) {
 }
 
 // ── THE FOR-YOU ITEM (ONE record: the item IS the request) ──
+/** row B-b134: what the card and the item say where VibeSpace does not know which tab the live view will open on (a t() key). */
+const PAGE_UNKNOWN = 'Page: not known — its live view shows the tab the browser is on';
+/** …and what the agent is told then: it can cure it, the person cannot. */
+const PAGE_UNKNOWN_AGENT = `VibeSpace does not know which of your tabs you are in, so the request names no page and Take over drives the tab the browser is on. To hand over your own page: withdraw (${WITHDRAW_CMD}), run \`vibespace-browser tab <ref>\` on that tab, then ask again.`;
 /** The item's dedupe TEXT is stable per request (the words change on a re-ask: they ride `i18n` + `detail`); the action's
  *  identity is the request id (src/user-todos.js ACTION_IDENTITY). Open ⇒ urgent (band 1); parked ⇒ normal (band 4). */
 function itemOf(rec) {
   const page = rec.title || rec.url || '';
   return {
     text: 'An assistant needs you in its browser',
-    detail: [`"${rec.text}"`, page ? `Page: ${page}${rec.title && rec.url ? ` (${rec.url})` : ''}` : '', 'Take over opens its live view with the controls yours; Hand back (or Done) tells the agent.'].filter(Boolean).join('\n'),
+    detail: [`"${rec.text}"`, page ? `Page: ${page}${rec.title && rec.url ? ` (${rec.url})` : ''}` : PAGE_UNKNOWN, 'Take over opens its live view with the controls yours; Hand back (or Done) tells the agent.'].filter(Boolean).join('\n'),
     urgency: rec.parked ? 'normal' : 'urgent',
-    i18n: { text: { key: 'Take over the browser: {words}', params: { words: rec.text } }, detail: [...(page ? [{ key: 'Page: {page}', params: { page } }] : []), { key: 'Take over opens its live view with the controls yours; Hand back (or Done) tells the agent.' }] },
+    i18n: { text: { key: 'Take over the browser: {words}', params: { words: rec.text } }, detail: [page ? { key: 'Page: {page}', params: { page } } : { key: PAGE_UNKNOWN }, { key: 'Take over opens its live view with the controls yours; Hand back (or Done) tells the agent.' }] },
     action: { type: ACTION_TYPE, requestId: rec.id, profileId: rec.profileId || '', browserKey: rec.browserKey, ephemeral: !!rec.ephemeral },
   };
 }
@@ -220,7 +238,7 @@ const resolvedByOf = (rec) => (!rec ? 'system' : rec.how === 'handback' ? 'hande
 
 module.exports = {
   STATES, OPEN_STATES, HOWS, LIMITS, WAIT_MS, POLL_MS, ID_RE, ACTION_TYPE, CODE,
-  cleanLine, leaseKeyOf, isOpen, askVerdict, newRequest, reassert, howOfHandback, transition, seeVerdict, viewOf, queueOf, waitingCount,
+  cleanLine, leaseKeyOf, isOpen, askVerdict, newRequest, reassert, pageGone, readBack, howOfHandback, transition, seeVerdict, viewOf, queueOf, waitingCount,
   attentionRowOf, takeoverBadge, askAnswer, withdrawAnswer, statusAnswer, agentRequestView, humanAskedRefusal, endedLine, handbackLine, doneText,
-  itemOf, resolvedByOf,
+  itemOf, resolvedByOf, PAGE_UNKNOWN,
 };

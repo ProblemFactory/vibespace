@@ -230,6 +230,111 @@ await keeper.attach({ profileId: own.id, browserKey: sA._browserKey, sessionId: 
 const OWNP = new URL(keeper.browserOf(own.id).cdpUrl).pathname;
 chrome.addTab(OWNP, 'T1', 'https://app.bank.test/home');
 const LOOP = FIX.shapes.pendingLogin300ms;
+
+// ═══ row B-b134 (主开发 r15565): WHOSE TAB A REPORT NAMES, WHAT THE HUB REMEMBERS AFTER A FENCED TAB VERB, WHAT THE ASK'S CARD NAMES ═══
+// The real watch, keeper, routes and the shipped CLI on the shared profile; the view's own opening is test-browser-take-agent-tab.
+// `idF` = the tab B's fenced `tab new` opened a moment ago; `foreign` = a tab there that is nobody's / A's.
+async function agentTabLegs({ SP, idF, foreign }) {
+  const tB = { ok: true, profileId: shared.id, browserKey: sB._browserKey, sessionId: 'sess-b', ephemeral: false };
+  const up = (x) => String(x || '').toUpperCase();
+  const cliSrc = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-browser'), 'utf8'), rtSrc = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
+  await sleep(250); await watchedTab(SP, idF); // A's drive claim lapses (200 ms here); the watch has the tab
+  const last = agentTabSeen[agentTabSeen.length - 1] || {};
+  ok(!!idF && up(last.targetId) === up(idF) && last.browserKey === sB._browserKey && last.profileId === shared.id && up(W.dialogs.rememberedTabOf(tB)) === up(idF),
+    'row B-b134 (a): the FENCED `tab new` hands its tab over in its audit — the live view\'s bridge is told, and the hub remembers it as this conversation\'s tab', { last, remembered: W.dialogs.rememberedTabOf(tB), idF });
+  let r = await cli(sB, ['tab', 'list']);
+  ok(r.code === 0 && up(W.dialogs.rememberedTabOf(tB)) === up(idF), 'row B-b134 (a): a `tab list` moves no tab — the hub still remembers it (its audit carries the command as typed)', { code: r.code, err: r.err.slice(0, 200), remembered: W.dialogs.rememberedTabOf(tB) });
+  // RED: the release's CLI — a fenced audit with neither the command nor the tab: every tab verb here made the hub forget, a listing too
+  const ARGV = ' tabArgv: rest.slice(0, 12).map(String), ...(ok && tabNow ? { tab: tabNow } : {}),';
+  const binOld = MUT.write('data/bin/vibespace-browser', editAnchor(cliSrc, ARGV, '', 'data/bin/vibespace-browser'), 'b134-audit-without-tab', { esm: false });
+  const n0 = agentTabSeen.length; r = await cli(sB, ['tab', 'list'], { bin: binOld });
+  ok(r.code === 0 && W.dialogs.rememberedTabOf(tB) === null && agentTabSeen.length === n0, 'RED (the release\'s audit of a fenced tab verb): after a mere listing the hub does not know this conversation\'s tab — a person\'s view would open on whatever tab the driver shows', { code: r.code, remembered: W.dialogs.rememberedTabOf(tB) });
+  // a switch: the shipped CLI over a hub that answers the tab verb (this fake browser's ids are no target ids a `tab <id>` could name), every
+  // other call handed on to the real one — the audit the CLI writes is the real route's
+  const swapped = []; const real = API;
+  const px = http.createServer((q, z) => { const b = []; q.on('data', (d) => b.push(d)); q.on('end', async () => { const body = Buffer.concat(b).toString('utf8'); if (q.url === '/api/agent/browser/tab') { z.writeHead(200, { 'Content-Type': 'application/json' }); z.end(JSON.stringify({ ok: true, profileId: shared.id, switched: { targetId: idF }, view: { tabs: [], others: 0 }, lines: [] })); return; } if (q.url === '/api/agent/browser/audit') swapped.push(JSON.parse(body)); const x = await fetch(real + q.url, { method: q.method, headers: { 'Content-Type': 'application/json', Authorization: q.headers.authorization || '' }, ...(body ? { body } : {}) }); z.writeHead(x.status, { 'Content-Type': 'application/json' }); z.end(await x.text()); }); });
+  await new Promise((z) => px.listen(0, '127.0.0.1', z)); servers.add(px);
+  API = `http://127.0.0.1:${px.address().port}`;
+  try { r = await cli(sB, ['tab', 't2']); } finally { API = real; }
+  ok(r.code === 0 && /switched/.test(r.out) && swapped.length === 1 && swapped[0].tab && swapped[0].tab.switched === true && swapped[0].tab.targetId === idF && JSON.stringify(swapped[0].tabArgv) === '["tab","t2"]' && up(W.dialogs.rememberedTabOf(tB)) === up(idF) && agentTabSeen.length === n0 + 1 && up(agentTabSeen[n0].targetId) === up(idF),
+    'row B-b134 (a): the fenced switch `tab <ref>` hands the tab it switched to — remembered again, and the view told once', { code: r.code, out: r.out.slice(0, 200), err: r.err.slice(0, 300), swapped, remembered: W.dialogs.rememberedTabOf(tB), told: agentTabSeen.slice(n0) });
+  // (2) A TAB OF ANOTHER CONVERSATION IS NAMED TO NOBODY: a report that names it reaches neither the view nor a line of the journal
+  chrome.addTab(SP, 'S14', 'https://app.bank.test/of-a'); await watchedTab(SP, 'S14'); W.dialogs.bindTab({ profileId: shared.id, browserKey: sA._browserKey, sessionId: 'sess-a', ephemeral: false }, 'S14');
+  W.dialogs.noteActiveTab(tB, idF);
+  const report = async (post, id) => { const seen = agentTabSeen.length, said = [], log0 = console.log; console.log = (...a) => { said.push(a.join(' ')); }; let x; try { x = await post({ profile: shared.id, verb: 'tab', ok: true, tabArgv: ['tab', id], tab: { switched: true, targetId: id } }); } finally { console.log = log0; } return { x, told: agentTabSeen.slice(seen), said }; };
+  const viaW = (b) => j('POST', '/api/agent/browser/audit', b, as(sB));
+  const f1 = await report(viaW, 'S14'), f2 = await report(viaW, foreign);
+  ok(f1.x.status === 200 && f1.told.length === 0 && f2.told.length === 0 && [...f1.said, ...f2.said].length >= 2 && ![...f1.said, ...f2.said, JSON.stringify(f1.x.json), JSON.stringify(f2.x.json)].some((l) => l.includes('S14') || l.includes(foreign)) && f1.said.some((l) => /not one of its own by the hub's table/.test(l)),
+    'row B-b134 (2): B reports a tab that is A\'s, then one that is nobody\'s — the live view is not told, and neither the reply nor the journal names it', { f1, f2 });
+  ok(![up('S14'), up(foreign)].includes(up(W.dialogs.rememberedTabOf(tB))), '…nor does the hub remember it as B\'s tab', W.dialogs.rememberedTabOf(tB));
+  const f3 = await report(viaW, idF);
+  ok(f3.told.length === 1 && up(f3.told[0].targetId) === up(idF), 'CONTROL: the same report of B\'s own tab is told', f3.told);
+  // the second world of one more app: the routes with one line changed (the RED), and the routes as they are with the REAL bridge behind the card
+  const appOf = async (Rm, more) => { const app = express(); app.use(express.json()); Rm.setup({ keeper, activeSessions: active, dialogs: W.dialogs, browserEnv: () => null, tasksForSession: () => [], persistPin: () => {}, notice: () => {}, agentTab: (q) => { agentTabSeen.push({ ...q }); }, ...more }); app.use(Rm.router); const s = await new Promise((z) => { const x = app.listen(0, '127.0.0.1', () => z(x)); }); servers.add(s); return (method, p, body) => fetch(`http://127.0.0.1:${s.address().port}${p}`, { method, headers: { 'Content-Type': 'application/json', ...as(sB) }, body: JSON.stringify(body) }).then(async (x) => ({ status: x.status, json: await x.json() })); };
+  const Rred = MUT.load('src/routes/browser.js', editAnchor(rtSrc, 'if (ownsReportedTab(k, t, tabTid, { opened: tabObj.new === true })) ctx.agentTab(', 'if (true) ctx.agentTab(', 'src/routes/browser.js'), 'b134-any-tab');
+  const askRed = await appOf(Rred, {});
+  const g = await report((b) => askRed('POST', '/api/agent/browser/audit', b), 'S14');
+  ok(g.told.length === 1 && g.told[0].targetId === 'S14', 'RED (the report told as it comes): B\'s live view is handed A\'s tab', g.told);
+  // …ALSO WHILE B'S VIEW SHOWS IT: production adds the tab a live view shows to its conversation's scope (setTabsOf's union), so the watch's own
+  // table would call it B's — the other holders are asked first (the keeper's record of A's tabs)
+  chrome.addTab(SP, 'S16', 'https://app.bank.test/of-a-too'); await watchedTab(SP, 'S16'); const filedA = keeper.noteOwnTab(shared.id, sA._browserKey, 'S16');
+  W.dialogs.setTabsOf((q) => [...(keeper.holderTabs(q.profileId, q.browserKey) || []), ...(q.browserKey === sB._browserKey ? ['S16'] : [])]);
+  const shown = W.dialogs.ownTabs(tB).some((x) => x.targetId === 'S16'), g2 = await report(viaW, 'S16');
+  ok(filedA && shown && g2.told.length === 0 && g2.said.length > 0 && ![...g2.said, JSON.stringify(g2.x.json)].some((l) => l.includes('S16')), 'row B-b134 (2): A\'s tab that B\'s own live view shows (it stands in B\'s scope then) — still A\'s: not told, not named', { filedA, shown, told: g2.told, said: g2.said });
+  const askFirst = await appOf(MUT.load('src/routes/browser.js', editAnchor(rtSrc, '  if (anotherHolds(k, t, id)) return false;\n', '', 'src/routes/browser.js'), 'b134-scope-first'), {});
+  const g3 = await report((b) => askFirst('POST', '/api/agent/browser/audit', b), 'S16');
+  ok(g3.told.length === 1 && g3.told[0].targetId === 'S16', 'RED (the watch\'s scope asked alone): the tab on show counts as B\'s — its view would be brought to A\'s tab', g3.told);
+  // …AND THE CARD NAMES NO PAGE OF A'S: the tab B's view stands on is in B's scope, and still A's
+  const cardOf = async (Rm) => { const c = await appOf(Rm, { viewTab: () => 'S16' }), x = await c('POST', '/api/agent/browser/takeover-request', { text: 'Sign in, please', handle: shared.id }), rec = x.json.request ? keeper.takeoverRequest(x.json.request.id) : null; await c('POST', '/api/agent/browser/takeover-request', { withdraw: true, handle: shared.id }); return { status: x.status, url: rec && rec.url, title: rec && rec.title }; };
+  const own1 = await cardOf(MUT.load('src/routes/browser.js', rtSrc, 'b134-card-own', { same: true })), any1 = await cardOf(MUT.load('src/routes/browser.js', editAnchor(rtSrc, 'const e = id && !anotherHolds(k, t, id) ? ', 'const e = id ? ', 'src/routes/browser.js'), 'b134-card-any'));
+  ok(own1.status === 200 && own1.url === '' && own1.title === '', 'row B-b134 (2): an ask made while B\'s view stands on A\'s tab names no page — A\'s address and title are in no record of B\'s', own1);
+  ok(any1.status === 200 && any1.url === 'https://app.bank.test/of-a-too', 'RED (the other holders not asked): B\'s card names A\'s page', any1);
+  W.dialogs.setTabsOf(null); chrome.removeTab(SP, 'S14'); chrome.removeTab(SP, 'S16'); await sleep(60);
+  // A TAB ITS CLI OPENED A MOMENT AGO, which the watch has not seen yet: nobody else names it ⇒ told; the same tab as a SWITCH is not
+  const isNew = (id) => (b) => j('POST', '/api/agent/browser/audit', { ...b, tab: { new: true, targetId: id } }, as(sB));
+  const g4 = await report(viaW, 'S17'), g5 = await report(isNew('S17'), 'S17');
+  ok(g4.told.length === 0 && g5.told.length === 1 && g5.told[0].targetId === 'S17', 'row B-b134 (2): a tab the watch does not list yet is told when its CLI has just OPENED it — as a switch it is not (nobody knows whose it is)', { asSwitch: g4.told, asNew: g5.told });
+  const askOpen = await appOf(MUT.load('src/routes/browser.js', editAnchor(rtSrc, 'if (ownsReportedTab(k, t, tabTid, { opened: tabObj.new === true })) ctx.agentTab(', 'if (ownsReportedTab(k, t, tabTid)) ctx.agentTab(', 'src/routes/browser.js'), 'b134-not-opened'), {});
+  const g6 = await report((b) => askOpen('POST', '/api/agent/browser/audit', { ...b, tab: { new: true, targetId: 'S17' } }), 'S17'); // the very tab the green above was told of
+  ok(g6.x.status === 200 && g6.said.some((l) => /not one of its own by the hub's table/.test(l)) && g6.told.length === 0, 'RED (the opening not said): a new window\'s tab is held back from its own conversation\'s view until the watch has it', g6.told);
+  // A HELPER'S OWN BROWSER: its live view stands under the HELPER's key, so its report is handed on under that key, never its parent's
+  const HP = 'eph-0000b134', helper = `${sB._browserKey}.2`, kH = Object.create(keeper, { profile: { value: (id) => (id === HP ? { id: HP, ephemeral: true, owner: { kind: 'conversation', id: helper }, label: 'helper' } : keeper.profile(id)) } });
+  const byHelper = async (Rm) => { const c = await appOf(Rm, { keeper: kH }), r = await report((b) => c('POST', '/api/agent/browser/audit', { ...b, profile: HP, tabArgv: ['tab', 'new'], tab: { new: true, targetId: 'S19' } }), 'S19'); return { status: r.x.status, told: r.told.map((x) => `${x.browserKey}|${x.profileId}|${x.targetId}`).join() }; };
+  const h1 = await byHelper(MUT.load('src/routes/browser.js', rtSrc, 'b134-helper', { same: true })), h2 = await byHelper(MUT.load('src/routes/browser.js', editAnchor(rtSrc, 'browserKey: t.browserKey, profileId, targetId: tabTid });', 'browserKey: f.browserKey, profileId, targetId: tabTid });', 'src/routes/browser.js'), 'b134-helper-parent'));
+  ok(h1.status === 200 && h1.told === `${helper}|${HP}|S19`, 'row B-b134: a tab a HELPER opened in its own browser is told under the helper\'s browser id — the view of that browser follows, its parent\'s stays', h1);
+  ok(h2.status === 200 && h2.told === `${sB._browserKey}|${HP}|S19`, 'RED (the release\'s id, the conversation\'s own): the helper\'s view hears nothing of it', h2);
+  // (3) THE CARD AND THE VIEW NAME ONE PAGE: the REAL bridge's viewTabFor behind the ask's route, over this watch and keeper
+  const view = BS.create({ keeper, dialogs: W.dialogs, activeSessions: active, requestAuthed: () => true, log: quiet }); bridges.push(view);
+  const Rcard = MUT.load('src/routes/browser.js', rtSrc, 'b134-card', { same: true }); // the routes as they are, in a copy of their own: one setup each
+  const ask = await appOf(Rcard, { viewTab: (q) => view.viewTabFor(q) });
+  const pageOf = async (words) => { const x = await ask('POST', '/api/agent/browser/takeover-request', { text: words, handle: shared.id }); const rec = x.json.request ? keeper.takeoverRequest(x.json.request.id) : null; return { status: x.status, code: x.json.code || null, id: rec && rec.id, url: rec && rec.url, title: rec && rec.title, tab: rec && rec.targetId, said: JSON.stringify([x.json, keeper.takeoverRequests()]), line: String(x.json.line || '') }; };
+  // two tabs of B's own: the one it works in (a target id as the browser's own are), and one that navigated after it
+  const WORK = 'B134' + 'C'.repeat(28), work = 'https://app.bank.test/sign-in';
+  for (const [id, url] of [[WORK, work], ['S15', 'https://app.bank.test/newer']]) { chrome.addTab(SP, id, url); await watchedTab(SP, id); W.dialogs.bindTab(tB, id); }
+  chrome.pageEvent(SP, 'S15', 'Page.frameStartedNavigating', { frameId: 'S15', url: 'https://app.bank.test/newer', navigationType: 'differentDocument', loaderId: 'L15' });
+  await until(() => (W.dialogs.ownTabs(tB)[0] || {}).targetId === 'S15', 3000);
+  W.dialogs.noteActiveTab(tB, WORK);
+  const newest = (W.dialogs.ownTabs(tB)[0] || {}).targetId;
+  const c1 = await pageOf('Sign in, please');
+  ok(c1.status === 200 && newest === 'S15' && c1.url === work && c1.title === 'T ' + WORK && view.viewTabFor({ sessionId: 'sess-b', browserKey: sB._browserKey, profileId: shared.id, ephemeral: false }) === WORK,
+    'row B-b134 (3): the ask\'s card names the page the live view opens on — the tab the agent works in, not the one of its tabs that navigated last', { c1, newest });
+  ok(c1.tab === WORK && !c1.said.split('T ' + WORK).join('') /* this fake browser's title of a tab spells its id */.includes(WORK) && !/names no page/.test(c1.line), 'row B-b134 (r15595): the request keeps the TAB itself, for the view to open on — in the keeper\'s record alone: neither the answer nor the rows every client is handed carry its id', { tab: c1.tab, line: c1.line });
+  // the page leaves the request when the person does not see it: the record names none, every client and the For-you item hear it once
+  const heard = [], off = keeper.onTakeoverRequest((ev) => heard.push(ev.kind)), d1 = keeper.dropRequestPage(c1.id), d2 = keeper.dropRequestPage(c1.id), r1 = keeper.takeoverRequest(c1.id); if (typeof off === 'function') off();
+  ok(d1 === true && d2 === false && heard.join() === 'page' && r1.state === 'waiting' && r1.url === '' && r1.title === '' && r1.targetId === '' && !keeper.dropRequestPage('tr-00000000'), 'row B-b134 (3): dropRequestPage — the request stands, its page gone, said once; nothing to drop says nothing', { d1, d2, heard, r1 });
+  W.dialogs.moveTab('page-born', { profileId: shared.id }); // the hub no longer knows which of B's two tabs it is on
+  const c2 = await pageOf('Sign in, please, once more');
+  const TQ = require('../src/browser-takeover-request.js'), item = c2.id ? TQ.itemOf(keeper.takeoverRequest(c2.id)) : { detail: '' };
+  ok(c2.id === c1.id && c2.url === '' && c2.title === '' && c2.tab === '' && item.detail.includes(TQ.PAGE_UNKNOWN) && /names no page/.test(c2.line), 'row B-b134 (3): the hub does not know the tab ⇒ the same request, asked again, names no page, the card says that it does not know, and the agent is told so', { c2, detail: item.detail });
+  // RED: the release's card — the tab that navigated last, else the lease's last address
+  const Rguess = MUT.load('src/routes/browser.js', editAnchor(rtSrc, "const e = id && !anotherHolds(k, t, id) ? D.ownTabs(t).find((x) => String(x.targetId).toUpperCase() === id) : null;", 'const e = D.ownTabs(t)[0] || null;', 'src/routes/browser.js'), 'b134-card-guess');
+  const askG = await appOf(Rguess, { viewTab: (q) => view.viewTabFor(q) });
+  const x3 = await askG('POST', '/api/agent/browser/takeover-request', { text: 'Sign in, a third time', handle: shared.id }), c3 = x3.json.request ? keeper.takeoverRequest(x3.json.request.id) : {};
+  ok(c3.url === (W.dialogs.ownTabs(tB)[0] || {}).url && c3.url !== '', 'RED (the release\'s guess): a page is named where the hub knows none', { url: c3.url });
+  const wd = await ask('POST', '/api/agent/browser/takeover-request', { withdraw: true, handle: shared.id });
+  ok(wd.status === 200, 'the ask is withdrawn — the rows below find this browser as they did', wd.json);
+  chrome.removeTab(SP, 'S15'); chrome.removeTab(SP, WORK); await sleep(60);
+}
 const HEAD = 'The page keeps navigating by itself and will not settle — ';
 
 try {
@@ -656,11 +761,13 @@ try {
           W.dialogs.noteActiveTab = (t, id) => { seen.noted.push(String(id)); return n0.call(W.dialogs, t, id); };
           return { seen, done: () => { W.dialogs.bindTab = b0; W.dialogs.noteActiveTab = n0; } };
         };
+        // row B-b134: the view is told of a tab of B's OWN only — so the watch has the window's tab, as a real browser's watch does
+        const idWin = `t-${nsOf}-${nC + 1}`; chrome.addTab(SP, idWin, 'about:blank'); await watchedTab(SP, idWin);
         const o0W = fake.opens().length, a0W = agentTabSeen.length; const s1 = spyW();
         rb = await cli(sB, ['window', 'new', 'https://app.bank.test/b-win', '--json'], { bin: binU });
         s1.done();
         const oW = fake.opens().slice(o0W), handed = agentTabSeen.slice(a0W);
-        ok(rb.code === 0 && oW.length === 1 && oW[0].verb === 'window new' && s1.seen.noted.length === 1 && s1.seen.noted[0] === oW[0].targetId && s1.seen.binds.length === 1 && s1.seen.binds[0].id === oW[0].targetId && s1.seen.binds[0].bk === sB._browserKey
+        ok(rb.code === 0 && oW.length === 1 && oW[0].verb === 'window new' && oW[0].targetId === idWin && s1.seen.noted.length === 1 && s1.seen.noted[0] === oW[0].targetId && s1.seen.binds.length === 1 && s1.seen.binds[0].id === oW[0].targetId && s1.seen.binds[0].bk === sB._browserKey
           && handed.length === 1 && handed[0].targetId === oW[0].targetId && handed[0].browserKey === sB._browserKey
           && rb.err.includes("note: a new blank window is open and is this session's tab now; the address was not opened: run `vibespace-browser open https://app.bank.test/b-win` [window_new_blank]"),
           'row B-1202: `window new --json` (the driver answers a tab label only and opens a BLANK window, as 0.38.2 does) — the CLI reads the active tab back; the audit records THAT tab as the conversation\'s (the vault fill\'s aim), binds it to B, and HANDS it to the live view\'s bridge (r7948: the route\'s own hand); the reply tells the agent the address was not opened (r7964)', { rb: rb.code, err: rb.err.slice(0, 300), out: rb.out.slice(0, 200), oW, seen: s1.seen, handed });
@@ -693,8 +800,9 @@ try {
       const lF = keeper._reg().leases.find((l) => l.profileId === shared.id && l.browserKey === sB._browserKey) || {};
       const scF = W.dialogs.scopeFor({ profileId: shared.id, browserKey: sB._browserKey, sessionId: 'sess-b', ephemeral: false });
       const scFA = W.dialogs.scopeFor({ profileId: shared.id, browserKey: sA._browserKey, sessionId: 'sess-a', ephemeral: false });
-      ok(rb.code === 0 && bornF.length === 1 && createsF === 1 && tabNewsF === 0 && bF.length === 1 && bF[0].bk === sB._browserKey && String(bF[0].id).toUpperCase() === String(idF).toUpperCase() && lF.windowId != null && chrome.windowOf(SP, idF) === lF.windowId && scF.has(idF) && !scFA.has(idF), 'lane site-reset-windows: the FENCED `tab new` (this shared profile) opens ONE tab in B\'s OWN window over CDP — never the binary\'s `tab new` — and while A\'s verb is in flight it is B\'s (bound, in its scope), never A\'s', { rb: rb.code, err: rb.err.slice(0, 300), bornF, createsF, tabNewsF, bF, win: idF && chrome.windowOf(SP, idF), leaseWin: lF.windowId, b: [...scF], a: [...scFA] });
+      ok(rb.code === 0 && bornF.length === 1 && createsF === 1 && tabNewsF === 0 && bF.length === 2 && bF.every((b) => b.bk === sB._browserKey && String(b.id).toUpperCase() === String(idF).toUpperCase()) /* the verb's own bind, and its audit's (row B-b134) */ && lF.windowId != null && chrome.windowOf(SP, idF) === lF.windowId && scF.has(idF) && !scFA.has(idF), 'lane site-reset-windows: the FENCED `tab new` (this shared profile) opens ONE tab in B\'s OWN window over CDP — never the binary\'s `tab new` — and while A\'s verb is in flight it is B\'s (bound, in its scope), never A\'s', { rb: rb.code, err: rb.err.slice(0, 300), bornF, createsF, tabNewsF, bF, win: idF && chrome.windowOf(SP, idF), leaseWin: lF.windowId, b: [...scF], a: [...scFA] });
       await j('POST', '/api/agent/browser/audit', { profile: shared.id, verb: 'open', ok: true }, as(sA));
+      await agentTabLegs({ SP, idF, foreign: `t-${nsOf}-${nC}` });
     }
   }
 

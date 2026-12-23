@@ -14230,6 +14230,7 @@ export default {
   "waiting · {ago} · set aside in For you": "待機中 · {ago} · 「あなた宛て」で保留中",
   "The agent asks you: {words}": "エージェントからの依頼：{words}",
   "Page: {page}": "ページ：{page}",
+  "Page: not known — its live view shows the tab the browser is on": "ページ：どのページかわかりません — ライブビューにブラウザが今いるタブが表示されます",   // row B-b134 (lane bl-tests-chrome, 主开发 r15565 (3))
   "its own browser": "専用ブラウザ",
   "Go to this conversation": "この会話へ移動",
   "Go to the live view you are driving": "操作中のライブビューへ移動",
@@ -18394,6 +18395,7 @@ export default {
   "Your login shell did not answer.": "ログインシェルが応答しませんでした。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
   "Nothing was started — check again.": "何も開始されていません — もう一度確認してください。",   // row B-2565 «Connections» (主开发 r7388): the sign-in dialog's tool-not-found state; the card's end words
   "The view moved to the tab the agent works in": "表示をエージェントが作業中のタブに移しました",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
+  "the view is moving to the tab the agent works in — do it again in a moment": "表示をエージェントが作業中のタブに移しています — 少し後でもう一度行ってください",   // row B-b134 (lane bl-tests-chrome, 主开发 r15565)
   "This tab does not answer — the view is moving to the tab the agent works in; take over again in a moment": "このタブは応答しません — 表示をエージェントが作業中のタブに移しています。少し後でもう一度操作を引き継いでください",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
   "The agent’s tab does not answer — there is nothing to take over until it answers": "エージェントのタブが応答しません — 応答するまで操作を引き継げません",   // row B-1202 (lane bl-tests-chrome, 主开发 r7635): the live view follows the agent's tab
   "The agent’s tab: {url}": "エージェントのタブ：{url}",   // row B-1202 (lane bl-tests-chrome, 主开发 r7650 (5)): the address beside a watched picture, the agent's marked as such
@@ -18402,6 +18404,16 @@ export default {
   "that tab is not the agent’s": "そのタブはエージェントのものではありません",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
   "its browser is not running on this machine": "そのブラウザーはこのマシンで動いていません",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
   "the browser did not answer": "ブラウザーが応答しませんでした",   // row B-1202 M2 (lane bl-tests-chrome, 主开发 r7948): a failed move, said in one sentence
+  "The view is still changing its tab. Your takeover begins by itself when it is there.": "表示しているタブを切り替えている途中です。着いたら自動で引き継ぎが始まります。",
+  "You have not taken over: the connection to this browser was lost. Press Take over again when it is back.": "まだ引き継いでいません：このブラウザとの接続が切れました。つながったら、もう一度「引き継ぐ」を押してください。",
+  "your last click or key was still on its way": "直前のクリックやキー入力がまだ届いている途中です",
+  "the agent asks about another page now": "エージェントが頼んでいるのは、いまは別のページです",
+  "Taking over…": "引き継いでいます…",   // row B-b134 (lane bl-tests-chrome, 主开发 r15595)
+  "Take over the page on show?": "表示中のページを引き継ぎますか？",   // row B-b134 (lane bl-tests-chrome, 主开发 r15595)
+  "The page to take over could not be brought into this view: {why}. You have not taken over.": "引き継ぐページをこの表示に切り替えられませんでした：{why}。まだ引き継いでいません。",   // row B-b134 (lane bl-tests-chrome, 主开发 r15595)
+  "The tab you were watching cannot be taken over from here. This view no longer shows it.": "見ていたタブはここからは引き継げません。この表示はそのタブを映さなくなりました。",   // row B-b134 (lane bl-tests-chrome, 主开发 r15649)
+  "Take over this page": "このページを引き継ぐ",   // row B-b134 (lane bl-tests-chrome, 主开发 r15595)
+  "VibeSpace cannot switch the tabs of this browser": "VibeSpace はこのブラウザーのタブを切り替えられません",   // row B-b134 (lane bl-tests-chrome, 主开发 r15595)
   "a row this version cannot read": "このバージョンでは読めない行",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7996): a row this version cannot read
   "VibeSpace cannot read this row of the list — it may let someone use the profile; choose Change… to set the list again": "VibeSpace はこの一覧の行を読めません。この行で誰かがプロファイルを使える可能性があります。「変更…」で一覧を設定し直してください",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7996): a row this version cannot read
   "all its conversations": "そのすべての会話",   // row B-98ea lane A (lane hub-loop-stalls, 主开发 r7853): a linked chip's reach words

@@ -6782,6 +6782,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     cycles.set(k, INT.noteUserAct(cycles.get(k), rec));
     return rec;
   }
+  /** row B-b134: Take over pressed on a tab the person was WATCHING — the session was moved there before the takeover began (the bridge's
+   *  move), so its record joins the cycle that opened since. */
+  const noteViewSwitch = (browserKey, profileId, row) => noteUserTabAct(browserKey, profileId, { kind: 'tab-switch', ...tabFacts(row) });
   /** verify F3: an act recorded at its check whose exec failed — taken back while the cycle is open; after a handback
    *  that already carried it, the journal says the told act did not run (never silent). */
   function unnoteUserTabAct(browserKey, profileId, rec, why) {
@@ -7530,9 +7533,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       return { ok: true, bk, eph, p, rec };
     } catch (err) { return { ok: false, code: 'failed', error: String((err && err.message) || err) }; }
   }
-  async function agentTabFollow({ target, targetId, stillWanted = null } = {}) {
+  async function agentTabFollow({ target, targetId, stillWanted = null, timeoutMs = 30000 } = {}) { // timeoutMs (row B-b134): a person waits for the end of it — ONE bound over the list and the verb
     try {
       ensureLoaded();
+      const most = Math.max(1000, Math.min(30000, Number(timeoutMs) || 30000)), t0 = Date.now(), left = () => (most < 30000 ? Math.max(1000, most - (Date.now() - t0)) : 30000);
       const id = String(targetId || '').toUpperCase();
       if (!TBS.TARGET_ID_RE.test(id)) return { ok: false, code: 'bad-request', error: 'a CDP target id is needed' };
       const road = followRoadOf(target);
@@ -7540,7 +7544,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const { bk, eph, p } = road;
       const opts = eph ? { extraEnv: pairsEnv(pairsOf(p.id) || []) } : await leaseCliOpts(p.id, bk), ns = eph ? null : nsOf(p.id);
       if (!opts) return { ok: false, code: 'browser_no_cdp', error: noCdpError(p) };
-      const rows = await tabListUnder(ns, opts);
+      const rows = await tabListUnder(ns, { ...opts, timeout: left() });
       if (!rows) return { ok: false, code: 'tabs_unreadable', error: TBS.tabRefusalText('tabs_unreadable') };
       if (!tabRowOf(rows, id)) return { ok: false, code: 'no_such_tab', error: TBS.tabRefusalText('no_such_tab') };
       // r7948: THE SAME FENCE AS THE AGENT's OWN SWITCH (agentTabAct): on a shared browser a tab that is not this conversation's (a
@@ -7556,9 +7560,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // never fought (r7948): the bridge's last word before the session's own verb runs — a newer report, or the stream already there
       if (typeof stillWanted === 'function' && !stillWanted()) return { ok: false, code: 'superseded', error: 'the agent switched its own tab meanwhile' };
       const pinTab = !eph && !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles); // the switch's own pin rule (userTabAct)
-      const r = await rt.exec(ns, [...(pinTab ? ['--pin-tab'] : []), 'tab', id, '--json'], { ...opts, timeout: 30000 });
+      const r = await rt.exec(ns, [...(pinTab ? ['--pin-tab'] : []), 'tab', id, '--json'], { ...opts, timeout: left() });
       if (execFailed(r)) return { ok: false, code: 'tab_failed', error: execWhy(r) };
-      log.log?.(`[browser] ${eph ? `${bk} (its own browser)` : `${bk} on ${p.id}`}: the live view's bridge moved the session to the tab its agent works in, ${id.slice(0, 8)} (the session's own tab verb)`);
+      log.log?.(`[browser] ${eph ? `${bk} (its own browser)` : `${bk} on ${p.id}`}: the live view's bridge moved the session to another tab of its own (the session's own tab verb)`); // row B-b134: which one, and why, is the bridge's word
       return { ok: true, targetId: id };
     } catch (err) { return { ok: false, code: err && err.code ? String(err.code) : 'failed', error: String((err && err.message) || err) }; }
   }
@@ -10291,7 +10295,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     requests.clear();
     for (const r of Array.isArray(v && v.requests) ? v.requests : []) {
       if (!r || !TQ.ID_RE.test(String(r.id || '')) || !TQ.STATES.includes(r.state)) continue;
-      requests.set(r.id, r.state === 'taken' ? { ...r, state: 'waiting', takenBy: null } : r);
+      requests.set(r.id, TQ.readBack(r));
     }
   }
   const tqHold = STH.create({
@@ -10372,7 +10376,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    * THE AGENT ASKS (`vibespace-browser ask-human`): a NEW request on that lease, or the open one RE-ASSERTED (the same id).
    * → {ok:true, request, reasserted, cut} | {ok:false, code, error, remedy}
    */
-  function requestTakeover({ browserKey, profileId = null, sessionId = null, conversationKey = null, conversationName = '', text = '', url = '', title = '' } = {}) {
+  function requestTakeover({ browserKey, profileId = null, sessionId = null, conversationKey = null, conversationName = '', text = '', url = '', title = '', targetId = '' } = {}) {
     url = TBS.markOutText(String(url || '')); title = TBS.markOutText(String(title || '')); // row B-0e4a (r4339 follow): the request's page is kept out of the mark at the WRITE (it is stored and broadcast)
     ensureLoaded(); loadRequests();
     if (tqHold.held()) return tqRefusal('asking a person to take over');   // r3261: HELD — nothing is filed over requests that could not be read
@@ -10384,7 +10388,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const at = now();
     const open = openRequestFor(lease.browserKey, lease.profileId);
     if (open) {
-      const r = TQ.reassert(open, { text: v.text, url, title, at, sessionId, conversationName });
+      const r = TQ.reassert(open, { text: v.text, url, title, targetId, at, sessionId, conversationName });
       requests.set(open.id, r.rec);
       log.log?.(`[browser] ${lease.browserKey}${lease.profileId ? ' on ' + lease.profileId : ' (its own browser)'}: takeover request ${open.id} asked again (${r.rec.asks} asks) — the same row`);
       requestChanged(r.rec, { kind: 'reasserted' });
@@ -10393,7 +10397,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if ([...requests.values()].filter(TQ.isOpen).length >= TQ.LIMITS.openMax) return { ok: false, code: 'too_many', error: `${TQ.LIMITS.openMax} requests already wait for a person on this instance`, remedy: 'withdraw one you no longer need (`vibespace-browser ask-human --withdraw`)' };
     let id; do { id = 'tr-' + crypto.randomBytes(4).toString('hex'); } while (requests.has(id));
     const input = inputStateFor(lease.browserKey, lease.profileId);
-    let rec = TQ.newRequest({ id, browserKey: lease.browserKey, profileId: lease.profileId, conversationKey, sessionId, conversationName, profileLabel: p && !isEph(p) ? p.label : '', text: v.text, url, title, at });
+    let rec = TQ.newRequest({ id, browserKey: lease.browserKey, profileId: lease.profileId, conversationKey, sessionId, conversationName, profileLabel: p && !isEph(p) ? p.label : '', text: v.text, url, title, targetId, at });
     if (input.input === 'user') rec = TQ.transition(rec, 'take', { at, viewerId: input.takenBy ? input.takenBy.viewerId : null }).rec; // already driven: it is taken now
     requests.set(id, rec);
     if (tqDamaged) tqDamaged = null;   // r4130 (c): the damaged mark ENDS at the first request filed after the lift (the queue is live again; its save drops the mark)
@@ -10420,6 +10424,19 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (how !== 'withdraw' && how !== 'done') return { ok: false, code: 'bad_how', error: 'a request is withdrawn (the agent) or done (the person)' };
     const t = moveRequest(rec, how, { pressed });
     return t.ok ? { ok: true, request: { ...t.rec } } : { ok: false, code: t.code, error: `request ${rec.id} did not move`, request: { ...rec } };
+  }
+  /** row B-b134 (主开发 r15565 (3)): the page of an open request is not what the person sees (its tab is gone, or they drive another): the
+   *  record names none any more, and every client and the For-you item hear it. → whether anything changed. */
+  function dropRequestPage(id) {
+    loadRequests();
+    if (tqHold.held()) return false;
+    const rec = requests.get(String(id || ''));
+    if (!rec || !TQ.isOpen(rec) || !(rec.url || rec.title || rec.targetId)) return false;
+    const next = TQ.pageGone(rec);
+    requests.set(rec.id, next);
+    log.log?.(`[browser] takeover request ${rec.id}: names no page any more — the person's view is on another tab`);
+    requestChanged(next, { kind: 'page' });
+    return true;
   }
   /** The For-you item that carries a request (its id, the conversation key it is filed under), its parking (a dismissal:
    *  band 4, still listed) and a reply the person sent through it (`replied` — the CLI's wait wakes and says so). */
@@ -13117,7 +13134,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     peerRoadOf, execForLease,   // row B-98ea lane A: the linked holder's road verdict and its one driver call (src/server/browser-peer-door.js)
     pictureForLease,   // row B-98ea unit 2d C3: one picture of a linked holder's current tab, on its scoped road (src/server/browser-picture-take.js)
     leaseCliOpts, // naive study 2: the ONE way a CLI call under a lease's session reaches the keeper's browser (CDP, never the directory)
-    agentTabAct, tabOwnersFor, userTabAct, agentTabFollow /* row B-1202 */, agentTabFollowable: ({ target } = {}) => { const r = followRoadOf(target); return r.ok ? { ok: true } : { ok: false, code: r.code }; } /* row B-1202 M2 */, bootstrapTabRoot, currentTabOf, // lane browser-resume C (§3.9, ruling 3): the agent's own tab verbs, whose tab it is (the bridge's row), the user's ✕ / switch
+    agentTabAct, tabOwnersFor, userTabAct, noteViewSwitch /* row B-b134 */, agentTabFollow /* row B-1202 */, agentTabFollowable: ({ target } = {}) => { const r = followRoadOf(target); return r.ok ? { ok: true } : { ok: false, code: r.code }; } /* row B-1202 M2 */, bootstrapTabRoot, currentTabOf, // lane browser-resume C (§3.9, ruling 3): the agent's own tab verbs, whose tab it is (the bridge's row), the user's ✕ / switch
     ephemeralPairsFor: (browserKey) => { ensureLoaded(); const p = reg.profiles.find((x) => isEph(x) && x.owner.id === String(browserKey || '')); return p ? (pairsOf(p.id) || null) : null; }, // naive study 2 (finding 4): a sub-agent browser's OWN pairs — the recorder's tap on it
     viewportFor, // lane J: the page's own viewport (the live view's input space)
     tabVisibilityFor, captureTabFor, watchTabFor, // lane browser-windows (U3/U0b): a background tab is said and polled; a watched tab's frames
@@ -13148,7 +13165,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     browse, humanOf, humanTargetFor, holderTargetFor, holderLive, noteHolderUse, onHolderUse, humanInputState, humanAttach, humanTake, humanPass, humanRelease, noteHumanInput, navigateHuman, closeHuman, quitHuman, endHuman, holdersOn, setViewerAlive, humanKeepOf: (id) => { const h = humans.get(String(id || '')); return h ? humanKeepOf(h) : null; },
     // P3 (§4.3 / §4.3.1): the input side — takeover/handback/idle, the typed paused refusal, the confirmation registry
     takeoverIdleMs, inputStateFor, inputsFor, inputSummaryFor, takeover, handback, handbackWakesFor, passControl, noteUserInput, noteUserUrl, pausedVerdictFor, onInput,
-    requestTakeover, resolveTakeoverRequest, takeoverRequests, takeoverRequest, openRequestFor: openRequestAsked /* r3261: the hold by name */, onTakeoverRequest, noteRequestItem, takeoversHeld, takeoversDamaged, noteTakeoverPutBack /* r4130 */, _takeoverHold: tqHold /* the suite's seam */, // lane browser-takeover-queue: the request record's ONE writer
+    requestTakeover, resolveTakeoverRequest, takeoverRequests, takeoverRequest, openRequestFor: openRequestAsked /* r3261: the hold by name */, onTakeoverRequest, dropRequestPage /* row B-b134 */, noteRequestItem, takeoversHeld, takeoversDamaged, noteTakeoverPutBack /* r4130 */, _takeoverHold: tqHold /* the suite's seam */, // lane browser-takeover-queue: the request record's ONE writer
     interruptionFor, interruptionOf, setInFlightReader, awaitInterruptionSettled, // the owner's ruling (2026-09-27): a takeover interrupts, tells, and the handback reminds
     clock: () => now(), // the ONE clock a takeover's instant and a /resolve's instant are compared on (the route stamps with it)
     notePending, resolvePending, pendingFor, pendingAllFor, answerConfirmation, onConfirmation,

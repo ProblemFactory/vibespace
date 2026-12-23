@@ -149,6 +149,17 @@ console.log('— lane browser-takeover-queue: ask-human — one request per leas
   const a2 = await call('POST', '/api/agent/browser/takeover-request', { text: 'Also accept the cookie banner' }, asC);
   ok(a2.json.request.id === id && gateOf(a2.json.reasserted) && k12.takeoverRequests().length === 1 && k12.takeoverRequest(id).asks === 2 && verdictOf(/the same request/.test(a2.json.line)), 'a second ask on the same lease re-asserts it — the same id, asks 2, never a second row');
   ok(items().length === 1 && items()[0].id === it1[0].id && items()[0].i18n.text.params.words === 'Also accept the cookie banner', '…and the SAME For-you item carries the new words');
+  // row B-b134 (主开发 r15565 (3)): the page the card names leaves it (the person drives another, or its tab is gone) — the SAME item says so
+  const H1SRC = fs.readFileSync(path.join(REPO, 'src/server/browser-handback.js'), 'utf8'), PAGE_OLD = " || ev.kind === 'page' /* row B-b134: its page changed — the same item, its words anew */";
+  let hears = null; const deaf = mutantCopies('takeover-page-kind', REPO).load('src/server/browser-handback.js', anchored(H1SRC, PAGE_OLD, '', 'page-unheard'), 'page-unheard');
+  const paged = { ...k12.takeoverRequest(id), url: 'https://bank.example/login', title: 'Sign in', targetId: 'B134' + 'C'.repeat(28) }, detail = () => String(items()[0].detail || '');
+  const again = () => k12.requestTakeover({ browserKey: KEY_C, profileId: p.id, sessionId: 'sess-c', text: 'Also accept the cookie banner', url: paged.url, title: paged.title, targetId: paged.targetId });
+  again(); const named = detail(), dropped = k12.dropRequestPage(id), unnamed = detail();
+  ok(/bank\.example\/login/.test(named) && dropped === true && !/bank\.example/.test(unnamed) && unnamed.includes(TQ.PAGE_UNKNOWN) && items().length === 1 && items()[0].status === 'open', 'row B-b134: a page taken off the request leaves its For-you item too — the same item, open, saying that the page is not known', { named, unnamed });
+  again(); deaf.create({ keeper: { ...k12, onTakeoverRequest: (fn) => { hears = fn; return () => {}; } }, deliver, serverSetting: () => undefined, userTodos: UT, activeSessions: active, sessionKeyFor: (s, sid) => 'claude:' + (s.claudeSessionId || sid), notice: () => { }, log: quiet }).install();
+  if (hears) hears({ kind: 'page', request: TQ.pageGone(k12.takeoverRequest(id)) });
+  ok(typeof hears === 'function' && /bank\.example\/login/.test(detail()), 'RED (the page kind not heard): the item goes on naming a page that the person does not see', detail());
+  k12.dropRequestPage(id);
   // a page verb while it waits
   const rz1 = await call('POST', '/api/agent/browser/resolve', { handle: '', wrapper: true }, asC);
   ok(rz1.status === 409 && rz1.json.code === 'human_asked' && gateOf(rz1.json.request) && rz1.json.request.id === id && rz1.json.request.waitMs === 3000 && verdictOf(/did NOT run yet/.test(rz1.json.error)), 'a page verb while a person is asked: 409 human_asked + the request (the CLI waits on it)');
@@ -294,9 +305,11 @@ console.log('— lane browser-takeover-queue: ask-human — one request per leas
   // the lease ending withdraws it; a restart is a handback (taken ⇒ waiting)
   const a8 = await call('POST', '/api/agent/browser/takeover-request', { text: 'Last one' }, asC);
   k12.takeover({ browserKey: KEY_C, profileId: p.id, viewerId: 65, sessionId: 'sess-c' });
+  k12.requestTakeover({ browserKey: KEY_C, profileId: p.id, sessionId: 'sess-c', text: 'Last one', url: 'https://bank.example/login', title: 'Sign in' }); // row B-b134: as the release wrote it — a page, and no tab
   k12._recordsLanded();   // B-574d browser-stores 8/8: the queue is the store writer's record — a restart in one process reads it after its landing (a process's exit lands it)
   const k12b = mkKeeper();
   ok(k12b.takeoverRequest(a8.json.request.id).state === 'waiting', 'a restart is a handback by construction: a request TAKEN at shutdown waits again at load (nobody said it is done)');
+  ok(k12.takeoverRequest(a8.json.request.id).url === 'https://bank.example/login' && k12b.takeoverRequest(a8.json.request.id).url === '', 'row B-b134: a request written with a page and no tab names no page after the restart');
   k12b.shutdown();
   k12.handback({ browserKey: KEY_C, profileId: p.id, cause: 'explicit' }); // (its own handback ends it on this keeper)
   const a9 = await call('POST', '/api/agent/browser/takeover-request', { text: 'Gone with the lease' }, asC);
