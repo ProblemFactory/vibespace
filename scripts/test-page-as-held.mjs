@@ -359,12 +359,25 @@ try {
     ok(!!r && r.content[0].text !== g.content[0].text && !r.content[0].rewindData.taken, 'RED (the slab\'s own notice left): four messages are struck and the notice says it is not in this view', of(r));
   }
   {
-    // A REWIND TO THE CONVERSATION's VERY START (its row names no message), on a page that begins behind the person's message: the slab took the row for a twin
-    const talk = [...older(3), typed('strike the tent'), said('msg_v1', 'Struck.')], row = () => cutRow({ leafUuid: null, rewound: true }), one = world([...talk, row(), ...older(5, 'after')], { from: 16 }), two = world([...talk, row(), row(), ...older(5, 'after')], { from: 16 });
-    const says = async (M, w, a, b) => { const mm = createMessageManager('claude', 'gap'); mm.convertHistory(await CX.readJsonlLineRangeAsync(w.fp, a, b)); return (await M.takenBack({ fp: w.fp, from: a, to: b, cards: mm.messages }, LONG)).cards.map((m) => (m.noticeKind === 'rewound' ? `notice ${m.srcLine} of ${m.content[0].rewindData.taken}${/^gap:h:/.test(m.id) ? '' : m.id}` : `${m.srcLine}${m.rewound ? ' gone' : ''}`)); };
-    const g = await says(CL, one, 7, 11), all = await says(CL, one, 6, 11), twin = await says(CL, two, 7, 12), r = await says(linesOnly('no-word', [['if (said < 0 && here && r.notice && ids.length) {', 'if (false) {']]), one, 7, 11);
-    ok(J(g) === J(['7 gone', 'notice 8 of 1', '9', '10']) && J(all) === J(['6 gone', '7 gone', 'notice 8 of 2', '9', '10']) && J(twin) === J(['7 gone', 'notice 8 of 1', '10', '11']), 'a rewind to the very start, on a page that begins behind the person\'s message: the answer is struck and the notice stands under it, once, though the row is written twice', { g, all, twin });
-    ok(J(r) === J(['7 gone', '9', '10']), 'RED (as the slab reads its own lines): the answer is struck and nothing says why', r);
+    // A REWIND TO THE CONVERSATION's VERY START (its row names no message), on a page that begins behind the person's message: the slab took the row for a twin.
+    // Three files: the row once, the row twice, and behind a rewind to the second message; each page from line 1 on against the whole file's reading
+    const talk = [...older(3), typed('strike the tent'), said('msg_v1', 'Struck.')], row = () => cutRow({ leafUuid: null, rewound: true }), four = older(2, 'before');
+    const one = world([...talk, row(), ...older(5, 'after')], { from: 16 }), two = world([...talk, row(), row(), ...older(5, 'after')], { from: 16 }), behind = world([...four, cutRow({ leafUuid: four[1].uuid, rewound: true, cutUuid: four[2].uuid }), row(), ...older(5, 'after')], { from: 13 });
+    /** a page's cards by their lines, each with its mark; a notice with the count and the place its words say, and «now» where it wears no time of the page's */
+    const says = async (M, w, a, b) => {
+      const mm = createMessageManager('claude', 'gap'); mm.convertHistory(await CX.readJsonlLineRangeAsync(w.fp, a, b)); const { cards } = await M.takenBack({ fp: w.fp, from: a, to: b, cards: mm.messages }, LONG);
+      const words = (m) => { const d = m.content[0].rewindData; return `notice ${m.srcLine} of ${d.taken} ${d.placed !== false ? 'here' : d.before ? 'before' : 'not here'}${/^gap:h:/.test(m.id) ? '' : ` ${m.id}`}${cards.some((c) => c.noticeKind !== 'rewound' && c.ts === m.ts) ? '' : ' now'}`; };
+      return cards.map((m) => (m.noticeKind === 'rewound' ? words(m) : `${m.srcLine}${m.rewound ? ' gone' : ''}`));
+    };
+    const g = await says(CL, one, 7, 11), all = await says(CL, one, 6, 11), edge = await says(CL, one, 8, 11), twin = await says(CL, two, 7, 12), LAY = 'if (said < 0 && here && r.notice && head.length) {';
+    ok(J(g) === J(['7 gone', 'notice 8 of 1 before', '9', '10']) && J(all) === J(['6 gone', '7 gone', 'notice 8 of 2 before', '9', '10']) && J(edge) === J(['notice 8 of 0 not here', '9', '10']) && J(twin) === J(['7 gone', 'notice 8 of 1 before', '10', '11']), 'a rewind to the very start, on a page that begins behind the person\'s message, or at the row: the answer is struck and the notice stands under it, once, though the row is written twice, says that what it took back began above, and wears the time of its place', { g, all, edge, twin });
+    const bare = (l, from = 0) => l.map((x) => x.replace(/ of \d+ (?:here|before|not here)$/, '')).filter((x) => Number(x.replace('notice ', '').split(' ')[0]) >= from), wrong = [];
+    for (const [name, w] of Object.entries({ one, two, behind })) { const whole = await says(CL, w, 0, 12); for (let a = 1; a < 11; a++) { const page = await says(CL, w, a, 12); if (J(bare(page)) !== J(bare(whole, a))) wrong.push([name, a, page, whole]); } }
+    ok(wrong.length === 0, 'each page of the three files, from every line on: the marks and the notices are the whole file\'s, and no notice wears the time of the reading', wrong.slice(0, 3));
+    const red = async (tag, from, to, w, a) => says(linesOnly(tag, [[from, to]]), w, a, 11);
+    const mute = await red('no-word', LAY, 'if (false) {', one, 7), struckOnly = await red('no-word-at-the-row', LAY, 'if (said < 0 && here && r.notice && ids.length) {', one, 8), now = await red('laid-now', 'ts: by.ts, ', '', one, 7), first = await red('first-now', 'if (said === 0 && r.line === from && list[1])', 'if (false)', behind, 4);
+    ok(J(mute) === J(['7 gone', '9', '10']), 'RED (as the slab reads its own lines): the answer is struck and nothing says why', mute);
+    ok(J(struckOnly) === J(['9', '10']) && J(now) === J(['7 gone', 'notice 8 of 1 before now', '9', '10']) && first[0] === 'notice 4 of 0 not here now', 'REDS (a page that begins at the row; the laid notice\'s time; the time of a notice that is the page\'s first record): no word, and the time of the reading twice', { struckOnly, now, first });
   }
   {
     // A NAME ALREADY BEING ASKED IS WAITED FOR. The last message kept (line 3) is named by a rewind and, in the same look, by the plain row behind

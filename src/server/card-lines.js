@@ -609,7 +609,8 @@ function sameBlock(a, b) {
  *  (`oneLook`): a page asked meanwhile waits for it within its own bound, and past it asks for nothing. → { cards, said } —
  *  copies, `cards` untouched. NAMED: a paired machine's page (the caller asks for none), a harness whose cards carry no record uuid; a heal is
  *  known by its message's line, not by its card. A row that names only the last message KEPT (the CLI names both, unless a vendor switch is off)
- *  is read with a stand-in: its marks are the pass's, its notice may be missing, or stand at a twin, where the page begins at it */
+ *  or, for a rewind to the very start, nobody, is read with a stand-in, a turn in the lines above the page that no earlier cut took: its marks are
+ *  the pass's, its notice may be missing, or stand at a twin, where the page begins at it or between the two */
 const CUTS_WAIT_MS = 2000, HEAL_NEAR = 64, STRIKE_MAX = 1000000;   // HEAL_NEAR: a heal follows its row at once; the lines between them are read back. STRIKE_MAX: rows times cards of one page
 const LOOKS = new Map();   // a file → its look in flight (never rejects; gone when it ends)
 async function oneLook(fp, over, go) {
@@ -670,8 +671,10 @@ async function cutFactsOf(fp, backend, from, to, cards) {
     if (!mm.messages.some((m) => m.uuid === u)) bare.add(u);
   }));
   // A REWIND TO THE CONVERSATION's VERY START names no message: on a page with no person's message above its row the slab took the row for a twin, and
-  // struck what stood there without a word. Its notice, as the converter draws it, for strikeBy to lay where the row is no twin
-  await Promise.all(rows.filter((r) => r.rewound && r.hasLeaf && !r.leafUuid && !r.cutUuid && r.line >= from && r.line < to && !cards.some((c) => c.noticeKind === 'rewound' && c.srcLine === r.line)).map(async (r) => {
+  // struck what stood there without a word. Its notice's card, for strikeBy to lay in its own words where the row is no twin
+  const drawn = new Set(cards.filter((c) => c.noticeKind === 'rewound').map((c) => c.srcLine)), mute = from > 0 ? rows.filter((r) => r.rewound && r.hasLeaf && !r.leafUuid && !r.cutUuid && r.line >= from && r.line < to && !drawn.has(r.line)) : [];
+  if (mute.length > KEYS_MAX) throw Object.assign(new Error('more rewinds than one look asks'), { code: 'too-many-rewinds' });
+  await Promise.all(mute.map(async (r) => {
     const mm = require('../normalizers.js').createMessageManager(backend, 'cut');
     mm.convertHistory([{ type: 'user', message: { role: 'user', content: 'what stood above' } }, ...(await CX.readJsonlLineRangeAsync(fp, r.line, r.line + 1))]);
     r.notice = mm.messages.find((m) => m.noticeKind === 'rewound') || null;
@@ -687,6 +690,7 @@ function strikeBy({ rows, lines, bare }, from, to, cards) {
     const here = r.line >= from && r.line < to; let said = here ? list.findIndex((m) => m.noticeKind === 'rewound' && m.srcLine === r.line) : -1;
     const below = said >= 0 ? said : here ? list.findIndex((m) => m.srcLine > r.line) : -1, above = r.line < from ? [] : below < 0 ? list : list.slice(0, below);
     if (r.kind === 'tombstone') { strike(rewoundByRecord(above, { uuid: r.uuid, messageId: r.messageId }), 'superseded'); return; }
+    if (said === 0 && r.line === from && list[1]) list[0] = { ...list[0], ts: list[1].ts };   // a row says no time, and the page's first record has none above it to take: never the time of the reading
     const name = r.cutUuid || r.leafUuid, at = (lines.get(name) || []).filter((l) => l < r.line);
     const start = r.cutUuid ? at.find((l) => !taken(l)) : name ? (at.length ? at[at.length - 1] + 1 : undefined) : r.hasLeaf ? 0 : undefined;
     const heal = r.heal;
@@ -703,8 +707,11 @@ function strikeBy({ rows, lines, bare }, from, to, cards) {
     strike(ids, 'rollback');
     if (!c.already || !r.cutUuid) spans.push({ start, end: r.line });   // a twin that names only the last message kept takes what came since, as cutOf has it
     if (c.already) { if (said >= 0) gone.add(list[said]); return; }
-    if (said < 0 && here && r.notice && ids.length) { said = above.length; list.splice(said, 0, { ...r.notice, id: String(cards[0].id).split(':')[0] + r.notice.id.slice(3), turnIndex: list[said - 1].turnIndex }); }
-    if (said >= 0 && head.length && ids.length) list[said] = { ...list[said], content: [{ ...list[said].content[0], text: `Rewound to a message before this view — it and the ${ids.length} message${ids.length === 1 ? '' : 's'} above were taken back (files unchanged)`, rewindData: { ...list[said].content[0].rewindData, taken: ids.length, prompts, before: true } }] };
+    if (said < 0 && here && r.notice && head.length) {
+      const by = list[above.length - 1] || list[above.length], text = 'The conversation was rewound here — what it took back is not in this view';
+      said = above.length; list.splice(said, 0, { ...r.notice, id: String(cards[0].id).split(':')[0] + r.notice.id.slice(3), ts: by.ts, turnIndex: by.turnIndex, content: [{ ...r.notice.content[0], text, rewindData: { ...r.notice.content[0].rewindData, taken: 0, prompts: 0, placed: false } }] });
+    }
+    if (said >= 0 && head.length && ids.length) list[said] = { ...list[said], content: [{ ...list[said].content[0], text: `Rewound to a message before this view — it and the ${ids.length} message${ids.length === 1 ? '' : 's'} above were taken back (files unchanged)`, rewindData: { ...list[said].content[0].rewindData, taken: ids.length, prompts, placed: false, before: true } }] };
   });
   return list.filter((m) => !gone.has(m));
 }
