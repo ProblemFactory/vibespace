@@ -1166,9 +1166,13 @@ ok(n30.behind.goes === 'true', 'the first wrapper wakes and asks: it gets NO yes
 ok(n30.twin.back === 'unknown,0' && n30.twin.settled === 'not-landed' && n30.twin.free === 'free' && n30.twin.second[0] === 200 && n30.twin.kept && n30.twin.goes === 'true', '…and the same where the second press was made under the other account record of the sign-in, which carries nothing of the first', n30.twin);
 ok(n30.behind.end === 'skipped,,true' && n30.twin.end === 'skipped,,true', '…its own «no verdict» ends the first press; the second stays sent, waiting for its answer', n30);
 const NEWER = '  if (resetCreditTryFor(t.key) !== t) { console.log(`[reset-credit] ${sid}: a read before the consume for the press revived';
-const engNewer = MUT.load(ENG, anchored(ESRC, NEWER, NEWER.replace('resetCreditTryFor(t.key) !== t', 'false'), 'a newer press not asked for'), 'rct-30-newer');
-const x30 = { behind: await newerRun(engNewer), twin: await newerRun(engNewer, { twin: true }) };
-ok(x30.behind.kept && x30.behind.goes === 'true,true' && x30.twin.kept && x30.twin.goes === 'true,true', 'RED CONTROL (a newer press not asked for, as before): TWO YES for one limit, both ways — red', x30);
+// (r16210's rule, asked in ㉛, holds the first way too: the older press's limit has gone by there. So its red copy asks for neither, and the copy without this rule alone shows that)
+const LIMIT = '  if (readFailed && Number(t.resetsAtSec) > 0 && Date.now() >= Number(t.resetsAtSec) * 1000) {';
+const noNewer = anchored(ESRC, NEWER, NEWER.replace('resetCreditTryFor(t.key) !== t', 'false'), 'a newer press not asked for');
+const engNewer = MUT.load(ENG, noNewer, 'rct-30-newer'), engNeither = MUT.load(ENG, anchored(noNewer, LIMIT, '  if (false) {', 'nor its limit'), 'rct-30-neither');
+const x30 = { behind: await newerRun(engNeither), twin: await newerRun(engNewer, { twin: true }), alone: (await newerRun(engNewer)).goes };
+ok(x30.behind.kept && x30.behind.goes === 'true,true' && x30.twin.kept && x30.twin.goes === 'true,true', 'RED CONTROL (a newer press not asked for, as before; the first way, nor the limit of ㉛): TWO YES for one limit, both ways — red', x30);
+ok(x30.alone === 'true', '…and on the first way the limit of ㉛ alone holds the second yes too', x30);
 const engRecord = MUT.load(ENG, anchored(ESRC, NEWER, NEWER.replace('resetCreditTryFor(t.key)', '_resetCreditTries.get(t.key)'), 'asked of the account record alone'), 'rct-30-record');
 const x30r = { behind: await newerRun(engRecord), twin: await newerRun(engRecord, { twin: true }) };
 ok(x30r.behind.goes === 'true' && x30r.twin.goes === 'true,true', 'RED CONTROL (asked of the account record alone, not of the sign-in): two yes again under the second record — red', x30r);
@@ -1193,7 +1197,7 @@ console.log(`    facts: ${JSON.stringify(p31)}`);
 ok(p31.late.back === 'unknown,0,true' && p31.late.past && p31.late.goes === '' && p31.late.end === 'skipped' && p31.late.told === 'not answered', 'the limit that press was made for has reset by itself, the wrapper\'s read fails and it asks: NO yes — its own «no verdict» ends the press, and the person reads that nothing was sent', p31.late);
 ok(p31.read.past && p31.read.goes === 'false' && p31.read.why === 'window-moved' && p31.read.told === 'moved', '…a read that succeeds there is judged by the table as before: no, and the person reads that the limit has moved', p31.read);
 ok(!p31.inside.past && p31.inside.goes === 'true', '…and before that limit resets, a failed read still gets its yes', p31.inside);
-const x31 = await pastRun(MUT.load(ENG, anchored(ESRC, '  if (readFailed && Number(t.resetsAtSec) > 0 && Date.now() >= Number(t.resetsAtSec) * 1000) {', '  if (false) {', 'the limit not asked for'), 'rct-31-limit'));
+const x31 = await pastRun(MUT.load(ENG, anchored(ESRC, LIMIT, '  if (false) {', 'the limit not asked for'), 'rct-31-limit'));
 ok(x31.past && x31.goes === 'true', 'RED CONTROL (the limit not asked for, as before): a credit goes out on the next limit, which nobody was shown — red', x31);
 
 report();
