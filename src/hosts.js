@@ -370,6 +370,7 @@ const RETIRED_MAX = 512, RETIRED_DAYS = 180;   // B-4d71: the unpaired dial toke
 const codeOf = (c) => { const x = String(c || ''); return /^[A-Za-z0-9_-]{1,48}$/.test(x) ? x : /^hub[-_]/.test(x) ? 'hub-key-mismatch' : 'device-key-mismatch'; }; // 主开发 01:11Z small (5): a hub-side word stays hub-side
 // B-0248 unit 4: a cached remote copy's landing waits at most this long (the fetch's own ssh bound is 120 s)
 const CACHE_LAND_MS = 120000;
+const SEAM_BYTES = 4096;   // how much of the copy's end a delta is read over again (_sameAtSeam)
 const DELTA_STEP = 4 * 1024 * 1024;   // …and a delta is written into it this much at a time (_appendDeltaAt), as the writer copies a whole one
 
 class HostManager {
@@ -3166,6 +3167,11 @@ class HostManager {
     // meanwhile (by one of the same length too: the number is asked in the same stat) is a moved slot
     try { const at = await fs.promises.stat(cachePath, { bigint: true }); return Number(at.size) === offset + buf.length && at.ino === held.ino; } catch { return false; }
   }
+  /** DOES THE MACHINE'S FILE GO ON FROM THIS COPY? (row B-1309). A file's number and birth do not prove it: a disk gives a number out again, its birth is told in
+   *  whole seconds, and some machines and some files tell none. So a delta is read from SEAM_BYTES before the copy's end, and only what stands behind
+   *  the very bytes the copy holds there is appended. Other bytes: another file, fetched whole. An equal size under another time asks the same,
+   *  with nothing to append. NOT SEEN: a file that ends as the copy does over all of these bytes, and one of the same size and the same second. */
+  _sameAtSeam(held, read) { return read.subarray(0, held.length).equals(held); }
   /** TERMINAL vs DEGRADABLE (B-7638 round 5). The data-plane rung's catch means
    *  "this transport did not work — try the other one", and that is right for
    *  every TRANSPORT failure. A verdict about the CACHE is not one: it is true
@@ -3477,7 +3483,7 @@ class HostManager {
     // than fetched (the over-cap exception), for anyone reading the meta later.
     // r10899 THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (lane lg-rewind): the machine's file's identity as its stat tells it — its
     // number (a decimal string) and its birth in whole seconds, each only where the machine gives it (an older agent, a stat form with
-    // neither: none, and today's rule stands). The copy's record keeps the identity its bytes came from; ANOTHER one is another file at
+    // neither: none, and the seam alone tells: _sameAtSeam). The copy's record keeps the identity its bytes came from; ANOTHER one is another file at
     // the path (renamed over it, made anew): never a delta onto the old bytes nor the old bytes served for it — the whole fetch, on
     // both rungs, and what the slab rung saw reaches the ssh rung (`observed.replaced`)
     const fileIdOf = (ino, bornS) => {
@@ -3664,10 +3670,14 @@ class HostManager {
     const tooLarge = (n, fault, replaced = false, here = fs.existsSync(cachePath)) => (replaced ? Object.assign(new Error(`the file of this conversation on that machine was replaced, and the new one is too large to fetch whole (${(n / 1048576) | 0}MB, past the ${(maxBytes / 1048576) | 0}MB fetch cap)${here ? " — the copy here is the old file's, left as it stood" : ''}`), { code: COPY_REPLACED }) : new Error(`remote transcript too large (${(n / 1048576) | 0}MB)`
       + (fault && here ? ` — and ${fault}, so there is no prefix to grow from; the remote is past the ${(maxBytes / 1048576) | 0}MB fetch cap and cannot be re-fetched whole (deleting the cache would not help)` : '')));
     // CS data-plane: INCREMENTAL slab sync — transcripts are append-only, so
-    // when the cache already holds a prefix we fetch ONLY [cachedSize, size)
-    // via read-range instead of re-pulling the whole file (the remote-jsonl
+    // when the cache already holds a prefix we fetch ONLY what stands behind it
+    // (and its own last bytes over again, the seam below) via read-range instead of re-pulling the whole file (the remote-jsonl
     // whole-file cache's biggest cost). Any failure → legacy ssh path below.
     const observed = { moved: false, replaced: false };      // what the slab rung learns about the SLOT (and, r10899, about the machine's FILE), read by the ssh rung (see the append refusal below)
+    // THE SEAM, one rule for both rungs (row B-1309, _sameAtSeam): the copy's own last bytes, read in the turn the delta is asked for; and what a rung that saw other
+    // bytes there has learnt: another file, as by its number. Past the cap the copy stands as it was, and the refusal says so
+    const seamAt = (localSize) => { const n = Math.min(SEAM_BYTES, localSize), b = readCacheAt(localSize - n, n); if (!b) throw new Error('the end of the cached copy could not be read'); return b; };
+    const otherAtSeam = (size) => { observed.replaced = true; said.replaced = true; if (size > maxBytes) throw tooLarge(size, '', true); };
     let answered = 0, fault = null;   // B-437e unit 1 B3: when the agent's link answered this fetch's find · why its rung gave no copy all the same
     if (this.dataPlaneOn?.() || h.transport === 'dial') {
       try {
@@ -3727,20 +3737,24 @@ class HostManager {
         const fetchBytes = deltaSlab ? size - localSize : size;
         if (fetchBytes > maxBytes) throw tooLarge(fetchBytes, cacheFault(localSize, usable), replaced);
         let grewSlab = deltaSlab;
-        if (deltaSlab && size > localSize) {
-          // append-only delta — the slab win
-          const delta = await dm.fsReadRange(remotePath, localSize, size - localSize);
+        if (deltaSlab) {
+          // append-only delta — the slab win, read from the seam on
+          const seam = seamAt(localSize), from = localSize - seam.length;
+          const delta = await dm.fsReadRange(remotePath, from, size - from);
           // NEVER stamp meta for bytes we didn't get (a truncated read once
           // cached a 256KB prefix as a "complete" 45MB transcript — the
           // permanently-ancient-history incident); mismatch → legacy ssh
-          if (delta.data.length !== size - localSize) throw new Error(`short read-range: ${delta.data.length} of ${size - localSize}`);
+          if (delta.data.length !== size - from) throw new Error(`short read-range: ${delta.data.length} of ${size - from}`);
           await unmovedAfter(delta);   // r7308: an older agent's padded read is landed only on a file that did not move under it
           // …and never at an offset the slot has already moved past (round 4):
           // a stale offset appends a DUPLICATE region. Under the cap the whole
           // file is still fetchable, so fall through to the whole read below;
           // over it (where the delta is the only road) fail loudly rather than
           // splice — the corruption this whole batch exists to prevent.
-          if (await this._appendDeltaAt(cachePath, localSize, delta.data, deltaMark(size, delta.data.length))) dropScanMemo();   // the bytes changed ⇒ so does the verdict about them
+          const more = delta.data.subarray(seam.length);
+          if (!this._sameAtSeam(seam, delta.data)) { otherAtSeam(size); grewSlab = false; }
+          else if (!more.length) { /* the same size under another time: the same file, nothing to append */ }
+          else if (await this._appendDeltaAt(cachePath, localSize, more, deltaMark(size, more.length))) dropScanMemo();   // the bytes changed ⇒ so does the verdict about them
           else {
             // MOVEMENT OUTLIVES THIS RUNG (round 5). The verdict used to be a
             // plain Error thrown INSIDE the data-plane try, so the over-cap
@@ -3856,23 +3870,29 @@ class HostManager {
     let grewSsh = false;
     if (canDeltaSsh) {
       try {
-        if (size > localSizeSsh) {
-          const delta = await this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; tail -c +"$2" "$f"`, [remotePath, String(localSizeSsh + 1)]), { timeoutMs: 120000, maxBuffer: maxBytes + 1024, encoding: 'buffer' });   // B-3972 (ii-a)
-          // fewer bytes than the stat promised = a truncated read: never stamp
-          // those (the 2.187.0 stump rule). MORE is normal on a live transcript —
-          // it grew between the stat and the read, and an append-only file's
-          // extra tail bytes are genuinely its next bytes — so keep them and
-          // stamp what the file ACTUALLY holds (the stump check compares the two).
-          if (delta.length < size - localSizeSsh) throw new Error(`short tail read: ${delta.length} of ${size - localSizeSsh}`);
+        // from the seam on (row B-1309), as the slab rung
+        const seam = seamAt(localSizeSsh), from = localSizeSsh - seam.length;
+        const delta = await this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; tail -c +"$2" "$f"`, [remotePath, String(from + 1)]), { timeoutMs: 120000, maxBuffer: maxBytes + SEAM_BYTES + 1024, encoding: 'buffer' });   // B-3972 (ii-a)
+        // fewer bytes than the stat promised = a truncated read: never stamp
+        // those (the 2.187.0 stump rule). MORE is normal on a live transcript —
+        // it grew between the stat and the read, and an append-only file's
+        // extra tail bytes are genuinely its next bytes — so keep them and
+        // stamp what the file ACTUALLY holds (the stump check compares the two).
+        if (delta.length < size - from) throw new Error(`short tail read: ${delta.length} of ${size - from}`);
+        if (!this._sameAtSeam(seam, delta)) otherAtSeam(size);   // under the cap: the whole read below
+        else {
+          const more = delta.subarray(seam.length);
           // …and the offset must still be the END of the slot (round 4). It was
           // measured before the `tail` ran; if anything moved the cache since,
           // appending welds a DUPLICATE region on. The throw lands in the
           // fallback below — whole `cat` under the cap, a hard failure over it.
-          if (!(await this._appendDeltaAt(cachePath, localSizeSsh, delta, deltaMark(size, delta.length)))) throw slotMovedError(`cache slot moved under the tail delta (offset ${localSizeSsh}) — refusing to splice`);
-          dropScanMemo();
-          stampSize = localSizeSsh + delta.length;
+          if (more.length) {
+            if (!(await this._appendDeltaAt(cachePath, localSizeSsh, more, deltaMark(size, more.length)))) throw slotMovedError(`cache slot moved under the tail delta (offset ${localSizeSsh}) — refusing to splice`);
+            dropScanMemo();
+          }
+          stampSize = localSizeSsh + more.length;
+          grewSsh = true;
         }
-        grewSsh = true;
       } catch (eDelta) {
         // THE DELTA IS AN OPTIMISATION, NOT THE ONLY ROAD (round 3). Round 2
         // REPLACED the whole `cat` on the LAST rung with the delta, so a `tail`
@@ -3883,6 +3903,9 @@ class HostManager {
         // fetch it; the hard error is kept for the ONE case where a whole
         // re-pull is impossible by construction (over the cap — where the
         // delta was not an optimisation but the only road).
+        // The same size under another time has nothing to append: the copy is as good as it was, and is handed back as it stands. Its record keeps
+        // the old time, so the next look asks for the seam again (row B-1309)
+        if (size > maxBytes && size === localSizeSsh && !this._isTerminalFetchError(eDelta)) { said.unanswered = true; return cachePath; }
         if (size > maxBytes) throw eDelta;
         console.warn(`[hosts] ${id}: tail delta failed (${eDelta && eDelta.message || eDelta}) — falling back to a whole fetch`);
         stampSize = size;

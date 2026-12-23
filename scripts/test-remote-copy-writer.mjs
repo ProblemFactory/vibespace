@@ -573,9 +573,12 @@ console.log('⑨ B-574d (主开发 r15452): A DELTA is written off the loop too 
       return { ...out, f3: answerOf(f3, copy), tooLarge: !!f3.e && /too large/.test(String(f3.e.message)), writes3: w3, same3: !!b3 && b3.equals(R3), record3: m3 && m3.size, exact3: !!m3 && m3.sizeExact === true, healed: !!m3 && typeof m3.healedStampAt === 'number' };
     } finally { W.stop(); }
   };
-  const DELTA = [R1.length, R2.length - R1.length];
+  // a delta is read from the seam on (src/hosts.js _sameAtSeam: the copy's own last bytes over again) and written from the copy's end on. This copy is
+  // shorter than the seam, so that read is the whole file: that a delta was written is told by the steps and by the one record
+  const SEAM = Number(/^const SEAM_BYTES = (\d+);/m.exec(fs.readFileSync(path.join(REPO, 'src/hosts.js'), 'utf8'))[1]), from9 = R1.length - Math.min(SEAM, R1.length);
+  const DELTA = [from9, R2.length - from9], GREW = R2.length - R1.length;
   const A9 = await scene({});
-  ok(A9.f1 === 'the copy' && A9.firstExact && A9.f2 === 'the copy' && A9.same && A9.record === R2.length && A9.exact && A9.writes.length === 0 && A9.marks === 0 && JSON.stringify(A9.reads) === JSON.stringify([DELTA]), `⑨ (a) A DELTA of ${DELTA[1]} bytes: read from ${DELTA[0]} on, written behind the copy with NO main-thread write under the data folder, the copy byte-equal and its record after it (far under the cap: one record written, no mark before it)`, A9);
+  ok(A9.f1 === 'the copy' && A9.firstExact && A9.f2 === 'the copy' && A9.same && A9.record === R2.length && A9.exact && A9.writes.length === 0 && A9.marks === 0 && JSON.stringify(A9.reads) === JSON.stringify([DELTA]), `⑨ (a) A DELTA of ${GREW} bytes: read from the seam on (${DELTA[0]}), written behind the copy with NO main-thread write under the data folder, the copy byte-equal and its record after it (far under the cap: one record written, no mark before it)`, A9);
   const A9X = await scene({ setup: (hm) => { hm._appendDeltaAt = releaseDelta; } });
   ok(A9X.same && ['openSync', 'writeSync', 'closeSync'].every((f) => A9X.writes.includes(f)), `⑨ RED control (a) (the release's delta): the same copy, by ${A9X.writes.join(', ')} on the loop (red)`, A9X);
 
@@ -632,7 +635,7 @@ console.log('⑨ B-574d (主开发 r15452): A DELTA is written off the loop too 
   // (f) A SHORT WRITE: the handle takes half of what it was asked — the rest is asked again at its own place
   const shortOnce = (fh, copy, x) => { const w = fh.write; fh.write = async (buf, off, len, pos) => { x.steps.push(len); return w.call(fh, buf, off, x.steps.length === 1 ? len >> 1 : len, pos); }; };
   const F9 = await scene({ delta: shortOnce });
-  ok(JSON.stringify(F9.steps) === JSON.stringify([DELTA[1], DELTA[1] - (DELTA[1] >> 1)]) && F9.same && F9.exact && JSON.stringify(F9.reads) === JSON.stringify([DELTA]), `⑨ (f) A SHORT WRITE (${DELTA[1] >> 1} of ${DELTA[1]} bytes): the rest is written behind it, byte-equal, nothing read twice`, F9);
+  ok(JSON.stringify(F9.steps) === JSON.stringify([GREW, GREW - (GREW >> 1)]) && F9.same && F9.exact && JSON.stringify(F9.reads) === JSON.stringify([DELTA]), `⑨ (f) A SHORT WRITE (${GREW >> 1} of ${GREW} bytes): the rest is written behind it, byte-equal, nothing read twice`, F9);
   const F9X = await scene({ HM: red9('short-write-believed', 'throw new Error(`short cache write at ${offset + off}`);\n        off += n;', 'throw new Error(`short cache write at ${offset + off}`);\n        off += Math.min(DELTA_STEP, buf.length - off);'), delta: shortOnce });
   ok(F9X.steps.length === 1 && JSON.stringify(F9X.reads) === JSON.stringify([DELTA, [0, R2.length]]), `⑨ RED control (f) (a copy that believes the write whole): the copy ends short and the whole file is read again (red)`, F9X);
 
@@ -641,13 +644,14 @@ console.log('⑨ B-574d (主开发 r15452): A DELTA is written off the loop too 
   const OTHER = Buffer.concat([lawHead, turns(50, 6, 1000)]);
   // `rungs`: in the poll that is stopped the slab rung resolves that record and then FAILS at its read, so the ssh rung (its probe names the
   // same file by its number) writes the delta — the record on the disk still names the landing, and that rung owes the mark (r15482)
-  const outlived = async ({ noMark = false, rungs = false, HM = HMR } = {}) => {
+  const outlived = async ({ noMark = false, rungs = false, HM = HMR, noSeam = false } = {}) => {
     const W = SW.create({ log: quiet });
     try {
       const R = remote(R1, 9100); let ino = '5001', fail = false, up = false, dead = false, marks = 0;
       const stand = sshStand(R, () => up), x = { before: null, steps: [], die: () => { dead = rungs; } };
       const ssh = async (h, cmd) => { if (dead) throw new Error('the hub ended here'); const a = await stand(h, cmd); return up && cmd.includes("stat -c '%s %Y'") ? Buffer.concat([a, Buffer.from(`${ino} -1 ${R.mtimeS}\n`)]) : a; };
       const { hm, copy, meta } = lawScene(HM, { R, writer: W, ssh });
+      if (noSeam) hm._sameAtSeam = () => true;   // beside a control's own edit: the seam would see the other file as well (row B-1309)
       const plane = hm.deviceBounded; hm.deviceBounded = async () => { const d = await plane(), rr = d.fsReadRange; return { ...d, fsStat: async () => { const s = await d.fsStat(); return { stat: { ...s.stat, ino } }; }, fsReadRange: async (...a) => { if (fail) throw new Error('the range was not read'); return rr(...a); } }; };
       const f1 = await fetchR(hm), first = readMeta(meta), st = fs.statSync(copy, { bigint: true });
       const { sizeExact, ...kept } = first;
@@ -663,11 +667,11 @@ console.log('⑨ B-574d (主开发 r15452): A DELTA is written off the loop too 
   };
   const D9 = await outlived();
   ok(D9.f1 === 'the copy' && D9.ino === '5001' && D9.exact && D9.before && !D9.before.landing && D9.size === HALF && !D9.named && D9.f3 === 'the copy' && D9.same, `⑨ (d) A LANDING THE OLD COPY OUTLIVED: its record names no landing any more before a delta grows the old copy — stopped at ${D9.size} bytes, the other file at the path is read WHOLE, byte-equal`, D9);
-  const D9X = await outlived({ noMark: true });
+  const D9X = await outlived({ noMark: true, noSeam: true });
   ok(D9X.size === HALF && D9X.named && D9X.length === D9X.want && !D9X.same, `⑨ RED control (d) (the landing still named): the grown copy is taken for the other file and that file's tail is written behind it — ${D9X.length} bytes, not the machine's (red)`, D9X);
   const D9R = await outlived({ rungs: true });
   ok(D9R.f2 === 'the hub ended here' && D9R.marked === 1 && D9R.before && !D9R.before.landing && D9R.size === HALF && !D9R.named && D9R.f3 === 'the copy' && D9R.same, `⑨ (d) ACROSS THE TWO RUNGS: the slab rung resolved the record and then failed — the ssh rung's delta still takes the landing's name off the disk first; stopped at ${D9R.size} bytes, the other file is read WHOLE, byte-equal`, D9R);
-  const D9RX = await outlived({ rungs: true, HM: red9('landing-by-the-rung', 'landingNamed = landingNamed || !!(meta && meta.landing);', 'landingNamed = !!(meta && meta.landing);') });
+  const D9RX = await outlived({ rungs: true, noSeam: true, HM: red9('landing-by-the-rung', 'landingNamed = landingNamed || !!(meta && meta.landing);', 'landingNamed = !!(meta && meta.landing);') });
   ok(D9RX.marked === 0 && D9RX.before && D9RX.before.landing && D9RX.size === HALF && D9RX.named && D9RX.length === D9RX.want && !D9RX.same, `⑨ RED control (d) (a copy whose second rung asks the record the first one resolved): no mark, the landing still named on the disk — ${D9RX.length} bytes, not the machine's (red)`, D9RX);
 }
 

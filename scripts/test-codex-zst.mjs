@@ -27,13 +27,14 @@
 //      whole `cat` stamps the bytes it fetched — pre-fix repro + leg isolation
 //   ⑨ (主开发 r10899) THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH: the agent's stat says the
 //      file's number and its birth; a replacement of the same size or longer is fetched whole on
-//      either rung; a stat with no identity keeps today's rule; a shorter file as today; what the
+//      either rung; a stat with no identity: a growth is a delta still; a shorter file as today; what the
 //      slab rung saw reaches the ssh rung; r10924's bounds — no whole refetch at the update, past the
 //      cap a terminal refusal said as the copy no longer the file's (the load's tag, the page's words),
 //      the probe's third line by a closed shape; r10988's must — a copy served without the machine
 //      answering is no answer (the note stands) — and the birth half on both rungs and across them —
 //      each leg with its red; r11050's «gone there» return (⑨l) — THE LANDING's LIFE, its table and its
 //      cross-rung cells live in scripts/test-copy-landing.mjs (r11093)
+//      Another file under the same number is seen at the seam (row B-1309): its legs are there too (⑸)
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -59,6 +60,8 @@ function editAnchor(text, from, to, file, mode = 'one') {
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+// where a delta of a copy of `n` bytes is read from: its own last bytes are read over again (src/hosts.js _sameAtSeam)
+const SEAM = Number(/^const SEAM_BYTES = (\d+);/m.exec(read('src/hosts.js'))[1]), seamFrom = (n) => n - Math.min(SEAM, n);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // isolated HOME so adapters/codex's CODEX_SESSIONS_DIR (read at require time) is ours
@@ -491,7 +494,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
       phase = 2;
       let c2 = null, threw = null; try { c2 = await h2.fetchTranscript('hs', 'codex', dTid); } catch (e) { threw = e; }
       const cached = (c2 || c1) && fs.existsSync(c2 || c1) ? fs.readFileSync(c2 || c1) : null;
-      return { first: !!c1, delta: offs.includes(t1.length), threw: threw && threw.message, landed: !!cached && cached.equals(t2), zeros: !!cached && cached.includes(0) };
+      return { first: !!c1, delta: offs.includes(seamFrom(t1.length)), threw: threw && threw.message, landed: !!cached && cached.equals(t2), zeros: !!cached && cached.includes(0) };
     };
     const dg = await dScene(HostManager, 'grew', 'grew'), ds = await dScene(HostManager, 'shrank', 'shrank');
     ok(dg.first && dg.delta && dg.landed && !dg.threw && ds.delta && !ds.zeros && !ds.landed,
@@ -512,7 +515,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
   const plainGrown = plainBig + rec({ timestamp: '2026-09-05T00:01:00.000Z', type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 5, cached_input_tokens: 0, output_tokens: 1 }, total_token_usage: { total_tokens: 6 } } } });
   remote.data = Buffer.from(plainGrown); remote.mtime = 4000;
   const c4 = await hm.fetchTranscript('hz', 'codex', TIDR);
-  ok(fs.readFileSync(c4, 'utf8') === plainGrown && reads.length === 1 && reads[0][1] === Buffer.byteLength(plainBig), `the same growing plain file still syncs as an append-only DELTA (${JSON.stringify(reads)})`);
+  ok(fs.readFileSync(c4, 'utf8') === plainGrown && reads.length === 1 && reads[0][1] === seamFrom(Buffer.byteLength(plainBig)) && reads[0][1] > 0, `the same growing plain file still syncs as an append-only DELTA (${JSON.stringify(reads)})`);
   reads.length = 0;
   await hm.fetchTranscript('hz', 'codex', TIDR);
   ok(reads.length === 0, 'an unchanged remote file serves the cache with no read at all');
@@ -590,7 +593,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
     remote.data = Buffer.from(grown); remote.mtime = 7000;
     reads.length = 0;
     const c2 = await hm.fetchTranscript('hz', 'codex', sl.tid);
-    ok(fs.readFileSync(c2, 'utf8') === grown && reads.length === 1 && reads[0][1] === Buffer.byteLength(text), 'and the append-only DELTA win comes back after the heal');
+    ok(fs.readFileSync(c2, 'utf8') === grown && reads.length === 1 && reads[0][1] === seamFrom(Buffer.byteLength(text)), 'and the append-only DELTA win comes back after the heal');
   }
 
   {   // a legacy slot already PAST the fetch cap: a whole refetch is impossible
@@ -604,7 +607,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
     let capErr = null;
     let c = null;
     try { c = await hm.fetchTranscript('hz', 'codex', sl.tid, { maxBytes: Buffer.byteLength(base) - 1 }); } catch (e) { capErr = String(e && e.message || e); }
-    ok(!capErr && fs.readFileSync(c, 'utf8') === grown && reads.length === 1 && reads[0][1] === Buffer.byteLength(base), `a slot already past maxBytes keeps syncing deltas instead of hard-failing (${capErr || JSON.stringify(reads)})`);
+    ok(!capErr && fs.readFileSync(c, 'utf8') === grown && reads.length === 1 && reads[0][1] === seamFrom(Buffer.byteLength(base)), `a slot already past maxBytes keeps syncing deltas instead of hard-failing (${capErr || JSON.stringify(reads)})`);
     ok(metaOf(c).remotePath === sl.remotePath && metaOf(c).compressed === false, '…and gains provenance on the way through');
   }
 
@@ -751,7 +754,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
     reads.length = 0;
     const c8b = await hm.fetchTranscript('hz', 'codex', sl.tid, { maxBytes: big.length - 1 });
     const m8b = metaOf(c8b);
-    ok(gateOfGuard(fs.readFileSync(c8b).equals(grown8)) && reads.length === 1 && reads[0][1] === big.length, 'the adopted over-cap slot grows by an append-only delta', reads);
+    ok(gateOfGuard(fs.readFileSync(c8b).equals(grown8)) && reads.length === 1 && reads[0][1] === seamFrom(big.length), 'the adopted over-cap slot grows by an append-only delta', reads);
     ok(m8b.adopted === true && m8b.slab === true && m8b.size === grown8.length, 'a DELTA carries the prior meta forward — `adopted` (these bytes were VERIFIED, never fetched) and the lane marker survive the growth', m8b);
     // …and a WHOLE refetch legitimately drops it: every byte is now ours
     remote.data = big; remote.mtime = 13002;                               // the remote rotated smaller ⇒ no prefix ⇒ whole
@@ -796,7 +799,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
     let growErr = null, c9b = null;
     try { c9b = await sshHm.fetchTranscript('hssh', 'codex', sl.tid, { maxBytes: CAP }); } catch (e) { growErr = String(e && e.message || e); }
     ok(!growErr && gateOfGuard(c9b) && verdictOf(fs.readFileSync(c9b).equals(grown)), 'an over-cap ssh slot GROWS instead of hard-failing "too large" on its next byte (forever, since nothing else can move)', growErr);
-    ok(cats.length === 0 && tails.length === 1 && tails[0] === body.length + 1, `…by an append-only tail delta off the cached prefix, never a whole cat (${JSON.stringify({ cats: cats.length, tails })})`);
+    ok(cats.length === 0 && tails.length === 1 && tails[0] === seamFrom(body.length) + 1, `…by an append-only tail delta off the cached prefix, never a whole cat (${JSON.stringify({ cats: cats.length, tails })})`);
     const m9b = JSON.parse(fs.readFileSync(sl.cache + '.meta', 'utf8'));
     ok(m9b.size === grown.length && m9b.mtime === 15000 && m9b.v >= 2, '…and the meta follows the growth (schema marker carried by every writer)', m9b);
     ok(m9b.adopted === true, 'ROUND 3: the ssh delta keeps the adoption marker too — this rung\'s meta writer spreads the prior meta instead of rebuilding it (the twin of the slab-rung leg above)', m9b);
@@ -1016,6 +1019,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
     };
     const blindAppend = (hmx) => { hmx._appendDeltaAt = (p2, off, b) => { fs.appendFileSync(p2, b); return true; }; };            // the PRE-FIX write, verbatim
     const noSingleFlight = (hmx) => { hmx._fetchRemoteByFind = function (...a) { return this._fetchRemoteByFindOnce(...a); }; };  // the PRE-FIX entry point
+    const noSeam = (hmx) => { hmx._sameAtSeam = () => true; };                                                                   // …nor did it read the copy's end over again (row B-1309)
     const noStampGuard = (hmx) => { hmx._prefixIsOurs = () => true; };                                                           // the PRE-FIX delta legality (round 5's leg removed)
     const noHeal = (hmx) => { hmx._overStampedLegacySlot = () => false; };                                                       // the PRE-FIX code has no over-stamp heal (round 6's leg removed)
     const dialHm = (hid, rem, reads2, gate) => {
@@ -1068,7 +1072,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
       gate.open();
       const [p1, p2] = await Promise.all([c1, c2]);
       const got = fs.readFileSync(sl.cache);
-      ok(p1 === p2 && reads2.length === 1 && reads2[0][0] === prefix.length && appends.n === 1,
+      ok(p1 === p2 && reads2.length === 1 && reads2[0][0] === seamFrom(prefix.length) && appends.n === 1,
         `two overlapping fetches of one slot = ONE remote read and ONE append (${JSON.stringify({ reads: reads2, appends: appends.n, same: p1 === p2 })})`);
       ok(gateOfGuard(got.equals(grown)) && JSON.parse(fs.readFileSync(sl.cache + '.meta', 'utf8')).size === grown.length,
         `…and the cache is byte-exact (${got.length} vs ${grown.length}B)`);
@@ -1086,7 +1090,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
       const rem = { path: sl.remotePath, bytes: grown, mtime: 31001 };
       const reads2 = [], gate = gateOf();
       const hmB = dialHm('hf2', rem, reads2, gate);
-      blindAppend(hmB); noSingleFlight(hmB); noStampGuard(hmB);   // round 5's leg is removed too — the SEAL below is what it independently blocks (⑥g/E)
+      blindAppend(hmB); noSingleFlight(hmB); noStampGuard(hmB); noSeam(hmB);   // round 5's leg is removed too — the SEAL below is what it independently blocks (⑥g/E)
       const c1 = hmB.fetchTranscript('hf2', 'codex', sl.tid);
       await sleep(20);
       const c2 = hmB.fetchTranscript('hf2', 'codex', sl.tid);
@@ -1291,7 +1295,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
         const hmJ = dialWithSsh('hg2', remN, readsN, logN);
         hmJ._isTerminalFetchError = () => false;                              // the PRE-FIX catch: every throw is "try the other transport"
         hmJ._slotMovedEarlier = () => false;                                  // the PRE-FIX ssh rung: it never heard what the slab rung saw
-        noStampGuard(hmJ);                                                    // the PRE-FIX delta legality
+        noStampGuard(hmJ); noSeam(hmJ);                                       // the PRE-FIX delta legality
         noHeal(hmJ);                                                          // …and round 6's over-stamp heal did not exist either — with `_slotMovedEarlier`
                                                                               // neutered it would probe the remote for the gap, i.e. spend a read the pre-fix
                                                                               // code never spent (the splice below reproduces either way; the tail COUNT is
@@ -1429,7 +1433,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
         rem.bytes = Buffer.concat([before, Buffer.from(ticks(3, 2))]); rem.statSize = rem.bytes.length; rem.mtime = 39001;
         log.cats.length = 0; log.tails.length = 0;
         const c2 = await hmN.fetchTranscript('hg7', 'codex', tid);
-        ok(gateOfGuard(fs.readFileSync(c2).equals(rem.bytes)) && log.tails.length === 1 && log.tails[0] === before.length + 1 && log.cats.length === 0,
+        ok(gateOfGuard(fs.readFileSync(c2).equals(rem.bytes)) && log.tails.length === 1 && log.tails[0] === seamFrom(before.length) + 1 && log.cats.length === 0,
           `…which is what lets the NEXT poll still ride the append-only delta (${JSON.stringify(log)})`);
         // NEGATIVE CONTROL: the pre-fix stamp (the stat value) on the same
         // slot — the invariant now reads the fetch's own extra bytes as
@@ -1524,7 +1528,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
         try { got = await hm1.fetchTranscript('hh1', 'codex', sl.tid, { maxBytes: CAP }); } catch (e) { err = String(e && e.message || e); }
         ok(gateOfGuard(got) && !err && verdictOf(fs.readFileSync(sl.cache).equals(grown)),
           `the over-cap slot loads again: the gap is verified against the remote and the delta lands on it (${err})`);
-        ok(log.probes.length === 1 && log.probes[0][0] === body.length && log.probes[0][1] === over.length && log.cats.length === 0 && log.tails.length === 1 && log.tails[0] === held.length + 1,
+        ok(log.probes.length === 1 && log.probes[0][0] === body.length && log.probes[0][1] === over.length && log.cats.length === 0 && log.tails.length === 1 && log.tails[0] === seamFrom(held.length) + 1,
           `…by ONE bounded probe of exactly [stamp, file) and then the ordinary tail delta — never a whole cat (${JSON.stringify(log)})`);
         const m1 = metaAt(sl);
         ok(m1.size === grown.length && m1.sizeExact === true && typeof m1.healedStampAt === 'number',
@@ -1585,7 +1589,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
         const reads2 = [];
         const hm2 = dialHm('hh2', { path: sl.remotePath, bytes: grown, mtime: 41001 }, reads2, null);
         const c = await hm2.fetchTranscript('hh2', 'codex', sl.tid, { maxBytes: CAP });
-        ok(gateOfGuard(fs.readFileSync(c).equals(grown)) && reads2.length === 2 && reads2[0][0] === body.length && reads2[0][1] === over.length && reads2[1][0] === held.length,
+        ok(gateOfGuard(fs.readFileSync(c).equals(grown)) && reads2.length === 2 && reads2[0][0] === body.length && reads2[0][1] === over.length && reads2[1][0] === seamFrom(held.length),
           `slab rung: the gap probe then the delta, both bounded, no whole re-pull (${JSON.stringify(reads2)})`);
         ok(metaAt(sl).size === grown.length && metaAt(sl).sizeExact === true, '…with the same re-stamp (one heal, two rungs, one implementation)', metaAt(sl));
       }
@@ -2105,16 +2109,18 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
   const AG_GAIN = ', ...(ino ? { ino } : {}), ...(born ? { born } : {})';
   const agentStat = statOf(AGSRC7), releaseStat = statOf(editAnchor(AGSRC7, AG_GAIN, '', 'src/agentd/agentd.js'));
   const plant = (pairs, label) => mutantCopies(`codex-zst-identity-${label}`, REPO).load('src/hosts.js', pairs.reduce((t, [a, b]) => editAnchor(t, a, b, 'src/hosts.js'), HSRC7), label).HostManager;
+  // the seam taken out (row B-1309) beside the edit of each control here whose fault it would see as well
+  const SEAM_OUT = ['return read.subarray(0, held.length).equals(held);', 'return true;'];
   // RED (the identity not compared): both rungs read the copy by its path alone, as before this unit
-  const NoId = plant([["        const replaced = otherFile(fid) || blindDelta(fid); if (replaced) { observed.replaced = true; said.replaced = true; }\n", "        const replaced = false;\n"],
+  const NoId = plant([SEAM_OUT, ["        const replaced = otherFile(fid) || blindDelta(fid); if (replaced) { observed.replaced = true; said.replaced = true; }\n", "        const replaced = false;\n"],
     ['    const replacedSsh = !!observed.replaced || otherFile(fidSsh) || blindDelta(fidSsh), usableSsh', '    const replacedSsh = false, usableSsh']], 'not-compared');
-  // RED (a missing identity read as another file): an older agent's every growth a whole fetch, its replacement no longer as the kb says
+  // RED (a missing identity read as another file): an older agent's every growth a whole fetch
   const NoneIsOther = plant([['    const otherFile = (fid) => !!(fid && meta && (', '    const otherFile = (fid) => !!(meta && (!fid || ']], 'none-is-other');
   // RED (the identity alone decides, the size rule gone): a file cut in place under the same identity is grown from, not fetched whole
-  const NoSize = plant([['const deltaSlab = canDelta && localSize > 0 && localSize <= size && !!meta;', 'const deltaSlab = canDelta && localSize > 0 && !!meta;'],
+  const NoSize = plant([SEAM_OUT, ['const deltaSlab = canDelta && localSize > 0 && localSize <= size && !!meta;', 'const deltaSlab = canDelta && localSize > 0 && !!meta;'],
     ['localSizeSsh > 0 && localSizeSsh <= size && !!meta', 'localSizeSsh > 0 && !!meta']], 'no-size-rule');
   // RED (the slab rung's sight not handed down): the ssh rung reads the path alone after the slab rung saw another file
-  const NoHand = plant([['    const replacedSsh = !!observed.replaced || otherFile(fidSsh) || blindDelta(fidSsh), usableSsh', '    const replacedSsh = otherFile(fidSsh) || blindDelta(fidSsh), usableSsh']], 'not-handed');
+  const NoHand = plant([SEAM_OUT, ['    const replacedSsh = !!observed.replaced || otherFile(fidSsh) || blindDelta(fidSsh), usableSsh', '    const replacedSsh = otherFile(fidSsh) || blindDelta(fidSsh), usableSsh']], 'not-handed');
   // RED (r10924 (a): a record made before this unit read as another file): every copy fetched whole on the day the agents update
   const NoneOnRecord = plant([["(fid.ino && typeof meta.ino === 'string' && meta.ino !== fid.ino)", '(fid.ino && meta.ino !== fid.ino)']], 'record-none-is-other');
   // RED (r10924 (b): the refusal not terminal): a slab rung's refusal falls to an ssh rung that cannot be reached, which serves the copy
@@ -2129,7 +2135,7 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
   // RED (r10988: this fetch's own sight of another file not said): the slab rung sees it, its whole read fails, the copy handed back
   const SightUnsaid = plant([['const replaced = otherFile(fid) || blindDelta(fid); if (replaced) { observed.replaced = true; said.replaced = true; }', 'const replaced = otherFile(fid) || blindDelta(fid); if (replaced) { observed.replaced = true; }']], 'sight-unsaid');
   // RED (r10988 R3: the birth not compared): a number reused under another birth read as the same file
-  const NoBirth = plant([[' || (fid.born && Number(meta.born) > 0 && Number(meta.born) !== fid.born)));', '));']], 'no-birth-compare');
+  const NoBirth = plant([SEAM_OUT, [' || (fid.born && Number(meta.born) > 0 && Number(meta.born) !== fid.born)));', '));']], 'no-birth-compare');
   // RED (r10988 R3: the seconds dropped on the slab rung): its birth in ms against the ssh rung's seconds
   const MsBirth = plant([['fid = fileIdOf(st.stat.ino, Number(st.stat.born) / 1000);', 'fid = fileIdOf(st.stat.ino, Number(st.stat.born));']], 'birth-ms');
   const Loose = plant([["    const idM = /^([1-9][0-9]{0,19}) (-1|0|[1-9][0-9]{0,15}) ([0-9]{1,16})$/.exec(String(out.split('\\n')[2] || ''));\n    const fidSsh = idM ? fileIdOf(idM[1], Number(idM[2]) > 0 && Number(idM[2]) < Number(idM[3]) ? Number(idM[2]) : 0) : null;\n",
@@ -2169,7 +2175,7 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
   // its own probe, tail and cat through this machine's sh — the real commands, no ssh
   const proj = path.join(home, '.claude', 'projects', '-work-identity');
   fs.mkdirSync(proj, { recursive: true });
-  const line7 = (tag, i) => JSON.stringify({ type: 'user', uuid: `${tag}-${String(i).padStart(4, '0')}`, message: { role: 'user', content: `file ${tag}, line ${i}` } }) + '\n';
+  const line7 = (tag, i) => JSON.stringify({ type: 'user', uuid: `${tag}-${String(i).padStart(4, '0')}`, message: { role: 'user', content: `file ${tag}, line ${i} ${'.'.repeat(60)}` } }) + '\n';   // forty of them are longer than the seam
   const body7 = (tag, n) => Buffer.from(Array.from({ length: n }, (_, i) => line7(tag, i)).join(''));
   const replaceAt = (p, bytes, t) => { const tmp = p + '.new'; fs.writeFileSync(tmp, bytes); fs.utimesSync(tmp, t, t); fs.renameSync(tmp, p); };
   const sh7 = (cmd) => execFileSync('sh', ['-c', cmd], { env: { ...process.env, HOME: home }, maxBuffer: 64 * 1024 * 1024 });
@@ -2231,9 +2237,9 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
       ok(fs.readFileSync(c1).equals(B), `LEG ⑨b (${rung}): a longer replacement is fetched WHOLE — the copy is the new file, never its tail on the old prefix`, asked7);
       ok(verdictOf(fs.readFileSync(r1).equals(Buffer.concat([A, B.subarray(A.length)]))), `RED ⑨b (${rung}, the identity not compared): the new file's bytes past the old size appended to the OLD prefix`);
     }
-    {   // ⑨c AN AGENT (a stat) THAT SAYS NO IDENTITY: today's rule, the kb's sentence true
+    {   // ⑨c AN AGENT (a stat) THAT SAYS NO IDENTITY: a growth is a delta still (its replacement: scripts/test-copy-landing.mjs ⑸)
       const x = await pair(rung, mk, NoneIsOther, 'older', { older: true });
-      const A = body7('A', 40), B = body7('B', 40);
+      const A = body7('A', 40);
       fs.writeFileSync(x.p, A); fs.utimesSync(x.p, 1000, 1000);
       const [c0, r0] = await fetch2(x, hid);
       ok(gateOfGuard(fs.readFileSync(c0).equals(A) && fs.readFileSync(r0).equals(A)) && !('ino' in metaOf7(c0)), `fixture (${rung}): an answer with no identity — the record keeps none`, metaOf7(c0));
@@ -2241,18 +2247,12 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
       fs.appendFileSync(x.p, more); fs.utimesSync(x.p, 1500, 1500);
       asked7.length = 0;
       const c1 = await x.hm.fetchTranscript(hid, 'claude', x.sid);
-      const grewByDelta = rung === 'the slab rung' ? asked7.length === 1 && asked7[0][0] === 'read' && asked7[0][1] === A.length : asked7.some((a) => a[0] === 'tail') && !asked7.some((a) => a[0] === 'cat');
-      ok(fs.readFileSync(c1).equals(Buffer.concat([A, more])) && grewByDelta, `LEG ⑨c (${rung}): with no identity said, a growth is still a delta from the copy's size (no whole fetch)`, asked7);
+      const grewByDelta = rung === 'the slab rung' ? asked7.length === 1 && asked7[0][0] === 'read' && asked7[0][1] === seamFrom(A.length) && asked7[0][1] > 0 : asked7.some((a) => a[0] === 'tail') && !asked7.some((a) => a[0] === 'cat');
+      ok(fs.readFileSync(c1).equals(Buffer.concat([A, more])) && grewByDelta, `LEG ⑨c (${rung}): with no identity said, a growth is still a delta, read from the seam on (no whole fetch)`, asked7);
       asked7.length = 0;
       const r1 = await x.red.fetchTranscript(hid, 'claude', x.sid);
       const redWhole = rung === 'the slab rung' ? asked7.some((a) => a[0] === 'read' && a[1] === 0) : asked7.some((a) => a[0] === 'cat');
       ok(verdictOf(fs.readFileSync(r1).equals(Buffer.concat([A, more])) && redWhole), `RED ⑨c (${rung}, a missing identity read as another file): the growth is fetched whole`, asked7);
-      const Aplus = Buffer.concat([A, more]), Bsame = Buffer.concat([B, Buffer.from(line7('B', 40))]);
-      replaceAt(x.p, Bsame, 2000);
-      ok(gateOfGuard(Bsame.length === Aplus.length), 'fixture: the replacement is of the same size');
-      const c2 = await x.hm.fetchTranscript(hid, 'claude', x.sid), r2 = await x.red.fetchTranscript(hid, 'claude', x.sid);
-      ok(fs.readFileSync(c2).equals(Aplus), `LEG ⑨c (${rung}): with no identity said, a replacement of the same size is NOT seen — the copy keeps the old bytes, as the kb says for an agent that does not say the identity`);
-      ok(verdictOf(fs.readFileSync(r2).equals(Bsame)), `RED ⑨c (${rung}, a missing identity read as another file): the copy no longer is what the kb says`);
     }
     {   // ⑨d THE SHORTER CASE, AS TODAY — a shorter file, replaced or cut in place under the same identity, is fetched whole
       const x = await pair(rung, mk, NoSize, 'shorter');
