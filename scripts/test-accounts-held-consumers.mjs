@@ -214,6 +214,16 @@ async function guardScene(engPath, w) {
   isHeld = false;
   const after = (await quiet(async () => hist._walkAndAppend())).r;
   ok(after && after.held !== true, 'H · at the lift the same walk runs by itself (no wait)', JSON.stringify(after && { held: after.held, added: after.added }));
+  // B-54e3: through scan(), the hub's own door — a walk that met the unread list ENDS, so the next one runs (the walk itself was called above, never the door)
+  const door = async (file) => {
+    const d2 = path.join(ROOT, 'door-' + (++n)); fs.mkdirSync(d2, { recursive: true }); let h2 = true;
+    const u = new (require(file).UsageHistory)({ dataDir: d2, homeDir: path.join(ROOT, 'home-' + n), resolveAccount: () => (h2 ? { held: true, type: 'unknown', name: null } : null) });
+    return (await quiet(async () => { const met = await u.scan(true), out = u._scanning; h2 = false; const next = await u.scan(true); return { met: !!(met && met.held), out, ran: !!next && !next.skipped && !next.held }; })).r; };
+  const own = await door(path.join(REPO, 'src/usage-history.js'));
+  ok(own.met && own.out === false && own.ran, 'H · a walk that met the unread list is over: none is said to be out, and the next one runs once the list reads', JSON.stringify(own));
+  const late = copy('src/usage-history.js', [["    try {   // B-54e3: the wait below ENDS", "    if (this._accountsListHeld()) return { added: 0, filesTouched: 0, held: true };\n    try {   // B-54e3: the wait below ENDS"]], 'the wait outside the walk\'s end (RED)');
+  const red = late.err ? null : await door(late.path);
+  ok(!!red && red.met && red.out === true && !red.ran, 'H · RED: the wait returned before the walk\'s `finally` — a walk is said to be out for good and none runs again', late.err || JSON.stringify(red));
   hist._maybeRebakeAttribution();
   ok(markerOf(), 'H · CONTROL: at the lift the one-shot re-bake runs and marks itself — the leg sees the marker', String(hist.dir || '')); }
 

@@ -835,9 +835,9 @@ class UsageHistory {
     let added = 0, filesTouched = 0;
     // r3060 Q1: THE WALK WAITS while the accounts list is unread — its cursors do not move, so its first pass after the lift (its own
     // next tick) bakes those events ONCE, by the read list; nothing baked before the hold is touched
-    if (this._accountsListHeld()) { if (!this._accountsHeldSaid) { this._accountsHeldSaid = true; console.log('[usage-history] the ledger walk waits — the accounts list could not be read; nothing baked until it reads'); } return { added: 0, filesTouched: 0, held: true }; }
-    this._accountsHeldSaid = false;
-    try {
+    try {   // B-54e3: the wait below ENDS this walk like every other road (`finally`) — outside it `_scanning` stood until a restart and no walk ever ran again
+      if (this._accountsListHeld()) { if (!this._accountsHeldSaid) { this._accountsHeldSaid = true; console.log('[usage-history] the ledger walk waits — the accounts list could not be read; nothing baked until it reads'); } return { added: 0, filesTouched: 0, held: true }; }
+      this._accountsHeldSaid = false;
       const meta = await this._metaMapAsync();
       this._lastMetaMap = meta; // reused by aggregate() for session-name labels
       const attrib = this._attribMap();
