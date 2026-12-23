@@ -42,8 +42,10 @@ const uuidOf = (n) => `ca4d0000-0000-4000-8000-${n.toString(16).padStart(12, '0'
 console.log('— §1 a cut over rows, owed cards and list is the cut over the whole list');
 /** a generator with a seed: the same histories every run */
 function random(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-/** a made-up history of `n` cards: several cards of one record, batches, notices, messages of somebody else, marks already there */
-function history(rnd, n) {
+const COMPACTED = 'This session is being continued from a previous conversation that ran out of context.';   // how a compaction's summary begins (src/assistant-note.js)
+/** a made-up history of `n` cards: several cards of one record, batches, notices, messages of somebody else, compactions' summaries, marks already there; its last
+ *  `above` cards and the rest of their record said above the list's begin, each record at a time of its own */
+function history(rnd, n, above = 0) {
   const pick = (l) => l[Math.floor(rnd() * l.length)], list = [];
   let rec = 0, uuid = null;
   for (let i = 0; i < n; i++) {
@@ -51,13 +53,17 @@ function history(rnd, n) {
     const role = pick(['user', 'user', 'assistant', 'assistant', 'tool', 'system']), bare = rnd() < 0.08;
     const c = { id: bare ? `x${i}` : `S:${role[0]}:${i}`, role, uuid: role === 'tool' || rnd() < 0.05 ? null : uuid, srcLine: rnd() < 0.6 ? i * 2 : null, content: [{ type: 'text', text: 'word ' + i }] };
     if (role === 'system' && rnd() < 0.6) c.noticeKind = pick(['rewound', 'jump']);
-    if (role === 'user') Object.assign(c, pick([{}, {}, {}, { startsTurn: true }, { startsTurn: false }, { originKind: 'peer-message' }, { originKind: 'peer-message', uuid: null }, { synthetic: true }, { midTurn: true }, { queueState: 'removed' }, { queueState: 'stopped' }]));
+    if (role === 'user') Object.assign(c, pick([{}, {}, {}, { startsTurn: true }, { startsTurn: false }, { originKind: 'peer-message' }, { originKind: 'peer-message', uuid: null }, { synthetic: true }, { midTurn: true }, { queueState: 'removed' }, { queueState: 'stopped' }, { summary: true }, { synthetic: true, content: [{ type: 'text', text: COMPACTED }] }, { summary: true, typed: true }]));
     if (rnd() < 0.07) c.rewound = pick(['rollback', 'superseded']);
     list.push(c);
   }
   for (let i = 0; i + 1 < n; i++) if (list[i].role === 'user' && list[i + 1].uuid && rnd() < 0.3) list[i].batchOf = list[i + 1].uuid;
+  let k = n - above;
+  while (above && k > 0 && list[k].uuid && list[k].uuid === list[k - 1].uuid) k--;
+  for (let i = k, ts = 0; i < n; i++) { if (i === k || !list[i].uuid || list[i].uuid !== list[i - 1].uuid) ts = 1 + Math.floor(rnd() * 1000); Object.assign(list[i], { saidAbove: true, ts }); }
   return list;
 }
+const bareOf = (list, ...fields) => list.map((m) => ({ ...m, ...Object.fromEntries(fields.map((f) => [f, undefined])) }));   // the same cards, less a fact
 const copyOf = (list) => list.map((m) => ({ ...m }));
 /** the same history with its first `floor` cards gone: rows, the cards owed among them, the list. An owed card's row is OLDER than the card:
  *  what it says now came to it after it left */
@@ -89,17 +95,20 @@ function twin(M, list, cut, floor, owes) {
 }
 /** every history, at three floors, every anchor both roads, with and without a bound → { asked, wrong } */
 function twins(M, seeds) {
-  let asked = 0; const wrong = [], seen = { already: 0, batch: 0, unplaced: 0, taken: 0, made: 0 };
+  let asked = 0; const wrong = [], seen = { already: 0, batch: 0, unplaced: 0, taken: 0, made: 0, above: 0, kept: 0, summary: 0 };
   for (let s = 1; s <= seeds; s++) {
-    const rnd = random(s), n = 14, list = history(rnd, n), uuids = [...new Set(list.map((m) => m.uuid).filter(Boolean))];
+    const rnd = random(s), n = 14, list = history(rnd, n, s % 3 ? 0 : 1 + (s % 5)), top = list.findIndex((m) => m.saidAbove), most = top < 0 ? n : top, uuids = [...new Set(list.map((m) => m.uuid).filter(Boolean))];
     const cuts = [{ leafUuid: null }, { targetUuid: uuidOf(0xffff) }, { leafUuid: 'nobody' }, {}, { targetUuid: '' }, ...uuids.map((u) => ({ targetUuid: u })), ...uuids.map((u) => ({ leafUuid: u })),
       ...uuids.map((u, i) => ({ leafUuid: u, madeUuid: uuids[(i * 5 + s) % uuids.length] })), { leafUuid: 'nobody', madeUuid: uuids[s % uuids.length] }, { leafUuid: uuids[0], madeUuid: 'nobody' }];   // the row of a cut its answer made already
-    for (const floor of [0, 1 + Math.floor(rnd() * (n - 1)), n]) for (const cut0 of cuts) {
+    for (const floor of [0, Math.min(most, 1 + Math.floor(rnd() * (n - 1))), most]) for (const cut0 of cuts) {
       const cut = rnd() < 0.3 ? { ...cut0, untilId: list[Math.floor(rnd() * n)].id } : cut0, salt = Math.floor(rnd() * 5);
       const w = twin(M, list, cut, floor, (i) => (i + salt) % 5 === 0), c = RC.cutOf(list, cut);
       asked++; seen.already += c.already ? 1 : 0; seen.unplaced += c.placed ? 0 : 1; seen.taken += c.ids.length;
       if (cut.madeUuid && J(RC.cutOf(list, { ...cut, madeUuid: null })) !== J(c)) seen.made++;
       if (cut.targetUuid && c.ids.length && list[list.findIndex((m) => m.id === c.ids[0])].batchOf === cut.targetUuid) seen.batch++;
+      if (top >= 0 && J(RC.cutOf(bareOf(list, 'saidAbove'), cut).ids) !== J(c.ids)) seen.above++;
+      if (J(RC.cutOf(bareOf(list, 'summary', 'synthetic'), cut).ids) !== J(c.ids)) seen.kept++;
+      if (cut.targetUuid && list.some((m) => m.uuid === cut.targetUuid && RC.isSummary(m) && c.ids.includes(m.id))) seen.summary++;
       if (w.length) wrong.push({ s, floor, cut, w });
     }
   }
@@ -108,14 +117,18 @@ function twins(M, seeds) {
 {
   const r = twins(H, 60);
   ok(r.wrong.length === 0, `${r.asked} cuts over 60 made-up histories, at the start, inside and at the end of what left: the same cards taken back, the same first record, numbers and marks as over the whole list`, r.wrong.slice(0, 2));
-  ok(r.asked > 2000 && r.seen.already > 50 && r.seen.batch > 20 && r.seen.unplaced > 100 && r.seen.taken > 5000 && r.seen.made > 100, 'the histories hold every road: a cut made twice, a batch, an anchor nobody holds, a row that would go above what its answer took back', r.seen);
+  ok(r.asked > 2000 && r.seen.already > 50 && r.seen.batch > 20 && r.seen.unplaced > 100 && r.seen.taken > 5000 && r.seen.made > 100 && r.seen.above > 100 && r.seen.kept > 100 && r.seen.summary > 20, 'the histories hold every road: a cut made twice, a batch, an anchor nobody holds, a row that would go above what its answer took back, messages said above the list\'s begin, a compaction\'s summary that stands and one gone back to', r.seen);
   const M = mutantCopies('history-rows', REPO), text = src('src/history-rows.js');
   const REDS = [
     ['a row that loses its mark', 'this.marks[i] = card.rewound ? markOf(card.rewound) : 0;', 'this.marks[i] = 0;'],
     ['a row that forgets that no turn began with it', '    if (card.startsTurn === false) f |= NO_OPENER;\n', ''],
     ['a row that forgets its batch', "    if (card.batchOf) { f |= BATCH; (side || (side = {})).batchOf = card.batchOf; }\n", ''],
-    ['a cut that takes what the hub drew behind the last message kept', '    while (from > 0 && ofNoRecord(held.at(from))) from++;\n', ''],
-    ['a cut that goes above the message its answer took back already', '  if (isText(madeUuid)) from = Math.max(from, held.find({ uuid: madeUuid }));\n', ''],
+    ['a cut that takes what the hub drew behind the last message kept', '    while (from > 0 && ofNoRecord(at(from))) from++;\n', ''],
+    ['a cut that goes above the message its answer took back already', '  if (isText(madeUuid)) from = Math.max(from, find({ uuid: madeUuid }));\n', ''],
+    ['a cut that takes a compaction\'s summary', ' || (isSummary(m) && !(isText(targetUuid) && m.uuid === targetUuid))) return;', ') return;'],
+    ['a cut that leaves the very summary it goes back to', ' || (isSummary(m) && !(isText(targetUuid) && m.uuid === targetUuid))) return;', ' || isSummary(m)) return;'],
+    ['a row that forgets that it is a summary', '    if (isSummary(card)) f |= SUMMARY;\n', ''],
+    ['a cut in the list\'s order, whenever a message was said', '  if (!above.length) return null;\n', '  return null;\n'],
     ['an owed card left unmarked beside its row', '    if (m) m.rewound = kindOf(markOf(kind));\n', '    if (m && i >= this.rows.n) m.rewound = kindOf(markOf(kind));\n'],
     ['a search that asks the older row and not the card owed', 'const i = last ? n - 1 - k : k, own = card && flags[i] & OWED ? card(i) : null;', 'const i = last ? n - 1 - k : k, own = null;'],
   ];
@@ -222,16 +235,16 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
   H.cutOver(mine, { targetUuid: uuidOf(at0 + 3) }, { strike: 'rollback' });
   const got = H.strikePage(mine, day);
   ok(J(wears(day)) === J(ALL) && got.unsure.length === 0, 'where they stand says it: the one delivered before the message taken back stands, the two after it are taken back', { wears: wears(day), got });
-  const ByName = M.load('src/history-rows.js', anchored(src('src/history-rows.js'), 'if (says.size === 1) put(e, [...says][0]); else if', 'if', 'a page read by names alone'), 'names-alone'), day2 = await drawn();
+  const ByName = M.load('src/history-rows.js', anchored(src('src/history-rows.js'), 'if (word !== undefined && !(word && isSummary(e.m))) put(e, word); else if', 'if', 'a page read by names alone'), 'names-alone'), day2 = await drawn();
   const byNames = only(ByName, leave(ByName, mm.messages));
   ByName.cutOver(byNames, { targetUuid: uuidOf(at0 + 3) }, { strike: 'rollback' });
   ByName.strikePage(byNames, day2);
   ok(J(wears(day2)) === J(ALL.map((k, i) => (OURS.includes(i) ? null : k))), 'CONTROL: read by ids and uuids alone, the page says of those two that they stand', wears(day2));
 
   // the edges, by hand: → what a page of `cards` wears over `rows` ([id, uuid, mark, more])
-  const card = ([id, uuid, rewound, more]) => ({ id, role: 'user', uuid, rewound, ...more }), bareCard = ([id, uuid, , more]) => ({ id, role: 'user', uuid, ...(more && more.noticeKind ? more : {}), ...(more && more.itself ? { rewound: more.itself } : {}) });   // `itself`: marked by the page's own records
+  const card = ([id, uuid, rewound, more]) => ({ id, role: 'user', uuid, rewound, ...more }), bareCard = ([id, uuid, , more]) => ({ id, role: 'user', uuid, ...(more && (more.noticeKind || more.summary) ? more : {}), ...(more && more.itself ? { rewound: more.itself } : {}) });   // `itself`: marked by the page's own records
   const over = (Mod, list, cards) => { const h = only(Mod, leave(Mod, list.map(card))), pg = cards.map(bareCard), out = Mod.strikePage(h, pg); return [wears(pg), out.unsure]; };
-  const U = uuidOf, R = 'rollback', S = null, a = ['S:a', U(1), S], aR = ['S:a', U(1), R], b = ['S:b', U(2), S], bR = ['S:b', U(2), R], itself = (c, kind = R) => [c[0], c[1], S, { itself: kind }], ours = ['S:s1', S, S], oursR = ['S:s2', S, R], p = ['S:p', U(8)], q = ['S:q', U(9)], NOTE = ['S:n', S, S, { role: 'system', noticeKind: 'rewound' }];
+  const U = uuidOf, R = 'rollback', S = null, a = ['S:a', U(1), S], aR = ['S:a', U(1), R], b = ['S:b', U(2), S], bR = ['S:b', U(2), R], itself = (c, kind = R) => [c[0], c[1], S, { itself: kind }], ours = ['S:s1', S, S], oursR = ['S:s2', S, R], p = ['S:p', U(8)], q = ['S:q', U(9)], NOTE = ['S:n', S, S, { role: 'system', noticeKind: 'rewound' }], SUM = ['S:sum', U(6), S, { summary: true }];
   const EDGES = {
     'the rows between: before the cut': [[a, ours, bR], [a, p, bR], [[S, S, R], []]],
     'the rows between: behind the last one kept': [[a, oursR, bR], [a, p, bR], [[S, R, R], []]],
@@ -260,10 +273,20 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
     'a message the page knows as replaced ends no cut': [[['S:a', U(1), 'superseded'], b], [itself(a, 'superseded'), p, b], [['superseded', S, S], []]],
     'two cards of one record': [[a, ['S:b', U(1), R]], [a, ['S:b', U(1)]], [[S, R], []]],
     'the same id over another record': [[aR, ours, b], [['S:a', U(7)], b], [[S, S], []]],
+    'a compaction\'s summary stands inside a cut and says nothing of the one before it': [[a, SUM, bR], [a, p, SUM, b], [[S, S, S, R], ['S:p']]],
+    'nor of the one behind it': [[aR, SUM, bR], [a, SUM, p, b], [[R, S, R, R], []]],
+    'a summary no row knows, in the middle of a cut': [[aR, bR], [a, SUM, b], [[R, S, R], ['S:sum']]],
+    'a summary no row knows, between two that stand': [[a, b, ['S:c', U(4), R]], [a, SUM, b, ['S:c', U(4)]], [[S, S, S, R], []]],
     'a record stamped late, under its other id': [[a, ['S:h:x', U(5), R]], [a, ['S:u:x', U(5)]], [[S, R], []]],
   };
   const off = (Mod) => Object.entries(EDGES).map(([k, [list, cards, want]]) => ({ k, got: over(Mod, list, cards), want })).filter((x) => J(x.got) !== J(x.want));
   ok(off(H).length === 0, `${Object.keys(EDGES).length} edges by hand: ${Object.keys(EDGES).join(' · ')}`, off(H));
+  const SUMS = /summary|behind it/, ENDS = /^a cut that ends on the page, its notice not drawn$|^such a cut, the page ends behind it$/;   // (the made-up days of below hold too few such ends to judge the last of these by)
+  for (const [what, from, to, which] of [['a compaction\'s summary that speaks for its neighbours', '!!c.batchOf || isSummary(c);', '!!c.batchOf;', SUMS], ['a summary marked by what stands beside it', ' && !(word && isSummary(e.m))', '', SUMS],
+    ['a cut that ends on the page, unsaid', "else if (back && !m.rewound) { page.push({ m: null, at: -1, cut: true, unseen: true }); back = false; }", '', ENDS]]) {
+    const bad = off(M.load('src/history-rows.js', anchored(src('src/history-rows.js'), from, to, what), what.replace(/\W+/g, '-')));
+    ok(bad.length > 0 && bad.every((x) => which.test(x.k)), `CONTROL: ${what} is red by hand (${bad.map((x) => x.k).join(' · ')})`, bad);
+  }
 
   // the same page asked twice: what could not be said the first time is not said the second, from the marks the first time put
   const twice = (Mod) => { const h = only(Mod, leave(Mod, [aR, ['S:c', U(4), S]].map(card))), pg = [a, p, ['S:c', U(4)]].map(bareCard), x = Mod.strikePage(h, pg), y = Mod.strikePage(h, pg); return [x.marked, x.unsure, y.marked, y.unsure]; };
@@ -281,18 +304,18 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
       list.push({ k: it.k, ours: !!it.ours, id, role: it.role, uuid: it.uuid || (it.ours ? (strange ? V(it.k) : null) : uuidOf(it.k)), ...(it.ours ? { originKind: 'peer-message' } : {}), ...(it.more || {}) });
     };
     for (let k = 0; k < n; k++) {
-      const points = file.filter((m) => m.role === 'user' && !m.ours && !m.rewound), it = { k, at: k };
+      const points = file.filter((m) => m.role === 'user' && !m.ours && !m.rewound && !m.summary), it = { k, at: k };
       if (rnd() < 0.17 && points.length) {
         // the CLI's answer to the hub names the message taken back; its row in the file names that one, or only the last record kept (null: none)
         const to = pick(points), kept = file.slice(0, file.indexOf(to)).filter((m) => !m.rewound && !m.noticeKind).pop();
         it.to = to.uuid; it.cut = rnd() < 0.6 ? { targetUuid: to.uuid } : { leafUuid: kept ? kept.uuid : null };
-      } else Object.assign(it, { ours: rnd() < 0.35, role: pick(['user', 'user', 'assistant']) });
+      } else Object.assign(it, { ours: rnd() < 0.35, role: pick(['user', 'user', 'assistant']) }, k % 5 === 2 ? { role: 'user', ours: false, more: { summary: true } } : {});   // …and a compaction now and then: its summary stands, whatever goes
       items.push(it); step(file, it, 'file');
     }
     const more = [];
     for (const it of items) {
       if (it.ours) it.at += (rnd() - 0.5) * 6;
-      if (!it.cut && !it.ours && it.role === 'user' && rnd() < 0.3) more.push({ k: -1, at: it.at - 0.01, id: `S:h:b${it.k}`, role: 'user', uuid: V(100 + it.k), more: { batchOf: uuidOf(it.k) } });
+      if (!it.cut && !it.ours && !it.more && it.role === 'user' && rnd() < 0.3) more.push({ k: -1, at: it.at - 0.01, id: `S:h:b${it.k}`, role: 'user', uuid: V(100 + it.k), more: { batchOf: uuidOf(it.k) } });
       if (rnd() < 0.1) more.push({ k: -1, at: rnd() * n, id: `S:s9${it.k}`, ours: true, role: 'user' });
       if (rnd() < 0.1) more.push({ k: -1, at: rnd() * n, id: `S:m:g${it.k}`, role: 'assistant', uuid: V(200 + it.k), more: { rewound: 'superseded' } });
     }
@@ -327,9 +350,8 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
   ok(real.ours > 1000 && real.back > 200 && real.unsure < real.ours / 2, `…and where they stand answers for most of what the hub drew itself: ${real.ours} such cards, ${real.back} of them taken back, ${real.unsure} said to be unsure`, few(real));
   const RULES = [
     ['a rewind\'s notice that is no border', "cut: m.noticeKind === 'rewound' };", 'cut: false };'],
-    ['a replaced message that speaks for its neighbours', "alone = (c) => c.rewound === 'superseded' || !!c.batchOf;", 'alone = (c) => !!c.batchOf;'],
-    ['a batch\'s earlier member that speaks for its neighbours', "alone = (c) => c.rewound === 'superseded' || !!c.batchOf;", "alone = (c) => c.rewound === 'superseded';"],
-    ['a cut that ends on the page, unsaid', "else if (back && !m.rewound) { page.push({ m: null, at: -1, cut: true, unseen: true }); back = false; }", ''],
+    ['a replaced message that speaks for its neighbours', "alone = (c) => c.rewound === 'superseded' || !!c.batchOf || isSummary(c);", 'alone = (c) => !!c.batchOf || isSummary(c);'],
+    ['a batch\'s earlier member that speaks for its neighbours', "alone = (c) => c.rewound === 'superseded' || !!c.batchOf || isSummary(c);", "alone = (c) => c.rewound === 'superseded' || isSummary(c);"],
     ['the next card\'s mark believed whichever it is', 'if (after === null) says.add(null);', 'if (after !== undefined) says.add(after);'],
   ];
   for (const [what, from, to] of RULES) {
@@ -372,13 +394,13 @@ console.log('— §4 a card owed stands in its row\'s place; the file\'s line at
 console.log('— §5 what cannot be held is refused; staged rows are nobody\'s; every id comes back as it was');
 {
   const rows = new H.HistoryRows({ lead: 'S:' }), base = { role: 'user', uuid: uuidOf(1) };
-  const no = [null, {}, { ...base, id: '' }, { ...base, id: 7 }, { ...base, id: 'S:u:1', afloat: true }, { ...base, id: 'S:u:' + 'x'.repeat(H.ID_MAX) }, { ...base, id: 'S:u:\ud800' }, { ...base, id: 'S:u:1', role: 'narrator' }].map((c) => rows.stage(c));
-  ok(no.every((x) => x === false) && rows.written === 0 && rows.used === 0, 'no id, an id too long or one that would not come back the same, a message nobody read yet, a role the table does not know: each is refused, nothing is written', no);
+  const no = [null, {}, { ...base, id: '' }, { ...base, id: 7 }, { ...base, id: 'S:u:1', afloat: true }, { ...base, id: 'S:u:1', saidAbove: true, ts: 1 }, { ...base, id: 'S:u:' + 'x'.repeat(H.ID_MAX) }, { ...base, id: 'S:u:\ud800' }, { ...base, id: 'S:u:1', role: 'narrator' }].map((c) => rows.stage(c));
+  ok(no.every((x) => x === false) && rows.written === 0 && rows.used === 0, 'no id, an id too long or one that would not come back the same, a message nobody read yet, one said above the list\'s begin (a row has no time to stand by), a role the table does not know: each is refused, nothing is written', no);
   {
     const x = new H.HistoryRows(), was = { id: 'S:u:1', role: 'user' }, bare = { id: 'S:u:2' };
     const held = [x.stage(was, 1, { owed: true }), x.stage(bare), x.commit()], refused = x.settle(0, { ...was, role: 'narrator', srcLine: 5 });
     ok(J(held) === J([true, true, 2]) && refused === false && x.isOwed(0) && x.lines[0] === 1 && new H.Row(x, 0).role === 'user' && new H.Row(x, 1).role === undefined, 'an owed card that says such a role is not written anew, its row stands; a card with no role at all is held as one', { held, refused });
-    const Mute = mutantCopies('history-rows-role', REPO).load('src/history-rows.js', anchored(src('src/history-rows.js'), '!id || card.afloat || !ROLES.includes(card.role)', '!id || card.afloat', 'a role taken as nothing'), 'role-as-nothing'), y = new Mute.HistoryRows();
+    const Mute = mutantCopies('history-rows-role', REPO).load('src/history-rows.js', anchored(src('src/history-rows.js'), '!id || card.afloat || card.saidAbove || !ROLES.includes(card.role)', '!id || card.afloat || card.saidAbove', 'a role taken as nothing'), 'role-as-nothing'), y = new Mute.HistoryRows();
     ok(y.stage({ ...was, role: 'narrator' }) === true && new Mute.Row(y, 0).role === undefined, 'CONTROL: without the rule the card is held and its role is gone, unsaid');
   }
   const ids = ['S:u:one', 'x12', 'S:', 'S:u:une lanterne — 灯', 's9'], uuids = [uuidOf(5), uuidOf(6).toUpperCase(), 'a record', null, '00000000-0000-0000-0000-000000000000'];

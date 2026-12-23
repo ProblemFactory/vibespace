@@ -1594,18 +1594,28 @@ const _mergeCounts = { posBuilt: 0, posExtended: 0, posIndexed: 0, linesParsed: 
  *  LAST record of a uuid (the release's map: a later one overwrote) or the FIRST of a message.id (the release kept the first). */
 function makePos() {
   return { at: new Map(), n: 0, base: 0, userTs: null, userTsAll: true, userTsStale: false,   // n = the ordinals it holds (the census counts them)
+    again: new Set(),   // the 'u:' keys of more than one record: a record the file holds twice (src/read-once.js)
+    calls: null,   // a call's id → the ordinals of the records that make it: made at the first ask (an answer written twice), then it moves with the index
     idx(k, last) {
       const v = this.at.get(k); if (!v || !v.length) return undefined;
       const o = last ? v[v.length - 1] : v[0];
+      return o >= this.base ? o - this.base : undefined;
+    },
+    /** where the record is read in a list that begins at the index `begin` (src/read-once.js placeOf) and passes over the places `passed` says: an answer's may be its least one */
+    placeFrom(k, begin, passed = null) {
+      let v = this.at.get(k); if (!v || !v.length) return undefined;
+      if (passed && v.length > 1) { const read = v.filter((o) => o < this.base + begin || !passed(o - this.base)); if (read.length) v = read; }
+      const o = ONCE.placeOf(v, this.base + begin);
       return o >= this.base ? o - this.base : undefined;
     } };
 }
 function posIndex(pos, m, o) {
   _mergeCounts.posIndexed++;
   if (!m) return;
-  if (m.uuid) { const k = 'u:' + m.uuid, v = pos.at.get(k); if (v) v.push(o); else pos.at.set(k, [o]); pos.n++; }
+  if (m.uuid) { const k = 'u:' + m.uuid, v = pos.at.get(k); if (v) { v.push(o); pos.again.add(k); } else pos.at.set(k, [o]); pos.n++; }
   const mid = m.message?.id;
   if (mid) { const k = 'm:' + mid, v = pos.at.get(k); if (v) v.push(o); else pos.at.set(k, [o]); pos.n++; }
+  if (pos.calls) ONCE.noteCalls(pos.calls, m, o);
   if (m.type === 'user') {   // the greatest user stamp (r2, S4): the webui-record check below asks it, not a scan per record
     const t = m.timestamp;
     if (typeof t === 'string') { if (pos.userTs === null || t > pos.userTs) pos.userTs = t; } else if (t != null) pos.userTsAll = false;
@@ -1618,8 +1628,10 @@ function posUnindex(pos, m, o) {
     const v = pos.at.get(k); if (!v) continue;
     const i = v[0] === o ? 0 : v.lastIndexOf(o);   // a slid head is the front, a replaced last line the end
     if (i >= 0) { v.splice(i, 1); pos.n--; }
+    if (v.length < 2) pos.again.delete(k);
     if (!v.length) pos.at.delete(k);
   }
+  if (pos.calls) for (const id of SEAM.toolUseIdsOf(m)) { const v = pos.calls.get(id), i = v ? v.lastIndexOf(o) : -1; if (i >= 0) v.splice(i, 1); if (v && !v.length) pos.calls.delete(id); }
   if (m.type === 'user' && typeof m.timestamp === 'string' && pos.userTs !== null && m.timestamp >= pos.userTs) pos.userTsStale = true;   // the greatest left: asked again
 }
 /** r3: an append makes a NEW array (src/adapters/codex.js readJsonlTail: the old one's records — a head that slid out of the
@@ -1643,8 +1655,9 @@ function extendPos(last, B) {
   return pos;
 }
 /** THE INDEX'S MEMORY (the agy chain's cure — the census did not count it): the indexes of the cached tails' arrays and of the
- *  arrays their entries carry (`_posFrom`), O(entries). A key ≈ its string + a Map slot + a small array (an estimate, stated). */
-const POS_KEY_BYTES = 128, POS_ORD_BYTES = 8;
+ *  arrays their entries carry (`_posFrom`), O(entries). A key ≈ its string + a Map slot + a small array (an estimate, stated). A call made
+ *  on two lines counts once; the kept compares of two records are in no count (each one a slot, only where something was written again) */
+const POS_KEY_BYTES = 128, POS_ORD_BYTES = 8, AGAIN_ORDS = 4;   // AGAIN_ORDS: a slot of the set of repeated keys, in ordinals (the key's string is the map's)
 function jsonlPosCensus() {
   let keys = 0, ords = 0;
   const seen = new Set();
@@ -1652,7 +1665,8 @@ function jsonlPosCensus() {
     for (const a of [e && e.messages, e && e._posFrom]) {
       const p = a && _jsonlPosMemo.get(a);
       if (!p || seen.has(p)) continue;
-      seen.add(p); keys += p.at.size; ords += p.n || 0;
+      const calls = p.calls ? p.calls.size : 0;
+      seen.add(p); keys += p.at.size + calls; ords += (p.n || 0) + AGAIN_ORDS * p.again.size + calls;
     }
   }
   return { keys, ords, bytes: keys * POS_KEY_BYTES + ords * POS_ORD_BYTES };
@@ -1690,6 +1704,39 @@ function userAtOrAfter(pos, jsonl, ts) {
   if (typeof ts === 'string' && pos.userTsAll) return pos.userTs !== null && pos.userTs >= ts;
   _mergeCounts.userScans++;
   return jsonl.some((m) => m.type === 'user' && m.timestamp >= ts);
+}
+// A RECORD IS READ ONCE (主开发 r16296 / r16307; the rule and its why: src/read-once.js). A transcript array → { begin, other }: the records it holds at a second
+// place, for the list that begins at the index `begin`. Made once for an array; an append makes a new one, whose index moved (extendPos, its calls with it) and whose
+// compares were answered already (each two records' answer is kept while both live). WHAT A MERGE AFTER A WRITE COSTS HERE: a look by id at each place of
+// each record written twice, however long the list; and, where there is one, the list copied without them (_readOnce).
+const _otherMemo = new WeakMap();
+const answered = (compare, of = new WeakMap()) => (a, b) => {
+  let by = of.get(b), v; if (!by) of.set(b, by = new WeakMap());
+  if ((v = by.get(a)) === undefined) by.set(a, v = compare(a, b));
+  return v;
+};
+const sameKept = answered((a, b) => ONCE.sameRecord(a, b)), rowKept = answered((a, b) => ONCE.sameRow(a, b));
+const _longKept = new WeakMap();   // a record → is its line past the bound: its strings are read once
+function longKept(rec) { let v = _longKept.get(rec); if (v === undefined) { v = ONCE.isLong(rec); _longKept.set(rec, v); } return v; }
+/** The records of `jsonl` a list that begins at the index `begin` passes over (a Set), or null */
+function otherPlacesOf(jsonl, pos, begin, entry) {
+  if (!pos.again.size) return null;
+  const m = _otherMemo.get(jsonl);
+  if (m && m.begin === begin) return m.other;
+  const st = entry && Array.isArray(entry.starts) ? entry.starts : null;   // a line is no longer than what lies up to the next record's start (the last one: up to the end of the whole lines); lines that no reader keeps may lie there too
+  const longAt = (i) => (!st || !Number.isFinite(st[i]) || (i + 1 < st.length ? st[i + 1] : Number(entry.spanEnd) || 0) - st[i] > ONCE.LONG_LINE) && longKept(jsonl[i]);
+  const places = function* () { for (const k of pos.again) yield pos.at.get(k).map((o) => o - pos.base); };
+  const callsAt = (id) => { if (!pos.calls) { pos.calls = new Map(); jsonl.forEach((r, i) => ONCE.noteCalls(pos.calls, r, pos.base + i)); } return (pos.calls.get(id) || []).map((o) => o - pos.base); };
+  const other = ONCE.otherPlaces(jsonl, places(), { begin, longAt, same: sameKept, row: rowKept, callsAt });
+  _otherMemo.set(jsonl, { begin, other });
+  return other;
+}
+/** Does the file name this message of the ring as the ring does? Not under the stream's stand-in uuid (…-000000000001); what only answers calls may never be written under
+ *  its own; and the pages of a document the agent read come one a record from the stream, in the file all in one, under an id of its own (src/message-manager.js, imageAttachment) */
+function inFileById(msg) {
+  if (msg.message?.id) return true;
+  const c = msg.message?.content, all = (type) => Array.isArray(c) && c.length > 0 && c.every((b) => b && b.type === type);
+  return !/-0{11,}1?$/.test(String(msg.uuid)) && !all('tool_result') && !(msg.isSynthetic === true && all('image'));
 }
 const BUF_PROBE = 4096;   // the kept buffer's identity: its first BUF_PROBE chars and the BUF_PROBE chars before its kept end
 const flatCopy = (s) => (' ' + s).slice(1);   // a copy: a plain slice would keep the whole old ring alive after a trim
@@ -1731,18 +1778,24 @@ const KC = require('./kept-copies.js');
 
 // E1 (主开发 r7068): the load's resident start, keyed by the records array a rebuild converts (nothing grows: a WeakMap)
 const SEAM = require('./history-seam.js');   // PURE: the run rule
+const ONCE = require('./read-once.js');      // PURE: which of a record's places is read, and which record is the newest
 const _residentStarts = new WeakMap();
 /** The stamp of the records a rebuild was handed (src/normalizers.js rebuildHistory carries it to the session), else null. */
 function residentStartOf(records) { return (records && typeof records === 'object' && _residentStarts.get(records)) || null; }
 
 class SessionMessages {
-  constructor(session, sessionId, { buffersDir, permissionModes, ringOnly = false } = {}) {
+  constructor(session, sessionId, { buffersDir, permissionModes, ringOnly = false, everyPlace = false } = {}) {
     this._ringOnly = ringOnly === true;   // STAGE B (r7043): a window not on screen — the output ring alone, no transcript byte
+    // A RECORD IS READ ONCE, of this machine's own files (主开发 r16307): a paired machine's window is one list only where the hub's copy and the
+    // machine's agent keep one rule, and no agent says yet by which it answers. Till one does (the unit's second half) both show every place, as before
+    this._everyPlace = everyPlace === true || !!(session && session.host);
     this._session = session;
     this._sessionId = sessionId;
     this._buffersDir = buffersDir;
     this._permissionModes = permissionModes || [];
     this._all = null;
+    this._again = false;   // does a record stand in this transcript's tail twice (then «the newest» is asked by the records' own times)
+    this._handed = null;   // `_all` less the second places, where there are any (_readOnce): what is shown; the facts' readers keep `_all`
     this._display = null;
     this._pendingPerms = null;
     this._wrapperMeta = undefined;
@@ -1774,14 +1827,16 @@ class SessionMessages {
     // always shared the cache's array; `_pendingPerms` is copied per instance.
     const buffer = session.buffer || '';
     const kept = session._keptFiles || null; // the restore's preload (a new map ⇒ a new merge)
-    const memo = _mergeMemo.get(jsonl);
-    if (memo && memo.buffer === buffer && memo.kept === kept) {
+    const memo = _mergeMemo.get(jsonl), lead = this._leadOf(jsonl, historySessionId), begin = lead ? lead.cut.k : 0;   // begin: the first record this list keeps
+    if (memo && memo.buffer === buffer && memo.kept === kept && memo.begin === begin && memo.every === this._everyPlace) {
       this._pendingPerms = { ...memo.perms };
       this._helperResults = memo.helperResults || [];
       this._all = memo.all;
       this._display = this._all.filter(isDisplayMessage);
       this._drawHanded(session, historySessionId);
-      this._seamCut(jsonl, historySessionId);   // E1 (主开发 r7068): the resident starts at a run start, stamped
+      this._seamCut(jsonl, historySessionId, lead);   // E1 (主开发 r7068): the resident starts at a run start, stamped
+      this._again = memo.again;
+      this._readOnce(memo.other);
       return;
     }
     // (B-299b A5: the two Sets of every record's uuid and message.id built here were read by nothing — gone. The dedup is the
@@ -1800,25 +1855,35 @@ class SessionMessages {
     // boundaries in the replay. The buffer is chronological, so the index of
     // the last JSONL-matched record is a correct position anchor.
     const jsonlPos = jsonlPosOf(jsonl, historySessionId); // 'u:<uuid>' | 'm:<message.id>' → jsonl index — built once per transcript, moved by each append (B-299b A5)
+    const other = this._everyPlace ? null : otherPlacesOf(jsonl, jsonlPos, begin, lead && lead.entry);
+    this._again = jsonlPos.again.size > 0;
+    /** the record of the file a ring's message is: where that record is READ (its one place in this list, an answer's with its call), so what the ring alone holds stays
+     *  behind the turn it was said in: a turn's end between a call and its answer would end the call unanswered */
+    const passed = other ? (i) => other.has(jsonl[i]) : null;
+    const placeOf = (msg) => {
+      const hitU = msg.uuid == null ? undefined : this._everyPlace ? jsonlPos.idx('u:' + msg.uuid, true) : jsonlPos.placeFrom('u:' + msg.uuid, begin, passed);
+      if (hitU !== undefined || !msg.message?.id) return hitU;
+      return this._everyPlace ? jsonlPos.idx('m:' + msg.message.id) : jsonlPos.placeFrom('m:' + msg.message.id, begin, passed);
+    };
     const parsed = bufferRecordsOf(session, buffer, kept, (rec) => KC.resolveRecord(rec, kept, (m) => console.warn(`[kept] ${this._sessionId || 'a session'}: ${m}`)));
     // A ROTATED buffer can start with unmatched stdout-only records from mid-
     // history; anchor those just before the first matched record (not at the
     // very start) — much closer to their true position.
     let firstHit = -1;
     for (const msg of parsed) {
-      const hitU = msg.uuid != null ? jsonlPos.idx('u:' + msg.uuid, true) : undefined;
-      const hit = hitU !== undefined ? hitU : (msg.message?.id ? jsonlPos.idx('m:' + msg.message.id) : undefined);
+      const hit = placeOf(msg);
       if (hit !== undefined) { firstHit = hit; break; }
     }
     let anchor = firstHit >= 0 ? firstHit - 1 : jsonl.length - 1;
     const inserts = new Map(); // jsonl index (-1 = before all) → [records]
     let ahead = false;   // the ring holds a message from above the tail's first one it shares (_seamCut)
+    let unplaced = false;   // …or one the program said before a message the file holds: not in this tail, so written above it (a stretch may begin the tail), never «not written yet»
+    const above = !!(lead && lead.entry.spanStart > 0);   // …asked only where a part of the file lies above this tail
     let anyInsert = false;
     for (const msg of parsed) {
       if (msg.type === 'control_request' && msg.request?.tool_use_id) { this._pendingPerms[msg.request.tool_use_id] = msg; }
-      const hitU = msg.uuid != null ? jsonlPos.idx('u:' + msg.uuid, true) : undefined;
-      const hit = hitU !== undefined ? hitU : (msg.message?.id ? jsonlPos.idx('m:' + msg.message.id) : undefined);
-      if (hit !== undefined) { if (hit > anchor) anchor = hit; continue; } // in JSONL — advances the position cursor
+      const hit = placeOf(msg);
+      if (hit !== undefined) { if (hit > anchor) anchor = hit; if (unplaced) ahead = true; continue; } // in JSONL — advances the position cursor
       const isControl = msg.type === 'control_request' || msg.type === 'control_response' || msg.type === 'control_cancel_request';
       if (!isControl) {
         if (isSubagentMessage(msg)) { this._noteHelperResult(msg); continue; }
@@ -1829,7 +1894,7 @@ class SessionMessages {
           if (userAtOrAfter(jsonlPos, jsonl, msg.timestamp)) continue;   // B-299b A5 r2: the kept greatest user stamp
         }
       }
-      if (anchor < firstHit && (msg.type === 'user' || msg.type === 'assistant') && (msg.uuid || msg.message?.id)) ahead = true;
+      if ((msg.type === 'user' || msg.type === 'assistant') && (msg.uuid || msg.message?.id)) { if (anchor < firstHit) ahead = true; else if (above && inFileById(msg)) unplaced = true; }
       const list = inserts.get(anchor) || inserts.set(anchor, []).get(anchor);
       list.push(msg);
       anyInsert = true;
@@ -1844,10 +1909,36 @@ class SessionMessages {
       }
       this._all = all;
     }
-    _mergeMemo.set(jsonl, { buffer, kept, all: this._all, perms: { ...this._pendingPerms }, helperResults: this._helperResults, ahead });
+    _mergeMemo.set(jsonl, { buffer, kept, all: this._all, perms: { ...this._pendingPerms }, helperResults: this._helperResults, ahead, begin, every: this._everyPlace, other, again: this._again });
     this._display = this._all.filter(isDisplayMessage);
     this._drawHanded(session, historySessionId);
-    this._seamCut(jsonl, historySessionId);   // E1 (主开发 r7068): the resident starts at a run start, stamped
+    this._seamCut(jsonl, historySessionId, lead);   // E1 (主开发 r7068): the resident starts at a run start, stamped
+    this._readOnce(other);
+  }
+
+  /** WHERE THIS LIST BEGINS in the tail it was read from: { entry, cut } — the entry these records came from and the lead cut's answer (k = its first record
+   *  kept); null: no entry, or one of other records (nothing is cut, and no stamp is said) */
+  _leadOf(jsonl, historySessionId) {
+    const cached = historySessionId ? _jsonlCache.get(historySessionId) : null;   // the tail entry the rebuild converted: the cache's, else its handoff
+    const entry = this._takenEntry || cached || (historySessionId ? _handoffGet(historySessionId) : null);   // B-54e3 unit 7: or the entry this reader was handed
+    if (!entry || entry.messages !== jsonl || !Array.isArray(entry.starts) || !Number.isFinite(entry.spanStart)) return null;
+    return { entry, cut: entry.spanStart > 0 ? SEAM.leadCut(jsonl) : { k: 0, runCut: null, held: false } };   // r7092 (a): a tail from byte 0 skips nothing; r8097: THE ONE RULE (the unstamped ceiling keeps it on the file)
+  }
+
+  /** A RECORD IS READ ONCE (主开发 r16307; src/read-once.js): what this reader HANDS ON (`raw()`, the paged list and its search) leaves out the second places
+   *  of the tail's records; behind the lead cut, so a record that went to the page above and stands again below stays there. `_all` keeps them: a second
+   *  place is a place for the ring's messages and evidence for the status readers (a result only it carries still settles its call). `other` = those records, or null.
+   *  A list that passes none over is handed on as it is, but where it begins BETWEEN a stretch's two places: no record stands in it twice, and it holds what was said
+   *  above it behind what was written later; that it says too, where a compaction stands before the second place (read-once.js fromAbove). Of a loaded conversation's kept facts (thin) nothing is handed on */
+  _readOnce(other) {
+    this._handed = null;
+    if (this._takenEntry && this._takenEntry.thin === true) return;
+    const whole = !!this._residentStart && this._residentStart.byte === 0;
+    if (!other && (whole || this._everyPlace || !this._residentStart)) return;
+    const list = ONCE.listFacts(this._all, other || new Set(), { whole });
+    if (!other && !ONCE.factsOf(list).above) return;
+    this._handed = list;
+    this._display = this._handed.filter(isDisplayMessage);
   }
 
   /** E1 «THE SEAM TELLS THE TRUTH» (主开发 r7068 / r7081 / r7092): THE RESIDENT START, stamped from the VERY tail entry these
@@ -1859,13 +1950,10 @@ class SessionMessages {
    *  that waits for a person does: a message with a call no record answers is held (leadCut), and a permission, or a message not yet taken,
    *  is no record of the file. Shared arrays are never touched: `_all` / `_display` are filtered copies. `ahead` = the merge put messages of the output
    *  ring in front of the tail's: that list holds cards from above its stamp, so no line says where it begins (src/routes/sessions.js listFrom). */
-  _seamCut(jsonl, historySessionId) {
+  _seamCut(jsonl, historySessionId, lead = this._leadOf(jsonl, historySessionId)) {
     this._residentStart = null;
-    const cached = historySessionId ? _jsonlCache.get(historySessionId) : null;   // the tail entry the rebuild converted: the cache's, else its handoff
-    const entry = this._takenEntry || cached || (historySessionId ? _handoffGet(historySessionId) : null);   // B-54e3 unit 7: or the entry this reader was handed
-    if (!entry || entry.messages !== jsonl || !Array.isArray(entry.starts) || !Number.isFinite(entry.spanStart)) return;
-    const cut = entry.spanStart > 0 ? SEAM.leadCut(jsonl) : { k: 0, runCut: null, held: false };   // r7092 (a): a tail from byte 0 skips nothing; r8097: THE ONE RULE (the unstamped ceiling keeps it on the file)
-    const k = cut.k;
+    if (!lead) return;
+    const { entry, cut } = lead, k = cut.k;
     const byte = k && Number.isFinite(entry.starts[k]) ? entry.starts[k] : entry.spanStart;
     this._residentStart = { ino: entry.ino, dev: entry.dev, byte, skipped: k, runCut: cut.runCut, held: !!cut.held, ...((_mergeMemo.get(jsonl) || {}).ahead ? { ahead: true } : {}) };
     if (!k) return;
@@ -1915,11 +2003,11 @@ class SessionMessages {
   /** B-54e3 unit 7: A READER OF WHOLE RECORDS NEVER READS A CONVERSATION's KEPT FACTS — one that answered its status from them (rawAsync,
    *  below) forgets them here and parses the transcript. The status readers (chatStatus, activePendingPermissions, taskState) take what it holds */
   _whole() { this._letFactsGo(); this._ensureParsed(); }
-  _letFactsGo() { if (!this._thin) return; this._thin = false; this._all = null; this._display = null; this._residentStart = null; this._taskState = undefined; }
+  _letFactsGo() { if (!this._thin) return; this._thin = false; this._all = null; this._handed = null; this._display = null; this._residentStart = null; this._taskState = undefined; }
   tail(n = 50) { this._whole(); return this._display.slice(-n); }
   slice(offset, limit) { this._whole(); return this._display.slice(offset, offset + limit); }
   all() { this._whole(); return this._display; }
-  raw() { this._whole(); if (this._residentStart) _residentStarts.set(this._all, this._residentStart); return this._all; }   // E1: the stamp rides the array the rebuild converts
+  raw() { this._whole(); const list = this._handed || this._all; if (this._residentStart) _residentStarts.set(list, this._residentStart); return list; }   // E1: the stamp rides the array the rebuild converts
   /** the records reach back to the transcript's first byte (B-437e files tier: the rebuild says it to the normalizer) */
   get fromStart() { this._ensureParsed(); return this._fromStart === true; }
   /** B-80cb: THE DOOR every reader takes (readOffLoop, src/attach-read.js — as codex's reader has one): the transcript's tail parsed
@@ -1933,22 +2021,22 @@ class SessionMessages {
     // B-54e3 unit 7 (主开发 r15241): asked for a status alone (a re-attach's `today`, a service's `statusOnly`) of a conversation whose history
     // is loaded — its cards are its normalizer's — this reader reads the conversation's kept facts, never its tail again
     const standing = (today || statusOnly) && !this._ringOnly && !!this._session && this._session._historyLoaded === true;
-    if (this._all && (!this._thin || standing)) return this._all;
+    if (this._all && (!this._thin || standing)) return this._handed || this._all;
     this._letFactsGo();
     if (typeof wanted === 'function' && !wanted()) return null;
     const id = this._ringOnly ? null : getHistorySessionId(this._session);   // STAGE B: a ring-only reader warms no transcript
     if (id && standing) {
       const e = await standingAsync(id, this._session.cwd, { bulk: bulk === true });
-      if (this._all) return this._all;   // a second ask of this same reader, answered while this one waited
+      if (this._all) return this._handed || this._all;   // a second ask of this same reader, answered while this one waited
       if (typeof wanted === 'function' && !wanted()) return null;   // its caller left while it waited
       this._takenEntry = e; try { this._ensureParsed(); } finally { this._takenEntry = null; }   // nothing to take (null): the parse's own rules, in the turn its one warm ended — never a second warm
       this._thin = !!e && e.thin === true;
-      return this._all;
+      return this._handed || this._all;
     }
     if (id) { try { await warmSessionJsonlAsync(id, this._session.cwd, bulk === true ? { bulk: true } : today ? { today: true } : prefix ? { prefix, seen: seen === true } : null); } catch { } }   // E8 (b) root: the opener's prefix (and whether it is shown) rides the warm
     if (typeof wanted === 'function' && !wanted()) return null;
     this._whole();   // whole records: a status asked of this same reader while this one waited may have answered from the facts
-    return this._all;
+    return this._handed || this._all;
   }
   /** E8 (b), THE ROOT's LAW WHERE THE OPEN IS ANSWERED (主开发 r12347): was this reader's resident read under the small first load */
   firstLoadSmall() { this._ensureParsed(); return this._smallFirstLoad === true; }
@@ -1956,7 +2044,7 @@ class SessionMessages {
    *  records parsed anew from it: the open then answers as today's would. `mark` (主开发 r12356 (1)): only where a seed was ASKED and did
    *  not come — the file marked late for this life (src/adapters/codex.js noteFirstLoad: no forecast takes it back); an open that asked
    *  none is turned back with no mark. THE READER's MEMOS OF ITS RESIDENT, all of them (the class's fields set from its records):
-   *  _all, _display, _pendingPerms, _helperResults, _fromStart, notLoaded and its four facts, _residentStart, _smallFirstLoad — every
+   *  _all, _handed, _again, _display, _pendingPerms, _helperResults, _fromStart, notLoaded and its four facts, _residentStart, _smallFirstLoad — every
    *  one set again by _ensureParsed — and _taskState, cleared here; _wrapperMeta is the side file's, never the resident's. → true */
   async turnBack({ mark = false } = {}) {
     const hid = this._ringOnly ? null : getHistorySessionId(this._session);
@@ -1980,7 +2068,7 @@ class SessionMessages {
     }
     if (taken && !behind) { const held = !_jsonlCache.get(hid) && _handoffGet(hid) === taken; if (held) _handoffStats.served++; _jsonlCachePut(hid, taken); if (held && _jsonlCache.get(hid) === taken) _warmHandoff.delete(hid); }   // as the parse's hit admits it (r12651 c5: its served count too)
     if (behind) noteAwaiting(hid);
-    this._all = null; this._display = null; this._residentStart = null; this._smallFirstLoad = false; this._taskState = undefined;
+    this._all = null; this._handed = null; this._display = null; this._residentStart = null; this._smallFirstLoad = false; this._taskState = undefined;
     this._takenEntry = taken ? (behind ? { messages: taggedKeptOf(taken.messages, { readerCause: 'busy' }) } : taken) : null;
     try { this._ensureParsed(); } finally { this._takenEntry = null; }
     return true;
@@ -2017,33 +2105,41 @@ class SessionMessages {
     return matches;
   }
 
+  /** The indexes of the last `n` records, the last one first, A RECORD WRITTEN TWICE AT ITS FIRST LINE ALONE: what the output ring alone holds stands behind the
+   *  turn it was said in, and a stretch written again after it would push it out of a bound that counts lines. By the id alone: the kept facts hold no words */
+  _recent(n) {
+    const out = [], all = this._all, seen = new Set(), second = new Set();
+    if (this._again) all.forEach((m, i) => { if (m.uuid) { if (seen.has(m.uuid)) second.add(i); else seen.add(m.uuid); } });
+    for (let i = all.length - 1; i >= 0 && out.length < n; i--) if (!second.has(i)) out.push(i);
+    return out;
+  }
+
   chatStatus() {
     this._ensureParsed();
     const msgs = this._all;
-    let lastUsage = null, model = null, contextWindow = 0, slashCommands = null;
-    let assistantModel = null, iAsst = -1;
-    // Scan depth: the tail of _all can be dominated by hundreds of surviving
-    // buffer records (stdout-only system/hook events that never dedup against
-    // the JSONL) — a 200-record window missed every assistant usage record and
-    // the status bar lost its context% on refresh. 2000 covers the spam.
-    for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 2000); i--) {
+    let model = null, contextWindow = 0, slashCommands = null;
+    // THE NEWEST BY ITS OWN TIME where something was written again (主开发 r16307; src/read-once.js newestBy): a compaction writes older records behind the newest
+    // answer, and the last line's figure was theirs until the next answer. The two kinds are the kept facts' own (src/tail-facts.js), looked for in the
+    // whole list: a bound of records missed the reading behind hundreds of the output's own records, and would miss it behind a long stretch.
+    const newest = ONCE.newestBy(msgs, { usage: TAIL_FACTS.saysUsage, model: TAIL_FACTS.saysModel }, { again: this._again }), iAsst = newest.model;
+    const lastUsage = newest.usage < 0 ? null : msgs[newest.usage].message.usage, assistantModel = iAsst < 0 ? null : msgs[iAsst].message.model;
+    const servedId = this._again && iAsst >= 0 ? msgs[iAsst].uuid : null, iServed = servedId ? msgs.findIndex((m) => m.uuid === servedId) : iAsst;   // its first line: the one `recent` holds, in its own turn
+    // result/init records are stream-json stdout-only — they NEVER appear in
+    // the JSONL, so for stopped/resumed sessions (no buffer) the assistant
+    // record's message.model is the only model source available
+    const recent = this._recent(2000);
+    for (const i of recent) {
       const m = msgs[i];
-      // a `<synthetic>` rejection record carries all-zero usage (2.369.97): not a reading
-      if (!lastUsage && m.type === 'assistant' && m.message?.usage && m.message.model !== '<synthetic>'
-        && ((m.message.usage.input_tokens || 0) + (m.message.usage.cache_read_input_tokens || 0) + (m.message.usage.cache_creation_input_tokens || 0)) > 0) lastUsage = m.message.usage;
-      // result/init records are stream-json stdout-only — they NEVER appear in
-      // the JSONL, so for stopped/resumed sessions (no buffer) the assistant
-      // record's message.model is the only model source available
-      if (!assistantModel && m.type === 'assistant' && m.message?.model && !String(m.message.model).startsWith('<')) { assistantModel = m.message.model; iAsst = i; }
-      if (!model && m.type === 'result' && m.modelUsage) { model = Object.keys(m.modelUsage)[0]; contextWindow = Object.values(m.modelUsage)[0]?.contextWindow || 0; }
-      if (lastUsage && model && assistantModel) break;
+      if (model) break;
+      if (m.type === 'result' && m.modelUsage) { model = Object.keys(m.modelUsage)[0]; contextWindow = Object.values(m.modelUsage)[0]?.contextWindow || 0; }
     }
     if (!model) model = assistantModel;
     // THE NEWEST TURN'S ASKED MODEL, where its record states one (lane fable-52-cli-321 rounds 14–15): a turn the CLI fell back in
     // carries the fallback block {from, to} on the record that served — `from` is what that turn asked; a view of that history names
     // (and locks) it, never the fallback that served. A record that states no ask in that turn: master's `model`
     let lastAsked = null;
-    for (let j = iAsst; j >= 0 && j >= msgs.length - 2000; j--) {
+    for (const j of recent) {
+      if (j > iServed) continue;
       const r = msgs[j];
       if (r.type === 'result') break;   // the turn before the newest one
       if (r.type !== 'assistant' || !r.message) continue;
@@ -2087,7 +2183,7 @@ class SessionMessages {
     // the 2.1.257 zod schema) — this is the degradation branch, not a shape
     // we expect.
     let initFrame = null, initIdx = -1, pushedCommands = null, pushedIdx = -1, permissionMode = (this._session && this._session._permissionMode) || null;   // THE MODE: the hub's own copy, which every init and every confirmed press moves (and the program's own word that it left «plan», 主开发 r15159); a view with none: the NEWEST init's word — the first init says the mode the run was STARTED in
-    for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 2000); i--) {
+    for (const i of recent) {
       const m = msgs[i];
       if (!pushedCommands && m.type === 'system' && m.subtype === 'commands_changed') { pushedCommands = commandNames(m.commands); pushedIdx = i; }
       if (!initFrame && m.type === 'system' && m.subtype === 'init') { initFrame = initFrameFacts(m); initIdx = i; permissionMode = permissionMode || m.permissionMode || null; }
@@ -2276,7 +2372,7 @@ class SessionMessages {
     // in a persisted transcript — without this, taskState.tasks was EMPTY
     // after every restart and the status bar showed nothing.
     const launchUses = new Map(); // tool_use_id → { name, input }
-    for (const msg of this._all) {
+    for (const msg of ONCE.inOwnTime(this._all, { again: this._again })) {   // by their own times where something was written again, as the full scan's events: a record written again behind a compaction says nothing new
       if (msg.type === 'assistant' && Array.isArray(msg.message?.content)) {
         for (const b of msg.message.content) {
           if (b?.type === 'tool_use' && (b.name === 'Agent' || b.name === 'Workflow' || b.name === 'Bash')) launchUses.set(b.id, { name: b.name, input: b.input });

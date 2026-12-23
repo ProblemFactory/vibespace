@@ -178,6 +178,7 @@ const REKEY_HOLDERS = [
   row('mm', '_settling', 'cannot', 'a settle window ({until, hook})'),
   row('mm', '_queueVerbs', 'cannot', 'the queue\'s verb list'),
   row('mm', '_lastServedModel', 'cannot', 'a model name'),
+  row('mm', '_listFacts', 'cannot', 'while a list is converted: what it says of the places it passed over (src/read-once.js listFacts), by record — null outside a conversion'),
   row('mm', 'listeners', 'cannot', 'functions'),
   row('mm', 'recordTable', 'cannot', 'the record table\'s functions'),
   row('mm', '_refusalOf', 'cannot', 'the reader its harness\'s descriptor handed in (B-e243, src/normalizers.js createMessageManager): a function, no card id'),

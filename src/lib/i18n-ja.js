@@ -5129,6 +5129,7 @@ export default {
   "This message and everything after it are taken back — {n} turns. This cannot be undone, and the agent will no longer remember them.": "このメッセージとそれ以降をすべて取り消します — {n} ターン。この操作は元に戻せず、エージェントはもう覚えていません。",
   "The newest of your messages that is taken back: “{text}”": "取り消されるあなたのメッセージのうち最新のもの：「{text}」",
   "The newest of the agent's messages that is taken back: “{text}”": "取り消されるエージェントのメッセージのうち最新のもの：「{text}」",
+  "Some messages that stand above it here were written after it: they are taken back too.": "この上に表示されているメッセージの一部は、これより後に書かれたものです。それらも取り消されます。",
   "Only you can rewind a conversation, from its own window.": "会話を戻せるのは、あなたがその会話のウィンドウから操作したときだけです。",
   "Not connected — nothing was sent. Try again when the connection is back.": "接続がありません — 何も送信していません。接続が戻ってからもう一度お試しください。",
   "The window was closed — nothing was sent.": "ウィンドウが閉じられました — 何も送信していません。",

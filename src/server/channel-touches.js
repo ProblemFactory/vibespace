@@ -53,7 +53,7 @@ function create({ sessions = () => null, broadcast = () => {}, metaStore = () =>
     if (msgs) {
       for (let i = msgs.length - 1, k = 0; i >= 0 && k < 5000; i--, k++) {
         const m = msgs[i];
-        if (m && m.role === 'user' && !m.imageAttachment) { at = Math.max(at, Number(m.ts) || 0); break; }
+        if (m && m.role === 'user' && !m.imageAttachment) { at = Math.max(at, Number(m.ts) || 0); if (!m.saidAbove) break; }   // a part from above the list's begin stands behind what was said later (src/rewind-cut.js inSaidOrder)
       }
     }
     return at;

@@ -85,7 +85,9 @@ ok(verdictOf(/if \(msg\.originKind === 'auto-resume'\) \{[\s\S]{0,900}chat-msg-a
   ok(verdictOf(ops3.some((o) => o.op === 'meta' && o.subtype === 'usage' && o.data.cache_read_input_tokens === 90000)), 'POSITIVE CONTROL: a real record still emits its usage');
   const csb = read('src/lib/chat-status-bar.js');
   ok(verdictOf(/updateUsage\(usageData\) \{[\s\S]{0,700}if \(!total && !u\.totals\) return;/.test(csb)), 'status bar BELT: an all-zero reading keeps the last real one (the context% chip does not blank while a wall is waited out)');
-  ok(verdictOf(/m\.message\.model !== '<synthetic>'[\s\S]{0,300}lastUsage = m\.message\.usage/.test(read('src/session-store.js'))), 'chatStatus (the attach payload) skips the synthetic record too');
+  // the attach's status takes the newest record that says a usage (src/tail-facts.js saysUsage): a rejection's says none, whatever figures it carries
+  const { saysUsage } = require(path.join(REPO, 'src/tail-facts.js')), says = (model, n) => saysUsage({ type: 'assistant', message: { model, usage: { ...zero, input_tokens: n } } });
+  ok(!says('<synthetic>', 0) && !says('<synthetic>', 9) && !says('claude-opus-4-8', 0) && says('claude-opus-4-8', 9) && verdictOf(read('src/session-store.js').includes('usage: TAIL_FACTS.saysUsage')), 'chatStatus (the attach payload) skips the synthetic record too');
 }
 ok(verdictOf(['src/lib/i18n-zh.js', 'src/lib/i18n-ja.js'].every((f) => read(f).includes('"VibeSpace auto-resume — sent automatically after the usage limit cleared":') && read(f).includes('"not started":'))), 'zh/ja carry the new strings');
 

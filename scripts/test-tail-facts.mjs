@@ -261,8 +261,8 @@ try {
       ['the block that names the model asked', "      if (b.type === 'fallback') { out.push(W(b)); continue; }\n", ''],
       ['the text of an answer that launches or makes', '        if (ack) t.content = S(ack);\n        else if', '        if (ack) { /* left out */ }\n        else if'],
       ['the notice queued beside the turn', "    if (type === 'queue-operation') { const c = notificationOf(m.content); if (c) t.content = S(c); }\n", ''],
-      ['the last usage', '        if (i === keep.usage || i >= end) { if (g.usage) w.usage = W(g.usage); }\n', ''],
-      ['the model that served', '(i === keep.usage || i === keep.model || i >= end) && g.model !== undefined', 'false'],
+      ['the last usage', "        if (holds('usage', i)) { if (g.usage) w.usage = W(g.usage); }\n", ''],
+      ['the model that served', "(holds('usage', i) || holds('model', i)) && g.model !== undefined", 'false'],
       ['the task a stream record tells', "      if (m.tool_use_id) { t.tool_use_id = m.tool_use_id;", '      if (false) { t.tool_use_id = m.tool_use_id;'],
       ['the calls a message answers', "        w.content = typeof g.content === 'string' ? S(notificationOf(g.content)) : Array.isArray(g.content) ? answersOf(g.content) : g.content == null ? g.content : NONE;", "        w.content = typeof g.content === 'string' ? S(notificationOf(g.content)) : g.content == null ? g.content : NONE;"],
       ['the newest finished record beside a half line', 'const n = records.length, end = partial ? n - 1 : n;', 'const n = records.length, end = n;'],
@@ -278,7 +278,7 @@ try {
       ['a workflow\'s name in its own script', "return { name: flat(cut(String(workflowNameFromAck(p, '') || ''), ACK_MAX)) };", "return { name: '' };"],
       ['a new step\'s words', "name === 'TaskCreate' ? ['subject', 'activeForm'] :", "name === 'TaskCreate' ? [] :"],
       ['a step\'s move', "['taskId', 'status', 'subject', 'activeForm']", "['taskId']"],
-      ['the newest list of steps', 'i === keep.todos || i >= end', 'false'],
+      ['the newest list of steps', "(hasTodos(b) && holds('todos', i))", 'false'],
       ['the order of an answer\'s lines', 'parts.sort((a, b) => a.at - b.at).map', 'parts.map'],
       ['the notice a queued command carries', '      if (p) a.prompt = S(p);\n', ''],
       ['the notice a person\'s record carries', "w.content = typeof g.content === 'string' ? S(notificationOf(g.content)) :", "w.content = typeof g.content === 'string' ? '' :"],
@@ -436,7 +436,8 @@ try {
     const thin = await sm.rawAsync({ statusOnly: true }), status = J(sm.chatStatus()), thinUser = thin.some((m) => m && m.message && J(m.message).includes(PAD.slice(0, 40)));
     const none = tails();
     const whole = await sm.rawAsync(), text = whole.some((m) => m && m.message && J(m.message).includes(PAD.slice(0, 40)));
-    ok(!thinUser && none === 0 && text && whole.length === thin.length && J(sm.chatStatus()) === status && sm.search('first question').length === 1, 'one reader asked for a status, then for the records: the records are whole ones, read from the file, the status the same');
+    const twiceIn = (list) => { const ids = list.map((m) => m && m.uuid).filter(Boolean); return ids.length - new Set(ids).size; }, wroteAgain = twiceIn(thin), left = twiceIn(whole);   // what a resume wrote again: the facts keep both places, the records handed on hold each once (src/read-once.js)
+    ok(!thinUser && none === 0 && text && wroteAgain === 4 && whole.length === thin.length - wroteAgain && left === 0 && J(sm.chatStatus()) === status && sm.search('first question').length === 1, 'one reader asked for a status, then for the records: the records are whole ones, read from the file, each once, the status the same', { none, thin: thin.length, whole: whole.length, wroteAgain, left });
     const readerOf = () => new SS.SessionMessages(A.sessions.get(a), a, { buffersDir: BUF, permissionModes: [] });
     const wentAgain = await SS.letTailGo(a), sm2 = readerOf(), first2 = J(await sm2.rawAsync({ statusOnly: true }));
     ok(wentAgain && !first2.includes(PAD.slice(0, 40)) && J(sm2.raw()).includes(PAD.slice(0, 40)) && sm2.tail(1).length === 1, '…and one that asks them with no word before (raw, tail) parses the file too, never the facts');

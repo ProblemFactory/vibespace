@@ -22,6 +22,7 @@ const { createMessageManager } = require('./normalizers');
 const { PEER_RECORDED, MessageManager } = require('./message-manager');
 const SP = require('./sent-provenance.js');
 const SEAM = require('./history-seam.js');
+const { isSummary } = require('./rewind-cut.js');   // a cut leaves a compaction's summary standing (主开发 r16544): a row holds no words, so it says so
 const { rewoundByRecord } = require('./rewind-ops.js');   // E4 stage 2b: a row's far mark is drawn only on the card whose own id the record names
 
 /** THE CONVERSION's INPUTS (the plan check's finds 17 / 29): the conversation's SENT ROWS (VibeSpace's own record, B-9a2e — they class
@@ -89,12 +90,12 @@ const LET_GO_MAP = Object.freeze({ get: () => undefined, has: () => false, set()
 
 // ── THE LEDGER (v) (主开发 r8154; the plan check's find 33): the pass keeps a WINDOW of full cards (the last WINDOW placed, and every
 // card a carried field names); an older card becomes a ROW — what the converter's old-card readers in a transcript read (the rewind cut:
-// order, role, uuid, rewound, batchOf, the notice and prompt marks; the repeated tool_use: its id), ~31 bytes a row in typed columns.
+// order, role, uuid, rewound, batchOf, the notice, prompt and summary marks; the repeated tool_use: its id), ~31 bytes a row in typed columns.
 // The converter reads rows only through its ledger hook (message-manager.js `_cutCards` / `_cardById`, the tool_use's `hasId`), present
 // only under a pass. A row's rewound mark carries the LINE of the cut that set it, so a view at a checkpoint's line reads it «as of».
 const WINDOW = 64;   // never below the converter's tail readers: the 12-card look (a queued command's dedupe); the trim keeps WINDOW, the list grows to 2×WINDOW
 const ROLE_CODE = { user: 1, assistant: 2, tool: 3, system: 4 }, ROLE_NAME = [undefined, 'user', 'assistant', 'tool', 'system'];
-const F_NOTICE_REWIND = 1, F_NOTICE = 2, F_ORIGIN = 4, F_SYNTH = 8, F_MIDTURN = 16, F_BATCH = 32, F_UUID = 64;
+const F_NOTICE_REWIND = 1, F_NOTICE = 2, F_ORIGIN = 4, F_SYNTH = 8, F_MIDTURN = 16, F_BATCH = 32, F_UUID = 64, F_SUMMARY = 128;   // the LAST bit of `flags`, a byte a row: one more needs a wider column, or it is lost without a word
 const RW_CODE = { rollback: 1, superseded: 2 }, RW_NAME = [undefined, 'rollback', 'superseded'];
 const h64 = (k) => [fnv(k, 0x811c9dc5), (fnv(k, 0x9e3779b1) | 1) >>> 0];   // a uuid's own hash (never the tests' narrow one)
 class Ledger {
@@ -112,7 +113,7 @@ class Ledger {
     this.ord[i] = m.__ord >>> 0; this.line[i] = at; this.role[i] = ROLE_CODE[m.role] || 0;
     let f = 0;
     if (m.noticeKind === 'rewound') f |= F_NOTICE_REWIND; else if (m.noticeKind) f |= F_NOTICE;
-    if (m.originKind) f |= F_ORIGIN; if (m.synthetic) f |= F_SYNTH; if (m.midTurn) f |= F_MIDTURN;
+    if (m.originKind) f |= F_ORIGIN; if (m.synthetic) f |= F_SYNTH; if (m.midTurn) f |= F_MIDTURN; if (isSummary(m)) f |= F_SUMMARY;
     if (m.batchOf) { f |= F_BATCH; [this.bH[i], this.bL[i]] = h64(String(m.batchOf)); }
     if (typeof m.uuid === 'string' && m.uuid) { f |= F_UUID; [this.uH[i], this.uL[i]] = h64(m.uuid); }
     this.flags[i] = f; this.rw[i] = RW_CODE[m.rewound] || 0; this.rwAt[i] = m.rewound ? -1 : 0x7fffffff;
@@ -140,7 +141,7 @@ function ledgerView(ledger, L, liveLine, marks = null) {
         const rw = rwOf(i); if (rw) r.rewound = rw;
         if (f & F_BATCH) r.batchOf = tH && ledger.bH[i] === tH[0] && ledger.bL[i] === tH[1] ? t : '#batch';
         if (f & F_NOTICE_REWIND) r.noticeKind = 'rewound'; else if (f & F_NOTICE) r.noticeKind = '#notice';
-        if (f & F_ORIGIN) r.originKind = '#origin'; if (f & F_SYNTH) r.synthetic = true; if (f & F_MIDTURN) r.midTurn = true;
+        if (f & F_ORIGIN) r.originKind = '#origin'; if (f & F_SYNTH) r.synthetic = true; if (f & F_MIDTURN) r.midTurn = true; if (f & F_SUMMARY) r.summary = true;
         rows.push(r); lastById.set(r.id, r);
       }
       // the merge in MINT ORDER — rows are added when they LEAVE the window (a named card leaves late), so they are sorted first; a card

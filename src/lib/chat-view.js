@@ -35,7 +35,7 @@ import { valueWord } from './value-words.js'; // lane ui-language: the message d
 import { SignInCard } from './signin-card.js'; // lane door-signin-card: the humane sign-in card (chat / tour / Manage agents)
 import { waitingTurnOf, signinWallOf } from '../signin-model.js'; // PURE (lane door-signin-fixes): the turn waiting at the wall; which wall a death gets
 import { isAgentMemoryPath, effortDisplay, getBackendMeta, backendFeatureCaps, noteMemoryPaths, initHealthIssues, initFrameOf, notificationDeliveryFor, billingRow, viewIdFor, legacyIdFor, BACKEND_META } from './agent-meta.js';
-import { rewindPointOf, newestSeenOf, rewindPlanOf, rewindAnswerOf, REWIND_LIFE_MS, POINT_FIELDS, REWIND_REQUEST_PREFIX, textOf } from '../rewind-door.js'; // PURE (B-437e): the rewind door's static half + its plan (the confirm's count)
+import { rewindPointOf, newestSeenOf, inSaidOrder, isSummary, rewindPlanOf, rewindAnswerOf, REWIND_LIFE_MS, POINT_FIELDS, REWIND_REQUEST_PREFIX, textOf } from '../rewind-door.js'; // PURE (B-437e): the rewind door's static half + its plan (the confirm's count)
 import { registerCommand, registerKeybinding, runCommand, hasCommand } from './contributions.js';
 // The verb list a wrapper that publishes a queue WITHOUT naming verbs serves —
 // the SAME array the server maps a verb-less sidecar onto (src/server/
@@ -2815,13 +2815,15 @@ class ChatView {
     return l && l.clientHeight > 0 ? this._atLiveTail(l.scrollTop, l.scrollHeight, l.clientHeight) : !!this._pinned && !this._awayFromEnd();
   }
   /** The confirm's text: `body`, and to a reader who is not at the end of the conversation the newest message that goes, by the hub's plan (`newest`): this
-   *  window may not hold it, and a number of turns alone says nothing of what stands below */
+   *  window may not hold it, and a number of turns alone says nothing of what stands below. To one at the end too where the end does not show it (`behind`: src/rewind-door.js
+   *  newestGoingOf); and where later messages stand above the pressed one (`above`), that */
   _confirmText(body, said) {
     const last = said.newest, text = last && typeof last.text === 'string' ? last.text : '';
-    if (!text || this._seesTheEnd()) return body;
-    return [body, last.yours ? t('The newest of your messages that is taken back: “{text}”', { text }) : t('The newest of the agent\'s messages that is taken back: “{text}”', { text })];
+    const lines = said.above === true ? [t('Some messages that stand above it here were written after it: they are taken back too.')] : [];
+    if (text && (last.behind === true || !this._seesTheEnd())) lines.push(last.yours ? t('The newest of your messages that is taken back: “{text}”', { text }) : t('The newest of the agent\'s messages that is taken back: “{text}”', { text }));
+    return lines.length ? [body, ...lines] : body;
   }
-  /** The confirm, worded from the SERVER's plan `said` ({turns, files, newest}), then the press itself. */
+  /** The confirm, worded from the SERVER's plan `said` ({turns, files, newest, above}), then the press itself. */
   _confirmRewind(msg, plan, said, files = null) {
     this._behindSaid = false;   // the hub took this page for one that has shown the end
     if (files && this._confirmRewindFiles(msg, plan, said, files)) return;   // B-437e U3: the files confirm when the server drew a files choice
@@ -2974,16 +2976,21 @@ class ChatView {
 
   /** THIS TAB's PRESS IS STILL OUT, or ended in no yes, AND THE HISTORY JUST LOADED HOLDS ITS MESSAGE STRUCK (B-437e unit 3b): the hub started again, or
    *  this page was loaded again or out of touch, between the press and its answer, and no op says it any more. It is settled as a late one is; a
-   *  cut that began at an earlier message is somebody else's, and so is one that may have. What stood struck before the last «rewound» notice above it is another cut's */
+   *  cut that began at an earlier message is somebody else's, and so is one that may have. What stood struck before the last «rewound» notice above it is another cut's.
+   *  «Earlier» = said earlier (inSaidOrder): a message from above the list's begin is drawn behind what its cut took with it.
+   *  The slab may begin below the place where the cut did. So the first card HERE that such a cut would have struck is asked: for a message from above the
+   *  slab's own first (another of them, or no older one is missing); for any other the first that is neither from above nor a summary, which stand inside a cut */
   _settleStruck() {
     const last = this._releaseStruck();
     if (last) this._rewindLate = { ...last, until: Date.now() + REWIND_LIFE_MS };
-    const i = this._rewindLate ? this._messages.findIndex((m) => m && m.id === this._rewindLate.msgId && m.rewound) : -1;
+    const said = inSaidOrder(this._messages), i = this._rewindLate ? said.findIndex((m) => m && m.id === this._rewindLate.msgId && m.rewound) : -1;
     if (i < 0) return;
     let from = i;
-    while (from > 0 && this._messages[from - 1]?.noticeKind !== 'rewound') from--;
-    if (from === 0 && this._windowStart > 0 && this._messages[0].rewound) { this._rewindLate = null; return; }   // struck from the slab's first card on: where that cut began is not known here
-    this._settleLateRewind({ ids: this._messages.slice(from, i + 1).filter((m) => m && m.rewound).map((m) => m.id) });
+    while (from > 0 && said[from - 1]?.noticeKind !== 'rewound') from--;
+    const struck = said.slice(from, i + 1).filter((m) => m && m.rewound);
+    const first = said[i].saidAbove ? this._messages[0] : this._messages.find((m) => m && !m.saidAbove && !isSummary(m));
+    if (this._windowStart > 0 && struck.includes(first)) { this._rewindLate = null; return; }   // struck from there on: where that cut began is not known here
+    this._settleLateRewind({ ids: struck.map((m) => m.id) });
   }
 
   /** A send refused while a rewind is out (B-437e): what happened to the words and the door (the answer, at most `left` s — then

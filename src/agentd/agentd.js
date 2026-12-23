@@ -298,7 +298,7 @@ function getTranscriptService() {
     activeSessions: new Map(),
     createSessionMessages: (sess) => (sess?.backend === 'codex'
       ? new CodexSessionMessages(sess, undefined, {})
-      : new SessionMessages(sess, undefined, {})),
+      : new SessionMessages(sess, undefined, { everyPlace: true })),   // a record's second place is shown, as before: the hub's copy of this file shows it, and one window is one list (src/session-store.js _everyPlace)
     hosts: null, // the daemon IS the machine — nothing remoter to refresh
   });
   return _transcriptSvc;

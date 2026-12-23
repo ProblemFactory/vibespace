@@ -110,7 +110,7 @@ function goalFenceOf(session, action, now = Date.now()) {
 function rewindOffOf(session) { const n = session && session._normalizer; return n && typeof n.rewindOff === 'function' ? n.rewindOff() : null; }
 
 /** One press — or its DRY RUN (`dryRun`: the plan's words for the confirm, nothing written). Returns the frame for the
- *  page that pressed: `{ ok: true, requestId?, dryRun?, taken, turns, files, newest? }` (newest: the dry run's), or `{ ok: false, reason, cls }`. Writes
+ *  page that pressed: `{ ok: true, requestId?, dryRun?, taken, turns, files, newest?, above? }` (newest, above: the dry run's), or `{ ok: false, reason, cls }`. Writes
  *  nothing on a refusal or a dry run. `by` = who asks (only the person: {kind:'human'}). */
 function requestRewind({ session, msgId, lastSeenUuid, shownTo = null, by, dryRun = false, expectTaken = null, expectTurns = null, roadOf = rewindRoad, now = Date.now(), reqId = null }) {
   const no = (reason) => ({ ok: false, reason, cls: REWIND_REFUSALS[reason] || 'cannot' });
@@ -138,7 +138,7 @@ function requestRewind({ session, msgId, lastSeenUuid, shownTo = null, by, dryRu
   if (!road) return no('not-offered');
   // what the page says BEFORE the press comes from THIS plan (the dry run writes nothing)
   const said = { taken: plan.count, turns: plan.turns, files: plan.files };
-  if (dryRun) return { ok: true, dryRun: true, ...said, newest: newestGoingOf(messages, plan.ids, plan.targetMsgId, personWords, quoted) };   // the page that asks may not hold it
+  if (dryRun) return { ok: true, dryRun: true, ...said, newest: newestGoingOf(messages, plan.ids, plan.targetMsgId, personWords, quoted), ...(plan.above ? { above: true } : {}) };   // the page that asks may not hold it
   // the press carries the numbers its confirm said: a conversation that changed between the two is refused, never cut. The turns beside the cards: a
   // turn may have drawn none, and theirs is the number the person read
   if ((Number.isFinite(expectTaken) && expectTaken !== plan.count) || (Number.isFinite(expectTurns) && expectTurns !== plan.turns)) return no('changed-since');

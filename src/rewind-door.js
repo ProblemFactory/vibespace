@@ -27,13 +27,13 @@
 // PURE: imports only src/rewind-cut.js (PURE → PURE: the person rule, the cut and the request prefix — the part the
 // normalizer, and so the device agent, carries); touches no I/O.
 
-const { REWIND_REQUEST_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, cutOf } = require('./rewind-cut.js');
+const { REWIND_REQUEST_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, inSaidOrder, isSummary, wasRead, lastSeenIdOf, newestShown, cutOf } = require('./rewind-cut.js');
 
 // Our refusal reasons, each with its CLASS — the page words a class (busy: after the turn; resume: start the
 // conversation first; cannot: this point cannot be taken back; moved: the conversation changed under the press).
 const REWIND_REFUSALS = Object.freeze({
   'not-offered': 'cannot',     // the harness row has no conversation rewind
-  'not-a-point': 'cannot',     // not one of the person's own turn-starting messages (a notice, an agent card, a mid-turn steer)
+  'not-a-point': 'cannot',     // not one of the person's own turn-starting messages (a notice, an agent card, a mid-turn steer, a compaction's summary)
   'already-rewound': 'cannot', // it was taken back already
   'no-target-id': 'cannot',    // the harness does not know this message by an id we hold (no uuid / no turn id yet)
   'target-not-found': 'moved', // the page's message is not in the conversation the server holds
@@ -91,6 +91,10 @@ function targetIdOf(checkpoints, msg) {
   return null;
 }
 
+/** A message one may rewind to: one of the person's own, never a compaction's summary: the program takes that one too, and holds nothing at all behind it
+ *  (measured: rewind-cut.js isSummary), while the page would strike the summary and what stands behind it alone (主开发 r16607) */
+const isPoint = (msg) => isPersonPrompt(msg) && !isSummary(msg);
+
 /** THE VERDICT — the first reason that holds, in this order (what the person can do nothing about first, then what
  *  they can: resume, wait). `state` = { live, turnRunning, queued, compacting } as the server (or the page's mirror)
  *  knows them. */
@@ -98,7 +102,7 @@ function rewindVerdict(checkpoints, msg, state = {}) {
   const no = (reason) => ({ ok: false, reason, cls: REWIND_REFUSALS[reason] });
   if (!hasDoor(checkpoints)) return no('not-offered');
   if (msg && msg.rewound) return no('already-rewound');
-  if (!isPersonPrompt(msg)) return no('not-a-point');
+  if (!isPoint(msg)) return no('not-a-point');
   if (!targetIdOf(checkpoints, msg)) return no('no-target-id');
   if (!state.live) return no('stopped');
   if (state.turnRunning) return no('turn-running');
@@ -107,63 +111,61 @@ function rewindVerdict(checkpoints, msg, state = {}) {
   return { ok: true, reason: null, cls: null };
 }
 
-/** The message fields a rewind POINT is judged on (isPersonPrompt + targetIdOf): an edit to any of them re-asks the
+/** The message fields a rewind POINT is judged on (isPoint + targetIdOf): an edit to any of them re-asks the
  *  page's button (test-checkpoints holds the list to the two readers). */
-const POINT_FIELDS = Object.freeze(['role', 'id', 'uuid', 'turnId', 'batchOf', 'noticeKind', 'rewound', 'originKind', 'synthetic', 'afloat', 'midTurn', 'startsTurn']);
+const POINT_FIELDS = Object.freeze(['role', 'id', 'uuid', 'turnId', 'batchOf', 'noticeKind', 'rewound', 'originKind', 'synthetic', 'afloat', 'midTurn', 'startsTurn', 'typed', 'summary']);
 
 /** Does the page draw the door on this message? The verdict's STATIC half: the harness has the door and the message is
  *  a point the harness knows — a button that is drawn may still be refused (stopped / busy), and says why. */
 function rewindPointOf(checkpoints, msg) {
-  return hasDoor(checkpoints) && isPersonPrompt(msg) && !!targetIdOf(checkpoints, msg);
+  return hasDoor(checkpoints) && isPoint(msg) && !!targetIdOf(checkpoints, msg);
 }
 
 const seenBy = (checkpoints) => (checkpoints.granularity === 'message' ? 'uuid' : 'id');
-function newestSeenAt(checkpoints, list) {
+/** where the last of the person's messages stands in the list AS IT IS DRAWN (-1: none), one from above the list's begin with them: a page has shown what
+ *  stands up to a card, whenever it was said */
+function newestSeenAt(checkpoints, drawn) {
   const by = seenBy(checkpoints);
-  for (let i = list.length - 1; i >= 0; i--) {
-    const m = list[i];
-    if (m && m.role === 'user' && !m.rewound && !m.afloat && m.queueState !== 'removed' && m.queueState !== 'stopped' && typeof m[by] === 'string' && m[by]) return i;
-  }
+  for (let i = drawn.length - 1; i >= 0; i--) if (wasRead(drawn[i], by) && !isSummary(drawn[i])) return i;
   return -1;
 }
 /** The newest of the person's messages in a list (null: none), as a press names it: by its uuid ('message' granularity; see the header), or by our own
- *  id of it ('turn': a newest one may have no turn of its own yet). */
-function newestSeenOf(checkpoints, messages) {
-  const list = Array.isArray(messages) ? messages : [], at = newestSeenAt(checkpoints, list);
-  return at < 0 ? null : list[at][seenBy(checkpoints)];
-}
+ *  id of it ('turn': a newest one may have no turn of its own yet). The one SAID last, never the summary (rewind-cut.js lastSeenIdOf). */
+function newestSeenOf(checkpoints, messages) { return lastSeenIdOf(Array.isArray(messages) ? messages : [], seenBy(checkpoints)); }
 
-/** THE NEWEST MESSAGE THAT GOES, in one short line: the confirm names it to a reader who is not at the end of the conversation. The last of `ids` that
+/** THE NEWEST MESSAGE THAT GOES, in one short line: the confirm names it to a reader who is not at the end of the conversation. The one of `ids` said last (inSaidOrder) that
  *  is the person's own message or has words of the agent's; the pressed one is not told again. `personWords(m)` is the caller's reading of a user row: its
  *  words, or null for one that no person wrote (another sender's, a notice, a stop's mark). null: nothing else goes, or the newest of them is the
  *  person's and has no words (a picture alone): an older one is never called the newest. `shown(text)` is the caller's way to spell what is
- *  not drawn as what it does, before the line is cut */
+ *  not drawn as what it does, before the line is cut. `behind: true` = cards said before it are drawn below it (inSaidOrder), so the end of the list does not show it: a reader who is
+ *  at the end is told of it too */
 const NEWEST_CHARS = 120;
 function newestGoingOf(messages, ids, targetMsgId, personWords, shown = String) {
-  const list = Array.isArray(messages) ? messages : [], goes = new Set(ids);
+  const drawn = Array.isArray(messages) ? messages : [], list = inSaidOrder(drawn), goes = new Set(ids);
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i];
     if (!m || m.id === targetMsgId || !goes.has(m.id)) continue;
     const yours = m.role === 'user', words = yours ? personWords(m) : m.role === 'assistant' ? textOf(m) : null;
     if (words === null) continue;
     const all = [...shown(words.slice(0, 16 * NEWEST_CHARS).replace(/\s+/g, ' ').trim())];
-    if (all.length) return { yours, text: all.length > NEWEST_CHARS ? all.slice(0, NEWEST_CHARS - 1).join('') + '…' : all.join('') };
+    if (all.length) return { yours, text: all.length > NEWEST_CHARS ? all.slice(0, NEWEST_CHARS - 1).join('') + '…' : all.join(''), ...(list !== drawn && drawn.slice(drawn.indexOf(m) + 1).some((x) => x && x.saidAbove === true) ? { behind: true } : {}) };
     if (yours) return null;
   }
   return null;
 }
 
-/** THE PLAN — what the press takes back, over the conversation's message array as the server holds it.
+/** THE PLAN — what the press takes back, over the conversation's message array as the server holds it, in the order things were said (inSaidOrder).
  *  ids = every live (not yet rewound) message from the target on: the target itself and all after it (the cut is
- *  BEFORE the target — its words go back to the composer). prompts = how many of the person's messages go (the
- *  confirm says it). lastSeenUuid = the newest person's message, by its uuid ('message' granularity; see the header) or by
- *  our own id of it ('turn': the harness asks for none, the page and the server compare it between themselves).
+ *  BEFORE the target — its words go back to the composer), but a compaction's summary: the program keeps it (rewind-cut.js isSummary). prompts = how many of
+ *  the person's messages go (the confirm says it). lastSeenUuid = the newest person's message in the same order, by its uuid ('message' granularity; see the
+ *  header, and rewind-cut.js lastSeenIdOf) or by our own id of it ('turn': the harness asks for none, the page and the server compare it between themselves).
  *  A harness that goes back by TURN knows by itself which cards go and how many turns (`state.takenFrom`: a turn → { ids, turns }): a
  *  card's own turn decides there, never its place (src/codex-message-manager.js).
+ *  above = some that go were said after the target and are drawn above it (a target from above the list's begin): «everything after it» does not say them.
  *  `state` goes to the verdict UNCHANGED — a caller that states no `live` is refused `stopped` (fail closed: the plan
  *  never says yes where the verdict says no). */
 function rewindPlanOf(checkpoints, messages, targetId, state = {}) {
-  const list = Array.isArray(messages) ? messages : [];
+  const drawn = Array.isArray(messages) ? messages : [], list = inSaidOrder(drawn);
   const at = list.findIndex((m) => m && m.id === targetId);
   const target = at >= 0 ? list[at] : null;
   if (!target) return { ok: false, reason: 'target-not-found', cls: REWIND_REFUSALS['target-not-found'] };
@@ -174,18 +176,19 @@ function rewindPlanOf(checkpoints, messages, targetId, state = {}) {
   let prompts = 0, turns = 0;
   for (let i = goes ? 0 : at; i < list.length; i++) {
     const m = list[i];
-    if (!m || m.rewound || m.noticeKind === 'rewound' || (goes && !goes.has(m.id))) continue;
+    if (!m || m.rewound || m.noticeKind === 'rewound' || (goes ? !goes.has(m.id) : isSummary(m))) continue;
     ids.push(m.id);
     if (isPersonPrompt(m)) prompts++;
     // EVERY turn that goes — the person's, and the ones somebody else opened (a task notification, a peer's message,
     // the auto-resume continue): the confirm says how many turns the agent forgets
     if (startsATurn(m)) turns++;
   }
-  const lastSeenUuid = newestSeenOf(checkpoints, list);
-  // the PAGE names the newest message IT shows; the server's newer one means the press would cut what it never drew. From an older part of the
-  // conversation it names the newest CARD it has shown as well (`pageShownTo`, our own id of it): none of theirs may stand past that one
-  const shownTo = state.pageShownTo ? list.findIndex((m) => m && m.id === state.pageShownTo) : -1;
-  if (state.pageLastSeenUuid !== undefined && state.pageLastSeenUuid !== lastSeenUuid && !(shownTo >= 0 && newestSeenAt(checkpoints, list) <= shownTo)) return { ok: false, reason: 'page-behind', cls: REWIND_REFUSALS['page-behind'] };
+  const lastSeenUuid = newestSeenOf(checkpoints, drawn), named = state.pageLastSeenUuid;
+  // the PAGE names the newest message IT shows; the server's newer one means the press would cut what it never drew. The program is told the server's. A page
+  // that draws the list's end may name what stands behind that one (rewind-cut.js newestShown). From an older part of the conversation it names the newest
+  // CARD it has shown as well (`pageShownTo`, our own id of it): none of theirs may stand past that one, in the list as it is drawn
+  const shownTo = state.pageShownTo ? drawn.findIndex((m) => m && m.id === state.pageShownTo) : -1;
+  if (named !== undefined && named !== lastSeenUuid && !newestShown(drawn, seenBy(checkpoints)).has(named) && !(shownTo >= 0 && newestSeenAt(checkpoints, drawn) <= shownTo)) return { ok: false, reason: 'page-behind', cls: REWIND_REFUSALS['page-behind'] };
   return {
     ok: true, reason: null, cls: null,
     granularity: checkpoints.granularity,
@@ -196,6 +199,7 @@ function rewindPlanOf(checkpoints, messages, targetId, state = {}) {
     turns: own ? own.turns : turns,       // what the confirm says goes: every turn from the target on (any opener)
     files: checkpoints.files === true,    // the row's files fact: tier one never rolls files back, and the confirm says so
     prefillText: textOf(target),
+    ...(target.saidAbove === true && drawn.slice(0, drawn.indexOf(target)).some((m) => m && ids.includes(m.id)) ? { above: true } : {}),
   };
 }
 
@@ -242,4 +246,4 @@ function rewindAnswerOf(granularity, reply) {
   return { ok: false, reason: 'not-offered', cls: 'cannot', retry: false, text: null, prefillText: null };
 }
 
-module.exports = { newestGoingOf, REWIND_REFUSALS, DOOR_REASONS, CLAUDE_REWIND_REASONS, ANSWER_CLASSES, GRANULARITIES, REWIND_REQUEST_PREFIX, REWIND_LIFE_MS, POINT_FIELDS, targetIdOf, isPersonPrompt, rewindVerdict, rewindPointOf, newestSeenOf, rewindPlanOf, rewindAnswerOf, cutOf, textOf };
+module.exports = { newestGoingOf, REWIND_REFUSALS, DOOR_REASONS, CLAUDE_REWIND_REASONS, ANSWER_CLASSES, GRANULARITIES, REWIND_REQUEST_PREFIX, REWIND_LIFE_MS, POINT_FIELDS, targetIdOf, isPersonPrompt, rewindVerdict, rewindPointOf, newestSeenOf, inSaidOrder, isSummary, rewindPlanOf, rewindAnswerOf, cutOf, textOf };

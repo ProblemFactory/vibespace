@@ -22,6 +22,7 @@ const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the 
 const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a channel notice's conversation — `peerChannel`
 const { groupOf: groupCardOf, readReport, cardOfReport } = require('./group-card.js'); // PURE (lane group-report-card): a group message's card facts — `peerGroup`
 const { MessageWindow } = require('./message-window.js'); // the ordered card list + its window arithmetic (dc-twins M10)
+const { factsOf } = require('./read-once.js'); // PURE (主开发 r16307): what a list that passes a record's second place over says of itself
 const { COST_START, costFold, costKey, costShown, validCost } = require('./cost-segments.js'); // PURE (2.369.402): THE ONE fold of the CLI's running totals — the restore's too
 const { staleFromDenyMessage } = require('./browser-stale.js'); // PURE (lane J r2): a deny naming browser_paused = the takeover's stale answer
 const { unknownFields: shapeUnknownFields, carrierOf: shapeCarrierOf, unknownFieldsSample, SCHEMA_CLI_VERSIONS } = require('./record-shape.js'); // §3 schema drift (2026-09-21); B-f1a2: the record table
@@ -929,6 +930,7 @@ class MessageManager extends MessageWindow {
   convertHistory(claudeMessages) {
     const wasLive = this._live;
     this._live = false; // lane midturn-order: a history conversion says no op (a move included); r2 m8: the PRIOR value comes back
+    this._listFacts = factsOf(claudeMessages);
     for (const msg of claudeMessages) {
       // Per-record isolation: a single malformed/crashing record must skip,
       // not amputate everything after it (a ReferenceError here once truncated
@@ -936,7 +938,8 @@ class MessageManager extends MessageWindow {
       try { this._processMessage(msg, false); }
       catch (e) { console.error('[normalizer] record skipped during history rebuild:', e.message); }
     }
-    this._live = wasLive;
+    this._pastTheLast();
+    this._live = wasLive; this._listFacts = null;
     this._finishHistory();   // E4 (主开发 r8146 / r8154 (2)): ONE END for both conversions (below)
     return this.messages;
   }
@@ -1046,6 +1049,15 @@ class MessageManager extends MessageWindow {
     this._emit({ op: 'meta', subtype: 'todos', data: todos });
   }
 
+  /** A RECORD IS READ ONCE (主开发 r16307): WHAT WAS PASSED OVER HERE (src/read-once.js listFacts) STILL STOOD IN THE FILE. It ended a rewind's row that waited for the record after it;
+   *  it closed the answer above it (without that the next answer's words would be written into that one's card: _processAssistant asks no id); and it was the newest record, which a
+   *  heal row may name */
+  _passedOver(over, emit = false) {
+    if (this._pendingRowCut) this._flushRowCut(emit);
+    this._finalizeStreaming(emit);
+    this._tipUuid = over.tip; if (over.turn) this._tipTurnUuid = over.turn;
+  }
+
   _finalizeStreaming(emit) {
     if (this._streamAbove) this._streamAbove = false;   // E4: the card above a seeded resident's stamp is closed by this step too
     const close = (m) => {
@@ -1102,6 +1114,7 @@ class MessageManager extends MessageWindow {
     // records it feeds while it runs, so a cut's anchor on a record IN this view that makes no card is never taken for one before it
     // (about 100 bytes a record: the uuid's 36-character string and the set's slot; dropped at the conversion's end, _finishHistory)
     if (!emit && this.recordsFromStart === false && raw && typeof raw.uuid === 'string') (this._fedUuids || (this._fedUuids = new Set())).add(raw.uuid);
+    { const over = this._listFacts ? this._listFacts.behind.get(raw) : null; if (over) this._passedOver(over, emit); }
     this._currentUuid = raw.uuid || null; // JSONL record uuid — needed for fork-from-here (--resume-session-at)
     // the newest record of the conversation itself, a card or none, and the newest one of its turns: the uncut tip a heal row names (_namesThePendingCut)
     if (typeof raw.uuid === 'string' && !raw.isSidechain && !raw.parent_tool_use_id) { this._tipUuid = raw.uuid; if (raw.type === 'user' || raw.type === 'assistant') this._tipTurnUuid = raw.uuid; }
@@ -1266,7 +1279,7 @@ class MessageManager extends MessageWindow {
     if (marks.length) this.messages.forEach((m, i) => {
       if (!m || !(m.uuid || m.noticeKind === 'rewound')) return;
       for (const p of marks) {
-        if (p.slot === null && m.uuid === p.target) p.slot = m.rewound ? i : Infinity;
+        if (p.slot === null && m.uuid === p.target) p.slot = m.rewound ? (m.saidAbove ? -1 : i) : Infinity;   // one said above the list (src/rewind-cut.js inSaidOrder): all that is not of that part came after it
         else if (m.noticeKind === 'rewound' && m.ts === p.at && m.content[0].rewindData.before) p.far = true;
       }
     });
@@ -2694,6 +2707,7 @@ class MessageManager extends MessageWindow {
         this._notePeerMsgId(raw.origin.msg_id);
       }
       if (u.synthetic) msg.synthetic = true;
+      if (raw.isCompactSummary === true) msg.summary = true;   // a compaction's summary, by its record and not by its words: no rewind takes it (src/rewind-cut.js isSummary)
       // THE BUBBLE'S IDENTITY (2.369.354): a frame the wrapper holds names this msgId in its queue row — stamped ON the
       // message (the client joins its chip by it; a server-only map is not an identity it can see), the acp/codex stamp
       if (raw._fromWebui && raw.msgId) { msg.webuiMsgId = String(raw.msgId); this.userMessageIds.set(String(raw.msgId), msg.id); }
@@ -2809,6 +2823,7 @@ class MessageManager extends MessageWindow {
           toolCallId: block.id, toolName: block.name, toolStatus: null,
           permission: null, usage: null, taskInfo: null, meta: recMeta,
         };
+        this._saidAbove(msg);
         this._turnStartOf(msg); // lane touch-chip-cause r3: a turn whose first record is this call
         this._place(msg); // lane midturn-order: above every afloat message (the agent's own call opens the next turn)
         this.messageIndex.set(msgId, msg);

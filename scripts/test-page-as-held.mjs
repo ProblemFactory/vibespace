@@ -762,7 +762,7 @@ try {
     const service = (tag, from, to) => ["require('../transcript-service')", `require(${J(MUT.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), from, to, tag), tag, { esm: false }))})`];
     const NOFROM = copyOf('a-view-not-asked-its-line', { route: [service('a-view-not-asked-its-line', "const begins = typeof listFrom === 'function' ? listFrom() : gap && gap.ceiling === 'stamp' ? lo : null,", 'const begins = null,')] });
     const vid = `view-${sess()}`, whole = reader; let view = null, viewR = null; LIVE.delete(wA.sid); SS.noteViewStamp(vid, wA.conv, wA.session._residentStart);
-    reader = (x) => { const sm = whole(x), all = sm.raw.bind(sm); sm.raw = () => all().slice(fromA); return sm; };
+    reader = (x) => { const sm = new SS.SessionMessages(x, undefined, { everyPlace: true }), all = sm.raw.bind(sm); sm.raw = () => all().slice(fromA); return sm; };   // every place, then cut: such a read holds the second place alone
     try { view = await hitsOf({ ...wA, sid: vid }, text); viewR = await hitsOf({ ...wA, sid: vid }, text, NOFROM.door); } finally { reader = whole; LIVE.set(wA.sid, wA.session); }
     ok(view.from === fromA && J(view.hits.map((h) => [h.line, h.held])) === J([[at2, true], [at1, false]]), `a view's search says the line its loaded part begins at (${view.from}), and its older hit names no place in the list`, view);
     ok(J(viewR.hits.map((h) => [h.line, h.held])) === J([[at2, true], [at1, true]]), 'RED (the line not asked): the older hit goes out as the loaded part\'s card', viewR);

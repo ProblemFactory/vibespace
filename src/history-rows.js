@@ -16,11 +16,11 @@
 // - TYPED COLUMNS, NO OBJECT A ROW: a walk hands its visitor ONE row object that moves (never keep it; `at(i)` gives one that stays at i).
 // - A long history leaves in SLICES: `stage` writes rows nobody reads yet, `commit` shows them all at once. A card that changes in between
 //   is not seen: whoever stages holds the slices to that, or takes them back (`unstage`).
-const { isPersonPrompt, startsATurn, ofNoRecord } = require('./rewind-cut.js');
+const { isPersonPrompt, startsATurn, ofNoRecord, isSummary } = require('./rewind-cut.js');
 const { REWOUND_KINDS } = require('./rewind-ops.js');
 
 const ROLES = Object.freeze([undefined, 'user', 'assistant', 'tool', 'system']);
-const LED = 1, UUID = 2, ODD = 4, BATCH = 8, CUT_NOTICE = 16, NOTICE = 32, ORIGIN = 64, SYNTHETIC = 128, MID_TURN = 256, NO_OPENER = 512, NEVER_RAN = 1024, OWED = 2048;
+const LED = 1, UUID = 2, ODD = 4, BATCH = 8, CUT_NOTICE = 16, NOTICE = 32, ORIGIN = 64, SYNTHETIC = 128, MID_TURN = 256, NO_OPENER = 512, NEVER_RAN = 1024, OWED = 2048, SUMMARY = 4096, TYPED = 8192;
 const COLUMNS = Object.freeze([['idAt', Uint32Array], ['idLen', Uint16Array], ['idHash', Uint32Array], ['u0', Uint32Array], ['u1', Uint32Array], ['u2', Uint32Array], ['u3', Uint32Array],
   ['lines', Int32Array], ['roles', Uint8Array], ['flags', Uint16Array], ['marks', Uint8Array]]);
 const ROW_BYTES = COLUMNS.reduce((n, [, T]) => n + T.BYTES_PER_ELEMENT, 0);
@@ -64,6 +64,9 @@ class Row {
   get synthetic() { return (this._f & SYNTHETIC) !== 0; }
   get midTurn() { return (this._f & MID_TURN) !== 0; }
   get afloat() { return false; }   // a card that says so is never staged; the manager's own block of them (`_afloat`) is the end of the list
+  get saidAbove() { return false; }   // nor is one of the part from above the list's begin: a row has no time, and those are put in order by theirs
+  get summary() { return (this._f & SUMMARY) !== 0; }   // a compaction's summary (src/rewind-cut.js isSummary): asked while the card had its words
+  get typed() { return (this._f & TYPED) !== 0; }
   get batchOf() { return this._f & BATCH ? this._r.side.get(this._r.idAt[this._i]).batchOf : null; }
   get startsTurn() { return this._f & NO_OPENER ? false : undefined; }   // read by those readers, written on a card by no maker today
   get queueState() { return this._f & NEVER_RAN ? 'removed' : null; }
@@ -111,17 +114,19 @@ class HistoryRows {
     if (card.midTurn) f |= MID_TURN;
     if (card.startsTurn === false) f |= NO_OPENER;
     if (card.queueState === 'removed' || card.queueState === 'stopped') f |= NEVER_RAN;
+    if (isSummary(card)) f |= SUMMARY;
+    if (card.typed) f |= TYPED;
     if (owed) f |= OWED;
     this.flags[i] = f;
   }
 
   /** A card that is about to leave → its row, behind the last one: nobody reads it before `commit`. `line` = its line in the file as the
    *  caller knows it (a card drawn live carries none), or null. `owed` = the card itself is kept beside the list, in this place.
-   *  → false: this card cannot be held as a row (no id, or one that does not come back the same; one that says it is afloat; a role the table
-   *  does not know): it stays. */
+   *  → false: this card cannot be held as a row (no id, or one that does not come back the same; one that says it is afloat, or of the part from
+   *  above the list's begin (`saidAbove`); a role the table does not know): it stays. */
   stage(card, line = null, { owed = false } = {}) {
     const id = this._idOf(card);
-    if (!id || card.afloat || !ROLES.includes(card.role)) return false;
+    if (!id || card.afloat || card.saidAbove || !ROLES.includes(card.role)) return false;
     if (this.written === this.cap) this._grow(Math.ceil(this.cap * 1.25));
     this._put(this.written, this._write(id), id, card, line, owed);
     this.written++;
@@ -240,37 +245,53 @@ class Held {
   }
 }
 
-/** THE CUT A REWIND MAKES, over positions: src/rewind-cut.js `cutOf` word for word (the anchor, what stands behind it, the batch, the bound,
- *  the twin, the message its answer took back already), without a list of all that went. `strike` = the mark to set in the same walk, or null: only asked.
- *  → { placed, already, from, end, taken, prompts, turns, first, ids }: `first` = the first card taken back, { at, uuid, line }: its record
+/** THE ORDER THINGS WERE SAID IN, over positions: src/rewind-cut.js `inSaidOrder`. A list that begins inside a stretch its file holds twice has the part from above its
+ *  begin behind what was written later: those first, by their own times. None (nearly always) ⇒ null: the positions are the order. No row is one of them (`stage`) */
+function saidOrder(held) {
+  const above = [];
+  for (let k = 0; k < held.list.length; k++) if (held.list[k] && held.list[k].saidAbove === true) above.push(held.rows.n + k);
+  if (!above.length) return null;
+  const first = new Set(above), ts = (i) => held.at(i).ts || 0, out = above.sort((x, y) => ts(x) - ts(y));
+  for (let i = 0; i < held.length; i++) if (!first.has(i)) out.push(i);
+  return out;
+}
+/** THE CUT A REWIND MAKES, over positions: src/rewind-cut.js `cutOf` word for word (the order, the anchor, what stands behind it, the batch, the bound,
+ *  the twin, the message its answer took back already, the summary that stands), without a list of all that went. `strike` = the mark to set in the same walk, or null: only asked.
+ *  → { placed, already, from, end, taken, prompts, turns, first, ids }: `from`, `end` = the places in the order things were said, which are the positions where
+ *  nothing was said above the list, and behind a bound `end` is no place but `from` and how many cards the bound leaves; `first` = the first card taken back, { at: its position, uuid, line }: its record
  *  by its uuid (a batch's earlier member: the batch's), and its OWN line, or null where it was not learnt: the caller asks the file for that
  *  record and never takes the next card's line, which would leave this one standing on a page. `ids` = the CARDS taken back that the hub
  *  still holds. */
 function cutOver(held, { targetUuid = null, leafUuid = undefined, untilId = null, madeUuid = null } = {}, { strike = null } = {}) {
   const out = { placed: false, already: false, from: -1, end: -1, taken: 0, prompts: 0, turns: 0, first: null, ids: [] };
+  const order = saidOrder(held), at = (k) => held.at(order ? order[k] : k), by = (w) => (i) => { const m = held.at(i); return m.uuid === w.uuid && !(w.standing && m.rewound); };
+  const find = (w) => (!order ? held.find(w) : w.last ? order.findLastIndex(by(w)) : order.findIndex(by(w)));   // a record's place in that order
   let from = -1;
   if (isText(targetUuid)) {
-    from = held.find({ uuid: targetUuid, standing: true });
-    if (from < 0 && held.find({ uuid: targetUuid }) >= 0) return { ...out, placed: true, already: true };
-    for (let b = from > 0 ? held.at(from - 1) : null; b && b.batchOf === targetUuid && !b.rewound; b = from > 0 ? held.at(from - 1) : null) from--;
+    from = find({ uuid: targetUuid, standing: true });
+    if (from < 0 && find({ uuid: targetUuid }) >= 0) return { ...out, placed: true, already: true };
+    for (let b = from > 0 ? at(from - 1) : null; b && b.batchOf === targetUuid && !b.rewound; b = from > 0 ? at(from - 1) : null) from--;
   } else if (leafUuid === null) from = 0;
   else if (isText(leafUuid)) {
-    const k = held.find({ uuid: leafUuid, last: true });
+    const k = find({ uuid: leafUuid, last: true });
     if (k >= 0) from = k + 1;
-    while (from > 0 && ofNoRecord(held.at(from))) from++;
+    while (from > 0 && ofNoRecord(at(from))) from++;
   }
-  if (isText(madeUuid)) from = Math.max(from, held.find({ uuid: madeUuid }));
+  if (isText(madeUuid)) from = Math.max(from, find({ uuid: madeUuid }));
   if (from < 0) return out;
-  const u = untilId ? held.find({ id: untilId }) : -1, end = u >= 0 ? u + 1 : held.length;
-  Object.assign(out, { placed: true, from, end });
-  held.walk((m, i) => {
-    if (m.rewound || m.noticeKind === 'rewound') return;
+  const u = untilId ? held.find({ id: untilId }) : -1;   // what stood at the request: by position, whenever it was said
+  const take = (m, i) => {
+    if (m.rewound || m.noticeKind === 'rewound' || (isSummary(m) && !(isText(targetUuid) && m.uuid === targetUuid))) return;
     if (!out.taken++) out.first = { at: i, uuid: m.batchOf || m.uuid || null, line: Number.isFinite(m.srcLine) ? m.srcLine : null };
     if (isPersonPrompt(m)) out.prompts++;
     if (startsATurn(m)) out.turns++;
     if (held.cardAt(i)) out.ids.push(m.id);
     if (strike) held.strike(i, strike);
-  }, { from, to: end });
+  };
+  let end = u >= 0 ? u + 1 : held.length;
+  if (!order) held.walk(take, { from, to: end });
+  else { end = from; for (let k = from; k < order.length; k++) if (u < 0 || order[k] <= u) { end++; take(held.at(order[k]), order[k]); } }
+  Object.assign(out, { placed: true, from, end });
   out.already = targetUuid == null && from < end && !out.turns;
   return out;
 }
@@ -288,8 +309,8 @@ const bucketOf = (a, d) => (a ^ Math.imul(d, 0x9e3779b1)) | 0;   // by a uuid's 
  *  Whatever speaks has to say the same, the rows between always asked (a cut with no turn in it leaves no notice): else it is unsure.
  *  A cut that found no turn on the page draws no notice there (a page that begins behind the message taken back): behind the last card the
  *  page itself took back it is unsure up to the next one that speaks.
- *  At the page's edge the rows go on: the next row is the neighbour there. A message that was replaced ('superseded') went alone, and a
- *  batch's earlier member goes with a later record: neither says anything of what stands beside it.
+ *  At the page's edge the rows go on: the next row is the neighbour there. A message that was replaced ('superseded') went alone, a
+ *  batch's earlier member goes with a later record, and a compaction's summary stands inside a cut: none says anything of what stands beside it.
  *  → { marked, unsure }: the ids marked; and those of which nothing here can say whether they were taken back (the caller reads the page on
  *  to the rewind's own record). */
 function strikePage(held, cards) {
@@ -301,7 +322,7 @@ function strikePage(held, cards) {
     if (!m || !isText(m.id)) continue;
     const e = { m, at: -1, cut: m.noticeKind === 'rewound' };
     if (e.cut || m.rewound === 'rollback') back = !e.cut;
-    else if (back && !m.rewound) { page.push({ m: null, at: -1, cut: true, unseen: true }); back = false; }   // the cut ended here, unsaid
+    else if (back && !m.rewound) { page.push({ m: null, at: -1, cut: true, unseen: true }); back = false; }   // the cut ended here, unsaid (or a summary stands in it: what is behind that one is judged by itself)
     page.push(e);
     if (e.cut) continue;
     byId.set(m.id, e); hashes.add(hashOf(rows._own(m.id)));
@@ -326,7 +347,7 @@ function strikePage(held, cards) {
     if (e) { e.at = i; used.add(i); }
   }
   const put = (e, kind) => { if (kind && !e.m.rewound) { e.m.rewound = kind; out.marked.push(e.m.id); } };
-  const notice = (c) => c.noticeKind === 'rewound', alone = (c) => c.rewound === 'superseded' || !!c.batchOf;
+  const notice = (c) => c.noticeKind === 'rewound', alone = (c) => c.rewound === 'superseded' || !!c.batchOf || isSummary(c);
   /** past the page's edge: the place of the next row that is on no page card and speaks, or of a rewind's notice, or the end */
   const beyond = (i, step) => {
     for (i += step; i >= 0 && i < held.length; i += step) { const c = used.has(i) ? null : held.at(i); if (c && (notice(c) || !alone(c))) break; }
@@ -344,7 +365,8 @@ function strikePage(held, cards) {
       if (after === null) says.add(null);
       held.walk((c, i) => { if (!used.has(i) && !notice(c) && !alone(c)) says.add(c.rewound || null); }, { from: lo + 1, to: hi });
     }
-    for (const e of run) if (says.size === 1) put(e, [...says][0]); else if (!e.m.rewound) out.unsure.push(e.m.id);
+    const word = says.size === 1 ? [...says][0] : undefined;
+    for (const e of run) if (word !== undefined && !(word && isSummary(e.m))) put(e, word); else if (!e.m.rewound) out.unsure.push(e.m.id);   // a summary whose row is not known: a cut around it says nothing of it
   }
   return out;
 }

@@ -303,10 +303,10 @@ ok(gateOf(kcSrc.includes(DROP)) && verdictOf(fs.existsSync(path.join(kd, KC.name
 
 // (r9) the merge holds a stdout-only init for the NEXT matched record (an anchor rule that reads «a turn's head rides its
 // first transcript record» — the acceptance's order-preserving mutant): the init lands after the batch it names
-const HOLD_A = '      if (hit !== undefined) { if (hit > anchor) anchor = hit; continue; } // in JSONL — advances the position cursor';
+const HOLD_A = '      if (hit !== undefined) { if (hit > anchor) anchor = hit; if (unplaced) ahead = true; continue; } // in JSONL — advances the position cursor';
 const HOLD_C = '      const list = inserts.get(anchor) || inserts.set(anchor, []).get(anchor);\n      list.push(msg);\n      anyInsert = true;\n    }\n';
 const holdSrc = editAnchor(editAnchor(editAnchor(ssSrc, '    let anyInsert = false;\n', '    let anyInsert = false;\n    let pend = [];\n', "src/session-store.js"),
-  HOLD_A, '      if (hit !== undefined) { if (hit > anchor) anchor = hit; if (pend.length) { (inserts.get(anchor) || inserts.set(anchor, []).get(anchor)).push(...pend); pend = []; anyInsert = true; } continue; }', "src/session-store.js"),
+  HOLD_A, '      if (hit !== undefined) { if (hit > anchor) anchor = hit; if (unplaced) ahead = true; if (pend.length) { (inserts.get(anchor) || inserts.set(anchor, []).get(anchor)).push(...pend); pend = []; anyInsert = true; } continue; }', "src/session-store.js"),
   HOLD_C, "      if (pend.length || (msg.type === 'system' && msg.subtype === 'init')) { pend.push(msg); continue; }\n" + HOLD_C + '    if (pend.length) { (inserts.get(anchor) || inserts.set(anchor, []).get(anchor)).push(...pend); anyInsert = true; }\n', "src/session-store.js");
 const heldInit = await realMerge(b312.jsonl, [...b312.head, ...b312.rest], { SSx: require(M.write('src/session-store.js', holdSrc, 'init-held')) });
 ok(gateOf(ssSrc.includes(HOLD_A)) && gateOf(ssSrc.includes(HOLD_C)) && holdSrc !== ssSrc && heldInit.initAt > heldInit.recAt, `MUTANT the merge holds the init for the next matched record: RED — the init lands AFTER its batch's record (init ${heldInit.initAt} > record ${heldInit.recAt})`, heldInit.raw.map((r) => r.type + (r.uuid ? ':' + r.uuid.slice(-3) : '')));

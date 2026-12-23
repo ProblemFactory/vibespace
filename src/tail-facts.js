@@ -1,6 +1,6 @@
 'use strict';
 // B-54e3 unit 7 (主开发 r15241; the judge's musts 4, 15, 16): WHAT A LOADED CONVERSATION STILL ASKS OF ITS TRANSCRIPT. PURE: imports the
-// one name rule of a workflow run, no file, no clock.
+// one name rule of a workflow run and the one rule of the newest record (src/read-once.js), no file, no clock.
 // Once a window drew a conversation, its parsed tail (up to 32 MiB of JSON, about twice that in the heap) was read again for four facts
 // alone: the status bar (the last usage, the model served and asked, the commands), the permissions still open, the steps and background
 // tasks, and which handed messages the CLI has recorded. This module makes the THIN TWIN of such a tail: a list as long as the tail's,
@@ -11,6 +11,7 @@
 // What the readers look at (session-store.js): chatStatus · activePendingPermissions · _scanTaskState · _drawHanded · the merge's index
 // (posIndex) · the seam's lead cut (src/history-seam.js: a message's id, its calls' ids, its results' ids).
 const { workflowNameFromAck } = require('./workflow-name.js');
+const { newestWalk } = require('./read-once.js');
 
 const NONE = Object.freeze([]);                       // a message with no block a reader looks at
 const ACK_MAX = 2000;                                 // a run's own name line: its readers look at 300 characters of it at most
@@ -23,25 +24,12 @@ const usedOf = (u) => (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) +
 const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => (x && x.text) || '').join(' ') : '');
 const hasTodos = (b) => !!(b && b.type === 'tool_use' && b.name === 'TodoWrite' && b.input && b.input.todos);
 
-/** The newest records whose usage, whose model and whose steps a reader would take (chatStatus and the walk read the newest only), looked
- *  for from the end a stretch at a time: `look(n)` → true once each is found or none is left (one that a conversation never had is looked
- *  for through all of it) */
-function newestOf(records, end) {
-  const at = { usage: -1, model: -1, todos: -1 };
-  let i = end - 1;
-  function look(count) {
-    for (let k = 0; k < count && i >= 0; k++, i--) {
-      const m = records[i], g = m && m.type === 'assistant' ? m.message : null;
-      if (!g) continue;
-      if (at.usage < 0 && g.usage && g.model !== '<synthetic>' && usedOf(g.usage) > 0) at.usage = i;
-      if (at.model < 0 && g.model && !String(g.model).startsWith('<')) at.model = i;
-      if (at.todos < 0 && Array.isArray(g.content) && g.content.some(hasTodos)) at.todos = i;
-      if (at.usage >= 0 && at.model >= 0 && at.todos >= 0) i = 0;   // the loop's own step ends it
-    }
-    return i < 0;
-  }
-  return { at, look };
-}
+/** Does this record say a usage, a model, the steps? (the newest of each is what a reader takes: chatStatus and the walk of the steps.) A `<synthetic>`
+ *  rejection record carries all-zero usage (2.369.97): not a reading */
+const saidBy = (m) => (m && m.type === 'assistant' && m.message ? m.message : null);
+const saysUsage = (m) => { const g = saidBy(m); return !!(g && g.usage && g.model !== '<synthetic>' && usedOf(g.usage) > 0); };
+const saysModel = (m) => { const g = saidBy(m); return !!(g && g.model && !String(g.model).startsWith('<')); };
+const saysTodos = (m) => { const g = saidBy(m); return !!(g && Array.isArray(g.content) && g.content.some(hasTodos)); };
 
 /** A notification's text (its three transports: a user record, a queue-operation, a queued command) reduced to the fields the walk reads */
 function notificationOf(text) {
@@ -92,10 +80,13 @@ function inputOf(name, input) {
 
 /** THE THIN TWIN, a few records at a time: `step(n)` takes the next n records → true once none is left, then `list` is the twin and
  *  `bytes` its estimated size in the heap. `partial` = the last record is the line the CLI has not finished (readJsonlTail reads it again
- *  at the next append): its facts are its own, so the newest usage, model and steps among the COMPLETE records stay beside it. */
+ *  at the next append): its facts are its own, so the newest usage, model and steps among the COMPLETE records stay beside it. A twin
+ *  GROWS BEHIND AND SHORTENS IN FRONT (an append; the tail's window slides, the seam cuts the first message off), and it holds no word to look at again:
+ *  so it keeps those of every record that may be the newest then (src/read-once.js `mayBe`). */
 function thinner(records, { partial = false } = {}) {
   const n = records.length, end = partial ? n - 1 : n;
-  const newest = newestOf(records, end), keep = newest.at, list = new Array(n), uses = new Map(), names = new Map();
+  const newest = newestWalk(records, { usage: saysUsage, model: saysModel, todos: saysTodos }, { end }), list = new Array(n), uses = new Map(), names = new Map();
+  const holds = (kind, i) => i >= end || newest.mayBe(kind, i);
   let at = 0, bytes = 0;
   const S = (s) => { bytes += 16 + s.length; return s; };
   const O = (o, slots) => { bytes += 24 + 8 * slots; return o; };
@@ -109,7 +100,7 @@ function thinner(records, { partial = false } = {}) {
       if (!b || typeof b !== 'object') continue;
       if (b.type === 'fallback') { out.push(W(b)); continue; }
       if (b.type !== 'tool_use') continue;
-      const lists = LISTERS.has(b.name), kept = LAUNCHERS.has(b.name) || (lists && (b.name !== 'TodoWrite' || (hasTodos(b) && (i === keep.todos || i >= end))));
+      const lists = LISTERS.has(b.name), kept = LAUNCHERS.has(b.name) || (lists && (b.name !== 'TodoWrite' || (hasTodos(b) && holds('todos', i))));
       const t = { type: 'tool_use', id: typeof b.id === 'string' ? S(b.id) : b.id };
       if (kept) { t.name = N(b.name); t.input = inputOf(b.name, b.input); if (lists) W(t.input); else bytes += 40 + 16 + (t.input.description || t.input.name || '').length; }
       O(t, 6);
@@ -160,8 +151,8 @@ function thinner(records, { partial = false } = {}) {
       const w = {};
       if (g.id) w.id = typeof g.id === 'string' ? S(g.id) : g.id;
       if (type === 'assistant') {
-        if (i === keep.usage || i >= end) { if (g.usage) w.usage = W(g.usage); }
-        if ((i === keep.usage || i === keep.model || i >= end) && g.model !== undefined) w.model = g.model;
+        if (holds('usage', i)) { if (g.usage) w.usage = W(g.usage); }
+        if ((holds('usage', i) || holds('model', i)) && g.model !== undefined) w.model = g.model;
         if (Array.isArray(g.content)) w.content = callsOf(g.content, i);
       } else if (type === 'user') {
         w.content = typeof g.content === 'string' ? S(notificationOf(g.content)) : Array.isArray(g.content) ? answersOf(g.content) : g.content == null ? g.content : NONE;
@@ -172,7 +163,7 @@ function thinner(records, { partial = false } = {}) {
   }
   return {
     step(count = Infinity) {
-      if (!newest.look(16 * count)) return false;   // the look back for the newest comes first, in its own portions: sixteen looked at cost less than one made
+      if (!newest.look(16 * count)) return false;   // the look for the newest comes first, in its own portions: sixteen looked at cost less than one made
       const to = Math.min(n, at + count);
       for (; at < to; at++) { list[at] = one(records[at], at); bytes += 8; }
       return at >= n;
@@ -184,4 +175,4 @@ function thinner(records, { partial = false } = {}) {
 /** the twin of these records, made in one go (the worker's appended lines: no loop of the hub's) → { list, bytes } */
 function thin(records, opts) { const t = thinner(records, opts); t.step(); return { list: t.list, bytes: t.bytes }; }
 
-module.exports = { thinner, thin, notificationOf, ackOf, APPEND_MAX };
+module.exports = { thinner, thin, notificationOf, ackOf, APPEND_MAX, saysUsage, saysModel };

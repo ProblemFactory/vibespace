@@ -1,6 +1,7 @@
 const harnessReg = require('./harnesses');
 const { HARNESSES } = harnessReg;
 const { MessageManager, PEER_RECORDED } = require('./message-manager');
+const { factsOf } = require('./read-once.js'); // PURE (主开发 r16307): does this list hold records of a part above its begin
 const { helperParentOf: helperParentFromTaskRecords } = require('./helper-ask.js'); // PURE (lane S1)
 const { cardBlock: browserCardBlock } = require('./browser-sessions.js'); // PURE (2026-09-27): the browser-session card's block
 const AF = require('./artifacts.js'); // PURE (lane artifacts-model): the deliverable rows — the card's block, the reducer the rebuild re-derives with
@@ -548,11 +549,12 @@ function recordAt(raw) {
 }
 /** The loaded slab's instants (lane artifacts-settle-position): its first and last STAMPED record — a big conversation
  *  loads a tail-only slab, so a row written before `slabFirstAt` has no place in it. 0 = no stamped record. */
-function slabOf(records) {
+function slabOf(records, inside = false) {
   const list = Array.isArray(records) ? records : [];
   let slabFirstAt = 0, slabLastAt = 0;
   for (let i = 0; i < list.length && !slabFirstAt; i++) slabFirstAt = recordAt(list[i]);
   for (let i = list.length - 1; i >= 0 && !slabLastAt; i--) slabLastAt = recordAt(list[i]);
+  if (inside && slabLastAt < slabFirstAt) for (const r of list) slabLastAt = Math.max(slabLastAt, recordAt(r));
   return { slabFirstAt, slabLastAt };
 }
 /** convertHistoryAsync with the browser cards placed BY TIME: a card goes before the first record stamped after it;
@@ -931,7 +933,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   const inFile = paged ? records.filter((r) => !(r && (r.undelivered || r.unconfirmed))) : records;
   session._normalizer = mm;
   session._normEpoch = Math.max(Date.now(), (Number(session._normEpoch) || 0) + 1);   // r8028: it MOVES at every rebuild — two in one millisecond never share one (a resume by seq would keep the first's slab)
-  mm.artifactSlab = slabOf(inFile); // lane artifacts-settle-position: a rebuild's deliverable card lands inside THIS slab or nowhere (or on its older page: leftToPages)
+  mm.artifactSlab = slabOf(inFile, !!(factsOf(records) || {}).above); // lane artifacts-settle-position: a rebuild's deliverable card lands inside THIS slab or nowhere (or on its older page: leftToPages)
   if (paged && mm.artifactSlab.slabFirstAt) mm.olderDues = new Dues();
   // …and the op ring dies with the epoch (perf lane chunk D): its frames carry
   // the OLD normalizer's ids; a client resuming by seq names the old epoch and

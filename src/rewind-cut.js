@@ -2,7 +2,9 @@
 // PURE: THE CUT A REWIND MAKES (B-437e, design-harness-features §3.2 tier one) — the only part of the rewind the
 // normalizer needs, kept apart from the door (src/rewind-door.js: the verdict, the plan, the answer table) so the
 // device agent, which bundles the normalizer, carries these few lines and not the door (test-architecture §107).
-// Imports nothing, touches no I/O.
+// Imports only the PURE rule of who wrote a card (src/assistant-note.js), which the normalizer carries too; touches no I/O.
+
+const { personRow } = require('./assistant-note.js');
 
 /** OUR rewind requests carry this request_id prefix: the CLI's answer is known as ours by it. */
 const REWIND_REQUEST_PREFIX = 'vsr-';
@@ -33,18 +35,58 @@ function ofNoRecord(m) {
   return !!m && !m.uuid && (m.role === 'system' || !!m.originKind);
 }
 
-/** The ids a record's cut takes back, over the messages as they stand when it is read (record order). `targetUuid` =
+/** A COMPACTION's SUMMARY: the card of the second of the compaction's own two lines (the first, its boundary, draws none). NO REWIND THE PROGRAM ACCEPTS TAKES IT BACK, AND IT IS NO
+ *  LATER MESSAGE OF THE PERSON's. Measured (主开发 r16555: Claude Code 2.1.354, made-up files, no turn run; not measured: the shape of real files, what the model is sent
+ *  after a rewind): behind a compaction the program holds its two lines first, then each record once, at its second place where it has two; it cuts there, a target
+ *  that stands above the compaction alone it does not find. The summary itself as the target is the one cut that takes it. `summary` = its record says so (src/message-manager.js),
+ *  and a pass's row of one, which holds no words (src/history-pass.js). By its words only where the record says that nobody typed it, as the stream's may say and no more: the same
+ *  words with no such mark may be a person's, pasted in a terminal, and a rewind takes a message of the person's (主开发 r16613) */
+const isSummary = (m) => !!m && m.role === 'user' && !m.typed && (m.summary === true || (m.synthetic === true && personRow({ ...m, synthetic: false }).why === 'compact'));
+
+/** THE ORDER THINGS WERE SAID IN (主开发 r16307), OF THE LIST THAT IS DRAWN. A list that begins inside a stretch its file holds twice has the part from above its begin (`saidAbove`,
+ *  src/message-window.js) behind what was written later: here those come first, by their own times. Every other list is its own order, handed back itself.
+ *  It is the program's own order of what it holds (measured: isSummary) but for the summary, which stands here where it was written and there before all */
+function inSaidOrder(list) {
+  const above = list.filter((m) => m && m.saidAbove === true);
+  return above.length ? [...above.sort((a, b) => (a.ts || 0) - (b.ts || 0)), ...list.filter((m) => !(m && m.saidAbove === true))] : list;
+}
+
+/** a message the agent has read, that has a name a press can say (`by`): its record's uuid, an id the CLI knows; or our own id of it, for a harness that asks for none */
+const wasRead = (m, by = 'uuid') => !!m && m.role === 'user' && !m.rewound && !m.afloat && m.queueState !== 'removed' && m.queueState !== 'stopped' && typeof m[by] === 'string' && !!m[by];
+/** THE NEWEST MESSAGE TO THE AGENT IT HAS READ, its id: a rewind names it as the last one seen (src/rewind-door.js). The newest SAID, never the file's last line: the CLI
+ *  refuses where a message of the person's stands behind both the target and the one told, in ITS order (measured: isSummary), and a stretch written again may end, or
+ *  stop short, at an older question. Not the summary, which is no message of the person's. None: null */
+function lastSeenIdOf(messages, by = 'uuid') {
+  const list = inSaidOrder(messages);
+  for (let i = list.length - 1; i >= 0; i--) if (wasRead(list[i], by) && !isSummary(list[i])) return list[i][by];
+  return null;
+}
+/** The ids a page may name as the newest one it shows: a page draws the end of the list, maybe no more, and behind the newest message may stand the summary and
+ *  cards from above the list's begin. So each from the end up to the first that is neither. THE LIMIT: one from above says no more than that the page drew it, so a
+ *  page made before the newest question, whose own newest is such a one, passes too; how much the rewind takes is asked of the person by the server's list */
+function newestShown(messages, by = 'uuid') {
+  const ids = new Set();
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (!wasRead(m, by)) continue;
+    ids.add(m[by]);
+    if (m.saidAbove !== true && !isSummary(m)) break;
+  }
+  return ids;
+}
+
+/** The ids a record's cut takes back, over the messages as they stand when it is read (record order, inSaidOrder). `targetUuid` =
  *  the person's message the rewind went back to — it, the earlier members of its batch, and everything after go;
  *  else `leafUuid` = the last message KEPT (everything after it; null = nothing kept) — what VibeSpace drew right behind
- *  that one stood before the message taken back and stands on, as on the first road. `placed: false` = an anchor this
+ *  that one stood before the message taken back and stands on, as on the first road. A compaction's summary stands (isSummary). `placed: false` = an anchor this
  *  view does not hold (mark nothing, say it); `already: true` = this rewind is cut already (its twin record).
  *  `madeUuid` = the message the CLI's answer took back already, on the twin row that names only its leaf: that road never begins
  *  before it (主开发 r15870): what stood above that message stands, whatever the leaf says or wherever it is.
  *  ITS TWIN: `cutOver` in src/history-rows.js, the same cut over cards that left the list — a rule changed here is changed there
  *  (test-history-rows judges the two against each other). */
 function cutOf(messages, { targetUuid = null, leafUuid = undefined, untilId = null, madeUuid = null } = {}) {
-  const list = Array.isArray(messages) ? messages : [];
-  const notice = (m) => !!m && m.noticeKind === 'rewound';     // a rewind's own notice: never taken back, never an anchor
+  const stand = Array.isArray(messages) ? messages : [], list = inSaidOrder(stand);
+  const stays = (m) => m.noticeKind === 'rewound' || (isSummary(m) && !(targetUuid && m.uuid === targetUuid));     // a rewind's own notice: never taken back, never an anchor; and a compaction's summary, unless it is the target
   let from = -1;
   if (typeof targetUuid === 'string' && targetUuid) {
     from = list.findIndex((m) => m && !m.rewound && m.uuid === targetUuid);
@@ -58,9 +100,8 @@ function cutOf(messages, { targetUuid = null, leafUuid = undefined, untilId = nu
   if (madeUuid) from = Math.max(from, list.findIndex((m) => m && m.uuid === madeUuid));
   if (from < 0) return { ids: [], placed: false, already: false };
   // what stood when the request went out (untilId) bounds the cut: a message sent after it ran AFTER the rewind
-  const u = untilId ? list.findIndex((m) => m && m.id === untilId) : -1, end = u >= 0 ? u + 1 : list.length;
-  const take = [];
-  for (let i = from; i < end; i++) if (list[i] && !list[i].rewound && !notice(list[i])) take.push(list[i]);
+  const u = untilId ? stand.findIndex((m) => m && m.id === untilId) : -1, stood = u >= 0 ? new Set(stand.slice(0, u + 1)) : null;
+  const behind = list.slice(from).filter((m) => !stood || stood.has(m)), end = from + behind.length, take = behind.filter((m) => m && !m.rewound && !stays(m));
   // the leaf road's twin: no TURN left after the leaf; a card left there went with the cut (no second notice) ⇒ kb
   if (targetUuid == null && from < end && !take.some(startsATurn)) return { ids: take.map((m) => m.id), placed: true, already: true };
   return { ids: take.map((m) => m.id), placed: true, already: false };
@@ -137,4 +178,6 @@ function pressesAmong(records, known, { tail = false } = {}) {
   return { presses, moments, cuts: [...makes.values()].sort((a, b) => a.i - b.i).map((x) => ({ record: x.record, at: x.press.at })) };
 }
 
-module.exports = { REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, ofNoRecord, cutOf, withPress, pressesAmong };
+module.exports = { REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, ofNoRecord, inSaidOrder, isSummary, wasRead, cutOf, withPress, pressesAmong };
+module.exports.lastSeenIdOf = lastSeenIdOf;
+module.exports.newestShown = newestShown;

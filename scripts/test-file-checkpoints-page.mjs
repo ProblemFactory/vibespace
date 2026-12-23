@@ -163,7 +163,7 @@ const FROM = "  // ── B-437e U3: THE FILES TIER's PAGE", TO = '  // Fork a n
 const liftView = (src) => {
   const a = src.indexOf(FROM), b = src.indexOf(TO, a + 1);
   if (a < 0 || b < 0) throw new Error('lift: the U3 block … the fork comment not found in src/lib/chat-view.js');
-  const deps = { backendFeatureCaps: (b2) => ({ checkpoints: caps.capsOf(b2).checkpoints }), rewindPointOf: door.rewindPointOf, newestSeenOf: door.newestSeenOf, rewindPlanOf: door.rewindPlanOf, t,
+  const deps = { backendFeatureCaps: (b2) => ({ checkpoints: caps.capsOf(b2).checkpoints }), rewindPointOf: door.rewindPointOf, newestSeenOf: door.newestSeenOf, inSaidOrder: door.inSaidOrder, isSummary: door.isSummary, rewindPlanOf: door.rewindPlanOf, t,
     REWIND_LIFE_MS: door.REWIND_LIFE_MS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, setTimeout: () => 0, clearTimeout: () => { }, openClock: () => 0, REWIND_FILES_ASK_MS: 20000,
     showToast: (m, o) => { said.push([m, o && o.type]); return { remove() { } }; },
     showConfirmDialog: (o) => { said.push(['confirm', o]); return Promise.resolve(false); },

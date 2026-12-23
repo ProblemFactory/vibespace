@@ -1,0 +1,220 @@
+'use strict';
+// A RECORD IS READ ONCE (E8, the unit behind «two places of the file are two cards»; 主开发 r16296 / r16307; row B-54e3). PURE: imports only
+// the seam's rule of a record's calls and answers (src/history-seam.js).
+// A program that goes on with a conversation (seen behind a compaction) writes a stretch of the file a second time, record ids and all, so one
+// record stands on several lines of its file. A reader that shows each line shows a person the same words twice. HERE IS THE ONE RULE:
+//   · ITS ONE PLACE is the least line at or past the line the window's list begins at, where it stands there; else its first line (`placeOf`).
+//     So a list never waits for anything it does not hold: it shows what it has, each record once.
+//   · A RECORD THAT ANSWERS A CALL GOES WITH THE CALL: its one place is at or past the line its call is read at. A list may begin right behind a call; it
+//     shows that call at its second place, and an answer read at the list's first line would leave it open for good.
+//   · TWO LINES ARE ONE RECORD (`sameRecord`) where each has the id at its own top level, ids and types are equal and, for a person's or the
+//     assistant's words, the message's content is. The parent, the usage block, the envelope and an attachment's body are not compared: between
+//     the two places of real records they were seen to differ. Not equal: two records, both shown.
+//   · A ROW WITH NO ID is never judged by where it stands: it goes with a stretch only where it is written as a row with no id behind the record's
+//     one place is, before the next record with an id; so one new inside the copy is shown, unless it is written exactly as one there.
+//   · A LINE PAST LONG_LINE (the bytes of its strings) is judged by nobody (the folds of the whole file do not parse it, src/transcript-folds.js): shown
+//     wherever it stands.
+// WHAT THE LIST LOSES WITH A PASSED PLACE IT IS TOLD (`listFacts`): an answer's words are closed by what follows them, and that may be what was passed over;
+// and a list that begins inside a stretch, or between its two places, holds the part from above its begin behind what was written later (a rewind asks for the order
+// things were said in). Which they are is told by more than their times (`fromAbove`).
+// WHAT READS THE RECORDS FOR FACTS KEEPS BOTH PLACES, and takes the NEWEST BY THE RECORD's OWN TIME, never by its line: a second place carries its
+// first time, so right behind a stretch the last line is not the newest word (`newestBy`, `inOwnTime`). ONLY WHERE SOMETHING WAS WRITTEN AGAIN: a record
+// stands in the list twice, or one is older than the list's first (it is taken to have come from above it). Else the line decides: a machine's clock may be set back.
+const { toolUseIdsOf, toolResultIdsOf } = require('./history-seam.js');
+
+const LONG_LINE = 8 * 1048576;
+
+/** a record's own id: at its top level, a string (a nested one is another record's) */
+const idOf = (rec) => (rec && typeof rec === 'object' && typeof rec.uuid === 'string' && rec.uuid ? rec.uuid : null);
+
+/** The one of a record's places (ascending) that is read by a list that begins at `begin`: the least at or past it, else the first */
+function placeOf(places, begin = 0) {
+  for (const p of places) if (p >= begin) return p;
+  return places[0];
+}
+
+/** Two parsed values, equal (stops at the first difference; no recursion: what a tool answers may nest as deep as it likes) */
+function equal(a, b) {
+  const todo = [[a, b]];
+  while (todo.length) {
+    const [x, y] = todo.pop();
+    if (x === y) continue;
+    if (!x || !y || typeof x !== 'object' || typeof y !== 'object' || Array.isArray(x) !== Array.isArray(y)) return false;
+    const keys = Object.keys(x);
+    if (keys.length !== Object.keys(y).length) return false;
+    for (const k of keys) { if (!Object.prototype.hasOwnProperty.call(y, k)) return false; todo.push([x[k], y[k]]); }
+  }
+  return true;
+}
+/** Are these two lines' records one record? */
+function sameRecord(a, b) {
+  if (!idOf(a) || idOf(a) !== idOf(b) || a.type !== b.type) return false;
+  if (a.type !== 'user' && a.type !== 'assistant') return true;
+  return equal(a.message && a.message.content, b.message && b.message.content);
+}
+/** Two rows with no id, written alike (the order of their fields with them) */
+const sameRow = (a, b) => { try { return JSON.stringify(a) === JSON.stringify(b); } catch { return false; } };
+
+/** a record's calls, into `at`: a call's id → the lines it is made at, ascending */
+function noteCalls(at, rec, i) {
+  if (rec && rec.type === 'assistant') for (const id of toolUseIdsOf(rec)) { const v = at.get(id); if (v) v.push(i); else at.set(id, [i]); }
+}
+/** THE OTHER PLACES of `records` for a list that begins at the index `begin`: a Set of the records it passes over (none: null). `repeated` = the
+ *  places (ascending indexes into `records`) of each id that stands there more than once; `longAt(i)` = is that line past the bound.
+ *  A caller that asks again and again brings what it keeps: `same`, `row` = the two compares, `callsAt(id)` = the lines a call is made at */
+function otherPlaces(records, repeated, { begin = 0, longAt = () => false, same = sameRecord, row = sameRow, callsAt = null } = {}) {
+  const out = new Set(), answers = [];
+  /** one record's places, those from the line `from` on asked first: the first asked is where it is read */
+  const read = (places, from) => {
+    const kept = [], here = places.filter((p) => p >= begin);
+    for (const p of [...here.filter((x) => x >= from), ...here.filter((x) => x < from)]) {
+      if (longAt(p)) continue;
+      const one = kept.find((q) => same(records[q], records[p]));
+      if (one === undefined) { kept.push(p); continue; }
+      out.add(records[p]);
+      const behind = rowsBehind(records, one);
+      if (behind.length) for (const r of rowsBehind(records, p)) if (behind.some((x) => row(x, r))) out.add(r);
+    }
+  };
+  for (const places of repeated) { if (toolResultIdsOf(records[places[0]]).length) answers.push(places); else read(places, begin); }
+  if (answers.length) {
+    let lines = callsAt;   // of every record's calls: a call may stand here once, at its second place (the first lies above the list)
+    if (!lines) { const at = new Map(); records.forEach((r, i) => noteCalls(at, r, i)); lines = (id) => at.get(id) || []; }
+    const readAt = (id) => lines(id).find((i) => i >= begin && !out.has(records[i])) || 0;
+    for (const places of answers) read(places, Math.max(begin, ...toolResultIdsOf(records[places[0]]).map(readAt)));
+  }
+  return out.size ? out : null;
+}
+/** the rows with no id between the record at `i` and the next record with one */
+function rowsBehind(records, i) {
+  let j = i + 1;
+  while (j < records.length && !idOf(records[j])) j++;
+  return records.slice(i + 1, j);
+}
+
+/** Is this record's line past the bound, by its strings alone (their bytes; it stops once over)? Asked where the file's offsets leave it open: between
+ *  two records lines may stand that no reader keeps (a helper's), so what lies between two starts is not one line's length */
+function isLong(rec) {
+  let bytes = 0;
+  const todo = [rec];
+  while (todo.length && bytes <= LONG_LINE) {
+    const v = todo.pop();
+    if (typeof v === 'string') bytes += Buffer.byteLength(v);
+    else if (v && typeof v === 'object') for (const k of Object.keys(v)) todo.push(v[k]);
+  }
+  return bytes > LONG_LINE;
+}
+
+const timeOf = (rec) => (rec && typeof rec.timestamp === 'string' ? rec.timestamp : null);
+
+/** WHAT A LIST THAT PASSES PLACES OVER SAYS OF ITSELF, on the array it hands on (`kept` = `records` less `other`) and nowhere else: a page of it, or a copy, says nothing.
+ *  `behind` = a record → what was passed over right before it: { tip: the last of those records, turn: the last of them that is a part of a turn }, by their ids; `end` = the
+ *  same of what was passed over behind the last record (nothing: null) · `above` = the ids of those said before the list's first one (`fromAbove`; none: null).
+ *  `whole` = the list begins at the file's first byte: nothing lies above it, whatever a clock that was set back says */
+const FACTS = Symbol('read-once');
+function listFacts(records, other, { whole = false } = {}) {
+  const kept = [], behind = new Map();
+  let gap = null;
+  for (const r of records) {
+    const id = idOf(r);
+    if (other.has(r)) {
+      if (!id) continue;   // a row with no id goes with the record it stands behind
+      gap = gap || { tip: null, turn: null };
+      gap.tip = id;
+      if (r.type === 'user' || r.type === 'assistant') gap.turn = id;
+      continue;
+    }
+    kept.push(r);
+    if (gap) { behind.set(r, gap); gap = null; }
+  }
+  Object.defineProperty(kept, FACTS, { value: { behind, end: gap, above: whole ? null : fromAbove(records, other) } });
+  return kept;
+}
+/** a compaction's own two lines: its boundary, and the summary the program goes on with */
+const ofCompaction = (r) => !!r && ((r.type === 'system' && r.subtype === 'compact_boundary') || (r.type === 'user' && r.isCompactSummary === true));
+/** THOSE SAID ABOVE THE LIST THAT STAND IN IT, their ids: the list begins inside a stretch, or between its two places, and what was said before its first record stands
+ *  behind what was written later. Older than that first one by their own times, AND by more than a time (主开发 r16544: at a list's begin a few records may stand a little out
+ *  of theirs, and a machine's clock may be set back). Either tells it: a compaction, the one writer of a stretch that was seen, stands before them (one that is itself older
+ *  than the list's first tells of the clock alone), and no message said later than it stands between, for all it writes again was said before it; or they stand in one row with the second place of a
+ *  record that is read further up, here, and one of them has no place below */
+function fromAbove(records, other) {
+  const passed = new Set([...other].map(idOf)), one = new Map(), older = [], rows = new Set();   // one: a passed record's id → its one place
+  let first = null, shorter = null, row = 0, last = -1;   // shorter: the time of the compaction whose stretch may still go on
+  // row: older ones with none that is not between them, nor a compaction; last: the last of the row that has no place below
+  records.forEach((r, i) => {
+    const id = idOf(r), t = timeOf(r);
+    if (other.has(r)) { if (id && last >= one.get(id)) rows.add(row); return; }
+    if (passed.has(id) && !one.has(id)) one.set(id, i);
+    if (!t) return;
+    if (first === null) first = t;
+    if (t >= first || ofCompaction(r)) {
+      row++; last = -1;
+      if (ofCompaction(r)) { if (t >= first) shorter = t; } else if (shorter && t > shorter && (r.type === 'user' || r.type === 'assistant')) shorter = null;
+      return;
+    }
+    if (!id) return;
+    older.push({ id, row, shorter: !!shorter });
+    if (!passed.has(id)) last = i;
+  });
+  const out = new Set(older.filter((o) => o.shorter || rows.has(o.row)).map((o) => o.id));
+  return out.size ? out : null;
+}
+const factsOf = (records) => (Array.isArray(records) && records[FACTS]) || null;
+
+/** THE CLOCK OF A LIST, record by record: `at(rec)` = its own time; one that says none (the output ring's, not written yet) has the greatest said before
+ *  it: it is newer than all of them. `above` = one was older than the first that says a time: it is taken to have come from above the list */
+function clock() {
+  let first = '', top = '';
+  return {
+    above: false,
+    at(rec) {
+      const x = timeOf(rec);
+      if (!x) return top;
+      if (!first) first = x; else if (x < first) this.above = true;
+      if (x > top) top = x;
+      return x;
+    },
+  };
+}
+
+/** THE NEWEST OF EACH KIND: `kinds` = { name: does this record count } → `at` = { name: its index, -1: none } by its own time (equal times by the line, the
+ *  later one), `last` = the same by its line; which of the two holds is newestBy's word. Through the whole list (no record says that none behind it is
+ *  newer), a portion at a time: `look(n)` → true once none is left.
+ *  `mayBe(name, i)` = may record i be the newest once records left the front of this list and others came behind it, whatever they say: no later one of its kind is as
+ *  new. One that says no time is newer than all before it, and what will stand before this list is not known: only a later one that says none is as new. At least the last one of a kind; more where the times fall */
+const UNSAID = '\uffff';   // above every time a record says
+function newestWalk(records, kinds, { end = records.length } = {}) {
+  const names = Object.keys(kinds), of = (v) => Object.fromEntries(names.map((n) => [n, v()])), at = of(() => -1), last = of(() => -1), best = of(() => ''), held = of(() => []), time = clock();
+  let i = 0;
+  return {
+    at, last, time,
+    mayBe: (name, k) => held[name].some((h) => h.i === k),
+    look(count = Infinity) {
+      for (let k = 0; k < count && i < end; k++, i++) {
+        const rec = records[i], t = time.at(rec), own = timeOf(rec) || UNSAID;
+        for (const n of names) {
+          if (!kinds[n](rec)) continue;
+          last[n] = i;
+          if (t >= best[n]) { at[n] = i; best[n] = t; }
+          const h = held[n]; while (h.length && h[h.length - 1].own <= own) h.pop(); h.push({ i, own });
+        }
+      }
+      return i >= end;
+    },
+  };
+}
+/** `again` = a record stands in this list's file twice (the caller's index knows) */
+function newestBy(records, kinds, { again = false } = {}) {
+  const w = newestWalk(records, kinds);
+  w.look();
+  return again || w.time.above ? w.at : w.last;
+}
+
+/** The records in the order of their own times (equal times by the line) where something was written again; the same list where nothing was */
+function inOwnTime(records, { again = false } = {}) {
+  const time = clock(), at = records.map((r) => time.at(r));
+  if (!(again || time.above) || !at.some((t, i) => i > 0 && t < at[i - 1])) return records;
+  return records.map((r, i) => i).sort((a, b) => (at[a] < at[b] ? -1 : at[a] > at[b] ? 1 : a - b)).map((i) => records[i]);
+}
+
+module.exports = { LONG_LINE, placeOf, sameRecord, sameRow, noteCalls, otherPlaces, isLong, listFacts, factsOf, newestWalk, newestBy, inOwnTime };

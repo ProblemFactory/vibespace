@@ -556,7 +556,7 @@ try {
     ok(e.list().length === 12, 'RED (a card born now judged by its time alone): on a clock that was set back it is nowhere in the list', e.list().length);
     const unheard = await clearedMeanwhile(loader('unheard-clear', [["  if (session._rebuildQueue) session._rebuildQueue.push({ kind: 'gclear', keys, text });", '']]));
     ok(J(unheard) === J([['a word to clear', false]]), 'RED (a clear that comes while a load runs not laid after it): the older page draws the cleared words', unheard);
-    const deaf = loader('handed-counts', [['slabOf(inFile)', 'slabOf(records)']]), h = await world(recs, { from: 12, by: deaf, stores: fill, records: (r) => [handed, ...r] });
+    const deaf = loader('handed-counts', [['slabOf(inFile,', 'slabOf(records,']]), h = await world(recs, { from: 12, by: deaf, stores: fill, records: (r) => [handed, ...r] });
     ok(h.list().filter((m) => m.peerGroup).length === 2, 'RED (an undelivered message taken for the load\'s first record): what lies below it is heaped again', h.list().filter((m) => m.peerGroup).length);
     const bare = doorWith('no-held', { lines: [['...(to > end ? HOMES.layHeld(cards, mm.messages, { head: from <= end }) : [])', '']] }), z = await world(recs, { from: 12, stores: (s) => KINDS[group](s, when(15) + 10000, 'in the list') }), reach = async (door) => (await ROADS.jump(z, 10, 20, true, { door })).messages.filter((m) => m.peerGroup).length;
     ok(await reach(handle) === 1 && await reach(bare) === 0, 'RED (the list\'s own cards left out of a page that reaches into it): the message is missing there', [await reach(handle), await reach(bare)]);

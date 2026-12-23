@@ -15,6 +15,7 @@ const { turnPreviewOf, COMPACT_PREVIEW, personRow } = require('./assistant-note.
 const { placeOf } = require('./queue-chips.js'); // PURE (lane midturn-order): where a queue chip's bubble is drawn
 const { queueDroppedOf, putbackNotice } = require('./queue-putback.js'); // PURE (lane stop-refills-composer): Stop's put-back record + its toast facts
 const { recordWeight } = require('./history-weight.js'); // PURE (主开发 r7044): the characters a record feeds — the loaded history's weight
+const { factsOf } = require('./read-once.js'); // PURE (主开发 r16307): what a list that passes a record's second place over says of itself
 const { cardSearchText } = require('./card-search-text.js'); // PURE (E5 unit 1): a card's searchable text — this search's and the disk search's ONE extractor
 
 // lane cli-self-measure (ruling R8 — the founding requirement, 2026-03-22 item 7: an ordinary Claude Code update needs no
@@ -44,6 +45,7 @@ class MessageWindow {
     this._floatSeq = new Map();     // id → the order it first went afloat (the order sent): the block is kept in it (r3 m12)
     this._floatSeqN = 0;
     this._live = true;            // moves are said as ops (a history conversion: false)
+    this._listFacts = null;       // while a list is converted: what it says of the places it passed over (src/read-once.js listFacts), else null
     // THE WEIGHT OF WHAT THIS MANAGER WAS FED (主开发 r7044, src/history-weight.js): the characters of every record handed to
     // the two feed sites below, ONE number a manager. A rebuild swaps in a fresh manager, so the count is recomputed there by
     // construction; the memory census sums it over the live conversations (characters fed, never heap bytes).
@@ -206,6 +208,7 @@ class MessageWindow {
       taskInfo: fields.taskInfo || null,
     });
     for (const k of this.constructor.CARD_FIELDS) msg[k] = fields[k] || null;
+    this._saidAbove(msg);
     this._place(msg, { afloat: fields.afloat === true, startsTurn: fields.startsTurn === true });
     this.messageIndex.set(msg.id, msg);
     return msg;
@@ -216,6 +219,13 @@ class MessageWindow {
   rewindAnswered(requestId) { return !!this._rewindAnswers && this._rewindAnswers.includes(String(requestId)); }
   rewindAskedOut() { const a = this._rewindAsked; return a && !this.rewindAnswered(a.id) ? a : null; }
   noteRewindPressed(p) { this._rewindPressed = p; }
+
+  /** A list that begins inside a stretch its file holds twice (src/read-once.js listFacts): a card of the part from above its begin says so. Asked by a rewind, for the order
+   *  things were said in (src/rewind-cut.js inSaidOrder), and by what looks for the newest question (src/server/channel-touches.js turnAtOf) */
+  _saidAbove(msg) { const f = this._listFacts; if (f && f.above && f.above.has(this._currentUuid)) msg.saidAbove = true; }
+
+  /** …and what it passed over behind its last record is met at the conversion's end, as at a record (`_passedOver`: the claude manager's; no other harness's file is read so) */
+  _pastTheLast() { const over = this._listFacts && this._listFacts.end; if (over && typeof this._passedOver === 'function') try { this._passedOver(over); } catch (e) { console.error(`[${this._logTag}] what a history passed over at its end was not told:`, (e && (e.code || e.name)) || 'error'); } }
 
   // ── THE DELIVERY ORDER (lane midturn-order) ──
   /** Put a new card in the list. `afloat` = a person's message the agent has not read: it joins the trailing block. Every
@@ -370,6 +380,7 @@ class MessageWindow {
     let sliceStart = Date.now(), done = 0;
     const wasLive = this._live;
     this._live = false; // a history conversion says no op (a move included)
+    this._listFacts = factsOf(records);
     try { for (const record of records || []) {
       if (beforeRecord) { const p = this._beforeRecord(beforeRecord, record); if (p) await p; }
       try { this.fedChars += recordWeight(record); } catch { } // r7044 + r7407 (2): counted as fed; a walk that throws never cuts a rebuild short
@@ -381,7 +392,7 @@ class MessageWindow {
         await new Promise((r) => setImmediate(r));
         sliceStart = Date.now();
       }
-    } } finally { this._live = wasLive; }
+    } this._pastTheLast(); } finally { this._live = wasLive; this._listFacts = null; }
     this._finishHistory();
     return this.messages;
   }
