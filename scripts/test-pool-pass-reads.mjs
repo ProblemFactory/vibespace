@@ -1418,16 +1418,17 @@ console.log('㉗ THE LIST OF CONVERSATIONS ASKS NO LINK OF THE DISK — whom a c
   const hn = await byHand(never);
   ok(hn.after === hn.kept && hn.again.length === 3 && hn.told === 0, 'RED CONTROL: a copy whose decisions correct nothing goes on showing what was kept', hn);
 
-  // THE KEEPER'S ROADS (主开发 r16514), each with a copy that takes it wrong. clock: the hub's clock steps back an hour — a switch made then
+  // THE KEEPER'S ROADS (主开发 r16514, r16525), each with a copy that takes it wrong. clock: the hub's clock steps back an hour — a switch made then
   // and what a decision reads of a link then hold; only a DEVICE's late word is judged by its instant. away: a link taken away while the hub was
   // down, before the sweep has read them all — found gone, it is shown as gone. default: a pool's own link taken away, or naming no account.
-  // removed: a removed pool leaves nothing kept. And the start asks each link of the disk once, for the keeper and for the check against the record.
-  // ended: an ended conversation's link is removed OFF the loop (r15881). Shown gone at the end; a decision that reads it before the removal has
-  // landed finds it and shows it again; from the landing on it is shown gone, the pages told, also where another hand took the file first (absent) —
-  // and one whose removal failed, or was refused with a throw, stays as it is
+  // nobody: a conversation's own link that names no account: nobody is named, and nobody is shown. over: a link the start's sweep took away itself, read by
+  // somebody before it: its conversation follows the default. removed: a removed pool leaves nothing kept. And the start asks each link of the disk
+  // once, for the keeper and for the check against the record. ended: an ended conversation's link is removed OFF the loop (r15881). Shown gone at
+  // the end; a decision that reads it before the removal has landed finds it and shows it again; from the landing on it is shown gone, the pages
+  // told, also where another hand took the file first (absent) — and one whose removal failed, or was refused with a throw, stays as it is
   const roads = async (AMC) => {
-    const v = world({ S: 0, M: 3, mods: { AccountManager: AMC, engMod } }), am = v.am, P = v.P, [A, B, C] = v.ids, all = ['sess-clock', 'sess-seen', 'sess-away'], out = {};
-    quiet(() => { for (const k of all) am.ensureSessionPoolLink(P, k, B); am.setPoolTarget(P, A); });
+    const v = world({ S: 0, M: 3, mods: { AccountManager: AMC, engMod } }), am = v.am, P = v.P, [A, B, C] = v.ids, all = ['sess-clock', 'sess-seen', 'sess-away', 'sess-nobody'], out = {};
+    quiet(() => { for (const k of [...all, 'sess-over']) am.ensureSessionPoolLink(P, k, B); am.setPoolTarget(P, A); });
     { const real = Date.now; Date.now = () => real() - 3600e3;
       try { quiet(() => am.ensureSessionPoolLink(P, 'sess-clock', C)); MAT.repointPoolSymlink(am.sessionPoolLinkPath(P, 'sess-seen'), am.subDir(C), null); quiet(() => am.poolCurrentFor(P, 'sess-seen')); } finally { Date.now = real; }
       quiet(() => am.noteDeviceRepoint({ link: am.sessionPoolLinkPath(P, 'sess-clock'), poolId: P, from: am.subDir(B), to: A, at: real() - 1800e3 }));
@@ -1439,11 +1440,16 @@ console.log('㉗ THE LIST OF CONVERSATIONS ASKS NO LINK OF THE DISK — whom a c
     const see = (k) => { const x = am2.linkShown(P, k); return [x.id, x.own].join(); };
     const before = see('sess-away'); quiet(() => { am2.poolCurrentFor(P, 'sess-away'); am2.poolCurrentFor(P, 'sess-away'); }); await turn(); await turn();
     out.away = before === [B, true].join() && see('sess-away') === [A, false].join() && told === 1;
+    quiet(() => am2.poolCurrentFor(P, 'sess-over')); const over = see('sess-over');   // its conversation has ended: the sweep takes its link
     // the start's step: the record is asked for every link that remains, and has no row of it (so a row is written between two links)
     am2.slotTransitions.latestAt = () => null;
     const start = countRun(v.root, () => am2.sweepSessionPoolLinks(new Set(all))); delete am2.slotTransitions.latestAt; await turn(); await turn();
     const perLink = {}; for (const r of start.rows) if (r.p.includes(`${path.sep}pool-links${path.sep}`) && r.m.get('readlinkSync')) perLink[path.basename(r.p)] = (perLink[path.basename(r.p)] || 0) + r.m.get('readlinkSync');
-    out.once = Object.keys(perLink).sort().join() === 'sess-clock,sess-seen' && Object.values(perLink).every((n) => n === 1);
+    out.once = Object.keys(perLink).sort().join() === 'sess-clock,sess-nobody,sess-seen' && Object.values(perLink).every((n) => n === 1);
+    out.over = !fs.existsSync(am2.sessionPoolLinkPath(P, 'sess-over')) && over === [B, true].join() && see('sess-over') === [A, false].join();
+    MAT.repointPoolSymlink(am2.sessionPoolLinkPath(P, 'sess-nobody'), am2.subDir('sub-of-nobody'), null); told = 0;
+    const nob = [see('sess-nobody')]; quiet(() => { nob.push(am2.poolCurrentFor(P, 'sess-nobody'), am2.poolCurrentFor(P, 'sess-nobody')); }); await turn(); await turn(); nob.push(see('sess-nobody'));
+    out.nobody = nob.join('|') === [[B, true].join(), '', '', [null, true].join()].join('|') && told === 1;
     const lp = am2._poolLinkDir(am2.get(P)), dflt = () => am2.poolCurrent(P, { shown: true }), seen = []; told = 0;
     const by = async (fn) => { fn(); seen.push(dflt()); quiet(() => { am2.poolCurrent(P); am2.poolCurrent(P); }); await turn(); await turn(); seen.push(dflt()); };
     await by(() => fs.unlinkSync(lp)); await by(() => MAT.repointPoolSymlink(lp, am2.subDir(B), null)); await by(() => MAT.repointPoolSymlink(lp, am2.subDir('sub-of-nobody'), null));
@@ -1459,15 +1465,17 @@ console.log('㉗ THE LIST OF CONVERSATIONS ASKS NO LINK OF THE DISK — whom a c
       went.push(all()); quiet(() => ks.forEach((k) => w.am.poolCurrentFor(w.P, k))); await turn(); await turn(); went.push(all()); const toldAt = told2;
       ks.forEach((k) => lands[k]()); await turn(); await turn(); went.push(all(), told2 - toldAt); }
     out.ended = went.join('; ') === 'A,false A,false A,false A,false; B,true B,true B,true B,true; A,false B,true A,false B,true; 1';
-    return { bad: Object.keys(out).filter((k) => !out[k]).join(), before, seen, told, perLink, had, went };
+    return { bad: Object.keys(out).filter((k) => !out[k]).join(), before, over, nob, seen, told, perLink, had, went };
   };
   const rd = await roads(AccountManager);
-  ok(rd.bad === '', 'the hub\'s clock stepped back, a link gone before the sweep, a pool\'s own link gone or naming no account, a pool removed, an ended conversation\'s link removed off the loop: the lists show what the links say, told once each; the start asks each link once', rd);
+  ok(rd.bad === '', 'the hub\'s clock stepped back, a link gone before the sweep, one the sweep took, a conversation\'s own link that names no account, a pool\'s own link gone or naming no account, a pool removed, an ended conversation\'s link removed off the loop: the lists show what the links say, told once each; the start asks each link once', rd);
   for (const [road, from, to, words] of [
     ['clock', '    if (at != null && was && was.at > at) return;\n', '    if (was && was.at > (at ?? Date.now())) return;\n', 'judges its own writes by their instant shows the member before while the clock is behind'],
     ['away', SEEN, '    if (((was && was.to) || null) === to) return;\n', 'compares with what is kept, not with what is shown, goes on showing the member the record last named'],
     ['once', '    this._linksAgainstRecord();   // B-87fd (3), r6642 (2): the check at a start\n', '    RR.dropRun(); this._linksAgainstRecord();\n', 'reads for the keeper and again for the check asks each link twice'],
     ['default', "    } catch (e) { if (e && e.code === 'ENOENT') { this._seenLink(id, null, null); return nobodyFor(told, 'absent'); } return nobodyFor(told, 'unread', e); }", '    } catch { return null; }', 'corrects no default that is gone goes on showing its member'],
+    ['nobody', '        this._seenLink(poolId, sessKey, sub);\n        return this.get(sub) ?', '        if (this.get(sub)) this._seenLink(poolId, sessKey, sub);\n        return this.get(sub) ?', 'corrects nothing where a conversation\'s link names no account goes on showing the member before'],
+    ['over', "if (!found.has(k) && !k.endsWith('|')) this._linkNow.delete(k);", "if (!(this._linkNow.get(k) || {}).to && !k.endsWith('|')) this._linkNow.delete(k);", 'drops only what was found gone goes on showing a link the sweep itself took away'],
     ['removed', "    if (this._acctType(a) === 'pooled') for (const k of [...this._linkNow.keys()]) if (k.startsWith(this._linkKey(id, null))) this._linkNow.delete(k);", '', 'forgets nothing keeps a removed pool\'s links'],
     ['ended', "    if (asked && typeof asked.then === 'function') asked.then((r) => { if (r && (r.removed || r.why === 'absent')) this._seenLink(poolId, sessKey, null); }).catch(() => {});\n", '', 'says the end once, at the ask, goes on showing a link that is gone'],
     ['ended', "(r.removed || r.why === 'absent')", 'r.removed', 'hears only its own removal goes on showing a link that another hand took first'],

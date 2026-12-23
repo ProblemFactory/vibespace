@@ -3,8 +3,8 @@
 // "全部 → Mat Max" 30+ minutes after the pool engine had moved the conversation to UCI Max).
 //
 // The link's target is a fact every client caches: the `active-sessions` payload's `auth.poolTarget` reads it
-// (server.js poolAuth → accounts.poolMemberOfSession → poolCurrentFor → readlink), and that frame is the page's
-// ONLY source of `auth`. `setPoolTarget` notified (→ onChange → broadcastActiveSessions); the per-session writer
+// (server.js poolAuth → accounts.poolMemberOfSession {shown} → linkShown: what is kept of the link, never a readlink), and that
+// frame is the page's ONLY source of `auth`. `setPoolTarget` notified (→ onChange → broadcastActiveSessions); the per-session writer
 // `ensureSessionPoolLink` notified nobody, so the page kept the member of the last frame until some unrelated
 // broadcast went out (a conversation in a long running turn produces none). The rule, on a REAL AccountManager:
 //   §1 ensureSessionPoolLink ⇒ onSessionLinks ONCE, after the synchronous pass (the link already on the new

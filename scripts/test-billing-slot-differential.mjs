@@ -912,15 +912,19 @@ const kindR = (r) => { const k2 = `${r.resolver}|${r.fn}`; if (HANDED_R[k2]) ret
 for (const r of READ_ROWS) ck(`READINGS row ${r.resolver} | ${r.file} | ${r.fn}: it has a kind here (${kindR(r) || 'NONE'})`, kindR(r) !== null);
 for (const [n, d] of Object.entries(DERIVED_R)) ck(`READINGS DERIVED ${n} → ${d.from}: ${d.pin[2]} (its own text)`, d.pin[0].includes(d.pin[1]));
 const RD = {};
+/** the member, the own link and the pool's default of a conversation: as the links say, or (`shown`) as a list shows them from memory (B-54e3 U1c) */
+const linksOf = (w, s, shown) => { const o = shown ? { shown: true } : {}; return [(w.am.poolMemberOfSession(w.P, s, s._webuiId || null, o) || {}).id ?? null, w.eng.hasOwnPoolLink(w.P, s._webuiId, o), w.am.poolCurrent(w.P, o) ?? null]; };
 for (const sc of COST_SCENES) {
   const { w, s } = await sc.make(() => sc.W(AccountManager)(engX));
+  // …the list FIRST: whatever decides reads the links and corrects what is kept of them, so a list asked after it proves that the two rules agree, not that the kept link was right
+  const first = await quiet(() => [linksOf(w, s, true), linksOf(w, s, false)]);
   const ans = {};
   await quiet(async () => { for (const [n, f] of Object.entries(RUN_R)) { try { ans[n] = await f(w, s); } catch (e) { ans[n] = 'THREW ' + (e && e.message); } }
     try { ans.poolMemberOfSessionFor = await RUN.poolMemberOfSessionFor(w, s); } catch (e) { ans.poolMemberOfSessionFor = 'THREW ' + (e && e.message); }
     try { ans['DEFAULT:poolDefaultOf'] = w.eng.poolDefaultOf(RS(s)) ?? null; } catch (e) { ans['DEFAULT:poolDefaultOf'] = 'THREW ' + (e && e.message); } });
   await tick();
   const one = holdOfS(w, s) || ((w.am.slotTransitions.slotAt(s._webuiId, Date.now(), { poolId: w.P }) || {}).id ?? null);
-  RD[sc.key] = { w, s, ans, one, dflt: w.am.poolCurrent(w.P) };   // s kept for the pool stage's reading
+  RD[sc.key] = { w, s, ans, one, first, dflt: w.am.poolCurrent(w.P) };   // s kept for the pool stage's reading
 }
 const READ_OUT = {};
 for (const r of READ_ROWS) {
@@ -1376,7 +1380,7 @@ console.log('THE ROUTES STAGE (r9161 (2)): the rows against the one answer, scen
   for (const r of ROUTE_ROWS) ck(`ROUTES row ${r.resolver} | ${r.file} | ${r.fn}: it has a kind here (${kindT(r) || 'NONE'})`, kindT(r) !== null);
   const RA = {};
   for (const sc of COST_SCENES) {
-    const { w, s } = RD[sc.key]; const a = {};
+    const { w, s, first } = RD[sc.key]; const a = {};
     await quiet(async () => {
       try { const r = w.am.poolMemberOfSession(w.P, s, s._webuiId || null) || {}; a.id = r.id ?? null; a.held = !!r.held; } catch (e) { a.id = 'THREW ' + (e && e.message); a.held = null; }
       try { a.link = w.am.poolCurrentFor(w.P, s._webuiId) ?? null; } catch (e) { a.link = 'THREW ' + (e && e.message); }
@@ -1385,6 +1389,15 @@ console.log('THE ROUTES STAGE (r9161 (2)): the rows against the one answer, scen
     RA[sc.key] = a;
     // B-54e3 U1c: a list asks the same rule from memory — in every scene the member, the hold, the own link and the default it shows are the links'
     ck(`ROUTES ${sc.key}: what a list shows from memory is what the links say (${w.name(a.shown)}, held ${a.shownHeld}, own ${a.own}, the default ${(a.dflt || []).map((x) => w.name(x))}, the next request ${(a.one || []).map((x) => w.name(x))})`, a.shown === a.id && a.shownHeld === a.held && !!a.own && a.own[0] === a.own[1] && a.dflt[0] === a.dflt[1] && a.one[0] === a.one[1], a);
+    ck(`ROUTES ${sc.key}: …and it showed that before anything had asked its links (${w.name(first[0][0])}, own ${first[0][1]}, the default ${w.name(first[0][2])})`, first[0].join() === first[1].join(), first);
+  }
+  {
+    // WHAT THE NINE SCENES DO NOT PROVE: every link of theirs was written by this process. One that another hand moved is shown as it was kept until something that decides asks the
+    // link; who asks, and that the pages are told then, is test-pool-pass-reads part 27's
+    const { w, s } = await COST_SCENES[0].make(() => COST_SCENES[0].W(AccountManager)(engX)); await tick();
+    require('../src/account-material.js').repointPoolSymlink(w.am.sessionPoolLinkPath(w.P, s._webuiId), w.am.subDir(w.id.A), null);
+    const [kept, link, later] = await quiet(() => [linksOf(w, s, true), linksOf(w, s, false), linksOf(w, s, true)]);
+    ck(`ROUTES H1, its link moved by another hand: a list shows ${w.name(kept[0])}, as kept, until a decision reads the link (${w.name(link[0])}), and ${w.name(later[0])} from then on`, kept[0] === w.id.B && link[0] === w.id.A && later[0] === w.id.A, { kept, link, later });
   }
   const OUT = ROUTE_ROWS.map((r) => {
     const k = kindT(r), per = {};
