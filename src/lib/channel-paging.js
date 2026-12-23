@@ -214,3 +214,21 @@ export function anchorDelta({ rowTop = 0, rowBottom = rowTop, viewportTop = 0, d
   if (!Number.isFinite(deltaH) || !deltaH) return 0;
   return Number(rowBottom) <= Number(viewportTop) ? deltaH : 0;
 }
+
+/** …and of SEVERAL ROWS THAT CHANGED AT ONCE (B-54e3: a page that gains its quotes and threads in one go). `rows` = the list's rows in their
+ *  order as they stand AFTER the change, each { top, bottom, gap, grew }: `grew` = the change of its own height, `gap` = of the space above
+ *  it (a row that continued a run and gains a head stands 8 px off the row before). `mid` = the view's middle: the reader's row is the one
+ *  there BEFORE the change, and its top is what must not move. A gap lies above its row, so the one the reader's own row gained counts. */
+export function readerShift(rows, mid) {
+  let sum = 0;
+  const before = rows.map((x) => {
+    const gap = Number(x.gap) || 0, grew = Number(x.grew) || 0, was = { top: x.top - sum - gap, bottom: x.bottom - sum - gap - grew, gap, grew };
+    sum += gap + grew;
+    return was;
+  });
+  const own = before.find((x) => x.bottom > mid);
+  if (!own) return 0;
+  return before.reduce((d, x) => d
+    + anchorDelta({ rowTop: x.top, rowBottom: x.top, viewportTop: own.top, deltaH: x.gap })
+    + anchorDelta({ rowTop: x.top, rowBottom: x.bottom, viewportTop: own.top, deltaH: x.grew }), 0);
+}

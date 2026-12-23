@@ -50,6 +50,7 @@
 //   (l) A PAGE BEFORE ITS PLACES (B-54e3): a page whose replies and threads are not known yet (the server's late answer, made in the
 //       page over its real one) draws every message and says so in one line; at the word «landed» each row gains its quote, tag or chip IN
 //       PLACE — the same nodes, the reader's row ±1 px, a recalled message inside its fold, a count told meanwhile not taken back
+//   (m) THE ROW AT A PAGE'S SEAM (B-54e3): an older page takes the day line above it away; when it grows later the reader's row ±1 px
 //   (u) A FILE BY ITSELF + A FILE ON A PROPOSAL (lane composer-file-only-send, B-dce6; the fake's files seam
 //       `VIBESPACE_CHANNELS_FAKE_FILES`): a real file input, no words ⇒ one ready chip, the Send live, sent (text '' + the
 //       file in the outbox); the bot-only room PROPOSES with the clip, the card shows the file row and no empty text
@@ -1282,6 +1283,34 @@ console.log('(l) a page drawn before its replies and threads are known: they com
   ok(verdictOf(String(v.chip || '').includes(String(v.told.thread.count + 1))), `(l) a count told while the page was asked again stands ("${v.chip}", the page said ${v.told.thread.count})`, J(v));
   ok(pl.errors.length === 0, '(l) no page threw', J(pl.errors));
   pl.close();
+}
+
+// ── (m) THE ROW AT A PAGE'S SEAM (B-54e3): the first row of the page drawn first stands right under its day line; an older page of the
+// same day takes that line away and the row stands 8 px off the one before it, its own size unchanged. When it grows later the reader's
+// row moves by nothing: the gap was counted once, with the page. (The room's rows are minutes apart: of two seams at most one falls on midnight.)
+console.log("(m) the row at a page's seam grows later: its new gap is counted once");
+{
+  const pm = await newPage({ lang: 'zh' });
+  await pm.evaljs(OPEN('fake-poll', 'fake-poll-big', 'seam', { min: 30, maximize: true }));
+  await sleep(400);
+  const at = await pm.evaljs(`(() => { const r = ${LIST('seam')}.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+  const MARK = `(() => { const rows = [...${LIST('seam')}.querySelectorAll(':scope > .chanmsg[data-vid]')]; rows[0].dataset.seam = '1'; return { rows: rows.length, gap: parseFloat(getComputedStyle(rows[0]).marginTop) }; })()`;
+  const SEAM = `(() => { const l = ${LIST('seam')}, r = [...l.querySelectorAll(':scope > .chanmsg[data-seam]')].find((x) => x.previousElementSibling && x.previousElementSibling.matches('.chanmsg')); return { rows: l.querySelectorAll(':scope > .chanmsg[data-vid]').length, vid: r ? r.dataset.vid : null, gap: r ? parseFloat(getComputedStyle(r).marginTop) : null }; })()`;
+  let was = null, seam = { vid: null };
+  for (let page = 0; page < 2 && !seam.vid; page++) {
+    was = await pm.evaljs(MARK);
+    for (let i = 0; i < 60; i++) { await pm.wheel(at.x, at.y, -600); await sleep(100); seam = await pm.evaljs(SEAM); if (seam.rows > was.rows) break; }
+  }
+  const g = seam.vid && await pm.evaljs(`(async () => { const l = ${LIST('seam')}, raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), top = l.getBoundingClientRect().top;
+    const row = l.querySelector('.chanmsg[data-vid="' + CSS.escape(${J(seam.vid)}) + '"]'); l.scrollTop += row.getBoundingClientRect().top - top - 40; await raf();
+    const rows = [...l.querySelectorAll(':scope > .chanmsg[data-vid]')], mid = top + l.clientHeight / 2, reader = rows.find((x) => x.getBoundingClientRect().bottom > mid);
+    const y0 = reader.getBoundingClientRect().top, s0 = l.scrollTop, h0 = row.offsetHeight, add = document.createElement('div'); add.style.cssText = 'height:30px;flex:none'; row.appendChild(add); await raf();
+    const out = { above: rows.indexOf(row) < rows.indexOf(reader), grew: row.offsetHeight - h0, moved: Math.round((reader.getBoundingClientRect().top - y0) * 10) / 10, followed: Math.round((l.scrollTop - s0) * 10) / 10 };
+    add.remove(); await raf(); out.back = Math.round((reader.getBoundingClientRect().top - y0) * 10) / 10; return out; })()`);
+  ok(!!g && was.gap === 0 && seam.gap === 8 && gateOf(g.above) && g.grew >= 30 && Math.abs(g.moved) <= 1 && Math.abs(g.followed - g.grew) <= 1 && Math.abs(g.back) <= 1,
+    `(m) the seam's row (${was && was.gap} → ${seam.gap} px off the row before it, ${seam.rows} rows) grew by ${g && g.grew} px later: the reader's row moved ${g && g.moved} px (±1), scrollTop followed by ${g && g.followed}, and back ${g && g.back}`, J({ was, seam, g }));
+  ok(pm.errors.length === 0, '(m) no page threw', J(pm.errors));
+  pm.close();
 }
 
 // ── (u) lane composer-file-only-send (B-dce6): A FILE BY ITSELF, AND A FILE ON A PROPOSAL — the fake's NAMED files seam

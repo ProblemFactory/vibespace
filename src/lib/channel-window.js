@@ -83,7 +83,7 @@ import { track } from './telemetry-client.js';
 import { renderBlocks, placedAttachments, blocksOfRecord } from './channel-blocks-view.js';
 import { renderFacts } from './channel-facts-view.js';   // lane message-facts (B-f066): a message's facts — the summary line, chips, details
 // verify round 3: THE UPWARD PAGE'S VERDICT — a scroll event is displacement; the person's input is intent (PURE)
-import { pageUpVerdict, pageFailSay, isGutterPress, isUpKey, isTypingTarget, wheelTowardOlder, nestedScrollTop, holdUntilAfter, atTail, anchorDelta, PULL_PX } from './channel-paging.js';
+import { pageUpVerdict, pageFailSay, isGutterPress, isUpKey, isTypingTarget, wheelTowardOlder, nestedScrollTop, holdUntilAfter, atTail, readerShift, PULL_PX } from './channel-paging.js';
 // §25: the read-only footer's Re-authorize is the account's own re-auth dialog
 import { showReauthAccountDialog, accountEnableDoor } from './channel-account-dialogs.js';
 // PURE, bundled directly (the task-color-seq / quota-model pattern): the
@@ -1197,11 +1197,17 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     list.insertBefore(m, list.firstChild);
   }
   /** Drop a day separator that repeats the one before it (a prepended page
-   *  can end on the day the existing list began). */
+   *  can end on the day the existing list began). The row under it stands off
+   *  the row before it from now on and its own size does not change, so no
+   *  observer speaks: the row anchor is told the new gap here (the page's
+   *  prepend counts it), else that row's next growth would count it again. */
   function dedupeDays() {
     let prev = null;
     for (const node of [...list.querySelectorAll('.chanmsg-day')]) {
-      if (prev && prev.dataset.day === node.dataset.day) node.remove(); else prev = node;
+      if (!prev || prev.dataset.day !== node.dataset.day) { prev = node; continue; }
+      const next = node.nextElementSibling, was = next && rowH.get(next);
+      node.remove();
+      if (was) rowH.set(next, { ...was, gap: gapAbove(next) });
     }
   }
 
@@ -1414,13 +1420,16 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
   // a mail frame's height, a picture's decode, a thread chip, a refused picture's chip — every late writer of a row's
   // height is caught HERE, by ONE ResizeObserver on every list row (its callback runs after layout, before paint: the
   // same frame). Each changed row's place BEFORE the change is its place now less the growth of the changed rows above
-  // it; PURE `anchorDelta` moves scrollTop by the change of each row above THE READER'S LINE (the top of the row at the
-  // view's middle — the trickle grows rows IN view). The list opts out of the browser's anchoring (`overflow-anchor:
+  // it; PURE `readerShift` moves scrollTop by the change of each row above THE READER'S LINE (the top of the row at the
+  // view's middle — the trickle grows rows IN view), its height TO THE FRACTION and the gap above it both: twenty quotes
+  // that land at once are 18.5 px each, and a row that gains a head stands 8 px off the one before it. The list opts out of the browser's anchoring (`overflow-anchor:
   // none`, measured: it held a row wholly above, not an in-view one, and answered the row cut by the top edge with
   // −36 px) so this is the ONE mechanism. A row the person pressed or keyed within OWN_MS changed by THEIR act (a fold
   // they opened, their reaction) and is left alone; a rebuild in flight (`listReady` false) is not a reader's view.
   const OWN_MS = 2000;
-  const rowH = new WeakMap();
+  const rowH = new WeakMap();   // row → { h: its height, gap: the space above it } as last shown
+  const gapAbove = (row) => parseFloat(getComputedStyle(row).marginTop) || 0;
+  let shiftOwed = 0;
   let ownRow = null, ownAt = 0;
   const own = (e) => { ownRow = e.target && e.target.closest ? e.target.closest('.chanmsg') : null; ownAt = Date.now(); };
   list.addEventListener('pointerdown', own, { capture: true, signal: winInfo._listenerCtl?.signal });
@@ -1429,32 +1438,23 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     // a list hidden under the phone's pushed thread view (or a minimized window) lays its rows out at 0: no reading
     // position to keep, and the heights it would record are not the rows' — keep the last shown ones
     if (!list.clientHeight) return;
-    const grew = [];
+    const changed = new Map();
     for (const en of entries) {
-      const row = en.target, h = row.offsetHeight, h0 = rowH.get(row);
-      rowH.set(row, h);
-      if (h0 === undefined || h === h0 || !row.isConnected || (row === ownRow && Date.now() - ownAt < OWN_MS)) continue;
-      grew.push({ row, dH: h - h0 });
+      const row = en.target, box = en.borderBoxSize && en.borderBoxSize[0], was = rowH.get(row);
+      const now = { h: box ? box.blockSize : row.offsetHeight, gap: gapAbove(row) };   // never offsetHeight alone: it rounds
+      rowH.set(row, now);
+      if (!was || !row.isConnected || (row === ownRow && Date.now() - ownAt < OWN_MS)) continue;
+      if (now.h !== was.h || now.gap !== was.gap) changed.set(row, { gap: now.gap - was.gap, grew: now.h - was.h });
     }
-    if (!grew.length || !listReady) return;
-    grew.sort((a, b) => (a.row.compareDocumentPosition(b.row) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    if (!changed.size || !listReady) return;
     // THE READER'S ROW IS THE ONE AT THE MIDDLE BEFORE THE CHANGE (a row that grew 260 px may span the middle now)
-    const top = list.getBoundingClientRect().top, mid = top + list.clientHeight / 2;
-    const dOf = new Map(grew.map((g) => [g.row, g.dH]));
-    let line = null, cum = 0;
-    for (const x of list.querySelectorAll(':scope > .chanmsg')) {
-      const q = x.getBoundingClientRect(), dH = dOf.get(x) || 0;
-      if (q.bottom - cum - dH > mid) { line = q.top - cum - top; break; }
-      cum += dH;
-    }
-    if (line === null) return;
-    let before = 0, d = 0;
-    for (const g of grew) {
-      const r = g.row.getBoundingClientRect();
-      d += anchorDelta({ rowTop: r.top - before - top, rowBottom: r.bottom - before - g.dH - top, viewportTop: line, deltaH: g.dH });
-      before += g.dH;
-    }
-    if (d) list.scrollTop += d;
+    const at = list.getBoundingClientRect(), zoom = at.height / list.offsetHeight || 1;   // a box is told in the screen's pixels, a size in the page's own
+    const rows = [...list.querySelectorAll(':scope > .chanmsg')].map((x) => { const q = x.getBoundingClientRect(); return { top: (q.top - at.top) / zoom, bottom: (q.bottom - at.top) / zoom, ...changed.get(x) }; });
+    const d = readerShift(rows, list.clientHeight / 2);
+    if (!d) return;
+    const to = list.scrollTop + d + shiftOwed;
+    list.scrollTop = to;
+    shiftOwed = Math.abs(to - list.scrollTop) < 1 ? to - list.scrollTop : 0;   // what a whole pixel could not take is owed to the next; past an end nothing is
   }) : null;
   winInfo._listenerCtl?.signal.addEventListener('abort', () => { if (rowRo) rowRo.disconnect(); });
   function observeRows(container) {

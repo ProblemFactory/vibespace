@@ -1280,7 +1280,7 @@ const CACHES = {
   'src/lib/channel-window.js|draftsSeen': 'lane gmail-draft-not-a-message: an ADAPTER window\'s unsent drafts (vendor id → the record its drafts section draws) — emptied by every rebuild (renderNow) and re-read from the page; a group message is never a draft',
   'src/lib/channel-window.js|known': 'B-ff04: a member\'s conversation id → the last NAME the log knew it by (author / mention / raw.name) — names, never words',
   'src/lib/channel-window.js|clearedSeen': 'vendorId → a record a broadcast said was CLEARED (the sentence) — r5 ⑧',
-  'src/lib/channel-window.js|rowH': 'lane reaction-strip-anchor (B-59ff): a list row element → its last measured height (a number; a WeakMap — gone with the row, never words)',
+  'src/lib/channel-window.js|rowH': 'lane reaction-strip-anchor (B-59ff): a list row element → its last measured height and the gap above it (numbers; a WeakMap — gone with the row, never words)',
   'src/lib/channels-panel.js|COLLAPSED': 'folded section keys',
   'src/lib/channels-panel.js|EXPANDED': 'expanded section keys',
   'src/lib/channels-panel.js|walkState': 'B-5ab4 step 3A U2: each account\'s earlier-messages walk as the latest digest said it (its kind, bounded, the record\'s view: counts, phase, its why, an end\'s own words) — read by the window\'s menu, replaced at every digest',

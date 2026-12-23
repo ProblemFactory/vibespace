@@ -61,7 +61,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { judgeInChild, LINEAR_BOUND } from './work-meter.mjs';
 import { bestMs } from './cost-ratio.mjs';
@@ -1045,6 +1045,27 @@ console.log('⑮ the upward page: a scroll event pages only on the person\'s inp
   ok(walk(PG.anchorDelta) <= 1, `anchorDelta WALK: 3 000 seeded steps (patches above / in / below × grow / shrink, scrolls between) — the reader's row (at the view's middle) never moves by more than 1 px (worst ${walk(PG.anchorDelta)} px)`);
   const MA = await import(pathToFileURL(mutantCopies('chan-anchor', REPO).write('src/lib/channel-paging.js', read('src/lib/channel-paging.js').replace('? deltaH : 0;\n}', '? 0 : 0;\n}'), 'noanchor')).href);
   ok(MA.anchorDelta({ rowTop: -200, rowBottom: -120, viewportTop: 0, deltaH: 34 }) === 0 && walk(MA.anchorDelta) >= 34, `CONTROL: without the compensation a strip on a row above moves the reader's row ${walk(MA.anchorDelta)} px in the walk (≥ 34)`);
+  // SEVERAL ROWS AT ONCE (B-54e3): a page gains its quotes, tags and heads in one go — each row grows by a fraction (a quote's line: 18.5 px),
+  // and one that gains a head stands 8 px further off the row before it. PURE `readerShift` over the whole list, as the window hands it
+  const landing = (P, seed0 = 0x54e3) => {
+    let seed = seed0, worst = 0; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    for (let i = 0; i < 400; i++) {
+      const rowsB = Array.from({ length: 50 }, () => ({ h: 30 + Math.floor(rnd() * 120) / 2, gap: rnd() < 0.5 ? 0 : 8 })), st = 600 + Math.floor(rnd() * 1500);
+      const tops = (rs, s) => { let y = -s; return rs.map((r) => { y += r.gap; const top = y; y += r.h; const bottom = y; y += 2; return { top, bottom }; }); };
+      const t0 = tops(rowsB, st), own = t0.findIndex((x) => x.bottom > 350); if (own < 0) continue;
+      const after = rowsB.map((r) => (rnd() < 0.5 ? { h: r.h + 18.5 + (r.gap ? 0 : 4), gap: 8 } : r)), t1 = tops(after, st);
+      const d = P.readerShift(t1.map((x, k) => ({ ...x, gap: after[k].gap - rowsB[k].gap, grew: after[k].h - rowsB[k].h })), 350);
+      worst = Math.max(worst, Math.abs(tops(after, st + d)[own].top - t0[own].top));
+    }
+    return Math.round(worst * 100) / 100;
+  };
+  ok(landing(PG) === 0 && PG.readerShift([], 350) === 0 && PG.readerShift([{ top: 0, bottom: 100 }], 350) === 0, `readerShift: 400 pages of 50 rows that gain quotes and heads at once — the reader's row stands where it stood (worst ${landing(PG)} px); no rows, or none at the middle, move nothing`);
+  {
+    const ps = read('src/lib/channel-paging.js'), ML = mutantCopies('chan-landing', REPO), load = (text, id) => import(pathToFileURL(ML.write('src/lib/channel-paging.js', text, id)).href);
+    const noGap = await load(anchored(ps, 'viewportTop: own.top, deltaH: x.gap })', 'viewportTop: own.top, deltaH: 0 })', 'no gap above a row'), 'nogap');
+    const whole = await load(anchored(ps, 'grew = Number(x.grew) || 0, was', 'grew = Math.round(Number(x.grew) || 0), was', 'a growth in whole pixels'), 'whole');
+    ok(landing(noGap) >= 8 && landing(whole) >= 3, `CONTROL: without the gap above a row the reader's row moves ${landing(noGap)} px, by whole pixels ${landing(whole)} px`);
+  }
   // r2 THE LATE-HEIGHT CENSUS (B-59ff): every writer of a list row's height AFTER its first paint, each with its route —
   // `row anchor` (the window's ONE ResizeObserver over every list row compensates it in the same frame), `fixed box` (a
   // reserved size: the height does not change) or `below` (after every row: nothing under the reader moves). A needle
@@ -1073,17 +1094,26 @@ console.log('⑮ the upward page: a scroll event pages only on the person\'s inp
     const ins = win.split('list.insertBefore(rowsOf(').length - 1 + win.split('row.replaceWith(fresh);').length - 1, obs = win.split('observeRows(list);').length - 1;
     if (ins !== obs) red.push(`channel-window.js: ${ins} row insertions into the list, ${obs} observeRows(list) — an insertion the row anchor never sees`);
     if (!/if \(rowRo && container === list\) for \(const row of list\.querySelectorAll\(':scope > \.chanmsg:not\(\[data-anchor-obs\]\)'\)\) \{ row\.dataset\.anchorObs = '1'; rowRo\.observe\(row\); \}/.test(win)) red.push('channel-window.js: observeRows no longer hands every list row to the row anchor');
-    if (!/if \(d\) list\.scrollTop \+= d;/.test(win) || !/anchorDelta\(\{ rowTop:/.test(win)) red.push('channel-window.js: the row anchor no longer moves scrollTop by PURE anchorDelta');
+    if (!/const d = readerShift\(rows, list\.clientHeight \/ 2\);\n    if \(!d\) return;\n    const to = list\.scrollTop \+ d \+ shiftOwed;\n    list\.scrollTop = to;/.test(win)) red.push('channel-window.js: the row anchor no longer moves scrollTop by PURE readerShift');
+    // to the fraction, and with the gap above the row (B-54e3: a page that gained its quotes at once moved the reader's row 5 px)
+    if (!/h: box \? box\.blockSize : row\.offsetHeight, gap: gapAbove\(row\) \};/.test(win) || !win.includes('const gapAbove = (row) => parseFloat(getComputedStyle(row).marginTop) || 0;')) red.push('channel-window.js: the row anchor measures a row in whole pixels, or without the gap above it');
+    // a day line taken out moves the row under it and changes no size: its new gap is told where the line goes
+    if (!/node\.remove\(\);\n      if \(was\) rowH\.set\(next, \{ \.\.\.was, gap: gapAbove\(next\) \}\);/.test(win)) red.push('channel-window.js: a day line taken out leaves the row under it its old gap');
     return red;
   };
   const lc = lateCensus(read);
   ok(!lc.length, `LATE-HEIGHT CENSUS: ${WRITERS.length} writers of a list row's height after first paint — ${WRITERS.filter((w) => w[2] === 'row anchor').length} through the row anchor, ${WRITERS.filter((w) => w[2] === 'fixed box').length} fixed boxes, ${WRITERS.filter((w) => w[2] === 'below').length} below every row; every row insertion observed`, J(lc));
   const planted = lateCensus((f) => f === 'src/lib/channel-window.js' ? read(f).replace('    list.insertBefore(rowsOf(fresh, seam)', '    list.insertBefore(rowsOf(fresh.slice(0, 1), seam), list.firstChild);\n    list.insertBefore(rowsOf(fresh, seam)') : read(f));
   ok(planted.length === 1 && verdictOf(/row insertions/.test(planted[0])), 'CONTROL: a PLANTED unrouted row insertion (no observeRows after it) is RED by name', J(planted));
+  for (const [name, from, to, says] of [
+    ['a height read in whole pixels', 'h: box ? box.blockSize : row.offsetHeight', 'h: row.offsetHeight', /in whole pixels/],
+    ['a change thrown away', '    const d = readerShift(rows, list.clientHeight / 2);', '    const d = 0;', /PURE readerShift/],
+    ['a day line taken out in silence', '      if (was) rowH.set(next, { ...was, gap: gapAbove(next) });\n', '', /its old gap/],
+  ]) { const win = anchored(read('src/lib/channel-window.js'), from, to, name), r = lateCensus((f) => f === 'src/lib/channel-window.js' ? win : read(f)); ok(r.length === 1 && verdictOf(says.test(r[0])), `CONTROL: ${name} is RED by name`, J(r)); }
   const css = read('public/style.css');
   ok(gateOf(/\.chanwin-list \{[^}]*overflow-anchor: none;/.test(css)) && verdictOf(/\.chanmsg-rx \{[^}]*min-height: var\(--reaction-strip-h\)/.test(css)), 'PIN: the list opts out of the browser\'s anchoring (the window\'s ONE mechanism) and a known strip\'s box reserves --reaction-strip-h at first paint');
   // row B-5ab4's chain follow (主开发 r6836 (2)): + pageFailSay — a page this computer could not read is said once
-  const IMPORT_RE = /import \{ pageUpVerdict, pageFailSay, isGutterPress, isUpKey, isTypingTarget, wheelTowardOlder, nestedScrollTop, holdUntilAfter, atTail, anchorDelta, PULL_PX \} from '\.\/channel-paging\.js';/;
+  const IMPORT_RE = /import \{ pageUpVerdict, pageFailSay, isGutterPress, isUpKey, isTypingTarget, wheelTowardOlder, nestedScrollTop, holdUntilAfter, atTail, readerShift, PULL_PX \} from '\.\/channel-paging\.js';/;
   ok(gateOf(IMPORT_RE.test(win)) && verdictOf(/if \(!pageUpVerdict\(facts\(cause\)\)\.page\) return;/.test(win)), 'PIN: the window\'s `pageUp` is refused by the PURE verdict — every page goes through it');
   ok(gateOf(/list\.addEventListener\('scroll', \(\) => \{ tail = atTail\(list\); pageUp\('scroll'\); \}\);/.test(win)) && gateOf(/list\.addEventListener\('wheel', \(e\) => \{ if \(wheelTowardOlder\(\{ deltaY: e\.deltaY, ctrlKey: e\.ctrlKey, shiftKey: e\.shiftKey, innerScrollTop: innerScrollTop\(e\.target\) \}\)\) \{ noteInput\(\); pageUp\('wheel'\); \} \}, \{ passive: true \}\);/.test(win)) && gateOf(/pageUp\('pull'\)/.test(win)) && verdictOf(/isGutterPress\(\{ clientX: e\.clientX, left: r\.left, clientWidth: list\.clientWidth \}\)/.test(win)), 'PIN: a scroll event asks as `scroll`, a PLAIN vertical wheel UP (only — round 6: no Ctrl / Shift, not inside a scrolled nested scroller) is on record and asks as `wheel`, a finger pulled down as `pull`; a press counts only on the gutter');
   // verify round 6: the nested-scroller walk feeds the wheel, the finger and the key; the hold is a fact of the verdict, set only by holdUntilAfter
