@@ -158,7 +158,7 @@ console.log('⑩c THE ENDS OF AN APPROVAL (B-a14b: r1700, r1823 / r1834, r2175, 
     // (the fifth read) the start's catch-up of a GONE scope, on a 30-day card (any «Always», not the 8-hour one alone): its
     // member revoked in the store directly (a road that told no card — as one made while For you was held unread), then a
     // restart ⇒ «revoked». RED: the catch-up that leaves a gone scope unsaid
-    const alwaysGone = async (mod) => {
+    const alwaysGone = async (mod, { locked = false } = {}) => {
       const VUGg = R('src/server/vault-use-grants.js'), GSg = R('src/server/grants-store.js'), FAg = R('src/foryou-actions.js');
       const wg = await world(), gsg = GSg.create({ memory: true });
       const ugg = VUGg.create({ grants: () => gsg, vault: wg.vault, dataDir: wg.dataDir, log: (m) => wg.logs.push(String(m)) });
@@ -167,8 +167,10 @@ console.log('⑩c THE ENDS OF AN APPROVAL (B-a14b: r1700, r1823 / r1834, r2175, 
       const ID = 'mounts:m1#secretKey';
       const c30 = await runAnswered(wg, ['--env', 'T=vault://mounts/m1/secretKey', '--', 'curl', '-s', 'https://api.example.com/v1/a'], { answer: 'always', reauthed: true, ttl: '30d' });
       const cardId = c30.card ? c30.card.id : null, recOf = () => ((cardId ? wg.userTodos.get(cardId) : null) || {}), f0 = recOf().resolvedFact || {};
+      if (locked) ugg.addMember(ID, { kind: 'conversation', key: 'cid-made-up-other' }, { hosts: ['api.example.com'], source: 'owner' });   // …and the row stands on, for another conversation
       const rv = ugg.revoke(ID, f0.principal, { by: 'user' });   // the store written directly: no card told
       const before = (recOf().resolvedFact || {}).endedBy || null;
+      if (locked) wg.vault.lock('restart');
       wg.door = mkG();   // THE RESTART (its read)
       await untilFact(() => startSwept(wg), "the start's catch-up of the «Always» cards ran (the For-you store read, no deferred step waiting)");
       return { pressed: !!(c30.a && c30.a.ok), alwaysFor: f0.alwaysFor || null, revoked: !!(rv && rv.ok), before, end: (recOf().resolvedFact || {}).endedBy || null, state: FAg.decisionCard(recOf()).state };
@@ -176,6 +178,9 @@ console.log('⑩c THE ENDS OF AN APPROVAL (B-a14b: r1700, r1823 / r1834, r2175, 
     const agn = await alwaysGone(DOOR);
     ok(agn.pressed && agn.alwaysFor === '30d' && agn.revoked && !agn.before && agn.end === 'revoked' && agn.state === 'revoked', `(the fifth read) a 30-day card whose scope is gone with no card told: the start catches it up — «revoked» — ${JSON.stringify(agn)}`, agn);
     const magn = M.load('src/server/vault-run-door.js', anchored(SRCa, " : says === 'gone' ? 'revoked' : null;", ' : null;', 'test-vault-run r1834 read 5: the catch-up that leaves a gone scope unsaid'), 'a14b-always-gone');
+    // …and with the vault LOCKED, as after every start: the members cannot be checked, and one that does not stand in the row is in no checked row either (RED: a row nobody can check is no news)
+    const agL = await alwaysGone(DOOR, { locked: true }), agLR = await alwaysGone(M.load('src/server/vault-run-door.js', anchored(SRCa, "if (!p || p.unknown) return 'held';", "if (!p || p.unknown || p.unverified) return 'held';", 'a row nobody can check is no news'), 'always-gone-locked'), { locked: true });
+    ok(agL.revoked && agL.end === 'revoked' && agLR.revoked && !agLR.end, `the start's catch-up of a scope that is gone says so while the vault is locked too, as it is after every start (RED control: a row that cannot be checked is no news ⇒ the card keeps «always allowed») — ${JSON.stringify([agL.end, agLR.end])}`, { agL, agLR });
     const agnR = await alwaysGone(magn);
     ok(agnR.revoked && !agnR.end, `RED control: the catch-up that leaves a gone scope unsaid ⇒ the 30-day card keeps «always allowed» after its member was taken back — ${JSON.stringify(agnR)}`, agnR);
     // another member's ✕ tells the card nothing; its entry DELETED (its row dropped first, then the door's forget) tells it

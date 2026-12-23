@@ -300,16 +300,28 @@ async function main() {
     ok(r4.exOk && !r4.mayExc, '(a) CONTROL (r3325: a copy without the undecided row\'s excepted answer): «left out» is gone from «what it may use» — red', { mayExc: r4.mayExc });
   }
   {
-    // SMALL 3: the second word on a DECIDING Save has a red of its own — a copy that drops ONLY the «undecided» half of the check
+    // SMALL 3: the second word on a DECIDING Save has a red of its own — a copy that drops ONLY the «undecided» half of the check. A Save that names a member asks for it by the other half
+    // too (nobody vouches for one there); one that leaves the row to nobody is a decision all the same, and asks by this half alone
     const M = mutantCopies('vault-side-stores-word', REPO);
     const SRC = fs.readFileSync(path.join(REPO, 'src/server/vault-use-grants.js'), 'utf8');
-    const half = anchored(SRC, 'undecided.has(String(id)) || widens(was, { to: rowTo, except: v.row.except })', 'widens(was, { to: rowTo, except: v.row.except })', 'no-undecided-word');
-    const w = await marksWorld(M.load('src/server/vault-use-grants.js', half, 'no-undecided-word')), ug = w.mk();
-    fs.writeFileSync(w.MARKS, TORN); ug.publicFor(w.e2);
-    await until(() => { try { return !fs.readFileSync(w.MARKS, 'utf8').startsWith(TORN); } catch { return false; } }, 3000); await sleep(30);
-    const undecidedFirst = ug.publicFor(w.e2).unverifiedWhy === 'marks_undecided';
-    const noWord = ug.setRow(w.e2, { to: [w.m2] }, { reauthed: false });
-    ok(undecidedFirst && !!noWord && noWord.ok, '(a) CONTROL (r3205 (3): a copy without the «undecided» half of the second word): the deciding Save goes through with no 验证是你 — red', { undecided: undecidedFirst, save: noWord && (noWord.ok ? 'ok' : noWord.code) });
+    const WIDER = 'widens(wasW, { to: rowTo, except: v.row.except })', half = anchored(SRC, `undecided.has(String(id)) || ${WIDER}`, WIDER, 'no-undecided-word');
+    const said = (r) => (r && r.ok ? 'ok' : (r && r.code) || 'nothing'), decide = async (mod) => {
+      const w = await marksWorld(mod), ug = w.mk();
+      fs.writeFileSync(w.MARKS, TORN); ug.publicFor(w.e2);
+      await until(() => { try { return !fs.readFileSync(w.MARKS, 'utf8').startsWith(TORN); } catch { return false; } }, 3000); await sleep(30);
+      return [ug.publicFor(w.e2).unverifiedWhy, said(ug.setRow(w.e2, { to: [w.m2] }, { reauthed: false })), said(ug.setRow(w.e2, { to: [] }, { reauthed: false })), w.onDisk(w.e2).length].join();
+    };
+    const dg = await decide(UG), dr = await decide(M.load('src/server/vault-use-grants.js', half, 'no-undecided-word'));
+    ok(dg === 'marks_undecided,reveal_needs_password,reveal_needs_password,1' && dr === 'marks_undecided,reveal_needs_password,ok,0', '(a) a Save that decides an undecided row asks for the second word, whether it keeps a member or leaves the row to nobody (RED, r3205 (3), a copy without the «undecided» half: the row is decided with no 验证是你)', { dg, dr });
+    // 主开发 r16826: A SAVE COMPARES WITH THE MEMBERS THE VAULT VOUCHES FOR. One member of the row has no mark: the page does not show it and no run goes by it; a Save that names it adds it
+    const m3 = { kind: 'conversation', key: 'cid-made-up-3', hosts: ['192.168.1.3'] }, unvouched = async (mod) => {
+      const w = await marksWorld(mod), ug = w.mk(); w.grants.set('vault-use', w.e2, { to: [...w.onDisk(w.e2), m3], except: [] }, 'user');
+      const save = (to, reauthed = false) => said(ug.setRow(w.e2, { to }, { reauthed })), row = () => `${w.onDisk(w.e2).length} stand, ${w.verified(ug, w.e2)} vouched for`;
+      return [row(), save([w.m2, m3]), row(), save([w.m2]), row(), save([w.m2, m3], true), row(), save([w.m2, m3])].join(' / ');
+    };
+    const ug0 = await unvouched(UG), ugR = await unvouched(M.load('src/server/vault-use-grants.js', anchored(SRC, WIDER, 'widens(was, { to: rowTo, except: v.row.except })', 'compares with the row as it lies'), 'as-it-lies'));
+    ok(ug0.startsWith('2 stand, 1 vouched for / reveal_needs_password / 2 stand, 1 vouched for / ') && ugR.startsWith('2 stand, 1 vouched for / ok / 2 stand, 2 vouched for / '), '(a) a Save that names a member the vault does not vouch for is refused by name without the second word, and nothing is written (RED, compared with the row as it lies: it is written, vouched for)', { ug0, ugR });
+    ok(ug0.endsWith(' / ok / 1 stand, 1 vouched for / ok / 2 stand, 2 vouched for / ok'), '(a) …and asks for no second word where it only keeps members that carry their mark, as they were; with the word it adds one', ug0);
   }
   {
     // SMALL 4: an entry's delete while HELD, at the PASTE DOOR's own reply — the hold's code and words, and the entry stays

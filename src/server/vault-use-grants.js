@@ -341,7 +341,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
       const sc = U.scopesOf(e).map((s) => { const at0 = `${s.kind}\n${s.key}`, p = o.get(at0) || narrow(lies.get(at0)); return p && ((p.until === s.until && (p.tool || null) === (s.tool || null)) || (agents && !U.sharedScope(p))) ? { ...s, source: p.source, at: p.at } : { ...s, source: 'owner', at: now() }; });
       return U.scopedMember(e, sc);
     });
-    if ((undecided.has(String(id)) || widens(was, { to: rowTo, except: v.row.except })) && !reauthed) return named('reveal_needs_password');   // r3130 (d): a Save that DECIDES an undecided row vouches anew for members whose mark is lost — the second word, as the window says
+    if ((undecided.has(String(id)) || widens(wasW, { to: rowTo, except: v.row.except })) && !reauthed) return named('reveal_needs_password');   // a Save compares with the members the vault vouches for (主开发 r16826); r3130 (d): a Save that DECIDES an undecided row vouches anew for members whose mark is lost — the second word, as the window says
     // r9 (主开发's acceptance of r8, MINOR D): a Save that leaves out a member holding a LIVE window takes the window back — named
     // here (`windowsGone`), so the door tells the press's record as both ✕ roads do
     const keptW = new Set(rowTo.filter((e) => U.scopesOf(e).some((s) => s.kind === 'window' && s.until > t0)).map((e) => GM.principalKey(e)));

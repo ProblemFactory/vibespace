@@ -1696,7 +1696,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   // allowed» only while the row says the same (r1848: never more than the row). publicFor lists members while the vault is
   // locked too («unverified»). 'memory': no store — the card's grant was the door's memory (shortAlways: a restart ended it).
   // A card that names no scope (pressed before this), or a row that cannot be read, is no news: 'held'. `rows`: one read a row
-  // per pass
+  // per pass. While its members cannot be checked (the vault is locked, as at every start, or the row waits undecided) the row is
+  // read as it lies: what is not there is in no checked row either, so 'gone' and 'replaced' hold, and 'held' says no more than that
   function rowSays(f, rows = null) {
     if (!useGrants || typeof useGrants.publicFor !== 'function') return 'memory';
     if (!f || typeof f.principal !== 'string' || !Array.isArray(f.entries) || !(Array.isArray(f.scopeHosts) || typeof f.scopeCmd === 'string')) return 'held';
