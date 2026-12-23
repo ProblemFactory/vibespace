@@ -10,7 +10,8 @@
 //      (quiet) · end ⇒ every effect seen on the hub (the session list, the Task Group, the group's members, the worker gone)
 //   ③b THE RESUME (the manager design's piece 4): the ENDED worker resumed by the key — live again on the same conversation
 //      (its CLI started with --resume <id>), ZERO user frames on its stdin, no new spend row; CONTROL a person's chat-input is ONE
-//      user frame; a resume while it runs ⇒ not_ended
+//      user frame; a resume while it runs ⇒ not_ended; it comes back in the permission mode its open stated (the saved pick), and
+//      with that pick taken away in the one it ran in
 //   ④ THE AUDIT: one line per verb for the coordinator (open / status / rename / bind / invite / end, ok), names only;
 //      THE SPEND: one automation-open stamp charged to the key's identity (data/spend-budget.json)
 //   ④b THE LIMITS (lane automation-open-limits — the q-048 verify's M2): a key limited to ONE folder — an open outside it
@@ -203,8 +204,11 @@ try {
   check('③b conversations resume (the ENDED worker, by its conversation id): exit 0 — LIVE AGAIN on the same conversation, its CLI started with --resume <id>, the note says nothing was sent',
     rs.code === 0 && gateOf(/^sess-/.test(String(RSID))) && (!started || RSID === RS.sessionId) && !!resumedStub && verdictOf(/nothing was sent to it/.test(String(RS.note))),
     { rs: rs.json || rs.err, live: RSID || 'NOT in the live list within 30 s of the answer', stub: resumedStub ? 'started with --resume' : 'NO CLI started with --resume <id> within 30 s' });
-  // r16199 M1: the mode it ran in (this stub's init says «default» of itself, whatever its flag asked) is in the ARGUMENTS the resumed CLI receives
-  check('③b …and the resumed CLI is told the mode it ran in, by name: --permission-mode default, and no flag that skips every question', !!resumedStub && gateOf(resumedStub.args.join(' ').includes('--permission-mode default')) && !resumedStub.args.includes('--dangerously-skip-permissions'), resumedStub && resumedStub.args);
+  // THE MODE IT COMES BACK IN is in the ARGUMENTS the resumed CLI receives. The open STATED bypassPermissions, so that is the conversation's saved pick (src/stated-picks.js), and the pick goes before
+  // the mode it ran in (this stub's init says «default» of itself, whatever its flag asked). The second resume, below, is the same conversation with that pick taken away: each leg is the other's control
+  const pickOf = async () => { const st = (await req('GET', '/api/user-state')).json || {}; return { configs: st.sessionConfigs || null, pick: ((st.sessionConfigs || {})[`claude:${W.claudeSessionId}`] || {}).permission || null }; };
+  const kept = await pickOf();
+  check('③b …the mode its open stated is saved with the conversation, and the resumed CLI is told that pick by name: --permission-mode bypassPermissions, though its last run said «default»', kept.pick === 'bypassPermissions' && !!resumedStub && gateOf(resumedStub.args.join(' ').includes('--permission-mode bypassPermissions')), { pick: kept.pick, args: resumedStub && resumedStub.args, said: RS.permission });
   await sleep(3000);   // past the spend guard's write debounce and the wrapper's start
   const after = ledger();
   // the zero-frames check is judged only once that CLI EXISTS (before, a resume that had not started yet passed it with no CLI at all)
@@ -233,6 +237,14 @@ try {
   const enR = await cli(['conversations', 'end', RSID], C.token);   // the id the live list states for it now — never the answer's
   const goneR = !!RSID && await until(async () => !(await active()).some((s) => s.id === RSID));
   check('③b …and the key ends it again', enR.code === 0 && !!goneR, enR);
+  // …with NO pick saved (taken out of the store, through a page's door) the same conversation comes back in the mode it RAN in, named (r16199 M1: never left to the CLI's own setting)
+  const { [`claude:${W.claudeSessionId}`]: hadCfg, ...others } = kept.configs || {}, { permission: _taken, ...restCfg } = hadCfg || {};
+  const off = await req('PATCH', '/api/user-state', { sessionConfigs: { ...others, [`claude:${W.claudeSessionId}`]: restCfg } }), bare = await pickOf();
+  const rs3 = await cli(['conversations', 'resume', W.claudeSessionId], C.token), back3 = await until(async () => (await active()).find((s) => s.backendSessionId === W.claudeSessionId || s.claudeSessionId === W.claudeSessionId), 30000);
+  const stub3 = back3 && await until(() => stubs().find((x) => x.webui === back3.id && x.args.includes('--resume')), 30000);
+  check('③b with that pick taken away the resumed CLI is told the mode it ran in, by name: --permission-mode default, and no flag that skips every question', off.status === 200 && bare.pick === null && rs3.code === 0 && !!stub3 && stub3.sid === W.claudeSessionId && gateOf(stub3.args.join(' ').includes('--permission-mode default')) && !stub3.args.includes('--dangerously-skip-permissions'), { off: off.status, pick: bare.pick, rs3: rs3.json || rs3.err, live: back3 && back3.id, args: stub3 && stub3.args });
+  const en3 = await cli(['conversations', 'end', back3 && back3.id], C.token), gone3 = !!back3 && await until(async () => !(await active()).some((s) => s.id === back3.id));
+  check('③b …and the key ends that one too', en3.code === 0 && !!gone3, en3);
   // lane conversations-archive-verb: the opener's lifecycle ends with the sidebar's 归档 — AFTER the end, by the conversation id (the key opened it; no grant of its own)
   const ar = await cli(['conversations', 'archive', W.claudeSessionId], C.token);
   const ust = (await req('GET', '/api/user-state')).json || {};
@@ -246,7 +258,7 @@ try {
   const mine = audit.filter((l) => l.subject === `session:${C.sid}` && l.verb !== 'key.grant');
   const okMine = mine.filter((l) => l.ok);
   check(`the audit: one ok line per verb for the coordinator (${okMine.map((l) => l.verb).join(', ')}) + the refused second resume (not_ended) and second archive (already_archived), names and ids only`,
-    JSON.stringify(okMine.map((l) => l.verb)) === JSON.stringify(['conversations.open', 'conversations.status', 'conversations.rename', 'conversations.bind', 'groups.invite', 'conversations.end', 'conversations.resume', 'conversations.end', 'conversations.archive']) && gateOf(okMine.every((l) => l.key === KEY))
+    JSON.stringify(okMine.map((l) => l.verb)) === JSON.stringify(['conversations.open', 'conversations.status', 'conversations.rename', 'conversations.bind', 'groups.invite', 'conversations.end', 'conversations.resume', 'conversations.end', 'conversations.resume', 'conversations.end', 'conversations.archive']) && gateOf(okMine.every((l) => l.key === KEY))
     && JSON.stringify(mine.filter((l) => !l.ok).map((l) => l.code)) === JSON.stringify(['not_ended', 'already_archived']) && !audit.some((l) => /vsak_/.test(JSON.stringify(l))), mine);
   const spend = await until(() => { try { const j = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'spend-budget.json'), 'utf8')); return (j.budget && j.budget.identities && j.budget.identities[`automation:${KEY}`]) || null; } catch { return null; } }, 5000);
   check('the spend: ONE automation-open stamp charged to the key (automation:<keyId>)', gateOf(Array.isArray(spend)) && spend.length === 1 && spend[0].reason === 'automation-open', spend);
