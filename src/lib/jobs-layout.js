@@ -201,7 +201,8 @@ export function heldText(digest, { t, cid = null } = {}) {
   const head = count === 1 ? tr('1 notification held') : tr('{n} notifications held', { n: count });
   const kind = (reason && reason.kind) || 'not-reachable';
   let why;
-  if (kind === 'spend-cap') {
+  if (reason && reason.unanswered === true) why = tr('it was sent and no answer came back, so the agent may have it already; it goes with the conversation’s next prompt or a hand-over');   // whatever first held it: no resume and no look sends it again by itself (jobs.js noteUnanswered)
+  else if (kind === 'spend-cap') {
     const who = (reason && reason.identity) || tr('this account');
     const cap = reason && reason.cap != null ? reason.cap : null;
     const scope = reason && reason.capUnset === true ? tr('no limit is set for turns nobody typed — set a number')   // B-0a33 (3)

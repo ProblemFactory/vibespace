@@ -180,7 +180,8 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
         sessionName: sessName ? `${sessName} · Background Work` : 'Background Work',
         i18n: {
           text: { key: 'Background Work notices are waiting — this conversation was not running when they came' },
-          detail: [{ key: 'VibeSpace hands them to the agent as soon as the conversation runs again — or open the conversation and send anything: they ride your message. The Background Work panel lists them.' }],
+          detail: [{ key: 'VibeSpace hands them to the agent as soon as the conversation runs again — or open the conversation and send anything: they ride your message. The Background Work panel lists them.' },
+            { key: 'A notice that was sent once and got no answer is not sent again by itself: it goes with your next message.' }],   // true before and after the hand-over: the item stands while such a one waits (wakeSettled)
         },
       });
       return (it && it.id) || null;

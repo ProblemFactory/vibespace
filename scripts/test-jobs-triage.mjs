@@ -967,7 +967,7 @@ console.log('§12 B-2566: a failure of a job whose owner conversation is not run
     { conversationItem: one, waitItems: waitItems(R, A).length, named: awayItems(R, A).length });
   R.jm._stashNotif(A, task(R, 'jb-away-ok', 'export', A, { state: 'done' }), { what: 'done exit=0 ok (1m)' }, 'no live inbox', { held: { kind: 'not-running' } });
   const other = R.jm.sayWakeWaiting(A);
-  okP(!!other && waitItems(R, A).length === 1, '…while ANOTHER notice (a success) waiting for the same away conversation still files it, as today', { conversationItem: other, waitItems: waitItems(R, A).length });
+  okP(!!other && waitItems(R, A).length === 1 && waitItems(R, A)[0].i18n.detail.length === 2 && /not sent again by itself: it goes with your next message/.test(waitItems(R, A)[0].i18n.detail[1].key), '…while ANOTHER notice (a success) waiting for the same away conversation still files it, as today; it says what becomes of one that was sent and got no answer', { conversationItem: other, waitItems: waitItems(R, A).length });
   failOf(R, j1);   // the SAME words within ten minutes: the duplicate the floor suppresses — still a failure, COUNTED
   failOf(R, j1, 'failed exit=2 error (1m)');   // other words inside the 30 s floor: stashed, counted
   await settle(() => j1.awayFail.count === 3 && /: 3$/.test((awayItems(R, A)[0] || {}).text || ''));

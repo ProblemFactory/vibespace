@@ -359,6 +359,7 @@ const HELD_WHY = Object.freeze({
   'machine-unpaired': 'they waited for their machine, which was unpaired',   // r1277 (6); r1397 (6): true even once it is paired again
   'retrying': 'their delivery was being retried — delivered now',
   'maybe-delivered': 'the server stopped while they were being sent — some may have reached the agent already, delivered again now',   // verify r2: a may-have-landed entry (its own key — `heldKeyOf`)
+  'maybe-unanswered': 'no answer came back when they were sent — some may have reached the agent already, delivered again now',   // a frame that went and was never answered for (no server stopped)
   'rate-floor': 'they were paced by the 30 s per-conversation floor',
   'paced': 'they were held for the wake pace — delivered now',   // lane paced-wake-retry: a parked wake's frame
   'spend-cap': 'the spending ceiling held them',
@@ -371,13 +372,14 @@ const HELD_WHY = Object.freeze({
   'groups-unread': "VibeSpace could not read its Task Groups, so only a group could say whether this conversation may see them — judged now",   // lane bl-windows: the Task Groups store held unread (job-model HELD_KINDS)
 });
 /** the why-key of a held record: its kind, except a may-have-landed one (verify r2) — the hand-over card must say a repeat is possible */
-function heldKeyOf(held) { return held && typeof held === 'object' ? (held.maybeDelivered === true ? 'maybe-delivered' : held.kind === 'spend-cap' && held.why === 'ledger-unreadable' ? 'spend-ledger' : held.kind === 'spend-cap' && held.why === 'ledger-held-elsewhere' ? 'spend-held' : held.kind === 'spend-cap' && held.why === 'ledger-lock-unwritable' ? 'spend-lock' : held.kind === 'spend-cap' && held.why === 'ledger-lock-unreadable' ? 'spend-lockread' : held.kind || null) : null; }
+function heldKeyOf(held) { return held && typeof held === 'object' ? (held.maybeDelivered === true ? (held.unanswered === true ? 'maybe-unanswered' : 'maybe-delivered') : held.kind === 'spend-cap' && held.why === 'ledger-unreadable' ? 'spend-ledger' : held.kind === 'spend-cap' && held.why === 'ledger-held-elsewhere' ? 'spend-held' : held.kind === 'spend-cap' && held.why === 'ledger-lock-unwritable' ? 'spend-lock' : held.kind === 'spend-cap' && held.why === 'ledger-lock-unreadable' ? 'spend-lockread' : held.kind || null) : null; }
 function heldWhyOf(kinds) {
   const ks = [...new Set((Array.isArray(kinds) ? kinds : []).filter((k) => HELD_WHY[k]))];
   if (!ks.length) return null;
   if (ks.length === 1) return HELD_WHY[ks[0]];
-  return 'they were held until now';
+  return ks.some((k) => k.startsWith('maybe-')) ? HELD_MIXED_MAYBE : HELD_MIXED;
 }
+const HELD_MIXED = 'they were held until now', HELD_MIXED_MAYBE = 'they were held until now — some may have reached the agent already';   // a mix keeps the word of a possible repeat
 const HANDOVER_HEAD_RE = /^(\d+) waiting notice\(s\) handed over(?: — (.+))?$/;
 function handoverFacts(body) {
   const lines = String(body == null ? '' : body).replace(/\r\n?/g, '\n').split('\n');
@@ -387,7 +389,7 @@ function handoverFacts(body) {
   const rest = lines.slice(1).join('\n').trim();
   // the why is ONE of the table's sentences (anything else is not ours): a param that is itself a key — the client's
   // card translates it (chat-renderers)
-  const why = m[2] && (Object.values(HELD_WHY).includes(m[2]) || m[2] === 'they were held until now') ? m[2] : null;
+  const why = m[2] && [...Object.values(HELD_WHY), HELD_MIXED, HELD_MIXED_MAYBE].includes(m[2]) ? m[2] : null;
   return { title: why ? { key: '{n} waiting notice(s) handed over — {why}', params: { n, why: { key: why } } } : { key: '{n} waiting notice(s) handed over', params: { n } }, body: rest, foldLabel: { key: 'Show the {n} notice(s)', params: { n } }, ...(why ? { why } : {}) };
 }
 /** The hand-over card's text: the head line, then the delivered notices (what the agent was given, minus the

@@ -881,6 +881,12 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
         if (r && (r.refused === 'wrapper-no-steer' || r.refused === 'no-wake')) return { ok: false, code: 'held_for_next_turn', id, error: r.reason || 'held for the conversation’s next prompt' };
         if (r && r.code === 'inbox_not_open') return { ok: false, code: 'inbox_not_open', id, error: r.reason || 'its inbox did not open on its machine' };
         if (r && r.code === 'registry_unread') return { ok: false, code: 'registry_unread', id, error: r.reason || 'its machine could not read its conversations\' registry' };   // B-95fc follow-up: said by name   // B-95fc U2: the machine's wait ran out (nothing posted, nothing charged)
+        // EVERY road's hand-over ends here (the chain, a resumed wake's, a turn's end, a press): a frame that WENT with no verdict (its write
+        // timed out here, or a paired machine's answer was lost) MAY have been read — its job notices say so from here on, in their own file,
+        // and are owed no wake any more: no chain, no new session, no next start posts them again by itself (a second billed turn for one
+        // notice); a prompt or a later frame carries them
+        const unanswered = !!r && ((r.phase === 'write' && r.reason === 'timeout') || r.unanswered === true);
+        if (unanswered && jobsText && jm && typeof jm.noteUnanswered === 'function') jm.noteUnanswered(cid, jobs);
         return { ok: false, code: 'unreachable', id, error: (r && r.reason) || 'the agent could not be reached — the notices keep waiting for its next turn', phase: (r && r.phase) || null, unanswered: !!(r && r.unanswered) };   // B-6721: a frame written before a timeout, or a device's post sent and never answered, may have landed
       }
       // DELIVERED. THE RECORD OF DELIVERY IS HANDED FIRST (B-574d, 主开发 r15056), with the originals: the entries themselves, still standing

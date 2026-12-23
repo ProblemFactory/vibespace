@@ -5,6 +5,7 @@
 // messages). The unreadable file is a PLACED refusal of the read call (fs.readFileSync answers EIO for that one path, the next read
 // only), never a mount, never a mode change; torn bytes are bytes written whole that do not parse. No vendor call; nothing else.
 // Each law: its leg, and the RED (the release's line put back in a copy) where a line can be put back.
+// §10 (主开发 r16128): a hand-over's frame that was SENT AND NEVER ANSWERED FOR — the job notices it carried are posted by no road again by itself.
 import { scratch, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +23,8 @@ const { JobManager } = require(path.join(REPO, 'src/jobs.js'));
 const { renderMsgStash } = require(path.join(REPO, 'src/agent-routes.js'));
 const { renderNotifStash } = require(path.join(REPO, 'src/job-model.js'));
 const { CLEARED_TEXT } = require(path.join(REPO, 'src/record-clear.js'));
+const HW = require(path.join(REPO, 'src/stash-summary.js'));
+const { heldText } = await import(path.join(REPO, 'src/lib/jobs-layout.js'));
 const M = mutantCopies('handover-memory-held', REPO);
 const SRC = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf8');
 const EIO = () => Object.assign(new Error('EIO: i/o error, read (placed)'), { code: 'EIO' });
@@ -388,6 +391,67 @@ console.log('§9 THE STOP STOPS THE HOLD: after close() no read again, no lift, 
   const RED = M.load('src/server/stash-handover.js', anchored(SRC, "a wake check failed — ${(e && (e.code || e.name)) || 'error'}", /* stale-pins: kept — the RED copy's text: the line as it stood, gone on purpose */ 'a wake check failed — ${(e && e.message) || e}', 'the wake line as it stood'), 'wake-line-as-was');
   const redLine = await wakeLine(RED);
   ok(redLine.includes(PL), 'RED (a copy: the line as it stood): the error\'s message — the planted folder — in the journal', redLine);
+}
+
+console.log('§10 A FRAME SENT AND NEVER ANSWERED FOR may have been read: the job notices it carried start no second turn by themselves — not from a look, a new session, a restart');
+{
+  const CIDN = 'c0ffee00-0000-4000-8000-000000016128', HOST = 'h-made-up';
+  /** one life of the hub over `dir`: the REAL ladder, jobs store and view; the conversation runs on a paired machine, or here (`here`).
+   *  `answers`: what each post meets, in order (then it lands). The view's looks are kept and run by the leg, 40 s of its clock between two */
+  const life = (dir, { here = false, answers = [], Mod = SH, Jobs = JobManager } = {}) => {
+    const W = { posts: 0, frames: [], cards: [], told: [], due: [], at: Date.now(), closed: 0 }, sessions = new Map(); let view = null, n = 0;
+    const post = (text) => { W.posts++; W.frames.push(String(text)); return answers.shift() || 'lands'; };
+    const deliver = CD.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, retryClock: { now: () => W.at, setTimeout: () => ({}), clearTimeout() { } },
+      peerMsg: { findPeer: (c) => (here && c === CIDN ? { name: 'Agent One', socketPath: '/nowhere' } : null), postChannelEvent: async () => ({ ok: false }),
+        postToPeer: async (_peer, text) => ({ lands: { ok: true, phase: 'written' }, unanswered: { ok: false, reason: 'timeout', phase: 'write', transient: true }, refused: { ok: false, reason: 'write failed: placed', code: 'EPIPE', phase: 'write', transient: true } })[post(text)] },
+      getHosts: () => ({ get: (id) => (id === HOST ? { id: HOST, name: 'the other machine' } : null), deviceBounded: async () => ({ peerPost: async (q) => { const a = post(q.text); if (a === 'unanswered') throw Object.assign(new Error('the link was lost'), { code: 'link_lost' }); return a === 'lands' ? { ok: true } : { ok: false, reason: 'placed: it did not take it' }; } }) }),
+      getConvIndex: () => ({ ownerHost: () => (here ? null : HOST) }), authorizeSpend: (q) => ({ ok: true, identity: { key: 'acct', name: 'Work' }, hold: { k: 1 }, reason: q.reason }), noteSpend: () => { }, releaseSpend: () => { },
+      onStashChange: () => { view && view.changed(); }, emitPeerCard: (_c, card) => { W.cards.push(card.text); }, log: () => { } });
+    const jm = new Jobs({ dataDir: dir, log: () => { }, broadcast: (_t, p) => { if (p && p.notifsOf) W.told.push(heldText(jm.heldDigest(), { t: (s, q) => s.replace(/\{(\w+)\}/g, (_, k) => q[k]), cid: CIDN })); }, deliverToConversation: (c, text, o) => deliver.deliverToConversation(c, text, o), onStash: () => { view && view.changed(); }, resolveWakeWaiting: () => { W.closed++; } }); jm._loadNotifs();
+    view = Mod.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => jm, broadcastSessions: () => { }, renderMsgStash, renderNotifStash, debounceMs: 1, now: () => W.at, schedule: (fn) => { W.due.push(fn); return null; }, wakeBootGraceMs: 0, log: { log: () => { }, warn: () => { } }, dataDir: dir });
+    /** a live session of it, idle: a resume, or the hub's start with it */
+    W.session = () => { sessions.clear(); const id = 'w' + (++n), s = { name: 'Agent One', backend: 'claude', backendSessionId: CIDN, claudeSessionId: CIDN, mode: 'chat', _isStreaming: false, ...(here ? {} : { host: HOST }) }; sessions.set(id, s); view.summaryFor(s); return id; };
+    W.looks = async (k = 3) => { for (let i = 0; i < k; i++) { W.at += 40_000; await sleep(5); for (const fn of W.due.splice(0)) fn(); await waitFor(() => !view.inFlight(CIDN)); await sleep(5); } };
+    W.wake = async () => view.handOverWake(CIDN, view.claimForWake(CIDN), { reason: 'job-notification' });
+    W.waits = () => jm.peekNotifs(CIDN).length; W.says = () => renderNotifStash(jm.peekNotifs(CIDN)); W.card = () => { const e = jm.peekNotifs(CIDN)[0]; return e ? HW.HELD_WHY[HW.heldKeyOf(e.held)] : null; };
+    W.stop = () => { deliver.flush(); jm.shutdown?.(); view.close(); };
+    return Object.assign(W, { jm, view });
+  };
+  const note = (text, ts) => ({ jobId: 'jb-made-up', jobName: 'nightly', text, ts, held: { kind: 'not-running' } });
+  /** a job ended while its conversation was not running; `first`: what the first post of its notice meets, by the resumed wake or by the chain's own look */
+  const told = async ({ Mod = SH, Jobs = JobManager, here = false, first = 'unanswered', by = 'wake' } = {}) => {
+    const dir = mk(), W = life(dir, { here, answers: [first], Mod, Jobs });
+    W.jm.pendingNotifs.set(CIDN, [note('the nightly report finished', W.at)]); W.jm._saveNotifs();
+    W.session(); const r = by === 'wake' ? await W.wake() : null;
+    await W.looks(); const out = { code: r && r.code, looks: W.posts, waits: W.waits(), says: W.says(), card: W.card(), page: W.told.slice(-1)[0] };
+    W.session(); await W.looks(); out.session = W.posts; W.jm.wakeSettled(CIDN); out.closed = W.closed; W.stop();
+    const N = life(dir, { here, Mod }); N.session(); await N.looks(); out.restart = N.posts; out.left = N.waits();
+    if (out.left) { N.jm.wakeSettled(CIDN); out.stands = N.closed === 0; N.jm.pendingNotifs.get(CIDN).push(note('a second report finished', N.at)); N.view.changed(); await N.looks(); out.beside = { posts: N.posts, waits: N.waits(), frame: N.frames[0], card: String(N.cards[0]).split('\n')[0], closed: N.closed }; }
+    N.stop();
+    return out;
+  };
+  const once = (x) => x.looks === 1 && x.waits === 1 && x.session === 1 && x.restart === 0 && x.left === 1;
+  const wake = await told(), look = await told({ by: 'look' }), hereWake = await told({ here: true });
+  ok(once(wake) && wake.code === 'unreachable', 'a resumed wake\'s frame a paired machine never answered for: ONE post — the looks after it, a new session and the hub\'s next start post nothing; the notice waits', wake);
+  ok(once(look) && once(hereWake), 'the same where the look itself had sent it, and for a write that timed out on this machine', { look, hereWake });
+  ok(/no answer came back/.test(wake.says) && /may have reached you already/.test(wake.says) && !/server stopped/.test(wake.says) && /no answer came back/.test(wake.card || ''), 'what the agent is told of it, and the card, say that it may be a repeat, by its own cause (no server stopped)', wake);
+  ok([wake, look, hereWake].every((w) => /^1 notification held — it was sent and no answer came back, so the agent may have it already;/.test(w.page || '')), 'the page hears of it in a frame of its own and says it too, never «delivered when it next resumes»', { wake: wake.page, look: look.page, here: hereWake.page });
+  const b = wake.beside || {};
+  ok(b.posts === 1 && b.waits === 0 && /the nightly report finished/.test(b.frame) && /a second report finished/.test(b.frame) && /may have reached you already/.test(b.frame) && / — they were held until now — some may have reached the agent already$/.test(b.card) && !!HW.handoverFacts(b.card).why, 'a NEWER notice\'s frame carries it, ONE post for the two, and both the frame and the card\'s head keep the word of a repeat', b);
+  ok(wake.closed === 0 && look.closed === 0 && wake.stands === true && b.closed === 1, 'For you\'s «notices wait», asked to close, stands while such a notice still waits (after a restart too), and goes when it leaves', { wake, look });
+  const F = life(mk(), { answers: ['unanswered'] }), job = { id: 'jb-made-up', kind: 'task', name: 'nightly', state: 'done', owner: { conversation: { id: CIDN } }, access: { view: 'all', control: 'session' }, runs: [] };
+  F.session(); F.jm.jobs.set(job.id, job); F.jm._notifyOwner(job, { what: 'the nightly report finished' }); await waitFor(() => F.waits() === 1); await F.looks();
+  const own = { posts: F.posts, waits: F.waits(), says: F.says(), card: F.card(), short: renderNotifStash(F.jm.peekNotifs(CIDN), { budget: 240 }) }, plainShort = renderNotifStash([note('x'.repeat(300), F.at)], { budget: 240 }); F.stop();
+  ok(own.posts === 1 && own.waits === 1 && /may have reached you already/.test(own.says) && !/did not accept/.test(own.says) && /no answer came back/.test(own.card || ''), 'the job\'s own FIRST post, never answered for, waits with the same word', own);
+  ok(/^<vibespace-jobs-missed-while-away>1 job notification\(s\) arrived/.test(own.short) && /may have reached you already/.test(own.short) && /1 job notification\(s\) arrived/.test(plainShort) && !/reached you/.test(plainShort), 'the short form of a digest with no room says it too, and only then', { short: own.short, plainShort });
+  const not = [await told({ first: 'refused' }), await told({ first: 'refused', here: true })];
+  ok(not.every((x) => x.looks === 2 && x.waits === 0 && x.session === 2 && x.restart === 0), 'a post that was REFUSED was read by nobody: the chain posts it, once', not);
+  const bare = M.load('src/server/stash-handover.js', anchored(SRC, "if (unanswered && jobsText && jm && typeof jm.noteUnanswered === 'function') jm.noteUnanswered(cid, jobs);", '', 'no-mark-on-an-unanswered-frame'), 'no-mark-on-an-unanswered-frame');
+  const x = await told({ Mod: bare }), y = await told({ Mod: bare, by: 'look' });
+  ok(x.looks === 2 && x.waits === 0 && y.looks === 1 && y.session === 2, 'RED (the release): the chain posts the wake\'s notice again, a second turn nobody typed; its own is posted again for the next session', { x, y });
+  const early = M.load('src/jobs.js', anchored(fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8'), 'if ((this.pendingNotifs.get(cid) || []).some((n) => n && n.held && n.held.unanswered === true)) return;', '', 'item-goes-while-it-waits'), 'item-goes-while-it-waits');
+  const z = await told({ Jobs: early.JobManager });
+  ok(z.closed === 1 && z.waits === 1, 'RED: read as settled, For you\'s item goes while the notice still waits', z);
 }
 
 report();

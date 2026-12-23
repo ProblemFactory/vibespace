@@ -337,6 +337,7 @@ function heldOf(r, reason) {
     if (Number(r.retryAfter) > 0) out.retryAfter = Number(r.retryAfter);
     if (r.capUnset === true) out.capUnset = true;   // B-0a33 (3): an empty cap, said as itself (never «ceiling (0)»)
   }
+  if (r && r.unanswered === true) { out.maybeDelivered = true; out.unanswered = true; }   // the job's own FIRST post went and was never answered for: it may have been read (noteUnanswered's mark)
   return out;
 }
 // newest first: by the archive instant, then by the terminal instant — one
@@ -3131,6 +3132,15 @@ class JobManager {
     }
     return false;
   }
+  /** THE FRAME THAT CARRIED THESE WENT AND WAS NEVER ANSWERED FOR (its write timed out, or a paired machine's answer was lost): the agent
+   *  may have read them. The mark is the entry's own `held` — `maybeDelivered` (owed no wake: `wakeOwed`) with its cause, `unanswered` —
+   *  and it is on disk with the claim's release, which follows it at once and writes this file: no save of its own here. The page's
+   *  sentence about what waits reads the mark (jobs-layout heldText), so the change is framed. */
+  noteUnanswered(cid, entries) {
+    const mine = (Array.isArray(entries) ? entries : []).filter((n) => n && typeof n === 'object');
+    for (const n of mine) n.held = { ...(n.held || { kind: 'not-running' }), maybeDelivered: true, unanswered: true };
+    if (mine.length) this._notifsChanged(cid);
+  }
   /** A CLAIM on entries a hand-over is about to deliver (channel-jump verify, 2026-09-27; the ladder's stash has the
    *  same door — conversation-deliver `claimStash`): a full drain leaves a claimed entry in place; the returned
    *  release gives it back. verify r2: the claim is the entry's own `ho` stamp (the hand-over's id), written to the
@@ -3283,6 +3293,7 @@ class JobManager {
     // A CLAIM IS NOT A SETTLE (the move check's should 7): an owed notice a resume (or a hand-over) has CLAIMED is still waiting —
     // its claim may come back; For you's «notices wait» stays until nothing is owed AND nothing owed is claimed
     if ((this.pendingNotifs.get(cid) || []).some((n) => n && n.ho && n.held && WAKE_OWED_KINDS.includes(n.held.kind) && !n.held.maybeDelivered)) return;
+    if ((this.pendingNotifs.get(cid) || []).some((n) => n && n.held && n.held.unanswered === true)) return;   // owed no wake, yet it still WAITS (its frame was never answered for): the item goes when it leaves
     if (this._stoppedThisRun && !(this.pendingNotifs.get(cid) || []).length) this._stoppedThisRun.delete(cid);   // the queue EMPTY (a claimed entry may come back): the event is over (the set stays bounded)
     if (typeof this.d.resolveWakeWaiting !== 'function') return;
     const said = this._wakeSaid || (this._wakeSaid = new Set()), looked = this._wakeLooked || (this._wakeLooked = new Set());

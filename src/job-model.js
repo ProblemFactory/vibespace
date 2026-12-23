@@ -1205,6 +1205,7 @@ function legacyCopyFact(text, jobId) {
 const NOTIF_TAIL = Object.freeze({
   'not-running': 'These arrived while this conversation was not running.',
   'not-reachable': 'The agent did not accept these when they arrived (busy or unreachable) — delivered now.',
+  'unanswered': 'These were held until now.',   // a first post that got no answer (its detail below says the rest)
   'machine-away': 'These arrived while the machine this conversation runs on could not be reached — delivered now that it replies.',
   'machine-unpaired': 'These waited for a machine that was unpaired.',
   'retrying': 'These were waiting for a retry — delivered now.',
@@ -1224,16 +1225,18 @@ const NOTIF_TAIL = Object.freeze({
 // accept these" for thirty notices the agent may already have seen
 const NOTIF_TAIL_DETAIL = Object.freeze({
   maybeDelivered: 'The server stopped while some were being sent — one or more may have reached you already (a repeat, not news).',
+  unanswered: 'Some were sent before and no answer came back — one or more may have reached you already (a repeat, not news).',
   evicted: 'More arrived than the retry park holds, so some fell to the stash.',
   expired: 'The hour of retries passed without the agent accepting some of them.',
 });
 function notifTailSentence(items) {
   const list = Array.isArray(items) ? items : [];
   const SPEND_WHY = { 'ledger-held-elsewhere': 'spend-held', 'ledger-lock-unwritable': 'spend-lock', 'ledger-lock-unreadable': 'spend-lockread', 'ledger-unreadable': 'spend-ledger' };
-  const kindOf = (h) => (h && h.kind === 'spend-cap' && SPEND_WHY[h.why]) || (h && h.kind) || 'not-running';
+  const kindOf = (h) => (h && h.kind === 'spend-cap' && SPEND_WHY[h.why]) || (h && h.kind === 'not-reachable' && h.unanswered === true && 'unanswered') || (h && h.kind) || 'not-running';   // nobody knows that the agent «did not accept» a frame that got no answer
   const kinds = [...new Set(list.map((n) => kindOf(n && n.held)))];
   const base = kinds.length === 1 && NOTIF_TAIL[kinds[0]] ? NOTIF_TAIL[kinds[0]] : 'These were held until now (' + kinds.join(', ') + ').';
-  const details = Object.keys(NOTIF_TAIL_DETAIL).filter((k) => list.some((n) => n && n.held && n.held[k] === true)).map((k) => NOTIF_TAIL_DETAIL[k]);
+  const says = (h, k) => !!h && h[k] === true && !(k === 'maybeDelivered' && h.unanswered === true);   // one cause an entry: no server stopped for an unanswered frame
+  const details = Object.keys(NOTIF_TAIL_DETAIL).filter((k) => list.some((n) => n && says(n.held, k))).map((k) => NOTIF_TAIL_DETAIL[k]);
   return [base, ...details].join(' ');
 }
 // Render a drained offline-notification stash for context injection at
@@ -1258,7 +1261,8 @@ function renderNotifStash(items, { budget = 900, spillPath = null } = {}) {
     out = [head, line(keep[0]), `- …${dropped} earlier notification(s) elided${spillPath ? '' : ' — vibespace-job list'}`, ...keep.slice(1).map(line), tail].join('\n');
   }
   if (bytes(out) <= budget) return out;
-  const floor = `<vibespace-jobs-missed-while-away>${items.length} job notification(s) arrived while this conversation was closed — ${spillPath ? `full history: ${spillPath}` : 'vibespace-job list'}</vibespace-jobs-missed-while-away>`;
+  const again = items.some((n) => n && n.held && n.held.maybeDelivered === true) ? '; one or more may have reached you already' : '';   // the short form too says a possible repeat
+  const floor = `<vibespace-jobs-missed-while-away>${items.length} job notification(s) arrived while this conversation was closed — ${spillPath ? `full history: ${spillPath}` : 'vibespace-job list'}${again}</vibespace-jobs-missed-while-away>`;
   return bytes(floor) <= budget ? floor : '';
 }
 
