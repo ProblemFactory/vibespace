@@ -941,7 +941,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const notYet = (code, why, extra = {}) => ({ ok: false, code, why: `the conversation is ended${listed ? '' : ', but not archived'} (${again}): ${why}${tail}`, ended: true, sessionKey: f.sessionKey, ...extra, ...doubt, noticeName: label });
       const LIST_UNREAD = 'the conversation list could not be read — ask again once it is read';
       let resolved = [];
-      try {   // whatever breaks from here on, the caller hears that the conversation is ended, and the error's code (else its kind), never its message (round 690)
+      try {   // whatever breaks from here on, the caller hears that the conversation is ended, and the error's code alone, never its message (round 690)
       if (f.s) {   // what was filed while it was ended too, and the list as it reads now: an ask is dismissed only where the archive can follow
         try { open = openAsks(); } catch (e) { if (e && e.code === 'todos-unread') return notYet('todos-unread', 'the For you list could not be read'); throw e; }
         listed = inList();
@@ -962,7 +962,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const stand = left.length ? { asks: left } : {};   // asks that stay open beside a conversation archived before this call
       if (a.already && !ended) return { ok: false, code: 'already_archived', why: `that conversation is already in the archived list${left.length ? `, with ${asksWords(left)}` : ''}`, ...stand, noticeName: label };
       return { ok: true, target: f.conversationId, sessionKey: f.sessionKey, ended, archived: true, already: !!a.already, resolvedAsks: resolved, ...stand, ...doubt };
-      } catch (e) { return notYet('failed', `it broke on the way (${(e && (e.code || e.name)) || 'an error'})`); }
+      } catch (e) { return notYet('failed', `it broke on the way (${(e && e.code) || 'an error'})`); }
     },
     // lane conversation-facts (majordomo piece 2): ONE snapshot of what the key reaches. The builder (src/server/conversation-facts.js)
     // knows nothing of reach; each row is judged HERE by the one rule every verb asks (opener / grant / self), the caller marked
