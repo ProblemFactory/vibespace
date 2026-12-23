@@ -105,7 +105,7 @@ import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratchDir, freePort, endRootedProcesses } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { silentStreamLegs, standIn, waitsIn, wayOf } from './lib/silent-stand-in.mjs';
+import { cutStack, silentStreamLegs, stackSays, standIn, wayOf } from './lib/silent-stand-in.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -267,7 +267,8 @@ async function program(args, ready, ctx, readyMs = READY_MS, env = ENV, { errTo 
   h.why = () => (h.spawnError ? `the program did not start (${h.spawnError})` : h.exited ? `the program ended before it answered (${h.exited})` : `no answer in ${readyMs / 1000} s`);
   return h;
 }
-const logLines = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean); } catch { return []; } };
+const textOf = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+const logLines = (f) => cutStack(textOf(f)).words.split('\n').map((l) => l.trim()).filter(Boolean);   // the program's own words, never its stack
 const webdavConf = (port) => `[stand]\ntype = webdav\nurl = https://127.0.0.1:${port}/\nvendor = other\n`;
 
 // ── THE LISTING CELLS (rclone rcd) ──
@@ -313,9 +314,7 @@ async function servedCell(id, { remote, conf, policy, read, readyMs = READY_MS, 
   if (stack && !h.ready && !h.exited && h.start && startOf(h.pid) === h.start) {
     try { h.child.kill('SIGQUIT'); } catch { }
     for (let i = 0; i < 50 && !h.exited; i++) await sleep(100);
-    let text = ''; try { text = fs.readFileSync(errTo, 'utf8'); } catch { }
-    const at = waitsIn(text, 'github.com/rclone/rclone/vfs.New');
-    waits = at ? `its own stack: the start waits inside vfs.New [${at}]` : text ? `its own stack (${text.length} bytes) names no goroutine waiting inside vfs.New` : 'its own stack did not come';
+    waits = stackSays([textOf(log), textOf(errTo)], 'github.com/rclone/rclone/vfs.New');
   }
   S.cellEndAt = S.at();
   await h.end();

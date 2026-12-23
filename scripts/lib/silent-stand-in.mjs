@@ -150,6 +150,17 @@ export function waitsIn(text, fn) {
   }
   return null;
 }
+/** What a Go program wrote in a file, cut in two: its own words, and the stack the runtime printed at SIGQUIT (from that line on). */
+export function cutStack(text) {
+  const t = String(text), at = t.search(/^SIGQUIT: quit$/m);
+  return at < 0 ? { words: t, stack: '' } : { words: t.slice(0, at), stack: t.slice(at) };
+}
+/** WHERE IT WAITS, in one sentence, from every file the stack may stand in: rclone with --log-file sends its own error output INTO that log
+ *  (fs/log, redirectStderr), so the stack stands there and the file its starter gave it stays empty (box row 3819). */
+export function stackSays(texts, fn) {
+  const stack = texts.map((t) => cutStack(t).stack).find(Boolean) || '', at = waitsIn(stack, fn), name = fn.split('/').pop();
+  return at ? `its own stack: the start waits inside ${name} [${at}]` : stack ? `its own stack (${stack.length} characters) names no goroutine waiting inside ${name}` : 'its own stack did not come';
+}
 /** what a program did with a refused sign-in: 'ended' by itself, listened and the one read had its answer or its cap ('read'), 'stands'
  *  (alive past its bound, nothing listening); null = none of them */
 export const wayOf = ({ ended, ready, got }) => (ended ? 'ended' : !ready ? 'stands' : got && (got.status !== null || got.capped) ? 'read' : null);
@@ -204,8 +215,12 @@ export async function silentStreamLegs(ok, pair) {
   ok(isFormed(formed) && formed.seen.join() === 'PROPFIND / 171,PROPFIND /dir1/ 171', 'THE DEAF HTTP/1.1 CELL FORMS with the 171 bytes on each listing: the measured one is answered and dropped, a new connection is served, the server\'s own close is held back', formed);
   ok(!red.deaf && red.answers === 2 && red.gone && red.reqs === 1 && red.rec.join() === '1 / answer,1 /dir1/ answer,2 /p1/ answer', 'RED, box row 3800: with the tap split at line ends the connection never goes deaf, the listing is answered and the server\'s close reaches the client', red);
   ok(isFormed(old), 'why the older rows formed: with no body on the listings the old tap saw them too', old);
-  // a Go program's stack, its form as the runtime prints it (made by hand here: no program is started)
-  const stack = 'SIGQUIT: quit\nPC=0x47b2c1 m=0 sigcode=0\n\ngoroutine 1 [chan send, 2 minutes]:\ngithub.com/rclone/rclone/vfs.New({0x1, 0x2}, 0xc0001)\n\tgithub.com/rclone/rclone/vfs/vfs.go:256 +0x8a5\nmain.main()\n\tgithub.com/rclone/rclone/rclone.go:14 +0xf\n\ngoroutine 33 [IO wait]:\nnet/http.(*Server).Serve(0xc0002)\n\tnet/http/server.go:3300 +0x30\ncreated by github.com/rclone/rclone/vfs.New in goroutine 1\n';
+  // a Go program's stack, its form as the runtime prints it (box row 3819's heads; made by hand here: no program is started)
+  const stack = 'SIGQUIT: quit\nPC=0x47b2c1 m=0 sigcode=0\n\ngoroutine 0 gp=0x54cfc00 m=0 mp=0x54d1cc0 [idle]:\nruntime.futex(0x1)\n\ngoroutine 1 gp=0xc000002380 m=nil [chan send, 2 minutes]:\ngithub.com/rclone/rclone/vfs.New({0x1, 0x2}, 0xc0001)\n\tgithub.com/rclone/rclone/vfs/vfs.go:256 +0x8a5\nmain.main()\n\tgithub.com/rclone/rclone/rclone.go:14 +0xf\n\ngoroutine 33 [IO wait]:\nnet/http.(*Server).Serve(0xc0002)\n\tnet/http/server.go:3300 +0x30\ncreated by github.com/rclone/rclone/vfs.New in goroutine 1\n';
   ok(waitsIn(stack, 'github.com/rclone/rclone/vfs.New') === 'chan send, 2 minutes' && waitsIn(stack, 'net/http.(*Server).Serve') === 'IO wait' && waitsIn(stack, 'github.com/rclone/rclone/vfs.Ne') === null && waitsIn('', 'main.main') === null, 'the stack\'s reader names where the goroutine inside a function waits, never one that function only started');
+  const NEW = 'github.com/rclone/rclone/vfs.New', log = `2026/12/22 17:00:19 ERROR : the change watcher was refused\n${stack}`;   // the program's log file, its error output turned into it
+  ok(stackSays([log, ''], NEW) === 'its own stack: the start waits inside vfs.New [chan send, 2 minutes]' && stackSays(['', stack], NEW) === stackSays([log, ''], NEW) && /names no goroutine/.test(stackSays([log], 'main.none')) && cutStack(log).words === '2026/12/22 17:00:19 ERROR : the change watcher was refused\n' && cutStack('no stack').words === 'no stack',
+    'the stack is found in the program\'s own log, where rclone writes it, and is no part of that log\'s words');
+  ok(stackSays([''], NEW) === 'its own stack did not come', 'RED, box row 3819: looked for only in the file its starter gave it, the same stack «did not come»');
   ok(wayOf({ ended: 'exit 1', ready: false, got: null }) === 'ended' && wayOf({ ended: null, ready: false, got: null }) === 'stands' && wayOf({ ended: null, ready: true, got: { status: 500 } }) === 'read' && wayOf({ ended: null, ready: true, got: { status: null, capped: true } }) === 'read' && wayOf({ ended: null, ready: true, got: { status: null } }) === null, 'what a refused sign-in led to has one word each: ended, stands, read; a listener whose read never came has none');
 }
