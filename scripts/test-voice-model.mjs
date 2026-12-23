@@ -148,6 +148,14 @@ const neverLeaks = (M) => { const c = M.dictationContext({ messages: NEVER, cwd:
     fs.writeFileSync(path.join(dir, 'vm-sum.js'), editAnchor(src, anchor, '', "src/voice-model.js"));
     ok('CONTROL: a copy without the summary skip lets the summary into all three ⇒ the check above is RED on it', src.split(anchor).length === 2 && verdictOf(sumLeaks(require(path.join(dir, 'vm-sum.js'))).leaked));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  // B-2057: what Codex adds of itself where a person's messages stand (a project's AGENTS.md): nobody's speech, in none of the three
+  const noted = (M) => { const m = [{ ...msg('user', txt('Indent with tabs. NOTEWORD_7 `noteWordName`')), originKind: 'program-note', programNote: 'context' }, msg('user', txt('now fix the loader'))]; return [JSON.stringify(M.dictationContext({ messages: m, cwd: '/w/vs', title: 'x' })).includes('NOTEWORD_7'), M.teachContextOf({ title: 'x', messages: m, cwd: '/w/vs' }).text.includes('NOTEWORD_7'), M.termsOf({ messages: m }).includes('noteWordName')].join(); };
+  const noteAnchor = "    if (m.originKind === 'program-note') continue;", noteDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-voice-model-'));
+  try {
+    for (const f of AN_CLOSURE) fs.copyFileSync(path.join(REPO, 'src', f), path.join(noteDir, f));
+    fs.writeFileSync(path.join(noteDir, 'vm-note.js'), editAnchor(src, noteAnchor, '', 'src/voice-model.js'));
+    ok('a note of Codex\'s own never enters a dictation context, the teach context or the terms (B-2057); CONTROL: a copy that does not skip it lets it into all three', noted(VM) === 'false,false,false' && noted(require(path.join(noteDir, 'vm-note.js'))) === 'true,true,true', [noted(VM), noted(require(path.join(noteDir, 'vm-note.js')))]);
+  } finally { fs.rmSync(noteDir, { recursive: true, force: true }); }
   // voice-verify F8 (low): a JWT and a fine-grained GitHub token are secret shapes too
   // the shapes are joined at run time so the repo's own secret scan never reads a token-shaped literal (int260)
   const JWT8 = ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiIxMjM0NTY3ODkwIn0', 'dozjgNryP4J3jVmNHl0w5N'].join('.'), PAT8 = ['github', 'pat', '11ABCDEFG0123456789', 'abcdefghijklmnop'].join('_');

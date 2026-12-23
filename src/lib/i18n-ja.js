@@ -1237,6 +1237,7 @@ export default {
   // B-3d90: the system cards of three user records nobody typed
   "Scheduled wake-up": "スケジュールされた再開",
   "Turn stopped": "ターンが停止しました",
+  "Context added by Codex": "Codex が追加したコンテキスト",
   "Context compacted": "コンテキストを圧縮しました",
   "Interrupted": "中断しました",
   "LIVE": "実行中",

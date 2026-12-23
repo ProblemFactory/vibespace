@@ -57,7 +57,7 @@ const { placeGroupCard } = require(path.join(REPO, 'src/normalizers.js'));
 const CX_PATH = path.join(REPO, 'src/adapters/codex.js');
 const CX = require(CX_PATH);
 const FIXTURE_SRC = path.join(REPO, 'scripts/fixtures/message-origin/claude-user-records.jsonl');
-const CX_FIXTURE = path.join(REPO, 'scripts/fixtures/message-origin/codex-user-items.jsonl');
+const CX_FIXTURE_SRC = path.join(REPO, 'scripts/fixtures/message-origin/codex-user-items.jsonl');
 const RECS = fs.readFileSync(FIXTURE_SRC, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 // B-3d90 (3): two rows CONSTRUCTED (not copied from a transcript): no scheduled fire was found on this box. Their keys are
 // the CLI's own (Claude Code 2.1.322's bundle): a user record carries `wakeupSource` ('loop_wakeup' | 'schedule_wakeup')
@@ -70,7 +70,38 @@ RECS.push({ type: 'user', promptSource: 'sdk', wakeupSource: 'loop_wakeup', uuid
 const MUTC = mutantCopies('message-origin', REPO);
 const FIXTURE = path.join(MUTC.dir, 'claude-user-records.jsonl');
 fs.writeFileSync(FIXTURE, RECS.map((r) => JSON.stringify(r)).join('\n') + '\n');
-const CX_RECS = fs.readFileSync(CX_FIXTURE, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+const CX_RECS = fs.readFileSync(CX_FIXTURE_SRC, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+// B-2057: WHAT CODEX WRITES OF ITSELF INTO A PERSON'S PLACE, laid here by its own source (0.177.3's names for a part's kind and origin; the older
+// ones' texts by 0.100 and 0.120): a note of a stop, the surroundings with what an AGENTS.md says before them; told by both names, by the kind alone
+// (0.153 to 0.160), by the whole text's exact form (older). And the person's words nearest to each: none of them is ever such a note
+const STOP_NOTE = '<turn_aborted>\nThe user interrupted the previous turn on purpose. Any running unified exec processes may still be running in the background. If any tools/commands were aborted, they may have partially executed.\n</turn_aborted>';
+const AGENTS_NOTE = '# AGENTS.md instructions for /srv/stand-in\n\n<INSTRUCTIONS>\nIndent with tabs. <img src=x onerror=alert(1)>\n</INSTRUCTIONS>', ENV_NOTE = '<environment_context>\n  <cwd>/srv/stand-in</cwd>\n  <shell>bash</shell>\n</environment_context>';
+const STOP_OLDER = '<turn_aborted>\nThe user interrupted the previous turn on purpose. Any running unified exec processes were terminated. If any tools/commands were aborted, they may have partially executed; verify current state before retrying.\n</turn_aborted>';
+const ENV_OLDER = '<environment_context>\n  <cwd>/srv/stand-in</cwd>\n  <network enabled="true">\n    <allowed>a.example</allowed>\n  </network>\n  <subagents>\n    - helper: reads\n  </subagents>\n</environment_context>';
+const HARNESS = { type: 'harness', hook: false }, cxItem = (id, texts, kinds = null, from = null, more = {}) => ({ timestamp: `2026-11-04T21:01:${String(cxItem.n = (cxItem.n || 0) + 1).padStart(2, '0')}.000Z`, type: 'response_item', payload: { type: 'message', role: 'user', id,
+  content: texts.map((text) => ({ type: 'input_text', text })), ...(kinds || from ? { internal_chat_message_metadata_passthrough: { ...(kinds ? { content_item_kinds: kinds } : {}), ...(from ? { content_item_metadata: from.map((provenance) => ({ provenance })) } : {}) } } : {}), ...more } });
+const CX_NOTES = [
+  cxItem('cx-interrupt-named', [STOP_NOTE], ['generic.turn_aborted'], [HARNESS]), cxItem('cx-interrupt-kind', [STOP_NOTE], ['generic.turn_aborted']), cxItem('cx-interrupt-older', [STOP_OLDER]),
+  cxItem('cx-notification-named', [AGENTS_NOTE, ENV_NOTE], ['agents_md.instructions', 'environments.environment_context'], [{ type: 'agents_md' }, HARNESS]),
+  cxItem('cx-notification-kind', [AGENTS_NOTE, ENV_NOTE], ['agents_md.instructions', 'environments.environment_context'], [{ type: 'unknown' }, { type: 'unknown' }]), cxItem('cx-notification-older', [AGENTS_NOTE, ENV_OLDER]),
+  cxItem('cx-notification-configured', [AGENTS_NOTE, ENV_NOTE], ['agents_md.instructions', 'environments.environment_context'], [{ type: 'user_configured' }, HARNESS]),   // (the program reads that older name as «unknown» itself)
+  cxItem('cx-notification-subagent', ['<subagent_notification>\n{}\n</subagent_notification>'], ['multi_agent.subagent_notification'], [HARNESS]), cxItem('cx-notification-plugins', ['<recommended_plugins>\n- one\n</recommended_plugins>'], ['plugins.recommendations'], [HARNESS]),
+  cxItem('cx-notification-hook', ['Run the linter before you stop.'], ['hooks.stop_prompt'], [{ type: 'harness', hook: true }]), cxItem('cx-notification-skill', ['<skill>\n<name>lint</name>\nRun it.\n</skill>'], ['skills.body'], [{ type: 'skills' }]),
+];
+const CX_THEIRS = [
+  cxItem('cx-typed-notehead', [STOP_NOTE + '\nwhat does this mean?']), cxItem('cx-typed-notetwice', [`${ENV_NOTE}\nor\n${ENV_NOTE}`]), cxItem('cx-typed-noteinside', ['<turn_aborted>\nmy own words\n</turn_aborted>']),
+  cxItem('cx-typed-stopremark', [STOP_NOTE.replace('executed.', 'executed. Is that bad?')]), cxItem('cx-typed-envremark', [ENV_NOTE.replace('\n  <shell>', '\nwhy this folder?\n  <shell>')]),
+  cxItem('cx-typed-envline', [ENV_NOTE.replace('</cwd>', '</cwd> why here? <cwd>')]), cxItem('cx-typed-envtag', [ENV_NOTE.replace('\n  <shell>', '\n  <why this folder?>\n  <shell>')]),
+  cxItem('cx-typed-agentsafter', [`${AGENTS_NOTE}\nwhat does this mean?`]), cxItem('cx-typed-agentsbody', ['# AGENTS.md instructions are not read here, why?\n</INSTRUCTIONS>']), cxItem('cx-typed-agentshead', [AGENTS_NOTE.replace('/srv/stand-in', 'the new people, too long?')]),
+  cxItem('cx-typed-notepasted', [STOP_NOTE], ['user.text'], [{ type: 'user' }]), cxItem('cx-typed-notesent', [STOP_NOTE], null, null, { webui_msg_id: 'm-1' }), cxItem('cx-typed-emptymark', [STOP_NOTE], null, null, { webui_msg_id: '' }), cxItem('cx-typed-notebeside', [ENV_NOTE, 'and my question']),
+  cxItem('cx-typed-shell', ['<user_shell_command>\n<command>\nls\n</command>\n</user_shell_command>'], ['shell.user_command'], [HARNESS]), cxItem('cx-typed-answer', ['> Which one?\n\nThe second'], ['user.answered_question'], [HARNESS]),
+  cxItem('cx-typed-toolanswer', ['The second'], ['user.answered_question'], [{ type: 'tool' }]), cxItem('cx-typed-skillanswer', ['The second'], ['user.answered_question'], [{ type: 'skills' }]),
+  cxItem('cx-typed-picture', ['(a picture that could not be read)'], ['images.unsupported'], [HARNESS]), cxItem('cx-typed-laterkind', ['words of a kind not known here'], ['later.kind'], [HARNESS]), cxItem('cx-typed-toolkind', ['words of such a kind'], ['later.kind'], [{ type: 'tool' }]), cxItem('cx-typed-latersource', [ENV_NOTE], ['environments.environment_context'], [{ type: 'a-later-name' }]),
+  cxItem('cx-typed-otherlist', ['only my question'], ['environments.environment_context', 'user.text'], [HARNESS, { type: 'user' }]),
+];
+CX_RECS.push(...CX_NOTES, ...CX_THEIRS);
+const CX_FIXTURE = path.join(MUTC.dir, 'codex-user-items.jsonl');   // the verbatim file and these, for the scan
+fs.writeFileSync(CX_FIXTURE, CX_RECS.map((r) => JSON.stringify(r)).join('\n') + '\n');
 const expectOf = (id) => (/^(?:mo|cx)-(.+?)-[^-]+$/.exec(id || '') || [])[1] || null;   // mo-<why>-<n> / cx-<why>-<n>; why 'noturn' = no turn of its own
 // THE SPEC's kinds (the brief's list + r2's interrupt marker): the person's rows stay listed, every other kind is folded
 const PERSON_WHYS = ['typed', 'tray-answer', 'command'];
@@ -151,6 +182,35 @@ const crossCx = disagree(slabCx, scanCx, CX_RECS, idOfCx);
 ok(`THE BUILDERS AGREE (codex): the codex normalizer's turnMap and the huge-session scan give every one of the ${CX_RECS.length} rollout items the same turn, or both none`, crossCx.length === 0, crossCx);
 const cxBad = CX_RECS.map((r, i) => [idOfCx(r), expectOf(idOfCx(r)), slabCx[i]]).filter(([, want, e]) => (want === 'noturn' ? !!e : !e || (PERSON.has(want) ? !!e.other : e.other !== want)));
 ok('…and the verdict is each item\'s own: the goal\'s auto-continue opens no turn, the rollout copy of a peer / a notice folds, a typed send that only looks like a frame stays the person\'s', cxBad.length === 0, cxBad.map(([id, want, e]) => [id, want, e ? e.other || 'listed' : 'no turn']));
+// B-2057: the notes Codex leaves, and the words nearest to them, by name; and with the rule gone every note is the person's bubble again, as it was
+const whyCx = (Manager, recs) => { const m = new Manager('mo-n'); for (const r of recs) m.processLive(r); return m.messages.filter((x) => x.role === 'user').map((x) => personRow(x).why); };
+const wantCx = (recs) => recs.map((r) => expectOf(idOfCx(r)));
+ok(`B-2057: a note CODEX left in a person's place is a card of its own, folded in the list: ${CX_NOTES.map((r) => idOfCx(r).slice(3)).join(', ')}`, whyCx(CodexMessageManager, CX_NOTES).join() === wantCx(CX_NOTES).join(), whyCx(CodexMessageManager, CX_NOTES));
+ok(`…and a person's words never are, however near: ${CX_THEIRS.map((r) => idOfCx(r).slice(9)).join(', ')}`, whyCx(CodexMessageManager, CX_THEIRS).join() === wantCx(CX_THEIRS).join(), whyCx(CodexMessageManager, CX_THEIRS));
+{
+  const TURNS = 'src/codex-turns.js', MANAGER = 'src/codex-message-manager.js', turned = (from, to, tag) => MUTC.load(MANAGER, anchored(read(MANAGER), "require('./codex-turns.js')", `require(${JSON.stringify(MUTC.write(TURNS, anchored(read(TURNS), from, to, tag), tag))})`, tag), tag).CodexMessageManager;
+  const Blind = MUTC.load(MANAGER, anchored(read(MANAGER), 'const note = sentKind ? null : programsNote(item);', 'const note = null;', 'notes-unread'), 'notes-unread').CodexMessageManager;
+  ok('CONTROL (the rule not asked, as it was): every one of them is the person\'s bubble', whyCx(Blind, CX_NOTES).every((w) => w === 'typed'), whyCx(Blind, CX_NOTES));
+  const ENV_LINE = '\\n {2,6}(?!<subagents>)(?:<([a-z_]+)(?: [a-z_]+="[^"\\n]*")*>[^\\n]*<\\/\\1>|<\\/?[a-z_]+(?: [a-z_]+="[^"\\n]*")*(?: ?\\/)?>)';
+  const redOf = (Manager) => CX_THEIRS.map((r, i) => [idOfCx(r).slice(9), whyCx(Manager, CX_THEIRS)[i]]).filter(([, w]) => w !== 'typed').map(([id]) => id).join();
+  for (const [what, from, to, want] of [
+    ['Codex\'s own context, or a tool\'s, is enough alone', "(saysIt(from) ? 'context' : null)", "'context'", 'laterkind,toolkind'],
+    ['the kinds that hold a person\'s words are not asked first', 'if (PERSONS_KIND.test(named)) return null;', '', 'skillanswer'],
+    ['the source of a part is not read', "if (by && !PROGRAMS_PARTS.has(by)) return null;", '', 'latersource'],
+    ['the closing words may stand anywhere', 's.indexOf(end) === s.length - end.length', 's.includes(end)', 'agentsafter'],
+    ['the head of an AGENTS.md is enough', '(?: for (?:\\/|[A-Za-z]:\\\\|\\\\\\\\)[^\\n]*)?\\n\\n<INSTRUCTIONS>\\n/', '/', 'agentsbody,agentshead'],
+    ['the head of an AGENTS.md may name anything', '(?:\\/|[A-Za-z]:\\\\|\\\\\\\\)[^\\n]*', '[^\\n]+', 'agentshead'],
+    ['the sentences of a stop are not read', '(?:The user interrupted the previous turn|The previous turn was interrupted) on purpose\\. Any running unified exec processes (?:were terminated|may still be running in the background)\\. If any tools\\/commands were aborted, they may have partially executed(?:; verify current state before retrying)?\\.', '[^<]*', 'noteinside,stopremark'],
+    ['the lines of the surroundings are not read', ENV_LINE, '\\n[^\\n]*', 'notetwice,envremark,envline,envtag'],
+    ['…or by their first and last sign alone', ENV_LINE, '\\n {2,6}<(?!subagents>)[^\\n]*>', 'envline,envtag'],
+    ['what VibeSpace sent is not left out', '!sentByUs(item) ?', 'true ?', 'notesent,emptymark'],
+    ['a mark of ours that holds nothing is none', 'item[k] !== undefined', '!!item[k]', 'emptymark'],
+    ['one such part makes the record one', "notes.every(Boolean) ? (", 'notes.some(Boolean) ? (', 'notebeside'],
+    ['a list that names more parts than there are is believed', '!Array.isArray(list) || list.length === parts.length', 'true', 'otherlist'],
+  ]) { const got = redOf(turned(from, to, 'note-' + want.split(',').join('-'))); ok(`RED (${what}): exactly these would be greyed: ${want}`, got === want, got); }
+  const Older = turned("['unknown', 'user_configured'].includes(from.type)", "['unknown'].includes(from.type)", 'note-configured'), left = CX_NOTES.filter((r, i) => whyCx(Older, CX_NOTES)[i] === 'typed').map(idOfCx).join();
+  ok('RED (the older name of a source not read as unknown): that note is a bubble again', left === 'cx-notification-configured', left);
+}
 // provenance beats words: a record the person TYPED is theirs whatever it looks like
 const typed = (text) => ({ role: 'user', typed: true, content: [{ type: 'text', text }] });
 const looksLike = [
@@ -240,6 +300,13 @@ console.log('§2 THE READERS — the renderer and the list ask the verdict; ever
     for (const g of got) ok(`B-3d90: ${g.uuid} is drawn as its system card, never a «You» bubble`, verdictOf(g.card), g);
     const pre = drawAll(CR1);
     ok(`CONTROL (the three branches removed): none of the ${pre.length} records gets its card — the legs go RED`, verdictOf(pre.every((g) => !g.card)), pre);
+    // B-2057: Codex's own notes, drawn: «Turn stopped», «Context added by Codex», the text behind the line and escaped
+    const cxm = new CodexMessageManager('mo-d'); for (const r of [CX_NOTES[0], CX_NOTES[3], CX_THEIRS[0]]) cxm.processLive(r);
+    const cxDraw = (CRm) => cxm.messages.filter((m) => m.role === 'user').map((m) => { const R = Object.create(CRm.ChatRenderers.prototype); R.renderMarkdown = (s) => String(s); R.wrapMsg = (el, who, name, html) => { el.innerHTML = html; }; R._canSteerQueue = () => false; try { const el = R.renderUserMsg(m); return `${/chat-msg-system/.test(el.className) ? 'card' : /chat-msg-user/.test(el.className) ? 'you' : '?'} ${el.innerHTML}`; } catch (e) { return 'threw ' + e.message; } });
+    const [stopCard, contextCard, theirs] = cxDraw(CR0);
+    ok('B-2057: Codex\'s note of a stop is the card «Turn stopped», its text behind the line', stopCard.startsWith('card <details') && stopCard.includes('>Turn stopped</summary>') && stopCard.includes('&lt;turn_aborted&gt;\nThe user interrupted'), stopCard);
+    ok('…the surroundings and an AGENTS.md are the card «Context added by Codex», every tag in them escaped', contextCard.startsWith('card <details') && contextCard.includes('>Context added by Codex</summary>') && contextCard.includes('&lt;img src=x') && !contextCard.includes('<img') && contextCard.includes('&lt;environment_context&gt;'), contextCard);
+    ok('…and a message that opens with such a note and goes on is the person\'s bubble', theirs.startsWith('you ') && theirs.includes('what does this mean?') && !theirs.includes('chat-hook-summary'), theirs);
   } finally { globalThis.document = doc0; }
   ok('B-3d90 (3): a record naming its wakeup is never typed; a «system» record with NO origin (unmeasured) keeps today\'s answer — typed, never «not by you» on a reading', byUuid.get('mo-notification-wakeup')?.originKind === 'wakeup' && !byUuid.get('mo-notification-wakeup')?.typed && byUuid.get('mo-typed-sysprompt')?.typed === true && !byUuid.get('mo-typed-sysprompt')?.originKind);
 }
@@ -297,7 +364,7 @@ console.log('§3 MUTANTS — each kind taken out of a copy (in memory) reddens e
   for (const [what, from, to, file, recs, slab, idOf, want] of [
     ['the scan\'s own task-tag test restored (r1: on text joined from block-list content)', '  const u = userRecordOf(rec);', "  const u = userRecordOf(rec); if (/^\\s*<task-notification>/.test(u.text)) u.stamps = { originKind: 'task-notification' };", FIXTURE, RECS, slabMo, idOfMo, ['mo-typed-tasktag']],
     ['the scan blind to the companion rule and the nudge (r1)', '  if (u.companion || u.nudge) return null;', '', FIXTURE, RECS, slabMo, idOfMo, ['mo-noturn-imagesource', 'mo-noturn-skill', 'mo-noturn-caveat', 'mo-noturn-nudge']],
-    ['r1\'s codex scan restored (the wrapper\'s marker alone)', fnBody(cxSrc, 'function _codexUserTurn(rec, line) {').trimEnd() || '\u0000', R1_CODEX, CX_FIXTURE, CX_RECS, slabCx, idOfCx, ['cx-noturn-goal', 'cx-notice-bw', 'cx-peer-frame', 'cx-peer-marker', 'cx-notice-head', 'cx-auto-resume-1']],
+    ['r1\'s codex scan restored (the wrapper\'s marker alone)', fnBody(cxSrc, 'function _codexUserTurn(rec, line) {').trimEnd() || '\u0000', R1_CODEX, CX_FIXTURE, CX_RECS, slabCx, idOfCx, ['cx-noturn-goal', 'cx-notice-bw', 'cx-peer-frame', 'cx-peer-marker', 'cx-notice-head', 'cx-auto-resume-1', ...CX_NOTES.map(idOfCx)]],
   ]) {
     const scanFn = scanMutant(from, to);
     const red = scanFn ? disagree(slab, scanTurnsOf(scanFn(file, file === FIXTURE ? 'claude' : 'codex')), recs, idOf).map(([id]) => id) : [];
@@ -433,6 +500,11 @@ console.log('§5 VIBESPACE\'S OWN RECORD (B-9a2e + B-3d90 item 2): what VibeSpac
     const p0 = CMod.userItemOf(item(frame), null);
     ok('codex, a rollout read: a peer frame the person TYPED through VibeSpace stays the person\'s, VibeSpace\'s continue is VibeSpace\'s (B-9a2e); with no record the frame is a peer as today',
       gateOf(p) && p.peer === false && !p.stamps.originKind && gateOf(q) && q.stamps.originKind === 'auto-resume' && gateOf(p0) && p0.peer === true, { p, q, p0 });
+    // B-2057: the exact text of Codex's note SENT through VibeSpace, read from the rollout, whose copy bears no mark of ours: VibeSpace's own list of what it sent says whose it is
+    SP.setSource((conv) => (conv === 'th-s' ? [SP.rowOf(STOP_NOTE, 'typed', T0)] : null));
+    const noteOf = (M, conv) => (M.userItemOf(item(STOP_NOTE), { conv, at: T0 + 20000 }).stamps.originKind || 'none'), Unasked = MUTC.load('src/codex-message-manager.js', anchored(read('src/codex-message-manager.js'), 'const note = sentKind ? null : programsNote(item);', 'const note = programsNote(item);', 'note-sent-unasked'), 'note-sent-unasked');
+    ok('B-2057: a text like Codex\'s own note, sent through VibeSpace, stays the person\'s in a rollout read; the same text in a conversation VibeSpace sent nothing to is Codex\'s', noteOf(CMod, 'th-s') === 'none' && noteOf(CMod, 'th-z') === 'program-note', [noteOf(CMod, 'th-s'), noteOf(CMod, 'th-z')]);
+    ok('RED (that list not asked): it would be greyed', noteOf(Unasked, 'th-s') === 'program-note', noteOf(Unasked, 'th-s'));
     // the batch's readers: a NOTICE VibeSpace sent through the rpc road (the frame's kind 'notification') is recorded 'notice'
     // — a codex rebuild draws VibeSpace's card, never «another session»; a peer's frame stays a peer's
     SP.setSource((conv) => (conv === 'th-n' ? [SP.rowOf(NOTICE, 'notice', T0), SP.rowOf(frame, 'peer', T0)] : null));

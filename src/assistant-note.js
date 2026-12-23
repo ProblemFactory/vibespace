@@ -87,7 +87,7 @@ const isCompactSummaryText = (text) => String(text || '').trimStart().startsWith
 //                 notification-senders isVibespaceNotice, judged by the record's PATH)
 //   peer          another session's message or a group report (originKind 'peer-message' = the CLI's origin.kind 'peer')
 //   notification  a background-task wake (originKind 'task-notification'), the CLI's scheduler's own prompt
-//                 (wakeupSource ⇒ originKind 'wakeup', B-3d90); for a record nobody marked typed: a CLI
+//                 (wakeupSource ⇒ originKind 'wakeup', B-3d90), the context Codex adds (originKind 'program-note', B-2057); for a record nobody marked typed: a CLI
 //                 synthetic record, or one opening with a CLI / harness tag or a Stop hook's words
 //   command       THE PERSON'S — a slash command they ran (the TUI's own row; drawn as the command bubble)
 //   interrupt     the CLI's interrupt marker «[Request interrupted by user]» / «… for tool use]» (permission-outcome's
@@ -113,6 +113,7 @@ function personRow(m) {
   if (r.originKind === 'peer-message') return other(isVibespaceNotice(r.peerFrom, text, r.peerVia) ? 'notice' : 'peer');
   if (r.originKind === 'task-notification') return other('notification');
   if (r.originKind === 'wakeup') return other('notification'); // B-3d90 (3): the CLI's scheduler's own prompt (wakeupSource: a scheduled wake-up, a /loop fire)
+  if (r.originKind === 'program-note') return other(r.programNote === 'stopped' ? 'interrupt' : 'notification'); // B-2057: a note Codex left in a person's place (codex-turns programsNote)
   const s = text.trim();
   if (!r.typed) {
     if (r.originKind === 'local-command' || /^<command-name\b/.test(s)) return { person: true, why: 'command' };

@@ -1037,6 +1037,7 @@ class ChatRenderers {
     if (isNotification) {
       // B-3d90 (3): a scheduled wake-up says so — its words behind the expander, never a «You» bubble
       if (msg.originKind === 'wakeup') return this._renderNotificationMsg(rawText, { label: t('Scheduled wake-up'), detail: rawText.trim() });
+      if (msg.originKind === 'program-note') return this._renderNotificationMsg(rawText, { label: t('Context added by Codex'), detail: rawText.trim() });   // B-2057: its surroundings, a project's AGENTS.md
       return this._renderNotificationMsg(rawText);
     }
     // B-3d90 (1, 4): the CLI's compaction summary and its interrupt marker — records nobody typed (personRow) — are

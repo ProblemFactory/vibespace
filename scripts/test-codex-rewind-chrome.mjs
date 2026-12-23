@@ -15,6 +15,8 @@
 //      conversation ended with a press still out: that is said, not «nothing was taken back»
 //   ⑧ VibeSpace's own reminder at the end of an answer (off in the scenes above) is a turn nobody typed: the confirm counts it with the answer it
 //      follows, pressed above it and below it, and it goes and stays with that answer
+//   ⑨ a recorded conversation read from its files (B-2057): what Codex wrote into it itself is one grey line each, its text behind it as text; the
+//      person's messages stay theirs, one that opens like such a note too; on a phone, in Chinese
 //   ⑥ on a phone, in Chinese: the row in the message's menu; what was taken back, struck there too
 // PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`), one a scene, language and width.
 import { execSync } from 'node:child_process';
@@ -52,6 +54,21 @@ require(${JSON.stringify(path.join(repo, 'scripts/fixtures/codex-stand-in-app-se
 `, { mode: 0o755 });
 /** every request that conversation's app-server got */
 const asked = (cwd, method) => fs.readdirSync(CAP[cwd]).flatMap((f) => fs.readFileSync(path.join(CAP[cwd], f), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } })).filter((m) => m.method === method).map((m) => m.params);
+
+// ── a conversation in Codex's own files, for ⑨: the recorded run's first (scripts/fixtures/codex-taken-back-0.177.3.json), with an AGENTS.md before its
+// surroundings and a note of a stop behind its first answer, both laid by Codex's own source; the third message opens like that note
+const RUN = JSON.parse(fs.readFileSync(path.join(repo, 'scripts/fixtures/codex-taken-back-0.177.3.json'), 'utf8')).files, RUN_FILE = Object.keys(RUN)[0], NOTED = /([0-9a-f-]{36})\.jsonl$/.exec(RUN_FILE)[1], NOTE_HEAD = '<turn_aborted> stands in my terminal, what is it?';
+{
+  const HARNESS = { provenance: { type: 'harness', hook: false } }, out = [], role = (r) => (r.type === 'response_item' && r.payload.type === 'message' ? r.payload.role : ''), textOf = (r) => r.payload.content.map((c) => c.text || '').join('');
+  for (const r of RUN[RUN_FILE].map((l) => (typeof l === 'string' ? JSON.parse(l) : l))) {
+    const md = role(r) && r.payload.internal_chat_message_metadata_passthrough;
+    if (role(r) === 'user' && textOf(r).startsWith('<environment_context>')) { r.payload.content.unshift({ type: 'input_text', text: '# AGENTS.md instructions for /srv/stand-in\n\n<INSTRUCTIONS>\n<b id="vs-note-raw">Indent with tabs.</b>\n</INSTRUCTIONS>' }); md.content_item_kinds.unshift('agents_md.instructions'); md.content_item_metadata.unshift({ provenance: { type: 'agents_md' } }); }
+    if (role(r) === 'user' && textOf(r).startsWith('VS-U13')) r.payload.content[0].text = NOTE_HEAD;
+    out.push(r);
+    if (role(r) === 'assistant' && textOf(r).startsWith('VS-A11')) out.push({ timestamp: r.timestamp, type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<turn_aborted>\nThe user interrupted the previous turn on purpose. Any running unified exec processes may still be running in the background. If any tools/commands were aborted, they may have partially executed.\n</turn_aborted>' }], internal_chat_message_metadata_passthrough: { turn_id: md.turn_id, content_item_kinds: ['generic.turn_aborted'], content_item_metadata: [HARNESS] } } });
+  }
+  const day = path.join(home, '.codex', 'sessions', ...RUN_FILE.slice('rollout-'.length, 'rollout-'.length + 10).split('-')); fs.mkdirSync(day, { recursive: true }); fs.writeFileSync(path.join(day, RUN_FILE), out.map((r) => JSON.stringify(r)).join('\n') + '\n');
+}
 
 // ── the hub and the browser ──
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
@@ -198,6 +215,19 @@ try {
   // for the phone below: an answer with one long word, and markup behind it, stands at this conversation's end
   await ev(`(() => { const b = ${BOX}; b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`); await type(LONG); const long8 = await answered(WORD);
 
+  console.log('⑨ what Codex wrote into a conversation itself');
+  const NOTES = `([...(window.app.sessions?.values?.() || [])].findLast((v) => v && v._messageList && typeof v._getSessionIds === 'function' && (v._getSessionIds() || {}).backendSessionId === ${JSON.stringify(NOTED)}))`;
+  const cards9 = () => ev(`(() => { const v = ${NOTES}; return v && [...v._messageList.querySelectorAll('.chat-msg')].filter((e) => e.getClientRects().length > 0 && !e.classList.contains('chat-msg-assistant') && (e.classList.contains('chat-msg-user') || e.querySelector(':scope > details > summary.chat-hook-summary'))).map((e) => e.classList.contains('chat-msg-user') ? 'you: ' + e.querySelector('.chat-text').textContent.trim().replace('<turn_aborted> ', '') : 'note: ' + e.querySelector('summary').textContent.trim() + (e.querySelector('details').open ? ' (open)' : '')); })()`);
+  const read9 = async () => { await ev(`(app.viewSession(${JSON.stringify(NOTED)}, '/srv/stand-in', 'Recorded one', { backend: 'codex', backendSessionId: ${JSON.stringify(NOTED)} }), true)`);
+    const want9 = [`note: ${t('Context added by Codex')}`, 'you: VS-U11 go on', `note: ${t('Turn stopped')}`, 'you: VS-U12 go on', `you: ${NOTE_HEAD.replace('<turn_aborted> ', '')}`];   // (a tag in a person's words is no element of the page either: the bubble leaves it out)
+    return until(async () => { const c = await cards9(); return c && c.join('|') === want9.join('|') ? c : null; }, 20000); };
+  const got9 = await read9();
+  ok(!!got9, 'the surroundings and the AGENTS.md are one grey line, the stop another; the three messages are the person\'s, the one that opens like a note too', await cards9());
+  await shot('notes-en-1280.png');
+  const press9 = await press(`(${NOTES} && ${NOTES}._messageList.querySelector('summary.chat-hook-summary'))`, { scroll: 'center' }), inside9 = await until(() => ev(`(() => { const d = ${NOTES}._messageList.querySelector('details:has(> summary.chat-hook-summary)'), p = d && d.open && d.querySelector('pre'); return p && p.getClientRects().length > 0 ? { text: p.textContent, raw: !!document.getElementById('vs-note-raw') } : null; })()`), 8000);
+  ok(press9 === true && !!inside9 && inside9.text.includes('<b id="vs-note-raw">Indent with tabs.</b>') && inside9.text.includes('<environment_context>') && inside9.raw === false, 'a press on the line shows what Codex wrote, as text: a tag in it is no element of the page', { press9, miss: press.lastMiss, inside9 });
+  await shot('notes-open-en-1280.png');
+
   console.log('⑤ ⑥ on a phone, in Chinese');
   const menuOf = async (words) => { const p = await press(`(${MSG(words)} && ${MSG(words)}.querySelector('.chat-msg-more'))`, { scroll: 'center' });
     const row = await until(() => ev(`(() => { const e = [...document.querySelectorAll('.chat-msg-menu > *')].find((x) => x.textContent.includes(${JSON.stringify(t('Rewind to here'))})); if (!e) return null; const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { text: e.textContent, shown: !!hit && e.contains(hit), off: e.getAttribute('aria-disabled') === 'true' || /disabled|\\boff\\b/.test(e.className), cls: e.className }; })()`), 8000);
@@ -221,6 +251,7 @@ try {
   const live = await menuOf(FOUR);
   ok(live.p === true && !!live.row && live.row.shown && !live.row.off && live.row.text.trim() === t('Rewind to here'), 'and the row stands in the menu of a message that can be gone back to', live);
   await shot('offer-zh-390.png');
+  const got9zh = await read9(); ok(!!got9zh, '⑨ on the phone: the same two lines, in Chinese', await cards9()); await shot('notes-zh-390.png');
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
 if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);

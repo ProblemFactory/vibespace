@@ -60,6 +60,7 @@ function dictationMessagesOf(messages) {
     const blocks = Array.isArray(m.content) ? m.content : (typeof m.text === 'string' ? [{ type: 'text', text: m.text }] : []);
     const raw = blocks.filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n');
     if (m.role === 'user' && isCompactSummaryText(raw)) continue;
+    if (m.originKind === 'program-note') continue;   // B-2057: what Codex adds of itself (a project's AGENTS.md) is nobody's speech
     const text = stripFrames(raw).trim();
     if (text) out.push({ role: m.role === 'user' ? 'user' : 'agent', text });
   }

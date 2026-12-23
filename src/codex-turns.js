@@ -16,10 +16,51 @@ function turnOfItem(item) {
  *  an AGENTS.md says (mostly in ONE record with its surroundings), a skill's text, a tool's, the settings' instructions. Left out:
  *  `user`, `unknown`, and any name not known here */
 const PROGRAMS_PARTS = new Set(['harness', 'agents_md', 'skills', 'tool', 'developer_instructions']);
-/** every word of a user record is the PROGRAM's (its surroundings, its «interrupted» note): it begins no turn and is no message to go back to */
+/** …and the parts it leaves in a person's place, by the kind it names them with. ITS OWN CONTEXT («harness») IS NOT ENOUGH FOR A CARD, nor is a
+ *  tool's: the first stands also on a person's own shell command (`shell.user_command`), on spoken words handed over and in place of a picture
+ *  it could not read. A part of either whose kind is not named here stays the person's */
+const NOTE_KINDS = new Map([['generic.turn_aborted', 'stopped'], ['environments.environment_context', 'context'], ['agents_md.instructions', 'context'], ['multi_agent.subagent_notification', 'context'], ['plugins.recommendations', 'context']]);
+/** kinds that hold, or stand in place of, what a person said or showed, whatever source is named beside them (the program itself reads
+ *  `user.` and the media it could not take so: contextual_user_message.rs, 0.177.3) */
+const PERSONS_KIND = /^(?:user\.|shell\.user_command$|images\.|audio\.|realtime_conversation\.)/, LOST_MEDIA = /^(?:images|audio)\./;
+/** a record that names neither (an older program's): the WHOLE text in the form the program writes. A stop: its closed sentences (0.100 says
+ *  «were terminated», later ones «may still be running»). The surroundings: every line one indented element or one tag of it, plain lines in
+ *  <subagents> alone. An AGENTS.md: its head, a folder's whole path in it, and its closing words once, at the end; between them the file's own text */
+const NOTE_SHAPES = [
+  [/^<turn_aborted>\n(?:The user interrupted the previous turn|The previous turn was interrupted) on purpose\. Any running unified exec processes (?:were terminated|may still be running in the background)\. If any tools\/commands were aborted, they may have partially executed(?:; verify current state before retrying)?\.\n<\/turn_aborted>$/, 'stopped'],
+  [/^<environment_context>(?:\n {2,6}(?!<subagents>)(?:<([a-z_]+)(?: [a-z_]+="[^"\n]*")*>[^\n]*<\/\1>|<\/?[a-z_]+(?: [a-z_]+="[^"\n]*")*(?: ?\/)?>)|\n {2}<subagents>(?:\n {4}[^\n]*)*\n {2}<\/subagents>)+\n<\/environment_context>$/, 'context'],
+  [/^# AGENTS\.md instructions(?: for (?:\/|[A-Za-z]:\\|\\\\)[^\n]*)?\n\n<INSTRUCTIONS>\n/, 'context', '\n</INSTRUCTIONS>'],
+];
+function noteByShape(text) {
+  const s = typeof text === 'string' ? text.trim() : '';
+  for (const [form, note, end] of NOTE_SHAPES) if (form.test(s) && (!end || s.indexOf(end) === s.length - end.length)) return note;
+  return null;
+}
+/** the sources that say it alone, whatever the kind: a file's text (AGENTS.md, a skill, the settings) or a hook's; no person's words go there */
+const saysIt = (from) => ['agents_md', 'skills', 'developer_instructions'].includes(from.type) || (from.type === 'harness' && from.hook === true);
+function noteOfPart(part, kind, from) {
+  const by = from && typeof from.type === 'string' && !['unknown', 'user_configured'].includes(from.type) ? from.type : '';   // `user_configured`: an older name the program reads as «unknown» itself
+  if (by && !PROGRAMS_PARTS.has(by)) return null;                                           // a person's, or a name not known here
+  const named = typeof kind === 'string' && kind !== 'unknown' ? kind : '';
+  if (PERSONS_KIND.test(named)) return null;
+  return NOTE_KINDS.get(named) || (by ? (saysIt(from) ? 'context' : null) : named ? null : noteByShape(part && part.text));
+}
+/** what VibeSpace writes on a record it sent itself: one of its marks, whatever it holds (src/codex-session-store.js `userRecordIsOurs`) */
+const sentByUs = (item) => Object.keys(item).some((k) => /^(?:webui|client_?msg)/i.test(k) && item[k] !== undefined);
+/** A NOTE THE PROGRAM LEFT IN A PERSON'S PLACE (row B-2057): 'stopped' (a turn was ended) | 'context' (what it told the model of this machine,
+ *  the project, a skill) | null: a person's words, one VibeSpace sent, or nothing says whose. EVERY part of the record has to be such a note */
+function programsNote(item) {
+  const parts = item && item.role === 'user' && Array.isArray(item.content) && !sentByUs(item) ? item.content : [], md = metaOf(item) || {};
+  const kinds = md.content_item_kinds, from = md.content_item_metadata, whole = (list) => !Array.isArray(list) || list.length === parts.length;
+  if (!parts.length || !whole(kinds) || !whole(from)) return null;
+  const notes = parts.map((p, i) => noteOfPart(p, Array.isArray(kinds) ? kinds[i] : '', Array.isArray(from) && from[i] ? from[i].provenance : null));
+  return notes.every(Boolean) ? (notes.includes('stopped') ? 'stopped' : 'context') : null;
+}
+/** every word of a user record is the PROGRAM's (its surroundings, its «interrupted» note): it begins no turn and is no message to go back to.
+ *  A picture of the person's that the program could not take bears the program's source: that message is the person's */
 function programsOwn(item) {
-  const md = metaOf(item), of = md && md.content_item_metadata;
-  return Array.isArray(of) && of.length > 0 && of.every((c) => c && c.provenance && PROGRAMS_PARTS.has(c.provenance.type));
+  const md = metaOf(item), of = md && md.content_item_metadata, kinds = md && md.content_item_kinds;
+  return (Array.isArray(of) && of.length > 0 && of.every((c, i) => c && c.provenance && PROGRAMS_PARTS.has(c.provenance.type) && !(Array.isArray(kinds) && LOST_MEDIA.test(kinds[i])))) || !!programsNote(item);
 }
 /** the words Codex begins a goal's next turn with: nobody's message, in a user's or a developer's record, whoever it says wrote them */
 const GOAL_WORDS = 'Continue working toward the active thread goal';
@@ -50,4 +91,4 @@ function takenBack({ before = '', after, through = '', since = [], at = 0 }, pla
   return (turn) => !stands(turn) && (after === null || (typeof after === 'string' && beganAfter(turn, after, placeOf)));
 }
 
-module.exports = { turnOfItem, programsOwn, opensTurn, beganAfter, takenBack };
+module.exports = { turnOfItem, programsNote, programsOwn, opensTurn, beganAfter, takenBack };

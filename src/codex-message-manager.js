@@ -21,7 +21,7 @@ const { agentName, collabSummaryText } = require('./collab-row');
 const { rewoundByTurns, applyRewound, rewoundOp } = require('./rewind-ops.js');
 const { noteKindOfText } = require('./assistant-note.js');
 const { isPersonPrompt } = require('./rewind-cut.js');
-const { turnOfItem, programsOwn, opensTurn, beganAfter, takenBack } = require('./codex-turns.js'); // PURE (B-437e unit 3a): the turn a record names, and which turns a take-back took
+const { turnOfItem, programsNote, programsOwn, opensTurn, beganAfter, takenBack } = require('./codex-turns.js'); // PURE (B-437e unit 3a): the turn a record names, and which turns a take-back took
 const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the reset-credit offer a peer card may carry (design-reset-credits §5) + its resolution (lane reset-path R3)
 const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a channel notice's conversation — `peerChannel`
 const { groupOf: groupCardOf } = require('./group-card.js'); // PURE (lane group-report-card): a group message's card facts — `peerGroup`
@@ -161,8 +161,8 @@ function peerRecordOf(item, content, recorded = null) {   // recorded: the route
 // the rollout's copy of a peer delivery was listed as the person's, the goal's auto-continue too).
 //   → null (no message: the goal's auto-continue, an item with no text or picture)
 //   | {content, webuiMsgId, queueMsgId, peer, stamps} — peer = a peer / notification record (its content = the words the
-//     card shows); stamps = the message's provenance: the peer card's originKind + name + PATH + group + channel, or a
-//     plain message's auto-resume label
+//     card shows); stamps = the message's provenance: the peer card's originKind + name + PATH + group + channel, a
+//     plain message's auto-resume label, or the note CODEX left itself (B-2057: src/codex-turns.js programsNote)
 const GOAL_CONTINUE = 'Continue working toward the active thread goal';
 // r11607 T4: a person's send id in every spelling userItemOf reads (its `webuiMsgId` line below) — the goal filter's two conditions read it
 /** VibeSpace's own words before a stop, which the wrapper begins a turn with (data/bin/codex-chat-wrapper.js maybeStopNudge): of a record, or of the card it drew */
@@ -200,6 +200,9 @@ function userItemOf(item, ctx = null) {
     ...(peer.via ? { peerVia: peer.via } : {}), // S3 verify F3: never read off the words
     ...(peer.group ? { peerGroup: peer.group } : {}), // lane group-report-card: sender → group
     ...(peer.channel ? { peerChannel: peer.channel } : {}) } }; // B-c127: the channel notice's conversation (its name is the link)
+  // B-2057: a note CODEX left in a person's place (its surroundings, AGENTS.md, «the turn was stopped») — never a message this hub sent
+  const note = sentKind ? null : programsNote(item);
+  if (note) return { content, webuiMsgId, queueMsgId, peer: false, stamps: { originKind: 'program-note', programNote: note } };
   // VibeSpace's continue prompt after a wall — labelled, not "you typed this" (2.369.32)
   if (sentKind === 'peer' || sentKind === 'notice') return { content, webuiMsgId, queueMsgId, peer: true, stamps: { originKind: 'peer-message', peerFrom: null, peerVia: sentKind === 'notice' ? 'notification' : 'peer' } };   // words with no frame and no head: the record alone names the card
   const stamps = item.webui_origin === 'auto-resume' || sentKind === 'auto-resume' ? { originKind: 'auto-resume', ...(typeof item.webui_origin_note === 'string' && item.webui_origin_note ? { originNote: item.webui_origin_note } : {}) } : {};

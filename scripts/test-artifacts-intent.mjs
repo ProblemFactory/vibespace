@@ -144,6 +144,11 @@ ok(byOf(OF.claude({ type: 'user', message: { content: FRAME } })) === 'agent' &&
 const cx = (item) => byOf(OF.codex({ type: 'response_item', payload: { type: 'message', role: 'user', ...item } }));
 ok(cx({ content: [{ type: 'input_text', text: FRAME }] }) === 'agent' && cx({ content: [{ type: 'input_text', text: 'see ' + LNK }], webui_peer: { name: 'referee', body: 'see ' + LNK, kind: 'peer' } }) === 'agent' && cx({ content: [{ type: 'input_text', text: FRAME }], webui_msg_id: 'w1' }) === 'user' && cx({ content: [{ type: 'input_text', text: 'see ' + LNK }] }) === 'user',
   'codex (THE codex message, userItemOf): the rollout\'s frame and the wrapper\'s peer marker ⇒ an agent\'s; a typed message ⇒ the person\'s');
+{ // B-2057: what Codex adds of itself (a project's AGENTS.md) hands nobody a page; the same text with the person's words behind it is the person's
+  const AGENTS = `# AGENTS.md instructions for /srv/stand-in\n\n<INSTRUCTIONS>\nThe board is ${LNK}\n</INSTRUCTIONS>`, file = path.join(scratch, 'artifacts-of-note.js');
+  const by = (H, text) => byOf(H.codex({ type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } }));
+  fs.writeFileSync(file, editAnchor(fs.readFileSync(path.join(REPO, 'src/harnesses/artifacts-of.js'), 'utf8'), " || msg.originKind === 'program-note'", '', 'src/harnesses/artifacts-of.js').replace(/require\('\.\.\/([\w.-]+\.js)'\)/g, (m, f) => `require(${JSON.stringify(path.join(REPO, 'src', f))})`));
+  ok(by(OF, AGENTS) === 'none' && by(OF, `${AGENTS}\nlook at it`) === 'user' && by(require(file), AGENTS) === 'agent', 'codex: a link in an AGENTS.md is no page anybody was handed; a message that goes on behind it is the person\'s; CONTROL (not asked): it would be the agent\'s page', [by(OF, AGENTS), by(OF, `${AGENTS}\nlook at it`), by(require(file), AGENTS)]); }
 const ac = (text) => byOf(OF.acp({ kind: 'update', update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text } } }));
 const NOTICE = 'VibeSpace (this workspace, not another agent) reports: [build] the report is up: ' + LNK; // src/notification-senders.js VIBESPACE_NOTICE_HEAD
 ok(ac(FRAME) === 'agent' && ac(NOTICE) === 'agent' && ac('see ' + LNK) === 'user', 'ACP: a user chunk opening with the delivery frame or VibeSpace\'s notice head ⇒ an agent\'s; any other ⇒ the person\'s');

@@ -100,7 +100,7 @@ console.log('— ② which message began which turn, from the files');
   const want = { [A1]: '11:11 12:12 13:13', [A2]: '14:14', [A3]: '15:15 16:16', [A4]: '17:17 101:101', [B1]: '41:41 42:42', [B2]: '43:43', [K1]: '102:102', [K2]: '103:103' };
   ok(all.every(([n, s]) => s === want[n]), 'each question bears its own turn, in all eight files of the real run', all.filter(([n, s]) => s !== want[n]));
   const users = managed(recsOf(A1)).messages.filter((m) => m.role === 'user'), places = users.filter(isPersonPrompt);
-  ok(users.length === 4 && !numOf(users[0]) && places.map(numOf).join() === '11,12,13', 'the surroundings the program writes first in a turn are no message of the person\'s: no turn, no place to go back to', users.map((m) => [numOf(m), m.turnId, m.startsTurn]));
+  ok(users.length === 4 && !numOf(users[0]) && users[0].originKind === 'program-note' && places.map(numOf).join() === '11,12,13', 'the surroundings the program writes first in a turn are no message of the person\'s: no turn, no place to go back to', users.map((m) => [numOf(m), m.turnId, m.startsTurn]));
   // …and what an AGENTS.md says, which Codex puts before them in that record under a source of its own (`agents_md`; laid here by its source, 0.177.3: the recorded run had none). Read as a person's words it would begin the turn, and the message would not
   const withAgents = (type) => recsOf(A1).map((r) => {
     if (!said(r) || said(r).role !== 'user' || numOf(said(r))) return r;
@@ -110,13 +110,22 @@ console.log('— ② which message began which turn, from the files');
   });
   const PLAIN = '|11:11 12:12 13:13', head = (mm) => { const u = mm.messages.find((m) => m.role === 'user'); return `${isPersonPrompt(u) ? 'a place' : ''}|${stamps(mm)}`; };
   const agents = withAgents('agents_md'), withOurs = (store) => stamps(managed(store.mergeCodexRecords(agents, ringOf(A1, { userTurn: false }))));   // …with our own copies of the messages, whose turns the merge tells
-  const Alone = MUT.write(TURNS, anchored(read(TURNS), 'PROGRAMS_PARTS.has(c.provenance.type)', "c.provenance.type === 'harness'", 'harness-alone'), 'harness-alone');
+  const Alone = MUT.write(TURNS, anchored(read(TURNS), "new Set(['harness', 'agents_md', 'skills', 'tool', 'developer_instructions'])", "new Set(['harness'])", 'harness-alone'), 'harness-alone');
   const alone = (file) => red(file, "require('./codex-turns.js')", `require(${JSON.stringify(Alone)})`, 'harness-alone'), wrong = [head(managed(agents, alone(MANAGER).CodexMessageManager)), withOurs(alone(STORE))];
   ok(head(managed(agents)) === PLAIN && `|${withOurs(S)}` === PLAIN, 'with an AGENTS.md before them in that record: the first message still began its turn, from the files alone and beside our own copy of it, and the record is no place to go back to', [head(managed(agents)), withOurs(S)]);
   ok(wrong.join(' / ') === 'a place|11:joined 12:12 13:13 / 11:joined 12:12 13:13', 'RED (the program\'s own context alone known as its words, by the normalizer and by the merge): the instructions are a place to go back to, and the first message is none', wrong);
   const OTHERS = ['skills', 'tool', 'developer_instructions'];
   ok(OTHERS.every((type) => head(managed(withAgents(type))) === PLAIN), 'the same for each other source Codex names as its own: a skill, a tool, the settings\' instructions', OTHERS.map((type) => head(managed(withAgents(type)))));
-  ok(['user', 'unknown', 'a-later-name'].every((type) => head(managed(withAgents(type))) !== PLAIN), 'a part of a person\'s, of nobody known, or of a name not known here: never taken for the program\'s words');
+  ok(['user', 'a-later-name'].every((type) => head(managed(withAgents(type))) !== PLAIN), 'a part of a person\'s, or of a name not known here: never taken for the program\'s words');
+  // files of 0.153 to 0.160 name each part's kind and no source; a file written on by a later program names the source «unknown» (B-2057: src/codex-turns.js programsNote)
+  const sourceless = agents.map((r) => { const s = JSON.parse(JSON.stringify(r)), p = said(s); if (p && p.internal_chat_message_metadata_passthrough) delete p.internal_chat_message_metadata_passthrough.content_item_metadata; return s; });
+  const NoKind = red(MANAGER, "require('./codex-turns.js')", `require(${JSON.stringify(MUT.write(TURNS, anchored(read(TURNS), ' || !!programsNote(item);', ';', 'kind-unread'), 'kind-unread'))})`, 'kind-unread').CodexMessageManager, unread = head(managed(sourceless, NoKind));
+  ok(head(managed(sourceless)) === PLAIN && ['unknown', 'user_configured'].every((type) => head(managed(withAgents(type))) === PLAIN), 'where a record names the kind of its parts and no source, the kind says it: the first message began its turn there too', [head(managed(sourceless)), head(managed(withAgents('unknown'))), head(managed(withAgents('user_configured')))]);
+  ok(unread === '|11:joined 12:12 13:13', 'RED (the kind not asked): the first message is no place to go back to', unread);
+  // a picture alone that the program could not take: it puts words of its own in its place, under its own source; the message is the person's all the same
+  const pictured = recsOf(A1).map((r) => { if (!said(r) || said(r).role !== 'user' || numOf(said(r)) !== '11') return r; const s = JSON.parse(JSON.stringify(r)), md = s.payload.internal_chat_message_metadata_passthrough; md.content_item_kinds = ['images.unsupported']; md.content_item_metadata = [{ provenance: { type: 'harness', hook: false } }]; return s; });
+  const Media = red(MANAGER, "require('./codex-turns.js')", `require(${JSON.stringify(MUT.write(TURNS, anchored(read(TURNS), ' && !(Array.isArray(kinds) && LOST_MEDIA.test(kinds[i]))', '', 'media-unread'), 'media-unread'))})`, 'media-unread').CodexMessageManager;
+  ok(head(managed(pictured)) === PLAIN && head(managed(pictured, Media)) === '|11:joined 12:12 13:13', 'a message of one picture the program could not take began its turn; RED (its kind not asked): it is no place to go back to', [head(managed(pictured)), head(managed(pictured, Media))]);
   const joinedBy = (recs, k, words = 'VS-U900 and this too') => { const i = recs.findIndex((r) => said(r) && said(r).role === 'user' && numOf(said(r)) === k); const s = JSON.parse(JSON.stringify(recs[i])); s.payload.content[0].text = words; s.timestamp = later(s.timestamp, 4); return [...recs.slice(0, i + 1), s, ...recs.slice(i + 1)]; };
   const steered = managed(joinedBy(recsOf(A1), '12'));
   ok(stamps(steered) === '11:11 12:12 900:joined 13:13' && !isPersonPrompt(byNum(steered, 900)) && isPersonPrompt(byNum(steered, 12)), 'a message steered into a running turn joined it: no turn of its own, no place to go back to', stamps(steered));

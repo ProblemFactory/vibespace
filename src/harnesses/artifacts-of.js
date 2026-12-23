@@ -26,7 +26,7 @@ const MM = lazy(() => require('../message-manager.js')), CMM = lazy(() => requir
 const { parseReply, uncut: uncutText } = require('../inbox-reply-text.js'); // PURE: THE For-you reply's grammar (personRow reads the same) + its cut mark's reader (r6)
 function authorOf(msg, text, ours) {
   const who = NOTE().personRow(msg);
-  if (who.why === 'compact') return null;
+  if (who.why === 'compact' || msg.originKind === 'program-note') return null;   // B-2057: what Codex adds of itself (a project's AGENTS.md) hands nobody a page
   return who.person && (ours || !CMM().opensWithServerFrame(text)) ? 'user' : '';
 }
 function claudeAuthor(r) {
