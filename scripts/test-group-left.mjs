@@ -95,7 +95,7 @@ const inside = (t, open) => { let d = 0, q = null; for (let k = open; k < t.leng
   if (ch === "'" || ch === '"' || ch === '`') { q = ch; continue; }
   if (ch === '{') d++; else if (ch === '}') { d--; if (d === 0) return t.slice(open, k + 1); } } return null; };
 const comment = (t, i) => { const from = t.lastIndexOf('\n', i) + 1, head = t.slice(from, i); return /^\s*(?:\/\/|\*|\/\*)/.test(head) || head.includes('//'); };
-const srcFiles = ['server.js', ...fs.readdirSync(path.join(REPO, 'src'), { recursive: true }).map((f) => `src/${String(f).split(path.sep).join('/')}`).filter((f) => f.endsWith('.js'))].sort();
+const srcFiles = fs.readdirSync(path.join(REPO, 'src'), { recursive: true }).map((f) => `src/${String(f).split(path.sep).join('/')}`).filter((f) => f.endsWith('.js')).concat('server.js').sort();
 /** → [{ at: 'file:line', text, own }] — `own`: it names a session's own field; and the lines of a file that name one outside any such literal */
 function handsOf(file, t) {
   const hands = [], spans = [];
@@ -321,7 +321,7 @@ const wrong = (rows) => rows.filter((r) => !r.formed || r.said !== r.want).map((
   const rows = await backOf('back');
   for (const [name, , want] of BACK) { const mine = rows.filter((r) => r.name === name); ok(mine.length === 3 && wrong(mine).length === 0, `⑧ ${name}: taken out by a person ⇒ ${want.person}, by an agent ⇒ ${want.agent}, set aside ⇒ ${want.archive}`, wrong(mine)); }
   const anyAgent = wrong(await backOf('back-red-1', { TG: rulesWith("by === 'agent' ? m.by !== 'person'", "by === 'agent' ? true", 'an-agent-undoes') }));
-  ok(anyAgent.length === 3 && anyAgent.every((l) => l.includes('taken out by person: in')), '⑧ RED (an agent\'s add lifts every mark): the token, the «Group manager» and the automation each put back whom a person took out', anyAgent);
+  ok(anyAgent.length === 4 && anyAgent.every((l) => l.includes('taken out by person: in')), '⑧ RED (an agent\'s add lifts every mark): the token, its whole member list, the «Group manager» and the automation each put back whom a person took out', anyAgent);
   const list = wrong(await backOf('back-red-3', { TG: storeWith("    if (back.held.length) throw takenOut('person');\n", '', 'a-list-undoes') }));
   ok(list.length === 1 && list[0].startsWith('an agent\'s token writes the whole member list back, with it · taken out by person: '), '⑧ RED (a whole list taken as it was sent): an agent\'s token puts back whom a person took out', list);
   const older = wrong(await backOf('back-red-4', { TG: rulesWith("by === 'start' ? older(m) && m.by !== 'person'", "by === 'start' ? older(m)", 'a-resume-undoes') }));

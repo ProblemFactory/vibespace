@@ -6628,7 +6628,7 @@ function makeFlow93(acorn) {
             if (p === 'archive' && unwrap(n.object).type === 'ThisExpression' && file === ENGINE) return true;
             if (n.computed && p == null) return carries(n.object, scope);   // an element of a record list
             const pp = pathOf(n); if (pp && setOf(local, P.ast).has('@' + pp)) return true;
-            if (p === 'value' && !n.computed && unwrap(n.object) && unwrap(n.object).type === 'CallExpression' && propName(unwrap(unwrap(n.object).callee) || {}) === 'next') return carries(n.object, scope);   // r8: `it.next().value`
+            if (p === 'value' && !n.computed && unwrap(n.object) && unwrap(n.object).type === 'CallExpression' && (unwrap(unwrap(n.object).callee) || {}).type === 'MemberExpression' && propName(unwrap(unwrap(n.object).callee)) === 'next') return carries(n.object, scope);   // r8: `it.next().value`
             return false;                                                    // a field of a record (job.id, job.runs)
           }
           case 'CallExpression': {
@@ -7042,6 +7042,7 @@ await section(async () => {
     ['Array.from with a mapper', !nameIsRed93(ghost93("module.exports = (jm) => Array.from(jm.jobs.values(), (r) => 'job ' + r.name);\n"), /^src\/server\/ghost-name\.js:1 reads/)],
     ['a default parameter', !nameIsRed93(ghost93("module.exports = (jm, id, out, j = jm.jobs.get(id)) => {\n  out.push('job ' + j.name);\n};\n"), /^src\/server\/ghost-name\.js:2 reads/)],
     ['an iterator\'s .next().value', !nameIsRed93(ghost93("module.exports = (jm, out) => {\n  out.push('job ' + jm.jobs.values().next().value.name);\n};\n"), /^src\/server\/ghost-name\.js:2 reads/)],
+    ['a read behind the `value` a plain function hands back (`pick().value`: no iterator)', !nameIsRed93(ghost93("module.exports = (jm, id, out, pick) => {\n  const n = pick().value;\n  out.push(n + jm.jobs.get(id).name);\n};\n"), /^src\/server\/ghost-name\.js:3 reads/)],
     ['Reflect.getOwnPropertyDescriptor and a template key', !nameIsRed93(ghost93("module.exports = (jm, id) => [Reflect.getOwnPropertyDescriptor(jm.jobs.get(id), 'name').value, jm.jobs.get(id)[`name`]];\n"), /^src\/server\/ghost-name\.js:1 reads/)],
   ];
   ok(verdictOf(cn93.every(([, v]) => v === false)), `§93 NAME CENSUS CONTROLS: ${cn93.map(([n, v]) => `${n} (${v ? 'WRONG' : 'RED'})`).join(', ')}`);
