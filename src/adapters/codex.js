@@ -836,22 +836,21 @@ async function codexHeldAsync(files, { door = true } = {}) {   // door: false �
  *  file is here and could not be unpacked) */
 const notHereRecord = (why, fp = null) => ({ type: 'system', subtype: 'vs_earlier_not_here', uuid: `vsearlier-${why}${fp ? '-' + (codexFileIdOf(fp) || path.basename(fp)) : ''}`, why });
 /** B-437e unit 1 B2: the time of the last record this file holds before `cut`, or with no cut of its first record — ms; 0 where there is
- *  none, null where it could not be read or carries no time. It reads the file's end in growing slabs: a worker's road. */
+ *  none, null where it carries no time. A file that was not read throws by its code, a compressed one with no copy here too (plainJsonlPath only
+ *  looks). It reads the file's end in growing slabs: a worker's road. */
 function codexRecordTime(fp, cut = null) {
   const timeOf = (b) => { const m = /^\{"timestamp":"([^"\\]+)"/.exec(b.toString('latin1', 0, 200)); return (m && Date.parse(m[1])) || null; };
+  const plain = plainJsonlPath(fp), size = fs.statSync(plain).size, fd = fs.openSync(plain, 'r');
   try {
-    const plain = plainJsonlPath(fp), size = fs.statSync(plain).size, fd = fs.openSync(plain, 'r');
-    try {
-      const get = (at, len) => { const b = Buffer.alloc(len); return b.subarray(0, readExactSync(fd, b, 0, len, at)); };
-      if (!cut) return size ? timeOf(get(0, Math.min(200, size))) : 0;
-      const end = cutPlaceSync(fd, size, cut);
-      for (let len = 65536; end > 0; len *= 4) {
-        const at = Math.max(0, end - len), b = get(at, end - at), nl = b.subarray(0, -1).lastIndexOf(10);
-        if (nl !== -1 || at === 0) return timeOf(b.subarray(nl + 1));
-      }
-      return 0;
-    } finally { fs.closeSync(fd); }
-  } catch { return null; }
+    const get = (at, len) => { const b = Buffer.alloc(len); return b.subarray(0, readExactSync(fd, b, 0, len, at)); };
+    if (!cut) return size ? timeOf(get(0, Math.min(200, size))) : 0;
+    const end = cutPlaceSync(fd, size, cut);
+    for (let len = 65536; end > 0; len *= 4) {
+      const at = Math.max(0, end - len), b = get(at, end - at), nl = b.subarray(0, -1).lastIndexOf(10);
+      if (nl !== -1 || at === 0) return timeOf(b.subarray(nl + 1));
+    }
+    return 0;
+  } finally { fs.closeSync(fd); }
 }
 function readJsonlBounded(fp, opts = {}) {
   const fp0 = fp;   // E8 (b): the bound is the transcript's own (its path), read before the zstd twin's
@@ -2835,6 +2834,7 @@ function extractCodexThreadMeta(filePath) {
     ownHistoryStartOrdinal,               // CHILD-numbered: a sub-agent's own history starts here (inherited context below)
     historyMode,                          // 'legacy' | 'paginated' (0.153), else null
     ...(extractFailed ? { failed: extractFailed } : {}),   // the head was NOT READ: what is empty above is not known, never «none» (codexEarlierFiles)
+    ...(!threadId && !extractFailed && !filePath.endsWith('.zst') && cachedStat && cachedStat.size < THREAD_META_HEAD_BYTES ? { begun: true } : {}),   // a file just begun: its first record is not whole yet (one longer than the part read here never comes)
   };
   // NEVER cache a failed extraction: a transient IO error (EMFILE under fd
   // pressure, mid-write race) would otherwise be cached keyed by the file's

@@ -513,23 +513,46 @@ async function codexEarlierFiles(threadId, fp, known = []) {
   }
   return files.length || before ? { files, before } : null;
 }
-/** B-437e unit 1 B2: WHEN THE TURNS A TAKE-BACK TOOK OUT WERE WRITTEN — [{ after, before }] in ms, each open at both ends: from the last record
- *  the history keeps of the file it went back to (0: its very first turn was taken back) to the first record of the file it went on
- *  in. Read from the files themselves, whatever a bounded read of them holds; a time that cannot be read gives no span. Reads files:
- *  a worker's (the search index, whose rows were laid while those turns stood). */
-function codexTakenBackSpans(threadId) {
-  const partial = {}; resolveCodexForkAncestry(threadId, [], { partial });
-  return (partial.steps || []).map((s) => ({ after: s.base ? codexRecordTime(s.base, s.cut) : 0, before: codexRecordTime(s.fp) })).filter((s) => Number.isFinite(s.after) && s.before > s.after);
+/** B-437e unit 1 B2: WHEN THE TURNS A TAKE-BACK TOOK OUT WERE WRITTEN → { spans, missed }. `spans`: [{ after, before }] in ms, each open at both
+ *  ends: from the last record the history keeps of the file it went back to (0: its very first turn was taken back) to the first record of
+ *  the file it went on in. Read from the files themselves, whatever a bounded read of them holds: a compressed one behind the held part
+ *  has no copy, and a look alone does not make one, so it is unpacked here first (主开发 r16162). A worker's road (the search index, whose
+ *  rows were laid while those turns stood). A file refused for good, or a record with no time, gives no span. `missed`: a time that may
+ *  still come was not read: 'passes' (the disk, an unpacking not done in its time) or 'node' (compressed, and this Node cannot unpack) — the
+ *  asker is not done with this conversation */
+async function codexTakenBackSpans(threadId) {
+  const ZP = require('./zst-plain.js'), partial = {}, spans = [];
+  resolveCodexForkAncestry(threadId, [], { partial });
+  let missed = partial.headLate ? 'passes' : null;
+  const timeOf = async (fp, cut) => {
+    for (let n = 1; ; n++) {
+      try { return codexRecordTime(fp, cut); } catch (e) { if (n > 3 || e.code !== 'EZSTNOTREADY') throw e; }
+      await ZP.unpackedHere(fp);
+    }
+  };
+  for (const { fp, base, cut } of partial.steps || []) {
+    const letGo = ZP.hold([fp, base]);
+    try {
+      const before = await timeOf(fp), after = base ? await timeOf(base, cut) : 0;
+      if (Number.isFinite(after) && before > after) spans.push({ after, before });
+    } catch (e) {
+      if (!e.code) throw e;
+      if (e.code === 'EZSTUNSUPPORTED') missed = missed || 'node';
+      else if (!ZP.STAYS.includes(e.code)) missed = 'passes';
+    } finally { letGo(); }
+  }
+  return { spans, missed };
 }
 /** The ancestry's one rule: a generator that asks for a path ({ id, file: by a file's own id, else a conversation's present one }) and is
  *  answered { fp, known } — the two roads above share it → { files: the entries oldest first, gap: null | 'missing' | 'unread' | 'depth', gapOwn, present,
  *  steps: this conversation's own take-backs, the latest first: { fp: the file it went on in, base: the file it went back to | null, cut },
+ *  headLate: a head that may still be read ended the steps (it was refused for a cause that passes, or the present file has just begun),
  *  later: the present file's name where it is not here (a paired machine's, not fetched: codexNotFetched) } */
 function* ancestryWalk(threadId, wrapperChain) {
   const slots = new Map();   // a superseded id of this conversation → its entries, oldest first
   for (const id of Array.isArray(wrapperChain) ? wrapperChain : []) if (id && id !== threadId && !slots.has(id)) slots.set(id, []);
   const native = [], steps = [], seen = new Set();
-  let gap = null, gapOwn = false, present = null;
+  let gap = null, gapOwn = false, present = null, headLate = false;
   const entry = (id, fileId, untilOrdinal, endOffset) => ({ id, untilOrdinal, ...(fileId && fileId !== id ? { fileId } : {}), ...(Number.isInteger(endOffset) ? { endOffset } : {}) });
   /** the files before this one, back to the beginning; `within`: only its own conversation's (a superseded id's) */
   function* before(fp, conv, put, within) {
@@ -538,7 +561,7 @@ function* ancestryWalk(threadId, wrapperChain) {
     while (fp) {
       seen.add(codexFileIdOf(fp) || fp);
       const m = extractCodexThreadMeta(fp);
-      if (!m.threadId && codexTakenBack(fp)) { ends('unread', !within && !forks && codexTakenBack(present)); return; }   // its head was not read: said, and no step — what was taken back there is not known (never «all before it»)
+      if (!m.threadId && codexTakenBack(fp)) { ends('unread', !within && !forks && codexTakenBack(present)); if (!within) headLate = !forks && (m.failed ? !NEVER_READ_HERE.has(m.failed.code) : fp === present && !!m.begun); return; }   // its head was not read: said, and no step — what was taken back there is not known (never «all before it»)
       const base = m.historyBase || (m.forkedFromId && Number.isInteger(m.forkedFromOrdinal) ? { fileId: isCodexId(m.forkedFromId) ? m.forkedFromId : null, untilOrdinal: m.forkedFromOrdinal, endOffset: null } : null);
       const back = !within && !forks && codexTakenBack(fp), own = !within && !forks && !!m.historyBase && codexTakenBack(present);   // own: where the walk over its earlier files alone (codexEarlierFiles) ends too
       if (!base) { if (back) steps.push({ fp, base: null, cut: null }); return; }
@@ -563,7 +586,7 @@ function* ancestryWalk(threadId, wrapperChain) {
     own.push(entry(id, fp && codexFileIdOf(fp), null, null));
     yield* before(fp, id, (_, e) => own.unshift(e), true);
   }
-  return { files: [...native, ...[...slots.values()].flat()], gap, gapOwn, present, steps, later: codexNotFetched(threadId, present) };
+  return { files: [...native, ...[...slots.values()].flat()], gap, gapOwn, present, steps, headLate, later: codexNotFetched(threadId, present) };
 }
 /** B-437e unit 1 B1: THE HISTORY BEGINS AFTER ITS BEGINNING, and says so where it starts — the hub's own record in the first place of the
  *  merged read (no file has it, no time: nothing sorts before it), drawn as the notice line a record too large to read already is. */
@@ -1318,7 +1341,8 @@ class CodexSessionMessages {
         const { gives } = codexHeld(files, (f) => {
           if (need || !f.fp || fileStorageHung(f.fp)) return 0;
           if (this._passed.has(f.fp)) return null;
-          try { return codexBytesOf(f); } catch (e) { if (!e.code) throw e; if (String(e.code).startsWith('EZST')) need = { f, e }; return 0; }
+          try { const n = codexBytesOf(f); if (n !== null) return n; need = { f, e: ZP.refusedFor('EZSTUNSUPPORTED', f.fp) }; } catch (e) { if (!e.code) throw e; if (String(e.code).startsWith('EZST')) need = { f, e }; }   // null: a Node that cannot unpack; the asking below says it by name
+          return 0;
         });
         if (!need) {
           if (last && !files.some((f, i) => own(f) && f.fp && gives[i] && !this._passed.has(f.fp))) throw last;

@@ -208,7 +208,7 @@ module.exports = {
     earlierFiles: (id, fp, known) => codexStore.codexEarlierFiles(id, fp, known),   // the files before `fp`, each to where the history left it, oldest first; null = none (the older pages, the turn map, the search on disk). It reads their heads: a hub asks it in the transcript worker (its op of this name)
     knownFiles: (id) => knownCodexFiles(id),   // …with every file of it the hub's memory names, so that worker need not walk for them (no file call)
     wentBack: (fp) => codexTakenBack(fp),          // this file began at a take-back: turns the one before it holds may be out of the conversation
-    takenBackSpans: (id) => codexStore.codexTakenBackSpans(id),   // when those turns were written: [{ after, before }] in ms (a worker's: it reads the files)
+    takenBackSpans: (id) => codexStore.codexTakenBackSpans(id),   // when those turns were written → { spans: [{ after, before }] in ms, missed: null | 'passes' | 'node' (a time not read yet) } (a worker's: it reads the files, and unpacks them)
     noteFetched: (id, fp) => noteCodexRollout(id, fp),   // B-a60e remainder (r1638): a fetch WROTE its rollout into the remote cache — the index knows it at once
     placesOf: (id) => codexRolloutPlaces(id),   // r15241: the places the lookup would take, from memory — an older page's reader asks each in the transcript worker, never on the hub's loop
     notePlace: (id, fp) => noteCodexPlace(id, fp),   // …and where the worker's search found it, remembered as the lookup's own answer

@@ -95,7 +95,7 @@ function migrate() {
     for (const [c, ty] of ADDED_COLUMNS) if (!have.has(c)) db.exec(`ALTER TABLE msg ADD COLUMN ${c} ${ty}`);
     db.exec('CREATE INDEX IF NOT EXISTS msg_grp ON msg (grp) WHERE grp IS NOT NULL');
     if (!have.has('grp')) markPeerShaped();
-    db.exec("UPDATE cursor SET state = 'migrated' WHERE state = 'done'");
+    db.exec("UPDATE cursor SET state = 'migrated' WHERE state IN ('done', 'part')");
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     db.exec('COMMIT');
     return true;
@@ -431,15 +431,19 @@ async function indexConversation({ sid, host = '', backend, cwd = '', live = fal
   try { file = store.locate(sid, cwd); } catch { file = null; }
   if (!file) return { skipped: 'no-transcript' };
   let st; try { st = fs.statSync(file); } catch { return { skipped: 'no-transcript' }; }
-  const cur = S.cursor.get(file);
+  const kept = S.cursor.get(file), cur = kept && kept.state === 'part' && require('./discovery-facts').ZSTD_SUPPORTED ? null : kept;   // 'part': all of it was read that a Node with no unpacker can read; on one that has it the conversation is read as if for the first time
   const mtime = Math.floor(st.mtimeMs);
   const reread = !!cur && cur.state === 'migrated'; // B-b291 cure r2: written by the release before the schema step — read again, its rows replaced
   if (cur && !reread && cur.size === st.size && cur.mtime === mtime) return { skipped: cur.state === 'trying' || cur.state === 'failed' ? 'failed-before' : 'same', file };
-  if (live && cur && cur.state === 'done') return { skipped: 'live', file }; // a live conversation's new cards arrive through appendMessages
+  if (live && cur && (cur.state === 'done' || cur.state === 'part')) return { skipped: 'live', file }; // a live conversation's new cards arrive through appendMessages
   if (cur && cur.state === 'trying') { S.putCursor.run(file, sid, host, st.size, mtime, 0, 'failed'); return { skipped: 'failed-before', file }; }
   if (st.size > maxBytes) { S.putCursor.run(file, sid, host, st.size, mtime, 0, 'too-large'); return { skipped: 'too-large', file }; }
   const shape = { backend, backendSessionId: sid, cwd, host: host || null, buffer: '' };
   const reader = store.createReader(shape, sid, { buffersDir });
+  // B-437e unit 1 B2: WHEN THE TURNS A TAKE-BACK TOOK OUT WERE WRITTEN, asked at the first whole read of the file it began (one that was cut off,
+  // refused, or lacked a file of it dropped nothing), and before the two steps below: it may unpack the file gone back to (never under the
+  // «trying» mark), and raw() reads in the step that comes back from unpackHere
+  const back = (!cur || cur.state !== 'done') && typeof store.wentBack === 'function' && store.wentBack(file) ? await store.takenBackSpans(sid) : { spans: [], missed: null }, { spans } = back;
   // B-574d (主开发 r15547): a compressed record is unpacked HERE first (this thread is its own), then read; before the «trying» mark: it
   // holds no more than its pieces. One this machine shows to nobody is not searched either: too large, or with no text in it, for good
   // (until the file changes); a Node that cannot unpack, until it is newer (no mark: looked at again)
@@ -458,9 +462,11 @@ async function indexConversation({ sid, host = '', backend, cwd = '', live = fal
   const msgs = mm.messages || [];
   let healed = 0;
   const whole = !reader.notLoaded;   // r15844: a file of it that did not come (its copy tidied away between the unpacking and this read, its storage refusing): what was read is searched, and it is read again at the next walk (size -1: no file has it) — «done» is said of a whole read alone
-  const spans = (!cur || cur.state !== 'done') && typeof store.wentBack === 'function' && store.wentBack(file) ? store.takenBackSpans(sid) : [];   // B-437e unit 1 B2: the first whole read of a file a take-back began (one that was cut off, refused, or lacked a file of it dropped nothing)
-  const rows = tx(() => { if (reread && whole) dropRowsOf(sid, host); else if (spans.length) dropTakenBack(sid, host, msgs, keepTyped, spans); const n = insertMessages(sid, host, backend, msgs); healed = healTyped(sid, host, keepTyped); S.putCursor.run(file, sid, host, whole ? st.size : -1, mtime, msgs.length, whole ? 'done' : reread ? 'migrated' : 'not-read'); return n; });   // B-8685: the record rows written, the hash rows they double go (at this read)
-  return { rows, parsed: true, cards: msgs.length, file, bytes: st.size, ...(whole ? {} : { notRead: reader.notLoadedWhy || reader.notLoaded }), ...(healed ? { healed } : {}) };
+  // THE STATE IT IS LEFT IN (主开发 r16162): «done» says that nothing of it is owed. A taken-back turn's time that was not read for a cause that
+  // passes: read again at the next walk, as a file that did not come. A file of it this Node cannot unpack: 'part', left alone here
+  const part = back.missed === 'node' || (reader.refusedParts || []).some((p) => p.readerCause === 'cannot-unpack'), read = whole && back.missed !== 'passes';
+  const rows = tx(() => { if (reread && whole) dropRowsOf(sid, host); else if (spans.length) dropTakenBack(sid, host, msgs, keepTyped, spans); const n = insertMessages(sid, host, backend, msgs); healed = healTyped(sid, host, keepTyped); S.putCursor.run(file, sid, host, read ? st.size : -1, mtime, msgs.length, read ? (part ? 'part' : 'done') : reread ? 'migrated' : 'not-read'); return n; });   // B-8685: the record rows written, the hash rows they double go (at this read)
+  return { rows, parsed: true, cards: msgs.length, file, bytes: st.size, ...(read ? (part ? { part } : {}) : { notRead: reader.notLoadedWhy || reader.notLoaded || 'the times of the taken-back turns' }), ...(healed ? { healed } : {}) };
 }
 
 function removeArtifactRow(host, p) {
@@ -548,9 +554,9 @@ function status() {
   for (const f of [DB_FILE, DB_FILE + '-wal']) { try { bytes += fs.statSync(f).size; } catch { } }
   const lb = S.getMeta.get('lastBuild');
   return {
-    rows: n('SELECT COUNT(*) AS n FROM msg'), artifacts: n("SELECT COUNT(*) AS n FROM art WHERE body != ''"), conversations: n("SELECT COUNT(*) AS n FROM cursor WHERE state = 'done'"),
+    rows: n('SELECT COUNT(*) AS n FROM msg'), artifacts: n("SELECT COUNT(*) AS n FROM art WHERE body != ''"), conversations: n("SELECT COUNT(*) AS n FROM cursor WHERE state IN ('done', 'part')"),
     textBytes: n('SELECT COALESCE(SUM(LENGTH(CAST(body AS BLOB))), 0) AS n FROM msg') + n('SELECT COALESCE(SUM(LENGTH(CAST(body AS BLOB))), 0) AS n FROM art'),
-    bytes, lastBuild: lb ? Number(lb.v) : null, skipped: db.prepare("SELECT state, COUNT(*) AS n FROM cursor WHERE state != 'done' GROUP BY state").all(), userVersion: SCHEMA_VERSION,
+    bytes, lastBuild: lb ? Number(lb.v) : null, skipped: db.prepare("SELECT state, COUNT(*) AS n FROM cursor WHERE state NOT IN ('done', 'part') GROUP BY state").all(), userVersion: SCHEMA_VERSION,
   };
 }
 

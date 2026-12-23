@@ -6,6 +6,8 @@
 //   ② THE SEARCH INDEX: a record with no readable text is tried once a state of the file; a copy gone between the unpacking and the read
 //      is no «done»; a fork whose parent cannot be read is searched for its own words; one whose copies together pass the folder's bound is
 //      read whole. A red beside each
+//   ③ TURNS TAKEN BACK IN CODEX's OWN TERMINAL, their file compressed since the index read it (主开发 r16162): found no more at the first read of the
+//      file that goes on; a time that was not read, or a file this Node cannot unpack, is no «done»; what the index's thread holds in hand it lets go
 // The hold of the loop at full size and the real bound of 256 MB are test-codex-unpack-full (slow); the frames, the door, the folder's
 // bounds, a paired machine and the page's sentences are test-codex-unpack-doors.
 import './scratch.mjs';   // FIRST (B-ba47)
@@ -20,7 +22,6 @@ const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const TMP = scratchDir('vs-codex-unpack');
 const HOME = path.join(TMP, 'home'), DAY = path.join(HOME, '.codex', 'sessions', '2026', '12', '22');
@@ -47,6 +48,7 @@ let _n = 0;
 const tidOf = () => `0fa11000-0000-4000-8000-${String(++_n).padStart(12, '0')}`;
 const fileOf = (bytes, tid = tidOf()) => { fs.writeFileSync(path.join(DAY, `rollout-2026-12-22T00-00-00-${tid}.jsonl.zst`), bytes); return tid; };
 const copies = () => { try { return fs.readdirSync(ZP.zstCacheDir()); } catch { return []; } };
+const tidy = () => { for (const x of copies()) fs.unlinkSync(path.join(ZP.zstCacheDir(), x)); };   // no copy stands
 const readerOf = (S, tid, more = {}) => new S.CodexSessionMessages({ backend: 'codex', backendSessionId: tid, cwd: '/work/made-up', buffer: '', ...more }, 'made-up', { buffersDir: TMP });
 
 console.log('\n— ① nothing is unpacked on the thread that asks');
@@ -55,7 +57,7 @@ const indexOf = async (dir, fn, more = {}) => {
   const dataDir = path.join(TMP, dir); fs.mkdirSync(dataDir, { recursive: true });
   const ix = SI.create({ dataDir, homeDir: HOME, log: quiet, exitHook: false, bootDelayMs: 1e9, ...more });
   ix.start();
-  try { return await fn((tid) => ix.call('indexConversation', { sid: tid, backend: 'codex', cwd: '/work/made-up' })); } finally { await ix.stop?.(); await ix.close?.(); }
+  try { return await fn((tid) => ix.call('indexConversation', { sid: tid, backend: 'codex', cwd: '/work/made-up' }), ix); } finally { await ix.stop?.(); await ix.close?.(); }
 };
 {
   let text = ''; for (let i = 0; text.length < 1.5 * HEAD; i++) text += said(`line ${i} of a made-up talk about the parser and what it keeps — ${'it keeps the head and the tail; '.repeat(24)}`, i % 2 ? 'assistant' : 'user');   // over HEAD, so that an unpacking of it here is counted; in ~1600 records, so that the index writes few rows
@@ -82,15 +84,23 @@ const indexOf = async (dir, fn, more = {}) => {
 
 sect('②');
 console.log('\n— ② the search index says what it did not read');
+const IX = 'src/search-index-worker.js', ZPF = 'src/zst-plain.js', STR = 'src/codex-session-store.js', ADAPTER = 'src/adapters/codex.js';
+/** the index's own worker with edits in the files it loads ({ file: [[from, to, why], …] }); `old`: on a Node that has no unpacker */
+const workerWith = (tag, edits = {}, { old = false } = {}) => {
+  const file = path.join(TMP, `worker-${tag}.cjs`), real = (f) => fs.realpathSync(path.join(REPO, f)), texts = Object.fromEntries(Object.entries(edits).map(([f, list]) => [real(f), list.reduce((s, [from, to, why]) => anchored(s, from, to, why), read(f))]));
+  fs.writeFileSync(file, `${old ? "for (const k of ['zstdDecompress', 'zstdDecompressSync', 'createZstdDecompress']) Object.defineProperty(require('zlib'), k, { configurable: true, value: undefined });\n" : ''}const js = require('module')._extensions, was = js['.js'], texts = ${JSON.stringify(texts)};\njs['.js'] = (m, f) => (Object.hasOwn(texts, f) ? m._compile(texts[f], f) : was(m, f));\nrequire(${JSON.stringify(real(IX))});\n`);
+  return { workerFile: file };
+};
 {
-  const IX = 'src/search-index-worker.js', IX_SRC = read(IX), workerOf = (edits, tag) => ({ workerFile: M.write(IX, edits.reduce((s, [from, to, why]) => anchored(s, from, to, why), IX_SRC), tag) });
-  // NO READABLE TEXT IN IT: a frame's first bytes, then none of a frame. Each unpacking opens an unfinished copy: they are counted
+  const IX_SRC = read(IX), workerOf = (edits, tag) => ({ workerFile: M.write(IX, edits.reduce((s, [from, to, why]) => anchored(s, from, to, why), IX_SRC), tag) });
+  // NO READABLE TEXT IN IT: a frame's first bytes, then none of a frame. Each unpacking opens an unfinished copy, and writes a mark where it does
   const none = fileOf(Buffer.concat([pack(meta('n') + said('never read')).subarray(0, 6), Buffer.alloc(64, 0xff)]));
   await CX.refreshCodexRolloutIndex();
-  const tries = async (dir, more) => { const seen = new Set(), w = fs.watch(ZP.zstCacheDir(), (_, f) => { if (f && String(f).includes('.tmp-')) seen.add(String(f)); }); try { const r = await indexOf(dir, async (ask) => [await ask(none).catch((e) => ({ threw: e.code || e.message })), await ask(none).catch((e) => ({ threw: e.code || e.message }))], more); await sleep(60); return { r, n: seen.size }; } finally { w.close(); } };
+  const MARKS = path.join(TMP, 'unpackings'), OPENED = "dst = await fs.promises.open(part, 'wx', 0o600); tmp = part;", counting = { [ZPF]: [[OPENED, `${OPENED} fs.appendFileSync(${JSON.stringify(MARKS)}, '1');`, 'each unpacking marked']] };
+  const tries = async (dir, edits = {}) => { fs.writeFileSync(MARKS, ''); const r = await indexOf(dir, async (ask) => [await ask(none).catch((e) => ({ threw: e.code || e.message })), await ask(none).catch((e) => ({ threw: e.code || e.message }))], workerWith(dir, { ...counting, ...edits })); return { r, n: fs.readFileSync(MARKS, 'utf8').length }; };
   const n1 = await tries('index-2');
   const MARK = "      if (e && e.code === 'EZSTBAD') { S.putCursor.run(file, sid, host, st.size, mtime, 0, 'failed'); return { skipped: 'failed-before', file }; }\n";
-  const n2 = await tries('index-3', workerOf([[MARK, '', 'no mark for a record with no text']], 'no-mark'));
+  const n2 = await tries('index-3', { [IX]: [[MARK, '', 'no mark for a record with no text']] });
   ok(n1.r.every((x) => x.skipped === 'failed-before') && n1.n === 1, 'a record with no readable text is tried once, and passed over in that state of the file', n1);
   ok(n2.n === 2, `RED (no mark): it is unpacked again at every walk (${n2.n})`, n2);
 
@@ -113,7 +123,7 @@ console.log('\n— ② the search index says what it did not read');
   await CX.refreshCodexRolloutIndex();
   const f = await indexOf('index-6', async (ask) => [await ask(child), await ask(child)]);
   ok(f[0].parsed === true && f[0].rows === 1 && !f[0].notRead && f[1].skipped === 'same', 'a fork whose parent holds no readable text is searched for its own words, and is done', f);
-  const STR = 'src/codex-session-store.js', PASS = '        if (mine && !ZP.STAYS.includes(no.code)) throw no;\n';
+  const PASS = '        if (mine && !ZP.STAYS.includes(no.code)) throw no;\n';
   const STred = M.load(STR, anchored(read(STR), PASS, '        if (!ZP.FINAL_CAUSES.includes(ZP.zstCauseOf(no))) throw no;\n', 'only the final causes passed over'), 'parent-throws');
   const own2 = async (S) => { const sm = readerOf(S, child); try { await sm.unpackHere(); return { n: sm.raw().length, hole: (sm.raw()[0] || {}).subtype === 'vs_earlier_not_here', notLoaded: sm.notLoaded || null, parts: (sm.refusedParts || []).length }; } catch (e) { return { threw: e.code }; } };
   const gr = await own2(ST), rd = await own2(STred);
@@ -137,11 +147,112 @@ console.log('\n— ② the search index says what it did not read');
   };
   const plains = () => copies().filter((x) => x.endsWith('.jsonl')).length;
   const walk = (ask) => ask(third).catch((e) => ({ threw: e.code || e.message })), undone = (x) => !!x.threw || (x.parsed === true && !!x.notRead);
-  const walks = (dir, more) => { for (const x of copies()) fs.unlinkSync(path.join(ZP.zstCacheDir(), x)); return indexOf(dir, async (ask) => { const a = await walk(ask), n = plains(), b = await walk(ask); await ask(other); await ask(other2); return { a, n, b, after: plains() }; }, more); };
+  const walks = (dir, more) => { tidy(); return indexOf(dir, async (ask) => { const a = await walk(ask), n = plains(), b = await walk(ask); await ask(other); await ask(other2); return { a, n, b, after: plains() }; }, more); };
   const hd = await walks('index-7', small([], 'room-for-one')), hdR = await walks('index-8', small([['function hold(fps) {\n', 'function hold(fps) {\n  fps = [];\n', 'nothing held in hand']], 'nothing-held'));
   ok(hd.a.parsed === true && hd.a.rows === 3 && !hd.a.notRead && hd.b.skipped === 'same', 'a fork whose copies together pass the folder\'s bound is searched whole, at the first walk, and is done', hd);
   ok(hd.n === 3 && hd.after === 1, '…its copies stay until the last of them stands, and go at the next landing', hd);
   ok(undone(hdR.a) && hdR.n === 1 && undone(hdR.b), 'RED (nothing held in hand): each copy pushes the one before it out, and no walk of the index comes to an end', hdR);
+}
+
+sect('③');
+console.log('\n— ③ turns taken back in Codex\'s own terminal, over files compressed since');
+{
+  // Such a conversation goes on in a new file, whose first record names the file gone back to and how much of it stays. `parts`: a file each — the
+  // turns that stay, the turns taken back; the times go on from file to file
+  let sec = 0;
+  const rec = (ordinal, type, payload) => line({ timestamp: new Date(Date.UTC(2026, 11, 22, 1, 0, sec++)).toISOString(), ordinal, type, payload });
+  const backOf = (parts) => {
+    const tid = tidOf(), files = []; let o = 0, base = null;
+    for (const [i, [stays, gone = []]] of parts.entries()) {
+      const fid = i ? tidOf() : tid, turn = (text) => rec(o++, 'response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text }] });
+      const kept = rec(o++, 'session_meta', { id: tid, cwd: '/work/made-up', timestamp: '2026-12-22T01:00:00.000Z', cli_version: '0.177.3', ...(base ? { history_base: base } : {}) }) + stays.map(turn).join(''), end = o;
+      files.push({ name: path.join(DAY, `rollout-2026-12-22T01-00-0${i}-${tid}${i ? '_' + fid : ''}.jsonl`), text: kept + gone.map(turn).join('') });
+      base = { thread_id: fid, end_ordinal_exclusive: end, end_byte_offset: Buffer.byteLength(kept) }; o = end;
+    }
+    return { tid, files, plain: (i) => { fs.rmSync(files[i].name + '.zst', { force: true }); fs.writeFileSync(files[i].name, files[i].text); }, packed: (i) => { fs.rmSync(files[i].name, { force: true }); fs.writeFileSync(files[i].name + '.zst', pack(files[i].text)); } };
+  };
+  const pad = 'and so on; '.repeat(70), found = async (ix, words) => { const n = []; for (const w of words.split(' ')) n.push((await ix.search({ q: w })).hits.length); return n.join(' '); };
+  // LONG: its present file is longer than the held part (whose bounds are small here) · MIDDLE: of three files the second is compressed · YOUNG: its new
+  // file has just begun · a fork whose parent is compressed · one that is one compressed file alone
+  const long = backOf([[['firststays'], ['firstgone']], [[pad, pad, pad, pad, 'laterstays']]]), mid = backOf([[['alphastays'], ['alphagone']], [['betastays'], ['betagone']], [['gammastays']]]), young = backOf([[['youngstays'], ['younggone']], [['nextstays']]]);
+  const LONG = 'firststays firstgone laterstays', MID = 'alphastays alphagone betastays betagone gammastays', YOUNG = 'youngstays younggone nextstays';
+  const over = tidOf(), kid = tidOf(), lone = tidOf();
+  fileOf(pack(meta(over) + said('parentwords')), over); fileOf(pack(meta(lone) + said('lonewords')), lone);
+  fs.writeFileSync(path.join(DAY, `rollout-2026-12-22T00-00-00-${kid}.jsonl`), line({ timestamp: '2026-12-22T00:00:00.000Z', type: 'session_meta', payload: { id: kid, cwd: '/work/made-up', timestamp: '2026-12-22T00:00:00.000Z', cli_version: '0.177.3', forked_from_id: over, forked_from_ordinal_exclusive: 5 } }) + said('forkwords'));
+  long.plain(0); mid.plain(0); young.plain(0);
+  await CX.refreshCodexRolloutIndex();
+  const laid = await indexOf('spans', async (ask, ix) => { for (const c of [long, mid, young]) await ask(c.tid); return `${await found(ix, LONG)} · ${await found(ix, MID)} · ${await found(ix, YOUNG)}`; });
+  long.packed(0); long.plain(1); mid.packed(1); mid.plain(2);
+  await CX.refreshCodexRolloutIndex();
+  ok(laid === '1 1 0 · 1 1 0 0 0 · 1 1 0', 'the index read all three while their first file was the conversation, plain: the turns that are taken back later are found', laid);
+  const SMALL = { [ADAPTER]: [['const JSONL_HEAD_BYTES = 2 * 1024 * 1024;', 'const JSONL_HEAD_BYTES = 100;', 'a small held part'], ['const JSONL_TAIL_BYTES = 32 * 1024 * 1024;', 'const JSONL_TAIL_BYTES = 2000;', 'a small held part']] };
+  const word = (r) => r.skipped || (r.notRead ? 'owed' : r.part ? 'part' : 'read'), dbOf = (dir) => { fs.mkdirSync(path.join(TMP, dir), { recursive: true }); return SI.indexDirFor(path.join(TMP, dir), HOME).dir; };
+  const on = (dir) => { if (!fs.existsSync(dbOf(dir))) fs.cpSync(dbOf('spans'), dbOf(dir), { recursive: true }); return dir; };   // that index, once more: its database lies in the folder its data folder's path names
+  const walksOf = (dir, n, edits = {}) => indexOf(on(dir), async (ask, ix) => { const out = []; for (let i = 0; i < n; i++) out.push(`${word(await ask(long.tid))} ${await found(ix, LONG)}`); return out.join(' · '); }, workerWith(dir, { ...SMALL, ...edits }));
+
+  // THE FILE GONE BACK TO LIES BEHIND THE HELD PART: nobody else makes a copy of it, and its last record that stays says when the taken-back turns began
+  const LOOK = "if (n > 3 || e.code !== 'EZSTNOTREADY') throw e; }\n      await ZP.unpackedHere(fp);\n";
+  tidy(); const aR = await walksOf('spans-2', 2, { [STR]: [[LOOK, 'return null; }\n', 'a look alone']] }), a = await walksOf('spans-1', 2);
+  ok(a === 'read 1 0 1 · same 1 0 1', `the turn taken back is found no more at the first read of the file that goes on: ${a} of «${LONG}»`, a);
+  ok(aR === 'read 1 1 1 · same 1 1 1', `RED (a look alone): it is found for good, ${aR}`, aR);
+
+  sect('③ late');
+  // …AND ITS UNPACKING DID NOT END IN ITS TIME, once: owed, not done
+  const once = path.join(TMP, 'slow-once'), HERE = 'async function unpackedHere(fp) {\n', SLOW = [HERE, `${HERE}  if (fs.existsSync(${JSON.stringify(once)})) { fs.unlinkSync(${JSON.stringify(once)}); throw slow(fp, LAND_MS); }\n`, 'one unpacking past its time'];
+  const late = (dir, edits = {}) => { tidy(); fs.writeFileSync(once, '1'); return walksOf(dir, 3, { [ZPF]: [SLOW], ...edits }); };
+  const b = await late('spans-3'), bR = await late('spans-4', { [STR]: [["      else if (!ZP.STAYS.includes(e.code)) missed = 'passes';\n", '', 'done whatever the cause']] });
+  ok(b === 'owed 1 1 1 · read 1 0 1 · same 1 0 1', `a time that was not read, for a cause that passes: the conversation is read again at the next walk, ${b}`, b);
+  ok(bR === 'read 1 1 1 · same 1 1 1 · same 1 1 1', `RED (done whatever the cause): the turn is found for good, ${bR}`, bR);
+
+
+  sect('③ young');
+  // ITS NEW FILE HAS JUST BEGUN, half of its first record is written: which file it goes on from is not known yet, so the conversation is owed
+  const looks = (dir, n, edits = {}, then = () => { }) => indexOf(on(dir), async (ask, ix) => { const out = []; for (let i = 0; i < n; i++) { if (i === 1) await then(); out.push(`${word(await ask(young.tid))} ${await found(ix, YOUNG)}`); } return out.join(' · '); }, workerWith(dir, edits));
+  const begun = (dir, edits) => { young.plain(1); fs.truncateSync(young.files[1].name, 60); return looks(dir, 3, edits, async () => { await new Promise((r) => setTimeout(r, 20)); young.plain(1); }); };
+  const y = await begun('spans-8'), yR = await begun('spans-9', { [STR]: [[' : fp === present && !!m.begun);', ' : false);', 'a head with no id owes nothing']] });
+  ok(y === 'owed 1 1 0 · read 1 0 1 · same 1 0 1', `a file that has just begun: asked again once its first record stands, ${y} of «${YOUNG}»`, y);
+  ok(yR === 'read 1 1 0 · read 1 1 1 · same 1 1 1', `RED (a head with no id owes nothing): the taken-back turn is found for good, ${yR}`, yR);
+  // …and one whose first record is longer than the part read for it is not a new one: read once, its file said in the page as one that could not be read
+  const first = (text) => { const [a, ...more] = text.split('\n'), r = JSON.parse(a); r.payload.base_instructions = { text: 'x'.repeat(HEAD / 4) }; return [JSON.stringify(r), ...more].join('\n'); };
+  fs.writeFileSync(young.files[1].name, first(young.files[1].text));
+  const w = await looks('spans-10', 2), wR = await looks('spans-11', 2, { [ADAPTER]: [['cachedStat.size < THREAD_META_HEAD_BYTES ? { begun: true }', 'true ? { begun: true }', 'any head with no id taken for a new one']] });
+  ok(w === 'read 1 1 1 · same 1 1 1' && wR === 'owed 1 1 1 · owed 1 1 1', `a first record that is never read here: ${w}; RED (taken for a new file): read again at every walk, ${wR}`, { w, wR });
+
+  sect('③ node');
+  // A NODE THAT CANNOT UNPACK, then one that can, over the same index
+  const both = async (dir, edits = {}) => {
+    const older = await indexOf(on(dir), async (ask, ix) => { const out = []; for (const t of [mid.tid, long.tid, kid, lone]) out.push(`${word(await ask(t))},${word(await ask(t))}`); return `${out.join(' ')} · ${await found(ix, MID)} · ${await found(ix, LONG)} · ${await found(ix, 'forkwords parentwords lonewords')} · ${(await ix.call('status', {})).conversations}`; }, workerWith(dir + '-old', { ...SMALL, ...edits }, { old: true }));
+    const newer = await indexOf(dir, async (ask, ix) => { const out = []; for (const t of [mid.tid, long.tid, kid, lone]) out.push(`${word(await ask(t))},${word(await ask(t))}`); return `${out.join(' ')} · ${await found(ix, MID)} · ${await found(ix, LONG)} · ${await found(ix, 'forkwords parentwords lonewords')}`; }, workerWith(dir, { ...SMALL, ...edits }));
+    return { older, newer };
+  };
+  const c = await both('spans-5'), cR = await both('spans-6', { [IX]: [["read ? (part ? 'part' : 'done') :", "read ? 'done' :", 'done whatever is owed']] });
+  ok(c.older === 'part,same part,same part,same cannot-unpack,cannot-unpack · 1 1 0 0 1 · 1 1 1 · 1 0 0 · 6', `on a Node that cannot unpack each is read as far as it goes and left alone, and the one that is compressed whole is passed over by name: ${c.older}`, c.older);
+  ok(c.newer === 'read,same read,same read,same read,same · 1 0 1 0 1 · 1 0 1 · 1 1 1', `on a newer one all of them are read again, once: ${c.newer}`, c.newer);
+  ok(cR.newer === 'same,same same,same same,same read,same · 1 1 0 0 1 · 1 1 1 · 1 0 1', `RED (done whatever is owed): the newer Node passes them over for good, ${cR.newer}`, cR.newer);
+  const NEED = "if (n !== null) return n; need = { f, e: ZP.refusedFor('EZSTUNSUPPORTED', f.fp) }; }";
+  const alone = await indexOf('spans-7', async (ask) => `${word(await ask(lone))},${word(await ask(lone))}`, workerWith('spans-7', { [STR]: [[NEED, 'return n; }', 'a file it cannot unpack asked of nobody']] }, { old: true }));
+  ok(alone === 'owed,owed', `RED (a file it cannot unpack asked of nobody): the one compressed whole is tried and read again at every walk, ${alone}`, alone);
+
+  sect('③ in hand');
+  // THE INDEX's THREAD, ITS OWN EARLIER FILE NOT COMING (this thread, the real reader): a cause that passes is thrown by name, a copy that never stands is asked for
+  // three times, and however it ends nothing stays in hand (a record in hand is never tidied away)
+  const pair = backOf([[['one'], ['two']], [['three']]]); pair.packed(0); pair.plain(1);
+  await CX.refreshCodexRolloutIndex();
+  const SPANS = "  const ZP = require('./zst-plain.js'), partial = {}, spans = [];\n", OPEN = "  async unpackHere() {\n    const ZP = require('./zst-plain.js'),";
+  const madeWith = (body, tag, edits = []) => {
+    const zp = M.write(ZPF, anchored(read(ZPF), HERE, HERE + body, tag), tag);
+    return { Z: require(zp), S: M.load(STR, [[OPEN, `  async unpackHere() {\n    const ZP = require(${JSON.stringify(zp)}),`], [SPANS, SPANS.replace("'./zst-plain.js'", JSON.stringify(zp))], ...edits].reduce((s, [from, to]) => anchored(s, from, to, tag), read(STR)), tag + '-store') };
+  };
+  const inHand = async (Z) => { let n = null; await Z.plainReady('/made-up/none', async (f, known, keep) => { n = keep.length; return { plain: f }; }); return n; };
+  const reads = async ({ Z, S }) => { tidy(); globalThis.__asks = 0; const sm = readerOf(S, pair.tid); let end; try { await sm.unpackHere(); sm.raw(); end = sm.notLoaded ? 'not loaded' : 'loaded'; } catch (e) { end = e.code; } return `${end}, ${globalThis.__asks} asked, ${await inHand(Z)} in hand`; };
+  const spansOf = async ({ Z, S }) => { tidy(); globalThis.__asks = 0; const r = await S.codexTakenBackSpans(pair.tid); return `${r.spans.length} ${r.missed}, ${globalThis.__asks} asked, ${await inHand(Z)} in hand`; };
+  const DIES = '  globalThis.__asks++; throw slow(fp, LAND_MS);\n', NEVER = "  if (++globalThis.__asks > 9) throw named('EZSTBIG', 'a stand-in: enough'); return true;\n", IN_READ = '    } finally { letGo(); }\n  }\n\n  /** B-a60e remainder, FOLDED', IN_SPANS = '    } finally { letGo(); }\n  }\n  return { spans, missed };';
+  const d = [await reads(madeWith(DIES, 'dies')), await reads(madeWith(DIES, 'dies-passed', [['        if (mine && !ZP.STAYS.includes(no.code)) throw no;\n', '']])), await reads(madeWith(DIES, 'dies-kept', [[IN_READ, IN_READ.replace('letGo(); ', '')]]))];
+  ok(d.join(' · ') === 'EZSTSLOW, 1 asked, 0 in hand · loaded, 1 asked, 0 in hand · EZSTSLOW, 1 asked, 2 in hand', `its earlier file's unpacking past its time: ${d[0]}; RED (passed over as a parent is): ${d[1]}, so «done» without it; RED (let go of nowhere): ${d[2]}`, d);
+  const n3 = [await reads(madeWith(NEVER, 'never')), await reads(madeWith(NEVER, 'never-counted', [['n = (asked.get(fp) || 0) + 1;', 'n = 1;']]))];
+  ok(n3[0] === 'EZSTNOTREADY, 3 asked, 0 in hand' && / 10 asked, 0 in hand$/.test(n3[1]), `a copy that never stands: ${n3[0]}; RED (the askings not counted): without end, stopped here at the tenth, ${n3[1]}`, n3);
+  const s3 = [await spansOf({ Z: ZP, S: ST }), await spansOf(madeWith(NEVER, 'spans-never')), await spansOf(madeWith(NEVER, 'spans-counted', [['if (n > 3 || e.code', 'if (e.code']])), await spansOf(madeWith(DIES, 'spans-kept', [[IN_SPANS, IN_SPANS.replace('letGo(); ', '')]]))];
+  ok(s3[0].startsWith('1 null, ') && s3[0].endsWith(', 0 in hand') && s3[1] === '0 passes, 3 asked, 0 in hand' && / 10 asked, 0 in hand$/.test(s3[2]) && s3[3] === '0 passes, 1 asked, 2 in hand', `when its turns were taken back: ${s3[0]}; a copy that never stands: ${s3[1]}; RED (the askings not counted): ${s3[2]}; RED (let go of nowhere): ${s3[3]}`, s3);
 }
 
 sect('end');

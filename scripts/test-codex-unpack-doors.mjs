@@ -62,6 +62,8 @@ const tidOf = () => `0fa22000-0000-4000-8000-${String(++_n).padStart(12, '0')}`;
 const fileOf = (bytes, tid = tidOf()) => { const fp = path.join(DAY, `rollout-2026-12-22T00-00-00-${tid}.jsonl.zst`); fs.writeFileSync(fp, bytes); return fp; };
 const dirNow = () => { try { return fs.readdirSync(ZP.zstCacheDir()).sort(); } catch { return []; } };
 const empty = () => { for (const f of dirNow()) fs.rmSync(path.join(ZP.zstCacheDir(), f), { force: true }); };
+/** how many records are in hand now: what the door hands every unpacking (their copies are not tidied away) */
+const inHand = async (Z) => { let n = null; await Z.plainReady('/made-up/none', async (f, known, keep) => { n = keep.length; return { plain: f }; }); return n; };
 const caught = async (fn) => { try { return { r: await fn() }; } catch (e) { return { e }; } };
 const LIM = { max: 64 * 1048576, count: 24, bytes: 1048576 * 1024, ms: 30000, inPiece: 65536, outPiece: 262144 };
 /** the walk over `bytes` with pieces of `inPiece` → its text and how it ended (`slow`: ms each piece of text is held by its taker) */
@@ -303,6 +305,17 @@ const poolOf = (Z, { inPlace = false, onRead = null, unpack = null } = {}) => {
   ok(th.whole && th.n === 4 && th.held === 3 && th.after === 1, 'a history whose copies together pass the folder\'s bound is read whole: they stay while the ask is at them, and go at the next landing', th);
   ok(!thR.whole && thR.e === 'EZSTNOTREADY', 'RED (not spared): each copy pushes out the one before it, and the ask ends as «not unpacked yet» without end', thR);
 
+  // …AND LET GO OF WHEN IT DIES IN ITS MIDDLE: the first of two files has its copy, the second one's unpacking fails
+  const dying = async (Z) => {
+    empty();
+    const files = ['one', 'two'].map((w) => ({ fp: fileOf(pack(said(w))) })), p = poolOf(Z, { unpack: async (q, n) => { if (n.unpack === 2) throw Object.assign(new Error('made-up: the disk is full'), { code: 'ENOSPC' }); return Z.landPlain(q.fp); } });
+    const r = await caught(() => p.call('read', { files }));
+    return { e: (r.e && r.e.code) || null, n: p.n.unpack, held: await inHand(Z) };
+  };
+  const dy = await dying(ZP), dyR = await dying(M.load(ZP_REL, anchored(ZP_SRC, '    try { return await tries(op, payload, opts, first); } finally { letGo(); }', '    const r = await tries(op, payload, opts, first); letGo(); return r;', 'let go of at a good end alone'), 'dies-held'));
+  ok(dy.e === 'ENOSPC' && dy.n === 2 && dy.held === 0, 'an ask over two files whose second unpacking fails ends by that name, and nothing stays in hand', dy);
+  ok(dyR.e === 'ENOSPC' && dyR.held === 2, `RED (let go of at a good end alone): ${dyR.held} records in hand for as long as the hub runs, never tidied away`, dyR);
+
   // NO WAIT AT THE DOOR for a caller in a line of its own: the error names the record; the caller asks the door itself
   empty();
   const p6 = poolOf(ZP), f6 = fileOf(pack(t)), nw = await caught(() => p6.call('read', { fp: f6 }, { door: false })), before = p6.n.unpack;
@@ -391,7 +404,7 @@ const sessionOf = (tid, more = {}, S = ST) => new S.CodexSessionMessages({ backe
       let go, asked = 0; const gate = new Promise((r) => { go = r; });
       inPlaceOf.set(late, (own) => { asked++; return gate.then(own); });
       const x = sessionOf(late, {}, S), X = x.rawAsync();
-      while (!asked) await sleep(5);
+      for (let i = 0; !asked && i < 2000; i++) await sleep(5);   // ten seconds at the most: never asked, it goes on and is named below (asked 0)
       const y = sessionOf(plain, {}, S), Y = y.rawAsync(), line2 = S.readsWaiting();
       const free = line2.person === 0, n = free ? (await Y).length : null;   // the line free: it is answered while the other one still waits
       go(); const both = [(await X).length, (await Y).length]; inPlaceOf.delete(late);
@@ -402,9 +415,11 @@ const sessionOf = (tid, more = {}, S = ST) => new S.CodexSessionMessages({ backe
     ok(liR.waiting === 1 && liR.answeredMeanwhile === null && String(liR.both) === '2,2', 'RED (the door asked inside the read line): the other conversation waits for the whole unpacking', liR);
 
     // A COPY THAT NEVER STAYS (another program tidies the folder): asked for three times, then said
-    const noStay = async (S) => { empty(); let n = 0; inPlaceOf.set(gone, async (own, p) => { if (++n > 9) return { refused: 'EZSTBIG', state: 'made-up' }; const r = await own(); fs.rmSync(r.plain, { force: true }); return r; }); const s = sessionOf(gone, {}, S); await s.rawAsync(); inPlaceOf.delete(gone); return { n, cause: s.notLoadedReaderCause, next: s.notLoadedRetryAt > Date.now() }; };
+    const noStay = async (S) => { empty(); let n = 0; inPlaceOf.set(gone, async (own, p) => { if (++n > 9) return { refused: 'EZSTBIG', state: 'made-up' }; const r = await own(); fs.rmSync(r.plain, { force: true }); return r; }); const s = sessionOf(gone, {}, S); await s.rawAsync(); inPlaceOf.delete(gone); return { n, held: await inHand(ZP), cause: s.notLoadedReaderCause, next: s.notLoadedRetryAt > Date.now() }; };
     const ns = await noStay(ST), nsR = await noStay(M.load(ST_REL, anchored(ST_SRC, 'await C.unpackForRead(fp, asked.get(fp));', 'await C.unpackForRead(fp, 1);', 'the asks not counted'), 'no-count'));
     ok(ns.n === 3 && ns.cause === 'busy' && ns.next && nsR.n === 10, 'a copy that is gone again each time is asked for three times, then the reader is «busy» with a next try; RED (the asks not counted): without end (stopped here at the tenth)', { ns, nsR });
+    const nsH = await noStay(M.load(ST_REL, anchored(ST_SRC, '  } finally { for (const letGo of held) letGo(); }\n', '  } finally { }\n', 'let go of nowhere'), 'read-held'));
+    ok(ns.held === 0 && nsR.held === 0 && nsH.held === 1, `…and that read has let its record go however it ended; RED (let go of nowhere): ${nsH.held} in hand for as long as the hub runs`, { ns, nsR, nsH });
 
     // THE SEARCH INDEX's OWN THREAD: raw() only looks, so the copies are made there first
     empty();

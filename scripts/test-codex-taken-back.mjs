@@ -189,6 +189,10 @@ console.log('— ⑥ a file that is not here is said, where the history starts')
   const walked = async (Store) => { await lay([A1, A3, A4]); fresh(A4); return refusing(A4, 'EIO', () => { const p = {}; Store.resolveCodexForkAncestry(ONE, [], { partial: p }); return `${p.gap} ${p.gapOwn} ${p.steps.length}`; }); };
   const heldPart = await walked(S), silent = await walked(copyOf(STORE, 'if (!m.threadId && codexTakenBack(fp)) {', 'if (false) {', 'the same, in the walk of the held part'));
   ok(heldPart === 'unread true 0' && silent === 'null false 1', `the held part says it too, and the search drops no turn for it: ${heldPart}; RED (nothing said, every earlier turn taken for taken back): ${silent}`, { heldPart, silent });
+  // …and the search is not done with it while such a head may still be read (主开发 r16162): when the turns before it were taken back is not known yet
+  const owed = async (Store, code) => { await lay([A1, A3, A4]); return refusing(A3, code, async () => { const r = await Store.codexTakenBackSpans(ONE); return `${r.spans.length} ${r.missed}`; }); };
+  const later1 = await owed(S, 'EIO'), never = await owed(S, 'EZSTHEAD'), done = await owed(copyOf(STORE, 'headLate = !forks && ', 'headLate = false && ', 'a head not read, nothing owed'), 'EIO');
+  ok(later1 === '1 passes' && never === '1 null' && done === '1 null', `the head of an earlier file not read: ${later1}; one that is never read here: ${never}; RED (nothing owed): ${done}, and what was taken back there is found for good`, { later1, never, done });
   const tookOver = async (Store) => { await lay([A1, A3, A4]); fresh(A4); return refusing(A4, 'EIO', () => { const p = {}; Store.resolveCodexForkAncestry('01a2b000-0000-7000-8000-0000000000aa', [ONE], { partial: p }); return `${p.gap} ${p.gapOwn}`; }); };
   const over = await tookOver(S), unsaid = await tookOver(copyOf(STORE, "{ ends('unread', !within && !forks && codexTakenBack(present)); ", "{ if (!within) ends('unread', !forks && codexTakenBack(present)); ", 'the same, unsaid of a conversation it took over'));
   ok(over === 'unread false' && unsaid === 'null false', `and of a conversation this one took over: ${over}; RED: ${unsaid}`, { over, unsaid });
@@ -388,8 +392,8 @@ console.log('— ⑪ the search over every conversation: a taken-back turn is fo
   ok(none === '1 0 0', `taken back, and nothing said since: found ${none} of 11 12 13`, none);
   await bare.close();
   await lay([A1, A2, A3, A4, B1, B2]);
-  const spans = [ONE, TWO].map((id) => S.codexTakenBackSpans(id)), when = (n, k) => Date.parse(FIX[n].map((l) => JSON.parse(l)).find((r) => r.type === 'response_item' && JSON.stringify(r).includes(`VS-U${k} `)).timestamp), inside = (ss, t) => ss.some((s) => t > s.after && t < s.before);
-  ok(spans[0].length === 2 && spans[1].length === 1 && [[A1, 12], [A1, 13], [A2, 14], [A3, 16]].every(([n, k]) => inside(spans[0], when(n, k))) && ![[A1, 11], [A3, 15], [A4, 17], [A4, 101]].some(([n, k]) => inside(spans[0], when(n, k))) && inside(spans[1], when(B1, 41)) && !inside(spans[1], when(B2, 43)),
+  const got2 = await Promise.all([ONE, TWO].map((id) => S.codexTakenBackSpans(id))), spans = got2.map((x) => x.spans), when = (n, k) => Date.parse(FIX[n].map((l) => JSON.parse(l)).find((r) => r.type === 'response_item' && JSON.stringify(r).includes(`VS-U${k} `)).timestamp), inside = (ss, t) => ss.some((s) => t > s.after && t < s.before);
+  ok(got2.every((x) => x.missed === null) && spans[0].length === 2 && spans[1].length === 1 && [[A1, 12], [A1, 13], [A2, 14], [A3, 16]].every(([n, k]) => inside(spans[0], when(n, k))) && ![[A1, 11], [A3, 15], [A4, 17], [A4, 101]].some(([n, k]) => inside(spans[0], when(n, k))) && inside(spans[1], when(B1, 41)) && !inside(spans[1], when(B2, 43)),
     'when the taken-back turns were written is read from the files: every one of them lies in a span, the file passed over too, and no turn that stands does', spans);
 }
 
@@ -439,6 +443,16 @@ console.log('— ⑫ a long one: its files share one bound, and the older pages 
     const agent = await svc.searchFull(ref, g.fp, 'go on'), alone = C.searchJsonlFull(g.fp, 'codex', 'go on').matches.map((m) => m.line);
     ok(agent.matches.map((m) => m.line).join() === map.map((t) => t.line).join() && agent.truncated === false, `a machine's own scan: ${agent.matches.length} hits, each on its turn's line in them all; RED (the present file alone): ${alone.length}, on the lines ${alone.join(' and ')}`, agent);
     ok(C.searchJsonlFull(g.gap.parts[0].fp, 'codex', 'go on', 3, { to: 6 }).truncated === false && C.searchJsonlFull(g.gap.parts[0].fp, 'codex', 'go on', 3, { to: 7 }).truncated === true, 'a scan that ends at its file\'s last line in this history is whole; one that ends at its hits is not');
+    // TAKEN BACK ONCE MORE WHILE A PERSON PAGES (主开发 r16162): a line's number is of the list of files it was counted over, so the next ask names
+    // another mark (the route answers «file-moved» and the page begins again); a page being read ends over the files it began with
+    const Lone = copyOf(TS, 'file: fileMark(conv, fid.dev, fid.ino)', 'file: fileMark(conv, 0, 0)', 'a mark of the conversation alone').createTranscriptService({ activeSessions: new Map(), createSessionMessages: null, hosts: null });
+    const ask = async (v = svc) => v.gapInfo(ref, { always: true, mark: true }), at32 = async (a) => textIn((await svc.gapSlabAt(ref, a.fp, 32, 34, { totalLines: a.gap.totalLines })).messages).join();
+    const was = await ask(), wasR = await ask(Lone), there = await at32(was);
+    minute = 3; fs.writeFileSync(at(nm(3)), rec(32, 'session_meta', { id: X, cwd: '/srv/stand-in', history_base: { thread_id: fid(1), end_ordinal_exclusive: 32, end_byte_offset: byte(1, 11) } }) + msg(33, 500) + msg(34, 501));
+    S.listCodexThreads({ activeSessions: new Map() });
+    const is = await ask(), isR = await ask(Lone), now32 = await at32(is), still = await at32(was);
+    ok(was.fp === at(nm(2)) && is.fp === at(nm(3)) && there === '305' && now32 === '500' && still === '305' && !!was.gap.file && was.gap.file !== is.gap.file, `taken back once more between two older pages: lines 32 and 33 held turn ${there} and hold ${now32} now; the next ask names another mark, and the page begun before still reads ${still}`, { was, is, there, now32, still });
+    ok(!!wasR.gap.file && wasR.gap.file === isR.gap.file, 'RED (a mark of the conversation alone): one mark for two counts of lines, and the next page is of another turn', { was: wasR.gap.file, is: isR.gap.file });
     // the index over it, read at each stage: what the read does not hold is not what was taken back
     const ix = await indexOf(X), stage = async (n) => { await lay(Array.from({ length: n }, (_, i) => [nm(i), DAY, lines[i].join('')])); await ix.read(); };
     await stage(1); const s1 = await ix.found(200, 209, 210, 211);
@@ -554,6 +568,16 @@ if (F.ZSTD_SUPPORTED) {
     const once = await paged(ZP), every = await paged(copyOf(DOOR, 'opts.onMarked(p);', ';', 'the marks not handed on'));
     ok(once === 1 && every === 4, `an answer in four pages: the door is asked for the refused file ${once} time; RED (the marks not handed on): ${every}`, { once, every });
     await lay([A1, zst(A3), A4]);
+    // WHAT LIES BEHIND IT KEEPS ITS PLACE: every turn of the whole map opens on that turn, the ones behind the hole too (a jump, 主开发 r16162)
+    C._setTranscriptPoolForTest(road(C));
+    const TS = 'src/transcript-service.js', jumps = async (T) => {
+      const svc = T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: null, hosts: null }), ref = { backend: 'codex', sessionId: ONE, cwd: '/srv/stand-in' }, { gap, fp } = await svc.gapInfo(ref, { always: true }), on = [];
+      const map = await svc.fullTurnmap(ref, fp);
+      for (const [i, t] of map.entries()) on.push((/VS-U(\d+)/.exec(JSON.stringify((await svc.gapSlabAt(ref, fp, t.line, map[i + 1] ? map[i + 1].line : gap.totalLines, { totalLines: gap.totalLines })).messages)) || [])[1] || 'none');
+      return on.join(' ');
+    };
+    const jump = await jumps(require(path.join(REPO, TS))), jumpR = await jumps(copyOf(TS, 'line: x.line + p.from });', `line: x.line + p.from + (p.holes ? ${FIX[A3].length} : 0) });`, 'the refused file counted in the map'));
+    ok(jump === '11 17 101' && jumpR.startsWith('11 ') && jumpR !== jump, `a jump to each turn, the refused file between them: ${jump}; RED (the refused file counted in the map): ${jumpR}`, { jump, jumpR });
   } finally { C._setTranscriptPoolForTest(real); console.warn = warned; delete globalThis.__standInZst; }
   // the mark itself: the merged read passes over a marked file without a look at its copy, and the older pages' ask carries the mark too
   const Looks = copyOf(ADAPTER, '  if (f.refused) return null;\n', '', 'the mark not read'), Files = copyOf(DOOR, '  if (!othersOf(p).length) return null;\n', '  return null;\n', 'the mark for a list of files alone');
