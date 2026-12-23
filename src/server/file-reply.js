@@ -24,17 +24,31 @@ const NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'EISDIR']);
 const BODY_HEADERS = ['Content-Length', 'Content-Disposition', 'Content-Type', 'Content-Range', 'Content-Encoding', 'Cache-Control'];
 function dropBodyHeaders(res) { for (const h of BODY_HEADERS) { try { res.removeHeader(h); } catch { } } }
 
-/** the reader of `fp`, held for its reply `res` — the caller pipes it into that same reply (test-raw-filename's census reads each caller's site) */
-function fileReader(fp, res) {
-  const rs = fs.createReadStream(fp);
+/** has the one who asked left already? (its `close` is past, and says nothing a second time) */
+const replyGone = (res) => res.destroyed === true || !!(res.req && res.req.socket && res.req.socket.destroyed === true);
+
+/** A FILE'S READER ENDS WITH ITS REPLY (主开发 r15957's class at the hub's own doors): a client that left — now, or while its file was still
+ *  being found (`close` is past: only `destroyed` says it) — leaves no file open; `pipe` only pauses its source. The reply's SOCKET is
+ *  asked and heard too: a second request waiting its turn on one connection is not told by Node 22 (src/interface/relay.js). → the reader */
+function endsWithReply(rs, res) {
+  const sock = (res.req && res.req.socket) || null;
+  const end = () => { try { rs.destroy(); } catch { } };
+  if (replyGone(res)) { end(); return rs; }
+  if (typeof res.once === 'function') res.once('close', end);   // a caller's stand-in answer object hears nothing
+  if (sock && typeof sock.once === 'function') { sock.once('close', end); rs.once('close', () => sock.removeListener('close', end)); }
+  return rs;
+}
+
+/** the reader of `fp` (of its `range` {start, end} alone, where one is asked), held for its reply `res` — the caller pipes it into that same reply (test-raw-filename's census reads each caller's site) */
+function fileReader(fp, res, range = undefined) {
+  const rs = fs.createReadStream(fp, range);
   rs.on('error', (e) => {
     try {
       if (!res.headersSent) { dropBodyHeaders(res); res.statusCode = NOT_THERE.has(e && e.code) ? 404 : 500; res.end(); }
       else res.destroy();
     } catch { }
   });
-  res.once('close', () => { try { rs.destroy(); } catch { } });
-  return rs;
+  return endsWithReply(rs, res);
 }
 
 const ZIP_LEFT_OUT = 18, ZIP_SAID_MAX = 16 * 1024, ZIP_NAMES = 5, ZIP_NAME_MAX = 160, ZIP_LINE_MAX = 4 * 1024;
@@ -134,7 +148,8 @@ function zipReply(child, res, { base = 'archive', notice = null } = {}) {
     }
     fail(signal ? `the zip of ${base} was cut: the archive program was ended (${signal})` : `the zip of ${base} was cut: the archive program ended with ${code}`);
   });
-  res.on('close', () => { try { child.kill(); } catch { } });
+  const left = () => { try { child.kill(); } catch { } };
+  if (replyGone(res)) left(); else res.on('close', left);   // gone while the folder was still being found: its archive is not made
 }
 
-module.exports = { fileReader, zipReply, zipLeftOut, zipSaid, zipLeftOutWords, ZIP_WORDS, ZIP_LEFT_OUT };
+module.exports = { fileReader, endsWithReply, replyGone, zipReply, zipLeftOut, zipSaid, zipLeftOutWords, ZIP_WORDS, ZIP_LEFT_OUT };

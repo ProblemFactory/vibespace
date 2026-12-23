@@ -145,7 +145,7 @@ function homeFromOutput(out) {
 
 /** r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): a remote file read short is «not read», named */
 const RSW = require('./read-stood-whole.js');   // r7522 (1): an older agent's read, judged by one rule
-const { zipSaid } = require('./server/file-reply.js');   // 主开发 r10638: the zip's error output kept bounded (its head, its tail) — loaded with this module, never at a request
+const { zipSaid, replyGone } = require('./server/file-reply.js');   // 主开发 r10638: the zip's error output kept bounded (its head, its tail) — loaded with this module, never at a request
 const notReadWhole = (p, got, size) => Object.assign(new Error(`${p}: ${got} of ${size} bytes read — not read whole; nothing was shown or saved, open it again`), { code: 'not_read_whole', notRead: true, status: 409 });
 
 class RemoteFs {
@@ -242,7 +242,8 @@ class RemoteFs {
   /** A Windows agent's file → an HTTP response over read-range (no `cat` there). Same contract as _devStreamTo. */
   async _winStreamTo(dm, filePath, res, { beforeBody = null, hostId = null } = {}) {
     const name = () => { if (beforeBody && !res.headersSent) { try { beforeBody(); } catch { } } };
-    let gone = false; res.on('close', () => { gone = true; });
+    let gone = replyGone(res); res.on('close', () => { gone = true; });   // gone already: nothing is read for nobody
+    if (gone) return;
     let st;
     try { st = (await dm.fsStat(filePath)).stat; } catch { st = null; }
     if (!st || st.isDir) { if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Type'); res.status(404).end(); } return; }
@@ -844,7 +845,8 @@ class RemoteFs {
       }
       name(); res.end();
     });
-    res.on('close', () => { if (!done) { try { child.kill('SIGTERM'); } catch { } } });
+    const left = () => { if (!done) { try { child.kill('SIGTERM'); } catch { } } };
+    if (replyGone(res)) left(); else res.on('close', left);   // gone while its path was still being resolved: nobody reads what it sends
   }
 
   // Stream a device command's stdout into an HTTP response (dial downloads).
@@ -879,6 +881,7 @@ class RemoteFs {
       let wrote = false, gone = false, drained = null, streamDone = false;
       const ac = zip ? new AbortController() : null;
       res.once('close', () => { gone = true; if (ac && !streamDone) ac.abort(); });
+      if (replyGone(res)) return;   // gone while the machine was being reached: nothing is started for nobody
       const take = (b) => {
         if (gone || res.destroyed) return true;
         if (!wrote) name(); wrote = true;

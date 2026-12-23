@@ -24,6 +24,8 @@
 //      hub takes them all the same (row B-54e3); what a program beside an older agent sends to the hub's own door is cut as it was, and what that agent
 //      has in its memory for such a program when it hears of an end, it still lets go
 //   ⑦ a write into a forward whose far end has closed makes nothing anew
+//   ⑨ A CALLER OF A FORWARD THAT LEFT behind its upload (src/port-forward.js `callerClosed`), the real agent and the hub's own manager: a program that has
+//      not taken all of it yet, part of it still in the agent's memory, has every byte
 // Every wait is bounded on what happened. The agents and the sockets are this suite's own.
 // Run: node scripts/test-tunnel-last-bytes.mjs
 import fs from 'node:fs';
@@ -62,6 +64,7 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => proce
 const VERSION = require('../package.json').version;
 const bundle = await agentdBundle({ version: VERSION, outfile: path.join(T, 'agentd.js') });
 const bsrc = fs.readFileSync(bundle, 'utf8');
+const { PortForwardManager } = require('../src/port-forward.js');
 const { Mux, T: KIND, encodeFrame, INITIAL_WINDOW: W } = require('../src/agentd/mux.js');
 const M = mutantCopies('tunnel-end', REPO), REL = 'src/agentd/tunnel-end.js', CREL = 'src/agentd/client.js';
 const rule = fs.readFileSync(path.join(REPO, 'src/agentd/tunnel-end.js'), 'utf8'), csrc = fs.readFileSync(path.join(REPO, 'src/agentd/client.js'), 'utf8');
@@ -209,6 +212,20 @@ const lateReader = async (l, meanwhile = null) => {
   let n = 0, ended = false; p.on('data', (b) => { n += b.length; }); p.on('close', () => { ended = true; }); p.resume();
   await until(() => ended); const free = !!(await until(() => !l.conn.sessions.has(chan)));
   return { n, put, owes, held, free, whole: !!sent && owes > 0 && n === put };
+};
+/** a caller of a forward on the hub that hands an upload on, ends its side and is gone (told by word), while the program it is for reads nothing yet: the hub has
+ *  sent all of it, and part stands in the agent's memory. `closes`: how long the forward's own close is looked for before that program reads on */
+const leaver = async (l, id, closes) => {
+  let at = null, put = 0, n = 0, ended = false, closed = false; const srv = await listenOn((s) => { s.pause(); at = s; }), dataDir = path.join(T, 'forwards', id); fs.mkdirSync(dataDir, { recursive: true });
+  const m = new PortForwardManager({ dataDir, hosts: { deviceBounded: async () => l.dm }, log: () => { }, leftMs: 40 }), rec = { id, hostId: 'far', remotePort: srv.address().port }; m._state.forwards.push(rec);
+  const { localPort } = await m._start(rec), chan = l.conn.nextChan, mux = l.conn.mux, c = net.connect(localPort, '127.0.0.1'); socks.push(c); c.on('error', () => { }); c.on('close', () => { closed = true; }); c.resume();
+  await until(() => at);
+  const put1 = async (b, end) => { put += b.length; if (end) c.end(b); else c.write(b); return (await until(() => l.given.get(chan) === put)) && l.round(); };
+  while (await put1(STEP)) if (mux._sendWin.get(chan) < W) break;   // as in lateReader: what is not granted after a round is the agent's to hold
+  const owes = W - mux._sendWin.get(chan), sent = !!(await put1(TAIL, true)), queued = mux.queued(chan), port = c.localPort;
+  const told = m.callerClosed(id, localPort, port, { stands: true }), early = !!(await until(() => closed, closes));
+  at.on('data', (b) => { n += b.length; }); at.on('close', () => { ended = true; }); at.resume(); await until(() => ended && closed);
+  await m.unforward(id).catch(() => { }); return { told, sent, owes, queued, early, n, put, ended, closed, whole: sent && owes > 0 && queued === 0 && n === put };
 };
 /** a program that sent and closed, and a door of the hub's that reads nothing until the link has ended: the hub still holds bytes for it */
 const lateDoor = async (l) => {
@@ -395,6 +412,12 @@ try {
     ok(hR.told && hR.owes > 0 && hR.n < hR.put, `RED: a hub that keeps that socket in the link's map: ${hR.n} of ${hR.put}`, hR);
     const again = await linkTo(dNow, NOW, 'again'), g = await letGo(await serverReply(again));
     ok(good(g), 'the same agent serves the next link', seen(g));
+
+    part('⑨ A CALLER THAT LEFT BEHIND ITS UPLOAD');
+    const SENT = M.load(CREL, anchored(csrc, 'handle.untaken = () => conn.mux.queued(chan) + Math.max(0, INITIAL_WINDOW - (conn.mux._sendWin.get(chan) ?? INITIAL_WINDOW));', 'handle.untaken = () => conn.mux.queued(chan);', CREL), 'hub-counts-the-sent').DeviceManager;
+    const [u, uR] = await Promise.all([leaver(again, 'pf-left', 3 * HELD_MS), linkTo(dNow, SENT, 'counts-the-sent').then((l) => leaver(l, 'pf-left-red', WAIT_MS))]);
+    ok(u.whole && u.told && !u.early && u.ended && u.closed, `the program has every byte: ${u.n} of ${u.put}, ${u.owes} of them from the agent's own memory, and then its end`, u);
+    ok(uR.told && uR.owes > 0 && uR.queued === 0 && uR.early && uR.n < uR.put, `RED (a hub that asks only what it has not sent yet closes the forward while the agent still holds a part): ${uR.n} of ${uR.put}`, uR);
 
     part('⑦ A WRITE AFTER THE FAR END CLOSED');
     const RAW = M.load(CREL, anchored(csrc, 'gone || conn.mux.data(chan,', 'conn.mux.data(chan,', CREL), 'hub-writes-on').DeviceManager, raw = await linkTo(dNow, RAW, 'raw');

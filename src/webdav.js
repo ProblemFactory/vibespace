@@ -28,6 +28,7 @@ const crypto = require('crypto');
 const FC = require('./fd-close.js');   // B-ddf3 unit 3 (r4634): a sync the file system does not do lands, said once (syncUnsupportedLands)
 const DOOR = require('./mount-door'); // B-afc4: the blocked-path door — asked BEFORE a user-path read
 const SR = require('./store-read.js');
+const { fileReader } = require('./server/file-reply.js');
 const HOLD = require('./store-read-hold.js');   // B-f276 family unit 1: mount-tokens.json under the store-read law
 
 const TOKEN_PREFIX = 'vsmt_';
@@ -448,8 +449,9 @@ function registerWebdav(app, { tokens }) {
           } else res.status(200);
           res.set('Content-Length', String(end - start + 1));
           if (req.method === 'HEAD') return res.end();
-          const stream = fs.createReadStream(target, { start, end });
-          stream.on('error', () => { try { res.destroy(); } catch {} });
+          if (st.size === 0) return res.end();   // an EMPTY file has no byte to read: a reader asked for bytes 0 to -1 throws, and the file answered 500
+          const stream = fileReader(target, res, { start, end });   // closed with its reply (a mount that ends a read in the middle left the file open here); a file that does not open is answered by a status
+          stream.once('end', () => { if (stream.bytesRead !== end - start + 1) res.destroy(); });   // shorter than its stat said by now: the length promised is not there, and the one who asked would wait for it on a connection that stays open
           return stream.pipe(res);
         }
         case 'PUT': {
@@ -457,6 +459,7 @@ function registerWebdav(app, { tokens }) {
           try { st = await fsp.stat(target); } catch { /* new file */ }
           if (st?.isDirectory()) return res.status(409).end();
           if (!(await exists(path.dirname(target)))) return res.status(409).end(); // WebDAV: parent must exist
+          if (req.destroyed) return;   // gone while the folder was being asked: its `aborted` is past, and nothing would end the file made here
           const tmp = target + '.vsdav-' + crypto.randomBytes(4).toString('hex');
           let wFailed = null;   // the stream's own failure (r4634 small c): one answer, and nothing renamed after it
           const w = fs.createWriteStream(tmp, { mode: 0o644 });

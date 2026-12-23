@@ -25,6 +25,7 @@ const fsp = require('fs').promises;
 const crypto = require('crypto');
 const { Transform } = require('stream');
 const { KEY_RE, hasPictures } = require('../transcript-picture.js');
+const { endsWithReply } = require('../server/file-reply.js');
 
 const MAX_AT_ONCE = 3;
 const DEADLINE_MS = 10000;
@@ -111,7 +112,7 @@ function registerChatAttachmentRoutes(app, { store, transcripts, hostKnown = () 
     } catch { try { await fh?.close(); } catch { } return res.status(410).json({ error: 'the picture is no longer in the conversation\'s record', code: 'gone', why: 'missing' }); }
     const rs = fh.createReadStream({ start: p.start, end: p.end - 1 });
     rs.on('error', () => res.destroy());
-    res.once('close', () => rs.destroy());
+    endsWithReply(rs, res);
     const dec = base64Decoder(); dec.on('error', () => res.destroy());   // 主开发 r9801 (4): every stream of the answer holds its error
     rs.pipe(dec).pipe(res);
   });

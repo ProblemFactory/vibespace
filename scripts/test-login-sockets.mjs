@@ -245,7 +245,7 @@ async function survivorLeg({ authMod, pmMod }) {
 {
   const g = await survivorLeg({});
   ok(g.opened && g.tagged && g.out === 200 && g.privEnded && g.serviceSideEnded && g.pubAnswers && g.bearEnded, 'L5 a sign-out ends the PRIVATE mount\'s socket of that login AND the service\'s side of it (r10036 (b)); its PUBLIC mount\'s socket still answers; a cookie-admitted head that also carries a bearer\'s line ENDS with the cookie (r10036 (e))', g);
-  const upR = await survivorLeg({ pmMod: cut('src/server/path-mounts.js', "    socket.on('close', () => { try { up.destroy(); } catch { } });", '', 'the upstream left open') });
+  const upR = await survivorLeg({ pmMod: cut('src/server/path-mounts.js', "    socket.on('close', left); if (/\\bwebsocket\\b/i.test(String(req.headers.upgrade || ''))) socket.once('end', left);", '', 'the upstream left open') });
   ok(upR.opened && upR.privEnded && !upR.serviceSideEnded, 'RED «the upstream left open» (path-mounts\' close line cut, r10036 (b)): the page\'s socket ended, but the service\'s side stays open', upR);
   const pubR = await survivorLeg({ pmMod: cut('src/server/path-mounts.js', '    if (!t.rec?.pathPublic) holdSocket(req, socket);', '    holdSocket(req, socket);', 'a public mount kept') });
   ok(pubR.opened && !pubR.pubAnswers, 'L5 RED «a public mount kept»: the public mount\'s socket ends with the page\'s sign-out', pubR);

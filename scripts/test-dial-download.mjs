@@ -19,6 +19,7 @@ import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import { createRequire } from 'node:module';
 import { anchored, scratch } from './scratch.mjs';   // FIRST after node's own (§113)
 import { checker } from './lib/check.mjs';
@@ -635,20 +636,20 @@ console.log('⑧ L7 — THE CENSUS OF EVERY REPLY END ON THE SIBLING ROADS: each
     { file: 'src/routes/files.js', needle: 'child.stdout.pipe(res, { end: false });', road: 'this machine\'s folder zip', cut: 'by the program\'s own law, src/server/file-reply.js zipReply (r10528 R1): 0 whole; 18 a finished archive, delivered with its left-out notice; any other end or a signal after bytes: destroyed; before one: a 500 by name with the body\'s headers withdrawn (r11079 (e))', proof: 'zipReply(child, res, { base, notice: zipLeftOutNotice });' },
     { file: 'src/routes/files.js', needle: "res.sendFile(filePath, { dotfiles: 'allow'", road: 'this machine\'s file preview (send)', cut: 'the library: a read error after the head goes to next(err) and the default handler destroys the socket (read from express 4 / finalhandler, not run here)', proof: 'res.sendFile(filePath, {' },
     { file: 'src/routes/files.js', needle: "res.download(filePath, { dotfiles: 'allow' });", road: 'this machine\'s file download (send)', cut: 'as the row above (the library)', proof: 'res.download(filePath' },
-    { file: 'src/agent-routes.js', needle: 'st.pipe(res);', road: 'an attachment\'s bytes', cut: 'a read error destroys', proof: "st.on('error', () => res.destroy());" },
-    { file: 'src/routes/channels.js', needle: 'rs.pipe(res);', road: 'a person\'s avatar picture (held by the train\'s one reader, r11123)', cut: 'fileReader (src/server/file-reply.js): before the head a 404 (gone) or 500 with the picture\'s length, type and cache lifetime withdrawn, destroyed after', proof: 'const rs = fileReader(r.file, res);' },
-    { file: 'src/routes/channels.js', needle: 'st.pipe(res);', road: 'a channel\'s file or a custom emoji (held by the train\'s one reader, r11123)', cut: 'fileReader: before the head a 404 (gone) or 500 with the file\'s name, length, type and cache lifetime withdrawn, destroyed after', proof: 'const st = fileReader(r.file, res);' },
-    { file: 'src/routes/chat-attachments.js', needle: 'rs.pipe(dec).pipe(res);', road: 'a picture in a conversation\'s record', cut: 'a read error or its decoder\'s destroys (主开发 r9801 (4): every stream of the answer holds its error)', proof: "const dec = base64Decoder(); dec.on('error', () => res.destroy());" },
-    { file: 'src/routes/window-targets.js', needle: 's.pipe(res);', road: 'a window\'s picture (CURED here: it ended clean)', cut: 'a read error after the head destroys; before it, the refusal withdraws the picture\'s own header (X-Window-Shot) — its type is the refusal\'s JSON', proof: "{ res.removeHeader('X-Window-Shot'); fail(res, e); } else res.destroy(); });" },
-    { file: 'src/server/loop-holds.js', needle: 'st.pipe(res); });', road: 'a held loop\'s profile (CURED here: it ended clean)', cut: 'a read error after the head destroys; before it, the refusal withdraws the profile\'s name (its type is the refusal\'s JSON, no length was stated)', proof: "if (named) res.removeHeader('Content-Disposition'); res.status(404).json({ error: 'no such profile' }); } else res.destroy(); });" },
-    { file: 'src/server/plugin-loader.js', needle: '.pipe(res);', road: 'a plugin\'s files (held on the train by its one reader, 主开发 r9801 (4): on the release they had no listener — a folder or a vanished file was an uncaught error, the hub\'s end)', cut: 'fileReader (src/server/file-reply.js): before the head a 404 (gone) or 500 with the body\'s headers withdrawn (r10528 R2), destroyed after', proof: 'fileReader(fp, res).pipe(res);' },
-    { file: 'src/server/published-pages.js', needle: '.pipe(res);', road: 'a published file (held on the train by its one reader, r9801 (4))', cut: 'fileReader: before the head a 404 (gone) or 500 with the file\'s length, type and name withdrawn (r10528 R2, r11079 (d): its length was stated), destroyed after', proof: 'fileReader(fp, res).pipe(res);' },
+    { reads: true, file: 'src/agent-routes.js', needle: 'st.pipe(res);', road: 'an attachment\'s bytes', cut: 'a read error destroys', proof: "st.on('error', () => res.destroy());" },
+    { reads: true, file: 'src/routes/channels.js', needle: 'rs.pipe(res);', road: 'a person\'s avatar picture (held by the train\'s one reader, r11123)', cut: 'fileReader (src/server/file-reply.js): before the head a 404 (gone) or 500 with the picture\'s length, type and cache lifetime withdrawn, destroyed after', proof: 'const rs = fileReader(r.file, res);' },
+    { reads: true, file: 'src/routes/channels.js', needle: 'st.pipe(res);', road: 'a channel\'s file or a custom emoji (held by the train\'s one reader, r11123)', cut: 'fileReader: before the head a 404 (gone) or 500 with the file\'s name, length, type and cache lifetime withdrawn, destroyed after', proof: 'const st = fileReader(r.file, res);' },
+    { reads: true, file: 'src/routes/chat-attachments.js', needle: 'rs.pipe(dec).pipe(res);', road: 'a picture in a conversation\'s record', cut: 'a read error or its decoder\'s destroys (主开发 r9801 (4): every stream of the answer holds its error)', proof: "const dec = base64Decoder(); dec.on('error', () => res.destroy());" },
+    { reads: true, file: 'src/routes/window-targets.js', needle: 's.pipe(res);', road: 'a window\'s picture (CURED here: it ended clean)', cut: 'a read error after the head destroys; before it, the refusal withdraws the picture\'s own header (X-Window-Shot) — its type is the refusal\'s JSON', proof: "{ res.removeHeader('X-Window-Shot'); fail(res, e); } else res.destroy(); });" },
+    { reads: true, file: 'src/server/loop-holds.js', needle: 'st.pipe(res); });', road: 'a held loop\'s profile (CURED here: it ended clean)', cut: 'a read error after the head destroys; before it, the refusal withdraws the profile\'s name (its type is the refusal\'s JSON, no length was stated)', proof: "if (named) res.removeHeader('Content-Disposition'); res.status(404).json({ error: 'no such profile' }); } else res.destroy(); });" },
+    { reads: true, file: 'src/server/plugin-loader.js', needle: '.pipe(res);', road: 'a plugin\'s files (held on the train by its one reader, 主开发 r9801 (4): on the release they had no listener — a folder or a vanished file was an uncaught error, the hub\'s end)', cut: 'fileReader (src/server/file-reply.js): before the head a 404 (gone) or 500 with the body\'s headers withdrawn (r10528 R2), destroyed after', proof: 'fileReader(fp, res).pipe(res);' },
+    { reads: true, file: 'src/server/published-pages.js', needle: '.pipe(res);', road: 'a published file (held on the train by its one reader, r9801 (4))', cut: 'fileReader: before the head a 404 (gone) or 500 with the file\'s length, type and name withdrawn (r10528 R2, r11079 (d): its length was stated), destroyed after', proof: 'fileReader(fp, res).pipe(res);' },
     { file: 'src/server/published-pages.js', needle: 'return res.sendFile(fp);', road: 'a published page (send)', cut: 'the library, as above', proof: 'return res.sendFile(fp);' },
-    { file: 'src/server/mounts-plugins-wiring.js', needle: '.pipe(res);', road: 'a runtime\'s file for a machine (held on the train by its one reader, r9801 (4))', cut: 'fileReader: before the head a 404 (gone) or 500 with the body\'s headers withdrawn (r10528 R2), destroyed after', proof: 'fileReader(dest, res).pipe(res);' },
-    { file: 'src/webdav.js', needle: 'return stream.pipe(res);', road: 'a WebDAV read', cut: 'a read error destroys', proof: "stream.on('error', () => { try { res.destroy(); } catch {} });" },
+    { reads: true, file: 'src/server/mounts-plugins-wiring.js', needle: '.pipe(res);', road: 'a runtime\'s file for a machine (held on the train by its one reader, r9801 (4))', cut: 'fileReader: before the head a 404 (gone) or 500 with the body\'s headers withdrawn (r10528 R2), destroyed after', proof: 'fileReader(dest, res).pipe(res);' },
+    { reads: true, file: 'src/webdav.js', needle: 'return stream.pipe(res);', road: 'a WebDAV read (held by the one reader, its range alone)', cut: 'fileReader: before the head a 404 (gone) or 500 with the body\'s headers withdrawn, destroyed after; a file shorter by now than its stat said: destroyed (the length it promised is not there)', proof: 'const stream = fileReader(target, res, { start, end });' },
     { file: 'src/routes/browser-trace.js', needle: 'res.sendFile(path.resolve(fp));', road: 'a trace\'s frame (send)', cut: 'the library, as above', proof: 'res.sendFile(path.resolve(fp));' },
     { file: 'src/server/frame-host.js', needle: 'res.sendFile(path.relative(f.dir, real)', road: 'a frame host\'s file (send)', cut: 'the library, as above', proof: 'res.sendFile(path.relative(f.dir, real)' },
-    { file: 'src/agentd/agentd.js', needle: 'rs.pipe(res); return;', road: 'the AGENT\'s own file server (not moved by this unit)', cut: 'a read error destroys', proof: "rs.on('error', () => { try { res.destroy(); } catch { } });" },
+    { reads: true, file: 'src/agentd/agentd.js', needle: 'rs.pipe(res); return;', road: 'the AGENT\'s own file server (its end with the reply: 主开发 r15957)', cut: 'a read error destroys', proof: "rs.on('error', () => { try { res.destroy(); } catch { } });" },
     { file: 'src/interface/relay.js', needle: 'a.pipe(res, { end: false });', road: 'NOT a file: an answer relayed from another server', cut: 'out of this census by its kind', proof: 'a.pipe(res, { end: false });' },
     { file: 'src/server/egress-proxy.js', needle: 'ur.pipe(res);', road: 'NOT a file: an upstream answer (the egress proxy)', cut: 'out of this census by its kind', proof: 'ur.pipe(res);' },
     { file: 'src/server/path-mounts.js', needle: 'ur.pipe(res);', road: 'NOT a file: an upstream answer (a path mount)', cut: 'out of this census by its kind', proof: 'ur.pipe(res);' },
@@ -678,6 +679,55 @@ console.log('⑧ L7 — THE CENSUS OF EVERY REPLY END ON THE SIBLING ROADS: each
     const text = e.file === 'src/remote-fs.js' ? rfsText : fs.readFileSync(path.join(REPO, e.file), 'utf8');
     ok(text.includes(e.proof), `  its proof stands in ${e.file}: ${e.proof.slice(0, 90)}`);
   }
+  // THE ONE WHO ASKED LEFT (主开发 r15957): `pipe` only pauses its source, so a file read into a reply is closed with that reply — by the
+  // train's reader, or by its rule beside a reader of the site's own (src/server/file-reply.js fileReader / endsWithReply, on the very
+  // name the site pipes), or in the agent's own bundle by its own lines. A row that reads a file here says so (`reads`), and a site with a
+  // file's reader made on its line or within the eight above it, whose row does not, is named. LIMITS: src/ alone is walked, and a `.pipe(res` alone is seen — a pipeline, a
+  // reader's `data` written by hand or a reply under another name is not
+  const codeOf = (l) => (/^\s*(\/\/|\*|\/\*)/.test(l) ? '' : l.replace(/\s\/\/\s.*$/, ''));
+  const above = (text, line) => text.split('\n').slice(Math.max(0, line - 9), line).map(codeOf).join('\n');
+  const rowOf = (s) => ENDS.find((e) => e.file === s.file && s.text.includes(e.needle));
+  const heard = (s, text) => {
+    const near = above(text, s.line), name = (/(\w+)\.pipe\(/.exec(s.text) || [])[1];
+    if (/\bfileReader\([^()]*\)\.pipe\(/.test(near.split('\n').pop())) return true;
+    if (!name) return false;
+    if (s.file === 'src/agentd/agentd.js') return near.includes(`const left = () => ${name}.destroy();`) && near.includes("res.once('close', left); req.socket.once('close', left);");
+    return new RegExp(`\\b${name} = fileReader\\(|\\bendsWithReply\\(${name}, res\\)`).test(near);
+  };
+  const textAt = (s) => fs.readFileSync(path.join(REPO, s.file), 'utf8'), nameOf = (s) => `${s.file}:${s.line}`;
+  const reading = sites.filter((s) => (rowOf(s) || {}).reads), READER = /\bcreateReadStream\(|\bfileReader\(/;
+  const deaf = reading.filter((s) => !heard(s, textAt(s))).map(nameOf), unsaidWith = (says) => sites.filter((s) => !says(s) && READER.test(above(textAt(s), s.line))).map(nameOf), unsaid = unsaidWith((s) => (rowOf(s) || {}).reads);
+  ok(ENDS.filter((e) => e.reads).every((e) => reading.some((s) => rowOf(s) === e)) && !deaf.length && !unsaid.length, `a file read into a reply is closed with that reply, at every one of its ${reading.length} sites (${[...deaf, ...unsaid.map((x) => `${x}: its row does not say that it reads a file`)].join(', ') || 'none left out'})`);
+  const cutAll = reading.filter((s) => !heard(s, textAt(s).replace(/\bfileReader\(|\bendsWithReply\(|\bres\.once\('close', left\)/g, 'nobodyHears('))).map(nameOf);
+  const another = reading.filter((s) => s.file !== 'src/agentd/agentd.js' && !heard(s, textAt(s).replace(/\bfileReader\([^()]*\)\.pipe\(/g, 'another.pipe(').replace(/\b\w+ = fileReader\(/g, 'another = fileReader(').replace(/\bendsWithReply\(\w+, res\)/g, 'endsWithReply(another, res)'))).map(nameOf);
+  ok(cutAll.length === reading.length && another.length === reading.length - 1, `RED: that rule cut at each site ⇒ each is named (${cutAll.length} of ${reading.length}); given to another name ⇒ each of the hub's (${another.length})`, { cutAll, another });
+  const silent = unsaidWith(() => false);
+  ok(silent.length === reading.length && reading.every((s) => silent.includes(nameOf(s))), `RED: no row saying that it reads a file ⇒ every one of those sites is named, and no other (${silent.length})`, silent);
+  // …and the one reader is closed with its reply by that rule itself, or every site that only names it would stand on nothing
+  const FRP = 'src/server/file-reply.js', frpText = fs.readFileSync(path.join(REPO, FRP), 'utf8'), RULE = '  return endsWithReply(rs, res);\n}';
+  const holds = (t) => { const i = t.indexOf('function fileReader('), j = i < 0 ? -1 : t.indexOf('\n}', i); return j > 0 && t.slice(i, j + 2).endsWith(RULE); };
+  ok(holds(frpText) && !holds(anchored(frpText, RULE, '  return rs;\n}', 'reader-unheld')), `${FRP} fileReader ends with its reply by the rule (endsWithReply); RED: a reader handed back bare is seen`);
+}
+
+console.log('⑨ 主开发 r15957\'s class — THE ONE WHO ASKED LEFT before anything was started for them (their `close` is past and is not said again)');
+{
+  const gone = () => { const r = fakeReply(); r.destroyed = true; return r; };
+  const dial = async (RemoteFs) => {   // …while the machine was being reached: no program is started there
+    const m = standIn(REAL.DeviceManager, [SEND(PIECE), EXIT({ code: 0 })]), rfs = new RemoteFs({ get: (id) => ({ id, name: 'm-gone', transport: 'dial' }), deviceBounded: async () => m.dm, dataPlaneOn: () => false }), res = gone();
+    rfs._dialBounds = BOUNDS;
+    await rfs._devStreamTo('m1', 'cat', ['/home/u/f.bin'], res, { notFoundOnFail: true });
+    return { asked: m.st.asked.length, writes: res.writes };
+  };
+  const ssh = (RemoteFs) => {   // …while its path was being resolved: the program that stands is ended
+    const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), ends: [] }); child.kill = (s) => { child.ends.push(s); };
+    new RemoteFs({ get: (id) => ({ id, name: 'm-gone', transport: 'ssh' }), dataPlaneOn: () => false })._streamChild(child, gone());
+    return { ends: child.ends.join() };
+  };
+  const RED_DIAL = rfsCopy('      if (replyGone(res)) return;   // gone while the machine was being reached: nothing is started for nobody\n', '', 'gone-asked-anyway');
+  const RED_SSH = rfsCopy("if (replyGone(res)) left(); else res.on('close', left);", "res.on('close', left);", 'gone-left-running');
+  const d = await dial(REAL.RemoteFs), dRed = await dial(RED_DIAL), s = ssh(REAL.RemoteFs), sRed = ssh(RED_SSH);
+  ok(d.asked === 0 && d.writes === 0 && dRed.asked === 1, `a paired machine: nothing is asked of it (${d.asked}); RED (the reply not asked, a copy): its program is started (${dRed.asked})`, { d, dRed });
+  ok(s.ends === 'SIGTERM' && sRed.ends === '', `an ssh host: the program is ended (${s.ends}); RED (a copy): it sends a whole file to nobody (${sRed.ends || 'no end'})`, { s, sRed });
 }
 
 const others = strangers.filter((x) => !x.startsWith(STRANGE));

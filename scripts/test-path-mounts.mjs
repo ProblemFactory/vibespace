@@ -82,6 +82,267 @@ const wsDenied = await new Promise((resolve) => {
 });
 ok(verdictOf(/401/.test(wsDenied)), 'PRIVATE mount ws upgrade without a login = 401', wsDenied.slice(0, 40));
 authed = true;
+// 主开发 r15957's class: THE ONE WHO ASKED LEFT, AND THE SERVICE THAT DID — each scene on a door of its own, its red the same scene on a copy.
+//   stream  a page leaves its event stream (every reload does): the service's own connection ends too, also behind a REAL forward's listener,
+//           which takes a plain end for half a conversation; RED: nobody hears the page's line; RED: a plain end, and the forward not told of it
+//   early   a page leaves in the middle of an upload the service has answered already; queued: two requests at once on one connection, the
+//           second waiting its turn; RED: heard at the reply, which was finished, or (Node 22) never told
+//   cut     the service ends in the middle of its answer: the page is cut too; RED: it waits for the rest
+//   whole   a request handed over whole by one who leaves at once still arrives whole; RED: ended at once
+//   away    …and one with NO body, behind a forward that still waits for its machine (a reset ends the forward's socket before anything was read
+//           of it); RED: reset at once
+//   upload  a whole upload whose answer has begun: an orderly end (its last bytes may still be on their way), and the close later, of which a
+//           forward is told by word; RED: reset at once; RED: no close later; RED: the forward not told (behind an end no reset is heard)
+//   late    …and one answered whole after its page left, behind a forward: the service's connection ends with the hub's own; RED: not told
+//   handed  a whole upload that still waits for the link to its machine when its page's connection closes: it arrives whole; RED: that connection
+//           closed at the word; one of which nothing moves any more is closed when its bound is over; RED: no look; one that moves in steps, with looks
+//           between that see nothing, arrives whole; RED: given up at such a look. The word names the listener, and is over once said of a closed one
+//   paced   …the same over a link that PAUSES its writer (src/slow-reader.js): the listener reads no faster than the link takes, so the end of the
+//           upload stands in the hub's own connection when its page leaves, for longer than the wait: it arrives whole; RED: that connection
+//           reset by the clock, the end is lost. (What has reached the listener's side the machine hands on behind a reset too: an upload that fits
+//           there loses nothing, so this one is larger than any.) One whose link stands still for good is closed when its bound is over; RED: no look
+//   pours   a service that takes an upload only behind its own answer, the page gone: the answer is read away, the upload arrives whole, and the hub's own
+//           connection ends with the forward's; RED: the answer left unread
+//   rest    a service that answers in the middle of an upload and is gone: the rest is read away, and the page's next request on that connection
+//           is answered; RED: left unread, it never is
+//   sock    a WebSocket whose page is gone, or has said its end and no more, or whose line broke, behind a forward: its last words arrive, then it
+//           ends; RED: the release's lines
+//   console another protocol's caller that ends its writing side and reads on is served to its end, asked by its own method; RED: taken for a WebSocket's
+//   polite  a service that says a last word and its own end to a WebSocket's: the hub's connection to it closes then; RED: it stands till the close
+//   press   behind the hub's compressor: an event stream's piece comes at once, and what came of an answer that ended or broke is shown; RED: each line taken out
+//   json    a JSON body through the hub's body rule (server.js OWN_BODY_RE) reaches the service, a DELETE's too; RED: the rule without /svc/; its length dropped
+{
+  const PM = 'src/server/path-mounts.js', text = fs.readFileSync(path.join(REPO, 'src/server/path-mounts.js'), 'utf8'), WAIT = 5000, LOOK = 300, LONG = 1000;   // LOOK: how long a red is looked at; LONG: one whose green twin closes by its looks, 300 ms late
+  const MUT = mutantCopies('path-mounts-left', REPO), copy = (from, to, tag, ...more) => MUT.load(PM, more.reduce((t, [a, b]) => anchored(t, a, b, tag), anchored(text, from, to, tag)), tag);
+  const HEARD = "req.socket.once('close', left); up.once('close', () => req.socket.removeListener('close', left));";
+  const CUT = "ur.on('close', () => { if (!ur.complete) endBroken(res); });";
+  const TELL = ["sock.once('close', () => { if (port) getPortForwards()?.callerClosed?.(id, to, port); });", ''], WS_END = "if (/\\bwebsocket\\b/i.test(String(req.headers.upgrade || ''))) socket.once('end', left);";
+  const TAKES = "const takes = (sock, t) => !!(sock && sock.localPort) && getPortForwards()?.callerClosed?.(t.rec?.id, t.localPort, sock.localPort, { stands: true }) === true;", LATER = 'later(() => { if (!takes(up.socket, t)) cut(); }, leftMs, up);', AWAY = 'if (answered) { answered.unpipe(res); answered.resume(); }';
+  const mods = {
+    now: require(path.join(REPO, PM)),
+    untold: copy(HEARD, '', 'untold'), plain: copy('const cut = () => { if (up.socket) up.socket.resetAndDestroy(); else up.destroy(); };', 'const cut = () => up.destroy();', 'plain', TELL), unsaid: copy(...TELL, 'unsaid', [TAKES, 'const takes = () => false;']), byClock: copy(LATER, 'later(cut, leftMs, up);', 'by-the-clock'), unheard: copy(AWAY, '', 'answer-unread'),
+    byReply: copy(HEARD, "res.once('close', () => { if (!res.writableFinished) left(); });", 'by-reply'),
+    uncut: copy(CUT, '', 'uncut'), lost: copy(CUT, "ur.on('close', () => { if (!ur.complete) res.destroy(); });", 'cut-unflushed'),
+    atOnce: copy('if (!whole || (came && !body)) return cut();', 'return cut();', 'at-once'),
+    bodiless: copy('(came && !body)', '!body', 'reset-unread'), drops: copy('(came && !body)', 'came', 'reset-upload'), noLater: copy(LATER, '', 'no-later'),
+    sockWas: copy(WS_END, '', 'socket-was', ["socket.on('close', left);", "socket.on('close', () => { try { up.destroy(); } catch { } });"], TELL), anyEnd: copy(WS_END, "socket.once('end', left);", 'any-end', ['`${req.method} ${p.rest} HTTP/1.1`', '`GET ${p.rest} HTTP/1.1`']), unread: copy("socket.once('close', () => setImmediate(() => up.resume()));", '', 'socket-unread'),
+    noLength: copy("headers['x-forwarded-prefix'] = `/svc/${p.name}`;", "delete headers['content-length']; headers['x-forwarded-prefix'] = `/svc/${p.name}`;", 'no-length'), breaks: copy('{ came.unpipe(res); endBroken(res); } };', 'res.destroy(); };', 'breaks'), kept: copy('up.on(\'close\', () => { req.unpipe(up); req.resume(); });', '', 'kept'),
+    pressed: copy("h['cache-control'] = [h['cache-control'], 'no-transform'].filter(Boolean).join(', ');", ';', 'pressed'),
+  };
+  const turns = (n, fn) => setImmediate(() => (n > 1 ? turns(n - 1, fn) : fn()));   // this process holds both ends: by then the hub has read what was written
+  const until = async (fn, ms = WAIT) => { const end = Date.now() + ms; for (;;) { if (fn()) return true; if (Date.now() > end) return false; await sleep(5); } };
+  // the service: the requests whose connection stands (by their key), the bodies it took whole, the answers it holds back
+  const held = new Set(), took = new Map(), holds = new Map(), how = new Map(), ends = [];   // how = the way its line ended («end», or an error's code)
+  const listening = (srv) => new Promise((r) => { ends.push(srv); srv.listen(0, '127.0.0.1', () => r(srv.address().port)); });
+  const stands = (req, sock) => { const u = new URL(req.url, 'http://service'), k = u.searchParams.get('k'), says = (w) => { if (!how.has(k)) how.set(k, w); }; held.add(k); sock.once('close', () => held.delete(k)); sock.once('end', () => says('end')); sock.on('error', (e) => says(e.code)); return { u, k }; };
+  const service = () => { const srv = http.createServer((req, res) => {
+    const { u, k } = stands(req, req.socket);
+    if (u.pathname === '/events') { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: one\n\n'); return; }   // never ended by the service
+    if (u.pathname === '/early') { res.writeHead(413, { 'content-length': 2 }); res.end('no'); return; }   // answered whole, its upload still coming
+    if (u.pathname === '/cut') { res.writeHead(200, { 'content-type': 'text/plain', 'content-length': 4000 }); res.write('0123456789', () => req.socket.end()); return; }
+    if (u.pathname === '/torn') { res.writeHead(200, { 'content-type': 'text/plain', 'content-length': 4000 }); res.write('0123456789', () => turns(5, () => req.socket.resetAndDestroy())); return; }
+    if (u.pathname === '/quits') { res.writeHead(200, { 'content-length': 2 }); res.end('no', () => turns(5, () => req.socket.resetAndDestroy())); return; }   // answered whole in the middle of an upload, and gone
+    if (u.pathname === '/pours') { let n = 0; res.writeHead(200, { 'content-type': 'text/plain' }); res.write('pours'); res.write(MUCH, (e) => { if (e) return; req.on('data', (b) => { n += b.length; }); req.on('end', () => took.set(k, n)); }); return; }   // takes its upload behind its own answer, which it never ends
+    if (u.pathname === '/hold') { holds.set(k, res); return; }
+    let n = 0; req.on('data', (b) => { n += b.length; }); req.on('end', () => { took.set(k, n); res.end('taken'); });
+  }).on('upgrade', (req, sock) => { const { k } = stands(req, sock); let said = ''; sock.on('data', (b) => { said += b; took.set(k, said); }); sock.once('end', () => sock.end()); sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'); }); srv.keepAliveTimeout = 0; return listening(srv); };   // 0: no connection of it ends by its own clock
+  const [sPort, alone] = await Promise.all([service(), service()]);
+  // a forward to a service of another machine, the manager's own listener; the link to that machine stands in as a connection of its own
+  const { PortForwardManager } = require(REPO + '/src/port-forward.js');
+  const overLink = (p) => new Promise((done, no) => { const c = net.connect(p, '127.0.0.1'), h = { onData: null, onClose: null, write: (b) => c.write(b), goesOn: () => c.resume(), close: () => c.destroy(), last: () => c.destroySoon() }; c.on('data', (b) => { if (h.onData?.(b) === false && h.drained) c.pause(); }); c.on('close', () => h.onClose?.()); c.once('error', no); c.once('connect', () => done(h)); });
+  /** a link with a queue of its own, as the agent's: what is written waits there. `moves` = one piece of it goes out each time it is looked at (`every`: each so many times) */
+  const queueLink = (link) => async (p) => { const h = await overLink(p), out = h.write, q = []; link.took = 0; link.closed = false; h.write = (b) => { if (link.head === undefined && b.includes('\r\n\r\n')) link.head = link.took + b.indexOf('\r\n\r\n') + 4; q.push(b); link.took += b.length; return false; }; let asked = 0; h.untaken = () => { const n = q.reduce((a, b) => a + b.length, 0); if (link.moves && q.length && ++asked % (link.every || 1) === 0) out(q.shift()); return n; }; const shut = h.close; h.close = () => { link.closed = true; if (link.moves && !q.length) h.last(); else shut(); }; return h; };
+  /** …and one that pauses its writer as the agent's does (`drained`, `onWritable`): 16 KB (or `room`) go out each 10 ms, its writer goes on once all is out, and what still waits falls with its close. `owes` = the service has not taken what is out */
+  const pacedLink = (link) => async (p) => {
+    const h = await overLink(p), out = h.write, q = [], waits = () => q.reduce((a, b) => a + b.length, 0), shut = h.close; let full = false; link.took = 0; link.closed = false;
+    const t = setInterval(() => { if (link.stops) return; let room = link.room || 16384; while (q.length && room > 0) { const b = q.shift(); out(b.subarray(0, room)); if (b.length > room) q.unshift(b.subarray(room)); room -= b.length; } if (full && !q.length) { full = false; h.onWritable?.(); } }, 10);
+    h.write = (b) => { if (link.head === undefined && b.includes('\r\n\r\n')) link.head = link.took + b.indexOf('\r\n\r\n') + 4; q.push(b); link.took += b.length; full = waits() >= (link.room || 1); return !full; };
+    h.drained = () => h.goesOn(); h.untaken = () => waits() + (link.owes?.() ? 1 : 0); h.close = () => { clearInterval(t); link.closed = true; if (waits()) shut(); else h.last(); }; return h;
+  };
+  const fdir = path.join(MUT.dir, 'forwards'), gates = []; let slow = false;   // gates: the connections that wait for the machine «slow»
+  const pf = new PortForwardManager({ dataDir: fdir, hosts: { deviceBounded: async (id) => { if (slow && id === 'slow') await new Promise((r) => gates.push(r)); return { tcpForward: (p) => overLink(p) }; } }, log: () => { }, leftMs: 60 });
+  fs.mkdirSync(fdir, { recursive: true });
+  const rec = { id: 'pf-left', hostId: 'another', remotePort: sPort }; pf._state.forwards.push(rec);
+  const recSlow = { id: 'pf-slow', hostId: 'slow', remotePort: sPort }; pf._state.forwards.push(recSlow);
+  const fPort = (await pf._start(rec)).localPort, slowPort = (await pf._start(recSlow)).localPort; slow = true;
+  const PF = 'src/port-forward.js', pfText = fs.readFileSync(path.join(REPO, PF), 'utf8'), managers = [pf], heldPorts = new Map();
+  /** a forward of one copy of the manager over a link that queues; `stillMs` = how long nothing of it may move */
+  const heldBy = async (key, mod, how, linkOf = queueLink, { stillMs = 60000, leftMs = 60 } = {}) => {
+    const link = { ...how }, dir = path.join(MUT.dir, 'forwards-' + key), id = 'pf-' + key; fs.mkdirSync(dir, { recursive: true });
+    const m = new mod.PortForwardManager({ dataDir: dir, hosts: { deviceBounded: async () => ({ tcpForward: linkOf(link) }) }, log: () => { }, leftMs, stillMs }), r = { id, hostId: 'another', remotePort: sPort };
+    m._state.forwards.push(r); managers.push(m); link.id = id; link.pf = m; link.port = (await m._start(r)).localPort; heldPorts.set(link.port, link); return link;
+  };
+  /** the door of one copy on a server of its own: `gone` = how many of its pages' lines have closed */
+  const door = async (key, to, { leftMs, before = [] } = {}) => {
+    const far = heldPorts.get(to), id = far ? far.id : to === fPort ? rec.id : to === slowPort ? recSlow.id : 'here';
+    const pmx = mods[key].create({ leftMs, getPortForwards: () => ({ pathMountTarget: () => ({ localPort: to, rec: { id, pathMount: 'svc', localPort: to } }), callerClosed: (...a) => (far ? far.pf : pf).callerClosed(...a) }), requestAuthed: () => true });
+    const a = express(), at = { gone: 0 }; for (const f of before) a.use(f); a.use('/svc', pmx.handler);
+    const srv2 = http.createServer(a); srv2.on('upgrade', (req, s, head) => pmx.handleUpgrade(req, s, head)); srv2.on('connection', (c) => c.once('close', () => { at.gone++; }));
+    at.port = await listening(srv2); return at;
+  };
+  const page = (at, words) => { const c = { got: '', closed: false, sock: net.connect(at.port, '127.0.0.1') }; c.sock.on('error', () => { }); c.sock.on('data', (d) => { c.got += d; }); c.sock.on('close', () => { c.closed = true; }); c.sock.write(words); return c; };
+  const ask = (m, p, body = '', length = body.length) => `${m} /svc/svc${p} HTTP/1.1\r\nHost: t\r\n${m === 'POST' || body ? `Content-Length: ${length}\r\n` : ''}\r\n${body}`;
+  let seq = 0; const key = () => 'k' + (++seq), stay = (mod) => (mod === 'now' ? WAIT : LOOK);
+  const MUCH = Buffer.alloc(40000000, 'x');   // more than the buffers of the machine on its way, some MB at each connection, to one that does not read
+  const ours = (port) => Object.entries(http.globalAgent.sockets).some(([to, those]) => to.startsWith(`127.0.0.1:${port}:`) && those.length > 0);   // the mount's own connections to that listener
+  const SCENES = {
+    stream: async (mod, to = sPort) => { const k = key(), c = page(await door(mod, to), ask('GET', `/events?k=${k}`)); const got = await until(() => c.got.includes('data: one')), stood = held.has(k); c.sock.destroy(); return { got, stood, ended: await until(() => !held.has(k), stay(mod)) }; },
+    early: async (mod) => { const k = key(), c = page(await door(mod, sPort), ask('POST', `/early?k=${k}`, 'ten bytes.', 1000)); const got = await until(() => c.got.includes('413') && c.got.endsWith('no')), stood = held.has(k); c.sock.destroy(); return { got, stood, ended: await until(() => !held.has(k), stay(mod)) }; },
+    queued: async (mod) => { const k = key(), k2 = key(), c = page(await door(mod, sPort), ask('GET', `/events?k=${k}`) + ask('GET', `/events?k=${k2}`)); const got = await until(() => held.has(k) && held.has(k2)), stood = await until(() => c.got.includes('data: one')); c.sock.destroy(); return { got, stood, first: await until(() => !held.has(k)), ended: await until(() => !held.has(k2), stay(mod)) }; },
+    cut: async (mod) => { const c = page(await door(mod, sPort), ask('GET', `/cut?k=${key()}`)); const got = await until(() => c.got.endsWith('0123456789')); const r = { got, ended: await until(() => c.closed, stay(mod)) }; c.sock.destroy(); return r; },
+    // one connection to that service at a time, and it is taken: the upload stands whole at the door, not yet handed on, when its page leaves
+    whole: async (mod) => {
+      const k = key(), k2 = key(), k3 = key(), at = await door(mod, alone);
+      const first = page(at, ask('GET', `/hold?k=${k}`)); await until(() => holds.has(k));
+      const c = page(at, ask('POST', `/take?k=${k2}`, 'whole')); await until(() => c.sock.bytesWritten > 0 && c.sock.writableLength === 0); c.sock.end(); const left = await until(() => at.gone === 1);
+      const last = page(at, ask('GET', `/take?k=${k3}`)); holds.get(k).end('x');
+      const after = await until(() => last.got.includes('taken'));   // asked after it on that one connection: by now the service has it, or never will
+      const r = { left, after, took: took.get(k2) }; first.sock.destroy(); last.sock.destroy(); return r;
+    },
+    away: async (mod) => {
+      const k = key(), at = await door(mod, slowPort), c = page(at, ask('DELETE', `/take?k=${k}`)), waits = await until(() => gates.length === 1);
+      c.sock.destroy(); const left = await until(() => at.gone === 1); await sleep(20); gates.pop()?.();
+      return { waits, left, came: await until(() => took.has(k), stay(mod)), ended: await until(() => !held.has(k), stay(mod)) };
+    },
+    upload: async (mod, to = sPort, leftMs = undefined) => { const k = key(), c = page(await door(mod, to, { leftMs }), ask('POST', `/events?k=${k}`, 'ten bytes.')); const got = await until(() => c.got.includes('data: one')); c.sock.destroy(); return { got, ended: await until(() => !held.has(k), stay(mod)), how: how.get(k) || null }; },
+    handed: async (link, n = link.every ? 130000 : 400000) => {
+      const k = key(), c = page(await door('now', link.port, { leftMs: 50 }), ask('POST', `/take?k=${k}`, 'x'.repeat(n))), all = await until(() => link.took - link.head === n);
+      c.sock.destroy(); const closed = await until(() => link.closed, link.stands ? LONG : WAIT); return { all, closed, came: await until(() => took.get(k) === n, link.moves && !link.red ? WAIT : 50) };
+    },
+    paced: async (mod, link, ms = 4 * WAIT, n = 600000) => {   // the link stands still from the moment the hub has read all of it, and its page leaves (one with `room`: till long past the wait). behind = what the listener had not read by then
+      let asked = null; const k = key(), at = await door(mod, link.port, { leftMs: 60, before: [(req, res, next) => { asked = req; req.once('end', () => { link.stops = true; }); next(); }] }), c = page(at, ask('POST', `/take?k=${k}`, '', n)); c.sock.write(MUCH.subarray(0, n));
+      const all = await until(() => asked && asked.readableEnded, 4 * WAIT), behind = n - (link.took - link.head); c.sock.destroy();
+      const mine = until(() => !ours(link.port), ms).then((own) => ({ own, short: n - (link.took - link.head) }));   // short = what the listener still had not read as the hub's own connection to it went
+      if (link.room) { await until(() => at.gone === 1); await until(() => !ours(link.port), LOOK); link.stops = false; }
+      const closed = await until(() => link.closed, ms), ended = closed && await until(() => !held.has(k)); return { all, behind, closed, ended, ...(await mine), came: took.get(k) === n, went: link.took - link.head };
+    },
+    pours: async (mod, link, ms = WAIT, n = 300000) => {   // its page reads no more behind the first word: the rest of the answer stands on its way, and the service takes the upload only behind it
+      let asked = null; const k = key(); link.owes = () => took.get(k) !== n; const c = page(await door(mod, link.port, { leftMs: 60, before: [(req, res, next) => { asked = req; next(); }] }), ask('POST', `/pours?k=${k}`, 'x'.repeat(n)));
+      c.sock.once('data', () => c.sock.pause()); const got = await until(() => c.got.includes('pours') && asked.readableEnded); c.sock.destroy();
+      const ended = await until(() => !held.has(k), 4 * WAIT); return { got, came: took.get(k) === n, ended, own: await until(() => !ours(link.port), ms) };
+    },
+    rest: async (mod) => {
+      const k = key(), n = 600000, c = page(await door(mod, sPort), ask('POST', `/quits?k=${k}`, 'part', n)), got = await until(() => c.got.endsWith('no') && !held.has(k));
+      c.sock.write('x'.repeat(n - 4) + ask('GET', `/take?k=${key()}`)); const next = await until(() => c.got.includes('taken'), stay(mod)); c.sock.destroy(); return { got, next };
+    },
+    late: async (mod) => {
+      const k = key(), at = await door(mod, fPort), c = page(at, ask('POST', `/hold?k=${k}`, 'ten bytes.')), got = await until(() => holds.has(k));
+      c.sock.destroy(); const left = await until(() => at.gone === 1); await sleep(20); holds.get(k)?.end('x');
+      return { got, left, ended: await until(() => !held.has(k), stay(mod)) };
+    },
+    sock: async (mod, to, leaves) => {
+      const k = key(), c = page(await door(mod, to, { leftMs: 200 }), `GET /svc/svc/ws?k=${k} HTTP/1.1\r\nHost: t\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`); const got = await until(() => c.got.includes('101 '));
+      c.sock.write('its last words'); if (leaves === 'end') c.sock.end(); else if (leaves === 'breaks') { await until(() => took.get(k) === 'its last words'); c.sock.resetAndDestroy(); } else c.sock.destroySoon();
+      const r = { got, words: await until(() => took.get(k) === 'its last words'), ended: await until(() => !held.has(k), stay(mod)) }; c.sock.destroy(); return r;
+    },
+    // its caller says its end; the rest comes three times as long after it as a WebSocket's connection would be kept
+    console: async (mod) => {
+      let asked = ''; const to = await listening(net.createServer({ allowHalfOpen: true }, (s) => { s.on('error', () => { }); s.once('data', (d) => { asked = String(d).split(' ')[0]; s.write('HTTP/1.1 101 UPGRADED\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n'); }); s.once('end', () => setTimeout(() => s.end('the rest'), 300)); }));
+      const c = page(await door(mod, to, { leftMs: 100 }), 'POST /svc/svc/attach HTTP/1.1\r\nHost: t\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n'), got = await until(() => c.got.includes('101 '));
+      c.sock.end(); await until(() => c.closed); return { got, asked, rest: c.got.endsWith('the rest') };
+    },
+    // a service that answers the end with a last word and its own end: the hub's own connection to it is closed, not kept for the reset
+    polite: async (mod, breaks = false) => {
+      const to = await listening(net.createServer({ allowHalfOpen: true }, (s) => { s.on('error', () => { }); s.once('data', () => s.write('HTTP/1.1 101 Switching Protocols\r\n\r\n')); s.once('end', () => s.end('its last word')); })), at = await door(mod, to), conn = net.connect, mine = [];
+      net.connect = (...a) => { const s = conn.apply(net, a); if (a[0] === to) mine.push(s); return s; };
+      const c = page(at, 'GET /svc/svc/ws HTTP/1.1\r\nHost: t\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n'), got = await until(() => c.got.includes('101 ')); net.connect = conn;
+      // a line that broke closes the hub's socket at once, before that last word: it is left on the hub's own connection. A page that ends is a half-closed socket still, and the word goes through it
+      if (breaks) c.sock.resetAndDestroy(); else c.sock.destroy(); const left = await until(() => at.gone === 1);
+      return { got, left, one: mine.length, closed: await until(() => mine.every((s) => s.destroyed), stay(mod)) };
+    },
+    // asked as a browser asks: a pressed answer, unpacked as far as it came
+    press: async (mod, p) => {
+      const at = await door(mod, sPort, { before: [require(path.join(REPO, 'node_modules/compression'))()] }), r = { text: '', head: false, pressed: null, closed: false, whole: null }, parts = [], zlib = require('node:zlib');
+      const req = http.get({ host: '127.0.0.1', port: at.port, path: `/svc/svc${p}?k=${key()}`, headers: { 'accept-encoding': 'gzip' }, agent: false }, (res) => { r.head = true; r.pressed = res.headers['content-encoding'] || null; res.on('data', (b) => { parts.push(b); r.text = r.pressed ? zlib.gunzipSync(Buffer.concat(parts), { finishFlush: zlib.constants.Z_SYNC_FLUSH }).toString() : Buffer.concat(parts).toString(); }); res.on('error', () => { }); res.on('close', () => { r.closed = true; r.whole = res.complete; }); });
+      req.on('error', () => { r.closed = true; });
+      if (p !== '/events') await until(() => r.closed); else { await until(() => r.head); await until(() => r.text.includes('data: one'), stay(mod)); }
+      req.destroy(); return r;
+    },
+    json: async (rule, m = 'POST', mod = 'now') => { const k = key(), json = express.json({ limit: '50mb' }), text = '{"a":1}', at = await door(mod, sPort, { before: [(req, res, next) => (rule.test(req.path) ? next() : json(req, res, next))] }); const c = page(at, ask(m, `/take?k=${k}`, text).replace('Host: t', 'Host: t\r\nContent-Type: application/json')); await until(() => took.has(k), rule === OWN ? WAIT : LOOK); c.sock.destroy(); return took.get(k) ?? null; },
+  };
+  const pfNow = require(path.join(REPO, PF)), pfCopy = (from, to, tag) => MUT.load(PF, anchored(pfText, from, to, tag), tag);
+  const OWN = (() => { const m = /OWN_BODY_RE = \/(\^.*?)\/;/.exec(fs.readFileSync(path.join(REPO, 'server.js'), 'utf8')); return new RegExp(m ? m[1] : '$^'); })();
+  const S = async (name, ...a) => SCENES[name](...a);
+  const most = http.globalAgent.maxSockets;
+  try {
+    const [st, stFar, stRed, stFarRed, ea, eaRed, qu, quRed, cu, cuRed] = await Promise.all([S('stream', 'now'), S('stream', 'now', fPort), S('stream', 'untold'), S('stream', 'plain', fPort), S('early', 'now'), S('early', 'byReply'), S('queued', 'now'), S('queued', 'byReply'), S('cut', 'now'), S('cut', 'uncut')]);
+    ok(st.got && st.stood && st.ended, 'a page that leaves its event stream: the service\'s own connection ends too', JSON.stringify(st));
+    ok(stRed.got && stRed.stood && !stRed.ended, 'RED (the page\'s line not heard, a copy): the service holds the stream of a page that is gone', JSON.stringify(stRed));
+    ok(stFar.got && stFar.stood && stFar.ended, 'the same behind a forward: a service on another machine is told', JSON.stringify(stFar));
+    ok(stFarRed.got && stFarRed.stood && !stFarRed.ended, 'RED (a plain end, a copy): the forward\'s listener takes it for half a conversation, and the service holds on', JSON.stringify(stFarRed));
+    ok(ea.got && ea.stood && ea.ended, 'a page that leaves in the middle of an upload the service has answered: its connection ends', JSON.stringify(ea));
+    ok(eaRed.got && eaRed.stood && !eaRed.ended, 'RED (heard at the reply, a copy): the reply was finished, and nothing ends it', JSON.stringify(eaRed));
+    ok(qu.got && qu.stood && qu.first && qu.ended, 'two requests at once on one connection that ends: the one waiting its turn ends at the service too', JSON.stringify(qu));
+    const major = Number(process.versions.node.split('.')[0]);
+    if (major <= 22) ok(quRed.got && quRed.first && !quRed.ended, `RED (heard at the reply, a copy; Node ${major}): the one waiting its turn is never told`, JSON.stringify(quRed));
+    else console.log(`  - heard at the reply, a copy, on Node ${major}: the waiting one ${quRed.ended ? 'ends too' : 'stands'} (Node 22 leaves it; not judged here)`);
+    ok(cu.got && cu.ended, 'a service that ends in the middle of its answer: the page is cut there too', JSON.stringify(cu));
+    ok(cuRed.got && !cuRed.ended, 'RED (the release\'s way, a copy): the page waits for the rest', JSON.stringify(cuRed));
+    const aw = await S('away', 'now'), awRed = await S('away', 'bodiless');
+    ok(aw.waits && aw.left && aw.came && aw.ended, 'a request with no body whose page leaves while the forward still waits for its machine: it arrives, and ends at its answer', JSON.stringify(aw));
+    ok(awRed.waits && awRed.left && !awRed.came, 'RED (reset at once, a copy): it never reaches the service', JSON.stringify(awRed));
+    const [torn, tornRed, la, laRed, co, coRed, upFarUnsaid, wsBroke, wsBrokeRed] = await Promise.all([S('press', 'now', '/torn'), S('press', 'breaks', '/torn'), S('late', 'now'), S('late', 'unsaid'), S('console', 'now'), S('console', 'anyEnd'), S('upload', 'unsaid', fPort, 50), S('sock', 'now', fPort, 'breaks'), S('sock', 'sockWas', fPort, 'breaks')]);
+    const [up, upRed, upFar, upFarRed, wsEnd, wsGone, wsHere, wsEndRed, wsGoneRed, sse, sseRed, half, halfRed] = await Promise.all([S('upload', 'now'), S('upload', 'drops'), S('upload', 'now', fPort, 200), S('upload', 'noLater', fPort, 200), S('sock', 'now', fPort, 'end'), S('sock', 'now', fPort, 'gone'), S('sock', 'now', sPort, 'gone'), S('sock', 'sockWas', fPort, 'end'), S('sock', 'sockWas', fPort, 'gone'), S('press', 'now', '/events'), S('press', 'pressed', '/events'), S('press', 'now', '/cut'), S('press', 'lost', '/cut')]);
+    ok(up.got && up.ended && up.how === 'end', 'a whole upload whose answer has begun, its page gone: the service meets an orderly end', JSON.stringify(up));
+    ok(upRed.got && upRed.how === 'ECONNRESET', 'RED (reset at once, a copy): the service meets a reset, which may overtake the upload\'s last bytes', JSON.stringify(upRed));
+    ok(upFar.got && upFar.ended, 'the same behind a forward: it ends when the hub\'s own connection is closed later', JSON.stringify(upFar));
+    ok(upFarRed.got && !upFarRed.ended, 'RED (no close later, a copy): the service on another machine holds on', JSON.stringify(upFarRed));
+    ok(upFarUnsaid.got && !upFarUnsaid.ended, 'RED (closed later by a reset, the forward not told, a copy): behind an end it has read the forward hears no reset, and the service holds on', JSON.stringify(upFarUnsaid));
+    ok(la.got && la.left && la.ended, 'an upload answered whole after its page left, behind a forward: the service\'s connection ends with the hub\'s own', JSON.stringify(la));
+    ok(laRed.got && laRed.left && !laRed.ended, 'RED (the forward not told, a copy): it stands, though the hub has closed its own', JSON.stringify(laRed));
+    ok([wsEnd, wsGone, wsHere, wsBroke].every((x) => x.got && x.words && x.ended), 'a WebSocket whose page is gone, says its end and no more, or whose line broke: its last words arrive and the service\'s own connection ends (behind a forward three times, and on this machine)', JSON.stringify([wsEnd, wsGone, wsHere, wsBroke]));
+    ok([wsEndRed, wsGoneRed, wsBrokeRed].every((x) => x.got && x.words && !x.ended), 'RED (the release\'s lines, a copy): behind a forward the service holds the socket of a page that is gone', JSON.stringify([wsEndRed, wsGoneRed, wsBrokeRed]));
+    ok(co.got && co.rest && co.asked === 'POST' && coRed.got && !coRed.rest && coRed.asked === 'GET', 'another protocol\'s caller that ends its writing side and reads on has the rest, and the service was asked by its own method (RED: taken for a WebSocket\'s page, a copy, it is cut; asked by GET)', JSON.stringify({ co, coRed }));
+    const ENDS = 'if (whole() || still >= this._stillMs) sock.destroy();', noLook = pfCopy(ENDS, '', 'no-look'), few = { stillMs: 180 };
+    const links = await Promise.all([['moves', pfNow, { moves: true }], ['stuck', pfNow, {}, queueLink, few], ['cuts', pfCopy('seen = taken(); sock.once(\'end\', atOnce); atOnce();', 'sock.destroy(); return;', 'at-the-word'), { moves: true, red: true }], ['blind', noLook, { red: true, stands: true }, queueLink, few],
+      ['steps', pfNow, { moves: true, every: 7 }, queueLink, { leftMs: 20 }], ['one-look', pfCopy('still >= this._stillMs', 'still >= this._leftMs', 'one-look'), { moves: true, every: 7, red: true }, queueLink, { leftMs: 20 }]].map((a) => heldBy(...a)));
+    const handed = Promise.all(links.map((l) => S('handed', l))), many = { room: 524288 };   // many: 512 KB each 10 ms, a quarter of what the hub hands on in one turn, so the buffers before the listener are full
+    const [pLink, pRed, pStill, pBlind, pours, unheard] = await Promise.all([['paced', pfNow, many], ['by-clock', pfNow, many], ['still', pfNow, {}, few], ['still-blind', noLook, {}, few], ['pours', pfNow, {}], ['pours-unheard', pfNow, {}, few]].map(([k, m, how, o]) => heldBy(k, m, how, pacedLink, o)));
+    const paced = Promise.all([S('paced', 'now', pLink, 4 * WAIT, MUCH.length), S('paced', 'byClock', pRed, 4 * WAIT, MUCH.length), S('paced', 'now', pStill), S('paced', 'now', pBlind, LONG), S('pours', 'now', pours), S('pours', 'unheard', unheard, LONG)]);
+    const [ha, stuck, haRed, stuckRed, steps, stepsRed] = await handed;
+    ok(ha.all && ha.came && ha.closed, 'a whole upload that still waits for the link when its page\'s connection closes: it arrives whole, piece by piece, and the forward\'s connection is closed behind it', JSON.stringify(ha));
+    ok(haRed.all && haRed.closed && !haRed.came, 'RED (closed at the word, a copy): what waited is dropped, and the service never has it', JSON.stringify(haRed));
+    ok(stuck.all && stuck.closed && !stuck.came, '…and one of which nothing moves any more is closed when its bound is over, never held for good', JSON.stringify(stuck));
+    ok(stuckRed.all && !stuckRed.closed, 'RED (no look, a copy): it stands', JSON.stringify(stuckRed));
+    ok(steps.all && steps.came && steps.closed, 'a slow reader is seen to move only in steps, with looks between that see nothing: the upload arrives whole', JSON.stringify(steps));
+    ok(stepsRed.all && stepsRed.closed && !stepsRed.came, 'RED (given up at the first look that sees nothing move, a copy): the service has a part of it', JSON.stringify(stepsRed));
+    const [pa, paRed, sl, slRed, po2, po2Red] = await paced;
+    ok(pa.all && pa.behind > 150000 && pa.came && pa.closed && pa.ended && pa.own && pa.short === 0, 'a whole upload whose end still stands in the hub\'s own connection, its link being slow: it arrives whole, long past the wait, and both connections are closed behind it', JSON.stringify(pa));
+    ok(paRed.all && paRed.behind > 150000 && paRed.closed && paRed.ended && paRed.short > 0 && !paRed.came, 'RED (reset by the clock, a copy): what stood on the hub\'s side of it is dropped, and the service never has all of it', JSON.stringify(paRed));
+    ok(sl.all && sl.behind > 150000 && sl.closed && sl.own && !sl.came, '…and one whose link stands still from then on is closed when its bound is over, on both sides, never held for good', JSON.stringify(sl));
+    ok(slRed.all && !slRed.closed && !slRed.own, 'RED (no look, a copy): both stand', JSON.stringify(slRed));
+    ok(po2.got && po2.came && po2.ended && po2.own, 'a service that answers before it takes the upload, its page gone: the answer is read away, the upload arrives whole, its connection ends, and the hub\'s own with it', JSON.stringify(po2));
+    ok(po2Red.got && !po2Red.came && po2Red.ended && !po2Red.own, 'RED (the answer left unread, a copy): it never takes the upload, and the hub\'s own connection hears no end', JSON.stringify(po2Red));
+    const named = []; { const c = net.connect(fPort, '127.0.0.1'); c.on('error', () => { }); const mine = () => [...pf._live.get(rec.id).sockets].find((s) => s._vsCaller === c.localPort); await until(() => c.localPort && mine()); const s = mine(), was = s._vsGone; s._vsGone = () => named.push(1); pf.callerClosed(rec.id, slowPort, c.localPort); named.push(0); pf.callerClosed(rec.id, fPort, c.localPort); named.push(pf.callerClosed(rec.id, fPort, c.localPort)); s._vsGone = was; c.destroy(); }
+    ok(JSON.stringify(named) === '[0,1,false]', 'the word names the listener: one said of another port (a forward opened anew under the same id) closes nothing; and once said of a closed one it is over: its port may be the next caller\'s', JSON.stringify(named));
+    const [rest, restRed] = await Promise.all([S('rest', 'now'), S('rest', 'kept')]);
+    ok(rest.got && rest.next, 'a service that answers in the middle of an upload and is gone: the page\'s next request on that connection is answered', JSON.stringify(rest));
+    ok(restRed.got && !restRed.next, 'RED (the rest left unread, a copy): it never is', JSON.stringify(restRed));
+    const po = await S('polite', 'now'), poBroke = await S('polite', 'now', true), poRed = await S('polite', 'unread', true);
+    ok([po, poBroke].every((x) => x.got && x.left && x.one === 1 && x.closed), 'a service that answers a WebSocket\'s end with a last word and its own: the hub\'s connection to it is closed at once, its page ended or its line broken', JSON.stringify([po, poBroke]));
+    ok(poRed.got && poRed.left && poRed.one === 1 && !poRed.closed, 'RED (its last word not read away, a copy): that connection stands until the reset', JSON.stringify(poRed));
+    ok(sse.pressed === null && sse.text.includes('data: one'), 'behind the hub\'s compressor an event comes as it is said', JSON.stringify(sse));
+    ok(sseRed.pressed === 'gzip' && !sseRed.text.includes('data: one'), 'RED (that line taken out, a copy): the event waits in the compressor for the next ones', JSON.stringify(sseRed));
+    ok(half.pressed === 'gzip' && half.text === '0123456789' && half.closed && half.whole === false, 'a pressed answer cut at its service: what came of it is shown, and it reads as cut', JSON.stringify(half));
+    ok(halfRed.closed && halfRed.text === '', 'RED (destroyed at once, a copy): nothing of it is shown', JSON.stringify(halfRed));
+    ok(torn.pressed === 'gzip' && torn.text === '0123456789' && torn.closed && torn.whole === false, 'the same for one whose service ends by a reset', JSON.stringify(torn));
+    ok(tornRed.closed && tornRed.text === '', 'RED (the page cut at the connection\'s error, a copy): nothing of it is shown', JSON.stringify(tornRed));
+    const was = new RegExp(OWN.source.replace('svc\\/|', '')), js = await S('json', OWN), jsRed = await S('json', was);
+    ok(js === 7 && was.source !== OWN.source, 'a JSON upload to a mounted service arrives (server.js leaves its body unread)', String(js));
+    ok(jsRed !== 7, 'RED (the release\'s rule): the hub reads the body itself, and none of it arrives', String(jsRed));
+    const del = await S('json', OWN, 'DELETE'), delRed = await S('json', OWN, 'DELETE', 'noLength');
+    ok(del === 7 && delRed !== 7, 'a DELETE\'s JSON body arrives too (RED: with its length dropped, a copy, the service reads none of it)', JSON.stringify({ del, delRed }));
+    http.globalAgent.maxSockets = 1;
+    const wh = await S('whole', 'now'), whRed = await S('whole', 'atOnce');
+    ok(wh.left && wh.after && wh.took === 5, 'an upload handed over whole by one who leaves at once: the service has all of it', JSON.stringify(wh));
+    ok(whRed.left && whRed.after && whRed.took === undefined, 'RED (ended at once, a copy): it never reaches the service', JSON.stringify(whRed));
+  } finally {
+    http.globalAgent.maxSockets = most;
+    for (const x of ends) { x.closeAllConnections?.(); x.close(); }
+    for (const g of gates) g();
+    for (const m of managers) for (const r of [...m._state.forwards]) await m.unforward(r.id).catch(() => { });
+  }
+}
 // ws upgrade splice
 const wsResp = await new Promise((resolve, reject) => {
   const sock = net.connect(port, '127.0.0.1', () => {

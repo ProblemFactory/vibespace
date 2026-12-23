@@ -13,6 +13,7 @@ const path = require('path');
 const crypto = require('crypto');
 const OF = require('./server/owner-facts.js'); // lane agent-context-owner-facts (B-7960): the owner's clock + tray words — every time and tray sentence an agent reads here
 const GM = require('./grant-model.js');   // B-96a4: an answer to an agent names living Task Groups alone
+const { endsWithReply } = require('./server/file-reply.js');
 const { sameToken } = require('./pairing-token.js'); // B-8dda: every vsst_ lookup compares in constant time
 
 // ── stash → injection block (drain-at-render) ─────────────────────────────
@@ -2549,6 +2550,7 @@ app.get('/api/agent/channels/attachment', async (req, res) => {
     const st = fh.createReadStream();
     st.on('error', () => res.destroy());
     fh = null;   // the stream owns (and closes) it now
+    endsWithReply(st, res);
     st.pipe(res);
   } catch (e) {
     if (fh) fh.close().catch(() => {});
@@ -3003,6 +3005,7 @@ app.get('/api/agent/channels/api/file', async (req, res) => {
     const st = fh.createReadStream();
     st.on('error', () => res.destroy());
     fh = null;   // the stream owns (and closes) it now
+    endsWithReply(st, res);
     st.pipe(res);
   } catch (e) {
     if (fh) fh.close().catch((ce) => console.warn(`[agent-routes] a kept api file's read handle did not close (${(ce && ce.code) || 'failed'})`));   // a failed close is said (the fd-close census)

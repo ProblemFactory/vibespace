@@ -11,7 +11,7 @@
 //   ② RED: the release's copies, a hub a fault: it ENDS, each by that fault's own error; and the one that says nothing leaves its caller waiting
 //   ③ a download's name that Node turns into header lines of the service's own making (a cookie on the hub's address): it goes out as it came;
 //     RED: planted at a mounted service; at the forwarder it is one of ②'s
-//   ④ what is no fault is as on the release's copies, line by line
+//   ④ what is no fault is as on the release's copies, line by line; a service that sends bytes behind a whole answer is heard to its end (r16132)
 //   ⑤ the same name in a caller's own request, at the forwarder (with a proxy of the profile's own and without), the Web view and a mounted service: one
 //     request goes on. RED: a second one, written by the caller, arrives behind it, past the forwarder's list of allowed sites
 //   ⑥ a body behind any method goes on to a mounted service framed as its caller framed it. RED: a GET's body arrives as a request of its own; a JSON body never
@@ -44,6 +44,7 @@ const T = 'Content-Type: text/plain\r\n', SAYS = {
   '/report': `HTTP/1.1 200 OK\r\n${T}Content-Length: 2\r\nContent-Disposition: ${REPORT}\r\n\r\nhi`,
   // no fault
   '/fine': `HTTP/1.1 200 OK\r\n${T}X-One: 1\r\nx-two: 2\r\nContent-Length: 2\r\n\r\nhi`,
+  '/headed': `HTTP/1.1 200 OK\r\n${T}X-One: 1\r\nContent-Length: 2\r\n\r\nhi`,   // a HEAD is answered with the body too (an old server's way)
   '/chunks': `HTTP/1.1 200 OK\r\n${T}Transfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n0\r\n\r\n`,
   '/tothe': `HTTP/1.1 200 OK\r\n${T}\r\nhi`,   // framed by the end of its connection
   '/file': `HTTP/1.1 200 OK\r\n${T}Content-Length: 2\r\nContent-Disposition: attachment; filename="a b.txt"; filename*=UTF-8''%e4%b8%ad.txt\r\n\r\nhi`,
@@ -59,7 +60,7 @@ const T = 'Content-Type: text/plain\r\n', SAYS = {
 const ENDS = ['/tothe', '/coded', '/dies'], heard = new Map(), over = [], conns = new Set();   // over: the paths whose connection is closed, here
 const service = net.createServer((s) => {
   conns.add(s); let u = ''; s.on('error', () => { }); s.on('close', () => { conns.delete(s); over.push(u); });
-  s.on('data', (d) => { const m = /^[A-Z]+ (\S+) HTTP/.exec(String(d)); if (!m) return; u = m[1].replace(/^http:\/\/[^/]+/, '').split('?')[0]; heard.set(u, String(d)); const says = SAYS[u] || SAYS['/no']; s.write(/^HEAD /.test(String(d)) ? says.slice(0, says.indexOf('\r\n\r\n') + 4) : says); if (ENDS.includes(u)) s.end(); });
+  s.on('data', (d) => { const m = /^[A-Z]+ (\S+) HTTP/.exec(String(d)); if (!m) return; u = m[1].replace(/^http:\/\/[^/]+/, '').split('?')[0]; heard.set(u, String(d)); const says = SAYS[u] || SAYS['/no']; s.write(/^HEAD /.test(String(d)) && u !== '/headed' ? says.slice(0, says.indexOf('\r\n\r\n') + 4) : says); if (ENDS.includes(u)) s.end(); });
 });
 await new Promise((r) => service.listen(0, '127.0.0.1', r)); const SP = service.address().port;
 // …and a real one: `took` = every request it read to its end, `stands` = the paths whose connection is open, `holds` = the answers it keeps back
@@ -118,11 +119,11 @@ const has = (a, name) => a.lines.filter((l) => l.toLowerCase().startsWith(name +
 const PM = 'src/server/path-mounts.js', EG = 'src/server/egress-proxy.js', PP = 'src/server/proxy-pass.js', MUT = mutantCopies('door-heads', REPO), read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const copy = (f, pairs, tag = 'release') => MUT.write(f, pairs.reduce((t, [from, to, name]) => anchored(t, from, to, name), read(f)), tag);
 const RULE = (/OWN_BODY_RE = \/(\^.*?)\/;/.exec(read('server.js')) || [])[1] || '$^', RULE_WAS = RULE.replace('svc\\/|', '');
-const HANDED = 'if (up.writableEnded && !up.writableFinished) up.once(\'finish\', () => up.destroy()); else up.destroy();', LEAVES = '      if (!res.writableFinished || line.destroyed) return gone();\n', INSIDE = '      line.once(\'close\', gone); up.once(\'close\', () => line.removeListener(\'close\', gone));\n', ASKS = 'const headers = headOf(req.headers);';
+const HANDED = 'if (!whole || (came && !body)) return cut();', LEAVES = '    req.socket.once(\'close\', left); up.once(\'close\', () => req.socket.removeListener(\'close\', left));\n', ASKS = 'const headers = headOf(req.headers);';
 const TREE = [...[PM, EG, PP].map((f) => path.join(REPO, f)), RULE], WAS = !read(PM).includes('headOf(') ? TREE : [copy(PM, [   // the release's lines (a tree that has none of the cure is the release's own copy)
   [ASKS, 'const headers = { ...req.headers }; delete headers[\'content-length\'];', 'the caller\'s head as it came but for its length, at the mount'],
-  [LEAVES, '      if (!res.writableFinished || line.destroyed) return;\n', 'the caller that is gone, at the mount'],
-  [INSIDE, '', 'the caller gone inside an upload already answered'],
+  [LEAVES, '', 'the caller that is gone, at the mount'],
+  ['else if (came && !came.complete) { came.unpipe(res); endBroken(res); } };', 'else try { res.destroy(); } catch { } };', 'an error behind a head that is out, at the mount'],
   ['    if (req.socket.destroyed) return;', '', 'the caller gone before the door'],
   ['const h = headOf(ur.headers);', 'const h = { ...ur.headers };', 'the service\'s head put right'],
   ['      if (!headFits(ur.statusCode, h)) { ur.destroy(); return failed(\'its answer cannot be handed on\'); }\n', '', 'the service\'s head asked first'],
@@ -138,7 +139,7 @@ const TREE = [...[PM, EG, PP].map((f) => path.join(REPO, f)), RULE], WAS = !read
 ]), copy(PP, [
   ['ask.data = data; data.headers = headOf(data.headers); }', 'ask.data = data; }', 'the caller\'s head as it came, at the Web view'],
 ]), RULE_WAS];
-const LEFT = [copy(PM, [['{ ur.destroy(); return failed(', '{ return failed(', 'the refused head\'s connection, at the mount'], [ASKS, 'const headers = { ...req.headers };', 'its length kept, and the head as it came'], [HANDED, 'up.destroy();', 'the request ended at once'], [INSIDE, '', 'the reply heard alone']], 'left'), copy(EG, [['{ ur.destroy(); return upFailed(new Error(\'its', '{ return upFailed(new Error(\'its', 'the refused head\'s connection, at the forwarder']], 'left'), TREE[2], RULE];
+const LEFT = [copy(PM, [['{ ur.destroy(); return failed(', '{ return failed(', 'the refused head\'s connection, at the mount'], [ASKS, 'const headers = { ...req.headers };', 'its length kept, and the head as it came'], [HANDED, 'return cut();', 'the request ended at once'], [LEAVES, '    res.on(\'close\', () => { if (!res.writableFinished) left(); });\n', 'the reply heard alone']], 'left'), copy(EG, [['{ ur.destroy(); return upFailed(new Error(\'its', '{ return upFailed(new Error(\'its', 'the refused head\'s connection, at the forwarder']], 'left'), TREE[2], RULE];
 const DOORS = ['svc', 'site'], PROMISE = { lines: 'Trailer: X-Sum\r\n' }, WIDE = { method: 'CONNECT', to: 'site.example.com:99999' };
 const FAULTS = DOORS.flatMap((d) => [[d, '/fine', PROMISE, 'ERR_HTTP_TRAILER_INVALID', 'a caller\'s promise of trailers'], [d, '/trailer', {}, 'ERR_HTTP_TRAILER_INVALID', 'an answer\'s'], [d, '/status042', {}, 'ERR_HTTP_INVALID_STATUS_CODE', 'a status of 042']]).concat([['web', '/fine', PROMISE, 'ERR_HTTP_TRAILER_INVALID', 'a caller\'s promise of trailers'],
   ['own', '/trailer', {}, 'ERR_HTTP_TRAILER_INVALID', 'an answer\'s promise, through the profile\'s own proxy'], ['site', '', WIDE, 'ERR_SOCKET_BAD_PORT', 'a CONNECT to port 99999'], ['site', '/named', {}, 'ERR_INVALID_CHAR', 'a download\'s name'], ['site', '/report', {}, 'ERR_INVALID_CHAR', 'an ordinary Chinese file name']]);
@@ -178,6 +179,9 @@ try {
   for (const d of DOORS) for (const [p, o] of [...FINE.map((x) => [x]), ['/fine', { method: 'HEAD' }], ['/fine', { method: 'POST', lines: 'Transfer-Encoding: chunked\r\n', body: '0\r\n\r\n' }]]) { const a = await answered(now, d, p, o), b = await answered(was, d, p, o); if (!(a.status > 0) || face(a) !== face(b)) other.push([(o && o.method) || 'GET', brief(a), brief(b)]); }
   ok(other.length === 0, `④ ${DOORS.length * (FINE.length + 2)} answers with no fault (a length, chunks, neither, a file's name, cookies, a redirect, a 204, a 304, a 404, a HEAD, a chunked upload; both doors): the status, every line and the body as on the release's copies`, other);
 
+  const headed = await Promise.all(DOORS.map((d) => answered(now, d, '/headed', { method: 'HEAD' }))), emptied = await answered(was, 'svc', '/headed', { method: 'HEAD' });
+  ok(headed.every((a) => a.status === 200 && has(a, 'x-one').length === 1 && a.body === ''), '④ a service that sends more behind a whole answer (a HEAD answered with a body): the answer arrives, at both doors', headed.map(brief));
+  ok(emptied.status === 0 && emptied.over, '④ RED (the release\'s copy of the mounted service): the caller\'s answer is empty', brief(emptied));
   // ⑤ THE SAME NAME, ASKED: a caller's own request (a page's fetch may write that header), its length before it. What a door writes is read by a real server
   const EOL = '\u560d\u560a', TO = (d, p) => (d === 'real' ? `/svc/real${p}` : d === 'web' ? `/proxy/http://127.0.0.1:${RP}${p}` : `http://site.example.com:${RP}${p}`);
   const plant = (h, d, tag) => { const hidden = `/hidden-${tag}-${d}`, name = `x${EOL}${EOL}hiGET ${d === 'far' ? 'http://hidden.example.com' : ''}${hidden} HTTP/1.1${EOL}Host: hidden.example.com${EOL}Content-Length: 2`, p = `/plain-${tag}-${d}`; return { d, p, hidden, name: Buffer.from(name).toString('latin1'), a: ask(h, d, p, { method: 'POST', to: TO(d, p), lines: `Content-Length: 2\r\nContent-Disposition: ${name}\r\n`, body: 'hi' }) }; };

@@ -50,6 +50,7 @@
 const express = require('express');
 const fs = require('fs');
 const DESK = require('../window-desktop');
+const { endsWithReply } = require('../server/file-reply.js');
 const DH = require('../desktop-handover'); // lane desktop-handover: md-<hostId> handles
 const router = express.Router();
 const { pressBearer, pressOf } = require('../write-origin.js');   // lane owner-press-attended: an ATTENDED door (a press that wakes an agent) refuses every bearer
@@ -259,7 +260,7 @@ router.get('/api/agent/window/screenshot', async (req, res) => {
     // the train's order (its error heard first) with the release's law: r11079 (d) the refusal carries none of the picture's headers;
     // B-a1c5 L7 a picture cut after its first byte is destroyed, never ended clean
     s.on('error', (e) => { done(); if (!res.headersSent) { res.removeHeader('X-Window-Shot'); fail(res, e); } else res.destroy(); }); s.on('close', done);
-
+    endsWithReply(s, res);   // …and the picture's file is removed then too (`done`)
     s.pipe(res);
   } catch (e) { fail(res, e); }
 });

@@ -14,9 +14,15 @@
 // ORCH tier. create(deps) factory (拆分 discipline).
 const http = require('http');
 const net = require('net');
-const { headOf, headFits, endBroken, cutOff } = require('./proxy-pass.js');
+const { headOf, headFits, endBroken } = require('./proxy-pass.js');
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
+/** THE END OF A CONNECTION WHOSE PAGE IS GONE. An orderly end loses nothing of what was handed on, but a service may never answer it, and one on
+ *  another machine stands behind a forward's listener (src/port-forward.js), which takes it for half a conversation: so the connection is closed
+ *  this long after it. A forward waits up to 8 s for its machine, and its link may need far longer than this for what was handed on: that one is
+ *  closed by the forward itself (`takes`) */
+const LEFT_MS = 30 * 1000;
+const later = (fn, ms, conn) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); conn.once('close', () => clearTimeout(t)); };
 
 // AUTH MODEL (2.359.0): /svc/* is EXEMPT from the global cookie middleware
 // (auth.js) so that per-mount `pathPublic` can work — which makes the checks
@@ -70,7 +76,22 @@ function headThrough(from, to, fix) {
   };
   from.on('data', onData); from.once('end', early);
 }
-function create({ getPortForwards, requestAuthed = () => true, holdSocket = () => false }) {   // holdSocket: B-2c22 U1 (L5) — a PRIVATE mount's socket only
+function create({ getPortForwards, requestAuthed = () => true, holdSocket = () => false, leftMs = LEFT_MS }) {   // holdSocket: B-2c22 U1 (L5) — a PRIVATE mount's socket only
+  /** A CLOSE OF OUR OWN CONNECTION TO A FORWARD's LISTENER IS SAID BY WORD: behind an end it has read, that listener hears nothing more, not even a
+   *  reset (`callerClosed`). Every close, whoever made it, also that of a connection kept for the next request; once a connection. `to` = the
+   *  listener's port: a forward opened anew under the same id is another one */
+  const told = new WeakSet();
+  const tells = (sock, id, to) => {
+    if (told.has(sock)) return;
+    told.add(sock); let port = sock.localPort;
+    sock.once('connect', () => { port = sock.localPort; });
+    sock.once('close', () => { if (port) getPortForwards()?.callerClosed?.(id, to, port); });
+  };
+  /** …AND LEFT_MS BEHIND AN ORDERLY END THE WORD COMES FIRST. True: a forward's listener holds this connection and closes it itself, once all that was
+   *  handed on is taken, or nothing of it moves any more. A close of ours would drop what still stands on this side of that listener, which reads no
+   *  faster than its link takes (row B-54e3, src/slow-reader.js): the end of an upload over a slow link. Ours follows that close: every connection
+   *  whose page is gone is read on, so it hears it. False: a service of this machine, the close is ours */
+  const takes = (sock, t) => !!(sock && sock.localPort) && getPortForwards()?.callerClosed?.(t.rec?.id, t.localPort, sock.localPort, { stands: true }) === true;
   /** parse /svc/<name>[/rest] → {name, rest} or null */
   function parse(url) {
     const m = /^\/svc\/([^/?#]+)(\/[^?#]*)?([?#].*)?$/.exec(url || '');
@@ -108,9 +129,10 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     // ANOTHER'S HEAD NEVER ENDS THE HUB: Node throws at a line or a status it refuses to write, and thrown inside a request's or an answer's own event it is heard
     // by nobody (server.js then ends the process). A caller's head is written as a page's is at the Web view, a service's as a site's (proxy-pass.js headOf /
     // headFits); one that cannot be written, or no answer at all (a 101 nobody asked for), is this door's own 502
-    let left = false, came = null;   // came: the service's answer, once its head is handed on
-    const failed = (why) => { if (left) return; if (!res.headersSent) res.status(502).json({ error: `service at /svc/${p.name} unreachable: ${why}` }); else if (came && !came.complete) cutOff(res); };   // one that has begun is cut by the Web view's own rule: to a caller of HTTP/1.0 an ordinary close says «whole». One that is here whole is handed on to its end, whatever its connection does then (a refusal of an upload's size)
+    let came = null, gone = false;   // came: the service's answer, once its head is handed on
+    const failed = (why) => { if (gone) return; if (!res.headersSent) res.status(502).json({ error: `service at /svc/${p.name} unreachable: ${why}` }); else if (came && !came.complete) { came.unpipe(res); endBroken(res); } };   // one that has begun ends as broken, behind what came of it (framed by its connection's end alone, Node's reader calls it complete right after this, and `pipe` would end the page's as a whole one). One that is here whole is handed on to its end, whatever its connection does then (a refusal of an upload's size)
     const up = http.request({ host: '127.0.0.1', port: t.localPort, method: req.method, path: p.rest, headers }, (ur) => {
+      if (gone) { if (body) ur.resume(); else cut(); return; }   // to nobody: the service has read the request by now (an upload's end may still be on its way: `later`)
       const h = headOf(ur.headers);
       // absolute-path redirects come back under the mount (fixes the classic
       // login → "/login" bounce off the prefix)
@@ -119,6 +141,7 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
       // other one is kept under ITS OWN mount (its Path under /svc/<name>, its Domain removed), never the whole site
       if (h['set-cookie'] != null) h['set-cookie'] = mountCookies(h['set-cookie'], p.name);
       if (!headFits(ur.statusCode, h)) { ur.destroy(); return failed('its answer cannot be handed on'); }
+      if (/^text\/event-stream/i.test(String(h['content-type'] || '')) && !/no-transform/i.test(String(h['cache-control'] || ''))) h['cache-control'] = [h['cache-control'], 'no-transform'].filter(Boolean).join(', ');   // the hub's compressor (server.js) holds small pieces back until it has enough of them: an event would wait for the next ones
       res.writeHead(ur.statusCode, h); came = ur;
       ur.on('close', () => { if (!ur.complete) endBroken(res); });   // a service that dies inside its answer: `pipe` never ends the caller's
       ur.pipe(res);
@@ -126,15 +149,25 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     up.on('error', (e) => failed(e.message));
     up.on('close', () => { if (!res.headersSent) failed('it ended without an answer'); });
     up.on('close', () => { req.unpipe(up); req.resume(); });   // what the caller still uploads is read to its end and thrown away: left unread, it would stand on its connection, and the caller's next ask behind it. Its bound is Node's own for one whole request (requestTimeout, five minutes)
-    // A CALLER THAT IS GONE ENDS THE SERVICE'S SIDE TOO (a stream nobody listens to stood for good); a request it handed over whole is written whole first.
-    // A service may answer whole before the upload is over (a 413): the upload runs on, and the caller's line is heard till then
-    const gone = () => { left = true; if (up.writableEnded && !up.writableFinished) up.once('finish', () => up.destroy()); else up.destroy(); };
-    res.on('close', () => {
-      const line = req.socket;
-      if (up.destroyed || (res.writableFinished && up.writableFinished)) return;
-      if (!res.writableFinished || line.destroyed) return gone();
-      line.once('close', gone); up.once('close', () => line.removeListener('close', gone));
-    });
+    up.once('socket', (s) => tells(s, t.rec?.id, t.localPort));
+    // THE ONE WHO ASKED LEFT before the end (主开发 r15957's class): the service's own connection ends too (`pipe` only pauses its source: a page's
+    // event stream left one behind at every reload). Heard at the page's LINE: a service may answer before an upload is whole, and Node 22 says
+    // nothing to a reply that waits its turn. The service meets what it would have met from the page itself: a cut request is cut, one handed on
+    // whole (its connection has every byte) ARRIVES whole. A RESET where nothing can be lost by it (a cut request; one with no body whose answer has
+    // begun, so it was read), else an orderly end and the close LEFT_MS later, or at the first byte of an answer to a request with no body
+    const body = Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'] !== undefined;
+    const cut = () => { if (up.socket) up.socket.resetAndDestroy(); else up.destroy(); };
+    const left = () => {
+      if (up.destroyed) return;   // answered whole: its connection is another request's by now
+      gone = true;
+      const whole = up.writableEnded === true;
+      if (!whole || (came && !body)) return cut();
+      later(() => { if (!takes(up.socket, t)) cut(); }, leftMs, up);
+      if (came) { came.unpipe(res); came.resume(); }   // read away: a service that answers as it reads takes no more of an upload while nobody reads it
+      const end = () => { if (up.socket) up.socket.end(); };
+      if (up.writableFinished) end(); else up.once('finish', end);
+    };
+    req.socket.once('close', left); up.once('close', () => req.socket.removeListener('close', left));
     req.pipe(up);
   }
 
@@ -148,7 +181,7 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     if (!t.rec?.pathPublic) holdSocket(req, socket);   // B-2c22 U1 (L1 / L5): a PRIVATE mount's socket is kept under its login, in its judge's turn; a public one never
     if (!t.localPort) { socket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n'); socket.destroy(); return; }
     const up = net.connect(t.localPort, '127.0.0.1', () => {
-      const lines = [`GET ${p.rest} HTTP/1.1`];
+      const lines = [`${req.method} ${p.rest} HTTP/1.1`];
       for (const [k, v] of Object.entries(require('../signin-table.js').dropSignIn({ ...req.headers }))) {   // B-9d93 U1: its socket too
         if (k === 'host') { lines.push(`host: 127.0.0.1:${t.localPort}`); continue; }
         for (const vv of Array.isArray(v) ? v : [v]) lines.push(`${k}: ${vv}`);
@@ -159,9 +192,16 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
       socket.pipe(up);
       headThrough(up, socket, (h) => require('../signin-table.js').headCookies(h, (v) => mountCookies(v, p.name)));   // B-9d93 U2: its answer's cookies as HTTP's
     });
+    tells(up, t.rec?.id, t.localPort);
     up.on('error', () => { try { socket.destroy(); } catch { } });
-    socket.on('error', () => { try { up.destroy(); } catch { } });
-    socket.on('close', () => { try { up.destroy(); } catch { } });   // B-2c22 U1 (主开发 r10036 (b)): a revoke destroys the client socket, which emits neither end nor error — the service's side ends with it
+    socket.on('error', () => { /* its close follows, and says it */ });
+    // B-2c22 U1 (主开发 r10036 (b)): a revoke destroys the client socket, which emits neither end nor error — the service's side ends with it: at once by an
+    // orderly end (the page's last words arrive), and closed LEFT_MS later. So does that of a WebSocket's page that says its end and no more; another
+    // protocol's caller may end its writing side and read on (a container's console): that one is served to its end
+    let gone = false;
+    const left = () => { if (gone || up.destroyed) return; gone = true; if (up.connecting) { up.resetAndDestroy(); socket.destroy(); return; } later(() => { if (!takes(up, t)) up.destroy(); socket.destroy(); }, leftMs, up); up.end(); };
+    socket.on('close', left); if (/\bwebsocket\b/i.test(String(req.headers.upgrade || ''))) socket.once('end', left);
+    socket.once('close', () => setImmediate(() => up.resume()));   // what the service still says is read away (`pipe` pauses it), so its own end is heard
   }
 
   return { handler, handleUpgrade, _parse: parse };

@@ -16,6 +16,7 @@
 // Run: node scripts/test-reply-read-faults.mjs
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -221,4 +222,131 @@ for (const { s, skip, now, red } of runs) {
     }
   } finally { await pool.close?.(); }
 }
+// 主开发 r15957's class at the hub's own doors: THE ONE WHO ASKED LEFT — a file read into a reply is closed with it (`pipe` only pauses its
+// source). The WebDAV door (what a mount of this VibeSpace reads through) on a real express app here: how many files stay open is read in
+// this process's own table, and that a reader is done by its own `closed`. (a) N reads ended in the middle by the one who asked; (b) a
+// client gone while its file was still being found; (c) two requests at once on one connection, which ends while the second waits its
+// turn; (d) an EMPTY file is answered; (e) a file SHORTER by now than its stat said: the reply is cut, never a wait for the rest on a
+// connection that stays open; (f) a file gone between its stat and its open: 404; (g) an upload whose client is gone leaves no file
+// behind; (h) a folder's zip whose client is gone is ended. RED, a copy each: (a) the reader handed back bare; (b) the rule not asking
+// whether the reply is gone; (c) the socket not heard, which Node 22 alone needs (a later one tells the waiting reply itself: said, not
+// judged there); (d) (f) the release's line; (e) (g) (h) the new line taken out
+if (process.platform === 'linux' && fs.existsSync('/proc/self/fd')) {
+  const require = createRequire(import.meta.url);
+  const express = require(path.join(REPO, 'node_modules/express'));
+  const WD = 'src/webdav.js', FRP = 'src/server/file-reply.js', N = 6;
+  const REQ = "const { fileReader } = require('./server/file-reply.js');", wdText = textOf(WD), frText = textOf(FRP);
+  const withRule = (rule, tag) => MUT.load(WD, anchored(wdText, REQ, `const { fileReader } = require(${JSON.stringify(MUT.write(FRP, rule, tag))});`, tag), tag);
+  const mods = {
+    now: require(path.join(REPO, WD)),
+    deaf: withRule(anchored(frText, '  return endsWithReply(rs, res);', '  return rs;', 'left-deaf'), 'left-deaf'),
+    late: withRule(anchored(frText, 'if (replyGone(res)) { end(); return rs; }', '', 'left-gone-unasked'), 'left-gone-unasked'),
+    unheard: withRule(anchored(frText, "if (sock && typeof sock.once === 'function') {", 'if (false) {', 'left-socket-unheard'), 'left-socket-unheard'),
+    empty: MUT.load(WD, anchored(wdText, 'if (st.size === 0) return res.end();', ';', 'left-empty'), 'left-empty'),
+    short: MUT.load(WD, anchored(wdText, "stream.once('end', () => { if (stream.bytesRead !== end - start + 1) res.destroy(); });", '', 'short-unread'), 'short-unread'),
+    leaves: MUT.load(WD, anchored(wdText, 'fileReader(target, res, { start, end });', "fs.createReadStream(target, { start, end }); stream.on('error', () => { try { res.destroy(); } catch {} });", 'gone-unanswered'), 'gone-unanswered'),
+    upload: MUT.load(WD, anchored(wdText, 'if (req.destroyed) return;', '', 'upload-for-nobody'), 'upload-for-nobody'),
+  };
+  const until = async (fn, ms) => { const end = Date.now() + ms; for (;;) { if (fn()) return true; if (Date.now() > end) return false; await new Promise((r) => setTimeout(r, 20)); } };
+  const made = [], plain = fs.createReadStream, before = new Map();   // every reader the door makes, with its file; what befalls a file between its stat and its open
+  fs.createReadStream = (p, ...a) => { before.get(String(p))?.(); const s = plain.call(fs, p, ...a); made.push({ p: String(p), s }); return s; };
+  /** the door of one copy, alone on a server of its own, over a folder of its own; `scene` drives it */
+  const door = async (key, tag, scene, mode = 'ro') => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(base, `left-${key}-${tag}-`))), big = path.join(root, 'big.bin');
+    fs.writeFileSync(big, ''); fs.truncateSync(big, 64 * 1024 * 1024);   // a hole: its size, no bytes on the disk
+    fs.writeFileSync(path.join(root, 'empty.bin'), '');
+    const at = { gone: 0, asks: 0 };   // asks = the requests that reached the door
+    const open = () => fs.readdirSync('/proc/self/fd').filter((f) => { try { return fs.readlinkSync(`/proc/self/fd/${f}`) === big; } catch { return false; } }).length;
+    const readers = () => made.filter((x) => x.p === big).map((x) => x.s);
+    const app = express();
+    app.use((req, res, next) => { res.once('close', () => { at.gone++; }); if (req.query.gone === undefined) { next(); return; } res.once('close', () => next()); req.socket.destroy(); });   // …?gone: its client is gone before the door looks for the file
+    mods[key].registerWebdav(app, { tokens: { resolve: () => { at.asks++; return { root, mode }; } } });
+    const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const port = srv.address().port;
+    const get = (i, name = 'big.bin') => new Promise((done) => {
+      let status = 0;
+      const t = setTimeout(() => { req.destroy(); done({ req, status: 0 }); }, 5000), told = (x) => { clearTimeout(t); done({ req, ...x }); };
+      const req = http.get({ host: '127.0.0.1', port, path: '/dav/' + name, headers: i % 2 ? { range: `bytes=${i * 1048576}-` } : {}, agent: false }, (res) => {
+        status = res.statusCode;
+        const say = () => { res.pause(); told({ status: res.statusCode, length: res.headers['content-length'] }); };
+        res.on('error', () => { }); res.once('data', say); res.once('end', say);
+      });
+      req.on('error', () => told({ status }));
+    });
+    /** the whole of a file on a connection that would stay open: how its answer ended («whole», «cut», or «waits»: `ms` with no further byte) */
+    const whole = (name, ms) => new Promise((done) => {
+      const agent = new http.Agent({ keepAlive: true }), at = { status: 0, bytes: 0, length: null, end: 'cut' };
+      let t = null; const say = (end) => { clearTimeout(t); agent.destroy(); done({ ...at, end }); }, wait = (n) => { clearTimeout(t); t = setTimeout(() => say('waits'), n); }; wait(5000);
+      const req = http.get({ host: '127.0.0.1', port, path: '/dav/' + name, agent }, (res) => {
+        Object.assign(at, { status: res.statusCode, length: res.headers['content-length'] ?? null });
+        res.on('data', (b) => { at.bytes += b.length; wait(ms); }); res.on('error', () => { }); res.on('close', () => say(res.complete ? 'whole' : 'cut'));
+      });
+      req.on('error', () => say('cut'));
+    });
+    try { return await scene({ get, whole, open, readers, port, at, root }); } finally { srv.closeAllConnections?.(); srv.close(); }
+  };
+  const held = (key) => door(key, 'a', async ({ get, open, at }) => {
+    const asked = await Promise.all(Array.from({ length: N }, (_, i) => get(i))), during = open();
+    for (const h of asked) h.req.destroy();
+    const heard = await until(() => at.gone === N, 5000), clean = await until(() => open() === 0, key === 'now' ? 5000 : 500);
+    return { statuses: asked.map((h) => h.status).join(), during, heard, clean, after: open() };
+  });
+  const gone = (key) => door(key, 'b', async ({ get, open, readers }) => {
+    await get(0, 'big.bin?gone');
+    const reached = await until(() => readers().length === 1, 5000);   // the door made its reader for a client that is gone
+    const closed = () => !!readers()[0] && readers()[0].closed === true;
+    const done = key === 'now' ? await until(closed, 5000) : (await until(() => open() === 1, 5000)) && !(await until(closed, 500));   // …the red's stays open, not for a moment only
+    return { reached, done, left: open(), closed: !!readers()[0] && readers()[0].closed };
+  });
+  const queued = (key) => door(key, 'c', async ({ open, readers, port, at }) => {
+    const sock = net.connect(port, '127.0.0.1'); sock.on('error', () => { });
+    sock.write('GET /dav/big.bin HTTP/1.1\r\nHost: t\r\n\r\n'.repeat(2));   // …and nothing of the answer is read
+    const both = await until(() => open() === 2, 5000);
+    sock.destroy();
+    const first = await until(() => at.gone >= 1 && readers().some((s) => s.closed), 5000);
+    const all = await until(() => readers().every((s) => s.closed), key === 'now' ? 5000 : 500);
+    return { both, first, all, left: open() };
+  });
+  const SAID = 4096, THERE = 1000;
+  const shorter = (key) => door(key, 'e', ({ root, whole }) => {
+    const f = path.join(root, 'short.bin'); fs.writeFileSync(f, Buffer.alloc(SAID, 7)); before.set(f, () => fs.truncateSync(f, THERE));
+    return whole('short.bin', key === 'now' ? 5000 : 1200);
+  });
+  const leaves = (key) => door(key, 'f', ({ root, whole }) => {
+    const f = path.join(root, 'leaves.bin'); fs.writeFileSync(f, Buffer.alloc(SAID, 7)); before.set(f, () => fs.rmSync(f));
+    return whole('leaves.bin', 5000);
+  });
+  const upload = (key) => door(key, 'g', async ({ root, port, whole, at }) => {
+    const parts = () => fs.readdirSync(root).filter((n) => n.includes('.vsdav-')).length;
+    await new Promise((done) => { const req = http.request({ host: '127.0.0.1', port, path: '/dav/new.bin?gone', method: 'PUT', agent: false, headers: { 'content-length': '5' } }, () => done()); req.on('error', () => done()); req.end('hello'); });
+    const reached = await until(() => at.asks === 1, 5000), next = (await whole('empty.bin', 5000)).status;   // the upload reached the door, and a request asked after it is answered
+    await until(() => parts() > 0, key === 'now' ? 300 : 5000);
+    return { reached, parts: parts(), next };
+  }, 'rw');
+  const zipFor = (rule) => { const ends = [], none = () => { }; rule.zipReply({ stdout: null, stderr: null, on: none, kill: () => { ends.push(1); } }, { destroyed: true, on: none, once: none }); return ends.length; };
+  try {
+    const a = await held('now'), aRed = await held('deaf'), b = await gone('now'), bRed = await gone('late'), c = await queued('now'), cRed = await queued('unheard');
+    const d = await door('now', 'd', ({ get }) => get(0, 'empty.bin')), dRed = await door('empty', 'd', ({ get }) => get(0, 'empty.bin'));
+    ok(a.statuses === '200,206,200,206,200,206' && a.during === N && a.heard === true && a.clean === true && a.after === 0,
+      `r15957 the WebDAV door: ${N} reads ended in the middle by the one who asked (${a.during} files open while they stood) leave ${a.after} open`, a);
+    ok(aRed.during === N && aRed.heard === true && aRed.clean === false && aRed.after === N, `RED (the reader handed back bare, a copy: the release's end of it): ${aRed.after} of ${N} stay open, each reply long closed`, aRed);
+    ok(b.reached === true && b.done === true && b.left === 0, 'r15957 a client gone while its file was being found: its reader is closed too', b);
+    ok(bRed.reached === true && bRed.done === true && bRed.left === 1 && bRed.closed === false, `RED (the rule not asking whether the reply is gone, a copy): ${bRed.left} stays open`, bRed);
+    ok(c.both === true && c.first === true && c.all === true && c.left === 0, 'r15957 two requests at once on one connection that ends: the one waiting its turn leaves none open either', c);
+    const major = Number(process.versions.node.split('.')[0]);
+    if (major <= 22) ok(cRed.both === true && cRed.first === true && cRed.left === 1, `RED (the socket not heard, a copy; Node ${major}): ${cRed.left} stays open`, cRed);
+    else console.log(`  - the socket not heard, a copy, on Node ${major}: ${cRed.left} left open (Node 22 leaves one; not judged here)`);
+    ok(d.status === 200 && d.length === '0', 'r15957 an EMPTY file is answered: 200, no byte', { status: d.status, length: d.length });
+    ok(dRed.status === 500, `RED (the release's line, a copy): an empty file answers ${dRed.status}`, { status: dRed.status });
+    const [e, eRed, f, fRed, g, gRed] = await Promise.all([shorter('now'), shorter('short'), leaves('now'), leaves('leaves'), upload('now'), upload('upload')]);
+    ok(e.status === 200 && e.length === String(SAID) && e.bytes === THERE && e.end === 'cut', `a file SHORTER by now than its stat said (${e.bytes} of ${e.length} bytes): the answer is cut`, e);
+    ok(eRed.bytes === THERE && eRed.end === 'waits', 'RED (that line taken out, a copy): the one who asked waits for the rest on a connection that stays open', eRed);
+    ok(f.status === 404 && f.length !== String(SAID) && f.end === 'whole', `a file GONE between its stat and its open: a whole answer (${f.status}), its length withdrawn`, f);
+    ok(fRed.status === 0, 'RED (the release\'s line, a copy): the connection is cut with no answer', fRed);
+    ok(g.reached === true && g.parts === 0 && g.next === 200, 'an UPLOAD whose client is gone before its file is made leaves none behind, and the door answers the next one', g);
+    ok(gRed.parts === 1, 'RED (that line taken out, a copy): a part of nothing stays in the folder for good', gRed);
+    const FR0 = require(path.join(REPO, FRP)), FRz = require(MUT.write(FRP, anchored(frText, "if (replyGone(res)) left(); else res.on('close', left);", "res.on('close', left);", 'zip-for-nobody'), 'zip-for-nobody')), h = zipFor(FR0), hRed = zipFor(FRz);
+    ok(h === 1 && hRed === 0, `a folder's ZIP whose client is gone before it began: its program is ended (${h}); RED (a copy): it makes the whole archive for nobody (${hRed})`, { h, hRed });
+  } finally { fs.createReadStream = plain; }
+} else console.log(`  ⊘ SKIP r15957's legs — the count reads /proc/self/fd, which this machine (${process.platform}) has not`);
 report();

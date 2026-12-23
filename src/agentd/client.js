@@ -2570,6 +2570,8 @@ class DeviceManager {
     handle.write = (b) => gone || conn.mux.data(chan, Buffer.isBuffer(b) ? b : Buffer.from(b));   // the far side has ended: a write would make the channel's send state anew, a queue nobody grants
     handle.drained = () => { const n = owed; owed = 0; give(n); if (far) lastOf(); };
     handle.close = () => { gone = true; far = false; conn.sessions.delete(chan); conn.mux.closeChan(chan); };
+    // what was written and the machine's socket has not TAKEN: what waits here for the link, and what is on its way or in the agent's memory (not granted back)
+    handle.untaken = () => conn.mux.queued(chan) + Math.max(0, INITIAL_WINDOW - (conn.mux._sendWin.get(chan) ?? INITIAL_WINDOW));
     return handle;
   }
 

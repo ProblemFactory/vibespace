@@ -229,6 +229,21 @@ console.log('③ THE FORWARDER — the destination\'s NAME goes upstream, with t
   const hh = seen.find((x) => x.kind === 'http'), hgh = seen.find((x) => x.kind === 'http-get');
   ok(!!(/echoed/.test(th) && hh && hh.line === `CONNECT ${NAME}:443 HTTP/1.1` && hh.login === `${USER}:${PASS}` && gh.includes(`origin-body http://${NAME}/page`) && hgh && hgh.login === `${USER}:${PASS}`),
     'through an HTTPS proxy (TLS to the proxy, its certificate checked): the tunnel to the NAME with the login, and a plain page\'s body', [th, gh.slice(0, 120)]);
+  // 主开发 r15957's class: A SITE THAT ENDS IN THE MIDDLE OF ITS ANSWER — the page is cut there too, never left waiting for the rest
+  const half = net.createServer((s) => { s.on('error', () => { }); s.once('data', () => { s.end('HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n0123456789'); }); });
+  await new Promise((r) => half.listen(0, '127.0.0.1', r));
+  const cutBy = async (mod, ms) => {
+    const f = mk(() => null, mod), c = net.connect(await f.listen(), '127.0.0.1'); let got = '', closed = false;
+    c.on('error', () => { }); c.on('data', (d) => { got += d; }); c.on('close', () => { closed = true; });
+    c.write(`GET http://127.0.0.1:${half.address().port}/x HTTP/1.1\r\nHost: x\r\n\r\n`);
+    const until = async (fn, end) => { while (!fn() && Date.now() < end) await new Promise((r) => setTimeout(r, 5)); return !!fn(); };
+    const came = await until(() => got.endsWith('0123456789'), Date.now() + 5000), r = { came, closed: await until(() => closed, Date.now() + ms) };
+    c.destroy(); await f.close({ cut: true }); return r;
+  };
+  const cutNow = await cutBy(EP, 5000), cutWas = await cutBy(mutant('src/server/egress-proxy.js', "ur.on('close', () => { if (!ur.complete) endBroken(res); });", ''), 300);
+  half.close();
+  ok(cutNow.came && cutNow.closed, 'a site that ends in the middle of its answer: the page\'s connection ends there too', cutNow);
+  ok(cutWas.came && !cutWas.closed, 'RED (the release\'s way, a copy): the page waits for the rest', cutWas);
   for (const f of [f1, f2, f3, fx, fg1, fg2, fr, f407, fw, fm, fh]) await f.close({ cut: true });
 }
 

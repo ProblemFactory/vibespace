@@ -78,10 +78,13 @@ const PF_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v);   // 
 // r3287 (round wbbbpdgvd): ONE relay call of the replay is bounded — a relay that never answers leaves that row as it is, marked, and
 // the replay ENDS (the jobs reconcile then runs with what it knows)
 const RELAY_BOUND_MS = 20000;
+/** how often a forward's connection whose caller is gone is looked at (`callerClosed`) */
+const LEFT_LOOK_MS = 30 * 1000;
 
 class PortForwardManager {
   /** @param deps { hosts, dataDir, broadcast, log, plugins, serverSetting } */
-  constructor({ hosts, dataDir, broadcast, log, plugins, serverSetting, getJobs, relayBoundMs = RELAY_BOUND_MS, storeWriter = null }) {
+  constructor({ hosts, dataDir, broadcast, log, plugins, serverSetting, getJobs, relayBoundMs = RELAY_BOUND_MS, leftMs = LEFT_LOOK_MS, stillMs = SLOW.READS_NOTHING_MS, storeWriter = null }) {
+    this._leftMs = leftMs; this._stillMs = stillMs;
     this._storeWriter = storeWriter;   // B-574d «mounts-and-forwards» (主开发 r4751 / r4758 / r4796, lane nl-mounts): the store writer port-forwards.json is written by (a suite's; else the process's)
     this.relayBoundMs = relayBoundMs;   // r3287: a relay call of the replay waits at most this long
     this._replayed = false;             // r3287: the list has REPLAYED once (restore's end) — the jobs reconcile's gate
@@ -709,7 +712,7 @@ class PortForwardManager {
         // …and once it is gone: dropped and answered true, a writer told «full» is told to go on
         let gone = false;
         const over = () => { if (gone) return; gone = true; handle.onWritable?.(); handle.onClose?.(); };
-        const handle = { onData: null, onClose: null, onWritable: null, write: (b) => { if (gone) return true; try { return up.write(b); } catch { return true; } }, drained: () => { try { up.resume(); } catch {} }, close: () => { try { up.destroy(); } catch {} } };
+        const handle = { onData: null, onClose: null, onWritable: null, write: (b) => { if (gone) return true; try { return up.write(b); } catch { return true; } }, drained: () => { try { up.resume(); } catch {} }, close: () => { try { up.destroy(); } catch {} }, untaken: () => up.writableLength };
         up.once('connect', () => resolve(handle));
         up.on('data', (b) => { if (handle.onData?.(b) === false) up.pause(); });
         up.on('drain', () => handle.onWritable?.());
@@ -725,10 +728,20 @@ class PortForwardManager {
     }
     const sockets = new Set();
     const server = net.createServer({ allowHalfOpen: true }, async (sock) => {
-      sockets.add(sock);
-      sock.on('close', () => sockets.delete(sock));
+      sockets.add(sock); sock._vsCaller = sock.remotePort;   // read now: a closed connection no longer says it (`callerClosed`)
+      let h, seen = 0, still = 0, look = null;
+      // ITS CALLER IS GONE (told by word), looked at each `leftMs`. Whole = its end is read and the other end's socket has TAKEN all of it; that one may hold
+      // the last piece in its own memory, so it is closed at the first look that finds it whole and nothing moved since the look before. While something is
+      // not taken: a slow reader is seen to move only in steps, minutes apart, so it is given up after `stillMs` without one, as a resting reader is
+      const waits = () => h?.untaken?.() || 0, whole = () => sock.readableEnded && !waits(), taken = () => sock.bytesRead - sock.readableLength - waits();
+      sock._vsGone = (stands) => {
+        if (look || sock.destroyed) return;
+        const atOnce = () => { if (!stands && whole()) sock.destroy(); };   // closed already: its request was answered or cut
+        seen = taken(); sock.once('end', atOnce); atOnce();
+        look = setInterval(() => { const n = taken(); if (n !== seen) { seen = n; still = 0; return; } still += this._leftMs; if (whole() || still >= this._stillMs) sock.destroy(); }, this._leftMs); if (look.unref) look.unref();
+      };
+      sock.on('close', () => { sockets.delete(sock); clearInterval(look); });
       sock.on('error', () => { try { sock.destroy(); } catch {} });
-      let h;
       try { h = await openUpstream(); } catch { try { sock.destroy(); } catch {} return; }
       if (sock.destroyed) { try { h.close(); } catch {} return; } // browser aborted while the upstream opened
       h.onData = SLOW.toSocket(h, sock);   // each side is read no faster than the other takes; no end by time (a resting reader is ordinary here)
@@ -887,6 +900,17 @@ class PortForwardManager {
     if (!rec) return null;
     const localPort = this._live.get(rec.id)?.rec?.localPort;
     return localPort ? { localPort, rec } : { localPort: null, rec };
+  }
+  /** 主开发 r15957's class (the hub's half): THE HUB'S OWN CALLER OF A FORWARD HAS CLOSED ITS CONNECTION, said by word (src/server/path-mounts.js). The
+   *  listener lets a caller end its writing side and read on (curl does), so it reads a closed one's end as that; and behind an end it has read nothing
+   *  more is heard, not even a reset (the loop no longer watches that socket): the program on the other machine was held for good. What the caller had
+   *  handed on whole may still be on its way: it is let out first (`_vsGone`). `to` = this listener's port, `port` = the caller's.
+   *  `stands` = said BEFORE the close, of a caller that has ended its side: its last bytes may still stand on its own side of this listener. → true: this
+   *  listener holds that connection and will close it, which its caller hears; false: none here (a service of this machine has no listener) */
+  callerClosed(id, to, port, { stands = false } = {}) {
+    const l = this._live.get(id), those = l && l.rec.localPort === to ? [...l.sockets].filter((s) => s._vsCaller === port) : [];
+    for (const s of those) { if (!stands) s._vsCaller = null; s._vsGone(stands); }   // a port that is free again may be the next caller's
+    return those.length > 0;
   }
 
   /** Re-establish a restored forward's public URL at its CURRENT localPort,

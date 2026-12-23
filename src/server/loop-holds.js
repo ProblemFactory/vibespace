@@ -37,6 +37,7 @@ const CC = require('../cpu-capture.js');
 const fs = require('fs');
 const path = require('path');
 const { pressBearer } = require('../write-origin.js');
+const { endsWithReply } = require('./file-reply.js');
 const { contentDisposition } = require('../file-disposition.js');   // commit 3: THE one spelling of a downloaded file's name   // law G: the owner's cookie only — no agent, job or automation bearer, also with sign-in off
 
 const ELU_EVERY_MS = 5000;
@@ -297,6 +298,7 @@ function create({ log = console, record = () => {}, now = mono, wallNow = () => 
       let named = false;   // r11079 (d): the profile's name stands only once its file opened — a refusal after that withdraws it
       const st = fs.createReadStream(path.join(profileDir, f.name));   // its error held on the next line, at its creation (the stream class's census)
       st.on('error', () => { if (!res.headersSent) { if (named) res.removeHeader('Content-Disposition'); res.status(404).json({ error: 'no such profile' }); } else res.destroy(); });   // B-a1c5 L7: a cut profile is never ended clean
+      endsWithReply(st, res);
       st.on('open', () => { res.setHeader('Content-Type', 'application/json'); res.setHeader('Content-Disposition', contentDisposition(f.name, 'attachment')); named = true; st.pipe(res); });
     });
     return api;
