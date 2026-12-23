@@ -1182,6 +1182,7 @@
 - (2026-12-23) A BACKGROUND JOB LOST ITS CONVERSATION AT A COPY (主开发 r16197): resumed under a new id, a conversation was told of no end of its jobs. 不变量 = a job's record follows its conversation's id and keeps the earlier ones, for what is stored under them ⇒ «AT A COPY»
 - (2026-12-23) A CONVERSATION'S OWN VAULT VALUE WAS ANOTHER'S AFTER A COPY (row B-c902): its next run was refused what it had stored. 不变量 = what is kept under an id is whose that id was WHEN it was kept, asked again as it is read; «not known now» is never «not yours» ⇒ «ANOTHER'S AFTER A COPY»
 - (2026-12-22) A KILL GAVE THE TURNS NOBODY TYPED THEIR ROOM BACK (B-574d, 主开发 r15564; read from the code, formed by legs): a turn started, its count was written later. 不变量 = a budget is on disk BEFORE what it allows starts: the landed record books ahead, a loss counts them ⇒ «ITS ROOM BACK»
+- (2026-12-23) A NOTICE SENT AGAIN BEHIND A TRY NOBODY ANSWERED READ AS NEWS, ITS TWO TURNS COUNTED AS ONE (主开发 r16356; by reading, formed by legs). 不变量 = the frame says what may be a repeat; the first such try is counted, the landing by itself ⇒ «READ AS NEWS»
 
 ## A SUITE STOPPED FROM OUTSIDE READ AS A RED OF THE SUITE (主开发 r16425 unit two / r16435, lane bl-jobs)
 
@@ -13393,3 +13394,11 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - THE ORDER (主开发 r16411): the telling comes before the note of a push that misses messages (`checkDemotion`), a write of its own that the disk may refuse; beside a cut its refusal is only told in the journal and never takes the place of what cut the fetch (r16460). The row in the index is written before the telling; where THAT is refused, the telling is made on that way out. TWO LIMITS LEFT, by name: a page told as not written whose bytes stand all the same, and a hub that stops between two pages: a person sees an unread mark in the conversation, and the agent that watches it was not woken.
 - 不变量: whoever stores a message tells it, whatever ends the act after; a way out between the two is a message nobody hears of.
 - GATES: test-channel-loop-files ⑨ (a fetch and a thread's walk, each refused, switched off, and its row refused; the release's form as the red), test-channel-count-reads ③ (the counts), test-channels-engine (G″).
+
+## A NOTICE SENT AGAIN BEHIND A TRY NOBODY ANSWERED READ AS NEWS (主开发 r16356, lane lg-store-writes — read from the code and formed by legs; no case of it was looked for on an instance)
+- THE DEFECT: a post whose write timed out behind its connect may have started a turn. The retry park (src/server/conversation-deliver.js) posts such a notice again by its own table, up to an hour. The second frame carried the same words and nothing else: the agent could take one event for two. The two possible turns were counted as one, since the one hold a parked notice has was spent by the try that landed. When it fell instead, the list held it as «not reachable» or «not running»: the next prompt brought it as news, and the jobs' journal called an evicted one «never delivered».
+- WHO COULD MEET IT: a conversation whose CLI had its inbox open and did not read for five seconds, so mostly a machine under load.
+- THE FIX: the fact is the entry's own (each try keeps its phase and its reason), and every reader of the entry asks it: `mayHaveRead`. The money: the first try with no verdict is counted, a later one is not, the landing asks for a hold of its own (`countUnanswered`, `counted`).
+- 不变量: a thing sent twice says so to its reader, wherever it is shown: the frame, the list, the digest, the card, the fall.
+- 不变量: «a repeat, not news» is said only of words that are the same. A wake whose words are read anew at each try says «part of it».
+- 不变量: one notice never counts more units than its tries that went with no verdict, plus the one that landed; a try refused by an answer counts nothing.

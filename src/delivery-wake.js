@@ -280,4 +280,8 @@ function resumedRefusedLine(what = [], at = null, { code = 'handover_failed', wh
  *  frame may have started asks it too, so the two cannot part. A PARKED answer is not this: the retry park posts it again by its own table. */
 function sentUnanswered(r) { return !!r && r.ok !== true && r.parked !== true && (r.unanswered === true || (r.phase === 'write' && r.reason === 'timeout')); }
 
-module.exports = { sentUnanswered, WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };
+/** WHICH LINE MAY BE A REPEAT, in the agent's own text (a frame that carries several, a prompt's list): from the entry's held record, by its cause.
+ *  Before, only a card for the person said it. `partly`: a wake whose words are read anew at each try — what came since is news */
+function repeatMark(held) { return !held || held.maybeDelivered !== true ? '' : held.partly === true ? '(part of it may have reached you already) ' : held.unanswered === true ? '(sent before, no answer came back) ' : '(may have reached you already) '; }
+
+module.exports = { sentUnanswered, repeatMark, WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };

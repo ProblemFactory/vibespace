@@ -42,22 +42,23 @@ const HOLD_TTL_MS = 3 * 60_000;   // the spend authorizer's RESERVE_TTL_MS (a pa
 const CLOCK_STEP_MS = 2 * 60 * 60_000;   // the walk's clock step (the r2 reproduction's two hours)
 const stepOf = (attempts) => STEPS_MS[Math.min(Math.max(0, attempts - 1), STEPS_MS.length - 1)];
 
-/** a fresh entry's record at its first miss */
-function freshEntry(now, id = 'rt-1') {
-  return { id, s: 'waiting', attempts: 1, firstAt: now, nextAt: now + STEPS_MS[0], holds: true, holdAt: now, cleared: false, mid: false, lastPostAt: null, posts: 0, charged: 0 };
+/** a fresh entry's record at its first miss (`noVerdict`: a first post that WENT and got no verdict — its unit is counted at once, its hold spent) */
+function freshEntry(now, id = 'rt-1', { noVerdict = false } = {}) {
+  return { id, s: 'waiting', attempts: 1, firstAt: now, nextAt: now + STEPS_MS[0], holds: !noVerdict, holdAt: now, counted: noVerdict, cleared: false, mid: false, lastPostAt: null, posts: 0, charged: 0 };
 }
 /** the record's PERSISTED fields (the file after every step = the state) */
-const STORED = Object.freeze(['s', 'attempts', 'firstAt', 'nextAt', 'holds', 'holdAt', 'cleared']);
+const STORED = Object.freeze(['s', 'attempts', 'firstAt', 'nextAt', 'holds', 'holdAt', 'counted', 'cleared']);
 const stored = (e) => STORED.map((k) => String(e[k])).join('|');
 
-const DEFAULT_FACTS = Object.freeze({ pidAlive: true, spend: 'ok', postOutcome: 'ok', oldestWaiting: true });
+const DEFAULT_FACTS = Object.freeze({ pidAlive: true, spend: 'ok', postOutcome: 'ok', oldestWaiting: true, noVerdict: false });   // noVerdict: a transient miss whose frame WENT (its write timed out behind the connect)
 
 /** parkStep(entry, event, facts) → {entry, post, say, leave, na, authorize, charge, persist, skipped}
  *  - entry: the next record (a COPY; the input is never mutated)   - post: a frame left for the agent in this step
  *  - say: the sentence the engine logs for this entry (null = nothing about this entry)   - leave: landed|stash|evicted|expired
  *  - na: the event cannot happen to an entry in this state (nothing changes)   - skipped: an attempt-shaped event that
  *    the engine does not judge in this state (claimed / inflight are left alone)   - authorize: hold|fresh|null (ONE per frame)
- *  - charge: the park charged ONE turn (its own post landed)   - persist: the stored fields changed and were written */
+ *  - charge: the park charged ONE turn: its own post landed, or its FIRST try that went and got no verdict (it may have run: `counted`, the hold spent —
+ *    the frame that lands later is authorized afresh and charged by itself: two possible turns, two units, 主开发 r16356)   - persist: the stored fields changed and were written */
 function parkStep(entry, event, facts = {}) {
   if (!entry || !STATES.includes(entry.s)) throw new Error('parkStep: unknown state ' + (entry && entry.s));
   if (!EVENTS.includes(event)) throw new Error('parkStep: unknown event ' + event);
@@ -120,11 +121,12 @@ function parkStep(entry, event, facts = {}) {
     const landedByHandover = () => out({ leave: 'landed', entry: { holds: false }, say: e.cleared ? 'the hand-over was on its way when a clear reached its entries — the frame is remembered by its digest only' : null });   // the hand-over billed its own turn; the park's hold goes back
     const refusedTransient = (now = now0) => {
       if (e.s === 'claimed') return out({ entry: { s: e.cleared ? 'cleared' : 'waiting' } });   // the hand-over's miss releases the claim; nothing said for the entry
-      const attempts = e.attempts + 1;
-      if (!f.pidAlive) return out({ leave: 'stash', entry: { attempts, mid: false, holds: false }, say: `${id} falls to the stash after ${attempts} attempts — not-running` });
+      const attempts = e.attempts + 1, first = f.noVerdict === true && !e.counted;   // the one unit of a turn that may have run
+      const money = first ? { charge: true } : {}, kept = first ? { counted: true, holds: false } : {};
+      if (!f.pidAlive) return out({ ...money, leave: 'stash', entry: { attempts, mid: false, ...kept, holds: false }, say: `${id} falls to the stash after ${attempts} attempts — not-running` });
       const st = stepOf(attempts);
-      if (now + st - e.firstAt > MAX_MS || attempts >= MAX_ATTEMPTS) return out({ leave: 'expired', entry: { attempts, mid: false, holds: false }, say: `${id} falls to the stash after ${attempts} attempts — not-reachable: the agent did not accept the message (expired)` });
-      return out({ entry: { s: e.cleared ? 'cleared' : 'waiting', attempts, nextAt: now + st, mid: false }, say: `${id} retry failed (attempt ${attempts})` });   // the hold stays on the entry until its TTL
+      if (now + st - e.firstAt > MAX_MS || attempts >= MAX_ATTEMPTS) return out({ ...money, leave: 'expired', entry: { attempts, mid: false, ...kept, holds: false }, say: `${id} falls to the stash after ${attempts} attempts — not-reachable: the agent did not accept the message (expired)` });
+      return out({ ...money, entry: { s: e.cleared ? 'cleared' : 'waiting', attempts, nextAt: now + st, mid: false, ...kept }, say: `${id} retry failed (attempt ${attempts})` });   // the hold stays on the entry until its TTL, unless this try spent it
     };
     const refusedFinal = () => e.s === 'claimed' ? out({ entry: { s: e.cleared ? 'cleared' : 'waiting' } }) : out({ leave: 'stash', entry: { attempts: e.attempts + 1, mid: false, holds: false }, say: `${id} falls to the stash — not-running: the socket is not served` });
     if (event === 'post-ok') return e.s === 'inflight' ? landedByPark() : landedByHandover();

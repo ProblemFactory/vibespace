@@ -925,6 +925,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
         // notice); a prompt or a later frame carries them
         const unanswered = sentUnanswered(r);
         if (unanswered && jobsText && jm && typeof jm.noteUnanswered === 'function') jm.noteUnanswered(cid, jobs);
+        if (unanswered && shownParked.length && typeof d.noteRetryUnanswered === 'function') d.noteRetryUnanswered(cid, shownParked);   // a parked one keeps its own table: its next try says that it may be a repeat
         return { ok: false, code: 'unreachable', id, error: (r && r.reason) || 'the agent could not be reached — the notices keep waiting for its next turn', phase: (r && r.phase) || null, unanswered };   // B-6721: a frame written before a timeout, or a device's post sent and never answered, may have landed
       }
       // DELIVERED. THE RECORD OF DELIVERY IS HANDED FIRST (B-574d, 主开发 r15056), with the originals: the entries themselves, still standing
@@ -937,7 +938,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       // a parked entry leaves the park (its hold given back — this hand-over billed its own turn) and is remembered as
       // a plain entry: a frame that comes back restores it as a WAITING notice, never as one still being retried. Its id is the one its fall
       // into the list would give it (`p-<park id>`, r9915): the same message put back AND fallen after a kill stands in the list once
-      const parkedAsPlain = shownParked.map((v) => v._retry).filter(Boolean).map((e) => ({ source: 'agent', ...(e.id != null && String(e.id) ? { sid: `p-${String(e.id).slice(0, 80)}` } : {}), kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'not-reachable', attempts: (e.attempts || []).length } }));
+      const parkedAsPlain = shownParked.filter((v) => v._retry).map((v) => ({ e: v._retry, mark: v.held && v.held.unanswered === true ? { maybeDelivered: true, unanswered: true } : {} })).map(({ e, mark }) => ({ source: 'agent', ...(e.id != null && String(e.id) ? { sid: `p-${String(e.id).slice(0, 80)}` } : {}), kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'not-reachable', attempts: (e.attempts || []).length, ...mark } }));
       // the exact frame the ladder wrote (headed as a notification) — the wrapper echoes it verbatim, and equality is
       // what makes a frame OURS (verify r3: a tag alone is a string a peer can write)
       const rec = { cid, msg: [...parkedAsPlain, ...shownStashed], jobs: jobsText ? jobs.slice() : [], at: now(), text: vibespaceNoticeText(frame) };

@@ -4,11 +4,12 @@
 //   §2 the seeded walk — every event sequence ≤ 4 from every state (facts drawn per step from a seeded PRNG), under the
 //      invariants: a post at most once per attempt; "maybe twice" only across a death (a boot); nothing leaves the park
 //      except landed / stash / evicted-said / expired-said; every drop said by id; the file after every step = the state;
-//      one authorization per frame, one charge per landing
+//      one authorization per frame, one charge per landing — and ONE for its tries that went and got no verdict (主开发 r16356)
 //   §3 THE ENGINE AGREES — the real park (src/server/conversation-deliver.js) driven through every drivable cell over a
 //      stub registry + scripted post + manual clock, its outcome compared with the table's cell. 主开发 r10834 / r10838: the
 //      driver's posting setup takes «inflight» (and a setup's post) only from the FACT that the frame was handed to the poster,
-//      through the one helper (scripts/lib/park-landing.mjs); a cell that did not form is NOT FORMED by name, never compared
+//      through the one helper (scripts/lib/park-landing.mjs); a cell that did not form is NOT FORMED by name, never compared. (b) THE MONEY of
+//      one notice, unit by unit: every mix of three tries that never connected or went with no verdict, then one that lands
 //   §4 controls — a patched copy of the table (a rule removed) is red under §2; a patched copy of the engine (an r3 fix
 //      removed) is red under §3; verify r4: three patched copies that break ONE CELL (not a rule) are red too
 //   §5 THE DOOR CENSUS (verify r4 T2⑤): every door of the engine — every site that moves a parked entry — names the
@@ -80,7 +81,7 @@ console.log('\n§2 the seeded walk: every event sequence ≤ 4 from every state 
 function prng(seed) { let x = seed >>> 0 || 1; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; }
 function factsFrom(rnd) {
   const r = rnd();
-  return { pidAlive: rnd() > 0.1, spend: r < 0.85 ? 'ok' : r < 0.93 ? 'refused' : 'threw', postOutcome: (() => { const q = rnd(); return q < 0.7 ? 'ok' : q < 0.9 ? 'transient' : q < 0.95 ? 'final' : 'late'; })(), oldestWaiting: rnd() > 0.2 };
+  return { pidAlive: rnd() > 0.1, spend: r < 0.85 ? 'ok' : r < 0.93 ? 'refused' : 'threw', postOutcome: (() => { const q = rnd(); return q < 0.7 ? 'ok' : q < 0.9 ? 'transient' : q < 0.95 ? 'final' : 'late'; })(), oldestWaiting: rnd() > 0.2, noVerdict: rnd() < 0.4 };
 }
 /** B-7e49 (lane lg-recovery): THE STORED-FIELD COMPARISON, field by field over the module's OWN `STORED` list (a patched copy's
  *  list when a control walks one) — stricter than comparing the joined `stored()` strings (two different records can join alike),
@@ -88,14 +89,14 @@ function factsFrom(rnd) {
  *  `P.stored()` two to four times a step over 4 033 134 steps. The walk asks it at most ONCE a step, and only when a check needs it. */
 const storedDiffers = (P, a, b) => { for (const k of P.STORED) if (String(a[k]) !== String(b[k])) return true; return false; };
 /** walk ONE sequence from a start state; returns the violations found */
-function walk(P, start, seq, rnd, startNow = NOW) {
+function walk(P, start, seq, rnd, startNow = NOW, forced = null) {   // forced: facts a control sets itself
   const viol = [];
   let e = P.canonical(start, startNow); e.id = 'rt-w'; let now = startNow;
   let booted = start === 'maybeDelivered', charged = 0, maybeSaid = false, posts = 0;
   for (let i = 0; i < seq.length; i++) {
     const ev = seq[i];
     const prev = e;
-    const f = { ...factsFrom(rnd), now };
+    const f = { ...factsFrom(rnd), now, ...forced };
     const r = P.parkStep(prev, ev, f);
     const before = now;
     e = r.entry; now = r.now;
@@ -127,7 +128,11 @@ function walk(P, start, seq, rnd, startNow = NOW) {
     // (I5b, verify r4 T2⑥: a cell mutant that converted a forgotten hold was green) a hold is converted only while it exists
     // and is inside its TTL; otherwise the frame is asked for afresh — never the other way round
     if (r.authorize) { const live = !!prev.holds && (r.now - prev.holdAt) <= P.HOLD_TTL_MS; if (r.authorize === 'hold' && !live) viol.push(tag() + ': a hold converted past its TTL or without one'); if (r.authorize === 'fresh' && live) viol.push(tag() + ': asked again inside a live hold'); }
-    if (r.charge) { charged++; if (charged > 1) viol.push(tag() + ': charged twice'); if (!(prev.s === 'inflight' && e.s === 'landed')) viol.push(tag() + ': a charge outside the park\'s own landing'); }
+    // …and ONE for the tries that went and got no verdict (主开发 r16356: such a turn may have run): the first of them, its hold spent with it, the frame that lands asked for afresh
+    const went = prev.s === 'inflight' && f.noVerdict && (ev === 'post-refused-transient' || (ev === 'graceful-stop-mid-post' && f.postOutcome === 'transient'));
+    if (went && !prev.counted && !(r.charge && e.counted && !e.holds)) viol.push(tag() + ': a turn that may have run was not counted, or its hold was kept');
+    if (r.charge) { charged++; if (charged > (e.counted ? 2 : 1)) viol.push(tag() + ': charged twice'); if (went ? prev.counted : !(prev.s === 'inflight' && e.s === 'landed')) viol.push(tag() + (went ? ': a second unit for tries with no verdict' : ': a charge outside the park\'s own landing')); }
+    if (prev.counted && !e.counted) viol.push(tag() + ': what was counted was forgotten');
     if ((ev === 'boot-ho' || ev === 'boot-inflight') && e.holds) viol.push(tag() + ': a hold survived a boot');
     // the clock only goes back on its own event
     if (now < before && ev !== 'clock-backward') viol.push(tag() + ': time went back');
@@ -342,6 +347,20 @@ const DRIVABLE = STATES.filter((s) => !TERMINAL.has(s));
   }
 }
 
+// (b) THE MONEY, UNIT BY UNIT (主开发 r16356): the table and the engine over the same tries
+{
+  const ANSWER = { went: { ok: false, reason: 'timeout', phase: 'write', transient: true, elapsedMs: 5250 }, miss: { ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 }, lands: { ok: true, phase: 'written' } };
+  const byTable = (ends) => { let e = freshEntry(NOW, 'x', { noVerdict: ends[0] === 'went' }), now = NOW, n = e.counted ? 1 : 0; const units = [n];
+    for (const end of ends.slice(1)) { let r = parkStep(e, 'timer', { now }); now = r.now; e = r.entry; r = parkStep(e, end === 'lands' ? 'post-ok' : 'post-refused-transient', { now, noVerdict: end === 'went' }); e = r.entry; if (r.charge) n++; units.push(n); }
+    return `${units.join()} ${e.s}`; };
+  const byEngine = async (ends) => { const R = rig(CD, 'money'); let k = 0; R.answer(TEXT, () => ({ ...ANSWER[ends[k++]] })); await R.notify(TEXT); const id = R.deliver.retryPeek(R.cid)[0].id, units = [R.ledger.length];
+    for (let i = 1; i < ends.length; i++) { const e = R.deliver.retryPeek(R.cid)[0]; if (!e || k !== i) break; await R.advance(Math.max(0, e.nextAt - R.now())); units.push(R.ledger.length); }
+    return `${units.join()} ${stateOf(R, id)}`; };
+  const ways = []; for (const a of ['went', 'miss']) for (const b of ['went', 'miss']) for (const c of ['went', 'miss']) ways.push([a, b, c, 'lands']);
+  const dis = [], seen = {}; for (const w of ways) { const t = byTable(w), e = await byEngine(w); seen[w.join(' ')] = e; if (t !== e) dis.push(`${w.join(' → ')}: table «${t}» engine «${e}»`); }
+  ok(dis.length === 0 && seen['went went went lands'] === '1,1,1,2 landed' && seen['miss miss miss lands'] === '0,0,0,1 landed', `(b) the money of one notice agrees unit by unit over ${ways.length} mixes of three tries and a landing: one unit for the tries that went, one for the landing`, dis.join('\n      ') + ' ' + JSON.stringify(seen));
+}
+
 // ── §4 CONTROLS ─────────────────────────────────────────────────────────────
 console.log('\n§4 controls');
 {
@@ -385,6 +404,13 @@ console.log('\n§4b cell-level controls');
   const m3 = editAnchor(PS, "    if (event === 'post-ok') return e.s === 'inflight' ? landedByPark() : landedByHandover();", "    if (event === 'post-ok' && e.s === 'claimed') return out({ leave: 'landed', charge: true, entry: { holds: false } });\n    if (event === 'post-ok') return e.s === 'inflight' ? landedByPark() : landedByHandover();", "src/park-step.js");
   if (m3 === PS) ok(false, '(vii) CONTROL anchor moved');
   else { const Pm = M.load('src/park-step.js', m3, 'cell-charge-handover'); const v = walk(Pm, 'claimed', ['post-ok'], prng(17)); ok(verdictOf(v.some((x) => /a charge outside the park's own landing/.test(x))), '(vii) CONTROL: a cell mutant that charges a hand-over\'s landing is red under I5', v.join(' | ')); }
+}
+// (viii) a unit for EVERY try with no verdict, and a try with no verdict counted by nobody (主开发 r16356): both red under I5
+{
+  const M = mutantCopies('parkstep-money', REPO), PS = fs.readFileSync(path.join(REPO, 'src/park-step.js'), 'utf-8'), RULE = 'first = f.noVerdict === true && !e.counted;', facts = { pidAlive: true, spend: 'ok', noVerdict: true };
+  const run = (Pm) => walk(Pm, 'inflight', ['post-refused-transient', 'timer', 'post-refused-transient', 'timer', 'post-ok'], prng(23), NOW, facts), cut = (to, tag) => run(M.load('src/park-step.js', editAnchor(PS, RULE, to, 'src/park-step.js'), tag));
+  const same = run(P), each = cut('first = f.noVerdict === true;', 'money-each'), none = cut('first = false;', 'money-none');
+  ok(same.length === 0 && verdictOf(each.some((x) => /a second unit for tries with no verdict/.test(x))) && verdictOf(none.some((x) => /a turn that may have run was not counted/.test(x))), '(viii) CONTROL: a unit for every try with no verdict, or none at all, breaks the walk; the table as it stands does not', JSON.stringify({ same: same.slice(0, 2), each: each.slice(0, 2), none: none.slice(0, 2) }));
 }
 // ── §5 THE DOOR CENSUS (verify r4 T2⑤) ───────────────────────────────────────────────────────────────────────────
 console.log('\n§5 the door census: every engine door is a table event, every event has a door, every via is an event');

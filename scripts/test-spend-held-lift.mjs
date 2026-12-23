@@ -987,9 +987,9 @@ async function unitOf(Deliver, post, far = false, park = 0) {
   const H = newLedger(), dir = path.join(scratchDir('shl-unit'), 'u' + ledgers), cid = 'c0ffee14-0000-4000-8000-00000000' + String(ledgers).padStart(4, '0'); fs.mkdirSync(dir, { recursive: true });
   const session = { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'Owner', _isStreaming: false };
   const logs = [], spellOpen = spellWatch(logs);   // its deliverer's words, read for a stamp spell
-  let now = 1_700_000_000_000, tries = 0; const due = [], retryClock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + Math.max(0, ms), fn }; due.push(t); return t; }, clearTimeout: (t) => { const i = due.indexOf(t); if (i >= 0) due.splice(i, 1); } };
+  let now = 1_700_000_000_000, tries = 0; const texts = [], due = [], retryClock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + Math.max(0, ms), fn }; due.push(t); return t; }, clearTimeout: (t) => { const i = due.indexOf(t); if (i >= 0) due.splice(i, 1); } };
   const D = Deliver.create({ dataDir: dir, retryClock, activeSessions: new Map(far ? [] : [['w1', session]]), serverSetting: () => undefined, log: (...a) => logs.push(a.join(' ')), emitPeerCard: () => { },
-    getHosts: () => ({ held: () => false, get: (hid) => ({ id: hid, name: 'Made-up machine' }), deviceBounded: async () => ({ peerPost: (...a) => { tries++; return post(...a); } }) }), getConvIndex: () => ({ ownerHost: () => (far ? 'host-made-up' : null) }),
+    getHosts: () => ({ held: () => false, get: (hid) => ({ id: hid, name: 'Made-up machine' }), deviceBounded: async () => ({ peerPost: (...a) => { tries++; texts.push(String((a[0] || {}).text)); return post(...a); } }) }), getConvIndex: () => ({ ownerHost: () => (far ? 'host-made-up' : null) }),
     peerMsg: { findPeer: () => (far ? null : { pid: process.pid, name: 'Owner', socketPath: 'a-made-up.sock' }), postToPeer: post, postChannelEvent: async () => ({ ok: false }) },
     authorizeSpend: (q) => H.guard.authorize({ ...q, identity: ACCT }), noteSpend: (r) => H.guard.note(r), releaseSpend: (r) => H.guard.release(r) });
   let r = null;
@@ -1000,7 +1000,7 @@ async function unitOf(Deliver, post, far = false, park = 0) {
   } else r = await D.deliverToConversation(cid, 'made-up words', { fromName: 'Made-up sender', kind: 'notification', spendReason: 'job-notification' });
   const s = H.guard.snapshot();
   try { D.closeRetries(); } catch { }
-  return { units: (s.budget.identities[ACCT.key] || []).length, open: s.holdsOpen, marked: DWP.sentUnanswered(r), stamped: Number.isFinite(D.sincePost(cid)) || !!session._machineInputAt, answer: r ? r.reason || 'delivered' : null, tries, parked: D.retryCount(cid) };
+  return { units: (s.budget.identities[ACCT.key] || []).length, open: s.holdsOpen, marked: DWP.sentUnanswered(r), stamped: Number.isFinite(D.sincePost(cid)) || !!session._machineInputAt, answer: r ? r.reason || 'delivered' : null, tries, texts, parked: D.retryCount(cid) };
 }
 const DWP = require(path.join(REPO, 'src/delivery-wake.js'));
 const lost = (message, code) => async () => { throw Object.assign(new Error(message), code ? { code } : {}); };
@@ -1018,13 +1018,17 @@ const ENDS = [   // [what happened to the frame, its post, on another machine, a
   ok(!!(may.length === 3 && may.every((g) => g.units === 1 && g.open === 0 && g.marked && !g.stamped)), 'the write timed out here, or the other machine\'s answer was lost: ONE unit is counted on the paying account and no place stays open — the unit alone, never the floor\'s stamp nor the machine\'s turn', JSON.stringify(may));
   ok(!!(not.length === 4 && not.every((g) => g.units === 0 && g.open === 0 && !g.marked && !g.stamped)), 'never connected, failed by its own error, refused by an answer, or a machine that cannot take it: the unit is given back, as before', JSON.stringify(not));
   ok(!!(got.every((g) => (g.units === 1) === g.marked)), 'ONE condition: what `sentUnanswered` names is counted «may have run», and nothing else', JSON.stringify(got.map((g) => [g.what, g.units, g.marked])));
-  const RED = copyOf('src/server/conversation-deliver.js', 'const missed = (a) => { if (charged && opts.parkTry !== true && sentUnanswered(a)) {', 'const missed = (a) => { if (false) {', 'every miss given back (the release)');
+  const RED = copyOf('src/server/conversation-deliver.js', 'const missed = (a) => { if (charged && opts.counted !== true && sentUnanswered(a)) {', 'const missed = (a) => { if (false) {', 'every miss given back (the release)');
   ok(!!(!RED.err), 'RED CONTROL built: every miss given back (the release)', RED.err);
   if (!RED.err) { const x = []; for (const [, post, far] of ENDS.slice(0, 3)) x.push(await unitOf(RED, post, far)); ok(!!(x.every((g) => g.units === 0 && g.marked)), 'RED: each of the three is named by the condition and counted by nobody — a storage or a link that slow lets turns run beside the ceiling', JSON.stringify(x)); }
-  // THE PARK KEEPS ITS MONEY: a wake the pace held, for a conversation on another machine, goes up the same ladder try after try
-  const LOST = lost('peer-post timeout'), p = await unitOf(CD, LOST, true, 3);
-  ok(!!(p.tries === 3 && p.parked === 1 && p.units === 0 && p.open === 0), 'a parked wake whose three tries went to the other machine and were never answered: nothing is counted and no place stays open — the park\'s money is as it was, a unit when a try lands', JSON.stringify(p));
-  const RED2 = copyOf('src/server/conversation-deliver.js', 'if (charged && opts.parkTry !== true && sentUnanswered(a)) {', 'if (charged && sentUnanswered(a)) {', 'a unit for every try of the park');
+  // A TRY OF THE PARK ON THIS ROAD (主开发 r16356): a wake the pace held, for a conversation on another machine, goes up the same ladder try after
+  // try — the first that got no answer is counted, the later ones are not, the one that lands is counted by itself; and the words say a part may be known
+  const LOST = lost('peer-post timeout'), then = () => { let n = 0; return async () => { if (++n < 4) return LOST(); return { ok: true, peerName: 'Owner' }; }; };
+  const p = await unitOf(CD, LOST, true, 3), q = await unitOf(CD, then(), true, 4), PART = /VibeSpace tried to send this before and no answer came back, so part of it may have reached you already\.$/;
+  ok(!!(p.tries === 3 && p.parked === 1 && p.units === 1 && p.open === 0), 'a parked wake whose three tries went to the other machine and were never answered: ONE unit, no place left open', JSON.stringify(p));
+  ok(!!(q.tries === 4 && q.parked === 0 && q.units === 2 && q.open === 0), '…and the try that lands is counted by itself: two units for two possible turns', JSON.stringify(q));
+  ok(!!(q.texts.length === 4 && !/reached you already/.test(q.texts[0]) && q.texts.slice(1).every((t) => PART.test(t) && !/not news/.test(t))), 'its later frames say that part of it may be known — its words are read anew at each try, so never «not news»', JSON.stringify(q.texts));
+  const RED2 = copyOf('src/server/conversation-deliver.js', 'if (charged && opts.counted !== true && sentUnanswered(a)) {', 'if (charged && sentUnanswered(a)) {', 'a unit for every try of the park');
   ok(!!(!RED2.err), 'RED CONTROL built: a unit for every try of the park', RED2.err);
   if (!RED2.err) { const x = await unitOf(RED2, LOST, true, 3); ok(!!(x.tries === 3 && x.units === 3), 'RED: one wake counts a unit at each of its tries — a machine that answers nobody uses up the account\'s hour alone', JSON.stringify(x)); } }
 

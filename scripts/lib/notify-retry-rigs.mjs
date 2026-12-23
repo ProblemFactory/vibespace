@@ -28,8 +28,8 @@ export const serveSock = (p) => { if (fs.existsSync(p)) return; const s = net.cr
 import { PARK_LANDING_MS, SWG, landingStats, parkLanding, parkSettled, stampsHanded, HOLD_MS, heldParkWriter, SPELL_OPENS, SPELL_ENDS, spellWatch, spellLanding, spellStats } from './park-landing.mjs';
 export { PARK_LANDING_MS, SWG, landingStats, parkLanding, parkSettled, stampsHanded, HOLD_MS, heldParkWriter, SPELL_OPENS, SPELL_ENDS, spellWatch, spellLanding, spellStats };
 /** a rig: a stub registry dir (the REAL findPeer over it), a scripted post, a live-session map, a recording guard,
- *  a manual clock for the park's timers */
-export function rig(name, { dataDir = null, pid = process.pid, now0 = 1_700_000_000_000, writer = null } = {}) {
+ *  a manual clock for the park's timers (`Deliver`: a patched copy of the deliverer, a red control's) */
+export function rig(name, { dataDir = null, pid = process.pid, now0 = 1_700_000_000_000, writer = null, Deliver = CD } = {}) {
   const dir = dataDir || path.join(scratchDir('ntr'), name);
   fs.mkdirSync(dir, { recursive: true });
   const reg = path.join(dir, 'registry'); fs.mkdirSync(reg, { recursive: true });
@@ -46,7 +46,7 @@ export function rig(name, { dataDir = null, pid = process.pid, now0 = 1_700_000_
   const clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn, id: timers.length }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
   async function advance(ms, { landings = true } = {}) { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); if (typeof landings === 'function') await landings(); else if (landings) await parkLanding(deliver, path.join(dir, 'msg-retry.json'), writer); await sleep(0); } now = until; }   // r10615: never past the park's write in flight (landings: false = the old form, the control's)
   let holdSeq = 0, refuse = null, throwAuth = false;
-  const deliver = CD.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined,
+  const deliver = Deliver.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined,
     peerMsg: { findPeer: (c) => PM.findPeer(c, reg), postToPeer: async (p, text, o) => { const r = await answer(p, text, o); if (r.ok) posts.push(text); return r; }, postChannelEvent: async () => ({ ok: false }) },
     authorizeSpend: (req) => { if (throwAuth) throw new Error('guard down'); authorized.push(req.reason); if (refuse) return { ok: false, why: refuse, detail: refuse + ' reached', retryAfter: 60000, identity: { key: 'acct', name: 'Work' }, limits: { perIdentityHour: 30 } }; return { ok: true, identity: { key: 'acct', name: 'Work' }, hold: 'h' + (++holdSeq), reason: req.reason }; },
     noteSpend: (rec) => ledger.push({ reason: rec.reason, hold: rec.hold }), releaseSpend: (rec) => releases.push(rec.hold),
@@ -56,7 +56,7 @@ export function rig(name, { dataDir = null, pid = process.pid, now0 = 1_700_000_
 }
 export const NOTIFY = (R, extra = {}) => R.deliver.deliverToConversation(R.cid, 'Background Work · dc-watch finished: 3 new threads', { fromName: 'Background Work · dc-watch', kind: 'notification', spendReason: 'job-notification', retry: { producer: 'test', meta: { jobId: 'jb-1' } }, ...extra });
 
-export function ownerRig(name, { dataDir = null, pid = process.pid, mode = 'chat', clockAt = null, writer = null } = {}) {
+export function ownerRig(name, { dataDir = null, pid = process.pid, mode = 'chat', clockAt = null, writer = null, Deliver = CD, HandOver = SH, Jobs = JobManager } = {}) {
   const dir = dataDir || path.join(base, name + '-' + (++seq)); fs.mkdirSync(dir, { recursive: true });
   const reg = path.join(dir, 'registry'); fs.mkdirSync(reg, { recursive: true });
   const cid = 'c0ffee00-0000-4000-8000-00000000' + String(seq).padStart(4, '0');
@@ -81,16 +81,16 @@ export function ownerRig(name, { dataDir = null, pid = process.pid, mode = 'chat
   R.advance = async (ms, { landings = true } = {}) => { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); if (landings) await parkLanding(R.deliver, R.parkFile, writer); await sleep(0); } now = until; };   // r10615 (landings: false = the old form, the control's)
   let holdSeq = 0; R.refuse = null; R.throwAuth = false;
   R.mk = () => {
-    R.deliver = CD.create({ dataDir: dir, activeSessions: R.sessions, serverSetting: () => undefined,
+    R.deliver = Deliver.create({ dataDir: dir, activeSessions: R.sessions, serverSetting: () => undefined,
       peerMsg: { findPeer: (c) => PM.findPeer(c, reg), postToPeer: async (p, text) => { R.calls.push(text); if (R.cids.some((c) => R.deliver.retryPeek(c).some((e) => e.inflight))) R.parkCalls++; const r = await answerFor(text, p)(text); if (r.ok) R.posts.push(text); return r; }, postChannelEvent: async () => ({ ok: false }) },
       authorizeSpend: (req) => { if (R.throwAuth) throw new Error('guard down'); R.authorized.push(req.reason); if (R.refuse) return { ok: false, why: R.refuse, detail: R.refuse + ' reached', retryAfter: 60000, identity: { key: 'acct', name: 'Work' }, limits: { perIdentityHour: 30 } }; return { ok: true, identity: { key: 'acct', name: 'Work' }, hold: 'h' + (++holdSeq), reason: req.reason }; },
       noteSpend: (rec) => R.ledger.push({ reason: rec.reason, hold: rec.hold }), releaseSpend: (rec) => R.releases.push(rec.hold),
       emitPeerCard: (c, card) => R.cards.push(card), log: (...a) => R.logs.push(a.join(' ')), retryClock: R.clock, renderBatch: AR.renderMsgStash, onStashChange: () => { }, ...(writer ? { writer } : {}) });
     R.deliver.onRetry((ev, c, e, x) => { R.events.push({ ev, cid: c, id: e.id, extra: x }); return false; });
-    R.jm = new JobManager({ dataDir: dir, log: (...a) => R.logs.push(a.join(' ')), broadcast: (t, p) => R.broadcasts.push({ t, p }), notifyUser: (it) => R.foryou.push(it), onStash: () => { },
+    R.jm = new Jobs({ dataDir: dir, log: (...a) => R.logs.push(a.join(' ')), broadcast: (t, p) => R.broadcasts.push({ t, p }), notifyUser: (it) => R.foryou.push(it), onStash: () => { },
       deliverToConversation: (c, text, opts) => R.deliver.deliverToConversation(c, text, opts), onRetry: (fn) => R.deliver.onRetry(fn), peerReachable: (c) => R.deliver.peerReachable(c) });
     if (R.job) R.jm.jobs.set(R.job.id, R.job);
-    R.view = SH.create({ activeSessions: R.sessions, getDeliver: () => R.deliver, getJobs: () => R.jm, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, log: { log: (...a) => R.logs.push(a.join(' ')), warn: (...a) => R.logs.push('WARN ' + a.join(' ')) }, now: () => now, schedule: (fn, ms) => R.clock.setTimeout(fn, ms) });
+    R.view = HandOver.create({ activeSessions: R.sessions, getDeliver: () => R.deliver, getJobs: () => R.jm, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, log: { log: (...a) => R.logs.push(a.join(' ')), warn: (...a) => R.logs.push('WARN ' + a.join(' ')) }, now: () => now, schedule: (fn, ms) => R.clock.setTimeout(fn, ms) });
     return R.deliver;
   };
   R.job = { id: 'jb-aaaa1111', kind: 'task', name: 'dc-discussion-watch', state: 'done', terminalAt: Date.now() - 1000, owner: { conversation: { id: cid } }, access: { view: 'all', control: 'session' }, runs: [] };

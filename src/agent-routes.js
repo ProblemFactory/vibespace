@@ -31,6 +31,7 @@ const { sameToken } = require('./pairing-token.js'); // B-8dda: every vsst_ look
 // the whole context is capped at INLINE_CAP, hence the section budget.
 const { BLOCK_MAX_BYTES: MSG_STASH_BLOCK_MAX_BYTES } = require('./channel-filter.js');
 const { stashHeading } = require('./channel-policy.js'); // lane channel-direct-send-sync: a held batch's heading by cause (busy / paced / unreachable), the ONE speller
+const { repeatMark } = require('./delivery-wake.js'); // PURE: a line's word that it may be a repeat
 const { searchTouches } = require('./channel-touch.js'); // §26 (B-099e): a search's hits → one touch per conversation (PURE)
 // the backlog's ONE read order (priority, then newest) + its closed priority set
 const { PRIORITIES: BACKLOG_PRIORITIES, sortBacklog, nudgeThreshold, backlogNudge, nudgeText } = require('./backlog-select.js');
@@ -233,6 +234,7 @@ function peerAskOf(req) { return !!(req && req.query) && req.query.turn === 'pee
 function renderMsgStash(entries, { maxEntries = MSG_STASH_MAX_ENTRIES, maxBytes = MSG_STASH_MAX_BYTES, keep = 'newest', heading = null, restWords = null } = {}) {   // the stash HAND-OVER (src/server/stash-handover.js) renders every entry at once under a larger budget
   if (!entries || !entries.length) return { text: '', shown: [], rest: [] };
   const line = (e) => {
+    const again = repeatMark(e.held);
     const stamp = OF.when(Number(e.ts) || Date.now());   // B-7960 a: the owner's zone, named, the date kept (a drained stash is read later)
     const who = e.fromName || e.source || 'unknown';
     // lane S3: a stashed VibeSpace notification (the browser handback, a
@@ -250,14 +252,14 @@ function renderMsgStash(entries, { maxEntries = MSG_STASH_MAX_ENTRIES, maxBytes 
     const text = notice ? withoutNoticeHead(e.text || '') : String(e.text || '');
     const out = (t) => (notice ? t : agentText(t, { kind: 'block' }));
     // lane paced-wake-retry (acceptance r1, D1, measured: two owed reports in one frame arrived as 400-char lines while their markers moved — the rest was lost): an owed report rides a batch WHOLE, it reads as the single-entry frame does; only the frame's own byte bound decides, and what it leaves stays owed
-    if (e.whole === true) return `- [${stamp}] ${said}\n${out(text)}`;
-    if (MSG_STASH_BLOCK_SOURCES.has(e.source)) return `- [${stamp}] ${said}\n${out(clipBytes(text, MSG_STASH_BLOCK_MAX_BYTES))}`;
+    if (e.whole === true) return `- [${stamp}] ${again}${said}\n${out(text)}`;
+    if (MSG_STASH_BLOCK_SOURCES.has(e.source)) return `- [${stamp}] ${again}${said}\n${out(clipBytes(text, MSG_STASH_BLOCK_MAX_BYTES))}`;
     // a NOTIFICATION is VibeSpace's own words (the PATH says so — a peer never gets here), and a long one is a whole
     // delivered frame the wrapper handed back (a hand-over, a channel wake): it renders as a block under the block
     // budget with its clip NAMED, never cut to a 400-char line in silence (channel-jump verify r4 — 5 channel
     // messages and a job result came back as one line of 400 chars)
-    if (notice && text.length > MSG_STASH_LINE_MAX) return `- [${stamp}] ${said}\n${clipBytes(text, MSG_STASH_BLOCK_MAX_BYTES)}`;
-    return `- [${stamp}] ${said} ${out(text.slice(0, MSG_STASH_LINE_MAX))}`;
+    if (notice && text.length > MSG_STASH_LINE_MAX) return `- [${stamp}] ${again}${said}\n${clipBytes(text, MSG_STASH_BLOCK_MAX_BYTES)}`;
+    return `- [${stamp}] ${again}${said} ${out(text.slice(0, MSG_STASH_LINE_MAX))}`;
   };
   const shown = [], rows = [];
   let bytes = 0;
@@ -423,7 +425,7 @@ function drainNotifsUnderCap(jm, deliver, cid, ahead, log = console.log, carry =
   // lane jobs-addressed-push r3: a parked copy is judged at the drain like a stashed one (THE predicate, jm.addressedNow) and a
   // subscriber's says so (`sub` — its line «(subscribed)», the owner's brackets inert: renderNotifStash)
   const parked = (deliver ? parkedOf(deliver, cid, true) : []).filter((e) => typeof jm.addressedNow !== 'function' || (typeof jm.printableNow === 'function' ? jm.printableNow(cid, ((e._retry && e._retry.meta) || {}).jobId) : jm.addressedNow(cid, ((e._retry && e._retry.meta) || {}).jobId)));   // THE STORE HELD UNREAD (lane bl-windows): a parked line only a group proves stays parked while held
-  const parkedItems = parked.map((e) => { const m = e._retry.meta || {}; return { jobId: m.jobId || null, jobName: m.jobName || m.jobId || null, text: (m.ev && m.ev.what) || '', ts: Number(e._retry.firstAt) || Number(e.ts) || 0, urgency: m.urgency || 'low', held: { kind: 'retrying', attempts: (e._retry.attempts || []).length }, ...(m.sub ? { sub: true } : {}) }; });
+  const parkedItems = parked.map((e) => { const m = e._retry.meta || {}; return { jobId: m.jobId || null, jobName: m.jobName || m.jobId || null, text: (m.ev && m.ev.what) || '', ts: Number(e._retry.firstAt) || Number(e.ts) || 0, urgency: m.urgency || 'low', held: { kind: 'retrying', attempts: (e._retry.attempts || []).length, ...(e.held && e.held.unanswered === true ? { maybeDelivered: true, unanswered: true } : {}) }, ...(m.sub ? { sub: true } : {}) }; });
   const waiting = [...stashed, ...parkedItems].sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
   if (!waiting.length) return '';
   const room = roomUnderCap(ahead);
