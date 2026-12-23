@@ -1299,7 +1299,7 @@ console.log('§7 r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — L1\'s ord
         }
         opts.reply(ans);
       },
-      removeFiles: (wid) => { calls.removed.push(wid); calls.order.push('removed'); fs.rmSync(path.join(side, wid + '.json'), { force: true }); },
+      removeFiles: async (wid) => { calls.removed.push(wid); calls.order.push('removed'); await new Promise((r) => setTimeout(r, 20)); /* off the loop, as the real remover (r15669 (4)): the judge waits for it, or ① meets the side file still there */ fs.rmSync(path.join(side, wid + '.json'), { force: true }); },
       stat: async () => ({}), usageDoor: null, usageBoundMs: 120, safeFs: door0, ...(over.opts || {}) });
     return { J, H, A, d, sess, active, calls, sideFile };
   }
@@ -1320,6 +1320,23 @@ console.log('§7 r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — L1\'s ord
     const row = j.H.rowOf(B, j.A);
     ok(!!row && row.state === 'held' && row.holder === T && !fs.existsSync(j.sideFile) && j.calls.removed.join() === WID && j.sess._moveHold === undefined,
       '① held on the target; the kept side file removed (by the judge, once); the hold taken off', { row, removed: j.calls.removed, hold: j.sess._moveHold });
+  }
+  {
+    // ①b r15881 (8), (10): THE PRESS WAITS FOR ITS REMOVER, AND NOT FOR EVER. A remover that never answers (a disk that stands): the press is
+    // answered at the bound, the journal says so once. RED COPIES beside it: the wait with no bound (no answer); no wait (① met the file)
+    const MC1 = mutantCopies('conv-move-remover', REPO), JSRC = fs.readFileSync(path.join(REPO, 'src/server/conversation-move.js'), 'utf8');
+    const WAIT = 'const gone = await Promise.race([Promise.resolve(removeFiles(wid)).then(() => true), new Promise((r) => { late = setTimeout(r, filesGoneMs, false); })]);';
+    const waits = (to, tag) => MC1.load('src/server/conversation-move.js', anchored(JSRC, WAIT, to, tag), tag);
+    const stands = async (tag, M0) => {
+      let asked = 0; const said = [], j = liveJudge(tag, { CM: M0, opts: { filesGoneMs: 100, removeFiles: () => { asked++; return new Promise(() => { }); }, log: { ...quiet, warn: (l) => said.push(String(l)) } } });
+      let t = null; const r = await Promise.race([press(j), new Promise((res) => { t = setTimeout(res, M0 ? 1000 : 10000, 'no answer'); })]); clearTimeout(t);
+      return { r, asked, said: said.filter((l) => l.includes('its kept files are not gone after 0.1 s')).length };
+    };
+    const b = await stands('remover-stands'), bx = await stands('remover-stands-red', waits('const gone = await Promise.resolve(removeFiles(wid)).then(() => true);', 'no-bound'));
+    ok(b.r.ok === true && b.r.said === 'Now on Home T.' && b.r.restartOn === T && b.said === 1, '①b a remover that never answers: the press is answered at its bound («Now on Home T.», where the page starts it), said once in the journal', b);
+    ok(bx.asked === 1 && bx.r === 'no answer', '①b RED (the wait with no bound): the press is never answered', bx);
+    const ju = liveJudge('remover-unawaited', { CM: waits('removeFiles(wid); const gone = true;', 'not-awaited') }), ru = await press(ju);
+    ok(ru.ok === true && fs.existsSync(ju.sideFile), '①b RED (the remover not waited for): the press is answered with the kept side file still there', ru.said);
   }
   {
     // ② L1: NO TURN — each fact of the reading refuses by name before anything: no row, no end, no child, no hold

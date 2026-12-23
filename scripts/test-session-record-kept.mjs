@@ -6,8 +6,8 @@
 //   ① a restart: a record the hub before left is read once, off the loop; five real writers then make NO call on the folder and their
 //     changes are all on disk — RED: the kept copy not asked (each writer reads again) · RED: a landed write not kept (an OLDER copy is
 //     answered: a rename is lost) · RED: the off-loop door reads again
-//   ② a new conversation: one look before its first write (the record, the folder's list), none after — RED
-//   ③ a deleted record is answered by nobody: at once, and after a removal the storage refused — RED each; the memory figure falls with it
+//   ② a new conversation: one look before its first write (the record, the folder's list), none after — RED; the same where the folder was missing — RED
+//   ③ a deleted record is answered by nobody: in the turn it is asked, once it is gone, and after a removal the storage refused — RED each; the memory figure falls with it
 //   ④ a `sync` write (its caller renames the file next): the record is «not there» after the rename — RED: it is answered from memory
 //   ⑤ a record that could not be read, or is torn, is never kept; it is from its lift on (a read here, or its helper's) — RED each
 //   ⑥ a reader that changes what it was handed changes no other reader's — RED: one object for all
@@ -64,6 +64,8 @@ const REAL = require(path.join(REPO, DOOR));
 const red = (from, to, tag) => M.load(DOOR, anchored(doorSrc, from, to, tag), tag);
 const SMV = require(path.join(REPO, 'src/server/session-meta-verdict.js')), HOLD = require(path.join(REPO, 'src/store-read-hold.js'));
 const SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+// (B-574d, row 5) the delete goes off the loop, through the store writer's removal door: the placed refusal stands there too
+const realRemoveAfter = SW.removeAfter; SW.removeAfter = (f, ...a) => (KEPT_BY_DISK.has(f) ? Promise.resolve({ removed: false, why: 'EBUSY' }) : realRemoveAfter.call(SW, f, ...a));
 
 /** a scene in which the store writer's word on `file` waits for the scene: the write is on disk, its answer not told yet */
 const answersHeld = (file) => { const real = SW.dirty, told = []; SW.dirty = (f, o) => real(f, f === file && o && o.onWritten ? { ...o, onWritten: (...a) => { told.push(() => o.onWritten(...a)); } } : o); return { told, back() { SW.dirty = real; } }; };
@@ -134,35 +136,41 @@ console.log('① a restart: the record the hub before left is read once, off the
 
 console.log('② a new conversation: one look before its first write, none after');
 {
-  const scene = async (mod) => {
-    const h = hubOf(mod);
+  const scene = async (mod, gone = false) => {
+    const h = hubOf(mod); if (gone) { await sleep(50); fs.rmSync(h.META, { recursive: true, force: true }); }   // the hub's start made the folder; gone since
+    const missing = !fs.existsSync(h.META);
     const first = await counted(h, () => { h.SS.writeSessionMeta(h.sock, RECORD(h.id)); });
     const next = await counted(h, () => { PIN.writeBack(h.SS, h.sock)({ member: 'acct-made-up-b' }); });
     h.land();
-    return { first: reads(first), next: next.sync.length, disk: h.onDisk() };
+    return { missing, first: reads(first), next: next.sync.length, disk: h.onDisk() };
   };
   const g = await scene(REAL), r = await scene(red('knownMeta.add(fp); pendingMeta.delete(fp); keepMeta(fp, text);', 'knownMeta.add(fp); pendingMeta.delete(fp);', 'first-not-kept'));
   ok(g.first === 2 && g.next === 0 && !!g.disk && g.disk.name === 'as it was' && !!g.disk.poolPin, `its first write: ${g.first} looks (the record, the folder's list); the change after it: ${g.next} synchronous calls`, g);
   ok(r.next === 1, `RED (the first record not kept): the change after it reads the file on the loop (${r.next})`, r);
+  // (B-574d, row 5) its folder was missing: the store writer's thread made it, and nobody renames that record
+  const f = await scene(REAL, true), rF = await scene(red('if (!noFolder) leavingMeta.add(fp);', 'leavingMeta.add(fp);', 'made-folder-not-kept'), true);
+  ok(f.missing && f.next === 0 && !!f.disk && f.disk.name === 'as it was' && !!f.disk.poolPin, `a first write that met no folder: on disk, in memory too — the change after it makes ${f.next} synchronous calls`, f);
+  ok(rF.missing && !!rF.disk && rF.next === 1, `RED (taken for a \`sync\` write, whose caller renames the file): the change after it reads the file on the loop (${rF.next})`, rF);
 }
 
 console.log('③ a deleted record is answered by nobody; the memory figure falls with it');
 {
-  const scene = (mod, stuck) => {
+  const scene = async (mod, stuck) => {
     const h = hubOf(mod); h.left(); h.SS.readSessionMeta(h.sock);
     const held = h.SS.keptMetaCensus(), chars = fs.readFileSync(h.file, 'utf8').length;
     if (stuck) KEPT_BY_DISK.add(h.file);
-    h.SS.deleteSessionMeta(h.sock);
+    const going = h.SS.deleteSessionMeta(h.sock), asked = h.SS.readSessionMeta(h.sock).name || null;   // off the loop: asked here, «not there» from this turn on
+    await going;
     const during = h.SS.readSessionMeta(h.sock).name || null;   // (refused: the disk still has it)
     if (stuck) { KEPT_BY_DISK.delete(h.file); fs.unlinkSync(h.file); }
-    return { held: held.count, bytes: held.bytes, chars, during, after: h.SS.readSessionMeta(h.sock).name || null, left: h.SS.keptMetaCensus().count, onDisk: fs.existsSync(h.file) };
+    return { held: held.count, bytes: held.bytes, chars, asked, during, after: h.SS.readSessionMeta(h.sock).name || null, left: h.SS.keptMetaCensus().count, onDisk: fs.existsSync(h.file) };
   };
-  const g = scene(REAL, false), s = scene(REAL, true);
-  ok(g.held === 1 && g.bytes === g.chars && g.after === null && g.left === 0 && !g.onDisk, `one record in memory, ${g.bytes} characters (its file's ${g.chars}); deleted: ${g.left} in memory, «not there» to a reader`, g);
-  ok(s.during === 'as it was' && s.after === null && s.left === 0, 'a removal the storage refused: read from the disk while it stands there, never kept — gone from the disk, gone to a reader', s);
-  const r1 = scene(red('pendingMeta.delete(fp); keptMeta.delete(fp); knownMeta.delete(fp);', 'pendingMeta.delete(fp); knownMeta.delete(fp);', 'delete-keeps'), false);
+  const g = await scene(REAL, false), s = await scene(REAL, true);
+  ok(g.held === 1 && g.bytes === g.chars && g.asked === null && g.after === null && g.left === 0 && !g.onDisk, `one record in memory, ${g.bytes} characters (its file's ${g.chars}); deleted: ${g.left} in memory, «not there» to a reader`, g);
+  ok(s.asked === null && s.during === 'as it was' && s.after === null && s.left === 0, 'a removal the storage refused: read from the disk while it stands there, never kept — gone from the disk, gone to a reader', s);
+  const r1 = await scene(red('pendingMeta.delete(fp); keptMeta.delete(fp); knownMeta.delete(fp);', 'pendingMeta.delete(fp); knownMeta.delete(fp);', 'delete-keeps'), false);
   ok(r1.after === 'as it was' && !r1.onDisk, `RED (the delete leaves it in memory): the removed record is answered («${r1.after}»)`, r1);
-  const r2 = scene(red(" || _metaTombstones.has(path.basename(fp, '.json'))) return;", ') return;', 'deleted-kept-again'), true);
+  const r2 = await scene(red(" || _metaTombstones.has(path.basename(fp, '.json'))) return;", ') return;', 'deleted-kept-again'), true);
   ok(r2.after === 'as it was' && !r2.onDisk, `RED (a deleted record kept at its next read): answered after its file is gone («${r2.after}»)`, r2);
 }
 
@@ -289,14 +297,14 @@ console.log('⑧ WHO ELSE WRITES THESE FILES — every product file that names t
   const CHANGES = [
     ['src/server/session-stdout.js', "dirty(fp, { name: 'session-meta.write'", 5, 'the store writer: metaWritten keeps what landed (a start\'s first record among them, landed before the start)'],
     ['src/server/session-stdout.js', 'renameSynced(tmp, fp, text', 1, 'a first record: kept beside it'],
-    ['src/server/session-stdout.js', 'forget(fp', 1, 'the delete'], ['src/server/session-stdout.js', 'unlinkSync(fp', 1, 'the delete'],
+    ['src/server/session-stdout.js', 'forget(fp', 2, 'the delete; a first record that no road could land'], ['src/server/session-stdout.js', 'removeOffLoop(fp', 1, 'the delete'], ['src/server/session-stdout.js', 'unlink(fp', 1, 'an ended conversation\'s kept tail, a week old: another folder, the same name'],
     ['src/server/boot-restore.js', "renameSync(op, op + '.orphan'", 1, 'a dead remote conversation: right after its `sync` write (④)'],
     ['src/server/boot-restore.js', 'keepCopy(', null, 'the `.stopped` copy'], ['src/server/boot-restore.js', "dirty(file, { name: 'kept-copy.write'", 1, 'the `.stopped` copy'],
     ['src/server/boot-restore.js', 'forget(file', null, 'the `.stopped` copy'], ['src/server/boot-restore.js', 'unlink(file, ', 1, 'the `.stopped` copy'],
     ['src/server/boot-restore.js', 'unlink(path.join(META_DIR, f)', 2, 'a `.stopped` and an `.orphan` of a listing'], ['src/server/boot-restore.js', 'unlinkSync(path.join(META_DIR, f)', 1, 'an `.orphan` of a listing'],
     ['src/incident.js', 'copyFileSync(src, dest', 1, 'out of the folder'],
   ];
-  const FOLDER = /\bMETA_DIR\b|\bmetaDir\b|['"/]session-meta['"/]/, CHANGE = /\b(?:rename|renameSync|unlink|unlinkSync|rm|rmSync|writeFile|writeFileSync|copyFile|copyFileSync|appendFile|appendFileSync|truncate|truncateSync|open|openSync|link|linkSync|symlink|symlinkSync|renameSynced|writeJsonAtomic|writeJsonAtomicSync|dirty|keepCopy|forget)\(([^()]*(?:\([^()]*\))?[^()]*)/g;
+  const FOLDER = /\bMETA_DIR\b|\bmetaDir\b|['"/]session-meta['"/]/, CHANGE = /\b(?:rename|renameSync|unlink|unlinkSync|rm|rmSync|writeFile|writeFileSync|copyFile|copyFileSync|appendFile|appendFileSync|truncate|truncateSync|open|openSync|link|linkSync|symlink|symlinkSync|renameSynced|writeJsonAtomic|writeJsonAtomicSync|dirty|keepCopy|forget|removeOffLoop)\(([^()]*(?:\([^()]*\))?[^()]*)/g;
   const codeOf = (text) => text.split('\n').map((l) => (/^\s*(?:\*|\/\*)/.test(l) ? '' : l.replace(/(^|\s)\/\/.*$/, '')));
   // one file's changes on a path of the folder (null: its code does not name it) — asked once a text
   const ofText = new Map();

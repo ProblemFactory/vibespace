@@ -29,6 +29,8 @@
 //   S11 THE CALLERS CENSUS, parsed: every call of writeSessionMeta in server.js and src/ — exactly one hands the bulk word (the boot's
 //      readopt; the resume's create did until 主开发 r15710 (3)), and none hands an options object the census cannot read. REDS: a second bulk
 //      caller planted, an options variable planted, the readopt without its word
+//   S12 (主开发 r15669 (4)) the records' folder is made at the hub's start; a first record that meets none lands all the same, the folder made
+//      on the store writer's thread; where none can be made its write throws. RED: no road for a missing folder
 // Run: node scripts/test-session-meta-synced.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -67,13 +69,14 @@ function placeSync(file, code) {
 }
 
 // the release's first write, word for word, its witness planted (the red copies)
-const NEW = "    timedSync('session-meta.write', () => FC.renameSynced(tmp, fp, text, { sync: !viaWriter, where: 'a conversation\\'s first record (session-meta)', say: (l) => console.warn('[session] ' + l) }));\n";
+const NEW = "    try { timedSync('session-meta.write', () => FC.renameSynced(tmp, fp, text, { sync: !viaWriter, where: 'a conversation\\'s first record (session-meta)', say: (l) => console.warn('[session] ' + l) })); }\n";
 const RULE = "    const t0 = performance.now(), viaWriter = bulk || t0 - firstSyncedAt < firstSyncWindow;";
-const HAND = "    if (viaWriter) { pendingMeta.set(fp, text); storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: 0, produce: (o) => metaBytes(fp, o), onWritten: (ok) => metaWritten(fp, ok) }); }";
-const OLD = (m) => "    timedSync('session-meta.write', () => { " + m + "fs.writeFileSync(tmp, text); fs.renameSync(tmp, fp); });\n";
+const HAND = "    if (viaWriter && !noFolder) { pendingMeta.set(fp, text); storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: 0, produce: (o) => metaBytes(fp, o), onWritten: (ok) => metaWritten(fp, ok) }); }";
+const OLD = (m) => "    try { timedSync('session-meta.write', () => { " + m + "fs.writeFileSync(tmp, text); fs.renameSync(tmp, fp); }); }\n";
 const RECORD = () => ({ name: 'A conversation', backend: 'claude', cwd: '/made/up', model: 'model-a', createdAt: 1700000000000 });   // made up
 // the hub's burst window (主开发 r6682) is the module's: a scene names its own (0: every single start syncs) — the hub's own is 5 s
-const mk = (M, d, win = 0) => M.create({ rootDir: d, BUFFERS_DIR: path.join(d, 'session-buffers'), META_DIR: path.join(d, 'session-meta'), activeSessions: new Map(), engine: {}, getHosts: () => null, firstSyncWindowMs: win });
+const mk = (M, d, win = 0, { folder = true } = {}) => { if (folder) fs.mkdirSync(path.join(d, 'session-meta'), { recursive: true });   // as a hub's start leaves it (S12: a scene without)
+  return M.create({ rootDir: d, BUFFERS_DIR: path.join(d, 'session-buffers'), META_DIR: path.join(d, 'session-meta'), activeSessions: new Map(), engine: {}, getHosts: () => null, firstSyncWindowMs: win }); };
 
 /** a conversation born: its FIRST record written by the module (the placed sync answering `code`), then read from the disk */
 const born = (M, tag, code, opts) => {
@@ -116,7 +119,7 @@ console.log('S4 a bulk moment\'s first record — no sync on the loop, its synce
   const s4 = born(REAL, 's4', null, { bulk: true });
   ok(s4.asked === 0 && s4.threw === null && s4.name === 'A conversation' && s4.temps === 0 && s4.handed, `S4 A BULK FIRST RECORD: on disk here and now (${s4.name ? 'whole' : 'missing'}), no sync on the loop (${s4.asked}), its synced copy handed to the store writer (${s4.handed})`, s4);
   PLANTS.clear();
-  const s4x = born(copyOf(SSP, [[NEW, NEW.replace('{ sync: !viaWriter, ', '{ sync: true, ').replace("    timedSync(", "    " + MARK('S4') + "timedSync(")]], 'the bulk not told apart'), 's4x', null, { bulk: true });
+  const s4x = born(copyOf(SSP, [[NEW, NEW.replace('{ sync: !viaWriter, ', '{ sync: true, ').replace("    try { timedSync(", "    try { " + MARK('S4') + "timedSync(")]], 'the bulk not told apart'), 's4x', null, { bulk: true });
   redIf((PLANTS.get('S4') || 0) > 0, `the copy's first write ran ${PLANTS.get('S4') || 0} time(s)`, s4x.asked >= 1, 'S4 RED CONTROL (the bulk not told apart): a sync on the loop for every conversation of a bulk', s4x);
   PLANTS.clear();
   const s4h = born(copyOf(SSP, [[HAND, "    " + MARK('S4h')]], 'the bulk without its synced copy'), 's4h', null, { bulk: true });
@@ -188,6 +191,31 @@ console.log('S9 a first record whose sync throws closes the window too');
   const handed = !!SW().pending(FB); let name = null; try { name = JSON.parse(bytes(FB)).name; } catch { name = null; }
   ok(threw === 'EIO' && pa.asked.length === 1 && pb.asked.length === 0 && handed && name === 'A conversation',
     `S9 A SYNC THAT THROWS CLOSES THE WINDOW (on purpose): the first record's sync refused (${threw}), the next one inside the window takes the bulk road — no sync on the loop (${pb.asked.length}), on disk at its moment (${name ? 'whole' : 'missing'}), its synced copy handed (${handed})`, { threw, first: pa.asked.length, next: pb.asked.length, handed });
+}
+
+// ── 主开发 r15669 (4): the records' folder is made once at the hub's start; a first record looks for none and makes none on the loop ────────
+console.log('S12 a first record that meets no folder');
+{
+  const noFolderScene = async (M, tag, { dangling = false } = {}) => {
+    const d = dirOf(tag), dir = path.join(d, 'session-meta'), sock = `vs-sms-${tag}`, F = path.join(dir, sock + '.json');
+    const s = mk(M, d, 0, { folder: false });
+    for (let i = 0; i < 400 && !fs.existsSync(dir); i++) await sleep(5);   // the hub's own start makes it, off the loop
+    const made = fs.existsSync(dir);
+    fs.rmSync(dir, { recursive: true, force: true });   // …gone since
+    if (dangling) fs.symlinkSync(path.join(d, 'nowhere', 'none'), dir);   // no folder there, and none can be made
+    const made0 = fs.mkdirSync; let onLoop = 0; fs.mkdirSync = function (p, ...a) { if (String(p) === dir) onLoop++; return made0.call(this, p, ...a); };
+    const warn = console.warn; console.warn = () => { }; let threw = null;
+    try { try { s.writeSessionMeta(sock, RECORD()); } catch (e) { threw = (e && e.code) || String(e); } } finally { fs.mkdirSync = made0; console.warn = warn; }
+    let name = null; try { name = JSON.parse(bytes(F)).name; } catch { name = null; }
+    return { made, threw, name, onLoop, owed: SW().pending(F), temps: temps(dir, sock + '.json').length };
+  };
+  const s12 = await noFolderScene(REAL, 's12');
+  ok(s12.made && s12.threw === null && s12.name === 'A conversation' && s12.onLoop === 0 && !s12.owed && s12.temps === 0, `S12 THE FOLDER IS MADE AT THE START; gone since ⇒ the first record is on disk when its write returns, the folder made by the store writer's thread (${s12.onLoop} made on the loop)`, s12);
+  const s12f = await noFolderScene(REAL, 's12f', { dangling: true });
+  ok(s12f.threw === 'ENOENT' && s12f.name === null && !s12f.owed, `S12 …where none can be made: the write THROWS (${s12f.threw}) as any failed first record's does — the start fails, nothing stays owed`, s12f);
+  PLANTS.clear();
+  const s12x = await noFolderScene(copyOf(SSP, [["    catch (e) { if (!e || e.code !== 'ENOENT') throw e; noFolder = e; }", '    catch (e) { ' + MARK('S12') + 'throw e; }']], 'no road for a missing folder'), 's12x');
+  redIf((PLANTS.get('S12') || 0) > 0, `the copy's catch ran ${PLANTS.get('S12') || 0} time(s)`, s12x.threw === 'ENOENT' && s12x.name === null, 'S12 RED CONTROL (no road for a missing folder): a conversation cannot start, its record has nowhere to go', s12x);
 }
 
 /** S10's verdict over a text of session-stdout.js: FIRST_SYNC_WINDOW_MS declared above `function create(`, and in create()'s body nothing

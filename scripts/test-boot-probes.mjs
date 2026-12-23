@@ -241,7 +241,7 @@ try {
       `the re-probe settles each: alive ${tally.alive.join(' ')} · dead ${tally.dead.join(' ')} · duplicate ${tally.duplicate.join(' ')} · open ${tally.open.join(' ')}`, tally);
     ok(!fs.existsSync(dead.sockPath) && !fs.existsSync(dead.meta) && !R.activeSessions.has(dead.id) && gateOf(r.lines.some((l) => l.includes(`✗ Dead socket: ${dead.sock}`))) && R.broadcasts.n > b0,
       'dead ⇒ the boot\'s own dead-socket retire (socket + meta gone, the Dead line) and the adopted session goes (the list re-broadcast)');
-    await until(() => !alive(victim.pid), 2 * TLS.KILL_AFTER_MS);
+    await until(() => !alive(victim.pid) && !fs.existsSync(dOld.buf), 2 * TLS.KILL_AFTER_MS);   // B-574d: the wrapper's files go off the loop
     ok(!fs.existsSync(dOld.sockPath) && !fs.existsSync(dOld.meta) && !fs.existsSync(dOld.buf) && !R.activeSessions.has(dOld.id) && gateOf(r.lines.some((l) => l.includes(`⤫ Duplicate of ${cid} — retiring stale ${dOld.sock}`)))
       && gateOf(signals.some(([pid, sig]) => pid === victim.pid && sig === 'SIGTERM')) && !alive(victim.pid),
       'the older duplicate (its program proven ended) ⇒ the boot\'s own duplicate retire: SIGTERM to its wrapper, then to its socket\'s master — the fuser answer\'s pid, proven this session\'s by its wrapper\'s parent, by its birth (the husk is gone) — then socket + buffer + meta', { signals });

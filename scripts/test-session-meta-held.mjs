@@ -183,7 +183,7 @@ console.log('⑧ r3199 — a person\'s delete of a conversation whose record is 
   SS.deleteSessionMeta(s);
   const keptNow = onDisk(s);
   SS.writeSessionMeta(s, { ...SS.readSessionMeta(s), seenMarks: ['a-straggler'] });   // a straggler writer after the delete
-  REFUSE.delete(f); await readAgain(s); land(s); await sleep(50); land(s);
+  REFUSE.delete(f); await readAgain(s); land(s); await waitFact(() => onDisk(s) === 'gone', '⑧ its removal, off the loop (r15711)', 10000, 10); await sleep(50); land(s);
   const after = onDisk(s);
   ok(!!(keptNow && keptNow.name === RECORD(8).name && after === 'gone'), `a person's delete over an unread record keeps it NOW (never removed on a failed read) and is DONE at its read — no straggler brings it back (${after})`);
 }

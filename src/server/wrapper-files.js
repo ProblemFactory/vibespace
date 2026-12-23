@@ -296,19 +296,41 @@ function notificationSteerOf(wc, { inBand = null, published = false } = {}) {
  *  (session-stdout), a duplicate retired at boot (boot-restore retireDuplicate) — read THIS, never a list of their own
  *  (round 4 added `.receipts` to two of the three end paths by hand and missed the third). */
 const WRAPPER_FILE_KINDS = ['buf', 'json', 'img', 'receipts', 'settings', 'head', 'head.1'];   // head = B-54e3's KEPT HEAD of an ACP journal (src/server/journal-head.js, 0600) and its rotated copy   // img = the copies' kept pictures (lane claude-steer-inject r5): a folder; settings = B-e7c0's merged settings file (0600)
-const SAME_BREATH = new Set(['buf', 'json']);   // removed at once, as every end path always did (test-exit-forensics §4 reads their absence on the next line)
 /** B-54e3: a head this process keeps is forgotten by its queue and the store writer before its file goes (none kept: nothing asked) */
 function forgetHead(f) { try { require('./journal-head.js').forgetFile(f); } catch { } }
-/** A session's wrapper files go with it: the buffer and the sidecar at once, every other kind OFF THE LOOP (`fs.rm` with
- *  a callback — a file or a folder alike); one already gone is no error. */
-function removeWrapperFiles(BUFFERS_DIR, id, { keepBuf = false } = {}) {
+/** A session's wrapper files go with it, every kind OFF THE LOOP (B-574d, 主开发 r15669 (4): the buffer and the side file too — a file or a
+ *  folder alike), ONE AFTER ANOTHER (r15881 (2): seven at once took every thread of the process's shared pool on a disk that stands, and
+ *  every other file call of the hub waited behind one end); one already gone is no error, one that stays is said by its code (the age sweep
+ *  takes it). → a promise that never rejects: a caller that needs them gone waits for it (a move's judge, bounded), an end does not. */
+async function removeWrapperFiles(BUFFERS_DIR, id, { keepBuf = false } = {}) {
   dropWrapperCaps(id);   // (f): the held caps go with the session's files
-  for (const k of WRAPPER_FILE_KINDS) {
-    if (keepBuf && k === 'buf') continue;   // r7308 (lane card-door-in-chat): the exit tomb could not read its tail whole — the buffer IS the evidence; the age sweep takes it
+  const stays = [];
+  const files = WRAPPER_FILE_KINDS.map((k) => {
+    if (keepBuf && k === 'buf') return null;   // r7308 (lane card-door-in-chat): the exit tomb could not read its tail whole — the buffer IS the evidence; the age sweep takes it
     const f = path.join(BUFFERS_DIR, `${id}.${k}`);
-    if (k === 'head') forgetHead(f);   // B-54e3: the store writer forgets the head first — no append still pending writes it back
-    if (SAME_BREATH.has(k)) { try { fs.unlinkSync(f); } catch { } } else fs.rm(f, { recursive: true, force: true }, () => { });
+    if (k === 'head') forgetHead(f);   // B-54e3: the store writer forgets the head at the end's own turn, before any file goes — no append still pending writes it back
+    return [k, f];
+  });
+  for (const [k, f] of files.filter(Boolean)) {
+    await fs.promises.rm(f, { recursive: true, force: true }).catch((e) => { stays.push(`.${k} ${(e && e.code) || 'error'}`); });
   }
+  if (stays.length) console.warn(`[session] ${id}: its wrapper's files could not all be removed (${stays.join(', ')}) — the age sweep takes them`);
+}
+
+/** ONE FILE AN ENDED CONVERSATION LEAVES GOES THROUGH THE STORE WRITER's REMOVAL DOOR (B-574d, 主开发 r15711: its socket's file, its live
+ *  record, its attach config): never on the hub's loop, in the order asked (ONE lane, one at a time), and FINISHED AT A STOP — what is
+ *  still asked then is removed inside the exit's bound. «Not there» is no error; any other answer is said by its code. A writer with no
+ *  thread hands it to the process's own pool, one at a time and in the order ASKED there too (r15881 (2): two unlinks side by side could
+ *  take the record before the socket's file): each waits for every one asked before it, whatever the order of the writer's ANSWERS — at the
+ *  moment its thread dies the writer answers the one that thread had in its hands LAST. A stop does not finish those.
+ *  → {removed, why}, never a rejection: an end waits as long as it chooses. `what` null: its caller says it */
+let ownLane = Promise.resolve();   // fulfilled once every removal asked so far is answered
+function removeOffLoop(file, what) {
+  let asked; try { asked = Promise.resolve(require('../store-writer.js').storeWriter().removeAfter(file)); } catch (e) { asked = Promise.resolve({ removed: false, why: (e && (e.code || e.name)) || 'error' }); }
+  const before = ownLane, own = () => before.then(() => fs.promises.unlink(file)).then(() => ({ removed: true, why: null }), (e) => ({ removed: false, why: e && e.code === 'ENOENT' ? 'absent' : (e && e.code) || 'error' }));
+  const mine = asked.then((r) => (r.why === 'no writer thread' ? own() : r));
+  ownLane = before.then(() => mine);
+  return mine.then((r) => { if (what && !r.removed && r.why !== 'absent') console.warn(`[session] ${what} could not be removed (${r.why})`); return r; });
 }
 
 /** ONE FOLDER's AGED FILES, OFF THE LOOP (r15331 (3), fs.promises only): a folder of thousands of files on slow storage was one held
@@ -363,4 +385,4 @@ function confirmedNow(confirmed, side, id = null) {
   return Number.isInteger(pid) && pid > 0 && !!start && Number(side.childPid) === pid && side.childStart === start;
 }
 
-module.exports = { confirmedNow, resolveWrapperFiles, resolveWrapperFilesAsync, readSidecarFacts, SIDECAR_FACTS_MS, wrapperCaps, heldWrapperCaps, capsOfMeta, primeWrapperCaps, noteAdvertVerbs, dropWrapperCaps, capsGapReads: () => capsGap.reads, CAPS_PRIME_EVERY_MS, CAPS_PRIME_BOUND_MS, notificationSteerOf, sweepAgedWrapperFiles, sweepAgedFiles, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, WRAPPER_FILE_KINDS, AGED_WRAPPER_FILE, removeWrapperFiles };
+module.exports = { confirmedNow, resolveWrapperFiles, resolveWrapperFilesAsync, readSidecarFacts, SIDECAR_FACTS_MS, wrapperCaps, heldWrapperCaps, capsOfMeta, primeWrapperCaps, noteAdvertVerbs, dropWrapperCaps, capsGapReads: () => capsGap.reads, CAPS_PRIME_EVERY_MS, CAPS_PRIME_BOUND_MS, notificationSteerOf, sweepAgedWrapperFiles, sweepAgedFiles, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, WRAPPER_FILE_KINDS, AGED_WRAPPER_FILE, removeWrapperFiles, removeOffLoop };

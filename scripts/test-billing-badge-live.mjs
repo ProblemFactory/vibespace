@@ -162,7 +162,7 @@ if (require('worker_threads').isMainThread) {
       const am = global.__vsBadgeAccounts;
       if (c.op === 'link') { am.ensureSessionPoolLink(c.pool, c.sid, c.member, { why: 'per-session-switch' }); out = { ok: true }; }
       else if (c.op === 'link-pre') { require(${S(PRE)}).AccountManager.prototype.ensureSessionPoolLink.call(am, c.pool, c.sid, c.member, { why: 'per-session-switch' }); out = { ok: true }; }
-      else if (c.op === 'unlink') { am.dropSessionPoolLink(c.pool, c.sid); out = { ok: true }; }
+      else if (c.op === 'unlink') { am.dropSessionPoolLink(c.pool, c.sid, (f) => { try { fs.unlinkSync(f); } catch { } }); out = { ok: true }; }
       else if (c.op === 'rows') {
         // r2168: the rows road (the kept sign-in facts landing). watch = an own member that notes the time and CALLS the
         // shared one (the road runs as it does for a person); cut = notes and sends nothing; restore = removes it

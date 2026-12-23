@@ -209,7 +209,7 @@ async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = 
   const raw = JSON.parse(fs.readFileSync(path.join(x.cacheDir, x.id.A + '.json'), 'utf8'));
   fs.writeFileSync(path.join(x.cacheDir, x.id.A + '.json'), JSON.stringify({ ...raw, fiveHour: { ...raw.fiveHour, utilization: 1.0 }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }));
   const ids = Array.from({ length: n }, (_, i) => 's' + (i + 1)), ss = ids.map((sid) => x.mkSession(sid, 'A'));
-  if (followDefault) for (const sid of ids) { try { x.am.dropSessionPoolLink(x.P, sid); } catch { } }   // r6484 (2): they follow the pool default (A), no own link
+  if (followDefault) for (const sid of ids) { try { x.am.dropSessionPoolLink(x.P, sid, (f) => { try { fs.unlinkSync(f); } catch { } }); } catch { } }   // r6484 (2): they follow the pool default (A), no own link
   if (remote) { const i = ids.indexOf(remote); if (i >= 0) ss[i].host = 'h-remote'; }   // r6484 (2): one follower runs on another device
   const sB = x.mkSession('sB', 'B');
   for (const s0 of [...ss, sB]) s0._autoResume = true;

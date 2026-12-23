@@ -451,13 +451,11 @@ setInterval(() => {}, 1e3);
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cfg-wf-'));
     for (const k of [...kinds, 'other']) fs.writeFileSync(path.join(d, `sess-9-9.${k}`), '{}\n');
     fs.writeFileSync(path.join(d, 'sess-9-99.buf'), '');
-    WF.removeWrapperFiles(d, 'sess-9-9');
-    const atOnce = fs.readdirSync(d);
-    await until(() => fs.readdirSync(d).length === 2, 2000);
+    await WF.removeWrapperFiles(d, 'sess-9-9');
     const later = fs.readdirSync(d).sort().join(', ');
     fs.rmSync(d, { recursive: true, force: true });
-    ok(!atOnce.includes('sess-9-9.buf') && !atOnce.includes('sess-9-9.json') && later === 'sess-9-9.other, sess-9-99.buf',
-      `removeWrapperFiles takes every kind of THE ONE LIST for that id — the buffer and the sidecar at once (as every end path did), the rest off the loop — and nothing else (left: ${later})`);
+    ok(later === 'sess-9-9.other, sess-9-99.buf',
+      `removeWrapperFiles takes every kind of THE ONE LIST for that id, off the loop, and answers when they are gone — and nothing else (left: ${later})`);
   }
   // lane human-cli r5: a PLACEHOLDER uuid is never a record's id — src/message-manager.js recordKey's rule, MIRRORED in the
   // person's CLI (its realUuid + its follower child, which hold no hub module): the three spellings are one

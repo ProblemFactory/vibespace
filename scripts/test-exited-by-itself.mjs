@@ -12,7 +12,7 @@
 //     RED: the release's «nothing» (no record: the row says only «Stopped»)
 //  ③ THE REAL TEARDOWN (session-stdout's onExit over a duck pty) keeps the record through the REAL boot-restore keeper, its live record
 //     leaves after the landing, a FRESH module over the same folders (a hub start) lists it with its sentence — exit 1, SIGKILL, exit 0,
-//     unfinalized, an old wrapper, torn, missing — RED: the release's teardown (nothing kept, the live record gone at once, a bare row)
+//     unfinalized, an old wrapper, torn, missing — RED: the release's teardown (nothing kept, the live record gone all the same, a bare row)
 //  ④ THE COPY THAT DOES NOT LAND (r9147 (6)): a write that fails ⇒ the live record kept, the journal names it, the row «how is not known»
 //     — RED: a copy that deletes the live record whatever the landing
 //  ⑤ THE WORDS (r9147 (4)): the sentences in en / zh / ja BY TEXT (the page's own module, its dictionary swapped by a copy): exit 1, a
@@ -319,8 +319,8 @@ for (const [name, wmeta, want] of SCENES) {
   ok(!!reload && SW.stoppedWhyOf(reload) === why && t.liveAtTurnEnd === true, 'a RELOAD (the same hub\'s list) says the same; the live record was still there at the end of the teardown\'s turn — it left only with the landing', { reload: reload && reload.byItself, liveAtTurnEnd: t.liveAtTurnEnd });
   const red = await teardownOf(RELEASE_SS, 'three-red', { pid: process.pid, childExitCode: 1, childExitSignal: null }, { waitMs: 600 });
   const redRow = await hubStartRow(red.d);
-  ok(!!red.frame && !red.rec && !red.onDisk && !red.liveThere && red.liveAtTurnEnd === false && !red.frame.ended && !redRow,
-    'RED (the release\'s teardown, a copy): nothing kept, the live record gone at once, no `ended` in the frame — after a hub start no row of it: the sidebar\'s «Stopped», nothing of how', { rec: red.rec, frame: red.frame, row: redRow });
+  ok(!!red.frame && !red.rec && !red.onDisk && !red.liveThere && !red.frame.ended && !redRow,   // B-574d (r15669 (4)): every removal of a live record goes through the store writer now, so «at once» is «in its order there», a moment after the turn
+    'RED (the release\'s teardown, a copy): nothing kept and the live record gone all the same, no `ended` in the frame — after a hub start no row of it: the sidebar\'s «Stopped», nothing of how', { rec: red.rec, frame: red.frame, row: redRow });
 }
 
 SECT.push(['④', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)

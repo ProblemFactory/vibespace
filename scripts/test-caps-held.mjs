@@ -186,7 +186,7 @@ console.log('— ⑥ THE END and THE BOUND');
 {
   const id = 'w-end'; side(id, liveWrapper(), CAPS_B);
   await alive(prime(id));
-  WF.removeWrapperFiles(BUF, id);
+  await WF.removeWrapperFiles(BUF, id);
   const gone = syncIn(() => WF.wrapperCaps(BUF, id, null));
   ok(gone.r.reason === 'no-sidecar' && gone.calls.some((c) => c.file.endsWith(id + '.json')), 'the session\'s files removed (removeWrapperFiles, every end path\'s one list) — its copy dropped: the next ask reads, and there is no file');
   const idb = 'w-bound'; side(idb, deadPid(), CAPS_A);

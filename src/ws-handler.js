@@ -221,7 +221,7 @@ function pickCodexThreadCandidate({ activeSessions, webuiSessionId, cwd, created
 // on the STREAM (2.241.1 rule: pipe errors arrive as stream 'error' events).
 const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec } = require('./remote-shell.js');
 const { sweepWriters } = require('./writer-sweep.js');
-const { wrapperCaps, notificationSteerOf, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, removeWrapperFiles } = require('./server/wrapper-files.js');
+const { wrapperCaps, notificationSteerOf, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, removeWrapperFiles, removeOffLoop } = require('./server/wrapper-files.js');
 // perf lane chunk D: resume BY SEQ — the attach's rung (PURE) + the entry's capability/arming state
 const { armResume, clientCaps, resumeFor, attachedFrameText, takenAnswerOf, sendHeld, sendHeldEnds } = require('./server/session-broadcast.js');
 // E7 STEP ONE (主开发 r9141 (4), src/history-at.js): THE ROAD IS SAID ON EVERY ATTACH — `historyAt` true only while the page said the
@@ -317,7 +317,7 @@ function killPressAsk(pre, press, ask) {
 // force; the masters' stop, then the end by force of every process the scan named. Each wait is a poll on a timer (`pollMs`; where no
 // /proc is, each look is ONE `ps` listing for every identity, off the loop: `noProcPollMs`), never the loop's own time. What still stands after the end by force is NOT PROVEN GONE: its later look reads it again every `lookEveryMs` for
 // `lookForMs`; its socket and its record stay until it is proven gone (主开发 r8995, B-318f's full round: a start lists it again — the truth).
-const END_BOUNDS = { holderMs: 2000, holderHardMs: 1000, namedMs: 2000, namedHardMs: 1000, pollMs: 25, noProcPollMs: 250, lookEveryMs: 5000, lookForMs: 120000 };
+const END_BOUNDS = { holderMs: 2000, holderHardMs: 1000, namedMs: 2000, namedHardMs: 1000, pollMs: 25, noProcPollMs: 250, lookEveryMs: 5000, lookForMs: 120000, goneMs: 2000 };   // goneMs (主开发 r15711): the word to the page waits this long for the socket's file and the record to go
 // B-318f (主开发 r8995, B-318f's full round (c)): IS THIS argv A dtach OF THIS SOCKET — its program the configured dtach (argv[0]'s base name
 // is DTACH_CMD's) and the path its OWN socket argument (the word right after -c / -A / -n / -a). Any other process whose argument list
 // merely holds the path is never the conversation's. Where no /proc is, `ps` gives the argv as one text split at spaces (cli-identity
@@ -562,6 +562,9 @@ function registerWsHandler(wss, ctx) {
   // B-318f (主开发 r8995, B-318f's full round (b)): a local dtach conversation's later look that ENDS with something still standing — told
   // once where notices are read (the end's own notice road), by name and pids (zh / ja rows)
   const END_CLEAN_BROKE = i18nKey('“{name}” was ended and its processes are gone, but clearing what it left broke ({error}).');   // 主开发 r9058 (4): the later look's own failure after all was gone
+  // 主开发 r15881 (3), r16049: a file an end left and could not remove — by the disk's own code, else in words of ours (the store writer's answers are phrases of the journal, never a person's) — and what a start does with it: only the socket's file brings the conversation back
+  const END_LEFT_REFUSED = i18nKey('“{name}” was ended, but the disk refused to remove a file it left ({error}). After a restart it may be listed as stopped.'), END_LEFT_REFUSED_RECORD = i18nKey('“{name}” was ended, but the disk refused to remove a file it left ({error}).');   // zh / ja rows
+  const END_LEFT = i18nKey('“{name}” was ended, but a file it left could not be removed. After a restart it may be listed as stopped.'), END_LEFT_RECORD = i18nKey('“{name}” was ended, but a file it left could not be removed.');   // zh / ja rows
   const END_NOT_GONE = i18nKey('“{name}” was ended, but after two minutes {n} of its processes are still not proven gone (pid {pids}) — its row stays; end them on this machine, or press Terminate again.');
   // r11718 U2 (a): THE MOVE's END IS THE PERSON's OWN END with what the move needs HANDED IN — keepFiles: the wrapper's files (its side
   // file: the identities and the CLI's own end the move's proof reads) are NOT removed at the end itself; the move's judge removes them
@@ -619,6 +622,9 @@ function registerWsHandler(wss, ctx) {
           return;
         }
         if (ans) pre._killAnswered = ans;   // the remote stop below reads this answer, never asks twice
+        // 主开发 r15881 (6): THE MARK IS LOOKED AT AGAIN — the two frames of one press wait on the one ask; the first to go on marked the end
+        // meanwhile (it waits for its files), and the second joins it as a later press does, never a second teardown
+        if (pre._ending && activeSessions.get(data.sessionId) === pre) return endSessionBody({ ...data, sessionId: requestedKillId }, { reply, actBy, endTree, keepFiles });
       }
     }
     { const ks = activeSessions.get(data.sessionId); if (ks && ks._bridgePort) { try { dialBridge?.close(data.sessionId); } catch { } if (ks._dialDeviceId && ks._dialReversePort) { hosts.device(ks.host).then((dm) => dm.reverseUnforward(ks._dialReversePort)).catch(() => {}); } } }
@@ -680,14 +686,27 @@ function registerWsHandler(wss, ctx) {
       };
       const endWait = async (ids, ms) => { const t0 = Date.now(), every = PI.hasProc() ? END_BOUNDS.pollMs : END_BOUNDS.noProcPollMs; let left = await standingNow(ids); while (left.length && Date.now() - t0 < ms) { await new Promise((r) => setTimeout(r, every)); left = await standingNow(left); } return left; };
       let endSettle = null;   // the ending's one answer: a kill meanwhile joins it (→ true once, when it settles; false after)
-      const endLocalDtach = async () => {   // → the identities still standing ([] = every process it named is proven gone)
-        const what = `conversation ${data.sessionId}`, named = [], standing = [], unread = [];
-        // the ending is MARKED (a kill meanwhile joins it, at the body's head) and SAID to the conversation's pages before the first wait
+      // the mark of an end under way: the promise of its one answer, its settle (主开发 r8995 (a): the one end door, endSessionSettled below the body, settles
+      // it by name if the body throws), the ROW's word (b)
+      const markEnding = () => {
         session._ending = new Promise((res) => { let done = false; endSettle = (a) => { if (done) return false; done = true; res(a); return true; }; });
-        session._endSettle = endSettle;   // 主开发 r8995 (a): the one end door (endSessionSettled, below the body) settles it by name if the body throws
-        session._endState = 'ending';   // (b): the ROW says what it is (the list's `ending` fact): every page draws «Ending…»
+        session._endSettle = endSettle;
+        session._endState = 'ending';   // (b): the list's `ending` fact: every page draws «Ending…»
+        // …and SAID as it is marked, by every end (主开发 r15881 (6): a remote conversation's or a socketless one's too): its pages, every list
         try { broadcastToSession(session, data.sessionId, { type: 'session-ending', sessionId: data.sessionId }); } catch { }
         try { broadcastActiveSessions(); } catch { }
+      };
+      // 主开发 r15881 (3): A REMOVAL THE DISK REFUSED (not «later»: a code) is TOLD TO THE PERSON, by name with the code, whenever it is answered —
+      // «ended» was true, but its socket's file still stands and the next start may list the conversation as one a restart stopped
+      const tellLeft = (asked, sockFirst) => { Promise.all(asked).then((rs) => {   // `sockFirst`: the first of them is the socket's file
+        const refused = (r) => !!r && r.removed === false && r.why !== 'absent', left = rs.filter(refused); if (!left.length) return;
+        const error = [...new Set(left.map((r) => String(r.why)).filter((w) => /^E[A-Z0-9_]+$/.test(w)))].join(', '), back = sockFirst && refused(rs[0]), name = session.name || data.sessionId;
+        const key = error ? (back ? END_LEFT_REFUSED : END_LEFT_REFUSED_RECORD) : (back ? END_LEFT : END_LEFT_RECORD);
+        try { ctx.serverNotice?.(`end-left:${data.sessionId}`, key.replace('{name}', () => name).replace('{error}', error), { level: 2, keep: false, i18n: { key, params: { name, error } } }); } catch { }
+      }, () => { }); };
+      const endLocalDtach = async () => {   // → the identities still standing ([] = every process it named is proven gone)
+        const what = `conversation ${data.sessionId}`, named = [], standing = [], unread = [];
+        markEnding();   // MARKED (a kill meanwhile joins it, at the body's head) and SAID before the first wait
         try {
           // the holder: the create's record of its own child, read at the spawn; else (a restored or re-attached pty) read now off the handle the hub holds
           // 主开发 r8995 (B-318f's full round, MUST 2): that read is KEPT on the conversation (a later end judges the record: gone or
@@ -766,9 +785,11 @@ function registerWsHandler(wss, ctx) {
       // Kill the dtach session process (which kills claude as its child)
       // The dtach process is the parent of our attach PTY's target
       let standing = [];   // B-318f: what the end named and could not prove gone
+      const going = [];   // 主开发 r15711: the socket's file, then the record — asked in this order of the store writer's ONE lane, never on the loop; the word to the page waits for them (below)
       if (session.socketPath) {
+        if (!localDtach) markEnding();   // 主开发 r15881 (6): before its first wait too — a second press joins, its terminal's exit starts no teardown of its own
         if (localDtach) standing = await endLocalDtach(); else await endRemoteHalf();   // B-318f: both above (a local one waits, a remote one's local half does not)
-        if (!standing.length) { try { fs.unlinkSync(session.socketPath); } catch {} }   // 主开发 r8995 (MUST 1): only once nothing stands — else its later look
+        if (!standing.length) going.push(removeOffLoop(session.socketPath, `${data.sessionId}: its socket's file`));   // 主开发 r8995 (MUST 1): only once nothing stands — else its later look
       }
       if (localPty) readTree(localPty);   // B-c134: read before the pty's kill
       if (treeRoots.length || treeCut) {   // cure 2 (its reading): a walk cut before its first row still speaks
@@ -780,7 +801,7 @@ function registerWsHandler(wss, ctx) {
         t.unref?.();
       }
       if (session.pty && !holderOwn) session.pty.kill();   // B-318f: a local dtach conversation's holder was ended by its identity, first (above)
-      if (session.sockName && !standing.length) deleteSessionMeta(session.sockName);   // 主开发 r8995 (MUST 1): the record as the socket
+      if (session.sockName && !standing.length) going.push(deleteSessionMeta(session.sockName));   // 主开发 r8995 (MUST 1): the record as the socket
       // Clean up wrapper buffer files — THE ONE LIST (src/server/wrapper-files.js, lane human-cli r5): .buf, .json, and the
       // .receipts a wrapper killed past its own exit handler leaves (off the loop). B-318f: only once every process the end named is
       // proven gone — a conversation NOT PROVEN GONE keeps them (no file is removed under a writer that may live); its later look takes them
@@ -796,28 +817,8 @@ function registerWsHandler(wss, ctx) {
       {
         const cfgF = session._agentdCfgFile
           || (agentdRemote && path.join(agentdRemote.agentdDir, 'session-' + ((session._metaUnread && session._metaUnread.id) || data.sessionId) + '.json'));
-        if (cfgF) { try { fs.unlinkSync(cfgF); } catch {} }
+        if (cfgF) removeOffLoop(cfgF, `${data.sessionId}: its attach config`);
       }
-      // Tell every attached client the session ended (windows flip to the
-      // read-only view). This must happen HERE, deterministically: we
-      // delete the session from activeSessions right below, and the pty's
-      // async onExit starts with `if (!activeSessions.has(id)) return`
-      // (the 46de4ec stale-PTY guard) — so relying on onExit to emit
-      // Teardown watchers/normalizers HERE: onExit early-returns once
-      // the session leaves activeSessions (stale-PTY guard), so killed
-      // sessions leaked every subagent fs.watch + retry timer +
-      // normalizer + buffered subagent messages (audit round-2, high).
-      if (session.subagentWatchers) {
-        for (const [, entry] of session.subagentWatchers) {
-          try { entry.watcher?.close(); } catch {}
-          if (entry.retry) clearTimeout(entry.retry);
-        }
-        session.subagentWatchers.clear();
-      }
-      session._subNormalizers?.clear?.();
-      if (session._normalizer) session._normalizer.listeners.length = 0;
-      session.subagentBuffers = null;
-      session.subagentEmittedUuids = null;
       // Remote CHAT sessions (2.124.0): claude runs DETACHED on the host
       // under vibespace-remote-keeper — killing the local pipeline no
       // longer kills it. Stop it remotely (best-effort, async) and bust
@@ -899,14 +900,48 @@ function registerWsHandler(wss, ctx) {
         notifyKillHeld(session.hostName || session.host, { host: session.host, conv: data.sessionId });   // B-ae8c step two (E8): the conversation by its id, for the journal
         if (typeof hosts.whenRead === 'function') hosts.whenRead(remoteStop, `the remote stop of conversation ${data.sessionId}`, `stop:${data.sessionId}`, { onLetGo: () => notifyKillLetGo(session.name || data.sessionId, session.hostName || session.host, { host: session.host, conv: data.sessionId }) });   // keyed: a Terminate pressed again waits ONCE; 主开发 04:33Z (3): one LET GO is told, by name
       } else remoteStop();
+      // R6: a LOCAL daemon pipe session has no dtach socket — kill the
+      // daemon-side child explicitly (mirrors the dial branch's shape)
+      if (!session.host && session.agentdSession && session.keeperSid && !session._killAnswered) {   // B-0bd4 U1: asked first above ⇒ never twice
+        try { hosts.device(null).then((dm) => dm.killPipeSession(session.keeperSid)).catch(() => { }); } catch { }
+      }
+      // B-574d (主开发 r15711, WAY A): THE WORD TO THE PAGE WAITS FOR THOSE TWO TO BE GONE, two seconds at most — and only that word: the stop of
+      // what runs elsewhere was asked above (主开发 r15881 (1): a hub stopped inside this wait would have left it running, asked by nobody). A hub
+      // killed hard before then has told nobody «ended»; past the bound (a disk that stands) the page is told all the same and the removals go on
+      // in their lane; a stop finishes them inside its own bound, else it leaves what a hard kill leaves (docs/kb-file-structure.md). Every end
+      // carries the mark while it waits (marked at its first wait, above; one with no socket, here): its own terminal's exit starts no second
+      // teardown, a kill meanwhile joins it. A removal REFUSED (the disk says no, not «later») is told to the person (tellLeft)
+      tellLeft(going, !!session.socketPath && !standing.length);
+      if (going.some((g) => g && typeof g.then === 'function')) {
+        if (!session._ending) markEnding();
+        let late = null;
+        const gone = await Promise.race([Promise.all(going).then(() => true), new Promise((r) => { late = setTimeout(r, END_BOUNDS.goneMs, false); })]);
+        clearTimeout(late);
+        if (!gone) console.warn(`[session] ${data.sessionId}: its socket's file and its record are not gone after ${END_BOUNDS.goneMs / 1000} s (the storage is slow) — its end is told now, the removal goes on off the loop`);
+      }
+      // Tell every attached client the session ended (windows flip to the
+      // read-only view). This must happen HERE, deterministically: we
+      // delete the session from activeSessions right below, and the pty's
+      // async onExit starts with `if (!activeSessions.has(id)) return`
+      // (the 46de4ec stale-PTY guard) — so relying on onExit to emit
+      // Teardown watchers/normalizers HERE: onExit early-returns once
+      // the session leaves activeSessions (stale-PTY guard), so killed
+      // sessions leaked every subagent fs.watch + retry timer +
+      // normalizer + buffered subagent messages (audit round-2, high).
+      if (session.subagentWatchers) {
+        for (const [, entry] of session.subagentWatchers) {
+          try { entry.watcher?.close(); } catch {}
+          if (entry.retry) clearTimeout(entry.retry);
+        }
+        session.subagentWatchers.clear();
+      }
+      session._subNormalizers?.clear?.();
+      if (session._normalizer) session._normalizer.listeners.length = 0;
+      session.subagentBuffers = null;
+      session.subagentEmittedUuids = null;
       // what the session held goes with it, then its row — after the answer (B-318f: a conversation NOT PROVEN GONE runs this at its later look)
       const finish = () => {
-        try { if (session._accountId && accounts?.get?.(session._accountId)?.type === 'pooled') accounts.dropSessionPoolLink(session._accountId, data.sessionId); } catch { }
-        // R6: a LOCAL daemon pipe session has no dtach socket — kill the
-        // daemon-side child explicitly (mirrors the dial branch's shape)
-        if (!session.host && session.agentdSession && session.keeperSid && !session._killAnswered) {   // B-0bd4 U1: asked first above ⇒ never twice
-          try { hosts.device(null).then((dm) => dm.killPipeSession(session.keeperSid)).catch(() => { }); } catch { }
-        }
+        try { if (session._accountId && accounts?.get?.(session._accountId)?.type === 'pooled') accounts.dropSessionPoolLink(session._accountId, data.sessionId, (f) => removeOffLoop(f, `${data.sessionId}: its pool link`)); } catch { }   // 主开发 r15881: its file off the loop too, the start's sweep takes one that stays
         try { require('./server/helper-asks').forget(session); } catch { } // lane S1 verify r1: a killed parent's helper asks wait for nobody — timers cleared, For-you items resolved
         try { require('./server/main-asks').forget(session); } catch { } // lane parked-ask-inbox: a killed conversation's own asks — items resolved
         // lane queued-is-not-woke round 3: the kill road removes the session BEFORE its pty exits (session-stdout's teardown never
@@ -948,8 +983,10 @@ function registerWsHandler(wss, ctx) {
               session._endState = null;
               console.log(`[session] ${data.sessionId}: what its end left is gone now — its socket, its record, its files and its row go`);
               const broke = [];
-              try { if (session.socketPath) fs.unlink(session.socketPath, () => { }); } catch (e) { broke.push(e); }   // MUST 1: the socket and the record only now (off the loop: a timer's turn)
-              try { if (session.sockName) deleteSessionMeta(session.sockName); } catch (e) { broke.push(e); }
+              const last = [];
+              try { if (session.socketPath) last.push(removeOffLoop(session.socketPath, `${data.sessionId}: its socket's file`)); } catch (e) { broke.push(e); }   // MUST 1: the socket and the record only now, in this order, off the loop (r15711) — its press was answered long ago: nothing waits for them
+              try { if (session.sockName) last.push(deleteSessionMeta(session.sockName)); } catch (e) { broke.push(e); }
+              tellLeft(last, !!session.socketPath);
               try { dropFiles(); } catch (e) { broke.push(e); }
               session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
               try { getDeliver()?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once

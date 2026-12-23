@@ -989,77 +989,94 @@ async function sentinelRun(wrapperPath, sentinel, kind = 'chat') {
 
 // ── § 4 THE TOMB PAIR + THE 7-DAY SWEEP ─────────────────────────────────────
 console.log('— §4 the teardown keeps .tail AND .meta.json; the sweep removes both after 7 days —');
-function tombTeardown(eng, id, metaObj) {
+// B-574d (主开发 r15669 (4)): an end puts its files away OFF the hub's loop — the tail, then the wrapper's files, then the week's sweep (once
+// an hour a hub: each leg here is a hub of its own, whose first end sweeps). A leg waits for what it reads: the end's own files, and the
+// sweep's WALK over the tombs' folder — over when it has looked at every name it listed
+const walks = [];
+for (const [k, on] of [['readdir', (dir, names) => { if (dir === TOMBS) walks.push(new Set(names)); }], ['stat', (p) => { if (path.dirname(p) === TOMBS) for (const w of walks) w.delete(path.basename(p)); }]]) {
+  const real = fs.promises[k];
+  fs.promises[k] = async function (p, ...a) { let out; try { out = await real.call(this, p, ...a); return out; } finally { on(String(p), out || []); } };
+}
+const { unlink: unlinkP } = fs.promises; let unlinks = 0;
+fs.promises.unlink = async function (...a) { unlinks++; try { return await unlinkP.apply(this, a); } finally { unlinks--; } };
+/** one end to its last step: → what the exit line said, and whether its files went and its walk was over in time */
+async function endToEnd(eng, id, { walk = true } = {}) {
+  const w0 = walks.length;
+  const line = teardown(eng, id, { socketPath: path.join(ROOT, id + '.sock') });
+  const over = await waitFor(() => !fs.existsSync(path.join(BUF, id + '.json')) && !fs.existsSync(path.join(BUF, id + '.buf')) && (!walk || (walks.length > w0 && walks.slice(w0).every((w) => w.size === 0) && unlinks === 0)), 8000);
+  return { line, over };
+}
+const aHub = () => makeEngine(path.join(REPO, 'src/server/session-stdout.js'));
+async function tombTeardown(eng, id, metaObj) {
   fs.writeFileSync(path.join(BUF, id + '.buf'), 'line one\nline two: the stack trace lives here\n');
   if (metaObj) fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify(metaObj));
-  return teardown(eng, id, { socketPath: path.join(ROOT, id + '.sock') });
+  return endToEnd(eng, id);
 }
 {
   const id = 'sess-xf-tomb-1';
-  tombTeardown(realEng, id, { pid: 42, mode: 'chat', childExitCode: null, childExitSignal: 'SIGHUP' });
+  const e1 = await tombTeardown(aHub(), id, { pid: 42, mode: 'chat', childExitCode: null, childExitSignal: 'SIGHUP' });
   const tail = path.join(TOMBS, id + '.tail'), mt = path.join(TOMBS, id + '.meta.json');
   ok(gateOf(fs.existsSync(tail)) && verdictOf(fs.readFileSync(tail, 'utf8').includes('stack trace')), 'the .tail is kept (2.206.1, unchanged)');
   let t = null; try { t = JSON.parse(fs.readFileSync(mt, 'utf8')); } catch { }
   ok(gateOf(t) && t.pid === 42 && t.childExitSignal === 'SIGHUP' && t.wrapperFate === 'finalized' && t.socketFate === 'gone' && typeof t.exitedAt === 'number',
     'the .meta.json tomb = the wrapper meta + {exitedAt, socketFate, wrapperFate}', t);
-  ok(!fs.existsSync(path.join(BUF, id + '.json')) && !fs.existsSync(path.join(BUF, id + '.buf')), 'the live meta + buffer are still unlinked (as before)');
+  ok(e1.over && !fs.existsSync(path.join(BUF, id + '.json')) && !fs.existsSync(path.join(BUF, id + '.buf')), 'the live meta + buffer are still unlinked (as before)');
   const id0 = 'sess-xf-tomb-nometa';
-  tombTeardown(realEng, id0, null);
+  await tombTeardown(aHub(), id0, null);
   let t0 = null; try { t0 = JSON.parse(fs.readFileSync(path.join(TOMBS, id0 + '.meta.json'), 'utf8')); } catch { }
   ok(gateOf(t0) && t0.metaMissing === true && t0.wrapperFate === 'unfinalized', 'no wrapper meta at all ⇒ the tomb still says so (metaMissing, unfinalized)', t0);
 
-  // backdate tomb-1 past 7 days, tomb-nometa to 6 days; the NEXT teardown sweeps.
+  // backdate tomb-1 past 7 days, tomb-nometa to 6 days; the NEXT end of a hub that has not swept this hour sweeps.
   const old = (Date.now() - 8 * 86400e3) / 1000, six = (Date.now() - 6 * 86400e3) / 1000;
   for (const f of [tail, mt]) fs.utimesSync(f, old, old);
   for (const ext of ['.tail', '.meta.json']) fs.utimesSync(path.join(TOMBS, id0 + ext), six, six);
-  tombTeardown(realEng, 'sess-xf-tomb-2', { pid: 43, childExitCode: 0 });
-  ok(!fs.existsSync(tail) && !fs.existsSync(mt), 'the sweep removes BOTH files of a tomb older than 7 days');
+  const e2 = await tombTeardown(aHub(), 'sess-xf-tomb-2', { pid: 43, childExitCode: 0 });
+  ok(e2.over && !fs.existsSync(tail) && !fs.existsSync(mt), 'the sweep removes BOTH files of a tomb older than 7 days');
   ok(gateOf(fs.existsSync(path.join(TOMBS, id0 + '.tail'))) && verdictOf(fs.existsSync(path.join(TOMBS, id0 + '.meta.json'))), '…and keeps a 6-day-old pair');
   ok(gateOf(fs.existsSync(path.join(TOMBS, 'sess-xf-tomb-2.meta.json'))) && !fs.readdirSync(TOMBS).some((f) => f.includes('.tmp-')), 'the new tomb is written atomically (no .tmp- left behind)');
 
   // NO .buf AT ALL: the meta tomb and the sweep still run (they used to live
   // inside the .buf try — a session whose buffer was never written lost both).
-  const noBufTeardown = (eng, id, oldPair) => {
+  const noBufTeardown = (eng, id, oldPair, opts) => {
     fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ pid: 46, childExitCode: null, childExitSignal: 'SIGTERM' }));
     try { fs.unlinkSync(path.join(BUF, id + '.buf')); } catch { }
     for (const f of oldPair) { fs.writeFileSync(f, 'x'); fs.utimesSync(f, old, old); }
-    return teardown(eng, id, { socketPath: path.join(ROOT, id + '.sock') });
+    return endToEnd(eng, id, opts);
   };
   const oldPairOf = (tag) => [path.join(TOMBS, `sess-xf-old-${tag}.tail`), path.join(TOMBS, `sess-xf-old-${tag}.meta.json`)];
   {
     const id = 'sess-xf-tomb-nobuf', pair = oldPairOf('nobuf');
-    const line = noBufTeardown(realEng, id, pair);
+    const e = await noBufTeardown(aHub(), id, pair);
     let t = null; try { t = JSON.parse(fs.readFileSync(path.join(TOMBS, id + '.meta.json'), 'utf8')); } catch { }
-    ok(!fs.existsSync(path.join(TOMBS, id + '.tail')) && gateOf(t) && t.childExitSignal === 'SIGTERM' && t.wrapperFate === 'finalized' && t.socketFate === 'gone',
-      'no <id>.buf: no .tail, but the .meta.json tomb is still written (wrapperFate/socketFate)', { t, line });
+    ok(e.over && !fs.existsSync(path.join(TOMBS, id + '.tail')) && gateOf(t) && t.childExitSignal === 'SIGTERM' && t.wrapperFate === 'finalized' && t.socketFate === 'gone',
+      'no <id>.buf: no .tail, but the .meta.json tomb is still written (wrapperFate/socketFate)', { t, line: e.line });
     ok(verdictOf(pair.every((f) => !fs.existsSync(f))), 'no <id>.buf: the same teardown still sweeps an 8-day-old pair');
   }
 
   // NEGATIVE CONTROLS on the server: patched copies of session-stdout.js.
   const stdoutSrc = read('src/server/session-stdout.js');
   {
-    const CATCH = "      } catch (e) { if (bufThere && !tailUnread) tailUnread = { error: (e && e.code) || 'error' }; }   // no buffer: nothing to keep\n";   // r7522 (3): the buffer kept whenever no tail landed
-    // the line after the tomb sweep: the wrapper files' removal — THE ONE LIST since lane human-cli r5 (it was the .buf unlink)
-    const AFTER = "      require('./wrapper-files.js').removeWrapperFiles(BUFFERS_DIR, id, { keepBuf: !!tailUnread });";   // r7308: the .buf kept when its tail was not read whole
-    const SWEEP_END = '      } catch {}\n' + AFTER;
-    const inside = stdoutSrc.includes(CATCH) && stdoutSrc.includes(SWEEP_END)
-      ? editAnchor(editAnchor(stdoutSrc, CATCH, '', "src/server/session-stdout.js"), SWEEP_END, '      } catch {}\n' + CATCH + AFTER, "src/server/session-stdout.js") : stdoutSrc;
-    ok(inside !== stdoutSrc, 'control (no-buf): the patch applies (tomb write + sweep moved back inside the .buf try)');
-    const id = 'sess-xf-tomb-nobuf-ctl', pair = oldPairOf('nobuf-ctl');
-    noBufTeardown(makeEngine(M.write('src/server/session-stdout.js', inside, 'bufcatch')), id, pair);
-    ok(!fs.existsSync(path.join(TOMBS, id + '.meta.json')) && verdictOf(pair.every((f) => fs.existsSync(f))),
-      'control (no-buf): a copy with both back inside the .buf try FAILS both no-.buf assertions (no tomb, no sweep)');
-    for (const f of pair) { try { fs.unlinkSync(f); } catch { } }
+    const PUT_AWAY = "    if (cleanupOnExit) {\n      const tombDir = path.join(rootDir, 'data', 'exit-tombs');\n";
+    const inside = editAnchor(stdoutSrc, PUT_AWAY, "    if (cleanupOnExit && fs.existsSync(path.join(BUFFERS_DIR, id + '.buf'))) {\n      const tombDir = path.join(rootDir, 'data', 'exit-tombs');\n", "src/server/session-stdout.js");
+    ok(inside !== stdoutSrc, 'control (no-buf): the patch applies (the tomb and the sweep only where a .buf is, as inside the old .buf try)');
+    const id = 'sess-xf-tomb-nobuf-ctl', pair = oldPairOf('nobuf-ctl'), w0 = walks.length;
+    for (const f of pair) { fs.writeFileSync(f, 'x'); fs.utimesSync(f, old, old); }
+    fs.writeFileSync(path.join(BUF, id + '.json'), JSON.stringify({ pid: 46, childExitCode: null, childExitSignal: 'SIGTERM' }));
+    const ctlLine = teardown(makeEngine(M.write('src/server/session-stdout.js', inside, 'bufcatch')), id, { socketPath: path.join(ROOT, id + '.sock') });
+    await sleep(400);   // nothing of an end was begun: there is nothing to wait for
+    ok(gateOf(ctlLine) && walks.length === w0 && !fs.existsSync(path.join(TOMBS, id + '.meta.json')) && verdictOf(pair.every((f) => fs.existsSync(f))),
+      'control (no-buf): a copy with both behind the .buf FAILS both no-.buf assertions (no tomb, no sweep)');
+    for (const f of [...pair, path.join(BUF, id + '.json')]) { try { fs.unlinkSync(f); } catch { } }
   }
-  const noTomb = editAnchor(stdoutSrc, 'keepTomb(path.join(tombDir, `${id}.meta.json`), JSON.stringify(tomb), id);', '', "src/server/session-stdout.js");
+  const noTomb = editAnchor(stdoutSrc, '  write();\n  return (facts) => {', '  return (facts) => {', "src/server/session-stdout.js");
   ok(noTomb !== stdoutSrc, 'control (tomb): the patch applies');
-  tombTeardown(makeEngine(M.write('src/server/session-stdout.js', noTomb, 'notomb')), 'sess-xf-tomb-ctl', { pid: 44, childExitCode: 0 });
-  ok(!fs.existsSync(path.join(TOMBS, 'sess-xf-tomb-ctl.meta.json')), 'control (tomb): a copy without the meta tomb write FAILS the tomb assertion');
-  const noSweep = editAnchor(stdoutSrc, 'if (tombExpired(s.mtimeMs, now)) fs.unlinkSync', 'if (false) fs.unlinkSync', "src/server/session-stdout.js");
+  const e3 = await tombTeardown(makeEngine(M.write('src/server/session-stdout.js', noTomb, 'notomb')), 'sess-xf-tomb-ctl', { pid: 44, childExitCode: 0 });
+  ok(e3.over && !fs.existsSync(path.join(TOMBS, 'sess-xf-tomb-ctl.meta.json')), 'control (tomb): a copy without the meta tomb write FAILS the tomb assertion');
+  const noSweep = editAnchor(stdoutSrc, 'if (tombExpired((await fsp.stat(fp)).mtimeMs, Date.now())) await fsp.unlink(fp);', 'await fsp.stat(fp);', "src/server/session-stdout.js");
   ok(noSweep !== stdoutSrc, 'control (sweep): the patch applies');
   for (const ext of ['.tail', '.meta.json']) fs.utimesSync(path.join(TOMBS, 'sess-xf-tomb-2' + ext), old, old);
-  tombTeardown(makeEngine(M.write('src/server/session-stdout.js', noSweep, 'nosweep')), 'sess-xf-tomb-ctl2', { pid: 45 });
-  ok(verdictOf(fs.existsSync(path.join(TOMBS, 'sess-xf-tomb-2.meta.json'))), 'control (sweep): a copy without the sweep rule FAILS the removal assertion');
+  const e4 = await tombTeardown(makeEngine(M.write('src/server/session-stdout.js', noSweep, 'nosweep')), 'sess-xf-tomb-ctl2', { pid: 45, childExitCode: 0 });
+  ok(e4.over && verdictOf(fs.existsSync(path.join(TOMBS, 'sess-xf-tomb-2.meta.json'))), 'control (sweep): a copy without the sweep rule FAILS the removal assertion');
   const noSuffix = editAnchor(stdoutSrc, "${exitReason ? ' reason=' + exitReason : ''}${facts.suffix}`", "${exitReason ? ' reason=' + exitReason : ''}`", "src/server/session-stdout.js");
   ok(noSuffix !== stdoutSrc, 'control (line): the patch applies');
   fs.writeFileSync(path.join(BUF, 'sess-xf-line-ctl.json'), JSON.stringify({ childExitSignal: 'SIGTERM' }));

@@ -162,6 +162,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
   // written in its side file AT ONCE — data/bin/agy-wrapper.js writeMetaNow, r11875; the bound is the pipe's and the loop's margin, not measured)
   inputSettleMs = 1000,
   removeFiles = (wid) => require('./wrapper-files.js').removeWrapperFiles(path.join(dataDir, 'session-buffers'), wid),
+  filesGoneMs = 2000,   // r15881 (8): how long a press waits for that remover (a Terminate's own bound, src/ws-handler.js END_BOUNDS.goneMs)
   log = console } = {}) {
   if (!dataDir) throw new Error('conversation-move: dataDir is required');
   // r11633 M1: the sign-in file of a target (named or the machine's own login) is STAT'ed through the file door with its deadline,
@@ -576,7 +577,15 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       //      NOT PROVE ENDED — the wrapper gone but its CLI NOT proven gone (the wrapper ended hard while its CLI ignored the polite signal),
       //      the side file is that CLI's only record: KEPT, so a later press on the stopped conversation reads it and its gate waits on that
       //      CLI by number and start (src/server/conversation-move.js idsOf → the child's gate); the age sweep takes it in the end
-      if (ended && wrapperGone && cliGone) { try { removeFiles(wid); } catch (e) { log.warn(`[conversation-move] ${backend}:${conv}: its kept files could not be removed (${(e && e.message) || e}) — the age sweep takes them`); } }
+      // r15881 (8): …and the press waits for it as a Terminate waits for its own files (END_BOUNDS.goneMs, two seconds): past the bound — a
+      // disk that stands — the person is answered, the remover goes on
+      if (ended && wrapperGone && cliGone) {
+        let late = null;
+        try {
+          const gone = await Promise.race([Promise.resolve(removeFiles(wid)).then(() => true), new Promise((r) => { late = setTimeout(r, filesGoneMs, false); })]);
+          if (!gone) log.warn(`[conversation-move] ${backend}:${conv}: its kept files are not gone after ${filesGoneMs / 1000} s (the storage is slow) — answered now, their removal goes on off the loop`);
+        } catch (e) { log.warn(`[conversation-move] ${backend}:${conv}: its kept files could not be removed (${(e && e.message) || e}) — the age sweep takes them`); } finally { clearTimeout(late); }
+      }
     }
   }
 

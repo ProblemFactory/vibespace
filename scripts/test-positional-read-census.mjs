@@ -99,7 +99,6 @@ const DEBT = {
   'src/server/channel-api.js pictureOf': [1, 'single', 'yes'],   // a picture part of an API proposal's body file (a person's data)
   'src/server/decision-engine.js journalRead': [1, 'loop', 'yes'],   // the decision engine's spend journal tail
   'src/server/decision-engine.js journalTailOffLoop': [1, 'loop', 'yes'],   // the decision engine's spend journal tail
-  'src/server/session-stdout.js finishTeardown': [1, 'loop', 'yes'],   // a session's output buffer tail (exit tomb) (a person's data)
   'src/server/usage-pool-engine.js catchUpResetCreditFromBuffer': [1, 'loop', 'yes'],   // a session's output buffer tail (a person's data)
   'src/store-writer-worker.js copy': [1, 'loop', 'yes'],   // an append store being rewritten
   'src/transcript-picture.js find': [1, 'loop', 'yes'],   // a picture record in a session transcript (a person's data)

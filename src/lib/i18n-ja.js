@@ -18740,6 +18740,10 @@ export default {
   "Ended, not proven gone": "終了済み・停止を確認できず",   // B-318f (主开发 r8995, B-318f's full round)
   "“{name}” was ended, but after two minutes {n} of its processes are still not proven gone (pid {pids}) — its row stays; end them on this machine, or press Terminate again.": "「{name}」は終了しましたが、2 分たっても {n} 個のプロセスが終わったと確かめられません（pid {pids}）。行は残ります。このマシンでそれらを終了するか、もう一度「終了」を押してください。",
   "“{name}” was ended and its processes are gone, but clearing what it left broke ({error}).": "「{name}」は終了し、そのプロセスもなくなりましたが、残ったものの片付けに失敗しました（{error}）。",
+  "“{name}” was ended, but the disk refused to remove a file it left ({error}). After a restart it may be listed as stopped.": "「{name}」は終了しましたが、残ったファイルの削除をディスクが拒否しました（{error}）。再起動後、停止中として一覧に出ることがあります。",   // B-574d (主开发 r15881 (3)): a Terminate's refused removal
+  "“{name}” was ended, but the disk refused to remove a file it left ({error}).": "「{name}」は終了しましたが、残ったファイルの削除をディスクが拒否しました（{error}）。",
+  "“{name}” was ended, but a file it left could not be removed. After a restart it may be listed as stopped.": "「{name}」は終了しましたが、残ったファイルを削除できませんでした。再起動後、停止中として一覧に出ることがあります。",
+  "“{name}” was ended, but a file it left could not be removed.": "「{name}」は終了しましたが、残ったファイルを削除できませんでした。",
   "Ending the conversation broke partway — some of its processes may still be running. Press Terminate again.": "会話の終了が途中で失敗しました。プロセスの一部がまだ動いている可能性があります。もう一度「終了」を押してください。",
   "Ended by itself at {time}: it was killed by {signal}.": "{time} に自ら終了しました：{signal} によって終了されました。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
   "Its program exited at {time} with exit code 0.": "{time} にプログラムが終了しました（終了コード 0）。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended

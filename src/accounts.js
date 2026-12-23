@@ -3428,7 +3428,7 @@ class AccountManager {
     }
     return { id: link(), held: false, origin: 'unknown' };
   }
-  dropSessionPoolLink(poolId, sessKey) { try { fs.unlinkSync(this.sessionPoolLinkPath(poolId, sessKey)); } catch { } if (this._clearUnplaced(poolId, sessKey)) this._save(); }
+  dropSessionPoolLink(poolId, sessKey, takeAway) { takeAway(this.sessionPoolLinkPath(poolId, sessKey)); if (this._clearUnplaced(poolId, sessKey)) this._save(); }   // a conversation's END; `takeAway(file)` = its caller's removal: the hub hands the store writer's door, never its loop (主开发 r15881)
   /** Boot reconciliation: unlink per-session links whose session no longer
    *  exists — a leaked link is a billing pointer nobody can see or move. */
   sweepSessionPoolLinks(liveKeys, { open = null } = {}) {   // open(key): 主开发 r10918 — that conversation's road into the live set is still open: judged by nobody yet, kept

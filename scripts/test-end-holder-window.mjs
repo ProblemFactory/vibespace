@@ -257,14 +257,14 @@ const RELEASE_ROAD = ['try {',
 const relSrc = anchored(anchored(WS_SRC, 'if (localDtach) standing = await endLocalDtach(); else await endRemoteHalf();', RELEASE_ROAD, 'the release order: the one scan, the stop by number, one turn'),
   'if (session.pty && !holderOwn) session.pty.kill();', 'if (session.pty) session.pty.kill();', 'the release order: the pty\'s hangup after the scan');   // stale-pins: kept (the release's own text, the red copy's replacement)
 const joinSrc = anchored(WS_SRC, 'if (js && js._ending) {', 'if (false && js) {', 'the join cut');
-const lookSrc = anchored(WS_SRC, 'lookEveryMs: 5000, lookForMs: 120000 }', 'lookEveryMs: 40, lookForMs: 600 }', 'the later look\'s pace (its only edit)');
+const lookSrc = anchored(WS_SRC, 'lookEveryMs: 5000, lookForMs: 120000, goneMs: 2000 }', 'lookEveryMs: 40, lookForMs: 600, goneMs: 2000 }', 'the later look\'s pace (its only edit)');
 // 主开发 r8995 (B-318f's full round): the cure's REDs, each one anchored edit (the look's pace beside where a leg waits for the look)
-const sockSrc = anchored(WS_SRC, 'if (!standing.length) { try { fs.unlinkSync(session.socketPath); } catch {} }', 'try { fs.unlinkSync(session.socketPath); } catch {}', 'MUST 1: the unlink outside its guard');
+const sockSrc = anchored(WS_SRC, "if (!standing.length) going.push(removeOffLoop(session.socketPath, `${data.sessionId}: its socket's file`));", "going.push(removeOffLoop(session.socketPath, `${data.sessionId}: its socket's file`));", 'MUST 1: the unlink outside its guard');
 const lateCutSrc = anchored(lookSrc, 'const letGo = () => { if (session.pty && Number(session.pty.pid) === hp) session.pty = null; };', 'const letGo = () => { };', 'MUST 2 (r9058): the copy that keeps the handle (the look\'s pace kept)');
 const scanCutSrc = anchored(WS_SRC, "if (!dtachOfSocket(argv, session.socketPath, DTACH_CMD, { joined: !PI.hasProc() })) continue;", '/* the scan by substring */', '(c): the scan by substring');
 // 主开发 r9058: (2) an argv not read taken for «not ours» (the scan's own skip); (6) the record outside its guard
 const unreadCutSrc = anchored(WS_SRC, 'if (argv == null) { unread.push(mid); continue; }', '', '(2): an argv not read taken for not ours');
-const metaCutSrc = anchored(WS_SRC, 'if (session.sockName && !standing.length) deleteSessionMeta(session.sockName);', 'if (session.sockName) deleteSessionMeta(session.sockName);', 'MUST 1 (r9058 (6)): the record outside its guard');   // stale-pins: kept (the release's own text, the red copy's replacement)
+const metaCutSrc = anchored(WS_SRC, 'if (session.sockName && !standing.length) going.push(deleteSessionMeta(session.sockName));', 'if (session.sockName) going.push(deleteSessionMeta(session.sockName));', 'MUST 1 (r9058 (6)): the record outside its guard');   // stale-pins: kept (the release's own text, the red copy's replacement)
 const BROKE_AT = 'if (localDtach) standing = await endLocalDtach(); else await endRemoteHalf();';
 const brokeSrc = anchored(WS_SRC, BROKE_AT, `${BROKE_AT} if (localDtach) throw new Error('the suite planted a throw after the mark');`, '(a): a throw after the mark (the cure\'s door kept)');
 const brokeCutSrc = anchored(brokeSrc, 'handleCreate, endSession: endSessionSettled, activeSessions,', 'handleCreate, endSession: endSessionBody, activeSessions,', '(a): the door without its settle');   // stale-pins: kept (the release's own text, a red copy's replacement)
@@ -324,8 +324,8 @@ console.log('§0 the wiring');
   const body = WS_SRC.slice(WS_SRC.indexOf('const endSessionBody = async (data'), WS_SRC.indexOf('  const byOfWs = (ws) =>'));
   ok(body.length > 1000 && !/process\.kill\(/.test(body) && /PI\.signalIdentity\(holder, 'SIGHUP'/.test(body) && /for \(const m of masters\) PI\.signalIdentity\(m, 'SIGTERM'/.test(body),
     'ws-handler endSessionBody: no signal by a bare number — the holder, then each master, through proc-identity\'s signalIdentity');
-  ok(/const END_BOUNDS = \{ holderMs: 2000, holderHardMs: 1000, namedMs: 2000, namedHardMs: 1000, pollMs: 25, noProcPollMs: 250, lookEveryMs: 5000, lookForMs: 120000 \};/.test(WS_SRC),
-    'the bounds: the holder 2 s then 1 s by force, every process named 2 s then 1 s by force, a 25 ms poll (250 ms where each look is a `ps` run); the later look every 5 s for 2 minutes');
+  ok(/const END_BOUNDS = \{ holderMs: 2000, holderHardMs: 1000, namedMs: 2000, namedHardMs: 1000, pollMs: 25, noProcPollMs: 250, lookEveryMs: 5000, lookForMs: 120000, goneMs: 2000 \};/.test(WS_SRC),
+    'the bounds: the holder 2 s then 1 s by force, every process named 2 s then 1 s by force, a 25 ms poll (250 ms where each look is a `ps` run); the later look every 5 s for 2 minutes; the word to the page waits 2 s at most for the socket\'s file and the record to go');
   const KEY = 'The conversation was ended, but {n} of its processes may still be running (pid {pids}) — VibeSpace checks again for two minutes and removes it once they are gone.';
   ok(lc.includes("m.reason === 'not-proven-gone'") && lc.includes(`t('${KEY}'`) && read('src/lib/i18n-zh.js').includes(JSON.stringify(KEY) + ':') && read('src/lib/i18n-ja.js').includes(JSON.stringify(KEY) + ':'),
     'the page that pressed Terminate says «not proven gone» in the person\'s words (its zh and ja rows)');
@@ -336,11 +336,14 @@ const timed = async (name, fn) => { const t = Date.now(); const r = await fn(); 
 const legOrdinary = (name = '① ordinary', tag = 'ordinary', H = H_REAL, opts = { stranger: true, bystander: true }) => timed(name, async () => {
   const sc = await scene(tag, H, opts);
   const at = Date.now(); await sc.end({ endTree: true });
+  const cleared = await filesGone(sc), clearedMs = Date.now() - at;
   const a = sc.answers[0];
-  return { sc, a, ms: a ? a.at - at : null, ev: EVENTS.filter((e) => e.id === sc.id).map((e) => e.type), row: activeSessions.has(sc.id), after: standingIn(sc.dir), files: { json: fs.existsSync(sc.json), buf: fs.existsSync(sc.buf) },
+  return { sc, a, cleared, clearedMs, ms: a ? a.at - at : null, ev: EVENTS.filter((e) => e.id === sc.id).map((e) => e.type), row: activeSessions.has(sc.id), after: standingIn(sc.dir), files: { json: fs.existsSync(sc.json), buf: fs.existsSync(sc.buf) },
     stranger: { alive: REAL.alive(markOf(sc.dir, 'stranger')) === true, heard: sigsOf(sc.dir, 'stranger') },
     bystander: { alive: REAL.alive(markOf(sc.dir, 'bystander')) === true, heard: sigsOf(sc.dir, 'bystander') } };
 });
+// the wrapper's own two files are gone (off the loop, B-574d r15669 (4)): waited for, bounded
+const filesGone = (sc) => waitFor(() => !fs.existsSync(sc.json) && !fs.existsSync(sc.buf), 3000);
 const legA = (name, tag, H, { second = false, stranger = false, hold = false } = {}) => timed(name, async () => {
   const sc = await scene(tag, H, { gate1: true, stranger });
   // r12010 F4: `hold` — a move's press holds the conversation (session._moveHold, src/server/conversation-move.js) while its end runs: the
@@ -387,6 +390,7 @@ const legNotGone = (name, tag, H, { then = 'join' } = {}) => timed(name, async (
     out.exitedAfter = mine.indexOf('exited') > mine.indexOf('answer') && mine.indexOf('answer') >= 0;   // by the order of what was said, never by the clock
     out.sockGone = await waitFor(() => !fs.existsSync(sc.sock), 1000);   // MUST 1: the socket goes here (its unlink is off the loop)
     out.metaGone = METAS_GONE.has(sc.sockName);
+    await filesGone(sc);
   } else if (then === 'out') {
     out.cleared = await waitFor(() => sc.session._ending === null, 2500);
     out.exited = EVENTS.some((e) => e.id === sc.id && e.type === 'exited');
@@ -517,8 +521,8 @@ for (const sc of SCENES.values()) activeSessions.delete(sc.id);
 console.log('§2 ① an ordinary conversation');
 {
   const r = R.ordinary, a = r.a;
-  ok(!!a && a.m.ok === true && a.standing.length === 0 && !a.files.json && !a.files.buf && r.after.length === 0 && !r.files.json && !r.files.buf && !r.row,
-    `ended ok:true — at the answer nothing it started stands and no file is left (answered in ${r.ms} ms); its row is gone`, { a, after: r.after, files: r.files, row: r.row });
+  ok(!!a && a.m.ok === true && a.standing.length === 0 && r.cleared && r.after.length === 0 && !r.files.json && !r.files.buf && !r.row,
+    `ended ok:true — at the answer nothing it started stands (answered in ${r.ms} ms), its files go off the loop (none left ${r.clearedMs} ms after the press); its row is gone`, { a, after: r.after, files: r.files, row: r.row });
   const iE = r.ev.indexOf('session-ending'), iX = r.ev.indexOf('exited'), iA = r.ev.indexOf('answer');
   ok(iE >= 0 && iX > iE && iA > iX, 'its pages hear the ending first, then \'exited\'; the answer comes last', r.ev);
   ok(r.stranger.alive && r.stranger.heard.length === 0, 'a stranger whose pid was reused between the scan and the signal (its identity read is an earlier process\'s) is never signalled', r.stranger);

@@ -18741,6 +18741,10 @@ export default {
   "Ended, not proven gone": "已结束，未能确认进程退出",   // B-318f (主开发 r8995, B-318f's full round)
   "“{name}” was ended, but after two minutes {n} of its processes are still not proven gone (pid {pids}) — its row stays; end them on this machine, or press Terminate again.": "“{name}”已结束，但两分钟后仍有 {n} 个进程未能确认已退出（pid {pids}）——它的条目保留；请在本机结束这些进程，或再按一次“终止”。",
   "“{name}” was ended and its processes are gone, but clearing what it left broke ({error}).": "“{name}”已结束，其进程也已不在，但清理它留下的内容时出错（{error}）。",
+  "“{name}” was ended, but the disk refused to remove a file it left ({error}). After a restart it may be listed as stopped.": "“{name}”已结束，但磁盘拒绝删除它留下的一个文件（{error}）。重启后它可能会被列为已停止。",   // B-574d (主开发 r15881 (3)): a Terminate's refused removal
+  "“{name}” was ended, but the disk refused to remove a file it left ({error}).": "“{name}”已结束，但磁盘拒绝删除它留下的一个文件（{error}）。",
+  "“{name}” was ended, but a file it left could not be removed. After a restart it may be listed as stopped.": "“{name}”已结束，但它留下的一个文件没能删除。重启后它可能会被列为已停止。",
+  "“{name}” was ended, but a file it left could not be removed.": "“{name}”已结束，但它留下的一个文件没能删除。",
   "Ending the conversation broke partway — some of its processes may still be running. Press Terminate again.": "结束对话时中途出错——它的部分进程可能仍在运行。请再按一次“终止”。",
   "Ended by itself at {time}: it was killed by {signal}.": "已于 {time} 自行结束：被 {signal} 终止。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
   "Its program exited at {time} with exit code 0.": "它的程序已于 {time} 退出，退出码 0。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended

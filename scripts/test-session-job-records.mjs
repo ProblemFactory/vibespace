@@ -4,8 +4,8 @@
 // shaped by its RATE (the family's rulings: (a) a cadence or an event nobody pressed takes THE STORE WRITER; (b) a record made
 // once at an END says who causes it and how often at worst; (c) a buffer nobody needs after a power loss asks no sync).
 //   ① THE EXIT TOMB'S META (src/server/session-stdout.js finishTeardown → keepTomb): A MASS STOP — N teardowns in ONE turn of the
-//      loop — makes N jobs of the store writer and NO write of a tomb's META on the loop (counted; WHAT IS LEFT on the loop at each
-//      teardown, not counted here: the .tail's read and write and the 7-day sweep), each tomb whole on disk after the
+//      loop — makes N jobs of the store writer and NO write of a tomb's META on the loop (counted; the .tail and the week's sweep are
+//      off it too: test-conversation-end), each tomb whole on disk after the
 //      writer's landing and its entry forgotten; RED the release's write (its temp and rename in the teardown) ⇒ 2N writes on the
 //      loop, no job. A PLACED FAILED WRITE (the tombs folder a file) is SAID ONCE for its conversation and stays the writer's: the
 //      folder back, it lands; RED the word cut ⇒ nothing said
@@ -93,9 +93,14 @@ const teardown = (eng, root, id) => {
 };
 const quiet = (fn) => { const orig = console.log; console.log = (...a) => { const s = a.join(' '); if (!s.includes('[session] exited')) orig(...a); }; try { return fn(); } finally { console.log = orig; } };
 
-console.log('— ① the exit tomb\'s meta: the store writer, one job a teardown (the .tail and the 7-day sweep stay on the loop: what is left) —');
-const TOMB_CALL = 'keepTomb(path.join(tombDir, `${id}.meta.json`), JSON.stringify(tomb), id);';
-const RELEASE_TOMB = "const tombPath = path.join(tombDir, `${id}.meta.json`), tmp = tombPath + '.tmp-' + process.pid; fs.writeFileSync(tmp, JSON.stringify(tomb)); fs.renameSync(tmp, tombPath);";
+console.log('— ① the exit tomb\'s meta: the store writer, one job a teardown (the .tail and the week\'s sweep go off the loop too: test-conversation-end) —');
+const TOMB_CALL = "  write();\n  return (facts) => {";
+const RELEASE_TOMB = "  { fs.mkdirSync(path.dirname(tombPath), { recursive: true }); const tmp = tombPath + '.tmp-' + process.pid; fs.writeFileSync(tmp, JSON.stringify(tomb)); fs.renameSync(tmp, tombPath); }\n  return (facts) => {";
+/** B-574d (主开发 r15669 (4)): an end puts its files away OFF the loop — it is over when the wrapper's meta is gone, its tomb's record owes
+ *  nothing, and the buffer is gone or the tomb says why it was kept */
+const tombOf = (TD, id) => { try { return JSON.parse(fs.readFileSync(path.join(TD, id + '.meta.json'), 'utf8')); } catch { return null; } };
+const endOver = (root, TD, id) => until(() => !fs.existsSync(path.join(root, 'buffers', id + '.json')) && jobsUnder(TD) === 0
+  && (!fs.existsSync(path.join(root, 'buffers', id + '.buf')) || !!(tombOf(TD, id) || {}).tailUnread), 8000);
 async function massStop(modPath, tag, n = 24) {
   const root = path.join(D, tag); fs.mkdirSync(root, { recursive: true });
   const eng = engineOf(modPath, root);
@@ -106,14 +111,14 @@ async function massStop(modPath, tag, n = 24) {
   quiet(() => { for (const id of ids) teardown(eng, root, id); });   // ONE turn of the loop: a mass stop
   const onLoop = onLoopSince(i0, TD, /\.meta\.json/), jobs = jobsUnder(TD);
   const files = ids.map((id) => path.join(TD, id + '.meta.json'));
-  const landed = await until(() => files.every((f) => fs.existsSync(f)) && jobsUnder(TD) === 0, 8000);
+  const landed = await until(() => ids.every((id) => !!tombOf(TD, id) && fs.existsSync(path.join(TD, id + '.tail')) && !fs.existsSync(path.join(root, 'buffers', id + '.json'))) && jobsUnder(TD) === 0, 8000);   // each end over: its tail beside its record (a tail's temp is in flight until then)
   let whole = 0; for (const f of files) { try { const t = JSON.parse(fs.readFileSync(f, 'utf8')); if (t.wrapperFate === 'finalized' && Number.isFinite(t.exitedAt)) whole++; } catch { } }
   const temps = fs.existsSync(TD) ? fs.readdirSync(TD).filter((f) => /\.tmp/.test(f)).length : -1;
   return { n, onLoop, jobs, landed, whole, temps, left: jobsUnder(TD) };
 }
 {
   const real = await massStop(path.join(ROOT, SS_REL), 'tomb');
-  ok(real.onLoop === 0 && real.jobs === real.n, `① a MASS STOP (${real.n} teardowns in one turn of the loop): ${real.jobs} jobs of the store writer, ${real.onLoop} writes of a tomb's meta on the loop (the .tail's write and the 7-day sweep at each teardown stay on it: what is left, not counted here)`, real);
+  ok(real.onLoop === 0 && real.jobs === real.n, `① a MASS STOP (${real.n} teardowns in one turn of the loop): ${real.jobs} jobs of the store writer, ${real.onLoop} writes of a tomb's meta on the loop`, real);
   ok(real.landed && real.whole === real.n && real.temps === 0 && real.left === 0, '① …each tomb is whole on disk after the writer\'s landing (the wrapper\'s meta + the teardown\'s facts), no temp left, the writer\'s entries forgotten', real);
   const red = await massStop(M.write(SS_REL, anchored(SSTXT, TOMB_CALL, RELEASE_TOMB, 'red-tomb-on-loop'), 'tomb-on-loop'), 'tomb-red');
   ok(red.onLoop === 2 * red.n && red.jobs === 0, `RED (the release's write: its temp and rename in the teardown) ⇒ ${red.onLoop} writes on the loop for ${red.n} teardowns, ${red.jobs} jobs`, red);
@@ -180,52 +185,42 @@ const DELETE_FIRST = '      dropSocket(socketPath); deleteSessionMeta(sockFile);
 
 // ①s r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): the exit tomb's tail read SHORT (the buffer's
 // read answers 10 bytes, then 0) is «not read»: NO .tail is written from unread bytes, the .buf is KEPT (then the only whole evidence;
-// the age sweep takes it, the tomb's own life) and the tomb's meta says `tailUnread`. RED CONTROL: the release's read — a .tail of
-// zeros, and the buffer removed after it
+// the age sweep takes it, the tomb's own life) and the tomb's meta says `tailUnread`. RED CONTROL: the count not judged — a .tail with
+// zeros past the count, and the buffer removed after it (the release's old read did the same). The read is the file's own handle, off the loop
+// (主开发 r15669 (4)): the fault is placed at fs.promises.open, for the buffer alone, until the end is over
 console.log('— ①s (r7308) the exit tomb\'s tail read short: no tail from unread bytes, the buffer kept, said in the meta —');
-async function shortTomb(modPath, tag) {
+async function faultyTail(modPath, tag, open) {
   const root = path.join(D, tag); fs.mkdirSync(root, { recursive: true });
   const eng = engineOf(modPath, root), id = `sess-sjr-${tag}`, bufF = path.join(root, 'buffers', id + '.buf');
+  const TD = path.join(root, 'data', 'exit-tombs'), tailF = path.join(TD, id + '.tail');
   placeWrapper(root, id, 7); fs.writeFileSync(bufF, 'the last screen, its first line\nits second line\n');
-  const ro = fs.openSync, rr = fs.readSync, fds = new Set(); let k = 0;
-  fs.openSync = function (f, ...a) { const fd = ro.call(this, f, ...a); if (String(f) === bufF) fds.add(fd); return fd; };
-  fs.readSync = function (fd, b, off, len, pos, ...a) { if (fds.has(fd)) { const c = k++ === 0 ? Math.min(10, len) : 0; return c > 0 ? rr.call(this, fd, b, off, c, pos) : 0; } return rr.call(this, fd, b, off, len, pos, ...a); };
-  try { quiet(() => teardown(eng, root, id)); } finally { fs.openSync = ro; fs.readSync = rr; }
-  const TD = path.join(root, 'data', 'exit-tombs'), metaF = path.join(TD, id + '.meta.json'), tailF = path.join(TD, id + '.tail');
-  await until(() => fs.existsSync(metaF) && jobsUnder(TD) === 0, 8000);
-  let meta = null; try { meta = JSON.parse(fs.readFileSync(metaF, 'utf8')); } catch { meta = null; }
+  const ro = fs.promises.open; let asked = 0;
+  fs.promises.open = async function (f, ...a) { if (String(f) !== bufF) return ro.call(this, f, ...a); asked++; return open(() => ro.call(this, f, ...a)); };
+  let over = false;
+  try { quiet(() => teardown(eng, root, id)); over = await endOver(root, TD, id); } finally { fs.promises.open = ro; }
   const tail = fs.existsSync(tailF) ? fs.readFileSync(tailF) : null;
-  return { tail: tail ? tail.length : null, zeros: !!tail && tail.includes(0), bufKept: fs.existsSync(bufF), unread: (meta && meta.tailUnread) || null };
+  return { asked, over, tail: tail ? tail.length : null, zeros: !!tail && tail.includes(0), bufKept: fs.existsSync(bufF), unread: (tombOf(TD, id) || {}).tailUnread || null };
 }
+const shortRead = async (real) => {
+  const fh = await real(), rd = fh.read.bind(fh); let k = 0;
+  fh.read = (b, off, len, pos) => { const c = k++ === 0 ? Math.min(10, len) : 0; return c > 0 ? rd(b, off, c, pos) : Promise.resolve({ bytesRead: 0, buffer: b }); };
+  return fh;
+};
 {
-  const g = await shortTomb(path.join(ROOT, SS_REL), 'tomb-short');
-  ok(g.tail === null && g.bufKept && g.unread && g.unread.read === 10, `①s the tomb's tail read short (10 bytes, then 0): no .tail, the buffer KEPT, the meta says it (${JSON.stringify(g.unread)})`, g);
-  const NOW_TAIL = "        let got = 0;\n        try { while (got < take) { const k = fs.readSync(fd, tail, got, take - got, st.size - take + got); if (!(k > 0)) break; got += k; } } catch { tailUnread = { asked: take, read: got }; } finally { fs.closeSync(fd); }\n        if (!tailUnread && got < take) tailUnread = { asked: take, read: got };\n        if (!tailUnread) fs.writeFileSync(path.join(tombDir, `${id}.tail`), tail);\n";
-  const OLD_TAIL = "        fs.readSync(fd, tail, 0, take, st.size - take);\n        fs.closeSync(fd);\n        fs.writeFileSync(path.join(tombDir, `${id}.tail`), tail);\n";   // stale-pins: kept — the release's read, planted back as the RED CONTROL
-  const r = await shortTomb(M.write(SS_REL, anchored(SSTXT, NOW_TAIL, OLD_TAIL, 'r7308-release-tail'), 'release-tail'), 'tomb-short-red');
-  ok(r.zeros && !r.bufKept, `①s RED CONTROL (the release's read): a .tail of zeros (${r.tail} bytes) and the buffer removed after it — the evidence gone`, r);
+  const g = await faultyTail(path.join(ROOT, SS_REL), 'tomb-short', shortRead);
+  ok(g.asked >= 1 && g.over && g.tail === null && g.bufKept && !!g.unread && g.unread.read === 10, `①s the tomb's tail read short (10 bytes, then 0): no .tail, the buffer KEPT, the meta says it (${JSON.stringify(g.unread)})`, g);
+  const r = await faultyTail(M.write(SS_REL, anchored(SSTXT, '    if (got < take) return { asked: take, read: got };\n', '', 'r7308 the count not judged'), 'count-unjudged'), 'tomb-short-red', shortRead);
+  ok(r.asked >= 1 && r.over && r.zeros && !r.bufKept, `①s RED CONTROL (the count not judged): a .tail with zeros (${r.tail} bytes) and the buffer removed after it — the evidence gone`, r);
 }
 
 // r7522 (3): THE BUFFER IS KEPT WHENEVER NO TAIL LANDED — the buffer's open that throws (EMFILE) writes no tail and keeps the .buf; the
-// tomb says why (`tailUnread.error`). RED CONTROL: the catch before the cure (it kept nothing on an open that threw)
-async function openFailTomb(modPath, tag) {
-  const root = path.join(D, tag); fs.mkdirSync(root, { recursive: true });
-  const eng = engineOf(modPath, root), id = `sess-sjr-${tag}`, bufF = path.join(root, 'buffers', id + '.buf');
-  placeWrapper(root, id, 7); fs.writeFileSync(bufF, 'the last screen, its first line\nits second line\n');
-  const ro = fs.openSync;
-  fs.openSync = function (f, ...a) { if (String(f) === bufF && a[0] === 'r') throw Object.assign(new Error('EMFILE: too many open files (a stand-in)'), { code: 'EMFILE' }); return ro.call(this, f, ...a); };
-  try { quiet(() => teardown(eng, root, id)); } finally { fs.openSync = ro; }
-  const TD = path.join(root, 'data', 'exit-tombs'), metaF = path.join(TD, id + '.meta.json'), tailF = path.join(TD, id + '.tail');
-  await until(() => fs.existsSync(metaF) && jobsUnder(TD) === 0, 8000);
-  let meta = null; try { meta = JSON.parse(fs.readFileSync(metaF, 'utf8')); } catch { meta = null; }
-  return { tail: fs.existsSync(tailF), bufKept: fs.existsSync(bufF), unread: (meta && meta.tailUnread) || null };
-}
+// tomb says why (`tailUnread.error`). RED CONTROL: a failure answered as «it stands» (as before that cure: nothing kept)
 {
-  const g = await openFailTomb(path.join(ROOT, SS_REL), 'tomb-openfail');
-  ok(!g.tail && g.bufKept && g.unread && g.unread.error === 'EMFILE', `①s r7522 (3) the buffer's open throws: no .tail, the buffer KEPT, the tomb says why (${JSON.stringify(g.unread)})`, g);
-  const NEW_CATCH = "      } catch (e) { if (bufThere && !tailUnread) tailUnread = { error: (e && e.code) || 'error' }; }   // no buffer: nothing to keep\n";
-  const r = await openFailTomb(M.write(SS_REL, anchored(SSTXT, NEW_CATCH, '      } catch { /* no buffer / read failed — nothing to keep */ }\n', 'r7522 the catch before the cure'), 'catch-before'), 'tomb-openfail-red');
-  ok(!r.bufKept, 'r7522 RED CONTROL (the catch before the cure): an open that throws removes the conversation\'s only copy', r);
+  const refused = async () => { throw Object.assign(new Error('EMFILE: too many open files (a stand-in)'), { code: 'EMFILE' }); };
+  const g = await faultyTail(path.join(ROOT, SS_REL), 'tomb-openfail', refused);
+  ok(g.asked >= 1 && g.over && g.tail === null && g.bufKept && !!g.unread && g.unread.error === 'EMFILE', `①s r7522 (3) the buffer's open throws: no .tail, the buffer KEPT, the tomb says why (${JSON.stringify(g.unread)})`, g);
+  const r = await faultyTail(M.write(SS_REL, anchored(SSTXT, "  } catch (e) { return { error: (e && e.code) || 'error' }; }\n  finally { if (fh)", '  } catch { return null; }\n  finally { if (fh)', 'r7522 a failure said as «it stands»'), 'catch-before'), 'tomb-openfail-red', refused);
+  ok(r.asked >= 1 && r.over && r.tail === null && !r.bufKept, 'r7522 RED CONTROL (a failure said as «it stands»): an open that throws removes the conversation\'s only copy', r);
 }
 
 console.log('— ② a dead socket\'s stopped copy: the store writer; the live meta removed only after the copy landed —');

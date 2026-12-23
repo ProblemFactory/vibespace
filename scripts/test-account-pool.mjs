@@ -100,7 +100,7 @@ var P2X; P2X = am.createPool({ name: 'P2' }).id; // the earlier block removed it
   // sweep: only dead sessions' links drop
   const dropped = am.sweepSessionPoolLinks(new Set([K1]));
   ck('sweep unlinks only the dead session', dropped === 1 && am.sessionPoolLinks(P2X).length === 1 && am.poolCurrentFor(P2X, K1) === A);
-  am.dropSessionPoolLink(P2X, K1);
+  am.dropSessionPoolLink(P2X, K1, fs.unlinkSync);
   ck('dropSessionPoolLink removes it; fallback returns', am.poolCurrentFor(P2X, K1) === am.poolCurrent(P2X));
   // ── manual hot-switch sweeps live links (2.355.0, userW's inc-msz495u6:
   // plan C demoted the manual target change to new-sessions-only — the
@@ -207,7 +207,8 @@ var P2X; P2X = am.createPool({ name: 'P2' }).id; // the earlier block removed it
   await amT.oatFileSettled();
   ck('token slot (F5): an unmeasured CLI ⇒ T is no candidate for a NEW placement (poolMembers / isPoolMember agree) …', !amT.poolMembers(PT).some((m) => m.id === T) && !amT.isPoolMember(PT, T) && amT.resolveForSpawn(PT, 'claude', { sessionKey: 'sess-8-1791900000000' }).poolTarget === X);
   ck('…while the conversation linked to it keeps its token file (the running process is the measured binary)', gateOf(fs.existsSync(path.join(lk, '.credentials.json'))) && amT.readSubCreds(T).oatFile === true);
-  amT.dropSessionPoolLink(PT, 'sess-7-1791900000000'); amT.dropSessionPoolLink(PT, 'sess-8-1791900000000');
+  const gone = (f) => { try { fs.unlinkSync(f); } catch { } };
+  amT.dropSessionPoolLink(PT, 'sess-7-1791900000000', gone); amT.dropSessionPoolLink(PT, 'sess-8-1791900000000', gone);
   await amT.syncOatFiles();
   // lane pool-silent-members R1 (inc-mvsjhna7): a CLI update never shrinks a pool in silence — the file STAYS, and the
   // pool's roster names T with the store's reason (90c995a3 took it back here and T read «not logged in»)

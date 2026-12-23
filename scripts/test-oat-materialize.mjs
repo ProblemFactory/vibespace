@@ -1010,7 +1010,7 @@ console.log('§7 VERIFY R1 — each finding of pool-oat-verify (4c1be7e0e REFUTE
     const c = await nv(am5, '2.1.300 (Claude Code)');
     let spawnErr = null; try { am5.resolveForSpawn(P5, 'claude', { sessionKey: 'sess-6-1791900000000' }); } catch (e) { spawnErr = e; }
     const out = { c, linkedCreds: readJ(path.join(link, '.credentials.json'))?.claudeAiOauth?.accessToken === OAT, cands: am5.poolMembers(P5).length, isMember: am5.isPoolMember(P5, O1), spawnErr: spawnErr && { code: spawnErr.code, msg: spawnErr.message }, doorO1: am5.list().accounts.find((a) => a.id === O1).oatFile, o2Kept: fs.existsSync(credsOf(am5, O2)) };
-    am5.dropSessionPoolLink(P5, 'sess-5-1791900000000');
+    am5.dropSessionPoolLink(P5, 'sess-5-1791900000000', fs.unlinkSync);
     await am5.syncOatFiles();
     out.afterLast = fs.existsSync(credsOf(am5, O1));
     return out;

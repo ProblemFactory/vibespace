@@ -186,7 +186,7 @@ try {
     const killScene = async (st, Eng, sock, id) => {
       Eng.use(st); const s = { backend: 'codex', mode: 'chat', sockName: sock, _webuiId: id, _lastRequestAt: Date.now() - 2000 }; await seed(st, sock, id);
       const h = holdRead(fileOf(st, sock));
-      try { Eng.eng.persistRequestStamp(s); await sleep(10); st.SS.deleteSessionMeta(sock); h.release(); await sleep(150); } finally { h.restore(); }
+      try { Eng.eng.persistRequestStamp(s); await sleep(10); await st.SS.deleteSessionMeta(sock); h.release(); await sleep(150); } finally { h.restore(); }
       try { SW.flushSync([fileOf(st, sock)], { budgetMs: 2000 }); } catch { }
       return { back: fs.existsSync(fileOf(st, sock)), reads: h.reads() };
     };

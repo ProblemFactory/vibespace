@@ -572,7 +572,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
 { // 5. the mark is written ONLY inside the one writer (a third writer of the mark alone goes red)
   const writersOf = (src) => { const out = []; let i = -1; while ((i = src.indexOf('this._markUnplaced(', i + 1)) >= 0) { const head = src.lastIndexOf('\n  _unplace(', i), next = src.lastIndexOf('\n  ', i); out.push(head > 0 && src.indexOf('\n  }\n', head) > i ? '_unplace' : 'elsewhere'); } return out; };
   const now = writersOf(accText);
-  const planted = writersOf(accText.replace('  dropSessionPoolLink(poolId, sessKey) {', '  dropSessionPoolLink(poolId, sessKey) { this._markUnplaced(this.get(poolId), sessKey, null, null);'));
+  const planted = writersOf(accText.replace('  dropSessionPoolLink(poolId, sessKey, takeAway) {', '  dropSessionPoolLink(poolId, sessKey, takeAway) { this._markUnplaced(this.get(poolId), sessKey, null, null);'));
   ck(`(A) r6464 5.: the mark is written only inside the one writer (${now.join(',')})`, now.length === 1 && now[0] === '_unplace', now);
   ck(`(A) RED: a third writer of the mark alone is caught (${planted.join(',')})`, planted.includes('elsewhere'), planted); }
 
@@ -1153,11 +1153,11 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
   { const wsText = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
     const dropCalls = { accounts: (accText.match(/dropSessionPoolLink\(/g) || []).length, engine: (engText.match(/dropSessionPoolLink\(/g) || []).length, wsHandler: (wsText.match(/dropSessionPoolLink\(/g) || []).length };   // its definition, and its one call
     ck('POOL QUESTION r6642 (4): the one drop of an own link is the conversation\'s end (ws-handler\'s finish), and a start writes its link\'s row (resolveForSpawn: ensureSessionPoolLink, why spawn)',
-      wsText.includes('const finish = () => {\n        try { if (session._accountId && accounts?.get?.(session._accountId)?.type === \'pooled\') accounts.dropSessionPoolLink(session._accountId, data.sessionId); } catch { }') && accText.includes("const link = this.ensureSessionPoolLink(id, opts.sessionKey, member, { why: 'spawn' });") && dropCalls.accounts === 1 && dropCalls.engine === 0 && dropCalls.wsHandler === 1, { dropCalls });
+      wsText.includes('const finish = () => {\n        try { if (session._accountId && accounts?.get?.(session._accountId)?.type === \'pooled\') accounts.dropSessionPoolLink(session._accountId, data.sessionId, (f) => removeOffLoop(f, `${data.sessionId}: its pool link`)); } catch { }') && accText.includes("const link = this.ensureSessionPoolLink(id, opts.sessionKey, member, { why: 'spawn' });") && dropCalls.accounts === 1 && dropCalls.engine === 0 && dropCalls.wsHandler === 1, { dropCalls });
     const w = world()(engX); const sid = 'sess-diff-pool-q';
     w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'spawn' }); await tick();   // its own link B, the pool's default A
     const before = (w.am.slotTransitions.latestAt(sid, { poolId: w.P }) || {});
-    w.am.dropSessionPoolLink(w.P, sid); await tick();   // the conversation's end
+    w.am.dropSessionPoolLink(w.P, sid, fs.unlinkSync); await tick();   // the conversation's end
     const afterDrop = (w.am.slotTransitions.latestAt(sid, { poolId: w.P }) || {}), followsNow = w.am.poolCurrentFor(w.P, sid);
     w.am.ensureSessionPoolLink(w.P, sid, followsNow, { why: 'spawn' }); await tick();   // its next start, as resolveForSpawn writes it
     const afterStart = (w.am.slotTransitions.latestAt(sid, { poolId: w.P }) || {});

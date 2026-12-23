@@ -11,7 +11,7 @@
 //      its own and a folder that stood as another file system's root
 //   F4 the exit's words are true — «still held by the storage» only of a job its thread began; a thread that never began it says so
 //   owed legs: «absent» after a thread that died AFTER its unlink ran (its answer lost); a removal that waits while its lane's thread is
-//      lost and started again
+//      lost and started again; r15881 (8): a removal that failed with no code says the error's name, never its message
 //   F5 (主开发 r14788 / r14791) THE JOURNAL LAW AT THE ONE WRITER — a store's bytes-maker that throws a message naming a path and a person's
 //      words: every said line, the flush's left reason and the not-durable code read its NAME, never the message; the message rides
 //      forPerson alone, bounded at 240 (RED: today's code-else-message); and every code a reader compares stays byte-equal — «absent»,
@@ -45,7 +45,7 @@ const writerCopy = (name, patches) => { const f = copyOf('src/store-writer.js', 
 /** a stand-in thread of this suite's own: the REAL worker's answer (serve) behind a port, its starts and the removals it saw counted in
  *  files; `mode`: die-every (dies at every removal, before it runs) · die-after-unlink (once: runs the unlink, its answer never sent, dies)
  *  · die-first-write (once: dies at its first whole write) · hold-begun (the unlink held INSIDE the job, the job begun) · hold-not-begun
- *  (held before the job reaches the worker's answer) · hold-write (a whole write held before the worker's answer, its begun mark set) ·
+ *  (held before the job reaches the worker's answer) · codeless (every unlink throws an error with no code) · hold-write (a whole write held before the worker's answer, its begun mark set) ·
  *  fail-plain (its storage throws an error with no code at a temp's open: the worker's plain record { code: null, message }) —
  *  a hold waits for the leg's RELEASE file, bounded 5 s */
 // fail-plain's storage throws an error with NO code (a message naming a made-up path): the thread hands back a plain record ({ code: null })
@@ -69,6 +69,7 @@ const port = { on: (ev, fn) => (ev !== 'message' ? parentPort.on(ev, fn) : paren
   if (rem && mode === 'die-after-unlink' && !fs.existsSync(${J(died)})) { fs.writeFileSync(${J(died)}, '1'); process.exit(7); }
 })), postMessage: (x) => { if (mode === 'die-after-unlink' && x && x.ev === 'unlinked' && !fs.existsSync(${J(died)})) return; parentPort.postMessage(x); } };
 const fsx = mode === 'hold-begun' ? { ...fs, unlinkSync: (p) => { fs.writeFileSync(${J(begun)}, '1'); waitRelease(); return fs.unlinkSync(p); } }
+  : mode === 'codeless' ? { ...fs, unlinkSync: (p) => { throw new RangeError(require('path').basename(p) + ' stays'); } }
   : mode === 'fail-plain' ? { ...fs, openSync: (p, ...a) => { if (String(p).includes('.tmp')) throw new Error(${J(PLAIN_FAIL)}); return fs.openSync(p, ...a); } } : fs;
 W.serve(port, S, fsx);
 `);
@@ -297,6 +298,14 @@ try {
     const SWp = writerCopy('plain-code-r', [["code: err ? codeOf(err) : null, ...forPersonOf(err)", "code: (err && (err.code || err.name)) || null, ...forPersonOf(err)"]]);
     const plr = SWp ? await plainRun(SWp, 'plain-code-r') : null;
     ok(gateOf(plr) && plr.code === null, 'F5 (2) RED CONTROL (96eacbdb4\'s line: the code, else the name, else null): the plain record\'s code is null — a door that reads the code says nothing of the failure', plr);
+  }
+  {
+    // 主开发 r15881 (8): WHY A REMOVAL FAILED IS A CODE, ELSE THE ERROR's NAME — never its message (it may hold a path, and the answer reaches a journal line)
+    const dir = path.join(T, 'codeless'); fs.mkdirSync(dir); const file = path.join(dir, 'a-made-up-name.json'); fs.writeFileSync(file, 'x');
+    const whyOf = async (mod, name) => { const w = mod.create({ log: quiet, workerPath: standIn(dir, name, 'codeless').path }); try { return await Promise.race([w.removeAfter(file), sleep(4000).then(() => 'timeout')]); } finally { try { w.stop(); } catch { } } };
+    const c = await whyOf(SW, 'named'), SWm = writerCopy('says-message', [["REMOVAL_WORDS[err.code] || codeOf(err) }", "REMOVAL_WORDS[err.code] || String(err.code || err.message || 'an error').slice(0, 80) }"]]), cr = SWm ? await whyOf(SWm, 'message') : null;   // stale-pins: kept — the red's own text
+    ok(c.removed === false && c.why === 'RangeError', `A REMOVAL THAT FAILED WITH NO CODE says the error's name alone («${c.why}»)`, c);
+    ok(gateOf(cr) && String(cr.why).includes('a-made-up-name'), 'RED CONTROL (its message): the file\'s own name is in the answer', cr);
   }
 } finally { try { fs.rmSync(T, { recursive: true, force: true }); } catch { } }
 

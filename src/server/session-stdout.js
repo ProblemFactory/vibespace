@@ -19,7 +19,8 @@ const fs = require('fs');
 const WF = require('./wrapper-files.js');   // (f): the wrapper's caps held per process — dropped and primed at each pty's birth
 const { noteTurnFlight } = require('../turn-state.js'); // PURE: the turn's send instant (lane cache-warmth-tiles r3)
 const { timedSync } = require('../timed-sync.js'); // PURE: the store-write clock (design 011 lane 1, store-timing)
-const FC = require('../fd-close.js');   // B-574d (lane lg-store-writes, 主开发 r6516): a conversation's FIRST record by the synced replace
+const FC = require('../fd-close.js');   // B-574d (lane lg-store-writes, 主开发 r6516): a conversation's FIRST record by the synced replace; an ended one's tail by its twin off the loop
+const { readExact } = require('../read-exact.js');   // the short-read law's one counted reader, off the loop: an ended conversation's tail
 const SJ = require('../said-journal.js'); // B-cd4b: the fence's words and its gap (PURE fenceGap) — the restore's last gap
 const inputRoad = require('./input-road.js'); // B-54e3: the answers no bridge has taken yet — told when one connects, when the ladder stops, when the process ends
 const FENCE_WAIT_MS = 3000, FENCE_HELD_MAX = 4 * 1024 * 1024;   // B-cd4b: the fence's bounds (a wrapper answers within its next stdin read)
@@ -43,6 +44,7 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, SOCKETS_DIR = null, DTACH_CMD,
   patchClock = null, // r3302: a suite's clock for the patch chain ({ linkMs, againMs }); the hub's own: the 10 s bound and the tries below
   firstSyncWindowMs = null,   // 主开发 r6682: a suite's window for the hub's own burst rule (the hub's: FIRST_SYNC_WINDOW_MS, 5 s)
   firstLandMs = null,   // 主开发 r15710 (3): a suite's bound for a first record's landing (the hub's: FIRST_LAND_MS, 30 s)
+  tombSweepEveryMs = null,   // 主开发 r15669 (4): a suite's gap between two sweeps of the kept tombs (the hub's: an hour)
   getSyncStore = () => null }) {   // lane stop-refills-composer: the drafts store, read at record time (server.js builds it later); every other create() caller relies on the null default
   const hosts = mk(getHosts);
   // r6682: the hub's burst window (a suite names its own) and its clock, at create()'s head — writeSessionMeta is create()'s own, and a
@@ -57,7 +59,8 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, SOCKETS_DIR = null, DTACH_CMD,
   const pagesRef = mk(getPages);
   const permissionRulesRef = mk(getPermissionRules);   // the read-only rule view's answer sink (ruling 10)
   const brainRef = mk(getBrain);                       // session-brain's granular consumers (design-unknown-records; created AFTER this engine — lazy)
-  const ensureDir = (p) => { if (!fs.existsSync(p)) fs.mkdirSync(p, { recursive: true }); };
+  const tombSweepEvery = Number.isFinite(tombSweepEveryMs) && tombSweepEveryMs >= 0 ? tombSweepEveryMs : 3600e3;
+  fs.promises.mkdir(META_DIR, { recursive: true }).catch(() => { });   // the records' folder, once, at the hub's start: a first record looks for no folder (one that meets none has the store writer's thread make it, writeSessionMeta)
   // S5: ONE consumer per declared stream protocol (src/server/stdout/), built
   // once with the orchestrator deps the inline branches used to close over;
   // this engine's own closures (meta store, todo helpers, broadcasts, the
@@ -691,40 +694,12 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // or was signalled (wrapperSignal); unlinking it left the .tail without
     // the record that explains it. `<id>.meta.json` = the parsed meta + the
     // teardown's own facts, beside the .tail, under the same 7-day sweep.
+    // B-574d (主开发 r15669 (4)): none of it on this turn — the meta is handed to the store writer here, the rest is buryEnd's
     if (cleanupOnExit) {
       const tombDir = path.join(rootDir, 'data', 'exit-tombs');
-      try { fs.mkdirSync(tombDir, { recursive: true }); } catch {}
-      // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): the tail is read to the length asked at its
-      // start; read short (or the read threw), NO .tail is written from unread bytes and the BUFFER IS KEPT — it is then the only whole
-      // evidence (removed by the age sweep, the tomb's own life); the tomb's meta says so (`tailUnread`)
-      // r7522 (3): the BUFFER IS KEPT WHENEVER NO TAIL LANDED — an open that throws, or the tail's own write that throws (a full disk),
-      // is no tail either: the conversation's only copy stays, the tomb says why (`tailUnread: { error }`)
-      let tailUnread = null, bufThere = false;
-      try {
-        const bufPath = path.join(BUFFERS_DIR, id + '.buf');
-        const st = fs.statSync(bufPath);
-        bufThere = true;
-        const fd = fs.openSync(bufPath, 'r');
-        const take = Math.min(st.size, 65536);
-        const tail = Buffer.alloc(take);
-        let got = 0;
-        try { while (got < take) { const k = fs.readSync(fd, tail, got, take - got, st.size - take + got); if (!(k > 0)) break; got += k; } } catch { tailUnread = { asked: take, read: got }; } finally { fs.closeSync(fd); }
-        if (!tailUnread && got < take) tailUnread = { asked: take, read: got };
-        if (!tailUnread) fs.writeFileSync(path.join(tombDir, `${id}.tail`), tail);
-      } catch (e) { if (bufThere && !tailUnread) tailUnread = { error: (e && e.code) || 'error' }; }   // no buffer: nothing to keep
-      try {
-        const tomb = { ...(wrapperMeta && typeof wrapperMeta === 'object' ? wrapperMeta : (settle.torn ? { metaUnreadable: true } : { metaMissing: true })),
-          exitedAt: Date.now(), socketFate: facts.socketFate, wrapperFate: facts.wrapperFate, settleMs: settle.waitedMs, ...(tailUnread ? { tailUnread } : {}) };
-        keepTomb(path.join(tombDir, `${id}.meta.json`), JSON.stringify(tomb), id);   // B-574d: the tomb's META is THE STORE WRITER's (below); the .tail above and the sweep below stay on the loop
-      } catch (e) { console.warn(`[session] exit tomb meta for ${id} not written: ${e.message}`); }
-      // opportunistic sweep: tombs (.tail AND .meta.json) older than 7 days
-      try {
-        const now = Date.now();
-        for (const f of fs.readdirSync(tombDir)) {
-          try { const s = fs.statSync(path.join(tombDir, f)); if (tombExpired(s.mtimeMs, now)) fs.unlinkSync(path.join(tombDir, f)); } catch {}
-        }
-      } catch {}
-      require('./wrapper-files.js').removeWrapperFiles(BUFFERS_DIR, id, { keepBuf: !!tailUnread }); // THE ONE LIST (lane human-cli r5): .buf, .json, .receipts (off the loop); r7308: the .buf kept when its tail was not read whole
+      const more = keepTomb(path.join(tombDir, `${id}.meta.json`), { ...(wrapperMeta && typeof wrapperMeta === 'object' ? wrapperMeta : (settle.torn ? { metaUnreadable: true } : { metaMissing: true })),
+        exitedAt: Date.now(), socketFate: facts.socketFate, wrapperFate: facts.wrapperFate, settleMs: settle.waitedMs }, id);
+      buryEnd(tombDir, id, more).catch((e) => console.warn(`[session] ${id}: its end's files were not all put away (${(e && e.code) || 'error'}) — what is left stays for the age sweep`));
     }
     // B-882d (主开发 r7552): a process that ended BY ITSELF after an error ended its turn — its wrapper's meta says so
     // (`endedAfterError`: data/bin/agy-wrapper.js) — keeps a kept record of its own, the session already out of the live map: the wake
@@ -844,19 +819,66 @@ const storeWriter = () => require('../store-writer.js').storeWriter();
 /** B-574d (lane bl-jobs, slice «session-and-job-records»; the family's ruling (b)): THE EXIT TOMB's record is made ONCE at a
  *  conversation's END — by every real teardown (a person's close or kill, an agent's end, a crash); at worst a MASS STOP, N tombs in
  *  one turn of the loop. By that rate its META takes THE STORE WRITER: one job each (no debounce), atomic and SYNCED on the writer's
- *  thread, forgotten once it lands — the release wrote it on the hub's loop, unsynced. WHAT IS LEFT on the loop at each teardown
- *  (not this unit's sites): the `.tail`'s read and write, and the 7-day sweep's listing of the tombs folder. Nothing reads the meta right after:
- *  the forensics read it later by name, the 7-day sweep by its age. A write that fails is SAID ONCE for its conversation and stays
- *  the writer's (kept in memory, retried at the writer's pace, as every store's) until it lands */
-function keepTomb(tombPath, text, id) {
+ *  thread (which makes the tombs' folder where there is none), forgotten once it lands — the release wrote it on the hub's loop, unsynced.
+ *  Nothing reads the meta right after: the forensics read it later by name, the 7-day sweep by its age. A write that fails is SAID ONCE for
+ *  its conversation and stays the writer's (kept in memory, retried at the writer's pace, as every store's) until it lands.
+ *  → a function that adds facts learned after the end's own turn (buryEnd: a tail that was not read whole) and has the record written again */
+function keepTomb(tombPath, tomb, id) {
   const W = storeWriter();
   let said = false;
-  W.dirty(tombPath, { name: 'exit-tomb.write', debounceMs: 0, produce: () => text,
+  const write = () => W.dirty(tombPath, { name: 'exit-tomb.write', debounceMs: 0, makeDir: true, produce: () => JSON.stringify(tomb),
     onWritten: (ok, err) => {
       if (ok) { try { if (W.owed(tombPath) === null) W.forget(tombPath); } catch { } return; }   // landed, nothing newer owed: the writer keeps no entry for it
       if (err && err.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — never a failure line, never the failure's one saying spent
       if (!said) { said = true; console.warn(`[session] exit tomb meta for ${id} not written yet (${(err && (err.code || err.message)) || 'a failed write'}) — kept in memory, the store writer retries it`); }
     } });
+  write();
+  return (facts) => { Object.assign(tomb, facts); write(); };
+}
+/** The last 64 KB of an ended conversation's buffer, kept as `<id>.tail`, off the loop: read to the length asked at its start, written beside
+ *  its name, synced, renamed. → null: it STANDS (or there was no buffer), so the buffer may go · else WHY NOT, for the tomb's `tailUnread`:
+ *  {asked, read} (r7308, THE SHORT-READ LAW: no .tail from unread bytes) or {error} (r7522 (3): an open, a read or a write that failed — a
+ *  full disk): the BUFFER IS KEPT, it is then the only whole evidence (the age sweep takes it, the tomb's own life) */
+async function keepTail(tombDir, id) {
+  const fsp = fs.promises, fp = path.join(tombDir, `${id}.tail`);
+  let fh = null;
+  try {
+    try { fh = await fsp.open(path.join(BUFFERS_DIR, id + '.buf'), 'r'); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; }   // no buffer: nothing to keep
+    const size = (await fh.stat()).size, take = Math.min(size, 65536), tail = Buffer.alloc(take);
+    const got = await readExact(fh, tail, 0, take, size - take);
+    if (got < take) return { asked: take, read: got };
+    await fsp.mkdir(tombDir, { recursive: true, mode: 0o700 });
+    await FC.renameSyncedAsync(`${fp}.tmp-${process.pid}`, fp, tail, { where: 'a conversation\'s last output (exit tomb)', say: (l) => console.warn('[session] ' + l) });
+    return null;
+  } catch (e) { return { error: (e && e.code) || 'error' }; }
+  finally { if (fh) await fh.close().catch((e) => console.warn(`[session] ${id}: its buffer did not close after its last words were read (${(e && e.code) || 'error'})`)); }
+}
+/** B-574d (主开发 r15669 (4)): A CONVERSATION's END PUTS ITS FILES AWAY OFF THE HUB's LOOP, in one order: the tail; only when it stands, the
+ *  wrapper's files; then the week's sweep. A stop or a crash in between finds the buffer and the side file whole beside a tail or none —
+ *  never neither; the age sweep takes them. `more` = keepTomb's: what the tail's read found is said in the tomb's record. */
+async function buryEnd(tombDir, id, more) {
+  const tailUnread = await keepTail(tombDir, id);
+  if (tailUnread) more({ tailUnread });
+  if (activeSessions.has(id)) return;   // alive again under this id meanwhile: the files are the living one's
+  await WF.removeWrapperFiles(BUFFERS_DIR, id, { keepBuf: !!tailUnread }); // THE ONE LIST (lane human-cli r5): .buf, .json, .receipts; r7308: the .buf kept when its tail was not read whole
+  await sweepTombs(tombDir);
+}
+/** The tombs' own sweep: a .tail or a .meta.json older than 7 days goes (exit-facts tombExpired). It looked at EVERY kept tomb on the loop at
+ *  EVERY end (6000 looks beside 3000 ended conversations); now after an end, at most once an hour, one walk at a time, one file at a time,
+ *  off the loop — so a tomb can stand an hour (or until the next end) past its week. */
+let tombSweep = null, tombsSweptAt = -Infinity;
+function sweepTombs(tombDir) {
+  if (tombSweep || performance.now() - tombsSweptAt < tombSweepEvery) return tombSweep || Promise.resolve();
+  tombsSweptAt = performance.now();
+  tombSweep = (async () => {
+    const fsp = fs.promises; let names = [];
+    try { names = await fsp.readdir(tombDir); } catch (e) { if (e && e.code !== 'ENOENT') console.warn(`[session] the ended conversations' kept records could not be listed (${e.code || 'error'}) — looked at again in an hour`); }
+    for (const f of names) {
+      const fp = path.join(tombDir, f);
+      try { if (tombExpired((await fsp.stat(fp)).mtimeMs, Date.now())) await fsp.unlink(fp); } catch { /* gone already, or looked at again in an hour */ }
+    }
+  })().finally(() => { tombSweep = null; });
+  return tombSweep;
 }
 // r3137 (lane bl-chat-c — SESSION-META UNDER THE STORE-READ LAW): a record whose read FAILED or whose bytes do NOT PARSE is UNREAD
 // (src/server/session-meta-verdict.js) — never the empty record «not there» (ENOENT) is. NOTHING is written over it: a writer's
@@ -1024,6 +1046,7 @@ function patchMetaOnce(sockName, fp, patch, tries, owner, tok = null) {
 }
 /** r10118 (lane lg-store-writes): the copy a write handed over and the disk has not taken yet — the newest record (undefined: none) */
 function owedMeta(sockName) {
+  if (metaGoing.has(path.join(META_DIR, sockName + '.json'))) return {};   // 主开发 r15711: its removal is under way — «not there» from the turn it was asked, whatever the disk still shows
   const owed = pendingMeta.get(path.join(META_DIR, sockName + '.json'));
   if (owed === undefined) return undefined;
   try { return JSON.parse(owed); } catch { return SMV.unreadMeta({ code: 'its pending copy did not parse' }); }
@@ -1104,6 +1127,7 @@ function liftMeta(sockName, value, text = undefined) {   // text: the bytes the 
   return merged;   // r3199 (the must): every road of the lift hands on the MERGED record
 }
 const metaDeleteOwed = new Set();   // r3199: sockNames whose removal waits for their record's read
+const metaGoing = new Set();   // 主开发 r15711: the records whose removal is asked and not answered yet (deleteSessionMetaNow): read as «not there»
 /** r3199: what the LIVE conversation holds that the five whole writers do not list (they leaned on the spread): its account, its
  *  machine, its group, its lock, its token, its pool — so a torn record restated whole resumes on its own account. The same names the
  *  record's first write gives them (ws-create); only what the session has */
@@ -1197,7 +1221,7 @@ async function landFirstRecord(sockName, meta) {
  *  write in flight lands first). An unlink the storage refuses is said, and the next hub takes the record away */
 function dropFirstRecord(sockName) {
   startingHere.delete(sockName);
-  deleteSessionMetaNow(sockName, { off: true }).then((r) => { if (!r.removed && r.why !== 'absent') console.warn(`[session] ${sockName}: the record of a start that did not happen was not removed (${r.why}): the next start of VibeSpace takes it away`); });
+  deleteSessionMetaNow(sockName, { what: null }).then((r) => { if (!r.removed && r.why !== 'absent') console.warn(`[session] ${sockName}: the record of a start that did not happen was not removed (${r.why}): the next start of VibeSpace takes it away`); });
 }
 /** read by the fill after the start (the index's readOff): a record still marked `starting` whose hub died before it started anything. Its
  *  socket AND its wrapper's own files must be ABSENT by name (any other answer keeps it: something may run), no conversation holds it, and a
@@ -1254,7 +1278,7 @@ function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev 
   metaSeq.set(fp, (metaSeq.get(fp) || 0) + 1);
   let done = Promise.resolve(true);
   const firstVersion = !sync && !knownOnDisk(META_DIR, fp);
-  if (sync || firstVersion) ensureDir(META_DIR);   // ONE call, only where THIS thread writes (a paced write is a file known on disk — no sync call; lg-recovery cure)
+  let noFolder = null;   // 主开发 r15669 (4): the first record met no folder (made at the hub's start, gone since): the store writer's thread makes it below, never a look for it here
   if (firstVersion) {   // its FIRST version (a socket being born — never a live socket without its meta after a kill): here, now   // only where THIS thread writes (a paced write — a file known on disk — makes no sync call)
     // B-574d (lane lg-store-writes, 主开发 r6516 / r6559): THE SYNCED REPLACE (src/fd-close.js renameSynced) — here and now as before (its
     // order and its moment unchanged: a start never loses its record). A PERSON's (or an agent's) single start: its temp SYNCED before its
@@ -1266,21 +1290,27 @@ function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev 
     // release's write did (the temp removed); a sync the file system does not do at all lands, said once (renameSynced's own law)
     const t0 = performance.now(), viaWriter = bulk || t0 - firstSyncedAt < firstSyncWindow;   // r6682: the hub's own burst rule (a client's bulk only adds)
     if (!viaWriter) firstSyncedAt = t0;   // r6732: the window closes BEFORE the sync runs — a sync that throws (EIO, a full disk) still sends the next 5 s by the bulk road, on purpose: a disk that just failed is not asked again on the loop
-    timedSync('session-meta.write', () => FC.renameSynced(tmp, fp, text, { sync: !viaWriter, where: 'a conversation\'s first record (session-meta)', say: (l) => console.warn('[session] ' + l) }));
-    knownMeta.add(fp); pendingMeta.delete(fp); keepMeta(fp, text);
-    if (viaWriter) { pendingMeta.set(fp, text); storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: 0, produce: (o) => metaBytes(fp, o), onWritten: (ok) => metaWritten(fp, ok) }); }   // the bulk's synced copy, enqueued on the store writer at once (off the loop)
-  } else if (sync) {
+    try { timedSync('session-meta.write', () => FC.renameSynced(tmp, fp, text, { sync: !viaWriter, where: 'a conversation\'s first record (session-meta)', say: (l) => console.warn('[session] ' + l) })); }
+    catch (e) { if (!e || e.code !== 'ENOENT') throw e; noFolder = e; }
+    if (!noFolder) { knownMeta.add(fp); pendingMeta.delete(fp); keepMeta(fp, text); }
+    if (viaWriter && !noFolder) { pendingMeta.set(fp, text); storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: 0, produce: (o) => metaBytes(fp, o), onWritten: (ok) => metaWritten(fp, ok) }); }   // the bulk's synced copy, enqueued on the store writer at once (off the loop)
+  }
+  if (sync || noFolder) {
     // round 3 (law 3): a caller that renames / reads the file right after (boot-restore's retireDeadSocket) — this version
     // SUPERSEDES a paced one in flight: that write lands first, then this one, on the writer's thread, waited for here
     // (round 2 forgot the flying write, whose landing was then unlinked: the file this write had just made was deleted)
-    pendingMeta.set(fp, text); leavingMeta.add(fp);
-    storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: 0,
+    pendingMeta.set(fp, text); if (!noFolder) leavingMeta.add(fp);   // (a first record whose folder was missing: nobody renames it, its landing is kept)
+    storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: 0, makeDir: true,
       produce: (o) => metaBytes(fp, o), onWritten: (ok) => metaWritten(fp, ok) });   // r3302: the owed keys ride it
     const r = storeWriter().flushSync([fp]);
+    if (r.left.length && noFolder) { pendingMeta.delete(fp); storeWriter().forget(fp); throw noFolder; }   // a first record that did not land fails its start, as any other write's failure does
     if (r.left.length) console.warn(`[session] ${sockName}: its meta could not be written before its rename (${r.left[0].why}) — kept in memory, retried`);
-    knownMeta.add(fp); keptMeta.delete(fp);   // r15710: its caller renames the file next — the record is no longer here to answer
-    recordIndex.askAgain(sockName, fp, text);   // …and to who asks for every record it stands as it was until the folder, asked after this turn, says so
-  } else {
+    if (noFolder) knownMeta.add(fp);
+    else {
+      knownMeta.add(fp); keptMeta.delete(fp);   // r15710: its caller renames the file next — the record is no longer here to answer
+      recordIndex.askAgain(sockName, fp, text);   // …and to who asks for every record it stands as it was until the folder, asked after this turn, says so
+    }
+  } else if (!firstVersion) {
     pendingMeta.set(fp, text);
     storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: META_DEBOUNCE_MS, ...(durable ? { rank: 0 } : {}),
       produce: (o) => metaBytes(fp, o), onWritten: (ok) => metaWritten(fp, ok) });   // r3302: the owed keys ride it
@@ -1310,14 +1340,20 @@ function deleteSessionMeta(sockName) {
   if (SMV.isMarked(sockName)) { metaDeleteOwed.add(sockName); _metaTombstones.set(sockName, Date.now()); const f = SMV.factsOf(sockName); if (f) f.removalOwed = true; console.warn(`[session] ${sockName}: its record could not be read — kept now; its removal is done when it reads in this run (a restart before then finds it again)`); return false; }
   return deleteSessionMetaNow(sockName);
 }
-function deleteSessionMetaNow(sockName, { off = false } = {}) {   // off (r15710 (3)): the file goes on the writer's thread, never on this loop → its answer
+/** → its file's removal, answered {removed, why}. `what` = the words a removal the disk refuses is said by (null: the caller says it) */
+function deleteSessionMetaNow(sockName, { what = `${sockName}: its live record` } = {}) {
   _metaTombstones.set(sockName, Date.now());
   if (_metaTombstones.size > 4096) _metaTombstones.delete(_metaTombstones.keys().next().value);
   const fp = path.join(META_DIR, sockName + '.json');
   recordIndex.gone(fp); pendingMeta.delete(fp); keptMeta.delete(fp); knownMeta.delete(fp); leavingMeta.delete(fp); metaSeq.set(fp, (metaSeq.get(fp) || 0) + 1 /* r10208: bumped, never reset to 0: a record read in hand before a delete never matches again */); owedPatch.delete(fp); doneOwing(fp); stalledMeta.delete(fp);   // (the patch's counter, owed keys, own tries, word and stall fact go with the file)
   try { storeWriter().forget(fp); } catch {}   // its pending write dropped; one in flight lands BEFORE the unlink, never after
-  if (off) return storeWriter().removeAfter(fp);
-  try { fs.unlinkSync(fp); } catch {}
+  // 主开发 r15711 (it replaces the synchronous removal here; r15710 (3)'s start that did not happen goes by it too): THE LIVE RECORD GOES OFF THE HUB's LOOP, through the store writer's removal
+  // door — one call on a disk that stands holds every page for as long as the disk stands. In memory it is gone from this turn on (a read
+  // of it answers the empty record while its removal is under way; no write lands: the tombstone); a Terminate's word to the page waits for
+  // it, bounded (src/ws-handler.js); a stop finishes it. A hub KILLED HARD before it: a start walks the SOCKETS, and an ended conversation's
+  // socket went first — its record alone is listed by nothing; only where the socket's file stood too is it listed as one a restart stopped
+  metaGoing.add(fp);
+  return WF.removeOffLoop(fp, what).then((r) => { metaGoing.delete(fp); return r; });
 }
 
 // ── SESSION LIVENESS (2026-09-09, the restore incident) ────────────────────

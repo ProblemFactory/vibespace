@@ -432,7 +432,7 @@ function serve(parentPort, S, fs = FS) {   // its port named as the thread's own
     let err = null;
     let res = null;
     const was = m.ownOnly && m.file ? OWN.get(m.file) : undefined;   // the thread's entry before the job (r2593 (1))
-    if (m.ev === 'unlink') { try { if (m.removal) removeJob(m, fs); else fs.unlinkSync(m.file); } catch (e) { if (!e || e.code !== 'ENOENT' || m.removal) err = { code: (e && e.code) || null, message: (e && e.message) || String(e) }; } }   // B-574d FEATURE TWO: a removal says ABSENT (ENOENT); a forgotten store's unlink keeps ignoring it
+    if (m.ev === 'unlink') { try { if (m.removal) removeJob(m, fs); else fs.unlinkSync(m.file); } catch (e) { if (!e || e.code !== 'ENOENT' || m.removal) err = { code: (e && e.code) || null, name: (e && e.name) || null, message: (e && e.message) || String(e) }; } }   // B-574d FEATURE TWO: a removal says ABSENT (ENOENT); a forgotten store's unlink keeps ignoring it
     else { try { res = writeJob(m, fs); } catch (e) { err = { code: (e && e.code) || null, message: (e && e.message) || String(e) }; if (!m.append) { try { fs.unlinkSync(m.tmp); } catch { } } } }
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     const own = m.ev === 'unlink' ? null : ownNow(m, res && res.own, was);
