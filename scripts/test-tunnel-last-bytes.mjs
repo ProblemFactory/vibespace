@@ -281,8 +281,9 @@ const RULES = {
     const b = await bench(mod); await b.stuff(); await b.fill(); b.peer.write(BODY.subarray(0, W - PIECE.length)); await until(() => b.mux.queued(CH) > 0); await tick();
     const all = 2 * W - PIECE.length, unread = b.sock.bytesRead < all; let n = 0, stood = false; b.end.left(true);
     b.peer.on('data', (d) => { n += d.length; if (!stood && b.sock.writableLength === 0) { stood = true; b.peer.pause(); } }); b.peer.resume();
-    await until(() => b.closed); b.peer.resume(); await until(() => b.peer.destroyed);
-    return { unread, left: all - b.sock.bytesRead, n, put: b.put, told: b.ends.length };   // left: what our socket had not read when it closed
+    await until(() => b.closed); stood = true; b.peer.resume();   // a busy machine closes our socket before the peer's first look: no pause after this, nobody would end it
+    const gone = !!(await until(() => b.peer.destroyed));
+    return { unread, left: all - b.sock.bytesRead, n, put: b.put, told: b.ends.length, gone };   // left: what our socket had not read when it closed
   },
   leftSending: async (mod) => { const b = await bench(mod); await b.stuff(); await b.fill(); b.end.left(true); b.peer.write(BODY); const all = W + BODY.length; await until(() => b.closed || b.sock.bytesRead === all); return { closed: b.closed, read: b.sock.bytesRead, all }; },
 };
@@ -309,9 +310,9 @@ try {
     ok(f.owed > 0 && f.held === 0 && f.told === 1 && f.sent === W + LAST, 'a fault of writing back, after the FIN was read, is no cut of what was sent: it waits, and goes whole', f);
     ok(fAny.held === 1 && fAny.sent === W, 'RED: any fault is an abort: the last bytes are gone', fAny);
     ok(f.short === 0 && fOwed.short === fOwed.owed && fOwed.owed > 0, 'what was taken from the channel and not yet granted is granted when the wait begins (RED: it stays owed)', { f, fOwed });
-    ok(l.unread && l.left === 0 && l.n === l.put && l.told === 1, `THE FAR SIDE'S END IS NO RESET: our socket is given all ${l.put} bytes, though its other end had sent bytes nobody would read`, l);
-    ok(lUnread.unread && lUnread.left > 0, `RED: closed with ${lUnread.left} of those bytes unread, which TCP answers with a reset: what had not left this machine's buffer by then is gone (here ${lUnread.n} of ${lUnread.put} came; how much is the machine's)`, lUnread);
-    ok(lWas.n < lWas.put, `RED: destroyed at the word, as it was: ${lWas.n} of ${lWas.put}`, lWas);
+    ok(l.unread && l.left === 0 && l.n === l.put && l.told === 1 && l.gone, `THE FAR SIDE'S END IS NO RESET: our socket is given all ${l.put} bytes, though its other end had sent bytes nobody would read`, l);
+    ok(lUnread.unread && lUnread.left > 0 && lUnread.gone, `RED: closed with ${lUnread.left} of those bytes unread, which TCP answers with a reset: what had not left this machine's buffer by then is gone (here ${lUnread.n} of ${lUnread.put} came; how much is the machine's)`, lUnread);
+    ok(lWas.n < lWas.put && lWas.gone, `RED: destroyed at the word, as it was: ${lWas.n} of ${lWas.put}`, lWas);
     ok(s.closed && s.read < s.all && !sR.closed, 'and one that goes on sending is ended past one window (RED: a copy with no bound reads on)', { s, sR });
   }
 
