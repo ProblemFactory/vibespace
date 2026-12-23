@@ -19258,5 +19258,7 @@ export default {
   "Nothing was sent: it could not be checked that this is still the process the row showed. Try again.": "何も送信していません：この行が示していたプロセスのままかどうかを確認できませんでした。もう一度お試しください。",
   "When this process started is not known, so it cannot be told from another program that has its number now: nothing can be sent to it from here. One that has only just started gets its start time at the next reading of the list.": "このプロセスの開始時刻が分からず、その番号を今持っている別のプログラムと区別できないため、ここからは何も送信できません。起動したばかりのプロセスは、一覧の次の読み取りで開始時刻が分かります。",
   "The VibeSpace agent on this machine is too old to say when a process started: nothing can be sent to one from here.": "このマシンの VibeSpace エージェントは古すぎてプロセスの開始時刻を伝えないため、ここからプロセスへ何も送信できません。",
+  "Nothing was ended: the list did not say yet when this process started on {machine}, so it cannot be told from another program that has its number now. The list is read again: try once more. If this comes back, end it on that machine.": "何も終了していません：{machine} でこのプロセスが始まった時刻がまだ一覧になく、その番号を今持っている別のプログラムと区別できません。一覧を読み直しています。もう一度お試しください。同じ表示が出る場合は、そのマシンで終了してください。",
+  "Nothing was ended: the VibeSpace agent on {machine} is too old to say when a process started. Update the agent, then try again.": "何も終了していません：{machine} の VibeSpace エージェントは古すぎてプロセスの開始時刻を伝えません。エージェントを更新してから、もう一度お試しください。",
   "It had already ended": "すでに終了していました",
 };

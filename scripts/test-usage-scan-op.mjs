@@ -12,9 +12,10 @@
 import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 
@@ -173,6 +174,27 @@ ok(verdictOf(snapChild.jsonls[0].tailIds?.includes(SID)), 'tail-id enrichment su
   try { await dm.discoveryClaims({}); } catch (e) { gate = e; }
   (await dm.connect()).info.capabilities = saved;
   ok(gateOf(gate) && verdictOf(/lacks discovery-claims/.test(gate.message)), 'discovery-claims is capability-gated (fast fail on old daemons)');
+}
+
+// ── B-55ac (主开发 r16325): A FINISHED CARD SAYS WHEN ITS PROCESS STARTED, over the wire. The page's Terminate hands number AND start back,
+// so a card without one can end nothing. Two living locks: one states no start (a Mac's: the agent reads it), one states its own ──
+{
+  const PI = require(REPO + '/src/proc-identity.js'), { isCliProcess } = require(REPO + '/src/cli-identity.js');
+  const { endOwn } = heldEnds((name) => ok(false, name));
+  const cli = path.join(home, 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js');   // an npm-installed claude, as the identity reads it
+  write(cli, 'setTimeout(() => {}, 120000);\n');
+  const stand = [0, 1].map(() => spawn(process.execPath, [cli], { cwd: home, stdio: 'ignore' }));
+  const endBoth = () => { for (const c of stand) endOwn(c, 'a living lock\'s stand-in'); };
+  process.on('exit', endBoth);
+  for (const end = Date.now() + 15000; Date.now() < end && !stand.every((c) => isCliProcess(c.pid, 'claude'));) await new Promise((r) => setTimeout(r, 20));
+  const starts = stand.map((c) => PI.startToken(c.pid)), lock = (c, sid, more) => write(path.join(home, '.claude', 'sessions', `${c.pid}.json`), JSON.stringify({ pid: c.pid, sessionId: sid, cwd: '/w/listed', startedAt: Date.now(), ...more }));
+  lock(stand[0], 'conv-bare', {}); lock(stand[1], 'conv-own', { procStart: starts[1].slice(1) });
+  const cards = (await dm.discoveryClaims({ hostId: 'host-t', hostName: 'BoxT' })).sessions, of = (sid) => cards.find((s) => s.sessionId === sid) || {};
+  ok(stand.every((c, i) => /^l\d+$/.test(starts[i]) && of(['conv-bare', 'conv-own'][i]).pid === c.pid && of(['conv-bare', 'conv-own'][i]).pidStart === starts[i]), 'each finished card carries its process\'s number and start: the lock\'s own, else the one the agent read');
+  ok((await dm.connect()).info.capabilities.includes('discovery-pid-start'), 'the agent says so in its hello (discovery-pid-start): a hub asks an older one for its snapshot');
+  endBoth();
+  for (const c of stand) if (c.exitCode === null && c.signalCode === null) await new Promise((r) => c.once('exit', r));
+  for (const c of stand) fs.rmSync(path.join(home, '.claude', 'sessions', `${c.pid}.json`), { force: true });
 }
 
 // ── forced-fallback smoke (design law: fallbacks rot unless exercised) —

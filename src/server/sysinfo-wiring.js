@@ -53,7 +53,8 @@ const ENDS = new Set(['TERM', 'KILL', 'INT', 'HUP']);   // …of them the ends: 
  *  again ON THE LINE OF THE SIGNAL, by the product's one verdict (src/proc-identity.js `vs_same_proc`): another process's number now ⇒
  *  VS_MOVED, a start nothing there can read ⇒ VS_UNPROVEN, neither signalled. The `if` keeps the kill first in the sense above: the
  *  verdict asks WHO it is; whether the signal was allowed is still read off the kill itself, and `vs_alive` only explains a failed one.
- *  After an end the same verdict says whether THAT process is still there: a number handed out again within the half second is an end. */
+ *  After an end the same verdict says whether THAT process is still there: a number handed out again within the half second is an end.
+ *  Its first line is empty: the answer is read as a whole line, and a login shell's own text may end without a newline. */
 function signalVerdictScript(pid, sig, start) {
   const p = Number(pid), t = PI.shownStart(start);
   // validated HERE, at the one place that builds the shell text — never
@@ -61,7 +62,8 @@ function signalVerdictScript(pid, sig, start) {
   if (!Number.isInteger(p) || p <= 1) throw new Error('invalid pid');
   if (!PROC_SIGS.has(sig)) throw new Error('unsupported signal');
   if (!t) throw new Error('no start of that process');   // …and the start: the one form, which holds no quote
-  return `${pidAliveShellFn()}
+  return `echo
+${pidAliveShellFn()}
 ${PI.procIdentityShellFns()}
 if vs_same_proc ${p} '${t}' && kill -${sig} ${p} 2>/dev/null; then `
     + (ENDS.has(sig) ? `sleep 0.5; if vs_same_proc ${p} '${t}'; then echo OK-ALIVE; else case "$VS_SAME_WHY" in pid-recycled|zombie) echo OK-GONE ;; *) if vs_alive ${p}; then echo OK-ALIVE; else echo OK-GONE; fi ;; esac; fi; `
@@ -69,13 +71,9 @@ if vs_same_proc ${p} '${t}' && kill -${sig} ${p} 2>/dev/null; then `
     + `else case "$VS_SAME_WHY" in same) if vs_alive ${p}; then echo EPERM; else echo ESRCH; fi ;; pid-recycled) echo VS_MOVED ;; zombie) echo ESRCH ;; gone) if vs_alive ${p}; then echo VS_UNPROVEN; else echo ESRCH; fi ;; *) echo VS_UNPROVEN ;; esac; fi`;
 }
 
-/** WHAT THAT SCRIPT ANSWERED → its word | null: the LAST line that is, whole, one of the words this signal's script can end in. A login
- *  shell may print ahead of it (a banner, a profile's own echo): a word inside such a line is nobody's answer (主开发 r16314), and an
- *  end never takes a bare OK, the word of a pause or a resume. */
-function signalVerdictWord(out, sig) {
-  const may = [...(ENDS.has(sig) ? ['OK-GONE', 'OK-ALIVE'] : ['OK']), 'VS_MOVED', 'VS_UNPROVEN', 'EPERM', 'ESRCH'];
-  return String(out || '').split('\n').map((l) => l.trim()).filter((l) => may.includes(l)).pop() || null;
-}
+/** WHAT THAT SCRIPT ANSWERED → its word | null, by the one reader (src/server/page-end.js farWord). An end never takes a bare OK, the word
+ *  of a pause or a resume. */
+const signalVerdictWord = (out, sig) => PE.farWord(out, [...(ENDS.has(sig) ? ['OK-GONE', 'OK-ALIVE'] : ['OK']), 'VS_MOVED', 'VS_UNPROVEN', 'EPERM', 'ESRCH']);
 
 function create({ getHosts }) {
   sysinfo.useStarter(require('./child-starter').execFileVia(require('./child-starter').childStarter()));   // B-360d: the System facts' programs from the starter, never a fork of the hub

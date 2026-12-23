@@ -9,7 +9,7 @@
 //   § 2  Terminate on a paired machine                 POST /api/kill-pid {pid, start, host}        (its script run by the real shells)
 //   § 3  the Kill of an orphaned listener              PortForwardManager.killOrphan(pid, start)
 //   § 4  every list hands the page that start: this machine's locks, the ssh listing's script, a device's snapshot
-//   § 5  the page hands it back, and says each answer in the reader's language
+// What the page does with it, and what needs no process, is scripts/test-page-named-ends-pins.mjs (quick: a lane's own gate runs it).
 // An older page's press (a number alone), a row with no start and a start that is no start are refused by name at each door.
 // Every stand-in is this suite's own child, ended by its handle; what still runs at the end is said by name.
 import fs from 'node:fs';
@@ -75,6 +75,15 @@ const press = (body) => new Promise((resolve) => {
   const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { resolve({ code: this.code, body: b }); } };
   Promise.resolve(layer.route.stack[0].handle({ body, headers: { 'sec-fetch-site': 'same-origin' }, socket: {} }, res)).catch((e) => resolve({ code: 0, body: { error: String(e) } }));
 });
+/** A press that must send nothing: whatever it would signal, or run on the paired machine, is written down in place of being done */
+async function heldBack(fn) {
+  const reached = [], kill = process.kill, device = hm.deviceBounded;
+  process.kill = (pid, sig) => { reached.push([pid, sig]); return true; };
+  hm.deviceBounded = async () => ({ runCmd: async (cmd, args) => { reached.push([cmd, args[1].slice(-80)]); return { stdout: 'VS_OK\n' }; } });
+  try { return { out: await fn(), reached }; } finally { process.kill = kill; hm.deviceBounded = device; }
+}
+/** numbers that name no process, or many: 0 is the hub's own group, -1 everybody, a negative one that process's group */
+const NOBODY = (c) => [0, 1, -1, -c.pid, 1.5];
 const refused = (r, code) => r.code === 409 && !!r.body && r.body.code === code && typeof r.body.error === 'string' && !!r.body.i18n && typeof r.body.i18n.key === 'string';
 
 /** One Terminate door, whole: the wrong pair, an older page, no start, a start that is none, the right pair, the pair again. */
@@ -88,6 +97,8 @@ async function door(name, more) {
   ok(await lives(B) && refused(old, 'end_page_old'), `${name}: a number alone (an older page) ends nobody, by its own name (end_page_old)`, old);
   const none = await press({ pid: B.pid, start: null, ...more }), odd = await press({ pid: B.pid, start: `${B.start}'; kill -9 ${B.pid} #`, ...more });
   ok(await lives(B) && refused(none, 'end_no_start') && refused(odd, 'end_no_start'), `${name}: a row with no start, and a start that is none, end nobody (end_no_start)`, { none, odd });
+  const many = await heldBack(async () => { const r = []; for (const n of NOBODY(B)) r.push([n, await press({ pid: n, start: B.start, ...more })]); return r; });
+  ok(many.reached.length === 0 && many.out.every(([n, r]) => r.code === 400 && r.body.error === (n ? 'bad pid' : 'pid required')) && await lives(B), `${name}: 0, 1, -1, the negative of a living one's number and a fraction are refused, and nothing is sent`, many);
   const kind = await press({ pid: R.pid, start: R.start, ...more });
   ok(await lives(R) && kind.code >= 400 && /not a claude\/codex process/.test(String(kind.body && kind.body.error)), `${name}: the test of kind stands: a reader, by its own right pair, is refused and lives`, kind);
   const right = await press({ pid: A.pid, start: A.start, ...more });
@@ -104,11 +115,19 @@ let here = null, far = null;
 await section('§ 1 this machine', async () => {
 here = await door('this machine', {});
 ok(!!here.none.body && /when this process started could not be read/.test(here.none.body.error), 'this machine: a row with no start is told what could not be read', here.none);
+// a start this machine has no way to compare (ps's text, where the kernel's ticks are read): not checked, so not ended, and never «gone»
+const B = here.B, odd = await press({ pid: B.pid, start: 'uTue Dec 15 23:01:05 2020' });
+ok(refused(odd, 'end_unread') && await lives(B), 'this machine: a process that could not be checked is refused by name (end_unread), and lives', odd);
+// …and a signal the system refuses (another user's process): said as that, never as «it had already ended»
+const kill = process.kill, tried = []; let no = null;
+process.kill = (pid, sig) => { tried.push([pid, sig]); throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' }); };
+try { no = await press({ pid: B.pid, start: B.start }); } finally { process.kill = kill; }
+ok(no.code === 403 && /permission denied/.test(no.body.error) && !no.body.success && JSON.stringify(tried) === JSON.stringify([[B.pid, 'SIGTERM']]) && await lives(B), 'this machine: a signal the system refuses is said as «permission denied», never as an end', { no, tried });
 });
 
 await section('§ 2 a paired machine', async () => {
 far = await door('a paired machine', { host: 'h1' });
-ok(!!far.none.body && !!far.none.body.i18n && far.none.body.i18n.params?.machine === 'far-one' && /on far-one: its start was never recorded/.test(far.none.body.error), 'a paired machine: a row with no start is told in the sentence its other stops say, with the machine\'s name', far.none);
+ok(!!far.none.body && !!far.none.body.i18n && far.none.body.i18n.params?.machine === 'far-one' && /when this process started on far-one.*The list is read again: try once more/.test(far.none.body.error), 'a paired machine: a row with no start is told what to do, with the machine\'s name', far.none);
 });
 
 await section('§ 2 the script itself', async () => {
@@ -118,6 +137,8 @@ await section('§ 2 the script itself', async () => {
   const B = far.B, stranger = here.B.start, said = [], took = [];
   for (const sh of shells) said.push([sh.join(' '), runHere(sh, killPidShell(B.pid, stranger)).trim()]);
   ok(shells.length >= 2 && said.every(([, o]) => o === 'VS_MOVED') && await lives(B), `the script in every shell here (${shells.length}): another process's start ⇒ VS_MOVED, B lives`, said);
+  const { farWord } = require('../src/server/page-end.js'), greeted = shells.map((sh) => farWord(runHere(sh, `printf 'Welcome to VS_OK '\n${killPidShell(B.pid, stranger)}`), ['VS_OK', 'VS_MOVED']));
+  ok(greeted.every((w) => w === 'VS_MOVED') && await lives(B), '…heard behind a login text with no newline at its end too', greeted);
   for (const sh of shells) { const c = await claude(`one for ${sh.join(' ')}`), o = runHere(sh, killPidShell(c.pid, c.start)).trim(); took.push([sh.join(' '), o, await ended(c), c.signalCode]); }
   ok(took.every(([, o, gone, sig]) => o === 'VS_OK' && gone && sig === 'SIGTERM'), '…and the right pair ends it in each of them', took);
   // a machine with no process folder (a Mac): the start is ps's text there. The script's own bytes, its /proc pointed at nothing
@@ -139,9 +160,17 @@ await section('§ 2 the script itself', async () => {
   const bare = M.load('src/hosts.js', anchored(anchored(read('src/hosts.js'), "elif ! vs_same_proc ${p} '${t}'; then vs_not_it\n", '', 'no-verdict'), "then if vs_same_proc ${p} '${t}'; then kill -TERM ${p} && echo VS_OK; else vs_not_it; fi", 'then kill -TERM ${p} && echo VS_OK', 'no-proof'), 'no-verdict');
   const bareSays = runHere(['sh'], bare.killPidShell(W.pid, stranger)).trim();
   ok(bareSays === 'VS_OK' && await ended(W), 'CONTROL (a copy that asks only the kind, as released): the same press ENDS the wrong claude and says it went well ⇒ RED', bareSays);
-  const PEm = M.load('src/server/page-end.js', anchored(anchored(read('src/server/page-end.js'), "  if (verdict !== 'same') return not(verdict);\n", '', 'no-judge'), "PI.signalIdentity(id, signal, { what })", "PI.signalIdentity(PI.identityOf(asked.pid), signal, { what })", 'by-number'), 'by-number');
+  const PEND = 'src/server/page-end.js', BY_NUMBER = 'PI.signalIdentity(PI.identityOf(asked.pid), signal, { what })', PROOF = 'PI.signalIdentity(id, signal, { what })';
+  const PEm = M.load(PEND, anchored(anchored(read(PEND), "  if (verdict !== 'same') {\n", '  if (false) {\n', 'no-judge'), PROOF, BY_NUMBER, 'by-number'), 'by-number');
   const W2 = await claude('the control\'s second wrong one'), m2 = PEm.endShown(PEm.askedEnd(W2.pid, stranger));
   ok(m2.ok === true && await ended(W2), 'CONTROL (a copy of this machine\'s end that signals whatever holds the number now): the wrong claude is ended ⇒ RED', m2);
+  // THE SECOND PROOF ALONE: the number changes hands between the first verdict and the signal. The first is made to say «the same» for a
+  // stranger; the call that signals asks once more, by itself
+  const between = (end, c) => { const judge = PI.judge; PI.judge = () => ({ verdict: 'same', cur: null }); try { return end.endShown(end.askedEnd(c.pid, stranger)); } catch (e) { return { code: e.code }; } finally { PI.judge = judge; } };
+  const late = between(require(`../${PEND}`), B);
+  ok(late.code === 'end_moved' && await lives(B), 'a number that changes hands after the first verdict: the call that signals proves it once more, and nobody is ended', late);
+  const W3 = await claude('the control\'s third wrong one'), m3 = between(M.load(PEND, anchored(read(PEND), PROOF, BY_NUMBER, 'one proof'), 'one-proof'), W3);
+  ok(m3.ok === true && await ended(W3), 'CONTROL (a copy whose signal goes to the number the first verdict was asked of): the wrong claude is ended ⇒ RED', m3);
 });
 
 await section('§ 3 an orphaned listener', async () => {
@@ -165,14 +194,14 @@ await section('§ 3 an orphaned listener', async () => {
   ok(wrong.code === 'end_moved' && wrong.status === 409 && !!wrong.i18n, '…refused by name (end_moved)', wrong);
   const old = kill(B.pid, undefined), none = kill(B.pid, null);
   ok(await lives(B) && old.code === 'end_page_old' && none.code === 'end_no_start', 'a number alone, and a row with no start, end nobody, each by its name', { old, none });
+  const many = await heldBack(async () => NOBODY(B).map((n) => [n, kill(n, B.start)]));
+  ok(many.reached.length === 0 && many.out.every(([, r]) => r.threw === 'bad pid') && await lives(B), '0, 1, -1, the negative of a living one\'s number and a fraction are refused, and nothing is sent', many);
   const healthy = await claude('a healthy one'), no = kill(healthy.pid, healthy.start);
   ok(await lives(healthy) && /refusing/.test(String(no.threw)), 'a process whose folder stands is refused, by its own right pair too', no);
   const right = kill(A.pid, A.start);
   ok(await ended(A) && right.ok === true && right.gone === false && !over(B) && lines.some((l) => l.includes(`pid ${A.pid}`)), 'the right pair ends A, and A alone, and the journal names it', { right, lines });
   const again = kill(A.pid, A.start);
   ok(again.ok === true && again.gone === true, 'pressed again: it had already ended, said as that', again);
-  const route = read('src/server/page-end.js');   // orphanRoute, which server.js mounts (scripts/test-process-table-pins.mjs drives it)
-  ok(route.includes('res.json(portForwards.killOrphan(b.pid, b.start));') && !/killOrphan\([^)]*\bpid\)/.test(route), 'the route hands the number and the start');
 });
 
 await section('§ 4 the lists hand the page the start', async () => {
@@ -207,6 +236,12 @@ await section('§ 4 the lists hand the page the start', async () => {
   hm.deviceBounded = wasDevice;
   ok(byOld.pid === A.pid && byOld.start === A.start && byOld.asked === 'snapshot', 'a paired machine with an OLDER agent: its row carries the start its lock states, so its Terminate still ends it', byOld);
   ok(byNew.pid === A.pid && byNew.start === A.start && byNew.asked === 'cards', '…an agent whose finished cards carry it is asked for those, once', byNew);
+  // AN OLDER AGENT ON A MAC, from its list to the press: the lock states no start, and the agent says none beside it
+  const macList = await listBy(hm, ['discovery-claims'], [card]), macRow = of(await hm.discoverSessions('h1'), 'conv-b');
+  hm.deviceBounded = wasDevice;
+  const told = await press({ pid: macRow.pid || B.pid, start: macRow.pidStart || null, host: 'h1' });
+  ok(macList.asked === 'snapshot' && macRow.pid === B.pid && macRow.pidStart === undefined, 'an older agent\'s machine whose locks state no start (a Mac): the conversation is listed, its row has none', macRow);
+  ok(refused(told, 'end_no_start') && told.body.agentOld === true && /agent on far-one is too old to say when a process started/.test(told.body.error) && await lives(B), '…its Terminate is refused by name and names the door that mends it, that agent\'s update; the process lives', told);
   const HMc = mutantCopies('page-named-ends-list', REPO).load('src/hosts.js', anchored(read('src/hosts.js'), " && caps.includes('discovery-pid-start')", '', 'any-claims'), 'any-claims').HostManager;
   const hmc = new HMc({ dataDir: fs.mkdirSync(path.join(ROOT, 'hmc'), { recursive: true }) }); hmc._state.hosts = hm._state.hosts;
   const byAny = await listBy(hmc, ['discovery-claims'], [card]);
@@ -216,34 +251,6 @@ await section('§ 4 the lists hand the page the start', async () => {
   // from the list to the press: what a row carries ends that very process
   const viaRow = await press({ pid: of(local, 'conv-a').pid, start: of(local, 'conv-a').pidStart });
   ok(viaRow.body.success === true && await ended(A) && !over(B), 'a row\'s own number and start, pressed, end that conversation\'s process', viaRow);
-});
-
-await section('§ 5 the page', async () => {
-  const src = read('src/lib/session-lifecycle.js'), from = src.indexOf('  async killPid('), to = src.indexOf('\n  },\n', from);
-  ok(from > 0 && to > from, 'the page\'s one Terminate call is found');
-  const run = async (answer, args) => {
-    const log = { sent: null, toasts: [], reads: [] };
-    const page = new Function('fetch', 'showToast', 't', 'i18nParams', `return ({\n${src.slice(from, to)}\n  } });`)(
-      async (url, o) => { log.sent = { url, body: JSON.parse(o.body) }; return { ok: !answer.error, json: async () => answer }; },
-      (m, o) => log.toasts.push([m, (o && o.type) || '']), (k, p) => `«${k.replace(/\{(\w+)\}/g, (_, x) => p[x])}»`, (i) => i.params || {});
-    page.sidebar = { _loadRemoteHost: (h, o) => log.reads.push([h, o]), refresh: () => log.reads.push(['here']) };
-    await page.killPid(...args); return log;
-  };
-  const sent = await run({ success: true, gone: false }, [41, 'h1', 'l77']), bare = await run({ success: true, gone: true }, [41, undefined, undefined]);
-  ok(sent.sent.url === '/api/kill-pid' && sent.sent.body.pid === 41 && sent.sent.body.start === 'l77' && sent.sent.body.host === 'h1' && sent.toasts[0][0] === '«Terminated»', 'the press carries number, start and machine', sent);
-  ok('start' in bare.sent.body && bare.sent.body.start === null && bare.toasts[0][0] === '«It had already ended»', 'a row with no start says so (null: never an older page\'s shape); one already gone is said as that', bare);
-  const PE = require('../src/server/page-end.js'), moved = PE.endRefusalBody(PE.endRefusal('end_moved')), unread = PE.endRefusalBody(PE.endRefusal('end_unread', { pid: 41, machine: 'far-one' }));
-  const m1 = await run(moved, [41, undefined, 'l77']), m2 = await run(moved, [41, 'h1', 'l77']), u1 = await run(unread, [41, 'h1', 'l77']);
-  ok(m1.toasts[0][0] === `«${PE.WORDS.end_moved}»` && m1.toasts[0][1] === 'error' && JSON.stringify(m1.reads) === '[["here"]]' && JSON.stringify(m2.reads) === '[["h1",{"fresh":true}]]', 'a moved number: said in the reader\'s language, and that machine\'s list is read again', { m1, m2 });
-  ok(/^«No stop was sent to «pid 41» on far-one/.test(u1.toasts[0][0]) && u1.reads.length === 0, 'an unread start on a paired machine: its sentence with its values', u1);
-  // every press of the page: whatever sends one of the two routes a number sends its start beside it
-  const sites = [];
-  for (const f of fs.readdirSync(path.join(REPO, 'src/lib')).filter((n) => n.endsWith('.js'))) read(`src/lib/${f}`).split('\n').forEach((l, i) => { if (/\/api\/(?:kill-pid|ports\/kill-orphan)'/.test(l)) sites.push({ at: `${f}:${i + 1}`, start: /\bpid(?:: p\.pid)?, start: (?:start|p\.pidStart) \|\| null\b/.test(l) }); });
-  ok(sites.length === 3 && sites.every((s) => s.start), 'the page\'s three presses of the two routes each send the start', sites);
-  const calls = ['src/lib/session-card.js', 'src/lib/sidebar-workbench.js'].flatMap((f) => [...read(f).matchAll(/\.killPid\(([^)]*)\)/g)].map((m) => m[1]));
-  ok(calls.length === 3 && calls.every((a) => a === 's.pid, s.host, s.pidStart'), 'each of the three rows that offer it hands its own start', calls);
-  ok(read('src/lib/sidebar-workbench.js').includes('pidStart: s.pidStart || undefined,') && read('src/lib/sidebar.js').includes(":${s.pidStart || ''}${liveFactsDigestPart(s)}"), 'a paired machine\'s row keeps the field, and a row whose process changed is drawn again');
-  for (const lang of ['zh', 'ja']) { const words = read(`src/lib/i18n-${lang}.js`); ok([...Object.values(PE.WORDS), 'It had already ended'].every((k) => words.includes(`  ${JSON.stringify(k)}: "`)), `each sentence has its ${lang} words`); }
 });
 
 for (const [c, what] of held) if (!over(c)) endOwn(c, what);

@@ -19259,5 +19259,7 @@ export default {
   "Nothing was sent: it could not be checked that this is still the process the row showed. Try again.": "没有发送任何信号：无法确认这仍是该行显示的那个进程。请再试一次。",
   "When this process started is not known, so it cannot be told from another program that has its number now: nothing can be sent to it from here. One that has only just started gets its start time at the next reading of the list.": "不知道这个进程的启动时间，无法确认它的编号现在是不是属于别的程序，所以不能从这里向它发送任何信号。刚刚启动的进程，会在列表下一次读取时得到启动时间。",
   "The VibeSpace agent on this machine is too old to say when a process started: nothing can be sent to one from here.": "这台机器上的 VibeSpace agent 版本太旧，不会说明进程的启动时间，所以不能从这里向它的进程发送任何信号。",
+  "Nothing was ended: the list did not say yet when this process started on {machine}, so it cannot be told from another program that has its number now. The list is read again: try once more. If this comes back, end it on that machine.": "没有结束任何进程：列表里还没有这个进程在 {machine} 上的启动时间，无法确认它的编号现在是不是属于别的程序。列表正在重新读取，请再试一次。如果又出现这句话，请在那台机器上结束它。",
+  "Nothing was ended: the VibeSpace agent on {machine} is too old to say when a process started. Update the agent, then try again.": "没有结束任何进程：{machine} 上的 VibeSpace agent 版本太旧，不会说明进程的启动时间。请更新它，然后再试。",
   "It had already ended": "它已经自行结束了",
 };

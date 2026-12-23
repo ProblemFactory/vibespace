@@ -1888,11 +1888,14 @@ class HostManager {
    *  another process's now, and a process that could not be checked there, are refused by name (src/server/page-end.js). */
   async killRemotePid(id, pid, { start, by = 'system:hosts' } = {}) {
     const h = this.get(id);
-    const { pid: p, start: at } = PE.askedEnd(pid, start, { machine: h.name || h.id });
+    const machine = h.name || h.id;
+    let asked; try { asked = PE.askedEnd(pid, start, { machine, agentOld: this._startUntold(id, pid) }); }
+    catch (e) { if (e.code === 'end_no_start' && !e.agentOld) this.invalidateDiscovery(id); throw e; }   // an old row (主开发 r16325): the list is read again, as its sentence says
+    const { pid: p, start: at } = asked;
     const cmd = killPidShell(p, at);
     let out = '';
     if (h.transport === 'dial' || this.dataPlaneOn?.()) {
-      try { const dm = await this.deviceBounded(id); out = String((await dm.runCmd('sh', ['-c', cmd], { timeoutMs: 10000, by })).stdout || ''); }
+      try { const dm = await this.deviceBounded(id); out = String((await dm.runCmd('sh', ['-c', cmd], { timeoutMs: 10000, by })).stdout || '').trim(); }
       catch (e) { if (h.transport === 'dial') throw new Error('device unreachable: ' + e.message); }
     }
     if (!out) out = String(await this._ssh(h, cmd));
@@ -1902,15 +1905,23 @@ class HostManager {
     // as the finding "not an agent", which we did not make. It is checked
     // FIRST so a future caller cannot reach the generic `kill failed:` line
     // and paste a token at the user instead of an explanation.
-    if (out.includes('VS_MOVED') || out.includes('VS_UNPROVEN')) {
-      if (out.includes('VS_MOVED')) this.invalidateDiscovery(id);   // the row is old: the list is read again
-      throw PE.endRefusal(out.includes('VS_MOVED') ? 'end_moved' : 'end_unread', { pid: p, machine: h.name || h.id });
+    // (主开发 r16325) …and each is a whole line, never a word inside a login banner
+    const word = PE.farWord(out, ['VS_OK', 'VS_GONE', 'VS_MOVED', 'VS_UNPROVEN', 'VS_UNKNOWN', 'VS_NOTAGENT']);
+    if (word === 'VS_MOVED' || word === 'VS_UNPROVEN') {
+      if (word === 'VS_MOVED') this.invalidateDiscovery(id);   // the row is old: the list is read again
+      throw PE.endRefusal(word === 'VS_MOVED' ? 'end_moved' : 'end_unread', { pid: p, machine });
     }
-    if (out.includes('VS_UNKNOWN')) throw new Error('that PID is running on the host but its command line could not be read there — nothing was terminated');
-    if (out.includes('VS_NOTAGENT')) throw new Error('that PID is not a claude/codex process on the host');
-    if (!out.includes('VS_OK') && !out.includes('VS_GONE')) throw new Error('kill failed: ' + out.trim().slice(0, 120));
+    if (word === 'VS_UNKNOWN') throw new Error('that PID is running on the host but its command line could not be read there — nothing was terminated');
+    if (word === 'VS_NOTAGENT') throw new Error('that PID is not a claude/codex process on the host');
+    if (word !== 'VS_OK' && word !== 'VS_GONE') throw new Error('kill failed: ' + out.trim().slice(0, 120));
     this.invalidateDiscovery(id); // the card should flip on the next poll
-    return { success: true, gone: out.includes('VS_GONE') };
+    return { success: true, gone: word === 'VS_GONE' };
+  }
+  /** B-55ac: does this process's row carry no start BECAUSE that machine's agent is too old to say one? Only the list THIS run of the hub
+   *  read answers it (a row of the list kept on disk may be an earlier release's: false, it is read again). */
+  _startUntold(id, pid) {
+    const read = this._discoveryCache.get(id);
+    return !!(read && read.agentOld && (read.sessions || []).some((s) => s && Number(s.pid) === Number(pid) && !s.pidStart));
   }
 
   /** CAN THIS MACHINE BE REACHED — asked at most once a minute (lane hub-dies-dead-ssh-host). The host rung's FIRST
@@ -4651,6 +4662,7 @@ ${codexOpenRolloutsShell()}
       fi
     `.trim();
     let out, snapStale = null;   // B-5278 unit 2 (r849): the device answered its LAST snapshot, its age said
+    let agentOld = false;   // B-55ac: the agent that answered says no process's start (_startUntold)
     let deviceWhy = null, deviceErr = null;   // (r951) the device's own named reply, remembered through the rungs below
     try {
       // CS data-plane (device data plane — always on since the 2.175.0 flag graduation): the daemon's raw-facts snapshot
@@ -4686,6 +4698,7 @@ ${codexOpenRolloutsShell()}
           // older one's never would, and the row's Terminate would be refused for ever: its snapshot holds the whole lock, whose own
           // start is read here
           const caps = (await dm.connect?.())?.info?.capabilities;
+          agentOld = Array.isArray(caps) && !caps.includes('discovery-pid-start');
           if (caps?.includes?.('discovery-claims') && caps.includes('discovery-pid-start')) {
             try {
               const res = await deadline(dm.discoveryClaims({ hostId: h.id, hostName: h.name }), 15000, 'device-claims');
@@ -4712,7 +4725,7 @@ ${codexOpenRolloutsShell()}
           const snap = await deadline(dm.discoverySnapshot(), 12000, 'device-discovery');
           out = synthesizeDiscoveryLines(snap); // shared with the device's own discovery.v2 chain
           snapStale = snap && snap.stale ? snap.stale : null;
-        } catch (e2) { out = null; if (discoveryCodeOf(e2)) { deviceWhy = discoveryCodeOf(e2); deviceErr = e2; } /* legacy fallback below */ }
+        } catch (e2) { out = null; agentOld = false; if (discoveryCodeOf(e2)) { deviceWhy = discoveryCodeOf(e2); deviceErr = e2; } /* legacy fallback below */ }
       }
       // (r1044) never a second walk of the same home while its first walks on («still walking»); after a walk that ran out of its
       // bound or answered too much, the ssh road is skipped only when there is a last list — (r1082's should) a home never listed
@@ -4734,7 +4747,7 @@ ${codexOpenRolloutsShell()}
     }
     const read = interpretDiscoveryLines(out, { hostId: h.id, hostName: h.name, claimJsonls });
     const sessions = snapStale ? staleSessions(read, snapStale) : read;
-    this._discoveryCache.set(id, { at: Date.now(), sessions });
+    this._discoveryCache.set(id, { at: Date.now(), sessions, ...(agentOld ? { agentOld } : {}) });   // …read from an agent that says no start (_startUntold)
     this._noteRealCwds(id, sessions);   // B-16d7
     try { this.convIndex.noteDiscovery(id, sessions); } catch { }
     if (!snapStale) this._persistDiscovery(id, sessions);   // an OLD list is never kept as the last-known one
@@ -4805,14 +4818,16 @@ ${codexOpenRolloutsShell()}
  *  claude that was given the number since the page drew its row. `start` = the token the row carried; the verdict is the product's
  *  own (`vs_same_proc`, src/proc-identity.js), asked before the kind and once more in the line that signals. Two more outcomes:
  *  `VS_MOVED` (the number is another process's now), `VS_UNPROVEN` (it could not be checked — a `ps` that cannot answer reads as
- *  «gone» there, so «gone» is believed only where `vs_alive` finds nothing either). Neither signals anything. */
+ *  «gone» there, so «gone» is believed only where `vs_alive` finds nothing either). Neither signals anything.
+ *  Its first line is empty: the answer is read as a whole line, and a login shell's own text may end without a newline. */
 function killPidShell(pid, start) {
   const p = Number(pid), t = PI.shownStart(start);
   // The pid is interpolated into shell text: it must be a number, here, at the
   // one place that builds the text — never "the caller validated it".
   if (!Number.isInteger(p) || p <= 1) throw new Error('bad pid');
   if (!t) throw new Error('no start of that process');   // …and so its start: the one form, which holds no quote
-  return `${cliIdentityShellFns()}
+  return `echo
+${cliIdentityShellFns()}
 ${pidAliveShellFn()}
 ${PI.procIdentityShellFns()}
 vs_not_it() { case "$VS_SAME_WHY" in pid-recycled) echo VS_MOVED ;; zombie) echo VS_GONE ;; gone) if vs_alive ${p}; then echo VS_UNPROVEN; else echo VS_GONE; fi ;; *) echo VS_UNPROVEN ;; esac; }

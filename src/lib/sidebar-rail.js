@@ -981,7 +981,7 @@ export function installSidebarRail(Sidebar) {
             // a false success toast (review-confirmed no-silent-failures hit)
             if (!r || r.error) {
               showToast(r?.i18n?.key ? tr(r.i18n.key, r.i18n.params || {}) : (r && r.error) || tr('Machine unreachable'), { type: 'error' });
-              if (r && r.code === 'end_moved') refresh(false);   // the row was old: the list is read again, as the sentence says
+              if (r && (r.code === 'end_moved' || r.code === 'end_no_start')) refresh(false);   // the row was old: the list is read again, as the sentence says
               return;
             }
             if (sig === 'STOP') showToast(tr('Process paused (SIGSTOP)'));
@@ -999,7 +999,7 @@ export function installSidebarRail(Sidebar) {
         if (loading) { data = null; drawTable(); }
         const r = await fetchJson('/api/sysinfo/procs' + (hostId ? `?host=${encodeURIComponent(hostId)}` : ''));
         if (my !== seq || !root.isConnected) return; // stale response after a switch
-        if (dataHost === hostId) carryOpened(this._prcExpanded, hostId, data, r);   // B-55ac: a row opened before its start was known stays open when it comes
+        carryOpened(this._prcExpanded, hostId, r);   // B-55ac: a row opened before its start was known stays open when it comes
         data = r || { error: tr('Machine unreachable') };
         dataHost = hostId;
         // don't yank a text selection out from under a copy-in-progress in

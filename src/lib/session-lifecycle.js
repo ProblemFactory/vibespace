@@ -11,6 +11,7 @@ import { settingsDoor } from './need-line.js'; // lane ui-needs-a-button pick 5:
 import { registerWindowType, replayOpenSpec as replayOpenSpecViaRegistry, svgIcon16 } from './window-types.js';
 import { LAYOUT_ROWS } from './window-layout-rows.js';   // B-cfe6 slice 2: the terminal's and the chat's layout rows
 import { TerminalSession } from './terminal.js';
+import { agentUpdateAction } from './agent-update-door.js';   // B-55ac: «Update its agent…» beside a Terminate its machine's agent is too old for
 import { api, escHtml, estDisplayPair, fetchJson, hostStateChip, showConfirmDialog, showContextMenu, showToast, stripCwdHostLabel } from './utils.js';
 import { boundPickWords } from './account-wall-words.js';   // B-4373 unit C: the line after a create (PURE)
 import { endNotice } from '../job-model.js'; // B-70f9 ② (PURE): a conversation's jobs that still run, named at its end
@@ -993,13 +994,13 @@ export function installSessionLifecycle(App, ctx = {}) {
     // terminate一直不成功). Failures now surface as a toast either way.
     // start (B-55ac): the start the row carried beside the number — the hub ends that very process or refuses by name (`null`: the row
     // carried none; a request with no `start` at all is an older page's)
-    const again = () => (host ? this.sidebar?._loadRemoteHost?.(host, { fresh: true }) : this.sidebar?.refresh?.());
+    const again = () => (host ? this.sidebar?._loadRemoteHost?.(host, { fresh: true }) : this.sidebar?._retryRebuild?.());   // read ANEW: a plain poll may be answered by the list the hub keeps for some seconds
     try {
       const r = await fetch('/api/kill-pid', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid, start: start || null, host: host || undefined }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.error) {
-        showToast((j.i18n && j.i18n.key ? t(j.i18n.key, i18nParams(j.i18n)) : j.error) || t('Terminate failed'), { type: 'error' });
-        if (j.code === 'end_moved') again();   // the row was old: its list is read again, as the sentence says
+        showToast((j.i18n && j.i18n.key ? t(j.i18n.key, i18nParams(j.i18n)) : j.error) || t('Terminate failed'), { type: 'error', ...(host && j.agentOld ? { action: agentUpdateAction(host, { app: this }) } : {}) });
+        if (j.code === 'end_moved' || (host && j.code === 'end_no_start' && !j.agentOld)) again();   // the row was old: its list is read again, as the sentence says
       } else {
         showToast(j.gone ? t('It had already ended') : t('Terminated'));
         // The server invalidated the host's discovery cache; the sidebar's

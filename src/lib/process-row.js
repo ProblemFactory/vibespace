@@ -12,13 +12,17 @@ export function rowPress(row, table) {
 /** An opened row is that process's: pid 41 of another machine is another process, and so is pid 41 once the number has come to another
  *  one — the row closes with the process it was opened for, never under a pointer that is about to press. */
 export const rowKey = (host, row) => `${host || ''}:${(row && row.pid) || 0}:${(row && row.start) || ''}`;
-/** A row opened while its process had no start keeps open when the next reading of that machine brings one: its sentence promises the
- *  buttons at that very moment (主开发 r16314). The same number, user and words — a row that says something else now is another
- *  process's, and the opened one closes. `opened`: the Set of keys; `before`, `after`: the two readings of `host`. */
-export function carryOpened(opened, host, before, after) {
-  const bare = new Map(((before && before.procs) || []).filter((p) => !p.start && opened.has(rowKey(host, p))).map((p) => [p.pid, p]));
-  for (const p of bare.size ? (after && after.procs) || [] : []) {
-    const was = p.start && bare.get(p.pid);
-    if (was && opened.delete(rowKey(host, was)) && was.cmd === p.cmd && was.user === p.user) opened.add(rowKey(host, p));
+/** A row opened while its process had no start stays open when a reading of that machine brings one: its sentence promises the buttons at
+ *  that very moment (主开发 r16314). By the number: until then there was no button to press by mistake, and a process just born may run
+ *  another program a moment later. A reading that failed closes nothing; one that no longer holds the number closes the row, or it
+ *  would open by itself under whoever has that number later. `opened`: the Set of keys; `table`: this reading of `host`. */
+export function carryOpened(opened, host, table) {
+  if (!table || !Array.isArray(table.procs)) return;
+  const own = `${host || ''}:`, now = new Map(table.procs.map((p) => [String(p.pid), p]));
+  for (const key of [...opened]) {
+    const pid = key.startsWith(own) && /^(\d+):$/.exec(key.slice(own.length)), p = pid && now.get(pid[1]);
+    if (!pid || (p && !p.start)) continue;   // another machine's, one whose start is known, one still without
+    opened.delete(key);
+    if (p) opened.add(rowKey(host, p));
   }
 }

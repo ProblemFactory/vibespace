@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+// AN END PRESSED ON A PAGE, THE PART THAT NEEDS NO PROCESS (row B-55ac, 主开发 r16325, lane bl-tests-a).
+//
+// scripts/test-page-named-ends.mjs ends real stand-ins, and it is a slow suite: a lane's quick gate never ran it, so a press that left its
+// start at home, or a sentence without its words, was seen at the release alone. What can be judged without a process stands here:
+//   § 1  the page            the one Terminate call, the two Kills, which list is read again, the words in both languages
+//   § 2  a paired machine    the answer is a whole line; a moved number and an old row have the list read again; an agent too old to say a
+//                            start is said as that, with its update's door
+//   § 3  where a start comes from   the lock's margin; a hub with no process folder reads one listing for every lock that states none
+// NO PROCESS IS STARTED AND NONE IS SIGNALLED: the paired machine is only words, and the two locks name this suite and its parent.
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { scratchDir, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { ok, report } = checker();
+const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+const ROOT = scratchDir('page-named-ends-pins'), HOME = path.join(ROOT, 'home'), LOCKS = path.join(HOME, '.claude', 'sessions');
+fs.mkdirSync(LOCKS, { recursive: true });
+process.env.HOME = HOME;   // before any product module is loaded: the listing of § 3 reads THIS home only
+const M = mutantCopies('page-named-ends-pins', REPO), PAGE_END = 'src/server/page-end.js', HOSTS = 'src/hosts.js', STORE = 'src/session-store.js';
+const PE = require(`../${PAGE_END}`), PI = require('../src/proc-identity.js'), DF = require('../src/discovery-facts.js');
+const section = async (name, fn) => { console.log(`— ${name}`); try { await fn(); } catch (e) { ok(false, `${name}: the section stopped — ${(e && e.message) || e}`, String((e && e.stack) || '').split('\n').slice(1, 3).join(' ')); } };
+
+await section('§ 1 the page', async () => {
+  const src = read('src/lib/session-lifecycle.js'), from = src.indexOf('  async killPid('), to = src.indexOf('\n  },\n', from);
+  ok(from > 0 && to > from, 'the page\'s one Terminate call is found');
+  const pageOf = (text) => async (answer, args) => {
+    const log = { sent: null, toasts: [], doors: [], reads: [] };
+    const page = new Function('fetch', 'showToast', 't', 'i18nParams', 'agentUpdateAction', `return ({\n${text}\n  } });`)(
+      async (url, o) => { log.sent = { url, body: JSON.parse(o.body) }; return { ok: !answer.error, json: async () => answer }; },
+      (m, o) => { log.toasts.push([m, (o && o.type) || '']); if (o && o.action) log.doors.push(o.action); }, (k, p) => `«${k.replace(/\{(\w+)\}/g, (_, x) => p[x])}»`, (i) => i.params || {}, (ref) => ['update', ref]);
+    page.sidebar = { _loadRemoteHost: (h, o) => log.reads.push([h, o]), _retryRebuild: () => log.reads.push(['here, anew']), refresh: () => log.reads.push(['here, as kept']) };
+    await page.killPid(...args); return log;
+  };
+  const text = src.slice(from, to), run = pageOf(text);
+  const sent = await run({ success: true, gone: false }, [41, 'h1', 'l77']), bare = await run({ success: true, gone: true }, [41, undefined, undefined]);
+  ok(sent.sent.url === '/api/kill-pid' && sent.sent.body.pid === 41 && sent.sent.body.start === 'l77' && sent.sent.body.host === 'h1' && sent.toasts[0][0] === '«Terminated»', 'the press carries number, start and machine', sent);
+  ok('start' in bare.sent.body && bare.sent.body.start === null && bare.toasts[0][0] === '«It had already ended»', 'a row with no start says so (null: never an older page\'s shape); one already gone is said as that', bare);
+  const body = (code, o) => PE.endRefusalBody(PE.endRefusal(code, o)), far = { pid: 41, machine: 'far-one' };
+  const m1 = await run(body('end_moved'), [41, undefined, 'l77']), m2 = await run(body('end_moved'), [41, 'h1', 'l77']), u1 = await run(body('end_unread', far), [41, 'h1', 'l77']);
+  ok(m1.toasts[0][0] === `«${PE.WORDS.end_moved}»` && m1.toasts[0][1] === 'error' && JSON.stringify(m1.reads) === '[["here, anew"]]' && JSON.stringify(m2.reads) === '[["h1",{"fresh":true}]]', 'a moved number: said in the reader\'s language, and that machine\'s list is read anew, never the one the hub keeps for some seconds', { m1, m2 });
+  ok(/^«No stop was sent to «pid 41» on far-one/.test(u1.toasts[0][0]) && u1.reads.length === 0 && u1.doors.length === 0, 'an unread start on a paired machine: its sentence with its values', u1);
+  const n1 = await run(body('end_no_start', far), [41, 'h1', null]), n2 = await run(body('end_no_start', { ...far, agentOld: true }), [41, 'h1', null]), n3 = await run(body('end_no_start'), [41, undefined, null]);
+  ok(/on far-one, .*The list is read again: try once more\./.test(n1.toasts[0][0]) && JSON.stringify(n1.reads) === '[["h1",{"fresh":true}]]' && n1.doors.length === 0, 'a paired machine\'s row with no start (one of the list the release before wrote): the list is read again there too, and the person is asked to press once more', n1);
+  ok(/the VibeSpace agent on far-one is too old to say when a process started/.test(n2.toasts[0][0]) && JSON.stringify(n2.doors) === '[["update","h1"]]' && n2.reads.length === 0, '…one whose machine\'s agent is too old to say it: said as that, with «Update its agent…» beside it', n2);
+  ok(n3.toasts[0][0] === `«${PE.WORDS.end_no_start}»` && n3.reads.length === 0 && n3.doors.length === 0, '…and one of this machine keeps its own sentence', n3);
+  const kept = await pageOf(anchored(text, 'this.sidebar?._retryRebuild?.()', 'this.sidebar?.refresh?.()', 'a plain poll'))(body('end_moved'), [41, undefined, 'l77']);
+  ok(JSON.stringify(kept.reads) === '[["here, as kept"]]', 'RED (a copy that polls as before): the same old row may be drawn again', kept.reads);
+  ok(/async _retryRebuild\(\) \{[^]{0,600}?fetch\('\/api\/sessions\?rebuild=1'/.test(read('src/lib/sidebar.js')) && /const rebuild = req\.query && req\.query\.rebuild === '1';/.test(read('src/routes/sessions.js')), '…that door is the route\'s own «read it anew»');
+  // every press of the page: whatever sends one of the two routes a number sends its start beside it
+  const sites = [];
+  for (const f of fs.readdirSync(path.join(REPO, 'src/lib')).filter((n) => n.endsWith('.js'))) read(`src/lib/${f}`).split('\n').forEach((l, i) => { if (/\/api\/(?:kill-pid|ports\/kill-orphan)'/.test(l)) sites.push({ at: `${f}:${i + 1}`, start: /\bpid(?:: p\.pid)?, start: (?:start|p\.pidStart) \|\| null\b/.test(l) }); });
+  ok(sites.length === 3 && sites.every((s) => s.start), 'the page\'s three presses of the two routes each send the start', sites);
+  const calls = ['src/lib/session-card.js', 'src/lib/sidebar-workbench.js'].flatMap((f) => [...read(f).matchAll(/\.killPid\(([^)]*)\)/g)].map((m) => m[1]));
+  ok(calls.length === 3 && calls.every((a) => a === 's.pid, s.host, s.pidStart'), 'each of the three rows that offer it hands its own start', calls);
+  ok(read('src/lib/sidebar-workbench.js').includes('pidStart: s.pidStart || undefined,') && read('src/lib/sidebar.js').includes(":${s.pidStart || ''}${liveFactsDigestPart(s)}"), 'a paired machine\'s row keeps the field, and a row whose process changed is drawn again');
+  const route = read(PAGE_END);   // orphanRoute, which server.js mounts (scripts/test-process-table-pins.mjs drives it)
+  ok(route.includes('res.json(portForwards.killOrphan(b.pid, b.start));') && !/killOrphan\([^)]*\bpid\)/.test(route), 'the route of the listener\'s Kill hands the number and the start');
+  for (const lang of ['zh', 'ja']) { const words = read(`src/lib/i18n-${lang}.js`); ok([...Object.values(PE.WORDS), ...PE.FAR_WORDS, 'It had already ended'].every((k) => words.includes(`  ${JSON.stringify(k)}: "`)), `each sentence has its ${lang} words`); }
+});
+
+await section('§ 2 a paired machine', async () => {
+  // one manager with a machine that is only words: `answer` is what its shell prints, `listed` what its agent's snapshot holds
+  let answer = '', caps = [], locks = [], asked = [];
+  const agent = { async runCmd(cmd, args) { asked.push(args[1]); return { stdout: answer }; }, connect: async () => ({ info: { capabilities: caps } }),
+    discoveryClaims: async () => ({ sessions: locks.map((l) => ({ sessionId: l.sessionId, cwd: l.cwd, status: 'remote-running', host: 'h1', pid: l.pid, pidStart: l.startTok })) }), discoverySnapshot: async () => ({ locks, jsonls: [] }) };
+  const managed = (Mod, name) => {
+    const hm = new Mod.HostManager({ dataDir: fs.mkdirSync(path.join(ROOT, name), { recursive: true }) }); hm.anew = 0;
+    hm._state.hosts = [{ id: 'h1', name: 'far-one', transport: 'dial', host: 'x', user: 'u' }];
+    hm.deviceBounded = async () => agent;
+    const was = hm.invalidateDiscovery.bind(hm); hm.invalidateDiscovery = (id) => { hm.anew++; return was(id); };
+    return hm;
+  };
+  const press = async (hm, out, start = 'l77', pid = 41) => { answer = out; asked = []; hm.anew = 0; try { return { ...(await hm.killRemotePid('h1', pid, { start, by: 'user' })), anew: hm.anew, asked: asked.length }; } catch (e) { return { threw: e.message, code: e.code, agentOld: e.agentOld, machine: e.i18n?.params?.machine, anew: hm.anew, asked: asked.length }; } };
+  const hm = managed(require(`../${HOSTS}`), 'hm'), BANNER = 'VS_OK is what we say here: all is VS_GONE home\n';
+  const said = [
+    ['the end was sent', `${BANNER}VS_OK\n`, (r) => r.success === true && r.gone === false && r.anew === 1],
+    ['it had ended already', 'VS_OK\nVS_GONE\n', (r) => r.success === true && r.gone === true && r.anew === 1],
+    ['the number is another process\'s now', `${BANNER}VS_MOVED\r\n`, (r) => r.code === 'end_moved' && r.anew === 1],
+    ['its start could not be read there', `${BANNER}VS_UNPROVEN\n`, (r) => r.code === 'end_unread' && r.machine === 'far-one' && /on far-one: its start could not be read/.test(r.threw) && r.anew === 0],
+    ['no command line could be read there', 'VS_UNKNOWN\n', (r) => /could not be read there — nothing was terminated/.test(r.threw) && r.anew === 0],
+    ['another program', `${BANNER}VS_NOTAGENT\n`, (r) => /not a claude\/codex process/.test(r.threw) && r.anew === 0],
+    ['a banner, and no answer', BANNER, (r) => /^kill failed: /.test(r.threw) && r.anew === 0],
+  ];
+  const run = async (m) => { const out = []; for (const [name, text, right] of said) { const r = await press(m, text); out.push([name, right(r) && r.asked === 1, r]); } return out; };
+  const now = await run(hm);
+  ok(now.every(([, right]) => right), `the machine's answer is a whole line, the last of them, and a moved number has its list read anew (${said.length} answers)`, now.filter(([, right]) => !right));
+  const loose = M.write(PAGE_END, anchored(read(PAGE_END), "String(out || '').split('\\n').map((l) => l.trim()).filter((l) => may.includes(l)).pop() || null;", "may.find((w) => String(out || '').includes(w)) || null;", 'anywhere'), 'anywhere');
+  const wasOf = await run(managed(M.load(HOSTS, anchored(read(HOSTS), "require('./server/page-end.js')", `require(${JSON.stringify(loose)})`, 'that copy'), 'anywhere'), 'hm-loose'));
+  ok(wasOf[2][1] === false && wasOf[2][2].success === true && wasOf[6][2].success === true, 'RED (a copy that looks for the words anywhere, as released): a banner tells the person that it was ended', wasOf.map(([name, right]) => [name, right]));
+  const none = []; for (const n of [0, 1, -1, -41, 1.5]) none.push([n, await press(hm, 'VS_OK\n', 'l77', n)]);
+  ok(none.every(([, r]) => r.threw === 'bad pid' && r.asked === 0), 'a number that names no process, or a group of them, is refused before anything is sent', none);
+
+  // A ROW WITH NO START. Right after the hub's own update the list kept on disk is drawn, which the release before wrote
+  const old = await press(hm, 'VS_OK\n', null);
+  ok(old.code === 'end_no_start' && !old.agentOld && old.anew === 1 && old.asked === 0 && /when this process started on far-one.*The list is read again/.test(old.threw), 'a row of a list this hub has not read itself: refused by name, the list is read anew, nothing is sent', old);
+  // …an older agent on a Mac, from its list to the press: the lock states no start and neither does its agent
+  caps = ['discovery-claims']; locks = [{ pid: 41, sessionId: 'conv-a', cwd: '/w/listed', startedAt: 1766500000000 }, { pid: 42, sessionId: 'conv-b', cwd: '/w/other', startedAt: 1766500000000, procStart: '99' }];
+  const rows = await hm.discoverSessions('h1', { ttlMs: 0 }), of = (sid) => rows.find((s) => s.sessionId === sid) || {};
+  ok(of('conv-a').pid === 41 && of('conv-a').pidStart === undefined && of('conv-b').pidStart === 'l99', 'an older agent\'s conversations are listed: the start its lock states counts, and one that states none has none', rows);
+  const told = await press(hm, 'VS_OK\n', of('conv-a').pidStart || null), other = await press(hm, 'VS_OK\n', null, 42);
+  ok(told.code === 'end_no_start' && told.agentOld === true && told.asked === 0 && told.anew === 0 && /agent on far-one is too old/.test(told.threw) && PE.endRefusalBody(PE.endRefusal('end_no_start', { pid: 41, machine: 'far-one', agentOld: true })).agentOld === true, '…its press is refused by name, says the agent is too old and hands the page that agent\'s update; nothing is sent', told);
+  ok(other.code === 'end_no_start' && !other.agentOld && other.anew === 1, '…never of a row whose start is known by now: that page\'s list was old, and it is read again', other);
+  caps = ['discovery-claims', 'discovery-pid-start']; locks = [{ pid: 41, sessionId: 'conv-a', cwd: '/w/listed', startTok: undefined }];
+  await hm.discoverSessions('h1', { ttlMs: 0 });
+  const unread = await press(hm, 'VS_OK\n', null);
+  ok(unread.code === 'end_no_start' && !unread.agentOld, '…nor of an agent that says starts and could not read this one', unread);
+});
+
+await section('§ 3 where a start comes from', async () => {
+  // a lock that states none (a Mac's): the start read now is that of whatever holds the number now, so one born after the lock was written
+  // did not write it. The margin is ps's whole seconds
+  const T = 'uTue Dec 15 23:01:05 2026', born = Date.parse('Tue Dec 15 23:01:05 2026 UTC'), at = (ms, more = {}) => DF.lockStart({ pid: 41, startedAt: born - ms, startTok: T, ...more });
+  ok(at(0) === T && at(4000) === T && at(5000) === T && at(6000) === null && at(3600e3) === null && at(-60000) === T, 'the lock\'s margin: a start up to five seconds later than the lock is its own, a later one is another process\'s', [at(0), at(5000), at(6000)]);
+  ok(at(6000, { procStart: '77' }) === 'l77' && at(0, { procStart: 77 }) === 'l77', 'a lock that states its start is asked nothing else');
+  ok(at(0, { startTok: 'l1; true' }) === null && at(0, { startTok: 'pTue Dec 15 23:01:05 2026' }) === null && at(0, { startTok: undefined }) === null && DF.lockStart({ pid: 41, startedAt: born }, new Map([[41, T], [42, 'l9']])) === T, 'a start of another form is none; one the listing read for that number counts');
+  const wide = M.load('src/discovery-facts.js', anchored(read('src/discovery-facts.js'), 'Number(lock.startedAt) + 5000 ? null : now', 'Infinity ? null : now', 'no margin'), 'no-margin');
+  ok(wide.lockStart({ pid: 41, startedAt: born - 3600e3, startTok: T }) === T, 'RED (a copy with no margin): an hour-old lock takes the start of the process that has its number now');
+
+  // A HUB WITH NO PROCESS FOLDER (a Mac): one listing for every lock that states no start, never a program a lock. The two locks name this
+  // suite and its parent, which live; the kind is not asked (a program there), and the listing is this suite's
+  const lock = (pid, sid, more) => fs.writeFileSync(path.join(LOCKS, `${pid}.json`), JSON.stringify({ pid, sessionId: sid, cwd: '/w/listed', startedAt: born, ...more }));
+  lock(process.pid, 'conv-own', {}); lock(process.ppid, 'conv-late', { startedAt: born - 3600e3 });
+  const noFolder = (text, tag) => M.load(STORE, anchored(anchored(text, 'const { isCliProcess, hasProcfs, readPpid, readChildPids } = require(\'./cli-identity.js\');', 'const { isCliProcess, readPpid, readChildPids } = require(\'./cli-identity.js\'), hasProcfs = () => false;', `${tag}: no process folder`), '!(await isLockClaude(data))', 'false', `${tag}: the kind is not asked`), tag);
+  const listing = PI.processListing, list = async (Mod) => {
+    let asks = 0; PI.processListing = async () => { asks++; return new Map([process.pid, process.ppid].map((p) => [p, { stat: 'S', lstart: 'Tue Dec 15  23:01:05 2026' }])); };
+    try { Mod.setTmuxPanes([]); const rows = await Mod.discoverClaudeSessions({ activeSessions: new Map(), webuiPids: new Set() }), of = (sid) => rows.find((s) => s.sessionId === sid) || {}; return { asks, own: of('conv-own'), late: of('conv-late') }; } finally { PI.processListing = listing; }
+  };
+  const mac = await list(noFolder(read(STORE), 'no-folder'));
+  ok(mac.own.pid === process.pid && mac.own.pidStart === T && mac.asks === 1, 'a hub with no process folder: a lock that states no start gets it from the listing, asked once for both', mac);
+  ok(mac.late.pid === process.ppid && mac.late.pidStart === undefined, '…and a lock an hour older than the process that has its number now gets none', mac.late);
+  const gone = await list(noFolder(anchored(read(STORE), 'if (!devSnap && !hasProcfs() && probed.some((h) => h && !h.pidStart)) {', 'if (false) {', 'no listing'), 'no-listing'));
+  ok(gone.own.pid === process.pid && gone.own.pidStart === undefined && gone.asks === 0, 'RED (a copy without that listing): no row there has a start, and every Terminate on such a hub would be refused', gone);
+});
+
+report();

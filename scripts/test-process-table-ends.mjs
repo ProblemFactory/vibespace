@@ -130,7 +130,7 @@ await section('§ 1 this machine', async () => {
 await section('§ 2 a paired machine', async () => {
   agent = async () => ({ procs: [], total: 0, sampled: false });
   far = await door('a paired machine', 'far');
-  ok(/on far-one: its start was never recorded/.test(String(far.said[0][2].threw)) && far.said[0][2].i18n.params?.machine === 'far-one', 'a paired machine: a row with no start is told in the sentence every other stop there says', far.said[0][2]);
+  ok(/when this process started on far-one.*The list is read again: try once more/.test(String(far.said[0][2].threw)) && far.said[0][2].i18n.params?.machine === 'far-one', 'a paired machine: a row with no start is told what to do, with the machine\'s name', far.said[0][2]);
   agent = null;   // the same machine with no agent: its script goes over ssh
   const A = await stand('over ssh: A'), B = await stand('over ssh: B');
   sent.length = 0;
@@ -149,6 +149,8 @@ await section('§ 3 the script itself', async () => {
   ok(shells.length >= 2 && said.every(([, , o]) => o === 'VS_MOVED') && await untouched(B, false), `every shell here (${shells.length}), each of the six: another process's start ⇒ VS_MOVED, B untouched`, said.filter(([, , o]) => o !== 'VS_MOVED'));
   for (const sh of shells) { const c = await stand(`one for ${sh.join(' ')}`), o = runHere(sh, script(c, 'TERM')).trim(); ends.push([sh.join(' '), o, await took(c, 'TERM')]); }
   ok(ends.every(([, o, t]) => o === 'OK-GONE' && t), '…and the right pair ends it in each of them', ends);
+  const { farWord } = require('../src/server/page-end.js'), greeted = shells.map((sh) => farWord(runHere(sh, `printf 'Welcome to OK-GONE '\n${script(B, 'KILL', stranger)}`), ['OK-GONE', 'VS_MOVED']));
+  ok(greeted.every((w) => w === 'VS_MOVED') && await untouched(B, false), 'a login text with no newline at its end does not swallow the answer', greeted);
   // a machine with no process folder (a Mac): the start is ps's text there. The script's own bytes, its /proc pointed at nothing
   const noProc = (t) => t.split('/proc/').join(`${ROOT}/no-proc/`);
   const lstartOf = (c) => 'u' + String(spawnSync('ps', ['-p', String(c.pid), '-o', 'lstart='], { encoding: 'utf8', env: { PATH: process.env.PATH, LC_ALL: 'C', LANG: 'C', TZ: 'UTC0' } }).stdout).trim().replace(/\s+/g, ' ');
