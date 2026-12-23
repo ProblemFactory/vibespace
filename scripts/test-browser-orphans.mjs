@@ -1270,7 +1270,7 @@ console.log('— ⑨ B-346d: the Stop by identity over its namespace; a boot re-
     { session: 'vs-bk-000000a4', answered: false, tablePid: 504 },
     { session: 'vs-bk-000000a5', answered: true, active: false, pid: null },
     { session: 'vs-bk-000000a6', answered: true, active: true, pid: 506, socketDir: RUN, starttime: null }], { runDir: RUN, recStart: '1000' });
-  ok(nv.prove.map((x) => x.pid).join() === '501' && nv.leave.map((x) => x.pid).join() === '502,503,504,506' && /did not answer/.test(nv.leave[2].why), '⑨ PURE: the namespace\'s verdict — proven only an answer whose socket folder is the record\'s namespace and whose start is at or after the record\'s; a foreign folder, an earlier start, no answer (its table pid named), no start: LEFT, each with its why; nothing running: nothing', nv);
+  ok(nv.prove.map((x) => x.pid).join() === '501' && nv.leave.map((x) => x.pid).join() === '502,503,504,506' && nv.leave.map((x) => x.unproven === true).join() === 'true,true,false,true' && /did not answer/.test(nv.leave[2].why), '⑨ PURE: the namespace\'s verdict — proven only an answer whose socket folder is the record\'s namespace and whose start is at or after the record\'s; a foreign folder, an earlier start, no answer (its table pid named), no start: LEFT, each with its why; nothing running: nothing', nv);
   const reached = { list: true, pages: [{ targetId: 'T0000009', url: 'https://app.example/', answered: true, reached: true }] };
   ok(O.reownVerdict({ daemonAnswered: false, recorded: true, ask: reached }).act === 're-own' && O.reownVerdict({ daemonAnswered: false, recorded: true, ask: reached }).silent === true
     && O.reownVerdict({ daemonAnswered: false, recorded: false, ask: reached }).act === 'end' && O.reownVerdict({ daemonAnswered: false, recorded: true, ask: { list: true, pages: [{ answered: false, reached: false }] } }).act === 'end',
@@ -1334,18 +1334,18 @@ async function stopLeg(Kmod, tag, { kind = 'ready-dead', foreign = false, why = 
   ok(gateOf(ar) && ar.leaseStands && gateOf(br) && br.leaseStands, '⑨(a)(b) RED CONTROL (the release: no sweep of the namespace): the conversation\'s daemon still stands after the Stop, both forms', { ar, br });
   const m = await stopLeg(K, 'm', { kind: 'mediated' }), e = await stopLeg(K, 'e', { kind: 'ephemeral' });
   ok(m.leaseStands && !m.asked.includes('vs-bk-000000b1') && e.leaseStands && !e.asked.includes('vs-bk-000000b1'), '⑨(c) a MEDIATED profile and an EPHEMERAL one: their namespace is never swept — nothing asked, nothing ended', { m, e });
-  const KNf = keeperCopy('no-filter', [[' || isEph(p) || isMediated(p) || starting.has(rec.profileId)) return out;', ' || starting.has(rec.profileId)) return out;']]);
+  const KNf = keeperCopy('no-filter', [['(why !== LATE_OPEN && (isMediated(p) || starting.has(rec.profileId)))', '(why !== LATE_OPEN && starting.has(rec.profileId))']]);
   const mr = KNf ? await stopLeg(KNf, 'm-red', { kind: 'mediated' }) : null;
   ok(gateOf(mr) && !mr.leaseStands, '⑨(c) RED CONTROL (a copy without the filter): the mediated profile\'s conversation daemon is ended', mr);
   const f = await stopLeg(K, 'f', { foreign: true });
   ok(f.leaseStands && f.state === 'failed' && /NOT stopped — a daemon of this profile still stands: pid \d+ \(vs-bk-000000b1: its socket folder is not this record's namespace: not proven, left\)/.test(f.lastError), '⑨(e) what is NOT proven is LEFT and SAID with its pid; a person\'s Stop never answers «stopped» while it stands (the row reads failed)', f);
-  const KNw = keeperCopy('stopped-alone', [["    if (why === 'user') { rec.state = 'failed'; rec.standing = true; }\n", "    if (why === 'user') { rec.standing = true; }\n"]]);
+  const KNw = keeperCopy('stopped-alone', [["      rec.state = 'failed'; rec.standing = true;\n", "      rec.standing = true;\n"]]);
   const fr = KNw ? await stopLeg(KNw, 'f-red', { foreign: true }) : null;
   ok(gateOf(fr) && fr.leaseStands && fr.state === 'stopped', '⑨(e) RED CONTROL (a copy whose answer keeps «stopped»): the row says stopped while the daemon stands', fr);
 }
 /** the boot over a record whose daemon the table shows: `scene` 'silent' (the recorded process, its session info runs out, its page
  *  answers — adoption), 'replaced' (another daemon under the record's mark: proven or `foreign`) */
-async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentReplaced = false, bornBefore = false, ticks = false, proof = true, recordState = 'ready' } = {}) {
+async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentReplaced = false, bornBefore = false, ticks = false, proof = true, recordState = 'ready', late = false, noMoment = false } = {}) {
   const base = path.join(ROOT, 'boot9-' + tag), dataDir = path.join(base, 'data'), cfg = path.join(dataDir, 'browser-env'), run = path.join(base, 'ns', 'run');
   fs.mkdirSync(cfg, { recursive: true }); fs.mkdirSync(run, { recursive: true });
   const pid0 = 'bp-00000092', ns = `vs-${pid0}`, [PX] = await deadPorts(1);
@@ -1357,7 +1357,7 @@ async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentR
   const url = `ws://127.0.0.1:${PX}/devtools/browser/aaaaaaaa-9999-xxxx`;
   const recd = scene === 'silent' ? { pid: old.pid, starttime: ost, state: 'ready', cdpUrl: url } : { pid: old.pid, starttime: ost, state: recordState, cdpUrl: url, ...(recordState === 'stopped' ? { endedAt: Date.now() - H } : {}) };   // the keeper of this scene runs on the real clock
   (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: pid0, label: 'Boot ' + tag, dir: path.join(base, 'prof'), createdAt: NOW - 9 * H }], leases: [],
-    browsers: { [pid0]: { profileId: pid0, ns, socketDir: run, hostId: null, external: false, webmcpOff: true, ...recd } } }));   // row B-4112: the recorded process was launched with the WebMCP pair
+    browsers: { [pid0]: { profileId: pid0, ns, socketDir: run, hostId: null, external: false, webmcpOff: true, ...recd, ...(noMoment ? { pid: null, starttime: null, state: 'failed', endedAt: NOW - MIN, lastError: 'the browser did not start', standing: true, standingBy: { what: 'unproven', procs: [{ pid: d.pid, starttime: dst }] }, standingWas: { standingText: 'its browser survived' } } : {}), ...(late ? { openUnresolved: true, openLeft: { what: 'silent', kind: 'named', at: 1 } } : {}) } } }));   // row B-4112: the recorded process was launched with the WebMCP pair; late: a failed start's mark (r15352); noMoment: a failed start's record as an older version could write it, the folder and no moment (r15745), a Stop refused over it (r15769)
   const live = scene === 'silent' ? old : d;
   const rt0 = F.createBrowserRuntime({ env: { PATH: path.join(ROOT, 'nobin') } });
   const runtime = Object.assign(Object.create(rt0), { info: async () => (scene === 'silent' || silentReplaced ? { ok: false, active: false, pid: null, raw: { code: 1, error: 'timeout', killed: true } } : { ok: true, active: true, pid: d.pid, socketDir: foreign ? path.join(base, 'other', 'run') : run, raw: { code: 0 } }) });
@@ -1373,7 +1373,7 @@ async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentR
   if (ticks) { for (const dt of [61_000, 122_000]) { clk += dt === 61_000 ? 61_000 : 61_000; try { await kk.orphanCensus('tick', clk, { force: true }); } catch (e) { lines.push(`CENSUS-THREW ${e && e.message}`); } } }   // r9551 (L7): the census a minute and two after a silent re-own
   const v = kk.browserOf(pid0) || {};
   if (lines.some((l) => l.startsWith(`ENDED-BY-SEAM ${live.pid}:`))) await goneBy(live.pid);   // r9766: a stand-in the seam killed is read once REAPED (a zombie reads alive on a quiet machine: the alone reading at ec4551990 caught it)
-  const r = { state: v.state, pid: v.pid, note: v.note || '', notStartedByHub: !!v.notStartedByHub, stamp: (kk._reg().browsers[pid0] || {}).webmcpOff ?? null, liveStands: F.pidAlive(live.pid) && F.sameProcess(live.pid, F.procStart(live.pid)), livePid: live.pid, lines: lines.filter((l) => /boot: the browser daemon|ENDED-BY-SEAM|RE-OWNED|REPORTED/.test(l)), ...premiseOf(kk, pid0, own, 'machine', pid0) };
+  const r = { state: v.state, pid: v.pid, late: !!v.openUnresolved || !!v.openLeft, stands: !!v.standing || !!v.standingBy, aside: 'standingWas' in (kk._reg().browsers[pid0] || {}), sameFolder: v.socketDir === run, note: v.note || '', notStartedByHub: !!v.notStartedByHub, stamp: (kk._reg().browsers[pid0] || {}).webmcpOff ?? null, liveStands: F.pidAlive(live.pid) && F.sameProcess(live.pid, F.procStart(live.pid)), livePid: live.pid, lines: lines.filter((l) => /boot: the browser daemon|ENDED-BY-SEAM|RE-OWNED|REPORTED/.test(l)), ...premiseOf(kk, pid0, own, 'machine', pid0) };
   kk.shutdown();
   for (const c of [old, d]) { try { c.kill('SIGKILL'); } catch { } }
   return r;
@@ -1404,6 +1404,18 @@ async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentR
   const KNr = keeperCopy('stamp-over-reown-alone', [['rec.notStartedByHub = true; delete rec.webmcpOff;', 'rec.notStartedByHub = true;']]);
   const str = KNr ? await bootScene(KNr, 'h-stopped-red', { scene: 'replaced', recordState: 'stopped' }) : null;
   ok(gateOf(str) && gateOf(str.state === 'ready' && str.pid === str.livePid) && str.stamp === true, '⑨ B-4112 RED CONTROL (a copy whose re-own leaves the stamp): the stopped record names another process and still carries it', str);
+  // 主开发 r15352: that daemon was the driver a failed start had left; it is the profile's own from here on, so the mark goes and its folder stays
+  const hl = await bootScene(K, 'hl', { scene: 'replaced', late: true }), KNl = keeperCopy('re-own-keeps-mark', [["      forgetOpen(rec); recaptureBrowser(rec, 'boot'); dirty = true;", "      recaptureBrowser(rec, 'boot'); dirty = true;"]]);   // stale-pins: kept — the red's planted form is the line r15352 replaced
+  const hlr = KNl ? await bootScene(KNl, 'hl-red', { scene: 'replaced', late: true }) : null;
+  ok(hl.state === 'ready' && hl.pid === hl.livePid && !hl.late && hl.sameFolder, '⑨(f) r15352: a driver a failed start had left, re-owned at a hub start: the record\'s mark goes, its folder stays', hl);
+  ok(gateOf(hlr) && hlr.state === 'ready' && hlr.late, '⑨(f) r15352 RED CONTROL (the mark left on it): a live record still says that its driver did not answer', hlr);
+  // 主开发 r15769: a failed record that an older version left with the folder and no moment: the daemon that answers there comes to the hub start by its OWN launch
+  // file (this profile's, in this data folder), and is taken back by it, as the release did: left, it would hold the folder against every start
+  const nm = await bootScene(K, 'nm', { scene: 'replaced', noMoment: true }), KNm = keeperCopy('no-moment-no-way', [['String(i.socketDir) === String(rec.socketDir) && !(Number(', 'String(i.socketDir) === String(rec.socketDir) && rec.starttime != null && !(Number(']]), nmr = KNm ? await bootScene(KNm, 'nm-red', { scene: 'replaced', noMoment: true }) : null;
+  ok(nm.liveStands && nm.state === 'ready' && nm.pid === nm.livePid && nm.sameFolder && !nm.late && !nm.stands && !nm.aside && !nm.lines.some((l) => /ENDED-BY-SEAM/.test(l)), '⑨ r15769: a record with the folder and no moment: the daemon started with this profile\'s own launch file is taken back at a hub start: its Stop works again, and what an earlier Stop said of it goes', nm);
+  ok(gateOf(nmr) && nmr.liveStands && nmr.state === 'failed' && nmr.stands && new RegExp(`a live browser daemon \\(pid ${nmr.livePid}\\) still holds this profile`).test(nmr.note), '⑨ r15769 RED CONTROL (a missing moment refuses it): REPORTED and left, the row stays failed over a browser that holds the folder', nmr);
+  const KNa = keeperCopy('re-own-keeps-it-aside', [[' delete rec.standingOf; delete rec.standingWas;', ' delete rec.standingOf;']]), nma = KNa ? await bootScene(KNa, 'nma-red', { scene: 'replaced', noMoment: true }) : null;
+  ok(gateOf(nma) && nma.state === 'ready' && !nma.stands && nma.aside, '⑨ r15769 RED CONTROL (what a cut start kept of that Stop stays): a later start over this browser would say it again', nma);
   const i = await bootScene(K, 'i', { scene: 'replaced', foreign: true });
   ok(i.liveStands && i.state !== 'ready' && new RegExp(`a live browser daemon \\(pid ${i.livePid}\\) still holds this profile`).test(i.note) && !i.lines.some((l) => /ENDED-BY-SEAM/.test(l)), '⑨(f\') NOT proven (its socket folder is another namespace\'s): REPORTED and LEFT running — the row names its pid, nothing ended', i);
   const KNp = keeperCopy('no-proof', [['    if (!recorded) {\n      const proven =', '    if (false) {\n      const proven =']]);

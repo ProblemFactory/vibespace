@@ -2266,11 +2266,10 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       }
     } else ok(false, '⑥ r3 M1 (a) CONTROL: the recaptureBrowser anchor was not found in src/server/browser-keeper.js');
     // (5) r3 LOW 3 (launch half) pre-fix: the named start's unread-starttime check neutered — the record is `ready` with no identity
-    // (verify r2: the named start stamps the CLI its daemon runs between the check and the capture — the anchor carries that line)
-    const CLI_STAMP = "      if (!rec.cli || (info.version && info.version !== rec.cli.version)) { const cd = cliOfDaemon(info); rec.cli = cd || rec.cli || null; if (cd && cd.path) cliKeptByLaunch(rec); } // verify r2 (H1): the daemon's own answer decides // B-7a30: the daemon's own program (/proc/<pid>/exe) is its answer\n";
-    const LC = "      if (info.pid && rec.starttime == null && F.startsReadable()) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = unrecordedLaunch(info.pid); commit(); throw namedError('launch_failed', rec.lastError); }\n" + CLI_STAMP + "      captureBrowser(rec, p.dir);";
+    // (r15745: the check judges what answers in the folder by then, as every failed open does, and stands before the record takes the daemon)
+    const LC = "      if (info.pid && born == null && F.startsReadable()) { await failedOpen(rec, { ns, dir: p.dir, runDir: runDirN, openAt: openAtN, prev: prevRec, subject: `${profileId}` }); rec.state = 'failed'; rec.endedAt = now(); rec.lastError = unrecordedLaunch(info.pid); commit(); throw namedError('launch_failed', rec.lastError); }";
     if (k6src.includes(LC)) {
-      const cu = await launchLeg(M6.load('src/server/browser-keeper.js', editAnchor(k6src, LC, CLI_STAMP + '      captureBrowser(rec, p.dir);', "src/server/browser-keeper.js"), 'launch-unread'), 'ctl-unread');
+      const cu = await launchLeg(M6.load('src/server/browser-keeper.js', editAnchor(k6src, LC, '', "src/server/browser-keeper.js"), 'launch-unread'), 'ctl-unread');
       ok(cu.state === 'ready' && !cu.err, `⑥ r3 LOW 3 CONTROL: a keeper copy without the launch check records the identity-less daemon ${cu.state} — the launch leg can go red`, cu);
     } else ok(false, '⑥ r3 LOW 3 CONTROL: the launch-check anchor was not found in src/server/browser-keeper.js');
     // (6) r4 MAJOR 1: the heal neutered — a named profile whose chrome died stays `ready` with NO browser after the leased

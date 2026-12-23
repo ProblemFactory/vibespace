@@ -605,10 +605,12 @@ function queueVerdict(profile, rowOf = B.providerRow) {
  *  what 2.369.454 wrote, and a record keeps its words on disk over an update). → the record's own words, or
  *  null: nothing on it speaks against «stopped». The panel's row, the press's answer and its toast say «stopped» only where this is null. */
 const MAY_RUN_WORDS = Object.freeze(['may still run', 'still running there', 'could not be asked', 'could not read whether', 'whether its browser still runs', 'runs on a paired machine', 'survived SIGKILL', 'is still alive', 'still stands', 'could not be ended']);
+/** An error's text without the clauses that say so (主开发 r15357 (c): the machine answered that nothing runs there) → the rest, or null. */
+function withoutMayRun(text) { return String(text || '').split('; ').filter((x) => x && !MAY_RUN_WORDS.some((w) => x.includes(w))).join('; ') || null; }
 function mayRunText(rec) {
   if (!rec || B.isLiveBrowser(rec)) return null;
   const said = typeof rec.lastError === 'string' ? rec.lastError : '';
-  return rec.standing || rec.joinRefused || MAY_RUN_WORDS.some((w) => said.includes(w)) ? said || 'its browser may still run' : null;
+  return rec.standing || rec.joinRefused || (rec.openLeft && rec.openLeft.what === 'late') /* r15352: a paired machine's start cut at our own bound */ || MAY_RUN_WORDS.some((w) => said.includes(w)) ? said || 'its browser may still run' : null;
 }
 /**
  * The listing the profiles panel shows — EVERY row says what it is and why,
@@ -807,6 +809,6 @@ module.exports = {
   entryFor, isEntryId, mintEntryId, timelineLabel, traceWindowFor, commandDrivesBrowser, entriesInWindow, overlayGeometry,
   traceBytesLimit, entryFrameBytes, entryListBytes, traceSizePlan, recordingVerdict, recordingFileFor, isRecordingFile,
   cleanRecordError, recordingChipWords, // lane live-input: a failed record start's words kept without its command line / paths; the bar's recording chip
-  sweepScope, queueVerdict, mayRunText, MAY_RUN_WORDS, housekeepingVerdict, forgetVerdict, forgottenDirName, isForgottenName, orphanCandidates, orphanPathVerdict, scopeDigest,
+  sweepScope, queueVerdict, mayRunText, withoutMayRun, MAY_RUN_WORDS, housekeepingVerdict, forgetVerdict, forgottenDirName, isForgottenName, orphanCandidates, orphanPathVerdict, scopeDigest,
   HOUSEKEEPING_STATES, frameUrl, bytesText, toolCommandText, traceSummary, unionWindow, assignEntriesToWindows, positionText, targetWhy, cleanStoredEntry, BOX_UNREAD, armGapFor,
 };

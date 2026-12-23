@@ -64,6 +64,19 @@ export function nameChips(r, x = {}) {
   return out.filter((c) => c.text);
 }
 
+/** 主开发 r15769: A REFUSED STOP SAYS WHAT WAS NOT ENDED, WHY, AND THE ONE ACT THAT MAKES STOP WORK — from the record's fact (`standingBy`, the
+ *  keeper's saySweep), never from its English: processes answer on this profile that nothing proves VibeSpace's own (`unproven`), or that were
+ *  started from another VibeSpace's data folder (`elsewhere`: as its launch file names it, also where that folder could not be read); with none of
+ *  them left to name, who stands there now was not asked: the row asks for the press that looks again. `b` = the browser record as a view hands it
+ *  → the sentence, or '' (it stopped, or what stands is named another way: its own error says it). The toast and the row say this one. */
+export function standsText(b, t = (s) => s) {
+  const by = b && b.state === 'failed' && b.standing && b.standingBy && typeof b.standingBy === 'object' ? b.standingBy : null;
+  const pid = (by && Array.isArray(by.procs) ? by.procs : []).map((x) => x && x.pid).filter((n) => Number.isInteger(n)).join(', ');
+  if (!pid) return by && Array.isArray(by.procs) && !by.procs.length ? t('This browser is not marked as stopped yet — press Stop again, and VibeSpace checks whether anything still runs on this profile') : '';
+  if (by.what === 'elsewhere' && by.folder) return t('Something still runs on this profile (process {pid}) and was not ended, because it seems to have been started from another VibeSpace folder ({folder}) — stop it in that VibeSpace, or end it by hand if that one is gone, then press Stop again', { pid, folder: String(by.folder) });
+  return by.what === 'unproven' ? t('Something still runs on this profile (process {pid}) and was not ended, because VibeSpace cannot prove that it started it — end it on the machine VibeSpace runs on, then press Stop again', { pid }) : '';
+}
+
 /** The state's sentences by priority: stuck (warn) > unavailable (warn) > leave-page dialogs accepted (warn) >
  *  the sites its list refused (主开发 r12729: a closed browser's row says why it closed first) > the row's own why (last used, who uses it).
  *  The first is the cell's l2; the fold lists them all. */
@@ -71,11 +84,15 @@ export function stateLines(r, x = {}) {
   const t = T(x), why = String(W(x, 'why', () => '')(r) || '');
   const out = [];
   if (hung(r, x)) out.push({ key: 'unresponsive', text: String(x.unresponsive.tooltip || x.unresponsive.state), tone: 'warn' });
+  // 主开发 r15769: a refused Stop's sentence, first, and in place of the clause below, which promises the next Stop; a row set aside has its own words
+  const stands = x.standing && !x.held ? standsText(x.standing, t) : '';
+  if (stands) out.push({ key: 'stands', text: stands, tone: 'warn' });
   // 主开发 r9685 (3) (row B-d62d): what a FAILED START's own open left — true for each case and kind, and no number it does not have
-  if (x.openLeft && typeof x.openLeft === 'object') {
+  if (!stands && x.openLeft && typeof x.openLeft === 'object') {
     const w = x.openLeft.what, conv = x.openLeft.kind === 'conversation';
     const text = w === 'ended' ? (x.openLeft.browserLeft ? t('The driver process this start opened was ended; its browser could not be read or ended in time, so it may still be standing') : t('The driver process this start opened was ended'))   // r10382 (4): as the journal says
-      : w === 'silent' ? (conv ? t('A driver process this start may have opened did not answer — it ends by itself when idle, or this conversation\'s next start takes it over') : t('A driver process this start may have opened did not answer — the next Stop ends it once it answers'))
+      : w === 'silent' ? (conv ? t('A driver process this start may have opened did not answer — it ends by itself when idle, or this conversation\'s next start takes it over') : t('A driver process this start may have opened did not answer — the next Stop or start ends it once it answers'))
+      : w === 'late' ? `${t('its browser may still be running')} — ${t('the next start joins it')}`   // 主开发 r15352: a paired machine's start that we stopped waiting for
         : w === 'found' ? (x.openLeft.other ? t('A driver process answered for this session from another folder — not proven this start\'s, left as found') : x.openLeft.folderUnknown ? t('A driver process answered for this session, but this start\'s own folder is not known, so no folder was compared — not proven this start\'s, left as found') : t('A driver process found in its folder was not opened by this start — left as found'))   // r10382 (2): a folder compared, or not
           // 主开发 r10204 (5) (row B-d62d's follow): the start's moment was not read — nothing proven, nothing kept for the Stop
           : w === 'unread' ? (conv ? t('VibeSpace could not read when this start began, so nothing proves a driver process it may have opened was its own — left; it ends by itself when idle, or this conversation\'s next start takes it over') : t('VibeSpace could not read when this start began, so nothing proves a driver process it may have opened was its own — if one stands, it was left'))   /* r10382 (1): nothing was asked, so no process is said to run */ : '';
@@ -255,7 +272,7 @@ export function rowMenu(r, x = {}) {
   out.push({ id: 'rename', label: t('Rename…') });
   // row B-456e U1 (r9826 (4)): A PERSON CAN ALWAYS END THEIR OWN BROWSER — a browser set aside is ended only by this press, behind its confirm
   if (x.held && x.held.endable) out.push({ id: 'end-held', label: t('End it…'), warn: true, title: t('End this browser by its identity — VibeSpace asks first whose it may be') });
-  if (r.live) out.push({ id: 'stop', label: t('Stop'), title: t('Stop this profile\'s browser now — its logins stay in the profile; the next command starts it again (this also resets a browser that keeps closing)') });
+  if (r.live || (x.standing && !x.held)) out.push({ id: 'stop', label: t('Stop'), title: t('Stop this profile\'s browser now — its logins stay in the profile; the next command starts it again (this also resets a browser that keeps closing)') });   // 主开发 r15769: …and while something a Stop named still stands: its sentence says «press Stop again»
   if (unread(r, x)) out.push({ id: 'restart', ...RESTART_WORDS(t) });   // r15335: beside Browse yourself (a row not live has none of the three below)
   else if (hung(r, x)) { /* Restart is the row's primary (never twice) */ } else if (x.stuck && x.stuck.action && r.live && !r.host) out.push({ id: 'restart', label: String(x.stuck.action), title: String(x.stuck.tooltip || '') });
   else if (x.autoDialogs) out.push({ id: 'restart-hold', label: t('Restart to hold dialogs'), title: t('Restart this browser so VibeSpace holds leave-page dialogs for a decision instead of the browser accepting them — its tabs close, logins stay') });

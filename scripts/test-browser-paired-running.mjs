@@ -32,6 +32,7 @@ const S = require('../src/browser-serve.js');
 const A = require('../src/server/browser-access.js');
 const K = require('../src/server/browser-keeper.js');
 const T = require('../src/browser-trace.js');
+const WIN = require('../src/browser-windows.js');
 const LIMITS = require('../src/keeper-limits.js');
 
 let pass = 0, fail = 0;
@@ -83,7 +84,7 @@ console.log('— a start of VibeSpace leaves a paired machine\'s browser as it i
   let seq = 0;
   // one machine: its driver, its Chrome's endpoint, its agent (a module of the op table)
   const machine = async (agent) => {
-    const m = { daemon: null, asks: [], restarts: 0, closes: 0, answer: 'own', say: null, fail: null, deaf: null, mute: false, shut: false, onLook: null, stop: null };
+    const m = { daemon: null, asks: [], restarts: 0, closes: 0, answer: 'own', say: null, fail: null, deaf: null, mute: false, shut: false, late: false, line: '', gate: null, onLook: null, stop: null };
     const chrome = http.createServer(async (req, res) => {
       if (m.onLook) { const f = m.onLook; m.onLook = null; await f().catch(() => { }); }   // its own error is the scene's to tell (m.stop)
       const own = `ws://${req.headers.host}/devtools/browser/${m.daemon ? m.daemon.id : 'none'}`;
@@ -99,12 +100,13 @@ console.log('— a start of VibeSpace leaves a paired machine\'s browser as it i
     const driver = (bin, args, opts, cb) => {
       const idle = typeof opts.env[IDLE] === 'string' ? opts.env[IDLE] : null, verb = args.slice(0, 2).join(' ');
       const say = (data) => setImmediate(() => cb(null, JSON.stringify({ success: true, data }), ''));
-      const quiet = () => setImmediate(() => cb(Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGTERM' }), '', ''));   // no answer in the bound
+      const quiet = () => setImmediate(() => cb(Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGTERM' }), '', m.late ? m.line : ''));   // no answer in the bound (`line`: what it had written before that)
       if (verb === 'session info') return m.mute ? quiet() : say({ active: m.daemon !== null, pid: m.daemon ? m.daemon.child.pid : null, socketDir: ROOT, version: '0.38.2' });   // starts nothing, compares nothing
       if (verb === 'close --all') { if (m.shut) return quiet(); m.closes++; end(); return say({ closed: true }); }   // nor does this
       m.asks.push({ verb, idle });
       if (verb === 'get cdp-url' && m.daemon && m.deaf === m.daemon.id) return quiet();   // this browser never states its address
       if (m.fail && verb === 'get cdp-url') { const how = m.fail; m.fail = null; return setImmediate(() => cb(Object.assign(new Error('Command failed'), how === 'silent' ? { killed: true, signal: 'SIGTERM' } : { code: 1 }), '', how === 'silent' ? '' : m.words || 'Chrome not found')); }
+      if (m.late && verb === 'open about:blank') { if (m.late !== 'none') start(opts.env); return m.gate ? m.gate.then(quiet) : quiet(); }   // no word within our bound; its browser comes up all the same («none»: no driver stands)
       if (m.daemon && m.daemon.idle !== idle) { end(); m.restarts++; }
       if (!m.daemon) start(opts.env);
       return say(verb === 'get cdp-url' ? { cdpUrl: `ws://127.0.0.1:${m.port}/devtools/browser/${m.daemon.id}` } : { url: args[1] });
@@ -280,6 +282,69 @@ console.log('— a start of VibeSpace leaves a paired machine\'s browser as it i
   // r15335: what the panel's judge reads in the records this keeper really writes: these say that the browser may still run, and the row never «stopped»
   const told = { notAsked: T.mayRunText(said1.rec), silent: T.mayRunText((await scene([[K, S], [K, S]], silent)).rec), refused: T.mayRunText(redWayOut.rec), stopped: T.mayRunText(stop.rec), runs: T.mayRunText(cured.rec) };
   ok(/could not be asked to stop it/.test(told.notAsked || '') && /^dev-9 could not be asked/.test(told.silent || '') && /did not state its address/.test(told.refused || '') && told.stopped === null && told.runs === null, 'r15335: a Stop its machine never got, a machine silent at a start, a refused start: each record says that its browser may still run; one stopped clean, and one that runs, do not', told);
+  // 主开发 r15352: A START THERE THAT WE STOPPED WAITING FOR. Its record says that the browser may still run, through a next start whose answer was
+  // lost too, until one joins that very browser, or a Stop closes it
+  const lateThere = async (Mod, { stop = false, beside = false, none = false, line = '', agent = S } = {}) => {
+    const m = await machine(agent), data = path.join(ROOT, `ad${++seq}`); fs.mkdirSync(data, { recursive: true });
+    const h = hubLife(Mod, m, data), p = h.k.createProfile({ label: 'On the other machine', host: HOST }, { owner: { kind: 'session', id: KEY_P } }), said = () => { const b = h.k.browserOf(p.id); return { state: b.state, late: b.openLeft ? b.openLeft.what : null, told: T.mayRunText(b) }; };
+    if (beside) {   // the Stop is pressed while that start still waits
+      let open = null; m.late = true; m.gate = new Promise((r) => { open = r; }); const start = tryStart(h.k, p.id);
+      for (let i = 0; i < 1600 && !m.daemon; i++) await new Promise((r) => setTimeout(r, 5));
+      const at = h.k.browserOf(p.id).state, stop = h.k.stop(p.id, { why: 'user' }); await new Promise((r) => setImmediate(r)); open();
+      const code = await start; await stop; const o = { at, code, then: said(), runs: m.daemon !== null }; h.end(); return o;
+    }
+    if (none) { m.late = 'none'; const code = await tryStart(h.k, p.id), o = { code, cut: said() }; h.end(); return o; }
+    m.line = line; m.late = true; const code = await tryStart(h.k, p.id), cut = said(), id = m.daemon.id; m.late = false;
+    if (stop) { await h.k.stop(p.id, { why: 'user' }); const o = { code, cut, then: said(), runs: m.daemon !== null }; h.end(); return o; }
+    m.say = () => { throw new Error('the link is down'); }; const lost = await tryStart(h.k, p.id), kept = said(); m.say = null;
+    const next = await tryStart(h.k, p.id), o = { code, cut, lost, kept, next, then: said(), same: m.daemon !== null && m.daemon.id === id }; h.end(); return o;
+  };
+  // these scenes run AT ONCE, and so do the groups below: each has its own machine, its own hub and its own data folder
+  const stopText = 'delete rec.driverIdle; delete rec.adoptedAt; forgetOpen(rec); }   // r15305';
+  const [there, thereStop, redThere, redCarry, midStop, noneCame, redBeside, redNone, lined, redLined] = await Promise.all([
+    lateThere(K),
+    lateThere(K, { stop: true }),
+    lateThere(MA.load(KF, editAnchor(kText, 'rec.joinRefused = e.code; openThere(rec, e);', 'rec.joinRefused = e.code;', KF), 'a-cut-start-says-nothing')),
+    lateThere(MA.load(KF, editAnchor(kText, '      if (prevRec && prevRec.openUnresolved) {', '      if (false) {', KF), 'a-lost-answer-forgets')),
+    lateThere(K, { beside: true }),
+    lateThere(K, { none: true }),
+    lateThere(MA.load(KF, editAnchor(kText, stopText, 'delete rec.driverIdle; delete rec.adoptedAt; }   // r15305', KF), 'a-stop-beside-keeps-the-words'), { beside: true }),
+    lateThere(K, { none: true, agent: MA.load(SF, editAnchor(sText, 'late = cut && (now.runs === undefined || !!now.info);', 'late = cut;', SF), 'no-driver-may-run') }),
+    lateThere(K, { line: 'warning: one other line of the driver' }),
+    lateThere(MA.load(KF, editAnchor(kText, 'if (e && e.late === true) {', 'if (e && e.said === B.START_NO_ANSWER) {', KF), 'late-by-the-sentence'), { line: 'warning: one other line of the driver' }),
+  ]);
+  ok(there.code === 'launch_failed' && there.cut.late === 'late' && /did not start in time/.test(there.cut.told || '') && there.lost !== 'ready' && there.kept.state === 'failed' && there.kept.late === 'late' && there.next === 'ready' && there.same && there.then.late === null && there.then.told === null, 'r15352: a start on a paired machine cut at our own bound: the record says that its browser may still run, also after a next start whose answer was lost, and the start that joins that browser takes the words away', there);
+  ok(thereStop.cut.late === 'late' && thereStop.then.late === null && thereStop.then.told === null && !thereStop.runs, '…and so does a Stop that closed it', thereStop);
+  ok(redThere.code === 'launch_failed' && redThere.cut.told === null && redCarry.cut.late === 'late' && redCarry.kept.late === null, 'r15352 RED (two copies: the cut start says nothing; the record after it starts empty): the row reads «its browser is stopped» over one that is coming up', { redThere: redThere.cut, redCarry: redCarry.kept });
+  // …a Stop pressed while that start still waits closes what came up; a machine that gave the folder back had no driver standing: nothing can come up
+  ok(midStop.at === 'starting' && midStop.code === 'launch_failed' && midStop.then.state === 'stopped' && midStop.then.late === null && midStop.then.told === null && !midStop.runs, 'r15352: a Stop pressed while that start still waits: the browser that came up is closed, and the row does not go on saying that it may run', midStop);
+  ok(noneCame.code === 'launch_failed' && noneCame.cut.late === null && noneCame.cut.told === null, 'r15352: the same cut where no driver stands on the machine: nothing can come up, and the row says no such thing', noneCame);
+  ok(redBeside.then.told !== null && !redBeside.runs && redNone.cut.told !== null, 'r15352 RED (two copies: that Stop leaves the words; the folder given back is not read): «may still be running» stands over a browser that is not there', { redBeside: redBeside.then, redNone: redNone.cut });
+  // …that it was cut is the machine's own fact (`late`), whatever the driver had written before the cut
+  ok(lined.code === 'launch_failed' && lined.cut.late === 'late' && lined.cut.told !== null && lined.next === 'ready' && lined.same && lined.then.told === null, 'r15357: the same start where the driver had written another line before the cut: the row says that its browser may still run, and the next start joins it', lined);
+  ok(redLined.code === 'launch_failed' && redLined.cut.late === null && redLined.cut.told === null, 'r15357 RED (read from the driver\'s sentence, a copy): the row reads «its browser is stopped» over one that is coming up', redLined.cut);
+  // …and VibeSpace ending in the middle of the next start: at its own start the machine says whether it runs, and either answer ends the words
+  const cutStart = (gone) => (m, rec) => { Object.assign(rec, { state: 'starting', pid: null, starttime: null, remoteCdpUrl: null, openUnresolved: true, openLeft: { what: 'late', kind: 'named', at: 1 } }); if (gone) { endChild(m.daemon.child); m.daemon = null; } };
+  const noWord = MA.load(KF, editAnchor(kText, '      if (!st.unread) forgetOpen(rec);', '', KF), 'the-machine-is-not-heard');
+  const [came, went, redWent] = await Promise.all([
+    scene([[K, S], [K, S]], cutStart(false)),
+    scene([[K, S], [K, S]], cutStart(true)),
+    scene([[K, S], [noWord, S]], cutStart(true)),
+  ]);
+  ok(came.state === 'ready' && came.same === true && !came.rec.openLeft && went.state === 'stopped' && !went.rec.openLeft && T.mayRunText(went.rec) === null, 'r15352: a start of VibeSpace over such a record: the browser that came up is taken back, one that did not is said to be gone, and neither row says «may still be running»', { came: seen(came), went: seen(went) });
+  ok(redWent.state === 'stopped' && T.mayRunText(redWent.rec) !== null, 'r15352 RED (the machine\'s answer not heard, a copy): the words stand over a browser that is gone', seen(redWent));
+  // 主开发 r15371: …and where the machine says that another VibeSpace uses the profile now, in its answer or by a refusal: that browser is no longer this record's
+  const OTHER = { state: 'another', name: 'desk-two', at: 1 }, taken = (refused) => (m, rec) => { cutStart(false)(m, rec); m.say = (action, r) => (refused ? { ok: false, code: 'another_hub', error: 'another VibeSpace uses this browser profile', owner: OTHER } : action === 'status' ? { ...r, owner: OTHER } : r); };
+  const LEFT_A = MA.load(KF, editAnchor(kText, "runsThere(st)); forgetOpen(rec); return ended(", 'runsThere(st)); return ended(', KF), 'taken-by-its-answer'), LEFT_B = MA.load(KF, editAnchor(kText, 'if (w) { rec.elsewhere = w; forgetOpen(rec); } ended(w ?', 'if (w) rec.elsewhere = w; ended(w ?', KF), 'taken-by-a-refusal');   // stale-pins: kept — the reds' planted forms are the lines r15371 replaced
+  const isOver = (o) => o.state === 'stopped' && (o.rec.elsewhere || {}).state === 'another';
+  const [ta, tb, tar, tbr] = await Promise.all([
+    scene([[K, S], [K, S]], taken(false)),
+    scene([[K, S], [K, S]], taken(true)),
+    scene([[K, S], [LEFT_A, S]], taken(false)),
+    scene([[K, S], [LEFT_B, S]], taken(true)),
+  ]);
+  ok(isOver(ta) && isOver(tb) && T.mayRunText(ta.rec) === null && T.mayRunText(tb.rec) === null, 'r15371: a start of VibeSpace over such a record whose profile another VibeSpace has taken: the row says whose it is, and no more that its own browser may still run', { answer: seen(ta), refusal: seen(tb) });
+  ok(isOver(tar) && isOver(tbr) && T.mayRunText(tar.rec) !== null && T.mayRunText(tbr.rec) !== null, 'r15371 RED (two copies: the words left at either end): «may still be running» stands beside «another VibeSpace uses it»', { answer: T.mayRunText(tar.rec), refusal: T.mayRunText(tbr.rec) });
   // …and never where that machine's folder is not proven this VibeSpace's (keepsFolderOf): a folder known a copy, its record another one's.
   // The record is set by hand after the look at the folder: here such a record is held, and a held one is answered before
   const othersBrowser = async (Mod) => {
@@ -309,12 +374,75 @@ console.log('— a start of VibeSpace leaves a paired machine\'s browser as it i
     const before = { early, acts: acts.join() }; open();
     return { ...before, both: [await press, await retry].join(), all: acts.join() };
   };
-  const BESIDE = MA.load(KF, editAnchor(kText, '    while (remoteStops.has(profileId)) await remoteStops.get(profileId);', '', KF), 'a-start-beside-a-stop');
+  const BESIDE = MA.load(KF, editAnchor(kText, '    while (stopsNow.has(profileId)) await stopsNow.get(profileId);', '', KF), 'a-start-beside-a-stop');
   const waits = await scene([[K, S], [K, S]], silent, {}, beside), redWaits = await scene([[K, S], [BESIDE, S]], silent, {}, beside), ALL = JSON.stringify({ early: false, acts: 'stop', both: 'ready,ready', all: 'stop,start' });
   ok(JSON.stringify(waits.after) === ALL && waits.closes === 1 && waits.verbs === 'open about:blank · get cdp-url' && waits.same === false && waits.state === 'ready' && waits.now.id !== null && waits.rec.pid === waits.now.pid, 'r15335 (a): a start asked while the stop of its profile is on its way to the machine waits for it: one stop, then one start for both, and a fresh browser runs', { ...waits.after, seen: seen(waits) });
   ok(redWaits.after.early && redWaits.after.acts === 'stop,start' && redWaits.state === 'ready' && redWaits.now.id === null, 'r15335 RED (that wait taken out, a copy): the start joins the very browser the stop then closes: «ready», and nothing runs', { ...redWaits.after, seen: seen(redWaits) });
   const live1 = await scene([[K, S]], null, {}, beside), redLive1 = await scene([[BESIDE, S]], null, {}, beside);
   ok(JSON.stringify(live1.after) === ALL && live1.closes === 1 && live1.now.id !== null && live1.rec.pid === live1.now.pid && redLive1.after.early && redLive1.after.acts === 'stop', 'r15335 (a): …the stop of a live record too (RED, the same copy: the retry is told «ready» of the browser that is being closed)', { live1: live1.after, red: redLive1.after });
+
+  // 主开发 r15357 (a): THE WINDOWS OF A BROWSER THAT IS JOINED STILL STAND IN IT — the start that joins it writes a record of its own, and a lease's
+  // window goes by the browser's instant: read off the new record, every holder was told that its tab had gone with the browser
+  const windows = (how) => async (m, k, id) => {
+    const rec = () => k._reg().browsers[id], lease = () => k._reg().leases.find((l) => l.profileId === id); if (!lease()) return { formed: false };
+    lease().windowIn = WIN.instanceOf(rec()); const was = rec().startedAt;
+    if (how === 'lost') { await tryStart(k, id); }   // a start whose answer is lost, in between
+    m.say = null; if (how === 'anew') await k.stop(id, { why: 'user' });
+    const at = await tryStart(k, id); return { formed: at === 'ready' && rec().startedAt !== was, own: WIN.hasOwnWindow(lease(), WIN.instanceOf(rec())), shown: 'runWas' in JSON.parse(JSON.stringify(k.list().browsers[id])) };
+  };
+  const [wj, wl, wa, wjr, war] = await Promise.all([
+    scene([[K, S], [K, S]], silent, {}, windows('join')),
+    scene([[K, S], [K, S]], silent, {}, windows('lost')),
+    scene([[K, S], [K, S]], silent, {}, windows('anew')),
+    scene([[K, S], [MA.load(KF, editAnchor(kText, 'if (was) rec.runWas = was; }', '}', KF), 'a-join-with-its-own-instant'), S]], silent, {}, windows('join')),
+    scene([[K, S], [MA.load(KF, editAnchor(kText, 'if (rec.runWas && rec.runWas.id !== browserPathOf(r.cdpUrl)) delete rec.runWas;', '', KF), 'any-browser-is-the-old-one'), S]], silent, {}, windows('anew')),
+  ]);
+  ok(wj.after.formed && wj.same && wj.after.own && !wj.after.shown && wl.after.formed && wl.same && wl.after.own, 'r15357 (a): a start that joins the running browser, also after one whose answer was lost: its holder\'s window is still its own, and nobody is told that a tab is gone', { join: wj.after, lost: wl.after });
+  ok(wa.after.formed && !wa.same && !wa.after.own, '…a start that opened another browser: none of the old windows are in it', wa.after);
+  ok(wjr.after.formed && wjr.same && !wjr.after.own, 'r15357 RED (the join\'s own instant, a copy): the very browser, and its holder\'s window reads as one of an earlier run', wjr.after);
+  ok(war.after.formed && !war.same && war.after.own, 'r15357 RED (the browser\'s id not compared, a copy): a window of a browser that is closed reads as the holder\'s own', war.after);
+  // …and a start of VibeSpace whose ask starts that driver again (an older agent's) finds another browser: the instant of the one before goes with it
+  const moved = (m, rec, k, id) => { const l = k._reg().leases.find((x) => x.profileId === id); if (l) l.windowIn = WIN.instanceOf(rec); m.answer = 'unnamed'; }, readOff = async (m, k, id) => { const l = k._reg().leases.find((x) => x.profileId === id); return { formed: !!l, own: !!l && WIN.hasOwnWindow(l, WIN.instanceOf(k._reg().browsers[id])) }; };
+  const [wm, wmr] = await Promise.all([
+    scene([[K, agentWas], [K, agentWas]], moved, {}, readOff),
+    scene([[K, agentWas], [MA.load(KF, editAnchor(kText, 'delete rec.runWas; rec.startedAt = now(); if (used !== null)', 'if (false)', KF), 'another-browser-at-the-old-instant'), agentWas]], moved, {}, readOff),
+  ]);
+  ok(wm.restarts === 1 && !wm.same && wm.state === 'ready' && wm.after.formed && !wm.after.own, 'r15357 (a): …a browser that the hub\'s own start replaced: none of the old windows are in the new one', { ...wm.after, seen: seen(wm) });
+  ok(wmr.restarts === 1 && !wmr.same && wmr.after.formed && wmr.after.own, 'r15357 RED (the instant of the one before kept, a copy): a window of a browser that is gone reads as the holder\'s own', wmr.after);
+  // …and that is no use of it (r15032, the keeper's own relaunch): thirty hours unused before that start, the lease holds it no more after it either
+  const longUnused = (m, rec, k, id) => { const at = Date.now() - 30 * 3600e3, reg = k._reg(); moved(m, rec, k, id); Object.assign(reg.profiles.find((x) => x.id === id), { agentUsedAt: at, lastUsedAt: at }); for (const l of reg.leases) if (l.profileId === id) l.since = at; rec.startedAt = m.startedWas = at; };
+  const heldBy = async (m, k, id) => ({ leases: k._reg().leases.filter((x) => x.profileId === id).length, holders: k._idleHoldersOf(id).length, again: k._reg().browsers[id].startedAt > m.startedWas });
+  const [wu, wur] = await Promise.all([
+    scene([[K, agentWas], [K, agentWas]], longUnused, {}, heldBy),
+    scene([[K, agentWas], [MA.load(KF, editAnchor(kText, 'if (used !== null) rec.healedClock = ', 'if (false) rec.healedClock = ', KF), 'a-start-of-ours-is-a-use'), agentWas]], longUnused, {}, heldBy),
+  ]);
+  ok(wu.restarts === 1 && wu.after.again && wu.after.leases === 1 && wu.after.holders === 0, 'r15032 on this road: a browser that nobody used for thirty hours, replaced by a start of VibeSpace: its clock goes on, and the lease does not hold it', wu.after);
+  ok(wur.restarts === 1 && wur.after.again && wur.after.leases === 1 && wur.after.holders === 1, 'RED (that start read as a use, a copy): the lease holds it for another day, at every start of VibeSpace', wur.after);
+  // 主开发 r15396 (a): …the same over a record that VibeSpace's own end cut in its start: no address yet, only the mark of the browser before it
+  const cutOver = (other) => (m, rec, k, id) => { const l = k._reg().leases.find((x) => x.profileId === id), at = Number(rec.startedAt); if (l) l.windowIn = String(at); cutStart(false)(m, rec); rec.runWas = { id: `/devtools/browser/${other ? 'the-one-before' : m.daemon.id}`, at }; rec.startedAt = at + 1; };
+  const [co, cs, cor] = await Promise.all([
+    scene([[K, S], [K, S]], cutOver(true), {}, readOff),
+    scene([[K, S], [K, S]], cutOver(false), {}, readOff),
+    scene([[K, S], [MA.load(KF, editAnchor(kText, ': rec.runWas ? rec.runWas.id : undefined;', ': undefined;', KF), 'no-address-no-look'), S]], cutOver(true), {}, readOff),
+  ]);
+  ok(co.state === 'ready' && co.same && co.after.formed && !co.after.own && !co.rec.runWas && cs.state === 'ready' && cs.same && cs.after.formed && cs.after.own, 'r15396 (a): a start cut by VibeSpace\'s own end, whose mark names the browser before it: where the machine names another, none of the old windows are in it; where it names that very one, they are the holder\'s own', { other: co.after, same: cs.after, seen: seen(co) });
+  ok(cor.state === 'ready' && cor.same && cor.after.formed && cor.after.own, 'r15396 RED (a record with no address not looked at, a copy): a window of the browser before reads as the holder\'s own in another one', cor.after);
+
+  // 主开发 r15357 (c): THE MACHINE ANSWERS THAT NOTHING RUNS THERE: no older clause of the record goes on saying that something may
+  const over = (cause) => async (m, k, id) => {
+    m.say = null; endChild(m.daemon.child); m.daemon = null;   // it ended by itself meanwhile
+    if (cause) { m.late = 'none'; await tryStart(k, id); m.late = false; m.say = () => { throw new Error('the link is down'); }; await k.stop(id, { why: 'user' }); m.say = null; }   // a start that failed by itself, and a Stop its machine never got
+    const was = T.mayRunText(k.browserOf(id)); await k.stop(id, { why: 'user' }); const b = k.browserOf(id); return { was, state: b.state, said: b.lastError, told: T.mayRunText(b) };
+  };
+  const STAYS = MA.load(KF, editAnchor(kText, 'rec.lastError ? TR.withoutMayRun(rec.lastError) : null;', 'rec.lastError;', KF), 'the-older-words-stay');
+  const [ov, ovc, ovr] = await Promise.all([
+    scene([[K, S], [K, S]], silent, {}, over(false)),
+    scene([[K, S], [K, S]], silent, {}, over(true)),
+    scene([[K, S], [STAYS, S]], silent, {}, over(false)),
+  ]);
+  ok(ov.after.was !== null && ov.after.state === 'stopped' && ov.after.said === null && ov.after.told === null, 'r15357 (c): a person\'s Stop that the machine answers with «nothing ran there»: the row reads stopped, and says no more that the browser may still run', ov.after);
+  ok(ovc.after.was !== null && ovc.after.state === 'failed' && /did not start in time/.test(ovc.after.said || '') && !/could not be asked/.test(ovc.after.said) && ovc.after.told === null, '…and why its last start failed stays on it', ovc.after);
+  ok(ovr.after.was !== null && ovr.after.told !== null, 'r15357 RED (the older words left, a copy): «may still be running» stands over a browser the machine says is not there', ovr.after);
 
   // r15305: SILENCE IS NOT «NOTHING RUNS» — `session info` that ran out its bound (a page's dialog can hold the driver), in the three places
   const took = MA.load(SF, edits(sText, SF, [[", ...(info.ok === false ? { unread: true, ...(own.hub && !cliFact(bs).found ? { step: stepFor('browser_cli_missing', bs.platform || process.platform) } : {}) } : {}) };", ' };'], ['    if (at.silent) return ', '    if (false) return '], ['!(before.active || noAnswer(before))', '!before.active']]), 'silence-taken-for-nothing-runs');

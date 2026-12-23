@@ -6291,6 +6291,9 @@ export default {
   "in use": "使用中",
   "stopped · held by a conversation": "已停止 · 仍被对话占用",
   "its browser may still be running": "它的浏览器可能还在运行",   // r15335
+  "Something still runs on this profile (process {pid}) and was not ended, because VibeSpace cannot prove that it started it — end it on the machine VibeSpace runs on, then press Stop again": "这个配置上还有进程在运行（进程 {pid}），没有结束它，因为 VibeSpace 无法证明它是自己启动的。请在运行 VibeSpace 的那台机器上结束它，再按一次「停止」",   // 主开发 r15769
+  "Something still runs on this profile (process {pid}) and was not ended, because it seems to have been started from another VibeSpace folder ({folder}) — stop it in that VibeSpace, or end it by hand if that one is gone, then press Stop again": "这个配置上还有进程在运行（进程 {pid}），没有结束它，因为它看起来是从另一个 VibeSpace 文件夹（{folder}）启动的。请在那个 VibeSpace 里停止它；如果那个 VibeSpace 已经不在了，就手动结束它。然后再按一次「停止」",   // 主开发 r15769
+  "This browser is not marked as stopped yet — press Stop again, and VibeSpace checks whether anything still runs on this profile": "这个浏览器还没有标记为已停止。请再按一次「停止」，VibeSpace 会检查这个配置上是否还有进程在运行",   // 主开发 r15769
   "its browser is stopped; 1 conversation holds it — its next command starts it again": "浏览器已停止；仍有 1 个对话占着它，该对话下次操作时会自动重新打开",
   "its browser is stopped; {n} conversations hold it — their next command starts it again": "浏览器已停止；仍有 {n} 个对话占着它，这些对话下次操作时会自动重新打开",
   "recent": "最近写入",
@@ -18857,7 +18860,8 @@ export default {
   "It keeps its pool while it runs; to keep it in its pool when it is resumed, choose the pool again in Session properties › Billing › Pool.": "它运行期间保留它的池；要在恢复时仍留在池中，请在 会话属性 › 计费 › 池 中再次选择这个池。",   // lane bl-accounts, B-4373 unit C: a pool mark not saved at the first frame (主开发 r7362)
   "The driver process this start opened was ended": "这次启动打开的驱动进程已被结束",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
   "A driver process this start may have opened did not answer — it ends by itself when idle, or this conversation's next start takes it over": "这次启动可能打开的一个驱动进程没有应答——它会在空闲时自行结束，或由这个会话的下一次启动接管",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
-  "A driver process this start may have opened did not answer — the next Stop ends it once it answers": "这次启动可能打开的一个驱动进程没有应答——下一次「停止」会在它应答后结束它",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
+  "the next start joins it": "下一次启动会接上它",   // 主开发 r15352 (lane bl-design)
+  "A driver process this start may have opened did not answer — the next Stop or start ends it once it answers": "这次启动可能打开的一个驱动进程没有应答——它应答后，下一次「停止」或启动会结束它",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
   "A driver process found in its folder was not opened by this start — left as found": "在它的文件夹里发现的一个驱动进程并不是这次启动打开的——按原样保留",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
   "A driver process answered for this session, but this start's own folder is not known, so no folder was compared — not proven this start's, left as found": "一个驱动进程回应了这个会话，但这次启动自己的文件夹未知，没有比对任何文件夹——无法证明是这次启动打开的，保持原样",   // row B-d62d second follow, 主开发 r10382 (2) (lane bl-vault)
   "The driver process this start opened was ended; its browser could not be read or ended in time, so it may still be standing": "这次启动打开的驱动进程已被结束；它的浏览器没能及时读取或结束，可能仍在运行",   // row B-d62d second follow, 主开发 r10382 (4) (lane bl-vault)

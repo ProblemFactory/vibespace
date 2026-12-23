@@ -107,10 +107,11 @@ function ownWindowParams(params) {
 function windowCreateParams(url) { return ownWindowParams({ url: typeof url === 'string' && url ? url : 'about:blank' }).params; }
 
 /** Which RUNNING browser a record is: its launch instant (a restarted Chrome is another instance — none of the old
- *  windows are in it). null for no record. */
+ *  windows are in it). A record made by a start that JOINED a browser running on a paired machine carries that browser's own
+ *  instant (`runWas`, r15357): every holder's window still stands in it. null for no record. */
 function instanceOf(rec) {
   if (!isObj(rec)) return null;
-  const at = Number(rec.startedAt);
+  const at = Number((isObj(rec.runWas) && rec.runWas.at) || rec.startedAt);
   return Number.isFinite(at) && at > 0 ? String(at) : null;
 }
 /** Was this lease's first tab in THIS browser opened in a window of its own? */

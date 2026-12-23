@@ -6290,6 +6290,9 @@ export default {
   "in use": "使用中",
   "stopped · held by a conversation": "停止済み · まだ会話が保持中",
   "its browser may still be running": "ブラウザがまだ動いている可能性があります",   // r15335
+  "Something still runs on this profile (process {pid}) and was not ended, because VibeSpace cannot prove that it started it — end it on the machine VibeSpace runs on, then press Stop again": "このプロファイルではまだプロセスが動いています（プロセス {pid}）。VibeSpace が起動したものだと証明できないため、終了していません。VibeSpace が動いているマシンで終了してから、もう一度「停止」を押してください",   // 主开发 r15769
+  "Something still runs on this profile (process {pid}) and was not ended, because it seems to have been started from another VibeSpace folder ({folder}) — stop it in that VibeSpace, or end it by hand if that one is gone, then press Stop again": "このプロファイルではまだプロセスが動いています（プロセス {pid}）。別の VibeSpace フォルダー（{folder}）から起動されたもののようなので、終了していません。その VibeSpace で停止するか、その VibeSpace がもうない場合は手動で終了してから、もう一度「停止」を押してください",   // 主开发 r15769
+  "This browser is not marked as stopped yet — press Stop again, and VibeSpace checks whether anything still runs on this profile": "このブラウザーはまだ停止済みになっていません。もう一度「停止」を押すと、このプロファイルでまだ動いているプロセスがないか VibeSpace が確認します",   // 主开发 r15769
   "its browser is stopped; 1 conversation holds it — its next command starts it again": "ブラウザは停止済みです。まだ 1 件の会話が保持しており、その会話の次の操作で自動的に再び開きます",
   "its browser is stopped; {n} conversations hold it — their next command starts it again": "ブラウザは停止済みです。まだ {n} 件の会話が保持しており、それらの次の操作で自動的に再び開きます",
   "recent": "最近書き込み",
@@ -18856,7 +18859,8 @@ export default {
   "It keeps its pool while it runs; to keep it in its pool when it is resumed, choose the pool again in Session properties › Billing › Pool.": "実行中はプールを保ちます。再開したときもプールに残すには、セッションのプロパティ › 課金 › プール でもう一度選んでください。",   // lane bl-accounts, B-4373 unit C: a pool mark not saved at the first frame (主开发 r7362)
   "The driver process this start opened was ended": "この起動が開いたドライバープロセスは終了しました",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
   "A driver process this start may have opened did not answer — it ends by itself when idle, or this conversation's next start takes it over": "この起動が開いた可能性のあるドライバープロセスが応答しませんでした — アイドル時に自動で終了するか、この会話の次の起動が引き継ぎます",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
-  "A driver process this start may have opened did not answer — the next Stop ends it once it answers": "この起動が開いた可能性のあるドライバープロセスが応答しませんでした — 応答した時点で次の「停止」が終了します",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
+  "the next start joins it": "次の起動でそのブラウザに接続します",   // 主开发 r15352 (lane bl-design)
+  "A driver process this start may have opened did not answer — the next Stop or start ends it once it answers": "この起動が開いた可能性のあるドライバープロセスが応答しませんでした — 応答したら、次の「停止」または起動がそれを終了します",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
   "A driver process found in its folder was not opened by this start — left as found": "フォルダー内で見つかったドライバープロセスはこの起動が開いたものではありません — 見つかったまま残します",   // row B-d62d, 主开发 r9685 (3) (lane bl-vault): a failed start's own open
   "A driver process answered for this session, but this start's own folder is not known, so no folder was compared — not proven this start's, left as found": "ドライバープロセスがこのセッションに応答しましたが、この起動自身のフォルダーが分からないため、どのフォルダーとも比べていません — この起動のものとは証明できないため、そのまま残しました",   // row B-d62d second follow, 主开发 r10382 (2) (lane bl-vault)
   "The driver process this start opened was ended; its browser could not be read or ended in time, so it may still be standing": "この起動が開いたドライバープロセスは終了しました。そのブラウザーは時間内に読み取りも終了もできなかったため、まだ動いている可能性があります",   // row B-d62d second follow, 主开发 r10382 (4) (lane bl-vault)

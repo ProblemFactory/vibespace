@@ -201,10 +201,12 @@ console.log('— ① the trace model, the retention plan, the recording gate, th
       'whether it runs was not read (2.369.454\'s words, kept on disk)': { state: 'stopped', lastError: 'h1 could not read whether its browser runs (its browser tool did not answer)' },
       'the answer at a start of VibeSpace was not read (r15371)': { state: 'stopped', lastError: 'whether its browser still runs on h1 could not be read — its next start finds it again if it does' },
       'a Stop left its process standing': { state: 'failed', standing: true, stoppedBy: 'user', lastError: 'daemon pid 7 survived SIGKILL' },
+      'its start there was cut at our own bound (r15352)': { state: 'failed', openLeft: { what: 'late', kind: 'named' }, lastError: 'h1: the browser did not start in time: its driver gave no answer within 60 seconds of the start, and VibeSpace waits no longer' },
       'a start was refused over it': { state: 'failed', joinRefused: 'no_cdp', lastError: 'h1: its browser runs on this machine and did not state its address' },
     };
     const ENDED = {
       'no record': null, 'stopped by the person': { state: 'stopped', stoppedBy: 'user', lastError: null }, 'the idle clock': { state: 'stopped', stoppedBy: 'idle', lastError: 'stopped after 30 min with no lease (idle timeout)' },
+      'a start here whose driver was ended': { state: 'failed', openLeft: { what: 'ended', kind: 'named' }, lastError: 'the browser did not start: Chrome not found' },
       'a start that failed': { state: 'failed', lastError: 'the browser did not start: Chrome not found' }, 'its machine says it is gone': { state: 'stopped', lastError: 'h1 reports the browser daemon gone' },
     };
     const rowOf = (Mod, rec) => Mod.housekeepingVerdict({ profiles: [{ ...chrom, id: HP, label: 'There', host: 'h1', dir: null }], leases: [{ profileId: HP, browserKey: KEY_A }], browsers: rec ? { [HP]: rec } : {}, now: t0 })[0];

@@ -353,15 +353,16 @@ function noteOwner(bs, dir, own, hubName, had) {
  *  A start WE stopped waiting for is not over while its driver's process stands: its browser can still come up, and it has to find its owner. */
 async function startFailed(bs, place, own, r) {
   const { dir } = place, mine = () => { const o = ownerOf(dir); return o.state === 'named' && o.hub === own.hub; };
-  const word = () => writeOwner(bs, dir, { made: own.made, at: Date.now() }), nothingComes = (now) => now.runs === null && !(own.late && now.info);
-  // its owner is looked at before the browser tool is asked: a folder that is another's by now has nothing to give back, and the wait of the one who asks is near its end
-  if ((own.claimed === 'new' || own.claimed === 'old') && !own.proven && mine() && nothingComes(await runsNow(bs, place, 'start')) && bs.turns.get(place.id).n === 1 && mine()) {
+  const word = () => writeOwner(bs, dir, { made: own.made, at: Date.now() }), took = (own.claimed === 'new' || own.claimed === 'old') && !own.proven && mine();   // its owner before the browser tool: a folder that is another's by now has nothing of this start to give back or to say
+  const cut = own.late && mine(), now = took || cut ? await runsNow(bs, place, 'start') : {}, late = cut && (now.runs === undefined || !!now.info);   // `late`: its driver stands, or did not answer
+  if (took && now.runs === null && !late && bs.turns.get(place.id).n === 1 && mine()) {
     try { if (own.made && bareFolder(dir)) word(); else fs.unlinkSync(ownerFileOf(dir)); own.claimed = null; ownerSay(bs, `${path.basename(dir)}: its start failed and nothing runs — no owner is recorded`); }
     catch (e) { ownerSay(bs, `${path.basename(dir)}: its start failed, and its owner's record could not be taken away (${(e && e.code) || 'error'}) — it stands`); }
   } else if (own.made && !own.claimed && bareFolder(dir)) {   // refused after it had made the folder and before anything ran (its Chrome build is gone)
     const o = ownerOf(dir);
     if (o.state === 'none' && !o.made) { try { word(); } catch (e) { ownerSay(bs, `${path.basename(dir)}: that its own start made the folder could not be written (${(e && e.code) || 'error'})`); } }
   }
+  if (late && mine()) r = { ...r, late: true };   // 主开发 r15357: its browser can still come up — said as a fact, whatever words its driver had written
   return own.closed ? { ...r, closed: true, error: `${r.error} — the browser that ran there was closed before that${mine() ? '; the profile is this VibeSpace\'s now' : ''}` } : r;
 }
 function ownerSay(bs, line) { try { if (bs.log) (bs.log.warn || bs.log.log || bs.log).call(bs.log, `[browser-serve] ${line}`); } catch { /* a journal line only */ } }
@@ -490,6 +491,7 @@ const RESTART_IT = 'the user presses Restart on its row (the Agent browser panel
  *   start   {profileId, idleMs?, headed?, noDisplayMode?} → {ok, pid, starttime, socketDir, cdpUrl, cdpPort, dir, active, display}
  *           {…, runsIdle?}  → {ok, joined: true, idleMs, …} for a browser that runs there already (r15288 (3)): `runsIdle` = the idle time
  *                             the hub knows its driver runs with (null: none), used as `cdp-url` uses its idleMs
+ *           {…, hub}        → a refusal `late: true`: cut at our own bound, and its driver stands: its browser can still come up (r15357)
  *   stop    {profileId}     → {ok, closed, left|null}   + (B-e799, capability `browser-stop-facts`) the STRUCTURED outcome the hub
  *                             reads, never `left`'s words: {outcome: stopped|survived|not_running|not_ours|failed, daemon: {pid,
  *                             starttime}|null, survivors: [{pid, starttime}], holder: {pid, starttime}|null}

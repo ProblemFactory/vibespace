@@ -297,7 +297,8 @@ function reownVerdict({ daemonAnswered = false, active = false, ask = null, reco
  *  record's own namespace folder: the driver's launch-free word for it ({session, answered, active, pid, socketDir}) and the start
  *  read for its pid; a table pid (`tablePid`, never signalled) names one that did not answer. PROVEN = it answered, runs, its socket
  *  folder IS this record's namespace folder (`runDir`), and its start is read and at or after the record's (born under this record);
- *  anything else is LEFT, with its why → { prove: [{session, pid, starttime}], leave: [{session, pid|null, why}] } */
+ *  anything else is LEFT, with its why → { prove: [{session, pid, starttime}], leave: [{session, pid|null, why, unproven?, starttime?}] } (`unproven`, r15769:
+ *  it answers and runs, and only the proof is missing: the person's way on is another than for one that does not answer) */
 function namespaceVerdict(answers = [], { runDir = '', recStart = null, tableRead = true } = {}) {
   const prove = [], leave = [];
   const st0 = recStart == null || String(recStart) === '' ? null : Number(recStart);
@@ -313,10 +314,10 @@ function namespaceVerdict(answers = [], { runDir = '', recStart = null, tableRea
       continue;
     }
     if (!a.active || !pid) continue;   // nothing runs under that session: nothing to end
-    if (!runDir || String(a.socketDir || '') !== String(runDir)) { leave.push({ session, pid, why: 'its socket folder is not this record\'s namespace: not proven, left' }); continue; }
+    if (!runDir || String(a.socketDir || '') !== String(runDir)) { leave.push({ session, pid, starttime: a.starttime, unproven: true, why: 'its socket folder is not this record\'s namespace: not proven, left' }); continue; }
     const st = a.starttime == null || String(a.starttime) === '' ? NaN : Number(a.starttime);
-    if (!Number.isFinite(st)) { leave.push({ session, pid, why: 'its start could not be read: not proven, left' }); continue; }
-    if (st0 != null && Number.isFinite(st0) && st < st0) { leave.push({ session, pid, why: 'it was born before this record: not proven, left' }); continue; }
+    if (!Number.isFinite(st)) { leave.push({ session, pid, starttime: null, unproven: true, why: 'its start could not be read: not proven, left' }); continue; }
+    if (st0 != null && Number.isFinite(st0) && st < st0) { leave.push({ session, pid, starttime: a.starttime, unproven: true, why: 'it was born before this record: not proven, left' }); continue; }
     prove.push({ session, pid, starttime: a.starttime });
   }
   return { prove, leave };

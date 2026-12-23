@@ -479,14 +479,15 @@ console.log('— ⑧ row B-d62d (主开发 r9685 (3) / r10204 (14)): a FAILED ST
   const C = { endedN: { what: 'ended', kind: 'named' }, endedC: { what: 'ended', kind: 'conversation' }, silentN: { what: 'silent', kind: 'named' }, silentC: { what: 'silent', kind: 'conversation' },
     foundN: { what: 'found', kind: 'named' }, foundOther: { what: 'found', kind: 'named', other: true }, unreadN: { what: 'unread', kind: 'named' }, unreadC: { what: 'unread', kind: 'conversation' },
     // 主开发 r10382 (2) and (4): no folder compared; an ended driver process whose browser was not read, not found or not ended in time
-    foundUnknown: { what: 'found', kind: 'named', folderUnknown: true }, endedBrowser: { what: 'ended', kind: 'named', browserLeft: true } };
+    foundUnknown: { what: 'found', kind: 'named', folderUnknown: true }, endedBrowser: { what: 'ended', kind: 'named', browserLeft: true },
+    late: { what: 'late', kind: 'named' } };   // 主开发 r15352: a paired machine's start that we stopped waiting for
   const en = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, line(v, tOf(null))]));
-  ok(/was ended/.test(en.endedN) && en.endedC === en.endedN && /the next Stop ends it once it answers/.test(en.silentN) && /ends by itself when idle, or this conversation's next start takes it over/.test(en.silentC)
+  ok(/was ended/.test(en.endedN) && en.endedC === en.endedN && /the next Stop or start ends it once it answers/.test(en.silentN) && en.late === 'its browser may still be running — the next start joins it' && /ends by itself when idle, or this conversation's next start takes it over/.test(en.silentC)
     && /found in its folder was not opened by this start — left as found/.test(en.foundN) && /from another folder — not proven this start's, left as found/.test(en.foundOther)
     && /could not read when this start began/.test(en.unreadN) && /— if one stands, it was left$/.test(en.unreadN) && !/running/.test(en.unreadN) && /ends by itself when idle/.test(en.unreadC)
     && /this start's own folder is not known, so no folder was compared — not proven this start's, left as found/.test(en.foundUnknown) && !/another folder/.test(en.foundUnknown)
     && /^The driver process this start opened was ended; its browser could not be read or ended in time, so it may still be standing$/.test(en.endedBrowser) && line(null, tOf(null)) === '' && line({ what: 'none', kind: 'named' }, tOf(null)) === '' && !Object.values(en).some((x) => /\d{2,}/.test(x)),
-    'the clause says what is true for each case and kind — ended; not answered (a named profile: the next Stop ends it; a conversation\'s own: it ends by itself when idle, or its next start takes it over); found and left (in its own folder, answering from another, or with no folder compared — 主开发 r10382 (2)); the start\'s moment unread, saying no process runs (r10382 (1)); an end whose browser was not read or ended (r10382 (4)) — and names no number', en);
+    'the clause says what is true for each case and kind — ended; not answered (a named profile: the next Stop or start ends it; a paired machine\'s: its browser may still be running, and the next start joins it, r15352; a conversation\'s own: it ends by itself when idle, or its next start takes it over); found and left (in its own folder, answering from another, or with no folder compared — 主开发 r10382 (2)); the start\'s moment unread, saying no process runs (r10382 (1)); an end whose browser was not read or ended (r10382 (4)) — and names no number', en);
   for (const [lang, d] of [['zh', zh], ['ja', ja]]) {
     const got = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, line(v, tOf(d))]));
     ok(Object.keys(C).every((k) => !!got[k] && got[k] !== en[k]) && !Object.values(got).some((x) => /\d{2,}/.test(x)), `the clause in ${lang}: every case and kind is worded in ${lang} (none falls back to English), no number`, got);
@@ -500,6 +501,33 @@ console.log('— ⑧ row B-d62d (主开发 r9685 (3) / r10204 (14)): a FAILED ST
     'the conversation\'s row and the named row each draw the clause through openLeftLineOf, and the named row\'s keyed signature carries it (a row drawn before the failure is rebuilt with it, and when Stop clears it)');
   ok(TV.openLeftLineOf({ state: 'failed', openLeft: { what: 'ended', kind: 'conversation' } }) !== null && TV.openLeftLineOf({ state: 'ready', openLeft: { what: 'ended', kind: 'named' } }) === null && TV.openLeftLineOf(null) === null,
     'the one reader: a failed row\'s clause, nothing for a row no longer failed (Stop cleared it) or none');
+}
+
+// 主开发 r15769: A REFUSED STOP SAYS WHAT WAS NOT ENDED, WHY, AND THE ONE ACT THAT MAKES STOP WORK — one sentence in the three languages, on the toast and
+// first on the row; and the act it names has its button: the same Stop stays in the row's menu while something a Stop named still stands
+console.log('— r15769: a refused Stop: what, why, and the one act');
+{
+  const rec = { state: 'failed', standing: true, standingBy: { what: 'unproven', procs: [{ pid: 4000777, starttime: '5' }, { pid: 4000778, starttime: '6' }] } }, row = { ...P.market, live: false };
+  const there = { ...rec, standingBy: { what: 'elsewhere', folder: '/srv/other/data', procs: [{ pid: 4000777, starttime: '5' }] } }, langs = [null, zh, ja];
+  const said = langs.map((d) => M.standsText(rec, tOf(d))), saidThere = langs.map((d) => M.standsText(there, tOf(d))), stop = (r, more, Mm = M) => Mm.rowMenu(r, x(r, more)).filter((m) => m.id === 'stop');
+  ok(said[0] === 'Something still runs on this profile (process 4000777, 4000778) and was not ended, because VibeSpace cannot prove that it started it — end it on the machine VibeSpace runs on, then press Stop again' && new Set(said).size === 3 && said.every((s) => /4000777, 4000778/.test(s)), 'the sentence names every such process, why, and the one act, in en, zh and ja', said);
+  ok(/because it seems to have been started from another VibeSpace folder \(\/srv\/other\/data\) — stop it in that VibeSpace, or end it by hand if that one is gone, then press Stop again$/.test(saidThere[0]) && new Set(saidThere).size === 3 && saidThere.every((s) => /4000777/.test(s) && s.includes('/srv/other/data')), 'what seems another VibeSpace\'s is said as that, with the folder: the act is another one', saidThere);
+  ok([{ ...rec, state: 'stopped' }, { ...rec, state: 'ready' }, { ...rec, standing: undefined }, { ...rec, standingBy: null }, { ...rec, state: 'stopped', standingBy: { what: 'unproven', procs: [] } }, { ...rec, standingBy: { what: 'unproven' } }, null].every((b) => M.standsText(b, tOf(null)) === ''), 'nothing is said of a record that stopped or runs, or whose Stop named no such process');
+  const none0 = ['unproven', 'elsewhere'].map((what) => langs.map((d) => M.standsText({ ...rec, standingBy: { what, folder: '/srv/other/data', procs: [] } }, tOf(d))));
+  ok(none0[0][0] === 'This browser is not marked as stopped yet — press Stop again, and VibeSpace checks whether anything still runs on this profile' && new Set(none0[0]).size === 3 && none0[1].join() === none0[0].join(), 'with none of them left to name, the row asks for the press that looks again, and does not say stopped', none0);
+  const toast = TV.stopToastOf({ browser: rec }, 'Bank'), plain = TV.stopToastOf({ browser: { state: 'failed', standing: true } }, 'Bank');
+  ok(toast.type === 'error' && toast.text === `Bank — ${said[0]}` && plain.type === 'error' && /^Bank is NOT stopped/.test(plain.text), 'the press is answered with it; what stands for another reason keeps its own words', { toast, plain });
+  const openLeft = { what: 'silent', kind: 'named', at: 1 }, st = M.stateLines(row, x(row, { standing: rec, openLeft })), l2 = M.rowLine(row, x(row, { standing: rec, openLeft })).state.l2;
+  ok(st.filter((l) => l.key === 'stands').length === 1 && !st.some((l) => l.key === 'open-left') && l2.key === 'stands' && l2.tone === 'warn' && l2.text === said[0], 'the row says it first, and no more that the next Stop ends it', st);
+  ok(!M.stateLines(row, x(row)).some((l) => l.key === 'stands') && M.stateLines(row, x(row, { openLeft })).some((l) => l.key === 'open-left') && !M.stateLines(row, x(row, { standing: rec, held: { whose: 'unproven', endable: true } })).some((l) => l.key === 'stands'), 'no such words where no Stop was refused, nor on a row set aside, which has its own');
+  ok(stop(row, { standing: rec }).length === 1 && stop(row, {}).length === 0 && stop({ ...row, live: true }, { standing: rec }).length === 1 && stop(row, { standing: rec, held: { whose: 'unproven', endable: true } }).length === 0, 'its Stop stays in the menu, once; a row at rest offers none, and one set aside has its End');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-bpm-st-')), f = path.join(dir, 'browser-panel-model.mjs'), src = read('src/lib/browser-panel-model.js');
+  fs.writeFileSync(f, editAnchor(editAnchor(src, "if (r.live || (x.standing && !x.held)) out.push({ id: 'stop',", "if (r.live /* RED: a running row alone */) out.push({ id: 'stop',", 'src/lib/browser-panel-model.js'), "if (!stands && x.openLeft && ", "if (true /* RED: beside the sentence */ && x.openLeft && ", 'src/lib/browser-panel-model.js'));
+  const R = await import(f), none = stop(row, { standing: rec }, R), both = R.stateLines(row, x(row, { standing: rec, openLeft })); fs.rmSync(dir, { recursive: true, force: true });
+  ok(none.length === 0 && both.some((l) => l.key === 'open-left'), 'RED (Stop for a running row alone, the older clause kept): the sentence says «press Stop again» and the row has no Stop, and it says beside it that the next Stop ends it', { none, both });
+  const tv = read('src/lib/browser-trace-view.js');
+  ok(tv.includes('standing: standingOf(r.id),') && verdictOf(/const rowSig = [^\n]*standingOf\(r\.id\)[^\n]*\]\); \};/.test(tv)) && tv.includes("b.state === 'failed' && b.standing ?"), 'it is read off the record the digest carries, while that is still the failed one, and redraws the row');
+  ok(/delete rest\.standingBy;/.test(read('src/server/browser-keeper.js').split('function agentBrowserView(rec) {')[1].split('\n  }\n')[0]), 'an agent is not handed that fact: what the row asks is the person\'s to do');
 }
 
 // B-ae8c (主开发 r11922 (a) + (b)): AN ID THE JOURNAL PRINTS IS AN ID A PERSON CAN SEE AND COPY AT THE THING IT NAMES — the profile's

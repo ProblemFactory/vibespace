@@ -377,7 +377,7 @@ if (OWNER_LEGS) {
   const w3f = world('fails-unread', { failSay: 'the driver refused' }); let asks3 = 0; w3f.m.bs.runtime.info = async () => (++asks3 === 1 ? { ok: true, active: false, pid: null } : UNREAD());
   const f3u = await w3f.ask(X, 'start');
   ok(f3u.ok === false && asks3 === 2 && w3f.who() === X && f3u.owner.claimed === 'new', 'a failed start that cannot read whether its browser came up keeps the record: a browser may run there', { f3u, asks3 });
-  const Keeps = red('failed-start-keeps', "  if ((own.claimed === 'new' || own.claimed === 'old') &&", '  if (false &&');
+  const Keeps = red('failed-start-keeps', '  if (took && now.runs === null &&', '  if (false &&');
   const w3e = world('red-fails', { failSay: 'the driver refused' }); await w3e.ask(Y, 'start', {}, Keeps);
   ok(w3e.who() === Y && (await w3e.ask(X, 'start')).code === 'another_hub', 'RED (the record left behind): a start that started nothing locks the other VibeSpace out');
 
@@ -442,6 +442,18 @@ if (OWNER_LEGS) {
   const LINE3 = 'warning: one other line of the driver', ct3w = await cut3('cut-after-a-line', S, true, LINE3), ct3wr = await cut3('red-cut-after-a-line', red('cut-by-its-sentence', 'own.late = !r.ok && r.killed === true;', 'own.late = B.startUnreadyOf(B.driverFailText(r)) === B.START_NO_ANSWER;'), true, LINE3);
   ok(ct3w.r.code === 'launch_failed' && ct3w.r.error.includes(LINE3) && ct3w.after === X && ct3w.next.ok === true && ct3w.next.joined === true && ct3w.other.code === 'another_hub', 'the same where the driver had written one other line before the cut: its words are said, and whose the profile is stays written', ct3w);
   ok(ct3wr.r.error.includes(LINE3) && ct3wr.after === 'none' && ct3wr.next.code === 'owner_unknown', 'RED (the cut read from the sentence): one line of the driver, and its own late browser is nobody\'s', ct3wr);
+  // 主开发 r15396 (d): …and WHOSE IT IS IS READ AFTER THE LAUNCH: a record that went meanwhile, or whose text is not whole, is no word for this start —
+  // it says nothing of a late browser, and gives nothing back
+  const TORN3 = '{"hub":', lost3 = async (name, torn, cut, T = S) => {
+    const v = world(name); v.table.alone = true; let stood = false;
+    v.m.bs.runtime.launch = async (ns) => { stood = v.who() === X; if (torn) fs.writeFileSync(v.file, TORN3); else fs.unlinkSync(v.file); v.m.st.running.set(ns, cut); return { ok: false, code: 1, stdout: '', stderr: cut ? '' : 'the driver refused', json: null, error: 'Command failed: agent-browser open about:blank', killed: cut }; };
+    const r = await v.ask(X, 'start', {}, T); return { formed: stood && r.code === 'launch_failed', late: 'late' in r, owner: r.owner.state, file: fs.existsSync(v.file) ? fs.readFileSync(v.file, 'utf8') : null };
+  };
+  const lost = { gone: await lost3('lost-cut', false, true), torn: await lost3('torn-cut', true, true), goneOver: await lost3('lost-over', false, false), tornOver: await lost3('torn-over', true, false) };
+  ok(Object.values(lost).every((x) => x.formed && !x.late) && lost.gone.owner === 'none' && lost.gone.file === null && lost.goneOver.file === null && lost.torn.owner === 'unreadable' && lost.torn.file === TORN3 && lost.tornOver.file === TORN3, 'a failed start whose owner\'s record is gone or cannot be read by then: it says nothing of a late browser, writes nothing and takes nothing away', lost);
+  const AnyMine = red('no-name-is-mine', "return o.state === 'named' && o.hub === own.hub; };", "return o.state !== 'named' || o.hub === own.hub; };");
+  const lostR = { gone: await lost3('red-lost-cut', false, true, AnyMine), torn: await lost3('red-torn-cut', true, true, AnyMine), tornOver: await lost3('red-torn-over', true, false, AnyMine) };
+  ok(Object.values(lostR).every((x) => x.formed) && lostR.gone.late && lostR.torn.late && lostR.tornOver.file !== TORN3, 'RED (a record that names nobody taken for this start\'s own): a late browser said of a folder that is nobody\'s, and a record nobody could read is gone', lostR);
   // …so a press on it names no browser, and its close is not judged by whether that process ends
   const alone3 = async (name, T = S) => {
     const v = world(name); await v.ask(X, 'start'); v.table.alone = true; const base = v.m.bs.runtime;
@@ -544,6 +556,7 @@ if (OWNER_LEGS) {
     const stays = await v.ask(Y, 'start', { take: { owner: X, browser: RUNS } });
     ok(stays.ok === false && stays.code === 'running' && /pid 4321/.test(stays.error) && !('closed' in stays) && /the browser that ran there was asked to close/.test(stays.error) && /SingletonLock/.test(stays.error) === !readable && v.who() === X && !v.calls.some((c) => c.startsWith('launch')), `after the close a Chrome still holds the folder (${name}): refused \`running\` by its number, the owner stands, no second browser on the folder; the answer says that a close was asked`, { stays, calls: v.calls });
   }
+  ok(ct3.r.late === true && ct3w.r.late === true && !('late' in ct3g.r), '…and the answer says it as a fact (`late`) where its driver stands, for the hub\'s row; where none stands it says nothing of the kind', { cut: ct3.r.late, line: ct3w.r.late, gone: ct3g.r });
   // …and where NOTHING RAN, a lock that names this computer's former name: no browser failed to close, and pressing again changes nothing
   const former6 = async (name, T = S) => { const v = world(name); await v.ask(X, 'start'); await v.ask(X, 'stop'); v.clear(); v.m.bs.lockFactsOf = () => ({ lock: { host: 'its-former-name', pid: 4321 }, holder: null }); const r = await v.ask(Y, 'start', { take: { owner: X, browser: null } }, T); return { code: r.code, said: r.error || '', closed: 'closed' in r, who: v.who(), launched: v.calls.some((c) => c.startsWith('launch')) }; };
   const fo6 = await former6('former-name'), fo6r = await former6('red-former-name', red('locked-is-running', "own.runs || still.sure ? 'running' : 'folder_locked'", "'running'"));
@@ -937,7 +950,7 @@ console.log('— ②d the WebMCP testing interface on a paired machine: the laun
   ok(Object.values(r12).map((x) => `${x.said} ${x.calls}`).join(' · ') === 'ok 4 · ok 4 · ok 4 · ok 3 · ok 5 · launch_failed 3 · launch_failed 4 · another_hub 4' && press12.said === 'ok' && Object.values(r12).every((x) => x.ms <= wait12[0] && x.ms <= wait12[1]) && press12ms <= wait12[2],
     'every road of a start, its calls\' bounds added up, ends inside the wait of the hub that asked: a plain start\'s, one that names its VibeSpace, a person\'s press', { r12, press12ms, wait12, FIXED });
   ok(longest(r12) + 15000 > wait12[1], '…with less than one more call to spare: a call added to a start is seen here', { longest: longest(r12), wait: wait12[1] });
-  const more12 = await roads('red-more', red('one-more-question', '    const r = await bs.runtime.launch(ns, {', '    await bs.runtime.info(ns, { dir });\n    const r = await bs.runtime.launch(ns, {')), late12 = await roads('red-late', red('asked-before-its-owner', "!own.proven && mine() && nothingComes(await runsNow(", "!own.proven && nothingComes(await runsNow("));
+  const more12 = await roads('red-more', red('one-more-question', '    const r = await bs.runtime.launch(ns, {', '    await bs.runtime.info(ns, { dir });\n    const r = await bs.runtime.launch(ns, {')), late12 = await roads('red-late', red('asked-before-its-owner', '!own.proven && mine();', '!own.proven;'));
   const { DeviceManager: Was12 } = MW.load(CSRC, anchored(fs.readFileSync(path.join(REPO, CSRC), 'utf8'), "action === 'start' ? 130000 : 90000", '90000', 'the wait for a start'), 'the-wait-of-the-release'), was12 = await waitOf({ hub: X }, Was12), END12 = 'another\'s by the end';
   ok(longest(more12) > wait12[1] && was12 === 90000 && longest(r12) > was12, 'RED (one question more before the launch; the release\'s wait of 90 s): each runs over', { more: longest(more12), was12 });
   ok(late12[END12].ms === r12[END12].ms + 15000 && late12[END12].calls === r12[END12].calls + 1, 'RED (a failed start that asks before it looks whose the folder is): one question more, up to 15 s, with nothing to give back', { late: late12[END12], now: r12[END12] });
@@ -1289,6 +1302,11 @@ if (OWNER_LEGS) {
     const mi4 = await mine4('own-window'), mi4r = await mine4('own-window-red', redK('window-left', "if (humans.has(id)) endHuman(id, 'stopped', { closeTab: false })", "if (false) endHuman(id, 'stopped', { closeTab: false })"));
     ok(mi4.formed && !mi4.still && mi4.state === 'stopped' && mi4.runs, 'the person browses the profile here while it is taken there: their window ends with this side\'s record, and the other VibeSpace\'s browser runs on', mi4);
     ok(mi4r.formed && mi4r.still && mi4r.state === 'stopped', 'RED (the window left): the row still says that the person browses a browser this side no longer has', mi4r);
+    // 4a′ · 主开发 r15357: BROWSE pressed while the profile's stop is on its way: the browser it then opens is the person's own (kept for them the longer time)
+    const mine5 = async (tag, Mod = K) => { const t = await twin(tag, { ModA: Mod }), g = gate(); t.w.holdA = g.p; const stop = t.a.k.stop(t.w.id, { why: 'user' }); await until(() => t.a.asks.length > 0); const b = t.a.k.browse(t.w.id).then((v) => v.ok, (e) => e.code); await turns(); g.open(); t.w.holdA = null; await stop; const ok5 = await b, h = t.a.k.humanOf(t.w.id); return { formed: t.formed && ok5 === true && !!h, asks: t.a.acts(), launched: !!h && h.launched }; };
+    const mi5 = await mine5('browse-beside-a-stop'), mi5r = await mine5('browse-beside-a-stop-red', redK('browse-judged-before', '      while (stopsNow.has(id)) await stopsNow.get(id);', ''));
+    ok(mi5.formed && mi5.asks.startsWith('stop,start') && mi5.launched, 'Browse pressed while the stop of the profile is on its way: the browser it opens is known as the one the person launched', mi5);
+    ok(mi5r.formed && !mi5r.launched, 'RED (who launched it read before that stop ended): the person\'s own browser counts as one they joined, and is kept the shorter time', mi5r);
     // 4b · A LOOK THAT COMES BEFORE THE TAKER IS WRITTEN (the press has closed the browser and still waits for the lock) is not the end of it
     const soon4 = async (tag, Mod = K) => {
       const t = await twin(tag, { ModA: Mod }), c = await t.a.wire(), shut = gate(), say = gate(); t.w.holdClose = shut.p; t.w.holds.push({ tag: 'A', at: 1, p: say.p });   // its second question is answered once the press is over
@@ -1342,7 +1360,7 @@ if (OWNER_LEGS) {
       const idle = stopOf(t.a, t.w.id, 'idle'), out = await until(() => t.a.asks.length === 1), del = t.a.k.releaseAll(t.w.id).then(() => 'passed', (e) => e.code); await turns(); const joined = t.a.asks.length === 1; g.open();
       return { formed: t.formed && out && joined, idle: (await idle).threw || null, del: await del, leases: t.a.k._reg().leases.filter((l) => l.profileId === t.w.id).length, asks: t.a.acts(), state: t.a.rec().state, runs: t.w.runs() !== null };
     };
-    const jo4 = await joined4('delete-joins'), jo4r = await joined4('delete-joins-red', redK('joined-refusal-unread', 'if (broke) return stop(profileId, { why, unused });', ''));
+    const jo4 = await joined4('delete-joins'), jo4r = await joined4('delete-joins-red', redK('joined-refusal-unread', 'if (broke) return await stop(profileId, { why, unused });', ''));
     ok(jo4.formed && jo4.idle === 'profile_busy' && jo4.del === 'profile_busy' && jo4.asks === 'stop,stop' && jo4.leases === 1 && jo4.state === 'ready' && jo4.runs, 'a Delete that joined the idle stop\'s ask, refused there by name: it asks for itself, is refused, and the conversation keeps its browser', jo4);
     ok(jo4r.formed && jo4r.idle === 'profile_busy' && jo4r.leases === 0 && jo4r.runs, 'RED (the joined ask\'s refusal not read): the conversation has lost the browser for a Delete that did not happen', jo4r);
     // 4e‴ · A DELETE'S FOLDER REFUSED BY NAME (another act on that profile is on its way there) is asked again, three times at most: its record is gone here, so nobody would ask later
@@ -1526,14 +1544,14 @@ if (OWNER_LEGS) {
     ok(or8.formed && or8.asks === 'stop,status,start' && or8.closed && !or8.runs && or8.restart.startsWith('200'), 'r15332: …but where that agent refused this record\'s own start over the browser that runs there, the press ends it: the one way out', or8);
     ok(or8r.formed && !or8r.closed && !or8r.asks.includes('stop'), 'RED (asked nothing there too): the browser that refuses every start runs on', or8r);
     R.setup({ keeper: t9.b.k, activeSessions: new Map(), browserEnv: () => null });
-    // THE KEEPER'S OWN MARKS of whose a record is (the hub's id, a start not proven, the daemon before) are in no view
-    const marks9 = async (tag, Mod = K, Route = R) => { const t = await twin(tag, { ModA: Mod }); Object.assign(t.a.rec(), { unproven: true, daemonWas: { pid: 4242, starttime: 7 }, healedClock: { at: 1, startedAt: 1, lastUsedAt: 1 } }); const at = `/api/browser/profiles/${t.w.id}`, base = await appOf(Route, t.a), seen = []; for (const b of [null, AGENT]) seen.push((await askAs(base, 'GET', '/api/browser/profiles', b)).json.browsers[t.w.id], (await askAs(base, 'GET', at, b)).json.browser); return { formed: t.formed && seen.every((v) => v && v.state === 'ready') && t.a.rec().hub === t.a.id, keys: [...new Set(seen.flatMap((v) => Object.keys(v).filter((k) => ['hub', 'unproven', 'daemonWas'].includes(k))))].sort().join(), id: JSON.stringify(seen).includes(t.a.id), clock: seen.map((v) => (v && v.healedClock ? 'told' : '-')).join() }; };
-    const mk9 = await marks9('marks'), mk9r = await marks9('marks-red', redK('marks-in-views', 'return { ...rec, hub: undefined, unproven: undefined, daemonWas: undefined /*', 'return { ...rec /*'));
+    // THE KEEPER'S OWN MARKS of whose a record is (the hub's id, a start not proven, the daemon and the browser before) are in no view
+    const marks9 = async (tag, Mod = K, Route = R) => { const t = await twin(tag, { ModA: Mod }); Object.assign(t.a.rec(), { unproven: true, daemonWas: { pid: 4242, starttime: 7 }, runWas: { id: '/devtools/browser/b0', at: 7 }, healedClock: { at: 1, startedAt: 1, lastUsedAt: 1 } }); const at = `/api/browser/profiles/${t.w.id}`, base = await appOf(Route, t.a), seen = []; for (const b of [null, AGENT]) seen.push((await askAs(base, 'GET', '/api/browser/profiles', b)).json.browsers[t.w.id], (await askAs(base, 'GET', at, b)).json.browser); return { formed: t.formed && seen.every((v) => v && v.state === 'ready') && t.a.rec().hub === t.a.id, keys: [...new Set(seen.flatMap((v) => Object.keys(v).filter((k) => ['hub', 'unproven', 'daemonWas', 'runWas'].includes(k))))].sort().join(), id: JSON.stringify(seen).includes(t.a.id), clock: seen.map((v) => (v && v.healedClock ? 'told' : '-')).join() }; };
+    const mk9 = await marks9('marks'), mk9r = await marks9('marks-red', redK('marks-in-views', 'return { ...rec, hub: undefined, unproven: undefined, daemonWas: undefined, runWas: undefined /*', 'return { ...rec /*'));
     ok(mk9.formed && mk9.keys === '' && !mk9.id, 'the list and the profile\'s own answer carry none of the keeper\'s marks, to the person or to an agent', mk9);
     const mk9c = await marks9('marks-clock-red', K, MB.load('src/routes/browser.js', anchored(RSRC, "  delete v.healedClock;", "  ;", 'clock-to-an-agent'), 'clock-to-an-agent'));
     ok(mk9.clock === 'told,told,-,-', 'the keeper\'s mark of its own relaunch: in the person\'s two answers, in neither of an agent\'s (主开发 r15909 (e))', mk9.clock);
     ok(mk9c.formed && mk9c.clock === 'told,told,told,told', 'RED (the mark left in): an agent\'s token reads it on both read routes', mk9c.clock);
-    ok(mk9r.formed && mk9r.keys === 'daemonWas,hub,unproven' && mk9r.id, 'RED (the record handed as it is): the list carries this VibeSpace\'s id and the number of a process', mk9r);
+    ok(mk9r.formed && mk9r.keys === 'daemonWas,hub,runWas,unproven' && mk9r.id, 'RED (the record handed as it is): the list carries this VibeSpace\'s id and the number of a process', mk9r);
     // 主开发 r15909 (b): A REFUSAL BY NAME GOES BACK WITH ITS MACHINE, from the routes of a Stop, of a Restart that has to stop and of one that has only to start
     const named9 = async (tag, Mod = K) => {
       const t = await twin(tag, { ModA: Mod }), base = await appOf(R, t.a), at = `/api/browser/profiles/${t.w.id}`, busy = () => { t.w.m.bs.turns = new Map([[t.w.id, { key: 'x', alone: true, n: 1 }]]); };
