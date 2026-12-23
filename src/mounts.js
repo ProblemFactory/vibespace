@@ -4760,7 +4760,7 @@ class MountManager {
       const r = await LS.openFor(MountManager.AUTH_PORT, { waitMs: MountManager.AUTH_PORT_WAIT_MS, stop: () => gen !== this._driveAuthGen });
       if (gen !== this._driveAuthGen) return false;
       if (!r.open) { this.cancelDriveAuth(); throw MountManager.authPortRefusal(r.who, MountManager.AUTH_PORT); }
-      if (r.moved) console.log(`[mounts] a connection of this hub had the sign-in port ${MountManager.AUTH_PORT} — it was ended (its owner dials again) and the sign-in starts again`);
+      if (r.moved) console.log(`[mounts] a connection of this hub had the sign-in port ${MountManager.AUTH_PORT} — it was ended and the sign-in starts again`);
       st.buf = ''; begin(); return true;
     };
     begin();

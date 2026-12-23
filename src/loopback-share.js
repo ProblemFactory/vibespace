@@ -1,25 +1,43 @@
 'use strict';
 /**
- * A CONNECTION OF OURS NEVER KEEPS ITS NUMBER FROM A PROGRAM (row B-4893). SHARED: the hub and the device agent.
+ * A CONNECTION OF OURS NEVER KEEPS ITS NUMBER FROM A PROGRAM (row B-4893). SHARED: the hub, the device agent, the attach program.
  *
  * rclone answers a storage sign-in at ONE fixed port of this machine, 53682 (its lib/oauthutil bindPort, a constant: no
  * option names another), and that number lies inside the range Linux hands to outgoing connections (32768 to 60999 as
  * shipped). A connection to a loopback address that was given that number — the hub's own to a browser, to a forward, to an
  * agent's server — made every sign-in fail for as long as it stood: rclone's bind was refused, «address already in use».
  *
- * THE RULE of the system: a bind to an address and port that a CONNECTION already has is allowed when both sockets said
- * they share (SO_REUSEADDR). rclone's listener says so (Go sets it on every listener), and so does every socket node binds
- * to an address before it connects (libuv sets it in uv_tcp_bind) — but a socket that connects without a bind of its own
- * does not. So the cure is one bind: a dial to a loopback address first binds 127.0.0.1 with no port named. The system picks
- * the number as before; whatever it picks, a program may still listen there. That holds after the connection ended too:
- * a connection this side ended keeps its number for a minute (TIME_WAIT), shared or not as it was born.
+ * THE RULE of the system (LINUX's; macOS and Windows: not measured): a bind to an address and port that a CONNECTION already
+ * has is allowed when both sockets said they share (SO_REUSEADDR). rclone's listener says so (Go sets it on every listener),
+ * and so does every socket node binds to an address before it connects (libuv sets it in uv_tcp_bind) — but a socket that
+ * connects without a bind of its own does not. So the cure is one bind: a dial to a loopback address first binds 127.0.0.1
+ * with no port named. Whatever number the system then picks, a program may still listen there. That holds after the connection
+ * ended too: one this side ended keeps its number for a minute (TIME_WAIT), shared or not as it was born.
  *
- * ONE PLACE: every dial of this process passes net.Socket.prototype.connect — net.connect, the http agents, ws, fetch —
- * so the place is wrapped once at the start (server.js, src/agentd/agentd.js) and no door has to remember it.
+ * ONE PLACE: every dial of a process passes net.Socket.prototype.connect — net.connect, the http agents, tls, ws, fetch —
+ * so the place is wrapped once at its start and no door has to remember it.
+ *
+ * WHOSE CONNECTIONS (scripts/test-loopback-dial-census.mjs: every program of ours that can dial is a row, a new one without
+ * its row is red): the hub (server.js) and its one thread that dials, the picture's (a thread has a `net` of its own); the
+ * device agent (src/agentd/agentd.js); the attach program of a conversation on a dialled-in machine (src/agentd/attach-cli.js),
+ * which holds one connection to the hub for as long as the conversation is attached. NOT COVERED, by name: what VibeSpace
+ * starts and is not ours — the mount program, the browsers it drives and their driver (their connections to the hub), ssh, the
+ * agent programs — and our command line tools and chat wrappers, whose asks of the hub end by themselves.
+ *
+ * WHAT A BOUND DIAL COSTS. The number comes from ANOTHER POOL than a plain dial's: a bind that names no port asks for a number
+ * nobody has at that address, in the strict form where two sockets that share still conflict (so no two dials get one number,
+ * a connection in its last minute included; test-signin-port ① holds it with 200 at once), and it looks in the lower half of
+ * the range first, at the parity a plain dial avoids: where a listener that names no port gets its number too. And the number is
+ * taken for EVERY destination, through the minute after the end. THE CEILING: the range's 28232 numbers, standing ones and
+ * those of the last minute together: some 470 new loopback dials a second, sustained. THE SYMPTOM past it: a DIAL refused
+ * at once with EADDRINUSE. No road of the hub comes near. IT RESTS ON one setting being as Linux ships it,
+ * net.ipv4.ip_autobind_reuse = 0: with 1, a range used up may give two dials one number, and the second to the same door fails.
  *
  * A DIAL BY NAME («localhost») is not bound: its address is known only once the name is read, and a bind chosen before
  * would refuse an answer in the other family. It is KEPT IN SIGHT instead (`own`), and a sign-in that meets it takes the
- * number back (`giveBack`: reset, so nothing stays behind) — its owner dials again as after any lost connection.
+ * number back (`giveBack`: reset, so nothing stays behind). What it carried ends there: a door of ours dials again, an answer
+ * from an address a person typed by name (a local model's) is cut. The same for 0.0.0.0 and the mapped form of 127.x: both
+ * reach the loopback from 127.0.0.1, and no door of ours dials so.
  *
  * `openFor` = the sign-in's side: is the number open to a listener now, and if not, who has it (/proc/net/tcp, read as a
  * table: no process is opened). It changes no setting of the system.
@@ -29,18 +47,19 @@ const fs = require('fs');
 
 const MARK = Symbol.for('vibespace.loopback-share');
 const LOOP4 = /^127(?:\.\d{1,3}){3}$/;
+const ALSO4 = /^(?:0\.0\.0\.0|::ffff:(?:127(?:\.\d{1,3}){3}|7f[0-9a-f]{2}:[0-9a-f]{1,4}))$/i;   // the loopback under another address: dialled from 127.0.0.1 too
 const own = new Map();   // number → Set of our by-name connections that have it (live ones only)
 
 const isNumber = (v) => typeof v === 'number' || (typeof v === 'string' && /^\d+$/.test(v));
 
-/** PURE: what a dial's options ask for → 'share' (an address of the loopback, no bind of its own), 'name' (a host name, or
- *  none = localhost), or null (a socket file, another machine's address, a bind the caller chose) */
+/** PURE: what a dial's options ask for → 'share' (an address of the loopback, no bind of its own), 'name' (a host name, none =
+ *  localhost, or the loopback under another address: kept in sight), or null (a socket file, another machine's address, a bind the caller chose) */
 function kindOf(o) {
   if (!o || typeof o !== 'object' || o.path || o.localAddress || o.localPort) return null;
   const host = o.host;
   if (host === undefined || host === null || host === '') return 'name';
   if (LOOP4.test(String(host))) return 'share';
-  return net.isIP(String(host)) ? null : 'name';
+  return net.isIP(String(host)) && !ALSO4.test(String(host)) ? null : 'name';
 }
 
 /** The caller's options are never written on (an http agent names its kept sockets by them): a copy carries the bind */

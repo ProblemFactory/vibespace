@@ -6,16 +6,19 @@
 // count on that one number being free on a machine others use, so every leg here takes the number a connection WAS GIVEN and
 // stands the program's port there (MountManager.AUTH_PORT) — the rule is the same for any number.
 //   ① the rule, measured on this machine's own system: a plain connection keeps its number from a listener, also for a while
-//     after this side ended it; one dialled through src/loopback-share.js never does (CONTROL: the same dials unwrapped)
-//   ② every road of the hub passes the one place: net, a kept http connection, a WebSocket, fetch
+//     after this side ended it; one dialled through src/loopback-share.js never does (CONTROL: the same dials unwrapped).
+//     THE FOUNDATION: 200 such connections standing to ONE door have 200 numbers, and new ones never get an ended one's
+//   ② every road of the hub passes the one place: net, a kept http connection, TLS, a WebSocket, fetch
 //   ③ a dial by name is kept in sight and given back by a reset
 //   ④ the table of connections read as text (PURE)
 //   ⑤ the sign-in's real door (MountManager.startDriveAuth) with a stand-in program that binds as the real one does
-//   ⑥ the place is wrapped at the start of the hub and of the device agent
-// Never a real rclone, never its own port, no setting of the system read or changed.
+//   ⑥ the attach program of a conversation on a dialled-in machine, started as the hub starts it: its standing connection too
+//     (whose starts wrap the place, and where: scripts/test-loopback-dial-census.mjs)
+// Never a real rclone, never its own port (r16059: no gate takes the real number), no setting of the system read or changed.
 import fs from 'node:fs';
 import net from 'node:net';
 import http from 'node:http';
+import tls from 'node:tls';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -65,6 +68,19 @@ console.log('① the rule, on this machine\'s own system');
   if (!bindErr) await new Promise((r) => srv.close(r));
   shared.end(); await closed(shared);
   ok(await opens(S) === null, '…and ended by this side its number is open at once');
+
+  // THE FOUNDATION (round 537's first question): a dial that binds first gets its number before the far end is known. Were one number ever
+  // given to two of them, the second to the same door would be refused
+  const MANY = 200, dials = (n) => Promise.all(Array.from({ length: n }, () => connected(net.connect(EP, '127.0.0.1')).catch((e) => ({ refused: e.code || String(e) }))));
+  const all = await dials(MANY), refusals = all.filter((c) => c.refused).map((c) => c.refused), at = all.filter((c) => !c.refused).map((c) => c.localPort);
+  const open3 = []; for (const i of [0, 99, 199]) open3.push(at[i] ? await opens(at[i]) : 'no connection');
+  ok(refusals.length === 0 && new Set(at).size === MANY && open3.every((v) => v === null), `${MANY} connections standing to ONE door: none refused, ${new Set(at).size} different numbers, a program may listen at any (three tried); said, not judged: ${at.filter((p) => p % 2).length} of them odd, from ${Math.min(...at)} to ${Math.max(...at)}`, { refusals, open3 });
+  const ended = all.slice(0, 60).filter((c) => !c.refused), gone = new Set(ended.map((c) => c.localPort)), kept = new Set(at.filter((p) => !gone.has(p)));
+  for (const c of ended) c.end();
+  await Promise.all(ended.map(closed));
+  const more = await dials(60), again = more.filter((c) => !c.refused).map((c) => c.localPort);
+  ok(again.length === 60 && new Set(again).size === 60 && !again.some((p) => kept.has(p) || (LINUX && gone.has(p))), 'sixty ended by this side and sixty more dialled at once: none refused, none given a number that stands or one in its last minute', { refused: more.filter((c) => c.refused).map((c) => c.refused), met: again.filter((p) => kept.has(p) || gone.has(p)) });
+  for (const c of [...all, ...more]) if (!c.refused) c.resetAndDestroy();
 }
 
 console.log('② every road passes the one place');
@@ -73,6 +89,8 @@ console.log('② every road passes the one place');
   const roads = {
     'net.connect({ host, port })': async () => { const s = await connected(net.connect({ host: '127.0.0.1', port: EP })); return { at: s.localPort, end: () => s.destroy() }; },
     'new net.Socket().connect(port, host)': async () => { const s = new net.Socket(); s.connect(EP, '127.0.0.1'); await connected(s); return { at: s.localPort, end: () => s.destroy() }; },
+    'tls.connect': async () => { let got; const seen = new Promise((r) => { got = r; }), srv = net.createServer((s) => { s.on('error', () => { }); s.on('data', () => { }); got(s.remotePort); }), p = await listenOn(srv); const c = tls.connect({ host: '127.0.0.1', port: p }); c.on('error', () => { }); const at = await seen; return { at, end: async () => { c.destroy(); await new Promise((r) => srv.close(r)); } }; },   // a far end that never answers the handshake: the connection stands
+    ...(LINUX ? { 'another address of the loopback (127.0.0.2)': async () => { const srv = net.createServer((s) => { s.on('error', () => { }); s.on('data', () => { }); }); await new Promise((resolve, reject) => { srv.once('error', reject); srv.listen({ port: 0, host: '127.0.0.2' }, resolve); }); const s = await connected(net.connect({ host: '127.0.0.2', port: srv.address().port })); return { at: s.localPort, end: async () => { s.destroy(); await new Promise((r) => srv.close(r)); } }; } } : {}),
     'http.get (no agent of its own)': () => heldHttp((p) => http.get({ host: '127.0.0.1', port: p, path: '/x' }).on('error', () => { })),
     'fetch': () => heldHttp((p) => { fetch(`http://127.0.0.1:${p}/x`).then((r) => r.text()).catch(() => { }); }),
     'a WebSocket': async () => { const w = new WebSocketServer({ host: '127.0.0.1', port: 0 }); await new Promise((r) => w.once('listening', r)); let at = 0; const got = new Promise((r) => w.once('connection', (_s, q) => { at = q.socket.remotePort; r(); })); const c = new WebSocket(`ws://127.0.0.1:${w.address().port}/`); c.on('error', () => { }); await got; return { at, end: async () => { c.terminate(); await new Promise((r) => w.close(r)); } }; },
@@ -102,8 +120,13 @@ console.log('③ a dial by name is kept in sight, and given back by a reset');
   const during = await opens(N), n = LS.giveBack(N);
   await closed(s);
   ok((!LINUX || during === 'EADDRINUSE') && n === 1 && gateOf(await opens(N) === null) && LS.giveBack(N) === 0, 'the connection by name has the number until it is asked for; then it is reset, the number is open at once and nothing is kept of it', { during, n });
+  if (LINUX) {   // the loopback under another address is dialled from 127.0.0.1 too: kept in sight as a name is
+    const out = {};
+    for (const host of ['0.0.0.0', '::ffff:127.0.0.1']) { const c = await connected(net.connect(EP, host)), at = c.localPort; c.on('error', () => { }); const held = await opens(at), n = LS.giveBack(at); await closed(c); out[host] = [held, n, await opens(at)]; }
+    ok(Object.values(out).every(([held, n, after]) => held === 'EADDRINUSE' && n === 1 && after === null), 'a dial to 0.0.0.0 and one to the mapped form of 127.0.0.1 are kept in sight too, and given back', out);
+  }
   const K = LS.kindOf;
-  ok(K({ host: '127.0.0.1', port: 1 }) === 'share' && K({ host: '127.0.1.1' }) === 'share' && K({ host: 'localhost' }) === 'name' && K({}) === 'name'
+  ok(K({ host: '127.0.0.1', port: 1 }) === 'share' && K({ host: '127.0.1.1' }) === 'share' && K({ host: 'localhost' }) === 'name' && K({}) === 'name' && K({ host: '0.0.0.0' }) === 'name' && K({ host: '::ffff:127.0.0.1' }) === 'name' && K({ host: '::ffff:7f00:1' }) === 'name' && K({ host: '::ffff:192.0.2.7' }) === null
     && K({ host: '192.0.2.7' }) === null && K({ host: '::1' }) === null && K({ path: '/x.sock' }) === null && K({ host: '127.0.0.1', localPort: 5 }) === null && K({ host: '127.0.0.1', localAddress: '127.0.0.2' }) === null,
   'who is bound, who is watched, who is left alone: an address of the loopback / a name / another machine, a socket file, a bind the caller chose');
 }
@@ -127,7 +150,7 @@ console.log('⑤ the sign-in\'s own door, with a stand-in program that binds as 
 {
   // the stand-in = rclone authorize's shape: it listens at its port (or says rclone's own words and ends), prints the local address,
   // sends a browser on, and prints the token between its marks once a code comes back. Each start is noted in a file
-  const standin = (port, tag) => {
+  const standin = (port, tag, { refusedAlways = false } = {}) => {
     const f = path.join(ROOT, 'rclone-' + tag), log = f + '.starts';
     fs.writeFileSync(f, `#!${process.execPath}
 const http = require('http'), fs = require('fs'), P = ${port};
@@ -136,24 +159,25 @@ const s = http.createServer((q, r) => { const u = new URL(q.url, 'http://x');
   if (u.pathname === '/auth') { r.writeHead(302, { location: 'http://127.0.0.1:' + P + '/consent?state=s' }); return r.end(); }
   r.end('ok'); if (u.searchParams.get('code')) { console.log('--->\\n{"access_token":"stand-in"}\\n<---'); } });
 s.on('error', (e) => { console.error('Fatal error: failed to start auth webserver: listen tcp 127.0.0.1:' + P + ': bind: ' + (e.code === 'EADDRINUSE' ? 'address already in use' : e.code)); process.exit(1); });
-s.listen({ port: P, host: '127.0.0.1', exclusive: true }, () => console.error('NOTICE: go to the following link: http://127.0.0.1:' + P + '/auth?state=standin'));
+${refusedAlways ? "s.emit('error', { code: 'EADDRINUSE' }); //" : ''}s.listen({ port: P, host: '127.0.0.1', exclusive: true }, () => console.error('NOTICE: go to the following link: http://127.0.0.1:' + P + '/auth?state=standin'));
 `); fs.chmodSync(f, 0o755);
     return { bin: f, starts: () => { try { return fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } } };
   };
   /** the stand-in was refused its port at least once in this press (its own words are in the sign-in's buffer) → `then` */
-  const onceRefused = (mm, then) => { const t = setInterval(() => { const st = mm._driveAuth; if (st && /address already in use/.test(st.buf)) { clearInterval(t); then(); } }, 5); t.unref(); };
+  const onceRefused = (mm, S, then, n = 1) => { const t = setInterval(() => { const st = mm._driveAuth; if (st && S.starts() >= n && /address already in use/.test(st.buf)) { clearInterval(t); then(mm); } }, 5); t.unref(); };
   /** one press at the real door, the program's port at `port` → what the person gets */
-  const press = async (Cls, port, tag, { waitMs = 500, urlWaitMs = 6000, during = null } = {}) => {
+  const press = async (Cls, port, tag, { waitMs = 500, urlWaitMs = 6000, during = null, afterStarts = 1, refusedAlways = false, then = null } = {}) => {
     const keep = { p: Cls.AUTH_PORT, w: Cls.AUTH_PORT_WAIT_MS, u: Cls.AUTH_URL_WAIT_MS };
     Cls.AUTH_PORT = port; Cls.AUTH_PORT_WAIT_MS = waitMs; Cls.AUTH_URL_WAIT_MS = urlWaitMs;
     const dataDir = path.join(ROOT, 'data-' + tag); fs.mkdirSync(dataDir, { recursive: true });
-    const mm = new Cls({ dataDir }), S = standin(port, tag);
+    const mm = new Cls({ dataDir }), S = standin(port, tag, { refusedAlways });
     mm.rcloneBin = () => S.bin; mm._killOrphanAuthorize = async () => [];
     let r = null, err = null, back = null;
     try {
-      const p = mm.startDriveAuth({ backend: 'drive' }); if (during) onceRefused(mm, during);
+      const p = mm.startDriveAuth({ backend: 'drive' }); if (during) onceRefused(mm, S, during, afterStarts);
       try { r = await p; } catch (e) { err = e; }
       if (r && r.url) back = await mm.forwardDriveCallback(`http://127.0.0.1:${port}/?state=s&code=c`).catch((e) => ({ error: e.message }));
+      if (then) await then(mm);
       const st = mm._driveAuth, child = st && st.child;
       mm.cancelDriveAuth();
       if (child && child.exitCode === null && child.signalCode === null) await new Promise((res) => { const t = setTimeout(res, 4000); child.once('close', () => { clearTimeout(t); res(); }); });
@@ -181,6 +205,16 @@ s.listen({ port: P, host: '127.0.0.1', exclusive: true }, () => console.error('N
   ok(!!named.url && !!named.token && named.starts === (LINUX ? 2 : 1) && gateOf(!LINUX || byName.destroyed), 'a connection of the hub dialled BY NAME on the number: it is given back and the sign-in starts again by itself — one press', said(named));
   byName.destroy();
 
+  // THE BOUND: a number open to every look and refused to the program each time (it can be taken again between the two) — three starts again, then its own words
+  const holds = await connected(net.connect(EP, '127.0.0.1'));   // open to a listener, and given to nobody else while it stands
+  const never = await press(MountManager, holds.localPort, 'never', { refusedAlways: true, afterStarts: 1 + MountManager.AUTH_AGAIN_MAX, during: () => { MountManager.AUTH_URL_WAIT_MS = 0; } });
+  ok(!never.url && !never.code && never.starts === 4 && /did not produce an auth URL: [\s\S]*address already in use/.test(String(never.error)), 'refused its port each time, with nobody there at any look: started again three times and no more, then the program\'s own words', said(never));
+  holds.destroy();
+  // NO TABLE (macOS has none): the look says only that the number is in use, and so does the sentence
+  const mute = net.createServer(), MUTE = await listenOn(mute), blind = await LS.openFor(MUTE, { waitMs: 0, tables: async () => null }); await new Promise((r) => mute.close(r));
+  const guess = MountManager.authPortRefusal(blind.who, MUTE);
+  ok(blind.open === false && blind.who === null && guess.code === 'sign_in_port_taken' && gateOf(/that number is in use there/.test(guess.message)), 'a system with no table of connections: the refusal says the number is in use, never by whom', { blind, code: guess.code });
+
   // ANOTHER PROGRAM: a child of its own that dials as any program does and does what it is told
   const other = async (how) => {
     const f = path.join(ROOT, 'other.mjs');
@@ -198,8 +232,16 @@ else { const c = net.connect(Number(process.argv[3]), '127.0.0.1', () => console
     const x = await other('dial');
     const stays = await press(MountManager, x.port, 'other-stays');
     x.say('alive'); for (let i = 0; !/echo alive/.test(x.heard()) && i < 200; i++) await nap(10);
-    ok(!stays.url && stays.code === 'sign_in_port_connection' && stays.params.peer === `127.0.0.1:${EP}` && stays.params.port === x.port && stays.starts === 1 && !stays.left && gateOf(/connection of another program there \(to 127\.0\.0\.1:\d+\)/.test(stays.words)) && gateOf(/echo alive/.test(x.heard())),
+    ok(!stays.url && stays.code === 'sign_in_port_connection' && stays.params.peer === `127.0.0.1:${EP}` && stays.params.port === x.port && stays.starts === 1 && !stays.left && gateOf(/connection of another process there \(to 127\.0\.0\.1:\d+\)/.test(stays.words)) && gateOf(/echo alive/.test(x.heard())),
       'ANOTHER program\'s connection on the number: said as what it is, with its far end — never «another sign-in»; nothing of the sign-in is left and that connection is not touched', said(stays));
+    const off = await press(MountManager, x.port, 'cancelled', { waitMs: 60000, during: (mm) => mm.cancelDriveAuth() });
+    ok(!off.url && !off.code && /cancelled or started again/.test(String(off.error)) && off.starts === 1 && !off.left, 'a Cancel while the press waits for the number: that press is answered at once, and nothing is started after it', said(off));
+    const y = await other('dial'); let second = null, two = null;
+    const first = await press(MountManager, y.port, 'pressed-twice', { waitMs: 60000,
+      during: (mm) => { second = mm.startDriveAuth({ backend: 'drive' }).then((r) => ({ url: r.url, error: r.error }), (e) => ({ code: e.code })); },
+      then: async () => { y.say('reset'); two = await second; } });   // the first is answered while that connection still stands; the second then gets its address
+    ok(!first.url && !first.code && /cancelled or started again/.test(String(first.error)) && !!two && !!two.url && first.starts <= 3, 'a second press while the first waits: the first is answered at once and starts nothing more, the second goes on to its address', { first: said(first), two });
+    await y.end();
     const goes = await press(MountManager, x.port, 'other-goes', { waitMs: 60000, during: () => x.say('reset') });
     ok(!!goes.url && goes.starts === 2 && !!goes.token, '…and when it ends while the press waits, the sign-in goes on by itself', said(goes));
     await x.end();
@@ -221,11 +263,29 @@ else { const c = net.connect(Number(process.argv[3]), '127.0.0.1', () => console
   ok(verdictOf(dlg.includes(`'http://127.0.0.1:${MountManager.AUTH_PORT}/?state=…&code=…'`)), 'the door\'s port is the one the dialog shows a person');
 }
 
-console.log('⑥ wrapped at the start of the hub and of the device agent');
+console.log('⑥ the attach program of a conversation on a dialled-in machine: its two connections to the hub');
 {
-  const at = (f) => { const t = fs.readFileSync(path.join(REPO, f), 'utf8'); return { n: t.split("loopback-share.js').install()").length - 1, before: t.indexOf("loopback-share.js').install()") }; };
-  const hub = at('server.js'), agent = at('src/agentd/agentd.js'), hubText = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
-  ok(hub.n === 1 && agent.n === 1 && verdictOf(hub.before < hubText.indexOf("require('./src/telemetry')")), 'one install each, before the hub loads what dials', { hub, agent });
+  // the real program as the hub's chat wrapper starts it (`--config <file> --offset n`), towards two stand-ins: the hub's door that hands
+  // the link's word, and the door of the dialled-in device, which says nothing — so the connection stands, as it does for a whole conversation
+  const attach = async (script, tag) => {
+    const seen = {}; let stood; const standing = new Promise((r) => { stood = r; }), far = [];
+    const door = net.createServer((s) => { far.push(s); s.on('error', () => { }); s.on('data', () => { }); opens(s.remotePort).then((v) => { seen.bridge = v; stood(); }); });
+    const hub = http.createServer((q, r) => { opens(q.socket.remotePort).then((v) => { seen.ask = v; seen.path = q.url; r.end(JSON.stringify({ token: 'stand-in' })); }); });
+    const cfg = path.join(ROOT, `attach-${tag}.json`);
+    fs.writeFileSync(cfg, JSON.stringify({ sid: 'stand-in', tcp: { port: await listenOn(door) }, hub: { port: await listenOn(hub) } }));
+    const child = spawn(process.execPath, [script, '--config', cfg, '--offset', '0'], { env: { PATH: process.env.PATH, VIBESPACE_SESSION_TOKEN: 'stand-in' }, stdio: ['pipe', 'ignore', 'pipe'] });
+    let said = ''; child.stderr.on('data', (d) => { said += d; });
+    const gone = new Promise((r) => child.once('close', r));
+    await Promise.race([standing, gone]);
+    child.kill('SIGKILL'); await gone;
+    for (const s of far) s.destroy();
+    hub.closeAllConnections(); await Promise.all([door, hub].map((s) => new Promise((r) => s.close(r))));
+    return { ...seen, ...(said ? { said: said.slice(0, 300) } : {}) };
+  };
+  const AT = 'src/agentd/attach-cli.js', real = await attach(path.join(REPO, AT), 'real');
+  ok(real.path === '/api/agent/vault/link-token' && real.ask === null && real.bridge === null, 'the real program: a listener opens at the number of its ask and at the number of the connection that stands as long as the conversation', real);
+  const bare = await attach(M.write(AT, anchored(fs.readFileSync(path.join(REPO, AT), 'utf8'), "require('../loopback-share.js').install();", '', 'attach-unwrapped'), 'attach-unwrapped'), 'bare');
+  if (LINUX) ok(bare.ask === 'EADDRINUSE' && bare.bridge === 'EADDRINUSE', 'CONTROL: the same program without its line keeps both numbers from a listener', bare);
 }
 
 LS.uninstall();

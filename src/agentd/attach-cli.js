@@ -22,6 +22,7 @@
 
 const fs = require('fs');
 const { spawn } = require('child_process');
+require('../loopback-share.js').install();   // B-4893: a program of its own on the hub's machine, and its connection to the hub's door of a dialled-in device stands as long as the conversation is attached: the number it is given stays open to a program that must listen there (rclone's fixed sign-in port)
 const { Mux, PROTO_VERSION } = require('./mux.js');
 const AR = require('./attach-roads.js'); // B-beaf: both roads under the link's credit (the device credited for what stdout took; stdin paused on a held link)
 

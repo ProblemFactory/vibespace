@@ -7,6 +7,7 @@
 // goes to the hub by message (the watches live there).
 const { isMainThread, parentPort } = require('worker_threads');
 if (isMainThread) throw new Error('src/server/browser-picture-take-worker.js runs as a worker only (src/server/browser-picture-take.js starts it)');
+require('../loopback-share.js').install();   // B-4893: a thread has a `net` of its own — the hub's wrap does not reach here, and this one dials the browser's door
 const { answerMemory } = require('../worker-memory.js');
 const T = require('./browser-picture-take.js');
 parentPort.on('message', (msg) => {
