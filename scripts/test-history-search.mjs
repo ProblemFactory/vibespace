@@ -260,6 +260,18 @@ const gotC = await ask(CX, CF.fp, 'claude', 'lantern'), gotX = await ask(CX, XF.
     { full: fullIds });
 }
 
+// 主开发 r16095: A CALL's RESULT BETWEEN TWO PARTS OF ONE MESSAGE (the CLI runs the call while the message is still being written): the later part's hit names that part
+{
+  const M = maker();
+  M.person('look for the beacon'); M.said('msg_e5c0000011', think('it may be by the harbour')); M.said('msg_e5c0000011', call('toolu_e5c0000011', 'ls harbour')); M.result('toolu_e5c0000011', 'nets and rope');
+  M.said('msg_e5c0000011', text('the beacon stands on the mole')); M.said('msg_e5c0000011', call('toolu_e5c0000012', 'ls mole')); M.result('toolu_e5c0000012', 'one beacon');
+  M.said('msg_e5c0000011', text('so the beacon is found')); M.person('thanks');
+  const MF = written('c-mid.jsonl', M.recs); QUERIES.push('beacon');
+  const want = windowOf(recordsOf(MF.L), 'claude', 'beacon').reverse(), got = await ask(CX, MF.fp, 'claude', 'beacon');
+  ok(want.length === 4 && want.some((id) => id.endsWith(':m:msg_e5c0000011.1')) && want.some((id) => id.endsWith(':m:msg_e5c0000011.2')) && J(idsOf(got)) === J(want) && got.notSearched.length === 0,
+    'a hit in a part behind a call\'s result names that part, never the message\'s first', { want, got: idsOf(got) });
+}
+
 console.log('§② ESCAPED WORDS: a quote and a backslash in a tool\'s output and inside a tool\'s input, found on both roads');
 SECT.push(['②', Date.now()]);
 const E = maker();
