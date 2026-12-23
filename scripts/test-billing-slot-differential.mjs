@@ -99,7 +99,7 @@ const SCENES = [
   { key: 'H5', what: 'a Claude conversation moved twice, A → B → A', make: async (W) => { const w = W(); const sid = 'sess-diff-h5'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'auto-switch' }); return { w, s: conv(w, sid) }; }, W: (AMC) => world({ AMC }) },
   { key: 'H6', what: 'a Claude conversation left UNPLACED: its link gone, then the removal\'s one writer (the mark and the ledger\'s unplaced row), the state a member removal leaves when no member of its provider can take it', make: async (W) => {
     const w = W(); const sid = 'sess-diff-h6'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
-    fs.unlinkSync(w.am.sessionPoolLinkPath(w.P, sid)); const rec = w.am._state.accounts.find((x) => x.id === w.P); w.am._unplace(rec, sid, w.id.A, null); w.am._save();
+    w.am._takeLink(w.P, sid, w.am.sessionPoolLinkPath(w.P, sid)); const rec = w.am._state.accounts.find((x) => x.id === w.P); w.am._unplace(rec, sid, w.id.A, null); w.am._save();
     return { w, s: conv(w, sid) }; }, W: (AMC) => world({ AMC }) },
   { key: 'H7', what: 'a Codex pool (no per-conversation link): the process stamped on A at its spawn and its held row written by the one writer (as ws-create does), then the default moved A → B', make: async (W) => { const w = W(); const sid = 'sess-diff-h7'; const s = conv(w, sid, { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' }); w.am.noteHeldStart(w.P, sid, w.id.A); await tick(); w.am.setPoolTarget(w.P, w.id.B); return { w, s }; }, W: (AMC) => world({ backend: 'codex', AMC }) },
   { key: 'H8', what: 'a Codex pool, a process with no stamp started while A was the default, then the default moved A → B (the ledger names its start; the engine\'s memo writes its held row at the first answer)', make: async (W) => { const w = W(); const sid = 'sess-diff-h8'; const s = conv(w, sid); await tick(); w.am.setPoolTarget(w.P, w.id.B); return { w, s }; }, W: (AMC) => world({ backend: 'codex', AMC }) },
@@ -368,7 +368,7 @@ ck('(A) the removal\'s two unplacing places call the one writer (its own text)',
 const unplacedWorld = async ({ AMC = AccountManager, E = engX, row = true } = {}) => {
   const w = world({ AMC })(E), sid = 'sess-a-' + (++worlds);
   w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
-  fs.unlinkSync(w.am.sessionPoolLinkPath(w.P, sid)); const rec = w.am._state.accounts.find((x) => x.id === w.P);
+  w.am._takeLink(w.P, sid, w.am.sessionPoolLinkPath(w.P, sid)); const rec = w.am._state.accounts.find((x) => x.id === w.P);
   if (row) w.am._unplace(rec, sid, w.id.A, null); else w.am._markUnplaced(rec, sid, w.id.A, null);   // row false: an OLD record (an unplacing before this unit: the mark, no row)
   w.am._save(); await tick();
   return { w, s: conv(w, sid), sid };
@@ -494,7 +494,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
   const run = async (E) => { const w = world({ backend: 'codex' })(E), sid = 'sess-a-held-' + (++worlds);
     const s = conv(w, sid, { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' }); w.am.noteHeldStart(w.P, sid, w.id.A); await tick();
     w.am.setPoolTarget(w.P, w.id.B); w.am.updatePool(w.P, { members: [w.id.B] }); await tick();   // A left the pool's list (its account stays); the default is B
-    const rec = w.am._state.accounts.find((x) => x.id === w.P); try { fs.unlinkSync(w.am._poolLinkDir(rec)); } catch { } w.am._unplace(rec, null, w.id.B, null); w.am._save(); await tick();   // then the default left unplaced
+    const rec = w.am._state.accounts.find((x) => x.id === w.P); w.am._takeLink(w.P, null, w.am._poolLinkDir(rec)); w.am._unplace(rec, null, w.id.B, null); w.am._save(); await tick();   // then the default left unplaced
     const v = w.eng.spendGuard.authorize({ reason: 'auto-resume', session: s, hold: false }) || {};
     return { why: v.why || (v.ok ? 'ok' : '?'), on: w.name((v.identity || {}).key) }; };
   const now = await run(engX);
@@ -508,7 +508,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
     const R7 = Math.floor(Date.now() / 1000) + 3 * 86400, ev = { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.3, resets_at: R7 } };
     try { w.eng.recordRateLimitEvent(s, ev); await tick(); w.eng.recordRateLimitEvent(s, ev); await tick();   // one unplacing, two readings: said once
       w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'session-link' }); await tick();   // placed — and nothing asked
-      fs.unlinkSync(w.am.sessionPoolLinkPath(w.P, sid)); const rec = w.am._state.accounts.find((x) => x.id === w.P); w.am._unplace(rec, sid, w.id.B, null); w.am._save(); await tick();
+      w.am._takeLink(w.P, sid, w.am.sessionPoolLinkPath(w.P, sid)); const rec = w.am._state.accounts.find((x) => x.id === w.P); w.am._unplace(rec, sid, w.id.B, null); w.am._save(); await tick();
       w.eng.recordRateLimitEvent(s, ev); await tick(); } finally { console.log = ol; }
     return lines.filter((l) => /a reading arrived for a conversation with no member/.test(l)).length; };
   const n = await run(engX);
@@ -548,10 +548,10 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
   const bnR = await banner(engNoDrop);
   ck(`(A) RED (r6490 (f)): the banner without its drop is not said (${bnR.said} lines${bnR.filed ? ', and filed' : ''})`, bnR.said === 0 || bnR.filed, bnR);
   const run = async (AMC) => { const w2 = world({ AMC })(engX), sidF = 'sess-a-follow-' + (++worlds); const sF = conv(w2, sidF); await tick();
-    const rec = w2.am._state.accounts.find((x) => x.id === w2.P); try { fs.unlinkSync(w2.am._poolLinkDir(rec)); } catch { } w2.am._unplace(rec, null, w2.id.A, null); w2.am._save(); await tick();
+    const rec = w2.am._state.accounts.find((x) => x.id === w2.P); w2.am._takeLink(w2.P, null, w2.am._poolLinkDir(rec)); w2.am._unplace(rec, null, w2.id.A, null); w2.am._save(); await tick();
     const one = w2.am.slotTransitions.slotAt(sidF, Date.now(), { poolId: w2.P }) || {};
     const cx2 = world({ backend: 'codex', AMC })(engX), recC = cx2.am._state.accounts.find((x) => x.id === cx2.P);
-    try { fs.unlinkSync(cx2.am._poolLinkDir(recC)); } catch { } cx2.am._unplace(recC, null, cx2.id.A, null); cx2.am._save(); await tick();
+    cx2.am._takeLink(cx2.P, null, cx2.am._poolLinkDir(recC)); cx2.am._unplace(recC, null, cx2.id.A, null); cx2.am._save(); await tick();
     const late = conv(cx2, 'sess-a-late-' + (++worlds), { createdAt: Date.now() + 1 }); await tick();
     const d = cx2.am.poolMemberOfSession(cx2.P, late);
     return { follower: answers(w2, sF), one: one.id ?? null, unplaced: !!one.unplaced, derived: cx2.name(d.id), origin: d.origin }; };
@@ -774,22 +774,23 @@ ck('COST (the cure): the line, found or not found, names what the process really
     ck(`COST r6642 (1): a conversation's failed write in one pool stays kept when its row lands in another pool (${now.kept}), its FIRST failure's time kept (${now.at})`, now.kept && now.at === 1000, now);
     ck(`COST RED: kept by the conversation alone, a row in another pool drops it (${red.kept})`, red.kept === false, red); }
   // r6642 (2): THE CHECK AT A START — a hot pool's move to B (the conversation's own) and a move of the default whose rows did not land; the
-  // hub restarts (its kept failures were in memory); the start's link sweep writes the links' rows, and the writer names B. RED: the
-  // sweep without the check leaves the record on A, and the writer names A where the process bills B
+  // hub restarts (its kept failures were in memory); the first beat over the links (src/server/pool-links-beat.js, B-54e3 U1c) writes the links'
+  // rows, and the writer names B. RED: a beat that compares nothing leaves the record on A, and the writer names A where the process bills B
   { const restart = async (AMC) => { const H1 = SCENES.find((x) => x.key === 'H1'); const w = H1.W(AccountManager)(engX), sid = 'sess-diff-restart';
       w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
       failOnce(w, () => { w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); w.am.setPoolTarget(w.P, w.id.B); }); await tick();
       const am2 = new AMC({ dataDir: w.dataDir }); w.am = am2; await tick();   // the restart: a new manager over the same folder, no kept failure
       const before = am2.slotTransitions.latestAt(sid, { poolId: w.P }) || {};
       am2.sweepSessionPoolLinks(new Set([sid])); await tick();
+      await require(path.join(REPO, 'src/server/pool-links-beat.js')).create({ accounts: am2, door: { readlink: (p) => fs.promises.readlink(p), names: (p) => fs.promises.readdir(p), ends: () => 0 }, held: () => [{ poolId: w.P, sessKey: sid }], log() { }, warn() { }, set: () => null, clear() { } }).beat(); await tick();
       const after = am2.slotTransitions.latestAt(sid, { poolId: w.P }) || {}, dRow = am2.slotTransitions.latestAt(null, { poolId: w.P }) || {};
       const line = lineOf(w, conv(w, sid), false, { UAm: M.load('src/server/usage-attribution.js', uaText, 'attribution-restart-' + (++worlds), { same: true }) });
       return { before: w.name(before.id), after: `${w.name(after.id)} (${after.scope}, ${after.why})`, dflt: `${w.name(dRow.id)} (${dRow.why})`, line: nameC(w, line) }; };
     const now = await quiet(async () => restart(AccountManager));
-    const AMnoCheck = amCopy('    this._linksAgainstRecord();   // B-87fd (3), r6642 (2): the check at a start\n', '', 'the start\'s sweep without the check', 'no-start-check');
+    const AMnoCheck = amCopy('      if (was !== to) rowed = !!st.record({ sessionId: sessKey, poolId, from: was, to, at: Date.now(), why });\n', '', 'the first beat without the check', 'no-start-check');
     const red = await quiet(async () => restart(AMnoCheck));
-    ck(`COST r6642 (2): after a restart the record answered ${now.before}; the start's check wrote the links' rows — its own ${now.after}, the default ${now.dflt} — and the writer names ${now.line}`, now.before === 'A' && now.after === 'B (session, start-check)' && now.dflt === 'B (start-check)' && now.line === 'B', now);
-    ck(`COST RED: the start's sweep without the check leaves the record on ${red.after.split(' ')[0]}, and the writer names ${red.line} where the process bills B`, red.line === 'A', red); }
+    ck(`COST r6642 (2): after a restart the record answered ${now.before}; the check of the first beat wrote the links' rows — its own ${now.after}, the default ${now.dflt} — and the writer names ${now.line}`, now.before === 'A' && now.after === 'B (session, start-check)' && now.dflt === 'B (start-check)' && now.line === 'B', now);
+    ck(`COST RED: a first beat without the check leaves the record on ${red.after.split(' ')[0]}, and the writer names ${red.line} where the process bills B`, red.line === 'A', red); }
   // r6570 2.: A DEFAULT FOLLOWER IN A POOL WHOSE DEFAULT HAS NO ROW (a pool older than the record, never moved): the line names the default
   // member, as the release wrote it — never «no line», which the history reads as the machine's own login. RED: the cure before this follow
   { const follower = async (UAm) => { const w = world({})(engX), sid = 'sess-diff-old-pool'; const st = w.am.slotTransitions;
@@ -1072,7 +1073,7 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
 {
   const POOL_ROWS = [];
   for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'pool') POOL_ROWS.push({ resolver: m[1], file: m[2], fn: m[3], n: Number(m[5]) });
-  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 96, POOL_ROWS.length);   // B-b189: − the held restart's fallback to the pool's default; B-4b27 (主开发 r17021): + the three of who asks a restart again; B-4b27: + the two asks of a restart that was not made, asked again, the two of whether its process is there already, and where its link, or a person's own choice, goes for the line; B-574d (主开发 r16801): + where a restart ahead of a press goes, for the door's words; B-574d: + the two asks of a restart held for the spend ledger, at its landing; + U1c's one (the conversation's strip in a list: poolMemberOfSession from memory); the cure (r9268): 80 − the five reads it replace; B-ca30 unit 2: + the press plan's two asks and the warned mark's oned + its three asks of the one answer; + B-ca30 unit 1's two asks; + B-0444's one ask of the pool's default (accounts.cliHomes: the home a NEW conversation of a pool would run under, never a bill — a DEFAULT row; 主开发 r12020 A2)
+  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 95, POOL_ROWS.length);   // B-b189: − the held restart's fallback to the pool's default; B-4b27 (主开发 r17021): + the three of who asks a restart again; B-4b27: + the two asks of a restart that was not made, asked again, the two of whether its process is there already, and where its link, or a person's own choice, goes for the line; B-574d (主开发 r16801): + where a restart ahead of a press goes, for the door's words; B-574d: + the two asks of a restart held for the spend ledger, at its landing; + U1c's one (the conversation's strip in a list: poolMemberOfSession from memory); less the start's check of the default links (the first beat makes it: src/server/pool-links-beat.js); the cure (r9268): 80 − the five reads it replace; B-ca30 unit 2: + the press plan's two asks and the warned mark's oned + its three asks of the one answer; + B-ca30 unit 1's two asks; + B-0444's one ask of the pool's default (accounts.cliHomes: the home a NEW conversation of a pool would run under, never a bill — a DEFAULT row; 主开发 r12020 A2)
   const accText = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   const CHOOSER_P = {   // the row picks a target (a member to move to, a default to set, a way back): it reads no conversation's payer
     fallbackBackVerdict: 'the way back from a fallback: its verdict on the member to return to', fallbackBackTarget: 'the way back\'s target', fallbackDefaultTarget: 'the fallback\'s target for the default',

@@ -699,7 +699,7 @@ console.log('\n⑩ a writer that changes what a row shows pushes the rows in its
   ck('(b) a sign-in finished through our flow pushes the rows IN ITS OWN STEP — the row signed in, with its address', real.signed, JSON.stringify(real.seen));
   const M10 = mutantCopies('acctpush', REPO);
   const srcA = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
-  const noPush = anchored(anchored(anchored(srcA, "      if (sessionId) this._notifyLinks(); else this._notify();\n", "      if (sessionId) this._notifyLinks();\n", 'the pool default\'s push (_noteSlot)'),
+  const noPush = anchored(anchored(srcA,
     "    this._notify();\n    return { id, current: subId, name: target.name, swept };\n", "    return { id, current: subId, name: target.name, swept };\n", 'the pool default\'s own push (setPoolTarget)'),
     "    this._displaySeed(a);   // B-360d: the person's own sign-in — the row right at once\n    this._notify();\n    const { accessToken: _accessToken, ...publicInfo } = info;\n",
     "    this._displaySeed(a);   // B-360d: the person's own sign-in — the row right at once\n    const { accessToken: _accessToken, ...publicInfo } = info;\n", 'the finish\'s push');

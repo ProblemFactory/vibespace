@@ -10,8 +10,9 @@
 //   §1 ensureSessionPoolLink ⇒ onSessionLinks ONCE, after the synchronous pass (the link already on the new
 //      member when it fires); N re-points in one pass ⇒ ONE notification; a later pass ⇒ its own; a throwing
 //      hook never fails the re-point; no hook ⇒ no throw
-//   §2 noteDeviceRepoint (the daemon's sealed-orders re-point, recorded late): a per-session row ⇒ onSessionLinks,
-//      a default row ⇒ onChange (the list's `current` moved too), a replayed duplicate ⇒ nothing
+//   §2 noteDeviceRepoint (the daemon's sealed-orders re-point, recorded late): its word asks for a read of the link, off the loop, and
+//      the pages are told where that read shows another member (B-54e3 U1c, 主开发 r16656) — a conversation's link ⇒ onSessionLinks, a
+//      default's ⇒ onChange too (the list's `current` moved), a replayed duplicate ⇒ nothing
 //   §3 CONTROL: the pre-fix accounts.js (scripts/mutant-copy.mjs — ensureSessionPoolLink without its notify)
 //      moves the link and says NOTHING: §1's first assertion fails on it
 //   §4 THE WRITER CENSUS over the comment-stripped tree: every re-point of a pool credential link in accounts.js
@@ -76,6 +77,8 @@ const settledOf = async (am, what) => {
 };
 console.log('§1 ensureSessionPoolLink notifies, once per burst');
 const { AccountManager } = require('../src/accounts.js'), REPOINT = require('../src/account-material.js').repointPoolSymlink;
+/** the read a device's word asks for, by the links' own beat over this store (src/server/pool-links-beat.js; its legs are test-pool-links-kept's) */
+const readsLinks = (am) => require('../src/server/pool-links-beat.js').create({ accounts: am, door: { readlink: (p) => fs.promises.readlink(p), names: (p) => fs.promises.readdir(p), ends: () => 0 }, log() { }, warn() { }, set: () => null, clear() { } });
 {
   const { am, A, B, pool, seen } = mk(AccountManager);
   await settledOf(am, '§1');   // r4434: the set-up settled — never one tick
@@ -121,22 +124,22 @@ const { AccountManager } = require('../src/accounts.js'), REPOINT = require('../
 
 console.log('§2 noteDeviceRepoint (the daemon\'s re-point, recorded after the fact)');
 {
-  const { am, A, B, pool, seen } = mk(AccountManager);
+  const { am, A, B, pool, seen } = mk(AccountManager); readsLinks(am);
   am.ensureSessionPoolLink(pool, 'sess-1', A, { why: 'spawn' });
   await settledOf(am, '§2');   // r4434: the set-up settled — never one tick
   seen.links = 0; seen.changes = 0;
   const at = Date.now();
   REPOINT(am.sessionPoolLinkPath(pool, 'sess-1'), am.subDir(B), null);   // the daemon moved the link itself; its word of it follows
   const row = am.noteDeviceRepoint({ link: am.sessionPoolLinkPath(pool, 'sess-1'), poolId: pool, from: am.subDir(A), to: B, at, why: 'sealed-orders' });
-  await tick();
-  ok(gateOf(row) && row.sessionId === 'sess-1' && seen.links === 1 && seen.changes === 0, 'a per-session row ⇒ onSessionLinks (the payload\'s auth.poolTarget moved)', { row, seen });
+  const atWord = seen.links; await am.linkSettled(pool, 'sess-1'); await tick();
+  ok(gateOf(row) && row.sessionId === 'sess-1' && atWord === 0 && seen.links === 1 && seen.changes === 0, 'a per-session row ⇒ onSessionLinks once the link itself was read (the payload\'s auth.poolTarget moved)', { row, atWord, seen });
   const dup = am.noteDeviceRepoint({ link: am.sessionPoolLinkPath(pool, 'sess-1'), poolId: pool, from: am.subDir(A), to: B, at, why: 'sealed-orders' });
-  await tick();
+  await am.linkSettled(pool, 'sess-1'); await tick();
   ok(dup === null && seen.links === 1, 'a replayed duplicate (the daemon re-delivers until acked) records nothing and says nothing', seen);
   REPOINT(path.join(am.dataDir, 'subs', pool), am.subDir(B), null);
   const drow = am.noteDeviceRepoint({ link: path.join(am.dataDir, 'subs', pool), poolId: pool, from: am.subDir(A), to: B, at: at + 1, why: 'sealed-orders' });
-  await tick();
-  ok(gateOf(drow) && drow.sessionId === null && seen.changes === 1, 'a default row ⇒ onChange (the list\'s `current` moved as well as every linkless conversation)', { drow, seen });
+  await am.linkSettled(pool); await settledOf(am, '§2, the default'); await tick();
+  ok(gateOf(drow) && drow.sessionId === null && seen.links === 2 && seen.changes >= 1, 'a default row ⇒ onSessionLinks (every conversation without a link of its own) and onChange (the list\'s `current`, and the sign-in files behind it), once the link itself was read', { drow, seen });
 }
 
 console.log('§3 CONTROL: the pre-fix writer');
@@ -144,7 +147,7 @@ const MUT = mutantCopies('badge-link', REPO);
 {
   const src = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   const NOTIFY = /\n[ \t]*this\._notifyLinks\(\);[^\n]*(\n[ \t]*return link;)/;
-  ok(gateOf(NOTIFY.test(src)) && src.match(/this\._notifyLinks\(\);/g).length === 5, 'the notify is spelled once in ensureSessionPoolLink (+ once in noteDeviceRepoint, + once in noteCkptMeasured — B-437e U1: the files check\'s state rides the session list, + once in _keepLinksRead and once in _seenLink — B-54e3 U1c: the start\'s links, read; a link another hand moved, met by a reader that decides) — the control patches exactly it');
+  ok(gateOf(NOTIFY.test(src)) && src.match(/this\._notifyLinks\(\);/g).length === 4, 'the notify is spelled once in ensureSessionPoolLink (+ once in noteCkptMeasured — B-437e U1: the files check\'s state rides the session list, + once in linksListed and once in _tellShown — B-54e3 U1c: a link a listing no longer holds; a read that shows another member, whoever read it) — the control patches exactly it');
   const { AccountManager: Pre } = MUT.load('src/accounts.js', editAnchor(src, NOTIFY, '$1', "src/accounts.js"), 'pre-fix');
   const { am, B, pool, seen } = mk(Pre);
   await settledOf(am, '§3');   // r4434: the set-up settled — never one tick
@@ -175,7 +178,7 @@ console.log('§4 the writer census');
   });
   ok(sites.length >= 4 && verdictOf(judged.every((s) => s.ok)), `every re-point of a pool link in accounts.js notifies (${judged.map((s) => `${s.method}:${s.line}${s.by !== s.method ? ' via ' + s.by : ''}`).join(', ')})`, judged.filter((s) => !s.ok));
   ok(verdictOf(/this\._noteSlot\(\{ sessionId: sessKey, poolId, from, to: memberId, why \}\);\s*\n\s*this\._notifyLinks\(\);\s*\n\s*return link;/.test(bodyOf('ensureSessionPoolLink'))), 'ensureSessionPoolLink: re-point → slot row → notify → return (the ONE per-session writer)');
-  ok(verdictOf(/if \(sessionId\) this\._notifyLinks\(\); else this\._notify\(\);/.test(bodyOf('noteDeviceRepoint'))), 'noteDeviceRepoint: a per-session row → the links hook, a default row → onChange');
+  ok(verdictOf(/if \(listed\) this\._tellShown\(poolId, sessionId, before\);/.test(bodyOf('noteDeviceRepoint'))) && verdictOf(/this\._notifyLinks\(\);\s*\n\s*if \(sessKey == null\) \{[^\n]*this\._notifyRowsSoon\(\); \}/.test(bodyOf('_tellShown'))) && verdictOf(/this\._tellShown\(poolId, sessKey, before\);/.test(bodyOf('_landLink'))), 'noteDeviceRepoint, and each read of a link that lands: where what a list shows changed → the links hook, a default\'s → the accounts list too');
   ok(gateOf(/setImmediate\(/.test(bodyOf('_notifyLinks'))) && verdictOf(/this\._linksNotifyArmed/.test(bodyOf('_notifyLinks'))), '_notifyLinks coalesces a burst (one armed setImmediate)');
   // no other server file re-points a pool credential link (browser-env re-points BROWSER config links; the
   // daemon's reflex runs on the device and lands here through noteDeviceRepoint)

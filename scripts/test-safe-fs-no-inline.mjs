@@ -16,13 +16,15 @@
 //      runner IS entered (the main thread runs the stall). The gap the main thread lost is MEASURED and printed (a count is
 //      asserted, never a clock).
 //   ② the pool still answers once a worker is back (the refusal is no lasting fault).
+//   ⑨ `readlink` and `names` (B-54e3 U1c, 主开发 r16656): where a link says it leads and what a folder holds, neither following a link —
+//      «not there» and «there, naming a folder that is gone» told apart.
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import { checker } from './lib/check.mjs';
-import { anchored } from './scratch.mjs';
+import { anchored, scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 
 const require = createRequire(import.meta.url);
@@ -311,6 +313,27 @@ console.log('⑧ `idleOnly` (B-d833 H9): a call that must never wait inside a bu
   const Rel = src.split(IDLE).length === 2 ? mutantCopies('safe-fs-idle', REPO).load('src/safe-fs.js', anchored(src, IDLE, '', 'no-idle-option'), 'no-idle-option') : null;
   const red = Rel ? await run(Rel) : null;
   ok(!!red && red.busy.sent === true && red.sentWhileBusy === 1, `RED CONTROL (the pool without the option): the call is SENT into a busy worker and waits there (${red && red.sentWhileBusy} sends)`, red);
+}
+
+console.log('⑨ `readlink` and `names`: a link is read where it stands, and never followed (B-54e3 U1c)');
+{
+  const dir = scratchDir('safe-fs-links'); fs.mkdirSync(path.join(dir, 'made'), { recursive: true });
+  try {
+    for (const [name, to] of [['leads', 'made'], ['orphan', 'never-made']]) fs.symlinkSync(path.join(dir, to), path.join(dir, name));
+    fs.writeFileSync(path.join(dir, 'a-file'), 'x');
+    const run = async (opts = {}) => {
+      const P = new SF.SafeFs({ poolSize: 1, name: 'links-door', timeouts: { default: 15000 }, ...opts }), say = async (op, name, key) => { try { return (await P.call(op, { path: path.join(dir, name) }))[key]; } catch (e) { return e && (e.code || e.name); } };
+      try { return { leads: await say('readlink', 'leads', 'to'), orphan: await say('readlink', 'orphan', 'to'), none: await say('readlink', 'not-here', 'to'), folder: await say('readlink', 'made', 'to'), file: await say('readlink', 'a-file', 'to'), names: [].concat(await say('names', '.', 'names')).filter((n) => n !== '.vs-run.json').sort().join(), gone: await say('names', 'never-made', 'names') }; } finally { P.close(); }
+    };
+    const g = await run();   // (.vs-run.json: the scratch folder's own mark)
+    ok(g.leads === path.join(dir, 'made') && g.orphan === path.join(dir, 'never-made') && g.none === 'ENOENT', 'a link whose folder is gone still says where it leads; a link that is not there is «not there»', g);
+    ok(g.folder === 'EINVAL' && g.file === 'EINVAL', 'a folder or a file where a link is due is neither: EINVAL', g);
+    ok(g.names === 'a-file,leads,made,orphan' && g.gone === 'ENOENT', '`names` holds each entry, the orphan too; a folder that is not there says so', g);
+    const wsrc = fs.readFileSync(path.join(REPO, 'src/safe-fs-worker.js'), 'utf8');
+    const follows = mutantCopies('safe-fs-links', REPO).write('src/safe-fs-worker.js', anchored(wsrc, 'return { result: { to: fs.readlinkSync(p) } };', 'return { result: { to: fs.realpathSync(p) } };', 'a readlink that follows'), 'follows');
+    const r = await run({ workerPath: follows });
+    ok(r.leads === fs.realpathSync(path.join(dir, 'made')) && r.orphan === 'ENOENT' && r.none === 'ENOENT', 'RED CONTROL: a door that follows the link says «not there» of both', r);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 report();

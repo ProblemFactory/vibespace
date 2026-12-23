@@ -59,10 +59,11 @@
  */
 const fs = require('fs');
 const path = require('path');
+const AGE = require('./kept-age.js');
 
 const roots = new Set();
 const flats = new Set();   // the roots whose files no link leads to and none of whose entries is a link (READ AHEAD: what a write there can make old is told by the path)
-let run = null;   // Map «kind\0path» → {val} | {err} — the current synchronous run's answers
+let run = null;   // Map «kind\0path» → {val, at} | {err, at} — the current synchronous run's answers; `at`: when the read that gave it began (begunAt)
 const asked = new Map();   // «kind\0path» → when this process last asked it: what a lane's FIRST round reads ahead (READ AHEAD)
 const ASKED_MOST = 4096;
 let recorder = null;   // the lane whose round is running: its asks are what its next round reads ahead
@@ -97,11 +98,15 @@ function ask(kind, p, fn) {
   noteAsk(k);
   const hit = m.get(k);
   if (hit) { if ('err' in hit) throw hit.err; return hit.val; }
-  let val;
-  try { val = fn(); } catch (err) { m.set(k, { err }); throw err; }
-  m.set(k, { val });
+  const at = AGE.stamp(); let val;
+  try { val = fn(); } catch (err) { m.set(k, { err, at }); throw err; }
+  m.set(k, { val, at });
   return val;
 }
+/** WHEN THE READ BEGAN that gave this run its answer of `p` (a stamp, src/kept-age.js), or null: this run asked nothing of it, or a
+ *  write of this process dropped it since. A round's files are read ahead of it (READ AHEAD, below), so an answer may be up to its bound
+ *  older than the moment it is used — who keeps such an answer beyond the run keeps it with this start (the links' keeper) */
+const begunAt = (kind, p) => { const a = run && typeof p === 'string' && p ? run.get(kind + '\0' + path.resolve(p)) : null; return (a && a.at) || null; };
 
 /** a file's text (utf-8) */
 const readText = (p) => ask('text', p, () => fs.readFileSync(p, 'utf-8'));
@@ -308,8 +313,8 @@ function readAhead(want, waitMs, fsp, land) {
             while (todo.length && !over) {
               const k = todo.shift();
               rd.now.add(k);
-              let a;
-              try { a = { val: await OFF[k.slice(0, k.indexOf('\0'))](keyPath(k), fsp) }; } catch (err) { a = { err }; }
+              const at = AGE.stamp(); let a;
+              try { a = { val: await OFF[k.slice(0, k.indexOf('\0'))](keyPath(k), fsp), at }; } catch (err) { a = { err, at }; }
               rd.now.delete(k);
               if (!rd.torn.delete(k) && !over) rd.got.set(k, a);
             }
@@ -322,6 +327,8 @@ function readAhead(want, waitMs, fsp, land) {
     }).catch((e) => { over = true; clearTimeout(timer); reject(e); });   // what the round threw; the line goes on
   });
 }
+/** is a round's read ahead out now (one at a time for the process)? The beat over the pools' links comes a second later then (src/server/pool-links-beat.js) */
+const readingAhead = () => !!reading;
 /** A LANE of rounds that read ahead (rounds that ask about the same files share one). `ahead(fn)` answers { ran: true, value: fn's
  *  answer } or { ran: false }; what `fn` throws is thrown. `roundWord` is the code's own word for the round in the journal — never a person's word.
  *  `texts` = the round names its files itself: exactly those texts are read ahead, nothing the lane or the process asked before (U1b). */
@@ -348,4 +355,4 @@ function lane(roundWord, { waitMs = ROUND_WAIT_MS, log = (m) => console.warn(m),
   return { ahead, asks: () => [...mine.keys()] };
 }
 
-module.exports = { watch, watched, readText, readlink, entryExists, readdir, facts, stat, signature, forget, dropRun, lane, WRITES, FD_WRITES };
+module.exports = { watch, watched, readText, readlink, entryExists, readdir, facts, stat, signature, begunAt, readingAhead, forget, dropRun, lane, WRITES, FD_WRITES };

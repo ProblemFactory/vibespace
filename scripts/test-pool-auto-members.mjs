@@ -850,7 +850,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
   // helper whose ask is the call itself, swapped in for the count) — so they stay EXACT; the memo's own law is
   // test-pool-pass-reads'.
   const RRm = require(path.resolve('src/run-reads.js'));
-  const RR_OFF = (() => { const src = fs.readFileSync(path.resolve('src/run-reads.js'), 'utf8'); const needle = 'function ask(kind, p, fn) {\n'; if (src.split(needle).length !== 2) throw new Error('the run-reads ask needle moved'); const f = path.join(scr, 'run-reads-off.cjs'); fs.writeFileSync(f, editAnchor(src, needle, needle + '  return fn();\n', "src/run-reads.js")); return require(f); })();
+  const RR_OFF = (() => { const src = fs.readFileSync(path.resolve('src/run-reads.js'), 'utf8'); const needle = 'function ask(kind, p, fn) {\n'; if (src.split(needle).length !== 2) throw new Error('the run-reads ask needle moved'); const f = path.join(scr, 'run-reads-off.cjs'); fs.writeFileSync(f, editAnchor(editAnchor(src, needle, needle + '  return fn();\n', "src/run-reads.js"), "require('./kept-age.js')", `require(${JSON.stringify(path.resolve('src/kept-age.js'))})`, "src/run-reads.js")); return require(f); })();
   const memoOff = (fn) => { const saved = {}; for (const k of ['readText', 'readlink', 'entryExists', 'readdir', 'facts', 'stat', 'signature']) { saved[k] = RRm[k]; RRm[k] = RR_OFF[k]; } try { return fn(); } finally { Object.assign(RRm, saved); } };
   const probe = await world(engMod);
   if (!probe) ck('r2 roster SKIP — pools unsupported on this platform', true);

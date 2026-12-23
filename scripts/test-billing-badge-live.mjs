@@ -38,11 +38,12 @@
 //   SECOND ROAD ALONE — the pre-fix writer with the rows road LEFT as it is: the page hears the move within 12 s by a
 //   frame whose one change is that link (an edit that silences the rows road is red there, by name); and the CONTROL
 //   cuts the rows road for its own window only (the store's own _notifyRowsSoon over the shared one, removed in a
-//   finally) and says so on its line. THE ROAD HAS TWO NAMED CALLERS since B-4373 slice 1b (764408a09, 主开发 r11393
-//   (a); this suite's census, 主开发 r12400): the kept sign-in facts' landing (B-360d), and the home-storage reading's
+//   finally) and says so on its line. THE ROAD HAS THREE NAMED CALLERS (this suite's census, 主开发 r12400): a pool's DEFAULT
+//   link landing with another target than a list shows (B-54e3 U1c; a conversation's own link, the one moved here, is not
+//   told by it), the kept sign-in facts' landing (B-360d), and since B-4373 slice 1b (764408a09) the home-storage reading's
 //   landing when its word changed (the storage word, read OFF the loop whenever a list finds its reading missing or old,
-//   so it CAN land inside the control's window). Both call this._notifyRowsSoon(), the very member the cut replaces, so
-//   both are held BY CONSTRUCTION; and a push already ARMED before the cut (the shared method's 100 ms timer, from either
+//   so it CAN land inside the control's window). Each calls this._notifyRowsSoon(), the very member the cut replaces, so
+//   each is held BY CONSTRUCTION; and a push already ARMED before the cut (the shared method's 100 ms timer, from any
 //   caller) would still be sent — so the cut is refused while one is armed, and the control asks again until none is.
 //   THE THIRD ROAD (主开发 r12634; the void's two reads, r12438 / r12502): the LINKS road has writers other than a link
 //   move, and the fault under test rides none of them. The one read: the hub's own CLI self-measure. Its tick hands the
@@ -134,12 +135,14 @@ const PRE = M.write('src/accounts.js', preSrc, 'pre-fix');
 // THE ROWS ROAD's CALLERS, A NAMED CENSUS (主开发 r12400; it counted exactly one until B-4373 slice 1b added the second ON
 // PURPOSE, the hosted red of 155c7c78c): (1) the landing's handler holds EXACTLY two statements since 0c578dfdc (B-87fd identity
 // unit 4, 主开发 r3680): the landing counter that accounts.landedEpoch() reads, and its call of the rows road — nothing else (a second
-// broadcast beside it would not match); (2) the home-storage reading's landing pushes ONLY when its word changed. Each named caller is
-// present, the calls in the file number exactly the named ones (a THIRD, unnamed caller is red here), and the method's header stays as
-// it was (hosted run 45584145109, 主开发 r4209). Both callers reach the page through the member the control cuts (the head above).
+// broadcast beside it would not match); (2) the home-storage reading's landing pushes ONLY when its word changed; (3) a pool's DEFAULT link landing with
+// another target than a list shows (B-54e3 U1c, `_tellShown`: a link read off the loop is told by its landing). Each named caller is
+// present, the calls in the file number exactly the named ones (a FOURTH, unnamed caller is red here), and the method's header stays as
+// it was (hosted run 45584145109, 主开发 r4209). Each caller reaches the page through the member the control cuts (the head above).
 const ROWS_CALLERS = [
   ['the kept sign-in facts\' landing (B-360d): onLanded → its landing counter + the rows road', /onLanded: \(\) => \{ this\._landedN = \(this\._landedN \|\| 0\) \+ 1; this\._notifyRowsSoon\(\); \}/],
   ['the home-storage reading\'s landing, only when its word changed (B-4373 slice 1b, 764408a09)', /if \(storageVerdictOf\(named, machine\) !== before\) this\._notifyRowsSoon\(\);/],
+  ['a pool\'s default link landing, only when what a list shows of it changed (B-54e3 U1c)', /if \(now\.id === before\.id && now\.own === before\.own\) return;\n    this\._notifyLinks\(\);\n    if \(sessKey == null\) \{[^\n]*this\._notifyRowsSoon\(\); \}/],
 ];
 const rowsCalls = (accSrc.match(/\._notifyRowsSoon\(/g) || []).length;
 check(`the rows road the control cuts has its ${ROWS_CALLERS.length} NAMED callers and no other — ${ROWS_CALLERS.map(([w]) => w).join('; ')} — ${rowsCalls} call(s) of it in src/accounts.js`,

@@ -564,10 +564,14 @@ async function pushSealedOrders(poolId) {
     // confident wrong answer about the exact window (server down) where late
     // attribution has nothing else to go on. accounts.js stays the single
     // writer; the event already carries every field it needs.
+    // B-54e3 U1c (主开发 r16656): the words come late (the hub was down, or not attached), and the link may have moved since. The LAST word of each link is
+    // said once that link was read, with the member it names NOW (its own word where the read did not land); an earlier one says its own.
+    const lastOf = new Map(events.map((ev) => [`${ev.poolId}|${ev.link || ''}`, ev]));
     for (const ev of events) {
-      sayPoolNotice('sealed-orders-' + ev.ts, said(PNK.sealed, { pool: accounts.get(ev.poolId)?.name || ev.poolId, to: accounts.get(ev.to)?.name || ev.to }), { level: 'warn' });   // r8373: its Chinese is now its zh row
+      const say = (to) => sayPoolNotice('sealed-orders-' + ev.ts, said(PNK.sealed, { pool: accounts.get(ev.poolId)?.name || ev.poolId, to: accounts.get(to)?.name || to }), { level: 'warn' });   // r8373: its Chinese is now its zh row
+      const last = lastOf.get(`${ev.poolId}|${ev.link || ''}`) === ev; if (!last) say(ev.to);
       try { console.log('[sealed-orders] device-executed fallback switch:', JSON.stringify(ev)); } catch { }
-      try { accounts.noteDeviceRepoint({ link: ev.link, poolId: ev.poolId, from: ev.from, to: ev.to, at: ev.ts, why: 'sealed-orders' }); } catch { }
+      try { accounts.noteDeviceRepoint({ link: ev.link, poolId: ev.poolId, from: ev.from, to: ev.to, at: ev.ts, why: 'sealed-orders', ...(last ? { onLanded: (now) => say(now || ev.to) } : {}) }); } catch { }
     }
     // THE ACK WAITS FOR THE DISK (主开发 r15162 (c)): the device clears its log at it, and a row is only QUEUED in this turn (B-574d) — a
     // hard kill after an earlier ack lost the move for good. Not written ⇒ no ack: the device keeps its rows and tells them again with the

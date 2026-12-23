@@ -71,6 +71,15 @@ console.log('§1 THE ONE ANSWER: who pays, over every scene — this tree, and t
   thrown.am.poolCurrentFor = () => { throw Object.assign(new Error('a reader that throws'), { code: 'EIO' }); };
   const t = answers(thrown); thrown.am.poolCurrentFor = real;
   ok(t.fire === 'nobody' && !!t.unknown && t.unknown.cause === 'unread', '§1 a reader that throws is «not known» — the closed road, never the pool\'s id', t);
+  // B-54e3 U1c (主开发 r16656): WHAT THE LINKS' KEEPER DOES NOT KNOW, handed down this road (nobody asks it yet; the next cut does). A device said it
+  // moved the conversation's link and the link was not read since: `linkKnown` answers no member, and reading one off it throws
+  const by = async (ask) => { const sc = await scene('own'), am = sc.am, asks = am.poolCurrentFor;
+    am.noteDeviceRepoint({ link: sc.own, poolId: sc.P, from: am.subDir(sc.id.B), to: 'sub-elsewhere-0001', at: Date.now() });
+    const known = am.linkKnown(sc.P, sc.sid).unknown || 'known'; am.poolCurrentFor = (p, key) => ask(am, p, key);
+    const a = answers(sc); am.poolCurrentFor = asks; return { known, ...a }; };
+  const kn = await by((am, p, key) => am.linkKnown(p, key).member), fl = await by((am, p, key) => { const k = am.linkKnown(p, key); return k.unknown ? am.linkKnown(p).member : k.member; });
+  ok(kn.known === 'reading' && kn.fire === 'nobody' && kn.wall === 'nobody' && !!kn.unknown && kn.unknown.cause === 'unread', '§1 what the keeper does not know names nobody down this road, by the same word', kn);
+  ok(fl.known === 'reading' && fl.fire === 'A' && fl.unknown === null, '§1 RED CONTROL: an asker that takes «not known» for «no link of its own» names the default\'s member', fl);
 }
 
 console.log('§2 THE GATE: refused by the one word before an identity is asked; one item a place; nothing counted');

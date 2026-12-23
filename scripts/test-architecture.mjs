@@ -301,6 +301,9 @@ const PURE = new Set(['src/view-list.js' /* E8 cut (ii) unit 11 (主开发 r1630
   // WHOSE IS A LONG-LIVED TOKEN AFTER THE MINT (lane oat-identity-postcheck, B-3102): the post-check's verdict +
   // the owner-confirmed anchor's rules — imports only reading-lag + record-lateness (PURE → PURE)
   'src/oat-identity-model.js',
+  // B-54e3 U1c (主开发 r16656, lane hub-loop-stalls): HOW OLD A KEPT ANSWER IS on two clocks (kept-age: requires nothing; src/run-reads.js stamps a read's start with it, so
+  // the device bundle carries it), and WHAT THE HUB KNOWS OF ITS POOLS' LINKS (pool-links-kept: requires kept-age alone, PURE → PURE)
+  'src/kept-age.js', 'src/pool-links-kept.js',
   // lane door-signin-card: the CLI's login screen is read in ONE place — the OAT mint's
   // reader (imports nothing) and the subscription sign-in's view/parser that reuses it.
   'src/oat-mint-model.js',

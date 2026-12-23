@@ -105,6 +105,7 @@ const OWNERS = Object.freeze([
        but('usage-', 'walker'),
       name('archive-roll'),   // B-360d part 3 U2: the reading archive's roll (a rename to its day's shard)
       name('five-hour-owner'),   // 主开发 r8681: whose five-hour window it is — the readings' PURE law (its memory is its CALLER's: the session, the statusline's slot state); the helpers' list is held at 16
+      name('kept-age|pool-links-(?:kept|beat)'),   // B-54e3 U1c (主开发 r16656, lane hub-loop-stalls): what the hub knows of its account pools' links, how old it is, and the one reader on a clock — money rests on it
       name('side-facts'),   // r6050 (lane hub-loop-stalls): a conversation's side file held in memory for the usage summary's codex rate limits and the stream wall's model (read off the loop)
       name('conversation-(?:move|holders)'),   // r11444 (lane bl-accounts, 2.369.442's hand move): the move between accounts — its judge (its route is money's own account-usage-routes) and the holder record (WHICH ACCOUNT a conversation's files stand under; the removal fence and the pool's reads ask it): the accounts' state, money's
       name('auth-failure-words'),   // r10755 (lane bl-accounts): the CLI's auth-failure words — the pool's own classifier, moved out of account-pool-auto so the device bundle carries it without the pool (PURE)

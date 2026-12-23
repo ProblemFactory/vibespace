@@ -277,7 +277,7 @@ const FS_CALLS = ['readFileSync', 'statSync', 'lstatSync', 'readlinkSync', 'exis
 // the mount (a copy of the helper whose ask is the call itself, swapped in for the measurement); the memo's own law is
 // test-pool-pass-reads'.
 const RR = require(path.join(REPO, 'src/run-reads.js'));
-const RR_OFF = (() => { const src = fs.readFileSync(path.join(REPO, 'src/run-reads.js'), 'utf8'); const needle = 'function ask(kind, p, fn) {\n'; if (src.split(needle).length !== 2) throw new Error('the run-reads ask needle moved'); const f = path.join(scratchDir, 'run-reads-off.cjs'); fs.writeFileSync(f, editAnchor(src, needle, needle + '  return fn();\n', "src/run-reads.js")); return require(f); })();
+const RR_OFF = (() => { const src = fs.readFileSync(path.join(REPO, 'src/run-reads.js'), 'utf8'); const needle = 'function ask(kind, p, fn) {\n'; if (src.split(needle).length !== 2) throw new Error('the run-reads ask needle moved'); const f = path.join(scratchDir, 'run-reads-off.cjs'); fs.writeFileSync(f, editAnchor(editAnchor(src, needle, needle + '  return fn();\n', "src/run-reads.js"), "require('./kept-age.js')", `require(${JSON.stringify(path.join(REPO, 'src/kept-age.js'))})`, "src/run-reads.js")); return require(f); })();
 // §4's ONE instant, taken before any of its worlds is built — and each world is STAMPED from it (mkWorld's `at`): its readings
 // a minute before it and its conversations' times from it, every time (B-403e follow-up 4: before, the readings were stamped
 // from the clock at each build, so their age at T4 was «about a minute» and moved with the build's own time)

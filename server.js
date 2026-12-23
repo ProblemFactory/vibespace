@@ -718,6 +718,9 @@ const accounts = new AccountManager({
   },
   onSessionLinks: () => broadcastActiveSessions(), // lane badge-stale: a per-session pool link moved ⇒ auth.poolTarget in the payload (one frame per burst — accounts.js _notifyLinks)
 });
+// B-54e3 U1c: THE ONE READER OF THE POOLS' LINKS ON A CLOCK (off the loop, a lane of the file door); started once the conversations are registered
+const poolLinksBeat = (({ create, doorOver }) => create({ accounts, door: doorOver(() => app.locals.safeFs), aside: require('./src/run-reads.js').readingAhead,
+  held: () => [...activeSessions].filter(([, s]) => s && s._accountId && !s.host).map(([id, s]) => ({ poolId: s._accountId, sessKey: id })) }))(require('./src/server/pool-links-beat.js'));
 // ── Usage history: a PERMANENT per-request token ledger mined from Claude's
 // JSONL transcripts (terminal + chat), for the Usage window. resolveAccount
 // bakes WHICH account + its billing TYPE into each event so subscription and
@@ -1735,6 +1738,7 @@ probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/serv
   require('./src/server/session-records.js').recordsOf(META_DIR).whole(); // 主开发 r15710: the conversations' records not in memory yet are read ONCE, off the loop, after the restore (a failed listing is asked again by the next asker) — whoever needs a fact of every record asks that index, never the folder
   try { fdGauge.bootLine({ sessions: [...activeSessions.values()].filter((x) => x.socketPath).length }); fdGauge.start(); } catch (e) { console.warn('[fd] gauge failed to start:', e.message); } // lane-dead-bridge: the limit node REALLY runs at + the estimate; refuses nothing
   setTimeout(() => { try { bridgeWatch.bootSweep(); bridgeWatch.start(); } catch (e) { console.warn('[bridge] boot sweep failed:', e.message); } }, 1500); // AFTER the restore's attaches connected: end a dead server's orphaned attach clients, then watch (lane-dead-bridge)
+  poolLinksBeat.start(); // B-54e3 U1c: the pools' links read off the loop, now and every 30 s — the conversations are registered; it waits for no machine's road
   // Plan C boot reconciliation: a per-session pool link whose session did not
   // survive the restart is a billing pointer nobody can see or move — unlink.
   whenRoadsKnown().then((f) => { if (!f.done) return; try { const n = accounts.sweepSessionPoolLinks(new Set(activeSessions.keys()), { open: (k) => !!roadOf(k) }); if (n) console.log(`[pool] swept ${n} orphaned per-session link(s)`); } catch { } });   // r10918: on the roads' fact — a conversation whose road is open is kept; not known: nothing removed (said by the restore)
@@ -1796,6 +1800,7 @@ function shutdown() {
 function shutdownNow() {
   try { hubMemory.stop(); } catch {} try { spendGuard.stop(); } catch {} // r12252: the mark's clean stop, rank 0 — landed by the exit flush below · B-574d: and the spend ledger's own — the exact count, no slots left open (the next start counts what a stop leaves open)
   try { const SW0 = require('./src/store-writer.js').storeWriter(); SW0.beginExit(); SW0.exitFlush({ only: 'rank0' }); } catch {} const tDebt = Date.now(); try { require('./src/server/local-index.js').stop(); } catch {} // lane human-cli: the index says the hub STOPPED (a reader tells a clean stop from a crash) · lane hub-loop-stalls commit 2: the store writer's exit BEGINS here (a store's own flush only marks it dirty; exitFlush writes all, rank 0 first, with no bound of ours — r6: the manager's grace is the only one)
+  try { poolLinksBeat.stop(); } catch {} // no read of the pools' links begins past here
   bridgeWatch.endAttachPtys(); // THE teardown of every attach pty — shared with the crash path (lane-dead-bridge)
   try { mounts.endDirectRuns('hub-exit'); } catch {} // B-1e09: an orderly exit ends every direct rclone run by its handle (its group, at once)
   // SyncStores + layouts persist on a debounce — flush so changes made within

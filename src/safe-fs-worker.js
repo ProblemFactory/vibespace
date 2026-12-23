@@ -853,6 +853,10 @@ const OPS = {
   realpath({ path: p }) {
     return { result: { path: fs.realpathSync(p) } };
   },
+  // B-54e3 U1c: where a link says it leads, and the names of a folder — neither follows a link. `realpath` says «not there» of a link that stands and
+  // names a folder that is gone; `readdirNames` asks every link's target. No link: ENOENT; a real folder or a file where a link is due: EINVAL
+  readlink({ path: p }) { return { result: { to: fs.readlinkSync(p) } }; },
+  names({ path: p }) { return { result: { names: fs.readdirSync(p) } }; },
 
   access({ path: p, w = false }) {
     fs.accessSync(p, w ? fs.constants.W_OK : fs.constants.F_OK);   // B-e0c3 (主开发 r8361 (f)): `w` — may this hub write there (an upload's start)

@@ -1348,58 +1348,59 @@ console.log('㉗ THE LIST OF CONVERSATIONS ASKS NO LINK OF THE DISK — whom a c
   const S = (P, sid, more = {}) => ({ backend: 'claude', mode: 'chat', _webuiId: sid, _accountId: P, createdAt: Date.now(), ...more });
   const AMf = path.join(REPO, 'src/accounts.js'), AM_SRC = fs.readFileSync(AMf, 'utf8'), MAT = require(path.join(REPO, 'src/account-material.js'));
   const OTHER = { id: 'pv-link-other', kind: 'openai-chat', label: 'Other', models: [{ id: 'o-1' }], modelsSource: 'manual' };
+  /** the links' beat over this store, by hand (src/server/pool-links-beat.js; its legs are test-pool-links-kept's): the runtime's own calls off the loop */
+  const beatFor = (am, P, ss = [], { readlink = (p) => fs.promises.readlink(p) } = {}) => require(path.join(REPO, 'src/server/pool-links-beat.js')).create({ accounts: am, door: { readlink, names: (p) => fs.promises.readdir(p), ends: () => 0 }, held: () => ss.map((s) => ({ poolId: P, sessKey: s._webuiId })), log() { }, warn() { }, set: () => null, clear() { } });
   /** every writer of a link in turn → { step: the rows that part } (a step whose rows all agree is no entry) */
-  const writers = async (AMC) => {
+  const writers = async (AMC, { beats = true } = {}) => {
     const v = world({ S: 0, M: 3, mods: { AccountManager: AMC, engMod } }), am = v.am, P = v.P, [A, B, C] = v.ids, out = {}, said = {};
     const ss = ['own', 'moved', 'follows', 'device', 'gone', 'last'].map((k) => S(P, 'sess-' + k));
     const step = async (name, fn) => { await turn(); await quiet(fn); const r = rowsOf(am, P, ss); said[name] = r.map((x) => x.d); const bad = r.filter((x) => !x.same); if (bad.length) out[name] = bad; };
+    beatFor(am, P);   // the read a device's word asks for
     await step('a start', () => { am.ensureSessionPoolLink(P, 'sess-own', A); am.ensureSessionPoolLink(P, 'sess-moved', A); am.ensureSessionPoolLink(P, 'sess-device', A); });
     await step('a switch', () => { am.ensureSessionPoolLink(P, 'sess-moved', B, { why: 'auto-switch' }); });
     await step('the default moves', () => { am.setPoolTarget(P, B); });
     await step('the default and every link', () => { am.setPoolTarget(P, A, { sweepSessionLinks: true, skipSessKeys: new Set(['sess-own']) }); });
-    await step('a device moved a link and says so', () => { const lp = am.sessionPoolLinkPath(P, 'sess-device'); MAT.repointPoolSymlink(lp, am.subDir(C), null); am.noteDeviceRepoint({ link: lp, poolId: P, from: am.subDir(A), to: C, at: Date.now() }); });
-    await step('a device\'s older word comes late', () => { am.noteDeviceRepoint({ link: am.sessionPoolLinkPath(P, 'sess-own'), poolId: P, from: am.subDir(A), to: C, at: Date.now() - 3600e3 }); });
+    await step('a device moved a link and says so', async () => { const lp = am.sessionPoolLinkPath(P, 'sess-device'); MAT.repointPoolSymlink(lp, am.subDir(C), null); am.noteDeviceRepoint({ link: lp, poolId: P, from: am.subDir(A), to: C, at: Date.now() }); await am.linkSettled(P, 'sess-device'); });
+    await step('a device\'s older word comes late', async () => { am.noteDeviceRepoint({ link: am.sessionPoolLinkPath(P, 'sess-own'), poolId: P, from: am.subDir(A), to: C, at: Date.now() - 3600e3 }); await am.linkSettled(P, 'sess-own'); });
     await step('the slot record cannot be written', () => { const st = am.slotTransitions, f = st.file, d = path.join(v.dataDir, 'not-a-file'); fs.mkdirSync(d); st.file = d; try { am.ensureSessionPoolLink(P, 'sess-moved', C, { why: 'auto-switch' }); } finally { st.file = f; } });
     await step('a conversation ends', () => { am.ensureSessionPoolLink(P, 'sess-gone', B); am.dropSessionPoolLink(P, 'sess-gone', fs.unlinkSync); });
     await step('its member is removed and nobody of its provider is left', () => { am.setProviderLookup((x) => (x && x.id === B ? OTHER : null)); am.ensureSessionPoolLink(P, 'sess-last', B); am.remove(B); });
     const mark = JSON.parse(JSON.stringify(am.get(P).unplaced || null));
     await step('it is placed again', () => { am.ensureSessionPoolLink(P, 'sess-last', A, { why: 'pin' }); });
-    // A START: a new store over the same folders. Before its link sweep the record answers; the sweep then keeps the links themselves
+    // A START: a new store over the same folders. Before its first beat the record answers; the beat then reads the links themselves
     await am.persisted();
     // …and before anybody asked whether that conversation is placed again: its mark, taken down by whoever asks, stands in the accounts file
     { const kept = JSON.parse(fs.readFileSync(am._file, 'utf8')); kept.accounts.find((x) => x.id === P).unplaced = mark; fs.writeFileSync(am._file, JSON.stringify(kept)); said.mark = !!(mark && mark.links && mark.links['sess-last']); }
     const lp = am.sessionPoolLinkPath(P, 'sess-own'), am2 = quiet(() => new AMC({ dataDir: v.dataDir }));
     await am2.displaySettled(); await turn();
     // (not asked: the one whose row could not be written, and the one that ENDED: its link went with it and the record keeps its last row, but no list holds it)
-    { const r = rowsOf(am2, P, ss.filter((s) => !['sess-moved', 'sess-gone'].includes(s._webuiId))).filter((x) => !x.same); if (r.length) out['a start, before the sweep'] = r; }
+    { const r = rowsOf(am2, P, ss.filter((s) => !['sess-moved', 'sess-gone'].includes(s._webuiId))).filter((x) => !x.same); if (r.length) out['a start, before the first beat'] = r; }
     MAT.repointPoolSymlink(lp, am2.subDir(C), null);   // a device moved it while the hub was down, and has not said so yet
     quiet(() => am2.slotTransitions.record({ sessionId: 'sess-follows', poolId: P, from: A, to: C, why: 'auto-switch' }));   // …and the record has a row of a link that is gone
     let told = 0; am2._onSessionLinks = () => { told++; };
-    quiet(() => am2.sweepSessionPoolLinks(new Set(ss.map((s) => s._webuiId)))); await turn();
-    { const r = rowsOf(am2, P, ss).filter((x) => !x.same); if (r.length) out['a start, after the sweep'] = r; }
-    // a link that could not be read at the sweep: the record goes on answering for the conversations not read
-    const am3 = quiet(() => new AMC({ dataDir: v.dataDir })), rl = RR.readlink; await am3.displaySettled(); await turn();
-    RR.readlink = (p, ...a) => { if (path.resolve(p) === path.resolve(lp)) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return rl(p, ...a); };
-    try { quiet(() => am3._keepLinksRead()); } finally { RR.readlink = rl; }
+    quiet(() => am2.sweepSessionPoolLinks(new Set(ss.map((s) => s._webuiId)))); if (beats) await beatFor(am2, P, ss).beat(); await turn();
+    { const r = rowsOf(am2, P, ss).filter((x) => !x.same); if (r.length) out['a start, after the first beat'] = r; }
+    // a link that could not be read at the first beat: the record goes on answering for the conversation not read
+    const am3 = quiet(() => new AMC({ dataDir: v.dataDir })); await am3.displaySettled(); await turn();
+    await beatFor(am3, P, ss, { readlink: async (p) => { if (path.resolve(p) === path.resolve(lp)) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return fs.promises.readlink(p); } }).beat();
     said.unread = am3.linkShown(P, 'sess-own'); said.told = told; said.C = C; said.A = A;
     return { out, said };
   };
   const g = await writers(AccountManager);
-  ok(Object.keys(g.out).length === 0, 'after every writer — a start, a switch, the default\'s move with and without the links, a device\'s word and its late one, a record that cannot be written, an end, a removal that leaves nobody, a new placement, a hub\'s start before and after its sweep — a list shows what the links say', g.out);
+  ok(Object.keys(g.out).length === 0, 'after every writer — a start, a switch, the default\'s move with and without the links, a device\'s word and its late one, a record that cannot be written, an end, a removal that leaves nobody, a new placement, a hub\'s start before and after its first beat — a list shows what the links say', g.out);
   ok(new Set(Object.values(g.said).filter(Array.isArray).map((x) => x.join())).size === 7, 'CONTROL: the steps are real — the links\' own answers move from step to step', g.said);
   ok(g.said.mark, 'CONTROL: the start read the mark of the conversation that was placed again');
-  ok(g.said.told === 1 && g.said.unread.own === true && g.said.unread.id === g.said.C, 'the start\'s sweep tells the pages once; a link it could not read is still answered by the record, never as a follower of the default', { told: g.said.told, unread: g.said.unread });
-  const deaf = require(MU.write('src/accounts.js', editAnchor(AM_SRC, '    this._keepLink(poolId, sessionId, to);\n', '', 'src/accounts.js'), 'link-deaf')).AccountManager;
+  ok(g.said.told >= 1 && g.said.unread.own === true && g.said.unread.id === g.said.C, 'the first beat tells the pages what it found changed; a link it could not read is still answered by the record, never as a follower of the default', { told: g.said.told, unread: g.said.unread });
+  const deaf = require(MU.write('src/accounts.js', editAnchor(AM_SRC, '    if (poolId) this._links.wrote(poolId, this._linkName(sessionId), to);\n', '', 'src/accounts.js'), 'link-deaf')).AccountManager;
   const r1 = await writers(deaf);
   ok(!!r1.out['the slot record cannot be written'], 'RED CONTROL: a copy whose writers keep nothing shows the member before, where the record could not be written', Object.keys(r1.out));
-  const markFirst = require(MU.write('src/accounts.js', editAnchor(AM_SRC, "row(sessKey, mark ? Number(mark.at) || 0 : 0);", "mark ? null : row(sessKey);", 'src/accounts.js'), 'link-mark-first')).AccountManager;
+  const markFirst = require(MU.write('src/accounts.js', editAnchor(AM_SRC, "row(sessKey, mark ? Number(mark.at) || 0 : 0) : null;", "(mark ? null : row(sessKey)) : null;", 'src/accounts.js'), 'link-mark-first')).AccountManager;
   const r3 = await writers(markFirst);
-  ok((r3.out['a start, before the sweep'] || []).map((x) => x.sid).join() === 'sess-last', 'RED CONTROL: a copy that believes the mark over the record\'s later row shows a conversation placed again as one nobody holds, until the sweep', r3.out);
-  const noSweep = require(MU.write('src/accounts.js', editAnchor(AM_SRC, '    this._keepLinksRead();   // B-54e3 U1c: what the lists show of the links that remain\n', '', 'src/accounts.js'), 'link-no-sweep')).AccountManager;
-  const r2 = await writers(noSweep);
-  ok(!!r2.out['a start, after the sweep'], 'RED CONTROL: a copy that keeps nothing at the start shows a conversation whose link is gone on the member the record last named', Object.keys(r2.out));
+  ok((r3.out['a start, before the first beat'] || []).map((x) => x.sid).join() === 'sess-last', 'RED CONTROL: a copy that believes the mark over the record\'s later row shows a conversation placed again as one nobody holds, until the first beat', r3.out);
+  const r2 = await writers(AccountManager, { beats: false });
+  ok(!!r2.out['a start, after the first beat'], 'RED CONTROL: a hub that reads no link at the start shows a conversation whose link is gone on the member the record last named', Object.keys(r2.out));
 
-  const SEEN = '    if (was ? was.to === to : !to && this._linksRead && sessKey != null) return;   // as it is shown\n';   // _seenLink's own question
+  const LANDS = /\n    this\._landLink\(poolId, sessKey, err \? [^\n]*RR\.begunAt\('link', at\)\);\n/;   // _readLink's own landing
   // ANOTHER HAND ON THE FOLDER: a link moved, a link taken away and the default moved, with no word to this process. The lists show what was kept until
   // something that decides reads the link itself (the pools' round, a turn's end); from then on they show the link, and the pages are told once
   const byHand = async (AMC) => {
@@ -1414,18 +1415,18 @@ console.log('㉗ THE LIST OF CONVERSATIONS ASKS NO LINK OF THE DISK — whom a c
   };
   const h = await byHand(AccountManager);
   ok(h.before === h.kept && h.parted === 3 && h.after === h.links && h.again.length === 0 && h.told === 1, 'a link moved, one taken away and the default moved by another hand: shown as kept until a decision reads the links, then as they are, the pages told once', h);
-  const never = require(MU.write('src/accounts.js', editAnchor(AM_SRC, SEEN, '    return;\n', 'src/accounts.js'), 'link-never-corrected')).AccountManager;
+  const never = require(MU.write('src/accounts.js', editAnchor(AM_SRC, LANDS, '\n', 'src/accounts.js'), 'link-never-corrected')).AccountManager;
   const hn = await byHand(never);
   ok(hn.after === hn.kept && hn.again.length === 3 && hn.told === 0, 'RED CONTROL: a copy whose decisions correct nothing goes on showing what was kept', hn);
 
   // THE KEEPER'S ROADS (主开发 r16514, r16525), each with a copy that takes it wrong. clock: the hub's clock steps back an hour — a switch made then
-  // and what a decision reads of a link then hold; only a DEVICE's late word is judged by its instant. away: a link taken away while the hub was
-  // down, before the sweep has read them all — found gone, it is shown as gone. default: a pool's own link taken away, or naming no account.
+  // and what a decision reads of a link then hold, and a device's late word replaces neither. away: a link taken away while the hub was
+  // down, before any beat has read it — found gone, it is shown as gone. default: a pool's own link taken away, or naming no account.
   // nobody: a conversation's own link that names no account: nobody is named, and nobody is shown. over: a link the start's sweep took away itself, read by
-  // somebody before it: its conversation follows the default. removed: a removed pool leaves nothing kept. And the start asks each link of the disk
-  // once, for the keeper and for the check against the record. ended: an ended conversation's link is removed OFF the loop (r15881). Shown gone at
-  // the end; a decision that reads it before the removal has landed finds it and shows it again; from the landing on it is shown gone, the pages
-  // told, also where another hand took the file first (absent) — and one whose removal failed, or was refused with a throw, stays as it is
+  // somebody before it: its conversation follows the default. removed: a removed pool leaves nothing kept. once: the start's sweep asks no link of the disk
+  // ended: an ended conversation's link is removed OFF the loop (r15881, r16656). Until that has landed the lists go on showing it, whoever reads it
+  // meanwhile; from the landing on it is shown gone, the pages told, also where another hand took the file first
+  // (absent) — and one whose removal failed, or was refused with a throw, stays as it is
   const roads = async (AMC) => {
     const v = world({ S: 0, M: 3, mods: { AccountManager: AMC, engMod } }), am = v.am, P = v.P, [A, B, C] = v.ids, all = ['sess-clock', 'sess-seen', 'sess-away', 'sess-nobody'], out = {};
     quiet(() => { for (const k of [...all, 'sess-over']) am.ensureSessionPoolLink(P, k, B); am.setPoolTarget(P, A); });
@@ -1441,11 +1442,9 @@ console.log('㉗ THE LIST OF CONVERSATIONS ASKS NO LINK OF THE DISK — whom a c
     const before = see('sess-away'); quiet(() => { am2.poolCurrentFor(P, 'sess-away'); am2.poolCurrentFor(P, 'sess-away'); }); await turn(); await turn();
     out.away = before === [B, true].join() && see('sess-away') === [A, false].join() && told === 1;
     quiet(() => am2.poolCurrentFor(P, 'sess-over')); const over = see('sess-over');   // its conversation has ended: the sweep takes its link
-    // the start's step: the record is asked for every link that remains, and has no row of it (so a row is written between two links)
-    am2.slotTransitions.latestAt = () => null;
-    const start = countRun(v.root, () => am2.sweepSessionPoolLinks(new Set(all))); delete am2.slotTransitions.latestAt; await turn(); await turn();
+    const start = countRun(v.root, () => am2.sweepSessionPoolLinks(new Set(all))); await turn(); await turn();
     const perLink = {}; for (const r of start.rows) if (r.p.includes(`${path.sep}pool-links${path.sep}`) && r.m.get('readlinkSync')) perLink[path.basename(r.p)] = (perLink[path.basename(r.p)] || 0) + r.m.get('readlinkSync');
-    out.once = Object.keys(perLink).sort().join() === 'sess-clock,sess-nobody,sess-seen' && Object.values(perLink).every((n) => n === 1);
+    out.once = Object.keys(perLink).length === 0;
     out.over = !fs.existsSync(am2.sessionPoolLinkPath(P, 'sess-over')) && over === [B, true].join() && see('sess-over') === [A, false].join();
     MAT.repointPoolSymlink(am2.sessionPoolLinkPath(P, 'sess-nobody'), am2.subDir('sub-of-nobody'), null); told = 0;
     const nob = [see('sess-nobody')]; quiet(() => { nob.push(am2.poolCurrentFor(P, 'sess-nobody'), am2.poolCurrentFor(P, 'sess-nobody')); }); await turn(); await turn(); nob.push(see('sess-nobody'));
@@ -1454,7 +1453,7 @@ console.log('㉗ THE LIST OF CONVERSATIONS ASKS NO LINK OF THE DISK — whom a c
     const by = async (fn) => { fn(); seen.push(dflt()); quiet(() => { am2.poolCurrent(P); am2.poolCurrent(P); }); await turn(); await turn(); seen.push(dflt()); };
     await by(() => fs.unlinkSync(lp)); await by(() => MAT.repointPoolSymlink(lp, am2.subDir(B), null)); await by(() => MAT.repointPoolSymlink(lp, am2.subDir('sub-of-nobody'), null));
     out.default = seen.map(String).join() === [A, null, null, B, B, null].map(String).join() && told === 3;
-    const keptOf = () => [...am2._linkNow.keys()].filter((k) => k.startsWith(P + '|')).length, had = keptOf(); quiet(() => am2.remove(P));
+    const keptOf = () => (am2._links.facts(P) || { links: 0 }).links, had = keptOf(); quiet(() => am2.remove(P));
     out.removed = had >= 3 && keptOf() === 0;
     const went = [];
     { const w = world({ S: 0, M: 2, mods: { AccountManager: AMC, engMod } }), [A2, B2] = w.ids, ks = ['sess-ends', 'sess-stays', 'sess-absent', 'sess-throws'], lands = {};
@@ -1462,35 +1461,36 @@ console.log('㉗ THE LIST OF CONVERSATIONS ASKS NO LINK OF THE DISK — whom a c
       let told2 = 0; w.am._onSessionLinks = () => { told2++; };
       const all = () => ks.map((k) => { const x = w.am.linkShown(w.P, k); return [x.id === B2 ? 'B' : x.id === A2 ? 'A' : x.id, x.own].join(); }).join(' ');
       for (const k of ks) w.am.dropSessionPoolLink(w.P, k, (f) => { const p = new Promise((res, rej) => { lands[k] = () => { if (k === 'sess-stays') return res({ removed: false, why: 'EACCES' }); if (k === 'sess-throws') return rej(new Error('made up')); fs.unlinkSync(f); if (k === 'sess-absent') return res({ removed: false, why: 'absent' }); res({ removed: true, why: null }); }; }); p.catch(() => {}); return p; });   // (a copy that hears no landing leaves no rejection here)
-      went.push(all()); quiet(() => ks.forEach((k) => w.am.poolCurrentFor(w.P, k))); await turn(); await turn(); went.push(all()); const toldAt = told2;
-      ks.forEach((k) => lands[k]()); await turn(); await turn(); went.push(all(), told2 - toldAt); }
-    out.ended = went.join('; ') === 'A,false A,false A,false A,false; B,true B,true B,true B,true; A,false B,true A,false B,true; 1';
+      went.push(all(), ks.map((k) => w.am.linkKnown(w.P, k).unknown || 'known').join()); const start = w.am.linkReadBegins(); quiet(() => ks.forEach((k) => w.am.poolCurrentFor(w.P, k))); await turn(); await turn(); went.push(all()); const toldAt = told2;
+      ks.forEach((k) => lands[k]()); await turn(); await turn(); went.push(all());
+      w.am.linkLanded(w.P, 'sess-ends', { to: B2 }, start, { why: 'beat-check' }); went.push(all(), told2 - toldAt); }   // a read that began while the removal was out, and lands behind it
+    out.ended = went.join('; ') === 'B,true B,true B,true B,true; writing,writing,writing,writing; B,true B,true B,true B,true; A,false B,true A,false B,true; A,false B,true A,false B,true; 1';
     return { bad: Object.keys(out).filter((k) => !out[k]).join(), before, over, nob, seen, told, perLink, had, went };
   };
   const rd = await roads(AccountManager);
-  ok(rd.bad === '', 'the hub\'s clock stepped back, a link gone before the sweep, one the sweep took, a conversation\'s own link that names no account, a pool\'s own link gone or naming no account, a pool removed, an ended conversation\'s link removed off the loop: the lists show what the links say, told once each; the start asks each link once', rd);
-  for (const [road, from, to, words] of [
-    ['clock', '    if (at != null && was && was.at > at) return;\n', '    if (was && was.at > (at ?? Date.now())) return;\n', 'judges its own writes by their instant shows the member before while the clock is behind'],
-    ['away', SEEN, '    if (((was && was.to) || null) === to) return;\n', 'compares with what is kept, not with what is shown, goes on showing the member the record last named'],
-    ['once', '    this._linksAgainstRecord();   // B-87fd (3), r6642 (2): the check at a start\n', '    RR.dropRun(); this._linksAgainstRecord();\n', 'reads for the keeper and again for the check asks each link twice'],
-    ['default', "    } catch (e) { if (e && e.code === 'ENOENT') { this._seenLink(id, null, null); return nobodyFor(told, 'absent'); } return nobodyFor(told, 'unread', e); }", '    } catch { return null; }', 'corrects no default that is gone goes on showing its member'],
-    ['nobody', '        this._seenLink(poolId, sessKey, sub);\n        return this.get(sub) ?', '        if (this.get(sub)) this._seenLink(poolId, sessKey, sub);\n        return this.get(sub) ?', 'corrects nothing where a conversation\'s link names no account goes on showing the member before'],
-    ['over', "if (!found.has(k) && !k.endsWith('|')) this._linkNow.delete(k);", "if (!(this._linkNow.get(k) || {}).to && !k.endsWith('|')) this._linkNow.delete(k);", 'drops only what was found gone goes on showing a link the sweep itself took away'],
-    ['removed', "    if (this._acctType(a) === 'pooled') for (const k of [...this._linkNow.keys()]) if (k.startsWith(this._linkKey(id, null))) this._linkNow.delete(k);", '', 'forgets nothing keeps a removed pool\'s links'],
-    ['ended', "    if (asked && typeof asked.then === 'function') asked.then((r) => { if (r && (r.removed || r.why === 'absent')) this._seenLink(poolId, sessKey, null); }).catch(() => {});\n", '', 'says the end once, at the ask, goes on showing a link that is gone'],
-    ['ended', "(r.removed || r.why === 'absent')", 'r.removed', 'hears only its own removal goes on showing a link that another hand took first'],
-  ]) { const r = await roads(require(MU.write('src/accounts.js', editAnchor(AM_SRC, from, to, 'src/accounts.js'), 'link-road-' + road + (to === 'r.removed' ? '-absent' : ''))).AccountManager); ok(r.bad === road, `RED CONTROL (${road}): a copy that ${words}`, r); }
+  ok(rd.bad === '', 'the hub\'s clock stepped back, a link gone before anything read it, one the sweep took, a conversation\'s own link that names no account, a pool\'s own link gone or naming no account, a pool removed, an ended conversation\'s link removed off the loop: the lists show what the links say, told once each; the start\'s sweep asks no link', rd);
+  for (const [road, from, to, words, tag = road] of [
+    ['clock', 'this._links.word(poolId, this._linkName(sessionId), to) ?', '(this._links.wrote(poolId, this._linkName(sessionId), to), false) ?', 'believes a device\'s late word shows a member the link has left'],
+    ['away', 'this._links.shown(poolId, name) === raw) return', '(this._links.shown(poolId, name) || null) === raw) return', 'takes «never told» for «not there» tells nobody that the member it showed is gone'],
+    ['default', 'sub = path.basename(this._readLink(id, null, lp));', 'sub = path.basename(RR.readlink(lp));', 'keeps nothing of a default it read goes on showing its member'],
+    ['nobody,default', '    if (!start || !this._poolOfLinks(poolId)) return false;\n', '    if (!start || !this._poolOfLinks(poolId) || (ans.to && !this.get(ans.to))) return false;\n', 'keeps nothing where a link names no account goes on showing the member before'],
+    ['over', 'if (away) { this._links.wrote(poolId, this._linkName(sessKey), null);', 'if (away) {', 'says nothing of a link it took away goes on showing it'],
+    ['removed', '{ this._links.drop(id); for (', '{ for (', 'forgets nothing keeps a removed pool\'s links'],
+    ['ended', '      const before = this.linkShown(poolId, sessKey); landed(why ? { code: why } : null);\n', '      const before = this.linkShown(poolId, sessKey); if (why) landed({ code: why });\n', 'says nothing at the landing goes on showing a link that is gone'],
+    ['ended', '? this._links.writing(poolId, name) : null;', '? (e) => (e ? this._links.unsure(poolId, name, e.code) : this._links.wrote(poolId, name, null)) : null;', 'says a link is known while its removal is on its way', 'ended-known'],
+    ['ended', "r.removed !== false || r.why === 'absent' ? null", 'r.removed !== false ? null', 'hears only its own removal goes on showing a link that another hand took first', 'ended-absent'],
+  ]) { const r = await roads(require(MU.write('src/accounts.js', editAnchor(AM_SRC, from, to, 'src/accounts.js'), 'link-road-' + tag.replace(/\W/g, '-'))).AccountManager); ok(r.bad === road, `RED CONTROL (${road}): a copy that ${words}`, r); }
 
   // a throw where the landing is told: no rejection of the hub's that nobody holds
   const thrown = async (AMC) => {
     const w = world({ S: 0, M: 2, mods: { AccountManager: AMC, engMod } }), o = { heard: 0, loose: 0 }, loose = () => { o.loose++; };
     quiet(() => { w.am.ensureSessionPoolLink(w.P, 'sess-ends', w.ids[1]); w.am.sweepSessionPoolLinks(new Set(['sess-ends'])); }); await turn(); await turn();
-    w.am._seenLink = () => { o.heard++; throw new Error('made up'); };
+    w.am._tellShown = () => { o.heard++; throw new Error('made up'); };
     process.on('unhandledRejection', loose);
     try { w.am.dropSessionPoolLink(w.P, 'sess-ends', () => Promise.resolve({ removed: true, why: null })); for (let i = 0; i < 4; i++) await turn(); } finally { process.off('unhandledRejection', loose); }
     return o;
   };
-  const th = await thrown(AccountManager), thr = await thrown(require(MU.write('src/accounts.js', editAnchor(AM_SRC, 'this._seenLink(poolId, sessKey, null); }).catch(() => {});', 'this._seenLink(poolId, sessKey, null); }, () => {});', 'src/accounts.js'), 'link-landing-loose')).AccountManager);
+  const th = await thrown(AccountManager), thr = await thrown(require(MU.write('src/accounts.js', editAnchor(AM_SRC, 'asked.then(said, threw).catch(() => {});', 'asked.then(said, threw);', 'src/accounts.js'), 'link-landing-loose')).AccountManager);
   ok(th.heard === 1 && th.loose === 0, 'a throw where the landing of the removal is told is held there', th);
   ok(thr.heard === 1 && thr.loose === 1, 'RED CONTROL: a copy with no catch behind it leaves a rejection nobody holds', thr);
 

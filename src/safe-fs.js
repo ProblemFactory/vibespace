@@ -190,6 +190,9 @@ const LANES = {
   // a read of another conversation (the transcript pool's door names the lane: src/zst-plain.js withDoor); it asks the hung memory, never
   // adds to it: its deadline is a big file's
   unpack: { poolSize: 1, noteHung: false, busy: { message: "another conversation's compressed record is being unpacked — try again in a moment", code: 'unpack_busy' }, deadline: { message: 'the unpacking of the compressed record did not answer in {s} s' } },
+  // B-54e3 U1c (主开发 r16656): THE ACCOUNT POOLS' LINKS — the beat's calls (src/server/pool-links-beat.js), one at a time, never on a thread a
+  // person's file waits for; a path that ended this worker is remembered like any (a link that hangs is not asked again at the next beat)
+  links: { poolSize: 1, busy: { message: "the account pools' links are being read — try again in a moment", code: 'links_busy' } },
 };
 const OP_LANE = { xlsxSheets: 'parse', boundedParsedPage: 'history', codexHistoryMergedPage: 'history' };   // the ops that always run in a lane (a caller may name one: call(op, p, { lane }))
 const gone = () => Object.assign(new Error('the request was closed before its turn'), { status: 499, code: 'request_gone' });
