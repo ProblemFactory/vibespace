@@ -245,12 +245,14 @@ function dialLadder(c) {
               // conversation (the page sends both the same way), starts anew, as a chat's does: the held program that is found is ended
               // first, by its record — unless this hub's own record says it runs on that very account. THE LIMIT: a NEW conversation of a CLI
               // with no lock file of its own is on no record — a codex one meets the sweep, which ends a held program no live window of this
-              // hub holds and resumes the conversation; of a CLI with neither, one this hub still owes an end is ended there
-              let heldSid = null;
+              // hub holds and resumes the conversation; of a CLI with neither, one this hub still owes an end is ended there.
+              // THE WAY BACK (主开发 r16712 / r16717): a press on the card of a program that runs there named its holder (`back`: src/ws-create.js took the
+              // account off it). It attaches or is refused by name; no road below starts, sweeps or ends anything for it
+              const back = data.heldSid || null; let heldSid = null;
               if (data.resume && data.resumeId && !data.fork && dialBridge.holds && /^[\w-]+$/.test(data.resumeId)) {
                 // an end of that program is still out (a Terminate whose window went by itself meanwhile): waited for, and the window that waits says so (row B-ce17)
                 const wait = (o) => { try { ws.send(JSON.stringify({ type: 'create-waiting', reqId: data.reqId, what: 'end', waitsFor: h.name, ...o })); } catch { } };
-                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, account: data.accountId || null, onWait: (ms) => wait(ms ? { ms } : { done: true }) });
+                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, account: data.accountId || null, back, onWait: (ms) => wait(ms ? { ms } : { done: true }) });
                 const no = (m) => ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...m }));
                 if (k && k.refused) { no(k.refused); return; }   // refused by name for good (no shell on that Windows machine): its own words, never «retry in a moment»
                 if (k && k.window) { no({ code: 'resume-already-live', ...k.window, message: 'This conversation is already running in a live session — opening that instead of starting a second copy.' }); return; }
@@ -263,6 +265,11 @@ function dialLadder(c) {
                   return;
                 }
                 if (k.sid) { heldSid = k.sid; console.log(`[dial] the held terminal ${k.sid} runs ${data.resumeId.slice(0, 8)} — attaching, nothing started`); }
+                if (k.sid && back) { session._accountId = k.account; session._billingHow = null; session._authAtSpawn = null; }   // the program's own, as this hub has it on record, or not known: never this start's
+              }
+              if (back && !heldSid) {
+                console.log(`[dial] no program there runs ${String(data.resumeId).slice(0, 8)} any more — the way back is refused, nothing started`);
+                ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...HOLD.heldGone(h.name) })); hosts.invalidateDiscovery(h.id); return;   // its card is drawn anew
               }
               if (!heldSid && hasWriterSweep(backend) && (await sweepBeforeResume()) === null) return;
               // shell terminal: run the DEVICE user's own login shell, not the

@@ -123,7 +123,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null }) {
+  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -236,7 +236,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // conversation's own value (src/resume-continuity.js says why).
     const wireKnob = (v) => (continuesConversation ? (v || undefined) : v);
     const createMsg = {
-      type:'create', backend, hostId: hostId||undefined, keeperSid: keeperSid||undefined, mode: sessionMode, cwd: cwd||undefined, sessionName: name||undefined, model: wireKnob(sessionModel),
+      type:'create', backend, hostId: hostId||undefined, keeperSid: keeperSid||undefined, heldSid: heldSid||undefined, mode: sessionMode, cwd: cwd||undefined, sessionName: name||undefined, model: wireKnob(sessionModel),
       permissionMode: sessionPermission||undefined, effort: wireKnob(sessionEffort), outputStyle: outputStyle||undefined, fileCheckpoints: (!fork && fileCheckpoints === true) || undefined, autoResume, extraArgs: sessionExtraArgs||undefined,   // B-437e U1: the files switch (the CLI reads it at its start; never a fork's: a fork is a new conversation)
       // per-session git worktree (owner ruling 9): the server refuses with a
       // reason when the cwd is not a repo, and only EMITS the flag on a new
@@ -1509,7 +1509,7 @@ export function installSessionLifecycle(App, ctx = {}) {
   },
   /** is session `webuiId` a fork that waits for its first message (it names its source's id until then)? row B-34bd */
   _isWaitingFork(webuiId) { return !!webuiId && (this.sidebar?._allSessions || []).some((s) => s.early?.fork && s.webuiId === webuiId); },
-  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null } = {}) {
+  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null } = {}) {
     const shown = this.wm.activeWindowId; // the window the person is in, before anything here moves the focus (r4 N3)
     this._closeSidebarOnMobile();
     const targetBackendId = backendSessionId || sessionId;
@@ -1625,7 +1625,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // chainless first, and a card resume of a grouped row on a desktop not visited dissolved the group on the hub)
     if (row) dm?.reopenedRow?.(row.id, row.desk);
 
-    const sessionMode = mode || (this.settings.get('session.defaultMode') ?? 'chat');
+    const sessionMode = heldSid ? 'terminal' : mode || (this.settings.get('session.defaultMode') ?? 'chat');   // B-fb3d: the program it goes back into is a terminal's
     // Apply persisted per-session config (gear popover) for any param the caller
     // didn't specify — covers card click, resume-all, chat resume bar, etc.
     const savedCfg = this.sidebar?.getSessionConfig?.({ backend, sessionId, backendSessionId: targetBackendId }) || {};
@@ -1670,6 +1670,8 @@ export function installSessionLifecycle(App, ctx = {}) {
       ...(unpressed ? { quiet: true } : {}), // nobody pressed it: drawn, the person's window keeps the focus (r4 N3)
       backend,
       keeperSid,
+      // THE WAY BACK (B-fb3d, r16717) names no account, whatever is said above: that program keeps its own, and one saved with the conversation would end it
+      ...(heldSid ? { heldSid, accountId: undefined } : {}),
       openAt, // B-c87d r558: a pressed resume's start is its press, never the create's moment
       backendSessionId: backendSessionId || sessionId,
       hostId, // remote session resumes ON its host

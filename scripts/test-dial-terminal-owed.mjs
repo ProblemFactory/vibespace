@@ -14,18 +14,22 @@
 //      again. RED: no look; the live window not answered; the refusal not read; the end forgotten
 //   ⑥ TERMINATE (the real ws kill): the machine first; away ⇒ the chat's words and act, and owed. RED: the window ended first; a window
 //      that ended during the ask left as a row with nothing behind it; a press's second frame that nobody answers
+//   ⑦ THE WAY BACK FROM THE CARD (主开发 r16717): what the machine's snapshot names, the row, the card, the page's real resume, the real create and
+//      ladder, the real look: a press attaches, starts nothing and names no account; gone meanwhile ⇒ refused by name; the palette's Enter starts nothing
+//      beside a running program. RED: that Enter as it was (its sweep ends the program); joined by a number alone; each refusal cut
 // FAST, in-process: every file in this suite's own folder; no child is started, nothing is signalled.
 // Run: node scripts/test-dial-terminal-owed.mjs
 import './scratch.mjs';   // FIRST (§113): the re-home before any of this suite's code
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // a stand-in's process number no process can hold
 import { require, REPO, read, sleep, waitFor, HOLD, DialSessionBridge, M, ROOT, J, TOKEN, OVER, err, machine, knockOn } from './dial-terminal-hold-world.mjs';
 
-const { ok, report } = checker();
+const say = console.log.bind(console), cry = console.error.bind(console), { ok, report } = checker({ log: say, err: cry });   // bound here: ⑦'s worlds quiet the console
 const DH = require(path.join(REPO, 'src/server/dial-holds.js'));
 
 // ── ④ THE WINDOW CLOSED FOR GOOD, AND WHAT IS OWED ───────────────────────────────────────────────────────────────────────────────────
@@ -228,7 +232,7 @@ console.log('④ a held program nobody can reach is ended, or owed on disk');
   const REF = Object.assign(new Error('its list refuses it'), { code: 'hub_act_denied' }), OPREF = Object.assign(new Error('the machine refuses it'), { code: 'op-not-allowed' }), SLOW = Object.assign(new Error('device connect timed out (15000ms)'), { atConnect: true });
   const noSh = rig('again-nosh', { fail: Object.assign(new Error('no shell there'), { code: 'windows_no_shell' }) }); await noSh.X.owe('r-1', 'dev/1', 'x'); await noSh.X.settle('dial-m1');
   const AUTH = Object.assign(new Error('its pairing does not hold'), { code: 'auth_failed', atConnect: true }), r5 = await again('auth', { fail: AUTH });
-  const [r1, r2, r3, r3b, r4, r4R] = [await again('real'), await again('red', { lib: dred('      if (again) later(hostId);\n', '', 'noretry') }), await again('refused', { fail: REF }), await again('op', { fail: OPREF }), await again('away', { away: true }), await again('away-red', { away: true, lib: dred(" && code !== 'vault_locked' && dialledIn(hostId) }", " && code !== 'vault_locked' }", 'anyagain') })];
+  const [r1, r2, r3, r3b, r4, r4R] = [await again('real'), await again('red', { lib: dred('      if (again && !unjudged.get(row.sid)?.still) later(hostId);\n', '', 'noretry') }), await again('refused', { fail: REF }), await again('op', { fail: OPREF }), await again('away', { away: true }), await again('away-red', { away: true, lib: dred(" && code !== 'vault_locked' && dialledIn(hostId) }", " && code !== 'vault_locked' }", 'anyagain') })];
   const slowUp = rig('again-slow', { retryMs: 5, fail: SLOW, answers: { 'r-1': ENDED } }); await slowUp.X.owe('r-1', 'dev/1', 'x'); const twice = await waitFor(() => slowUp.asked.length >= 2, 300); slowUp.st.fail = null; const paidUp = await waitFor(() => slowUp.files().length === 0, 300);
   const J5 = ({ asked: n, files, waiting }) => ({ asked: n, files, waiting });
   ok(r1.asked === 3 && r1.files === 0 && r2.asked === 1 && r2.files === 1 && twice && paidUp, 'A PROGRAM THAT STILL RAN, or a machine that is dialled in and did not answer in time, IS ASKED AGAIN by the clock until it is ended; RED (no later try, a copy): owed until the machine happens to dial in again', { r1: J5(r1), r2: J5(r2), twice, paidUp });
@@ -555,7 +559,7 @@ console.log('④ a held program nobody can reach is ended, or owed on disk');
   const rows = new Map([['chat', { ...own('k0'), mode: 'chat' }], ['old', { ...own('k'), keeperSid: null }], ['shell', own('k1')], ['locky', { ...own('k2'), backend: 'locky' }], ['other', { ...own('k3'), backend: 'other' }], ...onWay('late')]), hf = RF('late'), hr = rig('holdof', { sessions: rows, roads: { openRoads: () => hf } }), was = ['chat', 'old', 'shell', 'locky', 'other', 'late', 'gone'].map((s) => hr.X.holdOf(s)); rows.delete('cw-late'); const stopped = hr.X.holdOf('late'); hf.done = false;
   ok(J(was) === J([null, null, { sid: 'k1', resumable: false }, { sid: 'k2', resumable: true }, { sid: 'k3', resumable: 'ask' }, 'coming', undefined]) && was[6] === undefined && stopped === undefined && hr.X.holdOf('gone') === 'coming', 'WHO CAN FIND IT AGAIN, by the harness\'s own word: a plain shell never, a CLI with its own lock file by it, any other only by what the machine recorded; a chat and a window opened before the update hold nothing; one listed while its files are unread is on its way until a person stops it', { was, stopped });
   // the two lines of the wiring all of this stands on (src/server/mounts-plugins-wiring.js): the bridge asks holdOf, and the holds are made over that bridge
-  const WIR = read('src/server/mounts-plugins-wiring.js'), HOLDOF = "holdOf: (sid) => (dialBridge.holds ? dialBridge.holds.holdOf(sid) : 'coming'),", MADE = "\ndialBridge.holds = require('./dial-holds.js').create({ rootDir, hosts, activeSessions, bridge: dialBridge, openRoads, whenRoadsKnown, onVaultUnlock: (fn) => vault.onUnlock(fn) });";
+  const WIR = read('src/server/mounts-plugins-wiring.js'), HOLDOF = "holdOf: (sid) => (dialBridge.holds ? dialBridge.holds.holdOf(sid) : 'coming'),", MADE = "\ndialBridge.holds = require('./dial-holds.js').create({ rootDir, hosts, activeSessions, bridge: dialBridge, openRoads, whenRoadsKnown, onVaultUnlock: (fn) => vault.onUnlock(fn), userTodos });";
   const wired = (s) => { const from = s.indexOf('\nconst dialBridge = new DialSessionBridge({'), asks = s.indexOf(HOLDOF, from), closed = s.indexOf('\n});', from); return from > 0 && asks > from && closed > asks && s.indexOf(MADE, closed) > closed; };
   ok(wired(WIR) && !wired(anchored(WIR, HOLDOF, '', 'the bridge asks nobody')) && !wired(anchored(WIR, MADE, '', 'no holds made')), 'THE WIRING: the hub\'s own bridge is made with holdOf, and its holds are made over that bridge, the machines, the live list, the roads and the vault\'s unlock; RED (either line gone from a copy of the text): seen');
   const g = rig('gone', { answers: { 's-1': ENDED, 'a-1': 'VS-HOLD-STOP KEPT' } });
@@ -635,6 +639,42 @@ console.log('④ a held program nobody can reach is ended, or owed on disk');
     hidden: await look('red-hidden', ['LIVE k-1 71'], { ...SHUT, lib: dred('if (due.unread && found.length)', 'if (false)', 'owednotseen') }), recShut: await look('red-rec-shut', ['LIVE sess-k-1 71'], { ...NOREC, lib: NODIM }), recNoid: await look('red-rec-noid', ['NOID sess-k-2 72'], { setup: NOREC.setup, lib: NODIM }), recTorn: await look('red-rec-torn', ['LIVE k-9 79'], { ...HALFREC, lib: NODIM }), recEmpty: await look('red-rec-empty', ['LIVE sess-k-5 75'], { ...EMPTYREC, lib: dred('else { dark.add(first); torn.push(text); }', 'else torn.push(text);', 'emptynameless') }), bare: await look('red-bare', ['NOID k-3'], { ...SHUT, lib: dred(': { dark: true }; };', ': null; };', 'darkmute') }), recFar: await look('red-rec-far', ['NOID n-far 74'], { setup: NOREC.setup, lib: dred('!over(sid) && kept.mayName(sid)', 'kept.unread', 'anydim') }), nosh: await look('red-nosh', [], { fail: NOSH, lib: dred("return e && e.code === 'windows_no_shell' ? {", 'return false ? {', 'noshellmute') }),
     noid: await look('red-noid', ['NOID n-own', 'NOID n-far'], { lib: dred('...r.noid.filter((sid) => owed.has(sid))]', '...r.noid]', 'anynoid'), owed: 'n-own', answers: { 'n-own': ENDED, 'n-far': ENDED } }) };
   ok(J(R.pick.r) === '{"sid":"k-1"}' && R.rec.asked.length === 1 && R.ran.asked.length === 1 && J(R.back.r) === '{"sid":"l-7"}' && J(R.two.r) === '{"sid":"l-2"}' && J(R.lost.r) === '{}' && R.lost.asked.length === 0 && R.noid.asked.includes(`stop n-far ${ME}`) && J(R.hidden.r) === '{"sid":"k-1"}' && R.recShut.asked.length === 1 && R.recTorn.asked.length === 1 && R.recEmpty.asked.length === 1 && R.bare.r === null && J(R.recNoid.r) === '{}' && J(R.recFar.r) === '{"mayWrite":74}' && R.nosh.r === null, 'RED, each a copy: what is owed not read and that not seen ⇒ a program is met again that may be ended under its new window; a kept record not read, or empty, and that not seen ⇒ a turn ended on the very account that was asked for, and a start beside a program of this hub; that read as «any of them» ⇒ every Resume there refused for a stranger\'s program; the missing shell not named ⇒ no answer, for good; this hub\'s own unread folder not named ⇒ «isn\'t responding» of a machine that answered; the account not read ⇒ the old account\'s program comes back; this hub\'s own record not read, or the window it saw forgotten ⇒ a turn ended for an account that never changed; the start not waited for, or the live window not looked for ⇒ two windows on one program; the unreachable one not ended ⇒ a second program beside it; any unnamed one ended ⇒ another hub\'s conversation killed', R);
+  // THE WAY BACK (主开发 r16717): a press on the card of a program that runs there named its holder. It is met whatever it runs on and whatever end is owed it
+  const BACK = (o = {}) => ({ ask: { back: 'k-1' }, answers: { 'k-1': ENDED }, ...o }), IGNORED = dred('account = null, back = null, waited = false } = {}) {', 'account = null, waited = false } = {}) { const back = null;', 'backnotread');
+  const V = {
+    plain: await look('way-plain', ['LIVE k-1 71'], BACK()), owed: await look('way-owed', ['LIVE k-1 71'], BACK({ owed: 'k-1' })), other: await look('way-other', ['LIVE k-1 71'], BACK({ setup: RAN('a-1'), ask: { back: 'k-1', account: 'a-2' } })), seen: await look('way-seen', ['LIVE k-1 71'], { ...ranOnIt(), ask: { back: 'k-1' } }),
+    moved: await look('way-moved', ['LIVE k-3 73'], BACK()), none: await look('way-none', [], BACK()), noid: await look('way-noid', ['NOID n-own 77'], BACK({ owed: 'n-own', answers: { 'n-own': ENDED } })), lost: await look('way-lost', ['LOST k-1 71'], BACK()), window: await look('way-window', ['LIVE k-1 71'], BACK({ live: ['k-1'] })), mute: await look('way-mute', [], BACK({ torn: true })),
+    red: await look('way-red-owed', ['LIVE k-1 71'], BACK({ owed: 'k-1', lib: IGNORED })), redAcct: await look('way-red-other', ['LIVE k-1 71'], BACK({ setup: RAN('a-1'), ask: { back: 'k-1', account: 'a-2' }, lib: IGNORED })) };
+  ok(eq(V.plain, { sid: 'k-1', account: null }) && eq(V.owed, { sid: 'k-1', account: null }) && V.owed.files === 1 && eq(V.other, { sid: 'k-1', account: 'a-1' }) && eq(V.seen, { sid: 'k-1', account: 'a-1' }) && eq(V.moved, { sid: 'k-3', account: null }), 'THE WAY BACK MEETS THE LIVING PROGRAM: one whose end was owed (its window lets that end go as it opens), one that runs on another account than the conversation has saved, and one that a later window holds under a new name; nothing is ended, and the account said is the one this hub has on record for it, or none', V);
+  ok(eq(V.none, {}) && eq(V.noid, {}) && eq(V.lost, { mayWrite: 71 }) && eq(V.window, WIN) && eq(V.mute, null), '…and where it cannot: none there any more is said as none, with nothing ended on the way; one no client can reach, one a window here holds, and a machine that did not answer keep their own words', { none: V.none, noid: V.noid, lost: V.lost, window: V.window, mute: V.mute });
+  ok(eq(V.red, {}, S('k-1')) && eq(V.redAcct, {}, S('k-1')), 'RED (the holder the press named is not read, a copy): the press ends the very program its card shows, for the end that was owed it or for the account that is saved', { owed: V.red, account: V.redAcct });
+
+  // A PROGRAM NOBODY CAN JUDGE (主开发 r16712 / r16717): asked six times, then four times at the slow pace, then no more; said once in For you
+  {
+    const tray = () => { const items = []; return { items, isHeldUnread: () => false, filedEver: (k, i) => items.some((x) => x.key === k && x.itemKey === i), add: (key, o) => { items.push({ ...o, key, id: 'td-' + items.length, status: 'open' }); return items.at(-1); }, forSession: (keys) => items.filter((x) => keys.includes(x.key)), setStatus: (id, st) => { items.find((x) => x.id === id).status = st; } }; };
+    const NOBIRTH = 'VS-HOLD-STOP NOBIRTH 77';
+    const doubt = async (lib, tag, { answer = NOBIRTH, name = 'Build', retryMs = 4 } = {}) => {
+      const T7 = tray(), wins = new Map([['w-d', { ...own('d-1'), ...(name ? { name } : {}) }]]), x = rig('doubt-' + tag, { lib, sessions: wins, retryMs, slowMs: 4, answers: { 'd-1': answer }, roads: { userTodos: T7 } }); x.hosts.get('dial-m1').name = 'desk';
+      await x.X.owe('d-1', 'dev/1', 'x', { by: ME }); wins.clear(); return { x, T7, dialIn: async () => { x.hooks[0]('dial-m1'); await x.X.settle('dial-m1'); }, quiet: (n = 1) => waitFor(() => x.said.filter((t) => /the clock asks no more/.test(t)).length >= n, 300) };
+    };
+    const d1 = await doubt(DH, 'real'); await d1.quiet(); await sleep(15); const asks1 = d1.x.asked.length, told1 = d1.T7.items.length, still1 = d1.x.files().join();
+    await d1.dialIn(); await d1.quiet(2); const asks2 = d1.x.asked.length, told2 = d1.T7.items.length;
+    const it = d1.T7.items[0] || {}, keys = it.i18n ? [it.i18n.text, ...it.i18n.detail] : [], filled = (w) => w.key.replace(/\{(\w+)\}/g, (m, k) => (w.params && w.params[k] !== undefined ? w.params[k] : m));
+    d1.x.answers['d-1'] = ENDED; await d1.dialIn(); await waitFor(() => !d1.x.files().length, 300);
+    ok(asks1 === 10 && told1 === 1 && still1 === 'd-1@dev%2F1' && asks2 > asks1 && told2 === 1 && it.kind === 'notice' && it.key === 'machines' && it.status === 'done' && d1.x.files().length === 0, 'A PROGRAM NOBODY CAN JUDGE is asked about six times and then four times more, and no more; its end stays owed, and the next dial-in asks again. It is said ONCE, as a notice of the machines; the notice is settled when the machine says that the program is over', { asks1, asks2, told1, told2, status: it.status });
+    ok(it.text === '“Build” may still run on desk, and VibeSpace cannot end it' && /process 77; check that this is still that program before you end it\.$/.test(it.detail || '') && keys.length === 3 && [it.text, ...String(it.detail).split('\n')].join('|') === keys.map(filled).join('|') && ['zh', 'ja'].every((l) => { const D = read(`src/lib/i18n-${l}.js`); return keys.every((k) => D.split(`\n  ${J(k.key)}: "`).length === 2); }), '…its words: the terminal by its name, the machine, that VibeSpace does not end what it cannot tell, and the number the program was started as; by their keys, in the three languages', { text: it.text, detail: it.detail });
+    const [plainD, aliveD, flurry] = [await doubt(DH, 'plain', { name: 'Terminal', answer: 'VS-HOLD-STOP UNREAD' }), await doubt(DH, 'alive', { answer: ALIVE }), await doubt(DH, 'flurry', { retryMs: 1e6 })];
+    await plainD.quiet(); await waitFor(() => aliveD.x.asked.length > 12, 300); for (let i = 0; i < 8; i++) await flurry.dialIn();
+    const pw = (plainD.T7.items[0] || {}).i18n;
+    ok(plainD.T7.items.length === 1 && !!pw && !('name' in pw.text.params) && pw.detail.length === 1 && read('src/lib/i18n-zh.js').split(`\n  ${J(pw.text.key)}: "`).length === 2 && read('src/lib/i18n-ja.js').split(`\n  ${J(pw.text.key)}: "`).length === 2 && aliveD.T7.items.length === 0 && aliveD.x.asked.length > 12 && flurry.x.asked.length >= 8 && flurry.T7.items.length === 0, 'a terminal nobody named is «a closed terminal», with no number where the machine gave none; a program that is judged and does not end is asked for on, with no such notice; six answers within a moment (a link that comes and goes) are no hour, and say nothing yet', { plain: plainD.T7.items, alive: aliveD.x.asked.length, flurry: flurry.x.asked.length });
+    const NOEND = dred('u.still = true; ', '', 'doubtnoend'), TWICE = dred('    if (t.filedEver(INBOX_KEY, itemOf(sid))) return;\n', '', 'doubttwice'), HURRY = dred(' && Date.now() - u.at >= (QUICK_TRIES - 1.5) * retryMs', '', 'doubthurry');
+    const [noend, twiceD, hurry] = [await doubt(NOEND, 'noend-red'), await doubt(TWICE, 'twice-red'), await doubt(HURRY, 'hurry-red', { retryMs: 1e6 })];
+    await waitFor(() => noend.x.asked.length > 14, 300); await twiceD.quiet(); for (let i = 0; i < 8; i++) await hurry.dialIn();
+    ok(noend.x.asked.length > 14 && twiceD.T7.items.length > 1 && hurry.T7.items.length > 0, 'RED, each a copy: the bound not read ⇒ asked about for ever; what was filed not looked at ⇒ the same notice at every ask; the time not read ⇒ said for a link that came and went', { noend: noend.x.asked.length, twice: twiceD.T7.items.length, hurry: hurry.T7.items.length });
+    const aged = async (lib, tag, { answer = NOBIRTH, days = 31 } = {}) => { const d = await doubt(lib, 'aged-' + tag, { answer, retryMs: 1e6 }), f = path.join(d.x.owedDir, 'd-1@dev%2F1'), at = new Date(Date.now() - days * DAY); fs.utimesSync(f, at, at); await d.x.X.settle('dial-m1'); return [d.x.asked.length, d.x.files().length, d.x.said.filter((t) => /30 days/.test(t)).length]; };
+    const ag = [await aged(DH, 'real'), await aged(DH, 'young', { days: 29 }), await aged(DH, 'alive', { answer: ALIVE }), await aged(dred('if (!(at && Date.now() - at > KEEP_GONE_MS)) return false;', 'return false;', 'doubtkept'), 'red')];
+    ok(J(ag) === J([[1, 0, 1], [1, 1, 0], [1, 1, 0], [1, 1, 0]]), 'AFTER THIRTY DAYS what is owed to a program nobody can judge goes, with a line in the journal; younger, or a program that is judged, stays owed. RED (a copy): kept for as long as this hub lives', ag);
+  }
 }
 
 // ── ⑤ THE LADDER ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -734,4 +774,100 @@ console.log('⑥ Terminate ends the held program: the machine is asked first, by
   const short = wanted.filter(([, x, w]) => !(J(x.heard) === '[1,1]' && J(x.killed) === J([w, w]) && x.named)).map(([n, x]) => [n, x.heard, x.killed, x.named]);
   ok(short.length === 0 && J(joinRed.heard) === '[1,0]' && !joinRed.row, 'BOTH FRAMES OF ONE PRESS ARE ANSWERED, each once, the same, under the id it sent, in every scene of a held terminal above (`every` over the answers alone is true of an empty list too): the second meets the end the first began. RED (that meeting answered by nobody, a copy): the first alone is answered, the row gone', { short, red: [joinRed.heard, joinRed.killed, joinRed.row] });
 }
+// ── ⑦ THE WAY BACK FROM THE CARD ─────────────────────────────────────────────────────────────────────────────────────────────────────
+say('⑦ the card of a program that still runs there leads back into it');
+{
+  // 主开发 r16717, the whole of it in one process: what the machine's snapshot names → the row → the card → the person's press on the REAL page resume → its
+  // frame on the REAL create and the REAL ladder → the REAL look for a holder, over a stand-in machine whose one held program ends at a stop or at a
+  // writer's sweep. The two worlds lay a page's globals down and quiet the journal: after every part above, and this suite's lines are its own
+  const { runWorld, quiet, until } = await import('./live-run-world.mjs'), { loadLifecycle, toasts, toastText, made } = await import('./layout-dup-world.mjs');
+  const RP = await import('../src/lib/resume-pacer.js'), DF = require(path.join(REPO, 'src/discovery-facts.js')), W = runWorld('dial-way-back');
+  const CONV = 'c0dec0de-0000-4000-8000-000000000007', LOCK = { pid: 77, sessionId: CONV, cwd: '/srv/u/atlas', startedAt: 1000, startTok: 'l7700' }, HELD = { sid: 'h-7', pid: 77, start: 'l7700', conv: '' };
+  const piece = (file, head, end) => { const src = read(file), i = src.indexOf(head), j = src.indexOf(end, i); if (i < 0 || j < 0) throw new Error(`${file}: not in the source: ${head}`); return src.slice(i, j + end.length); };
+  const listed = (snap, lib = DF) => lib.interpretDiscoveryLines(lib.synthesizeDiscoveryLines(snap), { hostId: 'dial-m1', hostName: 'desk', claimJsonls: lib.claimJsonls })[0] || {};
+
+  // …THE FACT, FROM THE SNAPSHOT TO THE ROW
+  const roll = '/home/u/.codex/sessions/2026/12/23/rollout-2026-12-23T10-00-00-019a0000-0000-7000-8000-000000000001.jsonl', CODEX = { codexRollouts: [{ path: roll, mtimeMs: 1000, size: 10 }], holds: [{ sid: 'h-9', pid: 78, start: 'l7800', conv: '019a0000-0000-7000-8000-000000000001' }] };
+  const BYNUMBER = M.load('src/discovery-facts.js', anchored(anchored(read('src/discovery-facts.js'), 'heldByProc.set(`${Number(h.pid)} ${h.start}`, sid)', 'heldByProc.set(`${Number(h.pid)}`, sid)', 'bynumber'), 'heldByProc.get(`${Number(l.pid)} ${now}`)', 'heldByProc.get(`${Number(l.pid)}`)', 'bynumber'), 'bynumber');
+  const row = listed({ locks: [LOCK], holds: [HELD] }), again = { locks: [LOCK], holds: [{ ...HELD, start: 'l1' }] };
+  const not = [again, { locks: [LOCK], holds: [{ ...HELD, pid: 78 }] }, { locks: [LOCK], holds: [{ ...HELD, pid: 78, start: 'l7800', conv: CONV }] }, { locks: [LOCK], holds: [{ ...HELD, sid: 'h 7' }] }, { locks: [LOCK], holds: 'x' }, { locks: [LOCK] }].map((s) => listed(s));
+  ok(row.heldSid === 'h-7' && row.status === 'remote-running' && !row.keeperSid && not.every((r) => r.status === 'remote-running' && r.sessionId === CONV && !('heldSid' in r)), 'a running conversation\'s row names its holder where its lock names that very process, by number AND start; another start, another number, a name that is none, an older agent that says nothing: no holder', { row, not });
+  ok(listed({ ...CODEX, codexOpen: [roll] }).heldSid === 'h-9' && !('heldSid' in listed(CODEX)) && listed(CODEX).status === 'remote-stopped', 'a Codex conversation, which has no lock, by the id its program was started to resume, and only while its file is held open', [listed({ ...CODEX, codexOpen: [roll] }), listed(CODEX)]);
+  ok(listed(again, BYNUMBER).heldSid === 'h-7', 'RED (joined by the number alone, a copy): a number used again names a holder whose program is another');
+  const onDial = new Function(`${piece('src/hosts.js', 'const heldOnDial = ', 'delete s.heldSid; };')} return heldOnDial;`)(), kept = [{ heldSid: 'h-7' }, null], bare = [{ heldSid: 'h-7' }, null]; onDial({ transport: 'dial' }, kept); onDial({}, bare);
+  ok(kept[0].heldSid === 'h-7' && !('heldSid' in bare[0]) && read('src/hosts.js').split('heldOnDial(h, ').length === 3, 'only on a machine paired by its own link: the same machine listed over ssh names none, on both roads of the listing', { kept, bare });
+
+  // …THE CARD
+  const toCard = new Function(`return ({${piece('src/lib/sidebar-workbench.js', '    _remoteToCardSession(s) {', '\n    },\n')}})._remoteToCardSession;`)();
+  const optsOf = new Function('wayBackOf', `${piece('src/lib/session-card.js', 'function agentOptsOf(s) {', '\n}\n')} return agentOptsOf;`)(RP.wayBackOf);
+  const cmds = {}, menu = []; new Function('registerCommand', 'registerMenuItem', 'tr', 'backendFeatureCaps', 'copyText', 'showConfirmDialog', 'forkCannotBeMade', `${piece('src/lib/session-card.js', 'function registerSessionCardMenu() {', '\n}\n')} registerSessionCardMenu();`)((c) => { cmds[c.id] = c; }, (m) => menu.push(m), (x) => x, () => ({}), () => { }, async () => false, () => true);
+  const card = toCard(row), dumb = toCard(not[5]), shows = (s) => ['session.resumeChat', 'session.resumeTerminal', 'session.terminate'].filter((id) => menu.some((m) => m.command === id && m.when({ s, agentOpts: optsOf(s) }))).map((id) => id.slice(8)).join(' ');
+  ok(card.status === 'external' && !card.keeperSid && shows(card) === 'resumeTerminal terminate' && shows(dumb) === 'terminate' && shows({ ...card, status: 'stopped' }) === 'resumeChat resumeTerminal', 'its card stays one of a running program, with its Terminate, and gains «Resume in Terminal», never «Resume in Chat»; with nothing said of a holder it is as before', [card.status, shows(card), shows(dumb)]);
+
+  // …THE MACHINE, THE HUB AND THE PAGE
+  let hubs = 0;
+  const MACHINES = { 'dial-m1': { id: 'dial-m1', name: 'desk', transport: 'dial', deviceId: 'dev/1' }, 'ssh-1': { id: 'ssh-1', name: 'box', transport: 'ssh' } };
+  /** a hub, and the paired machine behind it: `n.runs` = its held program runs; `n.ended` = what ended it; `start(frame)` = the real create's answer to a page's frame.
+   *  `signedIn: false`: no accounts store, as where the default account stays behind (any other start of a paired machine is then admitted) */
+  const hub = ({ lib, runs = true, signedIn = true } = {}) => {
+    const active = new Map(), rootDir = path.join(ROOT, `back-${++hubs}`), n = { runs, asked: [], ended: [], anew: 0 };
+    const over = (by) => { const was = n.runs; if (was) { n.runs = false; n.ended.push(by); } return was; };
+    const dm = { helloInfo: () => ({}), refusalOf: async () => null, runCmd: async (cmd, args) => {
+      const text = String(args[1]), what = text === HOLD._texts.FIND ? 'find' : text === HOLD._texts.STOP ? 'stop' : text.includes('SWEPT:') ? 'sweep' : 'other'; n.asked.push(what);
+      return { stdout: what === 'find' ? `${n.runs ? 'VS-HOLD-FIND LIVE h-7 77\n' : ''}VS-HOLD-FIND END\n` : what === 'stop' ? `VS-HOLD-STOP ${over('stop') ? 'ENDED' : 'NONE'}\n` : what === 'sweep' && over('sweep') ? 'SWEPT:77\n' : '' };
+    } };
+    const hosts = { held: () => false, get: (id) => { if (!MACHINES[id]) throw new Error('no such machine'); return MACHINES[id]; }, findByDeviceId: (d) => (d === 'dev/1' ? MACHINES['dial-m1'] : null), addDialInHook() { }, onRemoved() { }, whenRead() { }, namedByCopy: () => false, dialOnline: () => true,
+      deviceBounded: async () => dm, device: async () => dm, connectedDevice: () => dm, homeDir: async () => '/home/u', _hostShell: async () => '__VS_DIR_OK__', findKeeperFor: async () => null, conversationOwner: () => null, invalidateDiscovery: () => { n.anew++; }, askDtach() { }, accountsStatus: async () => ({}), backendStatus: async () => ({}) };
+    const holds = DH.create({ rootDir, hosts, activeSessions: active, bridge: null, retryMs: 1e6, log() { } });
+    const C = W.creator(active, lib, { hosts, integrationEnabled: () => false, dialBridge: { ensure: async () => 4700, holds }, agentdRemote: { lockedWhy: () => null, agentdDir: path.join(rootDir, 'agentd'), attachBundle: '/a/attach.js' }, ...(signedIn ? {} : { accounts: null }) });
+    const start = async (frame) => {
+      const sent = [], was = new Set(active.keys()), sp = await quiet(() => C.handle({ readyState: 1, send: (m) => sent.push(JSON.parse(m)) }, JSON.parse(J(frame)))), at = sp ? sp.args.indexOf('--config') : -1;
+      return { frame, no: sent.find((m) => m.type === 'error') || null, session: ([...active].find(([k]) => !was.has(k)) || [])[1] || null, cfg: at < 0 ? null : JSON.parse(fs.readFileSync(sp.args[at + 1], 'utf8')) };
+    };
+    return { n, active, start, holds, owed: () => { try { return fs.readdirSync(path.join(rootDir, 'data/agentd/hold-owed')); } catch { return []; } } };
+  };
+  const PAGE = 'src/lib/session-lifecycle.js', load = (src) => loadLifecycle(src, { real: ['../resume-continuity.js', '../model-providers.js', './stopped-why.js'] }), install = await load();
+  /** one act of a person on one row: `press(app, row)` over the page's own resume → { frames, asked: how often a resume was called, said, opened } */
+  const act = async (s, press, { inst = install, cfg = { account: 'sub-b2' } } = {}) => {
+    const from = made.length, opened = [], P = W.page(inst, W.wsDoor(new Map()), [s], { cfg, app: { attachSession: (id) => { opened.push('live ' + id); }, attachTmuxSession: (id) => { opened.push('tmux ' + id); } } }), real = P.app.resumeSession; let asked = 0;
+    P.app.resumeSession = (...a) => { asked++; return real(...a); };
+    await quiet(() => press(P.app, s)); if (asked) await until(() => P.creates.length > 0);
+    return { frames: P.creates, asked, said: toasts(from).map(toastText), opened };
+  };
+  const enter = (lib) => (app, s) => lib.enterRow(app, s, 'Atlas'), pressed = (app, s) => cmds['session.resumeTerminal'].run({ app, s, state: { getSessionConfig: () => ({ account: 'sub-b2' }) }, customName: '', agentOpts: optsOf(s) });
+  const went = async (H, p) => (p.frames.length === 1 ? H.start(p.frames[0]) : { frame: null, no: null, session: null, cfg: null });
+  const isBack = (H, r) => !!r.cfg && J(r.cfg.pty) === J(r.cfg.again) && r.cfg.pty.args[1] === HOLD._texts.AGAIN && r.cfg.hold.sid === 'h-7' && r.cfg.hold.kept === true && !!r.session && r.session.keeperSid === 'h-7' && r.session._startedByKey === null && r.session._accountId === null && H.n.runs && J(H.n.asked) === '["find"]';
+  const isFrame = (f) => !!f && f.heldSid === 'h-7' && f.mode === 'terminal' && f.hostId === 'dial-m1' && f.resume === true && f.resumeId === CONV && !('accountId' in f);
+
+  // …THE PRESS, on the palette and on the card: it attaches, whatever account is saved with the conversation or is this hub's default
+  const H1 = hub(), H2 = hub(), e1 = await act(card, enter(RP)), r1 = await went(H1, e1), c1 = await act(card, pressed), r2 = await went(H2, c1);
+  ok(isFrame(r1.frame) && isBack(H1, r1) && !e1.said.length, 'ENTER on its row in the palette goes back into the program: the frame names its holder and no account, the start line is not sent, nothing is swept or stopped, and who started it is not claimed', { r1, n: H1.n, said: e1.said });
+  ok(isFrame(r2.frame) && isBack(H2, r2), '«Resume in Terminal» on its card, an account saved with the conversation: the same', { r2, n: H2.n });
+  const NAMED = await load(anchored(read(PAGE), '...(heldSid ? { heldSid, accountId: undefined } : {}),', 'heldSid,', 'named')), WSC = read('src/ws-create.js');
+  const CHOSEN = M.load('src/ws-create.js', anchored(WSC, 'if (!data.heldSid && harness && harness.creds', 'if (harness && harness.creds', 'chosen'), 'chosen');
+  const H3 = hub(), H4 = hub({ lib: CHOSEN }), r3 = await went(H3, await act(card, pressed, { inst: NAMED })), r4 = await went(H4, e1);
+  ok(!!r3.frame && r3.frame.accountId === 'sub-b2' && isBack(H3, r3) && !!r4.no && !r4.cfg, 'RED, each a copy: the page names the saved account (the hub takes it off all the same); the hub chooses one for it ⇒ the way back is refused for an account that machine cannot use', { frame: r3.frame, no: r3.no, r4 });
+  const H5 = hub(); await H5.holds.owe('h-7', 'dev/1', 'x', { by: 'human:local' }); const owedWas = H5.owed().length, r5 = await went(H5, e1);
+  ok(owedWas === 1 && isBack(H5, r5) && !H5.owed().length, 'an end that was owed to it is let go: a person is back in it', { owedWas, r5, n: H5.n, owed: H5.owed() });
+
+  // …ENTER NEVER ENDS A RUNNING PROGRAM (r16717): with nothing said of a holder it says so and starts nothing
+  const e2 = await act(dumb, enter(RP)), mine = await act({ ...card, host: null, hostName: null, heldSid: undefined }, enter(RP)), pane = await act({ ...card, status: 'tmux', heldSid: undefined, tmuxTarget: 'a:1' }, enter(RP)), live = await act({ ...card, webuiId: 'sess-1', heldSid: undefined }, enter(RP)), over = await act({ ...card, status: 'stopped', heldSid: undefined, keeperSid: 'k-1' }, enter(RP));
+  ok(!e2.asked && !e2.frames.length && J(e2.said) === J(['“Atlas” runs on desk, as VibeSpace last read it. Nothing was started.']), 'ENTER where that machine did not say who holds it (an older agent): it is said that the conversation runs there, and nothing starts', e2);
+  ok(!mine.asked && mine.said.length === 1 && !pane.asked && J(pane.opened) === '["tmux a:1"]' && !live.asked && J(live.opened) === '["live sess-1"]' && over.frames.length === 1 && over.frames[0].mode === 'chat' && over.frames[0].keeperSid === 'k-1' && !('heldSid' in over.frames[0]), 'the other rows: one that runs in another terminal here is said, a tmux pane and a live window are opened, a stopped one is resumed as ever', { mine, pane, live, over });
+  const PACER = read('src/lib/resume-pacer.js'), TODAY = await import(pathToFileURL(M.write('src/lib/resume-pacer.js', anchored(anchored(PACER, ', heldSid = wayBackOf(s);', ', heldSid = null;', 'today'), "if ((s.status === 'external' || s.status === 'tmux') && !heldSid) {", 'if (false) {', 'today'), 'today')).href);
+  const H6 = hub({ signedIn: false }), H7 = hub({ signedIn: false }), r6 = await went(H6, await act(card, enter(TODAY), { cfg: {} })), r7 = await went(H7, await act(dumb, enter(TODAY), { cfg: {} }));
+  ok([[H6, r6], [H7, r7]].every(([H, r]) => !!r.frame && r.frame.mode === 'chat' && !r.frame.heldSid && J(H.n.ended) === '["sweep"]' && !!r.cfg && !!r.cfg.spawn), 'RED, the palette\'s Enter before this (a copy), with the fact and without it: a chat is started, and its writer sweep ENDS THE PROGRAM that runs there', { r6, n6: H6.n, r7, n7: H7.n });
+
+  // …A PROGRAM THAT WENT MEANWHILE, AND A FRAME THAT IS NO WAY BACK: refused by name, nothing starts
+  const LADDER = (tag, from, to) => { const dial = M.write('src/spawn/dial.js', anchored(read('src/spawn/dial.js'), from, to, tag), tag), index = M.write('src/spawn/index.js', anchored(read('src/spawn/index.js'), "require('./dial')", `require(${J(dial)})`, tag), tag); return M.load('src/ws-create.js', anchored(WSC, "require('./spawn')", `require(${J(index)})`, tag), tag); };
+  const H8 = hub({ runs: false }), H9 = hub({ runs: false, lib: LADDER('goneblind', 'if (back && !heldSid) {', 'if (false) {') }), r8 = await went(H8, e1), r9 = await went(H9, e1), gone = (r) => !!r.no && r.no.code === 'held-gone' && !r.cfg && !r.session;
+  ok(gone(r8) && r8.no.message === 'No program on desk runs this conversation any more; nothing was started. Resume it again to start it.' && r8.no.i18n.params.machine === 'desk' && ['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).split(`\n  ${J(r8.no.i18n.key)}:`).length === 2) && J(H8.n.asked) === '["find"]' && H8.n.anew === 1, 'its program went meanwhile: refused by name in three languages, nothing is started or swept, and that machine\'s cards are read anew', { r8, n: H8.n });
+  ok(!!r9.cfg && r9.cfg.hold.kept === false && r9.cfg.pty.args[1] === HOLD._texts.LAUNCH, 'RED (the refusal cut, a copy): a press that only leads back starts a program', { r9, n: H9.n });
+  const f = r1.frame || {}, odd = { chat: { ...f, mode: 'chat' }, ssh: { ...f, hostId: 'ssh-1' }, word: { ...f, heldSid: 'h 7;x' }, empty: { ...f, heldSid: '' }, plain: { ...f, resume: false, resumeId: undefined }, fork: { ...f, fork: true } }, oddly = {};
+  for (const k of Object.keys(odd)) { const H = hub({ signedIn: false }), r = await H.start(odd[k]); oddly[k] = { gone: gone(r), asked: H.n.asked.length, runs: H.n.runs, no: r.no }; }
+  const HA = hub({ signedIn: false, lib: M.load('src/ws-create.js', anchored(WSC, 'if (!way.sid) {', 'if (false) {', 'oddtaken'), 'oddtaken') }), ra = await HA.start(odd.chat);
+  ok(Object.values(oddly).every((o) => o.gone && !o.asked && o.runs), 'a frame that names a holder and is no way back (a chat, an ssh machine, a name that is none, no conversation, a fork) is refused, never taken for a plain start', oddly);
+  ok(J(HA.n.ended) === '["sweep"]' && !!ra.cfg, 'RED (that refusal cut, a copy): the chat is started, and its sweep ends the program', { ra, n: HA.n });
+}
+
 report();

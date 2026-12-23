@@ -268,7 +268,7 @@ const os = require('os');
 const path = require('path');
 const { tunnelEnd } = require('./tunnel-end.js');   // 主开发 r15990 A: a tunnel's socket and its channel, one rule at both ends
 const DFILE = require('./durable-file.js');   // B-93e7: THE device's one door for its own files — a name only after ONE sync of its temp
-const { extractTailIds, pidLooksClaude, interpretDiscoveryLines, synthesizeDiscoveryLines, titleLinesOf, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pickLockFiles, DISCOVERY_LOCK_FILE_MAX, DISCOVERY_CODEX_OPEN_MAX, DISCOVERY_CHILD_MAX_BYTES } = require('./../discovery-facts.js');
+const { extractTailIds, pidLooksClaude, interpretDiscoveryLines, synthesizeDiscoveryLines, titleLinesOf, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pickLockFiles, DISCOVERY_LOCK_FILE_MAX, DISCOVERY_CODEX_OPEN_MAX, DISCOVERY_CHILD_MAX_BYTES, heldProgramsOf } = require('./../discovery-facts.js');
 const machineProbes = require('./../machine-probes.js');
 const PI = require('./../proc-identity.js'); // B-1cc6: a pid is never an identity
 const STDIN = require('./stdin-held.js').createStdinHold({ log });   // 主开发 r10041 line 8, r12140: a child's stdin holds its error — a broken pipe the child's exit, any other said once by code and road
@@ -489,8 +489,9 @@ function computeDiscoverySnapshot() {
     // B-5278 unit 2, part 3: at most DISCOVERY_CODEX_OPEN_MAX open rollouts (running threads); the rest counted
     if (Array.isArray(codexOpen) && codexOpen.length > DISCOVERY_CODEX_OPEN_MAX) { var codexOpenLeft = codexOpen.length - DISCOVERY_CODEX_OPEN_MAX; codexOpen = codexOpen.slice(0, DISCOVERY_CODEX_OPEN_MAX); }
   } catch { }
-  const left = { ...(foldersLeft ? { folders: foldersLeft } : {}), ...(locksLeft ? { locks: locksLeft } : {}), ...(typeof codexOpenLeft === 'number' && codexOpenLeft ? { codexOpen: codexOpenLeft } : {}) };
-  return { platform: process.platform, locks, jsonls: top, codexRollouts, codexOpen: codexOpen || [], ...(Object.keys(left).length ? { left } : {}) };
+  const held = heldProgramsOf(home);   // B-fb3d: which running conversation a terminal's holder keeps; null = its folder could not be read, and the answer has no such list
+  const left = { ...(foldersLeft ? { folders: foldersLeft } : {}), ...(locksLeft ? { locks: locksLeft } : {}), ...(held && held.left ? { holds: held.left } : {}), ...(typeof codexOpenLeft === 'number' && codexOpenLeft ? { codexOpen: codexOpenLeft } : {}) };
+  return { platform: process.platform, locks, jsonls: top, codexRollouts, codexOpen: codexOpen || [], ...(held ? { holds: held.holds } : {}), ...(Object.keys(left).length ? { left } : {}) };
 }
 if (process.argv.includes('--codex-holders-child')) {
   // B-7e2d (主开发 r14696 / r14710 (4)): codex-own-thread's ONE walk, in a child as the snapshot's is — the holders the judge needs
@@ -2745,7 +2746,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
               if (r.error) { mux.control({ op: 'discovery-result', id: msg.id, error: r.error, code: r.code }); return; }
               snap = r.snap; stale = r.stale || null;
             } else snap = computeDiscoverySnapshot();   // msg.forceInline: a parity suite's pin only (the hub never sends it)
-            mux.control({ op: 'discovery-result', id: msg.id, platform: snap.platform, locks: snap.locks, jsonls: snap.jsonls, codexRollouts: snap.codexRollouts, ...(snap.left ? { left: snap.left } : {}), ...(stale ? { stale } : {}), codexOpen: snap.codexOpen || [], realCwds: snap.realCwds || [] });
+            mux.control({ op: 'discovery-result', id: msg.id, platform: snap.platform, locks: snap.locks, ...(snap.holds ? { holds: snap.holds } : {}), jsonls: snap.jsonls, codexRollouts: snap.codexRollouts, ...(snap.left ? { left: snap.left } : {}), ...(stale ? { stale } : {}), codexOpen: snap.codexOpen || [], realCwds: snap.realCwds || [] });
           } catch (e) { mux.control({ op: 'discovery-result', id: msg.id, error: e.message }); }
         })();
         return;

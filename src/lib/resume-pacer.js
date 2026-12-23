@@ -21,6 +21,27 @@ import { i18nParams } from './stopped-why.js';
 export const livenessUnknown = (s) => !!s && s.status === 'stopped' && s.liveness === 'unknown';
 export const unknownRowOf = (rows, backend, id) => (rows || []).find((s) => livenessUnknown(s) && (s.backend || 'claude') === (backend || 'claude') && (s.backendSessionId || s.sessionId) === id) || null;
 
+/** THE WAY BACK (row B-fb3d, 主开发 r16717): the holder's id where a paired machine told that this running conversation is a terminal's program that it
+ *  still holds, else null. A press then goes back into that program (resumeSession `heldSid`): it attaches, starts nothing and names no account */
+export const wayBackOf = (s) => (s && s.status === 'external' && s.host && typeof s.heldSid === 'string' && s.heldSid) || null;
+
+/** ENTER ON A ROW OF THE Ctrl+K PALETTE, by what the row is (主开发 r16717). A RUNNING PROGRAM IS NEVER STARTED BESIDE: that start's writer sweep would end
+ *  it. A session of this hub or a tmux pane is opened; a program that its paired machine still holds is gone back to; one that runs elsewhere, or
+ *  whose machine did not tell (an older agent), is said and nothing starts; only a stopped one is resumed */
+export function enterRow(app, s, name = '') {
+  const label = String(name || s.sessionId || '').slice(0, 60), opts = { backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.sessionId }, heldSid = wayBackOf(s);
+  if (s.webuiId) return app.attachSession(s.webuiId, s.webuiName || name, s.cwd, { mode: s.webuiMode, ...opts });
+  if (s.status === 'tmux' && s.tmuxTarget) return app.attachTmuxSession(s.tmuxTarget, name, s.cwd);
+  if ((s.status === 'external' || s.status === 'tmux') && !heldSid) {
+    showToast(s.host ? t('“{name}” runs on {machine}, as VibeSpace last read it. Nothing was started.', { name: label, machine: s.hostName || s.host })
+      : t('«{name}» was not resumed: it is running in another terminal', { name: label }), { type: 'info', duration: 8000 });
+    return null;
+  }
+  // hostId is REQUIRED for remote sessions or resume runs locally against a
+  // non-existent id (remote sessions reach the palette via _wbRemoteHosts now)
+  return app.resumeSession(s.sessionId, s.cwd, name, { ...opts, hostId: s.host || undefined, keeperSid: s.keeperSid || undefined, heldSid: heldSid || undefined });
+}
+
 const FOREVER_MS = 24 * 3600e3;   // the progress line stays until the bulk ends (a toast's timer must stay under 2^31 ms)
 const LIST_MAX = 3;               // the names a failure line lists before «and N more» (S3: one phone screen)
 

@@ -226,6 +226,8 @@ const discoveryCodeOf = (e) => (e && typeof e.code === 'string' && /^discovery-/
 // second time while the first walks on. The hub goes to its last list with the device's reason at once. A child that failed or
 // could not start is another matter: the ssh rung's shell walk is a different road, and it is still tried.
 const NO_SECOND_WALK = new Set(['discovery-slow', 'discovery-timeout', 'discovery-too-large']);
+/** B-fb3d: a row names a holder (`heldSid`) only on a machine paired by its own link: the same machine reached over ssh too has no road back into it */
+const heldOnDial = (h, rows) => { if (h.transport !== 'dial') for (const s of rows) if (s) delete s.heldSid; };
 const staleSessions = (sessions, stale) => { const at = Date.now() - Math.max(0, Number(stale && stale.ageMs) || 0); return sessions.map((x) => ({ ...x, stale: true, staleAt: at, staleWhy: (stale && stale.why) || undefined })); };
 const usageScanBound = (L) => ({ maxBytes: Math.floor(L.maxBuffer / 2), maxMs: Math.floor(L.timeoutMs / 3) });
 // …and a harvest that failed backs off: 1 min, doubling, at most 30 min (a forced harvest — the owner's own ask — goes)
@@ -4745,7 +4747,7 @@ ${codexOpenRolloutsShell()}
             try {
               const res = await deadline(dm.discoveryClaims({ hostId: h.id, hostName: h.name }), 15000, 'device-claims');
               if (res?.error) throw new Error(res.error);
-              if (Array.isArray(res?.sessions)) claimed = res.stale ? staleSessions(res.sessions, res.stale) : res.sessions;
+              if (Array.isArray(res?.sessions)) { claimed = res.stale ? staleSessions(res.sessions, res.stale) : res.sessions; heldOnDial(h, claimed); }
             } catch (e3) {
               if (discoveryCodeOf(e3)) { deviceWhy = discoveryCodeOf(e3); deviceErr = e3; }
               // B-5278 unit 2 (r849): a refusal is said ONCE a machine and reason (the rungs below stay as they were)
@@ -4789,6 +4791,7 @@ ${codexOpenRolloutsShell()}
     }
     const read = interpretDiscoveryLines(out, { hostId: h.id, hostName: h.name, claimJsonls });
     const sessions = snapStale ? staleSessions(read, snapStale) : read;
+    heldOnDial(h, sessions);
     this._discoveryCache.set(id, { at: Date.now(), sessions, ...(agentOld ? { agentOld } : {}) });   // …read from an agent that says no start (_startUntold)
     this._noteRealCwds(id, sessions);   // B-16d7
     try { this.convIndex.noteDiscovery(id, sessions); } catch { }

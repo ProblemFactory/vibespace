@@ -181,8 +181,9 @@ console.log('— B-fb3d: a held terminal outlives the link and the agent; its st
     fs.mkdirSync(HOME, { recursive: true });
     // a run that ends between a start and its end (a throw; a stop, where this suite makes it its exit) leaves no held program: at the exit, before this root goes,
     // each one on record there is ended by its own birth (its holder ends with it) and its socket taken away — every id of these scenes carries this run's pid
-    process.prependListener('exit', () => { const at = path.join(HOME, '.vibespace/hold'); let ids = []; try { ids = fs.readdirSync(at); } catch { return; }
-      for (const s of ids.filter((x) => x.endsWith(`-${process.pid}`))) { try { const [pid, birth, boot] = fs.readFileSync(path.join(at, s, 'p'), 'utf8').split('\n'); endId(PI.identityFromToken(Number(pid), birth, boot), 'SIGKILL'); fs.rmSync(`/tmp/vs-${s}`, { force: true }); } catch { } } });
+    const homes = [HOME];
+    process.prependListener('exit', () => { for (const at of homes.map((x) => path.join(x, '.vibespace/hold'))) { let ids = []; try { ids = fs.readdirSync(at); } catch { continue; }
+      for (const s of ids.filter((x) => x.endsWith(`-${process.pid}`))) { try { const [pid, birth, boot] = fs.readFileSync(path.join(at, s, 'p'), 'utf8').split('\n'); endId(PI.identityFromToken(Number(pid), birth, boot), 'SIGKILL'); fs.rmSync(`/tmp/vs-${s}`, { force: true }); } catch { } } } });
     // the held program: a raw terminal that says what it is given, by its bytes — this node under a codex's name (never a real one), holding
     // a planted rollout open below the agent's own home, as that CLI does
     if (!REHOMED && !['/tmp/', '/var/tmp/'].some((t) => os.homedir().startsWith(t))) throw new Error('this suite was not re-homed — nothing is planted in a person\'s home');
@@ -223,6 +224,16 @@ console.log('— B-fb3d: a held terminal outlives the link and the agent; its st
     check('the end asked for by its record: ENDED, the program gone, both windows over by the holder\'s own word (75), its mark and its socket gone', !!ans && ans.answer === 'ENDED' && ended && b.code === HOLD.EXIT_ENDED && c.code === HOLD.EXIT_ENDED && !fs.existsSync(mark) && !fs.existsSync(S), JSON.stringify({ ans, stdout: String(r && r.stdout).slice(-200), b: b.code, c: c.code }));
     const gone = await dmB.openSession({ ...HOLD.againSpec({ sid }), kept: HOLD.HELD_WORD, sid: conv, cols: 80, rows: 24, cwd: HOME, env: { HOME } }), why = await gone.ready.then((r) => ({ answered: r }), (e) => ({ code: e.code, word: e.word }));
     check('a way back whose holder is gone is never answered `existing`: it ends by name, with the number of the holder\'s own sentence («no program of this window was found»), and starts nothing', why.code === 'holder-gone' && why.word === HOLD.OVER.gone && ranOf().length === 1, JSON.stringify(why));
+
+    // WHAT ITS SNAPSHOT TELLS THE CARDS (主开发 r16717, src/discovery-facts.js heldProgramsOf): one more on the agent's OWN home (re-homed), started to resume
+    // that conversation: its holder is named off the mark and the socket's real name, on both roads of the listing, and no more once it is over
+    const MINE = os.homedir(), cardProg = path.join(tmp, 'held-card.cjs'), sidC = `heldcard-${process.pid}`, markC = path.join(MINE, '.vibespace/hold', sidC, 'p'); homes.push(MINE);
+    fs.writeFileSync(cardProg, `require('fs').openSync(${JSON.stringify(roll)}, 'r'); process.stdin.setRawMode(true); process.stdin.resume(); console.log('HELD_UP');`);
+    const hc = await dmB.openSession({ ...HOLD.startSpec({ sid: sidC, conversationId: TID, command: `exec '${codex}' '${cardProg}'` }), sid: sidC, cols: 80, rows: 24, cwd: MINE, env: { HOME: MINE } }); let outC = ''; hc.onData = (b) => { outC += b.toString('utf-8'); }; await hc.ready;
+    const upC = await until(() => outC.includes('HELD_UP') && fs.existsSync(markC)), recC = upC ? fs.readFileSync(markC, 'utf8').split('\n') : [], listed = async () => { const s = await dmB.discoverySnapshot(), r = await dmB.discoveryClaims({ hostId: 'm-1', hostName: 'desk' }); return { holds: s.holds, card: (r.sessions || []).find((x) => x.sessionId === TID) || null }; };
+    const on = await listed(), sc = HOLD.stopSpec({ sid: sidC }), rc = await dmB.runCmd(sc.cmd, [...sc.args], { timeoutMs: 20000, env: { HOME: MINE }, ...by }), off = await listed();
+    check('a real agent\'s snapshot names the program it holds, by its pid, its birth and its conversation, and the card of that conversation, running there, names its holder', upC && JSON.stringify(on.holds) === JSON.stringify([{ sid: sidC, pid: Number(recC[0]), start: recC[1], conv: TID }]) && !!on.card && on.card.status === 'remote-running' && on.card.heldSid === sidC && !on.card.keeperSid, JSON.stringify({ out: outC.slice(-200), recC, on }));
+    check('…and once it is over, neither does', (HOLD.parseStop(rc && rc.stdout) || {}).answer === 'ENDED' && JSON.stringify(off.holds) === '[]' && !!off.card && off.card.status === 'remote-stopped' && !('heldSid' in off.card), JSON.stringify({ stdout: String(rc && rc.stdout).slice(-200), off }));
     dmB.stop();
 
     // THE AGENT'S REAL UPDATE ON THE LOCAL ROAD, no kill in it: an OLDER agent on a root of its own holds the window; this hub's client meets another version,

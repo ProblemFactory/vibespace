@@ -19,6 +19,8 @@
 //          asked so
 //        · the holder of a conversation found by its id, and by the CLI's own lock file where that names another (RED: a lock an earlier
 //          process of that number left, believed); unreachable (its socket gone, or its holder: RED), unread and unnamed ones are said as that
+//        · what the machine's snapshot tells its cards of those marks (主开发 r16717, src/discovery-facts.js heldProgramsOf) is what that look finds living.
+//          RED: its holder not asked, its birth not read
 //        · an agent started again with another PATH finds the holder program where the mark says it is. RED: that not read
 //        · the mark holds no command
 //        · WHY A WINDOW IS OVER (主开发 r16484): each sentence that ends one has its own exit number, over every run of ①. RED: one under another's
@@ -60,7 +62,7 @@ import { endChild } from './lib/ends-by-identity.mjs';
 import { require, REPO, read, sleep, waitFor, HOLD, DialSessionBridge, REFUSALS, Mux, PROTO_VERSION, M, ROOT, J, TOKEN, OVER, err, machine, knockOn } from './dial-terminal-hold-world.mjs';
 
 const { ok, report } = checker();
-const PI = require(path.join(REPO, 'src/proc-identity.js'));
+const PI = require(path.join(REPO, 'src/proc-identity.js')), DF = require(path.join(REPO, 'src/discovery-facts.js'));
 if (!PI.hasProc()) { console.log('SKIP (by name): this machine has no /proc — the stand-ins are read there'); process.exit(0); }
 const lines = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
 const alivePid = (pid) => { try { const s = fs.readFileSync(`/proc/${Number(pid)}/stat`, 'latin1'); return s.slice(s.lastIndexOf(')') + 2)[0] !== 'Z'; } catch { return false; } };
@@ -478,21 +480,31 @@ leg('found', async () => {
   const w = home('found'), sid = 'f-1', of = (o = {}) => J({ live: [], lost: [], unread: [], noid: ['f-new'], ...o }), L4 = (x) => J(x && { live: x.live, lost: x.lost, unread: x.unread, noid: x.noid });
   const a = w.start(sid, 'conv-f'), n = w.start('f-new'); const formed = await waitFor(() => [sid, 'f-new'].every((s) => w.attached(s) === 1 && fs.existsSync(w.mark(s, 'p')) && w.ran(s).length === 1));
   w.plant('f-dead', { c: 'conv-d\n', p: '1999999999\nl5\n\n' });
-  const byId = await w.find('conv-f'), other = await w.find('conv-x'), dead = await w.find('conv-d');
+  // THE SNAPSHOT'S READ of the same marks (主开发 r16717, src/discovery-facts.js heldProgramsOf): what the card shows a way back to. Its sockets by the product's own names, links to this scene's
+  const seen = (lib = DF) => ((lib.heldProgramsOf(w.H, { sockDir: ROADS }) || {}).holds || [{ sid: 'not read' }]), ROADS = path.join(ROOT, 'roads'), names = (l) => l.map((h) => h.sid).sort().join(), known = (r) => [...r.live, ...r.noid].sort().join();
+  fs.mkdirSync(ROADS); for (const s of [sid, 'f-new', 'f-dead', 'f-nobirth', 'f-orph', 'f-again']) fs.symlinkSync(path.join(SOCKS, s), path.join(ROADS, 'vs-' + s)); fs.symlinkSync(path.join(SOCKS, 'f-new'), path.join(ROADS, 'vs-f-bare'));
+  const DFS = read('src/discovery-facts.js'), CARD = {};
+  const byId = await w.find('conv-f'), other = await w.find('conv-x'), dead = await w.find('conv-d'); CARD.all = [seen(), known(byId)];
   const lock = w.file(`.claude/sessions/${w.ran(sid)[0]}.json`); fs.mkdirSync(path.dirname(lock), { recursive: true }); fs.writeFileSync(lock, J({ sessionId: 'conv-g' }));
   const moved = await w.find('conv-g'), left = await w.find('conv-f'), noLocks = await w.find('conv-f', '');
   // the same file, older than the program's own record: an earlier process of that number left it
   const hour = new Date(Date.now() - 3600e3), OLDLOCK = { ...T, FIND: anchored(T.FIND, ' && ! [ "$M/p" -nt "$f" ]', '', 'a lock file\'s age not read') };
   fs.utimesSync(lock, hour, hour); const stale = await w.find('conv-g'), staleF = await w.find('conv-f'), staleR = await w.find('conv-g', '.claude/sessions', OLDLOCK); fs.utimesSync(lock, new Date(), new Date());
   fs.renameSync(path.join(SOCKS, sid), path.join(SOCKS, sid + '.away'));
+  CARD.away = names(seen());
   const lostRoad = await w.find('conv-g'), e = await lost(w, a, sid), noRoad = await w.again(sid).end, kept = fs.existsSync(w.mark(sid));
   w.plant('f-nobirth', { c: 'conv-n\n', p: `${process.pid}\n\n\n` });
   const unread = await w.find('conv-n');
   // a program that outlived its holder: its socket is still there, and nobody serves it. Beside it one whose holder lives
   const orphan = w.run(w.line('f-orph'), []), sv = net.createServer((c) => { c.on('error', () => { }); c.resume(); }); await waitFor(() => w.ran('f-orph').length === 1); await new Promise((r) => sv.listen(path.join(SOCKS, 'f-orph'), r));
   const rec = w.record(orphan.ch.pid), GONEH = '1999999999\nl5\n', NOHOLDER = { ...T, FIND: anchored(T.FIND, '[ -S "$K" ] && [ -O "$K" ] && vs_hold_held;', '[ -S "$K" ] && [ -O "$K" ];', 'the holder not looked at') };
-  w.plant('f-orph', { c: 'conv-o\n', p: rec + GONEH }); const orph = await w.find('conv-o'), orphR = await w.find('conv-o', '.claude/sessions', NOHOLDER), orphBack = await w.again('f-orph').end;
-  w.plant('f-orph', { p: rec + w.record(process.pid).split('\n').slice(0, 2).join('\n') + '\n' }); const heldOk = await w.find('conv-o'); w.put('stop-f-orph'); await orphan.end; sv.close();
+  w.plant('f-orph', { c: 'conv-o\n', p: rec + GONEH }); CARD.orph = [names(seen()), names(seen(M.load('src/discovery-facts.js', anchored(DFS, " || (hp && ht && ['gone', 'zombie', 'pid-recycled'].includes(PI.tokenVerdict(Number(hp), ht, boot)))", '', 'its holder not asked'), 'noholder')))]; const orph = await w.find('conv-o'), orphR = await w.find('conv-o', '.claude/sessions', NOHOLDER), orphBack = await w.again('f-orph').end;
+  w.plant('f-orph', { p: rec + w.record(process.pid).split('\n').slice(0, 2).join('\n') + '\n' }); const heldOk = await w.find('conv-o'); CARD.held = [names(seen()), known(heldOk)];
+  // a number used again under a holder's name, and a program nothing holds: neither has a way back
+  w.plant('f-again', { p: `${process.pid}\nl5\n\n` }); w.plant('f-bare', { bare: '', p: rec }); fs.symlinkSync(path.join(SOCKS, 'f-orph'), path.join(SOCKS, 'f-again'));
+  CARD.odd = [names(seen()), names(seen(M.load('src/discovery-facts.js', anchored(DFS, "PI.tokenVerdict(pid, start, boot) !== 'same' || ", '', 'its birth not read'), 'nobirthread')))];
+  const none = home('held-none'), shut = home('held-shut'), many = home('held-many'); fs.mkdirSync(path.join(shut.H, '.vibespace')); fs.writeFileSync(path.join(shut.H, '.vibespace/hold'), ''); for (let i = 0; i <= DF.HELD_MARKS_MAX; i++) fs.mkdirSync(many.mark('m-' + i), { recursive: true });
+  CARD.folders = [none, shut, many].map((x) => DF.heldProgramsOf(x.H, { sockDir: ROADS })); w.put('stop-f-orph'); await orphan.end; sv.close();
   w.put('stop-' + sid); w.put('stop-f-new'); await n.end;
   return [
     [formed && L4(byId) === of({ live: [sid] }) && L4(other) === of() && L4(dead) === of() && String(byId.pids[sid]) === w.ran(sid)[0] && String(byId.pids['f-new']) === w.ran('f-new')[0], 'THE HOLDER OF A CONVERSATION: found by the id it was started to resume, with its program\'s pid; another conversation, or a program that is over: not found. A program whose conversation nobody can tell is NAMED as that, whatever was asked', { byId, other, dead }],
@@ -500,6 +512,9 @@ leg('found', async () => {
     [L4(orph) === of({ lost: ['f-orph'] }) && orphBack.code === HOLD.EXIT_NO_ROAD && L4(heldOk) === of({ live: ['f-orph'] }) && L4(orphR) === of({ live: ['f-orph'] }), 'A PROGRAM THAT OUTLIVED ITS HOLDER is «lost» though its socket is still there, and the way back says there is no road (77); with its holder alive it is found; RED (the holder not looked at, a copy): «living», and a window that would try to attach for ever', { orph, orphBack, heldOk, orphR }],
     [L4(moved) === of({ live: [sid] }) && L4(left) === of() && L4(noLocks) === of({ live: [sid] }), 'the CLI\'s own lock file of the held pid decides where that CLI writes one: the conversation it changed to is found, the one it left is not; for a CLI that writes none no such file is read', { moved, left, noLocks }],
     [L4(lostRoad) === of({ lost: [sid] }) && e.code === HOLD.EXIT_CLIENT_LOST && noRoad.code === HOLD.EXIT_NO_ROAD && said(noRoad.out, 'noRoad') === 1 && kept, 'a living program whose socket is gone is «lost», never «none»: no client can reach it, and a start beside it would be a second one; the way back says so (77) and keeps its mark', { lostRoad, noRoad }],
+    [names(CARD.all[0]) === 'f-1,f-new' && CARD.all[1] === 'f-1,f-new' && J(CARD.all[0].map((h) => [String(h.pid) === w.ran(h.sid)[0], h.start === lines(w.mark(h.sid, 'p'))[1], h.conv])) === J(CARD.all[0].map((h) => [true, true, h.sid === sid ? 'conv-f' : ''])) && CARD.held.every((x) => x === 'f-new,f-orph'), 'WHAT THE MACHINE TELLS ITS CARDS is what a press then meets: the holders its snapshot names, off the marks the start line itself made, are the ones the look above finds living, each with its program\'s pid, birth and conversation', CARD],
+    [CARD.away === 'f-new' && CARD.orph[0] === 'f-new' && CARD.odd[0] === 'f-new,f-orph' && /sockDir = '\/tmp'/.test(DF.heldProgramsOf) && J(CARD.folders) === '[{"holds":[],"left":0},null,{"holds":[],"left":1}]', 'no way back is told of: a program whose socket is gone, one that outlived its holder, a number used again, one nothing holds; no such folder is «none», one that cannot be read says nothing, past two hundred the oldest are counted, not read', CARD],
+    [CARD.orph[1] === 'f-new,f-orph' && CARD.odd[1] === 'f-again,f-new,f-orph', 'RED, each a copy: its holder not asked, its birth not read ⇒ a card would lead to a program no client can reach, or to somebody else\'s', CARD],
     [L4(unread) === of({ unread: ['f-nobirth'] }) && unread.pids['f-nobirth'] === process.pid && HOLD.parseFind('VS-HOLD-FIND LIVE f-1\n') === null, 'one that cannot be judged is «unread»; a scan that did not reach its end is no answer', unread],
   ];
 });

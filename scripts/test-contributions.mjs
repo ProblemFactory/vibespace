@@ -463,6 +463,11 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
     'session-card actions call the same app/state handlers with the same arguments', J(calls));
   calls.length = 0; items.find((i) => i.label === 'What it may use…').action();
   ok(J(calls) === J([['openSessionProps', s, { section: 'may-use' }]]), 'unit what-it-may-use: «What it may use…» opens Properties AT that section (openSessionProps(s, {section: \'may-use\'}))', J(calls));
+  // row B-fb3d (主开发 r16717): a program that runs on its paired machine and whose holder that machine named — the card of a running one, and the one way back
+  const heldRow = { ...s, status: 'external', webuiId: null }, heldCtx = { ...ctx, s: heldRow, agentOpts: { backend: 'claude', heldSid: 'h-7' } }, heldItems = menuItems('session-card', heldCtx), plainItems = menuItems('session-card', { ...heldCtx, agentOpts: { backend: 'claude' } }), labels = (l) => l.map((i) => i.label || '—');
+  calls.length = 0; const wayBack = heldItems.find((i) => i.label === 'Resume in Terminal'); wayBack?.action();
+  ok(!!wayBack && J(labels(heldItems)) === J(['Resume in Terminal', ...labels(plainItems)]) && labels(heldItems).includes('Terminate') && !labels(heldItems).includes('Resume in Chat') && J(calls) === J([['resumeSession', 'abc', '/w', 'C', { mode: 'terminal', accountId: 'acct-1', backend: 'claude', heldSid: 'h-7' }]]),
+    'a card whose machine named the holder of its running program adds «Resume in Terminal» alone (never «Resume in Chat», which is a start), keeps its Terminate, and hands the holder on; with none named it is as before', { held: labels(heldItems), plain: labels(plainItems), calls });
   const stoppedItems = menuItems('session-card', { ...ctx, s: { ...s, status: 'stopped', webuiId: null } });
   calls.length = 0; stoppedItems.find((i) => i.label === 'Resume in Terminal').action();
   ok(J(calls) === J([['resumeSession', 'abc', '/w', 'C', { mode: 'terminal', accountId: 'acct-1', backend: 'claude' }]]), 'Resume in Terminal reads the per-session account config at click time (legacy cfgA)', J(calls));

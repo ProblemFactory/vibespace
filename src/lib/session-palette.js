@@ -1,5 +1,6 @@
 // Ctrl+K session palette — fuzzy switcher over every known session.
-// Live sessions rank first; Enter focuses (live) or resumes (stopped);
+// Live sessions rank first; Enter focuses (live), resumes (stopped), or goes back
+// into a program its paired machine still holds (resume-pacer.js enterRow);
 // typing an absolute/~ path offers "new session here". Works everywhere
 // except inside terminals (.xterm owns its keys).
 import { escHtml } from './utils.js';
@@ -7,6 +8,7 @@ import { registerCommand, runCommand } from './contributions.js';
 import { t } from './i18n.js';
 import { enterSubmits } from './chat-enter-keys.js';
 import { pathSuggest } from './path-field.js'; // lane path-field: a typed /path gets THE path field's candidates
+import { enterRow } from './resume-pacer.js'; // 主开发 r16717: what Enter does with a row — a running program is never started beside
 import { paletteKeys, keepSelected, patchRows, markSelected } from './palette-rows.js'; // PURE (主开发 r12618): the selected ROW kept, rows patched by identity
 
 function subseq(t, s) {
@@ -51,13 +53,7 @@ export function installSessionPalette(app) {
   const activate = (s) => {
     close();
     const name = app.sidebar.getCustomName(s) || s.name || s.webuiName || '';
-    if (s.webuiId) {
-      app.attachSession(s.webuiId, s.webuiName || name, s.cwd, { mode: s.webuiMode, backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.sessionId });
-    } else if (s.status === 'stopped' || s.status === 'external' || s.status === 'tmux') {
-      // hostId is REQUIRED for remote sessions or resume runs locally against a
-      // non-existent id (remote sessions reach the palette via _wbRemoteHosts now)
-      app.resumeSession(s.sessionId, s.cwd, name, { backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.sessionId, hostId: s.host || undefined, keeperSid: s.keeperSid || undefined });
-    }
+    if (s.webuiId || s.status === 'stopped' || s.status === 'external' || s.status === 'tmux') enterRow(app, s, name);
   };
 
   const open = () => {

@@ -24,6 +24,7 @@ const { cwdToProjectDir, findSessionJsonlPath, warmSessionJsonlAsync } = require
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { spawnFor } = require('./spawn'); // decoupling wave 2b: the per-transport spawn ladders (local / ssh / dial)
+const HOLD = require('./spawn/dial-hold.js'); // PURE (B-fb3d): the way back into a program a paired machine still holds
 const { remoteCmdFor, remoteRefusal } = require('./server/remote-cli'); // B-69ec: a paired machine's OWN login shell says where its CLI is
 const { sessionSpawnLine, splitExtraArgs, sshChatRoad } = require('./spawn/line'); // PURE (lane antigravity-spawn-argv): THE local session line — node <wrapper> <buf> <meta> <ONE executable> …args + the env; the ssh chat's ONE road verdict (B-3972 r12036 (S1))
 const { heldLoginCard } = require('./spawn/line'); // PURE (row B-9f45): the refusal of a start whose account's folder on that machine holds another account's sign-in
@@ -333,6 +334,16 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             ws.send(JSON.stringify({ type: 'error', code: refusedFork.code, reqId: data.reqId, message: refusedFork.message, i18n: refusedFork.i18n }));
             break;
           }
+          // THE WAY BACK (row B-fb3d, 主开发 r16717): the press on the card of a terminal's program that still runs on its paired machine names its holder.
+          // It only attaches (src/spawn/dial.js), so it carries no account: one saved with the conversation would end that program and start anew.
+          // From here it is an adopted process (`keeperSid`), as a chat's
+          if (data.heldSid != null) {
+            let dial = true; try { dial = hosts.get(data.hostId).transport === 'dial'; } catch { }   // a list not read is refused by its own words below
+            const way = HOLD.wayBackOf(data, { dial });
+            if (!way.sid) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...HOLD.heldGone(machineNameOf(data.hostId)) })); break; }
+            data.keeperSid = way.sid; data.ignoreNoConvo = true;
+            for (const k of ['accountId', 'poolPin', 'restartOf']) delete data[k];
+          }
           // ...and the guard below waves a request through only for a fork that something MINTS, never for the word alone
           if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMinter) {
             // B-f698 verify r1: TWO resumes of one conversation in flight at once BOTH passed this guard — a create
@@ -607,7 +618,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 // doctrine: a wedged FUSE path blocks sync fs / eats a
                 // threadpool slot; a stuck child just gets killed by timeout).
                 missing = await dirMissing();
-              } else if (hosts && !SP.homeFallback) {   // a shell on another machine: that machine's folders are its own (r7317 (4)), no probe
+              } else if (hosts && !SP.homeFallback && !data.heldSid) {   // a shell on another machine: that machine's folders are its own (r7317 (4)), no probe; nor for the way back: nothing starts in it (B-fb3d)
                 const hh = hosts.get(data.hostId);
                 if (hh) {
                   hostName = hh.name || hh.host || '';
@@ -1016,7 +1027,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // the DECLARED pool row (caps.pool) on a harness whose credentials VibeSpace manages — or a harness whose creds
           // declare how a named account spawns (creds.spawnForm) without a pool: antigravity's per-session Google accounts
           let poolFallbackRec = null;   // (B-d578 F2 cure, r2939 (1)) the record of a move onto the pool's fallback — rides THIS create's first meta write
-          if (harness && harness.creds && accounts && (capsOf(backend).pool || !!harness.creds.spawnForm)) {
+          if (!data.heldSid && harness && harness.creds && accounts && (capsOf(backend).pool || !!harness.creds.spawnForm)) {   // the way back starts nothing: no account is chosen for it (B-fb3d)
             try {
               // Plan C (2.315.0): a LOCAL pooled session gets its own link,
               // chosen by the session's declared model (deps.poolChooser reads
@@ -1837,10 +1848,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             catch (e) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...(e && e.code === 'hosts-unread' ? { code: e.code, message: e.message, i18n: { key: i18nKey('VibeSpace cannot read its paired machines right now — nothing was started. Open it again in a few minutes (it reads them again by itself).') } } : { message: 'Unknown host: ' + data.hostId }) })); return; } // the request named (lane phone-resume-keeps-layout r4 N2: a bare error ended no create on the page)
             const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
             // B-69ec THE REMOTE TWIN: a CLI's terminal runs the program THAT machine's login shell found (src/server/remote-cli.js);
-            // it holds none ⇒ refused by name before anything starts; it could not be asked ⇒ the prelude decides, as before
+            // it holds none ⇒ refused by name before anything starts; it could not be asked ⇒ the prelude decides, as before. The way back
+            // (`heldSid`, B-fb3d) starts nothing: not asked for it
             let rcmdT = null;
             if (cliCmds?.current?.(backend) != null) {
-              try { rcmdT = await remoteCmdFor({ hosts, h, backend, name: cliCmds.remoteName ? cliCmds.remoteName(backend, spawnCmd) : (spawnCmd.includes('/') ? path.basename(spawnCmd) : spawnCmd), integrationOn, road: 'terminal' }); } catch (e) {
+              try { if (!data.heldSid) rcmdT = await remoteCmdFor({ hosts, h, backend, name: cliCmds.remoteName ? cliCmds.remoteName(backend, spawnCmd) : (spawnCmd.includes('/') ? path.basename(spawnCmd) : spawnCmd), integrationOn, road: 'terminal' }); } catch (e) {
                 if (!e || e.code !== 'cli-missing') throw e;
                 global.__vsEvent?.('spawn-cli-missing', `${backend}/remote`);
                 ws.send(JSON.stringify(remoteRefusal(e, data.reqId))); return;

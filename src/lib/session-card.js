@@ -17,6 +17,7 @@ import { chipWords as stoppedChipWords } from '../stopped-by.js'; // lane auto-r
 import { stashHintChip } from './stash-strip.js'; // 2026-09-27: "N waiting" — what waits for this agent's next turn (the stash fact)
 import { stoppedWhyOf, keptAccountOf } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a stopped row says WHY (its process ended while the server was down)
 import { createBackendIcon, createAgentKindIcon, createModeBackendIcon, getBackendMeta, getAgentKindMeta, getAgentRoleLabel, getAgentRoleShortLabel, getSessionKey, backendFeatureCaps, forkCannotBeMade, settingsPrefixFor, billingRow, effortDoorViewFor, effortPopoverRow, effortLabel, uiRow, accountBound } from './agent-meta.js';
+import { wayBackOf } from './resume-pacer.js';   // B-fb3d (r16717): the way back into a terminal's program that a paired machine still holds
 import { heldAccountNote } from './resume-account-bar.js'; // r11177 K1: THE note of a conversation that lives under one account
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
 const stopClock = (ms, now) => whenAt(ms, { now });   // the stop mark's time through the ONE formatter (page-time)
@@ -48,6 +49,7 @@ export function agentOptsOf(s) {
     backendSessionId: s.backendSessionId || s.sessionId,
     hostId: s.host || undefined, // remote sessions resume/view ON their host
     keeperSid: s.keeperSid || undefined, // live remote keeper session — resume ADOPTS it (B-4058)
+    heldSid: wayBackOf(s) || undefined, // a terminal's program its paired machine still holds — «Resume in Terminal» goes back into it (B-fb3d)
     agentKind: s.agentKind || 'primary',
     agentRole: s.agentRole || '',
     agentNickname: s.agentNickname || '',
@@ -80,6 +82,7 @@ export function registerSessionCardMenu() {
   const M = 'session-card';
   const live = (c) => c.s.status === 'live' && !!c.s.webuiId;
   const stopped = (c) => c.s.status === 'stopped';
+  const wayBack = (c) => !!(c.agentOpts && c.agentOpts.heldSid);   // B-fb3d: it runs on its paired machine, and this card leads back into it — never «Resume in Chat», which is a start
   const resumeWith = (c, mode) => {
     const cfgA = c.state.getSessionConfig?.(c.s) || {};
     // r11177 K1: a conversation that lives under one account (`c.heldBy`) is handed no pick — it resumes where its files are
@@ -176,7 +179,7 @@ export function registerSessionCardMenu() {
   registerMenuItem({ menu: M, group: '0_primary', order: 20, command: 'session.restart', when: live, label: (c, title) => '⟳ ' + title });
   registerMenuItem({ menu: M, group: '0_primary', order: 10, command: 'session.viewTmux', when: (c) => c.s.status === 'tmux' });
   registerMenuItem({ menu: M, group: '0_primary', order: 10, command: 'session.resumeChat', when: stopped });
-  registerMenuItem({ menu: M, group: '0_primary', order: 20, command: 'session.resumeTerminal', when: stopped });
+  registerMenuItem({ menu: M, group: '0_primary', order: 20, command: 'session.resumeTerminal', when: (c) => stopped(c) || wayBack(c) });
   registerMenuItem({ menu: M, group: '0_primary', order: 30, command: 'session.viewHistory' });
   registerMenuItem({ menu: M, group: '0_primary', order: 40, command: 'session.fork' });   // its condition: the command's own (above)
   registerMenuItem({ menu: M, group: '0_primary', order: 50, command: 'session.opencodeTerminal', when: (c) => (c.s.backend || 'claude') === 'opencode' && !c.s.host });
@@ -941,6 +944,12 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     detailTmuxBtn.innerHTML = ICON.terminal + ' ' + tr('View');
     detailTmuxBtn.onclick = (e) => { e.stopPropagation(); app.attachTmuxSession(s.tmuxTarget, displayName, s.cwd); };
     actionsDiv.appendChild(detailTmuxBtn);
+  } else if (agentOpts.heldSid) {
+    const backBtn = document.createElement('button');
+    backBtn.className = 'session-detail-btn session-detail-btn-primary';
+    backBtn.innerHTML = ICON.terminal + ' ' + tr('Resume in Terminal');
+    backBtn.onclick = (e) => { e.stopPropagation(); app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts }); };
+    actionsDiv.appendChild(backBtn);
   } else if (s.status === 'stopped') {
     const savedMode = state.getSessionMode(s);
     const defaultMode = settings?.get('session.defaultMode') ?? 'terminal';
@@ -1235,7 +1244,8 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   }
 
   const clickBehavior = settings?.get('sessionCard.clickBehavior') ?? 'focus';
-  if (s.status === 'external') {
+  const pressResumes = s.status === 'stopped' || !!agentOpts.heldSid;   // B-fb3d: a press goes back into a program its machine still holds
+  if (s.status === 'external' && !pressResumes) {
     card.style.opacity = '0.7';
     if (clickBehavior === 'focus') card.style.cursor = 'default';
     card.title = tr('Running in unsupported terminal (PID {pid})', { pid: s.pid || '?' });
@@ -1255,14 +1265,14 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       if (e.target.closest('.session-detail-btn') || e.target.closest('.session-inline-btn') || e.target.closest('.session-expand-btn') || e.target.closest('.session-detail-copyable')) return;
       if (s.webuiId) app.flashWindow(s.webuiId);
       else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, displayName, s.cwd);
-      else if (s.status === 'stopped') app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
+      else if (pressResumes) app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
     };
   } else if (clickBehavior === 'goto') {
     card.onclick = (e) => {
       if (e.target.closest('.session-detail-btn') || e.target.closest('.session-inline-btn') || e.target.closest('.session-expand-btn') || e.target.closest('.session-detail-copyable')) return;
       if (s.webuiId) app.goToWindow(s.webuiId);
       else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, displayName, s.cwd);
-      else if (s.status === 'stopped') app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
+      else if (pressResumes) app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
     };
   } else {
     // Default 'focus': click opens/resumes directly
@@ -1274,7 +1284,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     } else if (s.status === 'live') {
       // LIVE but no window open (e.g. layout didn't restore it) — click to attach
       card.onclick = () => app.attachSession(s.webuiId, s.webuiName || displayName, s.cwd, { mode: s.webuiMode, ...agentOpts });
-    } else if (s.status === 'stopped') {
+    } else if (pressResumes) {
       card.onclick = () => app.resumeSession(s.sessionId, s.cwd, customName || s.name, {
         ...agentOpts,
       });

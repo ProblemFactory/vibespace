@@ -396,4 +396,14 @@ function parseFind(stdout) {
   return new RegExp(`^${FIND_MARK} END\\s*$`, 'm').test(s) ? { live: of('LIVE'), lost: of('LOST'), unread: of('UNREAD'), noid: of('NOID'), pids } : null;
 }
 
-module.exports = { startSpec, againSpec, stopSpec, stopOf, findSpec, parseStop, parseFind, stopped, sidOk, WORDS, HELD_WORD, UNREAD_WORD, EXIT_ENDED, EXIT_CLIENT_LOST, EXIT_NO_ROAD, OVER, overOf, _texts: { LAUNCH, START, AGAIN, STOP, FIND, INNER } };
+const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
+const HELD_GONE_KEY = i18nKey('No program on {machine} runs this conversation any more; nothing was started. Resume it again to start it.');
+/** THE WAY BACK (主开发 r16712 / r16717): a create that names a holder (`heldSid`: the press on the card of a terminal that still runs on its paired
+ *  machine) only attaches. → null: no such create · { sid } · { sid: null }: it is no resume of a terminal on a paired machine, or names no
+ *  holder — refused as heldGone, never taken for a plain start */
+const wayBackOf = (data, { dial = false } = {}) => (!data || data.heldSid == null ? null
+  : { sid: dial && data.mode !== 'chat' && data.hostId && data.resume && data.resumeId && !data.fork && typeof data.heldSid === 'string' && sidOk(data.heldSid) ? data.heldSid : null });
+/** …and its refusal where no program of that conversation is met there any more */
+const heldGone = (machine) => ({ code: 'held-gone', message: HELD_GONE_KEY.replace(/\{machine\}/g, () => String(machine)), i18n: { key: HELD_GONE_KEY, params: { machine: String(machine) } } });
+
+module.exports = { wayBackOf, heldGone, startSpec, againSpec, stopSpec, stopOf, findSpec, parseStop, parseFind, stopped, sidOk, WORDS, HELD_WORD, UNREAD_WORD, EXIT_ENDED, EXIT_CLIENT_LOST, EXIT_NO_ROAD, OVER, overOf, _texts: { LAUNCH, START, AGAIN, STOP, FIND, INNER } };

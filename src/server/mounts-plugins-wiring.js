@@ -1036,7 +1036,7 @@ const dialBridge = new DialSessionBridge({
   onProgram: dialProgramOpened,   // B-7e2d's follow (r15077): boot-restore's own — a Codex terminal's new program lets its old thread id go
   paired: (deviceId) => (hosts.held?.() ? true : !!hosts.findByDeviceId(deviceId)), holdOf: (sid) => (dialBridge.holds ? dialBridge.holds.holdOf(sid) : 'coming'),   // B-fb3d: a removed machine is not waited for; a window gone for good is seen
 });
-dialBridge.holds = require('./dial-holds.js').create({ rootDir, hosts, activeSessions, bridge: dialBridge, openRoads, whenRoadsKnown, onVaultUnlock: (fn) => vault.onUnlock(fn) });   // B-fb3d: the machine's half of a held terminal, asked and owed
+dialBridge.holds = require('./dial-holds.js').create({ rootDir, hosts, activeSessions, bridge: dialBridge, openRoads, whenRoadsKnown, onVaultUnlock: (fn) => vault.onUnlock(fn), userTodos });   // B-fb3d: the machine's half of a held terminal, asked and owed
 // Standalone device install: serve the agentd bundle + installer (public — the
 // bundle is not secret; auth is the per-device dial/host token at connect).
 // Canonical names since the vibespace-device rename (2.154.x): /agentd.js and

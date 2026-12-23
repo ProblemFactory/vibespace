@@ -19424,4 +19424,10 @@ export default {
   "This conversation runs read-only, whatever permission mode is shown: VibeSpace could not load its list of Codex permission modes where this conversation runs. Codex asks for nothing and cannot change files. Update or reinstall VibeSpace there, then restart this conversation.": "表示されている権限モードにかかわらず、この会話は読み取り専用で動いています。会話が動くマシンで、VibeSpace が Codex の権限モードの一覧を読み込めませんでした。Codex は確認を求めず、ファイルを変更できません。そのマシンで VibeSpace を更新または再インストールしてから、この会話を再起動してください。",
   "opens nothing here": "ここでは何も開きません",   // row B-c902 (lane bl-design): the Vault row's «Who may use it…» chips
   "Allowed for a value of its own that stood here before. This value is not shown to be its own, so this opens nothing. To share this one, take it back (✕) and add the conversation again.": "以前ここにあった、この会話自身の値に対する許可です。今の値はこの会話のものと示せないため、何も開きません。今の値を共有するには、取り消して（✕）から会話を追加し直してください。",
+  "No program on {machine} runs this conversation any more; nothing was started. Resume it again to start it.": "{machine} でこの会話を動かしているプログラムはもうありません。何も起動していません。もう一度再開すると起動します。",   // row B-fb3d (主开发 r16717): the way back from the card, refused (src/spawn/dial-hold.js)
+  "“{name}” runs on {machine}, as VibeSpace last read it. Nothing was started.": "VibeSpace が最後に読み取った時点で、「{name}」は {machine} で動いています。何も起動していません。",
+  "“{name}” may still run on {machine}, and VibeSpace cannot end it": "「{name}」は {machine} でまだ動いている可能性がありますが、VibeSpace からは終了できません",   // …and a program nobody can judge, said in For you (src/server/dial-holds.js)
+  "The program of a closed terminal may still run on {machine}, and VibeSpace cannot end it": "閉じたターミナルのプログラムが {machine} でまだ動いている可能性がありますが、VibeSpace からは終了できません",
+  "VibeSpace cannot make sure which process it is, so it does not end it. Only you can end it there.": "どのプロセスか確かめられないため、VibeSpace は終了させません。そのマシン上で終了できるのはあなただけです。",
+  "It was started as process {pid}; check that this is still that program before you end it.": "起動時のプロセス番号は {pid} です。終了する前に、その番号が今もそのプログラムのものか確かめてください。",
 };

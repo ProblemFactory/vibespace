@@ -29,7 +29,7 @@
  * scripts/test-writer-sweep.mjs drives the same live pids through both).
  */
 const fs = require('fs');
-const { readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
+const { readWholeSync, readExactSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const { spawnSync } = require('child_process');
 const path = require('path');
 const zlib = require('zlib');
@@ -926,9 +926,39 @@ function lockOutlived(lock, now, mac = false) {
 }
 
 
+/** THE PROGRAMS THIS MACHINE HOLDS FOR A PAIRED TERMINAL (row B-fb3d, 主开发 r16712 / r16717), read by the device agent's snapshot child: a mark
+ *  of src/spawn/dial-hold.js, ~/.vibespace/hold/<sid>/ — `p` = the program's pid, birth and boot id, its holder's pid and birth, one a line;
+ *  `c` = the conversation it was started to resume; `bare` = nothing holds it. One is named only where a client can reach it now: the recorded
+ *  birth proven, the holder not proven gone, the socket there and this user's own (FIND's LIVE; test-dial-terminal-hold reads the same marks
+ *  both ways). The press asks FIND anew: this only shows the way.
+ *  → { holds: [{ sid, pid, start, conv }], left } (none: an empty list; `left` = past the bound, the oldest) · null = that folder could not be
+ *  read: nothing is said of it, never «none» */
+const HELD_MARKS_MAX = 200, HELD_FILE_MAX = 4096, HELD_SID = /^[A-Za-z0-9_-]{1,64}$/;
+function heldProgramsOf(home, { sockDir = '/tmp', uid = typeof process.getuid === 'function' ? process.getuid() : null } = {}) {
+  const root = path.join(home, '.vibespace', 'hold'), changed = (n) => { try { return fs.statSync(path.join(root, n)).mtimeMs; } catch { return 0; } };
+  let names = []; try { names = fs.readdirSync(root).filter((n) => HELD_SID.test(n)); } catch (e) { return e && e.code === 'ENOENT' ? { holds: [], left: 0 } : null; }
+  const left = Math.max(0, names.length - HELD_MARKS_MAX);
+  if (left) names = names.map((n) => [n, changed(n)]).sort((a, b) => b[1] - a[1]).slice(0, HELD_MARKS_MAX).map((x) => x[0]);
+  const linesOf = (f) => { let fd = null; try { fd = fs.openSync(f, 'r'); const b = Buffer.alloc(HELD_FILE_MAX); return b.toString('utf-8', 0, readExactSync(fd, b, 0, HELD_FILE_MAX, 0)).split('\n'); } catch { return []; } finally { if (fd !== null) fs.closeSync(fd); } };
+  const holds = [];
+  for (const sid of names) {
+    try {
+      const m = path.join(root, sid); if (fs.existsSync(path.join(m, 'bare'))) continue;
+      const [p, start, boot = '', hp, ht] = linesOf(path.join(m, 'p')), pid = Number(p);
+      if (!(pid > 1) || !PI.shownStart(start)) continue;
+      process.kill(pid, 0);   // gone: no `ps` is run for it (a Mac's birth costs one)
+      const sock = fs.statSync(path.join(sockDir, `vs-${sid}`)); if (!sock.isSocket() || (uid !== null && sock.uid !== uid)) continue;
+      if (PI.tokenVerdict(pid, start, boot) !== 'same' || (hp && ht && ['gone', 'zombie', 'pid-recycled'].includes(PI.tokenVerdict(Number(hp), ht, boot)))) continue;
+      const conv = String(linesOf(path.join(m, 'c'))[0] || '').trim();
+      holds.push({ sid, pid, start, conv: /^[\w-]{1,200}$/.test(conv) ? conv : '' });
+    } catch { }   // no such process, no socket: no way back to that one
+  }
+  return { holds, left };
+}
+
 /**
  * interpretDiscoveryLines — the ONE interpretation of the discovery fact
- * lines (OS/LOCK/LT/J/H/N/T/C/HC/NC/SC/CO/K) into resumable session cards. It was ~120 lines
+ * lines (OS/LOCK/LT/J/H/N/T/C/HC/NC/SC/CO/K/HOLD) into resumable session cards. It was ~120 lines
  * inline in hosts.discoverSessions; extracting it (R5 step 2 of
  * docs/design-three-tier.md) lets the DEVICE compute its own claims (the
  * `discovery.v2` op) with the byte-identical logic the server used to run
@@ -952,6 +982,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
   const startOf = new Map(); // B-55ac: a live lock's pid -> the start THAT machine read of the process under it (LT lines)
   let mac = false; // …and whether that machine says it is a Mac (the OS line; an older agent says nothing): lockOutlived
   const realOf = new Map(); // B-16d7: a listed cwd -> the real path THAT machine resolved (R lines; only when they differ)
+  const heldByProc = new Map(), heldByConv = new Map(); // B-fb3d (HOLD lines): «pid start» of a held program, and the conversation it was started to resume -> its holder
   for (const line of out.split('\n')) {
     if (line.startsWith('K ')) {
       // keeper meta: '<sid>\t<json>' — index by claude session id when known
@@ -969,6 +1000,14 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
     if (line.startsWith('LOCK ')) { try { locks.push(JSON.parse(line.slice(5))); } catch {} }
     else if (line.startsWith('LT ')) { const m = /^LT (\d+) (.+?)\r?$/.exec(line); if (m && PI.shownStart(m[2])) startOf.set(Number(m[1]), m[2]); }
     else if (line.startsWith('OS ')) mac = line.slice(3).trim() === 'Darwin';
+    else if (line.startsWith('HOLD ')) {
+      try {
+        const t = line.indexOf('\t'), sid = line.slice(5, t), h = JSON.parse(line.slice(t + 1));
+        if (!HELD_SID.test(sid)) continue;
+        if (Number(h.pid) > 1 && PI.shownStart(h.start)) heldByProc.set(`${Number(h.pid)} ${h.start}`, sid);
+        if (typeof h.conv === 'string' && h.conv) heldByConv.set(h.conv.toLowerCase(), sid);
+      } catch { }
+    }
     else if (line.startsWith('J ')) {
       const m = line.match(/^J ([\d.]+) (\d+) (.+)$/);
       if (m) jsonls.push({ mtime: parseFloat(m[1]) * 1000, size: +m[2], path: m[3] });
@@ -1057,6 +1096,9 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
   // hand it to a lock that lives (主开发 r16381)
   const dead = new Set(locks.filter((l) => lockOutlived(l, lockNowStart(l, startOf), mac))), deadIds = new Set([...dead].map((l) => l.sessionId));
   for (const lock of locks) dirGroup(encode(lock.cwd)).locks.push(lock);
+  // B-fb3d: the holder of the very process a lock names (its number AND the start that machine reads under it now) — the row then says which
+  // (`heldSid`: a way back into the running program, src/lib/session-card.js). Never `keeperSid`: that is another road's, and its card reads STOPPED
+  const heldOf = (l) => { const now = lockNowStart(l, startOf), sid = now && heldByProc.get(`${Number(l.pid)} ${now}`); return sid ? { heldSid: sid } : {}; };
   const claimed = new Set(); // jsonl paths
   const runningIds = new Set();
   const sessions = [];
@@ -1076,7 +1118,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
       matchedLocks.add(w.lock);
       // pid rides to the card so Terminate can reach killRemotePid (2.191.0
       // — without it the EXTERNAL card's confirm ended in a silent no-op)
-      sessions.push({ sessionId: jid, cwd: w.lock.cwd, status: 'remote-running', host: hostId, hostName: hostName, mtime: jm.mtime, pid: Number(w.lock.pid) || undefined, pidStart: lockStart(w.lock, startOf) || undefined, keeperSid: (keeperBySession.get(jid) || keeperBySession.get(w.lock.sessionId))?.sid });
+      sessions.push({ sessionId: jid, cwd: w.lock.cwd, status: 'remote-running', host: hostId, hostName: hostName, mtime: jm.mtime, pid: Number(w.lock.pid) || undefined, pidStart: lockStart(w.lock, startOf) || undefined, keeperSid: (keeperBySession.get(jid) || keeperBySession.get(w.lock.sessionId))?.sid, ...heldOf(w.lock) });
     }
     // Locks with no JSONL yet (brand-new session, nothing flushed): list by
     // the lock's own sessionId instead of dropping them (or, before this fix,
@@ -1084,7 +1126,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
     for (const l of g.locks) {
       if (dead.has(l) || matchedLocks.has(l) || !l.sessionId || runningIds.has(l.sessionId)) continue;
       runningIds.add(l.sessionId);
-      sessions.push({ sessionId: l.sessionId, cwd: l.cwd || null, status: 'remote-running', host: hostId, hostName: hostName, mtime: l.startedAt || Date.now(), pid: Number(l.pid) || undefined, pidStart: lockStart(l, startOf) || undefined, keeperSid: keeperBySession.get(l.sessionId)?.sid });
+      sessions.push({ sessionId: l.sessionId, cwd: l.cwd || null, status: 'remote-running', host: hostId, hostName: hostName, mtime: l.startedAt || Date.now(), pid: Number(l.pid) || undefined, pidStart: lockStart(l, startOf) || undefined, keeperSid: keeperBySession.get(l.sessionId)?.sid, ...heldOf(l) });
     }
   }
   for (const j of jsonls) {
@@ -1132,6 +1174,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
   for (const [key, r] of byTid) {
     const running = codexOpen.has(key);
     const card = { sessionId: r.tid, backend: 'codex', cwd: r.cwd || null, name: r.name || null, status: running ? 'remote-running' : 'remote-stopped', host: hostId, hostName: hostName, mtime: r.mtime };
+    if (running && heldByConv.has(key)) card.heldSid = heldByConv.get(key);   // B-fb3d: codex keeps no lock of its own — the conversation its holder was started to resume, as FIND reads it
     // A SUB-AGENT (or review) thread says so, with its parent — the listing
     // and the sidebar's agent-kind filter treat it exactly like a local one.
     // Its NC name would be the PARENT's first message (a v2 child copies the
@@ -1191,7 +1234,7 @@ async function realCwdsOf(snap, { eachMs = 1000, budgetMs = 3000, fsp = fs.promi
 
 /**
  * synthesizeDiscoveryLines — device SNAPSHOT (raw facts) → the LOCK/J/H/N/TT/T/
- * C/HC/NC/SC/CO line format interpretDiscoveryLines consumes. It was inline in
+ * C/HC/NC/SC/CO/HOLD line format interpretDiscoveryLines consumes. It was inline in
  * hosts.discoverSessions; extracted with the interpreter (R5) so the whole
  * chain (snapshot → synthesize → interpret) can run ON the device — the
  * `discovery.v2` op — with byte-identical logic. The ssh script emits these
@@ -1216,6 +1259,7 @@ function synthesizeDiscoveryLines(snap) {
     if (r.agentTokens) lines.push(`SC ${r.path}\t${r.agentTokens}`); // sub-agent classification (2026-09-24)
   }
   for (const p of (snap?.codexOpen || [])) lines.push(`CO ${p}`); // S3: open rollouts = running threads
+  for (const h of (Array.isArray(snap?.holds) ? snap.holds : [])) if (h && HELD_SID.test(String(h.sid))) lines.push(`HOLD ${h.sid}\t${JSON.stringify({ pid: h.pid, start: h.start, conv: h.conv })}`); // B-fb3d; an older agent's snapshot has no such list: nothing is said
   for (const e of (Array.isArray(snap?.realCwds) ? snap.realCwds : [])) { const [c, r] = Array.isArray(e) ? e : []; if (typeof c === 'string' && typeof r === 'string' && !/[\t\n\r]/.test(c + r)) lines.push(`R ${c}\t${r}`); } // B-16d7: the device's own real paths
   return lines.join('\n');
 }
@@ -1304,6 +1348,7 @@ module.exports = {
   snapshotChildVerdict, snapshotReply, DISCOVERY_ANSWER_MS, DISCOVERY_STUCK_MS,
   pickLockFiles, DISCOVERY_LOCKS_MAX, DISCOVERY_LOCK_FILE_MAX, DISCOVERY_CODEX_OPEN_MAX, DISCOVERY_CHILD_MAX_BYTES, // B-5278 unit 2, part 3
   cwdsToResolve, realCwdsOf, // B-16d7: one list for both roads, the device's bounded resolver
+  heldProgramsOf, HELD_MARKS_MAX, // B-fb3d: the programs held for a paired terminal (the snapshot child's read)
   extractTailIds, nameFromUserRecord, nameFromUserLine, nameFromText, titleFromRecord, titleFromText, titleLinesOf, TITLE_NEEDLE, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pidLooksClaude, lockStart, interpretDiscoveryLines, synthesizeDiscoveryLines, NAME_MAX,
   // S3 (codex facts + zstd rollouts)
   deriveCodexSessionName, nameFromCodexUserLine,
