@@ -20,8 +20,8 @@ function runKeyOf(rec) {
  *  message (a call's result, a hook's, a notice), up to a part of another one; records of that kind before its first part are inside it too,
  *  unless a person's words are among them, which begin a turn (n 0; words sent while the agent works are an attachment, inside the turn). A line
  *  of another agent (`payload`) has no message to look for. `open` = no part of another message was met: it may go on past the records read.
- *  `whole` = open, and no person's words behind its last part: the records are that message alone (the named exit: nothing can be skipped,
- *  for what is left would draw no card, and a part still to come would be numbered as its first; the caller says it). */
+ *  `whole` = open, and no person's words behind its last part: the records are that message alone, as far as it is written (the named exit:
+ *  nothing is skipped, or a part still to come would be numbered as its first; the caller says it). */
 function leadingRun(records) {
   const list = Array.isArray(records) ? records : [];
   let n = 0, key = null, i = 0;
@@ -69,7 +69,7 @@ function toolResultIdsOf(rec) {
 /** THE RESIDENT's CUT, ONE RULE (主开发 r8097) — for the tail's records (src/session-store.js _seamCut) AND for the file read
  *  forward from the unstamped ceiling (src/adapters/codex.js jsonlGapInfo: a reader that carries no stamp), so a reader's resident
  *  and its first older slab always meet at the same line. The leading records of ONE message are handed to the slab below — unless
- *  (a) they are every record (THE EXIT), or (b) they make a tool call whose result is not among the records read: something
+ *  (a) no other message is among the records (THE EXIT, `whole`), or (b) they make a tool call whose result is not among the records read: something
  *  that may wait for a person (an open ask, a permission, a call in flight — hold (d)) is never moved out of the resident. Then
  *  nothing is cut and `runCut` names the key (the slab below mints that key's cards apart). `complete` = the records reach the
  *  file's end; with false the answer may be `undecided` (the run, or a call's result, may lie past what was read).

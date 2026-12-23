@@ -1101,6 +1101,16 @@ SECT.push(['⑱', Date.now()]);
   const d1r = await landScene(SILENT, { jump: other, drawnAfter: [other] });
   ok(J(d1.seen) === J([['near', 'gap:m:msg_e5h000000a']]) && d1.status === '1/1 · The message of this result was not found where the jump landed, so the nearest match is shown' && J(d1r.seen) === J(d1.seen) && saysNone(d1r),
     `(d) the jump landed where no drawn card's id equals the hit's: the nearest match shown AND said — «${d1.status}»; RED (the release of this unit): the same card shown, «${d1r.status}» — nothing said`, { d1, d1r });
+  // 主开发 r16099: a jump into a message begun above its page: the page keeps the later parts under ids of its own (`@L<its first line>`), so the hit's card
+  // is the one of its message at its own line; the same message's card at another line is a neighbour, and said
+  {
+    const HIT3 = { ...HITX, id: `${HITX.id}.3` }, partAt = (line) => ({ dataset: { cardId: 'gap:m:msg_e5h0000009@L20.1', line: String(line) }, isConnected: true }), here = partAt(88), off = partAt(90);
+    const BYID = await bundleSearch(anchored(CS_SRC, 'hit.id ? hitCardOf(this._messageList, hit, el) : null;', 'hit.id ? cardElOf(this._messageList, hit.id) : null;', 'by the id alone'));
+    const i1 = await landScene(CS, { hit: HIT3, jump: here, drawnAfter: [here] }), i2 = await landScene(CS, { hit: HIT3, jump: off, drawnAfter: [off] }), i3 = await landScene(CS, { hit: HIT3, jump: other, drawnAfter: [other] }), i1r = await landScene(BYID, { hit: HIT3, jump: here, drawnAfter: [here] });
+    ok(J(i1.seen) === J([['in', here.dataset.cardId]]) && saysNone(i1) && J(i2.seen) === J([['near', off.dataset.cardId]]) && i2.status.includes(W2) && J(i3.seen) === J([['near', other.dataset.cardId]]) && i3.status.includes(W2)
+       && J(i1r.seen) === J([['near', here.dataset.cardId]]) && i1r.status.includes(W2),
+      `a hit inside a long message, landed on at its own line under the page's own id: its words shown in it, nothing said («${i1.status}»); another line's part, or another message: said; RED (by the id alone): «${i1r.status}» though the hit's own card stands there`, { i1, i2, i3, i1r });
+  }
   // E7 STEP FOUR UNIT C (主开发 r11659 / r11663): A HELD HIT's ROAD (the REAL _jumpToSearchResult). A hit the hub holds (its `index`) whose
   // line is its card's own (`lineOwn`), the view's road open: THE AT ROAD's read by that line (jumpToFileMatch handed `held: true`), then
   // its own card by id — no index jump, nothing said. The read drew no card by id (it failed, the file moved, a re-key between the ask and

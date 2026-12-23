@@ -291,7 +291,7 @@ console.log('§3b a call\'s result between two parts of one message (主开发 r
     return { up, load, down };
   };
   /** the loaded part read while the file had `at` lines, the later ones drawn as they came: the cells that do not hold the whole file's cards. `bare`: the
-   *  loads that held a call's results alone, no part of any message (no name to tell the pages above: a limit, said in the essay) */
+   *  loads that held no part of any message, not judged (a call's results alone: no name to tell the pages above, a limit, said in the essay) */
   const lateParts = async ({ fp, n, whole }, M = SEAM) => {
     const out = [], recs = fileRecs(fp), S = once(svc); let bare = 0;
     for (let at = 2; at < n; at++) for (let b = 1; b < at; b++) {
@@ -610,6 +610,7 @@ console.log('§12 主开发 r8097: THE ONE CUT RULE on the file — a reader wit
   const shapeC = (answered) => { const rows = conversation(60, 4, answered ? 'ca' : 'co').map((r) => JSON.stringify(r));   // past the head + tail bound
     for (let k = 0; k < 4; k++) rows.push(JSON.stringify({ type: 'assistant', uuid: uid(), timestamp: ts(), message: { id: answered ? 'msg_asked' : 'msg_ask', role: 'assistant', model: 'claude-x', content: [k < 3 ? { type: 'thinking', thinking: `weighing ${k} ${PAD(300)}` } : { type: 'tool_use', id: answered ? 'toolu_asked' : 'toolu_ask', name: 'AskUserQuestion', input: { question: 'which one?' } }] } }));
     if (answered) rows.push(JSON.stringify(resultRec('toolu_asked')));
+    rows.push(JSON.stringify(userRec(answered ? 'go on' : 'typed while it waits')));   // a person's words behind it: alone in the tail, the exit keeps the message, whatever it asks
     const fp = writeRaw(rows);
     for (let k = 0; k < 1500; k++) { const e = SMALL.readJsonlTail(fp, null, { dropSubagent: true }).entry; const m0 = e.messages[0];
       if (e.spanStart > 0 && SEAM.runKeyOf(m0) === (answered ? 'm:msg_asked' : 'm:msg_ask') && !(m0.message.content[0].type === 'tool_use')) return fp;   // the tail begins inside the ask's run, the call still ahead
@@ -646,8 +647,9 @@ console.log('§12 主开发 r8097: THE ONE CUT RULE on the file — a reader wit
     const RC = residentOf(Cfp, 'seam-12-held'), RA = residentOf(CA, 'seam-12-asked');
     const askIn = RC.records.some((r) => SEAM.toolUseIdsOf(r).includes('toolu_ask'));
     const rel = SEAM.leadingRun(RC.entry.messages), relMoves = RC.entry.messages.slice(0, rel.whole ? 0 : rel.n).some((r) => SEAM.toolUseIdsOf(r).includes('toolu_ask'));
-    ok(RC.stamp.skipped === 0 && RC.stamp.held === true && RC.stamp.runCut === 'm:msg_ask' && askIn && RA.stamp.skipped > 0 && !RA.stamp.held,
-      `§12 hold (d): an OPEN ask at the tail's top stays in the resident (nothing cut, its run named «${RC.stamp.runCut}» for the slab below); the same run ANSWERED is cut (${RA.stamp.skipped} records handed on)`, JSON.stringify({ held: RC.stamp, asked: RA.stamp }));
+    const alone = SEAM.leadCut(RC.entry.messages.filter((r) => r.type !== 'user'));
+    ok(RC.stamp.skipped === 0 && RC.stamp.held === true && RC.stamp.runCut === 'm:msg_ask' && askIn && RA.stamp.skipped > 0 && !RA.stamp.held && JSON.stringify(alone) === '{"k":0,"runCut":"m:msg_ask","held":false}',
+      `§12 hold (d): an OPEN ask at the tail's top stays in the resident (nothing cut, its run named «${RC.stamp.runCut}» for the slab below); the same run ANSWERED is cut (${RA.stamp.skipped} records handed on); with nothing said behind it, the exit keeps it`, JSON.stringify({ held: RC.stamp, asked: RA.stamp, alone }));
     ok(relMoves, 'RED (the rule at d1c14f8f1: the leading run alone): the open ask would have been handed to the slab — out of the window a person answers it in');
   }
 }
@@ -698,7 +700,7 @@ console.log('§15 主开发 r8119: an agent WITHOUT \'gap-snap\' is never asked 
   const ref = { backend: 'claude', sessionId: sid, cwd, host: 'box' };
   const mk = (TSm, a) => TSm.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: a.hosts });
   const TSRC = read('src/transcript-service.js');
-  const TIP = require(MB.write('src/transcript-service.js', anchored(TSRC, "      if ((method === 'gapInfo' || method === 'gapSlab') && !(caps.includes('gap-snap') && caps.includes('gap-parts'))) return undefined;\n", '', 'the tip: every agent asked the gap'), 'no-gap-word'));
+  const TIP = require(MB.write('src/transcript-service.js', anchored(TSRC, "      if (!caps.includes('gap-parts') && (method === 'gapInfo' || method === 'gapSlab' || (LIST_OPS.has(method) && caps.includes('gap-snap')))) return undefined;\n", '', 'the tip: every agent asked the gap'), 'no-gap-word'));
   process.env.HOME = home;
   try {
     const old = agent(['transcript-op']), first = agent(['transcript-op', 'gap-snap']), neu = agent(['transcript-op', 'gap-snap', 'gap-parts']), oldTip = agent(['transcript-op']);
@@ -707,6 +709,10 @@ console.log('§15 主开发 r8119: an agent WITHOUT \'gap-snap\' is never asked 
     ok(old.asked.length === 0 && !!gOld.fp && !dev(gOld.fp) && neu.asked.includes('gapInfo') && dev(gNew.fp),
       `an agent that does not name 'gap-snap' (the release's) is asked nothing of the gap: the hub reads its own copy (${old.asked.length} asks; ${dev(gOld.fp) ? 'the device' : 'the copy'}), whose ceiling it snaps itself — an agent that names it is asked (${neu.asked.join(',')})`);
     ok(first.asked.length === 0 && !!gFirst.fp && !dev(gFirst.fp), '…nor is one that names the word of the rule\'s first form alone (no \'gap-parts\', 主开发 r16099): it cuts a file at another line than the hub\'s loaded part, and what lay between was on neither side');
+    // what an agent answers from a loaded part of its own: positions in ITS list, which is the window's (drawn from the hub's copy) only under one rule
+    const lists = async (a, TSm = { createTranscriptService }) => { const S = mk(TSm, a), n = a.asked.length; for (const f of [() => S.page(ref, {}), () => S.turnmap(ref), () => S.searchIndexed(ref, 'seam')]) { try { await f(); } catch { } } return a.asked.slice(n).join(' '); };
+    const ALL3 = 'page turnmap searchIndexed', asked3 = [await lists(old), await lists(first), await lists(neu), await lists(agent(['transcript-op', 'gap-snap']), TIP)];
+    ok(JSON.stringify(asked3) === JSON.stringify([ALL3, '', ALL3, ALL3]), '…its list, its turn map and its list\'s search are not asked either, for their positions count from its own first line (an agent of this rule is asked them, one before E1 as ever) — RED (every agent asked): all three', JSON.stringify(asked3));
     ok(oldTip.asked.includes('gapInfo') && dev(gTip.fp), `RED (the tip 4b2e44171): the release's agent WAS asked the gap (${oldTip.asked.join(',')}) — its unsnapped ceiling met the hub's cut resident: a hole`);
     const AG = read('src/agentd/agentd.js');
     ok(/'cli-level' \/\*[^*]*\*\/, (?:'transcript-folds' \/\*[^*]*\*\/, )?'gap-snap' \/\* E1 \(主开发 r8097 \/ r8119\)[^*]*\*\/, (?:'gap-results' \/\*[^*]*\*\/, )?'gap-parts' \/\*[^*]*\*\/, 'peer-state' \/\*/.test(AG), 'the agent\'s hello names \'gap-snap\' after \'cli-level\' (the train\'s \'transcript-folds\' first, 主开发 r8126), before the run the release pins: peer-state, peer-post-wait, sent-rows, stream-offer (road (B)\'s gap-results beside it, 主开发 r10681; gap-parts behind that, r16099)');

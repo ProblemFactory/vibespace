@@ -92,7 +92,7 @@ export function installChatSeek(ChatView) {
 
     async _loadLaterGap() {
       const _t0 = performance.now();
-    let past = false;
+    let past = false;   // the next lines are asked at once when this ask is over
     this._gapDownLoading = true;
     try {
       const base = this._gapQueryBase();
@@ -102,7 +102,10 @@ export function installChatSeek(ChatView) {
       const r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${this._gapCursorDown}&count=2000&whole=1${this._gapSidQ()}${this._atQ()}&follows=1${rec.file ? `&file=${encodeURIComponent(rec.file)}` : ''}`);   // E7 (r9141 (9)): the stamp's sid rides it, as every gap ask; step two: the file its lines belong to
       if (this._disposed || !this._teleported) return;
       if (!this._askStill(rec)) { this._trace?.('gapDown:stale', {}); return; }   // r10016 (a): a redraw / jump / forget crossed the wait — nothing written
-      if (this._gapCursorDown !== asked) { this._trace?.('gapDown:trimmed', { asked, cursor: this._gapCursorDown }); return; }   // the pane's end was dropped meanwhile (_trimGapDom): these lines are not the next ones any more
+      if (this._gapCursorDown !== asked) {   // the pane's end was dropped meanwhile (_trimGapDom): these lines are not the next ones any more; a reader back at the end is given those that are
+        const l = this._messageList; past = l.scrollHeight - l.scrollTop - l.clientHeight < 300;
+        this._trace?.('gapDown:trimmed', { asked, cursor: this._gapCursorDown }); return;
+      }
       if (!r.ok) {
         this._trace?.('gapDown:fail', { cursor: this._gapCursorDown });
         // A FAILED fetch is not "reached the end of the file": leave the
@@ -477,6 +480,7 @@ export function installChatSeek(ChatView) {
     // at once. Under the switch alone — the switch off, the release's road
     if (auto && (this._historyAt === true || markerEl._gapRetryAt === Infinity) && Date.now() < (markerEl._gapRetryAt || 0)) { this._trace?.('gapSkip', { why: 'retry-wait', via }); return; }   // r10462 (4): after a final row nothing asks by itself
     markerEl._gapLoading = true;
+    let late = false;
     const epoch0 = markerEl._gapEpoch || 0, jumps0 = this._gapJumps || 0;   // r9479 (5): what an info await is checked against
     const origLabel = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = t('Loading…'); }
@@ -557,9 +561,11 @@ export function installChatSeek(ChatView) {
       // 主开发 r10016 (a): THE ASK's OWN RECORD — the file it carries (the road's own mark, else its start's; a jumped view's, the file it
       // jumped in) and the counts, taken as it is sent; its reply is judged against this record alone (_atJudge)
       const rec = this._askRecord('up', this._atAskFile(markerEl));
+      const asked = markerEl._gapCursor;
       const r = await this._gapFetch(`/api/session-history-gap?${base}${where}&count=2000${this._gapSidQ()}${rec.file ? `&file=${encodeURIComponent(rec.file)}` : ''}${auto ? '' : '&press=1'}`);   // step two: the file its line belongs to
       if ((markerEl._gapEpoch || 0) !== epoch) { this._trace?.('gapUp:stale', { epoch, now: markerEl._gapEpoch }); return; }
       if (!this._askStill(rec)) { this._trace?.('gapUp:stale', { record: 1 }); return; }   // r10016 (a): a redraw / jump / forget crossed the wait: the window it was asked for is gone — nothing written
+      if (markerEl._gapCursor !== asked) { late = this._messageList.scrollTop < 100; this._trace?.('gapUp:trimmed', { asked, cursor: markerEl._gapCursor }); return; }   // the pane's beginning was dropped meanwhile, as in _loadLaterGap
       // THE incident this whole function was hardened for: `.catch(()=>null)`
       // made a transient failure (server restart mid-scroll, remote slab
       // timing out) indistinguishable from a real reply, the cursor fell to 0
@@ -741,6 +747,7 @@ export function installChatSeek(ChatView) {
       endLoad();
       markerEl._gapLoading = false;
       if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = origLabel; }
+      if (late && !this._disposed) this._maybeSeekEarlier();
     }
   },
 

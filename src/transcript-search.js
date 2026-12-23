@@ -25,7 +25,7 @@
 // candidate's lines at PER_BYTE bytes a byte (the line's text and its parse) and the hits' previews. A candidate whose lines pass it is
 // not judged and SAID ('held-bound'); a run's start, a result's call or a call's result past PAIR_BYTES of lines is SAID ('context-far') —
 // never «no match». (One thing is not said: past RUN_GAP_BYTES of lines that are part of no message a run is taken to begin, and a hit behind them
-// may wear the id of its message's first part; it lands by its own line.) No read passes the ask's bytes: a line whose reads would is walked again by the next ask (the ask's very first line,
+// may wear the id of its message's first part, and lands on it.) No read passes the ask's bytes: a line whose reads would is walked again by the next ask (the ask's very first line,
 // alone past them, is SAID: 'ask-bound'); a line whose cards would pass the ask's hits goes to the next ask whole.
 // THE QUERY IS NEVER WRITTEN TO A LOG LINE: the one line a step may write names how many lines were not searched and why.
 const { createMessageManager } = require('./normalizers');

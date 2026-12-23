@@ -395,22 +395,33 @@ await leg('§3 lines below that draw no card', async () => withDoc(async () => {
   const red = await go(await seekWithout('bare', [['past = data?.toLine > this._gapCursorDown;', 'past = false;']]), BARE);
   ok(J(red) === J({ asked: '4620', cards: '4316 4320', cursor: 4620, rests: true }), 'RED (as released): the page is taken for the file\'s end, and the card below it is never reached', red);
 }));
-// two finds of the reader of that cure: a newer page that comes after the pane's end was dropped, and a jump into the middle of one very long message
+// finds of the readers of that cure: a page that comes after its end of the pane was dropped, and a jump into the middle of one very long message
 await leg('§3 a page that crosses a trim, a line inside a long message', async () => withDoc(async () => {
   const CARDS = [lineCard(4304), lineCard(4316), lineCard(4320), lineCard(4324)];
-  /** the newer page is on its way while the reader goes up and the pane's end is dropped from line 4320; then the reader comes down again */
-  const crossed = async (Of, next) => {
+  const settle = async (busy) => { for (let i = 0; i < 50 && busy(); i++) await new Promise((r) => setImmediate(r)); };
+  /** the newer page is on its way while the pane's end is dropped from line 4320; `at` = where the reader stands when it comes (600: at the end again). Then the
+   *  lines below are asked by itself (`self`), or by the reader's next step */
+  const crossed = async (Of, next, at = 40) => {
     let answer = null; const x = await teleport(Of, pageWith(4020, 4620, CARDS), ROAD);
     x.v._gapFetch = (url) => (/startLine=4320&/.test(url) ? Promise.resolve(pageWith(4320, 4620, CARDS.slice(2))) : new Promise((r) => { answer = () => r(next); }));
-    const going = x.v._loadLaterGap(); x.v._trimGapDom('bottom', 0, 2); answer(); await going;
-    const cursor = x.v._gapCursorDown; if (cursor === 4320) await x.v._loadLaterGap();
-    return { cursor, cards: names(x.list) };
+    const going = x.v._loadLaterGap(); x.v._trimGapDom('bottom', 0, 2); x.list.scrollTop = at; answer(); await going;
+    const cursor = x.v._gapCursorDown, self = x.v._gapDownLoading; await settle(() => x.v._gapDownLoading); if (cursor === 4320 && !self) await x.v._loadLaterGap();
+    return { cursor, self, cards: names(x.list) };
   };
-  const PAGE = pageWith(4620, 5220, [lineCard(4700)]), BARE = pageWith(4620, 5220, []), ALL = J({ cursor: 4320, cards: '4304 4316 4320 4324' });
-  const a = await crossed(ChatView, PAGE), b = await crossed(ChatView, BARE);
-  ok(J(a) === ALL && J(b) === ALL, 'a newer page asked before the pane\'s end was dropped is not drawn behind the cut: the dropped cards are read again, each once', { a, b });
-  const R = await seekWithout('crossed', [['if (this._gapCursorDown !== asked) {', 'if (false) {']]), ra = await crossed(R, PAGE), rb = await crossed(R, BARE);
-  ok(ra.cards === '4304 4316 4700' && ra.cursor === 5220 && rb.cursor === 5220 && !rb.cards.includes('4320'), 'RED (as released, and for a page with no card): the page goes behind the cut and the cursor past it; the dropped cards are on no page any more', { ra, rb });
+  /** the older page is on its way while the pane's beginning is dropped up to line 4320 */
+  const crossedUp = async (Of, at = 500) => {
+    let answer = null; const x = await teleport(Of, pageWith(4020, 4620, CARDS), { ...ROAD, _autoPagingBlocked: () => null }), s = x.v._seekSentinel; s.isConnected = true;
+    x.v._gapFetch = (url) => (/endLine=4320&/.test(url) ? Promise.resolve(pageWith(4020, 4320, CARDS.slice(0, 2))) : new Promise((r) => { answer = () => r(pageWith(3420, 4020, [lineCard(3500)])); }));
+    const going = x.v._loadEarlierGap(s, null, { auto: false }); x.v._trimGapDom('top', 0, 2); x.list.scrollTop = at; answer(); await going;
+    const cursor = s._gapCursor, self = s._gapLoading; await settle(() => s._gapLoading); if (cursor === 4320 && !self) await x.v._loadEarlierGap(s, null, { auto: false });
+    return { cursor, self, cards: names(x.list) };
+  };
+  const PAGE = pageWith(4620, 5220, [lineCard(4700)]), BARE = pageWith(4620, 5220, []), all = (self) => J({ cursor: 4320, self, cards: '4304 4316 4320 4324' });
+  const a = await crossed(ChatView, PAGE), b = await crossed(ChatView, BARE), c = await crossed(ChatView, PAGE, 600), u = await crossedUp(ChatView), w = await crossedUp(ChatView, 0);
+  ok(J(a) === all(false) && J(b) === all(false) && J(u) === all(false), 'a page asked before that end of the pane was dropped, below or above, is not drawn beyond the cut: the dropped cards are read again, each once', { a, b, u });
+  ok(J(c) === all(true) && J(w) === all(true), 'and a reader who stands at that end again when it comes is given them at once, with no step more', { c, w });
+  const R = await seekWithout('crossed', [['if (this._gapCursorDown !== asked) {', 'if (false) {'], ['if (markerEl._gapCursor !== asked) {', 'if (false) {']]), ra = await crossed(R, PAGE), rb = await crossed(R, BARE), ru = await crossedUp(R);
+  ok(ra.cards === '4304 4316 4700' && ra.cursor === 5220 && rb.cursor === 5220 && !rb.cards.includes('4320') && ru.cards === '3500 4320 4324' && ru.cursor === 3420, 'RED (as released, and for a page with no card): the page goes beyond the cut and the cursor past it; the dropped cards are on no page any more', { ra, rb, ru });
   /** a message begun above the jump's page goes on far past the line: the hub leaves it to the older page, unless the page says it keeps it */
   const inside = async (Of) => { const x = await teleport(Of, (url) => (url.includes('&follows=1') ? pageWith(4020, 4620, CARDS) : pageWith(4500, 4620, [lineCard(4504)])), ROAD); return { asks: x.seen.asks.length, line: x.r && x.r.dataset.line, kept: x.kept, from: x.v._seekSentinel && x.v._seekSentinel._gapCursor }; };
   const i = await inside(ChatView), ri = await inside(await seekWithout('inside', [["keep = '&follows=1'; this._trace?.('teleport:inside', { line, from: r.data.fromLine }); continue;", '']]));
