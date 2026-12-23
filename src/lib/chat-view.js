@@ -302,6 +302,8 @@ const FOLD_GROW_PASSES = 8;
 // loop just made (the loop's target is one viewport in the paging direction; the
 // zone keeps one).
 const TRIM_KEEP_VIEWPORTS = 1;
+// How much of the wheel an older or newer page that lands BY LINE gives back, in viewports (_carryMost; E8 unit 8, 主开发 r9345 / r16750)
+const CARRY_LINE_VIEWPORTS = 4;
 // r4686: the hold sends NO attach of its own (an acked attach is always answered or its socket closes); after the release's own
 // 15-minute bound (the ladder waited that long on fresh acks) its bar says what a person can do — words only, no control
 const ATTACH_HOLD_LONG_MS = 15 * 60000;
@@ -991,8 +993,8 @@ class ChatView {
         // still lost 468 px and the fling parked at scrollTop 43 with 2,178
         // messages above): the part of the notch the browser cannot deliver
         // (`px − room`) rides into the landing through _applyWheelCarry —
-        // bounded to ONE VIEWPORT PER LANDING (the keep zone's width, so a
-        // landing never leaves it) — and a notch that arrived during the
+        // bounded PER LANDING (_carryMost: one viewport for a page of the
+        // window, more for a page that lands by line) — and a notch that arrived during the
         // lockout re-arms the extend when it lifts (_liftLoadLock), leaving
         // its trace here first. A wheel's px are the reader's own ask —
         // intent, not displacement.
@@ -4226,14 +4228,23 @@ class ChatView {
 
   // ── THE CARRIED NOTCH, ONE ACCOUNTING (inc-mubvu3a4-x8sb; verifier r1) ────
   /** Accumulate the part of a wheel notch the browser could not deliver in its
-   *  direction (`px − room`) — never more than one viewport (the keep zone's
-   *  width, so one landing never leaves the zone); a change of direction
-   *  starts over. */
+   *  direction (`px − room`), up to what the page it waits for may give back
+   *  (`_carryMost`); a change of direction starts over. */
   _addWheelCarry(dir, px) {
     if (!(px > 0)) return;
-    const cap = this._messageList.clientHeight;
+    const cap = this._carryMost(dir);
     this._wheelCarry = this._wheelCarryDir === dir ? Math.min((this._wheelCarry || 0) + px, cap) : Math.min(px, cap);
     this._wheelCarryDir = dir;
+  }
+  /** THE MOST A LANDING GIVES BACK, in px. A page of the WINDOW (both extends): one viewport, the keep zone's width: its trim removes
+   *  what lies beyond the zone, so a longer landing would leave it. A page that lands BY LINE (a gap slab: the hub's own, or the range's
+   *  cards) is trimmed by nothing the landing could leave, so it gives back what the wheel asked while the page was on its way, up to
+   *  CARRY_LINE_VIEWPORTS (measured on the hosted run of .436: the range's first page takes longer than the hub's own slab, five
+   *  notches of 300 px waited for it, and one viewport of them, 650 px, was given back). Bounded still: a page can take seconds, and a
+   *  wheel held all that while must not throw the reader pages away from the card that was read */
+  _carryMost(dir) {
+    const byLine = this._teleported || (dir === 'up' && (this._windowStart <= 0 || this._historyAtOn?.() === true));
+    return this._messageList.clientHeight * (byLine ? CARRY_LINE_VIEWPORTS : 1);
   }
   /** The list's zoom over the viewport (the chat font size over 14 × the desktop UI scale): viewport px ÷ it = the list's layout
    *  px, the unit of scrollTop (B-3e8b — a wheel notch is read in it). */
@@ -4246,7 +4257,8 @@ class ChatView {
    *  room the landing produced, never in the up direction while pinned (a
    *  pinned view is the tail); returns the px applied. A single landing (a gap
    *  slab) consumes the carry either way. A GROW LOOP's pass (`keepRest`, both
-   *  extends) consumes only what it APPLIED — the rest rides into the loop's
+   *  extends; one viewport at most, also of what was kept for a page by line that
+   *  the hub sent back to the window's own road) consumes only what it APPLIED — the rest rides into the loop's
    *  next pass, and the loop's end drops what no pass could apply
    *  (_dropWheelCarry). THE BAND-0 NOTCH (2.369.167 r1b): a list taller than
    *  its rendered window has no scroll range, so the first passes of a
@@ -4267,7 +4279,7 @@ class ChatView {
     this._gapSettle?.flush();   // B-3e8b: a relative write measures nothing itself — what was pending is the watch's, first
     const list = this._messageList;
     const room = dir === 'up' ? list.scrollTop : Math.max(0, list.scrollHeight - list.scrollTop - list.clientHeight);
-    const held = (this._wheelCarryDir === dir && !(dir === 'up' && this._pinned)) ? (this._wheelCarry || 0) : 0;
+    const kept = (this._wheelCarryDir === dir && !(dir === 'up' && this._pinned)) ? (this._wheelCarry || 0) : 0, held = keepRest ? Math.min(kept, list.clientHeight) : kept;
     // `less` (a single landing only — the gap slab's, 主开发 r2395): px the landing already moved the reader's card in the
     // carry's direction (the scroll range's end at the insert) — the notch is honoured once, measured on the card
     const carry = Math.min(Math.max(0, held - less), room);

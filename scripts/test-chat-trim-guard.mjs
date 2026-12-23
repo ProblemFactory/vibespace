@@ -1224,7 +1224,13 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
     v = mk({ _loading: true }); wheel(v, -700);
     ok('unit: a crossing notch during the load lock is carried, marked pending, traced {eaten:1} — and fires nothing', v._wheelCarry === 468 && v._wheelPending === 'up' && v.calls.length === 0 && verdictOf(v._traces.some((t) => t.tag === 'wheelTop' && t.eaten === 1 && t.carry === 468)));
     v = mk({}); wheel(v, -700); wheel(v, -700); wheel(v, -700);
-    ok('unit: the carry is bounded to ONE VIEWPORT per landing (three 700 px notches from st 232 → 700, not 1404)', v._wheelCarry === 700);
+    ok('unit: the carry is bounded to ONE VIEWPORT per landing of a page of the window (three 700 px notches from st 232 → 700, not 1404)', v._wheelCarry === 700);
+    // E8 unit 8 (主开发 r9345 / r16750): a page that lands BY LINE gives back up to four viewports. The three states that ask one going up, and what stays at one
+    const LIST = { scrollTop: 232, scrollHeight: 5000, clientHeight: 700 }, held = (over, n, dy = -700) => { const w = mk({ _messageList: { ...LIST }, ...over }); for (let i = 0; i < n; i++) wheel(w, dy); return w._wheelCarry || 0; };
+    const SEEK = { _windowStart: 0, _gapMinimapActive: true, _seekSentinel: { isConnected: true, _gapCursor: null } }, AT = { _historyAt: true, _readOnly: false }, TELE = { _teleported: true };
+    const byLine = [SEEK, AT, TELE].map((o) => [held(o, 3), held(o, 9)]), index = [held({ _historyAt: true, _readOnly: true }, 3), held({ _pinned: false, _messageList: { ...LIST, scrollTop: 4300 } }, 3, 700), held({ ...AT, _pinned: false, _messageList: { ...LIST, scrollTop: 4300 } }, 3, 700)], teleDown = held({ ...TELE, _pinned: false, _messageList: { ...LIST, scrollTop: 4300 } }, 3, 700);
+    ok(`unit: …and of a page that lands by line to FOUR: the window's first message reached, the road by line open, a view jumped into the middle of the file — three such notches wait whole (1404), nine stop at 2800; one viewport stays for a view that only reads, and for the window's own newer pages (${JSON.stringify([byLine, index, teleDown])})`,
+      JSON.stringify(byLine) === JSON.stringify([[1404, 2800], [1404, 2800], [1404, 2800]]) && index.every((x) => x === 700) && teleDown === 2100);
     v = mk({}); wheel(v, -700); wheel(v, 120);
     ok('unit: a reversal clears the carry and says so', !v._wheelCarry && v._wheelCarryDir === null && verdictOf(v._traces.some((t) => t.tag === 'wheelCarry:clear' && t.why === 'reversal')));
     v = mk({ _pinned: false, _messageList: { scrollTop: 4200, scrollHeight: 5000, clientHeight: 700 } }); wheel(v, 700);
@@ -1265,6 +1271,10 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
     ok('unit (r1b): a grow loop\'s pass (keepRest) with 100 px of room applies 100 and KEEPS the other 368 for its next pass', r === 100 && v._messageList.scrollTop === 0 && v._wheelCarry === 368 && v._wheelCarryDir === 'up');
     v = mk({ _messageList: { scrollTop: 0, scrollHeight: 700, clientHeight: 700 } }); r = v._applyWheelCarry('up', 'x', { keepRest: true });
     ok('unit (r1b): …a ROOM-LESS pass (band 0: no scroll range) applies nothing and keeps all of it, no wheelCarry trace', r === 0 && v._wheelCarry === 468 && !v._traces.some((t) => t.tag === 'wheelCarry'));
+    v = mk({ _wheelCarry: 1868 }); r = v._applyWheelCarry('up', 'gapUp:carry');
+    ok('unit (E8 unit 8): a page by line gives back what waited for it, bounded by its room (720 px above → 720 of 1868), and nothing is left for a later landing', r === 720 && v._wheelCarry === 0);
+    v = mk({ _wheelCarry: 1868, _messageList: { scrollTop: 4000, scrollHeight: 5000, clientHeight: 700 } }); r = v._applyWheelCarry('up', 'gapUp:carry'); const back = mk({ _wheelCarry: 1868, _messageList: { scrollTop: 4000, scrollHeight: 5000, clientHeight: 700 } }), r2 = back._applyWheelCarry('up', 'extendTop:carry', { keepRest: true });
+    ok('unit (E8 unit 8): …whole where it has the room (1868 px up); the same px kept for a page by line that the hub sent back to the window\'s own road give back one viewport there (700) and leave no rest', r === 1868 && v._messageList.scrollTop === 2132 && r2 === 700 && back._wheelCarry === 0 && back._messageList.scrollTop === 3300);
     v = mk({ _pinned: true }); r = v._applyWheelCarry('up', 'x', { keepRest: true });
     ok('unit (r1b): …never while pinned, keepRest or not — the carry goes', r === 0 && v._wheelCarry === 0);
     v = mk({ _wheelCarry: 368 }); v._dropWheelCarry('up', 'extendTop:end');
