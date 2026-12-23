@@ -40,6 +40,7 @@ const parseCliUsageText = claudeQuota.parseCliUsageText;      // `claude -p /usa
 const codexQuota = harnesses.get('codex').quota;
 const normalizeCodexRateLimit = codexQuota.normalize; // codex rate_limits (rollout / live push / rateLimits/read)
 const quotaModel = require('./quota-model.js');
+const claudeCatalog = require('./claude-model-catalog.js'); // PURE: withServed (a model this hub served, beside the rows of its list)
 // MAY THIS READ RETIRE A LIMIT? One rule, asked by every enumerating producer
 // (r6) — never a hand-spelled `scopedWeekly?.length` test, which is a fact about
 // the array and not about the parse. See quota-model's `authoritativeScopesOf`.
@@ -575,15 +576,15 @@ function ingestPassiveUsage() {
 // Merge PASSIVELY-discovered full model IDs (from the statusLine hook — models
 // you actually ran) into the Claude dropdown, after the hardcoded aliases and
 // deduped by id. Zero API calls; this is the passive counterpart to the
-// (now opt-in) /v1/models fetch.
+// (now opt-in) /v1/models fetch. A model that has a row already, one another
+// machine is not offered, is remembered on that row (withServed): it was
+// offered there before this hub's own program named it.
 function ingestPassiveModels(fn) {
   let list = [];
   try { list = usageWrite.readCacheJson(path.join(USAGE_CACHE_DIR, fn), { via: usageFolder.via }); } catch { return; }
   if (!Array.isArray(list) || !list.length) return;
-  const have = new Set((AVAILABLE_MODELS.claude || []).map((m) => m.id));
-  const add = list.filter((m) => m && typeof m.id === 'string' && !have.has(m.id))
-                  .map((m) => ({ id: m.id, label: m.label || m.id }));
-  if (add.length) AVAILABLE_MODELS.claude = [...(AVAILABLE_MODELS.claude || []), ...add];
+  const served = list.filter((m) => m && typeof m.id === 'string').map((m) => ({ id: m.id, label: m.label || m.id }));
+  if (served.length) AVAILABLE_MODELS.claude = claudeCatalog.withServed(AVAILABLE_MODELS.claude || [], served);
 }
 seedFromCopy(_rateLimitCache);   // r3016: the copy read at the module's start, judged against the folder's own state
 ingestPassiveUsage();   // the boot's ingestion, over the folder's first fill (the boot's one synchronous pass)

@@ -138,10 +138,10 @@ export function menuGroups(models, t, { short = false } = {}) {
  *  word it alone stated is no row there, and an alias stands by its name alone, which model it means there nobody asked. A model a program
  *  file here only NAMES stays, with whose word it is: it could be picked there before (主开发 r15580: nothing a person can pick leaves); a word this
  *  machine's programs only ANSWERED with is none there, after an update either (`named.asked`) — unless a list from elsewhere has it too (`also`: a
- *  listing by key): then it is that list's row. `named` false = what a file here names is left out the same way (the New Session field, whose answer
- *  for another machine leaves it out: remoteRows). */
+ *  listing by key, a model this hub served): then it is that list's row. `named` false = what a file here names, and what an earlier build's kept list
+ *  alone has (`seed` false), is left out the same way (the New Session field, whose answer for another machine leaves both out: remoteRows). */
 export const rowsElsewhere = (models, { named = true } = {}) => (Array.isArray(models) ? models : [])
-  .map((m) => (m && (m.unlisted || (m.named && (m.named.asked || !named))) ? (m.also ? { id: m.id, label: m.also.label } : null) : m)).filter(Boolean)
+  .map((m) => (m && (m.unlisted || (m.named && (m.named.asked || !named)) || (m.seed === false && !named)) ? (m.also ? { id: m.id, label: m.also.label } : null) : m)).filter(Boolean)
   .map(({ stated, resolves, also, ...m }) => (resolves ? { ...m, label: m.id, context: null } : m));
 
 /** A served model list as a settings select's options: every row through modelLabelWords — the default row (id '') is the

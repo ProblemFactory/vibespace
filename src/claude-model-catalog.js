@@ -323,21 +323,29 @@ function withStated(rows, a) {
 const inNoList = (r) => !!(r && (r.named || r.unlisted));
 /** A ROW ANOTHER MACHINE IS NOT OFFERED (no list has it, or an earlier build's kept list alone: `seed` false) whose id a list from elsewhere has too — a
  *  listing by key, a model this hub served: it remembers that row's words (`also`), and the other machine is offered the model by those (remoteRows;
- *  the page's rowsElsewhere): whose program names it here says nothing there, and that a key lists it was never that program's word (主开发 r15971) */
-const withAlso = (rows, from) => rows.map((r) => { const m = r && (inNoList(r) || r.seed === false) ? from.find((x) => x.id === r.id) : null; return m ? { ...r, also: { label: m.label || m.id } } : r; });
-/** the rows with what a listing by key added (src/server/cli-env.js fetchModels): the key's own row for an id a list has too — but a row the program
- *  stated keeps its words, and a row NO LIST has stands, as it does over every change of the view (rejoined): each id once */
+ *  the page's rowsElsewhere): whose program names it here says nothing there, and that a key lists it was never that program's word (主开发 r15971).
+ *  What a row remembers already stays (a listing's words before a served model's) */
+const withAlso = (rows, from) => rows.map((r) => { const m = r && !r.also && (inNoList(r) || r.seed === false) ? from.find((x) => x.id === r.id) : null; return m ? { ...r, also: { label: m.label || m.id } } : r; });
+/** the rows with what a listing by key added (src/server/cli-env.js fetchModels): the key's own row for an id a list has too, a shipped one still
+ *  marked as shipped (`seed`: another machine keeps it) — but a row the program stated keeps its words, and a row NO LIST has stands, as it does over
+ *  every change of the view (rejoined): each id once */
 function withKeyRows(rows, models) {
   const stand = rows.filter((k) => k.stated || inNoList(k) || !models.some((m) => m.id === k.id)), ids = new Set(stand.map((k) => k.id));
-  return [...withAlso(stand, models), ...models.filter((m) => !ids.has(m.id))];
+  const seedOf = (id) => { const k = rows.find((r) => r.id === id); return k && k.seed ? { seed: k.seed } : {}; };
+  return [...withAlso(stand, models), ...models.filter((m) => !ids.has(m.id)).map((m) => ({ ...m, ...seedOf(m.id) }))];
 }
+/** the rows with the models this hub SERVED (src/usage-routes.js ingestPassiveModels, every pass of its clock): one no row has stands after the rest;
+ *  one that has a row here which another machine is not offered is remembered on it, like a listing's (the same rows again after a second pass) */
+const withServed = (rows, served) => { const ids = new Set(rows.map((r) => r && r.id)); return [...withAlso(rows, served), ...served.filter((r) => !ids.has(r.id))]; };
 /** the list again after a view changed: `base` = the rows it gives now, `prev` = the list that stood, `was` = the ids its base had, `behind` = the rows
  *  from elsewhere (that listing, the models this hub served) that wait behind a base row of the same id. A catalog read never drops a row from
  *  elsewhere: one whose id the base has too waits — the base's row says whose word it is, and a typed window word is not lost to it — and
- *  stands again once the base has it no more. → {rows, behind} */
+ *  stands again once the base has it no more; what a row of the list that stood remembered (`also`) waits the same way. → {rows, behind} */
 const behindOf = (base, from) => from.filter((r) => base.some((b) => b.id === r.id));
 function rejoined(base, { prev = [], was = new Set(), behind = [] } = {}) {
-  const from = [...(Array.isArray(prev) ? prev : []).filter((r) => r && !was.has(r.id)), ...behind];
+  const stood = (Array.isArray(prev) ? prev : []).filter(Boolean);
+  const told = stood.filter((r) => r.also && was.has(r.id) && !behind.some((b) => b.id === r.id)).map((r) => ({ id: r.id, label: r.also.label }));
+  const from = [...stood.filter((r) => !was.has(r.id)), ...behind, ...told];
   return { rows: [...withAlso(base, from), ...from.filter((r) => !base.some((b) => b.id === r.id))], behind: behindOf(base, from) };
 }
 /** the list without the answer: no mark of it, and nothing only the program stated (another machine's menu: this hub's program said nothing of that
@@ -410,7 +418,7 @@ function familiesOf(view) {
  *  answers through ONE parameter: the rows the shipped lists name, aliases plain (label = the alias), no size claimed —
  *  nothing this hub's catalog alone knows, nor a model only THIS hub's build names (`named`, round 422: with no list ever read no row
  *  is marked `seed`). Where the build in use states no list, a row from elsewhere (a listing by key, a model this hub served) is offered there, as it
- *  was while no earlier list was kept in its place (主开发 r15971: such a row bears no `seed` at all). Reading that machine's own catalog is a later lane. */
+ *  was while no earlier list was kept in its place (主开发 r15971: such a row bears no `seed` of its own; a listing's row for a shipped id keeps that id's). Reading that machine's own catalog is a later lane. */
 function remoteRows(all) {
   const rows = (Array.isArray(all) ? all : []).map((r) => (r && r.also ? { id: r.id, label: r.also.label } : r));
   const list = asListed(rows).filter((r) => !r.named);
@@ -447,5 +455,5 @@ const { LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, identityIn, createVersionLine
 module.exports = {
   READER_VERSION, ANCHOR, LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, LITERAL_MAX, RATE_MAX, KNOWN_CATALOG_IDS, START_TRIES, PARSE_BUDGET,
   NAMED_MIN, NAMED_MAX, ID_NEEDLE, ID_LOOK, idAt, numberOf, newerIds, ANSWERED_MAX, LEFT_MAX, ANSWER_READER, answeredModels, answeredRows,
-  parseLiteral, catalogIn, identityIn, createVersionLines, priceRowOf, validateCatalog, menuRows, withKeyRows, behindOf, rejoined, asListed, familiesOf, remoteRows, aliasGuard, priceLayerOf, fmtWindow, core,
+  parseLiteral, catalogIn, identityIn, createVersionLines, priceRowOf, validateCatalog, menuRows, withKeyRows, withServed, behindOf, rejoined, asListed, familiesOf, remoteRows, aliasGuard, priceLayerOf, fmtWindow, core,
 };

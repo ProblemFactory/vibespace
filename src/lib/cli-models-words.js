@@ -49,7 +49,7 @@ export function fieldChoice({ report = null, ids = [], open = false, defaultId =
   const held = !holdsChoice(report) ? '' : touched && keep ? model(prev) : (keep && model(prev)) || model(want);
   if (held) return { value: held, add: !ids.includes(held), keep };
   if (custom || (keep && ids.includes(prev))) return { value: prev, add: false, keep };
-  return { value: want && ids.includes(want) ? want : open ? '' : (defaultId && ids.includes(defaultId) ? defaultId : ids[0]), add: false, keep };
+  return { value: want && ids.includes(want) ? want : open ? '' : (defaultId && ids.includes(defaultId) ? defaultId : ids[0]), add: false, keep: false };   // what stood there is gone: a pick of it is no pick of this one
 }
 
 /** THE REPORT OF A SURFACE THAT HOLDS A HARNESS'S WHOLE LIST, not one menu's answer (⚙ default model, a conversation's own properties, a stopped

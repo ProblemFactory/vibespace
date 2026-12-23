@@ -721,11 +721,12 @@ try {
     check('D6 a saved default that a closed provider lists, its account picked before any list was drawn: the field and the footer stand on it, and Create sends it', seed6.seed === 'opus' && seed6.list === '' && seed6.acct === 'acct-lane-own' && JSON.stringify(own6.ids) === JSON.stringify(['opus', 'own-large']) && own6.value === 'opus' && !!at6 && !!press6 && JSON.stringify(sent6) === JSON.stringify([['acct-lane-own', 'opus']]), { seed6, own6, at6, press6, sent6 });
     // …one it does not list is none there: its own default stands
     await evalJs(`app.hideDialogs(); app.settings.set('claude.defaultModel', 'fable'); app.showNewSessionDialog(); document.getElementById('input-backend').value = 'claude'; document.getElementById('input-backend').dispatchEvent(new Event('change')); true`);
-    await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && m.value === 'fable'; })()`, 8000);
+    await pickAcct('');   // the dialog keeps the account of before
+    const on6 = !!(await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && m.value === 'fable'; })()`, 8000));
     await pickAcct('acct-lane-own');
     await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-lane-own' && m.value === 'own-large'; })()`, 8000);
     const not6 = await evalJs(menu);
-    check('D6 …a saved default it does not list: its own default, never a word of another list', not6.provider === 'pv-lane-own' && not6.value === 'own-large' && JSON.stringify(not6.ids) === JSON.stringify(['opus', 'own-large']), not6);
+    check('D6 …from the login, whose field stands on another saved default, to that account, which does not list it: its own default, never a word of another list', on6 && not6.provider === 'pv-lane-own' && not6.value === 'own-large' && JSON.stringify(not6.ids) === JSON.stringify(['opus', 'own-large']), { on6, not6 });
     await evalJs(`app.settings.reset('claude.defaultModel'); true`);
     await pickAcct('');
     await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && m.value === ''; })()`, 8000);

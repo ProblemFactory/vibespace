@@ -2092,7 +2092,7 @@ class App {
     // round 2 law E — A REPORT NEVER DROPS A PERSON'S CHOICE (their pick, once they touched the field; untouched, the saved default): a
     // model the list lacks STAYS selected and says so, never a silent fall to «Default» — but never another provider's (the rule: fieldChoice)
     const pick = fieldChoice({ report: ans.report, ids, open: ans.open, defaultId: ans.defaultId, prev, want: this._getBackendSessionDefaults(be).model, touched: sel.dataset.touched === '1', same });
-    if (!pick.keep) delete sel.dataset.touched;   // what was picked was another list's
+    if (!pick.keep) delete sel.dataset.touched;   // what was picked was another list's, or is no row any more
     if (pick.add) {
       const o = document.createElement('option');
       o.value = pick.value;
@@ -2847,14 +2847,16 @@ class App {
   }
   async _ensureHostNames() {
     if (this._hostNamesAsk) return this._hostNamesAsk;   // asked and not here yet: its answer, never the empty map it fills
-    if (this._hostNames) return this._hostNames;
-    this._hostNames = {};
+    if (this._hostNames && !this._hostNamesOld) return this._hostNames;
+    const names = this._hostNames = {};   // this read's own table: news of the machines on its way here empties the cache, never this answer
+    this._hostNamesOld = false;
     this._hostNamesAsk = (async () => {
       let read = false;
-      try { const d = await fetchJson('/api/hosts'); for (const h of d?.hosts || []) this._hostNames[h.id] = h.name; read = Array.isArray(d?.hosts); } catch {}
+      try { const d = await fetchJson('/api/hosts'); for (const h of d?.hosts || []) names[h.id] = h.name; read = Array.isArray(d?.hosts); } catch {}
       this._hostNamesAsk = null;
+      if (read && this._hostNames !== names) { this._hostNames = names; this._hostNamesOld = true; }   // the news came: what was read is what hostName says, and the next reader asks again
       if (!read) this._hostNames = null;   // no answer: the next reader asks again; this one gets a table with no name in it
-      return this._hostNames || {};
+      return names;
     })();
     // keep it fresh when hosts change
     if (!this._hostNamesWired) { this._hostNamesWired = true; this.ws.onGlobal((m) => { if (m.type === 'hosts-updated' || m.type === 'user-state-updated') this._hostNames = null; }); }

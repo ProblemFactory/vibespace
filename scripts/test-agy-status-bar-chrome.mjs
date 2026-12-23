@@ -534,9 +534,10 @@ try {
     await evalJs(`document.querySelectorAll('.session-config-popover').forEach((p) => p.remove()); true`);
     // THE SAME WINDOW OF A CONVERSATION THAT RAN ON ANOTHER MACHINE: the card's own row said to be that machine's for the one press (one step of the page: no
     // list comes between), then as it was
-    const far9 = await evalJs(`(() => { const c = ${CARD9}, box = c && c.closest('.folder-sessions'), row = box && (box._lazyItems || []).find((x) => x.sessionId === ${JSON.stringify(KEPT9)}), g = c && [...c.querySelectorAll('button')].find((b) => b.title === 'Session parameters'); if (!row || !g) return { row: !!row, gear: !!g };
+    let far9 = null;   // (a list drawn anew at that moment has no such row yet: looked at again)
+    for (let i = 0; i < 20 && !(far9 && far9.rows); i++) { if (i) await sleep(250); far9 = await evalJs(`(() => { const c = ${CARD9}, box = c && c.closest('.folder-sessions'), row = box && (box._lazyItems || []).find((x) => x.sessionId === ${JSON.stringify(KEPT9)}), g = c && [...c.querySelectorAll('button')].find((b) => b.title === 'Session parameters'); if (!row || !g) return { row: !!row, gear: !!g };
       const was = [row.host, row.hostName]; row.host = 'h-9'; row.hostName = 'box-9'; try { g.click(); } finally { [row.host, row.hostName] = was; }
-      const p = document.querySelector('.session-config-popover'), s = p && p.querySelector('.session-config-row select'), n = p && p.querySelector('.session-config-row .session-config-note'), out = s && { rows: [...s.options].map((o) => [o.value, o.textContent]), heads: s.querySelectorAll('optgroup').length, line: n && n.textContent }; if (p) p.remove(); return out; })()`);
+      const p = document.querySelector('.session-config-popover'), s = p && p.querySelector('.session-config-row select'), n = p && p.querySelector('.session-config-row .session-config-note'), out = s && { rows: [...s.options].map((o) => [o.value, o.textContent]), heads: s.querySelectorAll('optgroup').length, line: n && n.textContent }; if (p) p.remove(); return out; })()`); }
     const all9ids = [...IDS9, ...UNDER9], named9 = WORDS9.at(-1);
     check('…of a conversation on another machine: every row, no heading, an alias by its name alone, no word this machine\'s program stated — a model its file names stays, with whose word it is — and the line says that nobody asked there', !!far9 && !!far9.rows && far9.heads === 0 && far9.line === 'On box-9: VibeSpace’s list — that machine’s Claude Code was not asked for its models' && JSON.stringify(far9.rows.map(([v]) => v).sort()) === JSON.stringify(['', '__custom__', ...all9ids].sort()) && SAID9.slice(1).every(([v]) => far9.rows.some(([i, w]) => i === v && w === v)) && far9.rows.filter(([, w]) => /2\.1\.274/.test(w)).map(([, w]) => w).join() === named9, far9);
     // THE PROGRAM'S WORDS ARE ANOTHER PROGRAM'S: a name and a description that are markup, in the hub's answer to this page — text in the chat's menu and in the field
@@ -546,13 +547,13 @@ try {
     // the claude chat's menu, opened by its own chip (the press by hand is judged above)
     const open9 = async () => { await evalJs(`(() => { document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()); const v = ${viewOf('__cl')}, c0 = v._statusBar.element.querySelector('[data-chip="model"]'); for (const [id, w] of app.wm.windows) if (w.element && w.element.contains(v._messageList)) { app.wm.focusWindow(id); break; } (c0.querySelector('.chat-status-model-label') || c0).click(); return true; })()`);
       return await waitFor(`!!document.querySelector('.chat-status-dropdown .chat-status-models-head')`, 8000) === true; };
-    const m9 = await open9() ? await read9() : null;
+    const m9 = await open9() ? await read9() : null, inMenu9 = await evalJs(`document.querySelectorAll('img[src="x9"]').length`);
     await evalJs(`document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()); app.showNewSessionDialog({ backend: 'claude' }); true`);
     await waitFor(`[...document.querySelectorAll('#input-model option')].some((o) => /<img/.test(o.textContent))`, 8000);
     const w9 = await evalJs(`[...document.querySelectorAll('#input-model option')].map((o) => o.textContent)`);
     await sleep(300);   // an element made of it would have asked for its picture by now
     const made9 = await evalJs(`(() => { window.fetch = window.__f9; app.hideDialogs(); return { ran: window.__markup9, elements: document.querySelectorAll('img[src="x9"]').length }; })()`);
-    check('a name and a description of the program that are markup: the chat\'s menu and the New Session field show them as written, no element is made of them and nothing in them runs', !!m9 && MARK9.every((x) => m9.rows.includes(x) && w9.includes(x)) && made9.ran === 0 && made9.elements === 0, { menu: m9 && m9.rows, field: w9, made9 });
+    check('a name and a description of the program that are markup: the chat\'s menu and the New Session field show them as written, no element is made of them and nothing in them runs', !!m9 && MARK9.every((x) => m9.rows.includes(x) && w9.includes(x)) && made9.ran === 0 && inMenu9 === 0 && made9.elements === 0, { menu: m9 && m9.rows, field: w9, inMenu9, made9 });
     await waitFor(`document.getElementById('dialog-overlay').classList.contains('hidden')`, 3000);
     // AT A PHONE'S WIDTH: the full sentence stands in the chat's own menu, whole; a list the browser draws has one line, and the short heading fits it there
     await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
