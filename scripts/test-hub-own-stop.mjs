@@ -253,7 +253,7 @@ await section('⑥ an installation under the system\'s service stays the service
   const w = world('service'), h = await start(w, 'server.js'); mark(w, idOf(h.pid)); number(w, h.pid); fs.writeFileSync(path.join(w, 'unit'), '');
   fs.writeFileSync(path.join(w, 'scripts', 'hub-stop.mjs'), "import fs from 'node:fs'; fs.writeFileSync('asked', '');\n");
   const u = await update(w);
-  ok(u.rc === 0 && u.unit.join(' | ') === '--user is-enabled vibespace | --user restart vibespace' && u.out === '== restarting vibespace.service\n✓ Updated and restarted. Agent sessions survive (dtach); the UI reconnects momentarily.\n', '⑥ the unit is asked for and restarted, in the same words as before', u);
+  ok(u.rc === 0 && u.unit.join(' | ') === '--user is-enabled vibespace | --user restart vibespace' && u.out === '== restarting vibespace.service\n✓ Updated and restarted. Sessions keep running, except terminals on a paired machine that were started without dtach; the UI reconnects momentarily.\n', '⑥ the unit is asked for and restarted, in the script\'s own words for it', u);
   ok(!fs.existsSync(path.join(w, 'asked')) && untouched(await got(h)), '⑥ …the stop script is never asked, and nothing is signalled by a number');
 });
 

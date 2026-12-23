@@ -45,11 +45,11 @@ export function watchLoop() {
   return () => { look(); clearInterval(t); return Math.max(0, Math.round(worst)); };
 }
 
-export const SS_REL = 'src/server/session-stdout.js', WS_REL = 'src/ws-handler.js', WF_REL = 'src/server/wrapper-files.js', SS = path.join(REPO, SS_REL);
-const SSTXT = read(SS_REL), WSTXT = read(WS_REL), WFTXT = read(WF_REL);
+export const SS_REL = 'src/server/session-stdout.js', WS_REL = 'src/ws-handler.js', WF_REL = 'src/server/wrapper-files.js', OPS_REL = 'src/server/conversation-ops.js', SS = path.join(REPO, SS_REL);
+const SSTXT = read(SS_REL), WSTXT = read(WS_REL), WFTXT = read(WF_REL), OPSTXT = read(OPS_REL);
 export const copies = (suite) => {
   const M = mutantCopies(suite, REPO), of = (rel, text) => (edits, tag) => M.write(rel, edits.reduce((t, [a, b]) => anchored(t, a, b, tag), text), tag);
-  return { ssCopy: (from, to, tag) => of(SS_REL, SSTXT)([[from, to]], tag), wsCopy: of(WS_REL, WSTXT), wfCopy: of(WF_REL, WFTXT) };
+  return { ssCopy: (from, to, tag) => of(SS_REL, SSTXT)([[from, to]], tag), wsCopy: of(WS_REL, WSTXT), wfCopy: of(WF_REL, WFTXT), opsCopy: of(OPS_REL, OPSTXT) };
 };
 
 export const activeSessions = new Map();
@@ -98,7 +98,7 @@ export const threadless = (tag) => { const f = path.join(D, `${tag}-ends.cjs`); 
 export const quietly = (h) => { const w = console.warn, l = console.log; console.warn = (...a) => h.lines.push(a.map(String).join(' ')); console.log = (...a) => h.lines.push(a.map(String).join(' ')); return () => { console.warn = w; console.log = l; }; };
 let seq = 0;
 /** one conversation of a hub as a running one leaves it: its socket's file, its live record, its wrapper's two files, its row. `own`: no socket,
- *  its terminal wired as the hub wires it (it exits by itself, a turn after the hub ends it) · `pooled`: on a pool, with its own link ·
+ *  its terminal wired as the hub wires it (it exits by itself, a turn after the hub ends it; `exit()`: now, with no end asked for) · `pooled`: on a pool, with its own link ·
  *  `cfg`: an attach config of its own · `far`: a chat on another machine (doorOf's), its socket the local half's · `pipe`: a chat this machine's own
  *  agent holds (no socket at all) · `heldThere`: a terminal on that machine whose program its holder keeps (B-fb3d) — with a socket (the local half's), or with `own` none */
 export function conv(h, { own = false, pooled = false, cfg = false, far = false, pipe = false, heldThere = false } = {}) {
@@ -114,29 +114,31 @@ export function conv(h, { own = false, pooled = false, cfg = false, far = false,
   c.session = { name, mode: far || pipe ? 'chat' : 'terminal', backend: 'shell', clients: new Map(), buffer: '', cwd: h.root, createdAt: Date.now(), sockName: sock, socketPath: own || pipe ? null : c.sockFile, pty,
     ...(pooled ? { _accountId: POOL } : {}), ...(cfg ? { _agentdCfgFile: c.cfg } : {}), ...(far ? { host: 'h-far', hostName: 'Far machine' } : {}), ...(pipe ? { agentdSession: true, keeperSid: id } : {}),
     ...(heldThere ? { host: 'h-far', hostName: 'Far machine', keeperSid: `h-${id}`, _dialDeviceId: 'd-far' } : {}) };
+  c.exit = () => exit?.({ exitCode: 0 });
   activeSessions.set(id, c.session); h.convs.set(id, c);
   if (own) h.eng.setupSessionPty(c.session, id, pty, { cleanupOnExit: true });
   return c;
 }
 /** the hub's page door: a press, and every word the page or the conversation's pages heard — with what stood on the disk at that word. `far`: the
- *  machine a remote chat runs on: `asks` = its agent asked to stop it, `clears` = what the hub's stop of it runs there after; `answer` = its word ·
+ *  machine a remote chat runs on: `asks` = its agent asked to stop it, `clears` = what the hub's stop of it runs there after; `answer` = its word
+ *  (null: none) · `gate()`: a held terminal's machine answers after it · `owe` false: that an end is owed cannot be written ·
  *  `ssh`: it is reached by ssh, and this is the folder of the `ssh` the hub finds (`asks` = its command lines built) */
 export function doorOf(h, mod = path.join(REPO, WS_REL), { far = {} } = {}) {
   h.say = (id, m) => { const c = h.convs.get(id); h.heard.push({ id, type: m && m.type, m, at: performance.now(), sock: !!c && there(c.sockFile), record: !!c && there(c.record) }); };
   Object.assign(far, { asks: 0, clears: 0 });
   const agent = { killPipeSession: async () => { far.asks++; if (far.gate) await far.gate; return far.answer || null; }, runCmd: async () => { far.clears++; return {}; } };
-  const dialBridge = { close() { }, holds: { stop: async () => { far.asks++; await sleep(20); return far.answer || { answer: 'ENDED', pid: null }; }, owe: async () => true } };   // `heldThere`: the machine's word on the program it kept
+  const dialBridge = { close() { }, holds: { stop: async () => { far.asks++; await (typeof far.gate === 'function' ? far.gate() : sleep(20)); return far.answer === undefined ? { answer: 'ENDED', pid: null } : far.answer; }, owe: async () => far.owe !== false } };   // `heldThere`: the machine's word on the program it kept
   const hosts = { get: () => ({ name: 'Far machine', transport: far.ssh ? 'ssh' : 'dial' }), sshArgs: () => { far.asks++; return ['far-machine']; }, sshEnv: () => ({ PATH: far.ssh }), held: () => false, deviceBounded: async () => agent, device: async () => agent, invalidateDiscovery() { } };
   const accounts = Object.assign(Object.create(AccountManager.prototype), { dataDir: path.join(h.root, 'data'), _state: { accounts: [{ id: POOL, type: 'pooled' }] }, _save() { } });
   const ctx = new Proxy({ activeSessions, WS_OPEN: 1, BUFFERS_DIR: path.join(h.root, 'buffers'), SOCKETS_DIR: path.join(h.root, 'sockets'), DTACH_CMD: 'dtach', NODE_CMD: process.execPath, fs, path, os, telemetry: { record() { } }, hosts, dialBridge, accounts,
     serverNotice: (key, text, o) => { h.notices.push({ key, text, o }); return 1; }, activeSessionsPayload: () => [], broadcastActiveSessions() { h.lists++; }, refreshWebuiPids() { }, broadcastToSession: (s, id, m) => h.say(id, m), readLayouts: () => ({}), writeLayouts() { },
     deleteSessionMeta: h.eng.deleteSessionMeta, readSessionMeta: h.eng.readSessionMeta, writeSessionMeta: h.eng.writeSessionMeta }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
   const on = {}, hears = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
-  require(mod).registerWsHandler(wss, ctx);
+  const { convOps } = require(mod).registerWsHandler(wss, ctx);
   const page = { readyState: 1, bufferedAmount: 0, send: (t) => { let m = null; try { m = JSON.parse(t); } catch { return; } h.say(m.resolvedId || m.sessionId, m); }, on: (ev, fn) => { hears[ev] = fn; }, ping() { }, terminate() { }, close() { } };
   wss.clients.add(page); on.connection(page);
   const all = (id, type) => h.heard.filter((x) => x.id === id && x.type === type);
-  return { press: (id, more = {}) => hears.message(JSON.stringify({ type: 'kill', sessionId: id, ...more })), all, told: (id) => all(id, 'killed')[0] || null, far };
+  return { press: (id, more = {}) => hears.message(JSON.stringify({ type: 'kill', sessionId: id, ...more })), all, told: (id) => all(id, 'killed')[0] || null, far, ops: convOps };
 }
 /** THE NEXT START of a hub over this folder (the real boot, the process's own writer): the conversations it lists as stopped */
 export async function start(h) {

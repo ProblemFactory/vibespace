@@ -326,7 +326,8 @@ function dialLadder(c) {
                 session._bridgePort = bridgePort;
                 session._agentdCfgFile = cfgFile;
                 session._cpuNice = heldSid ? null : devPri.fact;   // B-460d's remainder: THIS machine's fact — ws-create keeps a paired start's own; a held program met again states none, as an adopted chat
-                session.keeperSid = holdSid;   // the holder's id on the machine: what a Terminate asks it to end
+                session.keeperSid = heldSid || id;   // the holder's id on the machine: what a Terminate asks it to end
+                if (heldSid) session._startedByKey = null;   // …attached to a program that runs already: who started that one is not known (r16359, r16687)
                 if (!heldSid) hosts.askDtach?.(h.id);   // what its start is about to look for there is read anew for the machine's row; nothing waits for it
               } catch (e) {
                 if (oweBack) await oweBack();

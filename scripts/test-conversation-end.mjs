@@ -8,7 +8,8 @@
 //   ③ the week's sweep: once an hour a hub, one walk at a time
 //   ④ a person's Terminate: «ended» is said when the socket's file and the record are gone; of all it removes — those two, its attach
 //      config, a pooled conversation's own link, its wrapper's files — nothing goes on the loop, and the wrapper's files one at a time
-//   ⑦ the mark an end carries: its own terminal's exit, a second press, the two frames of one press on another machine's conversation
+//   ⑦ the mark an end carries: its own terminal's exit, a second press, the two frames of one press on another machine's conversation; a held
+//      terminal that is ending by itself as it is pressed; an end its machine refuses, said by its name
 //   ⑨ a removal refused is told to the person — by the disk's code when it is one, else in our own words — at the end and at the later look
 // ⑤ ⑥ ⑧ — a disk that stands, a stop, a hard kill, another machine asked first: test-conversation-end-stands
 import './scratch.mjs';
@@ -18,7 +19,7 @@ import path from 'node:path';
 import { checker } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';
 
-const { ok, report } = checker(), { ssCopy, wfCopy, wsCopy } = copies('conversation-end');
+const { ok, report } = checker(), { opsCopy, ssCopy, wfCopy, wsCopy } = copies('conversation-end');
 
 const KEPT = 3000;
 console.log(`\n— ① the premise: one conversation ends beside ${KEPT} kept tails`);
@@ -211,6 +212,38 @@ console.log('\n— ⑦ an end that waits carries the mark: its own terminal\'s e
   ok(ky.answers.length < 2 && !ky.row, '⑦ RED (its promise made anew at the mark): the frame that joined at the ask is never answered', ky);
   const kz = await kept('kept-red-word', wsCopy([['        if (session._endState !== \'ending\') markEnding();', '        if (!session._ending) markEnding();']], 'by-the-promise'), { own: true });
   ok(kz.ending === 0 && kz.answers.length === 2, '⑦ RED (the word said by the promise): the pages of one with no socket never hear «ending»', kz);
+
+  // IT IS ENDING BY ITSELF AS IT IS PRESSED (主开发 r16687 (c)): its terminal is gone and its teardown reads the wrapper's record again, half written;
+  // both frames of a press come in that very turn, and the record is whole once the machine is asked. That teardown takes the row away meanwhile
+  const ending = async (tag, ws, ms = 5000) => {
+    const h = hub(tag, 0), d = doorOf(h, ws), c = conv(h, { heldThere: true, own: true }), back = quietly(h), side = path.join(h.root, 'buffers', `${c.id}.json`); let stood = null;
+    d.far.gate = () => { stood = activeSessions.get(c.id) === c.session; fs.writeFileSync(side, JSON.stringify({ pid: noProcessPid(3), childExitCode: 0 })); return until(() => !activeSessions.has(c.id), 5000); };
+    try {
+      fs.writeFileSync(side, '{"pid":'); c.exit(); for (let i = 0; i < 2; i++) d.press(c.id, { press: 'abcd1234' });
+      await until(() => d.all(c.id, 'killed').length > 0, 5000); await until(() => d.all(c.id, 'killed').length > 1, ms);
+      return { stood, answers: d.all(c.id, 'killed').map((k) => [k.m.ok, k.m.reason]), exited: d.all(c.id, 'exited').length, asks: d.far.asks, row: activeSessions.has(c.id) };
+    } finally { activeSessions.delete(c.id); back(); }
+  };
+  const GONE = [false, 'not-found'], same = (a, b) => JSON.stringify(a) === JSON.stringify(b), formed = (e) => e.stood === true && e.exited === 1 && e.asks === 1 && !e.row;
+  const e1 = await ending('ending'), ex = await ending('ending-red', wsCopy([['    if (!session && askSettle) askSettle(', '    if (false) askSettle(']], 'nobody-settles'), 400);
+  ok(formed(e1) && same(e1.answers, [GONE, GONE]), '⑦ a held terminal that is ending by itself as it is pressed: its own end takes the row while its machine is asked, and BOTH frames hear that it is no more', e1);
+  ok(formed(ex) && same(ex.answers, [GONE]), '⑦ RED (the promise of that ask settled by nobody): the frame that joined it waits for good', ex);
+
+  // AN END ITS MACHINE REFUSES (主开发 r16687 (d)), a held terminal's and a chat's there: the conversation stands, and who asked hears that, by its name
+  const no = noProcessPid(5), REFUSES = [['no_birth', { heldThere: true }, { answer: { answer: 'NOBIRTH', pid: no } }], ['not_read', { heldThere: true }, { answer: { answer: 'UNREAD', pid: no } }], ['not_confirmed', { heldThere: true }, { answer: null, owe: false }],
+    ['no_birth', { far: true }, { answer: { ok: false, why: 'unprovable' } }], ['not_read', { far: true }, { answer: { ok: false, why: 'unread' } }]];
+  const refusedTo = async (tag, by, ws) => {
+    const out = [];
+    for (const [i, [, kind, far]] of REFUSES.entries()) {
+      const h = hub(`${tag}-${i}`, 0), d = doorOf(h, ws, { far: { ...far } }), c = conv(h, kind), back = quietly(h);
+      try { const r = await d.ops.endConversation({ webuiId: c.id, sessionId: c.id }, by); out.push([(r && r.code) || null, !!r && r.ok === false && /may still run/.test(r.why || ''), activeSessions.get(c.id) === c.session && !c.session._ending]); } finally { activeSessions.delete(c.id); back(); }
+    }
+    return out;
+  };
+  const opsRed = (edit, tag) => wsCopy([["const ConversationOps = require('./server/conversation-ops.js');", `const ConversationOps = require(${JSON.stringify(opsCopy([edit], tag))});`]], `${tag}-ws`), named = REFUSES.map(([code]) => [code, true, true]);
+  const KEY = { kind: 'automation', key: 'k-made-up' }, a1 = await refusedTo('key', KEY), ax = await refusedTo('key-red', KEY, opsRed([' : endRefusedOf(a, hit.id) || refusal(', ' : refusal('], 'unnamed'));
+  ok(same(a1, named), '⑦ an end the machine refuses (no birth on record, not read, not confirmed and not to be written as owed) is told to an automation key by that name; the row stands', a1);
+  ok(same(ax, REFUSES.map(() => ['not_found', false, true])), '⑦ RED (not named): «no live conversation by that id» of one that is there', ax);
 }
 
 console.log('\n— ⑨ a removal the disk refuses: the conversation is ended and the person is told what may come back');

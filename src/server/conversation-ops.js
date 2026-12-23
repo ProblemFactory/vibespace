@@ -532,6 +532,14 @@ function opsOver(getDeps) {
     let facts = null; try { facts = typeof D().endFactsBefore === 'function' ? await D().endFactsBefore(s, id) : null; } catch { facts = null; }
     return { id, sock: s.sockName, meta: keptMetaOf(s, id), facts };
   };
+  // 主开发 r16687 (d): AN END THAT WAS REFUSED — the conversation's machine sent no stop, or did not confirm one and that it is owed could not be
+  // written (ws-handler endSessionBody's three reasons). The row stands and its program may run on: said by that name, never «no live conversation»
+  const END_REFUSED = {
+    'no-birth': ['no_birth', 'its machine holds no record of when that process started, so no stop was sent — it may still run there; a person can end it on that machine'],
+    'not-read': ['not_read', 'its machine could not prove that the process there is this conversation\'s, so no stop was sent — it may still run; end it again, or a person can end it on that machine'],
+    'not-confirmed': ['not_confirmed', 'its machine did not confirm the end, and that it is still owed could not be written on this hub — it may still run there; end it again'],
+  };
+  const endRefusedOf = (a, id) => { const r = a && a.ok === false ? END_REFUSED[a.reason] : null; return r ? { ...refusal(r[0], r[1]), sessionId: a.resolvedId || id } : null; };
   // B-c134 cure: `endTree` — the end also ends what the conversation left running in the background (a person's Terminate, an
   // archive); an automation key's own kill frame never asks it (the verb decides: the archive verb does, the end verb does not)
   async function endConversation(target, by, { reply = null, endTree = false, keepFiles = false } = {}) {   // keepFiles: r11718 U2 — a move's end (its judge removes them)
@@ -551,7 +559,7 @@ function opsOver(getDeps) {
       if (a && a.reason === 'not-proven-gone') return { ...refusal('not_proven_gone', `the conversation was ended, but ${(a.pids || []).length} of its processes may still run (pid ${(a.pids || []).join(', ')}) — the hub looks again for two minutes`), sessionId: hit.id, pids: a.pids || [] };
       // 主开发 r8995 (B-318f's full round (a)): an end that broke after its mark is said by name, never «not found»
       if (a && a.reason === 'end-broke') return { ...refusal('end_broke', 'the end broke partway — some of its processes may still run; end it again'), sessionId: hit.id };
-      return a && a.ok ? { ok: true, sessionId: hit.id } : refusal('not_found', 'no live conversation by that id');
+      return a && a.ok ? { ok: true, sessionId: hit.id } : endRefusedOf(a, hit.id) || refusal('not_found', 'no live conversation by that id');
     }
     // the session the kill body will end: the id as sent, else (a stale page id) the live session that ADDRESSES the conversation
     const live = D().activeSessions;

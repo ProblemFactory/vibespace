@@ -177,8 +177,10 @@ say('— ③ WHO STARTED IT: a key\'s run goes on without the instance\'s extra 
   const byKey = await resumed(h4, q.cid, { payload: { byKey: true } }); await endOf(h4, byKey);
   const byPerson = await resumed(h4, q.cid); await endOf(h4, byPerson);
   // …and one that turns out, as it is spawned, to attach to a process that runs already on a paired machine: whoever pressed, who started THAT is not known
-  const adopts = ['src/spawn/ssh.js', 'src/spawn/dial.js'].map((f) => { const m = /\n +session\.keeperSid = (\w+) \|\| id;\n +if \((\w+)\) session\._startedByKey = null;/.exec(read(f)); return !!m && m[1] === m[2] && read(f).split('session.keeperSid = ').length === 2; });
-  ok(same(adopts, [true, true]), 'both roads to a paired machine take the word back where they attach to a process that runs there', adopts);
+  // (主开发 r16687: over ssh the chat's; over a paired machine's own link the chat's, and the terminal's whose program its holder kept)
+  const adopts = (src, roads) => { const m = [...src.matchAll(/\n +session\.keeperSid = (\w+) \|\| id;[^\n]*\n +if \((\w+)\) session\._startedByKey = null;/g)]; return m.length === roads && m.every((x) => x[1] === x[2]) && src.split('session.keeperSid = ').length === roads + 1; };
+  const SSH = read('src/spawn/ssh.js'), DIAL = read('src/spawn/dial.js'), took = [adopts(SSH, 1), adopts(DIAL, 2)], notTerm = adopts(anchored(DIAL, /\n +if \(heldSid\) session\._startedByKey = null;[^\n]*/, '', 'the held terminal\'s word not taken back'), 2);
+  ok(same(took, [true, true]) && notTerm === false, 'every road to another machine takes the word back where it attaches to a process that runs there: one over ssh, two over a paired machine\'s link; RED (a copy without the terminal\'s line)', { took, notTerm });
   const claims = await h4.H.create(frameOf(q.cid, { _byKey: true, _startedByKey: true, byKey: true }));
   ok(byKey.session._startedByKey === true && byPerson.session._startedByKey === false && !!claims.session && claims.session._startedByKey === false, 'a resume by a key is a key\'s run, one by a person is not, and a frame that says it of itself is not believed', [byKey, byPerson, claims].map((x) => x.session && x.session._startedByKey));
 

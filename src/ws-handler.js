@@ -595,6 +595,7 @@ function registerWsHandler(wss, ctx) {
     // said by name at every press, and a later Terminate asks again. No answer, a lost link, an unreachable machine: today's road
     // (the teardown, and the unconfirmed words); an older agent (no kill-result) answers nothing — the teardown as before
     let machineGone = false;   // B-fb3d: a held terminal's machine is in the list no more
+    let askSettle = null;   // …and the settle of the promise this press makes at its ask, for the answer below that finds no conversation
     {
       const pre = activeSessions.get(data.sessionId);
       let h0 = null;
@@ -612,6 +613,7 @@ function registerWsHandler(wss, ctx) {
       // its program's end reaches the window's own pty before the machine's answer does: the end under way owns the session (`_ending`:
       // session-stdout's onExit leaves it alone, a kill meanwhile joins it), settled by the teardown's one answer or the refusal's
       if (heldSid && !pre._ending) pre._ending = new Promise((res) => { let done = false; pre._endSettle = (a) => { if (done) return false; done = true; res(a); return true; }; });
+      if (heldSid) askSettle = pre._endSettle;
       if (heldSid && (hostsHeld || machineGone) && !(await holds.owe(heldSid, pre._dialDeviceId, machineGone ? 'its machine was removed from this hub' : 'its Terminate met machines that could not be read', { by: actBy }))) {
         notifyKillUnconfirmed(pre.hostName || pre.host, { host: pre.host });
         const refusal = { type: 'killed', resolvedId: data.sessionId, ok: false, reason: 'not-confirmed' };
@@ -669,6 +671,9 @@ function registerWsHandler(wss, ctx) {
     // now re-sends an unacknowledged kill across reconnects (a kill
     // written to a socket the server later terminated was simply lost).
     if (!session) { try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: false, reason: 'not-found' }); } catch {} }
+    // 主开发 r16687 (c): a held terminal whose own end was waiting for its wrapper's record as it was pressed took its row away while its machine was
+    // asked (session-stdout finishTeardown): who joined that ask (the press's second frame, another page) hears the same answer, never a wait with no end
+    if (!session && askSettle) askSettle({ type: 'killed', resolvedId: data.sessionId, ok: false, reason: 'not-found' });
     if (session) {
       console.log(`[session] killed ${data.sessionId} mode=${session.mode} backend=${session.backend || 'claude'}`);
       global.__vsEvent?.('session-killed', `${session.mode}/${session.backend || 'claude'}`);

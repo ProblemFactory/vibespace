@@ -264,6 +264,9 @@ const CODES = Object.freeze({
   // lane conversations-archive-verb: the target's turn is running (`force` ends it anyway) · the target has open For-you asks
   // (the answer lists their ids; `resolveAsks` closes them first) · the target is already in the sidebar's archived list
   subject_busy: 409, asks_open: 409, already_archived: 409,
+  // 主开发 r16687 (d): the end was refused — its machine holds no record of that process's start · could not prove it is this conversation's · did
+  // not confirm the end, and that it is owed could not be written here: the conversation stands
+  no_birth: 409, not_read: 409, not_confirmed: 409,
   // lane fleet-feedback-marks: the maintainer key asked for a verb (or a door) outside its two · a vsmk_ bearer this instance's
   // sha does not name (or the instance has none)
   maintainer_key_scope: 403, maintainer_key_unknown: 401,
