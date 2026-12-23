@@ -25,9 +25,11 @@
  *  ⑥ A TERMINAL conversation saves its name alone: a mode, a model or an effort changed inside it is not heard by the hub.
  *  ⑦ A run from before this rule (its record names no picks) owes NOTHING (r15159): what it was born with may be a default, and a default
  *    is never saved. What is changed by hand from there on is saved as anywhere.
+ *  ⑧ THEY ARE FOR THE CONVERSATION THE START BEGAN, AND FOR NO OTHER (`paysOf`, row B-4480): an older one that is brought back in the window gets none of them here.
  *
  * session._picks (record: `picks`): {model?, effort?, permission?, name?} = owed · …with {over: [knobs], leaving?} = a later hand change
- * the store has not taken yet · {saved: true} = landed, or a run that owes none (a resume, a restart, a record from before this rule).
+ * the store has not taken yet; an empty list: a start that brings an older one back, which owes nothing of its own · {saved: true} = landed, or a
+ * run that owes none (a resume, a restart, a record from before this rule).
  */
 const { boundName } = require('./conversation-spec.js');
 const word = (v) => (typeof v === 'string' ? v.trim() : '');
@@ -47,9 +49,10 @@ function statedOf({ origins = {}, hint = {}, values = {}, defaults = {} } = {}) 
 /** WHAT A CREATE OWES ITS CONVERSATION. `stated` = statedOf's answer; `reads` = the harness reads the knob back
  *  from the conversation itself (⑤); `askFirst` = the harness's ask-first mode, what a stated «Default» is saved as. The name is bounded as
  *  the rename verb bounds it. → the owed picks (`{}`: nothing stated yet — a press before the id still joins them); a start that CONTINUES a
- *  conversation owes none. */
-function birthPicks({ continues = false, mode = 'chat', model = '', effort = '', permission = '', askFirst = '', name = '', nameGiven = false, stated = {}, reads = {} } = {}) {
+ *  conversation owes none, nor does one with a flag of the program's own that brings one back (`broughtBack`): what a person changes in that window by hand, before it shows its id, is owed as such (`over`). */
+function birthPicks({ continues = false, broughtBack = false, mode = 'chat', model = '', effort = '', permission = '', askFirst = '', name = '', nameGiven = false, stated = {}, reads = {} } = {}) {
   if (continues) return { ...SAVED };
+  if (broughtBack) return { over: [] };
   const st = stated || {}, r = reads || {}, out = {};
   if (mode === 'chat') {
     if (st.model === true && word(model) && !r.model) out.model = word(model);
@@ -89,12 +92,23 @@ function handChange(s, change = {}, { reads = {}, leaving = '' } = {}) {
   return late ? { ...next, over: [...over] } : next;
 }
 
-/** WHAT LANDS for a session that owes, its own id known → {config, name, over, leaving}. An effort the start (or a model change) dropped —
+/** WHOSE CONVERSATION THE WINDOW SHOWS DECIDES WHAT ITS START PAYS (⑧, row B-4480; `word` = src/claude-lock-capture.js begunWord). `own` takes all of it · `older`, one that was there before this
+ *  window, takes nothing · `cannot`, where nothing can tell, takes the name alone: a name only labels, a mode, a model or an effort changes how a conversation runs, and it may be an older one's ·
+ *  `asking` and `none`: it waits. What a person changed BY HAND (`over`) is for the conversation the window shows, whoever began it. → 'all' | 'name' | 'nothing' | 'wait' */
+function paysOf(s, word) {
+  const p = (s && s._picks) || {};
+  if (Array.isArray(p.over) || !Object.keys(p).length || word === 'own') return 'all';
+  return word === 'older' ? 'nothing' : word === 'cannot' ? 'name' : 'wait';
+}
+/** …and is that worth asking: a pick of the start itself is owed */
+const asksWhose = (s) => owes(s) && !Array.isArray(s._picks.over) && Object.keys(s._picks).length > 0;
+
+/** WHAT LANDS for a session that owes, its own id known → {config, name, over, leaving}, or null (none of it, or not now: `pays`, paysOf's answer). An effort the start (or a model change) dropped —
  *  the model takes none, or carries its own — is not one a resume should ask for again: the run's own word decides (`_effort`). */
-function landingOf(s) {
-  if (!owes(s)) return null;
+function landingOf(s, pays) {
+  if (!owes(s) || (pays !== 'all' && pays !== 'name')) return null;
   const p = s._picks, out = {}, over = Array.isArray(p.over) ? p.over : [], leaving = word(p.leaving);
-  if (s.mode === 'chat') {
+  if (s.mode === 'chat' && pays === 'all') {
     if (word(p.model) || over.includes('model')) out.model = word(p.model);
     if (word(p.effort) ? word(s._effort) : over.includes('effort')) out.effort = word(p.effort);
     if (word(p.permission) || over.includes('permission') || leaving) out.permission = word(p.permission);
@@ -160,4 +174,4 @@ function refusedPress(s, mode, now = Date.now()) {
 /** SAID after a resume whose saved model the provider it runs on does not serve (src/ws-create.js pvModelHere): it started, and on what */
 const NOT_SERVED = '{name}: {provider} does not serve {picked}, the model picked for this conversation — it started on {model}. The pick is kept.';
 
-module.exports = { statedOf, birthPicks, lateChange, handChange, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, SAVED };
+module.exports = { statedOf, birthPicks, lateChange, handChange, paysOf, asksWhose, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, SAVED };

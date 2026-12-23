@@ -106,8 +106,8 @@ function renameSession(deps, data) {
   if (liveForkPending(session)) setCustomName = null;   // row B-34bd: the custom name is filed under the id it shows, its source's: the source would be renamed
   // lane peer-card-sender (③): an outside rename (an agent, a script) lands where the sidebar's own rename does —
   // user-state `customNames[<backend>:<id>]`, broadcast to every client — and the name is explicit (②)
-  // r15159: a list that could not take it now: the name stays owed, as any hand change does (src/stated-picks.js)
-  if (trimmedName) { session._nameExplicit = true; const key = getSessionKey(session); if (key && typeof setCustomName === 'function') { try { setCustomName(key, trimmedName); } catch (e) { const cause = errWord(e); console.warn(`[rename] custom name not stored: ${cause}`); if (!PICKS.owes(session)) session._picks = PICKS.lateChange({ name: trimmedName }); } } }
+  // r15159: a list that could not take it now: the name stays owed, as any hand change does (src/stated-picks.js); in a terminal, which owes its name alone, over the start's (row B-4480: this one is for the conversation it shows, whoever began it)
+  if (trimmedName) { session._nameExplicit = true; const key = getSessionKey(session); if (key && typeof setCustomName === 'function') { try { setCustomName(key, trimmedName); } catch (e) { const cause = errWord(e); console.warn(`[rename] custom name not stored: ${cause}`); if (!PICKS.owes(session) || PICKS.asksWhose(session) && session.mode !== 'chat') session._picks = PICKS.lateChange({ name: trimmedName }); } } }
   // Write the new name back into the AGENT's own store when the
   // harness has somewhere to write it (caps.renameWriteback — codex's
   // thread name; claude's JSONL has no title field). Never a backend id.
@@ -409,17 +409,24 @@ function opsOver(getDeps) {
   }
 
   /** THE STATED PICKS LAND (主开发 r15027 / r15029 / r15159, lane lg-providers; the rule is PURE src/stated-picks.js): every live conversation
-   *  that owes the picks it was opened with has them saved the moment it has its OWN id (a fork waits past its source's) — once, into empty
+   *  that owes the picks it was opened with has them saved the moment it has its OWN id (a fork waits past its source's) and is known to have begun by that start (row B-4480: PICKS.paysOf over the
+   *  one word the Task Groups go by; an older conversation takes none of them, where it is not known now they wait and it is asked) — once, into empty
    *  fields only — by the store's one writer (`savePicks`). A list that cannot be read or written now leaves them owed (kept in the
    *  session's record: a restart asks again); a hand change it could not take lands with them, over the pick before. What a run that ENDED
    *  still owes (`noteRun`) lands first: a later run's own change goes over it. The record says «landed» once the list is on disk. */
   function settlePicks() {
     const active = D().activeSessions, save = D().savePicks;
-    if (!active || typeof active.values !== 'function' || typeof save !== 'function') return 0;
+    if (!active || typeof active.entries !== 'function' || typeof save !== 'function') return 0;
     const rows = [], due = [], ended = endedOwing(active);
-    const take = (s) => { const v = PICKS.landingOf(s), key = v ? ownKeyOf(s) : null; if (key) { due.push(s); rows.push({ key, ...v }); } };
-    for (const s of ended.values()) take(s);
-    for (const s of active.values()) if (s && !s._metaUnread) take(s);   // (a record the hub could not read yet says nothing: its own read brings it)
+    const take = (s, whose) => { const v = PICKS.landingOf(s, PICKS.paysOf(s, whose)), key = v ? ownKeyOf(s) : null; if (key) { due.push(s); rows.push({ key, ...v }); } };
+    for (const s of ended.values()) take(s, s.whose);
+    for (const [id, s] of active.entries()) {
+      if (!s || s._metaUnread || !PICKS.owes(s)) continue;   // (a record the hub could not read yet says nothing: its own read brings it)
+      const whose = begunWord(s);
+      if (PICKS.paysOf(s, whose) === 'nothing') { keepPicks(s, { ...PICKS.SAVED }); continue; }
+      if (whose === 'asking' && PICKS.asksWhose(s)) settleBegun(id, s).catch(() => { });
+      take(s, whose);
+    }
     if (!due.length) { askLanded(); return 0; }
     let n = null; try { n = save(rows); } catch (e) { const cause = errWord(e); console.warn(`[picks] ${rows.map((r) => r.key).slice(0, 5).join(', ')}: not saved — ${cause}`); }
     if (n === null) return 0;   // still owed: the next notify asks again
@@ -735,6 +742,8 @@ function opsOver(getDeps) {
   }
   /** does a Task Group wait for the answer: an add the start owes, or an entry under the window's own name */
   const groupWaits = (id, s) => { try { return !!s._birthBind || !!(D().tasks && D().tasks.earlyKeys?.().has(`webui:${id}`)); } catch { return !!s._birthBind; } };
+  /** …or a pick the start stated (row B-4480) */
+  const waited = (id, s) => PICKS.asksWhose(s) || groupWaits(id, s);
   /** DID THIS WINDOW'S START BEGIN THE CONVERSATION IT SHOWS (round 572), where begunIdOf cannot tell: asked where the facts live, one ask at a time for an id. A paired machine's own agent says it for a
    *  terminal there, the transcript for an id its lock told. FOUR OUTCOMES (row B-16eb, 主开发 r16470 S3), each heard by the birth pass:
    *    its own           kept with the record (`begunId`), so a restart knows it
@@ -746,7 +755,7 @@ function opsOver(getDeps) {
     const cid = addressableId(s), known = begunIdOf(s), was = s && BEGUN_ASKS.get(s), same = !!(was && was.cid === cid);
     if (known !== undefined) return Promise.resolve(known);
     if (begunNotOf(s)) return Promise.resolve(null);
-    if (same && (!was.again || (Date.now() < was.again && !(now && Date.now() >= was.at + BEGUN_PROMPT_MS)))) { if (was.again && !was.timer && groupWaits(id, s)) later(id, s, was); return was.p; }
+    if (same && (!was.again || (Date.now() < was.again && !(now && Date.now() >= was.at + BEGUN_PROMPT_MS)))) { if (was.again && !was.timer && waited(id, s)) later(id, s, was); return was.p; }
     if (same && was.timer) clearTimeout(was.timer);
     const ask = { cid, again: 0, at: 0, tries: same ? was.tries : 0, said: same && was.said, moved: same ? was.moved : null, unheld: same ? was.unheld : 0, timer: null, p: null }; let kind = null, unheld = false;
     const because = (k, at) => { if (k === 'not-held') { unheld = true; ask.unheld = ask.unheld || Date.now(); if (Date.now() - ask.unheld >= BEGUN_UNHELD_MS) kind = 'not-its-terminal'; } else if (k !== 'birth-moves') kind = k; else if (ask.moved !== null && ask.moved !== at) kind = 'no-birth'; else ask.moved = at; };   // a birth that is the last change, at two looks with a change between them: that storage keeps none
@@ -760,7 +769,7 @@ function opsOver(getDeps) {
       if (own === null && kind === null) {
         ask.tries++; ask.again = ask.at + BEGUN_AGAIN_MS;
         if (!ask.said) { ask.said = true; console.warn(`[conversations] ${id}: whether its conversation began in it is not known now; ${waits ? 'the Task Groups it was started in count it meanwhile, and ' : ''}a key that opened it does not reach it until it is`); }
-        if (waits) later(id, s, ask);
+        if (waited(id, s)) later(id, s, ask);
         if (waits && ask.tries === BEGUN_SAID_TRIES) startHeard();   // …long enough to be said on its row
         return null;
       }
@@ -772,7 +781,7 @@ function opsOver(getDeps) {
         if (own !== false) console.warn(`[conversations] ${id}: whether its conversation began in it cannot be known (${kind})${waits ? ': the Task Groups it was started in count it, as before' : ''}; it is not asked again`);
         keepStart(s, id);
       }
-      if (waits) startHeard();
+      if (waited(id, s)) startHeard();
       return own === true ? cid : null;
     });
     BEGUN_ASKS.set(s, ask);
@@ -784,7 +793,7 @@ function opsOver(getDeps) {
   function later(id, s, ask) {
     const wait = BEGUN_LADDER_MS[Math.min(Math.max(ask.tries, 1), BEGUN_LADDER_MS.length) - 1], unlinked = s.host && typeof D().deviceOf === 'function' && !D().deviceOf(s.host), ms = unlinked ? Math.min(wait, BEGUN_LINK_MS) : wait;
     ask.again = Date.now() + ms;
-    ask.timer = setTimeout(() => { ask.timer = null; ask.again = 1; const live = D().activeSessions; if (BEGUN_ASKS.get(s) !== ask) return; if (live && live.get(id) !== s) endedAsking(id, s); else if (live && addressableId(s) === ask.cid && groupWaits(id, s)) settleBegun(id, s).catch(() => { }); }, ms);
+    ask.timer = setTimeout(() => { ask.timer = null; ask.again = 1; const live = D().activeSessions; if (BEGUN_ASKS.get(s) !== ask) return; if (live && live.get(id) !== s) endedAsking(id, s); else if (live && addressableId(s) === ask.cid && waited(id, s)) settleBegun(id, s).catch(() => { }); }, ms);
     ask.timer.unref?.();
   }
   /** an answer is here: the birth pass hears it, and the pages and whoever kept on «still being read» after it (server.js: the session list's one notify point runs the pass first) */
@@ -1222,7 +1231,8 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
 const RUNS_KEPT = 500;
 const endedRuns = new WeakMap();   // activeSessions → Map(webui id → runValuesOf)
 // …AND WHAT IT STILL OWED (主开发 r15159, src/stated-picks.js): a pick made while the store took nothing does not end with its run — settlePicks
-// lands it, before any live one. Its own id known, and never a fork's source. The same list, the same bound
+// lands it, before any live one. Its own id known, and never a fork's source; `whose` = whose conversation it showed as it ended (row B-4480: nobody asks after an end, so what was still being asked
+// is not to be known). The same list, the same bound
 const endedPicks = new WeakMap();   // activeSessions → Map(webui id → the few facts settlePicks reads)
 const endedOwing = (activeSessions) => (activeSessions && endedPicks.get(activeSessions)) || new Map();
 function noteRun(activeSessions, id, session) {
@@ -1233,9 +1243,11 @@ function noteRun(activeSessions, id, session) {
   runs.delete(id); runs.set(id, v);
   if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value);
   if (!PICKS.owes(session) || !v.ids.length || require('../claude-lock-capture.js').liveForkPending(session)) return;
+  const word = begunWord(session), whose = word === 'asking' ? 'cannot' : word;
+  if (PICKS.paysOf(session, whose) === 'nothing') { session._picks = { ...PICKS.SAVED }; return; }
   let owing = endedPicks.get(activeSessions);
   if (!owing) endedPicks.set(activeSessions, owing = new Map());
-  owing.delete(id); owing.set(id, { endedRun: id, mode: session.mode, backend: session.backend, claudeSessionId: session.claudeSessionId || null, backendSessionId: session.backendSessionId || null, _effort: session._effort, _picks: session._picks });
+  owing.delete(id); owing.set(id, { endedRun: id, whose, mode: session.mode, backend: session.backend, claudeSessionId: session.claudeSessionId || null, backendSessionId: session.backendSessionId || null, _effort: session._effort, _picks: session._picks });
   session._picks = { ...PICKS.SAVED };   // (its end is noted by more than one body: owed once)
   if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value);
 }

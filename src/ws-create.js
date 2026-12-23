@@ -1512,7 +1512,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             _bornHere: !(data.resume && data.resumeId) && !data.fork && !data.keeperSid,
             // 主开发 r15027 / r15029 (src/stated-picks.js): what this create STATED, owed to the conversation's own settings until it has its own id
             // (conversation-ops settlePicks) — an instance default, a form's untouched prefill, is none of it
-            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data._modeAsked, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
+            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, broughtBack: !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs), mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data._modeAsked, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
               stated: data._stated, reads: { model: typeof harness?.store?.lastTurnModel === 'function', effort: typeof harness?.store?.lastTurnEffort === 'function' } }),
             sockName, socketPath, buffer: '',
           };
