@@ -22,7 +22,7 @@ export function world(name) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const waitFor = async (pred, ms, what) => { const t0 = Date.now(); while (!pred()) { if (Date.now() - t0 > ms) throw new Error(`the harness waited ${ms} ms for ${what} — it never came`); await sleep(5); } };
   const onDisk = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
-  const writers = [];
+  const writers = [], undo = [];
   /** a REAL writer on its own stand-in thread; `said` collects its journal lines */
   const writerOf = (SWmod, tag) => { const dir = path.join(T, tag); fs.mkdirSync(dir, { recursive: true }); const S = STAND.make(path.join(dir, 'ctl')); const said = [];
     const W = SWmod.create({ log: { warn: (m) => said.push(String(m)), log() { }, error() { }, info() { } }, workerPath: S.path, durableMs: 5000, graceMs: 600 }); writers.push(W); return { W, S, dir, said }; };
@@ -45,6 +45,16 @@ export function world(name) {
     await waitFor(() => inflight(W, X), 5000, 'another store\'s write held on the lane');
     return { drop: (file) => W.flushSync([file], { budgetMs: 80 }), release: async () => { S.unhold(base); await W.durable(X, { timeoutMs: 3000 }); } };
   };
+  /** THE REMOVALS THE PRODUCT ASKS FOR, heard: an `fs.unlink` is answered in the thread pool's own time — at a machine load of 67 later than the
+   *  80 ms a scene used to wait, and the scene read a file whose removal was still under way. `ended()` waits until every removal asked for was
+   *  ANSWERED (a landing asks for one in its own turn: with the writes settled, every one has been asked for); `late(ms)` makes each one that
+   *  slow (0 — as the machine gives it), the guard of the wait itself. close() gives the real call back. */
+  const removalsHeard = () => {
+    const real = fs.unlink; let asked = 0, answered = 0, slow = 0;
+    fs.unlink = (file, done) => { asked++; const go = () => real.call(fs, file, (err) => { answered++; done(err); }); if (slow) setTimeout(go, slow); else go(); };
+    undo.push(() => { fs.unlink = real; });
+    return { ended: () => waitFor(() => answered === asked, 5000, 'the answer of every removal asked for'), late: (ms) => { slow = ms; } };
+  };
   /** the hub's ONE writer (storeWriter()) answered by this scene's writer while `fn` runs */
   const asShared = async (W, fn) => { const was = SWm.storeWriter; SWm.storeWriter = () => W; try { return await fn(); } finally { SWm.storeWriter = was; } };
   const srcOf = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
@@ -52,7 +62,7 @@ export function world(name) {
   const droppedSaid = (ctx, name) => ctx.said.some((l) => l.startsWith(`[store-write] ${name}: a write it made was not posted (its lane was held)`));
   const cutLine = (rel, line, tag) => MUT.load(rel, anchored(srcOf(rel), line, '', tag), tag);
   /** the end of a suite: every writer stopped, its copies judged (outside the checkout, on disk), its scratch folder gone */
-  const close = (ok, { minCopies = 1 } = {}) => { for (const W of writers) { try { W.stop(); } catch { } } for (const row of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies, label: 'CONTROL: ' })) ok(row.pass, row.name, row.detail); fs.rmSync(T, { recursive: true, force: true }); };
-  return { require, REPO, MUT, SWm, STAND, T, sleep, waitFor, onDisk, writers, writerOf, inflight, kindOne, heldLane, asShared, srcOf, droppedSaid, cutLine, close };
+  const close = (ok, { minCopies = 1 } = {}) => { for (const W of writers) { try { W.stop(); } catch { } } for (const u of undo.splice(0)) u(); for (const row of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies, label: 'CONTROL: ' })) ok(row.pass, row.name, row.detail); fs.rmSync(T, { recursive: true, force: true }); };
+  return { require, REPO, MUT, SWm, STAND, T, sleep, waitFor, onDisk, writers, writerOf, inflight, kindOne, heldLane, removalsHeard, asShared, srcOf, droppedSaid, cutLine, close };
 }
 export { REPO, SWm, STAND, anchored };

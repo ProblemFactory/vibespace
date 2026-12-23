@@ -39,7 +39,8 @@ import path from 'node:path';
 import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { world } from './lib/store-dropped-world.mjs';
-const { require, REPO, MUT, SWm, STAND, T, writers, sleep, waitFor, onDisk, writerOf, inflight, heldLane, asShared, srcOf, droppedSaid, close } = world('kept-record-base');
+const { require, REPO, MUT, SWm, STAND, T, writers, sleep, waitFor, onDisk, writerOf, inflight, heldLane, removalsHeard, asShared, srcOf, droppedSaid, close } = world('kept-record-base');
+const removals = removalsHeard();
 const { ok, report } = checker();
 const BR_REL = 'src/server/boot-restore.js', BR_SRC = srcOf(BR_REL);
 const BR = require(path.join(REPO, BR_REL));
@@ -66,9 +67,10 @@ const hub = (BRm, d) => {
 const fileRec = (f) => { try { return JSON.parse(onDisk(f)); } catch { return null; } };
 const whole = (r) => !!r && r.stopReason === 'exited-after-error' && r.backendSessionId === CID;
 /** A START over two kept records on disk, read in `order` (the meta folder's listing handed to loadKept by a stand-in for THAT folder only),
- *  inside this scene's writer; `before(ctx, h)` runs ahead of the read (a held lane). → the files after every write settled, and memory */
-const start = (BRm, tag, recs, order, { before = null, between = null } = {}) => { const ctx = writerOf(SWm, tag); return asShared(ctx.W, () => quietly(async () => {   // the WHOLE scene heard: a refusal is said after the read returns
-  heard = [];
+ *  inside this scene's writer; `before(ctx, h)` runs ahead of the read (a held lane); `slowRemoval`: every removal answered that late (ms).
+ *  → the files after every write settled and every removal was answered, and memory */
+const start = (BRm, tag, recs, order, { before = null, between = null, slowRemoval = 0 } = {}) => { const ctx = writerOf(SWm, tag); return asShared(ctx.W, () => quietly(async () => {   // the WHOLE scene heard: a refusal is said after the read returns
+  heard = []; removals.late(slowRemoval);
   const h = hub(BRm, path.join(ctx.dir, 'hub'));
   const fileOf = (sock) => path.join(h.META, sock + '.json.stopped');
   for (const [sock, rec] of Object.entries(recs)) fs.writeFileSync(fileOf(sock), JSON.stringify(rec));
@@ -79,7 +81,8 @@ const start = (BRm, tag, recs, order, { before = null, between = null } = {}) =>
   const mid = between ? await between(ctx, h, fileOf, pre) : null;
   const files = order.map(fileOf);
   await waitFor(() => files.every((f) => !ctx.W.pending(f) && !inflight(ctx.W, f)), 5000, 'every write of the two files settled');
-  await sleep(80);   // the loser's unlink rides the landing's step (async)
+  await sleep(80);   // a window: nothing more is written or refused in it
+  await removals.ended(); removals.late(0);   // the loser's removal rides the landing's step and is answered in its own time, never the clock's
   const m = ((await h.br.keptRecordOf(KEY)) || {}).meta || null;
   const out = {};
   for (const sock of order) out[sock] = fileRec(fileOf(sock));
@@ -101,7 +104,7 @@ const TIP = MUT.load(BR_REL, cutJudge(cutHand(cutMeet(BR_SRC))), 'base-tip');
 console.log('R1 road (a): the dead run\'s record (facts unread) in the map, the earlier exit record read after it');
 const ROAD_A = { 'cw-1-1794000000001': deadRec(T0 + 60000), 'cw-2-1794000000002': exitRec(1, T0) };
 const A_ORDER = ['cw-1-1794000000001', 'cw-2-1794000000002'], A_WIN = 'cw-2-1794000000002', A_LOSE = 'cw-1-1794000000001';
-{ const r = await start(BR, 'r1', ROAD_A, A_ORDER);
+{ const r = await start(BR, 'r1', ROAD_A, A_ORDER, { slowRemoval: 160 });   // twice the window: the scene waits for the removal, not for a time
   const f = r.files[A_WIN];
   ok(whole(f) && f.afterError.count === null && f.afterError.unreadAfter === true && r.files[A_LOSE] === null && memEq(r, A_WIN),
     'R1 road (a): the exit record won and carried «count not known» (the dead run\'s facts unread) — the FILE holds the WHOLE exit record with it, the dead run\'s file went once it landed, memory equals the file', { file: f, loser: r.files[A_LOSE] });
@@ -193,7 +196,7 @@ const sceneWithdrawn = (BRm, tag, { slowRead = 0 } = {}) => { const ctx = shortW
   const moved = await pMove;
   ctx.S.unhold(base);
   await waitFor(() => !ctx.W.pending(file) && !inflight(ctx.W, file), 5000, 'every write of the file settled');
-  await sleep(80);
+  await sleep(80); await removals.ended();
   const m = ((await h.br.keptRecordOf(KEY)) || {}).meta || null, f = fileRec(file);
   return { ended: ended === null, waits, moved, present: fs.existsSync(file), stopReason: f && f.stopReason, account: (f && f.accountId) || null, memAccount: (m && m.accountId) || null, refused: heard.filter((l) => /EKEPTNONE/.test(l)).length };
 })); };

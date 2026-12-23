@@ -31,7 +31,8 @@ import path from 'node:path';
 import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { world } from './lib/store-dropped-world.mjs';
-const { require, REPO, MUT, SWm, sleep, waitFor, onDisk, writerOf, inflight, heldLane, asShared, srcOf, droppedSaid, close } = world('kept-record-acts');
+const { require, REPO, MUT, SWm, sleep, waitFor, onDisk, writerOf, inflight, heldLane, removalsHeard, asShared, srcOf, droppedSaid, close } = world('kept-record-acts');
+const removals = removalsHeard();
 const { ok, report } = checker();
 const BR_REL = 'src/server/boot-restore.js', BR_SRC = srcOf(BR_REL);
 const BR = require(path.join(REPO, BR_REL));
@@ -143,8 +144,9 @@ const sceneFour = async (BRm, tag) => { const c = await sceneOf(BRm, tag);
     const consumed = await quietly(() => c.h.br.consumeKeptOf({ backend: 'antigravity', backendSessionId: CID }, RAN));
     const queue = c.h.br.keptQueueOf(c.file);   // r12750 s5: nothing of the file owed or landed in memory once it is consumed
     c.S.unhold(c.base);
-    await pMark.catch(() => null);
-    await sleep(80);
+    await pMark.catch(() => null);   // refused at the consume: its bytes still fly — the file is read once they landed and the removal behind them is over
+    await waitFor(() => !c.W.pending(c.file) && !inflight(c.W, c.file), 5000, 'the flying write settled, the file removed again behind it');
+    await sleep(80); await removals.ended();
     const r0 = await c.h.br.keptRecordOf(KEY);
     return { consumed: consumed === c.s.sockName, mem: !!r0, file: fs.existsSync(c.file), queue };
   });

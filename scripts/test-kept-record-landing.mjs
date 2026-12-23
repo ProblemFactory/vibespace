@@ -21,7 +21,8 @@ import path from 'node:path';
 import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { world } from './lib/store-dropped-world.mjs';
-const { require, REPO, MUT, SWm, sleep, waitFor, onDisk, writerOf, inflight, asShared, srcOf, close } = world('kept-record-landing');
+const { require, REPO, MUT, SWm, sleep, waitFor, onDisk, writerOf, inflight, removalsHeard, asShared, srcOf, close } = world('kept-record-landing');
+const removals = removalsHeard();
 const RAN = { type: 'result', subtype: 'success', is_error: false };
 const { ok, report } = checker();
 const BR_REL = 'src/server/boot-restore.js', BR_SRC = srcOf(BR_REL);
@@ -63,7 +64,7 @@ const sceneLoser = (BRm, tag) => { const ctx = writerOf(SWm, tag); return asShar
   ctx.S.unhold(A.base);
   const markHeard = await pMark;
   await waitFor(() => !ctx.W.pending(A.file) && !inflight(ctx.W, A.file), 5000, 'the old file settled');
-  await sleep(80);
+  await sleep(80); await removals.ended();
   return { markHeard, loser: fs.existsSync(A.file), winner: fileRec(fileB), said: heard.filter((l) => /start mark could not be written \(EKEPTGONE\)/.test(l)).length };
 })); };
 { const r = await sceneLoser(BR, 'h1');
@@ -91,7 +92,7 @@ const sceneCarryGone = (BRm, tag) => { const ctx = writerOf(SWm, tag); return as
   const consumed = await h.br.consumeKeptOf({ backend: 'antigravity', backendSessionId: CID }, RAN);   // a turn that ended well consumes the WINNER before its carry lands
   ctx.S.unhold(path.basename(fileOf(NEWER)));
   await waitFor(() => !ctx.W.pending(fileOf(NEWER)) && !inflight(ctx.W, fileOf(NEWER)), 5000, 'the winner\'s file settled');
-  await sleep(120);
+  await sleep(120); await removals.ended();
   return { consumed: consumed === NEWER, loser: fs.existsSync(fileOf(EARLY)), winner: fs.existsSync(fileOf(NEWER)) };
 })); };
 { const r = await sceneCarryGone(BR, 't1');
@@ -109,7 +110,8 @@ console.log('L3 the landed mark then the removal: the winner\'s count is the los
     const markHeard = await A.h.br.markAfterErrorStart(KEY, true);   // the mark LANDS
     const B = sessionOf(6), fileB = path.join(A.h.META, B.sockName + '.json.stopped');
     await A.h.br.keepExitedAfterError(B.sockName, B, 'sess-l6', ERR);   // then a newer exit record wins the meeting; the older record is removed
-    await sleep(80);
+    await waitFor(() => [A.file, fileB].every((f) => !ctx.W.pending(f) && !inflight(ctx.W, f)), 5000, 'every write of the two files settled');
+    await sleep(80); await removals.ended();
     const w = fileRec(fileB);
     return { markHeard, loser: fs.existsSync(A.file), count: w && w.afterError ? w.afterError.count : null };
   }));
