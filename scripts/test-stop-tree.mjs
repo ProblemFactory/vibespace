@@ -371,11 +371,11 @@ console.log('§7 B-c134 cure MUST B — A STOP THAT COULD NOT END EVERYTHING TEL
   const REF = "else if (r.why === 'not-ours') refused.push(m.comm);", KSRC = JobManager.prototype._killTreeAct.toString();
   if (!KSRC.includes(REF)) ok(false, 'the anchor of the control «a refused signal unsaid» is not in the source');
   else {
-    const mut = new Function('PI', 'now', 'KILL_ACT_MS', 'return async function ' + KSRC.replace(/^async\s+/, '').replace(REF, '') + ';')(PI, Date.now, 3000);   // B-6eab: the act is async; its bound's names given
-    ok(!/not ours to signal/.test(drive(mut).into), 'CONTROL (the refused signal not collected): the job\'s log is silent about it');
+    const mut = new Function('PI', 'now', 'KILL_ACT_MS', 'monoNow', 'return async function ' + KSRC.replace(/^async\s+/, '').replace(REF, '') + ';')(PI, Date.now, 3000, () => performance.now()), mt = drive(mut).into;   // B-6eab: the act is async; its bound's names given (B-54fd: its monotonic clock too)
+    ok(/its forced end killed 1 process /.test(mt) && !/not ours to signal/.test(mt), 'CONTROL (the refused signal not collected): the job\'s log is silent about it');
   }
   const js = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
-  ok(/const treeCut = tree\.cut \|\| all\.length > rows\.length;/.test(js) && /\.\.\.\(treeCut \? \{ treeCut: true \} : \{\}\)/.test(js) && /_runLogFile\(job\) \{[\s\S]{0,200}?run\.log \|\| path\.join\(this\._ctlDir\(job, run\.startedAt\), 'current\.log'\)/.test(js) && /\.then\(\(\) => fs\.promises\.appendFile\(file, `\\n\$\{text\}\\n`\)\)\.catch\(\(\) => \{ \}\);/.test(js), 'the intent\'s row cap (256) is a CUT the wrapper says; the engine\'s line is appended to the run\'s log off the loop — r3888: by its ONE ordered road');
+  ok(/const treeCut = tree\.cut \|\| all\.length > rows\.length;/.test(js) && /\.\.\.\(treeCut \? \{ treeCut: true \} : \{\}\)/.test(js) && /_runLogFile\(job, own = null\) \{[\s\S]{0,330}?run\.log \|\| path\.join\(this\._ctlDir\(job, run\.startedAt\), 'current\.log'\)/.test(js) && /\.then\(\(\) => fs\.promises\.appendFile\(file, `\\n\$\{text\}\\n`\)\)\.catch\(\(\) => \{ \}\);/.test(js), 'the intent\'s row cap (256) is a CUT the wrapper says; the engine\'s line is appended to the run\'s log off the loop — r3888: by its ONE ordered road');
 }
 
 console.log('§8 B-c134 cure — WHICH END ENDS THE BACKGROUND TREE (the coordinator\'s question, every caller counted)');

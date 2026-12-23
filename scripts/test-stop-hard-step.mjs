@@ -258,9 +258,10 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   // its mark walk answers marks but NO shapes (the walk's child reads none here either): a member outside the group that the act's tree
   // read missed (a listing cut under load) meets that walk unjudged too — held, never killed blind
   const NEVER = { shapeWalk: { runImpl: () => new Promise(() => { }) }, markWalk: { runImpl: (c, a, o) => inProcessWalker(PI)(c, a.filter((x) => !/^--shapes|^--stop=/.test(String(x))), o) }, killActMs: 400 };
-  const R_BLIND6 = MJ.load('src/jobs.js', anchored(anchored(JS6, '    let safe = judge(true);\n    if (safe.unknown.size) { await this._askShapes([...safe.unknown], by); startNow.clear(); safe = judge(true); }\n',
-    '    let safe = judge(false);\n    if (safe.unknown.size) { await this._askShapes([...safe.unknown], by); startNow.clear(); safe = judge(false); }   /* RED: an unread shape read as «no hub» */\n', 'B-6eab: killed blind'),
-    'hubs = this._hubTest(w0, { unknownAs: true }), hubsU', 'hubs = this._hubTest(w0, { unknownAs: false }), hubsU', 'B-6eab: killed blind (its mark walk too)'), 'b6eab-blind');
+  const R_BLIND6 = MJ.load('src/jobs.js', anchored(anchored(anchored(JS6, '    let safe = judge(true);\n    if (safe.unknown.size) { await this._askShapes([...safe.unknown], by, asked); startNow.clear(); safe = judge(true); }\n',
+    '    let safe = judge(false);\n    if (safe.unknown.size) { await this._askShapes([...safe.unknown], by, asked); startNow.clear(); safe = judge(false); }   /* RED: an unread shape read as «no hub» */\n', 'B-6eab: killed blind'),
+    'hubs = this._hubTest(w0, { unknownAs: true }), hubsU', 'hubs = this._hubTest(w0, { unknownAs: false }), hubsU', 'B-6eab: killed blind (its mark walk too)'),
+    'if (up || kin.unread(keyOf(id)) || !stood.every(known)) {', 'if (up) {', 'B-54fd: …and blind to what stands above it'), 'b6eab-blind');
   // (c) THE BOUND FROM THE ACT's START: an earlier shape ask HELD (the seam's first call never answers until the leg releases it, when the
   // press is answered); the act's bound 600 ms. The act ends inside its bound — its wait for the earlier ask counted in it — and the
   // press is answered while the earlier ask is still held. RED: a copy whose wait for an earlier ask is not bounded
@@ -336,11 +337,11 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
       aScene(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-late', ['out', 'late']), aScene(R_NOMARK, 'b6eab-late-red', ['out'])]);
   } finally { PI.hubShapedIn = sh0; PI.treeOf = tree0; PI.signalIdentity = sig0; }
   const lw = { calls: calls.filter((k) => lawPids.has(k)).length, outAlive: law.after && law.after.outAlive }, lwR = { calls: calls.filter((k) => lawRPids.has(k)).length, heldMs, outAlive: lawR.after && lawR.after.outAlive };
-  const lwLeft = (/[^;—|]*(?:shape could not be read in [\d.]+ s|program changed after (?:it was|they were) judged)/.exec(`${logOf(law)} | ${law.said || ''}`) || [''])[0].trim();
+  const lwLeft = (/[^;—|]*(?:shape could not be read in [\d.]+ s|could not be judged in [\d.]+ s|program changed after (?:it was|they were) judged)/.exec(`${logOf(law)} | ${law.said || ''}`) || [''])[0].trim();
   if (lw.calls === 0 && lw.outAlive === true && lwLeft) ok(false, 'NOT FORMED — B-6eab THE LAW: the member outside the group stands and the act says it left what it could not judge, so nothing is said of where the shapes are read', { ...lw, act: lwLeft });
   else ok(lw.calls === 0 && lw.outAlive === false, `B-6eab THE LAW: the forced stop's act read NO command line of its job's processes on the hub's thread (${lw.calls} calls of the held read for them) — the shapes came from the walk's child; the member outside the group was judged and killed`, { ...lw, said: law.said, forced: law.after && law.after.forced });
   ok(lwR.calls > 0 && lwR.heldMs >= 100, `RED (this tip's shape read on the loop, in a copy): the act called the held read on the hub's thread for its job's processes ${lwR.calls} time(s) — the hub held ${lwR.heldMs} ms (the law above bites)`, lwR);
-  const bw = { outAlive: b.after && b.after.outAlive, forced: b.after && b.after.forced, reply: b.cap.reply, said: /not stopped: their shape could not be read in 0\.4 s \(never killed blind\) — left running/.test(logOf(b)) };
+  const bw = { outAlive: b.after && b.after.outAlive, forced: b.after && b.after.forced, reply: b.cap.reply, said: /not stopped: their shape could not be read in [\d.]+ s \(1 ask; never killed blind\) — left running: /.test(logOf(b)) };   // B-54fd: the time and the asks the act spent, never its bound's name (test-marked-walk judges the numbers)
   ok(bw.outAlive === true && /^not stopped whole: its owner forced its stop — its wrapper was killed/.test(bw.forced || '') && / it could not judge are left running/.test(bw.forced || '') && bw.said && !!(bw.reply && bw.reply.kill && bw.reply.kill.held >= 1),
     '(b) A SHAPE NEVER READ: nothing it could not judge is killed — the wrapper alone, the job\'s processes left running; said in the job\'s log, on the run\'s end («not stopped whole», never «stopped») and in the press\'s reply (kill.held); one ask in the act, inside its bound (nothing asks after the run ended: said)', bw);
   ok(bR.after && bR.after.outAlive === false, 'RED (an unread shape read as «no hub», in a copy): the member outside the group is killed blind (the law above bites)', { outAlive: bR.after && bR.after.outAlive });

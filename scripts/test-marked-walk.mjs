@@ -541,20 +541,24 @@ try {
     // THE ACT over a STUBBED machine (as §13's hard step): `members` [pid, ppid, pgid] under the wrapper WR7 (mutable — a member born
     // during the ask), `marked` [pid, ppid, start] the run's mark walk finds; each shape through the walk's in-process stand-in (its stat
     // lines fake: state, parent, start). Every signal a note: the wrapper's as `group:<bool>`, a member's by its offset from WR7
-    const actScene = async (Mod, tag, { members, shapes = {}, marked = [], deps = {}, starts = {}, states = {}, onAsk = null, onMark = null, then = null, pre = null, cuts = null } = {}) => {
+    const actScene = async (Mod, tag, { members, shapes = {}, marked = [], deps = {}, starts = {}, states = {}, others = [], onAsk = null, onMark = null, then = null, pre = null, cuts = null } = {}) => {
       const dd = path.join(T, `b6eab-f-${tag}`); fs.mkdirSync(dd, { recursive: true });
       const logs = [], sent = [], asks = [], marks = [], dones = [];
       const jm = new Mod.JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [], ...deps });
       jm._hubAncestors = () => new Set(); jm._runLogLine = (f, l) => logs.push(l); jm._runLogFile = () => null; jm._runScope = () => null; jm._verifyAlive = () => true; jm._runWrapper = () => WR7;
       const run = { startedAt: T7 }, job = { id: `jb-b6eabf-${tag}`, kind: 'task', runs: [run] };
       const keep = {}; for (const k of ['treeOf', 'membersOf', 'signalIdentity', 'keptOut', 'pgidOf', 'hubShapedIn', 'keptByChain', 'statRest', 'starttimeOf']) keep[k] = PI[k];
-      const ctx = { rows: members.slice(), job, run, jm, starts, dones };
-      const up = () => new Map([...ctx.rows.map(([p, pp]) => [p, pp]), ...marked.map(([p, pp]) => [p, pp || 1])]);
-      let treeN = 0; PI.treeOf = () => Object.assign(ctx.rows.map(([pid, ppid, pgid, comm]) => ({ pid, starttime: 5, bootId: 'b', comm: comm || 'sleep', pgid, ppid })), { cut: !!(cuts && cuts[treeN++]), pruned: 0 });   // r11921 (R3): `cuts` — a listing cut at its bound, by call
-      PI.membersOf = () => Object.assign(marked.map(([pid, , start]) => ({ pid, starttime: start || 5, bootId: 'b' })), { scan: { scanned: marked.length, total: marked.length, cut: false } });
+      const ctx = { rows: members.slice(), job, run, jm, starts, dones, sent };
+      const up = () => new Map([...ctx.rows.map(([p, pp]) => [p, pp]), ...others.map(([p, pp]) => [p, pp]), ...marked.map(([p, pp]) => [p, pp || 1])]);
+      // B-54fd: a tree read answers what is UNDER its roots, as the product's does (never a root itself): the wrapper's is every member
+      const under = (p, roots) => { const u = up(); for (let q = u.get(p) || 0, hop = 0; q > 1 && hop < 16; q = u.get(q) || 0, hop++) if (roots.includes(q)) return true; return false; };
+      let treeN = 0; const ended = (l) => { const f = ctx.afterTree; ctx.afterTree = null; if (f) f(); return l; };   // B-54fd: what happens right after a tree read, before any stat line after it
+      PI.treeOf = (roots) => ended(Object.assign(ctx.rows.filter(([pid]) => [].concat(roots).map(Number).includes(WR7) || under(pid, [].concat(roots).map(Number))).map(([pid, ppid, pgid, comm]) => ({ pid, starttime: starts[pid] || 5, bootId: 'b', comm: comm || 'sleep', pgid, ppid })), { cut: !!(cuts && cuts[treeN++]), pruned: 0 }));   // r11921 (R3): `cuts` — a listing cut at its bound, by call
+      PI.membersOf = () => Object.assign(marked.map(([pid, ppid, start]) => ({ pid, starttime: start || 5, bootId: 'b', ppid: ppid || 0 })), { scan: { scanned: marked.length, total: marked.length, cut: false } });
       PI.statRest = (p) => { const u = up(); return u.has(Number(p)) ? fakeStat(states[p] || 'S', u.get(Number(p)), starts[p] || 5) : null; };
       PI.starttimeOf = (p) => (up().has(Number(p)) ? (starts[p] || 5) : null);
-      PI.signalIdentity = (id, sig, o = {}) => { sent.push(Number(id.pid) === WR7 ? `group:${!!o.group}` : Number(id.pid) - WR7); return { ok: true }; };
+      // B-54fd: an identity is a number AND a start, as the product's own signal judges it: a number that is another process now is never signalled
+      PI.signalIdentity = (id, sig, o = {}) => { const p = Number(id.pid); if (p !== WR7 && (starts[p] || 5) !== Number(id.starttime)) return { ok: false, why: 'pid-recycled' }; sent.push(p === WR7 ? `group:${!!o.group}` : p - WR7); return { ok: true }; };
       PI.keptOut = () => []; PI.pgidOf = (p) => { const m = ctx.rows.find(([q]) => q === Number(p)); return m ? m[2] : 0; };
       PI.hubShapedIn = (p) => !!shapes[p];
       PI.keptByChain = (p, k, o = {}) => { const u = up(); for (let q = Number(p), hop = 0; q > 1 && hop < 8; q = u.get(q) || 0, hop++) { if (o.stop && o.stop.has(q)) return false; if (o.isRoot && o.isRoot(q)) return true; } return false; };   // the chain by the fake parents, a hub by its shape a root
@@ -578,9 +582,11 @@ try {
     // M1 (THE MUST): A JOB OF MORE THAN 256 PROCESSES — 300 plain members in its group, nothing kept: every one is asked (in parts of the
     // walk's FIRST_MAX: 256, then 44), all judged, the group's SIGKILL sent — none held, none said «could not be read». RED: the one ask cut
     // at 256 (this tip's) — the 44 past it never asked, held, the group's signal to the wrapper alone, a false reason said
+    // (B-54fd: the legs of the act's FIRST pass — M1, r11636, K4 — hold off its further asks, which have legs of their own below)
+    const oneAsk = (jm) => { jm._shapePause = () => 0; };
     const wide = Array.from({ length: 300 }, (_, i) => [WR7 + 1 + i, WR7, WR7]);
     const CUT256 = copy7("    const want = [...new Set((pids || []).map(Number))].filter((p) => Number.isInteger(p) && p > 1 && p !== process.pid);\n", "    const want = [...new Set((pids || []).map(Number))].filter((p) => Number.isInteger(p) && p > 1 && p !== process.pid).slice(0, 256);   /* RED: one ask cut at 256 */\n", 'M1: the ask cut at 256', 'b6eabf-cut256');
-    const m1 = await actScene(REAL7, 'wide', { members: wide }), m1r = await actScene(CUT256, 'wide-red', { members: wide });
+    const m1 = await actScene(REAL7, 'wide', { members: wide }), m1r = await actScene(CUT256, 'wide-red', { members: wide, pre: oneAsk });
     ok(m1.asks.join() === '256,44' && m1.sent.join() === 'group:true' && m1.dones.length >= 1 && m1.dones[0].unjudged === 0 && !/could not be read/.test(m1.said), `M1 A JOB OF MORE THAN 256 PROCESSES: every member asked (in parts: ${m1.asks.join(' + ')}), all judged — the group's SIGKILL sent, none held`, { asks: m1.asks, sent: m1.sent, dones: m1.dones });
     ok(m1r.asks.join() === '256' && m1r.sent.includes('group:false') && m1r.dones[0] && m1r.dones[0].unjudged === 44, 'RED (one ask cut at 256, in a copy): the 44 past it never asked, held — the group\'s signal to the wrapper alone (the law above bites)', { asks: m1r.asks, sent: m1r.sent.filter((x) => typeof x === 'string'), unjudged: m1r.dones[0] && m1r.dones[0].unjudged });
 
@@ -601,7 +607,7 @@ try {
     // said. RED: a copy that never compares the name (the group's SIGKILL reaches the new hub)
     const execs = (ctx, k) => { if (k === 1) ctx.afterAsk = () => { ctx.rows = ctx.rows.map((r) => (r[0] === M7 ? [M7, WR7, WR7, 'node'] : r)); }; };
     const NOEXEC = copy7("    const execd = fresh.filter((m) => { const k = `${m.pid}:${m.starttime}`; return judgedK.has(k) && !held.has(m.pid) && commAt.get(k) !== m.comm; });\n", "    const execd = [];   /* RED: the program's name never compared */\n", 'r11636: no name compared', 'b6eabf-noexec');
-    const ex = await actScene(REAL7, 'exec', { members: [[M7, WR7, WR7, 'sh']], onAsk: execs }), exr = await actScene(NOEXEC, 'exec-red', { members: [[M7, WR7, WR7, 'sh']], onAsk: execs });
+    const ex = await actScene(REAL7, 'exec', { members: [[M7, WR7, WR7, 'sh']], onAsk: execs, pre: oneAsk }), exr = await actScene(NOEXEC, 'exec-red', { members: [[M7, WR7, WR7, 'sh']], onAsk: execs, pre: oneAsk });
     ok(ex.sent.includes('group:false') && !ex.sent.includes(1) && !ex.sent.includes('group:true') && ex.dones[0] && ex.dones[0].unjudged === 1 && /1 process not stopped: its program changed after it was judged \(never killed unjudged\)/.test(ex.said), 'r11636 A MEMBER JUDGED «NOT A HUB» THAT EXECs BEFORE ITS SIGNAL (its number and start kept): the new program\'s name in the read before the signals — not judged, held (never signalled), the group\'s signal to the wrapper alone, said', { sent: ex.sent, dones: ex.dones });
     ok(exr.sent.includes('group:true'), 'RED (the name never compared, in a copy): the group\'s SIGKILL reaches what became a hub after its shape was read (the law above bites)', { sent: exr.sent });
 
@@ -609,24 +615,257 @@ try {
     // row and the forced stop's reply say it (kill.held), not the log alone; the act's words handed again once the walk answered. RED: a copy
     // whose walk keeps it in the log alone
     const X7 = WR7 + 5;
-    const NOTOLD = copy7('    if (act) act.marked(unjudgedE);   // the follow\'s K4: what it could not judge reaches the run\'s row and the reply, not the log alone\n', '', 'K4: the log alone', 'b6eabf-notold');
-    const k4 = await actScene(REAL7, 'mark-held', { members: [[M7, WR7, WR7]], marked: [[X7, 1]], states: { [X7]: 'D' } });
-    const k4r = await actScene(NOTOLD, 'mark-held-red', { members: [[M7, WR7, WR7]], marked: [[X7, 1]], states: { [X7]: 'D' } });
+    const NOTOLD = copy7('    if (act) act.marked(count([...leftT, ...leftM]));   // the follow\'s K4: what it could not judge reaches the run\'s row and the reply, not the log alone\n', '', 'K4: the log alone', 'b6eabf-notold');
+    const k4 = await actScene(REAL7, 'mark-held', { members: [[M7, WR7, WR7]], marked: [[X7, 1]], states: { [X7]: 'D' }, pre: oneAsk });
+    const k4r = await actScene(NOTOLD, 'mark-held-red', { members: [[M7, WR7, WR7]], marked: [[X7, 1]], states: { [X7]: 'D' }, pre: oneAsk });
     ok(!!(k4.reply && k4.reply.kill && k4.reply.kill.held === 1) && k4.dones.length >= 1 && k4.dones[k4.dones.length - 1].unjudged === 1 && !k4.sent.includes(5), 'K4 A MARKED PROCESS IT COULD NOT JUDGE (its shape not read) is never killed blind and is TOLD: the forced stop\'s reply (kill.held 1) and the run\'s words (the act\'s words handed again, «not stopped whole»), not the job\'s log alone', { reply: k4.reply, dones: k4.dones });
     ok(!(k4r.reply && k4r.reply.kill) && k4r.dones.length === 1, 'RED (the walk\'s unjudged kept in the log alone, in a copy): the reply holds nothing back and the run is told nothing (the law above bites)', { reply: k4r.reply, dones: k4r.dones });
     // …and once the run already ENDED (its wrapper gone before the walk answered): its own row is amended — never left «stopped by force»
-    const k4e = await actScene(REAL7, 'mark-held-ended', { members: [[M7, WR7, WR7]], marked: [[X7, 1]], states: { [X7]: 'D' },
+    const k4e = await actScene(REAL7, 'mark-held-ended', { members: [[M7, WR7, WR7]], marked: [[X7, 1]], states: { [X7]: 'D' }, pre: oneAsk,
       onMark: (ctx) => new Promise((res) => { ctx.openMark = res; }), then: async (ctx) => { ctx.run.endedAt = Date.now(); ctx.run.forced = 'stopped by force: its owner forced its stop — its process group was killed'; await until(() => !!ctx.openMark, 3000); ctx.openMark(); } });
     ok(/^not stopped whole: its owner forced its stop — its process group was killed; 1 process it could not judge is left running/.test(k4e.forced), `K4 THE RUN ALREADY ENDED when the walk answered: its own row amended — «${k4e.forced}»`, { forced: k4e.forced });
     // a marked row whose number is now ANOTHER process (its start moved between the walk's read and the act's) is GONE — never «left running».
     // RED: a copy that judges it by the new start (unknown: held, «left running»)
     const Y7 = WR7 + 6, k4g = { [Y7]: 4 };
     const reused = { members: [[M7, WR7, WR7]], marked: [[Y7, 1, 4]], starts: k4g, onMark: () => { }, then: null };
-    const REUSED = copy7(" && PI.starttimeOf(id.pid) === Number(id.starttime)) unjudgedE++; continue; }", ") unjudgedE++; continue; }   /* RED: a held row counted whatever its start */", 'K4: a reused number judged', 'b6eabf-reused');
-    const reuseScene = (Mod, tag) => { const st = { [Y7]: 4 }; return actScene(Mod, tag, { ...reused, starts: st, onMark: (ctx) => { ctx.afterMark = () => { st[Y7] = 5; }; } }); };
+    const REUSED = MC.load('src/jobs.js', anchored(anchored(JS7, '{ if (this._standing(id)) leftE.push(', '{ /* RED: a held row counted whatever its start */ leftE.push(', 'K4: a reused number judged'), ' && !!this._standing(m), leftT = ', ', leftT = ', 'K4: …and said'), 'b6eabf-reused');
+    const reuseScene = (Mod, tag) => { const st = { [Y7]: 4 }; return actScene(Mod, tag, { ...reused, pre: oneAsk, starts: st, onMark: (ctx) => { ctx.afterMark = () => { st[Y7] = 5; }; } }); };
     const k4u = await reuseScene(REAL7, 'reused'), k4ur = await reuseScene(REUSED, 'reused-red');
     ok(!k4u.sent.includes(6) && !(k4u.reply && k4u.reply.kill) && !/left running/.test(k4u.said), 'K4 A MARKED ROW WHOSE NUMBER IS NOW ANOTHER PROCESS is gone: not signalled, not counted «left running»', { sent: k4u.sent, reply: k4u.reply });
     ok(!!(k4ur.reply && k4ur.reply.kill && k4ur.reply.kill.held === 1) || /left running/.test(k4ur.said), 'RED (judged by its new start, in a copy): the stranger\'s unknown shape counted «left running» (the law above bites)', { reply: k4ur.reply });
+
+    // B-54fd (主开发 r16510): WHAT AN ACT COULD NOT JUDGE IS ASKED ABOUT AGAIN, INSIDE ITS ONE BOUND. Found at a load of 55 in the law's own leg
+    // (test-stop-hard-step §13b): the act asked once, was answered «not read» at once, and left the job's processes running with nearly all of
+    // its twenty seconds unspent
+    {
+    const C7 = WR7 + 3, S7 = WR7 + 4;
+    const ONEASK = copy7('more = first.length && this._shapePause(0, room()) ? this._askLeft(', 'more = false && first.length ? this._askLeft(', 'B-54fd: the act asks once', 'b54fd-oneask');
+    // what the scene does inside a pause, by the count of the act's looks at what is left of its bound: 1 before the stage begins, 2 the pause before the
+    // second ask, 3 the one before the third (a timer of its own: the act's turn that looked — its first pass's signals too — is over by then)
+    const inPause = (at) => (jm) => { const p0 = jm._shapePause.bind(jm); let n = 0; jm._shapePause = (r, room) => { const ms = p0(r, room), f = ms ? at[++n] : null; if (f) setTimeout(f, 1); return ms; }; };
+    // (i) «NOT READ» ONCE, THEN TRULY: judged and ended by identity, C under it too; nothing left, nothing said left; and what the first pass
+    // could judge (S, outside the group) had its signal BEFORE any further ask — nothing is held back for what is unread
+    const once = () => { const states = { [M7]: 'D' }, seen = {}; return { seen, o: { members: [[M7, WR7, WR7], [C7, M7, WR7], [S7, WR7, S7]], states, onAsk: (ctx, k) => { if (k === 1) ctx.afterAsk = () => { delete states[M7]; }; else if (!seen.sent) seen.sent = ctx.sent.slice(); } } }; };
+    const o1 = once(), g1 = await actScene(REAL7, 'again', o1.o), g1r = await actScene(ONEASK, 'again-red', once().o);
+    ok(g1.asks.length === 2 && g1.sent.filter((x) => typeof x === 'number').sort().join() === '1,3,4' && !g1.sent.includes('group:true') && !/left running/.test(g1.said) && /2 processes it could judge only when asked again \(sleep\)/.test(g1.said) && !(g1.reply && g1.reply.kill) && g1.dones[0].unjudged === 2 && g1.dones[g1.dones.length - 1].unjudged === 0,
+      `B-54fd (i) «NOT READ» ONCE, THEN TRULY: asked about again inside the act's bound (${g1.asks.length} asks) — judged, ended by identity with what it started; nothing left, nothing said left (the first pass's count, 2, replaced)`, { asks: g1.asks, sent: g1.sent, dones: g1.dones, reply: g1.reply });
+    ok(!!o1.seen.sent && o1.seen.sent.includes(4) && o1.seen.sent.includes('group:false') && !o1.seen.sent.includes(1), 'B-54fd (i) NOTHING IS HELD BACK for what is unread: what the first pass judged, and the wrapper, had their signals before the second ask', { before: o1.seen.sent });
+    ok(g1r.asks.length === 1 && !g1r.sent.includes(1) && !g1r.sent.includes(3) && g1r.dones[0] && g1r.dones[0].unjudged === 2 && /2 processes not stopped/.test(g1r.said), 'RED (the act of before: one ask, in a copy): both left running with the bound unspent (the law above bites)', { asks: g1r.asks, sent: g1r.sent, dones: g1r.dones });
+    // (ii) UNREAD TO THE END — M in D state for good, every other ask's child not even started: never signalled, nor C under it; the asks one at a
+    // time, none begun past the bound; the words say how many, for how long, by how many asks, and which. RED: a copy that takes «not read» for
+    // «no hub» when it asks again; CONTROL: the act of before says its one ask and the instant it took, never the bound
+    const held2 = { from: [], busy: 0, most: 0 };
+    const stuck = (tally = null) => ({ members: [[M7, WR7, WR7], [C7, M7, WR7]], states: { [M7]: 'D' }, deps: { killActMs: 900 }, pre: (jm) => { const s0 = jm.d.shapeWalk.runImpl; jm.d.shapeWalk = { runImpl: async (c, a, o) => { if (!tally) return s0(c, a, o); tally.from.push(Date.now()); tally.busy++; tally.most = Math.max(tally.most, tally.busy); try { await new Promise((res) => setTimeout(res, 5)); return tally.from.length % 2 ? s0(c, a, o) : { unknown: true }; } finally { tally.busy--; } } }; } });
+    const BLIND = MC.load('src/jobs.js', anchored(anchored(JS7, 'const hubs = this._hubTest(wrapper, { unknownAs: true }), sure = this._hubTest(wrapper, { unknownAs: false }), line = list()', 'const hubs = this._hubTest(wrapper, { unknownAs: false }), sure = this._hubTest(wrapper, { unknownAs: false }), line = list()', 'B-54fd: asked again, an unread shape read as «no hub»'), 'if (seen && x && x.v === 0 && !x.z && ', 'if (seen && ', 'B-54fd: …whatever the ask answered'), 'b54fd-blind');
+    const g2 = await actScene(REAL7, 'stuck', stuck(held2)), g2b = await actScene(BLIND, 'stuck-blind', stuck()), g2r = await actScene(ONEASK, 'stuck-red', stuck());
+    const saidOf = (r) => { const m = /2 processes not stopped: (?:their shape could not be read|they could not be judged) in ([\d.]+) s \((\d+) asks?; never killed blind\) — left running: sleep (\d+)[^,]*, sleep (\d+)/.exec(r.said); return m ? { s: Number(m[1]), asks: Number(m[2]), pids: `${m[3]},${m[4]}` } : null; };
+    const w2 = saidOf(g2), spent2 = (g2.act.askEnd - g2.act.at) / 1000, w2r = saidOf(g2r);
+    ok(held2.from.length >= 2 && held2.most === 1 && held2.from.every((x) => x <= g2.act.at + 800) && !g2.sent.includes(1) && !g2.sent.includes(3) && g2.sent.join() === 'group:false' && g2.dones[g2.dones.length - 1].unjudged === 2,
+      `B-54fd (ii) UNREAD TO THE END is never signalled, nor what is under it: asked ${held2.from.length} times, one ask at a time, none begun past the act's bound — a child that could not be started is asked again like one that answered «not read»`, { from: held2.from.map((x) => x - g2.act.at), most: held2.most, sent: g2.sent, dones: g2.dones });
+    ok(g2b.sent.includes(1), 'RED (asked again, an unread shape read as «no hub», in a copy): the member no ask could read is ended blind (the law above bites)', { sent: g2b.sent });
+    ok(!!w2 && w2.asks === held2.from.length && Math.abs(w2.s - spent2) <= 0.11 && w2.pids === `${M7},${C7}`, `B-54fd (ii) ITS WORDS ARE TRUE: how many, how long, by how many asks, and which — «${(/2 processes not stopped[^—]*—[^;—|]*/.exec(g2.said) || [''])[0].trim()}»`, { said: w2, spent: spent2, asks: held2.from.length });
+    ok(!!w2r && w2r.asks === 1 && w2r.s < 0.8, 'CONTROL (the act of before, in a copy): the same words tell its one ask and the instant it took — never the bound it did not spend', w2r);
+    // (iii) A NUMBER WHOSE START CHANGES BETWEEN TWO ASKS is another process: M unread, then gone and its number a stranger's (a plain program, so
+    // nothing but its start tells it): never taken in, never signalled, never said left. RED: a copy that asks again by the number alone
+    const stranger = () => { const states = { [M7]: 'D' }, starts = {}; return { members: [[M7, WR7, M7]], states, starts, pre: inPause({ 2: () => { delete states[M7]; starts[M7] = 9; } }) }; };
+    const BYNUMBER = copy7("return q && q[0] !== 'Z' && Number(q[19]) === Number(m.starttime) ? q : null; }", "if (q && q[0] !== 'Z') m.starttime = Number(q[19]); return q; }   /* RED: by its number alone */", 'B-54fd: asked again by the number alone', 'b54fd-bynumber');
+    const g3 = await actScene(REAL7, 'stranger', stranger()), g3r = await actScene(BYNUMBER, 'stranger-red', stranger());
+    ok(!g3.sent.includes(1) && !/left running/.test(g3.said) && g3.dones[g3.dones.length - 1].unjudged === 0, 'B-54fd (iii) A NUMBER WHOSE START CHANGED BETWEEN TWO ASKS is another process: never signalled, not counted left', { asks: g3.asks, sent: g3.sent, dones: g3.dones });
+    ok(g3r.sent.includes(1), 'RED (asked again by its number alone, in a copy): the stranger under that number is ended (the law above bites)', { sent: g3r.sent });
+    // (iv) A PARENT THAT ENDS UNREAD tells nothing of what it started: C, listed under M, is not judged by a chain M has left — left, and said. RED: a
+    // copy that forgets the parents it could not read
+    const orphan = () => { const states = { [M7]: 'D' }; const o = { members: [[M7, WR7, WR7], [C7, M7, WR7]], states, deps: { killActMs: 900 }, onAsk: (ctx) => { o.ctx = ctx; } }; o.pre = inPause({ 2: () => { o.ctx.rows = [[C7, 1, WR7]]; } }); return o; };
+    const FORGETS = copy7('      return !!r && r.v === 0 && (!here', '      if (!here && !(r && r.v === 0)) return true;   /* RED */\n      return !!r && r.v === 0 && (!here', 'B-54fd: a parent gone unread is taken for no hub', 'b54fd-forgets');
+    const g4 = await actScene(REAL7, 'orphan', orphan()), g4r = await actScene(FORGETS, 'orphan-red', orphan());
+    ok(!g4.sent.includes(3) && g4.dones[g4.dones.length - 1].unjudged === 1 && /1 process not stopped: it could not be judged in [\d.]+ s \(\d+ asks?; never killed blind\) — left running: sleep \d+ \(under one not read\)/.test(g4.said), 'B-54fd (iv) WHAT A PARENT THAT ENDED UNREAD HAD STARTED is never judged by the chain it left (that parent may have been a hub): left, and said so', { sent: g4.sent, dones: g4.dones });
+    ok(g4r.sent.includes(3), 'RED (a parent gone unread is taken for no hub, in a copy): its child is ended as if nothing had been above it (the law above bites)', { sent: g4r.sent });
+    // (v) ANOTHER PROGRAM SINCE ITS JUDGE (r11636) is asked about again too: M became a HUB by exec — read as one, never signalled, said as one; and
+    // one that is another program at every ask is held to the bound and said by that reason. RED: a copy that never compares the names there
+    const namesOf = (ctx) => { PI.commOf = (p) => { const m = ctx.rows.find(([q]) => q === Number(p)); return m ? m[3] || 'sleep' : null; }; };
+    const becomes = () => { const shapes = {}; return { members: [[M7, WR7, WR7, 'sh']], shapes, onAsk: (ctx, k) => { if (k === 1) ctx.afterAsk = () => { shapes[M7] = true; ctx.rows = [[M7, WR7, WR7, 'node']]; }; } }; };
+    const everNew = () => ({ members: [[M7, WR7, WR7, 'p0']], deps: { killActMs: 900 }, onAsk: (ctx, k) => { namesOf(ctx); ctx.afterAsk = () => { ctx.rows = [[M7, WR7, WR7, `p${k}`]]; }; } });
+    const NONAME = MC.load('src/jobs.js', anchored(anchored(JS7, 'if (cur && cur.comm !== seen.comm) {', 'if (false) {', 'B-54fd: the names not compared'), '(s.comm === undefined || PI.commOf(k) === s.comm)', 'true', 'B-54fd: a kept shape under any name'), 'b54fd-noname');
+    const commOf0 = PI.commOf; let g5, g5e, g5r;
+    try { g5 = await actScene(REAL7, 'becomes', becomes()); g5e = await actScene(REAL7, 'ever-new', everNew()); g5r = await actScene(NONAME, 'ever-new-red', everNew()); } finally { PI.commOf = commOf0; }
+    ok(g5.asks.length === 2 && !g5.sent.includes(1) && !g5.sent.includes('group:true') && /left alone 1 process: a VibeSpace hub started inside the job/.test(g5.said) && !/left running/.test(g5.said), 'B-54fd (v) A MEMBER THAT BECAME A HUB by exec after its judge: asked about again, read as one — never signalled, said as one', { asks: g5.asks, sent: g5.sent });
+    ok(g5e.asks.length >= 2 && !g5e.sent.includes(1) && g5e.dones[g5e.dones.length - 1].unjudged === 1 && /1 process not stopped: its program changed after it was judged \(never killed unjudged\) — left running: p\d+ \d+/.test(g5e.said) && !/could not be read/.test(g5e.said), 'B-54fd (v) ONE THAT IS ANOTHER PROGRAM AT EVERY ASK is held to the act\'s bound (never signalled), said by its own reason', { asks: g5e.asks, sent: g5e.sent, dones: g5e.dones });
+    ok(g5r.sent.includes(1), 'RED (the names never compared when asked again, in a copy): judged by what it no longer is (the law above bites)', { sent: g5r.sent });
+    const leftWords = (r) => REAL7.JobManager.prototype._actLeft(r), lw5 = [{ unjudged: 1 }, { unjudged: 1, execd: 1 }, { unjudged: 3, execd: 1 }, { unjudged: 2, under: 1 }, { unjudged: 1, asking: 1 }].map(leftWords);
+    ok(/ is left running \(its shape could not be read: never killed blind\)$/.test(lw5[0]) && / is left running \(its program changed after it was judged: never killed blind\)$/.test(lw5[1]) && / are left running \(their shape could not be read, 1 by a program changed after it was judged: never killed blind\)$/.test(lw5[2]) && / are left running \(their shape or the shape of one above them was not read: never killed blind\)$/.test(lw5[3]) && / is left running for now \(its shape could not be read: never killed blind\) — asked about again$/.test(lw5[4]), 'B-54fd (4) THE RUN\'s ROW AND THE REPLY give what is left its own reason: not read, one above it not read, or another program since it was judged', lw5);
+    // (vi) THE RUN's MARK WALK, THE SAME: X carries the mark, in D state when the walk reads it, readable a moment later — asked about again inside the
+    // act's bound, judged, ended. RED: the mark judged by its one read
+    const ONEMARK = copy7('leftE.length ? this._askLeft({ job, left: leftE,', 'false ? this._askLeft({ job, left: leftE,', 'B-54fd: the mark judged by one read', 'b54fd-onemark');
+    const markD = () => { const states = { [X7]: 'D' }; return { members: [[M7, WR7, WR7]], marked: [[X7, 1]], states, onMark: (ctx) => { ctx.afterMark = () => { delete states[X7]; }; } }; };
+    const g6 = await actScene(REAL7, 'mark-again', markD()), g6r = await actScene(ONEMARK, 'mark-again-red', markD());
+    ok(g6.sent.includes(5) && !/left running/.test(g6.said) && g6.dones.every((d) => d.unjudged === 0) && !(g6.reply && g6.reply.kill), 'B-54fd (vi) WHAT CARRIES THE RUN\'s MARK, «not read» at the walk and readable a moment later, is asked about again inside the act\'s bound: judged and ended, nothing said left', { sent: g6.sent, dones: g6.dones, reply: g6.reply });
+    ok(!g6r.sent.includes(5), 'RED (the mark judged by its one read, in a copy): it is left running (the law above bites)', { sent: g6r.sent });
+    // (vii) ONE BEGUN BETWEEN TWO ASKS UNDER A PARENT THAT ENDS UNREAD: D is listed under M, read as no hub, and M — never read — is gone when the
+    // signals are due: what M was decides D, so D stays. RED: a copy that notes at no listing who stands above
+    const D7 = WR7 + 8, U7 = WR7 + 9;
+    const NOABOVE = copy7('          kin.note([...out.values()]);\n', '', 'B-54fd: nobody above noted at a listing', 'b54fd-noabove');
+    const newcomer = () => { const o = { members: [[M7, WR7, WR7]], states: { [M7]: 'D' }, deps: { killActMs: 900 }, onAsk: (ctx, k) => { o.ctx = ctx; if (k === 2) ctx.afterAsk = () => { ctx.rows = [[D7, 1, WR7]]; }; } }; o.pre = inPause({ 2: () => { o.ctx.rows = [...o.ctx.rows, [D7, M7, WR7]]; } }); return o; };
+    const g7 = await actScene(REAL7, 'newcomer', newcomer()), g7r = await actScene(NOABOVE, 'newcomer-red', newcomer());
+    ok(g7.asks.length >= 2 && g7.asks[1] === 2 && !g7.sent.includes(8) && g7.dones[g7.dones.length - 1].unjudged === 1 && /left running: sleep \d+ \(under one not read\)/.test(g7.said), 'B-54fd (vii) ONE BEGUN BETWEEN TWO ASKS whose parent ended unread is not judged by its own shape alone: left, and said so', { asks: g7.asks, sent: g7.sent, dones: g7.dones });
+    ok(g7r.sent.includes(8), 'RED (nobody above noted at a listing, in a copy): what an unread parent began is ended blind to it (the law above bites)', { sent: g7r.sent });
+    // (viii) THE SAME FOR WHAT CARRIES THE MARK: X and its parent U both unread at the walk, U ended since — before the walk's answer was taken, or in the
+    // pause after it — and X readable again: X stays. RED: a copy whose marked rows know nobody above them
+    const NOROW = copy7('kin.note([...marked, ...(marked.shapes || []).map((x) => ({ pid: x.pid, starttime: x.start, ppid: x.ppid || 0 }))]);', '', 'B-54fd: a marked row knows nobody above it', 'b54fd-norow');
+    const markUnder = (early) => { const states = { [X7]: 'D', [U7]: 'D' }, marked = [[X7, U7], [U7, 1]], ends = () => { marked.length = 1; marked[0][1] = 1; delete states[X7]; }; return { members: [[M7, WR7, WR7]], marked, states, deps: { killActMs: 900 }, ...(early ? { onMark: (ctx) => { ctx.afterMark = ends; } } : { pre: inPause({ 2: ends }) }) }; };
+    for (const early of [true, false]) {
+      const at = early ? 'before the answer was taken' : 'in the pause after it', g8 = await actScene(REAL7, `mark-under-${early}`, markUnder(early)), g8r = await actScene(NOROW, `mark-under-red-${early}`, markUnder(early));
+      ok(!g8.sent.includes(5) && g8.dones[g8.dones.length - 1].unjudged === 1 && /1 process carrying its run's mark not stopped: it could not be judged in [\d.]+ s \(\d+ asks?; never killed blind\) — left running: \S+ \d+ \(under one not read\)/.test(g8.said), `B-54fd (viii) WHAT CARRIES THE MARK under a parent that ended unread (${at}) is left, and said so`, { sent: g8.sent, dones: g8.dones });
+      ok(g8r.sent.includes(5), `RED (a marked row knows nobody above it, in a copy; ${at}): it is ended though what stood above it was never read (the law above bites)`, { sent: g8r.sent });
+    }
+    // (ix) WHAT IS SAID LEFT IS THERE STILL: C, set apart when its parent M ended unread, ends too while S keeps the asking going. RED: a copy that never
+    // looks again at what it set apart
+    const NOWSTILL = ['still = (m) => !over.has(keyOf(m)) && !!this._standing(m)', 'still = (m) => !over.has(keyOf(m))', 'B-54fd: what is said left never looked at when it is said'];
+    const STAYS = MC.load('src/jobs.js', anchored(anchored(JS7, '.filter((m) => !over.has(keyOf(m)) && same(m));', '.filter((m) => !over.has(keyOf(m)));', 'B-54fd: what was set apart never looked at again'), ...NOWSTILL), 'b54fd-stays');
+    const apartEnds = () => { const o = { members: [[M7, WR7, WR7], [C7, M7, WR7], [S7, WR7, WR7]], states: { [M7]: 'D', [S7]: 'D' }, deps: { killActMs: 1100 }, onAsk: (ctx) => { o.ctx = ctx; } }; o.pre = inPause({ 2: () => { o.ctx.rows = [[C7, 1, WR7], [S7, WR7, WR7]]; }, 3: () => { o.ctx.rows = [[S7, WR7, WR7]]; } }); return o; };
+    const g9 = await actScene(REAL7, 'apart-ends', apartEnds()), g9r = await actScene(STAYS, 'apart-ends-red', apartEnds());
+    ok(g9.dones[0].unjudged === 3 && g9.dones[g9.dones.length - 1].unjudged === 1 && new RegExp(`1 process not stopped: its shape could not be read in .* left running: \\S+ ${S7}(?!\\d)`).test(g9.said) && !g9.said.includes(String(C7)), 'B-54fd (ix) WHAT IS SAID LEFT IS THERE STILL: one set apart that ended since is counted no more', { dones: g9.dones });
+    ok(g9r.dones[g9r.dones.length - 1].unjudged === 2, 'RED (what was set apart never looked at again, in a copy): one that ended is said left running (the law above bites)', { dones: g9r.dones });
+    // (x) THE LATER COUNT TAKES THE FIRST ONE's PLACE, fewer as well as more: the run ENDED in between with the first pass's words, then nothing is left;
+    // and a WRAPPER ALREADY GONE (the act's own signal did not go) — the reply says what is left at the end. RED: a copy that only ever counts up, and
+    // only where that signal went
+    const ONLYMORE = copy7('    act.r = { ...was, ...left };\n', '    if (!was.ok || (left.unjudged || 0) <= (was.unjudged || 0)) return;   /* RED: only ever more */\n    act.r = { ...was, ...left };\n', 'B-54fd: a count that only grows', 'b54fd-onlymore');
+    const endsBetween = async (Mod, tag) => { let first = ''; const r = await actScene(Mod, tag, { ...once().o, then: (ctx) => ctx.act.p.then(() => { ctx.run.endedAt = Date.now(); first = ctx.run.forced = `not stopped whole: its owner forced its stop — ${ctx.jm._actWords(ctx.act.r)}`; }) }); return { first, last: r.forced, sent: r.sent }; };
+    const wrapperGone = (Mod, tag) => actScene(Mod, tag, { ...once().o, pre: (jm) => { jm._verifyAlive = () => false; } });
+    const g10 = await endsBetween(REAL7, 'ends-between'), g10w = await wrapperGone(REAL7, 'wrapper-gone'), g10r = await endsBetween(ONLYMORE, 'ends-between-red'), g10wr = await wrapperGone(ONLYMORE, 'wrapper-gone-red');
+    ok(/; 2 processes it could not judge are left running for now \(their shape or the shape of one above them was not read: never killed blind\) — asked about again$/.test(g10.first) && /^stopped by force: its owner forced its stop — its wrapper was killed \([^;]*\)$/.test(g10.last), 'B-54fd (x) THE RUN ENDED BETWEEN THE FIRST COUNT AND THE LAST: its row said two left running for now, asked about again (what its owner was told at that end is true); once both are ended it says «stopped by force», nothing left', g10);
+    ok(g10w.sent.join() === '4,1,3' && g10w.act.r.ok === false && g10w.act.r.unjudged === 0 && !(g10w.reply && g10w.reply.kill), 'B-54fd (x) A WRAPPER ALREADY GONE: the act\'s own signal did not go, what it left was judged and ended — the reply holds nothing back', { sent: g10w.sent, reply: g10w.reply });
+    ok(/left running/.test(g10r.last) && !!(g10wr.reply && g10wr.reply.kill && g10wr.reply.kill.held === 2), 'RED (a count that only grows, in a copy): the row and the reply say two processes left running that were ended (the law above bites)', { last: g10r.last, reply: g10wr.reply });
+    // (xi) THE MARK's WALK AND THE ASKING JUDGE BY ONE RECORD: D, begun by M and carrying the mark, was listed under M; M ended unread and the asking set D
+    // apart; then the walk answers, D under the machine's first by now and itself no hub: D stays, said once. RED: the walk judges by the chain of now
+    const askedOut = (ctx) => until(() => !!(ctx.act && ctx.act.done && !ctx.act.asking));   // the asking is over (it began before the act was done)
+    const MARKNOW = copy7('if (up || kin.unread(keyOf(id)) || !stood.every(known)) {', 'if (up) {', 'B-54fd: a marked row judged by its chain of now', 'b54fd-marknow');
+    const markLate = () => { const marked = [], o = { members: [[M7, WR7, WR7]], marked, states: { [M7]: 'D' }, deps: { killActMs: 900 }, onAsk: (ctx, k) => { o.ctx = ctx; if (k === 2) ctx.afterAsk = () => { ctx.rows = [[D7, 1, WR7]]; marked.push([D7, 1]); }; }, onMark: askedOut }; o.pre = inPause({ 2: () => { o.ctx.rows = [...o.ctx.rows, [D7, M7, WR7]]; } }); return o; };
+    const g11 = await actScene(REAL7, 'mark-late', markLate()), g11r = await actScene(MARKNOW, 'mark-late-red', markLate());
+    ok(g11.asks[1] === 2 && !g11.sent.includes(8) && g11.dones[g11.dones.length - 1].unjudged === 1 && new RegExp(`left running: \\S+ ${D7} \\(under one not read\\)`).test(g11.said) && !/carrying its run's mark/.test(g11.said), 'B-54fd (xi) WHAT THE ASKING SET APART the mark\'s walk leaves too: its parent ended unread, whatever its chain says by then; said once', { sent: g11.sent, dones: g11.dones });
+    ok(g11r.sent.includes(8), 'RED (a marked row judged by its chain of now, in a copy): ended after the asking had set it apart (the law above bites)', { sent: g11r.sent });
+    // (xii) THE WHOLE CHAIN THE WALK SAW: X carries the mark under E under U, both of these unread and without it; U ends before the answer is taken and E can be
+    // read again: X stays (U was never known). RED: the parents the walk's chains went on to not taken in
+    const E7 = WR7 + 10;
+    const NOCHAIN = copy7('ppid: x.ppid || 0 }))]);', 'ppid: 0 }))]);', 'B-54fd: a chain\'s own parents not taken in', 'b54fd-nochain');
+    const markChain = () => { const states = { [E7]: 'D', [U7]: 'D' }, others = [[E7, U7], [U7, 1]]; return { members: [[M7, WR7, WR7]], marked: [[X7, E7]], others, states, deps: { killActMs: 900 }, onMark: (ctx) => { ctx.afterMark = () => { others.length = 1; others[0][1] = 1; delete states[E7]; }; } }; };
+    const g12 = await actScene(REAL7, 'mark-chain', markChain()), g12r = await actScene(NOCHAIN, 'mark-chain-red', markChain());
+    ok(!g12.sent.includes(5) && g12.dones[g12.dones.length - 1].unjudged === 1 && /1 process carrying its run's mark not stopped: it could not be judged in/.test(g12.said), 'B-54fd (xii) A MARKED ROW KNOWS THE WHOLE CHAIN THE WALK SAW: one two above it that ended unread leaves it undecided though its parent was read since', { sent: g12.sent, dones: g12.dones });
+    ok(g12r.sent.includes(5), 'RED (a chain\'s own parents not taken in, in a copy): ended though what stood two above it was never read (the law above bites)', { sent: g12r.sent });
+    // (xiii) …AND THE WHOLE LISTING's: M began E, E began D, both met first by the second listing; M, never read, ends right after that tree read and before
+    // any stat line after it: E and D stay. RED: a record of parents that is never climbed
+    const NOCLIMB = copy7('{ out.add(p); next.push(p); }', '{ out.add(p); }', 'B-54fd: only a row\'s own parent, never the one above that', 'b54fd-noclimb');
+    const lineage = () => { const o = { members: [[M7, WR7, WR7]], states: { [M7]: 'D' }, deps: { killActMs: 900 }, onAsk: (ctx) => { o.ctx = ctx; } }; o.pre = inPause({ 2: () => { o.ctx.rows = [...o.ctx.rows, [E7, M7, WR7], [D7, E7, WR7]]; o.ctx.afterTree = () => { o.ctx.rows = [[E7, 1, WR7], [D7, E7, WR7]]; }; } }); return o; };
+    const g13 = await actScene(REAL7, 'lineage', lineage()), g13r = await actScene(NOCLIMB, 'lineage-red', lineage());
+    ok(g13.asks[1] === 3 && !g13.sent.includes(8) && !g13.sent.includes(10) && g13.dones[g13.dones.length - 1].unjudged === 2 && /2 processes not stopped: they could not be judged in/.test(g13.said), 'B-54fd (xiii) A ROW KNOWS THE WHOLE LISTING ABOVE IT: a grandparent that ended unread right after the tree read leaves both under it undecided', { asks: g13.asks, sent: g13.sent, dones: g13.dones });
+    ok(g13r.sent.includes(8) && !g13r.sent.includes(10), 'RED (a record of parents never climbed, in a copy): the grandchild is ended, its own parent left (the law above bites)', { sent: g13r.sent });
+    // (xiv) WHAT IS SAID LEFT STANDS WHEN IT IS SAID: C is set apart and the asking is over, C ends by itself, and only then the mark's walk answers. RED: the
+    // asking's list taken as it was
+    const GOES = copy7(...NOWSTILL, 'b54fd-goes');
+    const goes = () => { const o = { members: [[M7, WR7, WR7], [C7, M7, WR7]], states: { [M7]: 'D' }, deps: { killActMs: 900 }, onAsk: (ctx) => { o.ctx = ctx; }, onMark: async (ctx) => { await askedOut(ctx); o.mid = ctx.act.r.unjudged; ctx.rows = []; } }; o.pre = inPause({ 2: () => { o.ctx.rows = [[C7, 1, WR7]]; } }); return o; };
+    const o14 = goes(), g14 = await actScene(REAL7, 'goes', o14), g14r = await actScene(GOES, 'goes-red', goes());
+    ok(o14.mid === 1 && !g14.sent.includes(3) && g14.dones[g14.dones.length - 1].unjudged === 0 && !/left running/.test(g14.said) && !(g14.reply && g14.reply.kill), 'B-54fd (xiv) ONE SET APART THAT ENDED BY ITSELF before the mark\'s walk answered is not said left: in the log, on the row, in the reply', { mid: o14.mid, dones: g14.dones, reply: g14.reply });
+    ok(g14r.dones[g14r.dones.length - 1].unjudged === 1 && /left running/.test(g14r.said), 'RED (the asking\'s list taken as it was, in a copy): a process that is gone is said left running (the law above bites)', { dones: g14r.dones });
+    // WHAT AN ACT KNOWS OF ONE ABOVE IS ITS LAST READING, and an end is none. `quick`: as inPause, the pauses themselves 20 ms
+    const quick = (at = {}) => (jm) => { const p0 = jm._shapePause.bind(jm); let n = 0; jm._shapePause = (r, room) => { const ms = p0(r, room) ? 20 : 0, f = ms ? at[++n] : null; if (f) setTimeout(f, 1); return ms; }; };
+    // (xv) A PARENT THAT ENDED DURING THE FIRST ASK was never read either: M and C under it, neither read by it, M gone when it is over, C readable: C
+    // stays. RED: (iv)'s copy
+    const inFirst = () => { const states = { [M7]: 'D', [C7]: 'D' }; return { members: [[M7, WR7, WR7], [C7, M7, WR7]], states, deps: { killActMs: 900 }, pre: quick(), onAsk: (ctx, k) => { if (k === 1) ctx.afterAsk = () => { ctx.rows = [[C7, 1, WR7]]; delete states[C7]; }; } }; };
+    const g15 = await actScene(REAL7, 'in-first', inFirst()), g15r = await actScene(FORGETS, 'in-first-red', inFirst());
+    ok(!g15.sent.includes(3) && g15.dones[g15.dones.length - 1].unjudged === 1 && new RegExp(`left running: \\S+ ${C7} \\(under one not read\\)`).test(g15.said), 'B-54fd (xv) A PARENT THAT ENDED DURING THE FIRST ASK was never read: what it had started is left, and said so', { sent: g15.sent, dones: g15.dones });
+    ok(g15r.sent.includes(3), 'RED (a parent gone unread is taken for no hub, in a copy): ended blind to it (the law above bites)', { sent: g15r.sent });
+    // (xvi) A ZOMBIE WAS NOT READ: E, begun by M between two asks, began D and has ended when the shapes are read, not yet reaped (it answers «no hub» with
+    // nothing of it read): D stays, M — read — is ended. And the same above what carries the mark. RED: a zombie taken for a reading
+    const NOZOMBIE = copy7('        if (x.z) continue;   // it has ended', '        // RED: it has ended', 'B-54fd: a zombie taken for one read', 'b54fd-nozombie');
+    const undead = () => { const states = { [M7]: 'D' }, o = { members: [[M7, WR7, WR7]], states, deps: { killActMs: 900 }, onAsk: (ctx, k) => { o.ctx = ctx; if (k === 1) ctx.afterAsk = () => { delete states[M7]; }; if (k === 2) { states[E7] = 'Z'; ctx.rows = [[M7, WR7, WR7], [E7, M7, WR7], [D7, 1, WR7]]; } } }; o.pre = quick({ 2: () => { o.ctx.rows = [...o.ctx.rows, [E7, M7, WR7], [D7, E7, WR7]]; } }); return o; };
+    const undeadMark = () => ({ members: [[M7, WR7, WR7]], marked: [[X7, U7]], others: [[U7, 1]], states: { [U7]: 'Z' }, deps: { killActMs: 900 }, pre: quick() });
+    const g16 = await actScene(REAL7, 'undead', undead()), g16r = await actScene(NOZOMBIE, 'undead-red', undead()), g16m = await actScene(REAL7, 'undead-mark', undeadMark()), g16mr = await actScene(NOZOMBIE, 'undead-mark-red', undeadMark());
+    ok(g16.asks[1] === 3 && g16.sent.includes(1) && !g16.sent.includes(8) && g16.dones[g16.dones.length - 1].unjudged === 1 && new RegExp(`left running: \\S+ ${D7} \\(under one not read\\)`).test(g16.said), 'B-54fd (xvi) A ZOMBIE ABOVE ONE was never read as no hub: what it had started is left, and said so; the parent that was read is ended', { asks: g16.asks, sent: g16.sent, dones: g16.dones });
+    ok(!g16m.sent.includes(5) && g16m.dones[g16m.dones.length - 1].unjudged === 1, 'B-54fd (xvi) …and above what carries the run\'s mark', { sent: g16m.sent, dones: g16m.dones });
+    ok(g16r.sent.includes(8) && g16mr.sent.includes(5), 'RED (a zombie taken for one read, in a copy): both are ended though what stood above them was never read (the laws above bite)', { sent: g16r.sent, mark: g16mr.sent });
+    // (xvii) AN ASK THAT WAS NOT ANSWERED TELLS NOTHING, so it takes nothing back: E, read as no hub under M (unread), ends after an ask whose child did not
+    // start; then M is read: M and D — which E had begun — are ended, nothing is left. RED: a reading lost to that ask
+    const NOLAST = copy7('        const mine = new Map();   // what THIS ask answers', '        for (const k of rows.keys()) { kin.read.delete(k); if (this._shapes) this._shapes.delete(k); }   /* RED */\n        const mine = new Map();   // what THIS ask answers', 'B-54fd: a reading lost to an ask not answered', 'b54fd-nolast');
+    const unanswered = () => { const states = { [M7]: 'D' }, o = { members: [[M7, WR7, WR7]], states, deps: { killActMs: 1200 }, onAsk: (ctx) => { o.ctx = ctx; } }; o.pre = (jm) => { quick({ 2: () => { o.ctx.rows = [...o.ctx.rows, [E7, M7, WR7], [D7, E7, WR7]]; }, 4: () => { o.ctx.rows = [[M7, WR7, WR7], [D7, 1, WR7]]; } })(jm); const s0 = jm.d.shapeWalk.runImpl; let k = 0; jm.d.shapeWalk = { runImpl: (c, a, x) => { if (++k !== 3) return s0(c, a, x); delete states[M7]; return Promise.resolve({ unknown: true }); } }; }; return o; };
+    const g17 = await actScene(REAL7, 'unanswered', unanswered()), g17r = await actScene(NOLAST, 'unanswered-red', unanswered());
+    ok(g17.asks.join() === '1,3,2' && g17.sent.includes(1) && g17.sent.includes(8) && g17.dones[g17.dones.length - 1].unjudged === 0 && !/left running/.test(g17.said), 'B-54fd (xvii) AN ASK NOT ANSWERED takes no reading back: one read as no hub that ended after it leaves nothing undecided', { asks: g17.asks, sent: g17.sent, dones: g17.dones });
+    ok(!g17r.sent.includes(8) && g17r.dones[g17r.dones.length - 1].unjudged === 1, 'RED (a reading lost to an ask not answered, in a copy): what it had started is left for good (the law above bites)', { sent: g17r.sent, dones: g17r.dones });
+    // (xviii) AN ANSWER ASKED FOR EARLIER NEVER TAKES A LATER ONE's PLACE: the mark's walk, begun before the second ask, had read E (begun by M) and M as no
+    // hub; that ask read neither; then the walk's answer comes: E stays. RED: the last answer to land is the one kept
+    const NOTURN = copy7('(was.v === 1 || (was.turn > turn && x.v !== 1))', '(was.v === 1)', 'B-54fd: the last answer to land is kept', 'b54fd-noturn');
+    const handed = (rows, shapes) => ({ started: true, code: 0, signal: null, stdout: JSON.stringify({ rows, scan: null, shapes }) + '\n', stderr: '' });   // a walk's answer as its child hands it
+    const lateWalk = () => { const o = { members: [[M7, WR7, WR7]], states: { [M7]: 'D', [E7]: 'D' }, deps: { killActMs: 900 }, onAsk: (ctx, k) => { o.ctx = ctx; if (k === 3 && o.open) { o.open(handed([[E7, 5, M7]], [[E7, 5, 0, null, M7], [M7, 5, 0, null, WR7]])); return new Promise((res) => setTimeout(res, 1)); } } }; o.pre = (jm) => { quick({ 2: () => { o.ctx.rows = [...o.ctx.rows, [E7, M7, WR7]]; } })(jm); jm.d.markWalk = { runImpl: () => new Promise((res) => { o.open = res; }) }; }; return o; };
+    const g18 = await actScene(REAL7, 'late-walk', lateWalk()), g18r = await actScene(NOTURN, 'late-walk-red', lateWalk());
+    ok(g18.asks.length >= 3 && !g18.sent.includes(10) && !g18.sent.includes(1) && g18.dones[g18.dones.length - 1].unjudged === 2, 'B-54fd (xviii) AN ANSWER ASKED FOR EARLIER never takes a later one\'s place: what the later ask could not read is left, whatever a walk begun before it had read', { asks: g18.asks, sent: g18.sent, dones: g18.dones });
+    ok(g18r.asks.length >= 3 && g18r.sent.includes(10), 'RED (the last answer to land is kept, in a copy): a shape read before a later ask could not read it judges it (the law above bites)', { sent: g18r.sent });
+    // (xix) A HUB's IS SAID ONCE: the asking set D apart (M ended unread by it); the mark's walk, begun before, had read M as a hub: D is a hub's, left alone,
+    // not «left running» beside it. RED: what the walk spared not taken off the asking's list
+    const TWICESAID = copy7(', ...hubsM, ...asHub]), still = ', ']), still = ', 'B-54fd: a hub\'s said twice', 'b54fd-twicesaid');
+    const hubsOne = () => { const o = { members: [[M7, WR7, WR7]], states: { [M7]: 'D' }, deps: { killActMs: 900 }, onAsk: (ctx, k) => { o.ctx = ctx; if (k === 2) ctx.afterAsk = () => { ctx.rows = [[D7, 1, WR7]]; }; } }; o.pre = (jm) => { quick({ 2: () => { o.ctx.rows = [...o.ctx.rows, [D7, M7, WR7]]; } })(jm); jm.d.markWalk = { runImpl: async () => { await askedOut(o.ctx); o.mid = o.ctx.act.r.unjudged; return handed([[D7, 5, M7]], [[D7, 5, 0, null, M7], [M7, 5, 1, null, WR7]]); } }; }; return o; };
+    const o19 = hubsOne(), g19 = await actScene(REAL7, 'hubs-one', o19), g19r = await actScene(TWICESAID, 'hubs-one-red', hubsOne());
+    ok(o19.mid === 1 && !g19.sent.includes(8) && /left alone 1 process: a VibeSpace hub started inside the job/.test(g19.said) && !/left running/.test(g19.said) && g19.dones[g19.dones.length - 1].unjudged === 0, 'B-54fd (xix) ONE UNDER A HUB THE MARK\'s WALK READ is said once, as a hub\'s, though the asking had set it apart', { mid: o19.mid, sent: g19.sent, dones: g19.dones });
+    ok(/left alone 1 process/.test(g19r.said) && /left running/.test(g19r.said), 'RED (what the walk spared not taken off the asking\'s list, in a copy): the log says it twice, each its own way (the law above bites)', { dones: g19r.dones });
+    // (xx) TWO ASKINGS OVER ONE PROCESS: D, begun by M between two asks and carrying the mark, is asked about by the tree's asking and by the mark's, each
+    // begun while the other's ask is out; the mark's ask reads both: D is ended by it, before the tree's next ask. RED: what one asking sets aside is set
+    // aside for every other (each refuses the other's answer, to the end)
+    const ASIDE = MC.load('src/jobs.js', anchored(anchored(JS7, '        await this._within(this._askShapes([...rows.values()]', '        this._aside = this._walkTurns + 1;\n        await this._within(this._askShapes([...rows.values()]', 'B-54fd: an asking sets aside for all'),
+      '.then((w) => { if (w.shapes) this._keepShapes(w.shapes, askedAt, turn);', '.then((w) => { if (turn < (this._aside || 0)) for (const x of w.shapes || []) x.v = -1;   /* RED: an answer asked for before it is refused */\n      if (w.shapes) this._keepShapes(w.shapes, askedAt, turn);', 'B-54fd: …an earlier ask\'s answer refused'), 'b54fd-aside');
+    const queued = (o) => (jm) => { const a0 = jm._askShapes.bind(jm); o.queued = 0; jm._askShapes = (...x) => { o.queued++; return a0(...x); }; };   // an ask counts as begun when it is queued: one alone is out at a time
+    const twoAsk = () => { const states = { [M7]: 'D' }, marked = [], o = { members: [[M7, WR7, WR7]], marked, states, onMark: () => new Promise((res) => { o.open = res; }), onAsk: async (ctx, k) => { o.ctx = ctx; if (k === 2) { o.open(); await until(() => o.queued >= 3); } if (k === 3) { await until(() => o.queued >= 4); delete states[M7]; } if (k === 4) { await new Promise((res) => setTimeout(res, 1)); o.at4 = ctx.sent.slice(); } } }; o.pre = (jm) => { quick({ 2: () => { o.ctx.rows = [...o.ctx.rows, [D7, M7, WR7]]; marked.push([D7, M7]); } })(jm); queued(o)(jm); }; return o; };
+    const o20 = twoAsk(), o20r = twoAsk(), g20 = await actScene(REAL7, 'two-ask', o20), g20r = await actScene(ASIDE, 'two-ask-red', o20r);
+    ok(!!o20.at4 && o20.at4.includes(8) && !o20.at4.includes(1) && g20.sent.includes(1) && g20.dones[g20.dones.length - 1].unjudged === 0 && !/left running/.test(g20.said), 'B-54fd (xx) TWO ASKINGS OVER ONE PROCESS refuse each other nothing: the ask that read it judges it, at once', { at4: o20.at4, asks: g20.asks, sent: g20.sent, dones: g20.dones });
+    ok(!!o20r.at4 && !o20r.at4.includes(8), 'RED (set aside for every other, in a copy): read, and still not judged (the law above bites)', { at4: o20r.at4 });
+    // (xxi) …NOR ANOTHER ROAD: the scope's kill asks about M (_shapeHeldIn) while this act's asking begins its next round over it: read, it answers «no hub»
+    // and the scope is killed whole. RED: (xx)'s copy
+    const otherRoad = () => { const states = { [M7]: 'D' }, o = { members: [[M7, WR7, WR7]], states, onAsk: async (ctx, k) => { if (k === 1) o.held = ctx.jm._shapeHeldIn([M7], Date.now() + 2500); if (k === 2) { await until(() => o.queued >= 3); delete states[M7]; } } }; o.pre = (jm) => { quick()(jm); queued(o)(jm); }; return o; };
+    const o21 = otherRoad(), o21r = otherRoad(), g21 = await actScene(REAL7, 'other-road', o21), h21 = await o21.held; await actScene(ASIDE, 'other-road-red', o21r); const h21r = await o21r.held;
+    ok(h21 === false && g21.sent.includes(1) && g21.dones[g21.dones.length - 1].unjudged === 0, 'B-54fd (xxi) ANOTHER ROAD\'s READING is refused nothing by an act that asks again: the scope\'s kill reads what it asked for', { held: h21, sent: g21.sent, dones: g21.dones });
+    ok(h21r === 'unread', 'RED (set aside for every other, in a copy): the scope\'s kill is told «not read» of one that was (the law above bites)', { held: h21r });
+    // (xxii) READ AS A HUB IN THIS ACT: the asking read M (ended) and E, begun by M and carrying the mark, as a hub; then the mark's walk answers, begun before,
+    // with E as no hub: E stays, and what the hub keeps of E stays «a hub» for every other road. RED: a marked row judged by the last answer that landed;
+    // …and the older «no hub» kept over it
+    const OLDKEPT = ['if (was && was.v === 1 && x.v === 0 && turn < (was.turn || 0)) continue; ', '', 'B-54fd: an older «no hub» kept over a hub'];
+    const OLDHUB = MC.load('src/jobs.js', anchored(anchored(JS7, 'if ([keyOf(id), ...stood].some(kin.hub)) {', 'if (stood.some(kin.hub)) {', 'B-54fd: a marked row\'s own reading as a hub not asked'), ...OLDKEPT), 'b54fd-oldhub'), KEPTOLD = copy7(...OLDKEPT, 'b54fd-oldkept');
+    const hubSince = () => { const states = { [M7]: 'D' }, shapes = {}, o = { members: [[M7, WR7, WR7]], states, shapes, deps: { killActMs: 900 }, onAsk: (ctx) => { o.ctx = ctx; } }; o.kept = () => (o.ctx.jm._shapes.get(`${E7}:5`) || {}).v; o.pre = (jm) => { quick({ 2: () => { delete states[M7]; shapes[E7] = true; o.ctx.rows = [...o.ctx.rows, [E7, M7, WR7]]; } })(jm); jm.d.markWalk = { runImpl: async () => { await askedOut(o.ctx); return handed([[E7, 5, M7]], [[E7, 5, 0, null, M7], [M7, 5, 0, null, WR7]]); } }; }; return o; };
+    const o22 = hubSince(), o22k = hubSince(), g22 = await actScene(REAL7, 'hub-since', o22), g22k = await actScene(KEPTOLD, 'hub-since-kept', o22k), g22r = await actScene(OLDHUB, 'hub-since-red', hubSince());
+    ok(g22.asks.join() === '1,2' && g22.sent.includes(1) && !g22.sent.includes(10) && o22.kept() === 1 && /left alone 1 process: a VibeSpace hub started inside the job/.test(g22.said) && g22.dones[g22.dones.length - 1].unjudged === 0, 'B-54fd (xxii) ONE THIS ACT READ AS A HUB is never ended by the mark\'s walk, whatever a walk begun earlier had read; and the shape the hub keeps of it stays a hub\'s', { asks: g22.asks, sent: g22.sent, kept: o22.kept(), dones: g22.dones });
+    ok(!g22k.sent.includes(10) && o22k.kept() === 0, 'RED (an older «no hub» kept over a hub, in a copy): this act spares it by its own record, but every other road reads it as none (the law above bites)', { sent: g22k.sent, kept: o22k.kept() });
+    // …and for good: another walk begun before that one, which read it as a hub too, takes nothing of it. RED: the kept hub's turn falls with it
+    const FALLS = copy7('x.v === 1 && was.turn > turn ? was.turn : turn;', 'x.v === 1 && was.turn > turn ? turn : turn;', 'B-54fd: a kept hub\'s turn falls', 'b54fd-falls');
+    const threeWalks = (Mod) => { const jm = new Mod.JobManager({ dataDir: path.join(T, 'b54fd-three'), broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [] }); try { for (const [v, turn] of [[1, 5], [1, 3], [0, 4]]) jm._keepShapes([{ pid: E7, start: 5, v }], Date.now(), turn); return jm._shapes.get(`${E7}:5`).v; } finally { try { jm.shutdown(); } catch { } } };
+    const w22 = [threeWalks(REAL7), threeWalks(FALLS)].join();
+    ok(w22 === '1,0', 'B-54fd (xxii) …AND STAYS ONE whichever older walks answer after it, with its RED (the kept turn falls, in a copy: an older «no hub» takes its place)', w22);
+    ok(g22r.sent.includes(10), 'RED (…and its own reading not asked, in a copy): the hub is ended by the walk\'s older answer (the law above bites)', { sent: g22r.sent });
+    // (xxiii) A NAME GOES WITH WHAT IS KNOWN, the act's record alone: one the first pass judged is known though its reading is older than the bound by now; one judged,
+    // then listed as another program, and gone; one met by walks alone, seen as another program while it stood, and gone; a zombie of another name, an
+    // older «no hub» after it: none of these three is known; one listed as a shell and read, by a walk begun since, as the program it had become, and gone:
+    // known; one judged, looked at while a walk was out, and read by that walk as another program, and gone: not known. RED: the four lines undone, each
+    // answer turned
+    const record = (Mod) => {
+      const jm = new Mod.JobManager({ dataDir: path.join(T, 'b54fd-record'), broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [], killActMs: 900 }), keep = { statRest: PI.statRest, commOf: PI.commOf }, here = {}, [a, b, c, d, e, f] = [21, 22, 23, 24, 25, 26].map((n) => WR7 + n);
+      const key = (p) => `${p}:5`, row = (p, comm) => ({ pid: p, starttime: 5, ppid: 1, comm }), no = (p, comm, more = {}) => ({ pid: p, start: 5, v: 0, comm, ...more });
+      PI.statRest = (p) => (here[p] ? fakeStat('S', 1, 5) : null); PI.commOf = (p) => here[p] || null;
+      try {
+        const kin = jm._kin([WR7]), known = (p) => kin.known()(key(p));
+        jm._keepShapes([no(a, 'sh')], Date.now() - 1000); jm._keepShapes([no(b, 'sh')]); here[a] = here[b] = 'sh'; kin.note([row(a, 'sh'), row(b, 'sh')]); kin.settle(key(a), 'sh', true); kin.settle(key(b), 'sh', true);
+        const late = known(a); kin.note([row(b, 'node')]); delete here[b]; const renamed = known(b);
+        kin.heard([no(c, 'sh')], 2); here[c] = 'node'; known(c); delete here[c]; const gone = known(c);
+        kin.heard([no(d, 'node', { z: true })], 3); kin.heard([no(d, 'sh')], 2);
+        kin.note([row(e, 'sh')]); kin.heard([no(e, 'node')], 4);
+        jm._keepShapes([no(f, 'sh')]); here[f] = 'sh'; kin.note([row(f, 'sh')]); kin.settle(key(f), 'sh', true); jm._walkTurns = 5; known(f); kin.heard([no(f, 'node', { v: -1 })], 5); delete here[f];
+        return [late, renamed, gone, known(d), known(e), known(f)].join();
+      } finally { Object.assign(PI, keep); try { jm.shutdown(); } catch { } }
+    };
+    const NAMELESS = MC.load('src/jobs.js', anchored(anchored(anchored(anchored(JS7, 'const r = judged ? kept(k) : read.get(k);', 'const r = read.get(k);', 'B-54fd: judged, and too old by now'), 'if (j && readAs(j, names.get(k)) && !(r && r.comm !== undefined && !readAs(j, r.comm))) return true;', 'if (j) return true;', 'B-54fd: judged under any name'), '      named(k, name);   // it may end before it is met again\n', '', 'B-54fd: a name seen is forgotten'), '        if (x.z || turn > (namedAt.get(k) ?? -1)) named(', '        if (false) named(', 'B-54fd: a walk\'s name is forgotten'), 'b54fd-nameless');
+    const g23 = record(REAL7), g23r = record(NAMELESS);
+    ok(g23 === 'true,false,false,false,true,false', 'B-54fd (xxiii) WHAT AN ACT KNOWS OF ONE is known under the name it was judged or read by: judged and the bound over — known; another program since, listed, seen or as a zombie — not; read since its listing as what it had become — known; judged, then read as another by a walk that was out — not', g23);
+    ok(g23r === 'false,true,true,true,false,true', 'RED (the four lines undone, in a copy): each answer turned (the law above bites)', g23r);
+    // …and one that IS a hub itself: M, unread by every ask, is left; then the walk's answer has read it as one: said as a hub's, not «could not be read»
+    const hubItself = () => { const o = { members: [[M7, WR7, WR7]], states: { [M7]: 'D' }, deps: { killActMs: 900 }, onAsk: (ctx) => { o.ctx = ctx; } }; o.pre = (jm) => { quick()(jm); jm.d.markWalk = { runImpl: async () => { await askedOut(o.ctx); o.mid = o.ctx.act.r.unjudged; return handed([[M7, 5, WR7]], [[M7, 5, 1, null, WR7]]); } }; }; return o; };
+    const o19i = hubItself(), g19i = await actScene(REAL7, 'hub-itself', o19i), g19ir = await actScene(TWICESAID, 'hub-itself-red', hubItself());
+    ok(o19i.mid === 1 && !g19i.sent.includes(1) && /left alone 1 process: a VibeSpace hub started inside the job/.test(g19i.said) && !/left running/.test(g19i.said) && g19i.dones[g19i.dones.length - 1].unjudged === 0, 'B-54fd (xix) …AND ONE THE WALK READ AS A HUB ITSELF, left unread by every ask before: said once, as a hub\'s', { mid: o19i.mid, sent: g19i.sent, dones: g19i.dones });
+    ok(/left alone 1 process/.test(g19ir.said) && /left running/.test(g19ir.said), 'RED (the same copy): said twice, once as one that could not be read (the law above bites)', { dones: g19ir.dones });
+    const PW = REAL7.JobManager.prototype, pend = [{ asking: 1 }, { markOut: true }, { asking: 1, markOut: true }].map((o) => PW._actPending({ r: { unjudged: 1 }, asking: 0, markOut: false, ...o }));
+    ok(/never killed blind\); what it could not judge is asked about again — it goes on$/.test(pend[0]) && /never killed blind\); what carries its run's mark outside its group is still being judged — it goes on$/.test(pend[1]) && /asked about again, and what carries its run's mark outside its group is still being judged — it goes on$/.test(pend[2]), 'B-54fd (4) A REPLY AT THE BOUND names what is still out and nothing else: what is asked about again, the mark\'s walk, or both', pend);
+    }
 
     // K6 (a) THE ACT's OWN RUN: a remembered start makes a new run while the act's ask is out — the mark walk after the act still walks THE
     // ACT's run's mark. RED: a copy reading the job's last run after the await
@@ -669,7 +908,7 @@ try {
         return { kept, other, aged, evicted };
       } finally { PI.starttimeOf = keep; try { jm.shutdown(); } catch { } }
     };
-    const BYPID = MC.load('src/jobs.js', anchored(anchored(JS7, 'const k = `${x.pid}:${x.start}`; m.delete(k);', 'const k = `${x.pid}`; m.delete(k);', 'K2: kept by number alone'), "this._shapes.get(`${k}:${st}`)", 'this._shapes.get(`${k}`)', 'K2: read by number alone'), 'b6eabf-bypid');
+    const BYPID = MC.load('src/jobs.js', anchored(anchored(JS7, 'const k = `${x.pid}:${x.start}`, was = m.get(k);', 'const k = `${x.pid}`, was = m.get(k);', 'K2: kept by number alone'), "this._shapes.get(`${k}:${st}`)", 'this._shapes.get(`${k}`)', 'K2: read by number alone'), 'b6eabf-bypid');
     const AGELESS = copy7('const zero = !!s && s.v === 0 && (st == null || (now() - s.at <= this._shapeZeroLife() && (s.comm === undefined || PI.commOf(k) === s.comm)));', 'const zero = !!s && s.v === 0;   /* RED: «not a hub» never ages */', 'K2: ageless', 'b6eabf-ageless');
     const k2 = keptScene(REAL7), k2p = keptScene(BYPID), k2a = keptScene(AGELESS);
     ok(k2.kept.v === false && !k2.kept.unknown && k2.other.v === true && k2.other.unknown && k2.aged.v === true && k2.aged.unknown && k2.evicted.unknown, 'K2 A KEPT «NOT A HUB»: by number AND start (another start: unknown, held), for one act\'s bound (past it: asked again), the oldest gone past SHAPES_KEPT', k2);
@@ -690,6 +929,8 @@ try {
     const k1Of = (PImod) => MW.walkAnswer(['', '0', '0', '102,103,104,105,106', PR, '--shapes-only'], PImod).shapes.map((x) => x[2]).join();
     const PIRED = MC.load('src/proc-identity.js', anchored(anchored(fs.readFileSync(path.join(ROOT, 'src/proc-identity.js'), 'utf8'), "  if (tri && !args.join('')) return -1;\n", '', 'K1: empty read as no hub'), "try { args = fs.readFileSync(`${root}/${p}/cmdline`, 'latin1').split('\\0'); } catch { return unread; }", "try { args = fs.readFileSync(`${root}/${p}/cmdline`, 'latin1').split('\\0'); } catch { return no; }", 'K1: a failed read as no hub'), 'b6eabf-k1-red');
     const k1 = k1Of(PI), k1r = k1Of(PIRED);
+    const k1z = MW.walkAnswer(['', '0', '0', '104,106', PR, '--shapes-only'], PI).shapes.map((x) => x[5] === 1).join();
+    ok(k1z === 'true,false', 'K1 A ZOMBIE is handed as one (B-54fd: it has ended — nothing of it was read, what it started may stand), a plain program is not', k1z);
     ok(k1 === '-1,-1,0,1,0', `K1 NOT READ IS NEVER «NOT A HUB»: a command line read EMPTY (inside an exec) or not read at all answers -1; a zombie 0, a hub of this checkout 1, a plain program 0 (${k1})`, k1);
     ok(k1r === '0,0,0,1,0', `RED (a copy answering «not a hub» there): the exec window judged not a hub (${k1r}) (the law above bites)`, k1r);
     // a process in D STATE is answered -1 and NEVER read; past the walk's cap (SHAPES_MAX) -1. RED: a copy of the walk without the D check

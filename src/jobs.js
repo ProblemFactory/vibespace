@@ -287,6 +287,8 @@ const WEDGE_MS = 3000;
 const CLEAR_SHAPE_ASKS = 4;   // B-6eab: the shape asks one clear of a run's kept processes makes at most (each a child of the walk)
 const KILL_ACT_MS = 3000;
 const KILL_ACT_SETTLE_MS = 100;   // B-6eab (c): an act's shape asks end this much inside its bound — its judge and its signals after them, so the act is done before its bound (a press's answer waits to the bound)   // B-6eab (主开发 r11363 (c)): a kill act's ONE bound, counted from its start — the shapes it judges by are asked off the loop within it; a press is answered within it
+const SHAPE_AGAIN_MS = 100, SHAPE_AGAIN_MAX_MS = 500, SHAPE_ROOM_MS = 200;   // B-54fd (主开发 r16510): the pause before what an act could not judge is asked about again — doubled each time up to the larger one; no ask is begun with less than the last of the act's bound left (its child needs a start)
+const SHAPE_TREES = 32, SHAPE_TREES_MS = 100;   // B-54fd: how many of what it left have what they started listed at each of those asks, and the time all of that takes at most or so (the hub's loop): past it «read only in part» is said
 const SHAPES_KEPT = 4096;   // B-6eab: shapes kept by number and start (live only, never saved; the oldest go first)
 const SHAPE_CUT_MS = 50;   // B-6eab's follow (主开发 r11626 K5): a shape ask's child is cut this much before its caller's bound — what it handed before the cut arrives inside it
 // B-2c5c, round wwa7r2uc1 (THE MAIN DOOR): the words of a stop refused because the job's main process IS this hub
@@ -3668,19 +3670,19 @@ class JobManager {
     const cur = job._killAct;
     // the follow's K6 (主开发 r11626): a press while an act runs JOINS it — answered when it is done, with its own words
     if (cur && cur.run === run && !cur.done) { if (onDone) cur.joined.push(onDone); return true; }
-    const act = job._killAct = { run, at: now(), done: false, walkDone: false, markHeld: 0, r: null, waiters: [], joined: [], onDone };
-    act.marked = (k) => this._actMarked(job, act, k);   // K4: what the run's mark walk could not judge — the row and the reply hear it
+    const act = job._killAct = { run, at: now(), done: false, walkDone: false, left: null, asking: 0, markOut: false, r: null, waiters: [], joined: [], onDone };
+    act.marked = (left) => this._actMarked(job, act, left);   // K4: what the run's mark walk could not judge — the row and the reply hear it
     act.p = this._killTree(job, stamp, { group: inGroup, at: act.at, run, act }).then((t) => {   // K6: the act's OWN run (never re-read after an await)
       const leaderAlone = !!(inGroup || t.hubInGroup);   // never the group's signal over a hub, or over a process not judged (K3: nor one born during the judge)
       const live = this._verifyAlive(stamp), sent = live ? PI.signalIdentity(stamp, 'SIGKILL', { group: !leaderAlone, what: `job ${job.id}`, ...this._actRead(stamp) }) : { ok: false, why: live === null ? 'unknown' : 'gone' };   // r12779 B3: ONE read, right before the signal (the proof and the signal share it)
       if (run && !sent.ok) run._tryWhy = sent.why;   // r15508 (c)
       return { ...t, ok: !!sent.ok, leaderAlone };
     }).catch((e) => { if (!act.walkSent) act.walkDone = true; return { ok: false, error: (e && e.message) || String(e) }; }).then((r) => {   // r11921 (S5): no walk was started — none is waited for
-      if (r && r.ok && act.markHeld) r = { ...r, unjudged: (r.unjudged || 0) + act.markHeld };   // the walk answered first (a suite's instant stand-in)
+      if (r && act.left) r = { ...r, ...act.left };   // the walk answered first (a suite's instant stand-in)
       act.r = r; act.done = true;
       if (r && r.ok) this._termWent(job, run, false); else if (job._stopForce) this._termOwe(job, run);   // 主开发 r15478: a forced stop whose kill did not go is owed by name too (the pass forces it again)
       this._actSay(act, false);
-      if (r && r.ok && act.markHeld) this._actEndedRun(job, act);
+      if (r && r.ok && act.left && act.left.unjudged) this._actEndedRun(job, act);
       this._actWake(act);
       return r;
     });
@@ -3695,28 +3697,50 @@ class JobManager {
   }
   /** a reply waiting on the act goes once the act is done AND its mark walk answered (K4) */
   _actWake(act) { if (act.done && act.walkDone) for (const w of act.waiters.splice(0)) { try { w(); } catch { } } }
-  /** the follow's K4: the run's mark walk answered — `k` marked rows it could not judge (their shape unread): counted on the act, said on the
-   *  run's row (its words again while it runs; the ended run's own row amended) and in a reply still waiting */
-  _actMarked(job, act, k) {
+  /** the follow's K4: the run's mark walk answered — what it could not judge is counted on the act (`left`, with the tree's; none given: a walk
+   *  that could not be acted on), said on the run's row (its words again while it runs; the ended run's own row amended) and in a reply still waiting */
+  _actMarked(job, act, left = null) {
     if (act.walkDone) return;
     act.walkDone = true;
-    if (k > 0) {
-      act.markHeld = k;
-      if (act.done && act.r && act.r.ok) { act.r = { ...act.r, unjudged: (act.r.unjudged || 0) + k }; this._actSay(act, true); this._actEndedRun(job, act); }
-    }
+    if (left) this._actCount(job, act, left);
     this._actWake(act);
   }
-  /** K4: the act's run already ENDED when its mark walk held something back — its own row amended (never left «stopped by force») */
-  _actEndedRun(job, act) {
-    const run = act.run, k = act.markHeld;
-    if (!k || !run || !run.endedAt) return;
-    const w = run.forced || '';
-    run.forced = M.clip(`${/^not stopped whole/.test(w) ? w : w ? w.replace(/^stopped by force/, 'not stopped whole') : 'not stopped whole: its forced end'}${this._actLeft({ unjudged: k })}`, 200);
+  /** B-54fd (主开发 r16510 (4)): WHAT THE ACT LEFT, COUNTED ANEW by a later answer — its tree's once that was asked about again, then the whole
+   *  act's with its mark walk's. The count is REPLACED, never added to, whether or not the wrapper's own signal went: until then the row and the
+   *  reply say what the first pass left, as before; now they say what is left, more or fewer */
+  _actCount(job, act, left) {
+    const was = act.r;
+    act.left = left;
+    if (!act.done || !was || ['asking', 'unjudged', 'execd', 'under'].every((k) => (was[k] || 0) === (left[k] || 0))) return;   // not done: the act's own answer takes it
+    act.r = { ...was, ...left };
+    if (!was.ok) return;   // no word of this act stands on the row
+    this._actSay(act, true);
+    this._actEndedRun(job, act, was);
+  }
+  /** K4: the act's run already ENDED when its count came — its own row amended (never left «stopped by force» over what is left; B-54fd: nor
+   *  «not stopped whole» once nothing is). `was`: the answer the row's words may have been made of — what it said left is taken out first */
+  _actEndedRun(job, act, was = null) {
+    const run = act.run, left = this._actLeft(act.r), old = was ? this._actLeft(was) : '';
+    if (!run || !run.endedAt) return;
+    const w = run.forced || '', own = !!old && w.endsWith(old), head = own ? w.slice(0, -old.length) : w;
+    if (!left && !own) return;
+    run.forced = M.clip(`${head ? head.replace(/^(?:stopped by force|not stopped whole)/, left ? 'not stopped whole' : 'stopped by force') : 'not stopped whole: its forced end'}${left}`, 400);
     this._touch(job); this._save();
   }
+  /** B-54fd (4): a reply that goes before the act's last answer names what is still out — what its tree left, asked about again; its mark walk — and
+   *  nothing that is not */
+  _actPending(act) {
+    const left = this._actLeft({ ...act.r, asking: 0 }).replace(/^; /, ''), out = [...(act.asking ? ['what it could not judge is asked about again'] : []), ...(act.markOut || !act.asking ? ['what carries its run\'s mark outside its group is still being judged'] : [])];
+    return `${left ? `${left}; ` : ''}${out.join(', and ')} — it goes on`;
+  }
   /** B-6eab: the words of a group's act — what the run's end says (`job._forced`): never «killed» for what it held back (主开发 r11363 (b)) */
-  _actWords(r) { return `${r && r.leaderAlone ? 'its wrapper was killed (its process group holds a process the group\'s signal may not reach)' : 'its process group was killed'}${this._actLeft(r)}`; }
-  _actLeft(r) { const u = (r && r.unjudged) || 0; return u ? `; ${u} process${u === 1 ? '' : 'es'} it could not judge ${u === 1 ? 'is' : 'are'} left running (${u === 1 ? 'its' : 'their'} shape could not be read: never killed blind)` : ''; }
+  _actWords(r) { return `${r && r.leaderAlone ? 'its wrapper was killed (its process group held a process the group\'s signal may not reach)' : 'its process group was killed'}${this._actLeft(r)}`; }
+  _actLeft(r) {   // B-54fd (4): each by its own reason — `execd`: another program since its judge; `under`: itself read, one above it not (or begun since the last ask); `asking`: not the act's last word on them
+    const u = (r && r.unjudged) || 0, x = Math.min(u, (r && r.execd) || 0), one = u === 1, its = one ? 'its' : 'their';
+    if (!u) return '';
+    const unread = `${its} shape ${r.under ? `or the shape of one above ${one ? 'it' : 'them'} was not read` : 'could not be read'}${x ? `, ${x} by a program changed after it was judged` : ''}`;
+    return `; ${u} process${one ? '' : 'es'} it could not judge ${one ? 'is' : 'are'} left running${r.asking ? ' for now' : ''} (${x === u ? `${its} program changed after ${one ? 'it was' : 'they were'} judged` : unread}: never killed blind)${r.asking ? ' — asked about again' : ''}`;
+  }
   /** B-c134 A STOP ENDS THE WHOLE TREE IT STARTED — where the wrapper cannot: a FORCE stop and the ladder's kill step SIGKILL it (its
    *  own stop step, which ends its tree through its one table, never runs). The tree under the wrapper read FIRST (PI.treeOf — the
    *  tree's own cost, procfs, bounded), each member SIGKILLed by identity (pid + start at the act), said in the log; then the caller's
@@ -3729,6 +3753,7 @@ class JobManager {
   async _killTreeAct(job, stamp, { group = false, at = now(), run = null, act = null } = {}) {
     const by = this._askBy(at);   // B-6eab (c): the act's ONE bound, counted from its start
     const run0 = run || (job.runs && job.runs[job.runs.length - 1]);   // the follow's K6 (主开发 r11626): the act's OWN run, read before any await
+    const asked = { n: 0, from: monoNow(), end: 0 }, until = asked.from + Math.max(0, by - now()), room = () => until - monoNow();   // B-54fd: how often and for how long this act asked — its words are made of it — and what is left of that bound, on the monotonic clock (a stepped wall clock never lengthens it)
     const t = PI.treeOf([Number(stamp.pid)], { since: Number(stamp.starttime) || 0 }), listed = new Map(t.map((m) => [m.pid, m]));
     // B-25a2's round (主开发 r9010 (e)): THE SAME RULE AS THE WRAPPER's — a member is judged by THIS listing: a hub of this checkout by its
     // shape (started inside the job, standing) and every member LISTED under one are no stop's, never killed here (the fresh chain, the
@@ -3745,9 +3770,10 @@ class JobManager {
       return { held: new Set(t.filter(heldOf).map((m) => m.pid)), unknown: new Set([...(isHubM.unknown || []), ...(hubT.unknown || [])]) };
     };
     let safe = judge(true);
-    if (safe.unknown.size) { await this._askShapes([...safe.unknown], by); startNow.clear(); safe = judge(true); }
+    if (safe.unknown.size) { await this._askShapes([...safe.unknown], by, asked); startNow.clear(); safe = judge(true); }
+    asked.end = monoNow();
     if (act) act.askEnd = now();   // the follow (主开发 r11626): the act's own record of where its asks ended — what its bound is judged by
-    const sure = judge(false), held = safe.held, unjudgedT = [...held].filter((p) => !sure.held.has(p)).length;
+    const sure = judge(false), held = safe.held;
     // the follow's K3 (主开发 r11626, law 1: a group's signal only where every member is judged): the stat lines read AGAIN right before
     // the signals (the caller's group SIGKILL goes in this same turn) — a member born in the group during the ask was not judged: the
     // group's signal goes to the leader alone, and the run's mark walk below judges what it finds (the next pass)
@@ -3758,6 +3784,11 @@ class JobManager {
     // same read: not judged — held (never signalled), its kept shape dropped (asked again at the next pass), said
     const execd = fresh.filter((m) => { const k = `${m.pid}:${m.starttime}`; return judgedK.has(k) && !held.has(m.pid) && commAt.get(k) !== m.comm; });
     for (const m of execd) { held.add(m.pid); if (this._shapes) this._shapes.delete(`${m.pid}:${m.starttime}`); }
+    // B-54fd (主开发 r16510): WHAT THIS PASS COULD NOT JUDGE IS ASKED ABOUT AGAIN, inside the act's one bound — never by holding this pass: what is
+    // judged is signalled now, as before; each one left (unread, under one that is unread, or another program since its judge) is kept by number
+    // and start, and `_askLeft` ends it once it is judged. No time for a further ask: left, said, as before
+    const root = Number(stamp.pid), since = Number(stamp.starttime) || 0, gone = new Set(execd.map((m) => m.pid)), count = (l) => ({ asking: 0, unjudged: l.length, execd: l.filter((m) => m.why === 'name').length, under: l.filter((m) => m.why === 'under' || m.why === 'new').length });
+    const first = [...t.filter((m) => held.has(m.pid) && !sure.held.has(m.pid) && !gone.has(m.pid)).map((m) => ({ ...m, why: this._whyLeft(m, safe.unknown) })), ...execd.map((m) => ({ ...m, why: 'name' }))].filter((m) => m.pid !== root);
     const bornInGroup = born.filter((m) => m.pgid === Number(stamp.pid)).length;
     const secondCut = !!fresh.cut && !t.cut;   // r11921 (R3): a second listing cut by its bound where the first was whole — a member not judged
     const hubInGroup = t.some((m) => held.has(m.pid) && m.pgid === Number(stamp.pid)) || bornInGroup > 0 || secondCut;   // the caller's group SIGKILL goes to the leader alone
@@ -3772,53 +3803,79 @@ class JobManager {
     // started inside the job (B-2c5c) or what another stop keeps out (holders, other jobs' wrappers)
     const inTree = judgedK, sc = run0 ? this._runScope(job, run0) : null;
     const marks = !!(run0 && run0.startedAt) && !(sc && sc.dir), ko = marks ? new Set((PI.keptOut([]) || []).map((x) => Number(Array.isArray(x) ? x[0] : x))) : null;
+    // B-54fd: the act's record (_kin), out of the two listings read above — made only where something is left or a mark is walked, and after the signals; what
+    // this pass judged and ends is known by it. Then what it left is asked about again
+    const kin = first.length || marks ? this._kin([root]) : null;
+    if (kin) { kin.note(t); kin.note(fresh); for (const m of t) if (!held.has(m.pid)) kin.settle(`${m.pid}:${m.starttime}`, m.comm, same(m)); }
+    const more = first.length && this._shapePause(0, room()) ? this._askLeft({ job, left: first, until, asked, kin, since, wrapper: root, act, deep: true }) : null;
+    if (act && more) { act.asking = first.length; more.then((x) => { act.asking = 0; this._actCount(job, act, count(x.left)); }).catch((e) => this.d.log(`[jobs] ${job.id}: what its forced end left could not be counted anew (${(e && e.message) || e})`)); }   // its tree's count, before the mark walk's answer
     // B-d8f4 (9), 主开发 r1745: the walk for what carries the run's mark runs OFF the hub's main thread (a child through the starter —
     // _walkMarked); what it finds ends when it answers. The press, the grace's timer and the tick that asked never wait on it: the
     // tree above is ended NOW, and nothing but this stop waits for the walk
     const n = killed.length;
-    const finish = (marked) => {   // the mark's kill and the stop's line: when the walk answers (none asked: at once, as before)
+    const finish = async (marked) => {   // the mark's kill and the stop's line: when the walk answers (none asked: at once, as before)
     const mscan = marked.scan || {}, ww = PI.walkWords(mscan);   // r4324: the walk's words from the ONE builder
-    let escaped = 0, unjudgedE = 0;
+    let escaped = 0;
+    const leftE = [], byMark = new Set(), hubsM = new Set(), askedE = { n: 1, from: markAt, end: monoNow() }, keyOf = (m) => `${m.pid}:${m.starttime}`;   // B-54fd: the walk itself read its rows' shapes — the mark's first ask
     // B-6eab: judged by the shapes the walk itself read for its rows and their chains (kept as it answered) — off the loop
     const w0 = marks ? this._runWrapper(job, run0) : 0, hubs = this._hubTest(w0, { unknownAs: true }), hubsU = this._hubTest(w0, { unknownAs: false });
+    // B-54fd: …and by who STOOD above each — at the walk (its rows' parents and the chains it read), at any listing of this act: the first pass's, and those
+    // of the asking that runs beside this walk. One of them ended unread, or the row's own last reading is «not read» ⇒ held here as it is there, never judged
+    // by the chain it was left with
+    let known = null;
+    if (marked.length) { kin.stop.add(w0); kin.heard(marked.shapes, marked.turn, marked.askedAt); kin.note([...marked, ...(marked.shapes || []).map((x) => ({ pid: x.pid, starttime: x.start, ppid: x.ppid || 0 }))]); known = kin.known(); }
     for (const id of marked) {
-      if (id.pid === Number(stamp.pid) || inTree.has(`${id.pid}:${id.starttime}`) || (!(group || hubInGroup) && PI.pgidOf(id.pid) === Number(stamp.pid)) || ko.has(id.pid)) continue;
-      if (hubs(id.pid)) { if (!hubsU(id.pid) && PI.starttimeOf(id.pid) === Number(id.starttime)) unjudgedE++; continue; }   // the follow's K4: a held row whose number is now another process (its start moved, or none) has ENDED — gone, never «left running»   // a hub's (B-2c5c) — or one not judged: its shape unread, never killed blind   // r9097 (1): a hub in the group ⇒ no group signal goes — its members are this walk's (the hub's own spared by hubs)   // the group's own die with the group's SIGKILL — unless the hub is in it (never signalled: each one here)
-      const r = PI.signalIdentity(id, 'SIGKILL', { what: `job ${job.id}'s mark` }); if (r.ok) escaped++; else if (r.why === 'not-ours') refused.push(`pid ${id.pid}`); else if (r.why !== 'gone' && r.why !== 'stale' && r.why !== 'pid-recycled') unjudged++;
+      if (id.pid === Number(stamp.pid) || inTree.has(`${id.pid}:${id.starttime}`) || (!(group || hubInGroup) && PI.pgidOf(id.pid) === Number(stamp.pid)) || ko.has(id.pid)) continue;   // r9097 (1): a hub in the group ⇒ no group signal goes — its members are this walk's (the hub's own spared by hubs)   // the group's own die with the group's SIGKILL — unless the hub is in it (never signalled: each one here)
+      const up = hubs(id.pid), stood = kin.above(keyOf(id));
+      if (up && hubsU(id.pid)) continue;   // a hub's (B-2c5c)
+      if ([keyOf(id), ...stood].some(kin.hub)) { if (this._standing(id)) hubsM.add(keyOf(id)); continue; }   // read as one in this act, whatever a walk begun earlier had read
+      if (up || kin.unread(keyOf(id)) || !stood.every(known)) { if (this._standing(id)) leftE.push({ pid: id.pid, starttime: id.starttime, bootId: id.bootId, comm: PI.commOf(id.pid), why: up ? this._whyLeft(id, hubs.unknown) : kin.unread(keyOf(id)) ? 'unread' : 'under' }); continue; }   // not judged: never killed blind   // the follow's K4: a held row whose number is now another process (its start moved, or none) has ENDED — gone, never «left running»
+      const r = PI.signalIdentity(id, 'SIGKILL', { what: `job ${job.id}'s mark` }); if (r.ok) { escaped++; byMark.add(keyOf(id)); kin.settle(keyOf(id), PI.commOf(id.pid)); } else if (r.why === 'not-ours') refused.push(`pid ${id.pid}`); else if (r.why !== 'gone' && r.why !== 'stale' && r.why !== 'pid-recycled') unjudged++;
     }
+    // B-54fd: the mark's own left are asked about again too (themselves alone: what carries the mark), beside the tree's; then the line, once — each
+    // process counted once, whichever of the two met it
+    if (act) act.markOut = leftE.length > 0;
+    const none = { left: [], ended: [], refused: [], hubs: new Set(), odd: new Set(), cut: false };
+    const [tr, mr] = more || (leftE.length && this._shapePause(0, room())) ? await Promise.all([more || { ...none, left: first }, leftE.length ? this._askLeft({ job, left: leftE, until, asked: askedE, kin, since, wrapper: w0 }) : none]) : [{ ...none, left: first }, { ...none, left: leftE }];
+    const acted = new Set([tr, mr].flatMap((x) => [...x.ended, ...x.refused].map((e) => e.key)).concat([...byMark]));   // ended by the asking or by the walk, or refused to the asking: neither left nor spared
+    const asHub = [...tr.left, ...mr.left].filter((m) => !acted.has(keyOf(m)) && this._standing(m) && [keyOf(m), ...kin.above(keyOf(m))].some(kin.hub)).map(keyOf);   // left by the asking, and read as a hub's since (the walk's answer came after it)
+    const over = new Set([...acted, ...[tr, mr].flatMap((x) => [...x.hubs, ...x.odd]), ...hubsM, ...asHub]), still = (m) => !over.has(keyOf(m)) && !!this._standing(m), leftT = tr.left.filter(still), inT = new Set(leftT.map(keyOf)), leftM = mr.left.filter((m) => still(m) && !inT.has(keyOf(m)));   // what is said left stands now: the one answer may be seconds older than the other
+    const later = [...new Map([...tr.ended, ...mr.ended].filter((e) => !byMark.has(e.key)).map((e) => [e.key, e.comm])).values()], hubsL = new Set([...sure.held, ...[...tr.hubs, ...mr.hubs, ...hubsM, ...asHub].filter((k) => !acted.has(k)).map((k) => Number(k.split(':')[0]))]).size;
+    refused.push(...new Map([...tr.refused, ...mr.refused].map((e) => [e.key, e.comm])).values()); unjudged += new Set([...tr.odd, ...mr.odd]).size;
     // B-c134 cure (MUST B): said where the person reads — the job's OWN log (a force stop's wrapper is dead: nobody else writes it),
     // a refused signal named, a cut walk said; and in the hub's log as before
     const es = (k) => (k === 1 ? '' : 'es'), what = [...(n ? [`${n} process${es(n)} it started outside its group (${[...new Set(killed)].join(', ') || '—'})`] : []), ...(escaped ? [`${escaped} process${es(escaped)} carrying its run's mark outside its group (re-parented)`] : [])], line = `its forced end${what.length ? ` killed ${what.join(' and ')}` : ''}`   // B-d8f4 (主开发 r902): nothing killed never opens with «killed 0»
-      + (refused.length ? `; could not end ${refused.length} (${[...new Set(refused)].join(', ')}: not ours to signal)` : '') + (unjudged ? `; ${unjudged} could not be judged (its identity unreadable): not signalled` : '') + (t.cut ? ' — its tree was read only in part: what it started may be left' : '') + (mscan.cut ? ` — its mark's scan read ${mscan.scanned} of ${mscan.total} processes: what left its group may be left` : '') + (mscan.unread ? ` — its mark's scan could not list the processes (${mscan.unread}): what left its group may be left` : '')   // B-d8f4 (10, its read's S1: the errno, never a guess at the machine)
+      + (later.length ? `; then ended ${later.length} process${es(later.length)} it could judge only when asked again (${[...new Set(later)].filter(Boolean).join(', ') || '—'})` : '')   // B-54fd
+      + (refused.length ? `; could not end ${refused.length} (${[...new Set(refused)].join(', ')}: not ours to signal)` : '') + (unjudged ? `; ${unjudged} could not be judged (its identity unreadable): not signalled` : '') + (t.cut || tr.cut || mr.cut ? ' — its tree was read only in part: what it started may be left' : '') + (mscan.cut ? ` — its mark's scan read ${mscan.scanned} of ${mscan.total} processes: what left its group may be left` : '') + (mscan.unread ? ` — its mark's scan could not list the processes (${mscan.unread}): what left its group may be left` : '')   // B-d8f4 (10, its read's S1: the errno, never a guess at the machine)
       + (ww.unread ? ` — its mark could not be read in ${ww.unread}: what carries its mark there may be left` : '')   // B-d8f4 (主开发 r2215): a still-unread member SAID here too, in the clear's words
       + (ww.stillEnding ? ` — ${ww.stillEnding}` : '')   // r4302: an ENDING process by its true word — never «could not be read», never silently
-      + (sure.held.size ? `; left alone ${sure.held.size} process${es(sure.held.size)}: a VibeSpace hub started inside the job and what it runs` : '')   // r9010 (e)
-      + (unjudgedT + unjudgedE ? `; ${unjudgedT + unjudgedE} process${es(unjudgedT + unjudgedE)} not stopped: ${unjudgedT + unjudgedE === 1 ? 'its' : 'their'} shape could not be read in ${(this.d.killActMs ?? KILL_ACT_MS) / 1000} s (never killed blind) — left running` : '')   // B-6eab (主开发 r11363 (b))
-      + (execd.length ? `; ${execd.length} process${es(execd.length)} not stopped: ${execd.length === 1 ? 'its' : 'their'} program changed after ${execd.length === 1 ? 'it was' : 'they were'} judged (never killed unjudged) — left running` : '')   // 主开发 r11636
+      + (hubsL ? `; left alone ${hubsL} process${es(hubsL)}: a VibeSpace hub started inside the job and what it runs` : '')   // r9010 (e)
+      + (leftT.length ? this._leftWords(leftT, asked) : '') + (leftM.length ? this._leftWords(leftM, askedE, ' carrying its run\'s mark') : '')   // B-6eab (主开发 r11363 (b)), 主开发 r11636 · B-54fd (4): how many, by how many asks in how long, which, and each by its own reason
       + (marked.ended ? ` — ${require('./server/marked-walk.js').endedWords(marked.ended)}: what left its group may be left` : '');   // B-d8f4 (9): an ended walk SAID, the stop going on with what it found
-    if (n || escaped || held.size || unjudgedE || execd.length || refused.length || unjudged || t.cut || mscan.cut || mscan.unread || ww.ours > 0 || ww.ending > 0 || marked.ended) { this.d.log(`[jobs] ${job.id}: ${line}`); this._runLogLine(this._runLogFile(job), `[jobs] stop: ${line}`); }
-    if (act) act.marked(unjudgedE);   // the follow's K4: what it could not judge reaches the run's row and the reply, not the log alone
-    return n + escaped;
+    if (n || escaped || hubsL || later.length || leftT.length || leftM.length || refused.length || unjudged || t.cut || tr.cut || mr.cut || mscan.cut || mscan.unread || ww.ours > 0 || ww.ending > 0 || marked.ended) { this.d.log(`[jobs] ${job.id}: ${line}`); this._runLogLine(this._runLogFile(job, run0), `[jobs] stop: ${line}`); }
+    if (act) act.marked(count([...leftT, ...leftM]));   // the follow's K4: what it could not judge reaches the run's row and the reply, not the log alone
+    return n + escaped + later.length;
     };
-    if (act && marks) act.walkSent = true;   // r11921 (S5): its mark walk exists from here
+    if (act && (marks || more)) { act.walkSent = true; act.markOut = marks; }   // r11921 (S5): its mark walk exists from here
+    const markAt = monoNow(), c1 = count(first);
     const done = marks ? this._walkMarked({ mark: `VIBESPACE_JOB_RUN=${job.id}:${run0.startedAt}`, since: Number(stamp.starttime) || 0, shapes: true, stop: process.pid }).then(finish) : Promise.resolve(finish([]));   // B-6eab: its rows' shapes read by the same walk
-    if (act) done.then(() => { }, () => { }).then(() => act.marked(0));   // a walk that could not be acted on still ends the act's wait (said in the log)
+    if (act) done.then(() => { }, () => { }).then(() => act.marked());   // a walk that could not be acted on still ends the act's wait (said in the log)
     (this._markWalks || (this._markWalks = new Set())).add(done); done.finally(() => this._markWalks.delete(done)).catch((e) => { try { this.d.log(`[jobs] ${job.id}: its forced end's walk answered but could not be acted on (${(e && e.message) || e}) — what carries its run's mark may be left`); } catch { } });   // a suite's wait (markWalksSettled)
-    return { n, hubInGroup, held: sure.held.size, unjudged: unjudgedT + execd.length, ...(bornInGroup ? { born: bornInGroup } : {}), ...(execd.length ? { execd: execd.length } : {}) };   // the tree's act (the caller's group SIGKILL follows); the mark's when its walk answers
+    return { n, hubInGroup, held: sure.held.size, unjudged: c1.unjudged, ...(more ? { asking: 1 } : {}), ...(bornInGroup ? { born: bornInGroup } : {}), ...(c1.execd ? { execd: c1.execd } : {}), ...(c1.under ? { under: c1.under } : {}) };   // the tree's act (the caller's group SIGKILL follows); the mark's when its walk answers
   }
   /** B-d8f4 (9), 主开发 r1745: what carries a job's mark — walked OFF the hub's main thread and off the shared file threadpool
    *  (src/server/marked-walk.js: ONE child through the starter running proc-identity's membersOf itself — the same laws: the cut said,
    *  newest first, a D-state process never read; ended at a deadline). Its rows (pids, start times and parents only — 主开发 r8131 (l)) are identities again here,
    *  this machine's boot id added; `.scan` and `.ended` ride the array as membersOf's `.scan` did. `this.d.markWalk` is a suite's seam */
   _walkMarked(opts, { seam: seamName = 'markWalk' } = {}) {   // B-6eab: a shape ask has its own seam (`d.shapeWalk`) — a suite holding the mark walk holds no shape read
-    const seam = (this.d && this.d[seamName]) || {}, boot = PI.bootIdOf(), askedAt = now();   // r11921 (S2): a shape's time is its ask's start
-    return require('./server/marked-walk.js').walkMarked({ ...opts, ...seam }).then((w) => { if (w.shapes) this._keepShapes(w.shapes, askedAt); const rows = w.rows.map((r) => ({ pid: r.pid, starttime: r.starttime, bootId: boot, ...(r.ppid ? { ppid: r.ppid } : {}) })); rows.scan = w.scan; rows.ended = w.ended; rows.shapes = w.shapes || null; return rows; });   // B-6eab: the shapes it read, kept
+    const seam = (this.d && this.d[seamName]) || {}, boot = PI.bootIdOf(), askedAt = now(), turn = (this._walkTurns = (this._walkTurns || 0) + 1);   // r11921 (S2): a shape's time is its ask's start; B-54fd: `turn`, the walks in the order they were started
+    return require('./server/marked-walk.js').walkMarked({ ...opts, ...seam }).then((w) => { if (w.shapes) this._keepShapes(w.shapes, askedAt, turn); const rows = w.rows.map((r) => ({ pid: r.pid, starttime: r.starttime, bootId: boot, ...(r.ppid ? { ppid: r.ppid } : {}) })); rows.scan = w.scan; rows.ended = w.ended; rows.shapes = w.shapes || null; rows.turn = turn; rows.askedAt = askedAt; return rows; });   // B-6eab: the shapes it read, kept
   }
   /** a suite's wait: every forced end's mark walk answered and acted on */
   markWalksSettled() { const round = (k) => (k < 8 && this._markWalks && this._markWalks.size ? Promise.all([...this._markWalks]).then(() => round(k + 1)) : Promise.resolve()); return round(0); }   // B-6eab: an act's walk starts after the act's own ask — waited for too
   /** B-c134 cure: the latest run's own log file (the path alone) */
-  _runLogFile(job) {
-    const run = job.runs && job.runs[job.runs.length - 1];
+  _runLogFile(job, own = null) {   // `own` (B-54fd): an act's own run — a run started meanwhile never takes its line
+    const run = own || (job.runs && job.runs[job.runs.length - 1]);
     return run ? run.log || path.join(this._ctlDir(job, run.startedAt), 'current.log') : null;
   }
   /** B-c134 cure: one line into a run's own log (off the loop, appended — the wrapper's lines and ours, in order); the words are the
@@ -4012,9 +4069,9 @@ class JobManager {
   /** B-6eab: what a walk's child answered — 1 (a hub of this checkout by its shape) or 0, by number and start; -1 (not read) is not kept.
    *  The follow's K2 (主开发 r11626): an exec keeps a process's number and start, so «not a hub» is kept with its READ TIME and trusted for
    *  one act's bound from it (_shapeZeroLife) — then asked again; «a hub» is kept */
-  _keepShapes(list, at = now()) {
+  _keepShapes(list, at = now(), turn = Infinity) {   // `turn` (B-54fd): the walk's own, in the order the walks were begun
     const m = this._shapes || (this._shapes = new Map());
-    for (const x of list || []) { if (!x || (x.v !== 1 && x.v !== 0)) continue; const k = `${x.pid}:${x.start}`; m.delete(k); m.set(k, { v: x.v, at, ...(typeof x.comm === 'string' ? { comm: x.comm } : {}) }); }   // r11921 (S1): with its program's name
+    for (const x of list || []) { if (!x || (x.v !== 1 && x.v !== 0)) continue; const k = `${x.pid}:${x.start}`, was = m.get(k); if (was && was.v === 1 && x.v === 0 && turn < (was.turn || 0)) continue; const tn = was && was.v === 1 && x.v === 1 && was.turn > turn ? was.turn : turn; m.delete(k); m.set(k, { v: x.v, at, ...(typeof x.comm === 'string' ? { comm: x.comm } : {}), ...(x.z ? { z: true } : {}), ...(tn < Infinity ? { turn: tn } : {}) }); }   // r11921 (S1): with its program's name; B-54fd: `z`, a zombie — ended, nothing of it read; and a «no hub» of a walk begun BEFORE the one that read a kept hub never takes its place (a mark walk answers after asks begun since)
     while (m.size > SHAPES_KEPT) m.delete(m.keys().next().value);
   }
   /** the follow's K2: how long a kept «not a hub» is trusted — one act's bound from its read */
@@ -4025,16 +4082,162 @@ class JobManager {
    *  the bound cut off is not read in time; none is left unasked). K5: each child is cut SHAPE_CUT_MS before `by`, so what it read
    *  before a read that blocked comes back and is kept. One ask in flight a hub (a burst of acts never starts a crowd of children).
    *  → Promise<true: every part answered | false> */
-  _askShapes(pids, by) {
+  _askShapes(pids, by, tally = null) {   // `tally` (B-54fd): its `n` counts an ask whose child was handed to the starter; its `got` is handed what THIS ask answered (the shapes, its turn, its time)
     const want = [...new Set((pids || []).map(Number))].filter((p) => Number.isInteger(p) && p > 1 && p !== process.pid);
     if (!want.length) return Promise.resolve(true);
     const part = require('./server/marked-walk.js').FIRST_MAX;
-    const one = (first) => { const ms = by - now(); if (ms <= SHAPE_CUT_MS) return Promise.resolve(false);   /* r11921 (S3): no child whose bound is spent */ return this._within(this._walkMarked({ shapesOnly: true, first, stop: process.pid, deadlineMs: Math.max(1, ms - SHAPE_CUT_MS) }, { seam: 'shapeWalk' }), ms).then((w) => !!w && !w.ended && !!w.shapes, () => false); };   // bounded here too: never past `by`
-    const go = async () => { let all = true; for (let i = 0; i < want.length; i += part) { if (by - now() <= SHAPE_CUT_MS) return false; if (!(await one(want.slice(i, i + part)))) all = false; } return all; };
+    const one = (first) => { const ms = by - now(); if (ms <= SHAPE_CUT_MS) return Promise.resolve(false);   /* r11921 (S3): no child whose bound is spent */ return this._within(this._walkMarked({ shapesOnly: true, first, stop: process.pid, deadlineMs: Math.max(1, ms - SHAPE_CUT_MS) }, { seam: 'shapeWalk' }), ms).then((w) => { if (w && w.shapes && tally && tally.got) tally.got(w.shapes, w.turn, w.askedAt); return !!w && !w.ended && !!w.shapes; }, () => false); };   // bounded here too: never past `by`
+    const go = async () => { let all = true; for (let i = 0; i < want.length; i += part) { if (by - now() <= SHAPE_CUT_MS) return false; if (tally && !i) tally.n++; if (!(await one(want.slice(i, i + part)))) all = false; } return all; };
     const prior = this._shapeAsk || Promise.resolve();   // (c): the wait for an ask before it counts inside THIS act's bound too — never past it
     const p = this._within(prior, Math.max(0, by - now())).then(go, go);
     this._shapeAsk = Promise.all([prior, p]).then(() => { }, () => { });
     return p;
+  }
+  /** B-54fd (主开发 r16510): the pause before the next ask about what an act could not judge — SHAPE_AGAIN_MS doubled a round, at most
+   *  SHAPE_AGAIN_MAX_MS; 0 where the act's bound (`room` ms of it left) holds no further ask after it */
+  _shapePause(round, room) { const ms = Math.min(SHAPE_AGAIN_MAX_MS, SHAPE_AGAIN_MS * 2 ** Math.min(round, 8)); return room > ms + SHAPE_ROOM_MS ? ms : 0; }
+  /** B-54fd (4): why one is not judged — 'name': its shape was read, then it became another program (the kept name is not its name now); 'unread':
+   *  its own shape was not read; 'under': its own was, one above it was not */
+  _whyLeft(m, unknown) {
+    const k = this._shapes && this._shapes.get(`${m.pid}:${m.starttime}`);
+    if (k && k.v === 0 && k.comm !== undefined && PI.commOf(Number(m.pid)) !== k.comm) return 'name';
+    return unknown && unknown.has(Number(m.pid)) ? 'unread' : 'under';
+  }
+  /** B-54fd: the stat line of a process that stands still as WHO IT WAS — its number, its start, no zombie (one has ended); else null */
+  _standing(m) { const q = PI.statRest(Number(m.pid)); return q && q[0] !== 'Z' && Number(q[19]) === Number(m.starttime) ? q : null; }
+  /** B-54fd: WHAT ONE ACT SAW: who stood above whom, and what each was read as. The act's OWN: the shapes the hub keeps (`_shapes`) serve every road at once
+   *  and are only read here. (1) What stands above a process decides it too, and a parent may end at any time: what it started then hangs from another, and
+   *  its chain of NOW tells nothing of the one that ended. So an act notes, at EVERY listing, each row's parent by number and start (`note`): the parent
+   *  from the listing itself, else by its stat line, else (it ended, or its number is a younger process now) the one an earlier listing met under that
+   *  number; on up to `stop` (the wrapper, this hub) or the machine's first. A parent NOTHING ever met is not noted: what it started is judged by its own
+   *  shape and its chain of now, as an act always did. `above(key)`: every process any listing saw above it. (2) `heard`: what a walk answered, by the
+   *  order the walks were STARTED (the mark's runs beside the asks): an earlier one never takes a later one's place, but a hub is a hub whenever it was
+   *  read. A walk that did not answer tells nothing; an end is no reading, nor is a zombie (its name is its last). Until this act has read one itself, what
+   *  the hub keeps of it counts, within its life. `settle`: one this act judged is known from then on under the name it was judged by — ended by it, it is
+   *  dying and answers «not read»; `judged`: by the first pass, at its own moment (however long its signals took since). `known()`: a reader for one pass —
+   *  is it KNOWN to be no hub: settled, or its last reading says so, of the program it is now (and no older than an act's bound) or, once it ended, of the
+   *  last name seen of it. `unread`: its last reading is «not read». `hub`: read as one */
+  _kin(stops) {
+    const up = new Map(), met = new Map(), names = new Map(), namedAt = new Map(), read = new Map(), settled = new Map(), life = this._shapeZeroLife(), stop = new Set([...stops.map(Number), process.pid]), keyOf = (m) => `${Number(m.pid)}:${Number(m.starttime)}`;
+    const ofKey = (k) => { const [pid, starttime] = k.split(':').map(Number); return { pid, starttime }; }, stands = (k) => !!this._standing(ofKey(k)), kept = (k) => (this._shapes && this._shapes.get(k)) || null;
+    const named = (k, name, turn = this._walkTurns || 0) => { if (name != null) { names.set(k, name); namedAt.set(k, turn); } };   // the last name seen: by a look (it is newer than every walk answered by then), or by a walk begun since
+    const meet = (m) => {
+      const p = Number(m.pid), k = keyOf(m), s = read.has(k) ? null : kept(k);
+      if (!met.has(p)) met.set(p, new Set());
+      met.get(p).add(Number(m.starttime));
+      if (s && (s.v === 1 || (s.v === 0 && !s.z && now() - s.at <= life))) read.set(k, { v: s.v, at: s.at, comm: s.comm, turn: 0 });
+    };
+    const note = (rows) => {
+      const by = new Map(rows.map((m) => [Number(m.pid), m])), lines = new Map();
+      for (const m of rows) { meet(m); named(keyOf(m), m.comm); }
+      const line = (p) => { if (by.has(p)) return by.get(p); if (!lines.has(p)) { const q = PI.statRest(p); const l = q ? { pid: p, starttime: Number(q[19]), ppid: Number(q[1]) } : null; if (l) meet(l); lines.set(p, l); } return lines.get(p); };
+      for (const m of rows) for (let c = m, hop = 0; c && hop < 64; hop++) {
+        const p = Number(c.ppid) || 0, k = keyOf(c);
+        if (p <= 1 || stop.has(p)) break;
+        const q = line(p), old = (x) => x <= Number(c.starttime), at = q && old(Number(q.starttime)) ? Number(q.starttime) : Math.max(0, ...[...(met.get(p) || [])].filter(old));   // a parent is no younger than its child
+        if (!at) break;
+        if (!up.has(k)) up.set(k, new Set());
+        up.get(k).add(`${p}:${at}`);
+        c = q && at === Number(q.starttime) && !by.has(p) ? q : null;   // a row of the listing notes its own
+      }
+    };
+    const heard = (shapes, turn = 0, at = now()) => {
+      for (const x of shapes || []) {
+        const k = `${x.pid}:${x.start}`, was = read.get(k);
+        if (x.z || turn > (namedAt.get(k) ?? -1)) named(k, x.comm, x.z ? Infinity : turn);   // a zombie's is its last
+        if (x.z) continue;   // it has ended: nothing of it was read
+        if (was && (was.v === 1 || (was.turn > turn && x.v !== 1))) continue;
+        read.set(k, { v: x.v, at, comm: x.comm, turn });
+      }
+    };
+    const above = (key) => { const out = new Set(), next = [key]; while (next.length) for (const p of up.get(next.pop()) || []) if (p !== key && !out.has(p)) { out.add(p); next.push(p); } return [...out]; };
+    const readAs = (r, name) => r.comm === undefined || name == null || name === r.comm;
+    const isKnown = (k) => {
+      const here = stands(k), name = here ? PI.commOf(ofKey(k).pid) : null, r = read.get(k), j = settled.get(k);
+      named(k, name);   // it may end before it is met again
+      if (j && readAs(j, names.get(k)) && !(r && r.comm !== undefined && !readAs(j, r.comm))) return true;   // a walk still out at the last look may have read it since, under another name
+      return !!r && r.v === 0 && (!here || now() - r.at <= life) && readAs(r, names.get(k));
+    };
+    const known = () => { const memo = new Map(); return (k) => { if (!memo.has(k)) memo.set(k, isKnown(k)); return memo.get(k); }; };
+    const settle = (k, name = null, judged = false) => { if (name == null) name = names.get(k); else named(k, name); const r = judged ? kept(k) : read.get(k); if (r && r.v === 0 && !r.z && readAs(r, name)) settled.set(k, { comm: name ?? undefined }); };
+    return { stop, note, heard, settle, above, known, stands, read, unread: (k) => (read.get(k) || {}).v === -1, hub: (k) => { const r = read.get(k), s = kept(k); return (!!r && r.v === 1) || (!!s && s.v === 1); } };
+  }
+  /** B-54fd (主开发 r16510): WHAT AN ACT COULD NOT JUDGE IS ASKED ABOUT AGAIN, inside what is left of its one bound (`until`, on the monotonic
+   *  clock). «Not read» lasts an instant — the window of an exec, an uninterruptible wait, a child the starter could not start — and comes with
+   *  load: the act asked once and left such a process running with nearly its whole bound unspent. Each round: a pause; who is still WHO IT WAS
+   *  (number and start — another start is another process: dropped, never taken in); those that ever stood above it (`kin`) — read since: no hub, or a
+   *  hub (what is under it spared) — ended unread: what was under it is never judged by the chain it left, set apart; then those left and (`deep`)
+   *  what they started since, listed, WHO STANDS ABOVE EACH NOTED (at each listing, before the ask: a parent may end at any time after it); their
+   *  shapes read AFRESH (judged by what this ask answers, never by an older «not a hub»), listed again right before the signals: judged, nothing unknown above it, still the
+   *  same program ⇒ ended BY IDENTITY, everything else stays left. One ask out at a time (_askShapes' own chain).
+   *  NOTHING UNREAD IS EVER SIGNALLED. Never rejects. → { left, ended, refused, hubs, odd, cut } — keys `number:start` (`ended`, `refused` with a
+   *  name, `odd`: an identity that could not be read at the signal); `left`, still there at the end, with `why`: 'unread' · 'under' (one above it
+   *  unread) · 'name' (another program since) · 'new' (begun since the last ask) */
+  async _askLeft({ job, left, until, asked, kin, since = 0, wrapper = 0, act = null, deep = false }) {
+    const r = { left, ended: [], refused: [], hubs: new Set(), odd: new Set(), cut: false }, apart = [], keyOf = (m) => `${m.pid}:${m.starttime}`, room = () => until - monoNow();
+    const stat = (m) => this._standing(m), same = (m) => !!stat(m);
+    try {
+      for (let round = 0; r.left.length; round++) {
+        const pause = this._shapePause(round, room());
+        if (!pause) break;
+        await new Promise((res) => setTimeout(res, pause));
+        const roots = [], known0 = kin.known();
+        for (const m of r.left) {
+          if (!same(m)) continue;   // it ended (or its number is another process now): nothing of it is left
+          const stood = kin.above(keyOf(m));
+          if (stood.some(kin.hub)) r.hubs.add(keyOf(m));
+          else if (stood.some((k) => !known0(k) && !kin.stands(k))) apart.push({ ...m, why: 'under' });
+          else roots.push(m);
+        }
+        r.left = roots;
+        if (!roots.length) break;
+        const was = new Map(roots.map((m) => [keyOf(m), m]));
+        const list = () => {   // each one left by its own stat line (a tree read never lists its roots), then what it started
+          const out = new Map(), lines = new Map(), line = (p) => { if (!lines.has(p)) { const q = PI.statRest(p); lines.set(p, q ? { pid: p, starttime: Number(q[19]), ppid: Number(q[1]) } : null); } return lines.get(p); };
+          for (const m of roots) { const q = stat(m); if (q) out.set(keyOf(m), { pid: Number(m.pid), starttime: Number(m.starttime), bootId: m.bootId, comm: PI.commOf(Number(m.pid)) || m.comm, ppid: Number(q[1]) }); }
+          if (deep && out.size) {   // the topmost of them alone (a tree read of one lists what is under it), at most SHAPE_TREES, all in SHAPE_TREES_MS or so: this is the hub's loop
+            const at = new Set([...out.values()].map((m) => m.pid)), tops = [...out.values()].filter((m) => { for (let q = line(m.ppid), hop = 0; q && q.pid > 1 && hop < 64; q = line(q.ppid), hop++) if (at.has(q.pid)) return false; return true; }).map((m) => m.pid);
+            const l = PI.treeOf(tops.slice(0, SHAPE_TREES), { since, maxMs: Math.max(5, Math.ceil(SHAPE_TREES_MS / Math.min(tops.length || 1, SHAPE_TREES))) });
+            if (l.cut || tops.length > SHAPE_TREES) r.cut = true;
+            for (const m of l) if (!out.has(keyOf(m))) out.set(keyOf(m), m);
+          }
+          kin.note([...out.values()]);
+          return out;
+        };
+        const rows = list();
+        const mine = new Map();   // what THIS ask answers: each one left is judged by that, never by an older «not a hub»
+        asked.got = (shapes, turn, at) => { kin.heard(shapes, turn, at); for (const x of shapes) mine.set(`${x.pid}:${x.start}`, x); };
+        await this._within(this._askShapes([...rows.values()].map((m) => m.pid), now() + room(), asked), room());
+        asked.end = monoNow(); if (act) act.askEnd = now();
+        const hubs = this._hubTest(wrapper, { unknownAs: true }), sure = this._hubTest(wrapper, { unknownAs: false }), line = list(), known = kin.known(), next = [];
+        for (const [k, m] of new Map([...was, ...rows, ...line])) {
+          if (!same(m)) continue;
+          const seen = rows.get(k), cur = line.get(k), x = mine.get(k), w = was.get(k) || { ...m, why: 'new' }, stood = kin.above(k);
+          if (cur) w.comm = cur.comm;
+          if (sure(m.pid) || [k, ...stood].some(kin.hub)) { r.hubs.add(k); continue; }
+          if (seen && x && x.v === 0 && !x.z && !hubs(m.pid) && stood.every(known)) {
+            if (cur && cur.comm !== seen.comm) { w.why = 'name'; next.push(w); continue; }   // 主开发 r11636: another program since its shape was read
+            const g = PI.signalIdentity(cur || seen, 'SIGKILL', { what: `job ${job.id}'s process, asked again` });
+            if (g.ok) { r.ended.push({ key: k, comm: w.comm }); kin.settle(k); } else if (g.why === 'not-ours') r.refused.push({ key: k, comm: w.comm || `pid ${m.pid}` }); else if (g.why !== 'gone' && g.why !== 'stale' && g.why !== 'pid-recycled') r.odd.add(k);
+            continue;
+          }
+          if (seen) { const y = x && x.v === 0 ? this._whyLeft(m, hubs.unknown) : 'unread'; if (y !== 'unread' || w.why !== 'name') w.why = y; }   // one read each time under a new name is that to the end, whether its last ask was answered or not
+          next.push(w);
+        }
+        r.left = next;
+      }
+    } catch (e) { this.d.log(`[jobs] ${job.id}: what its forced end could not judge was not asked about again (${(e && e.message) || e})`); }
+    const over = new Set([...r.ended.map((e) => e.key), ...r.refused.map((e) => e.key), ...r.hubs, ...r.odd]);
+    r.left = [...r.left, ...apart].filter((m) => !over.has(keyOf(m)) && same(m));   // what is left is there still: one set apart, or met before the last pause, may have ended since
+    return r;
+  }
+  /** B-54fd (4): THE WORDS OF WHAT AN ACT LEFT, TRUE IN EVERY CASE — how many, for how long and by how many asks, and which (at most eight by
+   *  name and number), each by its own reason. The one before it named the act's bound, whether it was spent or not */
+  _leftWords(left, asked, what = '') {
+    const names = (l) => `${l.slice(0, 8).map((m) => `${m.comm || 'process'} ${m.pid}${m.why === 'under' ? ' (under one not read)' : m.why === 'new' ? ' (begun since the last ask)' : ''}`).join(', ')}${l.length > 8 ? ` and ${l.length - 8} more` : ''}`;
+    const un = left.filter((m) => m.why !== 'name'), nm = left.filter((m) => m.why === 'name'), ms = Math.max(0, asked.end - asked.from), head = (l) => `; ${l.length} process${l.length === 1 ? '' : 'es'}${what} not stopped: `, its = (l) => (l.length === 1 ? 'its' : 'their');
+    return (un.length ? `${head(un)}${un.every((m) => m.why === 'unread') ? `${its(un)} shape could not be read` : `${un.length === 1 ? 'it' : 'they'} could not be judged`} in ${(ms / 1000).toFixed(ms < 100 ? 2 : 1)} s (${asked.n ? `${asked.n} ask${asked.n === 1 ? '' : 's'}` : 'no ask: its bound left no time for one'}; never killed blind) — left running: ${names(un)}` : '')
+      + (nm.length ? `${head(nm)}${its(nm)} program changed after ${nm.length === 1 ? 'it was' : 'they were'} judged (never killed unjudged) — left running: ${names(nm)}` : '');
   }
   /** B-2c5c, its readers' should (round wwa7r2uc1): a process UP this hub's own parent chain — its launcher (`./run.sh`, `npm start`)
    *  and what started it — is the hub's too: a reap after a killed wrapper SIGKILLed the launcher one by one (the hub left with no
@@ -4479,7 +4682,7 @@ class JobManager {
     const act = job && job._killAct;
     if (!actSeen && r && act && act.run === run && !(act.done && act.walkDone !== false)) {   // the follow's K4 (主开发 r11626): and its mark walk's answer
       let fired = false;
-      const resume = () => { if (fired) return; fired = true; clearTimeout(tm); if (!act.done) r.kill = { pending: true, words: 'its kill is still being judged (the shapes of its processes are read off the hub\'s loop) — it goes on' }; else if (!act.walkDone) r.kill = { pending: true, ...(act.r && act.r.unjudged ? { held: act.r.unjudged } : {}), words: `${act.r && act.r.unjudged ? `${this._actLeft(act.r).replace(/^; /, '')}; ` : ''}what carries its run's mark outside its group is still being judged — it goes on` }; this.stopIntentAnswer(job, r, cb, { actSeen: true }); };
+      const resume = () => { if (fired) return; fired = true; clearTimeout(tm); if (!act.done) r.kill = { pending: true, words: 'its kill is still being judged (the shapes of its processes are read off the hub\'s loop) — it goes on' }; else if (!act.walkDone) r.kill = { pending: true, ...(act.r && act.r.unjudged ? { held: act.r.unjudged } : {}), words: this._actPending(act) }; this.stopIntentAnswer(job, r, cb, { actSeen: true }); };
       const tm = setTimeout(resume, Math.max(0, act.at + (this.d.killActMs ?? KILL_ACT_MS) - now()));
       tm.unref?.();
       act.waiters.push(resume);
@@ -8159,7 +8362,7 @@ class JobManager {
     }
     const scope = run && !run.endedAt ? this._runScope(job, run) : null; // round 4: the cgroup rung's group is its scope
     // B-6eab (主开发 r11363 (b)): a forced stop that held back a process it could not judge says so on the run's end — never «stopped»
-    const forcedLeft = (r, o = {}) => { if (r && r.ok && (r.unjudged || o.joined) && run && !run.endedAt) job._forced = { run: run.startedAt, words: `${r.unjudged ? 'not stopped whole' : 'stopped by force'}: its owner forced its stop — ${this._actWords(r)}` }; };   // the follow's K6 (主开发 r11626): a press that JOINED a kill in flight (the ladder's) gets its own words
+    const forcedLeft = (r, o = {}) => { if (r && r.ok && (r.unjudged || o.joined || o.late) && run && !run.endedAt) job._forced = { run: run.startedAt, words: `${r.unjudged ? 'not stopped whole' : 'stopped by force'}: its owner forced its stop — ${this._actWords(r)}` }; };   // the follow's K6 (主开发 r11626): a press that JOINED a kill in flight (the ladder's) gets its own words; B-54fd: `late` — counted anew, so its words are made anew, none left too
     const hadProc = force && scope ? this._escalate(job, scope, undefined, run) : force ? this._killGroup(job, 'SIGKILL', null, { onDone: forcedLeft }) : this._termRun(job, run, sa); // round 7: its intent first
     if (force) { job._stopForce = true; if (hadProc && run) delete run._termOwed; else if (this._runLive(job, run)) this._termOwe(job, run); }   // 主开发 r15478: the way out taken: the soft signal is owed no more; a kill that could not be sent is owed by name
     const owes = this._termOwes(run);   // 主开发 r15427 (P2): a signal that did not go starts no clock and arms no hard step

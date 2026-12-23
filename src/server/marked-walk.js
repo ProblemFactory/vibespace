@@ -46,7 +46,7 @@ function shapesOf(pids, PI, popts, stop = 0, onShape = null) {
       let v = -1;
       if (r[0] === 'Z') v = 0;   // a zombie: ended, no hub (its command line reads empty)
       else if (r[0] !== 'D' && reads < SHAPES_MAX) { reads++; const h = PI.hubShapedIn(q, CHECKOUT, tri); v = h === -1 ? -1 : h ? 1 : 0; }
-      const row = typeof name === 'string' ? [q, start, v, name] : [q, start, v];   // r11921 (S1): its program's name with its shape
+      const row = [q, start, v, typeof name === 'string' ? name : null, Number(r[1]) || 0, ...(r[0] === 'Z' ? [1] : [])];   // r11921 (S1): its program's name with its shape; B-54fd: the parent this chain went on to — it may end before the engine reads the answer; and a zombie by name: ended, never READ as no hub (what it had started may stand)
       out.push(row);
       if (onShape) { try { onShape(row); } catch { } }
       q = Number(r[1]);
@@ -77,8 +77,8 @@ function walkMarked({ mark = '', since = 0, pgid = 0, first = [], firstOnly = fa
   try { p = Promise.resolve(run(process.execPath, args, { timeoutMs: deadlineMs, capture: true, handCut: true, maxBuffer: 1 << 20, wholeEnv: true, env: { PATH: process.env.PATH || '/usr/bin:/bin' } })); }
   catch { return Promise.resolve({ rows: [], scan: null, ended: 'unknown' }); }
   // the follow's K5 (主开发 r11626): the shapes the child handed one by one before it was cut — kept (numbers only), the rest unknown
-  const shapeOk = (x) => Array.isArray(x) && Number.isInteger(x[0]) && x[0] > 1 && Number.isFinite(x[1]) && [1, 0, -1].includes(x[2]) && (x[3] === undefined || typeof x[3] === 'string');
-  const shapeRow = ([pid, start, v, comm]) => ({ pid, start, v, ...(typeof comm === 'string' ? { comm: comm.slice(0, 64) } : {}) });
+  const shapeOk = (x) => Array.isArray(x) && Number.isInteger(x[0]) && x[0] > 1 && Number.isFinite(x[1]) && [1, 0, -1].includes(x[2]) && (x[3] == null || typeof x[3] === 'string') && (x[4] === undefined || Number.isInteger(x[4])) && (x[5] === undefined || x[5] === 1);
+  const shapeRow = ([pid, start, v, comm, ppid, z]) => ({ pid, start, v, ...(typeof comm === 'string' ? { comm: comm.slice(0, 64) } : {}), ...(ppid > 1 ? { ppid } : {}), ...(z ? { z: true } : {}) });
   const handed = (lines) => { const out = []; for (const l of lines) { let o = null; try { o = JSON.parse(l); } catch { } if (o && typeof o === 'object' && !Array.isArray(o) && shapeOk(o.shape)) out.push(o.shape); } return out.slice(0, ROWS_MAX).map(shapeRow); };
   const cut = (ended, lines) => { const sh = (shapes || shapesOnly) ? handed(lines) : []; return { rows: [], scan: null, ended, ...(sh.length ? { shapes: sh } : {}) }; };
   return p.then((r) => {

@@ -268,6 +268,16 @@ async function forceAfterScene(JM, tag) {
   w.end();
   return out;
 }
+/** B-54fd: a FORCED stop whose act leaves two it could not judge, counted anew when they were asked about again: the words its run ends with */
+async function forceCountScene(JM, tag) {
+  const w = await world(JM, tag, { deps: { killActMs: 1500 } }); let act = null;
+  w.jm._killTree = async (j, st, o) => { act = o.act; act.walkSent = true; return { n: 0, hubInGroup: false, held: 0, unjudged: 2 }; };
+  await w.ready(); w.jm.stop(w.job, { force: true }); await w.job._killAct.p;
+  const words = () => (w.job._forced || {}).words || '', out = { signals: w.signals().join(), first: words() };
+  act.marked({ unjudged: 0, execd: 0, under: 0 }); out.last = words();
+  w.end();
+  return out;
+}
 /** a job in a scope of its own whose wrapper this machine refuses to signal: the soft stop owed, the forced stop's scope kill refused once
  *  (owed, and its reply waits for that answer), then landing at the next pass: nothing is owed any more */
 async function scopeForceScene(JM, tag) {
@@ -644,6 +654,8 @@ const FU = await forceUnsentScene(REAL, 'forceunsent');
 ok(FU.during === null && FU.waits === 'signal' && FU.sent === 0 && !!FU.row && FU.row.cause === 'force' && /^the forced stop is owed: no kill signal has been sent/.test(FU.words) && !!FU.again && FU.again.tries > FU.row.tries && FU.signals.join() === 'SIGKILL' && FU.rowGone, 'P2 A FORCED STOP whose kill did not go is owed by name too, never answered as stopped, and not before its act has ended; the pass forces it when the list answers', FU);
 const FA = await forceAfterScene(REAL, 'forceafter');
 ok(FA.soft === 'SIGTERM' && FA.clock && FA.sent === 'SIGTERM' && FA.waits === 'signal' && !!FA.row && FA.row.cause === 'force' && /no kill signal has been sent/.test(FA.words) && /^SIGTERM(,SIGKILL)+$/.test(FA.signals) && FA.rowGone && FA.landed === 1, 'r15508 (b) A FORCED STOP AFTER A SOFT SIGNAL THAT LANDED, its kill not going: owed by its own words, never answered as stopped; the pass kills when the list answers', FA);
+const FC = await forceCountScene(REAL, 'forcecount');
+ok(FC.signals === 'SIGKILL' && /^not stopped whole: its owner forced its stop — its process group was killed; 2 processes it could not judge are left running /.test(FC.first) && FC.last === 'stopped by force: its owner forced its stop — its process group was killed', 'B-54fd A FORCED STOP WHOSE LEFT ONES WERE ENDED LATE: while they are asked about again the run\'s words say two left running; counted anew, none left, they say «stopped by force»', FC);
 const SF = await scopeForceScene(REAL, 'scopeforce');
 ok(!!SF.soft && SF.soft.why === 'refused' && SF.waits === 'signal' && !!SF.row && SF.row.cause === 'force' && SF.row.why === 'refused' && /no kill signal has been sent/.test(SF.words), 'r15508 (b) …the same where the kill is its scope\'s and this machine refuses it: the reply waits for that answer', SF);
 ok(SF.over && SF.landed === 1 && SF.left === 0 && SF.after === null, 'r15508 (i) THE SCOPE\'S KILL LANDS while a stop is owed: nothing is owed any more, said once', SF);
@@ -769,8 +781,10 @@ const J5 = without([
   [" || r === 'nokill')) this._termOwe(", ")) this._termOwe(", 'a scope that cannot be killed whole unsaid'],
   ["['refused', 'unread', 'nokill'].includes(k.r) ? 'its scope could not", "false ? 'its scope could not", 'the wedge step\'s old words'],
   ["if (r === 'killed' || r === 'hub') this._termWent(job, run, false); else if", "if", 'a debt its scope\'s kill never pays'],
+  ["(r.unjudged || o.joined || o.late)", "(r.unjudged || o.joined)", 'a run\'s words never made anew'],
 ], 'red-scope');
-const C1 = await scopeSilentScene(J5, 'redsilent'), C2 = await scopeOldScene(J5, 'redold'), C3 = await scopeSoftScene(J5, 'redsoft');
+const C1 = await scopeSilentScene(J5, 'redsilent'), C2 = await scopeOldScene(J5, 'redold'), C3 = await scopeSoftScene(J5, 'redsoft'), C4 = await forceCountScene(J5, 'redcount');
+ok(/left running/.test(C4.last), 'RED (a run\'s words never made anew, the same copy): it ends saying two processes left running that were ended — the law above bites', C4);
 ok(!C1.waits && C1.kill === null && !C2.waits && C2.row === null && / — its scope was killed, then its wrapper/.test(C2.end) && !!C3.row && C3.landed === 0, 'RED (r15520 (a), (c), (f), one copy): both replies read as stopped, the end claims a scope killed, and the debt stands over a scope that is dead — the laws above bite', { silent: C1, old: C2, soft: C3 });
 const J4 = without([
   [" this._termOwe(job, run, { why: this._doorWhy(run), cause: 'until', pass: true });", '', 'a marker met at an unread door unsaid'],
