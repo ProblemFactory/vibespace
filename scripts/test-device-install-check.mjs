@@ -374,9 +374,10 @@ console.log('a re-pair retires the older installs of the SAME hub, after the new
   // old agent's EXIT and its lock freed, not only its dial link's drop at the hub — an agent still alive holding the lock refuses the
   // next start («already running», exit 3: it never dials). `waitExit: false` is the release's wait, for the red control only.
   // Slice A3: the agent goes by its own birth record (endAgentOf above); a stand-in agent, which writes none, by the identity read at its spawn (w.agent)
-  const stopRoot = async (w, { waitExit = true } = {}) => { const p = rootLock(w), id = w.agent || birthOf(w.root); if (p) endAgentOf(w.root, id); await waitFor(() => !DP.agentdDials.has('icdev'), 10000);
+  // `lockOnly: true` is a wait that ends on the freed lock alone, for a red control only.
+  const stopRoot = async (w, { waitExit = true, lockOnly = false } = {}) => { const p = rootLock(w), id = w.agent || birthOf(w.root); if (p) endAgentOf(w.root, id); await waitFor(() => !DP.agentdDials.has('icdev'), 10000);
     if (!waitExit || !p) return { pid: p, gone: !p };
-    return { pid: p, gone: !!(await waitFor(() => !stands(id) && rootLock(w) !== p, 10000)) }; };
+    return { pid: p, gone: !!(await waitFor(() => (lockOnly || !stands(id)) && rootLock(w) !== p, 10000)) }; };
   const dis = (w) => path.join(w.vs, 'disabled-launchagents');
 
   // ① the re-pair
@@ -461,17 +462,33 @@ console.log('a re-pair retires the older installs of the SAME hub, after the new
   }
   // r8999: THE WAIT BEFORE A RESTART IS THE OLD AGENT's EXIT — a stand-in agent of a scratch root holds the lock and lingers 1.5 s
   // after its SIGTERM (as an agent ending its sessions does): stopRoot returns only once it has exited and freed the lock; RED: the
-  // release's wait (the hub's dial link only) returns at once with the stand-in still alive — the window a new agent is refused in
+  // release's wait (the hub's dial link only) returns at once with the stand-in still alive — the window a new agent is refused in.
+  // THE LEG ASKS THE AGENT'S IDENTITY, as the wait does (主开发 r16745: red on both tries at the thirteenth dry tip, 1510 and 1509 ms): an
+  // agent that has ended and is not yet collected by its parent (this suite) is GONE to its identity, and its bare number still answers
+  // signal 0; the wait looks each 150 ms and the stand-in lives 1500, so the two meet. The leg wants the end PROVEN: «cannot be told»
+  // is no end. ITS STAND-IN FREES THE LOCK FIRST and then lingers: one that frees it as it exits is over at the wait's next look either
+  // way, and a wait that no longer asked the identity would pass. Each scene is judged FORMED: stopRoot read this stand-in's own number
   {
     const SR = path.join(S, 'linger-root'); fs.mkdirSync(path.join(SR, 'state'), { recursive: true });
     const lockF = path.join(SR, 'state', 'agentd.lock');
-    const lingerJs = `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(lockF)}, String(process.pid)); process.on('SIGTERM', () => setTimeout(() => { try { fs.unlinkSync(${JSON.stringify(lockF)}); } catch { } process.exit(0); }, 1500)); setInterval(() => { }, 1e6);`;
-    const lingerOf = async () => { const c = spawn(process.execPath, ['-e', lingerJs], { stdio: 'ignore' }), agent = born(c); await waitFor(() => rootLock({ root: SR }) === c.pid, 5000, 50); return { pid: c.pid, agent }; };
-    const a1 = await lingerOf(), t1 = Date.now(), s1 = await stopRoot({ root: SR, agent: a1.agent }), ms1 = Date.now() - t1;
-    ok(gateOf(s1.gone) && !alive(a1.pid) && ms1 >= 1000, `r8999: the wait before a restart is the old agent's EXIT — stopRoot returned after ${ms1} ms, the lingering stand-in gone and its lock freed`, { s1, ms1 });
-    const b1 = await lingerOf(), s2 = await stopRoot({ root: SR, agent: b1.agent }, { waitExit: false }), stillUp = alive(b1.pid);
-    ok(stillUp, 'RED (the release\'s wait — the hub\'s dial link only): stopRoot returns at once while the old agent still lives — a restart there is refused («already running», exit 3) and never dials', { s2, stillUp });
-    await waitFor(() => !alive(b1.pid), 5000, 50);
+    const lingerJs = (lockFirst, ms) => `const fs = require('fs'), free = () => { try { fs.unlinkSync(${JSON.stringify(lockF)}); } catch { } }; process.on('SIGTERM', () => { ${lockFirst ? 'free(); ' : ''}setTimeout(() => { ${lockFirst ? '' : 'free(); '}process.exit(0); }, ${ms}); }); fs.writeFileSync(${JSON.stringify(lockF)}, String(process.pid)); setInterval(() => { }, 1e6);`;
+    const lingerOf = async (lockFirst, ms = 1500) => { const c = spawn(process.execPath, ['-e', lingerJs(lockFirst, ms)], { stdio: 'ignore' }), agent = born(c); await waitFor(() => rootLock({ root: SR }) === c.pid, 5000, 50); return { pid: c.pid, agent, child: c }; };
+    const ended = (x) => PI.aliveIdentity(x.agent) === false, over = (x, s) => s.pid === x.pid && s.gone === true && ended(x);
+    const a1 = await lingerOf(true), t1 = Date.now(), s1 = await stopRoot({ root: SR, agent: a1.agent }), over1 = over(a1, s1), ms1 = Date.now() - t1;
+    ok(over1 && ms1 >= 1000, `r8999: the wait before a restart is the old agent's EXIT — stopRoot returned after ${ms1} ms, the lingering stand-in gone and its lock freed`, { s1, over1, ms1, agent: a1.agent });
+    const b1 = await lingerOf(false), s2 = await stopRoot({ root: SR, agent: b1.agent }, { waitExit: false }), stillUp = stands(b1.agent);
+    ok(s2.pid === b1.pid && stillUp, 'RED (the release\'s wait — the hub\'s dial link only): stopRoot returns at once while the old agent still lives — a restart there is refused («already running», exit 3) and never dials', { s2, stillUp, agent: b1.agent });
+    await waitFor(() => ended(b1), 5000, 50);
+    // RED: the same stand-in under a wait that asks the lock alone — it SAYS gone while the agent lives on (10 s here, ended by its
+    // handle after the look), and the first leg's own question answers no
+    const c1 = await lingerOf(true, 10000), s3 = await stopRoot({ root: SR, agent: c1.agent }, { lockOnly: true }), over3 = over(c1, s3), lives3 = stands(c1.agent);
+    ok(s3.pid === c1.pid && s3.gone === true && lives3 && !over3, 'RED (a wait that ends on the freed lock alone): it says gone while the old agent still lives — the first leg\'s question, put to it, answers no', { s3, lives3, over3, agent: c1.agent });
+    endOwn(c1.child); await waitFor(() => ended(c1), 5000, 50);
+    // the moment of r16745 made on purpose: this loop is HELD by child waits, so it collects nothing while its child ends
+    const z = spawn('sleep', ['0.1'], { stdio: 'ignore' }), z1 = { pid: z.pid, agent: born(z) };
+    for (let i = 0; i < 40 && z1.agent && !ended(z1); i++) { try { execFileSync('sleep', ['0.1'], { timeout: 5000 }); } catch { break; } }
+    const bare = alive(z1.pid), byId = ended(z1);
+    ok(bare && byId, 'a child that has ended and is not yet collected: its bare number still answers signal 0 (what the first leg asked before: red there), its identity says it has ended', { bare, byId, agent: z1.agent });
   }
 
   // ③ RED CONTROL: the installer without the retire step (the base) — the same five siblings, nothing retired
