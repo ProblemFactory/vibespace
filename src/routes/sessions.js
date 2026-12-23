@@ -207,7 +207,7 @@ function setup(ctx) {
     // the file's own rows took back; `takenBack: 'unread'` = not known in time, said on the page in words
     const HELD = require('../server/card-lines.js');
     const asHeld = (cards) => { const now = seamOf(), s = now.by === 'live' ? activeSessions.get(req.query.sid) : null; return s && s._normalizer ? HELD.asHeld(s._normalizer, cards) : cards; };
-    const checked = async (page) => (page.cards === 'range' || ref.host ? { cards: page.messages, said: null } : HELD.takenBack({ fp, backend: ref.backend, sessionId: ref.sessionId, from: page.fromLine, to: page.toLine, cards: page.messages }));
+    const checked = async (page) => (page.cards === 'range' || ref.host ? { cards: page.messages, said: null } : HELD.takenBack({ fp, backend: ref.backend, from: page.fromLine, to: page.toLine, cards: page.messages }));
 
     // E7 (r9141): THE OLDER PAGE BY ID, THEN BY LINE — E4's range cards, the anchor's line included; an id the hub cannot place and a
     // range not ready inside the resident are said by name (the page takes the road that can read, or says why: r9361)

@@ -353,7 +353,7 @@ try {
     const recs = [...older(3), typed('stow the sails'), said('msg_n1', 'Stowed.'), typed('and the ropes'), said('msg_n2', 'Coiled.'), typed('and the deck'), said('msg_n3', 'Swept.')];
     const w = world([...recs, cutRow({ leafUuid: recs[5].uuid, rewound: true, cutUuid: recs[6].uuid }), ...older(5, 'after')], { from: 19 });
     const noticeOf = async (door) => ((await ROADS['jump, slab'](w, 8, 14, { door })).messages || []).find((m) => m.noticeKind === 'rewound');
-    const g = await noticeOf(copyOf('patient-notice', { lines: [PATIENT] }).door), r = await noticeOf(copyOf('own-words', { lines: [PATIENT, ['if (said >= 0 && head.length && ids.length) list[said] =', 'if (false) list[said] =']] }).door), of = (m) => (m ? [m.srcLine, m.content[0].text, m.content[0].rewindData] : null);
+    const g = await noticeOf(copyOf('patient-notice', { lines: [PATIENT] }).door), r = await noticeOf(copyOf('own-words', { lines: [PATIENT, ['if (said >= 0 && (laid || n)) {', 'if (false) {']] }).door), of = (m) => (m ? [m.srcLine, m.content[0].text, m.content[0].rewindData] : null);
     ok(!!g && g.srcLine === 12 && g.content[0].text === 'Rewound to a message before this view — it and the 4 messages above were taken back (files unchanged)' && g.content[0].rewindData.taken === 4 && g.content[0].rewindData.prompts === 2 && g.content[0].rewindData.before === true,
       'a page that begins below the message a rewind went back to: the notice says the four messages above it were taken back, two of them typed', of(g));
     ok(!!r && r.content[0].text !== g.content[0].text && !r.content[0].rewindData.taken, 'RED (the slab\'s own notice left): four messages are struck and the notice says it is not in this view', of(r));
@@ -367,6 +367,10 @@ try {
     const headless = world([bareLine(), ...older(1, 'first'), row(), ...older(5, 'after')], { from: 12 }), apart = world([...older(1, 'first'), row(), bareLine(), row(), ...older(5, 'after')], { from: 13 });
     const k = older(3, 'kept'), kept = world([...k.slice(0, 2), bareLine(), ...k.slice(2), cutRow({ leafUuid: k[1].uuid, rewound: true }), bareLine(), cutRow({ leafUuid: k[1].uuid, rewound: true }), ...older(5, 'after')], { from: 18 });
     const t = older(3, 'twice'), named = world([...t, cutRow({ leafUuid: t[3].uuid, rewound: true, cutUuid: t[4].uuid }), cutRow({ leafUuid: t[1].uuid, rewound: true, cutUuid: t[2].uuid }), ...older(5, 'after')], { from: 16 });
+    // …and: a command typed in the terminal, between two such rows and as the conversation's first record; a named rewind above the page, one to the very start below it; a row the next one heals
+    const slash = () => ({ type: 'system', subtype: 'local_command', content: '<command-name>/status</command-name>', uuid: uid(), timestamp: at() }), c = older(2, 'count'), h = older(1, 'heal');
+    const order = world([...older(1, 'first'), row(), slash(), row(), ...older(5, 'after')], { from: 12 }), command = world([slash(), ...older(1, 'first'), row(), ...older(5, 'after')], { from: 11 });
+    const counted = world([...c.slice(0, 2), cutRow({ leafUuid: null, rewound: true, cutUuid: c[0].uuid }), ...c.slice(2), row(), ...older(5, 'after')], { from: 13 }), healed = world([...h, row(), cutRow({ leafUuid: h[1].uuid }), ...older(1, 'again'), row(), ...older(5, 'after')], { from: 14 });
     /** a page's cards by their lines, each with its mark; a notice with the count and the place its words say, and «now» where it wears no time of the page's */
     const says = async (M, w, a, b) => {
       const mm = createMessageManager('claude', 'gap'); mm.convertHistory(await CX.readJsonlLineRangeAsync(w.fp, a, b)); const { cards } = await M.takenBack({ fp: w.fp, from: a, to: b, cards: mm.messages }, LONG);
@@ -385,17 +389,23 @@ try {
       }).filter((x) => parseInt(x.replace('notice ', ''), 10) >= a);
     };
     const wrong = [], count = {};
-    for (const [name, w] of Object.entries({ one, two, behind, headless, apart, kept, named })) {
+    for (const [name, w] of Object.entries({ one, two, behind, headless, apart, kept, named, order, command, counted, healed })) {
       const whole = await says(CL, w, 0, 12); count[name] = whole.filter((x) => /^notice \d+ of [1-9]\d* here$/.test(x)).length;
       for (let a = 1; a < 11; a++) { const page = await says(CL, w, a, 12), due = owes(whole, a); if (J(page) !== J(due)) wrong.push([name, a, page, due]); }
     }
-    ok(wrong.length === 0 && J(count) === J({ one: 1, two: 1, behind: 2, headless: 1, apart: 1, kept: 1, named: 2 }), 'each page of the seven files, from every line on: the marks and the notices are the whole file\'s, each says how many it took back here and whether that began above, and none wears the time of the reading', { count, wrong: wrong.slice(0, 3) });
+    ok(wrong.length === 0 && J(count) === J({ one: 1, two: 1, behind: 2, headless: 1, apart: 1, kept: 1, named: 2, order: 2, command: 1, counted: 2, healed: 1 }), 'each page of the eleven files, from every line on: the marks and the notices are the whole file\'s, each says how many it took back here and whether that began above, and none wears the time of the reading', { count, wrong: wrong.slice(0, 3) });
     const red = async (tag, from, to, w, a) => says(linesOnly(tag, [[from, to]]), w, a, 11);
     const mute = await red('no-word', LAY, 'laid = false;', one, 7), struckOnly = await red('no-word-at-the-row', LAY, 'laid = said < 0 && here && !!r.notice && n > 0;', one, 8), now = await red('laid-now', 'ts: by.ts, ', '', one, 7), first = await red('first-now', 'if (out[i].ts > out[first].ts)', 'if (false)', named, 6);
     ok(J(mute) === J(['7 gone', '9', '10']), 'RED (as the slab reads its own lines): the answer is struck and nothing says why', mute);
     ok(J(struckOnly) === J(['9', '10']) && J(now) === J(['7 gone', 'notice 8 of 1 before now', '9', '10']) && J(first.slice(0, 2)) === J(['notice 6 of 0 not here now', 'notice 7 of 0 not here now']), 'REDS (a page that begins at the row; the laid notice\'s time; the time of the notices at a page\'s head): no word, and the time of the reading', { struckOnly, now, first });
-    const guess = linesOnly('a-line-is-a-turn', [['turns.some((l) => l >= start && l < r.line && !taken(l))', 'start < Math.min(from, r.line)']]), told = async (w, a) => (await says(guess, w, a, 11)).filter((x) => x.startsWith('notice')), G = [await told(headless, 1), await told(apart, 4), await told(kept, 3)];
+    const guess = linesOnly('a-line-is-a-turn', [['if (c.ids.length) { r.card = true; r.turn = !c.already; }', 'r.card = r.turn = true;']]), told = async (M, w, a, b = 11) => (await says(M, w, a, b)).filter((x) => x.startsWith('notice')), G = [await told(guess, headless, 1), await told(guess, apart, 4), await told(guess, kept, 3)];
     ok(J(G) === J([['notice 3 of 2 before'], ['notice 4 of 0 not here'], ['notice 7 of 4 before']]), 'RED (any line above the page taken for a turn): two notices send a person above the page for a message that is on it, and a row\'s twin gets a notice of its own', G);
+    const again = await told(linesOnly('taken-again', [['if (span(a)) { b = span(a).end; left += b - a; continue; }', '']]), apart, 4), own = await told(linesOnly('slab-count', [['(laid || n)', '(laid || (head.length && n))']]), counted, 1), marked = await told(linesOnly('marks-kept', [['mm.messages.map(({ rewound, ...m }) => m)', 'mm.messages']]), healed, 3);
+    ok(J([again, own, marked]) === J([['notice 4 of 0 not here'], ['notice 2 of 1 before', 'notice 5 of 3 here'], ['notice 6 of 2 here']]), 'REDS (what an earlier rewind took asked again; the slab\'s own count left; the marks of the few lines read): a twin gets a notice, a message is counted twice, and what a healed row did not take is not seen', { again, own, marked });
+    const far = world([...older(100, 'long'), row(), ...older(5, 'after')], { from: 206 }), real = CX.readJsonlLineRangeAsync, looks = [];
+    CX.readJsonlLineRangeAsync = (fp, a, b) => { looks.push([a, b]); return real(fp, a, b); };
+    const deep = await told(CL, far, 190, 205).finally(() => { CX.readJsonlLineRangeAsync = real; });
+    ok(J(looks) === J([[190, 205], [0, 64]]) && J(deep) === J(['notice 200 of 10 before']), 'a page far below the start asks for the first lines alone: the first message stands there', { looks, deep });
   }
   {
     // A NAME ALREADY BEING ASKED IS WAITED FOR. The last message kept (line 3) is named by a rewind and, in the same look, by the plain row behind
