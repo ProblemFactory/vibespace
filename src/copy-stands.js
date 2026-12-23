@@ -2,7 +2,7 @@
 /**
  * copy-stands.js — ROW B-1309, STEP A (主开发 r16393 / r16400): A COPY OF A PAIRED MACHINE's FILE THAT STANDS STILL. The file of the
  * conversation became another one there (replaced, or rewritten) and did not land here: this hub keeps its last copy as it stood. TWO WORDS:
- * 'large' — the file is past the fetch's bound, no look brings it; 'waits' — it is not, and the next look that reads it whole lands it.
+ * 'large' — the file is past the fetch's bound, no look brings it whole; 'waits' — it is not, and the next look that reads it whole lands it.
  * That is one fact, the HUB's own, by machine, program, conversation and FILE — a Codex conversation of three files may have its first one
  * stand still. PURE of any program: src/hosts.js notes it at the end of each look at a machine, and writes it into the copy's own record
  * (`stands` in its .meta), so a hub started again with the machine off says it too, and the sweep by age leaves such a copy alone.

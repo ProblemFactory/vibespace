@@ -212,7 +212,7 @@ console.log('— ⑧ another file lands over the copy (the rest of it: scripts/t
     const { residentMark: mark } = await p.live('sess-1'), looks = looksOf(m);
     const ask = async (rs) => { const ref = { ...codex, sessionId: THREAD, cwd: CWD, host: m.id, webuiId: 'sess-1', rs }, a = await svc.page(ref, { offset: 0, limit: 50, rs }), b = await svc.turnmap(ref, { rs }); await looks.home(); return `${a.refused || drawn(a.messages)}, ${b.refused || `${b.turns.length} turns`}`; };
     const before = `${await ask(mark)}, ${looks.all.length} look`; srv.live('sess-2', THREAD, m.id, 'codex'); const { residentMark: twin } = await p.live('sess-2');
-    put(farCodex, A1, other(A1, 'VS-U11', 'VS-U81')); m.cap = 20000; await m.look(THREAD, 'codex'); const stands = hub.STANDS.conversation(m.id, 'codex', THREAD);   // past the bound
+    put(farCodex, A1, other(A1, 'VS-U11', 'VS-U81').replace('.750Z', '.751Z')); m.cap = 20000; await m.look(THREAD, 'codex'); const stands = hub.STANDS.conversation(m.id, 'codex', THREAD);   // past the bound, and another one: its first bytes differ
     put(farCodex, A3, other(A3, 'VS-U15', 'VS-U85')); await m.look(THREAD, 'codex'); const landed = hub.STANDS.movedSince(m.id, 'codex', THREAD, Number(mark));
     const same = (await p.live('sess-1')).residentMark === mark, now = await ask(mark), older = await ask(String(Number(mark) - 1)), door = [];
     if (reds) for (const Route of [undefined, ...reds]) door.push(await doors(m, srv.sessions, mark, twin, Route));

@@ -111,7 +111,7 @@ console.log('— …and a window that counts in the list it drew (row B-54e3, E8
 console.log('— ② a Codex conversation: of one file, and of three whose first one stands still');
 {
   const FIX = JSON.parse(fs.readFileSync(path.join(CHECKOUT, 'scripts/fixtures/codex-taken-back-0.177.3.json'), 'utf8')).files, F = require(path.join(REPO, 'src/discovery-facts.js'));
-  const [A1, A3, A4, K1] = ['01', '25', '30', '47'].map((t) => Object.keys(FIX).find((n) => F.codexFileIdOf(n).endsWith('0000000000' + t))), ONE = F.codexThreadIdOf(A1), textOf = (n) => FIX[n].join('\n') + '\n', other = textOf(A1).replace(/VS-U11/g, 'VS-U81') + FIX[A1].at(-1) + '\n';
+  const [A1, A3, A4, K1] = ['01', '25', '30', '47'].map((t) => Object.keys(FIX).find((n) => F.codexFileIdOf(n).endsWith('0000000000' + t))), ONE = F.codexThreadIdOf(A1), textOf = (n) => FIX[n].join('\n') + '\n', inside = textOf(A1).replace(/VS-U11/g, 'VS-U81'), other = inside.replace('.750Z', '.751Z') + FIX[A1].at(-1) + '\n';
   const lay = (names) => { fs.rmSync(farCodex, { recursive: true, force: true }); for (const n of names) put(farCodex, n, textOf(n)); };
   const C = require(path.join(REPO, 'src/adapters/codex.js')), one = machine(hub), three = machine(hub), codex = { backend: 'codex' };
   lay([A1]);
@@ -121,6 +121,14 @@ console.log('— ② a Codex conversation: of one file, and of three whose first
   ok(drawn(first.messages) === run(11, 13) && drawn(still.messages) === `${run(11, 13)} |large` && still.copyStands === true && still.historyNotLoaded === null, `one file, replaced and past the bound: «${drawn(still.messages)}»`, { first: drawn(first.messages), still: drawn(still.messages) });
   const leave = async (m) => { fs.rmSync(path.join(COPIES, m.id), { recursive: true, force: true }); C._resetRolloutIndexForTests(); await C.refreshCodexRolloutIndex(); };   // that machine's copies are gone: the next one's are the conversation's
   await leave(one);
+  // THE LIMIT the handbook names (docs/kb-file-structure.md, «THE MIDDLE IS NOT COMPARED»), as it is today: a file whose first bytes and whose bytes at the
+  // copy's end are the copy's, and whose middle alone is another, is taken for the same one. No line says it, and the old cards stay
+  const near = async (Host, next) => {
+    lay([A1]); const m = machine(hub, Host), w = server(hub, m).page(); await w.open('view-1', ONE, codex);
+    m.cap = put(farCodex, A1, next) - 1; const r = await w.open('view-1', ONE, codex); await leave(m); return `${drawn(r.messages)} ${!!r.copyStands}`;
+  };
+  const missed = await near(hub.HostManager, inside), saidSo = await near(hub.HostManager, other), asked = await near(copyOf(HOSTS, 'const sameAnew = async (remotePath, size, localSize, fid, readAt) => {', 'const sameAnew = async (remotePath, size, localSize, fid, readAt) => { return false;', 'its content never asked for').HostManager, inside);
+  ok(missed === `${run(11, 13)} false` && saidSo === `${run(11, 13)} |large true` && asked === saidSo, `THE LIMIT: another file there whose middle alone differs is taken for the same one, unsaid: «${missed}»; one that differs in its first bytes too is said: «${saidSo}»; RED (its number alone decides): ${asked}`, { missed, saidSo, asked });
   lay([A1, A3, A4]);
   const w3 = server(hub, three).page(), whole = await w3.open('view-1', ONE, codex), WHOLE = '11 (11) 15 (15) 17 (17) 101 (101)', PART = '11 (11) |large-part 15 (15) 17 (17) 101 (101)';
   put(farCodex, A1, other); three.cap = 20000;   // the first file alone is past it
@@ -249,7 +257,7 @@ console.log('— …of four, whose third one stands past the bound: the ones bef
     fs.rmSync(farCodex, { recursive: true, force: true }); C._resetRolloutIndexForTests(); await C.refreshCodexRolloutIndex();
     const m = machine(hub, HM), at = path.join(COPIES, m.id, 'codex'), kept = () => fs.readdirSync(at).filter((n) => n.endsWith('.jsonl')).map((n) => (n.includes(F.codexFileIdOf(A3)) ? 'second' : n.includes(F.codexFileIdOf(A4)) ? 'third' : n.includes(F.codexFileIdOf(K1)) ? 'fourth' : 'first')).sort().join();
     for (const n of [A1, A3, A4]) put(farCodex, n, text(n)); await m.look(ONE, 'codex'); const had = kept();
-    m.cap = put(farCodex, A4, text(A4) + (FIX[A4].at(-1) + '\n').repeat(200)) - 1; const word = await m.look(ONE, 'codex');
+    m.cap = put(farCodex, A4, text(A4).replace('.187Z', '.188Z') + (FIX[A4].at(-1) + '\n').repeat(200)) - 1; const word = await m.look(ONE, 'codex');   // another one: its first bytes differ
     for (const n of fs.readdirSync(at)) if (n.includes(F.codexFileIdOf(A3))) fs.rmSync(path.join(at, n));   // the second one is not here (its copy never came)
     put(farCodex, A5, JSON.stringify(head) + '\n' + FIX[K1].slice(1).join('\n') + '\n'); await m.look(ONE, 'codex');
     const r = `${had} · ${word} · ${kept()}`; fs.rmSync(path.join(COPIES, m.id), { recursive: true, force: true }); hub.STANDS.forgetHost(m.id); C._resetRolloutIndexForTests(); await C.refreshCodexRolloutIndex(); return r;

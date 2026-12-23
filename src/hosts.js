@@ -380,6 +380,16 @@ const codeOf = (c) => { const x = String(c || ''); return /^[A-Za-z0-9_-]{1,48}$
 // B-0248 unit 4: a cached remote copy's landing waits at most this long (the fetch's own ssh bound is 120 s)
 const CACHE_LAND_MS = 120000;
 const SEAM_BYTES = 4096;   // how much of the copy's end a delta is read over again (_sameAtSeam)
+// the agent reads a range in pieces of this many bytes and opens the path anew for each (src/agentd/agentd.js, its read-range loop)
+const AGENT_PIECE = 4 * 1024 * 1024;
+/** how many bytes the FIRST frame of a zstd archive says it holds unpacked, by its first bytes (RFC 8878, the frame's head: a descriptor, a window byte,
+ *  a dictionary's number, then the length); null where it does not say. What stands behind that frame is not looked for */
+const zstPlainLength = (b) => {
+  if (!b || b.length < 5 || !isZstBuffer(b)) return null;
+  const d = b[4], single = (d >> 5) & 1, n = d >> 6 ? 1 << (d >> 6) : single, at = 6 - single + [0, 1, 2, 4][d & 3];
+  if (!n || b.length < at + n) return null;
+  return n === 1 ? b[at] : n === 2 ? b.readUInt16LE(at) + 256 : n === 4 ? b.readUInt32LE(at) : Number(b.readBigUInt64LE(at));
+};
 const DELTA_STEP = 4 * 1024 * 1024;   // …and a delta is written into it this much at a time (_appendDeltaAt), as the writer copies a whole one
 
 /** DOES THIS FILE HOLD A CLAUDE LOGIN, asked by sh where no device agent answers (row B-a69b): the descriptor's own mark over the file as one
@@ -3824,7 +3834,7 @@ class HostManager {
     // number (a decimal string) and its birth in whole seconds, each only where the machine gives it (an older agent, a stat form with
     // neither: none, and the seam alone tells: _sameAtSeam). The copy's record keeps the identity its bytes came from; ANOTHER one is another file at
     // the path (renamed over it, made anew): never a delta onto the old bytes nor the old bytes served for it — the whole fetch, on
-    // both rungs, and what the slab rung saw reaches the ssh rung (`observed.replaced`)
+    // both rungs, and what the slab rung saw reaches the ssh rung (`observed.replaced`). Past the cap, where no whole fetch is, its content is asked for first (`sameAnew`)
     const fileIdOf = (ino, bornS) => {
       const i = /^[1-9][0-9]{0,19}$/.test(String(ino || '')) ? String(ino) : null, b = Number(bornS) > 0 ? Math.floor(Number(bornS)) : null;
       return i || b ? { ...(i ? { ino: i } : {}), ...(b ? { born: b } : {}) } : null;
@@ -4016,18 +4026,39 @@ class HostManager {
     // when the cache already holds a prefix we fetch ONLY what stands behind it
     // (and its own last bytes over again, the seam below) via read-range instead of re-pulling the whole file (the remote-jsonl
     // whole-file cache's biggest cost). Any failure → legacy ssh path below.
-    const observed = { moved: false, replaced: false };      // what the slab rung learns about the SLOT (and, r10899, about the machine's FILE), read by the ssh rung (see the append refusal below)
+    const observed = { moved: false, replaced: false, other: null };      // what the slab rung learns about the SLOT (and, r10899, about the machine's FILE), read by the ssh rung (see the append refusal below)
     // THE SEAM, one rule for both rungs (row B-1309, _sameAtSeam): the copy's own last bytes, read in the turn the delta is asked for; and what a rung that saw other
     // bytes there has learnt: another file, as by its number. Past the cap the copy stands as it was, and the refusal says so
     const seamAt = (localSize) => { const n = Math.min(SEAM_BYTES, localSize), b = readCacheAt(localSize - n, n); if (!b) throw Object.assign(new Error('the end of the cached copy could not be read'), { code: 'ECOPYEND' }); return b; };
     const otherAtSeam = (size) => { observed.replaced = true; said.replaced = true; said.large = size > maxBytes; if (size > maxBytes) throw tooLarge(size, '', true); };
+    const standsThere = async (held, at, readAt) => {   // are these bytes of the copy the file's own, at the same place?
+      const got = await readAt(at, held.length);
+      if (got.length < held.length) throw Object.assign(new Error(`short read at the seam: ${got.length} of ${held.length}`), { code: 'ESEAMSHORT' });
+      return this._sameAtSeam(held, got);
+    };
     // PAST THE CAP THE SEAM IS READ ALONE FIRST, and the growth asked for only behind the copy's own bytes: a file that is another one is never fetched whole there, so read
     // in one with the growth every look would bring that growth and throw it away. BEFORE the growth's own size is weighed: past the cap too, it still says «replaced»
     const seamFirst = async (size, localSize, readAt) => {
-      const seam = seamAt(localSize), got = await readAt(localSize - seam.length, seam.length);
-      if (got.length < seam.length) throw Object.assign(new Error(`short read at the seam: ${got.length} of ${seam.length}`), { code: 'ESEAMSHORT' });
-      if (!this._sameAtSeam(seam, got)) otherAtSeam(size);
+      const seam = seamAt(localSize);
+      if (!(await standsThere(seam, localSize - seam.length, readAt))) otherAtSeam(size);
     };
+    // THE SAME CONTENT UNDER ANOTHER NUMBER (row B-1309): a file copied back, restored, or written out anew holds every byte the old one held. Past the cap
+    // no whole fetch can bring it, so before it is called another file its first bytes and those at the copy's end are asked for: both the copy's own, and the
+    // file no shorter than the copy, it goes on from the copy, and the record takes its number. WHAT LIES BETWEEN THE TWO IS NOT COMPARED
+    // A file that has grown by more than the cap is not asked: nothing could be laid behind the copy, and the window is to say so. One that cannot be read where the copy's bytes would stand is not the same: the machine did answer
+    const sameAnew = async (remotePath, size, localSize, fid, readAt) => {
+      if (!(size > maxBytes && localSize > 0 && localSize <= size && size - localSize <= maxBytes && !isZstPath(remotePath) && heldStampedBytes(localSize) && cacheUsable(remotePath, size))) return false;
+      const seam = seamAt(localSize), head = readCacheAt(0, seam.length); if (!head) throw Object.assign(new Error('the beginning of the cached copy could not be read'), { code: 'ECOPYEND' });
+      try { if (!(await standsThere(head, 0, readAt)) || !(await standsThere(seam, localSize - seam.length, readAt))) return false; }
+      catch (e) { if (e && e.code === 'ESEAMSHORT') return false; throw e; }
+      meta = { ...meta, landingOther: undefined, landingSeen: undefined, ...landedNow(), ...idAfter(fid, true) };
+      try { await this._landCacheMeta(metaPath, JSON.stringify(meta), id); } catch { }   // not written: this look goes on all the same, and the next one asks again
+      return true;
+    };
+    // …AND ITS COMPRESSED TWIN: Codex packs a finished conversation's file a week after its last line (`<its name>.zst`, under the file's own time, the file
+    // itself gone). Past the cap the archive is not brought either; a copy of that very length and time holds all of it, so it stays, and nothing is said
+    const twinHolds = async (remotePath, size, mtime, localSize, readAt) => size > maxBytes && localSize > 0 && !!meta && !!meta.remotePath && remotePath === meta.remotePath + '.zst' && exactMeta() && meta.size === localSize && meta.mtime === mtime
+      && !cacheIsCompressed() && cacheBytesOk(meta.remotePath, { deep: legacyMeta() }) && zstPlainLength(await readAt(0, 18)) === localSize;
     // what the journal calls a fault of the seam's read: its code, or what the run itself says (its bound, its signal, ssh's own end); never its words, which can hold a path
     const faultName = (e) => String((e && (e.code || (e.killed ? 'its time was out' : e.signal) || (e.sshEnd != null ? `ssh ended ${e.sshEnd}` : ''))) || 'no code');
     let answered = 0, fault = null;   // B-437e unit 1 B3: when the agent's link answered this fetch's find · why its rung gave no copy all the same
@@ -4065,6 +4096,21 @@ class HostManager {
         let localSize = 0, copyNow = null;
         try { const ls = fs.statSync(cachePath, { bigint: true }); localSize = Number(ls.size); copyNow = { ino: String(ls.ino), size: localSize, born: String(ls.birthtimeNs) }; } catch { }
         resolveMeta(copyNow);
+        const readSlab = async (off, len) => {
+          let r; try { r = await dm.fsReadRange(remotePath, off, len); } catch (e) { if (e && !e.code && /^(?:EACCES|EPERM)\b/.test(String(e.message))) return Buffer.alloc(0); throw e; }   // the agent answered: that file cannot be read there. Nothing of it, as the ssh rung's own read says it
+          await unmovedAfter(r); return r.data;
+        };
+        // …and that no other file was put in its place UNDER a read of more than one of the agent's pieces: such a read can hold bytes of both, and the copy's end would then be the new file's own
+        const oneFileUnder = async (n) => {
+          if (!fid || n <= AGENT_PIECE) return;
+          const s2 = await dm.fsStat(remotePath), now = s2 && s2.stat ? fileIdOf(s2.stat.ino, Number(s2.stat.born) / 1000) : null;
+          if (now && !(fid.ino && now.ino && now.ino !== fid.ino) && !(fid.born && now.born && now.born !== fid.born)) return;
+          if (s2 && s2.stat && s2.stat.size === size && Math.floor(s2.stat.mtimeMs / 1000) === mtime) return;   // its size and its time are what they were: a file system whose numbers are not stable gives one file another number at every look
+          observed.other = now; throw new Error('another file was put at its path under the read — not landed');
+        };
+        if (otherFile(fid)) observed.other = fid;   // handed to the ssh rung where this one ends before it knows
+        if (await twinHolds(remotePath, size, mtime, localSize, readSlab)) return cachePath;
+        if (observed.other && await sameAnew(remotePath, size, localSize, fid, readSlab)) observed.other = null;   // the same content: from here on its number is the record's. A link lost under it: the ssh rung asks again
         const replaced = otherFile(fid) || blindDelta(fid); if (replaced) { observed.replaced = true; said.replaced = true; said.large = size > maxBytes; }
         const usable = !replaced && cacheUsable(remotePath, size);   // ONE verdict per poll AND per rung: the whole-file scan behind it is memoized against the bytes it judged (round 7)
         if (meta && meta.size === size && meta.mtime === mtime && usable && copyNow != null && localSize === size) { await stampVerified(remotePath, size, mtime, fid); return cachePath; }
@@ -4102,6 +4148,7 @@ class HostManager {
           // permanently-ancient-history incident); mismatch → legacy ssh
           if (delta.data.length !== size - from) throw new Error(`short read-range: ${delta.data.length} of ${size - from}`);
           await unmovedAfter(delta);   // r7308: an older agent's padded read is landed only on a file that did not move under it
+          await oneFileUnder(delta.data.length);
           // …and never at an offset the slot has already moved past (round 4):
           // a stale offset appends a DUPLICATE region. Under the cap the whole
           // file is still fetchable, so fall through to the whole read below;
@@ -4131,6 +4178,7 @@ class HostManager {
           const whole = await dm.fsReadRange(remotePath, 0, size);
           if (whole.data.length !== size) throw new Error(`short read-range: ${whole.data.length} of ${size}`);
           await unmovedAfter(whole);   // r7308
+          await oneFileUnder(whole.data.length);
           // r11093 THE LAW: within one fetch, what a rung knows of the copy is what the disk says now — the record the mark just wrote
           meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fid || {}), size: whole.data.length, copy: copyNow, other: said.replaced === true })) || meta;   // r4006 law D + r11050: no exact claim; the landing named
           const other = !copyNow || !(await this._grewOnly(cachePath, whole.data)); landsAnew = landsAnew || other;
@@ -4196,15 +4244,25 @@ class HostManager {
     let localSizeSsh = 0, copyNowSsh = null;
     try { const ls = fs.statSync(cachePath, { bigint: true }); localSizeSsh = Number(ls.size); copyNowSsh = { ino: String(ls.ino), size: localSizeSsh, born: String(ls.birthtimeNs) }; } catch { }   // r11093 S1, S4
     resolveMeta(copyNowSsh);
+    // `tail -c +N | head -c LEN` reads just a piece (1-based on GNU and BSD alike)
+    const rangeSsh = async (off, len) => this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; tail -c +"$2" "$f" | head -c "$3"`, [remotePath, String(off + 1), String(len)]), { timeoutMs: 120000, maxBuffer: maxBytes + SEAM_BYTES + 1024, encoding: 'buffer' });   // B-3972 (ii-a), r11683: the path the machine's own find returned rides ENCODED (it sat inside double quotes)
+    try {
+      if (await twinHolds(remotePath, size, mtime, localSizeSsh, rangeSsh)) return cachePath;
+      if (!observed.replaced && (observed.other || otherFile(fidSsh)) && !(await sameAnew(remotePath, size, localSizeSsh, fidSsh || observed.other, rangeSsh))) observed.replaced = true;
+    } catch (e) {   // the command itself ended in an error (a `head` with no `-c`): not compared, so its number decides. Anything else is no answer: the copy as it stands, asked again at the next look
+      if (!Number.isInteger(e && e.sshEnd) || e.sshEnd === 255) {
+        this._warnDegradeOnce(id, `[hosts] ${id}: a kept copy could not be compared with the other file at its path (${faultName(e)}) — the copy is handed back as it stands, asked again at the next look`);
+        said.unanswered = true; return cachePath;
+      }
+      if (observed.other || otherFile(fidSsh)) observed.replaced = true;
+    }
     const replacedSsh = !!observed.replaced || otherFile(fidSsh) || blindDelta(fidSsh), usableSsh = !replacedSsh && cacheUsable(remotePath, size);
     if (replacedSsh) { said.replaced = true; said.large = size > maxBytes; }
     if (meta && meta.size === size && meta.mtime === mtime && usableSsh && copyNowSsh != null && localSizeSsh === size) { await stampVerified(remotePath, size, mtime, fidSsh); return cachePath; }
     // the same one-time over-stamp heal as the slab rung (round 6) — and this
     // is the rung that PRODUCED the shape, so it is the one that most often
-    // meets it. `tail -c +N | head -c LEN` reads just the gap (1-based on GNU
-    // and BSD alike). A host whose `head` knows no `-c` answers with an error: the
-    // heal's gap is then unverified, and the seam is read with the growth (below).
-    const rangeSsh = async (off, len) => this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; tail -c +"$2" "$f" | head -c "$3"`, [remotePath, String(off + 1), String(len)]), { timeoutMs: 120000, maxBuffer: maxBytes + SEAM_BYTES + 1024, encoding: 'buffer' });   // B-3972 (ii-a), r11683: the path the machine's own find returned rides ENCODED (it sat inside double quotes)
+    // meets it (`rangeSsh`, above). A host whose `head` knows no `-c` answers with an error:
+    // the heal's gap is then unverified, and the seam is read with the growth (below).
     await healOverStamp(remotePath, localSizeSsh, size, { usable: usableSsh, readRemote: rangeSsh });
     // APPEND-ONLY DELTA ON THE LEGACY RUNG TOO (B-7638 round 2). The slab rung
     // has grown an over-cap slot by its delta since 2.187.0; this rung only
