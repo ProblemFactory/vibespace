@@ -237,6 +237,8 @@ else await (async () => {
   const MORE = ['.mnav-more-menu', 'the ⋯ menu'], PLUS = ['.context-menu.mobile-sheet', 'the «+» sheet'];
   /** every window closed (`reset`: every files window, the drawer too), and the page at rest without them */
   const cleared = async (only = '') => { await came(only ? `no ${only} window left` : 'no window left', only ? `![...app.wm.windows.values()].some((w) => w.type === '${only}') && !app.sidebar?.isOpen` : 'app.wm.windows.size === 0', 5000); await atRest('that closed'); };
+  /** the phone's first screen shown over the windows, and at rest */
+  const homeOn = async () => { await evalJs(`app.phoneHome?.show?.(); true`); await came('the phone\'s first screen', 'app.phoneHome.shown()', 5000); await atRest('its first screen on show'); };
 
   /** The scene on the page: THREE desktops, the second active and named «工作» (the chip's badge «2» — its PLACE, r3), the ring at
    *  `ring`, one files window titled `title`. */
@@ -331,7 +333,7 @@ else await (async () => {
         let taps = 1, reached = await evalJs(IS_FILES), says = [];
         const dialog = await evalJs(NEW_SESSION);
         if (!reached) { says = await evalJs(MARK_FILES); if (says.length) { await tap('[data-ptt-files]'); taps = 2; reached = await waitFor(IS_FILES, 6000); } }
-        if (d === '#mobile-nav-new' && tag && reached) { await came('the files window of the + menu with its list', `(${IS_FILES}) && app.wm.windows.get(app.wm.activeWindowId).element.querySelectorAll('.file-item').length > 0`, 6000); await sleep(300); await shot(`${tag}-plus-tap2.png`); }
+        if (d === '#mobile-nav-new' && tag && reached) { await came('the files window of the + menu with its list', `(${IS_FILES}) && app.wm.windows.get(app.wm.activeWindowId).element.querySelectorAll('.file-item').length > 0`, 6000); await atRest('its list drawn'); await shot(`${tag}-plus-tap2.png`); }
         out.push({ door: d.replace('#mobile-nav-', ''), says, dialog, reached, taps });
       }
       await reset(); await cleared('files');
@@ -483,12 +485,12 @@ else await (async () => {
       ok(gateOf(rows.length) && verdictOf(rows.every((r) => r.h >= 44 && r.fs >= 16)), `${lang} ${vw} px: ② every ⋯ row is ≥ 44 px tall in ≥ 16 px words (${rows.map((r) => r.h + '/' + r.fs).join(', ')})`, rows);
       await shot(`after-${lang}-${vw}-more.png`);
       if (vw === 360 && lang === 'zh') {
-        await setRing(52); await sleep(200);
+        await setRing(52); await atRest('the ring at 52');
         const live = await evalJs(MORE_ROWS), glyph = () => evalJs(`(() => { const g = document.querySelector('.mnav-more-menu .context-menu-item[data-key="usage"] .mnav-more-icon'); return { n: g?.querySelector('.usage-donut-label')?.textContent || '', arc: (g?.querySelector('.usage-donut')?.getAttribute('style') || '').match(/\\d+deg/)?.[0] || '' }; })()`);
         const g52 = await glyph();
         ok(live.find((r) => r.key === 'usage')?.value === '52 %' && g52.n === '52' && g52.arc === '187deg', `② the ring moved to 52 while the ⋯ was open — its row says «${live.find((r) => r.key === 'usage')?.value}» AND its glyph draws ${g52.n} (arc ${g52.arc}): one source (r2)`, { live, g52 });
         await shot('after-zh-360-more-ring52.png');
-        await setRing(37); await sleep(200);
+        await setRing(37); await atRest('the ring at 37');
         const g37 = await glyph();
         ok(g37.n === '37' && g37.arc === '133deg' && (await evalJs(MORE_ROWS)).find((r) => r.key === 'usage')?.value === '37 %', `② …back to 37: the glyph and the value together (${g37.n}, ${g37.arc})`, g37);
         await tap(`(document.querySelector('.mnav-more-menu .context-menu-item[data-key="desktops"]'))`);
@@ -581,7 +583,7 @@ else await (async () => {
     let k = 0;
     for (const [s, d] of band.over.concat(band.under, band.acc)) {
       await evalJs(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'files'); app.wm.setTitle(w.id, ${JSON.stringify(s)}); app._updateMobileNavTitle(); return true; })()`);
-      await came(`the bar's title «${s}»`, `document.getElementById('mobile-nav-title').textContent === ${JSON.stringify(s)}`, 3000); await sleep(150); await settle();
+      await came(`the bar's title «${s}»`, `document.getElementById('mobile-nav-title').textContent === ${JSON.stringify(s)}`, 3000); await atRest('that title on the bar'); await settle();
       const b = await bar();
       const gearFolds = b.folded.includes('gear');
       ok(gateOf(b.title.whole) && gearFolds === d > -1 / 64, `«${s}» (${d >= 0 ? '+' : ''}${d.toFixed(4)} px against the room ⚙ leaves): ⚙ ${gearFolds ? 'folds' : 'stands'}, the title WHOLE (${b.title.fullW} in ${b.title.w}, over by ${b.title.over.toFixed(4)})`, say(b));
@@ -898,7 +900,7 @@ else await (async () => {
   // the bar, so the lock no longer lands a row under the finger on r2's road)
   const ringBack = async () => {
     await evalJs(`(() => { const c = document.getElementById('mobile-nav-usage'); c.classList.add('hidden'); c.innerHTML = ''; return true; })()`);
-    await sleep(200); await settle(); await closeAll();
+    await atRest('the ring gone'); await settle(); await closeAll();
     await tap('#mobile-nav-overflow'); await onShow(...MORE);
     const k = await evalJs(KEYS), p = await rowAt('gear');
     await evalJs('window.__ran = []; true');
@@ -1067,8 +1069,8 @@ else await (async () => {
   await shot('after-en-360-plus-menu.png');
   await tap(FILES_ROW);
   ok(verdictOf(await waitFor(`app.wm.windows.get(app.wm.activeWindowId)?.type === 'files'`, 8000)), 'its Files row opens the explorer');
-  await came('the files window of the Files row with its list', `[...app.wm.windows.values()].some((w) => w.type === 'files' && w.element.querySelectorAll('.file-item').length > 0)`, 8000); await sleep(400);
-  await evalJs(`app.phoneHome?.show?.(); true`); await sleep(300);
+  await came('the files window of the Files row with its list', `[...app.wm.windows.values()].some((w) => w.type === 'files' && w.element.querySelectorAll('.file-item').length > 0)`, 8000); await atRest('its list drawn');
+  await homeOn();
   await longPress('#mobile-nav-new');
   const hint1 = await filesHint();
   ok(hint1 === 'Back to ~', `G1 — with the home's explorer open the 文件 row SAYS its one act by the FOLDER's name: «${hint1}» (the explorer's own breadcrumb for the home, never its path — a second explorer is that explorer's «Open in new window»)`, hint1);
@@ -1091,7 +1093,7 @@ else await (async () => {
   const explorerAt = async (dir, { close = true } = {}) => {
     if (close) { await evalJs(`(() => { for (const id of [...app.wm.windows.keys()]) app.wm.requestClose(id); return true; })()`); await cleared(); }
     await evalJs(`(() => !!app.openFileExplorer(${JSON.stringify(dir)}))()`);
-    await came(`the files window at its folder (${path.basename(dir)}) with its list`, `[...app.wm.windows.values()].some((w) => w.type === 'files' && w._explorer?.currentPath === ${JSON.stringify(dir)} && w.element.querySelectorAll('.file-item').length > 0)`, 10000); await sleep(300);
+    await came(`the files window at its folder (${path.basename(dir)}) with its list`, `[...app.wm.windows.values()].some((w) => w.type === 'files' && w._explorer?.currentPath === ${JSON.stringify(dir)} && w.element.querySelectorAll('.file-item').length > 0)`, 10000); await atRest('its list drawn');
     return evalJs(`[...app.wm.windows.values()].find((w) => w.type === 'files' && w._explorer?.currentPath === ${JSON.stringify(dir)})?.id || null`);
   };
   // the hint as it RENDERS: each character of the name (or, for r3's markup, of the whole line) against the box that clips it
@@ -1107,7 +1109,7 @@ else await (async () => {
   const WORDS = { en: (n) => `Back to ${n}`, zh: (n) => `回到 ${n}`, ja: (n) => `${n} に戻る` };
   for (const lang of ['zh', 'en', 'ja']) {
     await device(360, 780); await load(lang); await explorerAt(deep);
-    await evalJs(`app.phoneHome?.show?.(); true`); await sleep(300);
+    await homeOn();
     for (const vw of [360, 320]) {
       await device(vw, 780); await drawnAt(); await settle(); await clear();
       await longPress('#mobile-nav-new');
@@ -1126,7 +1128,7 @@ else await (async () => {
     if (lang !== 'zh') {
       // a name too long for any line: its START goes («…»), its end — the part a person knows — stays; the sentence's words whole
       await device(360, 780); await drawnAt(); await explorerAt(longLeaf);
-      await evalJs(`app.phoneHome?.show?.(); true`); await sleep(300); await clear();
+      await homeOn(); await clear();
       await longPress('#mobile-nav-new');
       const g = await evalJs(HINTGEO), leaf = path.basename(longLeaf);
       ok(!!g && g.node === leaf && gateOf(g.cut) && gateOf(tailIn(g, 12)) && !headIn(g) && verdictOf(g.said.every((x) => x.whole)), `G1 ${lang} 360 px, a ${leaf.length}-character folder name: cut at its START — its last characters inside the box, its first outside — the sentence's words whole (${g?.said.map((x) => '«' + x.text.trim() + '»').join(' ')})`, g);
@@ -1146,7 +1148,7 @@ else await (async () => {
   for (const [lang, vw] of [['ja', 320], ['en', 360]]) {
     await device(360, 780); await load(lang);
     for (const [what, dir] of [['Arabic', rtlAr], ['Hebrew', rtlHe]]) {
-      await explorerAt(dir); await evalJs(`app.phoneHome?.show?.(); true`); await sleep(300);
+      await explorerAt(dir); await homeOn();
       await device(vw, 780); await drawnAt(); await settle(); await clear();
       await longPress('#mobile-nav-new');
       const g = await evalJs(HINTGEO), leaf = path.basename(dir);
@@ -1165,12 +1167,12 @@ else await (async () => {
   // WHICH explorer it names (en, 360): two open ⇒ the one shown LAST; the only one on another desktop / minimized / a tab group's guest
   // ⇒ still named, and the row's press BRINGS it (driven by a real tap)
   await device(360, 780); await load('en');
-  const hintNow = async () => { await clear(); await evalJs(`app.phoneHome?.show?.(); true`); await sleep(250); await longPress('#mobile-nav-new'); return filesHint(); };
+  const hintNow = async () => { await clear(); await homeOn(); await longPress('#mobile-nav-new'); return filesHint(); };
   const pressRow = async () => { await tap(FILES_ROW); await came('the explorer the Files row brings', `app.wm.windows.get(app.wm.activeWindowId)?.type === 'files' && !document.querySelector('.context-menu.mobile-sheet')`, 5000); await atRest('that explorer shown'); };
   {
     const a = await explorerAt(deep), b = await explorerAt(notes, { close: false });
     const h1 = await hintNow(); await clear();
-    await evalJs(`app.goToWinId(${JSON.stringify(a)}); true`); await sleep(400);
+    await evalJs(`app.goToWinId(${JSON.stringify(a)}); true`); await came('the first explorer on show', `app.wm.activeWindowId === ${JSON.stringify(a)}`, 5000); await atRest('that explorer on show');
     const h2 = await hintNow();
     await pressRow();
     const shownA = await evalJs(`app.wm.activeWindowId === ${JSON.stringify(a)}`);
@@ -1181,7 +1183,7 @@ else await (async () => {
     // switched to — the home explorer this suite opened there — and one on the desktop on show is named first, rightly)
     const a = await explorerAt(deep), home = await evalJs(`app.desktopManager.activeDesktopId`);
     const fresh = await evalJs(`app.desktopManager.createDesktop()`);
-    await evalJs(`app._mobileNav.switchDesktop(${JSON.stringify(fresh)}).then(() => true)`); await sleep(800);
+    await evalJs(`app._mobileNav.switchDesktop(${JSON.stringify(fresh)}).then(() => true)`); await came('the fresh desktop, without that explorer', `app.desktopManager.activeDesktopId === ${JSON.stringify(fresh)} && !!app.wm.windows.get(${JSON.stringify(a)})?._hiddenByDesktop && !app.desktopManager._restoring`, 5000); await atRest('the fresh desktop on show');
     const away = await evalJs(`(() => { const w = app.wm.windows.get(${JSON.stringify(a)}); return !!w && !!w._hiddenByDesktop && app.desktopManager.activeDesktopId === ${JSON.stringify(fresh)} && [...app.wm.windows.values()].filter((x) => x.type === 'files').length === 1; })()`);
     const h = await hintNow();
     await pressRow();
@@ -1190,7 +1192,7 @@ else await (async () => {
   }
   {
     const a = await explorerAt(deep);
-    await evalJs(`(app.wm.minimize(${JSON.stringify(a)}), true)`); await sleep(400);
+    await evalJs(`(app.wm.minimize(${JSON.stringify(a)}), true)`); await came('that explorer minimized', `!!app.wm.windows.get(${JSON.stringify(a)})?.isMinimized`, 5000); await atRest('it minimized');
     const min = await evalJs(`!!app.wm.windows.get(${JSON.stringify(a)})?.isMinimized`);
     const h = await hintNow();
     await pressRow();
@@ -1200,7 +1202,7 @@ else await (async () => {
   {
     const a = await explorerAt(deep);
     await evalJs(`(() => !!app.openFile(${JSON.stringify(path.join(deep, 'a.txt'))}, 'a.txt'))()`);
-    await came('the window of the opened file', `[...app.wm.windows.values()].some((w) => w.type !== 'files')`, 8000); await sleep(400);
+    await came('the window of the opened file', `[...app.wm.windows.values()].some((w) => w.type !== 'files')`, 8000); await atRest('the opened file on show');
     const grouped = await evalJs(`(() => { const host = [...app.wm.windows.values()].find((w) => w.type !== 'files'), ex = app.wm.windows.get(${JSON.stringify(a)}); app.wm.createTabChain(host, ex, { show: false }); return !!ex._tabChain && ex._tabChain.tabs[0] === host.id && ex._tabChain.tabs[ex._tabChain.active] === host.id && ex.content.classList.contains('tab-hidden'); })()`);
     await sleep(300);
     const h = await hintNow();
