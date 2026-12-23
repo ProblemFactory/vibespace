@@ -229,7 +229,7 @@ const NOT_A_MERGE = [
   { name: '_floatFacts', why: 'an afloat message\'s placement facts: the afloat row\'s own (window, above), never a key a later record folds by' },
   { name: '_floatSeq', why: 'the order afloat messages went afloat: the afloat row\'s own (window, above), never a fold' },
   { name: '_landedFloats', why: 'the afloat messages that took their place: the afloat row\'s own (window, above), never a fold' },
-  ...['_agentMsgSeen', '_collabByCall', '_collabSeen', '_lastRidKeys', 'pendingApprovals', 'streamingAgentMessages', 'streamingReasoningMessages', 'toolCallMessageIds'].map((name) => ({ name, why: 'the codex converter\'s: its harness has no pass (passable), so no seed and no stamp ever meet its maps' })),
+  ...['_agentMsgSeen', '_collabByCall', '_collabSeen', '_lastRidKeys', 'pendingApprovals', 'streamingAgentMessages', 'streamingReasoningMessages', 'toolCallMessageIds', '_turns', '_inTurn', '_turnSaid'].map((name) => ({ name, why: 'the codex converter\'s: its harness has no pass (passable), so no seed and no stamp ever meet its maps' })),
 ];
 /** 主开发 r9668 (the must): THE NAMED LOCALS — every other site in the converter's three files where a Map or a Set is MADE, by the name
  *  its statement gives it (a module's constant table, a function's local, an entry's own field sets, a class's process-wide set, an

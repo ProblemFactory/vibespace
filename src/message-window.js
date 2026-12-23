@@ -211,6 +211,12 @@ class MessageWindow {
     return msg;
   }
 
+  // ── OUR REWIND REQUESTS (B-437e) ── which of them the harness answered, and the one still out: the server's one-at-a-time mark and the
+  // fence of the person's sends read them (src/server/rewind-requests.js); a rebuild replays the records, so a hub restart knows them too
+  rewindAnswered(requestId) { return !!this._rewindAnswers && this._rewindAnswers.includes(String(requestId)); }
+  rewindAskedOut() { const a = this._rewindAsked; return a && !this.rewindAnswered(a.id) ? a : null; }
+  noteRewindPressed(p) { this._rewindPressed = p; }
+
   // ── THE DELIVERY ORDER (lane midturn-order) ──
   /** Put a new card in the list. `afloat` = a person's message the agent has not read: it joins the trailing block. Every
    *  other card goes ABOVE that block — and a card that OPENS the next turn (`_opensTurn`) first lands what an ended turn

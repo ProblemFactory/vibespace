@@ -1,7 +1,7 @@
 {
  "_note": "MEASURED by scripts/measure-codex-protocol.mjs — never edited by hand. `clientRequests` = every request the CLI serves (required + known params fields, from its own JSON Schema); `wrapperMethods` = the requests data/bin/codex-chat-wrapper.js makes, with the CLI's own answer to `{}` when the live half ran. scripts/test-codex-protocol-drift.mjs judges the wrapper against the NEWEST table and fails when the installed codex is a version no table measured.",
  "codexVersion": "0.177.3",
- "measuredAt": "2026-12-13",
+ "measuredAt": "2026-12-22",
  "how": {
   "schema": "codex app-server generate-json-schema --experimental --out DIR (launch-free; empty CODEX_HOME, no login)",
   "live": "codex app-server under bwrap --unshare-net, resolver on TEST-NET-1 (an empty network namespace, no privilege), empty CODEX_HOME, vendor keys stripped; initialize, then each wrapper method with params {}",
@@ -354,6 +354,22 @@
     "message": "Invalid request: missing field `threadId`"
    }
   },
+  "thread/revert": {
+   "params": "ThreadRevertParams",
+   "paramsOptional": false,
+   "required": [
+    "beforeTurnId",
+    "threadId"
+   ],
+   "properties": [
+    "beforeTurnId",
+    "threadId"
+   ],
+   "errorOnEmpty": {
+    "code": -32600,
+    "message": "Invalid request: missing field `threadId`"
+   }
+  },
   "thread/settings/update": {
    "params": "ThreadSettingsUpdateParams",
    "paramsOptional": false,
@@ -435,6 +451,24 @@
      "serviceTier",
      "thread"
     ]
+   }
+  },
+  "thread/turns/list": {
+   "params": "ThreadTurnsListParams",
+   "paramsOptional": false,
+   "required": [
+    "threadId"
+   ],
+   "properties": [
+    "cursor",
+    "itemsView",
+    "limit",
+    "sortDirection",
+    "threadId"
+   ],
+   "errorOnEmpty": {
+    "code": -32600,
+    "message": "Invalid request: missing field `threadId`"
    }
   },
   "turn/interrupt": {

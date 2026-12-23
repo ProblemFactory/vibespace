@@ -543,7 +543,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       // decides that the wrapper serves the text — two gates sharing a regex
       // were what round 3 had, and the declaration they fed was unreachable.
       ok('WIRING PIN: the retraction and the executor are behind ONE gate (one regex, no second spelling to drift)',
-        /if \(!attachments\.length && isWrapperSlashCommand\(text\)\) \{\n\s*retractUserRecord\(msg\.msgId, 'served by the wrapper as a slash command'\);\n\s*await applySlashCommand\(text\);\n\s*return;\n\s*\}/.test(cw9)
+        /if \(!attachments\.length && isWrapperSlashCommand\(text\)\) \{\n\s*retractUserRecord\(msg\.msgId, 'served by the wrapper as a slash command'\);\n\s*await starting\(\(\) => applySlashCommand\(text, msg\.msgId\)\);\n\s*return;\n\s*\}/.test(cw9)
         // ONE regex object, used by the predicate AND by the executor: a second
         // literal listing the commands is what would drift the two apart.
         && /^const SLASH_COMMAND_RE = /m.test(cw9)
@@ -553,7 +553,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       // …and it is withdrawn BEFORE the command runs: /compact takes 1–2
       // minutes, and a wrapper killed inside that window would otherwise leave
       // a claim standing over a message it never sent.
-      ok('WIRING PIN: the retraction precedes the await, not the return', cw9.indexOf("retractUserRecord(msg.msgId, 'served by the wrapper as a slash command')") < cw9.indexOf('await applySlashCommand(text);'));
+      ok('WIRING PIN: the retraction precedes the await, not the return', cw9.indexOf("retractUserRecord(msg.msgId, 'served by the wrapper as a slash command')") < cw9.indexOf('await starting(() => applySlashCommand(text, msg.msgId));'));
       ok('WIRING PIN: every path where the submission never lands AS WRITTEN retracts — turn/start, thread/queue/add, an explicit remove, the Stop sweep, a wrapper-served slash command, an EDIT, a jump\'s act ended unrun',
         (cw9.match(/retractUserRecord\(/g) || []).length === 8
         && /retractUserRecord\(entry\.cid, why\);   \/\/ it never reaches the app-server/.test(cw9)   // B-60a0 U4: a jump's act ended, its row known gone (jumpEnd)

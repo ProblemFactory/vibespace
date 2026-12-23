@@ -688,6 +688,7 @@ function updateMetaFromThread(resp) {
   // '/root' default, which is what a VibeSpace-spawned thread always is (we
   // never spawn a sub-agent thread ourselves; a RESUMED sub-agent conversation
   // gets the real path from codex's own session_meta at line 0 of its rollout).
+  if (asString(thread.historyMode)) meta.historyMode = asString(thread.historyMode);   // B-437e unit 3a: thread/revert serves a paginated thread alone — the thread's own word
   const replyAgentPath = asString(resp?.agentPath || resp?.agent_path || thread.agentPath || thread.agent_path);
   if (replyAgentPath) meta.agentPath = replyAgentPath;
   meta.permissionMode = permissionMode;
@@ -781,6 +782,7 @@ function recordWrapperMeta() {
     // this record — no rollout re-read, no waiting for the next turn_context.
     effort: liveTurnEffort() || null,
     effortNext: effort || threadEffort || null,
+    ...(meta.threadId ? { historyMode: historyWord() } : {}),
   });
 }
 
@@ -822,8 +824,11 @@ function noteTurnEffort(next, why) {
   log(`turn ${meta.activeTurnId} effort corrected ${prev || '(none)'} → ${turnEffort} (${why})`);
 }
 
+/** B-437e unit 3a: what kind of thread this is («paginated»: it can be taken back; 'unsaid': the program names none). Every record that names the
+ *  thread says it: one without it is an older wrapper's. And a turn's end does: this output is a ring, and the end of the last turn stays in it */
+const historyWord = () => meta.historyMode || 'unsaid', TURN_ENDS = new Set(['task_complete', 'turn_aborted', 'task_failed']);
 function emitTaskEvent(type, payload = {}) {
-  record('event_msg', { type, ...payload });
+  record('event_msg', { type, ...payload, ...(TURN_ENDS.has(type) ? { webui_history_mode: historyWord() } : {}) });
 }
 
 function trackTask(callId, patch) {
@@ -1096,9 +1101,10 @@ function _handleItemCompletedInner(item, itemId) {
   // empty. Until now the kind fell off the end of this function with no branch
   // and no breadcrumb, so steering 25 inherited items produced 25 turns' worth
   // of work and ZERO bubbles.
-  //   clientId ABSENT ⇒ the submission came through our own `turn/start`
-  //   (which carries none), whose bubble handleInput wrote before the RPC —
-  //   nothing to add. Same for one whose id we already recorded.
+  //   clientId ABSENT ⇒ the submission came through our own `turn/start` for
+  //   words no page sent (a nudge, a peer's), or through somebody else's
+  //   client — nothing to add. Same for one whose id we already recorded:
+  //   handleInput wrote its bubble before the RPC.
   //   This notification is the LATE producer: the app-server has already
   //   persisted its own copy of the message when it sends it, so the record
   //   below is marked 'drained' and the reader lets it yield to that copy
@@ -1325,6 +1331,7 @@ function handleNotification(method, params) {
     if (foreign) { handleForeignThreadNotification(method, params, foreign); return; }
   }
   if (method === 'thread/status/changed') return;
+  if (method === 'thread/reverted') { noteReverted(); return; }   // B-437e unit 3a: a take-back, ours or somebody else's
   // The app-server's own queue-mutation signal (add / delete / drain at turn
   // end). It carries NO items — the list call is the truth (0.153.4:
   // ThreadQueueChangedNotification = {threadId}).
@@ -1447,6 +1454,7 @@ function handleNotification(method, params) {
     activeTurnOwned = turnStartsInFlight > 0;
     turnEffort = threadEffort || effort || '';
     meta.effort = turnEffort;
+    noteTurnBegun(currentTurnId);
     record('turn_context', buildTurnContext(currentTurnId));
     emitTaskEvent('task_started', { turn_id: currentTurnId, model_context_window: meta.contextWindow || 0 });
     // Re-publish the queue with the NEW turn id: a client attaching mid-turn
@@ -1557,6 +1565,8 @@ function handleNotification(method, params) {
     noteTurnFirst(itemCtx.turnId, item.type);   // r14364 A (2): each turn's first item of any kind
     if (item.type === 'userMessage') noteTurnUser(itemCtx.turnId, item.clientId || item.client_id);   // B-60a0 U5: which message each turn carries — told BEFORE its witness (the measure's yes / no; the witness may end the watch)
     if (item.type === 'userMessage') noteCidTurn(item.clientId || item.client_id, itemCtx.turnId);   // the turn a drained submission entered (the Stop sweep's witness)
+    if (item.type === 'userMessage') sayUserTurn(item.clientId || item.client_id, itemCtx.turnId);   // B-437e unit 3a
+    noteCommandTurn(item.type, itemCtx.turnId);
     try {
       if (method === 'item/started') handleItemStarted(item, itemId);
       else handleItemCompleted(item, itemId);
@@ -1785,10 +1795,11 @@ function isWrapperSlashCommand(text) {
   return SLASH_COMMAND_RE.test(String(text || '').trim());
 }
 /** Wrapper-served slash commands (see chat-input). Returns true when consumed. */
-async function applySlashCommand(text) {
+async function applySlashCommand(text, msgId = '') {
   const m = SLASH_COMMAND_RE.exec(String(text || '').trim());
   if (!m) return false;
   const [, cmd, argRaw] = m;
+  if (msgId && (cmd === 'compact' || cmd === 'review')) commandOut.set(cmd, { msgId, until: Date.now() + 600000 });
   const arg = (argRaw || '').trim();
   if (!meta.threadId) throw new Error(`No threadId available for /${cmd}`);
   try {
@@ -1809,14 +1820,41 @@ async function applySlashCommand(text) {
       emitTaskEvent('command_applied', { command: cmd, value: arg || '(default)' });
     }
   } catch (e) {
+    commandOut.delete(cmd);
     emitTaskEvent('task_failed', { error: `/${cmd} failed: ${e.message}` });
     log(`/${cmd} failed: ${e.message}`);
   }
   return true;
 }
 let compactionSeen = false;
+/** B-437e unit 3a: /compact and /review run as a turn of the program's own, and its own item says which: a message that waited may go first */
+const commandOut = new Map(), COMMAND_ITEMS = { contextCompaction: 'compact', enteredReviewMode: 'review' };
+function noteCommandTurn(itemType, turnId) {
+  const cmd = COMMAND_ITEMS[itemType], c = commandOut.get(cmd);
+  if (!c) return;
+  commandOut.delete(cmd);
+  if (Date.now() < c.until) { keepIn(steeredIds, c.msgId, 500); sayUserTurn(c.msgId, turnId); }
+}
 
-async function startTurn(text, attachments = []) {
+/** B-437e unit 3a: A START AND A TAKE-BACK NEVER CROSS. A take-back ends the turn that runs, so nothing begins one while it is out; and a start counts
+ *  from its first line (its context goes in before it) to its answer, so no take-back begins meanwhile. Whoever asks «does a turn run» and then starts
+ *  waits only where one IS out: a wait for nothing lets a press in between the two */
+let turnStartsAsked = 0;
+async function takeBackOver() { while (revertOut) await revertOut.promise; }
+async function starting(begin) {
+  if (revertOut) await takeBackOver();
+  turnStartsAsked++;
+  try { return await begin(); } finally { turnStartsAsked--; }
+}
+function startTurn(text, attachments = [], msgId = '') { return starting(() => beginTurn(text, attachments, msgId)); }
+/** a turn begun with another conversation's message → the id its record bears: the turn it went into is said of it as of a person's */
+async function startPeerTurn(text) {
+  const cid = `peer-${process.pid}-${nextId++}`;
+  noteRecordedUserCid(cid);
+  await startTurn(text, [], cid);
+  return cid;
+}
+async function beginTurn(text, attachments, msgId) {
   if (!meta.threadId) throw new Error('No threadId available for turn/start');
   const input = encodeUserInput(text, attachments);
   if (!input.length) return;
@@ -1835,6 +1873,7 @@ async function startTurn(text, attachments = []) {
     resp = await request('turn/start', {
       threadId: meta.threadId,
       input,
+      clientUserMessageId: msgId || undefined,   // B-437e unit 3a: its item names it, as a queued message's does — the one witness of the turn it went into (this start may be steered into a running one)
       cwd: meta.cwd,
       approvalPolicy: currentPermission.approvalPolicy,
       sandboxPolicy: currentPermission.sandboxPolicy,
@@ -1852,6 +1891,8 @@ async function startTurn(text, attachments = []) {
     turnStartsInFlight--;
   }
   const startedId = resp?.turn?.id || currentTurnId;
+  // B-437e unit 3a: two starts at once, and the program put this one INTO the turn that runs: the id it answers with begins no turn
+  if (meta.activeTurnId && turnsBegun.has(meta.activeTurnId) && !turnsBegun.has(startedId)) return;
   // The turn/completed notification can be processed BEFORE this reply's
   // promise resolves (same stdout chunk; notifications are handled
   // synchronously, replies on a microtask) — a turn that already ended must
@@ -2168,6 +2209,99 @@ function noteTurnUser(turnId, cid) {
   if (ke && ke.level === 'kill' && ke.goalResumed && !ke.told && !ke.left && !ke.ending && ke.proof && ke.proof.state === 'held' && restartTurnIds.includes(t) && c !== ke.cid) { ke.stayed = 'queued'; sayJump(ke); }
   jumpFactNews();
 }
+/** B-437e unit 3a: WHICH TURN A MESSAGE BELONGS TO — one `user_turn` record a message ({ msg_id: the id it was sent under, turn_id, began }),
+ *  written when the program shows it as an item of a turn. `began`: it is what its turn began with, so a take-back may name that turn by it;
+ *  one that joined a turn (steered) is no place to go back to, since the program takes a turn whole — also where it is the first message of a
+ *  turn that began with none (a goal's), and where it is a command (/compact, /review), whose turn holds no message at all. Not said of a turn
+ *  whose begin this wrapper did not read: that is not known */
+const turnsBegun = new Set(), turnsSaid = new Set(), steeredIds = new Set();
+let turnBegunLast = '';
+function keepIn(set, v, max) { set.add(v); if (set.size > max) set.delete(set.values().next().value); }
+function noteTurnBegun(turnId) {
+  const t = asString(turnId);
+  if (!t || turnsBegun.has(t)) return;
+  keepIn(turnsBegun, t, 200); turnBegunLast = t;
+}
+function sayUserTurn(msgId, turnId) {
+  const id = asString(msgId), t = asString(turnId);
+  if (!id || !t || turnsSaid.has(id)) return;
+  keepIn(turnsSaid, id, 500);
+  const began = steeredIds.has(id) ? false : turnsBegun.has(t) ? turnFirstKind.get(t) === 'userMessage' && turnUserCid.get(t) === id : null;
+  record('event_msg', { type: 'user_turn', msg_id: id, turn_id: t, ...(began === null ? {} : { began }) });
+}
+/** B-437e unit 3a: THE TAKE-BACK — thread/revert { threadId, beforeTurnId }: that turn and every later one leave the conversation, no file
+ *  is touched (measured at 0.177.3: 15 to 26 ms; the reply names the new file; then `thread/reverted` goes to every client, the id alone).
+ *  THE PROGRAM REFUSES NEITHER of two things a press must not do: it ends a turn that runs, and a message that waits goes by itself onto
+ *  the shortened conversation within ten seconds. This wrapper is the last to know of both, so it asks again here, whatever the hub read.
+ *  `rewind_out` is written before the ask and `rewind_answer` after it, so a hub that restarts between them knows one is out.
+ *  AN ERROR DOES NOT SAY THAT NOTHING WENT (the program may cut, then fail to load what is left; no answer at all says less still): the turns
+ *  that stand are read after any of them. */
+const REVERT_ANSWER_MS = 45000, REVERT_TOLD_MS = 10000;   // with the queue's ten seconds under the minute after which the page that pressed gives up
+let revertOut = null;      // the one that is out: { promise, sent, told }
+let revertTellBy = 0;      // answered, its own `thread/reverted` still to come: until when that line is ours
+async function takeRevertFrame(msg) {
+  const requestId = asString(msg.requestId).slice(0, 80), before = asString(msg.beforeTurnId).slice(0, 80);
+  if (!requestId) { log('rewind-thread without a request id — ignored'); return; }
+  const answer = (reply) => record('event_msg', { type: 'rewind_answer', request_id: requestId, before_turn_id: before, ...reply });
+  if (!before) return answer({ refused: 'no-target-id' });
+  if (!meta.threadId) return answer({ refused: 'stopped' });
+  if (revertOut) return answer({ refused: 'pending' });
+  const runs = () => !!meta.activeTurnId || turnStartsAsked > 0;
+  let open = null;
+  const mine = revertOut = { promise: new Promise((r) => { open = r; }), sent: false, told: false };
+  try {
+    if (runs()) return answer({ refused: 'turn-running' });
+    let waiting = null;
+    try { const listed = await listQueueAll({ timeoutMs: 10000 }); waiting = listed.complete ? listed.rows.length : null; } catch (e) { log(`rewind-thread: the queue could not be read (${e.message}) — nothing is taken back`); }
+    if (waiting !== 0) return answer({ refused: waiting ? 'queued' : 'queue-unread' });
+    if (runs()) return answer({ refused: 'turn-running' });
+    record('event_msg', { type: 'rewind_out', request_id: requestId, before_turn_id: before, at: Date.now() });
+    mine.sent = true;
+    const last = turnBegunLast, at = Date.now();   // none runs now: what begins from here on (a goal's next turn) begins once the program has cut
+    let reply;
+    try { reply = await request('thread/revert', { threadId: meta.threadId, beforeTurnId: before }, REVERT_ANSWER_MS); } catch (e) {
+      answer(e.rpcCode === undefined ? { refused: 'unanswered' } : { error: { message: asString(e.message).slice(0, 400) } });
+      const unsure = !mine.told; mine.sent = false;   // its word that some went, should it still come, is news
+      return await sayStanding(unsure, last);
+    }
+    if (!mine.told) revertTellBy = Date.now() + REVERT_TOLD_MS;
+    answer({ result: { path: asString(reply?.thread?.path) || null }, ...noFurther(last, at) });
+  } finally { revertOut = null; open(); }
+}
+/** WHAT A TAKE-BACK CANNOT HAVE TAKEN: the turns begun after it. `through_turn_id` = the last turn begun by then (`last`), so that a later one
+ *  stands wherever its begin is read (the program's file and this buffer keep two clocks); where this wrapper had read none by then:
+ *  `begun_since`, the ones begun by now, and `since_at`, the moment, for one whose begin is read later still (its id says when it began) */
+const begunAfter = (last) => { const all = [...turnsBegun]; return all.slice(all.indexOf(last) + 1); };
+const noFurther = (last, at) => (last ? { through_turn_id: last } : { since_at: at, ...(begunAfter('').length ? { begun_since: begunAfter('') } : {}) });
+/** `thread/reverted` names no turn and no asker: ours while our ask is out, or just answered; else SOMEBODY ELSE took the conversation back
+ *  (Codex's own terminal on the same program) */
+function noteReverted() {
+  if (revertOut && revertOut.sent && !revertOut.told) { revertOut.told = true; return; }
+  if (Date.now() < revertTellBy) { revertTellBy = 0; return; }
+  sayStanding(false);
+}
+/** …and says no more than that some turns went: the program's own list (the newest first) says which stand. Written as `thread_reverted`
+ *  { after_turn_id: the last one that stands (null: none), and what it cannot have taken (noFurther) }; without after_turn_id the list could not
+ *  be read. `unsure`: after an ask of ours that failed — perhaps nothing went. A second one told while the list is on its way is read with it
+ *  and said once: the list is asked again, and what began before it may have gone with it. Never rejects */
+let standingAsked = null;
+async function sayStanding(unsure, last = turnBegunLast) {
+  const at = Date.now(), out = standingAsked;
+  if (out) { Object.assign(out, { again: true, at, unsure: out.unsure && unsure, last: begunAfter(out.last).includes(last) ? last : out.last }); return; }
+  const mine = standingAsked = { again: false, unsure, last, at };
+  let ids = null;
+  do {
+    mine.again = false;
+    try {
+      const r = await request('thread/turns/list', { threadId: meta.threadId, itemsView: 'notLoaded' }, 15000);
+      ids = Array.isArray(r?.data) ? r.data.map((t) => asString(t?.id)) : null;
+      if (!ids || ids.includes('')) throw new Error('its answer is no list of turns');
+    } catch (e) { ids = null; log(`the turns that stand after a take-back could not be read: ${e.message}`); }
+  } while (mine.again);
+  standingAsked = null;
+  const since = begunAfter(mine.last), standing = ids ? { after_turn_id: ids.find((t) => !since.includes(t)) || null, ...noFurther(mine.last, mine.at) } : {};
+  record('event_msg', { type: 'thread_reverted', thread_id: meta.threadId, at: Date.now(), ...standing, ...(mine.unsure ? { unsure: true } : {}) });
+}
 let jumpFactWaiters = [];
 function jumpFactNews() { for (const w of jumpFactWaiters.splice(0)) w(); }
 /** resolves when `test()` holds or at `until` (epoch ms) — woken by a turn begun, a turn's message item, a message's witness. Never rejects. */
@@ -2405,6 +2539,7 @@ function classifySteerFailure(message) {
  *  @returns {Promise<{ok:true}|{ok:false, reason:string, kind?:string, detail?:string}>} */
 async function steerInput(input, clientUserMessageId) {
   if (!meta.activeTurnId) return { ok: false, reason: 'no-active-turn' };
+  if (clientUserMessageId) keepIn(steeredIds, clientUserMessageId, 500);   // B-437e unit 3a: before the ask, its item may come with the answer
   try {
     await request('turn/steer', {
       threadId: meta.threadId,
@@ -2414,6 +2549,7 @@ async function steerInput(input, clientUserMessageId) {
     }, 30000);
     return { ok: true };
   } catch (e) {
+    steeredIds.delete(clientUserMessageId);   // it goes on waiting, and may begin a turn yet
     return { ok: false, detail: e.message, ...classifySteerFailure(e.message) };
   }
 }
@@ -2831,7 +2967,7 @@ async function jumpRunBound(entry) {
   if (!entry.qid) { await jumpEnd(entry, meant, 'the app-server named no queued row of it to start after the stop', 'unstarted'); return; }
   log(`jump now: the turn ${meant} ended ${JUMP_RUN_BOUND_MS} ms ago and the app-server started nothing — the wrapper starts the message's row (r14081 R1)`);
   let r = null;
-  try { r = await request('thread/queue/start', { threadId: meta.threadId, queuedSubmissionId: entry.qid }, JUMP_STOP_BOUND_MS); }
+  try { r = await starting(() => request('thread/queue/start', { threadId: meta.threadId, queuedSubmissionId: entry.qid }, JUMP_STOP_BOUND_MS)); }
   catch (e) { if (!cidTurns.has(entry.cid) && jumpAct && jumpAct.entry === entry) await jumpEnd(entry, meant, `the app-server did not start it after the stop (${(e && e.message) || 'error'})`, 'unstarted'); return; }   // r14581 (a): the act retold at its use after the await
   // r14090 Q5: THE START's SUCCESS IS ITS TURN's WITNESS (the answer's shape is not established): no turn of it within the bound ⇒ the act's end
   if (!cidTurns.has(entry.cid)) await awaitCidTurns([entry.cid], Date.now() + JUMP_RUN_BOUND_MS);
@@ -2846,6 +2982,7 @@ async function takeJumpFrame(msg, c, metHold = null) {
   // a frame held through a kill's restart goes BEHIND that kill's message
   const heldFor = (jumpRestartHold ? jumpRestartHold.entry : null) || metHold;
   while (jumpRestartHold) await jumpRestartHold.promise;   // a kill's new process first (one start, one child)
+  if (revertOut) await takeBackOver();   // B-437e unit 3a: as a person's message
   jumpDeadCheck();   // r14198 F3: no process holds the conversation — refused by name (its words back)
   const level = String(msg.jump).slice(0, 12);
   const refuse = (reason) => emitTaskEvent('peer_message_result', { ok: false, mode: 'undelivered', reason, text: c.text, fromName: c.fromName, kind: c.peerKind });
@@ -2855,8 +2992,7 @@ async function takeJumpFrame(msg, c, metHold = null) {
   const sender = c.fromName || 'another session';
   const entry = { level, jumpId: typeof msg.jumpId === 'string' && msg.jumpId ? msg.jumpId.slice(0, 80) : null, sender, fromName: c.fromName, text: c.text, n: ++jumpSeq, cid: '', qid: '', told: false, left: false, ending: false };
   if (!meta.activeTurnId && !jumpAct) {   // no turn runs: the wake it is, its level unused
-    await startTurn(c.text);
-    c.record(true, '', c.text);
+    c.record(true, await startPeerTurn(c.text), c.text);
     c.answered = true;
     emitTaskEvent('peer_message_result', { ok: true, mode: 'turn', jump: { level, did: 'ran' } });
     return;
@@ -2963,7 +3099,7 @@ async function jumpGoalBack(entry) {
     const got = await request('thread/goal/get', { threadId: meta.threadId }, 10000);
     const goal = got && got.goal;
     if (!goal || goal.status !== 'paused' || String(goal.objective || '') !== p.objective) { log('jump kill: the goal changed since the pause this act made — it is not set again'); return; }
-    await request('thread/goal/set', { threadId: meta.threadId, status: 'active' }, 15000);
+    await starting(() => request('thread/goal/set', { threadId: meta.threadId, status: 'active' }, 15000));   // B-437e unit 3a: through the door of every starter
     log('jump kill: the goal paused for the message is active again');
   } catch (e) { entry.goalStuck = true; log(`jump kill: the goal paused for the message could not be set active again (${(e && e.message) || 'error'})`); }
 }
@@ -3428,7 +3564,7 @@ async function handleQueueOp(msg) {
       // The id is only ever OMITTED for the deliberate 'run-all' verb —
       // thread/queue/start without one drains the whole queue.
       const params = op === 'run-now' ? { threadId: meta.threadId, queuedSubmissionId: id } : { threadId: meta.threadId };
-      await request('thread/queue/start', params, 30000);
+      await starting(() => request('thread/queue/start', params, 30000));   // B-437e unit 3a
       emitTaskEvent('queue_op_result', { op, id, ok: true, msg_id: known?.msgId || '' });
     } catch (e) {
       log(`thread/queue/start failed (${op}${id ? ' ' + id : ''}): ${e.message}`);
@@ -3678,6 +3814,7 @@ async function setPermissionMode(mode) {
     sandbox: meta.sandbox,
     contextWindow: meta.contextWindow || 0,
       slashCommands: SLASH_COMMANDS,
+    ...(meta.threadId ? { historyMode: historyWord() } : {}),
   });
   scheduleMeta();
 }
@@ -3746,7 +3883,7 @@ async function handleInput(msg) {
     // forever. Same predicate as the executor, so the two cannot disagree.
     if (!attachments.length && isWrapperSlashCommand(text)) {
       retractUserRecord(msg.msgId, 'served by the wrapper as a slash command');
-      await applySlashCommand(text);
+      await starting(() => applySlashCommand(text, msg.msgId));
       return;
     }
     // SEND WHILE BUSY (P2): a turn is active ⇒ thread/queue/add (runs right
@@ -3755,6 +3892,7 @@ async function handleInput(msg) {
     // review/compact turns, rejects with ActiveTurnNotSteerable and the text
     // was lost. The user record above already renders the bubble; the
     // queued_input event renders a "queued" notice under it.
+    if (revertOut) await takeBackOver();   // B-437e unit 3a: first, then «does a turn run» — one may have begun by the time it is over
     if (meta.threadId && meta.activeTurnId) {
       const cid = msg.msgId || `queued-${process.pid}-${nextId++}`;
       // Register the identity BEFORE the RPC: the app-server answers the add
@@ -3783,7 +3921,7 @@ async function handleInput(msg) {
       return;
     }
     try {
-      await startTurn(text, attachments);
+      await startTurn(text, attachments, msg.msgId);
     } catch (e) {
       retractUserRecord(msg.msgId, 'turn/start failed: ' + e.message);
       throw e;
@@ -3826,6 +3964,7 @@ async function handleInput(msg) {
     resyncQueue();
     return;
   }
+  if (msg.type === 'rewind-thread') return takeRevertFrame(msg);   // B-437e unit 3a: { requestId, beforeTurnId }
   if (msg.type === 'permission-response') {
     await respondToServerRequest(msg);
     return;
@@ -3913,6 +4052,7 @@ async function handleInput(msg) {
       // it must not lose the message: fall through to the queue/turn lane and
       // SAY SO in the result, so the delivery journal shows what happened.
       let steerFailed = null;
+      if (revertOut) await takeBackOver();   // B-437e unit 3a: as a person's message
       if (peerKind === 'notification' && meta.activeTurnId) {
         const notifCid = `notif-${process.pid}-${nextId++}`;
         const st = await steerInput(encodeUserInput(text, []), notifCid);
@@ -3948,8 +4088,7 @@ async function handleInput(msg) {
         emitTaskEvent('peer_message_result', { ok: true, mode: 'queued', ...fell });
         log('peer message queued (turn active; runs after the current turn)');
       } else {
-        await startTurn(text);
-        recordPeerMessage(true, '');    // idle: turn/start already persisted codex's copy — ours is the late twin
+        recordPeerMessage(true, await startPeerTurn(text));    // idle: turn/start already persisted codex's copy — ours is the late twin
         emitTaskEvent('peer_message_result', { ok: true, mode: 'turn', ...fell });
       }
     } catch (e) {
@@ -4137,11 +4276,11 @@ async function handleInput(msg) {
     const target = msg.target;
     if (!target || typeof target !== 'object') throw new Error('Missing review target');
     const delivery = msg.delivery || undefined;
-    const response = await request('review/start', {
+    const response = await starting(() => request('review/start', {
       threadId: meta.threadId,
       target,
       delivery,
-    }, 120000);
+    }, 120000));
     emitTaskEvent('review_started', {
       review_thread_id: response?.reviewThreadId || meta.threadId,
       delivery: delivery || 'inline',
@@ -4157,7 +4296,7 @@ async function handleInput(msg) {
         // goal parked in usageLimited/paused/blocked stays parked, and the
         // app-server's continue_if_idle only fires for Active goals (so the
         // "Continue Goal" button silently did nothing on a usageLimited goal).
-        await request('thread/goal/set', { threadId: meta.threadId, objective: msg.goal, status: 'active' }, 30000);
+        await starting(() => request('thread/goal/set', { threadId: meta.threadId, objective: msg.goal, status: 'active' }, 30000));   // B-437e unit 3a: an idle thread's goal begins a turn at once
         meta.goal = msg.goal;
         meta.goalStatus = 'active';
         log('Goal set via thread/goal/set: ' + msg.goal.substring(0, 80));

@@ -9,7 +9,7 @@
 // Per-attach state (lineBuf, the ANSI stripper) lives in the attach closure
 // exactly as the inline branch kept it; every other field is on the session
 // object (src/session-schema.js rows, owner 'stdout').
-const { normalizeCodexSource } = require('../../adapters/codex');
+const { normalizeCodexSource, noteCodexTakenBack } = require('../../adapters/codex');
 const { refusalBy, refusalLine } = require('../../model-refusal.js'); // B-e243: the vendor refused the conversation's model — its journal line
 const { codexRefusalOf } = require('../../harnesses/model-refusals.js'); // B-e243: Codex's OWN measured reader (the one its descriptor declares)
 const { codexErrorEnum } = require('../../harnesses/codex-quota.js'); // lane auto-resume-bulk: THE reader of codexErrorInfo's two shapes (never a second one)
@@ -256,6 +256,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
               if (evType === 'queue_changed') { try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteQueueItems?.(qc, payload.items, { fresh: payload.fresh === true }); } catch (e) { console.warn(`[deliver] ${id}: queue note failed: ${e.message}`); } }
               // B-0ec4: the wrapper's own answer to a queue edit — a frame its sender takes back is taken, or had already started, by THIS word
               else if (evType === 'queue_op_result') { try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteQueueOp?.(qc, payload); } catch (e) { console.warn(`[deliver] ${id}: queue answer note failed: ${(e && (e.code || e.name)) || 'an error'}`); } }
+              else if (evType === 'rewind_answer') { if (!session.host && payload.result && payload.result.path) noteCodexTakenBack([payload.result.path]); }   // B-437e unit 3a: the file the conversation goes on in, known at once (a paired machine's comes with its fetch)
               else if (evType === 'goal_updated' && payload.goal) {
                 session._goal = payload.goal.objective || null;
                 session._goalElapsed = (payload.goal.timeUsedSeconds || payload.goal.time_used_seconds || 0) * 1000;

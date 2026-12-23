@@ -1231,11 +1231,6 @@ class MessageManager extends MessageWindow {
     if (emit) this._emit({ op: 'edit', id: m.id, fields: { uuid } });
   }
 
-  // B-437e: which of OUR requests the CLI answered (the server's one-at-a-time mark reads it; a rebuild replays the answers)
-  rewindAnswered(requestId) { return !!this._rewindAnswers && this._rewindAnswers.includes(String(requestId)); }
-  rewindAskedOut() { const a = this._rewindAsked; return a && !this.rewindAnswered(a.id) ? a : null; }
-  noteRewindPressed(p) { this._rewindPressed = p; }
-
   // B-437e: the CLI's answer to OUR request (vsr-): the cut at its echo when held, ONE rewind-answer with the reply as it came ⇒ kb-file-structure «rewind-door.js»
   _processRewindAnswer(resp, emit) {
     const requestId = String((resp && resp.request_id) || '');

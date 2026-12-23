@@ -532,7 +532,7 @@ const BACKEND_CAPS = {
     fork: true,                   // thread/fork (whole-thread fork; the wrapper sends it when CODEX_WEBUI_FORK=1)
     forkTerminal: false,          // 主开发 r13382: its terminal spawn is the vendor's resume of the id — a fork there is refused by name (ws-create)
     forkAtMessage: false,         // thread/fork takes no message boundary — a per-message button here would be a dead control
-    checkpoints: NO_CHECKPOINTS,  // B-437e tier one SKIPS codex: thread/revert refuses non-paginated threads and ours are Legacy (the owner's call — essay at NO_CHECKPOINTS)
+    checkpoints: NO_CHECKPOINTS,  // B-437e unit 3a, dark: our wrapper can take a «paginated» conversation back by turn (thread/revert; what we begin is one), but no page offers it until unit 3b turns this row on
     review: true,                 // review/start: working tree / base branch / commit / custom, inline or detached
     renameWriteback: true,        // set-thread-name → the thread's own name in codex's store
     titleRecord: null,            // no title record (the thread name is OURS, written back) — the ladder's CLI-title rung is absent

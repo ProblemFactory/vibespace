@@ -114,6 +114,7 @@ const sidecarBirthOf = (f) => (f ? (birthOfSidecar(f) || { noBirth: true }) : nu
 // PURE — WHICH THREAD IS THE CONVERSATION'S: ownThreadOf (B-7e2d r14696: MOVED to src/discovery-facts.js — the hub's witness here and
 // the device's op codex-own-thread judge with that ONE function)
 const { ownThreadOf } = require('./discovery-facts');
+const { turnOfItem, opensTurn } = require('./codex-turns.js');   // PURE (B-437e unit 3a): the turn a record names
 /** A live LOCAL codex conversation the hub started that has no id yet and whose wrapper is known — the ones a witness serves. */
 const waitsForWitness = (s) => !!s && !s.host && s.mode !== 'chat' && !s.backendSessionId && !s.claudeSessionId && !!s._ownWrapper;   // _ownWrapper: set by the codex capture alone
 /** The threads held open by the OWN process of a live hub conversation not yet adopted: threadId → { id, session } — no listing row
@@ -898,6 +899,15 @@ async function mergeCodexRecordsAsync(historyRecords, liveRecords, { sliceMs = 2
   }
   return r.value;
 }
+/** B-437e unit 3a: what the PROGRAM's own copy of somebody's words says of its turn → { turnId, began } (began null: that turn's begin was not
+ *  read), or null for any other record. `begun` (turn → were its first words read) is kept as they come, in the program's own order */
+function wordsOfTurn(record, begun) {
+  const p = record.type === 'response_item' && record.payload && record.payload.type === 'message' ? record.payload : null;
+  if (!p || userRecordIsOurs(p) || !opensTurn(p)) return null;
+  const turnId = turnOfItem(p), first = begun.get(turnId);
+  if (first === false) begun.set(turnId, true);
+  return { turnId, began: first === undefined ? null : !first };
+}
 function* mergeCodexRecordsSteps(historyRecords, liveRecords) {
   const merged = [];
   const seen = new Set();
@@ -909,13 +919,29 @@ function* mergeCodexRecordsSteps(historyRecords, liveRecords) {
   // 'ultra' at the end. Only a repeat with nothing of its own kind in between
   // is a twin of the same event.
   let lastSettings = null; // { record, sig, turnId }
-  const userClaims = new Map();   // content key → copies of OURS no codex twin has consumed yet (forward, turn-independent)
+  // content key → the copies of OURS no codex twin has consumed yet, the oldest first. B-437e unit 3a: OUR copy is the one that stays, so what
+  // the program's copy says of its turn goes over to it — a take-back is by turn. `said`: the turn the wrapper named for a copy of ours, by its
+  // id (`user_turn`): A CLAIM WHOSE TURN IS KNOWN IS FOR A COPY OF THAT TURN ALONE, so a message taken back, whose twin is in no file any more,
+  // never swallows the same words sent again, and one that still waits keeps its claim
+  const userClaims = new Map(), said = new Map(), begun = new Map();   // begun: turn → were the words it began with read; a turn whose begin was not read is not here
+  const turnOfClaim = (c) => (said.get(c.id) || {}).turnId;
+  const claimAt = (key, turnId = '') => { const l = userClaims.get(key) || [], own = turnId ? l.findIndex((c) => turnOfClaim(c) === turnId) : -1; return own >= 0 ? own : l.findIndex((c) => !turnId || !turnOfClaim(c)); };
+  const consume = (key, at, twin = null) => {
+    const c = userClaims.get(key).splice(at, 1)[0]; if (!twin || !twin.turnId) return;
+    const word = said.get(c.id), began = word && word.began !== null ? word.began : twin.began;   // the wrapper saw it go in; else the program's own order: the first words of a turn whose begin was read
+    c.record.payload = { ...c.record.payload, internal_chat_message_metadata_passthrough: { turn_id: twin.turnId, ...(began === null ? {} : { webui_began: began }) } };   // `record` is sortRecords' own shallow copy
+  };
   const codexUserOut = new Map(); // `<turn>\u0000<content key>` → codex copies emitted in THIS turn no late twin of ours has consumed
   const oursByIdentity = new Map(); // submission id → the content key the copy of OURS carrying that id claimed under (what a retraction names)
   let currentTurnId = 'prelude', step = 0;
   // sortRecords, stepped: the decoration yields every 1 024 records, the numeric sort runs whole (the same order)
   const all = [...(historyRecords || []), ...(liveRecords || [])], sorted = new Array(all.length);
-  for (let idx = 0; idx < all.length; idx++) { sorted[idx] = decorateForSort(all[idx], idx); if ((idx & 1023) === 1023) yield; }
+  for (let idx = 0; idx < all.length; idx++) {
+    sorted[idx] = decorateForSort(all[idx], idx);
+    const p = all[idx] && all[idx].type === 'event_msg' ? all[idx].payload : null;
+    if (p && p.type === 'user_turn' && p.msg_id && p.turn_id) said.set(String(p.msg_id), { turnId: String(p.turn_id), began: typeof p.began === 'boolean' ? p.began : null });
+    if ((idx & 1023) === 1023) yield;
+  }
   sorted.sort(sortCompare);
   yield;
   for (const record of sorted) {
@@ -969,8 +995,8 @@ function* mergeCodexRecordsSteps(historyRecords, liveRecords) {
       }
       const dup = userTwinKeys(record);
       if (dup && !dup.ours && !codexRecordIdentity(record.payload || {})) {
-        const claimed = userClaims.get(dup.contentKey) || 0;
-        if (claimed > 0) userClaims.set(dup.contentKey, claimed - 1);
+        const at = claimAt(dup.contentKey);
+        if (at >= 0) consume(dup.contentKey, at);
       }
       continue;
     }
@@ -988,9 +1014,11 @@ function* mergeCodexRecordsSteps(historyRecords, liveRecords) {
     const retractedId = retractionIdOf(record);
     if (retractedId) {
       const key = oursByIdentity.get(retractedId);
-      const claimed = key ? (userClaims.get(key) || 0) : 0;
-      if (claimed > 0) userClaims.set(key, claimed - 1);
+      const at = key ? userClaims.get(key).findIndex((c) => c.id === retractedId) : -1;
+      if (at >= 0) userClaims.get(key).splice(at, 1);
     }
+    if (record.type === 'event_msg' && record.payload && record.payload.type === 'task_started' && record.payload.turn_id && !begun.has(record.payload.turn_id)) begun.set(record.payload.turn_id, false);
+    const words = wordsOfTurn(record, begun);
     const twin = userTwinKeys(record);
     if (twin) {
       const turnKey = `${currentTurnId}\u0000${twin.contentKey}`;
@@ -1002,14 +1030,14 @@ function* mergeCodexRecordsSteps(historyRecords, liveRecords) {
           continue;
         }
         if (twin.claims) {
-          userClaims.set(twin.contentKey, (userClaims.get(twin.contentKey) || 0) + 1);
           const identity = userRecordIdentity(record.payload || {});
+          userClaims.set(twin.contentKey, [...(userClaims.get(twin.contentKey) || []), { record, id: identity }]);
           if (identity) oursByIdentity.set(identity, twin.contentKey);
         }
       } else {
-        const claimed = userClaims.get(twin.contentKey) || 0;
-        if (claimed > 0) {   // codex's copy of a bubble we already have
-          userClaims.set(twin.contentKey, claimed - 1);
+        const at = claimAt(twin.contentKey, words ? words.turnId : '');
+        if (at >= 0) {   // codex's copy of a bubble we already have
+          consume(twin.contentKey, at, words);
           if (fp) seen.add(fp);
           continue;
         }

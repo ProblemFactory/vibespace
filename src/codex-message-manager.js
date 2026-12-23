@@ -19,6 +19,8 @@ const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the
 const { MessageWindow } = require('./message-window.js'); // the ordered card list + its window arithmetic (dc-twins M10)
 const { agentName, collabSummaryText } = require('./collab-row');
 const { rewoundByTurns, applyRewound, rewoundOp } = require('./rewind-ops.js');
+const { isPersonPrompt } = require('./rewind-cut.js');
+const { turnOfItem, programsOwn, opensTurn, beganAfter, takenBack } = require('./codex-turns.js'); // PURE (B-437e unit 3a): the turn a record names, and which turns a take-back took
 const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the reset-credit offer a peer card may carry (design-reset-credits §5) + its resolution (lane reset-path R3)
 const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a channel notice's conversation — `peerChannel`
 const { groupOf: groupCardOf } = require('./group-card.js'); // PURE (lane group-report-card): a group message's card facts — `peerGroup`
@@ -450,6 +452,7 @@ class CodexMessageManager extends MessageWindow {
       msg.turnStart = true;
       this._turnStartPending = false;
     }
+    if (msg.role !== 'user') this._drawnInTurn(msg.id);
     return msg;
   }
 
@@ -531,6 +534,16 @@ class CodexMessageManager extends MessageWindow {
       subagents: {},
       agentPath: '',
     };
+    // B-437e unit 3a (see _turnOf): the turns of this view, the turn each card belongs to, and what the wrapper said of a message
+    this._turns = new Map();          // turn → { n: its place in the order begun (undefined: its begin was not read), opened: the words it began with were read, gone: taken back, awaits: cards that belong to it once it begins }
+    this._turnN = 0;
+    this._turnNow = '';               // the turn a card drawn now belongs to
+    this._itemTurn = '';              // …unless the item it is drawn from names its own
+    this._drawnSince = [];            // the cards drawn since the last record that named a turn
+    this._compacting = [];            // «Compacting context…», until the compaction itself says which turn it runs as
+    this._standsAfter = undefined;    // the last turn that stood after the last take-back somebody else made
+    this._inTurn = new Map();         // card id → its turn
+    this._turnSaid = new Map();       // the id a message was sent under → { turnId, began }
     // collab bookkeeping (B-7473)
     this._collabByCall = new Map();   // call_id → { msgId, row } (spawn/send/wait rows awaiting their output)
     this._collabSeen = new Set();     // sub-agent activity twins (live event + rollout item carry the same item id)
@@ -582,6 +595,7 @@ class CodexMessageManager extends MessageWindow {
     if (!ownNotice) this.turnIndex++;   // r7067 (b): an own notice (the ring's card) takes the turn it fell in, never one of its own
     const msg = this._create({ role: 'user', status: 'complete', content: [{ type: 'text', text: body }], turnIndex: this.turnIndex });
     msg.originKind = 'peer-message';
+    this._drawnInTurn(msg.id);   // B-437e unit 3a: no record names its turn; the one that runs, or ran last
     if (ownNotice) msg.ownNotice = true;
     msg.peerFrom = fromName && String(fromName).trim() ? String(fromName).trim() : null; // a name is its words, never surrounding whitespace (lane S3)
     if (kind === 'notification' || kind === 'peer') msg.peerVia = kind; // the PATH the card's words took (S3 verify F3) — the delivery site's own kind
@@ -686,6 +700,7 @@ class CodexMessageManager extends MessageWindow {
     this._currentRk = CodexMessageManager.recordKey(record);
     if (!record || typeof record !== 'object') return;
     this._routeRecord(record, emit);
+    this._itemTurn = '';   // B-437e unit 3a: what is drawn from no item belongs to the turn that runs
     // AFTER routing (design-unknown-records §3): the rollout line + its payload
     // judged as one shape; an event_msg line is judged at the ENVELOPE level here
     // (kind 'envelope' — the carrier's own keys) while its payload and an item are
@@ -1091,6 +1106,7 @@ class CodexMessageManager extends MessageWindow {
 
   _processResponseItem(item, emit) {
     const type = item.type;
+    if (type !== 'message' || item.role !== 'user') this._turnNamed(this._itemTurn = turnOfItem(item));   // B-437e unit 3a (a message's own turn: _noteTurnOf)
     if (type === 'message') return this._processResponseMessage(item, emit);
     if (type === 'function_call') return this._processFunctionCall(item, emit);
     if (type === 'custom_tool_call') return this._processCustomToolCall(item, emit);
@@ -1323,6 +1339,71 @@ class CodexMessageManager extends MessageWindow {
     if (!id) return;
     msg.webuiMsgId = String(id);
     this.userMessageIds.set(String(id), msg.id);
+    const said = this._turnSaid.get(String(id)); if (said) this._joinTurn(msg, said.turnId, said.began, false);
+  }
+
+  // ── WHICH TURN A CARD BELONGS TO (B-437e unit 3a) ── a take-back in Codex is by TURN, and a card's OWN turn says whether it goes, never its
+  // place on the page: a message that waits is drawn above the answer of the turn that runs, and belongs to none yet. A card that is no
+  // message belongs to the turn that runs when it is drawn. A message belongs to the turn its evidence names: its record's metadata (the
+  // program's own copy; ours has it from the merge), or the wrapper's `user_turn`, which may come before its bubble or after it. On the
+  // message itself: `turnId` = that turn BEGAN with it, so a take-back may name it; `startsTurn: false` = it joined one (steered) or its words
+  // are the program's, no place to go back to. A turn whose begin was not read says neither.
+  _turnOf(msg) { return msg.turnId || this._inTurn.get(msg.id) || ''; }
+  _placeOf(turnId) { return (this._turns.get(turnId) || {}).n; }
+  _drawnInTurn(id) {
+    const turn = this._itemTurn || this._turnNow;
+    if (turn) this._inTurn.set(id, turn);
+    if (!this._itemTurn && this._drawnSince.length < 500) this._drawnSince.push(id);
+  }
+  /** a record of a turn, never a waiting message, names it: an item, its end. THE WRAPPER'S OUTPUT IS A RING of the newest 800 KB, so a long
+   *  turn's begin may be gone from it, and after a take-back it is in no file: then its own records say that it runs, and what was drawn since
+   *  the last record that named a turn (its words as they came in, which name none) is its own */
+  _turnNamed(turnId) {
+    if (!turnId) return;
+    const row = this._turns.get(turnId);
+    if (turnId !== this._turnNow && !(row && row.gone) && (!this._turnNow || beganAfter(turnId, this._turnNow, (t) => this._placeOf(t)))) {
+      for (const id of this._drawnSince) this._inTurn.set(id, turnId);
+      this._turnNow = turnId;
+    }
+    this._drawnSince.length = 0;
+  }
+  _turnBegun(turnId, emit) {
+    const row = this._turnRow(turnId);
+    if (row.n === undefined) { row.n = ++this._turnN; row.gone = false; }   // read after a take-back, so none of what it took
+    this._turnNow = turnId; this._drawnSince.length = 0;
+    for (const [id, began] of row.awaits.splice(0)) { const m = this.messageIndex.get(id); if (m) this._joinTurn(m, turnId, began, emit); }
+  }
+  _turnRow(turnId) {
+    let row = this._turns.get(turnId);
+    if (!row) { this._turns.set(turnId, row = { n: undefined, opened: false, gone: false, awaits: [] }); if (this._turns.size > 1000) this._turns.delete(this._turns.keys().next().value); }
+    return row;
+  }
+  _joinTurn(msg, turnId, began, emit) {
+    if (turnId) this._inTurn.set(msg.id, turnId);
+    if (typeof began !== 'boolean' || msg.turnId || msg.startsTurn === false) return;
+    const fields = began ? { turnId } : { startsTurn: false };
+    Object.assign(msg, fields);
+    if (emit) this._emit({ op: 'edit', id: msg.id, fields });
+  }
+  /** one record in a user's place and what it says of its turn. `msg` null: it draws none (a goal's words). `ours`: a copy written before the
+   *  message ran, so without the merge's word (`webui_began`: src/codex-session-store.js) it says nothing; WITH it the turn may still lie
+   *  ahead (the merge knows how the story ends), and the message belongs to it from its begin on: a take-back read before that is not its own.
+   *  The program's own copies stand in the program's own order: the first one of a turn is what it began with */
+  _noteTurnOf(item, msg, ours = false) {
+    const named = turnOfItem(item); if (!ours) this._turnNamed(named);
+    const row = named ? this._turnRow(named) : null, md = item.internal_chat_message_metadata_passthrough;
+    const began = programsOwn(item) ? false : md && typeof md.webui_began === 'boolean' ? md.webui_began : !ours && row && row.n !== undefined ? !row.opened : null;
+    if (row && (ours ? began === true : opensTurn(item))) row.opened = true;   // a copy of ours stands where it was sent, not where it went in
+    if (msg && ours && row && row.n === undefined && typeof began === 'boolean') { row.awaits.push([msg.id, began]); return; }
+    if (msg) this._joinTurn(msg, named || (ours ? '' : this._turnNow), began, false);
+  }
+  _processUserTurn(event, emit) {
+    const id = String(event.msg_id || ''), turnId = String(event.turn_id || ''), began = typeof event.began === 'boolean' ? event.began : null;   // null: the wrapper did not read that turn's begin
+    if (!id || !turnId) return;
+    this._turnSaid.set(id, { turnId, began }); if (this._turnSaid.size > 500) this._turnSaid.delete(this._turnSaid.keys().next().value);
+    if (began) this._turnRow(turnId).opened = true;
+    const msg = this.messageIndex.get(this.userMessageIds.get(id));
+    if (msg) this._joinTurn(msg, turnId, began, emit);
   }
 
   _processResponseMessage(item, emit) {
@@ -1334,9 +1415,9 @@ class CodexMessageManager extends MessageWindow {
         this._goalActive = true;
         const match = text.match(/<(?:untrusted_)?objective>\s*([\s\S]*?)\s*<\/(?:untrusted_)?objective>/);
         if (match) this._goalCondition = match[1].trim();
-        if (role === 'user') return; // Don't render as user message
+        if (role === 'user') return this._noteTurnOf(item, null); // Don't render as user message
       }
-      if (role === 'developer') return;
+      if (role === 'developer') return this._noteTurnOf(item, null);
     }
     if (role === 'user') {
       // THE MESSAGE THIS ITEM MAKES (lane minimap-person-rows r2): userItemOf above — the huge-session scan asks the same function
@@ -1354,6 +1435,7 @@ class CodexMessageManager extends MessageWindow {
         const msg = this._create({ role: 'user', status: 'complete', content, turnIndex: this.turnIndex });
         Object.assign(msg, u.stamps); // originKind 'peer-message', the name, the PATH, the group, the channel (userItemOf)
         this._stampUserIdentity(msg, queueMsgId);
+        this._noteTurnOf(item, msg, !!queueMsgId);
         if (emit) this._emit({ op: 'create', message: msg });
         return;
       }
@@ -1387,6 +1469,7 @@ class CodexMessageManager extends MessageWindow {
       // card on the line that reads this flag.
       if (queueMsgId && !webuiMsgId) msg.midTurn = true;
       this._stampUserIdentity(msg, identity);
+      this._noteTurnOf(item, msg, !!identity);
       if (emit) this._emit({ op: 'create', message: msg });
       return;
     }
@@ -2205,6 +2288,50 @@ class CodexMessageManager extends MessageWindow {
     }
   }
 
+  // ── A TAKE-BACK BY TURN (B-437e unit 3a) ── our own press: `rewind_out` before the ask, `rewind_answer` after it (data/bin/codex-chat-
+  // wrapper.js takeRevertFrame); somebody else's: `thread_reverted`, with the last turn that stands. EVERY CARD OF A TURN THAT WENT IS
+  // STRUCK, wherever it stands, and no other (thread_rolled_back above, a count, stays for the files of older programs). The records lie in
+  // the wrapper's buffer, so a hub that starts again strikes the same cards by the same code, though the files no longer hold them.
+  _processThreadRewindAnswer(event, emit) {
+    const requestId = String(event.request_id || ''), before = String(event.before_turn_id || '');
+    const answer = event.result ? { result: event.result } : event.error ? { error: event.error } : { refused: String(event.refused || '') };
+    const already = !!event.result && (this.rewindAnswered(requestId) || !!(this._turns.get(before) || {}).gone);
+    this._rewindAnswers = [...(this._rewindAnswers || []).slice(-15), requestId];
+    const taken = event.result && !already ? this._takeBack({ before, through: event.through_turn_id, since: event.begun_since, at: event.since_at }, emit) : 0;
+    if (emit) this._emit({ op: 'meta', subtype: 'rewind-answer', data: { requestId, answer, taken, already } });
+  }
+  /** `unsure`: our own ask ended in an error, which does not say that nothing went (the program may cut, then fail): what it lists now decides,
+   *  and where that takes nothing away nothing is said; nor where the same turn stood last the time before (two of them, one after the other,
+   *  read from one list). No last turn named = the program could not say which turns stand */
+  _processThreadReverted(event, emit) {
+    const after = event.after_turn_id, known = after !== undefined && after === this._standsAfter;
+    if (after !== undefined) { this._standsAfter = after; this._takeBack({ after, through: event.through_turn_id, since: event.begun_since, at: event.since_at }, emit, event.unsure === true || known); }
+    else if (event.unsure !== true) this._rewoundNotice([], 0, true, emit);
+  }
+  _takeBack(which, emit, quiet = false) {
+    const goes = takenBack(which, (t) => this._placeOf(t));
+    const cards = this.messages.filter((m) => !m.rewound && m.noticeKind !== 'rewound' && goes(this._turnOf(m))), turns = [...this._turns].filter(([t, row]) => !row.gone && goes(t));
+    if (quiet && !cards.length && !turns.length) return 0;
+    const prompts = cards.filter(isPersonPrompt).length;
+    for (const [, row] of turns) row.gone = true;
+    if (which.before) this._turnRow(which.before).gone = true;
+    if (goes(this._turnNow)) { this._turnNow = ''; this._drawnSince.length = 0; }
+    return this._rewoundNotice(applyRewound(this.messages, cards.map((m) => m.id), 'rollback'), prompts, false, emit);
+  }
+  /** one notice where the page stands → how many it struck. English fallback + the numbers, as the other harness's (src/message-manager.js _processRewindCut): the page words both alike */
+  _rewoundNotice(ids, prompts, unread, emit) {
+    const n = ids.length, msg = this._create({
+      role: 'system', status: 'complete', noticeKind: 'rewound',
+      content: [{ type: 'system_info', text: n ? `Rewound to before your message — ${n} message${n === 1 ? '' : 's'} taken back (files unchanged)` : unread ? 'The conversation was rewound here — which messages it took back could not be read' : 'The conversation was rewound here — what it took back is not in this view',
+        rewindData: { harness: 'codex', taken: n, prompts, placed: n > 0, ...(unread ? { unread: true } : {}) } }],
+    });
+    if (emit) {
+      this._emit({ op: 'create', message: msg });
+      if (n) this._emit(rewoundOp({ harness: 'codex', toMessageId: ids[0], ids, kind: 'rollback', ts: this._currentTs }));
+    }
+    return n;
+  }
+
   _processEvent(event, emit) {
     const type = event.type;
     if (!type) return;
@@ -2240,6 +2367,10 @@ class CodexMessageManager extends MessageWindow {
     // covers both reads (§6 union survey; verified on the owner's two real
     // rollouts that carry the record).
     if (type === 'thread_rolled_back') return this._processRolledBack(event, emit);
+    if (type === 'user_turn') return this._processUserTurn(event, emit);   // B-437e unit 3a: the wrapper says which turn a message belongs to
+    if (type === 'rewind_out') { this._rewindAsked = { id: String(event.request_id || ''), at: Number(event.at) || 0, seenAt: Date.now() }; return; }
+    if (type === 'rewind_answer') return this._processThreadRewindAnswer(event, emit);
+    if (type === 'thread_reverted') return this._processThreadReverted(event, emit);
 
     if (type === 'task_started') {
       this._cmdOpen.clear();   // r14303: a new turn's commands are its own
@@ -2251,6 +2382,7 @@ class CodexMessageManager extends MessageWindow {
           this.turnIndex++;
           this._turnBegins();
         }
+        this._turnBegun(turnId, emit);
       }
       if (event.model_context_window) this._status.contextWindow = event.model_context_window;
       return;
@@ -2275,11 +2407,14 @@ class CodexMessageManager extends MessageWindow {
       if (type === 'context_compacted') this.turnIndex++; // a compaction starts a new turn (minimap marker parity with claude's compact summary turn)
       const msg = this._create({ role: 'system', status: 'complete', content: [{ type: 'system_info', text }], noticeKind: type === 'context_compacted' ? 'compact' : 'notice' });
       if (type === 'context_compacted') msg.isCompact = true;
+      if (type === 'compact_started') { this._inTurn.delete(msg.id); this._compacting.push(msg.id); }   // B-437e unit 3a: it is a turn of its own, not begun yet
+      if (type === 'context_compacted' && event.source !== 'rpc') for (const id of this._compacting.splice(0)) this._inTurn.set(id, this._turnOf(msg));
       if (emit) this._emit({ op: 'create', message: msg });
       return;
     }
     if (type === 'task_complete' || type === 'turn_aborted' || type === 'task_failed') {
       this._turnRunning = false; // lane touch-chip-cause r3: the turn ended (codex's own fact)
+      this._turnNamed(this._itemTurn = String(event.turn_id || '')); if (type === 'task_failed') this._compacting.length = 0;   // B-437e unit 3a: the line of its end is its own
       this._finalizeStreaming(emit, { includeReasoning: true });
       if (type === 'task_failed') {
         const refusal = refusalBy(this._refusalOf, event);

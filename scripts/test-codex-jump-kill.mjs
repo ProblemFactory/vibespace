@@ -438,7 +438,7 @@ section('F4.3 to F4.5 — the CURRENT settings at the resume; ONE run of the mes
   const st2 = O0.w.starts()[1] ? O0.w.rpc(O0.w.starts()[1].pid).filter((r) => r.method === 'thread/queue/start') : [];
   okw(ok, O0.w, runs.length === 1 && st2.length === 1, 'F4.4: ONE run of the message across the two processes — the resume started nothing (the stand-in), so the wrapper\'s own start of its row ran it, once', { runs: runs.length, starts: st2.length });
   const ab = L0.w.events('turn_aborted').find((x) => x.jump && x.jump.level === 'kill');
-  okw(ok, L0.w, !!ab && Object.keys(ab).filter((k) => !['type', 'turn_id', 'jump'].includes(k)).length === 0, 'F4.5: the killed turn\'s made-up end holds no money field (no usage, no cost, no tokens) — its keys are the turn and the jump alone', ab);
+  okw(ok, L0.w, !!ab && Object.keys(ab).filter((k) => !['type', 'turn_id', 'jump', 'webui_history_mode'].includes(k)).length === 0 && ab.webui_history_mode === 'paginated', 'F4.5: the killed turn\'s made-up end holds no money field (no usage, no cost, no tokens) — its keys are the turn, the jump and the thread\'s kind alone, and the kind is the word the program gave its thread', ab);
   for (const s of [L0, LR, O0]) await s.w.end();
 });
 

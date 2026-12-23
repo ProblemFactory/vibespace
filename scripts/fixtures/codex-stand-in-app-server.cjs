@@ -159,6 +159,19 @@ const evLog = (o) => { if (process.env.STAND_IN_ARGV_LOG) fs.appendFileSync(proc
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const note = (method, params) => out({ method, params });
 let threadId = null, turnSeq = 0, itemSeq = 0, qSeq = 0;
+// B-437e unit 3a, THE TAKE-BACK (the shapes measured on the real 0.177.3, one offline run of 2026-12-22): thread/start's thread says its
+// historyMode; thread/revert { threadId, beforeTurnId } takes that turn and every later one out of the history, answers with the thread
+// (its new file's path) and THEN tells every client `thread/reverted`, the thread's id alone; a turn it does not know is refused with -32600.
+// As the real one, it refuses NEITHER a running turn (ended: interrupted) nor a waiting row. thread/turns/list answers the newest first.
+// $STAND_IN_TIMED_TURNS=1: turn ids as the program's own, a v7 uuid (its first 48 bits the time); $STAND_IN_REVERT_MS=<n>: the answer comes
+// n ms later; $STAND_IN_REVERT_NOTE_MS=<n>: its word to every client n ms after the answer; $STAND_IN_REVERT_FAILS=1: the turns are gone, and the
+// answer is an error all the same (the source's order: cut, then load what is left). $STAND_IN_REVERT_THEN=<text>: a turn of its own begins in one piece with the answer (as a goal's may). $STAND_IN_TURNS_BEFORE=<id,id>: turns that stood before this process. thread/compact/start runs as a turn of its own (INFERRED from the vendor's «turn not steerable: compact», not measured). $STAND_IN_COMPACT_AFTER=<text>: a turn with that text runs first, the compaction after it. $STAND_IN_STARTS_STEER=1: a turn/start while a turn runs goes INTO that turn, and is answered with an id that begins none (the source's: the answer names the submission). $STAND_IN_LIST_THEN_BACK=<n>: in one piece with the first thread/turns/list's answer the last n turns are taken back by somebody else. $STAND_IN_TURNS_ODD=1: thread/turns/list answers no list. $STAND_IN_STEER_ITEM=1: a steered message shows as an item of the running turn, its client's id on it. A turn whose text holds THEN-BACK-<n> ends and the last n turns are then taken back BY SOMEBODY ELSE (no ask of this client); THEN-BACK-<n>-<k>: and at once k more.
+const TIMED_TURNS = process.env.STAND_IN_TIMED_TURNS === '1', REVERT_MS = Number(process.env.STAND_IN_REVERT_MS) || 0, REVERT_NOTE_MS = Number(process.env.STAND_IN_REVERT_NOTE_MS) || 0, REVERT_FAILS = process.env.STAND_IN_REVERT_FAILS === '1', TURNS_ODD = process.env.STAND_IN_TURNS_ODD === '1', STEER_ITEM = process.env.STAND_IN_STEER_ITEM === '1', STARTS_STEER = process.env.STAND_IN_STARTS_STEER === '1';
+let backAtList = Number(process.env.STAND_IN_LIST_THEN_BACK) || 0, compactAfter = process.env.STAND_IN_COMPACT_AFTER || '', compactOwed = null;
+const onePiece = (say) => { process.stdout.cork(); say(); process.stdout.uncork(); };   // what is said in it is one write
+let history = (process.env.STAND_IN_TURNS_BEFORE || '').split(',').filter(Boolean), reverts = 0;   // the turns that stand, in their order
+const nextTurnId = () => { const n = ++turnSeq; if (!TIMED_TURNS) return 'turn-' + n; const t = Date.now().toString(16).padStart(12, '0'); return `${t.slice(0, 8)}-${t.slice(8)}-7${String(n).padStart(3, '0')}-8000-000000000000`; };
+function takeBack(at) { if (turn) end('interrupted'); const gone = history.splice(at); reverts++; evLog({ ev: 'reverted', gone, left: history.length }); return gone; }
 let turn = null;            // the running turn: { id, text, timer }
 let queue = [];             // [{ id, input, clientUserMessageId }]
 const textOf = (input) => (Array.isArray(input) ? input.filter((x) => x && x.type === 'text').map((x) => x.text).join(' ') : '');
@@ -167,7 +180,8 @@ const textOf = (input) => (Array.isArray(input) ? input.filter((x) => x && x.typ
 function save() { if (!STATE) return; try { const tmp = STATE + '.' + process.pid + '.tmp'; fs.writeFileSync(tmp, JSON.stringify({ queue, qSeq, turnSeq, itemSeq, goal, interrupted })); fs.renameSync(tmp, STATE); } catch { } }
 function load() { if (!STATE) return; try { const s = JSON.parse(fs.readFileSync(STATE, 'utf8')); queue = s.queue || []; qSeq = s.qSeq || 0; turnSeq = s.turnSeq || 0; itemSeq = s.itemSeq || 0; goal = s.goal || null; interrupted = !!s.interrupted; } catch { } }
 function begin(input, cid = null) {
-  const id = 'turn-' + (++turnSeq);
+  const id = nextTurnId();
+  history.push(id);
   const text = textOf(input);
   turn = { id, text, timer: null };
   interrupted = false;
@@ -190,9 +204,11 @@ function begin(input, cid = null) {
 function end(status) {
   if (!turn) return;
   clearTimeout(turn.timer);
-  const id = turn.id;
+  const id = turn.id, elseBack = /THEN-BACK-(\d+)(?:-(\d+))?/.exec(turn.text);
   turn = null;
   note('turn/completed', { threadId, turn: { id, status } });
+  if (elseBack && status === 'completed') for (const n of elseBack.slice(1).filter(Boolean)) { takeBack(Math.max(0, history.length - Number(n))); note('thread/reverted', { threadId }); }
+  if (compactOwed) { const go = compactOwed; compactOwed = null; go(); return; }
   if (status === 'interrupted' && !DRAIN_AFTER_INTERRUPT_0153) { interrupted = true; save(); return; }   // r14701 (3b) R2: the source's road by default — Interrupted, nothing drained
   save();
   drain();
@@ -250,7 +266,39 @@ process.stdin.on('data', (d) => {
     if (LIST_FAIL_AFTER_RESUME && resumedHere && m.method === 'thread/queue/list') { out({ id: m.id, error: { code: -32603, message: 'thread/queue/list refused after the resume by the stand-in' } }); continue; }
     switch (m.method) {
       case 'initialize': reply({ userAgent: 'codex_cli_rs/0.177.3 (stand-in)' }); break;
-      case 'thread/start': threadId = 'th-stand-in'; reply({ thread: { id: threadId } }); break;
+      case 'thread/start': threadId = 'th-stand-in'; reply({ thread: { id: threadId, historyMode: 'paginated' } }); break;
+      case 'thread/revert': {
+        const at = history.indexOf(p.beforeTurnId);
+        const told = () => {
+          if (at < 0) { out({ id: m.id, error: { code: -32600, message: `turn ${p.beforeTurnId} is not in this thread (the stand-in)` } }); return; }
+          takeBack(at);
+          if (REVERT_FAILS) { out({ id: m.id, error: { code: -32603, message: 'what is left could not be loaded (the stand-in)' } }); return; }
+          const then = process.env.STAND_IN_REVERT_THEN; if (then) process.stdout.cork();   // as onePiece
+          reply({ thread: { id: threadId, path: `/stand-in/rollout-${threadId}_${reverts}.jsonl`, historyMode: 'paginated', turns: [] } });
+          if (REVERT_NOTE_MS) setTimeout(() => note('thread/reverted', { threadId }), REVERT_NOTE_MS); else note('thread/reverted', { threadId });
+          if (then) { begin([{ type: 'text', text: then }]); process.stdout.uncork(); }
+        };
+        if (REVERT_MS) setTimeout(told, REVERT_MS); else told();
+        break;
+      }
+      case 'thread/compact/start': {
+        if (turn) end('interrupted');   // r15440: a compaction ends the running turn itself, said as interrupted (the source at 0.177.3: compact aborts it as Replaced, and every abort is given the status Interrupted)
+        const go = () => onePiece(() => {
+          reply({});
+          const id = nextTurnId(); history.push(id); turn = { id, text: '/compact', timer: setTimeout(() => end('completed'), TURN_MS) };
+          note('turn/started', { threadId, turn: { id, status: 'inProgress' } });
+          note('item/completed', { threadId, turnId: id, item: { type: 'contextCompaction', id: 'item-' + (++itemSeq) } });
+          evLog({ ev: 'begin', text: '/compact' });
+        });
+        if (compactAfter) { const first = compactAfter; compactAfter = ''; compactOwed = go; begin([{ type: 'text', text: first }]); } else go();
+        break;
+      }
+      case 'thread/turns/list': {
+        if (TURNS_ODD) { reply({}); break; }
+        const n = backAtList; backAtList = 0;
+        onePiece(() => { reply({ data: history.slice().reverse().map((id) => ({ id, status: turn && turn.id === id ? 'inProgress' : 'completed', items: [] })), nextCursor: null }); if (n) { takeBack(Math.max(0, history.length - n)); note('thread/reverted', { threadId }); } });
+        break;
+      }
       case 'thread/resume': threadId = p.threadId; reply({ thread: { id: threadId } }); resumed(); break;
       case 'thread/goal/get': reply({ goal: goal ? { objective: goal.objective, status: goal.status } : null }); break;
       case 'thread/goal/set': {
@@ -263,7 +311,7 @@ process.stdin.on('data', (d) => {
         if (goal.status === 'active' && !turn) begin([{ type: 'text', text: 'GOAL-TURN the goal goes on' }]);
         break;
       }
-      case 'turn/start': { const id = begin(p.input || []); reply({ turn: { id } }); break; }
+      case 'turn/start': { if (STARTS_STEER && turn) { reply({ turn: { id: nextTurnId() } }); note('item/started', { threadId, turnId: turn.id, item: { type: 'userMessage', id: 'item-' + (++itemSeq), content: p.input || [], ...(p.clientUserMessageId ? { clientId: p.clientUserMessageId } : {}) } }); break; } const id = begin(p.input || [], p.clientUserMessageId || null); reply({ turn: { id } }); break; }
       case 'turn/interrupt': {
         const hit = !!turn && turn.id === p.turnId;
         if (hit && REPLY_AT_END && !DEAF && !LATE_MS) { end('interrupted'); reply({}); break; }
@@ -273,7 +321,11 @@ process.stdin.on('data', (d) => {
         else if (hit && !DEAF) end('interrupted');
         break;
       }
-      case 'turn/steer': reply({ turnId: turn ? turn.id : null }); break;
+      case 'turn/steer': {
+        reply({ turnId: turn ? turn.id : null });
+        if (STEER_ITEM && turn) note('item/started', { threadId, turnId: turn.id, item: { type: 'userMessage', id: 'item-' + (++itemSeq), content: p.input || [], ...(p.clientUserMessageId ? { clientId: p.clientUserMessageId } : {}) } });
+        break;
+      }
       case 'thread/queue/add': {
         setImmediate(save);
         if (ADD_FAIL && String(p.clientUserMessageId || '').startsWith(ADD_FAIL)) { out({ id: m.id, error: { code: -32603, message: 'the add failed in the stand-in' } }); break; }
@@ -291,7 +343,6 @@ process.stdin.on('data', (d) => {
       case 'thread/queue/update': { const q = queue.find((x) => x.id === p.queuedSubmissionId); if (!q) { out({ id: m.id, error: { code: -32600, message: 'no such queued submission' } }); break; } q.input = p.input || q.input; reply({ queuedSubmission: q }); break; }
       case 'thread/queue/reorder': { const ids = Array.isArray(p.queuedSubmissionIds) ? p.queuedSubmissionIds : []; queue = ids.map((id) => queue.find((q) => q.id === id)).filter(Boolean); reply({}); break; }
       case 'thread/queue/start': { if (START_DROPS) { const k = queue.length; queue = queue.filter((x) => x.id !== p.queuedSubmissionId); evLog({ ev: 'dropped', rows: k - queue.length }); reply({ turn: null }); break; } if (START_SILENT) { reply({ turn: { id: 'turn-silent' } }); break; } if (START_REFUSE_INTERRUPTED && interrupted) { out({ id: m.id, error: { code: -32600, message: 'the thread was interrupted (the stand-in\'s own refusal: 0.177.3 gives none for that cause)' } }); break; } if (turn) { out({ id: m.id, error: { code: -32600, message: 'a turn is running' } }); break; } const q = p.queuedSubmissionId ? queue.find((x) => x.id === p.queuedSubmissionId) : queue[0]; if (q) { queue = queue.filter((x) => x !== q); const id = begin(q.input, q.clientUserMessageId); reply({ turn: { id } }); } else reply({ turn: null }); break; }
-      case 'thread/compact/start': if (turn) end('interrupted'); reply({}); break;   // r15440: a compaction ends the running turn itself, said as interrupted (the source at 0.177.3: compact aborts it as Replaced, and every abort is given the status Interrupted)
       default: reply({});
     }
     if (/^thread\/queue\//.test(m.method)) save();

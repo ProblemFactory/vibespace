@@ -1462,7 +1462,7 @@ class ChatView {
         // send was alive server-side — finalize the deferred draft clear
         // (chat-input dead-ws-window loss defense).
         this._chatInput?.confirmDelivery?.();
-        if (msg.op === 'create' && msg.message && msg.message.webuiMsgId) this._chatInput?.sentLanded?.(msg.message.webuiMsgId); // B-437e: only a person's send carries one
+        if (msg.op === 'create' && msg.message && msg.message.webuiMsgId) this._chatInput?.sentLanded?.(msg.message.webuiMsgId); // B-437e: a person's send carries one, and so does a queued or a peer's message of Codex («peer-…»): an id this page did not send lands nothing
         this._onOp(msg);
       } else if (msg.type === 'streaming-label' && msg.sessionId === sessionId) {
         this._onServerStreamLabel(msg.label, msg.kind || null);

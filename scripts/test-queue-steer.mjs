@@ -4173,7 +4173,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       ok('LEGACY (id-less records): a claim standing for a content-inferred duplicate is retired, so no message is deleted',
         bubbles(mergeCodexRecords(legacyRollout, legacyLive)).length === 3, bubbles(mergeCodexRecords(legacyRollout, legacyLive)));
       const ctl4 = loadPatched('src/codex-session-store.js', [[
-        '      const dup = userTwinKeys(record);\n      if (dup && !dup.ours && !codexRecordIdentity(record.payload || {})) {\n        const claimed = userClaims.get(dup.contentKey) || 0;\n        if (claimed > 0) userClaims.set(dup.contentKey, claimed - 1);\n      }\n',
+        '      const dup = userTwinKeys(record);\n      if (dup && !dup.ours && !codexRecordIdentity(record.payload || {})) {\n        const at = claimAt(dup.contentKey);\n        if (at >= 0) consume(dup.contentKey, at);\n      }\n',
         '',
       ]]);
       ok('NEGATIVE CONTROL: without that retirement the leaked claim eats the turn-B message', ctl4.mergeCodexRecords(legacyRollout, legacyLive).filter((r) => r.payload?.role === 'user').length === 2);
@@ -4348,7 +4348,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       ok('NEGATIVE CONTROL (data): the same records WITHOUT the retraction event — the leaked claim eats the turn-Z message',
         bubbles(mergeCodexRecords(farRoll, [failed[0]])).length === 1);
       const ctl9b = loadPatched('src/codex-session-store.js', [[
-        '    const retractedId = retractionIdOf(record);\n    if (retractedId) {\n      const key = oursByIdentity.get(retractedId);\n      const claimed = key ? (userClaims.get(key) || 0) : 0;\n      if (claimed > 0) userClaims.set(key, claimed - 1);\n    }\n', '',
+        '    const retractedId = retractionIdOf(record);\n    if (retractedId) {\n      const key = oursByIdentity.get(retractedId);\n      const at = key ? userClaims.get(key).findIndex((c) => c.id === retractedId) : -1;\n      if (at >= 0) userClaims.get(key).splice(at, 1);\n    }\n', '',
       ]]);
       ok('NEGATIVE CONTROL (code): a store that ignores the retraction event deletes it too',
         ctl9b.mergeCodexRecords(farRoll, failed).filter((r) => r.payload?.role === 'user').length === 1);

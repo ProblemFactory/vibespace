@@ -310,6 +310,7 @@ const PURE = new Set(['src/tail-facts.js' /* row B-54e3 unit 7 (主开发 r15241
   // voluntary-target rule and by BOTH quota panels. PURE so the browser can
   // bundle it and the rule is unit-provable in one place.
   'src/spend-authorizer.js',
+  'src/codex-turns.js', // B-437e unit 3a: a Codex conversation's turns as a take-back reads them — which turn a record names, which ones went; imports nothing
   'src/rewind-ops.js', // claude tombstone / codex thread_rolled_back → ONE 'rewound' meta op; index-stable marking, no I/O
   'src/path-dot-segment.js', // B-7f0b (r1317): a path with a dot segment is never a door — the auth layer, the push mount's door and the agent door ask ONE verdict; imports nothing
   'src/cli-copies.js', // 主开发 r5805 / r5854: the copies of a CLI and the person's choice — the version folders' shape, the neighbours, the link and target verdicts, the recipe; imports nothing
