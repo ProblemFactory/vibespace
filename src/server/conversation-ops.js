@@ -976,7 +976,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const ran = q.joined ? { joined: true } : mode.mode ? { permission: mode.mode } : {};   // (joined to a start another asker put in the line: that one's mode, not told here — and said so)
       if (q.position > 0) return { ok: true, queued: true, position: q.position, next: `conversations status ${d.sessionKey} answers once it runs; asking again keeps its place`, ...ran, ...base };
       const r = await q.result;
-      if (!r || !r.ok) return { ok: false, code: r && r.code === 'permission_not_allowed' ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
+      if (!r || !r.ok) return { ok: false, code: r && ['permission_not_allowed', require('../resume-line.js').STILL_RUNS].includes(r.code) ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
       return { ok: true, sessionId: r.sessionId, ...(r.already ? { already: true, ...(q.joined ? { joined: true } : {}) } : ran), ...base };   // (already: a page's start, or a person's in flight — the mode is that one's, not told here)
     },
     // B-2083 unit A (主开发 r5167 / r5180): set or clear the target's POOL PIN through the person's pin road's ONE writer (the `pin` its

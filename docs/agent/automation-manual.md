@@ -181,6 +181,8 @@ answer's `note` says so).
     An Antigravity conversation says its mode only once a turn of it starts. Opened with no mode named, ended, brought back
     and ended again before it took a turn, it is refused when it is asked for once more: its record does not say what it was
     opened with. A person can resume it.
+  - `still_runs_there`: its program still runs on a paired machine, in a permission mode nobody has read. Nothing was started
+    and nothing attached. A person can resume it from its window, and goes on with that program.
   - `store_unread`: the conversation list, or the settings saved for it, did not answer. Ask again in a moment.
   - `resume_failed`: the start itself failed; the answer gives the reason (a signed-out account, no transcript here, …).
   - After each of these refusals a person can still resume it from its window.
@@ -235,7 +237,7 @@ To send the person to a conversation or a desktop, put its link in your reply �
 | `session_only` | a background job's token was used — only conversations use automation keys for now |
 | `spend_refused` (429) | the spend ceiling is full — `bucket` names it (`hour-cap`, `day-cap`, `instance-cap`, …), `retryAfter` when it frees; nothing was opened |
 | `pending` (409) | the conversation has not reported its id yet — poll `conversations status` |
-| `not_ended` / `archived` / `needs_a_page` / `harness_unread` / `goal_active` / `timer_marked` / `queue_kept` / `queue_unknown` / `goal_unknown` (409), `line_full` (429), `resume_failed` (503) | a resume refused — see «Resuming an ended conversation» |
+| `not_ended` / `archived` / `needs_a_page` / `harness_unread` / `goal_active` / `timer_marked` / `queue_kept` / `queue_unknown` / `goal_unknown` / `still_runs_there` (409), `line_full` (429), `resume_failed` (503) | a resume refused — see «Resuming an ended conversation» |
 | `subject_busy` / `asks_open` / `already_archived` (409) | an archive met a running turn (`--force` ends it anyway) / the target's open For-you asks (the answer lists their ids; `--resolve-asks` dismisses them) / a conversation already archived |
 | `bad_args` / `unknown_field` / `bad_cwd` / `bad_name` / `bad_model` / `bad_effort` / `bad_permission_mode` / … | the argument it names is malformed or not allowed |
 | `effort_not_for_model` / `effort_unread` | the level is not one the asked model takes (its levels are named) / the hub has not read that harness's own list of levels yet — open without `--effort`, or ask again |

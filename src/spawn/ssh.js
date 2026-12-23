@@ -25,6 +25,7 @@ const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard }
 // read on the BUILT command, as it leaves: a start past it is refused BY NAME — the start's own failure card, naming the ONE largest
 // piece a person typed — and nothing is sent first (the line is composed with the pieces a landed ship makes BEFORE anything ships),
 // so a refused start leaves nothing on either machine.
+const { attachRefusal } = require('../resume-line.js'); // an automation's resume goes on with no program that runs already
 const RC = require('../remote-command');
 const IDENT = require('../account-identity.js');   // PURE (row B-87fd unit 2): the ONE «same account?» comparison
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
@@ -461,6 +462,8 @@ function sshLadder(c) {
                     message: `${h.name} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.` }));
                   return;
                 }
+                const no = k?.sid && attachRefusal(ws, h.name);   // an automation's own resume goes on with no program that runs already
+                if (no) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...no })); return; }
                 if (k?.sid) { data.keeperSid = k.sid; data.keeperKind = k.kind; console.log(`[remote] live ${k.kind} session ${k.sid} holds ${data.resumeId.slice(0, 8)} — adopting instead of sweep+respawn`); }
               } catch { }
             }

@@ -75,6 +75,7 @@ function world({ ir = IR, facts = {}, archived = [], reachable = null, rowOf = (
     if (hold) await new Promise((r) => W.gates.push(r));
     if (answer === 'already') { const old = [...W.activeSessions.keys()].find((k) => W.activeSessions.get(k).backendSessionId === data.resumeId); ws.send(JSON.stringify({ type: 'error', code: 'resume-already-live', existingId: old, reqId: data.reqId, message: 'already live' })); return; }
     if (answer === 'error') { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: 'Account error: the account cannot serve' })); return; }
+    if (answer === 'runs there') { const no = require(path.join(REPO, 'src/resume-line.js')).attachRefusal(ws, 'box-9'); if (no) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...no })); return; } }   // (anybody else goes on with it: a session)
     const id = 'sess-' + (++seq);
     const conv = data.resume ? data.resumeId : 'new-' + seq;
     const cli = { inputs: [] };
@@ -268,6 +269,12 @@ console.log('— ④ THE LINE IN THE VERB');
   W.endedOne('claude:e-1');
   const r = await W.resume('claude:e-1');
   ok(!r.ok && r.code === 'resume_failed' && r.why === 'Account error: the account cannot serve — a person can resume it from its window', '④ a create that answers an error ⇒ resume_failed with the create\'s own reason by name, and the door', r);
+  const Wt = world({ facts: { 'claude:e-9': CHAT }, answer: 'runs there' }); Wt.endedOne('claude:e-9'); const rt = await Wt.resume('claude:e-9');
+  ok(!rt.ok && rt.code === 'still_runs_there' && rt.why === 'its program still runs on box-9, in a permission mode nobody has read, so nothing was started and nothing attached — a person can resume it from its window' && !Wt.activeSessions.size, '④ a create that finds the conversation\'s program still running on a paired machine ⇒ still_runs_there, in its own words and with the door (the mark is on the creator the verb\'s road makes)', rt);
+  // a person's reply that meets such a start on its way: refused, it is; the reply asks for itself and goes on with that program
+  const meets = async (ir) => { const J = world({ ...(ir ? { ir } : {}), facts: { 'claude:e-7': CHAT }, answer: 'runs there', hold: true }); J.endedOne('claude:e-7'); const key = J.resume('claude:e-7'); for (let k = 0; k < 40 && !J.gates.length; k++) await tick(1); const reply = J.reopen.reopen({ sessionKey: 'claude:e-7', cwd: '/w/proj' }, { by: 'human:me' }), one = J.creates.length; let open = true; const both = Promise.all([key, reply]).finally(() => { open = false; }); for (let k = 0; k < 200 && open; k++) await J.release().then(() => tick(1)); const [a, b] = await both; return `${one} start(s) as it asks; the automation: ${a.ok ? 'resumed' : a.code}; the reply: ${b.ok ? 'goes on' : b.code || b.why}; ${J.creates.length} start(s), ${J.activeSessions.size} session(s)`; };
+  const IRF = 'src/server/inbox-reopen.js', met = await meets(), metRed = await meets(mutantCopies('conv-resume-meets', REPO).load(IRF, anchored(fs.readFileSync(path.join(REPO, IRF), 'utf8'), "if (inflight.has(key) && byKey !== true) return", 'if (false) return', 'the reply takes the answer of the start it met'), 'takes-that-answer'));
+  ok(met === '1 start(s) as it asks; the automation: still_runs_there; the reply: goes on; 2 start(s), 1 session(s)' && metRed === '1 start(s) as it asks; the automation: still_runs_there; the reply: still_runs_there; 1 start(s), 0 session(s)', '④ a person\'s reply that meets an automation\'s start refused beside a running program asks for itself and goes on with it (RED: it takes the refusal of the start it met)', { met, metRed });
 }
 {
   let adopted;
@@ -497,14 +504,14 @@ console.log('— ⑥ THE WIRING');
   const ops = fs.readFileSync(path.join(REPO, 'src/server/conversation-ops.js'), 'utf8');
   const body = ops.slice(ops.indexOf("'conversations.resume': async"), ops.indexOf("'groups.invite': async"));
   const ir = fs.readFileSync(path.join(REPO, 'src/server/inbox-reopen.js'), 'utf8');
-  const CODES = ['not_ended', 'archived', 'needs_a_page', 'goal_active', 'timer_marked', 'goal_unknown', 'line_full', 'resume_failed', 'permission_not_allowed'];
+  const CODES = ['not_ended', 'archived', 'needs_a_page', 'goal_active', 'timer_marked', 'goal_unknown', 'line_full', 'resume_failed', 'permission_not_allowed', 'still_runs_there'];
   const route = fs.readFileSync(path.join(REPO, 'src/routes/automation.js'), 'utf8');
   ok(CODES.every((c) => Number.isInteger(K.CODES[c]) && new RegExp(`\\b${c}: '`).test(route)) && K.CODES.line_full === 429 && K.CODES.resume_failed === 503 && K.CODES.goal_active === 409,
     'every refusal of the verb has its status at the door (409 · line_full 429 · resume_failed 503) and its words', CODES.map((c) => [c, K.CODES[c]]));
   const CLI = require(path.join(REPO, 'data/bin/vibespace-api'));
   const t1 = CLI.typed(['conversations', 'resume', 'claude:c-1']), t2 = CLI.typed(['conversations', 'resume']);
   ok(t1.verb === 'conversations.resume' && t1.args.target === 'claude:c-1' && /takes <target>/.test(t2.error || '') && /vibespace-api conversations resume <target> .*nothing is sent, nothing billed/.test(CLI.USAGE)
-    && ['not_ended', 'archived', 'needs_a_page', 'goal_active', 'timer_marked', 'goal_unknown', 'line_full', 'permission_not_allowed'].every((c) => CLI.USAGE.includes(c)), 'the CLI: `vibespace-api conversations resume <target>`, its usage naming every refusal', { t1, t2 });
+    && ['not_ended', 'archived', 'needs_a_page', 'goal_active', 'timer_marked', 'goal_unknown', 'line_full', 'permission_not_allowed', 'still_runs_there'].every((c) => CLI.USAGE.includes(c)), 'the CLI: `vibespace-api conversations resume <target>`, its usage naming every refusal', { t1, t2 });
   ok(body.length > 200 && !/spendGuard|authorize\(|noteSpend/.test(body) && /await open\(spec\.data, \{ kind: 'human'/.test(ir), 'no spend in the verb\'s road: the handler asks no guard, the reopen opens as a person\'s create (no spend reason added)');
 }
 

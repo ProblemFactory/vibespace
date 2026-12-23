@@ -19,6 +19,7 @@ const { S0_SH } = require('../login-shell'); // the login-shell ladder, spelled 
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder: a paired machine's start, the hub's SAME verdict
 const { withPriority } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE)
 const HOLD = require('./dial-hold.js'); // B-fb3d: dtach on the machine holds a terminal's program; its start line runs once
+const { attachRefusal } = require('../resume-line.js'); // an automation's resume goes on with no program that runs already
 const { hasWriterSweep } = require('../resume-store'); // B-fb3d: a terminal's harness may declare no sweep of its own
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const HOLD_DARK_KEY = i18nKey('This server could not read or clear its own record of a terminal on {machine}. The cause is this server’s disk, not {machine}: nothing was opened or ended there. Retry in a moment.');
@@ -383,6 +384,8 @@ function dialLadder(c) {
                       message: `${h.name} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.` }));
                     return;
                   }
+                  const no = k?.sid && attachRefusal(ws, h.name);   // an automation's own resume goes on with no program that runs already
+                  if (no) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...no })); return; }
                   if (k?.sid) { dialKeeperSid = k.sid; console.log(`[dial] live pipe session ${k.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
                 } catch { }
               }

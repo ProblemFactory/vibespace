@@ -133,4 +133,12 @@ function openedSaid(fact, mode, atStart) {
 /** …the opening's own word, where it is in that mode still or nobody said another (`mode`: the one it was last known in, null = none), else '' */
 const openedIn = (fact, mode) => (fact && fact.named === '' && typeof fact.is === 'string' && (!mode || mode === fact.is) ? fact.is : '');
 
-module.exports = { MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, emptyLine, enqueue, takeStartable, finished, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf, openedAs, openedSaid, openedIn };
+/** AN AUTOMATION'S RESUME ATTACHES TO NOTHING THAT RUNS. On a paired machine a conversation's program can run on after this hub lost it; the resume that finds it goes on with it, for a second program
+ *  would write the same transcript. That is a person's to do, who sees what runs. An automation's start is judged by the permission mode it NAMES, and what runs already keeps its own, which nobody has
+ *  read: so it is refused by name, and nothing is attached or started. `creator` = the start's own creator object, which this side marks (`_byKey`: inbox-reopen, conversation-ops), never a field of
+ *  a frame. Asked at each of the three places that find such a program (src/ws-create.js, src/spawn/ssh.js, src/spawn/dial.js) → null (go on) | what the answer's error frame carries */
+const STILL_RUNS = 'still_runs_there';
+const attachRefusal = (creator, machine) => (creator && creator._byKey === true
+  ? { code: STILL_RUNS, message: `its program still runs on ${machine || 'that machine'}, in a permission mode nobody has read, so nothing was started and nothing attached` } : null);
+
+module.exports = { STILL_RUNS, attachRefusal, MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, emptyLine, enqueue, takeStartable, finished, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf, openedAs, openedSaid, openedIn };

@@ -39,7 +39,7 @@ const USAGE = [
   '                (the SAME gate as end: busy ⇒ subject_busy, a person\'s to end ⇒ person_only, --force only for your own; its open For-you asks ⇒ asks_open naming them, unless --resolve-asks dismisses them — then they are no reason; archived already ⇒ already_archived)',
   '  vibespace-api conversations resume <target>              resume an ENDED conversation as a Resume press does — nothing is sent, nothing billed',
   '                (one line: at most two start at a time, else queued with its place; refused by name: not_ended, archived, needs_a_page,',
-  '                 harness_unread, goal_active, timer_marked, queue_kept, queue_unknown, goal_unknown, line_full, permission_not_allowed; a start that failed: resume_failed;',
+  '                 harness_unread, goal_active, timer_marked, queue_kept, queue_unknown, goal_unknown, line_full, permission_not_allowed, still_runs_there; a start that failed: resume_failed;',
   '                 the background tasks it had started ended with its process and are not restarted)',
   '  vibespace-api conversations propose <target>[,<target>…] --why "…"     propose ending them to the person: ONE For-you card (your next proposal ADDS to it; a conversation named again is redrawn); the person terminates or keeps them; you read the answer at your next turn',
   '  vibespace-api conversations pin <target> (--member <id> | --automatic)   pin it to one member of its own pool, or place it automatically again',

@@ -62,7 +62,7 @@ const WORDS = Object.freeze({
   goal_active: 'resuming it could start a billed turn nobody pressed', timer_marked: 'resuming it could start a billed turn nobody pressed',
   goal_unknown: 'resuming it could start a billed turn nobody pressed', queue_kept: 'resuming it could start a billed turn nobody pressed', queue_unknown: 'resuming it could start a billed turn nobody pressed',
   harness_unread: 'that harness has not declared what its resume does', line_full: 'the resume line is full for this key',
-  resume_failed: 'the conversation did not start',
+  resume_failed: 'the conversation did not start', still_runs_there: 'that conversation was not resumed',
   human_only: 'only a person mints, grants, revokes or answers — an agent never writes a grant',
   cross_site: 'these doors answer this instance\'s own page only',
   automation_unread: 'the automation keys could not be read',   // r3285 (9): the list's hold by its own code (the family's 503)

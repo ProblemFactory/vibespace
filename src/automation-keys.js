@@ -290,8 +290,9 @@ const CODES = Object.freeze({
   // the manager design's piece 4 (conversations.resume): the conversation is running · archived · resumes only in a window a person
   // opens · its kept record shows an active goal / a CLI timer mark / an unknown goal on a harness that continues one by itself (a
   // resume could start a billed turn nobody pressed) · this key's ten waiting resumes · the create refused (its own reason named)
-  // (+ its cure round: a harness row that declares neither value · a thread queue the record states non-empty)
-  not_ended: 409, archived: 409, needs_a_page: 409, goal_active: 409, timer_marked: 409, goal_unknown: 409, harness_unread: 409, queue_kept: 409, queue_unknown: 409, line_full: 429, resume_failed: 503,
+  // (+ its cure round: a harness row that declares neither value · a thread queue the record states non-empty) · its program still runs on a paired machine
+  // this hub lost it on, in a mode nobody has read (src/resume-line.js attachRefusal)
+  not_ended: 409, archived: 409, needs_a_page: 409, goal_active: 409, timer_marked: 409, goal_unknown: 409, harness_unread: 409, queue_kept: 409, queue_unknown: 409, line_full: 429, resume_failed: 503, still_runs_there: 409,
 });
 
 /** A key record off disk → its shape (null = not a record). Copies NAMED fields only — never a spread. */

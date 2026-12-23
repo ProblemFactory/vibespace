@@ -123,6 +123,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     }
     const why = err ? String(err.unnamed || err.message || err.code || 'the create was refused') : 'the conversation did not start (no answer from the create)';
     log(`[inbox-reopen] ${key}: the resume failed — ${why.slice(0, 300)}`);
+    if (err && err.code === require('../resume-line.js').STILL_RUNS) return { ok: false, code: err.code, why };   // (an automation's own start: a person's goes on with that program)
     return { ok: false, why, ...(err && err.i18n && err.i18n.key ? { i18n: err.i18n } : {}) };   // B-a5a4 follow-up r2: a sentence with a name keeps its key + params
   }
 
@@ -130,6 +131,8 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
    *  (never the pool's or the default's other pick: a limit on the paying account means wait, never a turn elsewhere). */
   function reopen(item, { by = null, accountId = null, judged = null, byKey = false } = {}) {
     const key = String((item && item.sessionKey) || '');
+    // …and an asker that is no automation goes on with a program that still runs: where the start it met was refused beside one, it asks for itself
+    if (inflight.has(key) && byKey !== true) return inflight.get(key).then((r) => (r && r.code === require('../resume-line.js').STILL_RUNS ? reopen(item, { by, accountId, judged }) : r));
     if (inflight.has(key)) return judged ? inflight.get(key).then((r) => (r && r.ok ? { ...r, already: true } : r)) : inflight.get(key);   // a key's resume that meets another's start did not start it: `already`, and no mode told
     const p = run(item || {}, by, accountId, judged, byKey === true).finally(() => inflight.delete(key));
     inflight.set(key, p);

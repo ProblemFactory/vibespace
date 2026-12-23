@@ -460,6 +460,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                           message: `${owners[0]} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.` }));
                         return;
                       }
+                      const no = k && require('./resume-line.js').attachRefusal(ws, machineNameOf(owners[0]));   // an automation's own resume goes on with no program that runs already
+                      if (no) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...no })); return; }
                       if (k) { data.keeperSid = k.sid; data.keeperKind = k.kind; console.log(`[session] live ${k.kind} session ${k.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
                     } catch { }
                   }
