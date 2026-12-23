@@ -39,7 +39,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratchDir } from './scratch.mjs';
+import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -66,7 +66,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const doc = (body, head = '') => `<!doctype html><html><head><meta charset="utf-8">${head}</head><body>${body}</body></html>`;
 
 /** One world: a data dir, the engine over fakes, the routes on an express app on 127.0.0.1:0. */
-async function world(name, { Engine = DE, Routes = registerDesignRoutes, sendResult = null, settings = {}, device = null, onDesign = null } = {}) {
+async function world(name, { Engine = DE, Routes = registerDesignRoutes, sendResult = null, settings = {}, device = null, onDesign = null, landing = null } = {}) {
   const base = path.join(ROOT, name);
   const dataDir = path.join(base, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
@@ -99,6 +99,7 @@ async function world(name, { Engine = DE, Routes = registerDesignRoutes, sendRes
     if (s.mode !== 'chat') return { ok: false, code: 'not_chat', error: 'not a live chat session' };
     return { ok: true, msgId: opts.msgId };
   };
+  if (landing) sendUserInput.landing = (sid, text, opts) => landing(rec, sid, text, opts);   // B-574d «big message»: the sender's own second door
   const deliver = { stashFor: (cid, env) => { rec.stashed.push({ cid, ...env }); return { stored: true, why: null }; } };
   const jobs = { ready: true, jobByToken: (t) => (t === 'jbt_job' ? { id: 'jb1', hostId: null, owner: { conversation: { id: 'conv-local' } } } : t === 'jbt_other' ? { id: 'jb2', hostId: null, owner: { conversation: { id: 'conv-gone' } } } : null) };
   const design = Engine.create({
@@ -442,6 +443,23 @@ console.log('§5b the changes strip (lane design-changes)');
   ok(W.rec.sent.length === tried, '…and none of them reached the sender');
   const ag = await W.call('POST', '/api/design/changes', { token: 'vsst_local', body: { sessionId: 'w1', dir: DIR, items } });
   ok(ag.status === 403 && ag.body.code === 'agent_forbidden', 'an AGENT\'s bearer on the changes route: 403 (the changes are the user\'s own message)');
+  // round 438 (B-574d «big message»): thirty edits full of quote marks make a frame over 64 KB — like the chat box's, its file is stored first and
+  // the message goes only then, as the message that was stored; a short list asks too and waits for nothing. RED: a copy that does not wait
+  const MUTB = mutantCopies('design-big', REPO), ENG = 'src/server/design-engine.js';
+  const heavyItems = Array.from({ length: 30 }, () => ({ edit: 'text', file: 'Main.html', path: 'main > pre', tag: 'pre', from: '"'.repeat(500), to: '\\'.repeat(500) }));
+  const stored = async (Engine) => {
+    let stand = null, asked = null; const stands = new Promise((r) => { asked = r; });
+    const X = await world('big-' + (Engine === DE ? 'fix' : 'red'), { Engine, landing: (rec, sid, text, o) => { (rec.asked = rec.asked || []).push({ sid, text, o, sentThen: rec.sent.length }); if (JSON.stringify(text).length <= 64 * 1024) return null; asked(); return new Promise((r) => { stand = r; }); } });
+    X.design.register({ dir: DIR, sessionId: 'w1', conversationId: 'conv-local' });
+    const small = await X.call('POST', '/api/design/changes', { body: { sessionId: 'w1', dir: DIR, items } });
+    const big = X.call('POST', '/api/design/changes', { body: { sessionId: 'w1', dir: DIR, items: heavyItems } });
+    await stands; await new Promise((r) => setImmediate(r)); const before = X.rec.sent.length; stand(); const b = await big; await X.close();
+    const [a, z] = X.rec.asked, last = X.rec.sent.at(-1);
+    return { small: [small.body.delivered, a.sentThen], before, big: [b.status, b.body.delivered, b.body.count], one: X.rec.sent.length === 2 && last.text === z.text && last.opts.msgId === z.o.msgId && last.sid === z.sid, doors: [z.o.door, last.opts.door] };
+  };
+  eq(await stored(DE), { small: ['sent', 0], before: 1, big: [200, 'sent', 30], one: true, doors: ['enter', 'enter'] }, 'a change list whose frame passes 64 KB: nothing is sent until its file stands, then the stored message itself goes, once, and the window hears it; a short one is sent at once');
+  const noWait = await stored(MUTB.load(ENG, anchored(fs.readFileSync(path.join(REPO, ENG), 'utf8'), '    if (due) await due;\n', '', 'the wait cut'), 'no-wait'));
+  ok(noWait.before === 2, 'RED (a copy that does not wait for its file): the message goes before the file stands', noWait);
 }
 
 console.log('§6 publish');

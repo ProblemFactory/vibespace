@@ -673,20 +673,23 @@ function create({
     if (cid) for (const [id, s] of activeSessions) if (s && addressableId(s) === cid) { if (s.mode === 'chat') return id; any = any || id; }
     return any || sessionId;
   }
-  /** The changes strip's chips → ONE `[Design changes]` message down the comment's own sender. */
-  function changes({ sessionId, host = null, dir = '', items } = {}) {
+  /** The changes strip's chips → ONE `[Design changes]` message down the comment's own sender — the one line of this window whose frame can pass 64 KiB
+   *  (48 000 characters, a quote mark or a backslash spelt as two): its file is stored before the send, as the chat box's (B-574d «big message», user-input.js). */
+  async function changes({ sessionId, host = null, dir = '', items } = {}) {
     const v = M.changesVerdict(items);
     if (!v.ok) return fail(v.code, v.why, { index: v.index });
     if (typeof sessionId !== 'string' || !sessionId) return fail('no_session', 'name the conversation the changes are for');
     const line = agentText(M.changesText(v.items), { kind: 'block', max: CHANGES_TEXT_MAX });
-    return { ...userLine(sessionId, host, dir, line), count: v.items.length };
+    const msgId = now() + '-design', due = sendUserInput && sendUserInput.landing ? sendUserInput.landing(liveSessionFor(sessionId, host, dir, null), line, { msgId, door: 'enter' }) : null;
+    if (due) await due;
+    return { ...userLine(sessionId, host, dir, line, null, msgId), count: v.items.length };
   }
   /** THE sender of the window's messages — a line the USER said on a design (a comment, the answers, a batch of
    *  changes): the belted line → THE typing sender as the user's own message, else the durable stash (`prefer`: the
    *  conversation that asked — the answers). → {ok, delivered:'sent'|'stashed', …}. */
-  function userLine(windowSessionId, host, dir, line, prefer = null) {
+  function userLine(windowSessionId, host, dir, line, prefer = null, msgId = now() + '-design') {
     const sessionId = liveSessionFor(windowSessionId, host, dir, prefer);
-    const r = typeof sendUserInput === 'function' ? sendUserInput(sessionId, line, { msgId: now() + '-design', origin: 'design-comment', door: 'enter' }) : { ok: false, code: 'no_session' };
+    const r = typeof sendUserInput === 'function' ? sendUserInput(sessionId, line, { msgId, origin: 'design-comment', door: 'enter' }) : { ok: false, code: 'no_session' };
     if (r && r.ok) return { ok: true, delivered: 'sent', msgId: r.msgId, text: line };
     // r6587 (1): the re-attach ladder's «reconnecting» (src/server/session-stdout.js) is the release's «not a chat» of those seconds — KEPT for the next turn
     if (!r || (r.code !== 'no_session' && r.code !== 'not_chat' && r.code !== 'attach_failed' && r.code !== 'reconnecting')) return fail((r && r.code) || 'send_failed', (r && r.error) || 'the comment was not sent', r && r.i18n ? { i18n: r.i18n } : {});

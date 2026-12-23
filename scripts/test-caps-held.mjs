@@ -246,9 +246,11 @@ const scene = (id, { host = null, socketPath = null, agentdSession = false } = {
   const handOver = () => { const r = send(id, 'a group message', { msgId: 'h-' + Math.random().toString(36).slice(2, 7), origin: 'group-handover' }); return r && r.code === 'not_steerable' ? 'refused' : 'steered'; };
   // a paste over 1 MB: the frame-file road when the wrapper adverts it, else refused by name (too_large)
   // (the gate is asked for a LOCAL conversation only — user-input's frame-file road: !session.host && (a socket path or a daemon pipe))
-  const bigSend = () => {
+  const bigSend = async () => {   // «big message» (B-574d): its landing first, then the send — as the chat box's door does
     session._wrapperFrameFile = undefined; const n = lines.length;
-    const r = send(id, 'x'.repeat(1100 * 1024), { msgId: 'b-' + Math.random().toString(36).slice(2, 7), origin: 'ws' });
+    const text = 'x'.repeat(1100 * 1024), msgId = 'b-' + Math.random().toString(36).slice(2, 7), landing = send.landing(id, text, { msgId });
+    if (landing) await landing;
+    const r = send(id, text, { msgId, origin: 'ws' });
     if (r && r.code === 'too_large') return 'refused';
     return lines.slice(n).some((l) => /"type":"_frame_file"/.test(String(l))) ? 'framed' : 'other:' + ((r && (r.code || (r.ok ? 'ok' : '?'))) || '?');
   };
@@ -311,7 +313,7 @@ console.log('— ⑩ A MACHINE REACHED BY SSH (r6428): its wrapper runs HERE and
   const id = 'w-ssh', sock = null;   // the release's /proc walk (a socket path) answers the expected file here too: the suite stays off the box's /proc
   const S = scene(id, { host: 'h-ssh', socketPath: sock });
   const p = WF.primeWrapperCaps(BUF, id, sock, { procDir: PROC, everyMs: 20, boundMs: 4000, log: () => { }, newWrapper: true });   // the birth: no file yet
-  const at0 = { diff: equal(id, sock), hand: S.handOver(), big: S.bigSend() };
+  const at0 = { diff: equal(id, sock), hand: S.handOver(), big: await S.bigSend() };
   const w = liveWrapper(); side(id, w, HOLD_C);   // the wrapper's boot write (the hold verbs)
   await alive(p);
   const at1 = { diff: equal(id, sock), hand: S.handOver(), press: await S.press() };
@@ -324,9 +326,9 @@ console.log('— ⑩ A MACHINE REACHED BY SSH (r6428): its wrapper runs HERE and
   // wrapper writes after the birth: «still starting up» before its first write, the frame-file road after — the release's answers
   const idp = 'w-pipe-paste', P = scene(idp, { agentdSession: true });
   const pp = WF.primeWrapperCaps(BUF, idp, null, { procDir: PROC, everyMs: 20, boundMs: 4000, log: () => { }, newWrapper: true });
-  const big0 = P.bigSend();
+  const big0 = await P.bigSend();
   side(idp, liveWrapper(), HOLD_C); await alive(pp);
-  const big1 = P.bigSend();
+  const big1 = await P.bigSend();
   ok(big0 === 'refused' && big1 === 'framed' && same(WF.wrapperCaps(BUF, idp, null), releaseAnswer(idp)), `a local conversation\'s paste over 1 MB through the REAL send door: refused «still starting up» before its wrapper\'s first write (${big0}), the frame-file road after it (${big1}) — the release\'s answers at each moment`);
   // RED: the tip's «remote» shortcut (a copy taking the birth's first read with no liveness, never renewed)
   const M = mutantCopies('caps-held-tipremote', REPO);

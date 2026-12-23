@@ -301,6 +301,18 @@ WD.section('㉗');
     const fp = sent[1] ? JSON.parse(sent[1].frame) : null;
     ok(p.ok === true && p.pictures === 1 && fp?.message.content.every((b) => b.type === 'text'), 'a message that carried a picture: its words go again, the picture does not — the answer counts it (the page says so)', { p });
 
+    // «big message» (B-574d, lane bl-accounts): words over 64 KB ride a file written off the loop — the door asks the sender's landing FIRST,
+    // sends once it stands, and its answer comes then; the press is out from the first step, so a second one meanwhile is refused
+    {
+      const sL = mkSession(), log = []; let stands = null;
+      const sendL = Object.assign((sid, frame, opts) => { log.push(['send', opts.msgId, frame]); return { ok: true }; }, { landing: (sid, frame, o) => { log.push(['land', o.msgId, frame]); return new Promise((r) => { stands = r; }); } });
+      const w1 = DOOR.resend(sL, 'sess-door', { by: person, msgId: 'mD-old', sendUserInput: sendL }), w2 = DOOR.resend(sL, 'sess-door', { by: person, msgId: 'mD-old', sendUserInput: sendL });
+      const before = log.map((x) => x[0]).join(' '); stands();
+      const rW = await w1;
+      ok(before === 'land' && w2.reason === 'pending' && rW.ok === true && log.map((x) => x[0]).join(' ') === 'land send' && log[0][1] === log[1][1] && log[0][2] === log[1][2],
+        'Send again of words over 64 KB: its landing first, the very same frame and id sent once it stands; a second press meanwhile is refused «pending»', { before, w2, rW });
+    }
+
     // r4682: the door's checks each have their RED — a copy without the pending mark sends twice; a copy without the person check sends for anyone
     const DOOR_SRC = fs.readFileSync(path.join(ROOT, 'src/server/undelivered-door.js'), 'utf8');
     const NOPEND = M.load('src/server/undelivered-door.js', anchored(DOOR_SRC, '  pend.set(msgId, g.bubble.acts);   // before the write: a second press on this loop meets it\n', '  /* MUTANT: no pending mark */\n', 'door RED nopend'), 'door-nopend');

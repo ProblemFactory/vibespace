@@ -110,7 +110,7 @@ const SEND_ID_RE = /^\d{10,16}-[a-z0-9]{1,16}$/;   // the page's send id: its in
 // and the answer would lengthen the reach); the page's own ids keep their wall instant — the page reads their age on its own clock
 const monoNow = () => performance.now();
 function takenSetOf(session, now) {
-  if (!session._takenSends) session._takenSends = { ids: new Map(), floor: now };
+  if (!session._takenSends) session._takenSends = { ids: new Map(), floor: now, held: new Map() };   // held: B-574d «big message», below
   return session._takenSends;
 }
 /** At the take: a page's own send id, kept with its instant; the oldest let go past the bound moves the reach to its take. */
@@ -121,13 +121,42 @@ function noteTaken(session, id, now = monoNow()) {
   while (s.ids.size > TAKEN_MAX) { const [old, at] = s.ids.entries().next().value; s.ids.delete(old); if (at > s.floor) s.floor = at; }
 }
 /** At EVERY live attach (the set is born here when no take came first): {} for a page that names nothing (an older page); else
- *  {taken: the named ids the hub took, takenReachMs: how far back its set reaches, as an age} — the first AWAITING_MAX ids of the shape. */
+ *  {taken: the named ids the hub took, waiting: those of them it still HOLDS (sendHeld — in its hands alone, not gone to the agent yet),
+ *  takenReachMs: how far back its set reaches, as an age} — the first AWAITING_MAX ids of the shape. */
 function takenAnswerOf(session, awaiting, now = monoNow()) {
   if (!session) return {};
   const s = takenSetOf(session, now);
   if (!Array.isArray(awaiting)) return {};
   const asked = awaiting.slice(0, AWAITING_MAX).filter((id) => typeof id === 'string' && SEND_ID_RE.test(id));   // r11607 T2: bounded BEFORE it is tested
-  return { taken: asked.filter((id) => s.ids.has(id)), takenReachMs: Math.max(0, now - s.floor) };
+  return { taken: asked.filter((id) => s.ids.has(id)), waiting: asked.filter((id) => s.held.has(id)), takenReachMs: Math.max(0, now - s.floor) };
 }
 
-module.exports = { createSessionBroadcast, armResume, clientCaps, opRingOf, hasOpSeqCap, resumeFor, attachedFrameText, WS_OPEN, noteTaken, takenAnswerOf, TAKEN_MAX, AWAITING_MAX };
+// B-574d «big message» (主开发 r15279 (3)): A SEND THE HUB HOLDS — its frame file still lands, or it stands behind such a one (src/server/
+// user-input.js landing). It is the hub's from that moment: in the taken set, so a page that came back on another socket meanwhile is never
+// told «not taken» of a message that goes a moment later; and ITS PAGE IS TOLD (`send-wait`), because nothing that arrives meanwhile proves
+// it went — the page keeps the words until the hub's second word, or gives them back when the hub that held them is gone. Its id stands in
+// `held` (with the instant sendHeld put it in the taken set) until its send ran, so an attach is answered which of the taken ones still wait.
+/** It begins to wait: its own socket is told. */
+function sendHeld(session, ws, sessionId, msgId) {
+  noteTaken(session, msgId);
+  const s = session._takenSends;
+  if (s && s.ids.has(msgId)) s.held.set(msgId, s.ids.get(msgId));
+  try { ws.send(JSON.stringify({ type: 'send-wait', sessionId, msgId: msgId ?? null, waits: true })); } catch { }
+}
+/** Its send ran and answered `r` (user-input.js send(); null = it threw: nothing is said, its page keeps the words). It went: said to its
+ *  own socket and to the conversation's others — its page may stand on a new one by now. It was refused: its own socket was told by its case;
+ *  the others get the same refusal by the send's id (a page that did not send it finds no such id and draws nothing). Whatever its end, it
+ *  waits no more; refused, or thrown before the typed door took it (its instant is still sendHeld's own), it is not the hub's any more — a
+ *  page that comes back later is told so; thrown after the take, it stays taken: it may have gone. */
+function sendHeldEnds(session, ws, sessionId, msgId, r) {
+  const s = session._takenSends;
+  if (s && (r ? !r.ok : s.held.has(msgId) && s.ids.get(msgId) === s.held.get(msgId))) s.ids.delete(msgId);
+  if (s) s.held.delete(msgId);
+  if (!r) return;
+  const text = JSON.stringify(r.ok ? { type: 'send-wait', sessionId, msgId: msgId ?? null, waits: false }
+    : { type: 'error', code: r.code === 'rewind_out' ? 'rewind-out' : 'send-refused', scope: 'action', reason: r.code, sessionId, msgId: msgId ?? null, left: r.left, error: r.error, message: r.error });
+  const others = session.clients ? [...session.clients.keys()].filter((c) => c !== ws) : [];
+  for (const client of r.ok ? [ws, ...others] : others) if (client.readyState === WS_OPEN) { try { client.send(text); } catch { } }
+}
+
+module.exports = { createSessionBroadcast, armResume, clientCaps, opRingOf, hasOpSeqCap, resumeFor, attachedFrameText, WS_OPEN, noteTaken, takenAnswerOf, sendHeld, sendHeldEnds, TAKEN_MAX, AWAITING_MAX };

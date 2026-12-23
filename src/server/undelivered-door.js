@@ -40,7 +40,8 @@ function gate(session, sessionId, { by, msgId }) {
   return { ok: true, bubble };
 }
 
-/** «Send again» → { ok, pictures } | a refusal (the send road's own refusal rides as `send-refused` with its code and words). */
+/** «Send again» → { ok, pictures } | a refusal (the send road's own refusal rides as `send-refused` with its code and words). Words over
+ *  64 KB, or a big message of this conversation still landing before them (user-input.js landing) → a promise of the same answer. */
 function resend(session, sessionId, { by = null, msgId, sendUserInput }) {
   const g = gate(session, sessionId, { by, msgId });
   if (!g.ok) return g;
@@ -49,9 +50,14 @@ function resend(session, sessionId, { by = null, msgId, sendUserInput }) {
   const frame = JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: g.bubble.words }] }, webui_resend_of: msgId });
   const pend = pendingOf(session);
   pend.set(msgId, g.bubble.acts);   // before the write: a second press on this loop meets it
-  const r = sendUserInput(sessionId, frame, { msgId: newMsgId(), origin: 'ws', door: 'enter' });   // THE typing path (test-spend-paths: its ALLOW row for this file)
-  if (!r || !r.ok) { pend.delete(msgId); return refused('send-refused', { code: (r && r.code) || null, error: (r && r.error) || null, i18n: (r && r.i18n) || null, left: (r && r.left) || null }); }
-  return { ok: true, pictures: g.bubble.pictures };
+  const nid = newMsgId(), pictures = g.bubble.pictures;
+  const go = () => {
+    const r = sendUserInput(sessionId, frame, { msgId: nid, origin: 'ws', door: 'enter' });   // THE typing path (test-spend-paths: its ALLOW row for this file)
+    if (!r || !r.ok) { pend.delete(msgId); return refused('send-refused', { code: (r && r.code) || null, error: (r && r.error) || null, i18n: (r && r.i18n) || null, left: (r && r.left) || null }); }
+    return { ok: true, pictures };
+  };
+  const landing = typeof sendUserInput.landing === 'function' ? sendUserInput.landing(sessionId, frame, { msgId: nid, door: 'enter' }) : null;
+  return landing ? landing.then(go) : go();
 }
 
 /** «Dismiss» → { ok } | a refusal by name. */

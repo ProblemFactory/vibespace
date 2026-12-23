@@ -18,7 +18,8 @@
  *     | {error, code} by NAME: agent_forbidden 403 · not_found 404 ·
  *       empty / too_long / input_rejected / too_large 400 ·
  *       no_session / job_item / card_item / exit_ask / no_live_session / not_chat / attach_failed / host_unreachable 409 ·
- *       send_failed 500. A refusal resolves nothing.
+ *       send_failed 500 · stopped_first / not_stored 409 (a reply over 64 KB: a Stop came before it went, or the storage did not take its
+ *       file — src/server/user-input.js). A refusal resolves nothing.
  *     B-3dc8 (the one-card page): changed_since_shown 409 — the press carried a `shown` that is not the item as it stands (judged
  *       before any send or reopen); reply_in_flight 409 — a reply to this item is still being sent (one at a time; r6423 MUST 2).
  *       r10866 (A PRESS SAYS WHAT IT SAW): the tray, the For-you window and the chat's needs card carry the digest of the copy their
@@ -71,7 +72,7 @@ const STATUS = Object.freeze({
   agent_forbidden: 403, not_found: 404, 'todos-unread': 503,   // B-44f3: For you held unread — refused by name
   empty: 400, too_long: 400, input_rejected: 400, too_large: 400, bad_image: 400,
   no_session: 409, job_item: 409, card_item: 409, exit_ask: 409, no_live_session: 409, not_chat: 409, attach_failed: 409, host_unreachable: 409,   // B-cd4b: a restored survivor whose attach threw
-  resume_failed: 409, rewind_out: 409, send_failed: 500,
+  resume_failed: 409, rewind_out: 409, send_failed: 500, stopped_first: 409, not_stored: 409,   // the last two: «big message» (B-574d) — nothing was sent
   changed_since_shown: 409,   // B-3dc8 U1 (r6400 item 9): the card that pressed showed another item than stands now — nothing sent
   reply_in_flight: 409,   // B-3dc8 U1 cure (r6423 MUST 2): a reply to this item is still being sent (a reopen takes seconds) — a second is refused
 });
@@ -129,6 +130,9 @@ const answerDurableOf = (userTodos) => (res, body, { sent = false } = {}) => req
 function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserInput, sessionStatusKey, reopen = null, now = () => Date.now() }) {
   const answerDurable = answerDurableOf(userTodos);
   const fail = (res, code, error, extra = null) => res.status(STATUS[code] || 400).json({ error, code, ...(extra || {}) });
+  const failed = (res, sent, e) => { if (res.headersSent) return; res.status(500).json(sent.done ? { error: 'the reply may have been sent, then: ' + e.message, mayHaveSent: true } : { error: e.message, code: 'send_failed' }); };
+  // «big message» (B-574d): a frame over 64 KB has its file written off the loop before its ONE send (user-input.js landing — null: no wait)
+  const landingOf = (sessionId, frame, msgId) => (sendUserInput && typeof sendUserInput.landing === 'function' ? sendUserInput.landing(sessionId, frame, { msgId, door: 'enter' }) : null);
   // THE REOPEN (lane inbox-reply-dead-session): the conversation ended ⇒ resume it, then the reply is its first input
   // (`frame` = what is typed: the quoted reply, or — B-51dd — the composer's frame carrying its pictures)
   // B-51dd: a frame over the pipe's size right after the start would meet a wrapper that has not reported its frame-file
@@ -140,7 +144,9 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
       const until = Date.now() + CAPS_WAIT_MS;   // the wall clock (the route's `now` stamps the quote — a test freezes it)
       while (!ready(sessionId) && Date.now() < until) await new Promise((ok) => setTimeout(ok, CAPS_POLL_MS));
     }
-    return sendUserInput(sessionId, frame, { msgId: Date.now() + '-reply', origin: 'inbox-reply', door: 'enter' });   // the conversation's own Enter door (lane reply-door-follows-enter)
+    const msgId = Date.now() + '-reply', landing = landingOf(sessionId, frame, msgId);
+    if (landing) await landing;
+    return sendUserInput(sessionId, frame, { msgId, origin: 'inbox-reply', door: 'enter' });   // the conversation's own Enter door (lane reply-door-follows-enter)
   };
   // B-3dc8 r6479 (b): a failure AFTER the send landed answers with NO code of its own — a named code tells a page «nothing was sent»
   const reopenAndSend = (req, res, item, text, frame, pictures, sent = { done: false }) => Promise.resolve(reopen(item, { by: byOf(req) })).then(async (o) => {
@@ -201,15 +207,21 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
       if (!v.ok && v.code === 'no_live_session' && typeof reopen === 'function') { later = true; return Promise.resolve(reopenAndSend(req, res, item, t.text, frame, pics.blocks.length, sent)).finally(() => replying.delete(item.id)); }
       if (!v.ok) return fail(res, v.code, v.why);
       sent.done = true;   // r6481: a throw from here on may come after the frame was typed in — answered with no code (a returned refusal stays named)
-      const r = sendUserInput(hit[0], frame, { msgId: Date.now() + '-reply', origin: 'inbox-reply', door: 'enter' });   // the conversation's own Enter door (lane reply-door-follows-enter)
+      const msgId = Date.now() + '-reply', landing = landingOf(hit[0], frame, msgId);
+      const sendIt = () => {
+      const r = sendUserInput(hit[0], frame, { msgId, origin: 'inbox-reply', door: 'enter' });   // the conversation's own Enter door (lane reply-door-follows-enter)
       if (!r || !r.ok) {
         const code = r && r.code === 'no_session' ? 'no_live_session' : (r && r.code) || 'send_failed';
         return fail(res, code, (r && r.error) || 'the reply was not sent', r && r.i18n ? { i18n: r.i18n } : null);   // B-437e: a refusal in the reader's language
       }
       const updated = userTodos.resolveByReply(item.id, t.text, undefined, { pictures: pics.blocks.length });   // B-51dd: the reply keeps how many pictures it carried
       return answerDurable(res, { ok: true, msgId: r.msgId, item: updated }, { sent: true });
+      };
+      if (!landing) return sendIt();
+      later = true;   // «big message»: its file first — the mark stands meanwhile, and is lifted as below, when the answer is written
+      return landing.then(sendIt).catch((e) => failed(res, sent, e)).finally(() => releaseAt(res, item.id));
       } finally { if (!later) releaseAt(res, item.id); }   // r11006: the mark stands until this answer is WRITTEN (a second request meanwhile: reply_in_flight)
-    } catch (e) { if (res.headersSent) return; res.status(500).json(sent.done ? { error: 'the reply may have been sent, then: ' + e.message, mayHaveSent: true } : { error: e.message, code: 'send_failed' }); }
+    } catch (e) { failed(res, sent, e); }
   });
 }
 

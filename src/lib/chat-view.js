@@ -237,6 +237,9 @@ function sendRefusedWords(m) {
     case 'reconnecting': return t('This conversation is being reconnected — send it again once it answers.');   // r11186 M1: the fifth
     case 'not_chat': return t('This conversation takes no messages now. The hub said: «{cause}»', { cause });   // not a live chat — or ended / being ended (B-318f, 主开发 r9058, rides the same code since 12-05): the hub's words say which
     case 'send_failed': return t('The conversation did not take your message ({cause}).', { cause });
+    case 'stopped_first': return t('You pressed Stop before this went out.');   // «big message» (B-574d): it was still being stored, or stood behind such a one
+    case 'not_stored': return t('This message is too large to send without storing it first, and the storage did not take it.');
+    case 'conversation_moving': return t('It is being moved to another account — this was not sent to it. Send it again once it runs there.');   // r11718 U2: a held send whose conversation began to move meanwhile
     default: return t('The conversation refused your message.');
   }
 }
@@ -250,6 +253,8 @@ function pressRefusedWords(m) {
     case 'not_chat': return t('This conversation takes nothing now. The hub said: «{cause}»', { cause });
     case 'reconnecting': return t('This conversation is being reconnected — press it again once it answers.');
     case 'send_failed': return t('The conversation did not take it ({cause}).', { cause });
+    case 'stopped_first': return t('You pressed Stop before this went out.');
+    case 'conversation_moving': return t('It is being moved to another account — this was not sent to it. Send it again once it runs there.');
     default: return t('The conversation refused it.');
   }
 }
@@ -1464,6 +1469,8 @@ class ChatView {
         this._chatInput?.confirmDelivery?.();
         if (msg.op === 'create' && msg.message && msg.message.webuiMsgId) this._chatInput?.sentLanded?.(msg.message.webuiMsgId); // B-437e: a person's send carries one, and so does a queued or a peer's message of Codex («peer-…»): an id this page did not send lands nothing
         this._onLiveOp(msg);
+      } else if (msg.type === 'send-wait' && msg.sessionId === sessionId) {   // B-574d «big message»: the hub holds a send of this box, or its wait ended
+        this._chatInput?.sendWaits?.(msg.msgId, msg.waits === true);
       } else if (msg.type === 'streaming-label' && msg.sessionId === sessionId) {
         this._onServerStreamLabel(msg.label, msg.kind || null);
       } else if (msg.type === 'auto-resume' && msg.sessionId === sessionId) {
@@ -2875,6 +2882,7 @@ class ChatView {
     const put = this._chatInput?.refusedSend?.(msg && msg.msgId);
     if (!put) return null;
     if (msg.code === 'rewind-out') this._sayRefusedSend(put, msg.left);
+    else if (msg.code === 'connection-lost') { if (put !== 'action') this._chatInput.sayMaybeUnsent(put); }   // B-574d «big message»: held by a hub that is gone — it MAY not have gone
     else if (put === 'restored' || put === 'prefixed' || put === 'stashed') showToast((msg.code === 'send-refused' ? sendRefusedWords(msg) + ' ' : '') + (put === 'restored' ? t('Your message was not sent; it is back in the box.') : put === 'prefixed' ? t('Your message was not sent; it is back in the box, in front of what you typed since.') : t('Your message was not sent; it is in your draft, not in the queued message you are editing.'))
       + (put === 'stashed' && this._chatInput?.picsWaitingForEdit?.() ? ' ' + t('Its pictures come back to the tray when the edit closes.') : ''), { type: 'error' });   // row B-437e's follow (r6573 (3)(4)): the reason first; where the pictures wait
     else if (put === 'pictures' || put === 'pictures-waiting') showToast((msg.code === 'send-refused' ? sendRefusedWords(msg) + ' ' : '') + (put === 'pictures' ? t('Your message was not sent; its pictures are back in the tray.') : t('Your message was not sent; its pictures come back to the tray when the edit closes.')), { type: 'error' });   // 主开发 r11325 G3: pictures given back alone say where they are
@@ -8260,6 +8268,7 @@ class ChatView {
       attachFrame.sinceEpoch = this._seqEpoch;
       this._nameDoubt(attachFrame, attachId);   // 主开发 r11504: a resume names the sends in doubt
     }
+    if (attachFrame.sinceSeq == null && this._chatInput?.holdsSends?.()) this._nameDoubt(attachFrame, attachId);   // B-574d: a held send too
     // THE SLAB IT ASKS FOR (perf r1): a view nobody is looking at (suspended —
     // the queued reconnect of a hidden window) or one behind another attach in
     // flight (a burst) takes the floor (tail(50)); a displayed one the text window.
@@ -8344,6 +8353,9 @@ class ChatView {
       // 主开发 r11400 (G4 points 5 and 6): only an answer AS A RESUME (the held rung below, its replay applied there) judges the sends
       // the connection lost; any other answer (a hub restart's new epoch, a reset, a rebuild, a lagged or poisoned view) leaves them
       // waiting as before
+      // B-574d «big message» (主开发 r15279 (3)): …but a send the hub that is gone said it HELD (its file still landing) is no «as before»: it
+      // was on that hub's hands alone, so it is judged here, before the doubt goes
+      if (epochChanged || this._resetPending || msg.slab !== 'held' || !Array.isArray(msg.replay)) this._giveHeldBack?.(msg);
       if (!(!epochChanged && !this._resetPending && msg.slab === 'held' && Array.isArray(msg.replay))) this._chatInput?.dropDoubt?.();
       if (epochChanged || this._resetPending) {
         // STAGGERED (2.338.0): after a server restart EVERY chat window used
@@ -8490,6 +8502,20 @@ class ChatView {
     if (!ci || typeof ci.judgeLostSends !== 'function') return;
     const queued = new Set((Array.isArray(msg.queue) ? msg.queue : []).map((r) => (r && r.msgId ? String(r.msgId) : null)).filter(Boolean));
     for (const id of ci.judgeLostSends({ queued, reopened: this.ws?.reopenedIds?.() || new Set(), named, taken: msg.taken, reachMs: msg.takenReachMs }).reverse()) this._giveRefusedBack({ msgId: id, code: 'not-taken' });   // 主开发 r11715: NEWEST FIRST — each lands in front of the box, so several stand in the order they were sent and what was typed since stands last
+    if (named) ci.sendsStillHeld?.(msg.taken, msg.waiting);   // B-574d «big message»: taken is not gone — which of them the hub holds still
+  }
+
+  /** B-574d «big message» (主开发 r15279 (3)): THE SENDS A HUB HELD WHEN IT ENDED COME BACK — never a silent loss. Asked at every answer
+   *  that is no resume, with what THIS answer knows of them (the ids it took, by this attach's own naming; its slab; its queue), and at a
+   *  refused attach (`refused`: nobody holds them any more); newest first, as at a resume. An answer to another attach judges nothing */
+  _giveHeldBack(msg, refused = false) {
+    const ci = this._chatInput;
+    if (!ci || typeof ci.heldSendsLost !== 'function' || !msg) return;
+    if (!refused && !(this._awaitingNamed && this._awaitingNamed.attachId === msg.attachId)) return;
+    const ids = (list, of) => new Set((Array.isArray(list) ? list : []).map((x) => (x && of(x) ? String(of(x)) : null)).filter(Boolean));
+    const lost = refused ? ci.heldSendsLost() : ci.heldSendsLost({ took: ids(msg.taken, (x) => x), drawn: ids(msg.messages, (m) => m.webuiMsgId), queued: ids(msg.queue, (r) => r.msgId) });
+    for (const id of lost.reverse()) this._giveRefusedBack({ msgId: id, code: 'connection-lost' });
+    if (!refused) ci.sendsStillHeld?.(msg.taken, msg.waiting);
   }
 
   /** The server cut this socket for this session (`lagged`, perf lane chunk D):
@@ -9024,6 +9050,7 @@ class ChatView {
       // row B-437e's follow (r6573 (4); 主开发 r11186 F6): a refused send — its words back, said ONCE by the box that sent it (no ✗
       // line); the typing line hides only in the window that sent it (another window of the conversation keeps its own)
       if (msg.code === 'send-refused') { if (this._giveRefusedBack(msg)) this._hideTyping(); return; }
+      if (msg.code === 'rewind-out' && msg.scope === 'action' && msg.msgId && this._chatInput?.keepsSend?.(msg.msgId) === false) return;   // B-574d «big message»: a held send's refusal reaches the conversation's other pages too — nothing of theirs, their typing line and Stop stay
       this._hideTyping();
       // B-437e: a send the hub refused while a rewind is out — the words back in the box, said once (no ✗ line)
       if (msg.code === 'rewind-out' && msg.scope === 'goal') { this._sayRefusedGoal(this._chatInput?.refusedGoal?.() || null, msg.left); return; }   // B-437e (r2682): a goal press waits on a rewind out
@@ -9067,6 +9094,7 @@ class ChatView {
     // kill / pod recreation every window replays a dead serverId, and
     // read-only-ing the empty pane opened 12 BLANK windows at once (real
     // fleet report). Only when even that can't work, show the bare error.
+    this._giveHeldBack?.(msg, true);   // B-574d «big message»: nobody holds this conversation's sends any more — the held ones in doubt come back first
     this._chatInput?.endWordWait?.();   // 主开发 r11684 M3: the re-attach's REFUSAL ends a wait no answer reached — today's road, before the window turns read-only or is rescued
     this._hideTyping();
     // 主开发 r13606 / r13614 (the must): A WINDOW THAT HELD A FORK's LOAD NEVER TAKES A RESUME's RESCUE ON THE SOURCE — an ended fork's window

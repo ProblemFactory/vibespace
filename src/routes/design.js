@@ -107,10 +107,10 @@ function registerDesignRoutes(app, { design, activeSessions, getJobs = () => nul
     try { answer(res, design.comment({ sessionId: b.sessionId, host: b.host || null, dir: b.dir || '', quote: b.quote, text: b.text })); }
     catch (e) { res.status(500).json({ error: e.message, code: 'send_failed' }); }
   });
-  app.post('/api/design/changes', (req, res) => {
+  app.post('/api/design/changes', async (req, res) => {
     if (!ownerOnly(req, res)) return;
     const b = body(req);
-    try { answer(res, design.changes({ sessionId: b.sessionId, host: b.host || null, dir: b.dir || '', items: b.items })); }
+    try { answer(res, await design.changes({ sessionId: b.sessionId, host: b.host || null, dir: b.dir || '', items: b.items })); }
     catch (e) { res.status(500).json({ error: e.message, code: 'send_failed' }); }
   });
   // ── lane design-systems-home: the systems select + the home's acts (the registry only — never a file) ──

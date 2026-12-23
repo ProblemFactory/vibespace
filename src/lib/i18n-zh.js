@@ -1118,6 +1118,8 @@ export default {
   "Connection lost — waiting to learn whether your last message was sent": "连接中断——正在等待确认上一条消息是否已送达",
   "Connection lost — your message may not have been sent; it is back in the box, in front of what you typed since": "连接中断——消息可能未送达；已放回输入框，排在你之后打的字前面",
   "Connection lost — your message may not have been sent; it is in your draft, not in the queued message you are editing": "连接中断——消息可能未送达；已放进你的草稿，没有放进你正在编辑的排队消息",
+  "Connection lost — your message may not have been sent; its pictures are back in the tray": "连接中断——消息可能未送达；它的图片已回到附件栏",   // B-574d «big message» (lane bl-accounts)
+  "Connection lost — your message may not have been sent; its pictures come back to the tray when the edit closes": "连接中断——消息可能未送达；它的图片会在编辑结束后回到附件栏",
   "Dock to top": "停靠到顶部",
   "Double-click to rename": "双击重命名",
   "Drop to upload to the working directory": "拖放以上传到工作目录",
@@ -5113,6 +5115,8 @@ export default {
   "Nothing was done.": "什么也没有做。",
   "This conversation takes no messages now. The hub said: «{cause}»": "这个对话现在不接收消息。hub 的原话：「{cause}」",
   "The conversation did not take your message ({cause}).": "对话没有接收你的消息（{cause}）。",
+  "You pressed Stop before this went out.": "你在它发出之前按了停止。",   // B-574d «big message» (lane bl-accounts)
+  "This message is too large to send without storing it first, and the storage did not take it.": "这条消息太大，必须先存到磁盘才能发送，但存储没有接受它。",
   "The conversation refused your message.": "对话拒绝了你的消息。",
   "Its pictures come back to the tray when the edit closes.": "它的图片会在编辑结束后回到附件栏。",
   "Your message was not sent; it is back in the box, in front of what you typed since.": "你的消息没有发出，已放回输入框，排在你之后打的字前面。",

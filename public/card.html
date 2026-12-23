@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lfXDsz8euJFydFzzA3vgmmPNDRSh3+3lc2jvW0wR4Rw='; style-src 'sha256-Gnyk/+oRxVTPcW6QIkXNK4cEr72whbDx//TRiLTasaY='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FE+h7bTW+8tS3FPU/IBiaqwMJFtPukn5odXROkoSHUM='; style-src 'sha256-Gnyk/+oRxVTPcW6QIkXNK4cEr72whbDx//TRiLTasaY='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{--err:#f87171;color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -168,6 +168,8 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     "Latest (your own draft): \"{text}\"": { en: "Latest (your own draft): \"{text}\"", zh: "最新（你自己的草稿）：“{text}”", ja: "最新（あなた自身の下書き）: 「{text}」" },
     readUnread: { en: 'The tray cannot be read right now — try again in a moment.', zh: '现在读不到待办列表 — 请稍后再试。', ja: '今はトレイを読めません — 少ししてからもう一度お試しください。' },
     reply_in_flight: { en: 'A reply to this is still being sent — read it again in a moment.', zh: '对这一项的回复仍在发送中 — 稍后再读一遍。', ja: 'この項目への返信はまだ送信中です — 少ししてからもう一度読んでください。' },
+    stopped_first: { en: 'You pressed Stop before this went out.', zh: '你在它发出之前按了停止。', ja: 'これが送られる前に停止が押されました。' },
+    not_stored: { en: 'This message is too large to send without storing it first, and the storage did not take it.', zh: '这条消息太大，必须先存到磁盘才能发送，但存储没有接受它。', ja: 'このメッセージは大きいため先に保存しないと送れませんが、ストレージが受け付けませんでした。' },
     readAgain: { en: 'Read it again', zh: '再读一遍', ja: 'もう一度読む' },
     answerGiven: { en: 'The answer given:', zh: '给出的回答：', ja: '返された回答：' },
     expired: { en: 'It expired unanswered.', zh: '它已过期，未被回答。', ja: '回答されないまま期限が切れました。' },
@@ -414,7 +416,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   // r6481 MUST 1: ONE CLOSED LIST a kind of the codes that mean NOTHING MOVED (a refusal the hub answers before any effect — each a census row
   // with its route line in test-one-card); only those are followed by «not sent» and a live button: every other answer is THE HOLD
   const STOOD = {
-    foryou: ['agent_forbidden', 'todos-unread', 'not_found', 'changed_since_shown', 'reply_in_flight', 'bad_image', 'empty', 'too_long', 'no_live_session', 'not_chat', 'send_failed', 'resume_failed', 'decision_row', 'decision_final', 'too_large', 'input_rejected'],
+    foryou: ['agent_forbidden', 'todos-unread', 'not_found', 'changed_since_shown', 'reply_in_flight', 'bad_image', 'empty', 'too_long', 'no_live_session', 'not_chat', 'send_failed', 'resume_failed', 'decision_row', 'decision_final', 'too_large', 'input_rejected', 'stopped_first', 'not_stored'],
     request: ['human_only', 'cross_site', 'bad-request', 'host-not-served', 'not-found', 'bad-state', 'expired', 'bad-grant'],   // U2: the decide route's
     frontend: ['owner_only', 'no_press', 'request_ended', 'bad_limit', 'too_many'],   // P2 U2b
     outbox: ['not-found', 'bad-state', 'page-outdated', 'changed-since-shown', 'bad-proposal', 'wake-count-mismatch', 'rate-floor', 'mentions-changed', 'send-not-available', 'placement-not-offered', 'attachments-not-sendable', 'bad-request', 'host-not-served', 'unavailable'],

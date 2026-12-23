@@ -312,7 +312,7 @@ function harness(routeFile = 'src/routes/user-todos-reply.js', { reopen = null, 
   const call = (id, body, headers = {}) => callAsync(id, body, headers);   // B-0248 (lane bl-loop-b): the route answers after the disk (the list's persisted()) — awaited
   const callAsync = async (id, body, headers = {}) => { let status = 200, json = null; await handler({ params: { id }, body, headers }, { headersSent: false, status(c) { status = c; return this; }, json(j) { json = j; this.headersSent = true; return this; } }); return { status, json }; };
   const addSession = (id, over = {}) => { const wrote = []; const s = { backend: 'claude', mode: 'chat', pty: { write: (x) => wrote.push(x) }, _isStreaming: false, _remoteState: null, backendSessionId: 'sid-' + id, buffer: '', ...over }; activeSessions.set(id, s); return { s, wrote }; };
-  return { call, callAsync, reopened, userTodos, calls, activeSessions, rec, addSession, NOW, handler };
+  return { call, callAsync, reopened, userTodos, calls, activeSessions, rec, addSession, NOW, handler, sender };
 }
 const userTextOf = (line) => { const f = JSON.parse(line); return f.message.content[0].text; };
 {
@@ -1093,6 +1093,29 @@ const reopenBig = async (routeFile, capsAfterMs) => {
   ok(gateOf(red.r.json.words) && red.r.json.words.key === RW.reopenTooLarge && gateOf(/^\d+\.\d$/.test(String(red.r.json.words.params && red.r.json.words.params.mb))) && gateOf(['src/lib/i18n-zh.js', 'src/lib/i18n-ja.js'].every((f) => read(f).includes(JSON.stringify(RW.reopenTooLarge) + ':')))
     && verdictOf(/r && r\.words && r\.words\.key \? t\(r\.words\.key, r\.words\.params \|\| \{\}\)/.test(read('src/lib/user-todos-actions.js'))),
     'the reopen road\'s too_large answer carries its words as a key + the size; zh and ja word it; the page says the key, never the English', red.r.json.words);
+}
+{
+  // «big message» (B-574d, lane bl-accounts): a picture reply to a LIVE conversation — its file is written off the loop first: nothing typed
+  // in the request's own step, a second reply meanwhile refused, then ONE pointer line and the item answered. A Stop meanwhile: not sent, open
+  const big = async (routeFile) => {
+    const D = tmpdir(), H = harness(routeFile, { buffersDir: D }), id = 'sess-live-big';
+    const { wrote } = H.addSession(id, { agentdSession: true });
+    fs.writeFileSync(path.join(D, id + '.json'), JSON.stringify({ caps: { frameFile: true } }));
+    const shot = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 5, 0, 0, 0, 3, 0x20, 8, 6, 0, 0, 0]), Buffer.alloc(1.5e6, 7)]).toString('base64');
+    const body = { text: 'here', images: [{ base64: shot, name: 'shot.png' }] }, ask = (text) => H.userTodos.add('claude:sid-' + id, { origin: 'agent', text });
+    const it = ask('A real screenshot please'), p = H.call(it.id, body), atOnce = wrote.length, second = await H.call(it.id, { text: 'again' }), r = await p;
+    const line = wrote[0] ? JSON.parse(wrote[0]) : null, typed = wrote.length, st = H.userTodos.get(it.id).status;
+    const it2 = ask('And another'), q = H.call(it2.id, body), met = H.sender.stopAsked(id), rs = await q, after = wrote.length, open = H.userTodos.get(it2.id).status === 'open';
+    H.userTodos.stop(); H.userTodos.flush();
+    return { atOnce, second: second.json.code, status: r.status, code: r.json.code || null, kind: line && line.type, typed, st, met, stop: `${rs.status} ${rs.json.code}`, words: !!rs.json.i18n, after, open };
+  };
+  const b = await big(undefined);
+  ok(b.atOnce === 0 && b.second === 'reply_in_flight' && b.status === 200 && b.kind === '_frame_file' && b.typed === 1 && b.st === 'done', '§10 a 2 MB reply to a live conversation: its file first (nothing typed in the request\'s step, a second reply refused meanwhile), then ONE pointer line, the item answered', b);
+  ok(b.met === 1 && b.stop === '409 stopped_first' && b.words && b.after === 1 && b.open, '§10 …a Stop while its file is being written: not sent, said by name with its words, the item still open', b);
+  const rsrc = read('src/routes/user-todos-reply.js'), M10 = mutantCopies('inbox-reply-landing', REPO);
+  const red = await big(M10.write('src/routes/user-todos-reply.js', editAnchor(rsrc, "sendUserInput.landing(sessionId, frame, { msgId, door: 'enter' }) : null);", 'null : null);', 'src/routes/user-todos-reply.js', 'join'), 'no-landing'));
+  ok(red.status === 409 && red.code === 'not_stored' && red.kind !== '_frame_file', 'RED CONTROL (the route asks no landing): the same reply has no file and is refused — the leg above can go red', red);
+  for (const row of copiesCensus(M10.files, M10.dir, REPO, { label: '§10 landing ' })) ok(verdictOf(row.pass), row.name, row.detail);
 }
 {
   // RED CONTROL: the route with no picture rule (every picture taken as the page typed it) — the §10 refusals can go red

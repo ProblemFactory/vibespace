@@ -491,6 +491,224 @@ setInterval(() => {}, 1e3);
   fs.rmSync(bufs, { recursive: true, force: true }); fs.rmSync(metaDir, { recursive: true, force: true });
 }
 
+// ── 4b. THE LANDING (B-574d «big message», lane bl-accounts): a frame over 64 KB has its file written OFF the hub's loop, BEFORE its send.
+//      The REAL sender (src/server/user-input.js), the REAL claude adapter, a real folder — the disk's answer alone is the suite's: each
+//      frame file's write waits for the leg's word (HOLD), fails (FAIL) or runs. Every law has its red: the same scene over a copy with
+//      that rule cut. ⑧ drives it through the REAL page socket (src/ws-handler.js) ──
+{
+  const LD = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-landing-')), LB = path.join(LD, 'buffers'), LF = path.join(LD, 'frames');
+  fs.mkdirSync(LB);
+  const { ClaudeCodeAdapter } = require(REPO + '/src/adapters/claude-code.js');
+  const ad = new ClaudeCodeAdapter({ buffersDir: LB });
+  const UI_REL = 'src/server/user-input.js', UI = fs.readFileSync(path.join(REPO, UI_REL), 'utf8'), M = mutantCopies('frame-landing', REPO);
+  const LIVE = require(path.join(REPO, UI_REL)), cut = (from, to, label) => M.load(UI_REL, anchored(UI, from, to, label), label.replace(/\W+/g, '-'));
+  const wf0 = fs.promises.writeFile, sync0 = { writeFileSync: fs.writeFileSync, mkdirSync: fs.mkdirSync, appendFileSync: fs.appendFileSync };
+  let mode = 'run', held = [], syncIn = 0;
+  const inLF = (f) => String(f).startsWith(LF);
+  fs.promises.writeFile = (f, ...a) => {
+    if (!inLF(f) || mode === 'run') return wf0.call(fs.promises, f, ...a);
+    if (mode === 'fail') return wf0.call(fs.promises, f, 'half a fr').then(() => { throw Object.assign(new Error('no space left'), { code: 'ENOSPC' }); });
+    return new Promise((res, rej) => { held.push({ n: Number(/-(\d+)\.json$/.exec(String(f))[1]), go: () => wf0.call(fs.promises, f, ...a).then(res, rej) }); });
+  };
+  for (const k of Object.keys(sync0)) fs[k] = (f, ...a) => { if (inLF(f)) syncIn++; return sync0[k].call(fs, f, ...a); };
+  const letGo = async () => { mode = 'run'; const h = held; held = []; await Promise.all(h.map((x) => x.go())); };
+  const files = () => { try { return fs.readdirSync(LF); } catch { return []; } };
+  const turns = async (n = 4) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+  const asked = async (n) => { const end = Date.now() + 2000; while (held.length < n && syncIn === 0 && Date.now() < end) await new Promise((r) => setImmediate(r)); await turns(); };   // the n writes stand at the disk's door
+  let seq = 0;
+  const scene = (Mod, more = {}) => {
+    const id = `sess-9-${++seq}`, lines = [], says = [];
+    fs.writeFileSync(path.join(LB, id + '.json'), JSON.stringify({ pid: 4243, startedAt: 1787308555500, mode: 'chat', caps: { frameFile: true } }));
+    const session = { pty: { write: (t) => lines.push(String(t)) }, mode: 'chat', backend: 'claude', buffer: '', agentdSession: true, clients: new Map(), name: 'landing' };
+    const send = Mod.createUserInputSender({ activeSessions: new Map([[id, session]]), adapterRegistry: { get: () => ad }, BUFFERS_DIR: LB, broadcastToSession() { }, feedLive() { }, autoResume: null, reattachLocalPty() { }, ptyQuietSince: () => false, writeSessionInput: (s, l) => lines.push(l), log: (...a) => says.push(a.join(' ')), framesDir: LF, ...more }).send;
+    // a door as the three are: ask the landing, wait for it when there is one, send in that very step
+    const door = (text, msgId) => { const l = send.landing(id, text, { msgId }), go = () => send(id, text, { msgId, origin: 'ws' }); return { waited: !!l, r: l ? l.then(go) : go() }; };
+    return { id, session, lines, says, send, door };
+  };
+  const kindOf = (l) => { let j = null; try { j = JSON.parse(l); } catch { return 'unreadable'; } return j.type === '_frame_file' ? 'file:' + JSON.parse(fs.readFileSync(j.path, 'utf8')).webui_msg_id : 'line:' + j.webui_msg_id; };
+  const BIG = 'x'.repeat(200 * 1024), HUGE = 'y'.repeat(1200 * 1024);
+  try {
+    // ① a small message with none before it: no wait, the same step, no file
+    { const S = scene(LIVE), d = S.door('hello', 'm-small');
+      ok(d.waited === false && d.r.ok === true && S.lines.length === 1 && kindOf(S.lines[0]) === 'line:m-small' && files().length === 0, '4b ① a small message with none before it waits for nothing: sent in the same step, no file', JSON.stringify({ waited: d.waited, n: S.lines.length })); }
+    // ② a big one: nothing says it went before it went; its file is the very frame; nothing of it is written on the loop
+    const two = async (Mod) => {
+      const S = scene(Mod); mode = 'hold'; syncIn = 0;
+      const d = S.door(BIG, 'm-big'); await asked(1);
+      const before = { lines: S.lines.length, streaming: S.session._isStreaming === true, held: held.length };
+      await letGo(); const r = await d.r, p = S.lines.length === 1 ? JSON.parse(S.lines[0]).path : null;
+      const same = !!p && fs.existsSync(p) && fs.readFileSync(p, 'utf8') === ad.formatChatInput(BIG, 'm-big', {}).stdinPayload;
+      if (p) fs.rmSync(p, { force: true });
+      return { waited: d.waited, before, ok: r.ok, id: r.msgId, same, syncIn };
+    };
+    const b = await two(LIVE);
+    ok(b.waited === true && b.before.lines === 0 && b.before.streaming === false && b.before.held === 1 && b.ok === true && b.id === 'm-big' && b.same === true && b.syncIn === 0,
+      '4b ② a 200 KB message: while its file is being written nothing was typed and nothing says a turn runs; then one pointer line, its file the very frame the send writes; no synchronous call on the folder', JSON.stringify(b));
+    const bR = await two(cut('      await fs.promises.writeFile(file, T.made.stdinPayload);', '      fs.writeFileSync(file, T.made.stdinPayload);', 'the file on the loop'));
+    ok(bR.syncIn > 0 && bR.before.held === 0, 'RED (the file written on the loop): the synchronous call is counted', JSON.stringify({ syncIn: bR.syncIn }));
+    // ③ order: a big one, a small one, a big one — asked in one step, the first one's file the last to stand
+    const three = async (Mod) => {
+      const S = scene(Mod); mode = 'hold'; syncIn = 0;
+      const a = S.door(BIG, 'm-1'), c = S.door('and then', 'm-2'), e = S.door(BIG + 'z', 'm-3');
+      await asked(2); const early = S.lines.length;
+      const [h1, h3] = held.sort((p, q) => p.n - q.n); held = []; mode = 'run';
+      await h3.go(); await turns();
+      const third = S.lines.length; await h1.go();
+      const rs = await Promise.all([a.r, c.r, e.r]); const order = S.lines.map(kindOf);
+      for (const f of files()) fs.rmSync(path.join(LF, f), { force: true });
+      return { early, third, order: order.join(' '), oks: rs.every((r) => r.ok === true) };
+    };
+    const c3 = await three(LIVE);
+    ok(c3.early === 0 && c3.third === 0 && c3.oks && c3.order === 'file:m-1 line:m-2 file:m-3', '4b ③ ORDER: a small message and a second big one wait behind the first, though the second one\'s file stood earlier — the three go in the order they came', JSON.stringify(c3));
+    const c3R = await three(cut('    if (!made && !line) return null;', '    if (!made) return null;', 'a small one waits for nothing'));
+    ok(c3R.early === 1 && c3R.order.startsWith('line:m-2'), 'RED (a small message waits for nothing): it passes the one sent before it', JSON.stringify(c3R));
+    // ④ a Stop while the file is being written: at once, and nothing it met goes after it
+    const four = async (Mod) => {
+      const S = scene(Mod); mode = 'hold';
+      const a = S.door(BIG, 'm-1'), c = S.door('and then', 'm-2'); await asked(1);
+      const n = S.send.stopAsked(S.id), rs = await Promise.all([a.r, c.r]), typed = S.lines.length;   // the disk has not answered yet
+      const after = S.door('a new thought', 'm-3');
+      await turns(); const next = after.waited ? await after.r : after.r;
+      await letGo(); await until(() => files().length === 0, 2000);
+      return { n, codes: rs.map((r) => r.code || 'sent').join(' '), said: rs.every((r) => !!r.i18n && r.i18n.key === 'You pressed Stop before this went out.'), typed, next: next.ok === true, left: files().length };
+    };
+    const s4 = await four(LIVE);
+    ok(s4.n === 2 && s4.codes === 'stopped_first stopped_first' && s4.said && s4.typed === 0 && s4.next && s4.left === 0, '4b ④ A STOP pressed while the file is being written waits for no disk: the big message and the one behind it are not sent, each said by name; a message after the Stop goes; the late file is removed', JSON.stringify(s4));
+    const s4R = await four(cut("    if (T && T.stopped) return { ok: false, code: 'stopped_first'", "    if (false) return { ok: false, code: 'stopped_first'", 'the Stop not heeded'));
+    ok(s4R.typed === 2, 'RED (the Stop not heeded): both are typed after it — a turn begins that the person stopped', JSON.stringify({ typed: s4R.typed, codes: s4R.codes }));
+    // ⑤ a disk that does not take it: up to 1 MB the direct road as before, past it refused by name — never the road that breaks a frame
+    const five = async (Mod) => {
+      const S = scene(Mod); mode = 'fail';
+      const a = await S.door(BIG, 'm-1').r, h = await S.door(HUGE, 'm-2').r; mode = 'run';
+      await until(() => files().length === 0, 2000);
+      return { a: a.ok, line: S.lines.length ? kindOf(S.lines[0]) : null, typed: S.lines.length, h: h.code || 'sent', words: !!(h.i18n && h.i18n.key), says: S.says.filter((x) => x.includes('ENOSPC')).length, left: files().length };
+    };
+    const d5 = await five(LIVE);
+    ok(d5.a === true && d5.line === 'line:m-1' && d5.typed === 1 && d5.h === 'not_stored' && d5.words && d5.says === 2 && d5.left === 0, '4b ⑤ A FULL DISK: a 200 KB message takes the direct road, whole; a 1.2 MB one is refused by name with its words; both named in the journal by the code; the half files removed', JSON.stringify(d5));
+    const d5R = await five(cut("          if (stdinPayload.length > 1024 * 1024) {\n            log(`[${sessionId}] chat-input REFUSED (${kb}KB", "          if (false) {\n            log(`[${sessionId}] chat-input REFUSED (${kb}KB", 'a big one on the direct road'));
+    ok(d5R.typed === 2 && d5R.h === 'sent', 'RED (no refusal past 1 MB, the release\'s fallback): 1.2 MB go down the road that breaks a frame', JSON.stringify({ typed: d5R.typed, h: d5R.h }));
+    // ⑥ a disk that does not answer: bounded, and the file it writes at last is removed
+    { const S = scene(LIVE, { landBoundMs: 40 }); mode = 'hold';
+      const t0 = Date.now(), r = await S.door(HUGE, 'm-late').r, ms = Date.now() - t0;
+      await letGo(); await until(() => files().length === 0, 2000);
+      ok(r.code === 'not_stored' && S.lines.length === 0 && ms >= 35 && files().length === 0, '4b ⑥ A DISK THAT DOES NOT ANSWER is waited for up to the bound (40 ms here, 10 s in the hub), then the message is refused by name; the file it writes at last is removed', JSON.stringify({ code: r.code, ms, left: files().length })); }
+    // ⑦ the conversation begins to move to another account meanwhile: every question is asked again at the send, and the file goes
+    const seven = async (Mod) => {
+      const S = scene(Mod); mode = 'hold';
+      const a = S.door(BIG, 'm-1'); await asked(1); S.session._moveHold = { to: 'x', at: 1 };
+      await letGo(); const r = await a.r; await turns(); await until(() => files().length === 0, 300);
+      const left = files().length; for (const f of files()) fs.rmSync(path.join(LF, f), { force: true });
+      return { code: r.code, typed: S.lines.length, left };
+    };
+    const g7 = await seven(LIVE);
+    ok(g7.code === 'conversation_moving' && g7.typed === 0 && g7.left === 0, '4b ⑦ MOVED MEANWHILE: a hold set while the file was being written refuses the message at its send, by name; nothing typed, its file removed', JSON.stringify(g7));
+    const g7R = await seven(cut('      if (T.file && !T.sent) dropFrame(T.file);', '      // (left)', 'the unread file left'));
+    ok(g7R.left === 1, 'RED (the unread file left): it stays in the folder', JSON.stringify(g7R));
+    // ⑧ the page's socket: what the page sends in one packet keeps its order, a Stop acts at once, a small one alone is typed before the
+    //    handler returns
+    const WS_REL = 'src/ws-handler.js', WS_SRC = fs.readFileSync(path.join(REPO, WS_REL), 'utf8');
+    const page = (WSH, wrap = (send) => send) => {
+      const S = scene(LIVE), sessions = new Map([[S.id, S.session]]);
+      const ctx = new Proxy({ activeSessions: sessions, WS_OPEN: 1, adapterRegistry: { get: () => ad }, BUFFERS_DIR: LB, SOCKETS_DIR: LD, fs, path, os, telemetry: { record() { } }, sendUserInput: wrap(S.send),
+        serverNotice: () => 1, activeSessionsPayload: () => [], broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { },
+        readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(true), readLayouts: () => ({}), writeLayouts() { } },
+        { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+      const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
+      WSH.registerWsHandler(wss, ctx);
+      const join = () => {   // one more page of the same conversation, on a socket of its own
+        const h = {}, mine = [], sock = { readyState: 1, bufferedAmount: 0, send: (t) => mine.push(JSON.parse(t)), on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } };
+        wss.clients.add(sock); on.connection(sock); S.session.clients.set(sock, {});
+        return { sock, frames: mine, say: (m) => h.message(JSON.stringify({ sessionId: S.id, ...m })), close: () => { sock.readyState = 3; S.session.clients.delete(sock); h.close(); } };
+      };
+      return { ...S, join, ...join() };
+    };
+    const eight = async (WSH) => {
+      const P = page(WSH); mode = 'run'; const alone = P.say({ type: 'chat-input', text: 'one', msgId: 'p-0' }), atOnce = P.lines.length; await alone;
+      mode = 'hold'; const x = P.say({ type: 'chat-input', text: BIG, msgId: 'p-1' }), y = P.say({ type: 'chat-input', text: 'two', msgId: 'p-2' });
+      await asked(1); await letGo(); await Promise.all([x, y]); const order = P.lines.slice(1).map(kindOf).join(' ');
+      for (const f of files()) fs.rmSync(path.join(LF, f), { force: true });
+      const Q = page(WSH); mode = 'hold'; const z = Q.say({ type: 'chat-input', text: BIG, msgId: 'q-1' }); await asked(1);
+      const stop = Q.say({ type: 'interrupt' }); const typed = Q.lines.slice(); await Promise.all([z, stop]);
+      const back = Q.frames.filter((f) => f.type === 'error' && f.msgId === 'q-1').map((f) => `${f.code}/${f.reason}/${f.scope}`).join(' ');
+      await letGo(); await until(() => files().length === 0, 2000);
+      return { atOnce, order, stopTyped: typed.length === 1 && typed[0].includes('interrupt'), after: Q.lines.length, back };
+    };
+    const w8 = await eight(require(path.join(REPO, WS_REL)));
+    ok(w8.atOnce === 1 && w8.order === 'file:p-1 line:p-2' && w8.stopTyped && w8.after === 1 && w8.back === 'send-refused/stopped_first/action', '4b ⑧ THE PAGE\'S SOCKET: a small message alone is typed in the handler\'s own step; a big one and the next, sent in one packet, keep their order; a Stop meanwhile is written at once, and the message comes back by its id with the reason', JSON.stringify(w8));
+    const w8R = await eight(M.load(WS_REL, anchored(WS_SRC, '          await landing;\n', '', 'the wait cut'), 'no-wait'));
+    ok(w8R.order !== 'file:p-1 line:p-2' && w8R.after > 1, 'RED (the socket does not wait for the landing): the big one goes down the direct road at once, and the Stop has nothing left to hold', JSON.stringify({ order: w8R.order.slice(0, 60), after: w8R.after }));
+    // ⑨ (主开发 r15279 (3)) two pages in one conversation stand in ONE line; each is told that the hub holds its message; a page closed
+    //    meanwhile changes nothing, its message goes; what became of a held message reaches the conversation's other sockets by its id
+    const SBR = require(path.join(REPO, 'src/server/session-broadcast.js')), T9 = Date.now(), ID9 = (n) => `${T9}-${n}`, name9 = (s) => s.split(`${T9}-`).join('');
+    const waits9 = (q) => q.frames.filter((f) => f.type === 'send-wait').map((f) => `${name9(f.msgId)}:${f.waits}`).join(' ');
+    const nine = async (WSH) => {
+      const P = page(WSH), B = P.join(); mode = 'hold'; syncIn = 0;
+      const x = P.say({ type: 'chat-input', text: BIG, msgId: ID9('a') }), y = B.say({ type: 'chat-input', text: 'from the other page', msgId: ID9('b') });
+      await asked(1); const during = { a: waits9(P), b: waits9(B), typed: P.lines.length, its: SBR.takenAnswerOf(P.session, [ID9('a'), ID9('b'), ID9('zz')]).taken.map(name9).join() };
+      P.close(); await letGo(); await Promise.all([x, y]); const order = name9(P.lines.map(kindOf).join(' '));
+      for (const f of files()) fs.rmSync(path.join(LF, f), { force: true });
+      const Q = page(WSH), N = Q.join(); mode = 'hold'; const z = Q.say({ type: 'chat-input', text: BIG, msgId: ID9('c') }); await asked(1);
+      Q.close(); const stop = N.say({ type: 'interrupt' }); await Promise.all([z, stop]);
+      const back = N.frames.filter((f) => f.type === 'error' && f.msgId === ID9('c')).map((f) => `${f.code}/${f.reason}/${f.scope}`).join(' '), its = SBR.takenAnswerOf(Q.session, [ID9('c')]).taken.length;
+      await letGo(); await until(() => files().length === 0, 2000);
+      return { during, order, a: waits9(P), b: waits9(B), back, its };
+    };
+    const n9 = await nine(require(path.join(REPO, WS_REL)));
+    ok(n9.during.typed === 0 && n9.order === 'file:a line:b', '4b ⑨ TWO PAGES, ONE LINE: a small message from another page waits behind the big one of the first; the first page CLOSED while its file was being written — its message goes, and before the other\'s', JSON.stringify(n9));
+    ok(n9.during.a === 'a:true' && n9.during.b === 'b:true' && n9.during.its === 'a,b' && n9.a === 'a:true' && n9.b === 'b:true a:false b:false', '4b ⑨ each page is told that the hub HOLDS its message, and a page that comes back is answered that the hub has it; the end of each wait is told to the conversation\'s open sockets', JSON.stringify(n9));
+    ok(n9.back === 'send-refused/stopped_first/action' && n9.its === 0, '4b ⑨ a held message refused after its page\'s socket closed (a Stop from another page): the refusal reaches the open one by the message\'s id, and the hub no longer says that it has it', JSON.stringify({ back: n9.back, its: n9.its }));
+    const ENDS = 'if (held) sendHeldEnds(held, ws, data.sessionId, data.msgId, data.answered);';
+    const n9R = await nine(M.load(WS_REL, anchored(WS_SRC, ENDS, '', 'the end not told'), 'no-end'));
+    ok(n9R.back === '' && n9R.its === 1 && n9R.b === 'b:true', 'RED (the end of a wait told to nobody): the refusal is lost with the closed socket and the hub still says that it has the message', JSON.stringify({ back: n9R.back, its: n9R.its, b: n9R.b }));
+    // ⑩ a held message whose send THROWS waits no more: the hub does not go on saying that it holds it. Thrown before the typed door took
+    //    it, it is not the hub's (a page that comes back gets its words); thrown after the take, it may have gone — it stays taken
+    const ten = async (WSH) => {
+      const P = page(WSH, (send) => Object.assign(() => { throw new Error('planted: the send threw'); }, send)); mode = 'hold'; syncIn = 0;
+      const x = P.say({ type: 'chat-input', text: BIG, msgId: ID9('t') }); await asked(1);
+      const its = () => { const a = SBR.takenAnswerOf(P.session, [ID9('t')]); return `taken ${a.taken.length} waiting ${a.waiting.length}`; }, during = its();
+      await letGo(); await x; await until(() => files().length === 0, 2000);
+      return { during, after: its(), typed: P.lines.length, told: waits9(P), left: files().length };
+    };
+    const n10 = await ten(require(path.join(REPO, WS_REL)));
+    const kept10 = (() => { const s = {}, sock = { readyState: 1, send() { } }, id = ID9('k'); SBR.sendHeld(s, sock, 'x', id); SBR.noteTaken(s, id, performance.now() + 5); SBR.sendHeldEnds(s, sock, 'x', id, null); const a = SBR.takenAnswerOf(s, [id]); return `taken ${a.taken.length} waiting ${a.waiting.length}`; })();
+    ok(n10.during === 'taken 1 waiting 1' && n10.after === 'taken 0 waiting 0' && n10.typed === 0 && n10.told === 't:true' && n10.left === 0 && kept10 === 'taken 1 waiting 0', '4b ⑩ A SEND THAT THROWS: while its file is written the hub says it took the message and holds it; after the throw, neither — its page keeps the words; thrown after the take, it stays taken and waits no more', JSON.stringify({ n10, kept10 }));
+    const n10R = await ten(M.load(WS_REL, anchored(WS_SRC, `        try { await handleMessage(data); }\n        finally { ${ENDS} }`, `        await handleMessage(data);\n        ${ENDS}`, 'no word after a throw'), 'no-finally'));   // stale-pins: kept — a red copy's older form
+    ok(n10R.after === 'taken 1 waiting 1', 'RED (no word after a throw): the hub says for as long as it runs that it holds a message that is gone', JSON.stringify(n10R));
+    // ⑪ (round 438) A CONVERSATION NOT YET RECONNECTED AFTER A HUB'S START is connected at its first use — the landing asks for that before it
+    //    weighs, as the send does, or its first big message would take the direct road
+    const eleven = async (Mod) => {
+      const S = scene(Mod), pty = S.session.pty; let asks = 0; mode = 'run'; syncIn = 0;
+      S.session.pty = null; S.session._attachPending = () => { asks++; S.session._attachPending = null; S.session.pty = pty; };
+      const d = S.door(BIG, 'm-r'), r = await d.r, line = S.lines.map(kindOf).join(' ');
+      for (const f of files()) fs.rmSync(path.join(LF, f), { force: true });
+      return { waited: d.waited, ok: r.ok, asks, line };
+    };
+    const e11 = await eleven(LIVE);
+    ok(JSON.stringify(e11) === JSON.stringify({ waited: true, ok: true, asks: 1, line: 'file:m-r' }), '4b ⑪ A CONVERSATION NOT YET RECONNECTED after a hub\'s start: a 200 KB message connects it, once, and goes by its file', JSON.stringify(e11));
+    const e11R = await eleven(cut('    if (!session.pty) session._attachPending?.();   // B-cd4b: its first use, as at send()\n', '', 'weighed without a connection'));
+    ok(e11R.waited === false && e11R.line === 'line:m-r', 'RED (weighed without a connection): nothing is stored, 200 KB go down the direct road in one line', JSON.stringify(e11R));
+    // ⑫ (round 438) «SEND AGAIN» on a message over 64 KB, by the page's socket: its one answer comes once the file stands and the send ran
+    const twelve = async (WSH) => {
+      const P = page(WSH); mode = 'hold'; syncIn = 0; P.sock._personPage = true; P.session._undeliveredActs = true;
+      P.session._normalizer = { undeliveredOf: (id) => (id === 'u-1' ? { state: 'undelivered', words: BIG, pictures: 0, acts: 0 } : null) };
+      const said = () => P.frames.filter((f) => f.type === 'undelivered-resend-result').map((f) => `${f.msgId} ${f.reqId} ${f.ok}`).join();
+      const x = P.say({ type: 'undelivered-resend', msgId: 'u-1', reqId: 4 }); await asked(1);
+      const during = { said: said(), typed: P.lines.length };
+      await letGo(); await x; await until(() => P.lines.length === 1, 2000);
+      const file = P.lines[0] ? JSON.parse(P.lines[0]).path : null, of = file ? JSON.parse(fs.readFileSync(file, 'utf8')).webui_resend_of : null;
+      for (const f of files()) fs.rmSync(path.join(LF, f), { force: true });
+      return { during, said: said(), of };
+    };
+    const t12 = await twelve(require(path.join(REPO, WS_REL)));
+    ok(JSON.stringify(t12) === JSON.stringify({ during: { said: '', typed: 0 }, said: 'u-1 4 true', of: 'u-1' }), '4b ⑫ «SEND AGAIN» on a 200 KB message: while its file is being written nothing is typed and nothing answered; then it goes by its file, naming the old message, and the page hears yes', JSON.stringify(t12));
+    const t12R = await twelve(M.load(WS_REL, anchored(WS_SRC, 'await D.resend(', 'D.resend(', 'the answer not awaited'), 'resend-not-awaited'));
+    ok(t12R.said === 'u-1 4 undefined' && t12R.of === 'u-1', 'RED (the answer not awaited): the page is answered at once with neither yes nor no, and the message goes all the same', JSON.stringify(t12R));
+    for (const x of copiesCensus(M.files, M.dir, REPO, { minCopies: 6, label: '4b ' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
+  } finally {
+    fs.promises.writeFile = wf0; Object.assign(fs, sync0); fs.rmSync(LD, { recursive: true, force: true });
+  }
+}
+
 // ── 5. send-refusal presentation pins (inc-mt2arppw, userW: every refusal
 //      flipped the LIVE window into the Resume bar with no reason — the
 //      client's error handler read ALL per-session errors as attach failures,

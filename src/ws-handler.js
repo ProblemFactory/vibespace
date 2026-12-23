@@ -223,7 +223,7 @@ const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec } = require('./remote-shell.
 const { sweepWriters } = require('./writer-sweep.js');
 const { wrapperCaps, notificationSteerOf, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, removeWrapperFiles } = require('./server/wrapper-files.js');
 // perf lane chunk D: resume BY SEQ — the attach's rung (PURE) + the entry's capability/arming state
-const { armResume, clientCaps, resumeFor, attachedFrameText, takenAnswerOf } = require('./server/session-broadcast.js');
+const { armResume, clientCaps, resumeFor, attachedFrameText, takenAnswerOf, sendHeld, sendHeldEnds } = require('./server/session-broadcast.js');
 // E7 STEP ONE (主开发 r9141 (4), src/history-at.js): THE ROAD IS SAID ON EVERY ATTACH — `historyAt` true only while the page said the
 // word, the setting history.rangeCards is on, the harness's cards carry their record's uuid and the transcript is this machine's
 const historyAtFor = (data, session, setting) => { try { const HAT = require('./history-at.js'); return HAT.closedWhy({ word: (clientCaps(data) || []).includes(HAT.HISTORY_AT), rangeCards: typeof setting === 'function' ? setting('history.rangeCards') : undefined, cardUuid: harnessOf(session.backend || 'claude')?.Normalizer?.CARD_UUID === true, host: session.host || null }) === null; } catch { return false; } };
@@ -1302,7 +1302,16 @@ function registerWsHandler(wss, ctx) {
       try {
         if (refusedUnread(data)) return;   // r3749: a listed conversation whose record could not be read takes only Stop (and its attach's own refusal)
         if (refusedMoving(data)) return;   // r11718 U2 (L1): a conversation being moved takes nothing that reaches its CLI
-        await handleMessage(data);
+        // «big message» (B-574d): a message over 64 KB has its file written off the loop BEFORE its case runs, and what the person sends
+        // after it waits behind it (src/server/user-input.js landing: null = nothing to wait for, the case runs in this very step)
+        const landing = data && data.type === 'chat-input' && sendUserInput && typeof sendUserInput.landing === 'function' ? sendUserInput.landing(data.sessionId, data.text, { msgId: data.msgId, steer: data.steer === true }) : null;
+        const held = landing ? activeSessions.get(data.sessionId) : null;
+        if (held) {   // its page is told that the hub holds it (r15279 (3)); one closed or reloaded meanwhile changes nothing here: the message goes
+          data.answered = null; sendHeld(held, ws, data.sessionId, data.msgId);
+          await landing;
+        }
+        try { await handleMessage(data); }
+        finally { if (held) sendHeldEnds(held, ws, data.sessionId, data.msgId, data.answered); }   // …and what became of it, wherever its page stands now — a send that threw waits no more either
       } catch (err) {
         // A malformed/unexpected client message must never crash the server
         // (observed: array extraArgs → .trim() TypeError killed the process).
@@ -1585,9 +1594,10 @@ function registerWsHandler(wss, ctx) {
           // neither is red (scripts/test-checkpoints.mjs §9 reads send()'s returns against both) — and is answered here all the same
           // conversation_moving (r11718 U2; the idle-move chain's train form): the held door refuses a moved conversation's words by name
           // before this case (refusedMoving, above handleMessage); a hold set while this case awaits is answered here, on this socket
-          const SEND_ANSWERS = { input_rejected: 'input-rejected', too_large: 'input-rejected', rewind_out: 'rewind-out', no_session: 'send-refused', not_chat: 'send-refused', attach_failed: 'send-refused', reconnecting: 'send-refused', send_failed: 'send-refused', conversation_moving: 'send-refused' };
+          const SEND_ANSWERS = { input_rejected: 'input-rejected', too_large: 'input-rejected', rewind_out: 'rewind-out', no_session: 'send-refused', not_chat: 'send-refused', attach_failed: 'send-refused', reconnecting: 'send-refused', send_failed: 'send-refused', conversation_moving: 'send-refused', stopped_first: 'send-refused', not_stored: 'send-refused' };
           const NOT_THIS_ROAD = { not_mid_turn: 'a group hand-over\'s own (origin group-handover): this road never hands over', stopping: 'a group hand-over\'s own', not_steerable: 'a group hand-over\'s own' };
           if (!r.ok && (SEND_ANSWERS[r.code] === 'send-refused' || (!SEND_ANSWERS[r.code] && !NOT_THIS_ROAD[r.code]))) { try { ws.send(JSON.stringify({ type: 'error', code: 'send-refused', scope: 'action', reason: r.code, sessionId: data.sessionId, msgId: data.msgId ?? null, error: r.error, message: r.error })); } catch { } }
+          data.answered = r;   // a message the hub held (above): its answer reaches its page on whatever socket it stands now
           break;
         }
 
@@ -1660,7 +1670,7 @@ function registerWsHandler(wss, ctx) {
           // wrapper's own word (src/server/undelivered-door.js)
           const session = activeSessions.get(data.sessionId), D = require('./server/undelivered-door.js'), by = ws._personPage === true ? byOfWs(ws) : null;
           const msgId = typeof data.msgId === 'string' ? data.msgId : null;
-          const r = data.type === 'undelivered-resend' ? D.resend(session, data.sessionId, { by, msgId, sendUserInput }) : D.dismiss(session, data.sessionId, { by, msgId });
+          const r = data.type === 'undelivered-resend' ? await D.resend(session, data.sessionId, { by, msgId, sendUserInput }) : D.dismiss(session, data.sessionId, { by, msgId });
           try { ws.send(JSON.stringify({ type: data.type + '-result', sessionId: data.sessionId, reqId: data.reqId ?? null, msgId, ...r })); } catch { }
           break;
         }
@@ -1674,6 +1684,7 @@ function registerWsHandler(wss, ctx) {
 
         case 'interrupt': {   // STOP: src/server/press-road.js. `person` = a PERSON's press (proven at this socket's handshake)
           const session = activeSessions.get(data.sessionId);
+          if (sendUserInput && typeof sendUserInput.stopAsked === 'function') sendUserInput.stopAsked(data.sessionId);   // «big message»: what still lands, or waits behind such a one, is not sent after this Stop
           // B-0bd4 U1: a withheld second step is said where the Stop was pressed (every page; not kept: each conversation once, by its adapter)
           const say = (w) => { try { ctx.serverNotice?.(`interrupt-second-step:${data.sessionId}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } };
           require('./server/press-road.js').pressStop(session, data.sessionId, session && adapterRegistry.get(session.backend), { person: ws._personPage === true, say });

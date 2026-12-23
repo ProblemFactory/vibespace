@@ -449,7 +449,7 @@ const SESSION_NO_CARD = [
   ["_stoppedBy", "a stop kind, times, a member id and words"],
   ["_streamingKind", "a kind word"],
   ["_streamingLabel", "an activity label"],
-  ["_takenSends", "the page's own send ids the typed door took (an instant, a dash, a random part), each to its take on a steady clock, and a floor"],
+  ["_takenSends", "the page's own send ids the typed door took (an instant, a dash, a random part), each to its take on a steady clock, a floor, and which of them the hub still holds"],
   ["_taskList", "task numbers to task text and status"],
   ["_taskRecords", "tool_use ids to raw task records"],
   ["_taskRecordsTimer", "a timer handle"],

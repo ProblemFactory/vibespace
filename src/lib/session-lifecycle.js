@@ -668,7 +668,7 @@ export function installSessionLifecycle(App, ctx = {}) {
               // echoed user message appends instead of being wiped by loadHistory.
               // This first turn is also what makes the fork diverge (claude mints
               // the fork's new id on first input).
-              .finally(() => { chatView.noteHistoryInFlight(false); if (initialMessage) this._sendChatMessage(msg.sessionId, initialMessage); });
+              .finally(() => { chatView.noteHistoryInFlight(false); if (initialMessage) this._sendChatMessage(msg.sessionId, initialMessage, chatView); });
             // B-cd4b r1035: a BULK resume's window (a paced «Resume all») — the hub reads the conversation's own bulk mark, so its
             // history waits behind every person's own window. A PERSON'S OWN ACT on it while that history still waits — a press in the
             // window, or the app going to it (ChatView.focus) — tells the hub ONCE (`person=1`): the warm moves into the person's line
@@ -680,7 +680,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             }
           } else if (initialMessage) {
             chatView.noteForkSend?.();   // 主开发 r13471: the Fork dialog's first message — counted, said only if the fork ends
-            this._sendChatMessage(msg.sessionId, initialMessage);
+            this._sendChatMessage(msg.sessionId, initialMessage, chatView);
           }
           if (!quiet || this.wm.activeWindowId === winInfo.id) lateFocus(chatView, { win: winInfo, since: openAt }); // a QUIET window (r4 — an unattended resume) never takes the keys; B-c87d: nor one the person left (an act elsewhere since the open began)
         } else {
@@ -2309,10 +2309,12 @@ export function installSessionLifecycle(App, ctx = {}) {
   // Programmatically send a chat message to a live chat session (used for the
   // fork first-message popup). The server echoes it back via the normalizer, so
   // the ChatView renders it without any local preview.
-  _sendChatMessage(sessionId, text) {
+  _sendChatMessage(sessionId, text, chatView = null) {
     const t = (text || '').trim();
     if (!t) return;
-    this.ws.send({ type: 'chat-input', sessionId, text: t, msgId: Date.now() + '-' + Math.random().toString(36).slice(2, 8) });
+    const msgId = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    chatView?._chatInput?.keepSend?.(msgId, t);   // refused by the hub: its words come back into that window's box, said
+    this.ws.send({ type: 'chat-input', sessionId, text: t, msgId });
   },
 
   // Default fork title: "<base> (forked)" with a numeric suffix to stay unique.

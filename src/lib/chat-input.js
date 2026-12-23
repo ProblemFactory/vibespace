@@ -1418,8 +1418,19 @@ export class ChatInput {
   /** How many given-back pictures wait for the open edit to close (the view's words say where they are). */
   picsWaitingForEdit() { return (this._picsAfterEdit && this._picsAfterEdit.length) || 0; }
 
-  /** The hub drew this send's message (its own id): nothing to give back for it any more. */
-  sentLanded(msgId) { if (this._sentAwaiting && msgId) this._sentAwaiting.delete(msgId); this._wordWaitEnds('taken', msgId); }   // r11634: a landed send's wait ends, nothing back
+  /** The hub drew this send's message (its own id): nothing to give back for it any more. B-574d «big message»: a send the hub HELD is
+   *  drawn BEFORE the hub's word that its wait ended, and until its entry went confirmDelivery passed it over — its own record proves it,
+   *  here: left armed, a link dropped in that moment gave back words of a message that had gone (one press sent it twice). */
+  sentLanded(msgId) {
+    if (this._sentAwaiting && msgId) this._sentAwaiting.delete(msgId);
+    if (msgId && this._pendingSend && this._pendingSend.msgId === msgId) this.confirmDelivery();
+    this._wordWaitEnds('taken', msgId);   // r11634: a landed send's wait ends, nothing back
+  }
+  /** Does this box keep that send (sent here, not yet drawn, refused or given back)? */
+  keepsSend(msgId) { return !!(this._sentAwaiting && this._sentAwaiting.has(msgId)); }
+  /** A send another hand of this page made for this window (the Fork dialog's first message, a resume's): kept like a typed one — refused, or held by a
+   *  hub that ended, its words come back into the box and the reason is said (B-574d «big message», round 438: nobody knew its id, so nothing was). */
+  keepSend(msgId, text) { (this._sentAwaiting || (this._sentAwaiting = new Map())).set(msgId, { text, attachments: [] }); }
 
   /** row B-437e's follow (r6573 (1); 主开发 r11186 F2): THIS send's words were given back (the connection-lost road) — never twice:
    *  its kept entry keeps only its PICTURES (a refusal after the reconnect gives them back, the words not again); with none it goes */
@@ -1457,6 +1468,57 @@ export class ChatInput {
   /** …any other answer to the attach (a hub restart's new epoch, a rebuilt, lagged or poisoned view) judges nothing: the doubt goes
    *  and the entries wait as before (a refusal by id, or the page's end) */
   dropDoubt() { this._inDoubt = null; this._wordWaitEnds('unjudged'); }   // r11634: a send waiting for the hub's word takes today's road, once
+
+  /** B-574d «big message» (主开发 r15279 (3)): THE HUB HOLDS THIS SEND (`send-wait`: its frame's file still lands, or it stands behind such a
+   *  one) — `waits`: nothing that arrives meanwhile proves it went (confirmDelivery passes it over, and its words are pinned again where such a
+   *  frame had cleared them already); its end: proven, as any answer proves a send. A hub that ends in between leaves the mark standing:
+   *  heldSendsLost gives such a send back. An id this box did not send is nothing to it. The end may come on a NEW socket before that
+   *  socket's own attach is answered: a send that waited for the hub's word since the drop has it then, nothing back */
+  sendWaits(msgId, waits) {
+    const p = msgId && this._sentAwaiting ? this._sentAwaiting.get(msgId) : null;
+    if (!p) return;
+    if (!waits) { delete p.waits; if (this._pendingSend && this._pendingSend.msgId === msgId) this.confirmDelivery(); this._wordWaitEnds('taken', msgId); return; }
+    p.waits = true;
+    if (!this._pendingSend && p.text && !p.action && !loadDraft('chat', this._sessionId)) { saveDraft('chat', this._sessionId, p.text); this._pendingSend = { text: p.text, storeBefore: null, msgId }; }
+  }
+  /** THE ANSWER TO AN ATTACH, after its judgement: which of the sends the hub took (`taken`) it still HOLDS (`waiting`). Still held — taken is
+   *  not gone: its words are pinned again (the judgement's «taken» had cleared them), and the next hub that never heard of it gives it back.
+   *  No longer held — it went while this page was away and that word was lost: proven, never given back later. A hub that says no
+   *  `waiting` held nothing */
+  sendsStillHeld(taken, waiting) {
+    if (!Array.isArray(taken) || !Array.isArray(waiting)) return;
+    const held = new Set(waiting.map(String));
+    for (const id of taken.map(String)) this.sendWaits(id, held.has(id));
+  }
+  /** Does this box keep a send its hub said it holds? The re-attach then names it, whatever it asks for */
+  holdsSends() { return [...(this._sentAwaiting || new Map()).values()].some((p) => p.waits); }
+  /** THE HELD SENDS IN DOUBT, JUDGED AT THE NEXT ANSWER THAT IS NO RESUME (a restarted hub's, a rebuilt view's, a refused attach): `took` =
+   *  the ids the answering hub holds or took — still its own, they wait on, never given back; `drawn` = the messages the answer's own slab
+   *  carries by their id — landed; `queued` = the agent holds it. Any other was held by a hub that is gone (or refused while this page was
+   *  away) → their ids, oldest first, to be given back once — words that MAY not have been sent: that hub's last word may have been lost
+   *  on the way. A press (Compact now) carries nothing of the person's */
+  heldSendsLost({ took = new Set(), drawn = new Set(), queued = new Set() } = {}) {
+    const lost = [];
+    for (const id of [...(this._inDoubt || [])]) {
+      const p = this._sentAwaiting ? this._sentAwaiting.get(id) : null;
+      if (!p || !p.waits || p.action) continue;
+      if (drawn.has(id)) this.sentLanded(id);
+      else if (queued.has(id)) { delete p.waits; this._wordWaitEnds('taken', id); }
+      else if (took.has(id)) this._wordWaitEnds('taken', id);
+      else lost.push(id);
+    }
+    return lost;
+  }
+  /** What is said of a send given back where nobody can say whether it went (`put` = refusedSend's answer) */
+  sayMaybeUnsent(put) {
+    showToast((put === 'restored' ? t('Connection lost — your message may not have been sent; the text was restored to the input')
+      : put === 'prefixed' ? t('Connection lost — your message may not have been sent; it is back in the box, in front of what you typed since')
+        : put === 'stashed' ? t('Connection lost — your message may not have been sent; it is in your draft, not in the queued message you are editing')
+          : put === 'pictures' ? t('Connection lost — your message may not have been sent; its pictures are back in the tray')
+            : put === 'pictures-waiting' ? t('Connection lost — your message may not have been sent; its pictures come back to the tray when the edit closes')
+              : t('Connection lost — your last message may not have been sent'))
+      + (put === 'stashed' && this.picsWaitingForEdit() ? ' ' + t('Its pictures come back to the tray when the edit closes.') : ''), { type: 'error' });
+  }
 
   /** 主开发 r11634 (row B-437e, the dead socket's early give-back): A PENDING SEND's WORDS WAIT FOR THE HUB's WORD. At the drop the
    *  words of a send whose conversation has answered nothing yet stay OUT of the box; the composer's own line says it waits. The
@@ -1609,6 +1671,7 @@ export class ChatInput {
   confirmDelivery() {
     const pending = this._pendingSend;
     if (!pending) return;
+    if (this._sentAwaiting && this._sentAwaiting.get(pending.msgId)?.waits) return;   // B-574d «big message»: the hub said it still holds THIS send — what arrives now proves nothing of it
     this._pendingSend = null;
     this._clearSentPin(pending);
   }

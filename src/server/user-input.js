@@ -20,6 +20,11 @@
  *       not_chat       — no pty, or not a chat-mode session, or a conversation ended (B-318f r9058: its end under way, or not proven gone)
  *       input_rejected — the adapter's POISON GUARD refused the frame (2.360.0)
  *       too_large      — > 1 MiB for a wrapper without the frame-file verb (2.361.1)
+ *       not_stored     — > 1 MiB and the storage did not take its frame file (B-574d «big message»)
+ *       stopped_first  — a Stop was pressed while its frame file was being written, or while it stood behind such a one
+ * `send.landing(sessionId, text, {msgId, steer, door})` (B-574d «big message») → null | a promise the door waits for BEFORE its send: a
+ *   frame over 64 KiB has its file written off the loop, and the messages of one conversation keep their order. Asked by the four doors
+ *   that can carry such a text; `send.stopAsked(sessionId)` = a person's Stop (both are told at their functions)
  * `send.framesReady(sessionId)` (B-51dd) → may a big frame go now: true unless this LOCAL session's wrapper has not
  *   reported its capabilities YET (a fresh start: no sidecar) — one sidecar read, the reopen road's wait before its ONE send
  *       send_failed    — no adapter for the backend, or the pty write threw
@@ -69,7 +74,10 @@ const STOP_SETTLE_MS = 35 * 1000;
 const SENT = require('./sent-record.js'); // B-9a2e: what VibeSpace itself sent (instant, length, digest, kind — never the words)
 /** The words a send carries: a client-built frame (a picture beside them) is its text blocks — what the transcript keeps. */
 function wordsOfFrame(text) { try { const j = JSON.parse(text); if (j && j.type === 'user' && j.message) { const c = j.message.content; return Array.isArray(c) ? c.filter((b) => b && b.type === 'text').map((b) => b.text || '').join('') : String(c == null ? '' : c); } } catch { } return text; }
-function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, broadcastToSession, feedLive, autoResume, reattachLocalPty, ptyQuietSince, writeSessionInput = (s, line) => s.pty.write(line + '\n'), log = console.log, noteTurnSending = null, framesDir = path.join(__dirname, '..', '..', 'data', 'chat-frames') }) {
+/** B-574d «big message»: under this many characters a text's frame is under 64 KiB in every harness's form, however it is escaped (a
+ *  character becomes 6 at the most, plus the marks) — such a send is never weighed; the wait for a frame's file is bounded by the second */
+const SURELY_SMALL = 8 * 1024, LAND_BOUND_MS = 10 * 1000;
+function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, broadcastToSession, feedLive, autoResume, reattachLocalPty, ptyQuietSince, writeSessionInput = (s, line) => s.pty.write(line + '\n'), log = console.log, noteTurnSending = null, framesDir = path.join(__dirname, '..', '..', 'data', 'chat-frames'), landBoundMs = LAND_BOUND_MS }) {
   // B-9a2e: the hub's record of what VibeSpace sent, installed once beside the conversations' metadata (data/) — a suite's scratch buffers dir installs none
   if (!SENT.isInstalled() && BUFFERS_DIR && require('path').basename(String(BUFFERS_DIR)) === 'session-buffers') SENT.install({ dataDir: require('path').dirname(String(BUFFERS_DIR)), log: (...a) => log(...a) });
   /** THE CONVERSATION'S OWN ENTER DOOR (lane reply-door-follows-enter — the owner, 2026-11-13: a For-you reply sat «queued»
@@ -80,6 +88,83 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (!wc || !wc.inputQueue) return false;   // the wrapper serves no queue at all: a plain send, as the page's NO_QUEUE_CAPS
     let row = null; try { row = capsOf(session.backend || 'claude').inputModes; } catch { row = null; }
     return sendDoors(doorCapsOf(row, wc.queueVerbs)).enterDoor === 'steer';
+  }
+  /** THE ONE FRAME A SEND WRITES — made by send() itself, or a moment before it by its landing (below), never twice */
+  const frameOf = (adapter, text, msgId, { handing = false, human = true, steer = false } = {}) =>
+    adapter.formatChatInput(text, handing ? null : msgId, handing ? { steer: true } : human ? (steer === true ? { steer: true } : {}) : { origin: 'dispatch' });   // B-02a3: a group hand-over carries no message id — nobody's frame in the wrapper
+  /** THE LANDING — A MESSAGE OVER 64 KiB HAS ITS FILE ON THE DISK BEFORE ITS SEND (B-574d «big message», 主开发 r15273's unit). Such a
+   *  frame rides a file (send() below says why); that file was made and written by send() itself, on the hub's loop. Now a door that can
+   *  carry one (the chat box, «Send again», the For-you reply, a design's change list) asks `send.landing(sessionId, text, its send's own options)` FIRST:
+   *    null      — nothing to wait for: a small message with none before it. The door calls send() in the same step, as it always did.
+   *    a promise — wait for it, then call send() in that very step. It never rejects, and it answers nothing: send() finds its landing by
+   *                the message's id and text, asks every question of its own AT THAT MOMENT (ended, moved, a rewind out) and is alone in
+   *                writing the line and in saying what became of the message.
+   *  ORDER: one line per conversation, in the order the messages came — a small one behind a big one waits for it. The doors that never
+   *  carry a big text (a design or doc comment, a dispatch, a group hand-over) do not stand in it.
+   *  A STOP WAITS FOR NO DISK: it goes to the agent at once (ws-handler), and `stopAsked` marks what stands in the line — those messages
+   *  are not sent after it (send() answers `stopped_first`, the words go back), as the wrapper gives back what it still holds at a Stop.
+   *  THE BOUND: a storage that does not answer within `landBoundMs` did not take it; the file it may still write is removed. */
+  const LINES = new WeakMap();   // conversation → { q: [ticket…], at: the ticket whose send is due in this very step | null }
+  let frameSeq = 0;
+  const dropFrame = (file) => { fs.promises.unlink(file).catch(() => { /* never made, or its reader took it */ }); };
+  function weigh(sessionId, session, text, { msgId, steer, door }) {
+    if (text.length < SURELY_SMALL || session.host || !(session.socketPath || session.agentdSession) || session._ending || session._endState || session._moveHold) return null;
+    if (!session.pty) session._attachPending?.();   // B-cd4b: its first use, as at send()
+    if (!(session.pty && session.mode === 'chat') || !framesReady(sessionId) || session._wrapperFrameFile !== true) return null;   // send() refuses it, or takes the road of a wrapper with no file verb
+    const adapter = adapterRegistry.get(session.backend), id = msgId || (Date.now() + '-' + Math.random().toString(36).slice(2, 8));
+    if (!adapter) return null;
+    try {
+      const { stdinPayload, userMsg } = frameOf(adapter, text, id, { steer: door === 'enter' ? enterSteers(sessionId, session) : steer });
+      return stdinPayload.length > 64 * 1024 ? { msgId: id, stdinPayload, userMsg } : null;
+    } catch { return null; }   // the poison guard: send() meets it again and says it
+  }
+  function landing(sessionId, text, { msgId = null, steer = false, door = null } = {}) {
+    const session = activeSessions.get(sessionId);
+    if (!session || typeof text !== 'string') return null;
+    let line = LINES.get(session);
+    const made = weigh(sessionId, session, text, { msgId, steer, door });
+    if (!made && !line) return null;
+    session._userInputAt = Date.now();   // a person's message has come (stamped again at its send): no dispatch compacts the conversation meanwhile
+    const T = { msgId, text, made, file: null, failed: null, stopped: false, sent: false, ready: !made, go: null, settle: null };
+    const due = new Promise((res) => { T.go = res; });
+    if (!line) LINES.set(session, line = { q: [], at: null });
+    line.q.push(T);
+    if (made) store(sessionId, session, line, T);
+    return due;   // a small one always stands behind another: that one's end calls it
+  }
+  async function store(sessionId, session, line, T) {
+    const file = path.join(framesDir, `${sessionId}-${Date.now()}-${++frameSeq}.json`);
+    const bound = setTimeout(() => T.settle('no answer in time'), landBoundMs);
+    T.settle = (failed) => { if (T.ready) return; clearTimeout(bound); T.ready = true; T.failed = failed; T.file = failed ? null : file; callNext(session, line); };
+    try {
+      await fs.promises.mkdir(framesDir, { recursive: true });
+      await fs.promises.writeFile(file, T.made.stdinPayload);
+      T.settle(null);
+    } catch (e) { T.settle((e && e.code) || 'error'); }
+    if (T.file !== file) dropFrame(file);   // failed, late, or stopped before it stood
+  }
+  /** The head of the line, once its file stands (or will not): its door is called, and the next one only after that door's step ended. */
+  function callNext(session, line) {
+    const T = line.q[0];
+    if (line.at || !T || !T.ready) return;
+    line.at = T;
+    T.go();
+    setImmediate(() => {
+      line.q.shift(); line.at = null;
+      if (T.file && !T.sent) dropFrame(T.file);   // refused, or its conversation is gone: nobody will read it
+      if (line.q.length) callNext(session, line); else LINES.delete(session);
+    });
+  }
+  /** The landing this send belongs to, while its door's step runs — null for a send that had none. */
+  const landedOf = (session, msgId, text) => { const line = LINES.get(session), T = line && line.at; return T && !T.sent && T.msgId === msgId && T.text === text ? T : null; };
+  /** A person's Stop (ws-handler `interrupt`): what stands in the line is not sent after it → how many. */
+  function stopAsked(sessionId) {
+    const session = activeSessions.get(sessionId), line = session && LINES.get(session);
+    if (!line) return 0;
+    const out = line.q.filter((T) => T !== line.at);
+    for (const T of out) T.stopped = true;
+    for (const T of out) if (!T.ready) T.settle('stopped');
+    return out.length;
   }
   function send(sessionId, text, { msgId: givenMsgId = null, origin = 'ws', by = null, steer = false, door = null } = {}) {
     const session = activeSessions.get(sessionId);
@@ -120,6 +205,9 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       if (session._interruptTimer || (Number(session._stopAskedAt) > 0 && Date.now() - Number(session._stopAskedAt) < STOP_SETTLE_MS)) return { ok: false, code: 'stopping', error: 'the turn is being stopped — the group messages ride its next turn' };
       if (!enterSteers(sessionId, session)) return { ok: false, code: 'not_steerable', error: 'this conversation cannot take a message into its running turn — the group messages ride its next turn' };
     }
+    const T = landedOf(session, givenMsgId, text);   // «big message»: what its landing left (above) — null for every send that had none
+    // a Stop pressed while it stood in the line: a turn the person did not want would begin AFTER their Stop — not sent, the words go back
+    if (T && T.stopped) return { ok: false, code: 'stopped_first', i18n: { key: 'You pressed Stop before this went out.', params: {} }, error: 'you pressed Stop before this went out — it was not sent' };
     const human = origin !== 'dispatch' && !handing;   // lane worker-dispatch: an agent's dispatch typing `/compact` is not the owner
     if (human) session._userInputAt = Date.now();   // the owner's own turn (§22 D2: the next-turn reports ride it as they ride any turn)
     else session._machineInputAt = Date.now();      // a machine turn: the next-turn group reports ride it under the echo guard's words
@@ -130,7 +218,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     // (the For-you reply, a design comment, a doc comment) — it follows the conversation's Enter door
     if (door === 'enter' && human) steer = enterSteers(sessionId, session);
     if (human) { const typed = require('../stated-picks.js').typedModelOf(text, { running: !!session._isStreaming }); if (typed) session._typedModel = typed; }   // 主开发 r15029: a `/model` a person typed — a hand change once the CLI's echo confirms it in its own turn (claude-stream-json)
-    const msgId = givenMsgId || (Date.now() + '-' + Math.random().toString(36).slice(2, 8));
+    const msgId = givenMsgId || (T && T.made && T.made.msgId) || (Date.now() + '-' + Math.random().toString(36).slice(2, 8));
     // NOTE: the user's message text is sent VERBATIM. Task context and
     // status-override notices are delivered through the harness's OWN
     // native hooks (SessionStart / UserPromptSubmit → vibespace-hook.mjs),
@@ -139,7 +227,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     let stdinPayload, userMsg;
     // a dispatch's frame names its origin: should the wrapper hold it mid-turn (2.369.354), it is never the person's
     // to edit and never comes back into their composer on Stop
-    try { ({ stdinPayload, userMsg } = adapter.formatChatInput(text, handing ? null : msgId, handing ? { steer: true } : human ? (steer === true ? { steer: true } : {}) : { origin: 'dispatch' })); }   // B-02a3: a group hand-over carries no message id — nobody's frame in the wrapper
+    try { ({ stdinPayload, userMsg } = (T && T.made) || frameOf(adapter, text, msgId, { handing, human, steer })); }   // a landed one: the very frame its file holds
     catch (e) {
       // POISON GUARD tripped (2.360.0): a shredded frame must reach
       // the USER as an error, never the transcript as text. The ws caller
@@ -185,12 +273,18 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
         if (caps.frameFile) session._wrapperFrameFile = true;
       }
       if (session._wrapperFrameFile === true) {
-        try {
-          fs.mkdirSync(framesDir, { recursive: true });
-          const fp = path.join(framesDir, `${sessionId}-${Date.now()}.json`);
-          fs.writeFileSync(fp, stdinPayload);
-          payloadLine = JSON.stringify({ type: '_frame_file', path: fp });
-        } catch (e) { log(`[${sessionId}] frame-file bypass failed (${e.message}) — falling back to direct stdin`); }
+        // «big message»: the file stands already (its landing wrote it off the loop — nothing is written here), or the storage did not
+        // take it: up to 1 MiB the direct road, as an old wrapper's send; past it that road breaks a frame (the 38 MB case), so it is
+        // refused by name. A door that asked no landing (its own bound keeps it small) takes the direct road too
+        if (T && T.file) payloadLine = JSON.stringify({ type: '_frame_file', path: T.file });
+        else {
+          const why = (T && T.failed) || 'no landing', kb = Math.round(stdinPayload.length / 1024);
+          if (stdinPayload.length > 1024 * 1024) {
+            log(`[${sessionId}] chat-input REFUSED (${kb}KB): its frame file was not stored (${why})`);
+            return { ok: false, code: 'not_stored', i18n: { key: 'This message is too large to send without storing it first, and the storage did not take it.', params: {} }, error: `this message (${(kb / 1024).toFixed(1)}MB) is too large to send without storing it first, and the storage did not take it — it was not sent` };
+          }
+          log(`[${sessionId}] frame-file bypass failed (${why}) — falling back to direct stdin`);
+        }
       } else if (stdinPayload.length > 1024 * 1024) {
         const mb = (stdinPayload.length / 1048576).toFixed(1);
         const started = caps?.startedAt ? OF.when(caps.startedAt) : 'unknown time';
@@ -208,6 +302,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       log(`[${sessionId}] chat-input write failed (${origin}): ${e.message}`);
       return { ok: false, code: 'send_failed', error: 'writing to the session failed: ' + e.message };   // 主开发 r11325 G3: true through every door (a press too)
     }
+    if (T) T.sent = true;   // its file is the wrapper's now (it unlinks it after its read)
     if (givenMsgId) require('./session-broadcast.js').noteTaken(session, String(givenMsgId));   // 主开发 r11504 + r11607 T1: THE TAKE, KEPT WHERE THE WRITE SUCCEEDED — before any later step can throw; a resume judges a lost send on it, never on the ring's silence
     // 主开发 r11325 G1: A SEND THAT DID NOT GO LEAVES NOTHING BEHIND THAT SAYS IT WENT — the conversation set running, the request
     // stamped sent (the cache tile), the loop breaker cleared for a person's prompt, a compaction's «Compacting context…» told to
@@ -272,8 +367,8 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (c && c.frameFile) { s._wrapperFrameFile = true; return true; }
     return !(c && c.reason === 'no-sidecar');
   }
-  send.framesReady = framesReady;
-  return { send, framesReady };
+  send.framesReady = framesReady; send.landing = landing; send.stopAsked = stopAsked;
+  return { send, framesReady, landing, stopAsked };
 }
 
 module.exports = { createUserInputSender };

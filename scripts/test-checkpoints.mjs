@@ -1254,15 +1254,35 @@ say('— §9 the page\'s door');
     // F5 + F6 THE NEW FRAME THROUGH THE REAL HANDLER, end to end (chat-view _onSessionError, the real method, on the view): ONE toast, no
     // second line, no read-only, no rescue; the typing line hidden only in the window that sent it. RED: the route's `return` removed
     const onErr = (text) => new Function('isScopedRefusal', 't', 'track', 'return function ' + sl(text, '  _onSessionError(msg) {', '\n  _tryViewOnlyRescue(').trim() + ';')(SR, T, () => { });
-    const endToEnd = (fn, sends) => { const b = fresh(); if (sends) b._sentAwaiting.set('mR', { text: 'R words', attachments: [] }); const lines = [], rescues = [], hides = [];
+    const endToEnd = (fn, sends, frame = { type: 'error', code: 'send-refused', scope: 'action', reason: 'no_session', sessionId: 'sess-1', msgId: 'mR', error: 'no live session sess-1' }) => { const b = fresh(); if (sends) b._sentAwaiting.set('mR', { text: 'R words', attachments: [] }); const lines = [], rescues = [], hides = [];
       const v = Object.assign(new V(), { _chatInput: b, _renderers: { appendSystem: (x) => lines.push(x) }, _tryViewOnlyRescue: () => { rescues.push(1); return true; }, _hideTyping: () => hides.push(1), _statusBar: null, _telemDetail: () => '', _readOnly: false });
-      said.length = 0; fn.call(v, { type: 'error', code: 'send-refused', scope: 'action', reason: 'no_session', sessionId: 'sess-1', msgId: 'mR', error: 'no live session sess-1' });
+      said.length = 0; fn.call(v, frame);
       return { box: b._textarea.value, said: said.length, lines: lines.length, rescues: rescues.length, hides: hides.length, readOnly: v._readOnly }; };
     const e1 = endToEnd(onErr(CVT), true), e2 = endToEnd(onErr(CVT), false);
     ok(e1.box === 'R words' && e1.said === 1 && e1.lines === 0 && e1.rescues === 0 && e1.hides === 1 && !e1.readOnly && e2.said === 0 && e2.lines === 0 && e2.rescues === 0 && e2.hides === 0 && !e2.readOnly,
       '§9 r11186 F5/F6: the frame through the REAL _onSessionError — in the window that sent it: the words back, ONE toast, no second line, no rescue, no read-only, its typing line hidden; in another window of the conversation: nothing at all, its typing line kept', J([e1, e2]));
     const e0 = endToEnd(onErr(anchored(CVT, "      if (msg.code === 'send-refused') { if (this._giveRefusedBack(msg)) this._hideTyping(); return; }", "      if (msg.code === 'send-refused') { if (this._giveRefusedBack(msg)) this._hideTyping(); return; }".replace(' return; }', ' }'), 'the route without its return')), true);
     ok(e0.lines === 1, `RED (the route's return removed): a second line under the toast (${J(e0)})`);
+    // B-574d «big message»: a HELD send's refusal reaches the conversation's other pages by its id (session-broadcast.js sendHeldEnds) — a
+    // rewind's fence as well: in a page that did not send it nothing moves, its typing line and its Stop stay
+    const FENCED = { type: 'error', code: 'rewind-out', scope: 'action', sessionId: 'sess-1', msgId: 'mR', left: 20, error: 'a rewind is on its way' };
+    const fx1 = endToEnd(onErr(CVT), true, FENCED), fx2 = endToEnd(onErr(CVT), false, FENCED);
+    ok(fx1.box === 'R words' && fx1.said === 1 && fx1.lines === 0 && fx1.hides === 1 && fx2.box === '' && fx2.said === 0 && fx2.lines === 0 && fx2.rescues === 0 && fx2.hides === 0,
+      '§9 «big message»: a send refused by a rewind\'s fence through the REAL _onSessionError — the page that sent it has its words back, said once; another page of the conversation keeps its typing line', J([fx1, fx2]));
+    const fx0 = endToEnd(onErr(anchored(CVT, "      if (msg.code === 'rewind-out' && msg.scope === 'action' && msg.msgId && this._chatInput?.keepsSend?.(msg.msgId) === false) return;", '      ', "another page's refusal taken for this one's")), false, FENCED);
+    ok(fx0.hides === 1 && fx0.said === 0, `RED (another page's refusal taken for this one's): the typing line and Stop go in a page whose turn runs on (${J(fx0)})`);
+    // round 438 (B-574d «big message»): THE FORK DIALOG's FIRST MESSAGE (a resume's too) is the page's own send — refused after the hub held it, it
+    // comes back into that window's box, the reason said first, as a typed one. RED (its id told to no box): the message is lost and nothing is said
+    const pageSend = (src) => new Function(`return { ${sl(src, '  _sendChatMessage(sessionId, text, chatView = null) {', '\n  },\n\n  // Default fork title')}\n} }._sendChatMessage;`)();
+    const forkRefused = (src, reason) => { const b = fresh(), sent = [], v = Object.assign(new V(), { _chatInput: b, _renderers: { appendSystem() { } }, _tryViewOnlyRescue: () => true, _hideTyping() { }, _statusBar: null, _telemDetail: () => '', _readOnly: false });
+      pageSend(src).call({ ws: { send: (f) => sent.push(f) } }, 'sess-1', '  the first words ', v); said.length = 0;
+      onErr(CVT).call(v, { type: 'error', code: 'send-refused', scope: 'action', reason, sessionId: 'sess-1', msgId: sent[0].msgId, error: 'x' });
+      return { sent: sent.length, box: b._textarea.value, said: said.map((x) => x[0]) }; };
+    const HELD_WHY = { stopped_first: 'You pressed Stop before this went out.', not_stored: 'This message is too large to send without storing it first, and the storage did not take it.', conversation_moving: 'It is being moved to another account — this was not sent to it. Send it again once it runs there.' };
+    const fk = Object.keys(HELD_WHY).map((r) => [r, forkRefused(SLT, r)]);
+    ok(fk.every(([r, x]) => J(x) === J({ sent: 1, box: 'the first words', said: [`${HELD_WHY[r]} Your message was not sent; it is back in the box.`] })), `§9 «big message» (round 438): the Fork dialog's first message refused after the hub held it (${Object.keys(HELD_WHY).join(', ')}) — back in that window's box, each reason said in its own sentence, once`, J(fk));
+    const fkRed = forkRefused(anchored(SLT, "    chatView?._chatInput?.keepSend?.(msgId, t);   // refused by the hub: its words come back into that window's box, said\n", '', 'its id told to no box'), 'stopped_first');
+    ok(fkRed.sent === 1 && fkRed.box === '' && fkRed.said.length === 0, `RED (its id told to no box): the message is lost and nothing says so (${J(fkRed)})`);
     // ── 主开发 r11325 (the next piece on 799af9ca0: G1, G2, G3) ──
     // G1 A SEND THAT DID NOT GO LEAVES NOTHING BEHIND THAT SAYS IT WENT: the REAL sender (src/server/user-input.js), a person's «/compact»
     // into a conversation whose write throws (send_failed) — not set running, no request stamped sent, the loop breaker untouched,
@@ -1441,7 +1461,7 @@ say('— §9 the page\'s door');
       const unkept = take(compileUI2(anchored(UIT, TAKE_LINE, '', 'the take not kept')).createUserInputSender, false, idW);
       const WSH = read('src/ws-handler.js');
       ok(went.ok && J(went.kept) === J([idW]) && J(went.answer.taken) === J([idW]) && !failed.ok && J(failed.kept) === '[]' && J(failed.answer.taken) === '[]' && minted.ok && J(minted.kept) === '[]'
-         && UIT.includes("true through every door (a press too)\n    }\n" + TAKE_LINE) && UIT.indexOf(TAKE_LINE) < UIT.indexOf('      feedLive(session, userMsg);\n    }\n')
+         && UIT.includes("true through every door (a press too)\n    }\n    if (T) T.sent = true;   // its file is the wrapper's now (it unlinks it after its read)\n" + TAKE_LINE) && UIT.indexOf(TAKE_LINE) < UIT.indexOf('      feedLive(session, userMsg);\n    }\n')
          && /\.\.\.takenAnswerOf\(session, data\.awaiting\),/.test(WSH),
         '§9 r11504: THE HUB KEEPS THE TAKE — the real sender keeps a send that WENT by the page\'s own id, beside the record\'s feed (after the write); a send whose write failed keeps nothing (the answer says not taken); an id the hub minted is never kept; every live attach\'s answer carries the set\'s answer (src/ws-handler.js)', J({ went, failed, minted }));
       ok(unkept.ok && J(unkept.answer.taken) === '[]', `RED (the take not kept): a send that WENT is answered as not taken — the page would give it back (${J(unkept)})`);
@@ -1687,6 +1707,105 @@ say('— §9 the page\'s door');
     const wiped = (src) => waitBox({ src, drop: (b, c, st) => { st.delete('sess-w'); b.setDisconnected(true); } }).atDrop.store;
     const W1s = wiped(CIT), W1red = wiped(anchored(CIT, START_W, "      if (now.trim()) saveDraft('chat', this._sessionId, now);", "the unit's skip of a blank box"));
     ok(W1s === 'W words' && W1red === null, `§9 r11782 (1): the pin wiped by a blank box's autosave before the drop — the wait's start writes the words (${J(W1s)}). RED (a blank box skipped): the store holds nothing while the wait stands (${J(W1red)})`);
+    // ── B-574d «big message» (主开发 r15279 (3)): A SEND THE HUB HELD WHEN IT ENDED COMES BACK — never a silent loss ──
+    // THE SCENE: the hub's real words (src/server/session-broadcast.js sendHeld / sendHeldEnds over a stand-in socket) through the view's own
+    // handler (lifted), into the composer above; the drop and the reconnect by the view's own road (reView); the answer = the real
+    // takenAnswerOf of a hub that never heard of the send (a restarted one: a new epoch) or of the same one. The conversation runs a turn: a
+    // record of it arrives after the hub's word, before the drop — the frame that, for any other send, proves it went
+    { const HT = (cvt) => new Function('sessionId', `return function () { ${sl(cvt, '    // Listen for normalized message ops from server', "      } else if (msg.type === 'streaming-label' && msg.sessionId === sessionId) {")} } }; }`)('sess-1');
+      const CDT = (src) => new Function(`return class { ${sl(src, '  confirmDelivery() {', "  /** The delivery's clear of THIS send's draft pin")} }`)().prototype.confirmDelivery;
+      const NM5 = require('module'), SBT5 = read('src/server/session-broadcast.js');
+      const compileSB5 = (src) => { const filename = path.join(REPO, 'src/server/session-broadcast.js'); const m = new NM5(filename, null); m.filename = filename; m.paths = NM5._nodeModulePaths(path.dirname(filename)); m._compile(src, filename); return m.exports; };
+      const IDN = `${T0 - 4000}-mnext`;
+      // (`drawn`: the hub's own order when it went — its record first, drawn inside the send, then the word that its wait ended; `late`: that
+      // word on the new socket, before its attach is answered; `missed`: it went while the page had no socket, the word lost; `again`: a second
+      // drop, answered by a restarted hub that never heard of the message; `whole`: the view asks for no resume)
+      const heldScene = ({ src = CIT, cvt = CVT, H = SB, behind = false, early = false, went = false, drawn = false, late = false, missed = false, again = false, whole = false, hub = 'new', slab = [], queue = [], after = null } = {}) => {
+        const hubS = { clients: new Map() }, wire = [], page = { readyState: 1, send: (x) => wire.push(JSON.parse(x)) }; let v = null; H.takenAnswerOf(hubS, undefined, T0 - 600000);
+        const land = () => { for (const f of wire.splice(0)) v._handler(f); }, turn = () => v._handler({ type: 'msg', op: 'edit', sessionId: 'sess-1', id: 'a1', seq: 9 });
+        const sx = waitBox({ src, drop: (b, clock, store) => { b.confirmDelivery = CDT(src); v = reView(b, clock, cvt); HT(cvt).call(v);
+          if (early) turn();   // a frame that was on its way when the send left
+          H.sendHeld(hubS, page, 'sess-1', DW_ID); land();
+          if (behind) { b._sentAwaiting.set(IDN, { text: 'N words', attachments: [] }); b._pendingSend = { text: 'N words', storeBefore: null, msgId: IDN }; store.set('sess-w', 'N words'); H.sendHeld(hubS, page, 'sess-1', IDN); land(); }
+          turn(); if (drawn) v._handler({ type: 'msg', op: 'create', sessionId: 'sess-1', id: 'u1', seq: 10, message: { id: 'u1', role: 'user', webuiMsgId: DW_ID } });
+          if (went) { H.sendHeldEnds(hubS, page, 'sess-1', DW_ID, { ok: true }); land(); }
+          v._stateHandler(false); } });
+        const answer = (kind) => { const frame = v.ws.frames[v.ws.frames.length - 1], from = kind === 'new' ? {} : hubS;   // 'same': the ring held every frame (a resume) · 'rebuilt': the same hub, no resume · 'new': a restarted one
+          const ans = { type: 'attached', sessionId: 'sess-1', attachId: frame.attachId, isStreaming: false, opSeq: 6, ...(kind === 'new' ? { normEpoch: 'e2', messages: slab, queue } : kind === 'rebuilt' ? { normEpoch: 'e1', messages: slab, queue } : { normEpoch: 'e1', slab: 'held', replay: [], queue }), ...H.takenAnswerOf(from, frame.awaiting, T0) };
+          v._lastAttachedAt = Date.now(); for (const h of v.ws.hs.slice()) h(ans); };
+        if (missed) { page.readyState = 3; H.sendHeldEnds(hubS, page, 'sess-1', DW_ID, { ok: true }); }
+        if (whole) v._seqPoisoned = true;
+        v._stateHandler(true);
+        if (late) { page.readyState = 3; hubS.clients.set({ readyState: 1, send: (x) => wire.push(JSON.parse(x)) }, {}); H.sendHeldEnds(hubS, page, 'sess-1', DW_ID, { ok: true }); land(); }
+        answer(hub);
+        const see = () => ({ box: sx.b._textarea.value, tray: tray(sx.b), said: said.map((x) => x[0]), store: sx.store.get('sess-w') || null, waiting: !!sx.b._wordWait });
+        const out = { atDrop: { line: sx.atDrop.line, store: sx.atDrop.store }, ...see() };
+        if (again) { v._stateHandler(false); v._stateHandler(true); answer('new'); out.again = see(); }
+        if (after) { const fresh2 = { readyState: 1, send: (x) => wire.push(JSON.parse(x)) }; hubS.clients.set(page, {}); hubS.clients.set(fresh2, {}); H.sendHeldEnds(hubS, page, 'sess-1', DW_ID, after); for (const f of wire.splice(0)) v._giveRefusedBack(f); out.after = see(); }
+        return out; };
+      const MAYBE = 'Connection lost — your message may not have been sent; the text was restored to the input';
+      const one = heldScene();
+      ok(J(one) === J({ atDrop: { line: true, store: 'W words' }, box: 'W words', tray: 'PW', said: [MAYBE], store: 'W words', waiting: false }),
+        `§9 r15279 (3)(b): THE HUB ENDED while the message's file was landing, the conversation in a turn — until then the draft keeps the words though the turn's records arrive, at the drop the composer says it waits, and at the restarted hub's answer the words AND the picture are back, once: «${MAYBE}» (${J(one)})`);
+      const PROOF = "    if (this._sentAwaiting && this._sentAwaiting.get(pending.msgId)?.waits) return;";
+      const oneRed = heldScene({ src: anchored(CIT, PROOF, '    ', 'any frame proves a held send') });
+      ok(oneRed.atDrop.line === false && oneRed.atDrop.store === null, `RED (any frame proves a send, as for one that is not held): the turn's next record clears the draft — a page reloaded before the drop shows nothing, and the drop says nothing (${J(oneRed.atDrop)})`);
+      const early = heldScene({ early: true }), earlyRed = heldScene({ early: true, src: anchored(CIT, "    if (!this._pendingSend && p.text && !p.action && !loadDraft('chat', this._sessionId)) {", '    if (false) {', 'not pinned again') });
+      ok(J(early) === J(one) && earlyRed.atDrop.store === null, `§9 r15279 (3)(b): a record that was on its way when the message left had cleared the draft — the hub's word pins it again; RED (not pinned again): the draft holds nothing while the hub holds the message (${J({ early: early.atDrop, red: earlyRed.atDrop })})`);
+      const JUDGE_HELD = "      if (epochChanged || this._resetPending || msg.slab !== 'held' || !Array.isArray(msg.replay)) this._giveHeldBack?.(msg);\n";
+      const two = heldScene({ behind: true }), twoRed = heldScene({ behind: true, cvt: anchored(CVT, JUDGE_HELD, '', 'the held sends not judged') });
+      ok(two.box === 'W words\n\nN words' && two.tray === 'PW' && two.said.length === 2 && two.said.every((x) => /may not have been sent/.test(x)), `§9 r15279 (3)(b): …and the message that waited BEHIND it: both back, in the order they were sent, the picture too (${J(two)})`);
+      ok(!/W words/.test(twoRed.box) && twoRed.tray === '-' && twoRed.box === 'N words', `RED (the held sends not judged — a restarted hub's answer drops the doubt): the big message and its picture are nowhere, nothing says so (${J(twoRed)})`);
+      const wentKnown = heldScene({ went: true }), wentDrawn = heldScene({ slab: [{ id: 'u1', role: 'user', webuiMsgId: DW_ID }] }), wentQueued = heldScene({ queue: [{ msgId: DW_ID, text: 'W words' }] });
+      ok([wentKnown, wentDrawn, wentQueued].every((x) => x.box === '' && x.tray === '-' && x.said.length === 0 && x.store === null && !x.waiting),
+        `§9 r15279 (3)(b): a message that WENT is never given back by it — the hub's second word came; or it was lost, and the restarted hub's own history draws the message, or its agent's queue holds it (${J({ wentKnown, wentDrawn, wentQueued })})`);
+      const drawnRed = heldScene({ slab: [{ id: 'u1', role: 'user', webuiMsgId: DW_ID }], src: anchored(CIT, '      if (drawn.has(id)) this.sentLanded(id);\n      else if (queued', '      if (queued', 'the history not read') });
+      ok(drawnRed.box === 'W words', `RED (the history not read): a message that stands in the conversation is back in the box too — one press sends it twice (${J(drawnRed)})`);
+      // THE SAME HUB, ANOTHER SOCKET: the page's link dropped while the file lands — the message goes, or is refused, a moment later
+      const NOT_STORED = { ok: false, code: 'not_stored', error: 'the storage did not take it' };
+      const same = heldScene({ hub: 'same', after: NOT_STORED });
+      ok(same.box === '' && same.said.length === 0 && same.tray === '-' && same.after.box === 'W words' && same.after.tray === 'PW' && same.after.said.length === 1 && /did not take it\. Your message was not sent; it is back in the box\./.test(same.after.said[0]),
+        `§9 r15279 (3)(a): the link dropped while the file lands, the hub alive — the page that comes back is told that the hub has it (nothing back, nothing said); refused at last, it is told so on its NEW socket, by the message's id, with the reason, words and picture back (${J(same)})`);
+      const sameRed = heldScene({ hub: 'same', H: compileSB5(anchored(SBT5, '  noteTaken(session, msgId);\n  const s = session._takenSends;', '  const s = session._takenSends;', 'a held send not in the taken set')) });
+      ok(sameRed.box === 'W words', `RED (a held send not in the taken set): the page is told «not taken» of a message that goes a moment later — one press sends it twice (${J(sameRed)})`);
+      const deafRed = heldScene({ hub: 'same', after: NOT_STORED, H: compileSB5(anchored(SBT5, '  const others = session.clients ? [...session.clients.keys()].filter((c) => c !== ws) : [];', '  const others = [];', "only the send's own socket told")) });
+      ok(deafRed.after.box === '' && deafRed.after.said.length === 0, `RED (only the send's own socket told): the refusal goes to a socket that is gone — the message is lost and nothing says so (${J(deafRed.after)})`);
+      // IT WENT, AND THE LINK DROPS IN THAT MOMENT: the hub draws a message inside its send, so its record comes BEFORE the word that its wait
+      // ended — the record is the proof, whatever comes of the word. RED: the draft stays armed, the drop gives back words that went
+      const PROVEN = '    if (msgId && this._pendingSend && this._pendingSend.msgId === msgId) this.confirmDelivery();\n', NOTHING = { box: '', tray: '-', said: [], store: null, waiting: false };
+      const quiet = (x) => J({ box: x.box, tray: x.tray, said: x.said, store: x.store, waiting: x.waiting }) === J(NOTHING);
+      const drawn1 = [heldScene({ drawn: true, went: true }), heldScene({ drawn: true, went: true, hub: 'same' }), heldScene({ drawn: true, hub: 'same' })];
+      ok(drawn1.every((x) => quiet(x) && x.atDrop.line === false && x.atDrop.store === null), `§9 «big message»: a held message that WENT, then the link drops at once — its own record had proved it: nothing waits, nothing comes back, the draft is empty, whether the word of its end came or was lost (${J(drawn1)})`);
+      const drawn1Red = heldScene({ drawn: true, went: true, src: anchored(CIT, PROVEN, '', 'the record proves nothing of a held send') });
+      ok(drawn1Red.box === 'W words' && drawn1Red.said.length === 1, `RED (the record proves nothing of a held send): the words of a message that stands in the conversation are back in the box — one press sends it twice (${J(drawn1Red)})`);
+      // THE WORD OF ITS END COMES FIRST: the page is back on a new socket, the hub tells that socket that the message went before it answers the
+      // attach. RED: the composer waits on, and an answer that is no resume gives the words back
+      const late1 = [heldScene({ late: true, hub: 'rebuilt' }), heldScene({ late: true, hub: 'same' })];
+      ok(late1.every((x) => quiet(x) && x.atDrop.line === true), `§9 «big message»: the word that it went reaches the page's new socket BEFORE that socket's attach is answered — the composer's wait ends there, nothing comes back (${J(late1)})`);
+      const lateRed = heldScene({ late: true, hub: 'rebuilt', src: anchored(CIT, " this._wordWaitEnds('taken', msgId); return; }", ' return; }', 'the end leaves the wait standing') });
+      ok(lateRed.box === 'W words', `RED (the end leaves the composer's wait standing): the rebuilt view's answer gives back the words of a message that went (${J(lateRed)})`);
+      // TAKEN IS NOT GONE: the same hub answers which of the taken it still HOLDS. Held: the draft keeps the words (a reload shows them), and a
+      // hub that ends after all gives message and picture back. Went while the page was away, the word lost: never given back later
+      const STILL_R = "    if (named) ci.sendsStillHeld?.(msg.taken, msg.waiting);", STILL_B = "    if (!refused) ci.sendsStillHeld?.(msg.taken, msg.waiting);";
+      for (const [hub, line] of [['same', STILL_R], ['rebuilt', STILL_B]]) {
+        const red = anchored(CVT, line, '', `what is held still not read (${hub})`);
+        const kept = heldScene({ hub, again: true }), keptRed = heldScene({ hub, cvt: red });
+        ok(kept.box === '' && kept.said.length === 0 && kept.store === 'W words' && !kept.waiting && kept.again.box === 'W words' && kept.again.tray === 'PW' && J(kept.again.said) === J([MAYBE]), `§9 «big message» (${hub}): back on the hub that still holds the message — nothing back, the draft keeps the words; that hub ends too: words and picture back, once (${J(kept)})`);
+        ok(keptRed.store === null, `RED (${hub}: what is held still not read): the draft is cleared while the message is in the hub's hands alone — a page reloaded now shows nothing of it (${J(keptRed)})`);
+        const gone = heldScene({ hub, missed: true, again: true }), goneRed = heldScene({ hub, missed: true, again: true, cvt: red });
+        ok(quiet(gone) && quiet(gone.again), `§9 «big message» (${hub}): it went while the page had no link and that word was lost — the answer says it is held no more; the next restarted hub gives nothing back (${J(gone)})`);
+        ok(goneRed.again.box === 'W words', `RED (${hub}: what is held still not read): the next restarted hub gives back a message that went — one press sends it twice (${J(goneRed)})`);
+      }
+      // …and a view that asks for NO RESUME (an op it could not draw: it wants its whole picture again) names a held send all the same
+      { const NAMES = "    if (attachFrame.sinceSeq == null && this._chatInput?.holdsSends?.()) this._nameDoubt(attachFrame, attachId);   // B-574d: a held send too\n";
+        const bare = heldScene({ hub: 'rebuilt', whole: true, again: true }), bareRed = heldScene({ hub: 'rebuilt', whole: true, cvt: anchored(CVT, NAMES, '', 'a held send not named') });
+        ok(bare.box === '' && bare.said.length === 0 && bare.store === 'W words' && !bare.waiting && bare.again.box === 'W words' && J(bare.again.said) === J([MAYBE]), `§9 «big message» (round 438): back with no resume asked — the attach names the held send, the hub answers that it holds it: nothing back, the draft keeps the words; that hub ends too: back, once (${J(bare)})`);
+        ok(bareRed.box === 'W words', `RED (a held send not named by such an attach): nobody can say, the words of a message that goes a moment later are back in the box — one press sends it twice (${J(bareRed)})`); }
+      // a refused attach (the conversation is gone from the hub): the view's error road gives the held ones back first — and a press holds nothing
+      { const sx = waitBox({ drop: (b) => { b._sentAwaiting.get(DW_ID).waits = true; b._sentAwaiting.set(IDN, { text: '', attachments: [], action: true, waits: true }); b.setDisconnected(true); } }), v = reView(sx.b, sx.clock); v._giveHeldBack({ type: 'error' }, true);
+        ok(sx.b._textarea.value === 'W words' && tray(sx.b) === 'PW' && said.length === 1 && /    this\._giveHeldBack\?\.\(msg, true\);[^\n]*\n    this\._chatInput\?\.endWordWait\?\.\(\);/.test(CVT),
+          '§9 r15279 (3)(b): an attach refused because the conversation is gone gives the held message back the same way, before the window turns read-only; a held press (Compact now) carries nothing of the person\'s', J({ box: sx.b._textarea.value, said })); }
+    }
     // THE EDIT CANCELLED after a stash: the refused words come back into the box with the person's draft (the edit's own cancel, lifted)
     const cancelLaw = (text) => { const C2 = new Function('saveDraft', 'landDraftPrepend', 'PUTBACK_SEP', 'document', 't', 'showToast', `return class { ${sl(text, '  putBack(text) {', '  setDisconnected(disconnected) {')} ${sl(text, '  _cancelQueueEdit({ silent = false, keepPics = false } = {}) {', '  /** Move a row one place by KEYBOARD')} }`)(() => { }, QPB.landDraftPrepend, QPB.PUTBACK_SEP, DOC, T, () => { });
       const b = fresh(C2, 'the queued text'); b._editingQueueId = 'q-1'; b._editDraftBefore = 'my draft'; b._renderQueue = () => { }; b._textarea.focus = () => { };

@@ -1117,6 +1117,8 @@ export default {
   "Connection lost — waiting to learn whether your last message was sent": "接続が切断されました——前回のメッセージが送信されたかどうかの確認を待っています",
   "Connection lost — your message may not have been sent; it is back in the box, in front of what you typed since": "接続が切断されました——メッセージが送信されていない可能性があります。入力欄に戻し、あとから入力した文字の前に入れました",
   "Connection lost — your message may not have been sent; it is in your draft, not in the queued message you are editing": "接続が切断されました——メッセージが送信されていない可能性があります。下書きに戻しました（編集中の待機メッセージには入れていません）",
+  "Connection lost — your message may not have been sent; its pictures are back in the tray": "接続が切断されました——メッセージが送信されていない可能性があります。その画像は添付トレイに戻りました",   // B-574d «big message» (lane bl-accounts)
+  "Connection lost — your message may not have been sent; its pictures come back to the tray when the edit closes": "接続が切断されました——メッセージが送信されていない可能性があります。その画像は編集を閉じると添付トレイに戻ります",
   "Dock to top": "上部に固定",
   "Double-click to rename": "ダブルクリックで名前変更",
   "Drop to upload to the working directory": "ドロップで作業ディレクトリにアップロード",
@@ -5112,6 +5114,8 @@ export default {
   "Nothing was done.": "何も実行していません。",
   "This conversation takes no messages now. The hub said: «{cause}»": "この会話は今メッセージを受け付けていません。ハブの説明：「{cause}」",
   "The conversation did not take your message ({cause}).": "会話はあなたのメッセージを受け取りませんでした（{cause}）。",
+  "You pressed Stop before this went out.": "これが送られる前に停止が押されました。",   // B-574d «big message» (lane bl-accounts)
+  "This message is too large to send without storing it first, and the storage did not take it.": "このメッセージは大きいため先に保存しないと送れませんが、ストレージが受け付けませんでした。",
   "The conversation refused your message.": "会話はあなたのメッセージを拒否しました。",
   "Its pictures come back to the tray when the edit closes.": "その画像は編集を閉じると添付トレイに戻ります。",
   "Your message was not sent; it is back in the box, in front of what you typed since.": "メッセージは送信していません。入力欄に戻し、あとから入力した文字の前に入れました。",
