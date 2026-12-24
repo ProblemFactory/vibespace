@@ -13401,6 +13401,7 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - 不变量: a time that is only a bound is asked as a bound, and kept as one; taken for the moment itself it does not only refuse, it names somebody else.
 - 不变量: a word that says whose a thing is goes with the time it was written, and whoever writes the thing again without storing it carries both.
 - 不变量: a new refusal that says «not known now» is said of what does not exist too, else it tells a stranger that it does.
+- AND AT THE JOIN with an archived Task Group's name (row B-96a4): a row that leaves the conversation out was said ahead of «not known just now», with the group's name now. It may be the conversation's own login, which is typed whatever a row leaves out. 不变量: a refusal that rests on a row is said only once it is known that the thing is not the caller's own.
 - GATE: test-vault-seed-login-own; the essay: kb-file-structure «Whose».
 
 ## A CONVERSATION THAT OPENED ANOTHER LOST IT (主开发 r16113, lane bl-design, 2026-12-23 — found by reading for the ready-made team)

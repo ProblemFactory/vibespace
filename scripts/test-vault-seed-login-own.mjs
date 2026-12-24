@@ -5,7 +5,7 @@
 // an id belongs to the conversation that was called so WHEN IT WAS STORED, by the Task Groups' list of the changes (src/server/stored-by.js, one ask for all three doors).
 // THE RIG: one real vault engine a scene, its entries sealed at the suite's clock; the real two-step and login stores, the real grants store in memory, the real Task Groups' store
 // behind the list of the changes (conv-1 goes on as conv-2 at T1); no page, no browser, no program. ⑦ calls the real routes' own handlers.
-//   ① a seed · ② a login · ③ the time stays while the value changes · ④ a login's two-step code · ⑤ what a person reads · ⑥ not known just now: told of nothing · ⑦ the routes · ⑧ the wiring
+//   ① a seed · ② a login · ③ the time stays while the value changes · ④ a login's two-step code · ⑤ what a person reads · ⑥ not known just now: told of nothing · ⑦ the routes · ⑧ the wiring · ⑨ beside an archived Task Group that leaves the caller out (row B-96a4)
 //   A RED CONTROL stands beside each rule, by a changed copy of the line it lives on. Without one, for they only say what a rule's other side is: the way a refusal's sentence reads, the
 //   grants' file held, a list that throws or answers short, a job whose conversation runs, what the login route hands over, the wiring. A list that has let its oldest changes go is asked in ③'s table alone (its `lost`; at a door: test-vault-own-after-copy, the same ask). NOT asked here: a row with no time at all.
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (§113)
@@ -44,18 +44,21 @@ function namesOf(...moves) {
 }
 const T3 = LATE + 5000, moved = namesOf(['conv-1', 'conv-2', T1]), twice = namesOf(['conv-1', 'conv-2', T1], ['conv-1', 'conv-3', T3]), learned = namesOf(['conv-1', 'conv-2', T1, T1 + 100]), held = () => null;
 
-/** one vault with both stores over it; `H.names` = the list they ask, `H.clock` = the time */
+/** one vault with both stores over it; `H.names` = the list they ask, `H.clock` = the time, `H.called` = what the Task Groups are called */
 async function hub({ TT = VT, LL = LG } = {}) {
   const dir = path.join(ROOT, 'v' + (++n)); fs.mkdirSync(dir, { recursive: true });
-  const H = { clock: T0, names: moved, dir }, grants = GS.create({ memory: true });
+  const H = { clock: T0, names: moved, dir, called: {} }, grants = GS.create({ memory: true });
   H.v = VE.create({ dataDir: dir, kdf: { N: 1024, r: 8, p: 1 }, log: { log() { }, warn() { } }, idleTimer: false, now: () => H.clock, register: false, bcast() { } });
   await H.v.setup(PW);
-  const on = (Tm, Lm) => { const o = {}; o.totp = Tm.create({ dataDir: dir, vault: H.v, now: () => H.clock, namesNow: (l) => H.names(l) }); o.logins = Lm.create({ vault: H.v, grants: () => grants, totpCode: (name, q) => o.totp.codeForLogin(name, q), now: () => H.clock, namesNow: (l) => H.names(l) }); return o; };
+  const on = (Tm, Lm) => { const o = {}; o.totp = Tm.create({ dataDir: dir, vault: H.v, now: () => H.clock, namesNow: (l) => H.names(l) }); o.logins = Lm.create({ vault: H.v, grants: () => grants, totpCode: (name, q) => o.totp.codeForLogin(name, q), now: () => H.clock, groupNameOf: (id) => H.called[id] || null, namesNow: (l) => H.names(l) }); return o; };
   Object.assign(H, on(TT, LL), { on, grants });
   H.at = (t) => { H.clock = t; return H; };
   H.box = (name) => H.v.secretNames().find((s) => s.name === name) || null;
   return H;
 }
+/** a login's permission row that this release cannot read, as the real store hands it on from its file («judged as it is»: the model refuses it by name): from now on those of `users` on that site, none = no more */
+const BAD = path.join(ROOT, 'bad-rows'); fs.mkdirSync(BAD, { recursive: true }); fs.writeFileSync(path.join(BAD, 'grants.json'), JSON.stringify({ v: 1, rows: ['ann', 'ben', 'mia'].flatMap((u) => [SITE, SSO].map((o) => ({ door: 'browser-login', resource: `${o}#${u}`, to: 'everyone' }))) }));
+const BADROWS = GS.create({ dataDir: BAD }), unreadRow = (H, origin = '', ...users) => { const own = H.ownRowsFor || (H.ownRowsFor = H.grants.rowsFor), of = users.map((u) => `${origin}#${u}`); H.grants.rowsFor = (door, r) => (of.includes(r) ? BADROWS.rowsFor(door, r) : own(door, r)); };
 /** a caller as the doors hand it (src/server/mounts-plugins-wiring.js sessionCallerOf); `conv: null` = a fork that waits, which shows its source's id */
 const who = (id, more = {}) => ({ conversationId: id, groups: [], live: true, run: 'r'.repeat(24), scope: `sess-${id}`, conv: id, ...more });
 const codeOf = (H, id, name = 's1', S = H) => { H.clock += 61e3; const r = S.totp.use(typeof id === 'string' ? who(id) : id, name); return r.ok ? 'code' : r.code; };
@@ -124,7 +127,7 @@ console.log('② A LOGIN');
     const br = said(bare('conv-2', K.on(VT, copyOf(LF, 'whose = stored.reader(allEntries, callerIs);', "whose = () => '';", 'two-present-id'))));
     ok(b === `login_ambiguous / ${PW1} / ${NG}` && /2 logins match .*\(alice, amy\)/.test(a.error) && br === PW2, 'two of one site, stored before and after its id changed: both are its own, so the site alone picks neither and both are named; its original has the one of before alone (RED, the present id alone: the later one is typed)', { b, error: a.error, br }); K.v.close(); }
   // …and where it may use none of them, the refusal told is the one that can be helped, whichever login comes first
-  { const K = await hub(); login(K, 'conv-7', 'abel'); login(K, 'conv-1', 'alice'); K.at(LATE); K.names = learned; const bare = (S = K) => said(fill(K, 'conv-2', 'shop.example.test/password', {}, S)), g2 = bare(), r2 = bare(K.on(VT, overBL('return denied.map(([m, c]) =>', 'return denied.slice(0, 1).map(([m, c]) =>', 'first-refusal')));
+  { const K = await hub(); login(K, 'conv-7', 'abel'); login(K, 'conv-1', 'alice'); K.at(LATE); K.names = learned; const bare = (S = K) => said(fill(K, 'conv-2', 'shop.example.test/password', {}, S)), g2 = bare(), r2 = bare(K.on(VT, overBL("of('groups_unreadable') || of('unknown_shape') || denied.find((d) => d.said) || denied[0]", 'denied[0]', 'first-refusal')));
     ok(g2 === 'owner_not_shown' && r2 === NG, 'another conversation\'s login and one not shown to be its own, on one site: told that it is not shown, which the person can help (RED, the first one\'s refusal: «not granted»)', { g2, r2 }); K.v.close(); }
   H.names = held; const u0 = uses(); const hl = said(fill(H, 'conv-2', ALICE)); ok(u2 === u1 + 1 && hl === 'owner_unread' && uses() === u0, 'one not shown leaves its line among the uses, as any refusal does; one not known just now leaves none', { u1, u2, u0, hl, after: uses() });
   H.v.close();
@@ -259,17 +262,20 @@ console.log('⑤ WHAT A PERSON READS');
 
 console.log('⑥ NOT KNOWN JUST NOW');
 {
-  const H = await hub(); login(H, 'conv-1', 'alice'); H.logins.addOwn({ origin: SITE, username: 'carol', password: PW2 }, { who: 'owner' }); seed(H, 's1', 'conv-1'); H.v.secretPut('totp:pers', JSON.stringify(T.valueOf({ seed: SEED }, { now: H.clock, source: 'manual' }).value), { kind: 'manual' });
+  const H = await hub(); for (const u of ['alice', 'kai', 'lea', 'mia']) login(H, 'conv-1', u); H.logins.addOwn({ origin: SITE, username: 'carol', password: PW2 }, { who: 'owner' }); seed(H, 's1', 'conv-1'); H.v.secretPut('totp:pers', JSON.stringify(T.valueOf({ seed: SEED }, { now: H.clock, source: 'manual' }).value), { kind: 'manual' });
   H.at(LATE); H.names = held; const NAMES = ['alice', 'carol', 'nobody'], ask = (S = H) => NAMES.map((u) => { const r = fill(H, 'conv-2', `shop.example.test#${u}/password`, {}, S); return `${r.code}: ${r.error}`; }), code = (S = H) => ['s1', 'pers', 'none'].map((x) => codeOf(H, 'conv-2', x, S)).join();
   const g = ask(), c = code(), bare = fill(H, 'conv-2', 'shop.example.test/password'), away = fill(H, 'conv-2', 'other.example.test/password', { tabOrigin: 'https://other.example.test' });
   ok(new Set(g).size === 1 && g[0].startsWith('owner_unread: whether a saved login') && /run the same command again then/.test(g[0]) && c === 'owner_unread,owner_unread,owner_unread' && bare.code === 'owner_unread' && away.code === 'owner_unread', 'the list of the changes held: one of its own, one of the person\'s and one that is not there are answered alike, so nothing tells which stands', { g, c, bare: bare.code, away: away.code });
   const fk = said(fill(H, WAITS, ALICE)), fr = said(fill(H, WAITS, ALICE, {}, H.on(VT, copyOf(LF, 'convs: conv && ((facts && facts.conversationKeys) || []).map(String).includes(str(conv)) ? [str(conv)] : [] }', 'convs: conv ? [str(conv)] : [] }', 'login-fork-asks'))));
   ok(fk === 'login_not_granted' && fr === 'owner_unread', 'a fork that waits has no id of its own to ask by: it is told «not granted», now too (RED: it is asked about as if it had one)', { fk, fr });
-  // a refusal with a cause of its own says that one: the same store that holds the list knows no group just now, and the owner may have left the conversation out by name
-  H.logins.addOwn({ origin: SITE, username: 'gus', password: PW2 }, { who: 'owner' }); H.logins.addOwn({ origin: SITE, username: 'ivy', password: PW2 }, { who: 'owner' }); H.logins.grant(`web-login:${SITE}#gus`, 'this-account', 'group:T-1'); H.logins.grant(`web-login:${SITE}#ivy`, 'this-account', 'everyone', { except: ['session:conv-2'] });
-  const inHeld = (user, S = H) => { const q = asks('conv-2'), r = S.logins.resolveFill({ tabOrigin: SITE, spec: `shop.example.test${user}/password`, ...q, facts: { ...q.facts, groupsUnreadable: 'held' } }); return r.code === 'login_not_granted' ? r.grant : r.code; }, WHO = ['#gus', '#ivy', '#nobody'];
-  const cz = WHO.map((u) => inHeld(u)), czr = WHO.map((u) => inHeld(u, H.on(VT, overBL("(['excepted', 'groups_unreadable', 'unknown_shape'].includes(code) ? null : ownerRefusal(", '(false ? null : ownerRefusal(', 'cause-hidden'))));
-  ok(cz.join() === 'groups_unreadable,excepted,owner_unread' && czr.join() === 'owner_unread,owner_unread,owner_unread', 'a login a Task Group may open, and one the owner left this conversation out of: refused by that cause, which waiting or asking again answers; the rest as not known just now (RED: all three are told to ask again)', { cz, czr });
+  // a login a Task Group may open, one the owner left this conversation out of, one whose permission row cannot be read, one nothing is said of. Until it is known whose they are, that is said of all four; once it is known that each only may be its own, the
+  // cause that waiting or asking again answers is said where there is one
+  const GR = (user, ...more) => { const w = H.logins.grant(`web-login:${SITE}#${user}`, 'this-account', ...more); if (!w.ok) throw new Error(`NOT FORMED: the grant of ${user} is refused: ${w.code}`); }; GR('kai', 'group:T-1'); GR('lea', 'everyone', { except: ['session:conv-2'] }); unreadRow(H, SITE, 'mia');
+  const WHO = ['#kai', '#lea', '#mia', '#alice'], causes = (names, S = H) => { H.names = names; const o = WHO.map((user) => { const q = asks('conv-2'), r = S.logins.resolveFill({ tabOrigin: SITE, spec: `shop.example.test${user}/password`, ...q, facts: { ...q.facts, groupsUnreadable: 'held' } }); return r.code === 'login_not_granted' ? r.grant : r.code; }).join(); H.names = held; return o; };
+  const LIST = "w !== 'unread' && ['excepted', 'groups_unreadable', 'unknown_shape'].includes(code) ? null", cz = [causes(held), causes(learned)], CZ = ['groups_unreadable', 'excepted', 'unknown_shape', 'owner_not_shown'], czr = causes(held, H.on(VT, overBL(LIST, LIST.slice("w !== 'unread' && ".length), 'cause-before-unread'))), czh = CZ.slice(0, 3).map((c) => causes(learned, H.on(VT, overBL(LIST, LIST.replace(`'${c}'`, "''"), `cause-hidden-${c}`))));
+  ok(cz.join(' / ') === `owner_unread,owner_unread,owner_unread,owner_unread / ${CZ}`, 'a login a Task Group may open, one the owner left this conversation out of, one whose permission row cannot be read: not known just now, as every other; and, known to be not shown, refused by that cause', cz);
+  ok(czr === 'groups_unreadable,excepted,unknown_shape,owner_unread', 'RED, the cause said before it is known whose they are: it is told that it is left out of what may be its own', czr);
+  ok(czh.every((x, i) => x === CZ.map((c, k) => (k === i ? 'owner_not_shown' : c)).join()), 'RED, each of the three causes alone never said: it asks for a grant that changes nothing', czh);
   const tells = [(L) => ask(H.on(VT, L)), (TT) => code(H.on(TT, LG))], F = ["return told.get(row && row.owner ? keyOf(row) : '') || '';", "return (row && row.owner && told.get(keyOf(row))) || '';"], red = [new Set(tells[0](over(LF, F[0], F[1], 'login-tells'))).size, tells[1](over(TF, F[0], F[1], 'seed-tells'))];
   ok(red[0] === 2 && red[1] === 'owner_unread,not_granted,not_granted', 'RED, only a thing that stands is said to be not known: which names stand is told', red);
   const own = [codeOf(H, 'conv-1'), said(fill(H, 'conv-1', ALICE))], gr = H.logins.grant(`web-login:${SITE}#carol`, 'this-account', 'session:conv-2'), by = said(fill(H, 'conv-2', 'shop.example.test#carol/password'));
@@ -320,9 +326,49 @@ console.log('⑦ THE ROUTES');
 console.log('⑧ THE WIRING, AND ONE ASK');
 {
   const W = read('src/server/mounts-plugins-wiring.js'), made = (file) => { const i = W.indexOf(`require('./${file}').create(`); return i < 0 ? '' : W.slice(i, W.indexOf('\n', W.indexOf('log: (m)', i))); }, HANDS = 'namesNow: (list) => openedNamesNow.owners(list)';
-  ok(made('vault-totp.js').includes(HANDS) && made('browser-logins.js').includes(HANDS) && W.split(HANDS).length === 4, 'the hub hands both stores the list it hands the run of a command', [made('vault-totp.js').length, made('browser-logins.js').length]);
+  ok(made('vault-totp.js').includes(HANDS) && made('browser-logins.js').includes(HANDS) && made('browser-logins.js').includes('groupNameOf: (id) =>') && W.split(HANDS).length === 4, 'the hub hands both stores the list it hands the run of a command, and the logins what a Task Group is called beside it', [made('vault-totp.js').length, made('browser-logins.js').length]);
   const own = ['src/server/vault-run-door.js', TF, LF].map((f) => [read(f).includes("require('./stored-by.js')"), /(?<![.\w])namesNow\(/.test(read(f))]);
   ok(JSON.stringify(own) === '[[true,false],[true,false],[true,false]]', 'the three doors ask that list in one file, and none of them by itself', own);
+}
+console.log('⑨ BESIDE AN ARCHIVED TASK GROUP THAT LEAVES THE CALLER OUT (row B-96a4)');
+{
+  // three places of a fill's verdict refuse, and each says two things in this order: that it is not known just now whose a login is; else the refusal, with the name of the archived group that leaves the conversation out
+  const { markOut, markReading } = R('src/grant-model.js'), H = await hub(), BARE = 'https://bare.example.test'; H.called = { 'T-night': 'Night crew', 'T-day': 'Day crew', 'T-far': 'Far crew' };
+  const row = (resource, ...left) => { const was = H.grants.rowsFor('browser-login', resource)[0], w = H.grants.set('browser-login', resource, { to: [{ kind: 'everyone' }], except: left.map((id) => (id.startsWith('T-') ? { kind: 'group', id } : { kind: 'conversation', key: id })), removeExcept: was ? was.except : [] }); if (!w.ok) throw new Error(`NOT FORMED: the row of ${resource} is refused: ${w.code}`); };
+  for (const [u, origin] of [['ann', SITE], ['ben', SITE], ['ann', SSO]]) H.logins.addOwn({ origin, username: u, password: PW2 }, { who: 'owner' });
+  login(H, 'conv-1', 'zoe', { origin: SSO }); H.at(LATE); row(`${SITE}#ann`, 'T-night'); row(`${SITE}#ben`, 'T-day'); row(`${BARE}#*`, 'T-night'); row(`${SSO}#ann`, 'T-night');
+  const of = (...groupIds) => { const q = asks('conv-2'); return { ...q, facts: { ...q.facts, groupIds } }; }, ME = of(markOut('T-night'), markOut('T-day'));
+  /** a fill → what it is told: the value, or the code (of a refusal, its grant's) and the Task Group its words name */
+  const tell = (origin, user = '', S = H, me = ME) => { const r = S.logins.resolveFill({ tabOrigin: origin, spec: `${origin}${user}/password`, ...me }); return r.ok ? r.value : [r.code === 'login_not_granted' ? r.grant : r.code, (/ archived Task Group "([^"]+)"/.exec(r.error) || [])[1] || 'no group'].join(' '); };
+  const PLACES = [[SITE, '#ann'], [BARE], [SITE]], three = (S = H) => PLACES.map(([o, u]) => tell(o, u, S)), both = (S = H) => { const o = [three(S)]; H.names = held; o.push(three(S)); H.names = moved; return o; }, LEFT = 'excepted Night crew', UNREAD = 'owner_unread no group';
+  const g = both();
+  ok(g[0].every((x) => x === LEFT) && g[1].every((x) => x === UNREAD), 'a login by its name, a site nothing stands on, a site with two logins: refused with the name of the archived group; and, not known just now whose they are, that alone, with no word of being left out', g);
+  const NAMES = [["spec.user, cause, GM.archivedWords(gm, nameOf))", 'spec.user, cause)'], ["'', cause, GM.archivedWords(gmSite, nameOf))", "'', cause)"], ["'', cause, GM.archivedWords(deny, nameOf))", "'', cause)"]], FIRST = [['return notShown(exact, spec.user, gm.code) || no(', 'return no('], ["return notShown(null, '', gmSite.code) || no(", 'return no('], ['return said || no(', 'return no(']];
+  const only = (i, w, x) => PLACES.map((_, k) => (k === i ? x : w)).join(), rn = NAMES.map(([a, b], i) => both(H.on(VT, overBL(a, b, `join-unnamed-${i}`)))), rf = FIRST.map(([a, b], i) => both(H.on(VT, overBL(a, b, `join-unasked-${i}`))));
+  ok(rn.every(([known], i) => known.join() === only(i, LEFT, 'excepted no group')), 'RED, at each of the three alone: the group is not named', rn);
+  ok(rf.every(([, unread], i) => unread.join() === only(i, UNREAD, LEFT)), 'RED, at each of the three alone: it is told that it is left out while nobody knows whose the login is', rf);
+  const hand = [both(H.on(VT, copyOf(LF, '      nameOf: groupNameOf,\n', '', 'join-name-unhanded'))), both(H.on(VT, copyOf(LF, '      whose,\n', '', 'join-whose-unhanded')))];
+  ok(hand[0][0].every((x) => x === 'excepted T-night') && hand[1][1].every((x) => x === LEFT), 'RED, twice: the verdict is not handed what the groups are called (their ids are said), or whose a login is', hand);
+  // one of its own that the row leaves it out of by that group: why the order is this one
+  row(`${SSO}#zoe`, 'T-night'); const own = [moved, held, learned].map((names) => { H.names = names; return tell(SSO, '#zoe'); }); H.names = moved;
+  ok(own.join() === `${PW1},${UNREAD},${LEFT}`, 'a login of its own is typed though a row leaves it out: so while that is not known, «left out» is not said; known to be not shown, it is', own);
+  const lists = (S = H) => [moved, held, learned].map((names) => { H.names = names; return S.logins.mayUseFor(ME.facts).filter((x) => x.detail.origin === SSO).map((x) => `${x.detail.user} ${x.ok ? x.via : x.code}`).sort().join('+'); }).join(), ls = [lists(), lists(H.on(VT, copyOf(LF, "v.code === 'excepted' && e.owner && whose(e) === 'unread'", 'false', 'list-left-out')))]; H.names = moved;
+  ok(ls[0] === 'ann excepted+zoe own,ann excepted,ann excepted+zoe excepted' && ls[1] === 'ann excepted+zoe own,ann excepted+zoe excepted,ann excepted+zoe excepted', '…and «What it may use» says the same: its own; not known just now, no word of being left out of it; not shown, left out. The person\'s login beside it, left out all along (RED: it is said while nobody knows)', ls);
+  // two that refuse: the first one's verdict is the answer, whole. The group it names is the one whose lifting opens a login
+  const LAST = H.on(VT, overBL('GM.archivedWords(deny, nameOf)', 'GM.archivedWords(denied[denied.length - 1].gm, nameOf)', 'join-other-group')), two = (S = H) => tell(SITE, '', S), t = [two(), two(LAST)]; row(`${SITE}#ann`, 'conv-2'); t.push(two(), two(LAST)); row(`${SITE}#ann`); t.push(two());
+  ok(t.join() === `${LEFT},excepted Day crew,excepted no group,excepted Day crew,${PW2}`, 'two logins, each left out: the first one\'s own reason, a group by its name or none where the conversation is left out by itself; and with that taken back the first is typed (RED, the first one\'s refusal with the last one\'s group: a reason and a group that do not belong together, and a group named to one who is left out by itself)', t);
+  // one refuses, one could not be read: that is said first, whichever comes first
+  const FAR = of(markOut('T-night'), markReading('T-far')), GU = 'groups_unreadable no group', NOGROUPS = ["of('groups_unreadable') || ", '', 'join-refusal-first'], mix = (a, b, S = H) => { row(`${SITE}#ann`, a); row(`${SITE}#ben`, b); return tell(SITE, '', S, FAR); };
+  const m = [mix('T-night', 'T-far'), mix('T-far', 'T-night'), mix('T-night', 'T-far', H.on(VT, overBL(...NOGROUPS)))]; H.names = held; m.push(tell(SITE, '', H, FAR)); H.names = moved;
+  ok(m.join() === `${GU},${GU},${LEFT},${UNREAD}`, 'one left out through an archived group, one whose group is still being read: not known yet, in either order (RED, the first refusal alone: it is told that it is left out, while the other may open)', m);
+  // …nor could one's permission row be read: the same, in either order, behind a group still being read
+  const NOSHAPE = ["of('unknown_shape') || ", '', 'join-row-behind'], SWAP = ["of('groups_unreadable') || of('unknown_shape')", "of('unknown_shape') || of('groups_unreadable')", 'join-row-first'], US = 'unknown_shape no group', bad = (u, other, S = H) => { row(`${SITE}#${u === 'ann' ? 'ben' : 'ann'}`, other); unreadRow(H, SITE, u); try { return tell(SITE, '', S, FAR); } finally { unreadRow(H); } };
+  const b = [bad('ben', 'T-night'), bad('ann', 'T-night'), bad('ben', 'T-night', H.on(VT, overBL(...NOSHAPE))), bad('ann', 'T-far'), bad('ann', 'T-far', H.on(VT, overBL(...SWAP)))]; H.names = held; b.push(bad('ben', 'T-night')); H.names = moved;
+  ok(b.join() === `${US},${US},${LEFT},${GU},${US},${UNREAD}`, 'one left out through an archived group, one whose permission row cannot be read: that is said, in either order (RED, the first refusal alone: it is told that it is left out, while the other may open), and a group still being read before it (RED: behind it)', b);
+  // …and one that only may be its own beside one that refuses; a group still being read, and a row nobody could read, come before it
+  if (!H.grants.remove('browser-login', `${SSO}#zoe`).ok) throw new Error('NOT FORMED: the row of zoe is taken off'); const NOSAID = ['denied.find((d) => d.said) || ', '', 'join-unshown-behind'], ss = () => tell(SSO), s1 = [ss()]; H.names = learned; s1.push(ss(), tell(SSO, '', H.on(VT, overBL(...NOSAID)))); row(`${SSO}#ann`, 'T-far'); s1.push(tell(SSO, '', H, FAR)); unreadRow(H, SSO, 'ann'); s1.push(ss(), tell(SSO, '', H.on(VT, overBL("of('unknown_shape') || denied.find((d) => d.said)", "denied.find((d) => d.said) || of('unknown_shape')", 'join-row-behind-unshown')))); unreadRow(H); H.names = moved;
+  ok(s1.join() === `${PW1},owner_not_shown no group,${LEFT},${GU},${US},owner_not_shown no group`, 'a login it stored under an id it had, beside one it is left out of: typed; where that is not shown, that is said, with the way on (RED, the first refusal alone: it is told of the other); behind a group still being read, and behind a row nobody could read (RED: ahead of it)', s1);
+  H.v.close();
 }
 for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 15 })) ok(c.pass, c.name, c.detail);
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass})`);

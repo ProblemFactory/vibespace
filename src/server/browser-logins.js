@@ -46,7 +46,7 @@ const REMINDERS_MAX = 2048;
 const named = (code, error, extra = {}) => ({ ok: false, code, error, ...extra });
 const str = (v) => (v === undefined || v === null ? '' : String(v));
 
-function create({ vault, dataDir = null, grants = null, totpCode = null, forYou = null, now = () => Date.now(), randomBytes = crypto.randomBytes, log = () => {}, cardMs = CARD_MS, groupNameOf = null } = {}) {   // row B-96a4: groupNameOf = tasks.lineageNameOf (an archived group that leaves the caller out is named)
+function create({ vault, dataDir = null, grants = null, totpCode = null, forYou = null, now = () => Date.now(), randomBytes = crypto.randomBytes, log = () => {}, cardMs = CARD_MS, groupNameOf = null, namesNow = null } = {}) {   // row B-96a4: groupNameOf = tasks.lineageNameOf (an archived group that leaves the caller out is named)
   if (!vault) throw new TypeError('browser-logins: a vault is required');
   const stored = SB.create({ namesNow });
   const store = () => { const g = typeof grants === 'function' ? grants() : grants; return g || require('./grants-store.js').store(); };
@@ -1268,6 +1268,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
       if (e.owner && whose(e) === 'own') { out.push({ ...base, ok: true, via: 'own' }); continue; }
       const v = GM.admits(BL.grantResources(e.origin, e.user).flatMap((r) => rowsOf(r) || []), facts);
       if (v.ok) out.push({ ...base, ok: true, via: v.via, ...(v.via === 'group' && v.entry ? { groupId: String(v.entry.id) } : {}) });
+      else if (v.code === 'excepted' && e.owner && whose(e) === 'unread') continue;   // it may be its own, which no row keeps it from: not known just now is not «left out», here as at the fill
       else if (v.code === 'excepted') out.push({ ...base, ok: false, code: 'excepted', ...(v.entry ? { except: GM.bareOf(v.entry) } : {}) });
       else if (v.code === 'groups_unreadable' || v.code === 'unknown_shape') out.push({ ...base, ok: false, code: v.code });
     }

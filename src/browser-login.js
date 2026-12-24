@@ -761,7 +761,7 @@ function ownerRefusal(w, origin, user = '', code = '') {
 }
 
 /** Pure security verdict for `fill --vault` (gate order M1: vault lock -> entry & grant -> browser origin -> frame/element). */
-function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows = [], facts = {}, owners = null, vaultState = 'unlocked', skipOrigin = false, nameOf = null } = {}) {
+function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows = [], facts = {}, owners = null, vaultState = 'unlocked', skipOrigin = false, whose = null, nameOf = null } = {}) {
   const cause = facts && typeof facts.groupsUnreadable === 'string' && facts.groupsUnreadable ? facts.groupsUnreadable : null;   // r12505 M1: a job's cause, said by grantWords
   if (!spec || !spec.ok) return spec || no('bad_request', 'invalid --vault specification');
   if (vaultState !== 'unlocked') return no('vault_locked', LOCKED);
@@ -770,8 +770,9 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
   // whose a login is (row B-f2ad): by an id the caller has, or by `whose(row | null: none stands)`, what the hub knows of one it had before
   const whoseIs = (e) => (e && e.owner && ownSet.has(e.owner) ? 'own' : typeof whose === 'function' ? whose(e || null) : '');
   const isOwn = (e) => whoseIs(e) === 'own';
-  /** …the refusal of one it may not use, where nothing but that is the cause: a login the owner left it out of, a Task Group list or a permission row nobody could read say so themselves */
-  const notShown = (e, user, code) => (['excepted', 'groups_unreadable', 'unknown_shape'].includes(code) ? null : ownerRefusal(whoseIs(e), spec.origin, user));
+  /** …the refusal of one it may not use, said before the grant's own. Whose it is cannot be asked just now: that, whatever the rows say, for a caller's own needs no row and no exception keeps it from one («left out» may
+   *  be untrue). Known, and it only may be its own: a login the owner left it out of, a Task Group list or a permission row nobody could read say so themselves (the join of rows B-f2ad and B-96a4) */
+  const notShown = (e, user, code) => { const w = whoseIs(e); return w !== 'unread' && ['excepted', 'groups_unreadable', 'unknown_shape'].includes(code) ? null : ownerRefusal(w, spec.origin, user); };
   // a chosen login asks ITS four rows (the grant follows the login — one login, several sites); no login yet: the site's own three
   const checkGrantFor = (targetU, login = null) => {
     const resources = login ? loginResources(login, spec.origin) : grantResources(spec.origin, targetU);
@@ -808,7 +809,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
       const exact = onSite.find((e) => holdsPair(e, spec.origin, spec.user)) || null;
       const gm = exact && isOwn(exact) ? { ok: true } : checkGrantFor(spec.user, exact);
       if (!gm.ok) {
-        return no('login_not_granted', grantWords(gm.code || 'no_grant', spec.origin, false, spec.user, cause, GM.archivedWords(gm, nameOf)), {
+        return notShown(exact, spec.user, gm.code) || no('login_not_granted', grantWords(gm.code || 'no_grant', spec.origin, false, spec.user, cause, GM.archivedWords(gm, nameOf)), {
           grant: gm.code || 'no_grant',
           origin: spec.origin,
         });
@@ -825,7 +826,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
       if (!onSite.length) {
         const gmSite = checkGrantFor('');
         if (!gmSite.ok) {
-          return no('login_not_granted', grantWords(gmSite.code || 'no_grant', spec.origin, false, '', cause, GM.archivedWords(gmSite, nameOf)), {
+          return notShown(null, '', gmSite.code) || no('login_not_granted', grantWords(gmSite.code || 'no_grant', spec.origin, false, '', cause, GM.archivedWords(gmSite, nameOf)), {
             grant: gmSite.code || 'no_grant',
             origin: spec.origin,
           });
@@ -844,11 +845,13 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
         }
         const gm = checkGrantFor(userOnSite(m, spec.origin), m);
         if (gm.ok) admitted.push(m);
-        else denied.push([m, gm.code]);
+        else denied.push({ gm, said: notShown(m, '', gm.code) });
       }
       if (!admitted.length) {
-        const denyCode = (firstDeny && firstDeny.code) || 'no_grant';
-        return no('login_not_granted', grantWords(denyCode, spec.origin, false, '', cause, GM.archivedWords(firstDeny, nameOf)), {
+        // several logins, one answer: what could not be read of ANY of them first, a Task Group list before a permission row (the model's own order), for it may open that one; then one that may be
+        // its own; else the first refusal. The code, the words and the archived Task Group they name are all of that ONE verdict: never one login's reason with another's group
+        const of = (c) => denied.find((d) => d.gm.code === c), { gm: deny, said } = of('groups_unreadable') || of('unknown_shape') || denied.find((d) => d.said) || denied[0], denyCode = deny.code || 'no_grant';
+        return said || no('login_not_granted', grantWords(denyCode, spec.origin, false, '', cause, GM.archivedWords(deny, nameOf)), {
           grant: denyCode,
           origin: spec.origin,
         });
