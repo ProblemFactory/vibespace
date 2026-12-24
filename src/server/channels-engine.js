@@ -3473,8 +3473,9 @@ function create(deps = {}) {
     // first. Written as they came, its pages stood in the log the wrong way round, and a reader of the log's end took the oldest missed messages for the
     // newest. They are held (a walk ends with the page that reaches 200 messages) and handed on as one answer, in the order they were said. Where the entry ends meanwhile, or
     // the hub, nothing of the walk is written and the place stands: the next pass asks again. Where the service refuses a later page (`refusal`) or the
-    // minute's budget is spent, what is in hand is written, in its order; the next pass files the older ones behind it
-    let refusal = null;
+    // minute's budget is spent, what is in hand is written, in its order; the next pass files the older ones behind it. While pages are in hand (`held`) a
+    // reaction whose message is not found is refused as one on a message being saved: the service sends it again
+    let refusal = null, held = null;
     const answer = async (opts) => {
       const r = await vendor(rec, e, () => e.adapter.history(convId, opts));
       if (!r.newestFirst) return r;
@@ -3482,6 +3483,7 @@ function create(deps = {}) {
       const on = { ...opts, anchor: r.anchor || opts.anchor };   // the walk goes on by the place its first page answered
       while (!(last.reachedAnchor && last.complete) && last.records.length && !outlived(rec, e) && pages + 1 < MAX_PAGES && affordable(rec, e)) {
         pages++;
+        if (!held) landing.add(held = { adapterId: rec.id, convId });
         try { last = await vendor(rec, e, () => e.adapter.history(convId, on)); } catch (err) { refusal = err; break; }
         records = [...last.records, ...records];
       }
@@ -3517,6 +3519,7 @@ function create(deps = {}) {
       if (++pages >= MAX_PAGES || !r.records.length) { complete = false; break; }
       if (!affordable(rec, e)) { complete = false; break; }
     } } catch (err) { if (stored) countOwed(rec, convId); if (!freshRecs.length || removedUnder(rec)) throw err; cut = { err }; complete = false; }   // the count too: a page told as not written may stand in part
+    finally { if (held) landing.delete(held); }
     // The adapter's HINTS: conversations the vendor says changed become due
     // now; one we have never discovered asks for a discovery soon.
     // B-f37d C3: a hinted conversation over the account's archive is promoted and made due AFTER this pass (no await added here)
@@ -6404,8 +6407,8 @@ function create(deps = {}) {
       }
     }
   }
-  // B-54e3 (主开发 r16411): the pushed messages that do not stand in their log yet, from the event's arrival (a conversation nobody knew has its row born first, and only then
-  // is the message handed to the log) to its append's end; with the store's own appends (`appending`) = a message that may be found in a moment
+  // B-54e3 (主开发 r16411): the messages in hand that do not stand in their log yet: a pushed one from the event's arrival (a conversation nobody knew has its row born first, and
+  // only then is the message handed to the log) to its append's end, a held walk's (`ingest`, B-9692) from its first page to there; with the store's own appends (`appending`) = a message that may be found in a moment
   const landing = new Set();
   const beingSaved = (adapterId, convId = null) => store.appending(adapterId, convId) || [...landing].some((x) => x.adapterId === adapterId && (convId === null || x.convId === convId));
   async function pushed(rec, e, ev) {
@@ -6990,8 +6993,8 @@ function create(deps = {}) {
   async function pageBefore(adapterId, convId, opts) {
     // B-9692: where the service lists a thread's replies by themselves, a walk of a thread files its old ones at the log's end, before this page's own
     // messages: none of them counts toward the page's limit (readTailAsync's `apart`), be it the newest page, that page asked again, or one above it.
-    // The newest page, and that page asked again (the instant after its newest, no id), read on for the newest message too (`reach`): a catch-up files its
-    // newest page first, so a full page in hand does not say that the newest message is among them
+    // The newest page, and that page asked again (the instant after its newest, no id), read on for the newest message too (`reach`): a catch-up may lie
+    // newest page first (one of an earlier version, or a cut one), so a full page in hand does not say that the newest message is among them
     const rec = accountOf(adapterId), upTo = opts.before === null || opts.before === undefined ? Infinity : opts.beforeId ? -Infinity : Number(opts.before) - 1;
     if (rec && threadsRow(registry.capsOf(rec.kind)).listing === 'separate') opts = { ...opts, apart: true, reach: Math.min(newestKnown(adapterId, convId), upTo) };
     // the chain's follow (主开发 r6836 (1)(2)): read from the file that stands (at most twice — a clear or a fold renamed in under the

@@ -243,20 +243,25 @@ console.log('③ the count itself');
     await st.index.update(() => { st.index.entry(A, ROOM).lastAt = newest; });   // what a catch-up leaves on its row
     const out = { walked: await walk(w), shows: await page(w), again: await page(w, { before: newest + 1 }), ...await scrollUp(w, inTime(talk(ROOM), FIRST, missed, thread(60))) }; await w.end(); return out;
   };
-  // …AND ONE THAT THE SERVICE BRINGS NOW, newest page first: how it stands in the log. `cut` = its second page is refused, or the account is switched off there; then the next pass
-  const caughtUp = async (E, tag, cut = null) => {
-    const missed = says('missed', 13, 150); let asks = 0, left = null, w = null;
+  // …AND ONE THAT THE SERVICE BRINGS NOW, newest page first: how it stands in the log. `cut` = its second page is refused, the account is switched off there, or the first page
+  // spent the minute; then the next pass. `reacts` = somebody reacts to a message of the first page while the second is asked for, and the event comes again after the walk
+  const caughtUp = async (E, tag, cut = null, { reacts = false } = {}) => {
+    const missed = says('missed', 13, 150), heard = []; let asks = 0, left = null, w = null, meter = null;
+    const react = () => w.onEvent({ kind: 'side', eventId: 'rx-walk', side: { k: 'rx', msg: `${ROOM}-missed140`, at: NOW - 1000, form: 'delta', op: 'add', key: 'THUMBSUP', actor: { id: 'u-z', name: '' }, src: 'event' } }).then((r) => (r.persisted ? 'kept' : r.why || 'not kept'), (e) => e.code);
     const history = async (_conv, { anchor, limit }) => {
       if (anchor !== 'top') left = missed.slice();   // a new walk: from the newest message back
       if (++asks === 2 && cut === 'refused') throw new CH.ChannelError('transport', 'made up', { retryable: true });
       if (asks === 2 && cut === 'off') await w.eng.setEnabled(A, false);
+      if (asks === 2 && reacts) heard.push(await react());
+      if (asks === 1 && cut === 'spent') meter(600);
       return { records: left.splice(-limit), anchor: 'top', reachedAnchor: !left.length, complete: !left.length, newestFirst: true };
     };
-    w = await world(E, tag, ONE, { verbs: () => ({ history }) });
+    w = await world(E, tag, ONE, { verbs: (_w, deps) => { meter = deps.meter; return { history }; } });
     const stands = () => fs.readFileSync(w.file[ROOM].log, 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x).vendorId).filter((x) => x.includes('missed')).map((x) => Number(x.split('missed')[1]));
     const runs = () => stands().reduce((out, n, i, a) => (i && n === a[i - 1] + 1 ? out : [...out, n]), []).join();   // where each stretch in order begins
     const told = (await w.eng.refresh(A, ROOM)).ok, out = { told, asks, first: runs(), held: stands().length, unread: w.row(ROOM).unread, shown: (await page(w)).last };
-    if (cut) { if (cut === 'off') await w.eng.setEnabled(A, true); w.now = NOW + 60 * MIN; out.again = (await w.eng.refresh(A, ROOM)).ok; }
+    if (reacts) { heard.push(await react()); out.heard = heard.join(); }
+    if (cut) { out.asks = asks; if (cut === 'off') await w.eng.setEnabled(A, true); w.now = NOW + 60 * MIN; out.again = (await w.eng.refresh(A, ROOM)).ok; }
     Object.assign(out, { stands: runs(), in: stands().length, unreadThen: w.row(ROOM).unread, ...await scrollUp(w, inTime(talk(ROOM), missed)) }); await w.end(); return out;
   };
   const NOTICE = msg(ROOM, 'joined', 14, 'ada', 'joined', { kind: 'system', systemKind: 'join', author: {} }), DRAFT = msg(ROOM, 'unsent', 15, 'own', 'not sent', { kind: 'draft' });
@@ -277,7 +282,9 @@ console.log('③ the count itself');
   const BY_TIME_ALONE = storeOf('if (before !== null && !ordersBefore(r, before, beforeId)) { if (!reply) past = read; continue; }', 'if (before !== null && !ordersBefore(r, before, null)) { if (!reply) past = read; continue; }', 'edge-by-time');
   const all16 = Promise.all([caught(ENG, 'page-caught'), caught(FULL_IS_ENOUGH, 'page-caught-red'), scrolled(BY_TIME_ALONE, 'page-tied-red'), caught(overStore(FIFTY, 'page-fifty'), 'page-fifty-red')]);
   const AS_IT_CAME = engineWith('pages-as-they-came', 'if (!r.newestFirst) return r;', 'if (r) return { ...r, newestFirst: false };');
-  const all17 = Promise.all([caughtUp(ENG, 'caught-up'), caughtUp(AS_IT_CAME, 'caught-up-red'), caughtUp(ENG, 'caught-refused', 'refused'), caughtUp(overStore(FIFTY, 'refused-fifty'), 'caught-refused-red', 'refused'), caughtUp(ENG, 'caught-off', 'off')]);
+  const all17 = Promise.all([caughtUp(ENG, 'caught-up'), caughtUp(AS_IT_CAME, 'caught-up-red'), caughtUp(ENG, 'caught-refused', 'refused'), caughtUp(overStore(FIFTY, 'refused-fifty'), 'caught-refused-red', 'refused'), caughtUp(ENG, 'caught-off', 'off'),
+    caughtUp(ENG, 'caught-spent', 'spent'), caughtUp(engineWith('spent-asks-on', ' && pages + 1 < MAX_PAGES && affordable(rec, e)) {', ' && pages + 1 < MAX_PAGES) {'), 'caught-spent-red', 'spent'),
+    caughtUp(ENG, 'caught-reacts', null, { reacts: true }), caughtUp(engineWith('held-by-nobody', 'if (!held) landing.add(held = { adapterId: rec.id, convId });', ''), 'caught-reacts-red', null, { reacts: true })]);
   const all15 = Promise.all([scrolled(ENG, 'page-scroll'), scrolled(COUNTS_ALL, 'page-scroll-red'),
     scrolled(overStore(TWO_WINDOWS, 'two-windows'), 'page-far', 130), scrolled(overStore(anchored(TWO_WINDOWS, 'read - past < REACH_BYTES', 'read < REACH_BYTES', 'the bound taken from the end'), 'bound-from-end'), 'page-far-red', 130)]);   // stale-pins: kept — the red plants the bound as it was before the page's own
   const all14 = Promise.all([behind(ENG, 'mark-behind'),
@@ -478,7 +485,7 @@ console.log('③ the count itself');
   ok(ctr.walked === 60 && [ctr.shows, ctr.again].every((x) => x.n === 50 && x.last === 'missed99' && x.windows === 1), 'RED, a full page of its own messages taken for enough: it ends fifty messages before the newest', ctr);
   ok(ct.inOrder && ct.met === ct.all, 'scrolled up from there, the window meets every message once, in the order it was said, though the log holds them the wrong way round', ct);
   ok(ctf.walked === 60 && ctf.shows.last === 'missed149' && ctf.missed > 0, `RED, fifty of its own messages taken for enough: ${ctf.missed} messages stand on no page`, ctf);
-  const [cu, cur, cf, cfr, co] = await all17;
+  const [cu, cur, cf, cfr, co, csp, cspr, rxw, rxwr] = await all17;
   const BOUND = Number((/const CATCH_UP_MAX = (\d+);/.exec(ST_SRC) || [])[1]);
   ok(['lark', 'slack'].every((k) => require(`../src/channels/${k}.js`).FIRST_INGEST_MAX === BOUND), `a walk of either service ends with the page that reaches ${BOUND} messages, the number a page reads on by`, BOUND);
   ok(cu.told && cu.asks === 3 && cu.first === '0' && cu.held === 150 && cu.unread === UNREAD + 150 && cu.shown === 'missed149' && cu.inOrder, 'a catch-up of three pages, given newest page first, stands in the log in the order it was said, counted once, and the window ends with its newest', cu);
@@ -487,6 +494,10 @@ console.log('③ the count itself');
   ok(cf.inOrder && cf.met === cf.all, '…and the window meets every message once, in the order it was said', cf);
   ok(cfr.stands === '100,0' && cfr.missed > 0, `RED, fifty of its own messages taken for enough: ${cfr.missed} messages stand on no page`, cfr);
   ok(!co.told && co.asks === 2 && co.held === 0 && co.unread === UNREAD && co.again && co.stands === '0' && co.in === 150 && co.unreadThen === UNREAD + 150, 'the account switched off while the second page is asked for: nothing of the walk is written, and the next pass brings it whole, in its order', co);
+  ok(csp.told && csp.asks === 1 && csp.first === '100' && csp.held === 50 && csp.unread === UNREAD + 50 && csp.again && csp.stands === '100,0' && csp.in === 150 && csp.unreadThen === UNREAD + 150 && csp.inOrder, 'the first page spends the minute: no second one is asked, the first stands, and the next pass brings the older ones, each once', csp);
+  ok(cspr.asks === 3 && cspr.held === 150, 'RED, nobody asks what the minute has left: the walk goes on past its budget', cspr);
+  ok(rxw.heard === 'saved-messages-unread,kept' && rxw.first === '0' && rxw.held === 150, 'a reaction that comes between two pages, on a message of the first: refused as being saved, and kept when it comes again', rxw);
+  ok(rxwr.heard === 'missed,not kept' && rxwr.held === 150, 'RED, nobody says that pages are in hand: taken for one on a message nobody stored, and gone', rxwr);
   ok(ah.marked === true && ah.at === 12 && ah.heard && ah.unread === 1, 'a listing that tells of a message not stored yet: the mark stands at the newest that is there, and one brought later is unread', ah);
   ok(ahr.at === 60 && ahr.heard && ahr.unread === 0, 'RED, at the instant that was told: that message is in no count', ahr);
   const [o, t] = await all2;
