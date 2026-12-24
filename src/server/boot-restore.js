@@ -2701,6 +2701,7 @@ function reopenPipeSession(sockFile, meta) {
       _heldPoolOrigin: heldOriginOf(meta), // r4: a ledger-derived stamp stays 'ledger'; a meta that never recorded its start cannot be answered by the ledger
       backendSessionId: meta.claudeSessionId || meta.backendSessionId || null,
       _forkRequested: restoredForkPending(meta), // a pending fork re-opened by the daemon still adopts its own id (parser or lock capture) — round 3
+      copiedFrom: Array.isArray(meta.copiedFrom) ? meta.copiedFrom.slice() : null,   // row B-8893: as on the two roads a start takes today
       agentdSession: true, keeperSid: id, agentdPipe: true,
       _spawnModel: meta.spawnModel || null, _pickedModel: meta.pickedModel || null, _pickedModelAt: meta.pickedModelAt || 0, ...require('./model-ask.js').hydratedFacts(meta),
       _servedViaFallback: restoredFallback(meta), // the classifier reroute survives a restart (r3 §7)

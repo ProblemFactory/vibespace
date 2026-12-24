@@ -313,7 +313,7 @@ console.log('⑦ SEALED ANEW BY THE OWNER');
 console.log('⑧ THE WIRING');
 {
   const W = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  ok(/namesNow: \(list\) => openedNamesNow\.owners\(list\),   \/\/ row B-c902/.test(W) && /const openedNamesNow = require\('\.\/groups-hold\.js'\)\.namesOver\(\{ getTasks, begun: whenRoadsKnown \}\);/.test(W), 'the hub hands the run door the list its background jobs ask too, known once this start\'s repair of it has ended');
+  ok(/\n  namesNow: \(list\) => openedNamesNow\.owners\(list\),   \/\/ row B-c902: /.test(W) && /const openedNamesNow = require\('\.\/groups-hold\.js'\)\.namesOver\(\{ getTasks, begun: whenRoadsKnown \}\);/.test(W), 'the hub hands the run door the list its background jobs ask too, known once this start\'s repair of it has ended');
 }
 
 console.log('⑨ THE UPDATE ITSELF — what it learns from the records opens nothing');

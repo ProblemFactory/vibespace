@@ -34,6 +34,7 @@ const { owedOutcome, LIVE_FALLS, FALL_WHY, RESEND_HELPS, JUMP_LEVELS } = require
 const { RESERVE_TTL_MS } = require('../spend-authorizer.js'); // the park re-judges a parked delivery's authorization once its hold's TTL has passed (lane notify-retry)
 const { sentUnanswered, mayHaveRead, readMark, repeatMark } = require('../delivery-wake.js');   // B-574d (主开发 r16352): the one condition of «it was sent, and nobody can say whether it was read»
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a caller that is not a person
+const { SAID_ALONE } = require('../delivery-wake.js');   // row B-8893: the refusals an ended row says with no count
 
 const STASH_CAP = 30; // per-conversation; oldest fall off
 // `about` on a stashed entry (lane channel-threads verify r3): its producer's description of where the words came
@@ -2097,8 +2098,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function forgetLateStart(cid, e) { notLate(cid, e); }
   /** the conversation runs again (a turn started, a delivery landed): its last refusal is history — never an old one after a later end */
   function clearEndedAnswer(cid) { endedAnswers.delete(cid); }
-  /** row B-8893: the conversations whose row says why no delivery started them also where nothing waits under their id (src/delivery-wake.js SAID_ALONE) */
-  function refusedAloneCids() { return [...endedAnswers].filter(([, a]) => require('../delivery-wake.js').SAID_ALONE.has(a.code)).map(([cid]) => cid); }
+  /** row B-8893: the conversations whose row says why no delivery started them also where nothing waits under their id (src/delivery-wake.js SAID_ALONE). Once a session of its own stands under
+   *  that id again the sentence is history, also where that one ends without a turn: somebody has opened the one they meant */
+  function refusedAloneCids() {
+    const out = []; for (const [cid, a] of endedAnswers) if (SAID_ALONE.has(a.code)) { if (localSessionFor(cid)) clearEndedAnswer(cid); else out.push(cid); }
+    return out;
+  }
   /** the conversations a stash entry waits for (the ladder's own stash) — the row's count reads these few, never every row */
   function stashCids() { return Object.keys(stash).filter((cid) => isConvName(cid) && Array.isArray(stash[cid]) && stash[cid].length > 0); }
   function endEnded(e, r = {}) {

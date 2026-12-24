@@ -4,7 +4,7 @@
 // the old one beside it, a billed turn nobody typed, with the words of somebody who meant the one that runs.
 // THE LAW: at the turn a wake is started, and once more right before the create, the start asks whether a session here carries on the conversation whose end is on record, and then what that one is called
 // now, BY WHEN THE RUN THAT ENDED BEGAN (by its end, where a clock set back makes that the earlier of the two). Another id's: nothing starts, and the ended row says so, also with nothing waiting under
-// the old id. Not known now: it stays owed. Not shown: nothing starts, said as that.
+// the old id, until a session stands under that id again. Not known now: it stays owed. Not shown: nothing starts, said as that.
 //   ① the id changes while the wake waits for the spend gate, over the four steps of the fault · ② what is sent, or done, after the change · ③ the old id's own: no change, a fork, opened again since
 //   ④ the list not read, a change it does not show, a list that dropped changes · ⑤ the change comes between the ask and the create · ⑥ a copy the list never heard of, whose window still runs
 //   ⑦ the words a person reads, and the hub's wiring
@@ -38,11 +38,11 @@ const cidOf = () => `cccccccc-0000-4000-8000-${String(++seq).padStart(12, '0')}`
 
 /** the hub's parts over one folder and one clock. A = who writes, runs; B = who is written to, ended by a restart; NEW = the id a resume as a copy gives it.
  *  `began`: when B's run began; `W.gate`: the spend gate cannot judge; `W.unread`: the Task Groups' store is held; `begun`: this start has not finished reading it; `W.looking`: what happens while the reopen looks the conversation
- *  up; `wake`, `deliver`, `hand`, `road` (the reopen): a copy of that module with one law taken out */
+ *  up, `W.keeping`: …while it reads the record, the last it waits for before the create; `W.fault`: the ask for the names throws it; `wake`, `deliver`, `hand`, `road` (the reopen): a copy of that module with one law taken out */
 async function world({ wake = DWO, deliver: DEL = DELIVER, hand = SH, road = IR, ended = 'restart', begun = null, dated = true, began = T0 - 60 * MIN } = {}) {
   const dir = path.join(DIR, `w${++seq}`), at2 = (f) => path.join(dir, f); for (const f of ['home', 'meta', 'buffers', 'sockets']) fs.mkdirSync(at2(f), { recursive: true });
   const A = cidOf(), B = cidOf(), NEW = cidOf(), c = { now: T0, timers: [] }, sessions = new Map(), logs = [], log = (...a) => logs.push(a.join(' ')), quiet = { info: log, warn: log, log };
-  const W = { A, B, NEW, c, sessions, logs, gate: null, unread: false, starts: [], frames: [], ends: [], asked: 0, reads: 0, looking: null };
+  const W = { A, B, NEW, c, sessions, logs, gate: null, unread: false, starts: [], frames: [], ends: [], asked: 0, reads: 0, looking: null, keeping: null, fault: null, names: 0 };
   const retryClock = { now: () => c.now, setTimeout: (fn, ms) => { const t = { at: c.now + Math.max(0, ms), fn }; c.timers.push(t); return t; }, clearTimeout: (t) => { const i = c.timers.indexOf(t); if (i >= 0) c.timers.splice(i, 1); } };
   const runs = (id) => [...sessions.entries()].find(([, s]) => s.claudeSessionId === id) || null, open = (id, sid = `s-${++seq}`) => { sessions.set(sid, { backend: 'claude', claudeSessionId: id, backendSessionId: id, name: 'beta', mode: 'chat', cwd: '/w', createdAt: c.now }); return sid; };
   open(A, 's-writer');
@@ -52,10 +52,11 @@ async function world({ wake = DWO, deliver: DEL = DELIVER, hand = SH, road = IR,
   const br = BR.create({ rootDir: dir, PORT: 0, BUFFERS_DIR: at2('buffers'), META_DIR: at2('meta'), SOCKETS_DIR: at2('sockets'), DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '', activeSessions: sessions, sessionCounterRef: { value: 0 }, attachToDtach() { }, setupSessionPty() { }, readSessionMeta: () => ({}),
     writeSessionMeta() { }, deleteSessionMeta() { }, broadcastToSession() { }, broadcastActiveSessions() { }, refreshWebuiPids() { }, sbNoteServerOp() { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note() { } });
   const FACTS = { goalStated: true, goalStatus: null, queueRead: true, queueCount: 0, mode: 'chat', folder: '/w' }, sock = () => `cw-${++seq}-1793600000000`;
-  const byClock = (fn) => { const real = Date.now; Date.now = () => c.now; try { return fn(); } finally { Date.now = real; } };   // the hub stamps a change, and an end, with its own time: here, the scene's
+  const byClock = (fn) => { const real = Date.now, back = () => { Date.now = real; }; let r = null; Date.now = () => c.now; try { r = fn(); } catch (e) { back(); throw e; } if (r && typeof r.then === 'function') return r.finally(back); back(); return r; };   // the hub stamps a change, and an end, with its own time: here, the scene's
   /** the run of `id` that began at `since` ends; `dated: false`: its record does not say when it began (an earlier version's) */
   W.ends_ = async (id, since, how = ended) => { const meta = { backend: 'claude', claudeSessionId: id, backendSessionId: id, name: 'beta', mode: 'chat', cwd: '/w', webuiSessionId: `s-${++seq}`, ...(dated ? { createdAt: since } : {}) };
-    return byClock(() => (how === 'error' ? br.keepExitedAfterError(sock(), { ...meta, sockName: sock(), host: null }, `s-${seq}`, { error: 'overloaded', code: 1, at: 1 }) : br.keepEnded(sock(), meta, { kind: 'restart' }, FACTS))); };
+    const kept = await byClock(() => (how === 'error' ? br.keepExitedAfterError(sock(), { ...meta, sockName: sock(), host: null }, `s-${seq}`, { error: 'overloaded', code: 1, at: 1 }) : br.keepEnded(sock(), meta, { kind: 'restart' }, FACTS)));
+    if (!kept || kept.stoppedAt !== c.now) throw new Error(`NOT FORMED: the record of how the run of ${id} ended ${kept ? 'does not carry the scene\'s time' : 'is not on disk'}`); };
   W.marked = async () => !!(((await br.keptRecordOf(`claude:${B}`)) || {}).meta || {}).afterError?.startedAt;
   W.kept = async (id) => !!(await br.keptRecordOf(`claude:${id}`)); W.consume = (id) => br.consumeKeptOf(runs(id)[1], GOOD); W.listed = async () => (await br.stoppedSessions()).map((r) => r.backendSessionId);
   await W.ends_(B, began);
@@ -72,12 +73,12 @@ async function world({ wake = DWO, deliver: DEL = DELIVER, hand = SH, road = IR,
     const create = WC.createWsCreateHandler({ ctx: { activeSessions: sessions, adapterRegistry: { get: () => ({}) } }, noConvoRef: { map: { get() { past = true; throw new Error('past the guard: more than this scene has'); } } }, crashLoopRef: { map: new Map() } });
     try { await create(ws, { backend: 'claude', resume: true, resumeId: id, reqId: data.reqId }, new Map()); } catch { /* past its guard */ }
     if (past) { W.starts.push(id === B ? 'old' : id === NEW ? 'new' : id); ws.send(JSON.stringify({ type: 'created', sessionId: open(id) })); } };
-  const { reopen } = road.create({ getOpenConversation: () => opens, activeSessions: sessions, keptOf: br.keptRecordOf, log, discover: async () => { await sleep(0); const now = W.looking; W.looking = null; if (now) now(); return { cwd: '/w', name: 'beta' }; } });
+  const { reopen } = road.create({ getOpenConversation: () => opens, activeSessions: sessions, keptOf: async (key) => { const r = await br.keptRecordOf(key), now = W.keeping; W.keeping = null; if (now) now(); return r; }, log, discover: async () => { await sleep(0); const now = W.looking; W.looking = null; if (now) now(); return { cwd: '/w', name: 'beta' }; } });
   const inbox = DWO.inboxOfOver({ deliver: () => deliver, activeSessions: sessions, isSocket: () => false, registryIds: () => new Set([...sessions.values()].map((s) => s.claudeSessionId)) });
   const factsOf = RL.factsReaderOver({ buffersDir: at2('buffers'), road: { kept: br.keptRecordOf }, readJson: async () => ({ goal: null, mode: 'chat', queue: [], queueReadAt: T0 }) });
   const orch = wake.create({ resumeLine: line, getStashHandover: () => view, now: () => c.now, sleep: () => Promise.resolve(), log, identityOf: () => ({ key: 'slot-1', name: 'Personal' }), quotaVerdictFor: () => ({ usable: true }), usageCacheKeyFor: () => 'k-1', jobGrantOf: () => ({ granted: false, by: null }),
     spendGuard: { authorize: () => { W.asked++; return W.gate ? { ok: false, why: W.gate, detail: 'another process holds it' } : { ok: true }; } },
-    seams: { namesNow: (list) => names.owners(list), keyOf: (id) => ({ sessionKey: `claude:${id}` }), factsOf: (key) => { W.reads++; return factsOf(key); }, isArchived: () => false, rowOf: () => ({ headless: true, resumeContinues: 'goal' }), reopen, noteResumed() { },
+    seams: { namesNow: (list) => { W.names++; if (W.fault) throw W.fault; return names.owners(list); }, keyOf: (id) => ({ sessionKey: `claude:${id}` }), factsOf: (key) => { W.reads++; return factsOf(key); }, isArchived: () => false, rowOf: () => ({ headless: true, resumeContinues: 'goal' }), reopen, noteResumed() { },
       sessionStands: (key) => !!runs(key.slice(key.indexOf(':') + 1)), goesOnHere: wake.goesOnHereOver({ activeSessions: sessions }), markAfterErrorStart: br.markAfterErrorStart,
       markPosting: (id) => deliver.markEndedPosting(id), markResumed: (id, f) => deliver.markEndedResumed(id, f), noteLateWake: (id, e, a) => deliver.noteLateWake(id, e, a), inboxOf: inbox } });
   deliver.registerEndedWake((id, e) => orch.onEndedWake(id, e));
@@ -109,7 +110,7 @@ async function world({ wake = DWO, deliver: DEL = DELIVER, hand = SH, road = IR,
   return W;
 }
 const NOTHING = 'starts: none · frames: none · old refused id_changed · owed 0', STARTED = 'starts: old · frames: old · old delivered · owed 0', OWED = 'starts: none · frames: none · no end · owed 1', AGAIN = NOTHING.replace(' · owed', ', old refused id_changed · owed');
-const WHEN = 'at: began && ended ? Math.min(began, ended) : began || ended,', ASKED = '    { const went = wentOn(cid, key, facts); if (went) return went; }', LAST = ', still: () => (went = wentOn(cid, key, facts))', byNow = (() => { let copy = null; return () => (copy = copy || red('by-the-hour-of-the-ask', [WHEN, 'at: now(),'])); })();
+const WHEN = 'at: since, kept: true', ASKED = '    { const went = wentOn(cid, key, facts); if (went) return went; }', LAST = ', still: () => (went = wentOn(cid, key, facts))', byNow = (() => { let copy = null; return () => (copy = copy || red('by-the-hour-of-the-ask', [WHEN, 'at: now(), kept: true'])); })();
 
 console.log('① the id changes while the wake waits');
 {
@@ -125,6 +126,10 @@ console.log('① the id changes while the wake waits');
   ok(n.W.told() === STARTED, '① RED, asked by the hour of the ask: no change since then, so the old one starts', n.W.told());
   const HSRC = text('src/server/stash-handover.js'), q = await scene({ hand: M.load('src/server/stash-handover.js', anchored(HSRC, 'if (!n && !(a && SAID_ALONE.has(a.code))) continue;', 'if (!n) continue;', 'row-by-count'), 'row-by-count') });
   ok(q.W.told() === NOTHING && q.W.row() === 'nothing', '① RED, a row only where something is counted: nothing started, and nobody is told', { told: q.W.told(), row: q.W.row() });
+  /** the ended row after a fork of the old one stood here for a while (it shows that id until its first message), and after a person opened the old one itself, sent nothing and closed it; the page asks for the rows all along */
+  const looked = (W) => { const f = W.opens(W.B); Object.assign(W.sessions.get(f), { _forkRequested: true, _forkSourceId: W.B, forkedFrom: [W.B] }); const l = [W.row()]; W.sessions.delete(f); l.push(W.row()); const s = W.opens(W.B); l.push(W.row()); W.sessions.delete(s); l.push(W.row()); return l.join(' · '); };
+  const GO = 'if (localSessionFor(cid)) clearEndedAnswer(cid); else out.push(cid);', kept = await scene({ deliver: M.load(DL_REL, anchored(text(DL_REL), GO, 'out.push(cid);', 'said-for-good'), 'said-for-good') }), a = looked(g.W), ar = looked(kept.W);
+  ok(a === 'nothing · 0 id_changed · nothing · nothing' && ar === 'nothing · 0 id_changed · nothing · 0 id_changed', '① the sentence goes once a session of its own stands under the old id again, not only with its next turn, and not for a fork that shows that id (RED, never taken away: it is said of a run that a person opened and closed)', { rows: a, red: ar });
 }
 
 console.log('② after the change');
@@ -148,15 +153,19 @@ console.log('③ what is the old id\'s own');
   ok(v.go === false && f.told() === STARTED, '③ a fork is a conversation of its own: the one it was made from is started for what it is owed', { v, told: f.told() });
   /** after the other went on, a person opens the old id again; a restart ends that run too, and the group that has had its name all along writes to it */
   const own = async (o) => { const w = await world(o); w.gate = GATE; await w.first(); await w.at(10); w.resumed(); await w.lift(MIN); const before = w.told(); await w.at(5 * MIN); await w.openedAgain(); await w.at(6 * MIN); await w.again(); await w.at(7 * MIN); return { w, before }; };
-  const OWN = STARTED.replace('old delivered', 'old refused id_changed, old delivered'), o = await own(), or = await own({ wake: red('by-the-id-alone', [WHEN, 'at: 0,']) });
+  const OWN = STARTED.replace('old delivered', 'old refused id_changed, old delivered'), o = await own(), or = await own({ wake: red('by-the-id-alone', [WHEN, 'at: 0, kept: true']) });
   ok(o.before === NOTHING && o.w.told() === OWN && o.w.row() === 'nothing', '③ the old id opened again since is a conversation of its own, and is started for a message to it', { before: o.before, told: o.w.told(), row: o.w.row() });
   ok(or.w.told() === AGAIN, '③ RED, asked without a time: it is never started again, whoever writes to it', or.w.told());
+  /** the next start of the hub writes down that a restart ended the run; a person was quicker, by a moment */
+  const quicker = async (o) => { const w = await world(o); w.c.now = T0 - 5; w.resumed(); w.c.now = T0; await w.first(); await w.at(10); return w.told(); };
+  const s = await quicker(), sr = await quicker({ wake: red('by-the-end-alone', [WHEN, 'at: ended || began, kept: true']) });
+  ok(s === NOTHING && sr === STARTED, '③ the id changed before the record of the end was written: asked by when that run BEGAN, the change is seen (RED, by its END alone: the old one starts)', { told: s, red: sr });
   const d = await own({ dated: false }), dr = await own({ dated: false, wake: red('no-end-either', ['ended = Number(facts.stoppedAt) || 0;', 'ended = 0;']) });
   ok(d.before === NOTHING && d.w.told() === OWN, '③ a record that does not say when its run began is asked by when it ended: the same answers', { before: d.before, told: d.w.told() });
   ok(dr.w.told() === AGAIN, '③ RED, without that second time: never started again', dr.w.told());
   /** the machine's clock was set back while the run went on: its record says it ended before it began */
   const back = async (o) => { const w = await world({ began: T0 + 30 * MIN, ...o }); w.gate = GATE; await w.first(); await w.at(10); w.resumed(); await w.lift(MIN); return w.told(); };
-  const b = await back(), br = await back({ wake: red('by-the-beginning-alone', [WHEN, 'at: began || ended,']) });
+  const b = await back(), br = await back({ wake: red('by-the-beginning-alone', [WHEN, 'at: began || ended, kept: true']) });
   ok(b === NOTHING && br === STARTED, '③ a clock set back in that run: asked by the earlier of the two times, so a change since is still seen (RED, by its beginning alone: the old one starts)', { told: b, red: br });
 }
 
@@ -175,12 +184,22 @@ console.log('④ what the list cannot say');
   const NOT_READ = "    if (!called || !called.id) return {", e = await early(), er = await early({ wake: red('unread-is-no-change', [NOT_READ, `    if (!called || !called.id) return null;\n${NOT_READ}`]) });
   ok(e.waits === OWED && e.W.told() === STARTED, '④ before this start has read the list: owed as well, and started once it is read', { waits: e.waits, told: e.W.told() });
   ok(er.waits === STARTED, '④ RED, not read taken for not changed: it is started before anybody could know', er.waits);
+  /** the ask itself throws: said once in the journal, by the error's code; asked again each minute; said once more where it throws again after it had answered */
+  const broken = async (o) => { const W = await world(o), E = Object.assign(new Error('words of the disk'), { code: 'EIO' }), told = () => W.logs.filter((x) => /called now could not be asked \(EIO\)/.test(x)).length; W.gate = GATE; W.fault = E; await W.first(); await W.at(3 * MIN); const n = [told()], asks = W.names, waits = W.told();
+    W.fault = null; await W.at(5 * MIN); W.fault = E; await W.lift(6 * MIN); n.push(told()); W.fault = null; await W.at(8 * MIN); return { n: n.join(), asks, waits, told: W.told(), words: W.logs.some((x) => /words of the disk/.test(x)) }; };
+  const SAY = 'if (!namesFailed) log(', b = await broken(), bs = await broken({ wake: red('thrown-in-silence', [SAY, 'if (false) log(']) }), be = await broken({ wake: red('thrown-each-minute', [SAY, 'log(']) });
+  ok(b.n === '1,2' && b.asks >= 3 && b.waits === OWED && b.told === STARTED && b.words === false, '④ an ask that throws: the wake stays owed, the journal says it once by its code and once more after it had answered, and the conversation is started when it answers', b);
+  ok(bs.n === '0,0' && be.n.split(',')[0] === String(be.asks), '④ RED, both: in silence it reads as a list still being read, for good; said at each ask it fills the journal', { silent: bs.n, each: [be.n, be.asks] });
   /** a change an update learned from the records: that it happened is known, not when: before the run that ended began, or after */
   const learned = async (o) => { const W = await world(o); TM.laterMove(W.laterMap(), `claude:${W.B}`, `claude:${W.NEW}`, T0 - 120 * MIN, T0 - 1); await W.first(); await W.at(10); const first = W.told(), row = W.row(); await W.at(5 * MIN); await W.openedAgain(); await W.again(); await W.at(6 * MIN); return { W, first, row }; };
   const NOT_SHOWN = NOTHING.replace('id_changed', 'id_not_shown'), ASK = 'called.maybe ? !called.maybe.some((x) => x !== id) : called.id === id', l = await learned(), lr = await learned({ wake: red('maybe-is-itself', [ASK, 'called.maybe ? true : called.id === id']) });
   ok(l.first === NOT_SHOWN && l.row === '0 id_not_shown', '④ a change the list knows of without its time: neither is started, and the row says that it is not shown', { first: l.first, row: l.row });
   ok(l.W.told() === STARTED.replace('old delivered', 'old refused id_not_shown, old delivered'), '④ …and what the row advises helps: resumed by a person, it is itself from then on, and is started for what is sent to it', l.W.told());
   ok(lr.first === STARTED, '④ RED, «maybe» read as «still itself»: the old one is started', lr.first);
+  /** the old id was opened again before that update, beside its copy, and THAT run ended: the update reads both sessions' records, and the latest time the change can have had is the beginning of this very run */
+  const beside = async (o) => { const W = await world(o), l2 = TM.laterSeed({}, [{ key: `claude:${W.B}`, at: T0 - 60 * MIN, was: [] }, { key: `claude:${W.NEW}`, at: T0 - 120 * MIN, was: [W.B] }]); Object.assign(W.laterMap(), l2.map); await W.first(); await W.at(10); return { learned: l2.moved, told: W.told() }; };
+  const q = await beside(), qr = await beside({ wake: red('from-its-beginning-on', ['? began + 1 : ended;', '? began : ended;']) });
+  ok(q.learned === true && q.told === STARTED && qr.told === NOT_SHOWN, '④ the old id\'s own next run, whose beginning is the latest time that change can have had: it is started (RED, asked from that moment on, not after it: refused at every wake)', { green: q, red: qr });
   /** so many changes since that the list keeps the oldest no more: it says «maybe» of every id, and names no other */
   const dropped = async (o) => { const W = await world(o), m = W.laterMap(); for (let i = 0; i <= TM.LATER_MAX; i++) TM.laterMove(m, `claude:x${i}`, `claude:y${i}`, T0 - 50 * MIN + i); const n = TM.laterBound(m); await W.first(); await W.at(10); return { W, n }; };
   const d = await dropped(), dr = await dropped({ wake: red('maybe-is-another', [ASK, 'called.maybe ? false : called.id === id']) });
@@ -199,6 +218,16 @@ console.log('⑤ between the ask and the create');
   ok(once.W.crossed === true && once.W.told() === STARTED, '⑤ RED, asked at its turn alone: the old one starts', once.W.told());
   ok(claimed.W.waits() === '1 waiting, 1 claimed', '⑤ RED, the claim kept: what waited is held for a hand-over that never comes', claimed.W.waits());
   ok(marked.marked === true, '⑤ RED, the mark kept: its one start is spent on nothing', marked.marked);
+  // …the list becomes unreadable in those seconds: nobody can say any more, so nothing starts, what was taken for the start is given back, and the wake is owed still
+  const unread = async (o) => { const W = await world({ ended: 'error', ...o }); W.looking = () => { W.crossed = true; W.unread = true; }; W.result(); await W.at(10); const first = `${W.told()} · ${W.waits()} · ${await W.marked()}`; W.unread = false; await W.at(3 * MIN); return { W, first }; };
+  const u = await unread(), ur = await unread({ wake: red('not-known-is-a-go', [LAST, ', still: () => { went = wentOn(cid, key, facts); if (went && went.code === \'names_unread\') went = null; return went; }']) });
+  ok(u.W.crossed === true && u.first === `${OWED} · 1 waiting, 0 claimed · false` && u.W.told() === STARTED, '⑤ the list is held while the reopen looks the conversation up: not known is no go, the claim and the mark are given back and the wake stays owed; read again, it starts it', { first: u.first, told: u.W.told() });
+  ok(ur.W.crossed === true && ur.first.startsWith(STARTED), '⑤ RED, not known taken for a go at the last ask: it starts while nobody can say whose the id is', ur.first);
+  // …and the last thing the reopen waits for is the record of how it ended: a change in that very wait is seen as well
+  const STILL = "    { const no = typeof still === 'function' ? still() : null; if (no) return { ...no, ofAsker: true }; }", BEFORE = '    let kept = null; try { kept = ((await keptOf(key)) || {}).meta || null; }', RSRC = text('src/server/inbox-reopen.js');
+  const last = async (o) => { const W = await world(o); W.keeping = () => { W.crossed = true; W.resumed(); }; await W.first(); await W.at(10); return W; };
+  const z = await last(), zr = await last({ road: M.load('src/server/inbox-reopen.js', anchored(anchored(RSRC, STILL, '', 'asked-too-early'), BEFORE, `${STILL}\n${BEFORE}`, 'asked-too-early'), 'asked-too-early') });
+  ok(z.crossed === true && z.told() === NOTHING && zr.crossed === true && zr.told() === STARTED, '⑤ the id changes in the last wait before the create: nothing starts (RED, asked before that wait: the old one starts)', { told: z.told(), red: zr.told() });
   // a person answers an item of the earlier conversation in those very seconds: that joins the start on its way, whose refusal is the delivery's alone
   const reply = async (o, press = 'reply') => { const W = await world(o); let said = null; W.looking = () => { said = W[press](); W.resumed(); }; await W.first(); await W.at(10); const r = await said; return { W, r }; };
   const JOIN = 'r && (r.ofAsker || r.code ===', p = await reply(), pr = await reply({ road: M.load('src/server/inbox-reopen.js', anchored(text('src/server/inbox-reopen.js'), JOIN, 'r && (r.code ===', 'joined-refusal'), 'joined-refusal') });
@@ -236,7 +265,7 @@ console.log('⑦ the words, and the wiring');
   ok(new Set([...said, other]).size === 3 && [...said, 'not resumed for what was sent to it: {why}'].every((s) => zh.includes(`  ${JSON.stringify(s)}: `) && ja.includes(`  ${JSON.stringify(s)}: `)), '⑦ the two reasons have words of their own, in the three languages', { said, other });
   ok(G.waitingWords({ n: 0, code: 'id_changed' }, null) === `not resumed for what was sent to it: ${said[0]}` && G.waitingWords({ n: 1, code: 'id_not_shown' }, null) === `1 notice is waiting — not resumed: ${said[1]}` && G.waitingWords({ n: 0, code: null }, null) === '', '⑦ the ended row draws them with a count and without one; with neither it draws nothing', [G.waitingWords({ n: 0, code: 'id_changed' }, null), G.waitingWords({ n: 1, code: 'id_not_shown' }, null)]);
   const WSRC = text('src/server/mounts-plugins-wiring.js'), S = text('server.js'), has = (src, line) => src.split(line).length === 2;
-  const B = text('src/server/boot-restore.js'), wired = [B.split('      copiedFrom: Array.isArray(meta.copiedFrom) ? meta.copiedFrom.slice() : null,').length === 3, has(WSRC, "const openedNamesNow = require('./groups-hold.js').namesOver({ getTasks, begun: whenRoadsKnown });"), has(WSRC, 'const deliveryWakeSeams = { namesNow: (list) => openedNamesNow.owners(list),'), has(WSRC, "  goesOnHere: require('./delivery-wake.js').goesOnHereOver({ activeSessions }),"), has(WSRC, "reopen: (item, o) => (typeof resumeRoad.reopen === 'function' ? reopenRoads(item, o) :"), has(WSRC, ' : resumeRoad.reopen(item, o));'), has(S, 'if (resumeRoad) Object.assign(resumeRoad, { reopen: (item, o) => inboxReopen.reopen(item, o), kept: keptRecordOf });')];
-  ok(wired.every(Boolean), '⑦ (by the text) the hub hands the start its one reader of the changed ids, which answers once this start has read them, the reopen is handed the start\'s last ask, and both roads of a restart (this machine\'s, one reached by ssh) keep what a session was copied from', wired);
+  const B = text('src/server/boot-restore.js'), wired = [B.split('      copiedFrom: Array.isArray(meta.copiedFrom) ? meta.copiedFrom.slice() : null,').length === 4, has(WSRC, "const openedNamesNow = require('./groups-hold.js').namesOver({ getTasks, begun: whenRoadsKnown });"), has(WSRC, 'const deliveryWakeSeams = { namesNow: (list) => openedNamesNow.owners(list),'), has(WSRC, "  goesOnHere: require('./delivery-wake.js').goesOnHereOver({ activeSessions }),"), has(WSRC, "reopen: (item, o) => (typeof resumeRoad.reopen === 'function' ? reopenRoads(item, o) :"), has(WSRC, ' : resumeRoad.reopen(item, o));'), has(S, 'if (resumeRoad) Object.assign(resumeRoad, { reopen: (item, o) => inboxReopen.reopen(item, o), kept: keptRecordOf });')];
+  ok(wired.every(Boolean), '⑦ (by the text) the hub hands the start its one reader of the changed ids, which answers once this start has read them, the reopen is handed the start\'s last ask, and all three roads of a restart (this machine\'s, one reached by ssh, the device agent\'s own, which no start takes yet) keep what a session was copied from', wired);
 }
 report();

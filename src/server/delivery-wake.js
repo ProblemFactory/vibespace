@@ -87,11 +87,14 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (!claim.ok) return claim.code === 'nothing_waiting' ? { ok: false, outcome: 'refused', code: 'nothing_waiting', why: 'nothing is waiting for it any more' } : { ok: false, outcome: 'failed', code: claim.code, why: claim.error };
     return null;
   }
+  let namesFailed = false;   // the ask below threw: said once, till it answers again
   /** row B-8893 (主开发 r16958, r16961): IS THE CONVERSATION WHOSE END IS ON RECORD STILL CALLED `cid`? A resume as a copy (src/copied-from.js) gives it another id, and under that one it goes on. The
    *  record of how it ended stands under the old id, and the create knows a live session by the id it has now: so the old one would start again beside it, a billed turn nobody typed and two programs on
    *  one task. Asked of the Task Groups' list of those changes (`seams.namesNow`: src/server/groups-hold.js namesOver) by WHEN THE RUN THAT ENDED BEGAN, as its record says: a change since then took that
    *  conversation along; one from before it did not (the old id was opened again since as a conversation of its own, and this is its run). Never by a time of the wake or of a delivery: a lift moves the one,
-   *  a group's message names a member by an id it may have lost long ago. A record that does not say when: by when it ended, as where a clock set back makes that the earlier of the two; neither: any change counts.
+   *  a group's message names a member by an id it may have lost long ago. STRICTLY AFTER that moment: a program speaks before its id can change, so no change of that run is lost by it, while one the update
+   *  learned from two records may have come as late as the old id's next session began (src/task-membership.js laterSeed), and where that session is the run that ended the two are one number.
+   *  A record that does not say when: by when it ended, as where a clock set back makes that the earlier of the two; neither: any change counts.
    *  FIRST, WHAT RUNS HERE (`seams.goesOnHere`: goesOnHereOver below): the list hears of no copy made while a fork of the earlier one waited for its first message (it shows that id:
    *  src/copied-from.js followVerdict «original lives»), and the session that carries the conversation on says so itself.
    *  → null: it goes on · or the answer that starts nothing: not known just now (the wake stays owed) · another id's · it may be, and the list does not show it */
@@ -100,7 +103,9 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     const id = String(cid), began = Number(facts.run && facts.run.at) || 0, ended = Number(facts.stoppedAt) || 0;
     const another = { ok: false, outcome: 'refused', code: 'id_changed', why: 'it was resumed under another id since: the earlier one is not started again' };
     if (typeof seams.goesOnHere === 'function' && seams.goesOnHere(key, ended)) return another;
-    let l = null; try { l = seams.namesNow([{ id, at: began && ended ? Math.min(began, ended) : began || ended, kept: true }]); } catch { l = null; }
+    const since = began && !(ended && ended < began) ? began + 1 : ended;
+    let l = null; try { l = seams.namesNow([{ id, at: since, kept: true }]); namesFailed = false; }
+    catch (e) { l = null; if (!namesFailed) log(`[delivery-wake] what an ended conversation is called now could not be asked (${(e && (e.code || e.name)) || 'error'}): until it can, no wake starts one`); namesFailed = true; }
     const called = Array.isArray(l) ? l[0] : null;
     if (!called || !called.id) return { ok: false, outcome: 'held', code: 'names_unread', why: 'what this conversation is called now is not known yet: VibeSpace is still reading its Task Group list, which keeps the earlier ids of a conversation' };
     if (called.maybe ? !called.maybe.some((x) => x !== id) : called.id === id) return null;   // (a list too long to keep every change says «maybe» of each older than what it keeps: with no other name beside it, nothing says that this one changed)
