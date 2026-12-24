@@ -383,7 +383,7 @@ const anew = async (H) => {
   ok(!taken.threw && !taken.unasked[0] && !taken.unasked[2], 'RED (one list, the file not asked whether it is as the first counted it): the first window goes on in a list it did not draw', taken);
   const end = await red('its-end-not-asked', { 'src/view-list.js': [[' && (!end || at.end === end.hash);', ';']] }, anew);
   ok(!end.threw && !end.swapped[0] && end.takenOut[0] && end.shorter[0], 'RED (the bytes before its counted end not compared): with a line taken out and another put in above it, a position between the two is another card, and it is answered; a line taken out alone moves the last counted record, which tells it', end);
-  const first = await red('the-end-of-its-attach', { 'src/transcript-service.js': [['VL.commit(list, { ...made, end: sm.listEnd() });', 'VL.commit(list, made);']] }, anew);
+  const first = await red('the-end-of-its-attach', { 'src/transcript-service.js': [['VL.commit(list, { ...made, end: sm.listEnd(), total: mm.total });', 'VL.commit(list, made);']] }, anew);
   ok(!first.threw && first.takenOut[0] && !first.behind[0], 'RED (the end stays the attach\'s): a line a page since had counted is taken out, and it is answered', first);
 }
 

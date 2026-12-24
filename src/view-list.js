@@ -10,7 +10,8 @@
 //   · `state`  what the deliverables' derivation knew there (their rows, the helpers started and not yet ended), so it goes on from `n` and is never walked again;
 //   · `rev`    one more each time cards were given to it between two answers (late, below) or a later window's attach took it on (goneOn): an answer under way begins anew;
 //   · `flushAt` the ends at which a rewind's row stood last: its notice was drawn there, though the row of the next answer might have taken it back;
-//   · `end`    the place in the file the whole lines of the farthest answer went to, and a hash of the bytes before it: a line taken out above it (the CLI removes a message in place) moves them.
+//   · `end`    the place in the file the whole lines of the farthest answer went to, and a hash of the bytes before it: a line taken out above it (the CLI removes a message in place) moves them;
+//   · `ends`   how far the file was read when an answer counted so many cards: [cards, place], ascending. A window may hold an older count than the list has (`heldBy`).
 // THE MARK NAMES THE LIST, NOT ITS PLACE ALONE: a hash of the file's numbers, the byte and what stands there, and all of the above as the attach laid it. It is made ONCE, never
 // again as the list grows: two windows have one mark only where their own attaches laid the same cards, so equal marks are one list. Behind the hash it carries the byte and the
 // length of the head that was compared, in plain numbers: after a restart of the hub they find the place again, and the hash made again says whether it is the list (src/transcript-service.js).
@@ -19,7 +20,7 @@ const PART_MAX = 64 * 1048576;         // from there to the file's end: past it 
 
 /** a list as an attach begins it: `start` = the window's stamp, `head` = { head, len } of the file there (codex.js jsonlHeadAt), `owed` = its browser cards were not in hand */
 function viewList({ id, conv, cwd = '', start, size = 0, head, end = null, recs = [], seed = null, hide = false, owed = false }) {
-  return { id, conv, cwd, start: { ...start }, size, head: { head: head.head, len: head.len }, end, recs, seed, hide, owed, n: 0, laid: [], state: null, flushAt: new Set(), firsts: null, mark: null, rev: 0 };
+  return { id, conv, cwd, start: { ...start }, size, head: { head: head.head, len: head.len }, end, recs, seed, hide, owed, n: 0, laid: [], state: null, flushAt: new Set(), firsts: null, mark: null, rev: 0, ends: [] };
 }
 
 /** the undelivered messages among `records`, by their index: those of `extras` (a Set of record objects) */
@@ -40,12 +41,31 @@ function withRecs(records, recs, other = null) {
 
 /** WHAT ONE CONVERSION OF THE LIST IS HANDED (src/normalizers.js convertWithCards `view`): copies, so one that fails leaves the list as it was. It says back `out` */
 const draft = (L) => ({ n: L.n, laid: L.laid.map((x) => ({ ...x })), state: L.state ? structuredClone(L.state) : null, flushAt: L.flushAt, owed: L.owed, out: null });
-/** …and it ended well: the list is now what that conversion made, of a file read to `end` */
-function commit(L, { out, end = null }) {
+/** …and it ended well: the list is now what that conversion made, of a file read to `end`; `total` = the cards it counts */
+function commit(L, { out, end = null, total = null }) {
+  const at = (end || L.end || {}).at;
+  if (Number.isFinite(total) && Number.isFinite(at)) noteEnd(L, total, at);
   if (end && !(L.end && L.end.at > end.at)) L.end = end;   // another window of the list may have read farther meanwhile
   L.n = out.n; L.laid = out.laid; L.state = out.state; L.firsts = L.owed ? out.firsts : null;
   if (out.flushEnd) L.flushAt.add(out.n);
   return L;
+}
+
+/** One count twice (what the file gained drew no card): the nearer place, for a window with that count may have been answered then. The newest ENDS_MAX are kept */
+const ENDS_MAX = 256;
+function noteEnd(L, total, at) {
+  const k = L.ends.findIndex(([n]) => n >= total);
+  if (k >= 0 && L.ends[k][0] === total) L.ends[k][1] = Math.min(L.ends[k][1], at); else L.ends.splice(k < 0 ? L.ends.length : k, 0, [total, at]);
+  if (L.ends.length > ENDS_MAX) L.ends.shift();
+}
+/** THE LIST AS THE ASKING WINDOW HAS IT, for whoever asks how far it goes (row B-54e3: src/history-seam.js loadOf). It goes on in the hub at every ask, another window's or a search's too, and the window
+ *  shows what it counted at its own last page: a record written again behind that stands in the list and not in the window. `count` = the cards the window says it holds: the newest answer
+ *  that counted no more. Nothing said, or no list: the list itself. No such answer known (the hub was started again): null, and the window's load says how far it went, where it does */
+function heldBy(L, count) {
+  const n = count === undefined || count === '' ? NaN : Number(count);
+  if (!L || !L.ends || !Number.isInteger(n) || n < 0) return L || null;   // no `ends`: a list that was let go (session-store GONE)
+  const e = L.ends.filter(([total]) => total <= n).pop();
+  return e ? { end: { at: e[1] } } : null;
 }
 
 /** THE MARK. `hash` = a string → its sixteen characters of [A-Za-z0-9_-]. `salt`: two lists may be laid alike and then grow apart (a helper's file read late): the later one says a number of its own too */
@@ -76,12 +96,15 @@ function oneList(kept, made, still = false) {
 function goneOn(kept, made) {
   if (made.n > kept.n) { kept.n = made.n; kept.laid = made.laid; kept.state = made.state; kept.rev++; }
   if (made.end) kept.end = made.end;
+  for (const [total, at] of made.ends) noteEnd(kept, total, at);
   return kept;
 }
 
 /** THE BROWSER's CARDS THAT CAME LATE (src/ws-handler.js lateCardsTo), each { key, c, next }: `next` = the id of the card it was put in front of in the window (null: at the end), drawn from
- *  a list of `n` records. They take the same place here, in the step that sent them → false: that place cannot be told (between two cards of one record; the list went on meanwhile): the list is let go */
+ *  a list of `n` records. They take the same place here, in the step that sent them → false: that place cannot be told (between two cards of one record; the list went on meanwhile): the list is let go.
+ *  Every answer's count goes up by them (`ends`): a window that has them says one more each, and must not be taken for one that was answered farther on */
 function late(L, cards, n) {
+  const before = L.laid.length;
   for (const { key, c, next } of cards) {
     if (L.laid.some((x) => x.key === key)) continue;   // another window of this very list was sent it before
     if (next === null) { if (L.n !== n) return false; L.laid.push({ j: L.n, key, c }); continue; }
@@ -90,6 +113,7 @@ function late(L, cards, n) {
     const slot = at >= 0 ? at : L.laid.findIndex((x) => x.j > j);
     L.laid.splice(slot < 0 ? L.laid.length : slot, 0, { j, key, c });
   }
+  for (const e of L.ends) e[0] += L.laid.length - before;
   L.owed = false; L.firsts = null; L.rev++;
   return true;
 }
@@ -107,5 +131,6 @@ module.exports = {
   stillThere,
   oneList,
   goneOn,
+  heldBy,
   late,
 };

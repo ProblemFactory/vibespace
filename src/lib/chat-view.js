@@ -4490,7 +4490,7 @@ class ChatView {
     this._walkAsked = true;
     this._gapFetch(`/api/session-history-gap?${base}&walk=1${this._gapSidQ()}`).catch(() => { });
   }
-  _gapSidQ() { const sid = (this._residentMark && this._residentSid) || this.sessionId; return sid ? `&sid=${encodeURIComponent(sid)}${this._residentMark ? `&rs=${encodeURIComponent(this._residentMark)}` : ''}` : ''; }
+  _gapSidQ() { const sid = (this._residentMark && this._residentSid) || this.sessionId; return sid ? `&sid=${encodeURIComponent(sid)}${this._residentMark ? `&rs=${encodeURIComponent(this._residentMark)}&held=${this._total || 0}` : ''}` : ''; }   // `held`: how many cards of that list this window counts (row B-54e3: src/view-list.js heldBy)
   /** E7 STEP ONE (主开发 r9141 / r9254): is the «history-at» road open for this view (the hub said so on its last attach), and its query word */
   _historyAtOn() { return this._historyAt === true && !!this._canPaginate && !this._readOnly; }
   _atQ() { return this._historyAtOn() ? '&at=1' : ''; }

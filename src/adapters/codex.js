@@ -1769,7 +1769,7 @@ async function poolRead(op, payload, opts) {
   return out;
 }
 async function jsonlGapInfoAsync(fp, ceil = null, { always = false, pieces = null, runs = true, told = null } = {}) { return poolRead('gapInfo', { fp, ...(told ? { told } : {}), ...(runs ? {} : { runs: false }), ...(ceil ? { ceil } : {}), ...(always ? { always: true } : {}), ...(pieces ? { pieces } : {}), ...tailWord(fp) }); }   // E1: the stamp rides the op; E8 (b): the bound too (the worker has no settings)
-async function readJsonlLineRangeAsync(fp, startLine, endLine) { return poolRead('lineRange', { fp, startLine, endLine }); }
+async function readJsonlLineRangeAsync(fp, startLine, endLine, about = null) { return poolRead('lineRange', { fp, startLine, endLine, ...(about ? { about } : {}) }); }
 async function scanJsonlUserTurnsAsync(fp, backend, sent = null) { return poolRead('userTurns', { fp, backend, sent }); }
 /** readJsonlTail's FULL read in the worker (the async warm's cold path, chunk
  *  C): resolves `{entry, mode, bytes}` — the same span entry the sync reader
@@ -2542,13 +2542,20 @@ function searchJsonlFull(fp, backend, query, maxResults = 500, { bound = lineBou
 
 // Read raw records for line range [startLine, endLine) by seeking to the
 // indexed byte offsets — no full-file read, no string-limit risk.
-function readJsonlLineRange(fp, startLine, endLine) {
+// `about` = { a, b, from, to, max } (row B-54e3): these lines are of the ones [a, b) about a page [from, to). More than `max` bytes of
+// them beside the page's own: null, and nothing is read (a line past the line bound counts for none: it is not read either)
+function readJsonlLineRange(fp, startLine, endLine, about = null) {
   fp = plainJsonlPath(fp);
   const { offsets, totalLines, size } = getJsonlLineIndex(fp);
   const s = Math.max(0, Math.min(startLine, totalLines));
   const e = Math.max(s, Math.min(endLine, totalLines));
   if (e <= s) return [];
   const endOf = (k) => (k < totalLines ? offsets[k] : size);
+  if (about) {
+    let bytes = 0;
+    for (let k = Math.max(0, about.a); k < Math.min(about.b, totalLines); k++) { const len = endOf(k + 1) - offsets[k]; if ((k < about.from || k >= about.to) && len <= lineBound) bytes += len; }
+    if (bytes > about.max) return null;
+  }
   const fd = fs.openSync(fp, 'r');
   try {
     const records = [];

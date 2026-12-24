@@ -254,17 +254,34 @@ console.log('§6 the list by itself');
   ok(one === true && after === '3a 5p 7o 7b 10q' && L.owed === false && L.rev === 1, `late cards take the place in front of the card they were sent before; one that stands already is not laid twice (${after})`);
   const M = () => Object.assign(make({ owed: true }), { n: 10, laid: [], firsts: new Map([['r5', 5]]) });
   ok(VL.late(M(), [{ key: 'p', c: 2, next: 'r6' }], 10) === false && VL.late(M(), [{ key: 'p', c: 2, next: null }], 9) === false, 'in front of a card no record begins with, or at the end of a list that went on: its place cannot be told');
-  const a3 = [[3, 'a']], endAt = (at, hash = 'e') => ({ at, len: 9, hash }), list = (n, x = {}) => ({ laid: (x.laid || a3).map(([j, key]) => ({ j, key })), n, flushAt: new Set(x.at || [6]), owed: !!x.owed, end: 'end' in x ? x.end : endAt(n), state: { of: n }, rev: 0 }), kept = list(10);
+  const a3 = [[3, 'a']], endAt = (at, hash = 'e') => ({ at, len: 9, hash }), list = (n, x = {}) => ({ laid: (x.laid || a3).map(([j, key]) => ({ j, key })), n, flushAt: new Set(x.at || [6]), owed: !!x.owed, end: 'end' in x ? x.end : endAt(n), state: { of: n }, rev: 0, ends: [[n, n]] }), kept = list(10);
   ok(VL.oneList(kept, list(10)) && VL.oneList(kept, list(10, { end: null })) && [list(10, { end: endAt(11) }), list(10, { end: endAt(10, 'f') }), list(12)].every((x) => !VL.oneList(kept, x) && VL.oneList(kept, x, true)), 'two lists that end at one place of the file are one; one that went farther is, once the file is asked');
   ok([list(9), list(10, { laid: [] }), list(10, { laid: [[3, 'b']] }), list(12, { laid: [...a3, [11, 'n']] }), list(10, { at: [] }), list(12, { at: [6, 12] })].every((x) => !VL.oneList(kept, x) && !VL.oneList(kept, x, true)) && VL.oneList(list(10, { owed: true }), list(10, { owed: true })) && !VL.oneList(list(10, { owed: true }), list(12, { owed: true }), true), '…never where one has a card or a rewind\'s end the other has not, where the kept one went farther, or where the browser\'s cards are owed to two ends');
   const far = list(12), on = VL.goneOn(list(10), far), stay = VL.goneOn(list(10), list(10, { end: endAt(11) }));
-  ok(same([on.n, on.state, on.end, on.rev], [12, { of: 12 }, endAt(12), 1]) && on.laid === far.laid && same([stay.n, stay.end, stay.rev], [10, endAt(11), 0]), 'the kept list goes on to the later window\'s end, its cards as that one saw them, and an answer under way begins anew');
+  ok(same([on.n, on.state, on.end, on.rev], [12, { of: 12 }, endAt(12), 1]) && on.laid === far.laid && same(on.ends, [[10, 10], [12, 12]]) && same([stay.n, stay.end, stay.rev], [10, endAt(11), 0]), 'the kept list goes on to the later window\'s end, its cards as that one saw them, and an answer under way begins anew');
   const went = make({ end: endAt(880) }), out = { n: 5, laid: [], state: null }, to = [endAt(700), null, endAt(880, 'f'), endAt(900)].map((end) => { VL.commit(went, { out, end }); return `${went.end.at}${went.end.hash}`; });
   ok(same(to, ['880e', '880e', '880f', '900e']), 'an answer read to an earlier end than another window of the list since does not set that end back', to);
   const low = make({ end: endAt(880) }); MUT.load('src/view-list.js', anchored(read('src/view-list.js'), '  if (end && !(L.end && L.end.at > end.at)) L.end = end;', '  if (end) L.end = end;', 'the end as the last answer read it'), 'end-set-back').commit(low, { out, end: endAt(700) });   // stale-pins: kept — the red copy's own text
   ok(low.end.at === 700, 'RED (the end as the last answer read it): it is set back', low.end);
   const here = { ino: 7, dev: 1, size: 900, line: true, len: 400, head: 'h', end: 'e' }, E = make({ end: { at: 880, len: 380, hash: 'e' } });
   ok(VL.stillThere(E, here) && VL.stillThere(make(), { ...here, end: null }) && [{ end: 'f' }, { end: null }, { head: 'i' }, { len: 399 }, { line: false }, { size: 899 }, { ino: 8 }, { dev: 2 }].every((x) => !VL.stillThere(E, { ...here, ...x })) && !VL.stillThere(E, null), 'the file is the one the list was read from only where its numbers, its size, the bytes at its place and the ones before its counted end say so');
+}
+
+{
+  // HOW FAR THE LIST GOES FOR A WINDOW THAT COUNTS SO MANY CARDS (row B-54e3, 主开发 r17127), through the real attach and an ask of a file grown since
+  X.told = []; X.small = false;
+  const w = world(SHORT), F = await HUB.attach(w), L = SS.viewListOf(w.conv, F.residentMark), size = () => fs.statSync(w.fp).size, was = size(), first = J(L.ends); grow(w, talk(3, 'since', 80));
+  const P = await HUB.page(w, F.residentMark, 0, 10), now = size(), VL = REAL.VL, at1 = (n) => { const x = VL.heldBy(L, n); return x === L ? 'all' : x && x.end.at; };
+  ok(first === J([[F.totalCount, was]]) && P.total === F.totalCount + 6 && J(L.ends) === J([[F.totalCount, was], [P.total, now]]), 'the attach and each answer note how far the file was read when they counted so many cards', { first, ends: L.ends, total: P.total });
+  ok(same([F.totalCount, F.totalCount + 1, P.total, String(P.total + 5), F.totalCount - 1, undefined, '', 'x', -1].map(at1), [was, was, now, now, null, 'all', 'all', 'all', 'all']) && VL.heldBy(null, 5) === null, 'a window that counts as many: that far, cards that came late in its count; fewer than any answer counted: not known; no count: the list itself');
+  F.shut();
+  const M = VL.viewList({ id: 'v', conv: 'c', start: { ino: 1, dev: 1, byte: 0 }, head: { head: 'h', len: 1 } }), out = { n: 1, laid: [], state: null };
+  for (const [total, end] of [[9, 90], [5, 50], [9, 80], [9, 95], [7, 70]]) VL.commit(M, { out, end: { at: end, len: 1, hash: 'e' }, total }); const laid = J(M.ends); VL.commit(M, { out }); for (let i = 0; i < 300; i++) VL.commit(M, { out, end: { at: 100 + i, len: 1, hash: 'e' }, total: 10 + i });
+  ok(laid === J([[5, 50], [7, 70], [9, 80]]) && M.ends.length === 256 && M.ends[0][0] === 54 && M.ends.at(-1)[1] === 399, 'one count twice: the nearer place; an answer that comes home late stands at its count; two hundred and fifty-six are kept', [laid, M.ends.length, M.ends[0]]);
+  // A CARD THAT CAME LATE is in the window's count and in every answer's: a window answered at five cards, the list since gone on to six, says six once the card has come, and holds what the five held
+  const W = VL.viewList({ id: 'v', conv: 'c', start: { ino: 1, dev: 1, byte: 0 }, head: { head: 'h', len: 1 } }); for (const [total, end] of [[5, 50], [6, 60]]) VL.commit(W, { out: { n: total, laid: [], state: null }, end: { at: end, len: 1, hash: 'e' }, total });
+  W.firsts = new Map([['m2', 2]]); const card1 = { key: 'b1', c: { id: 'b1' }, next: 'm2' }, went = [VL.late(W, [card1], 5), VL.late(W, [card1], 6)], far = (n) => { const x = VL.heldBy(W, n); return x && x.end.at; };
+  ok(same(went, [true, true]) && same(W.ends, [[6, 50], [7, 60]]) && same([5, 6, 7].map(far), [null, 50, 60]), 'a late card, sent to two windows of one list, counts once in every answer: neither window is taken for one that was answered farther on', [went, W.ends]);
 }
 
 console.log('§7 who is handed no mark, and the page\'s half');
@@ -277,7 +294,7 @@ console.log('§7 who is handed no mark, and the page\'s half');
   const CV = read('src/lib/chat-view.js'), CS = read('src/lib/chat-search.js'), SL = read('src/lib/session-lifecycle.js'), said = 'This window lost its place in the history, so it is drawn again from the newest messages.';
   const half = {
     page: CV.includes("if (askedWith) { query.set('rs', askedWith); query.set('sid', String(this._residentSid || this.sessionId || '')); }"), map: CV.includes("&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? this._gapSidQ() : ''}`)"),
-    lines: CV.includes("_gapSidQ() { const sid = (this._residentMark && this._residentSid) || this.sessionId; return sid ? `&sid=${encodeURIComponent(sid)}${this._residentMark ? `&rs=${encodeURIComponent(this._residentMark)}` : ''}` : ''; }"),
+    lines: CV.includes("_gapSidQ() { const sid = (this._residentMark && this._residentSid) || this.sessionId; return sid ? `&sid=${encodeURIComponent(sid)}${this._residentMark ? `&rs=${encodeURIComponent(this._residentMark)}&held=${this._total || 0}` : ''}` : ''; }"),
     search: CS.includes("const own = typeof this._listMark === 'function' ? this._listMark() : null; if (own) { base.set('rs', own); const at = typeof this._listSid === 'function' ? this._listSid() : null; if (at) base.set('sid', at); }") && CV.includes('listMark: () => this._residentMark || null, listSid: () => this._residentSid || null,'),
     searchTakes: CS.includes("if (own && data && data.listMoved && typeof this._listMoved === 'function') this._listMoved(own);") && CV.includes('listMoved: (mark) => this._residentMoved(mark),'),
     // the id the list is kept under: a window whose session ended is drawn as a view under the view's id, and the cards that come late to that list are drawn there

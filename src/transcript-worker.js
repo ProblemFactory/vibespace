@@ -289,7 +289,7 @@ function runOp(op, payload = {}) {
       return { result: _codex().jsonlGapInfo(payload.fp, payload.ceil || null, { always: payload.always === true, tail: payload.tail, tailIno: payload.tailIno, pieces: payload.pieces, runs: payload.runs !== false, told: payload.told }) };   // pieces: a codex conversation's earlier files (B-437e unit 1 B2) · E1 (主开发 r7081): the load's stamp, the ceiling of older reads
     }
     case 'lineRange': {
-      return { result: _codex().readJsonlLineRange(payload.fp, payload.startLine, payload.endLine) };
+      return { result: _codex().readJsonlLineRange(payload.fp, payload.startLine, payload.endLine, payload.about || null) };
     }
     case 'userTurns': {
       return { result: _codex().scanJsonlUserTurns(payload.fp, payload.backend, payload.sent || null) };

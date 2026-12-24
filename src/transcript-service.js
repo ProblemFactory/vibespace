@@ -314,6 +314,7 @@ const NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP']), SEARC
 const hideEmptyHooksNow = () => { try { const MM = require('./message-manager').MessageManager; return !MM.getSetting || MM.getSetting('chat.hideEmptyHooks') !== false; } catch { return true; } };
 const SEAM = require('./history-seam.js');   // PURE (E1, 主开发 r7068): the run rule every cut of the seam lands on
 const ONCE = require('./read-once.js');   // PURE (row B-54e3): the lines a page of a window reads, where the file's repeats are told
+const ABOUT_MAX = 8 * 1048576;   // …and the bytes of the lines read about a page of the range's cards (gapSlabAt)
 const HAT = require('./history-at.js');   // PURE (E7 step one, 主开发 r9141): «history-at» — an older page by id, then by line
 /** E1 (主开发 r7081 hold (b)): a paired machine that did not answer is a CAUSE, never an empty answer — a CODE WORD the page words
  *  in its own sentence; the machine's raw words went to the journal (tryDevice's warn), never to the page. */
@@ -1041,7 +1042,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       try { if (typeof mm.endLateAllows === 'function') mm.endLateAllows(false); } catch { }   // as its attach did: the agent never said
       if (kept ? ST.viewListOf(r.sessionId, rs) !== list : (made.out.laid.length || N.browserCardsOwed())) return MOVED;   // let go meanwhile; or a list found again that is laid cards now: whether they stood in it before, nothing says
       if (list.rev !== was) continue;   // while it was converted its browser cards came: they stand in the window, so they are counted. Or a later window took the list on
-      VL.commit(list, { ...made, end: sm.listEnd() });
+      VL.commit(list, { ...made, end: sm.listEnd(), total: mm.total });
       if (!kept) ST.noteViewStamp(ST.viewStampOf(sid) ? null : sid, r.sessionId, list.start, list);
       return { mm, session: null, notLoaded: null, notLoadedInfo: null };
     }
@@ -1268,10 +1269,11 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   /** …as the gap's facts of the same page read them: handed on to its lines, so the mark, the count and the lines are of ONE answer, and one
    *  file that is not here costs a page one walk of the folders. null: they were read, and the conversation has one file; undefined: ask */
   const partsIn = (gap) => (gap ? gap.parts || null : undefined);
-  /** the records of the lines [from, to), read out of the files they lie in, each under its line's number in them all */
-  async function linesOf(ref, fp, from, to, known) {
+  /** the records of the lines [from, to), read out of the files they lie in, each under its line's number in them all. `about`: null where they are more than its bound (src/adapters/codex.js
+   *  readJsonlLineRange; one file alone) */
+  async function linesOf(ref, fp, from, to, known, about = null) {
     const parts = known === undefined ? await linePartsOf(ref, fp) : known;
-    if (!parts) return readJsonlLineRangeAsync(fp, from, to);
+    if (!parts) return about ? readJsonlLineRangeAsync(fp, from, to, about) : readJsonlLineRangeAsync(fp, from, to);
     const out = [];
     for (const p of parts) {
       if (p.holes && (p.from === 0 ? from === 0 : from < p.from && p.from <= to)) for (const h of p.holes) out.push({ ...h, __line: p.from });   // what is not here is said in its place, by the one page that passes it
@@ -1410,7 +1412,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const withApart = async (page, records, all = null, tail = false) => {
       if (!once) return page;
       const held = Number.isFinite(ceilLine) ? ceilLine : Infinity, isOwn = (rec) => once.own(rec.__line), put = (value) => Object.defineProperty(page, 'apart', { value });
-      if (records.every(isOwn)) return put({ calls: new Set() });
+      if (records.every(isOwn)) return put({ calls: new Set(), held });
       // the answers read past the page's end go with the calls they answer
       const made = new Set(records.filter(isOwn).flatMap(SEAM.toolUseIdsOf)), other = new Set(records.filter((rec) => (tail && rec.__line >= page.toLine ? !SEAM.toolResultIdsOf(rec).some((id) => made.has(id)) : !isOwn(rec))));
       return put({ calls: ONCE.callsKept(records, once), ...ONCE.readApart(all || await cardsOf(records), await cardsOf(ONCE.listFacts(records, other, { whole: true })), once), held });
@@ -1423,15 +1425,19 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       if (rc && Array.isArray(rc.messages)) {
         const page = { messages: rc.messages, fromLine: rc.fromLine, toLine: rc.toLine, runCut: null, cards: 'range' };
         // the pass hands on cards, not their records: they are read here, with the EDGE lines before the page and behind it, for a card may begin above it and its last one has the words of what follows;
-        // and farther, FAR lines at most either way, where those do not tell it (intoAbove, sameWords)
+        // and farther, FAR lines at most either way, where those do not tell it (intoAbove, sameWords). MORE THAN ABOUT_MAX BYTES OF THEM: the page goes by its own lines alone, or by as many as were read
+        // before. What was written over an edge that no line read reaches past stands on both sides of it (acrossEdges, stays)
         const top = Math.max(0, rc.fromLine - ONCE.FAR), end = Math.min(totalLines, rc.toLine + ONCE.FAR); let lo = Math.max(0, rc.fromLine - ONCE.EDGE), hi = Math.min(end, rc.toLine + ONCE.EDGE), l = once ? top : end;
         while (l < end && once.own(l)) l++;
         if (l >= end) return withApart(page, []);
-        const lines = async (a, b) => { try { return (await linesOf(ref, fp, a, b)).filter((rec) => !isSubagentMessage(rec)); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); } };
-        let near = await lines(lo, hi), all = await cardsOf(near);
-        while (lo > top && ONCE.intoAbove(rc.messages, all, once, rc)) { const up = Math.max(top, lo - 512); near = (await lines(up, lo)).concat(near); lo = up; all = await cardsOf(near); }
-        while (hi < end && !ONCE.sameWords(rc.messages, all, once)) { const down = Math.min(end, hi + 512); near = near.concat(await lines(hi, down)); hi = down; all = await cardsOf(near); }
+        const lines = async (a, b) => { try { const got = await linesOf(ref, fp, a, b, parts, { a: Math.min(a, lo), b: Math.max(b, hi), from: rc.fromLine, to: rc.toLine, max: ABOUT_MAX }); return got && got.filter((rec) => !isSubagentMessage(rec)); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); } };
+        let near = await lines(lo, hi), more = null;
+        if (!near) { lo = rc.fromLine; hi = rc.toLine; near = await lines(lo, hi); }
+        let all = await cardsOf(near);
+        while (lo > top && ONCE.intoAbove(rc.messages, all, once, rc) && (more = await lines(Math.max(top, lo - 512), lo))) { near = more.concat(near); lo = Math.max(top, lo - 512); all = await cardsOf(near); }
+        while (hi < end && !ONCE.sameWords(rc.messages, all, once) && (more = await lines(hi, Math.min(end, hi + 512)))) { near = near.concat(more); hi = Math.min(end, hi + 512); all = await cardsOf(near); }
         await withApart(page, near, all);
+        page.apart.extra = ONCE.acrossEdges(rc.messages, all, once, rc, page.apart); page.apart.kept = ONCE.stays(rc.messages, all, once);
         for (const k of ['words', 'extra']) for (const [at, c] of page.apart[k] || []) if (c.srcLine < rc.fromLine || c.srcLine >= rc.toLine) page.apart[k].delete(at);
         return page;
       }
@@ -1579,25 +1585,33 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (x && x.superseded) return { superseded: true };   // a newer ask of this conversation took its place: dropped, never queued
     if (!x || x.stopped) return { stopped: true };        // the asker hung up
     const page = { hits: Array.isArray(x.hits) ? x.hits : [], covered: Array.isArray(x.covered) ? x.covered : null, notSearched: Array.isArray(x.notSearched) ? x.notSearched : [], more: !!x.more, before: x.more && Number.isFinite(x.before) ? x.before : null };
-    if (once) await hitsOnce(ref, page, query, once, { rs, sid });   // before the list's own cards are looked for
+    if (once) await hitsOnce(ref, page, query, once, { gap, rs, sid });   // before the list's own cards are looked for
     await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), lineOwn, listFrom, rs, sid });
     return page;
   }
   /** A RECORD WRITTEN TWICE IS FOUND ONCE (row B-54e3): the search reads every line, so it finds each place. One whose record has its place above the list is told there (what only the second
    *  place's card holds, an answer written once, is in the card there too); one the list holds goes where the list's card has the words, for that card is found by itself; else it stays,
-   *  as the card of such a call does on the page (src/read-once.js callsKept). A list that cannot be had: it stays */
-  async function hitsOnce(ref, page, q, once, { rs = null, sid = null } = {}) {
+   *  as the card of such a call does on the page (src/read-once.js callsKept). A list that cannot be had: it stays. AND A LIST NOBODY HOLDS IS NOT READ FOR A PAGE THAT LIES WHOLLY ABOVE IT
+ *  (joinResident reads none for it either): a loaded conversation's stands in memory, another's (a View History, a conversation no window has open) would be read and drawn whole at each such
+ *  page. NAMED: there the hit of such a second place stays, beside the one the first page found in the list */
+  async function hitsOnce(ref, page, q, once, { gap = null, rs = null, sid = null } = {}) {
     const twice = page.hits.filter((h) => Number.isFinite(h.line) && !once.own(h.line)), gone = new Set();
     if (!twice.length) return;
-    let mm = null;
-    if (twice.some((h) => !once.above(h.line))) try { mm = (await (ownsItsList(ref, { rs, sid }) ? ownView(ref, rs, sid) : view(ref))).mm || null; } catch { mm = null; }
-    const N = q.toLowerCase(), CT = require('./card-search-text.js'), partOf = (id) => cardKeyOf(id).replace(/@L\d+/, '').replace(/\.\d+$/, ''), listed = (h) => (mm && Array.isArray(mm.messages) ? mm.messages.filter((m) => m && (partOf(m.id) === partOf(h.id) || (!!m.uuid && partOf(h.id) === `u:${m.uuid}`))) : []);
+    const own = ownsItsList(ref, { rs, sid }), above = !!page.covered && !(page.covered[1] > (gap && Number.isFinite(gap.tailStartLine) ? gap.tailStartLine : 0));
+    let mm = null, cards = null;   // cards: the list's, by the message each is of and by its record; one reading of the list, at the first need
+    if (twice.some((h) => !once.above(h.line)) && (!above || (!own && liveWithHistory(norm(ref))))) try { mm = (await (own ? ownView(ref, rs, sid) : view(ref))).mm || null; } catch { mm = null; }
+    const N = q.toLowerCase(), CT = require('./card-search-text.js'), partOf = (id) => cardKeyOf(id).replace(/@L\d+/, '').replace(/\.\d+$/, ''), part = new Map(page.hits.map((h) => [h, partOf(h.id)]));
+    const place = (h, line) => `${line} ${part.get(h)}`, there = new Set(page.hits.map((h) => place(h, h.line)));
+    const listed = (h) => {
+      if (!cards) { cards = new Map(); for (const m of (mm && Array.isArray(mm.messages) ? mm.messages : [])) if (m) for (const k of new Set([partOf(m.id), m.uuid ? `u:${m.uuid}` : ''])) { const l = cards.get(k); if (l) l.push(m); else if (k) cards.set(k, [m]); } }
+      return cards.get(part.get(h)) || [];
+    };
     const hasWords = (m) => { try { return String(CT.cardSearchText(m, CT.formOf(mm)) || '').toLowerCase().includes(N); } catch { return false; } };   // by the name: a list's card knows no line, as a rule
     for (const h of twice) {
       const at = once.at(h.line);
       if (!once.above(h.line)) { if (listed(h).some(hasWords)) gone.add(h); }
-      else if (page.hits.some((x) => x !== h && x.line === at && partOf(x.id) === partOf(h.id))) gone.add(h);   // by the message: a copy that begins inside one numbers its cards from there
-      else h.line = at;
+      else if (there.has(place(h, at))) gone.add(h);   // by the message: a copy that begins inside one numbers its cards from there
+      else { h.line = at; there.add(place(h, at)); }
     }
     page.hits = page.hits.filter((h) => !gone.has(h)).sort((a, b) => b.line - a.line);
   }

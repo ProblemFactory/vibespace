@@ -138,10 +138,28 @@ function intoAbove(cards, near, once, { fromLine, toLine }) {
   for (const [at, c] of slots(near, once)) if ((c.role === 'user' || c.role === 'assistant') && c.srcLine >= fromLine && c.srcLine < toLine && !had.has(at)) return true;
   return false;
 }
-/** A PAGE's CARDS, EACH RECORD AT ITS ONE PLACE. `cards` = those of its every line, as the file's own rows left them; `calls` = callsKept, `words` / `extra` = readApart. A card goes by ITS line.
+/** WHERE THE LINES READ DO NOT REACH the card the whole file's conversion wrote into (FAR lines, or their bound in bytes), nobody knows here whether that card stands anywhere: a message or words that
+ *  they draw on a line of the page where the page has none come in, and the page's last card, an answer that says other words than they do, has its own beside it. Such a one may stand twice. `apart` = readApart's, of the same lines → its `extra` with them */
+function acrossEdges(cards, near, once, { fromLine, toLine }, { words = new Map(), extra = new Map() } = {}) {
+  const had = slots(cards, once), out = new Map(extra), last = cards[cards.length - 1];   // last: what is written below the page goes into a card nothing was drawn behind
+  for (const [at, c] of slots(near, once)) {
+    if ((c.role !== 'user' && c.role !== 'assistant') || !(c.srcLine >= fromLine && c.srcLine < toLine)) continue;
+    if (!had.has(at)) { if (!out.has(at)) out.set(at, words.get(at) || c); } else if (c.role === 'assistant' && had.get(at) === last && !words.has(at) && !equal(had.get(at).content, c.content)) out.set(`${at} own`, c);
+  }
+  return out;
+}
+/** …and THE PAGE'S LAST CARD WHERE IT HAS ITS PLACE ELSEWHERE, an answer that says other words than those lines: they were written into it from farther down than was read, and the page they stand on
+ *  leaves them to the card they went on with. It stays, for nobody knows here whether that one says them. → its id, or null. NAMED (kb-file-structure): where no second place stands within FAR lines a page is
+ *  not read about, and neither rule is asked */
+function stays(cards, near, once) {
+  const last = cards[cards.length - 1]; if (!last || last.role !== 'assistant' || once.own(last.srcLine)) return null;
+  const read = near.filter((c) => c.role === 'assistant' && c.srcLine === last.srcLine).pop();
+  return read && equal(read.content, last.content) ? null : last.id;
+}
+/** A PAGE's CARDS, EACH RECORD AT ITS ONE PLACE. `cards` = those of its every line, as the file's own rows left them; `calls` = callsKept, `words` / `extra` = readApart, `kept` = stays. A card goes by ITS line.
  *  One that stands only by the page's own records comes in at its line's place, is taken back with the card before it, and is named by its line, so it meets no other card's name on another
  *  page; from the line `held` on (the asking list's own part) it keeps its record's name, by which the page tells what it holds already */
-function onePlace(cards, once, { calls, words = new Map(), extra = new Map(), held = Infinity } = {}) {
+function onePlace(cards, once, { calls, words = new Map(), extra = new Map(), kept = null, held = Infinity } = {}) {
   const list = cards.slice(), at = new Map([...slots(cards, once)].map(([k, c]) => [c, k])), taken = new Set(at.values()), names = new Set(cards.map((c) => c && c.id));
   for (const [k, c] of extra) {
     if (taken.has(k)) continue;
@@ -151,7 +169,7 @@ function onePlace(cards, once, { calls, words = new Map(), extra = new Map(), he
   }
   return list.flatMap((c) => {
     if (!c || !Number.isFinite(c.srcLine)) return [c];
-    if (!once.own(c.srcLine)) return c.role === 'tool' && calls.has(c.toolCallId) ? [c] : [];
+    if (!once.own(c.srcLine)) return c.role === 'tool' ? (calls.has(c.toolCallId) ? [c] : []) : kept !== null && c.id === kept ? [{ ...c, id: placeId(c.id, c.srcLine) }] : [];
     const said = words.get(at.get(c)); return [said ? { ...c, content: said.content, meta: said.meta } : c];
   });
 }
@@ -319,4 +337,4 @@ function inOwnTime(records, { again = false } = {}) {
   return records.map((r, i) => i).sort((a, b) => (at[a] < at[b] ? -1 : at[a] > at[b] ? 1 : a - b)).map((i) => records[i]);
 }
 
-module.exports = { runsOf, firstOf, placesFor, pageLines, callsKept, readApart, sameWords, intoAbove, onePlace, SKIP_MAX, EDGE, FAR, LONG_LINE, placeOf, sameRecord, sameRow, noteCalls, otherPlaces, isLong, listFacts, factsOf, newestWalk, newestBy, inOwnTime };
+module.exports = { runsOf, firstOf, placesFor, pageLines, callsKept, readApart, sameWords, intoAbove, acrossEdges, stays, onePlace, SKIP_MAX, EDGE, FAR, LONG_LINE, placeOf, sameRecord, sameRow, noteCalls, otherPlaces, isLong, listFacts, factsOf, newestWalk, newestBy, inOwnTime };

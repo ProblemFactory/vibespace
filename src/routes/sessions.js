@@ -151,7 +151,7 @@ function setup(ctx) {
     // the hub's own short hash, src/transcript-service.js fileMark); the at road's answers name it
     const fileQ = typeof req.query.file === 'string' && req.query.file ? req.query.file : '';   // r9361: only an OLDER page is refused — a closed road's probe or teleport is answered as the release answers it
     const ONCE = require('../read-once.js'), FILE = require('../server/read-once-file.js');
-    const { gap, fp, hostFetchError, hostFetchCause, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte, load: require('../history-seam').loadOf(seam.stamp, seam.by === 'view' ? (viewOf() || {}).list : null) } : null, told: FILE.toldOf, press: req.query.press === '1', always: (at && !atWhy) || (pageAsk && !ref.host), mark: (at && !atWhy) || !!fileQ || pageAsk });   // r8097 (1): a person's press asks the machine
+    const { gap, fp, hostFetchError, hostFetchCause, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte, load: require('../history-seam').loadOf(seam.stamp, seam.by === 'view' ? require('../view-list.js').heldBy((viewOf() || {}).list, req.query.held) : null) } : null, told: FILE.toldOf, press: req.query.press === '1', always: (at && !atWhy) || (pageAsk && !ref.host), mark: (at && !atWhy) || !!fileQ || pageAsk });   // r8097 (1): a person's press asks the machine
     // Carry a remote failure to the client: "no transcript" and "the machine
     // holding it was unreachable" produce the same empty view otherwise.
     // E1 (主开发 r7081 (b)): a machine that did not answer is a CAUSE (503, a code word) — never an OK «no gap» the page reads as the
@@ -231,9 +231,9 @@ function setup(ctx) {
     // session, and a fork holds the same records, so its open question would be shown here. `checked`: a page of the old slab wears what
     // the file's own rows took back; `takenBack: 'unread'` = not known in time, said on the page in words
     const asHeld = (cards) => { const mm = listOf(); return mm ? HELD.asHeld(mm, cards, { from: listFrom(), ring: ringOf() }) : cards; };
-    const checked = async (page) => (page.cards === 'range' || ref.host ? { cards: page.messages, said: null } : HELD.takenBack({ fp, backend: ref.backend, from: page.fromLine, to: page.toLine, cards: page.messages }));
+    const checked = async (page, by, came) => (page.cards === 'range' || ref.host ? { cards: page.messages, said: null } : HELD.takenBack({ fp, backend: ref.backend, from: page.fromLine, to: page.toLine, cards: page.messages, once: by, came }));
     // …AND WHAT NO FILE GIVES BACK STANDS IN ITS PLACE AMONG THEM (主开发 r16001): `dueLines` learns the lines off the loop, `withOwn` lays the cards in the reply
-    const OWN = { fp, backend: ref.backend, end: gap.tailStartLine }, worn = async (page) => (await Promise.all([checked(page), HELD.dueLines(listOf(), OWN)]))[0];
+    const OWN = { fp, backend: ref.backend, end: gap.tailStartLine }, worn = async (page, by, came) => (await Promise.all([checked(page, by, came), HELD.dueLines(listOf(), OWN)]))[0];
     const withOwn = (cards, page) => HELD.ownCards(listOf(), cards, { ...OWN, from: page.fromLine, to: page.toLine, ...whose() });
 
     // E7 (r9141): THE OLDER PAGE BY ID, THEN BY LINE — E4's range cards, the anchor's line included; an id the hub cannot place and a
