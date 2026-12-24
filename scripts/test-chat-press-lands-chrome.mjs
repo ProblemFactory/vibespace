@@ -213,13 +213,13 @@ try {
   sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r, j) => { sock.on('open', r); sock.on('error', j); });
   let seq = 0; const pageErrors = [];
-  // THE WIRE: every read of the conversation the page asks is seen here (its url kept); `rule` answers ONE of them in the hub's place
+  // THE WIRE: every read of the conversation the page asks is seen here (its url kept); `rule` answers ONE of them in the hub's place (`times`: that many)
   const asks = []; let rule = null;
   const paused = async (p) => {
     const url = p.request.url; asks.push(url);
-    const r = rule && !rule.used && rule.takes(url) ? rule : null;
+    const r = rule && (rule.n || 0) < (rule.times || 1) && rule.takes(url) ? rule : null;
     if (!r) return cdp('Fetch.continueRequest', { requestId: p.requestId });
-    r.used = url;
+    r.used = url; r.n = (r.n || 0) + 1;
     const a = await r.answer(url);
     return cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: a.code, responseHeaders: [{ name: 'Content-Type', value: 'application/json; charset=utf-8' }], body: Buffer.from(a.body).toString('base64') });
   };
@@ -316,9 +316,10 @@ try {
   const GAP = (u) => u.includes('/api/session-history-gap') && /[?&]startLine=\d+/.test(u);
   const FAIL = {
     refused: { takes: GAP, answer: async () => ({ code: 503, body: J({ error: 'transcript-unreadable', code: 'transcript-unreadable' }) }) },
-    elsewhere: { takes: GAP, answer: async (u) => { const x = new URL(u); x.searchParams.set('startLine', String(Number(x.searchParams.get('startLine')) + 3000)); const r = await fetch(x); return { code: r.status, body: await r.text() }; } },
+    elsewhere: { times: 2, takes: GAP, answer: async (u) => { const x = new URL(u); x.searchParams.set('startLine', String(Number(x.searchParams.get('startLine')) + 3000)); const r = await fetch(x); return { code: r.status, body: await r.text() }; } },
     empty: { takes: (u) => u.includes('/api/session-messages') && /[?&]offset=/.test(u), answer: async () => ({ code: 200, body: J({ messages: [], total: 0 }) }) },
   };
+  // a page that begins past the asked line is asked once more, as one that keeps the rest of a message begun above it (主开发 r16099): both are answered from elsewhere
   const sceneFail = async (how, { red = false } = {}) => {
     const tail = await toTail(), quiet = await waitFor("window.__pl.row() === ''", ROW_MS), before = await still(), e = await early();   // the line of the scene before has left: what is read below is this scene's
     rule = { ...FAIL[how] };
