@@ -343,7 +343,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // THE WAY BACK INTO A PROGRAM THAT STILL RUNS ON ANOTHER MACHINE (rows B-fb3d and B-a69b, 主开发 r16717 / r16770): the press on the card of a held terminal, or on a refused
           // resume's bar, names it (`heldSid`). It only attaches (src/spawn/dial.js, ssh.js: that machine is asked again, and a program that is over is said), so it carries no
           // account: one saved with the conversation, or the default, would be a start's. A terminal's is an adopted process from here (`keeperSid`), as a chat's card names one
-          delete data._wentInto; delete data._endsRun; delete data._loginSaid; delete data._paysThere;   // the hub's own words, never a frame's: a look found a run of this conversation, and the create goes into it (src/spawn/ssh.js, dial.js), or ends it · the login its own rule laid (below) · whose account that run is on, where the start named the same one
+          delete data._wentInto; delete data._endsRun; delete data._loginSaid; delete data._paysThere;   // the hub's own words, never a frame's: a look found a run of this conversation, and the create goes into it (src/spawn/ssh.js, dial.js), or ends it · the login its own rule laid (below) · whose account that run is on, as this hub's own record of it says
           if (data.heldSid != null) {
             let heldOn = null; try { heldOn = hosts.get(data.hostId); } catch { }   // a list not read is refused by its own words below
             const way = wayBackOf(data, { dial: !heldOn || spawnFor(heldOn).id === 'dial' }), chat = data.mode === 'chat';
@@ -1966,13 +1966,12 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             for (const fl of ta) { if (!rargs.includes(fl[0])) rargs.push(...fl); }
             const sp = await spawnFor(h).chat(ladderCtx({ h, shq, rcmd: rcmdR, rargs }));
             if (!sp) return; // the ladder answered the socket
-            // B-a69b: back in a run that stood there on its own — nobody read what THAT one runs with, so no account, permission or effort of this create is told as its
-            // own (the badge says «unknown»), and a restart of it takes what is saved with the conversation (resume-continuity runValuesOf)
-            // …and a resume that named no account and met a run of its conversation there went into THAT run: whose login it is on, and which permission mode it is in, nobody read either, never this start's
-            if (data.heldSid || (data._wentInto && (!data.accountId || data._loginSaid === true))) { for (const k of ['_accountId', '_billingHow', '_authAtSpawn', '_permissionMode', ...(data.heldSid ? ['_effort', '_modelOrigin', '_effortOrigin'] : [])]) session[k] = null; session._valuesNotKnown = true; }
-            // …and one that named the very account that run is on, by its own record here (row B-8604, `_paysThere`): WHO PAYS is known, and is told and kept as on the way back into a held terminal (src/spawn/
-            // dial.js); nobody read the rest of it: the road it bills by, the token it spends, its permission mode
-            else if (data._wentInto && data._paysThere) { const own = data._paysThere === 'subscription'; for (const k of ['_billingHow', '_oatRoad', '_oatGen', '_permissionMode']) session[k] = null; session._accountId = own ? null : data._paysThere; session._authAtSpawn = own ? 'remote-global' : null; session._valuesNotKnown = own ? 'own-login' : true; }
+            // B-a69b: back in a run that stood there on its own (`_wentInto`: by the way back, by a resume that named no account and met it, or by one that named the very account it is on) — nobody read what THAT
+            // one runs with, so no account, billing road, token or permission of this create (on the way back its effort too) is told as its own: the badge says «unknown», and a restart of it takes what is saved
+            // with the conversation (resume-continuity runValuesOf)
+            // …BUT WHO PAYS FOR IT is told and kept where this hub's own record of that run says it (`_paysThere`, row B-8604; on every way in: 主开发 r17050), as on the way back into a held terminal (src/spawn/
+            // dial.js): that account, or that machine's own login, SAID. Left blank, a restart with nothing saved went where a start with no account goes (this hub's default one, or that machine's own login), and who pays moved with nobody told
+            if (data.heldSid || data._wentInto) { const on = data._paysThere || null, own = on === 'subscription'; for (const k of ['_accountId', '_billingHow', '_oatRoad', '_oatGen', '_authAtSpawn', '_permissionMode', ...(data.heldSid ? ['_effort', '_modelOrigin', '_effortOrigin'] : [])]) session[k] = null; if (own) session._authAtSpawn = 'remote-global'; else session._accountId = on; session._valuesNotKnown = own ? 'own-login' : true; }
             ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = sp); held.takeBack = sp.takeBack || null;
           }
           // SPAWN-TIME RE-RESOLVE (B-a18e) + THE CLI LOCATION LAW (lane cli-shell-truth): the pty terminal, the chat

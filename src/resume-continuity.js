@@ -244,12 +244,12 @@ function keptRunFacts(s) {
 const modeNotRead = (s) => !!(s && s._valuesNotKnown) && !s._permissionMode;
 
 /** WHO PAYS FOR A RUN, from its own note (runValuesOf; its kept record's, keptRunValues), asked by a start that met it where it still stands (row B-8604, 主开发 r16968) → an account's id, a pool's
- *  its own; 'subscription' = that machine's own login, where the note says what the run was started with and names no account; '' = not known: no note, one of a window that went
+ *  its own; 'subscription' = that machine's own login, where the note says what the run was started with and names no account, or one that was just that login as the run began (`billingHow`
+ *  «host-login», 主开发 r17014 / r17050): the program reads that machine's sign-in file and pays as whoever is signed in there now, so the login is known and whose it is is not; '' = not known: no note, one of a window that went
  *  into a program that ran already (`accountOnly`: the word of that window, not of the run), or the note of another conversation's run; nor by a note that names an account and does not
- *  show that the program has that account's own sign-in (`billingHow`, 主开发 r17014): «host-login» = the account was that machine's own login as the run began, so the program reads that machine's
- *  sign-in file and pays as whoever is signed in there now, and this hub hears nothing of a change. A note that does not say how is no better known */
+ *  say how it billed, so not that the program has that account's own sign-in */
 const paidBy = (run, { backend, conversationId }) => (!(run && run.accountOnly !== true && run.backend === backend && run.ids.includes(conversationId)) ? ''
-  : !run.accountId ? 'subscription' : run.billingHow && run.billingHow !== 'host-login' ? run.accountId : '');
+  : !run.accountId || run.billingHow === 'host-login' ? 'subscription' : run.billingHow ? run.accountId : '');
 
 /**
  * The create a restart sends, with the ending run's values over its own.

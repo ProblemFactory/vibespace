@@ -1419,7 +1419,8 @@ function sessionAuth(s) {
   // THE HARNESS answers (descriptor billingIdentity — claude.js / codex.js own their
   // rungs); a harness that declares none bills nothing (shell terminals, ACP agents).
   let h = null; try { h = require('./src/harnesses').get(be); } catch { }
-  if (h && typeof h.billingIdentity === 'function' && s._valuesNotKnown === true && !s._accountId) return withHost({ source: 'unknown' });   // B-fb3d, B-a69b: it went back into a program nobody has read (src/spawn/dial.js; src/ws-create.js, a chat's): no harness may say «that machine's own login» of it
+  const listed = () => s._accountId && (accounts.get(s._accountId) || accounts.providerRecordOf?.(s._accountId));
+  if (h && typeof h.billingIdentity === 'function' && s._valuesNotKnown === true && !listed()) return withHost({ source: 'unknown' });   // B-fb3d, B-a69b: it went back into a program nobody has read (src/spawn/dial.js; src/ws-create.js, a chat's): no harness may say «that machine's own login» of it, nor «API key» of a payer whose account was removed since
   return h && typeof h.billingIdentity === 'function' ? h.billingIdentity(s, { accounts, withHost, poolAuth }) : null;
 }
 

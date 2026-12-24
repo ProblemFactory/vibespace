@@ -171,10 +171,13 @@ const asksRun = (data, { press = true, terminal = false } = {}) => !!(data && da
   && (data.heldSid || (!(!terminal && data.keeperSid && /^[\w-]+$/.test(data.keeperSid)) && endAskedOf(data, { press }) !== true)));
 /** does a chat's start go INTO a run it meets: back into it by a press, with no login that anybody chose, or with the very one that run is on (`pays`, below; '' = not known) */
 const goesInto = (data, pays = '') => !!(data.heldSid || !data.accountId || (pays && pays === data.accountId) || data._loginSaid === true);
-/** WHO PAYS FOR THE RUN THAT STANDS THERE, asked of a start that names an account (row B-8604, 主开发 r16968): a run whose OWN record here names that very account is gone into as with none, for the
- *  payer does not move and there is nothing to ask. `runPays(sid)` = this hub's word for that one run, by its id (src/server/conversation-ops.js), never what is saved with the conversation: that is the
- *  pick itself. → an account's id, 'subscription' = that machine's own login, '' = not known, or not asked: no run, another conversation's (`part`), or a start that goes into any */
-const paysThere = async (k, data, runPays) => (k && k.sid && !k.part && !goesInto(data) && typeof runPays === 'function' ? (await runPays(k.sid)) || '' : '');
+/** the run a start goes into, of those that stand there: the one a way back names, else the first */
+const runFor = (k, data) => (k.all || []).find((x) => x.sid === data.heldSid) || k;
+/** WHO PAYS FOR THE RUN THAT STANDS THERE (row B-8604, 主开发 r16968): a start that names an account goes into a run whose OWN record here names that very account as with none, for the payer does not
+ *  move and there is nothing to ask. ASKED OF EVERY START, the way back too (主开发 r17050): the window it opens says who pays, for with a blank there its next Restart goes where a start with no
+ *  account goes (this hub's default one, or that machine's own login), and who pays moves with nobody told. `runPays(sid)` = this hub's word for that one run, by its id (src/server/conversation-ops.js), never what is saved with the conversation: that is the
+ *  pick itself. → an account's id, 'subscription' = that machine's own login, '' = not known, or not asked: no run, or another conversation's (`part`) */
+const paysThere = async (k, data, runPays) => (k && k.sid && !k.part && typeof runPays === 'function' ? (await runPays(runFor(k, data).sid)) || '' : '');
 /** an ask that was not answered (`k` = the fault): refused by its own name where it has one, else not answered just now */
 const unheard = (h, k) => require('../server/dial-holds.js').lookRefused(h, k) || heldMute(h);
 /** …and its answer (`k` = hosts.findKeeperFor's) → { sid, kind }: attach to it · { card }: refused, nothing starts · null: the start goes on (its sweep ends what a person
@@ -183,7 +186,7 @@ const unheard = (h, k) => require('../server/dial-holds.js').lookRefused(h, k) |
  *  hub's own rule laid (`_loginSaid`, r16410) was stated by nobody: it is gone into as with none. THE END A PERSON NAMED IS JUDGED FIRST: that yes is never answered by going
  *  into the run it was to end, account or none (a way back carries no such end: the create takes it off). A program whose runs nothing here can end (it declares no sweep) is refused that
  *  yes by name, a chat's start and a paired machine's terminal's (an ssh machine's terminal looks for no run): it was started beside the run, or told that the machine is silent. `terminal`: a terminal's start, which attaches to no chat's run. `pays` = whose account
- *  run `k` is on (`paysThere`); told on where it alone let the start in (`pays` of the answer): the window then says who pays, and nothing else of that run */
+ *  that run is on (`paysThere`), told on with it: the window says who pays, and nothing else of that run */
 function runVerdict(k, { data, h, press = true, creator = null, terminal = false, noBack = false, pays = '' }) {
   const card = (m) => ({ card: { type: 'error', reqId: data.reqId, ...m } });
   if (k && k.error) return card(unheard(h, k));   // refused by name for good, or not answered just now
@@ -194,7 +197,7 @@ function runVerdict(k, { data, h, press = true, creator = null, terminal = false
   const noEnd = !require('../resume-store.js').hasWriterSweep(data.backend || 'claude');
   if (noEnd && named(endAskedOf(data, { press }))) return card(runStandsCard({ reqId: data.reqId, h, sid: k.sid, noEnd }));
   if (named(endAskedOf(data, { press }))) { data._endsRun = true; return null; }   // (a yes that named the held terminal beside it is none of these) · seen alive: `endUnheard`
-  if (!terminal && goesInto(data, pays)) { const to = named(data.heldSid) || k; return { sid: to.sid, kind: to.kind, ...(goesInto(data) ? {} : { pays }) }; }
+  if (!terminal && goesInto(data, pays)) { const to = runFor(k, data); return { sid: to.sid, kind: to.kind, pays }; }
   return { card: runStandsCard({ reqId: data.reqId, h, sid: k.sid, noBack, noEnd }) };
 }
 /** THE SWEEP BEFORE A START BROKE, so nobody knows whether it ended anything. Where the look just saw alive the run whose end was asked for (`_endsRun`), nothing is started beside it → the
