@@ -45,6 +45,7 @@ const PRODUCERS = {
   'src/server/vault-run-door.js': { origin: 'vault', scope: 'mixed', types: ['vault-run-ask', 'vault-grant-ask', 'vault-store-refused', 'vault-grant-stale', 'vault-policy-approved'] },
   'src/server/sign-in-notice.js': { origin: 'agent', scope: 'conversation', types: ['sign-in-ask'], why: 'B-1bdf unit 1 (lane bl-windows): the sign-in notice\'s card, filed under the asking conversation\'s own key (its chat draws the card)' },
   'src/server/vault-hooks.js': { origin: 'vault', scope: 'group', types: ['vault-unlock', 'vault-use-failed', 'vault-rotate'] },
+  'src/server/shared-folder-notice.js': { origin: 'machines', scope: 'group', types: [] },   // row B-907c: a Task Group's folder that a machine does not let in — its words name both
   'src/server/dial-holds.js': { origin: 'machines', scope: 'group', types: [] },   // row B-fb3d (主开发 r16717): a held program nobody can judge — no door of its own, its words name the machine
   'src/server/dial-health-watch.js': { origin: 'machines', scope: 'group', types: [] },
   'src/server/usage-pool-engine.js': { origin: 'pool', scope: 'mixed', types: ['reset-credit', 'pool-cross-provider', 'pool-terminal-move', 'pool-bound-move'] },   // B-4373 step 2 (r13915): + the bound pool's at-limit card

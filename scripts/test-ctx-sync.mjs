@@ -164,6 +164,107 @@ ok(verdictOf(rsyncTried), 'ssh with a dead link degrades to the legacy rsync pai
   ok(!!r1 && r1.length === 10 && !!r2 && r2.includes(0), 'r7522 RED CONTROL (the pull with no checks): ten bytes of forty land as the file, and an older agent\'s zeros land');
 }
 
+// row B-907c (主开发 r17076): A SHARED FOLDER THAT A MACHINE DOES NOT LET IN IS SAID — one lasting For-you notice a machine and group, over the
+// real wiring (src/server/task-groups-wiring.js ctxSync), the real look at that machine's home, the real For-you store and, in ⑤, the real
+// asker (src/server/hub-act-ask.js); the machine is words
+{
+  const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+  const TGW = 'src/server/task-groups-wiring.js', NOTE = 'src/server/shared-folder-notice.js', HOSTS = 'src/hosts.js', ASKER = 'src/server/hub-act-ask.js', M4 = mutantCopies('ctx-sync-notice', REPO);
+  const { UserTodoManager } = require('../src/user-todos.js'), { HostManager } = require('../src/hosts.js'), N = require(`../${NOTE}`), P = require('../src/hub-act-policy.js'), J = JSON.stringify;
+  // what that machine answers: the code, and the asker's own word for it (the device client's `ask`; its own allow list has none)
+  const ANSWERS = { never: ['hub_act_denied', 'never'], denied: ['hub_act_denied', 'denied'], broken: ['hub_act_denied', 'error'], asks: ['ask_standing', 'standing'], own: ['op-not-allowed'], down: [] };
+  const coded = (code, ask) => Object.assign(new Error(`that machine said ${code || 'nothing'}`), code ? { code } : {}, ask ? { ask } : {});
+  const quiet = async (f) => { const w = console.warn; console.warn = () => { }; try { return await f(); } finally { console.warn = w; } };
+  const made = [], stores = [], storeOf = (d) => { const s = new UserTodoManager({ dataDir: d, expirySweepMs: 0 }); stores.push(s); return s; };
+  const world = ({ Wiring = require(`../${TGW}`), Home = HostManager, at = null } = {}) => {
+    const d = at || fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ctx-notice-')), folder = path.join(d, 'folder'); if (!at) { made.push(d); fs.mkdirSync(folder); fs.writeFileSync(path.join(folder, 'plan.md'), 'the plan'); }
+    const store = storeOf(d), h = { id: 'far', name: 'the far one', transport: 'dial' }, g = { id: 'T-1', title: 'Tax papers', contextDir: folder };
+    const w = { list: 'lets', acts: [], store, d, judge: null, held: null }, open = new Map([['w1', { host: 'far', cwd: '/x' }]]);
+    const act = async (payload) => {
+      w.acts.push(payload.by);
+      if (w.judge) { const r = await w.judge(payload); if (r && !r.ok) throw coded(r.code, r.ask); return; }
+      if (w.list !== 'lets') throw coded(...ANSWERS[w.list]);
+    };
+    const dm = { status: () => ({ info: {} }), runCmd: async (cmd, args, o) => { await act({ op: 'run-cmd', cmd, args, by: o && o.by }); return { stdout: args[1] === 'echo "$HOME"' ? '/home/u\n' : '' }; }, fsMkdir: async (p, o) => act({ op: 'fs-op', action: 'mkdir', path: p, by: o && o.by }), fsWrite: async (p, b, o) => act({ op: 'fs-op', action: 'write', path: p, by: o && o.by }) };
+    const hosts = { _homes: new Map(), get: () => { if (w.held === 'machines') throw coded('hosts-unread'); return h; }, deviceBounded: async () => dm, homeDir(x, o) { return Home.prototype.homeDir.call(this, x, o); } };
+    const tasks = { isHeldUnread: () => w.held === 'groups', view: () => g, groupsForSession: () => { const l = w.held ? [] : [g]; if (w.held === 'member') Object.defineProperty(l, 'unread', { value: true, enumerable: false }); return l; } };
+    const every = globalThis.setInterval; let tick = null; globalThis.setInterval = (fn) => { tick = fn; return 0; };
+    let api; try { api = Wiring.ctxSync({ tasks, hosts: () => hosts, activeSessions: open, integrationEnabled: () => w.on !== false, serverNotice: () => { }, sessionStatusKey: () => 'k', getUserTodos: () => store }); } finally { globalThis.setInterval = every; }
+    /** one try of the copy, ended (one that is still on its way answers a second at once, so it is asked until its own act was seen; bounded) */
+    w.try = () => quiet(async () => { const n = w.acts.length; for (let i = 0; i < 5000 && w.acts.length === n; i++) { await new Promise((r) => setImmediate(r)); await api.syncRemoteGroupCtx(h, g); } if (w.acts.length === n) throw new Error('the copy never reached that machine'); });
+    /** one round of the 60 s timer, and the copy it asked for (none where no conversation is there, or who is there could not be read) */
+    w.round = () => quiet(async () => { tick(); if (open.size && w.on !== false && !w.held) await w.try(); });
+    w.leave = () => open.clear(); w.back = () => open.set('w1', { host: 'far', cwd: '/x' });
+    w.items = () => store.itemsWithKeyPrefix(N.FOLDER_KEY); w.now = () => w.items().map((i) => i.status).join();
+    w.rows = () => store.snapshot().open.map((i) => (i.itemKey ? 'ours' : i.action.type)).sort().join();
+    return w;
+  };
+  const after = async (w, list) => { w.list = list; await w.try(); return w; }, never = (o) => after(world(o), 'never');
+  // ① said once, in words that name both, and by its own key across a start
+  const a = await never(); await a.try(); await a.round();
+  const it = a.items()[0] || {}, words = N.wordsOf({ machine: 'the far one', group: 'Tax papers' });
+  ok(a.now() === 'open' && it.sessionKey === 'machines' && it.origin === 'machines' && it.kind === 'notice' && it.text === 'The shared folder of Tax papers does not reach the far one' && it.detail === words.detail && it.detail.includes('Machines → the far one → Who can use it') && J(it.i18n) === J(words.i18n), 'B-907c: a machine that lets VibeSpace do nothing there by itself: ONE lasting notice names the group and the machine, and the place where a person changes it');
+  ok(new Set(a.acts).size === 1 && a.acts[0] === 'system:ctx-sync', '…every look of that copy, the one at its home too, goes in the copy\'s own name');
+  a.store.stop(); const a2 = await never({ at: a.d }), kept = a2.items().map((i) => i.id).join() === it.id && a2.now() === 'open';
+  ok(kept, '…a hub started again reads it from the disk and finds it by its key: no second one');
+  // ② gone by itself, and told again when it happens again
+  await after(a2, 'lets'); const gone = a2.items()[0], was = `${gone.status} ${gone.resolvedBy}`; await after(a2, 'never');
+  ok(was === 'done system' && a2.now() === 'open', '…gone by itself once a copy got through; refused again later, it is told again');
+  // ③ a person who closed it is not told twice of one episode, nor one who cleared it off the list
+  const c = await never(); c.store.setStatus(c.items()[0].id, 'done', 'user'); await c.try(); await c.round(); const closed = c.now(); await after(c, 'lets'); await after(c, 'never');
+  ok(closed === 'done' && c.now() === 'open', '…closed by its person it stays closed while the same goes on, and is told anew once it had ended');
+  c.store.setStatus(c.items()[0].id, 'done', 'user'); c.store.clearItems([c.items()[0].id]); await c.try(); await c.round();
+  ok(!c.items().some((i) => i.status === 'open'), '…cleared off the list too');
+  // ④ no conversation of the group there: some rounds, never one; a round that could not read who is where counts for none
+  const e = await never(); e.leave(); const seen = []; for (let i = 0; i < N.FOLDER_ROUNDS; i++) { await e.round(); seen.push(e.now()); }
+  const b = await never(); b.leave(); await b.round(); await b.round(); b.back(); b.list = 'down'; await b.round(); b.leave(); await b.round(); await b.round(); const twice = b.now(); await b.round();
+  ok(seen.join() === 'open,open,done' && twice === 'open' && b.now() === 'done', '…gone when the group has no conversation left there for three rounds of the timer in a row; one taken up again meanwhile, on a link that is down too, starts the count anew');
+  const dark = {}; for (const held of ['groups', 'member', 'machines']) { const w = await never(); w.held = held; for (let i = 0; i < 2 * N.FOLDER_ROUNDS; i++) await w.round(); dark[held] = w.now(); }
+  ok(J(dark) === J({ groups: 'open', member: 'open', machines: 'open' }), '…Task Groups, a membership or the machines not read yet: «no conversation there» is not known, and nothing ends');
+  const off = await never(); off.on = false; for (let i = 0; i < N.FOLDER_ROUNDS; i++) await off.round();
+  ok(off.now() === 'done', '…gone too when the person turned the integration off: nothing is copied then');
+  // ⑤ only the list's own Never is said here. A link that fails, a judge that failed: nothing; that machine's own allow list, or a list that asks first: this one ends
+  const heard = {}; for (const x of ['down', 'broken', 'denied', 'asks', 'own']) { const first = await after(world(), x), later = await after(await never(), x); heard[x] = `${first.now() || 'none'} ${later.now()}`; }
+  ok(J(heard) === J({ down: 'none open', broken: 'none open', denied: 'none done', asks: 'none done', own: 'none done' }), 'B-907c: another answer of that machine files none of these; one that stands ends by an answer, never by a link that fails or a judge that failed');
+  // …the asker itself: a machine that asks first has its one standing notice, with its words; its person closes that one, then sets the list to Never
+  const ASK = require(`../${ASKER}`), asked = (w, Ask = ASK) => {
+    const far = { id: 'far', name: 'the far one', exit: { hub: { mode: 'ask' } } }, asker = Ask.create({ hosts: { get: () => far }, userTodos: w.store, instanceKind: 'cluster', timers: { set: () => ({}), clear() { } } });
+    w.judge = (payload) => asker.check('far', payload); w.set = (mode) => { far.exit.hub.mode = mode; asker.onPolicyChanged('far'); };
+    /** a try that is held: its person closes the asker's notice, and the held act is refused by that */
+    w.close = async () => { const p = w.try(); for (let i = 0; i < 5000 && !asker.list().length; i++) await new Promise((r) => setImmediate(r)); const on = w.rows(), [i] = w.store.snapshot().open; w.said = i.text; w.store.setStatus(i.id, 'done', 'user'); await p; return on; };
+    return Object.assign(w, { asker });
+  };
+  const q = asked(world()), held = await q.close(), shut = q.rows(); await q.try(); const again = q.rows(); q.set('nobody'); await q.try(); const no = q.rows(); q.set('ask'); const p = q.try(); for (let i = 0; i < 5000 && !q.asker.list().length; i++) await new Promise((r) => setImmediate(r)); const both = q.rows(); q.set('everyone'); await p;
+  ok(held === 'hub-act-standing' && shut === '' && again === '' && no === 'ours', '…the real asker: a list that asks first is told by the asker\'s one notice alone, also after its person closed it; the list set to Never is told by this one alone');
+  ok(q.said === 'The shared folders of Task Groups do not reach the far one — its Hub automation asks first' && P.consequenceOf('system:ctx-sync', 'files') === 'other', '…and the asker\'s notice names the shared folders');
+  ok(both === 'hub-act-standing,ours' && q.rows() === '', '…set from Never back to asking, the two stand side by side while the first question waits, and allowing it ends both');
+  // ⑥ many groups on many machines: never refused by the limit of twenty meant for an agent that loops, and never in the way of a question
+  const many = (n, Note = N) => { const s = storeOf(fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ctx-notice-'))); made.push(path.dirname(s._file)); const box = Note.create({ getUserTodos: () => s, log: { } }); for (let i = 0; i < n; i++) box.refused(`far:T-${i}`, { machine: 'the far one', group: `group ${i}` }); return s; };
+  const crowd = (s, Ask = ASK) => { const asker = Ask.create({ hosts: { get: () => ({ id: 'far', name: 'the far one' }) }, userTodos: s, instanceKind: 'cluster', timers: { set: () => ({}), clear() { } } }); for (const by of ['agent:claude:c1', 'system:ctx-sync']) asker.check('far', { op: 'run-cmd', cmd: 'ls', args: [], by }); return asker.list().length; };
+  const full = many(25), notices = full.snapshot().open.length;
+  ok(notices === 25 && crowd(full) === 2, '…twenty-five such notices all stand, and an agent\'s question and a background one are still put to the person');
+  // ⑦ RED COPIES
+  const wire = (from, to, name) => M4.load(TGW, anchored(read(TGW), from, to, name), name), note = (from, to, name) => wire("require('./shared-folder-notice.js')", `require(${J(M4.write(NOTE, anchored(read(NOTE), from, to, name), name))})`, `${name}-wire`);
+  const silent = await never({ Wiring: wire("&& e.ask === 'never') notLetIn.refused(", "&& e.ask === 'nobody') notLetIn.refused(", 'notice-silent') });
+  ok(silent.items().length === 0, 'RED (the refusal not told): nothing is said, as before');
+  const any = asked(world({ Wiring: wire(" && e.ask === 'never') notLetIn.refused(", ') notLetIn.refused(', 'notice-any-denied') })); await any.close();
+  ok(any.rows() === 'ours', 'RED (any refusal of that code read as the list\'s Never): its person closes the asker\'s notice and is told a second time, that the machine lets nothing through');
+  const deaf = await never({ Home: M4.load(HOSTS, anchored(read(HOSTS), "catch (err) { if (refused && (err?.code === 'op-not-allowed' || require('./device-acts.js').refusedByName(err))) refused(err); }\n    return null;", 'catch { }\n    return null;', 'home-deaf'), 'home-deaf').HostManager });
+  ok(deaf.items().length === 0, 'RED (the look at the home swallows its refusal): a machine whose home was never read is never named');
+  const stays = await after(await never({ Wiring: wire('_ctxFailSaid.delete(key); notLetIn.over(key);', '_ctxFailSaid.delete(key);', 'notice-stays') }), 'lets');
+  ok(stays.now() === 'open', 'RED (a copy that got through not told): the notice stands though the folder is there');
+  const nags = await never({ Wiring: note('if (was && !endedOf(was) && (was.status !== \'open\' || was.text === w.text)) return;', '', 'notice-nags') }); nags.store.setStatus(nags.items()[0].id, 'done', 'user'); await nags.try();
+  ok(nags.now() === 'open', 'RED (an episode not remembered): the notice its person closed is back a minute later');
+  const hasty = await never({ Wiring: note('FOLDER_ROUNDS = 3', 'FOLDER_ROUNDS = 1', 'notice-hasty') }); hasty.leave(); await hasty.round();
+  ok(hasty.now() === 'done', 'RED (one round is enough): a conversation that is only being taken up again ends the notice');
+  const blind = await never({ Wiring: wire('if (whole) notLetIn.round(seen);', 'notLetIn.round(seen);', 'notice-blind') }); blind.held = 'member'; for (let i = 0; i < N.FOLDER_ROUNDS; i++) await blind.round();
+  ok(blind.now() === 'done', 'RED (a round that read nothing counted): a membership not read yet ends the notice');
+  const few = many(25, M4.load(NOTE, anchored(read(NOTE), 'openCap: OPEN_CAP, ', '', 'notice-few'), 'notice-few')).snapshot().open.length, mute = crowd(many(25), M4.load(ASKER, anchored(read(ASKER), "sessionName: 'Machines', openCap: OPEN_CAP,\n          expiresAt", "sessionName: 'Machines',\n          expiresAt", 'asker-few'), 'asker-few'));
+  ok(few === 20 && mute === 1, 'RED (the limit of twenty kept): five groups are never named, and an agent\'s question is refused unseen');
+  for (const s of stores) if (s !== a.store) s.stop();
+  for (const d of made) fs.rmSync(d, { recursive: true, force: true });
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

@@ -15451,6 +15451,11 @@ export default {
   // lane ledger-dedup-law (B-7f9e): the standing hub-act item, the growth alarm, the stranger in the memory notice
   "Usage of {machine} is not being recorded — its Hub automation asks first": "{machine} の使用量は記録されていません — Hub 自動化が先に確認を求めています",
   "The device agent on {machine} waits for an update — its Hub automation asks first": "{machine} のデバイスエージェントは更新を待っています — Hub 自動化が先に確認を求めています",
+  "The shared folders of Task Groups do not reach {machine} — its Hub automation asks first": "タスクグループの共有フォルダーは {machine} に届いていません — Hub 自動化が先に確認を求めています",
+  "The shared folder of {group} does not reach {machine}": "「{group}」の共有フォルダーは {machine} に届いていません",
+  "{machine} lets VibeSpace do nothing there by itself, so the files of this Task Group are not copied there: a conversation of the group on that machine finds none, or an old copy.": "{machine} では VibeSpace が自分から操作できないため、このタスクグループのファイルはコピーされていません。そのマシンにあるグループの会話には、ファイルが見つからないか、古いコピーしかありません。",
+  "To let them through, set its Hub automation to Always allow (open this notice: Machines → {machine} → Who can use it).": "届くようにするには、Hub 自動化を常に許可にしてください（この通知を開く：マシン → {machine} → 使える会話）。",
+  "This notice goes by itself once the folder gets through, or once no conversation of the group is left on that machine.": "フォルダーが届くか、そのマシンにグループの会話がなくなると、この通知は自動で消えます。",
   "Asked by {by} — its last act: {summary}. Refused {count} time(s), the last at {last}. Nothing waits on it — each later act is refused at once and counted here, never a new card.": "依頼元 {by} — 最後の操作：{summary}。{count} 回拒否、最後は {last}。待っている操作はありません — 以後の操作はすぐに拒否されてここで数えられ、新しいカードは出ません。",
   "A program from a closed terminal may still be running on {machine}. VibeSpace wants to end it; this machine's Hub automation asks first.": "閉じたターミナルのプログラムが {machine} でまだ動いている可能性があります。VibeSpace はそれを終了しようとしていますが、このマシンの Hub 自動化が先に確認を求めています。", // row B-fb3d: the end of a program a closed terminal left on a paired machine
   "Asked by {by} — its last act: {summary}. Refused {count} time(s), the last at {last}. The program's end waits for your answer — each later act is refused at once and counted here, never a new card.": "依頼元 {by} — 最後の操作：{summary}。{count} 回拒否、最後は {last}。このプログラムの終了はあなたの返答を待っています — 以後の操作はすぐに拒否されてここで数えられ、新しいカードは出ません。",

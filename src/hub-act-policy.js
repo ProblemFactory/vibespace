@@ -157,11 +157,15 @@ const STANDING_TITLE = Object.freeze({
   upgrade: i18nKey('The device agent on {machine} waits for an update — its Hub automation asks first'),
   // B-fb3d (主开发 r15471): the hub asks before it can look, so the words are «may»: a program that ended meanwhile, or on a machine that held none, reads the same
   left: i18nKey("A program from a closed terminal may still be running on {machine}. VibeSpace wants to end it; this machine's Hub automation asks first."),
+  // row B-907c: the copy of a Task Group's folder to a machine
+  folder: i18nKey("The shared folders of Task Groups do not reach {machine} — its Hub automation asks first"),
   // any other subject: the card's own title for its kind ("{who} wants to … on {machine}")
 });
 /** WHO ends a program a closed terminal left on a paired machine where no person asked for it (src/server/dial-holds.js; row B-fb3d): a subject of
  *  its own, so its words never stand on another act's notice */
 const BY_LEFT = 'system:terminal-end';
+/** WHO copies a Task Group's shared folder to a machine (src/ctx-sync.js, its 60 s timer; row B-907c) */
+const BY_FOLDER = 'system:ctx-sync';
 const STANDING_DETAIL_WHO = i18nKey('Asked by {by} — its last act: {summary}. Refused {count} time(s), the last at {last}. Nothing waits on it — each later act is refused at once and counted here, never a new card.');
 // B-fb3d: that program's end WAITS where it was refused (src/server/dial-holds.js), and is asked again as soon as the machine's list changes
 const STANDING_DETAIL_LEFT = i18nKey("Asked by {by} — its last act: {summary}. Refused {count} time(s), the last at {last}. The program's end waits for your answer — each later act is refused at once and counted here, never a new card.");
@@ -173,9 +177,9 @@ const STANDING_DETAIL_HOW = i18nKey('To let {by} act on {machine}, set its Hub a
 // service setting first, and its Allow covers the read, the cure and the push (src/agentd/client.js _askUpgrade)
 const STANDING_DETAIL_CURE = i18nKey("Before it updates, the hub checks and fixes the agent's service setting so that the update does not end the machine's conversations.");
 /** Which consequence a standing subject names: VibeSpace's usage harvest ⇒ `usage`; a device-agent update ⇒ `upgrade`; the end of a closed
- *  terminal's program ⇒ `left`. */
-const CONSEQUENCES = Object.freeze(['usage', 'upgrade', 'left', 'other']);
-const consequenceOf = (by, kind) => (String(by || '').startsWith('system:usage-harvest') ? 'usage' : kind === 'upgrade' ? 'upgrade' : by === BY_LEFT && kind === 'run' ? 'left' : 'other');
+ *  terminal's program ⇒ `left`; the copy of a Task Group's folder ⇒ `folder`. */
+const CONSEQUENCES = Object.freeze(['usage', 'upgrade', 'left', 'folder', 'other']);
+const consequenceOf = (by, kind) => (String(by || '').startsWith('system:usage-harvest') ? 'usage' : kind === 'upgrade' ? 'upgrade' : by === BY_LEFT && kind === 'run' ? 'left' : by === BY_FOLDER && kind === 'run' ? 'folder' : 'other');
 /** THE STANDING ITEM's words → {text, detail, i18n}. `count` = refusals so far, `lastAt` = the last one (ms); `left` = its last act ends a program a
  *  closed terminal left ({ name: that terminal's, where the hub knows it }): that end WAITS, whoever asked for it (an automation's Terminate too). */
 function standingOf({ by, machine = '', kind = 'run', count = 1, lastAt = 0, consequence = null, summary = '', cure = false, left = null } = {}) {

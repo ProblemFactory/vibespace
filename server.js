@@ -701,7 +701,7 @@ const { convOps } = require('./src/server/task-groups-wiring.js').mountRoutes({ 
 
 const machineProbes = require('./src/machine-probes'); machineProbes.useStarter(require('./src/server/child-starter').execFileVia(require('./src/server/child-starter').childStarter())); if (!throwawayRoot) machineProbes.armSandboxCheck();   // B-323e: the hub's --version asks ride its starter
 const { parseRateLimitEvent, captureRateLimitEvent } = require('./src/rate-limit-capture.js');
-const { scheduleCtxSync, remoteCtxBaseFor } = require('./src/server/task-groups-wiring.js').ctxSync({ tasks, hosts: () => hosts, activeSessions, integrationEnabled, serverNotice, sessionStatusKey }); // the remote context-folder auto-sync and its 60 s timer, started where they started
+const { scheduleCtxSync, remoteCtxBaseFor } = require('./src/server/task-groups-wiring.js').ctxSync({ tasks, hosts: () => hosts, activeSessions, integrationEnabled, serverNotice, sessionStatusKey, getUserTodos: () => userTodos }); // the remote context-folder auto-sync and its 60 s timer, started where they started
 
 // ── Anthropic accounts (subscription ↔ API/console per-session switching) ──
 // Keys AES-GCM encrypted in data/accounts.json; injected as ANTHROPIC_API_KEY

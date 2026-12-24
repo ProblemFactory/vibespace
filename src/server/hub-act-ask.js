@@ -57,6 +57,7 @@ const DA = require('../device-acts.js');
 
 const ACTION_TYPE = 'hub-act-ask';
 const STANDING_TYPE = 'hub-act-standing'; // r8: a background subject's ONE standing item (never a card — no decision row)
+const OPEN_CAP = 500;   // B-a824's law 1 (src/server/device-alerts.js): one card a machine, a kind and an asker, and other notices stand under the same key: a question is never refused by the limit of twenty meant for an agent that loops
 const INBOX_KEY = 'machines'; // the tray's jump lands on Manage Agents → Machines (device-alerts' key)
 const RECENT_MAX = 512, SETTLED_MAX = 256;
 const STANDING_WRITE_MS = 60e3;            // a standing item's count is re-worded at most this often (the exact count lives here)
@@ -179,7 +180,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
       const w = P.cardOf({ by, name, machine, kind: v.kind, summary });
       try {
         const it = userTodos.add(INBOX_KEY, {
-          origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', kind: 'action', by: 'agent', sessionName: 'Machines',
+          origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'urgent', kind: 'action', by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP,
           expiresAt: askedAt + P.ASK_TTL_MS,
           action: { type: 'hub-act-ask', askId, hostId: String(hostId).slice(0, 160), machine: String(machine).slice(0, 80), kind: v.kind },
           ...(about ? { about } : {}),
@@ -444,7 +445,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
     st.consequence = w.consequence;
     try {
       const it = userTodos.add(INBOX_KEY, {
-        origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'high', kind: 'notice', by: 'agent', sessionName: 'Machines', // r9: a notice (no answers drawn)
+        origin: 'machines', text: w.text, detail: w.detail, i18n: w.i18n, urgency: 'high', kind: 'notice', by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP, // r9: a notice (no answers drawn)
         action: { type: STANDING_TYPE, askId: st.askId, hostId: String(st.hostId).slice(0, 160), machine: String(st.machine).slice(0, 80), kind: st.kind, standing: true, by: String(st.by).slice(0, 160), consequence: st.consequence, count: st.count, firstAt: st.firstAt, lastAt: st.lastAt, ...(st.left ? { left: true } : {}) },
       });
       st.todoId = (it && it.id) || st.todoId; st.writtenAt = t; st.fileError = null;

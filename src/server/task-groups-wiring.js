@@ -427,7 +427,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
 
 /** → { syncRemoteGroupCtx, ctxGroupsOf, scheduleCtxSync, remoteCtxBaseFor } — and the 60 s timer started HERE, where server.js
  *  started it; `hosts` is a getter (server.js defines it later) */
-function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotice, sessionStatusKey }) {
+function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotice, sessionStatusKey, getUserTodos = () => null }) {
   // ── Remote context-folder auto-sync ("mount"): a REMOTE session's belonged
   // groups with a contextDir get a live-synced copy at
   // <remoteHome>/.vibespace/ctx/<groupId> (bidirectional rsync, newer-wins, no
@@ -436,15 +436,19 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   // while any live remote session belongs to the group. Remote writes sync back
   // → the local signature changes → every member re-injects next turn. ──
   const { syncGroupCtx, FILE_CAP: CTX_FILE_CAP, MAX_FILES: MAX_CTX_FILES } = require('../ctx-sync');
+  const { refusedByName } = require('../device-acts.js');
   const _ctxSyncBusy = new Set(); // `${hostId}:${groupId}` in-flight guard
   const _ctxSkipNoticed = new Set(); // one honest notice per host:group:file per boot
+  const notLetIn = require('./shared-folder-notice.js').create({ getUserTodos });   // row B-907c
   const _ctxFailSaid = new Map(); // `${hostId}:${groupId}` → the cause last said (B-3972 unit 3, 主开发 r14608 (5)): a failure's cause said ONCE, again only when it changes; a sync that lands clears it
   async function syncRemoteGroupCtx(h, g) {
     const key = `${h.id}:${g.id}`;
     if (_ctxSyncBusy.has(key)) return;
     _ctxSyncBusy.add(key);
     try {
-      const home = await hosts().homeDir(h);
+      let no = null;   // row B-907c: the look at its home is this copy's first act there: refused by that machine's list it is the copy that is refused
+      const home = await hosts().homeDir(h, { by: 'system:ctx-sync', refused: (e) => { no = e; } });
+      if (no) throw no;
       if (!home) return;
       const rdir = `${home}/.vibespace/ctx/${g.id}`;
       // ONE implementation for every transport (src/ctx-sync.js, 2.277.0):
@@ -466,15 +470,20 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
           try { serverNotice(`ctx-skip:${k}`, msg, { level: 2 }); } catch { }
         },
       });
-      _ctxFailSaid.delete(key);
-    } catch (e) { const cause = (e && (e.code || e.message)) || String(e); if (_ctxFailSaid.get(key) !== cause) { _ctxFailSaid.set(key, cause); console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${e && e.message}`); } }   // B-ae8c: the machine by its id; a machine simply down (the 60 s tick) says its cause once
+      _ctxFailSaid.delete(key); notLetIn.over(key);
+    } catch (e) {
+      // the list's own Never, by the asker's word for it: a card its person closed reads `denied`, and then the asker's own notice has said it; another answer of that machine ends it, a judge that failed (`error`) says nothing
+      if (refusedByName(e) && e.code === 'hub_act_denied' && e.ask === 'never') notLetIn.refused(key, { machine: h.name, group: g.title }); else if (e && (e.code === 'op-not-allowed' || (refusedByName(e) && e.ask !== 'error'))) notLetIn.over(key);
+      const cause = (e && (e.code || e.message)) || String(e); if (_ctxFailSaid.get(key) !== cause) { _ctxFailSaid.set(key, cause); console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${e && e.message}`); }
+    }   // B-ae8c: the machine by its id; a machine simply down (the 60 s tick) says its cause once
     finally { _ctxSyncBusy.delete(key); }
   }
   // Groups a session belongs to that have a syncable context folder.
-  function ctxGroupsOf(session, id) {
+  function ctxGroupsOf(session, id, { unread = null } = {}) {
     if (!session.host) return [];
-    return tasks.groupsForSession({ sessionKey: sessionStatusKey(session, id), cwd: session.cwd, hostId: session.host || null, initialGroupId: session._initialGroupId, initialGroupIds: session._initialGroupIds })
-      .map((g) => tasks.view(g.id)).filter((g) => g.contextDir && g.injectContext !== false);   // lane task-group-context: the view's contextDir = the 记笔记 row
+    const all = tasks.groupsForSession({ sessionKey: sessionStatusKey(session, id), cwd: session.cwd, hostId: session.host || null, initialGroupId: session._initialGroupId, initialGroupIds: session._initialGroupIds });
+    if (all.unread) unread?.();   // B-55dc: «not a member» while a path is not read yet ends nothing
+    return all.map((g) => tasks.view(g.id)).filter((g) => g.contextDir && g.injectContext !== false);   // lane task-group-context: the view's contextDir = the 记笔记 row
   }
   function scheduleCtxSync(session, id) {
     try {
@@ -485,18 +494,19 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   }
   setInterval(() => {
     try {
-      if (!integrationEnabled()) return; // master switch off ⇒ no ctx-folder pushes either
-      const seen = new Set();
+      if (!integrationEnabled()) return notLetIn.round(new Set()); // master switch off ⇒ no ctx-folder pushes either
+      const seen = new Set(); let whole = !tasks.isHeldUnread?.();   // a round that could not read who is where ends no notice: the Task Groups held, a membership not read yet, the machines held
       for (const [id, s] of activeSessions) {
         if (!s.host) continue;
-        let h; try { h = hosts().get(s.host); } catch { continue; }
-        for (const g of ctxGroupsOf(s, id)) {
+        let h; try { h = hosts().get(s.host); } catch (e) { if (e && e.code === 'hosts-unread') whole = false; continue; }
+        for (const g of ctxGroupsOf(s, id, { unread: () => { whole = false; } })) {
           const k = s.host + ':' + g.id;
           if (seen.has(k)) continue;
           seen.add(k);
           syncRemoteGroupCtx(h, g);
         }
       }
+      if (whole) notLetIn.round(seen);
     } catch { }
   }, 60000);
   // Absolute remote path the injection should show for a group's context folder
@@ -505,7 +515,7 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   function remoteCtxBaseFor(session) {
     if (!session.host || !hosts()) return null;
     const home = hosts()._homes?.get(session.host);
-    if (!home) { try { hosts().homeDir(hosts().get(session.host)); } catch { } return null; } // warm the cache async
+    if (!home) { try { hosts().homeDir(hosts().get(session.host), { by: 'system:ctx-sync' }); } catch { } return null; } // warm the cache async
     return (gid) => `${home}/.vibespace/ctx/${gid}`;
   }
   return { syncRemoteGroupCtx, ctxGroupsOf, scheduleCtxSync, remoteCtxBaseFor };

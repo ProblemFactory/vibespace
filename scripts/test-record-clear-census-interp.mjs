@@ -813,6 +813,7 @@ const I_RECV = {
   'src/server/device-upgrade-watch.js|e': ['error', 'the update item\'s two journal lines, not re-worded and not withdrawn (主开发 r15368 (2)): a caught Error by its CODE, else its class NAME (Error, TypeError …) — never its message'],
   // ── lane host-stale-dialer (B-6136) ──
   'src/server/device-alerts.js|w': ['host', 'the three urgent device items\' words (itemOf, lane device-act-audit) — a machine name, an address, a sign-in handle, two agent versions: the machine\'s own record and the hub\'s own facts, never a record\'s text'],
+  'src/server/shared-folder-notice.js|w': ['host', 'row B-907c: the words of the ONE notice that a Task Group\'s shared folder does not reach a machine (wordsOf) — the group\'s title and the machine\'s name, each folded, 80 characters: the group\'s and the machine\'s own records, never a record\'s text'],
   // ── lane hub-act-ask (design q-042 D4) ──
   'src/server/hub-act-ask.js|w': ['host', 'the held hub act\'s card words (P.cardOf) — who asked (a conversation\'s name or a `by`), a machine name, the closed terminal\'s name on a standing notice (P.standingOf: folded, 80 characters; one\'s own window\'s), the act\'s summary the hub built itself (device-acts summaryOf, bounded and redacted): the hub\'s own act, never a record\'s text'],
   'src/server/hub-act-ask.js|v': ['host', 'the verdict\'s reason / kind (PURE hub-act-policy askVerdict: a closed word) in the refusal sentence — the machine\'s own list'],

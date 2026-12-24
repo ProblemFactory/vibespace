@@ -15452,6 +15452,11 @@ export default {
   // lane ledger-dedup-law (B-7f9e): the standing hub-act item, the growth alarm, the stranger in the memory notice
   "Usage of {machine} is not being recorded — its Hub automation asks first": "{machine} 的用量没有被记录——它的 Hub 自动化要求先询问",
   "The device agent on {machine} waits for an update — its Hub automation asks first": "{machine} 上的设备代理在等待更新——它的 Hub 自动化要求先询问",
+  "The shared folders of Task Groups do not reach {machine} — its Hub automation asks first": "任务组的共享文件夹没有到达 {machine}——它的 Hub 自动化要求先询问",
+  "The shared folder of {group} does not reach {machine}": "「{group}」的共享文件夹没有到达 {machine}",
+  "{machine} lets VibeSpace do nothing there by itself, so the files of this Task Group are not copied there: a conversation of the group on that machine finds none, or an old copy.": "{machine} 不让 VibeSpace 自己在上面做任何事，所以这个任务组的文件没有复制过去：任务组在那台机器上的会话找不到这些文件，或者只有旧的一份。",
+  "To let them through, set its Hub automation to Always allow (open this notice: Machines → {machine} → Who can use it).": "要让文件过去，请把它的 Hub 自动化设为一直允许（打开这条通知：机器 → {machine} → 谁能使用）。",
+  "This notice goes by itself once the folder gets through, or once no conversation of the group is left on that machine.": "文件夹复制成功，或者任务组在那台机器上不再有会话时，这条通知会自己消失。",
   "Asked by {by} — its last act: {summary}. Refused {count} time(s), the last at {last}. Nothing waits on it — each later act is refused at once and counted here, never a new card.": "由 {by} 发起——它最近的操作：{summary}。已被拒绝 {count} 次，最近一次在 {last}。没有操作在等它——之后每次都会立刻被拒绝并在这里计数，不会再弹出新卡片。",
   "A program from a closed terminal may still be running on {machine}. VibeSpace wants to end it; this machine's Hub automation asks first.": "一个已关闭的终端里的程序可能还在 {machine} 上运行。VibeSpace 想结束它；这台机器的 Hub 自动化要求先询问。", // row B-fb3d: the end of a program a closed terminal left on a paired machine
   "Asked by {by} — its last act: {summary}. Refused {count} time(s), the last at {last}. The program's end waits for your answer — each later act is refused at once and counted here, never a new card.": "由 {by} 发起——它最近的操作：{summary}。已被拒绝 {count} 次，最近一次在 {last}。结束这个程序要等你的答复——之后每次都会立刻被拒绝并在这里计数，不会再弹出新卡片。",

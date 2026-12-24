@@ -1823,7 +1823,7 @@ class HostManager {
 
   /** Remote $HOME, cached per host — injection needs ABSOLUTE remote paths
    *  (agent file tools don't expand ~ or $HOME). */
-  async homeDir(h, { by = 'system:hosts' } = {}) {
+  async homeDir(h, { by = 'system:hosts', refused = null } = {}) {   // `refused` (row B-907c): told where that machine's list, or its own allow list, did not let the look go (the answer stays null)
     if (!this._homes) this._homes = new Map();
     if (this._homes.has(h.id)) return this._homes.get(h.id);
     try {
@@ -1843,7 +1843,7 @@ class HostManager {
         out = String(await this._ssh(h, 'echo "$HOME"')).trim().split('\n').pop().trim();
       }
       if (out && out.startsWith('/')) { this._homes.set(h.id, out); return out; }
-    } catch { }
+    } catch (err) { if (refused && (err?.code === 'op-not-allowed' || require('./device-acts.js').refusedByName(err))) refused(err); }
     return null;
   }
 
