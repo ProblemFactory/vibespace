@@ -110,8 +110,10 @@ console.log('③ a home that does not answer');
 {
   const scene = async (mod) => {
     const dir = folder(), f = roll(dayDir(dir, 0), 1, limitLine(10)); for (let n = 2; n <= 12; n++) roll(dayDir(dir, 0), n, limitLine(10 + n), n);
-    const x = readerOf(dir, { everyMs: 0, waitMs: 40 }, mod), o = { first: false };
-    for (let i = 0; i < 400 && !o.first; i++) o.first = await x.r.fresh();   // a read that ended inside the short bound (a slow machine may need another)
+    const x = readerOf(dir, { everyMs: 0, waitMs: 40 }, mod), o = {};
+    // asked until a read ended inside the short bound (a slow machine may need another). Each try waits a little: an ask made while a read is out answers at once, so without it one slow read has every try
+    const asked = async (done) => { for (let i = 0; i < 400; i++) { if (done(await x.r.fresh())) return true; await new Promise((r) => setTimeout(r, 10)); } return false; };
+    o.first = await asked((inTime) => inTime);
     o.free = x.d.most; x.said.length = 0;
     roll(dayDir(dir, 0), 1, limitLine(88), -5); const g = x.d.hold(), was = x.d.calls.readdir;   // a newer date: the file changed
     o.held = await x.r.fresh(); o.kept = pct(x.at(f));
@@ -120,7 +122,7 @@ console.log('③ a home that does not answer');
     o.again = [await soon(x.r.fresh()), await soon(x.r.fresh()), await soon(x.r.fresh())]; o.lists = x.d.calls.readdir - was; o.saidLate = x.said.length;
     g.release(); await until(() => pct(x.at(f)) === 88); o.then = pct(x.at(f)); await until(() => x.d.now === 0); await new Promise((r) => setTimeout(r, 10));   // that read ended, late
     for (let i = 0; i < 2; i++) { const h = x.d.hold(); await x.r.fresh(); h.release(); await until(() => x.d.now === 0); await new Promise((r) => setTimeout(r, 10)); }   // two more that need longer than the bound, each ending
-    o.slow = [...x.said]; for (let i = 0; i < 400 && x.said.length === o.slow.length; i++) await x.r.fresh();   // …and one that ends inside it
+    o.slow = [...x.said]; await asked(() => x.said.length > o.slow.length);   // …and one that ends inside it
     o.said = [...x.said]; o.most = x.d.most;
     return o;
   };
