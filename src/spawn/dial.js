@@ -276,7 +276,7 @@ function dialLadder(c) {
                 if (heldSays(k)) return;
                 if (k.sid) { heldSid = data.keeperSid = k.sid; console.log(`[dial] the held terminal ${k.sid} runs ${data.resumeId.slice(0, 8)} — attaching, nothing started`); }
                 if (k.sid) {   // the program's own account, as this hub has it on record, or not known; what else it runs with nobody has read: never this start's
-                  session._accountId = k.account || null; session._billingHow = null; session._authAtSpawn = k.own ? 'remote-global' : null; session._valuesNotKnown = k.own ? 'own-login' : true;
+                  session._accountId = k.account || null; session._billingHow = null; session._oatRoad = null; session._oatGen = null; session._authAtSpawn = k.own ? 'remote-global' : null; session._valuesNotKnown = k.own ? 'own-login' : true;
                   session._permissionMode = null; session._effort = null; session._modelOrigin = null; session._effortOrigin = null;
                 }
               }

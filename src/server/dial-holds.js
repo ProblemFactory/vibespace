@@ -140,7 +140,9 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
   /** can a Resume find this CLI's held program again? true = by its own lock file · false = never (a plain shell) · 'ask' = only by the
    *  conversation's id on the machine's record */
   const resumableOf = (backend) => (terminalOnly(backend || 'claude') ? false : locksOf(backend || 'claude') ? true : 'ask');
-  const ranOn = new Map();   // holder → { account: the one its window ran on, own: that machine's own login, deviceId }, as this hub saw it: a window that goes by itself takes its record along. Gone with its program (`isOver`); one that ends with no window here to see it leaves its two names until this hub's next start
+  const ranOn = new Map();   // holder → { account: the one its window ran on, how: how that billed, own: that machine's own login, deviceId }, as this hub saw it: a window that goes by itself takes its record along. Gone with its program (`isOver`); one that ends with no window here to see it leaves its two names until this hub's next start
+  /** how the account that a window or its record names billed; null = not said. A window that had gone back into that program («met») names one only where this hub knew it then (src/spawn/dial.js): it is known still */
+  const howOf = (how, notKnown) => how || (notKnown === true ? 'met' : null);
   const called = new Map();  // holder → its terminal's name, for the notice of a machine that asks first: its window's as last seen here, or its kept record's
   const nameOf = (sid) => { const w = windowOf(sid); return (w && w[1].name) || called.get(String(sid)) || null; };
   const owedNow = new Map();   // holder → who owes its end in this hub's life: true (a Terminate, a window that went), or the removal of its machine (`removedBy`'s own record)
@@ -160,7 +162,7 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
     const s = activeSessions.get(id);
     if (!s || s._metaUnread) return !roads().done || listings().some((u) => u.id === id || u.sock === id) ? 'coming' : undefined;
     if (s.mode === 'chat' || !s.keeperSid || !s._dialDeviceId) return null;
-    if (!ranOn.has(String(s.keeperSid))) ranOn.set(String(s.keeperSid), { account: s._accountId || null, own: !s._accountId && s._valuesNotKnown !== true, deviceId: s._dialDeviceId });   // the first window's: one that met the program again changed nothing of it
+    if (!ranOn.has(String(s.keeperSid))) ranOn.set(String(s.keeperSid), { account: s._accountId || null, how: howOf(s._billingHow, s._valuesNotKnown), own: !s._accountId && s._valuesNotKnown !== true, deviceId: s._dialDeviceId });   // the first window's: one that met the program again changed nothing of it
     if (s.name) called.set(String(s.keeperSid), String(s.name));
     return { sid: String(s.keeperSid), resumable: resumableOf(s.backend) };
   }
@@ -566,8 +568,13 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
       const apart = way && named.find((sid) => way.stays(sid)); if (apart) return mayWrite(apart);
       if (r.unread.length) return mayWrite(r.unread[0]);
       const kept = await orphans(), left = kept.list.filter(({ m }) => leftOn(m, h.deviceId)), due = await owedOf(h.deviceId, left), owed = new Map(due.rows.map((o) => [o.sid, o])), over = (sid) => owed.has(sid) && !owed.get(sid).unfound;
-      /** what this hub knows it to run on: an account's id, 'subscription' = that machine's own login, null = not known */
-      const paysOf = (sid) => { const w1 = ranOn.get(sid), m = (left.find((x) => x.m.keeperSid === sid) || {}).m; return (w1 && w1.account) || (m && m.accountId) || ((w1 ? w1.own : m && 'accountId' in m && m.valuesNotKnown !== true) ? 'subscription' : null); };
+      /** the word this hub has of it → { on: { account, how } | null, own: with no account named, that is known to be that machine's own login } */
+      const wordOf = (sid) => { const w1 = ranOn.get(sid), m = (left.find((x) => x.m.keeperSid === sid) || {}).m;
+        return { on: w1 && w1.account ? w1 : m && m.accountId ? { account: m.accountId, how: howOf(m.billingHow, m.valuesNotKnown) } : null, own: (w1 ? w1.own : m && 'accountId' in m && m.valuesNotKnown !== true) }; };
+      /** its account was that machine's own login as it began («host-login»): it reads that machine's sign-in file, and pays as whoever is signed in there now. That it runs on that login is known, on whose account is not (主开发 r17043) */
+      const byLogin = (sid) => (wordOf(sid).on || {}).how === 'host-login';
+      /** what this hub knows it to run on: an account's id, 'subscription' = that machine's own login, null = not known; an account whose way of billing nobody says is not known either (a chat's run: src/resume-continuity.js paidBy) */
+      const paysOf = (sid) => { const { on, own } = wordOf(sid); return on && !byLogin(sid) ? (on.how ? on.account : null) : on || own ? 'subscription' : null; };
       const runsOnIt = (sid) => !account || paysOf(sid) === account, asked = (sid) => end === true || end === sid;   // `asked`: this very press asks for its end
       // what cannot be read just now may name them: the folder of owed ends any of them (none is met again either), a kept record one whose conversation nobody
       // can tell as this hub's own
@@ -577,7 +584,7 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
       if (met) { const on = paysOf(met), id = on === 'subscription' ? null : on; return { sid: met, ...(id || back ? { account: id } : {}), ...(on === 'subscription' ? { own: true } : {}) }; }
       if (back) return r.lost.length ? { lost: r.lost[0] } : {};
       const unasked = (sid) => !over(sid) && !asked(sid), runs = r.live.find(unasked), lost = r.lost.find(unasked);
-      if (runs) return { held: runs, ...(look ? {} : { why: paysOf(runs) ? 'other' : 'unknown' }) };
+      if (runs) return { held: runs, ...(look ? {} : { why: paysOf(runs) && !byLogin(runs) ? 'other' : 'unknown' }) };
       if (lost && !r.lost.some(asked)) return { lost };   // (two of them, and the yes was about one: that one is ended, then the other is said)
       const dim = noid.filter((sid) => !over(sid) && kept.mayName(sid)); if (dim.length) return notKnown(dim);
       const ends = [...[...r.live, ...r.lost].filter((sid) => !unasked(sid)), ...(look ? [] : r.noid.filter((sid) => owed.has(sid)))];
