@@ -6,8 +6,8 @@
  * are told of files that are not there, and only the journal said why. ONE lasting For-you notice a machine and group (its one caller:
  * src/server/task-groups-wiring.js ctxSync, the copy's 60 s timer), found by its own key and never by its words, so a restart finds it again.
  * ITS END IS THIS FILE'S: a copy that got through, another answer of that machine, or no conversation of the group there for FOLDER_ROUNDS
- * rounds of the timer in a row (one is taken up again within a minute, and at a start they come back one by one). A person who closed it is
- * not told twice of one episode. Only the list's own Never is told here (its caller judges it). A machine that ASKS first has the asker's own standing notice for it (src/hub-act-policy.js, consequence
+ * rounds of the timer in a row (one is taken up again within a minute, and at a start they come back one by one). A person who closed it, or
+ * cleared its content (whatever its status), is not told twice of one episode. Only the list's own Never is told here (its caller judges it). A machine that ASKS first has the asker's own standing notice for it (src/hub-act-policy.js, consequence
  * `folder`): never two notices of one cause.
  */
 const FOLDER_INBOX = 'machines', FOLDER_KEY = 'shared-folder:', FOLDER_ENDED = 'system', FOLDER_ROUNDS = 3, OPEN_CAP = 500;   // OPEN_CAP: B-a824's law 1, one a machine and group: never refused by the limit of twenty meant for an agent that loops
@@ -34,7 +34,7 @@ function create({ getUserTodos = () => null, log = console } = {}) {
       const todos = store(); if (!todos) return;
       missing.delete(key);
       const w = wordsOf(names), was = itemsOf(todos, FOLDER_KEY + key).filter((i) => i.itemKey === FOLDER_KEY + key).sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0))[0] || null;
-      if (was && !endedOf(was) && (was.status !== 'open' || was.text === w.text)) return;   // said: it stands, or its person closed it and the episode goes on
+      if (was && !endedOf(was) && (was.status !== 'open' || was.clearedAt || was.text === w.text)) return;   // said: it stands, or its person closed or cleared it and the episode goes on
       tried(() => todos.add(FOLDER_INBOX, { origin: 'machines', kind: 'notice', urgency: 'normal', by: 'agent', sessionName: 'Machines', openCap: OPEN_CAP, itemKey: FOLDER_KEY + key, text: w.text, detail: w.detail, i18n: w.i18n }));
     },
     over(key) { const todos = store(); if (todos) for (const i of itemsOf(todos, FOLDER_KEY + key)) if (i.itemKey === FOLDER_KEY + key) end(todos, i); },

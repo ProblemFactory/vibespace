@@ -821,7 +821,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     if (injectGroups.length && [...turnFacts.values()].some((f) => f.stale)) console.log(`[inject] ${key}: the Context read of ${[...turnFacts].filter(([, f]) => f.stale).map(([gid]) => gid).join(', ')} did not land in time — the groups wait for the first prompt`);
     else if (injectGroups.length) {
       // Remote sessions read the auto-synced copy — translate file paths
-      context = tasks.renderMultiContext(injectGroups.map((g) => g.id), { ctxBaseFor: remoteCtxBaseFor(s), sessionKey: key, tools: toolsFor(s, id, { fresh: true }), isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), cap: Math.max(1, INLINE_CAP - INLINE_TAIL_MARGIN - pendingPreambleBytes(s) - carry.againBytes - dlRoom) });   // lane channels-teach: + the session's channel reach (asked fresh)
+      context = tasks.renderMultiContext(injectGroups.map((g) => g.id), { ctxBaseFor: remoteCtxBaseFor(s, id), sessionKey: key, tools: toolsFor(s, id, { fresh: true }), isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), cap: Math.max(1, INLINE_CAP - INLINE_TAIL_MARGIN - pendingPreambleBytes(s) - carry.againBytes - dlRoom) });   // lane channels-teach: + the session's channel reach (asked fresh)
       // Only Claude injects the SessionStart output; codex runs the command but
       // ignores it, so don't mark groups "seen" for codex (that would starve its
       // UserPromptSubmit delivery).
@@ -1030,7 +1030,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
       s._ctxSig = s._ctxSig || {};
       s._groupSnap = s._groupSnap || {};
       const multi = injectGroups.length > 1;
-      const ctxBaseFor = remoteCtxBaseFor(s); // remote → translated file paths
+      const ctxBaseFor = remoteCtxBaseFor(s, id); // remote → translated file paths
       const firstGroups = [];   // never-delivered groups → full context below
       const changedDiffs = [];  // updated groups delivering as a DELTA
       const updatedFulls = [];  // updated groups needing a FULL re-delivery
@@ -1537,7 +1537,7 @@ app.get('/api/agent/task', function taskShowRoute(req, res) {
     const you = sessionStatusKey(hit[0], hit[1]);
     const openSorted = sortBacklog((t.backlog || []).filter((b) => b.status === 'open'));
     rememberBacklogListing(`${you}|${gid}`, openSorted.map((b) => b.id)); // the numbers this session now holds
-    const ctxBaseOf = req.query && req.query.full === '1' ? remoteCtxBaseFor(hit[0]) : null;
+    const ctxBaseOf = req.query && req.query.full === '1' ? remoteCtxBaseFor(hit[0], hit[1]) : null;
     const ix = req.query && req.query.full === '1' ? tasks.contextIndexOf(gid, ctxBaseOf ? ctxBaseOf(gid) : null, { offLoop: true }) : null;   // B-86d3 ②: --full lists every file
     res.json({ success: true, you, task: taskShowAnswer(t, openSorted), inheritedRules: inheritedRulesAnswer(tasks.inheritedRulesOf(gid)), ...(ix ? { contextIndex: contextIndexAnswer(ix) } : {}) });   // lane lg-group-parents U4: + the parents' standing rules, whole (the injection bounds them), beside the task answer   // verify r4 F1: every peer-written field through the belt
   } catch (e) { res.status(404).json({ error: e.message }); }

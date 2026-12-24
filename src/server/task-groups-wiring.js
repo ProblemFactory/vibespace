@@ -474,8 +474,8 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
     } catch (e) {
       // the list's own Never, by the asker's word for it: a card its person closed reads `denied`, and then the asker's own notice has said it; another answer of that machine ends it, a judge that failed (`error`) says nothing
       if (refusedByName(e) && e.code === 'hub_act_denied' && e.ask === 'never') notLetIn.refused(key, { machine: h.name, group: g.title }); else if (e && (e.code === 'op-not-allowed' || (refusedByName(e) && e.ask !== 'error'))) notLetIn.over(key);
-      const cause = (e && (e.code || e.message)) || String(e); if (_ctxFailSaid.get(key) !== cause) { _ctxFailSaid.set(key, cause); console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${e && e.message}`); }
-    }   // B-ae8c: the machine by its id; a machine simply down (the 60 s tick) says its cause once
+      const cause = (e && (e.code || e.name)) || 'no cause named'; if (_ctxFailSaid.get(key) !== cause) { _ctxFailSaid.set(key, cause); console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${cause}`); }
+    }   // B-ae8c: the machine by its id, the cause by its code (a refusal's sentence names the machine); a machine simply down (the 60 s tick) says it once
     finally { _ctxSyncBusy.delete(key); }
   }
   // Groups a session belongs to that have a syncable context folder.
@@ -512,10 +512,12 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   // Absolute remote path the injection should show for a group's context folder
   // (null → local session, keep local paths). Uses the cached remote home; if
   // the home isn't known yet (first contact) fall back to local paths this turn.
-  function remoteCtxBaseFor(session) {
+  // Row B-907c: that look is an act on the machine, and a machine that asks first tells its person of the shared folders for it: it is
+  // made only where a Task Group of this conversation HAS a folder to show.
+  function remoteCtxBaseFor(session, id) {
     if (!session.host || !hosts()) return null;
     const home = hosts()._homes?.get(session.host);
-    if (!home) { try { hosts().homeDir(hosts().get(session.host), { by: 'system:ctx-sync' }); } catch { } return null; } // warm the cache async
+    if (!home) { try { if (ctxGroupsOf(session, id).length) hosts().homeDir(hosts().get(session.host), { by: 'system:ctx-sync' }); } catch { } return null; } // warm the cache async
     return (gid) => `${home}/.vibespace/ctx/${gid}`;
   }
   return { syncRemoteGroupCtx, ctxGroupsOf, scheduleCtxSync, remoteCtxBaseFor };
