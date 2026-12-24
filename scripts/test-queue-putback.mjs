@@ -433,6 +433,11 @@ console.log('§4 the normalizers — ONE base method, the three envelopes');
   const chb = ch.messages.find((m) => m.role === 'user'), chm = metaOps(chops);
   ok(gateOf(chb) && chb.queueState === 'removed' && chm.length === 1 && chm[0].by === 'held' && chm[0].n === 1 && unknown(ch) === 0,
     'r14953 (item 5), claude: a message refused at the held bound — its put-back (by «held») marks the bubble removed, and its ONE meta op carries the cause to the toast', { chip: chb && chb.queueState, metas: chm, cards: ch.messages.map((m) => m.noticeKind).filter(Boolean) });
+  // B-4f35: an answer or a command the agent did not take in has no text: the record carries its count alone, and it is said
+  ch.processLive({ type: 'queue_dropped', dropId: '9-3', by: 'unread', turnId: null, items: [], omitted: 0, acts: 2 });
+  ch.processLive({ type: 'queue_dropped', dropId: '9-4', by: 'unread', turnId: null, items: [], omitted: 0, acts: 'x' });
+  const act = metaOps(chops).slice(1);
+  ok(act.length === 1 && act[0].by === 'unread' && act[0].acts === 2 && act[0].n === 0 && unknown(ch) === 0, 'B-4f35, claude: a record with a count and no message ⇒ its ONE meta op carries the count; a count that is none says nothing', { metas: act });
 }
 
 // ── §5 WIRING PINS ──
@@ -467,10 +472,15 @@ console.log('§5 wiring pins');
   const keys = ['Stop put {n} queued message(s) back into the input box', '{k} attached image(s) were not put back — attach them again', '{k} other attachment(s) were not put back — attach them again', '{m} message(s) came back shortened', '{k} more queued message(s) were too long to put back'];
   ok(verdictOf(keys.every((k) => view.includes(`t('${k}'`) && zh.includes(`"${k}":`) && ja.includes(`"${k}":`))), 'the toast\'s five strings go through t() with zh AND ja entries');
   const HELD_KEY = 'While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box';
-  ok(gateOf(view.includes("op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'unread') && op.n > 0")) && verdictOf(view.includes(`t('${HELD_KEY}'`) && zh.includes(`"${HELD_KEY}":`) && ja.includes(`"${HELD_KEY}":`)),
+  ok(gateOf(view.includes("op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'unread') && (op.n > 0 || op.acts > 0)")) && verdictOf(view.includes(`t('${HELD_KEY}'`) && zh.includes(`"${HELD_KEY}":`) && ja.includes(`"${HELD_KEY}":`)),
     'r14953 (item 5): the held bound\'s put-back has its own toast (its cause, not a Stop\'s) through t() with zh AND ja entries');
   const UNREAD_KEY = 'The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it';
   ok(verdictOf(view.includes(`op.by === 'unread' ? t('${UNREAD_KEY}'`) && zh.includes(`"${UNREAD_KEY}":`) && ja.includes(`"${UNREAD_KEY}":`)), 'B-4f35: what an agent on another machine did not take in has its own sentence (what happened, what to do) through t() with zh AND ja entries');
+  const ACTS_KEY = 'The agent did not take in {n} answer(s) or command(s) from you. If this goes on, end the conversation and resume it', SHUT_KEY = 'The agent there no longer takes what is sent to it. It still runs, and what it says still arrives here. To go on, end the conversation and resume it.';
+  const bar = read('src/lib/chat-status-bar.js'), shut = /^const INPUT_SHUT = \/(.+)\/;/m.exec(bar);
+  ok(verdictOf(view.includes(`t('${ACTS_KEY}', { n: op.acts })`) && [zh, ja].every((d) => d.includes(`"${ACTS_KEY}":`))), 'B-4f35: an answer or a command the agent did not take in is said by its count, through t() with zh AND ja entries');
+  ok(gateOf(!!shut) && verdictOf(read('src/agentd/attach-cli.js').includes(`log(\`the program there ${shut && shut[1]} (`) && bar.includes(`INPUT_SHUT.test(String(err || '')) ? t('${SHUT_KEY}')`) && [zh, ja].every((d) => d.includes(`"${SHUT_KEY}":`))),
+    'B-4f35: beside «reconnecting» the page says that case in its own words (never «nothing is lost»): it knows it by the very line the attach writes; zh AND ja entries');
   ok(verdictOf(read('src/message-window.js').includes("...(d.by === 'exit' || d.by === 'held' || d.by === 'unread' ? { by: d.by } : {})")), 'src/message-window.js: the meta op carries the causes «held» and «unread» as it carries «exit»');
 }
 

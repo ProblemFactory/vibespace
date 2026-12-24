@@ -1205,7 +1205,7 @@ class DeviceManager {
       resolveReady = (v) => { readySettled = true; res(v); };
       rejectReady = (e) => { readySettled = true; rej(e); };
     });
-    let drainThenClose = null;   // B-beaf: a detach waiting for the input this side still queues on the channel
+    let drainThenClose = null, inputOver = false;   // B-beaf: a detach waiting for the input this side still queues on the channel · B-4f35: the machine takes no more of it (`input-lost`): nothing there will ever make room for what is queued, so a detach waits for none of it
     conn.sessions.set(chan, {
       manualCredit: manualCredit === true,   // opt-in, as openSession's (the dial bridge)
       onWritable: () => { if (drainThenClose) { const f = drainThenClose; drainThenClose = null; f(); return; } handle.onWritable?.(); },
@@ -1219,7 +1219,7 @@ class DeviceManager {
       // Reject ready when the link dies unsettled; else pass the real exit on.
       onExit: (code) => { if (!readySettled) rejectReady(new Error('device link lost before session opened')); else handle.onExit?.(code); },
       onClose: () => { if (!readySettled) rejectReady(new Error('device link lost before session opened')); },
-      onInputLost: (m) => handle.onInputLost?.(m),
+      onInputLost: (m) => { inputOver = true; const f = drainThenClose; drainThenClose = null; if (f) f(); else handle.onInputLost?.(m); },
     });
     handle.write = (b) => conn.mux.data(chan, Buffer.isBuffer(b) ? b : Buffer.from(String(b), 'utf-8'));   // text or bytes; false = queued for the device's credit (onWritable follows)
     handle.credit = (n) => conn.mux.credit(chan, n);
@@ -1239,7 +1239,7 @@ class DeviceManager {
       handle.onData = null; handle.onExit = null; handle.onWritable = null;
       if (!readySettled) { handle.ready.catch(() => { }); rejectReady(new Error('detached before the session opened')); }   // never an unhandled rejection in the hub
       const close = () => { conn.sessions.delete(chan); try { conn.mux.closeChan(chan); } catch { } try { conn.mux.forget(chan); } catch { } };
-      if (conn.mux.queued(chan) > 0) drainThenClose = close; else close();
+      if (!inputOver && conn.mux.queued(chan) > 0) drainThenClose = close; else close();
       return true;
     };
     conn.mux.control(cmd

@@ -437,7 +437,7 @@ class MessageWindow {
     if (seen.includes(d.dropId)) return;
     seen.push(d.dropId); if (seen.length > 32) seen.shift();
     const facts = putbackNotice(d);
-    if (emit && (facts.n || facts.images || facts.others || facts.cut || facts.omitted || facts.kept || facts.landed)) this._emit({ op: 'meta', subtype: 'queue-putback', dropId: d.dropId, ...facts, ...(d.by === 'exit' || d.by === 'held' || d.by === 'unread' ? { by: d.by } : {}) }); // nothing to say ⇒ no toast (started ⊆ n); r14953 (item 5): «held» — the input that waits was at its bound; B-4f35: «unread» — its machine says the agent did not take it
+    if (emit && (facts.n || facts.images || facts.others || facts.cut || facts.omitted || facts.kept || facts.landed || facts.acts)) this._emit({ op: 'meta', subtype: 'queue-putback', dropId: d.dropId, ...facts, ...(d.by === 'exit' || d.by === 'held' || d.by === 'unread' ? { by: d.by } : {}) }); // nothing to say ⇒ no toast (started ⊆ n); r14953 (item 5): «held» — the input that waits was at its bound; B-4f35: «unread» — its machine says the agent did not take it
   }
 
   // Session-state reads the attach payload asks every normalizer for; a

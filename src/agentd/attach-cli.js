@@ -35,7 +35,13 @@ const offset = Math.max(0, Number(arg('--offset')) || 0);
 if (!configPath) { process.stderr.write('agentd-attach: --config <file> required\n'); process.exit(2); }
 let cfg;
 try { cfg = JSON.parse(fs.readFileSync(configPath, 'utf-8')); } catch (e) { process.stderr.write('agentd-attach: bad config: ' + e.message + '\n'); process.exit(2); }
-const log = (m) => { try { process.stderr.write('[agentd-attach] ' + m + '\n'); } catch { } };
+let lastSaid = '', opened = false;
+const log = (m) => { lastSaid = m; try { process.stderr.write('[agentd-attach] ' + m + '\n'); } catch { } };
+// B-4f35: A CHAT'S ATTACH READS ITS INPUT FROM THE OPEN ON (takeInput, below), not before: until then nobody on the way had a conversation to hand it
+// to, and each dropped it as taken — a message given while the link came back was gone without a word, and every later byte was counted wrong. One
+// that ends before it opened, wherever it ends (no link token yet, the vault locked, no road), says that it read none: the wrapper gives those lines
+// to the next one (data/bin/chat-wrapper.js TOOK_NONE). Why it ended is said once more after it: a wrapper started before this shows the last line
+if (!cfg.pty) process.on('exit', () => { if (opened) return; const why = lastSaid; log('took no input'); if (why) log(why); });
 const STDIN = require('./stdin-held.js').createStdinHold({ log });   // 主开发 r10041 line 8, r12140: the transport's stdin holds its error
 
 // ── THE LINK TOKEN (lane vault-e2e-password-fix-r2, design q-042 D1) — THE ONE ROAD: the config carries NO token (not in the
@@ -167,7 +173,6 @@ if (cfg.tcp && cfg.tcp.port) {
 }
 
 const CHAN = 2;
-let opened = false;
 let exiting = false;
 let tail = Buffer.alloc(0); // sentinel scan window
 
@@ -241,13 +246,13 @@ if (cfg.pty) {
           : { op: 'attach-pipe-session', chan: CHAN, sid: cfg.sid, offset }));
         return;
       }
-      if (msg.op === 'pipe-session-open') { opened = true; log(`attached sid=${cfg.sid} pid=${msg.pid} existing=${!!msg.existing} offset=${offset}`); return; }
+      if (msg.op === 'pipe-session-open') { opened = true; log(`attached sid=${cfg.sid} pid=${msg.pid} existing=${!!msg.existing} offset=${offset}`); takeInput(); return; }
       if (msg.op === 'auth-fail') { log(msg.code ? `refused by the device (${msg.code}): ${String(msg.error || '').slice(0, 200)}` : 'auth failed — host token mismatch'); process.exit(4); }
       if (msg.op === 'proto-mismatch') { log('protocol mismatch'); process.exit(4); }
       if (msg.op === 'session-error') { log('session error: ' + msg.error); process.exit(6); }
       // B-4f35: that machine could not hand the program what came after byte N, and the program lives. The first line is the wrapper's (it puts those
-      // words back: data/bin/chat-wrapper.js INPUT_LOST), the last one is the person's (shown beside «reconnecting»); then the wrapper attaches again
-      // and the conversation's output goes on
+      // words back: data/bin/chat-wrapper.js INPUT_LOST), the last one is why the wrapper attaches again (the page says it in its own words:
+      // src/lib/chat-status-bar.js INPUT_SHUT); the conversation's output goes on
       if (msg.op === 'input-lost') {
         log(`input lost after byte ${Number(msg.taken) || 0}`);
         log(`the program there no longer takes what is sent to it (${msg.code}). It still runs: end the conversation and resume it to go on`);
@@ -278,8 +283,10 @@ if (cfg.pty) {
     mux.control(helloOf());
   });
 
-  process.stdin.on('data', (d) => { roads.in(d); });   // B-beaf: a held link pauses stdin
-  process.stdin.on('end', () => { /* dtach/pipe closed — keep relaying until killed */ });
-  process.stdin.resume();
+  function takeInput() {   // B-4f35: at the open, never before it
+    process.stdin.on('data', (d) => { roads.in(d); });   // B-beaf: a held link pauses stdin
+    process.stdin.on('end', () => { /* dtach/pipe closed — keep relaying until killed */ });
+    process.stdin.resume();
+  }
 }
 }

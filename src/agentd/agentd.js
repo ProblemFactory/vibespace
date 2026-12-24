@@ -1779,6 +1779,7 @@ const pipeSessions = {
       // the exit code of a non-child is unknowable — report a plain end
       try { fs.appendFileSync(this._paths(sid).out, JSON.stringify({ type: '_remote_exit', code: 0, adopted: true }) + '\n'); } catch { }
       try { fs.writeFileSync(this._paths(sid).meta, JSON.stringify({ ...cur, exited: 0, exitedAt: Date.now(), adopted: true })); } catch { }
+      this._feeds.get(sid)?.end();   // B-4f35: as at the end of a child of its own, below
       clearInterval(t); this._adoptWatch.delete(sid);
     }, 4000);
     if (t.unref) t.unref();
@@ -1799,6 +1800,7 @@ const pipeSessions = {
       // crashed without a sentinel — synthesize (never silently respawn: B-0343)
       try { fs.appendFileSync(P2.out, JSON.stringify({ type: '_remote_exit', code: 143, crashed: true }) + '\n'); } catch { }
       fs.writeFileSync(P2.meta, JSON.stringify({ ...m, exited: 143, crashed: true }));
+      this._feeds.get(sid)?.end();   // B-4f35
       return { pid: m.childPid, existing: true };
     }
     // fresh spawn: setsid-detached, stdout→file fd, stdin←O_RDWR fifo
@@ -1891,27 +1893,32 @@ const pipeSessions = {
    *  take is never answered as taken. The channel is given back what the program's pipe took, as it takes it. A program that is OVER is
    *  written nothing: its own last line says it, and what came for it is given back at once, so the channel can still end. One that LIVES and can
    *  be handed nothing more: no credit, and one word on the link with how many bytes of this channel it did take (`input-lost`; a hub or an
-   *  attach that does not know the word passes it by) */
+   *  attach that does not know the word passes it by). From that word on nothing of this channel is handed on: it would stand behind a hole.
+   *  A frame refused at the feed's bound is that word too, said once what THIS channel had waiting before it has gone: the count is whole then */
   writeStdin(mux, chan, buf) {
     const t = this._tails.get(mux)?.get(chan);
     if (!t) return false;
-    const { sid } = t, back = () => { if (this._tails.get(mux)?.get(chan) === t) mux.credit(chan, buf.length); };
-    const lost = (code, over) => {
-      if (over) back();
-      if (t.lost) return;
-      t.lost = true;
+    const { sid } = t, mine = () => this._tails.get(mux)?.get(chan) === t, back = () => { if (mine()) mux.credit(chan, buf.length); };
+    const say = (code, over) => {
+      t.lost = over ? 'over' : 'lives';
       log(`pipe-session ${sid}: its input did not arrive (${code})${over ? ': its program is over' : ' while its program lives'}`);
-      if (!over && this._tails.get(mux)?.get(chan) === t) mux.control({ op: 'input-lost', chan, sid, code, taken: t.taken || 0 });
+      if (!over && mine()) mux.control({ op: 'input-lost', chan, sid, code, taken: t.taken || 0 });
     };
+    if (t.lost || t.full) { if (t.lost === 'over') back(); return true; }
     if (!this._feeds.has(sid)) {
-      if (this._meta(sid)?.exited !== undefined) { lost('over', true); return true; }
+      if (this._meta(sid)?.exited !== undefined) { say('over', true); back(); return true; }
       this._feeds.set(sid, AR.inputFeed({ file: this._paths(sid).fifo, fs, idle: () => this._feeds.delete(sid) }));
     }
+    t.waits = (t.waits || 0) + 1;
     this._feeds.get(sid).put(buf, (code, n = 0) => {
-      if (!t.lost) t.taken = (t.taken || 0) + (code ? n : buf.length);
-      if (!code) { back(); return; }
-      const m = this._meta(sid);
-      lost(code, !!m && (m.exited !== undefined || ['gone', 'zombie', 'pid-recycled'].includes(this._birthVerdict(m))));
+      t.waits--;
+      if (!t.lost) {
+        t.taken = (t.taken || 0) + (code ? n : buf.length);
+        if (code === 'input-full') t.full = true;
+        else if (code) { const m = this._meta(sid); say(code, !!m && (m.exited !== undefined || ['gone', 'zombie', 'pid-recycled'].includes(this._birthVerdict(m)))); }   // judged once a channel: a Mac runs one `ps` for it
+        if (t.full && !t.lost && !t.waits) say('input-full', false);
+      }
+      if (!code || t.lost === 'over') back();
     });
     return true;
   },

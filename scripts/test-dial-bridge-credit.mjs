@@ -304,7 +304,7 @@ for (const [name, lib, want] of [['the bridge', real, true], ['RED CONTROL (the 
   }
 }
 { // CLOSE only after the input the hub still queues on the channel went out (r2 #3: a CLOSE overtaking it cut a stdin line)
-  const noDrain = clMutant([['      if (conn.mux.queued(chan) > 0) drainThenClose = close; else close();', '      close();']], 'no-drain');
+  const noDrain = clMutant([['      if (!inputOver && conn.mux.queued(chan) > 0) drainThenClose = close; else close();', '      close();']], 'no-drain');
   for (const [name, DM, want] of [['the hub', DeviceManager, true], ['RED CONTROL (CLOSE at once)', noDrain, false]]) {
     if (!DM) { ok(name + ': the mutant could be made', false); continue; }
     const W = await worldB(real, { DM }); W.dev.credits = false;
