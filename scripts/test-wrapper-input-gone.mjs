@@ -612,7 +612,7 @@ const chatSection = (async () => {
     ok('RED (given at its start, in a copy): it is handed to both, and runs twice', ag0.came && times(ag0) === 2, sb(ag0));
     ok('B-4f35: an attach that lives and never says it (the keeper of an older VibeSpace, put back there) is given what waits in the end, the 200 lines that the queue holds; the one past them is answered as failed', ol1.came && times(ol1) === 1 && ol1.refused.join() === 'ig-ch199' && ol1.holds === 0.75, sb(ol1));
     ok('RED (waited for, in a copy): nothing is ever given', !ol0.came && !ol0.got, sb(ol0));
-    ok(`…after a wait told from the command's own ssh options, longer than the ${dead} s in which ssh ends a dead link`, ws1.holds > dead, { dead, holds: ws1.holds });
+    ok(`…after a wait told from the command's own ssh options, longer than the ${dead} s after which a dead link is ended by ssh`, ws1.holds > dead, { dead, holds: ws1.holds });
     ok('RED (as long as the alive words alone, in a copy): shorter than that', sh0.holds > 0 && sh0.holds < dead, { dead, holds: sh0.holds });
     ok('B-4f35: a line that machine took but for its own end, turned away because too much waits there: the next attach is given that end, and the line is not said: it will run', lk1.came && lk1.got === '\n' && !lk1.dropped.length, sb(lk1));
     ok('RED (said, in a copy): its words are in the box, and the line will run as well', lk0.dropped.length === 1 && lk0.dropped[0].by === 'unread' && lk0.dropped[0].ids.join() === 'ig-g1', sb(lk0));
