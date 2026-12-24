@@ -21,6 +21,7 @@ const { tailReadAt, keptReads } = require('../channel-focus.js');   // B-574d's 
 const { toAgentText: agentText } = require('../peer-text.js');
 const { searchRowOf } = require('../channels/index.js');
 const SR = require('../channel-search.js');
+const Stretch = require('../channel-stretch.js');   // B-7169: what is missing between two messages, said at its spot
 const { draftsOf, accountOfKey } = require('../channel-record.js');   // lane gmail-draft-not-a-message: the agent reads a draft apart, never as a message
 
 /** THE FAMILY'S FACTORY — `engineCtx` is the engine's ONE context object (channels-engine.js, the composition root): every
@@ -44,7 +45,7 @@ function create(engineCtx) {
     agentTitle, agentId, INBOX_KEY, i18nKey, INBOX_SOURCE, RESOLVED_BY, RECONCILE_SECONDS, ESTIMATE_CAP, registry, liveSessions, log, now, userTodos,
     store, adapterRecords, adapterFor, tiers, agentShareRefusal, isWatched, laneOf, effectiveConvCaps, rawFactsOf, viewOf, agentCopy, humanNameOf,
     vendorNameOf, notify, known, withView, pageFacts, logUnread, NOT_A_THREAD, threadRead, vendorSearch, aroundFor, wakeTimers, clearWakeTimer, coalesceSeconds, ownRecordOf,
-    pathBudgetVerdict,
+    pathBudgetVerdict, readsItself, askedApart,
     flushScope, flushPending,   // lane wake-approve-card r6: a held digest the owner releases goes out through the same flush
     judgedRoadFor,   // lane judged-watch-state: a judged rule's road, as its doors word it (the watch answer, --show, watches)
     CG,              // lane grants-unify: the channel doors' rows in THE grants store (src/server/channels-grants.js)
@@ -2946,7 +2947,7 @@ function create(engineCtx) {
     const at = msg === null && beforeAt !== null && beforeAt !== undefined && String(beforeAt) !== '' ? Number(beforeAt) : null;
     if (at !== null && !(Number.isFinite(at) && at > 0)) return { ok: false, code: 'bad-request', error: '--before-at takes a time in ms' };
     let pg = null, unread = false, busy = null;
-    try { pg = await store.readPageAsync(adapterId, convId, { limit: n, before: at, beforeMsg: msg, signal }); } catch (e) { if (e && (e.code === 'EPAGESBUSY' || e.code === 'EGONE')) busy = e; else unread = true; }
+    try { pg = await store.readPageAsync(adapterId, convId, askedApart(adapterId, convId, { limit: n, before: at, beforeMsg: msg, signal })); } catch (e) { if (e && (e.code === 'EPAGESBUSY' || e.code === 'EGONE')) busy = e; else unread = true; }
     // B-dbe2 THE KEPT BODY (主开发 r9001 / r9003): the page's old mails derived from their kept bodies (the engine's local road — no vendor
     // call); the grants are asked again below, after this await too
     // r9135 (3) (4): only the mails this read gives (its `since`, as the reply filters below), the newest first; the read's end ends it
@@ -3003,8 +3004,10 @@ function create(engineCtx) {
     const bv = typeof pathBudgetVerdict === 'function' ? pathBudgetVerdict(rec, convId, en, now()) : { ok: true };
     const heldIds = new Set((Array.isArray(en.pending) ? en.pending : []).map((p) => p && p.record && (typeof p.record === 'string' ? p.record : p.record.id)).filter((x) => typeof x === 'string'));
     const budget = bv.lim ? { used: bv.used, lim: bv.lim, held: heldIds.size, spent: !bv.ok, text: agentId(`path ${convId}: ${bv.used} / ${bv.lim} wakes this hour (${heldIds.size} held)`, 300) } : null;
+    const spots = Stretch.spots(en, { on: readsItself(rec, en) }), gapAt = new Map(spots.map((s) => [s.before, Stretch.agentLine(s)]));   // B-7169: message id → the words that stand right before it
+    const last = dv.messages.length - 1, end = last < 0 ? null : Stretch.spotAfter(spots, { at: records[last].at, id: records[last].vendorId });   // …and behind the last one, where the page ends inside what is missing
     const heldText = agentId(bv.ok ? 'held — it rides the next wake' : `held — ${bv.why}; it rides the next wake`, 300);
-    return { ok: true, conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId), polledAt: laneOf(en).lastPollAt || null }, ...(Array.isArray(callers) ? { callers: callers.map((c) => ({ id: agentId(c.id, 40), name: agentId(c.name, 80), kind: c.kind, delivery: c.delivery, lastCallAt: c.lastCallAt, generation: c.generation })) } : {}), ...(budget ? { budget } : {}), ...unplaced(facts), ...(dv.trashed ? { draftsTrashed: dv.trashed } : {}), ...signinNoteOf(signinDead(rec) ? [rec.label || rec.id] : []), records: withView(rec, records, { convId, agent: true, ...facts }).map((r) => (r && heldIds.has(String(r.id)) ? { ...r, heldText } : r)) };   // verify r1 F2: the title through the belt; r3 F6: the key + id
+    return { ok: true, conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId), polledAt: laneOf(en).lastPollAt || null }, ...(Array.isArray(callers) ? { callers: callers.map((c) => ({ id: agentId(c.id, 40), name: agentId(c.name, 80), kind: c.kind, delivery: c.delivery, lastCallAt: c.lastCallAt, generation: c.generation })) } : {}), ...(budget ? { budget } : {}), ...unplaced(facts), ...(dv.trashed ? { draftsTrashed: dv.trashed } : {}), ...signinNoteOf(signinDead(rec) ? [rec.label || rec.id] : []), records: withView(rec, records, { convId, agent: true, ...facts }).map((r) => (r && heldIds.has(String(r.id)) ? { ...r, heldText } : r)).map((r, i) => (gapAt.has(String(records[i].vendorId)) ? { ...r, gapBefore: gapAt.get(String(records[i].vendorId)) } : r)).map((r, i) => (end && i === last ? { ...r, gapAfter: Stretch.agentLine(end) } : r)) };   // verify r1 F2: the title through the belt; r3 F6: the key + id
   }
   /**
    * STAMP AN AGENT'S READ (R3 §23 — the owner: "某个agent刚刚读取了的"): `en.
@@ -3073,13 +3076,15 @@ function create(engineCtx) {
     if (!r || !r.ok) return r && (r.code === 'not-supported' || r.code === 'places-unread') ? r : ACL.notFound();
     const th = r.thread || {};
     const recs = r.records || [];
+    const spots = Array.isArray(r.gaps) ? r.gaps : [], end = spots.find((s) => s.later), later = end ? Stretch.agentLine(end) : null;   // B-24f6: its later replies are not all here yet
+    const gapAt = new Map(spots.filter((s) => !s.later).map((s) => [s.before, Stretch.agentLine(s)]));   // B-7169: …or some between two of them
     if (recs.length) stampAgentRead([en.key], ctx);   // r15483 (3): a thread's messages handed = a part of the conversation read
     return {
       ok: true,
       conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId), polledAt: laneOf(en).lastPollAt || null },   // verify r2 F4: the thread READ's title (printed by `read --thread`) through the belt — r1 F2 took the thread REFRESH's; r3 F6: the key + id
-      thread: { key: agentId(th.key || null), count: Number(th.count) || 0, lastAt: th.lastAt || null, walked: !!th.walked, ...(th.more ? { more: true } : {}) },   // verify r3 F6: the thread key (printed on the head line) as a line piece
-      records: recs, ...unplaced(r),
-      ...(r.code === 'not-a-thread' ? { note: `(${NOT_A_THREAD})` } : th.more ? { note: '(later replies of this thread are still being fetched — read it again in a minute)' } : th.walked ? {} : { note: '(thread not loaded here — the user\'s window loads it; ask again after)' }),
+      thread: { key: agentId(th.key || null), count: Number(th.count) || 0, lastAt: th.lastAt || null, walked: !!th.walked },   // verify r3 F6: the thread key (printed on the head line) as a line piece
+      records: recs.map((x, i) => ({ ...x, ...(gapAt.has(String(x.vendorId)) ? { gapBefore: gapAt.get(String(x.vendorId)) } : {}), ...(later && i === recs.length - 1 ? { gapAfter: later } : {}) })), ...unplaced(r),
+      ...(r.code === 'not-a-thread' ? { note: `(${NOT_A_THREAD})` } : spots.length ? (later && !recs.length ? { note: later } : {}) : th.walked ? {} : { note: '(thread not loaded here — the user\'s window loads it; ask again after)' }),
     };
   }
   /** lane account-policy-door: `status <adapter>/<conversation>` = the conversation's EFFECTIVE sending policy and

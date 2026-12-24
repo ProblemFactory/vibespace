@@ -7597,6 +7597,12 @@ button.chan-attn-head:hover { background: var(--bg-hover); }
 .chanwin-touched-chip:hover { color: var(--accent); border-color: var(--accent); }
 .chanwin-touched-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
 .chanwin-err { font-size: 12px; color: var(--bad-text); }
+/* B-7169 / B-24f6: what is not here yet, said between the two messages it is missing between */
+.chan-gap { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 10px; padding: 8px 12px; font-size: 11px; line-height: 1.5; color: var(--text-secondary); text-align: center; overflow-wrap: anywhere; }
+.chan-gap-show { font: inherit; padding: 2px 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text-secondary); cursor: pointer; }
+.chan-gap-show:hover { color: var(--accent); border-color: var(--accent); }
+.chan-gap-show:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--accent); }
+@media (pointer: coarse) { .chan-gap-show { min-height: 36px; padding: 2px 16px; } }   /* a finger's target */
 /* r7390 (5): the group window's Retry under «could not be read» — the window's own pill, never a bare native button */
 .chanwin-retry { align-self: center; margin-top: 6px; font: inherit; font-size: 11px; padding: 2px 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text-secondary); cursor: pointer; }
 .chanwin-retry:hover { color: var(--accent); border-color: var(--accent); }

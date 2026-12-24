@@ -472,7 +472,7 @@ try {
   const total = Object.values(PIN.files).reduce((a, fns) => a + Object.values(fns).reduce((b, r) => b + r.n, 0), 0);
   ok(!drift.length && total > 150, `⑧ the census is closed: ${total} sites in ${Object.keys(PIN.files).length} files, each in a function with its count and one of the four kinds (drift: ${drift.slice(0, 4).join(' · ') || 'none'})`, drift);
   // the files the census reads are every file with a site (a site in an eighth file is red too)
-  const allFiles = ['src/server/channels-history-pager.js', 'src/server/channels-engine.js', 'src/server/channels-access.js', 'src/server/channels-cold-doors.js', 'src/server/channels-outbound.js', 'src/server/channels-auth.js', 'src/server/migrations.js', 'src/routes/webhook.js', 'src/server/channels-wiring.js', 'src/server/groups-engine.js', 'src/routes/channels.js', 'server.js', 'src/server/agent-routes.js'];
+  const allFiles = ['src/server/channels-history-pager.js', 'src/server/channels-engine.js', 'src/server/channels-access.js', 'src/server/channels-cold-doors.js', 'src/server/channels-stretch.js', 'src/server/channels-outbound.js', 'src/server/channels-auth.js', 'src/server/migrations.js', 'src/routes/webhook.js', 'src/server/channels-wiring.js', 'src/server/groups-engine.js', 'src/routes/channels.js', 'server.js', 'src/server/agent-routes.js'];
   const outside = allFiles.filter((f) => !PIN.files[f] && fs.existsSync(path.join(REPO, f)) && sitesOf(SRC(f)).length);
   ok(!outside.length, `⑧ no file outside the census holds a site (${outside.join(', ') || 'none'})`, outside);
   const planted = SRC('src/server/channels-outbound.js') + '\nfunction plantedReader(store) { return store.index.live(); }\n';

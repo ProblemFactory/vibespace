@@ -77,6 +77,9 @@ class ChannelError extends Error {
   toJSON() { return { ok: false, code: this.code, retryable: this.retryable, detail: this.detail }; }
 }
 
+/** The next page of a walk whose memory is gone (`goesOn`, B-7169): the engine writes what is in hand, and the next fetch begins at the old place. */
+const walkLost = () => new ChannelError('transport', 'the listing this page belongs to was let go: the next fetch begins again', { retryable: true, detail: { why: 'walk-lost' } });
+
 /**
  * WHAT WE SENT NEVER COMES BACK IN OUR WORDS (client-from-mount verify r4,
  * credential class). An adapter words a vendor refusal from the vendor's own
@@ -270,9 +273,11 @@ const GLYPHS = Object.freeze(['chat', 'mail', 'robot']);
  *             chain = only reply links, folded locally (Telegram);
  *             separate = replies are NOT in the conversation listing and need a
  *             per-thread call (`threadHistory(convId, key, {anchor, limit,
- *             initialMax?, stopAt?})` — `stopAt` = the engine's persisted stop of
- *             a walk that was cut mid-way: a FRESH walk stops there, the
- *             adapter's own continuation of a walk wins); inline = they ride it.
+ *             initialMax?, stopAt?, stopTime?})` — `stopAt` = where the engine
+ *             has a FRESH walk stop, not at the newest reply held; `stopTime` =
+ *             its time: the walk goes back to it however many came since, and
+ *             ends there though that message be gone (B-7169); the adapter's own
+ *             continuation of a walk wins); inline = they ride it.
  *   reactions {read: list|inline|events|none, add: bool, remove: own|none,
  *              vocabulary: names|unicode|both, custom: image|none,
  *              perMessageMax: number|null}
@@ -1052,7 +1057,8 @@ function createChannelRegistry({ channelSettings } = {}) {
         }
         return out;
       },
-      /** Checks history's own two promises before the caller ever sees it. */
+      /** Checks history's own two promises before the caller ever sees it. `goesOn` (B-7169) = the next page of the walk whose first one this very
+       *  caller holds: an adapter goes on with that walk however long ago its last page was (a computer may sleep between two), or throws `walkLost`. */
       async history(convId, opts = {}) {
         // ON A SCAN ADAPTER THE SOURCE IS HANDED DOWN, NEVER RE-DERIVED (r3).
         // `scanState()` in src/channel-caps.js is the ONE resolver of which
@@ -1083,7 +1089,7 @@ function createChannelRegistry({ channelSettings } = {}) {
         // messages (Gmail's history.list names threads) — a HINT the engine
         // turns into "due now", bounded, never records
         const changed = Array.isArray(r.changed) ? r.changed.filter((x) => typeof x === 'string' && x).slice(0, 2000) : undefined;
-        return { records, anchor: r.anchor === undefined ? null : r.anchor, reachedAnchor: r.reachedAnchor, complete: r.complete !== false, ...(r.newestFirst === true ? { newestFirst: true } : {}), ...(changed ? { changed } : {}) };
+        return { records, anchor: r.anchor === undefined ? null : r.anchor, reachedAnchor: r.reachedAnchor, complete: r.complete !== false, ...(r.newestFirst === true ? { newestFirst: true } : {}), ...(r.bounded === true ? { bounded: true } : {}), ...(changed ? { changed } : {}) };
       },
       /** HISTORY ON DEMAND (2026-09-26): at most `limit` records strictly
        *  OLDER than `before` ({at, vendorId}; null = the newest page), plus
@@ -1426,7 +1432,7 @@ function bodyChunks(r, what) {
 }
 
 module.exports = {
-  createChannelRegistry, ChannelError, bodyChunks, notConnectedError, vaultLockedWhy, validateCaps, validateMethods, validateApi, readPatternFlaw, API_ROW_KEYS,
+  createChannelRegistry, ChannelError, walkLost, bodyChunks, notConnectedError, vaultLockedWhy, validateCaps, validateMethods, validateApi, readPatternFlaw, API_ROW_KEYS,
   CHANNEL_ERROR_CODES, RETENTION_MODES, AUDIENCE_KINDS, RECEIVE_MODES, SCAN_SOURCES, HISTORY_MODES, SEND_IDENTITIES, IDENTITY_MARKING, TOS_RISK, METHOD_GATES, OLDER_HISTORY, WALK_KINDS, BUDGET_UNITS, PACE_COSTS, RENDER_MODES, GLYPHS, TITLE_FORMS, FEED_METHODS, BY_ID_KINDS,
   SEARCH_METHODS, SEARCH_HIT_FIELDS, searchRowOf,
   peerName,

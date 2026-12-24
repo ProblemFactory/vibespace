@@ -58,7 +58,7 @@ const crypto = require('crypto');
 const diagnostics = require('diagnostics_channel');   // lane lark-refresh-stall r2: did the refresh's first byte leave (undici's sendHeaders)
 const { AsyncLocalStorage } = require('async_hooks');
 const { makeRecord, makeConversation, peerName, validateFacts } = require('../channel-record.js');   // peerName: THE name door (the .197 integration — the D3 app names pass it, lark-search-poll ④g)
-const { ChannelError, notConnectedError, vaultLockedWhy, retryAfterSeconds, sentSecrets, withoutSent, bodyChunks } = require('./index.js');
+const { ChannelError, walkLost, notConnectedError, vaultLockedWhy, retryAfterSeconds, sentSecrets, withoutSent, bodyChunks } = require('./index.js');
 const Holds = require('./vendor-hold.js');   // lane lark-send-hold: the ACCOUNT's send hold (the one shape Slack's per-method hold uses)
 const { namelessSentence } = require('../channel-identity.js');   // verify r6: a consent must name its account
 const { createLarkLive, NAMES_WAIT_MS, UNAVAILABLE_WORDS, UNAVAILABLE_CAUSES, PUSH_SETUP } = require('./live/lark.js');
@@ -2148,15 +2148,19 @@ function create(record = {}, deps = {}) {
   /** ONE thread's replies, newest-first TO ITS ANCHOR — `history()`'s walk over `container_id_type=thread` (no time
    *  window on a thread listing — L3), keyed `${convId}#${threadKey}`, the same TTL and first-ingest bound. The
    *  records are messages of the CHAT (the same log, the same dedup); a root the answer repeats dedups there. */
-  async function threadHistoryImpl(convId, threadKey, { anchor = null, limit = 50, initialMax = null, stopAt = null } = {}) {
+  async function threadHistoryImpl(convId, threadKey, { anchor = null, limit = 50, initialMax = null, stopAt = null, stopTime = null, goesOn = false } = {}) {
     const size = Math.min(50, Math.max(1, Number(limit) || 50));
     const firstMax = Number(initialMax) > 0 ? Math.min(FIRST_INGEST_MAX, Number(initialMax)) : FIRST_INGEST_MAX;
     const wk = `${convId}#${threadKey}`;
     let w = walks.get(wk);
-    const continuing = !!(w && w.newest && anchor === w.newest && now() - w.at < WALK_TTL_MS);
+    // B-7169: a walk asked with its stop's time goes on with one that has that stop, never with one past what is held («load older», which ends by a count of its own)
+    const continuing = !!(w && w.newest && anchor === w.newest && (goesOn || now() - w.at < WALK_TTL_MS) && (!(Number(stopTime) > 0) || w.stopTime === Number(stopTime)));
+    if (goesOn && !continuing && !stopAt && !(Number(stopTime) > 0)) throw walkLost();   // (with a stop it begins at the newest reply once more, and goes back to it)
     // `stopAt` (verify r3): the engine's PERSISTED stop of a walk that was cut mid-way — this adapter's own continuation
     // wins while it lives (one call); a fresh walk (a restart, the TTL) stops there instead of at the log's newest reply
     if (!continuing) { w = { stopAt: (stopAt ? String(stopAt) : null) || anchor || null, pageToken: null, newest: null, at: now(), count: 0, max: 0 }; w.max = w.stopAt ? FIRST_INGEST_MAX : firstMax; walks.set(wk, w); }
+    // B-7169: with the stop's TIME the walk goes back to it however many came since, and ends there though that message be gone; the engine bounds a pass
+    if (!continuing && Number(stopTime) > 0) Object.assign(w, { stopAt: stopAt ? String(stopAt) : null, stopTime: Number(stopTime), max: Infinity });
     const p = new URLSearchParams({ container_id_type: 'thread', container_id: String(threadKey), sort_type: 'ByCreateTimeDesc', page_size: String(size) });
     if (w.pageToken) p.set('page_token', w.pageToken);
     const d = await api(`/im/v1/messages?${p}`, { what: 'lark thread messages' });
@@ -2173,6 +2177,7 @@ function create(record = {}, deps = {}) {
     const fresh = [];
     let reached = false;
     for (const m of items) {
+      if (w.stopTime && Number(m.create_time) < w.stopTime) { reached = true; break; }
       if (w.stopAt && String(m.message_id) === w.stopAt) { reached = true; break; }
       fresh.push(m);
     }
@@ -2792,13 +2797,14 @@ function create(record = {}, deps = {}) {
      * returned `anchor` is always the NEWEST id seen, so once the walk is
      * complete the store's cursor is where the next pass stops.
      */
-    async history(convId, { anchor = null, limit = 50, initialMax = null } = {}) {
+    async history(convId, { anchor = null, limit = 50, initialMax = null, goesOn = false } = {}) {
       const size = Math.min(50, Math.max(1, Number(limit) || 50));
       // a FIRST ingest takes `initialMax` (one page — 2026-09-26: older
       // history is fetched on demand by `older()`), never more than the bound
       const firstMax = Number(initialMax) > 0 ? Math.min(FIRST_INGEST_MAX, Number(initialMax)) : FIRST_INGEST_MAX;
       let w = walks.get(convId);
-      const continuing = !!(w && w.newest && anchor === w.newest && now() - w.at < WALK_TTL_MS);
+      const continuing = !!(w && w.newest && anchor === w.newest && (goesOn || now() - w.at < WALK_TTL_MS));
+      if (goesOn && !continuing) throw walkLost();   // B-7169: begun anew from here it would end at once and call itself complete
       if (!continuing) { w = { stopAt: anchor || null, pageToken: null, newest: null, at: now(), count: 0 }; walks.set(convId, w); }
       const p = new URLSearchParams({ container_id_type: 'chat', container_id: convId, sort_type: 'ByCreateTimeDesc', page_size: String(size) });
       if (w.pageToken) p.set('page_token', w.pageToken);
@@ -2832,20 +2838,21 @@ function create(record = {}, deps = {}) {
       if (done && w.stopAt && !reached) log.warn && log.warn(`[channels] lark: the stored anchor ${w.stopAt} of ${convId} is no longer served — walked ${w.count} records to ${!next ? "the vendor's last page" : `the ${FIRST_INGEST_MAX}-record bound`} and re-anchored on ${w.newest || w.stopAt}`);
       // Oldest-first within the batch (the store orders by (at, vendorId) anyway).
       const records = fresh.reverse().map((m) => toRecord(adapterId, convId, m, { names, selfId, selfTenant: selfTenant() }));
-      return { records, anchor: w.newest || w.stopAt || null, reachedAnchor: done, complete: done, newestFirst: true };
+      return { records, anchor: w.newest || w.stopAt || null, reachedAnchor: done, complete: done, newestFirst: true, ...(done && !reached && next ? { bounded: true } : {}) };   // B-7169: ended by its count, older ones stand at the service
     },
 
     /**
      * HISTORY ON DEMAND (2026-09-26): ONE page of messages strictly OLDER
-     * than `before` — `end_time` is the boundary in SECONDS (inclusive), so
-     * the boundary second's records come back too and are dropped here by
-     * `(at, vendorId)`; the store's dedup absorbs the rest. `exhausted` =
-     * the vendor's last page.
+     * than `before` — `end_time` counts whole SECONDS, and the service's page
+     * does not say whether a message later in that second is still in it: the
+     * NEXT second is named (B-7169), so none of the boundary's own second is
+     * missed. What is not older is dropped here by `(at, vendorId)`; the
+     * store's dedup absorbs the rest. `exhausted` = the vendor's last page.
      */
     async older(convId, { before = null, limit = 50 } = {}) {
       const size = Math.min(50, Math.max(1, Number(limit) || 50));
       const p = new URLSearchParams({ container_id_type: 'chat', container_id: convId, sort_type: 'ByCreateTimeDesc', page_size: String(size) });
-      if (before && Number(before.at) > 0) p.set('end_time', String(Math.floor(Number(before.at) / 1000)));
+      if (before && Number(before.at) > 0) p.set('end_time', String(Math.floor(Number(before.at) / 1000) + 1));
       const d = await api(`/im/v1/messages?${p}`, { what: 'lark older messages' });
       const items = ((d.data && d.data.items) || []).filter((m) => m && m.message_id);
       const b = before && Number(before.at) > 0 ? before : null;

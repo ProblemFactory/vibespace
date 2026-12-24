@@ -66,7 +66,7 @@
  * record before this lane: no field reads as `false`) sends byte-identical requests.
  */
 const { makeRecord, makeConversation, peerName, validateFacts } = require('../channel-record.js');
-const { ChannelError, notConnectedError, retryAfterSeconds, sentSecrets, withoutSent, bodyChunks } = require('./index.js');
+const { ChannelError, walkLost, notConnectedError, retryAfterSeconds, sentSecrets, withoutSent, bodyChunks } = require('./index.js');
 const { budgetOf, paceOf } = require('../channel-settings.js');
 const MANIFEST = require('./slack/manifest.js');   // lane dc-channels-manifest: this vendor's declarations (PURE) — its settings table, integration row, option rows
 const Text = require('./slack-text.js');
@@ -712,11 +712,12 @@ function create(record = {}, deps = {}) {
     return { msgs, next };
   }
   /** THE CHANNEL's walk: `conversations.history` answers the newest of the range first, so it goes back from there to the place held. */
-  async function walk(convId, { anchor = null, limit = 50, initialMax = null } = {}) {
+  async function walk(convId, { anchor = null, limit = 50, initialMax = null, goesOn = false } = {}) {
     const size = Math.min(PAGE_MAX, Math.max(1, Number(limit) || 50));
     const firstMax = Number(initialMax) > 0 ? Math.min(FIRST_INGEST_MAX, Number(initialMax)) : FIRST_INGEST_MAX;
     let w = walks.get(convId);
-    const continuing = !!(w && w.newest && anchor === w.newest && now() - w.at < WALK_TTL_MS);
+    const continuing = !!(w && w.newest && anchor === w.newest && (goesOn || now() - w.at < WALK_TTL_MS));
+    if (goesOn && !continuing) throw walkLost();   // B-7169: begun anew from here it would end at once and call itself complete
     if (!continuing) { w = { stopAt: anchor || null, cursor: null, newest: null, at: now(), count: 0, max: 0 }; w.max = w.stopAt ? FIRST_INGEST_MAX : firstMax; walks.set(convId, w); }
     const params = { limit: size };
     if (w.stopAt && TS_RE.test(w.stopAt)) params.oldest = w.stopAt;
@@ -1110,8 +1111,8 @@ function create(record = {}, deps = {}) {
       };
     },
 
-    async history(convId, { anchor = null, limit = 50, initialMax = null } = {}) {
-      return walk(convId, { anchor, limit, initialMax });
+    async history(convId, { anchor = null, limit = 50, initialMax = null, goesOn = false } = {}) {
+      return walk(convId, { anchor, limit, initialMax, goesOn });
     },
     /** ONE page strictly OLDER than `before` (`latest` = its ts, exclusive). */
     async older(convId, { before = null, limit = 50 } = {}) {

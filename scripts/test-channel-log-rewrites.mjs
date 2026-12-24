@@ -51,6 +51,8 @@ const ROOT = scratch('channel-log-rewrites');
 const S = require(path.join(REPO, 'src/channel-store.js'));
 const SW = require(path.join(REPO, 'src/store-writer.js'));
 const SRC = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
+/** B-7169: the rewrite itself leaves out what stands at its place already, a second belt behind the set and the head read: a control of either takes it off too */
+const UNBELTED = anchored(SRC, 'else if (page[fi].vendorId) stand.add(String(page[fi].vendorId)); }', 'else out.push(JSON.stringify(page[fi])); }', 'the rewrite leaves nothing out');
 const MB = mutantCopies('channel-log-rewrites', REPO);
 // B-7e49 (主开发 r8916, lane bl-ci): ⑱ (k)'s SCALE. The fast row judges the let-go's constant work and its red at 2 000 sets past a
 // ceiling of 1 000 sets' weight; the heavy twin test-channel-log-rewrites-scale (CHANNEL_LOG_REWRITES_SCALE=1) runs this whole file
@@ -732,7 +734,7 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
   // r7700 (the hand loops unit): the head read moved onto the counted reader — the anchor follows it
   const HEAD = "const want = Math.min((await fh.stat()).size, TAIL_BYTES); const b = Buffer.allocUnsafe(want); const got = await readExact(fh, b, 0, want, 0); if (got < want) throw logChanged();   /* r7700: the counted reader */ const t = b.toString('utf-8', 0, got); const cut = got === TAIL_BYTES ? t.lastIndexOf('\\n') : t.length; ";
   const RELHEAD = "const b = Buffer.allocUnsafe(TAIL_BYTES); const { bytesRead } = await fh.read(b, 0, b.length, 0); const t = b.toString('utf-8', 0, bytesRead); const cut = bytesRead === b.length ? t.lastIndexOf('\\n') : t.length; ";
-  const rc = await headNought(MB.load('src/channel-store.js', anchored(SRC, HEAD, RELHEAD, 'the release\'s head read'), 'dedup-head-release'));
+  const rc = await headNought(MB.load('src/channel-store.js', anchored(UNBELTED, HEAD, RELHEAD, 'the release\'s head read'), 'dedup-head-release'));
   ok(rc.fired && !rc.same && rc.copies === 2 && !rc.abandoned, `RED CONTROL (the release's head read): judged against HALF a head (none) — the log's oldest record stored twice (${rc.copies})`, rc);
 
   // (d) r7731 MUST 2 (i): THE BOUND IS WHAT THE SETS WEIGH — 300 small conversations the poll wrote ALL keep their sets under the real
@@ -801,7 +803,7 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
   };
   const fe = await failedFirst(S);
   ok(fe.fired && fe.threw === 'EIO' && fe.setsAfter === 0 && fe.duplicates === 1 && fe.copies === 1, `⑱ (e) a failed first read is SAID (${fe.threw}) and caches nothing (${fe.setsAfter} sets); the next prepend builds the set and answers its duplicate exactly`, fe);
-  const re = await failedFirst(MB.load('src/channel-store.js', anchored(SRC, READ1, READ1.replace('const r = ', 'let r; try { r = ').replace('\n', ' } catch { r = { records: [] }; }\n'), 'an empty set cached on a failure'), 'dedup-empty-cached'));
+  const re = await failedFirst(MB.load('src/channel-store.js', anchored(UNBELTED, READ1, READ1.replace('const r = ', 'let r; try { r = ').replace('\n', ' } catch { r = { records: [] }; }\n'), 'an empty set cached on a failure'), 'dedup-empty-cached'));
   ok(re.fired && !re.threw && re.copies === 2, `RED CONTROL (an empty set cached on a failure): the newest record's copy stored twice (${re.copies})`, re);
 
   // THE HOLD of the next legs: a dedup build's pass is a handle on the log whose FIRST read is one of the set's own windows, past offset 0 (the
@@ -1002,7 +1004,7 @@ console.log('⑲ r12547 F3: an older page judged fresh and landed later, the sam
   ok(b.placed && b.x === 1 && b.pageCopy && b.first[0] === 'm800012' && b.first[1] === 'm800011' && b.appended === 2 && b.tailLeftOut === 1, `⑲ (b) the same id stored AFTER the page's rewrite began (the placed stall in its first window: ${b.placed}): ${b.x} line of it — the page's, in its ordered place (${JSON.stringify(b.first)}); the tail's copy left out (${b.tailLeftOut})`, b);
   const c = await pages(S);
   ok(c.held && c.x === 1 && c.duplicates2 >= 1, `⑲ (c) two pages in flight with one id (the first held, the second judged, its own open the gate: ${c.held}): ${c.x} line of it; the second counts it a duplicate (${c.duplicates2})`, c);
-  const NOPAGE = MB.load('src/channel-store.js', anchored(SRC, '      const page = fresh.filter((x) => !flight.collided.has(String(x.vendorId))).sort(cmpRecord);', '      const page = fresh.slice().sort(cmpRecord);', 'the page writes what another road stored'), 'f3-page');
+  const NOPAGE = MB.load('src/channel-store.js', anchored(UNBELTED, '      const page = fresh.filter((x) => !flight.collided.has(String(x.vendorId))).sort(cmpRecord);', '      const page = fresh.slice().sort(cmpRecord);', 'the page writes what another road stored'), 'f3-page');
   const ar = await before(NOPAGE), cr = await pages(NOPAGE);
   ok(ar.placed && ar.x === 2 && cr.held && cr.x === 2, `RED CONTROL (the page writes what another road stored — the release's): the id stands on two lines (before the start: ${ar.x}; two pages: ${cr.x}) — (a) and (c) above are red on it`, { ar, cr });
   const d = await fifth(S);

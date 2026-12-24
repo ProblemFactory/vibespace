@@ -83,7 +83,7 @@ console.log('① nothing stands in memory: a page, an agent\'s read, a reply');
   ok(p.page.of === `${ROOM} side` && p.agent.of === `${ROOM} side` && p.reply.of === `${ROOM} side`, `RED, the places of an awaited read taken on the loop: the side log ${p.page.reads}, ${p.agent.reads}, ${p.reply.reads} calls`, p);
   const s = await run(engineWith('sides-on-loop', "return await readWithin(`side ${rec.id}/${convId}`, () => store.readSideSettled(rec.id, convId, { msgs }), ms);", 'return store.readSide(rec.id, convId, { msgs });'), 'cold-sides');
   ok(s.page.of === `${ROOM} side` && s.agent.of === `${ROOM} side` && s.reply.reads === 0, `RED, the release's read of a page's side lines: ${s.page.reads}, ${s.agent.reads} calls (a reply draws no page)`, s);
-  const x = await run(overPlaces(anchored(PL_SRC, 'got = await store.readTailSettled(adapterId, convId, { limit: L.records, windowBytes: L.windowBytes, maxBytes: L.tailBytes, placed: true });', 'got = { records: store.readTail(adapterId, convId, { limit: L.records }), whole: true };', 'the index over a read on the loop'), 'index-on-loop'), 'cold-index');
+  const x = await run(overPlaces(anchored(PL_SRC, 'got = await store.readTailSettled(adapterId, convId, { limit: L.records, ...(apart(adapterId) ? { beside: L.beside } : {}), windowBytes: L.windowBytes, maxBytes: L.tailBytes, placed: true });', 'got = { records: store.readTail(adapterId, convId, { limit: L.records }), whole: true };', 'the index over a read on the loop'), 'index-on-loop'), 'cold-index');
   ok([x.page, x.agent, x.reply].every((r) => r.of.includes(`${ROOM} log`)), `RED, the release's read for the index: the log ${x.page.reads}, ${x.agent.reads}, ${x.reply.reads} calls`, x);
 
   // a message comes in: by push, by a fetch
@@ -155,7 +155,7 @@ console.log('④ a page before its places');
 
   // on the loop: a reaction taken back (three stood, one name of them known) and a place, both on messages older than what the index holds
   const meanwhile = async (E, tag, { at = 'close', agent = false } = {}) => {
-    const w = await world(E, tag, ONE, { limits: { waitMs: 4000, pageMs: 4000, records: 4 } }), f = w.file[ROOM], on = `${ROOM}-m3`;
+    const w = await world(E, tag, ONE, { limits: { waitMs: 4000, pageMs: 4000, records: 4, beside: 0 } }), f = w.file[ROOM], on = `${ROOM}-m3`;
     if (agent) await w.eng.setReach(A, ROOM, { principal: AGP, level: 'visible' });
     await w.eng.store.appendSide(A, ROOM, [{ k: 'rx', msg: on, at: NOW - 5000, form: 'snapshot', list: [{ key: 'THUMBSUP', count: 3, by: ['u-x'] }], src: 'event' }]);
     const log = gate(f.log, { skip: 1 }), side = gate(f.side, { skip: 1, at });   // the page's own read comes back; its side lines wait, before they are read or after

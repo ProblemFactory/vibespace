@@ -4181,6 +4181,19 @@ feature must never need a new consent.
   255-bound control), test-channels-lark-shape (WIDE in every consent, the first press drops it, a no-WIDE control,
   the narrowing chain through all 7 groups — red at the old 16 bound).
 
+### Communication panel — AFTER A NIGHT OFFLINE: every missed message comes (B-7169, lane bl-scratch, 2026-12-24)
+
+Lark and Slack hand a catch-up at most 200 messages, the newest first. A chat with more than that gets its newest 200 at once, as before; the older ones are
+now brought too, a page at a time in the background share, without a sound, a mark on the title, a push to a phone or an agent's turn: only the unread
+number moves, and a message that names the person counts among those that do, on its own day. Until they are here one line stands between the two messages
+they are missing between: «Messages from <when> to <when> are still being brought…». Messages that came while the window was open are offered there
+(«Show them»), never pushed in under the reader's eyes. When all are here the line says how many came, until the next Mark read; what the service refuses for
+good is named there and stays. A thread says it the same way: between two replies (Lark's
+topics), or behind the last one (Slack's: B-24f6); its pane draws what came by itself, each reply at its place, and what is being read stays where it is. An agent's read
+carries the same words at the same spot (`gapBefore` / `gapAfter`), and an agent that follows the chat gets one free line with its next turn: how many came,
+from when to when, how many match its rule. An account switched off, a locked vault, a spent minute or share hold it; «too many» is waited out whole. With
+«channels.retention» on its bounds only what those would keep is asked for. ⇒ kb-file-structure «Rule 20d»
+
 ### Communication panel — SLACK, the fourth adapter (lane S1 slack-core, design 012 / B-ff09, 2.369.204)
 
 Each person's OWN internal Slack app (a distributed off-Marketplace app reads history at 1/min × 15; Slack's OAuth needs

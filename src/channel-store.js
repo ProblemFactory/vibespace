@@ -2449,19 +2449,20 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  AND A CATCH-UP MAY LIE THE WRONG WAY ROUND (unit 3): its pages were filed newest first until 2.369.457, and one that was cut has its older ones
    *  behind it still. Fewer than CATCH_UP_MAX messages of such a walk stand behind a newer one of it, so this one goes on until that many more of the conversation's own
    *  are in hand than the page holds: then nothing further up is newer than the page's oldest.
+   *  `beside` = so many replies are read and answered beside the `limit` (the thread index: a long thread brought late pushes no other's lines out of it, r17323).
    *  WHAT COUNTS AS A REPLY is told by the record: it stands in a thread and is not its first message. A Lark quote does so too, though its chat lists
    *  it: that costs reading and loses no message. */
   const isThreadReply = (r) => !!(r.threadKey && (r.root || r.replyTo));
   const coldRecords = (recs) => recs.map(asSystemRecord).map(asDraftRecord);
-  async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null, cold = false, raw = false, placed = false, pick = null, reach = -Infinity, apart = false } = {}) {
+  async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null, cold = false, raw = false, placed = false, pick = null, reach = -Infinity, apart = false, beside = 0 } = {}) {
     const fp = logPath(adapterId, convId);
-    const want = Math.max(1, limit), need = apart ? want + CATCH_UP_MAX : 0;
+    let want = Math.max(1, limit), aside = 0; const need = apart ? want + CATCH_UP_MAX : 0;
     const out = [];
     const pl = raw || cold ? null : await placesFirst(adapterId, convId);
     if (placed && pl && pl.unread) return { records: [], sidesUnread: pl.unread };   // no use without its places: the log is not read for it (B-54e3)
     let fh;
     try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { records: [], whole: true }; throw e; }
-    let end = 0, bytes = 0;
+    let end = 0, bytes = 0, behind = 0;   // `behind` = the messages met that are not before the boundary
     let stale = false;   // the chain's follow (主开发 r6836 (1)): a clear or a fold renamed a new file in during the walk
     try {
       end = (await fh.stat()).size;
@@ -2482,9 +2483,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           if (!line) continue;
           let r; try { r = JSON.parse(line); } catch { continue; }
           const reply = apart && isThreadReply(r);
-          if (before !== null && !ordersBefore(r, before, beforeId)) { if (!reply) past = read; continue; }   // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): readTail's boundary, off the loop
+          if (before !== null && !ordersBefore(r, before, beforeId)) { if (!reply) past = read; behind++; continue; }   // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): readTail's boundary, off the loop
           if (!reply) own++;
           if (Number(r.at) > newest && !isSystemRecord(r) && !isDraftRecord(r)) newest = Number(r.at);
+          if (aside < beside && isThreadReply(r)) { aside++; want++; }
           out.push(pick ? pick(r) : r);   // `pick` (B-54e3): what is kept of a record, of many read
         }
         if (apart && out.length > want) { out.sort(cmpRecord); out.splice(0, out.length - want); }   // the old replies met on the way are not kept
@@ -2495,7 +2497,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     out.sort(cmpRecord);
     // r7288: `raw` — the dedup build reads the bytes as written (readTail's strict reader does the same: the door judges an offer
     // against the stored copy AND the patches apart)
-    return { records: raw ? out.slice(-want) : cold ? coldRecords(out.slice(-want)) : patchedAfter(adapterId, convId, out.slice(-want), pl), whole: end <= 0, bytes, ...(pl && pl.unread ? { sidesUnread: pl.unread } : {}), ...(stale ? { stale: true } : {}) };
+    return { records: raw ? out.slice(-want) : cold ? coldRecords(out.slice(-want)) : patchedAfter(adapterId, convId, out.slice(-want), pl), whole: end <= 0, bytes, behind, ...(pl && pl.unread ? { sidesUnread: pl.unread } : {}), ...(stale ? { stale: true } : {}) };
   }
   /** the chain's follow (主开发 r6836 (1)): THE FILE A PAGE READ IS THE FILE THAT STANDS — compared after the walk through its own
    *  handle (the old inode still open, so its number cannot be reused): a clear or a fold that renamed its new file in meanwhile is
@@ -2680,7 +2682,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  BEFORE the page: the kept newline count (R3: never recounted a read) less the newlines from the page's first line to the end.
    *  A boundary message the log does not hold answers `found: false`. A log cut short under the handle throws (R4). Row B-5ab4 unit
    *  2b: `beforeMsg` may be a PLACE (`<id>#p<offset>`, `firstAt` of the page before) — see idBoundaryOf; at most PAGE_WAIT_MAX walks
-   *  wait a conversation (past it: EPAGESBUSY), and a walk whose `signal` aborted before its turn is not run (EGONE). →
+   *  wait a conversation (past it: EPAGESBUSY), and a walk whose `signal` aborted before its turn is not run (EGONE).
+   *  A FOURTH (`apart`, 主开发 r17323): where the service lists a thread's replies by themselves, a walk of a thread files hundreds of old ones at the log's end, and
+   *  its last lines are those alone. There all three are the window's own page (readTailAsync `apart`, `reach`): the newest messages before the boundary, by time. →
    *  {records, older, found, firstAt} */
   const PAGE_WAIT_MAX = 8;   // row B-5ab4 unit 2b (主开发 r6700): walks a conversation may hold waiting — past it a read is refused by name
   const pageWaiting = new Map();   // key → how many walks wait or run
@@ -2717,7 +2721,18 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const needles = [`"vendorId":${JSON.stringify(id)}`, ...(/^-?\d+(\.\d+)?$/.test(id) ? [`"vendorId":${id}`] : [])];
     return { id, at: Number.isFinite(at) ? at : -1, needles };
   }
-  async function readPageNow(adapterId, convId, { limit = 50, before = null, beforeId = null, beforeMsg = null, windowBytes = TAIL_BYTES } = {}) {
+  async function pageApart(adapterId, convId, { limit, before, beforeId, beforeMsg, windowBytes, reach }) {
+    const bnd = idBoundaryOf(beforeMsg), hit = bnd ? await lookUpRecord(adapterId, convId, bnd.id) : null;
+    if (hit && !hit.record) { if (hit.unread) throw notReadOf({ code: hit.unread }); return { records: [], older: 0, found: false, firstAt: -1 }; }
+    const r = await readTailAsync(adapterId, convId, { limit, windowBytes, before: hit ? Number(hit.record.at) : before, beforeId: hit ? bnd.id : beforeId, apart: true, reach });
+    if (r.stale || (r.whole && r.records.length < limit)) return { records: r.records, older: 0, found: true, firstAt: -1, ...(r.stale ? { stale: true } : {}) };
+    let fh, lines = 0;
+    try { fh = await fs.promises.open(logPath(adapterId, convId), 'r'); lines = await keptNewlines(fh, `${adapterId}/${convId}`, await fh.stat(), windowBytes); }
+    finally { if (fh) try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
+    return { records: r.records, older: Math.max(0, lines - r.behind - r.records.length), found: true, firstAt: -1 };
+  }
+  async function readPageNow(adapterId, convId, { limit = 50, before = null, beforeId = null, beforeMsg = null, windowBytes = TAIL_BYTES, apart = false, reach = -Infinity } = {}) {
+    if (apart) return pageApart(adapterId, convId, { limit, before, beforeId, beforeMsg, windowBytes, reach });
     const fp = logPath(adapterId, convId);
     const want = Math.max(1, limit);
     const win = Math.max(1, Number(windowBytes) || TAIL_BYTES);
@@ -3109,6 +3124,18 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const byCount = nth === null ? -Infinity : (nth === Infinity ? 0 : nth);
     return Math.min(Math.max(byDays, byCount), t - floorDays * 86400e3);
   }
+  /** B-7169: FROM WHEN ON the trim below keeps a conversation's messages, as its log stands now: its own cutoff, read off the loop, nothing written. A log that
+   *  does not read answers by the days alone. */
+  async function keptFromAsync(adapterId, convId, { days = RETENTION_DAYS, maxRecords = RETENTION_MAX_RECORDS, floorDays = RETENTION_FLOOR_DAYS } = {}) {
+    const ats = [];
+    let fh = null;
+    try {
+      fh = await fs.promises.open(logPath(adapterId, convId), 'r');
+      await forEachWindow(fh, (await fh.stat()).size, (lines) => { for (const l of lines) ats.push(recAtKept(l)); }, 'decide');
+    } catch { ats.length = 0; }
+    finally { if (fh) { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } } }
+    return retentionCutoffAts(ats, { days, maxRecords, floorDays });
+  }
   /** B-0248 row 8 + row B-5ab4 unit 2a: THE TRIM, OFF THE LOOP — the engine's two roads (the poll's ingest, the push batch) ask this
    *  one. ITS DECISION: one pass over the log window by window (each line's time; never the whole file in memory, never one long
    *  turn). Under both bounds with no place patch to fold: nothing is dropped, the log is not rewritten, only the side log's
@@ -3304,7 +3331,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (!pagesInFlight.has(fkey)) pagesInFlight.set(fkey, new Set());
     pagesInFlight.get(fkey).add(flight);
     let written = [];   // the page's records the rewrite WROTE: fresh, less what another road stored since the judging
-    const writtenIds = new Set();
+    const writtenIds = new Set(), stand = new Set();   // `stand` = those met at their own place in the log
     // r12668 (F3's follow, the fifth window): THE SET LEARNS THE PAGE IN THE RENAME's OWN TURN — right after the rename succeeded (never
     // before: a rename that then fails would leave a message in neither copy). Learned after the awaits that follow it (the new file's
     // close, the source's close), an append of one of the page's ids there was judged against a set without it and stood twice
@@ -3345,13 +3372,16 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           const l = lines[i];
           if (!spent) {
             let x = null; try { x = JSON.parse(l); } catch { x = null; }
-            if (x) { while (fi < page.length && cmpRecord(page[fi], x) < 0) out.push(JSON.stringify(page[fi++])); if (fi >= page.length) spent = true; }
+            // B-7169: a page's message that stands at this very place already (a page of a stretch asked once more, deeper in the log than the set and the head
+            // window know) is no new one: left out, and out of what was written
+            if (x) { for (; fi < page.length; fi++) { const c = cmpRecord(page[fi], x); if (c > 0) break; if (c < 0) out.push(JSON.stringify(page[fi])); else if (page[fi].vendorId) stand.add(String(page[fi].vendorId)); } if (fi >= page.length) spent = true; }
           }
           out.push(l);
         }
         if (out.length) await write(out.join('\n') + '\n');
       }, 'rewrite');
       if (fi < page.length) await write(page.slice(fi).map((x) => JSON.stringify(x)).join('\n') + '\n');   // ordering after every stored record
+      if (stand.size) { written = page.filter((x) => !stand.has(String(x.vendorId))); for (const id of stand) writtenIds.delete(id); if (!written.length) return false; }   // all of it stands: the log is not touched
     }, { dropTail: (id) => writtenIds.has(id), onRenamed: learnPage });
     } finally { const fl = pagesInFlight.get(fkey); if (fl) { fl.delete(flight); if (!fl.size) pagesInFlight.delete(fkey); } }
     // r12547 F3: what another road stored first is a DUPLICATE of this page (its copy stands); a copy that names a place is offered to the
@@ -3361,11 +3391,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     for (const l of (r && r.droppedTail) || []) { try { const x = JSON.parse(l); if (x && (x.threadKey || x.root)) leftOut.push(x); } catch { } }
     const placeOffers = stored.filter((x) => x.threadKey || x.root).concat(leftOut);
     const widenedToo = placeOffers.length && r && (r.renamed || r.unchanged) ? await widenQuiet(adapterId, convId, placeOffers, { src: placeSrcOf(records) }) : [];
-    if (!r.renamed) return { appended: 0, duplicates: duplicates + (r.unchanged ? stored.length : 0), widened: widened.concat(widenedToo), ...(r.abandoned ? { abandoned: true, why: r.why } : {}) };   // r6783 (2): which end it met rides the answer
+    if (!r.renamed) return { appended: 0, duplicates: duplicates + (r.unchanged ? stored.length + stand.size : 0), widened: widened.concat(widenedToo), ...(r.abandoned ? { abandoned: true, why: r.why } : {}) };   // r6783 (2): which end it met rides the answer
     if (!learned) learnPage();   // renamed with no hook run (a door without it): learned here, as before
     noteArrival(adapterId, path.basename(logPath(adapterId, convId)));   // 主开发 r10219 (1): an older page landed is an arrival — a running search says it at its end
     wrote(adapterId, convId, { kind: 'prepend', fresh: written });
-    return { appended: written.length, duplicates: duplicates + stored.length, widened: widened.concat(widenedToo), oldestLanded: oldestLandedOf(written), ...(r.droppedTail ? { tailLeftOut: r.droppedTail.length } : {}) };   // r7267 (A): the walk's progress is what landed
+    return { appended: written.length, duplicates: duplicates + stored.length + stand.size, fresh: written, widened: widened.concat(widenedToo), oldestLanded: oldestLandedOf(written), ...(r.droppedTail ? { tailLeftOut: r.droppedTail.length } : {}) };   // r7267 (A): the walk's progress is what landed
   }
 
   /** row B-5ab4 unit 2a (主开发 r6567 (5)): ONE STORED RECORD BY ITS vendorId, AWAITING — the lookup by id that works for ANY stored
@@ -6065,7 +6095,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     searchMemoRead, searchMemoWrite, searchMemoDrop,
     feedMissRead, feedMissWrite, feedMissDrop,
     // R3 (§23): one record by its vendorId (the attachment's owner), the LRU ledger's coalesced flush
-    findRecord: toldRead(findRecord), rewriteRecords, lruFlush, trimAsync,
+    findRecord: toldRead(findRecord), rewriteRecords, lruFlush, trimAsync, keptFromAsync,
     rewriteRecordsAsync,   // row B-5ab4 unit 2b cure (主开发 r6814): the webhook clear off the loop
     readTailSettled,   // the chain's follow (主开发 r6836 (1)): a page read from the file that stands (the person's window)
     readKeepPageAsync, readKeepPageSettled,   // 主开发 r8656 (1): the keep pass's page by a byte cursor (the deep page), cold

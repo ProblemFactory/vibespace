@@ -29,7 +29,8 @@
  *
  * The engine hands: `standing(a, c)` = what an answer hangs on ({ row, linkedAt }, null = no such conversation) · `viewer(a)` =
  * { view(record), mark, holds(mark) } with the account's own ids and the name field asked ONCE (`mark` = what they were, `holds` = a
- * record viewed with that mark reads the same today) · `note` = a record seen (the message-to-conversation map) · `landed` = the telling.
+ * record viewed with that mark reads the same today) · `note` = a record seen (the message-to-conversation map) · `landed` = the telling · `apart(a)` = its service
+ * lists a thread's replies by themselves, so a walk of one may file thousands of old ones at the log's end.
  */
 const { walkSliced, WALK_SLICE_MS } = require('../channel-store.js');
 const Thr = require('../channel-thread.js');
@@ -37,7 +38,7 @@ const { cacheRow } = require('../cache-bounds.js');
 const LC = require('./loop-counts.js');
 
 const LIMITS = Object.freeze({
-  records: 5000, tailBytes: 32 * 1024 * 1024, windowBytes: 256 * 1024,   // an entry: its records, the most of the log read for them, one window (its parse is one stretch)
+  records: 5000, beside: 5000, tailBytes: 32 * 1024 * 1024, windowBytes: 256 * 1024,   // an entry: its records; replies read beside them where the service lists a thread by itself (one brought late stands at the log's end in one piece); the most of the log read for them; one window (its parse is one stretch)
   entries: 32, bytes: 160 * 1024 * 1024,   // what stands
   reads: 2,        // logs read at once
   out: 6,          // reads past their bound that stand beside the line (with the two: half of the program's 32 file threads at most)
@@ -60,7 +61,7 @@ function lineOf(n) {
   return { enter: (who) => new Promise((go) => { q.push({ who, go }); pull(); }), leave: () => { busy--; pull(); }, size: () => busy + q.length };
 }
 
-function createChannelPlaces({ store, standing, viewer, note = () => {}, landed = () => {}, log = console, sliceMs = WALK_SLICE_MS, onSlice = null, limits = {}, clock = () => performance.now() } = {}) {
+function createChannelPlaces({ store, standing, viewer, note = () => {}, landed = () => {}, apart = () => false, log = console, sliceMs = WALK_SLICE_MS, onSlice = null, limits = {}, clock = () => performance.now() } = {}) {
   const L = { ...LIMITS, ...limits };
   const entries = new Map();   // key → the entry that stands, the least used first
   const builds = new Map();    // key → the build in the line or in its work
@@ -134,8 +135,13 @@ function createChannelPlaces({ store, standing, viewer, note = () => {}, landed 
       for (const p of w.patched || []) { const r0 = e.recs.get(String(p.vendorId)); if (r0) { e.recs.set(String(p.vendorId), Thr.applyPlace(r0, p)); moved = true; } }
     } else {
       let fresh = (w.fresh || []).filter((r) => r && r.vendorId && !e.recs.has(String(r.vendorId)));
-      // an older page: the newest of it, while the entry holds fewer than its records and nothing is missing between the two
-      if (w.kind === 'prepend') fresh = e.whole ? fresh.sort(Thr.cmpRecord).slice(-Math.max(0, L.records - n) || fresh.length) : [];
+      // an older page: the newest of it, while the entry holds fewer than its records and nothing is missing between the two. A page that lands further down
+      // (B-7169: what a catch-up left out) belongs to it though it holds that many already, the newest of it, up to what a read of the log would hold
+      if (w.kind === 'prepend' && fresh.length) {
+        let low = null; for (const r of e.recs.values()) if (!low || Thr.cmpRecord(r, low) < 0) low = r;
+        const most = Math.max(0, L.records + L.beside - n), inside = low && most ? fresh.filter((r) => Thr.cmpRecord(r, low) > 0).sort(Thr.cmpRecord).slice(-most) : [], older = low ? fresh.filter((r) => Thr.cmpRecord(r, low) <= 0) : fresh, room = Math.max(0, L.records - n - inside.length);
+        fresh = [...(e.whole && room ? older.sort(Thr.cmpRecord).slice(-room) : []), ...inside];
+      }
       for (const r of fresh) put(e, view(r));
     }
     if (e.recs.size > n) { e.bytes += (e.recs.size - n) * e.each; moved = true; }
@@ -167,7 +173,7 @@ function createChannelPlaces({ store, standing, viewer, note = () => {}, landed 
       const over = () => { if (out.size < L.out) { out.add(b); leave(); } else wait(); };   // no room beside the line: it asks again
       const wait = () => { t = setTimeout(over, L.waitMs); if (t.unref) t.unref(); };
       wait();
-      try { got = await store.readTailSettled(adapterId, convId, { limit: L.records, windowBytes: L.windowBytes, maxBytes: L.tailBytes, placed: true }); } finally { reading--; }
+      try { got = await store.readTailSettled(adapterId, convId, { limit: L.records, ...(apart(adapterId) ? { beside: L.beside } : {}), windowBytes: L.windowBytes, maxBytes: L.tailBytes, placed: true }); } finally { reading--; }
     } finally { clearTimeout(t); out.delete(b); leave(); }
     if (got.sidesUnread) return { failed: got.sidesUnread };
     // a log replaced under both reads: by an older page alone the newest records are the same in either file

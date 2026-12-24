@@ -763,8 +763,10 @@ console.log('④ the pace (PURE src/store-pace.js)');
 console.log('⑤ the channels index in two columns: a person\'s act / a decision / a billing record DURABLE before the answer; the re-derived paced');
 {
   // [file, scope, durable, paced, what it holds — and what a SIGKILL inside the pace costs for the paced]
-  const A = 'src/server/channels-access.js', E = 'src/server/channels-engine.js', O = 'src/server/channels-outbound.js';
+  const A = 'src/server/channels-access.js', E = 'src/server/channels-engine.js', O = 'src/server/channels-outbound.js', G = 'src/server/channels-stretch.js';
   const IX = [
+    [G, 'create > land', 1, 0, 'B-7169: what a catch-up left out, brought: how far it is, counted and said — durable behind the log, so that a kill between the two costs those pages asked once more and no message'],
+    [G, 'create > fault', 0, 1, 'B-7169: a try counted, or the end the service named — a lost one asks once more'],
     ['src/routes/webhook.js', 'syncRow', 1, 0, 'a webhook\'s options — the person\'s setting'],
     ['src/server/channels-auth.js', 'create > removeRecord', 2, 0, 'an account removed — its rows leave with it, once more behind its record'],
     ['src/server/channels-cold-doors.js', 'create > promote', 0, 1, 'B-f37d C3: a promote\'s birth — paced, then store.index.durable() AWAITED before any door answers (the gate is the key\'s landed fact)'],
@@ -789,7 +791,7 @@ console.log('⑤ the channels index in two columns: a person\'s act / a decision
     [E, 'create > wakeNow', 3, 0, 'MONEY: the wake\'s final row; the carried hits it took; the carried rows a watcher was already handed (B-43bc third cure, L1: the mark at the wake site — no wake, the rows done)'], [E, 'create > flushScopeNow', 2, 1, 'the digest\'s delivery (durable) · its refusal stamp (paced) · the rows whose every record this watcher was already handed (durable; B-43bc third cure, L1)'],
     [E, 'create > stashHits', 3, 0, 'the carried hits handed over — a lost clear hands them again · the woken-for ledger of the next-turn road (round 2: a later recall must reach the agent — as in wakeNow)'], [E, 'create > stashPending', 1, 0, 'the carried hits handed over'], [E, 'create > doorAtLanding', 1, 0, 'B-574d (主开发 r15177): a hand-over\'s door, written once the list is on disk — a lost one starts the same message again for the same receiver'],
     [E, 'create > noteHandedOver', 1, 0, 'round 2: the handed-over stamp nothing re-derives (a lost one hands the same hits over again)'], [E, 'create > noteRecall', 1, 0, 'round 2: the recall\'s «noted» mark — its note is written at once, so a lost mark is a duplicate note after a kill'],
-    ...['convCapsFailed', 'describeFeedBorn', 'feedPage', 'flushPushBatch', 'healSelfAt', 'historyFeed', 'ingest', 'landById', 'markPlaces', 'migrateThreads', 'noteConvRefusal', 'noteRefusal', 'onFresh > ledger', 'refreshConvCaps', 'rejudgeConvCaps', 'releaseStaleReservations', 'revisionsPass', 'rosterPassOnce', 'stampRecheck', 'threadGivenUp', 'threadRefresh', 'writeThreadCut', 'writeThreadPlace']
+    ...['convCapsFailed', 'describeFeedBorn', 'feedPage', 'flushPushBatch', 'healSelfAt', 'historyFeed', 'ingest', 'landById', 'markPlaces', 'migrateThreads', 'noteThreadLow', 'noteConvRefusal', 'noteRefusal', 'onFresh > ledger', 'refreshConvCaps', 'rejudgeConvCaps', 'releaseStaleReservations', 'revisionsPass', 'rosterPassOnce', 'stampRecheck', 'threadGivenUp', 'threadRefresh', 'writeThreadCut', 'writeThreadPlace']
       .map((f) => [E, `create > ${f}`, 0, 1, 'walked, cached or counted — the next walk re-derives it (a cursor is ordered after the rows by index.durable())']),
     [E, 'create > discover', 0, 2, 'listed rows — the cursor waits for them (index.durable())'], [E, 'create > bornByPush', 0, 1, 'a push event\'s row — the feed re-reads the window'],
     [O, 'create > noteSentBy', 1, 0, 'who sent it — the agent\'s message marked as the agent\'s'], [O, 'create > pointerSync', 2, 0, 'the For-you pointer\'s id — a lost one files a second card'],

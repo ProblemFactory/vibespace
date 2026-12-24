@@ -2968,10 +2968,10 @@ console.log('⑰ the generic messages reader answers only a KNOWN conversation (
   // B-54e3: one reader is left (messagesAsync, the route's). It asks before the read, and after its waits it answers only for an account
   // whose row still stands — the control takes both out
   const GATE = '    if (!known(adapterId, convId)) return null;   // the gate, before the read and after what it waits for\n';
-  const GATE_AFTER = ": { there: false };\n    return there ? (said";
+  const GATE_AFTER = ": { there: false };\n    return there ? Object.assign(";
   ok(esrc.split(GATE).length === 2 && esrc.split(GATE_AFTER).length === 2, 'the two gates of messagesAsync are present once each (the control removes exactly them)');
   const engCopy = patchPath('src/server', 'channels-engine');
-  writeCopy(engCopy, esrc.replace(GATE, '').replace(GATE_AFTER, ": { there: true, records: pg.records };\n    return there ? (said"));
+  writeCopy(engCopy, esrc.replace(GATE, '').replace(GATE_AFTER, ": { there: true, records: pg.records };\n    return there ? Object.assign("));
   const PE = require(engCopy);
   const pre = PE.create({ dataDir: path.join(ROOT, 'messages-gate-pre'), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {} });
   engines.push(pre);
@@ -3895,7 +3895,7 @@ console.log('\n⑱ lane channel-threads §5: the agent\'s thread read, its walk 
     const mk = (i, over = {}) => REC.makeRecord({ adapterId: K, convId: C, vendorId: `c-${String(i).padStart(5, '0')}`, at: T1 + i * 1000, author: { id: 'u', name: 'U' }, text: 'r' + i, threadKey: TK, ...over });
     const root = mk(0);
     const thread = []; for (let i = 1; i <= N; i++) thread.push(mk(i, { replyTo: root.vendorId, root: root.vendorId }));
-    let calls = 0, failOn = 0;
+    let calls = 0, failOn = 0, said = 100;
     const modFor = () => {
       const walks = new Map();   // THE ADAPTER'S MEMORY — a new module instance = a restart
       return {
@@ -3909,7 +3909,7 @@ console.log('\n⑱ lane channel-threads §5: the agent\'s thread read, its walk 
           impl.threadHistory = async (convId, key, { anchor = null, initialMax = null, stopAt = null } = {}) => {
             calls++;
             if (failOn && calls === failOn) throw new ChannelError('transport', 'socket hang up', { retryable: true });
-            const nf = thread.slice().reverse();
+            const nf = thread.slice(0, said).reverse();
             const firstMax = Number(initialMax) > 0 ? Math.min(200, Number(initialMax)) : 200;
             let w = walks.get(key);
             if (!(w && w.newest && anchor === w.newest)) { w = { stopAt: stopAt || anchor || null, pos: 0, newest: null, count: 0 }; walks.set(key, w); }
@@ -3933,7 +3933,9 @@ console.log('\n⑱ lane channel-threads §5: the agent\'s thread read, its walk 
     let eng = boot();
     for (let i = 0; i < 4; i++) await eng.pass(K, { force: true });
     const count = async () => (await eng.threadRead(K, C, root.vendorId, { limit: 1 })).thread.count;
+    await eng.threadRefresh(K, C, root.vendorId);   // the topic was walked once (B-7169: the next walk stops where that one ended), then 150 more were said
     const before = await count();
+    said = N; off += 61e3;
     failOn = calls + 3;
     const w1 = await eng.threadRefresh(K, C, root.vendorId);
     const cutOnDisk = (() => { try { const ixf = ixFamily(path.join(dataDir, 'channels')); const en = ixf.conversations[`${K}/${C}`]; return en && en.threadCuts && en.threadCuts[TK] ? en.threadCuts[TK].stopAt : null; } catch { return null; } })();
@@ -3959,7 +3961,7 @@ console.log('\n⑱ lane channel-threads §5: the agent\'s thread read, its walk 
   ok(inproc.afterWalk === 250 && inproc.second === 2 && !inproc.cutLeft, `in the SAME process the adapter's live continuation wins over the stop: ${inproc.second} calls (the unread page + its last), never a re-read`, JSON.stringify(inproc));
   // CONTROL: the engine copy that never writes the stop — after the restart the walk stops at the log's newest reply
   const esrcC = engineSource(REPO);
-  const CW = '{ await writeThreadCut(adapterId, convId, key, stopAt); cutWritten = true; }';
+  const CW = '{ await writeThreadCut(adapterId, convId, key, hole, walkStartedAt); cutWritten = true; }';
   ok(esrcC.split(CW).length === 2, 'CONTROL setup: the walk writes its stop at one site');
   const pre = await cutRun(MUTE.load('src/server/channels-engine.js', esrcC.replace(CW, '{ cutWritten = true; }'), 'no-thread-cut'), 'pre');
   ok(pre.afterWalk === 200 && pre.second === 1 && pre.cutOnDisk === null, `CONTROL: without the persisted stop the walk after the restart is one call that finds "nothing new" and replies 101–150 are never read (${pre.afterWalk} of 250) — the leg above would be red`, JSON.stringify(pre));
@@ -6068,7 +6070,7 @@ console.log('\n㉒ lane lark-search-poll: the change feed over the real engine')
   const rc1 = await reachClears(ENG, 'real');
   ok(gateOf(rc1.walk.stored) && !rc1.walk.orphan.length && gateOf(rc1.threadRefused.walked) && !rc1.threadRefused.orphan.length && rc1.convRefused.code === 'not-found' && !rc1.convRefused.orphan.length, 'a reach never outlives its owed mark: after a completed walk, a thread the vendor refused for good, and the whole conversation refused — no orphan reach', JSON.stringify(rc1));
   const RC = [[" if (en.threadReach && en.threadReach[key] !== undefined) { const r = { ...en.threadReach }; delete r[key]; if (Object.keys(r).length) en.threadReach = r; else delete en.threadReach; } }", ' }'],
-    ["      for (const f of ['threadOwed', 'threadReach']) if (en && en[f] && en[f][key] !== undefined)", "      for (const f of ['threadOwed']) if (en && en[f] && en[f][key] !== undefined)"],
+    ["for (const f of ['threadOwed', 'threadReach']) if (en && en[f] && en[f][key] !== undefined)", "for (const f of ['threadOwed']) if (en && en[f] && en[f][key] !== undefined)"],
     ["      if (en.threadReach) delete en.threadReach;\n", '']];
   ok(verdictOf(RC.every(([a]) => esrcF.split(a).length === 2)), 'CONTROL setup: the three clears are each spelled once');
   const rc0 = await reachClears(MUTE.load('src/server/channels-engine.js', RC.reduce((x, [a, b]) => editAnchor(x, a, b, "src/server/channels-engine.js"), esrcF), 'feed-reach-noclear'), 'mut');

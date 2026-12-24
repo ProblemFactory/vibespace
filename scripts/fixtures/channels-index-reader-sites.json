@@ -308,6 +308,10 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "noteThreadLow": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "notify": {
     "n": 1,
     "kind": "reading-guarded",
@@ -572,6 +576,10 @@
     "kind": "paused-road"
    },
    "watch": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "windowPage": {
     "n": 1,
     "kind": "paused-road"
    },
@@ -1040,6 +1048,32 @@
     "n": 1,
     "kind": "paused-road",
     "why": "the keep pager (channels-engine keepPager): driven only by the engine's auto-keep pass, which starts no timer while the index reads, and by its touch hook, which returns while keepLive is empty — empty until that pass runs; reached through its `index` parameter (r12632 s4)"
+   }
+  },
+  "src/server/channels-stretch.js": {
+   "fault": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "handOf": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "land": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "resume": {
+    "n": 2,
+    "kind": "paused-road"
+   },
+   "step": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "tell": {
+    "n": 1,
+    "kind": "paused-road"
    }
   }
  }

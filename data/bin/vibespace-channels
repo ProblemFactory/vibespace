@@ -606,7 +606,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     let j = {}; try { j = await answerOf(res); } catch { }
     if (THREAD_REFUSED.includes(j.code)) { console.log(`thread not loaded: ${j.error}${j.retryAfterSec ? ` (retry in ${j.retryAfterSec} s)` : ''} [${j.code}]`); process.exit(4); }
     if (j.error) { console.error(j.error + (j.code ? ' [' + j.code + ']' : '')); process.exit(1); }
-    console.log(j.joined ? `the thread was being loaded already — read it: vibespace-channels read ${conv} --thread ${flag('--thread')}` : `loaded the thread: ${j.appended || 0} new message(s)${j.more ? ', and later replies are still being fetched (the hub goes on by itself; read it again in a minute)' : ''} — read it: vibespace-channels read ${conv} --thread ${flag('--thread')}`);
+    console.log(j.joined ? `the thread was being loaded already — read it: vibespace-channels read ${conv} --thread ${flag('--thread')}` : `loaded the thread: ${j.appended || 0} new message(s)${j.more ? ', and more of its replies are still being brought (the hub goes on by itself; read it again in a minute)' : ''} — read it: vibespace-channels read ${conv} --thread ${flag('--thread')}`);
     return;
   }
   if (verb === 'refresh') {
@@ -650,6 +650,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     if (r.signinNote) console.log(r.signinNote);   // lane channel-reauth-visible: nothing new arrives from a dead sign-in
     if (r.draftsTrashed) console.log(`(${r.draftsTrashed} deleted draft(s) not shown)`);
     for (const m of recs) {
+      if (m.gapBefore) console.log(m.gapBefore);   // B-7169: messages are missing right here, or were brought later (the server's words)
       // lane lark-system-records: a vendor notice (a recall, a join) is nobody's message — ONE [system] line with its words
       if (m.kind === 'system') { console.log(`[${when(m.at)}] [system] ${String(m.text || 'a notice from the chat').replace(/\n/g, ' ')}`); continue; }
       // lane gmail-draft-not-a-message (fb-9aa1d3bd1e): the account's unsent DRAFT — never a sent message: ONE marked line, its words
@@ -673,6 +674,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
       const gone = !!m.recalledAt;
       for (const a of (m.attachments || [])) console.log(`    attachment: ${a.name || a.id}${a.mime ? ` (${a.mime})` : ''}${Number(a.bytes) > 0 ? `, ${a.bytes} bytes` : ''}${gone ? ' — the message was recalled; its attachment is not fetched' : a.id && m.vendorId ? ` — id ${a.id}; fetch: vibespace-channels attachment ${shellWord(r.conversation.key)} ${shellWord(m.vendorId)} ${shellWord(a.id)}` : ''}`);
     }
+    if (recs.length && recs[recs.length - 1].gapAfter) console.log(recs[recs.length - 1].gapAfter);   // B-24f6: a thread whose later replies are still being brought
     // row B-5ab4 unit one: how many older messages are stored before this page, and the read that pages on (the server's id)
     if (Number(r.older) > 0) console.log(`(${r.older} older message${Number(r.older) === 1 ? '' : 's'} stored before these${r.nextBefore ? ` — the next page: vibespace-channels read ${shellWord(conv)} --before ${shellWord(r.nextBefore)}` : ''})`);
     return;

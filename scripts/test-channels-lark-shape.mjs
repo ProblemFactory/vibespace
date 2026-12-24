@@ -1241,6 +1241,68 @@ console.log('\n⑩ lane channel-threads: the thread walk, reactions list / add /
     ok(dwc.n === 5 && dwc.got === 10, `CONTROL: a walk that forgets its depth on the continuation call runs on to the vendor's last page (${dwc.n} calls for a depth of 4) — the leg above would be red`, JSON.stringify(dwc));
     for (const c of copiesCensus(MS.files, MS.dir, REPO, { minCopies: 2 })) ok(verdictOf(c.pass), c.name, c.detail);
   }
+  // B-7169: more messages than one catch-up asks for. 450 of a chat and 450 replies of a topic, a page token = how many were handed out; the service takes
+  // `end_time` at its word: nothing said after that second's first millisecond
+  {
+    const LONG = 'oc_long_room_0001', N = 450, STEP = 700, at = (i) => T0 + i * STEP;
+    const said = Array.from({ length: N }, (_, i) => ({ ...msg(`om_l${String(i).padStart(3, '0')}`, i * STEP), chat_id: LONG }));
+    const replies = Array.from({ length: N }, (_, i) => ({ ...msg(`om_r${String(i).padStart(3, '0')}`, i * STEP, { parent: 'om_r000', root: 'om_r000', thread: 'omt_long' }), chat_id: LONG }));
+    let gone = null, asked = 0;
+    const longFetch = async (url, init = {}) => {
+      const u = new URL(String(url));
+      if (u.pathname === `/open-apis/im/v1/chats/${LONG}/members`) return jsonRes(FX.membersOps);
+      if (u.pathname === `/open-apis/im/v1/chats/${LONG}`) return jsonRes({ code: 0, data: { chat_mode: 'group', group_message_type: 'thread', name: 'Long' } });
+      if (u.pathname !== '/open-apis/im/v1/messages') return fetchFn(url, init);
+      asked++;
+      const end = Number(u.searchParams.get('end_time') || 0) * 1000, from = Number(u.searchParams.get('page_token') || 0), size = Number(u.searchParams.get('page_size'));
+      const all = (u.searchParams.get('container_id_type') === 'thread' ? replies : said).filter((m) => m.message_id !== gone && (!end || Number(m.create_time) <= end)).reverse();
+      return jsonRes({ code: 0, data: { items: all.slice(from, from + size), has_more: from + size < all.length, page_token: from + size < all.length ? String(from + size) : '' } });
+    };
+    let late = 0;   // the computer slept so long
+    const over = (mod) => { const r = CH.createChannelRegistry(); r.register(mod.adapter); return r.create('lark', { id: 'lark', options: {} }, { now: () => now() + late, fetch: longFetch, tokens, resolveIntegration: () => CRED, log: { warn() {} }, pace: async () => {}, meter: () => {} }); };
+    const walk = async (ask, first) => { asked = 0; let r = await ask(first); const got = [...r.records]; for (let i = 0; i < 20 && !(r.reachedAnchor && r.complete); i++) { r = await ask({ anchor: r.anchor, limit: 50 }); got.push(...r.records); } return { n: got.length, low: got.map((x) => x.vendorId).sort()[0], bounded: r.bounded === true, calls: asked }; };
+    const night = async (mod) => {
+      const ad = over(mod), H = (o) => ad.history(LONG, o), T = (o) => ad.threadHistory(LONG, 'omt_long', o), o = {};
+      o.many = await walk(H, { anchor: 'om_l009', limit: 50 });
+      o.few = await walk(H, { anchor: 'om_l399', limit: 50 });
+      o.start = await walk((x) => ad.history(LONG, x), { anchor: null, limit: 50 });
+      o.topic = await walk(T, { anchor: 'om_r449', stopAt: 'om_r009', stopTime: at(9), limit: 50 });
+      gone = 'om_r009'; o.stopGone = await walk(T, { anchor: 'om_r449', stopAt: 'om_r009', stopTime: at(9), limit: 50 }); gone = null;
+      const older = await ad.older(LONG, { before: { at: at(304), vendorId: 'om_l304' }, limit: 50 });   // 303 and 304 stand in one second, both behind its first millisecond
+      o.older = older.records.map((x) => x.vendorId).slice(-2).join();
+      // «load older» cut short leaves a walk in the adapter's hand that ends by a count of its own; the hub's walk comes for the rest with its stop
+      const one = over(mod), U = (x) => one.threadHistory(LONG, 'omt_long', x); await U({ anchor: null, limit: 50, initialMax: 100 });
+      o.crossed = await walk(U, { anchor: 'om_r449', stopAt: 'om_r009', stopTime: at(9), limit: 50 });
+      // six minutes between two pages: `goesOn` = the engine holds this walk's first page
+      const second = async (ask, first, more) => { const p = await ask(first); late = 6 * 60e3; const r = await ask({ anchor: p.anchor, limit: 50, ...more }); late = 0; return r.records.length ? r.records.map((x) => x.vendorId).sort()[0] : r.complete ? 'none, complete' : 'none'; };
+      o.slept = [await second(H, { anchor: 'om_l009', limit: 50 }, { goesOn: true }), await second(T, { anchor: 'om_r449', stopAt: 'om_r009', stopTime: at(9), limit: 50 }, { goesOn: true, stopAt: 'om_r009', stopTime: at(9) }), await second(H, { anchor: 'om_l009', limit: 50 }, {})].join(' · ');
+      const other = over(mod), word = (p) => p.then((r) => `${r.records.length}${r.complete ? ' and complete' : ''}`, (e) => (e.detail || {}).why || e.code);
+      o.lost = [await word(other.history(LONG, { anchor: 'om_l449', limit: 50, goesOn: true })), await word(other.threadHistory(LONG, 'omt_long', { anchor: 'om_r449', limit: 50, goesOn: true }))].join(' · ');
+      return o;
+    };
+    const g = await night(lark);
+    ok(g.many.n === 200 && g.many.low === 'om_l250' && g.many.bounded === true, 'a catch-up that ends by its count says that older ones are left (`bounded`)', JSON.stringify(g.many));
+    ok(g.few.n === 50 && g.few.bounded === false, 'one that comes to its old place does not', JSON.stringify(g.few));
+    ok(g.topic.n === 440 && g.topic.low === 'om_r010' && g.topic.bounded === false, 'a topic asked with its stop\'s time is walked back to it, however many replies came since', JSON.stringify(g.topic));
+    ok(g.stopGone.n === 440 && g.stopGone.low === 'om_r010', 'and ends there though that very reply be gone from the service', JSON.stringify(g.stopGone));
+    ok(g.slept === 'om_l350 · om_r350 · none, complete', 'a computer that sleeps six minutes between two pages: told that the walk goes on, it goes on, in the chat and in a topic. CONTROL, not told: it begins anew from the newest one in hand and calls that complete', g.slept);
+    ok(g.lost === 'walk-lost · walk-lost', 'a page of a walk that this adapter does not know: refused by name, never answered as complete', g.lost);
+    ok(g.older === 'om_l302,om_l303', 'one page of older messages brings the one said just before in the same second', g.older);
+    const ML = mutantCopies('chan-lark-bound', REPO), srcB = fs.readFileSync(path.join(REPO, 'src/channels/lark.js'), 'utf-8');
+    const redOf = (tag, from, to) => night(ML.load('src/channels/lark.js', editAnchor(srcB, from, to, 'src/channels/lark.js'), tag));
+    const r1 = await redOf('no-bounded', "newestFirst: true, ...(done && !reached && next ? { bounded: true } : {}) };", 'newestFirst: true };');
+    ok(r1.many.n === 200 && r1.many.bounded === false, 'RED, not said: two hundred came and the walk reads as whole', JSON.stringify(r1.many));
+    const r2 = await redOf('no-stop-time', "    if (!continuing && Number(stopTime) > 0) Object.assign(w,", '    if (false) Object.assign(w,');
+    ok(r2.topic.n === 200 && r2.stopGone.n === 200, 'RED, without the time: the topic\'s walk ends by its count too', JSON.stringify([r2.topic, r2.stopGone]));
+    const r3 = await redOf('this-second', "String(Math.floor(Number(before.at) / 1000) + 1));", 'String(Math.floor(Number(before.at) / 1000)));');
+    ok(r3.older === 'om_l301,om_l302', `RED, the boundary's own second asked: the message said just before in it is never brought (${r3.older})`, r3.older);
+    ok(g.crossed.n === 440 && g.crossed.low === 'om_r010' && g.crossed.bounded === false, 'a topic asked with its stop never goes on with a «load older» that was cut short: it goes back to the stop', JSON.stringify(g.crossed));
+    const r5 = await redOf('goes-on-with-any', ' && (!(Number(stopTime) > 0) || w.stopTime === Number(stopTime)));', ');');
+    ok(r5.crossed.n === 50 && r5.crossed.bounded === true, 'RED, gone on with: it ends by that count, and three hundred and ninety replies are never asked for', JSON.stringify(r5.crossed));
+    const r4 = await redOf('calls-it-complete', '      if (goesOn && !continuing) throw walkLost();', '      if (false) throw walkLost();');
+    ok(r4.lost === '0 and complete · walk-lost', 'RED, not refused: nothing came, and the walk reads as whole', r4.lost);
+    for (const c of copiesCensus(ML.files, ML.dir, REPO, { minCopies: 5 })) ok(verdictOf(c.pass), c.name, c.detail);
+  }
   // verify r1 (IDENTITY): an item of ANOTHER chat in a thread listing never becomes a record of this conversation —
   // the vendor's own `chat_id` is the word; it is counted (`foreign`) and dropped, never stamped with `convId`
   const wf = await a.threadHistory(C, 'omt_f', { anchor: null, limit: 50 });

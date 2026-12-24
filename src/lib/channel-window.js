@@ -102,6 +102,8 @@ import { createMailFrames } from './channel-mail-frame.js';
 // lane channel-threads (2026-09-28): a reply shows WHAT it answers, a root its thread, every message its REACTIONS;
 // a thread opens as a side pane (desktop) / a pushed view (phone) — never inline (spec §4.1)
 import { quoteLine, threadChip, threadChipText, inThreadTag, createThreadPane } from './channel-thread-pane.js';
+import { createGapLines } from './channel-gaps.js';   // B-7169: what is missing between two messages, said at its spot
+import { among } from '../channel-stretch.js';
 import { renderReactionStrip, patchReactionStrip, toggleReaction, loadEmojiSet, openReactionPicker, refaceStrips } from './reaction-picker.js';
 // lane reaction-hover (2026-10-01): ONE hover action bar per message — add a reaction · reply in thread · quote (an agent
 // group's row: its ⋯) — an overlay at the message's right edge, never a line in the flow; the phone's long press = the
@@ -275,6 +277,8 @@ export function composeReceiptText(p, n) {
 const ICON = svgIcon16('<path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/>');
 
 const PAGE = 50;
+/** B-7169: how many pages a live update reads back to the rows that stand (a catch-up brings 200 messages at most). */
+const BACK_PAGES = 5;
 /** Consecutive lines by the same author within this window share one head. */
 const GROUP_MS = 5 * 60e3;
 
@@ -1667,11 +1671,32 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     const head = recs[0];
     oldest = Number(head.at) || 0;
     oldestId = head.vendorId || null;
+    gaps.heard(from.gaps);
     list.insertBefore(rowsOf(recs, null), prepend ? list.firstChild : tailSlot());
     dedupeDays();
     observeRows(list);
+    gaps.draw();
     notePlaces(from, q, heard);
     return recs.length;
+  }
+  /** B-7169: WHAT IS MISSING, AT ITS SPOT; its press brings the messages that came since these rows were drawn, a page of them right before `row`. */
+  const gaps = createGapLines(list, { show: (row) => serial(() => whileRead(() => bringBefore(row))) });
+  /** Up to `pages` pages of what is held and not drawn right before `row`, page by page back to a row that stands → false: there was more of it. */
+  async function bringBefore(row, pages = 1) {
+    for (let n = 0; n < pages; n++) {
+      if (!row || !row.isConnected) return true;
+      const q = new URLSearchParams({ limit: String(PAGE), before: row.dataset.at, beforeId: row.dataset.vid }), heard = placesHeard;
+      const r = await fetchJson(`${base}/messages?${q}`);
+      if (!r || r.error) { showToast(routeErrorText(r), { type: 'warn' }); return true; }
+      const recs = among(r.records, drawn, oldest === null ? null : { at: oldest, id: oldestId }), day = row.previousElementSibling;
+      gaps.heard(r.gaps);
+      if (recs.length) { list.insertBefore(rowsOf(recs, null), day && day.classList.contains('chanmsg-day') ? day : row); dedupeDays(); observeRows(list); }
+      gaps.draw();
+      notePlaces(r, q, heard);
+      if (recs.length < PAGE) return true;   // a row that stands was met
+      row = list.querySelector(`:scope > .chanmsg[data-vid="${CSS.escape(recs[0].vendorId)}"]`);
+    }
+    return false;
   }
   /** Rows for records oldest-first; `prev` = the record the first one follows
    *  (its author run and day continue across the seam). */
@@ -1686,7 +1711,7 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
       if (!prev || dayKey(prev.at) !== dayKey(rec.at)) frag.appendChild(daySeparator(rec.at));
       // W4 (lane channel-threads): a REPLY breaks the run (its quote line needs a head), and so does a thread's ROOT
       const rootChip = !!(rec.place && rec.place.thread && rec.place.thread.isRoot);
-      const cont = !!prev && dayKey(prev.at) === dayKey(rec.at) && authorKey(prev) === authorKey(rec) && (Number(rec.at) - Number(prev.at)) < GROUP_MS && !(rec.raw && rec.raw.synthetic) && !(prev.raw && prev.raw.synthetic) && !isSysRow(prev) && !isSysRow(rec) && !rec.replyTo && !rootChip;
+      const cont = !!prev && dayKey(prev.at) === dayKey(rec.at) && authorKey(prev) === authorKey(rec) && (Number(rec.at) - Number(prev.at)) < GROUP_MS && !gaps.before(rec.vendorId) && !(rec.raw && rec.raw.synthetic) && !(prev.raw && prev.raw.synthetic) && !isSysRow(prev) && !isSysRow(rec) && !rec.replyTo && !rootChip;
       frag.appendChild(renderRecord(rec, { cont, base, folds, mail, ctx: rowCtx }));
       prev = rec;
     }
@@ -1766,11 +1791,24 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     // missed a `patches` broadcast (a dropped socket, a reconnect) reconciles its strips here, by key, in place
     for (const x of r.records || []) if (x && x.vendorId && drawn.has(x.vendorId)) applyReactions(x.vendorId, Array.isArray(x.reactions) ? x.reactions : []);
     applyPagePlaces(r.records);
-    const fresh = (r.records || []).filter((x) => x && x.vendorId && !drawn.has(x.vendorId));
-    if (!fresh.length) return;
+    gaps.heard(r.gaps);
+    // B-7169: a whole page that this window does not hold, and more behind it (a catch-up brings 200): read back to the rows that stand, so that none is
+    // left out between them without a word. A catch-up's worth of pages at most; past it the list is drawn anew
+    const recs = (r.records || []).filter((x) => x && x.vendorId), atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+    for (let n = 0, page = recs; page.length >= PAGE && !page.some((x) => drawn.has(x.vendorId)); n++) {
+      if (n >= (atEnd() ? BACK_PAGES : 4 * BACK_PAGES)) { await renderNow(); return; }   // …four times as many under one who reads further up
+      const back = await fetchJson(`${base}/messages?${new URLSearchParams({ limit: String(PAGE), before: String(page[0].at), beforeId: String(page[0].vendorId) })}`);
+      if (!back || back.error) return;
+      page = (back.records || []).filter((x) => x && x.vendorId);
+      recs.unshift(...page);
+    }
+    // brought whole and marked read elsewhere before this window heard of it: its line has no words any more, its messages are laid where it stood
+    for (const x of gaps.stale()) if (x.gone && !(await bringBefore(x.row, 4 * BACK_PAGES))) { await renderNow(); return; }
+    const stick = atEnd();   // as it stands now: the pages took their time
+    const fresh = recs.filter((x) => !drawn.has(x.vendorId));
+    if (!fresh.length) { gaps.draw(); return; }
     const seam = tailSeam();
     const after = (x) => !seam || Number(x.at) > seam.at || (Number(x.at) === seam.at && String(x.vendorId) > seam.vendorId);
-    const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     if (!fresh.filter((x) => !isDraftRecord(x)).every(after)) {   // a draft lands in its own section, wherever its date
       const top = list.scrollTop;
       await renderNow({ keepScroll: stick ? null : top });
@@ -1780,6 +1818,7 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     list.insertBefore(rowsOf(fresh, seam), tailSlot());
     dedupeDays();
     observeRows(list);
+    gaps.draw();
     notePlaces({ places: r.places, records: fresh }, q, heard);
     if (stick) list.scrollTop = list.scrollHeight;
   }
@@ -1837,6 +1876,7 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     listReady = false;   // from the clear to the last row: a scroll event in between is the rebuild's own
     try {
       list.textContent = '';
+      gaps.cleared();
       drawn.clear();
       draftsSeen.clear(); sentSeen.length = 0; draftSec.textContent = '';
       oldest = null; oldestId = null;

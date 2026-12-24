@@ -123,8 +123,8 @@ console.log('① where the reply goes, with nothing in memory');
   ]);
   ok(empty.placement === 'quote' && empty.key === null, 'RED, no index and nothing in its place: an answer inside a topic goes out as a quote beside it', empty);
   ok(rootless.key === null && rootless.rule === 'root', 'RED, Slack\'s root not read: the reply does not know its thread', rootless);
-  // the index holds the answered message and not the root its thread is named by: ten records of twelve, the root the second oldest
-  const OLD = { ...SLACK, limits: { records: 10 } }, TRUSTED = engineWith('index-trusted', ' && (!named || ix.byId.has(key))', '');
+  // the index holds the answered message and not the root its thread is named by: ten records of twelve, a reply one of them, the root the second oldest
+  const OLD = { ...SLACK, limits: { records: 10, beside: 0 } }, TRUSTED = engineWith('index-trusted', ' && (!named || ix.byId.has(key))', '');
   const [older, trusted] = await Promise.all([place(ENG, 'old-root', CHAN, OLD, { replyTo: `${CHAN}-m2` }, true), place(TRUSTED, 'old-root-red', CHAN, OLD, { replyTo: `${CHAN}-m2` }, true)]);
   ok(older.placement === 'thread' && older.key === `${CHAN}-m1` && older.rule === 'parent-in-thread', 'a thread whose root is older than the index holds: the same place as with no index at all', older);
   ok(trusted.key === null && trusted.rule === 'root', 'RED, the index trusted without the root: one and the same reply goes elsewhere once a page was read', trusted);

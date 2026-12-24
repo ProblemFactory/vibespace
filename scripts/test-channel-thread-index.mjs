@@ -177,10 +177,10 @@ console.log('③ past the newest 5 000');
 {
   const N = 5000, olds = [
     msg(OLD, 'old-p', 0, 'ada', 'The plan'), msg(OLD, 'old-q', 1, 'brook', 'Agreed', { replyTo: 'old-p', root: 'old-p' }), msg(OLD, 'old-t', 2, 'cass', 'Where to?', { threadKey: 'top-o' }),
-    ...Array.from({ length: N - 2 }, (_, i) => makeRecord({ adapterId: A, convId: OLD, vendorId: `f${String(i).padStart(4, '0')}`, at: T0 + 3 * MIN + i * 1000, author: { id: 'u-dan', name: 'Dan' }, text: `line ${i}` })),
+    ...Array.from({ length: N - 1 }, (_, i) => makeRecord({ adapterId: A, convId: OLD, vendorId: `f${String(i).padStart(4, '0')}`, at: T0 + 3 * MIN + i * 1000, author: { id: 'u-dan', name: 'Dan' }, text: `line ${i}` })),
     msg(OLD, 'new-q', 100, 'dan', 'As planned', { replyTo: 'old-p', root: 'old-p' }), msg(OLD, 'new-t', 101, 'ada', 'To the lake', { threadKey: 'top-o', root: 'old-t', replyTo: 'old-t' })];
   const E = await hub(ENG, 'past', [[A, OLD, olds]]);
-  same(await page(E, OLD, { limit: 2 }), ['new-q quote «old-p, not loaded»', 'new-t topic-reply «old-t, not loaded» #top-o of nobody 1 last :101'], `the newest page of ${olds.length} messages: what the newest ${N} do not hold is said to be not loaded`);
+  same(await page(E, OLD, { limit: 2 }), ['new-q quote «old-p, not loaded»', 'new-t topic-reply «old-t, not loaded» #top-o of nobody 1 last :101'], `the newest page of ${olds.length} messages: what the newest ${N} do not hold is said to be not loaded (a reply is read beside them)`);
   await E.stop();
   const F = await hub(ENG, 'past-older', [[A, OLD, olds]]);
   same(await page(F, OLD, { before: T0 + 3 * MIN, beforeId: 'f0000', limit: 3 }), ['old-p —', 'old-q quote «old-p Ada: The plan»', 'old-t topic-root #top-o root 1 last :101'], 'the page that holds them: its own quote is loaded, and its root counts the reply that stands among the newest');

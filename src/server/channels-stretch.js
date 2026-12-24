@@ -1,0 +1,250 @@
+'use strict';
+/**
+ * WHAT A CATCH-UP LEFT OUT IS BROUGHT (row B-7169, 主开发 r17271 / r17285) — ORCH over PURE src/channel-stretch.js; `create(engineCtx)` like the engine's
+ * other parts. A walk that ended by its count leaves a stretch on the conversation's row (the ingest files it, in the update that moves the place); here one
+ * look at a time an account brings it: a page older than the last, through the adapter's own `older`, as a scroll upwards asks it.
+ *
+ * WHEN: behind everything else. It spends in the ONE background share (`walk`) and holds by the walk's own doors (channels-engine walkHold: switched off,
+ * the vault, a sign-in, a back-off, the minute, the share, live work owed, the disk's floor). It holds back where history is bounded too, but only for what
+ * the bound would cut away again (`upFrom`).
+ * WHAT IS WRITTEN: at most four pages are in hand, then they go into the log in one rewrite, each message at its own place (prependRecordsAsync); the row
+ * follows, durable. A stop between the two costs those pages asked once more: their ids are known, so nothing is written twice, and what is known is told and
+ * marked as if it had just come, the count being made anew from the log.
+ * WHO HEARS OF IT: the unread count and the marks of a message that names the person (countFresh: each at its own time), their files by the door that takes
+ * a walked page's. NOBODY IS WOKEN: this never reaches the funnel (onFresh), so no rule is judged and no turn begins. An agent that follows the conversation
+ * gets one line with its next turn, free, once a stretch is whole.
+ */
+const Stretch = require('../channel-stretch.js');
+const OF = require('./owner-facts.js');   // a time an agent is told stands in the owner's zone, named
+const { ChannelError } = require('../channels/index.js');
+
+/** The service's own word that stays: asking again gets the same answer. */
+const STAYS = new Set(['forbidden', 'not-found', 'not-supported']);
+const HOLD_MS = 60e3, SAVE_MS = 5 * 60e3, DAY = 86400e3, BOUNDED = Object.freeze({ bounded: true });
+/** What an agent's line counts its rule against: the newest so many of a stretch. */
+const COUNT_MAX = 5000;
+
+function create(engineCtx) {
+  const { store, now, log, adapterRecords, adapterFor, vendor, outlived, track, deliver, agentId, countFresh, countOwed, marksOf, mergeAuthors, selfAtOf, selfIdOf, notify, spendAs, walkHoldOfRecord, walkHold, walkGapMs, stretchWanted,
+    retentionOpts, historyPageSize, filesOf, laterImpl, nameFieldOf, viewOf, rawFactsOf, conversationWords, F, FO, inertFrames } = engineCtx;
+  const queues = new Map();   // account → the conversations with a stretch to bring
+  const hands = new Map();    // account → { convId, start, from, below, records, pages, whole, at }: what is asked for now and not written yet
+  const timers = new Map();   // account → { h, at }: its next look (one an account)
+  const busy = new Set();
+  const slow = new Map();     // account → { from, n, until }: the service's «too many» of this day (memory: a restart counts anew)
+
+  const keyOf = (adapterId, convId) => `${adapterId}/${convId}`;
+  const accountOf = (adapterId) => adapterRecords().adapters.find((r) => r.id === adapterId) || null;
+
+  /** THE STRETCH A WALK LEAVES: from the old place to the oldest message it brought. The old place is an id; its time is the stored message's own. Not held
+   *  any more: the newest message held before the walk's; none either: when the last whole walk began. */
+  async function leftBy(rec, convId, before, to) {
+    const known = before.anchor ? (await store.lookUpRecord(rec.id, convId, before.anchor)).record : null;
+    if (known) return { from: Stretch.placeOf(known), to };
+    const held = await store.readTailAsync(rec.id, convId, { limit: 1, before: to.at, beforeId: to.id }).then((r) => r.records[0] || null, () => null);
+    const walked = Number(store.stamps.lane(before).walkStartedAt) || Number(before.walkedAt) || 0;
+    const from = held ? Stretch.placeOf(held) : walked > 0 ? { at: walked, id: null } : null;
+    return from ? { from, to } : null;
+  }
+
+  /** Only what the bounded keeping would keep is asked for: from the stretch's old place on, or from the trim's own cutoff; under «keep» there is none. */
+  const upFrom = async (rec, convId, from) => (retentionOpts().keep ? from : Stretch.above({ from }, await store.keptFromAsync(rec.id, convId)));
+
+  function forget(adapterId) {
+    const x = timers.get(adapterId); if (x) clearTimeout(x.h);
+    for (const m of [timers, queues, hands, slow]) m.delete(adapterId);
+  }
+  function stop() { for (const x of timers.values()) clearTimeout(x.h); timers.clear(); hands.clear(); }
+  function later(adapterId, ms) {
+    if (engineCtx.stopped) return;
+    const was = timers.get(adapterId); if (was) clearTimeout(was.h);
+    const run = () => { timers.delete(adapterId); return look(adapterId); }, wait = Math.max(0, Math.round(ms)), at = now() + wait;
+    if (laterImpl) { timers.set(adapterId, { h: null, at }); laterImpl(`stretch:${adapterId}`, wait, run); return; }
+    const h = setTimeout(run, wait); if (h.unref) h.unref();
+    timers.set(adapterId, { h, at });
+  }
+  /** a conversation has a stretch to bring; it does not stand behind another one that waits after a fault */
+  function want(adapterId, convId) {
+    if (!queues.has(adapterId)) queues.set(adapterId, new Set());
+    queues.get(adapterId).add(String(convId));
+    if (busy.has(adapterId)) return;
+    const gap = walkGapMs(accountOf(adapterId)), due = timers.get(adapterId);
+    if (!due || due.at > now() + gap) later(adapterId, gap);
+  }
+  /** at the start: what the rows still name */
+  async function resume() {
+    for (const rec of adapterRecords().adapters.slice()) {
+      const keys = store.index.keysOf(rec.id).slice(), rows = store.index.live();
+      for (let i = 0; i < keys.length && !engineCtx.stopped; i++) {
+        if (i && i % 2000 === 0) await new Promise((r) => setImmediate(r));
+        const en = rows[keys[i]];
+        if (en && en.stretches && Stretch.nextOf(Stretch.read(en))) want(rec.id, en.id);
+      }
+    }
+  }
+  async function look(adapterId) {
+    if (engineCtx.stopped || busy.has(adapterId)) return;
+    busy.add(adapterId);
+    let wait = null;
+    try { wait = await step(adapterId); }
+    catch (err) { log.warn(`[channels] ${adapterId}: what a catch-up left out could not be brought just now (${(err && (err.code || err.name)) || 'error'})`); wait = SAVE_MS; }
+    finally { busy.delete(adapterId); }
+    if (wait === null && (queues.get(adapterId) || { size: 0 }).size) wait = HOLD_MS;   // one asked for while this look ended
+    if (wait !== null) later(adapterId, wait);
+  }
+
+  /** The next hand: the conversation asked for last first, its newest stretch first → { hand, rest }: with none, how long until one that waits is due (null:
+   *  nothing is left to bring). */
+  async function handOf(rec, q) {
+    let rest = null;
+    for (const convId of [...q].reverse()) {
+      const en = store.index.peek(keyOf(rec.id, convId)), list = Stretch.read(en), s = Stretch.nextOf(list, now());
+      if (s && !engineCtx.readsItself(rec, en)) { rest = rest === null ? SAVE_MS : Math.min(rest, SAVE_MS); continue; }   // paused by its person, or off the list: nothing is asked of it by itself
+      if (!s) { const ms = Stretch.restOf(list, now()); if (ms === null) q.delete(convId); else rest = rest === null ? ms : Math.min(rest, ms); continue; }
+      const from = await upFrom(rec, convId, s.from);
+      return { hand: { convId, start: s.to, from, below: s.to, records: [], pages: 0, whole: Stretch.cmp(s.to, from) <= 0, at: now() }, rest: null };
+    }
+    return { hand: null, rest };
+  }
+  /** ONE LOOK of an account → how long until the next (null: nothing to bring). */
+  async function step(adapterId) {
+    const rec = accountOf(adapterId), q = queues.get(adapterId);
+    if (!rec) { forget(adapterId); return null; }
+    if (!q || !q.size) return null;
+    const t = now(), day = slow.get(adapterId), shut = walkHoldOfRecord(rec, 'older-pager', BOUNDED), e = shut ? null : adapterFor(rec);   // the record's doors first: no live entry is built for a refused account
+    const hold = shut || (day && day.until > t ? { why: 'slow', ms: day.until - t } : await walkHold(rec, e, 'older-pager', BOUNDED));
+    let hand = hands.get(adapterId);
+    if (hold) {
+      if (hand && hand.pages && (hold.ms >= HOLD_MS || now() - hand.at >= HOLD_MS) && !['index-held', 'disk', 'disabled'].includes(hold.why)) return land(rec, hand);   // a long wait: what is in hand is not kept from the reader
+      return Math.max(1000, hold.ms);
+    }
+    if (hand && !engineCtx.readsItself(rec, store.index.peek(keyOf(rec.id, hand.convId)))) { await putDown(rec, hand); hands.delete(rec.id); return walkGapMs(rec); }   // paused between two pages: what came is written
+    if (!hand) { const got = await handOf(rec, q); if (!got.hand) return got.rest; hand = got.hand; hands.set(adapterId, hand); }
+    if (hand.whole || hand.pages >= Stretch.PAGES_A_LANDING || hand.records.length >= 200) return land(rec, hand);
+    let r;
+    try { r = await spendAs('walk', () => vendor(rec, e, () => e.adapter.older(hand.convId, { before: { at: hand.below.at, vendorId: hand.below.id }, limit: historyPageSize() })), () => stretchWanted(rec, e)); }
+    catch (err) { return fault(rec, hand, err); }
+    if (outlived(rec, e)) { hands.delete(adapterId); return HOLD_MS; }
+    const page = Stretch.judged(hand.from, hand.below, r.records, { exhausted: !!r.exhausted });
+    hand.records.push(...page.keep); hand.below = page.below; hand.whole = page.whole; hand.pages++;
+    return hand.whole || hand.pages >= Stretch.PAGES_A_LANDING || hand.records.length >= 200 ? 0 : walkGapMs(rec);
+  }
+
+  /** WHAT IS IN HAND IS WRITTEN: the log first, the row second. */
+  async function land(rec, hand) {
+    const { convId } = hand, key = keyOf(rec.id, convId);
+    let w = { appended: 0, fresh: [] };
+    if (hand.records.length) {
+      try { w = await store.prependRecordsAsync(rec.id, convId, hand.records); }
+      catch (err) { log.warn(`[channels] ${key}: messages a catch-up had left out came, and could not be saved (${(err && (err.code || err.name)) || 'error'}) — tried again`); return SAVE_MS; }
+      if (w.gone) { hands.delete(rec.id); return HOLD_MS; }
+      if (w.abandoned) return HOLD_MS;   // the log changed under it: what is in hand is laid once more
+    }
+    const fresh = Array.isArray(w.fresh) ? w.fresh : [], came = new Set(fresh.map((r) => String(r.vendorId))), to = Stretch.oldestOf(hand.records);
+    const known = hand.records.filter((r) => !came.has(String(r.vendorId)) && Number(r.at) > hand.from.at), all = [...fresh, ...known];   // `known` stood in the log: a landing whose row was not written (the program ended there), or another road since
+    let told = null, gone = false;
+    try {
+      await store.index.update(() => {
+        const en = store.index.entry(rec.id, convId, { create: false });
+        if (!en) { gone = true; return; }
+        const was = Stretch.read(en), list = Stretch.landed(was, { start: hand.start, to, n: fresh.length, known: known.length, whole: hand.whole, from: hand.from });
+        if (hand.whole) told = list.find((s) => s.state === 'done' && !was.some((x) => x.state === 'done' && Stretch.cmp(x.to, s.to) === 0)) || null;
+        if (list.length) en.stretches = list; else delete en.stretches;
+        if (!all.length) return;
+        if (fresh.length) countFresh(rec, convId, en, fresh);
+        if (known.length) marksOf(rec, en, known);
+        en.authors = mergeAuthors(en.authors, all, selfIdOf(rec), { behind: true });   // who spoke since stays in front of who spoke then
+        const own = selfAtOf(all, selfIdOf(rec)); if (own > (Number(en.selfAt) || 0)) en.selfAt = own;
+      }, { durable: true });
+    } catch (err) {
+      if (!(err && err.code === 'not-durable' && err.applied)) { countOwed(rec, convId); hands.delete(rec.id); throw err; }   // they stand in the log: the row's count is made anew from it, and the pages are asked once more
+    }
+    hands.delete(rec.id);
+    if (known.length && !gone) countOwed(rec, convId);
+    if (gone) { const q = queues.get(rec.id); if (q) q.delete(convId); return 0; }
+    if (!hand.whole) { const from = await upFrom(rec, convId, hand.from); hands.set(rec.id, { ...hand, from, whole: Stretch.cmp(hand.below, from) <= 0, start: to || hand.start, records: [], pages: 0, at: now() }); }
+    if (all.length) filesOf(rec, convId, all);
+    if (all.length || hand.whole) notify([key]);
+    if (told) track(tell(rec, convId, told));
+    return walkGapMs(rec);
+  }
+
+  /** No wait keeps from the reader what came before it. */
+  async function putDown(rec, hand) { if (hand.records.length) { hand.whole = false; await land(rec, hand); } }
+  /** A FAULT: what is in hand is written, then the stretch waits, or ends by the service's name. */
+  async function fault(rec, hand, err) {
+    const d = (err && err.detail) || {}, own = err instanceof ChannelError ? err.code : 'vendor-error';
+    if (d.walkUnwanted || d.paceAborted || d.undeclaredCode === 'account-changed') { hands.delete(rec.id); return HOLD_MS; }
+    if (own === 'auth-expired') { await putDown(rec, hand); return SAVE_MS; }
+    const waits = Math.max(HOLD_MS, (Number(d.retryAfterSec) || 0) * 1000);
+    if (own === 'rate-limited' && d.bucket && d.why !== 'vendor-hold') { await putDown(rec, hand); return waits; }   // the hub's own measure, spent by the live asks: waited for, and no word of the service's
+    if (own === 'rate-limited') {
+      const t = now(), day = slow.get(rec.id), s = day && t - day.from < DAY ? { ...day, n: day.n + 1 } : { from: t, n: 1, until: 0 };
+      s.until = Math.max(t + waits, s.n >= Stretch.SLOW_A_DAY ? s.from + DAY : 0);   // waited out whole; three on one day end that day
+      slow.set(rec.id, s);
+      await putDown(rec, hand);
+      return Math.max(1000, s.until - now());
+    }
+    const scope = (Array.isArray(d.requiredScopes) && d.requiredScopes.length) || d.error === 'missing_scope' || d.why === 'scope';   // a right that a new sign-in may bring: asked again
+    await putDown(rec, hand);
+    const start = (hands.get(rec.id) || hand).start;
+    hands.delete(rec.id);
+    let wait = 0;
+    await store.index.update(() => {
+      const en = store.index.entry(rec.id, hand.convId, { create: false });
+      if (!en) return;
+      const r = Stretch.failed(Stretch.read(en), { start, code: own, stays: STAYS.has(own) && !scope, line: own === 'transport' && !(Number(d.status) > 0), now: now() });   // a status = the service (or what stands before it) answered
+      en.stretches = r.list; wait = r.wait;
+    });
+    log.log(`[channels] ${keyOf(rec.id, hand.convId)}: what a catch-up left out is ${wait ? `asked again in ${Math.round(wait / 60e3)} min` : 'not to be had'} (${own})`);
+    if (!wait) notify([keyOf(rec.id, hand.convId)]);
+    return walkGapMs(rec);   // this one waits by its own time (`again`); the account goes on with the next
+  }
+
+  /** ONE LINE TO EACH AGENT THAT FOLLOWS IT, free, with its next turn: how many came, and how many match its rule. Asked of the rule's plain parts alone — a
+   *  judged part would be a paid question, a place part the thread index of the whole log. */
+  async function tell(rec, convId, s) {
+    const key = keyOf(rec.id, convId), en = store.index.peek(key), eff = en ? engineCtx.wakeEffOf(en) : null;
+    if (!eff || !eff.watchers.length || !deliver || typeof deliver.stashFor !== 'function') return;
+    const rules = eff.watchers.filter((x) => x.watcher.mode === 'filtered').map((x) => engineCtx.filterFor(x.watcher.filterId));
+    const list = rules.some(Boolean) && !s.joined ? await spanOf(rec, convId, s) : null;
+    if (engineCtx.stopped) return;
+    const field = nameFieldOf(rec.kind), recs = list && list.map((r) => viewOf(rec, r, field)), got = new Set();
+    for (const item of eff.watchers) {
+      const w = item.watcher, filter = w.mode === 'filtered' ? engineCtx.filterFor(w.filterId) : null;
+      if (w.mode === 'filtered' && !filter) continue;
+      const target = engineCtx.resolveTarget(w, null, null, engineCtx.wakeAdmitOf(en, item, { rec }));
+      if (!target.cid || got.has(target.cid)) continue;
+      got.add(target.cid);
+      const judged = filter ? new Set([...F.decisionRulesOf(filter), ...filter.rules.filter((x) => x && F.PLACE_RULE_KINDS.includes(x.kind))]) : null;
+      const plain = filter ? { ...filter, rules: filter.match === 'every' && judged.size ? [] : filter.rules.filter((x) => !judged.has(x)) } : null;   // where every part must hold, one that was not asked leaves nothing to count
+      let m = null;
+      if (recs && plain && plain.rules.length) {
+        m = 0;
+        for (let i = 0; i < recs.length; i++) {
+          if (i && i % 200 === 0) { await new Promise((ok) => setImmediate(ok)); if (engineCtx.stopped) return; }   // a turn of the loop after so many
+          const r = recs[i];
+          if (!FO.selfRead(r, selfIdOf(rec)) && !FO.systemRead(r) && F.matchRecord(plain, r, { subjectOf: (x) => rawFactsOf(rec, x).subject }).hit) m++;
+        }
+        m = Math.min(s.n, m);
+      }
+      const text = `${Stretch.newsLine({ n: s.n, from: s.from.at, to: s.top.at, where: conversationWords(rec, en), m, part: !!judged && judged.size > 0, when: OF.when })} Read them: vibespace-channels read ${agentId(key)} --before-at ${s.top.at}`;
+      try { deliver.stashFor(target.cid, { source: 'channel', kind: 'notification', fromName: 'Channels · earlier messages', text: inertFrames(text), about: engineCtx.stashAbout({ keys: [key], cid: target.cid }) }); }
+      catch (err) { log.warn(`[channels] ${key}: the line about its earlier messages was not kept for an agent (${(err && (err.code || err.name)) || 'error'})`); }
+    }
+  }
+  /** the messages of a whole stretch as they stand in the log, the newest COUNT_MAX */
+  async function spanOf(rec, convId, s) {
+    const out = [];
+    for (let at = s.top; out.length < COUNT_MAX && !engineCtx.stopped;) {
+      const { records } = await store.readTailAsync(rec.id, convId, engineCtx.askedApart(rec.id, convId, { limit: 200, before: at.at, beforeId: at.id }));   // by the time said: a long thread's old replies may stand at the log's end
+      const own = records.filter((r) => Stretch.cmp(Stretch.placeOf(r), s.from) > 0);
+      out.push(...own);
+      if (own.length < records.length || records.length < 200) return out;
+      at = Stretch.placeOf(records[0]);
+    }
+    return out;
+  }
+  return { stretches: { leftBy, want, resume, forget, stop } };
+}
+module.exports = { create };

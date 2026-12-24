@@ -1,5 +1,5 @@
 // channel-files-world.mjs — THE ONE WORLD of the suites that judge what reads a conversation's two files (B-54e3): test-channel-loop-files,
-// test-channel-count-reads, test-channel-send-reads and test-channel-thread-onward. The REAL engine and the REAL store over a real folder; every synchronous call of `fs` that names one of the two
+// test-channel-count-reads, test-channel-send-reads, test-channel-thread-onward and test-channel-stretch. The REAL engine and the REAL store over a real folder; every synchronous call of `fs` that names one of the two
 // files is COUNTED where the file is touched, and an awaited open of one is held back or made to fail by name (`gate`). Moved word for word
 // out of test-channel-loop-files; a scene may say what its service declares otherwise (`caps`) and what its adapter does otherwise (`verbs`).
 // Each suite is its own process: its own folder, its own copies. In process: made-up messages, a scripted service, no vendor.
@@ -120,8 +120,8 @@ const CAPS = {
   threads: { read: 'vendor', replyInto: true, listing: 'separate', placements: ['chat', 'quote', 'thread'], rootReply: 'quote' },
   reactions: { read: 'events', add: false, remove: 'none', vocabulary: 'names', custom: 'none', perMessageMax: null },
 };
-/** `caps` = what this scene's service declares otherwise, `verbs` = (w, what the engine hands an adapter) → what its adapter does otherwise */
-function engineOver(E, dir, w, { limits = null, settings = {}, caps = {}, verbs = () => ({}) } = {}) {
+/** `caps` = what this scene's service declares otherwise, `verbs` = (w, what the engine hands an adapter) → what its adapter does otherwise, `deps` = what the engine is handed besides */
+function engineOver(E, dir, w, { limits = null, settings = {}, caps = {}, verbs = () => ({}), deps = {} } = {}) {
   const registry = CH.createChannelRegistry();
   registry.register({
     kind: A, caps: { ...CAPS, ...caps },
@@ -139,7 +139,7 @@ function engineOver(E, dir, w, { limits = null, settings = {}, caps = {}, verbs 
     }),
   });
   const deliver = { deliverToConversation: async (cid, text) => { w.woke.push({ cid, text }); return { ok: true, lane: 'message' }; }, stashFor: (cid, e) => { w.woke.push({ cid, text: e.text, stash: true }); return { stored: true, why: null }; }, stashPeek: () => [] };
-  return E.create({ dataDir: dir, env: {}, registry, broadcast: (m) => w.told.push(m), deliver, log: { ...quiet, warn: (...a) => { if (w.warned) w.warned.push(a.join(' ')); } }, serverSetting: (k) => settings[k], liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: [] }], now: () => w.now || NOW, placesLimits: limits });
+  return E.create({ dataDir: dir, env: {}, registry, broadcast: (m) => w.told.push(m), deliver, log: { ...quiet, warn: (...a) => { if (w.warned) w.warned.push(a.join(' ')); } }, serverSetting: (k) => settings[k], liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: [] }], now: () => w.now || NOW, placesLimits: limits, ...deps });
 }
 const rowKey = (c) => `${A}/${c}`;
 const UNREAD = 3;   // what a row says before the scene: read up to its third newest message

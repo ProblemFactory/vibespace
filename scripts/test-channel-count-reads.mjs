@@ -276,10 +276,10 @@ console.log('③ the count itself');
     const p = await press(w); await w.push(ROOM, msg(ROOM, 'behind', 20, 'ada', 'brought later')); const heard = await until(() => w.row(ROOM).lane.firstSeenTotal === 2);
     const out = { ...p, heard, unread: w.row(ROOM).unread }; await w.end(); return out;
   };
-  const OF_A_PAGE = "if (rec && threadsRow(registry.capsOf(rec.kind)).listing === 'separate') opts = { ...opts, apart: true, reach: Math.min(newestKnown(adapterId, convId), upTo) };";
+  const OF_A_PAGE = "return rec && threadsRow(registry.capsOf(rec.kind)).listing === 'separate' ? { ...opts, apart: true, reach: Math.min(newestKnown(adapterId, convId), upTo) } : opts;";
   const FIFTY = anchored(ST_SRC, 'need = apart ? want + CATCH_UP_MAX : 0;', 'need = apart ? want : 0;', 'a page of its own messages taken for enough');
-  const COUNTS_ALL = engineWith('page-counts-replies', OF_A_PAGE, ''), FULL_IS_ENOUGH = overStore(FIFTY, 'page-full-is-enough', anchored(ENG_SRC, OF_A_PAGE, OF_A_PAGE.replace(', reach: Math.min(newestKnown(adapterId, convId), upTo)', ''), 'the newest message not asked for'));
-  const BY_TIME_ALONE = storeOf('if (before !== null && !ordersBefore(r, before, beforeId)) { if (!reply) past = read; continue; }', 'if (before !== null && !ordersBefore(r, before, null)) { if (!reply) past = read; continue; }', 'edge-by-time');
+  const COUNTS_ALL = engineWith('page-counts-replies', OF_A_PAGE, 'return opts;'), FULL_IS_ENOUGH = overStore(FIFTY, 'page-full-is-enough', anchored(ENG_SRC, OF_A_PAGE, OF_A_PAGE.replace(', reach: Math.min(newestKnown(adapterId, convId), upTo)', ''), 'the newest message not asked for'));
+  const BY_TIME_ALONE = storeOf('if (before !== null && !ordersBefore(r, before, beforeId)) { if (!reply) past = read; behind++; continue; }', 'if (before !== null && !ordersBefore(r, before, null)) { if (!reply) past = read; behind++; continue; }', 'edge-by-time');
   const all16 = Promise.all([caught(ENG, 'page-caught'), caught(FULL_IS_ENOUGH, 'page-caught-red'), scrolled(BY_TIME_ALONE, 'page-tied-red'), caught(overStore(FIFTY, 'page-fifty'), 'page-fifty-red')]);
   const AS_IT_CAME = engineWith('pages-as-they-came', 'if (!r.newestFirst) return r;', 'if (r) return { ...r, newestFirst: false };');
   const all17 = Promise.all([caughtUp(ENG, 'caught-up'), caughtUp(AS_IT_CAME, 'caught-up-red'), caughtUp(ENG, 'caught-refused', 'refused'), caughtUp(overStore(FIFTY, 'refused-fifty'), 'caught-refused-red', 'refused'), caughtUp(ENG, 'caught-off', 'off'),

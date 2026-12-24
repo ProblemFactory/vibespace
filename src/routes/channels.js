@@ -1147,7 +1147,7 @@ router.get('/api/channels/:adapterId/:convId/messages', async (req, res) => {   
     if (!records) return bad(res, 404, 'No such conversation'); // a conversation the engine does not know (an agent group's log is read by its OWN route, folded)
     // B-5ab4 unit 1: each attachment with its kept file's finds (the tile's «no longer served»), read off the loop
     const withKept = typeof engine().keptStates === 'function' ? await engine().keptStates(req.params.adapterId, req.params.convId, records) : records;
-    res.json({ records: withKept, limit, before: before || null, beforeId, ...(records.places ? { places: records.places } : {}) });   // B-54e3: a page whose rows came without their places says so
+    res.json({ records: withKept, limit, before: before || null, beforeId, ...(records.places ? { places: records.places } : {}), ...(records.gaps ? { gaps: records.gaps } : {}) });   // B-54e3: a page whose rows came without their places says so; B-7169: the spots where messages are missing
   } catch (e) { fail(res, e); }
 });
 

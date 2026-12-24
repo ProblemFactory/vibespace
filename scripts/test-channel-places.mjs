@@ -201,6 +201,10 @@ console.log('⑦ what stands, a stop, and what is owed');
   w.places.stop();
   const heavy = world(REAL, names, { limits: { bytes: 1300 } }); for (const c of names) await heavy.ask(c);
   ok(heavy.places.standing().entries === 2 && heavy.places.census().bytes === 1200, 'and no more bytes of log than the bound', heavy.places.standing()); heavy.places.stop();
+  // B-7169: what a catch-up left out lands between the messages an entry holds: the newest of it, up to what a read of the log would hold
+  const amid = async (Mod) => { const x = world(Mod, ['c'], { limits: { records: 6, beside: 3 } }); await x.ask('c'); x.write('c', 'prepend', [1, 2, 3, 4, 5].map((i) => rec('c', `in${i}`, 13 + i / 10))); const { ix } = await x.ask('c'), n = x.places.standing().records; x.places.stop(); return `${n}: ${[...ix.byId.keys()].filter((id) => id.startsWith('c-in')).sort().join()}`; };
+  const am = await amid(REAL), amr = await amid(without('no-bound-amid', ['.slice(-most) : [], older', ' : [], older']));
+  ok(am === '9: c-in3,c-in4,c-in5' && amr === '11: c-in1,c-in2,c-in3,c-in4,c-in5', `five that land amid six, where nine are the bound: the newest three are taken in (${am}; RED: ${amr})`, { am, amr });
   const pair = async (Mod) => { const x = world(Mod, ['a', 'b'], { limits: { entries: 1 } }); const got = await Promise.all([x.ask('a'), x.ask('b')]); x.places.stop(); return { got: got.map(word), reads: x.reads.length }; };
   const g = await pair(REAL), r = await pair(without('pushes-waited-out', ['if (e === keep || e.waits > 0) continue;', 'if (e === keep) continue;']));
   ok(g.got.join() === 'known,known' && g.reads === 2 && r.reads > 2, `an entry somebody waits on is never pushed out (${g.reads} reads for two; RED: ${r.reads})`, { g, r });

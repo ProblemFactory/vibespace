@@ -138,7 +138,7 @@ console.log('§A file ownership: a store\'s data file is named by its owner modu
 const LOG_READ_RE = /\bstore\.(readTail|findRecord|lookUpRecord|countSince|search|oldestRecord|oldestRecordAsync)\s*\(/;   // row B-5ab4 chain follow (r6748): + the awaiting lookup by id; B-5ab4 step 3A U1's cure (r7111 (3)): + the oldest record read off the loop
 // lane dc-channels-seams: the engine's three family files (moved VERBATIM out of its create() — access, outbound, auth)
 // answer to the engine's rows: one owner, four files
-const ENGINE_FAMILY = new Set(['src/server/channels-access.js', 'src/server/channels-outbound.js', 'src/server/channels-auth.js']);
+const ENGINE_FAMILY = new Set(['src/server/channels-access.js', 'src/server/channels-outbound.js', 'src/server/channels-auth.js', 'src/server/channels-stretch.js']);
 const iRel = (rel) => (ENGINE_FAMILY.has(rel) ? 'src/server/channels-engine.js' : rel);
 const STORE_MODULES = new Set(['src/channel-store.js', 'src/server/groups-engine.js', 'src/server/channels-engine.js', ...ENGINE_FAMILY]);
 /** the 2-space-indented function a line sits in (the engines define their verbs inside create()) */
@@ -223,6 +223,7 @@ const CHANNELS_GATES = {
   landById: 'store.index.entry(',
   ingest: 'store.index.entry(',
   threadRefresh: 'store.index.entry(',
+  leftBy: { callers: ['ingest'] },                      // B-7169: the old place's own time — a place, never a served record; asked by the ingest of a conversation that was read before
 };
 function groupLogCensus(src) {
   const out = { outside: [], groupsRaw: [], channelsUngated: [], channelsUnknown: [], groupsNamed: false, sites: 0 };

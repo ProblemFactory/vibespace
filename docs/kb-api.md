@@ -909,6 +909,11 @@ question about another machine is the failure the rule exists to stop.
   disconnect persists that for the whole account before its one whole
   `channels-updated` digest.
 - `GET /api/channels/:adapterId/:convId/messages?before=&beforeId=&limit=` —
+  (B-7169: beside the page, `gaps: [{key, before, from, to, state, n, code?}]` — what is not here yet, or has come since the
+  last Mark read, said at the spot right before the message `before`; none ⇒ an empty list. `state`: open (being brought), waits (the
+  conversation is paused, or its account off: it comes once it is read again), ended (the service does not give them), done. An agent's read carries the
+  same spot as `gapBefore` on that message, and `gapAfter` on the last one: of a thread, or of a page
+  that ends inside what is missing)
   (B-5ab4 unit 1: each attachment of the page carries `keptState {kept, over, gone, removed}`
   when a kept file's record stands — copies, the log's records untouched)
   ONE page of normalized `ChannelRecord`s, oldest-first by `(at, vendorId)`,
@@ -938,11 +943,11 @@ question about another machine is the failure the rule exists to stop.
   quote (a Lark reply without reply_in_thread) never carries one — quote-vs-topic, 2026-09-28) and its
   folded `reactions` (`[{key, glyph, label, count, mine, by ≤ 20 [{id, name}], byTruncated, customImage}]`, reaction
   ids never served). `GET …/:adapterId/:convId/thread/:msg?limit&before&beforeId` → `{ok, thread:{key, kind, root,
-  count, lastAt, participants, walked, walkedAt, separate, more?}, records:[root, …replies], exhausted}` — the LOCAL fold,
-  never a vendor call; `more: true` (B-24f6) = later replies are not here yet and the hub goes on fetching them by itself (a message the log does not hold: `code:'thread-not-loaded'`, `records:[]`, `walked:false`; a
+  count, lastAt, participants, walked, walkedAt, separate}, records:[root, …replies], exhausted, gaps?}` — the LOCAL fold,
+  never a vendor call; `gaps` = what of the thread is not here yet, in the shape of `/messages`; `{later: true, state, code?}` = its later replies, behind the last one (B-24f6) (a message the log does not hold: `code:'thread-not-loaded'`, `records:[]`, `walked:false`; a
   QUOTE — a message in a reply chain, or the message quotes answer: `code:'not-a-thread'`, `records:[]`; 503 `places-unread` where the
   conversation's saved messages could not be read just now — this route, its `/refresh` and its `/older`, before any vendor call) ·
-  `POST …/thread/:msg/refresh` → `{ok, appended, walked:true, key, more?}` (`more` as above: this walk did not come to the thread's end) — the thread WALK (drain rule 20a: one flight,
+  `POST …/thread/:msg/refresh` → `{ok, appended, walked:true, key, more?}` (`more: true` = this walk did not come to the thread's end, and the hub goes on by itself) — the thread WALK (drain rule 20a: one flight,
   `thread-floor` 429 + Retry-After, `vendor-budget` / `backoff` 429, `not-supported` 501 where replies ride the
   listing, `disabled`, 409 `not-a-thread` for a quote — refused before any vendor call; `disk-full` 503 after it, where what it brought found no room) · `POST …/thread/:msg/older {before, beforeId, limit}` — the rule-19 shape over the thread
   (`older-floor` = `refused` on an `ok` answer — never the thread's start); verify r3: past the local start the walk

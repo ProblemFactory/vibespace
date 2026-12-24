@@ -14,6 +14,8 @@
 // its list — a persisted pane would replay a vendor walk at boot).
 import { fetchJson, showToast, markTyped } from './utils.js';
 import { t, tc } from './i18n.js';
+import * as Stretch from '../channel-stretch.js';
+import { gapLine, createGapLines, keepView } from './channel-gaps.js';   // B-7169 / B-24f6: what is not here yet, said at its spot
 import { icon, el, btn } from './channel-chrome.js';
 import { autosizeEditor } from './channel-editor-size.js';   // lane channel-edit-autosize: every message editor opens at its text's size
 import { routeErrorText } from './channel-words.js';
@@ -107,6 +109,8 @@ export function inThreadTag(place, { onOpen = null } = {}) {
 }
 
 const PANE_PAGE = 50;
+/** B-7169: how many pages are read back at once to a reply that stands (a pass of the hub's brings a thousand at most); past it the list is drawn anew. */
+const BACK_PAGES = 20;
 /**
  * THE THREAD PANE (§4.5). `host` = the window's split container; `ctx` = { app, base, adapterId, convId,
  * renderRecord(rec, {cont, inPane, rootVid}), getConv() (the conversation view the window last drew — offers,
@@ -129,6 +133,7 @@ export function createThreadPane(host, ctx) {
   const scrolls = new Map();  // threadKey → scrollTop
   const targets = new Map();  // threadKey → the reply being answered (null = the root)
   const drawn = new Set();
+  const gaps = createGapLines(list);
   let queue = Promise.resolve();
   const serial = (fn) => { const run = queue.then(fn, fn); queue = run.catch(() => {}); return run; };
   let oldest = null;
@@ -189,18 +194,30 @@ export function createThreadPane(host, ctx) {
     return frag;
   }
 
-  /** The newest page among the rows that stand (B-24f6): each reply right before the next one drawn (one that came late belongs between two), what is
-   *  later than all of them at the end. No row that stands is moved or drawn again. */
-  function lay(recs, rootVid) {
-    const rows = new Map([...list.children].filter((n) => n.dataset.vid).map((n) => [n.dataset.vid, n]));
-    let next = null;
-    for (const rec of [...recs].reverse()) {
-      if (!rec || !rec.vendorId) continue;
-      if (!drawn.has(rec.vendorId)) { const one = rowsOf([rec], rootVid), at = one.firstChild; list.insertBefore(one, next); next = at; } else next = rows.get(String(rec.vendorId)) || next;
+  const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+  /** Replies, each at its own place among the rows that stand. */
+  function layRows(recs) {
+    const rows = [...list.children].filter((x) => x.classList.contains('chanmsg') && x.dataset.vid && !x.classList.contains('chanthread-rootrow'));
+    for (const rec of recs.slice().sort((a, b) => Stretch.cmp({ at: a.at, id: a.vendorId }, { at: b.at, id: b.vendorId }))) {
+      const next = rows.find((x) => Stretch.cmp({ at: x.dataset.at, id: x.dataset.vid }, { at: rec.at, id: rec.vendorId }) > 0), one = rowsOf([rec], cur.root);
+      if (next) list.insertBefore(one, next); else list.appendChild(one);
     }
   }
-  const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60;
-  const older = (a, b) => a.at < b.at || (a.at === b.at && a.vendorId < b.vendorId);
+  const older = (a, b) => Stretch.cmp({ at: a.at, id: a.vendorId }, { at: b.at, id: b.vendorId }) < 0;
+  /** What is held between `first` and the last drawn reply before it, read back a page at a time (one that was pushed may stand alone in between); null = not to
+   *  be read, or more than BACK_PAGES. */
+  async function between(at, first) {
+    const out = [];
+    for (let n = 0, b = first; n < BACK_PAGES; n++) {
+      const r = await fetchJson(`${ctx.base}/thread/${encodeURIComponent(at.root || at.key)}?${new URLSearchParams({ limit: String(PANE_PAGE), before: String(b.at), beforeId: String(b.vendorId) })}`);
+      if (cur !== at || !r || r.error) return null;
+      const page = (r.records || []).filter((x) => x && x.vendorId && x.vendorId !== cur.root && !older(x, oldest));
+      out.push(...page.filter((x) => !drawn.has(x.vendorId)));
+      if (!page.length || r.exhausted || drawn.has(page[0].vendorId)) return out;
+      b = page[0];
+    }
+    return null;
+  }
 
   const load = (o) => (typeof ctx.whileRead === 'function' ? ctx.whileRead(() => loadNow(o)) : loadNow(o));   // B-54e3: what is told while the page is out is told again once it stands
   async function loadNow({ prepend = false } = {}) {
@@ -237,16 +254,27 @@ export function createThreadPane(host, ctx) {
     const recs = r.records || [];
     if (!prepend && recs[0] && recs[0].vendorId === cur.root) cur.rootRec = recs[0];
     const replies = recs.filter((x) => x.vendorId !== cur.root);
-    // B-24f6: a whole page of later replies landed since: drawn behind the rows that stand, the ones between would be nowhere. Who stands at the list's end
-    // gets it drawn anew; under one who reads further up nothing moves, and a line at the end offers it
-    const apart = !prepend && !!oldest && replies.length >= PANE_PAGE - 1 && !drawn.has(replies[0].vendorId) && older(oldest, replies[0]), waits = apart && !atEnd();
-    if (apart && !waits) { list.textContent = ''; drawn.clear(); exhausted = false; oldest = null; }
-    if (replies.length && !waits && (!oldest || older(replies[0], oldest))) oldest = { at: replies[0].at, vendorId: replies[0].vendorId };
+    // B-24f6 / B-7169: what came since the rows here were drawn goes to its own place among them: from this page back to the last reply that stands, and
+    // where a line said that some are missing and this page does not reach over it
+    let waits = false;   // too many to be laid in, and the person reads further up: nothing is drawn anew under them, a line at the end offers it
+    if (!prepend && oldest) {
+      gaps.heard((r.gaps || []).filter((s) => !s.later));
+      const from = [...(replies.length && !drawn.has(replies[0].vendorId) && !older(replies[0], oldest) ? [replies[0]] : []), ...gaps.stale().map(({ row }) => ({ at: Number(row.dataset.at) || 0, vendorId: row.dataset.vid })).filter((x) => { const i = replies.findIndex((y) => y.vendorId === x.vendorId); return i < 0 || !replies.slice(0, i).some((y) => drawn.has(y.vendorId)); })], came = [];
+      let whole = true;
+      for (const x of from) { const back = await between(at, x); if (cur !== at) return 0; if (!back) { whole = false; break; } came.push(...back); }
+      if (!whole && !atEnd()) waits = true;
+      else if (!whole) { list.textContent = ''; drawn.clear(); gaps.cleared(); exhausted = false; oldest = null; }
+      else { const rows = [...came, ...replies].filter((x) => !drawn.has(x.vendorId)); if (rows.length) { dropEmpty(); keepView(list, () => layRows(rows)); } }
+    }
+    if (replies.length && !waits && (prepend || !oldest || older(replies[0], oldest))) oldest = { at: replies[0].at, vendorId: replies[0].vendorId };
     // the list says ONE thing of itself, its newest: a reply that arrived under a "No replies yet." line (a new thread's first reply)
     // takes the line's place, a read that answered takes the place of «could not be read», and the same line is never said twice
     if (!prepend) dropEmpty();
     if (prepend) { const rule = list.querySelector('.chanthread-rule'); list.insertBefore(rowsOf(recs, cur.root), rule ? rule.nextSibling : list.firstChild); }
-    else if (!waits) lay(recs, cur.root);
+    else if (!waits) {
+      if (cur.rootRec && recs[0] === cur.rootRec) list.insertBefore(rowsOf([recs[0]], cur.root), list.firstChild);   // the thread's first message, come after its replies were drawn: on top all the same
+      list.appendChild(rowsOf(recs, cur.root));
+    }
     // lane reaction-hover: a NEW thread (Reply in thread on a message that heads none yet) — the message it answers is
     // drawn as its root from the record the window holds, and the pane says there are no replies (never "not loaded")
     const fresh = !prepend && !recs.length && !!cur.fresh && !!cur.rootRec;
@@ -255,14 +283,16 @@ export function createThreadPane(host, ctx) {
     if (!prepend && r.code === 'thread-not-loaded' && !fresh) list.appendChild(el('div', 'chanwin-empty', t('this thread is not loaded yet — opening it loads it')));
     if (!prepend && !recs.length && (r.code !== 'thread-not-loaded' || fresh)) list.appendChild(el('div', 'chanwin-empty', t('No replies yet.')));
     if (!prepend) {   // B-24f6: what is not fetched yet is said at that spot, behind the last reply here
-      for (const n of [...list.children]) if (n.dataset.threadMore || n.dataset.threadLater) n.remove();
+      for (const n of [...list.children]) if (n.dataset.gap === 'later' || n.dataset.threadLater) n.remove();
       if (waits) {
         const n = el('div', 'chanthread-note', t('Later replies of this thread have arrived.')); n.dataset.threadLater = '1';
         n.appendChild(btn(t('Show them'), () => { scrolls.delete(at.key); serial(renderNow); }));
         list.appendChild(n);
       }
-      if (r.thread && r.thread.more) { const n = el('div', 'chanthread-note', t('Later replies of this thread are still being fetched…')); n.dataset.threadMore = '1'; list.appendChild(n); }
+      for (const spot of r.gaps || []) if (spot.later) list.appendChild(gapLine(spot));
     }
+    gaps.heard((r.gaps || []).filter((s) => !s.later));
+    gaps.draw();
     if (r.refused && !recs.length) showToast(routeErrorText({ code: r.refused, retryAfterSec: r.retryAfterSec }), { type: 'warn' });
     ctx.observe && ctx.observe(list);
     drawBar();
@@ -273,6 +303,7 @@ export function createThreadPane(host, ctx) {
     const at = cur;
     list.textContent = '';
     drawn.clear();
+    gaps.cleared();
     oldest = null;
     exhausted = false;
     await load({});
