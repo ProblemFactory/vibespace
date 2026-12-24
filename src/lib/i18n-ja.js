@@ -5799,6 +5799,8 @@ export default {
   "Reason (the agent reads it)": "理由(エージェントが読みます)",
   "At most {n} characters": "最大 {n} 文字",
   "Receipt not delivered: {why}": "受領通知は届いていません: {why}",
+  "Kept here for now — which conversation {agent} is now is not known yet; it goes out once VibeSpace has read its Task Group list": "ひとまずここに保管しています — {agent} が今どの会話なのかまだわかりません。VibeSpace がタスクグループの一覧を読み終えると送られます",
+  "Kept here — {agent}'s conversation may go by another id now, and nothing shows which; tell {agent} in its chat": "ここに保管しています — {agent} の会話は今は別の ID かもしれませんが、どれなのかを示す記録がありません。{agent} のチャットで伝えてください",
   "Receipt recorded": "受領通知を記録しました",
   "Reject": "却下",
   "Rejected": "却下しました",

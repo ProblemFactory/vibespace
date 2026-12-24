@@ -18,6 +18,7 @@ const { create: createTouches } = require('./channel-touches.js');
 const { create: createChannelApi } = require('./channel-api.js');
 const { create: createApiCards } = require('./channel-api-cards.js');
 const N = require('../normalizers.js');
+const HOLD = require('./groups-hold.js');   // row B-8e40: what a draft's conversation is called now
 const SEARCH = require('./search-index.js');   // B-b291: the search index answers to a group message's clear
 
 // lane pair-group-fate (+ r2: `gone` needs EVIDENCE): THE liveness reader supplies FACTS only — the live roster, the
@@ -142,7 +143,7 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
   // first start has its older mails' full text fetched in the background, slowly (src/server/channels-engine.js, U3c; kb-features «The
   // older mails' run»). No person's off switch (the owner's rule on buttons): an account's run pauses while the account is off or a
   // storage limit is set, and ends with the account's removal
-  const channels = createEngine({ dataDir, autoReal: true, broadcast: (msg) => bcastAll(msg), now, env, integrations, userTodos, deliver, serverSetting, groupsNow, liveSessions, lineageOf, readMembership, mountClients, httpInbound: true, decisionEngine, publicUrl, bootStep: step, indexSteps: indexSteps || null, oldMailOn: true });   // lane pod-oauth-callback: the instance's address (a redirect consent lands on its route)   // + D1's ONE decision engine: lane decision-attention's judged rows + lane decision-rule's pre-judge
+  const channels = createEngine({ dataDir, autoReal: true, broadcast: (msg) => bcastAll(msg), now, env, integrations, userTodos, deliver, serverSetting, groupsNow, liveSessions, lineageOf, readMembership, mountClients, namesNow: HOLD.namesNow, whenNames: HOLD.whenNames, httpInbound: true, decisionEngine, publicUrl, bootStep: step, indexSteps: indexSteps || null, oldMailOn: true });   // lane pod-oauth-callback: the instance's address (a redirect consent lands on its route)   // + D1's ONE decision engine: lane decision-attention's judged rows + lane decision-rule's pre-judge
   // B-2198: the raw API pass-through's orchestrator (src/server/channel-api.js) — reached by the agent and owner routes as `channels.rawApi`
   // B-3774 (b) (主开发 r8076): the hub's knowledge of its conversations (src/server/chat-attachments.js hubKnowledge — its live sessions, its
   // records) — a kept api file of a conversation that no longer exists is listed with the orphans

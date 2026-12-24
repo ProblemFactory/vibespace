@@ -13,7 +13,8 @@
  *     subagent of the conversation (a Task / Workflow agent) runs inside its parent's session, so its proposals carry the SAME
  *     id and count as the conversation's own with no rule here; a helper conversation is a session of its own and wears its
  *     own chip (the outbox records one drafter — two chips claiming one proposal would say it twice).
- *   draftedByAny(p, keys) — the proposal's drafter is one of `keys` (an agent; the owner's own drafts belong to no conversation).
+ *   draftedByAny(p, keys) — the proposal's drafter is one of `keys` (an agent; the owner's own drafts belong to no conversation): by the id its conversation has NOW
+ *     (`drafterNow`, where that is not the one it was filed under), so the earlier id opened again counts none of them.
  *   partlySent(p) — SENT with a part that did not land (lane lark-upload-preflight's «partly sent», never a plain «sent»).
  *   outboxRowsOf({proposals, apiCards}, filter) — THE ROWS a filter `{keys}` keeps, both sections: the message proposals its
  *     conversation drafted (outboxFilterOf) and the raw-API calls it filed (apiFilterOf); no filter ⇒ both lists as they are.
@@ -45,7 +46,7 @@ function conversationKeys({ claudeId = null, backendSessionId = null, sessionId 
 function draftedByAny(p, keys) {
   const d = p && p.draftedBy;
   if (!d || d.kind !== 'agent' || d.id == null) return false;
-  return keysOf(keys).includes(String(d.id));
+  return keysOf(keys).includes(String(p.drafterNow || d.id));   // row B-8e40: the conversation that went on, where a resume gave it another id since (the server's word, channels-outbound proposalView)
 }
 
 const partlySent = (p) => !!(p && p.state === 'sent' && p.result && Array.isArray(p.result.parts) && p.result.parts.some((x) => x && !x.ok));

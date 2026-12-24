@@ -215,7 +215,7 @@ async function takenLeg(ladderMod, name) {
   // r3988 (A) ONE CLEARER — THE LIFT WHOSE WRITE FAILS (the same sick storage: ENOSPC placed on the list's one write at the lift): the mark
   // STAYS (the stash's word: not in the file); the retry LANDS: it leaves; a RESTART between: the fate is LOST by name, never «handed».
   // RED: the tip's clearer that asked only «the list reads» (bc171ff6e) — the mark gone over an entry in memory only, then «handed»
-  const CLEARS_ON_READ = MH.load('src/server/channels-outbound.js', anchored(fs.readFileSync(outPath, 'utf8'), "if (d.notOnDisk && typeof deliver.stashOnDisk === 'function' && deliver.stashOnDisk(q.draftedBy.id, q.id)) onDisk.push(q.id);", 'if (d.notOnDisk) onDisk.push(q.id);', 'clears-when-the-list-reads'), 'clears-when-the-list-reads');   // stale-pins: kept — the RED puts the tip's early clearer back
+  const CLEARS_ON_READ = MH.load('src/server/channels-outbound.js', anchored(fs.readFileSync(outPath, 'utf8'), "if (d.notOnDisk && typeof deliver.stashOnDisk === 'function' && deliver.stashOnDisk(toldAt(q), q.id)) onDisk.push(q.id);", 'if (d.notOnDisk) onDisk.push(q.id);', 'clears-when-the-list-reads'), 'clears-when-the-list-reads');   // stale-pins: kept — the RED puts the tip's early clearer back
   let ENG_EARLY = null;
   require.cache[outPath] = { id: outPath, filename: outPath, loaded: true, exports: CLEARS_ON_READ };
   try { ENG_EARLY = MH.load('src/server/channels-engine.js', fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8'), 'engine-over-the-early-clearer', { same: true }); } finally { require.cache[outPath] = savedOut; }
@@ -621,9 +621,9 @@ async function bootHoldsLeg(engMod, name) {
   const bh = await bootHoldsLeg(ENG, 'v3-holds');
   ok(bh.states.every((x) => x === 'withdrawn') && bh.receipts === 0, `sweepReplaces ‖ expireSweep over four due half replaces: every old draft WITHDRAWN, no "expired" receipt (${JSON.stringify(bh.states)}, ${bh.receipts} receipts)`);
   const esrcV3 = engineSource(REPO);
-  const LINE = "      runs.push(onProposal(old.id, () => withdrawNow(old.id, by, `replaced by ${q.id}`, { replacedBy: q.id })).then((w) => {";
+  const LINE = "      runs.push(onProposal(old.id, () => withdrawNow(old.id, by, `replaced by ${q.id}`, { replacedBy: q.id, shown: true })).then((w) => {";
   ok(esrcV3.split(LINE).length === 2, 'the up-front hold line is present once (the control takes each hold only after the previous finished)');
-  const bhc = await bootHoldsLeg(MV3.load('src/server/channels-engine.js', esrcV3.replace(LINE, "      runs.push((runs.length ? runs[runs.length - 1] : Promise.resolve()).then(() => onProposal(old.id, () => withdrawNow(old.id, by, `replaced by ${q.id}`, { replacedBy: q.id }))).then((w) => {"), 'holds-sequential'), 'v3-holds-ctl');
+  const bhc = await bootHoldsLeg(MV3.load('src/server/channels-engine.js', esrcV3.replace(LINE, "      runs.push((runs.length ? runs[runs.length - 1] : Promise.resolve()).then(() => onProposal(old.id, () => withdrawNow(old.id, by, `replaced by ${q.id}`, { replacedBy: q.id, shown: true }))).then((w) => {"), 'holds-sequential'), 'v3-holds-ctl');
   ok(bhc.states.some((x) => x === 'expired') && bhc.receipts > 0, `CONTROL: a sweep that takes its holds one after another lets the TTL sweep expire some (${JSON.stringify(bhc.states)}, ${bhc.receipts} receipts) — the leg would go red`);
 }
 // (d) A REF'D STASH ENTRY IS DURABLE BEFORE ITS PRODUCER IS TOLD: a SIGKILL inside the 500 ms debounce left the

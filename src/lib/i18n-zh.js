@@ -5800,6 +5800,8 @@ export default {
   "Reason (the agent reads it)": "理由(agent 会读到)",
   "At most {n} characters": "最多 {n} 个字符",
   "Receipt not delivered: {why}": "回执未送达: {why}",
+  "Kept here for now — which conversation {agent} is now is not known yet; it goes out once VibeSpace has read its Task Group list": "暂留在这里 —— 还不知道 {agent} 现在是哪个对话; VibeSpace 读到任务组列表后就会送出",
+  "Kept here — {agent}'s conversation may go by another id now, and nothing shows which; tell {agent} in its chat": "留在这里 —— {agent} 的对话现在可能换了 id, 而没有记录说明换成了哪个; 请在它的聊天里告诉 {agent}",
   "Receipt recorded": "回执已记录",
   "Reject": "拒绝",
   "Rejected": "已拒绝",

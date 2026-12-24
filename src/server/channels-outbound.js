@@ -16,6 +16,7 @@ const { owedOutcome, LIVE_FALLS, fallWhy } = require('../channel-groups.js');   
 const { isPress } = require('../write-origin.js');   // lane owner-press-attended r2: an attended receipt / send rides the door's PRESS (`pressed`)
 const ACL = require('../channel-acl.js');
 const GM = require('../grant-model.js');   // B-96a4: who shares a Task Group is the grant model's answer
+const SB = require('./stored-by.js');   // row B-8e40: a draft's one doer, by what its conversation is called now
 // r2268: an «unknown outcome» item's name is derived from its proposal's id (whoever settles the outcome retracts it by it);
 // the heal retracts at most HEAL_BOUND items a pass
 const UNKNOWN_ITEM_PREFIX = 'outbox-unknown:';
@@ -38,7 +39,7 @@ function create(engineCtx) {
     userTodos, deliver, store, agentsWanted, live, BOOT_ID, adapterRecords, adapterFor, affordable, vendor, effectiveConvCaps, humanNameOf,
     accountsBrief, conversationName, notify, kick, budgetRefusal, outlived, reactionsPerMin, places, markPlaces, vocabularyOf, reactionsFor, offerNow, readWithin,
     threadRefresh, rxBackedOff, rxBackoffRefusal, notePages, noteRxRateLimit, appendSides, react, unreact, refreshConvCaps, track, policyFor,
-    policyRequiresReview, authorityCapsFor, healP2, effectiveFor, billedWake, reachFor, groupsOfSession, inheritedOfSession, ownNow = null, readsHere = null, convFor, stillSees, effectiveForAccount,
+    policyRequiresReview, authorityCapsFor, healP2, effectiveFor, billedWake, reachFor, groupsOfSession, inheritedOfSession, ownNow = null, readsHere = null, namesNow = null, convFor, stillSees, effectiveForAccount,
     accountScopeGrants, recallMessage, collectWindowMs, CG,
   } = engineCtx;
 
@@ -129,6 +130,30 @@ function create(engineCtx) {
     const all = Object.values(store.outbox.snapshot().proposals);
     return (key ? all.filter((p) => p.key === key) : all).sort((a, b) => (b.at || 0) - (a.at || 0));
   }
+  // ── WHOSE A DRAFT IS NOW (row B-8e40, 主开发 r16934) ──
+  // A draft keeps the id its conversation had when it was filed (`draftedBy.id`): the audit, the honesty line and the card's name say who filed it. A resume may give that conversation another id, and the
+  // earlier one may be opened again as a conversation of its own. Who may read a draft back, take it back, replace it, have its rest sent or be told what the person decided is asked HERE, of the Task Groups'
+  // list of those changes (src/server/stored-by.js doersNow): the conversation that went on, and that one alone. Nothing of the answer is stored, so a change needs no walk over the drafts
+  const agentDrafted = (p) => !!(p && p.draftedBy && p.draftedBy.kind === 'agent' && p.draftedBy.id), filedBy = (p) => ({ id: p.draftedBy.id, at: p.at });
+  /** each agent's draft of `list` → its drafter now, as doersNow says it. One ask of the list, whatever their number */
+  let namesOwed = false;   // somebody was answered «not known just now» (a view told meanwhile names no drafter of now): said when the list reads (draftersKnown)
+  function draftersNow(list) { const mine = list.filter(agentDrafted), now = SB.doersNow(namesNow, mine.map(filedBy)); if (now.some((w) => w.unread)) namesOwed = true; return new Map(mine.map((p, i) => [p, now[i]])); }
+  const drafterNow = (p) => draftersNow([p]).get(p) || null;
+  const drafterIdOf = (p) => { const who = drafterNow(p); return (who && who.id) || null; };
+  /** …the drafts of `list` that are the asking conversation's own → { own: [p], unread, unshown: [p] }: `unread` = the list cannot be asked just now, `unshown` = drafts that may be its own, and nothing shows it.
+   *  `at`: since when the caller has the id it came with (a verb that waited on the way says when it came in: a change may have landed meanwhile) */
+  function ownDrafts(ctx, list, at = now()) {
+    if (!ctx || ctx.kind !== 'agent' || !ctx.id) return { own: [], unread: false, unshown: [] };
+    return SB.doneBy(namesNow, String(ctx.id), at, list.filter(agentDrafted), filedBy, (p) => stillSees(ctx, p.adapterId, scopeConvOf(p)));
+  }
+  /** …of one draft, or of an id no draft stands under (null) → 'own' | 'unread' (said of such an id too: whether something stands there is told to nobody) | 'unshown' | '' */
+  const whoseDraft = (ctx, p, at = now()) => SB.doneByOne(ownDrafts(ctx, p ? [p] : [], at)), notShownOwn = SB.notShownOwn;
+  /** what an agent's list of its own proposals leaves out, in one line; '' = nothing */
+  const draftsNoteOf = (w) => (w.unread ? `your proposals are not listed: ${SB.DONE_UNREAD} — ask again then` : w.unshown.length ? `not listed: ${w.unshown.length} proposal(s) that may be yours — ${SB.DONE_UNSHOWN}` : '');
+  /** `p` as its drafter now holds it, for a rule that compares ids (channel-policy withdrawVerdict): nobody's where that is not known */
+  const asNow = (p) => { if (!agentDrafted(p)) return p; const id = drafterIdOf(p); return id === String(p.draftedBy.id) ? p : { ...p, draftedBy: { ...p.draftedBy, id } }; };
+  /** …and a list of them for a rule that only COUNTS (what one drafter's files hold): where it is not known, by the id it was filed under */
+  const countedNow = (list) => { const by = draftersNow(list); return list.map((p) => { const who = by.get(p); return who && who.id && who.id !== String(p.draftedBy.id) ? { ...p, draftedBy: { ...p.draftedBy, id: who.id } } : p; }); };
   /** A proposal as the two surfaces read it — plus the identity warning
    *  STRUCTURE for its adapter and its expiry instant. */
   // lane bl-msg B-9b9c (fb-8c0809911d: two conversations each proposed a reply to ONE message, both cards were approved, the contact
@@ -160,7 +185,7 @@ function create(engineCtx) {
       .map((q) => ({ id: q.id, state: q.state, at: q.at || null, by: q.draftedBy ? { kind: q.draftedBy.kind, id: q.draftedBy.id || null, name: q.draftedBy.name || null } : null }));
     return out.length ? out : null;
   }
-  function proposalView(p) {
+  function proposalView(p, who = null) {   // `who` (row B-8e40) = its drafter now, where a list asked for all of them at once: the page's chip and filter count a draft for the conversation that went on
     const rec = adapterRecords().adapters.find((r) => r.id === p.adapterId) || null;
     const c = rec ? registry.capsOf(rec.kind) : null;
     const { ttlAt } = P.expiryVerdict(p, now());
@@ -179,6 +204,7 @@ function create(engineCtx) {
       ...Object.fromEntries(['drafterGroups', 'drafterInherited'].filter((k) => Array.isArray(p[k])).map((k) => [k, GM.livingOf(p[k])])),   // row B-96a4: a mark (an archived group that only leaves out) is no group to a reader of the card
       ...(also ? { also } : {}),   // lane bl-msg B-9b9c: the other replies to this message, resolved now
       ...(!restHeldBy(p) && !p.attachmentsGoneAt && restOf(p).length ? { restLeft: restOf(p).length } : {}),   // lane bl-msg B-da74: «Send the rest» is offered
+      ...(who && who.id && agentDrafted(p) && who.id !== String(p.draftedBy.id) ? { drafterNow: who.id } : {}),
       adapterLabel: rec ? (rec.label || rec.id) : p.adapterId, identityWarning: c ? caps.identityWarning(c) : null, ttlAt, canDecide: p.state === 'awaiting-approval',
       // lane bl-mail (fb-5c2d190c69, 主开发 r6017): a channel whose ROW says its text goes plain, and a text holding Markdown marks —
       // the marks, for the agent's answer and the approval card (they reach the reader as typed); never by an adapter's name
@@ -236,7 +262,7 @@ function create(engineCtx) {
     // lane bl-msg B-9b9c: an agent reads the other replies to its message by id and state — whether one has its proposal's own drafter
     // (`mine`) or the person (`byUser`), never another conversation's name; the raw ids list stays the engine's
     delete out.alsoFor;
-    if (Array.isArray(v.also)) { const d = v.draftedBy || {}; out.also = v.also.map((a) => ({ id: a.id, state: a.state, mine: !!(a.by && a.by.kind === 'agent' && d.kind === 'agent' && a.by.id === d.id), byUser: !!(a.by && a.by.kind === 'user') })); }
+    if (Array.isArray(v.also)) { const all = store.outbox.snapshot().proposals, by = draftersNow([v, ...v.also.map((a) => all[a.id]).filter(Boolean)]), me = by.get(v), mineOf = (q) => (!q || !me ? false : q.id && me.id ? q.id === me.id : null); out.also = v.also.map((a) => ({ id: a.id, state: a.state, mine: mineOf(by.get(all[a.id])), byUser: !!(a.by && a.by.kind === 'user') })); }   // row B-8e40: by what both are called now; null = that is not known
     if (v.replyEnvelope && typeof v.replyEnvelope === 'object') out.replyEnvelope = agentEnvelope(v.replyEnvelope);   // B-a085: the recipients the agent's CLI prints
     if (v.receipt && typeof v.receipt === 'object') out.receipt = { ...v.receipt, vendorMessageId: agentId(v.receipt.vendorMessageId) };
     if (v.prepared && typeof v.prepared === 'object') out.prepared = agentPrepared(v.prepared);   // B-82c2: who it notifies, per name — the names through the belt, no id
@@ -269,19 +295,20 @@ function create(engineCtx) {
    *  agent's own grants + its groups' — the LIVE session's, else the ones recorded at draft time: a group-granted
    *  drafter whose session ended before the decision still sees, and hears its receipt whole). A built-in Agents
    *  conversation's reach is msg-acl, which only the agent route can judge (`msgLevelFor`) — not withheld here. */
-  function drafterSees(p) {
+  function drafterSees(p, who = drafterNow(p)) {
     const d = p && p.draftedBy;
     if (!d || d.kind !== 'agent' || !d.id) return true;
+    const cid = String((who && who.id) || d.id);   // row B-8e40: by the rows of the id it has now, for they moved there with it
     const rec = adapterRecords().adapters.find((r) => r.id === p.adapterId) || null;
     try { if (rec && registry.get(rec.kind).reach === 'msg-acl') return true; } catch { }   // lane webhook-l1-server: the declared reach source
     let live = null;
-    try { live = (liveSessions() || []).find((x) => x && x.cid === String(d.id)) || null; } catch { live = null; }
+    try { live = (liveSessions() || []).find((x) => x && x.cid === cid) || null; } catch { live = null; }
     // a list recorded while Task Groups were held keeps its mark while the drafter is STOPPED (a stopped conversation's membership cannot
     // be read through the live rule — groupsOfSession answers [] for it); live, its live groups judge
-    const kept = live ? null : GM.groupsAsNow(ownNow, p.drafterGroups, p.drafterInherited || [], d.id);   // row B-96a4: the recorded own groups as they are NOW (one archived since then only leaves out)
+    const kept = live ? null : GM.groupsAsNow(ownNow, p.drafterGroups, p.drafterInherited || [], cid);   // row B-96a4: the recorded own groups as they are NOW (one archived since then only leaves out)
     const groups = live ? (Array.isArray(live.groups) ? live.groups.slice() : []) : kept.ids;
     const inheritedGroups = live ? (Array.isArray(live.inherited) ? live.inherited.slice() : []) : kept.inherited;   // lane lg-group-parents U3c
-    return stillSees({ kind: 'agent', id: String(d.id), name: d.name || null, groups, inheritedGroups, ...((!live && (p.drafterGroupsUnreadable === true || kept.unreadable)) || (live && (live.inherited === null || live.groupsUnread === true)) ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact(), msgLevelFor: () => 'none' }, p.adapterId, scopeConvOf(p));   // the hold rides EVERY group list — read now or recorded (主开发 05:42Z (3): an ended drafter's recorded groups were refused while held at the base)
+    return stillSees({ kind: 'agent', id: cid, name: d.name || null, groups, inheritedGroups, ...((!live && (p.drafterGroupsUnreadable === true || kept.unreadable)) || (live && (live.inherited === null || live.groupsUnread === true)) ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact(), msgLevelFor: () => 'none' }, p.adapterId, scopeConvOf(p));   // the hold rides EVERY group list — read now or recorded (主开发 05:42Z (3): an ended drafter's recorded groups were refused while held at the base)
   }
   /**
    * WHAT WAITS IN AN AGENT'S NEXT-TURN STASH IS RE-JUDGED WHEN IT IS READ (lane channel-threads verify r3, IDENTITY —
@@ -370,8 +397,9 @@ function create(engineCtx) {
   /** row B-96a4: does a read still to come decide whether the drafter still sees where it drafted? The one gate its receipt waits behind says so. While it
    *  does, neither the receipt's words nor «you no longer have access» can be said: the receipt waits whole, and nobody is woken for it. */
   function receiptWaits(p) {
-    const cid = p && p.draftedBy && p.draftedBy.kind === 'agent' && p.draftedBy.id ? String(p.draftedBy.id) : null;
-    if (!cid) return false;
+    if (!agentDrafted(p)) return false;
+    const who = drafterNow(p); if (who.unread) return true;   // row B-8e40: whose rows say it is not known either
+    const cid = who.id || String(p.draftedBy.id);
     let live = false;
     try { live = (liveSessions() || []).some((x) => x && x.cid === cid); } catch { live = false; }
     const v = stashGate(cid, { source: 'channel-receipt', ref: p.id, about: receiptAbout(p, cid, live) });
@@ -385,10 +413,10 @@ function create(engineCtx) {
     // B-3dc8 U1b (主开发 r6400 item 17): ONE proposal by its id, by the OWNER's rule — the view the Outbox window draws (no drafterSees:
     // the owner may approve a draft whose drafter lost the conversation), for the one-card page's single read
     // r6481 (g): own entries only (an id that is a built-in name answers not-found)
-    if (id !== null && id !== undefined) { const byId = store.outbox.snapshot().proposals, one = Object.prototype.hasOwnProperty.call(byId, String(id)) ? byId[String(id)] : null; return { proposals: one ? [proposalView(one)] : [], at: now() }; }
+    if (id !== null && id !== undefined) { const byId = store.outbox.snapshot().proposals, one = Object.prototype.hasOwnProperty.call(byId, String(id)) ? byId[String(id)] : null; return { proposals: one ? [proposalView(one, drafterNow(one))] : [], at: now() }; }
     const snap = Array.isArray(ids) ? store.outbox.snapshot().proposals : null;
-    const list = snap ? [...new Set(ids.map(String))].slice(0, CHAT_IDS_MAX).map((id) => snap[id]).filter((p) => p && drafterSees(p)).map(proposalView)
-      : proposalsFor(key).slice(0, Math.max(1, limit)).map(proposalView);
+    const asked = snap ? [...new Set(ids.map(String))].slice(0, CHAT_IDS_MAX).map((id) => snap[id]).filter(Boolean) : proposalsFor(key).slice(0, Math.max(1, limit)), who = draftersNow(asked);
+    const list = (snap ? asked.filter((p) => drafterSees(p, who.get(p) || null)) : asked).map((p) => proposalView(p, who.get(p)));
     const all = proposalsFor();
     return {
       proposals: list,
@@ -666,7 +694,7 @@ function create(engineCtx) {
     const fb = filesBlockedOf(filesOfferFor(rec, cc));
     if (fb) return { ok: false, answer: { ok: false, code: 'bad-proposal', why: 'attachments-not-sendable', requiredScopes: fb.requiredScopes, error: `${rec.label || rec.id} cannot send files: this account's sign-in lacks ${fb.requiredScopes.join(' or ') || 'the upload permission'} — the owner re-authorizes the account (Channels → the account → Re-authorize) before a file can go; send the text alone, or ask the owner to send the file — nothing was created` } };
     // verify r1 (C4): what this drafter's undecided proposals already keep on disk bounds the new one
-    const hv = P.attachHeldVerdict(store.outbox.snapshot().proposals, !ctx || ctx.kind === 'user' ? { kind: 'user', id: null } : { kind: 'agent', id: ctx.id }, files);
+    const hv = P.attachHeldVerdict(files.length ? countedNow(proposalsFor()) : [], !ctx || ctx.kind === 'user' ? { kind: 'user', id: null } : { kind: 'agent', id: ctx.id }, files);
     return hv.ok ? { ok: true, files } : { ok: false, answer: { ok: false, code: 'bad-proposal', why: hv.why, error: hv.error } };
   }
   /** design 005 §2.B: a proposal's stored file for the OWNER's card (thumbnail / download) — no agent route reaches it.
@@ -862,7 +890,7 @@ function create(engineCtx) {
           ...(prepared ? { prepared: storedPrepared(prepared) } : {}), ...(audience ? { audience } : {}),
           placement, ...(placement !== 'chat' ? { replyQuote } : {}), ...(pv.defaulted && placement !== 'chat' ? { placementDefaulted: pv.rule } : {}),
           ...(intoThread ? { inThread: true, threadKey, threadQuote: replyQuote } : {}),
-          draftedBy: drafter, ...drafterGroupsOf(ctx), authority, at: t, updatedAt: t, state: 'proposed',
+          draftedBy: drafter, ...drafterGroupsOf(ctx), authority, at: Number(guards && guards.cameAt) || t, updatedAt: t, state: 'proposed',   // row B-8e40: `cameAt` = when the verb came in that waited before it asked this one (a replace, the rest of a draft, each of several recipients)
           policy: { mode: decision.mode, reasons: decision.reasons, detail: decision.detail },
           sendAs: who.as, identity: identityFor(rec, who.as),
           ttlMs: P.PROPOSAL_TTL_MS, awaitingSince: null, edited: false, approvedBy: null, reason: null, result: null, receipt: null, receiptDelivery: null,
@@ -927,6 +955,14 @@ function create(engineCtx) {
     return { receiptText, receiptPending: false };
   }
 
+  /** «THERE IS ONE ALREADY» (row B-8e40): of the standing ones like it (`like`), the asker's own → { pending } (the person's: any). Whose they are not known just now, or one that may be its own and is not
+   *  shown to be → { no }, a refusal by name with nothing filed: a second card for one act is the person's to sort out, and one of the two would be nobody's. `at`: when the asker came in (ownDrafts) */
+  function standingOne(ctx, like, at) {
+    if (!ctx || ctx.kind !== 'agent') return { pending: like[0] || null };
+    const w = ownDrafts(ctx, like, at); if (w.own.length) return { pending: w.own[0] };
+    const no = w.unread ? notShownOwn('unread', 'nothing was proposed') : w.unshown.length ? { ok: false, code: SB.REFUSED.unshown, error: `the same is proposed already, and it may be yours: ${SB.DONE_UNSHOWN}; nothing was proposed` } : null;
+    return { pending: null, ...(no ? { no } : {}) };
+  }
   /**
    * AN AGENT'S REACTION = A PROPOSAL OF KIND `reaction` (lane channel-threads, spec §5.3). Reach first (a hidden
    * conversation is the uniform not-found); the ACCOUNT's reaction row (`off` ⇒ `react-not-available` why
@@ -938,6 +974,7 @@ function create(engineCtx) {
    * next turn. The same (message, key, op) already awaiting answers that proposal (`already: true`).
    */
   async function proposeReaction(ctx, adapterId, convId, input = {}) {
+    const cameAt = now();   // row B-8e40: `ctx.id` is the id its conversation has NOW: a change may land in any wait below, and the draft is filed by this time
     const { en, rec } = convFor(adapterId, convId);
     if (!en || !rec) return ACL.notFound();
     const agent = !!(ctx && ctx.kind === 'agent');
@@ -962,7 +999,8 @@ function create(engineCtx) {
     const now0 = (reactionsFor(rec, convId, [v.proposal.msg], { e }).get(v.proposal.msg) || []).find((x) => x.key === v.proposal.key);
     if (op === 'add' && now0 && now0.mine) return { ok: false, code: 'already-reacted', error: 'the account owner already reacted with that' };
     if (op === 'remove' && !(now0 && now0.mine)) return { ok: false, code: 'reaction-not-mine', error: 'only a reaction the account owner added can be removed' };
-    const pending = proposalsFor(en.key).find((q) => q.kind === 'reaction' && q.reaction && (q.state === 'awaiting-approval' || q.state === 'proposed' || q.state === 'sending') && q.reaction.msg === v.proposal.msg && q.reaction.key === v.proposal.key && q.reaction.op === op && (!agent || (q.draftedBy && q.draftedBy.id === ctx.id)));
+    const { pending, no } = standingOne(ctx, proposalsFor(en.key).filter((q) => q.kind === 'reaction' && q.reaction && (q.state === 'awaiting-approval' || q.state === 'proposed' || q.state === 'sending') && q.reaction.msg === v.proposal.msg && q.reaction.key === v.proposal.key && q.reaction.op === op), cameAt);
+    if (no) return no;
     if (pending) return { ok: true, already: true, proposal: agentProposalView(ctx, pending), decision: pending.policy || null };
     // M1 (主开发 r11837): a DIRECT reaction is a direct send — the same audience read before its verdict (not heard ⇒ not known);
     // r11897 S2: the drafter's authority is judged on what was just read, as the propose's is (never the kept entry beside it)
@@ -992,7 +1030,7 @@ function create(engineCtx) {
         id, kind: 'reaction', adapterId, convId, key: en.key, title: agentTitle(en, convId),   // verify r1 F2: the same for a reaction proposal
         reaction: { msg: v.proposal.msg, key: v.proposal.key, op, glyph: v.proposal.glyph, label: v.proposal.label, quote: P.reactionQuote(target) },
         text: '', originalText: '', replyTo: v.proposal.msg, why: v.proposal.why, attachments: [],
-        draftedBy: drafter, ...drafterGroupsOf(ctx), authority, at: t, updatedAt: t, state: 'proposed',
+        draftedBy: drafter, ...drafterGroupsOf(ctx), authority, at: cameAt, updatedAt: t, state: 'proposed',
         policy: { mode: decision.mode, reasons: decision.reasons, detail: decision.detail },
         sendAs: 'user', identity: identityFor(rec, 'user'),
         ttlMs: P.PROPOSAL_TTL_MS, awaitingSince: null, edited: false, approvedBy: null, reason: null, result: null, receipt: null, receiptDelivery: null,
@@ -1023,6 +1061,7 @@ function create(engineCtx) {
    * waiting answers that proposal again (`already`). The send re-judges all of it (a window passes while a card waits).
    */
   async function proposeRecall(ctx, adapterId, convId, input = {}) {
+    const cameAt = now();   // row B-8e40, as a reaction's
     const { en, rec } = convFor(adapterId, convId);
     const agent = !!(ctx && ctx.kind === 'agent');
     if (!en || !rec || (agent && !ACL.canSee(reachFor(ctx, rec, en).level))) return ACL.notVisible();
@@ -1036,7 +1075,8 @@ function create(engineCtx) {
     if (!v.ok) return { ...v, error: `${v.error} — nothing was proposed` };
     const offer = await offerNow(rec, adapterId, convId, 'recall');
     if (!offer.offered) return { ok: false, code: 'recall-not-available', why: offer.why, error: `a message cannot be taken back here now (${offer.why}) — nothing was proposed` };
-    const pending = proposalsFor(en.key).find((q) => q.kind === 'recall' && q.recall && q.recall.msg === msg && (q.state === 'awaiting-approval' || q.state === 'proposed' || q.state === 'sending') && (!agent || (q.draftedBy && q.draftedBy.id === ctx.id)));
+    const { pending, no } = standingOne(ctx, proposalsFor(en.key).filter((q) => q.kind === 'recall' && q.recall && q.recall.msg === msg && (q.state === 'awaiting-approval' || q.state === 'proposed' || q.state === 'sending')), cameAt);
+    if (no) return no;
     if (pending) return { ok: true, already: true, proposal: agentProposalView(ctx, pending), decision: pending.policy || null };
     // the verify-r2 rule (IDENTITY): the offer was an await — a revoke that landed meanwhile creates NOTHING
     if (!stillSees(ctx, adapterId, convId)) return ACL.notVisible();
@@ -1052,7 +1092,7 @@ function create(engineCtx) {
         id, kind: 'recall', adapterId, convId, key: en.key, title: agentTitle(en, convId),
         recall: { msg, quote: P.reactionQuote(target), sentAt: Number(target.at) || null },
         text: '', originalText: '', replyTo: msg, why, attachments: [],
-        draftedBy: drafter, ...drafterGroupsOf(ctx), authority: 'draft', at: t, updatedAt: t, state: 'proposed',
+        draftedBy: drafter, ...drafterGroupsOf(ctx), authority: 'draft', at: cameAt, updatedAt: t, state: 'proposed',
         policy: { mode: decision.mode, reasons: decision.reasons, detail: decision.detail },
         sendAs: 'user', identity: identityFor(rec, 'user'),
         ttlMs: P.PROPOSAL_TTL_MS, awaitingSince: null, edited: false, approvedBy: null, reason: null, result: null, receipt: null, receiptDelivery: null,
@@ -1092,6 +1132,7 @@ function create(engineCtx) {
   // lane webhook-l3-cli-pair: a caller row a refusal names reaches the agent through the belt (a paired peer's name is ITS words)
   const callerRow = (c) => ({ id: agentId(String((c && c.id) || ''), 40), name: agentId(String((c && c.name) || ''), 80), delivery: c && c.delivery });
   async function composeEach(ctx, adapterId, convId, input = {}, guards = {}) {
+    const cameAt = now();   // row B-8e40: each draft is filed by the time the verb came in, however long the ones before it took
     const { en, rec } = convFor(adapterId, convId);
     if (!en || !rec) return ACL.notFound();
     if (ctx && ctx.kind === 'agent' && !ACL.canSee(reachFor(ctx, rec, en).level)) return ACL.notFound();
@@ -1103,10 +1144,11 @@ function create(engineCtx) {
     const ids = Array.isArray(pr && pr.recipients) ? pr.recipients : [];
     if (!ids.length) return { ok: false, code: 'send-not-available', why: 'no-recipient', error: 'nobody to send to — nothing was created' };
     const proposals = [];
-    for (const id of ids) proposals.push({ recipient: id, ...(await propose(ctx, adapterId, convId, { ...input, recipient: id, replyTo: null }, guards)) });
+    for (const id of ids) proposals.push({ recipient: id, ...(await propose(ctx, adapterId, convId, { ...input, recipient: id, replyTo: null }, { ...guards, cameAt })) });
     return { ok: proposals.every((x) => x.ok), proposals, skipped: Array.isArray(pr.skipped) ? pr.skipped : [] };
   }
   async function compose(ctx, adapterId, input, guards = {}) {
+    const cameAt = Number(guards && guards.cameAt) || now();   // row B-8e40, as a reaction's; of a replace, when that came in
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId) || null;
     const agent = !!(ctx && ctx.kind === 'agent');
     if (!rec) return agent ? { ok: false, code: 'not-found', error: COMPOSE_NOT_FOUND } : { ok: false, code: 'not-found', error: `no such account '${adapterId}'` };
@@ -1149,7 +1191,7 @@ function create(engineCtx) {
         id, adapterId, convId: null, key: `${adapterId}/~compose/${id}`, title: cp.subject,
         compose: { to: cp.to.slice(), cc: cp.cc.slice(), subject: cp.subject },
         text: v.proposal.text, originalText: v.proposal.text, replyTo: null, why: v.proposal.why, attachments: OF.metaOf(att.files),
-        draftedBy: drafter, ...drafterGroupsOf(ctx), authority, at: t, updatedAt: t, state: 'proposed',
+        draftedBy: drafter, ...drafterGroupsOf(ctx), authority, at: cameAt, updatedAt: t, state: 'proposed',
         policy: { mode: decision.mode, reasons: decision.reasons, detail: decision.detail },
         sendAs: who.as, identity: identityFor(rec, who.as),
         ttlMs: P.PROPOSAL_TTL_MS, awaitingSince: null, edited: false, approvedBy: null, reason: null, result: null, receipt: null, receiptDelivery: null,
@@ -1425,12 +1467,13 @@ function create(engineCtx) {
    *  `receiptNow` parks it beside the stashed receipt). `{choice, paced, pacedMs, pacedBy}`. */
   function receiptPaceFor(p0, rch, mayWake) {
     if (!rch.n || typeof mayWake !== 'function') return { choice: rch.choice, paced: null };
+    const cid = drafterIdOf(p0); if (!cid) return { choice: 'next-turn', paced: 'which conversation it is now is not known', pacedMs: 0, pacedBy: mayWake.sender || null };   // row B-8e40: no pace to ask it by, so no wake is owed
     let pace = null;
-    try { pace = mayWake(p0.draftedBy.id); } catch (err) { pace = { reason: `the wake pace failed (${(err && err.message) || err})` }; }
+    try { pace = mayWake(cid); } catch (err) { pace = { reason: `the wake pace failed (${(err && err.message) || err})` }; }
     if (pace === true) return { choice: rch.choice, paced: null };
     // THE SAME GATE AS EVERY PARK, asked before anything is promised (acceptance r6, P22, measured: a live agy drafter was told «sends it in N s» and later «its conversation is not running»): a drafter no wake could reach is answered with its own reason
     let blocked = null;
-    try { blocked = deliver && typeof deliver.wakeBlock === 'function' ? deliver.wakeBlock(p0.draftedBy.id) : null; } catch { blocked = null; }
+    try { blocked = deliver && typeof deliver.wakeBlock === 'function' ? deliver.wakeBlock(cid) : null; } catch { blocked = null; }
     return { choice: 'next-turn', paced: String((pace && (pace.rule || pace.reason)) || 'rate floor').slice(0, 200), pacedMs: !blocked && Number(pace && pace.retryInMs) > 0 ? Number(pace.retryInMs) : 0, ...(blocked ? { blocked: blocked.cause } : {}), pacedBy: mayWake.sender || null };
   }
   function stampReceiptChoice(p, rc) {
@@ -1503,11 +1546,15 @@ function create(engineCtx) {
     if (!visible && !sibling) return { ok: false, code: 'not-found', error: 'no such proposal (not found, or not yours)' };
     return { ok: false, code: 'not-yours', error: verdict.why, state: p.state };
   }
-  async function withdrawNow(id, by, why, { replacedBy = null, notifyNow = true } = {}) {
-    const p0 = store.outbox.snapshot().proposals[id];
+  /** a draft as its drafter `by` holds it, where that was SHOWN already: a replace asks it before the new draft is filed, and writes `replaces` on that one only then (row B-8e40) */
+  const heldBy = (p, by) => (agentDrafted(p) ? { ...p, draftedBy: { ...p.draftedBy, id: String(by.id) } } : p);
+  /** `shown`: the second half of a replace. Whose the draft is was asked before the new one was filed, and is not asked again: a change of the id or a hold that came since would leave both to approve */
+  async function withdrawNow(id, by, why, { replacedBy = null, notifyNow = true, shown = false, cameAt = now() } = {}) {
+    const p0 = store.outbox.snapshot().proposals[id], whose = shown ? 'own' : whoseDraft(by, p0, cameAt), no = notShownOwn(whose);   // row B-8e40: by the time the verb came in (it waited for what was under way on the draft)
+    if (no) return no;
     if (!p0) return { ok: false, code: 'not-found', error: 'no such proposal (not found, or not yours)' };
-    const v = P.withdrawVerdict(p0, by);
-    if (!v.ok) return withdrawRefusal(p0, by, v);
+    const mine = whose === 'own' ? heldBy(p0, by) : asNow(p0), v = P.withdrawVerdict(mine, by);
+    if (!v.ok) return withdrawRefusal(mine, by, v);
     const w = P.withdrawWhy(why);
     const tr = await transition(id, 'withdrawn', 'agent', (p, t) => {
       p.reason = P.withdrawReason(w);
@@ -1536,11 +1583,12 @@ function create(engineCtx) {
    *  again for ONLY those files — a NEW proposal built from the kept bytes (sent ones are kept KEEP_MS), answering the same message,
    *  no new draft. The OWNER's door is an own send (the press is the approval); the DRAFTING agent's (`vibespace-channels resend`)
    *  proposes it for the owner's review. Once per proposal (`restSentAs`). → propose()'s answer | a refusal by name */
-  function resendRest(id, opts = {}) { return onProposal(String(id || ''), () => resendRestNow(String(id || ''), opts)); }   // r2: ONE press at a time per proposal (a double press, the agent's resend beside the owner's)
-  async function resendRestNow(id, { ctx = null, pressed = null, guards = {} } = {}) {
+  function resendRest(id, opts = {}) { const cameAt = now(); return onProposal(String(id || ''), () => resendRestNow(String(id || ''), opts, cameAt)); }   // r2: ONE press at a time per proposal (a double press, the agent's resend beside the owner's)
+  async function resendRestNow(id, { ctx = null, pressed = null, guards = {} } = {}, cameAt = now()) {
     const p = store.outbox.snapshot().proposals[id];
-    const agent = !!(ctx && ctx.kind === 'agent');
-    if (!p || (agent && !(p.draftedBy && p.draftedBy.kind === 'agent' && p.draftedBy.id === ctx.id))) return { ok: false, code: 'not-found', error: 'no such proposal of yours' };
+    const agent = !!(ctx && ctx.kind === 'agent'), whose = agent ? whoseDraft(ctx, p, cameAt) : 'own', no = notShownOwn(whose, 'nothing was sent');   // row B-8e40
+    if (no) return no;
+    if (!p || whose !== 'own') return { ok: false, code: 'not-found', error: 'no such proposal of yours' };
     if (agent && !stillSees(ctx, p.adapterId, scopeConvOf(p))) return ACL.notFound();   // r2: reach first, before any answer about it
     if (p.state !== 'sent') return { ok: false, code: 'rest-not-sent', error: `proposal ${p.id} is ${p.state} — only a sent one has a rest to send`, state: p.state };
     if (restHeldBy(p)) return { ok: false, code: 'rest-already', error: `the rest of ${p.id} is on its way already — proposal ${p.restSentAs}`, proposalId: p.restSentAs };   // the shoulds: a stamp a stop left on a 'proposed' rest is no «once»
@@ -1553,7 +1601,7 @@ function create(engineCtx) {
     const files = (vr.files || []).map((f) => ({ name: f.name, data: Buffer.from(f.data).toString('base64') }));
     // restack-411 (the release's law, test-spend-paths §2b r3: THE PRESS IS NEVER KEPT — it rides ONE request's chain as a call's
     // argument): the rest's input is built IN the propose call, never held in a variable
-    const r = await propose(agent ? ctx : { kind: 'user' }, p.adapterId, p.convId, { text: '', attachments: files, ...(p.replyTo ? { replyTo: p.replyTo } : {}), ...(p.placement && p.placement !== 'chat' ? { placement: p.placement } : {}), ...(p.why ? { why: p.why } : {}), ...(!agent ? { direct: true, ...(pressed ? { pressed } : {}) } : {}) }, { ...guards, restOf: p.id, ...(agent ? { forceReview: true } : {}) });   // r2: the agent's rest is always the user's to approve
+    const r = await propose(agent ? ctx : { kind: 'user' }, p.adapterId, p.convId, { text: '', attachments: files, ...(p.replyTo ? { replyTo: p.replyTo } : {}), ...(p.placement && p.placement !== 'chat' ? { placement: p.placement } : {}), ...(p.why ? { why: p.why } : {}), ...(!agent ? { direct: true, ...(pressed ? { pressed } : {}) } : {}) }, { ...guards, restOf: p.id, ...(agent ? { forceReview: true, cameAt } : {}) });   // r2: the agent's rest is always the user's to approve
     if (r && r.ok && r.proposal && r.proposal.id) notifyOutbox([p.id, r.proposal.id]);   // the cure: the stamp and the back-link were written with the rest (propose's create update)
     return r;
   }
@@ -1561,31 +1609,32 @@ function create(engineCtx) {
     const id = String(proposalId || '');
     if (!id) return Promise.resolve({ ok: false, code: 'bad-request', error: 'a proposal id is required' });
     if (!by || by.kind !== 'agent' || !by.id) return Promise.resolve({ ok: false, code: 'not-yours', error: 'only the agent that proposed it can withdraw a proposal (the user rejects it)' });
-    return onProposal(id, () => withdrawNow(id, by, why));
+    const cameAt = now(); return onProposal(id, () => withdrawNow(id, by, why, { cameAt }));
   }
   /**
    * REPLACE: `make()` proposes the new one (the route's own `propose` /
    * `compose` call, with its guards); the old one is withdrawn only if that
    * was accepted. `{ok, proposal, decision, replaced}` — the NEW proposal's
    * answer, plus the old one's withdrawn view; a refusal of either names it
-   * and leaves the old one as it was.
+   * and leaves the old one as it was. `make` is handed `{ cameAt }`, when this verb came in: the new draft is filed by it (row B-8e40).
    */
   function replaceProposal({ replaces, why = null, by = null, make } = {}) {
     const oldId = String(replaces || '');
     if (!oldId) return Promise.resolve({ ok: false, code: 'bad-request', error: 'replaces needs a proposal id' });
     if (typeof make !== 'function') return Promise.resolve({ ok: false, code: 'bad-request', error: 'nothing to replace it with' });
     if (!by || by.kind !== 'agent' || !by.id) return Promise.resolve({ ok: false, code: 'not-yours', error: 'only the agent that proposed it can replace a proposal' });
-    return onProposal(oldId, async () => {
-      const p0 = store.outbox.snapshot().proposals[oldId];
+    const cameAt = now(); return onProposal(oldId, async () => {
+      const p0 = store.outbox.snapshot().proposals[oldId], whose = whoseDraft(by, p0, cameAt), no = notShownOwn(whose, 'nothing was created');   // row B-8e40
+      if (no) return { ...no, replaces: oldId };
       // verify r3: the SAME sentence `withdrawRefusal` gives a stranger for an existing draft — a different one told an outsider whether the id exists
       if (!p0) return { ok: false, code: 'not-found', error: 'no such proposal (not found, or not yours)', replaces: oldId };
-      const v = P.withdrawVerdict(p0, by);
-      if (!v.ok) return { ...withdrawRefusal(p0, by, v), replaces: oldId };
-      const r = await make();
+      const mine = whose === 'own' ? heldBy(p0, by) : asNow(p0), v = P.withdrawVerdict(mine, by);
+      if (!v.ok) return { ...withdrawRefusal(mine, by, v), replaces: oldId };
+      const r = await make({ cameAt });
       if (!r || !r.ok || !r.proposal) return { ...(r || { ok: false, code: 'error', error: 'the new proposal was not created' }), replaces: oldId, replaced: null, note: `proposal ${oldId} was left as it was` };
       const newId = r.proposal.id;
       await store.outbox.update((ob) => { if (ob.proposals[newId]) ob.proposals[newId].replaces = oldId; });
-      const w = await withdrawNow(oldId, by, why || `replaced by ${newId}`, { replacedBy: newId, notifyNow: false });
+      const w = await withdrawNow(oldId, by, why || `replaced by ${newId}`, { replacedBy: newId, notifyNow: false, shown: true });
       notifyOutbox([newId, oldId]);
       notify([...new Set([p0.convId, r.proposal.convId].filter(Boolean))]);
       const fresh = store.outbox.snapshot().proposals[newId];
@@ -1603,6 +1652,8 @@ function create(engineCtx) {
   // (held again: both cleared), `evicted` (the cap dropped it UNREAD:
   // `receiptEvictedAt` + `receiptEvictedHeld`; the card says "not delivered —
   // the queue was full", never "waiting", never "handed").
+  /** the id a proposal's receipt was handed to the ladder under, so where it may still wait: the drafter's then (`receiptTo`, row B-8e40, kept where it was not the one the draft was filed under) */
+  const toldAt = (q) => String(q.receiptTo || q.draftedBy.id);
   async function noteReceiptStash(ev, cid, entries, extra = {}) {
     const ids = (entries || []).filter((e) => e && e.source === 'channel-receipt' && e.ref).map((e) => String(e.ref));
     if (!ids.length || engineCtx.stopped) return;
@@ -1611,7 +1662,7 @@ function create(engineCtx) {
     await store.outbox.update((ob) => {
       for (const id of ids) {
         const q = ob.proposals[id];
-        if (!q || !q.draftedBy || String(q.draftedBy.id) !== String(cid)) continue;
+        if (!q || !q.draftedBy || (toldAt(q) !== String(cid) && drafterIdOf(q) !== String(cid))) continue;   // …or the id it has now (row B-8e40): the ladder's word may come before that id is written here
         // r4023 (D)(ii): A DOOR's OWN RECORD TAKES A LOST MARK AWAY — an entry that left by a door (drained, evicted) or came back (stashed) was never lost
         if (ev === 'drained') { q.receiptDrainedAt = t; q.receiptDrainedHow = 'drained'; q.receiptEvictedAt = null; q.receiptEvictedHeld = null; q.receiptEvictedHow = null; q.receiptLostAt = null; q.receiptLostHow = null; changed.push(id); }
         else if (ev === 'stashed' && (q.receiptDrainedAt || q.receiptEvictedAt || q.receiptLostAt)) { q.receiptDrainedAt = null; q.receiptDrainedHow = null; q.receiptEvictedAt = null; q.receiptEvictedHeld = null; q.receiptEvictedHow = null; q.receiptLostAt = null; q.receiptLostHow = null; changed.push(id); }
@@ -1652,10 +1703,10 @@ function create(engineCtx) {
       const d = q.receiptDelivery;
       if (!d || !d.stashed || q.receiptDrainedAt || q.receiptEvictedAt || q.receiptLostAt || !q.draftedBy || q.draftedBy.kind !== 'agent' || !q.draftedBy.id) continue;   // an eviction was recorded when it happened: never "handed"
       let held = null;
-      try { held = deliver.stashPeek(q.draftedBy.id) || []; } catch { continue; }   // an unreadable stash decides nothing
+      try { held = deliver.stashPeek(toldAt(q)) || []; } catch { continue; }   // an unreadable stash decides nothing
       const still = held.some((e) => e && (String(e.ref || '') === String(q.id) || (!e.ref && e.source === 'channel-receipt' && String(e.text || '').includes(`proposal ${q.id}:`))));
       if (!still && d.notOnDisk) { lostIds.push(q.id); continue; }   // r3988 (C) ONE END: the list READS (the peek answered) and the receipt taken in memory only is not in it — it was LOST (not on disk when VibeSpace stopped): said by name, never «handed», never «waiting» for good
-      if (still) { if (d.notOnDisk && typeof deliver.stashOnDisk === 'function' && deliver.stashOnDisk(q.draftedBy.id, q.id)) onDisk.push(q.id); continue; }   // r3988 (A) ONE CLEARER: the mark leaves only on the stash's own word that the entry is IN THE FILE (a write that landed holding it) — a lift whose write failed clears nothing   // r3663 (the round's should): a receipt the stash still holds WAITS, whatever a torn instant says (a torn copy beside the list never ends what the list still holds); r3919: the peek ANSWERED (the list reads) and holds it — on disk now: its mark leaves
+      if (still) { if (d.notOnDisk && typeof deliver.stashOnDisk === 'function' && deliver.stashOnDisk(toldAt(q), q.id)) onDisk.push(q.id); continue; }   // r3988 (A) ONE CLEARER: the mark leaves only on the stash's own word that the entry is IN THE FILE (a write that landed holding it) — a lift whose write failed clears nothing   // r3663 (the round's should): a receipt the stash still holds WAITS, whatever a torn instant says (a torn copy beside the list never ends what the list still holds); r3919: the peek ANSWERED (the list reads) and holds it — on disk now: its mark leaves
       if (tornAt != null && !(Number(d.at) > tornAt)) { if (d.at != null && Number.isFinite(Number(d.at))) tornIds.push(q.id); continue; }   // stashed before torn bytes and gone: «torn», never «handed»; a legacy row with no instant: unknown, as before (never «torn», never «handed»)   // stashed before the torn bytes: never «handed» — round wozyl97qk (g): it ENDS «torn» (its entry was in the damaged list, kept aside)
       gone.push(q.id);
     }
@@ -2448,9 +2499,10 @@ function create(engineCtx) {
       if (!q || !q.replaces || !q.draftedBy || q.draftedBy.kind !== 'agent' || !q.draftedBy.id) continue;
       const old = ob.proposals[q.replaces];
       if (!old || old.state === 'withdrawn') continue;
+      // row B-8e40: `replaces` stands on a draft only where its drafter was shown to be the old one's, so nothing is asked of the list, which is never read yet at a start
       const by = { kind: 'agent', id: q.draftedBy.id, name: q.draftedBy.name || null };
-      if (!P.withdrawVerdict(old, by).ok) continue;
-      runs.push(onProposal(old.id, () => withdrawNow(old.id, by, `replaced by ${q.id}`, { replacedBy: q.id })).then((w) => {
+      if (!P.withdrawVerdict(heldBy(old, by), by).ok) continue;
+      runs.push(onProposal(old.id, () => withdrawNow(old.id, by, `replaced by ${q.id}`, { replacedBy: q.id, shown: true })).then((w) => {
         if (w && w.ok) { log.warn(`[channels] outbox ${old.id}: a replace by ${q.id} was cut in half by the previous process — finished at boot (withdrawn)`); return 1; }
         return 0;
       }, (err) => { log.warn(`[channels] outbox ${old.id}: the boot replace sweep could not finish it: ${(err && err.message) || err}`); return 0; }));
@@ -2507,11 +2559,11 @@ function create(engineCtx) {
     const p = store.outbox.snapshot().proposals[id];
     if (!p || !p.receipt || !p.draftedBy || p.draftedBy.kind !== 'agent' || !p.draftedBy.id) return;
     if (!p.receiptDelivery || p.receiptDelivery.road !== 'inline' || p.receiptDelivery.collected) return;   // collected inline, or already a message
-    const cid = p.draftedBy.id;
+    const cid = drafterIdOf(p);
     const cf = p.convId ? convFor(p.adapterId, p.convId) : { en: null, rec: null };
     const rec = cf.rec || adapterRecords().adapters.find((r) => r.id === p.adapterId) || null;
     const key = p.convId ? `${p.adapterId}/${p.convId}` : null;
-    log.log(`[channels] receipt ${id} → ${cid}: the drafting CLI did not read it inline — delivering as a message`);
+    log.log(`[channels] receipt ${id} → ${cid || 'its drafter'}: the drafting CLI did not read it inline — delivering as a message`);
     return billedWake({ conv: key || `proposal:${id}`, scopeOf: null }, () => receiptNow(id, p, p.receipt, cid, rec, key));
   }
   /** THE RECEIPT BLOCK an agent reads — the SAME words the message road carries (so inline and message agree). */
@@ -2527,8 +2579,10 @@ function create(engineCtx) {
    *  not already gone as a message is marked `receipt.road:'inline'` — the message road never fires for it. */
   async function collectReceipt(ctx, id) {
     const p = store.outbox.snapshot().proposals[id];
-    if (!p || !p.draftedBy || p.draftedBy.kind !== 'agent' || !p.draftedBy.id) return ACL.notFound();
-    if (!ctx || ctx.kind !== 'agent' || String(ctx.id) !== String(p.draftedBy.id)) return ACL.notFound();   // only the drafter — uniform not-found
+    // only the drafter, as it is called now (row B-8e40) — uniform not-found. Not known just now: `pending`, and why, to whoever asks and for any id: the command that waits asks again, and past its window the receipt comes as a message
+    const whose = whoseDraft(ctx, p);
+    if (whose === 'unread') return { ok: true, pending: true, note: SB.DONE_UNREAD };
+    if (whose !== 'own') return notShownOwn(whose) || ACL.notFound();
     if (!p.receipt && p.state === 'unknown') return { ok: true, pending: false, unknown: true, state: p.state, receiptText: String(p.reason || 'outcome unknown — check the conversation on the platform').slice(0, 600), proposal: agentProposalView(ctx, p) };   // E2: the collect door says it too
     // row B-96a4: not «no longer has access» while that is being read: `pending`, and why; past the window it waits for the agent's next turn (collectExpire). One whose words went out with the command's own answer is taken all the same, or it would be told twice
     const had = receiptHanded.has(String(id));
@@ -2551,7 +2605,7 @@ function create(engineCtx) {
     if (!rc) return null;
     await store.outbox.update((ob) => { if (ob.proposals[id]) ob.proposals[id].receipt = rc; });
     if (!p.draftedBy || p.draftedBy.kind !== 'agent' || !p.draftedBy.id) return rc;
-    const cid = p.draftedBy.id;
+    const cid = drafterIdOf(p);   // row B-8e40: null where it is not known: receiptNow asks again, and keeps the receipt here
     const cf = p.convId ? convFor(p.adapterId, p.convId) : { en: null, rec: null };
     const rec = cf.rec || adapterRecords().adapters.find((r) => r.id === p.adapterId) || null;
     // the conversation's chain (a composed message has none yet: its own)
@@ -2565,14 +2619,45 @@ function create(engineCtx) {
       await store.outbox.update((ob) => { const q = ob.proposals[id]; if (q) q.receiptDelivery = { at: t, road: 'inline', collecting: true, collected: false, choice: q.receiptChoice || 'next-turn' }; });
       notifyOutbox([id]);
       armCollect(id);
-      log.log(`[channels] receipt ${id} → ${cid}: held for the drafting CLI to read inline (${Math.round(collectWindow() / 1000)}s window)`);
+      log.log(`[channels] receipt ${id} → ${cid || 'its drafter'}: held for the drafting CLI to read inline (${Math.round(collectWindow() / 1000)}s window)`);
       return rc;
     }
     return billedWake({ conv: key || `proposal:${id}`, scopeOf: null }, () => receiptNow(id, p, rc, cid, rec, key, { pressed }));
   }
+  /** row B-8e40: WHOSE THE DRAFT IS NOW IS NOT KNOWN, so its receipt is told to nobody: the id it was filed under may be another conversation's by now. It stays where it is written, on the proposal in the Outbox's
+   *  own store, as long as the proposal does, and the card says so (channel-policy receiptFateOf `kept`). `unread`: the list cannot be asked just now: handed over by this same road once it can (draftersKnown),
+   *  after a restart too. `not-shown`: the list reads and does not show it: nothing is sent on a guess, and the person, who sees the card, can tell the agent */
+  async function receiptKept(id, rc, who) {
+    const kept = who.unread ? 'unread' : 'not-shown';
+    await store.outbox.update((ob) => { const q = ob.proposals[id]; if (q) q.receiptDelivery = { at: now(), ok: false, lane: 'none', stashed: false, refused: null, woke: false, why: null, choice: q.receiptChoice || 'next-turn', verdict: null, kept }; });
+    notifyOutbox([id]);
+    log.log(`[channels] receipt ${id}: kept on its card — which conversation filed it ${who.unread ? 'is not known yet (the Task Group list is being read)' : 'is not shown by the ids VibeSpace keeps'}`);
+    return rc;
+  }
+  /** row B-8e40: the list of the ids that changed may answer otherwise by now (at a start once it is known, then at each change of the Task Group store: a change of an id, the lift of a hold). What waited for it goes
+   *  on, ONE run at a time: the receipts kept while it was unread, by their one road (`receipt`); and an open page hears which drafts are another conversation's now, and of the end of a time in which nobody
+   *  could say it (a page told meanwhile was told none) */
+  let namesRun = false, namesAgain = false, namesSaid = '';
+  function draftersKnown() {
+    if (engineCtx.stopped) return;
+    if (namesRun) { namesAgain = true; return; }
+    const all = proposalsFor().filter(agentDrafted), by = draftersNow(all);
+    if (all.some((p) => by.get(p).unread)) return;
+    const moved = all.filter((p) => by.get(p).id && by.get(p).id !== String(p.draftedBy.id)), said = moved.map((p) => `${p.id} ${by.get(p).id}`).join();
+    if (said !== namesSaid || (namesOwed && moved.length)) notifyOutbox(moved.map((p) => p.id));
+    namesSaid = said; namesOwed = false;
+    const kept = all.filter((p) => p.receiptDelivery && p.receiptDelivery.kept === 'unread').map((p) => p.id);
+    if (!kept.length) return;
+    namesRun = true; namesAgain = false;
+    track((async () => {
+      for (const id of kept) { if (engineCtx.stopped) return; const d = (store.outbox.snapshot().proposals[id] || {}).receiptDelivery; if (d && d.kept === 'unread') { await receipt(id); notifyOutbox([id]); } }   // (its command may have read it meanwhile) …and an open page hears that it went out
+    })().catch((err) => log.warn(`[channels] what waited to know whose a draft is could not go on (${(err && err.code) || 'an error'}) — asked again at the next change of the Task Group list`)).finally(() => { namesRun = false; if (namesAgain) draftersKnown(); }));
+  }
   /** The receipt's delivery, inside its serial section: the verdict, the ONE
    *  wake row reserved on the proposal before the ladder, the outcome after. */
   async function receiptNow(id, p, rc, cid, rec, key, { pressed = null } = {}) {
+    const who = drafterNow(p); if (!who.id) return receiptKept(id, rc, who);   // row B-8e40: asked in the conversation's own section, as late as may be; it may have waited there
+    cid = who.id;
     const en = key ? store.index.peek(key) : null;
     const tR = now();
     let live = null;
@@ -2592,6 +2677,8 @@ function create(engineCtx) {
       try { await store.outbox.update((ob) => { const q = ob.proposals[id]; if (q && !q.receiptWake) { q.receiptWake = { at: tR, reserved: true, bootId: BOOT_ID, pid: process.pid }; took = true; } }); got = took; } catch (err) { log.warn(`[channels] receipt ${id}: the proposal could not take its wake row (${took ? 'the write failed after the row was taken in memory' : 'the store refused'}) — delivered without a wake: ${(err && err.message) || err}`); }
       if (!got) { wake = false; verdict = { deliver: 'next-turn', why: took ? 'row-unwritten' : 'already-woken' }; }
     }
+    const follow = () => { const again = drafterIdOf(p); if (!again || again === cid) return; cid = again; if (agentsWanted) { try { live = (liveSessions() || []).some((x) => x && x.cid === cid); } catch { live = null; } } };   // row B-8e40: its id changed in a wait of this section
+    follow();
     if (!waits && receiptWaits(cur)) { waits = true; wake = false; verdict = { deliver: 'next-turn', why: 'still-reading' }; }   // row B-96a4: asked again after the write, however that went: the read began meanwhile. Nobody is woken, and the row is given back below
     // verify r2 (IDENTITY): a drafter whose access to the conversation was removed hears the FATE only
     const withheld = !drafterSees(cur);
@@ -2614,6 +2701,7 @@ function create(engineCtx) {
         // lane channel-direct-send-sync: WHY the hub held it (for the drain's heading, not "unreachable") — a turn
         // was running (`no free lane`) ⇒ busy; the conversation was idle and a delivery would open a billed turn ⇒ paced
         const stashWhy = (r && r.refused === 'no-wake') ? (/no free lane|running one|after the running/.test(String(r.reason || '')) ? 'busy' : 'paced') : null;
+        follow();   // …or in the ladder's: the words wait where its conversation reads them
         // verify r4: a stash whose disk write failed THROWS (the entry is not stored) — the card says that, never "waiting"
         try { const st0 = deliver.stashFor(cid, { source: 'channel-receipt', kind: 'notification', fromName, text, ref: id, ...(stashWhy ? { held: { kind: 'notice', why: stashWhy } } : {}), about: receiptAbout(cur, cid, live) }); stashed = true; notOnDisk = !!(st0 && st0.stored === false); } catch (err) { stashErr = String((err && err.message) || err).slice(0, 200); log.warn(`[channels] receipt ${id} stash failed — the receipt stays on the proposal, not stored for the next turn: ${stashErr}`); }
       }
@@ -2639,7 +2727,7 @@ function create(engineCtx) {
     await store.outbox.update((ob) => {
       const q = ob.proposals[id];
       if (!q) return;
-      q.receiptDelivery = delivery;
+      q.receiptDelivery = delivery; if (cid === String(p.draftedBy.id)) delete q.receiptTo; else q.receiptTo = cid;
       if (wake && q.receiptWake) q.receiptWake = { ...q.receiptWake, reserved: false, ok: delivery.ok, lane: delivery.lane, refused: delivery.refused, why: delivery.why };
       else if (waits && q.receiptWake && q.receiptWake.reserved && q.receiptWake.at === tR) delete q.receiptWake;   // taken above and not used: the proposal keeps its one wake
     });
@@ -2735,6 +2823,7 @@ function create(engineCtx) {
     noteReceiptStash, noteReceiptWakeFell, reconcileReceiptFates, reconcile, sweepSending, sweepReplaces, receipt, expireSweep, pointerSync, learnSentFiles,
     filesOfferFor,   // lane owner-composer-attach: the owner's composer judges its chips by the same offer the send reads
     releaseHeld, stopHeld,   // lane lark-send-hold: the held sends of an account go out at its reset; stop drops the timers
+    ownDrafts, whoseDraft, notShownOwn, draftsNoteOf, draftersKnown,   // row B-8e40: whose a draft is now (channels-access asks them at call time; the engine's start and each change of the list the last)
     collectReceipt, stopCollect,   // lane channel-direct-send-sync: the drafting CLI reads a direct send's receipt inline; stop drops the collect timers
   };
 }

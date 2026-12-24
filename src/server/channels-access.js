@@ -60,6 +60,7 @@ function create(engineCtx) {
   const ACCESS_PRESSES = (agent) => ({ key: i18nKey(ACCESS_PRESSES_KEY), params: { agent: String(agent || '') } });
   const ACCESS_PRESSES_EN = (agent) => ACCESS_PRESSES_KEY.replace('{agent}', String(agent || ''));
   const proposalsFor = (...a) => engineCtx.proposalsFor(...a);
+  const ownDrafts = (...a) => engineCtx.ownDrafts(...a);   // row B-8e40: whose a draft is NOW (channels-outbound), never the id it was filed under
   const agentProposalView = (...a) => engineCtx.agentProposalView(...a);
   /** Decision 9: external = review, internal = direct. The conversation's
    *  own policy (P3, `PUT …/policy`) wins; without one the adapter MODULE's
@@ -2495,7 +2496,7 @@ function create(engineCtx) {
         watched: wat.length ? { notify: wat[0].watcher.notify, mode: wat[0].watcher.mode, via: wat[0].source, as: wat[0].watcher.principal.kind, delivery: F.deliveryModeOf(wat[0].watcher), setBy: F.watchOriginOf(wat[0].watcher) } : null,
         // the pre-R4 names (a CLI older than this server reads them)
         assigned: acc.length > 0, assignedVia: acc.length ? acc[0].source : null, authority,
-        awaiting: proposalsFor(en.key).filter((p) => p.state === 'awaiting-approval' && p.draftedBy && p.draftedBy.id === ctx.id).length,
+        awaiting: (() => { const w = proposalsFor(en.key).filter((p) => p.state === 'awaiting-approval'); const own = w.length ? ownDrafts(ctx, w) : null; return !own ? 0 : own.unread ? null : own.own.length; })(),   // row B-8e40: null = not known just now
         ...mark,
       };
     }
@@ -3091,19 +3092,19 @@ function create(engineCtx) {
     const pf = policyFor(rec, en);
     return { ok: true, conversation: { key: agentId(en.key), adapterId: en.adapterId, adapter: rec.label || rec.id, title: agentTitle(en, en.id), policy: { mode: pf.mode, source: pf.source, ...(pf.source === 'audience' ? { audienceWhy: pf.audienceWhy } : {}) } } };
   }
-  /** The caller's OWN proposals (drafted under its conversation id), newest first — what `status` and `proposals` read. */
-  const ownProposals = (ctx) => proposalsFor().filter((p) => p.draftedBy && p.draftedBy.kind === 'agent' && ctx && p.draftedBy.id === ctx.id);
+  /** The caller's OWN proposals (its conversation's, by what it is called now: row B-8e40), newest first — what `status` and `proposals` read. `note` = what that leaves out, in one line, else none */
+  const ownProposals = (ctx) => { const w = ownDrafts(ctx, proposalsFor()), note = engineCtx.draftsNoteOf(w); return { mine: w.own, note: note ? { note } : {} }; };
   /** Own proposals only — somebody else's id is the same uniform not-found. */
   function statusFor(ctx, proposalId = null) {
-    const mine = ownProposals(ctx);
+    const { mine, note } = ownProposals(ctx);
     if (proposalId) {
       const p = mine.find((x) => x.id === proposalId);
       const cv = p ? null : convStatusFor(ctx, proposalId);
       if (cv) return cv;
-      if (!p) return { ok: false, code: 'not-found', error: 'no such proposal (not found, or not yours)' };
+      if (!p) return engineCtx.notShownOwn(engineCtx.whoseDraft(ctx, proposalsFor().find((x) => x.id === proposalId) || null)) || { ok: false, code: 'not-found', error: 'no such proposal (not found, or not yours)' };
       return { ok: true, proposal: agentProposalView(ctx, p) };
     }
-    return { ok: true, proposals: mine.slice(0, 50).map((p) => agentProposalView(ctx, p)) };
+    return { ok: true, proposals: mine.slice(0, 50).map((p) => agentProposalView(ctx, p)), ...note };
   }
   /**
    * lane channels-proposals-recall (agent feedback fb-a91218a6bf: a reply's output cut short lost its proposal id, and
@@ -3126,7 +3127,7 @@ function create(engineCtx) {
     return `${v.compose ? `to ${(v.compose.to || []).join(', ')} — ${v.compose.subject || ''}: ` : ''}${first || (n ? '(only its files)' : '')}${n ? ` (+${n} file${n === 1 ? '' : 's'})` : ''}`;
   }
   function proposalsListFor(ctx, { all = false } = {}) {
-    const mine = ownProposals(ctx);
+    const { mine, note } = ownProposals(ctx);
     const pending = mine.filter((p) => PROPOSALS_PENDING.includes(p.state));
     const rows = all ? mine : pending;
     const out = rows.slice(0, PROPOSALS_LIST_MAX).map((p) => {
@@ -3139,7 +3140,7 @@ function create(engineCtx) {
         ...(v.accessRemoved ? { accessRemoved: true } : {}), ...(v.accessUnread ? { accessUnread: true, note: v.note } : {}), ...(v.replaces ? { replaces: v.replaces } : {}), ...(v.replacedBy ? { replacedBy: v.replacedBy } : {}),
       };
     });
-    return { ok: true, all: !!all, proposals: out, more: Math.max(0, rows.length - out.length), awaiting: pending.length, total: mine.length, max: PROPOSALS_LIST_MAX };
+    return { ok: true, all: !!all, proposals: out, more: Math.max(0, rows.length - out.length), awaiting: pending.length, total: mine.length, max: PROPOSALS_LIST_MAX, ...note };
   }
 
   // ── the verbs ─────────────────────────────────────────────────────────────

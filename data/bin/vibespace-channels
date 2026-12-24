@@ -798,7 +798,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     console.log('  ' + TX.sentLine(r, text));   // lane cli-one-text-arg: the route's count — a cut is visible here
     plainLine(p);   // r6017: Markdown marks on a channel that carries text plain
     // lane bl-msg B-9b9c: another reply to the SAME message is open or sent — said by id (yours or another conversation's); the user's cards are linked
-    for (const a of Array.isArray(p.also) ? p.also : []) console.log(`  another reply to this message is ${a.state === 'sent' ? 'already sent' : a.state === 'sending' ? 'being sent' : a.state === 'unknown' ? 'sent with its outcome not known' : 'waiting for approval'}: proposal ${a.id} (${a.mine ? 'yours' : a.byUser ? 'drafted by the user' : 'from another conversation'}) — the user sees both cards linked${a.mine && (a.state === 'proposed' || a.state === 'awaiting-approval') ? `; take one back: vibespace-channels withdraw ${a.id}` : ''}`);
+    for (const a of Array.isArray(p.also) ? p.also : []) console.log(`  another reply to this message is ${a.state === 'sent' ? 'already sent' : a.state === 'sending' ? 'being sent' : a.state === 'unknown' ? 'sent with its outcome not known' : 'waiting for approval'}: proposal ${a.id} (${a.mine ? 'yours' : a.byUser ? 'drafted by the user' : a.mine === null ? 'whose is not known just now' : 'from another conversation'}) — the user sees both cards linked${a.mine && (a.state === 'proposed' || a.state === 'awaiting-approval') ? `; take one back: vibespace-channels withdraw ${a.id}` : ''}`);
     const attLine = attachmentLine(p);
     if (attLine) console.log(attLine);
     printRecipients(p);
@@ -864,6 +864,8 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     const all = args.includes('--all');
     const r = await call('GET', '/api/agent/channels/proposals' + (all ? '?all=1' : ''));
     const rows = r.proposals || [];
+    if (r.note) console.log(`(${r.note})`);   // row B-8e40: what the list leaves out, and why
+    if (!rows.length && r.note) return;
     if (!rows.length) { console.log(all ? 'you have no proposals.' : `nothing of yours awaits the user${r.total ? ` (${r.total} decided — vibespace-channels proposals --all)` : ''}.`); return; }
     for (const p of rows) {
       const st = p.state === 'awaiting-approval' || p.state === 'proposed' ? 'AWAITING' : String(p.state || '').toUpperCase();
@@ -924,7 +926,8 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
       if (acc.some((a) => a.grain === 'account')) console.log('  (an account you have whole: `compose <account> --to … --subject … "text"` proposes a NEW message)');
     }
     const list = r.proposals || [];
-    if (!list.length) { console.log('you have no proposals.'); return; }
+    if (r.note) console.log(`(${r.note})`);   // row B-8e40
+    if (!list.length) { if (!r.note) console.log('you have no proposals.'); return; }
     console.log('proposals:');
     for (const p of list) printProposal(p);
     return;
@@ -1147,7 +1150,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
         // lane inline-receipts-compose-api: each poll is the COLLECT door — the user's decision is read here, with the card's
         // words (`receiptText`), and no second "[Channels · API]" receipt message waits in your queue for the next turn
         r = await apiReq('GET', `/api/agent/channels/api/proposals/${encodeURIComponent(pid)}?collect=1` + (flag('--out') ? '&saves=1' : ''));
-        if (r.error || !['pending', 'running'].includes(r.proposal.status) || Date.now() > until) break;
+        if ((r.error && r.code !== 'owner_unread') || (!r.error && !['pending', 'running'].includes(r.proposal.status)) || Date.now() > until) break;   // row B-8e40: whose it is cannot be told just now: asked again, as a call that waits
         await new Promise((ok) => setTimeout(ok, 2000));
       }
       // r14146: a COMMAND card still running when the wait ends says so with the wait verb — never an http answer's printing

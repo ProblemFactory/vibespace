@@ -75,6 +75,7 @@ function mkEngine(opts = {}) {
     dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, registry: opts.registry, broadcast: (m) => events.push(m),
     userTodos, deliver, now, serverSetting: (k) => (opts.settings || {})[k], log: opts.log || { log() {}, warn() {}, error() {} }, channelsHeldRetry: { firstMs: 5, maxMs: 10 }, collectWindowMs: opts.collectWindowMs ?? null,   // B-eca3: the collect window is an engine option (a constant in the product)
     liveSessions: () => opts.live || [{ cid: 'agent-1', name: 'Worker', groups: ['g1'] }],
+    ...(opts.namesNow ? { namesNow: opts.namesNow, whenNames: opts.whenNames || null } : {}),   // row B-8e40: what the conversations are called now, and who is told when that may have changed
   });
   return { eng: e, events, delivered, stash, userTodos, deliver, advance: (ms) => { offset += ms; }, dataDir };
 }

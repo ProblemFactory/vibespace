@@ -1596,7 +1596,7 @@ function receiptFeedback(rc) {
  * handed it over at `at`, or the stash drained into the agent's next message
  * at `at`), `waiting` (stored for its next message), `gone` (its session was
  * not live when the receipt was made — kept for when it comes back),
- * `undelivered` (neither handed nor stored — the ladder's reason), `recorded`
+ * `undelivered` (neither handed nor stored — the ladder's reason), `kept` (row B-8e40: told to nobody, whose the draft is now is not known, or not shown), `recorded`
  * (a receipt from before delivery was tracked), `evicted` (verify r2: the
  * ladder's cap dropped the stored receipt UNREAD — never "waiting", never
  * "handed"; the receipt itself stays on the proposal). `null` = no fate to
@@ -1633,6 +1633,7 @@ function receiptFateOf(p) {
   // r3988 (C) ONE END: taken while the list of waiting messages was unread, and not in it once it read — LOST (not on disk when VibeSpace stopped).
   // r4023 (D)(ii) THE DOOR's WORD WINS: read only after every door's own record (torn, evicted, drained) — an entry that left by a door is never lost
   if (q.receiptLostAt) return { kind: 'lost', who, at: Number(q.receiptLostAt) || null, woke: false };
+  if (del.kept) return { kind: 'kept', who, at: Number(del.at) || null, woke: false, why: del.kept === 'unread' ? 'unread' : 'not-shown' };   // row B-8e40: told to nobody, for whose the draft is now is not known (`unread`: it goes out once that is), or not shown for good
   if (del.ok) return { kind: 'handed', who, at: Number(del.at) || null, woke: !!del.woke && !del.queued, lane: del.lane || null, ...(del.queued ? { queued: true } : {}) };   // queued: in the agent's queue behind its running turn (lane queued-is-not-woke)
   // a wake the decider asked for and the ladder refused (the spend ceiling) is SAID beside the wait
   // …and a wake-now the ENGINE downgraded before the ladder (verify r4: the proposal's wake row could not be
@@ -1674,6 +1675,7 @@ function fateLine(f, { t = defaultT, stamp = (ms) => new Date(Number(ms)).toISOS
     case 'evicted': return t('Not delivered — {agent}\'s queue was full; the receipt is kept here', { agent });
     case 'torn': return t('Not delivered — the list of messages waiting for {agent} was damaged; the receipt is kept here', { agent });
     case 'lost': return t('Not delivered — it was not on disk when VibeSpace stopped (the list of messages waiting could not be read), so {agent} did not get it; the receipt is kept here — tell {agent} in its chat', { agent });   // r3988 (C)
+    case 'kept': return f.why === 'unread' ? t('Kept here for now — which conversation {agent} is now is not known yet; it goes out once VibeSpace has read its Task Group list', { agent }) : t('Kept here — {agent}\'s conversation may go by another id now, and nothing shows which; tell {agent} in its chat', { agent });   // row B-8e40
     case 'undelivered': return t('Receipt not delivered: {why}', { why: (f.refused && refusalText(f.refused)) || f.why || '' });
     case 'inline': return f.collected ? t('{agent} read the receipt with its own command', { agent }) : t('Being read by {agent} inline', { agent });
     case 'recorded': return t('Receipt recorded');
@@ -1684,6 +1686,7 @@ function fateLine(f, { t = defaultT, stamp = (ms) => new Date(Number(ms)).toISOS
 /** THE TOAST AFTER A DECISION THE PACE HELD (lane paced-wake-retry, D5): «sent in N s» only when the answer carries the park
  *  as a FACT (`receiptDelivery.paced`); a refusal nothing parked keeps the old truth, with its why. '' = nothing to say. */
 function receiptPacedText(p, { t = defaultT } = {}) {
+  if (p && p.receiptDelivery && p.receiptDelivery.kept) return receiptFateText(receiptFateOf(p), { t });   // row B-8e40: nobody was told, so nobody was woken: the card's own words
   if (!p || !p.receiptChoicePaced) return '';
   // a drafter no lane reaches (acceptance r6, P22): its own reason, no promise of a wake
   const blocked = (p.receiptDelivery && p.receiptDelivery.blocked) || p.receiptChoiceBlocked || (p.receiptDelivery && p.receiptDelivery.gone ? 'not-running' : null);   // a drafter that left between the decision and the receipt (r8's nit): the card says it is gone, the toast names the cause, never the rule

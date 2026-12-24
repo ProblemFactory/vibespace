@@ -808,7 +808,7 @@ async function replaceLegs(ENGmod, name) {
   ok(rl.guards.siblingCode === 'not-yours' && rl.guards.sentCode === 'not-withdrawable' && rl.guards.made === 0, 'replacing somebody else\'s (not-yours) or a sent one (not-withdrawable) is refused BEFORE anything is made', JSON.stringify(rl.guards));
   ok(rl.hold.replaceOk && rl.hold.approveCode === 'bad-state' && rl.hold.approveState === 'withdrawn' && rl.hold.oldState === 'withdrawn', 'THE HOLD: the owner\'s Approve fired mid-replace waits for it and finds the old one withdrawn — it is never sent', JSON.stringify(rl.hold));
   const esrc = engineSource(REPO);
-  const MK = '      const r = await make();';
+  const MK = '      const r = await make({ cameAt });';
   const EXP = '    propose, approve: (id, o) => onProposal(id, () => approve(id, o)), reject: (id, o) => onProposal(id, () => reject(id, o)), outboxView, expireSweep, pointerSync, receipt,';
   ok(esrc.split(MK).length === 2 && esrc.split(EXP).length === 2, 'the make line and the held-decision export are present once (the controls patch exactly them)');
   const { mutantCopies } = await import('./mutant-copy.mjs');

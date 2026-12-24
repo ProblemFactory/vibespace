@@ -579,6 +579,9 @@ function create(deps = {}) {
     // bound with a few records.
     heldBound = null,
     groupsNow = null,   // row B-96a4: the same reader's whole answer (own ids taken earlier → { ids, inherited } as the store decides them NOW: tasks.grantGroupsOf)
+    // row B-8e40: what the conversations are called now that filed a draft (src/server/groups-hold.js namesNow: `[{ id, at, kept }]` → each, or null: not known just now), and `whenNames(fn)`: fn when that
+    // answer may have become another one. None: each by the id it filed under
+    namesNow = null, whenNames = null,
     lineageOf = null,   // B-4852: the Task Group store's ONE lineage reader (ids → ancestors) — an ENDED conversation's recorded own groups are re-read with it
     // B-1ca5 follow-up: `({adapterId, convId}) => void`, told when a chain starts waiting for a start in flight — a suite's
     // signal that the second chain reached its read (never a fixed sleep); null in production
@@ -14049,6 +14052,7 @@ function create(deps = {}) {
   let coldDoorsLate = null;   // B-f37d C3: the promote doors, made last (they read access's reach and auth's records)
   const engineCtx = {
     ownNow,   // row B-96a4: a recorded list of own Task Groups, as the store decides it now
+    namesNow,   // row B-8e40: what a draft's conversation is called now (channels-outbound draftersNow, the one reader)
     readsHere,   // row B-96a4: which of the groups being read some row gives to, and which one leaves out (GM.readEnds)
     agentTitle, agentId, agentEnvelope, KEY_FILE, CUSTOM_KEY, PENDING_FLOW_TTL_MS, DUPLICATE_FIELDS, INBOX_KEY, i18nKey, INBOX_SOURCE, RESOLVED_BY,
     RECONCILE_SECONDS, ESTIMATE_CAP, registry, liveSessions, log, now, userTodos, serverSetting, broadcast, deliver, integrations, mountClients,
@@ -14089,6 +14093,7 @@ function create(deps = {}) {
     savedMessage, savedUnread, honestyLineFor, proposalsFor, stashAbout, stashGate, outboxView, sendStartsTurn, outboxAttachment, filesSweep, propose, proposeReaction, proposeRecall, compose, composeEach,
     approve, reject, onProposal, withdrawProposal, resendRest, replaceProposal, noteReceiptStash, noteReceiptWakeFell, reconcileReceiptFates, reconcile, sweepSending, sweepReplaces,
     receipt, expireSweep, pointerSync, learnSentFiles, filesOfferFor, releaseHeld, stopHeld, collectReceipt, stopCollect,
+    draftersKnown,
   } = Object.assign(engineCtx, ChannelsOutbound.create(engineCtx));
   const {
     clientFor, resolverFor, credentialFactsFor, credentialFacts, offeredCredentials, defaultCredentialKey, credentialLabelFor, connectableFor,
@@ -14104,6 +14109,7 @@ function create(deps = {}) {
 
   const EXPIRY_SWEEP_MS = 60e3;
   let lastExpirySweep = 0;
+  let offNames = null;   // row B-8e40: the listener of the list of changed ids
   let offStash = deliver && typeof deliver.onStash === 'function'
     ? deliver.onStash((ev, cid, entries, extra) => { noteReceiptStash(ev, cid, entries, extra).catch((err) => log.warn(`[channels] receipt fate update failed: ${(err && err.message) || err}`)); try { noteHandedStash(ev, cid, entries); } catch (err) { log.warn(`[channels] a watch's words were taken, their read was not marked: ${(err && (err.code || err.name)) || 'error'}`); } })
     : null;
@@ -14566,6 +14572,9 @@ function create(deps = {}) {
     // "not sent" — and never re-sent.
     sweepSending().catch((err) => log.warn(`[channels] boot outbox sweep failed: ${(err && err.message) || err}`));
     sweepReplaces().catch((err) => log.warn(`[channels] boot replace sweep failed: ${(err && err.message) || err}`));   // verify r2: a replace the previous process died inside
+    // row B-8e40: what waits to know whose a draft is now (a receipt the last process kept) goes on once the list of the changed ids is known, and at each change of it
+    const askNames = () => { try { draftersKnown(); } catch (err) { log.warn(`[channels] whose the drafts are could not be asked (${(err && err.code) || 'an error'}) — asked again at the next change of the Task Group list`); } };
+    askNames(); if (!offNames && typeof whenNames === 'function') offNames = whenNames(askNames);
     walkResume();   // B-5ab4 step 3A: the earlier-messages walks a PERSON turned on continue (only theirs)
     if (autoReal || oldMailDriver === true) oldMailOpen().catch((err) => log.warn(`[channels] the older mails' run could not open its driver (${(err && err.code) || (err && err.message) || err})`));   // U3c unit B: the ONE driver, dark unless the switch is on
     coldWalkResume();   // B-5ab4 unit 3, C2: the cold store starts only for a person's act; only a walk a person turned on goes on
@@ -14577,6 +14586,7 @@ function create(deps = {}) {
     for (const c of censusTimed.values()) if (c.timer) { try { c.timer.cancel(); } catch { } c.timer = null; }   // B-f32b r2
     if (offIntegrations) { try { offIntegrations(); } catch {} offIntegrations = null; }
     if (offStash) { try { offStash(); } catch {} offStash = null; }   // 2026-09-27: the receipt-fate listener
+    if (offNames) { try { offNames(); } catch {} offNames = null; }   // row B-8e40
     if (offRetryFell) { try { offRetryFell(); } catch {} offRetryFell = null; }   // lane paced-wake-retry: the fallen wake's listener
     if (offStashGate) { try { offStashGate(); } catch {} offStashGate = null; }   // verify r3: the stash gate
     if (offSwapReopen) { try { offSwapReopen(); } catch {} }   // B-166e: the client-swap item's reopen listener

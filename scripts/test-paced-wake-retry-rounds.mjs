@@ -284,7 +284,7 @@ await leg(126, async () => { // THE GATE CENSUS
   const door = between(cdSrc12, 'function parkOwedWake(', 'const now = clock.now();');
   ok(/const blocked = wakeBlock\(cid\);/.test(door) && /return \{ parked: false, blocked \}/.test(door), 'THE CENSUS (gate): the gate is INSIDE the door, before anything is stored, so every caller goes through it', door.slice(-200));
   ok(!/blockedBy\(member\)\) return null/.test(geSrc12), 'THE CENSUS (gate): no road keeps a gate of its own beside it');
-  ok(/deliver\.wakeBlock\(p0\.draftedBy\.id\)/.test(between(obSrc12, 'function receiptPaceFor(', 'function stampReceiptChoice(')), 'THE CENSUS (gate): the door that must promise before it parks asks the same function');
+  ok(/const cid = drafterIdOf\(p0\);[\s\S]*deliver\.wakeBlock\(cid\)/.test(between(obSrc12, 'function receiptPaceFor(', 'function stampReceiptChoice(')), 'THE CENSUS (gate): the door that must promise before it parks asks the same function');
   // every road, in every state a wake cannot fire
   for (const state of Object.keys(STATES)) {
     let up = true;

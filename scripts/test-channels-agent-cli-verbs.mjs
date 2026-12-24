@@ -819,7 +819,7 @@ console.log('\n㉑ lane channels-proposals-recall: proposals [--all] · recall <
     ok(!!(p3 && p3.ok && p3.proposal && p3.proposal.state === 'awaiting-approval'), 'CONTROL ③: a copy that skips the verdict files a recall of someone else\'s message for the user to approve — the not-yours leg would be RED', JSON.stringify(p3 && { ok: p3.ok, code: p3.code }));
     e3.eng.stop(); } }
     // ④ a copy whose list does not filter by the drafter ⇒ another agent's proposal is listed (and could be "withdrawn")
-    { const Mc4 = patched("  const ownProposals = (ctx) => proposalsFor().filter((p) => p.draftedBy && p.draftedBy.kind === 'agent' && ctx && p.draftedBy.id === ctx.id);", '  const ownProposals = (ctx) => proposalsFor();', 'all-drafters'); if (Mc4) { const e4 = await mk(Mc4, 'c4');
+    { const Mc4 = patched('return { mine: w.own, note: note ? { note } : {} }; };', 'return { mine: proposalsFor(), note: {} }; };', 'all-drafters'); if (Mc4) { const e4 = await mk(Mc4, 'c4');
     await e4.eng.propose(OTHER, A, C, { text: 'another agent\'s draft' });
     wire(e4.eng);
     const l4 = await run(['proposals']);

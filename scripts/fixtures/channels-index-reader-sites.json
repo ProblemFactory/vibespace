@@ -925,6 +925,10 @@
    }
   },
   "src/server/channels-outbound.js": {
+   "follow": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "newestStored": {
     "n": 1,
     "kind": "paused-road"
@@ -942,7 +946,7 @@
     "kind": "paused-road"
    },
    "receiptNow": {
-    "n": 2,
+    "n": 1,
     "kind": "paused-road"
    },
    "sendNow": {

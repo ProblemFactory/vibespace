@@ -450,7 +450,7 @@ export const sessionKeysOf = (s) => conversationKeys({ claudeId: (s && s.claudeS
 export function drafterFilterOf(app, p) {
   const d = p && p.draftedBy;
   if (!d || d.kind !== 'agent' || d.id == null) return null;
-  const id = String(d.id);
+  const id = String(p.drafterNow || d.id);   // row B-8e40
   const s = ((app && app.sidebar && app.sidebar._allSessions) || []).find((x) => x && sessionKeysOf(x).includes(id));
   return { keys: s ? sessionKeysOf(s) : [id], name: (s && (s.webuiName || s.name)) || d.name || id.slice(0, 8) };
 }

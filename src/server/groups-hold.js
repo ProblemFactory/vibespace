@@ -57,4 +57,10 @@ function namesOver({ getTasks, begun = null }) {
     first(fn) { return after.then(() => { const tk = store(); if (tk) tk.whenWhole(() => fn()); }).catch((e) => console.warn(`[tasks] what the conversations are called now could not be asked at this start (${(e && e.code) || 'an error'})`)); },
   };
 }
-module.exports = { setHeld, held, setLearning, learning, fact, onStoreChange, noteChange, setOwnerNow, ownerNow, ownerUnread, namesOver };
+/** row B-8e40: …and THE HUB'S ONE such list, for an engine built elsewhere (channels-wiring: whose a draft in the Outbox is now). One setter, the wiring that makes it (mounts-plugins-wiring); a hub with none
+ *  says each by the id it is asked by. `whenNames(fn)`: fn when the answer may have become another one: once it is known at this start, and at each store change after (a change of an id, a hold's lift) */
+let namesOne = null;
+function setNames(n) { namesOne = n && typeof n.owners === 'function' ? n : null; }
+const namesNow = (list) => (namesOne ? namesOne.owners(list) : list.map(({ id, at }) => ({ id, at })));
+function whenNames(fn) { const off = onStoreChange(fn); if (namesOne && typeof namesOne.first === 'function') namesOne.first(fn); return off; }
+module.exports = { setHeld, held, setLearning, learning, fact, onStoreChange, noteChange, setOwnerNow, ownerNow, ownerUnread, namesOver, setNames, namesNow, whenNames };

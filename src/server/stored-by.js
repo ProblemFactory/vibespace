@@ -30,6 +30,34 @@ function whoseNow(namesNow, convs, asks) {
   });
 }
 
+/** A DRAFT IS ONE ACT, AND HAS ONE DOER (row B-8e40, 主开发 r16934). What an agent wrote for the Outbox is taken back, replaced or sent the rest of ONCE, and the word of what the person decided goes to one
+ *  conversation; so the rule above, by which both may use a thing, is not its rule. Its doer is the conversation that went on, the one its grants, its Task Groups and its background jobs moved to. That
+ *  conversation's earlier id, opened again, is not: the list is asked for the asker's own id as well. `asks` = [{ id, at }] → for each, in that order, { id } as it is called now | { unread: true } the list
+ *  cannot be asked just now | { unshown: true, may: [the ids it may be], lost } the list does not show it. All in ONE ask; where no list is wired, each by the id it was filed under */
+function doersNow(namesNow, asks) {
+  if (typeof namesNow !== 'function') return asks.map((q) => ({ id: String(q.id) }));
+  let now = null; try { now = asks.length ? namesNow(asks.map((q) => ({ id: String(q.id), at: Number(q.at) || 0, kept: true }))) : []; } catch { now = null; }
+  const known = Array.isArray(now) && now.length === asks.length;
+  return asks.map((q, i) => { const n = known ? now[i] : null; return !n || !n.id ? { unread: true } : n.maybe ? { unshown: true, may: n.maybe.map(String), lost: n.lost === true } : { id: String(n.id) }; });
+}
+/** …and which things of `list` the conversation `me` is the doer of, asked at `at`: { own: [x], unread, unshown: [x] }. `of(x)` = { id, at } it was filed under. `unread`: nothing can be said of any, nor of the asker;
+ *  `unshown`: those that may be its own, and nothing shows it. One the list goes back too short for (`lost`) may be anybody's: said to those it names, and to one that `sees(x)` the thing anyway */
+function doneBy(namesNow, me, at, list, of, sees = () => false) {
+  const [self, ...said] = doersNow(namesNow, [{ id: me, at }, ...list.map(of)]);
+  if (self.unread) return { own: [], unread: true, unshown: [] };
+  const name = self.id || me;   // what the asker's conversation is called now, though it came in under `me`
+  return { own: list.filter((x, i) => said[i].id === name), unread: false, unshown: list.filter((x, i) => said[i].unshown && (said[i].may.includes(name) || (said[i].lost && sees(x)))) };
+}
+/** …of one such thing (or none, where nothing stands under an id: then only «not known» is said, for that is told to whoever asks) → 'own' | 'unread' | 'unshown' | '' */
+const doneByOne = (w) => (w.unread ? 'unread' : w.own.length ? 'own' : w.unshown.length ? 'unshown' : '');
+const DONE_UNREAD = 'whose a proposal is cannot be told just now: VibeSpace is still reading its Task Group list, which keeps the earlier ids of a conversation; it is read again within a few minutes';
+const DONE_UNSHOWN = 'the conversation may have had another id when it was filed, and what VibeSpace keeps of its earlier ids does not show whose it is; the user sees it in the Outbox, decides it there, and can tell you what was decided';
+/** …and the refusal of the two that are neither yes nor no, one sentence at every door of the Outbox; null for the others */
+function notShownOwn(whose, done = 'nothing was done') {
+  if (whose === 'unread') return { ok: false, code: REFUSED.unread, error: `${DONE_UNREAD} — run the same command again then; ${done}` };
+  return whose === 'unshown' ? { ok: false, code: REFUSED.unshown, error: `VibeSpace cannot tell that this conversation filed that proposal: ${DONE_UNSHOWN}; ${done}` } : null;
+}
+
 /** when a thing was stored → { at }. One from before that was kept says when it was sealed (its last sealing, or the earlier one kept beside the word since: `ownedUpTo`): the LATEST it can have
  *  been stored, no more (`upTo`): an id that changed before that sealing may have been opened again, and have changed once more, and by the sealing alone the thing went to that later one */
 const since = (row) => (Number(row && row.ownedAt) > 0 ? { at: Number(row.ownedAt) } : { at: Number(row && (row.ownedUpTo || row.at)) || Infinity, upTo: true });
@@ -67,4 +95,4 @@ function create({ namesNow = null } = {}) {
   return { reader, calledNow, opensTo, keptSince };
 }
 
-module.exports = { create, whoseNow, REFUSED };
+module.exports = { create, whoseNow, doersNow, doneBy, doneByOne, notShownOwn, DONE_UNREAD, DONE_UNSHOWN, REFUSED };

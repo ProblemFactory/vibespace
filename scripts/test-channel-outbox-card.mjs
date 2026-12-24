@@ -435,11 +435,11 @@ async function chatReadLegs(ENGmod, name) {
   ok(/const ids = typeof req\.query\.ids === 'string' \? req\.query\.ids\.split\(','\)/.test(OB) && /engine\(\)\.outboxView\(\{ key, limit, \.\.\.\(ids \? \{ ids \} : \{\}\) \}\)/.test(OB), 'CPC wiring: the owner route hands `?ids=` to outboxView');
   // RED CONTROL: the read without its drafter rule (an engine copy) answers the revoked proposal — the leg above goes red
   const esrc = engineSource(REPO);
-  const RULE = '.map((id) => snap[id]).filter((p) => p && drafterSees(p)).map(proposalView)';
+  const RULE = 'snap ? asked.filter((p) => drafterSees(p, who.get(p) || null)) : asked';
   ok(esrc.split(RULE).length === 2, 'CPC CONTROL setup: the drafter rule is applied once');
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const MC = mutantCopies('chan-outbox-cpc', REPO);
-  const rc = await chatReadLegs(MC.load('src/server/channels-engine.js', editAnchor(esrc, RULE, '.map((id) => snap[id]).filter(Boolean).map(proposalView)', "src/server/channels-engine.js + its family files (scripts/channels-engine-src.mjs engineSource)"), 'no-drafter-rule'), 'cpc-ctl');
+  const rc = await chatReadLegs(MC.load('src/server/channels-engine.js', editAnchor(esrc, RULE, 'asked', "src/server/channels-engine.js + its family files (scripts/channels-engine-src.mjs engineSource)"), 'no-drafter-rule'), 'cpc-ctl');
   ok(rc.v2.length === 2 && rc.v2.some((p) => p.id === rc.ids[0]), 'CPC RED CONTROL: without drafterSees the revoked agent\'s proposal is still answered to its chat (the leg above would be red)', JSON.stringify(rc.v2.map((p) => p.id)));
 }
 

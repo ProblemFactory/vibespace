@@ -3788,7 +3788,7 @@ class TaskGroupManager {
       if (touched) { t.updatedAt = Date.now(); out.ids.push(t.id); }
     }
     if (out.ids.length || kept) this._save();
-    if (out.ids.length) { const ids = out.ids.slice(); out.tell = () => this._notify(ids); }
+    if (out.ids.length || kept) { const ids = out.ids.slice(); out.tell = () => this._notify(ids); }   // row B-8e40: a conversation in no group is told of too (no id named): the list of the changed ids says another thing now
     return out;
   }
 
