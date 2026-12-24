@@ -2697,7 +2697,7 @@ public/
   brand/               — Backend brand SVGs (claude.svg, codex.svg, opencode.svg, antigravity.svg = BACKEND_META iconSrc; gmail, lark, slack = channel marks), drawn as CSS masks / images: each must PARSE as XML where drawn — no double hyphen in a comment, one <svg> root + SVG xmlns (test-brand-svg)
   index.html           — HTML structure
   style.css            — CSS: themes, sidebar, toolbar, workspace, windows, taskbar, settings (~2300 lines); account rows: donuts ≥ 340 px, pill ≤ 340, STACKED ≤ 280 ("BELOW THE PILL RUNG THE ROW STACKS", 2026-10-13); Settings rows never squeeze their words (textarea rows stack, the 40 % rail)
-  chat.css             — CSS: chat view, compact mode, role indicators (~600 lines)
+  chat.css             — CSS: chat view, compact mode, role indicators, the status strip (in the model door the effort gives way before the name, cut at its end: test-strip-ladder-chrome ⑤)
   viewers.css          — CSS: file explorer, media viewer, editor, hex viewer (~300 lines)
   theme-editor.css     — CSS: theme editor panel (~100 lines)
   bundle.js            — Built output (do not edit)

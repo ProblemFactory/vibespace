@@ -224,8 +224,10 @@
 /* a dim chip on the strip takes no extra margin (.chat-status-dim's 1 px is for dim words inside a line — on the strip it read as
    a 9 px gap; below the short forms' push to the row's end, which outranks it) */
 .chat-status-bar > .chat-status-dim[data-chip] { margin-left: 0; }
-/* inside the model door the thinking level gives way before the model's name (a narrow window keeps «Fable 1M») */
-.chat-status-bar > .chat-status-model[data-chip]:not(.chat-status-rowbreak) > span.chat-status-effort:not(.chat-status-ctx-pie) { flex-shrink: 8; }
+/* inside the model door the thinking level gives way before the model's name (a narrow window keeps «Fable 1M»), ALL of the missing width: at 8 : 1 the name still lost
+   a pixel or two, which is a cut name. And it is cut at its END, with «…»: a block, not the centred row its clickable class makes of it, which lost its words at both
+   ends and said nothing of it («fort: not report» on an English phone). 16 + 2 × 4 px is the marks' own 24, and where a phone gives a button 36 the line stands in their middle */
+.chat-status-bar > .chat-status-model[data-chip]:not(.chat-status-rowbreak) > span.chat-status-effort:not(.chat-status-ctx-pie) { flex-shrink: 9999; display: block; align-content: center; line-height: 16px; padding-block: 4px; }
 /* «⚙ 对话设置»'s panel: each row its name and its present value */
 .chat-status-dropdown .chat-status-settings-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .chat-status-dropdown .chat-status-settings-row .chat-status-settings-value { color: var(--text-dim); text-align: end; min-width: 0; overflow-wrap: anywhere; }
