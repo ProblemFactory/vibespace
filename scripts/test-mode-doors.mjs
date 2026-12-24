@@ -71,7 +71,7 @@ async function jobsWorld({ AR = load(ROUTES), JW = load(WIRING) } = {}) {
   Object.assign(jm, { _budgetVerdict: () => ({ refused: false }), pressReady: () => null, startAnswer: async () => null, startReplied() { }, stopIntentAnswer: (j, r, cb) => cb() });
   const cmd = { argv: ['true'], cwd: CWD };
   /** a record as the engine's own create makes it, then given the id and the state a scene names */
-  const put = (id, spec, o = {}, cid = CONV) => { const r = jm.create({ kind: 'task', name: id.slice(3), cmd, access: { view: 'all', control: 'all' }, owner: { conversation: { id: cid }, sessionId: 'w-a', sessionCreatedAt: 1, createdBy: 'agent', groupsSnapshot: [] }, ...spec }, { conversationId: cid, sessionId: 'w-a', sessionCreatedAt: 1, groups: new Set() });
+  const put = (id, spec, o = {}, cid = CONV) => { const sid = cid === CONV ? 'w-a' : 'w-b', r = jm.create({ kind: 'task', name: id.slice(3), cmd, access: { view: 'all', control: 'all' }, owner: { conversation: { id: cid }, sessionId: sid, sessionCreatedAt: 1, createdBy: 'agent', groupsSnapshot: [] }, ...spec }, { conversationId: cid, sessionId: sid, sessionCreatedAt: 1, groups: new Set() });
     if (!r.job) throw new Error(`the scene's job was not made: ${r.error}`); const j = jm.jobs.get(r.job.id); jm.jobs.delete(j.id); Object.assign(j, { id }, o); jm.jobs.set(id, j); };
   await hushed(() => { put('jb-mine', {}); put('jb-svc', { kind: 'service' }); put('jb-theirs', {}, {}, PEER);
     // jobs of which nothing runs and which nothing starts, then jobs that read as ended or stopped and may still live: a run's records stand as the engine keeps them (`_rec`)
