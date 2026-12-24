@@ -122,7 +122,7 @@ function argsOf(ask, saved, { live, run, unread }, backend, id, { fence, asks })
  * @param {object} ask  the create in its sender's words: {backend, resumeId, hostId, cwd, mode, permissionMode, extraArgs, tools}
  * @param {{activeSessions: Map, adapter?: object, harness?: object, accounts?: object}} on
  * @returns {Promise<{ok: true, mode: string, runs: string, from: 'today'|'same'|'kept'|'asks'|'args', keep: boolean, keeps: object|null, tools: object|null, pays: 'provider'|'login'|'', args: string[]|null, argsLeft: string|null, hand: boolean} | {ok: false, code: string, message: string, i18n: object}>}
- *   `mode` = the one the start names now ('' = none) · `runs` = the one it runs in, as far as anything names one, and `from` why (`args`: an argument of the start lays it) · `keep` = the named one is saved with the branch · `keeps`, `tools` = branchTools' answer (`keeps` is saved with the branch) · `pays` = who pays the source (paysOf) · `args` = the start's arguments where they are not the sender's (null = as they came), `argsLeft` = the ones that named a mode · `hand` = the mode saved with it was picked by hand.
+ *   `mode` = the one the start names now ('' = none) · `runs` = the one it runs in, as far as anything names one, and `from` why (`args`: an argument of the start lays it; `over` = in place of another one taken from its source) · `keep` = the named one is saved with the branch · `keeps`, `tools` = branchTools' answer (`keeps` is saved with the branch) · `pays` = who pays the source (paysOf) · `args` = the start's arguments where they are not the sender's (null = as they came), `argsLeft` = the ones that named a mode · `hand` = the mode saved with it was picked by hand.
  *   A program whose terminal is started in no mode (`terminalTakesMode` false: OpenCode's) is told none: the fork of a source that keeps any mode but the program's widest is refused there by name, whatever the default is
  */
 async function branchOf(ask, { activeSessions, adapter = null, harness = null, accounts = null } = {}) {
@@ -144,7 +144,7 @@ async function branchOf(ask, { activeSessions, adapter = null, harness = null, a
   if (deaf(ask) && kept !== '' && !KEEPS.isWidest(kept, SP.permissionOrder)) return kept === null ? { ok: false, code: 'run_unread', message: NOT_JUDGED, i18n: { key: NOT_JUDGED } } : { ok: false, code: 'fork_mode_not_taken', message: NO_MODE_THERE, i18n: { key: NO_MODE_THERE } };
   // (a mode picked by hand says so with the branch too)
   const hand = !!mode && !deaf(ask) && (less.hand || (byHandOf(saved) === mode && m.from !== 'today'));
-  return { ok: true, pays: paysOf(saved, live, accounts, word(saved.account) ? '' : await lastOf(backend, id, { live, unread }, { hostId: ask.hostId, harness, accounts })), mode, runs: deaf(ask) ? '' : laid.mode || mode, from: laid.mode ? 'args' : m.from, keep: !!mode && (hand || (m.from === 'same' ? !!picked : taken)), hand,
+  return { ok: true, pays: paysOf(saved, live, accounts, word(saved.account) ? '' : await lastOf(backend, id, { live, unread }, { hostId: ask.hostId, harness, accounts })), mode, runs: deaf(ask) ? '' : laid.mode || mode, from: laid.mode ? 'args' : m.from, ...(laid.mode && taken && laid.mode !== mode ? { over: true } : {}), keep: !!mode && (hand || (m.from === 'same' ? !!picked : taken)), hand,
     args: less.left || less.all ? less.words : null, argsLeft: less.left,
     ...KEEPS.branchTools({ backend, kept: saved.tools || (live && live._toolPick) || null, asked: ask.tools, mode: m.mode }) };
 }

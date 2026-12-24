@@ -226,11 +226,11 @@ export function forkAgainDoor(app, win, { info, at, title, text }) {
   b.onclick = () => app._openForkDialog(info, at, { title, text });
   d.appendChild(b); win.content.appendChild(d);
 }
-/** A TERMINAL's fork has no dialog: its window says it, the mode and who pays (`pays` = App._forkPaid), and a toast too where the fork is held to its source or its source's account pays in place of the default (a full-screen
+/** A TERMINAL's fork has no dialog: its window says it, the mode and who pays (`pays` = App._forkPaid), and a toast too where the fork is held to its source, where an argument of the default ones takes the place of what its source keeps (`over`), or where its source's account pays in place of the default (a full-screen
  *  program draws over the window's first line) */
 export function sayForkInTerminal(term, branch, backend, name, pays = null) {
   const mode = branch && (branch.mode || branch.keeps) ? forkStartWords(branch, backend) : '', words = [mode, forkAccountWords(pays)].filter(Boolean).join(' ');
   if (!words) return;
   try { term.terminal.write(`\x1b[90m[${words}]\x1b[0m\r\n`); } catch { /* its window is gone */ }
-  if ((mode && (branch.from === 'kept' || branch.from === 'asks' || branch.keeps)) || (pays && pays.moved)) showToast(`${name}: ${words}`, { duration: 9000 });
+  if ((mode && (branch.from === 'kept' || branch.from === 'asks' || branch.over || branch.keeps)) || (pays && pays.moved)) showToast(`${name}: ${words}`, { duration: 9000 });
 }
