@@ -42,17 +42,18 @@ console.log('② a wake that is on its way');
 
 console.log('③ a look before the last ones are on the row');
 {
-  /** the second pass has ended, what it brought is at the write that `at` names, and the clock's look comes, `hours` later */
-  const between = (at, hours = 0) => ({ passes: 1, then: async (w, { said, pass }) => {
+  /** the second pass has ended, what it brought is at the write that `at` names, and the clock's look comes, `hours` later. `told`: a wake is expected of it, so it is waited for (it goes over the
+   *  disk of another thread); where none is, a short while must do */
+  const between = (at, hours = 0, told = false) => ({ passes: 1, then: async (w, { said, pass }) => {
     const { index } = w.eng.store, real = index.update; let go, kept = 0; const page = new Promise((r) => { go = r; });
     index.update = async (fn, o) => { if (at.test(String(fn))) { kept++; await page; } return real.call(index, fn, o); };
-    await pass(5); await until(() => kept); w.now += hours * 3600e3; w.eng.tick(); await until(() => w.woke.length, 20); const before = w.woke.length; go(); return { kept, before, n: await said(), untold: w.row(ROOM).pending.length };
+    await pass(5); await until(() => kept); w.now += hours * 3600e3; w.eng.tick(); await until(() => w.woke.length, told ? undefined : 20); const before = w.woke.length; go(); return { kept, before, n: await said(), untold: w.row(ROOM).pending.length };
   } });
   const JUDGED = /stats\.hits\.push/, WRITTEN = /\{ walk: 1 \}/;
-  const j = await hearing(ENG, 'told-judged', between(JUDGED)), jr = await hearing(engineWith('a-look-between', 'more = landingHears.has(id) || !!(e && e.hears);', 'more = !!(e && e.hears);'), 'told-judged-red', between(JUDGED));
+  const j = await hearing(ENG, 'told-judged', between(JUDGED)), jr = await hearing(engineWith('a-look-between', 'more = landingHears.has(id) || !!(e && e.hears);', 'more = !!(e && e.hears);'), 'told-judged-red', between(JUDGED, 0, true));
   ok(j.then.kept === 1 && j.then.before === 0 && j.then.n === 1 && j.then.untold === 0 && j.left === 0, 'a look while the rules are asked about the last ones waits for them: one wake, with all of them', j);
   ok(jr.then.before === 1 && jr.then.n === 2, 'RED, not asked: a wake for the first ones, and one more for the last', jr);
-  const h = await hearing(ENG, 'told-judged-long', between(JUDGED, 1)), hr = await hearing(engineWith('judged-without-end', '!x.writing && (', '!x.writing && !more && ('), 'told-judged-long-red', between(JUDGED, 1));
+  const h = await hearing(ENG, 'told-judged-long', between(JUDGED, 1, true)), hr = await hearing(engineWith('judged-without-end', '!x.writing && (', '!x.writing && !more && ('), 'told-judged-long-red', between(JUDGED, 1));
   ok(h.then.before === 1 && h.then.n === 2 && h.then.untold === 0, 'where that takes longer than the hour, the first ones are told at the hour, and the last ones after them', h);
   ok(hr.then.before === 0, 'RED, held for as long as it takes: past the hour nobody has heard of the first ones', hr);
   const b = await hearing(ENG, 'told-between', between(WRITTEN, 1)), br = await hearing(engineWith('told-before-they-stand', ' && !x.writing && (', ' && ('), 'told-between-red', between(WRITTEN, 1));

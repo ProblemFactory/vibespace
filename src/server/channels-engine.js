@@ -2232,7 +2232,7 @@ function create(deps = {}) {
     if (Number(f.backoffUntil) > t) return false;
     // its own sliding minute spent ⇒ not due (a window in flight never makes the tick run an empty pass every 5 s)
     if (e && Feed.pagesLeft(e.feedCalls, t, decl.perMin) <= 0) return false;
-    if (f.window || (f.catchUp && !f.catchUp.done) || (f.topics && !f.topics.done)) return true;
+    if (f.window || (f.catchUp && !f.catchUp.done) || Feed.topicsDue(f.topics, t)) return true;
     const last = Number(f.lastRunAt) || 0;
     return !last || t - last >= feedOpts().everySec * 1000;
   }
@@ -2267,10 +2267,10 @@ function create(deps = {}) {
       if (f.strikes === RATE_STRIKES_LOUD) log.warn(`[channels] ${rec.id}: the vendor limited the change feed ${f.strikes} times in a row — per-conversation polling carries on; the search resumes by itself`);
     } else if (kind === 'topics' && code !== 'forbidden') {
       // B-7169: THE SEARCH FOR A LONG STOP'S TOPICS FAILS ALONE. The feed's own window was answered in this very pass, so nothing of the feed waits or parks: that span
-      // is asked again from its first page, `TOPICS_TRIES` failures in all, and an answer outside the contract ends it at once
+      // is asked again from its first page a minute later, then five (`TOPICS_WAIT_MS`), `TOPICS_TRIES` failures in all, and an answer outside the contract ends it at once
       e.feedTokens.topics = null;
       const fails = (Number(f.topics.fails) || 0) + 1, over = !!d.contract || fails >= Feed.TOPICS_TRIES;
-      f.topics = { ...f.topics, fails };
+      f.topics = { ...f.topics, fails, again: t + (Feed.TOPICS_WAIT_MS[fails - 1] || 0) };
       if (over) endTopics(rec, e, f, t, `${code}${d.contract ? `, ${d.contract}` : ''}`);
     } else if (code === 'transport') {
       // the search's own failure ladder (30 s → 15 min), inside the feed only — the per-conversation polling carries on
@@ -2363,7 +2363,7 @@ function create(deps = {}) {
         if (decl.catchUp && days > 0 && !f.catchUp) f.catchUp = { from: t - days * 86400e3, to: w.from, pages: 0, found: 0, done: false, bounded: false, days, gap: false };
       } else if (w.gap && decl.catchUp && !(f.catchUp && !f.catchUp.done)) {
         // a stop longer than the window's reach: its older span is the SAME single-chat catch-up (groups are covered by
-        // their own polls; a gap's thread replies load when the thread is opened)
+        // their own polls; a gap's thread replies by the search for topics above)
         f.catchUp = { from: w.gap.from, to: w.gap.to, pages: 0, found: 0, done: false, bounded: false, days: Math.max(1, Math.round((w.gap.to - w.gap.from) / 86400e3)), gap: true };
       } else if (w.gap && decl.catchUp && f.catchUp && !f.catchUp.done && Number(w.gap.to) > Number(f.catchUp.to)) {
         // lane lark-p2p: a gap while a catch-up is still PENDING (a park lifted after a day, a back-off that outlived the
@@ -2377,7 +2377,7 @@ function create(deps = {}) {
       kind = 'catchUp'; win = { from: f.catchUp.from, to: f.catchUp.to };
       const tk = e.feedTokens.catchUp;
       token = tk && t - tk.at < Feed.PAGE_TOKEN_TTL_MS ? tk.token : null;
-    } else if (f.topics && !f.topics.done) {
+    } else if (Feed.topicsDue(f.topics, t)) {
       kind = 'topics'; win = { from: f.topics.from, to: f.topics.to };
       const tk = e.feedTokens.topics;
       token = tk && t - tk.at < Feed.PAGE_TOKEN_TTL_MS ? tk.token : null;
@@ -2541,10 +2541,11 @@ function create(deps = {}) {
         // pass when a tick's worth of time has passed — the feed catches up inside the rule-21 bound, never a pass late
         if (t - (Number(f.lastRunAt) || 0) >= opts.everySec * 1000) more = true;
       }
-      if (!more && ((f.catchUp && !f.catchUp.done) || (f.topics && !f.topics.done))) more = true;   // news first, then the backfill — inside the same bound and ceiling
+      if (!more && ((f.catchUp && !f.catchUp.done) || Feed.topicsDue(f.topics, t))) more = true;   // news first, then the backfill — inside the same bound and ceiling
     } else if (kind === 'topics') {
       const tp = f.topics;
       tp.pages++; tp.run++; for (const m of fold.threadOwed.values()) tp.named += m.size;
+      if (fold.threadOwed.size) tp.marks = [...(tp.marks || []), observed].slice(-60);   // by these instants a row's marks are known as this search's (`stopGoesOn`)
       if (threadDropped) tp.bounded = true;   // a chat holds so many owed topics at most
       if (durable && page.more && tp.pages < decl.catchUp.topicPages) { e.feedTokens.topics = { token: page.pageToken, at: t }; more = true; }
       else if (durable) { tp.done = true; tp.bounded = tp.bounded || !!page.more; tp.doneAt = t; e.feedTokens.topics = null; log.log(`[channels] ${rec.id}: a long stop's messages were searched for topics: ${tp.named} named in ${tp.pages} page(s)${tp.bounded ? ' — not all of them were looked at' : ''}`); }
@@ -2552,7 +2553,7 @@ function create(deps = {}) {
       const cu = f.catchUp;
       cu.pages++; cu.found += born.length;
       if (durable && page.more && cu.pages < decl.catchUp.pagesMax) { e.feedTokens.catchUp = { token: page.pageToken, at: t }; more = true; }
-      else if (durable) { cu.done = true; cu.bounded = !!page.more; cu.doneAt = t; e.feedTokens.catchUp = null; if (f.topics && !f.topics.done) more = true; log.log(`[channels] ${rec.id}: the single-chat catch-up found ${cu.found} single chat(s) in ${cu.pages} page(s)${cu.bounded ? ' — bounded; quieter ones appear with their next message' : ''}`); }
+      else if (durable) { cu.done = true; cu.bounded = !!page.more; cu.doneAt = t; e.feedTokens.catchUp = null; if (Feed.topicsDue(f.topics, t)) more = true; log.log(`[channels] ${rec.id}: the single-chat catch-up found ${cu.found} single chat(s) in ${cu.pages} page(s)${cu.bounded ? ' — bounded; quieter ones appear with their next message' : ''}`); }
     }
     // the cursor moved: records fetched before a complete window covered them are judged now (the measurement's pending)
     if (kind === 'steady' && !f.window && e.feedPending.length) { try { feedSample(rec, e, []); } catch (err) { log.warn(`[channels] ${rec.id}: the change feed's measurement failed: ${(err && err.message) || err}`); } }
@@ -13468,6 +13469,13 @@ function create(deps = {}) {
     landingHears.set(rec.id, (landingHears.get(rec.id) || 0) + 1);
     track(Promise.allSettled(h.told).then(() => { const n = landingHears.get(rec.id) - 1; if (n) landingHears.set(rec.id, n); else landingHears.delete(rec.id); hearHeld(rec.id); }));
   }
+  /** ONE LONG STOP IS ONE HEARING (主开发 r17456), also where its replies lie in forty topics: is the search for its topics still going on, or does the row owe one that it named? What that search
+   *  left owed counts for an hour after its end: a topic that cannot be read holds no hearing of later days. */
+  function stopGoesOn(rec, convId, t) {
+    const s = rec.feed && rec.feed.topics, en = s && store.index.peek(`${rec.id}/${convId}`);
+    if (!en || !readsItself(rec, en)) return false;
+    return s.done ? t - (Number(s.doneAt) || 0) < HEAR_HOLD_MS && Object.values(en.threadOwed || {}).some((at) => (s.marks || []).includes(at)) : feedStateOf(rec, t).on && t - Number(s.to) < 2 * HEAR_HOLD_MS;   // its span ends an hour before it began: one that only ever hears «too many» counts no try, and holds nothing for longer
+  }
   /** Those whose threads' walks have ended, or go on no more by themselves (`threadGoesOn`: refused, paused, signed out), are handed over; short of the hour never while a pass is bringing
    *  more of them, or what one brought is still being judged: that would be a hearing too many; and never while a lot of theirs is on its way to the row: nobody would hear of it.
    *  AN ACCOUNT THAT IS OFF KEEPS THEM until it is on again, as `heldPass` does: nothing is billed for it meanwhile. After a day (it was off, the machine slept) the owner is asked, as of all that waited so long (`scheduleBootPending`). */
@@ -13475,7 +13483,7 @@ function create(deps = {}) {
     const rec = adapterRecords().adapters.find((x) => x.id === id), e = live.get(id), t = now(), more = landingHears.has(id) || !!(e && e.hears);
     if (!rec) { for (const [k, x] of heldHears) if (x.adapterId === id) heldHears.delete(k); return; }
     if (stopped || rec.enabled === false || indexHeld()) return;
-    const over = [...heldHears].filter(([, x]) => x.adapterId === id && !x.writing && ((x.at > 0 && t - x.at >= HEAR_HOLD_MS) || !(more || [...x.keys].some((k) => threadGoesOn(rec, store.index.peek(`${id}/${x.convId}`), k)))));
+    const over = [...heldHears].filter(([, x]) => x.adapterId === id && !x.writing && ((x.at > 0 && t - x.at >= HEAR_HOLD_MS) || !(more || [...x.keys].some((k) => threadGoesOn(rec, store.index.peek(`${id}/${x.convId}`), k)) || (x.keys.size > 0 && stopGoesOn(rec, x.convId, t)))));
     for (const [k] of over) heldHears.delete(k);
     if (over.length) track(Promise.allSettled(over.map(([k, x]) => (x.at > 0 && F.heldTooOld(null, x.at, t) ? scheduleBootPending(new Set([k])) : flushPending(rec, x.convId, { kind: 'coalesce', startedAt: x.at, pk: x.pk })))));
   }
@@ -14410,7 +14418,7 @@ function create(deps = {}) {
   coldDoorsLate = coldDoors;
   // B-7169: what a catch-up left out — made last too: its line for an agent reads access's watchers
   const { stretches } = ChannelsStretch.create(Object.assign(engineCtx, {
-    walkHoldOfRecord, walkHold, walkGapMs, stretchWanted, spendAs, countFresh, countOwed, marksOf, mergeAuthors, selfAtOf, selfIdOf, retentionOpts, historyPageSize, nameFieldOf, resolveTarget, F, FO, inertFrames,
+    indexHeld, walkHoldOfRecord, walkHold, walkGapMs, stretchWanted, spendAs, countFresh, countOwed, marksOf, mergeAuthors, selfAtOf, selfIdOf, retentionOpts, historyPageSize, nameFieldOf, resolveTarget, F, FO, inertFrames,
     laterImpl: walkLaterImpl,
     filesOf: (rec, convId, records) => { if (typeof attachmentsDoor === 'function') attachmentsDoor(rec.id, convId, records, { by: 'walk' }); },
     conversationWords: (rec, en) => `«${peerName(String(humanNameOf(rec, en) || en.id), 120) || ''}» (${peerName(String(rec.label || rec.id), 80) || ''})`,

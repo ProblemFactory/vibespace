@@ -2547,7 +2547,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   async function keepShape(adapterId, convId, fh, st, each = null) {
     const key = `${adapterId}/${convId}`, id = `${st.ino}:${st.dev}:${st.size}:${st.mtime}`;
     const k = keepOrder.get(key);
-    if (!each && k && k.id === id) return k;
+    const noted = (shape) => {   // once for this file, whoever read it first: the keep pass's page, or the one look that asked for its records too
+      if (shape.ordered || shape.said || each) return shape;
+      shape.said = true; warn(`[channels] ${adapterId}/${convId}: the keep pass reads this log's pages by time — it is not filed in order (a record filed after a later one; ${st.size} bytes): the cursor's gain does not cover it`);
+      return shape;
+    };
+    if (!each && k && k.id === id) return noted(k);
     let ordered = true, prev = null, pos = 0, from = 0, carry = Buffer.alloc(0);
     const parts = [];
     while (pos < st.size) {
@@ -2577,10 +2582,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       from = to;
       if (pos < st.size) await pageTurn();
     }
-    const shape = { id, ordered, parts };
+    const shape = { id, ordered, parts, said: !!(k && k.id === id && k.said) };
     keepOrder.set(key, shape);
-    if (!ordered && !each) warn(`[channels] ${key}: the keep pass reads this log's pages by time — it is not filed in order (a record filed after a later one; ${st.size} bytes): the cursor's gain does not cover it`);
-    return shape;
+    return noted(shape);
   }
   /** the records of whole lines (`chunk`, its first byte at `base` in the log) before the boundary, into `hits`, each with its line's place; read
    *  from the last line back, until `most` are in hand */

@@ -340,8 +340,9 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   /** THE KEEP PASS's READER's stand-in (the form: the account-wide pager reads ONE conversation's page a step through it; lane lg-rewind's
    *  cold door in the product): the stored log of a conversation, the `limit` newest strictly before the boundary (before, beforeId),
    *  oldest first — read from the store's own sync reader, a page yielding the loop as I/O does; `hold` holds the `holdAt`-th page */
-  const pagerOf = (W, eng, { holdAt = 0, hold = null, failConv = null } = {}) => async (a, c, { before = null, beforeId = null, limit = 200 } = {}) => {
+  const pagerOf = (W, eng, { holdAt = 0, hold = null, failConv = null, right = false } = {}) => async (a, c, { before = null, beforeId = null, limit = 200, again = false } = {}) => {
     W.pages++;
+    if (right && again) return { records: [] };   // B-9692: a conversation that was read right answers nothing to the pass that comes back once
     (W.pagesBy = W.pagesBy || {})[c] = (W.pagesBy[c] || 0) + 1;   // r8656 (2): the pages read of each conversation
     (W.pageSeq = W.pageSeq || []).push(c);   // and their order (who reads again after a restart: MAIN, or TAIL and the owed queue)
     if (failConv && c === failConv) { W.fails = (W.fails || 0) + 1; return { failed: true, error: 'EIO (a stand-in log that cannot be read)' }; }   // the form's follow (r8539 (1))
@@ -631,6 +632,14 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   ok(b1.started === 1 && JSON.stringify(b1.calls) === '["f0","f1"]' && b1.pages >= 1 && b1.keep && b1.keep.pass === null && b1.keep.owed === null, 'r7197 MUST 2 / r7334: a queue the restart LOST is run at the hub\'s START — its shadow folds into what is owed, the pass hands both messages again, both fetched', b1);
   const b2 = await restart(copyOf([["    for (const rec of adapterRecords().adapters) if (rec && rec.autoKeep != null) { const k0 = AA.keepRead(rec.autoKeep), p0 = k0 && k0.pass ? HP.placeRead(k0.pass.place) : null; const ks = keepEvent(rec, { t: 'start', place: p0 ? HP.restartPlace(p0) : null }); if (ks && ks.pass) { if (ks.pass.place) keepLive.set(rec.id, ks.pass.place); autoKeepKick(); } }   // r7779: THE RESTART RULE — a running pass's ceiling to MAIN's place\n", '']], 'no run at the start'), 'red', { red: true });
   ok(b2.started === 1 && b2.calls.length === 0 && b2.pages === 0, 'RED: a start that sends no event — the two files the restart took out of the queue are never fetched', b2);
+  // B-9692 — THE PASS THAT COMES BACK ONCE SAYS SO TO ITS READER: an account whose pass had said «done» before that word existed, and a conversation that was read right
+  const comesBack = async (E0, tag) => {
+    const R1 = await rig(`back-${tag}`, TWO); await settle(() => R1.eng.autoView('pics').queued === 2); stop(R1);
+    const { again: _done, ...before } = DONE, R2 = await rig(`back-${tag}`, TWO, { E0, reuse: true, pass: false, start: true, seams: OPEN, pager: { right: true }, autoKeep: before });
+    await settle(() => { const k = R2.keepOf(); return !!(k && k.again === 'done' && !k.pass && !k.owed); }); await settle(() => R2.eng.autoView('pics').queued === 0); const out = { pages: R2.W.pages, calls: R2.W.calls.length }; stop(R2); return out;
+  };
+  const cb = await comesBack(ENG, 'own'), cbr = await comesBack(copyOf([[', again: st.pass.again === true }, place);', ' }, place);']], 'the word not handed on'), 'red');
+  ok(cb.pages >= 1 && cb.calls === 0 && cbr.calls >= 1, 'B-9692: the pass that comes back once is handed on as such, so a conversation that was read right is passed by. RED, not handed on: its files are gone through again', { cb, cbr });
   // MUST 2 (b) — THE OVERFLOW IS OWED AND RUN: the queue's bound at three (a copy changing that one number), six files
   const QB = ['  const autoQMax = AA.QUEUE_MAX;', '  const autoQMax = 3;'];   // the queue's ONE bound at three (what it holds and where the pass yields)
   const SIX = Array.from({ length: 6 }, (_, i) => ({ name: `f${i}.pdf`, stated: 1 * MB, real: 32 }));

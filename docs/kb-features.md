@@ -4206,7 +4206,7 @@ agent that follows it once, when the last of them is there, or once an hour wher
 «channels.retention» on its bounds only what those would keep is asked for. ⇒ kb-file-structure «Rule 20d»
 What was lost that way before this release is looked for once: each conversation's own log tells where such a catch-up ended, and what is missing comes by the
 same road, behind everything else, at most 480 requests a day an account; the account's card says so while it runs («Fetching messages missed earlier — about 9
-days (at most 480 requests a day).»; where no log could tell whether anything was missed, «Checking whether messages were missed earlier …»). After a stop of more than an hour the replies said meanwhile in Lark topics are looked up too; where not all of the
+days (at most 480 requests a day).»; where no log could tell whether anything was missed, «Checking whether messages were missed earlier …»). An agent that follows such chats finds one entry with its next turn, free, a line for each of them; it pushes nothing else out of its list. After a stop of more than an hour the replies said meanwhile in Lark topics are looked up too, and wake an agent that follows them once, however many topics they lie in (or once an hour); where not all of the
 messages could be looked through, the card says between when, for a day: opening a topic loads what it misses. The files of messages that stand behind a long thread's
 old replies are kept now as every other's are, and an account whose keeping had said «done» is gone through once more for them. ⇒ kb-file-structure «Rule 20e»
 

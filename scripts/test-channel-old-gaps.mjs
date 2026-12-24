@@ -13,37 +13,21 @@
 //   ⑤ THE KEPT FILES (row B-9692): a page of the keeping is exact on any log (RED each: read from the log's end; its parts read as they stand), and the pass that had said «done» comes back
 //      once, for those conversations alone (RED: for all)
 //   ⑥ the line on the account's card
-//   ⑦ THE TOPICS OF A LONG STOP (Lark): the change feed never looks further back than an hour, and no listing of a chat names a reply in a topic. The span before that hour is searched once for
-//      them (RED: not searched, they never come); where not all of it is looked through, the account says so. A page that is refused ends it one day; a reply of now keeps its place
-//   ⑧ a topic nobody walked, of which one reply is held that came by itself: its first walk takes the newest page and does not stop at that one (RED: the replies before it stand nowhere)
-//   ⑨ what the service refused for good is asked for again when the right to read comes back, and once a sign-in (RED: never); a sign-in that failed is none (RED: it is asked for nothing)
-//   ⑩ THE MARK ON THE ROW (B-321f): a busy chat is opened, and so marked read, before the rest of the night lands. Those that name the person stand on the chat's row, each on its own day, until the
+//   ⑦ a topic nobody walked, of which one reply is held that came by itself: its first walk takes the newest page and does not stop at that one (RED: the replies before it stand nowhere)
+//   ⑧ what the service refused for good is asked for again when the right to read comes back, and once a sign-in (RED: never); a sign-in that failed is none (RED: it is asked for nothing)
+//   ⑨ THE MARK ON THE ROW (B-321f): a busy chat is opened, and so marked read, before the rest of the night lands. Those that name the person stand on the chat's row, each on its own day, until the
 //      line that tells of them was seen and marked read (RED: nowhere), also of a stretch that never comes to its end (RED: for good)
-// The REAL engine and store over a folder; a scripted service. In process; no vendor.
+// Who hears of it, which comes first, and what goes wrong on the way: test-channel-old-gaps-told; the topics of a long stop: test-channel-stop-topics.
+// The REAL engine and store over a folder; a scripted service (scripts/channel-old-gaps-world.mjs). In process; no vendor.
 import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import { checker } from './lib/check.mjs';
-import { require, REPO, CH, M, ENG, ENG_SRC, ENG_REL, ST_SRC, ST_REL, J, MIN, T0, NOW, A, ROOM, AGP, AG, msg, talk, byLine, world, until, engineWith } from './channel-files-world.mjs';
-import { scene as nightScene, service as paged, withRules, NIGHT as MISSED } from './channel-stretch-world.mjs';
+import { require, REPO, CH, M, ENG, ST_SRC, ST_REL, J, MIN, T0, NOW, A, ROOM, msg, talk, byLine, world, until, engineWith } from './channel-files-world.mjs';
+import { S, PURE, OWN_SRC, PURE_SRC, inOrder, withOwn, withRules, scene as nightScene, NIGHT as MISSED } from './channel-stretch-world.mjs';
+import { over, sixADay, said, walked, HELD, NIGHT, ALL, WAS, id, scene } from './channel-old-gaps-world.mjs';
 
 const { ok, report } = checker();
-const S = require(`${REPO}/src/channel-stretch.js`), AA = require(`${REPO}/src/attachment-auto.js`), FO = require(`${REPO}/src/channel-focus.js`), HP = require(`${REPO}/src/server/channels-history-pager.js`), CC = require(`${REPO}/src/channel-caps.js`);
-const OWN = 'src/server/channels-stretch.js', PURE = 'src/channel-stretch.js', OWN_SRC = fs.readFileSync(`${REPO}/${OWN}`, 'utf8'), PURE_SRC = fs.readFileSync(`${REPO}/${PURE}`, 'utf8');
-const over = (src, tag) => M.load(ENG_REL, anchored(ENG_SRC, "require('./channels-stretch.js')", `require(${J(M.write(OWN, src, tag, { esm: false }))})`, 'the engine over that copy'), `${tag}-engine`);
-const withOwn = (tag, from, to, src = OWN_SRC) => over(anchored(src, from, to, tag), tag);
-/** the part under test (`src`) over rules that say one thing otherwise */
-const overRules = (tag, from, to, src = OWN_SRC) => anchored(src, "require('../channel-stretch.js')", `require(${J(M.write(PURE, anchored(PURE_SRC, from, to, tag), tag, { esm: false }))})`, 'the rules');
-const sixADay = (tag, src) => overRules(tag, 'const OLD_A_DAY = 480;', 'const OLD_A_DAY = 6;', src);
-
-const inOrder = (list) => list.slice().sort((a, b) => a.at - b.at || (a.vendorId < b.vendorId ? -1 : 1));
-const said = (n, from, id = 'n') => Array.from({ length: n }, (_, i) => msg(ROOM, `${id}${String(i).padStart(4, '0')}`, from + i, ['ada', 'brook'][i % 2], `${i % 10 ? 'said' : 'urgent'} ${i}`));
-/** ONE CATCH-UP OF THE FORMER PROGRAM, laid behind `log`: `missed` page by page, the newest first, two hundred at most; `by` = what came by itself between two pages */
-function walked(log, missed, { page = 50, by = {} } = {}) {
-  const out = log.slice();
-  for (let end = missed.length, k = 0; end > 0 && k * page < 200; k++) { const p = missed.slice(Math.max(0, end - page), end); out.push(...p, ...(by[k] || [])); end -= p.length; }
-  return out;
-}
-const HELD = talk(ROOM), NIGHT = said(1000, 60), ALL_IN = [...HELD, ...NIGHT];
+const AA = require(`${REPO}/src/attachment-auto.js`), FO = require(`${REPO}/src/channel-focus.js`), HP = require(`${REPO}/src/server/channels-history-pager.js`), CC = require(`${REPO}/src/channel-caps.js`);
 const tells = (log, page = 50, R = S, more = {}) => { const t = R.traces({ page, ...more }); for (const r of log) t.feed(r); return t.told(); };
 const span = (g) => (g ? `${g.quiet ? 'quiet ' : ''}${String(g.from.id).replace(`${ROOM}-`, '')} ${String(g.to.id).replace(`${ROOM}-`, '')}` : '');
 
@@ -79,7 +63,7 @@ console.log('① what a log tells');
   ok(other.gaps.map(span).join() === 'm11 n0800' && third.gaps.map(span).join() === 'm11 n0790' && thirty.gaps.map(span).join() === 'quiet m11 n0790' && !half.gaps.length, 'a page is as long as the walk made it, whatever the setting says now: fifty, or the fifteen that Slack gives some; of another length it is asked by id. A walk of four short pages met its place', { other, third, thirty, half });
   const pair = NIGHT.map((x, i) => (i % 50 === 20 ? { ...x, vendorId: NIGHT[i + 1].vendorId } : i % 50 === 21 ? { ...x, at: NIGHT[i - 1].at, vendorId: NIGHT[i - 1].vendorId } : x)), one0 = RULES('one-instant', 'if (b && p.at >= b.high.at &&', 'if (b && cmp(p, b.high) > 0 &&');
   ok(tells(walked(HELD, pair)).gaps.map(span).join() === 'm11 n0800' && tells(walked(HELD, pair), 50, one0).gaps.map(span).join() !== 'm11 n0800', 'two messages of one instant, in the service\'s order, stay on their page. RED, told by their ids: the walk falls apart', tells(walked(HELD, pair), 50, one0).gaps.map(span));
-  const strays = tells([...ALL_IN, ...[5, 4, 3, 2].map((i) => msg(ROOM, `stray${i}`, i + 0.5, 'ada', 'by itself'))]);
+  const strays = tells([...ALL, ...[5, 4, 3, 2].map((i) => msg(ROOM, `stray${i}`, i + 0.5, 'ada', 'by itself'))]);
   ok(!strays.gaps.length, 'four old messages one by one, each older than the one before, are no walk', strays);
   const f = (list, told, since = 1) => S.filedOld(list, { ...told, since }), one = f([], a)[0];
   ok(one.old === true && one.n === 0 && !one.quiet && one.calls >= 14 && one.calls <= 20 && S.callsLeft(one) === one.calls && S.callsLeft({ ...one, to: { at: one.from.at + (one.to.at - one.from.at) / 2, id: 'x' } }) <= Math.ceil(one.calls / 2), 'on the row: one old stretch, and about how many calls it takes, fewer as it is walked', one);
@@ -93,46 +77,11 @@ console.log('① what a log tells');
   ok(full.length === 8 && full.filter((s) => s.old).map(span).join() === 'a0 b0' && full.filter((s) => !s.old).map(span)[0] === 'c0 d1' && two8.length === 8 && two8.filter((s) => s.old).map(span).join() === 'a0 b1', 'past eight two of one kind become one: a new one never waits for the day of the old ones, nor takes their calls', { full: full.map(span), two8: two8.map(span) });
   const now1 = { from: { at: T0 + 200 * MIN, id: 'x' }, to: { at: T0 + 700 * MIN, id: 'y' }, top: { at: T0 + 700 * MIN, id: 'y' }, n: 0 };
   ok(f([now1], sorted).length === 2 && f([now1], sorted).find((s) => s.old).to.id === 'x', 'what a walk of now has left is brought by that one, and asked for once', f([now1], sorted).map(span));
-  ok(S.nextOf([one, { ...now1 }]).to.id === 'y' && S.nextOf([one], null, { old: false }) === null, 'the next one: a new stretch before every old one; none where the day of the old ones is spent');
+  ok(S.nextOf([one, { ...now1 }]).to.id === 'y' && S.nextOf([one], null, { old: false }) === null && S.nextOf([one, { ...one, quiet: true, to: now1.to }]) === one, 'the next one: a new stretch before every old one, and what the log told before a newer piece that it could not tell; none where the day of the old ones is spent');
   ok(S.restOf([one], 0, 5000) === 5000 && S.restOf([one, { ...now1, again: 60 }], 0, 5000) === 60 && S.restOf([{ ...now1, state: 'done' }], 0, 5000) === null, 'how long until one of them is due: the day of the old ones holds no new one');
-  ok(S.failed([{ ...one, quiet: true }], { start: one.to, code: 'forbidden', stays: true }).list.length === 0 && S.failed([one], { start: one.to, code: 'forbidden', stays: true }).list[0].state === 'ended', 'a refusal that stays: an old one is named as not to be had; a quiet one goes without a word, for nobody knows that anything is missing');
+  const no = (s, code, stays = true) => S.failed([s], { start: one.to, code, stays }).list, hush = { ...one, quiet: true }, shut = no(hush, 'forbidden');
+  ok(no(one, 'forbidden')[0].state === 'ended' && shut[0].state === 'ended' && S.spots({ stretches: shut }).length === 0 && no(hush, 'not-supported').length === 0 && no({ ...hush, tries: S.TRIES_MS.length }, null, false).length === 0, 'a refusal that stays: an old one is named as not to be had; a quiet one is said nowhere, for nobody knows that anything is missing. It stands on the row where a right may come back, and goes where none can', shut);
 }
-
-/** A service that lists what is older than a message, newest first. `asked` = each request's place */
-function service(all) {
-  const s = { said: all, asked: [], shut: null }, no = (what) => { if (s.shut === 'all' || s.shut === what) throw new CH.ChannelError('forbidden', 'made up', { retryable: false }); };
-  s.older = async (_c, { before, limit }) => { s.asked.push(before); no('older'); if (s.fault) { s.fault = false; throw new CH.ChannelError('vendor-error', 'made up', { retryable: true }); } const list = inOrder(s.said).filter((x) => x.at < before.at || (x.at === before.at && x.vendorId < (before.vendorId || ''))); return { records: list.slice(-limit), exhausted: list.length <= limit }; };
-  const walk = paged(all);   // a catch-up, page by page: it ends at two hundred
-  s.history = async (c, o) => { no('history'); walk.said = s.said; return walk.history(c, o); };
-  return s;
-}
-/** an agent follows the conversation: a message that says «urgent» wakes it */
-async function followed(w) {
-  const fr = await w.eng.setFilter(A, ROOM, { rules: [{ kind: 'keyword', value: 'urgent' }] }), scope = { kind: 'conversation', convId: ROOM };
-  await w.eng.setAccess(A, scope, [{ principal: AGP, authority: 'draft' }]); await w.eng.setWatchers(A, scope, [{ principal: AGP, notify: 'wake', mode: 'filtered', filterId: fr.filter && fr.filter.id, dailyWakeCap: 100 }]); await w.eng.settleWakes(); w.woke.length = 0;
-}
-/** the folder of the former program: `log` as it wrote it, everything read; `all` = what the service has. Not started yet */
-async function scene(E, tag, name, log, all) {
-  const v = service(all), timers = [], last = inOrder(log).at(-1);
-  const w = await world(E, tag, [name, [[ROOM, log, byLine(ROOM)]]], { cold: true, settings: { 'channels.pushCoalesceSeconds': 0 }, caps: { olderHistory: 'page', walk: 'older-pager' }, verbs: () => ({ history: v.history, older: v.older }),
-    deps: { walkLater: (key, ms, run) => { const i = key.startsWith('stretch:') ? timers.findIndex((x) => x.key === key) : -1; timers.splice(i < 0 ? timers.length : i, i < 0 ? 0 : 1, { key, ms, run }); }, diskRead: () => ({ free: 1e12, total: 2e12 }) } });
-  Object.assign(w, { v, timers, waits: [] });
-  await w.eng.store.index.update(() => { const en = w.eng.store.index.entry(A, ROOM); delete en.looked; Object.assign(en, { anchor: last.vendorId, walkedAt: T0, lastAt: last.at, readAt: last.at, unread: 0 }); }, { durable: true });
-  const next = () => timers.findIndex((x) => x.key.startsWith('stretch:'));
-  w.start = async () => { w.eng.start(); await until(() => w.row(ROOM).looked === 1); for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 10)); await w.eng.pass(A, { force: true }); };
-  w.again = async () => { timers.length = 0; await w.restart(); await w.start(); };
-  w.looks = async (most = 300) => { let n = 0; for (; n < most; n++) { const i = next(); if (i < 0) break; const [x] = timers.splice(i, 1); w.waits.push(x.ms); w.now = (w.now || NOW) + x.ms; await x.run(); } await w.eng.settleWakes(); return n; };
-  /** …up to the look that waits longer than `ms` */
-  w.till = async (ms) => { for (let n = 0; n < 300; n++) { const i = next(); if (i < 0 || timers[i].ms > ms) return i < 0 ? null : timers[i].ms; await w.looks(1); } return null; };
-  w.log = () => fs.readFileSync(w.file[ROOM].log, 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x));
-  w.holds = () => { const ids = w.log().map((x) => x.vendorId); return { n: ids.length, twice: ids.length - new Set(ids).size, missing: v.said.filter((x) => !ids.includes(x.vendorId)).length }; };
-  w.gaps = () => S.read(w.row(ROOM));
-  w.spots = async () => (await w.eng.messagesAsync(A, ROOM, { limit: 200 })).gaps || [];
-  w.follow = () => followed(w);
-  w.writes = []; const real = w.eng.store.prependRecordsAsync; w.eng.store.prependRecordsAsync = async (...a) => { const o = await real(...a); w.writes.push(o.appended); return o; };
-  return w;
-}
-const ALL = [...HELD, ...NIGHT], WAS = walked(HELD, NIGHT), id = (i) => `${ROOM}-n${String(i).padStart(4, '0')}`;
 
 console.log('② one look at each log, and what it tells is brought');
 {
@@ -155,7 +104,7 @@ console.log('② one look at each log, and what it tells is brought');
 console.log('③ where the log cannot tell');
 {
   const quiet = async (E, tag, name, log) => {
-    const w = await scene(E, tag, name, log, ALL); await w.follow(); await w.start(); const spots = (await w.spots()).length, open = w.gaps().map(span).join(); await w.looks();
+    const w = await scene(E, tag, name, log, ALL); await w.follow({ all: true }); await w.start(); const spots = (await w.spots()).length, open = w.gaps().map(span).join(); await w.looks();
     const out = { open, spots, ...w.holds(), asked: w.v.asked.length, writes: w.writes.filter(Boolean).join(), over: w.writes.length, done: w.gaps().map((s) => `${s.state} ${s.n}`).join(), lines: w.woke.length }; await w.end(); return out;
   };
   const a = await quiet(ENG, 'sorted', 'sorted', inOrder(WAS)), b = await quiet(ENG, 'whole', 'whole', ALL);
@@ -163,7 +112,7 @@ console.log('③ where the log cannot tell');
   ok(a.done === 'done 800' && a.lines === 1, 'then it is said how many came, there and to the agent', a);
   ok(b.asked >= 20 && b.over === 0 && b.done === '' && b.lines === 0 && b.n === 1012, `nothing was missing: ${b.asked} calls, the log is written over not once, and nobody reads a word of it`, b);
   const rowRefused = async (E, tag) => {
-    const w = await scene(E, tag, 'sorted', inOrder(WAS), ALL), ix = w.eng.store.index, real = ix.update; await w.follow(); await w.start(); let n = 0;
+    const w = await scene(E, tag, 'sorted', inOrder(WAS), ALL), ix = w.eng.store.index, real = ix.update; await w.follow({ all: true }); await w.start(); let n = 0;
     ix.update = async (fn, o) => { if (o && o.durable && ++n === 2) throw Object.assign(new Error('made up'), { code: 'store-blocked' }); return real.call(ix, fn, o); };   // the first landing is held whole: the second one writes
     await w.looks(); const out = { ...w.holds(), asked: w.v.asked.length, done: w.gaps().map((s) => `${s.state} ${s.n}`).join(), lines: w.woke.length }; await w.end(); return out;
   };
@@ -247,46 +196,11 @@ console.log('⑥ the line on the account');
   const c = (n, a) => w({ missed: { days: n, perDay: 480, checking: true }, ...a });
   ok(c(9) === 'Checking whether messages were missed earlier — about 9 days (at most 480 requests a day).' && /^Checking whether .* less than a day/.test(c(1)) && c(9, { enabled: false }) === '', 'of none of it is it known that anything was missed: the line says no more than that');
   ok(w({ missed: null }) === '' && w({ missed: { days: 0 } }) === '' && CC.missedLineText(null) === '', 'nothing left: no line');
+  const PANEL = fs.readFileSync(`${REPO}/src/lib/channels-panel.js`, 'utf8'), drawn = (txt) => /\n  const missed = \(\) => \{ const text = chanCaps\.missedLineText\(a, \{ t \}\); return text \? \[noteLine\('chan-sec-note', text\)\] : \[\]; \};/.test(txt) && txt.split('out.push(...missed());').length === 3;
+  ok(drawn(PANEL) && !drawn(anchored(PANEL, '\n  out.push(...missed());\n', '\n', 'not drawn')), 'the card draws it, of an account that is on and of one that is off. RED, a card that does not');
 }
 
-console.log('⑦ the topics of a long stop');
-{
-  const TOP = `${ROOM}-top`, FEED = { via: 'search', scope: null, option: null, pageSize: 30, pagesPerPass: 5, perMin: 10, maxWindowSec: 3600, catchUp: { chatType: 'p2p', pagesMax: 20, topicPages: 2 }, describes: false, timeUnit: 'ms' };
-  const place = { threadKey: TOP, root: `${ROOM}-m1`, replyTo: `${ROOM}-m1` }, replies = Array.from({ length: 6 }, (_, i) => msg(ROOM, `late${i}`, 6060 + i, 'brook', `${i === 3 ? 'urgent, ' : ''}late ${i}`, place)), before = Array.from({ length: 4 }, (_, i) => msg(ROOM, `before${i}`, 1.2 + i / 10, 'brook', `urgent, before ${i}`, place));
-  /** ten hours without the program: six replies in a topic of old, and `plain` other messages after them. That topic was never walked: of the four said before the one that is held none is */
-  const stop = async (E, tag, plain = 0, { refuse = null, more = 0 } = {}) => {
-    const all = HELD.slice(), asked = [];
-    const w = await world(E, tag, ['topics', [[ROOM, HELD, byLine(ROOM)]]], { cold: true, caps: { changeFeed: FEED }, verbs: () => ({
-      changes: async ({ from, to, pageToken, chatType, pageSize }) => {
-        const hours = Math.round((to - from) / 3600e3); asked.push({ hours, chatType });
-        if (refuse === 'token' && hours > 1 && pageToken) throw new CH.ChannelError('vendor-error', 'made up: that token', { retryable: true });
-        if (refuse === 'range' && hours > 1 && chatType !== 'p2p') return { hits: [{ convId: ROOM, vendorId: `${ROOM}-m1`, at: T0 - 900 * MIN, updatedAt: null, threadKey: null, isP2p: false, fromId: 'x' }], more: false, pageToken: null, total: 1, malformed: 0 };
-        const list = chatType === 'p2p' ? [] : inOrder(all).reverse().filter((x) => x.at >= from && x.at <= to), off = Number(pageToken) || 0, more = off + pageSize < list.length;
-        return { hits: list.slice(off, off + pageSize).map((x) => ({ convId: ROOM, vendorId: x.vendorId, at: x.at, updatedAt: null, threadKey: x.threadKey || null, isP2p: false, fromId: x.author.id })), more, pageToken: more ? String(off + pageSize) : null, total: list.length, malformed: 0 };
-      },
-      threadHistory: async (_c, key, { anchor }) => { const list = inOrder(all).filter((x) => x.threadKey === key), i = list.findIndex((x) => x.vendorId === anchor); return { records: list.slice(i + 1), anchor: list.at(-1).vendorId, reachedAnchor: true, complete: true }; },
-    }) });
-    await followed(w); const run = async (n) => { for (let i = 0; i < n; i++) { w.now = (w.now || NOW) + 31e3; w.eng.tick(); await w.eng.idle(A); } };
-    await run(4); const first = asked.filter((x) => x.hours > 1 && x.chatType === null).length;
-    all.push(...before, ...replies, ...Array.from({ length: plain }, (_, i) => msg(ROOM, `plain${i}`, 6100 + i, 'ada', `plain ${i}`))); w.now += 600 * MIN; await run(8); if (more) await run(more); await w.eng.settleWakes();
-    const ids = fs.readFileSync(w.file[ROOM].log, 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x).vendorId), card = w.eng.digest().adapters.find((a) => a.id === A) || {};
-    const out = { first, came: replies.filter((x) => ids.includes(x.vendorId)).length, asked: asked.filter((x) => x.hours > 1 && x.chatType === null).length, woken: w.woke.filter((x) => !x.stash).map((x) => (/before \d/.test(x.text) ? 'of old' : /late 3/.test(x.text) ? 'late' : 'other')).join(), line: CC.feedTopicsText(card.feed, { now: w.now }), later: CC.feedTopicsText(card.feed, { now: w.now + 25 * 3600e3 }), parked: !!(card.feed && card.feed.refused) || /parked/.test(J(card.feed && card.feed.mode)), last: asked.at(-1).hours };
-    await w.end(); return out;
-  };
-  const a = await stop(ENG, 'topics-w'), b = await stop(ENG, 'topics-many', 100), r = await stop(engineWith('topics-unasked', 'if (w.gap && decl.catchUp && decl.catchUp.topicPages &&', 'if (false &&'), 'topics-red');
-  ok(a.first === 0 && a.asked === 1 && a.came === 6 && a.line === '', 'ten hours off: that span is asked for once more, one page, and the six replies in a topic of old come; a first run asks nothing of it', a);
-  ok(a.woken === 'late', 'an agent that follows it hears of what was said during the stop; the older replies that the same walk brought wake nobody', a.woken);
-  ok(b.asked === 2 && b.came === 0 && /^Not every message between .+ and .+ could be looked through for replies in threads\. Open a thread to load what it misses$/.test(b.line) && b.later === '', 'more than is looked through: it ends after its pages, and the account says so for a day', b);
-  ok(r.asked === 0 && r.came === 0, 'RED, that span not asked: not one of the six comes', r);
-  const k = await stop(ENG, 'topics-token', 100, { refuse: 'token', more: 12 }), kr = await stop(engineWith('topics-for-ever', 'if (!token) f.topics.run = 0;', 'if (!token) { f.topics.run = 0; f.topics.pages = 0; f.topics.fails = 0; }'), 'topics-token-red', 100, { refuse: 'token', more: 12 });
-  ok(k.asked <= 4 && k.line && kr.asked > 8, `its second page refused each time: it ends after its pages, ${k.asked} calls, and says so. RED, counted anew from each first page: ${kr.asked} calls so far`, { k, kr });
-  const g = await stop(ENG, 'topics-range', 0, { refuse: 'range', more: 4 });
-  ok(g.asked === 1 && g.line && !g.parked && g.last <= 1, 'an answer from outside the span ends that search alone, asked once: the feed goes on with what is said now', g);
-  const FD = require(`${REPO}/src/channel-feed.js`), full = Object.fromEntries(Array.from({ length: FD.THREAD_OWED_MAX - 2 }, (_, i) => [`live${i}`, 100])), fit = FD.topicsFit(full, new Map([['old1', 5], ['live0', 6], ['old2', 9], ['old3', 7]]));
-  ok([...fit.take.keys()].join() === 'live0,old2,old3' && fit.dropped === 1 && FD.topicsFit(null, new Map([['x', 1]])).take.size === 1, 'a topic of the stop takes a free place, the newest first; none is taken from a reply of now', { take: [...fit.take.keys()], dropped: fit.dropped });
-}
-
-console.log('⑧ a topic of which one reply came by itself');
+console.log('⑦ a topic of which one reply came by itself');
 {
   const KEY = `${ROOM}-topic`, ROOT = msg(ROOM, 'root', 20, 'ada', 'the question', { threadKey: KEY }), R = Array.from({ length: 120 }, (_, i) => msg(ROOM, `r${String(i).padStart(3, '0')}`, 30 + i, 'brook', `an answer ${i}`, { threadKey: KEY, root: ROOT.vendorId, replyTo: ROOT.vendorId }));
   /** `n` replies at the service, listed from the newest back; the one at `held` stands in the log */
@@ -309,7 +223,7 @@ console.log('⑧ a topic of which one reply came by itself');
   ok(r.got === 20 && !r.gaps.length, `RED, stopped at it: ${40 - r.got} replies are not there, and nothing says so`, r);
 }
 
-console.log('⑨ a right that comes back');
+console.log('⑧ a right that comes back');
 {
   const back = async (E, tag) => {
     const w = await scene(E, tag, 'former', WAS, ALL), said = () => w.gaps().map((s) => s.state || 'open').join(), pass = async () => { w.now = (w.now || NOW) + 10 * MIN; await w.eng.pass(A, { force: true }); await w.looks(); };
@@ -327,7 +241,7 @@ console.log('⑨ a right that comes back');
   ok(r.then === 'ended' && r.missing > 0, `RED, never asked again: ${r.missing} stay missing`, r);
 }
 
-console.log('⑩ the mark on the row');
+console.log('⑨ the mark on the row');
 {
   const marks = async (E, tag) => {
     const w = await nightScene(E, tag, MISSED), at = MISSED.at(-1).at + MIN, row = () => w.eng.digest({ keys: [`${A}/${ROOM}`] }).conversations[0], n = () => FO.atYouOf(row(), at), raw = () => FO.atYouOf(w.row(ROOM), at);

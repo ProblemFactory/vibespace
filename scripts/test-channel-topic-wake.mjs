@@ -3,6 +3,7 @@
 //   ① four hundred replies over two passes: one wake, when the last of them is there (RED: one a pass); it shows the last ones said (RED: the last ones that came), and a message that came by itself meanwhile goes after them
 //   ② it waits an hour at the longest (RED: for as long as the walk takes), from the first one that still waits (RED: from one that has left with another wake); where the hub reads the conversation no more it is told at the next look (RED: never)
 //   ③ an account that is switched off meanwhile: nothing is billed before it is on again (RED: at once), and after a day its owner is asked (RED: billed)
+//   ④ the program is stopped between two passes: what waited stands on the row, and the start tells it (RED: it waits for a message that may never come)
 // What happens while they wait: test-channel-topic-wake-meanwhile. The REAL engine and store over a folder; a scripted service (scripts/channel-stretch-world.mjs). In process; no vendor.
 import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
@@ -54,6 +55,18 @@ console.log('③ an account that is switched off');
   const d = await hearing(ENG, 'told-off-days', off(96)), dr = await hearing(engineWith('days-old-and-billed', '(x.at > 0 && F.heldTooOld(null, x.at, t) ? ', '(false ? '), 'told-off-days-red', off(96));
   ok(d.then.away === 0 && d.then.on === 0 && d.then.asked === 'channel-held-digest', 'on again after four days: too old to be told by itself, its owner is asked', d);
   ok(dr.then.on === 1 && dr.then.asked === '', 'RED, its age not asked: a wake for what was said four days ago', dr);
+}
+
+console.log('④ a stop between two passes');
+{
+  /** the program stops after the first pass, and starts again five minutes later: its start tells what it finds on the row, and the pass after it what is said since */
+  const stop = { passes: 1, then: async (w, { said, pass }) => {
+    const held = w.row(ROOM).pending.length; w.now += 5 * 60e3; await w.restart(); w.eng.start(); await until(() => w.woke.length, 100); const start = await said(); await pass(5); return { held, start, end: await said(), untold: (w.row(ROOM).pending || []).length };
+  } };
+  const SOON = anchored(ENG_SRC, 'const BOOT_PENDING_DELAY_MS = 5000;', 'const BOOT_PENDING_DELAY_MS = 20;', 'a start that tells at once');   // it leaves five seconds to whoever comes back with it
+  const s = await hearing(M.load(ENG_REL, SOON, 'soon'), 'told-stopped', stop), sr = await hearing(M.load(ENG_REL, anchored(SOON, 'track(owedAtBoot.completed.length ? completing.then(pendingNow) : pendingNow());', '', 'kept by heart'), 'soon-red'), 'told-stopped-red', stop);
+  ok(s.turns === '0' && s.then.held === 30 && s.then.start === 1 && s.then.end === 1 && s.then.untold === 0 && s.left === 0, 'stopped half way: the start tells what stood on the row, the walk goes on and its end tells the rest. Two wakes, and nobody is told of nothing', s);
+  ok(sr.then.start === 0, 'RED, a start that does not look at the rows: the first two hundred and fifty wait for the next message', sr);
 }
 
 report();

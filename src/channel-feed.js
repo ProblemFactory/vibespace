@@ -156,10 +156,12 @@ function window(feed, now, decl = {}, { overlapSec = OVERLAP_DEFAULT_SEC, tokenA
 /** THE SPAN A LONG STOP LEFT UNSEARCHED FOR TOPICS (B-7169), one still waiting made wider: a reply in a topic stands in no chat listing, so what a chat's own catch-up brings holds none of them */
 function topicsSpan(prev, gap) {
   const from = prev && !prev.done && num(prev.from) !== null ? Math.min(Number(prev.from), Number(gap.from)) : Number(gap.from);
-  return { from, to: Number(gap.to), pages: 0, run: 0, named: 0, done: false, bounded: false };
+  return { from, to: Number(gap.to), pages: 0, run: 0, named: 0, done: false, bounded: false, ...(prev && !prev.done && prev.marks ? { marks: prev.marks } : {}) };
 }
-/** so many failures of that search end it */
-const TOPICS_TRIES = 3;
+/** so many failures of that search end it, and it waits so long after the first and the second: a line that drops for some seconds costs one of them (主开发 r17456) */
+const TOPICS_TRIES = 3, TOPICS_WAIT_MS = Object.freeze([60e3, 5 * 60e3]);
+/** is a page of that search due? */
+const topicsDue = (span, now) => !!span && !span.done && !(Number(span.again) > now);
 /** …it ended before all of it was looked through (its pages spent, a row without a place for more, a refusal) */
 const topicsEnded = (span, at) => ({ ...span, done: true, bounded: true, doneAt: at });
 /** WHICH OF THOSE TOPICS A ROW TAKES (`owed` = its marks, `named` = Map<threadKey, at>): one that is owed already, and the newest others that find a free place. A
@@ -838,7 +840,7 @@ module.exports = {
   PROMOTE_MIN, DEMOTE_MIN, MISS_THRESHOLD, OVERLAP_MIN_SEC, OVERLAP_DEFAULT_SEC, PAGE_TOKEN_TTL_MS, PAGE_SIGS_MAX, PENDING_SAMPLES_MAX,
   FEED_VIA, FEED_AUTHORITY, TIME_UNITS, HIT_FIELDS, PARK_CODES, MODES, EPOCH_MIN_MS, ID_MAX, THREAD_KEY_SEP,
   SHAPE_BAD_SHARE, SHAPE_MIN_ITEMS, SHAPE_FIELDS_MAX, SHAPE_FIELD_NAMES_MAX, UNREADABLE_RECENT_MS, UNREADABLE_RING_MAX,
-  window, TOPICS_TRIES, topicsSpan, topicsEnded, topicsFit, isoSec, isoMs, readTime, normalizeHit, cleanHit, pageVerdict, pageSig, foldHits, mergeThreadOwed, mergeThreadReach, owedSatisfied, birthFacts,
+  window, TOPICS_TRIES, TOPICS_WAIT_MS, topicsDue, topicsSpan, topicsEnded, topicsFit, isoSec, isoMs, readTime, normalizeHit, cleanHit, pageVerdict, pageSig, foldHits, mergeThreadOwed, mergeThreadReach, owedSatisfied, birthFacts,
   sample, minuteAt, pagesLeft, modeVerdict, trimSeen, threadDueKey, splitThreadDueKey, freshMs, idOf,
   fieldList, mergeFieldLists, shapeVerdict, recentUnreadable, recentUnreadableCount,
   GAPS_MAX, gapVerdict, addGap, coverageOf,

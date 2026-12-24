@@ -138,7 +138,7 @@ function engineOver(E, dir, w, { limits = null, settings = {}, caps = {}, verbs 
       ...verbs(w, deps),
     }),
   });
-  const deliver = { deliverToConversation: async (cid, text) => { if (w.deaf) return { ok: false, reason: 'made up', refused: 'error' }; w.woke.push({ cid, text }); if (w.ladder) await w.ladder; return { ok: true, lane: 'message' }; }, stashFor: (cid, e) => { if (w.deaf) throw new Error('made up'); w.woke.push({ cid, text: e.text, stash: true }); return { stored: true, why: null }; }, stashPeek: () => [] };
+  const deliver = { deliverToConversation: async (cid, text) => { if (w.deaf) return { ok: false, reason: 'made up', refused: 'error' }; w.woke.push({ cid, text }); if (w.ladder) await w.ladder; return { ok: true, lane: 'message' }; }, stashFor: (cid, e) => { if (w.deaf) throw new Error('made up'); w.woke.push({ cid, text: e.text, stash: true }); return { stored: true, why: null }; }, stashSlot: (cid, slot, e) => { const i = w.woke.findIndex((x) => x.slot === slot), x = { cid, text: e.text, about: e.about, slot, stash: true }; w.woke.splice(i < 0 ? w.woke.length : i, i < 0 ? 0 : 1, x); return { filed: true, removed: false, stored: true }; }, stashPeek: () => w.woke.filter((x) => x.slot) };   // one entry a slot, renewed where it stands
   return E.create({ dataDir: dir, env: {}, registry, broadcast: (m) => w.told.push(m), deliver, log: { ...quiet, warn: (...a) => { if (w.warned) w.warned.push(a.join(' ')); } }, serverSetting: (k) => settings[k], liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: [] }], now: () => w.now || NOW, placesLimits: limits, ...deps });
 }
 const rowKey = (c) => `${A}/${c}`;

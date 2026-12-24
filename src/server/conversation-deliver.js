@@ -764,7 +764,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  whole (`whole`). It is filed again ONLY when its `set` differs from the entry standing there, or — with none there —
    *  from the set it last HANDED (never the same set twice). `envelope` null: the slot's entry leaves (nothing left to say).
    *  A slot entry claimed by a hand-over in flight is left alone (the next call decides). `forget` with a null envelope: the
-   *  set it handed is forgotten too (the set emptied — the same member waiting again is a new wait). → {filed, removed} */
+   *  set it handed is forgotten too (the set emptied — the same member waiting again is a new wait). `about`: judged by the gate at
+   *  every read, as stashFor's (B-7169: what a conversation's older messages were; its producer reads it back to renew the entry). → {filed, removed} */
   function stashSlot(cid, slot, envelope, { set = [], forget = false } = {}) {
     if (!cid || !slot) return { filed: false, removed: false };
     const setKey = JSON.stringify([...new Set((set || []).map(String))].sort());
@@ -782,7 +783,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     }
     const handed = ((slots[cid] || {})[slot] || {}).handed;
     if (i >= 0 ? q[i].setKey === setKey : handed === setKey) return { filed: false, removed: false };
-    const now = Date.now(), its = follows.stamp(cid, now), entry = { source: envelope.source || 'agent', kind: 'notification', fromName: 'VibeSpace', text: String(envelope.text == null ? '' : envelope.text), ts: now, ...(its > now ? { filedAt: its } : {}), whole: true, slot: String(slot), setKey };
+    const now = Date.now(), its = follows.stamp(cid, now), about = aboutOf(envelope.about), entry = { source: envelope.source || 'agent', kind: 'notification', ...(about ? { about } : {}), fromName: envelope.fromName || 'VibeSpace', text: String(envelope.text == null ? '' : envelope.text), ts: now, ...(its > now ? { filedAt: its } : {}), whole: true, slot: String(slot), setKey };
     if (i >= 0) q[i] = entry; else (stash[cid] = q).push(entry);
     const stored = writeStashNow('msg-stash.json: a keyed slot'); stashChanged(cid);
     return { filed: true, removed: false, stored, ...(stored ? {} : { why: notOnDiskWhy() }) };   // U5 (r6989): what the write did — «filed» alone said it whatever the write did

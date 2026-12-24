@@ -506,6 +506,10 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "stopGoesOn": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "storedAt": {
     "n": 1,
     "kind": "paused-road"

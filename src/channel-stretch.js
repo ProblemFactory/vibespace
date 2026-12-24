@@ -41,6 +41,8 @@ const TRIES_MS = Object.freeze([60e3, 5 * 60e3, 30 * 60e3, 2 * 3600e3, 12 * 3600
 const LINE_MS = 2 * 3600e3;
 /** «Too many» this often on one day ends that day for the account. */
 const SLOW_A_DAY = 3;
+/** The refusals that a right given later lifts: what ended by one of them is asked for once more (`reopened`). */
+const LIFTED = new Set(['forbidden', 'not-found']);
 
 const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
 /** The store's own order, `(at, id)` (src/channel-store.js cmpRecord). A place without an id stands before every message of its instant. */
@@ -71,7 +73,7 @@ function put(en, list) {
 function bounded(list) {
   const out = list.slice().sort((a, b) => cmp(a.to, b.to));
   while (out.length > MAX) {
-    const over = out.filter((s) => s.state === 'done'), first = over.find((s) => !times(s.named).length) || over[0];   // one that names the person goes last: its line was not seen yet
+    const over = out.filter((s) => s.state === 'done' || (s.state && s.quiet)), first = over.find((s) => !times(s.named).length) || over[0];   // one that names the person goes last: its line was not seen yet. A quiet one that was refused is said nowhere
     if (first) { out.splice(out.indexOf(first), 1); continue; }
     const kind = out.filter((s) => s.old).length > 1, [a, b] = out.filter((s) => !s.old === !kind);   // two of one kind: a day's calls for the old ones are not taken by a new one, nor does a new one wait for them
     const { state, code, ended, tries, breaks, again, held, back, quiet, you, named: _when, calls, ...later } = b, named = num(a.you) + num(you), when = times(a.named, b.named);
@@ -168,9 +170,11 @@ function filedOld(list, { gaps = [], blind = null, pages = 0, since = 0 } = {}) 
   }
   return bounded([...list, ...olds.map((g) => ({ from: g.from, to: g.to, top: g.to, n: 0, old: true, calls: Math.max(1, Math.ceil((num(g.to.at) - num(g.from.at)) * num(pages))), ...(g.quiet ? { quiet: true } : {}), ...(g.quiet || g.joined ? { joined: true } : {}) }))]);
 }
-/** The one to bring first: the newest that is still open (what was said last is asked for first), an old one behind every other; with `now`, one that does not
- *  wait after a fault. `old: false` = none of those that were left out before (their calls of this day are spent). */
-const nextOf = (list, now = null, { old = true } = {}) => list.filter((s) => isOpen(s) && (old || !s.old) && (now === null || num(s.again) <= now)).reduce((m, s) => (!m || (!s.old === !m.old ? cmp(s.to, m.to) > 0 : !s.old) ? s : m), null);
+/** The one to bring first: the newest that is still open (what was said last is asked for first), an old one behind every other, and among the old ones what the log told before what it
+ *  could not tell (`behind`: a chat that is only looked through may take thousands of calls); with `now`, one that does not wait after a fault. `old: false` = none of those that were left
+ *  out before (their calls of this day are spent). */
+const behind = (s) => (!s.old ? 0 : s.quiet ? 2 : 1);
+const nextOf = (list, now = null, { old = true } = {}) => list.filter((s) => isOpen(s) && (old || !s.old) && (now === null || num(s.again) <= now)).reduce((m, s) => (!m || (behind(s) === behind(m) ? cmp(s.to, m.to) > 0 : behind(s) < behind(m)) ? s : m), null);
 /** About how many calls an open old one still takes: its part that is not walked yet. */
 const callsLeft = (s) => Math.max(1, Math.ceil(num(s.calls) * Math.min(1, (num(s.to.at) - num(s.from.at)) / Math.max(1, num((s.top || s.to).at) - num(s.from.at)))));
 /** Where all that are open wait: how long the shortest of them does (null: none is open). `day` = how long until the old ones have calls again (0: they have some). */
@@ -210,7 +214,7 @@ function landed(list, { start, to = null, n = 0, known = 0, you = [], youKnown =
 /** A fault. `code` = the service's own word where it stays ('forbidden', 'not-found', …): every open stretch of the conversation ends. Else one more try is
  *  counted, and the last one ends it. `line` = no answer came at all: counted apart (`breaks`), and ends nothing. → { list, wait } */
 function failed(list, { start, code = null, stays = false, line = false, now = 0 }) {
-  const ended = (s) => (s.quiet ? null : { ...s, state: 'ended', code: code || 'vendor-error', ended: num(now) });   // of a quiet one nobody knows that anything is missing
+  const ended = (s) => (s.quiet && !LIFTED.has(code) ? null : { ...s, state: 'ended', code: code || 'vendor-error', ended: num(now) });   // of a quiet one nobody knows that anything is missing: it stands, said nowhere, only where a right may still come back
   if (stays) return { list: list.map((s) => (isOpen(s) ? ended(s) : s)).filter(Boolean), wait: 0 };
   const s = list.find((x) => isOpen(x) && cmp(x.to, start) === 0);
   if (!s) return { list, wait: TRIES_MS[0] };
@@ -218,9 +222,9 @@ function failed(list, { start, code = null, stays = false, line = false, now = 0
   const wait = last ? 0 : line ? Math.min(LINE_MS, TRIES_MS[Math.min(n, TRIES_MS.length) - 1]) : TRIES_MS[n - 1];
   return { list: list.map((x) => (x !== s ? x : last ? ended(x) : { ...x, [line ? 'breaks' : 'tries']: n, again: now + wait })).filter(Boolean), wait };
 }
-/** THE RIGHT TO READ IT CAME BACK (`since` = when): a stretch that ended before by such a refusal is asked for again, once. `codes` = the refusals that a right lifts → the list, or null: none of it ended so */
-function reopened(list, { since, codes }) {
-  const again = (s) => s.state === 'ended' && codes.has(s.code) && num(s.ended) < num(since);
+/** THE RIGHT TO READ IT CAME BACK (`since` = when): a stretch that ended before by such a refusal (`LIFTED`), a quiet one too, is asked for again, once → the list, or null: none of it ended so */
+function reopened(list, { since }) {
+  const again = (s) => s.state === 'ended' && LIFTED.has(s.code) && num(s.ended) < num(since);
   if (!list.some(again)) return null;
   return list.map((s) => { if (!again(s)) return s; const { state, code, ended, tries, breaks, again: _due, ...open } = s; return open; });
 }
@@ -290,5 +294,12 @@ function newsLine({ n, from, to, where = '', m = null, of = 0, most = false, par
   const match = m === null ? '' : `; ${most && m ? 'up to ' : ''}${m}${of ? ` of the newest ${of}` : ''} match${m === 1 ? 'es' : ''} your rule${part ? ' (only its parts that need no judge and no place were asked)' : ''}`;
   return `${n} earlier message${n === 1 ? '' : 's'}${where ? ` in ${where}` : ''}, ${old ? `missed between ${when(from)} and ${when(to)}` : `said from ${when(from)} to ${when(to)} while this computer was not reading`}, ${n === 1 ? 'was' : 'were'} brought${match}.`;
 }
+/** An agent has ONE entry for all that was left out before (主开发 r17456): a line for each such stretch, the last NEWS_MAX of them; of the others it says how many messages they were. `was` = what
+ *  the entry that waits holds ({olds, more}), `one` = {key, id, n, line} → { olds, more, text }. Five: the entry carries them beside its text, and has 8 KB for that (conversation-deliver.js ABOUT_MAX_BYTES) */
+const NEWS_MAX = 5;
+function oldNews(was, one) {
+  const all = [...((was && was.olds) || []), one], olds = all.slice(-NEWS_MAX), more = num(was && was.more) + all.slice(0, -NEWS_MAX).reduce((n, x) => n + num(x.n), 0);
+  return { olds, more, text: [...(more ? [`${more} more earlier messages were brought before these.`] : []), ...olds.map((x) => x.line)].join('\n') };
+}
 
-module.exports = { MAX, OLD_MAX, OLD_A_DAY, WALK_MAX, listed, traces, filedOld, PAGES_A_LANDING, TRIES_MS, LINE_MS, SLOW_A_DAY, cmp, placeOf, oldestOf, read, put, isOpen, bounded, filed, nextOf, restOf, callsLeft, judged, withdrawn, landed, failed, reopened, sightOf, markedRead, above, spots, threadSpots, spotIn, among, spotAfter, gaveUp, agentLine, newsLine };
+module.exports = { MAX, OLD_MAX, OLD_A_DAY, WALK_MAX, listed, traces, filedOld, PAGES_A_LANDING, TRIES_MS, LINE_MS, SLOW_A_DAY, cmp, placeOf, oldestOf, read, put, isOpen, bounded, filed, nextOf, restOf, callsLeft, judged, withdrawn, landed, failed, reopened, sightOf, markedRead, above, spots, threadSpots, spotIn, among, spotAfter, gaveUp, agentLine, newsLine, oldNews };
