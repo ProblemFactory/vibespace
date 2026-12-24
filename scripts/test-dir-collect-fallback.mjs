@@ -61,7 +61,7 @@ console.log('⑩ THE LAW (r2974): a machine\'s listing is never worse than the r
 {
   const DH = require(REPO + '/src/agentd/dir-handle.js'), WP = require(REPO + '/src/agentd/worker-pool.js');
   const { EventEmitter } = await import('node:events');
-  const until = async (pred, ms) => { const end = Date.now() + ms; while (!(await pred()) && Date.now() < end) await sleep(20); return !!(await pred()); };
+  const until = async (pred, ms) => { for (const end = Date.now() + ms; ;) { if (await pred()) return true; if (Date.now() >= end) return false; await sleep(20); } };   // (the first yes counts: a question asked again could be answered late)
   const statOf = (m) => ({ id: m.id, result: { stat: { path: m.path, exists: true, isDir: true } } });
   // (a) THE HANDLE over a pool of ONE with no replacement, its worker a STAND-IN THAT IGNORES ITS END (never a real mount): a read of
   // a `vs-wedge-` path never answers and its terminate is never heard — the thread a dead NFS stat leaves in the kernel
@@ -123,11 +123,14 @@ console.log('⑩ THE LAW (r2974): a machine\'s listing is never worse than the r
   const plain = { text: '~/plainlist/', bases: [] };
   const listedOf = (r) => { const s = JSON.stringify((r && r.listing) || {}); return s.includes('alpha') && s.includes('beta'); };
   const okWords = (r) => !!r && !r.rowsLate && !r.factsLate && !r.partial && !r.verdict;
+  // THE SCENE IS FORMED, NEVER COUNTED ON (主开发 r17242): an agent that has just started loads its folder worker at the first ask, and refuses by name (or answers with late rows) until that one runs: a slow machine takes
+  // longer over it than one ask may wait. So the worker is asked until it answers whole, and what must be out is asked for until it IS out, each under a bound a red names. (An ask that is refused, or whose listing is late, sends no read of a folder inside.)
+  const FORMED = 20000, asked = [], saidOf = (wire) => { const t0 = Date.now(); return dm.dirCollect(wire, { timeoutMs: 8000 }).then((f) => (f && !DC.incomplete(f) ? 'whole' : 'late'), (e) => (e && e.state && e.state.why) || (e && e.code) || 'failed').then((w) => { asked.push(`${w} ${Date.now() - t0} ms`); return w; }); };
+  const warmWire = DS.plan({ ...plain, budgetMs: 2000 }, HOME).wire, warm = await until(async () => (await saidOf(warmWire)) === 'whole', FORMED), warmed = asked.splice(0).slice(0, 4);
   const healthy = await hm.dirSlice('h-pair', plain);
   const wedge = path.join(HOME, 'wedge', 'vs-dead-w'); mk('wedge/vs-dead-w'); setOld(path.join(HOME, 'wedge'));
   const Pw = DS.plan({ text: '~/wedge/', bases: [], budgetMs: 300 }, HOME);
-  await dm.dirCollect(Pw.wire, { timeoutMs: 8000 }).catch(() => null);
-  const isOut = await until(() => fs.existsSync(path.join(wedge, '.held')), 4000);
+  const heldNow = () => fs.existsSync(path.join(wedge, '.held')), isOut = await until(async () => { if (!heldNow()) await saidOf(Pw.wire); return heldNow(); }, FORMED);   // (asked again only while no read is out: one read is held)
   await sleep(700);   // past the hub's own plan budget (450 ms): the held read has outlived what this ask may wait
   const raw = dm.dirCollect.bind(dm); let asks = 0; const codes = [], whys = [];
   dm.dirCollect = (...a) => { asks++; return raw(...a).catch((e) => { codes.push(e && e.code); whys.push(e && e.state && e.state.why); throw e; }); };
@@ -144,8 +147,8 @@ console.log('⑩ THE LAW (r2974): a machine\'s listing is never worse than the r
   hmM._devices = new Map([['h-pair', dm]]); hmM.device = async () => dm;
   const today = await hmM.dirSlice('h-pair', plain);
   fs.writeFileSync(path.join(wedge, '.go'), '');
-  ok(!!(healthy && listedOf(healthy) && isOut && asks1 === 1 && asks2 === 2 && codes.join() === 'collector-stuck,collector-stuck' && whys.join() === 'held,held' && listedOf(r1) && okWords(r1) && listedOf(r2) && okWords(r2) && !(hm._collectStuck && hm._collectStuck.has('h-pair'))),
-    `on a REAL agent whose one read is out past this ask's budget: it SAYS so by name («${codes[0]}», ${whys[0]} — never «busy»), the plain path is LISTED by the release's road and the words promise nothing (no «still looking»); the next ask asks the collector again (${asks2 - asks1}) — refused at once while it holds, listed again — and nothing holds the machine`, { codes, whys, asks1, asks2, r1: { rowsLate: r1.rowsLate, factsLate: r1.factsLate, partial: r1.partial } });
+  ok(!!(warm && healthy && listedOf(healthy) && isOut && asks1 === 1 && asks2 === 2 && codes.join() === 'collector-stuck,collector-stuck' && whys.join() === 'held,held' && listedOf(r1) && okWords(r1) && listedOf(r2) && okWords(r2) && !(hm._collectStuck && hm._collectStuck.has('h-pair'))),
+    `on a REAL agent whose one read is out past this ask's budget: it SAYS so by name («${codes[0]}», ${whys[0]} — never «busy»), the plain path is LISTED by the release's road and the words promise nothing (no «still looking»); the next ask asks the collector again (${asks2 - asks1}) — refused at once while it holds, listed again — and nothing holds the machine`, { warm, warmed, healthyListed: listedOf(healthy), isOut, askedForIt: asked.slice(0, 4), codes, whys, asks1, asks2, r1: { rowsLate: r1.rowsLate, factsLate: r1.factsLate, partial: r1.partial } });
   ok(!!(today.rowsLate === true && !listedOf(today)), `RED: the hub's own catch put back to the earlier late shape (a mutant of src/hosts.js, ec1aa482c's catch) answers the same held agent «still looking» for the plain path (rowsLate ${today.rowsLate}) and lists nothing — an answer that cannot come while the read holds`, { rowsLate: today.rowsLate, partial: today.partial });
   // (b2) a machine whose agent says its collector has NO usable worker (gone — the stand-in of (a) on a machine): held on the release's
   // road — no collect asked — until its agent, asked behind the answers, says it has a live worker again
@@ -176,8 +179,9 @@ console.log('⑩ THE LAW (r2974): a machine\'s listing is never worse than the r
   // pool respawns one; the hub serves the plain path by the release's road, holds the machine, and lets it go once the agent says live
   mk('crashy/vs-crash-1'); setOld(path.join(HOME, 'crashy'));
   const Pc = DS.plan({ text: '~/crashy/', bases: [], budgetMs: 300 }, HOME);
-  await dm.dirCollect(Pc.wire, { timeoutMs: 8000 }).catch(() => null);   // the kid's fact: answered, then that worker ends
-  const sawGone = await until(async () => { const s = await dm.dirCollectState().catch(() => null); return !!s && s.live === false && s.why === 'gone'; }, 3000);
+  const crashed = () => fs.existsSync(path.join(HOME, 'crashy', 'vs-crash-1', '.crashed')); let asking = null; const ask = () => { asking = asking || saidOf(Pc.wire).finally(() => { asking = null; }); };   // the kid's fact: answered, then that worker ends
+  const sawGone = await until(async () => { if (!crashed()) ask(); const s = await dm.dirCollectState().catch(() => null); return !!s && s.live === false && s.why === 'gone'; }, FORMED);   // (its state is looked at beside the ask: «gone» lasts only until the pool has a new worker)
+  while (asking) await asking;
   const rawC = dm.dirCollect.bind(dm), gwhy = [];
   dm.dirCollect = (...a) => rawC(...a).catch((e) => { gwhy.push(e && e.code === 'collector-stuck' && e.state ? e.state.why : String(e && e.code)); throw e; });
   hm._collectStuckAskMs = null;   // (the product's own 10 s: no state ask yet)
