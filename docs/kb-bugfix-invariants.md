@@ -1195,6 +1195,7 @@
 - (2026-12-23) A GOAL THAT WAS MET COULD END THE ONE THAT RUNS (row B-72d1): a program writes a stretch of its file again, old times and all; the last goal record was taken for the newest. 不变量 = which record is the newest is asked of read-once.js, never of the line (kb-bugfix-invariants)
 - (2026-12-23) A CONVERSATION OPENED ON A PICKED ACCOUNT CAME BACK ON THE DEFAULT ONE (B-8604): the pick lived with the run. 不变量 = who pays goes with the conversation its start began, as picked; a removed account refuses the resume by name, never another in its place ⇒ «A CONVERSATION FORGOT»
 - (2026-12-24) AN AGENT'S REMOVAL OF A JOB TOOK ITS UNREAD NOTICES AWAY (row B-dffb; by reading): the end or the park its person had not seen left For you. 不变量 = what a job told its person is closed by them; an agent's `rm` closes the job's question alone ⇒ «ITS UNREAD NOTICES»
+- (2026-12-24) «FORK FROM HERE» FORKED THE WHOLE CONVERSATION under a window that showed the cut one: the page's create took the message and its frame did not name it. 不变量 = a leg follows a person's pick to the program's arguments, not to the next function ⇒ «FORKED THE WHOLE»
 - (2026-12-23) A FORK RAN WITH MORE LEAVE THAN THE CONVERSATION IT CAME FROM (row B-a545, 主开发 r16905): its create named the instance's default mode. 不变量 = the hub holds every fork to the narrower of the two modes, and saves it with the fork; not known asks ⇒ «MORE LEAVE THAN»
 
 ## A START BEFORE THE HOME WAS MOUNTED TOOK EVERY STOPPED CONVERSATION'S RECORD (row B-85cb, 主开发 r16662 / r16668, lane bl-tests-a)
@@ -13530,6 +13531,13 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - 不变量: a notice can outlive its job, so a press on one says «Job not found» instead of opening a list with nothing marked (src/lib/jobs-panel.js `sayIfGone`; an archived job and a schedule's run are answered by the hub and say nothing).
 - NAMED LIMIT: a kept notice counts toward the twenty open items a conversation may have. An archived record's removal never touched the items, on either door.
 - Gates: test-record-clear-stores (h) (both doors, the real tray, a red copy), test-control-says-why (the press), test-jobs-engine 7i.
+
+## «FORK FROM HERE» FORKED THE WHOLE CONVERSATION (found by a cold reading of row B-a545's cure, lane bl-accounts)
+
+- WHAT IT DID (read from the code; formed by a leg, no report): «Fork from here» under one of Claude's messages opened a window whose history ended at that message, while the program behind it was started from the whole conversation: it knew, and answered from, what stood after the cut.
+- WHY: when the fork's flags moved from the page to the hub (B-8b7b), `_doForkSession` handed `forkAtUuid` to `createSession`, the hub read `data.forkAtUuid`, and the create frame between them named `fork` alone. Two suites held the two ends as text; nothing held the frame.
+- 不变量: what a person picks is followed by a leg from the press to the program's own arguments. A check on each side of a hand-over does not see what is lost between them.
+- Gate: scripts/test-fork-keeps.mjs ⑫ (the page's own create, the hub's create, the arguments), with the frame as it was as its red.
 
 ## A FORK RAN WITH MORE LEAVE THAN THE CONVERSATION IT CAME FROM (row B-a545, 主开发 r16905 / r16912, lane bl-accounts)
 - WHAT IT DID (read from the code while the account of a fork was designed; formed by legs, no report): a conversation kept at «plan» or «ask before acting», on an instance whose default is «never ask», was forked. The fork's create named the default, so the fork acted without a question; a tool switched off for the source was on in the fork. Nothing said so.

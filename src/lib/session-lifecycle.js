@@ -279,6 +279,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       // char on remote helper terminals ("claude /login" → "laude").
       initialCommand: initialCommand || undefined,
       resume: !!resumeId, resumeId: resumeId||undefined, fork: fork||undefined, cols:120, rows:30, reqId,
+      forkAtUuid: (fork && forkAtUuid) || undefined,   // «Fork from this message»: the message it is cut at (B-8b7b: the server derives the program's flag from it). Without it the program copies the WHOLE conversation under a window that shows the cut one
       taskId: taskId || (Array.isArray(taskIds) && taskIds[0]) || undefined, // the server's _initialGroupId + session-meta taskId (the task context over the session token from the first turn; no spawn env carries it since the Task refactor P2)
       // lane new-session-form: EVERY group the New Session form picked, in the order picked (the server's _initialGroupIds,
       // meta taskIds); its presence also says "the form judged the browser profile by these groups" (ws-create)

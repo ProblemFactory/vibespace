@@ -79,12 +79,12 @@ const REAL = ['./fork-dialog.js', './fork-groups.js'], installReal = await loadL
 const PARTS = ['forkSession', 'forkFromMessage', '_openForkDialog', '_defaultForkName', '_doForkSession', '_openStartNow'];
 const pageOf = (w, inst = INST, install = installReal) => { const P = w.page(); class L { } install(L); for (const k of PARTS) P.app[k] = L.prototype[k].bind(P.app); P.app._getBackendSessionDefaults = () => ({ ...inst }); OPS.provide({ userState: () => w.state() }); return P; };
 const srcInfo = (id, o = {}) => ({ backend: 'claude', backendSessionId: id, sessionId: id, cwd: CWD, name: NAME, webuiMode: 'chat', ...o });
-/** `kept` = what is saved with the source, `live` = it runs now, `inst` = the instance's defaults, `ask` = laid over the page's frame, `hub` = the world's own parts → what the fork was started with, and what is saved with each of the two */
-const forked = async (kept, { live = null, inst = INST, ask = {}, info = {}, hub = {}, install, held = false } = {}) => {
+/** `kept` = what is saved with the source, `live` = it runs now, `inst` = the instance's defaults, `ask` = laid over the page's frame, `at` = the message it is forked from, `hub` = the world's own parts → what the fork was started with, and what is saved with each of the two */
+const forked = async (kept, { live = null, inst = INST, ask = {}, info = {}, hub = {}, install, held = false, at = null } = {}) => {
   const w = world(hub), SRC = CID(), OWN = CID(), backend = info.backend || 'claude', key = `${backend}:${SRC}`;
   const { account = '', ...picks } = kept || {}; if (kept) w.R.savePicks([{ key, config: picks }]);
   if (live) w.live('src-run', backend, { backendSessionId: SRC, ...(backend === 'claude' ? { claudeSessionId: SRC } : {}), ...live });
-  const P = pageOf(w, inst, install); await quiet(() => P.app._doForkSession(srcInfo(SRC, info), 'go on'));
+  const P = pageOf(w, inst, install); await quiet(() => P.app._doForkSession(srcInfo(SRC, info), 'go on', at));
   if (account) OPS.provide({ userState: () => { const st = w.state(), all = st.sessionConfigs || {}; return { ...st, sessionConfigs: { ...all, [key]: { ...(all[key] || {}), account } } }; } });   // (the account is a page's to save, never the hub's: laid over what the hub reads)
   if (held) OPS.provide({ userState: () => { throw Object.assign(new Error('held'), { code: 'store_unread' }); } });
   const frame = { ...P.creates[0], ...ask }, sent = [], before = new Set(w.active.keys());
@@ -306,11 +306,15 @@ say('— ⑫ THE DIALOG says it, and is judged before it closes');
   { const doorIn = (el) => { for (const k of (el && el.children) || []) { if (/fork-again-door/.test(k.className || '')) return k; const d = doorIn(k); if (d) return d; } return null; };
     const run = async (life) => { const s = await scene({ permission: 'plan' }, { life }); s.app.forkFromMessage(s.info, 'm-1'); await s.rest(); s.E['fork-title'].value = 'My own title'; s.type('a long first message'); s.E['btn-fork-send'].click(); await s.rest();
       const f = s.frames[0], shut = s.shut(); await quiet(async () => { f?.say({ type: 'error', code: 'cwd-missing', cwd: CWD, message: 'its folder is gone' }); await s.rest(); });
-      const x = { n: s.frames.length, fork: f && f.m.fork, at: f && f.m.forkAt, shut, said: /its folder is gone/.test((f && f.win.content.textContent) || ''), door: false }, door = doorIn(f && f.win.content); x.door = !!door; door?.onclick(); await s.rest();
+      const x = { n: s.frames.length, fork: f && f.m.fork, at: f && f.m.forkAtUuid, shut, said: /its folder is gone/.test((f && f.win.content.textContent) || ''), door: false }, door = doorIn(f && f.win.content); x.door = !!door; door?.onclick(); await s.rest();
       x.back = [s.shut(), s.E['fork-first-message'].value, s.E['fork-title'].value, s.app._pendingForkAt]; s.end(); return x; };
     const NONE = await loadLifecycle(anchored(PAGESRC, 'onCreateEnd?.(how, msg, winInfo)', 'onCreateEnd?.(how, msg)', 'the end names no window'), { real: REAL }), g = await run(installReal), r = await run(NONE);
-    ok(g.n === 1 && g.fork === true && g.shut === true && g.said === true && g.door === true && same(g.back, [false, 'a long first message', 'My own title', 'm-1']), 'refused later, by its folder or its account: the window that says why has a button that opens the dialog again with the same title and words, from the same message', g);
+    ok(g.n === 1 && g.fork === true && g.at === 'm-1' && g.shut === true && g.said === true && g.door === true && same(g.back, [false, 'a long first message', 'My own title', 'm-1']), 'refused later, by its folder or its account: the window that says why has a button that opens the dialog again with the same title and words, from the same message', g);
     ok(r.said === true && r.door === false && r.back[0] === true, 'RED, an end that names no window: it says why, and the typed words are gone', r); }
+  // «FORK FROM THIS MESSAGE»: the message it is cut at goes from the page's own create to the program's arguments
+  { const AT = CID(), WHOLE = await loadLifecycle(anchored(PAGESRC, '      forkAtUuid: (fork && forkAtUuid) || undefined,', '', 'the frame names no message'), { real: REAL }), cut = await forked(null, { at: AT }), all = await forked(null), r = await forked(null, { at: AT, install: WHOLE }), at = (x) => [(x.args || []).includes('--fork-session'), flag(x.run, '--resume-session-at')];
+    ok(same(at(cut), [true, AT]) && same(at(all), [true, null]), 'a fork from one message: the program is told to cut there; a fork of the whole conversation names none', [at(cut), at(all)]);
+    ok(same(at(r), [true, null]), 'RED, a frame that does not name it (as it was): the window shows the conversation up to that message, and the program goes on from all of it', at(r)); }
   // A TERMINAL'S FORK: the page's own line, over a real `created`
   { const run = async (life) => { globalThis.__lifeToasts = []; const s = await scene({ permission: 'plan' }, { life, info: { webuiMode: 'terminal' } }); s.app.forkSession(s.info); await s.rest(); const f = s.frames[0];
       await quiet(async () => { f?.say({ type: 'created', sessionId: 'sess-1-1', cwd: CWD, branch: { mode: 'plan', from: 'kept', keeps: null, unkept: true } }); await s.rest(); }); const x = { n: s.frames.length, mode: f && f.m.mode, said: globalThis.__lifeToasts.filter((m) => /Permission mode of the fork/.test(m)) }; s.end(); return x; };
