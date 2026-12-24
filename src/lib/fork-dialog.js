@@ -54,11 +54,12 @@ const says = (text) => { const p = el('fork-press-says'); if (p) p.textContent =
 const typed = (at) => ({ text: (el('fork-first-message')?.value || '').trim(), title: (el('fork-title')?.value || '').trim(), at });
 /** a fork whose dialog was closed while the hub was asked: said, with the way back to its words. Where that button takes the dialog from another fork, the words typed for that one are offered back in the same way */
 function closedUnasked(app, info, was) {
-  showToast(t('The Fork dialog was closed before VibeSpace answered, so nothing was started.'), { duration: 9000, action: { label: AGAIN(), run: () => {
+  const again = () => {
     const other = !el('dialog-fork')?.classList.contains('hidden') && app._pendingFork, words = typed(app._pendingForkAt);
     app._openForkDialog(info, was.at, was);
     if (other && words.text) closedUnasked(app, other, words);
-  } } });
+  };
+  showToast(t('The Fork dialog was closed before VibeSpace answered, so nothing was started.'), { duration: 9000, action: { label: AGAIN(), run: again } });
 }
 const stands = (app, turn) => app._forkTurn === turn && !el('dialog-fork')?.classList.contains('hidden');
 
