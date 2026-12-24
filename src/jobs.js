@@ -3684,13 +3684,15 @@ class JobManager {
    *  held record's lift) — there the door reads the stat itself, so EVERY PASS lifts it; no listing is asked and none is waited for */
   _liftSetAside(L) {
     if (!this._setAside || !this._setAside.size || this._unreadStopped || this.readOnly || (this._listingRoad() && !(L && L.rows))) return;
-    this._looksTogether(() => { for (const job of [...this._setAside]) {   // B-dc30: one allowance for the looks of all it lifts here
-      const run = job.runs && job.runs[job.runs.length - 1];
-      if (run && run._lateLift) continue;   // row B-1ec1 slice C (主开发 r14702 (5)): its lift awaits its records — that lift judges it
-      this._setAside.delete(job);
-      if (this.jobs.get(job.id) !== job || !run || run.endedAt) continue;
-      this._lateDoor(job, run, { listing: L, aside: true });   // the boot's door after the first turn: still not judged (C2) — set aside again, the next listing
-    } });
+    this._looksTogether(() => {   // B-dc30: one allowance for the looks of all it lifts here
+      for (const job of [...this._setAside]) {
+        const run = job.runs && job.runs[job.runs.length - 1];
+        if (run && run._lateLift) continue;   // row B-1ec1 slice C (主开发 r14702 (5)): its lift awaits its records — that lift judges it
+        this._setAside.delete(job);
+        if (this.jobs.get(job.id) !== job || !run || run.endedAt) continue;
+        this._lateDoor(job, run, { listing: L, aside: true });   // the boot's door after the first turn: still not judged (C2) — set aside again, the next listing
+      }
+    });
   }
   /** row B-1ec1 slice C (主开发 r14702): THE BOOT's DOOR AFTER THE FIRST TURN — a set-aside record at a listing's answer (`aside`), a held
    *  process record at its lift (`stampA`). The door first says what it owes, changing nothing; its run's exit record and memory sample
@@ -3748,12 +3750,14 @@ class JobManager {
    *  line past half) — one lift in flight a record; a set-aside record's lift is the listing's (_liftSetAside) */
   _lateDoorsAgain() {
     if (!this._lateDoors || !this._lateDoors.size || this._unreadStopped || this.readOnly) return;
-    this._looksTogether(() => { for (const [run, { job, stampA, judge }] of [...this._lateDoors]) {
-      if (run._lateLift) continue;
-      this._lateDoors.delete(run);
-      if (judge) { if (this._lateStill(job, run)) this._bootJudgeLate(job, run, judge.stamp, null); continue; }   // the late judge's own owed sample
-      this._lateDoor(job, run, { stampA });
-    } });
+    this._looksTogether(() => {
+      for (const [run, { job, stampA, judge }] of [...this._lateDoors]) {
+        if (run._lateLift) continue;
+        this._lateDoors.delete(run);
+        if (judge) { if (this._lateStill(job, run)) this._bootJudgeLate(job, run, judge.stamp, null); continue; }   // the late judge's own owed sample
+        this._lateDoor(job, run, { stampA });
+      }
+    });
   }
   _killGroup(job, sig, word = null, { onDone = null } = {}) { // handle-kill with act-time re-verification (B-16d9 law); word: the stop's at its bound (r12417)
     const run0 = job.runs && job.runs[job.runs.length - 1];
@@ -3911,6 +3915,14 @@ class JobManager {
   }
   /** …did its wrapper HEAR that stop from the engine? */
   _stopHeard(exit) { return !!exit.stop && ['engine', 'alone', 'alone-hub', 'intent-late'].includes(exit.stopBy); }
+  /** …had its main ENDED BY ITSELF before that stop? `mainBy` «ended» says only that the wrapper handled its main's end before the stop: an ordinary stop
+   *  signals the whole group, and the end of a main that DIED OF IT may be handled first — that end is the stop's. Its own only where the signal cannot
+   *  have reached it: the engine signalled the wrapper ALONE (`alone`, `alone-hub`), whatever its end; or nobody heard a signal (`intent`), and it did not
+   *  end by the very one a stop sends — the wrapper waits half a second for a signal on its way, and one held that long (no processor) misses it */
+  _endedItself(exit) {
+    if (exit.mainBy !== 'ended') return false;
+    return ['alone', 'alone-hub'].includes(exit.stopBy) || (exit.stopBy === 'intent' && exit.signal !== exit.stop && exit.code !== 143);
+  }
   /** …is it known here whose an end is that left no record — this life's stop first, then what is on record? (a machine that names no boot) */
   _stopKnown(job, run) { return !!(job._stopRequested || (run && (run.killRec || run.softBy))); }
   _killNoted(job, run, stamp, go) {
@@ -4050,7 +4062,7 @@ class JobManager {
     if (!k) return null;
     this._killDrop(run);
     const stood = k.stood === true, went = k.went === true, end = exit && (exit.code != null || exit.signal) ? exit : null;
-    const starved = !!(exit && exit.memory && M.MEMORY_CAUSES.includes(exit.memory.cause)), byStop = !!end && !!end.stop && end.mainBy !== 'ended' && (!stood || this._stopHeard(end));   // r16884: never a stop its main had ended before, nor, on a run that ran on, one nobody heard
+    const starved = !!(exit && exit.memory && M.MEMORY_CAUSES.includes(exit.memory.cause)), byStop = !!end && !!end.stop && !this._endedItself(end) && (!stood || this._stopHeard(end));   // r16884: never a stop its main had ended before, nor, on a run that ran on, one nobody heard
     const ended = byStop || (!!end && !starved && (end.signal === 'SIGKILL' || end.code === 137));
     const persons = ['force', 'stop'].includes(k.by), later = job._stopRequested || (!persons && run.softBy === 'stop') || (!went && (!persons || job._timedOut || job._untilHit || ['limit', 'until'].includes(run.softBy)));
     if (stood && later) return null;
@@ -6877,10 +6889,12 @@ class JobManager {
   // ── boot: adopt-first, then replay ──────────────────────────────────────
   _adoptAndReplay() {
     let looked = false;
-    this._looksTogether(() => { for (const job of this.jobs.values()) {   // B-dc30
-      try { if (this._killAtStart(job)) looked = true; } catch (e) { this.d.log(`[jobs] ${job.id}: what its last kill left could not be looked at (${(e && e.code) || 'error'})`); }   // B-dc30
-      try { this._bootAdoptOne(job); } catch (e) { this.d.log(`[jobs] adopt failed for ${job.id}:`, e.message); }
-    } });
+    this._looksTogether(() => {   // B-dc30
+      for (const job of this.jobs.values()) {
+        try { if (this._killAtStart(job)) looked = true; } catch (e) { this.d.log(`[jobs] ${job.id}: what its last kill left could not be looked at (${(e && e.code) || 'error'})`); }   // B-dc30
+        try { this._bootAdoptOne(job); } catch (e) { this.d.log(`[jobs] adopt failed for ${job.id}:`, e.message); }
+      }
+    });
     if (looked) this._save({ storeOnly: true });   // B-dc30: the words and the record's removal, in one write
     // one-shot collapse of pre-2.343.3 per-fire child records — row B-1ec1 slice A (主开发 r14283): at the FIRST PASS, on the answers
     // its read awaited (_collapseOld); nothing is read on the boot for it
@@ -7605,9 +7619,9 @@ class JobManager {
     // round 6: THE EXIT RECORD'S OWN WORDS WIN — an out-of-memory end it names with no `stop` in it ended the run before the
     // owner's stop reached it (a stop pressed between exit.json and this judgment erased the OOM and its count)
     const memNamed = mem && M.MEMORY_CAUSES.includes(mem.cause) ? mem.cause : null;
-    // 主开发 r16884 (S2): A MAIN THAT HAD ENDED BY ITSELF before its stop was heard (its wrapper's own word: it was ending what the job left) ended so —
-    // no stop's end and no time limit's, in this life or the next; a marker it had printed was met all the same
-    const byItself = exit.mainBy === 'ended', stopped = !!job._stopRequested && !byItself && !(memNamed && !exit.stop);
+    // 主开发 r16884 (S2) / r16938: A MAIN THAT HAD ENDED BY ITSELF before its stop (_endedItself: not every record that says «ended») ended so — no stop's
+    // end and no time limit's, in this life or the next; a marker it had printed was met all the same
+    const byItself = this._endedItself(exit), stopped = !!job._stopRequested && !byItself && !(memNamed && !exit.stop);
     const memCause = memNamed && !stopped ? memNamed : null;
     run.cause = proto || (untilHit ? 'ok(until-output)' : memCause
       || (stopped ? 'interrupted' : exit.code === 0 ? 'ok' : job._timedOut && !byItself ? 'timeout' : 'error'));
@@ -7662,7 +7676,7 @@ class JobManager {
       const evText = windowEnd ? `interrupted (update_window: it started while VibeSpace was updating itself and never ran — ${job.cronParent ? 'its next fire runs it' : 'the restarted server runs it again'})`
         : run.cause === 'wrapper-mismatch' ? `failed: it never started — data/bin/job-wrapper.js speaks another protocol than this server (restart VibeSpace to finish its update)`
           : memCause ? `${job.state}: ${M.memoryEndWhat(run)} (${Math.round((run.endedAt - (spawnOf(run) || run.startedAt)) / 60000)}m)`
-            : `${job.state} exit=${run.exit ?? '—'} ${run.cause} (${Math.round((run.endedAt - (spawnOf(run) || run.startedAt)) / 60000)}m)${endWords ? ` — ${endWords}` : ''}`;
+            : `${job.state} exit=${run.exit ?? '—'} ${run.cause} (${Math.round((run.endedAt - (spawnOf(run) || run.startedAt)) / 60000)}m)${endWords ? ` — ${byItself && !left ? 'what it left was ' : ''}${endWords}` : ''}`;   // …by itself: a force is said of what it left, never as a second cause of its end
       this._touch(job, routineCronOk ? null : { what: evText, alarm: job.state === 'failed' });
       // the moved2 census (its jobs pass — a gap the save sites did not show): the run's END is recorded, then its For-you item and the
       // owner's message RIDE that record's landing — a kill first re-judges the end at boot from exit.json and says it once, never twice

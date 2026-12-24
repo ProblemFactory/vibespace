@@ -493,7 +493,7 @@ console.log('§4 THE START\'s LOOK');
   ok(/^stopped by force/.test(red.job.runs[1].forced), 'RED (an allowance for each, in a copy): every run with a record holds the start as long again', { second: red.job.runs[1].forced });
   delete row(w.U).slow; bye(w, r, red);
   // …A LIFT's TOO: two jobs whose wrappers stand though killed, both set aside by that start (not read) and met in one loop by the next pass
-  const ALONE = without([['    this._looksTogether(() => { for (const job of [...this._setAside]) {', '    ((f) => f())(() => { for (const job of [...this._setAside]) {   /* RED */', 'a lift\'s one allowance']], 'lift-alone');
+  const ALONE = without([['    this._looksTogether(() => {   // B-dc30: one allowance for the looks of all it lifts here', '    ((f) => f())(() => {   /* RED */', 'a lift\'s one allowance']], 'lift-alone');
   const a = await first(), b = await first(); for (const x of [a, b]) { row(x.W).stays = true; x.force(); await x.answered(); x.die(); }
   const lift = async (JM) => {
     for (const x of [a, b]) row(x.W).silent = true;
@@ -660,8 +660,8 @@ const nextOver = async (w, o) => { const W0 = row(w.W); M.delete(w.W); try { ret
 {
   // ITS MAIN HAD ENDED BY ITSELF, its wrapper ending what it left behind, when the stop came: its own end — in one life, over a restart, by a mark or none, forced too
   const drained = { code: 1, stop: 'SIGTERM', stopBy: 'alone', mainBy: 'ended' }, dead = (w) => { w.die(); M.delete(w.W); M.delete(w.A); };
-  const ASKED = without([["const byItself = exit.mainBy === 'ended',", 'const byItself = false,   /* RED */', 'a main that had ended by itself']], 'by-itself');
-  const oneLife = async (JM) => { const w = await first({ plain: true, JM }); w.jm.stop(w.job); await marked(w, 'stop'); endsAs(w, drained); await judgedBy(w, w.W, w.A); for (const t of w.job._killSteps || []) clearTimeout(t); const out = { ...seen(w), wakes: w.told.some((t) => t.wakes) }; bye(w); return out; };
+  const ASKED = without([['const byItself = this._endedItself(exit),', 'const byItself = false,   /* RED */', 'a main that had ended by itself']], 'by-itself');
+  const oneLife = async (JM, rec = drained, limit = false) => { const w = await first({ plain: true, JM }); if (limit) due('_timedOut')(w); else w.jm.stop(w.job); await marked(w, limit ? 'limit' : 'stop'); endsAs(w, rec); await judgedBy(w, w.W, w.A); for (const t of w.job._killSteps || []) clearTimeout(t); const out = { ...seen(w), wakes: w.told.some((t) => t.wakes) }; bye(w); return out; };
   const one = await oneLife(REAL), oneRed = await oneLife(ASKED);
   ok(one.state === 'failed' && one.cause === 'error' && one.wakes && one.told.length === 1, 'IT HAD ENDED BY ITSELF, a stop pressed while what it left was ended: its own failure, told as ever', one);
   ok(oneRed.state === 'interrupted' && !oneRed.told.length, 'RED (the wrapper\'s word not asked, in a copy): a stop\'s end, and nobody hears that the job had failed', oneRed);
@@ -670,9 +670,28 @@ const nextOver = async (w, o) => { const W0 = row(w.W); M.delete(w.W); try { ret
   const f = await first({ plain: true }); f.force(); await f.answered(); f.die();
   const over = [await restart(s, { edit: ended(drained) }), await restart(s, { edit: ended({ ...drained, stopBy: 'intent' }) }), await restart(l, { edit: ended(drained) }), await restart(f, { edit: ended(drained) })], fine = await restart(s, { edit: ended({ ...drained, code: 0 }) }), red = await restart(s, { JM: ASKED, edit: ended(drained) });
   ok(over.every((x) => x.job.state === 'failed' && x.run.cause === 'error' && x.run.softBy === undefined && x.run.killRec === undefined && x.told.length === 1 && x.told[0].wakes) && fine.job.state === 'done' && fine.run.cause === 'ok', '…OVER A RESTART TOO: a plain stop\'s, one found on disk, a time limit\'s, a forced one\'s', [...over, fine].map(seen));
-  ok(/^stopped by force: its owner forced its stop/.test(over[3].run.forced || ''), '…a kill that went is still said on its row', { words: over[3].run.forced });
+  ok(/^stopped by force: its owner forced its stop/.test(over[3].run.forced || '') && /failed exit=1 error \(\d+m\) — what it left was stopped by force: its owner forced its stop/.test(over[3].told[0].text), '…a kill that went is still said on its row, and told of what the job had left: one cause for its end', { words: over[3].run.forced, told: over[3].told });
   ok(red.job.state === 'interrupted' && !red.told.some((t) => t.wakes), 'RED (the same copy, over a restart): its failure told as a stop, without a turn', seen(red));
-  bye(s, l, f, ...over, fine, red);
+  // …but a main that DIED OF THE STOP: the signal went to the whole group, and its wrapper handled that end before its own signal — its record says «ended» there too
+  const ALL_ENDED = without([["return ['alone', 'alone-hub'].includes(exit.stopBy) || (", "return true || (   /* RED */", 'a main its stop ended']], 'all-ended');
+  const died = (o, stopBy = 'engine') => ({ code: null, stop: 'SIGTERM', stopBy, mainBy: 'ended', ...o }), ways = [died({ signal: 'SIGTERM' }), died({ code: 143 }), died({ code: 0 }), died({ code: 143 }, 'intent-late'), died({ code: 143 }, 'signal')];
+  const here = [], next = []; for (const rec of ways) { here.push(await oneLife(REAL, rec)); next.push(await restart(s, { edit: ended(rec) })); }
+  const hereRed = await oneLife(ALL_ENDED, ways[0]), nextRed = await restart(s, { JM: ALL_ENDED, edit: ended(ways[0]) });
+  ok(here.every((x) => x.state === 'interrupted' && x.cause === 'interrupted' && !x.told.length), 'ITS MAIN DIED OF THE STOP, that end handled first (by the signal, by 143, cleanly; the intent late, or never on disk): that stop\'s end, nobody told, as ever', here);
+  ok(next.every(quietStop), '…over a restart too: that stop\'s, told without a turn', next.map(seen));
+  ok(hereRed.state === 'failed' && hereRed.wakes && nextRed.job.state === 'failed' && nextRed.told.some((t) => t.wakes), 'RED (its record\'s «ended» believed alone, in a copy): «failed», and a turn started for it, over a stop somebody pressed', { here: hereRed, next: seen(nextRed) });
+  const lim = await oneLife(REAL, ways[0], true), limNext = await restart(l, { edit: ended(ways[0]) }), k = await neverWent({ plain: true }), kr = await restart(k, { edit: (run, ctl) => { M.delete(k.W); M.delete(k.A); ended(ways[0])(run, ctl); } });
+  ok(lim.state === 'failed' && lim.cause === 'timeout' && lim.wakes && limNext.job.state === 'failed' && limNext.run.cause === 'timeout' && limNext.told.length === 1 && limNext.told[0].wakes, '…A TIME LIMIT\'s SIGNAL that ended it so: the limit\'s, in one life and over a restart', [lim, seen(limNext)]);
+  ok(kr.job.state === 'interrupted' && kr.run.cause === 'interrupted' && kr.told.length === 1 && !kr.told[0].wakes, '…and beside a kill not known to have gone: a stop\'s', seen(kr));
+  // a stop found on disk that no signal of was heard: the wrapper waits half a second for one on its way, and one held longer has ended the main all the same
+  const HELD = without([["(exit.stopBy === 'intent' && exit.signal !== exit.stop && exit.code !== 143)", "exit.stopBy === 'intent'   /* RED */", 'a signal held past the wait']], 'held-signal');
+  const held = [died({ signal: 'SIGTERM' }, 'intent'), died({ code: 143 }, 'intent')], heldHere = [], heldNext = [], heldRed = [];
+  for (const rec of held) { heldHere.push(await oneLife(REAL, rec)); heldNext.push(await restart(s, { edit: ended(rec) })); heldRed.push(await oneLife(HELD, rec)); }
+  const alone = await oneLife(REAL, died({ signal: 'SIGTERM' }, 'alone'));
+  ok(heldHere.every((x) => x.state === 'interrupted' && !x.told.length) && heldNext.every(quietStop), 'NOBODY HEARD THE SIGNAL, and the main ended by the very one a stop sends (or by a shell\'s code for it): that stop\'s, in one life and over a restart', { here: heldHere, next: heldNext.map(seen) });
+  ok(heldRed.every((x) => x.state === 'failed' && x.wakes), 'RED (that end not looked at, in a copy): «failed», and a turn started for it', heldRed);
+  ok(alone.state === 'failed' && alone.wakes, '…its wrapper signalled ALONE: whatever signal had ended the main, it was not this stop\'s', alone);
+  k.disk.answer(true); bye(s, l, f, ...over, fine, red, ...next, nextRed, limNext, k, kr, ...heldNext);
 }
 {
   // a stop whose signal did not go, or has not gone yet, leaves no mark
@@ -697,5 +716,5 @@ const nextOver = async (w, o) => { const W0 = row(w.W); M.delete(w.W); try { ret
 }
 
 clearInterval(awake);
-for (const r of copiesCensus(MC.files, MC.dir, ROOT, { minCopies: 40, label: 'kill-restart ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));
+for (const r of copiesCensus(MC.files, MC.dir, ROOT, { minCopies: 42, label: 'kill-restart ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));
 report();
