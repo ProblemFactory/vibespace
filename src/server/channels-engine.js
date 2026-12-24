@@ -437,6 +437,7 @@ const PAGE = 50;
 /** Pages one pass may walk before it gives up and reports `complete:false` —
  *  fence 9 says keep paging to the anchor, and this bounds "keep". */
 const MAX_PAGES = 20;
+const HUB_THREAD_PAGES = 5;   // B-24f6: …and of one thread that the hub goes on with by itself: a long one comes over several passes, and the live channels keep their share of the minute
 /** Discovery pages (of ≤100 conversations) one pass may walk (a sanity bound
  *  of 20 000 conversations): the cursor is WALKED TO THE END — a walk the
  *  budget or this bound cuts short keeps its cursor for the next pass. The
@@ -2649,22 +2650,24 @@ function create(deps = {}) {
   async function threadFeedFetch(rec, e, act, tk) {
     const i = tk.convKey.indexOf('/');
     const convId = tk.convKey.slice(i + 1);
-    const r = await threadRefresh(rec.id, convId, tk.threadKey, { by: 'timer', vendorNamed: true });
+    const r = await threadRefresh(rec.id, convId, tk.threadKey, { by: 'timer', vendorNamed: true, hears: (e.hears = e.hears || { at: now(), told: [], due: new Map() }) });
     if (r && r.ok) return { ok: true, appended: r.appended || 0, hints: [...e.dueNow] };
     const code = (r && r.code) || 'vendor-error';
     if (['auth-expired', 'transport', 'rate-limited'].includes(code)) throw new ChannelError(code, (r && r.error) || code, { retryable: code !== 'auth-expired' });
     if (r && r.errno) throw Object.assign(new Error(r.error), { code: r.errno });   // B-54e3: this computer's own fault (a full disk, a log that does not open) fails the pass, as in a conversation's own fetch; the thread stays owed
-    let said = false;
-    if (!['thread-floor', 'backoff', 'vendor-budget', 'refresh-floor', 'places-unread', 'disabled', 'vault-locked'].includes(code)) {   // the last two: switched off, or the vault locked, while it waited for its places (B-54e3) — owed still when that is over
-      await store.index.update(() => {
-        const en = store.index.entry(rec.id, convId, { create: false });
-        if (en && en.threadOwed && en.threadOwed[tk.threadKey] !== undefined) { const m = { ...en.threadOwed }; delete m[tk.threadKey]; if (Object.keys(m).length) en.threadOwed = m; else delete en.threadOwed; }
-        if (en && en.threadReach && en.threadReach[tk.threadKey] !== undefined) { const r = { ...en.threadReach }; delete r[tk.threadKey]; if (Object.keys(r).length) en.threadReach = r; else delete en.threadReach; }
-        const p = threadPlaceOf(en, tk.threadKey); if (p && p.more) { const { more, ...at } = p; en.threadPlaces = { ...en.threadPlaces, [tk.threadKey]: at }; said = true; }   // B-24f6: refused for good: the hub does not go on by itself, and does not say that it does
-      });
-    }
-    if (said) notifyThreads(rec.id, convId, [tk.threadKey]);
+    if (!['thread-floor', 'backoff', 'vendor-budget', 'refresh-floor', 'places-unread', 'disabled', 'vault-locked'].includes(code)) await threadGivenUp(rec.id, convId, tk.threadKey);   // the last two: switched off, or the vault locked, while it waited for its places (B-54e3) — owed still when that is over
     return { refused: code, hints: [...e.dueNow] };
+  }
+  /** A THREAD REFUSED FOR GOOD (no pass per tick for it): its marks go, and the hub does not say that it goes on by itself (B-24f6). An open pane reads the thread again at
+   *  this conversation's own broadcast, and its line goes. */
+  async function threadGivenUp(adapterId, convId, key) {
+    let said = false;
+    await store.index.update(() => {
+      const en = store.index.entry(adapterId, convId, { create: false });
+      for (const f of ['threadOwed', 'threadReach']) if (en && en[f] && en[f][key] !== undefined) { const m = { ...en[f] }; delete m[key]; if (Object.keys(m).length) en[f] = m; else delete en[f]; }
+      const p = threadPlaceOf(en, key); if (p && p.more) { const { more, ...at } = p; en.threadPlaces = { ...en.threadPlaces, [key]: at }; said = true; }
+    });
+    if (said) notify([`${adapterId}/${convId}`]);
   }
   /**
    * A FEED HIT THE CHAT READ DID NOT FIND (lane lark-threads A4, 2026-10-01). The vendor's doc: a chat listing returns a
@@ -3377,6 +3380,7 @@ function create(deps = {}) {
       } finally {
         flushEarly();   // every exit: the held window's broadcast and answers before the safety net below
         e.passing = null;
+        hearThreads(rec, e);
         if (e.cardOwed) { e.cardOwed = false; notify([]); }   // r8208: a card change this pass held and no broadcast of it carried (an exit before its end's): said now
         e.passLanding = null;
         e.chargeBy = null;
@@ -3556,6 +3560,7 @@ function create(deps = {}) {
     const newsLine = Math.max(Number(rec.linkedAt) || 0, Number(before.newsSince) || 0);
     const news = firstWalk ? freshRecs.filter((r) => Number(r.at) > newsLine) : freshRecs;
     const tell = () => { if (news.length) track(onFresh(rec, convId, news, { lane, origin })); };
+    const heads = firstWalk || threadsRow(registry.capsOf(rec.kind)).order !== 'oldest' ? [] : freshRecs.filter((r) => r.threadKey && String(r.threadKey) === String(r.vendorId));   // B-24f6: `oweHeads`
 
     // 2. the index SECOND, inside ONE serialized update that describes this
     //    batch — and the cursor advances only when the pass was complete.
@@ -3588,6 +3593,7 @@ function create(deps = {}) {
       // The label is the RESOLVED lane — the one that just carried this
       // batch — never `caps.receive` (r3).
       en.lane = { ...en.lane, via: lane.via };
+      if (heads.length) oweHeads(en, heads);
       // This pass FETCHED (a poll or a scan read), whatever lane the resolver
       // names for the row; `lastPushAt` is stamped by the push path alone.
       // design 011 lane 2: the instants are STAMPS (the store's side file) — a pass that brought nothing leaves the row's
@@ -9350,6 +9356,8 @@ function create(deps = {}) {
     // copies, and the widened topics are owed a walk + said to every window (`markPlaces`)
     if (w.kind === 'place') track(markPlaces(adapterId, convId, w.patched || []));
   }
+  /** THE LAST LOOK at a conversation's recent messages, one cadence back at least: what was said in a thread before it was no news then (B-24f6). */
+  const lastLook = (en, t) => { const cadence = t - setting('channels.threadRecheckSec') * 1000, looked = Number(en && en.threadRecheckAt) || 0; return looked > 0 ? Math.min(cadence, looked - Feed.RANGE_SLACK_MS) : cadence; };
   /**
    * A WIDENED PLACE IS A THREAD OWED (lane lark-threads A1, 2026-10-01): every topic key the place door wrote is owed a
    * walk exactly as a feed-named key is (drain rule 20 via the timer — `threadOwed`, its reach = the last recheck, one
@@ -9372,8 +9380,7 @@ function create(deps = {}) {
         const prevOwed = en.threadOwed;
         const mt = Feed.mergeThreadOwed(en.threadOwed, new Map(keys.map((x) => [x, t])));
         en.threadOwed = mt.marks;
-        const cadence = t - setting('channels.threadRecheckSec') * 1000, looked = Number(en.threadRecheckAt) || 0;   // the last look's own stamp still: this one is stamped after it
-        en.threadReach = Feed.mergeThreadReach(en.threadReach, prevOwed, keys, looked > 0 ? Math.min(cadence, looked - Feed.RANGE_SLACK_MS) : cadence, mt.marks);
+        en.threadReach = Feed.mergeThreadReach(en.threadReach, prevOwed, keys, lastLook(en, t), mt.marks);   // the last look's own stamp still: this one is stamped after it
       });
     }
     notifyThreads(adapterId, convId, keys);
@@ -9480,21 +9487,31 @@ function create(deps = {}) {
   /** A thread's walked stamp (the chip's "open to load" until a walk ran) — on the index entry, bounded. */
   const walkedAt = (en, key) => Number((en && en.threadWalks && en.threadWalks[key]) || 0) || null;
   /** B-24f6: UP TO WHERE A THREAD IS HELD WHOLE, where its service lists it from the first reply on: `threadPlaces[key] = {to, at, more?, line?}` beside
-   *  `threadWalks`, bounded like it (one let go is read from its first reply again, once) — `more` = the walk has not come to the end yet. */
+   *  `threadWalks`, bounded like it (one let go is read from its first reply again, once) — `more` = the walk has not come to the end yet (`to` null: it has not begun). */
   const threadPlaceOf = (en, key) => { const p = en && en.threadPlaces && typeof en.threadPlaces === 'object' ? en.threadPlaces[key] : null; return p && typeof p === 'object' ? p : null; };
   const threadPlaceAt = (adapterId, convId, key) => threadPlaceOf(store.index.peek(`${adapterId}/${convId}`), key);
+  const placesOf = (en) => (en && en.threadPlaces && typeof en.threadPlaces === 'object' ? en.threadPlaces : {});
+  const keepThreadPlaces = (en, add) => { const tp = { ...placesOf(en), ...add }; en.threadPlaces = Object.fromEntries(Object.keys(tp).sort((a, b) => (Number(tp[b] && tp[b].at) || 0) - (Number(tp[a] && tp[a].at) || 0)).slice(0, THREAD_WALKS_KEPT).map((x) => [x, tp[x]])); };
+  /** MESSAGES THAT CAME INTO THE LOG HEADING REPLIES ALREADY (answered before the hub looked, or while it was off): their place does not widen, so nobody would owe them a
+   *  walk. Each has a place not begun yet. Its replies were said after it, and it is news itself: so are they (`line`: the first of these messages). */
+  function oweHeads(en, heads) {
+    const line = Math.min(...heads.map((r) => Number(r.at))), at = now();
+    keepThreadPlaces(en, Object.fromEntries(heads.map((r) => String(r.threadKey)).filter((k) => !threadPlaceOf(en, k)).map((k) => [k, { to: null, at, more: true, line }])));
+    oweThreadPlaces(en);
+  }
+  /** Does the hub go on with this thread by itself? Owed, and nothing keeps the timer from it: not a paused conversation, nor one off the list, nor an account that is off or signed out. */
+  const threadGoesOn = (rec, en, key) => !!(threadPlaceOf(en, key) || {}).more && threadStillOwed(en, key) && rec.enabled !== false && !rec.signinDead && !en.unlistedAt && !(en.refresh && en.refresh.every === 'paused');
   /** …written as each page of the walk stands in the log. Not at the thread's end yet: the rest is owed, and the timer's walk goes on from there. */
   const writeThreadPlace = (adapterId, convId, key, place) => store.index.update(() => {
     const en = store.index.entry(adapterId, convId, { create: false });
     if (!en) return;
-    const tp = { ...(en.threadPlaces && typeof en.threadPlaces === 'object' ? en.threadPlaces : {}), [key]: place };
-    en.threadPlaces = Object.fromEntries(Object.keys(tp).sort((a, b) => (Number(tp[b] && tp[b].at) || 0) - (Number(tp[a] && tp[a].at) || 0)).slice(0, THREAD_WALKS_KEPT).map((x) => [x, tp[x]]));
+    keepThreadPlaces(en, { [key]: place });
     if (place.more) en.threadOwed = Feed.mergeThreadOwed(en.threadOwed, new Map([[key, place.at]])).marks;
   });
   /** …and owed once more where its mark went meanwhile (the service refused the whole conversation; more than fifty threads were owed at once): asked at every
    *  whole fetch of the conversation. */
   function oweThreadPlaces(en) {
-    const lost = Object.entries(en.threadPlaces && typeof en.threadPlaces === 'object' ? en.threadPlaces : {}).filter(([k, p]) => p && p.more && !threadStillOwed(en, k));
+    const lost = Object.entries(placesOf(en)).filter(([k, p]) => p && p.more && !threadStillOwed(en, k));
     if (lost.length) en.threadOwed = Feed.mergeThreadOwed(en.threadOwed, new Map(lost.map(([k, p]) => [k, Number(p.at) || 0]))).marks;
   }
   const threadStillOwed = (en, key) => !!(en.threadOwed && typeof en.threadOwed === 'object' && en.threadOwed[key] !== undefined);
@@ -10439,7 +10456,7 @@ function create(deps = {}) {
     const w = walkedAt(en, key);
     return {
       ok: true,
-      thread: { key, kind: th.kind, root: th.root, count: th.count, lastAt: th.lastAt, participants: th.participants, walked: !separate || !!w, walkedAt: w, separate, ...((threadPlaceOf(en, key) || {}).more && threadStillOwed(en, key) ? { more: true } : {}) },   // `more` (B-24f6): later replies are still being brought
+      thread: { key, kind: th.kind, root: th.root, count: th.count, lastAt: th.lastAt, participants: th.participants, walked: !separate || !!w, walkedAt: w, separate, ...(threadGoesOn(g2.rec, en, key) ? { more: true } : {}) },   // `more` (B-24f6): later replies are still being brought
       records: withView(rec, facts.records, { convId, agent, ...facts }), exhausted: v.exhausted, ...(agent && facts.unsided ? { unsided: true } : {}),
     };
   }
@@ -10449,7 +10466,7 @@ function create(deps = {}) {
    * where replies are NOT in the listing (`threads.listing === 'separate'`); one flight per thread, a per-thread
    * floor, the vendor back-off and the minute's budget first. Charged to the owner's window (origin `open`).
    */
-  async function threadRefresh(adapterId, convId, msg, { older = false, depth = null, by = 'owner', vendorNamed = false, sees = null } = {}) {
+  async function threadRefresh(adapterId, convId, msg, { older = false, depth = null, by = 'owner', vendorNamed = false, sees = null, hears = null } = {}) {
     const g0 = convOr404(adapterId, convId);
     if (g0.refusal) return g0.refusal;
     if (threadsRow(g0.c).listing !== 'separate') return { ok: false, code: 'not-supported', error: `${g0.rec.label || g0.rec.id} lists thread replies with the conversation — there is nothing to walk` };
@@ -10503,9 +10520,9 @@ function create(deps = {}) {
     const prevBy = e.chargeBy; e.chargeBy = by === 'agent' ? 'agent' : by === 'timer' ? 'timer' : 'owner';
     const walkStartedAt = now();   // the as-of instant — the walked stamp and the owed mark read it
     // B-24f6: WHAT OF SUCH A THREAD IS NO NEWS. One never held whole is fetched from its first reply on. What was said before its last walk is its backlog (a
-    // release stopped at the first page), and where none ran, what was said before the last recheck (a widened place's own reach, `markPlaces`). The line stands in the place
-    // until the walk came to the thread's end, however many passes that takes
-    const backlogTo = !onward ? 0 : place0 ? Number(place0.line) || 0 : walkedAt(en0, key) || Math.min(walkStartedAt - setting('channels.threadRecheckSec') * 1000, Number((en0.threadReach || {})[key]) || Infinity);
+    // release stopped at the first page), and where none ran, what was said before the last recheck (`lastLook`; a widened place's own reach, `markPlaces`). The line stands in the
+    // place until the walk came to the thread's end, however many passes that takes
+    const backlogTo = !onward ? 0 : place0 ? Number(place0.line) || 0 : walkedAt(en0, key) || Math.min(lastLook(en0, walkStartedAt), Number((en0.threadReach || {})[key]) || Infinity);
     const flight = (async () => {
       let appended = 0, pages = 0, walkAnchor = anchor, foreign = 0, complete = false, cutWritten = !!cut0, bounded = false, stored = false, cut = null;   // B-54e3: `cut` = what refused the walk after a page of it brought something new
       const fresh = [];
@@ -10534,9 +10551,10 @@ function create(deps = {}) {
           if (Array.isArray(w.fresh)) fresh.push(...w.fresh);
           walkAnchor = r.anchor || walkAnchor;
           if (onward) await writeThreadPlace(adapterId, convId, key, { to: walkAnchor, at: walkStartedAt, ...(last ? {} : { more: true, line: backlogTo }) });   // B-24f6: once its page stands in the log
+          if (onward && !last && !pages) notify([`${adapterId}/${convId}`]);   // …and an open pane shows it: a person waits before it, and the rest may take half a minute
           if (last) { complete = true; bounded = r.bounded === true; break; }
           if (outlived(rec, e)) break;   // B-574d: ended while the page was written — it stands in the log: counted below, no further call for it
-          if (++pages >= MAX_PAGES || !(r.records || []).length || !affordable(rec, e)) break;
+          if (++pages >= (onward && by === 'timer' ? HUB_THREAD_PAGES : MAX_PAGES) || !(r.records || []).length || !affordable(rec, e) || (by === 'agent' && agentShareRefusal(rec, e))) break;   // an agent's share of the minute at each page, as before the first
         }
         e.th.set(fk, Drain.threadApply(thMemOf(e, fk), 'landed', now()));
       } catch (err) { e.th.set(fk, Drain.threadApply(thMemOf(e, fk), 'failed', now())); if (stored) countOwed(rec, convId); if (!fresh.length || removedUnder(rec)) throw err; cut = err; }   // those messages stand in the log, and every later walk meets them as copies: counted and told below, by this act alone; the walk ends refused
@@ -10547,8 +10565,9 @@ function create(deps = {}) {
     thFlights.set(fk, flight);
     const refused = (err) => ({ ok: false, code: err instanceof ChannelError ? err.code : diskFullOf(err) ? 'disk-full' : 'vendor-error', error: String((err && err.message) || err), ...(err && /^E(?!RR_)[A-Z]/.test(String(err.code)) ? { errno: err.code } : {}) });   // `errno`: the system's own word (a disk, a line that broke), never an answer of the vendor, nor a fault of the program (`ERR_…`)
     let landed;
+    const gone = async (err) => { const r = refused(err); if (by !== 'timer' && ['not-found', 'forbidden'].includes(r.code)) await threadGivenUp(adapterId, convId, key); return r; };   // the timer's own caller judges its refusals (`threadFeedFetch`)
     try { landed = await flight; }
-    catch (err) { return refused(err); }
+    catch (err) { return gone(err); }
     finally { if (thFlights.get(fk) === flight) thFlights.delete(fk); boundLiveMem(e); }
     // verify r1 (lane lark-search-poll): THE BACKLOG OF A THREAD IS NEVER NEWS. A walk the change feed NAMED (by the timer)
     // on a thread the log never walked reads its newest page — weeks of replies after `linkedAt`; every one of them used to
@@ -10564,7 +10583,7 @@ function create(deps = {}) {
     const feedLine = onward ? backlogTo : by === 'timer' && !anchor && !cut0 && owedAt0 > 0 && fdecl0 ? Math.min(owedAt0 - (Number(fdecl0.maxWindowSec) || 3600) * 1000, reach0 > 0 ? reach0 : Infinity) - Feed.RANGE_SLACK_MS : 0;
     const newsLine = Math.max(Number(rec.linkedAt) || 0, Number(en0.newsSince) || 0, feedLine);
     const news = landed.fresh.filter((r) => Number(r.at) > newsLine);
-    const lane = laneFor(rec, {}), tell = () => { if (news.length) track(onFresh(rec, convId, news, { lane, origin: 'thread-walk' })); };
+    const lane = laneFor(rec, {}), tell = () => { if (!news.length) return; const p = track(onFresh(rec, convId, news, { lane, origin: 'thread-walk', hears })); if (hears) hears.told.push(p); };
     // the walked stamp (bounded) + the index's derived half for what landed; ONE broadcast
     await store.index.update(() => {
       const en = store.index.entry(adapterId, convId, { create: false });
@@ -10597,8 +10616,8 @@ function create(deps = {}) {
     }
     notify([`${adapterId}/${convId}`]);
     notifyThreads(adapterId, convId, [key]);
-    if (landed.cut) return refused(landed.cut);
-    return { ok: true, appended: landed.appended, walked: true, key, ...(landed.foreign ? { foreign: landed.foreign } : {}), ...(landed.bounded ? { bounded: true } : {}), ...(landed.reachedStart ? { reachedStart: true } : {}), ...((threadPlaceAt(adapterId, convId, key) || {}).more ? { more: true } : {}) };
+    if (landed.cut) return gone(landed.cut);
+    return { ok: true, appended: landed.appended, walked: true, key, ...(landed.foreign ? { foreign: landed.foreign } : {}), ...(landed.bounded ? { bounded: true } : {}), ...(landed.reachedStart ? { reachedStart: true } : {}), ...(threadGoesOn(rec, store.index.peek(`${adapterId}/${convId}`) || {}, key) ? { more: true } : {}) };
   }
   /** THE AGENT'S THREAD WALK (spec §5.1, `refresh <conv> --thread <msg>`): reach first (the uniform not-found), the
    *  agents' SHARE of the minute's budget, then the SAME walk the pane asks (its per-thread floor, the back-off, the
@@ -13060,7 +13079,7 @@ function create(deps = {}) {
    *  R4: EVERY WATCHER in effect matches with ITS OWN filter and is delivered
    *  on its own (a wake, a digest window, a scope digest), each against its
    *  own pace ledger; ACCESS alone is never on this path. */
-  async function onFresh(rec, convId, fresh0, { lane, origin, owed: owedFor = null } = {}) {
+  async function onFresh(rec, convId, fresh0, { lane, origin, owed: owedFor = null, hears = null } = {}) {
     if (stopped || !Array.isArray(fresh0) || !fresh0.length) return;
     // lane lark-threads (B2–B5): the batch through the ONE view door — a wake / a For-you item names an author as the owner
     // reads them (`author.display`: the owner's name › the vendor's way); the vendor `name` (what a rule matches) unchanged
@@ -13229,6 +13248,10 @@ function create(deps = {}) {
     for (const { item, hits } of per) {
       const w = item.watcher;
       const pk = pkOf(w.principal);
+      // B-24f6: WHAT THE OWED THREADS OF ONE PASS BRING IS ONE HEARING (`hears`), as a catch-up of the conversation itself is one batch: kept on the row, so that a stop
+      // loses none of it, and handed over when the pass has ended (`hearThreads`). A digest has its own window
+      const free = F.deliveryModeOf(w) === 'next-turn';
+      if (hears && (free || w.notify !== 'digest')) { hears.due.set(`${convId}|${pk}`, { convId, pk }); runs.push(keepPending(rec, convId, hits, 0, pk, free ? 'next-turn' : 'wake')); continue; }
       // lane channel-agent-watch W5: a NEXT-TURN watcher is never woken — its hits ride its next turn (the ladder's
       // durable stash, drained at the next injection): no billed turn, no cap spent, no wake row — the woken-for
       // ledger still takes its rows (lane channel-recall-ledger) (F.deliveryModeOf is the ONE reader; a row written
@@ -13257,6 +13280,11 @@ function create(deps = {}) {
     for (const s of await Promise.allSettled(runs)) if (s.status === 'rejected') log.warn(`[channels] ${rec.id}/${convId}: a notification failed unexpectedly: ${(s.reason && s.reason.message) || s.reason}`);
   }
 
+  /** …THE PASS HAS ENDED: each watcher hears once what its owed threads brought (`onFresh`, `hears`). */
+  function hearThreads(rec, e) {
+    const h = e.hears; e.hears = null;
+    if (h && h.told.length) track(Promise.allSettled(h.told).then(() => Promise.allSettled([...h.due.values()].map((x) => flushPending(rec, x.convId, { kind: 'coalesce', startedAt: h.at, pk: x.pk })))));
+  }
   /**
    * lane channel-agent-watch W5: A NEXT-TURN WATCHER'S HITS — the same block a wake carries, handed to the ladder's
    * durable stash for the watcher's conversation (drained into its next turn's context); never the ladder itself, so

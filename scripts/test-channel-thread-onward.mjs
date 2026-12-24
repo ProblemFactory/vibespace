@@ -1,14 +1,18 @@
 #!/usr/bin/env node
 // test-channel-thread-onward.mjs — A LONG THREAD OF A SERVICE THAT ANSWERS IT FROM ITS FIRST REPLY ON (row B-24f6). Slack does (`threads.order: 'oldest'`). The walk took its
 // first page for the newest one: a long thread showed that page, or two, and every later load found nothing newer on the first page than what it held, and ended.
-//   ① a thread of 120 replies loaded once: every reply, in the order said, none older asked for; a reply said later is brought by one request
+//   ① a thread of 120 replies loaded once: every reply, in the order said, none older asked for; an open pane is told after the first page (RED: only at the end); a reply said
+//      later is brought by one request. An agent's load ends with the agents' share of the minute, and says that later replies come. RED: it asks on
 //   ② a thread that a release cut short, a later reply of it held beside (one shown in the channel too): the next load brings what lies between, with no press; what is
 //      older than its last walk wakes nobody, what is newer does. RED: the place taken from the newest reply held; no line between the two
 //   ③ the service refuses the second page: what came stands, the thread says that later replies are still being fetched (to the window and to an agent), and the hub's
-//      own pass goes on from there. RED: no place kept. The thread gone at the service meanwhile: it says so no longer. RED: it is asked for at every pass. The mark that
+//      own pass goes on from there. RED: no place kept. A conversation that is paused, an account that is off: it does not say so (RED). The thread gone at the service
+//      meanwhile: it says so no longer, whoever asked. RED: it is asked for at every pass; a press leaves the words. The mark that
 //      makes the hub go on lost, as where the service refuses the whole conversation: the next whole fetch of the conversation sets it again. RED: it stays lost
 //   ⑤ a thread begun while the program was off: the hourly look finds it, and a reply said since the look before is news, one from before that is not.
-//      RED: only what is younger than one look's distance
+//      RED: only what is younger than one look's distance. The same where its first message was stored with its thread, and a person opens it (RED)
+//   ⑥ a night off: first messages that came into the log with their replies said already are owed them, and those replies are news. RED: nobody owes them. Thirty such
+//      threads wake an agent once (RED: one by one); a long one takes five requests of a pass (RED: all it needs)
 // The REAL engine and store over a folder, the REAL Slack adapter over the recorded service (scripts/fixtures/slack-vendor.cjs). In process; no vendor.
 import './scratch.mjs';
 import { checker } from './lib/check.mjs';
@@ -22,33 +26,35 @@ const { createSlackVendor, FX, TOKEN } = require(`${REPO}/scripts/fixtures/slack
 const tsAt = (at, n = 0) => `${Math.floor(at / 1000)}.${String(100 + n).padStart(6, '0')}`;
 const msOf = (ts) => Math.round(Number(ts) * 1000);
 const ROOT_TS = tsAt(T0 + 5 * MIN), OLD = Array.from({ length: 120 }, (_, i) => tsAt(T0 + (20 + i) * MIN, i));
-const raw = (ts) => ({ type: 'message', ts, thread_ts: ROOT_TS, user: 'U0BOB0001', text: ts === ROOT_TS ? 'the question' : msOf(ts) < NOW - 60 * MIN ? `an old reply ${ts}` : `a new reply ${ts}` });
+const raw = (ts, root = ROOT_TS) => ({ type: 'message', ts, thread_ts: root, user: 'U0BOB0001', text: ts === root ? 'the question' : msOf(ts) < NOW - 60 * MIN ? `an old reply ${ts}` : `a new reply ${ts}` });
 /** the same message as the log holds it */
 const held = (conv, ts, more = {}) => makeRecord({ adapterId: A, convId: conv, vendorId: ts, at: msOf(ts), author: { id: 'U0BOB0001', name: 'Bob', isSelf: false, isBot: false }, text: raw(ts).text, ...more });
 const reply = (conv, ts) => held(conv, ts, { threadKey: ROOT_TS, root: ROOT_TS, replyTo: ROOT_TS });
 
 /** a channel with one thread: `said` = its replies at the service, `log` = those the log holds; `refuse` = the request for a page of it (from 1) that is refused;
- *  `begun: false` = the log holds its first message from before there was a reply */
-async function channel(E, conv, { said, log = [], refuse = 0, begun = true }) {
-  const v = createSlackVendor(), asked = [], thread = { ok: true, messages: [ROOT_TS, ...said].map(raw) };
+ *  `begun: false` = the log holds its first message from before there was a reply; `brings` = what the channel's next fetch brings; `cost` = a request's price in the minute */
+async function channel(E, conv, { said = [], log = [], refuse = 0, begun = true, brings = [], cost = 0 }) {
+  const v = createSlackVendor(), asked = [], thread = { ok: true, messages: [ROOT_TS, ...said].map((ts) => raw(ts)) };
   FX.replies = { ...(FX.replies || {}), [`${conv}|${ROOT_TS}`]: thread };
+  let w = null; const tells = () => w.told.filter((m) => m && Array.isArray(m.changedKeys) && m.changedKeys.includes(`${A}/${conv}`)).length, toldBy = [];   // …and what the windows were told of this conversation when it was asked
   const fetch = (url, init) => {
     if (!String(url).endsWith('/conversations.replies')) return v.fetchFn(url, init);
-    asked.push(new URLSearchParams(String(init.body)).get('oldest'));
+    asked.push(new URLSearchParams(String(init.body)).get('oldest')); toldBy.push(tells());
     if (asked.length === refuse) throw new Error('made up: the line broke');
     return v.fetchFn(url, init);
   };
   const plain = [0, 1, 2, 3].map((m) => held(conv, tsAt(T0 + m * MIN))), root = held(conv, ROOT_TS, begun ? { threadKey: ROOT_TS } : {});
   const { filePlacements, ...threads } = slack.caps.threads;   // (this world's service takes no files)
-  const w = await world(E, conv, [conv, [[conv, [...plain, root, ...log.map((ts) => reply(conv, ts))], [{ vendorId: tsAt(T0), threadKey: 'by-its-side-line' }]]]], {
+  w = await world(E, conv, [conv, [[conv, [...plain, root, ...log.map((ts) => reply(conv, ts))], [{ vendorId: tsAt(T0), threadKey: 'by-its-side-line' }]]]], {
     settings: { 'channels.pushCoalesceSeconds': 0 }, caps: { threads },
     verbs: (x, deps) => {
       const token = { access_token: TOKEN, user: 'U0SELF001', team: 'T0ACME001', teamName: 'Acme', userId: 'T0ACME001/U0SELF001', label: 'Acme', scopes: FX.scopesHeader.split(',') };
-      const s = slack.create({ id: conv }, { ...deps, now: () => x.now || NOW, fetch, tokens: { read: () => ({ token, why: null }), write: async () => {}, clear: async () => {} }, meter: () => {} });
-      return { threadHistory: (...a) => s.threadHistory(...a), recentRoots: async () => ({ records: [held(conv, ROOT_TS, { threadKey: ROOT_TS })] }) };
+      const s = slack.create({ id: conv }, { ...deps, now: () => x.now || NOW, fetch, tokens: { read: () => ({ token, why: null }), write: async () => {}, clear: async () => {} }, meter: (n) => deps.meter(n * cost) });
+      const history = async (_c, { anchor }) => ({ records: anchor === 'top' ? [] : brings, anchor: 'top', reachedAnchor: true, complete: true });
+      return { ...(brings.length ? { history } : {}), threadHistory: (...a) => s.threadHistory(...a), recentRoots: async () => ({ records: [held(conv, ROOT_TS, { threadKey: ROOT_TS })] }) };
     },
   });
-  w.asked = asked;
+  w.asked = asked; w.toldBy = toldBy; w.tells = tells;
   w.say = (ts) => thread.messages.push(raw(ts));
   w.deleted = () => { delete FX.replies[`${conv}|${ROOT_TS}`]; };
   w.row = () => w.eng.store.index.entry(A, conv);
@@ -70,7 +76,7 @@ async function channel(E, conv, { said, log = [], refuse = 0, begun = true }) {
     return !!(fr.ok && ac.ok && wt.ok);
   };
   /** what woke the agent since: how many times, and with an old reply or a new one in its words */
-  w.heard = async () => { await w.eng.settleWakes(); const text = w.woke.map((x) => x.text).join('\n'), out = { times: w.woke.length, old: /an old reply/.test(text), fresh: /a new reply/.test(text), words: text.slice(0, 4000) }; w.woke.length = 0; return out; };
+  w.heard = async () => { await w.eng.settleWakes(); const text = w.woke.map((x) => x.text).join('\n'), out = { times: w.woke.length, old: /an old reply/.test(text), fresh: /a new reply/.test(text), words: text.slice(0, 12000) }; w.woke.length = 0; return out; };
   return w;
 }
 const LINE = 'const feedLine = onward ? backlogTo : ', PLACE = 'const anchor = onward ? place0 && place0.to : ', KEPT = 'if (onward) await writeThreadPlace(';
@@ -86,6 +92,16 @@ console.log('① a thread of 120 replies');
   const r2 = await w.load(), b = await w.read();
   ok(r2.appended === 1 && b.count === 121 && b.missing === 0 && w.asked.length === n + 1 && w.asked.at(-1) === OLD.at(-1), 'a reply said later is brought by one request, asked from the last one held', { r2, b, asked: w.asked });
   await w.end();
+  // the windows are told once the first page stands: a person waits before the pane, and the rest may take half a minute
+  const drawn = async (E, conv) => { const x = await channel(E, conv, { said: OLD }); await x.eng.settleWakes(); const from = x.tells(); await x.load(); const out = { asked: x.asked.length, before2: x.toldBy[1] - from, before3: x.toldBy[2] - from, end: x.tells() - from }; await x.end(); return out; };
+  const d = await drawn(ENG, 'C0LONG02'), dr = await drawn(engineWith('told-at-the-end', 'if (onward && !last && !pages) notify(', 'if (false) notify('), 'C0LONG03');
+  ok(d.asked === 3 && d.before2 === 1 && d.before3 === 1 && d.end === 2, 'the windows are told after its first page, and at its end', d);
+  ok(dr.asked === 3 && dr.before2 === 0 && dr.before3 === 0, 'RED, told at the end alone: an open pane shows the first message alone until then', dr);
+  // an agent's load: its requests cost a tenth of the minute each, the agents' share is a quarter
+  const byAgent = async (E, conv) => { const x = await channel(E, conv, { said: OLD, cost: 60 }), follows = await x.follow(), r2 = await x.eng.agentThreadRefresh(AG, A, conv, ROOT_TS); const out = { follows, ok: r2.ok, code: r2.code || null, more: !!r2.more, asked: x.asked.length }; await x.end(); return out; };
+  const s = await byAgent(ENG, 'C0LONG04'), sr = await byAgent(engineWith('share-asked-once', " || (by === 'agent' && agentShareRefusal(rec, e))) break;", ') break;'), 'C0LONG05');
+  ok(s.follows && s.ok && s.more && s.asked < 3, `an agent's load ends with the agents' share of the minute (${s.asked} of 3 requests), and says that later replies come`, s);
+  ok(sr.ok && !sr.more && sr.asked === 3, 'RED, the share asked for before the first page alone: the load spends past it', sr);
 }
 
 console.log('② a thread that a release cut short');
@@ -112,12 +128,19 @@ console.log('③ the service refuses the second page');
     const w = await channel(E, conv, { said: OLD, refuse: 2 }), out = { follows: await w.follow() };
     const r = await w.load(); out.first = { ok: r.ok, code: r.code }; Object.assign(out.first, await w.read());
     const ag = await w.eng.readThreadFor(AG, A, conv, ROOT_TS); out.agent = { more: !!(ag.thread || {}).more, note: ag.note || null };
+    // nobody goes on where the conversation is paused, or the account is off
+    const says = async () => (await w.read()).more; out.says = [];
+    await w.eng.setRefresh(A, conv, 'paused'); out.says.push(await says()); await w.eng.setRefresh(A, conv, null); out.says.push(await says());
+    await w.eng.setEnabled(A, false); out.says.push(await says()); await w.eng.setEnabled(A, true); out.says.push(await says());
     w.later(5); await w.eng.pass(A, { force: true }); out.from = w.asked[2] || null; out.then = await w.read(); out.heard = await w.heard(); out.asked = w.asked.length;
     await w.end(); return out;
   };
   const g = await stopped(ENG, 'C0STOP01'), r = await stopped(engineWith('no-place', KEPT, 'if (!onward) await writeThreadPlace('), 'C0STOP02');
   ok(g.follows && !g.first.ok && g.first.code === 'transport' && g.first.count === 49 && g.first.inOrder && g.first.more, 'what came stands, and the thread says that later replies are still being fetched', g.first);
   ok(g.agent.more && /still being fetched/.test(g.agent.note || ''), 'an agent that reads the thread is told so', g.agent);
+  const says = await stopped(engineWith('says-whoever', " && rec.enabled !== false && !rec.signinDead && !en.unlistedAt && !(en.refresh && en.refresh.every === 'paused');", ';'), 'C0STOP03');
+  ok(g.says.join() === 'false,true,false,true', 'paused, or its account switched off: nothing says that they are being fetched, until it goes on again', g.says);
+  ok(says.says.join() === 'true,true,true,true', 'RED, said whoever keeps the hub from it', says.says);
   ok(g.from === OLD[48] && g.then.count === 120 && g.then.missing === 0 && !g.then.more && g.asked === 4, 'the hub goes on by itself, from the last reply held, to the end of the thread', g);
   ok(g.heard.times === 0, 'none of it wakes anybody', g.heard);
   ok(!r.first.more && r.then.count === 49, `RED, no place kept: nothing says that replies are missing, and the pass brings none (${r.then.count} of 120)`, r);
@@ -126,6 +149,10 @@ console.log('③ the service refuses the second page');
   const d = await gone(ENG, 'C0GONE01'), dr = await gone(engineWith('says-it-still', "if (p && p.more) { const { more, ...at } = p;", "if (false) { const { more, ...at } = p;"), 'C0GONE02');
   ok(d.was && d.asked === 3 && !d.is, 'the service gives the thread no more: nothing says any longer that its later replies are being fetched', d);
   ok(dr.asked > 3, `RED, the place left as it was: each whole fetch of the conversation owes the thread again, and it is asked for at every pass (${dr.asked} requests)`, dr);
+  const pressed = async (E, conv) => { const w = await channel(E, conv, { said: OLD, refuse: 2 }); await w.load(); const was = (await w.read()).more; w.deleted(); w.later(5); const from = w.tells(), r2 = await w.load(), out = { was, code: r2.code || null, told: w.tells() - from, is: (await w.read()).more }; await w.end(); return out; };
+  const p = await pressed(ENG, 'C0GONE03'), pr = await pressed(engineWith('press-leaves-it', "if (by !== 'timer' && ['not-found', 'forbidden'].includes(r.code)) ", 'if (false) '), 'C0GONE04');
+  ok(p.was && p.code === 'not-found' && p.told === 1 && !p.is, 'asked by a press, it is given no more: the windows are told, and nothing says so any longer', p);
+  ok(pr.code === 'not-found' && pr.told === 0 && pr.is, 'RED, a press changes nothing: its refusal and «still being fetched» stand together', pr);
   const lost = async (E, conv) => { const w = await channel(E, conv, { said: OLD, refuse: 2 }); await w.load(); await w.eng.store.index.update(() => { delete w.row().threadOwed; }); const out = { lost: (await w.read()).more }; for (let i = 0; i < 3; i++) { w.later(5); await w.eng.pass(A, { force: true }); } Object.assign(out, await w.read()); await w.end(); return out; };
   const l = await lost(ENG, 'C0LOST01'), lr = await lost(engineWith('stays-lost', 'if (complete) oweThreadPlaces(en);', ''), 'C0LOST02');
   ok(!l.lost && l.count === 120 && l.missing === 0 && !l.more, 'the mark that makes the hub go on is lost: it says nothing meanwhile, and the next whole fetch of the conversation owes the thread again', l);
@@ -153,5 +180,41 @@ console.log('⑤ a thread begun while the program was off');
   const g = await born(ENG, 'C0BORN01'), r = await born(engineWith('one-look-back', 'looked > 0 ? Math.min(cadence, looked - Feed.RANGE_SLACK_MS) : cadence', 'cadence'), 'C0BORN02');
   ok(g.follows && g.count === 2 && g.missing === 0 && g.heard.times === 1 && g.tells.join() === 'false,true', 'the hourly look finds it, both replies come, and the agent that follows the channel is woken by the one said since the look before', g);
   ok(r.count === 2 && r.heard.times === 0, 'RED, only what is younger than one look\'s distance: the reply comes, and nobody is told', r);
+  // the same thread, its first message stored with it already (nothing widens), opened by a person before the next look
+  const opened = async (E, conv) => {
+    const w = await channel(E, conv, { said: [before, after] });
+    await w.eng.store.index.update(() => { Object.assign(w.row(), { threadRecheckAt: NOW - 90 * MIN, walkedAt: T0 + 10 * MIN }); });
+    const out = { follows: await w.follow() }; await w.load(); Object.assign(out, await w.read(), { heard: await w.heard() }); out.tells = [before, after].map((x) => out.heard.words.includes(x)); await w.end(); return out;
+  };
+  const o = await opened(ENG, 'C0OPEN01'), or = await opened(engineWith('opened-one-back', "Math.min(lastLook(en0, walkStartedAt), Number(", "Math.min(walkStartedAt - setting('channels.threadRecheckSec') * 1000, Number("), 'C0OPEN02');
+  ok(o.follows && o.count === 2 && o.heard.times === 1 && o.tells.join() === 'false,true', 'opened by a person before that look, a thread that was never loaded tells the same', o);
+  ok(or.count === 2 && or.heard.times === 0, 'RED, one look\'s distance back alone: nobody is told', or);
+}
+
+console.log('⑥ a night off, first messages and their replies said meanwhile');
+{
+  // ten hours without the hub: `n` messages said and answered (`each` replies, from one minute later on); the channel's next fetch brings them, each with its thread
+  const night = async (E, conv, { n = 1, each = 1 } = {}) => {
+    const tops = Array.from({ length: n }, (_, i) => tsAt(NOW - (600 - i * 10) * MIN, i)), under = (top) => Array.from({ length: each }, (_, i) => tsAt(msOf(top) + MIN + i * 1000, 500 + i));
+    const w = await channel(E, conv, { brings: tops.map((ts) => held(conv, ts, { text: 'a question', threadKey: ts })) });
+    for (const top of tops) FX.replies[`${conv}|${top}`] = { ok: true, messages: [raw(top, top), ...under(top).map((ts) => raw(ts, top))] };
+    await w.eng.store.index.update(() => { Object.assign(w.row(), { threadRecheckAt: NOW - 610 * MIN, walkedAt: T0 + 10 * MIN }); });
+    const out = { follows: await w.follow(), steps: [] };
+    for (let i = 0; i < 4; i++) { const from = w.asked.length; w.later(2); await w.eng.pass(A, { force: true }); out.steps.push(w.asked.length - from); }
+    out.hub = w.asked.length;
+    await w.eng.threadRefresh(A, conv, tops[0]);   // …and a person opens the first one: whatever nobody was told is told nobody from here on
+    const heard = await w.heard(), first = await w.eng.threadRead(A, conv, tops[0], { limit: 200 });
+    out.times = heard.times; out.tells = tops.filter((x) => heard.words.includes(under(x)[0])).length; out.says = (/\d+ messages in \d+ s, one wake/.exec(heard.words) || [null])[0]; out.count = first.thread.count; out.more = !!first.thread.more;
+    await w.end(); return out;
+  };
+  const g = await night(ENG, 'C0NITE01'), r = await night(engineWith('heads-unowed', 'if (heads.length) oweHeads(en, heads);', ''), 'C0NITE02');
+  ok(g.follows && g.hub === 1 && g.count === 1 && g.times === 1 && g.tells === 1, 'a message said and answered while the hub was off: its reply is fetched with no press, and the agent that follows the channel is woken by it', g);
+  ok(r.hub === 0 && r.count === 1 && r.times === 0, 'RED, nobody owes it its replies: they come when a person opens the thread, and nobody is told', r);
+  const all = await night(ENG, 'C0NITE03', { n: 30 }), allr = await night(engineWith('thread-by-thread', "if (hears && (free || w.notify !== 'digest')) {", 'if (false) {'), 'C0NITE04', { n: 30 });
+  ok(all.hub === 30 && Math.max(...all.steps) === 30 && all.times === 1 && /^30 messages/.test(all.says || ''), 'thirty such threads after a night: one request each, and one wake for them all', all);
+  ok(allr.hub === 30 && allr.times === 30, `RED, each told by itself: ${allr.times} wakes`, allr);
+  const deep = await night(ENG, 'C0NITE05', { each: 320 }), deepr = await night(engineWith('all-in-one-pass', "(onward && by === 'timer' ? HUB_THREAD_PAGES : MAX_PAGES)", 'MAX_PAGES'), 'C0NITE06', { each: 320 });
+  ok(deep.count === 320 && !deep.more && Math.max(...deep.steps) === 5 && deep.hub === 7, 'a thread of 320 replies comes over two passes, five requests in the first: the live channels keep theirs', deep);
+  ok(deepr.count === 320 && Math.max(...deepr.steps) === 7, 'RED, no bound of its own: all of them in one pass', deepr);
 }
 report();

@@ -314,29 +314,39 @@ console.log('⑦ the pane: an answer, the words of a box, a line it says of itse
 
   // B-24f6: a long thread that is still being fetched, and a whole page of it that came since: the pane's newest page is no neighbour of the rows drawn
   const long = async (mod) => {
-    const w = world(mod), o = {}, last = () => { const l = w.p.el.querySelector('.chanthread-list').children; return l[l.length - 1].dataset.threadMore ? 'more' : l[l.length - 1].dataset.vid; };
+    const w = world(mod), o = {}, last = () => { const l = w.p.el.querySelector('.chanthread-list').children; const d = l[l.length - 1].dataset; return d.threadMore ? 'more' : d.threadLater ? 'later' : d.vid; };
     const page = (from, to, more) => ({ ok: true, records: Array.from({ length: to - from + 1 }, (_, i) => REC(`l${from + i}`, `reply ${from + i}`, { replyTo: 'l0' })), thread: { key: 'l0', root: 'l0', count: to, separate: false, walked: true, ...(more ? { more: true } : {}) } });
+    const L = w.p.el.querySelector('.chanthread-list'), stand = (end) => Object.assign(L, { clientHeight: 100, scrollTop: 0, scrollHeight: end ? 100 : 1000 });   // at the list's end, or further up
     const rows = () => { const r = w.rows().split(','); return `${r[0]}…${r.at(-1)} ${r.length}, ${w.lines()} line, ends ${last()}`; };
     w.p.open({ key: 'l0', root: 'l0', count: 49 }); (await w.ask()).answer(page(1, 49, true)); await w.quiet(); o.first = rows();
     w.p.onConversation(); (await w.ask()).answer(page(3, 52, true)); await w.quiet(); o.near = rows();
-    w.p.onConversation(); (await w.ask()).answer(page(71, 120, false)); await w.quiet(); o.far = rows();
-    w.p.close(); return o;
+    stand(false); w.p.onConversation(); (await w.ask()).answer(page(71, 120, false)); await w.quiet(); o.up = rows(); o.at = L.scrollTop;
+    const show = L.children[L.children.length - 1].querySelector('.mounts-btn');
+    if (show) { show.click(); (await w.ask()).answer(page(71, 120, false)); await w.quiet(); o.shown = rows(); }
+    w.p.close();
+    const v = world(mod), V = v.p.el.querySelector('.chanthread-list'); v.p.open({ key: 'l0', root: 'l0', count: 49 }); (await v.ask()).answer(page(1, 49, true)); await v.quiet();
+    Object.assign(V, { clientHeight: 100, scrollTop: 0, scrollHeight: 100 }); v.p.onConversation(); (await v.ask()).answer(page(71, 120, false)); await v.quiet();
+    const f = v.rows().split(','); o.far = `${f[0]}…${f.at(-1)} ${f.length}, ${v.lines()} line`;
+    v.p.close(); return o;
   };
-  const lg = await long(PANE), lr = await long(await paneOf('pane-gap', '(lastDrawn < 0 ? replies.length >= PANE_PAGE - 1 :', '(lastDrawn < 0 ? false :'));
+  const lg = await long(PANE), lr = await long(await paneOf('pane-gap', 'const apart = !prepend && ', 'const apart = false && ')), lu = await long(await paneOf('pane-under-reader', 'waits = apart && !atEnd();', 'waits = false;'));
   ok(lg.first === 'l1…l49 49, 1 line, ends more' && lg.near === 'l1…l52 52, 1 line, ends more', 'a thread that is still being fetched says so behind its last reply, once, whatever comes in between', J(lg));
-  ok(lg.far === 'l71…l120 50, 0 line, ends l120', 'a whole page of later replies: the list is drawn anew with it, and the line goes with the last of them', J(lg));
-  ok(lr.far === 'l1…l120 102, 0 line, ends l120', `RED, drawn behind the rows that stand: eighteen replies between them are nowhere (${lr.far})`, J(lr));
+  ok(lg.far === 'l71…l120 50, 0 line', 'a whole page of later replies, for one who stands at the list\'s end: the list is drawn anew with it, and the line goes with the last of them', J(lg));
+  ok(lr.far === 'l1…l120 99, 0 line', `RED, drawn behind the rows that stand: the replies between them are nowhere (${lr.far})`, J(lr));
+  ok(lg.up === 'l1…l52 52, 1 line, ends later' && lg.at === 0 && lg.shown === 'l71…l120 50, 0 line, ends l120', 'for one who reads further up nothing moves: a line behind the last reply says that later ones have arrived, and its button shows them', J(lg));
+  ok(lu.up === 'l71…l120 50, 0 line, ends l120', 'RED, drawn anew under one who reads', J(lu));
 
   // …and replies that come between two of those drawn: the first fifty and a later one stood there, the load brought some of what lies between
   const between = async (mod) => {
     const w = world(mod), o = {}, th = { key: 'k0', root: 'k0', count: 9, separate: false, walked: true };
     const page = (...n) => ({ ok: true, records: n.map((i) => REC(`k${i}`, `reply ${i}`, { replyTo: 'k0' })), thread: th });
     w.p.open({ key: 'k0', root: 'k0', count: 9 }); (await w.ask()).answer(page(1, 2, 8)); await w.quiet(); o.first = w.rows();
-    w.p.onConversation(); (await w.ask()).answer(page(1, 2, 5, 6, 8, 9)); await w.quiet(); o.then = w.rows();
+    const L = w.p.el.querySelector('.chanthread-list'), row = (id) => L.children.find((n) => n.dataset.vid === id), stood = row('k8');
+    w.p.onConversation(); (await w.ask()).answer(page(1, 2, 5, 6, 8, 9)); await w.quiet(); o.then = w.rows(); o.same = row('k8') === stood;
     w.p.close(); return o;
   };
-  const bg = await between(PANE), br = await between(await paneOf('pane-between', 'replies.slice(0, lastDrawn).some(', 'replies.slice(0, 0).some('));
-  ok(bg.first === 'k1,k2,k8' && bg.then === 'k1,k2,k5,k6,k8,k9', 'replies that come between two of those drawn stand at their own place', J(bg));
+  const bg = await between(PANE), br = await between(await paneOf('pane-between', 'else if (!waits) lay(recs, cur.root);', 'else if (!waits) list.appendChild(rowsOf(recs, cur.root));'));
+  ok(bg.first === 'k1,k2,k8' && bg.then === 'k1,k2,k5,k6,k8,k9' && bg.same, 'replies that come between two of those drawn are laid at their own place, the rows that stood standing', J(bg));
   ok(br.then === 'k1,k2,k8,k5,k6,k9', `RED, drawn behind the rows that stand: the order is lost (${br.then})`, J(br));
 
   // the WINDOW's own text, cut out and run over a list that is no element: what heals a page drawn without its places, and what is told while a page is out

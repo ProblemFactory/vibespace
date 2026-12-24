@@ -189,6 +189,19 @@ export function createThreadPane(host, ctx) {
     return frag;
   }
 
+  /** The newest page among the rows that stand (B-24f6): each reply right before the next one drawn (one that came late belongs between two), what is
+   *  later than all of them at the end. No row that stands is moved or drawn again. */
+  function lay(recs, rootVid) {
+    const rows = new Map([...list.children].filter((n) => n.dataset.vid).map((n) => [n.dataset.vid, n]));
+    let next = null;
+    for (const rec of [...recs].reverse()) {
+      if (!rec || !rec.vendorId) continue;
+      if (!drawn.has(rec.vendorId)) { const one = rowsOf([rec], rootVid), at = one.firstChild; list.insertBefore(one, next); next = at; } else next = rows.get(String(rec.vendorId)) || next;
+    }
+  }
+  const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+  const older = (a, b) => a.at < b.at || (a.at === b.at && a.vendorId < b.vendorId);
+
   const load = (o) => (typeof ctx.whileRead === 'function' ? ctx.whileRead(() => loadNow(o)) : loadNow(o));   // B-54e3: what is told while the page is out is told again once it stands
   async function loadNow({ prepend = false } = {}) {
     const at = cur;   // the thread this answer is for: another may be open when it comes, or none
@@ -224,16 +237,16 @@ export function createThreadPane(host, ctx) {
     const recs = r.records || [];
     if (!prepend && recs[0] && recs[0].vendorId === cur.root) cur.rootRec = recs[0];
     const replies = recs.filter((x) => x.vendorId !== cur.root);
-    // B-24f6: a whole page of later replies landed since: drawn behind the rows that stand, the ones between would be nowhere; nor does one that came between
-    // two rows belong at the end. The list is drawn anew
-    const lastDrawn = replies.reduce((n, x, i) => (drawn.has(x.vendorId) ? i : n), -1);
-    if (!prepend && oldest && (lastDrawn < 0 ? replies.length >= PANE_PAGE - 1 : replies.slice(0, lastDrawn).some((x) => !drawn.has(x.vendorId)))) { list.textContent = ''; drawn.clear(); exhausted = false; }
-    if (replies.length) oldest = { at: replies[0].at, vendorId: replies[0].vendorId };
+    // B-24f6: a whole page of later replies landed since: drawn behind the rows that stand, the ones between would be nowhere. Who stands at the list's end
+    // gets it drawn anew; under one who reads further up nothing moves, and a line at the end offers it
+    const apart = !prepend && !!oldest && replies.length >= PANE_PAGE - 1 && !drawn.has(replies[0].vendorId) && older(oldest, replies[0]), waits = apart && !atEnd();
+    if (apart && !waits) { list.textContent = ''; drawn.clear(); exhausted = false; oldest = null; }
+    if (replies.length && !waits && (!oldest || older(replies[0], oldest))) oldest = { at: replies[0].at, vendorId: replies[0].vendorId };
     // the list says ONE thing of itself, its newest: a reply that arrived under a "No replies yet." line (a new thread's first reply)
     // takes the line's place, a read that answered takes the place of «could not be read», and the same line is never said twice
     if (!prepend) dropEmpty();
     if (prepend) { const rule = list.querySelector('.chanthread-rule'); list.insertBefore(rowsOf(recs, cur.root), rule ? rule.nextSibling : list.firstChild); }
-    else list.appendChild(rowsOf(recs, cur.root));
+    else if (!waits) lay(recs, cur.root);
     // lane reaction-hover: a NEW thread (Reply in thread on a message that heads none yet) — the message it answers is
     // drawn as its root from the record the window holds, and the pane says there are no replies (never "not loaded")
     const fresh = !prepend && !recs.length && !!cur.fresh && !!cur.rootRec;
@@ -242,7 +255,12 @@ export function createThreadPane(host, ctx) {
     if (!prepend && r.code === 'thread-not-loaded' && !fresh) list.appendChild(el('div', 'chanwin-empty', t('this thread is not loaded yet — opening it loads it')));
     if (!prepend && !recs.length && (r.code !== 'thread-not-loaded' || fresh)) list.appendChild(el('div', 'chanwin-empty', t('No replies yet.')));
     if (!prepend) {   // B-24f6: what is not fetched yet is said at that spot, behind the last reply here
-      for (const n of [...list.children]) if (n.dataset.threadMore) n.remove();
+      for (const n of [...list.children]) if (n.dataset.threadMore || n.dataset.threadLater) n.remove();
+      if (waits) {
+        const n = el('div', 'chanthread-note', t('Later replies of this thread have arrived.')); n.dataset.threadLater = '1';
+        n.appendChild(btn(t('Show them'), () => { scrolls.delete(at.key); serial(renderNow); }));
+        list.appendChild(n);
+      }
       if (r.thread && r.thread.more) { const n = el('div', 'chanthread-note', t('Later replies of this thread are still being fetched…')); n.dataset.threadMore = '1'; list.appendChild(n); }
     }
     if (r.refused && !recs.length) showToast(routeErrorText({ code: r.refused, retryAfterSec: r.retryAfterSec }), { type: 'warn' });
@@ -281,7 +299,7 @@ export function createThreadPane(host, ctx) {
       if (d) note.appendChild(needDoorButton(d));
       list.appendChild(note);
     }
-    if (r && r.ok && r.appended) await serial(renderNow);
+    if (r && r.ok && r.appended) await gain();
   }
 
   function drawFoot(keepFocus = false) {
@@ -423,9 +441,11 @@ export function createThreadPane(host, ctx) {
   list.addEventListener('touchmove', () => noteInput(), { passive: true });
   list.addEventListener('keydown', (e) => { if (isUpKey(e.key) && !isTypingTarget({ tagName: e.target && e.target.tagName, type: e.target && e.target.type, editable: !!(e.target && e.target.isContentEditable) })) { noteInput(); pageUp('key'); } });
 
+  /** What is new, laid among the rows that stand; who stood at the list's end stands there again (asked before it grows: a page is taller than any margin). */
+  const gain = () => serial(async () => { const before = drawn.size, end = atEnd(); await load({}); if (drawn.size !== before && end) list.scrollTop = list.scrollHeight; });
   function gainNew() {
     if (!cur) return;
-    serial(async () => { const before = drawn.size; await load({}); if (drawn.size !== before && list.scrollHeight - list.scrollTop - list.clientHeight < 60) list.scrollTop = list.scrollHeight; });
+    gain();
     drawFoot();
   }
 

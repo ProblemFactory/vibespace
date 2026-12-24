@@ -8451,6 +8451,7 @@ export default {
   "Reply to this message in the thread": "スレッド内でこのメッセージに返信",
   "this thread is not loaded yet — opening it loads it": "このスレッドはまだ読み込まれていません — 開くと読み込みます",
   "Later replies of this thread are still being fetched…": "このスレッドの続きの返信を取得しています…",
+  "Later replies of this thread have arrived.": "このスレッドの続きの返信が届きました。",
   "Older replies of this thread cannot be loaded here — the channel lists a thread from its newest replies; open it in the channel's own app to read further back": "このスレッドのそれ以前の返信はここでは読み込めません — このチャンネルはスレッドを最新の返信から一覧します。さらに前はチャンネル自身のアプリで確認してください",
   "No replies yet.": "まだ返信はありません。",
   "Replying to {who}": "{who} に返信",

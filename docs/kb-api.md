@@ -937,11 +937,11 @@ question about another machine is the failure the rule exists to stop.
   quote (a Lark reply without reply_in_thread) never carries one — quote-vs-topic, 2026-09-28) and its
   folded `reactions` (`[{key, glyph, label, count, mine, by ≤ 20 [{id, name}], byTruncated, customImage}]`, reaction
   ids never served). `GET …/:adapterId/:convId/thread/:msg?limit&before&beforeId` → `{ok, thread:{key, kind, root,
-  count, lastAt, participants, walked, walkedAt, separate}, records:[root, …replies], exhausted}` — the LOCAL fold,
-  never a vendor call (a message the log does not hold: `code:'thread-not-loaded'`, `records:[]`, `walked:false`; a
+  count, lastAt, participants, walked, walkedAt, separate, more?}, records:[root, …replies], exhausted}` — the LOCAL fold,
+  never a vendor call; `more: true` (B-24f6) = later replies are not here yet and the hub goes on fetching them by itself (a message the log does not hold: `code:'thread-not-loaded'`, `records:[]`, `walked:false`; a
   QUOTE — a message in a reply chain, or the message quotes answer: `code:'not-a-thread'`, `records:[]`; 503 `places-unread` where the
   conversation's saved messages could not be read just now — this route, its `/refresh` and its `/older`, before any vendor call) ·
-  `POST …/thread/:msg/refresh` → `{ok, appended, walked:true, key}` — the thread WALK (drain rule 20a: one flight,
+  `POST …/thread/:msg/refresh` → `{ok, appended, walked:true, key, more?}` (`more` as above: this walk did not come to the thread's end) — the thread WALK (drain rule 20a: one flight,
   `thread-floor` 429 + Retry-After, `vendor-budget` / `backoff` 429, `not-supported` 501 where replies ride the
   listing, `disabled`, 409 `not-a-thread` for a quote — refused before any vendor call; `disk-full` 503 after it, where what it brought found no room) · `POST …/thread/:msg/older {before, beforeId, limit}` — the rule-19 shape over the thread
   (`older-floor` = `refused` on an `ok` answer — never the thread's start); verify r3: past the local start the walk

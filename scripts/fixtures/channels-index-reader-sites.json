@@ -188,6 +188,10 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "gone": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "handedNow": {
     "n": 2,
     "kind": "paused-road"
@@ -365,10 +369,6 @@
     "n": 2,
     "kind": "paused-road"
    },
-   "refused": {
-    "n": 1,
-    "kind": "paused-road"
-   },
    "releaseStaleReservations": {
     "n": 1,
     "kind": "paused-road"
@@ -513,7 +513,7 @@
     "n": 4,
     "kind": "paused-road"
    },
-   "threadFeedFetch": {
+   "threadGivenUp": {
     "n": 1,
     "kind": "paused-road"
    },
@@ -526,7 +526,7 @@
     "kind": "paused-road"
    },
    "threadRefresh": {
-    "n": 1,
+    "n": 2,
     "kind": "paused-road"
    },
    "totalsNow": {

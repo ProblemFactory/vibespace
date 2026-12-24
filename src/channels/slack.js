@@ -464,7 +464,7 @@ function create(record = {}, deps = {}) {
   const buckets = deps.slackBuckets || Limits.createBuckets();
   const sleep = typeof deps.sleep === 'function' ? deps.sleep : (ms) => new Promise((r) => { const t = setTimeout(r, ms); if (t.unref) t.unref(); });
   const random = typeof deps.random === 'function' ? deps.random : Math.random;   // lane channel-upload-retry: the bytes retry's jitter
-  const walks = new Map();       // convId (or convId#threadTs) -> {stopAt, cursor, newest, at, count, max}
+  const walks = new Map();       // convId -> {stopAt, cursor, newest, at, count, max} (a thread keeps none: its place is the engine's, B-24f6)
   const people = new Map();      // user id -> {name, display, real, handle, isBot, deleted, team, at}
   const bots = new Map();        // bot id -> {name, at}
   const chanNames = new Map();   // conversation id -> name (for `<#C…>`)

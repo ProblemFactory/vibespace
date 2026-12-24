@@ -6068,7 +6068,7 @@ console.log('\n㉒ lane lark-search-poll: the change feed over the real engine')
   const rc1 = await reachClears(ENG, 'real');
   ok(gateOf(rc1.walk.stored) && !rc1.walk.orphan.length && gateOf(rc1.threadRefused.walked) && !rc1.threadRefused.orphan.length && rc1.convRefused.code === 'not-found' && !rc1.convRefused.orphan.length, 'a reach never outlives its owed mark: after a completed walk, a thread the vendor refused for good, and the whole conversation refused — no orphan reach', JSON.stringify(rc1));
   const RC = [[" if (en.threadReach && en.threadReach[key] !== undefined) { const r = { ...en.threadReach }; delete r[key]; if (Object.keys(r).length) en.threadReach = r; else delete en.threadReach; } }", ' }'],
-    ["        if (en && en.threadReach && en.threadReach[tk.threadKey] !== undefined) { const r = { ...en.threadReach }; delete r[tk.threadKey]; if (Object.keys(r).length) en.threadReach = r; else delete en.threadReach; }\n", ''],
+    ["      for (const f of ['threadOwed', 'threadReach']) if (en && en[f] && en[f][key] !== undefined)", "      for (const f of ['threadOwed']) if (en && en[f] && en[f][key] !== undefined)"],
     ["      if (en.threadReach) delete en.threadReach;\n", '']];
   ok(verdictOf(RC.every(([a]) => esrcF.split(a).length === 2)), 'CONTROL setup: the three clears are each spelled once');
   const rc0 = await reachClears(MUTE.load('src/server/channels-engine.js', RC.reduce((x, [a, b]) => editAnchor(x, a, b, "src/server/channels-engine.js"), esrcF), 'feed-reach-noclear'), 'mut');
