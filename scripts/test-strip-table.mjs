@@ -177,6 +177,10 @@ console.log('⑦ the thinking level on the model chip — read at the chip\'s ow
   // CONTROL: the rule as P2 wrote it (--text-secondary, a colour for words on the page's dark surfaces, not on the accent fill) is RED by name
   const was = gauge('var(--text-secondary)');
   ok(was.some((g) => g.ratio !== null && g.ratio < 4.5), `CONTROL: the effort words in --text-secondary on the chip go RED (${was.map((g) => `${g.theme} ${g.ratio}`).join(' · ')})`, was);
+  // a model that is not known yet: that chip bears the strip's dim class, whose colour is one for the page's dark surfaces
+  const unknownBody = (/\n\.chat-status-bar \.chat-status-model\.chat-status-dim \{([^}]*)\}/.exec(CHAT) || [])[1], dimBody = (/\n\.chat-status-dim \{([^}]*)\}/.exec(CHAT) || [])[1];
+  const unknown = gauge(decl(unknownBody, 'color')), asDim = gauge(decl(dimBody, 'color'));
+  ok(unknown.every((g) => g.ratio !== null && g.ratio >= 4.5) && asDim.every((g) => g.ratio !== null && g.ratio < 4.5), `the words of a model that is not known yet read at ≥ 4.5 : 1 in every theme too (${unknown.map((g) => `${g.theme} ${g.ratio}`).join(' · ')}); RED (the strip's dim colour): ${asDim.map((g) => `${g.theme} ${g.ratio}`).join(' · ')}`, { unknown, asDim });
 }
 
 report();

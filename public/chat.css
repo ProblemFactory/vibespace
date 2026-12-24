@@ -180,7 +180,9 @@
 .chat-status-bar > .chat-status-model.chat-status-clickable { border-color: var(--border-active); }
 .chat-status-bar > .chat-status-turnstate.chat-status-needs-action { border-color: var(--yellow); }
 /* the thinking level inside the model's chip is read in the CHIP'S OWN colour (主开发 r1267, from the 669 picture: «推理强度：未报告» in
-   --text-secondary on the accent fill read 1.19–1.48 : 1 over the six themes); it is told apart by weight, never by a faint colour */
+   --text-secondary on the accent fill read 1.19–1.48 : 1 over the six themes); it is told apart by weight, never by a faint colour.
+   The chip of a model that is not known yet is `chat-status-dim`, and its words keep the chip's colour too */
+.chat-status-bar .chat-status-model.chat-status-dim { color: var(--bg-root); }
 .chat-status-bar .chat-status-model .chat-status-effort, .chat-status-bar .chat-status-model .chat-status-door-sep { color: inherit; font-weight: 500; }
 .chat-status-bar .chat-status-model .chat-status-door-sep { margin: 0 0.3em; }   /* its « · » spaced as the strip's other chips' (a flex chip drops the spaces of its markup) */
 /* a door's word and its short form (≤ 360 px: «⚙ 设置», «⟳ 1», «38%»); a long title is cut INSIDE its own chip, never a row */
