@@ -880,6 +880,7 @@ vibespace-channels api log <cred>                # your own calls on that creden
   In a permission mode that changes nothing `--out` is refused (`mode_changes_nothing`, also with `--stream`): nothing was
   asked for and nothing was saved. Leave it out, and an answer in text comes back in the reply. On a wait (`api wait`, `--wait`)
   only the file is refused: that call may have run, so do not file it again; the same wait without `--out` prints its outcome.
+  Where the mode turned while a `--stream` read came, the file is refused too: make that read again once the mode allows it.
 - Tiers: `read` (GET/HEAD + the POST paths the vendor's own pages say read — `api docs <cred>` prints them under
   `fence.readByPost`; any other POST is a write; where the API names its method in the path — Slack's, `fence.methodsInPath` —
   a GET reads only at those listed paths too), `write-ask` (every write is a proposal the user approves),
