@@ -143,7 +143,7 @@ console.log('③ the service refuses the second page');
   const stopped = async (E, conv) => {
     const w = await channel(E, conv, { said: OLD, refuse: 2 }), out = { follows: await w.follow() };
     const r = await w.load(); out.first = { ok: r.ok, code: r.code }; Object.assign(out.first, await w.read());
-    const ag = await w.eng.readThreadFor(AG, A, conv, ROOT_TS); out.agent = { after: ((ag.records || []).at(-1) || {}).gapAfter || null, before: (ag.records || []).slice(0, -1).filter((x) => x.gapAfter).length };
+    const ag = await w.eng.readThreadFor(AG, A, conv, ROOT_TS); out.agent = { after: ((ag.records || []).at(-1) || {}).gapAfter || null, note: ag.note || null, before: (ag.records || []).slice(0, -1).filter((x) => x.gapAfter).length };
     // nobody goes on where the conversation is paused, or the account is off
     const says = async () => { const x = await w.read(); return x.more ? 'brought' : x.waits ? 'waits' : 'nothing'; }; out.says = [];
     await w.eng.setRefresh(A, conv, 'paused'); out.says.push(await says()); await w.eng.setRefresh(A, conv, null); out.says.push(await says());
@@ -153,7 +153,7 @@ console.log('③ the service refuses the second page');
   };
   const g = await stopped(ENG, 'C0STOP01'), r = await stopped(engineWith('no-place', KEPT, 'if (!onward) await writeThreadPlace('), 'C0STOP02');
   ok(g.follows && !g.first.ok && g.first.code === 'transport' && g.first.count === 49 && g.first.inOrder && g.first.more, 'what came stands, and the thread says that later replies are still being brought', g.first);
-  ok(/still being brought/.test(g.agent.after || '') && g.agent.before === 0, 'an agent that reads the thread is told so, right behind the last reply held', g.agent);
+  ok(/still being brought/.test(g.agent.after || '') && g.agent.before === 0 && g.agent.note === g.agent.after, 'an agent that reads the thread is told so, right behind the last reply held, and in the note that a command from before prints', g.agent);
   const says = await stopped(engineWith('says-whoever', "!!rec && !!en && rec.enabled !== false && !rec.signinDead && !cannotAsk((live.get(rec.id) || {}).authState) && !en.unlistedAt && !(en.refresh && en.refresh.every === 'paused');", 'true;'), 'C0STOP03');
   ok(g.says.join() === 'waits,brought,waits,brought', 'paused, or its account switched off: the thread says that they come once it is read again, until it is', g.says);
   ok(says.says.join() === 'brought,brought,brought,brought', 'RED, «being brought», whoever keeps the hub from it', says.says);
@@ -229,7 +229,7 @@ console.log('⑥ a night off, first messages and their replies said meanwhile');
   const all = await night(ENG, 'C0NITE03', { n: 30 }), allr = await night(engineWith('thread-by-thread', "if (hears && (free || w.notify !== 'digest')) {", 'if (false) {'), 'C0NITE04', { n: 30 });
   ok(all.hub === 30 && Math.max(...all.steps) === 30 && all.times === 1 && /^30 messages/.test(all.says || ''), 'thirty such threads after a night: one request each, and one wake for them all', all);
   ok(allr.hub === 30 && allr.times === 30, `RED, each told by itself: ${allr.times} wakes`, allr);
-  const deep = await night(ENG, 'C0NITE05', { each: 320 }), deepr = await night(engineWith('all-in-one-pass', "(onward && by === 'timer' ? HUB_THREAD_PAGES : MAX_PAGES)", 'MAX_PAGES'), 'C0NITE06', { each: 320 });
+  const deep = await night(ENG, 'C0NITE05', { each: 320 }), deepr = await night(engineWith('all-in-one-pass', "(by === 'timer' && !(cut0 && cut0.idle) ? HUB_THREAD_PAGES : MAX_PAGES)", 'MAX_PAGES'), 'C0NITE06', { each: 320 });
   ok(deep.count === 320 && !deep.more && Math.max(...deep.steps) === 5 && deep.hub === 7, 'a thread of 320 replies comes over two passes, five requests in the first: the live channels keep theirs', deep);
   ok(deepr.count === 320 && Math.max(...deepr.steps) === 7, 'RED, no bound of its own: all of them in one pass', deepr);
 }

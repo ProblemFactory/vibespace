@@ -3084,7 +3084,7 @@ function create(engineCtx) {
       conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId), polledAt: laneOf(en).lastPollAt || null },   // verify r2 F4: the thread READ's title (printed by `read --thread`) through the belt — r1 F2 took the thread REFRESH's; r3 F6: the key + id
       thread: { key: agentId(th.key || null), count: Number(th.count) || 0, lastAt: th.lastAt || null, walked: !!th.walked },   // verify r3 F6: the thread key (printed on the head line) as a line piece
       records: recs.map((x, i) => ({ ...x, ...(gapAt.has(String(x.vendorId)) ? { gapBefore: gapAt.get(String(x.vendorId)) } : {}), ...(later && i === recs.length - 1 ? { gapAfter: later } : {}) })), ...unplaced(r),
-      ...(r.code === 'not-a-thread' ? { note: `(${NOT_A_THREAD})` } : spots.length ? (later && !recs.length ? { note: later } : {}) : th.walked ? {} : { note: '(thread not loaded here — the user\'s window loads it; ask again after)' }),
+      ...(r.code === 'not-a-thread' ? { note: `(${NOT_A_THREAD})` } : spots.length ? (later ? { note: later } : {}) : th.walked ? {} : { note: '(thread not loaded here — the user\'s window loads it; ask again after)' }),
     };
   }
   /** lane account-policy-door: `status <adapter>/<conversation>` = the conversation's EFFECTIVE sending policy and

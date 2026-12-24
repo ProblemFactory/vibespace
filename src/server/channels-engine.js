@@ -3526,7 +3526,7 @@ function create(deps = {}) {
       if (w.lastAt && w.lastAt >= lastTextAt && typeof w.lastText === 'string') { lastTextAt = w.lastAt; lastText = previewText(w); }
       anchor = r.anchor || anchor;
       if (refusal) throw refusal;
-      if (r.bounded && r.complete && !firstWalk) { const to = Stretch.oldestOf(r.records); left = to && await stretches.leftBy(rec, convId, before, to); }
+      if (r.bounded && r.complete && !firstWalk) { const to = Stretch.oldestOf(r.records); left = to && await stretches.leftBy(rec, convId, before, to, { quiet: carriedSince(rec, before, lane) && !freshRecs.some((x) => String(x.vendorId) === to.id) }); if (removedUnder(rec)) return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' }; }
       if (r.reachedAnchor && r.complete) break;
       if (r.newestFirst) { complete = false; break; }   // that walk went as far as it could
       if (outlived(rec, e)) { complete = false; break; }   // B-574d: ended while the page was written — it stands in the log: counted below, no further page asked
@@ -6396,6 +6396,12 @@ function create(deps = {}) {
       if (want && !e.liveHandle) armPush(rec, e);
       else if (!want && e.liveHandle) disarmPush(e, rec.enabled === false ? 'adapter disabled' : 'push switched off');
     }
+  }
+  /** B-7169: DID THE MESSAGES COME BY THEMSELVES ALL THE WHILE since this conversation was last walked to its end? Only then is one that stands in the log
+   *  a sign that none is missing before it: a catch-up that was cut, or a stop of the hub, leaves the same trace behind a night that nobody carried. */
+  function carriedSince(rec, row, lane) {
+    const since = Number((rec.push && rec.push.contentSince) || 0);
+    return lane.via === 'push' && !!lane.carryContent && since > 0 && Number(laneOf(row).walkStartedAt) >= since;
   }
   /** `push.contentSince`: the instant the lane began CARRYING CONTENT, kept in
    *  step with the resolver's answer — the measurement judges only records
@@ -9577,6 +9583,7 @@ function create(deps = {}) {
   function settleThreadCut(en, key, landed, { older, hole, cut0 }) {
     const c = threadCutOf(en, key), closed = landed.complete || landed.reachedStart || (older && hole && landed.low && landed.low.at <= hole.stopTime);
     if (closed && en.threadCuts && typeof en.threadCuts === 'object' && en.threadCuts[key]) { const tc = { ...en.threadCuts }; delete tc[key]; if (Object.keys(tc).length) en.threadCuts = tc; else delete en.threadCuts; }
+    if (closed && older && !landed.cut && Feed.owedSatisfied((en.threadOwed || {})[key], landed.began, { skewMs: 0 })) unoweThread(en, key);   // «load older» came down past it: nothing of what was named before is owed any more
     if (!c || closed || older || landed.cut) return;
     const below = (p) => !!(landed.low && p) && Stretch.cmp(landed.low, p) < 0, { idle: _was, end: _end, ...at } = c;
     const idle = !cut0 || !cut0.low || below(cut0.low) ? 0 : (Number(cut0.idle) || 0) + (below(cut0.end) ? 0 : 1), tooFar = idle >= THREAD_IDLE_MAX;
@@ -10624,7 +10631,7 @@ function create(deps = {}) {
           if (hole && (older || !last)) await noteThreadLow(adapterId, convId, key, down, older ? {} : { newest: walkAnchor, began: asOf });   // B-7169: once its page stands in the log
           if (last) { complete = true; bounded = r.bounded === true; break; }
           if (outlived(rec, e)) break;   // B-574d: ended while the page was written — it stands in the log: counted below, no further call for it
-          if (++pages >= (onward && by === 'timer' ? HUB_THREAD_PAGES : MAX_PAGES) || !(r.records || []).length || !affordable(rec, e) || (by === 'agent' && agentShareRefusal(rec, e))) break;   // an agent's share of the minute at each page, as before the first
+          if (++pages >= (by === 'timer' && !(cut0 && cut0.idle) ? HUB_THREAD_PAGES : MAX_PAGES) || !(r.records || []).length || !affordable(rec, e) || (by === 'agent' && agentShareRefusal(rec, e))) break;   // an agent's share of the minute at each page, as before the first
         }
         e.th.set(fk, Drain.threadApply(thMemOf(e, fk), 'landed', now()));
       } catch (err) { e.th.set(fk, Drain.threadApply(thMemOf(e, fk), 'failed', now())); if (stored) countOwed(rec, convId); if (!fresh.length || removedUnder(rec)) throw err; cut = err; }   // those messages stand in the log, and every later walk meets them as copies: counted and told below, by this act alone; the walk ends refused
@@ -12299,7 +12306,7 @@ function create(deps = {}) {
    *    supposed to set. The cache-invalidation law is one DIRTY signal, one
    *    computation; an unchanged value is not a dirty signal.
    */
-  async function markRead(adapterId, convId, at = null) {
+  async function markRead(adapterId, convId, at = null, { seen = [] } = {}) {
     if (!known(adapterId, convId)) return false;
     let changed = false, found = false;
     const upTo = Number.isFinite(at) ? at : null;
@@ -12319,7 +12326,7 @@ function create(deps = {}) {
         const stamp = upTo !== null ? upTo : Math.max(newest ? (Number(newest.at) || 0) : (Number(en.readAt) || 0), marked(), selfAtOf(heard, self));
         const unread = countOf(en.key, upTo === null ? heard : [...records, ...heard], stamp, self);   // a plain mark: all that was read is read; what came meanwhile is not
         changed = en.readAt !== stamp || en.unread !== unread;
-        if (en.stretches) { const was = Stretch.read(en), left = Stretch.markedRead(was); if (left.length !== was.length) { changed = true; if (left.length) en.stretches = left; else delete en.stretches; } }   // B-7169: how many earlier messages came was told
+        if (en.stretches) { const was = Stretch.read(en), left = Stretch.markedRead(was, seen); if (left.length !== was.length) { changed = true; if (left.length) en.stretches = left; else delete en.stretches; } }   // B-7169: how many earlier messages came was told, where the line was seen
         en.readAt = stamp;
         en.unread = unread;
         heardMark(en.key, stamp);

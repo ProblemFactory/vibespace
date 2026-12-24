@@ -909,10 +909,11 @@ question about another machine is the failure the rule exists to stop.
   disconnect persists that for the whole account before its one whole
   `channels-updated` digest.
 - `GET /api/channels/:adapterId/:convId/messages?before=&beforeId=&limit=` —
-  (B-7169: beside the page, `gaps: [{key, before, from, to, state, n, code?}]` — what is not here yet, or has come since the
-  last Mark read, said at the spot right before the message `before`; none ⇒ an empty list. `state`: open (being brought), waits (the
-  conversation is paused, or its account off: it comes once it is read again), ended (the service does not give them), done. An agent's read carries the
-  same spot as `gapBefore` on that message, and `gapAfter` on the last one: of a thread, or of a page
+  (B-7169: beside the page, `gaps: [{key, before, from, to, state, n, you?, code?}]` — what is not here yet, or was brought later and
+  no Mark read has named as seen, said at the spot right before the message `before`; none ⇒ the field is left out. `state`: open (being brought), waits (the
+  conversation is paused, or its account off: it comes once it is read again), ended (the service does not give them; `code: 'too-far'` = the hub
+  stopped asking), done (`n` came, `you` of them name the person). An agent's read carries the
+  same spot as `gapBefore` on that message, and `gapAfter` on the last one: of a thread (there `note` says it too, for a command from before), or of a page
   that ends inside what is missing)
   (B-5ab4 unit 1: each attachment of the page carries `keptState {kept, over, gone, removed}`
   when a kept file's record stands — copies, the log's records untouched)
@@ -987,7 +988,8 @@ question about another machine is the failure the rule exists to stop.
   {[threadKey]: {count, lastAt, root}}}` — the window applies them in place and fetches nothing — and `places: {[convKey]: 'landed' |
   'unread'}` once a page went out as `places: 'later'`: on `landed` the window asks that page again and gives its rows their place. Settings:
   `channels.reactionsPerMin` (20), `channels.reactionsTtlMin` (10), `channels.threadFloorSec` (60).
-- `POST /api/channels/:adapterId/:convId/read` `{at?}` — mark read; the engine
+- `POST /api/channels/:adapterId/:convId/read` `{at?, seen?}` — mark read (`seen`, B-7169: the `key`s of finished `gaps` this page has shown,
+  16 at most: those words are done with; without it they stay); the engine
   re-derives `unread` from the log rather than trusting a counter, and with no
   `at` the instant is the NEWEST RECORD's — for future-dated records (with
   `now()` a future-dated vendor record keeps `unread` above zero for ever) AND

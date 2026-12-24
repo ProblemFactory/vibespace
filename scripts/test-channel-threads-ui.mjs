@@ -50,6 +50,8 @@
 //   (l) A PAGE BEFORE ITS PLACES (B-54e3): a page whose replies and threads are not known yet (the server's late answer, made in the
 //       page over its real one) draws every message and says so in one line; at the word «landed» each row gains its quote, tag or chip IN
 //       PLACE — the same nodes, the reader's row ±1 px, a recalled message inside its fold, a count told meanwhile not taken back
+//   (n) WHAT IS NOT HERE YET, AT ITS SPOT (B-7169 / B-24f6): one line right before its message, desk and phone, zh; «Show them» pressable; the finished
+//       one seen by the browser's own observer goes with the next Mark read; the same line in a thread, and behind its last reply (n-*.png)
 //   (m) THE ROW AT A PAGE'S SEAM (B-54e3): an older page takes the day line above it away; when it grows later the reader's row ±1 px; a row
 //       that folds while the list stands at its newest message leaves it there
 //   (u) A FILE BY ITSELF + A FILE ON A PROPOSAL (lane composer-file-only-send, B-dce6; the fake's files seam
@@ -60,7 +62,7 @@
 //       line (naive-user ⑥ — it was cut to "…あなたとしてす…"; control: the pre-fix nowrap rule injected cuts it) drawn WHOLE
 //       (the pill rule)
 //
-// Scratch names `vs-chanthreads-*`, free ports, never :7/5901 (vncEnv). Screenshots only into $VS_THREADS_SHOTS. Run: node scripts/test-channel-threads-ui.mjs (SKIPs without chrome)
+// Scratch names `vs-chanthreads-*`, free ports, never :7/5901 (vncEnv). Screenshots only into $VS_THREADS_SHOTS, or a folder of this suite's under $VS_UI_SHOTS_DIR (the kit's --shots). Run: node scripts/test-channel-threads-ui.mjs (SKIPs without chrome)
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -88,7 +90,7 @@ const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const T0 = Date.now();
-const SHOTS = process.env.VS_THREADS_SHOTS || null;   // screenshots only when asked (a dir the caller owns)
+const SHOTS = process.env.VS_THREADS_SHOTS || (process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-channel-threads-ui') : null);   // screenshots only when asked (a dir the caller owns)
 
 const PORT = await freePort(), CDP_PORT = await freePort();
 const wt = scratch('chanthreads');
@@ -1284,6 +1286,70 @@ console.log('(l) a page drawn before its replies and threads are known: they com
   ok(verdictOf(String(v.chip || '').includes(String(v.told.thread.count + 1))), `(l) a count told while the page was asked again stands ("${v.chip}", the page said ${v.told.thread.count})`, J(v));
   ok(pl.errors.length === 0, '(l) no page threw', J(pl.errors));
   pl.close();
+}
+
+// ── (n) WHAT IS NOT HERE YET, AT ITS SPOT (B-7169 / B-24f6): the server's word about a stretch, made in the page over its real answers; the line stands
+// right before its message in the window and in a thread, desk and phone, in the zh words; «Show them» is a finger's target; and which finished line stood
+// before the person's eyes goes with the next Mark read (the browser's own observer) ──
+console.log('(n) what is missing is said at its spot, in the window and in a thread');
+for (const geo of [{ tag: 'desk', opt: { lang: 'zh' } }, { tag: 'phone', opt: { lang: 'zh', phone: true } }]) {
+  const pn = await newPage(geo.opt), KEY = 'fake-poll/fake-poll-big', W = `n${geo.tag}`;
+  await pn.evaljs(`(() => {
+    const f0 = window.fetch; window.__reads = []; window.__spot = { state: 'open' }; window.__thread = { state: 'open' };
+    window.fetch = async function (u, ...a) {
+      const url = String((u && u.url) || u);
+      if (/\\/fake-poll-big\\/read$/.test(url)) window.__reads.push(String((a[0] && a[0].body) || ''));
+      const r = await f0.call(this, u, ...a), th = /\\/fake-poll-big\\/thread\\/[^/?]+(\\?|$)/.test(url);
+      if (!th && !/\\/fake-poll-big\\/messages(\\?|$)/.test(url)) return r;
+      const j = await r.json(), recs = j.records || [], H = 3600e3;
+      if (th) { const x = recs[recs.length - 1], p = window.__thread; if (x) j.gaps = [p.later ? { key: 'pic-end', later: true, n: 0, ...p } : { key: 'pic-thread', before: x.vendorId, at: x.at, from: x.at - 8 * H, to: x.at, n: 0, ...p }]; }
+      else {
+        if (!window.__at) { const x = recs[recs.length - 6]; window.__at = { before: x.vendorId, at: x.at }; }
+        const x = window.__at, p = window.__spot, behind = p.behind ? { before: 'zz-brought-since', at: x.at - 1 } : x; j.gaps = [{ key: 'pic', ...behind, from: x.at - 8 * H, to: x.at, n: 0, ...p }];
+      }
+      return new Response(JSON.stringify(j), { status: r.status, headers: { 'Content-Type': 'application/json' } });
+    };
+    let n = 0; for (const [id, w] of [...window.app.wm.windows]) { const s = w && w._openSpec; if (s && s.action === 'openChannel' && s.convId === 'fake-poll-big') { window.app.wm.closeWindow(id); n++; } } return n;
+  })()`);
+  await pn.evaljs(OPEN('fake-poll', 'fake-poll-big', W, { min: 10, maximize: geo.tag === 'desk' }));
+  const SAYS = (spot, want) => `(async () => {
+    const w = window.__w[${J(W)}], l = ${LIST(W)}, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    window.__spot = ${J(spot)}; window.app.ws._dispatch({ type: 'channels-updated', partial: true, changed: ['fake-poll-big'], changedKeys: [${J(KEY)}] });
+    let line = null; for (let i = 0; i < 100; i++) { line = l.querySelector(':scope > .chan-gap'); if (line && ${want}) break; await wait(50); }
+    if (!line) return null;
+    line.scrollIntoView({ block: 'center' }); await wait(900);
+    let next = line.nextElementSibling; if (next && next.classList.contains('chanmsg-day')) next = next.nextElementSibling;
+    const r = line.getBoundingClientRect(), lr = l.getBoundingClientRect(), b = line.querySelector('.chan-gap-show'), br = b && b.getBoundingClientRect();
+    return { lines: l.querySelectorAll('.chan-gap').length, text: line.firstChild.textContent, atRow: !!next && next.dataset.vid === window.__at.before, inside: r.left >= lr.left - 1 && r.right <= lr.right + 1 && line.scrollWidth <= line.clientWidth + 1, h: Math.round(r.height), button: b ? { text: b.textContent, w: Math.round(br.width), h: Math.round(br.height) } : null };
+  })()`;
+  const open = await pn.evaljs(SAYS({ state: 'open' }, "line.dataset.gap === 'open'")); await pn.shot(`n-${geo.tag}-open.png`);
+  const offers = await pn.evaljs(SAYS({ state: 'open', behind: true }, "line.querySelector('.chan-gap-show')")); await pn.shot(`n-${geo.tag}-show.png`);
+  const done = await pn.evaljs(SAYS({ state: 'done', n: 800, you: 8 }, "line.dataset.gap === 'done'")); await pn.shot(`n-${geo.tag}-done.png`);
+  // the chat was marked read when it was opened, and nothing is unread since: the next touch of the window names that line all the same, and those after it send nothing
+  const marks = await pn.evaljs(`(async () => { const w = window.__w[${J(W)}]; window.__reads.length = 0; for (let i = 0; i < 60 && !window.__reads.length; i++) { w.element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await new Promise((r) => setTimeout(r, 100)); } const first = window.__reads[0] || null; await new Promise((r) => setTimeout(r, 700)); window.__reads.length = 0; for (let i = 0; i < 3; i++) { w.element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await new Promise((r) => setTimeout(r, 150)); } return first + ' ' + window.__reads.length; })()`);
+  const ended = await pn.evaljs(SAYS({ state: 'ended', code: 'forbidden' }, "line.dataset.gap === 'ended'")), over = await pn.evaljs(SAYS({ state: 'ended', code: 'too-far' }, "line.textContent.includes('VibeSpace')")); await pn.shot(`n-${geo.tag}-ended.png`);
+  const good = (x) => !!x && x.lines === 1 && x.inside === true && x.atRow === true;
+  ok(good(open) && /^.+ 到 .+ 的消息还在补取…$/.test(open.text) && open.button === null, `(n ${geo.tag}) one line right before its message, whole, inside the list: "${open && open.text}"`, J(open));
+  ok(good(offers) && !!offers.button && offers.button.text === '显示' && offers.button.h >= (geo.tag === 'phone' ? 36 : 18), `(n ${geo.tag}) what came since these rows were drawn is offered there: a button of ${offers && offers.button && `${offers.button.w}×${offers.button.h}`} px`, J(offers));
+  ok(good(done) && /^.+ 到 .+ 的 800 条消息是后来补取的，其中 8 条提到你$/.test(done.text), `(n ${geo.tag}) whole: "${done && done.text}"`, J(done));
+  ok(marks === '{"seen":["pic"]} 0', `(n ${geo.tag}) that line stood in the view: the next touch marks the chat read and names it, once, with nothing unread (${marks})`);
+  ok(good(ended) && /服务方不提供$/.test(ended.text) && good(over) && /VibeSpace 已停止继续获取$/.test(over.text), `(n ${geo.tag}) what does not come says whose end it is: "${ended && ended.text}" / "${over && over.text}"`, J({ ended, over }));
+  const THREAD = (say) => `(async () => {
+    const w = window.__w[${J(W)}], l = ${LIST(W)}, wait = (ms) => new Promise((r) => setTimeout(r, ms)), pane = () => w.content.querySelector('.chanthread');
+    window.__thread = ${J(say)}; const p0 = pane(); if (p0 && !p0.hidden) { const x = p0.querySelector('.chanthread-close') || p0.querySelector('.chanthread-back'); if (x) x.click(); await wait(300); }
+    const chips = [...l.querySelectorAll('.chanmsg-thread-chip')]; if (!chips.length) return null; chips[chips.length - 1].click();
+    let line = null; for (let i = 0; i < 100 && !line; i++) { const p = pane(); line = p && !p.hidden ? p.querySelector('.chanthread-list .chan-gap') : null; await wait(50); }
+    if (!line) return null;
+    line.scrollIntoView({ block: 'center' }); await wait(1000); line = pane().querySelector('.chanthread-list .chan-gap'); if (!line) return null;
+    const list = pane().querySelector('.chanthread-list'), rows = [...list.querySelectorAll('.chanmsg[data-vid]')], r = line.getBoundingClientRect(), lr = list.getBoundingClientRect();
+    return { text: line.firstChild.textContent, lines: list.querySelectorAll('.chan-gap').length, before: rows.filter((x) => line.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING).length, rows: rows.length, inside: r.left >= lr.left - 1 && r.right <= lr.right + 1 && line.scrollWidth <= line.clientWidth + 1 };
+  })()`;
+  const mid = await pn.evaljs(THREAD({ state: 'open' })); await pn.shot(`n-${geo.tag}-thread.png`);
+  const end = await pn.evaljs(THREAD({ later: true, state: 'open' })); await pn.shot(`n-${geo.tag}-thread-end.png`);
+  ok(!!mid && mid.lines === 1 && mid.before === 1 && mid.rows >= 2 && mid.inside === true && /的消息还在补取…$/.test(mid.text), `(n ${geo.tag}) in a thread, right before its last reply: "${mid && mid.text}"`, J(mid));
+  ok(!!end && end.lines === 1 && end.before === 0 && end.inside === true && end.text === '这个话题后面的回复还在补取…', `(n ${geo.tag}) …and behind it, where the later replies are missing: "${end && end.text}"`, J(end));
+  ok(pn.errors.length === 0, `(n ${geo.tag}) no page threw`, J(pn.errors));
+  pn.close();
 }
 
 // ── (m) THE ROW AT A PAGE'S SEAM (B-54e3): the first row of the page drawn first stands right under its day line; an older page of the

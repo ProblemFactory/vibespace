@@ -167,6 +167,14 @@ const byTs = new Map(page.records.map((r) => [r.vendorId, r]));
   };
   const slept = [await second({ goesOn: true }), await second({}), await second({ goesOn: true }, false)];
   ok(slept[0] === '1 of 3' && slept[1] === '0 of 0, complete' && slept[2] === 'walk-lost', 'a computer that sleeps between two pages: told that the walk goes on, it goes on; CONTROL, not told: nothing is newer, and it calls that complete; a walk it does not know is refused by name', slept.join(' · '));
+  // B-7169: a catch-up asks two hundred at most. `bounded` = it ended by that count, and the service had more
+  const caughtUp = async (mod, n) => {
+    FX.history.C0NIGHT01 = { ok: true, messages: Array.from({ length: n }, (_, i) => ({ type: 'message', user: 'U0BOB0001', text: `said ${i}`, ts: ts(1000 + i) })) };
+    try { const b = mkAdapter({ mod }).a; let r = await b.history('C0NIGHT01', { anchor: ts(999), limit: 50 }), got = r.records.length; for (let i = 0; i < 9 && !r.complete; i++) { r = await b.history('C0NIGHT01', { anchor: r.anchor, limit: 50, goesOn: true }); got += r.records.length; } return `${got} of ${n}${r.bounded === true ? ', bounded' : ''}`; } finally { delete FX.history.C0NIGHT01; }
+  };
+  const night = [await caughtUp(slack, 260), await caughtUp(slack, 200), await caughtUp(slack, 150)], unsaid = await caughtUp(require(MC.write('src/channels/slack.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/channels/slack.js'), 'utf-8'), '...(bounded ? { bounded: true } : {}) };\n  }\n\n  // ── prepareSend', '};\n  }\n\n  // ── prepareSend', 'src/channels/slack.js'), 'unbounded')), 260);
+  ok(night.join(' · ') === '200 of 260, bounded · 200 of 200 · 150 of 150', 'a catch-up of more than two hundred says that it ended by its count; one that reached its place does not', night.join(' · '));
+  ok(unsaid === '200 of 260', 'RED, not said: sixty are missing, and the hub takes the catch-up for whole', unsaid);
   const rich = byTs.get(ts(12));
   const kinds = rich.blocks.map((b) => b.k).join(',');
   ok(kinds === 'p,p,p,code,quote', `rich_text: a section, two list items, preformatted, a quote (${kinds})`);

@@ -645,7 +645,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     }
     // verify r1 #13 (int248 r2): the path's wake budget (the server's words) — and a held message says so under it
     if (r.budget && r.budget.text) console.log(r.budget.text);
-    if (r.note) console.log(r.note);
+    if (r.note && !(recs.length && recs[recs.length - 1].gapAfter === r.note)) console.log(r.note);   // B-24f6: those words stand at the thread's end below; the note says them to a command from before
     if (r.placesNote) console.log(r.placesNote);   // B-54e3: these messages came without their places, or without their side lines — no reply here is to be read as a plain message
     if (r.signinNote) console.log(r.signinNote);   // lane channel-reauth-visible: nothing new arrives from a dead sign-in
     if (r.draftsTrashed) console.log(`(${r.draftsTrashed} deleted draft(s) not shown)`);

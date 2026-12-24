@@ -3360,7 +3360,7 @@ console.log('\n⑭ the server belt under /older: one flight, the floor, the reme
     }
     PC.close();
   }
-  // ⑨ (verify r7) THE PRODUCER CENSUS: every vendor `older()` call in src/ is THE ONE in loadOlder, textually after the
+  // ⑨ (verify r7) THE PRODUCER CENSUS: every vendor `older()` call in src/ is THE ONE in loadOlder, or the one named below (B-7169), textually after the
   //    verdict; a copy of the engine that bypasses the verdict (`{act:'vendor'}`) lets 20 concurrent asks reach the vendor 20 times
   {
     const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((x) => (x.isDirectory() ? walk(path.join(d, x.name)) : (/\.(c|m)?js$/.test(x.name) ? [path.join(d, x.name)] : [])));
@@ -3373,7 +3373,12 @@ console.log('\n⑭ the server belt under /older: one flight, the floor, the reme
     const flight = bodyOf('function olderFlight('), flightAt = ENGINE_SRC.indexOf('function olderFlight(');
     const afterVerdict = (head) => { const b = bodyOf(head); const v = b.indexOf('Drain.olderVerdict(olderMemOf(e, convId), now())'), c = b.indexOf('olderFlight('); return v > 0 && c > v; };
     const callers = (ENGINE_SRC.match(/\bolderFlight\(/g) || []).length - 1;
-    ok(sites.length === 1 && gateOf(/^src\/server\/channels-engine\.js:/.test(sites[0])) && at > flightAt && flight.includes('e.adapter.older(') && callers === 2 && afterVerdict('async function olderPage(') && bodyOf('async function loadOlder(').includes('await olderPage(') && (ENGINE_SRC.match(/\bolderPage\(/g) || []).length === 2 && afterVerdict('async function walkStep('), `⑨ CENSUS: the vendor's older() has ONE caller in src/ (${sites.join(', ')}), inside olderFlight — called by olderPage (loadOlder's one road) and the walk's step, each after its own rule-19 verdict`, JSON.stringify({ sites, at, flightAt, callers }))
+    // B-7169: and ONE beside it, which asks for what a catch-up left out BETWEEN two messages that are held: never the page of a «load older», so there is nothing to
+    // join and no floor to keep. Its own doors stand before it in the one look an account has at a time: the walk's hold, then the background share
+    const OWN = 'src/server/channels-stretch.js', own = fs.readFileSync(path.join(REPO, OWN), 'utf-8'), look = (() => { const a = own.indexOf('  async function step('); return a < 0 ? '' : own.slice(a, own.indexOf('\n  }\n', a)); })();
+    const held = look.indexOf("await walkHold(rec, e, 'older-pager', BOUNDED)"), asks = look.indexOf("spendAs('walk', () => vendor(rec, e, () => e.adapter.older("), lets = look.indexOf('if (hold) {');
+    ok(sites.filter((x) => x.startsWith(OWN + ':')).length === 1 && held > 0 && lets > held && asks > lets && (own.match(/\bstep\(/g) || []).length === 2, `⑨ CENSUS: …and the one that brings what a catch-up left out (${OWN}), after the walk's own hold and inside the background share`, JSON.stringify({ sites, held, lets, asks }));
+    ok(sites.length === 2 && gateOf(/^src\/server\/channels-engine\.js:/.test(sites[0])) && at > flightAt && flight.includes('e.adapter.older(') && callers === 2 && afterVerdict('async function olderPage(') && bodyOf('async function loadOlder(').includes('await olderPage(') && (ENGINE_SRC.match(/\bolderPage\(/g) || []).length === 2 && afterVerdict('async function walkStep('), `⑨ CENSUS: the vendor's older() has ONE caller in the engine (${sites.join(', ')}), inside olderFlight — called by olderPage (loadOlder's one road) and the walk's step, each after its own rule-19 verdict`, JSON.stringify({ sites, at, flightAt, callers }))
     const BY = await belt('belt-bypass', { engineEdits: [['      let v = Drain.olderVerdict(olderMemOf(e, convId), now());\n', "      let v = { act: 'vendor' }; olderMemOf(e, convId);\n"]] });   // (the memory still minted: the verdict alone is skipped)
     ok(verdictOf(BY.setup), 'CONTROL setup · bypass: the verdict is asked on one line');
     if (BY.setup) { BY.world.delayMs = 30; BY.world.arrived = 0; BY.world.holdFor = 20; const rs = await Promise.all(Array.from({ length: 20 }, () => BY.post('deep', BY.boundary('deep')))); ok(BY.world.older >= 19 && verdictOf(rs.every((r) => r.status === 200)), `CONTROL bypass: an engine that skips the verdict lets 20 concurrent asks reach the vendor ${BY.world.older} times — ① would redden`, JSON.stringify(rs.map((r) => [r.status, r.json.source || r.json.code, r.json.error]).slice(0, 3))); }

@@ -4185,13 +4185,15 @@ feature must never need a new consent.
 
 Lark and Slack hand a catch-up at most 200 messages, the newest first. A chat with more than that gets its newest 200 at once, as before; the older ones are
 now brought too, a page at a time in the background share, without a sound, a mark on the title, a push to a phone or an agent's turn: only the unread
-number moves, and a message that names the person counts among those that do, on its own day. Until they are here one line stands between the two messages
+number moves, by those said after the last Mark read, each on its own day. Until they are here one line stands between the two messages
 they are missing between: «Messages from <when> to <when> are still being brought…». Messages that came while the window was open are offered there
-(«Show them»), never pushed in under the reader's eyes. When all are here the line says how many came, until the next Mark read; what the service refuses for
-good is named there and stays. A thread says it the same way: between two replies (Lark's
+(«Show them»), never pushed in under the reader's eyes. When all are here the line says how many came and how many of them name the person. That line
+is the one place that says so once the chat was opened, and so marked read, before they came; it stays until it was seen and the chat marked read after that (the next touch of its window does), on the
+same device. What the service refuses for good is named there and stays, and so is what the hub stopped asking for. Messages that came by themselves in between
+are not counted, and where nothing was missing nothing is said. A thread says it the same way: between two replies (Lark's
 topics), or behind the last one (Slack's: B-24f6); its pane draws what came by itself, each reply at its place, and what is being read stays where it is. An agent's read
 carries the same words at the same spot (`gapBefore` / `gapAfter`), and an agent that follows the chat gets one free line with its next turn: how many came,
-from when to when, how many match its rule. An account switched off, a locked vault, a spent minute or share hold it; «too many» is waited out whole. With
+from when to when, how many match its rule (none match: no line). An account switched off, a locked vault, a spent minute or share hold it; «too many» is waited out whole. With
 «channels.retention» on its bounds only what those would keep is asked for. ⇒ kb-file-structure «Rule 20d»
 
 ### Communication panel — SLACK, the fourth adapter (lane S1 slack-core, design 012 / B-ff09, 2.369.204)

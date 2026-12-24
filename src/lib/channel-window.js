@@ -102,7 +102,7 @@ import { createMailFrames } from './channel-mail-frame.js';
 // lane channel-threads (2026-09-28): a reply shows WHAT it answers, a root its thread, every message its REACTIONS;
 // a thread opens as a side pane (desktop) / a pushed view (phone) — never inline (spec §4.1)
 import { quoteLine, threadChip, threadChipText, inThreadTag, createThreadPane } from './channel-thread-pane.js';
-import { createGapLines } from './channel-gaps.js';   // B-7169: what is missing between two messages, said at its spot
+import { createGapLines, seenGaps, gapsTold } from './channel-gaps.js';   // B-7169: what is missing between two messages, said at its spot
 import { among } from '../channel-stretch.js';
 import { renderReactionStrip, patchReactionStrip, toggleReaction, loadEmojiSet, openReactionPicker, refaceStrips } from './reaction-picker.js';
 // lane reaction-hover (2026-10-01): ONE hover action bar per message — add a reaction · reply in thread · quote (an agent
@@ -1680,7 +1680,8 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
     return recs.length;
   }
   /** B-7169: WHAT IS MISSING, AT ITS SPOT; its press brings the messages that came since these rows were drawn, a page of them right before `row`. */
-  const gaps = createGapLines(list, { show: (row) => serial(() => whileRead(() => bringBefore(row))) });
+  const gaps = createGapLines(list, { show: (row) => serial(() => whileRead(() => bringBefore(row))), conv: `${adapterId}/${convId}` });
+  winInfo._listenerCtl?.signal.addEventListener('abort', () => gaps.cleared());
   /** Up to `pages` pages of what is held and not drawn right before `row`, page by page back to a row that stands → false: there was more of it. */
   async function bringBefore(row, pages = 1) {
     for (let n = 0; n < pages; n++) {
@@ -1838,10 +1839,11 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
   function markRead() {
     if (readInFlight) return;
     readInFlight = true;
-    fetchJson(`/api/channels/${encodeURIComponent(adapterId)}/${encodeURIComponent(convId)}/read`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    const seen = seenGaps(`${adapterId}/${convId}`);   // B-7169: the lines of what was brought later that stood in view before this
+    fetchJson(`/api/channels/${encodeURIComponent(adapterId)}/${encodeURIComponent(convId)}/read`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(seen.length ? { seen } : {}) })
       .then((d) => {
         if (d && d.code === 'mark-unreadable') { if (!markSaid) showToast(routeErrorText(d), { type: 'warn' }); markSaid = true; return; }   // B-54e3: once, until a mark lands
-        if (d && d.ok) markSaid = false;
+        if (d && d.ok) { markSaid = false; gapsTold(`${adapterId}/${convId}`, seen); }
         if (d && (d.code === 'not-durable' || d.code === 'store-appeared' || d.code === 'store-blocked')) showToast(routeErrorText(d), { type: 'error' });
       })   // round 3: a failed mark is SAID (law F), never dropped — B-f276 1b: a paused or appeared store's refusal too (r566 word 2: at the press)
       .catch(() => {}).finally(() => { readInFlight = false; });
@@ -1889,7 +1891,7 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
       await renderOutbox();
       list.scrollTop = keepScroll === null ? list.scrollHeight : keepScroll;
     } finally { listReady = true; }
-    if (read && c.unread) markRead();
+    if (read && (c.unread || seenGaps(`${adapterId}/${convId}`).length)) markRead();
   }
 
   // Paging upward: one page per top-scroll, oldest-first (the same shape the
@@ -2048,9 +2050,10 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
 
   // Touching the window is a USER action, so it may mark read; a repaint may
   // not. Bounded by construction: once the mark lands the next digest says
-  // `unread: 0` and every later click is a no-op.
+  // `unread: 0` and every later click is a no-op. A line of what was brought later that was seen is told once too (B-7169): what lands behind
+  // the mark moves no count.
   winInfo.element?.addEventListener('pointerdown', () => {
-    if (lastConv && lastConv.unread) markRead();
+    if (lastConv && (lastConv.unread || seenGaps(`${adapterId}/${convId}`).length)) markRead();
   }, { signal: winInfo._listenerCtl?.signal });
 
   // THE WATCH HEARTBEAT (2026-09-26, design §6.2 "hot = open in a window"):

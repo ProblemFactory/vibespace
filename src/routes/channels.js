@@ -1157,7 +1157,8 @@ router.post('/api/channels/:adapterId/:convId/read', async (req, res) => {
   try {
     forHost(req);
     const at = Number(req.body && req.body.at);
-    const ok = await engine().markRead(req.params.adapterId, req.params.convId, Number.isFinite(at) ? at : null);
+    const seen = (Array.isArray(req.body && req.body.seen) ? req.body.seen : []).slice(0, 16).map((x) => String(x).slice(0, 512));   // B-7169: the finished lines that stood before the person's eyes (their spots' keys)
+    const ok = await engine().markRead(req.params.adapterId, req.params.convId, Number.isFinite(at) ? at : null, { seen });
     if (!ok) return bad(res, 404, 'No such conversation');
     res.json({ ok: true });
   } catch (e) { fail(res, e); }

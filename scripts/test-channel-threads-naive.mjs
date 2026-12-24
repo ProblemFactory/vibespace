@@ -40,8 +40,9 @@
 //      out: a page drawn without its places heals once, ends in one line of words, never draws into a closed window; what is told while a page is out
 //      is drawn over it again. RED each.
 //   ⑧ WHAT IS NOT HERE YET IS SAID AT ITS SPOT (B-7169, B-24f6): the line of a thread's end once, the line before a message right before it and its day
-//      line; what came since the rows were drawn is offered («Show them»), never pushed in; a finished one says how many. The REAL pane and the REAL
-//      src/lib/channel-gaps.js over the fake DOM of ②; a RED copy each.
+//      line; what came since the rows were drawn is offered («Show them»), never pushed in; a finished one says how many, and how many name the person; which
+//      ones stood before the person's eyes goes with the Mark read. The REAL pane and the REAL src/lib/channel-gaps.js over the fake DOM of ②; a RED copy each.
+//      The WINDOW's own road, its text run over such a list: open over a night of 350, it lays two hundred, a pressed page, and what another window marked read.
 // Zero vendor calls (the fake adapters in-process); per-pid scratch dirs. Run: node scripts/test-channel-threads-naive.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -412,6 +413,29 @@ console.log('⑦ the pane: an answer, the words of a box, a line it says of itse
   ok(W1.open === 'm1 m2 [open] day m8 m9' && W1.again === W1.open, 'it stands right before the message, above its day line, once', J(W1));
   ok(W1.behind === 'm1 m2 [open+] day m8 m9' && W1.shown === 'm8' && W1.free === true, 'what came since these rows were drawn is offered at the line, and its press asks for what stands before that row', J(W1));
   ok(W1.done === 'm1 m2 [done] m3 day m8 m9' && verdictOf(/^5 messages from .+ to .+ were brought later$/.test(W1.words)) && W1.told === W1.done, 'a finished one says how many came, and stays while the window stands though the hub has let go of it', J(W1));
+  // what a finished one says of those that name the person, and what an end is the hub's own; which finished lines were looked at
+  const GR = await gapsOf('gaps-words'), saysOf = (more) => GR.gapText({ before: 'm8', at: 1008, from: 1002, to: 1007, n: 5, ...more });
+  const says4 = [saysOf({ state: 'done', you: 2 }), saysOf({ state: 'ended' }), saysOf({ state: 'ended', code: 'too-far' }), saysOf({ state: 'ended', code: 'too-far', later: true })];
+  ok(/^5 messages from .+ to .+ were brought later, 2 naming you$/.test(says4[0]), 'a finished one says how many of them name the person', says4[0]);
+  ok(/the service does not give them$/.test(says4[1]) && /^Messages from .+ to .+ are missing here: VibeSpace stopped asking for them$/.test(says4[2]) && says4[3] === 'Later replies of this thread are missing here: VibeSpace stopped asking for them', 'where the hub gave up, the words do not say it of the service', J(says4));
+  const looked = async (mod) => {
+    const eyes = [], was = globalThis.IntersectionObserver; globalThis.IntersectionObserver = class { constructor(cb) { this.cb = cb; this.on = []; eyes.push(this); } observe(x) { this.on.push(x); } disconnect() { this.on = []; } };
+    try {
+      const list = new El('div'), row = (i) => { const r = new El('div'); r.className = 'chanmsg'; r.dataset.vid = `m${i}`; r.dataset.at = String(1000 + i); return r; }, g = mod.createGapLines(list, { conv: 'a/c' }); list.append(row(1), row(8));
+      const S = { key: 'top1', before: 'm8', at: 1008, from: 1002, to: 1008, n: 0 }, seen = () => mod.seenGaps('a/c').join(), o = {}, look = (v) => eyes[0].cb(eyes[0].on.map((target) => ({ target, isIntersecting: v })));
+      let desk = true; const onDesk = () => { for (const x of eyes[0].on) x.checkVisibility = () => desk; };
+      g.heard([{ ...S, state: 'open' }]); g.draw(); look(true); o.open = seen();
+      g.heard([{ ...S, state: 'done', n: 6 }]); g.draw(); onDesk(); look(false); o.far = seen(); document.hidden = true; look(true); o.hidden = seen(); document.hidden = false; desk = false; o.elsewhere = seen();
+      desk = true; o.seen = seen(); o.other = mod.seenGaps('a/d').join(); mod.gapsTold('a/c', ['top1']); o.told = seen(); look(false); look(true); o.again = seen();
+      g.heard([{ ...S, key: 'top2', state: 'done', n: 1 }]); g.draw(); onDesk(); desk = false; look(true); desk = true; look(false); o.left = seen(); g.cleared(); o.on = eyes[0].on.length;
+      return o;
+    } finally { globalThis.IntersectionObserver = was; }
+  };
+  const L1 = await looked(await gapsOf('gaps-looked')), L2 = await looked(await gapsOf('gaps-drawn-is-seen', 'if ((inside || inView.has(line)) && shown(line))', 'if (shown(line))')), L3 = await looked(await gapsOf('gaps-asked-once', 'if (c === conv && shown(line)) noteSeen(conv, line._key);', ';')), L4 = await looked(await gapsOf('gaps-told-again', 'if (!(toldIn.get(conv) || new Set()).has(key)) put(', 'put('));
+  ok(L1.open === '' && L1.far === '' && L1.hidden === '' && L1.seen === 'top1' && L1.other === '' && L1.told === '' && L1.on === 0, 'a finished line counts as seen once it stood in the view of a page that is looked at, for its own conversation, until a Mark read has told the hub', J(L1));
+  ok(L1.elsewhere === '' && L1.again === '' && L1.left === 'top2', 'its window stood on another desktop when it came into view, and no observer calls when that one is shown: it is asked again at the Mark read, and when the line leaves the view. Told once, it is not told with every touch', J(L1));
+  ok(L3.seen === '' && L4.told === 'top1', 'RED, asked by the observer alone: the line was read and stays. RED, not kept that it was told: a line in view sends a Mark read with every touch', J({ L3, L4 }));
+  ok(L2.far.split(',').includes('top1'), 'RED, drawn taken for seen: a line far above the view is marked read with the rest', J(L2));
   const W4 = await inWindow(await gapsOf('gaps-view-moves', 'if (moved) list.scrollTop += moved;', ''));
   ok(W1.stale === ' / m8 / m8 gone', 'a line whose spot moved, or went, names the row that has the brought messages right before it', J(W1));
   ok(W1.view === 35 && W4.view === 25, 'a row put in further up moves nothing under the reader\'s eyes. RED, not made up for: what is read slides away', J({ real: W1.view, red: W4.view }));
@@ -434,6 +458,47 @@ console.log('⑦ the pane: an answer, the words of a box, a line it says of itse
     })(); }`)(scope);
     return Object.assign(S, made, { word: (w) => made.hear({ places: { [KEY]: w } }), answer: async (r) => { S.asks.at(-1).go(r); for (let i = 0; i < 4; i++) await tick(); } });
   };
+  // …and the list itself: open over the night, its twenty rows stand while a catch-up lands under it, then the rest between them
+  const listOf = async (src, tag, gapsFrom = []) => {
+    const list = new El('div'), drawn = new Set(), held = [], ctl = new AbortController(), S = { gaps: [], asks: 0, drawnAnew: 0, posts: [], PAGE: 50, BACK_PAGES: 5, base: '/c', adapterId: 'acct', convId: 'room', oldest: 1001, oldestId: 'm001', placesHeard: 0, drawn, list, winInfo: { _listenerCtl: ctl },
+      createGapLines: (await gapsOf(tag, ...gapsFrom)).createGapLines, among: STR.among, serial: (fn) => fn(), whileRead: (fn) => fn(), t: (s) => s, showToast() {}, routeErrorText: () => 'refused', isDraftRecord: () => false, dedupeDays() {}, observeRows() {}, notePlaces() {}, applyReactions() {}, applyPagePlaces() {}, renderBar: async () => ({}), renderNow: async () => { S.drawnAnew++; }, tailSlot: () => null,
+      seenGaps: () => S.eyes || [], gapsTold: (c, keys) => { S.told = `${c} ${keys}`; },
+      rowsOf: (recs) => { const f = document.createDocumentFragment(); for (const x of recs) { drawn.add(x.vendorId); const r = new El('div'); r.className = 'chanmsg'; r.dataset.vid = x.vendorId; r.dataset.at = String(x.at); r.dataset.author = 'ada'; f.appendChild(r); } return f; },
+      fetchJson: async (url, o) => { if (o && o.method === 'POST') { S.posts.push(o.body); return { ok: true }; } S.asks++; const q = new URLSearchParams(url.split('?')[1]), b = q.get('before'), have = held.filter((x) => b === null || x.at < Number(b)).sort((x, y) => x.at - y.at); return { ok: true, records: have.slice(-Number(q.get('limit'))), gaps: S.gaps }; } };
+    const scope = new Proxy(S, { has: () => true, get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : globalThis[k]) });
+    const made = new Function('scope', `with (scope) { return (() => {
+      ${cutOf(src, '  const gaps = createGapLines(list,', '  /** Rows for records oldest-first;')}
+      ${cutOf(src, '  function tailSeam() {', '  /** ONE QUEUE for every list mutation')}
+      ${cutOf(src, '  async function patchNow() {', '  /**\n   * MARKING READ IS A USER ACTION')}
+      ${cutOf(src, '  let readInFlight = false, markSaid = false;', '  // P3: this conversation')}
+      return { patchNow, markRead };
+    })(); }`)(scope);
+    const id = (i) => `m${String(i).padStart(3, '0')}`, land = (from, to) => { for (let i = from; i <= to; i++) held.push({ vendorId: id(i), at: 1000 + i }); };
+    /** the rows as runs, the line among them */
+    const says = () => { const out = []; let a = 0, z = 0; const end = () => { if (a) out.push(a === z ? `${a}` : `${a}-${z}`); a = 0; }; for (const n of list.children) { if (n.dataset.gap) { end(); out.push(`[${n.dataset.gap}${n.querySelector('.chan-gap-show') ? '+' : ''}]`); continue; } const i = Number(n.dataset.vid.slice(1)); if (a && i === z + 1) z = i; else { end(); a = z = i; } } end(); return out.join(' '); };
+    return Object.assign(S, made, { land, says, spot: (i, more = {}) => ({ key: id(151), before: id(i), at: 1000 + i, from: 1020, to: 1000 + i, n: 0, state: 'open', ...more }), press: async () => { const b = list.querySelector('.chan-gap-show'); if (b) for (const f of b.listeners.click) f(); for (let i = 0; i < 6; i++) await tick(); } });
+  };
+  const STR = require(path.join(REPO, 'src/channel-stretch.js'));
+  const overNight = async (src, tag, gapsFrom = []) => {
+    const w = await listOf(src, tag, gapsFrom), o = {}; w.land(1, 20); w.list.append(w.rowsOf(Array.from({ length: 20 }, (_, i) => ({ vendorId: `m${String(i + 1).padStart(3, '0')}`, at: 1001 + i }))));
+    w.land(151, 350); w.gaps = [w.spot(151)]; await w.patchNow(); o.lands = w.says(); o.asks = w.asks;
+    w.land(51, 150); w.gaps = [w.spot(51)]; await w.patchNow(); o.offers = w.says(); await w.press(); o.pressed = w.says(); await w.press(); o.twice = w.says();
+    w.land(21, 50); w.gaps = []; await w.patchNow(); o.whole = w.says(); o.anew = w.drawnAnew; return o;
+  };
+  const N1 = await overNight(WIN, 'gaps-night'), N2 = await overNight(anchored(WIN, 'page.length >= PAGE && !page.some((x) => drawn.has(x.vendorId)); n++)', 'false; n++)', 'the newest page alone'), 'gaps-night-page'),
+    N3 = await overNight(anchored(WIN, 'for (const x of gaps.stale()) if (x.gone', 'for (const x of []) if (x.gone', 'the line that went not asked'), 'gaps-night-went'), N4 = await overNight(anchored(WIN, 'show: (row) => serial(() => whileRead(() => bringBefore(row)))', 'show: () => {}', 'a press that brings nothing'), 'gaps-night-press');
+  ok(N1.lands === '1-20 [open] 151-350' && N1.asks === 5, 'a window that stood open over the night: two hundred land under it, and it reads back page by page to its own rows, the line between', J(N1));
+  ok(N2.lands === '1-20 [open+] 301-350', `RED, the newest page alone: a hundred and fifty that are held stand behind three presses (${N2.lands})`, J(N2));
+  ok(N1.offers === '1-20 [open+] 151-350' && N1.pressed === '1-20 [open+] 101-350' && N1.twice === '1-20 [open] 51-350', 'what is brought there since is offered at the line, and each press lays a page of it right before the row that stands behind the line then', J(N1));
+  const N5 = await overNight(WIN, 'gaps-night-first-row', ['show(rowAfter(made))', 'show(made._row ||= rowAfter(made))']);
+  ok(N5.pressed === N1.pressed && N5.twice === N5.pressed, `RED, the row of the first press kept: the second one brings nothing (${N5.twice})`, J(N5));
+  ok(N4.pressed === N4.offers, 'RED, the press brings nothing', J(N4));
+  ok(N1.whole === '1-350' && N1.anew === 0, 'brought whole, and marked read in another window: this one lays the rest where the line stood', J(N1));
+  ok(N3.whole !== '1-350', `RED, not asked where a line went: ${N3.whole}, and nothing says that thirty stand between`, J(N3));
+  const mr = async (src, eyes) => { const w = await listOf(src, 'gaps-mark'); w.eyes = eyes; w.markRead(); await tick(); await tick(); return `${w.posts.join()} · ${w.told || ''}`; };
+  const mk = [await mr(WIN, ['m151']), await mr(WIN, [])];
+  ok(mk[0] === '{"seen":["m151"]} · acct/room m151' && mk[1].startsWith('{} · '), 'a Mark read names the finished lines that this page has shown, and forgets them once the hub has it', J(mk));
+
   const PAGE = { places: 'later', records: [{ vendorId: 'm1', at: 5 }] }, WITH = { records: [{ vendorId: 'm1', at: 5, place: { kind: 'quote' } }] };
   const heals = async (src) => {
     const o = {};
@@ -587,6 +652,11 @@ console.log('⑤ a placement refusal tells the agent which FLAGS ask for what th
   answer = P.placementVerdict({ requested: 'quote', replyTo: 'm-1', caps: lark.caps, parent: { inThread: true } });
   const d = await run(CLI, ['reply', 'lark-1/oc_x', 'x', '--to', 'm-1']);
   ok(d.code === 1 && gateOf(/--in-thread/.test(d.err)) && !d.err.includes('ask for what is offered with'), 'a parent-in-thread refusal already names its flags (--in-thread) — no second line', d.err);
+  // B-24f6: the words at a thread's end travel twice, once more as the note that a command from before prints: this one says them once
+  const END = '(later replies are still being brought)', readsThread = async (cli) => { const x = await run(cli, ['read', 'slack-1/C1', '--thread', 'm-1']); return `${x.code} ${x.out.split(END).length - 1}`; };
+  answer = { ok: true, conversation: { key: 'slack-1/C1', title: 'Ops' }, thread: { key: 'm-1', count: 1 }, records: [{ at: 1, vendorId: 'm-2', text: 'a reply', author: { name: 'Ada' }, gapAfter: END }], note: END };
+  const once = await readsThread(CLI), twice = await readsThread(M.write('data/bin/vibespace-channels', editAnchor(fs.readFileSync(CLI, 'utf-8'), 'if (r.note && !(recs.length && recs[recs.length - 1].gapAfter === r.note))', 'if (r.note)', 'data/bin/vibespace-channels'), 'said-twice', { esm: false }));
+  ok(once === '0 1' && twice === '0 2', 'a thread whose later replies are still being brought: the command says so once. RED, the note printed beside it: twice', J({ once, twice }));
   // CONTROL: the CLI copy without the hint leaves the agent with the placement names only
   const cliSrc = fs.readFileSync(CLI, 'utf-8');
   const hook = " placementHint(j); process.exit(1); }";

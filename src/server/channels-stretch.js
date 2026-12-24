@@ -21,6 +21,8 @@ const { ChannelError } = require('../channels/index.js');
 /** The service's own word that stays: asking again gets the same answer. */
 const STAYS = new Set(['forbidden', 'not-found', 'not-supported']);
 const HOLD_MS = 60e3, SAVE_MS = 5 * 60e3, DAY = 86400e3, BOUNDED = Object.freeze({ bounded: true });
+/** A page asks for so many at least, whatever a window's page is set to: with ten, a burst of ten in one second at a page's edge hid the rest of that second. */
+const PAGE_MIN = 50;
 /** What an agent's line counts its rule against: the newest so many of a stretch. */
 const COUNT_MAX = 5000;
 
@@ -38,9 +40,9 @@ function create(engineCtx) {
 
   /** THE STRETCH A WALK LEAVES: from the old place to the oldest message it brought. The old place is an id; its time is the stored message's own. Not held
    *  any more: the newest message held before the walk's; none either: when the last whole walk began. */
-  async function leftBy(rec, convId, before, to) {
+  async function leftBy(rec, convId, before, to, { quiet = false } = {}) {
     const known = before.anchor ? (await store.lookUpRecord(rec.id, convId, before.anchor)).record : null;
-    if (known) return { from: Stretch.placeOf(known), to };
+    if (known) { const from = Stretch.placeOf(known); return { from, to, quiet, held: (await spanOf(rec, convId, { top: to, from })).length }; }   // what came by itself since the old place lies between the two
     const held = await store.readTailAsync(rec.id, convId, { limit: 1, before: to.at, beforeId: to.id }).then((r) => r.records[0] || null, () => null);
     const walked = Number(store.stamps.lane(before).walkStartedAt) || Number(before.walkedAt) || 0;
     const from = held ? Stretch.placeOf(held) : walked > 0 ? { at: walked, id: null } : null;
@@ -122,7 +124,7 @@ function create(engineCtx) {
     if (!hand) { const got = await handOf(rec, q); if (!got.hand) return got.rest; hand = got.hand; hands.set(adapterId, hand); }
     if (hand.whole || hand.pages >= Stretch.PAGES_A_LANDING || hand.records.length >= 200) return land(rec, hand);
     let r;
-    try { r = await spendAs('walk', () => vendor(rec, e, () => e.adapter.older(hand.convId, { before: { at: hand.below.at, vendorId: hand.below.id }, limit: historyPageSize() })), () => stretchWanted(rec, e)); }
+    try { r = await spendAs('walk', () => vendor(rec, e, () => e.adapter.older(hand.convId, { before: { at: hand.below.at, vendorId: hand.below.id }, limit: Math.max(PAGE_MIN, historyPageSize()) })), () => stretchWanted(rec, e)); }
     catch (err) { return fault(rec, hand, err); }
     if (outlived(rec, e)) { hands.delete(adapterId); return HOLD_MS; }
     const page = Stretch.judged(hand.from, hand.below, r.records, { exhausted: !!r.exhausted });
@@ -130,6 +132,8 @@ function create(engineCtx) {
     return hand.whole || hand.pages >= Stretch.PAGES_A_LANDING || hand.records.length >= 200 ? 0 : walkGapMs(rec);
   }
 
+  /** How many of these name the person. */
+  const namingThem = (rec, list) => list.filter((r) => FO.mentionsSelf(r, selfIdOf(rec))).length;
   /** WHAT IS IN HAND IS WRITTEN: the log first, the row second. */
   async function land(rec, hand) {
     const { convId } = hand, key = keyOf(rec.id, convId);
@@ -143,11 +147,12 @@ function create(engineCtx) {
     const fresh = Array.isArray(w.fresh) ? w.fresh : [], came = new Set(fresh.map((r) => String(r.vendorId))), to = Stretch.oldestOf(hand.records);
     const known = hand.records.filter((r) => !came.has(String(r.vendorId)) && Number(r.at) > hand.from.at), all = [...fresh, ...known];   // `known` stood in the log: a landing whose row was not written (the program ended there), or another road since
     let told = null, gone = false;
+    const you = namingThem(rec, fresh), youKnown = namingThem(rec, known);
     try {
       await store.index.update(() => {
         const en = store.index.entry(rec.id, convId, { create: false });
         if (!en) { gone = true; return; }
-        const was = Stretch.read(en), list = Stretch.landed(was, { start: hand.start, to, n: fresh.length, known: known.length, whole: hand.whole, from: hand.from });
+        const was = Stretch.read(en), list = Stretch.landed(was, { start: hand.start, to, n: fresh.length, known: known.length, you, youKnown, whole: hand.whole, from: hand.from });
         if (hand.whole) told = list.find((s) => s.state === 'done' && !was.some((x) => x.state === 'done' && Stretch.cmp(x.to, s.to) === 0)) || null;
         if (list.length) en.stretches = list; else delete en.stretches;
         if (!all.length) return;
@@ -177,7 +182,7 @@ function create(engineCtx) {
     if (d.walkUnwanted || d.paceAborted || d.undeclaredCode === 'account-changed') { hands.delete(rec.id); return HOLD_MS; }
     if (own === 'auth-expired') { await putDown(rec, hand); return SAVE_MS; }
     const waits = Math.max(HOLD_MS, (Number(d.retryAfterSec) || 0) * 1000);
-    if (own === 'rate-limited' && d.bucket && d.why !== 'vendor-hold') { await putDown(rec, hand); return waits; }   // the hub's own measure, spent by the live asks: waited for, and no word of the service's
+    if (own === 'rate-limited' && d.bucket) { await putDown(rec, hand); return waits; }   // refused before it was sent: the hub's own measure, or the service's «too many» that a live ask met. Waited for, and no word of the service's to this one
     if (own === 'rate-limited') {
       const t = now(), day = slow.get(rec.id), s = day && t - day.from < DAY ? { ...day, n: day.n + 1 } : { from: t, n: 1, until: 0 };
       s.until = Math.max(t + waits, s.n >= Stretch.SLOW_A_DAY ? s.from + DAY : 0);   // waited out whole; three on one day end that day
@@ -215,7 +220,6 @@ function create(engineCtx) {
       if (w.mode === 'filtered' && !filter) continue;
       const target = engineCtx.resolveTarget(w, null, null, engineCtx.wakeAdmitOf(en, item, { rec }));
       if (!target.cid || got.has(target.cid)) continue;
-      got.add(target.cid);
       const judged = filter ? new Set([...F.decisionRulesOf(filter), ...filter.rules.filter((x) => x && F.PLACE_RULE_KINDS.includes(x.kind))]) : null;
       const plain = filter ? { ...filter, rules: filter.match === 'every' && judged.size ? [] : filter.rules.filter((x) => !judged.has(x)) } : null;   // where every part must hold, one that was not asked leaves nothing to count
       let m = null;
@@ -228,7 +232,10 @@ function create(engineCtx) {
         }
         m = Math.min(s.n, m);
       }
-      const text = `${Stretch.newsLine({ n: s.n, from: s.from.at, to: s.top.at, where: conversationWords(rec, en), m, part: !!judged && judged.size > 0, when: OF.when })} Read them: vibespace-channels read ${agentId(key)} --before-at ${s.top.at}`;
+      const cut = recs && recs.length >= COUNT_MAX;   // older ones were not asked
+      if (m === 0 && !judged.size && !cut) continue;   // the whole rule was asked, and none of them matches it: no line, and no place of a waiting list taken
+      got.add(target.cid);
+      const text = `${Stretch.newsLine({ n: s.n, from: s.from.at, to: s.top.at, where: conversationWords(rec, en), m, of: cut ? recs.length : 0, most: s.held > 0, part: !!judged && judged.size > 0, when: OF.when })} Read them: vibespace-channels read ${agentId(key)} --before-at ${s.top.at}`;
       try { deliver.stashFor(target.cid, { source: 'channel', kind: 'notification', fromName: 'Channels · earlier messages', text: inertFrames(text), about: engineCtx.stashAbout({ keys: [key], cid: target.cid }) }); }
       catch (err) { log.warn(`[channels] ${key}: the line about its earlier messages was not kept for an agent (${(err && (err.code || err.name)) || 'error'})`); }
     }
