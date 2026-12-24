@@ -422,16 +422,20 @@ async function row() {
     return { told: w.told.length, looks: n, read: got - from, cut: !!(await until(() => conn.goneAt)) };
   }
   const VALUE = 'Vz' + crypto.randomBytes(9).toString('hex') + 'Q';   // made up at the run
-  async function scrubs(Med, tag, { rest = false, endMs = 0 } = {}) { // the vault's scrub is slower than the browser: what waits for it is held for this client too
+  /** The vault's scrub is slower than the browser: what waits for it is held for this client too. SLOWER BY A FACT, not by a clock: no large frame leaves the scrub until the
+   *  browser side rests or all forty have come to it (`at` = how many had). At 15 ms a frame alone a hosted runner read them too slowly for what waits to pass the bound,
+   *  and the RED copy withheld nothing (12-24: 40 of 40 at its client) */
+  async function scrubs(Med, tag, { rest = false, endMs = 0 } = {}) {
     const real = require('../src/server/browser-dialogs.js').create({ keeper: null, log: quiet, labelOf: () => 'a made-up profile' }); real._recordScrubSecret('bp-one', 'made-up-login', VALUE, { persist: false });
-    let line = Promise.resolve(); const fence = { ...real, scrubCdpFrameAsync: (pid, str) => { const r = real.scrubCdpFrameAsync(pid, str); if (str.length < 65536) return r; line = line.then(() => sleep(15)); const turn = line; return Promise.resolve(r).then((a) => turn.then(() => (typeof a === 'string' ? { out: a } : a))); } };
-    const w = await world(Med, { loginFence: fence, clientQueueMaxBytes: 12 * MB, readsNothingMs: endMs }), c = await client(await w.grant('k-v'), tag), conn = B.by.get(tag); c.keep = true; if (rest) c.w.pause();
+    let come = 0, at = 0, go; const held = new Promise((r) => { go = () => { at = at || come; r(); }; });
+    let line = held; const fence = { ...real, scrubCdpFrameAsync: (pid, str) => { const r = real.scrubCdpFrameAsync(pid, str); if (str.length < 65536) return r; if (++come === 40) go(); line = line.then(() => sleep(15)); const turn = line; return Promise.resolve(r).then((a) => turn.then(() => (typeof a === 'string' ? { out: a } : a))); } };
+    const w = await world(Med, { loginFence: fence, clientQueueMaxBytes: 12 * MB, readsNothingMs: endMs, lookEvery: (fn, ms) => { go(); return setInterval(fn, ms); } }), c = await client(await w.grant('k-v'), tag), conn = B.by.get(tag); c.keep = true; if (rest) c.w.pause();
     for (let i = 0; i < 40; i++) conn.send(Buffer.from(`{"method":"Tracing.dataCollected","params":{"value":[{"n":${i}}],"at":"${VALUE}","pad":"${'x'.repeat(900000)}"}}`), { binary: false });
     const last = c.call();   // its answer comes behind all of them
     if (endMs) { await until(() => conn.goneAt); await sleep(60); c.w.terminate(); return { told: w.told.length, cut: !!conn.goneAt }; }
     if (rest) { let same = 0, was = -1; await until(() => { const l = left(conn._socket); same = l === was ? same + 1 : 0; was = l; return same >= 8; }, LONG, 25); c.w.resume(); }
     const answered = await Promise.race([last.then((a) => !!a), sleep(LONG).then(() => false)]);
-    const out = { answered, n: c.seen.length, order: c.seen.every((x, i) => !i || x > c.seen[i - 1]), shown: c.raw.filter((t) => t.includes(VALUE)).length }; c.w.terminate(); return out;
+    const out = { answered, at, n: c.seen.length, order: c.seen.every((x, i) => !i || x > c.seen[i - 1]), shown: c.raw.filter((t) => t.includes(VALUE)).length }; c.w.terminate(); return out;
   }
   /** …until the browser side RESTS: its client reads nothing, and the pause's clock is laid */
   const untilRests = async (H, conn, sessionId) => { const pad = 'x'.repeat(900000); for (let i = 0; i < 80 && !H.looks.size; i++) { conn.send(JSON.stringify({ method: 'Page.lifecycleEvent', params: { name: 'made up', pad }, sessionId })); if (i % 4 === 3) await sleep(10); } await until(() => H.looks.size > 0); };
@@ -537,14 +541,14 @@ async function row() {
   ok(rest3.stands && rest3.full && rest3.whole && !rest3.over, 'a paired machine\'s browser THROUGH the proxy: the forward never ends the proxy\'s own connection while its client rests; that client reads on, every message in its order', rest3);
   ok(sip.ended === 0 && sip.stands && sip.whole && sip.looks === 22 && sip.waited === 22, 'one 60 MB message taken a little at a time, for more than twice the bound, some of it waiting in the hub at every look: never ended, and whole', sip);
   ok(crumb.told === 1 && crumb.cut && crumb.looks >= 10 && crumb.read === crumb.looks * 1024, `THE LIMIT of that: one that takes less than a step of the kernel in the whole bound (here one KB a look, ${crumb.looks} of them) is ended as one that reads nothing: its kernel asks for no more, and the hub cannot see it`, crumb);
-  ok(scrub.answered && scrub.n === 40 && scrub.order && scrub.shown === 0, 'a profile with a vault value: what waits for the scrub counts, so the browser is paused before the scrub\'s own bound: nothing withheld, the order stands, no value shown', scrub);
+  ok(scrub.answered && scrub.at > 0 && scrub.at * 0.9 < 12 && scrub.n === 40 && scrub.order && scrub.shown === 0, 'a profile with a vault value: what waits for the scrub counts, so the browser is paused before the scrub\'s own bound: nothing withheld, the order stands, no value shown', scrub);
   ok(scrubRest.answered && scrubRest.n === 40 && scrubRest.order && scrubRest.shown === 0 && scrubEnd.told === 1 && scrubEnd.cut, '…the same with a client that rests and then reads on: all of it, in its order, no value shown; one that never reads on is ended by time with frames still at the scrub', { scrubRest, scrubEnd });
   ok(none.told.length === 0 && !none.cut, 'RED (no end): the connection stands for ever', none);
   ok(lease.told.length === 1 && !lease.two && lease.other, 'RED (the whole lease ended): the conversation\'s other connection goes with it', lease);
   ok(polite.told.length === 1 && !polite.cut, 'RED (a closing handshake with a paused socket): the browser keeps what it had for that client', polite);
   ok(!twice.stands, 'RED (the forward judges the proxy\'s connection too): a client that rests is ended by a clock that is not its own', twice);
   ok(blind.ended === 1 && !blind.stands && blind.looks <= 12, 'RED (progress not looked at): a slow client that reads is ended at the bound', blind);
-  ok(uncounted.answered && uncounted.n < 40, 'RED (what waits for the scrub not counted): messages past the scrub\'s bound are withheld', uncounted);
+  ok(uncounted.answered && uncounted.at === 40 && uncounted.n < 40, 'RED (what waits for the scrub not counted): messages past the scrub\'s bound are withheld', uncounted);
 
   console.log('⑤ what a rest makes late, and the other way');
   const LATE = ['another tab', 'the same tab afterwards', 'the new tab afterwards'].map((x) => 'screencastFrame ' + x), NAMED = ['frameNavigated {"id":"T1","url":"https://in.example"}', 'targetInfoChanged {"targetId":"T1","type":"page","title":"","url":"https://in.example"}', 'attachedToTarget {"targetId":"T3","openerId":"T1","type":"page","title":"","url":"https://in.example"}', 'frameNavigated {"id":"T3","url":"https://in.example"}'];
