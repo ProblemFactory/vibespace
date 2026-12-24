@@ -687,9 +687,9 @@ await section('⑨', async () => {
     activeSessions.set('w-near', near2); activeSessions.set('w-far', { ...near2, host: 'm-2' });
     twice.named = await five({ job: 'far-2' }); twice.WHICH = await five({ job: 'far-2', ...WHICH }); twice.unnamed = await five(); twice.why = (await wake(row(LANE, 'lane')))[1]; twice.FIRST = await five(FIRST);
     activeSessions.set('w-near', { ...near2, host: 'm-2' }); twice.alike = await five();
-    // …and while a group of one of the two is still being read, that is why: «try again in a moment»
-    const slow9 = at('twice9', 'x'); tasks.create({ title: 'Twice crew 9', ctx: [{ path: 'twice9', tags: ['discover'] }] }); disk.held = []; const near9 = { ...near2, cwd: slow9 }, read9 = () => hub.automationGroupsRead(near9, 'w-near').ids; activeSessions.set('w-near', near9);
-    read9(); await tasks._mfacts.wait([['realpath', slow9]], 60e3); if (!GM.stillReading(read9())) throw new Error(`NOT FORMED: a group of the one that runs here is still being read (${JSON.stringify(read9())})`);
+    // …and while a group of one of the two is still being read, that is why: «try again in a moment». (An archived one: a living one whose folder is not read leaves the whole list unread, and says it so)
+    const slow9 = at('twice9', 'x'); tasks.update(tasks.create({ title: 'Twice crew 9', ctx: [{ path: 'twice9', tags: ['discover'] }] }).id, { archived: true }); disk.held = []; const near9 = { ...near2, cwd: slow9 }, read9 = () => hub.automationGroupsRead(near9, 'w-near').ids; activeSessions.set('w-near', near9);
+    read9(); await tasks._mfacts.wait([['realpath', slow9]], 60e3); if (!GM.stillReading(read9()) || hub.automationGroupsRead(near9, 'w-near').unreadable) throw new Error(`NOT FORMED: a group of the one that runs here is still being read, and its list is read (${JSON.stringify(read9())})`);
     twice.slow = await wake(row(LANE, 'lane')); twice.SLOW = await wake(row(LANE, 'lane'), { r: readers({ live: anchored(LIVE, "f.groupsUnreadable || require('../grant-model.js').stillReading(f.groups)", 'f.groupsUnreadable', 'whether a group is still being read is not asked') }) });
     for (const go of disk.held.splice(0)) go(); disk.held = null; await settle();
   } finally { activeSessions.delete('w-near'); activeSessions.delete('w-far'); }
