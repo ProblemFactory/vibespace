@@ -303,7 +303,7 @@ console.log('⑩ H7 — a level\'s own words as its hint; H8 — a picked level 
   ok(chat?.env?.CODEX_WEBUI_EFFORT === LEVEL && J(term).includes('model_reasoning_effort') && J(term).includes(LEVEL) && JSON.parse(sw).effort === LEVEL,
     `the spawn carries it (chat: the wrapper's env; terminal: -c model_reasoning_effort) and the switch's line carries it (${sw})`, { chatEnv: chat?.env?.CODEX_WEBUI_EFFORT });
   const wr = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8');
-  ok(/if \(msg\.type === 'set-effort'\) \{[\s\S]{0,400}?effort = msg\.effort \|\| '';/.test(wr) && /level = as\.effort \|\| [\s\S]{0,1000}?request\('turn\/start', \{[\s\S]{0,700}?effort: level \|\| undefined,/.test(wr),
+  ok(/if \(msg\.type === 'set-effort'\) \{[\s\S]{0,400}?effort = msg\.effort \|\| '';/.test(wr) && /level = as\.effort \|\| [\s\S]{0,1500}?request\('turn\/start', \{[\s\S]{0,700}?effort: level \|\| undefined,/.test(wr),
     'the wrapper takes the switched level as sent (no list of its own) and hands it to the next turn/start', null);
 }
 console.log('⑪ the accounts module names the homes by the spawn\'s own rule (a real AccountManager)');
