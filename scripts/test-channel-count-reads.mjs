@@ -203,15 +203,23 @@ console.log('③ the count itself');
   };
   /** a plain press: where the mark stands then */
   const press = async (w) => { const { r, windows } = await windowsOf(w, true, () => w.eng.markRead(A, ROOM)); return { marked: r, at: (w.row(ROOM).readAt - T0) / MIN, windows }; };
-  /** the window opened: its page's last message */
-  const page = async (w) => { const { r, windows } = await windowsOf(w, false, () => w.eng.messagesAsync(A, ROOM, { limit: 50 })); return { n: r.length, last: String(r.at(-1).vendorId).slice(ROOM.length + 1), windows }; };
+  /** the window opened, or the page `before` a boundary: its last message, and whether the newest message before the walk is on it */
+  const page = async (w, before = {}) => { const { r, windows } = await windowsOf(w, false, () => w.eng.messagesAsync(A, ROOM, { limit: 50, ...before })); return { n: r.length, last: String(r.at(-1).vendorId).slice(ROOM.length + 1), holds: r.some((x) => x.vendorId === `${ROOM}-first`), windows }; };
+  const ASKED_AGAIN = { before: T0 + 12 * MIN + 1 }, ABOVE = { before: T0 + 12 * MIN, beforeId: `${ROOM}-first` };   // the newest page asked again for its places (channel-window's notePlaces) · the page above it
   const behind = async (E, tag) => {
-    const w = await withThread(E, tag), asked = named(w), walked = await walk(w), before = w.row(ROOM).unread, shows = await page(w), p = await press(w);
-    const out = { asked, walked, before, shows, ...p, unread: w.row(ROOM).unread, named: named(w) };
+    const w = await withThread(E, tag), asked = named(w), walked = await walk(w), before = w.row(ROOM).unread, shows = await page(w), again = await page(w, ASKED_AGAIN), above = await page(w, ABOVE), p = await press(w);
+    const out = { asked, walked, before, shows, again, above, ...p, unread: w.row(ROOM).unread, named: named(w) };
     await w.restart(); out.stands = w.row(ROOM).unread;
     await readOver(w, w.file[ROOM].log, () => w.push(ROOM, msg(ROOM, 'next', 30, 'ada', 'one after the start')));   // the first message since the start: its log is counted anew
-    out.after = w.row(ROOM).unread; out.next = await press(w); out.then = await page(w); await w.end(); return out;
+    out.after = w.row(ROOM).unread; out.next = await press(w); out.then = await page(w); out.thenAgain = await page(w, ASKED_AGAIN); await w.end(); return out;
   };
+  // …what is no message is not the newest one, as in the row's own time: a notice of the service and an unsent draft stand behind the old replies, both later than the newest message
+  const noticed = async (E, tag, rec) => {
+    const w = await withThread(E, tag), walked = await walk(w); await w.eng.store.appendRecords(A, ROOM, [rec]);
+    const out = { walked, shows: await page(w), windows: (await press(w)).windows }; await w.end(); return out;
+  };
+  const NOTICE = msg(ROOM, 'joined', 14, 'ada', 'joined', { kind: 'system', systemKind: 'join', author: {} }), DRAFT = msg(ROOM, 'unsent', 15, 'own', 'not sent', { kind: 'draft' });
+  const storeOf = (from, to, tag) => overStore(anchored(ST_SRC, from, to, 'taken for the newest message'), tag);
   // …the read has its bound (a copy of the store whose bound is one window): it ends there, and stands at the newest that it found
   const bound = async (E, tag) => { const w = await withThread(E, tag), walked = await walk(w), out = { walked, shows: await page(w), ...await press(w) }; await w.end(); return out; };
   // …a listing tells of a message that is not stored yet: the whole log is read, and the mark stands at the newest that is there, not at what was told
@@ -223,8 +231,11 @@ console.log('③ the count itself');
   };
   const all14 = Promise.all([behind(ENG, 'mark-behind'),
     behind(engineWith('mark-last-window', 'upTo === null ? newestKnown(adapterId, convId) : -Infinity', '-Infinity'), 'mark-behind-red'),
-    behind(engineWith('page-last-window', 'opts = { ...opts, reach: newestKnown(adapterId, convId) };', ';'), 'page-behind-red'),
+    behind(engineWith('page-last-window', 'if (upTo !== null) opts = { ...opts, reach: Math.min(newestKnown(adapterId, convId), upTo) };', ''), 'page-behind-red'),
     bound(overStore(anchored(ST_SRC, 'const REACH_BYTES = 8 * 1024 * 1024;', 'const REACH_BYTES = 2 * 1024 * 1024;', 'a bound of one window'), 'one-window'), 'mark-bound'),
+    behind(engineWith('page-again-last-window', 'opts.beforeId ? null : Number(opts.before) - 1', 'null'), 'page-again-red'),
+    noticed(ENG, 'notice-behind', NOTICE), noticed(storeOf('newest && !isSystemRecord(r) && ', 'newest && ', 'notice-newest'), 'notice-behind-red', NOTICE),
+    noticed(ENG, 'draft-behind', DRAFT), noticed(storeOf('newest && !isSystemRecord(r) && !isDraftRecord(r))', 'newest && !isSystemRecord(r))', 'draft-newest'), 'draft-behind-red', DRAFT),
     ahead(ENG, 'mark-ahead'), ahead(engineWith('mark-at-the-told', '(Number(newest.at) || 0) : (Number(en.readAt) || 0), marked(), ', '(Number(newest.at) || 0) : (Number(en.readAt) || 0), newestKnown(adapterId, convId), marked(), '), 'mark-ahead-red')]);
 
   // the account's own message, from its phone: the row is counted again past it; one more lands under that read and stands in it
@@ -393,10 +404,14 @@ console.log('③ the count itself');
   ok(emr.held && emr.under === 50 && emr.after < 0, 'RED, no message taken for the instant nothing: the row is unread from its beginning', emr);
   ok(bn.listed && bn.first && bn.marked === true && bn.at === 12 && bn.later && bn.unread === 1, 'a conversation found by the listing, pressed read, then a message brought that is newer than what stood and older than the link: it is unread', bn);
   ok(bnr.listed && bnr.first && bnr.marked === true && bnr.at === 40 && bnr.later && bnr.unread === 0, 'RED, never back: the mark stays at the link, and that message is in no count', bnr);
-  const [bh, bhr, pgr, bd, ah, ahr] = await all14;
+  const [bh, bhr, pgr, bd, agr, nt, ntr, df, dfr, ah, ahr] = await all14;
   ok(bh.walked === REPLIES && bh.asked === 1 && bh.before === UNREAD + 1 && bh.marked === true && bh.at === 12 && bh.unread === 0 && bh.named === 0, 'more than one window of old replies behind the newest messages: a plain mark stands at the newest message all the same, and the row names you no more', bh);
   ok(bh.stands === 0 && bh.after === 1, 'started again, the log counted anew with the next message: that one alone is unread', bh);
   ok(bh.shows.n === 50 && bh.shows.last === 'first', 'the window opened before the press: its page ends with that newest message', bh.shows);
+  ok(bh.again.n === 50 && bh.again.last === 'first' && bh.again.windows === 2 && bh.thenAgain.last === 'first' && bh.thenAgain.windows === 2 && bh.above.windows === 1 && !bh.above.holds, 'that page asked again for its places is the same page, also once a newer message landed; the page above it reads the last window, as before', { again: bh.again, later: bh.thenAgain, above: bh.above });
+  ok(agr.shows.last === 'first' && agr.again.last === `old${REPLIES - 1}` && !agr.again.holds && agr.again.windows === 1, 'RED, asked again by its boundary with no read past the last window: old replies come for the rows that wait for their places', { shows: agr.shows, again: agr.again });
+  ok([nt, df].every((x) => x.walked === REPLIES && x.shows.holds && x.shows.windows === 2 && x.windows === 2), 'a notice of the service, or an unsent draft, behind the old replies is not the newest message: the page and the mark read on past it', { notice: nt, draft: df });
+  ok([ntr, dfr].every((x) => x.walked === REPLIES && !x.shows.holds && x.shows.windows === 1 && x.windows === 1), 'RED, either taken for the newest message: the page holds old replies and that alone', { notice: ntr, draft: dfr });
   ok(bh.windows === 2 && bh.shows.windows === 2 && bh.next.windows === 1 && bh.next.at === 30 && bh.then.windows === 1 && bh.then.last === 'next', 'both read on by one window, and by none where the newest message stands in the last one', bh);
   ok(bhr.walked === REPLIES && bhr.unread === 0 && bhr.at < 2 && bhr.named === 1 && bhr.after === 12 && bhr.windows === 1, `RED, the mark by the last window alone: it stands at an old reply, the row still names you, and started again ${bhr.after} are unread`, bhr);
   ok(pgr.shows.n === 50 && pgr.shows.last === `old${REPLIES - 1}` && pgr.shows.windows === 1 && pgr.at === 12, 'RED, the page by the last window alone: old replies and nothing else, while the mark passes the message it does not show', pgr);

@@ -2437,7 +2437,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  they could not be (the records come as written); `bytes` = what the walk read of the log.
    *  B-9692: `reach` = the instant of the newest message its caller knows of (its row's). THE LOG'S END IS WHAT WAS WRITTEN LAST, NOT WHAT WAS
    *  SAID LAST: a thread's walk writes its old replies there, and more than a window of them may stand behind the newest messages. With `limit`
-   *  in hand the walk goes on until it holds a record as new as `reach`, REACH_BYTES from the end at most. */
+   *  in hand the walk goes on until it holds a record as new as `reach`, REACH_BYTES from the end at most. A notice of the service and an unsent
+   *  draft are no message there, as in the row's own time (appendInLine's `lastAt`): one that stands behind the old replies ends no walk. */
   const coldRecords = (recs) => recs.map(asSystemRecord).map(asDraftRecord);
   async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null, cold = false, raw = false, placed = false, pick = null, reach = -Infinity } = {}) {
     const fp = logPath(adapterId, convId);
@@ -2468,7 +2469,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           if (!line) continue;
           let r; try { r = JSON.parse(line); } catch { continue; }
           if (before !== null && !ordersBefore(r, before, beforeId)) continue;   // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): readTail's boundary, off the loop
-          if (Number(r.at) > newest) newest = Number(r.at);
+          if (Number(r.at) > newest && !isSystemRecord(r) && !isDraftRecord(r)) newest = Number(r.at);
           out.push(pick ? pick(r) : r);   // `pick` (B-54e3): what is kept of a record, of many read
         }
         end = start;

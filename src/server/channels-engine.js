@@ -6953,7 +6953,10 @@ function create(deps = {}) {
    *  the synchronous walk from the end back to a boundary near the head read the whole log in one turn (twice a vendor page in
    *  loadOlder). → {records} | {failed: true, error} (the chain's follow, r6836 (2): its callers answer `page-unreadable` by name). */
   async function pageBefore(adapterId, convId, opts) {
-    if (opts.before === null || opts.before === undefined) opts = { ...opts, reach: newestKnown(adapterId, convId) };   // B-9692: the newest page reads on for the newest message
+    // B-9692: the newest page reads on for the newest message. The window asks it AGAIN when its places came late, by the instant after its newest and
+    // with no id (notePlaces): the same page, so it is read as far. A page above another names its boundary's id and reads the last windows
+    const upTo = opts.before === null || opts.before === undefined ? Infinity : opts.beforeId ? null : Number(opts.before) - 1;
+    if (upTo !== null) opts = { ...opts, reach: Math.min(newestKnown(adapterId, convId), upTo) };
     // the chain's follow (主开发 r6836 (1)(2)): read from the file that stands (at most twice — a clear or a fold renamed in under the
     // first walk); a page that still cannot be read is a NAMED failure the window says — never an empty page that looks like the start
     let err = null;
