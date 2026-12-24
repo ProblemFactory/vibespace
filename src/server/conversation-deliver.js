@@ -1777,6 +1777,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // round wozyl97qk MUST 1: THE STASH ITSELF HELD (its file could not be read) — a wake that meets it STAYS OWED (set aside, as a kept one is):
     // its hand-over would be refused (msg_stash_unread) and the wake ended «failed» for good; it goes at the lift (the lift arms the park)
     if (isEnded(e) && isHeld()) return { why: 'the messages waiting for conversations could not be read now (their file is held)', by: null, stash: true };   // r3326: ENDED wakes only (a live one posts to its inbox, no claim)
+    // row B-8893: the list that says which conversation goes on under another id cannot be read, so whether this one may start could not be judged (delivery-wake.js wentOn): no place in the line meanwhile. One its own wake resumed already (`resumedAs`) is that session's while it runs: that hand-over asks no name
+    if (isEnded(e) && !(e.resumedAs && activeSessions && activeSessions.has(String(e.resumedAs.sessionId))) && require('./groups-hold.js').held()) return { why: 'what its conversation is called now is not known: the Task Group list, which keeps the earlier ids of a conversation, could not be read', by: null };
     const ps = producersOf(e);
     let first = null, every = ps.length > 0;
     for (const p of ps) {
@@ -2095,6 +2097,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function forgetLateStart(cid, e) { notLate(cid, e); }
   /** the conversation runs again (a turn started, a delivery landed): its last refusal is history — never an old one after a later end */
   function clearEndedAnswer(cid) { endedAnswers.delete(cid); }
+  /** row B-8893: the conversations whose row says why no delivery started them also where nothing waits under their id (src/delivery-wake.js SAID_ALONE) */
+  function refusedAloneCids() { return [...endedAnswers].filter(([, a]) => require('../delivery-wake.js').SAID_ALONE.has(a.code)).map(([cid]) => cid); }
   /** the conversations a stash entry waits for (the ladder's own stash) — the row's count reads these few, never every row */
   function stashCids() { return Object.keys(stash).filter((cid) => isConvName(cid) && Array.isArray(stash[cid]) && stash[cid].length > 0); }
   function endEnded(e, r = {}) {
@@ -3762,7 +3766,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     queuedFileState: () => queued.fileState(), onQueuedFileState: (fn) => queued.onFileState(fn), queuedSetAside: () => queued.setAside(),   // B-e3fe follow-up: an unread msg-queued.json is said in For you, with the person's «set it aside»
     noteProcessGone, noteAttached, sweepQueued,   // round 2: the wrapper gone ⇒ the HUB hands back; a (re)attach ⇒ the hub ASKS for the queue
     parkOwedWake, registerOwedWake, registerWakePacer, owedEntries, wakeBlock, fellOwed, fellOwedPart,
-    parkEndedWake, registerEndedWake, readoptSettled, noteLateWake, forgetLateStart, endedEntries, endedAnswerOf, stashCids, retryWaitingCount, markEndedPosting, markEndedResumed,   // piece 7: a wake owed to an ENDED conversation — a rung of the park, handed to the hub's resume line
+    parkEndedWake, registerEndedWake, readoptSettled, noteLateWake, forgetLateStart, endedEntries, endedAnswerOf, refusedAloneCids, stashCids, retryWaitingCount, markEndedPosting, markEndedResumed,   // piece 7: a wake owed to an ENDED conversation — a rung of the park, handed to the hub's resume line
       // lane paced-wake-retry: a wake the pace refused is owed — parked for the window's end
     onRetry, onTurnEnd, noteTurnEnd, retryPeek, retryEntries, noteRetryUnanswered, retryTake, registerRetryJudge, holdRetryProducer, claimRetry, retryCount, RETRY_STEPS_MS, RETRY_MAX_MS, RETRY_MAX_ATTEMPTS, RETRY_FLOOR_MS, RETRY_CAP, closeRetries, releaseParkedHolds, settleRetries, retryInFlightCount, armStashHandover, handoverArmed, takeArmedHandover, sincePost,   // R3: the hand-over a turn end runs for what the prompt could not carry   // THE RETRY PARK (lane notify-retry): a transient local miss on a live pid, retried at the turn end + on the backoff, ONE authorization
     _unsettledCount: (cid) => (unsettled.get(cid) || []).length,

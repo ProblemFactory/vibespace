@@ -2868,6 +2868,7 @@ async function readoptOrphanKeeperSessions() {
       name: meta.name || 'Session',
       backend: 'claude',
       backendSessionId: meta.claudeSessionId || meta.backendSessionId || null,
+      copiedFrom: Array.isArray(meta.copiedFrom) ? meta.copiedFrom.slice() : null,   // row B-8893: as the local road's: whom it carries on is asked of it (delivery-wake.js goesOnHereOver)
       _authAtSpawn: meta.authAtSpawn || null,
       _modelLocked: !!meta.modelLocked,
       _lockedModel: meta.lockedModel || null,

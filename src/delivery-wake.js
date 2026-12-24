@@ -220,7 +220,7 @@ const FRAME_TAIL = 'This conversation had been ended and was resumed to hand you
 function senderWords(outcome, { why = '', count = 0 } = {}) {
   switch (outcome) {
     case 'resuming': return 'the conversation was ended — it is being resumed and gets this as a turn';
-    case 'owed': return 'the conversation was ended — if a restart ended it, it is resumed and gets this as a turn; if it was ended on purpose, this waits for its next turn';
+    case 'owed': return 'the conversation was ended — if it was resumed under another id since, nothing is started for this: write to the one that goes on; if a restart ended it, it is resumed and gets this as a turn; if it was ended on purpose, this waits for its next turn';
     case 'unreachable': return 'the machine this conversation runs on cannot be reached — this is kept and goes out when it replies';   // B-2566's remainder
     case 'refused': return `the conversation was ended — it was not resumed (${why || 'refused'}); this waits for its next turn`;
     case 'failed': return `the conversation was ended — the resume failed (${why || 'unknown'}); this waits for its next turn`;
@@ -289,4 +289,8 @@ function readMark(e) { return mayHaveRead(e) ? { maybeDelivered: true, unanswere
  *  Before, only a card for the person said it. `partly`: a wake whose words are read anew at each try — what came since is news */
 function repeatMark(held) { return !held || held.maybeDelivered !== true ? '' : held.partly === true ? '(part of it may have reached you already) ' : held.unanswered === true ? '(sent before, no answer came back) ' : '(may have reached you already) '; }
 
-module.exports = { sentUnanswered, mayHaveRead, readMark, repeatMark, WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };
+/** row B-8893: THE REFUSALS AN ENDED ROW SAYS ALSO WITH NO COUNT. The conversation goes on under another id, or may: what was sent to it is in its message group, or moved with the change, so under the
+ *  old id nothing waits that could be counted — and a person looking at the earlier row still has to learn why nothing started it (主开发 r16961 (c)). */
+const SAID_ALONE = new Set(['id_changed', 'id_not_shown']);
+
+module.exports = { SAID_ALONE, sentUnanswered, mayHaveRead, readMark, repeatMark, WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };

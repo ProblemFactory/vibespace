@@ -8,7 +8,9 @@
  *
  * It puts the conversation on piece 4's ONE LINE (src/server/resume-line.js — at most two starts at a time, one entry per
  * conversation), and THE START it runs there is, in order, before anything spawns:
- *   0. can a delivery resume it (piece 4's verdict UNCHANGED: an active goal, a timer mark, an unknown goal, archived, a
+ *   0. IS IT STILL THE CONVERSATION OF THAT NAME (row B-8893, `wentOn`): one that goes on under another id since is not started again,
+ *      nor one of which that is not known; asked a second time by the reopen, right before the create;
+ *   0a. can a delivery resume it (piece 4's verdict UNCHANGED: an active goal, a timer mark, an unknown goal, archived, a
  *      terminal-only harness ⇒ it waits — PURE deliveryResumeVerdict);
  *   0b. HOW IT ENDED allows it (the owner's narrowed rule, 主开发 2026-11-17 04:56Z — PURE endedRule over the kept record): a
  *      restart ended it, or a person ended it and KEPT one of the waiting jobs to wake it; else it waits — nothing starts,
@@ -85,6 +87,25 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (!claim.ok) return claim.code === 'nothing_waiting' ? { ok: false, outcome: 'refused', code: 'nothing_waiting', why: 'nothing is waiting for it any more' } : { ok: false, outcome: 'failed', code: claim.code, why: claim.error };
     return null;
   }
+  /** row B-8893 (主开发 r16958, r16961): IS THE CONVERSATION WHOSE END IS ON RECORD STILL CALLED `cid`? A resume as a copy (src/copied-from.js) gives it another id, and under that one it goes on. The
+   *  record of how it ended stands under the old id, and the create knows a live session by the id it has now: so the old one would start again beside it, a billed turn nobody typed and two programs on
+   *  one task. Asked of the Task Groups' list of those changes (`seams.namesNow`: src/server/groups-hold.js namesOver) by WHEN THE RUN THAT ENDED BEGAN, as its record says: a change since then took that
+   *  conversation along; one from before it did not (the old id was opened again since as a conversation of its own, and this is its run). Never by a time of the wake or of a delivery: a lift moves the one,
+   *  a group's message names a member by an id it may have lost long ago. A record that does not say when: by when it ended, as where a clock set back makes that the earlier of the two; neither: any change counts.
+   *  FIRST, WHAT RUNS HERE (`seams.goesOnHere`: goesOnHereOver below): the list hears of no copy made while a fork of the earlier one waited for its first message (it shows that id:
+   *  src/copied-from.js followVerdict «original lives»), and the session that carries the conversation on says so itself.
+   *  → null: it goes on · or the answer that starts nothing: not known just now (the wake stays owed) · another id's · it may be, and the list does not show it */
+  function wentOn(cid, key, facts) {
+    if (typeof seams.namesNow !== 'function' || !facts || facts.kept !== true) return null;   // (no record of an end: nothing starts anyway, «how it ended is not known»)
+    const id = String(cid), began = Number(facts.run && facts.run.at) || 0, ended = Number(facts.stoppedAt) || 0;
+    const another = { ok: false, outcome: 'refused', code: 'id_changed', why: 'it was resumed under another id since: the earlier one is not started again' };
+    if (typeof seams.goesOnHere === 'function' && seams.goesOnHere(key, ended)) return another;
+    let l = null; try { l = seams.namesNow([{ id, at: began && ended ? Math.min(began, ended) : began || ended, kept: true }]); } catch { l = null; }
+    const called = Array.isArray(l) ? l[0] : null;
+    if (!called || !called.id) return { ok: false, outcome: 'held', code: 'names_unread', why: 'what this conversation is called now is not known yet: VibeSpace is still reading its Task Group list, which keeps the earlier ids of a conversation' };
+    if (called.maybe ? !called.maybe.some((x) => x !== id) : called.id === id) return null;   // (a list too long to keep every change says «maybe» of each older than what it keeps: with no other name beside it, nothing says that this one changed)
+    return called.maybe ? { ok: false, outcome: 'refused', code: 'id_not_shown', why: 'it may have been resumed under another id since, and what VibeSpace keeps of its earlier ids does not show it: it is not started by itself' } : another;
+  }
   /** the line's START for one owed wake (runs at its turn: at most two at a time hub-wide) */
   async function startOne(cid, entry, key, backend) {
     // r10993 T2: A COUNT THAT IS CARRIED — a wake whose own reopens each left a session that ended before its words were handed over
@@ -99,6 +120,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     let heldNow = null;
     try { const sh0 = getStashHandover(); heldNow = sh0 && typeof sh0.heldWhyOfWake === 'function' ? sh0.heldWhyOfWake(entry) : null; } catch (e) { heldNow = `whether its producer can judge it could not be asked (${(e && e.message) || e}) — unknown is held`; }
     if (heldNow) return { ok: false, outcome: 'held', code: 'held', why: String(heldNow).slice(0, 200) };
+    { const went = wentOn(cid, key, facts); if (went) return went; }   // row B-8893: at the line's turn, never at the park: its id may change while the wake waits
     // the kept record read ONCE, through piece 4's reader (src/server/resume-line.js keptFacts): how it ended, who ended it, the account
     const meta = facts && facts.kept ? { stopReason: facts.stopReason || null, stoppedAt: facts.stoppedAt || null, endedBy: facts.endedBy || null, accountId: facts.accountId || null, host: facts.hostId || null, byItself: facts.byItself || null, afterError: facts.afterError || null, deadFacts: facts.deadFacts || null } : null;   // B-882d: afterError
     const verdict0 = D.deliveryResumeVerdict({ ...(facts || {}), archived: seams.isArchived(key) }, seams.rowOf(backend));
@@ -170,12 +192,13 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       try { marked = (await markStart(true)) === true; } catch { marked = false; }
       if (!marked) { sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', code: 'unmarked', why: 'its record could not be marked before its one start after the vendor\'s error — nothing started; the message waits for a Resume' }; }
     }
-    let r = null;
+    let r = null, went = null;
     // 主开发 r16359: …named as what it is, a restart of the run that ended: it comes back with what that run had, never wider (the page's own restarts, src/ws-create.js).
     // Its id and its start are read from the very record the create reads again: that check proves here only that the record did not change in between
     const ran = facts && facts.run && facts.run.id ? { restartOf: facts.run.id, restartAt: facts.run.at || 0, accountJudged: true } : {};
-    try { r = await seams.reopen({ sessionKey: key, cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || undefined, ...ran }, { by: BY, accountId: payer._accountId || null }); }   // VibeSpace by itself — never a person's press; on the judged account
+    try { r = await seams.reopen({ sessionKey: key, cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || undefined, ...ran }, { by: BY, accountId: payer._accountId || null, still: () => (went = wentOn(cid, key, facts)) }); }   // VibeSpace by itself — never a person's press; on the judged account. `still` (row B-8893): asked once more by the reopen, with nothing left to wait for before the create (the start's mark, the conversation list, the record: seconds, in which a person may resume it)
     catch (e) { r = { ok: false, why: (e && e.message) || String(e) }; }
+    if (went) { await unmark(r); sh.releaseWake(cid, claim); return went; }   // …its id changed meanwhile: no create was asked, the mark is taken back, the claim given back
     // the stores chain's two roads (主开发 02:59Z): a wake refused ONLY because the re-adoption of the machines' left-running conversations
     // has not settled STAYS OWED (outcome 'waits'): the park keeps it and runs it once the re-adoption settles — never ended, never on a timer
     if (r && r.ok === false && r.code === 'readopt-pending') { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'waits', code: 'readopt-pending', why: 'it runs on a paired machine and waits for VibeSpace to re-adopt the conversations left running there (its record of the paired machines could not be read until now) — it goes by itself then' }; }
@@ -474,4 +497,22 @@ function sessionStandsOver({ activeSessions = null, addressableId = null } = {})
     return false;
   };
 }
-module.exports = { create, automationVerbs, inboxOfOver, sessionStandsOver, sharedRegistryIds, INBOX_WAIT_MS };
+/** row B-8893: DOES A SESSION THAT RUNS HERE CARRY THIS CONVERSATION ON UNDER ANOTHER ID — the wiring's seam, asked by `wentOn` before the Task Groups' list. Such a session keeps the ids it was copied
+ *  from, also over a restart of the hub (src/copied-from.js), and was opened AFTER the run that ended had ended (`endedAt`, as its record says): one opened before that stood beside a conversation that
+ *  still ran, which stays itself. A session of another program, or one that shows the id itself, is none: the create's own guard sees the second. A window opened again under the new id keeps no
+ *  earlier ones: from then on the list alone tells.  (key, endedAt) → true | false */
+function goesOnHereOver({ activeSessions = null, addressableId = null } = {}) {
+  const addr = addressableId || require('../claude-lock-capture.js').addressableId;
+  const bare = (x) => { const s = String(x); return s.slice(s.lastIndexOf(':') + 1); };
+  return (key, endedAt) => {
+    const k = String(key || ''), i = k.indexOf(':'), id = i > 0 ? bare(k.slice(i + 1)) : '';
+    if (!id || !activeSessions || typeof activeSessions.values !== 'function') return false;
+    for (const s of activeSessions.values()) {
+      if (!s || (s.backend || 'claude') !== k.slice(0, i) || !Array.isArray(s.copiedFrom) || !s.copiedFrom.some((x) => typeof x === 'string' && bare(x) === id)) continue;
+      const own = addr(s);
+      if (own && bare(own) !== id && Number(s.createdAt) >= (Number(endedAt) || 0)) return true;
+    }
+    return false;
+  };
+}
+module.exports = { create, automationVerbs, inboxOfOver, sessionStandsOver, goesOnHereOver, sharedRegistryIds, INBOX_WAIT_MS };

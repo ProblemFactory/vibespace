@@ -72,7 +72,7 @@ const SR = require('../store-read.js');   // r3003 (c), lane hub-loop-stalls: st
 const HOLD = require('../store-read-hold.js');   // …and its hold (lane bl-jobs's helper): a failed read held, never read as «nothing remembered»
 const { CLEARED_TEXT } = require('../record-clear.js');   // "Clear content…": the sentence a cleared record's copy reads
 const S = require('../stash-summary.js');
-const { sentUnanswered } = require('../delivery-wake.js');   // PURE: a frame that went and got no verdict
+const { sentUnanswered, SAID_ALONE } = require('../delivery-wake.js');   // PURE: a frame that went and got no verdict
 const { capsOf, notificationDelivery } = require('../backend-caps.js');
 const WF = require('./wrapper-files.js');   // r10175 (4): the advert word — the HELD copy of the side file's caps (r10645 R6: heldWrapperCaps)
 /** r10175 (4) / r10645 (the must): does THIS conversation's strip say «typed turns only»? A SENTENCE IS SAID ONLY ON WHAT IS KNOWN: its harness
@@ -194,13 +194,14 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   /** THE ENDED ROWS' WAITING FACT (the manager design's piece 7: «{n} notices are waiting for it», after a refused wake «—
    *  not resumed: {why}»): one entry per conversation that is NOT running and has words waiting in either store, keyed by its
    *  conversation id → {n, code, until} (the page words it; `code` = the owed wake's last refusal, null when none was asked).
+   *  Row B-8893: one that was not started because it goes on under another id is told with n = 0 too, nothing waiting under its own.
    *  Reads only the conversations a store names — never every row. */
   function waitingAll() {
     const d = getDeliver(), jm = jobsReady();
     // r3299 row 7 (the law's «never none»): the stash HELD — the ended rows' fact carries it (`__stashUnread`: every stopped row says the hold, never «nothing waiting»)
     const unread = !!(d && typeof d.stashHeld === 'function' && d.stashHeld());
     const mark = (o) => (unread ? Object.assign(o, { __stashUnread: { code: 'msg_stash_unread' } }) : o);
-    const cids = new Set([...((d && typeof d.stashCids === 'function') ? d.stashCids() : []), ...((jm && typeof jm.notifCids === 'function') ? jm.notifCids() : [])]);
+    const cids = new Set([...((d && typeof d.stashCids === 'function') ? d.stashCids() : []), ...((jm && typeof jm.notifCids === 'function') ? jm.notifCids() : []), ...((d && typeof d.refusedAloneCids === 'function') ? d.refusedAloneCids() : [])]);
     if (!cids.size) return mark({});
     const live = new Set(); for (const s of activeSessions.values()) { const c = cidOf(s); if (c) live.add(c); }
     const out = {};
@@ -209,8 +210,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       // COUNTS only (主开发 12:46Z): this runs on GET /api/sessions — no gate pass, no view re-judge, nothing written
       let n = 0;
       try { n = ((d && typeof d.stashCount === 'function') ? d.stashCount(cid) : 0) + ((jm && typeof jm.notifCount === 'function') ? jm.notifCount(cid) : 0) + ((d && typeof d.retryWaitingCount === 'function') ? d.retryWaitingCount(cid) : 0); } catch { n = 0; }
-      if (!n) continue;
       const a = d && typeof d.endedAnswerOf === 'function' ? d.endedAnswerOf(cid) : null;
+      if (!n && !(a && SAID_ALONE.has(a.code))) continue;   // (row B-8893: a refusal that is said with no count)
       out[cid] = { n, code: (a && a.code) || (a && a.outcome === 'failed' ? 'failed' : null), until: (a && a.until) || null, ...(a && a.pool ? { pool: a.pool } : {}) };   // r6490: a no-member answer's pool rides to the row
     }
     return mark(out);

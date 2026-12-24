@@ -44,7 +44,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
   taskFor = () => null, log = console.log, keptOf = (key) => require('./boot-restore.js').keptRecordOf(key) } = {}) {
   const inflight = new Map(); // conversation key → the reopen in flight
 
-  async function run(item, by, accountId = null, judged = null, byKey = false) {
+  async function run(item, by, accountId = null, judged = null, byKey = false, still = null) {
     const key = String(item.sessionKey || '');
     if (!conversationOfKey(key)) return reopenCreate({ key }); // the PURE refusal by name
     const open = typeof getOpenConversation === 'function' ? getOpenConversation() : null;
@@ -105,6 +105,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       if (tp.kind === 'sandbox' && tp.dirty && !require('../codex-permission-table.js').codexPickWithin(judged.permission, tp)) return { ok: false, code: 'permission_not_allowed', why: `its sandbox or its approvals were picked by hand (${[tp.sandbox, tp.approval].filter(Boolean).join(', ')}), and that may be looser than the permission mode ${judged.permission || 'default'} it would come back in` };
       spec.data.permissionMode = judged.permission || undefined; spec.data.extraArgs = undefined;
     }
+    { const no = typeof still === 'function' ? still() : null; if (no) return { ...no, ofAsker: true }; }   // row B-8893: its asker's last word, with nothing left to wait for before the create (what was waited for above took seconds). That asker's alone: whoever joined asks for itself (`reopen` below)
     const sock = headlessCreator(by, byKey);
     // THE SEAM (src/server/conversation-ops.js openConversation): with a socket it runs the ws create case itself,
     // byte-identical — a person's reopen, so no spend gate and no spec judging (those are an automation's)
@@ -131,13 +132,13 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
 
   /** `accountId` (the manager design's piece 7): the account a DELIVERY's gate judged — the reopen spawns on exactly that one
    *  (never the pool's or the default's other pick: a limit on the paying account means wait, never a turn elsewhere). */
-  function reopen(item, { by = null, accountId = null, judged = null, byKey = false } = {}) {
+  function reopen(item, { by = null, accountId = null, judged = null, byKey = false, still = null } = {}) {
     const key = String((item && item.sessionKey) || '');
-    // …and an asker that is no automation goes on with a program that still runs: where the start it met was refused beside one, it asks for itself
-    if (inflight.has(key) && byKey !== true) return inflight.get(key).then((r) => (r && r.code === require('../resume-line.js').STILL_RUNS ? reopen(item, { by, accountId, judged }) : r));
+    // …and an asker that is no automation goes on with a program that still runs: where the start it met was refused beside one, it asks for itself (row B-8893: as it does where a delivery took its own start back: a person who opens the earlier conversation opens it)
+    if (inflight.has(key) && byKey !== true) return inflight.get(key).then((r) => (r && (r.ofAsker || r.code === require('../resume-line.js').STILL_RUNS) ? reopen(item, { by, accountId, judged, still }) : r));
     // (only a caller with the mark comes this far: one that hands a judged mode WITHOUT it is answered in the line above, and would have to say `already` there)
-    if (inflight.has(key)) return judged ? inflight.get(key).then((r) => (r && r.ok ? { ...r, already: true } : r)) : inflight.get(key);   // a key's resume that meets another's start did not start it: `already`, and no mode told
-    const p = run(item || {}, by, accountId, judged, byKey === true).finally(() => inflight.delete(key));
+    if (inflight.has(key)) return judged ? inflight.get(key).then((r) => (r && r.ofAsker ? reopen(item, { by, accountId, judged, byKey, still }) : r && r.ok ? { ...r, already: true } : r)) : inflight.get(key);   // a key's resume that meets another's start did not start it: `already`, and no mode told
+    const p = run(item || {}, by, accountId, judged, byKey === true, still).finally(() => inflight.delete(key));
     inflight.set(key, p);
     return p;
   }

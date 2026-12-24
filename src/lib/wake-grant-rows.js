@@ -85,12 +85,12 @@ export async function wakeGrantDoor(session) {
 
 /** THE ENDED ROW'S WAITING LINE (piece 7 — the row, the bar and the sidebar card): the hub's `waiting` fact {n, code, until} on a
  *  STOPPED row → «{n} notices are waiting for it», after a refused wake «— not resumed: {why}» (a limit says until when, in
- *  the viewer's zone). '' when nothing waits. `fmt` = the page's one time formatter (page-time stampAt). */
+ *  the viewer's zone). '' when nothing waits and no reason is said alone. `fmt` = the page's one time formatter (page-time stampAt). */
 export function waitingWords(w, fmt) {
   const n = w && Number(w.n);
   // r3299 row 7: the stash HELD — said on every stopped row (what waits is not known: never «nothing waiting»), beside a count it has
   if (w && w.stashUnread) { const held = t('the list of messages waiting could not be read just now — VibeSpace reads it again by itself'); return n > 0 ? `${n === 1 ? t('1 notice is waiting for it') : t('{n} notices are waiting for it', { n })} · ${held}` : held; }
-  if (!n || n < 1) return '';
+  if (!n || n < 1) return w && w.code ? t('not resumed for what was sent to it: {why}', { why: refusalWords(w.code, w) }) : '';   // row B-8893: the hub sends a code with no count only where the reason is said alone (src/delivery-wake.js SAID_ALONE)
   const code = w.code || null;
   if (!code) return n === 1 ? t('1 notice is waiting for it') : t('{n} notices are waiting for it', { n });   // r7934 (4): one notice is said as one, on every line below
   if (code === 'limit' && w.until && typeof fmt === 'function') return n === 1 ? t('1 notice is waiting — not resumed: its account is at its limit until {when}', { when: fmt(w.until) }) : t('{n} notices are waiting — not resumed: its account is at its limit until {when}', { n, when: fmt(w.until) });
@@ -118,6 +118,8 @@ export function refusalWords(code, x = null) {   // `x` = the answer's own facts
                 : code === 'harness_unread' ? t('what its resume starts by itself is not known — resume it yourself')
                   : code === 'needs_a_page' || code === 'cannot_resume' ? t('it resumes only in a window')
                     : code === 'archived' ? t('it is archived')
+                      : code === 'id_changed' ? t('another conversation took over from it; this earlier one is not started again by itself')   // row B-8893
+                      : code === 'id_not_shown' ? t('another conversation may have taken over from it: resume the one you mean yourself')
                       : code === 'unpaired' ? t('its machine is no longer paired — open the conversation to read what waits')   // B-2566's remainder (r1397 (7))
                       : code === 'no_link' ? t('whether it runs cannot be asked of its machine — the words wait for its next turn')   // r1397 (1)
                       : code === 'agent_older' ? t('its device agent is older: update it — the words wait for its next turn')   // B-95fc U1: a paired machine whose agent cannot say whether the conversation ended there

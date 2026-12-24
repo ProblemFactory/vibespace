@@ -560,6 +560,7 @@ try {
     'src/server/bridge-watch.js': [1, 'a catch-up poll of ONE conversation stops itself once that conversation is not live — its own timer'],
     'src/server/browser-keeper.js': [4, 'the keeper\'s own live keys (its list rows, the daemon census, the reconcile) — carrying the open roads\' keys and, while the holders are not known, every lease and handle (rows above)'],
     'src/server/browser-kept.js': [4, 'the kept browsers\' live keys — every read fails closed (a throw: nothing ends, nothing is removed); the wiring\'s keys are on the roads (row above)'],
+    'src/server/conversation-deliver.js': [1, 'a wake for an ended conversation, while what its conversation is called now is not known (row B-8893): asked only of the session it was resumed as, and a miss, so also one a restart has not brought back yet, keeps the wake waiting and is asked again; nothing is dropped, nothing starts on it — no remover'],
     'src/server/conversation-ops.js': [2, 'a person\'s verb resolving its own target id — a lookup, no remover'],
     'src/server/design-engine.js': [2, 'a design asset\'s conversation resolved by its id — a lookup, no remover'],
     'src/server/doc-engine.js': [2, 'a doc verb\'s asker and owner resolved — a verb path, no remover'],

@@ -1,0 +1,242 @@
+#!/usr/bin/env node
+// A WAKE OWED TO A CONVERSATION THAT GOES ON UNDER ANOTHER ID NEVER STARTS THE EARLIER ONE AGAIN (row B-8893, 主开发 r16958 / r16961 / r16963). A resume as a copy gives a conversation another id.
+// The record of how it ended stands under the old id, and the create knows a live session by the id it has now: a message with a wake, sent to the name the message group still calls it by, started
+// the old one beside it, a billed turn nobody typed, with the words of somebody who meant the one that runs.
+// THE LAW: at the turn a wake is started, and once more right before the create, the start asks whether a session here carries on the conversation whose end is on record, and then what that one is called
+// now, BY WHEN THE RUN THAT ENDED BEGAN (by its end, where a clock set back makes that the earlier of the two). Another id's: nothing starts, and the ended row says so, also with nothing waiting under
+// the old id. Not known now: it stays owed. Not shown: nothing starts, said as that.
+//   ① the id changes while the wake waits for the spend gate, over the four steps of the fault · ② what is sent, or done, after the change · ③ the old id's own: no change, a fork, opened again since
+//   ④ the list not read, a change it does not show, a list that dropped changes · ⑤ the change comes between the ask and the create · ⑥ a copy the list never heard of, whose window still runs
+//   ⑦ the words a person reads, and the hub's wiring
+// REAL: the deliverer and its park, the hand-over with its ended rows, the resume line, the start, the reopen, the message groups, the kept records, the Task Groups' store with its one hook of a changed
+// id, and the create's own guard. STAND-INS: the vendor's program and its inbox, the clock, the spend gate, who is on the roster, the account and its limit, the conversation list, and the jobs engine:
+// a job's own words move with a changed id (record 4980), so a job's wake is asked here with something else waiting under the old one. Each law of this row beside a copy of the product without it
+// (that a fork moves nothing is the verdict's own, src/copied-from.js: its red copies stand in scripts/test-grants-store.mjs and scripts/test-vault-own-after-copy.mjs).
+// Run: node scripts/test-wake-follows-conversation.mjs
+import { scratch, anchored } from './scratch.mjs';   // FIRST after node's own (§113)
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { spellLanding, spellWatch } from './lib/park-landing.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), at = (f) => path.join(REPO, f), text = (f) => fs.readFileSync(at(f), 'utf8'), require = createRequire(import.meta.url);
+const { ok, report } = checker();
+const DELIVER = require(at('src/server/conversation-deliver.js')), SH = require(at('src/server/stash-handover.js')), RL = require(at('src/server/resume-line.js')), DWO = require(at('src/server/delivery-wake.js')), IR = require(at('src/server/inbox-reopen.js')), GE = require(at('src/server/groups-engine.js'));
+const AR = require(at('src/agent-routes.js')), BR = require(at('src/server/boot-restore.js')), WC = require(at('src/ws-create.js')), SG = require(at('src/server/spend-guard.js')), HOLD = require(at('src/server/groups-hold.js')), WIRE = require(at('src/server/task-groups-wiring.js'));
+const GRANTS = require(at('src/server/grants-store.js')), TM = require(at('src/task-membership.js')), { TaskGroupManager } = require(at('src/task-groups.js')), { createChannelStore } = require(at('src/channel-store.js')), CF = require(at('src/copied-from.js'));
+const DIR = scratch('wake-follows'); fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR, { recursive: true }); process.on('exit', () => { try { fs.rmSync(DIR, { recursive: true, force: true }); } catch { } });
+const M = mutantCopies('wake-follows', REPO), DW_REL = 'src/server/delivery-wake.js', DW_SRC = text(DW_REL), DL_REL = 'src/server/conversation-deliver.js';
+/** the start with one law taken out ([its line, what stands there instead]…) */
+const red = (tag, ...edits) => M.load(DW_REL, edits.reduce((t, [a, b]) => anchored(t, a, b, tag), DW_SRC), tag);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const MIN = 60e3, T0 = 1_800_000_000_000, GATE = 'ledger-held-elsewhere', GOOD = { type: 'result', subtype: 'success', is_error: false };
+let seq = 0;
+const cidOf = () => `cccccccc-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
+
+/** the hub's parts over one folder and one clock. A = who writes, runs; B = who is written to, ended by a restart; NEW = the id a resume as a copy gives it.
+ *  `began`: when B's run began; `W.gate`: the spend gate cannot judge; `W.unread`: the Task Groups' store is held; `begun`: this start has not finished reading it; `W.looking`: what happens while the reopen looks the conversation
+ *  up; `wake`, `deliver`, `hand`, `road` (the reopen): a copy of that module with one law taken out */
+async function world({ wake = DWO, deliver: DEL = DELIVER, hand = SH, road = IR, ended = 'restart', begun = null, dated = true, began = T0 - 60 * MIN } = {}) {
+  const dir = path.join(DIR, `w${++seq}`), at2 = (f) => path.join(dir, f); for (const f of ['home', 'meta', 'buffers', 'sockets']) fs.mkdirSync(at2(f), { recursive: true });
+  const A = cidOf(), B = cidOf(), NEW = cidOf(), c = { now: T0, timers: [] }, sessions = new Map(), logs = [], log = (...a) => logs.push(a.join(' ')), quiet = { info: log, warn: log, log };
+  const W = { A, B, NEW, c, sessions, logs, gate: null, unread: false, starts: [], frames: [], ends: [], asked: 0, reads: 0, looking: null };
+  const retryClock = { now: () => c.now, setTimeout: (fn, ms) => { const t = { at: c.now + Math.max(0, ms), fn }; c.timers.push(t); return t; }, clearTimeout: (t) => { const i = c.timers.indexOf(t); if (i >= 0) c.timers.splice(i, 1); } };
+  const runs = (id) => [...sessions.entries()].find(([, s]) => s.claudeSessionId === id) || null, open = (id, sid = `s-${++seq}`) => { sessions.set(sid, { backend: 'claude', claudeSessionId: id, backendSessionId: id, name: 'beta', mode: 'chat', cwd: '/w', createdAt: c.now }); return sid; };
+  open(A, 's-writer');
+  // the Task Groups' store: its list of changed ids, and the ONE hook a change goes through
+  const tasks = new TaskGroupManager({ dataDir: dir, homeDir: at2('home'), onChange: () => { } }), names = HOLD.namesOver({ getTasks: () => tasks, begun }); HOLD.setHeld(() => W.unread);
+  // how it ended: the hub's kept records
+  const br = BR.create({ rootDir: dir, PORT: 0, BUFFERS_DIR: at2('buffers'), META_DIR: at2('meta'), SOCKETS_DIR: at2('sockets'), DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '', activeSessions: sessions, sessionCounterRef: { value: 0 }, attachToDtach() { }, setupSessionPty() { }, readSessionMeta: () => ({}),
+    writeSessionMeta() { }, deleteSessionMeta() { }, broadcastToSession() { }, broadcastActiveSessions() { }, refreshWebuiPids() { }, sbNoteServerOp() { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note() { } });
+  const FACTS = { goalStated: true, goalStatus: null, queueRead: true, queueCount: 0, mode: 'chat', folder: '/w' }, sock = () => `cw-${++seq}-1793600000000`;
+  const byClock = (fn) => { const real = Date.now; Date.now = () => c.now; try { return fn(); } finally { Date.now = real; } };   // the hub stamps a change, and an end, with its own time: here, the scene's
+  /** the run of `id` that began at `since` ends; `dated: false`: its record does not say when it began (an earlier version's) */
+  W.ends_ = async (id, since, how = ended) => { const meta = { backend: 'claude', claudeSessionId: id, backendSessionId: id, name: 'beta', mode: 'chat', cwd: '/w', webuiSessionId: `s-${++seq}`, ...(dated ? { createdAt: since } : {}) };
+    return byClock(() => (how === 'error' ? br.keepExitedAfterError(sock(), { ...meta, sockName: sock(), host: null }, `s-${seq}`, { error: 'overloaded', code: 1, at: 1 }) : br.keepEnded(sock(), meta, { kind: 'restart' }, FACTS))); };
+  W.marked = async () => !!(((await br.keptRecordOf(`claude:${B}`)) || {}).meta || {}).afterError?.startedAt;
+  W.kept = async (id) => !!(await br.keptRecordOf(`claude:${id}`)); W.consume = (id) => br.consumeKeptOf(runs(id)[1], GOOD); W.listed = async () => (await br.stoppedSessions()).map((r) => r.backendSessionId);
+  await W.ends_(B, began);
+  // the ladder, its park, the hand-over, the message groups
+  const deliver = W.deliver = DEL.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, retryClock, log, renderBatch: AR.renderMsgStash, getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true,
+    peerMsg: { findPeer: (id) => (runs(id) ? { name: id, socketPath: '/dev/null' } : null), postToPeer: async (peer, words) => { W.frames.push({ id: peer.name, words }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
+    authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: `h${++seq}` } }), noteSpend() { }, releaseSpend() { } });
+  deliver.onRetry((ev, id, _e, x) => { if (ev === 'wake') W.ends.push(`${id === B ? 'old' : id} ${x.outcome}${x.code ? ' ' + x.code : ''}`); });
+  const eng = W.eng = GE.create({ store: createChannelStore({ dir: at2('channels'), log: quiet }), deliver, broadcast() { }, now: () => c.now, paceClock: () => c.now, roster: () => [{ cid: A, name: 'alpha', groups: ['tg1'], reachability: null }, { cid: B, name: 'beta', groups: ['tg1'], reachability: null }], groupSetting: () => 'none', log: quiet });
+  const view = hand.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => null, getGroups: () => eng, broadcastSessions() { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: () => '', debounceMs: 5, log: quiet, now: () => c.now, dataDir: dir });
+  // the one line, and the start on it: the record read by its own reader, the create asked at its own door
+  const line = RL.createResumeLine({ start: (e) => e.payload.run(e), log });
+  const opens = async (data, _by, { ws }) => { const id = data.resumeId; let past = false;
+    const create = WC.createWsCreateHandler({ ctx: { activeSessions: sessions, adapterRegistry: { get: () => ({}) } }, noConvoRef: { map: { get() { past = true; throw new Error('past the guard: more than this scene has'); } } }, crashLoopRef: { map: new Map() } });
+    try { await create(ws, { backend: 'claude', resume: true, resumeId: id, reqId: data.reqId }, new Map()); } catch { /* past its guard */ }
+    if (past) { W.starts.push(id === B ? 'old' : id === NEW ? 'new' : id); ws.send(JSON.stringify({ type: 'created', sessionId: open(id) })); } };
+  const { reopen } = road.create({ getOpenConversation: () => opens, activeSessions: sessions, keptOf: br.keptRecordOf, log, discover: async () => { await sleep(0); const now = W.looking; W.looking = null; if (now) now(); return { cwd: '/w', name: 'beta' }; } });
+  const inbox = DWO.inboxOfOver({ deliver: () => deliver, activeSessions: sessions, isSocket: () => false, registryIds: () => new Set([...sessions.values()].map((s) => s.claudeSessionId)) });
+  const factsOf = RL.factsReaderOver({ buffersDir: at2('buffers'), road: { kept: br.keptRecordOf }, readJson: async () => ({ goal: null, mode: 'chat', queue: [], queueReadAt: T0 }) });
+  const orch = wake.create({ resumeLine: line, getStashHandover: () => view, now: () => c.now, sleep: () => Promise.resolve(), log, identityOf: () => ({ key: 'slot-1', name: 'Personal' }), quotaVerdictFor: () => ({ usable: true }), usageCacheKeyFor: () => 'k-1', jobGrantOf: () => ({ granted: false, by: null }),
+    spendGuard: { authorize: () => { W.asked++; return W.gate ? { ok: false, why: W.gate, detail: 'another process holds it' } : { ok: true }; } },
+    seams: { namesNow: (list) => names.owners(list), keyOf: (id) => ({ sessionKey: `claude:${id}` }), factsOf: (key) => { W.reads++; return factsOf(key); }, isArchived: () => false, rowOf: () => ({ headless: true, resumeContinues: 'goal' }), reopen, noteResumed() { },
+      sessionStands: (key) => !!runs(key.slice(key.indexOf(':') + 1)), goesOnHere: wake.goesOnHereOver({ activeSessions: sessions }), markAfterErrorStart: br.markAfterErrorStart,
+      markPosting: (id) => deliver.markEndedPosting(id), markResumed: (id, f) => deliver.markEndedResumed(id, f), noteLateWake: (id, e, a) => deliver.noteLateWake(id, e, a), inboxOf: inbox } });
+  deliver.registerEndedWake((id, e) => orch.onEndedWake(id, e));
+  const spellOpen = spellWatch(logs), settle = async () => { for (let i = 0; i < 4; i++) { await deliver.settleRetries(3000); await spellLanding(deliver, at2('msg-retry.json'), null, spellOpen, { what: 'the wake scene\'s settle' }); await sleep(2); } };
+  /** the clock to T0 + ms, each timer at its own time */
+  W.at = async (ms) => { for (;;) { c.timers.sort((x, y) => x.at - y.at); const t = c.timers[0]; if (!t || t.at > T0 + ms) break; c.timers.shift(); c.now = Math.max(c.now, t.at); t.fn(); await settle(); } c.now = T0 + ms; await settle(); };
+  /** the program of the window `sid` goes on as `to`: the session keeps what it was copied from, and THE ONE hook hears it. `copy: false` = a fork, a conversation of its own */
+  W.opens = open; W.turnsInto = (sid, to, { copy = true } = {}) => { const s = sessions.get(sid), was = s.backendSessionId; s.claudeSessionId = s.backendSessionId = to; if (CF.noteIdChange(s, was, { forkRequested: !copy }) !== (copy ? 'copy' : 'fork')) throw new Error('the scene: not the change it means');
+    return byClock(() => WIRE.followIdChange({ session: s, oldId: was, newId: to, copy }, { activeSessions: sessions, tasks, grants: GRANTS.forDir(dir), keyOf: (_s, id) => `claude:${id}`, log() { } })); };
+  /** a person resumes the old id, its program goes on as `to`, and its window is opened once more under that id: a window opened again keeps no earlier ids, so the list alone tells (⑥: a window that still runs) */
+  W.resumed = (to = NEW, o = {}) => { const sid = open(B), v = W.turnsInto(sid, to, o); sessions.delete(sid); open(to); return v; };
+  /** a restart ends the run of the window `sid` */
+  W.stops = async (sid) => { const { backendSessionId: id, createdAt } = sessions.get(sid); sessions.delete(sid); await W.ends_(id, createdAt, 'restart'); };
+  /** the message group of the two, and a message with a wake in it: to the member it calls by the old id */
+  W.first = () => eng.sendToAgent({ from: A, to: 'beta', text: 'please pick up the review', wake: true });
+  W.again = () => eng.post({ group: eng.listFor(A)[0].id, from: A, text: 'and the tests, please', wake: true });
+  /** the old id opened again by a person, a conversation of its own from here on; a restart ends that run */
+  W.openedAgain = () => W.stops(open(B));
+  /** a person answers an item of the OLD conversation: the page's own road, the reopen */
+  W.reply = () => reopen({ sessionKey: `claude:${B}`, cwd: '/w' }, { by: 'a person' }); W.byKey = () => reopen({ sessionKey: `claude:${B}`, cwd: '/w' }, { by: 'a key', judged: { permission: 'default' }, byKey: true });   // …or an automation key's resume
+  /** a background job's wake, with a receipt of the Outbox waiting under the same id (it waits for the next turn, and asks for none) */
+  W.result = () => { deliver.stashFor(B, { source: 'agent', kind: 'notification', fromName: 'Outbox', text: 'the reply you drafted was sent' }); return deliver.parkEndedWake(B, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · nightly', reason: 'done', meta: { jobId: 'jb-1', jobName: 'nightly', wake: 'result' } }); };
+  W.waits = () => `${deliver.stashEntries(B).length} waiting, ${deliver.claimedCount(B)} claimed`; W.row = () => { const w = view.waitingAll()[B]; return w ? `${w.n} ${w.code}` : 'nothing'; };
+  /** the gate that could not judge can again: every wake that waits for it is asked once more */
+  W.lift = async (ms) => { await W.at(ms); W.gate = null; SG.noteGateFree([GATE], c.now); await sleep(0); await W.at(ms + 1); };
+  W.owed = () => deliver.endedEntries(B).length; W.answer = () => { const a = deliver.endedAnswerOf(B); return a ? a.code : null; }; W.laterMap = () => (tasks._state.later = tasks._state.later || {});
+  /** what became of it: the programs started, who was handed a frame, how the wake ended, how many still wait */
+  W.told = () => `starts: ${W.starts.join() || 'none'} · frames: ${W.frames.map((f) => (f.id === B ? 'old' : f.id === NEW ? 'new' : f.id)).join() || 'none'} · ${W.ends.join(', ') || 'no end'} · owed ${W.owed()}`;
+  return W;
+}
+const NOTHING = 'starts: none · frames: none · old refused id_changed · owed 0', STARTED = 'starts: old · frames: old · old delivered · owed 0', OWED = 'starts: none · frames: none · no end · owed 1', AGAIN = NOTHING.replace(' · owed', ', old refused id_changed · owed');
+const WHEN = 'at: began && ended ? Math.min(began, ended) : began || ended,', ASKED = '    { const went = wentOn(cid, key, facts); if (went) return went; }', LAST = ', still: () => (went = wentOn(cid, key, facts))', byNow = (() => { let copy = null; return () => (copy = copy || red('by-the-hour-of-the-ask', [WHEN, 'at: now(),'])); })();
+
+console.log('① the id changes while the wake waits');
+{
+  /** a message with a wake to a conversation a restart ended, which the spend gate cannot judge yet; a person resumes it, it goes on under another id and ends a turn well; the gate judges again */
+  const scene = async (o) => { const W = await world(o); W.gate = GATE; const sent = await W.first(); await W.at(10); const waits = W.told(), v = W.resumed().verdict; await W.at(MIN); const took = await W.consume(W.NEW), asked = W.asked; await W.lift(2 * MIN); return { W, waits, told: (sent.refused || []).find((x) => x.member === W.B) || {}, v, took, asked: W.asked - asked }; };
+  const g = await scene();
+  ok(g.told.parked === true && g.waits === OWED && g.v.go === true && g.took === null && await g.W.kept(g.W.B) === true && (await g.W.listed()).includes(g.W.B),
+    '① (the scene) the wake is owed and waits for the spend gate; a resume gave its conversation another id, and a good turn of it took no record with it: how the OLD id ended is on record still', { sent: g.told, waits: g.waits, v: g.v, took: g.took });
+  ok(g.W.told() === NOTHING && g.asked === 0, '① at its turn nothing starts and nobody is asked to pay: the earlier one is not started beside the one that goes on', { told: g.W.told(), asked: g.asked });
+  ok(g.W.row() === '0 id_changed' && String(g.told.reason).startsWith('the conversation was ended — if it was resumed under another id since, nothing is started for this: write to the one that goes on; '), '① the ended row says why, with nothing waiting under its id (the words are in the message group); the sender was told of that case', { row: g.W.row(), reason: g.told.reason });
+  const r = await scene({ wake: red('never-asked', [ASKED, '    '], [LAST, '']) }), n = await scene({ wake: byNow() });
+  ok(r.W.told() === STARTED && r.W.sessions.size === 3, '① RED, nobody asks (the release): the record under the old id lets it start, the create\'s guard sees no session of that id, and a second program runs and is handed the words', { told: r.W.told(), sessions: r.W.sessions.size });
+  ok(n.W.told() === STARTED, '① RED, asked by the hour of the ask: no change since then, so the old one starts', n.W.told());
+  const HSRC = text('src/server/stash-handover.js'), q = await scene({ hand: M.load('src/server/stash-handover.js', anchored(HSRC, 'if (!n && !(a && SAID_ALONE.has(a.code))) continue;', 'if (!n) continue;', 'row-by-count'), 'row-by-count') });
+  ok(q.W.told() === NOTHING && q.W.row() === 'nothing', '① RED, a row only where something is counted: nothing started, and nobody is told', { told: q.W.told(), row: q.W.row() });
+}
+
+console.log('② after the change');
+{
+  const later = async (o) => { const W = await world(o); W.gate = GATE; await W.first(); await W.at(10); W.resumed(); await W.lift(MIN); const before = W.told(); await W.at(5 * MIN); await W.again(); const owed = W.owed(); await W.at(6 * MIN); return { W, before, owed }; };
+  const g = await later(), r = await later({ wake: byNow() });
+  ok(g.before === NOTHING && g.owed === 1 && g.W.told() === AGAIN, '② a message sent minutes later, to the member the group still calls by the old id: it means the one that goes on, and the old one is not started for it', { before: g.before, owed: g.owed, told: g.W.told() });
+  ok(r.before === STARTED, '② RED, asked by the hour of the ask: the old one starts, and hears the second message as well', { before: r.before, told: r.W.told() });
+  // …and a wake that waited: each lift of a hold moves its first time forward by the wait, past the change; another delivery rides it
+  const waited = async (o) => { const W = await world(o); W.gate = GATE; W.result(); await W.at(10); W.resumed(); await W.at(MIN); await W.first(); const one = W.owed(); await W.lift(30 * MIN); return { W, one }; };
+  const { W, one } = await waited(), own = ', { ...facts, run: null, stoppedAt: Number(entry.firstAt) })', wr = await waited({ wake: red('by-the-wakes-own-time', [ASKED, ASKED.replace(', facts)', own)], [LAST, LAST.replace(', facts)', own)]) });
+  ok(wr.one === 1 && wr.W.told() === STARTED, '② RED, asked by the wake\'s own first time, which the lift moved past the change: the old one starts', { one: wr.one, told: wr.W.told() });
+  ok(one === 1 && W.told() === NOTHING && W.waits() === '1 waiting, 0 claimed' && W.row() === '1 id_changed', '② a job\'s wake from before the change, and a message from after it on the same wake, half an hour behind the spend gate: nothing starts, and what waited under the old id waits there', { one, told: W.told(), waits: W.waits(), row: W.row() });
+}
+
+console.log('③ what is the old id\'s own');
+{
+  const W = await world(); await W.first(); await W.at(10); const plain = W.told();
+  ok(plain === STARTED && /a message with a wake/.test(W.frames[0].words) && W.row() === 'nothing', '③ no change: the ended conversation is started and told who woke it, as ever', { plain, words: (W.frames[0] || {}).words, row: W.row() });
+  const f = await world(); f.gate = GATE; await f.first(); await f.at(10); const v = f.resumed(f.NEW, { copy: false }).verdict; await f.lift(MIN);
+  ok(v.go === false && f.told() === STARTED, '③ a fork is a conversation of its own: the one it was made from is started for what it is owed', { v, told: f.told() });
+  /** after the other went on, a person opens the old id again; a restart ends that run too, and the group that has had its name all along writes to it */
+  const own = async (o) => { const w = await world(o); w.gate = GATE; await w.first(); await w.at(10); w.resumed(); await w.lift(MIN); const before = w.told(); await w.at(5 * MIN); await w.openedAgain(); await w.at(6 * MIN); await w.again(); await w.at(7 * MIN); return { w, before }; };
+  const OWN = STARTED.replace('old delivered', 'old refused id_changed, old delivered'), o = await own(), or = await own({ wake: red('by-the-id-alone', [WHEN, 'at: 0,']) });
+  ok(o.before === NOTHING && o.w.told() === OWN && o.w.row() === 'nothing', '③ the old id opened again since is a conversation of its own, and is started for a message to it', { before: o.before, told: o.w.told(), row: o.w.row() });
+  ok(or.w.told() === AGAIN, '③ RED, asked without a time: it is never started again, whoever writes to it', or.w.told());
+  const d = await own({ dated: false }), dr = await own({ dated: false, wake: red('no-end-either', ['ended = Number(facts.stoppedAt) || 0;', 'ended = 0;']) });
+  ok(d.before === NOTHING && d.w.told() === OWN, '③ a record that does not say when its run began is asked by when it ended: the same answers', { before: d.before, told: d.w.told() });
+  ok(dr.w.told() === AGAIN, '③ RED, without that second time: never started again', dr.w.told());
+  /** the machine's clock was set back while the run went on: its record says it ended before it began */
+  const back = async (o) => { const w = await world({ began: T0 + 30 * MIN, ...o }); w.gate = GATE; await w.first(); await w.at(10); w.resumed(); await w.lift(MIN); return w.told(); };
+  const b = await back(), br = await back({ wake: red('by-the-beginning-alone', [WHEN, 'at: began || ended,']) });
+  ok(b === NOTHING && br === STARTED, '③ a clock set back in that run: asked by the earlier of the two times, so a change since is still seen (RED, by its beginning alone: the old one starts)', { told: b, red: br });
+}
+
+console.log('④ what the list cannot say');
+{
+  /** the store of the Task Groups is held (its file could not be read) for three minutes, in which the id changes or does not */
+  const held = async (o, change) => { const W = await world(o); W.unread = true; W.result(); await W.at(10); if (change) W.resumed(); await W.at(3 * MIN); const waits = `${W.told()} ${W.row()}`, reads = W.reads; W.unread = false; await W.at(5 * MIN); return { W, waits, reads }; };
+  const kept = await held(), moved = await held({}, true), DSRC = text(DL_REL), line = await held({ deliver: M.load(DL_REL, anchored(DSRC, "&& require('./groups-hold.js').held()) return {", '&& false) return {', 'asked-each-minute'), 'asked-each-minute') });
+  ok(kept.waits === `${OWED} 1 null` && kept.reads === 0 && kept.W.told() === STARTED && moved.waits === kept.waits && moved.W.told() === NOTHING, '④ while the Task Groups\' list cannot be read the wake stays owed and takes no place in the line; read again, it starts the conversation if nothing changed and starts nothing if it did', { kept: [kept.waits, kept.reads, kept.W.told()], moved: [moved.waits, moved.W.told()] });
+  ok(line.waits === kept.waits && line.reads >= 3, '④ RED, the park not asking it: nothing starts either, and the wake goes to the line each minute', { waits: line.waits, reads: line.reads });
+  const OWN = '!(e.resumedAs && activeSessions && activeSessions.has(String(e.resumedAs.sessionId))) && ', spent = (d) => [null, 's-writer', 's-gone'].map((sessionId) => d.deliver.heldWhyOf({ held: { why: 'ended' }, ...(sessionId ? { resumedAs: { sessionId } } : {}) }));
+  const h = await world(), hr = await world({ deliver: M.load(DL_REL, anchored(DSRC, OWN, '', 'resumed-waits-too'), 'resumed-waits-too') }), hg = await world({ deliver: M.load(DL_REL, anchored(DSRC, OWN, '!e.resumedAs && ', 'gone-goes-too'), 'gone-goes-too') }); h.unread = hr.unread = hg.unread = true;
+  ok([h, hr, hg].map(spent).map((l) => l.map((x) => Number(/Task Group list/.test(String(x)))).join('')).join() === '101,111,100', '④ a wake that has resumed its conversation already does not wait for that list while that session runs, for the hand-over is that session\'s; gone since, it waits as any other (RED, both: it waits all the same; it goes to the line, to be told there that nobody knows)', { green: spent(h), red: [spent(hr), spent(hg)] }); h.unread = hr.unread = hg.unread = false;
+  /** …and at this hub's own start, before that list is read */
+  const early = async (o) => { let go = null; const W = await world({ ...o, begun: () => new Promise((r) => { go = r; }) }); await W.first(); await W.at(10); const waits = W.told(); go(); await sleep(0); await W.at(3 * MIN); return { W, waits }; };
+  const NOT_READ = "    if (!called || !called.id) return {", e = await early(), er = await early({ wake: red('unread-is-no-change', [NOT_READ, `    if (!called || !called.id) return null;\n${NOT_READ}`]) });
+  ok(e.waits === OWED && e.W.told() === STARTED, '④ before this start has read the list: owed as well, and started once it is read', { waits: e.waits, told: e.W.told() });
+  ok(er.waits === STARTED, '④ RED, not read taken for not changed: it is started before anybody could know', er.waits);
+  /** a change an update learned from the records: that it happened is known, not when: before the run that ended began, or after */
+  const learned = async (o) => { const W = await world(o); TM.laterMove(W.laterMap(), `claude:${W.B}`, `claude:${W.NEW}`, T0 - 120 * MIN, T0 - 1); await W.first(); await W.at(10); const first = W.told(), row = W.row(); await W.at(5 * MIN); await W.openedAgain(); await W.again(); await W.at(6 * MIN); return { W, first, row }; };
+  const NOT_SHOWN = NOTHING.replace('id_changed', 'id_not_shown'), ASK = 'called.maybe ? !called.maybe.some((x) => x !== id) : called.id === id', l = await learned(), lr = await learned({ wake: red('maybe-is-itself', [ASK, 'called.maybe ? true : called.id === id']) });
+  ok(l.first === NOT_SHOWN && l.row === '0 id_not_shown', '④ a change the list knows of without its time: neither is started, and the row says that it is not shown', { first: l.first, row: l.row });
+  ok(l.W.told() === STARTED.replace('old delivered', 'old refused id_not_shown, old delivered'), '④ …and what the row advises helps: resumed by a person, it is itself from then on, and is started for what is sent to it', l.W.told());
+  ok(lr.first === STARTED, '④ RED, «maybe» read as «still itself»: the old one is started', lr.first);
+  /** so many changes since that the list keeps the oldest no more: it says «maybe» of every id, and names no other */
+  const dropped = async (o) => { const W = await world(o), m = W.laterMap(); for (let i = 0; i <= TM.LATER_MAX; i++) TM.laterMove(m, `claude:x${i}`, `claude:y${i}`, T0 - 50 * MIN + i); const n = TM.laterBound(m); await W.first(); await W.at(10); return { W, n }; };
+  const d = await dropped(), dr = await dropped({ wake: red('maybe-is-another', [ASK, 'called.maybe ? false : called.id === id']) });
+  ok(d.n === 1 && d.W.told() === STARTED, '④ a list too long to keep every change, with nothing that says THIS conversation changed: it is started, as ever', { dropped: d.n, told: d.W.told() });
+  ok(dr.W.told().startsWith('starts: none'), '④ RED, every «maybe» held for a change: no ended conversation is started any more once the list is full', dr.W.told());
+}
+
+console.log('⑤ between the ask and the create');
+{
+  // the reopen looks the conversation up before it asks the create: seconds, in which a person may resume it. Ended by the vendor's error, so its one start is marked first
+  const scene = async (o) => { const W = await world({ ended: 'error', ...o }); W.looking = () => { W.crossed = true; W.resumed(); }; W.result(); await W.at(10); return { W, marked: await W.marked() }; };
+  const g = await scene(), AFTER = '    if (went) { await unmark(r); sh.releaseWake(cid, claim); return went; }';
+  ok(g.W.crossed === true && g.W.told() === NOTHING, '⑤ the id changes while the start\'s own reopen looks the conversation up: no create is asked, and nothing starts', g.W.told());
+  ok(g.W.waits() === '1 waiting, 0 claimed' && g.marked === false, '⑤ what waited is given back, and the mark of its one start is taken back: nothing was started', { waits: g.W.waits(), marked: g.marked });
+  const once = await scene({ wake: red('asked-once', [LAST, '']) }), claimed = await scene({ wake: red('claim-kept', [AFTER, AFTER.replace(' sh.releaseWake(cid, claim);', '')]) }), marked = await scene({ wake: red('mark-kept', [AFTER, AFTER.replace(' await unmark(r);', '')]) });
+  ok(once.W.crossed === true && once.W.told() === STARTED, '⑤ RED, asked at its turn alone: the old one starts', once.W.told());
+  ok(claimed.W.waits() === '1 waiting, 1 claimed', '⑤ RED, the claim kept: what waited is held for a hand-over that never comes', claimed.W.waits());
+  ok(marked.marked === true, '⑤ RED, the mark kept: its one start is spent on nothing', marked.marked);
+  // a person answers an item of the earlier conversation in those very seconds: that joins the start on its way, whose refusal is the delivery's alone
+  const reply = async (o, press = 'reply') => { const W = await world(o); let said = null; W.looking = () => { said = W[press](); W.resumed(); }; await W.first(); await W.at(10); const r = await said; return { W, r }; };
+  const JOIN = 'r && (r.ofAsker || r.code ===', p = await reply(), pr = await reply({ road: M.load('src/server/inbox-reopen.js', anchored(text('src/server/inbox-reopen.js'), JOIN, 'r && (r.code ===', 'joined-refusal'), 'joined-refusal') });
+  ok(p.r && p.r.ok === true && p.W.told() === 'starts: old · frames: none · old refused id_changed · owed 0', '⑤ …and a person who opens the earlier one just then opens it: the delivery starts nothing, the press does', { said: p.r, told: p.W.told() });
+  ok(pr.r && pr.r.ok === false && pr.r.code === 'id_changed' && pr.W.starts.length === 0, '⑤ RED, the refusal shared: a person\'s own press is refused for the delivery', { said: pr.r, told: pr.W.told() });
+  const KJOIN = 'r && r.ofAsker ? reopen(item, { by, accountId, judged, byKey, still }) : r && r.ok', k = await reply({}, 'byKey'), kr = await reply({ road: M.load('src/server/inbox-reopen.js', anchored(text('src/server/inbox-reopen.js'), KJOIN, 'r && r.ok', 'joined-key-refusal'), 'joined-key-refusal') }, 'byKey');
+  ok(k.r && k.r.ok === true && k.W.starts.join() === 'old' && kr.r && kr.r.ok === false && kr.r.code === 'id_changed', '⑤ …and so does an automation key\'s resume that joined it (RED beside it: refused for the delivery)', { said: k.r, starts: k.W.starts, red: kr.r });
+}
+
+console.log('⑥ a copy the list never heard of');
+{
+  /** a person opens the ended conversation again and, before its first message, makes a fork of it: until ITS first message the fork shows the id of what it was made from. In between the window's own
+   *  first message gives it another id: with a session that shows the old one, the one verdict calls it a copy beside a living original, and no store hears of it. Then the fork has its own id */
+  const unheard = async (o) => { const W = await world(o); await W.at(MIN); const sid = W.opens(W.B), fork = W.opens(W.B); Object.assign(W.sessions.get(fork), { _forkRequested: true, _forkSourceId: W.B, forkedFrom: [W.B] });
+    const v = W.turnsInto(sid, W.NEW).verdict; W.turnsInto(fork, cidOf(), { copy: false }); await W.at(2 * MIN); await W.first(); await W.at(3 * MIN); return { W, v, sid }; };
+  const HERE = "    if (typeof seams.goesOnHere === 'function' && seams.goesOnHere(key, ended)) return another;\n", g = await unheard(), r = await unheard({ wake: red('the-list-alone', [HERE, '']) });
+  ok(g.v.why === 'original lives' && g.W.told() === NOTHING && g.W.row() === '0 id_changed', '⑥ the list has no word of it, but the window that goes on says what it was copied from: the earlier one is not started beside it', { v: g.v, told: g.W.told(), row: g.W.row() });
+  ok(r.v.why === 'original lives' && r.W.told() === STARTED && r.W.sessions.has(r.sid), '⑥ RED, the list asked alone: the earlier one starts beside the window that goes on', { v: r.v, told: r.W.told() });
+  // …and what is the old id's own is started also while that window runs: opened again since, or the one the copy was made beside
+  const again = async (o) => { const { W } = await unheard(o); await W.at(5 * MIN); await W.openedAgain(); await W.at(6 * MIN); await W.again(); await W.at(7 * MIN); return W.told(); };
+  const a = await again(), ar = await again({ wake: red('whenever-it-was-opened', ['Number(s.createdAt) >= (Number(endedAt) || 0)', 'true']) }), SINCE = STARTED.replace('old delivered', 'old refused id_changed, old delivered');
+  ok(a === SINCE && ar === AGAIN, '⑥ the old id opened again since, and ended after that window was opened: it is started (RED, whenever the window was opened: never again)', { told: a, red: ar });
+  const beside = async (o) => { const W = await world(o); await W.at(MIN); const first = W.opens(W.B); await W.at(2 * MIN); const v = W.turnsInto(W.opens(W.B), W.NEW).verdict; await W.at(3 * MIN); await W.stops(first); await W.first(); await W.at(4 * MIN); return { v, told: W.told() }; };
+  const b = await beside(), br = await beside({ wake: red('by-the-beginning', ['seams.goesOnHere(key, ended)', 'seams.goesOnHere(key, began)']) });
+  ok(b.v.why === 'original lives' && b.told === STARTED && br.told === NOTHING, '⑥ a copy opened while the original ran on (the create\'s own guard refuses that order; the start does not lean on it): the original, ended later, is started (RED, by when its run began: taken for the one the copy carries on)', { v: b.v, told: b.told, red: br.told });
+  // …which of the sessions here is such a one, asked by itself: of the same program, under another id by now, and the earlier id stands among those it was copied from, with its program's name or without
+  const S = (o) => ({ backend: 'claude', backendSessionId: 'now', copiedFrom: ['old'], createdAt: 5, ...o }), LIST = [S({}), S({ copiedFrom: ['older', 'claude:old'] }), S({ backend: 'codex' }), S({ backendSessionId: 'old' }), S({ copiedFrom: ['other'] }), S({ copiedFrom: null }), S({ createdAt: 3 })];
+  const which = (D) => LIST.map((s) => Number(D.goesOnHereOver({ activeSessions: new Map([['s', s]]), addressableId: (x) => x.backendSessionId })('claude:old', 4))).join(''), w = which(DWO), wr = [['any-program', "(s.backend || 'claude') !== k.slice(0, i) || ", ''], ['its-own-id', ' && bare(own) !== id', ''], ['as-written', "typeof x === 'string' && bare(x) === id", 'x === id']].map(([tag, a, b2]) => which(red(tag, [a, b2])));
+  ok(w === '1100000' && wr.join() === '1110000,1101000,1000000', '⑥ only a session of the same program that runs under another id by now, was copied from that one and was opened after it had ended (RED, each left unasked: another program\'s; one that shows that id itself; not one that keeps it with its program\'s name)', { w, red: wr });
+}
+
+console.log('⑦ the words, and the wiring');
+{
+  const G = await import(pathToFileURL(at('src/lib/wake-grant-rows.js')).href), said = ['id_changed', 'id_not_shown'].map((code) => G.refusalWords(code)), other = G.refusalWords('a code nobody wrote'), zh = text('src/lib/i18n-zh.js'), ja = text('src/lib/i18n-ja.js');
+  ok(new Set([...said, other]).size === 3 && [...said, 'not resumed for what was sent to it: {why}'].every((s) => zh.includes(`  ${JSON.stringify(s)}: `) && ja.includes(`  ${JSON.stringify(s)}: `)), '⑦ the two reasons have words of their own, in the three languages', { said, other });
+  ok(G.waitingWords({ n: 0, code: 'id_changed' }, null) === `not resumed for what was sent to it: ${said[0]}` && G.waitingWords({ n: 1, code: 'id_not_shown' }, null) === `1 notice is waiting — not resumed: ${said[1]}` && G.waitingWords({ n: 0, code: null }, null) === '', '⑦ the ended row draws them with a count and without one; with neither it draws nothing', [G.waitingWords({ n: 0, code: 'id_changed' }, null), G.waitingWords({ n: 1, code: 'id_not_shown' }, null)]);
+  const WSRC = text('src/server/mounts-plugins-wiring.js'), S = text('server.js'), has = (src, line) => src.split(line).length === 2;
+  const B = text('src/server/boot-restore.js'), wired = [B.split('      copiedFrom: Array.isArray(meta.copiedFrom) ? meta.copiedFrom.slice() : null,').length === 3, has(WSRC, "const openedNamesNow = require('./groups-hold.js').namesOver({ getTasks, begun: whenRoadsKnown });"), has(WSRC, 'const deliveryWakeSeams = { namesNow: (list) => openedNamesNow.owners(list),'), has(WSRC, "  goesOnHere: require('./delivery-wake.js').goesOnHereOver({ activeSessions }),"), has(WSRC, "reopen: (item, o) => (typeof resumeRoad.reopen === 'function' ? reopenRoads(item, o) :"), has(WSRC, ' : resumeRoad.reopen(item, o));'), has(S, 'if (resumeRoad) Object.assign(resumeRoad, { reopen: (item, o) => inboxReopen.reopen(item, o), kept: keptRecordOf });')];
+  ok(wired.every(Boolean), '⑦ (by the text) the hub hands the start its one reader of the changed ids, which answers once this start has read them, the reopen is handed the start\'s last ask, and both roads of a restart (this machine\'s, one reached by ssh) keep what a session was copied from', wired);
+}
+report();
