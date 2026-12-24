@@ -19511,6 +19511,7 @@ export default {
   "Nothing new was started: this conversation still ran in a chat on {machine}, and this window is back in that run. To end it, terminate this session, then start the conversation again.": "没有启动新的程序：这个对话还在 {machine} 上的一个聊天里运行，这个窗口已回到那次运行。要结束它，请先终止这个会话，再重新启动对话。",
   // row B-a545 (lane bl-accounts): what a fork starts in — no more leave than the conversation it comes from
   "{name}: the account this fork starts on does not serve {picked}, the model picked for the conversation it comes from. It started on that account’s default model; the pick stays with that conversation.": "「{name}」：这个分叉启动所用的账号不提供 {picked}（为它所来自的对话选定的模型），所以已用该账号的默认模型启动；那个选择仍留在原来的对话里。",
+  "{name}: {picked}, the model picked for the conversation this fork comes from, is no name Claude Code is known to take, and it may be a provider’s own. The fork started on its account’s default model; the pick stays with that conversation.": "「{name}」：{picked}（为这个分叉所来自的对话选定的模型）不是 Claude Code 已知的模型名，可能是某个供应商自己的。分叉已用所用账号的默认模型启动；那个选择仍留在原来的对话里。",
   "VibeSpace could not work out what this fork may start with, so nothing was started. Try again in a moment.": "VibeSpace 没能判断这个分叉可以用什么权限启动，所以什么都没有启动。请稍后再试。",
   "This cannot be saved with a terminal on another machine, so its next Resume takes your defaults.": "另一台机器上的终端无法保存这一点，所以它下次继续时会用你的默认设置。",
   "The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.": "现在读不到你要分叉的这个对话保存的设置，所以什么都没有启动。请稍后再试。",

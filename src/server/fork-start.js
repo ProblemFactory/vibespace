@@ -8,10 +8,13 @@
  * record or files are still being read is listed without its conversation's id (src/server/boot-restore.js `_metaUnread`): while one stands, a source with nothing saved and no run of its own here may be that one.
  * THE INSTANCE'S OWN «Default extra args» ARE THE PERSON'S WORD FOR EVERY START, a branch's too (r16920): none is ever taken out here. Where one lays a mode, every conversation runs in that one whatever is saved
  * with it, a source and its branch alike; what is ordered here is the mode a start NAMES, and what is told is the one it runs in.
+ * WHOSE IS THE SOURCE'S MODEL (round 724): a pick made on a third-party provider's account may be a row of its own, which no login serves; one made on a login is a login's, however it is spelled (a new family's
+ * alias, an id of the person's own gateway). Who pays the source is read here with the rest, and the create asks how a pick is spelled only where that is not a login.
  */
 const KEEPS = require('../fork-keeps.js');
 const { capsOf } = require('../backend-caps.js');
 const { splitExtraArgs } = require('../spawn/line.js');
+const { isThirdPartyAccount, servedByThirdParty } = require('../provider-ids.js');
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const UNREAD = i18nKey('The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.');
 const NOT_JUDGED = i18nKey('VibeSpace could not work out what this fork may start with, so nothing was started. Try again in a moment.');
@@ -35,6 +38,14 @@ function runningOf(activeSessions, backend, id) {
   }
   return out;
 }
+/** WHO PAYS THE SOURCE → 'provider': the account saved with it, or the one its run goes on, is a third party's · 'login': one of them is known and none is · '': nobody knows (nothing saved and no run of it here, or a pool
+ *  is saved, which may have gone on with its fallback provider) */
+function paysOf(saved, live, accounts) {
+  const at = word(saved.account); if (isThirdPartyAccount(at) || servedByThirdParty(live)) return 'provider';
+  if (live) return 'login';
+  let pool = false; try { pool = ((accounts && typeof accounts.get === 'function' && accounts.get(at)) || {}).type === 'pooled'; } catch { pool = true; }
+  return at && !pool ? 'login' : '';
+}
 /** WHICH MODE A START RUNS IN THAT NAMES NONE → its word, or null: not known. Claude's own setting is read as the automation keys read it, for a folder of this machine whose storage answers (src/mount-door.js: asked of
  *  memory, before any read); settings of another machine, or handed over in the start's own arguments, are read by nobody here. Else the word the settings table names for its empty row (Codex: `default`) */
 async function ownModeOf({ harness, backend, hostId, cwd, settings }) {
@@ -46,12 +57,12 @@ async function ownModeOf({ harness, backend, hostId, cwd, settings }) {
 
 /**
  * @param {object} ask  the create in its sender's words: {backend, resumeId, hostId, cwd, mode, permissionMode, extraArgs, tools}
- * @param {{activeSessions: Map, adapter?: object, harness?: object}} on
- * @returns {Promise<{ok: true, mode: string, runs: string, from: 'today'|'same'|'kept'|'asks'|'args', keep: boolean, keeps: object|null, tools: object|null} | {ok: false, code: string, message: string, i18n: object}>}
- *   `mode` = the one the start names now ('' = none) · `runs` = the one it runs in, as far as anything names one, and `from` why (`args`: an argument of the start lays it) · `keep` = the named one is saved with the branch · `keeps`, `tools` = branchTools' answer (`keeps` is saved with the branch).
+ * @param {{activeSessions: Map, adapter?: object, harness?: object, accounts?: object}} on
+ * @returns {Promise<{ok: true, mode: string, runs: string, from: 'today'|'same'|'kept'|'asks'|'args', keep: boolean, keeps: object|null, tools: object|null, pays: 'provider'|'login'|''} | {ok: false, code: string, message: string, i18n: object}>}
+ *   `mode` = the one the start names now ('' = none) · `runs` = the one it runs in, as far as anything names one, and `from` why (`args`: an argument of the start lays it) · `keep` = the named one is saved with the branch · `keeps`, `tools` = branchTools' answer (`keeps` is saved with the branch) · `pays` = who pays the source (paysOf).
  *   A program whose terminal is started in no mode (`terminalTakesMode` false: OpenCode's) is told none: the fork of a source that keeps any mode but the program's widest is refused there by name, whatever the default is
  */
-async function branchOf(ask, { activeSessions, adapter = null, harness = null } = {}) {
+async function branchOf(ask, { activeSessions, adapter = null, harness = null, accounts = null } = {}) {
   const backend = ask.backend || 'claude', id = String(ask.resumeId || '');
   let saved = null; try { saved = require('./conversation-ops.js').savedWith(`${backend}:${id}`) || {}; } catch (e) { return { ok: false, code: (e && e.code) || 'store_unread', message: UNREAD, i18n: { key: UNREAD } }; }
   const { live, unread } = runningOf(activeSessions, backend, id), SP = (harness && harness.spawn) || {}, today = word(ask.permissionMode);
@@ -65,8 +76,8 @@ async function branchOf(ask, { activeSessions, adapter = null, harness = null } 
   const m = KEEPS.branchMode({ kept, today, own: kept === '' || today ? null : copied ? kept : await own(), order: SP.permissionOrder, asks: SP.strictestPermission });
   if (copied && !today && kept && !KEEPS.isWidest(kept, SP.permissionOrder)) m.from = 'kept';   // (…taken from the source then, and saved with the copy: one that ends before its first message would come back in that other mode)
   const taken = m.from === 'kept' || m.from === 'asks', mode = m.mode;
-  if (deaf(ask) && kept !== '' && !KEEPS.isWidest(kept, SP.permissionOrder)) return kept === null ? { ok: false, code: 'store_unread', message: UNREAD, i18n: { key: UNREAD } } : { ok: false, code: 'fork_mode_not_taken', message: NO_MODE_THERE, i18n: { key: NO_MODE_THERE } };
-  return { ok: true, mode, runs: deaf(ask) ? '' : laid.mode || mode, from: laid.mode ? 'args' : m.from, keep: !!m.mode && (m.from === 'same' ? !!picked : taken),
+  if (deaf(ask) && kept !== '' && !KEEPS.isWidest(kept, SP.permissionOrder)) return kept === null ? { ok: false, code: 'run_unread', message: NOT_JUDGED, i18n: { key: NOT_JUDGED } } : { ok: false, code: 'fork_mode_not_taken', message: NO_MODE_THERE, i18n: { key: NO_MODE_THERE } };
+  return { ok: true, pays: paysOf(saved, live, accounts), mode, runs: deaf(ask) ? '' : laid.mode || mode, from: laid.mode ? 'args' : m.from, keep: !!m.mode && (m.from === 'same' ? !!picked : taken),
     ...KEEPS.branchTools({ backend, kept: saved.tools || (live && live._toolPick) || null, asked: ask.tools, mode: m.mode }) };
 }
 
@@ -82,4 +93,4 @@ async function answer(ws, data, { activeSessions, adapterRegistry, hosts } = {})
   } catch (e) { say({ ok: false, code: (e && e.code) || 'error', message: NOT_JUDGED, i18n: { key: NOT_JUDGED } }); }
 }
 
-module.exports = { branchOf, answer, UNREAD, NO_MODE_THERE, NOT_JUDGED };
+module.exports = { branchOf, paysOf, answer, UNREAD, NO_MODE_THERE, NOT_JUDGED };

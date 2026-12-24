@@ -836,7 +836,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // checks of its machine and its folder (what the program's own setting is read from), and before the store mints a copy: a refusal leaves nothing behind
           data._branch = null; data._pickLeft = null;   // (this side's own words, never a frame's)
           if (data.fork && data.resumeId) {
-            const b = await require('./server/fork-start.js').branchOf({ ...data, cwd }, { activeSessions, adapter, harness });
+            const b = await require('./server/fork-start.js').branchOf({ ...data, cwd }, { activeSessions, adapter, harness, accounts });
             if (!b.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: b.code, resumeId: data.resumeId, message: b.message, i18n: b.i18n })); break; }
             Object.assign(data, { _branch: b, permissionMode: b.mode || undefined, tools: b.tools || undefined, ...(b.keep ? { spawnOriginHint: { ...(data.spawnOriginHint || {}), permission: 'chosen' } } : {}) });
             console.log(`[session] a fork of ${backend} ${String(data.resumeId).slice(0, 8)}: permission=${b.runs || '∅'}(${b.from})${b.keeps ? ' and what of its tools narrows' : ''}`);
@@ -931,9 +931,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             picks.effort.origin = applyOriginHint(picks.effort.origin, hint.effort);
             if (carry && carry.effortOrigin) picks.effort.origin = carry.effortOrigin;   // r15027: the run's effort (laid ⇒ its origin is said, r15131) keeps the origin it had there — the page's hint speaks of what IT resolved, which had none
             if (carry && picks.effort.origin === 'instance' && !carry.effortOrigin) picks.effort = { value: '', origin: 'harness' };   // …and a restart never takes the instance's effort
-            // row B-a545 (round 718): A FORK STARTS ON THE INSTANCE'S ACCOUNT, not on its source's. On a login a provider's own row is commanded by nobody (the adapter's `loginTakesModel`; a provider answers for its own
-            // rows below): the fork starts on that login's default, nothing of the pick is saved with it, and that is said once it runs
-            if (data.fork && !data.modelLock && picks.model.origin === 'chosen' && typeof adapter.loginTakesModel === 'function' && !(accounts && typeof accounts.providerModelFor === 'function' && accounts.providerModelFor(data.accountId, backend, '')) && !adapter.loginTakesModel(picks.model.value)) { data._pickLeft = picks.model.value; picks.model = { value: '', origin: 'harness' }; }
+            // row B-a545 (rounds 718 / 724): A FORK STARTS ON THE INSTANCE'S ACCOUNT, not on its source's. A pick made on a login goes along, however it is spelled. One made on a provider's account, or on one nobody knows, goes to a
+            // login only as a word of Claude Code's own (the adapter's `loginTakesModel`; a provider answers for its own rows below): else the fork starts on that login's default, nothing of the pick is saved with it, and that is said once it runs
+            if (data._branch && data._branch.pays !== 'login' && !data.modelLock && picks.model.origin === 'chosen' && typeof adapter.loginTakesModel === 'function' && !(accounts && typeof accounts.providerModelFor === 'function' && accounts.providerModelFor(data.accountId, backend, '')) && !adapter.loginTakesModel(picks.model.value)) { data._pickLeft = picks.model.value; picks.model = { value: '', origin: 'harness' }; }
             // Every downstream reader (the spawn, the pool chooser's declared
             // model, _spawnModel, the lock's implicit target, session._effort)
             // must see the value this session ACTUALLY starts with — one
@@ -2306,8 +2306,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           }
           // …and the fork that left its source's pick behind (row B-a545, round 718)
           if (data._pickLeft) {
-            const params = { name: String(session.name || '').slice(0, 80) || 'This conversation', picked: String(data._pickLeft).slice(0, 80) };
-            try { serverNotice?.(`fork-pick-left-${id}`, STATED.LEFT_BY_FORK.replace(/\{(name|picked)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: STATED.LEFT_BY_FORK, params }, journal: `model ${params.picked}` }); } catch { }
+            const params = { name: String(session.name || '').slice(0, 80) || 'This conversation', picked: String(data._pickLeft).slice(0, 80) }, left = data._branch.pays === 'provider' ? STATED.LEFT_BY_FORK : STATED.LEFT_UNKNOWN;
+            try { serverNotice?.(`fork-pick-left-${id}`, left.replace(/\{(name|picked)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: left, params }, journal: `model ${params.picked}` }); } catch { }
           }
           // THE MODEL / EFFORT VERDICT's word (主开发 r5749 (5)): the pair this start did NOT send, said once a conversation, by name
           if (data._effortSaid && !data.keeperSid) {

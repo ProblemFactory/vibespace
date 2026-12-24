@@ -68,5 +68,8 @@ function projectCacheForFamily(cache, fam) {
 // (主开发 r15186) A MODEL A LOGIN CAN BE COMMANDED WITH: Claude Code's own word for one (an alias, a claude-… id) of a family this module
 // can name. A provider's own row («vendor/claude-…», «…@date», its own names) is that provider's alone: a move back from it never commands it.
 function loginModel(model) { const m = String(model || '').trim(); return /^(claude-[a-z0-9][a-z0-9.-]*|[a-z]+)(\[1m\])?$/i.test(m) && !!familyOfModel(m); }
+// (row B-a545, rounds 718 / 724) …AND WITH WHICH ONE A FORK MAY START ON A LOGIN, where its source may have run on a provider: the same words; `default` and `best`, which name no family; the word of a family the installed
+// Claude Code names (its alias is in no id map); and a plain claude-… id of a family nobody here can name yet (a newer Claude Code on a paired machine): the program says itself whether it has it.
+function loginWord(model) { const m = String(model || '').trim(); return loginModel(m) || /^(default|best|claude-[a-z0-9][a-z0-9.-]*(\[1m\])?)$/i.test(m) || CATALOG_FAMILIES.has(idCore(m)); }
 
-module.exports = { familyOfModel, loginModel, familyOfScopedBucket, projectCacheForFamily, setCatalogFamilies, SEED_FAMILIES: Object.freeze([...SEED_FAMILIES]) };
+module.exports = { familyOfModel, loginModel, loginWord, familyOfScopedBucket, projectCacheForFamily, setCatalogFamilies, SEED_FAMILIES: Object.freeze([...SEED_FAMILIES]) };

@@ -401,10 +401,10 @@
    "file": "src/model-family.js",
    "keyedOn": "model",
    "needsReleaseOnOrdinaryUpdate": false,
-   "road": "the catalog-family lookup reads an id's core (no claude-, no [1m]) — spelling only, the same model; loginModel (主开发 r15186) lets the [1m] mark stand at the end of a name Claude Code itself takes",
+   "road": "the catalog-family lookup reads an id's core (no claude-, no [1m]) — spelling only, the same model; loginModel (主开发 r15186) and loginWord (row B-a545) let the [1m] mark stand at the end of a name Claude Code itself takes; a plain claude- id of any family passes loginWord",
    "suite": "test-claude-update-needs-nothing",
    "match": "one-m-suffix",
-   "sites": 2
+   "sites": 3
   },
   {
    "id": "learn-tier-option",
