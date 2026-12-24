@@ -489,7 +489,7 @@ console.log('⑩ the API log is never blank: the hub\'s shape under a full roste
 }
 
 // ⑪ THE LONGEST CARD ON A PHONE (row B-60d4)
-console.log('⑪ a storage\'s long command on a phone: its For-you item says what it does not show, its card in the chat holds the whole and stays on the screen');
+console.log('⑪ a storage\'s long command on a phone: its For-you item says what it does not show, its card in the chat holds the whole and stays on the screen, on a desktop too');
 {
   const cred = `mount:${STORE.id}`, N = 100, last = `draft-${N}.txt`;
   const given = await api('PUT', `/api/channels/api/${encodeURIComponent(cred)}/grants`, { grants: [{ principal: { kind: 'agent', id: sid, name: 'api-agent' }, tier: 'write-ask' }] });
@@ -506,7 +506,7 @@ console.log('⑪ a storage\'s long command on a phone: its For-you item says wha
   ok(gateOf(item) && item.cut.includes(String(whole.length)) && item.cut.includes('1999') && gateOf(item.above) && !item.off.length && item.title.includes(String(whole.length)), `390 px: the item says above its Approve that the command is ${whole.length} characters long and how much of it stands there; nothing of it is off-screen`, item);
   ok(verdictOf(await p.shot('foryou-longest-phone-zh.png')), 'foryou-longest-phone-zh.png');
   await openChat(p);
-  const read = () => p.evaljs(`(async () => { const c = document.querySelector('.chat-api-cards .chan-api-card[data-key=${JSON.stringify(pid)}]'); if (!c || !c.offsetWidth) return null; const d = c.querySelector('.chan-api-tech'); d.open = true; c.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 400));
+  const read = (on = p) => on.evaljs(`(async () => { const c = document.querySelector('.chat-api-cards .chan-api-card[data-key=${JSON.stringify(pid)}]'); if (!c || !c.offsetWidth) return null; const d = c.querySelector('.chan-api-tech'); d.open = true; c.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 400));
     const R = (e) => e.getBoundingClientRect(), u = [...c.querySelectorAll('.chan-api-url')], a = c.querySelector('.chan-api-approve'), l = u[0], tn = l && l.firstChild; if (!tn || !a) return null;
     const g = document.createRange(); g.setStart(tn, tn.length - ${last.length}); g.setEnd(tn, tn.length); l.scrollTop = l.scrollHeight; const e = g.getBoundingClientRect(), b = R(l), lastSeen = e.top >= b.top - 1 && e.bottom <= b.bottom + 1; l.scrollTop = 0;
     return { lines: u.map((x) => x.textContent), apart: u.every((x, i) => !i || R(x).top >= R(u[i - 1]).bottom - 0.5), scrolls: l.clientHeight > 0 && l.scrollHeight > l.clientHeight + 1, lastSeen, card: Math.round(R(c).height), line: Math.round(R(l).height), screen: innerHeight, off: (${OFF})(c) }; })()`);
@@ -519,6 +519,14 @@ console.log('⑪ a storage\'s long command on a phone: its For-you item says wha
   const inline = await until(read, 10000);
   ok(gateOf(inline) && !inline.apart && !inline.scrolls && !right(inline), 'RED CONTROL: the same read of the same card with its lines drawn inline: they run into one and nothing scrolls', inline && { ...inline, lines: inline.lines.length });
   p.close();
+  // the same card on a desktop, in the chat where the command was asked
+  const d = await newPage({ lang: 'zh' });
+  await d.evaljs('app.ready.then(() => new Promise((r) => setTimeout(r, 800)))');
+  await openChat(d);
+  const desk = await until(() => read(d), 30000);
+  ok(gateOf(desk) && desk.lines.length === 3 && desk.lines[0] === whole && right(desk) && !desk.off.length, `1400 px: the waiting command's card stands in the chat, its command whole, the card (${desk && desk.card} px) no taller than the screen (${desk && desk.screen} px), nothing of it off-screen`, desk && { ...desk, lines: desk.lines.map((x) => x.slice(-60)) });
+  ok(verdictOf(await d.shot('api-card-longest-desktop-zh.png')), 'api-card-longest-desktop-zh.png');
+  d.close();
   await api('POST', `/api/channels/api/proposals/${pid}/reject`, {});
 }
 
