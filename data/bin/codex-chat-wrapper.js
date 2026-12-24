@@ -246,7 +246,7 @@ function withToolsPick(perm, raw) {
 
 // the two scales a policy is judged by, the strictest first: the table's own (without the table there is its strictest row alone)
 const PICK_APPROVALS = CP ? CP.CODEX_APPROVALS : ['never'];
-const SANDBOX_REACH = CP ? Object.values(CP.CODEX_POLICY_TYPES) : ['readOnly'];
+const SANDBOX_REACH = CP ? Object.values(CP.CODEX_POLICY_TYPES) : ['readOnly'], sandboxWord = (type) => (CP ? Object.keys(CP.CODEX_POLICY_TYPES)[SANDBOX_REACH.indexOf(type)] : 'read-only');   // (…and that sandbox by the name a mode's row has)
 /** THE POLICY OF A RUN THIS WINDOW WENT BACK INTO (`asItRuns`, B-a69b): nobody here has read it. It names neither half, and JSON leaves such a field out: a
  *  request that carries it puts nothing on that run */
 const NOT_READ = Object.freeze({ approvalPolicy: undefined, sandbox: undefined, sandboxPolicy: undefined });
@@ -641,14 +641,18 @@ const THREAD_ASKS = new Set(['thread/start', 'thread/resume', 'thread/fork']);
 // re-points the hub (updateMetaFromThread's session_meta + wrapper_meta) goes out HERE, before any follower of the chunk is filed — a
 // program build that sends no announcement after a fork's reply would otherwise have the fork's lines (a usage count among them) filed
 // under the parent's key. The ask's continuation writes it again with the same values
+const effortTaken = new WeakSet();   // replies whose effort was taken at their own line: what stands behind them in the same piece is newer than they are
 function takeThreadAtReply(result) {
   const tid = asString(result?.thread?.id);
   if (!tid) return;
   const changed = tid !== meta.threadId;
   meta.threadId = tid;
   if (changed) updateMetaFromThread(result);
+  if (asString(result.reasoningEffort)) { meta.threadEffort = threadEffort = result.reasoningEffort; levelDoubt = false; }
+  effortTaken.add(result);
 }
-function request(method, params, timeoutMs = 30000) {
+/** `over`, where there is one, hears the answer AT ITS OWN LINE (the error, or none and what was answered): what the promise begins runs a step later, behind every line that came in the same piece */
+function request(method, params, timeoutMs = 30000, over = null) {
   if (method === 'thread/settings/update') tells++;   // B-b79a (mayQueue)
   const id = nextId++, ask = { id, method, params };
   if (method !== 'turn/interrupt' || linkTakes) send(ask);   // B-a134: a Stop's ask waits for no link: once it is read the turn it names is asked anew, where it still runs (linkReadOn, stopAgain)
@@ -659,16 +663,20 @@ function request(method, params, timeoutMs = 30000) {
         const line = JSON.stringify(ask), at = outQueue.indexOf(line); if (at >= 0) outQueue.splice(at, 1);
         for (const g of unheard) if (g.line === line) g.back = true;
       }
-      reject(new Error(`${method} timed out after ${timeoutMs}ms`));
+      const late = new Error(`${method} timed out after ${timeoutMs}ms`);
+      if (over) over(late);
+      reject(late);
     }, timeoutMs);
     pendingRequests.set(id, {
       method,
       resolve: (value) => {
         clearTimeout(timeout);
+        if (over) over(null, value);
         resolve(value);
       },
       reject: (err) => {
         clearTimeout(timeout);
+        if (over) over(err);
         reject(err);
       },
     });
@@ -725,7 +733,7 @@ function updateMetaFromThread(resp) {
   // THE APP-SERVER'S OWN WORD for this thread's effort (Thread.reasoningEffort /
   // ThreadResumeResponse.reasoningEffort, 0.153.4). It is the effort every turn
   // the APP-SERVER starts will run at — not necessarily the one we would send.
-  if (typeof resp?.reasoningEffort === 'string' && resp.reasoningEffort) {
+  if (typeof resp?.reasoningEffort === 'string' && resp.reasoningEffort && !effortTaken.has(resp)) {
     threadEffort = resp.reasoningEffort;
     meta.threadEffort = threadEffort;
   }
@@ -1400,12 +1408,25 @@ function handleNotification(method, params) {
     // the two never share a fingerprint and a rebuilt history would otherwise
     // hold an unattributable twin. mergeCodexRecords folds ours into codex's.
     const s = params?.threadSettings || params?.thread_settings || {};
-    if (typeof s.effort === 'string' && s.effort) { threadEffort = s.effort; meta.threadEffort = threadEffort; }
-    else if (s.effort === null) { threadEffort = ''; meta.threadEffort = ''; }
+    const level = typeof s.effort === 'string' && s.effort ? s.effort : s.effort === null ? '' : undefined;
+    if (level !== undefined) {
+      const old = effortsTold.older(threadEffort, level);   // while a start of ours that names one is on its way, the one that stood before it is no news…
+      if (!effortsTold.hears(level)) levelDoubt = false; else if (level !== threadEffort) tells++;   // …but whether another client's word came before ours or behind it nobody can tell: what is typed next has a start of its own, which names the effort
+      if (!old) { threadEffort = level; meta.threadEffort = threadEffort; }
+    }
     if (!stylesOut && (typeof s.personality === 'string' || s.personality === null)) { const told = personality === threadStyle; threadStyle = s.personality || ''; if (told) meta.personality = styleTaken = personality = threadStyle; }   // while a style of ours is on its way this is about the one before it; one the thread was not told yet (a fork's) is still to come
     if (!effort) meta.effortNext = threadEffort || '';
-    // …and a permission mode WIDER than the one we told it (another program on the same conversation): nothing of ours goes into the program's queue until a start of ours has named one again
-    if (threadPolicy && !modesOut && !turnStartsInFlight && SANDBOX_REACH.includes(s.sandboxPolicy?.type) && PICK_APPROVALS.includes(s.approvalPolicy) && !noWider(s, threadPolicy)) { tells++; theirPolicy = { approvalPolicy: s.approvalPolicy, sandboxPolicy: s.sandboxPolicy }; modeTaken = null; }
+    // …and a permission mode that is not the one we told it (another program on the same conversation): it is the thread's until one of ours is taken. A WIDER one: nothing of ours goes into the program's queue until a start of ours has named one again.
+    // While one of ours is on its way nobody can tell whether it came before ours or behind it: for the record a narrower one alone counts then (`theirPolicy`); for what may go into the program's queue, or into a turn, the widest that was heard (`theirWide`), and it stands behind a yes too. Behind a no the last one that was heard is the thread's (`toldInOrder`)
+    if (threadPolicy && SANDBOX_REACH.includes(s.sandboxPolicy?.type) && PICK_APPROVALS.includes(s.approvalPolicy)) {
+      const said = { approvalPolicy: s.approvalPolicy, sandbox: sandboxWord(s.sandboxPolicy.type), sandboxPolicy: s.sandboxPolicy }, wide = !noWider(said, threadPolicy);
+      if (wide) { tells++; modeTaken = null; }
+      if (!modesTold.hears(said)) theirPolicy = theirWide = wide || (threadPolicy !== NOT_READ && !samePolicy(said, threadPolicy)) ? said : null;
+      else {
+        theirWide = wider(theirWide, said);
+        if (threadPolicy !== NOT_READ && !noWider(theirPolicy || threadPolicy, said)) theirPolicy = said;
+      }
+    }
     record('event_msg', {
       type: 'thread_settings_applied',
       thread_id: params?.threadId || meta.threadId,
@@ -1488,13 +1509,13 @@ function handleNotification(method, params) {
     const answered = startAnswered && startAnswered.id === currentTurnId ? startAnswered.under : null;   // the answer may come first
     activeTurnOwned = turnStartsInFlight > 0 || !!answered;
     turnUnder = answered || (activeTurnOwned ? startUnder : null);
-    if (!turnUnder) itsOwn = { id: currentTurnId, permission: threadUnder().permission };
+    if (!turnUnder) itsOwn = { id: currentTurnId, permission: threadsMode() };
     turnPolicy = turnUnder ? turnUnder.permission : widestTold();
     turnEffort = turnUnder ? turnUnder.level || turnUnder.threadEffort || '' : threadEffort || effort || '';
     meta.effort = turnEffort;
     noteTurnBegun(currentTurnId);
     record('turn_context', buildTurnContext(currentTurnId));
-    if (otherwise(turnUnder || threadUnder(), standing())) recordWrapperMeta();   // …and what stands for the next one is said again behind it
+    if (otherwise(turnUnder || { ...threadUnder(), permission: itsOwn.permission }, standing())) recordWrapperMeta();   // …and what stands for the next one is said again behind it
     emitTaskEvent('task_started', { turn_id: currentTurnId, model_context_window: meta.contextWindow || 0 });
     if (turnUnder && !nudgeTurnActive && !noWider(turnUnder.permission, currentPermission) && (turnUnder.permission !== NOT_READ || noWider(currentPermission, NOT_READ))) says('runs-as-sent');   // the mode was narrowed since its message was typed, as far as is known (the stop nudge is nobody's)
     // Re-publish the queue with the NEW turn id: a client attaching mid-turn
@@ -1731,7 +1752,7 @@ async function startThread() {
   // ONE ask (the vendor-whitelist's shape census: startThread's closed ternary is the wrapper's one non-literal method): a resume / fork
   // with NO deadline of ours, a start with its own
   threadPolicy = perm;
-  const asked = request(method, params, resumeId ? null : THREAD_START_TIMEOUT_MS);
+  const asked = request(method, params, resumeId ? null : THREAD_START_TIMEOUT_MS, (e, has) => { if (!e) threadTaken(params, has); });
   if (resumeLoad) resumeLoad.askId = asked.askId;   // r14869: the load's own ask — an ended load drops it (endResumeLoad)
   if (resumeId) {
     resp = await new Promise((resolve, reject) => { resumeLoad.reject = reject; asked.then(resolve, reject); })
@@ -1741,7 +1762,6 @@ async function startThread() {
     if (!resumeLoad.done) { resumeLoad.done = true; resumeLoadRecord('loaded', { ms: Date.now() - resumeLoad.startedAt }); }
   } else resp = await asked;
   updateMetaFromThread(resp || {});
-  threadTaken(params, resp);
   tellMode();   // one picked meanwhile
 
   // Query goal state from app-server (authoritative source)
@@ -1964,41 +1984,66 @@ const lineBefore = (frame) => linkRead || (frame.linkTurn ? frame.linkTurn.befor
  *  goes with the next start of ours alone. `threadPolicy`, `threadModel`, `threadStyle`: what the thread was told last, in the order it was sent (a
  *  model that is picked goes with the next start too; an effort and a style are told as they are picked; one the wrapper began with is no pick, and
  *  the thread hears of that effort with the first start: until then it runs at its own) */
-let threadPolicy = null, theirPolicy = null, threadModel = null, threadStyle = '', modeOut = null, modesOut = 0, modeTold = false, modeTaken = null;   // `theirPolicy`: a wider one another client of the conversation set since our last start; `modeOut`: while one that was told is not answered, the widest that the thread may still have; `modeTold`: this pick was said to be not taken; `modeTaken`: the mode the program itself said yes to last (null: nobody knows)
+let threadPolicy = null, theirPolicy = null, theirWide = null, threadModel = null, threadStyle = '', modeOut = null, modesOut = 0, modeTold = false, modeTaken = null;   // `theirPolicy`: another one that another client of the conversation set since the last of ours that was taken, and `theirWide` the widest it may be; `modeOut`: while one that was told is not answered, the widest that the thread may still have; `modeTold`: this pick was said to be not taken; `modeTaken`: the mode the program itself said yes to last (null: nobody knows)
 /** WHAT THE THREAD WAS TOLD AND NOBODY HAS ANSWERED YET, IN THE ORDER SENT: A REFUSAL TAKES BACK ITS OWN WORD ALONE (主开发 r17094). A mode, a model and an
- *  effort have a row each: a start's, and a mode or a model told by itself (an effort told by itself is written once it is taken). One that is taken stands,
+ *  effort have a row each: a start's, and one told by itself. An effort told by itself is written once it is taken (`later`: in its place in the row, it counts for nothing until then). One that is taken stands,
  *  and none before it counts any more. One that is refused is gone: what stood before it and what was told behind it stand as they are, whichever is refused
  *  first. One over as 'unanswered' counts by `either`; an effort, and a model told by itself, are taken back then too. Another value that was written from
- *  elsewhere since (the program's own word, a new process) stands: nothing in the row takes it back */
-function toldInOrder(either) {
+ *  elsewhere since (the program's own word, a new process) stands: nothing in the row takes it back. WHAT THE PROGRAM SAID WHILE ONE OF OURS WAS OUT is another client's where that one is not taken: the `last` it said stands then, not
+ *  what stood before both; where another of ours was answered since, by a yes or by nothing, it may be that one's instead (`unsure`) */
+function toldInOrder(either, meets) {
   let out = [], stood = null, comesTo;
   return {
-    tell(now, word) { if (!out.length || now !== comesTo) { out = []; stood = now; } const told = { word }; out.push(told); comesTo = word; return told; },
+    tell(now, word, later = false) { if (!out.length || now !== comesTo) { out = out.filter((o) => o.later); stood = now; } const told = { word, later }; out.push(told); comesTo = later ? now : word; return told; },
     over(now, told, how) {   // 'taken', 'refused' or 'unanswered' → what the thread stands at
-      const at = out.indexOf(told);
-      if (at < 0 || now !== comesTo) return now;
-      if (how === 'taken') { stood = told.word; out.splice(0, at + 1); } else if (how === 'refused' && stood !== null) out.splice(at, 1); else told.lost = true;   // refused where nobody knows what the thread had: the word is all there is
+      const at = out.indexOf(told), heard = at >= 0 && how !== 'taken' && 'last' in told;
+      if (at >= 0 && how !== 'refused') for (const o of out) if (o !== told && 'last' in o) { o.last = either(told.word, o.last); o.unsure = true; }
+      if (heard) stood = told.last; else if (at < 0 || now !== comesTo) { if (at >= 0) out.splice(at, 1); return now; }
+      if (how === 'taken') { stood = told.word; out.splice(0, at + 1); } else if (how === 'refused' && (heard || stood !== null)) out.splice(at, 1); else told.lost = true;   // refused where nobody knows what the thread had: the word is all there is
       while (out.length && out[0].lost) stood = either(stood, out.shift().word);
-      return comesTo = out.reduce((p, o) => (o.lost ? either(p, o.word) : o.word), stood);
+      return comesTo = out.reduce((p, o) => (o.later ? p : o.lost ? either(p, o.word) : o.word), stood);
+    },
+    has: (told) => out.includes(told), open: () => out.some((o) => !o.lost),
+    /** the program says a value: each one of ours that is out keeps what it met (`meets`: its own word, what it met before, this one) → is one out? */
+    hears(word) { const open = out.filter((o) => !o.lost); for (const o of open) { o.met = meets(o.word, o.met, word); o.last = word; o.unsure = false; } return open.length > 0; },
+    older(now, word) {   // did it stand before the last one that is out?
+      const last = out.reduce((k, o, i) => (o.later || o.lost ? k : i), -1);
+      return last >= 0 && now === comesTo && word !== out[last].word && (word === stood || out.slice(0, last).some((o) => o.word === word));
     },
   };
 }
 const wider = (had, word) => (had === null || noWider(had, word) ? word : had), latest = (had, word) => word;   // the wider of two modes, for it may have been taken
-const modesTold = toldInOrder(wider), startsTold = toldInOrder(wider), modelsTold = toldInOrder(latest), effortsTold = toldInOrder(latest), namesTold = toldInOrder(latest);
+const metWider = (own, had, word) => (noWider(word, had || own) ? had : word), metOther = (own, had, word) => had || word !== own;
+const modesTold = toldInOrder(wider, metWider), startsTold = toldInOrder(wider), modelsTold = toldInOrder(latest), effortsTold = toldInOrder(latest, metOther), namesTold = toldInOrder(latest);
 /** `effortNamed` moves as the effort goes out, and back where it is not taken: a start's, the default's, and one told by itself → how that word was answered */
 function nameEffort(v) { const now = effortNamed, told = namesTold.tell(now, v); effortNamed = v; return (how) => { effortNamed = namesTold.over(effortNamed, told, how === 'taken' ? how : 'refused'); }; }
+/** an effort told by itself → how that was answered. Taken, it is the thread's, unless a start behind it named another one: refused, that start leaves this one standing */
+let levelsNamed = 0, levelDoubt = false;   // the starts of ours that named an effort; nobody knows which one the thread has: the program said another one while the last of ours that it took was out, or never answered one of ours
+const howOver = (e) => (!e ? 'taken' : e.rpcCode === undefined ? 'unanswered' : 'refused'), levelOver = (told, how, counts = true) => { if (how !== 'taken') levelDoubt ||= how === 'unanswered' || !!told.unsure; else if (counts) levelDoubt = !!told.met; };
+function effortAsked(v) { const told = effortsTold.tell(threadEffort, v, true), starts = levelsNamed; return (how) => { const last = effortsTold.has(told) && starts === levelsNamed, now = effortsTold.over(threadEffort, told, how === 'taken' ? how : 'refused'); meta.threadEffort = threadEffort = how === 'taken' && last ? v : now; levelOver(told, how, last); }; }
 const threadUnder = () => ({ ...standing(threadPolicy || currentPermission), effort: '', threadEffort: effortSaid === null ? threadEffort : effortSaid, byDefault: false, personality: threadStyle, ...(threadModel === null ? {} : { model: threadModel }) });
+/** the mode the thread stands at, for the record of a turn the program begins: what another client set since ours was taken, else what we told it. While one of ours is not answered it may be either: the NARROWER is written, for by that word
+ *  the hub's own doors open (src/mode-reach.js); what may go INTO that turn is judged by the widest (`turnPolicy`) */
+const threadsMode = () => { const ours = threadUnder().permission; return ours !== NOT_READ && theirPolicy && (!modesOut || noWider(theirPolicy, ours)) ? theirPolicy : ours; };
 /** a thread taken up: what it was asked to run by, or says itself; the turn that is due on it runs under that */
-function threadTaken(params, resp) { toldAt = tells; theirPolicy = modeTaken = null; startPolicy = threadPolicy; threadModel = params.model || resp?.model || resp?.thread?.model || meta.model || ''; if (Date.now() < beginDueBy) dueTurn = theirTurn(); }
+function threadTaken(params, resp) { toldAt = tells; theirPolicy = theirWide = modeTaken = null; startPolicy = threadPolicy; threadModel = params.model || resp?.model || resp?.thread?.model || meta.model || ''; if (Date.now() < beginDueBy) dueTurn = theirTurn(); }
+/** a mode of ours is answered (`want`: the one it named). Behind a yes what another client set counts no more, but for a wider one that it met; behind a no our own row holds what was heard last */
+function modeOver(told, how, want) {
+  if (how === 'unanswered' || (how === 'refused' && told && told.last)) modeTaken = null;
+  if (!told) return;   // (it did not go out)
+  threadPolicy = modesTold.over(threadPolicy, told, how);
+  if (how === 'taken') { theirPolicy = null; theirWide = told.met || null; if (want !== NOT_READ) modeTaken = told.met ? null : want; }
+  else if (how === 'refused' && told.last && !modesTold.open()) theirPolicy = theirWide = null;
+}
 function modeAsked(want) {   // → once the program has answered; it throws where that is no yes
-  const had = threadPolicy || NOT_READ, told = modesTold.tell(had, want), over = (how) => { threadPolicy = modesTold.over(threadPolicy, told, how); };
+  const had = threadPolicy || NOT_READ, told = modesTold.tell(had, want);
   threadPolicy = want; modesOut++;
   if (!modeOut || noWider(modeOut, had)) modeOut = had;
-  return request('thread/settings/update', { threadId: meta.threadId, approvalPolicy: want.approvalPolicy, sandboxPolicy: want.sandboxPolicy }, LINK_READ_MS).then(() => { over('taken'); modeTaken = want; }, (e) => {
-    if (e.rpcCode === undefined) modeTaken = null;
-    over(e.rpcCode === undefined ? 'unanswered' : 'refused');
-    throw e;
-  }).finally(() => { if (!--modesOut) modeOut = null; jumpFactNews(); });
+  return request('thread/settings/update', { threadId: meta.threadId, approvalPolicy: want.approvalPolicy, sandboxPolicy: want.sandboxPolicy }, LINK_READ_MS, (e) => {
+    modeOver(told, howOver(e), want);
+    if (!--modesOut) modeOut = null;
+    jumpFactNews();
+  });
 }
 function tellMode() {
   const want = currentPermission, had = threadPolicy;
@@ -2015,7 +2060,7 @@ function pickFirst(picked, out, go) {
   if (!intoARun || picked === NOT_READ || (!modesOut && modeTaken && samePolicy(modeTaken, threadPolicy) && noWider(modeTaken, picked))) return go();   // …in this very step, as any start
   const not = (why) => { throw Object.assign(new Error(`it was not sent (${why})`), { why, rpcCode: 0 }); };   // (no turn is due)
   if (rowsWait() && !noWider(picked, modeTaken || NOT_READ)) not('waits');
-  const told = modeAsked(picked).then(() => '', (e) => { log('the permission mode was not taken: ' + codeOf(e)); return 'mode'; });
+  const told = modeAsked(picked).then(() => (modeTaken ? '' : 'mode'), (e) => { log('the permission mode was not taken: ' + codeOf(e)); return 'mode'; });
   return Promise.race([told, stopGate.promise.then(() => 'stop')]).then((why) => { if (why) not(why); out.as = threadUnder(); return go(); });
 }
 /** at a turn's end: a message waits (listed, or its add is out or just answered), a goal goes on by itself, or a command of ours has not run yet
@@ -2036,7 +2081,7 @@ function nextTurnDue() {
 let tells = 0, toldAt = -1, startPolicy = null, turnPolicy = null, owed = false, programRows = [], rowsRead = 0, listsAsked = 0, listRead = 0, listFailed = 0, listRefused = false;
 const mayQueue = (as) => toldAt === tells && !otherwise(threadUnder(), as);
 const rowsWait = () => programRows.length > 0 || [...queueMeta.values()].some((k) => k.over === null || k.over > rowsRead);
-const widestOf = (...more) => more.reduce((had, p) => (p && !noWider(p, had) ? p : had), threadPolicy || currentPermission), widestTold = () => widestOf(modeOut, theirPolicy);
+const widestOf = (...more) => more.reduce((had, p) => (p && !noWider(p, had) ? p : had), threadPolicy || currentPermission), widestTold = () => widestOf(modeOut, theirWide);
 const apartRows = () => heldRows.filter((r) => r.frame && r.frame.apart && !r.begins);
 /** nothing runs, is asked for or is due, by us or by the program. `own`: the start that asks */
 const idle = (own = 0) => !meta.activeTurnId && turnStartsAsked <= own && startsOut.size <= own && Date.now() >= beginDueBy && !linkRead && !revertOut && !jumpAct && !jumpRestart && !jumpRestartHold && !sweepOwns();
@@ -2324,21 +2369,28 @@ async function beginTurn(text, attachments, msgId, as = standing(), goes = null)
   // the turn_context synthesized when `turn/started` comes back (usually BEFORE
   // this reply resolves) quotes the value this turn really runs at. Reverted if
   // the call is refused, so a rejected command never relabels a later turn.
-  const level = as.effort || (as.threadEffort !== threadEffort || as.effort !== effort ? as.threadEffort : ''), told = { effort: level ? effortsTold.tell(threadEffort, level) : null };
+  const level = as.effort || (levelDoubt || as.threadEffort !== threadEffort || as.effort !== effort ? as.threadEffort : ''), told = { effort: level ? effortsTold.tell(threadEffort, level) : null };
   const byName = as.model || (as.threadModel && as.threadModel !== threadModel ? as.threadModel : '');   // the model it came in under; none picked: the thread's by then, where that is another one now
   const over = (how) => {   // of an effort that nobody answered the one before counts
-    threadPolicy = modesTold.over(threadPolicy, told.mode, how); threadModel = modelsTold.over(threadModel, told.model, how); startPolicy = startsTold.over(startPolicy, told.start, how);
-    meta.threadEffort = threadEffort = effortsTold.over(threadEffort, told.effort, how === 'taken' ? how : 'refused'); if (told.named) told.named(how);
+    modeOver(told.mode, how, as.permission); threadModel = modelsTold.over(threadModel, told.model, how); startPolicy = startsTold.over(startPolicy, told.start, how);
+    meta.threadEffort = threadEffort = effortsTold.over(threadEffort, told.effort, how === 'taken' ? how : 'refused'); if (told.effort) levelOver(told.effort, how); if (told.named) told.named(how);
   };
-  if (level) { threadEffort = level; meta.threadEffort = threadEffort; if (as.effort) told.named = nameEffort(level); }
-  else if (as.effort !== effort || (as.byDefault && effortNamed)) {   // it came in at the default, which has no name, and one was picked since, or the thread was not told of the default yet
-    const stands = threadEffort, word = nameEffort('');
-    request('thread/settings/update', { threadId: meta.threadId, effort: null }, LINK_READ_MS).then(() => { word('taken'); if (threadEffort === stands) { threadEffort = ''; meta.threadEffort = ''; } }, (e) => { word('refused'); log('the default effort was not taken: ' + codeOf(e)); });
+  if (level) { threadEffort = level; meta.threadEffort = threadEffort; levelsNamed++; if (as.effort) told.named = nameEffort(level); }
+  else if (levelDoubt || as.effort !== effort || (as.byDefault && effortNamed)) {   // it came in at the default, which has no name, and one was picked since, or the thread was not told of the default yet, or may not have it
+    const word = nameEffort(''), level0 = effortAsked('');
+    request('thread/settings/update', { threadId: meta.threadId, effort: null }, LINK_READ_MS, (e) => { const how = howOver(e); word(how); level0(how); }).catch((e) => log('the default effort was not taken: ' + codeOf(e)));
   }
   const on = byName || threadModel || '';   // the model it runs on, a start that names none too
   if (!turnStartsInFlight++) startUnder = { ...as, level, on };
   const at = tells, stood = toldAt === at, named = !!(as.personality || threadStyle !== personality || as.styles !== stylesPicked);   // is its style named?
-  let resp;
+  let resp, isOver = false;
+  const settle = (e) => {   // at the answer's own line
+    if (isOver) return;
+    isOver = true;
+    if (e && toldAt === at && (e.rpcCode === undefined || !stood)) toldAt = -1;   // not answered, or refused behind something told: nobody knows that the thread stands as it was started
+    over(howOver(e));
+    if (named) styleAnswered(as.personality, !e);
+  };
   if (named) styleAsked(as.personality);
   try {
     const asked = request('turn/start', {
@@ -2354,20 +2406,13 @@ async function beginTurn(text, attachments, msgId, as = standing(), goes = null)
       // which is not the same as "leave the agent's own config alone") — but
       // where one was picked since, or the thread still has one that was taken away: that is cleared
       ...(named ? { personality: as.personality || null } : {}),
-    }, 120000);
+    }, 120000, settle);
     told.mode = modesTold.tell(threadPolicy, as.permission); told.start = startsTold.tell(startPolicy, as.permission); threadPolicy = startPolicy = as.permission; toldAt = at;
     if (byName) { told.model = modelsTold.tell(threadModel, byName); threadModel = byName; }
     tellSince(as);
     resp = await asked;
-    over('taken');
-    theirPolicy = null;
-    if (as.permission !== NOT_READ) modeTaken = as.permission;
-    if (named) styleAnswered(as.personality, true);
   } catch (e) {
-    if (named) styleAnswered(as.personality, false);
-    if (e.rpcCode === undefined) modeTaken = null;
-    if (toldAt === at && (e.rpcCode === undefined || !stood)) toldAt = -1;   // not answered, or refused behind something told: nobody knows that the thread stands as it was started
-    over(e.rpcCode === undefined ? 'unanswered' : 'refused');
+    settle(e);   // (it did not go out at all)
     tellMode();
     throw e;
   } finally {
@@ -2400,11 +2445,10 @@ function tellSince(as) {
   if (now.effort !== as.effort) since.effort = now.effort || null;
   if (now.styles !== as.styles && now.personality !== as.personality) since.personality = now.personality || null;
   for (const [k, v] of Object.entries(since)) {
-    const styled = k === 'personality', told = k === 'model' ? modelsTold.tell(threadModel, v) : null, named = k === 'effort' ? nameEffort(v || '') : null;
-    const over = (how) => { threadModel = modelsTold.over(threadModel, told, how); if (named) named(how); };
+    const styled = k === 'personality', told = k === 'model' ? modelsTold.tell(threadModel, v) : null, named = k === 'effort' ? nameEffort(v || '') : null, level = k === 'effort' ? effortAsked(v || '') : null;
+    const over = (how) => { threadModel = modelsTold.over(threadModel, told, how === 'taken' ? how : 'refused'); if (named) { named(how); level(how); if (effortSaid === (v || '')) effortSaid = null; } if (styled) styleAnswered(v || '', how === 'taken'); };
     if (k === 'model') threadModel = v; else if (styled) styleAsked(v || ''); else effortSaid = v || '';
-    request('thread/settings/update', { threadId: meta.threadId, [k]: v }, LINK_READ_MS).then(() => { over('taken'); if (k === 'effort') { threadEffort = v || ''; meta.threadEffort = threadEffort; } if (styled) styleAnswered(v || '', true); },
-      (e) => { over('refused'); if (styled) styleAnswered(v || '', false); log(`the ${k} picked behind a message was not taken by the program: ${codeOf(e)}`); }).finally(() => { if (k === 'effort' && effortSaid === (v || '')) effortSaid = null; });
+    request('thread/settings/update', { threadId: meta.threadId, [k]: v }, LINK_READ_MS, (e) => over(howOver(e))).catch((e) => log(`the ${k} picked behind a message was not taken by the program: ${codeOf(e)}`));
   }
 }
 const completedTurns = new Set();
@@ -3547,7 +3591,7 @@ async function takeJumpFrame(msg, c, metHold = null) {
   const sender = c.fromName || 'another session';
   const entry = { level, jumpId: typeof msg.jumpId === 'string' && msg.jumpId ? msg.jumpId.slice(0, 80) : null, sender, fromName: c.fromName, text: c.text, n: ++jumpSeq, cid: '', qid: '', told: false, left: false, ending: false, under: c.as.permission };
   if (!meta.activeTurnId && !jumpAct) {   // no turn runs: the wake it is, its level unused
-    const told = widestOf(modeOut), narrower = rowsWait() && !noWider(c.as.permission, told);   // B-b79a: rows of the program's queue run behind it, under what it leaves: never wider than they were typed (what another client set since is none of theirs)
+    const has = widestOf(modeOut), told = startPolicy && startPolicy !== NOT_READ && noWider(startPolicy, has) ? startPolicy : has, narrower = rowsWait() && !noWider(c.as.permission, told);   // B-b79a: rows of the program's queue run behind it, under what it leaves: never wider than our last start, by which they went into it (what another client set since is none of theirs)
     c.record(true, await startPeerTurn(c.text, narrower ? { ...c.as, permission: told } : c.as), c.text);
     c.answered = true;
     emitTaskEvent('peer_message_result', { ok: true, mode: 'turn', jump: { level, did: 'ran' } });
@@ -3559,7 +3603,7 @@ async function takeJumpFrame(msg, c, metHold = null) {
   // (a kill's names the mode anew as the new process takes the thread up; what our last start named counts for the others, for that a mode told since holds for a queued row is not measured)
   // Of the model, the effort and the style it runs at the thread's own, though another was picked since: nobody picked one for it, and to wait for that would be no jump
   if (modesOut) await awaitJumpFact(() => !modesOut, Date.now() + 10000);
-  if ([threadPolicy, modeOut, ...(level === 'kill' && meant ? [] : [startPolicy, theirPolicy])].some((p) => p && !noWider(p, c.as.permission))) { c.waits = { jump: { level, did: 'ran', first: false } }; log(`jump ${level}: the thread may do more than its message came in under — it waits for a start of its own`); return; }
+  if ([threadPolicy, modeOut, ...(level === 'kill' && meant ? [] : [startPolicy, theirWide])].some((p) => p && !noWider(p, c.as.permission))) { c.waits = { jump: { level, did: 'ran', first: false } }; log(`jump ${level}: the thread may do more than its message came in under — it waits for a start of its own`); return; }
   if (level === 'kill' && meant) {   // r14081 R5 (b): an Active goal paused on the old process first — refused ⇒ the kill does not go on
     try { entry.paused = await jumpGoalPause(); }
     catch (e) { refuse(`its running goal could not be paused before its process was ended (${(e && e.message) || 'error'}) — nothing was ended`); return; }
@@ -3758,9 +3802,8 @@ async function jumpRestartGo(r) {
   { const pinned = meta.modelPinned === false ? null : (meta.model || model); if (pinned) params.model = pinned; }   // r14198 F6: a model only where one is pinned now (the person's «no model» passes none)
   if (asksExcludeTurns()) params.excludeTurns = true;
   restartWatch = true; restartTurnCount = 0; restartTurnIds.length = 0; restartCid = r.entry ? r.entry.cid : '';   // B-60a0 U5: the new process's turns, from its resume on
-  const resp = await request('thread/resume', params, JUMP_RESTART_BOUND_MS);
+  const resp = await request('thread/resume', params, JUMP_RESTART_BOUND_MS, (e, has) => { if (!e) threadTaken(params, has); });
   updateMetaFromThread(resp || {});
-  threadTaken(params, resp);
   if (jumpRestart === r) jumpRestart = null;
   record('event_msg', { type: 'jump_restart', at: Date.now() });
   log(`jump kill: one new app-server (pid ${child && child.pid}) holds the conversation — the message's row is proven on it first (r14361)`);
@@ -4992,6 +5035,18 @@ async function handleInput(msg, own = false, under = currentPermission) {   // `
     effort = msg.effort || '';
     meta.effortOverride = effort;
     meta.effortNext = effort || threadEffort || '';
+    const agreed = (it) => record('event_msg', {
+      type: 'thread_settings_applied',
+      thread_id: meta.threadId,
+      wrapper: true,
+      thread_settings: {
+        model: meta.model || '',
+        approval_policy: meta.approvalPolicy || '',
+        cwd: meta.cwd || '',
+        reasoning_effort: it || null,
+        personality: personality || null,
+      },
+    });
     // …and tell the APP-SERVER, not just ourselves (2.369.62): only turn/start
     // carries our value, so before this a turn the app-server starts on its own
     // (queue drain, resume auto-continue, goal continuation) still ran at the
@@ -5000,18 +5055,12 @@ async function handleInput(msg, own = false, under = currentPermission) {   // `
     // turns" (0.153.4) — exactly this verb. Our belief moves only if it is
     // ACCEPTED; a refusal leaves the per-turn path (turn/start) as the fallback
     // it always was.
-    let settingsAccepted = false;
     if (meta.threadId && rowsWait()) owed = true;   // B-b79a: told once the rows that were typed before it are gone (tellOwed); each start of ours names it
     else if (meta.threadId) {
-      const said = effortSaid = effort, named = nameEffort(said);
+      const said = effortSaid = effort, named = nameEffort(said), level = effortAsked(said);
       try {
-        await request('thread/settings/update', { threadId: meta.threadId, effort: effort || null }, 30000);
-        named('taken');
-        threadEffort = said;
-        meta.threadEffort = threadEffort;
-        settingsAccepted = true;
+        await request('thread/settings/update', { threadId: meta.threadId, effort: effort || null }, 30000, (e) => { const how = howOver(e); named(how); level(how); if (effortSaid === said) effortSaid = null; if (!e) agreed(said); });
       } catch (e) {
-        named('refused');
         log('thread/settings/update (effort) refused, per-turn effort still applies: ' + e.message);
       } finally { if (effortSaid === said) effortSaid = null; }
     }
@@ -5025,21 +5074,9 @@ async function handleInput(msg, own = false, under = currentPermission) {   // `
     // nothing about the thread. The PENDING pick still reaches every other
     // client and any mid-turn attach either way, through the wrapper's own
     // status record below (`effortNext`) — that one is a statement about US,
-    // which is exactly what a refusal leaves true.
-    if (settingsAccepted) {
-      record('event_msg', {
-        type: 'thread_settings_applied',
-        thread_id: meta.threadId,
-        wrapper: true,
-        thread_settings: {
-          model: meta.model || '',
-          approval_policy: meta.approvalPolicy || '',
-          cwd: meta.cwd || '',
-          reasoning_effort: effort || null,
-          personality: personality || null,
-        },
-      });
-    }
+    // which is exactly what a refusal leaves true. (`agreed`, above, writes the
+    // first one as the answer comes: another client's word behind it in the same
+    // piece is written behind it too)
     recordWrapperMeta();
     scheduleMeta();
     log('Effort set for next turn: ' + (effort || '(default)'));
@@ -5072,11 +5109,14 @@ async function handleInput(msg, own = false, under = currentPermission) {   // `
     // thread we already styled.
     const later = rowsWait();
     if (later) { owed = true; stylesPicked++; } else { styleAsked(want); stylesPicked++; }
+    const pick = stylesPicked;   // is it still the last one, as its answer comes?
     personality = want;   // at once: what is typed right behind it carries it (`standing`)
-    if (!later) try { await request('thread/settings/update', { threadId: meta.threadId, personality: want || null }, 30000); } catch (e) { styleAnswered(want, false); if (personality === want) personality = styleTaken; throw e; }
-    if (!later) styleAnswered(want, true);
-    if (!stylesOut) personality = want;   // the last one, though the same was refused before it
-    meta.personality = styleTaken = want;
+    const over = (e) => {   // at the answer's own line: another client's word behind it is the newer one
+      if (pick === stylesPicked) personality = e ? styleTaken : want;
+      if (e) return;
+      meta.personality = styleTaken = want;
+    };
+    if (later) over(null); else await request('thread/settings/update', { threadId: meta.threadId, personality: want || null }, 30000, (e) => { styleAnswered(want, !e); over(e); });
     scheduleMeta();
     emitTaskEvent('command_applied', { command: 'style', value: want || '(config default)' });
     log('Response style set live: ' + (want || '(config default)'));

@@ -415,7 +415,7 @@ console.log('⑧ THE HUB AND THE PAGE, by their text — the record kept and sai
     '主开发 r13386: the page that pressed Cancel words a FORK\'s cancel as a fork\'s on both its roads (the program\'s end record first, or «exited» first) — the fork word kept from the loading frame');
   ok(gateOf(cv.includes("    if (this._messages?.some((m) => m && m.noticeKind === 'resume-ended' && m.content?.[0]?.type === 'resume_ended' && m.content[0].fork === true)) return;")) && verdictOf(cv.includes("  _showResumeBar() {\n    if (this._resumeBar || this.sessionId.startsWith('sub-')) return;\n    // 主开发 r13382")),
     '主开发 r13382: AN ENDED FORK OFFERS NO Resume — the resume bar is not drawn in a window that holds an ended fork\'s notice (its Resume would resume the conversation the fork was made from); nothing is drawn in its place');
-  ok(!/request\(method, params, 120000\)/.test(WSRC) && verdictOf(WSRC.includes('const asked = request(method, params, resumeId ? null : THREAD_START_TIMEOUT_MS);')),
+  ok(!/request\(method, params, 120000\)/.test(WSRC) && verdictOf(WSRC.includes('const asked = request(method, params, resumeId ? null : THREAD_START_TIMEOUT_MS, ')),
     'the wrapper\'s text: no fixed two minutes on a resume or a fork; the start keeps its deadline');
 }
 
