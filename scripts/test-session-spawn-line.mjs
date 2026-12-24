@@ -543,18 +543,18 @@ console.log('\n── B-460d\'s remainder (ssh half): an ssh-only machine starts
   // THE LADDER ITSELF: the real ssh terminal / chat, a stand-in machine
   const SL = require(path.join(REPO, 'src/spawn/ssh.js')), slDir = scratchDir('sline-ssh');
   let sn = 0;
-  const driveS = async (mode, { hosts, data = {}, setting, agentd = true, agentdFails = false, SLm = SL, creator = {} } = {}) => {
-    const sent = [], session = {}, id = `s6-${mode}-${++sn}`;
+  const driveS = async (mode, { hosts, data = {}, setting, agentd = true, agentdFails = false, SLm = SL, creator = {}, bin = null } = {}) => {   // `bin`: a folder with an agent tool, so that the start ships it and its own file; `ran` = the programs it ran for that
+    let back = null; const sent = [], ran = [], session = bin ? { agentToken: 'a stand-in' } : {}, id = `s6-${mode}-${++sn}`;
     const hostsAll = new Proxy(hosts || {}, { get: (t, k) => (k in t ? t[k] : (k === 'sshArgs' ? () => ['-o', 'BatchMode=yes', 'u@ssh-host'] : k === 'sshEnv' ? () => ({}) : (typeof k === 'string' ? async () => null : undefined))) });
     const ctx = { hosts: hostsAll, path, fs, os, AGENT_BIN_DIR: '/x/bin', EDITOR_CMD: '/x/code', PORT: 3999, ownerWriteRefusal: () => null, cliConfigPlanB64: () => '', serverSetting: setting || (() => undefined),
       ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), NODE_CMD: '/n/node',
       agentdRemote: agentd ? { lockedWhy: () => null, agentdDir: slDir, attachBundle: '/a/attach.js', ensureAgentdOnHost: async () => { if (agentdFails) throw new Error('provisioning refused (a stand-in)'); return true; } } : null };
-    const c = { ctx, execFileAsync: async () => ({ stdout: '' }), ws: { ...creator, send: (m) => sent.push(m) }, data: { reqId: 1, ...data }, id, backend: 'claude', SP: {}, sessionMode: mode, session, cwd: '/home/u/p',
-      spawnAccount: null, integrationOn: false, spawnBrowserPre: '', needsClaudeLoginHelper: false, sweepOpts: () => ({}), h: { id: 'ssh-6', name: 's6' },
+    const c = { ctx, execFileAsync: async (cmd, args) => { ran.push(`${cmd} ${args.slice(0, -1).join(' ')} ${readable(args[args.length - 1])}`); return { stdout: '' }; }, ws: { ...creator, send: (m) => sent.push(m) }, data: { reqId: 1, ...data }, id, backend: 'claude', SP: {}, sessionMode: mode, session, cwd: '/home/u/p',
+      spawnAccount: null, integrationOn: !!bin, laid: (f) => { ran.push('the create is told'); back = f; }, spawnBrowserPre: '', needsClaudeLoginHelper: false, sweepOpts: () => ({}), h: { id: 'ssh-6', name: 's6' },
       shq: (x) => `'${String(x).split("'").join(`'\\''`)}'`, rcmd: 'claude', rargs: [], spawnCmd: 'claude', spawnArgs: [], spawnEnvPairs: [], spawnCwd: '/home/u/p' };
     const ans = await SLm[mode](c);
     let cfg = null; try { cfg = JSON.parse(fs.readFileSync(path.join(slDir, 'session-' + id + '.json'), 'utf8')); } catch { }
-    return { ans, cfg, session, sent };
+    return { ans, cfg, session, sent, ran, id, back: () => back };
   };
   const upAs = (nicePath, platform = 'linux') => ({ connectedDevice: () => ({ helloInfo: () => ({ nicePath, platform }) }) });
   const LOW = '/usr/bin/nice';
@@ -591,6 +591,13 @@ console.log('\n── B-460d\'s remainder (ssh half): an ssh-only machine starts
   ok(!!rawV.priority && rawV.priority.nice === '/tmp/evil-nice', 'RED CONTROL: a verdict fed the machine\'s own bytes (no choice among the list, in a copy) puts THAT machine\'s string in front of the line — the legs above are red on it', rawV);
   await looksFirst('src/spawn/ssh.js', (hosts, data, SLm) => driveS('chat', { hosts: { ...upAs(LOW), ...hosts }, data, SLm }), (src, tag) => MS.load('src/spawn/ssh.js', src, tag));
   await goesOnWithNone('src/spawn/ssh.js', (hosts, data, creator, SLm) => driveS('chat', { hosts: { ...upAs(LOW), ...hosts }, data, creator, SLm }), (src, tag) => MS.load('src/spawn/ssh.js', src, tag), { named: true });
+  // …and the create is told how to take back what this start lays there, BEFORE it is laid: the ladder's own ways out take nothing back (主开发 r16862 (4); the create does, for every
+  // way out behind it before a program starts: test-start-laid-there ②). A start the look refuses has laid nothing
+  const TOOLS = path.join(scratchDir('sline-ssh-tools'), 'bin'); fs.mkdirSync(TOOLS); fs.writeFileSync(path.join(TOOLS, 'vibespace-status'), '');
+  const lays = async (answer, creator, SLm) => { const x = await driveS('chat', { hosts: { ...upAs(LOW), findKeeperFor: async () => answer }, data: { resume: true, resumeId: 'r9-abc' }, creator, SLm, bin: TOOLS }), of = (l) => l.endsWith(`.tok-${x.id}`), at = () => ({ told: x.ran.indexOf('the create is told'), laid: x.ran.findIndex((l) => l.startsWith('tar ') && of(l)), ship: x.ran.findIndex((l) => l.startsWith('ssh ')), goes: x.ran.filter((l) => /; rm -f "\$HOME\/\.vibespace\/bin\/\$t" /.test(l) && of(l)).length }), y = at();
+    const own = y.goes; if (x.back()) await x.back()(); return `${y.laid >= 0 ? 'laid' : 'not laid'}, ${y.told < 0 ? 'untold' : y.told < y.ship ? 'told before' : 'told after'}, ${own} by itself, ${at().goes} by the create, ${x.cfg ? 'goes on' : 'refused'}`; };
+  const HERE = { sid: 'k-live-9', kind: 'agentd' }, laid = [await lays(HERE, { _byKey: true }), await lays(HERE, {}), await lays(null, { _byKey: true })], laidRed = await lays(null, { _byKey: true }, MS.load('src/spawn/ssh.js', anchored(SSH, " if (typeof laid === 'function') laid(takeBack);", '', 'the create is not told'), 'the-create-is-not-told'));
+  ok(JSON.stringify(laid) === JSON.stringify(['not laid, untold, 0 by itself, 0 by the create, refused', 'laid, told before, 0 by itself, 1 by the create, goes on', 'laid, told before, 0 by itself, 1 by the create, goes on']) && laidRed === 'laid, untold, 0 by itself, 0 by the create, goes on', 'the ladder hands the create the take-back of this very start\'s file before the ship goes out, and takes nothing back by itself; an automation\'s resume that the look refuses has laid nothing (RED: the create is told nothing)', { laid, laidRed });
   // the round's should (wmm5vpkhl, lens 3): the control RE-RUNS the ladder's own check — the real ssh.js, its verdict swapped for the
   // copy's for the length of one drive (ssh.js asks SPRI.sshPriorityFor on the one module at each start), then put back
   const onlyListed = async () => {

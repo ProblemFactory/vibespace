@@ -104,7 +104,7 @@ const sayNoLook = (code, h, account) => {
 
 function sshLadder(c) {
   const { ctx, execFileAsync, ws, data, id, backend, sessionMode, session, cwd, spawnAccount, integrationOn,
-    spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, runPays, h, shq, rcmd, rargs } = c;
+    spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, runPays, h, shq, rcmd, rargs, laid } = c;
   const { hosts, path, fs, os, AGENT_BIN_DIR, EDITOR_CMD, PORT, ownerWriteRefusal, rootFactsNow, cliConfigPlanB64, serverSetting, ensureDir, NODE_CMD, agentdRemote } = ctx;
   let { spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = c;
   const answer = () => ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd });
@@ -130,7 +130,7 @@ function sshLadder(c) {
             let prelude = integrationOn ? buildRemoteShellPrelude({ toolsOnPath: true, withNodeFinder: true }) : REMOTE_PRELUDE;
             // B-1bdf unit 2a's follow (主开发 r9243 (4)): Integration OFF ⇒ no hook and no sign-in reach this conversation — «Not on there»
             if (!integrationOn) session._noticeThere = { on: false, why: require('../server/sign-in-notice.js').INTEGRATION_OFF_WHY };
-            let tokenAssign = '', tokShipped = null;
+            let tokenAssign = '';
             // the token assignment: ONE text, for the landed ship and for the dry composition (ii-c) — the register runs in its own bounded call (B-1bdf 2a)
             const tokenAssignOf = (tokName) => `VIBESPACE_SESSION_TOKEN="$(cat "$HOME/.vibespace/bin/${tokName}")" EDITOR="$HOME/.vibespace/editor/code" `;
             // ONE ship list, parameterized by the Integration master switch:
@@ -186,6 +186,7 @@ function sshLadder(c) {
                   if (present.includes('code')) tarArgs.push('-C', path.dirname(EDITOR_CMD), 'code');
                   const tar = await execFileAsync('tar', [...tarArgs, ...tokArgs], { timeout: 15000 });
                   const h2 = hosts.get(data.hostId);
+                  if (integrationOn) { tokLaid = tokName; if (typeof laid === 'function') laid(takeBack); }   // from here the file may lie there, whatever the ship answers
                   await execFileAsync('ssh', [...hosts.sshArgs(h2, { multiplex: true }), '--', 'umask 077; mkdir -p "$HOME/.vibespace/bin" "$HOME/.vibespace/editor"; tar -x -C "$HOME/.vibespace/bin"; chmod +x "$HOME/.vibespace/bin"/vibespace-* "$HOME/.vibespace/bin/agent-browser" 2>/dev/null; [ -f "$HOME/.vibespace/bin/code" ] && { mv -f "$HOME/.vibespace/bin/code" "$HOME/.vibespace/editor/code"; chmod +x "$HOME/.vibespace/editor/code"; } || true'],
                     { env: hosts.sshEnv(), input: tar, timeout: 20000 });
                   // B-1bdf unit 2a (主开发 r9179) + its follow (r9243 (1)): THE REGISTER IN A CALL OF ITS OWN, WITH A BOUND OF ITS OWN, after the
@@ -222,7 +223,7 @@ function sshLadder(c) {
                     // runs in A BOUNDED CALL OF ITS OWN above, after the ship — no longer in this prelude — and its receipt is kept there
                     // EDITOR needs $HOME expansion → shell prefix assignment
                     // (envPairs are shq'd); PORT/SESSION_ID are static values.
-                    tokenAssign = tokenAssignOf(tokName); tokShipped = tokName;   // (ii-c) a start refused after its ship removes this file
+                    tokenAssign = tokenAssignOf(tokName);
                   }
                 } finally { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
               } catch (e) {
@@ -241,7 +242,7 @@ function sshLadder(c) {
             // helper POSTs /api/editor/open through it (remote Ctrl+G, B-2de8).
             const rport = dry ? 20000 : (session._remotePort = 20000 + Math.floor(Math.random() * 40000));   // (ii-c) dry: five digits like every port here, no state touched
             return {
-              prelude, tokName: tokShipped,
+              prelude,
               envPairs: [`VIBESPACE_API=http://127.0.0.1:${rport}`, `CLAUDE_WEBUI_PORT=${rport}`, `CLAUDE_WEBUI_SESSION_ID=${id}`],
               tokenAssign, reverse: `${rport}:127.0.0.1:${require('../server/agent-listener.js').tunnelPort(PORT, id)}`, // lane lg-remote-hardening (D8b): the tunnel ends at the agent door, never the whole hub
             };
@@ -368,16 +369,17 @@ function sshLadder(c) {
     const inner0 = innerOf(ra0, acct0);
     try { RC.remoteCommand(script, [inner0]); return false; } catch (e) { if (!e || e.code !== 'remote_command_too_long') return false; sayTooLong(e.bytes, script, (o) => innerOf(ra0, acct0, o), base, inner0); return true; }   // the builder's refusal carries the built length
   };
-  // a start refused AFTER its ship (the chat whose device road fell back to the keeper): its own token file goes; nothing else is its own
-  const dropShipped = async (ra0) => {
-    if (!ra0 || !ra0.tokName) return;
-    try { await execFileAsync('ssh', [...hosts.sshArgs(h), '--', RC.remoteCommand(`${RC.decodeArg('t', 1)}; rm -f "$HOME/.vibespace/bin/$t"`, [ra0.tokName])], { env: hosts.sshEnv(), timeout: 15000 }); } catch { }
+  // WHAT THIS START LAID GOES WITH A REFUSAL, FROM ONE PLACE (主开发 r15710 (3), r16862 (4)): its token file there, the attach's own file here. The create is handed the
+  // take-back before the ship goes out (`laid`) and runs it behind every way out on which nothing was started, once the person has been told (src/ws-create.js `held.takeBack`);
+  // it lets go of it as the start is handed over: from then on a program may read that file. A way out of this ladder takes nothing back by itself. Bounded; it never throws
+  let tokLaid = null;   // this start's token file, by its name
+  const takeBack = async () => {
+    if (session._agentdCfgFile) fs.promises.unlink(session._agentdCfgFile).catch(() => { });
+    if (!tokLaid) return;
+    try { await execFileAsync('ssh', [...hosts.sshArgs(h), '--', RC.remoteCommand(`${RC.decodeArg('t', 1)}; rm -f "$HOME/.vibespace/bin/$t"`, [tokLaid])], { env: hosts.sshEnv(), timeout: 15000 }); } catch { }
   };
-  const refuseHeld = async (e, ra0) => { ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h, account: spawnAccount, backend, other: e.other, ws }))); await dropShipped(ra0); };   // B-9f45
-  // 主开发 r15710 (3): the create is refused AFTER this ladder (its record did not land, or the spawn failed) — what was laid for this start goes:
-  // its token file there, the attach's own file here
-  const takeBack = async (ra0) => { if (session._agentdCfgFile) fs.promises.unlink(session._agentdCfgFile).catch(() => { }); await dropShipped(ra0); };
-  const refuseLate = async (e, ra0, script, again, base, inner0) => { if (!e || e.code !== 'remote_command_too_long') throw e; sayTooLong(e.bytes, script, again, base, inner0); await dropShipped(ra0); };
+  const refuseHeld = (e) => ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h, account: spawnAccount, backend, other: e.other, ws })));   // B-9f45
+  const refuseLate = (e, script, again, base, inner0) => { if (!e || e.code !== 'remote_command_too_long') throw e; sayTooLong(e.bytes, script, again, base, inner0); };
   async function terminal() {
             // locally-resolved binary paths mean nothing on the remote
             // the LOCAL shell's answer is LOCAL (lane cli-shell-truth r3): the CLI's configured NAME, never a local path's basename
@@ -393,20 +395,20 @@ function sshLadder(c) {
             const ra = await remoteAgentSetup();
             let acctEnv = '';
             try { acctEnv = await remoteAccountEnv(h); }
-            catch (e) { if (e && e.code === 'held_login_other') { await refuseHeld(e, ra); return; } ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: 'Failed to place the account key on ' + h.name + ': ' + e.message })); return; }
+            catch (e) { if (e && e.code === 'held_login_other') { refuseHeld(e); return; } ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: 'Failed to place the account key on ' + h.name + ': ' + e.message })); return; }
             // acctEnv rides as a SHELL PREFIX ASSIGNMENT before exec — the shell
             // setenvs it internally, so the VALUE never appears in any argv
             // (an `env KEY=$(cat …)` argument would expand into env's argv).
             const innerT = tInner(ra, acctEnv);
             try { spawnArgs = [...hosts.sshArgs(h, { tty: true, reverse: ra.reverse }), '--', RC.remoteCommand(TERMINAL_SCRIPT(id, tPri.priority), [innerT])]; }
-            catch (e) { await refuseLate(e, ra, TERMINAL_SCRIPT(id, tPri.priority), (o) => tInner(ra, acctEnv, o), tBase, innerT); return; }
+            catch (e) { refuseLate(e, TERMINAL_SCRIPT(id, tPri.priority), (o) => tInner(ra, acctEnv, o), tBase, innerT); return; }
             spawnCmd = 'ssh';
             session._cpuNice = SPRI.sshFactOf(tPri.fact, { join: true });   // below the ssh login; a joined shell keeps its own (the round's should)
             spawnEnvPairs = [];
             spawnCwd = os.homedir(); // remote cwd rides inside the ssh command
             session.host = h.id;
             session.hostName = h.name;
-    return { ...answer(), takeBack: () => takeBack(ra) };
+    return { ...answer(), takeBack };
   }
   async function chat() {
             // the keeper road's inner — ONE composition for the dry pass and the real one (as the terminal's tInner)
@@ -464,7 +466,7 @@ function sshLadder(c) {
             // keeper-ATTACH (data.keeperSid — we adopt, not respawn).
             // B-9f45: refused BEFORE the sweep below (it ends other writers); a conversation still RUNNING there is attached to as it runs —
             // nothing starts, and no login of ours was put beside the one it holds
-            if (heldBy && !(data.keeperSid && /^[\w-]+$/.test(data.keeperSid))) { await refuseHeld(heldBy, ra); return; }
+            if (heldBy && !(data.keeperSid && /^[\w-]+$/.test(data.keeperSid))) { refuseHeld(heldBy); return; }
             // !data.fork: a fork's resume target is the LIVE parent's own
             // conversation — sweeping it kills the parent (2.284.4).
             let sweepRefused = null;   // B-0bd4 U1 (r6722 (i)): an unproven writer there ⇒ the resume is refused by name (a later Resume sweeps again)
@@ -579,7 +581,7 @@ function sshLadder(c) {
             if (!agentdMode || (keeperSid && !agentdAttach)) {
               const inner = kInner(ra, acctEnv, runTailOf);
               try { spawnArgs = [...hosts.sshArgs(h, { reverse: ra.reverse }), '-T', '--', RC.remoteCommand(KEEPER_SCRIPT, [inner])]; }
-              catch (e) { await refuseLate(e, ra, KEEPER_SCRIPT, (o) => kInner(ra, acctEnv, runTailOf, o), kBase, inner); return; }
+              catch (e) { refuseLate(e, KEEPER_SCRIPT, (o) => kInner(ra, acctEnv, runTailOf, o), kBase, inner); return; }
               spawnCmd = 'ssh';
               spawnEnvPairs = [];
               spawnCwd = os.homedir();
@@ -587,7 +589,7 @@ function sshLadder(c) {
               session.hostName = h.name;
               session._cpuNice = keeperSid ? null : (cPri ? SPRI.sshFactOf(cPri.fact) : null);   // B-460d's remainder: the keeper road's fresh start — below the ssh login (the keeper starts under it), not the agent
             }
-    return { ...answer(), takeBack: () => takeBack(ra) };
+    return { ...answer(), takeBack };
   }
   return { terminal, chat };
 }

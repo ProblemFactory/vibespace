@@ -175,7 +175,7 @@ const tailLineHas = (l) => l.includes('VIBESPACE_SESSION_CWD=') && l.indexOf('VI
     && !!shipOf(s) && !shipOf(s).includes('hook-register')
     && /registerBounded\(\(\) => execFileAsync\('ssh', \[\.\.\.hosts\.sshArgs\(h2, \{ multiplex: true \}\), '--', REMOTE_PRELUDE \+ nodeFinder\(\) \+ `\[ -n "\$VS_NODE" \] && VIBESPACE_CLI_CONFIG=/.test(s);
   ok(verdictOf(composedOnce(sshSrc)), 'the ssh setup composes its prelude ONCE and never reassigns or appends to it; the register runs in a bounded call of its own after the ship, behind REMOTE_PRELUDE and the node finder (B-1bdf unit 2a and its follow)');
-  const slip = sshSrc.replace("            let tokenAssign = '', tokShipped = null;\n", "            prelude = REMOTE_PRELUDE;\n            let tokenAssign = '', tokShipped = null;\n");
+  const slip = sshSrc.replace("            let tokenAssign = '';\n", "            prelude = REMOTE_PRELUDE;\n            let tokenAssign = '';\n");
   const noFinder = sshSrc.replace("'--', REMOTE_PRELUDE + nodeFinder() + `[ -n", "'--', `[ -n");
   ok(slip !== sshSrc && !composedOnce(slip) && noFinder !== sshSrc && !composedOnce(noFinder), 'CONTROLS: a reassignment slip (`prelude = REMOTE_PRELUDE`) and a register with no node finder before it are RED by the same judge');
   const hs = fs.readFileSync(new URL('../src/hosts.js', import.meta.url), 'utf8');

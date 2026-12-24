@@ -1,0 +1,100 @@
+#!/usr/bin/env node
+// WHAT A START LAID ON ANOTHER MACHINE GOES WITH ITS REFUSAL (B-54e3, 主开发 r15710 (3); r16862 (4)). The REAL create in the world of test-first-record-lands (scripts/lib/first-record-world.mjs);
+// the machine is a made-up home in a scratch folder, where another conversation's file lies; the commands of the one builder are run there. Every red a patched copy.
+//   ① THE RECORD DOES NOT LAND after the machine's ladder laid its pieces, chat and terminal: by the dial road its bridge, its back-tunnel, its token file, its attach file here; by ssh its token
+//     file and its attach file — RED each road
+//   ② EVERY WAY OUT OF THE ssh ROAD BETWEEN THAT FILE AND A PROGRAM'S START, eight: the account's key not placed (a chat, a terminal), a writer not proven, the end that was asked for not proven,
+//     the vault locked (before, and in the middle), a line too long once the device road fell back, a step that throws: the person is told, then that file goes — RED each. (The look for a program
+//     that still runs there refuses before anything is laid: test-session-spawn-line. Another account's sign-in kept there: test-held-login ⑩)
+//   ③ A START THAT GOES ON, or takes up a program that runs already, keeps it — RED
+//   ④ THE TAKE-BACK STANDS OR FAILS: the refusal is over all the same — RED: waited for
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import './scratch.mjs';
+import { checker } from './lib/check.mjs';
+import { firstRecordWorld } from './lib/first-record-world.mjs';
+const { ok, report } = checker();
+const { plain, sleep, waitFact, W, CREATE, red, WS, hubOf, DIAL, SSH, create, RUNS, attached, told, settled, KEEP } = firstRecordWorld('start-laid-there');
+const LATER = 100;   // how long what stays is looked at: what goes is gone within a few turns
+
+console.log('① the record does not land: what was laid there, and here, goes');
+// the record does not land AFTER another machine's ladder laid its pieces: a dial machine, by what is asked of its device; an ssh one, by what
+// the command does — a made-up home that the start's token file is laid in, where another conversation's lies
+const LAID = red(CREATE, ' if (held.takeBack) setImmediate((back) => { Promise.resolve().then(back).catch(() => { }); }, held.takeBack);', '', 'laid-stays'), OTHER = '.tok-another';
+const dial = async (ws, mode, { stays = false } = {}) => { const h = hubOf(); h.put('refuses', 'EIO'); const x = await create(h, { hostId: DIAL.id, mode }, { ws }); if (stays) await sleep(LATER); else await waitFact(() => h.did.length >= 3 && attached(h).length === 0, 'the take-back'); return { h, x, files: attached(h) }; };
+for (const mode of ['chat', 'terminal']) {
+  const p = await dial(WS, mode), kinds = p.h.did.map((d) => d.split(' ')[0]).sort().join(',');
+  ok(p.h.starts.length === 0 && (p.x.error || {}).code === 'record-not-saved' && kinds === 'bridge,token,tunnel' && p.h.did.includes('tunnel 40999') && p.files.length === 0, `a ${mode} on a paired machine: its bridge, its back-tunnel and its token file are taken back, and the attach's file here (${p.h.did.length} acts, ${p.files.length} files left)`, { ...told(p.h, p.x), files: p.files });
+  const q = await dial(LAID, mode, { stays: true });
+  ok(q.h.did.length === 0 && q.files.length === 1, `RED (nothing taken back there): ${q.h.did.length} acts, the attach's file stays`, { ...told(q.h, q.x), files: q.files });
+}
+const farHome = (h, { onKey = null, onBack = null } = {}) => {   // `onKey`: what the machine does with an account's key; `onBack`: …with the take-back's command, before it runs
+  const home = h.at('far'), bin = path.join(home, '.vibespace/bin'), editor = h.at('editor/code'); fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(path.join(bin, OTHER), ''); fs.mkdirSync(path.dirname(editor)); fs.writeFileSync(editor, '');
+  const far = { editor, laid: null, back: null, there: () => plain.readdirSync(bin).sort().join(), run: async (cmd, args) => {
+    const last = String(args[args.length - 1]);
+    if (onKey && last.includes('/acct-made-up.key"')) return onKey();
+    if (/rm -f .*\/bin\/\$t/.test(last)) { far.back = h.sent.map((m) => m.type).join(); if (onBack) await onBack(); }
+    if (cmd === 'tar' && last.startsWith('.tok-')) { fs.copyFileSync(path.join(args[args.length - 2], last), path.join(bin, last)); far.laid = far.there(); }   // the ship: the token file as the start laid it
+    else if (last.startsWith('sh -c ')) execFileSync('/bin/sh', ['-c', last], { env: { HOME: home, PATH: process.env.PATH }, timeout: 20000 });   // a command of the one builder: run there, its input never given (a sweep's text is not run)
+    return '';
+  } };
+  return far;
+};
+const ssh = async (ws, mode, { stays = false } = {}) => { const h = hubOf(), far = farHome(h); h.put('refuses', 'EIO'); const x = await create(h, { hostId: SSH.id, mode }, { ws, far }); if (stays) await sleep(LATER); else await waitFact(() => far.there() === OTHER && attached(h).length === 0, 'the take-back'); return { h, x, laid: String(far.laid), there: far.there(), files: attached(h) }; };
+for (const [mode, n] of [['chat', 1], ['terminal', 0]]) {   // (n: a chat's attach file; a terminal's line needs none)
+  const p = await ssh(WS, mode), q = await ssh(LAID, mode, { stays: true });
+  ok(p.h.starts.length === 0 && (p.x.error || {}).code === 'record-not-saved' && p.laid.split(',').length === 2 && p.there === OTHER && p.files.length === 0, `a ${mode} over ssh: its own token file goes from that machine and another conversation's stays; the attach's file here goes too (${p.files.length} left)`, { ...told(p.h, p.x), laid: p.laid, there: p.there, files: p.files });
+  ok(q.there === q.laid && q.laid.split(',').length === 2 && q.files.length === n, 'RED (nothing taken back there): its token file stays', { ...told(q.h, q.x), laid: q.laid, there: q.there, files: q.files });
+}
+
+console.log('② every way out of the ssh road before a program starts');
+// EVERY WAY OUT OF THE ssh ROAD BEFORE A PROGRAM STARTS (r16862 (4)): the person is told, and then what this very start laid there goes, from the one place
+const TOLD = red(CREATE, ' laid: (back) => { held.takeBack = back; },', '', 'not-told-what-is-laid'), AGAIN = { resume: true, resumeId: 'r9-made-up' };
+const ACCT = { accountId: 'acct-made-up' }, accounts = new Proxy({ get: () => ({ id: 'acct-made-up', type: 'api-key' }), resolveForSpawn: () => ({ id: 'acct-made-up', kind: 'api-key', secret: { var: 'MADE_UP_KEY', value: 'a stand-in' } }) }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? () => undefined : undefined)) });
+const onKey = () => { throw new Error('the suite\'s machine takes no key'); }, runs = { sid: 'k-live-9', kind: 'agentd' }, says = (stdout) => async () => ({ runCmd: async () => ({ stdout, stderr: '', code: 0 }) }), locked = () => { throw Object.assign(new Error('the suite\'s vault is locked'), { code: 'vault_locked' }); };
+const out = async (ws, data, { onKey: key = null, onBack = null, stays = false, quiet = true, ...o } = {}) => {
+  const h = hubOf(), far = farHome(h, { onKey: key, onBack }), warn = console.warn; if (quiet) console.warn = () => { };
+  let x = null; try { x = await create(h, { hostId: SSH.id, ...data }, { ws, far, ...o }); if (stays) await sleep(LATER); else await waitFact(() => far.laid && far.there() === OTHER, 'the take-back'); await settled(); } finally { console.warn = warn; }
+  return { h, x, far, laid: !!far.laid && far.laid.split(',').length === 2, there: far.there(), says: `${(x.error || {}).code || ''} ${(x.error || {}).message || ''}${x.threw ? ` ${x.threw.split('\n')[0]}` : ''}` };
+};
+const WAYS = [
+  ['the account\'s key is not placed there, a chat', ACCT, { accounts, onKey }, /Failed to place the account key/],
+  ['the account\'s key is not placed there, a terminal', { ...ACCT, mode: 'terminal' }, { accounts, onKey }, /Failed to place the account key/],
+  ['one that may still write it there is not proven gone', AGAIN, { machine: { deviceBounded: says('UNPROVEN:4646\n') } }, /^resume-writer-unproven /],
+  ['it still runs there, its end was asked for, and the machine does not say whether it ended', { ...AGAIN, endHeld: runs.sid }, { machine: { findKeeperFor: async () => ({ ...runs }), deviceBounded: async () => { throw new Error('the suite\'s link broke'); } } }, /^keeper-probe-failed /],
+  ['the vault is locked', {}, { agent: { lockedWhy: () => 'the suite\'s vault is locked' } }, /^vault_locked /],
+  ['the vault locks while the machine\'s agent is asked', {}, { agent: { ensureAgentdOnHost: async () => locked() } }, /^vault_locked /],
+  ['the line is too long once the agent\'s road fell back', { extraArgs: '--made-up ' + 'y'.repeat(70000) }, { agent: { ensureAgentdOnHost: async () => { throw new Error('the suite\'s agent does not come'); } } }, /^start_too_long /],
+  ['a step of the road throws', { mode: 'terminal' }, { machine: { sshArgs: (m, o) => { if (o && 'reverse' in o) throw new Error('the suite\'s step that fails'); return ['made-up']; } } }, /^ Internal error handling create Error: the suite's step that fails$/],
+];
+for (const [what, data, o, word] of WAYS) {
+  const g = await out(WS, data, o), r = await out(TOLD, data, { ...o, stays: true }), told1 = (y) => ({ ...told(y.h, y.x), says: y.says.slice(0, 200), laid: y.far.laid, there: y.there, back: y.far.back });
+  ok(g.laid && word.test(g.says) && g.h.starts.length === 0 && g.there === OTHER && String(g.far.back).split(',').includes('error'), `${what}: refused by its own words, nothing started; the person is told, and then the file this start had laid there goes, another conversation's stays`, told1(g));
+  ok(r.laid && word.test(r.says) && r.h.starts.length === 0 && r.there === r.far.laid && r.far.back === null, 'RED (the create not told what is laid): refused, and the file stays there', told1(r));
+}
+const SOON = red(CREATE, 'if (held.takeBack) setImmediate((back) => { Promise.resolve().then(back).catch(() => { }); }, held.takeBack);', 'if (held.takeBack) Promise.resolve().then(held.takeBack).catch(() => { });', 'asked-before-a-throw-is-told'), soon = await out(SOON, WAYS[WAYS.length - 1][1], WAYS[WAYS.length - 1][2]);
+ok(soon.laid && !!soon.x.threw && soon.there === OTHER && soon.far.back !== null && !soon.far.back.split(',').includes('error'), 'RED (asked for in the same turn): of a step that throws the person hears only after the machine was asked', { ...told(soon.h, soon.x), back: soon.far.back });
+console.log('③ one that goes on keeps it');
+// …and one that goes on keeps it: a fresh chat, a terminal, a resume, one that takes up the program that runs already
+const LET = red(CREATE, RUNS, '            if (!ocPty) held.unstarted = null;', 'laid-not-let-go-ssh');
+for (const [what, data, o] of [['a chat', {}, {}], ['a terminal', { mode: 'terminal' }, {}], ['a resume', AGAIN, {}], ['a person\'s resume that takes up the program running there', AGAIN, { machine: { findKeeperFor: async () => ({ ...runs }) } }]]) {
+  const g = await out(WS, data, { ...o, stays: true });
+  ok(g.laid && g.h.starts.length === 1 && g.x.words.includes('created') && g.there === g.far.laid && g.far.back === null, `${what} over ssh that goes on keeps the file its program reads`, { ...told(g.h, g.x), says: g.says.slice(0, 200), laid: g.far.laid, there: g.there });
+}
+const lost = await out(LET, {}); ok(lost.laid && lost.h.starts.length === 1 && lost.there === OTHER, 'RED (not let go of at the start): a running conversation loses its file', { ...told(lost.h, lost.x), there: lost.there });
+console.log('④ the machine answers late, or never');
+// the take-back answers late, or never well: the refusal has been told and is over before it
+const RUN = 'if (held.takeBack) setImmediate((back) => { Promise.resolve().then(back).catch(() => { }); }, held.takeBack);', WAITED = red(CREATE, RUN, 'if (held.takeBack) await held.takeBack();', 'waited-for');
+const stands = async (ws) => {
+  let free = null, over = false; const gate = new Promise((r) => { free = r; }), h = hubOf(), far = farHome(h, { onBack: () => gate });
+  const p = create(h, { hostId: SSH.id }, { ws, far, agent: { lockedWhy: () => 'the suite\'s vault is locked' } }).then((x) => { over = true; return x; });
+  const asked = await waitFact(() => far.back !== null, 'the take-back to be asked'); for (let i = 0; i < 40 && !over; i++) await sleep(5);
+  const then = over; free(); const x = await p, gone = await waitFact(() => far.there() === OTHER, 'the take-back'); return { asked, then, gone, told: String(far.back).includes('error'), says: (x.error || {}).code };
+};
+const st = await stands(WS), stRed = await stands(WAITED);
+ok(st.asked && st.told && st.then && st.gone && st.says === 'vault_locked' && stRed.asked && stRed.told && !stRed.then && stRed.gone, 'the machine takes its time over the take-back: the person was told before it was asked, and the refusal does not wait for it (RED: it does)', { st, stRed });
+const fails = await out(WS, {}, { agent: { lockedWhy: () => 'the suite\'s vault is locked' }, onBack: () => { throw new Error('the suite\'s machine is gone'); }, stays: true });
+ok(fails.laid && fails.far.back !== null && fails.x.threw === null && /^vault_locked /.test(fails.says) && fails.there === fails.far.laid, 'the machine does not answer the take-back: the refusal stands as it was told, nothing is thrown, the file stays there', { ...told(fails.h, fails.x), says: fails.says, there: fails.there });
+W.stop(); clearInterval(KEEP);
+report();

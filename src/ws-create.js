@@ -1907,7 +1907,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // member. A ladder answers the spawn line {spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd}
           // for the shared dtach / pipe spawn tail below, or nothing once it has answered the socket.
           const ladderCtx = (extra) => ({ ctx, execFileAsync, ws, data, id, backend, SP, sessionMode, session, cwd,
-            spawnAccount, integrationOn, spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, runPays,
+            spawnAccount, integrationOn, spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, runPays, laid: (back) => { held.takeBack = back; },   // what a ladder has laid by now goes with every refusal (r16862 (4))
             spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd, ...extra });
           // 主开发 r11073 law 1: a CLI starts only over a WHOLE tool set — this machine's own (the local ladder), or the set a remote ladder
           // ships from data/bin to the machine it starts on (src/spawn/ssh.js tars it at every start, src/spawn/dial.js writes the editor):
@@ -2757,7 +2757,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
     try { require('./server/loop-counts.js').inc(data && (data.resumeId || data.resume) ? 'resumes' : 'creates'); } catch { }   // loop-day-report M5
     const held = { release: null, unstarted: null, takeBack: null, askedAt: Date.now() };   // askedAt: when this start was asked (session._startAskedAt, row B-34bd)
     if (data && typeof data === 'object') { data._contextRefused = null; data._effortSaid = null; data._effortJudged = null; }   // the hub's own fields (B-6c55's block, the effort verdict write them): a client's create frame never sets them
-    try { return await createBody(ws, data, attachedSessions, held); } finally { try { held.release?.(); } catch { } try { held.unstarted?.(); } catch { } if (held.takeBack) Promise.resolve().then(held.takeBack).catch(() => { }); try { if (data && data._startProofId) markProofStartBind?.(null, { startProofId: data._startProofId, end: true }); } catch { } }   // 主开发 r8899 (3): a reservation this create made and never bound is dropped
+    // (what a ladder laid goes in the loop's next turn: a step that threw is told to the person by the caller, src/ws-handler.js, a moment behind this)
+    try { return await createBody(ws, data, attachedSessions, held); } finally { try { held.release?.(); } catch { } try { held.unstarted?.(); } catch { } if (held.takeBack) setImmediate((back) => { Promise.resolve().then(back).catch(() => { }); }, held.takeBack); try { if (data && data._startProofId) markProofStartBind?.(null, { startProofId: data._startProofId, end: true }); } catch { } }   // 主开发 r8899 (3): a reservation this create made and never bound is dropped
   }, { onClientConnected });
 }
 

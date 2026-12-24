@@ -16,126 +16,18 @@
 //   ③ A STORAGE THAT REFUSES the write: refused by its code at once, nothing started, nothing left — RED: the code not read. An error with no
 //     code is said by its name, to the person and to the journal, never by its words — RED
 //   ④ A REFUSAL AFTER THE LANDING (the spawn throws; the serve opens no terminal): the record goes — RED. The serve opened its shell and a
-//     later step throws: the shell is closed there and the record goes — RED each. On another machine what the start laid there and here goes
-//     too, chat and terminal: by the dial road its bridge, its back-tunnel, its token file, its attach file; by ssh its token file (the
-//     command itself is run, over a made-up home), its attach file — RED each road
+//     later step throws: the shell is closed there and the record goes — RED each. (On another machine: test-start-laid-there)
 //   ⑤ THE NEXT HUB: a record left at «starting» with nothing of it anywhere is taken away; one with a socket, a wrapper's file, a live
 //     conversation, one taken up while it is looked at, a daemon's pipe, or a look that was refused, is kept, and so is a start of this very
 //     process that still waits — RED each; the mark leaves with its next write
 //   ⑥ THE WIRING: the landing stands before each of the four starters and before this machine's ladder; server.js hands the sockets' folder — RED each
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-import { execFileSync } from 'node:child_process';
-import { scratch, anchored } from './scratch.mjs';
-import { mutantCopies } from './mutant-copy.mjs';
+import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { noProcessPid } from './lib/no-process.mjs';
-const require = createRequire(import.meta.url);
-const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+import { firstRecordWorld } from './lib/first-record-world.mjs';
 const { ok, report } = checker();
-const KEEP = setInterval(() => { }, 1 << 30);   // the writer's thread and the door's timers never hold a process
-const ROOT = scratch('first-record-lands');   // names the folder, makes none
-fs.mkdirSync(ROOT, { recursive: true });
-
-// ── THE FOLDER WATCHED: every synchronous call on it by this thread (the hub's loop), while a create runs
-const plain = { readdirSync: fs.readdirSync, readFileSync: fs.readFileSync };   // the scenes' own looks, never counted
-const SEEN = { dir: null, sync: [] }, NO_LOOK = new Set(), ON_LOOK = new Map();
-for (const name of Object.keys(fs).filter((k) => k.endsWith('Sync') && typeof fs[k] === 'function')) {
-  const real = fs[name];
-  fs[name] = Object.assign(function (p, ...a) { if (SEEN.dir && typeof p === 'string' && (p === SEEN.dir || path.dirname(p) === SEEN.dir)) SEEN.sync.push(name); return real.call(this, p, ...a); }, real);
-}
-const realLook = fs.promises.lstat;
-fs.promises.lstat = function (p, ...a) { if (ON_LOOK.has(p)) ON_LOOK.get(p)(); return NO_LOOK.has(p) ? Promise.reject(Object.assign(new Error('EACCES: the suite\'s placed refusal'), { code: 'EACCES' })) : realLook.call(fs.promises, p, ...a); };
-// the create says a wait after 3 s: placed short in the scenes that wait
-const QUICK = new Map(), realTimer = globalThis.setTimeout;
-globalThis.setTimeout = Object.assign((f, ms, ...a) => realTimer(f, QUICK.has(ms) ? QUICK.get(ms) : ms, ...a), realTimer);
-const sleep = (ms) => new Promise((r) => realTimer(r, ms));
-const waitFact = async (pred, what, ms = 15000) => { const end = Date.now() + ms; let v = await pred(); while (!v && Date.now() < end) { await sleep(5); v = await pred(); } if (!v) console.log(`  · HARNESS: ${what} did not come within ${ms} ms`); return !!v; };
-
-// ── THE STORAGE: the store writer's REAL thread body over a placed file system. A record's replace stands while `<hub>/stands` stands (it says
-//    `stood` when it begins to), is refused with the code `<hub>/refuses` holds, and says `landed` once it is done
-const THREAD = path.join(ROOT, 'placed-storage.cjs');
-fs.writeFileSync(THREAD, `'use strict';
-const { parentPort, workerData } = require('worker_threads');
-const FS = require('fs'), P = require('path');
-const W = require(${JSON.stringify(path.join(REPO, 'src/store-writer-worker.js'))});
-const S = workerData && workerData.sab ? new Int32Array(workerData.sab) : null, nap = new Int32Array(new SharedArrayBuffer(4));
-const placed = Object.create(FS);
-placed.renameSync = (a, b) => {
-  const dir = P.dirname(String(b)), hub = P.dirname(dir), at = (n) => P.join(hub, n);
-  if (P.basename(dir) !== 'session-meta') return FS.renameSync(a, b);
-  if (FS.existsSync(at('stands'))) { FS.writeFileSync(at('stood'), ''); for (let k = 0; k < 6000 && FS.existsSync(at('stands')); k++) Atomics.wait(nap, 0, 0, 5); }
-  if (FS.existsSync(at('refuses'))) { const code = FS.readFileSync(at('refuses'), 'utf8'); throw Object.assign(new Error(code + ': the suite\\'s placed refusal'), { code }); }
-  const r = FS.renameSync(a, b); FS.writeFileSync(at('landed'), ''); return r;
-};
-W.serve(parentPort, S, placed);
-`);
-const SWM = require(path.join(REPO, 'src/store-writer.js'));
-const makeWriter = () => SWM.create({ log: { log() { }, warn() { }, error() { } }, workerPath: THREAD }), W = makeWriter();
-let writer = W; SWM.storeWriter = () => writer;   // the door asks the module for the process's one writer at each use (a scene may place its own)
-// what each door hands the index of its records (⑤ asks the read the fill makes)
-const INDEX = require(path.join(REPO, 'src/server/session-records.js')), SERVED = new Map(), realServe = INDEX.serve;
-INDEX.serve = (dir, o) => { SERVED.set(dir, o); return realServe(dir, o); };
-
-// ── the four starters, each a stand-in: the OpenCode serve's is read by the create at its load
-let ocOpen = null;
-require(path.join(REPO, 'src/server/opencode-pty-bridge.js')).openOpencodePty = (...a) => ocOpen(...a);
-const DOOR = 'src/server/session-stdout.js', CREATE = 'src/ws-create.js', WRITER = 'src/store-writer.js', M = mutantCopies('first-record-lands', REPO);
-const text = (rel) => plain.readFileSync(path.join(REPO, rel), 'utf8');
-const red = (rel, from, to, tag) => M.load(rel, anchored(text(rel), from, to, tag), tag);
-const REAL = require(path.join(REPO, DOOR)), WS = require(path.join(REPO, CREATE));
-const { createAdapterRegistry } = require(path.join(REPO, 'src/adapters/index.js'));
-const CWD = path.join(ROOT, 'work'); fs.mkdirSync(CWD);
-
-/** one hub over its own folders; `sent` and `starts` are filled while a create runs */
-let nth = 0;
-const hubOf = (door = REAL, { boundMs = null } = {}) => {
-  const dir = path.join(ROOT, 'hub-' + (++nth)), at = (n) => path.join(dir, n), META = at('session-meta'), BUF = at('session-buffers'), SOCK = at('sockets'), active = new Map();
-  for (const d of [META, BUF, SOCK]) fs.mkdirSync(d, { recursive: true });
-  const SS = door.create({ rootDir: dir, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, activeSessions: active, engine: {}, getHosts: () => null, ...(boundMs ? { firstLandMs: boundMs } : {}) });
-  const names = () => plain.readdirSync(META).filter((n) => n.endsWith('.json')).sort();
-  return { SS, META, BUF, SOCK, active, at, names, sent: [], starts: [], did: [],
-    onDisk: () => { const l = names(); try { return l.length === 1 ? JSON.parse(plain.readFileSync(path.join(META, l[0]), 'utf8')) : null; } catch { return null; } },
-    put: (n, body = '') => fs.writeFileSync(at(n), body), drop: (n) => fs.rmSync(at(n), { force: true }), has: (n) => fs.existsSync(at(n)) };
-};
-/** THE REAL CREATE, down to a starter; `spawn` = what the pty's stand-in does after it looked at the folder */
-const DIAL = { id: 'dial-made-up', name: 'made-up machine', deviceId: 'dev-made-up', transport: 'dial' }, SSH = { id: 'ssh-made-up', name: 'made-up box' };
-const pretendPty = () => ({ pid: noProcessPid(4646), onData() { }, onExit() { }, write() { }, resize() { }, kill() { } });
-async function create(h, data = {}, { ws = WS, settings = {}, spawn = pretendPty, serve = null, noPipe = false, line = null, setup = null, far = null } = {}) {
-  const noop = () => undefined, looked = (by) => h.starts.push({ by, record: h.onDisk() });
-  ocOpen = async () => { if (serve) serve(); looked('the serve'); return { ptyId: 'pty-made-up', shim: { ...pretendPty(), kill: () => { h.did.push('shell closed'); } } }; };
-  // a device that does what the paired road asks of it, and keeps the word of each thing taken back
-  const device = { helloInfo: () => ({ nicePath: '/usr/bin/nice', platform: 'linux' }), refusalOf: async () => null, fsMkdir: async () => { }, fsWrite: async () => { }, placeSecret: async () => { }, reverseForward: async () => ({ port: 40999 }),
-    reverseUnforward: async (port) => { h.did.push(`tunnel ${port}`); }, runCmd: async (cmd, args) => { if (/^rm -f /.test(String(args && args[1]))) h.did.push(`token ${args[3]}`); return { stdout: '/home/made-up', stderr: '', code: 0 }; },
-    openPipeSession: async () => { looked('the daemon'); if (noPipe) throw new Error('the suite\'s daemon opens no pipe'); return { pid: noProcessPid(77), ready: Promise.resolve({ pid: noProcessPid(77) }), write() { }, kill() { }, resize() { }, onData: null, onExit: null }; } };
-  const hosts = new Proxy({ get: (hid) => [DIAL, SSH].find((m) => m.id === hid) || null, sshArgs: () => ['made-up'], sshEnv: () => ({}), connectedDevice: () => device, device: async () => device, deviceBounded: async () => device }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? noop : undefined)) });
-  const ctx = new Proxy({
-    activeSessions: h.active, WS_OPEN: 1, sessionCounterRef: { value: 0 }, hosts, accounts: null, os, fs, path, execFileSync: require('child_process').execFileSync, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
-    adapterRegistry: createAdapterRegistry({ claudeCmd: '/opt/bin/claude', codexCmd: '/opt/bin/codex', chatWrapper: '/w/chat-wrapper.js', codexChatWrapper: '/w/codex-chat-wrapper.js', acpWrapper: '/w/acp-wrapper.js', acpCommands: { opencode: '/opt/bin/opencode', antigravity: '/opt/bin/agy' }, ptyWrapper: '/w/pty-wrapper.js', buffersDir: '/b' }),
-    writeSessionMeta: h.SS.writeSessionMeta, readSessionMeta: h.SS.readSessionMeta, SOCKETS_DIR: h.SOCK, BUFFERS_DIR: h.BUF, PTY_WRAPPER: '/w/pty-wrapper.js', CHAT_WRAPPER: '/w/chat-wrapper.js',
-    NODE_CMD: '/n/node', DTACH_CMD: '/stub/dtach', ENV_CMD: '/usr/bin/env', CLAUDE_CMD: '/opt/bin/claude', EDITOR_CMD: far ? far.editor : '/stub/editor/code', AGENT_BIN_DIR: '/stub/bin', PORT: 1, X_ENV: {},
-    cliCmds: { forSpawn: async (b, c) => c }, USAGE_STATUSLINE_CMD: '/stub/vibespace-usage', userStatuslineCmd: () => '', serverSetting: (k) => settings[k], harnessSetting: noop, harnessDeclares: () => false, harnessSpawnSettings: () => ({}),
-    integrationEnabled: () => true, readLayouts: () => ({}), getSyncStore: () => null, setupSessionPty: (s, id, p) => { if (setup) setup(); s.pty = p; },
-    dialBridge: { ensure: async () => 41236, close: (sid) => { h.did.push(`bridge ${sid}`); } }, agentdRemote: { lockedWhy: () => null, ensureAgentdOnHost: async () => { }, agentdDir: h.at('agentd'), attachBundle: '/a/attach.js' },
-    pty: { spawn: () => { looked('dtach'); return spawn(); } },
-  }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
-  const handler = ws.createWsCreateHandler({ ctx, agentEnv: () => { if (line) line(); return { PATH: '/usr/bin:/bin', HOME: '/home/u' }; }, crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() }, execFileAsync: far ? far.run : async () => ({ stdout: '', stderr: '' }),
-    pickCodexThreadCandidate: () => null, getSessionKey: (s) => `${s.backend}:${s.backendSessionId}`, normalizeComparablePath: (p) => p });
-  const socket = h.socket = { readyState: 1, send: (t) => { if (socket.readyState === 1) h.sent.push(JSON.parse(t)); } };   // as the real one: closed, it sends nothing and throws nothing
-  let threw = null;
-  try { await handler(socket, { type: 'create', mode: 'chat', backend: 'claude', cwd: CWD, reqId: 'r1', name: 'made up', ...data }, new Set()); } catch (e) { threw = String((e && e.stack) || e).slice(0, 400); }
-  const [id, session] = [...h.active.entries()][0] || [];
-  return { id, session, threw, error: h.sent.find((m) => m.type === 'error') || null, words: h.sent.map((m) => (m.type === 'create-waiting' ? `${m.type}${m.done ? ' done' : ''}` : m.type)) };
-}
-const RUNS = '            if (!ocPty) held.unstarted = held.takeBack = null;';   // the create's word «it runs»
-const attached = (h) => (h.has('agentd') ? plain.readdirSync(h.at('agentd')) : []);   // the attach's own files here
-const told = (h, x) => ({ starts: h.starts.map((s) => ({ by: s.by, record: s.record && { id: s.record.webuiSessionId, starting: s.record.starting } })), sent: h.sent.slice(0, 6), threw: x.threw, left: h.names(), did: h.did });
-const settled = () => waitFact(() => W.stats().every((s) => !s.inflight && !s.dirty), 'the writer at rest');
-
-// the folder empties, or (a red copy's: it keeps its record) it is looked at a moment later
-const emptied = (h, { stays = false } = {}) => (stays ? sleep(200) : waitFact(() => h.names().length === 0, 'the folder empty'));
+const { plain, SEEN, NO_LOOK, ON_LOOK, QUICK, sleep, waitFact, THREAD, SWM, makeWriter, W, seat, INDEX, SERVED, DOOR, CREATE, WRITER, text, red, REAL, WS, CWD, hubOf, DIAL, create, RUNS, attached, told, settled, emptied, KEEP } = firstRecordWorld('first-record-lands');
 
 const SCENES = [
   ['a chat in dtach', 'dtach', {}, {}],
@@ -223,8 +115,8 @@ const pastBound = async (door, end = {}) => {
   // a stop of the hub writes what is owed and ends the process in one turn: the folder is taken as it stands THERE, and the next hub reads that
   const stopped = async (door, end = {}) => {
     const h = hubOf(door), next = hubOf(), X = makeWriter(); let at = null;
-    writer = Object.assign(Object.create(X), { durable: (...a) => { const p = X.durable(...a); if (!at) { X.exitFlush(); fs.cpSync(h.META, next.META, { recursive: true }); at = { starts: h.starts.length, record: next.onDisk() }; } return p; } });
-    try { await create(h); } finally { writer = W; X.stop(); }
+    seat.writer = Object.assign(Object.create(X), { durable: (...a) => { const p = X.durable(...a); if (!at) { X.exitFlush(); fs.cpSync(h.META, next.META, { recursive: true }); at = { starts: h.starts.length, record: next.onDisk() }; } return p; } });
+    try { await create(h); } finally { seat.writer = W; X.stop(); }
     const warn = console.warn; console.warn = () => { };
     try { await INDEX.recordsOf(next.META).whole(); await emptied(next, end); await settled(); } finally { console.warn = warn; }
     return { at: at || {}, left: next.names() };
@@ -249,16 +141,16 @@ console.log('③ a storage that refuses the write');
   const WORDS = 'made-up words of /a/folder/of/a/person';
   const uncoded = async (door, wrote = null) => {
     const h2 = hubOf(door), warn = console.warn, lines = [], log = (...a) => { lines.push(a.map(String).join(' ')); };
-    const X = (wrote || SWM).create({ log: { log, warn: log, error: log }, workerPath: THREAD }); writer = Object.assign(Object.create(X), { dirty: (f, o) => X.dirty(f, { ...o, produce: () => { throw new RangeError(WORDS); } }) });
+    const X = (wrote || SWM).create({ log: { log, warn: log, error: log }, workerPath: THREAD }); seat.writer = Object.assign(Object.create(X), { dirty: (f, o) => X.dirty(f, { ...o, produce: () => { throw new RangeError(WORDS); } }) });
     console.warn = log;
-    try { const x2 = await create(h2); await settled(); return { h: h2, x: x2, words: String((x2.error || {}).message), lines, line: lines.filter((l) => l.includes('not started')).join('\n') }; } finally { console.warn = warn; writer = W; X.stop(); }
+    try { const x2 = await create(h2); await settled(); return { h: h2, x: x2, words: String((x2.error || {}).message), lines, line: lines.filter((l) => l.includes('not started')).join('\n') }; } finally { console.warn = warn; seat.writer = W; X.stop(); }
   };
   const u = await uncoded(REAL), ur = await uncoded(REAL, red(WRITER, '(e.code || e.name)) || word)', '(e.code || e.message)) || word)', 'message-said'));
   ok(u.h.starts.length === 0 && u.words.includes('(RangeError)') && !u.words.includes(WORDS) && u.line.includes('(RangeError)') && u.lines.some((l) => l.includes('not written (RangeError; attempt 1)')) && !u.lines.some((l) => l.includes(WORDS)), `an error with no code: said by its name to the person («${u.words}»), to the journal («${u.line}») and in the writer's own line there`, { ...told(u.h, u.x), lines: u.lines });
   ok(ur.words.includes(WORDS) && ur.lines.filter((l) => l.includes(WORDS)).length >= 2, 'RED (the writer says an error by its message): the error\'s own words reach the person and both lines', { words: ur.words, lines: ur.lines });
 }
 
-console.log('④ a refusal after the landing takes the record back, and what was laid on a paired machine');
+console.log('④ a refusal after the landing takes the record back');
 {
   const throws = () => { throw new Error('the suite\'s spawn that fails'); };
   const scene = async (ws, data, opts, end) => { const h = hubOf(); const x = await create(h, data, { ws, ...opts }); await settled(); await emptied(h, end); return { h, x, left: h.names() }; };
@@ -276,33 +168,6 @@ console.log('④ a refusal after the landing takes the record back, and what was
   ok(l1.h.starts.length === 1 && /Failed to spawn session/.test((l1.x.error || {}).message || '') && l1.closed === 'shell closed' && l1.left.length === 0 && l2.h.starts.length === 1 && !!l2.x.threw && l2.closed === 'shell closed' && l2.left.length === 0, 'the serve opened its shell and a later step throws (its line; its hand-over to the session): the shell is closed there, once, and the record goes', { l1: { ...told(l1.h, l1.x), left: l1.left }, l2: { ...told(l2.h, l2.x), left: l2.left } });
   const s1 = await late(red(CREATE, OPENED, 'held.unstarted = null;', 'opened-is-done'), 'line', { stays: true }), s2 = await late(red(CREATE, RUNS, '            held.unstarted = held.takeBack = null;', 'runs-too-early'), 'setup', { stays: true });
   ok(s1.closed === '' && s1.left.length === 1 && s2.closed === '' && s2.left.length === 1, 'RED (let go when the shell opens · let go before a session holds it): the shell stays open there and the record stands', { s1: told(s1.h, s1.x), s2: told(s2.h, s2.x) });
-
-  // the record does not land AFTER another machine's ladder laid its pieces: a dial machine, by what is asked of its device; an ssh one, by what
-  // the command does — a made-up home that the start's token file is laid in, where another conversation's lies
-  const LAID = red(CREATE, ' if (held.takeBack) Promise.resolve().then(held.takeBack).catch(() => { });', '', 'laid-stays'), OTHER = '.tok-another';
-  const dial = async (ws, mode, { stays = false } = {}) => { const h = hubOf(); h.put('refuses', 'EIO'); const x = await create(h, { hostId: DIAL.id, mode }, { ws }); if (stays) await sleep(200); else await waitFact(() => h.did.length >= 3 && attached(h).length === 0, 'the take-back'); return { h, x, files: attached(h) }; };
-  for (const mode of ['chat', 'terminal']) {
-    const p = await dial(WS, mode), kinds = p.h.did.map((d) => d.split(' ')[0]).sort().join(',');
-    ok(p.h.starts.length === 0 && (p.x.error || {}).code === 'record-not-saved' && kinds === 'bridge,token,tunnel' && p.h.did.includes('tunnel 40999') && p.files.length === 0, `a ${mode} on a paired machine: its bridge, its back-tunnel and its token file are taken back, and the attach's file here (${p.h.did.length} acts, ${p.files.length} files left)`, { ...told(p.h, p.x), files: p.files });
-    const q = await dial(LAID, mode, { stays: true });
-    ok(q.h.did.length === 0 && q.files.length === 1, `RED (nothing taken back there): ${q.h.did.length} acts, the attach's file stays`, { ...told(q.h, q.x), files: q.files });
-  }
-  const farHome = (h) => {
-    const home = h.at('far'), bin = path.join(home, '.vibespace/bin'), editor = h.at('editor/code'); fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(path.join(bin, OTHER), ''); fs.mkdirSync(path.dirname(editor)); fs.writeFileSync(editor, '');
-    const far = { editor, laid: null, there: () => plain.readdirSync(bin).sort().join(), run: async (cmd, args) => {
-      const last = String(args[args.length - 1]);
-      if (cmd === 'tar' && last.startsWith('.tok-')) { fs.copyFileSync(path.join(args[args.length - 2], last), path.join(bin, last)); far.laid = far.there(); }   // the ship: the token file as the start laid it
-      else if (last.startsWith('sh -c ')) execFileSync('/bin/sh', ['-c', last], { env: { HOME: home, PATH: process.env.PATH }, timeout: 20000 });   // a command of the one builder: run there
-      return '';
-    } };
-    return far;
-  };
-  const ssh = async (ws, mode, { stays = false } = {}) => { const h = hubOf(), far = farHome(h); h.put('refuses', 'EIO'); const x = await create(h, { hostId: SSH.id, mode }, { ws, far }); if (stays) await sleep(200); else await waitFact(() => far.there() === OTHER && attached(h).length === 0, 'the take-back'); return { h, x, laid: String(far.laid), there: far.there(), files: attached(h) }; };
-  for (const [mode, n] of [['chat', 1], ['terminal', 0]]) {   // (n: a chat's attach file; a terminal's line needs none)
-    const p = await ssh(WS, mode), q = await ssh(LAID, mode, { stays: true });
-    ok(p.h.starts.length === 0 && (p.x.error || {}).code === 'record-not-saved' && p.laid.split(',').length === 2 && p.there === OTHER && p.files.length === 0, `a ${mode} over ssh: its own token file goes from that machine and another conversation's stays; the attach's file here goes too (${p.files.length} left)`, { ...told(p.h, p.x), laid: p.laid, there: p.there, files: p.files });
-    ok(q.there === q.laid && q.laid.split(',').length === 2 && q.files.length === n, 'RED (nothing taken back there): its token file stays', { ...told(q.h, q.x), laid: q.laid, there: q.there, files: q.files });
-  }
 }
 
 console.log('⑤ the next hub: a record left at «starting»');

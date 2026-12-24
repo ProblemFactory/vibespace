@@ -108,9 +108,9 @@ const runsOn = (acct, home) => { try { const j = JSON.parse(fs.readFileSync(path
 const cfgOf = (acct, home) => { try { return JSON.parse(fs.readFileSync(path.join(acct.there(home), '.claude.json'), 'utf8')).oauthAccount?.emailAddress || null; } catch { return null; } };
 
 /** one start on the real ladder → { refused, started, line, calls, looks, sentLogin, swept }; `headless` = no page behind it, `first` = a folder ahead
- *  of the machine's PATH, `integration` = VibeSpace's tools go along, `between` = what happens there once the look has answered */
+ *  of the machine's PATH, `integration` = VibeSpace's tools go along, `between` = what happens there once the look has answered; `back` = the take-back the ladder handed the create */
 const start = async (acct, home, { Lm = SL, mode = 'terminal', pick = true, data = {}, look = 'answers', keeper = null, agentd = null, spawnAccount = null, mac = false, first = mac ? MAC : null, headless = false, integration = false, hostId = 'ssh-m', nobody = false, words = [], pairs = [], between: meanwhile = null, sweepOpts = null, runPays = null, device = null } = {}) => {   // `device` = the link of that machine's own agent, else none (all goes by ssh) · `nobody` = no account on the start, as the create hands the way back; `words`, `pairs` = the program's own words and marks
-  const calls = [], said = [], swept = [], descr = CREDS[acct.backend]; let runs = 0;
+  const calls = [], said = [], swept = [], descr = CREDS[acct.backend]; let runs = 0, back = null;
   const isLook = (s) => s.includes(descr.heldLook.script);
   const execFileAsync = (prog, args, { input, encoding = 'buffer' } = {}) => new Promise((res, rej) => {
     const script = prog === 'ssh' ? String(args[args.length - 1]) : null, call = { prog, args, script, look: script !== null && isLook(script), input: input != null, out: '' };
@@ -129,9 +129,9 @@ const start = async (acct, home, { Lm = SL, mode = 'terminal', pick = true, data
   const ctx = { hosts, path, fs, os: require('node:os'), AGENT_BIN_DIR: path.join(REPO, 'data', 'bin'), EDITOR_CMD: '/n/editor', PORT: 3456, ownerWriteRefusal: () => 'a test root writes no other machine\'s settings', cliConfigPlanB64: () => '',
     serverSetting: (k) => (k === 'accounts.shipSubscriptionToRemote' ? true : undefined), ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), NODE_CMD: '/n/node', agentdRemote: agentd };
   const ans = await Lm[mode]({ ctx, execFileAsync, ws: { send: (m) => said.push(JSON.parse(m)), ...(headless ? { _headless: true } : {}) }, data: { reqId: 7, hostId, ...(pick ? { accountId: acct.id } : {}), ...data }, id: 'sess-1-1', backend: acct.backend, SP: {}, sessionMode: mode, session,
-    cwd: '/home/u/p', spawnAccount: account, integrationOn: integration, spawnBrowserPre: '', needsClaudeLoginHelper: false, sweepOpts: sweepOpts || (() => ({ sweep: (rid, q) => { swept.push(rid); return `: ${q(rid)}`; } })), runPays, h, shq, rcmd: prog, rargs: words, spawnCmd: prog, spawnArgs: [], spawnEnvPairs: pairs, spawnCwd: '/home/u/p' });
+    cwd: '/home/u/p', spawnAccount: account, integrationOn: integration, spawnBrowserPre: '', needsClaudeLoginHelper: false, sweepOpts: sweepOpts || (() => ({ sweep: (rid, q) => { swept.push(rid); return `: ${q(rid)}`; } })), runPays, h, shq, rcmd: prog, rargs: words, spawnCmd: prog, spawnArgs: [], spawnEnvPairs: pairs, spawnCwd: '/home/u/p', laid: (f) => { back = f; } });
   const looks = calls.filter((c) => c.look);
-  return { refused: said.find((m) => m.type === 'error') || null, started: !!ans, args: (ans && ans.spawnArgs) || [], line: ans ? String((ans.spawnArgs || []).slice(-1)[0] || '') : '', calls, looks, swept: swept.length, runs, said,
+  return { refused: said.find((m) => m.type === 'error') || null, started: !!ans, args: (ans && ans.spawnArgs) || [], line: ans ? String((ans.spawnArgs || []).slice(-1)[0] || '') : '', calls, looks, swept: swept.length, runs, said, back,
     sentLogin: calls.some((c) => (c.prog === 'tar' && c.args.includes(acct.dir)) || (c.script !== null && c.input && c.script.includes('tar -x --keep-newer-files'))) };   // the account's folder packed, or its ship: the chat's own tools go the same way and are no login
 };
 const isHeld = (r, name, who) => !!r.refused && r.refused.code === 'held_login_other' && !r.started && !r.sentLogin && r.refused.reqId === 7
@@ -143,7 +143,7 @@ const LOOK = 'const other = await otherLoginThere(h, rc);', EARLY = "if (e && e.
 const noLook = MC.load(SSH_REL, anchored(SSH_SRC, LOOK, 'const other = null;', 'the ship without its look'), 'no-look');
 const bothFiles = MC.load(SSH_REL, anchored(SSH_SRC, '...heal, ...kept,', "...heal, 'set --',", 'the ship that sends the settings file whatever stays there'), 'both-files');
 const leavesBeside = MC.load(SSH_REL, anchored(SSH_SRC, 'else rm -f ${beside.map((f) => `"${rdir}/${f}"`).join(\' \')}; ', '', 'the ship that leaves the file beside a login it replaces'), 'leaves-beside');
-const refusesAtOnce = MC.load(SSH_REL, anchored(SSH_SRC, EARLY, "if (e && e.code === 'held_login_other') { await refuseHeld(e, ra); return; } else {", 'the chat that refuses at once'), 'at-once');
+const refusesAtOnce = MC.load(SSH_REL, anchored(SSH_SRC, EARLY, "if (e && e.code === 'held_login_other') { refuseHeld(e); return; } else {", 'the chat that refuses at once'), 'at-once');
 
 console.log("— ① another account's sign-in in that account's folder there");
 {
@@ -489,11 +489,11 @@ console.log('— ⑩ who is told what, and what stays behind');
   const s1 = await asks(co, seatOnly), s2 = await asks(co, seatOnly, { Lm: byAddress });
   ok(!!s1.refused && !s1.started && s1.refused.message.includes('belongs to another account') && !/another organization/.test(plain(s1)) && !!s2.refused && /in another organization/.test(plain(s2)),
     'one address and one organization, another person: refused as another account, not «in another organization»; RED (the sentence chosen by an equal address alone, a copy): it said so', [plain(s1), plain(s2)]);
-  // what a refused start had sent: the conversation's own file goes again
-  const noTakeBack = MC.load(SSH_REL, anchored(SSH_SRC, 'other: e.other, ws }))); await dropShipped(ra0); };', 'other: e.other, ws }))); };', 'the refusal that takes nothing back'), 'no-take-back');
-  const its = async (o) => { const r = await asks(c, other, { integration: true, ...o }); return { held: isHeld(r, 'Work', B), sent: r.calls.some((q) => q.prog === 'tar' && q.args.includes('.tok-sess-1-1')), takenBack: r.calls.filter((q) => q.script && RC.isBuilt(q.script) && q.script.includes('rm -f "$HOME/.vibespace/bin/$t"') && q.script.includes('.tok-sess-1-1')).length, left: fs.existsSync(path.join(r.home, '.vibespace', 'bin', '.tok-sess-1-1')), tools: fs.existsSync(path.join(r.home, '.vibespace', 'bin', 'vibespace-docs')) }; };
+  // what a refused start had sent: the conversation's own file goes again, by the take-back the ladder handed the create (主开发 r16862 (4); that the create runs it on this way out too: test-start-laid-there ②)
+  const noTakeBack = MC.load(SSH_REL, anchored(SSH_SRC, " if (typeof laid === 'function') laid(takeBack);", '', 'the ladder that hands no take-back'), 'no-take-back');
+  const its = async (o) => { const r = await asks(c, other, { integration: true, ...o }); if (r.back) await r.back(); return { held: isHeld(r, 'Work', B), handed: !!r.back, sent: r.calls.some((q) => q.prog === 'tar' && q.args.includes('.tok-sess-1-1')), takenBack: r.calls.filter((q) => q.script && RC.isBuilt(q.script) && q.script.includes('rm -f "$HOME/.vibespace/bin/$t"') && q.script.includes('.tok-sess-1-1')).length, left: fs.existsSync(path.join(r.home, '.vibespace', 'bin', '.tok-sess-1-1')), tools: fs.existsSync(path.join(r.home, '.vibespace', 'bin', 'vibespace-docs')) }; };
   const t1 = await its({}), t2 = await its({ mode: 'chat', pick: false }), t3 = await its({ Lm: noTakeBack });
-  ok([t1, t2].every((q) => q.held && q.sent && q.takenBack === 1 && !q.left && q.tools) && t3.held && t3.sent && t3.left === true, "with VibeSpace's tools going along, a refused start takes back the conversation's own file it had sent, by one built command; RED (a copy that takes nothing back): the file stays on that machine", { t1, t2, t3 });
+  ok([t1, t2].every((q) => q.held && q.sent && q.handed && q.takenBack === 1 && !q.left && q.tools) && t3.held && t3.sent && !t3.handed && t3.left === true, "with VibeSpace's tools going along, a refused start's take-back removes the conversation's own file it had sent, by one built command; RED (a copy that hands no take-back): the file stays on that machine", { t1, t2, t3 });
   // a look that gave no reading (the start's own priority line, said once a machine by src/server/spawn-priority.js, is another matter's: every line but that one is counted)
   const heard = async (o, acct = c, plant = other) => { const out = [], was = console.warn; console.warn = (...a) => { const l = a.join(' '); if (!l.startsWith('[spawn-priority] ')) out.push(l); }; try { await asks(acct, plant, { hostId: 'ssh-q', ...o }); } finally { console.warn = was; } return out; };
   const j = [await heard({ look: 'no answer' }), await heard({ look: 'no answer', mode: 'chat' }), await heard({ look: 'noise' }), await heard({ look: 'no answer', hostId: 'ssh-r' }), await heard({}), await heard({ look: 'noise' })];

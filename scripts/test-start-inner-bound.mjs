@@ -89,15 +89,15 @@ const codexSpec = (mode, sandboxSupported, initialPrompt = '', sessionName = TYP
 // THE LADDER, driven as test-session-spawn-line's driveS drives it — integration ON: the real tools folder, an editor helper, a session
 // token, the real plan; a machine whose agent names the longest LISTED nice; every execFileAsync call recorded (what was sent there)
 const drive = async (mode, backend, { args, envPairs }, { Lm = SL, cwd = TYPED.cwd, data = {}, agentd = null, integration = true, browser = BROWSER_PRE, rcmd = RCMD[backend] } = {}) => {
-  const sent = [], calls = [], session = { agentToken: 'vsst_' + 'a'.repeat(24) }, id = newId();
+  const sent = [], calls = [], session = { agentToken: 'vsst_' + 'a'.repeat(24) }, id = newId(); let back = null;   // `back`: what takes back what this start laid, as the create is handed it
   const hosts = new Proxy({ get: () => ({ id: 'ssh-m', name: 'm' }), connectedDevice: () => ({ helloInfo: () => ({ nicePath: '/opt/homebrew/bin/nice', platform: 'darwin' }) }) },
     { get: (t, k) => (k in t ? t[k] : (k === 'sshArgs' ? () => ['-o', 'BatchMode=yes', 'u@ssh-host'] : k === 'sshEnv' ? () => ({}) : (typeof k === 'string' ? async () => null : undefined))) });
   const ctx = { hosts, path, fs, os, AGENT_BIN_DIR: path.join(REPO, 'data', 'bin'), EDITOR_CMD: path.join(SCR, 'editor', 'code'), PORT: 3456, ownerWriteRefusal: () => null,
     cliConfigPlanB64: () => PLAN, serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), NODE_CMD: '/n/node', agentdRemote: agentd };
   const c = { ctx, execFileAsync: async (prog, a) => { calls.push([prog, ...(a || [])]); return { stdout: '', stderr: '' }; }, ws: { send: (m) => sent.push(JSON.parse(m)) }, data: { reqId: 1, hostId: 'ssh-m', ...data }, id, backend, SP: {}, sessionMode: mode, session,
     cwd, spawnAccount: backend === 'claude' ? ACCOUNT : null, integrationOn: integration, spawnBrowserPre: browser, needsClaudeLoginHelper: false, sweepOpts: () => ({}), h: { id: 'ssh-m', name: 'm' },
-    shq, rcmd, rargs: args, spawnCmd: rcmd, spawnArgs: args, spawnEnvPairs: envPairs, spawnCwd: cwd };   // rcmd: the ask's answer (N7's terminal: a stand-in CLI in the scene's home)
-  const ans = await Lm[mode](c);
+    shq, rcmd, rargs: args, laid: (f) => { back = f; }, spawnCmd: rcmd, spawnArgs: args, spawnEnvPairs: envPairs, spawnCwd: cwd };   // rcmd: the ask's answer (N7's terminal: a stand-in CLI in the scene's home)
+  const ans = await Lm[mode](c); if (!ans && back) await back();   // …and runs it behind a refusal (src/ws-create.js `held.takeBack`)
   const last = String((ans && ans.spawnArgs || []).slice(-1)[0] || '');
   return { id, sent, calls, session, ans, last, parts: builtParts(last) };
 };
