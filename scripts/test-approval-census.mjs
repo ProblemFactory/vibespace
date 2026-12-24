@@ -908,7 +908,7 @@ function wiringProblems(src) {
   const code = stripLines(src).join('\n'), p = [];
   if (!/const p = DOMPurify\(typeof window === 'undefined' \? undefined : window\);/.test(code)) p.push('no DEDICATED instance (DOMPurify(window)) — hooks would reach every other DOMPurify user');
   if (!/if \(!p \|\| p\.isSupported !== true \|\| typeof p\.sanitize !== 'function'\) throw /.test(code)) p.push('no fail-closed door (DOMPurify hands the input back when it cannot run)');
-  for (const w of ["p.addHook('uponSanitizeAttribute', onAttribute);", "p.addHook('afterSanitizeAttributes', afterAttributes);", 'p.setConfig(SAFE_HTML_CONFIG);', 'return safeHtmlPurifier().sanitize(fewOpen(String(html ?? \'\')));']) if (!code.includes(w)) p.push('missing: ' + w);
+  for (const w of ["p.addHook('uponSanitizeAttribute', onAttribute);", "p.addHook('afterSanitizeAttributes', afterAttributes);", "p.addHook('uponSanitizeElement', insideOut);", 'p.setConfig(SAFE_HTML_CONFIG);', 'return safeHtmlPurifier().sanitize(fewOpen(String(html ?? \'\')));']) if (!code.includes(w)) p.push('missing: ' + w);
   if (/\bDOMPurify\.(sanitize|addHook|setConfig)\(/.test(code)) p.push('the shared default DOMPurify instance is configured or used');
   return p;
 }
@@ -1024,7 +1024,7 @@ const SH = await import(pathToFileURL(path.join(REPO, SAFE)).href);
   if (!(iw.includes('el.innerHTML = wordsHtml(src, { whole });') && !/from 'marked'|new Marked\(|md\.parse/.test(iw))) off.push('src/lib/inbox-window.js');
   ok(off.length === 0, 'the four sites the verifier named: assistant / peer / report text, a job panel\'s md and a file\'s markdown preview import and call sanitizeHtml; a For-you item is escaped text (wordsHtml — no markdown since lane foryou-honest)', off);
   ok(configProblems(SH).length === 0, `CONFIG: FORBID_TAGS ⊇ {${MUST_FORBID_TAGS.join(' ')}}, FORBID_ATTR ⊇ {${MUST_FORBID_ATTR.join(' ')}}, SANITIZE_NAMED_PROPS, no data-*, HTML only, nothing widened, frozen`, configProblems(SH));
-  ok(wiringProblems(readRepo(SAFE)).length === 0, 'WIRING: a dedicated DOMPurify instance, the two hooks, the config set once, fail closed, the shared default never touched', wiringProblems(readRepo(SAFE)));
+  ok(wiringProblems(readRepo(SAFE)).length === 0, 'WIRING: a dedicated DOMPurify instance, the three hooks, the config set once, fail closed, the shared default never touched', wiringProblems(readRepo(SAFE)));
   const bad = CLASS_CASES.filter(([tag, v, want]) => classOf(SH, tag, v) !== want).map(([tag, v, want, why]) => ({ tag, v, want, got: classOf(SH, tag, v), why }));
   ok(bad.length === 0, `CLASS: ${CLASS_CASES.length} cases — a product class never survives, a code fence keeps its language-*`, bad);
   const TAGS = ['div', 'span', 'p', 'a', 'code', 'pre', 'img', 'table', 'li'];
@@ -1065,6 +1065,8 @@ const SH = await import(pathToFileURL(path.join(REPO, SAFE)).href);
   // CONTROL (h5): the config never installed
   const h5 = patch('  p.setConfig(SAFE_HTML_CONFIG);\n', '');
   ok(h5 !== SRC && JSON.stringify(wiringProblems(h5)) === '["missing: p.setConfig(SAFE_HTML_CONFIG);"]', 'CONTROL (h5): a sanitizer that never installs its config is named by WIRING');
+  const h5b = patch("  p.addHook('uponSanitizeElement', insideOut);\n", '');
+  ok(h5b !== SRC && JSON.stringify(wiringProblems(h5b)) === JSON.stringify(["missing: p.addHook('uponSanitizeElement', insideOut);"]), 'CONTROL (h5b): and one that no longer takes out in one step what a refused element holds (test-chat-mermaid-chrome ⑦d reads its price)');
   // CONTROL (h6): the pre-fix call site — assistant text through the shared default DOMPurify
   const rel = 'src/lib/chat-renderers.js', cr = readRepo(rel);
   const h6 = cr.replace("import { sanitizeHtml } from './safe-html.js';", "import DOMPurify from 'dompurify';").replace("let html = sanitizeHtml(this._fileHrefs(typed ? TYPED_MD.parse(text || '') : marked.parse(text || '')));", "let html = DOMPurify.sanitize(this._fileHrefs(typed ? TYPED_MD.parse(text || '') : marked.parse(text || '')));");

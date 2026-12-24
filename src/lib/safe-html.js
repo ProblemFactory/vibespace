@@ -21,6 +21,7 @@
 //     no softer rule than any other value); every data-* the author wrote is removed first (ALLOW_DATA_ATTR false), so the
 //     only copy is ours; only the picture doors read it (src/lib/md-images.js imgSource), through the one resolver;
 //   · a link opens beside the workspace (target=_blank, rel=noopener noreferrer), never in place of the app;
+//   · what a refused element holds is taken out of it, moved, never copied level by level (`insideOut`);
 //   · HTML only (USE_PROFILES html): no inline SVG / MathML — an <svg overflow="visible"> with a transform paints
 //     outside its own box, over the card above it. Markdown never emits either.
 // What the callers add AFTER sanitizing (linkify's .chat-link spans, _wrapTables, the mermaid div, link targets) is
@@ -146,6 +147,40 @@ export function afterAttributes(node) {
   }
 }
 
+// ── WHAT A REFUSED ELEMENT HOLDS (row B-e95a) ──
+// An element with no place here goes and what is in it stays: DOMPurify copies each of its children, whole, to the place behind it, and comes to the copies next. A browser knows no `<Item/>`:
+// it opens an element that nobody closes, and the next one stands inside it, some five hundred deep. So a thousand lines of XML with no fence round them were copied level by level, half a
+// million elements. What a whole row of such elements holds is taken out in ONE step before that, moved and not copied, in its order; a form in it is left for its own turn, for DOMPurify drops one
+// whose fields answer for it, with all it holds. What is left is the text DOMPurify makes by itself. A copy differs from
+// what it is made of in two things: a `details` element with a name that stands open is shut by its original, which still stands open beside it, and a field or picture the parser gave to a form it does not stand in is that form's no more.
+/** of these what is inside goes as well: DOMPurify's own list, which it does not hand out (test-chat-mermaid-chrome compares the two) */
+export const INSIDE_GOES = new Set(['annotation-xml', 'audio', 'colgroup', 'desc', 'foreignobject', 'head', 'iframe', 'math', 'mi', 'mn', 'mo', 'ms', 'mtext', 'noembed', 'noframes', 'noscript', 'plaintext', 'script', 'style', 'svg', 'template', 'thead', 'title', 'video', 'xmp']);
+const FORBIDDEN = new Set(FORBID_TAGS);
+/** a form answers any question with a field of that name, and the text's own document with a picture or a form of that name: both are asked by the browser's words, never by theirs */
+let own = null;
+const ownWords = (get = (proto, name) => Object.getOwnPropertyDescriptor(proto, name).get) => ({ name: get(Node.prototype, 'nodeName'), home: get(Node.prototype, 'ownerDocument'), parent: get(Node.prototype, 'parentNode'), next: get(Node.prototype, 'nextSibling'), child: get(Element.prototype, 'firstElementChild') });
+/** a refused element with another element inside. One that holds words alone is left to DOMPurify, for what they say may be its reason to drop them */
+function holdsMore(node, allowed) {
+  if (!(node instanceof HTMLElement) || !own.child.call(node)) return false;
+  const name = own.name.call(node).toLowerCase();
+  return (FORBIDDEN.has(name) || !allowed[name]) && !INSIDE_GOES.has(name);
+}
+export function insideOut(node, { allowedTags }) {
+  own ||= ownWords();
+  if (!holdsMore(node, allowedTags)) return;
+  if (!(node.firstElementChild instanceof Node) && /<[/\w!]/.test(node.innerHTML) && /<[/\w!]/.test(node.textContent)) return;   // a form two of whose fields answer here: DOMPurify asks it these, as it is, and drops it with all it holds where its words hold a tag
+  const walk = Document.prototype.createTreeWalker.call(own.home.call(node), node), parent = own.parent.call(node), next = own.next.call(node), kept = [];
+  let at = walk.firstChild();
+  while (at) {
+    if (!(at instanceof HTMLFormElement) && holdsMore(at, allowedTags)) { at = walk.firstChild(); continue; }
+    kept.push(at);
+    at = walk.nextSibling();
+    while (!at && walk.parentNode() && walk.currentNode !== node) at = walk.nextSibling();
+  }
+  for (const one of kept) Node.prototype.insertBefore.call(parent, one, next);
+  Element.prototype.replaceChildren.call(node);
+}
+
 let purifier = null;
 function safeHtmlPurifier() {
   if (purifier) return purifier;
@@ -153,6 +188,7 @@ function safeHtmlPurifier() {
   if (!p || p.isSupported !== true || typeof p.sanitize !== 'function') throw new Error('safe-html: no DOM to sanitize with — refusing to pass HTML through unsanitized');
   p.addHook('uponSanitizeAttribute', onAttribute);
   p.addHook('afterSanitizeAttributes', afterAttributes);
+  p.addHook('uponSanitizeElement', insideOut);
   p.setConfig(SAFE_HTML_CONFIG);
   purifier = p;
   return p;

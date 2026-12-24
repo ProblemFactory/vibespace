@@ -29,14 +29,15 @@
 //     ⑦'s own: a browser that reports a dropped inline handler (Chrome ≥ 156) files the probe's — expected by its payload,
 //     and THE HUB'S VERDICT on it is the sanitizer's parse (kind sanitizer-parse, no notice, For you empty, Diagnostics'
 //     sanitizer count +1); an older one files none
-// PNGs: $VIBESPACE_CMM_PNG_DIR/{chat-dark,chat-source,chat-failed,chat-light,editor-preview,zoom-window}.png
+//   ⑰ more tags nobody closes than a text may have, and XML with no fence round it, as a person sees them: at a desk in English, on a phone in Chinese
+// PNGs: $VS_UI_SHOTS_DIR (the kit's `--shots`) or $VIBESPACE_CMM_PNG_DIR /{chat-dark,chat-source,chat-failed,chat-light,editor-preview,zoom-window}.png, and ⑰'s {tags-under,tags-past,xml-no-fence}-<language>-<width>.png
 import { spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, evalInBlankTab, cspReportLines, takeProbeCspReport, probeVerdictFault, REPORTS_DROPPED_HANDLER, CHROME_STORE, CHROME_QUIET, chromeNames } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, evalInBlankTab, cspReportLines, takeProbeCspReport, probeVerdictFault, REPORTS_DROPPED_HANDLER, CHROME_STORE, CHROME_QUIET, chromeNames, anchored } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv, SOCKET_BASE_ENV } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts, and the name of the run's own socket folder
 import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
@@ -55,7 +56,7 @@ let failed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 1400) : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 30000, step = 200) => { const t = Date.now() + ms; while (Date.now() < t) { let v = null; try { v = await fn(); } catch { } if (v) return v; await sleep(step); } return null; };
-const PNG_DIR = process.env.VIBESPACE_CMM_PNG_DIR || null;
+const PNG_DIR = process.env.VS_UI_SHOTS_DIR || process.env.VIBESPACE_CMM_PNG_DIR || null;
 const [PORT, CDP_PORT] = await freePorts(2);
 const VNC_ENV = await vncEnv();
 const wt = scratch('cmm-chrome');
@@ -382,6 +383,48 @@ try {
     check(`…two thousand before five hundred blocks: ${few?.stay} stay, ${few?.made} elements are made (at most ${few?.sum} more than the ${few?.tags} tags there are), every word is there; read and cleaned in ${few?.ms} ms`, !!few && few.stay === Math.floor(few.sum / few.tags) && few.made < few.sum + few.tags && few.words === true && few.safe === true, few);
   }
 
+  // ════ ⑦d WHAT A REFUSED ELEMENT HOLDS (row B-e95a; safe-html.js `insideOut`): moved out, not copied, and the text is the one DOMPurify makes by itself ════
+  {
+    const OUT_SRC = fs.readFileSync(path.join(wt, 'src/lib/safe-html.js'), 'utf8'), LIB = fs.readFileSync(path.join(wt, 'node_modules/dompurify/dist/purify.es.mjs'), 'utf8');
+    const bundleOf = (src) => esbuild.buildSync({ stdin: { contents: src + "\nexport { default as DOMPurify } from 'dompurify';", resolveDir: path.join(wt, 'src/lib'), loader: 'js' }, bundle: true, format: 'iife', globalName: '__OUT', platform: 'browser', write: false, logLevel: 'error' }).outputFiles[0].text;
+    // every element and word that is copied is counted, by the very function DOMPurify takes; `plain` is DOMPurify with all of ours but the step; a document that is read into answers for one of its words as a picture of that name makes it do in some browsers
+    const COUNTED = (src, seed) => `let copied = 0; const all = (n) => { const w = document.createTreeWalker(n); let k = 1; while (w.nextNode()) k++; return k; }, own = Node.prototype.cloneNode; Node.prototype.cloneNode = function (deep) { const c = own.call(this, deep); copied += deep ? all(c) : 1; return c; };
+      const asDoc = DOMParser.prototype.parseFromString; DOMParser.prototype.parseFromString = function (...a) { return Object.defineProperty(asDoc.apply(this, a), 'createTreeWalker', { value: null }); };
+      const given = (h) => [...asDoc.call(new DOMParser(), h, 'text/html').querySelectorAll('button, fieldset, input, object, output, select, textarea')].some((f) => f.form && !Node.prototype.contains.call(f.form, f) && !f.hasAttribute('form'));
+      ${bundleOf(src)}
+      const plain = __OUT.DOMPurify(window); plain.addHook('uponSanitizeAttribute', __OUT.onAttribute); plain.addHook('afterSanitizeAttributes', __OUT.afterAttributes); plain.setConfig(__OUT.SAFE_HTML_CONFIG);
+      const priced = (say, h) => { copied = 0; const t0 = performance.now(); let text; try { text = say(h); } catch (e) { text = 'threw ' + e.message; } return { text, copied, ms: Math.round(performance.now() - t0) }; }, asPlain = (h) => plain.sanitize(__OUT.fewOpen(h));
+      let seed = ${seed}; const draw = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >>> 8) % n; };`;
+    const PRICE = `return [['XML', '<config>\\n' + Array.from({ length: 1500 }, (_, i) => '  <item key="k' + i + '"/>\\n').join('') + '</config>'], ['labels', '<label>w '.repeat(1500)], ['closed', ('<Row><Cell>a</Cell><Cell><b>b</b></Cell></Row>').repeat(700)], ['forms', '<form><x></form>'.repeat(300) + '<i></i>'.repeat(2000)]].map(([name, h]) => { const now = priced(__OUT.sanitizeHtml, h), was = priced(asPlain, h); return { name, tags: h.split('<').length, now: now.copied, was: was.copied, ms: now.ms, wasMs: was.ms, same: now.text === was.text, words: now.text.length }; });`;
+    const SAME = `const PIECES = ['<Item/>', '<Item/>\\n', '<item x=1>', '</item>', '<x-card>', '</x-card>', '<form>', '</form>', '<input name=nodeName>', '<input name=firstElementChild>', '<input name=parentNode>', '<input name=childNodes>', '<input name=ownerDocument>', '<input name=nextSibling>', '<input name=insertBefore>', '<input name=replaceChildren>', '<form id=f>', '<input form=f name=nodeName>', '<form><input name=firstElementChild><input name=firstElementChild>&lt;b&gt;</form>', '<select><option>o<b>k</b></option><selectedcontent></selectedcontent></select>', '<select><option>o</option><selectedcontent></selectedcontent></select>', '<img name=createTreeWalker src=x>', '<label>', '</label>', '<button>', '</button>', '<select><option>o</select>', '<fieldset><legend>l</legend>', '</fieldset>', '<desc>', '</desc>', '<mi>w<item>g</item></mi>', '<annotation-xml>', '</annotation-xml>', '<title>t</title>', '<svg><g>w</g></svg>', '<svg><foreignObject><item>', '</foreignObject></svg>', '<math><mi>w</mi></math>', '<!-- c -->', '<!-- <b> -->', '<? pi ?>', '<xmp><i></xmp>', '<noscript><i>n</i></noscript>', '<template><item>t</item></template>', '<object>', '</object>', '<slot>', '</slot>', '<b>', '</b>', '<p>', '</p>', '<div style="top:0">', '</div>', '<table><tr><td>', '</td></tr></table>', '<table><thead><tr><th>h</th></tr></thead>', '<colgroup><col>', '<a href=#x>', '<a href="https://x.test/">', '</a>', '<img src=x>', '<img src="https://x.test/a.png">', '<h3 id=k class=z>', '</h3>', '<item>&lt;b&gt;</item>', '<item><!-- c -->&lt;b&gt;</item>', '<item>&lt;b&gt;<b>k</b></item>', '<item>&lt;b&gt;<label></label></item>', '<code class="language-js ut-x">', '</code>', '<audio><source src=x>w</audio>', '<video>', '</video>', '<ul><li>', '</li></ul>', 'w', ' \\n', '<item>'.repeat(4), '</item>'.repeat(3)];
+      const mixes = Array.from({ length: 1500 }, () => { const few = Array.from({ length: 2 + draw(8) }, () => PIECES[draw(PIECES.length)]); return Array.from({ length: 3 + draw(30) }, () => few[draw(few.length)]).join(''); }), read = mixes.map((h) => { const now = priced(__OUT.sanitizeHtml, h), was = priced(asPlain, h); return { h, now: now.text, was: was.text, fewer: now.copied < was.copied, more: now.copied > was.copied, given: given(h) }; }), off = read.filter((r) => r.now !== r.was && (!r.given || /^threw /.test(r.now)));
+      return { off: off.length, given: read.filter((r) => r.given).length, fewer: read.filter((r) => r.fewer).length, more: read.filter((r) => r.more).length, words: read.filter((r) => r.was.length > 20).length, first: off.length ? { h: off[0].h.slice(0, 600), now: off[0].now.slice(0, 400), was: off[0].was.slice(0, 400) } : null };`;
+    const t7d = Date.now(), asks = (src, what, seed = 7) => evalInBlankTab(CDP_PORT, `(async () => { ${COUNTED(src, seed)}\n ${what} })()`, { ms: 90000 });
+    const price = await asks(OUT_SRC, PRICE), same = []; for (const seed of [7, 8, 9]) same.push(await asks(OUT_SRC, SAME, seed));
+    const DETAILS = `const d = '<details name="a" open><summary>s</summary>w</details>', h = '<item>' + d + '</item>'; return { now: priced(__OUT.sanitizeHtml, h).text, was: priced(asPlain, h).text, bare: priced(asPlain, d).text, shuts: 'name' in HTMLDetailsElement.prototype, theirs: ['<x><div><div><form><i></i>words</div><input name=nodeName></div></x>', '<x><div><div><form><!--c-->&lt;b&gt;</div><input name=firstElementChild></div></x>'].map((f) => ({ given: given(f), now: priced(__OUT.sanitizeHtml, f).text, was: priced(asPlain, f).text })) };`, one = await asks(OUT_SRC, DETAILS);
+    const [xml, labels, closed, forms] = price, sumOf = (k) => same.reduce((n, x) => n + x[k], 0);
+    check(`XML with no fence round it: of ${xml?.tags} elements, each inside the one before, ${xml?.now} parts are copied in ${xml?.ms} ms (DOMPurify by itself ${xml?.was}, ${xml?.wasMs} ms); labels ${labels?.now} (${labels?.was}); closed rows ${closed?.now} (${closed?.was}); forms, each inside the one before, ${forms?.now} in ${forms?.ms} ms (${forms?.was}, ${forms?.wasMs} ms); the text is the same in each`, price.length === 4 && price.every((r) => r.same && r.words > 1000 && r.now <= r.tags) && [xml, labels, forms].every((r) => r.was > 100 * (r.now + 1)), price);
+    check(`…and in 4 500 mixtures of what is refused, what goes with all it holds, what stays, and forms and pictures whose names answer for them: ${sumOf('off')} differ from DOMPurify's own text, letter for letter (${sumOf('given')} not judged, where the parser gives a form a field that does not stand in it); ${sumOf('fewer')} of them take fewer copies, ${sumOf('more')} more`, sumOf('off') === 0 && sumOf('given') < 1500 && sumOf('fewer') > 1000 && sumOf('more') === 0 && sumOf('words') > 2000, same);
+    check(`a copy differs in two things. A <details> that stands open and has a name stays open in a refused element, as it does in none; ${one?.shuts ? 'the copy DOMPurify makes is shut by its original' : 'this browser shuts none'}`, !!one && one.now === one.bare && / open/.test(one.now) && / open/.test(one.was) === !one.shuts, one);
+    check('…and a field the parser gave to a form it does not stand in goes on answering for it: that form goes with its words, or keeps words that DOMPurify\'s copy loses; nothing but words either way', !!one && one.theirs.every((f) => f.given && !/<(?:form|x)[ >]/.test(f.now)) && JSON.stringify(one.theirs.map((f) => [f.now, f.was].map((x) => /words|&lt;b&gt;/.test(x)))) === '[[false,true],[true,false]]', one && one.theirs);
+    const its = (/const DEFAULT_FORBID_CONTENTS = addToSet\(\{\}, \[([^\]]*)\]\);/.exec(LIB) || [])[1], ours = (/export const INSIDE_GOES = new Set\(\[([^\]]*)\]\);/.exec(OUT_SRC) || [])[1];
+    check('the list of what goes with all it holds is the library\'s own, name for name', !!its && its === ours, { its, ours });
+    const RED = [
+      ['with no such step', "  p.addHook('uponSanitizeElement', insideOut);\n", '', PRICE, (r) => r[0].now === r[0].was && r[0].same],
+      ['by what is not allowed alone', '(FORBIDDEN.has(name) || !allowed[name])', '!allowed[name]', PRICE, (r) => r[1].now === r[1].was && r[0].now === xml.now],
+      ['a form left to it', 'if (!holdsMore(node, allowedTags)) return;', 'if (node instanceof HTMLFormElement || !holdsMore(node, allowedTags)) return;', PRICE, (r) => r[3].now > 1000 * (forms.now + 1) && r[0].now === xml.now],
+      ['a form inside not left for its own turn', '!(at instanceof HTMLFormElement) && ', '', SAME, (r) => r.off > 0],
+      ['a form asked for the next one by its own field', 'next = own.next.call(node)', 'next = node.nextSibling', SAME, (r) => r.off > 0 && /^threw /.test(r.first.now)],
+      ['a form asked by its own field', 'own.home.call(node)', 'node.ownerDocument', SAME, (r) => r.off > 0 && /^threw /.test(r.first.now)],
+      ['the text\'s document asked by its own word', 'Document.prototype.createTreeWalker.call(own.home.call(node), node)', 'own.home.call(node).createTreeWalker(node)', SAME, (r) => r.off > 0 && /^threw /.test(r.first.now)],
+      ['a form two of whose fields answer taken apart', 'if (!(node.firstElementChild instanceof Node) && /<[/\\w!]/', 'if (false && /<[/\\w!]/', SAME, (r) => r.off > 0 && !/^threw /.test(r.first.now)],
+      ['what goes with all it holds kept', ' && !INSIDE_GOES.has(name);', ';', SAME, (r) => r.off > 0],
+      ['words alone taken out too', '!own.child.call(node)', '!node.firstChild', SAME, (r) => r.off > 0 && !/^threw /.test(r.first.now)],
+    ];
+    for (const [name, from, to, what, red] of RED) { const r = await asks(anchored(OUT_SRC, from, to, name), what); check(`RED (${name}): ${JSON.stringify(Array.isArray(r) ? r.map((x) => x.now) : r && { off: r.off, first: r.first }).slice(0, 300)}`, red(r), r); }
+    console.log(`  (⑦d: ${Math.round((Date.now() - t7d) / 1000)} s)`);
+  }
+
   // ════ ⑧ the editor's preview ════
   console.log('── ⑧ the editor\'s Markdown preview ──');
   await ev(`(app.openEditor(${JSON.stringify(path.join(CWD, 'flow.md'))}, 'flow.md'), true)`);
@@ -602,6 +645,31 @@ try {
   check(`⑦'s own probe: ${browser} ${p0 ? `reported its dropped handler — EXPECTED, taken (script-src-attr inline «${p0.sample}», set by ${p0.source} at ${p0.line}:${p0.column}); THE HUB'S VERDICT: ${probe.kind ? `kind ${probe.kind}` : 'the app page\'s'}, ${probe.noticed ? 'filed as a notice' : 'no notice'}, For you ${forYou && forYou.length ? `${forYou.length} page-security notice(s)` : 'empty'}, Diagnostics' sanitizer count +${(cspAfter?.sanitizer?.lines ?? NaN) - (cspBefore?.sanitizer?.lines ?? NaN)}` : `sent none (NONE SEEN, its first look and ${late7 ? late7.after : 0} ms more): this Chrome sent none — the hub's naming of it NOT READ here (read with no browser by test-csp-report §③d); Diagnostics' sanitizer count +${(cspAfter?.sanitizer?.lines ?? NaN) - (cspBefore?.sanitizer?.lines ?? NaN)}`}`, gateOf(probe.ok) && !fault, fault || probe.taken);
   const csp = cspReportLines(); // this suite's report lines less what it took (scratch.mjs — the take never rewrites the hub's file, B-c327)
   check('the app page reported nothing ELSE to its CSP (script-src \'self\': every script came from this origin)', csp.length === 0, csp.slice(0, 4));
+  // ════ ⑰ more tags nobody closes than a text may have, as a person sees it (safe-html.js `fewOpen`) ════
+  // Last of all, for it opens the page anew: under the bound, past it, and the XML of ⑦d; at a desk in English and on a phone in Chinese
+  console.log('── ⑰ a message with more tags nobody closes than it may have ──');
+  {
+    const points = (n) => ['The notes, pasted as they came:', '', ...Array.from({ length: n }, (_, i) => `- <b>Point ${i + 1}: what was changed there`)].join('\n'), XML = ['The settings:', '', '<config>', ...Array.from({ length: 30 }, (_, i) => `  <item key="k${i + 1}"/> value ${i + 1}`), '</config>', '', 'That is all.'].join('\n');
+    const SEEN = (id) => `(() => { const w = ${WIN}, m = w && w.element.querySelector(${JSON.stringify(msgSel(id))}), t = m && m.querySelector('.chat-text'); if (!t) return null; const items = [...t.querySelectorAll('li')].map((e) => e.textContent.trim()), at = items.findIndex((x) => x.startsWith('<b>')); return { items: items.length, at, words: items.filter((x) => x.startsWith('<b>')).length, in: items.every((x, i) => x === (x.startsWith('<b>') ? '<b>' : '') + 'Point ' + (i + 1) + ': what was changed there'), bold: t.querySelectorAll('b').length, text: t.textContent.replace(/\\s+/g, ' ').trim().slice(0, 700) }; })()`;
+    for (const [lang, width, height] of [['en', 1280, 900], ['zh', 390, 844]]) {
+      await S('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 }); await S('Emulation.setTouchEmulationEnabled', { enabled: width < 600 });
+      await S('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', '${lang}'); } catch {}` });
+      await ev('(window.__before = true)'); await S('Page.navigate', { url: `${ORIGIN}/` });
+      const there = await until(() => ev("!window.__before && !!(window.app && window.app.wm && app.ws && app.sidebar) && !document.getElementById('loading-screen')"), 60000, 300);
+      await ev(`(app.wm.windows.forEach((w) => app.wm.closeWindow(w.id)), app.viewSession(${JSON.stringify(SID)}, ${JSON.stringify(CWD)}, 'Diagrams', { backend: 'claude', backendSessionId: ${JSON.stringify(SID)} }), true)`);
+      await until(() => ev(`!!(${WIN}) && !!${VIEW} && (${WIN}).element.querySelectorAll('.chat-msg').length > 1`), 20000);
+      if (width >= 600) await ev(`(() => { const w = ${WIN}; if (w && !w.isMaximized) app.wm.toggleMaximize(w.id); return true; })()`);
+      for (const [id, text] of [['cmm-under', points(100)], ['cmm-past', points(200)], ['cmm-xml', XML]]) await ev(liveMsg(id, text));
+      const under = await until(() => ev(SEEN('cmm-under')), 15000), past = await until(() => ev(SEEN('cmm-past')), 15000), xml = await until(() => ev(SEEN('cmm-xml')), 15000);
+      check(`${lang}, ${width} wide: a hundred points, a tag in each that nobody closes, are drawn as ever; of two hundred the later ones show the tag as it was typed (from point ${past && past.at + 1} on), and no word is missing`, !!there && !!under && under.items === 100 && under.words === 0 && under.in && !!past && past.items === 200 && past.at > 50 && past.words === 200 - past.at && past.in, { under, past });
+      check('…and XML with no fence round it shows every word between its tags, in its order', !!xml && xml.text === `The settings: ${Array.from({ length: 30 }, (_, i) => `value ${i + 1}`).join(' ')} That is all.`, xml);
+      const page = await ev(`(() => { const said = [...(${WIN}).element.querySelectorAll('button[title]')].map((b) => b.title); return { width: innerWidth, said: said.length, zh: said.filter((x) => /[\\u4e00-\\u9fff]/.test(x)).length }; })()`);
+      check(`…on a page ${width} wide whose buttons speak ${lang}`, !!page && page.width === width && page.said > 0 && (lang === 'zh' ? page.zh > 0 : page.zh === 0), page);
+      const show = async (id, item, name) => { await ev(`(() => { const m = (${WIN}).element.querySelector(${JSON.stringify(msgSel(id))}); (m.querySelectorAll('li')[${item}] || m).scrollIntoView({ block: 'center' }); return true; })()`); await sleep(700); await shot(`${name}-${lang}-${width}.png`); };
+      if (PNG_DIR) { await show('cmm-under', 90, 'tags-under'); await show('cmm-past', past ? past.at : 0, 'tags-past'); await show('cmm-xml', -1, 'xml-no-fence'); }
+    }
+  }
+
   check('no uncaught page error', pageErrors.length === 0, pageErrors.slice(0, 3));
 } catch (e) {
   failed++; console.error('  ✗ the suite threw: ' + (e && e.stack || e));
