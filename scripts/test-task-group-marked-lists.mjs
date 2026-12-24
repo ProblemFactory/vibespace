@@ -88,17 +88,11 @@ const USES = {
     'target.groups.filter': [1, 'facts', 'empty entries dropped, the marks go to the verdict'],
     'of facts.groupIds': [1, 'facts', 'each group\'s own visibility rows: no row stands under a mark, so an archived group opens nobody'],
   },
-  'src/exit-proxy.js': {
-    'groupIds.length': [1, 'facts', 'a list still being read: what it does hold is asked for the groups above'],
+  'src/caller-facts.js': {
+    'groupIds.length': [1, 'facts', 'a list still being read: what it does hold is asked for the groups above, for every door that judges a live conversation'],
   },
   'src/routes/browser.js': {
-    'taskIds.length': [2, 'facts', 'the same, for the browser\'s two callers: a conversation and a job'],
-  },
-  'src/server/connection-door.js': {
-    'groupIds.length': [1, 'facts', 'the same, for a connection'],
-  },
-  'src/server/window-targets-engine.js': {
-    'groupIds.length': [1, 'facts', 'the same, for a window'],
+    'taskIds.length': [1, 'facts', 'the same, for a job that asks for a browser'],
   },
   'src/server/channel-api.js': {
     'ctx.inheritedGroups.length': [2, 'stored', 'an empty list is not written; a marked one is'],
@@ -200,7 +194,7 @@ const planted = (file, edit) => { const t = new Map(TEXTS); t.set(file, edit(TEX
 const only = (wrong, ...says) => wrong.length === says.length && says.every((s, i) => wrong[i].includes(s));
 const RED = [
   ['a new caller of a maker in a file that had none', 'src/server/groups-hold.js', (t) => `${t}\nconst inSome = (tasks, a) => tasks.memberIds(a);\n`, ['src/server/groups-hold.js: the maker memberIds (1) has no row']],
-  ['a new count of a list in a file that carries one', 'src/exit-proxy.js', (t) => `${t}\nconst none = (f) => !f.groupIds.length;\n`, ['src/exit-proxy.js: the use f.groupIds.length (1) has no row']],
+  ['a new count of a list in a file that carries one', 'src/caller-facts.js', (t) => `${t}\nconst none = (f) => !f.groupIds.length;\n`, ['src/caller-facts.js: the use f.groupIds.length (1) has no row']],
   ['the release\'s line: a caller\'s group compared with no word for the living ones', 'src/server/conversation-ops.js', (t) => anchored(t, '!livingOf(caller.groups).includes(args.task)', '!(caller.groups || []).includes(args.task)', 'the living ones forgotten'),
     ['the use livingOf(caller.groups).includes stands 1 times, its row says 2', 'the use caller.groups.includes (1) has no row']],
   ['the reader of a list dropped, its row left', 'src/server/roster-pass.js', (t) => anchored(t, 'tk.grantGroupsOf(groups).inherited', 'tk.lineage(groups)', 'the reader dropped'), ['src/server/roster-pass.js: the row of the maker grantGroupsOf has no place']],

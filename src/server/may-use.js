@@ -28,8 +28,7 @@
  * create({...}) → { factsOf(key, {webuiId}), viewFor(key, {webuiId}), mount(app) }; GET /api/may-use?key=<sessionKey>[&webuiId=]
  */
 const M = require('../may-use-model.js');
-const { windowNames } = require('../window-standing.js');   // row B-0848: what carries a window's name
-const { waitingForkOf } = require('../claude-lock-capture.js');   // row B-34bd: a waiting fork's source, for a list that leaves that one out
+const CF = require('../caller-facts.js');   // row B-f7b2: who the conversation is, by the one builder every door asks
 const VJ = require('../vault-job.js');
 const BUDGET_MS = 50;
 /** B-5b8a (主开发 r7479): CAN THIS CONVERSATION MEET THE SIGN-IN NOTICE AT ALL — its backend's harness declares the notice's hook
@@ -89,9 +88,7 @@ function create({
     const backend = str(s.backend) || str(key.split(':')[0]) || 'claude';
     const cid = live ? str(addressableId(s)) : str(row.backendSessionId || row.sessionId || key.slice(key.indexOf(':') + 1));
     const bk = live ? str(s._browserKey) : (() => { try { return str(browserKeyOf(cid)); } catch { return ''; } })();
-    const named = live ? windowNames(s, live.id) : bk ? [bk] : [];   // row B-0848: once a window has gone on, its own names carry nothing
-    const conversationKeys = [...new Set([...(cid ? [cid] : []), ...named])];
-    const sessionKeys = [...new Set([...(cid ? [`${backend}:${cid}`] : []), ...named.filter((k) => k.startsWith('webui:'))])];
+    const { conversationKeys, sessionKeys, forkOf } = live ? CF.namesOf(s, live.id, { browserKey: true }) : CF.namesOfStopped({ id: cid, backend, browserKey: bk });
     let groups = [], groupIds = [], groupsUnreadable = false;   // row B-96a4: `groupIds` = what the doors judge (an archived group's mark among them), `groups` = the living ones, named
     try {
       const said = groupsOf({ sessionKey: (live && str(sessionKeyOf(s, live.id))) || key, cwd: s.cwd || '', hostId: str(s.host || s.hostId) || null, initialGroupId: live ? s._initialGroupId : undefined, initialGroupIds: live ? s._initialGroupIds : undefined }) || [];
@@ -102,7 +99,7 @@ function create({
     // that cannot be read is unreadable too, never «no parents»
     let inheritedGroupIds = [];
     if (!groupsUnreadable && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groupIds) || []).map(str); } catch (e) { groupsUnreadable = true; log(`[may-use] ${key}: the Task Groups' parents could not be read (${e && e.message}) — group grants said «unknown»`); } }
-    return { ok: true, ms: swept ? null : ms(t0), swept, facts: { key, live: !!live, webuiId: live ? live.id : null, cid, forkOf: live ? waitingForkOf(s) : null, browserKey: named.includes(bk) ? bk : '', conversationKeys, sessionKeys, groups, groupIds, inheritedGroupIds, groupsUnreadable,
+    return { ok: true, ms: swept ? null : ms(t0), swept, facts: { key, live: !!live, webuiId: live ? live.id : null, cid, forkOf, browserKey: conversationKeys.includes(bk) ? bk : '', conversationKeys, sessionKeys, groups, groupIds, inheritedGroupIds, groupsUnreadable,
       remote: !!(s.hostId || s.host), host: str(s.hostId || s.host) || null, noAgent: !!noAgentOf(backend), backend,
       // B-5b8a: the «SSH keys» row is drawn where the notice applies — a harness carrying its hook, on this hub's own machine; B-1bdf
       // unit 2a (主开发 r9179): on a PAIRED machine ONLY from that machine's own register receipt (s._noticeThere, kept by the dial / ssh

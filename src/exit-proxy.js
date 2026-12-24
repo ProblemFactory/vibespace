@@ -58,8 +58,8 @@ const folderUnreadCard = (machine) => `Your borrowed network on ${machine} was e
 const XS = require('./exit-shell.js');
 const SLOW = require('./slow-reader.js');   // row B-54e3: an exit takes no more from the far side while its near side is full
 const R = require('./window-reach.js');
-const { addressableId, liveForkPending, waitingForkOf } = require('./claude-lock-capture.js');
-const { windowNames } = require('./window-standing.js');   // row B-0848: what carries a window's name
+const { addressableId } = require('./claude-lock-capture.js');
+const CF = require('./caller-facts.js');   // who the caller is, for the grant model
 const GM = require('./grant-model.js');
 const GS = require('./server/grants-store.js');
 
@@ -177,27 +177,19 @@ class ExitProxyManager {
   }
 
   // ── context + facts ───────────────────────────────────────────────────────
-  /** Who the caller IS (window-targets-engine's ctxOf): every key it answers to — a pending fork only its
-   *  `webui:<id>` — and the Task Groups it belongs to RIGHT NOW (a throw ⇒ `unreadable`, never "no groups"). */
+  /** Who the caller IS, from the one builder (src/caller-facts.js, row B-f7b2): every key it answers to (a copy that waits: its `webui:<id>`, its source beside it)
+   *  and the Task Groups it belongs to RIGHT NOW (a throw ⇒ `unreadable`, never "no groups"). `unread`: the read is under way, or one archived group's folder is, and
+   *  only a row that leaves out THAT group is not judged yet (row B-96a4): its holder is kept as below */
   ctxFor(session, sessionId, { groups = true } = {}) {   // B-48a4 (B): `groups: false` = the session's own facts only, no Task Group walk
-    const s = session || {};
-    const keys = addressableId(s) ? R.callerKeys(s, sessionId) : windowNames(s, sessionId, { browser: false });   // (row B-0848: a terminal that is nobody answers to none)
-    let groupIds = [], unreadable = false, unread = false;
-    if (groups && typeof this.groupsOf === 'function') {
-      try { const gs = this.groupsOf(s, sessionId) || []; groupIds = gs.map((g) => String(g && typeof g === 'object' ? g.id : g)); if (gs.unread) { unreadable = true; unread = true; } else if (GM.stillReading(groupIds)) unread = true;   /* row B-96a4: only a row that leaves out THAT group, a living one or an archived one, is not judged yet: its holder is kept as below */ }
-      catch (e) { unreadable = true; if (!(e && e.code === 'TASK_GROUPS_UNREAD') || e.firstOfHold) this.log(`group membership unreadable for ${sessionId}: ${e.message}`); }   // a held store: one line a hold (lane bl-windows)
-    }
-    // lane lg-group-parents U3a: the ancestors of those groups (a child uses what its parents are granted; a parent's «除了»
-    // covers it) — a lineage that cannot be read is `unreadable` too, never «no parents». Row B-96a4: a list still being read is asked too: what
-    // stands above the groups it does hold is known, and so is what stands above one still being read
-    let inheritedGroupIds = [];
-    if ((!unreadable || groupIds.length) && typeof this.lineageOf === 'function') {
-      try { inheritedGroupIds = (this.lineageOf(groupIds) || []).map(String); }
-      catch (e) { unreadable = true; this.log(`group lineage unreadable for ${sessionId}: ${e.message}`); }
-    }
-    // lane grants-unify: the same keys in the grant model's ONE spelling (the conversation id; `webui:<id>` before it has one)
-    const conversationKeys = keys.map(GM.keyFromSessionKey).filter(Boolean);
-    return { sessionKeys: keys, conversationKeys, groupIds, inheritedGroupIds, ...(unreadable ? { unreadable: true } : {}), ...(unread ? { unread: true } : {}), ...(liveForkPending(s) ? { forkPending: true, forkOf: waitingForkOf(s) } : {}), ...(s._nobody ? { nobody: true } : {}) };   // row B-34bd: + its source, for a list that leaves that one out · row B-0848: + a terminal that is nobody now: no list reaches it
+    const f = CF.callerFacts(session, sessionId, {
+      groupsOf: groups && typeof this.groupsOf === 'function' ? (s, id) => this.groupsOf(s, id) : null,
+      lineageOf: typeof this.lineageOf === 'function' ? (ids) => this.lineageOf(ids) : null,   // lane lg-group-parents U3a: the ancestors (a child uses what its parents are granted; a parent's «除了» covers it)
+      onThrow: (what, e) => {
+        if (what === 'lineage') this.log(`group lineage unreadable for ${sessionId}: ${e.message}`);
+        else if (!(e && e.code === 'TASK_GROUPS_UNREAD') || e.firstOfHold) this.log(`group membership unreadable for ${sessionId}: ${e.message}`);   // a held store: one line a hold (lane bl-windows)
+      },
+    });
+    return { sessionKeys: f.sessionKeys, conversationKeys: f.conversationKeys, groupIds: f.groupIds, inheritedGroupIds: f.inheritedGroupIds, ...(f.groupsUnreadable ? { unreadable: true } : {}), ...(f.unread ? { unread: true } : {}), ...(f.forkPending ? { forkPending: true, forkOf: f.forkOf } : {}), ...(f.nobody ? { nobody: true } : {}) };
   }
   /** B-55dc THE LAW «nobody loses anything on an answer still being read»: a verdict that refuses ONLY because a group row
    *  could decide while the caller's membership is still being READ (not a store that threw) ends nothing — the holder is

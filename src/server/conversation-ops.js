@@ -49,7 +49,7 @@ const { capsOf } = require('../backend-caps');
 const SPEC = require('../conversation-spec.js');
 const { birthBindVerdict, birthBindOwed, birthBindWithout, sameConversation, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
 const { spawnGroupIds } = require('../new-session-spec.js'); // PURE: the Task Groups a start names
-const { claudeRun, liveForkPending, waitingForkOf, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, transcriptBegan } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
+const { claudeRun, liveForkPending, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, transcriptBegan } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
 const { runValuesOf, keptRunValues, leftPicksOf, paidBy, savedByHub, savedMoved, savedWaits, savedPicksOf } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 const { wentOnIn } = require('../window-conversation.js'); // row B-8c35: the conversation a window's program runs, where it is another than the window holds
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
@@ -1437,7 +1437,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   const byHand = (d, v, act) => (v && v.code === 'groups_unreadable' && ['machines', 'running'].includes(d.folderUnknown) ? `; the person can still ${act} it from its card in the sidebar` : '');
   // row B-34bd: a waiting fork has no id, so an exception that names its SOURCE is judged by `forkOf`: what the owner left out does not come in by a fork of it
   // …and `begun`: this window shows the conversation its own start began, so the key that opened the window opened it (round 572; without it a row that knows the window alone reaches nothing there)
-  const windowOf = (id) => { const s = id ? activeSessions.get(id) : null, of = waitingForkOf(s); return { ...(of ? { forkOf: of } : {}), ...(s && begunIdOf(s) ? { begun: true } : {}) }; };
+  const windowOf = (id) => { const s = id ? activeSessions.get(id) : null, of = s ? require('../caller-facts.js').namesOf(s, id).forkOf : null; return { ...(of ? { forkOf: of } : {}), ...(s && begunIdOf(s) ? { begun: true } : {}) }; };
   const targetOf = (base, inh) => ({ ...base, ...windowOf(base.webuiId), inherited: Array.isArray(inh) ? inh : [], ...(Array.isArray(inh) ? {} : { groupsUnreadable: true }) });
   /** The target, if the key reaches it → [s, id] | a named refusal. Its `noticeName` is the target's name for the owner's notice
    *  ONLY (B-119d): src/server/automation-engine.js reads it for that notice and never answers it, audits it or broadcasts it. */

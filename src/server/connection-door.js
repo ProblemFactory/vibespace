@@ -24,11 +24,11 @@
 const GM = require('../grant-model.js');
 const CM = require('../connection-model.js');
 const SS = require('../secret-shapes.js');
-const R = require('../window-reach.js');
 const PRINCIPAL = require('../browser-job-principal.js');
-const { addressableId, liveForkPending, waitingForkOf } = require('../claude-lock-capture.js');
+const { addressableId } = require('../claude-lock-capture.js');
+const CF = require('../caller-facts.js');   // who the caller is, for the grant model
 const { sameToken } = require('../pairing-token.js');
-const { agentTokenOf, windowNames } = require('../window-standing.js');   // the one reader of the token a window's agent hands · what carries the window's name
+const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
 
 const DOOR = 'connection';
 const STATUS = Object.freeze({ connections_off: 409, store_unreadable: 503, grants_unreadable: 503, no_such_connection: 404, connection_hub_only: 409,
@@ -81,16 +81,8 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
     for (const [id, s] of activeSessions) if (addressableId(s) === cid) return { s, id, job: { id: String(job.id) } };
     return no('owner_not_running', 'this job\'s conversation is not running on this VibeSpace');
   }
-  /** the caller's facts NOW for the grant model: its keys, its Task Groups and their parents (a throw ⇒ unreadable, never «none») */
-  function factsOf(s, id) {
-    const keys = addressableId(s) ? R.callerKeys(s, id) : windowNames(s, id, { browser: false });   // (row B-0848: a terminal that is nobody answers to none)
-    let groupIds = [], inheritedGroupIds = [], groupsUnreadable = false;
-    if (typeof groupsOf === 'function') {
-      try { const gs = groupsOf(s, id) || []; groupIds = gs.map((g) => String(g && typeof g === 'object' ? g.id : g)); if (gs.unread) groupsUnreadable = true; } catch { groupsUnreadable = true; }
-    }
-    if ((!groupsUnreadable || groupIds.length) && typeof lineageOf === 'function') {   /* row B-96a4: of a list still being read too, as the exit */ try { inheritedGroupIds = (lineageOf(groupIds) || []).map(String); } catch { groupsUnreadable = true; } }
-    return { conversationKeys: keys.map(GM.keyFromSessionKey).filter(Boolean), groupIds, inheritedGroupIds, groupsUnreadable, forkPending: !!liveForkPending(s), forkOf: waitingForkOf(s) };   // row B-34bd: + a waiting fork's source, for a list that leaves that one out
-  }
+  /** the caller's facts NOW for the grant model, from the one builder (src/caller-facts.js, row B-f7b2): its names, its Task Groups and their parents (a throw ⇒ unreadable, never «none») */
+  const factsOf = (s, id) => CF.callerFacts(s, id, { groupsOf, lineageOf });
   /** THE VERDICT (r10733 law 1: at every call, failing closed) → { ok, row } | a refusal */
   function judge(connectionId, c) {
     if (!on()) return no('connections_off', 'Connections are off in this VibeSpace\'s settings');

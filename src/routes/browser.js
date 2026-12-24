@@ -433,18 +433,15 @@ function keeperOr503(res) {
 function sessionFacts(id) {
   const s = ctx?.activeSessions?.get?.(id) || null;
   if (!s) return null;
-  let taskIds = [], groupsUnreadable = false;
-  try { const raw = ctx.tasksForSession?.(s, id) || []; if (raw.unread) groupsUnreadable = true; taskIds = raw.map((t) => (typeof t === 'string' ? t : t && t.id)).filter(Boolean); } catch (e) { taskIds = []; groupsUnreadable = true; if (!(e && e.code === 'TASK_GROUPS_UNREAD') || e.firstOfHold) console.warn(`[browser] ${id}: the Task Group list could not be read — ${e && e.message}`); }
+  // row B-f7b2: who it is, from the one builder (src/caller-facts.js): its names (its id, a borrowed one is nobody's; its webui key; its browser key: the keeper's keysOfKey set), what it is a copy of
+  // while it waits, its groups and their ancestors (the routes' own judgements — the keeper derives its own); a throw ⇒ unreadable
+  const c = require('../caller-facts.js').callerFacts(s, id, {
+    browserKey: true, groupsOf: ctx.tasksForSession ? (x, wid) => ctx.tasksForSession(x, wid) : null, lineageOf: typeof ctx.lineageOf === 'function' ? (ids) => ctx.lineageOf(ids) : null,
+    onThrow: (what, e) => { if (what !== 'groups') return; if (!(e && e.code === 'TASK_GROUPS_UNREAD') || e.firstOfHold) console.warn(`[browser] ${id}: the Task Group list could not be read — ${e && e.message}`); },
+  });
   // identity verify r2 (2026-09-28): a session on ANOTHER machine (an ssh host / a paired device — rung H) is named so
   const remote = !!(s.hostId || s.host || s._browserVariant === require('../browser-profiles.js').VARIANTS.H);
-  // lane grants-unify: the keys the grants store names this conversation by (its id — a borrowed one is nobody's —, its
-  // webui key, its browser key: the keeper's keysOfKey set)
-  const cid = require('../claude-lock-capture.js').addressableId(s);
-  const conversationKeys = [...new Set([...(cid ? [String(cid)] : []), ...windowNames(s, id)])];
-  // lane lg-group-parents U3b: the ancestors of those groups (the routes' own judgements — the keeper derives its own); a throw ⇒ unreadable. Row B-96a4: a list still being read is asked for them too, as the keeper asks
-  let inheritedTaskIds = [];
-  if ((!groupsUnreadable || taskIds.length) && typeof ctx.lineageOf === 'function') { try { inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }
-  return { session: s, sessionId: id, browserKey: s._browserKey || null, taskIds, inheritedTaskIds, groupsUnreadable, remote, conversationKeys, nameOf: ctx.groupNameOf || null };   // the chain's cure (B): + the name door
+  return { session: s, sessionId: id, browserKey: s._browserKey || null, taskIds: c.groupIds, inheritedTaskIds: c.inheritedGroupIds, groupsUnreadable: c.groupsUnreadable, remote, conversationKeys: c.conversationKeys, forkOf: c.forkOf, nameOf: ctx.groupNameOf || null };   // the chain's cure (B): + the name door
 }
 /**
  * THE ONE RESOLVER OF A PICKED LIVE SESSION (§6.3): the "Who can use it" dialog picks live sessions by their webui id;
@@ -2697,7 +2694,7 @@ router.post('/api/agent/browser/fill-vault', async (req, res) => {
     const s = f.session || {};
     const cid = require('../claude-lock-capture.js').addressableId(s) || (f.job && f.job.cid ? String(f.job.cid) : null);
     const facts = { conversationKeys: Array.isArray(f.conversationKeys) ? f.conversationKeys : [], groupIds: Array.isArray(f.taskIds) ? f.taskIds : [], inheritedGroupIds: Array.isArray(f.inheritedTaskIds) ? f.inheritedTaskIds : [], groupsUnreadable: unreadMark(f.groupsUnreadable) };   // lane lg-group-parents U3b: + the lineage (a web login); r12505 M1: its cause whole
-    const source = require('../claude-lock-capture.js').waitingForkOf(s); if (source) facts.forkOf = String(source);   // row B-fdab: a fork that waits for its first message is left out where the conversation it was made from is, here as in «What it may use»
+    if (f.forkOf) facts.forkOf = f.forkOf;   // row B-fdab: a fork that waits for its first message is left out where the conversation it was made from is, here as in «What it may use»
     const conv = cid ? String(cid) : f.sessionId;
     const actor = String(s.webuiName || s.name || '').slice(0, 80) || null;
     const owners = [cid, f.sessionId].filter(Boolean).map(String);
