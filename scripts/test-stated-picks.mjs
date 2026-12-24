@@ -147,7 +147,7 @@ say('— ③ THE LAST HAND CHANGE WINS');
   const p1 = await perm('success'), p2 = await perm('error');
   ok(!!p1.asked && p1.mid === PICK.permission && p1.saved === 'acceptEdits' && both(p1.out, back({ permission: 'acceptEdits' })), 'a permission mode set on the running conversation: saved when the CLI confirms it, not before', p1);
   ok(!!p2.asked && p2.saved === PICK.permission, '…one the CLI refused is not', p2);
-  const CONF = "try { require('../conversation-ops.js').handPick(session, { permission: pend.mode }); } catch { }", p3 = await perm('success', { parser: M.load(CL_REL, anchored(read(CL_REL), CONF, '', 'a confirmation nobody keeps'), 'no-confirm') });
+  const CONF = "try { require('../conversation-ops.js').handPick(session, require('../../stated-picks.js').pressedMode(pend)); } catch { }", p3 = await perm('success', { parser: M.load(CL_REL, anchored(read(CL_REL), CONF, '', 'a confirmation nobody keeps'), 'no-confirm') });
   ok(p3.saved === PICK.permission, 'RED, a confirmation nobody keeps: the next run is on the mode the person left', p3.saved);
   // …and the two other readers: their wrapper's record names the mode it runs in, with no id of the ask
   const other = async (backend, { old = 0, asks = true } = {}, o = {}) => { const w = world(o), id = backend + '-1', cid = CID(), key = `${backend}:${cid}`, mode = backend === 'codex' ? 'read-only' : 'plan', s = w.live(id, backend, { backendSessionId: cid, _permissionMode: 'default' });
@@ -155,7 +155,7 @@ say('— ③ THE LAST HAND CHANGE WINS');
     if (asks) await w.send({ type: 'set-permission-mode', sessionId: id, mode }); if (old) [...s._pendingModeReqs.values()].at(-1).ts -= old;
     const mid = w.saved(key).permission ?? null; await feed(backend === 'codex' ? { type: 'wrapper_meta', payload: { threadId: cid, permissionMode: mode } } : { type: 'acp', kind: 'config', ts: Date.now(), mode });
     return { mid, saved: w.saved(key).permission ?? null }; };
-  for (const [b, P, CUT, MODE] of [['codex', CX_REL, "require('../conversation-ops.js').handPick(session, { permission: payload.permissionMode });", 'read-only'], ['opencode', AC_REL, "require('../conversation-ops.js').handPick(session, { permission: m });", 'plan']]) {
+  for (const [b, P, CUT, MODE] of [['codex', CX_REL, "require('../conversation-ops.js').handPick(session, ST.pressedMode(press));", 'read-only'], ['opencode', AC_REL, "require('../conversation-ops.js').handPick(session, ST.pressedMode(press));", 'plan']]) {
     const g = await other(b), late = await other(b, { old: 121000 }), own = await other(b, { asks: false });
     ok(g.mid === null && g.saved === MODE && late.saved === null && own.saved === null, `${b}: a mode set on the running conversation is saved when its wrapper's record names it, not before; an ask two minutes old, or none, is no pick`, { g, late, own });
     const r1 = await other(b, {}, { proto: M.load(P, anchored(read(P), CUT, '', 'a confirmation nobody keeps'), b + '-deaf') }), r2 = await other(b, { old: 121000 }, { rule: ruleWith(' && now - Number(a.ts) <= MODE_ASK_MS);', ');', 'an old ask counts') });
@@ -221,7 +221,7 @@ say('— ③ THE LAST HAND CHANGE WINS');
   const q1 = await planned(INST, [], FIRST), q2 = await planned(INST, [], { ...FIRST, early: true }), q3 = await planned(EDITS, ['permission'], { to: 'acceptEdits' }), q4 = await planned(EDITS, ['permission'], { first: 'default', to: 'default' }), q5 = await planned(INST, [], { to: 'acceptEdits' });
   ok(q1 === 'plan none' && q2 === q1, 'a run on a mode nobody picked, «plan» set in the chat and the plan allowed: the CLI is back in that mode and nothing stays saved — also where it says «plan» before it answers the switch', { q1, q2 });
   ok(q3 === 'plan acceptEdits' && q4 === 'plan acceptEdits' && q5 === 'plan acceptEdits', '…a permission picked before the plan stands again, also where the CLI had left it by itself; a mode other than the one before the plan is saved', { q3, q4, q5 });
-  const q6 = await planned(INST, [], FIRST, { parser: M.load(CL_REL, anchored(read(CL_REL), 'was && was.mode === msg.permissionMode ? was.saved : msg.permissionMode', 'msg.permissionMode', 'the mode it goes back to is a pick'), 'plan-to-pick') });
+  const q6 = await planned(INST, [], FIRST, { parser: M.load(CL_REL, anchored(read(CL_REL), 'was && was.mode === msg.permissionMode ? {', 'false ? {', 'the mode it goes back to is a pick'), 'plan-to-pick') });
   ok(q6 === `plan ${WIDE}`, 'RED, the mode it goes back to taken for a pick: the instance\'s bypassPermissions is saved with the conversation, and nobody chose it', q6);
   // …«plan» pressed, and the plan allowed before the CLI answers that press (主开发 r15807): the allow is the newer act, the press's yes does not take it
   const LATE = { to: 'acceptEdits', late: true }, q7 = await planned(EDITS, ['permission'], LATE), q8 = await planned(EDITS, ['permission'], LATE, { parser: M.load(CL_REL, anchored(read(CL_REL), 'if (!(session._planAllowed >= pend.ts)) session._planAllowed = false;', 'session._planAllowed = false;', 'every confirmed press takes the allow'), 'press-takes-allow') });

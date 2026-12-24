@@ -12,6 +12,7 @@ import { pagesChipGroups, pageOfDesign } from './pages-chip-model.js'; // PURE (
 import { BACKEND_META, getBackendMeta, backendFeatureCaps, autoResumeCapsFor, effortDisplay, effortLabel, effortOptions, effortSeedLevels, hasEffortMenu, effortVerdictFor, noteModelCatalog, modelLabelFor, responseStyleLabel, responseStyleCaps, styleAppliesLive, initHealthLabel, uiRow, declaresModelFacts, billingRow, statusBarRow } from './agent-meta.js';
 import { windowOf, unreportedRows } from '../status-bar-facts.js'; // PURE (lane agy-status-bar-facts): the facts row's window table + what it lacks
 import { t, tc } from './i18n.js';
+import { chipArgsSay } from './mode-args-said.js'; // row B-4492: the default extra args name a permission mode too
 import { modelFace, effortFace, permissionModeFace } from './strip-faces.js'; // PURE (lane mask-value-shape): a value's FACE on the strip — the value stays the protocol's
 import { stampAt as when, num } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { permissionModeWords, permissionModeDanger } from './permission-mode-labels.js';
@@ -93,7 +94,7 @@ export class ChatStatusBar {
    * @param {function} opts.openInTempEditor - (text) => void
    * @param {function} [opts.startReview] - ({ target, delivery }) => void
    */
-  constructor(ws, sessionId, { backend = 'claude', allowReview = false, getToolMsg, openSubagentViewer, openInTempEditor, startReview, onConfigChange, onOpenWorkflow, getWorkflowIds, onWorkflowVerdict = null, onDesignRequest = null, onOpenDesign = null, onPublishDesign = null, onRestartSession = null, onBrowserAction = null, onJumpToAsk = null, onChannelOpen = null, channelRowWords: rowStateWords = null, onOpenArtifact = null, app = null, onOpenArtifactsWindow = null, onOpenOutbox = null, outbox = true }) {
+  constructor(ws, sessionId, { backend = 'claude', allowReview = false, getToolMsg, openSubagentViewer, openInTempEditor, startReview, onConfigChange, onOpenWorkflow, getWorkflowIds, onWorkflowVerdict = null, onDesignRequest = null, onOpenDesign = null, onPublishDesign = null, onRestartSession = null, pickedByHand = null, onBrowserAction = null, onJumpToAsk = null, onChannelOpen = null, channelRowWords: rowStateWords = null, onOpenArtifact = null, app = null, onOpenArtifactsWindow = null, onOpenOutbox = null, outbox = true }) {
     this._ws = ws;
     // §26 (B-099e): the conversations THIS TURN read or drafted (PURE chipView over the witness's ring — the
     // view hands it over) and the one door that opens one; null = the turn touched nothing (no chip)
@@ -136,6 +137,7 @@ export class ChatStatusBar {
     this._backend = backend;
     this._onConfigChange = onConfigChange || null;
     this._onRestartSession = onRestartSession || null;
+    this._pickedByHand = pickedByHand || null;   // row B-4492: () → the permission mode saved as picked by hand, '' = none
     this._servedModel = null; // actual serving model (per-turn) — fallback detection
     this._refusalFallback = null; // B-c643: the last safety-classifier reroute {from, to, category} — the ⚠ chip names it while `to` serves
     this._poolFallback = null; this._fbBusy = false; // (B-d578 r3918) the conversation's fallback fact (the live payload) and its one press in flight
@@ -2658,5 +2660,8 @@ export class ChatStatusBar {
       };
       dropdown.appendChild(item);
     }
+    // row B-4492: how long a mode picked here holds, where the default extra args name one too (a history window starts nothing: nothing is said)
+    const byHand = this._pickedByHand?.() || '', says = this._onRestartSession ? chipArgsSay(this._app?.settings, this._backend, { picked: byHand || this._statusPermMode || '', hand: !!byHand }) : '';
+    if (says) { const note = document.createElement('div'); note.className = 'chat-status-dropdown-note chat-status-perm-args'; note.textContent = says; dropdown.appendChild(note); }
   }
 }

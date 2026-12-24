@@ -31,7 +31,7 @@
 //         anything else is refused BY NAME before a spawn (commandRefusal below)
 //   env:  AGY_WEBUI_CWD, AGY_WEBUI_MODEL, AGY_WEBUI_EFFORT, AGY_WEBUI_MODE ('' | accept-edits | auto | plan |
 //         bypassPermissions), AGY_WEBUI_RESUME_ID (a conversation id), AGY_WEBUI_SESSION_NAME, AGY_WEBUI_BACKEND
-//         ('antigravity'), VIBESPACE_API / VIBESPACE_SESSION_TOKEN (the task-context prefix + the stop-time nudge),
+//         ('antigravity'), AGY_WEBUI_MODE_RULE (row B-4492: the program's row and order of modes, and the instance's own arguments), VIBESPACE_API / VIBESPACE_SESSION_TOKEN (the task-context prefix + the stop-time nudge),
 //         AGY_WEBUI_SANDBOX_WORDS / AGY_WEBUI_SANDBOX_FACT (the sandbox card: the CLI's own failing words, the machine check's answer).
 // Program-use billing law: agy runs its OWN login; this wrapper never holds a vendor secret, never calls a vendor API.
 'use strict';
@@ -50,6 +50,8 @@ const renameSynced = FC && FC.renameSynced ? FC.renameSynced : (tmp, final, byte
 const { spawn, execFile } = require('child_process');
 // agy's own slash commands: the ONE closed list, PURE (no require), read beside src/ as chat-wrapper.js reads claude-transport.js
 const { agySlashCommand } = require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'antigravity-slash.js'));
+// row B-4492: which of the start's arguments name a mode, and when they give way (PURE); a tree without it: they stand, as before
+let MA = null; try { MA = require(path.join(__dirname, '..', '..', 'src', 'mode-args.js')); } catch { MA = null; }
 
 const bufferFile = process.argv[2];
 const metaFile = process.argv[3];
@@ -357,6 +359,12 @@ let markReady = null, markReadyFailed = null, markReadyDone = false;
 const readyPromise = new Promise((res, rej) => { markReady = res; markReadyFailed = rej; });
 readyPromise.catch(() => { });
 
+/** A STRICTER MODE THAT A PERSON PRESSED HERE HOLDS OVER THE INSTANCE'S OWN ARGUMENTS (row B-4492, 主开发 r16957 (a)): agy is started anew at a press, with them behind the mode → { words, left }: the arguments of its next
+ *  start, and the ones that named another mode and stay out of it ('' = none). Only stricter, only what is the instance's (`own`): one typed for this conversation stands */
+const modeRule = (() => { const said = process.env.AGY_WEBUI_MODE_RULE; delete process.env.AGY_WEBUI_MODE_RULE; try { const r = JSON.parse(said || 'null'); return MA && r && r.row && Array.isArray(r.own) ? r : null; } catch { return null; } })();   // (read once, for this wrapper alone: agy and what it runs are handed none of it)
+let handMode = '';
+const argsNow = () => (modeRule && handMode && handMode === state.mode && MA.givesWay({ row: modeRule.row, order: modeRule.order, words: extraArgs, own: modeRule.own, hand: handMode })) || { words: extraArgs, left: '' };
+
 function childArgs() {
   // --print-timeout 0 = "wait until the turn completes" (the 1.4.3 binary's default; its docs page still says 5 m) —
   // pinned, so a default that flips back can never cut a long turn short (our own turn bounds are the ceiling)
@@ -366,7 +374,7 @@ function childArgs() {
   if (state.mode === 'bypassPermissions' || retryBypass) a.push('--dangerously-skip-permissions');
   else if (state.mode) a.push('--mode', state.mode);
   if (meta.sessionId) a.push('--conversation', meta.sessionId);
-  return a.concat(extraArgs);
+  return a.concat(argsNow().words);
 }
 
 function startChild() {
@@ -1675,16 +1683,18 @@ function slashRefused(text) {
   notice('error', `${word} was not sent: Antigravity answers its slash commands itself and would end this conversation if one arrived in its stream. Use the model / effort / mode menus here, or run ${word} in an Antigravity terminal session.`, 'slash-refused');
   return true;
 }
-function applySetting(key, value, label) {
+function applySetting(key, value, label, byHand = false) {
   const v = String(value == null ? '' : value);
   const allowed = key === 'mode' ? MODES : key === 'effort' ? EFFORTS : null;
   if (allowed && !allowed.includes(v)) { notice('error', `Antigravity has no ${label} "${v}" (${allowed.filter(Boolean).join(', ')}) — not applied.`, 'unsupported', key === 'mode' ? { modeRefused: v } : null); return; }
-  if (state[key] === v) return;
-  state[key] = v;
+  const had = argsNow().left, stood = state[key] === v; state[key] = v;
+  if (key === 'mode') handMode = byHand === true || handMode === v ? v : '';   // (the same mode set once more by nobody's hand leaves the pick as it is, as the saved one: src/stated-picks.js picksInto)
+  const left = argsNow().left;   // (a mode that stood already, pressed by hand now: the arguments beside it give way)
+  if (stood && left === had) { if (key === 'mode' && byHand === true) record('config', { ...configSnapshot(), source: 'set_mode' }); return; }   // nothing starts anew; a person's press is answered all the same, for by that record the hub saves the mode as picked by hand
   meta.model = state.model; meta.agentMode = state.mode; meta.effort = state.effort; scheduleMeta();
   if (key === 'mode') noteModes();
   record('config', { ...configSnapshot(), source: 'set_' + key });
-  const words = `${label} → ${v || 'Antigravity default'} — Antigravity restarts its process on the same conversation to apply it`;
+  const words = `${label} → ${v || 'Antigravity default'} — Antigravity restarts its process on the same conversation to apply it${key === 'mode' && left ? `, without the default extra args that name another mode (${left})` : ''}`;
   if (activePrompt) { pendingRestart = `${key} ${v}`; notice('info', words + ' (after the running turn).', 'command_applied'); }
   else { notice('info', words + '.', 'command_applied'); restartChild(`${key} ${v}`); }
 }
@@ -1745,7 +1755,7 @@ async function handleInput(msg) {
     case 'set-model': applySetting('model', msg.model, 'Model'); return;
     case 'set-effort': applySetting('effort', msg.effort, 'Effort'); return;
     case 'set-mode':
-    case 'set-permission-mode': applySetting('mode', msg.mode === 'default' ? '' : msg.mode, 'Mode'); return;
+    case 'set-permission-mode': applySetting('mode', msg.mode === 'default' ? '' : msg.mode, 'Mode', msg.byHand === true); return;
     case 'peer-message': {
       // THE LIVE LANE (lane agy-peer-wake — backend-caps peerDelivery 'rpc-queue'): another session's message, or a
       // VibeSpace notification, written by the delivery ladder. Idle ⇒ it opens a turn at once (the wake: a billed turn);

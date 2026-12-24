@@ -116,17 +116,18 @@ const windowName = (by) => (typeof by === 'string' && /^[a-z0-9]{1,32}$/.test(by
  * when its line WENT until that record names its mode: then it is the person's pick (主开发 r15027, r15727, r15748; src/stated-picks.js confirmsMode). One
  * that never went, or was not read, is no pick: the person was told that the mode was not changed. `by` = the name the pressing window gives itself: a
  * refusal and a loss go to every window with it, and that one alone says them to the person (src/lib/chat-view.js _onPermissionModeAck).
+ * `person` = the socket that pressed was proven a person's at its handshake: then the pick is saved as made by hand (row B-4492, src/stated-picks.js ⑪).
  */
-function pressMode(session, sessionId, adapter, mode, by) {
+function pressMode(session, sessionId, adapter, mode, by, { person = false } = {}) {
   if (!session || session.mode !== 'chat' || !mode || !adapter) return;
   const tracked = adapter.buildTrackedSetPermissionMode?.(mode) || null, id = tracked ? tracked.requestId : null;
   const pend = tracked ? (session._pendingModeReqs ||= new Map()) : null;
   if (pend) {
-    pend.set(id, { mode, ts: Date.now(), by: windowName(by) });
+    pend.set(id, { mode, ts: Date.now(), by: windowName(by), person });
     for (const [rid, p] of pend) if (Date.now() - p.ts > 120000) pend.delete(rid);
   }
-  const line = tracked ? tracked.line : adapter.formatSetPermissionMode(mode);
-  const note = tracked ? null : { mode, ts: 0, untracked: true, by: windowName(by) };   // a press with no id: its own note, kept under itself
+  const line = tracked ? tracked.line : adapter.formatSetPermissionMode(mode, { person });
+  const note = tracked ? null : { mode, ts: 0, untracked: true, by: windowName(by), person };   // a press with no id: its own note, kept under itself
   const went = () => {
     if (!note) return;
     const all = (session._pendingModeReqs ||= new Map()); note.ts = Date.now(); all.set(note, note);

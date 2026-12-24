@@ -163,7 +163,7 @@ function keptMetaOfSession(s, id) {
     ...forkFactsOf(s) };
 }
 /** 主开发 r16359: WHAT THE RUN A RESTART NAMES HAD, where this hub has no note of it (it was restarted in between) — its own kept record, the hub's own write → { run: the note
- *  (src/resume-continuity.js runValuesOf) } | { run: null, why } (`unread`: one is there and could not be read): the restart then takes the narrower road, and the journal says why. `named` = {run: its id, at: its start, where the
+ *  (src/resume-continuity.js runValuesOf) } | { run: null, why } (`unread`: one is there and could not be read; `argsLeft`: src/resume-continuity.js keptRunValues): the restart then takes the narrower road, and the journal says why. `named` = {run: its id, at: its start, where the
  *  one who asks knows it}. The record is the one that stands for that conversation (an end on purpose stands over a later exit by itself: keepRank): one of another run of it, under another socket or of another start, is never taken for it */
 async function keptRunOf(backend, conversationId, named) {
   const id = named && typeof named.run === 'string' ? named.run : '', sock = 'cw-' + id.slice('sess-'.length); let k = null;
@@ -418,6 +418,7 @@ function sessionFromMeta(meta, transportFacts) {
     _savedAtStart: meta.savedAtStart && typeof meta.savedAtStart === 'object' ? meta.savedAtStart : null, // 主开发 r15096: what was saved with the conversation as this run began (its restart compares; a record from before: not known)
     _startedByKey: typeof meta.startedByKey === 'boolean' ? meta.startedByKey : null, // 主开发 r16359: did an automation key start this run (a record from before: not known)
     _valuesNotKnown: meta.valuesNotKnown || false, // B-fb3d, B-a69b: this window went back into a program that ran already: what it runs with is not known, but whose account it is may be (src/resume-continuity.js)
+    _argsLeftOut: meta.argsLeftOut === true || null, // row B-4492: was it started without the instance's arguments that name a permission mode (its restart is too)
     _picks: meta.picks && typeof meta.picks === 'object' ? meta.picks : { saved: true }, // 主开发 r15027: the stated picks it still owes, or that none are owed; a record from before that rule owes nothing (r15159: what it was born with may be a default, and a default is never saved)
     _outputStyle: meta.outputStyle || null, // 2.369.58: the chip must not report "default" for a session really running a style
     // B-437e U1: the files switch AS THE RUNNING CLI STARTED WITH IT (its start's facts, kept in the meta) — kept as stored and read

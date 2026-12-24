@@ -66,7 +66,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
       if (typeof rec.mode !== 'string') { if (saidNew && session.sockName) { try { writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), modeSaid: session._modeSaid || undefined }, { durable: true }); } catch { } } return; }   // a restart of the hub reads that word back
       const m = rec.mode || null, was = session._openedMode || null, opened = openedSaid(was, rec.mode, rec.kind === 'session');   // the word its program has for «none named»: its START's own record says it, a `config` is a change (r16227 (4))
       // 主开发 r15027: the mode a person asked for on this running conversation, confirmed — saved as its own; the wrapper's own word is nobody's pick
-      if (require('../../stated-picks.js').confirmsMode(session, m)) { try { require('../conversation-ops.js').handPick(session, { permission: m }); } catch { } }
+      const ST = require('../../stated-picks.js'), press = ST.confirmsMode(session, m); if (press) { try { require('../conversation-ops.js').handPick(session, ST.pressedMode(press)); } catch { } }
       const moved = (session._permissionMode || null) !== m; if (!moved && opened === was && !saidNew) return;
       session._permissionMode = m; session._openedMode = opened;
       // round 2 (law B): the person's permission mode — the writer's NEXT write, the ack after it

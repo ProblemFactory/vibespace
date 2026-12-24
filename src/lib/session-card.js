@@ -12,6 +12,7 @@ import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
 import { UI_ICONS } from './icons.js';
 import { shownText } from './record-clear-ui.js'; // "Clear content…": a cleared status reason is worded in this device's language
 import { sessionDisplayName } from '../session-name.js'; // lane session-title-record: THE name ladder
+import { defaultArgsSay } from './mode-args-said.js'; // row B-4492: the default extra args name a permission mode too
 import { browserFactWords } from '../browser-fact.js'; // lane S2: THE browser fact's words (the card's chip prints them)
 import { chipWords as stoppedChipWords } from '../stopped-by.js'; // lane auto-resume-bulk: WHY it stopped — the card's mark («因用量停止 · 重置 14:00»)
 import { stashHintChip } from './stash-strip.js'; // 2026-09-27: "N waiting" — what waits for this agent's next turn (the stash fact)
@@ -969,8 +970,9 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     // and applies to ALL resume paths via app.resumeSession's savedCfg lookup).
     // Empty string = no override (use global default).
     const savedCfg = state.getSessionConfig?.(s) || {};
-    const overrides = { model: savedCfg.model || '', effort: savedCfg.effort || '', permission: savedCfg.permission || '', account: savedCfg.account || '' };
-    const persistOverrides = () => {
+    const overrides = { model: savedCfg.model || '', effort: savedCfg.effort || '', permission: savedCfg.permission || '', permissionByHand: savedCfg.permissionByHand || '', account: savedCfg.account || '' };
+    const persistOverrides = (key = '') => {
+      if (key === 'permission') overrides.permissionByHand = overrides.permission;   // row B-4492: this row is a person's hand (src/stated-picks.js ⑪); another row's change leaves the mark as it was
       // the popover edits FOUR keys of the conversation's config — everything else it holds (the
       // pool pin, the model lock, the response style…) rides along untouched (verify r1: a fresh
       // four-key object erased the rest at every pick here)
@@ -1027,7 +1029,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       const makeRow = (label, options, key, isModel) => {
         const curVal = overrides[key];
         const defaultVal = defaults[key];
-        const isDefault = !curVal || curVal === defaultVal;
+        const isDefault = !curVal || (curVal === defaultVal && !(key === 'permission' && overrides.permissionByHand === curVal));   // (row B-4492: a mode picked by hand is a pick where it equals the default too, and is drawn as one)
         const row = document.createElement('div'); row.className = 'session-config-row';
         const cb = document.createElement('input'); cb.type = 'checkbox';
         cb.className = 'session-config-cb'; cb.checked = !isDefault;
@@ -1059,9 +1061,9 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
           if (sel.value === '__custom__') { input.style.display = ''; input.focus(); overrides[key] = input.value; }
           else { input.style.display = 'none'; overrides[key] = sel.value; }
           if (!cb.checked) { cb.checked = true; applyDisabled(); }
-          persistOverrides();
+          persistOverrides(key);
         };
-        input.onchange = personChange(input, () => { overrides[key] = input.value; if (!cb.checked) { cb.checked = true; applyDisabled(); } persistOverrides(); });   // B-b589
+        input.onchange = personChange(input, () => { overrides[key] = input.value; if (!cb.checked) { cb.checked = true; applyDisabled(); } persistOverrides(key); });   // B-b589
         const applyDisabled = () => {
           const disabled = !cb.checked;
           sel.disabled = disabled;
@@ -1072,7 +1074,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         cb.onchange = () => {
           applyDisabled();
           if (cb.checked) { overrides[key] = sel.value === '__custom__' ? (input?.value || '') : sel.value; }
-          persistOverrides();
+          persistOverrides(key);
         };
         row.append(cb, lbl, sel);
         if (input) row.appendChild(input);
@@ -1117,7 +1119,12 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       judgeEffort(false);
       pop.appendChild(modelRow);
       pop.appendChild(effortRow);
-      pop.appendChild(makeRow(tr('Permission'), opts.permissions, 'permission'));
+      const permRow = makeRow(tr('Permission'), opts.permissions, 'permission');
+      {   // row B-4492: a start with the default extra args goes by them where they name a mode; said under the pick, and again at each change of it
+        const note = document.createElement('small'), judge = () => { const says = defaultArgsSay(settings, backend, { terminal: resumeMode !== 'chat', picked: overrides.permission || defaults.permission, hand: !!overrides.permission && overrides.permissionByHand === overrides.permission, pick: savedCfg.tools }); note.textContent = says; note.style.display = says ? '' : 'none'; };
+        note.className = 'session-config-note'; permRow.appendChild(note); permRow.addEventListener('change', judge); judge();
+      }
+      pop.appendChild(permRow);
       // Account (billing identity) — local Claude sessions only. Resume with a
       // different account = the quota-escape hatch: subscription limit hit →
       // switch to an API key here and Resume, the conversation continues on

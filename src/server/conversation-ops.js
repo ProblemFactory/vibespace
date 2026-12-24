@@ -451,9 +451,12 @@ function opsOver(getDeps) {
     Promise.resolve().then(landed).then((ok) => ok !== false, () => false).then((ok) => { asking = false; if (ok) { mark(); askLanded(); } });
   }
   const ownIdOf = (s) => s.claudeSessionId || s.backendSessionId || null;
-  /** r15096: the hub's own save is no change by the person — the run's note takes it (a `leaving` row writes only over the mode it names, and
-   *  this write does not say whether it did: its permission is not noted) */
-  function noteSaved(s, { config, leaving }) { const { permission, ...rest } = config || {}; s._savedAtStart = savedByHub(s._savedAtStart, ownIdOf(s), leaving ? rest : { ...rest, permission }); }
+  /** r15096: the hub's own save is no change by the person — the run's note takes it. A `leaving` row writes only over the mode it names, and the write does not say whether it did: its permission is noted where that is what is
+   *  saved now (else a person's own pick stands there, which is news to the run). Not noted, the run's restart took it for a pick made since, and the instance's arguments came back over a mode that nobody picked (row B-4492) */
+  function noteSaved(s, { key, config, leaving }) {
+    const { permission, ...rest } = config || {}, now = () => { try { return ((savedWith(key) || {}).permission || '') === permission; } catch { return false; } };
+    s._savedAtStart = savedByHub(s._savedAtStart, ownIdOf(s), leaving && !now() ? rest : { ...rest, permission });
+  }
   /** the conversation's own key, once it has its own id (never a fork's source: the question is liveForkPending's — a codex fork keeps the
    *  raw flag for life — never the run's) */
   function ownKeyOf(s) {
@@ -475,9 +478,10 @@ function opsOver(getDeps) {
     const reads = readsOf(s.backend);
     if (PICKS.owes(s)) { const next = PICKS.handChange(s, change, { reads, leaving }); if (next) keepPicks(s, next); return !!next; }
     const config = {}; for (const k of ['model', 'effort', 'permission']) if (k in change && !reads[k]) config[k] = String(change[k] || '').trim();   // (empty = taken away: the saved one goes)
+    Object.assign(config, PICKS.handMark(config.permission, change.permissionByHand));   // (⑪ of src/stated-picks.js: a mode picked by hand says so)
     const key = ownKeyOf(s), save = D().savePicks;
     if (!key || typeof save !== 'function' || !Object.keys(config).length) return false;
-    let n = null; try { n = save([{ key, config, over: Object.keys(config), leaving }]); } catch (e) { const cause = errWord(e); console.warn(`[picks] ${key}: a hand change was not saved, it stays owed — ${cause}`); }
+    let n = null; try { n = save([{ key, config, over: PICKS.knobsIn(config), leaving }]); } catch (e) { const cause = errWord(e); console.warn(`[picks] ${key}: a hand change was not saved, it stays owed — ${cause}`); }
     if (n === null) { keepPicks(s, PICKS.lateChange(config, { leaving })); return false; }
     if (n === 1 || !leaving) { noteSaved(s, { config }); keepLanded(s); askLanded(); }   // (0 = it stood there already)
     return n === 1;
@@ -1206,7 +1210,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (q.position > 0) return { ok: true, queued: true, position: q.position, next: `conversations status ${d.sessionKey} answers once it runs; asking again keeps its place`, ...ran, ...base };
       const r = await q.result;
       if (!r || !r.ok) return { ok: false, code: r && ['permission_not_allowed', require('../resume-line.js').STILL_RUNS].includes(r.code) ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
-      return { ok: true, sessionId: r.sessionId, ...(r.already ? { already: true, ...(q.joined ? { joined: true } : {}) } : ran), ...base };   // (already: a page's start, or a person's in flight — the mode is that one's, not told here)
+      return { ok: true, sessionId: r.sessionId, ...(r.already ? { already: true, ...(q.joined ? { joined: true } : {}) } : q.joined || !r.permission ? ran : { permission: r.permission }), ...base };   // (already: a page's start, or a person's in flight — the mode is that one's, not told here)
     },
     // B-2083 unit A (主开发 r5167 / r5180): set or clear the target's POOL PIN through the person's pin road's ONE writer (the `pin` its
     // owner hands over — pinConversation). A member of the target's own pool is judged first by the MONEY LAW (PURE pinMoneyVerdict
@@ -1328,11 +1332,12 @@ function noteRun(activeSessions, id, session) {
   if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value);
 }
 /** WHAT STOOD BEFORE A PERSON's «plan» (主开发 r15159) → {mode: what the run was in, saved: the permission saved then, '' = none}, or null where
- *  that is not known: an allowed plan that goes back to that mode puts that pick back (src/server/stdout/claude-stream-json.js). */
+ *  that is not known: an allowed plan that goes back to that mode puts that pick back (src/server/stdout/claude-stream-json.js). `hand` = that pick where it was made by hand, else ''. */
 function beforePlan(s) {
   const p = PICKS.owes(s) ? s._picks : {}, n = s._savedAtStart, own = s.claudeSessionId || s.backendSessionId;
   const saved = p.permission || (Array.isArray(p.over) && p.over.includes('permission')) ? p.permission || '' : !n ? null : n.id && n.id !== String(own) ? '' : n.permission || '';
-  return saved === null ? null : { mode: s._permissionMode || 'default', saved };
+  let hand = PICKS.byHandOf(p); if (!hand && saved && saved !== p.permission && own) { try { hand = PICKS.byHandOf(sharedOps.savedWith(`${s.backend || 'claude'}:${own}`)); } catch { hand = ''; } }
+  return saved === null ? null : { mode: s._permissionMode || 'default', saved, hand: hand === saved ? hand : '' };
 }
 /** The values of the run a restart names: noted at its end, or read off it while the hub still lists it; null = not known. */
 function runOf(activeSessions, id) {
@@ -1357,6 +1362,14 @@ async function keptChatOf(backend, id) {
   return f && f.run && f.mode === 'chat' ? { run: f.run.id, host: f.hostId || '' } : null;
 }
 
+/** …AND WHETHER THAT RUN WAS STARTED WITHOUT those of the instance's arguments that name a mode (row B-4492, 主开发 r17225), by the same word of this hub, also of a record that nobody can match with the run (boot-restore keptRunOf's
+ *  `argsLeft`) → true | false: not so, or not known. A question of its own, never told on the way of who pays: that can be known from the machine the run stands on, and nobody opens this hub's record then (主开发 r17249) */
+async function startLeft(activeSessions, id, { backend, conversationId }) {
+  const BOOT = require('./boot-restore.js'), says = (r) => r.argsLeft === true || !!(r.run && r.run.argsLeft === true), run = runOf(activeSessions, id); if (run) return says({ run });
+  const kept = await BOOT.keptRunOf(backend, conversationId, { run: id });
+  return says(kept) || (!kept.run && says(await BOOT.leftRunOf(id)));
+}
+
 /** DID A KEY OPEN IT (主开发 r16359): the run `id`, or the conversation it ran: the automation engine's own rows, asked by a restart whose run's note does not say → true | false |
  *  null: they cannot be read (or nobody answers for them yet) */
 function keyOpened(id, conversationId) {
@@ -1365,6 +1378,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, runOf, runPays, lastChatOf, keptChatOf, keyOpened, beforePlan,
+  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, runOf, runPays, startLeft, lastChatOf, keptChatOf, keyOpened, beforePlan,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

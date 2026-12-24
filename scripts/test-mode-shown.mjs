@@ -43,7 +43,7 @@ const create = (message, seq) => ({ type: 'msg', op: 'create', sessionId: 's1', 
 /** a window: the real bar's doors on a bar that draws nothing, under the real view's roads on a list that draws nothing */
 const page = (Bar, View = Product, name = 'w1') => {
   const said = [], bar = Object.assign(Object.create(Bar.prototype), { _askSeq: 0, _servedSeq: 0, _statusPermMode: 'default', _statusModel: 'model-a', _permModePrev: undefined, _pressBy: name || undefined, _sessionId: 's1', render() { }, _syncServed() { } });
-  const nothing = Object.fromEntries(['_applyLiveMeta', '_trace', '_judgeLostSends', '_hideTyping', '_turnSeqNote', '_syncReviewAvailability', '_noteEndedForkOf', '_noteRecordKind', '_resetGapAfterJump', '_noteUserNav', '_forceScrollToBottom'].map((k) => [k, () => { }]));
+  const nothing = Object.fromEntries(['_applyLiveMeta', '_trace', '_judgeLostSends', '_hideTyping', '_turnSeqNote', '_syncReviewAvailability', '_noteEndedForkOf', '_noteRecordKind', '_resetGapAfterJump', '_noteUserNav', '_forceScrollToBottom', '_modeArgsSay'].map((k) => [k, () => { }]));
   const v = Object.assign(Object.create(View.proto), View.words((x) => said.push(x)), nothing, { sessionId: 's1', _statusBar: bar, _loadingHistory: false, _pinned: true, _normEpoch: 'e1', _seqEpoch: 'e1', _lastSeq: 0,
     _messages: [], _elements: new Map(), _renderedMsgIds: new Set(), _total: 0, _windowStart: 0, _windowEnd: 0, _messageList: { querySelectorAll: () => [] }, _scrollBtn: { classList: { remove() { } } },
     _renderers: { renderSystemMsg: () => ({ el: null, sideEffect: {} }) }, _readerActs: () => [], _beginHistoryLoad: () => () => { }, _setPinned: (x) => { v._pinned = x; }, _resetJitterMs: () => 60000,

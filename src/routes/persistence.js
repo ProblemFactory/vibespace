@@ -27,6 +27,8 @@ const SH = require('../store-hold.js'); // B-225b (lane lg-store-writes): a stor
 // person's press arrives on its own request chain and is never inside it)
 const MACHINE_CALL = new (require('async_hooks').AsyncLocalStorage)();
 const UO = require('../user-state-ops.js'); // PURE (lane sidebar-echo-order, inc-mwbn2xp8-ks0b): user state by item, in the server's order (stateRev within a life, stateEpoch)
+const { handsKept } = require('../stated-picks.js');   // PURE (row B-4492): the mark of a permission mode picked by hand, at the three doors below
+const personAsks = (req) => { try { return require('../server/rewind-requests.js').personOfUpgrade(req) === true; } catch { return false; } };   // …which a person's own page alone may write: the proof its socket has at the handshake
 const { normalizeCustomThemes } = require('../custom-theme-normalize.js'); // PURE (lane cache-warmth-ramp r3): a value a theme derivation superseded is dropped at the store's ONE writer
 const { personOnlyDoor } = require('./account-tails.js');   // B-ee0a: the no-vault export of credentials asks the person verdict first
 const { RETIRED_SETTING_KEYS } = require('../retired-settings.js'); // PURE: the retired settings keys (B-df40 part 1) — one may LEAVE data/settings.json, never re-enter it
@@ -1837,7 +1839,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (!data || typeof data !== 'object') return res.status(400).json({ error: 'Expected object' });
     // (an older page before its first fetch POSTs its whole copy — round 10: its gaps are no acts. MASTER'S ROAD (round 13): it takes
     // what master takes — no bound master does not have; past MAX_WHOLE_MOVES changed items the write is ONE record a key naming the items it changed — round 14)
-    try { writeUserState(data, { omits: true, maxMoves: UO.MAX_WHOLE_MOVES }); } catch (e) {
+    try { writeUserState(handsKept(readUserState(), data, personAsks(req)), { omits: true, maxMoves: UO.MAX_WHOLE_MOVES }); } catch (e) {
       if (storeRefused(res, e)) return;
       return res.status(503).json({ error: `not saved: the server could not write its state (${(e && (e.code || e.message)) || 'write failed'})` });
     }
@@ -1866,7 +1868,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       return res.status(400).json({ error: 'ops go to PATCH /api/user-state/batches — this door takes whole top-level keys' });
     // MASTER'S ROAD (round 13): an older page's whole key takes what master takes — no bound master does not have; past MAX_WHOLE_MOVES
     // changed items the write is ONE record a key naming the items it changed (round 14 — never a refusal)
-    try { writeUserState({ ...readUserState(), ...data }, { omits: true, maxMoves: UO.MAX_WHOLE_MOVES }); } catch (e) { if (storeRefused(res, e)) return; return res.status(503).json({ error: `not saved: the server could not write its state (${(e && (e.code || e.message)) || 'write failed'})` }); }
+    try { const was = readUserState(); writeUserState(handsKept(was, { ...was, ...data }, personAsks(req)), { omits: true, maxMoves: UO.MAX_WHOLE_MOVES }); } catch (e) { if (storeRefused(res, e)) return; return res.status(503).json({ error: `not saved: the server could not write its state (${(e && (e.code || e.message)) || 'write failed'})` }); }
     const rev = UO.revOf(_userStateCache);   // THIS write's number (a later write may land with it)
     answerAfter(userStateHold, res, () => res.json({ success: true, rev, epoch: userStateEpoch() }));   // B-0248 (c): after the landing
   });
@@ -1890,7 +1892,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const now = userStateNow();
     // round 7: THE LATER ACT WINS — each op judged against its slot's fact by the act's age (UO.judgeRequest)
     const j = UO.judgeRequest(_userStateFacts.draft(), r.page, r.list, cur, now);
-    const next = j.ops.length ? UO.applyOps(cur, j.ops) : cur;
+    const next = j.ops.length ? handsKept(cur, UO.applyOps(cur, j.ops), personAsks(req)) : cur;
     // the state and its facts ONE write, answered after it — a write that fails moves neither, and is said by name
     const lastB = r.list[r.list.length - 1];
     const last = lastB ? { page: r.page, counter: lastB.seq, t: Math.floor(Math.min(now - lastB.age, now)) } : null;   // (round 8: the act's time)
@@ -2450,7 +2452,8 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       if (setAsideSaid.includes('settings.json')) settingsAgain('a person\'s import replaced the damaged settings', { afterWrite: true });
       apply('customThemes', (d) => { if (d && typeof d === 'object') { writeCustomThemes(d); } });
       apply('layouts', (d) => { if (d && typeof d === 'object') writeLayouts(d); });
-      apply('userState', (d) => { if (d && typeof d === 'object') writeUserState(d, { whole: true }); });   // lane sidebar-echo-order r10: a person's import is an ACT at its time — an act made before it, re-sent after, does not land over it
+      apply('userState', (d) => { if (d && typeof d === 'object') { let was = {}; try { was = readUserState(); } catch { } writeUserState(handsKept(was, d, personAsks(req)), { whole: true }); } });   // (row B-4492: a mode «picked by hand» in the file is one where a person imports it)
+        // lane sidebar-echo-order r10: a person's import is an ACT at its time — an act made before it, re-sent after, does not land over it
       apply('bookmarks', (d) => { if (Array.isArray(d)) writeBookmarks(d); });   // (every page told at its landing — the hold's onLanded)
       // lane lg-store-writes, the census cure ((b)): the groups not on disk at the bound stop the import before the other stores — said
       let tasksN = 0;

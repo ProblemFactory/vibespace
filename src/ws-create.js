@@ -508,14 +508,17 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const serves = (acct, model) => { try { const m = accounts.providerModelFor(acct, backend, model); return m ? !!m.ok : require('./model-family.js').loginModel(model); } catch { return false; } };   // r15186: can a start on that account be commanded with it (a provider answers for its own rows; a login or a pool of them takes the CLI's own words)
           // 主开发 r16359: the run it names is known to this hub, or its kept record says it (a hub restarted in between), or the restart takes the narrower road, said in the line
           const restarts = !!(data.resume && data.resumeId && !data.fork && data.restartOf), OPS = require('./server/conversation-ops.js');
-          let ended = restarts ? OPS.runOf(activeSessions, data.restartOf.run) : null, known = '';
-          if (restarts && !ended) { const k = await require('./server/boot-restore.js').keptRunOf(backend, String(data.resumeId), data.restartOf); ended = k.run; known = k.run ? 'its kept record' : `not known (${k.why})`; }
+          let ended = restarts ? OPS.runOf(activeSessions, data.restartOf.run) : null, known = '', argsLeft = false;
+          if (restarts && !ended) { const k = await require('./server/boot-restore.js').keptRunOf(backend, String(data.resumeId), data.restartOf); ended = k.run; argsLeft = k.argsLeft === true; known = k.run ? 'its kept record' : `not known (${k.why})`; }
+          if (ended && ended.accountOnly) known = `not known but for who pays it, the mode it named or how it was started (it had gone back into a program that ran already)${known ? ', by ' + known : ''}`;
           const carry = restarts
             ? restartCarry(data, ended, { keyOpened: () => OPS.keyOpened(data.restartOf.run, data.resumeId), strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
-              canStart: data.hostId ? null : canStart, serves }) : null;
+              canStart: data.hostId ? null : canStart, serves, argsLeft }) : null;
           const savedSaid = data.savedPicks;   // row B-8604: what the sender says is saved NOW: a pick put off is laid over below as what was saved before it
           if (carry) { Object.assign(data, carry.data); data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry, known)); }
           data._loginSaid = !!(carry && carry.loginSaid);   // r16410: this machine's own login, laid by the rule above and stated by nobody: the two looks for a process that still runs on a paired machine go on (src/spawn/ssh.js, dial.js); never a frame's word
+          data._runLeftArgs = (carry && carry.argsLeft) || false;   // row B-4492: this hub's record says that the run this restart goes on from was started without the instance's arguments that name a mode, or (of a program nobody here can speak for) the mode it named; never a frame's word either
+          data._modeNotKnown = !!(carry && carry.argsLeft === true && carry.from.permission === 'strictest');   // …and where that word is all that is known of it, the mode this restart names is the rule's stand-in, not that run's: the notice says so (主开发 r17225)
           const startedByKey = carry ? carry.byKey : ws && ws._byKey === true ? true : data.keeperSid ? null : false;   // r16359: …an automation key's own open or resume says so on its creator (this side's object, never the frame); a restart goes on as the run it names; one attached to a process that runs already: not known (found only as it is spawned: src/spawn/ssh.js, dial.js say so there)
           // 主开发 r15027 (the name's roads): A RESUME THAT NAMES NOTHING takes the name its own kept record holds — a conversation is never
           // renamed «Session N» by its resume; a name nobody gave stays nobody's word
@@ -836,16 +839,22 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const sockName = 'cw-' + id.slice('sess-'.length);
           const socketPath = path.join(SOCKETS_DIR, sockName);
           const sessionMode = data.mode === 'chat' ? 'chat' : 'terminal';
+          const settingsHeldNow = () => { try { const h = serverSetting(Symbol.for('vibespace.settings-held')); return !!h && typeof h.kind === 'string'; } catch { return false; } };   // the hold's own fact (src/routes/persistence.js), as src/server/spend-guard.js reads it
           // ROW B-a545 (主开发 r16905 / r16912): A BRANCH STARTS WITH NO MORE LEAVE THAN ITS SOURCE KEEPS, whoever asked for it and whatever that create names: the narrower permission mode of the two, and what of the
           // source's tools narrows (the rule is PURE src/fork-keeps.js). What was taken from the source is saved with the branch. Judged behind the
           // checks of its machine and its folder (what the program's own setting is read from), and before the store mints a copy: a refusal leaves nothing behind
-          data._branch = null; data._pickLeft = null;   // (this side's own words, never a frame's)
+          data._branch = null; data._pickLeft = null; data._argsLeft = null; data._byHand = false; data._modeRule = null;   // (this side's own words, never a frame's)
           if (data.fork && data.resumeId) {
             const b = await require('./server/fork-start.js').branchOf({ ...data, cwd }, { activeSessions, adapter, harness, accounts });
             if (!b.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: b.code, resumeId: data.resumeId, message: b.message, i18n: b.i18n })); break; }
-            Object.assign(data, { _branch: b, permissionMode: b.mode || undefined, tools: b.tools || undefined, ...(b.keep ? { spawnOriginHint: { ...(data.spawnOriginHint || {}), permission: 'chosen' } } : {}) });
+            Object.assign(data, { _branch: b, permissionMode: b.mode || undefined, tools: b.tools || undefined, ...(b.args ? { extraArgs: b.args, _argsLeft: b.argsLeft || null } : {}), ...(b.keep ? { spawnOriginHint: { ...(data.spawnOriginHint || {}), permission: 'chosen' } } : {}) });
             console.log(`[session] a fork of ${backend} ${String(data.resumeId).slice(0, 8)}: permission=${b.runs || '∅'}(${b.from})${b.keeps ? ' and what of its tools narrows' : ''}`);
           }
+          // ROW B-4492 (主开发 r16952 / r16957): A STRICTER MODE A PERSON PICKED BY HAND WINS OVER THE INSTANCE'S «Default extra args», at every road that starts a conversation or starts it again: they end here
+          else Object.assign(data, require('./server/hand-mode.js').atStart(data, { person: ws._personPage === true, strictest: SP.strictestPermission || '', adapter, ownArgs: () => {
+            try { return settingsHeldNow() ? null : harnessDeclares(backend, 'defaultExtraArgs') ? String(harnessSetting(backend, 'defaultExtraArgs') ?? '') : ''; } catch { return null; }
+          } }));
+          if (data._argsLeft) console.log(`[session] a start of ${backend} leaves out the default extra arguments that name another permission mode than ${data.permissionMode || '∅'}`);
           // Shell-style tokenization: quoted segments stay one argument (plain split broke e.g. --append-system-prompt "two words") —
           // THE ONE SPLIT (src/spawn/line.js), shared with the start's failure card (B-3972 (ii-c), r11890 M2)
           const extraArgs = splitExtraArgs(data.extraArgs);
@@ -895,7 +904,6 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // (design-harness-settings §5): typed, defaulted, and absent for a
             // harness that never declared it (a plain '' — never another
             // harness's value).
-            const settingsHeldNow = () => { try { const h = serverSetting(Symbol.for('vibespace.settings-held')); return !!h && typeof h.kind === 'string'; } catch { return false; } };   // the hold's own fact (src/routes/persistence.js), as src/server/spend-guard.js reads it
             const instDefault = (key) => { try { return harnessDeclares(backend, key) ? String(harnessSetting(backend, key) ?? '') : ''; } catch { return ''; } };
             const fromConversation = async (hook) => {
               if (!isResume || typeof hook !== 'function') return '';
@@ -1368,6 +1376,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             cwd,
             model: commandModel,
             permissionMode: data.permissionMode,
+            modeRule: data._modeRule || undefined,   // row B-4492: what a program that starts anew at a press judges that press by (Antigravity's wrapper)
             resumeId: data.resume && data.resumeId ? data.resumeId : null,
             fork: data.fork || false,
             asItRuns: !!data.heldSid,   // B-a69b: back into a run that stands: nothing of this window's is put on it (Codex's wrapper sends its settings with every turn)
@@ -1576,6 +1585,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             _modelOrigin: data._modelOrigin || null,
             _effortOrigin: data._effortOrigin || null,
             _startedByKey: startedByKey,   // 主开发 r16359: its restart lays none of the instance's extra arguments (null: not known)
+            _argsLeftOut: (data._branch ? data._branch.args : data._argsLeft) ? true : null,   // row B-4492: …and this start left those of them out that name a mode, a branch of a key's run all of them (a restart of it does the first too)
             _savedAtStart: savedAtStart(data),   // 主开发 r15096: the permission, effort and account SAVED with the conversation as this run begins — its restart compares
             _modelLocked: !!data.modelLock,  // #6 lock v2: re-pin the target model after any fallback (turn-end)
             // EXPLICIT target only (review-caught): inferring it from data.model
@@ -1599,7 +1609,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             _bornHere: !(data.resume && data.resumeId) && !data.fork && !data.keeperSid,
             // 主开发 r15027 / r15029 (src/stated-picks.js): what this create STATED, owed to the conversation's own settings until it has its own id
             // (conversation-ops settlePicks) — an instance default, a form's untouched prefill, is none of it
-            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, broughtBack: !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs), dropped: (kinds) => { held.letGo = kinds; }, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data._modeAsked, account: data.purpose === DAY_ONE.SIGN_IN || harness?.store?.accountBound === true ? '' : data.accountId, branch: data._branch, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
+            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, broughtBack: !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs), dropped: (kinds) => { held.letGo = kinds; }, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data._modeAsked, account: data.purpose === DAY_ONE.SIGN_IN || harness?.store?.accountBound === true ? '' : data.accountId, branch: data._branch, byHand: data._byHand === true, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
               stated: data._stated, reads: { model: typeof harness?.store?.lastTurnModel === 'function', effort: typeof harness?.store?.lastTurnEffort === 'function' } }),
             sockName, socketPath, buffer: '',
           };
@@ -1988,7 +1998,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const sp = await spawnFor(h).chat(ladderCtx({ h, shq, rcmd: rcmdR, rargs }));
             if (!sp) return; // the ladder answered the socket
             // B-a69b: back in a run that stood there on its own (`_wentInto`: by the way back, by a resume that named no account and met it, or by one that named the very account it is on; `keeperSid` alone: its card named it, and nobody looked) — nobody read what THAT
-            // one runs with, so no account, billing road, token or permission of this create (on the way back its effort too) is told as its own: the badge says «unknown», and a restart of it takes what is saved
+            // one runs with, so no account, billing road, token or permission of this create, nor that it left the instance's mode arguments out (row B-4492; on the way back its effort too) is told as its own: the badge says «unknown», and a restart of it takes what is saved
             // with the conversation (resume-continuity runValuesOf)
             // …BUT WHO PAYS FOR IT is told and kept where that machine's own record of the run says it (r16850), else this hub's own (`_paysThere`, row B-8604; on every way in: 主开发 r17050), as on the way back into a held terminal (src/spawn/
             // dial.js): that account, or that machine's own login, SAID. Left blank, a restart with nothing saved went where a start with no account goes (this hub's default one, or that machine's own login), and who pays moved with nobody told
@@ -1996,8 +2006,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // …AN ACCOUNT THIS HUB HAS NOT is not known: the run is another hub's, on a machine that both reach. Kept as if it were one of here, the next Restart asked for it, was told that it «was deleted», and went to that machine's own login past this hub's
             // default one. One that was here and is removed since is told as before (this hub's own record of the run names it), and a list that is not read takes nothing away
             { const payer = data._paysThere; if (payer && payer !== 'subscription' && !accounts?.held?.() && !(accounts?.get?.(payer) || accounts?.providerRecordOf?.(payer)) && (await runPays(data.keeperSid)) !== payer) data._paysThere = null; }
-            if (data.heldSid || data._wentInto || data.keeperSid) { const on = data._paysThere || null, own = on === 'subscription'; for (const k of ['_accountId', '_billingHow', '_oatRoad', '_oatGen', '_authAtSpawn', '_permissionMode', ...(data.heldSid ? ['_effort', '_modelOrigin', '_effortOrigin'] : [])]) session[k] = null; if (own) session._authAtSpawn = 'remote-global'; else session._accountId = on; session._valuesNotKnown = own ? 'own-login' : true; }
+            if (data.heldSid || data._wentInto || data.keeperSid) { const on = data._paysThere || null, own = on === 'subscription'; for (const k of ['_accountId', '_billingHow', '_oatRoad', '_oatGen', '_authAtSpawn', '_argsLeftOut', '_permissionMode', ...(data.heldSid ? ['_effort', '_modelOrigin', '_effortOrigin'] : [])]) session[k] = null; if (own) session._authAtSpawn = 'remote-global'; else session._accountId = on; session._valuesNotKnown = own ? 'own-login' : true; }
             ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = sp); held.takeBack = sp.takeBack || null;
+            // row B-4492: …BUT THAT THE RUN'S OWN START LEFT THEM OUT is told where this hub's own record of that run says so: its restart leaves them out too, also before its program has named its mode (主开发 r17225). Asked for itself, not
+            // on the way of who pays: that machine's own record can say who pays, and nobody opens this hub's then (主开发 r17249)
+            if (data.keeperSid && await require('./server/conversation-ops.js').startLeft(activeSessions, data.keeperSid, { backend, conversationId: String(data.resumeId || '') })) session._argsLeftOut = true;
           }
           // SPAWN-TIME RE-RESOLVE (B-a18e) + THE CLI LOCATION LAW (lane cli-shell-truth): the pty terminal, the chat
           // wrapper and the daemon pipe all run THIS command — checked here, ONCE, for a new session AND a resume. The
@@ -2325,6 +2338,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const params = { name: String(session.name || '').slice(0, 80) || 'This conversation', picked: String(data._pickLeft).slice(0, 80) }, left = data._branch.pays === 'provider' ? STATED.LEFT_BY_FORK : STATED.LEFT_UNKNOWN;
             try { serverNotice?.(`fork-pick-left-${id}`, left.replace(/\{(name|picked)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: left, params }, journal: `model ${params.picked}` }); } catch { }
           }
+          // …and the instance's arguments that gave way to a stricter mode (row B-4492): once a conversation, and never where the start met a program that still runs there and took it over: that one keeps its own
+          if (data._argsLeft && !(session.keeperSid && session.keeperSid !== id)) {
+            const H = require('./server/hand-mode.js'), ARGS_LEFT = data.permissionMode && !data._modeNotKnown ? H.ARGS_LEFT : H.ARGS_LEFT_UNKNOWN, params = { name: String(session.name || '').slice(0, 80) || 'This conversation', args: String(data._argsLeft).slice(0, 120) };
+            try { serverNotice?.(`mode-args-left-${backend}:${(!data.fork && data.resumeId) || id}`, ARGS_LEFT.replace(/\{(name|args)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: ARGS_LEFT, params }, journal: `mode ${data.permissionMode || ''}` }); } catch { }
+          }
           // THE MODEL / EFFORT VERDICT's word (主开发 r5749 (5)): the pair this start did NOT send, said once a conversation, by name
           if (data._effortSaid && !data.keeperSid) {
             const said = require('./effort-verdict.js').effortSaid(data._effortSaid.v, { model: data._effortSaid.model, name: String(session.name || data.name || '').slice(0, 80) || 'This conversation' });
@@ -2460,6 +2478,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             effortOrigin: session._effortOrigin || null, // "this conversation's own value" row into a guess
             valuesNotKnown: session._valuesNotKnown || undefined, // B-fb3d, B-a69b: …or that nobody has read what it runs with (the way back into a running program)
             startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined, // r16359: …and whether a key started it
+            argsLeftOut: session._argsLeftOut || undefined, // row B-4492: …or left the instance's mode arguments out
             savedAtStart: session._savedAtStart || null, // r15096: …kept in the record, so a hub restart in between knows it (boot-restore)
             picks: session._picks,   // 主开发 r15027: what the conversation still owes of its stated picks, or that none are owed (a restart of the hub asks again)
             outputStyle: session._outputStyle || null, // 2.369.58: the EFFECTIVE response style survives a server restart (the chip otherwise reported "default" for a session really running one)
@@ -2617,6 +2636,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 modelOrigin: session._modelOrigin || null,
                 effortOrigin: session._effortOrigin || null,
                 valuesNotKnown: session._valuesNotKnown || undefined,
+                argsLeftOut: session._argsLeftOut || undefined,
                 startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined,
                 savedAtStart: session._savedAtStart || null,
                 outputStyle: session._outputStyle || null,

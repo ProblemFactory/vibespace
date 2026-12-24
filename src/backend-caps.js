@@ -537,6 +537,8 @@ const BACKEND_CAPS = {
     worktree: CLAUDE_WORKTREE,
     toolAllowlist: CLAUDE_TOOL_ALLOWLIST, // --allowedTools / --disallowedTools (essay at CLAUDE_TOOL_ALLOWLIST)
     modeReach: CLAUDE_MODE_REACH,
+    modeOrder: 'plan < dontAsk < default = manual < acceptEdits < auto < bypassPermissions', // THE ORDER of its permission modes, the one place it is written (read as `spawn.permissionOrder` on the hub, src/harnesses/index.js): plan changes nothing · dontAsk refuses what default asks about · auto lets a check of its own say yes
+    modeArgs: { skip: ['--dangerously-skip-permissions'], skipIs: 'bypassPermissions', flags: ['--permission-mode'], wins: true, asks: 'default' }, // row B-4492: which arguments of a start name a permission mode (src/mode-args.js)
     // The documented settings hierarchy read straight off disk (managed /
     // user / project / local settings.json + permissions.allow|deny|ask).
     // No session needed and no live verb: the files ARE the answer.
@@ -621,6 +623,8 @@ const BACKEND_CAPS = {
     permissionRules: { source: 'config-read', session: true, instance: false, liveVerb: true },
     toolAllowlist: CODEX_TOOL_ALLOWLIST, // --sandbox + --ask-for-approval over the permission mode's default
     modeReach: CODEX_MODE_REACH,
+    modeOrder: 'read-only < default < safe-yolo < yolo', // each half of src/codex-permission-table.js goes no looser along it, but for read-only's «never»: nothing is written, so nothing is asked
+    modeArgs: { skip: ['--dangerously-bypass-approvals-and-sandbox', '--yolo', '--approve-for-me', '--not-so-yolo', '--full-auto'], skipIs: { '--dangerously-bypass-approvals-and-sandbox': 'yolo', '--yolo': 'yolo' }, flags: ['--sandbox', '-s', '--ask-for-approval', '-a'], halves: { '--sandbox': 'sandbox', '-s': 'sandbox', '--ask-for-approval': 'approval', '-a': 'approval' }, wins: false, none: 'default', asks: 'default', terminal: true },
     terminalOnly: false, oauthUsage: false, globalUsageKey: '__global_codex__',
     subagents: 'threads', // lane agy-subagent-cards: a collab card opens the child's own thread
     autoResume: NO_AUTO_RESUME, // placeholder — the registry derives it
@@ -644,6 +648,7 @@ const BACKEND_CAPS = {
     permissionRules: { source: null, session: false, instance: false, liveVerb: false }, // no agent ⇒ no rules
     toolAllowlist: null, // no agent ⇒ no tools to switch
     modeReach: null, // …and no permission mode
+    modeOrder: null, modeArgs: null,
     terminalOnly: true, oauthUsage: false, globalUsageKey: null, // no agent: no chat, no window reach, no browser pin, no name prompt
     subagents: 'none', // lane agy-subagent-cards: no agent, no subagent
     autoResume: NO_AUTO_RESUME, // placeholder — the registry derives it (shell has neither half)
@@ -698,6 +703,8 @@ const BACKEND_CAPS = {
     permissionRules: { source: 'serve-config', session: false, instance: true, liveVerb: false },
     toolAllowlist: null, // the serve holds one config for every session — no per-session tool flag
     modeReach: OPENCODE_MODE_REACH,
+    modeOrder: 'plan < build', // of its agent modes: «plan» reads and proposes, «build» makes changes; a mode of the person's own config is in no order
+    modeArgs: null, // …and no argument of its start names a mode
     terminalOnly: false, oauthUsage: false, globalUsageKey: null,
     subagents: 'none', // lane agy-subagent-cards: opencode's ACP stream shows no subagent's own steps — its row says so
     autoResume: NO_AUTO_RESUME, // placeholder — the registry derives it
@@ -744,6 +751,14 @@ const BACKEND_CAPS = {
     permissionRules: { source: null, session: false, instance: false, liveVerb: false },
     toolAllowlist: null, // agy has no per-session tool flag
     modeReach: AGY_MODE_REACH,
+    // THE ORDER of its permission modes (row B-4492, 主开发 r16957 (4)), each step by what the program's own pages say (antigravity.google/docs/cli/modes and /docs/permissions, read 24 December 2026):
+    //   plan < default          plan reads and writes an outline, it edits no file; default makes an edit or runs a command once a person said yes
+    //   default < accept-edits  an edit inside the workspace is made with nobody asked; a command is asked about in both
+    //   accept-edits < auto     a command runs with nobody asked too: in its sandbox, or outside it where the program itself judged it safe; the edits are the same
+    //   auto < bypassPermissions   nothing is judged and nothing is asked («always proceed» overrides auto there)
+    // `default` is a word of its arguments alone: VibeSpace names none for it. A start that names no mode goes by the program's own setting, which is not known before that start names it: it stands in no order.
+    modeOrder: 'plan < default < accept-edits < auto < bypassPermissions',
+    modeArgs: { skip: ['--dangerously-skip-permissions'], skipIs: 'bypassPermissions', flags: ['--mode'], wins: false }, // which of two its program goes by, its papers do not say
     terminalOnly: false, oauthUsage: false, globalUsageKey: null,
     subagents: 'cards', // lane agy-subagent-cards: the wrapper reads agy's store — a card per sub + its timeline
     accountBound: true, // B-a5a4 follow-up: a conversation lives in ITS account root's store (the descriptor's store.accountBound — the page reads it here)
@@ -763,7 +778,7 @@ const BACKEND_CAPS = {
 function deriveMemberBound(row) { return !!(row && row.pool === true && row.accountBound === true); }
 for (const row of Object.values(BACKEND_CAPS)) { row.inputModes = deriveInputModes(row.inputModes); row.memberBound = deriveMemberBound(row); }
 
-const NO_CAPS = Object.freeze({ memberBound: false, resumeContinues: 'unread', sidecarFacts: NO_SIDECAR_FACTS, modelFacts: false, terminalOnly: false, oauthUsage: false, globalUsageKey: null, subagents: 'none', pool: false, hotSwitch: 'unverified', hotSwitchEvidence: null, promptCache: null, imageLimits: null, planC: false, sealedOrders: false, resetCredit: false, quotaProbe: null, scopedCapsOnDemand: false, fork: false, forkAtMessage: false, checkpoints: NO_CHECKPOINTS, review: false, renameWriteback: false, titleRecord: null, streamProtocol: null, worktree: NO_WORKTREE, peerDelivery: 'stash-only', compactEnd: null, inputModes: deriveInputModes({ queue: false, queueVerbs: [] }), turnState: null, inProgressTools: false, permissionRules: Object.freeze({ source: null, session: false, instance: false, liveVerb: false }), responseStyle: Object.freeze({ live: false, closed: true, values: Object.freeze([]) }), autoResume: NO_AUTO_RESUME, toolAllowlist: null, modeReach: null });
+const NO_CAPS = Object.freeze({ memberBound: false, resumeContinues: 'unread', sidecarFacts: NO_SIDECAR_FACTS, modelFacts: false, terminalOnly: false, oauthUsage: false, globalUsageKey: null, subagents: 'none', pool: false, hotSwitch: 'unverified', hotSwitchEvidence: null, promptCache: null, imageLimits: null, planC: false, sealedOrders: false, resetCredit: false, quotaProbe: null, scopedCapsOnDemand: false, fork: false, forkAtMessage: false, checkpoints: NO_CHECKPOINTS, review: false, renameWriteback: false, titleRecord: null, streamProtocol: null, worktree: NO_WORKTREE, peerDelivery: 'stash-only', compactEnd: null, inputModes: deriveInputModes({ queue: false, queueVerbs: [] }), turnState: null, inProgressTools: false, permissionRules: Object.freeze({ source: null, session: false, instance: false, liveVerb: false }), responseStyle: Object.freeze({ live: false, closed: true, values: Object.freeze([]) }), autoResume: NO_AUTO_RESUME, toolAllowlist: null, modeReach: null, modeOrder: null, modeArgs: null });
 
 // A CONTRIBUTED harness's row (src/harnesses/index.js register(), lane
 // dc-ws-create): the shipped table above stays the built-in truth; a register()ed

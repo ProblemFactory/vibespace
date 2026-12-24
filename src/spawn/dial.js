@@ -285,8 +285,8 @@ function dialLadder(c) {
                 const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, account: data.accountId || null, back, end: endAsked, ...endWaitOf(data, ws, h.name) });
                 if (heldSays(k)) return;
                 if (k.sid) { heldSid = data.keeperSid = k.sid; console.log(`[dial] the held terminal ${k.sid} runs ${data.resumeId.slice(0, 8)} — attaching, nothing started`); }
-                if (k.sid) {   // the program's own account, as this hub has it on record, or not known; what else it runs with nobody has read: never this start's
-                  session._accountId = k.account || null; session._billingHow = null; session._oatRoad = null; session._oatGen = null; session._authAtSpawn = k.own ? 'remote-global' : null; session._valuesNotKnown = k.own ? 'own-login' : true;
+                if (k.sid) {   // the program's own account, and that its start left the instance's mode arguments out (row B-4492), as this hub has them on record, or not known; what else it runs with nobody has read: never this start's
+                  session._accountId = k.account || null; session._billingHow = null; session._oatRoad = null; session._oatGen = null; session._authAtSpawn = k.own ? 'remote-global' : null; session._valuesNotKnown = k.own ? 'own-login' : true; session._argsLeftOut = k.argsLeft === true || null;
                   session._permissionMode = null; session._effort = null; session._modelOrigin = null; session._effortOrigin = null;
                 }
               }

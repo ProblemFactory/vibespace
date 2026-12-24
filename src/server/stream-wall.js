@@ -161,7 +161,7 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
   }
 
   /** r6160 (2): THE PROCESS BEHIND THE HELD COPY. The wrapper records `config` when it starts its process again (source set_model /
-   *  set_effort / set_mode: the restart that applies it; spawn: a new wrapper) — an OLD wrapper restarts only BETWEEN turns (a set-model
+   *  set_effort / set_mode: the restart that applies it; spawn: a new wrapper; and one that restarts nothing: a person's press of the mode already in force, data/bin/agy-wrapper.js, which costs one reading more of the side file) — an OLD wrapper restarts only BETWEEN turns (a set-model
    *  during a turn waits for that turn's end), so a wall of the running turn stays the old process's and its copy stands; the NEXT
    *  prompt_start is the restarted process's first turn: the copy is dropped there and read again after the wrapper's turn-start write.
    *  Only for a harness whose walls the stream names (the copy's one reader). */

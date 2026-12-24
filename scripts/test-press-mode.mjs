@@ -46,7 +46,7 @@ console.log('— ⑨ the permission mode —');
     const page = (name, toasts, src) => {   // a window: its bar's press hands the window's name on, as src/ws-handler.js does
       const bar = new Function(`return ({ render() { }, ${cut(BAR, '  setPermMode(mode) {', '\n  }\n')} }, ${cut(BAR, '  revertPermMode() {', '\n  }\n')} }, pick(mode) { ${cut(BAR, 'if (this._permModePrev === undefined) this._permModePrev = this._statusPermMode;', 'this.render();')} } })`)();
       Object.assign(bar, { _statusPermMode: 'default', _permModePrev: undefined, _pressBy: name, _ws: { send: (m) => K.PR.pressMode(v.s, v.id, adapter, m.mode, m.by) } });
-      return Object.assign(handler(src, (x) => toasts.push(x)), { _statusBar: bar });
+      return Object.assign(handler(src, (x) => toasts.push(x)), { _statusBar: bar, _modeArgsSay: () => '' });
     };
     const view = page(`w${nth}`, v.toasts = [], K.VIEW || VIEW), other = page(`x${nth}`, v.others = [], VIEW); v.bar = view._statusBar; v.far = other._statusBar; let heard = 0;
     return Object.assign(v, { noted: () => [...(v.s._pendingModeReqs || new Map()).values()].map((x) => x.mode).join(), kept: () => (kept[cid] || []).join(),
@@ -95,14 +95,14 @@ console.log('— ⑨ the permission mode —');
   ok(o2.between === 'default' && o2.toasts === refusal('plan') && o2.left === 'build' && o2.kept === 'build' && o2.runs === 'build' && o2.badge === 'build', 'a refusal that comes before an older press\'s yes ends its own press alone: the yes makes the older one the pick, kept for the next start', o2);
   ok(olderToo.badge === 'build' && olderToo.kept === '', 'RED (a refusal ends the older presses too): the older mode runs and is on the badge, and the next start is on the one before it', olderToo);
   const [f1, bypass, unread, unnamed, offers] = await Promise.all([refused(REAL, 'plan'), refused(REAL, 'bypassPermissions'), refused(copyOf('refusal-not-read', { [ACP_STREAM]: [["          if (msg.kind === 'notice') noteRefusedMode(msg);", '']] }), 'plan'),
-    refused(copyOf('note-with-no-window', { [PRESS]: [['untracked: true, by: windowName(by) };', 'untracked: true };']] }), 'plan'), refused({ ...REAL, VIEW: anchored(VIEW, "mode === 'bypassPermissions' && !final", "mode === 'bypassPermissions'", 'any refusal of bypass') }, 'bypassPermissions')]);
+    refused(copyOf('note-with-no-window', { [PRESS]: [['untracked: true, by: windowName(by), person };', 'untracked: true, person };']] }), 'plan'), refused({ ...REAL, VIEW: anchored(VIEW, "mode === 'bypassPermissions' && !final", "mode === 'bypassPermissions'", 'any refusal of bypass') }, 'bypassPermissions')]);
   ok(f1.start === '' && f1.noted === 'plan' && f1.badge === 'build' && f1.far === 'build' && f1.toasts === refusal('plan') && f1.others === '' && f1.left === '' && f1.kept === 'build' && f1.runs === 'build', 'an ACP agent refuses a mode: the badge goes back to the mode in force, the window that pressed says it in the agent\'s words, the other one nothing; no press is left noted, nothing is kept; a refusal nobody pressed for is told to nobody', f1);
   ok(bypass.toasts === refusal('bypassPermissions') && bypass.badge === 'build', 'a refused bypass: said, and no restart is offered (it would ask the same agent again)', bypass);
   ok(unread.badge === 'plan' && unread.toasts === '' && unread.left === 'plan', 'RED (the refusal is not read, as in the release): the badge goes on showing a mode that nobody set, in silence', unread);
   ok(unnamed.badge === 'build' && unnamed.toasts === '' && unnamed.others === '' && /RESTART\?/.test(offers.toasts), 'RED (the note does not keep the window): said to nobody; RED (any refusal of bypass): a restart is offered', { unnamed, offers });
   OPS.provide(null);
   const page = async (src) => { const seen = [], v = handler(src, (x) => seen.push(x));
-    v._statusBar = { _permModePrev: 'default', _pressBy: 'w1', revertPermMode: () => seen.push('back') }; await v._onPermissionModeAck({ ok: false, undelivered: true, mode: 'bypassPermissions', by: 'w1', error: 'x' }); return seen.join(' | '); };
+    v._statusBar = { _permModePrev: 'default', _pressBy: 'w1', revertPermMode: () => seen.push('back') }; v._modeArgsSay = () => ''; await v._onPermissionModeAck({ ok: false, undelivered: true, mode: 'bypassPermissions', by: 'w1', error: 'x' }); return seen.join(' | '); };
   const p = await page(VIEW), rp = await page(anchored(VIEW, "    if (undelivered) { showToast(", "    if (false) { showToast(", 'read as a refusal'));
   ok(p === 'back | ' + REAL.PR.MODE_UNDELIVERED && /RESTART\?/.test(rp), 'the page: its badge goes back and it says so; RED (read as a refusal): it offers to restart the conversation in bypass', { p, rp });
 }

@@ -11,6 +11,7 @@ import { machineDisplayText } from './browser-display-words.js'; // lane headles
 import { kernelDoors, kernelDownloadWords, kernelPollStep, kernelSaidStep } from './browser-build-model.js'; // B-0bc7: the engine row's «Download kernel» doors and their answer in words
 import { engineFactText, engineFactDoor, fillEngineSelect } from './browser-build-model.js'; // lane engine-plugin: the default engine's fact line (where it came from, the engines here); lane engine-spi-egress: its options
 import { t } from './i18n.js';
+import { settingModeArgs, modeArgsRows } from './mode-args-said.js'; // row B-4492: a default permission mode the default extra args stand over
 import { needLine, needDoorButton, reloadDoor, pluginDoor, pluginsDoor } from './need-line.js'; // lane ui-needs-a-button (settings-13): the reload a changed row waits for, on its line
 import { techFold } from './plain-words.js'; // lane ui-plain-words: a row's long explanation (schema `details:`) under ONE «详情» fold
 import { escHtml } from './utils.js';
@@ -547,6 +548,7 @@ class SettingsUI {
       const line = reportLine(schema.modelReport, { t, ago: (ts) => agoText(ts, t), harness: schema.modelReport ? schema.modelReport.by : '' });
       if (line) { const m = document.createElement('div'); m.className = 'settings-row-desc settings-row-models'; m.textContent = line.text; info.append(m); }
     }
+    if (modeArgsRows().includes(path)) this._renderModeArgsLine(info, row, path);   // row B-4492
     // B-7aef (B-8703's remainder): a row whose words name a command elsewhere carries its DOOR on its own line — the sentence
     // says the state, the button does the act (src/ui-needs.js: a description never routes by a menu path)
     const door = schema.door ? SETTINGS_DOORS[schema.door] : null;   // a door whose opener is missing here is never drawn (a dead button is worse than none)
@@ -991,6 +993,17 @@ class SettingsUI {
     paint();
     info.appendChild(line);
     if (row) row.addEventListener('change', () => setTimeout(paint, 0));
+  }
+  /** row B-4492: under a program's default permission mode, what its default extra args do to it. Two rows make the sentence, the mode and the arguments: a change of either says it again in its place. The page is not
+   *  drawn anew for it: a box of arguments is left by a press on another control, and that control would be gone under the press */
+  _renderModeArgsLine(info, row, path) {
+    const line = document.createElement('div'), lines = (this._modeArgsLines ||= new Map());
+    line.className = 'settings-row-desc settings-row-mode-args';
+    const paint = () => { const says = settingModeArgs(this.settings, path); line.textContent = says; line.style.display = says ? '' : 'none'; };
+    paint();
+    info.appendChild(line);
+    lines.set(path, paint);
+    if (row) row.addEventListener('change', () => setTimeout(() => { for (const again of lines.values()) again(); }, 0));
   }
   /** lane engine-plugin: the FACT beside the default-engine PREFERENCE — where the value in effect comes from (a cluster preset
    *  says so: «由集群预设») and each engine plugin's kernel on this computer (GET /api/browser/engines, asked when the row draws).

@@ -374,6 +374,7 @@ module.exports = {
   billingIdentity: agyBillingIdentity,
   settingsPrefix: 'antigravity',
   settings: HARNESS_SETTINGS.antigravity,
+  spawn: { permissionOrder: BACKEND_CAPS.antigravity.modeOrder },   // row B-4492: which of its modes is the stricter
   configFiles: {},
   models,
   // the models agy reports for an account (the menu's rows once it has; `models` above = the answer before) — a person's act only

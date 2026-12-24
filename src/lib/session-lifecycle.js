@@ -132,7 +132,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, defaultTold = false, byAgent = false }) {
+  createSession({ cwd, name, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, defaultTold = false, byAgent = false }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -314,6 +314,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // nobody touched are named here (their values go as before), and a permission a caller gave says so — the hub saves only what was stated
     createMsg.spawnOriginHint.untouched = Array.isArray(untouched) ? untouched : [];
     if (Array.isArray(untouched) ? !untouched.includes('permission') : !!permission) createMsg.spawnOriginHint.permission = 'chosen';   // r15159: a form's row the person set to «Default» (an empty value) is stated too
+    if (permissionByHand || (Array.isArray(untouched) && !untouched.includes('permission'))) createMsg.spawnOriginHint.permissionByHand = true;   // row B-4492: the person changed the form's own row, or picked this mode for the conversation (src/server/hand-mode.js)
     if (accountId && !(Array.isArray(untouched) && untouched.includes('account'))) createMsg.spawnOriginHint.account = 'chosen';   // row B-8604: an account somebody picked for THIS conversation, said so: a sender that says nothing of it (an older page) has none kept
 
     // Request/reply via ws.request (2026-07-03 review structural fix):
@@ -1773,6 +1774,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       mode: sessionMode,
       model: model !== undefined ? model : savedCfg.model,
       permission: permission !== undefined ? permission : savedCfg.permission,
+      permissionByHand: !!savedCfg.permissionByHand && savedCfg.permissionByHand === (permission !== undefined ? permission : savedCfg.permission),   // row B-4492: said here too, for the save of a pick made a moment ago can still be on its way
       effort: effort !== undefined ? effort : savedCfg.effort,
       outputStyle: savedCfg.outputStyle,   // 2.368.0: spawn-only settings key, so a resume is where a change lands
       fileCheckpoints: savedCfg.fileCheckpoints,   // B-437e U1: the files switch — the CLI reads it at its start, so a resume (or a restart in place) is where it lands

@@ -17,9 +17,9 @@ say('— ⑦ THE NEWEST ACT WINS (r15131); a carried value says where it came fr
 {
   const CARD = methods(anchored(CV, 'excludeWebuiId: ended, statesAccount: true', 'excludeWebuiId: ended', 'the card states no account'), ['_resendWaiting(at) {']);
   const DEAF = methods(anchored(MA, '...(sess.own === true ? { statesAccount: true } : {}), ', '', 'the page does not read whose press it was'), ['_poolColdRestart(sess, poolId) {']);
-  const WC = read('src/ws-create.js'), LAID = 'if (carry && carry.effortOrigin) picks.effort.origin', CAN = 'canStart: data.hostId ? null : canStart, serves })', AGAIN = ' restartOf, savedPicks,   // r15131: a restart asked again is still that restart';
+  const WC = read('src/ws-create.js'), LAID = 'if (carry && carry.effortOrigin) picks.effort.origin', CAN = 'canStart: data.hostId ? null : canStart, serves, argsLeft })', AGAIN = ' restartOf, savedPicks,   // r15131: a restart asked again is still that restart';
   const hintFirst = M.load('src/ws-create.js', anchored(WC, LAID, "if (carry && carry.effortOrigin && picks.effort.origin === 'chosen') picks.effort.origin", 'the page\'s hint speaks first'), 'hint-first');
-  const neverAsked = M.load('src/ws-create.js', anchored(WC, CAN, 'canStart: null, serves })', 'the picked account is not asked'), 'never-asked');
+  const neverAsked = M.load('src/ws-create.js', anchored(WC, CAN, 'canStart: null, serves, argsLeft })', 'the picked account is not asked'), 'never-asked');
   const oneId = M.load('src/ws-handler.js', anchored(read('src/ws-handler.js'), 'ConversationOps.noteRun(activeSessions, requestedKillId, es); ', '', 'the id the page sent is not noted'), 'one-id');
   // a pool's restart of a conversation of its own, on a page: `row` = what the engine's row adds; saved with the conversation since its run began: an account (and a model)
   const byPool = async (row, { account = 'sub-b2', model, agents = AGENTS, creatorMod, over } = {}) => {

@@ -196,13 +196,16 @@ function savedByHub(note, id, config) {
   return next;
 }
 
-/** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read; a run whose values nobody has read, `_valuesNotKnown`: B-fb3d, B-a69b). */
+/** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read; a run whose values nobody has read, `_valuesNotKnown`: B-fb3d, B-a69b,
+ *  of which neither who pays it, nor the mode it has named, nor that its start left arguments out is known: else the note says those alone). */
 function runValuesOf(s) {
   if (!s || typeof s !== 'object' || s._metaUnread) return null;
   const word = (v) => (typeof v === 'string' && v ? v : null);
   // B-fb3d: it went back into a program that ran already, and nobody has read what that one runs with: known of it is at most whose account it is (`accountOnly`), an
   // account's id or, by the word «own-login», that machine's own login: that one is SAID, for a blank is «not known»
-  if (s._valuesNotKnown) { const on = word(s._accountId) || (s._valuesNotKnown === 'own-login' ? 'subscription' : null); return on ? { backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)), accountId: on, accountOnly: true } : null; }
+  // …and `saysMode`, the mode that program has named of itself since: heard for one question alone, whether the instance's arguments lay a wider one over it (row B-4492, restartCarry `argsLeft`)
+  // …and `argsLeft`, this hub's own word of that program: it was started from here without those of them that name a mode (a held terminal: src/server/dial-holds.js find; a chat's run: src/server/conversation-ops.js runPays)
+  if (s._valuesNotKnown) { const on = word(s._accountId) || (s._valuesNotKnown === 'own-login' ? 'subscription' : null), says = word(s._permissionMode), left = s._argsLeftOut === true; return on || says || left ? { backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)), accountId: on, accountOnly: true, ...(says ? { saysMode: says } : {}), ...(left ? { argsLeft: true } : {}) } : null; }
   return {
     backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)),
     permission: word(s._permissionMode), effort: word(s._effort), effortOrigin: word(s._effortOrigin),
@@ -210,6 +213,7 @@ function runValuesOf(s) {
     saved: s._savedAtStart && typeof s._savedAtStart === 'object' ? { ...NONE_SAVED, ...s._savedAtStart } : null,   // r15096: what was saved with the conversation as this run began; null = not known
     savedAtFallback: s._poolFallback && typeof s._poolFallback.savedModel === 'string' ? s._poolFallback.savedModel : null,   // r15186: the model saved with it as the pool moved it onto its fallback; null = not there, or not known
     byKey: typeof s._startedByKey === 'boolean' ? s._startedByKey : null,   // r16359: did an automation key start it; null = not known
+    ...(s._argsLeftOut === true ? { argsLeft: true } : {}),   // row B-4492: it was started without the instance's arguments that name a mode
     opened: s._openedMode && typeof s._openedMode === 'object' ? s._openedMode : null,   // what its conversation was OPENED with (src/resume-line.js openedAs); null = not known
     owes: startCarried(s),   // row B-16eb: what its start still owes its Task Groups, with that start's own times; null = nothing
   };
@@ -217,26 +221,27 @@ function runValuesOf(s) {
 
 /** …AS ITS KEPT RECORD SAYS IT (r16359), where the hub that noted it is gone: `meta` = what boot-restore keeps of an ended run, each value named as the live record names it (a
  *  dead socket's record is a copy of that one). `run` = {id, at}: the run a restart names, `at` its start where the one who asks knows it (else the one its id was given with)
- *  → { run: the note } | { run: null, why }. Never another run's: a record of the same conversation that is not that run's says nothing here */
+ *  → { run: the note } | { run: null, why, argsLeft? }. Never another run's: a record of the same conversation that is not that run's says nothing here. Of one that nobody can match with the run (it names none, or its start cannot be told)
+ *  one word is handed on: that the start it was made of left those of the instance's arguments out that name a mode (`argsLeft`, row B-4492, 主开发 r17192); a record without it says nothing of them */
 function keptRunValues(meta, { id = '', at = 0 } = {}) {
-  const no = (why) => ({ run: null, why });
+  const no = (why) => ({ run: null, why, ...(meta && meta.argsLeftOut === true ? { argsLeft: true } : {}) });
   if (!meta || typeof meta !== 'object' || !id) return no('no record of it is kept');
   if (!meta.webuiSessionId) return no('its record does not say which run it is of');
-  if (meta.webuiSessionId !== id) return no('the record kept is another run\'s');
+  if (meta.webuiSessionId !== id) return { run: null, why: 'the record kept is another run\'s' };
   const made = Number(meta.createdAt) || 0, minted = Number((/^sess-\d+-(\d+)$/.exec(id) || [])[1]) || 0;
   if (at ? made !== at : !minted || made < minted) return no('the record kept has another start');
-  if (meta.valuesNotKnown) { const run = runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _accountId: meta.accountId, _valuesNotKnown: meta.valuesNotKnown }); return run ? { run } : no('it had gone back into a program that ran already, and nobody read what that one ran with'); }   // B-fb3d
+  if (meta.valuesNotKnown) { const run = runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _accountId: meta.accountId, _valuesNotKnown: meta.valuesNotKnown, _argsLeftOut: meta.argsLeftOut }); return run ? { run } : no('it had gone back into a program that ran already, and nobody read what that one ran with'); }   // B-fb3d
   if (!('permissionMode' in meta)) return no('its record does not say what it ran with');   // (an older one, or of a run whose own record could not be read)
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
-    _accountId: meta.accountId, _billingHow: meta.billingHow, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _openedMode: meta.openedMode,
+    _accountId: meta.accountId, _billingHow: meta.billingHow, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _argsLeftOut: meta.argsLeftOut, _openedMode: meta.openedMode,
     mode: meta.mode, host: meta.host, createdAt: meta.createdAt, _birthBind: meta.startOwes, _begunNot: meta.begunNot, _begunId: meta.begunId, _openedThere: meta.openedThere, _letGoAt: meta.letGoAt, _initialGroupId: meta.taskId, _initialGroupIds: meta.taskIds }) };
 }
 /** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record; of a run that went back
- *  into a running program, that word alone (B-fb3d): with none, a restart after this hub's own would find nothing paid and take this hub's default */
+ *  into a running program, that word alone (B-fb3d), and that program's own of its arguments where this hub has it: with none, a restart after this hub's own would find nothing paid and take this hub's default */
 function keptRunFacts(s) {
-  if (s && s._valuesNotKnown && !s._metaUnread) return { valuesNotKnown: s._valuesNotKnown };
+  if (s && s._valuesNotKnown && !s._metaUnread) return { valuesNotKnown: s._valuesNotKnown, ...(s._argsLeftOut === true ? { argsLeftOut: true } : {}) };
   const v = runValuesOf(s); if (!v) return {};
-  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.billingHow === null ? {} : { billingHow: v.billingHow }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId } : {}) };
+  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.argsLeft ? { argsLeftOut: true } : {}), ...(v.billingHow === null ? {} : { billingHow: v.billingHow }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId } : {}) };
 }
 
 /** Has nobody read which permission mode such a window's run is in? Neither that run's own word (its init, a pick it confirmed) stands on the record nor a start's: the page
@@ -257,17 +262,20 @@ const paidBy = (run, { backend, conversationId }) => (!(run && run.accountOnly !
  *                        effort / accountId / sessionName are the person's SAVED values or absent — a restart's door fills no default
  * @param {object|null} run  runValuesOf of the run `restartOf.run` names, or null (not known)
  *                        (`savedPicks` says them once more, as saved: what the compare below reads)
- * @param {{strictest?: string, accounts?: boolean, bound?: boolean, canStart?: (id, model) => boolean, serves?: (id, model) => boolean, keyOpened?: () => boolean|null}} o  the harness's strictest mode that
+ * @param {{strictest?: string, accounts?: boolean, bound?: boolean, canStart?: (id, model) => boolean, serves?: (id, model) => boolean, keyOpened?: () => boolean|null, argsLeft?: boolean}} o  the harness's strictest mode that
  *                        still runs; whether it has accounts at all; whether this conversation lives in one account's own store (no saved
- *                        account decides there); whether an account can start one now (asked of a picked one alone, for a restart nobody pressed, with the model that start is held to: '' = none); whether an account can be commanded with a model; whether a key opened that run or its conversation, asked where the run's note does not say (null: that cannot be read)
+ *                        account decides there); whether an account can start one now (asked of a picked one alone, for a restart nobody pressed, with the model that start is held to: '' = none); whether an account can be commanded with a model; whether a key opened that run or its conversation, asked where the run's note does not say (null: that cannot be read); argsLeft: what a record that cannot be matched with the run says of its arguments (keptRunValues)
  * @returns null (no restart) | {data: the fields to lay over the create, effortOrigin (the run's effort was laid, else null), nameExplicit,
- *                        from: {knob → 'stated'|'picked'|'run'|'stands-in'|'saved'|'strictest'|'none'}, byKey: a key's run goes on (null: not known), loginSaid: the account is this machine's own login, laid by this rule and stated by nobody, putOff: the picked account that could not start it, or '', opened: what that run's conversation was opened with, null: not known, owes: what its start still owes its Task Groups, or null}
+ *                        from: {knob → 'stated'|'picked'|'run'|'stands-in'|'saved'|'strictest'|'none'}, byKey: a key's run goes on (null: not known), loginSaid: the account is this machine's own login, laid by this rule and stated by nobody, putOff: the picked account that could not start it, or '', opened: what that run's conversation was opened with, null: not known, owes: what its start still owes its Task Groups, or null,
+ *                        argsLeft (row B-4492, src/server/hand-mode.js; 主开发 r17192): the instance's arguments that name a mode give way at a restart ON A FACT ALONE. true = this hub's record says that the run was started without them, and the
+ *                        restart goes on in that run's own mode (a pick made or taken away since then decides for itself, as at a Resume); a mode = the one that a program which nobody here can speak for has named of itself (while this hub ran:
+ *                        its kept record does not say who named the mode in it): they stay out where they name a wider one. Absent = nothing says so, and they stand}
  */
-function restartCarry(data, run, { strictest = '', accounts = false, bound = false, canStart = null, serves = null, keyOpened = null } = {}) {
+function restartCarry(data, run, { strictest = '', accounts = false, bound = false, canStart = null, serves = null, keyOpened = null, argsLeft = false } = {}) {
   const ask = data && data.restartOf;
   if (!ask || typeof ask !== 'object' || typeof ask.run !== 'string' || !ask.run) return null;
   const states = new Set(Array.isArray(ask.states) ? ask.states.filter((k) => RESTART_STATES.includes(k)) : []);
-  const paid = run && run.accountOnly === true && run.backend === (data.backend || 'claude') && run.ids.includes(data.resumeId) ? run.accountId : ''; if (run && run.accountOnly) run = null;   // B-fb3d: a run of which this hub knows what paid it, and nothing else
+  const met = run && run.accountOnly === true && run.backend === (data.backend || 'claude') && run.ids.includes(data.resumeId) ? run : null, paid = met ? met.accountId : ''; if (run && run.accountOnly) run = null;   // B-fb3d: a run of which this hub knows what paid it, or the mode it has named, and nothing else
   const r = run && run.backend === (data.backend || 'claude') && run.ids.includes(data.resumeId) ? run : null;
   const out = {}, from = {};
   let effortOrigin = null, nameExplicit = null;
@@ -309,7 +317,8 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   else from.name = 'none';
   const noted = r && typeof r.byKey === 'boolean' ? r.byKey : null, asked = noted === null && typeof keyOpened === 'function' ? keyOpened() : null, byKey = noted !== null ? noted : typeof asked === 'boolean' ? asked : null;
   if (data.extraArgs && byKey !== false) { out.extraArgs = undefined; from.args = byKey ? 'key' : 'not-known'; }
-  return { data: out, effortOrigin, nameExplicit, from, byKey, loginSaid, putOff: from.account === 'stands-in' ? now.account : '', opened: r ? r.opened || null : null, owes: r ? r.owes || null : null };
+  const left = r ? r.argsLeft === true && from.permission === 'run' : (met && (met.saysMode || met.argsLeft)) || argsLeft === true;
+  return { data: out, effortOrigin, nameExplicit, from, byKey, loginSaid, putOff: from.account === 'stands-in' ? now.account : '', opened: r ? r.opened || null : null, owes: r ? r.owes || null : null, ...(left ? { argsLeft: left } : {}) };
 }
 
 /** One line for the spawn log: which of the restart's values are the run's (the name itself is never said). `known` = where the run's values came from, where that is not this

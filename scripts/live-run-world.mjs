@@ -72,7 +72,7 @@ function wsDoor(active, WSH = require(path.join(REPO, 'src/ws-handler.js')), ove
   const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } }, h = {};
   const sock = { readyState: 1, bufferedAmount: 0, send() { }, on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } };
   WSH.registerWsHandler(wss, ctx); wss.clients.add(sock); on.connection(sock);
-  return { exited, hears, send: (m) => h.message(J(m)) };
+  return { exited, hears, sock, send: (m) => h.message(J(m)) };
 }
 
 const PAGE_HUB = loadHandler();   // (the pages' own hub: its frames are kept, never answered)

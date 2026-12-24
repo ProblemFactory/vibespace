@@ -45,6 +45,8 @@ class AgyAdapter extends AcpAdapter {
   effortRefusal(effort) { return agyEffortRefusal(effort); }
   /** row B-16eb: do these extra args BRING AN EARLIER CONVERSATION BACK (the wrapper hands them to every agy start)? Such a start began nothing that a Task Group of its window takes */
   bringsBack(extraArgs) { return (Array.isArray(extraArgs) ? extraArgs : []).some((a) => typeof a === 'string' && ['--conversation', '--continue', '-c'].includes(a.split('=')[0])); }
+  /** row B-4492: a press that a person made says so: the wrapper starts agy anew at it, and a stricter mode picked by hand holds over the instance's own arguments there too */
+  formatSetPermissionMode(mode, { person = false } = {}) { return JSON.stringify({ type: 'set-mode', mode, ...(person === true ? { byHand: true } : {}) }); }
   /** The mid-session pick: refused by name before a byte reaches the wrapper (ws-handler answers the client). */
   formatSetEffort(effort) {
     const refused = agyEffortRefusal(effort);
@@ -82,6 +84,7 @@ class AgyAdapter extends AcpAdapter {
           AGY_WEBUI_EFFORT: effort || '',
           AGY_WEBUI_MODE: AGY_MODES.includes(permissionMode) ? permissionMode : '',
           AGY_WEBUI_RESUME_ID: resumeId || '',
+          ...(options.modeRule ? { AGY_WEBUI_MODE_RULE: JSON.stringify(options.modeRule) } : {}),   // row B-4492: which of these arguments name a mode, in what order the modes stand, and which are the instance's own
           AGY_WEBUI_SESSION_NAME: sessionName || '',
           // lane lg-providers (主开发 r5751): the CLI's own words on a command its sandbox failed + the machine's check (the card)
           ...(options.sandbox && options.sandbox.words ? { AGY_WEBUI_SANDBOX_WORDS: String(options.sandbox.words), AGY_WEBUI_SANDBOX_FACT: options.sandbox.fact ? JSON.stringify({ state: options.sandbox.fact.state, why: options.sandbox.fact.why || '' }) : '' } : {}),

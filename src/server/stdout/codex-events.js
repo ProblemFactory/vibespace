@@ -182,9 +182,10 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           // runs in; the hub's copy (what a restart carries, the record on disk) stayed the START's before. Only the mode that was asked: the
           // wrapper's own word for a start it degraded (no sandbox on this machine: «read-only» runs as «default») is no person's change
           let picked = null, saved = null;
-          if (msg.type === 'wrapper_meta' && typeof payload.permissionMode === 'string' && require('../../stated-picks.js').confirmsMode(session, payload.permissionMode)) {
+          const ST = require('../../stated-picks.js'), press = msg.type === 'wrapper_meta' && typeof payload.permissionMode === 'string' ? ST.confirmsMode(session, payload.permissionMode) : null;
+          if (press) {
             picked = payload.permissionMode;
-            try { require('../conversation-ops.js').handPick(session, { permission: payload.permissionMode }); } catch { }   // …and it is the conversation's own from here on (src/stated-picks.js)
+            try { require('../conversation-ops.js').handPick(session, ST.pressedMode(press)); } catch { }   // …and it is the conversation's own from here on (src/stated-picks.js)
             if (session._permissionMode !== payload.permissionMode) { session._permissionMode = payload.permissionMode; changed = true; }
           }
           if (sourceMeta) {

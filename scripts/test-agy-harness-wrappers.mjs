@@ -122,11 +122,11 @@ const LEG = trackLegs(console);   // B-7e49: each printed mark counted under its
 let stubSeq = 0;
 // B-518e: the agy-error notice as ⑦ and ⑦b read it (one reader — ⑦b's control guards ⑦'s own read)
 const noticeSaid = (w) => w.find('notice', (r) => r.noticeKind === 'agy-error' && /model unavailable/.test(r.text));
-function startWrapper({ env = {}, wrapper = WRAPPER, dir: inDir = null } = {}) {
+function startWrapper({ env = {}, wrapper = WRAPPER, dir: inDir = null, args = [] } = {}) {   // `args`: the instance's own, appended to every agy start
   // `dir`: a second wrapper in the SAME buffers dir (lane agy-harness-fixes-2 ⑯ — a Resume beside the earlier session's files)
   const dir = inDir || fs.mkdtempSync(path.join(ROOT, 'w-'));
   const buf = path.join(dir, 's.buf'), meta = path.join(dir, 's.json'), log = path.join(dir, inDir ? `stub-${++stubSeq}.log` : 'stub.log');
-  const child = spawn(process.execPath, [wrapper, buf, meta, STUB], { env: { ...CLEAN_ENV, AGY_WEBUI_CWD: dir, AGY_WEBUI_BACKEND: 'antigravity', AGY_STUB_LOG: log, AGY_WEBUI_AUTH_GRACE_MS: '400', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [wrapper, buf, meta, STUB, ...args], { env: { ...CLEAN_ENV, AGY_WEBUI_CWD: dir, AGY_WEBUI_BACKEND: 'antigravity', AGY_STUB_LOG: log, AGY_WEBUI_AUTH_GRACE_MS: '400', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
   const h = { child, dir, records: [], stderr: '', exited: null, log };
   let lb = '';
   child.stdout.setEncoding('utf8');
@@ -961,6 +961,15 @@ console.log('— ⑤ a model / mode switch restarts agy on the same conversation
     const u = await w.until(() => w.find('notice', (r) => r.noticeKind === 'unsupported'), 5000, 'unsupported mode');
     ok('a mode agy does not have is refused by name (never passed through), in a field the hub reads too', u.modeRefused === 'yolo' && verdictOf(/has no Mode "yolo"/.test(u.text)), u);
   } finally { await w.stop(); }
+  // row B-4492 (主开发 r17192): A STRICTER MODE THE PERSON PRESSED HOLDS AT THAT RESTART over the instance's own arguments. The line is the hub's own (the adapter writes it), the wrapper and its restart are real; how the press reaches the adapter: scripts/test-hand-mode.mjs ⑥
+  const srcW = fs.readFileSync(WRAPPER, 'utf8'), SKIPS = '--dangerously-' + 'skip-permissions', { modeArgs: row, modeOrder: order } = capsOf('antigravity'), RULED = { AGY_WEBUI_MODE_RULE: JSON.stringify({ row, order, own: [SKIPS] }) }, line = (person) => JSON.parse(new AgyAdapter(g.adapterConfig({ acpCommands: { antigravity: '/opt/agy' }, acpWrapper: '/w/acp-wrapper.js', ptyWrapper: '/w/pty' })).formatSetPermissionMode('plan', { person }));
+  const pmut = (name, from, to) => { const f = path.join(MUTBIN, `agy-wrapper-b4492-${name}.js`); fs.writeFileSync(f, anchored(srcW, from, to, `B-4492 ${name}`)); return f; }, UNHEARD = pmut('unheard', "'Mode', msg.byHand === true); return;", "'Mode', false); return;"), RULELESS = pmut('ruleless', "MA = require(path.join(__dirname, '..', '..', 'src', 'mode-args.js'));", 'MA = null;'), HANDSON = pmut('handson', ' delete process.env.AGY_WEBUI_MODE_RULE;', '');
+  const pressed = async (person, wrapper) => { const p = startWrapper({ env: RULED, args: [SKIPS], wrapper }), agys = () => p.stub().filter((x) => x.argv && x.argv.includes('--input-format'));
+    try { await p.until(() => p.find('session'), 8000, 'session'); p.send(line(person)); await p.until(() => agys().length >= 2, 8000, 'the start after the press'); const [a, b] = agys(); return { first: a.argv.includes(SKIPS), mode: b.argv[b.argv.indexOf('--mode') + 1], skips: b.argv.includes(SKIPS), handed: [a, b].some((x) => x.rule === true) }; } finally { await p.stop(); } };
+  const PR = await Promise.all([pressed(true), pressed(false), pressed(true, UNHEARD), pressed(true, RULELESS), pressed(true, HANDSON)]), want = (skips) => ({ first: true, mode: 'plan', skips, handed: false }), asTold = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  ok('«plan» pressed by a person: agy starts anew in it without the instance\'s argument that asks no question; pressed by nobody\'s hand, with it', asTold(PR[0], want(false)) && asTold(PR[1], want(true)), PR.slice(0, 2));
+  ok('RED twice (whose press it was not read; the rule not loaded): agy starts anew with that argument, and asks nothing', asTold(PR[2], want(true)) && asTold(PR[3], want(true)), PR.slice(2, 4));
+  ok('agy is handed none of the wrapper\'s own word for it — RED, a wrapper that leaves it in its environment: agy, and all it runs, has it', PR[0].handed === false && PR[4].handed === true, [PR[0], PR[4]]);
 }
 
 console.log('— ⑥ Stop and the queue');

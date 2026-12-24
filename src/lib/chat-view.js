@@ -15,6 +15,7 @@ import { fmtElapsed } from './subagent-card.js'; // lane agy-subagent-cards: a r
 import { sayWait } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): a wait's words — the running turn's age, the starts the stream showed
 import { ChatInput } from './chat-input.js';
 import { ChatStatusBar } from './chat-status-bar.js';
+import { defaultArgsSay } from './mode-args-said.js';   // row B-4492: the default extra args name a permission mode too
 import { UI_ICONS } from './icons.js';
 import { t, tc } from './i18n.js';
 import { undeliveredActsFor } from './undelivered-acts.js';   // B-5a4d root unit 3: the PURE rule of a «not delivered» chip's acts
@@ -600,6 +601,7 @@ class ChatView {
       onConfigChange: (patch) => this._persistSessionConfig(patch),
       // one-click Terminate+Resume from the style menu (owner UX 2.369.8)
       onRestartSession: readOnly ? null : () => { if (this._endedFork || this._forkHold) return; this.app?.restartConversationInPlace?.({ webuiId: this.sessionId }); },   // 主开发 r13606 S4: an ended fork's window restarts nothing (its live row, until the list drops it, names the source)
+      pickedByHand: () => { const ids = this._getSessionIds(), c = this.app?.sidebar?.getSessionConfig?.({ backend: ids?.backend || 'claude', backendSessionId: ids?.backendSessionId }) || {}; return c.permissionByHand && c.permissionByHand === c.permission ? c.permission : ''; },   // row B-4492
       // Design chip (2.366.0): a brief → a design request the agent fulfils
       // in the Design window (vibespace-design) and publishes to THIS VibeSpace (view-only windows: none)
       onDesignRequest: readOnly ? null : (brief, opts) => this._sendDesignRequest(brief, opts), // false = refused (the dropdown keeps the brief)
@@ -6857,7 +6859,7 @@ class ChatView {
     if (mode === 'bypassPermissions' && !final) {   // final: the agent itself refused it, a restart asks it again
       const go = await showConfirmDialog({
         title: t('Restart in bypassPermissions?'),
-        message: t('The CLI refuses switching a running session to bypassPermissions (it must be launched with that mode). Restart this conversation with bypassPermissions? The history is kept — it resumes where you left off.'),
+        message: [t('The CLI refuses switching a running session to bypassPermissions (it must be launched with that mode). Restart this conversation with bypassPermissions? The history is kept — it resumes where you left off.'), this._modeArgsSay(mode)],
         confirmText: t('Restart session'),
       });
       if (go) this._restartWithPermission('bypassPermissions');
@@ -6877,7 +6879,7 @@ class ChatView {
     const cwd = ids.cwd || this.winInfo?._openSpec?.cwd || '';
     if (!backendSessionId || !cwd || this.app._isWaitingFork?.(this.sessionId)) { showToast(t('Session id not known yet — try again after the first reply'), { type: 'error' }); return; }   // row B-34bd: a waiting fork shows its source's
     if (this.app._forkHolds?.({ backend: ids.backend, id: backendSessionId, hostId: ids.host, except: this.sessionId })) return;
-    this._persistSessionConfig({ permission: mode });
+    this._persistSessionConfig({ permission: mode, permissionByHand: mode });   // row B-4492: a person said yes to it
     const backend = ids.backend || 'claude';
     const name = this.app.sidebar?.getCustomName?.({ backend, backendSessionId }) || this.winInfo?.name || t('Session');
     const winId = this.winInfo?.id, killed = this.sessionId;
@@ -6893,6 +6895,9 @@ class ChatView {
       });
     }, 900); // let the CLI flush its transcript before --resume
   }
+
+  /** row B-4492: the default extra args may start it in another mode than the one a restart asks for: said with the question */
+  _modeArgsSay(mode) { return defaultArgsSay(this.app?.settings, this._getSessionIds().backend || 'claude', { picked: mode, hand: true }); }
 
   _persistSessionConfig(patch) {
     if (this._endedFork || this._forkHold) return;   // 主开发 r13606 S4 / r13614 L2: an ended (or held) fork's picks write no conversation's config (its live row, until the list drops it, names the source)

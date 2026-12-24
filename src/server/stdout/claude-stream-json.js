@@ -1288,7 +1288,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             // leaving «plan» on its own keeps the strict side) — a saved «plan» would start the next run in it again; no other
             // mode the CLI moves to by itself is anybody's pick: back in the mode it was in before the person's «plan», the pick from before
             // that stands again (none ⇒ none; `_beforePlan`), never that mode as a pick
-            if (session._permissionMode === 'plan' && session._planAllowed) { try { const was = session._beforePlan; require('../conversation-ops.js').handPick(session, { permission: was && was.mode === msg.permissionMode ? was.saved : msg.permissionMode }, { leaving: 'plan' }); } catch { } }
+            if (session._permissionMode === 'plan' && session._planAllowed) { try { const was = session._beforePlan; require('../conversation-ops.js').handPick(session, was && was.mode === msg.permissionMode ? { permission: was.saved, permissionByHand: was.hand } : { permission: msg.permissionMode }, { leaving: 'plan' }); } catch { } }
             if (session._modeAccepted?.mode === msg.permissionMode) session._modeAccepted = null;
             if (msg.permissionMode === 'plan') session._planAllowed = false;   // in «plan» again: an older allow is not of this one
             session._beforePlan = msg.permissionMode === 'plan' ? require('../conversation-ops.js').beforePlan(session) : null;   // (the next message's init may come before the CLI's answer to the person's switch, below)
@@ -1324,7 +1324,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               if (!(session._modeAccepted?.at >= pend.ts)) session._modeAccepted = null;
               if (pend.mode !== 'plan') session._beforePlan = null; else if (session._permissionMode !== 'plan') session._beforePlan = require('../conversation-ops.js').beforePlan(session);   // (read before the plan is saved)
               session._permissionMode = pend.mode; saysPlan(session, false);   // a person's act: the agent's own word is over
-              try { require('../conversation-ops.js').handPick(session, { permission: pend.mode }); } catch { }   // 主开发 r15027: a mode a person set, confirmed by the CLI, is the conversation's (src/stated-picks.js)
+              try { require('../conversation-ops.js').handPick(session, require('../../stated-picks.js').pressedMode(pend)); } catch { }   // 主开发 r15027: a mode a person set, confirmed by the CLI, is the conversation's (src/stated-picks.js)
               if (session.sockName) persisted = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: pend.mode, modeSaid: session._modeSaid || undefined }, { durable: true }));   // round 2 (law B): the ack after the disk
             }
             if (!ok) global.__vsEvent?.('perm-mode-refused', pend.mode);

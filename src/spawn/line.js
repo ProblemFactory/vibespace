@@ -30,6 +30,7 @@
 const { HELD_RUNS, heldGone, heldMute, heldElsewhere, placeOf, refusalAt, endAskedOf, sidOk, faultOf, wayBackOf: terminalBackOf } = require('./dial-hold.js');   // PURE (B-fb3d): the words and the asks a held terminal and a chat's run share
 const { sweepBlock } = require('../writer-sweep.js');   // the refusal beside a writer nobody could judge
 const { attachRefusal } = require('../resume-line.js');   // PURE: an automation's own resume goes on with no program that runs already
+const { splitExtraArgs } = require('../mode-args.js');   // PURE: THE ONE SPLIT of a person's extra arguments, in a file the page can load too (row B-4492): this one reaches programs
 const { withHandedMark } = require('../conversation-env.js');   // PURE: the computed mark (B-ba47's follow-up, 主开发 r979)
 const ASSIGN = /^([A-Za-z_][A-Za-z0-9_]*)=([\s\S]*)$/;
 
@@ -88,16 +89,6 @@ function sessionSpawnLine({ node, wrapper, bufFile, metaFile, exe, args = [], en
     argv: [...priorityArgv(priority), node, wrapper, bufFile, metaFile, String(exe), ...(args || []).map(String)],
     env: handedFrom ? withHandedMark(finished, handedFrom) : finished,
   };
-}
-
-/** THE ONE SPLIT of a person's extra arguments (B-3972 (ii-c), 主开发 r11890 M2 — moved verbatim from src/ws-create.js, which the
- *  start's failure card now shares): an array as it is; else the text split shell-style, a quoted segment staying ONE argument (a plain
- *  split broke e.g. --append-system-prompt "two words"), its quotes taken off */
-function splitExtraArgs(v) {
-  return Array.isArray(v) ? v.map(String)
-    : v
-      ? (String(v).trim().match(/"[^"]*"|'[^']*'|\S+/g) || []).map((t) => t.replace(/^(["'])(.*)\1$/, '$2'))
-      : [];
 }
 
 /** THE ssh CHAT's ROAD (B-3972, 主开发 r12036 (S1)) — ONE verdict for the start (src/spawn/ssh.js) and the CLI ask that comes before it

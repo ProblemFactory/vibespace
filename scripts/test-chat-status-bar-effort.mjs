@@ -225,10 +225,10 @@ console.log('— ④a THE READER\'S MUST (pick 4): a POOL auto-continue wait wit
 console.log('— ④b THE PERMISSION CHIP OPENS THE HARNESS\'S MODES: a status naming no modes (`[]`) keeps the declared list');
 // the chip's menu, opened through the bar's OWN delegated click (_onClick) under the fake DOM: a container that measures,
 // the dropdown it fills — returns the chip's label, the menu's rows, the bar's list
-async function permMenu(mod, backend, status) {
+async function permMenu(mod, backend, status, app = undefined, history = false, byHand = '') {
   globalThis.document = { createElement: (t) => new FakeEl(t), addEventListener() {}, removeEventListener() {} };
   globalThis.getComputedStyle = () => ({ position: 'relative', minWidth: '0' });
-  const bar = new mod.ChatStatusBar({ send() {} }, 'sid-perm', { backend, getToolMsg: () => null, openSubagentViewer() {}, openInTempEditor() {} });
+  const bar = new mod.ChatStatusBar({ send() {} }, 'sid-perm', { backend, app, onRestartSession: history ? null : () => {}, pickedByHand: () => byHand, getToolMsg: () => null, openSubagentViewer() {}, openInTempEditor() {} });
   if (status) bar.applyStatus(status);
   const box = new FakeEl('div');
   box.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 40, width: 800, height: 40 });
@@ -268,6 +268,12 @@ async function wentBack(mod, backend, status = {}, meta = { permissionNotKnown: 
     'antigravity, a status with permissionModes [] (its journal head cut): the chip still holds bypassPermissions (its data-raw; its FACE «Allow all» — the cure of 644a67ec2) and its click opens agy\'s FOUR declared modes, the current one marked', cut);
   const told = await permMenu(mod, 'antigravity', { permissionMode: 'plan', permissionModes: ['plan', 'auto'] });
   ok(!!told && J(told.items) === J(['plan', 'auto']) && J(told.list) === J(['plan', 'auto']), 'a status that NAMES modes still replaces the seed (the live list wins)', { items: told?.items, list: told?.list });
+  // row B-4492: the instance's extra arguments name a mode too: the menu's last line says what a start with them runs in, unless a stricter one is picked here (that one holds: src/mode-args.js givesWay)
+  const withArgs = (map) => ({ settings: { get: (k) => map[k] } }), skipWord = '--dangerously-' + 'skip-permissions', MODES = am.BACKEND_META.claude.permissionModes;
+  const line = async (m, backend, map, history, byHand) => { const x = await permMenu(m, backend, { permissionMode: 'plan' }, map && withArgs(map), history, byHand), n = am.BACKEND_META[backend].permissionModes.length; return x.items.slice(n).join(' | ') || '-'; };
+  const HOLDS = 'A start with the default extra args runs in the permission mode “Plan only — read and propose, change nothing”, unless a stricter one is picked here.', NEVER = HOLDS.replace('Plan only — read and propose, change nothing', 'Never ask (full access)');
+  const lined = [await line(mod, 'claude', { 'claude.defaultExtraArgs': '--verbose --permission-mode plan' }), await line(mod, 'claude', { 'claude.defaultExtraArgs': skipWord }), await line(mod, 'claude', { 'claude.defaultExtraArgs': '--verbose' }), await line(mod, 'claude', null), await line(mod, 'codex', { 'codex.defaultExtraArgs': '--yolo' }), await line(mod, 'antigravity', { 'antigravity.defaultExtraArgs': '--mode plan' }), await line(mod, 'claude', { 'claude.defaultExtraArgs': '--permission-mode plan' }, true), await line(mod, 'claude', { 'claude.defaultExtraArgs': skipWord }, false, 'plan'), await line(mod, 'claude', { 'claude.defaultExtraArgs': skipWord }, false, 'default')];
+  ok(MODES.length > 3 && J(lined) === J([HOLDS, NEVER, '-', '-', '-', 'Default extra args name a permission mode too (--mode plan): the agent may go on in that one, unless a stricter one is picked here.', '-', '-', '-']), 'under the modes of its menu: what the instance\'s extra arguments do at the next start, said where the mode in force would not hold or the menu has one that would not; nothing where a mode is saved as picked by hand, the one in force or another, and every other one is stricter than the arguments, nothing where none of them names one, nothing in a Codex chat, nor in a window of a history', lined);
   // B-2063 A (主开发 r15107): no mode picked ⇒ the chip says the mode the agent program NAMED at its start
   const asked = await namedFace(mod, 'request-review'), all = await namedFace(mod, 'always-proceed'), odd = await namedFace(mod, 'mode-of-a-later-build'), none = await namedFace(mod, ''), picked = await namedFace(mod, 'always-proceed', 'plan');
   ok(asked.label === 'Request review' && asked.raw === 'request-review' && gateOf(asked.title.startsWith('No mode is picked here; the agent program started in this one · request-review — ')) && asked.danger === false && J(asked.active) === '[]' && J(asked.items) === J(FOUR),
@@ -469,6 +475,12 @@ console.log('— ⑥ MUTANTS: each restores the base shape in a copy ⇒ the leg
     G2, "    const modes = this._permissionModes || ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'auto'];\n", "src/lib/chat-status-bar.js"), 'perm-empty', { esm: true })).href);
   const e = await permMenu(baseBar, 'antigravity', { model: 'gemini-4-argon-high', permissionMode: 'bypassPermissions', permissionModes: [] });
   ok(!!e && gateOf(Array.isArray(e.items)) && e.items.length === 0 && J(e.list) === '[]', 'MUTANT the base guards (2.369.353: `[]` is truthy) ⇒ ④b RED: the status\'s [] replaced the declared list and the chip opens an EMPTY menu', { items: e?.items, list: e?.list });
+  const deafBar = await import(pathToFileURL(M.write('src/lib/chat-status-bar.js', editAnchor(bsrc, "chipArgsSay(this._app?.settings, this._backend, { picked: byHand || this._statusPermMode || '', hand: !!byHand })", "''", 'src/lib/chat-status-bar.js'), 'perm-args-unread', { esm: true })).href);
+  const dm = await permMenu(deafBar, 'claude', { permissionMode: 'plan' }, { settings: { get: () => '--permission-mode plan' } });
+  ok(J(dm.items) === J(am.BACKEND_META.claude.permissionModes), 'MUTANT the bar that never reads the instance\'s extra arguments (before row B-4492) ⇒ ④b RED: the modes alone, and not a word that a less strict pick ends with this run', dm.items);
+  const blindBar = await import(pathToFileURL(M.write('src/lib/chat-status-bar.js', editAnchor(bsrc, 'hand: !!byHand', 'hand: false', 'src/lib/chat-status-bar.js'), 'perm-hand-unread', { esm: true })).href);
+  const bm = await permMenu(blindBar, 'claude', { permissionMode: 'plan' }, { settings: { get: () => '--dangerously-' + 'skip-permissions' } }, false, 'plan');
+  ok(bm.items.length === am.BACKEND_META.claude.permissionModes.length + 1, 'MUTANT the bar that does not read whose the mode is ⇒ ④b RED: a mode picked by hand, which the next start keeps, is said to end there', bm.items);
   const NAMED = "    const permNamed = this._statusPermMode ? '' : (this._statusPermNamed || '');\n";
   ok(bsrc.split(NAMED).length === 2, 'setup: the named mode is read at ONE identifiable line in src/lib/chat-status-bar.js');
   const unnamedBar = await import(pathToFileURL(M.write('src/lib/chat-status-bar.js', editAnchor(bsrc, NAMED, "    const permNamed = '';\n", 'src/lib/chat-status-bar.js'), 'perm-named-unread', { esm: true })).href);

@@ -236,6 +236,7 @@ const SESSION_NO_CARD = [
   ["_agySeen", "raw toolCallIds to a signature string and a fed count"],
   ["_apiKeySource", "the CLI init apiKeySource word"],
   ["_arFiring", "a yes or no"],
+  ["_argsLeftOut", "a yes or no"],
   ["_artifactsTimer", "a timer handle"],
   ["_askRefused", "a model name the API refused"],
   ["_askReport", "a model name the CLI reported for the ask"],

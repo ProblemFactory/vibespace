@@ -43,6 +43,7 @@ export function forkStartWords(v, backend) {
   const mode = permissionModeWords(backend, v.mode, t) || v.mode, k = v.keeps || {};
   const said = v.from === 'kept' ? t('Permission mode of the fork, taken from this conversation: {mode}.', { mode })
     : v.from === 'asks' ? t('Permission mode of the fork: {mode}. How this conversation’s own mode compares with your default is not known, so the fork takes the one that asks more.', { mode })
+    : v.from === 'args' ? t('Permission mode of the fork: {mode}, set by the default extra args.', { mode })   // row B-4492
     : t('Permission mode of the fork: {mode}.', { mode });
   return said + (k.deny ? ' ' + t('Tools switched off for this conversation stay off in the fork.') : '') + (k.sandbox || k.approval ? ' ' + t('The sandbox and approvals picked for this conversation come along.') : '')
     + (v.unkept ? ' ' + t('This cannot be saved with a terminal on another machine, so its next Resume takes your defaults.') : '');

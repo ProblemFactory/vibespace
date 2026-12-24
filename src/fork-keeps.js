@@ -5,7 +5,7 @@
  * THE LAW: a branch never starts with more leave than its source keeps, and never with more than its create would take without this rule (⑤ names the one exception).
  *  ① THE PERMISSION MODE is the narrower of two: the one the source keeps (saved with it; with none saved, the one its program runs in now) and the one a branch would take without this rule (what its
  *    create names: the instance's default). A source that keeps a wider one gives nothing away: the default stands.
- *  ② THE ORDER of a program's modes is written once, in its own descriptor (`spawn.permissionOrder`, «a < b = c < d», narrow to wide). A pair it cannot order (a word it does not hold, a setting nobody
+ *  ② THE ORDER of a program's modes is written once, in its capability row (`modeOrder`, a descriptor's `spawn.permissionOrder`, «a < b = c < d», narrow to wide). A pair it cannot order (a word it does not hold, a setting nobody
  *    could read) takes the one that asks more: the narrowest of what IS known of the two and the mode the program asks in (`spawn.strictestPermission`). A program that declares no such mode (OpenCode): a source
  *    in a mode of the person's own config goes on in it, unless a branch would take the order's narrowest; where the source's mode is not known at all, that narrowest one.
  *  ③ THE TOOLS come along where they narrow, and only there: a tool switched off for the source is off in the branch; a sandbox or an approval picked by hand (Codex) comes where it keeps within the mode the
@@ -18,14 +18,8 @@
  */
 const { codexPickWithin, CODEX_APPROVALS, CODEX_POLICY_TYPES } = require('./codex-permission-table.js');
 const { toolAllowlistArgs } = require('./backend-caps.js');
+const { orderOf } = require('./mode-args.js');   // the one reader of a program's order
 const word = (v) => (typeof v === 'string' ? v.trim() : '');
-
-/** «plan < default = manual < auto» → Map word → its place, narrow to wide; a row that is no such line gives an empty one: then nothing is ordered */
-function orderOf(row) {
-  const out = new Map();
-  word(row).split('<').forEach((step, i) => { for (const w of step.split('=')) if (word(w)) out.set(word(w), i); });
-  return out;
-}
 
 /** …and is this its widest one: nothing it could be started in gives more leave */
 const isWidest = (mode, row) => { const at = orderOf(row); return at.has(word(mode)) && at.get(word(mode)) === Math.max(...at.values()); };

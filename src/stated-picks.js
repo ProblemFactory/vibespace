@@ -31,8 +31,12 @@
  *    the start began keeps it (⑧ «own»); where nothing can tell it is not kept: who pays is never moved to a conversation its start did not begin. A harness whose conversation lives in ONE account's
  *    own store (`store.accountBound`: Antigravity) keeps none: it comes back on the account that holds it.
  *  ⑩ WHAT A BRANCH TOOK FROM ITS SOURCE IS SAVED WITH THE BRANCH (row B-a545, src/fork-keeps.js): the narrower mode, a terminal's too, and what of the source's tools narrows (`tools`): else its next start would take the default again.
+ *  ⑪ A MODE A PERSON PICKED BY HAND SAYS SO OF ITSELF (row B-4492, 主开发 r16952 / r16957): beside `permission` stands `permissionByHand`, THE MODE THAT WAS PICKED, no yes or no. It holds only while the two are equal
+ *    (`byHandOf`), so a later save of another mode ends it whoever made it, and a record from before has none. What it does: src/mode-args.js. Who may write it: a press in the chat at the program's yes, from a socket
+ *    proven a person's at its handshake (src/server/press-road.js); the session's own parameters, on a request with that same proof (`handsKept`, src/routes/persistence.js); the New Session form's row where the
+ *    person changed it, by its socket's proof (src/ws-create.js). A branch has its source's. Never a default, a key's or an agent's mode, or one the program moved to by itself.
  *
- * session._picks (record: `picks`): {model?, effort?, permission?, tools?, account?, name?} = owed · …with {over: [knobs], leaving?, start?: [what of the start is still owed beside it]} = a later hand change
+ * session._picks (record: `picks`): {model?, effort?, permission?, permissionByHand?, tools?, account?, name?} = owed · …with {over: [knobs], leaving?, start?: [what of the start is still owed beside it]} = a later hand change
  * the store has not taken yet; an empty list: a start that brings an older one back, which owes nothing of its own · {saved: true} = landed, or a
  * run that owes none (a resume, a restart, a record from before this rule).
  */
@@ -40,6 +44,11 @@ const { boundName } = require('./conversation-spec.js');
 const word = (v) => (typeof v === 'string' ? v.trim() : '');
 const SAVED = Object.freeze({ saved: true });
 const KNOBS = Object.freeze(['model', 'effort', 'permission']);
+/** ⑪ the mark beside `mode`, where `hand` names that very mode → {permissionByHand} | {} · …and the mode a saved setting (or what is owed) says was picked by hand, '' = none */
+const handMark = (mode, hand) => (word(mode) && word(hand) === word(mode) ? { permissionByHand: word(mode) } : {});
+const byHandOf = (config) => handMark(config && config.permission, config && config.permissionByHand).permissionByHand || '';
+/** the knobs a later hand change names (its mark is none: it goes with its mode) */
+const knobsIn = (config) => Object.keys(config).filter((k) => k !== 'permissionByHand');
 
 /** WHICH KNOBS THIS CREATE STATED (①) → {model, effort, permission, account, name: true | false}. `origins` = the create's own verdict of the model
  *  and the effort; `hint` = the sender's words (`spawnOriginHint`): `untouched` names the rows its form prefilled and nobody touched (`name`:
@@ -53,9 +62,9 @@ function statedOf({ origins = {}, hint = {}, values = {}, defaults = {} } = {}) 
 
 /** WHAT A CREATE OWES ITS CONVERSATION. `stated` = statedOf's answer; `reads` = the harness reads the knob back
  *  from the conversation itself (⑤); `askFirst` = the harness's ask-first mode, what a stated «Default» is saved as. The name is bounded as
- *  the rename verb bounds it; `branch` = what a fork takes from its source (⑩, src/server/fork-start.js: `keep` its mode, `keeps` of its tools). → the owed picks (`{}`: nothing stated yet — a press before the id still joins them); a start that CONTINUES a
+ *  the rename verb bounds it; `branch` = what a fork takes from its source (⑩, src/server/fork-start.js: `keep` its mode, `hand` with its mark, `keeps` of its tools); `byHand` = the person changed the form's own row (⑪). → the owed picks (`{}`: nothing stated yet — a press before the id still joins them); a start that CONTINUES a
  *  conversation owes none, nor does one with a flag of the program's own that brings one back (`broughtBack`; `dropped` hears the kinds it stated, for the journal): what a person changes in that window by hand, before it shows its id, is owed as such (`over`). */
-function birthPicks({ continues = false, broughtBack = false, dropped = null, branch = null, mode = 'chat', model = '', effort = '', permission = '', account = '', askFirst = '', name = '', nameGiven = false, stated = {}, reads = {} } = {}) {
+function birthPicks({ continues = false, broughtBack = false, dropped = null, branch = null, mode = 'chat', model = '', effort = '', permission = '', account = '', askFirst = '', name = '', nameGiven = false, stated = {}, reads = {}, byHand = false } = {}) {
   if (continues) return { ...SAVED };
   const st = stated || {}, r = reads || {}, out = {};
   if (mode === 'chat') {
@@ -64,6 +73,7 @@ function birthPicks({ continues = false, broughtBack = false, dropped = null, br
     const p = st.permission === true ? word(permission) || word(askFirst) : '';
     if (p) out.permission = p;
   } else if (branch && branch.keep && word(permission)) out.permission = word(permission);
+  if (out.permission && (byHand || (branch && branch.hand))) Object.assign(out, handMark(out.permission, out.permission));
   if (branch && branch.keeps) out.tools = branch.keeps;
   if (st.account === true && word(account)) out.account = word(account);
   const n = nameGiven && st.name !== false ? boundName(name) : '';
@@ -79,9 +89,9 @@ const owes = (s) => !!(s && s._picks && typeof s._picks === 'object' && s._picks
 
 /** A HAND CHANGE THE STORE COULD NOT TAKE (③), a rename too: owed as it was made — over the pick before, an empty one (it was taken away) as
  *  a removal; `leaving` = only where that is the saved one. */
-function lateChange(config, { leaving = '' } = {}) { return { ...config, over: leaving ? [] : Object.keys(config), ...(leaving ? { leaving } : {}) }; }
+function lateChange(config, { leaving = '' } = {}) { return { ...config, over: leaving ? [] : knobsIn(config), ...(leaving ? { leaving } : {}) }; }
 /** …A NAME typed for what a TERMINAL shows, which owes its start's name, its account and what a fork took from its source (⑩): over the start's name, the others still owed beside it (`start`: they go by whose conversation this is; the name lands once that is answered, whoever began it) */
-function lateName(s, name) { const { name: _was, over: _over, start: _start, ...rest } = asksWhose(s) ? s._picks : {}, start = Object.keys(rest); return start.length ? { ...rest, name, over: ['name'], start } : lateChange({ name }); }
+function lateName(s, name) { const { name: _was, over: _over, start: _start, ...rest } = asksWhose(s) ? s._picks : {}, start = knobsIn(rest); return start.length ? { ...rest, name, over: ['name'], start } : lateChange({ name }); }
 
 /** A HAND CHANGE WHILE SOMETHING IS OWED (③): it takes the owed pick's place; «automatic» (empty) takes the pick away. `leaving` = the
  *  permission it replaces, and no other. → the owed picks as they stand now, or null (nothing is owed, or this change replaces none of it). */
@@ -92,6 +102,7 @@ function handChange(s, change = {}, { reads = {}, leaving = '' } = {}) {
     const to = word(change.permission), at = word(p.permission);
     if (to === leaving || s.mode !== 'chat' || (at ? at !== leaving : !late || p.over.includes('permission'))) return null;
     if (to || late) next.permission = to; else delete next.permission;   // (nothing was picked before the plan: nothing is owed)
+    delete next.permissionByHand; Object.assign(next, handMark(to, change.permissionByHand));
     if (!at) next.leaving = leaving;
     return next;
   }
@@ -99,7 +110,7 @@ function handChange(s, change = {}, { reads = {}, leaving = '' } = {}) {
   for (const k of [...KNOBS, 'name']) {
     if (!(k in change) || r[k] || (k !== 'name' && s.mode !== 'chat')) continue;
     if (word(change[k]) || (late && k !== 'name')) { next[k] = word(change[k]); over.add(k); } else if (k !== 'name') delete next[k];   // («automatic»: at birth nothing is owed; over a saved pick it is owed as its removal)
-    if (k === 'permission') delete next.leaving;
+    if (k === 'permission') { delete next.leaving; delete next.permissionByHand; Object.assign(next, handMark(next.permission, change.permissionByHand || byHandOf(p))); }   // (⑪: the same mode set again by nobody's hand takes no mark away, as over a saved one: picksInto)
   }
   return late ? { ...next, over: [...over] } : next;
 }
@@ -129,6 +140,7 @@ function landingOf(s, pays) {
     if (word(p.effort) ? word(s._effort) : over.includes('effort')) out.effort = word(p.effort);
     if (word(p.permission) || over.includes('permission') || leaving) out.permission = word(p.permission);
   } else if (pays === 'all' && word(p.permission) && startsOf(p).includes('permission')) out.permission = word(p.permission);   // (⑩: a terminal owes a mode only as a branch, and still does beside a name typed meanwhile: `start`)
+  if (out.permission) Object.assign(out, handMark(out.permission, p.permissionByHand));
   if (pays === 'all' && p.tools) out.tools = p.tools;
   if (word(p.account) && pays === 'all') out.account = word(p.account);   // (⑨: a terminal's too)
   return { config: out, name: word(p.name), over, leaving };
@@ -151,7 +163,10 @@ function picksInto(state, key, { config = {}, name = '', over = [], leaving = ''
   for (const k of [...KNOBS, 'account']) {
     if (!config || !(k in config)) continue;
     const v = word(config[k]), was = word(have[k]), may = k === 'permission' && leaving ? was === leaving : !was || over.includes(k);
-    if (!may || was === v) continue;
+    if (!may) continue;
+    // (⑪: the mark goes with the mode it names; the same mode saved again by somebody else takes no mark away, and one pressed by hand gets it)
+    if (k === 'permission') { const by = handMark(v, config.permissionByHand).permissionByHand; if (by ? next.permissionByHand !== by : was !== v && 'permissionByHand' in next) { delete next.permissionByHand; if (by) next.permissionByHand = by; moved = true; } }
+    if (was === v) continue;
     if (v) next[k] = v; else delete next[k];
     moved = true;
   }
@@ -159,6 +174,21 @@ function picksInto(state, key, { config = {}, name = '', over = [], leaving = ''
   if (moved) out.sessionConfigs = { ...(st.sessionConfigs || {}), [key]: next };
   if (word(name) && word(name) !== named && (!named || over.includes('name'))) out.customNames = { ...(st.customNames || {}), [key]: word(name) };
   return Object.keys(out).length ? out : null;
+}
+
+/** ⑪ AT A DOOR THAT TAKES THE WHOLE STATE, OR A PAGE'S CHANGES OF IT (src/routes/persistence.js): what of `next` may stand beside what is saved now. A mark is written by a person's page alone (`person`, the proof its
+ *  socket has at a press), it stands only beside the mode it names, and it leaves only with that mode: a page from before the mark sends a conversation's settings back without it. → `next`, or a copy with those settings put right */
+function handsKept(cur, next, person) {
+  const was = (cur && cur.sessionConfigs) || {}, now = (next && next.sessionConfigs) || {}; let out = null;
+  if (was === now || typeof now !== 'object') return next;
+  for (const k of Object.keys(now)) {
+    const c = now[k], had = was[k]; if (!c || typeof c !== 'object' || c === had || !(c.permissionByHand || (had && had.permissionByHand))) continue;
+    const held = byHandOf(had), mode = word(c.permission), hand = (person && byHandOf(c)) || (held && held === mode ? held : '');
+    if ((c.permissionByHand || '') === hand) continue;
+    const { permissionByHand: _gone, ...rest } = c;
+    (out ||= { ...now })[k] = hand ? { ...rest, permissionByHand: hand } : rest;
+  }
+  return out ? { ...next, sessionConfigs: out } : next;
 }
 
 /** `/model <one word>` as a person types it → {word, ends}, else null. `ends` = the turn ends that come before the one it runs in (typed
@@ -171,16 +201,18 @@ function echoNames(typed, echo) { const w = word(typed && typed.word); return !!
 /** A RECORD THAT NAMES THE MODE A PERSON ASKED FOR (codex, an ACP wrapper: their answer carries no id of the ask) confirms that ask, once,
  *  within the bound a tracked ask has too (src/server/press-road.js pressMode, which notes both): an old one is over, a record that names it later is
  *  the wrapper's own word. Each press has its own note, in press order, and the agent works through them in that order: the oldest that asked
- *  for this mode is the one answered, and those before it are over (主开发 r15748). */
+ *  for this mode is the one answered, and those before it are over (主开发 r15748). → its note, or null */
 const MODE_ASK_MS = 120000;
 const openPresses = (s, mode) => (s && s._pendingModeReqs && mode ? [...s._pendingModeReqs].filter(([, a]) => a && a.untracked === true) : []);
 const pressFor = (notes, mode, now) => notes.find(([, a]) => a.mode === mode && now - Number(a.ts) <= MODE_ASK_MS);
 function confirmsMode(s, mode, now = Date.now()) {
   const notes = openPresses(s, mode), hit = pressFor(notes, mode, now);
-  if (!hit) return false;
+  if (!hit) return null;
   for (const [k] of notes) { s._pendingModeReqs.delete(k); if (k === hit[0]) break; }
-  return true;
+  return hit[1];
 }
+/** the change a confirmed press saves (src/server/conversation-ops.js handPick): its mode, with the mark where a person's page pressed it (⑪) */
+const pressedMode = (note) => ({ permission: note.mode, ...(note.person === true ? handMark(note.mode, note.mode) : {}) });
 /** A REFUSAL THAT NAMES THE MODE (an ACP wrapper's notice, `modeRefused`) answers the oldest press of that mode and ends ITS NOTE ALONE: the wrapper
  *  refuses a mode its agent does not offer at once, while an older press still waits for the agent; that one's yes is still to come (lane lg-providers).
  *  → the note, whose `by` names the window that pressed; null when no press waits for it. */
@@ -196,4 +228,4 @@ const NOT_SERVED = '{name}: {provider} does not serve {picked}, the model picked
 const LEFT_BY_FORK = '{name}: the account this fork starts on does not serve {picked}, the model picked for the conversation it comes from. It started on that account’s default model; the pick stays with that conversation.';
 const LEFT_UNKNOWN = '{name}: {picked}, the model picked for the conversation this fork comes from, is no name Claude Code is known to take, and it may be a provider’s own. The fork started on its account’s default model; the pick stays with that conversation.';
 
-module.exports = { ofKey, statedOf, birthPicks, lateChange, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, SAVED };
+module.exports = { ofKey, handMark, byHandOf, knobsIn, handsKept, pressedMode, statedOf, birthPicks, lateChange, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, SAVED };

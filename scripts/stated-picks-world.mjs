@@ -45,7 +45,7 @@ export function store(dir = scratchDir('spicks-state')) {
   P.setup({ writer: landing(), dataDir: dir, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
   return P.router;
 }
-/** ONE HUB: the create, the ws door, the parser and the store over one map. `over` = a changed copy of one of them, `accounts` a stand-in's, `held` = the settings' readers while they cannot be read */
+/** ONE HUB: the create, the ws door, the parser and the store over one map. `w.extraArgs` = the instance's «Default extra args», as the page and the hub's own reopen send them (none unless a suite sets it). `over` = a changed copy of one of them, `accounts` a stand-in's, `held` = the settings' readers while they cannot be read */
 export function world({ create, handler, parser, ops = OPS, reopen, rule = null, accounts = null, save = null, page: pageOf = install, dir, lift = true, held = null } = {}) {
   const active = new Map(), R = store(dir), notices = [], kept = [];
   const settings = { harnessDeclares: (b, k) => ['defaultModel', 'defaultEffort'].includes(k), harnessSetting: (b, k) => ({ defaultModel: INST.model, defaultEffort: INST.effort })[k] };
@@ -84,7 +84,7 @@ export function world({ create, handler, parser, ops = OPS, reopen, rule = null,
   /** the page's own form and create; `rows` = what the form showed, `touched` = the rows the person changed */
   w.form = (rows = PICK, touched = ['model', 'effort', 'permission', 'account'], o = {}) => ({ ...FORM.createPlan({ backend: 'claude', cwd: CWD, name: NAME, accountId: '', ...rows, ...o,
     untouched: FORM.untouchedRows(Object.fromEntries(['model', 'effort', 'permission', 'account'].map((k) => { const value = k === 'account' ? o.accountId || '' : rows[k]; return [k, { value, stated: touched.includes(k) ? value : undefined }]; }))) }).payload });
-  w.page = () => { const P = page(pageOf, door, [], { app: { _getBackendSessionDefaults: () => ({ ...INST }) }, sidebar: { getSessionConfig: (s) => w.saved(`${s.backend || 'claude'}:${s.backendSessionId || s.sessionId}`), getCustomName: () => null } }); OPS.provide(deps); return P; };   // (a page stand-in brings a hub of its own, which hands the ops ITS list: this world's again)
+  w.page = () => { const P = page(pageOf, door, [], { app: { _getBackendSessionDefaults: () => ({ ...INST, ...(w.extraArgs ? { extraArgs: w.extraArgs } : {}) }) }, sidebar: { getSessionConfig: (s) => w.saved(`${s.backend || 'claude'}:${s.backendSessionId || s.sessionId}`), getCustomName: () => null } }); OPS.provide(deps); return P; };   // (a page stand-in brings a hub of its own, which hands the ops ITS list: this world's again)
   w.pageCreate = async (args) => { const P = w.page(); await quiet(() => P.app.createSession(args)); return P.creates[0] || null; };
   /** a conversation opened by `frame` → its run, the CLI's side of it, its key; the id lands with the CLI's first record */
   w.open = async (frame, { id = true, before = null } = {}) => {
@@ -106,9 +106,10 @@ export function world({ create, handler, parser, ops = OPS, reopen, rule = null,
       await until(() => P.creates.length > 0, 2000);
       const a = P.creates[0] ? await H.create(P.creates[0]) : null; const viaPage = facts(a); if (a && a.id) active.delete(a.id);
       let sp = null;
-      const road = REOPEN.create({ activeSessions: active, discover: async () => ({ cwd: CWD, name: row }), readUserState: () => w.state(), defaultsFor: () => ({ permission: INST.permission, extraArgs: '' }), log() { }, keptOf: (k) => BR.keptRecordOf(k),
+      const road = REOPEN.create({ activeSessions: active, discover: async () => ({ cwd: CWD, name: row }), readUserState: () => w.state(), defaultsFor: () => ({ permission: INST.permission, extraArgs: w.extraArgs || '' }), log() { }, keptOf: (k) => BR.keptRecordOf(k),
         getOpenConversation: () => async (spec, by, o) => { sp = await H.handle(o.ws, spec, o.attachedSessions); } });
       const done = await quiet(() => road.reopen({ sessionKey: c.key, cwd: CWD })); const s = done && done.sessionId ? active.get(done.sessionId) : null;
+      w.sps = { page: a && a.sp, hub: sp };   // what each of the two was started with, whole (test-hand-mode)
       const viaHub = facts({ session: s, sp, errs: [String((done && done.why) || 'no answer')] }); if (done && done.sessionId) active.delete(done.sessionId);
       return { page: viaPage, hub: viaHub };
     } finally { BR.keptRecordOf = real; }

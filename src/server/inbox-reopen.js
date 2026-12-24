@@ -96,14 +96,17 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       if (held && held.accountId) spec.data.accountId = held.accountId;
     }
     if (accountId) spec.data.accountId = String(accountId);   // piece 7: the account the delivery's gate judged, and no other
+    let startsIn = null;
     // A KEY'S RESUME (主开发 r16199 M1) starts in the mode the key's limits judged — never the gear's or the instance's setting — and without the instance's extra
     // arguments: a «skip every question» flag among them goes before any mode, and no opening of a key carries them. A person's reopen has no `judged`
     if (judged) {
+      // …AND A STRICTER ONE A PERSON PICKED BY HAND FOR IT HOLDS (row B-4492, 主开发 r16957 (2)): the judging lies a wait back, in the resume line, and a pick may have come since. The stricter of the two, never a wider
+      const caps = require('../backend-caps.js').capsOf(conv.backend), mode = require('../mode-args.js').stricterOf(caps.modeOrder, judged.permission, require('../stated-picks.js').byHandOf(stateOf(us.sessionConfigs, key)));
       // …and a sandbox or an approval a person picked by hand for it goes over EVERY mode (Codex, the one harness of that kind): it rides where it keeps within the mode judged
       // (r16227 (3)); a looser one would run in place of what was judged, so it is refused, never dropped
       const tp = require('../backend-caps.js').toolAllowlistArgs({ backend: conv.backend, pick: spec.data.tools });
-      if (tp.kind === 'sandbox' && tp.dirty && !require('../codex-permission-table.js').codexPickWithin(judged.permission, tp)) return { ok: false, code: 'permission_not_allowed', why: `its sandbox or its approvals were picked by hand (${[tp.sandbox, tp.approval].filter(Boolean).join(', ')}), and that may be looser than the permission mode ${judged.permission || 'default'} it would come back in` };
-      spec.data.permissionMode = judged.permission || undefined; spec.data.extraArgs = undefined;
+      if (tp.kind === 'sandbox' && tp.dirty && !require('../codex-permission-table.js').codexPickWithin(mode, tp)) return { ok: false, code: 'permission_not_allowed', why: `its sandbox or its approvals were picked by hand (${[tp.sandbox, tp.approval].filter(Boolean).join(', ')}), and that may be looser than the permission mode ${mode || 'default'} it would come back in` };
+      spec.data.permissionMode = mode || undefined; spec.data.extraArgs = undefined; startsIn = mode;
     }
     { const no = typeof still === 'function' ? still() : null; if (no) return { ...no, ofAsker: true }; }   // row B-8893: its asker's last word, with nothing left to wait for before the create (what was waited for above took seconds). That asker's alone: whoever joined asks for itself (`reopen` below)
     const sock = headlessCreator(by, byKey);
@@ -117,7 +120,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       const s = activeSessions.get(made.sessionId);
       if (s && s.clients && typeof s.clients.delete === 'function') s.clients.delete(sock); // nobody looks through this socket
       log(`[inbox-reopen] ${key}: reopened as ${made.sessionId} for ${by === 'pool-restart' ? 'the pool\'s restart' : 'a For-you reply'}`);   // its real asker (B-87fd r5961)
-      return { ok: true, sessionId: made.sessionId, conversation: { ...spec.conversation, name: made.name || spec.conversation.name } };
+      return { ok: true, sessionId: made.sessionId, conversation: { ...spec.conversation, name: made.name || spec.conversation.name }, ...(startsIn ? { permission: startsIn } : {}) };   // (the mode it started in: the key's answer and its audit line name that one)
     }
     // a page resumed it a moment ago under another id: THAT session carries the reply
     if (err && err.code === 'resume-already-live' && err.existingId && activeSessions.has(err.existingId)) {

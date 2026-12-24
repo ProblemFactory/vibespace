@@ -45,6 +45,7 @@ import * as GM from '../grant-model.js'; // THE grant model (admits) — the key
 import { openVaultWindow } from './vault-window.js';
 import { withCreateAccess } from '../new-session-spec.js';
 import { codexPermissionOf, codexFenceSays } from '../codex-permission-table.js'; // PURE: what each Codex mode is, as the adapter and the chat wrapper read it
+import { formArgsSay } from './mode-args-said.js'; // row B-4492: the additional arguments name a permission mode too
 import { pendingBindVerdict } from './fork-groups.js'; // PURE: the task binds' rule — the session's OWN id, once announced
 import { defaultOnHost, machineLoginWords, machineLoginKey } from '../resume-account.js'; // PURE (B-a69b): what «Default» means on another machine, the start's own rule
 import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, toolChipText, accountRows, unknownSplit, chanCardShape, keyRows, keyTicksToWrite, lineageOf, liveGroupIds, vanishedTicks, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
@@ -131,7 +132,7 @@ export function installNewSessionForm(App) {
     for (const id of ['input-model', 'input-effort', 'input-permission', 'input-account', 'input-extra-args', 'input-worktree', 'input-host', 'input-model-custom']) {
       $(id)?.addEventListener('change', () => this._nsRender());
     }
-    $('input-extra-args')?.addEventListener('input', () => this._nsPaintFoot());
+    $('input-extra-args')?.addEventListener('input', () => { this._nsPaintFoot(); this._nsPaintModeArgs(); });
     $('row-tools')?.addEventListener('click', (e) => this._nsToolsClick(e));
     $('ns-foot-info')?.addEventListener('click', (e) => { const c = e.target.closest('[data-chip]'); if (c) this._nsReveal(c.dataset.chip); });
     $('ns-right')?.addEventListener('click', (e) => this._nsRightClick(e));
@@ -310,6 +311,7 @@ export function installNewSessionForm(App) {
     $('row-model')?.closest('.ns-pair')?.classList.toggle('hidden', shell);
     this._nsPaintGroups();
     this._nsPaintTools();
+    this._nsPaintModeArgs();
     this._nsPaintFence();
     this._nsPlaceFold();
     this._nsPaintRight();
@@ -325,7 +327,7 @@ export function installNewSessionForm(App) {
     const pick = `${$('input-mode')?.value}|${sel.value}`;
     if (own && !(ns.fence && (ns.fence.noSandbox === true || ns.fence.pick === pick))) {
       const fence = ns.fence = { pick };
-      fetchJson('/api/backend-status?only=noSandbox').then((r) => { fence.noSandbox = !!(r && r[be] && r[be].noSandbox === true); if (this._ns && this._ns.fence === fence) this._nsPaintFence(); });
+      fetchJson('/api/backend-status?only=noSandbox').then((r) => { fence.noSandbox = !!(r && r[be] && r[be].noSandbox === true); if (this._ns && this._ns.fence === fence) { this._nsPaintModeArgs(); this._nsPaintFence(); } });
     }
     const says = own ? codexFenceSays(sel.value, { noSandbox: ns.fence.noSandbox === true, elsewhere: !!$('input-host')?.value, terminal: $('input-mode')?.value === 'terminal', approval: ns.tools.approval || null, sandbox: ns.tools.sandbox || null }) : null;
     let note = row.querySelector('.ns-fence-note'); if (!note && !says) return;
@@ -334,6 +336,15 @@ export function installNewSessionForm(App) {
     note.classList.toggle('hidden', !says);
     note.textContent = !says ? '' : says.terminal ? t('Codex’s sandbox does not work on this machine: in a terminal it runs without one, and most commands and file changes are made without asking you.')
       : t('Codex’s sandbox does not work on this machine: “{picked}” starts as “{real}” here, which may change files.', { picked: says.dropped || label(sel.value || 'default'), real: label(says.as) });
+  };
+
+  /** …and WHERE THE ADDITIONAL ARGUMENTS NAME A MODE TOO (row B-4492): said, the pick stays as it is. Whether they give way to it is the hub's rule, and that asks whether Codex's sandbox works on the machine it starts on: a paired one's is taken to (hand-mode.js fenceAt) */
+  App.prototype._nsPaintModeArgs = function () {
+    const row = $('row-permission'), sel = $('input-permission'); if (!row || !sel) return;
+    const says = formArgsSay(this.settings, { args: $('input-extra-args')?.value || '', backend: $('input-backend')?.value || 'claude', picked: sel.value, hand: sel.dataset?.stated === sel.value, terminal: $('input-mode')?.value === 'terminal', pick: this._nsToolPick(), fence: !!$('input-host')?.value || this._ns?.fence?.noSandbox !== true });
+    let note = row.querySelector('.ns-args-note'); if (!note && !says) return;
+    if (!note) { note = document.createElement('small'); note.className = 'ns-args-note'; row.appendChild(note); }
+    note.classList.toggle('hidden', !says); note.textContent = says;
   };
 
   // ── LEFT: 可用工具 ──────────────────────────────────────────────────────────

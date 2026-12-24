@@ -129,7 +129,7 @@ const OWN_COMMANDS = [...FX.slashInPrint.answeredWithoutATurn, ...CHANGES.slashI
 const argv = process.argv.slice(2);
 const LOG = process.env.AGY_STUB_LOG || '';
 const logLine = (o) => { if (LOG) { try { fs.appendFileSync(LOG, JSON.stringify(o) + '\n'); } catch { } } };
-logLine({ argv, home: process.env.HOME || null, bus: process.env.DBUS_SESSION_BUS_ADDRESS || null });
+logLine({ argv, home: process.env.HOME || null, bus: process.env.DBUS_SESSION_BUS_ADDRESS || null, ...('AGY_WEBUI_MODE_RULE' in process.env ? { rule: true } : {}) });   // `rule`: the wrapper's own word (row B-4492) came along, which it never should
 const flag = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : null; };
 if (argv.includes('--version')) { process.stdout.write(FX.version + '\n'); process.exit(0); }
 if (argv.includes('--help')) { process.stderr.write('Usage of agy:\n' + Object.entries(FX.help.flags).map(([k, v]) => `  ${k.padEnd(32)}${v}`).join('\n') + '\n'); process.exit(0); }
