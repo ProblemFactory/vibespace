@@ -37,6 +37,7 @@ import { valueWord } from './value-words.js'; // lane ui-language: the message d
 import { SignInCard } from './signin-card.js'; // lane door-signin-card: the humane sign-in card (chat / tour / Manage agents)
 import { waitingTurnOf, signinWallOf } from '../signin-model.js'; // PURE (lane door-signin-fixes): the turn waiting at the wall; which wall a death gets
 import { isAgentMemoryPath, effortDisplay, getBackendMeta, backendFeatureCaps, noteMemoryPaths, initHealthIssues, initFrameOf, notificationDeliveryFor, billingRow, viewIdFor, legacyIdFor, BACKEND_META } from './agent-meta.js';
+import { forkCutOf } from './fork-dialog.js';
 import { rewindPointOf, newestSeenOf, inSaidOrder, isSummary, rewindPlanOf, rewindAnswerOf, REWIND_LIFE_MS, POINT_FIELDS, REWIND_REQUEST_PREFIX, textOf } from '../rewind-door.js'; // PURE (B-437e): the rewind door's static half + its plan (the confirm's count)
 import { registerCommand, registerKeybinding, runCommand, hasCommand } from './contributions.js';
 // The verb list a wrapper that publishes a queue WITHOUT naming verbs serves —
@@ -3140,6 +3141,8 @@ class ChatView {
     const { backend, backendSessionId, cwd, host } = this._getSessionIds();
     if (!backendFeatureCaps(backend).forkAtMessage) return;
     if (!backendSessionId || !uuid) { showToast(t('Session id not known yet — try again after the first reply'), { type: 'error' }); return; }
+    const cut = forkCutOf(this._messages, msg);   // the program finds the message by its id in what it holds
+    if (cut === 'taken') { showToast(t('A rewind took this message back: the agent no longer holds it, so no fork can start from it.'), { type: 'error', duration: 8000 }); return; }
     const allSess = this.app.sidebar?._allSessions || [];
     const match = allSess.find(s => s.webuiId === this.sessionId)
       || allSess.find(s => (s.backendSessionId || s.sessionId) === backendSessionId);
@@ -3155,7 +3158,7 @@ class ChatView {
     // and covers a view that has not seen an init frame yet.
     this.app.forkFromMessage({
       backend, backendSessionId, cwd, host, webuiName, webuiMode: 'chat',
-      worktree: this._worktree ?? match?.worktree ?? undefined,
+      worktree: this._worktree ?? match?.worktree ?? undefined, cut,
       byAgent: this._ofAgent === true || undefined,   // B-1309 step A: whose page that message stands on — the fork's own history is asked there
     }, uuid);
   }

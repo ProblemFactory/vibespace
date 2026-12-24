@@ -5182,6 +5182,8 @@ export default {
   "↶ Rewound to a message before this view — it and the {n} messages above were taken back. Files were not rewound.": "↶ 已回到这个视图之前的一条消息 —— 它和上面的 {n} 条消息都已收回。文件没有回退。",
   "↶ Rewound to before your message — 1 message taken back. Files were not rewound.": "↶ 已回到你这条消息之前 —— 收回 1 条消息。文件没有回退。",
   "↶ Rewound to before your message — {n} messages taken back. Files were not rewound.": "↶ 已回到你这条消息之前 —— 收回 {n} 条消息。文件没有回退。",
+  "A rewind took this message back: the agent no longer holds it, so no fork can start from it.": "回退已经收回了这条消息：智能体手里没有它了，不能从它分叉。",
+  "A compaction stands behind this message. Where the agent no longer holds the message, the fork ends as it starts, and its window says so.": "这条消息后面有过一次压缩。如果智能体手里已经没有它，分叉一启动就会结束，窗口里会说明。",
   "This message cannot be rewound to.": "回不到这条消息之前。",
   "Stop the current answer first, then rewind.": "先停止当前回答，再回到这里。",
   "This message and everything after it are taken back — 1 turn. This cannot be undone, and the agent will no longer remember it. Files on disk are not rolled back: whatever the agent changed stays as it is now.": "这条消息和它之后的所有内容会被收回 —— 1 个回合。收回后无法撤销，agent 不再记得它。磁盘上的文件不会回退：agent 改过的文件保持现在的样子。",

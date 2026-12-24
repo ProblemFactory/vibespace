@@ -5181,6 +5181,8 @@ export default {
   "↶ Rewound to a message before this view — it and the {n} messages above were taken back. Files were not rewound.": "↶ この表示より前のメッセージまで戻しました — そのメッセージと上の {n} 件を取り消しました。ファイルは戻していません。",
   "↶ Rewound to before your message — 1 message taken back. Files were not rewound.": "↶ あなたのメッセージの前まで戻しました — 1 件を取り消しました。ファイルは戻していません。",
   "↶ Rewound to before your message — {n} messages taken back. Files were not rewound.": "↶ あなたのメッセージの前まで戻しました — {n} 件を取り消しました。ファイルは戻していません。",
+  "A rewind took this message back: the agent no longer holds it, so no fork can start from it.": "このメッセージは巻き戻しで取り消されています。エージェントの手元にはもうないので、ここからは分岐できません。",
+  "A compaction stands behind this message. Where the agent no longer holds the message, the fork ends as it starts, and its window says so.": "このメッセージより後に圧縮があります。エージェントの手元にもう残っていない場合、分岐は開始と同時に終了し、そのことがウィンドウに表示されます。",
   "This message cannot be rewound to.": "このメッセージの前には戻せません。",
   "Stop the current answer first, then rewind.": "先に今の応答を止めてから戻してください。",
   "This message and everything after it are taken back — 1 turn. This cannot be undone, and the agent will no longer remember it. Files on disk are not rolled back: whatever the agent changed stays as it is now.": "このメッセージとそれ以降をすべて取り消します — 1 ターン。この操作は元に戻せず、エージェントはもう覚えていません。ディスク上のファイルは戻りません：エージェントが変更したファイルは今のままです。",

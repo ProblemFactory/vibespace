@@ -278,8 +278,8 @@ export function installSessionLifecycle(App, ctx = {}) {
       // the guard was dead code and oh-my-zsh's [Y/n] ate the first typed
       // char on remote helper terminals ("claude /login" → "laude").
       initialCommand: initialCommand || undefined,
-      resume: !!resumeId, resumeId: resumeId||undefined, fork: fork||undefined, cols:120, rows:30, reqId,
       forkAtUuid: (fork && forkAtUuid) || undefined,   // «Fork from this message»: the message it is cut at (B-8b7b: the server derives the program's flag from it). Without it the program copies the WHOLE conversation under a window that shows the cut one
+      resume: !!resumeId, resumeId: resumeId||undefined, fork: fork||undefined, cols:120, rows:30, reqId,
       taskId: taskId || (Array.isArray(taskIds) && taskIds[0]) || undefined, // the server's _initialGroupId + session-meta taskId (the task context over the session token from the first turn; no spawn env carries it since the Task refactor P2)
       // lane new-session-form: EVERY group the New Session form picked, in the order picked (the server's _initialGroupIds,
       // meta taskIds); its presence also says "the form judged the browser profile by these groups" (ws-create)
@@ -2520,6 +2520,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const atHint = document.getElementById('fork-hint-at');
     if (genHint) genHint.classList.toggle('hidden', !!forkAtUuid);
     if (atHint) atHint.classList.toggle('hidden', !forkAtUuid);
+    document.getElementById('fork-hint-above')?.classList.toggle('hidden', !(forkAtUuid && sessionInfo && sessionInfo.cut === 'above'));   // (src/lib/fork-dialog.js forkCutOf)
     const titleInput = document.getElementById('fork-title');
     if (titleInput) titleInput.value = (typed && typed.title) || this._defaultForkName(sessionInfo); // editable default
     const ta = document.getElementById('fork-first-message');

@@ -11,9 +11,18 @@ import { i18nParams } from './stopped-why.js';
 import { permissionModeWords } from './permission-mode-labels.js';
 import { enterSubmits } from './chat-enter-keys.js';
 import { pressSays, showToast, stripCwdHostLabel } from './utils.js';
+import { inSaidOrder, isSummary } from '../rewind-door.js'; // PURE: what the agent still holds is one question, the rewind's and this one's
 
 const el = (id) => document.getElementById(id);
 const ANSWER_MS = 15000, SAY_MS = 300;   // …and when a press that is still being asked says so
+
+/** «FORK FROM HERE»: does the agent still hold that message (`list` = the chat's messages)? 'taken' = a rewind took it back: nothing can be cut there · 'above' = a compaction's summary was said behind it: the agent
+ *  holds it only where the compaction carried it over, and the page does not know which it did · '' = it does */
+export function forkCutOf(list, msg) {
+  if (msg && msg.rewound) return 'taken';
+  const said = inSaidOrder(list || []), at = said.findIndex((m) => m && msg && m.id === msg.id);
+  return at >= 0 && said.slice(at + 1).some(isSummary) ? 'above' : '';
+}
 
 /** what the hub is asked: the words `createSession` puts into the fork's create, its instance defaults among them */
 export function forkAsk(app, info) {
