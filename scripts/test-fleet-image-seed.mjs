@@ -34,7 +34,7 @@ import { scratch, anchored } from './scratch.mjs';
 import { GIT_REDIRECTORS, gitEnvFrom } from './git-env.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
-let pass = 0, fail = 0;
+let pass = 0, fail = 0, skipped = 0; const skip = (n) => { skipped++; console.log('  ⊘ SKIP ' + n); };
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? '\n    ' + e : '')); } };
 for (const k of GIT_REDIRECTORS) delete process.env[k];      // a pre-push hook's GIT_DIR must not redirect the module's git
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf-8');
@@ -103,15 +103,20 @@ let LIST = []; // the tracked files a build rewrites — DERIVED below (update.s
 
 // ═══ §2 the image's npm installs under the home (row B-e243) ═════════════
 console.log('§2 where the image\'s npm puts a program');
-{
+image: {
   const df = read('deploy/docker/Dockerfile'); const RC = read('deploy/docker/npmrc');
   const sh = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, { mode: 0o755 }); return file; };
   const run = (cmd, args, env) => { const r = spawnSync(cmd, args, { env, cwd: ROOT, encoding: 'utf-8', timeout: 20000 }); return { rc: r.status, out: String(r.stdout || ''), err: String(r.stderr || '') }; };
 
   // (a) npm's own loader over the image's file: the home; a person's own ~/.npmrc wins; without the file, the image's folder
-  const npmDir = path.join(path.dirname(path.dirname(fs.realpathSync(process.execPath))), 'lib/node_modules/npm');
-  const npmThere = fs.existsSync(path.join(npmDir, 'node_modules/@npmcli/config/package.json'));
-  ok(npmThere, `npm stands beside this node, with the settings loader the next legs run (${npmDir})`);
+  // Its folder is asked of the `npm` that stands beside this node, by its real path: a gate on the owner's machine runs a suite by a node of its own (scratch.mjs ownNode), whose folder holds `bin` alone, npm in it a link to the true one
+  const npmOf = (node) => { for (const n of [node, fs.realpathSync(node)]) { try { const d = path.dirname(path.dirname(fs.realpathSync(path.join(path.dirname(n), 'npm')))); if (fs.existsSync(path.join(d, 'node_modules/@npmcli/config/package.json'))) return d; } catch { /* none beside this one */ } } return null; };
+  const npmDir = npmOf(process.execPath) || '/none', npmThere = npmDir !== '/none';
+  if (!npmThere) skip('NOT FORMED: no npm with its settings loader stands beside this node; the legs that run npm\'s own loader, and its own npx further down, judge nothing');
+  else {
+    const alone = path.join(ROOT, 'node-alone/bin'), none = path.join(ROOT, 'node-bare/bin'); for (const d of [alone, none]) { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'node'), ''); } fs.symlinkSync(path.join(npmDir, 'bin/npm-cli.js'), path.join(alone, 'npm'));
+    ok(npmOf(path.join(alone, 'node')) === npmDir && npmOf(path.join(none, 'node')) === null && !fs.existsSync(path.join(alone, '../lib/node_modules/npm')), 'npm is found from a node in a folder of its own with a link to npm beside it (RED: by its place under that folder there is none), and from a bare one it is not', npmOf(path.join(alone, 'node')));
+  }
   const req = createRequire(import.meta.url); let n = 0;
   // the image's own folder is `img` here: the file's «/usr/local» too, so no settings file of this machine is read
   const rcAt = (img) => anchored(RC, 'globalconfig=/usr/local/', `globalconfig=${img}/`, 'npmrc: the machine\'s settings file');
@@ -127,14 +132,15 @@ console.log('§2 where the image\'s npm puts a program');
     await c.load();
     return { home, img, prefix: c.globalPrefix, registry: c.get('registry') };
   };
-  const NONE = { home: '/none', img: '/none', prefix: '' }; const under = async (o) => (npmThere ? prefixUnder(o) : NONE);
-  const a = await under(); const b = await under({ own: 'prefix=/somewhere/of-mine\n' }); const red = await under({ rc: null });
-  ok(a.prefix === path.join(a.home, '.local'), `npm with the image's settings file installs a global program under the home (${path.relative(a.home, a.prefix)})`, JSON.stringify(a));
-  ok(b.prefix === '/somewhere/of-mine', 'a folder the person set in ~/.npmrc still wins', JSON.stringify(b));
-  ok(red.prefix === red.img, 'RED: npm without that file installs into the image\'s own folder, which a rebuild takes', JSON.stringify(red));
-  const mirror = 'registry=http://mirror.invalid/\n'; const g = await under({ machine: mirror }); const gRed = await under({ machine: mirror, rc: () => anchored(RC, 'globalconfig=/usr/local/etc/npmrc\n', '', 'npmrc: no word on the machine\'s file') });
-  ok(g.registry === 'http://mirror.invalid/' && g.prefix === path.join(g.home, '.local'), 'a registry in the image\'s machine-wide file (/usr/local/etc/npmrc) is read as before', JSON.stringify(g));
-  ok(typeof gRed.registry === 'string' && gRed.registry !== 'http://mirror.invalid/' && gRed.prefix === path.join(gRed.home, '.local'), 'RED: without the second line npm looks for that file under the home, and the mirror is lost in silence', JSON.stringify(gRed));
+  if (npmThere) {
+    const a = await prefixUnder(); const b = await prefixUnder({ own: 'prefix=/somewhere/of-mine\n' }); const red = await prefixUnder({ rc: null });
+    ok(a.prefix === path.join(a.home, '.local'), `npm with the image's settings file installs a global program under the home (${path.relative(a.home, a.prefix)})`, JSON.stringify(a));
+    ok(b.prefix === '/somewhere/of-mine', 'a folder the person set in ~/.npmrc still wins', JSON.stringify(b));
+    ok(red.prefix === red.img, 'RED: npm without that file installs into the image\'s own folder, which a rebuild takes', JSON.stringify(red));
+    const mirror = 'registry=http://mirror.invalid/\n'; const g = await prefixUnder({ machine: mirror }); const gRed = await prefixUnder({ machine: mirror, rc: () => anchored(RC, 'globalconfig=/usr/local/etc/npmrc\n', '', 'npmrc: no word on the machine\'s file') });
+    ok(g.registry === 'http://mirror.invalid/' && g.prefix === path.join(g.home, '.local'), 'a registry in the image\'s machine-wide file (/usr/local/etc/npmrc) is read as before', JSON.stringify(g));
+    ok(typeof gRed.registry === 'string' && gRed.registry !== 'http://mirror.invalid/' && gRed.prefix === path.join(gRed.home, '.local'), 'RED: without the second line npm looks for that file under the home, and the mirror is lost in silence', JSON.stringify(gRed));
+  }
 
   // (b) the login shell: ~/.local/bin first, once, for the user; root and a shell with no home are left alone
   const PP = path.join(REPO, 'deploy/docker/profile-path.sh'); const H = path.join(ROOT, 'pp/home');
@@ -279,6 +285,7 @@ fi
   ].map(([what, from, to, ask, want], i) => { const got = ask(table(`t-red-${i}`, anchored(GUARD, from, to, `npx-image: ${what}`))); return { what, got, red: same(got, want) }; });
   ok(reds.length === 7 && reds.every((r) => r.red), 'RED: a guard that does not ask the search path, one that passes over nothing, one that judges a script by its own words, one that starts what it cannot read, one that does not know VibeSpace\'s own file, a binary or an installed program: each answers another folder', JSON.stringify(reds));
 
+  if (!npmThere) { skip('NOT FORMED: the real starts of npm\'s own npx behind the guard, for the same reason'); break image; }
   // the real starts: npm's own npx and npm behind the guard, an image, a home and a project; no request leaves (a registry on a closed port, and npm told it is offline)
   const begin = (name, { text = GUARD, cmd = 'npx', args = ['--no', '--', TOOL, 'a', 'b c'], home = false, files = {}, first = '', pkg = null, cwd = 'home/work' } = {}) => new Promise((done) => {
     const it = imageAt(name, text); const of = (a) => a.replace('@AT@', it.at); fs.mkdirSync(it.work, { recursive: true }); fs.mkdirSync(path.join(it.at, cwd), { recursive: true }); if (home) installed(path.join(it.home, '.local'), says('HOME')); for (const [file, body] of Object.entries(files)) sh(path.join(it.at, file), body);
@@ -286,7 +293,7 @@ fi
     const quiet = { npm_config_offline: 'true', npm_config_registry: 'http://127.0.0.1:9/', npm_config_update_notifier: 'false', npm_config_logs_max: '0', npm_config_cache: path.join(it.at, 'cache') };
     const c = execFile(path.resolve(it.img, 'bin', of(cmd)), args.map(of), { cwd: path.join(it.at, cwd), encoding: 'utf-8', timeout: 30000, env: { HOME: it.home, PATH: `${first ? `${of(first)}:` : ''}${it.home}/.local/bin:${it.img}/bin:/usr/bin:/bin`, ...quiet } }, (e, out, err) => done({ rc: e ? (typeof e.code === 'number' ? e.code : -1) : 0, out: String(out).replaceAll(it.at, ''), err: String(err).replaceAll(it.at, '') })); c.stdin.end();
   });
-  const N0 = { rc: null, out: '', err: '' }; const OTHER = { [`img/bin/${TOOL}`]: '#!/bin/sh\nother-tool\n', 'img/bin/other-tool': '#!/bin/sh\necho THE IMAGE HAS IT\n', 'home/.local/bin/other-tool': '#!/bin/sh\necho THE HOME HAS IT\n' };
+  const OTHER = { [`img/bin/${TOOL}`]: '#!/bin/sh\nother-tool\n', 'img/bin/other-tool': '#!/bin/sh\necho THE IMAGE HAS IT\n', 'home/.local/bin/other-tool': '#!/bin/sh\necho THE HOME HAS IT\n' };
   const OWN = { home: true, first: '@AT@/home/bin' }; const TYPED = { cmd: '/bin/sh', args: ['-c', `${TOOL} a "b c"`] };   // typed by its name in a shell
   const SPACE = { first: 'bin', cwd: 'home/work/one', files: { [`home/work/one/bin/${TOOL}`]: own('#!/bin/sh\n', 'cd sub && '), 'home/work/one/sub/x': '', 'home/work/one/package.json': '{ "name": "one", "version": "1.0.0" }' }, pkg: { name: 'x', version: '1.0.0', workspaces: ['one'] } };   // npm starts the program in the workspace's folder, not where npx stands
   const [asIs, inHome, inWork, inScript, inNpms, elsewhere, spaces, wrapped, byPathOf, typed, here, space, pathRed, typedRed, far, farRed, hereRed, spaceRed, nobody, inner, innerRed, shape, bare] = await Promise.all([
@@ -304,7 +311,7 @@ fi
     ['x-nobody', { args: ['-yq', 'no-such-tool', TOOL, 'a'] }],
     ['x-inner', { files: OTHER }], ['x-inner-red', { files: OTHER, text: anchored(GUARD, "real(at && at.onPath && o.event === 'npx' && !holds(o.path, at.name) ?", 'real(false ?', 'npx-image: npm\'s folder left in front') }],
     ['x-shape', { text: anchored(GUARD, "around('libnpmexec',", "around('libnpmexec-gone',", 'npx-image: an npm of another shape') }], ['x-bare', { text: null }],
-  ].map(([name, o]) => (npmThere ? begin(name, o) : N0)));
+  ].map(([name, o]) => begin(name, o)));
   const HOMES = 'prefix=/home/.local\n';
   ok(asIs.rc === 0 && asIs.out === `IMAGE: 2 a b c ${HOMES}` && inHome.out === `HOME: 2 a b c ${HOMES}`, 'npx <a program of the image> runs the image\'s with none in the home, and the home\'s where there is one; its words whole; npm\'s own folder in its environment is the home\'s (an update it starts goes there)', JSON.stringify([asIs, inHome]));
   ok(inWork.rc === 0 && inWork.out === `PROJECT: 2 a b c ${HOMES}` && nobody.rc > 0 && nobody.out === '' && nobody.err.includes('no-such-tool'), 'the project\'s own program comes first, and a name the image does not hold is npm\'s to answer, whatever follows it', JSON.stringify([inWork, nobody]));
@@ -318,5 +325,6 @@ fi
   ok(bare.rc > 0 && bare.out === '' && bare.err.includes(`127.0.0.1:9/${TOOL}`), 'RED: npm\'s own npx in that image does not find the image\'s program and asks the registry for a package of its name', JSON.stringify(bare));
 }
 
+if (skipped) console.log('\nskipped, by name above:', skipped);
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
