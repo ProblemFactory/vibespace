@@ -295,8 +295,9 @@ console.log('— ⑧ the follow\'s laws on the hub: a stale dialog\'s edit refus
 // ⑫ (row B-6f71) TWO PAGES, ONE POOL: who is in it and in which order it uses them — who pays. A page reads the pool, ANOTHER page changes it, the
 // first one saves: through the real body builder, the real «Exclude from pool» press, the real route and the real store
 let worlds12 = 0;   // a folder of its own for each world: one name is one folder, and a world would find the accounts and pools of those before it
+const door12 = new (require(path.join(REPO, 'src/safe-fs.js')).SafeFs)({ poolSize: 1, name: 'pool-page-door' });   // one file door for all of them: a store given none starts a worker thread of its own
 const membersWorld = async (MOD, AM, { members = 'ABC', order = '' } = {}) => {
-  const am = new AM({ dataDir: scratchDir('pool-fallback-page-members-' + (++worlds12)) }), id = {}, asked = [];
+  const am = new AM({ dataDir: scratchDir('pool-fallback-page-members-' + (++worlds12)), safeFs: door12 }), id = {}, asked = [];
   const sign = (n) => { id[n] = am.createSubscription({ name: n }).id; login(am, id[n]); return id[n]; };
   for (const n of 'ABCD') sign(n);
   for (const n of 'ABCD') am.displayRefresh(id[n]);   // B-360d: the sign-in files are this suite's own writes; a page's rows say what was read of them
