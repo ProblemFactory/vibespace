@@ -370,15 +370,30 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           };
           // …at a refusal that is about this hub alone (the conversation is not found), the person does not wait for a machine that is away: past 4 s the refusal names no program, and its yes then asks for no end
           const endNamedSoon = async (ms = 4000) => { let t = null; const late = new Promise((r) => { t = setTimeout(() => r({}), ms); }); try { return await Promise.race([endNamed(), late]); } finally { clearTimeout(t); } };
+          // WHICH MACHINE HOLDS A CONVERSATION THAT THE FRAME NAMES WITHOUT ONE is found before the guard below (row B-8dd4): that compares machines, and a resume waits in the line of the machine it goes to. Looked for behind them, a Resume that named
+          // none passed both, and a second window opened on a conversation whose window stood there. One answer (homeOf, at this file's end) for this create and for the Fork dialog that asked before it (row B-22bb).
+          // Where the machines list cannot be read, that is said behind the guard: a window of this conversation that stands anywhere is opened first
+          let homeless = null, owners = [], unsure = false;
+          const nameless = !!(data.resume && data.resumeId && !data.hostId), findHome = () => {
+            ({ refused: homeless, owners, unsure } = homeOf(data.resumeId, { harness, hosts }));
+            if (owners.length !== 1) { if (data._hostFound) { data.hostId = null; data._hostFound = false; } return; }   // (asked again behind a wait, below: another machine was named meanwhile)
+            if (data.hostId !== owners[0]) console.log(`[session] resume host inferred: ${String(data.resumeId).slice(0, 8)} → ${owners[0]} (host-less resume of a cached remote conversation)`);
+            data.hostId = owners[0]; data._hostFound = true;   // (row B-22bb: a fork's dialog had taken it for a conversation of this machine)
+          };
+          if (nameless) findHome();
           // ...and the guard below waves a request through only for a fork that something MINTS, never for the word alone
           if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMinter) {
             // B-f698 verify r1: TWO resumes of one conversation in flight at once BOTH passed this guard — a create
             // registers its session only after its awaits (knob reads, the writer sweep), so the respawn after an
             // unexpected exit racing the user's own Resume click spawned two CLIs on one transcript (B-4058). A resume
             // in flight HOLDS the conversation until it settles; a second one waits for it, then meets the guard.
-            const flightKey = `${backend}|${data.hostId || ''}|${data.resumeId}`;
-            for (const t0 = Date.now(); resumesInFlight.has(flightKey) && Date.now() - t0 < 60000;) await Promise.race([resumesInFlight.get(flightKey), new Promise((r) => setTimeout(r, 1000))]);
-            if (resumesInFlight.has(flightKey)) {
+            const flightKey = (h) => `${backend}|${h || ''}|${data.resumeId}`;
+            // …ONE THAT NAMED NO MACHINE takes the word of none and that of each other machine that may hold the conversation (row B-8dd4): another such, on its way since before anything told the machine, is waited for, and who asks by that word (boot-restore) hears of this one.
+            // Where it is not sure which machine that is (`unsure`), one on its way to ANY machine is waited for, as a window on any is met below
+            const words = () => (nameless ? ['', ...owners] : [data.hostId]).map(flightKey), onWay = () => { const mine = words(); for (const [k, way] of resumesInFlight) if (mine.includes(k) || (unsure && k.startsWith(`${backend}|`) && k.endsWith(`|${data.resumeId}`))) return way; return null; };
+            // (behind a wait the machine is asked for again: the one waited for, or a machines list that reads again, may have told it meanwhile)
+            for (const t0 = Date.now(); onWay() && Date.now() - t0 < 60000;) { await Promise.race([onWay(), new Promise((r) => setTimeout(r, 1000))]); if (nameless && !onWay()) findHome(); }
+            if (onWay()) {
               ws.send(JSON.stringify({ type: 'error', code: 'resume-in-flight', reqId: data.reqId, message: 'This conversation is already being resumed — its window opens when that finishes.' }));
               break;
             }
@@ -387,7 +402,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               if ((es.backend || 'claude') !== backend) continue;
               const liveId = (convIdField && es[convIdField]) || es.backendSessionId; // the harness's own conversation-id field (spawn.conversationIdField), else the generic one
               if (liveId !== data.resumeId) continue;
-              if ((es.host || null) !== (data.hostId || null)) continue;
+              if ((es.host || null) !== (data.hostId || null) && !unsure && !(owners.length && !es.host)) continue;   // (where the frame named none: one that stands on this machine is met beside one on the machine found, and where none was found for sure, one on any)
               if (liveForkPending(es)) { waits = waits || es; continue; }   // row B-34bd: it shows this conversation's id and is another one
               existing = [eid, es]; break;
             }
@@ -405,12 +420,12 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               ws.send(JSON.stringify({
                 type: 'error', code: 'resume-already-live', reqId: data.reqId,
                 existingId: existing[0], existingName: existing[1].name || '',
-                existingCwd: existing[1].cwd || '', existingMode: existing[1].mode || 'chat',
+                existingCwd: existing[1].cwd || '', existingMode: existing[1].mode || 'chat', existingHostId: existing[1].host || undefined,   // (the page may not know that machine)
                 message: 'This conversation is already running in a live session — opening that instead of starting a second copy.',
               }));
               break;
             }
-            { let release; resumesInFlight.set(flightKey, new Promise((r) => { release = r; })); held.release = () => { resumesInFlight.delete(flightKey); release(); }; }
+            { let release; const way = new Promise((r) => { release = r; }), mine = words(); for (const k of mine) resumesInFlight.set(k, way); held.release = () => { for (const k of mine) resumesInFlight.delete(k); release(); }; }
           }
           // Unresumable-conversation circuit breaker (2.207.1, real bootloop:
           // a remote session killed 9s after creation never flushed a
@@ -453,36 +468,27 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // host — and when the host still runs a live keeper child for the
           // conversation, ATTACH (keeperSid) instead of spawning a second
           // writer onto the same JSONL.
-          if (data.resume && data.resumeId && !data.hostId) {
-            try {
-              // WHICH machine holds it: one answer (homeOf, at this file's end) for this create and for the Fork dialog that asked before it (row B-22bb)
-              const { refused, owners } = homeOf(data.resumeId, { harness, hosts });
-              if (refused || owners.length) {
-                if (refused) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...refused })); return; }
-                if (owners.length === 1) {
-                  data.hostId = owners[0]; data._hostFound = true;   // (row B-22bb: a fork's dialog had taken it for a conversation of this machine)
-                  console.log(`[session] resume host inferred: ${data.resumeId.slice(0, 8)} → ${owners[0]} (host-less resume of a cached remote conversation)`);
-                  // the same rule as with the machine named (asksRun): a CHAT alone goes into a run there. A terminal's start asks for itself (src/spawn/dial.js: this look handed it the run as
-                  // one to go into, its own look was passed over, and its sweep ENDED that chat); a press that asked for the end goes into nothing
-                  if (data.mode === 'chat' && asksRun(data, { press: !(ws && ws._headless === true) })) {
-                    try {
-                      const k = await hosts.findKeeperFor(owners[0], data.resumeId, { backend, protectSids: sweepOpts(owners[0]).onOther?.(data.resumeId), press: !(ws && ws._headless === true), by: ws && ws._actBy, ...endWaitOf(data, ws, machineNameOf(owners[0])) });
-                      // findKeeperFor scans ~/.vibespace/<each>/state/sessions = AGENTD pipe
-                      // sids — tag them (B-218d): the ssh branch must adopt via the
-                      // attach-cli, NOT the legacy keeper binary (which only knows
-                      // ~/.vibespace/run and can never find these sids).
-                      // k.error = the probe FAILED (host lag) — refuse rather than
-                      // sweep+respawn onto a possibly-live claude (2.271.0 T1-1).
-                      // The answer is the two roads' own (src/spawn/line.js runVerdict): an end named is not answered by going into the run it was to end, and an account
-                      // picked is refused here, unless that run is on the very one (`paysThere`); an automation's own resume goes on with no program that runs already
-                      const met = runVerdict(k, { data, h: hosts.get(owners[0]), press: !(ws && ws._headless === true), creator: ws, pays: await paysThere(k, data, runPays) });
-                      if (met && met.card) { ws.send(JSON.stringify(met.card)); return; }
-                      if (met) { data.keeperSid = met.sid; data.keeperKind = met.kind; data._wentInto = true; data._paysThere = met.pays; console.log(`[session] live ${met.kind} session ${met.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
-                    } catch { }
-                  }
-                }
-              }
-            } catch { }
+          // (WHICH machine that is, is found above, before the guard: `_hostFound`; here, whether the conversation still runs there)
+          if (homeless) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...homeless })); return; }
+          if (data._hostFound) {
+            // the same rule as with the machine named (asksRun): a CHAT alone goes into a run there. A terminal's start asks for itself (src/spawn/dial.js: this look handed it the run as
+            // one to go into, its own look was passed over, and its sweep ENDED that chat); a press that asked for the end goes into nothing
+            if (data.mode === 'chat' && asksRun(data, { press: !(ws && ws._headless === true) })) {
+              try {
+                const k = await hosts.findKeeperFor(owners[0], data.resumeId, { backend, protectSids: sweepOpts(owners[0]).onOther?.(data.resumeId), press: !(ws && ws._headless === true), by: ws && ws._actBy, ...endWaitOf(data, ws, machineNameOf(owners[0])) });
+                // findKeeperFor scans ~/.vibespace/<each>/state/sessions = AGENTD pipe
+                // sids — tag them (B-218d): the ssh branch must adopt via the
+                // attach-cli, NOT the legacy keeper binary (which only knows
+                // ~/.vibespace/run and can never find these sids).
+                // k.error = the probe FAILED (host lag) — refuse rather than
+                // sweep+respawn onto a possibly-live claude (2.271.0 T1-1).
+                // The answer is the two roads' own (src/spawn/line.js runVerdict): an end named is not answered by going into the run it was to end, and an account
+                // picked is refused here, unless that run is on the very one (`paysThere`); an automation's own resume goes on with no program that runs already
+                const met = runVerdict(k, { data, h: hosts.get(owners[0]), press: !(ws && ws._headless === true), creator: ws, pays: await paysThere(k, data, runPays) });
+                if (met && met.card) { ws.send(JSON.stringify(met.card)); return; }
+                if (met) { data.keeperSid = met.sid; data.keeperKind = met.kind; data._wentInto = true; data._paysThere = met.pays; console.log(`[session] live ${met.kind} session ${met.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
+              } catch { }
+            }
           }
           // 主开发 r15027: A RESTART CARRIES THE ENDING RUN's OWN VALUES — the door that ended a run names it (`restartOf`), and its
           // permission, effort, account and name (noted as it ended) go over this create's saved ones; what the press itself chose stands;
@@ -2847,23 +2853,23 @@ function forkMinterHere(data, backend) {
   return store && typeof store.forkSession === 'function' ? 'store' : null;
 }
 // WHICH OTHER MACHINE HOLDS A CONVERSATION THAT A PAGE NAMES WITHOUT ONE (2.218.0; an ended conversation's row names none: src/lib/sidebar.js) → {owners: the machines that do, by the transcripts kept here and by the
-// index: one = that one, none = it is here, or nobody knows, more = nobody can tell which, refused: the refusal, or null}. The create goes there, and the Fork dialog is told so before it (row B-22bb: judged as a
+// index: one = that one, none = it is here, or nobody knows, more = nobody can tell which, refused: the refusal, or null, unsure: it is not here, and which machine it is on is not known for sure}. The create goes there, and the Fork dialog is told so before it (row B-22bb: judged as a
 // conversation of this machine, its fork was offered on an account that it would not start on)
 function homeOf(resumeId, { harness, hosts }) {
   const fs = require('fs'), path = require('path'), SP = (harness && harness.spawn) || {}, owners = [];
-  if (!resumeId || typeof SP.isLocalConversation !== 'function' || !hosts || !/^[\w-]+$/.test(resumeId)) return { owners, refused: null };
+  if (!resumeId || typeof SP.isLocalConversation !== 'function' || !hosts || !/^[\w-]+$/.test(resumeId)) return { owners, refused: null, unsure: false };   // (an agent whose descriptor does not say what is here: judged as here)
   try {
     const local = !!SP.isLocalConversation(resumeId); // the descriptor's answer (claude: ~/.claude/projects/<project>/<id>.jsonl)
-    if (local) return { owners, refused: null };
+    if (local) return { owners, refused: null, unsure: false };
     // the B-f276 remainder's cure (主开发 23:20Z, its audit H4): while hosts.json is HELD no paired machine can be named — the
     // conversation is not on this machine, so it is NOT resumed here (the cache scan's get threw into a bare catch and the
     // resume ran locally: «No conversation found», or a second conversation forked on this machine); refused by name
-    if (hosts.held && hosts.held()) return { owners, refused: { code: 'hosts-unread', message: `This conversation is not on this machine (a paired machine may hold it), and ${hosts.unreadWords()}`, i18n: { key: i18nKey('VibeSpace cannot read its paired machines right now — nothing was started. Open it again in a few minutes (it reads them again by itself).') } } };
+    if (hosts.held && hosts.held()) return { owners, unsure: true, refused: { code: 'hosts-unread', message: `This conversation is not on this machine (a paired machine may hold it), and ${hosts.unreadWords()}`, i18n: { key: i18nKey('VibeSpace cannot read its paired machines right now — nothing was started. Open it again in a few minutes (it reads them again by itself).') } } };
     const cacheRoot = path.join(__dirname, '..', 'data', 'remote-jsonl');
     const cacheRel = harness.store.remoteFind(resumeId).cacheRel; // where hosts.fetchTranscript caches this harness's transcript
     try {
       for (const hd of fs.readdirSync(cacheRoot)) {
-        if (hosts.get(hd) && fs.existsSync(path.join(cacheRoot, hd, cacheRel))) owners.push(hd);
+        try { if (hosts.get(hd) && fs.existsSync(path.join(cacheRoot, hd, cacheRel))) owners.push(hd); } catch { }   // (a folder left of a machine that was removed: hosts.get throws for it, and the others are read on)
       }
     } catch { }
     // conversation-location INDEX (R3 tail, 2.297.0): the
@@ -2874,8 +2880,8 @@ function homeOf(resumeId, { harness, hosts }) {
     const idxOwner = hosts.conversationOwner?.(resumeId) || null;
     if (idxOwner && !owners.length) owners.push(idxOwner);
     else if (idxOwner && owners.length === 1 && owners[0] !== idxOwner) owners.push(idxOwner); // force ambiguity
-  } catch { return { owners: [], refused: null }; }
-  return { owners, refused: null };
+  } catch { return { owners: [], refused: null, unsure: true }; }
+  return { owners, refused: null, unsure: owners.length !== 1 };
 }
 // 主开发 r13382 / r13395 / r13426 / r13429 (lane lg-providers): THE REFUSAL OF A FORK NOTHING MINTS, under the one code fork-not-here,
 // the harness by its own label (its descriptor's), the machine by its name: a store's fork asked for a conversation on a paired

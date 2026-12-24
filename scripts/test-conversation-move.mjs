@@ -872,7 +872,7 @@ console.log('§2h r11328 THE TRAIN UNIT: the moving row names every member the c
   const del = routes.indexOf("app.delete('/api/accounts/:id'"), fence = routes.indexOf('removalFenceOf(req.params.id)', del), firstAct = routes.indexOf('accounts.get(req.params.id)', del);
   ok(del > 0 && fence > del && fence < firstAct && /if \(f\) return res\.status\(409\)/.test(routes.slice(fence, firstAct)), '8 (i): DELETE /api/accounts/:id asks the removal fence FIRST and answers 409 by its words', { del, fence, firstAct });
   const wc = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
-  const fk = /const flightKey = `\$\{backend\}\|\$\{data\.hostId \|\| ''\}\|\$\{data\.resumeId\}`;/.test(wc), rk = /function resumeInFlight\(backend, id, hostId = ''\) \{ return !!liveInFlight && liveInFlight\.has\(`\$\{backend\}\|\$\{hostId \|\| ''\}\|\$\{id\}`\); \}/.test(wc);
+  const fk = /const flightKey = \(h\) => `\$\{backend\}\|\$\{h \|\| ''\}\|\$\{data\.resumeId\}`;/.test(wc), rk = /function resumeInFlight\(backend, id, hostId = ''\) \{ return !!liveInFlight && liveInFlight\.has\(`\$\{backend\}\|\$\{hostId \|\| ''\}\|\$\{id\}`\); \}/.test(wc);
   ok(fk && rk, '8 (ii): the resume guard\'s flightKey and resumeInFlight\'s key are ONE shape — backend|host|id', { fk, rk });
   const mv = routes.indexOf("app.post('/api/accounts/conversation-move'"), bc = routes.indexOf("broadcastAll({ type: 'conversation-moved'", mv);
   const appJs = fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf8');

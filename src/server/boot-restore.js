@@ -2869,7 +2869,7 @@ async function readoptOrphanKeeperSessions() {
       }
       return false;
     };
-    // a person's Resume of it on its way: its window stands in the live set only at its end (one that names no machine has it found behind that word: src/ws-create.js)
+    // a person's Resume of it on its way: its window stands in the live set only at its end (one that names no machine holds that word, beside the one of the machine it was found on: src/ws-create.js)
     const onItsWay = () => (its ? [meta.host, ''].map((h) => require('../ws-create.js').resumeEnds('claude', meta.claudeSessionId, h)).filter(Boolean) : []), closeIfLive = () => { if (isLive()) closeRoad(orphanIdOf(f, meta)); };
     if (isLive()) { closeRoad(orphanIdOf(f, meta)); continue; }   // r10918: it is live already
     // Liveness probe: keeper meta → childPid alive → baked VIBESPACE_API port

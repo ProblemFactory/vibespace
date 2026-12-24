@@ -392,7 +392,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           const re = this._reopenWin(winInfo.id);
           if (re) { re.place = winBounds ? { ...re.place, ...winBounds } : re.place; this._attachInRow(re, msg.existingId, msg.existingName || sessionName, msg.existingCwd || cwd, {
             mode: msg.existingMode || sessionMode, backend,
-            backendSessionId: resumeId || undefined, hostId: hostId || undefined,
+            backendSessionId: resumeId || undefined, hostId: msg.existingHostId || hostId || undefined,
             openAt, ...(quiet ? { quiet: true } : {}),   // B-c87d r671: the create's own start and its quiet
           }); }
           return true;

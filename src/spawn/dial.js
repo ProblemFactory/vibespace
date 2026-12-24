@@ -234,7 +234,7 @@ function dialLadder(c) {
               const heldSays = (k) => {
                 const no = (m) => { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...m })); return true; };
                 if (k && k.refused) return no(k.refused);   // refused by name for good (its allow list, no shell on that Windows machine): its own words, never «retry in a moment»
-                if (k && k.window) { return no({ code: 'resume-already-live', ...k.window, message: 'This conversation is already running in a live session — opening that instead of starting a second copy.' }); }
+                if (k && k.window) { return no({ code: 'resume-already-live', ...k.window, existingHostId: h.id, message: 'This conversation is already running in a live session — opening that instead of starting a second copy.' }); }
                 if (k && k.coming) { return no({ code: 'resume-in-flight', message: 'This conversation is already being resumed — its window opens when that finishes.' }); }
                 const at = HOLD.placeOf(h), there = (m) => (at.words ? { ...m, i18n: { ...m.i18n, words: at.words } } : m);   // a machine nobody named is no id in a sentence
                 if (k && k.mayWrite) { return no(there(sweepBlock({ unproven: [k.mayWrite] }, at.machine))); }
