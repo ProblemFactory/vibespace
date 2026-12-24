@@ -325,11 +325,13 @@ console.log('⑦ THE ROUTES');
 
 console.log('⑧ THE WIRING, AND ONE ASK');
 {
-  const W = read('src/server/mounts-plugins-wiring.js'), HANDS = 'namesNow: (list) => openedNamesNow.owners(list)', CALLED = 'groupNameOf: (id) =>', made = (file, t) => { const i = t.indexOf(`require('./${file}').create(`); return i < 0 ? '' : t.slice(i, t.indexOf('\n', t.indexOf('log: (m)', i))); };
-  const handed = (t) => [made('vault-totp.js', t).includes(HANDS), made('browser-logins.js', t).includes(HANDS), made('browser-logins.js', t).includes(CALLED), t.split(HANDS).length === 4].map((x) => (x ? '+' : '-')).join('');
-  ok(handed(W) === '++++', 'the hub hands both stores the list it hands the run of a command, and the logins what a Task Group is called beside it', handed(W));
-  const cut = (file, word) => { const m = made(file, W); return W.replace(m, () => m.replace(word, 'none: null')); }, cuts = [cut('vault-totp.js', HANDS), cut('browser-logins.js', HANDS), cut('browser-logins.js', CALLED), W.replace(HANDS, 'none: null')].map(handed).join(' ');
-  ok(cuts === '-++- +-+- ++-+ +++-', 'RED, one hand cut out of the wiring\'s text (the codes\', the logins\', what a Task Group is called, the run\'s): the same test misses that one', cuts);
+  // each of the three is asked in the statement that makes it (to the next line that begins at the margin); who else is handed that list is no concern of this leg (主开发 r17129)
+  const W = read('src/server/mounts-plugins-wiring.js'), HANDS = 'namesNow: (list) => openedNamesNow.owners(list)', CALLED = 'groupNameOf: (id) =>', made = (file, t) => { const i = t.indexOf(`require('./${file}').create(`), s = i < 0 ? '' : t.slice(i), e = s.search(/\n\S/); return e < 0 ? s : s.slice(0, e); };
+  const HANDED = [['the run door', 'vault-run-door.js', HANDS], ['the codes', 'vault-totp.js', HANDS], ['the logins', 'browser-logins.js', HANDS], ['the logins, what a Task Group is called', 'browser-logins.js', CALLED]];
+  const missed = (t) => HANDED.filter(([, file, word]) => !made(file, t).includes(word)).map(([name]) => name), more = `${W}\nconst another = { ${HANDS} };\n`;
+  ok(missed(W).length === 0 && missed(more).length === 0, 'the hub hands the run of a command, the codes and the logins the list of who a conversation is by now, and the logins what a Task Group is called beside it; one more that is handed that list changes nothing here', { missed: missed(W), more: missed(more) });
+  const cuts = HANDED.map(([name, file, word]) => { const m = made(file, more); return missed(anchored(more, m, anchored(m, word, 'none: null', name), name)); });
+  ok(JSON.stringify(cuts) === JSON.stringify(HANDED.map(([name]) => [name])), 'RED, one hand cut out of the wiring\'s text, each of the four in turn: that one is missed, by its name, though others are handed the same list', cuts);
   const own = ['src/server/vault-run-door.js', TF, LF].map((f) => [read(f).includes("require('./stored-by.js')"), /(?<![.\w])namesNow\(/.test(read(f))]);
   ok(JSON.stringify(own) === '[[true,false],[true,false],[true,false]]', 'the three doors ask that list in one file, and none of them by itself', own);
 }
