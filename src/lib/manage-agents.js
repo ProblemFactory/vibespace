@@ -382,7 +382,7 @@ export function poolSaveBody({ members, priority, codex = false, cross, fb, cros
   if (billing !== undefined && (billingTouched || billing !== billing0)) { body.billedLastResort = billing === 'never' ? 'never' : 'allow'; body.billedLastResortOpened = billing0 === 'never' ? 'never' : 'allow'; }
   return body;
 }
-/** B-6f71 (主开发 r16974 / r16975) — A SAVE REFUSED BECAUSE THE POOL MOVED ON ANOTHER PAGE: the dialog opens again on what stands now; a field the
+/** B-6f71 (主开发 r16974 / r16975) — a save refused because the pool moved on another page: the dialog opens again on what stands now; a field the
  *  person did not change takes it, one they CHANGED keeps their hand, with what stands beside it. Nothing is merged: the next Save says what this
  *  dialog has just shown. Who is ticked and the order are two fields here (one question to the hub): a hand that moved a row alone ticks nobody. */
 const POOL_FIELDS = { members: ['all', 'checked'], order: ['mode', 'order'], cross: ['cross'], fb: ['fb'], billing: ['billing'], boundMove: ['boundMove'] };
@@ -2155,6 +2155,8 @@ export function installManageAgents(App, ctx = {}) {
     const parts = poolDialogParts({ bound });
     const boundLogin = t(billingRow(be).accountLogin || billingRow(be).globalLogin);
     // lane dialog-unsaved-guard: members / placement / order changed and not saved ⇒ ✕ / Esc / the backdrop asks
+    // not the subject: hand — what the person had changed in THIS pool's form, handed over by its own refused Save, which closes that form first
+    // not the subject: read — the accounts as that Save read them again: with it nothing is awaited between the close and this form
     const { body, close, raised } = createModalShell({ id: 'pool-members-dialog', key: poolId, title: t('Pool members — {name}', { name: a?.name || '' }), minWidth: '460px', escapeToClose: true,   // not the subject: a — the pool's own row as the list drew it (its id is the key)
       unsaved: { isDirty: () => JSON.stringify(st) !== st0, save: () => save() }, kind: 'form' });
     if (raised) return null;   // raised: the same subject's form, as it was
