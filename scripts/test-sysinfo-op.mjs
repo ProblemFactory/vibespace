@@ -560,9 +560,9 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
   const wcG = rd('src/ws-create.js'), brG = rd('src/server/boot-restore.js'), adG = rd('src/agentd/agentd.js'), bgG = rd('src/dial-session-bridge.js');
   ok(/env: msg\.env, manualCredit: true, sid \}\);/.test(bgG)
      && /\} else if \(codexRoad === 'picker' && session\._agentdSession && hosts && typeof hosts\.connectedDevice === 'function'\) \{/.test(wcG)
-     && /ownAsync: codexStore\.deviceOwnThreadAsk\(\{ deviceOf: \(\) => hosts\.connectedDevice\(session\.host\), sid: id, opened: \(at\) => OPS\.openedThere\(id, session, at\) \}\)/.test(wcG)
+     && /ownAsync: codexStore\.deviceOwnThreadAsk\(\{ deviceOf: \(\) => hosts\.connectedDevice\(session\.host\), sid: id, opening: \(\) => OPS\.openedSince\(id, session\) \}\)/.test(wcG)
      && /if \(session\.backendSessionId\) \{ delete session\._codexPicking; return; \}/.test(wcG)
-     && /ownAsync: CSd\.deviceOwnThreadAsk\(\{ deviceOf: \(\) => hosts\.connectedDevice\(s\.host\), sid: id, opened: \(at\) => require\('\.\/conversation-ops\.js'\)\.openedThere\(id, s, at\) \}\)/.test(brG)
+     && /ownAsync: CSd\.deviceOwnThreadAsk\(\{ deviceOf: \(\) => hosts\.connectedDevice\(s\.host\), sid: id, opening: \(\) => require\('\.\/conversation-ops\.js'\)\.openedSince\(id, s\) \}\)/.test(brG)
      && /OWN_ROOTS\.open\(\{ sid, pid: proc\.pid, hub: linkHub, openedAt, birth: require\('\.\/\.\.\/discovery-facts\.js'\)\.rootBirthAsync\(proc\.pid\) \}\)/.test(adG)
      && adG.split('const openedAt = Date.now();').length === 2 && /const openedAt = Date\.now\(\);[^\n]*\n\s+const proc = pty\(\)\.spawn\(cmd, args \|\| \[\], \{/.test(adG) && adG.includes("say = (a) => reply(DF.ownThreadAnswerOf({ ...a, openedAt: rec ? rec.openedAt : null }));")
      && /OWN_ROOTS\.exit\(own\);/.test(adG) && /\brec = OWN_ROOTS\.heldFor\(msg\.sid, linkHub\);/.test(adG)

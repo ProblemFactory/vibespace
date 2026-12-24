@@ -47,7 +47,7 @@ export const SESSION_URGENCY_META = {
 // row B-16eb: why nothing can tell whether a conversation began in its window, and what ends that (conversation-ops settleBegun's kinds)
 const START_CANNOT = {
   'agent-older': () => tr("That machine's agent is older; for windows opened after its update this is known."),
-  'not-its-terminal': () => tr("That machine's agent was restarted or updated while this window was open; for windows opened since then this is known."),
+  'not-its-terminal': () => tr("The connection to that machine was lost, or its agent was restarted or updated, before VibeSpace had read when this terminal was started."),
   'no-agent': () => tr('That machine is reached without a VibeSpace agent; with one this is known.'),
   'no-birth': () => tr('The disk that keeps this conversation does not say when a file was made.'),
   'other-config': () => tr('VibeSpace was started with another Claude folder than the one in your home folder.'),

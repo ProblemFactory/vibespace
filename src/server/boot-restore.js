@@ -521,7 +521,7 @@ function idRecapture() {
           if (s.mode !== 'chat' && s._agentdSession && hosts && typeof hosts.connectedDevice === 'function') {
             const CSd = require('../codex-session-store');
             CSd.armCodexWitness({ id, session: s, activeSessions, wrapperOf: () => null,
-              ownAsync: CSd.deviceOwnThreadAsk({ deviceOf: () => hosts.connectedDevice(s.host), sid: id, opened: (at) => require('./conversation-ops.js').openedThere(id, s, at) }),
+              ownAsync: CSd.deviceOwnThreadAsk({ deviceOf: () => hosts.connectedDevice(s.host), sid: id, opening: () => require('./conversation-ops.js').openedSince(id, s) }),
               onAdopt: (tid) => { const ok = adoptRestoredThread(id, s, tid, CSd.keptThreadEntryOf(tid)); if (ok) broadcastActiveSessions(); return ok; },
               onNoBirth: () => { if (!s.backendSessionId) s._codexCaptureEnded = true; }, announce: broadcastActiveSessions });
             continue;
@@ -600,12 +600,19 @@ function letGoThread(id, s, program) {
   console.log(`[session] ${id}: its machine opened a new program whose command does not name its thread — codex thread ${threadId} let go, its machine is asked again`);
   return true;
 }
+/** A NEW PROGRAM IN THE WINDOW: when its machine started the one before it says nothing of this one, whatever thread the window shows, and where it shows none (letGoThread goes no further there). The kept time goes, in the record too (row B-16eb, round 704) */
+function forgetOpened(s, program, inHand = null) {
+  if (!program || !s._openedThere) return;
+  s._openedThere = null; if (inHand) inHand.patch.openedThere = null;
+  if (s.sockName && patchSessionMeta) void patchSessionMeta(s.sockName, { openedThere: null }, { durable: true }).catch(() => { });   // (the store tries again and says so)
+}
 /** The dial bridge's word (DialSessionBridge onProgram): a new program was opened under this conversation. One not registered yet asks
  *  the bridge itself, at its registration (openedProgram). */
 function dialProgramOpened(id, program) {
   const s = activeSessions.get(id);
   if (!s) return;
   require('../codex-session-store').noteProgramOpened(s);   // an answer still out about the program before it is not adopted
+  forgetOpened(s, program);
   if (letGoThread(id, s, program)) broadcastActiveSessions();
 }
 
@@ -2400,6 +2407,7 @@ function restoreSessionsBody() {
     if (!session._apiKeySource && savedBuffer) { const src = lastApiKeySource(savedBuffer); if (src) billingRead.set(session, src); }   // r1487: read here, written by the backfill
     activeSessions.set(id, session);
     require('./sent-record.js').restoredFor(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change)
+    forgetOpened(session, dialBridge.openedProgram?.(id), inHand);
     if (letGoThread(id, session, dialBridge.openedProgram?.(id)) && inHand) Object.assign(inHand.patch, letGoPatchOf(session));   // r15077: its new program was opened before this registration (the late road writes over its record in hand)
     session._webuiId = id; // per-session pool link key (plan C) — the id the session is registered under
     session._spawnModel = meta.spawnModel || null; session._pickedModel = meta.pickedModel || null; session._pickedModelAt = meta.pickedModelAt || 0; Object.assign(session, require('./model-ask.js').hydratedFacts(meta)); session._servedViaFallback = restoredFallback(meta); // plan C model ladder survives restarts — and so does the classifier reroute (r3 §7)

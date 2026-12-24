@@ -44,6 +44,10 @@ const rulesWith = (a, b, tag) => storeWith("require('./task-membership.js')", `r
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** what the create itself knows of whose conversation its window will show: ws-create's own line, run */
 const atCreate = (src) => new Function('data', 'adapter', 'extraArgs', `return ${/^ +_begunNot: (.+),$/m.exec(src)[1]};`), AT_CREATE = atCreate(text('src/ws-create.js'));
+/** …and what it writes of that into the window's first record, before anybody asks: its own line, run (round 704) */
+const firstOf = (src) => new Function('session', `return {${/^ +(startOwes: session\._birthBind .+),   \/\/ row B-16eb/m.exec(src)[1]}};`), FIRST = firstOf(text('src/ws-create.js'));
+/** …and the id a fork has from its store, minted for this create */
+const mintedOf = (src) => new Function('forkMinted', `return ${/^ +_begunId: (.+),$/m.exec(src)[1]};`), MINTED = mintedOf(text('src/ws-create.js'));
 
 // ── the forms: a window opened a minute ago, ids that carry their time (a codex thread's) ───────────────────────────────
 const OPENED = Date.now() - 60000, DAY = 86400000;
@@ -69,10 +73,10 @@ function world(tag, { TG = TaskGroupManager, OPS = null, WIRE = TGW, AR = null, 
     sessionStatusKey: keyOf, serverSetting: () => undefined, scheduleCtxSync: () => { }, remoteCtxBaseFor: () => null, ...deps });
   const gid = tg.create({ title: 'Harbour works', objective: 'the harbour objective' }).id, other = tg.create({ title: 'Lighthouse', objective: 'the other one' }).id;
   /** a window as ws-create makes one: `into` the groups its form named, `shows` the id its program holds, `resume` the conversation it was opened to go on with */
-  const open = (id, { into = [gid], shows = null, resume = null, backend = 'codex', host = null, mode = 'terminal', args = [], make = AT_CREATE } = {}) => {
-    const own = resume || shows, s = { agentToken: 'vsst_' + id, sockName: 'cw-' + id.replace(/^sess-/, ''), backend, backendSessionId: own, claudeSessionId: backend === 'claude' ? own : null, cwd, name: id, host, _agentdSession: !!host, mode, createdAt: OPENED, _initialGroupId: into[0] || null, _initialGroupIds: into,
-      _birthBind: into.length ? { groupId: into[0], groupIds: into, by: null } : null, _begunNot: make({ resume: !!resume, resumeId: resume, fork: false }, backend === 'claude' ? new ClaudeCodeAdapter({}) : null, args), _begunId: null };
-    active.set(id, s); keep(s, { taskIds: into, backend, createdAt: OPENED, webuiSessionId: id, startOwes: s._birthBind, begunNot: s._begunNot || undefined }); return s;
+  const open = (id, { into = [gid], shows = null, resume = null, backend = 'codex', host = null, mode = 'terminal', args = [], make = AT_CREATE, first = FIRST, minted = null, own: mint = MINTED } = {}) => {
+    const own = minted || resume || shows, s = { agentToken: 'vsst_' + id, sockName: 'cw-' + id.replace(/^sess-/, ''), backend, backendSessionId: own, claudeSessionId: backend === 'claude' ? own : null, cwd, name: id, host, _agentdSession: !!host, mode, createdAt: OPENED, _initialGroupId: into[0] || null, _initialGroupIds: into,
+      _birthBind: into.length ? { groupId: into[0], groupIds: into, by: null } : null, _begunNot: make({ resume: !!(minted || resume), resumeId: minted || resume, fork: !!minted }, backend === 'claude' ? new ClaudeCodeAdapter({}) : null, args), _begunId: mint(minted) };
+    active.set(id, s); keep(s, { taskIds: into, backend, createdAt: OPENED, webuiSessionId: id, ...first(s) }); return s;
   };
   /** VibeSpace starts anew: that window from its record alone (boot-restore's own rule, `back`) */
   const again = (id, { back = PURE.startBack } = {}) => {
@@ -334,7 +338,7 @@ async function nextThread(tag, { owed = PURE.birthBindOwed, back, takenOut = fal
   const HELD = () => ({ state: 'not-held', openedAt: null });
   const cameBack = (tag, shows, { restarted = false, back, anew = false, ...opts } = {}) => quietly(async () => {
     const w = world(tag, opts), id = 'w-kept', at = Date.now, ops = w.ops; let s = w.open(id, { host: 'h1' });
-    await CODEX.deviceOwnThreadAsk({ deviceOf: () => ({ codexOwnThread: async (sid) => w.machine.says(w.active.get(sid)) }), sid: id, opened: (t) => ops.openedThere(id, s, t) })(); w.machine.says = HELD;
+    await CODEX.deviceOwnThreadAsk({ deviceOf: () => ({ codexOwnThread: async (sid) => w.machine.says(w.active.get(sid)) }), sid: id, opening: () => ops.openedSince(id, s) })(); w.machine.says = HELD;
     if (restarted) s = w.again(id, { back });
     if (anew) { const had = s._openedThere; s.backendSessionId = begunHere(); letGoIn(w, PURE.birthBindOwed)(id, s, { cmd: 'a-stand-in', args: ['new'] }); return [had, s._openedThere, w.recordOf(id).openedThere]; }
     s.backendSessionId = shows(); const o = [], look = async (ms) => { Date.now = () => at() + ms; await answered(w, id); o.push(w.listed(id), s._begunId === idOf(s) ? 'own' : (s._begunNot || {}).why || null); };
@@ -344,8 +348,48 @@ async function nextThread(tag, { owed = PURE.birthBindOwed, back, takenOut = fal
   ok([own, own2].every((x) => same(x, [true, 'own', true, 'own'])) && [old, old2].every((x) => same(x, [false, 'before', false, 'before'])), '⑤ a paired terminal whose program lived on while its link was lost, and over a restart: its machine holds no terminal of that name any more, and what it said at the start still tells: begun here joins, an older one stays out', { own, old, own2, old2 });
   const red = await cameBack('kept-red', begunBefore, { OPS: opsWith("(a.state === 'not-held' ? Number(kept) || 0 : 0)", '0', 'the-time-is-not-kept') }), noBack = require(CUT.write('src/task-membership.js', anchored(text('src/task-membership.js'), '_openedThere: Number(m.openedThere) > 0 ? Number(m.openedThere) : null, ', '', 'the time not read back'), 'the-time-not-read-back')).startBack, red2 = await cameBack('kept-red-2', begunBefore, { restarted: true, back: noBack });
   ok([red, red2].every((x) => same(x, [false, null, true, 'not-its-terminal'])), '⑤ RED (the time is not kept; it is not read back from the record): nothing can tell, and the older one joins for good', { red, red2 });
-  const anew = await cameBack('kept-anew', null, { anew: true }), stays = bootSrc.includes(' s._openedThere = null;') && bootSrc.includes('begunNot: null, openedThere: null });');
+  const anew = await cameBack('kept-anew', null, { anew: true }), stays = bootSrc.includes(' s._begunNot = null; s._openedThere = null;') && bootSrc.includes('begunNot: null, openedThere: null });');
   ok(same(anew, [OPENED, null, null]) && stays, '⑤ …and a new program in that terminal has a time of its own: the one before it is forgotten, in the record too', { anew, stays });
+}
+{ // round 704: a new program ends that time WHATEVER the window shows, also before its first thread, where the let-go goes no further; and an answer that was out by then speaks of the program before it
+  const dialIn = (w, src = bootSrc) => { const cut = (from) => { const i = src.indexOf(from), j = i < 0 ? -1 : src.indexOf('\n}\n', i); if (j < 0) throw new Error('boot-restore has no ' + from); return src.slice(i, j + 3); };
+    return new Function('activeSessions', 'letGoThread', 'patchSessionMeta', 'broadcastActiveSessions', 'require', `${cut('function forgetOpened(')}${cut('function dialProgramOpened(')}return { dialProgramOpened, forgetOpened };`)(
+      w.active, letGoIn(w, PURE.birthBindOwed), (sock, patch) => { w.records.set(sock, { ...w.records.get(sock), ...patch }); return Promise.resolve(true); }, () => { }, (m) => { if (m !== '../codex-session-store') throw new Error('asked for ' + m); return CODEX; }); };
+  const NEXT = { cmd: 'a-stand-in', args: ['new'] }, timeOf = (w, id) => [w.active.get(id)._openedThere, w.recordOf(id).openedThere || null];
+  const bare = (tag, src) => quietly(async () => {
+    const w = world(tag), id = 'w-bare', s = w.open(id, { host: 'h1' }); await CODEX.deviceOwnThreadAsk({ deviceOf: () => ({ codexOwnThread: async () => ({ state: 'none', openedAt: OPENED }) }), sid: id, opening: () => w.ops.openedSince(id, s) })();
+    const o = [timeOf(w, id)]; dialIn(w, src).dialProgramOpened(id, NEXT); o.push(timeOf(w, id)); return o;
+  });
+  const now = await bare('bare'), red = await bare('bare-red', anchored(bootSrc, '  forgetOpened(s, program);\n', '', 'the let-go alone'));
+  ok(same(now, [[OPENED, OPENED], [null, null]]), '⑤ a new program in a terminal that shows no thread yet: the time of the one before it is forgotten, in the record too', now);
+  ok(same(red, [[OPENED, OPENED], [OPENED, OPENED]]), '⑤ RED (the let-go alone, which goes no further where there is no thread): the time of a program that ended stands for the next', red);
+  // …at a restart of VibeSpace, where the program was opened before the window is registered: the record in hand says it too
+  const w = world('bare-restored'), s = w.open('w-r', { host: 'h1' }), hand = { patch: {} }, D = dialIn(w), kept = s._openedThere = OPENED; D.forgetOpened(s, null, hand); const none = [s._openedThere, 'openedThere' in hand.patch]; D.forgetOpened(s, NEXT, hand);
+  ok(same(none, [kept, false]) && s._openedThere === null && hand.patch.openedThere === null && bootSrc.includes('    forgetOpened(session, dialBridge.openedProgram?.(id), inHand);\n    if (letGoThread(id, session, dialBridge.openedProgram?.(id)) && inHand)'), '⑤ …as at a restart of VibeSpace, for a program opened before the window was registered, in the record in hand; where no program was opened anew it stays', { none, patch: hand.patch });
+
+  const late = (tag, shows, opts) => quietly(async () => {
+    const w = world(tag, opts), id = 'w-late', s = w.open(id, { host: 'h1', shows }), tick = () => new Promise((r) => setImmediate(r)); let answer = null; const out = () => new Promise((r) => { answer = r; });
+    const asked = shows ? (w.machine.says = out, w.ops.settleBegun(id, s)) : CODEX.deviceOwnThreadAsk({ deviceOf: () => ({ codexOwnThread: out }), sid: id, opening: () => w.ops.openedSince(id, s) })();
+    await tick(); dialIn(w).dialProgramOpened(id, NEXT); answer({ state: 'none', openedAt: OPENED }); await asked; await tick(); return [!!answer, ...timeOf(w, id)];
+  });
+  const noGuard = opsWith('if (programsOpened(s) === then) openedThere(id, s, at);', 'openedThere(id, s, at);', 'a-late-answer-is-heard');
+  const lates = [await late('late', null), await late('late-shown', begunHere())], lateReds = [await late('late-red', null, { OPS: noGuard }), await late('late-shown-red', begunHere(), { OPS: noGuard })];
+  ok(lates.every((x) => same(x, [true, null, null])), '⑤ an answer that was out when the new program was opened speaks of the one before it: its time is not kept, whoever had asked (the one that waits for a thread, or the one that asks whose conversation it is)', lates);
+  ok(lateReds.every((x) => same(x, [true, OPENED, OPENED])), '⑤ RED (every answer is heard): that time stands for the new program', lateReds);
+}
+{ // round 704: THE FIRST RECORD, written by the create before anybody asks: a restart of VibeSpace in that moment goes on from it
+  const facts = { _birthBind: { groupId: 'g', groupIds: ['g'], by: null }, _begunNot: { id: 'x', is: 'older', why: 'resumed', groups: [] }, _begunId: 'y', _openedThere: 7 };
+  ok(same(FIRST(facts), { startOwes: facts._birthBind, begunNot: facts._begunNot, begunId: 'y', openedThere: 7 }) && FIRST({}).startOwes === null, '⑤ the first record of a window holds what its start owes, and what is known of whose conversation it shows', FIRST(facts));
+  const soon = (tag, first) => quietly(async () => { const w = world(tag), id = 'w-soon'; w.machine.linked = false; w.open(id, { shows: begunHere(), host: 'h1', ...(first ? { first } : {}) }); w.ops.settleBirthGroups(); const o = [w.listed(id)]; w.again(id); w.machine.linked = true; await passed(w); await answered(w, id); o.push(w.listed(id)); return o; });
+  const now = await soon('soon'), red = await soon('soon-red', () => ({}));
+  ok(same(now, [false, true]), '⑤ …so a conversation begun in a window that was still being asked when VibeSpace started anew joins the group once its machine answers', now);
+  ok(same(red, [false, false]), '⑤ RED (the first record says none of it): that conversation is in no group for good', red);
+}
+{ // round 704: A FORK ITS STORE MINTED for this very create is its own from the start, whatever time its id carries: nothing is asked
+  const forked = async (tag, more = {}) => { const w = world(tag), id = 'w-mint', s = w.open(id, { minted: begunBefore(), backend: 'opencode', ...more }); await passed(w); return [w.listed(id), LOCK.begunIdOf(s) === idOf(s), (s._begunNot || {}).is || null, w.recordOf(id).begunId === idOf(s)]; };
+  const src = text('src/ws-create.js'), now = await forked('minted'), red = await quietly(() => forked('minted-red', { own: mintedOf(anchored(src, '            _begunId: forkMinted,\n', '            _begunId: null,\n', 'the minted id is not said')) })), red2 = await forked('minted-red-2', { make: atCreate(anchored(src, '_begunNot: data.fork ? null : data.resume', '_begunNot: data.resume', 'a fork is a resume')) });
+  ok(same(now, [true, true, null, true]) && src.includes('            data.resumeId = forked.id;\n            forkMinted = forked.id;\n'), '⑤ a fork whose store minted its id for this create joins at once as its own, though that id says an earlier time', now);
+  ok(red[1] === false && red[3] === false && red2[0] === false && red2[2] === 'older', '⑤ RED (its id is not said to be its own; a fork is taken for a resume): nothing says it is its own, or it stays out as an older one', { red, red2 });
 }
 
 // ── ⑥ put in a group before it had an id (M1) ───────────────────────────────────────────────────────────────────────────

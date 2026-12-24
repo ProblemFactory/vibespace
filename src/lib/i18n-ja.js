@@ -4868,7 +4868,7 @@ export default {
   "Counted as begun here": "ここで始まったものとして数えています",
   "Nothing can tell whether this conversation began in this window, so the Task Group counts it as begun here.": "この会話がこのウィンドウで始まったかを確認する方法がないため、タスクグループではここで始まったものとして数えます。",
   "That machine's agent is older; for windows opened after its update this is known.": "そのマシンのエージェントは古いバージョンです。更新後に開いたウィンドウなら確認できます。",
-  "That machine's agent was restarted or updated while this window was open; for windows opened since then this is known.": "このウィンドウが開いている間に、そのマシンのエージェントが再起動または更新されました。その後に開いたウィンドウなら確認できます。",
+  "The connection to that machine was lost, or its agent was restarted or updated, before VibeSpace had read when this terminal was started.": "このターミナルがいつ起動されたかを VibeSpace が読み取る前に、そのマシンとの接続が切れたか、そのマシンのエージェントが再起動または更新されました。",
   "That machine is reached without a VibeSpace agent; with one this is known.": "そのマシンには VibeSpace エージェントなしで接続しています。エージェントがあれば確認できます。",
   "The disk that keeps this conversation does not say when a file was made.": "この会話を保存しているディスクは、ファイルの作成日時を記録しません。",
   "VibeSpace was started with another Claude folder than the one in your home folder.": "VibeSpace は、ホームフォルダーのものとは別の Claude フォルダーで起動されています。",

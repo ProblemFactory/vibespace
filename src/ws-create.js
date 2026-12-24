@@ -2623,7 +2623,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // codex-own-thread, asked by this conversation's id alone; the device judges the terminal it opened under that id). An agent
             // without the op, or a machine with no process file system: the picker, as the release does
             codexStore.armCodexWitness({ id, session, activeSessions, wrapperOf: () => null,
-              ownAsync: codexStore.deviceOwnThreadAsk({ deviceOf: () => hosts.connectedDevice(session.host), sid: id, opened: (at) => OPS.openedThere(id, session, at) }),
+              ownAsync: codexStore.deviceOwnThreadAsk({ deviceOf: () => hosts.connectedDevice(session.host), sid: id, opening: () => OPS.openedSince(id, session) }),
               onAdopt: (threadId) => adoptCodexThread(threadId, codexStore.keptThreadEntryOf(threadId)), onNoBirth: startCodexPicker, announce: broadcastActiveSessions });
           } else if (codexRoad === 'picker') startCodexPicker();
 

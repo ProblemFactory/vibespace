@@ -171,6 +171,8 @@ const WITNESS_ARMED = new WeakSet();
 // began before the last open is about a program that ended: never adopted (the same witness asks again)
 const PROGRAMS_OPENED = new WeakMap();
 function noteProgramOpened(session) { PROGRAMS_OPENED.set(session, (PROGRAMS_OPENED.get(session) || 0) + 1); }
+/** how many so far: a question notes it as it goes out, and its answer is judged by it (conversation-ops openedSince) */
+const programsOpened = (session) => PROGRAMS_OPENED.get(session) || 0;
 /** THE CAPTURE BY THE WITNESS — armed once per conversation: each try reads the wrapper's birth (once), asks the holders walk (one
  *  walk every 10 s for all of them) and judges ownThreadOf (`wrapperOf` may answer a promise: the sidecar is read off the loop); `onAdopt(threadId)` adopts
  *  and answers true (false: refused — another live conversation holds that thread). Ends when the adoption returned true or the conversation
@@ -254,16 +256,16 @@ function armCodexWitness({ id, session, activeSessions, wrapperOf, onAdopt, onNo
  *  later still adopts where the release's road allows (a conversation the picker has not given an id). */
 const NOT_YET_ASKS = 6, ASK_GAP_MS = 5000;
 const THREAD_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// `opened(at)` (row B-16eb): when that machine opened this terminal, by its own clock, as an answer says it. Told while its program is on the terminal
+// `opening()` (row B-16eb): asked as each question goes out, it answers who hears `at`: when that machine opened this terminal, by its own clock, as the answer says it. Told while its program is on the terminal
 // that started it: one that came back to a held program (src/spawn/dial-hold.js) goes out with no id, and is answered «not-held» from then on
-function deviceOwnThreadAsk({ deviceOf, sid, now = Date.now, opened = null }) {
+function deviceOwnThreadAsk({ deviceOf, sid, now = Date.now, opening = null }) {
   let notYet = 0, fellBack = false, inFlight = false, lastAt = -Infinity;
   const counted = () => { if (fellBack) return {}; if (++notYet >= NOT_YET_ASKS) { fellBack = true; return { fallback: true }; } return {}; };
   return () => {
     if (inFlight || now() - lastAt < ASK_GAP_MS) return {};
     let dm = null; try { dm = deviceOf(); } catch { dm = null; }
     if (!dm || typeof dm.codexOwnThread !== 'function') return counted();   // no link up: counted
-    inFlight = true; lastAt = now();
+    inFlight = true; lastAt = now(); const opened = typeof opening === 'function' ? opening() : null;
     return Promise.resolve().then(() => dm.codexOwnThread(sid)).then((a) => {
       const st = a && a.state; if (typeof opened === 'function' && Number(a && a.openedAt) > 0) opened(Number(a.openedAt));
       if (st === 'own' && typeof a.threadId === 'string' && THREAD_ID_RE.test(a.threadId)) return { threadId: a.threadId };
@@ -1707,7 +1709,7 @@ module.exports = {
   getCodexHistorySessionId,
   listCodexThreads,
   listCodexThreadsAsync,
-  listCodexRolloutHoldersAsync, holdersWalkSince, pickStands, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, noteProgramOpened, deviceOwnThreadAsk, NOT_YET_ASKS, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
+  listCodexRolloutHoldersAsync, holdersWalkSince, pickStands, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, noteProgramOpened, programsOpened, deviceOwnThreadAsk, NOT_YET_ASKS, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
   collectCodexThreadMetas,
   collectCodexThreadMetasAsync,
   assembleCodexThreads,

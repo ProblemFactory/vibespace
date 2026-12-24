@@ -741,6 +741,11 @@ function opsOver(getDeps) {
     s._openedThere = at;
     try { if (s.sockName && typeof D().keepStart === 'function') D().keepStart(s, { openedThere: at }, id); } catch (err) { console.warn(`[tasks] ${id}: when its machine started its program is not in its record (${(err && err.code) || 'an error'}); a restart reads its machine again`); }
   }
+  /** …who hears that time of ONE question, asked as it goes out: an answer that comes once a new program was opened in the window speaks of the program before it, and is let go (as the witness lets its thread go: codex-session-store noteProgramOpened) */
+  function openedSince(id, s) {
+    const { programsOpened } = require('../codex-session-store.js'), then = programsOpened(s);
+    return (at) => { if (programsOpened(s) === then) openedThere(id, s, at); };
+  }
   /** does a Task Group wait for the answer: an add the start owes, or an entry under the window's own name */
   const groupWaits = (id, s) => { try { return !!s._birthBind || !!(D().tasks && D().tasks.earlyKeys?.().has(`webui:${id}`)); } catch { return !!s._birthBind; } };
   /** …or a pick the start stated (row B-4480) */
@@ -760,7 +765,7 @@ function opsOver(getDeps) {
     if (same && was.timer) clearTimeout(was.timer);
     const ask = { cid, again: 0, at: 0, tries: same ? was.tries : 0, said: same && was.said, moved: same ? was.moved : null, unheld: same ? was.unheld : 0, timer: null, p: null }; let kind = null, unheld = false;
     const because = (k, at) => { if (k === 'not-held') { unheld = true; ask.unheld = ask.unheld || Date.now(); if (Date.now() - ask.unheld >= BEGUN_UNHELD_MS) kind = 'not-its-terminal'; } else if (k !== 'birth-moves') kind = k; else if (ask.moved !== null && ask.moved !== at) kind = 'no-birth'; else ask.moved = at; };   // a birth that is the last change, at two looks with a change between them: that storage keeps none
-    const there = () => (s.host ? (s._agentdSession ? deviceThreadBegan(typeof D().deviceOf === 'function' ? D().deviceOf(s.host) : null, id, cid, { because, kept: s._openedThere, opened: (at) => openedThere(id, s, at) }) : (because('no-agent'), null)) : transcriptBegan(s, cid, because));
+    const there = () => (s.host ? (s._agentdSession ? deviceThreadBegan(typeof D().deviceOf === 'function' ? D().deviceOf(s.host) : null, id, cid, { because, kept: s._openedThere, opened: openedSince(id, s) }) : (because('no-agent'), null)) : transcriptBegan(s, cid, because));
     ask.p = Promise.resolve().then(there).catch(() => null).then((own) => {
       ask.at = Date.now(); if (!unheld) ask.unheld = 0;   // (its link was lost since: that time begins anew)
       const live = D().activeSessions;
@@ -813,7 +818,7 @@ function opsOver(getDeps) {
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { settleBegun, openedThere, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */

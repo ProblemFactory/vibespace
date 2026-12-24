@@ -4868,7 +4868,7 @@ export default {
   "Counted as begun here": "视为在这里开始的",
   "Nothing can tell whether this conversation began in this window, so the Task Group counts it as begun here.": "没有办法确认这个对话是不是在这个窗口里开始的，所以任务组把它视为在这里开始的。",
   "That machine's agent is older; for windows opened after its update this is known.": "那台机器的代理版本较旧；代理更新之后再打开的窗口就能确认。",
-  "That machine's agent was restarted or updated while this window was open; for windows opened since then this is known.": "这个窗口打开期间，那台机器的代理重启或更新过；那之后打开的窗口就能确认。",
+  "The connection to that machine was lost, or its agent was restarted or updated, before VibeSpace had read when this terminal was started.": "VibeSpace 还没读到这个终端是什么时候启动的，与那台机器的连接就断开了，或者那台机器的代理重启或更新了。",
   "That machine is reached without a VibeSpace agent; with one this is known.": "那台机器上没有连接 VibeSpace 代理；有代理就能确认。",
   "The disk that keeps this conversation does not say when a file was made.": "保存这个对话的磁盘不记录文件的创建时间。",
   "VibeSpace was started with another Claude folder than the one in your home folder.": "VibeSpace 启动时用的 Claude 文件夹不是你主目录里的那个。",
