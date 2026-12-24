@@ -281,8 +281,12 @@ exit 1
       };
       const tip = await scene(BR, 'tip');
       ok(tip.a === 'true true false' && tip.unanswered.length === 0, `the real tools, a folder «m.a+[b] c»: the file this process holds ALIVE (fuser), the socket a command line names exactly ALIVE (pgrep), the third DEAD though a decoy's line matches its raw pattern (${tip.a})`, tip);
-      const red = await scene(require(M.write('src/server/boot-restore.js', todaysPass(brSrc).text, 'todays-pass-real')), 'today');
-      ok(red.a === 'true false true', `RED (today's pass over the same scene — pgrep -f with the raw path): the true holder MISSED (its plus and bracket read as marks) and the decoy TAKEN (${red.a})`, red);
+      // the old pass asks one socket at a time, two seconds each; on a loaded machine not one of the three was answered in that (red once, at a load of
+      // 12.7: three empty words), and a pass that heard nothing has missed nobody. Its asks have the time of the one walk here: what it READS is the leg
+      const BOUNDS = ["run('fuser', [sp], 2000)", "run('pgrep', ['-f', sp], 2000)"], old = todaysPass(brSrc).text, patient = BOUNDS.reduce((s, b) => s.replace(b, b.replace('2000', '20000')), old);
+      ok(BOUNDS.every((b) => old.split(b).length === 2), 'ANCHOR (src/server/boot-restore.js): the two bounds of the old pass\'s asks, each once', BOUNDS.map((b) => old.split(b).length - 1));
+      const red = await scene(require(M.write('src/server/boot-restore.js', patient, 'todays-pass-real')), 'today');
+      ok(red.unanswered.length === 0 && red.a === 'true false true', `RED (today's pass over the same scene — pgrep -f with the raw path): the true holder MISSED (its plus and bracket read as marks) and the decoy TAKEN (${red.a})`, red);
     }
   }
 
