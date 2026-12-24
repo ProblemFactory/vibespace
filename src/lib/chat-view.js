@@ -5050,7 +5050,7 @@ class ChatView {
       // the plain line with a way to try again, never a silent dead window; a «not loaded» answer that kept the slab keeps it: its own
       // re-ask goes on, and that reload's answer lets it go
       // B-1309 step A3: another file that draws no card is another file all the same — the old one's cards and mark go
-      if (this._copyMoved === true && !msg.messages?.length && (!msg.historyNotLoaded || msg.residentMark) && !msg.historyNotFound) { if (this._messages?.length) this._reloadViewSlab({ ...msg, messages: [] }); else this._noteResidentMark(msg); }
+      if ((this._copyMoved === true || this._copyStands === null) && !msg.messages?.length && (!msg.historyNotLoaded || msg.residentMark) && !msg.historyNotFound) { if (this._messages?.length) this._reloadViewSlab({ ...msg, messages: [] }); else { this._slabGoes(true); this._noteResidentMark(msg); } }
       const replaced = !!(msg.messages?.length && this._reloadViewSlab(msg));
       if (replaced || !msg.historyNotLoaded) this._residentMovedFor = null;
       this._reopenForce = false;   // r10016 R5: one press, one forced redraw
