@@ -38,7 +38,11 @@ const SELF = fileURLToPath(import.meta.url), REPO = path.resolve(path.dirname(SE
 const { WebSocket, WebSocketServer } = require('ws');
 const { drainMark } = require('../src/ws-keepalive.js');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const until = async (f, ms = 6000, every = 10) => { const t0 = Date.now(); for (;;) { const v = await f(); if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(every); } };
+/** how long what is EXPECTED to come is waited for: far past what a crowded machine needs (at load 78 the vault's leg was not done after nine seconds), and clearly less
+ *  than the thirty after which the WebSocket library itself destroys a connection whose closing handshake never came: past those a hub that forgot to end one reads as one
+ *  that ended it. A red copy that waits its whole time out names a short one of its own */
+const LONG = 20000;
+const until = async (f, ms = LONG, every = 10) => { const t0 = Date.now(); for (;;) { const v = await f(); if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(every); } };
 const listen = (srv, at = '127.0.0.1') => new Promise((res, rej) => { srv.once('error', rej); srv.listen(0, at, () => res(srv.address().port)); });
 const MB = 1e6, mb = (n) => Math.round(n / 1e5) / 10;
 const quiet = { log() { }, info() { }, warn() { }, error() { } };
@@ -55,6 +59,9 @@ const labHosts = (dm) => ({ isLocal: (h) => !h || h === 'local', get: () => ({ i
 
 // ═══ A HUB (a child): `cure` = the tree; `release` = the forms as they were, laid in the place of src/slow-reader.js before anything loads it ═══
 async function hub(form) {
+  // every byte its own sockets have read, those it accepted and those it opened: what says that it reads on
+  const socks = new Set(); let readBefore = 0;
+  for (const name of ['net.server.socket', 'net.client.socket']) channel(name).subscribe(({ socket }) => { socks.add(socket); socket.once('close', () => { socks.delete(socket); readBefore += socket.bytesRead; }); });
   if (form === 'release') {
     const at = require.resolve('../src/slow-reader.js'), real = require(at);
     require.cache[at].exports = { ...real,
@@ -77,13 +84,13 @@ async function hub(form) {
       const ex = new ExitProxyManager({ hosts: { ...hosts, deviceBounded: async () => Object.assign(Object.create(dm), { serveSocks: async () => ({ port }) }) }, dataDir: dir });
       ex._credOk = () => true;
       require('../src/server/child-starter.js').setChildStarter({ run: async () => ({ started: true, code: 0 }) });   // the mount's `ls`: it is up
-      const rclone = path.join(dir, 'rclone'), mp = path.join(dir, 'mp'); fs.mkdirSync(mp); fs.writeFileSync(rclone, '#!/bin/sh\nexec /bin/sleep 20\n', { mode: 0o755 });
+      const rclone = path.join(dir, 'rclone'), mp = path.join(dir, 'mp'); fs.mkdirSync(mp); fs.writeFileSync(rclone, '#!/bin/sh\nexec /bin/sleep 60\n', { mode: 0o755 });
       mount = await require('../src/device-mount.js').deviceFolderMount({ device: { serveFolder: async () => ({ port }), unserveFolder: async () => { }, tcpForward: (p) => dm.tcpForward(p) }, remotePath: '/made-up', mountpoint: mp, rcloneBin: rclone, preCleaned: true, canRelease: () => false });
       const desk = require('../src/server/desktop-access.js').create({ hosts, install: false, log: quiet });
       return { 'a port forward, paired': (await pf._start(rows[0])).localPort, 'a port forward, LAN': (await pf._start(rows[1])).localPort, 'a desktop\'s picture': (await desk.forwardPort('lab', port)).localPort, 'a mounted folder': mount.bridgePort,
         'an exit': (await ex._forward({ id: 'lab', name: 'lab' }, { by: 'system:suite' })).localPort, 'a paired browser': Number(new URL((await access.forwardCdp('lab', port, { remoteUrl: `ws://127.0.0.1:${port}/x` })).url).port) };
     },
-    async mem() { global.gc(); global.gc(); const m = process.memoryUsage(); return { n: m.external + m.heapUsed }; },
+    async mem() { global.gc(); global.gc(); const m = process.memoryUsage(); return { n: m.external + m.heapUsed, read: [...socks].reduce((n, x) => n + x.bytesRead, readBefore) }; },
     async end() { if (mount) { await mount.teardown(); await sleep(400); } return {}; }, // its stand-in rclone is ended by the mount's own teardown
   };
   process.on('message', async (m) => { let r; try { r = await does[m.cmd](m.a || {}); } catch (e) { r = { failed: String((e && e.stack) || e).slice(0, 600) }; } process.send({ n: m.n, r }); });
@@ -148,10 +155,12 @@ const EVENT = (i, bytes) => Buffer.from(`{"method":"Tracing.dataCollected","para
 const flood = (conn, n, bytes, from = 0) => { let sent = 0; for (let i = from; i < from + n; i++) { const b = EVENT(i, bytes); conn.send(b, { binary: false }); sent += b.length; } return sent; };
 /** What a sender still has: it could not hand it on. */
 const left = (sock) => { const m = sock ? drainMark({ _socket: sock }) : null; return m ? m.backlog : 0; };
-/** THE HUB'S MEMORY AT REST: read until three looks in a row say the same and no sender of the list hands anything on any more. */
-async function rests(H, from, socks) {
+/** THE HUB'S MEMORY AT REST: its own sockets have read more than `past` since `from` (a hub that holds all it reads: all that was sent), and at five looks after that one, 60 ms apart, not one
+ *  byte more, nor had a sender of the list handed anything on. What stands with a sender is no sign by itself (restOf below): it goes in steps of some MB, and three looks fell between two of
+ *  them, 27.9 MB still to come */
+async function rests(H, from, socks, past = 0) {
   let last = null, same = 0;
-  const settled = !!await until(async () => { const now = { held: (await H.ask('mem')).n - from, kept: socks.map(left) }; same = last && Math.abs(now.held - last.held) < MB / 2 && String(now.kept) === String(last.kept) ? same + 1 : 0; last = now; return same >= 3; }, 9000, 60);
+  const settled = !!await until(async () => { const m = await H.ask('mem'), now = { held: m.n - from.n, read: m.read - from.read, kept: socks.map(left) }; same = last && now.read > past && now.read === last.read && Math.abs(now.held - last.held) < MB / 2 && String(now.kept) === String(last.kept) ? same + 1 : 0; last = now; return same >= 5; }, LONG, 60);
   return { ...last, settled };
 }
 /** ONE CLIENT over the real library. `tag` = its connection's name at the stand-in browser. `seen` = the events' numbers, in their order. */
@@ -161,7 +170,7 @@ async function client(url, tag) {
   w.on('message', (d) => { const t = String(d), n = /"value":\[\{"n":(\d+)\}/.exec(t.slice(0, 120)); if (n) { C.seen.push(Number(n[1])); if (C.keep) C.raw.push(t); return; } const m = JSON.parse(t), f = wait.get(m.id); if (f) { wait.delete(m.id); f(m); } else if (m.method && m.method !== 'Page.lifecycleEvent') C.said.push(m); });
   await new Promise((res, rej) => { w.once('open', res); w.once('error', rej); });
   C.call = (params = {}, method = 'Page.enable', sessionId = undefined) => new Promise((r) => { if (C.over) return r(null); const n = ++id; wait.set(n, r); w.send(JSON.stringify({ id: n, method, params, sessionId })); });
-  C.answers = async () => !!(await Promise.race([C.call(), sleep(8000)]));
+  C.answers = async () => !!(await Promise.race([C.call(), sleep(LONG)]));
   await C.call({ tag });
   return C;
 }
@@ -265,20 +274,20 @@ async function row() {
   async function inHub(H, form) {
     const out = { roads: {}, down: null, up: null };
     /** what a pass left in the hub is let go before the next one takes its own start figure: else the next pass is read too small */
-    const letGo = (from) => until(async () => (await H.ask('mem')).n - from < 2 * MB, 9000, 60);
+    const letGo = (from) => until(async () => (await H.ask('mem')).n - from < 2 * MB, LONG, 60);
     await H.ask('link', { port: D });
     const paired = (await H.ask('forward', { url: B.url })).url;
     const urls = { here: (await H.ask('grant', { key: 'here', upstream: B.url })).url, paired: (await H.ask('grant', { key: 'paired', upstream: paired })).url, raw: paired };
     for (const [road, url] of Object.entries(urls)) {
       const tag = `${form}-${road}`, c = await client(url, tag), conn = B.by.get(tag); c.w.pause();
-      const m0 = (await H.ask('mem')).n, sent = flood(conn, 50, 900000), at = await rests(H, m0, [conn._socket]);
-      out.roads[road] = { sent, start: m0, held: at.held, kept: at.kept[0], settled: at.settled, stood: !conn.goneAt };
+      const m0 = await H.ask('mem'), sent = flood(conn, 50, 900000), twice = road === 'paired' ? 2 : 1, at = await rests(H, m0, [conn._socket], form === 'release' ? sent * twice - 1 : road === 'raw' ? 0 : S.BACKPRESSURE.pauseAbove * twice);   // the proxy over a forward: the hub reads each byte twice; the cured proxy pauses above 8 MiB held, so it has read more than that by then
+      out.roads[road] = { sent, start: m0.n, held: at.held, read: at.read, kept: at.kept[0], settled: at.settled, stood: !conn.goneAt };
       if (form === 'cure' && road === 'paired') { c.w.resume(); await until(() => c.seen.length === 50); out.roads[road].whole = inOrder(c.seen, 50); }
-      c.w.terminate(); await until(() => conn.goneAt); out.roads[road].gone = !!(await letGo(m0));
+      c.w.terminate(); await until(() => conn.goneAt); out.roads[road].gone = !!(await letGo(m0.n));
     }
     const ports = Object.entries(await H.ask('six', { port: farPort, lan: '127.0.0.2', lanPort: farLan }));
     for (const way of ['down', 'up']) {
-      const m0 = (await H.ask('mem')).n, tagOf = (name) => `${form} ${way} ${name}`;
+      const m0 = await H.ask('mem'), tagOf = (name) => `${form} ${way} ${name}`;
       const ends = await Promise.all(ports.map(([name, port]) => near(port, `${way === 'down' ? 'GIVE' : 'TAKE'}/${tagOf(name)}`, name === 'an exit')));
       // beside them a second caller each, whose writing side is ended with its request; a desktop's picture ends there, by design (src/server/desktop-access.js)
       const half = form === 'cure' && way === 'down' ? ports.filter(([name]) => name !== 'a desktop\'s picture').map(([name, port]) => [`${name}, half-closed`, port, name === 'an exit']) : [];
@@ -286,67 +295,74 @@ async function row() {
       const all = [...ports, ...half]; await until(() => all.every(([name]) => farBy.has(tagOf(name))));
       if (way === 'up') for (const e of ends) { e.s.write(BLOB); if (form !== 'cure') e.s.write(BLOB); }   // the hub as it was is given twice as much, both ways: its red is what stays in it, and the kernels on the way took 44 of 60 MB on a loaded machine
       const fars = all.map(([name]) => farBy.get(tagOf(name))), senders = way === 'down' ? fars.map((f) => f.s) : ends.map((e) => e.s);
-      const at = await rests(H, m0, senders), o = out[way] = { start: m0, held: at.held, settled: at.settled, kept: Object.fromEntries(all.map(([name], i) => [name, at.kept[i]])) };
+      const at = await rests(H, m0, senders, form === 'release' ? 12 * BLOB.length - 1 : 0), o = out[way] = { start: m0.n, held: at.held, read: at.read, settled: at.settled, kept: Object.fromEntries(all.map(([name], i) => [name, at.kept[i]])) };
       const e = await near(ports[0][1], `ECHO/${form} ${way} echo`, false); let back = ''; e.s.on('data', (b) => { back += b; }); e.s.resume(); e.s.write('still here'); o.echo = !!(await until(() => back === 'still here')); e.s.destroy();
       if (form === 'cure') { // the resting side reads on
         const takers = way === 'down' ? ends : fars; for (const x of takers) { if (x.read) x.read(); else x.s.resume(); }
-        await until(() => takers.every((x) => x.n >= BLOB.length && (way === 'up' || x.ended)), 12000); o.whole = Object.fromEntries(all.map(([name], i) => [name, takers[i].n === BLOB.length && takers[i].h.digest('hex') === WHOLE && (way === 'up' || takers[i].ended)]));
+        await until(() => takers.every((x) => x.n >= BLOB.length && (way === 'up' || x.ended))); o.whole = Object.fromEntries(all.map(([name], i) => [name, takers[i].n === BLOB.length && takers[i].h.digest('hex') === WHOLE && (way === 'up' || takers[i].ended)]));
       }
       for (const x of [...ends, ...fars]) x.s.destroy();
-      if (way === 'down') await letGo(m0);
+      if (way === 'down') await letGo(m0.n);
     }
     await H.end();
     return out;
   }
+  let looks = 0; const judged = rests({ ask: async () => ({ n: 0, read: Math.min(4, Math.max(0, ++looks - 8)) }) }, { n: 0, read: 0 }, []);   // the judge itself, over a made-up hub: eight looks at which it has not begun, four at which it had read more, then none
   const T0 = performance.now(), took = [], timed = (what, p) => p.then((v) => { took.push([what, Math.round(performance.now() - T0)]); return v; });   // each scene's own end
   const measured = hubs.then(([a, b]) => Promise.all([timed('the hub now', inHub(a, 'cure')), timed('the hub as it was', inHub(b, 'release'))])); measured.catch(() => { });
 
   // ── ③b, in this process ──
   /** A SENDER IS AT REST when the HUB's own end of its connection is paused and has read nothing for fifteen looks, and more than `most` bytes stand with the sender. What stands there is no
-   *  sign by itself: it goes in steps of a good part of a kernel's buffer, so it is the same for many turns of this loop while the hub reads on, or has not begun. → a look */
+   *  sign by itself: it goes in steps of a good part of a kernel's buffer, so it is the same for many turns of this loop while the hub reads on, or has not begun. → a look; its `hub`: what the hub had read of it, and whether it had paused */
   const accepted = []; channel('net.server.socket').subscribe(({ socket }) => { accepted.push(socket); });
   async function restOf(s) {
     const its = await until(() => accepted.find((x) => x.remotePort === s.localPort && x.localPort === s.remotePort)); let same = 0, was = '';
-    return (most) => { const l = left(s), now = `${l} ${its?.bytesRead}`; same = l > most && its?.isPaused() && now === was ? same + 1 : 0; was = now; return same >= 15; };
+    const look = (most) => { const l = left(s), now = `${l} ${its?.bytesRead}`; same = l > most && its?.isPaused() && now === was ? same + 1 : 0; was = now; return same >= 15; };
+    return Object.assign(look, { hub: () => ({ read: its?.bytesRead, paused: its?.isPaused() }) });
   }
   /** THE FAR SIDE CLOSES WHILE ITS READER RESTS: it says `first`, the reader takes it and rests, it says `last` and closes. → per shape: what
    *  had come when the reader was told «closed», and whether that was while it still rested. Told to go on, it takes all that still comes, in however many
    *  pieces: one that rested again would be told no end, rightly */
-  async function tails(Link, tag) {
+  async function tails(Link, tag, said = null) {   // `said`: the shape whose early word is waited for (the old form's)
     const WINDOW = require('../src/agentd/mux.js').INITIAL_WINDOW, link = await deviceLink(D, tag, Link), out = {}; closers.push(() => link.stop?.());
     await Promise.all([['a short answer', 1000, 0], ['one window', WINDOW, 0], ['one window and a last part', WINDOW, 30000], ['many windows and a last part', 5 * WINDOW, 30000], ['many windows, and as it goes on more than one', 5 * WINDOW, 2 * WINDOW + 30000]].map(async ([name, first, last]) => {
       let far = null; const srv = net.createServer((s) => { far = s; s.on('error', () => { }); s.write(BLOB.subarray(0, first)); }), port = await listen(srv); closers.push(() => { far?.destroy(); srv.close(); });
       const h = await link.tcpForward(port), sha = crypto.createHash('sha1'), r = out[name] = { want: first + last, n: 0, closedAt: null, early: false }; let rests = first <= WINDOW, goesOn = false;
       h.onClose = () => { r.closedAt = r.n; }; h.onData = (b) => { r.n += b.length; sha.update(b); if (r.n > first - WINDOW) rests = true; return goesOn || !rests; };
       let same = 0, was = -1; r.rested = !!(await until(() => { same = rests && r.n && r.n === was ? same + 1 : 0; was = r.n; return same >= 4; }));
-      if (last) far.end(BLOB.subarray(first, first + last)); else far.end(); await until(() => far.destroyed, 250); await sleep(30);
+      if (last) far.end(BLOB.subarray(first, first + last)); else far.end(); if (name === said) await until(() => r.closedAt !== null); else { await until(() => far.destroyed, 250); await sleep(30); }
       r.early = r.closedAt !== null; goesOn = true; h.drained(); await until(() => r.closedAt !== null);
       r.same = sha.digest('hex') === sum(BLOB.subarray(0, r.want)); h.close();
     }));
     return out;
   }
-  /** IT CLOSES WHILE ITS CLIENT SENDS (and the link itself drops): the near socket is read on, its bytes dropped, and it ends. */
-  async function sends({ Link, Pf = require('../' + F_PF) } = {}, tag, ms) {
+  /** IT CLOSES WHILE ITS CLIENT SENDS (and the link itself drops): the near socket is read on, its bytes dropped, and it ends. The client writes ON until it stands, as `pushes` below: how much
+   *  the kernels on the way take is the machine's own, and at times they took all of a fixed 31 MB, so that nothing stood with it whatever the hub did. `MOST` is past what the kernels of the
+   *  two sockets on the way hold at most (32 MiB to receive and 4 to send each, by this box's limits). → `early`: it was over before anybody closed; `hub`: what the hub had read of it by then, and
+   *  whether it had paused; `then`: the same at the end. NOT AT REST WITH `early`, OR WITH A HUB THAT HAD READ ABOUT ALL OF `MOST`, IS THE PRODUCT: it ended a client nobody had closed, or it read
+   *  on past a far side that takes nothing. AT REST AND NOT OVER: where `then` has read no more than `hub`, nobody told it to go on; where it
+   *  has read about all that was sent, its end was never said: the product, both. In every other red the time ran out */
+  const MOST = 12 * BLOB.length;
+  async function sends({ Link, Pf = require('../' + F_PF) } = {}, tag, ms = LONG) {
     const link = await deviceLink(D, tag, Link), hosts = labHosts(link), acc = ACC.create({ hosts, install: false, log: quiet }), pf = new Pf.PortForwardManager({ hosts, dataDir: scratchDir('slow-reader-' + tag) }), lan = { id: 'pf-cut', hostId: '__local__', remotePort: farLan, targetHost: '127.0.0.2' };
     pf._state.forwards.push(lan); closers.push(() => { acc.shutdown(); link.stop?.(); });
     const paired = (await acc.forwardCdp('lab', farPort)).localPort, out = {};
     for (const [name, port, cut] of [['a LAN one', (await pf._start(lan)).localPort, null], ['a paired machine\'s', paired, null], ['its link drops', paired, () => link.cutLink()]]) {
-      const t = `${tag} ${name}`, e = await near(port, `TAKE/${t}`, false); await until(() => farBy.has(t)); let over = false; e.s.on('close', () => { over = true; }); e.s.resume();
-      for (let i = 0; i < 3; i++) e.s.write(BLOB);   // past what any kernel on the way takes: its own queue stands
-      const stands = await restOf(e.s), rests = !!(await until(() => stands(1), 9000, 20));
-      const kept = left(e.s); if (cut) cut(); else farBy.get(t).s.destroy();
-      out[name] = { rests, kept, over: !!(await until(() => over, ms)) }; e.s.destroy(); farBy.get(t).s.destroy();
+      const t = `${tag} ${name}`, e = await near(port, `TAKE/${t}`, false); await until(() => farBy.has(t)); let over = false, sent = 0, rests = false; e.s.on('close', () => { over = true; }); e.s.resume();
+      const stands = await restOf(e.s); await until(() => { if (over || (rests = stands(2 * MB))) return true; if (left(e.s) <= 2 * MB && sent < MOST) { e.s.write(BLOB); sent += BLOB.length; } return false; }, LONG, 20);
+      const at = { rests, early: over, sent, kept: left(e.s), hub: stands.hub() }; if (cut) cut(); else farBy.get(t).s.destroy();
+      out[name] = { ...at, over: !!(await until(() => over, ms)), then: stands.hub() }; e.s.destroy(); farBy.get(t).s.destroy();
     }
     return out;
   }
   /** A CALLER THAT ENDS ITS WRITING SIDE WITH ITS REQUEST, over a forward that ends its own at that word: what it is given */
   async function halfWas(Pf, tag) {
     const pf = new Pf.PortForwardManager({ hosts: labHosts(null), dataDir: scratchDir('slow-reader-' + tag) }), rec = { id: 'pf-half', hostId: '__local__', remotePort: farLan, targetHost: '127.0.0.2' }; pf._state.forwards.push(rec);
-    const e = await near((await pf._start(rec)).localPort, `GIVE/${tag}`, false, true); let over = false; e.s.on('close', () => { over = true; }); e.read(); await until(() => over, 4000); return { n: e.n, over };
+    const e = await near((await pf._start(rec)).localPort, `GIVE/${tag}`, false, true); let over = false; e.s.on('close', () => { over = true; }); e.read(); await until(() => over); return { n: e.n, over };
   }
   /** AN EXIT WHOSE FAR SIDE HAS NOT GREETED YET, and a caller that sends 200 KB meanwhile. The channel is this suite's own hand: never full, so it never says «go on».
    *  `ends`: it ends instead of greeting, and the caller leaves behind what it sent */
-  async function unmet(Ex, tag, { ends: over = false, ms = 4000 } = {}) {
+  async function unmet(Ex, tag, { ends: over = false, ms = LONG } = {}) {
     const ch = { got: [], drained() { }, close() { }, write: (b) => { ch.got.push(b); return true; } }, ex = new Ex.ExitProxyManager({ hosts: labHosts({ serveSocks: async () => ({ port: 1 }), tcpForward: async () => ch }), dataDir: scratchDir('slow-reader-' + tag) }); ex._credOk = () => true;
     const { localPort } = await ex._forward({ id: 'lab', name: 'lab' }, { by: 'system:suite' }), live = ex._live.get('lab'); closers.push(() => { for (const x of live.sockets) x.destroy(); live.server.close(); });
     const says = BLOB.toString('hex', 0, 100000), e = await near(localPort, says, true), sock = [...live.sockets][0], body = () => Buffer.concat(ch.got.slice(1));   // the first is the hub's own greeting to the machine
@@ -359,13 +375,13 @@ async function row() {
   const hand = () => { const looks = new Set(); return { looks, lookEvery: (fn) => { looks.add(fn); return setInterval(() => { }, 1 << 30); } }; };   // the looks of a scene are its own
   const world = async (Med, o = {}) => { const w = { told: [], lines: [] }; w.med = Med.create({ log: { ...quiet, warn: (l) => w.lines.push(String(l)) }, readsNothingMs: 300, ...o }); w.med.onTold((e) => w.told.push(e)); w.grant = async (key, upstream = B.url, targetIds = ['T1']) => (await w.med.grantFor({ profileId: 'bp-one', browserKey: key, upstream, targetIds, mode: 'scope' })).url; closers.push(() => w.med.shutdown()); return w; };
   let seq = 0;
-  async function ends(Med, { wait = 6000, cutIn = 6000, by = null } = {}) { // ONE client of three rests: two connections of one conversation, and another conversation on the same browser
+  async function ends(Med, { wait = LONG, cutIn = LONG, by = null } = {}) { // ONE client of three rests: two connections of one conversation, and another conversation on the same browser
     const w = await world(Med, by ? { lookEvery: by.lookEvery } : {}), n = ++seq, a = await w.grant('k-a'), one = await client(a, `one-${n}`), two = await client(a, `two-${n}`), other = await client(await w.grant('k-b'), `other-${n}`);
     const conn = B.by.get(`one-${n}`); one.w.pause(); flood(conn, 28, 900000);
     if (by) { await until(() => by.looks.size > 0); for (let i = 0; i < 24; i++) { for (const look of by.looks) look(); await sleep(1); } }   // four times the bound, look by look
     await until(() => w.told.length > 0, wait); const cut = !!(await until(() => conn.goneAt, cutIn)); await sleep(20);
     const out = { told: w.told.slice(), lines: w.lines.slice(), cut, two: await two.answers(), other: await other.answers() };
-    one.w.resume(); await until(() => one.over, cut ? 6000 : 100); Object.assign(out, { over: one.over, order: one.seen.every((x, i) => x === i) });
+    one.w.resume(); await until(() => one.over, cut ? LONG : 100); Object.assign(out, { over: one.over, order: one.seen.every((x, i) => x === i) });
     out.again = await (async () => { try { const c = await client(await w.grant('k-a'), `again-${n}`); const r = await c.answers(); c.w.terminate(); return r; } catch { return false; } })();
     for (const c of [one, two, other]) c.w.terminate();
     return out;
@@ -383,16 +399,16 @@ async function row() {
     const acc = Acc.create({ hosts: labHosts(dm), install: false, log: quiet, readsNothingMs: 200 }), w = await world(MED, { readsNothingMs: 0 }); closers.push(() => acc.shutdown());
     const c = await client(await w.grant('k-p', (await acc.forwardCdp('lab', Number(new URL(B.url).port), { remoteUrl: B.url })).url), tag), conn = B.by.get(tag); c.w.pause(); const from = spared; let n = 0;
     // judged by the forward's own clock: sixteen looks at which it found nothing taken (its bound is four), the road kept full meanwhile (what the kernels on it take is the machine's own)
-    await until(() => { if (conn.goneAt || spared - from >= 16) return true; if (n < 240 && left(conn._socket) <= 4 * MB) { flood(conn, 10, 900000, n); n += 10; } return false; }, 15000, 40);
-    const stands = !conn.goneAt, full = stands && spared - from >= 16; c.w.resume(); await until(() => c.seen.length === n || c.over, 8000);
+    await until(() => { if (conn.goneAt || spared - from >= 16) return true; if (n < 240 && left(conn._socket) <= 4 * MB) { flood(conn, 10, 900000, n); n += 10; } return false; }, LONG, 40);
+    const stands = !conn.goneAt, full = stands && spared - from >= 16; c.w.resume(); await until(() => c.seen.length === n || c.over);
     const out = { n, stands, full, whole: inOrder(c.seen, n), over: c.over }; c.w.terminate(); return out;
   }
-  async function sips(Med, tag) { // one 30 MB message, taken a little at a time over twice the bound. THE LOOKS ARE THE LEG's OWN, one a sip: on a crowded machine the loop looks oftener than this client can read. Nine sips are more than any one step a kernel takes (src/slow-reader.js takenBy)
+  async function sips(Med, tag) { // one 60 MB message, taken a little at a time over twice the bound: longer than the kernels on its way hold at most (36 MiB, by this box's limits) and all the sips together, so that some of it always waits in the hub. They took a whole one of 30 MB, and then no look counts anything. `waited`: the looks at which some did. THE LOOKS ARE THE LEG's OWN, one a sip: on a crowded machine the loop looks oftener than this client can read. Nine sips are more than any one step a kernel takes (src/slow-reader.js takenBy)
     const { looks, lookEvery } = hand();
-    const w = await world(Med, { readsNothingMs: 500, lookEvery }), c = await client(await w.grant('k-s'), tag), conn = B.by.get(tag), SIP = 800000; let got = 0, slow = true, n = 0;
-    c.w.pause(); c.w._socket.on('data', (b) => { got += b.length; if (slow && got >= SIP) c.w.pause(); }); c.w.pause(); flood(conn, 1, 30 * MB); await until(() => looks.size > 0);
-    for (; n < 22 && !conn.goneAt; n++) { got = 0; c.w.resume(); await until(() => got >= SIP || conn.goneAt, 6000, 2); await sleep(10); for (const look of looks) look(); await sleep(1); }
-    const out = { ended: w.told.length, stands: !conn.goneAt, looks: n }; slow = false; c.w.resume(); await until(() => c.seen.length === 1 || c.over, 8000);
+    const w = await world(Med, { readsNothingMs: 500, lookEvery }), c = await client(await w.grant('k-s'), tag), conn = B.by.get(tag), SIP = 800000, its = await until(() => accepted.find((x) => x.remotePort === c.w._socket.localPort && x.localPort === c.w._socket.remotePort)); let got = 0, slow = true, n = 0, waited = 0;
+    c.w.pause(); c.w._socket.on('data', (b) => { got += b.length; if (slow && got >= SIP) c.w.pause(); }); c.w.pause(); flood(conn, 1, 60 * MB); await until(() => looks.size > 0);
+    for (; n < 22 && !conn.goneAt; n++) { got = 0; c.w.resume(); await until(() => got >= SIP || conn.goneAt, LONG, 2); await sleep(10); if (its?.writableLength > 0) waited++; for (const look of looks) look(); await sleep(1); }
+    const out = { ended: w.told.length, stands: !conn.goneAt, looks: n, waited }; slow = false; c.w.resume(); await until(() => c.seen.length === 1 || c.over);
     out.whole = c.seen.length === 1; c.w.terminate(); return out;
   }
   /** …and one that takes less than a step of the kernel: a client of the suite's own hand that reads ONE KB a look (Node's `onread`), after its road has filled up */
@@ -401,8 +417,8 @@ async function row() {
     const met = () => head.includes('\r\n\r\n'), s = net.connect({ host: u.hostname, port: Number(u.port), onread: { buffer: Buffer.alloc(KB), callback: (n, b) => { got += n; if (!met()) head += b.toString('latin1', 0, n); return !met(); } } }); s.on('error', () => { }); closers.push(() => s.destroy());
     s.write(`GET ${u.pathname}${u.search} HTTP/1.1\r\nHost: ${u.host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${crypto.randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\n\r\n`); await until(met);
     const m = Buffer.from(JSON.stringify({ id: 1, method: 'Page.enable', params: { tag } })); s.write(Buffer.concat([Buffer.from([0x81, 0x80 | m.length, 0, 0, 0, 0]), m])); const conn = await until(() => B.by.get(tag));
-    flood(conn, 28, 900000); await until(() => looks.size > 0); { let same = 0, was = -1; await until(() => { const l = left(conn._socket); same = l === was ? same + 1 : 0; was = l; return same >= 8; }, 6000, 25); }
-    const from = got; let n = 0; for (; n < 40 && !w.told.length; n++) { const g = got; s.resume(); await until(() => got > g || s.destroyed, 2000, 1); for (const look of looks) look(); await sleep(1); }
+    flood(conn, 28, 900000); await until(() => looks.size > 0); { let same = 0, was = -1; await until(() => { const l = left(conn._socket); same = l === was ? same + 1 : 0; was = l; return same >= 8; }, LONG, 25); }
+    const from = got; let n = 0; for (; n < 40 && !w.told.length; n++) { const g = got; s.resume(); await until(() => got > g || s.destroyed, LONG, 1); for (const look of looks) look(); await sleep(1); }
     return { told: w.told.length, looks: n, read: got - from, cut: !!(await until(() => conn.goneAt)) };
   }
   const VALUE = 'Vz' + crypto.randomBytes(9).toString('hex') + 'Q';   // made up at the run
@@ -413,8 +429,8 @@ async function row() {
     for (let i = 0; i < 40; i++) conn.send(Buffer.from(`{"method":"Tracing.dataCollected","params":{"value":[{"n":${i}}],"at":"${VALUE}","pad":"${'x'.repeat(900000)}"}}`), { binary: false });
     const last = c.call();   // its answer comes behind all of them
     if (endMs) { await until(() => conn.goneAt); await sleep(60); c.w.terminate(); return { told: w.told.length, cut: !!conn.goneAt }; }
-    if (rest) { let same = 0, was = -1; await until(() => { const l = left(conn._socket); same = l && l === was ? same + 1 : 0; was = l; return same >= 8; }, 6000, 25); c.w.resume(); }
-    const answered = await Promise.race([last.then((a) => !!a), sleep(9000).then(() => false)]);
+    if (rest) { let same = 0, was = -1; await until(() => { const l = left(conn._socket); same = l === was ? same + 1 : 0; was = l; return same >= 8; }, LONG, 25); c.w.resume(); }
+    const answered = await Promise.race([last.then((a) => !!a), sleep(LONG).then(() => false)]);
     const out = { answered, n: c.seen.length, order: c.seen.every((x, i) => !i || x > c.seen[i - 1]), shown: c.raw.filter((t) => t.includes(VALUE)).length }; c.w.terminate(); return out;
   }
   /** …until the browser side RESTS: its client reads nothing, and the pause's clock is laid */
@@ -450,23 +466,25 @@ async function row() {
     say('Page.screencastFrame', { is: 'behind both' }, 'S-T3');
     await until(() => c.said.some((m) => m.params.is === 'behind both')); const out = c.said.map((m) => m.params.is).filter(Boolean).join(); c.w.terminate(); return out;
   }
-  /** A LENT DOWNLOAD FOLDER WHOSE BOUND PASSES WHILE ITS OWNER'S CONNECTION RESTS, and a download that is read only afterwards. */
-  async function unseen(Med, tag) {
-    const H = hand(), w = await world(Med, { readsNothingMs: 0, lookEvery: H.lookEvery, windowBoundMs: 200 }), c = await client(await w.grant('k-d'), tag), conn = B.by.get(tag), sets = () => conn.got.filter((m) => m === 'Browser.setDownloadBehavior').length;
+  /** A LENT DOWNLOAD FOLDER WHOSE BOUND PASSES WHILE ITS OWNER'S CONNECTION RESTS, and a download that is read only afterwards. The put-back's answer lies unread as long as
+   *  that client rests: past the hub's own bound for it (four seconds) the hub puts the folder back by another road, and until that is answered it says of a download that it began «while this
+   *  profile's download folder was being put back», rightly. That bound is held off here, so the leg judges the one order it is about */
+  async function unseen(Med, tag, ms = LONG) {
+    const H = hand(), w = await world(Med, { readsNothingMs: 0, lookEvery: H.lookEvery, windowBoundMs: 200, windowAnswerMs: 2 * LONG }), c = await client(await w.grant('k-d'), tag), conn = B.by.get(tag), sets = () => conn.got.filter((m) => m === 'Browser.setDownloadBehavior').length;
     c.w.pause(); await untilRests(H, conn);
     c.call({ behavior: 'allowAndName', downloadPath: '/made-up', eventsEnabled: true }, 'Browser.setDownloadBehavior');
     await until(() => w.told.length > 0 && sets() > 1);   // lent, and put back on the same connection
     conn.send(JSON.stringify({ method: 'Browser.downloadWillBegin', params: { frameId: 'T1', guid: 'g-1', url: 'https://in.example/f', suggestedFilename: 'f' } }));
-    c.w.resume(); await until(() => w.told.length > 1);
+    c.w.resume(); await until(() => w.told.length > 1, ms);
     const out = w.told.map((x) => x.why); c.w.terminate(); return out;
   }
   /** THE OTHER WAY: a client sends more than its browser takes. `cut`: the browser goes while it rests. */
-  async function pushes(Med, tag, { cut = false, ms = 5000 } = {}) {
+  async function pushes(Med, tag, { cut = false, ms = LONG } = {}) {
     const w = await world(Med, { readsNothingMs: 0 }), c = await client(await w.grant('k-u'), tag), conn = B.by.get(tag), pad = 'x'.repeat(900000), calls = [], stands = await restOf(c.w._socket); conn.pause(); let rests = false;
     while (!(rests = stands(2 * MB)) && calls.length < 70) { if (left(c.w._socket) <= 2 * MB) for (let i = 0; i < 5; i++) calls.push(c.call({ pad })); await sleep(20); }
-    if (!rests) await until(() => left(c.w._socket) === 0, 4000);   // all of it went into the hub
+    if (!rests) await until(() => left(c.w._socket) === 0);   // all of it went into the hub
     const out = { sent: calls.length, kept: left(c.w._socket) }; let over = false; c.w.on('close', () => { over = true; });
-    if (cut) { conn.terminate(); out.over = !!(await until(() => over, ms)); } else { conn.resume(); out.answered = (await Promise.race([Promise.all(calls), sleep(9000).then(() => [])])).filter(Boolean).length; }
+    if (cut) { conn.terminate(); out.over = !!(await until(() => over, ms)); } else { conn.resume(); out.answered = (await Promise.race([Promise.all(calls), sleep(LONG).then(() => [])])).filter(Boolean).length; }
     c.w.terminate(); return out;
   }
   const OLD_CLOSE = copy(F_LINK, "if (m.op === 'tcp-close' && sessions.get(m.chan)?.onFarClose) { sessions.get(m.chan).onFarClose(); return; }", '', 'close-as-said'), AT_REST = copy(F_LINK, ' try { handle.onWritable?.(); } catch { } };   // this side', ' };   // this side', 'never-told-on');
@@ -480,15 +498,17 @@ async function row() {
   const EXIT = require('../' + F_EXIT);
   const SCENES = 'end none lease polite raw rest3 twice sip blind scrub uncounted scrubRest scrubEnd tail tailWas send sendWas late lateWas dl dlWas push pushCut pushWas pushHung lateNew crumb halfRed greeted greetedWas closed closedWas two twoWas'.split(' ');
   const [end, none, lease, polite, raw, rest3, twice, sip, blind, scrub, uncounted, scrubRest, scrubEnd, tail, tailWas, send, sendWas, late, lateWas, dl, dlWas, push, pushCut, pushWas, pushHung, lateNew, crumb, halfRed, greeted, greetedWas, closed, closedWas, two, twoWas] = await Promise.all([ends(MED), ends(NONE, { by: hand(), wait: 50, cutIn: 200 }), ends(LEASE), ends(POLITE, { cutIn: 1000 }), rawEnds(), pairedRest(ACC, 'paired-rest'), pairedRest(TWICE, 'paired-twice'), sips(MED, 'sip'), sips(BLIND, 'sip-blind'), scrubs(MED, 'scrub'), scrubs(UNCOUNTED, 'scrub-uncounted'), scrubs(MED, 'scrub-rest', { rest: true }), scrubs(MED, 'scrub-end', { rest: true, endMs: 300 }),
-    tails(undefined, 'tail'), tails(OLD_CLOSE, 'tail-was'), sends({}, 'send', 4000), sends({ Link: AT_REST, Pf: LAN_REST }, 'send-was', 1200), lateFill(MED, 'late'), lateFill(JUST_READ, 'late-was'), unseen(MED, 'unseen'), unseen(BLINDLY, 'unseen-was'), pushes(MED, 'push'), pushes(MED, 'push-cut', { cut: true }), pushes(ONE_WAY, 'push-was'), pushes(HUNG, 'push-hung', { cut: true, ms: 1500 }),
+    tails(undefined, 'tail'), tails(OLD_CLOSE, 'tail-was', 'one window and a last part'), sends({}, 'send'), sends({ Link: AT_REST, Pf: LAN_REST }, 'send-was', 1200), lateFill(MED, 'late'), lateFill(JUST_READ, 'late-was'), unseen(MED, 'unseen'), unseen(BLINDLY, 'unseen-was', 1500), pushes(MED, 'push'), pushes(MED, 'push-cut', { cut: true }), pushes(ONE_WAY, 'push-was'), pushes(HUNG, 'push-hung', { cut: true, ms: 1500 }),
     lateFill(KNOWN, 'late-new'), crumbs(MED, 'crumb'), halfWas(ONE_END, 'half-was'), unmet(EXIT, 'greeted'), unmet(SAYS_NONE, 'greeted-was', { ms: 800 }), unmet(EXIT, 'closed', { ends: true }), unmet(KEEPS_ON, 'closed-was', { ends: true, ms: 800 }), twoRests(MED, 'two'), twoRests(LAST_ONE, 'two-was')].map((p, i) => timed(SCENES[i], p)));
   const [cure, was] = await measured;
+  const slowly = await judged;
 
   console.log('② the hub\'s memory while a client reads nothing (45 MB sent)');
   for (const [road, name, bound] of [['here', 'this machine\'s browser', 12], ['paired', 'a paired machine\'s, through the proxy', 12], ['raw', 'the raw road to a paired machine\'s', 4]]) {
     const a = cure.roads[road], b = was.roads[road];
     ok(b.kept < MB && b.held > bound * MB && a.held < bound * MB && (road === 'raw' || a.held > MB) && [a, b].every((x) => x.settled && x.stood && x.gone), `${name}: as it was the hub held ${mb(b.held)} MB of ${mb(b.sent)}; now ${mb(a.held)} MB (under ${bound}); ${mb(a.kept)} MB stay with the browser, the rest in the kernels on the way`, { now: a, was: b });
   }
+  ok(slowly.settled && slowly.read === 4 && looks === 17, 'at rest is five looks at which the hub had read nothing more: with all else equal from the first look on, one that has not begun, or that still reads, is waited for (three equal looks of all else were taken for a rest while 28 MB were to come)', { slowly, looks });
   ok(cure.roads.paired.whole === true, 'that client reads on: every message arrives, in its order (the longest road)', cure.roads.paired);
   console.log('③ the forwards: the near side rests (down), the far side rests (up); 10 MB each, all at once (20 MB each at the hub as it was)');
   for (const [way, text] of [['down', 'the near side does not read'], ['up', 'the far side does not read']]) {
@@ -503,7 +523,7 @@ async function row() {
   ok(cutTail.early && cutTail.n < cutTail.want && !cutTail.same, `RED (the close taken as it is said): ${cutTail.want - cutTail.n} bytes of the answer never came, and the reader saw a clean end`, tailWas);
   const cuts = Object.keys(send);
   ok(cuts.length === 3 && cuts.every((k) => send[k].rests && send[k].kept > 0 && send[k].over), `while its client sends: the client is read on and its connection ends (${cuts.join(', ')})`, send);
-  ok(cuts.every((k) => sendWas[k].rests && sendWas[k].kept > 0 && !sendWas[k].over), 'RED (nobody told to go on): the client\'s connection rests for good, on both roads', sendWas);
+  ok(cuts.every((k) => sendWas[k].rests && sendWas[k].kept > 0 && !sendWas[k].over && sendWas[k].then.read === sendWas[k].hub.read), 'RED (nobody told to go on): the client\'s connection rests for good, on both roads: not one byte more is read of it', sendWas);
   ok(halfRed.over && halfRed.n < BLOB.length, `RED of the half-closed callers of ③ (a forward that ends its own side at the caller's end): ${halfRed.n} of ${BLOB.length} bytes came`, halfRed);
   ok(greeted.held && greeted.same && !greeted.paused, `an exit whose far side greets late: the caller sent ${greeted.of} bytes meanwhile, rested past the first 64 KB of them, and goes on: all of them, in their order`, greeted);
   ok(greetedWas.held && greetedWas.n < greetedWas.of && greetedWas.paused, 'RED (the join gives nothing back): nothing sets that caller going again', greetedWas);
@@ -515,7 +535,7 @@ async function row() {
   ok(end.lines.length === 1 && /k-a on bp-one: a client's connection was ended: it had taken nothing from the hub for \d+ seconds while \d+\.\d MB waited for it/.test(end.lines[0]) && !/xxxx|Tracing/.test(end.lines[0]), '…one line in the journal: numbers, no content', end.lines);
   ok(raw.e1.length === 1 && raw.e2.length === 1 && raw.e1[0].quietMs >= 300 && raw.e1[0].held > 0 && raw.e1[0].hostId === 'lab' && raw.e1[0].remotePort === raw.port && raw.cut && raw.two && raw.lines.length === 1 && /cdp forward lab:\d+: a client's connection was ended: it had taken nothing from the hub for \d+ seconds while \d+\.\d MB waited for it/.test(raw.lines[0]) && !/xxxx|Tracing/.test(raw.lines[0]), 'the raw road: the client that dialed the forward itself is ended the same way; every asker of the forward hears it, with the machine and its port; another client on it goes on', raw);
   ok(rest3.stands && rest3.full && rest3.whole && !rest3.over, 'a paired machine\'s browser THROUGH the proxy: the forward never ends the proxy\'s own connection while its client rests; that client reads on, every message in its order', rest3);
-  ok(sip.ended === 0 && sip.stands && sip.whole && sip.looks === 22, 'one 30 MB message taken a little at a time, for more than twice the bound: never ended, and whole', sip);
+  ok(sip.ended === 0 && sip.stands && sip.whole && sip.looks === 22 && sip.waited === 22, 'one 60 MB message taken a little at a time, for more than twice the bound, some of it waiting in the hub at every look: never ended, and whole', sip);
   ok(crumb.told === 1 && crumb.cut && crumb.looks >= 10 && crumb.read === crumb.looks * 1024, `THE LIMIT of that: one that takes less than a step of the kernel in the whole bound (here one KB a look, ${crumb.looks} of them) is ended as one that reads nothing: its kernel asks for no more, and the hub cannot see it`, crumb);
   ok(scrub.answered && scrub.n === 40 && scrub.order && scrub.shown === 0, 'a profile with a vault value: what waits for the scrub counts, so the browser is paused before the scrub\'s own bound: nothing withheld, the order stands, no value shown', scrub);
   ok(scrubRest.answered && scrubRest.n === 40 && scrubRest.order && scrubRest.shown === 0 && scrubEnd.told === 1 && scrubEnd.cut, '…the same with a client that rests and then reads on: all of it, in its order, no value shown; one that never reads on is ended by time with frames still at the scrub', { scrubRest, scrubEnd });
