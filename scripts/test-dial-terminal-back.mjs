@@ -343,7 +343,7 @@ say('⑦ the card of a program that still runs there leads back into it');
   const mine9 = await act(old, history({ excludeWebuiId: 'sess-9' }), { list: [row], cfg: {} });
   ok(older.frames.every((x) => !('endHeld' in x)) && !!b1.frame && !('endHeld' in b1.frame) && own.frames.every((x) => !('endHeld' in x)) && mine9.frames.length === 1 && mine9.frames[0].endHeld === true, 'no other press says so: a Resume, a way back, a restart nobody pressed; a person\'s Restart does', [older.frames, own.frames, mine9.frames]);
 
-  // A RESUME THAT CARRIED WORDS («Send my message again») AND STARTS NOTHING hands them on to be kept, wherever it ends; what is done with them: test-held-login
+  // A RESUME THAT CARRIED WORDS («Send my message again») AND STARTS NOTHING hands them on to be kept, wherever it ends; what is done with them: test-held-login-runs
   class Lives { } install(Lives);
   const carried = async (rows, { app = {}, live = false, first = null, starts = 0, inst = install } = {}) => {
     const kept = [], started = [], P = W.page(inst, W.wsDoor(new Map()), rows, { cfg: {}, app: { _wordsUnsent: (sid, words) => { kept.push([sid, words]); }, _focusExistingSession() { }, _attachInRow() { }, ...app } }), makes = P.app.createSession;

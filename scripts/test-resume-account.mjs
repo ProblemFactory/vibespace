@@ -16,7 +16,7 @@
 //     there ⇒ the bar asks once, every way on named by the login it starts on (主开发 r16701), and the pick is kept with the conversation
 //     WHAT ITS 768 CASES ARE: 4 ways to a machine × 8 states of its own login and of the account's folder there × 12 accounts × picked / the default, each a RESUME. The start's own lines that run: the account ladder's
 //     answer (AccountManager resolveForSpawn), then src/ws-create.js from «if (data.hostId && spawnAccount && (spawnAccount.pooled» to «THE LOGIN NAMED IS THE LOGIN USED», and that compare. HELD FIXED: one Linux machine that answers, whose
-//     ChatGPT login is not known; the store as it stands; no run of the conversation still there (test-held-login ⑫). NOT RUN: what comes after — the ship itself, the road's own guard (9: driven apart), the program; where a start
+//     ChatGPT login is not known; the store as it stands; no run of the conversation still there (test-held-login-runs ⑫). NOT RUN: what comes after — the ship itself, the road's own guard (9: driven apart), the program; where a start
 //     is «sent», «held there» or «refused» past those lines is read from the spawn row by `startOf`, by hand
 //     (1b) THE LOGIN NEW SESSION NAMED IS THE ONE USED (r16770): the compare, over a machine whose login changed, or that does not answer; (10) the ended terminal's own Resume and its wiring, the page's real ask of a machine;
 //     (10d) a run of the conversation that still stands there: the two ways, each as the create it sends, and who asks for an end; (11) the bars and the ended overlay drawn over a small DOM
