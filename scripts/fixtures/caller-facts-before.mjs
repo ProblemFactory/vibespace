@@ -2,7 +2,7 @@
 // closed over, which is handed in here. scripts/test-caller-facts.mjs holds the doors of today against them: nothing may change for a conversation that has a name of its own.
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url), GM = require('../../src/grant-model.js'), R = require('../../src/window-reach.js');
-const { windowNames } = require('../../src/window-standing.js'), { addressableId, liveForkPending, waitingForkOf } = require('../../src/claude-lock-capture.js'), str = (v) => (v === undefined || v === null ? '' : String(v));
+const { goneOn, windowNames } = require('../../src/window-standing.js'), { addressableId, liveForkPending, waitingForkOf } = require('../../src/claude-lock-capture.js'), str = (v) => (v === undefined || v === null ? '' : String(v));
 
 /** src/server/connection-door.js factsOf */
 export function connection(s, id, { groupsOf = null, lineageOf = null } = {}) {
@@ -41,6 +41,17 @@ export function browser(s, id, { groupsOf = null, lineageOf = null, log = () => 
   if ((!groupsUnreadable || taskIds.length) && typeof lineageOf === 'function') { try { inheritedTaskIds = (lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }
   return { browserKey: s._browserKey || null, taskIds, inheritedTaskIds, groupsUnreadable, conversationKeys, forkOf: waitingForkOf(s) };
 }
+/** src/server/window-targets-engine.js ctxOf */
+export function window(s, id, { groupsOf = null, lineageOf = null, log = () => { } } = {}) {
+  let groupIds = [], unreadable = false;
+  if (typeof groupsOf === 'function') { try { const gs = groupsOf(s, id) || []; groupIds = gs.map((g) => String(g && typeof g === 'object' ? g.id : g)); if (gs.unread) unreadable = true; } catch (e) { unreadable = true; if (!(e && e.code === 'TASK_GROUPS_UNREAD') || e.firstOfHold) log(`[window] group membership unreadable for ${id}: ${e.message}`); } }
+  let inheritedGroupIds = [];
+  if ((!unreadable || groupIds.length) && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groupIds) || []).map(String); } catch (e) { unreadable = true; log(`[window] group lineage unreadable — ${e && e.message}`); } }
+  const sessionKeys = addressableId(s) ? R.callerKeys(s, id) : windowNames(s, id, { browser: false });
+  return { sessionKeys, conversationKeys: sessionKeys.map(R.sessionKeyNow).filter(Boolean), groupIds, inheritedGroupIds, ...(unreadable ? { unreadable: true } : {}), ...(s._nobody ? { nobody: true } : {}) };
+}
+/** src/server/mounts-plugins-wiring.js conversationKeysIn, of a live session */
+export const byBrowserKey = (s, id) => { const cid = addressableId(s); return { keys: [...(cid ? [String(cid)] : []), ...windowNames(s, id, { browser: false })], live: true, ...(goneOn(s) ? { gone: true } : {}) }; };
 /** src/server/may-use.js factsOf: the names (its groups come in a shape of its own and are asked there still). `live` = { s, id }, else the kept row */
 export function mayUse(live, row, key, browserKeyOf = () => '') {
   if (live && live.s._nobody) return {};   // (refused by its name before any fact is read)

@@ -190,7 +190,10 @@ Exit codes: `0` ok · `1` a typed refusal, or the page command itself failed ·
   other agent can navigate, read or close your tab, and `close --all` closes
   only your browser. It follows the conversation, not the window: a Terminate →
   Resume gets the same browser back (open tabs survive until the idle
-  timeout); a FORK gets a fresh one and never takes over yours.
+  timeout); a FORK gets a fresh one and never takes over yours. What
+  only the original was given is not the fork's; and until the fork's own
+  conversation is known it is left out where the original is, and no linked
+  VibeSpace is asked for it (`fork_pending`).
 * **It starts with your first command and stops by itself** after 15 idle
   minutes. Nothing runs until you use it, and nothing costs anything when you
   never do. VibeSpace starts it for you (or picks up one already running),

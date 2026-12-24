@@ -139,7 +139,7 @@ console.log('① «All agents» admits no linked holder; ② its own link admits
   k.shutdown();
 }
 {
-  const REL = anchored(KSRC, 'conversationKeys: linked ? null : keysOfKey(browserKey), peer: linked ? peer : null });', 'conversationKeys: keysOfKey(browserKey) });', 'the release attach: the key read as a conversation');   // stale-pins: kept — the release's attach, planted back as the RED
+  const REL = anchored(KSRC, 'conversationKeys: linked ? null : keysOfKey(browserKey), peer: linked ? peer : null, forkOf: linked ? null : forkOfKey(browserKey) });', 'conversationKeys: keysOfKey(browserKey) });', 'the release attach: the key read as a conversation');   // stale-pins: kept — the release's attach, planted back as the RED
   const Kr = M.load('src/server/browser-keeper.js', REL, 'release-attach');
   const { k, all } = keeperOf(Kr, 'red-attach');
   const r = await tryAttach(k, { profileId: all.id, browserKey: HOLDER, peer: FACTS });

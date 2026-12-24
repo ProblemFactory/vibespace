@@ -402,7 +402,7 @@ async function doorLegs(routesPath, { getJobs = 'engine', label = '' } = {}) {
   const w = world();
   await w.grant({ use: ONLY_A, run: ONLY_A });
   const acts = [{ at: EPOCH, hostId: HOST, by: 'job:j1', op: 'run-cmd', layer: 'act', ok: true }, { at: EPOCH, hostId: HOST, by: 'agent:claude:A', op: 'run-cmd', layer: 'act', ok: true }];
-  const hostsR = { ...w.hosts, keyInfo: () => ({}), sweepJsonlCache: () => {}, deviceAudit: { tail: () => acts, lost: () => null } };
+  const hostsR = { ...w.hosts, keyInfo: () => ({}), sweepJsonlCache: () => {}, deviceAudit: { tail: ({ bys = null } = {}) => (bys ? acts.filter((a) => bys.includes(a.by)) : acts), lost: () => null } };
   require(routesPath).create({ app, rootDir: REPO, AGENT_BIN_DIR: path.join(REPO, 'data/bin'), activeSessions: w.sessions, auth: {}, wss: { clients: new Set() }, WS_OPEN: 1, bcastAll: () => {}, integrationEnabled: () => true, unpairDialDevice: () => {},
     hosts: hostsR, getExitProxy: () => w.mgr, getMounts: () => null, getPortForwards: () => null, getTasks: () => ({ list: () => [{ id: 'G', title: 'SECRET-GROUP' }] }),
     ...(getJobs === 'engine' ? { getJobs: () => w.J.jm } : {}) });
@@ -496,6 +496,14 @@ console.log('⑪ red controls (mutant copies)');
   const rb = await Db.call('GET', '/api/agent/exit', null, Db.w.J.tokens.j4);
   ok(!(rb.status === 409 && rb.j.code === 'owner_not_running'), 'CONTROL (b): without the pending-fork rule D\'s job is lent the fork — the ⑨ fork leg goes red', rb);
   await Db.close();
+  // row B-f7b2: a copy that waits shows the id of the conversation it was made from: the remote audit read hands it its own acts alone
+  const audited = async (routes) => {
+    const d = await doorLegs(routes), read = (q, tok) => d.call('GET', `/api/agent/remote/audit${q}`, null, tok);
+    d.w.sessions.set('wc', { name: 'copy of the kit lane', backend: 'claude', claudeSessionId: 'A', _forkRequested: true, _forkSourceId: 'A', cwd: PROJ_A, agentToken: 'vsst_C' });
+    try { const mine = await read('', 'vsst_A'), all = await read('', 'vsst_C'), of = await read('?by=agent:claude:A', 'vsst_C'); return [mine.status, (mine.j.acts || []).length, all.status, (all.j.acts || []).length, of.status, of.j.code || 'read', of.j.you || ''].join(); } finally { await d.close(); }
+  };
+  const own = await audited(ROUTES), shown = await audited(M.write('src/server/exit-routes.js', anchored(routesSrc, "require('../caller-facts.js').namesOf(e[1], e[0]).sessionKeys.map(", "require('../window-reach.js').callerKeys(e[1], e[0]).map(", 'audit-by-the-shown-id'), 'audit-by-the-shown-id'));
+  ok(own === '200,1,200,0,403,human_only,agent:webui:wc' && shown === '200,1,200,1,200,read,agent:claude:A', 'the remote audit read: a conversation reads its own acts; a copy of it that waits reads none of them, and is refused by name when it asks for them. CONTROL: by the id the copy shows, it reads the other conversation\'s acts', { own, shown });
   // row B-34bd: the job's conversation went on under another id, and the old one is opened again beside it: the door lends the one that went on, and the manager runs for it;
   // while the Task Groups cannot be read nobody knows which one it is, and the door says so
   { const GH = require(path.join(REPO, 'src/server/groups-hold.js')), A2 = { mode: 'only', who: [{ kind: 'session', id: 'claude:A2' }] };
@@ -538,7 +546,7 @@ console.log('⑪ red controls (mutant copies)');
   const noAgainU = anchored(proxySrc, '    if (!againU.ok || goneU) {', '    if (false) {', 'no-again-use');
   const Oj = await followLegs(M.load('src/exit-proxy.js', noAgainU, 'noagainuse').ExitProxyManager).catch(threw);
   ok(!Oj.threw && !!Oj.inAwait && !!Oj.inAwait.job && Oj.inAwait.job.url === true && Oj.inAwait.job.pairs === 1, 'CONTROL (j): without use\'s second verdict a revoke inside its await still mints a pair — the ⑬ (3) leg goes red', Oj.threw || Oj.inAwait);
-  for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 10, label: 'mutant-copy (exitjob): ' })) ok(r.pass, r.name, r.detail);
+  for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 11, label: 'mutant-copy (exitjob): ' })) ok(r.pass, r.name, r.detail);
 }
 
 report();

@@ -39,9 +39,9 @@
  * missing dependency of its OWN (a programming error).
  */
 
-function install({ app, auth, vnc, keeper, DESKTOP_SINGLETON_ID, dataDir, env, activeSessions, roadOf = null, serverSetting, broadcast, browserHandback = null, netemEnabled = false, access = null, deliver = null, groupsOf = null, lineageOf = null, groupNameOf = null, browserStream = null, vault = null, vaultTotp = null, userTodos = null, sessionStatusKey = null, log = console, now = Date.now } = {}) {
+function install({ app, auth, vnc, keeper, DESKTOP_SINGLETON_ID, dataDir, env, activeSessions, roadOf = null, serverSetting, broadcast, browserHandback = null, netemEnabled = false, access = null, deliver = null, groupsOf = null, lineageOf = null, groupNameOf = null, browserStream = null, vault = null, vaultTotp = null, userTodos = null, log = console, now = Date.now } = {}) {
   if (!app || !auth || !keeper || !vnc) throw new Error('window-live wiring: app, auth, vnc and keeper are required');
-  const DV = require('../desktop-viewers.js');
+  const DV = require('../desktop-viewers.js'), CF = require('../caller-facts.js');
   let streamRef = null;
   // a lease change re-applies every viewer's state (x5): the engine publishes through this broadcast
   const leaseBroadcast = (m) => { broadcast?.(m); if (m && m.type === 'window-leases-updated') { try { streamRef?.refreshAll(); } catch (e) { log.warn?.(`[window] viewer refresh failed — ${e && e.message}`); } } };
@@ -61,13 +61,14 @@ function install({ app, auth, vnc, keeper, DESKTOP_SINGLETON_ID, dataDir, env, a
     },
     vault, logins: { recordOf: require('../browser-login.js').recordOf }, totp: vaultTotp,
     todos: userTodos || null,
-    // the asking conversation's own For-you key (its card is filed there, scope «conversation»)
-    keyOf: (sessionId) => { const s = (typeof activeSessions === 'function' ? activeSessions() : activeSessions)?.get?.(String(sessionId || '')); return s && typeof sessionStatusKey === 'function' ? sessionStatusKey(s, String(sessionId)) : null; },
+    // the asking conversation's own For-you key (its card is filed there, scope «conversation»), by the one builder (row B-f7b2): a copy that waits files under its own page, never under the
+    // conversation it was made from; as an item of any conversation with no id yet, the card moves to its id once that is known
+    keyOf: (sessionId) => { const s = (typeof activeSessions === 'function' ? activeSessions() : activeSessions)?.get?.(String(sessionId || '')); return s ? CF.namesOf(s, String(sessionId)).sessionKeys[0] : null; },
     // r6256 (4): the ask ends with its asker — the live sessions map read (no map here: unknown, nothing ends on it)
     sessionLive: (sessionId) => { const m = typeof activeSessions === 'function' ? activeSessions() : activeSessions; return m && typeof m.has === 'function' ? m.has(String(sessionId || '')) : undefined; },
     announce: (sessionId, text) => {
       const s = (typeof activeSessions === 'function' ? activeSessions() : activeSessions)?.get?.(String(sessionId || ''));
-      const cid = s && (s.backendSessionId || s.claudeSessionId);
+      const cid = s && CF.namesOf(s, null).conversationKeys[0];   // its OWN id: the source of a copy that still waits is told nothing of its copy's fill
       if (!cid || !deliver || typeof deliver.stashFor !== 'function') { log.warn?.(`[window-fill] the sentence found no conversation to ride (session ${sessionId})`); return false; }
       const st = deliver.stashFor(cid, { source: 'window-request', kind: 'peer', fromName: FROM_NAME, text });
       if (st && st.stored === false) log.warn?.(`[window-fill] the sentence for session ${sessionId} is queued in memory only — ${st.why || 'not on disk'} (a restart before its turn loses it)`);   // taken, not on disk: said

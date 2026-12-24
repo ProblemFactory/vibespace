@@ -335,6 +335,8 @@ function openerGrant(record, { key, name = '', at = 0 } = {}) { return grant(rec
  * unreadable store could have matched — the answer stays `hidden` (fail closed: never exposed by a guess) and says
  * `unreadable: true`, so the engine refuses `reach_unreadable` and keeps the lease instead of reading the fault as the
  * user's revoke. A record with no group row is decided without the store: plainly hidden.
+ * `ctx.forkOf` (row B-f7b2): the caller is a copy that waits, made from that conversation: left out where that one is, never let in
+ * for it; the refusal carries what the model says to a copy (`copy`, the engine's sentence adds it).
  */
 function reachFor(record, ctx = {}) {
   const rec = normRecord(record);
@@ -342,22 +344,24 @@ function reachFor(record, ctx = {}) {
   // the caller's keys in the ONE spelling (a pre-unify `<backend>:<cid>` key mapped; a bare `sessionId` is one more key)
   const keys = [...(Array.isArray(ctx.conversationKeys) ? ctx.conversationKeys : (Array.isArray(ctx.sessionKeys) ? ctx.sessionKeys : []).map(sessionKeyNow)), ...(ctx.sessionId ? [sessionKeyNow(ctx.sessionId) || String(ctx.sessionId)] : [])].filter(Boolean);
   // THE ONE ADMISSION (src/grant-model.js admits) — the most SPECIFIC admitting entry decides which row is named
-  const v = GM.admits([rowOfRecord(rec)], { conversationKeys: keys, groupIds: Array.isArray(ctx.groupIds) ? ctx.groupIds : [], inheritedGroupIds: Array.isArray(ctx.inheritedGroupIds) ? ctx.inheritedGroupIds : [], groupsUnreadable: !!ctx.unreadable, nobody: !!ctx.nobody });   // lane lg-group-parents U3a: + the lineage · row B-0848: + a window that is nobody
+  const v = GM.admits([rowOfRecord(rec)], { conversationKeys: keys, groupIds: Array.isArray(ctx.groupIds) ? ctx.groupIds : [], inheritedGroupIds: Array.isArray(ctx.inheritedGroupIds) ? ctx.inheritedGroupIds : [], groupsUnreadable: !!ctx.unreadable, nobody: !!ctx.nobody, forkOf: ctx.forkOf || null });   // lane lg-group-parents U3a: + the lineage · row B-0848: + a window that is nobody
   if (!v.ok) {
+    const words = GM.copyWords(v, ctx.forkOf), copy = words ? { copy: words } : {};
     if (v.code === 'groups_unreadable') return { level: 'hidden', via: null, row: null, unreadable: true, ...(v.entry ? { why: GM.unreadWhy(v) } : {}) };   // row B-96a4: one group still being read says so
-    if (v.code === 'excepted') return { level: 'hidden', via: null, row: null, excepted: true, except: v.entry ? fromGrantPrincipal(v.entry) : null, ...(v.inherited ? { inherited: true } : {}), ...(v.archived ? { archived: true } : {}) };   // row B-96a4: + an archived group's exception
-    return { level: 'hidden', via: null, row: null, ...(v.only ? { only: { kind: 'group', id: v.only.id } } : {}) };   // the chain's cure (B): + the «仅本组» entry that held a child out
+    if (v.code === 'excepted') return { level: 'hidden', via: null, row: null, excepted: true, except: v.entry ? fromGrantPrincipal(v.entry) : null, ...(v.inherited ? { inherited: true } : {}), ...(v.archived ? { archived: true } : {}), ...copy };   // row B-96a4: + an archived group's exception
+    return { level: 'hidden', via: null, row: null, ...(v.only ? { only: { kind: 'group', id: v.only.id } } : {}), ...copy };   // the chain's cure (B): + the «仅本组» entry that held a child out
   }
   const best = rec.rows.find((r) => principalKey(r.principal) === principalKey(fromGrantPrincipal(v.entry))) || null;
   return { level: 'exposed', via: v.via === 'group' ? 'group' : v.via === 'everyone' ? 'everyone' : best && best.by === 'self-open' ? 'self-open' : 'session', row: best, ...(v.inherited ? { inherited: true, throughId: v.entry.id } : {}) };   // the chain's cure (B): + through a parent
 }
 /** the chain's cure (B): a reachFor answer → the grant model's lineage words ('' when the lineage decided nothing) — «through its
- *  parent Task Group X», «left out through …», a «仅本组» refusal; `nameOf` = the Task Group store's belted name door. */
+ *  parent Task Group X», «left out through …», a «仅本组» refusal, and what a copy that waits is told (row B-f7b2); `nameOf` = the Task Group store's belted name door. */
 function lineageOfReach(r, nameOf = null) {
   if (!r) return '';
   if (r.level === 'exposed') return r.inherited ? GM.lineageWords({ ok: true, inherited: true, entry: { kind: 'group', id: r.throughId } }, nameOf) : '';
-  if (r.excepted) return (r.inherited || r.archived) && r.except ? GM.lineageWords({ ok: false, code: 'excepted', inherited: !!r.inherited, archived: !!r.archived, entry: { kind: 'group', id: r.except.id } }, nameOf) : '';
-  return r.only ? GM.lineageWords({ ok: false, code: 'not_granted', only: r.only }, nameOf) : '';
+  const own = r.excepted ? ((r.inherited || r.archived) && r.except ? GM.lineageWords({ ok: false, code: 'excepted', inherited: !!r.inherited, archived: !!r.archived, entry: { kind: 'group', id: r.except.id } }, nameOf) : '')
+    : r.only ? GM.lineageWords({ ok: false, code: 'not_granted', only: r.only }, nameOf) : '';
+  return [own, r.copy].filter(Boolean).join('; ');
 }
 const isExposed = (record, ctx) => RANK[reachFor(record, ctx).level] >= RANK.exposed;
 

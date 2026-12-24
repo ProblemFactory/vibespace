@@ -631,7 +631,7 @@ try {
     const r5r = await v5(MC.load('src/server/browser-keeper.js', anchored(KSRC, '} catch { return { keys: own, unread: true }; } };', '} catch { return { keys: own, unread: false }; } };', 'the own key as the answer'), 'r8-keys'), 'keys-throw-red');
     ok(!r5r.stands, 'RED (a keys read that throws answers the own key alone): the tick ENDS a lease its conversation key admits — (5) reads it', r5r);
     // row B-34bd (主开发 r16197 (e)): …and a reader that SAYS the name is not known (a stopped conversation's, while the Task Groups are held) is no «no» either
-    const r6 = await v5(K, 'keys-say', true), r6r = await v5(MC.load('src/server/browser-keeper.js', anchored(KSRC, 'unread: r.unread === true }; } catch', 'unread: false }; } catch', 'the name taken as known'), 'r8-keys-said'), 'keys-say-red', true);
+    const r6 = await v5(K, 'keys-say', true), r6r = await v5(MC.load('src/server/browser-keeper.js', anchored(KSRC, 'unread: r.unread === true, ...(r.forkOf', 'unread: false, ...(r.forkOf', 'the name taken as known'), 'r8-keys-said'), 'keys-say-red', true);
     ok(r6.stands && r6.marked === 1 && !r6r.stands, '(5) a conversation\'s keys answered as NOT KNOWN on a tick: the lease stands, marked; RED (the word unread): the tick ends it by a name the row does not have', { r6, r6r });
   }
 

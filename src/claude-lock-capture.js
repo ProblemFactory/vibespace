@@ -342,9 +342,9 @@ function forkWaitingOn(sessions, cid, but = null) {
   return null;
 }
 
-/** …and the conversation this waiting fork was made from (the id it shows), null for any other: what a grant's «left out» is judged by (grant-model
- *  `forkOf`). A door never asks this by itself: src/caller-facts.js is the one builder of who a caller is (row B-f7b2) */
-const waitingForkOf = (session) => (liveForkPending(session) ? session.backendSessionId || session.claudeSessionId || null : null);
+/** …and the conversation this waiting fork was made from (the id it shows; the one its start named while it shows none), null for any other: what a grant's «left out» is judged by
+ *  (grant-model `forkOf`). A door never asks this by itself: src/caller-facts.js is the one builder of who a caller is (row B-f7b2) */
+const waitingForkOf = (session) => (liveForkPending(session) ? session.backendSessionId || session.claudeSessionId || session._forkSourceId || null : null);
 
 /** THE NAME A LIVE CONVERSATION HAS IN A TASK GROUP'S LIST (row B-34bd): `<program>:<its own id>` (`keyOf`: server.js sessionStatusKey), or
  *  `webui:<id>` while it has none — a fork that still carries its source's id has none: a press on it is a press on the fork. */

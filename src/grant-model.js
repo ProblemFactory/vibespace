@@ -826,6 +826,17 @@ function lineageWords(v, nameOf = null) {
   if (v.ok === false && v.code === 'not_granted' && v.only && v.only.kind === 'group') return LINEAGE_WORDS.only(nm(v.only));
   return '';
 }
+/** row B-f7b2 (主开发 r16908): what a refusal adds for A COPY THAT WAITS (`forkOf` = the conversation it was made from, src/caller-facts.js), '' for any other caller and any other
+ *  code. True for a chat and a terminal alike: it ends when the copy's own conversation is known, not at a message. */
+const COPY_WORDS = Object.freeze({
+  leftOut: 'it is a copy, and the conversation it was made from is the one left out: until this copy\'s own conversation is known, the two count as one there',
+  notIts: 'it is a copy, and what was approved for the conversation it was made from is not approved for it: it counts as one that nobody picked until the user picks this copy itself, and most lists do not show it until this copy\'s own conversation is known',
+});
+function copyWords(v, forkOf) {
+  if (!forkOf || !v || v.ok !== false) return '';
+  if (v.code === 'excepted') return v.entry && v.entry.kind === 'conversation' && v.entry.key === String(forkOf) ? COPY_WORDS.leftOut : '';
+  return v.code === 'not_granted' || v.code === 'fork_pending' ? COPY_WORDS.notIts : '';
+}
 /** row B-96a4: the same words for a door that says no lineage — '' unless an ARCHIVED Task Group is what leaves the caller out (`; …`, to be put behind the door's own sentence) */
 const archivedWords = (v, nameOf = null) => (v && v.ok === false && v.archived ? `; ${lineageWords(v, nameOf)}` : '');
 /** …and WHY a verdict is `groups_unreadable` (主开发 r16057): one group is still being read (the verdict has its `entry`), which is no «no» and says so; else
@@ -1370,6 +1381,7 @@ const LEGACY = Object.freeze({
 
 module.exports = {
   LINEAGE_WORDS, lineageWords, archivedWords, unreadWhy, readingWords, READING_WORDS,   // the chain's cure (B)
+  COPY_WORDS, copyWords,   // row B-f7b2
   markOut, markReading, holdsMark, splitGroups, livingOf, leaversOf, stillReading, settledOf, readEnds, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
   DOORS, PRINCIPAL_KINDS, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries

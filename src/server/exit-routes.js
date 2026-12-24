@@ -244,13 +244,12 @@ app.get('/api/hosts/:id/device-acts', (req, res) => {
   const lost = typeof hosts.deviceAudit.lost === 'function' ? hosts.deviceAudit.lost() : null;   // B-f7a6: lines dropped since the hub started — the list says so
   res.json({ machine: { id: h.id, name: h.name || h.id }, acts: shown, ...(Object.keys(jobs).length ? { jobs } : {}), ...(lost && lost.total > 0 ? { lost } : {}) });
 });
-// THE AGENT's read (vibespace-remote audit): ONLY the acts `by` this conversation (its keys through window-reach's caller
-// keys, like every exit verb); naming another subject is `human_only` — the owner reads every line on the card
+// THE AGENT's read (vibespace-remote audit): ONLY the acts `by` this conversation (its names by the one builder,
+// like every exit verb); naming another subject is `human_only` — the owner reads every line on the card
 app.get('/api/agent/remote/audit', (req, res) => {
   const e = agentOr401(req, res); if (!e) return;
   if (!hosts.deviceAudit) return res.status(503).json({ error: 'the device-act audit is not wired on this server', code: 'no_audit' });
-  const R = require('../window-reach.js');
-  const own = R.callerKeys(e[1], e[0]).map((k) => DA.byAgent(k)).filter(Boolean);
+  const own = require('../caller-facts.js').namesOf(e[1], e[0]).sessionKeys.map((k) => DA.byAgent(k)).filter(Boolean);   // row B-f7b2: a copy that waits reads its own acts, never those of the conversation it was made from
   const q = req.query || {};
   if (q.by && !own.includes(String(q.by))) return res.status(403).json({ error: `only the user reads the acts of another subject (${String(q.by).slice(0, 80)}) — the machine card's Activity… shows every line; you read your own`, code: 'human_only', you: own[0] || null });
   const since = sinceOf(q.since);

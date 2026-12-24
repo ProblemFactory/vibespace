@@ -439,7 +439,7 @@ console.log('§9 NEGATIVE CONTROLS — patched copies outside the tree');
   const file = path.join(REPO, 'src/window-reach.js');
   const src = fs.readFileSync(file, 'utf8');
   // (a) reachFor ignores group rows
-  const a = editAnchor(src, "groupIds: Array.isArray(ctx.groupIds) ? ctx.groupIds : [], inheritedGroupIds: Array.isArray(ctx.inheritedGroupIds) ? ctx.inheritedGroupIds : [], groupsUnreadable: !!ctx.unreadable, nobody: !!ctx.nobody });", "groupIds: [], inheritedGroupIds: [], groupsUnreadable: !!ctx.unreadable, nobody: !!ctx.nobody });", "src/window-reach.js");   // lane lg-group-parents U3a: + the lineage beside the groups   // lane grants-unify: the door no longer hands the model the caller's groups
+  const a = editAnchor(src, "groupIds: Array.isArray(ctx.groupIds) ? ctx.groupIds : [], inheritedGroupIds: Array.isArray(ctx.inheritedGroupIds) ? ctx.inheritedGroupIds : [], groupsUnreadable: !!ctx.unreadable, ", "groupIds: [], inheritedGroupIds: [], groupsUnreadable: !!ctx.unreadable, ", "src/window-reach.js");   // lane lg-group-parents U3a: + the lineage beside the groups   // lane grants-unify: the door no longer hands the model the caller's groups
   ok(a !== src, 'control (a): the patch applies (reachFor ignoring group rows)');
   const Ra = MUT.load('src/window-reach.js', a, 'nogroups');
   const ta = runTable(Ra);
@@ -469,7 +469,7 @@ console.log('§9 NEGATIVE CONTROLS — patched copies outside the tree');
   const te = rosterMiss(Re);
   ok(te.length > 0, `control (e) FAILS the §7b roster leg (${te.length} checks wrong — the remembered names stated as if present)`);
   // (f) lane E verify r2 (L4): reachFor forgetting `unreadable` (the store fault folded into "no groups")
-  const f = editAnchor(src, "groupsUnreadable: !!ctx.unreadable, nobody: !!ctx.nobody });", "groupsUnreadable: false, nobody: !!ctx.nobody });", "src/window-reach.js");   // lane grants-unify: the door forgets to tell the model the store was unreadable
+  const f = editAnchor(src, "groupsUnreadable: !!ctx.unreadable, ", "groupsUnreadable: false, ", "src/window-reach.js");   // lane grants-unify: the door forgets to tell the model the store was unreadable
   ok(f !== src, 'control (f): the patch applies (reachFor without `unreadable`)');
   const Rf = MUT.load('src/window-reach.js', f, 'nounreadable');
   const tf = unreadableMiss(Rf);
@@ -547,10 +547,10 @@ console.log('§10 A PENDING FORK\'S KEY IS ITS PLACEHOLDER, NEVER ITS PARENT\'S 
   ok(verdictOf(/const principal = kind === 'session' \? \{ kind, id: r\.id \|\| r\.key, name: r\.name \}/.test(share)), 'PIN: the Share dialog sends a session by its LIVE id (the engine decides its key), never the client-spelled conversation key');
   // NEGATIVE CONTROL: the engine keying through R.sessionKeyOf / R.callerKeys raw — the parent gets the fork's grant and the fork loses it at adoption
   const esrc = fs.readFileSync(path.join(REPO, 'src/server/window-targets-engine.js'), 'utf8');
-  const K1 = "const keyOf = (s, id) => (addressableId(s) ? R.sessionKeyOf(s, id) : `webui:${id}`);";
-  const K2 = "const keysOf = (s, id) => (addressableId(s) ? R.callerKeys(s, id) : windowNames(s, id, { browser: false }));";   // (a fork that waits: its placeholder; a terminal that is nobody: none, row B-0848)
-  ok(esrc.split(K1).length === 2 && esrc.split(K2).length === 2 && !/R\.sessionKeyOf\(s0?, /.test(esrc.replace(K1, '')) && !/R\.callerKeys\(s, /.test(esrc.replace(K2, '')), 'the engine spells every session key through the two fork-aware helpers (no raw R.sessionKeyOf / R.callerKeys call remains)');
-  const Ec = MUT.load('src/server/window-targets-engine.js', editAnchor(editAnchor(esrc, K1, "const keyOf = (s, id) => R.sessionKeyOf(s, id);", "src/server/window-targets-engine.js"), K2, "const keysOf = (s, id) => R.callerKeys(s, id);", "src/server/window-targets-engine.js"), 'rawkey');
+  const K1 = "const keyOf = (s, id) => CF.namesOf(s, id).sessionKeys[0] || `webui:${id}`;";
+  const K2 = "return { sessionKeys: c.sessionKeys, conversationKeys: c.conversationKeys, ";
+  ok(esrc.split(K1).length === 2 && esrc.split(K2).length === 2 && !/R\.(?:sessionKeyOf|callerKeys)\(/.test(esrc), 'the engine takes every session key from the one builder of a caller\'s facts (row B-f7b2; no raw R.sessionKeyOf / R.callerKeys call remains)');
+  const Ec = MUT.load('src/server/window-targets-engine.js', editAnchor(editAnchor(esrc, K1, "const keyOf = (s, id) => R.sessionKeyOf(s, id);", "src/server/window-targets-engine.js"), K2, "return { sessionKeys: R.callerKeys(s, facts.sessionId), conversationKeys: R.callerKeys(s, facts.sessionId).map(R.sessionKeyNow).filter(Boolean), ","src/server/window-targets-engine.js"), 'rawkey');
   const rc = await run(Ec, 'ctl');
   ok(rc.rowKey === P && rc.parentBefore === 'da-one' && rc.forkAfter === '' && gateOf(/da-one/.test(rc.parentAfter)) && gateOf(/da-opened/.test(rc.parentAfter)) && rc.openerKey === P && rc.parentAttach === null, `CONTROL: keyed raw, the row is the PARENT's key — the parent reaches the window (and attaches) AND the app the fork opened, the fork loses both at adoption (${JSON.stringify(rc)}) — the legs would go red`);
   for (const r0 of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 8 })) ok(verdictOf(r0.pass), '§10 tree: ' + r0.name, r0.pass ? undefined : r0.detail);

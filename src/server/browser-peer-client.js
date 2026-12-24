@@ -11,7 +11,8 @@
 //     code from the other side is needed — r6922 (a)). A locked vault refuses `vault_locked` by name; nothing is queued, nothing sent.
 //   · THE ASK (ask — an agent's command, judged first): refused HERE by name, nothing sent — no such link, the vault locked, an
 //     ask A did not state (`peer_ask_unstated`), a verb outside commit 1's PURE table or outside the verbs A stated
-//     (`peer_verb_refused`); then ONE fenced request with the link secret as its bearer, the `command` bound set for a command
+//     (`peer_verb_refused`), a copy whose own conversation is not known yet (`fork_pending`, row B-f7b2: the linked side can judge only
+//     what it is told, and an older one would let it in where its source is left out); then ONE fenced request with the link secret as its bearer, the `command` bound set for a command
 //     (75 s, 512 KiB — the longest a turn waits on one ask; the loop is never held). B never retries by itself.
 //   · THE ANSWER TURNS TOWARD AN AGENT HERE ONLY (peerRunText / peerProfileLine / peerRefusalText): every string A supplied is
 //     another party's text and passes THE belt (src/peer-text.js toAgentText); a code becomes THIS side's sentence (commit 1's
@@ -313,6 +314,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
   async function askOnce(id, what, { conversation, profile = null, argv = null } = {}) {
     const r = rows.get(String(id));
     if (!r) return refused('no_such_link', 'no linked VibeSpace by that handle');
+    if (conversation && conversation.waits) return refused('fork_pending', `${r.name} was not asked: this conversation is a copy, and until this copy's own conversation is known it asks no linked VibeSpace`);
     if (!PL.ASKS.includes(what) || !r.asks.includes(what)) return refused('peer_ask_unstated', `${r.name} did not state that it answers «${what}»: nothing was asked`);
     if (what === 'browser.run') {
       const pv = PV.peerVerdict(argv);

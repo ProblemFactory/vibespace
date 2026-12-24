@@ -144,12 +144,12 @@ const WA = require('./window-audit.js'); // B-574d U1 (主开发 r6673): the win
 // a pending fork carries its PARENT's conversation id, so R.sessionKeyOf spelled the PARENT's key for it: a window
 // shared with the fork was granted to the parent (it answered to `claude:<parent>`), and the fork lost the grant the
 // moment it adopted its own id. A borrowed id is never a key: the fork's key is its `webui:<id>` placeholder (the same
-// rule as the For-you item and the status record), which it answers to for life.
+// rule as the For-you item and the status record), which it answers to for life. Row B-f7b2: read by the one builder of a
+// caller's facts, which also says what a copy that waits is a copy of (left out where that one is).
+const CF = require('../caller-facts.js');
 const { addressableId } = require('../claude-lock-capture.js');
-const { windowNames } = require('../window-standing.js');   // row B-0848: what carries a window's name
 const { capsOf } = require('../backend-caps.js'); // PURE: caps.terminalOnly (a plain shell is never a reach target)
-const keyOf = (s, id) => (addressableId(s) ? R.sessionKeyOf(s, id) : `webui:${id}`);
-const keysOf = (s, id) => (addressableId(s) ? R.callerKeys(s, id) : windowNames(s, id, { browser: false }));   // (row B-0848: a terminal that is nobody answers to none)
+const keyOf = (s, id) => CF.namesOf(s, id).sessionKeys[0] || `webui:${id}`;   // (row B-0848: a terminal that is nobody answers to no name; its records are still told apart by its window)
 
 const AUDIT_FILE = 'window-audit.jsonl';
 const SHOT_DIR = 'window-shots';
@@ -504,13 +504,12 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
    *  read a store fault as the user's revoke: the verb answered not_exposed and the lease was dropped, audited by:user). */
   function ctxOf(facts) {
     const s = (facts && sessionsMap().get(facts.sessionId)) || (facts && facts.session) || {};
-    let groupIds = [], unreadable = false;
-    if (typeof groupsOf === 'function') { try { const gs = groupsOf(s, facts.sessionId) || []; groupIds = gs.map((g) => String(g && typeof g === 'object' ? g.id : g)); if (gs.unread) unreadable = true; /* B-55dc: still being read ⇒ the lease is KEPT, a verb refused by name */ } catch (e) { unreadable = true; if (!(e && e.code === 'TASK_GROUPS_UNREAD') || e.firstOfHold) log.warn?.(`[window] group membership unreadable for ${facts.sessionId}: ${e.message}`); } }   // a held store: one line a hold (lane bl-windows)
-    // lane lg-group-parents U3a: the ancestors of those groups — a lineage that cannot be read is `unreadable` too; row B-96a4: a list still being read is asked for them too, as the exit asks
-    let inheritedGroupIds = [];
-    if ((!unreadable || groupIds.length) && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groupIds) || []).map(String); } catch (e) { unreadable = true; log.warn?.(`[window] group lineage unreadable — ${e && e.message}`); } }
-    const sessionKeys = keysOf(s, facts.sessionId);
-    return { sessionKeys, conversationKeys: sessionKeys.map(R.sessionKeyNow).filter(Boolean), groupIds, inheritedGroupIds, ...(unreadable ? { unreadable: true } : {}), ...(s._nobody ? { nobody: true } : {}) };   // row B-0848: a window that is nobody is reached by no row · verify r6: a borrowed id is not a key · lane grants-unify: + the ONE spelling
+    // B-55dc: groups still being read ⇒ unreadable: the lease is KEPT, a verb refused by name · lane lg-group-parents U3a: the ancestors of those groups; a lineage that cannot be read is unreadable too; row B-96a4: a list still being read is asked for them too, as the exit asks
+    const c = CF.callerFacts(s, facts.sessionId, { groupsOf, lineageOf, onThrow: (what, e) => {
+      if (what === 'lineage') log.warn?.(`[window] group lineage unreadable — ${e && e.message}`);
+      else if (!(e && e.code === 'TASK_GROUPS_UNREAD') || e.firstOfHold) log.warn?.(`[window] group membership unreadable for ${facts.sessionId}: ${e && e.message}`);   // a held store: one line a hold (lane bl-windows)
+    } });
+    return { sessionKeys: c.sessionKeys, conversationKeys: c.conversationKeys, groupIds: c.groupIds, inheritedGroupIds: c.inheritedGroupIds, ...(c.groupsUnreadable ? { unreadable: true } : {}), ...(c.forkOf ? { forkOf: c.forkOf } : {}), ...(c.nobody ? { nobody: true } : {}) };   // row B-0848: a window that is nobody is reached by no row
   }
   const reachOfFacts = (rec, facts) => R.reachFor(reachRecord(rec.id), ctxOf(facts));
   /** B-a64a: the holder `l`'s clock on a verdict NOT READ — started at the first one (a verb's or the tick's), kept while its holder
@@ -2034,8 +2033,8 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
       if (!s || capsOf(s.backend).terminalOnly) continue;
       // the follow-owed read (should 4): a share that leaves a Task Group OUT reads each session's groups for every row kind — a
       // session / everyone row judged with no groups listed G's own members as reached (the dialog's list, the launch audit count)
-      const c = needGroups ? ctxOf({ sessionId: id, session: s }) : { sessionKeys: keysOf(s, id), conversationKeys: keysOf(s, id).map(R.sessionKeyNow).filter(Boolean), groupIds: [], nobody: !!s._nobody };
-      const v = GM.admits([one], { conversationKeys: c.conversationKeys, groupIds: c.groupIds, inheritedGroupIds: c.inheritedGroupIds || [], groupsUnreadable: !!c.unreadable, nobody: !!c.nobody });   // lane lg-group-parents U3a
+      const c = needGroups ? ctxOf({ sessionId: id, session: s }) : { ...CF.namesOf(s, id), groupIds: [] };
+      const v = GM.admits([one], { conversationKeys: c.conversationKeys, groupIds: c.groupIds, inheritedGroupIds: c.inheritedGroupIds || [], groupsUnreadable: !!c.unreadable, nobody: !!c.nobody, forkOf: c.forkOf || null });   // lane lg-group-parents U3a
       if (!v.ok && v.code === 'groups_unreadable') { unreadable++; continue; }
       const hit = v.ok;
       if (hit) out.push({ sessionId: id, name: s.name || s.webuiName || id });
@@ -2179,7 +2178,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
    *  — as may-use-model answer rows (the window's label). */
   function mayUseFor(facts = {}) {
     if (reachHeld()) return [{ door: 'window', resource: '*', name: '', ok: false, code: REACH_UNREAD }];   // B-f276 slice window-targets (the adversarial read's must)
-    const ctx = { conversationKeys: (facts.conversationKeys || []).map(String), groupIds: (facts.groupIds || []).map(String), inheritedGroupIds: (facts.inheritedGroupIds || []).map(String), unreadable: !!facts.groupsUnreadable };
+    const ctx = { conversationKeys: (facts.conversationKeys || []).map(String), groupIds: (facts.groupIds || []).map(String), inheritedGroupIds: (facts.inheritedGroupIds || []).map(String), unreadable: !!facts.groupsUnreadable, ...(facts.forkOf ? { forkOf: String(facts.forkOf) } : {}) };
     const out = [];
     for (const rec of (keeper.listApps() || [])) {
       if (!rec || rec.origin === 'desktop') continue;

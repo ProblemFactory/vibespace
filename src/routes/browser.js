@@ -441,7 +441,7 @@ function sessionFacts(id) {
   });
   // identity verify r2 (2026-09-28): a session on ANOTHER machine (an ssh host / a paired device — rung H) is named so
   const remote = !!(s.hostId || s.host || s._browserVariant === require('../browser-profiles.js').VARIANTS.H);
-  return { session: s, sessionId: id, browserKey: s._browserKey || null, taskIds: c.groupIds, inheritedTaskIds: c.inheritedGroupIds, groupsUnreadable: c.groupsUnreadable, remote, conversationKeys: c.conversationKeys, forkOf: c.forkOf, nameOf: ctx.groupNameOf || null };   // the chain's cure (B): + the name door
+  return { session: s, sessionId: id, browserKey: s._browserKey || null, taskIds: c.groupIds, inheritedTaskIds: c.inheritedGroupIds, groupsUnreadable: c.groupsUnreadable, remote, conversationKeys: c.conversationKeys, forkPending: c.forkPending, forkOf: c.forkOf, nameOf: ctx.groupNameOf || null };   // the chain's cure (B): + the name door
 }
 /**
  * THE ONE RESOLVER OF A PICKED LIVE SESSION (§6.3): the "Who can use it" dialog picks live sessions by their webui id;
@@ -1884,7 +1884,7 @@ function agentDigest(k, f) {
   return B.agentDigestView(k.list(), agentFactsOf(f), (id) => k.profile(id));
 }
 /** The asking conversation's admission facts (the ONE shape every agent view takes). */
-const agentFactsOf = (f) => ({ browserKey: f.browserKey, taskIds: f.taskIds, inheritedTaskIds: f.inheritedTaskIds || [], groupsUnreadable: f.groupsUnreadable, ...(Array.isArray(f.conversationKeys) ? { conversationKeys: f.conversationKeys } : {}), ...(typeof f.nameOf === 'function' ? { nameOf: f.nameOf } : {}) });   // lane grants-unify: + the keys the store names it by
+const agentFactsOf = (f) => ({ browserKey: f.browserKey, taskIds: f.taskIds, inheritedTaskIds: f.inheritedTaskIds || [], groupsUnreadable: f.groupsUnreadable, ...(Array.isArray(f.conversationKeys) ? { conversationKeys: f.conversationKeys } : {}), ...(f.forkOf ? { forkOf: f.forkOf } : {}), ...(typeof f.nameOf === 'function' ? { nameOf: f.nameOf } : {}) });   // lane grants-unify: + the keys the store names it by
 router.get('/api/agent/browser/profiles', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
@@ -2021,8 +2021,9 @@ const PEER_STATUS = Object.freeze({ no_such_link: 404, vault_locked: 409, peer_a
 // row B-98ea unit 3 (主开发 r11081 / r11207 M3, R1): + «from» — the ids THIS conversation was COPIED from at resumes its CLI turned into
 // a copy (src/copied-from.js: kept by each harness's id change, never a fork's parent nor a conversation further up a fork chain), newest
 // first, at most eight; sent only to a side that states the form (src/server/browser-peer-client.js); none while its own key is «webui:»
+// row B-f7b2 (主开发 r16911): a COPY THAT WAITS says so (`waits`) and the client asks nobody for it: the linked side judges the name it is told, and this one names no source
 const CF = require('../copied-from.js');
-const peerConversationOf = (f) => { const key = String((f.conversationKeys || [])[0] || ''); const from = CF.copiedFromOf(f.session, key); return { key, name: String((f.session && (f.session.title || f.session.name)) || ''), ...(from.length ? { from } : {}) }; };
+const peerConversationOf = (f) => { const key = String((f.conversationKeys || [])[0] || ''); const from = CF.copiedFromOf(f.session, key); return { key, name: String((f.session && (f.session.title || f.session.name)) || ''), ...(from.length ? { from } : {}), ...(f.forkPending ? { waits: true } : {}) }; };
 router.post('/api/agent/browser/peer-run', async (req, res) => {
   const token = agentTokenOf(req, { body: false });
   { const no = require('../server/browser-peer-client.js').askerRefusal(token); if (no) return res.status(403).json(no); }   // r7199 (3): the one verdict

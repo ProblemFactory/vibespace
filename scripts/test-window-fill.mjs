@@ -730,7 +730,30 @@ console.log('⑦ THE WIRING — the fill\'s two end roads through window-live-wi
     '  if (fill) keeper.onViewers?.((id) =>', '  if (false && fill) keeper.onViewers?.((id) =>', 'test-window-fill ⑦ the window-gone hook cut'), 'wiring-hooks');
   const red = await wired(WLm, 'red');
   ok(red.viewRoad.spanOn && red.viewRoad.left && red.viewRoad.after === true && red.goneRoad.spanOn && red.goneRoad.after === true, 'RED CONTROL: a wiring without its two fill hooks leaves the window paused after its last view closed and after it ended', { view: red.viewRoad.after, gone: red.goneRoad.after });
+
+  // row B-f7b2: THE ASKER IS A COPY that shows the id of the conversation it was made from: whose card is it, and who is told how the fill ended?
+  const byCopy = async (WLX, tag, ownId) => {
+    const s = { agentToken: 'vsst_copy', _browserKey: 'bk-44444444', name: 'copy', backend: 'claude', claudeSessionId: 'conv-source', backendSessionId: 'conv-source', _forkRequested: true, _forkSourceId: 'conv-source' };
+    const sessions = new Map([['s0', { agentToken: 'vsst_source', name: 'source', backend: 'claude', claudeSessionId: 'conv-source', backendSessionId: 'conv-source' }], ['s1', s]]);
+    const rec = { id: 'da-copy', label: 'Sign in — ExampleMail', exec: 'x', state: 'ready', display: ':79', pids: { app: null, x: null, server: null, wm: null }, starts: {}, backend: 'vnc-display', startedAt: 1 };
+    const keeper = { listApps: () => [rec], get: (id) => (id === rec.id ? rec : null), sessionPids: () => [], x11EnvFor: () => null, registry: () => [], streamTarget: () => null, noteInput() { }, list: () => [], onViewers() { }, setWatchProbe() { } };
+    const app = express(), st = stores(), cards = [], told = [], dataDir = path.join(DIR, 'copy-' + tag); fs.mkdirSync(dataDir, { recursive: true });
+    const w = WLX.install({ app, auth: { requestAuthed: () => true }, vnc: { port: 5900 }, keeper, DESKTOP_SINGLETON_ID: 'desktop', dataDir, env: () => ({ PATH: process.env.PATH || '/usr/bin:/bin' }), activeSessions: sessions, serverSetting: () => undefined, broadcast: () => { }, vault: st.vault, vaultTotp: st.totp, log: QUIET,
+      deliver: { stashFor: (cid) => { told.push(cid); return { stored: true }; } }, userTodos: { add: (key) => { cards.push(key); return { id: 'c1' }; }, get: () => ({ status: 'open' }), setStatus() { }, onStatus() { return () => { }; } } });
+    try {
+      w.windowEngine.grantReach('da-copy', { kind: 'session', id: 's1' });
+      const asked = w.windowFill.ask(w.windowEngine.factsForToken('vsst_copy'), { handle: 'da-copy', plains: [{ label: 'Server', value: PLAIN }] });
+      if (ownId) { s.claudeSessionId = ownId; s.backendSessionId = ownId; s._forkRequested = false; }
+      await w.windowFill.end('da-copy', 'done');
+      return `${asked.ok ? 'asked' : asked.code} · card ${cards.join()} · told ${told.join() || 'nobody'}`;
+    } finally { try { w.windowEngine.shutdown(); w.windowFill.shutdown(); w.desktopStream.wss.close(); } catch { /* timers only */ } DA.setup(null); WRT.setup(null); }
+  };
+  const WLT = SRC('src/server/window-live-wiring.js'), waits = await byCopy(WL, 'waits', null), known = await byCopy(WL, 'known', 'conv-own');
+  ok(waits === 'asked · card webui:s1 · told nobody' && known === 'asked · card webui:s1 · told conv-own', 'the card of a copy that waits stands under the copy\'s own page, never with the conversation it was made from, and that one is told nothing; with its own conversation known by the end the copy itself is told', { waits, known });
+  const cardRed = await byCopy(MUT.load('src/server/window-live-wiring.js', anchored(WLT, 'return s ? CF.namesOf(s, String(sessionId)).sessionKeys[0] : null; },', 'return s ? `${s.backend}:${s.backendSessionId}` : null; },', 'the card under the id it shows'), 'card-by-the-shown-id'), 'card-red', null);
+  const toldRed = await byCopy(MUT.load('src/server/window-live-wiring.js', anchored(WLT, 'const cid = s && CF.namesOf(s, null).conversationKeys[0];', 'const cid = s && s.backendSessionId;', 'the end told to the id it shows'), 'told-by-the-shown-id'), 'told-red', null);
+  ok(cardRed === 'asked · card claude:conv-source · told nobody' && toldRed === 'asked · card webui:s1 · told conv-source', 'RED: the id it shows taken for its own: the card stands with the source; the source is told', { cardRed, toldRed });
 }
 
-for (const r of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 3, label: 'B-47aa window fill ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
+for (const r of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 5, label: 'B-47aa window fill ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
 report();

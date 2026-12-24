@@ -101,9 +101,10 @@ const stoppedOwnerTasks = (tasks, cid, owner = null) => {
 /** A BROWSER KEY → THE KEYS ITS CONVERSATION ANSWERS TO (lane grants-unify; the browser keeper's reader): the live session carrying it, else the conversation its binding
  *  holds. Row B-34bd (主开发 r16197 (e)): THAT ONE BY WHAT IT IS CALLED NOW. A key keeps the id its conversation had when it was bound, and the rows of the list follow an id
  *  change: judged by the old id, the browser a stopped conversation left open was let go. The time of the binding tells it from the old id opened again (groups-hold ownerNow).
- *  While the Task Groups are held unread that name is not known: the kept id is asked, and `unread` says that a «no» by it is no answer. → { keys, live, unread? } */
+ *  While the Task Groups are held unread that name is not known: the kept id is asked, and `unread` says that a «no» by it is no answer.
+ *  Row B-f7b2: the live one's names are the one builder's (src/caller-facts.js), and a copy that waits says what it is a copy of. → { keys, live, unread?, forkOf? } */
 const conversationKeysIn = (activeSessions, bindings) => (bk) => {
-  for (const [id, x] of activeSessions) if (x && x._browserKey === bk) { const cid = require('../claude-lock-capture.js').addressableId(x); const WS = require('../window-standing.js'); return { keys: [...(cid ? [String(cid)] : []), ...WS.windowNames(x, id, { browser: false })], live: true, ...(WS.goneOn(x) ? { gone: true } : {}) }; }
+  for (const [id, x] of activeSessions) if (x && x._browserKey === bk) { const n = require('../caller-facts.js').namesOf(x, id); return { keys: n.conversationKeys, live: true, ...(require('../window-standing.js').goneOn(x) ? { gone: true } : {}), ...(n.forkOf ? { forkOf: n.forkOf } : {}) }; }
   let b = null; try { b = bindings ? bindings.bindingOf(bk) : null; } catch { b = null; }
   if (!b) return { keys: [], live: false };
   const now = require('./groups-hold.js').ownerNow({ owner: { conversation: { id: b.conversationId }, madeAt: b.at } });
@@ -2339,7 +2340,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       const fr = await mayUse.factsOf(caller.sessionKey, { webuiId: caller.scope || '' });
       if (!fr || !fr.ok || !fr.facts) return false;
       const f = fr.facts;
-      const doorFacts = { cid: f.cid, conversationKeys: f.conversationKeys, sessionKeys: f.sessionKeys, groupIds: f.groupIds, inheritedGroupIds: Array.isArray(f.inheritedGroupIds) ? f.inheritedGroupIds : [], groupsUnreadable: f.groupsUnreadable };
+      const doorFacts = { cid: f.cid, conversationKeys: f.conversationKeys, sessionKeys: f.sessionKeys, groupIds: f.groupIds, inheritedGroupIds: Array.isArray(f.inheritedGroupIds) ? f.inheritedGroupIds : [], groupsUnreadable: f.groupsUnreadable, ...(f.forkOf ? { forkOf: f.forkOf } : {}) };
       return browserLogins.mayUseFor(doorFacts).some((x) => x && x.ok === true && x.resource === String(name));
     };
   } catch (e) { console.warn('[may-use] the route could not be mounted — ' + (e && e.message)); }

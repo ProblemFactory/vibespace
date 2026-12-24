@@ -130,6 +130,10 @@ console.log('③ THE ASK — judged here first; one request; the record belted')
   const offVerb = await run(R, ['hover', '@e1']);
   const never = await run(R, ['eval', '1+1']);
   ok(none.code === 'no_such_link' && offVerb.code === 'peer_verb_refused' && never.code === 'peer_verb_refused' && R.order.length === 0, 'no link, a verb the other side did not state, a verb the table never sends: each refused by name, nothing sent', { none, offVerb, never });
+  // row B-f7b2: a copy whose own conversation is not known yet: the other side could judge only what it is told, and an older one would let the copy in where its source is left out
+  const COPY = { ...CONV, waits: true }, asksOf = async (r) => { r.sent.length = 0; const a = await r.client.ask(LINK, 'browser.run', { conversation: COPY, profile: PROFILE, argv: ['read'] }), l = (await r.client.linkedProfiles(COPY))[0] || {}; return { codes: [a.code || 'asked', l.code || 'asked'].join(), sent: r.sent.length, words: String(a.error || '') }; };
+  const copy = await asksOf(R), copyRed = await asksOf(await linked({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, 'if (conversation && conversation.waits) return', 'if (false) return', 'a-copy-asks'), 'a-copy-asks') }));
+  ok(copy.codes === 'fork_pending,fork_pending' && copy.sent === 0 && /until this copy's own conversation is known/.test(copy.words) && copyRed.sent === 2, 'a copy that waits for its own conversation asks no linked VibeSpace, neither a command nor the list: refused here by name, until when is said, nothing sent; RED, a client that asks for it: both go out', { copy, copyRed });
   const U = await linked({ answer: PAIRED({ asks: ['status'] }) });
   const unstated = await run(U, ['read']);
   ok(unstated.code === 'peer_ask_unstated' && U.sent.length === 0, 'an ask the other side did not state is refused by name, nothing sent', unstated);

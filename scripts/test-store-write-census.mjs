@@ -1695,7 +1695,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/usage-pool-engine.js", "{ accounts: () => accounts, todos: () => getUserTo", 1, "other"],
           ["src/server/window-standing.js", "{ is: 'older', why: n.resumed ? 'resumed' : 'befor", 1, "record"],   // row B-0848: a conversation a window brought back is older than the window: its start's groups are not its own (named as none, never read from the held store)
           ["src/server/window-targets-engine.js", "{ sessionKeys: [], groupIds: [] }", 1, "narrows"],
-          ["src/server/window-targets-engine.js", "{ sessionKeys: keysOf(s, id), conversationKeys: ke", 1, "narrows"],
+          ["src/server/window-targets-engine.js", "{ ...CF.namesOf(s, id), groupIds: [] }", 1, "narrows"],
           ["src/window-reach.js", "{ everyone: { checked: !!allRow, by: allRow ? allR", 1, "answer"],
           ["src/window-standing.js", "{ run: full ? 'known' : 'not-known', byKey: full ?", 1, "record"],   // row B-0848: what an open window was opened with, for its Restart: the groups its own start was given, never read from the held store
           ["src/server/session-stdout.js", "{ host: s.host, hostName: s.hostName, keeperSid: s", 1, "record"],   // r3199 (lane bl-chat-c): a torn record restated whole carries the LIVE conversation's own groups (its session's, never read from the held store)

@@ -36,9 +36,10 @@ mode, usually on your next turn (see "A request from the user" below).
 
 Any verb on a window that is not shared with you is refused **`not_exposed`**:
 "the user has not shared this window with you — ask them (they can share it
-from the window's ⋯ menu)". Do not look for another road to it. The user can
-also **revoke** a share at any time — if you hold that window, your lease ends
-at once and your next verb answers `not_exposed`. That includes a verb that is
+from the window's ⋯ menu)". Do not look for another road to it.
+What only the original was given is not its fork's; and until the fork's own
+conversation is known it is left out where the original is. The user can also
+**revoke** a share at any time — if you hold that window, your lease ends at once and your next verb answers `not_exposed`. That includes a verb that is
 already running: if the revoke (or the user taking over, or leaving the Task
 Group that shared it with you) lands while your verb is still waiting — a
 snapshot being read, the mode being probed at attach, a screenshot being

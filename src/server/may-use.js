@@ -123,7 +123,7 @@ function create({
     const get = (k) => { const d = doors[k]; return typeof d === 'function' ? d() : d || null; };
     if (!f.noAgent) {
       part('channels', 'channel-reach', () => { const c = get('channels'); if (!c || typeof c.mayUseFor !== 'function') return []; const r = c.mayUseFor(doorFacts); accounts = r.accounts || []; return r.answers || []; });
-      part('browser', 'browser-profile', () => { if (f.remote) return []; const k = get('browser'); return k && typeof k.admitsFor === 'function' ? k.admitsFor({ browserKey: f.browserKey, conversationKeys: f.conversationKeys, taskIds: f.groupIds, groupsUnreadable: f.groupsUnreadable }) : []; });
+      part('browser', 'browser-profile', () => { if (f.remote) return []; const k = get('browser'); return k && typeof k.admitsFor === 'function' ? k.admitsFor({ browserKey: f.browserKey, conversationKeys: f.conversationKeys, taskIds: f.groupIds, groupsUnreadable: f.groupsUnreadable, forkOf: f.forkOf || null }) : []; });
       part('logins', 'browser-login', () => { const l = get('logins'); return l && typeof l.mayUseFor === 'function' ? l.mayUseFor(doorFacts) : []; });
       part('vault', 'vault-use', () => { const v = get('vaultUse'); return v && typeof v.mayUseFor === 'function' ? v.mayUseFor(doorFacts) : []; });
       part('jobs', 'vault-job', () => vaultJobAnswers(f));

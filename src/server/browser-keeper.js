@@ -782,7 +782,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const keysOfKey = (browserKey) => keysReadOf(browserKey).keys;
   /** row B-a64a (r9250 (5)): the keys read WITH its own fact — a read that THREW is `unread` (the own key alone is no answer: a tick's
    *  re-judge on it would end a lease a conversation key admits); so is one whose reader says so (row B-34bd: the name it has now not known) */
-  const keysReadOf = (browserKey) => { const K = B.parentKeyOf(String(browserKey || '')); const own = B.isBrowserKey(K) ? [K] : []; if (typeof conversationKeysForKey !== 'function') return { keys: own, unread: false }; try { const r = conversationKeysForKey(K) || {}; return { keys: [...new Set([...(Array.isArray(r.keys) ? r.keys.map(String) : []), ...(r.gone === true ? [] : own)])], unread: r.unread === true }; } catch { return { keys: own, unread: true }; } };
+  const keysReadOf = (browserKey) => { const K = B.parentKeyOf(String(browserKey || '')); const own = B.isBrowserKey(K) ? [K] : []; if (typeof conversationKeysForKey !== 'function') return { keys: own, unread: false }; try { const r = conversationKeysForKey(K) || {}; return { keys: [...new Set([...(Array.isArray(r.keys) ? r.keys.map(String) : []), ...(r.gone === true ? [] : own)])], unread: r.unread === true, ...(r.forkOf ? { forkOf: String(r.forkOf) } : {}) }; } catch { return { keys: own, unread: true }; } };
+  /** row B-f7b2: …and the conversation it is a COPY of while it waits (null for any other): asked by THE one judge below for every judgement by a browser key, so that none can leave it out */
+  const forkOfKey = (browserKey) => (B.isBrowserKey(B.parentKeyOf(String(browserKey || ''))) ? keysReadOf(browserKey).forkOf || null : null);
   const groupsOfKey = (browserKey) => {
     // lane grants-unify: + `keys` — the conversation keys the caller answers to (the ONE spelling the store names it by)
     const kr = keysReadOf(browserKey), keys = kr.keys, keysUnread = kr.unread;   // row B-a64a (r9250 (5))
@@ -804,7 +806,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   // 主开发 r12505 M1: THE UNREADABLE MARK IS CARRIED WHOLE from where it is known to where it is said — a cause word (a job's road:
   // job_folder_unknown, conversation_list_unread) stays itself; anything else is yes / no. Never flattened to true on a job's door.
   const unreadMark = (u) => (typeof u === 'string' && u ? u : !!u);
-  const mayAttachL = (p, f) => { const l = lineOf(f && f.taskIds); return B.mayAttach(p, { ...f, inheritedTaskIds: l.inherited, groupsUnreadable: (f && f.groupsUnreadable) || l.unreadable,   /* UNIT B (r12441 B4): its cause kept (a job's partial road), never flattened */ nameOf: groupNameOf }); };
+  const mayAttachL = (p, f) => { const l = lineOf(f && f.taskIds), linked = !!f && f.peer !== null && f.peer !== undefined; return B.mayAttach(p, { ...f, forkOf: linked ? null : (f && f.forkOf) || forkOfKey(f && f.browserKey), inheritedTaskIds: l.inherited, groupsUnreadable: (f && f.groupsUnreadable) || l.unreadable,   /* UNIT B (r12441 B4): its cause kept (a job's partial road), never flattened */ nameOf: groupNameOf }); };
   /** A CONVERSATION ON ANOTHER MACHINE (identity verify r2, 2026-09-28): the wiring names the keys live remote sessions
    *  carry; `remote` = the caller's own knowledge (ws-create's spawn, before the session is registered). Never throws. */
   const isRemoteKey = (browserKey, remote = false) => { if (remote) return true; try { const v = remoteKeys(); const set = v instanceof Set ? v : new Set(v || []); return set.has(B.parentKeyOf(String(browserKey || ''))); } catch (e) { log.warn?.(`[browser] the remote-session list could not be read — ${e && e.message}`); return false; } };
@@ -4197,16 +4199,16 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    *  THE door's verdict (`B.mayAttach` — its keys, its browser key, its Task Groups now), answered as may-use-model answer
    *  rows; an exception that takes it out is named from the same row (`B.exceptEntryOf` — mayAttach's refusal carries no entry). A
    *  conversation's own temporary browser is not a grant and is not listed. */
-  function admitsFor({ browserKey = '', conversationKeys = [], taskIds = [], groupsUnreadable = false } = {}) {
+  function admitsFor({ browserKey = '', conversationKeys = [], taskIds = [], groupsUnreadable = false, forkOf = null } = {}) {
     ensureLoaded();
     const out = [];
     for (const p of reg.profiles) {
       if (isEph(p)) continue;
-      const v = mayAttachL(p, { browserKey: String(browserKey || ''), conversationKeys, taskIds: Array.isArray(taskIds) ? taskIds.map(String) : [], groupsUnreadable: !!groupsUnreadable });   // lane lg-group-parents: THE keeper's one judge (the lineage)
+      const v = mayAttachL(p, { browserKey: String(browserKey || ''), conversationKeys, taskIds: Array.isArray(taskIds) ? taskIds.map(String) : [], groupsUnreadable: !!groupsUnreadable, forkOf });   // lane lg-group-parents: THE keeper's one judge (the lineage)
       const base = { door: 'browser-profile', resource: String(p.id), name: String(p.label || p.id) };
       if (v.ok) { out.push({ ...base, ok: true, via: v.via, ...(v.taskId ? { groupId: String(v.taskId) } : {}) }); continue; }
       if (v.code === 'excepted') {
-        const e = B.exceptEntryOf(p, { conversationKeys, taskIds, inheritedTaskIds: lineOf(taskIds).inherited, groupsUnreadable });
+        const e = B.exceptEntryOf(p, { conversationKeys, taskIds, inheritedTaskIds: lineOf(taskIds).inherited, groupsUnreadable, forkOf: forkOf || forkOfKey(browserKey) });
         out.push({ ...base, ok: false, code: 'excepted', ...(e ? { except: e } : {}) });
       } else if (v.code === 'groups_unreadable') out.push({ ...base, ok: false, code: 'groups_unreadable' });
       else if (v.code === 'not_owner' && (v.unknown || !B.grantRowOf(p))) out.push({ ...base, ok: false, code: 'unknown_shape' });   // B-e630: a row this release cannot read is said as that, never «not open»
@@ -9422,7 +9424,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     let added = null;
     if (by === 'user') { added = addConversation(p, browserKey, facts); if (added) commit(); }
     const line = lineOf(facts.ids);   // lane lg-group-parents U3b
-    const d = B.decideAttach({ profile: p, leases: reg.leases, browserKey, sessionId, now: now(), taskIds: facts.ids, inheritedTaskIds: line.inherited, groupsUnreadable: facts.unreadable || line.unreadable, conversationKeys: linked ? null : keysOfKey(browserKey), peer: linked ? peer : null });   // lane grants-unify: judged by the keys the store names it by
+    const d = B.decideAttach({ profile: p, leases: reg.leases, browserKey, sessionId, now: now(), taskIds: facts.ids, inheritedTaskIds: line.inherited, groupsUnreadable: facts.unreadable || line.unreadable, conversationKeys: linked ? null : keysOfKey(browserKey), peer: linked ? peer : null, forkOf: linked ? null : forkOfKey(browserKey) });   // lane grants-unify: judged by the keys the store names it by
     if (!d.ok) {
       // MEMBERSHIP IS JUDGED AT EVERY COMMAND (§2.3; the owner's default 2 — no store subscription): a conversation the
       // list no longer admits (it left the Task Group the profile is kept to, a narrowing it missed) is refused AND the
