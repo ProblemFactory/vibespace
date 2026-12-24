@@ -3,8 +3,8 @@
 // real product: a scratch hub of THIS tree (sign-in off, its own data/ and HOME, a stub claude), headless Chrome. An agent's
 // `vibespace-ask --propose <row>=<value> --until 6h` draws ONE box on every For-you surface (the tray at its widths, the phone's sheet,
 // the chat's card): the row, its value NOW, the proposal and its moment, ONE button naming them; the press is ONE server act (the
-// value written, the hold on disk, the item answered); a value that moved since the ask is SAID; the Settings row says the hold with
-// «End now», which returns it (a toast with the row's link); a press that changes nothing writes no byte. zh pictures.
+// hold on disk, the value written), and its answer lets the page answer the item; a value that moved since the ask is SAID; the Settings row
+// says the hold with «End now», which returns it (a toast with the row's link); a press that changes nothing writes no byte. zh pictures.
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -193,13 +193,16 @@ try {
 
   console.log('⑤ ONE PRESS: the value written, the hold on disk, the item answered — and the Settings row says the hold with «End now»');
   await openTray();
+  const dayItem = async () => (await items()).find((x) => x.action && x.action.key === DAY), before1 = await dayItem();
   await sleep(900);   // press-arm: a button is pressable once it sat still ARM_MS (700 ms) — a person reads it first
   check('a real press on the button', (await press(`${box(DAY)} .ut-setting-go`)) === true);
   const st = await (async () => { for (let i = 0; i < 40; i++) { if (stored()[DAY] === 1600) break; await sleep(150); } return stored()[DAY]; })();
   const h1 = await holdsNow();
   check('the row holds 1600; ONE hold, returning to 1200 (the value before the press) about 6 h from the press', st === 1600 && h1.length === 1 && h1[0].key === DAY && h1[0].value === 1600 && h1[0].before === 1200 && Math.abs(h1[0].untilAt - Date.now() - 6 * 3600e3) < 120e3, { st, h1, toasts: await toasts() });
-  const it1 = (await items()).find((x) => x.action && x.action.key === DAY);
-  check('the item is answered (resolved by the press; the agent told on the reply road)', !!it1 && it1.status !== 'open', it1 && { status: it1.status, reply: it1.reply });
+  // ONE PRESS IS TWO REQUESTS OF THE PAGE: the hub writes the row (what `st` above waited for, on disk), and only its answer lets the page send the
+  // reply that answers the item. One look between the two read it open (a hosted run, 12-24), so the answered item is waited for
+  const it1 = await (async () => { for (let i = 0; i < 100; i++) { const x = await dayItem(); if (x && x.status !== 'open') return x; await sleep(150); } return markTimedOut(await dayItem(), 100 * 150, 'the item was never answered'); })();
+  check('the item is answered (open until the press, resolved by it; the agent told on the reply road)' + never(it1), !!before1 && gateOf(before1.status === 'open') && !!it1 && it1.status !== 'open', { before: before1 && before1.status, ...(it1 && { status: it1.status, reply: it1.reply }) });
   await evalJs(`app.openSettingAt(${JSON.stringify(DAY)}); true`);
   const held = await until(`(() => { const l = document.querySelector('.settings-row[data-path="${DAY}"] .settings-row-held'); return l ? l.textContent : null; })()`, { timeout: 10000 });
   check('the Settings row SAYS the hold: 1600 until the moment, then 1200 — with «End now»', !!held && gateOf(/1600/.test(held)) && gateOf(/1200/.test(held)) && !!(await evalJs(`!!document.querySelector('.settings-row[data-path="${DAY}"] .settings-held-end')`)), held);
@@ -240,8 +243,9 @@ try {
   const B = await idOf('Raise the day ceiling for the release run');
   await openTray(); await until(`!!document.querySelector(${JSON.stringify(byId(B) + ' .ut-setting-go')})`, { timeout: 10000 }); await sleep(900);   // press-arm
   check('a timed raise to 1600 for 2 h is pressed', qb.code === 0 && (await press(`${byId(B)} .ut-setting-go`)) === true);
-  const hB = await (async () => { for (let i = 0; i < 40; i++) { const h = await holdsNow(); if (h.length === 1) return h[0]; await sleep(150); } return null; })();
-  check('a hold stands: 1600, back to 1200', !!hB && hB.value === 1600 && hB.before === 1200 && stored()[DAY] === 1600, hB);
+  // …the hold is told before the row is written (its save to disk stands between): both are waited for
+  const hB = await (async () => { for (let i = 0; i < 40; i++) { const h = await holdsNow(); if (h.length === 1 && stored()[DAY] === 1600) return h[0]; await sleep(150); } return markTimedOut((await holdsNow())[0] || null, 40 * 150, 'the hold and its row never stood together'); })();
+  check('a hold stands: 1600, back to 1200' + never(hB), !!hB && hB.value === 1600 && hB.before === 1200 && stored()[DAY] === 1600, { hB, row: stored()[DAY] });
   const qc = await ask(['Settle the day ceiling at 1000?', '--propose', `${DAY}=1000`], TOKEN), qd = await ask(['Raise the day ceiling a little more for an hour?', '--propose', `${DAY}=2000`, '--until', '1h'], TOKEN);
   const q1400 = await ask(['Make it 1400 for good?', '--propose', `${DAY}=1400`], TOKEN);
   check('LAW A at the ASK: on the held row a lasting 1400 (over the «before» 1200) is refused by name, with the row\'s link — nothing filed', q1400.code !== 0 && gateOf(/raise-over-hold|goes back to 1200/.test(q1400.out)) && verdictOf(q1400.out.includes(`vibespace://settings/${DAY}`)), q1400.out);   // stale-pins: kept — the scheme's link text as this suite's input — src/setting-links.js was created and folded into src/internal-link.js inside this range; not a pin
