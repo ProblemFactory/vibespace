@@ -173,7 +173,7 @@ console.log('§3c A RESTORE THAT THROWS at the lift: (i) after its messages land
   };
   const g = await run();
   ok(g.firsts === 1 && g.frames === 0 && g.calls === 2 && g.landedJobs === 1, `(i) the jobs store throws AFTER the messages landed: the message back ONCE (${g.firsts}), no frame handed out (${g.frames}), the job result OWED and put back once (${g.landedJobs})`, g);
-  const PROPAGATES = M.load('src/server/stash-handover.js', anchored(SRC, "      try { k += jm.restoreNotifs(cid, rec.jobs); }\n      catch (e) { if (!(k > 0)) { unmark(); throw e; } jobsThrew = e; }\n", "      k += jm.restoreNotifs(cid, rec.jobs);\n", 'restore-throws-whole'), 'restore-throws-whole');
+  const PROPAGATES = M.load('src/server/stash-handover.js', anchored(SRC, "      try { k += jm.restoreNotifs(rec.cid, rec.jobs); }\n      catch (e) { if (!(k > 0)) { unmark(); throw e; } jobsThrew = e; }\n", "      k += jm.restoreNotifs(rec.cid, rec.jobs);\n", 'restore-throws-whole'), 'restore-throws-whole');
   const r1 = await run(PROPAGATES);
   ok(r1.firsts === 1 && r1.frames === 1, `RED: the follow's first form (a throw after the messages landed reaches the caller) — the message back AND the frame handed out: the same message twice (${r1.firsts} + ${r1.frames})`, r1);
   const n = await run(SH, { msg: false, throwsOnce: false });

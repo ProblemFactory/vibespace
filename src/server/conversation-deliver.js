@@ -184,7 +184,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function noteDropped(cid, gone) {
     if (!cid || !gone || !gone.length) return;
     const oldest = Math.min(...gone.map((e) => Number(e && e.ts) || Date.now()));
-    const d = dropped[cid] || (dropped[cid] = { agent: null, person: null });
+    const d = dropped[cid] || (dropped[cid] = { agent: null, person: null, at: follows.stamp(cid, Date.now()) });   // `at`: since when (row B-8893: whose they are by now)
     const a = d.agent || { n: 0, from: [], oldestTs: oldest, seq: 0, since: `${Date.now().toString(36)}-${(++dropMint).toString(36)}` };
     if (!(Number(a.seq) > 0)) a.seq = Number(a.n) || 0;   // r10701: a half the unit alone wrote (no sequence) counts from its own count
     a.n += gone.length; a.seq = (Number(a.seq) || 0) + gone.length;
@@ -200,7 +200,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const droppedOf = (cid) => (dropped[cid] ? JSON.parse(JSON.stringify(dropped[cid])) : null);
   /** the agent's line was CARRIED (its turn confirmed): exactly the drops told leave — a drop counted since it was told stays (r10645 R5:
    *  by its count alone); a confirm of a line of another half, or of a line an earlier confirm already took, takes nothing */
-  function takeDroppedAgent(cid, told) {
+  function takeDroppedAgent(cid0, told) {
+    const cid = told && told.since && !((dropped[cid0] || {}).agent || {}).since ? Object.keys(dropped).find((c) => dropped[c].agent && dropped[c].agent.since === told.since) || cid0 : cid0;   // row B-8893: gone on with its conversation since the line was told
     const d = dropped[cid];
     if (!d || !d.agent || !told || !(Number(told.upTo) > 0) || (told.since || null) !== (d.agent.since || null)) return false;   // r10701: a missing mark is none
     const a = d.agent, upTo = Number(told.upTo);
@@ -258,7 +259,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // judges THIS receipt (an older one of the same ref on disk is not it); without `text`, any entry of the ref, as before. A refused write (held) or a failed one changes nothing: the
   // last landed list still says what is on disk. `landListeners` hear a write that lands after a spell of none landing (held, or failing) —
   // the lift's write that lands, or its retry's: never a lift whose write failed
-  const refsOf = (o) => { const m = new Map(); for (const c of Object.keys(o || {})) if (isConvName(c) && Array.isArray(o[c])) { const r = new Map(); for (const e of o[c]) if (e && e.ref) { const k = String(e.ref); let t = r.get(k); if (!t) r.set(k, (t = new Set())); t.add(String(e.text || '')); } m.set(c, r); } return m; };
+  const refsOf = (o) => { const m = new Map(); for (const c of Object.keys(o || {})) if (isConvName(c) && Array.isArray(o[c])) { for (const e of o[c]) if (e && e.ref) for (const id of e.filedFor && e.filedFor !== c ? [c, e.filedFor] : [c]) { let r = m.get(id); if (!r) m.set(id, (r = new Map())); const k = String(e.ref); let t = r.get(k); if (!t) r.set(k, (t = new Set())); t.add(String(e.text || '')); } } return m; };   // (row B-8893: one that went on with its conversation is found by the id it was filed under too: its producer asks by that one)
   let onDiskRefs = stashHold.held() ? new Map() : refsOf(stash);
   let landingOwed = !!stashHold.held();
   const landListeners = new Set();
@@ -472,6 +473,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // stash gate below judges it at every read (opaque here; bounded)
     const about = aboutOf(envelope.about);
     const entry = { source: envelope.source || 'agent', ...(kind ? { kind } : {}), ...(envelope.ref ? { ref: String(envelope.ref).slice(0, 200) } : {}), ...(about ? { about } : {}), ...(envelope.held && typeof envelope.held === 'object' && envelope.held.kind ? { held: { ...envelope.held } } : {}), fromName: envelope.fromName || null, text: kind ? String(envelope.text || '') : belt.maskForSink(String(envelope.text || ''), { dataDir, message: true }), ts: Number(envelope.ts) > 0 ? Number(envelope.ts) : Date.now() };   // `held` (lane notify-retry): why the producer could not deliver it — the hand-over's words read it
+    // row B-8893 (主开发 r17058): `ts` is the time of the WORDS. Where the producer gave one, when the entry was FILED is said beside it (`filedAt`), or what a copy that goes on brings along (`stands`)
+    if (envelope.stands) Object.assign(entry, standsOf(envelope.stands)); else { const now = Date.now(), its = follows.stamp(cid, now); if (Number(envelope.ts) > 0 || its > now) entry.filedAt = its; }
+    const tried = envelope.stands ? null : missOf(cid, 'list', (x) => x.text.endsWith(String(envelope.text || ''))); if (tried && !follows.stays(cid, tried.wall)) { entry.filedAt = tried.wall; follows.followSoon(); }   // …and what a first try did not deliver waits since that try began
     // "Clear content…" (verify r4): the stores judge the entry BEFORE it is written — a frame handed back after the clear
     // (see judgeEntry) is held as the sentence, never as the words the clear already took
     // ONE MESSAGE, ONE DELIVERY (主开发 r9915): a copy that falls from the park keeps the PARK entry's own id as its acceptance id, so a hub
@@ -567,12 +571,84 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // text), and every take (stashEntries, a full drain, the stash wake) passes over it; the next read judges it again and, once it
   // can, hands it over ONCE. The mark is memory only — one gate pass's answer, never written.
   const keptNow = new Map();   // cid → Set<entry> kept by the last gate pass
+  // ROW B-8893 — WHAT WAITS GOES ON WITH ITS CONVERSATION (主开发 r17058; src/server/waiting-follow.js moves it, src/task-membership.js `heldFor` says where): the
+  // list, the retry park and the few marks beside them stand under a conversation's id, and a resume may give it another. Asked by the hook of an id change
+  // (task-groups-wiring followIdChange), at a start once the names are known, and at the end of whatever held a thing: a claim, a post, a held file
+  const { standsOf, wentOn: standsNow } = require('./waiting-follow.js'), { standsSince } = require('../task-membership.js');
+  /** since when the session that has the id `cid` now has run (null: none does here) */
+  const beganOf = (cid) => { const s = localSessionFor(cid); return s ? Number(s.createdAt) || 0 : null; };
+  const follows = require('./waiting-follow.js').create({ log, closed: () => retryClosed });
+  /** may this be handed out under `cid` now (waiting-follow.js keeps)? */
+  const keepsFor = (cid) => follows.keeps(cid, beganOf(cid));
+  // A FIRST TRY IS ON ITS WAY FOR SECONDS, and what it did not deliver is filed when it has missed: by the park, by the wake an ended conversation is owed, by its caller's stash. It has waited
+  // since the ladder was entered, and is dated by that: dated by its miss, words on their way while their conversation went on under another id stood under the earlier one for good. A miss is
+  // kept in mind until this turn of the loop is over, for every caller files at once: no caller hands a time about
+  const justMissed = new Map();   // cid → [{ text, at (the park's clock), wall, from (whose words: its card's name), ended (its answer: the conversation runs nowhere, so a wake may be owed), by: who filed after it already }]
+  function noteMiss(cid, text, at, wall, { from = null, ended = false } = {}) {
+    const m = { text: String(text == null ? '' : text), at, wall, from: String(from || ''), ended, by: new Set() }, l = justMissed.get(cid) || []; l.push(m); justMissed.set(cid, l);
+    setImmediate(() => { l.splice(l.indexOf(m), 1); if (!l.length && justMissed.get(cid) === l) justMissed.delete(cid); });
+  }
+  /** the try that has just missed and for which `by` (the list, a wake) files now, or null: `is` says which it can be. The list: one of these words (a caller may file less than it sent: a peer's words without
+   *  the line that says whose they are). A wake keeps no words: one of the same sender that found nobody; a try the park kept, or another sender's, lends it no date. Two may miss in one turn of the loop,
+   *  one from before a change and one from after it, and their callers go on in that order: each is taken once by each */
+  function missOf(cid, by, is) { const m = (justMissed.get(cid) || []).find((x) => !x.by.has(by) && is(x)) || null; if (m) m.by.add(by); return m; }
+  /** a post that began at `since` is over. Where its conversation went on meanwhile, the floor it stamped (later than the change) is that one's too, and everything is asked. Whoever opened the earlier
+   *  id again keeps the floor as well: it may be that one's own post, and a floor only ever holds one back */
+  function postOver(cid, since) {
+    if (follows.stays(cid, since)) return;
+    const at = lastPostAt.get(cid), to = at ? follows.nameNow(cid, since) : null;
+    if (to && to !== String(cid)) lastPostAt.set(to, Math.max(at, lastPostAt.get(to) || 0));
+    follows.followSoon();
+  }
+  const sameMessage = (a, b) => !!(a && b && a !== b && ((a.sid && a.sid === b.sid) || (a.ref && a.ref === b.ref && String(a.text || '') === String(b.text || ''))));   // mergeQueues' own rule
+  /** one entry of the list, from the queue of `from` to that of `to`, by its time. The same message there already: that one stays. One entry a slot: the newer. No cap: it is not a new one */
+  function entryGoes(e, from, to, at) {
+    const q = stash[from], there = stash[to] || []; if (!q || !q.includes(e) || e.ho) return false;
+    const twin = there.find((x) => sameMessage(x, e)), slot = !twin && e.slot ? there.find((x) => x && x.slot === e.slot) : null, stays = twin || (slot && (slot.ho || Number(slot.ts) >= Number(e.ts)) ? slot : null);
+    const left = q.filter((x) => x !== e); if (left.length) stash[from] = left; else delete stash[from];
+    if (stays) { if (twin && e.wentOut) twin.wentOut = true; return true; }
+    standsNow(e, from, at);
+    stash[to] = [...there.filter((x) => x !== slot), e].sort((a, b) => (Number(a && a.ts) || 0) - (Number(b && b.ts) || 0));
+    return true;
+  }
+  /** what a keyed slot handed last (wait-watch: the same set is not told twice): the newer of the two */
+  function slotGoes(from, slot, to, at) {
+    const m = slots[from] && slots[from][slot]; if (!m) return false;
+    delete slots[from][slot]; if (!Object.keys(slots[from]).length) delete slots[from];
+    const had = (slots[to] || {})[slot]; if (!had || Number(had.at) < Number(m.at)) (slots[to] || (slots[to] = {}))[slot] = { ...m, namedAt: at };
+    return true;
+  }
+  /** the drops at the cap that nobody was told of yet: added to what stands there. A line told and not confirmed yet names its half by `since`: the half that goes on keeps it (takeDroppedAgent) */
+  function dropsGo(from, to, at) {
+    const d = dropped[from]; if (!d) return false;
+    delete dropped[from]; const t = dropped[to];
+    if (!t) { dropped[to] = { ...d, namedAt: Number(at) || 0 }; return true; }
+    if (d.agent && !t.agent) t.agent = d.agent;
+    else if (d.agent) { const a = t.agent, b = d.agent, times = [a.oldestTs, b.oldestTs].map(Number).filter((x) => x > 0); a.n = Number(a.n) + Number(b.n); a.seq = (Number(a.seq) || 0) + Number(b.n); if (a.anon || b.anon) { a.anon = true; a.from = []; a.oldestTs = null; } else { a.from = [...new Set([...a.from, ...b.from])].slice(0, 3); if (times.length) a.oldestTs = Math.min(...times); } }
+    if (d.person) t.person = { ...d.person, ...(t.person || {}), n: Number(d.person.n) + ((t.person && Number(t.person.n)) || 0) };
+    return true;
+  }
+  const dropsSince = (d) => { const m = /^([0-9a-z]{6,10})-/.exec(String((d.agent && d.agent.since) || '')); return { namedAt: d.namedAt, filedAt: d.at || (m ? parseInt(m[1], 36) : 0) }; };
+  follows.add({
+    waiting: () => [
+      ...Object.keys(stash).filter((c) => isConvName(c) && Array.isArray(stash[c])).flatMap((cid) => stash[cid].filter((e) => e && typeof e === 'object' && !e.ho).map((e) => ({ cid, e, is: 'messages', went: (to, at) => entryGoes(e, cid, to, at) }))),
+      ...Object.keys(slots).flatMap((cid) => Object.keys(slots[cid] || {}).map((slot) => ({ cid, e: { filedAt: slots[cid][slot].at, namedAt: slots[cid][slot].namedAt }, key: slots[cid][slot], went: (to, at) => slotGoes(cid, slot, to, at) }))),
+      ...Object.keys(dropped).map((cid) => ({ cid, e: dropsSince(dropped[cid]), key: dropped[cid], went: (to, at) => dropsGo(cid, to, at) })),
+    ],
+    moved: (cids, kept) => {
+      if (cids.length) handStash();   // the two queues of a move are one write
+      for (const cid of new Set([...cids, ...kept])) stashChanged(cid);
+      for (const cid of cids) if ((stash[cid] || []).length > STASH_CAP) log(`[deliver] ${cid}: ${stash[cid].length} entries wait after its messages followed it (cap ${STASH_CAP}): none is dropped by that, the oldest fall off with the next arrivals`);
+    },
+    lifted: () => { rejudgeKept(); },
+  });
   const isKept = (cid, e) => { const k = keptNow.get(cid); return !!(k && k.has(e)); };
   const keptDrawn = new Map();   // …and by the FIRST pass after a change was told: what the pages were drawn from. A look of one page alone (it connects) moves the last pass, and tells no other page
   const sameKept = (a, b) => (a ? a.size : 0) === (b ? b.size : 0) && [...(a || [])].every((e) => b.has(e));
   function gateQueue(cid, { write = true } = {}) {
     const q = stash[cid];
-    if (!q || !q.length || (!stashGates.size && !q.some((e) => e && e.judgeOwed))) { keptNow.delete(cid); return; }
+    const keeps = q && q.length ? keepsFor(cid) : null;   // row B-8893: whose it is by now is not shown, or cannot be asked
+    if (!q || !q.length || (!stashGates.size && !q.some((e) => e && (e.judgeOwed || keeps(e))))) { keptNow.delete(cid); return; }
     const kept = new Set();
     const dropped = [];
     let changed = false;
@@ -583,6 +659,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       // then judged (a clear reaches it) and handed over once; never delivered with words nobody judged
       if (e && typeof e === 'object' && e.judgeOwed && !judges.length) { kept.add(e); i++; continue; }   // B-f276 1a: no judge registered yet (the boot) — still owed, never handed unjudged
       if (e && typeof e === 'object' && e.judgeOwed) { delete e.judgeOwed; const hit = judgeEntry(e, { owed: true }); if (e.judgeOwed) { if (hit) changed = true; kept.add(e); i++; continue; } changed = true; }   // still owed ⇒ no write
+      if (e && typeof e === 'object' && !e.ho && keeps(e)) { kept.add(e); i++; continue; }
       if (!e || typeof e !== 'object' || !e.about) { i++; continue; }
       let v = null;
       for (const fn of stashGates) {
@@ -627,7 +704,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     let released = false;
     // `wentOut` (B-0ec4; a queued frame's words only, `ref`): an answer that told them left and nobody confirmed it — they wait again and may
     // have been read (a hand-over marks its own: only a post that ended with no word)
-    return () => { if (released) return; released = true; let n = 0; for (const e of mine) if (e.ho === tag) { delete e.ho; if (tag === 'carry' && e.ref) e.wentOut = true; n++; } if (n && !handStash()) log(`[deliver] ${cid}: the release of hand-over ${tag} could not be written — held in memory`); };
+    return () => { if (released) return; released = true; let n = 0; for (const e of mine) if (e.ho === tag) { delete e.ho; if (tag === 'carry' && e.ref) e.wentOut = true; n++; } if (n && !handStash()) log(`[deliver] ${cid}: the release of hand-over ${tag} could not be written — held in memory`); if (n) follows.followSoon(); };   // row B-8893: its conversation may have another id since the claim
   }
   function claimedCount(cid) { return (stash[cid] || []).filter((e) => e && e.ho).length; }
   /** Drain a conversation's stash; `only` (a Set of entries read by `stashEntries`) takes exactly those — the
@@ -638,6 +715,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function drainStash(cid, only = null) { if (tornAt != null) tornActed.add(cid);   // (d): this conversation's next turn or hand-over — the torn line has been seen
 
     if (!(only instanceof Set)) gateQueue(cid);   // B-f276: a full drain judges first — a kept entry stays
+    // row B-8893: told under an id they have left since (`filedFor`): each is taken where it stands, never told twice
+    const far = only instanceof Set ? [...only].filter((e) => e && e.filedFor && !(stash[cid] || []).includes(e)) : [];
+    if (far.length) return [[cid, [...only].filter((e) => !far.includes(e))], ...Object.keys(stash).filter((c) => c !== cid && isConvName(c) && Array.isArray(stash[c])).map((c) => [c, far.filter((e) => stash[c].includes(e))])].flatMap(([id, list]) => (list.length ? drainStash(id, new Set(list)) : []));
     const q = stash[cid] || [];
     if (!q.length) return q;
     const byId = only instanceof Set;
@@ -659,15 +739,20 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** B-574d: the entries a record of delivery names, by their own ids — out of the queue whatever the gate would keep (they were handed over
    *  already), never one a hand-over holds now → what left */
   function takeTold(cid, sids) {
-    const told = (stash[cid] || []).filter((e) => e && !e.ho && e.sid && sids.has(e.sid));
+    const told = Object.keys(stash).filter((c) => isConvName(c) && Array.isArray(stash[c])).flatMap((c) => stash[c].filter((e) => e && !e.ho && e.sid && sids.has(e.sid)));   // row B-8893: under whatever id each stands by now (an entry's own id is one in the whole list)
     return told.length ? drainStash(cid, new Set(told)) : [];
   }
+  /** does this very entry still stand in the list, under whatever id? */
+  const stashHas = (e) => Object.keys(stash).some((c) => isConvName(c) && Array.isArray(stash[c]) && stash[c].includes(e));
   /** the conversations holding an entry in `slot`, or a set it handed (the watch asks them when their set empties) */
   const slotHolders = (slot) => [...new Set([...Object.keys(stash).filter((cid) => isConvName(cid) && Array.isArray(stash[cid]) && stash[cid].some((e) => e && e.slot === slot)), ...Object.keys(slots).filter((cid) => slots[cid] && slots[cid][slot])])];
-  /** a keyed slot's entry that went out: its set is the one it HANDED (written with the drain's own stash write) */
+  /** a keyed slot's entry that went out: its set is the one it HANDED (written with the drain's own stash write). `at`: since when that entry stood here, so what it handed goes where the
+   *  entry would have gone, also where its conversation got another id while an answer held it (row B-8893) */
   function noteSlotsHanded(cid, took) {
-    for (const e of took || []) if (e && e.slot) (slots[cid] || (slots[cid] = {}))[e.slot] = { handed: e.setKey || '[]', at: Date.now() };
+    for (const e of took || []) if (e && e.slot) { const at = standsSince(e) || Date.now(); (slots[cid] || (slots[cid] = {}))[e.slot] = { handed: e.setKey || '[]', at }; if (!follows.stays(cid, at)) follows.followSoon(); }
   }
+  /** is the entry of this slot in somebody's hands under an EARLIER id of `cid`? It goes on when they let go, or what it handed does */
+  const slotHeldBefore = (cid, slot) => Object.keys(stash).some((c) => c !== cid && isConvName(c) && Array.isArray(stash[c]) && stash[c].some((e) => e && e.slot === slot && e.ho && follows.nameNow(c, standsSince(e)) === cid));
   /** ONE ENTRY PER (conversation, slot), REPLACED IN PLACE (lane queued-is-not-woke laws 2 + 3, shape C — the sender's one
    *  waiting entry, 主开发 13:35Z / 13:42Z a). Never counted against STASH_CAP, never evicted, so it never evicts; rendered
    *  whole (`whole`). It is filed again ONLY when its `set` differs from the entry standing there, or — with none there —
@@ -677,8 +762,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function stashSlot(cid, slot, envelope, { set = [], forget = false } = {}) {
     if (!cid || !slot) return { filed: false, removed: false };
     const setKey = JSON.stringify([...new Set((set || []).map(String))].sort());
+    if (follows.due()) follows.follow({ say: true });   // row B-8893: what it handed under an earlier id is asked for first
     const q = stash[cid] || [];
-    if (q.some((e) => e && e.slot === slot && e.ho)) return { filed: false, removed: false };
+    if (q.some((e) => e && e.slot === slot && e.ho) || slotHeldBefore(cid, slot)) return { filed: false, removed: false };
     const i = q.findIndex((e) => e && e.slot === slot);
     if (!envelope) {
       const forgot = !!(forget && slots[cid] && slots[cid][slot]);
@@ -690,7 +776,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     }
     const handed = ((slots[cid] || {})[slot] || {}).handed;
     if (i >= 0 ? q[i].setKey === setKey : handed === setKey) return { filed: false, removed: false };
-    const entry = { source: envelope.source || 'agent', kind: 'notification', fromName: 'VibeSpace', text: String(envelope.text == null ? '' : envelope.text), ts: Date.now(), whole: true, slot: String(slot), setKey };
+    const now = Date.now(), its = follows.stamp(cid, now), entry = { source: envelope.source || 'agent', kind: 'notification', fromName: 'VibeSpace', text: String(envelope.text == null ? '' : envelope.text), ts: now, ...(its > now ? { filedAt: its } : {}), whole: true, slot: String(slot), setKey };
     if (i >= 0) q[i] = entry; else (stash[cid] = q).push(entry);
     const stored = writeStashNow('msg-stash.json: a keyed slot'); stashChanged(cid);
     return { filed: true, removed: false, stored, ...(stored ? {} : { why: notOnDiskWhy() }) };   // U5 (r6989): what the write did — «filed» alone said it whatever the write did
@@ -705,7 +791,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const e of mine) {
       delete e.ho; sidOf(e); judgeEntry(e);
       if (e.slot) { const mem = (slots[cid] || {})[e.slot]; if (mem && mem.handed === e.setKey) delete slots[cid][e.slot]; if (q.some((x) => x !== e && x && x.slot === e.slot)) continue; }   // shape C: it was not handed; a newer slot entry wins
-      if (!q.includes(e) && !q.some((x) => x && x !== e && x.sid && x.sid === e.sid)) q.push(e);   // U1 (r6888): never twice by its id — a start's put-back of a copy the list already holds
+      if (!q.includes(e) && !filedUnder(cid).some((x) => x && x !== e && x.sid && x.sid === e.sid)) q.push(e);   // U1 (r6888): never twice by its id — a start's put-back of a copy the list already holds
     }   // judged at the write like every entry (verify r4)
     q.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
     // NO cap here (verify r4): the restored entries are the OLDEST, so trimming would evict exactly what came back
@@ -716,6 +802,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // a ref'd entry back in the queue is WAITING again (the .195 merge, withdraw's checklist ⑤): without `stashed` its
     // producer's card kept "handed" over a receipt the agent never got; no `evicted` — a restore never trims (jump r4)
     emitStash('stashed', cid, mine);
+    follows.followSoon();   // row B-8893: its conversation may have another id since the frame went out
     const keptWhy = { handover: 'not in the list\'s file yet — the hand-over memory keeps them on disk, owed, until the list lands (a restart does not lose them: the next start puts them back)', 'handover-handed': 'not in the list\'s file yet — the hand-over memory holds them too and is being written; they are lost only if VibeSpace ends before either lands' }[keptBy] || null;
     if (!stored) { const taken = isHeld(); if (taken) for (let i = 0; i < mine.length; i++) noteMemOnly(); emitStash('unwritten', cid, mine, { ...(keptWhy ? { kept: keptBy } : {}), why: keptWhy || notOnDiskWhy({ many: true }),...(taken ? { taken: true } : {}) }); }   // r3919 (should): while held, the hold's own words and count
     return mine.length;
@@ -954,7 +1041,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  waiting). Copies; never drains, never re-orders. */
   // r3919 (the class): `{memory:true}` — a road that needs only a HIT (the hand-back's dedupe, the reaction digest's caps) reads what memory
   // holds while the list is held: an entry FOUND is evidence; a miss is not absence (the unread list may hold one) and decides nothing
-  function stashPeek(cid, { memory = false } = {}) { const hh = heldHold(); if (hh && !memory) hh.refuse('reading the messages waiting for this conversation'); gateQueue(cid); return (stash[cid] || []).map((e) => ({ ...e })); }   // HELD: a road that DECIDES from the stash's silence is told «unknown» (r3104 (a))
+  /** row B-8893: what a producer FILED under `cid`, wherever it waits now: under that id, or gone on with its conversation (the SAME objects; `drainStash` takes each where it stands) */
+  function filedUnder(cid) { const id = String(cid); return [...(stash[id] || []), ...Object.keys(stash).filter((c) => c !== id && isConvName(c) && Array.isArray(stash[c])).flatMap((c) => stash[c].filter((e) => e && e.filedFor === id))]; }
+  function stashPeek(cid, { memory = false, filed = false } = {}) { const hh = heldHold(); if (hh && !memory) hh.refuse('reading the messages waiting for this conversation'); gateQueue(cid); return (filed ? filedUnder(cid) : stash[cid] || []).map((e) => ({ ...e })); }   // HELD: a road that DECIDES from the stash's silence is told «unknown» (r3104 (a)). `filed`: filedUnder
   /** ONE ENTRY, ONCE (r3329 (2)): `incoming`'s entries after `base`'s — an entry whose acceptance id (`sid`) or producer `ref` the base
    *  already holds is never added again; a slot entry of `incoming` (not in a hand-over) replaces the base's entry of the same slot (round
    *  wozyl97qk (c): the agent never reads one notice twice). → the count added */
@@ -1011,6 +1100,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     memOnly = 0; memOnlySaid = 0;
     const step = (which, fn) => { try { fn(); } catch (err) { log(`[deliver] the stash's lift — ${which} failed:`, err && err.message); } };   // which: the step's own words (B-ae8c)
     step('the strips', () => { for (const cid of Object.keys(stash)) if (isConvName(cid)) stashChanged(cid); stashChanged(null); });
+    follows.followSoon();   // row B-8893: an id may have changed before this list read
     step('the owed wakes', () => { const dueAt = clock.now(); for (const q of Object.values(retry)) for (const e of q) if (e && e.waitsHeld && (e.waitsHeld.stash || e.waitsHeld.by === 'stash-wake') && !e.inflight) e.nextAt = dueAt; scheduleRetry(); });
     for (const fn of liftListeners) step('a lift listener', fn);
   }
@@ -1035,7 +1125,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   async function stashReadAgain() { if (stashHold.held()) await stashHold.again(); return !isHeld(); }
   /** The entries waiting for a conversation (the SAME objects — `drainStash(cid, new Set(these))` takes them). Every
    *  read passes the stash gate first (verify r3): what a revoked reach no longer covers is never handed out. */
-  function stashEntries(cid) { gateQueue(cid); return (stash[cid] || []).filter((e) => !isKept(cid, e)); }   // B-f276: a kept entry is not handed out
+  function stashEntries(cid, { filed = false } = {}) { gateQueue(cid); return filed ? filedUnder(cid) : (stash[cid] || []).filter((e) => !isKept(cid, e)); }   // B-f276: a kept entry is not handed out · `filed`: a producer looks for what IT filed under that id, wherever it stands, to take it back (row B-8893)
 
   // ── THE RETRY PARK (see the header constants) ──────────────────────────────
   const clock = retryClock || { now: () => Date.now(), setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; }, clearTimeout: (t) => clearTimeout(t) };
@@ -1255,7 +1345,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const mine = Array.isArray(q) ? q.filter((e) => e && listUnchecked.has(e)) : [];
     if (!mine.length) return 0;
     if (stashHold.held()) return null;
-    const sids = new Set((Array.isArray(stash[cid]) ? stash[cid] : []).map((x) => x && x.sid).filter(Boolean));
+    const sids = new Set(Object.keys(stash).filter((c) => isConvName(c) && Array.isArray(stash[c])).flatMap((c) => stash[c].map((x) => x && x.sid)).filter(Boolean));   // under whatever id it stands by now (row B-8893): an entry's own id is one in the whole list
     for (const e of mine) listUnchecked.delete(e);
     const hit = mine.filter((e) => !e.inflight && !e.ho && e.id != null && sids.has(`p-${String(e.id).slice(0, 80)}`));
     if (!hit.length) return 0;
@@ -1397,6 +1487,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     log(`[deliver] data/msg-retry.json ${how} — the retry park's hold is lifted (held ${Math.round((clock.now() - H.at) / 1000)} s)${n ? `; ${n} parked deliver${n === 1 ? 'y' : 'ies'} of the last run join the park` : ''}`);
     handRetry();
     scheduleRetry();
+    follows.followSoon();   // row B-8893: an id may have changed before this file read
   }
   function onRetry(fn) { if (typeof fn !== 'function') return () => { }; retryListeners.add(fn); return () => retryListeners.delete(fn); }
   /** `fn(ev, cid, entry, extra)` — parked | attempt | delivered | fell; for `fell` a listener answering `true` TOOK
@@ -1501,11 +1592,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function retryEntries(cid) {
     askParked(cid);   // B-0ec4 unit 2
     judgeRetries(cid);
-    return (retry[cid] || []).filter((e) => e && !keptUntil(e) && !isEnded(e) && !e.inflight && !e.maybeDelivered && !isOwed(e) && !waitsStart(e)).map((e) => ({ source: 'retry', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'retrying', nextAt: e.nextAt, attempts: e.attempts.length, phase: (e.attempts[e.attempts.length - 1] || {}).phase || null, busy: (e.attempts[e.attempts.length - 1] || {}).busy ?? null, producer: e.producer || null, meta: e.meta || null, ...readMark(e) }, ho: e.ho || undefined, _retry: e }));
+    const keeps = keepsFor(cid);   // row B-8893: as an entry of the list is kept (gateQueue)
+    return (retry[cid] || []).filter((e) => e && !keeps(e) && !keptUntil(e) && !isEnded(e) && !e.inflight && !e.maybeDelivered && !isOwed(e) && !waitsStart(e)).map((e) => ({ source: 'retry', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'retrying', nextAt: e.nextAt, attempts: e.attempts.length, phase: (e.attempts[e.attempts.length - 1] || {}).phase || null, busy: (e.attempts[e.attempts.length - 1] || {}).busy ?? null, producer: e.producer || null, meta: e.meta || null, ...readMark(e) }, ho: e.ho || undefined, _retry: e }));
   }
   /** the bound's own words: «did not accept» is a thing nobody knows once a try got no verdict */
   const boundWords = (e, what, n) => `${mayHaveRead(e) ? `${what} was not confirmed` : `the agent did not accept ${what}`} in ${n} attempts`;
-  function noteRetryUnanswered(cid, entries) { for (const x of Array.isArray(entries) ? entries : []) { const e = x && x._retry ? x._retry : x; if (e && retry[cid] && retry[cid].includes(e)) e.unanswered = true; } }   // written with that hand-over's release of its claim, which follows at once
+  function noteRetryUnanswered(cid, entries) { for (const x of Array.isArray(entries) ? entries : []) { const e = x && x._retry ? x._retry : x; if (inPark(e)) e.unanswered = true; } }   // written with that hand-over's release of its claim, which follows at once
   /** A TURN THAT MAY HAVE RUN IS COUNTED (主开发 r16352, r16356): one notice, one hold — the FIRST try that got no verdict books it (`counted`, on
    *  disk with that try), and the frame that lands later asks the gate for a unit of its own: two possible turns, two units. A later try with no
    *  verdict books nothing more; a try the agent refused by an answer books nothing at all; a fall gives back only what was never booked */
@@ -1519,6 +1611,44 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function releaseHoldOf(e) {
     if (e && e.charged && e.charged.hold && releaseSpend) { try { releaseSpend({ reason: e.charged.reason, identity: e.charged.identity, hold: e.charged.hold }); } catch (err) { log('[deliver] releasing the parked hold failed:', err.message); } }
     if (e && e.charged) e.charged.hold = null;
+  }
+  const inPark = (e) => !!(e && retry[e.cid] && retry[e.cid].includes(e));
+  // ROW B-8893, THE PARK'S SIDE OF THE MOVE (src/server/waiting-follow.js): what is parked, and the marks of a conversation that stand beside it
+  const sameParked = (a, b) => a !== b && !isOwed(a) && !isEnded(a) && !isOwed(b) && !isEnded(b) && a.producer === b.producer && a.text === b.text && !!(a.meta && b.meta && a.meta.jobId && a.meta.jobId === b.meta.jobId && a.meta.ev && b.meta.ev && a.meta.ev.at === b.meta.ev.at);   // one event told to two ids that are one conversation's
+  /** one entry, to the queue of `to`. Its marks go along (its tries, its hold, its bound, when it is due): it is owed as it was, once. The wake of an ended conversation that finds a start of
+   *  `to` under way rides that one; two of one kind there are one at the next attempt, as ever (attemptEnded, foldOwedTwins). `goes(to, e)`, a producer's own word (registerOwedWake): false =
+   *  what it wakes for still stands under the earlier id */
+  function parkGoes(e, to, at) {
+    const from = e.cid; if (!inPark(e) || e.inflight || e.ho || unready(e)) return false;
+    const ps = producersOf(e), goes = ps.map((p) => { const h = owedProducers.get(p); if (!h || typeof h.goes !== 'function') return true; try { return h.goes(to, e) !== false; } catch { return false; } });
+    if (ps.length && !goes.some(Boolean)) return null;
+    const there = retry[to] || [], twin = there.find((x) => x && sameParked(x, e)), starts = isEnded(e) ? startsOf(to) : [], said = endedAnswers.get(from);
+    if (twin) { releaseHoldOf(e); if (e.counted) twin.counted = true; if (mayHaveRead(e)) twin.unanswered = true; }
+    removeRetry(e);
+    if (isEnded(e) && said && said.outcome === 'waits') { endedAnswers.delete(from); if (!endedAnswers.has(to)) endedAnswers.set(to, said); }
+    if (twin) return true;
+    for (const s of starts) onStart(s, withRiders(e));   // (one past the line's bound hands over for this one too: as parkEndedWake has it)
+    if (starts.some(inPark)) return true;
+    standsNow(e, from, at); e.cid = to;
+    retry[to] = [...there, e].sort((a, b) => (Number(a && a.firstAt) || 0) - (Number(b && b.firstAt) || 0));
+    if (isOwed(e)) foldOwedTwins(to);
+    return true;
+  }
+  follows.add({
+    waiting: () => [
+      ...Object.keys(retry).flatMap((cid) => retry[cid].filter((e) => e && typeof e === 'object' && !e.inflight && !e.ho).map((e) => ({ cid, e, is: 'wakes', went: (to, at) => parkGoes(e, to, at) }))),
+      ...[...armedHandover].map(([cid, a]) => ({ cid, e: { filedAt: a.at, namedAt: a.namedAt }, shown: false, went: (to, at) => { armedHandover.delete(cid); if (!armedHandover.has(to)) armedHandover.set(to, { ...a, namedAt: at }); return true; } })),
+      ...[...lastPostAt].map(([cid, at]) => ({ cid, e: { filedAt: at }, shown: false, went: (to) => { lastPostAt.delete(cid); lastPostAt.set(to, Math.max(at, lastPostAt.get(to) || 0)); return true; } })),   // the floor between two posts is the conversation's
+    ],
+    moved: (cids, kept) => { if (cids.length) { handRetry(); scheduleRetry(); } for (const cid of new Set([...cids, ...kept])) stashChanged(cid); },
+    lifted: () => { let n = 0; for (const q of Object.values(retry)) for (const e of q) if (e && e.waitsHeld && e.waitsHeld.names && !e.inflight) { e.nextAt = clock.now(); n++; } if (n) scheduleRetry(); },   // set aside while the names could not be asked: judged now, not at its next minute
+  });
+  /** a post that found nobody: those of `entries` that still stand under `cid`. The others went on with their conversation while it was on its way, and are tried there now */
+  function stillHere(cid, entries) {
+    follows.follow({ say: true });
+    const went = entries.filter((e) => inPark(e) && e.cid !== cid); for (const e of went) e.nextAt = clock.now();
+    if (went.length) { handRetry(); scheduleRetry(); }
+    return entries.filter((e) => !went.includes(e));
   }
   function removeRetry(e) {
     const q = retry[e.cid];
@@ -1622,9 +1752,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     rereadRetry();   // B-f276's remainder: a HELD park's file read again at the park's own road (no-op when it reads)
     const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text, fromName: opts.fromName || null, cardText: opts.cardText || null, kind, ...(opts.group ? { group: opts.group } : {}), spendReason, producer: (opts.retry && opts.retry.producer) || null, meta: (opts.retry && opts.retry.meta) || null,
       charged: charged ? { reason: charged.reason, identity: charged.identity ? { key: charged.identity.key, name: charged.identity.name || charged.identity.key } : null, hold: charged.hold || null, holdAt: now } : null,
-      firstAt: now, attempts: [attempt], nextAt: now + RETRY_STEPS_MS[0], retries: 0, ...(waitsLift ? { waitsLift } : {}) };   // B-ef83 unit 1's cure: a held first try's mark rides the write that parks it
+      filedAt: Number(opts.since) || follows.stamp(cid, now), firstAt: now, attempts: [attempt], nextAt: now + RETRY_STEPS_MS[0], retries: 0, ...(waitsLift ? { waitsLift } : {}) };   // B-ef83 unit 1's cure: a held first try's mark rides the write that parks it
     if (sentUnanswered(attempt)) countUnanswered(cid, [e], e.charged);
     if (judgeParked(e).keep) askLater(e);   // B-0ec4 unit 2: a clear made while its frame was on the wire found it nowhere
+    if (!follows.stays(cid, e.filedAt)) follows.followSoon();   // row B-8893: so did a change of its conversation's id
     retryQueue(cid).push(e);
     writeRetryNow();
     scheduleRetry();
@@ -1663,7 +1794,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       scheduleRetry();
       return { parked: true, id: same.id, retryAt: same.nextAt, retryInMs: Math.max(0, same.nextAt - now), merged: true };
     }
-    const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text, fromName, cardText: null, kind, spendReason, producer, key, meta, senders: sender ? [sender] : [], held: { why: 'paced', reason: String(reason).slice(0, 200) }, charged: null, firstAt: now, attempts: [{ at: now, reason: String(reason).slice(0, 200), phase: 'pace', busy: null, late: 0, why: 'first' }], nextAt: at, retries: 0 };
+    const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text, fromName, cardText: null, kind, spendReason, producer, key, meta, senders: sender ? [sender] : [], held: { why: 'paced', reason: String(reason).slice(0, 200) }, charged: null, filedAt: follows.stamp(cid, now), firstAt: now, attempts: [{ at: now, reason: String(reason).slice(0, 200), phase: 'pace', busy: null, late: 0, why: 'first' }], nextAt: at, retries: 0 };
     retryQueue(cid).push(e);
     writeRetryNow();
     scheduleRetry();
@@ -1712,7 +1843,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // r16886: a first try kept here goes at its lift as a first try goes (`neverTried`): its local inbox, else the WHOLE ladder; «not running» is its producer's first answer
   const SA = require('../spend-authorizer.js');
   function waitLift(entries, why, at = clock.now()) {
-    const marked = (entries || []).filter((e) => e && retry[e.cid] && retry[e.cid].includes(e));
+    const marked = (entries || []).filter(inPark);
     if (!marked.length) return 0;
     for (const e of marked) { e.waitsLift = { why: String(why), since: at }; delete e.inflight; }
     handRetry();
@@ -1779,7 +1910,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // its hand-over would be refused (msg_stash_unread) and the wake ended «failed» for good; it goes at the lift (the lift arms the park)
     if (isEnded(e) && isHeld()) return { why: 'the messages waiting for conversations could not be read now (their file is held)', by: null, stash: true };   // r3326: ENDED wakes only (a live one posts to its inbox, no claim)
     // row B-8893: the list that says which conversation goes on under another id cannot be read, so whether this one may start could not be judged (delivery-wake.js wentOn): no place in the line meanwhile. One its own wake resumed already (`resumedAs`) is that session's while it runs: that hand-over asks no name
-    if (isEnded(e) && !(e.resumedAs && activeSessions && activeSessions.has(String(e.resumedAs.sessionId))) && require('./groups-hold.js').held()) return { why: 'what its conversation is called now is not known: the Task Group list, which keeps the earlier ids of a conversation, could not be read', by: null };
+    const resumed = isEnded(e) && !!e.resumedAs && !!activeSessions && activeSessions.has(String(e.resumedAs.sessionId));
+    if (isEnded(e) && !resumed && require('./groups-hold.js').held()) return { why: 'what its conversation is called now is not known: the Task Group list, which keeps the earlier ids of a conversation, could not be read', by: null, names: true };
+    // …and so of any that is older than what runs under its id now (keepsFor), for whatever reason the names are not known: never posted to whoever has that id (a wake owed to an ended one: attemptEnded)
+    if (!isEnded(e) && !follows.known() && keepsFor(e.cid)(e)) return { why: 'what its conversation is called now is not known yet: the Task Group list keeps the earlier ids of a conversation', by: null, names: true };
     const ps = producersOf(e);
     let first = null, every = ps.length > 0;
     for (const p of ps) {
@@ -1831,9 +1965,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const at = clock.now();
     const marked = [], lifted = [];
     for (const e of q) {
-      if (!e || e.inflight || e.ho || !(isOwed(e) || isEnded(e))) continue;
+      if (!e || e.inflight || e.ho || !(isOwed(e) || isEnded(e) || e.waitsHeld || !follows.known())) continue;   // (a plain one is held for the names alone)
       const h = heldWhy(e);
-      if (h) { if (setAside(e, h.why, at, h.by ? { by: h.by } : h.pace ? { pace: true } : h.stash ? { stash: true } : {})) marked.push(e); continue; }
+      if (h) { if (setAside(e, h.why, at, h.by ? { by: h.by } : h.pace ? { pace: true } : h.stash ? { stash: true } : h.names ? { names: true } : {})) marked.push(e); continue; }
       if (!e.waitsHeld) continue;
       // the producer that said held is not registered yet (the boot's window): unknown is held — the mark stays until it registers
       // B-f276 1c (主开发 r809 (2)): a mark the PACE said (its file held) stays until the pacer registers — unknown is held, never a wake
@@ -1853,7 +1987,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     stashChanged(cid);
     return marked.length + lifted.length;
   }
-  function registerOwedWake(producer, hooks) { if (producer && hooks && typeof hooks.render === 'function') { owedProducers.set(producer, hooks); scheduleRetry(); } }
+  function registerOwedWake(producer, hooks) { if (producer && hooks && typeof hooks.render === 'function') { owedProducers.set(producer, hooks); scheduleRetry(); follows.followSoon(); } }
   /** `fn.held(cid, entry)` (optional, B-f276 1a): true = the pace's own file is held — the ONE door sets every owed wake aside (no pace, no force) */
   function registerWakePacer(fn) { if (typeof fn === 'function') { wakePacer = fn; scheduleRetry(); } }
   // ── THE WAKE OWED TO AN ENDED CONVERSATION (piece 7; see isEnded) ──────────────────────────────────────────────────────
@@ -1877,11 +2011,15 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     rereadRetry();   // B-f276's remainder: a HELD park's file read again at the park's own road (no-op when it reads)
     if (hostsHeld() && !localSessionFor(cid) && ownerHostOf(cid)) return { parked: false, live: true, held: true };   // B-95fc U1: a held list makes only a REMOTE owner «unknown» — nothing parked for it (round w00h341sv: a conversation the index calls LOCAL is parked as before)
     const delivery = { producer, spendReason, kind, fromName, cardText: cardText ? String(cardText).slice(0, 2000) : null, sender, meta: meta ? { ...meta } : null };
+    const tried = missOf(cid, 'wake', (x) => x.ended && x.from === String(fromName || ''));   // before its words are judged: a clear may take that name away
     const judged = judgeParked(delivery), holds = (e) => { if (judged.keep) askLater(e); };   // B-0ec4 unit 2: words written before a clear that came while this was on its way here; a judge that cannot say yet is asked again of the wake that holds them
     if (judged.any) { ({ fromName, cardText } = delivery); if (meta && meta.jobId) reason = ''; }
     meta = delivery.meta;
-    const same = (retry[cid] || []).find(isEnded), live = liveForWake(cid), own = same && !same.withdrawn ? same : null;
-    for (const e of startsOf(cid)) if (live || e !== own) { onStart(e, delivery); holds(e); }   // B-0ec4: a start that runs hands this one's words over too (its own entry takes it below)
+    // row B-8893: the try that found it ended may have begun before its conversation went on under another id. Then this is that one's: it rides nothing of whoever has this id now, and goes at the end of this turn of the loop.
+    // Which it is cannot be asked, and the one that runs here began after that try: owed by itself, until the list says it. And it rides no wake here that is somebody else's, or that nobody can place (owedHere)
+    const its = tried && follows.nameNow(cid, tried.at), went = !!tried && (its === null ? beganOf(cid) > tried.at : its !== String(cid));
+    const same = went ? null : (retry[cid] || []).find((x) => isEnded(x) && owedHere(cid, x)), live = !went && liveForWake(cid), own = same && !same.withdrawn ? same : null;
+    for (const e of went ? [] : startsOf(cid)) if (live || e !== own) { onStart(e, delivery); holds(e); }   // B-0ec4: a start that runs hands this one's words over too (its own entry takes it below)
     if (live) return { parked: false, live: true };   // B-95fc U1: a remote conversation its machine said ended is not «live»
     if (same && !own) {   // B-0ec4: its start runs and the message it was for was taken back — the start is this delivery's now
       log(`[deliver] ${cid}: ended — owed ONE wake (${same.id}, ${producer} under ${spendReason}): it takes over the resume of a message taken back`);
@@ -1904,7 +2042,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       return { parked: true, id: same.id, merged: true, inLine: !!same.inflight };
     }
     const now = clock.now();
-    const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text: null, fromName, cardText: cardText ? String(cardText).slice(0, 2000) : null, kind, spendReason, producer, producers: [producer], key: null, meta, metas: meta ? [meta] : [], senders: sender ? [sender] : [], held: { why: 'ended', reason: String(reason || '').slice(0, 200) }, charged: null, firstAt: now, nextAt: now, attempts: [], deliveries: 1 , ...(away ? { away } : {}) };
+    const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text: null, fromName, cardText: cardText ? String(cardText).slice(0, 2000) : null, kind, spendReason, producer, producers: [producer], key: null, meta, metas: meta ? [meta] : [], senders: sender ? [sender] : [], held: { why: 'ended', reason: String(reason || '').slice(0, 200) }, charged: null, filedAt: tried ? tried.at : follows.stamp(cid, now), firstAt: now, nextAt: now, attempts: [], deliveries: 1 , ...(away ? { away } : {}) };
+    if (!follows.stays(cid, e.filedAt)) follows.followSoon();   // row B-8893: owed since the try that found it ended began
     holds(e);
     retryQueue(cid).push(e);
     writeRetryNow();
@@ -1921,7 +2060,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  `withdrawn`, until its start has answered (it hands nothing over): the first delivery that asks meanwhile takes it over, on disk before
    *  it is told so (the mark may have landed: a boot drops a wake that carries it). A wake that comes back from a held file asks in the same
    *  way (its file is written once, at the lift's end). Riders leave with the wake alone — an answer that keeps it owed keeps them. */
-  const startsOf = (cid) => [...(retry[cid] || []).filter((x) => isEnded(x) && x.inflight && !x.posting), ...lateOf(cid)];   // in the resume line, and past its bound
+  /** `e`, which stands under `c`, is owed to the conversation called `cid` now (row B-8893: a start may give it another id before it answers, and the earlier one may be opened again). Not known just now: by where it stands */
+  const stillOf = (c, e, cid) => { const its = follows.nameNow(c, standsSince(e)); return (its === null ? c : its) === String(cid); };
+  /** …to the one that has the id it stands under, and that is shown: one wake is enough for two such */
+  const owedHere = (c, e) => stillOf(c, e, c) && !follows.notShown(e);
+  const startsOf = (cid) => [...Object.keys(retry).flatMap((c) => retry[c].filter((x) => isEnded(x) && x.inflight && !x.posting && stillOf(c, x, cid))), ...lateFor(cid)];   // in the resume line, and past its bound
   const onStart = (e, d, now = true) => { if (e.withdrawn) { takeOverStart(e, d); if (now) writeRetryNow(); } else { e.riders = [...(Array.isArray(e.riders) ? e.riders : []), d].slice(-ENDED_METAS); handRetry(); } };
   function takeOverStart(e, d) {
     delete e.withdrawn; delete e.riders; delete e.reasons;
@@ -1937,9 +2080,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const sendersOf = (x) => (Array.isArray(x.senders) ? x.senders : x.sender ? [x.sender] : []);   // a park entry, or one delivery's own facts
   const lateStarts = new Map();   // cid → [entry] — owed wakes that left the park at the line's own bound while their start may still answer (noteLateWake, or forgetLateStart when it answers with no hand-over)
   /** …while it may: ONE WHOSE END NEVER COMES IS OVER after LATE_START_MS (the park's own hour), or with its conversation
-   *  (noteConversationEnded) — from then on nobody rides it, no take-back is judged over it, and its answer makes no wake owed again */
+   *  (noteConversationEnded; one kept under an earlier id goes by its hour) — from then on nobody rides it, no take-back is judged over it, and its answer makes no wake owed again */
   const LATE_START_MS = RETRY_MAX_MS;
   const lateOf = (cid) => { const all = lateStarts.get(cid) || [], l = all.filter((x) => Math.abs(clock.now() - x.lateAt) < LATE_START_MS); if (l.length < all.length) { if (l.length) lateStarts.set(cid, l); else lateStarts.delete(cid); } return l; };
+  /** …of this conversation, under whichever id it began (stillOf) */
+  const lateFor = (cid) => [...lateStarts.keys()].flatMap((c) => lateOf(c).filter((e) => stillOf(c, e, cid)));
   const noteLate = (cid, e) => { for (const c of [...lateStarts.keys()]) lateOf(c); e.lateAt = clock.now(); lateStarts.set(cid, [...lateOf(cid), e].slice(-5)); };
   const notLate = (cid, e) => { const l = (lateStarts.get(cid) || []).filter((x) => x !== e); if (l.length) lateStarts.set(cid, l); else lateStarts.delete(cid); };
   /** every delivery's own facts an owed wake carries — each producer finds ITS deliveries in the answer (`wake`) whichever
@@ -1953,9 +2098,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  wake posted nothing), a turn runs on it now, or another session is live for it → those words; null: only the wake made it live */
   function otherHandOf(cid, mark, why) {
     if (why === 'turn-end') return 'a turn ended on it after its wake resumed it';
-    const s = localSessionFor(cid);
+    // row B-8893: that session may go on under another id by now, and somebody may have opened the earlier one again: their session is no hand on it
+    const its = activeSessions ? activeSessions.get(String(mark.sessionId)) : null, on = addressableId(its), s = on && on !== String(cid) ? its : localSessionFor(cid);
     if (!s) return null;
-    if (activeSessions && activeSessions.get(String(mark.sessionId)) !== s) return 'another session runs it';
+    if (activeSessions && its !== s) return 'another session runs it';
     const TF = require('./turn-facts.js');   // the ONE turn fact (a terminal-mode session publishes none: unknown, never «a turn runs»)
     return TF.turnKnown(s) && TF.turnOf(s) !== 'idle' ? 'a turn runs on it' : null;
   }
@@ -2011,10 +2157,20 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     let own = ends.find((x) => x.resumedAs && x.resumedAs.sessionId) || null;
     const other = own ? otherHandOf(cid, own.resumedAs, why) : null;
     if (own && other) { log(`[deliver] ${cid}: the conversation its wake resumed as ${own.resumedAs.sessionId} runs by another hand (${other}) — the words ride that hand's turns`); for (const x of ends) delete x.resumedAs; own = null; handRetry(); }
-    if (!own && liveForWake(cid)) { for (const e of [...ends, ...waiting]) endEnded(e, { outcome: 'running', why: 'it runs again — its next turn carries the words' }); return; }
+    if (!own && liveForWake(cid)) {
+      // row B-8893: that is said of the one it is owed to. One nobody can place is refused, as its start would refuse it (its words in the list are kept, a message group's stand in its log); one that goes on from here waits for its move, and while the names are not known any that is older than what runs waits for them
+      const kept = keepsFor(cid), NOT_SHOWN = 'it may be owed to a conversation that was resumed under another id since, and what VibeSpace keeps of its earlier ids does not show it: what waits is kept';
+      for (const e of [...ends, ...waiting]) { if (!kept(e)) endEnded(e, { outcome: 'running', why: 'it runs again — its next turn carries the words' }); else if (follows.notShown(e)) endEnded(e, { outcome: 'refused', code: 'id_not_shown', why: NOT_SHOWN }); else e.nextAt = clock.now() + 30e3; }
+      if (retry[cid]) { handRetry(); scheduleRetry(); }
+      return;
+    }
     if (!ends.length) return;
     if (!endedHook) return;   // the line is not wired yet (the boot): registerEndedWake schedules the attempt again
-    const [e, ...twins] = own ? [own, ...ends.filter((x) => x !== own)] : ends;
+    // row B-8893: two may be owed under one id, for two conversations: the one that went on from it, and whoever opened it again. One start at a time (the hand-over refuses a second under the same id), and neither rides the other's
+    const later = (l) => { for (const x of l) x.nextAt = clock.now() + 30e3; };
+    if ((retry[cid] || []).some((x) => isEnded(x) && x.inflight)) { later(ends); handRetry(); scheduleRetry(); return; }
+    const e = own || ends[0], twins = owedHere(cid, e) ? ends.filter((x) => x !== e && owedHere(cid, x)) : [];
+    later(ends.filter((x) => x !== e && !twins.includes(x)));
     for (const t of twins) { for (const x of t.senders) if (!e.senders.includes(x)) e.senders.push(x); e.reasons = { ...reasonsOf(t), ...reasonsOf(e) }; e.producers = mergeProducers(e, t); e.metas = [...metasOf(e), ...metasOf(t)].slice(-ENDED_METAS); if (!e.cardText && t.cardText) { e.cardText = t.cardText; e.fromName = t.fromName || e.fromName; } e.deliveries = (Number(e.deliveries) || 1) + (Number(t.deliveries) || 1); if (Array.isArray(t.riders)) e.riders = [...(Array.isArray(e.riders) ? e.riders : []), ...t.riders].slice(-ENDED_METAS); askOf(t, e); removeRetry(t); }
     // r10846 L2: BOUNDED, AND THE END IS TRUE — the producers told what the window says since the last miss (never «running»)
     if (e.resumedAs && resumedSpent(e.resumedAs, e)) { const m = e.resumedAs; endEnded(e, { outcome: 'failed', code: 'stamp-not-landed', why: resumedEndWhy(m, e), sessionId: m.sessionId }); return; }
@@ -2044,11 +2200,19 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // kill during the wait reads an owed wake, never «it may have landed»), and the lift hands the frame, rendered anew, to THAT session
         if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy) && r.sessionId) { delete e.posting; markResumed(e, r); }
         if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy)) { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); endedAnswers.set(e.cid, { outcome: 'waits', code: 'spend-held', why: r.why || null, until: null, at: clock.now() }); waitLift([e], r.spendWhy); return; }   // B-ef83 unit 1: kept, asked at the lift
+        // row B-8893: its conversation went on under another id while this wake stood in the line, or by its own resume: it is owed to that one, and asked there anew, through the gate. Not one whose
+        // frame was on the wire (its answer is the end of it), and not one the line gave up on (its start may still answer)
+        if (r && !['delivered', 'running', 'dropped', 'held', 'waits'].includes(r.outcome) && !['start_bound', 'handover_failed'].includes(r.code) && follows.follow({ say: true }) && (!inPark(e) || e.cid !== cid)) {
+          delete e.agains; endedAnswers.delete(cid);
+          if (inPark(e)) { if (r.sessionId) markResumed(e, r); e.nextAt = clock.now(); }
+          handRetry(); scheduleRetry(); stashChanged(cid);
+          return;
+        }
         if (r && r.outcome === 'waits') { e.waitsReadopt = true; endedAnswers.set(e.cid, { outcome: 'waits', code: r.code || 'readopt-pending', why: r.why || null, until: null, at: clock.now() }); if (readoptDone) { delete e.waitsReadopt; e.nextAt = clock.now(); } handRetry(); stashChanged(e.cid); scheduleRetry(); return; }
         endEnded(e, r && r.outcome === 'again' ? { outcome: 'failed', why: r.why } : r);
       });
     retryInFlight.add(done);
-    done.finally(() => retryInFlight.delete(done));
+    done.finally(() => { retryInFlight.delete(done); follows.followSoon(); });
   }
   /** ANY answer ends an owed wake (no timer retries — the design): said once in the log and to the producers (`wake`). */
   /** the LAST answer an owed wake got, per conversation, while it stays unresumed (the row's «— not resumed: {why}»; in memory:
@@ -2083,7 +2247,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (e.withdrawn && r.outcome !== 'delivered') { log(`[deliver] ${cid}: the late start of ${e.id} handed nothing over — its sender had taken the message back`); return true; }   // B-0ec4
     if (known && r.code === 'taken-back') {   // …and somebody took it over between that answer and this word: owed again, for them, and its next attempt hands the frame to the session it resumed
       if (r.sessionId) markResumed(e, r);
-      e.nextAt = clock.now(); retryQueue(cid).push(e); writeRetryNow(); scheduleRetry();
+      e.nextAt = clock.now(); retryQueue(e.cid).push(e); writeRetryNow(); scheduleRetry(); follows.followSoon();
       return true;
     }
     if (r.outcome === 'delivered' || r.outcome === 'running') noteSettledHeld(cid, r.outcome);   // line 529's small (r2795 (a)): a resume whose rest delivered AFTER the line's bound is a delivery for the record too
@@ -2131,15 +2295,15 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       e.reasons = Object.fromEntries(v.producers.filter((p) => why[p]).map((p) => [p, why[p]]));
       if (first && why[first]) Object.assign(e, { producer: first, spendReason: why[first] });
     };
-    let n = 0;
-    for (const e of (retry[cid] || []).slice()) {
-      const ended = isEnded(e);
+    let n = 0; const moved = new Set([cid]);
+    for (const e of [...(retry[cid] || []), ...Object.keys(retry).filter((c) => c !== cid).flatMap((c) => retry[c].filter((x) => x && x.filedFor === cid))]) {   // row B-8893: its producer may ask by the id it filed it under
+      const ended = isEnded(e), cid = e.cid;
       const asked = ended ? withRiders(e) : e;
       if (ended ? !mergeProducers(asked, {}).includes(producer) || e.posting || e.ho || e.withdrawn : !(isOwed(e) && e.producer === producer) || e.inflight || e.ho || e.maybeDelivered) continue;
       let v = null;
       try { v = judge(asked, ended); } catch (err) { log(`[deliver] ${cid}: ${e.id}: its producer could not judge it after a take-back (${(err && (err.code || err.name)) || 'an error'}) — it stands`); continue; }
       if (!v) continue;
-      n++;
+      n++; moved.add(cid);
       if (v !== 'end') { leaveTo(e, asked, v); continue; }
       releaseHoldOf(e);
       e.withdrawn = clock.now();
@@ -2148,14 +2312,14 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       emitRetry('withdrawn', cid, e, { ended });
       log(`[deliver] ${cid}: the wake it was owed (${e.id}, ${ended ? 'a resume' : 'held for the pace'}) ends — its sender took the message back`);
     }
-    for (const e of lateOf(cid)) {
+    for (const e of new Set([...lateOf(cid), ...lateFor(cid)])) {   // (by the id it was asked for under as well: whoever takes a message back knows that one)
       const asked = withRiders(e);
       if (e.withdrawn || !mergeProducers(asked, {}).includes(producer)) continue;
       let v = null;
       try { v = judge(asked, true); } catch { v = null; }
       if (v) { if (v === 'end') { e.withdrawn = clock.now(); delete e.riders; } else leaveTo(e, asked, v); n++; }
     }
-    if (n) { handRetry(); stashChanged(cid); scheduleRetry(); }
+    if (n) { handRetry(); for (const c of moved) stashChanged(c); scheduleRetry(); }
     return n;
   }
   /** the owed entries of a producer for a conversation (the SAME objects — `retryTake` takes them) */
@@ -2300,7 +2464,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const riders = [];
     let taken = emitRetry('fell', e.cid, e, extra, riders);
     if (isOwed(e) && sayOwedFall(e, extra)) taken = true;
-    if (!taken) { let st = null; try { st = stashFor(e.cid, { source: 'agent', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, parkId: e.id, held: { kind: LIVE_FALLS.includes(kind) ? 'not-reachable' : kind, ...detail } }); } catch (err) { log('[deliver] the fallen entry could not be stashed:', err && err.message); } fellAnswer.set(e, st ? { stored: st.stored === true, why: st.why || null } : { stored: false, why: notOnDiskWhy() }); if (!(st && st.stored === true)) riders.push((step) => { whenStashLanded(() => step()); }); }   // U1 (r6888): not on disk yet (a failed or held write) — the park keeps its copy until the list lands
+    if (!taken) { let st = null; try { st = stashFor(e.cid, { source: 'agent', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, parkId: e.id, stands: e, held: { kind: LIVE_FALLS.includes(kind) ? 'not-reachable' : kind, ...detail } }); } catch (err) { log('[deliver] the fallen entry could not be stashed:', err && err.message); } fellAnswer.set(e, st ? { stored: st.stored === true, why: st.why || null } : { stored: false, why: notOnDiskWhy() }); if (!(st && st.stored === true)) riders.push((step) => { whenStashLanded(() => step()); }); }   // U1 (r6888): not on disk yet (a failed or held write) — the park keeps its copy until the list lands
     leaveParkWhenLanded([e], riders);
     stashChanged(e.cid);
   }
@@ -2366,11 +2530,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  fresh verdict for the frame — a refusal falls the frame's entries as a first attempt's would), then the post. */
   async function attemptRetry(cid, why) {
     if (retryClosed) return;   // shutting down: no new post leaves (the ones in flight are waited for)
+    if (follows.due()) follows.follow({ say: true });   // row B-8893: before anything is posted, or falls, under an id its conversation may have left
     asideHeld(cid);   // B-f276 1a: THE DOOR, before any road — a held wake is set aside (every road below passes over it)
     askParked(cid);   // B-0ec4 unit 2: the clears a start's own file never heard of
     judgeRetries(cid);   // lane jobs-addressed-push r4: the turn end's and the timer's attempt ask each entry's producer first
     attemptEnded(cid, why);   // piece 7: a wake owed to an ENDED conversation goes to the resume line (or leaves: it runs again); r10846: a turn's end is another hand's
     const tk = takenByList(cid);   // r10072 (1): a previous run's entry whose copy the list holds leaves as taken — before any fall or frame
+    for (const e of (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !isEnded(x) && !aside(x) && !unready(x) && keepsFor(cid)(x) && follows.notShown(x))) fellRetry(e, 'not-reachable', 'its conversation may have been resumed under another id since, and what VibeSpace keeps of its earlier ids does not show whose this is');   // row B-8893: its words wait in the list, kept there (a wake owed to an ended one is refused by its start: delivery-wake.js wentOn)
     // a producer that never came up in a whole hour of this process: nothing here can send it — said, like every owed entry's end (D4)
     for (const e of (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !aside(x) && unready(x) && clock.now() - boundStart(x) > RETRY_MAX_MS)) fellRetry(e, 'not-reachable', `nothing on this server can send it (its producer «${e.producer}» never came up)`, { expired: true });
     for (const e of (retry[cid] || []).filter((x) => x && x.maybeDelivered && !x.inflight && !x.ho && !aside(x) && !unready(x))) fellRetry(e, 'not-reachable', 'it was being posted when the previous server stopped — its frame may have landed, so it is not posted again', { maybeDelivered: true });
@@ -2506,7 +2672,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       for (const e of shown) { const w = words.get(e); if (w) w.missed = r; }   // B-0ec4: whether the words may have left the hub is its producer's to read (release)
       if (r && r.refused === 'spend' && SA.isHeldWhy(r.why)) { waitLift(shown, r.why); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift
       if (r && r.refused === 'spend') { for (const e of shown) fellRetry(e, 'spend-cap', r.reason || 'spend budget', { why: r.why || undefined, identity: r.identity ? String(r.identity.name || r.identity.key) : undefined, cap: Number.isFinite(Number(r.cap)) && r.cap != null ? Number(r.cap) : undefined, retryAfter: Number(r.retryAfter) > 0 ? Number(r.retryAfter) : undefined, capUnset: r.capUnset === true ? true : undefined }); return; }   // B-0a33 (3)
-      if (r && r.notRunning) { for (const e of shown) fellRetry(e, 'not-running', r.reason || 'the conversation is no longer running', neverTried(e) && r.unreachable === true ? { unreachable: true, hostId: r.hostId || null, since: r.since } : {}); return; }
+      if (r && r.notRunning) { for (const e of stillHere(cid, shown)) fellRetry(e, 'not-running', r.reason || 'the conversation is no longer running', neverTried(e) && r.unreachable === true ? { unreachable: true, hostId: r.hostId || null, since: r.since } : {}); return; }
       const attempt = { at: now, reason: (r && r.reason) || 'unknown', phase: (r && r.phase) || null, busy: null, late: 0, why, ...(sentUnanswered(r) ? { unanswered: true } : {}) };   // the other machine's lost answer has no phase of its own
       let step = Infinity;
       const keep = frame.rest.filter((e) => retry[cid] && retry[cid].includes(e));   // a turn the post opened may have carried them already
@@ -2598,12 +2764,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // an owed wake keeps its schedule while its session lives (a CLI restarting); a transient entry falls as it always did
     const gone = !(r && r.transient) || !peerMsg.findPeer(cid);
     const stays = gone && !!localSessionFor(cid) && !liveWithoutLane(cid);
-    if (gone) { for (const e of shown) if (!(stays && isOwed(e))) fellRetry(e, 'not-running', attempt.reason, { first: firsts.has(e) }); if (!stays || !shown.some(isOwed)) return; }
+    const left = gone ? stillHere(cid, shown) : shown;   // row B-8893
+    if (gone) { for (const e of left) if (!(stays && isOwed(e))) fellRetry(e, 'not-running', attempt.reason, { first: firsts.has(e) }); if (!stays || !left.some(isOwed)) return; }
     // the bound is on the SCHEDULE: an entry whose next attempt would fall past RETRY_MAX_MS from its first miss is not
     // retried; the frame's survivors share ONE next instant (the most eager step among them — a failed frame costs nothing)
     let step = Infinity;
     const keep = frame.rest.filter((e) => retry[cid] && retry[cid].includes(e));   // the entries beyond the frame's bound wait with the frame: a failed frame moves EVERY entry, or the timer re-arms at 0 ms for ever (verify r1: reproduced as a hot loop); one a turn carried meanwhile is gone
-    for (const e of shown) {
+    for (const e of left) {
       if (gone && !isOwed(e)) continue;   // fell above
       const st0 = RETRY_STEPS_MS[Math.min(Math.max(0, postAttempts(e) - 1), RETRY_STEPS_MS.length - 1)];   // a pace refusal is no post: the backoff counts posts (a transient entry's attempts are all posts)
       const st = isOwed(e) ? owedStep(e, st0) : st0;   // an owed wake's last attempt is AT its bound
@@ -2669,7 +2836,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function endStampSpell() {
     if (!stampSpell) return;
     const sp = stampSpell; stampSpell = null; stampTries.clear();
-    const back = [...sp.entries].filter((e) => e && retry[e.cid] && retry[e.cid].includes(e) && !e.inflight);
+    const back = [...sp.entries].filter((e) => inPark(e) && !e.inflight);
     const rest = slowLeft(retryFile);   // B-574d: a disk that lands each write too late: the floor's end, never the next landing
     for (const e of back) e.nextAt = clock.now() + rest;
     log(`[deliver] the retry park is on disk again: ${sp.n} post${sp.n === 1 ? ' was' : 's were'} put back in this spell (${Math.round((clock.now() - sp.at) / 1000)} s) — ${!back.length ? 'none waits' : rest ? `they go in ${Math.ceil(rest / 1000)} s (this storage lands the park later than a post waits for it, twice in a row)` : 'they go now'}`);
@@ -2690,10 +2857,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const attempting = new Map();   // cid → the attempt promise in flight
   async function runAttempt(cid, why) {
     while (attempting.has(cid)) { try { await attempting.get(cid); } catch { } }
-    const p = attemptRetry(cid, why);
+    const began = follows.stamp(cid, clock.now()), p = attemptRetry(cid, why);
     attempting.set(cid, p);
     retryInFlight.add(p);
-    try { await p; } finally { retryInFlight.delete(p); if (attempting.get(cid) === p) attempting.delete(cid); if (retryClosed) releaseParkedHolds(); }
+    try { await p; } finally { retryInFlight.delete(p); if (attempting.get(cid) === p) attempting.delete(cid); if (retryClosed) releaseParkedHolds(); else { postOver(cid, began); if (retry[cid]) follows.followSoon(); } }
   }
   /** B-574d: AT THE STOP (closeRetries) and at an error the hub still sees (server.js), what waits in the park has not run: its place in the
    *  ceiling goes back before the spend ledger's own stop, or the next start counts it as left open and counts it again when it runs. A post
@@ -2735,13 +2902,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  back, they leave the park, the producer hears `delivered` with `via` */
   function retryTake(cid, entries, { via = 'hand-over', lane = null } = {}) {
     const mine = [];
-    for (const x of (entries instanceof Set ? [...entries] : Array.isArray(entries) ? entries : [])) { const e = x && x._retry ? x._retry : x; if (e && !e.inflight && retry[cid] && retry[cid].includes(e)) mine.push(e); }   // never one in flight (verify r1)
+    for (const x of (entries instanceof Set ? [...entries] : Array.isArray(entries) ? entries : [])) { const e = x && x._retry ? x._retry : x; if (inPark(e) && !e.inflight) mine.push(e); }   // never one in flight (verify r1). (row B-8893: by the id it stands under now, here and in the two doors below: it may have gone on since it was read)
     if (!mine.length) return [];
     for (const e of mine) { releaseHoldOf(e); delete e.ho; removeRetry(e); }
     handRetry();
-    for (const e of mine) emitRetry('delivered', cid, e, { lane, attempts: e.attempts.length, via, deliveredAt: clock.now(), parkedFor: clock.now() - e.firstAt });
-    for (const e of mine) if (isOwed(e)) { const h = owedProducers.get(e.producer); try { if (h && typeof h.cancelled === 'function') h.cancelled(cid, e); } catch (err) { log('[deliver] an owed wake\'s producer threw at its cancel:', err && err.message); } }
-    stashChanged(cid);
+    for (const e of mine) emitRetry('delivered', e.cid, e, { lane, attempts: e.attempts.length, via, deliveredAt: clock.now(), parkedFor: clock.now() - e.firstAt });
+    for (const e of mine) if (isOwed(e)) { const h = owedProducers.get(e.producer); try { if (h && typeof h.cancelled === 'function') h.cancelled(e.cid, e); } catch (err) { log('[deliver] an owed wake\'s producer threw at its cancel:', err && err.message); } }
+    for (const id of new Set([cid, ...mine.map((e) => e.cid)])) stashChanged(id);
     scheduleRetry();
     return mine;
   }
@@ -2753,11 +2920,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function claimRetry(cid, entries, id = null, { handed = false } = {}) {
     const tag = id ? String(id) : 'ho';
     const mine = [];
-    for (const x of (Array.isArray(entries) ? entries : [])) { const e = x && x._retry ? x._retry : x; if (e && !e.inflight && retry[cid] && retry[cid].includes(e)) { e.ho = tag; mine.push(e); } }   // never one in flight (verify r1)
+    for (const x of (Array.isArray(entries) ? entries : [])) { const e = x && x._retry ? x._retry : x; if (inPark(e) && !e.inflight) { e.ho = tag; mine.push(e); } }   // never one in flight (verify r1)
     let released = false, landing = null;
     if (mine.length && !handed) writeRetryNow('msg-retry.json: a typing turn\'s claim');   // B-574d U4: a claim is a stamp before the act it speaks for (as R4's three); its release is handed
     else if (mine.length) landing = handedLanding('a hand-over\'s claim of parked entries');
-    const release = () => { if (released) return; released = true; let n = 0; for (const e of mine) if (e.ho === tag) { delete e.ho; n++; } if (n) { handRetry(); scheduleRetry(); } };
+    const release = () => { if (released) return; released = true; let n = 0; for (const e of mine) if (e.ho === tag) { delete e.ho; n++; } if (n) { handRetry(); scheduleRetry(); follows.followSoon(); } };
     release.onDisk = (o) => (landing ? landing(o) : Promise.resolve(true));
     release.failing = () => !!parkFailing;   // a claim not on disk is said as failed or as late, whichever it is
     return release;
@@ -2774,7 +2941,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     let peer = null;
     try { peer = peerMsg.findPeer(cid); } catch { peer = null; }
     if (!peer) return false;
-    armedHandover.set(cid, { at: clock.now(), why });
+    armedHandover.set(cid, { at: follows.stamp(cid, clock.now()), why });
     stashChanged(cid);
     return true;
   }
@@ -3028,19 +3195,21 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // THE QUEUED WAKE (lane queued-is-not-woke, law 1): a frame written to a wrapper whose conversation is IN A TURN waits in
   // that wrapper's queue — it is not «woke», not «read», not charged until a turn carries it (src/server/queued-wakes.js)
   // reservationState: the guard's word before any marked copy; stashHas: a handed-back frame's words still wait (round 4)
-  const queued = require('./queued-wakes.js').create({ dataDir, noteSpend, releaseSpend, reservationState, waitingReservations, waitingOverCap, pull: (cid, item, holder) => pullQueued(cid, item, holder), stashHas: (cid, ref) => (stash[cid] || []).some((e) => e && e.ref === ref), takeStash: (cid, ref) => takeStashed(cid, ref), log });
+  const queued = require('./queued-wakes.js').create({ dataDir, noteSpend, releaseSpend, reservationState, waitingReservations, waitingOverCap, pull: (cid, item, holder) => pullQueued(cid, item, holder), stashHas: (cid, ref) => filedUnder(cid).some((e) => e && e.ref === ref), takeStash: (cid, ref) => takeStashed(cid, ref), log });
   /** B-0ec4: THE WORDS OF A FRAME THAT CAME BACK, OUT OF THE STASH FOR GOOD — its sender took it back. Neither «drained» (that is «read»: the
    *  frame's entry would be carried) nor «evicted» is said: the entry's own end is (queued-wakes settleTaken). → 'taken' | 'maybe' (taken,
    *  but it had gone out once and nobody confirmed it) | 'claimed' (an answer or a hand-over holds it right now: on its way) | 'none' | 'held' (the stash's file could not be read: nothing is known) */
   function takeStashed(cid, ref) {
-    const q = stash[cid] || [];
-    const mine = q.filter((e) => e && e.ref === ref);
+    const mine = filedUnder(cid).filter((e) => e && e.ref === ref);
     if (mine.some((e) => e.ho)) return 'claimed';
     if (isHeld()) return 'held';
     if (!mine.length) return 'none';
-    const keep = q.filter((e) => !mine.includes(e));
-    if (keep.length) stash[cid] = keep; else delete stash[cid];
-    handStash(); stashChanged(cid);
+    for (const id of Object.keys(stash).filter((c) => isConvName(c) && Array.isArray(stash[c]) && stash[c].some((e) => mine.includes(e)))) {   // (row B-8893: one that went on with its conversation too)
+      const keep = stash[id].filter((e) => !mine.includes(e));
+      if (keep.length) stash[id] = keep; else delete stash[id];
+      stashChanged(id);
+    }
+    handStash();
     return mine.some((e) => e.wentOut) ? 'maybe' : 'taken';
   }
   // B-60a0 U3 follow (主开发 r13973 J6): a frame whose card rides its carry (the chat-jump rung's) — drawn now, once
@@ -3199,8 +3368,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // a held-back frame's words were HANDED by the stash (its drain names the ref) ⇒ that record is read now
   onStash((ev, cid, entries) => {
     try {
-      if (ev === 'drained') queued.noteStashDrained(cid, (entries || []).map((e) => e && e.ref));
-      else if (ev === 'evicted') queued.noteStashEvicted(cid, (entries || []).map((e) => e && e.ref));   // round 3: an evicted hand-back leaves (said)
+      const by = new Map(); for (const e of entries || []) if (e) { const id = e.filedFor || cid; by.set(id, [...(by.get(id) || []), e.ref]); }   // row B-8893: that record keeps the id the frame was handed back under
+      if (ev === 'drained') for (const [id, refs] of by) queued.noteStashDrained(id, refs);
+      else if (ev === 'evicted') for (const [id, refs] of by) queued.noteStashEvicted(id, refs);   // round 3: an evicted hand-back leaves (said)
     } catch (e) { log('[deliver] queued stash note failed:', e.message); }
   });
   const turnStartListeners = new Set();
@@ -3705,6 +3875,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       return { text: kind === 'notification' ? vibespaceNoticeText(body) : body, kind, fromName: ent.fromName || null, cardText: ent.text, landed: async () => { drainStash(cid, new Set([ent])); }, release };
     },
     fell: () => true,   // the stash already holds it, the receipt's own card says so
+    goes: (to, e) => !(stash[e.cid] || []).some((x) => x && e.meta && x.ref === e.meta.ref),   // row B-8893: with the entry it wakes for (the list goes first)
   });
   /** WHAT STOPS A WAKE OF THIS CONVERSATION FROM FIRING AT ALL → {cause, why} (its cause from the ONE list, its own words), or null when one could (P13): a reachable inbox, wrapper or owning machine, or a live session whose CLI may be back in a moment. A live session the lane cannot reach mid-session says so, never «not running» (acceptance r5, P18: the agy-peer-wake invariant). THE GATE: `parkOwedWake` asks it, so every park does; the doors that must speak before they park ask it too */
   function wakeBlock(cid) {
@@ -3736,22 +3907,31 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   async function deliverAtLanding(cid, text, { atLanding = true, ...opts } = {}) {
     const SG = require('./spend-guard.js'), by = Date.now() + SG.LEDGER_WAIT_MS;
     let r = await deliverToConversation(cid, text, opts);
-    const waits = () => atLanding && r && r.ok === false && r.refused === 'spend' && r.why === 'ledger-unwritten' && !r.parked && !r.fell;
+    let whose = cid; const waits = () => atLanding && whose && r && r.ok === false && r.refused === 'spend' && r.why === 'ledger-unwritten' && !r.parked && !r.fell;
     if (!waits()) return r;
-    const p = (async () => { while (waits() && await SG.whenLedgerLands(by - Date.now())) r = await deliverToConversation(cid, text, opts); })();
+    // row B-8893: its conversation may go on under another id in that wait, and somebody open the earlier one again: each further call is to the one these words are for. Which that is cannot be asked: the refusal is the answer
+    const again = () => { const began = beganOf(cid); whose = began !== null && began <= opts.since ? cid : follows.nameNow(cid, opts.since); return whose ? deliverToConversation(whose, text, opts) : r; };
+    const p = (async () => { while (waits() && await SG.whenLedgerLands(by - Date.now())) r = await again(); })();
     retryInFlight.add(p);
     try { await p; } finally { retryInFlight.delete(p); }
     return r;
   }
 
+  /** …AND AS THEY REACH IT: when it was entered goes along, for the park and for what its caller files when it misses (missOf) */
+  async function deliverDated(cid, text, opts = {}) {
+    const since = follows.stamp(cid, clock.now()), wall = follows.stamp(cid, Date.now()); let r = null;
+    try { r = await deliverAtLanding(cid, text, { ...opts, since }); return r; }
+    finally { if (!(r && r.ok)) noteMiss(cid, text, since, wall, { from: opts.fromName, ended: !!(r && r.notRunning && !r.parked) }); postOver(cid, since); }
+  }
+
   return {
     retryHeldState: () => (retryHeld ? { ...retryHeld } : null), _retryReading: () => retryReading,   // B-f276's remainder: the park held unread (a copy), its read again in flight
-    deliverToConversation: deliverAtLanding, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
+    deliverToConversation: deliverDated, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: (hid) => { const h = pairingOf(hid).host; return String((h && (h.name || h.id)) || hid || '').slice(0, 80); }, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
     takeTold,   // B-574d: what a record of delivery names leaves the list at a start
     droppedOf, takeDroppedAgent, seenDropped,   // r10175 (3): the drops at the cap — the agent's line, the person's count
     noteLoadGone,   // r13238 (2): a Codex load that ENDED without landing (its cause; the session's end on each road) — its frames' entries given back now
     noteLoadLanded,   // r13019 / r13025: a Codex resume landed (codex-events' «loaded» record, with ITS session) — the frames that session's load held count their settle bound from now
-    stashEntries, stashKeptCount, rejudgeKept, heldWhyOf, claimStash, claimedCount, restoreStash, registerFrameRestorer, restoreFrame, releasedAtBoot, flush: flushAtStop,
+    stashEntries, stashHas, stashKeptCount, rejudgeKept, heldWhyOf, claimStash, claimedCount, restoreStash, registerFrameRestorer, restoreFrame, releasedAtBoot, flush: flushAtStop,
     // r3003 (a): the stash's hold — its facts (null: read), the person's words, a torn lift's copy and its instant, one read again
     stashHeld: () => { const h = heldHold(); return h ? h.held() : null; }, stashUnreadWords: () => { const h = heldHold(); return h ? h.words() : null; }, stashTorn: () => stashHold.torn(), stashTornAt: () => tornAt, stashReadAgain, stashRefusal: (what) => (heldHold() || stashHold).refusal(what),
     stashTornActed: (cid) => tornActed.has(cid),
@@ -3770,6 +3950,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     queuedEntries: (cid) => queued.entriesFor(cid),
     queuedFileState: () => queued.fileState(), onQueuedFileState: (fn) => queued.onFileState(fn), queuedSetAside: () => queued.setAside(),   // B-e3fe follow-up: an unread msg-queued.json is said in For you, with the person's «set it aside»
     noteProcessGone, noteAttached, sweepQueued,   // round 2: the wrapper gone ⇒ the HUB hands back; a (re)attach ⇒ the hub ASKS for the queue
+    // row B-8893: the move itself (src/server/waiting-follow.js) with what else stands under a conversation's id (`followWith`: the hand-over's marks), and what an id is called now
+    setNames: (n) => follows.setNames(n), followNames: (o) => follows.follow(o), followSoon: () => follows.followSoon(), followWith: (k) => follows.add(k), nameNow: (cid, at) => follows.nameNow(cid, at), stamp: (cid, now) => follows.stamp(cid, now),
     parkOwedWake, registerOwedWake, registerWakePacer, owedEntries, wakeBlock, fellOwed, fellOwedPart,
     parkEndedWake, registerEndedWake, readoptSettled, noteLateWake, forgetLateStart, endedEntries, endedAnswerOf, refusedAloneCids, stashCids, retryWaitingCount, markEndedPosting, markEndedResumed,   // piece 7: a wake owed to an ENDED conversation — a rung of the park, handed to the hub's resume line
       // lane paced-wake-retry: a wake the pace refused is owed — parked for the window's end

@@ -73,6 +73,7 @@ const HOLD = require('../store-read-hold.js');   // …and its hold (lane bl-job
 const { CLEARED_TEXT } = require('../record-clear.js');   // "Clear content…": the sentence a cleared record's copy reads
 const S = require('../stash-summary.js');
 const { sentUnanswered, SAID_ALONE } = require('../delivery-wake.js');   // PURE: a frame that went and got no verdict
+const { standsOf } = require('./waiting-follow.js');   // what an entry says of its time, kept by the copy a hand-over leaves (row B-8893)
 const { capsOf, notificationDelivery } = require('../backend-caps.js');
 const WF = require('./wrapper-files.js');   // r10175 (4): the advert word — the HELD copy of the side file's caps (r10645 R6: heldWrapperCaps)
 /** r10175 (4) / r10645 (the must): does THIS conversation's strip say «typed turns only»? A SENTENCE IS SAID ONLY ON WHAT IS KNOWN: its harness
@@ -260,18 +261,19 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     if (!d || !s) { armMisses.delete(cid); return; }
     const floor = Number(d.RETRY_FLOOR_MS) || 30 * 1000;
     const since = typeof d.sincePost === 'function' ? d.sincePost(cid) : Infinity;
-    if (since < floor) { schedule(() => { runArmed(cid, why, true).catch(() => { }); }, floor - since); return; }   // the floor: never two posts inside it
+    if (since < floor) { const f = { cid: marking(cid) }; floors.add(f); schedule(() => { floors.delete(f); runArmed(f.cid, why, true).catch(() => { }); }, floor - since); return; }   // the floor: never two posts inside it
     if (deferred) {
       const sm = summaryFor(s);
       if (!sm || (sm.dropped && !(Number(sm.count) > 0))) { armMisses.delete(cid); return; }     // drained meanwhile (a prompt, a click); r10645: a drop alone is nothing to hand over
       if (s._isStreaming) { if (typeof d.armStashHandover === 'function') d.armStashHandover(cid, why); return; }   // a turn runs again: its own end runs this
     }
-    const passed = [], r = await handOver(wid, { auto: true, passed });
+    const began = stampOf(cid), passed = [], r = await handOver(wid, { auto: true, passed });
+    cid = nowOf(cid, began);   // row B-8893: its conversation may have gone on under another id meanwhile
     if (r && r.code === 'claim_not_saved') { armAgain(cid, why, r); return; }
     armMisses.delete(cid);
     if (r && r.code === 'spend_refused' && require('../spend-authorizer.js').isHeldWhy(r.why)) {   // B-574d: the gate could not judge — asked once more at that hold's lift, re-checked as after the floor
       log.log?.(`[stash] ${cid}: the armed hand-over after the turn end was not made — the spend gate could not judge (${r.why}); asked again once when that hold lifts, unless the next prompt takes the notices first`);
-      armedHeld.set(cid, { held: String(r.why), why }); waitForLift(r.why); return;
+      armedHeld.set(marking(cid), { held: String(r.why), why }); waitForLift(r.why); return;
     }
     const again = !!r && (r.ok || r.code === 'in_flight') && comeBack(cid, passed);   // what another answer holds was left to it: looked at again by itself (nobody may type there); a press on its way took the rest, and a press comes back for nothing
     if (r && r.ok) log.log?.(`[stash] ${cid}: ${r.delivered} waiting notice(s) posted as a message after the turn ended (hand-over ${r.id}, lane ${r.lane || '?'}${r.held ? `, ${r.held} more held` : ''})`);
@@ -280,15 +282,16 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   /** B-574d SET TWO (主开发 r15177): AN ARMED HAND-OVER WHOSE CLAIM WAS NOT ON DISK IN TIME POSTED NOTHING, AND IS ARMED AGAIN — nobody may type in
    *  that conversation, so no prompt would come to do it. A turn that ends meanwhile takes the arm, as any; else its own timer does, at the
    *  wake chain's longer steps (30 s, 1, 2, 5, 10 min). One timer a conversation; said once, at the first miss in a row */
-  const armMisses = new Map();   // cid → { n: misses in a row, timer }
+  const armMisses = new Map();   // cid → { n: misses in a row, timer, cid: whose it is now (marksGo) }
+  const floors = new Set();      // { cid }: an armed hand-over that waits the floor out
   function armAgain(cid, why, r) {
     const d = getDeliver();
-    const m = armMisses.get(cid) || { n: 0, timer: false }; armMisses.set(cid, m); m.n++;
+    const m = armMisses.get(cid) || { n: 0, timer: false }; m.cid = marking(cid); armMisses.set(cid, m); m.n++;
     const armed = !closed && !!d && typeof d.armStashHandover === 'function' && d.armStashHandover(cid, why);   // no live inbox now: nothing to arm
     if (m.n === 1) log.log?.(`[stash] ${cid}: the armed hand-over after the turn end was not made — ${r.code}: ${r.error} (${armed ? `tried again by itself, first in ${WAKE_STEPS_MS[1] / 1000} s, then at longer steps` : 'the next prompt re-arms it'})`);
     if (!armed || m.timer) return;
     m.timer = true;
-    schedule(() => { m.timer = false; const a = d.takeArmedHandover(cid); if (a) runArmed(cid, a.why, true).catch(() => { }); }, WAKE_STEPS_MS[Math.min(m.n, WAKE_STEPS_MS.length - 1)]);
+    schedule(() => { m.timer = false; const a = d.takeArmedHandover(m.cid); if (a) runArmed(m.cid, a.why, true).catch(() => { }); }, WAKE_STEPS_MS[Math.min(m.n, WAKE_STEPS_MS.length - 1)]);
   }
   { const d0 = getDeliver(); if (d0 && typeof d0.onTurnEnd === 'function') d0.onTurnEnd(async (cid) => { const a = typeof d0.takeArmedHandover === 'function' ? d0.takeArmedHandover(cid) : null; if (a) await runArmed(cid, a.why); }); }
 
@@ -317,6 +320,32 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   const wakeMisses = new Map();   // cid → { n, at }: such looks so far, for the owed notices up to `at` (a newer one is counted from its own first look)
   const wakeChains = new Map();   // cid → { step, at, left }: the conversation's next check is scheduled, and when (no words; `left`: for words left to an answer alone)
   const wakeBusy = new Set();     // cid: its check is running
+  // ROW B-8893: THESE MARKS GO ON WITH THE CONVERSATION TOO (src/server/waiting-follow.js, with what waits for it), and so do those of an armed hand-over (armMisses, armedHeld, floors): the look
+  // that is to come, what ended one, the words a road comes back for. They are of this start alone, and theirs is the conversation that had the id when one was last set there
+  const markedAt = new Map();     // cid → when that was
+  /** now, for a mark of this conversation: behind every change of its id that is known (waiting-follow.js stamp) */
+  const stampOf = (cid) => { const d = getDeliver(), t = now(); try { return d && typeof d.stamp === 'function' ? d.stamp(cid, t) : t; } catch { return t; } };
+  const marking = (cid) => { markedAt.set(cid, stampOf(cid)); return cid; };
+  /** what the conversation that had the id `cid` at `at` is called now (not known just now: that id, and the next ask of everything moves its marks) */
+  const nowOf = (cid, at) => { const d = getDeliver(); let to = null; try { to = d && typeof d.nameNow === 'function' ? d.nameNow(cid, at) : null; } catch { to = null; } return to || cid; };
+  function marksGo(from, to) {
+    const goes = (m) => { const v = m.get(from), had = m.get(to); m.delete(from); if (v && (!had || (Number(v.at) || 0) > (Number(had.at) || 0))) m.set(to, v); };   // two of one kind: the one of the newer notice
+    goes(wakeQuiet); goes(wakeMisses); goes(armedHeld);
+    const words = leftTo.get(from), misses = armMisses.get(from), chain = wakeChains.get(from);
+    leftTo.delete(from); armMisses.delete(from); wakeChains.delete(from); markedAt.delete(from);
+    if (words) leftTo.set(to, new Set([...(leftTo.get(to) || []), ...words]));
+    if (misses) { misses.cid = to; if (!armMisses.has(to)) armMisses.set(to, misses); }
+    for (const f of floors) if (f.cid === from) f.cid = to;
+    if (chain) armWake(to, chain.step, Math.max(0, chain.at - now()), chain.left);   // the same look, when it was to come
+    marking(to);
+    return true;
+  }
+  const marks = {
+    waiting: () => [...markedAt].filter(([cid]) => [wakeQuiet, wakeMisses, wakeChains, leftTo, armMisses, armedHeld].some((m) => m.has(cid)) || [...floors].some((f) => f.cid === cid) || (markedAt.delete(cid), false)).map(([cid, at]) => ({ cid, e: { filedAt: at }, shown: false, went: (to) => marksGo(cid, to) })),
+    moved: () => changed(),
+    after: () => keepNewestRefresh(true),   // two notes of one kind may stand in one queue now
+  };
+  { const d0 = getDeliver(), tie = (d) => { if (d && typeof d.followWith === 'function') d.followWith(marks); }; if (d0) tie(d0); else schedule(() => tie(getDeliver()), 0); }
   const wakeQuiet = new Map();    // cid → { why: 'away' | 'refused' | 'handed' | 'held', at, held?, before? }: its chain ended; `at` = the newest owed notice it saw; `held` = the hold whose lift checks it again, `before` = the quiet that hold came upon (quietUntilLift)
   // THE WAKE'S SESSION BY THE LADDER'S PREDICATE (主开发's round wdtmcza5y, the must): a PENDING FORK carries its parent's id —
   // never the parent's window (addressableId: «never a pending fork»); its payload arms nothing, its window is never checked
@@ -333,22 +362,31 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   // (stillLeft, pastQuiet); what was refused by name, or whose conversation ended, is let go (quiet). In memory: after a restart they ride the
   // next prompt, free
   const leftTo = new Map();   // cid → Set(entry): passed by, and not handed over since
+  /** row B-8893: an answer holds it still, and `w` (what waits here) does not have it: it stands under the id this conversation had when it was passed by, or here behind a gate that keeps it. It goes on, or is
+   *  handed out, once it is free */
+  function heldBefore(e, w) {
+    if (!e || !e.ho || w.msg.includes(e) || w.jobs.includes(e)) return false;
+    const d = getDeliver(), jm = jobsReady();
+    return !!(d && typeof d.stashHas === 'function' && d.stashHas(e)) || !!(jm && !jm.readOnly && jm.pendingNotifs instanceof Map && [...jm.pendingNotifs.values()].some((q) => Array.isArray(q) && q.includes(e)));
+  }
   /** what was passed by and still stands in the list or the jobs' notices — never read from a store's hook (peekNotifs judges, and may stash) */
   function leftOf(cid) {
     const set = leftTo.get(cid);
     if (!set) return [];
     const jm = jobsReady(), w = allWaiting(cid), still = [...w.msg, ...(jm && jm.readOnly ? [] : w.jobs)].filter((e) => set.has(e));   // a read-only engine's drain writes nothing: never come back for (owedOf)
+    for (const e of set) if (heldBefore(e, w)) still.push(e);
     if (still.length) leftTo.set(cid, new Set(still)); else leftTo.delete(cid);
     return still;
   }
   /** `words` were passed by → does anything passed by still stand (held by the answer, by a press on its way, or free again) */
   function leave(cid, words) {
-    if (words.length) leftTo.set(cid, new Set([...(leftTo.get(cid) || []), ...words]));
+    if (words.length) leftTo.set(marking(cid), new Set([...(leftTo.get(cid) || []), ...words]));
     return leftOf(cid).length > 0;
   }
   /** a frame went out, or may have: of what was left only what THIS hand-over passed by is left still. Its words are told (a frame the agent hands
-   *  back gives the SAME entries back: they are not come back for), and what fell past its budget rides the next prompt, as any rest */
-  function stillLeft(cid, passed) { const set = leftTo.get(cid); if (set) for (const e of set) if (!passed.includes(e)) set.delete(e); }
+   *  back gives the SAME entries back: they are not come back for), and what fell past its budget rides the next prompt, as any rest. What somebody
+   *  else holds under an earlier id of this conversation no frame of this one can carry: it is left still (heldBefore); what this one, `id`, holds there it has carried */
+  function stillLeft(cid, passed, id) { const set = leftTo.get(cid), w = set && allWaiting(cid); if (set) for (const e of set) if (!passed.includes(e) && (e.ho === id || !heldBefore(e, w))) set.delete(e); }
   /** → does a look come back */
   function comeBack(cid, words) { if (closed || !leave(cid, words || [])) return false; armWake(cid, WAKE_BUSY_STEP, null, true); return true; }
   /** the notices owed a wake that an answer or a hand-over holds now */
@@ -381,7 +419,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   }
   /** a payload built for a session: only a session IN the map arms (the hub builds one for every live session — a resume, a restore) */
   function noteLive(cid) { const wid = ownWidOf(cid); if (wid != null && mayArm(cid, wid)) armWake(cid, 0); }
-  const quiet = (cid, why, at = newestOf(owedOf(cid))) => { wakeMisses.delete(cid); if (why !== 'handed' && why !== 'held') leftTo.delete(cid); wakeQuiet.set(cid, { why, at, wid: ownWidOf(cid) }); };   // away, or refused by name: what was left is not asked for again (held: the gate could not judge — the lift asks for all of it)
+  const quiet = (cid, why, at = newestOf(owedOf(cid))) => { wakeMisses.delete(cid); if (why !== 'handed' && why !== 'held') leftTo.delete(cid); wakeQuiet.set(marking(cid), { why, at, wid: ownWidOf(cid) }); };   // away, or refused by name: what was left is not asked for again (held: the gate could not judge — the lift asks for all of it)
   // B-574d (主开发 r15568 (1)): A WAKE REFUSED ONLY BECAUSE THE SPEND GATE COULD NOT JUDGE (its record's own write, its lock, a settings
   // read) is owed to that hold's LIFT, as every other turn nobody typed is (r4320): quiet until then, checked again once, at the lift —
   // never by a step of the chain, never quiet for good while a newer notice does not come. The hand-over ARMED at a turn's end (runArmed)
@@ -418,12 +456,13 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     // neither a new notice nor words passed by a moment ago
     const cur = wakeChains.get(cid), wait = ms != null ? ms : WAKE_STEPS_MS[Math.min(step, WAKE_STEPS_MS.length - 1)], rec = { step, at: now() + wait, left: left && (!cur || cur.left) };
     if (cur && rec.at >= cur.at) { cur.left = rec.left; return; }
-    wakeChains.set(cid, rec);
+    wakeChains.set(marking(cid), rec);
     schedule(() => { if (wakeChains.get(cid) !== rec) return; wakeChains.delete(cid); tryWake(cid, step).catch((e) => log.warn?.(`[stash] ${cid}: a wake check failed — ${(e && (e.code || e.name)) || 'error'}`)); }, wait);
   }
   async function tryWake(cid, step) {
     if (closed || wakeBusy.has(cid)) return;
     wakeBusy.add(cid);
+    const began = stampOf(cid);
     let next = null;   // [step, ms] — armed AFTER the check, never from a hook inside it
     try {
       const jm = jobsReady();
@@ -472,7 +511,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       quiet(cid, 'refused');
     } finally {
       wakeBusy.delete(cid);
-      if (next && !closed) armWake(cid, next[0], next[1], !owedOf(cid).some(pastQuiet(cid)));
+      const to = nowOf(cid, began); if (to !== cid) marksGo(cid, to);   // row B-8893: its conversation went on under another id while this look ran
+      if (next && !closed) armWake(to, next[0], next[1], !owedOf(to).some(pastQuiet(to)));
     }
   }
 
@@ -776,6 +816,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  held — neither handed out nor changed (B-f276's keep: the wake's claim waits) — and lets them through once it reads */
   const echoGate = (cid, e) => (e && e.about && typeof e.about.handover === 'string' && memHeld() ? { keep: true } : null);
   { const d0 = getDeliver(); if (d0 && typeof d0.registerStashGate === 'function') d0.registerStashGate(echoGate); else schedule(() => { const d = getDeliver(); if (d && typeof d.registerStashGate === 'function') d.registerStashGate(echoGate); }, 0); }
+  /** row B-8893: a record of delivery keeps the id its frame went out under; the agent's wrapper hands the frame back under the one the conversation has now */
+  const ofNow = (rec, cid) => rec.cid === cid || nowOf(rec.cid, Number(rec.since) || rec.at) === cid;   // `since`: when it was claimed, for its id may have changed while it was posted
   /** every kept frame judged again (the memory reads): its hand-over remembered, the frame its own and not restored yet ⇒ the
    *  ORIGINALS restored (each as itself), THEN the kept frame taken out; its own and already restored ⇒ a second echo, handled as the
    *  release handles one (taken out, never handed out); else it goes as itself (its mark dropped, on disk too) — said.
@@ -794,7 +836,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     for (const cid of d.stashCids()) {
       for (const e of d.stashEntries(cid).filter((x) => x && x.about && typeof x.about.handover === 'string' && !x.ho)) {
         const id = e.about.handover, rec = delivered.get(id), text = String(e.text || '');
-        const ours = !!rec && rec.cid === cid && sameFrame(rec, text);
+        const ours = !!rec && ofNow(rec, cid) && sameFrame(rec, text);
         if (ours && rec.restored) {
           if (typeof d.drainStash === 'function') d.drainStash(cid, new Set([e]));
           again++;
@@ -902,7 +944,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const parkClaim = shownParked.length && typeof d.claimRetry === 'function' ? d.claimRetry(cid, shownParked, id, { handed: true }) : null;   // the park's timer skips a claimed entry; handed: the post waits for its landing off the loop (claimLanded)
     if (parkClaim) releases.push(parkClaim);
     if (jobsText && jm && typeof jm.claimNotifs === 'function') releases.push(jm.claimNotifs(cid, jobs, id));
-    return { ok: true, d, jm, text, n, held, passed, why, pm, shownStashed, shownParked, parkClaim, jobs, jobsText, releases, words: wordsOf({ shownStashed, shownParked, jobs }) };
+    return { ok: true, at: stampOf(cid), d, jm, text, n, held, passed, why, pm, shownStashed, shownParked, parkClaim, jobs, jobsText, releases, words: wordsOf({ shownStashed, shownParked, jobs }) };
   }
   /** the words and the sender names of what a claim holds, AS THEY STAND in their stores (a clear rewrites these very entries in place) */
   function wordsOf({ shownStashed, shownParked, jobs }) { return JSON.stringify([...shownStashed, ...shownParked.map((v) => v._retry || v)].map((e) => [e.text, e.fromName]).concat(jobs.map((n) => [n.text, n.jobName]))); }
@@ -913,7 +955,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   async function finishHandOver(cid, id, prep, frame, r) {   // (async — the census cure's finding 11: its reply may wait for the drained notices' landing)
     const { d, jm, held, shownStashed, shownParked, jobs, jobsText } = prep;
     {
-      if (r && (r.ok || r.unanswered || (r.phase === 'write' && r.reason === 'timeout'))) stillLeft(cid, prep.passed || []);   // written and never answered: it may have landed, as the wake chain's own rule says; a socket that closed mid-write left nothing
+      if (r && (r.ok || r.unanswered || (r.phase === 'write' && r.reason === 'timeout'))) stillLeft(nowOf(cid, prep.at), prep.passed || [], id);   // written and never answered: it may have landed, as the wake chain's own rule says; a socket that closed mid-write left nothing
       if (!r || !r.ok) {
         if (r && (r.unanswered || r.phase === 'write')) for (const e of shownStashed) if (e.ref) e.wentOut = true;   // B-0ec4: it may have landed — a sender that takes the words back later is told so (written with the claim's release)
         if (r && r.refused === 'spend') return { ok: false, code: 'spend_refused', id, error: r.reason || 'the spend ceiling refused this turn', why: r.why || null, retryAfter: r.retryAfter || 0, identity: r.identity || null, cap: r.cap == null ? null : r.cap, ...(r.capUnset ? { capUnset: true } : {}) };
@@ -939,10 +981,10 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       // a parked entry leaves the park (its hold given back — this hand-over billed its own turn) and is remembered as
       // a plain entry: a frame that comes back restores it as a WAITING notice, never as one still being retried. Its id is the one its fall
       // into the list would give it (`p-<park id>`, r9915): the same message put back AND fallen after a kill stands in the list once
-      const parkedAsPlain = shownParked.filter((v) => v._retry).map((v) => ({ e: v._retry, mark: v.held && v.held.unanswered === true ? { maybeDelivered: true, unanswered: true } : {} })).map(({ e, mark }) => ({ source: 'agent', ...(e.id != null && String(e.id) ? { sid: `p-${String(e.id).slice(0, 80)}` } : {}), kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'not-reachable', attempts: (e.attempts || []).length, ...mark } }));
+      const parkedAsPlain = shownParked.filter((v) => v._retry).map((v) => ({ e: v._retry, mark: v.held && v.held.unanswered === true ? { maybeDelivered: true, unanswered: true } : {} })).map(({ e, mark }) => ({ source: 'agent', ...(e.id != null && String(e.id) ? { sid: `p-${String(e.id).slice(0, 80)}` } : {}), kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'not-reachable', attempts: (e.attempts || []).length, ...mark }, ...standsOf(e) }));
       // the exact frame the ladder wrote (headed as a notification) — the wrapper echoes it verbatim, and equality is
       // what makes a frame OURS (verify r3: a tag alone is a string a peer can write)
-      const rec = { cid, msg: [...parkedAsPlain, ...shownStashed], jobs: jobsText ? jobs.slice() : [], at: now(), text: vibespaceNoticeText(frame) };
+      const rec = { cid, msg: [...parkedAsPlain, ...shownStashed], jobs: jobsText ? jobs.slice() : [], since: prep.at, at: now(), text: vibespaceNoticeText(frame) };
       delivered.set(id, rec);
       // "CLEAR CONTENT…" (lane-redact verify r3, reproduced): a clear that landed WHILE the post was on its way rewrote
       // these very entries in their stores (both doors ran before this record existed, so `redactDelivered` had nothing
@@ -1018,6 +1060,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       for (const rel of prep.releases) { try { rel(); } catch { } }
       const next = prepareHandOver(cid, id);
       if (!next.ok) return { ...next, id };
+      next.at = prep.at;   // row B-8893: whose it is, is asked by when it was first claimed
       Object.assign(prep, next);
       log.log?.(`[stash] ${cid}: a clear reached the entries of hand-over ${id} before its frame left — the frame is made anew with what they say now`);
     }
@@ -1097,7 +1140,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     // the group log, its report rides the turn) is taken only while that log holds something UNSEEN for this conversation; with nothing
     // waiting it is refused by name (nothing_waiting), never an empty billed turn — on this road (a file held across a restart lost the
     // record of a resume made while held) and every other. Unknown (no groups engine, a held family) ⇒ the claim as before.
-    if (!prep.ok && (prep.code === 'nothing_waiting' || prep.claimed) && bare && groupsWaitingFor(cid) !== 0) prep = { ok: true, d: getDeliver(), jm: jobsReady(), text: '', n: 0, held: 0, why: null, pm: { text: '', shown: [], rest: [] }, shownStashed: [], shownParked: [], jobs: [], jobsText: '', releases: [], passed: prep.passed || [], bare: true };
+    if (!prep.ok && (prep.code === 'nothing_waiting' || prep.claimed) && bare && groupsWaitingFor(cid) !== 0) prep = { ok: true, d: getDeliver(), jm: jobsReady(), text: '', n: 0, held: 0, why: null, pm: { text: '', shown: [], rest: [] }, shownStashed: [], shownParked: [], jobs: [], jobsText: '', releases: [], passed: prep.passed || [], bare: true, at: stampOf(cid) };
     if (!prep.ok && prep.claimed && back) comeBack(cid, prep.passed);   // its own answer carries them: lost, nobody else would hand them over
     if (!prep.ok) return prep;
     inflight.set(cid, { id, at: now(), p: null, passed: prep.passed || [] });
@@ -1106,10 +1149,13 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   }
   /** After the resume: the claimed frame, under the delivery's reason ('job-notification' | 'peer-message' — each spelled as a
    *  literal for the spend census), with the design's last sentence. → handOver's own answers. */
-  async function handOverWake(cid, claimed, { reason, tail = '', lead = '', from = null, card = null, inboxWaitMs = 0 } = {}) {
+  async function handOverWake(cid, claimed, { reason, tail = '', lead = '', from = null, card = null, inboxWaitMs = 0, sessionId = null } = {}) {
     if (!claimed || !claimed.ok) return { ok: false, code: 'no_claim', error: 'nothing was claimed' };
     const { id } = claimed;
     let { prep } = claimed;
+    // row B-8893: the resumed program may go on under another id at any of these waits. What was claimed stands under this one until the claim ends; whom the frame is for, whose message groups wait and under which id the
+    // rest is come back for is asked of the one it has by then: of its own session (`sessionId`) while that stands, else of the list of changed ids
+    let of = cid, began = prep.at; const here = () => (sessionId && activeSessions && addressableId(activeSessions.get(String(sessionId)))) || nowOf(of, began);
     let doneP = null;
     const cur0 = inflight.get(cid);
     if (cur0 && cur0.id === id) cur0.p = new Promise((res) => { doneP = res; });   // a graceful stop (settle) waits for this hand-over
@@ -1125,28 +1171,31 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       // or handed by another road): an empty billed turn is started for nobody, also by a start the park no longer knows (a late one). WHAT
       // CAME WHILE IT WAS BEING RESUMED was told this start hands it over (a job's result stashed meanwhile): then the hand-over is for that —
       // claimed here, under this same id, and the frame says those words
-      if (prep.bare && groupsWaitingFor(cid) === 0) {
-        const since = prepareHandOver(cid, id);
-        if (since.claimed) comeBack(cid, since.passed);   // its own answer carries them: lost, nobody else would hand them over
+      if (prep.bare && groupsWaitingFor(here()) === 0) {
+        of = here(); began = stampOf(of);   // a bare claim holds nothing under the earlier id: this one is made where the conversation is now
+        const since = prepareHandOver(of, id);
+        if (since.claimed) comeBack(here(), since.passed);   // its own answer carries them: lost, nobody else would hand them over
+        // …its message groups may still know it by the id it had (that is said, never that nothing waits): no frame, for the report of its turn is read by the id of now
+        if (!since.ok && since.code === 'nothing_waiting' && of !== cid && groupsWaitingFor(cid) > 0) return { ok: false, code: 'waits_under_earlier_id', id, error: 'its message group still knows it by the id it had before: the message waits there' };
         if (!since.ok) return since.code === 'nothing_waiting' ? { ok: false, code: 'nothing_waiting', id, error: 'nothing is waiting for this conversation any more' } : { ...since, id };
         prep = claimed.prep = since;
-        const unsavedSince = await claimLanded(cid, id, prep);
+        const unsavedSince = await claimLanded(of, id, prep);
         if (unsavedSince) return unsavedSince;   // the same law for the claim made here (B-574d SET TWO): not on disk in time, nothing is posted
       }
       const { d } = prep, frame = frameOf();
       let r = null;
-      const starts = prep.bare ? reportStarts(cid) : null;   // B-0ec4: from here on the report of the turn this frame starts is on its way
+      const to = here(), starts = prep.bare ? reportStarts(to) : null;   // B-0ec4: from here on the report of the turn this frame starts is on its way
       const cardText = prep.bare ? String(card || lead || '') : S.handoverCardText(prep.n, prep.text, { why: prep.why });
       const fromName = (prep.bare && from) || FROM_NAME;   // a bare wake's card is the message that woke it (the design: «shows the … message card that woke it»)
       try {
         const wait = Number.isFinite(inboxWaitMs) && inboxWaitMs > 0 ? { inboxWaitMs } : {};   // B-95fc U2: a conversation resumed on a paired machine — that machine waits for its inbox
         r = reason === 'peer-message'
-          ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'peer-message', fromName, cardText, atLanding: false, ...wait })
-          : await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'job-notification', fromName, cardText, atLanding: false, ...wait });
+          ? await d.deliverToConversation(to, frame, { kind: 'notification', spendReason: 'peer-message', fromName, cardText, atLanding: false, ...wait })
+          : await d.deliverToConversation(to, frame, { kind: 'notification', spendReason: 'job-notification', fromName, cardText, atLanding: false, ...wait });
       } catch (e) { r = { ok: false, reason: (e && e.message) || String(e) }; }
       if (starts) starts(r);
-      const out = await finishHandOver(cid, id, prep, frame, r);   // awaited INSIDE the try: the claims are released only after the drain's landing wait
-      if (out.ok) comeBack(cid, prep.passed);   // what an answer of its last run held stayed out of this frame
+      const out = await finishHandOver(of, id, prep, frame, r);   // awaited INSIDE the try: the claims are released only after the drain's landing wait
+      if (out.ok) comeBack(here(), prep.passed);   // what an answer of its last run held stayed out of this frame
       return out;
     } finally {
       for (const rel of prep.releases) { try { rel(); } catch { } }
@@ -1188,7 +1237,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       }
     }
     if (!rec) { log.log?.(`[stash] ${cid}: a frame names hand-over ${m[1]}, which this hub no longer remembers (forgotten, or delivered before a boot that lost the memory) — kept as one notice`); return 0; }   // verify r5: never silent
-    if (rec.cid !== cid) return 0;
+    if (!ofNow(rec, cid)) return 0;
     // THE FRAME IS OURS ONLY WHEN IT IS THE FRAME (verify r3): the tag is a string any peer can write into a message
     // of its own; the echoed text must be the one the ladder wrote for this id, whole
     if (!sameFrame(rec, echoed)) { log.log?.(`[stash] ${cid}: a frame names hand-over ${m[1]} but is not its text — stashed as itself`); return 0; }
@@ -1208,6 +1257,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     // which the start never takes out (takeOutDelivered). Marked
     // after them, a record on disk without its mark beside a claim still in a store's file read as DELIVERED: the start took out what the
     // agent never got. Nothing came back at all (a throw): the marks go, the frame goes as itself
+    // (each goes back where it stood, under the id its frame went out under, and on from there with the conversation: row B-8893)
     const jm = jobsReady(), toList = !!(rec.msg.length && d && typeof d.restoreStash === 'function');
     rec.restored = rec.msg.length + rec.jobs.length || -1;
     if (toList) rec.msgOwed = true;
@@ -1216,12 +1266,12 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const unmark = () => { delete rec.restored; delete rec.msgOwed; delete rec.jobsOwed; persistDelivered(); };
     if (toList) {
       const copy = rec.msg;
-      try { k += d.restoreStash(cid, copy, handed ? { keptBy: 'handover-handed', first: file } : {}); } catch (e) { unmark(); throw e; }   // r7045 (1): never «kept on disk» before it landed
+      try { k += d.restoreStash(rec.cid, copy, handed ? { keptBy: 'handover-handed', first: file } : {}); } catch (e) { unmark(); throw e; }   // r7045 (1): never «kept on disk» before it landed
       keepMsgUntilLanded(rec, copy, d);   // U1 (r6888): the originals leave this record only on the list's landing
     }
     let jobsThrew = null;
     if (rec.jobs.length && jm && typeof jm.restoreNotifs === 'function') {
-      try { k += jm.restoreNotifs(cid, rec.jobs); }
+      try { k += jm.restoreNotifs(rec.cid, rec.jobs); }
       catch (e) { if (!(k > 0)) { unmark(); throw e; } jobsThrew = e; }
     }
     rec.restored = k || -1; if (!rec.msgOwed) rec.msg = [];   // spent: the ladder's originals are back in its store (landed — or kept here, owed, until it lands)
@@ -1320,7 +1370,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   /** r3919 (the class): THE REFRESH NOTE's REPLACE ACROSS THE HOLD — while the list was unread, an earlier press's note waiting IN it could not
    *  be taken out (memory only was seen), so the lift's merge kept both (one ref, two texts — r3663's rule). At the lift the NEWEST refresh
    *  note of each conversation stays and the older go: the agent never reads a stale note after the new one */
-  function keepNewestRefresh() {
+  function keepNewestRefresh(gone = false) {
     const d = getDeliver();
     if (!d || typeof d.stashCids !== 'function' || typeof d.stashEntries !== 'function' || typeof d.drainStash !== 'function') return 0;
     let n = 0;
@@ -1332,7 +1382,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       try { d.drainStash(cid, new Set(notes.filter((e) => e !== newest))); n += notes.length - 1; }
       catch (e) { log.warn?.(`[stash] ${cid}: an older refresh note could not be taken out at the list's read — ${(e && e.message) || e}`); }
     }
-    if (n) log.log?.(`[stash] the list of waiting messages read again: ${n} older refresh note${n === 1 ? '' : 's'} taken out — the newest of each conversation stays`);
+    if (n) log.log?.(`[stash] ${gone ? 'what waited for a conversation went on with it' : 'the list of waiting messages read again'}: ${n} older refresh note${n === 1 ? '' : 's'} taken out — the newest of each conversation stays`);
     return n;
   }
   { const d0 = getDeliver(); if (d0 && typeof d0.onStashLift === 'function') d0.onStashLift(() => { takeOutDelivered(); keepNewestRefresh(); }); }

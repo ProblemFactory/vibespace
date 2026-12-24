@@ -1703,7 +1703,7 @@ function create(engineCtx) {
       const d = q.receiptDelivery;
       if (!d || !d.stashed || q.receiptDrainedAt || q.receiptEvictedAt || q.receiptLostAt || !q.draftedBy || q.draftedBy.kind !== 'agent' || !q.draftedBy.id) continue;   // an eviction was recorded when it happened: never "handed"
       let held = null;
-      try { held = deliver.stashPeek(toldAt(q)) || []; } catch { continue; }   // an unreadable stash decides nothing
+      try { held = deliver.stashPeek(toldAt(q), { filed: true }) || []; } catch { continue; }   // an unreadable stash decides nothing · `filed`: also where it waits under the id that conversation has since (row B-8893)
       const still = held.some((e) => e && (String(e.ref || '') === String(q.id) || (!e.ref && e.source === 'channel-receipt' && String(e.text || '').includes(`proposal ${q.id}:`))));
       if (!still && d.notOnDisk) { lostIds.push(q.id); continue; }   // r3988 (C) ONE END: the list READS (the peek answered) and the receipt taken in memory only is not in it — it was LOST (not on disk when VibeSpace stopped): said by name, never «handed», never «waiting» for good
       if (still) { if (d.notOnDisk && typeof deliver.stashOnDisk === 'function' && deliver.stashOnDisk(toldAt(q), q.id)) onDisk.push(q.id); continue; }   // r3988 (A) ONE CLEARER: the mark leaves only on the stash's own word that the entry is IN THE FILE (a write that landed holding it) — a lift whose write failed clears nothing   // r3663 (the round's should): a receipt the stash still holds WAITS, whatever a torn instant says (a torn copy beside the list never ends what the list still holds); r3919: the peek ANSWERED (the list reads) and holds it — on disk now: its mark leaves

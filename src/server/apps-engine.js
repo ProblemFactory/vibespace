@@ -637,7 +637,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
   function takeBack(p) {
     if (!deliver || typeof deliver.stashEntries !== 'function' || !p.by || !p.by.conversation) return;
     if (typeof deliver.stashHeld === 'function' && deliver.stashHeld()) heldTakeBacks.set(p.id, p);
-    try { const mine = deliver.stashEntries(p.by.conversation).filter((e) => e && e.ref === p.id && e.fromName === FROM_NAME && !e.ho); if (mine.length) deliver.drainStash(p.by.conversation, new Set(mine)); } catch { /* the next turn tells it */ }
+    try { const mine = deliver.stashEntries(p.by.conversation, { filed: true }).filter((e) => e && e.ref === p.id && e.fromName === FROM_NAME && !e.ho); if (mine.length) deliver.drainStash(p.by.conversation, new Set(mine)); } catch { /* the next turn tells it */ }
   }
   /** `vibespace-app add --kind …` — a user-level tool the agent installed as the user (HELD by its CLI's card): recorded. */
   async function recordUserKind(host, { kind, name, why = null, by, remote = null }) {

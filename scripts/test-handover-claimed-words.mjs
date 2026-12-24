@@ -345,7 +345,7 @@ await run('⑥ a peer\'s wake', async () => {
   ok(x.reopens === 1 && x.posts === 1 && x.said === 0 && x.units === 'peer-message' && x.mark === 'carry' && x.wakes === 'delivered', 'a peer wakes it while an answer of its last run holds another word: it is resumed for the peer, one unit, the held word not in the frame', x);
   ok(x.later === 1 && x.all === 'peer-message,stash-reachable', 'that answer lost: the word left out of the frame is handed once', x);
   ok(red.reopens === 0 && red.posts === 0, 'RED CONTROL (a held word refuses the claim): the peer\'s wake waits for words that are not its own', red);
-  const ends = await go(copyOf(SP, [['      if (out.ok) comeBack(cid, prep.passed);', '      ']], 'nobody comes back for what the frame left out'));
+  const ends = await go(copyOf(SP, [['      if (out.ok) comeBack(here(), prep.passed);', '      ']], 'nobody comes back for what the frame left out'));
   ok(ends.posts === 1 && ends.later === 0, 'RED CONTROL (its come-back cut): the word left out waits for a prompt nobody types', ends);
 });
 await run('⑥ the last door', async () => {
@@ -364,7 +364,7 @@ await run('⑥ the last door', async () => {
   const x = await go(), said = await go({ W: copyOf(WP, [["    if (ho && ho.code === 'in_flight') return { ok: true, outcome: 'running', code: 'claimed',", "    if (false) return { ok: true, outcome: 'running', code: 'claimed',"]], 'the last door says a failure') }), twice = await go({ S: TAKES_ALL });
   const RESUMED = 'resumed its ended owner to deliver this', oldLog = await go({ J: copyOf('src/jobs.js', [["resumed = delivered || (extra.outcome === 'running' && (extra.code === 'claimed' || extra.code === 'nothing_waiting'));", 'resumed = delivered;']], 'the job log says it was not resumed').JobManager });
   const goneLog = await go({ gone: true, J: copyOf('src/jobs.js', [[" || extra.code === 'nothing_waiting'", '']], 'the job log of a wake whose words are gone').JobManager });
-  const ends = await go({ S: copyOf(SP, [['        if (since.claimed) comeBack(cid, since.passed);', '        ']], 'the last door ends for good') });
+  const ends = await go({ S: copyOf(SP, [['        if (since.claimed) comeBack(here(), since.passed);', '        ']], 'the last door ends for good') });
   ok(x.reopens === 1 && x.posts === 0 && x.units === 0 && x.wakes === 'running/claimed' && x.refused === 0, 'the resumed session\'s own answer carries what waited: nothing is posted, no unit, no failure said', x);
   ok(x.log === RESUMED && /was not resumed/.test(String(oldLog.log)), 'the log of a job on that wake says it was resumed; RED CONTROL (the log\'s rule before the two readers): «was not resumed», of a conversation that runs', { log: x.log, old: oldLog.log });
   const SEEN = 'Resumed {when} to deliver: {what}', empty = await go({ gone: true }), mute = copyOf(WP, [["    if (ho && (ho.code === 'nothing_waiting' || ho.code === 'in_flight')) seen();", '    ']], 'the last door says nothing'), un = await go({ W: mute }), unE = await go({ W: mute, gone: true });
@@ -378,7 +378,7 @@ await run('⑥ the last door', async () => {
 });
 
 console.log('⑦ what coming back must not cost');
-const OWED = { held: { kind: 'not-running' } }, STAYS_LEFT = ['if (!passed.includes(e)) set.delete(e); }', 'if (false) set.delete(e); }'];
+const OWED = { held: { kind: 'not-running' } }, STAYS_LEFT = ['if (!passed.includes(e) && (e.ho === id || !heldBefore(e, w))) set.delete(e); }', 'if (false) set.delete(e); }'];
 /** one scene over a hub of its own; `minutes(n)`: n looks, a minute apart, each after the strip asked for the session's facts */
 const over = async (tag, S, fn, more = {}) => {
   const H = hub(dirOf(tag), { S, ...more });

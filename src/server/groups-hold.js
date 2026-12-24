@@ -50,7 +50,7 @@ const ownerUnread = (job) => (require('../browser-job-principal.js').ownerConver
 function namesOver({ getTasks, begun = null }) {
   let known = typeof begun !== 'function';
   const store = () => (getTasks && getTasks()) || null, after = known ? Promise.resolve() : Promise.resolve().then(begun).then(() => { known = true; });
-  const owners = (list) => { const tk = known ? store() : null; if (!tk || held() || tk.isRepairing()) return null; const now = tk.ownersNow(list); return now.every((o) => o.id) ? now : null; };
+  const owners = (list) => { const tk = known ? store() : null; if (!tk || held() || tk.isRepairing()) return null; if (!list.length) return []; const now = tk.ownersNow(list); return now.every((o) => o.id) ? now : null; };
   return {
     begun: () => known, owners,
     names(list) { const now = owners(list); return now && now.map((o) => o.id); },

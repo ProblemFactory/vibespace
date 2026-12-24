@@ -168,7 +168,7 @@ async function handed({ HandOver, Deliver, end = WENT, again = false } = {}) {
   ok(r.frames === 3 && REPEAT.test(r.text) && r.units === 2 && r.left === 0, '…the park\'s own next try says that it may be a repeat', r.text);
   const x = await handed({ HandOver: copyOf(SP, 'd.noteRetryUnanswered(cid, shownParked);', 'void 0;', 'the park not told of the hand-over') });
   ok(x.frames === 3 && !REPEAT.test(x.text), 'RED: the park is not told — the same words come a second time as news', x.text);
-  const o = await handed({ again: true }), f = await handed({ again: true, Deliver: copyOf(DP, 'retry[cid].includes(e)) e.unanswered = true; } }', "retry[cid].includes(e)) Object.defineProperty(e, 'unanswered', { value: true }); } }", 'the mark in memory only') });
+  const o = await handed({ again: true }), f = await handed({ again: true, Deliver: copyOf(DP, 'if (inPark(e)) e.unanswered = true; } }', "if (inPark(e)) Object.defineProperty(e, 'unanswered', { value: true }); } }", 'the mark in memory only') });
   ok(o.frames === 3 && REPEAT.test(o.text) && f.frames === 3 && !REPEAT.test(f.text), 'the hub starts again behind that hand-over: the mark stands on disk with the release of its claim — RED: kept in memory only, the words come again as news', JSON.stringify([o.text, f.text]));
   // what the person reads of that same press, from the server's own answer and facts
   const m = await handed({ end: MISS }), was = copyOf('src/stash-summary.js', "if (code === 'unreachable' && r.unanswered === true)", 'if (false)', 'the toast that does not read the answer').handOverRefusalWords(r.page.answer, words).text;

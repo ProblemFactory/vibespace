@@ -860,7 +860,7 @@ async function stopWaiting(Deliver, { told = true, wire = false, deep = 0, settl
   if (wire) { H.land(); await waitFor(() => out.length === 3, 'the three posts are out'); }
   R.deliver.closeRetries(); const counted = R.deliver.retryInFlightCount(), ended = told ? H.guard.endLandingWaits() : 0; let over = false, atExit = null;
   const settled = settle({ stashView: null, deliver: R.deliver, n: 0, m: counted, maxMs: told ? 5000 : 50, log: {} }).then(() => { over = true; atExit = R.deliver.stashCount(R.cid); });
-  await turns(); const early = over; for (const res of out) res({ ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 }); await settled;
+  await turns(); const early = over; for (const res of out) res({ ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 }); await alive(settled);
   const stashed = R.deliver.stashCount(R.cid); H.guard.endLandingWaits();   // (nothing of this scene waits into the next)
   return { counted, ended, early, stashed, atExit, posts: R.posts.length };
 }
@@ -950,7 +950,7 @@ async function stopOpen(Deliver, wire) {
 { const r = await stopOpen(CD, false), w = await stopOpen(CD, true);
   ok(!!(r.before === 1 && r.atStop === 0 && r.parked === 1), 'the hub stops: a delivery that waits in the park gives its place in the ceiling back (it has not run; the next start asks for it again) and stays parked', JSON.stringify(r));
   ok(!!(w.before === 1 && w.atStop === 1 && w.after === 0 && w.parked === 1), 'a try on the wire at the stop keeps its place (it may run) until it comes back with nothing sent', JSON.stringify(w));
-  const R1 = copyOf('src/server/conversation-deliver.js', "    releaseParkedHolds();\n    // line 494's follow", "    // line 494's follow", 'a stop that keeps every place'), R2 = copyOf('src/server/conversation-deliver.js', ' if (retryClosed) releaseParkedHolds(); }', ' }', 'a try back after the stop keeps its place');
+  const R1 = copyOf('src/server/conversation-deliver.js', "    releaseParkedHolds();\n    // line 494's follow", "    // line 494's follow", 'a stop that keeps every place'), R2 = copyOf('src/server/conversation-deliver.js', ' if (retryClosed) releaseParkedHolds(); else { postOver(cid, began); if (retry[cid]) follows.followSoon(); } }', ' if (!retryClosed) { postOver(cid, began); if (retry[cid]) follows.followSoon(); } }', 'a try back after the stop keeps its place');
   ok(!!(!R1.err && !R2.err), 'RED CONTROLS built: the places kept at the stop', R1.err || R2.err);
   if (!R1.err && !R2.err) { const x = await stopOpen(R1, false), y = await stopOpen(R2, true); ok(!!(x.atStop === 1 && y.after === 1), 'RED: kept, each is counted by the next start as a turn left open, and counted again when it runs', JSON.stringify({ parked: x, wire: y })); } }
 /** a dispatch whose compaction is asked while every booked turn is used: `before` = what it did while the write was on its way, `end` = how that

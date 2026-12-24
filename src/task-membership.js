@@ -288,18 +288,33 @@ function jobRenamed(job, now) {
   }
   return out.owner || out.subscribers ? out : null;
 }
+/** SINCE WHEN a thing that waits has stood under the id it stands under (主开发 r17058 (a)): when it last went on with its conversation (`namedAt`), else when it was FILED (`filedAt`: no
+ *  lift, no retry and no pause moves it). One of an earlier version keeps no such field: the earliest time it does say (a retry's `firstAt` moved with a pause; the id it was given at the
+ *  filing did not, and it brought that id along where it fell to the list). 0: it says none */
+const RETRY_ID = /^(?:p-)?rt-([0-9a-z]{6,10})-/;
+function standsSince(e) {
+  const n = (x) => (Number.isFinite(Number(x)) && Number(x) > 0 ? Number(x) : 0); if (!e) return 0;
+  const said = [e.ts, e.firstAt, ...[e.id, e.sid].map((x) => { const m = RETRY_ID.exec(typeof x === 'string' ? x : ''); return m ? parseInt(m[1], 36) : 0; })].map(n).filter(Boolean);
+  return n(e.namedAt) || n(e.filedAt) || (said.length ? Math.min(...said) : 0);
+}
+/** WHOSE IS A THING THAT WAITS UNDER THE ID `cid`, NOW: THE ONE RULE (r17058 (b)), asked by the jobs (a notice), by the list of what waits for a conversation and by the retry park; whoever
+ *  asks moves what is its own and rules nothing itself. By WHEN it stands there (`e`: standsSince): the old id opened again is another conversation, and what came for it since is that one's.
+ *  `names`: whom a record beside it names (noticeNames). `shown`: the thing is to be SHOWN whose it is, for nothing but its time says it: where the changes do not show it, it stays.
+ *  `asks` → [{ id, at, … }] for the Task Groups' list (task-groups ownersNow); `whose(answers)` → { id, at: since when }, or null: nobody can say (kept where it is, and said) */
+function heldFor(cid, e, { names = [], shown = true } = {}) {
+  const since = standsSince(e), mine = !shown ? { id: cid, at: since } : { id: cid, at: since || Number.MAX_SAFE_INTEGER, kept: true, ...(since ? {} : { upTo: true }) };
+  return { asks: [...names.map((n) => ({ id: cid, at: n.first })), mine], whose(now) {
+    const byTime = now[now.length - 1]; if (byTime.maybe) return byTime.maybe.some((x) => x !== cid) ? null : { id: cid, at: since };   // (a list too long to keep every change says «maybe» of what is older than it: with no other name beside it, nothing says that this one changed)
+    const its = names.map((n, i) => ({ id: n.id, at: now[i].id === n.id ? now[i].at : n.at, is: n.id === cid || (n.was || []).includes(cid) || now[i].id === n.id })).filter((x) => x.is), ids = new Set(its.map((x) => x.id));
+    return ids.size === 1 ? its[0] : ids.has(byTime.id) || !ids.has(cid) ? byTime : its.find((x) => x.id === cid);
+  } };
+}
 /** A NOTICE THAT WAITS under the id `cid`, about `job` (its record as it is now; none: it is gone; `parent`: the schedule it is a run of, whose subscribers hear it too):
  *  whose is it? The one they name that is called `cid`, now or at an earlier time: the record says so, or the answer for when it came to them. That is asked, not when
  *  the notice came: one stashed after the change, while nobody could tell of it yet, is that conversation's too; and one that has followed already is asked no more
  *  what its new id was called before, for somebody else. Where they name none such, or two (the old id opened again and subscribed), the notice's own time decides, from
- *  its last move on (`namedAt`). `asks` → [{ id, at }] to be answered; `whose(answers)` → { id, at: since when } */
-function noticeNames(cid, notice, job, parent = null) {
-  const names = [...jobNames(job), ...jobNames(parent)], asks = [...names.map((n) => ({ id: cid, at: n.first })), { id: cid, at: Number(notice && notice.namedAt) || Number(notice && notice.ts) || 0 }];
-  return { asks, whose(now) {
-    const its = names.map((n, i) => ({ id: n.id, at: now[i].id === n.id ? now[i].at : n.at, is: n.id === cid || (n.was || []).includes(cid) || now[i].id === n.id })).filter((x) => x.is), ids = new Set(its.map((x) => x.id)), byTime = now[now.length - 1];
-    return ids.size === 1 ? its[0] : ids.has(byTime.id) || !ids.has(cid) ? byTime : its.find((x) => x.id === cid);
-  } };
-}
+ *  its last move on (`namedAt`). → heldFor's */
+const noticeNames = (cid, notice, job, parent = null) => heldFor(cid, notice, { names: [...jobNames(job), ...jobNames(parent)], shown: false });
 /** the conversation called `from` is called `to` since `at` (`until`: where that time is not known, the latest it can have been: laterSeed); `map` is written → was
  *  that news (told twice is none, unless it had come back to `from` meanwhile) */
 function laterMove(map, from, to, at, until = 0) {
@@ -318,11 +333,15 @@ function laterBound(map) {
 }
 /** what the conversation that `key` named in a session begun at `since` is called now: the first change after that, then the first after THAT one (0: from the first on) */
 const laterName = (map, key, since = 0) => laterSince(map, key, since)[0];
-/** …and since when → [name, time, the changes it went through: [[name, time, the latest it can have been: laterSeed's alone]], the last one's among them] (`since` and none where it has its name still) */
-function laterSince(map, key, since = 0) {
+/** …and since when → [name, time, the changes it went through: [[name, time, the latest it can have been: laterSeed's alone]], the last one's among them] (`since` and none where it has its name still). `until`: along the changes up to that time alone (row B-8893) */
+function laterSince(map, key, since = 0, until = Infinity) {
   const met = new Set(); let now = key, t = Number.isFinite(since) ? since : 0;
-  for (;;) { const e = laterOf(map, now).find((x) => x[1] >= t && !met.has(x)); if (!e) return [now, t, [...met]]; met.add(e); [now, t] = e; }
+  for (;;) { const e = laterOf(map, now).find((x) => x[1] >= t && x[1] <= until && !met.has(x)); if (!e) return [now, t, [...met]]; met.add(e); [now, t] = e; }
 }
+/** THE FIRST TIME FROM `now` ON THAT STANDS BEHIND what this list knows of `key`: each change of it (a learned one by the latest time it can have come), and the time up to which one may be missing. The clock may
+ *  stand before one of them (it went back since): what comes now came after it all the same, and dated by the clock alone it would be older than a change it followed (row B-8893). For a thing that is filed;
+ *  never for a CHANGE: this list is asked by the hub's plain clock as well (jobs, starts, logins), and one dated ahead of it would give them to the wrong conversation */
+const laterBehind = (map, key, now) => laterOf(map, key).reduce((at, x) => Math.max(at, (x[2] || x[1]) + 1), Math.max(now, laterGone(map) ? laterGone(map) + 1 : 0));
 /** …and is that SHOWN, for a door that opens something kept under `key` at `since` (row B-c902: a vault value, by the time it was sealed)? null: every change on the way was heard as it
  *  came. Else → { maybe: [the names it may be], lost }: a change learned from the records says neither when the id changed nor that the conversation went over at all (laterSeed: its original
  *  may have run on, or been opened again, and ended without a record), so for all that was kept by the latest time it can have come nobody is sure; and of what was
@@ -554,5 +573,5 @@ const ROOT_ROW = /^(?:[^:/\s]+::)?(?:\/\.?)+$/;
 function isRootRow(p) { return ROOT_ROW.test(String(p == null ? '' : p).trim()); }
 
 module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, birthBindOwed, birthBindKept, birthBindWithout, startAnswer, begunNotKept, startBack, startCarried, startGoesOn, startFact, startGroupsOf, earlyFact, membersWithout, memberFolders, folderOnHost, isRootRow,
-  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, laterMove, laterBound, laterName, laterSince, laterDoubt, laterDoubtBy, laterSeed, ownerSince, ownerIds, ownerUntil, ownerBorn, jobNames, jobRenamed, noticeNames, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
+  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, laterMove, laterBound, laterName, laterSince, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, ownerIds, ownerUntil, ownerBorn, jobNames, jobRenamed, standsSince, heldFor, noticeNames, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
   conversationOf, sameConversation, memberNames, startStands, startAskedAt, leftUnarchived, askedAs, liveIdOf, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts };

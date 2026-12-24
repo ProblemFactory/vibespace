@@ -276,7 +276,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       try { if (typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, D.resumedRefusedLine(namesOf(entry), now(), { code: 'stamp-not-landed', why: notPostedWhy(r.sessionId) })); } catch { }
       return { ok: false, outcome: 'not-posted', code: 'stamp-not-landed', why: 'the posting mark did not land on disk', sessionId: r.sessionId, rule: rule || null, grantBy, jobs };
     }
-    const hand = (c) => sh.handOverWake(cid, c, { reason: entry.spendReason, tail: D.FRAME_TAIL, lead: peer ? D.peerLead(entry.fromName) : '', from: entry.fromName || null, card: entry.cardText || null, ...(inbox.remote ? { inboxWaitMs: INBOX_WAIT_MS } : {}) });
+    const hand = (c) => sh.handOverWake(cid, c, { reason: entry.spendReason, tail: D.FRAME_TAIL, lead: peer ? D.peerLead(entry.fromName) : '', from: entry.fromName || null, card: entry.cardText || null, sessionId: r.sessionId, ...(inbox.remote ? { inboxWaitMs: INBOX_WAIT_MS } : {}) });
     let ho = await hand(claim);
     // B-574d (主开发 r15568 (1)): REFUSED ONLY BECAUSE THE SPEND GATE COULD NOT JUDGE (the ledger's own write, its lock, the settings) — nothing
     // was posted and the wake stays owed: the park takes its posting mark off, keeps THIS session on it, asks once at that hold's lift

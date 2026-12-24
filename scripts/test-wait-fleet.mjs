@@ -25,7 +25,7 @@ console.log('RED CONTROL');
 {
   const rel = 'src/server/conversation-deliver.js';
   const src = fs.readFileSync(path.join(REPO, rel), 'utf8');
-  const a = "    for (const e of took || []) if (e && e.slot) (slots[cid] || (slots[cid] = {}))[e.slot] = { handed: e.setKey || '[]', at: Date.now() };";
+  const a = "    for (const e of took || []) if (e && e.slot) { const at = standsSince(e) || Date.now(); (slots[cid] || (slots[cid] = {}))[e.slot] = { handed: e.setKey || '[]', at }; if (!follows.stays(cid, at)) follows.followSoon(); }";
   const m = src.includes(a) ? MUT.write(rel, src.split(a).join('    void took;'), 'forget') : null;
   const c = m ? day({ SEED: '42', HANG: '1', FLEET_DELIVER: m }) : null;
   ok('CONTROL: a slot that forgets the set it handed ⇒ senders are handed the same set again (rule a red)', !!c && c.sameSetHandedAgainDay > 0, J(c && { same: c.sameSetHandedAgainDay, toCoord: c.senderEntriesHandedToCoordDay }));

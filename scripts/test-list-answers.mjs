@@ -74,7 +74,7 @@ const SLOT_U5 = "    const stored = writeStashNow('msg-stash.json: a keyed slot'
 const COUNT_U5 = "if (r.filed) { senders++; if (r.stored === false) memOnly++; } }";
 const SAY_U5 = "      if (memOnly) say(`[wait-watch] the waiting entries filed this sweep: ${senders - memOnly} on disk, ${memOnly} in memory only (the list's write did not land) — none of them delivered yet`);\n";
 const FELL_U5 = "            const fa = fellAnswer.get(e), memOnly = !!(fa && fa.stored === false);   // U5 (r6989): the list's own answer to the fall\n";
-const RESTORE_U5 = "k += d.restoreStash(cid, copy, handed ? { keptBy: 'handover-handed', first: file } : {});";   // r7045 (1): «on disk» only once the record's owed marks landed; r15056: handed here, so said as handed
+const RESTORE_U5 = "k += d.restoreStash(rec.cid, copy, handed ? { keptBy: 'handover-handed', first: file } : {});";   // r7045 (1): «on disk» only once the record's owed marks landed; r15056: handed here, so said as handed
 const FALLWHY_U5 = "            const fallWhy = memOnly ? (!retryHeld && !parkFailing ? notOnDiskWhy({ parkKeeps: true }) : fa.why) : null;\n";
 const ECHO_U5 = "until it reads${st && st.stored === false ? ` — in memory only, not on disk yet (${st.why || 'the list did not land it'})` : ''}`);";
 
@@ -153,7 +153,7 @@ console.log('L4 the restore\'s «unwritten» words on the hand-over road');
     } finally { if (r2) r2.kill(); FAIL.delete(STASH); }
   }
   PLANTS.clear();
-  const l4x = await run(copyOf(SP, [[RESTORE_U5, MARK('L4') + "k += d.restoreStash(cid, copy);"]], 'the release restore words'));
+  const l4x = await run(copyOf(SP, [[RESTORE_U5, MARK('L4') + "k += d.restoreStash(rec.cid, copy);"]], 'the release restore words'));
   redIf((PLANTS.get('L4') || 0) > 0, `the copy's restore ran ${PLANTS.get('L4') || 0} time(s)`, l4x.found && !l4x.kept && /lost if VibeSpace restarts/.test(l4x.why), 'L4 RED CONTROL (the release\'s restore): «lost if VibeSpace restarts» — though the record keeps the originals on disk', l4x);
 }
 
@@ -169,7 +169,7 @@ console.log('L4b both files refuse at the restore — «kept on disk» is never 
   const l4b = await run(SH);
   ok(l4b.found && l4b.kept === 'handover-handed' && /lost only if VibeSpace ends before either lands/.test(l4b.why) && !/on disk/.test(l4b.why), `L4b BOTH WRITES REFUSED (a full data folder): neither file holds them yet and the «unwritten» event says what that costs («…${l4b.why.slice(-64)}») — never «kept on disk»`, l4b);
   PLANTS.clear();
-  const l4bx = await run(copyOf(SP, [[RESTORE_U5, MARK('L4b') + "k += d.restoreStash(cid, copy, { keptBy: 'handover' });"]], 'U5\'s first form: kept always'));
+  const l4bx = await run(copyOf(SP, [[RESTORE_U5, MARK('L4b') + "k += d.restoreStash(rec.cid, copy, { keptBy: 'handover' });"]], 'U5\'s first form: kept always'));
   redIf((PLANTS.get('L4b') || 0) > 0, `the copy's restore ran ${PLANTS.get('L4b') || 0} time(s)`, l4bx.kept === 'handover' && /keeps them on disk/.test(l4bx.why), 'L4b RED CONTROL (U5\'s first form: kept always): «the hand-over memory keeps them on disk» though neither file holds them', l4bx);
 }
 

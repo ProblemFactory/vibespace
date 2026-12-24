@@ -147,12 +147,12 @@ const sweep = async (r, cid) => { const s = r.goLive(cid); await r.deliver.noteT
 // the U1 lines, word for word, and the release's (the red copies plant them back, their witness marked)
 const FALL_U1 = " if (!(st && st.stored === true)) riders.push((step) => { whenStashLanded(() => step()); }); }   // U1 (r6888): not on disk yet (a failed or held write) — the park keeps its copy until the list lands";
 const OWED_B = "    if (toList) rec.msgOwed = true;\n";
-const RESTORE_B = "      try { k += d.restoreStash(cid, copy, handed ? { keptBy: 'handover-handed', first: file } : {}); } catch (e) { unmark(); throw e; }";   // U5: the restore names its road (law 9); B-574d: the memory's mark waited for in the same call
+const RESTORE_B = "      try { k += d.restoreStash(rec.cid, copy, handed ? { keptBy: 'handover-handed', first: file } : {}); } catch (e) { unmark(); throw e; }";   // U5: the restore names its road (law 9); B-574d: the memory's mark waited for in the same call
 const LETGO_B = "      keepMsgUntilLanded(rec, copy, d);   // U1 (r6888): the originals leave this record only on the list's landing\n";
 /** the release's restore: the originals to the list, the record emptied at once */
-const RELEASE_RESTORE = (n) => [[OWED_B, ''], [RESTORE_B, '      ' + MARK(n) + 'k += d.restoreStash(cid, copy);'], [LETGO_B, '']];
+const RELEASE_RESTORE = (n) => [[OWED_B, ''], [RESTORE_B, '      ' + MARK(n) + 'k += d.restoreStash(rec.cid, copy);'], [LETGO_B, '']];
 const SKIP_F = "back = copy.filter((m) => !(m && m.sid && later.has(m.sid)));";
-const DEDUP_U1 = "      if (!q.includes(e) && !q.some((x) => x && x !== e && x.sid && x.sid === e.sid)) q.push(e);";
+const DEDUP_U1 = "      if (!q.includes(e) && !filedUnder(cid).some((x) => x && x !== e && x.sid && x.sid === e.sid)) q.push(e);";
 
 console.log('O1 a park entry falls while the list\'s write fails — the park keeps its copy; a kill then delivers it once');
 {
@@ -238,7 +238,7 @@ console.log('O5 a hub ended inside the park\'s one write after the list landed (
   };
   const o5 = await run(DELIVER, 'o5');
   ok(o5.held && o5.list === 1 && o5.park === 1 && o5.next === 1 && o5.nextDisk === 1 && o5.parkAfter === 0, `O5 ONE MESSAGE, ONE DELIVERY: ended inside the park's write (held: ${o5.held}) with the copy in BOTH files (list ${o5.list}, park ${o5.park}), the next start holds it ONCE (${o5.next} in the list, ${o5.nextDisk} on disk) and the park lets it go (${o5.parkAfter})`, o5);
-  const o5x = await run(copyOf(DP, [['ts: e.firstAt, parkId: e.id, held:', 'ts: e.firstAt, held:']], 'the fall without the park id'), 'o5x');
+  const o5x = await run(copyOf(DP, [['ts: e.firstAt, parkId: e.id, stands: e, held:', 'ts: e.firstAt, stands: e, held:']], 'the fall without the park id'), 'o5x');
   ok(o5x.held && o5x.list === 1 && o5x.park === 1 && o5x.next === 2, `O5 RED CONTROL (today's fall: a fresh id in the list): the next start holds it TWICE (${o5x.next}) — delivered twice`, o5x);
 }
 

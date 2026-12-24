@@ -1148,7 +1148,7 @@ function create({
     const carried = Object.entries(g.awaits || {}).filter(([, a]) => a && a.by === member && Number.isFinite(a.heldAt) && !Number.isFinite(a.wokeAt) && Number(m.reportedUpTo) >= Number(a.answeredAt)).map(([vid]) => vid);
     if (carried.length) patchAwaits(gid, carried, { heldAt: undefined, held: undefined }).catch(() => { });
   }
-  if (deliver && typeof deliver.registerOwedWake === 'function') deliver.registerOwedWake(OWED, { held: () => groupsPaused(), render: owedWords, fell: owedFell, cancelled: owedCancelled, merge: mergeOwed });   // B-f276 1c (its read r1 M2): HELD while a group family is — set aside, no attempt, no fall
+  if (deliver && typeof deliver.registerOwedWake === 'function') deliver.registerOwedWake(OWED, { held: () => groupsPaused(), render: owedWords, fell: owedFell, cancelled: owedCancelled, merge: mergeOwed, goes: (to, e) => { const g = getGroup(e.meta && e.meta.gid); return !!(g && G.memberOf(g, to)); } });   // `goes` (row B-8893): a wake goes on with its conversation once the group has it under that id   // B-f276 1c (its read r1 M2): HELD while a group family is — set aside, no attempt, no fall
   if (deliver && typeof deliver.registerWakePacer === 'function') deliver.registerWakePacer(Object.assign((sender) => pacerFor(sender), { held: () => groupsPaused() }));   // B-f276 1c (M2): the pace's own files held ⇒ every paced wake aside (no pace asked, no force)
   /** `consent(n) → true | refusal` — asked of the number of wakes an act
    *  would cause, INSIDE the door, before anything is written. */

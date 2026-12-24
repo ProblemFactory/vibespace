@@ -560,7 +560,7 @@ await leg('④ a frame that came back to the stash', async () => {
   };
   const r = await scene('head');
   ok(r.were === 'waiting:1' && r.r === 'xray:taken-back' && r.left === 0 && r.state === 'taken-back' && r.asked === 0 && r.held === 0, 'its words wait in the stash for the next turn: taken out of it, nothing asked of the wrapper', r);
-  const x = await scene('cut', red('src/server/conversation-deliver.js', "    if (keep.length) stash[cid] = keep; else delete stash[cid];\n    handStash(); stashChanged(cid);\n    return mine", "    return mine", 'the words stay in the stash'));
+  const x = await scene('cut', red('src/server/conversation-deliver.js', "      if (keep.length) stash[id] = keep; else delete stash[id];\n", "", 'the words stay in the stash'));
   ok(x.r === 'xray:taken-back' && x.left === 1, 'RED CONTROL (the words left in the stash): told taken back, and the next turn is handed them', x);
   const claimed = async (tag, dm) => {
     const W = world('claim-' + tag, { be: 'antigravity', ...(dm ? { DELIVER: dm } : {}) }), gid = await W.pair(); await W.turnOf(X);

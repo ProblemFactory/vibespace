@@ -1431,6 +1431,11 @@
   "why": "a kill re-shows the count"
  },
  {
+  "key": "msg-stash · src/server/conversation-deliver.js · create > moved · handStash()",
+  "verdict": "none",
+  "why": "a start moves it again"
+ },
+ {
   "key": "msg-stash · src/server/conversation-deliver.js · create > gateQueue · handStash()",
   "verdict": "none",
   "why": "handed; nothing irreversible follows here"

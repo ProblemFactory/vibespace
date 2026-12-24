@@ -352,7 +352,7 @@ console.log('D10 the frame handed back while neither store could write its drain
 
 console.log('D11 the record at a start: one older than its day, and entries a gate keeps back now — what was told leaves all the same');
 {
-  const AGED = '  if (delivered.size) proofAsked = false;\n', RAW = '    const told = (stash[cid] || []).filter((e) => e && !e.ho && e.sid && sids.has(e.sid));\n';
+  const AGED = '  if (delivered.size) proofAsked = false;\n', RAW = '    const told = Object.keys(stash).filter((c) => isConvName(c) && Array.isArray(stash[c])).flatMap((c) => stash[c].filter((e) => e && !e.ho && e.sid && sids.has(e.sid)));';
   const run = async ({ S = SH, D = DELIVER, tag, at = T0, gate = false, listHeld = false }) => {
     const dir = dirOf(tag), P = cidOf(47), msg = [0, 1, 2].map((i) => ({ source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: `a made-up told ${i}`, ts: T0 + i, sid: `s-told-${i}`, ...(gate ? { about: { made: 'up' } } : {}) }));
     fs.writeFileSync(path.join(dir, STASH), JSON.stringify({ [P]: msg.map((e) => ({ ...e, ho: 'ho-told-1' })) }));

@@ -94,7 +94,7 @@ function create({ activeSessions, getDeliver = () => null, getGroups = () => nul
       const byKey = new Map(items.map((i) => [i.itemKey, i]));
       const running = new Map();
       for (const [id, s] of activeSessions || []) { const cid = cidOf(s); if (cid && inTurn(s)) running.set(cid, [id, s]); }
-      const bySender = new Map();   // sender → [{cid, name, n, oldest, openedAt, card}]
+      const asked = [];   // { sender, oldest, n, cid, name, openedAt, card }: one a sender, a reader and a group
       let looked = 0, reads = 0, failed = false;
       for (const [cid, [id, s]] of running) {
         let r;
@@ -110,11 +110,7 @@ function create({ activeSessions, getDeliver = () => null, getGroups = () => nul
         } else if (it && it.status === 'open') end(it, 'handed');   // nothing has waited four hours now
         for (const g of r.groups) for (const [sender, x] of Object.entries(g.senders || {})) {
           if (!G.isCid(sender) || !(x.oldest <= t - WW.SENDER_MS)) continue;   // an agent sender, its own message an hour old
-          const list = bySender.get(sender) || (bySender.set(sender, []), bySender.get(sender));
-          let e = list.find((y) => y.cid === cid);
-          if (!e) { e = { cid, name: nameOf(s, id), n: 0, oldest: x.oldest, openedAt: openedSaid(s), card }; list.push(e); }
-          e.n = e.n == null || x.n == null ? null : e.n + x.n;
-          e.oldest = Math.min(e.oldest, x.oldest);
+          asked.push({ sender, oldest: x.oldest, n: x.n, cid, name: nameOf(s, id), openedAt: openedSaid(s), card });
         }
       }
       // THE TURN ENDED (or the conversation left): its open item ends in those words — this turn's, or one a restart left
@@ -127,6 +123,15 @@ function create({ activeSessions, getDeliver = () => null, getGroups = () => nul
       // THE SENDERS: one keyed slot each, filed again only when its set of members changes. A set that EMPTIED: its entry leaves
       // and the set it handed is forgotten ({X} → {} → {X} is a leave and a join — 15:30Z item 2). A sweep in which any
       // reading failed touches no slot at all: a reading not taken says nothing and ends nothing (item 3)
+      // row B-8893: a message names its sender by the id of then. What that conversation is called now has the entry, one for both ids; not known now = a reading not taken
+      const bySender = new Map(), named = asked.length ? require('./groups-hold.js').namesNow(asked.map((x) => ({ id: x.sender, at: x.oldest }))) : [];   // sender → [{cid, name, n, oldest, openedAt, card}]
+      if (!named) failed = true;
+      else asked.forEach((x, i) => {
+        const id = named[i].id, list = bySender.get(id) || (bySender.set(id, []), bySender.get(id)), e = list.find((y) => y.cid === x.cid);
+        if (!e) { list.push({ cid: x.cid, name: x.name, n: x.n, oldest: x.oldest, openedAt: x.openedAt, card: x.card }); return; }
+        e.n = e.n == null || x.n == null ? null : e.n + x.n;
+        e.oldest = Math.min(e.oldest, x.oldest);
+      });
       const d = getDeliver();
       let senders = 0, memOnly = 0;   // U5 (r6989): both numbers — on disk, and in memory only (never a sum read as «delivered»)
       if (d && typeof d.stashSlot === 'function' && !failed) {

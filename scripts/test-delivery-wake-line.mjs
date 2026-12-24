@@ -414,7 +414,7 @@ console.log('⑥b B-2566\'s remainder (r1277 (7)): a wake to a member whose MACH
 console.log('⑥c line 547\'s small (主开发 r2853): A WAKE NOBODY TYPED THAT HAS NOTHING NEW STARTS NO TURN');
 {
   const SHSRC = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf8');
-  const SH_EMPTY = mutantCopies('dwl-bare-empty', REPO).load('src/server/stash-handover.js', anchored(anchored(SHSRC, 'bare && groupsWaitingFor(cid) !== 0) prep = ', 'bare) prep = ', 'the empty claim as before'), 'if (prep.bare && groupsWaitingFor(cid) === 0) {', 'if (false) {', 'nor asked at the last door (B-0ec4)'), 'bare-empty');
+  const SH_EMPTY = mutantCopies('dwl-bare-empty', REPO).load('src/server/stash-handover.js', anchored(anchored(SHSRC, 'bare && groupsWaitingFor(cid) !== 0) prep = ', 'bare) prep = ', 'the empty claim as before'), 'if (prep.bare && groupsWaitingFor(here()) === 0) {', 'if (false) {', 'nor asked at the last door (B-0ec4)'), 'bare-empty');
   const Q = { info() { }, warn() { }, log() { } };
   const groupsOf = (R, A, B) => {
     const roster = [{ cid: A, name: 'alpha', groups: ['tg1'], reachability: null }, { cid: B, name: 'beta', groups: ['tg1'], reachability: null }];
@@ -1067,7 +1067,7 @@ console.log('㉓ a wake WAITING for the settle is never dropped by the park\'s h
   //      run ONCE at the settle;
   //  (b) it runs on: the waiting wake's answer is «running» (its next turn carries the words) — ended, never kept to the settle
   const BOUND = "!isOwed(x) && !x.waitsReadopt && clock.now() - Number(x.firstAt || 0) > RETRY_MAX_MS)) fellRetry(e, 'not-reachable', `the retry schedule's";
-  const RUNS = "for (const e of [...ends, ...waiting]) endEnded(e, { outcome: 'running',";
+  const RUNS = "for (const e of [...ends, ...waiting]) { if (!kept(e)) endEnded(e, { outcome: 'running',";
   ok(DELIVER_SRC.split(BOUND).length === 2 && DELIVER_SRC.split(RUNS).length === 2, 'control setup: the hour bound\'s line (a waiting wake outside it) and the running end (a waiting wake in it) are found once each');
   const scene = async (deliverMod, runsOn) => {
     const X = cidOf(runsOn ? 92 : 91);
@@ -1094,7 +1094,7 @@ console.log('㉓ a wake WAITING for the settle is never dropped by the park\'s h
   const cutBound = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, BOUND, "!isOwed(x) && clock.now() - Number(x.firstAt || 0) > RETRY_MAX_MS)) fellRetry(e, 'not-reachable', `the retry schedule's", 'readopt-bound-cut'), 'readopt-bound-cut');   // stale-pins: kept (the control plants the release's text in a copy)
   const ax = await scene(cutBound, false);
   ok(ax.atTurnEnd === 'dropped' && ax.owed === 0 && ax.reopens === 0, 'CONTROL (the hour bound over every ended wake again, in a copy): (a)\'s waiting wake is DROPPED at the turn end — its producer told «dropped», nothing wakes the conversation at the settle — RED', ax);
-  const cutRuns = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, RUNS, "for (const e of ends) endEnded(e, { outcome: 'running',", 'readopt-runs-cut'), 'readopt-runs-cut');   // stale-pins: kept (the control plants the release's text in a copy)
+  const cutRuns = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, RUNS, "for (const e of ends) { if (!kept(e)) endEnded(e, { outcome: 'running',", 'readopt-runs-cut'), 'readopt-runs-cut');   // stale-pins: kept (the control plants the release's text in a copy)
   const bx = await scene(cutRuns, true);
   ok(bx.atTurnEnd === 'none' && bx.owed === 1, 'CONTROL (the running end without the waiting wake, in a copy): (b)\'s wake stays owed while its conversation runs — kept to the settle for nothing — RED', bx);
 }

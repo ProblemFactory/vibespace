@@ -5046,7 +5046,7 @@ console.log('\n§5e the two calls that must NOT consume the budget: the probe an
     const sh = read('src/server/stash-handover.js');
     const wakeBody = sh.slice(sh.indexOf('async function handOverWake('), sh.indexOf('function releaseWake('));
     ok('§5e …and the turn a delivery\'s probe precedes is CHARGED: handOverWake posts through the ladder (its own authorize + hold) under the delivery\'s reason, both spelled as literals',
-      gateOf(/d\.deliverToConversation\(cid, frame, \{ kind: 'notification', spendReason: 'peer-message'/.test(wakeBody)) && gateOf(/d\.deliverToConversation\(cid, frame, \{ kind: 'notification', spendReason: 'job-notification'/.test(wakeBody)) && !/hold:\s*false/.test(wakeBody));
+      gateOf(/d\.deliverToConversation\(to, frame, \{ kind: 'notification', spendReason: 'peer-message'/.test(wakeBody)) && gateOf(/d\.deliverToConversation\(to, frame, \{ kind: 'notification', spendReason: 'job-notification'/.test(wakeBody)) && !/hold:\s*false/.test(wakeBody));
   }
 
   // EVERY CHARGE THAT BUILDS ITS OWN PAYLOAD MUST CARRY THE HOLD — a census,

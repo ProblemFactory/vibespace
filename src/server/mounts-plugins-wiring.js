@@ -639,6 +639,7 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
 openedNamesNow.first(() => automation.openedLive(activeSessions));   // the pass that hears it, also where no session list changes after that
 require('./groups-hold.js').setNames(openedNamesNow);   // row B-8e40: …for whose a draft in the Outbox is now (the channels engine is built after this)
 if (jobsWiring && typeof jobsWiring.setNames === 'function') jobsWiring.setNames(openedNamesNow);   // …and the background jobs' records: whose they are, who subscribed, whose notices wait
+if (deliver && typeof deliver.setNames === 'function') deliver.setNames(openedNamesNow);   // …and what waits for a conversation: its messages, the deliveries tried again, the wakes it is owed (row B-8893)
 require('./conversation-ops.js').provide({ keyNameOf: (id) => automation.keyNameOf(id), openedMoved: (from, to) => automation.openedMoved(from, to), keyOpened: (q) => automation.keyOpened(q) }); // lane end-obeys-verdict: the end record names the key that ended it; an adopted id change moves the opened rows (task-groups-wiring followIdChange); 主开发 r16359: a restart asks whether a key opened the run it names, where that run's note does not say
 require('../routes/automation.js').registerAutomationRoutes(app, { engine: automation, who: (req) => require('../auth.js').Auth.signInHandle(req),
   limitChoices: () => require('./conversation-ops.js').limitChoices({ accounts: getAccounts() }),   // lane automation-open-limits: the limit pickers
