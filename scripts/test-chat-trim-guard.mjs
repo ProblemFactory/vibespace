@@ -230,7 +230,7 @@ ok('the sentinel IntersectionObserver goes through _loadEarlierGap as an AUTOMAT
 ok('an explicit RETRY click bypasses the gate (auto: false — a click is intent)', verdictOf(/_loadEarlierGap\(markerEl, btn, \{ auto: false \}\)/.test(sk)));
 ok('the scroll/wheel-driven _maybeSeekEarlier is an automatic caller too', verdictOf(/_maybeSeekEarlier\(\) \{[\s\S]{0,700}_loadEarlierGap\(s, null\);\s*\/\/ AUTOMATIC/.test(sk)));
 ok('setSuspended(false) arms the resume settle window — WITH the re-tail timer\'s slack, so nothing can decide in the gap between the window expiring and the re-tail running',
-  gateOf(/_applySuspend\(on\) \{[\s\S]{0,900}this\._resumeAt = Date\.now\(\);\s*this\._resumeSettleUntil = this\._resumeAt \+ RESUME_SETTLE_MS \+ RESUME_RETAIL_SLACK_MS;/.test(cv)) // 2.369.112: the body lives in _applySuspend (setSuspended = the desktop reason of the hidden set, test-hidden-view-suspend)
+  gateOf(/_applySuspend\(on\) \{[\s\S]{0,1100}this\._resumeAt = Date\.now\(\);\s*this\._resumeSettleUntil = this\._resumeAt \+ RESUME_SETTLE_MS \+ RESUME_RETAIL_SLACK_MS;/.test(cv)) // 2.369.112: the body lives in _applySuspend (setSuspended = the desktop reason of the hidden set, test-hidden-view-suspend)
   && verdictOf(/const RESUME_RETAIL_SLACK_MS = 40;/.test(cv)));
 ok('…and the pinned re-tail is a BOUNDED SERIES, not a one-shot cliff (round-2: an input-less displacement at resume+1400ms still stranded the window 3/3 — +1240/+1280 only survived on _forceScrollToBottom\'s 10-frame chain)',
   gateOf(/const RESUME_RETAIL_AT_MS = \[RESUME_SETTLE_MS \+ RESUME_RETAIL_SLACK_MS, 2000\];/.test(cv))
@@ -315,14 +315,14 @@ ok('…and the press is CLEARED on pointerup/pointercancel, window-scoped on the
 // tail at +2600ms). Every such entry point stamps and ends the settle, and the
 // re-tail compares nav-vs-resume: the chat-view-seek `userScrolled` idiom.
 ok('there is ONE navigation stamp (_noteUserNav) and it ends the settle like a wheel does',
-  verdictOf(/_noteUserNav\(via\) \{[\s\S]{0,220}this\._lastNavAt = Date\.now\(\);[\s\S]{0,220}this\._endResumeSettle\(\);/.test(cv)));
+  verdictOf(/_noteUserNav\(via\) \{[\s\S]{0,220}this\._lastNavAt = Date\.now\(\);[\s\S]{0,360}this\._endResumeSettle\(\);/.test(cv)));
 ok('…and the reader-position test generalises the seek idiom over every POSITIONING stamp (positioning act, nav, jump landing, search reveal) — and reads _lastUserScrollAt NOWHERE, because a click is not one (round 3; lane needs-card-tail r5: the stamps are THE one list, _readerActs — jumpToBottom\'s default reads it too; r6: a reader act is stamped when it STARTS — the jump LANDING is not in the list, only the resume\'s _positionedSince reads it; r8: a press that KEEPS the tail is one of them, and the resume\'s question leaves it out — `tail: false`)',
   gateOf(/_navigatedSince\(since\) \{\s*return Math\.max\(\.\.\.this\._readerActs\(\)\) > since;\s*\}/.test(cv))
   && gateOf(/_readerActs\(\{ scroll = true, tail = true \} = \{\}\) \{\s*return \[this\._lastNavAt \|\| 0, scroll \? this\._lastPositionAt \|\| 0 : 0, this\._search\?\._lastRevealAt \|\| 0, tail \? this\._lastTailPressAt \|\| 0 : 0\];\s*\}/.test(cv))
   && gateOf(/_positionedSince\(since\) \{\s*return Math\.max\(\.\.\.this\._readerActs\(\{ tail: false \}\)\) > since \|\| \(this\._lastJumpAt \|\| 0\) > since;\s*\}/.test(cv))
   && !/_navigatedSince\(since\) \{[^}]*_lastUserScrollAt/.test(cv) && !/_readerActs\(\{ scroll = true, tail = true \} = \{\}\) \{[^}]*_lastUserScrollAt/.test(cv) && !/_positionedSince\(since\) \{[^}]*_lastUserScrollAt/.test(cv));
 ok('A PRESS THAT KEEPS THE TAIL STAMPS ONLY (lane needs-card-tail r8; r9: every door judged where it lands — the run bar\'s landing and a needs card\'s open at the live tail, a needs card landing until its road leaves; five callers, each named — r7 stamped the send at the live tail through the whole _noteUserNav and switched the resume repair off): _noteTailPress writes _lastTailPressAt and nothing the repair keeps (no _endResumeSettle, no _lastNavAt, no snapshot, no series); the send at the live tail and the ↓ on a window that ends there are its only callers, and the ↓ — a click on its own button — ends the settle WINDOW only',
-  gateOf(/  _noteTailPress\(via\) \{\n\s+this\._lastTailPressAt = Date\.now\(\);\n\s+this\._trace\?\.\('userNav', \{ via, keepsTail: true \}\);\n\s+this\._clearWheelCarry\?\.\(via\);[^\n]*\n  \}/.test(cv))
+  gateOf(/  _noteTailPress\(via\) \{\n\s+this\._lastTailPressAt = Date\.now\(\);\n\s+this\._trace\?\.\('userNav', \{ via, keepsTail: true \}\);\n\s+this\._placeOver\?\.\(via\);\n\s+this\._clearWheelCarry\?\.\(via\);[^\n]*\n  \}/.test(cv))
   && gateOf(/this\._noteTailPress\('scrollBtn'\);\n\s+this\._resumeSettleUntil = 0;\n\s+this\._setPinned\(true, 'scrollBtn'\);/.test(cv))
   // r9: …and the doors judged where they land — the run bar's landing at the live tail (chat-view.js), a needs card opened
   // and a needs card landing (chat-needs-card.js: the open's own landing decides the rest; the landing's roads stamp theirs)
@@ -1731,7 +1731,7 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
       _historyLoadedNow() { }, _sayHistoryNotLoaded() { said.push('not-loaded'); },
       _reloadViewSlab() { said.push('slab'); return false; },
     });
-    v._residentMoved('m-old');   // a refusal: its passing line, the forced reload out (once a mark)
+    v._residentMoved('m-old');   // a refusal: the forced reload out (once a mark), nothing said yet (主开发 r16897 (2a): what came of the redraw is said when it is drawn, src/lib/chat-place.js)
     const asked = typeof ws.cb === 'function';
     if (asked) ws.cb(Object.assign({ type: 'attached', sessionId: 'view-f3', messages: [], totalCount: 0 }, answer));
     v._residentMoved('m-old');   // the old mark refused again
@@ -1745,8 +1745,8 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
     const { ChatView: TipView } = await import(rel);
     rd = await scene(TipView, {});
   } catch (e) { rd = { threw: String(e && e.message || e).slice(0, 200) }; }
-  ok(`E8 (b) r12741 F3: a refusal's reload answered with NO messages, not «not loaded», lets the once-mark go — the old mark's next refusal says the plain line with a way to try again (said ${g.said}); a «not loaded» answer that kept the slab keeps it, its own re-ask going on (said ${nl.said}) — RED (the tip's reload): ${rd && rd.threw ? 'threw ' + rd.threw : `the second refusal silent (said ${rd && rd.said})`}`,
-    g.asked && g.said === 'info,error' && g.movedFor === null && nl.asked && nl.said === 'info,not-loaded' && nl.movedFor === 'm-old' && !!rd && !rd.threw && rd.said === 'info', JSON.stringify({ g, nl, rd }));
+  ok(`E8 (b) r12741 F3: a refusal's reload answered with NO messages, not «not loaded», lets the once-mark go — the old mark's next refusal says the plain line with a way to try again (said ${g.said}); a «not loaded» answer that kept the slab keeps it, its own re-ask going on (said ${nl.said}) — RED (the tip's reload): ${rd && rd.threw ? 'threw ' + rd.threw : `the second refusal silent (said ${rd && (rd.said || 'nothing')})`}`,
+    g.asked && g.said === 'error' && g.movedFor === null && nl.asked && nl.said === 'not-loaded' && nl.movedFor === 'm-old' && !!rd && !rd.threw && rd.asked && rd.said === '', JSON.stringify({ g, nl, rd }));
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

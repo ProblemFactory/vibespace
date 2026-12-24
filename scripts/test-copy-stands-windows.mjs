@@ -365,9 +365,9 @@ console.log('— ⑦ a list the hub cannot have again (row B-54e3, E8 unit 11): 
     return `${did.join(' ') || 'nothing'}${more._copyStands === null ? `, ${v._windowGen - 1} dropped` : ''}`;
   };
   const View = await of('chat-view.js'), byMark = await of('chat-view-mark.js', 'if (soon || this._residentRefused === this._residentMark) {', 'if (this._residentRefused === this._residentMark) {'), beside = await of('chat-view-beside.js', ' || this._copyStands === null) return;   // its reload is out', ') return;   // its reload is out');   // stale-pins: kept — the red copy's own text
-  const own = [goes(View, 'xxx'), goes(View, 'x+x'), goes(View, 'x>x'), goes(View, 'xx>x')], bare = goes(byMark, 'xxx');
+  const own = [goes(View, 'xxx'), goes(View, 'x+x'), goes(View, 'x>x'), goes(View, 'xx>x')], bare = goes(byMark, 'xx');   // (twice: the third within a minute is stopped by the count of chat-place.js too, whatever was answered between)
   ok(own.join() === 'drawn said said,drawn drawn,drawn drawn,drawn said drawn', `refused, drawn anew and refused at once: it is said in a line with its Retry, each time, and not drawn again (${own[0]}); where the list was answered between, or a minute after that redraw, it is drawn again`, own);
-  ok(bare === 'drawn drawn drawn', `RED (told by the mark alone, and each draw is handed a new one): ${bare}`, bare);
+  ok(bare === 'drawn drawn', `RED (told by the mark alone, and each draw is handed a new one): ${bare}`, bare);
   const owed = goes(View, 'x', { _copyStands: null }), both = goes(beside, 'x', { _copyStands: null });
   ok(owed === 'nothing, 1 dropped' && both === 'drawn, 1 dropped', `its copy is another file now and that redraw is owed: what is out is dropped, and this refusal draws nothing beside it (${owed}); RED: ${both}`, { owed, both });
   // …and the other order, in a window not on screen: the refusal's redraw is on its way when the hub says that the copy is another file. That slab is the new file's, so nothing of the old one stays with it

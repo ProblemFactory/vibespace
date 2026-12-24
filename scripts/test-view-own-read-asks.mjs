@@ -293,7 +293,7 @@ console.log('§7 who is handed no mark, and the page\'s half');
   ok([none, paired, plain].every((x) => x.type === 'attached') && paired.totalCount === plain.totalCount && !('residentMark' in none) && /^\d{1,16}$/.test(paired.residentMark) && typeof plain.residentMark === 'string' && !/^\d+$/.test(plain.residentMark), 'a conversation with no file here is handed no mark; a window of a file of this machine its list\'s, with no setting asked; a paired machine\'s the time its copy was read, which names no list (row B-1309, step A3)', [none, paired, plain].map((x) => [x.type, x.totalCount, x.residentMark || null]));
   for (const x of [none, paired, plain]) x.shut();
   ok((await REAL.TS.ownListOf({ id: 'v', conv: w.conv, cwd: CWD, stamp: null })) === null, 'a reader that makes no stamp (every other harness\'s): no list to name');
-  const CV = read('src/lib/chat-view.js'), CS = read('src/lib/chat-search.js'), SL = read('src/lib/session-lifecycle.js'), said = 'This window lost its place in the history, so it is drawn again from the newest messages.';
+  const CV = read('src/lib/chat-view.js'), CP = read('src/lib/chat-place.js'), CS = read('src/lib/chat-search.js'), SL = read('src/lib/session-lifecycle.js'), said = 'This window lost its place in the history, so it is drawn again from the newest messages.';
   const half = {
     page: CV.includes("if (askedWith) { query.set('rs', askedWith); query.set('sid', String(this._residentSid || this.sessionId || '')); }"), map: CV.includes("&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? this._gapSidQ() : ''}`, askInit("),
     lines: CV.includes("_gapSidQ() { const sid = (this._residentMark && this._residentSid) || this.sessionId; return sid ? `&sid=${encodeURIComponent(sid)}${this._residentMark ? `&rs=${encodeURIComponent(this._residentMark)}&held=${this._total || 0}` : ''}` : ''; }"),
@@ -308,7 +308,7 @@ console.log('§7 who is handed no mark, and the page\'s half');
     jumpsDrop: CV.includes("if (movesAsked !== this._residentGen) { this._trace('jumpToIndex:moved'") && CV.includes("if (movesAsked !== this._residentGen) { this._trace('jumpToBottom:moved'"),
     whereReplaced: CV.includes('const replaced = !!(msg.messages?.length && this._reloadViewSlab(msg));') && CV.includes('if (replaced || !msg.historyNotLoaded) this._residentMovedFor = null;') && /this\._noteResidentMark\(msg\);[^\n]*\n\s*this\.loadHistory\(ms, msg\.totalCount, false, \{ chatStatus: msg\.chatStatus \}\);\n[^\n]*\n\s*return true;/.test(CV),
     beforeDraw: SL.split('chatView._noteResidentMark?.(msg);').length === 3 && ['chatView.loadHistory(msg.messages, msg.totalCount, msg.isStreaming, msg);', 'chatView.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus });'].every((draw) => { const at = SL.indexOf(draw), note = SL.lastIndexOf('chatView._noteResidentMark?.(msg);', at); return note > 0 && at - note < 1200; }),
-    words: CV.split(said).length === 3 && ['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes(J(said))) };
+    words: CV.split(said).length === 2 && CP.split(said).length === 2 && ['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes(J(said))) };
   ok(Object.values(half).every(Boolean), 'the page sends the mark it was handed with every page, its map, its older lines and its search, notes it before each draw, and takes a refusal once a mark, a late one never, in the one sentence of three languages', half);
 }
 {

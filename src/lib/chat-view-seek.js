@@ -256,16 +256,21 @@ export function installChatSeek(ChatView) {
      *  rows above the reading place: content-visibility's off-screen estimates replaced by their real sizes, a late-measured row —
      *  for about a second after a rebuild), as a jump holds its target (_scrollElStable's twelve frames and its 180/400/750 ms
      *  re-anchors) — never centred. `stop()` true (the person acted, a newer landing) lets go at once. A scroll written here is the
-     *  landing's own (its guard and its expected write), never the reader's */
+     *  landing's own (its guard and its expected write), never the reader's. `top` is a place on the screen, and the list may move on it meanwhile (the
+     *  window dragged, a bar above it): it goes with the list. WHERE THE PERSON ACTS the guard goes too, and their scroll is judged as any other (the end
+     *  followed again, an older page asked: 主开发 r16897 (2a)) */
     _holdReaderTop(el, top, { stop = null } = {}) {
     if (!el || !el.isConnected || !Number.isFinite(top)) return;
-    const list = this._messageList;
+    const list = this._messageList, edge = () => list.getBoundingClientRect?.().top || 0, below = top - edge();
     this._programmaticScroll = true;
     clearTimeout(this._jumpGuardTimer);
-    this._jumpGuardTimer = setTimeout(() => { this._programmaticScroll = false; }, 1100);
+    const judged = () => { this._programmaticScroll = false; if (stop && stop() && !this._disposed && !this._suspended) list.dispatchEvent?.(new Event('scroll')); };
+    const guard = this._jumpGuardTimer = setTimeout(judged, 1100);
+    let over = false;
     const hold = () => {
-      if (!el.isConnected || (stop && stop())) return false;
-      const d = el.getBoundingClientRect().top - top;
+      if (stop && stop()) { if (!over && this._jumpGuardTimer === guard && !this._fsbActive) { over = true; clearTimeout(guard); judged(); } return false; }
+      if (!el.isConnected) return false;
+      const d = el.getBoundingClientRect().top - edge() - below;
       if (Math.abs(d) >= 1) { this._traceExpect?.('needsPutBack'); list.scrollTop += this._toListPx(d); }   // THE ZOOM UNITS (主开发 r5703/r5808): a rect difference reaches scrollTop through the list's door
       return true;
     };

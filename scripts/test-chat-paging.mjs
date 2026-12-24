@@ -1122,8 +1122,8 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
     console.log(`  [fix] second attach: ${re.n} records, same slab ${re.same}; identical-skip ${re.skip}`);
     check('§4f a second attach of the same conversation ships the SAME slab (the window is a pure function of the list) and loadHistory skips the rebuild (2.369.2 stays reachable)', gateOf(re.ok) && gateOf(re.same) && re.n === m.frame.n && verdictOf(re.skip), JSON.stringify(re));
     // ── A VIEW COUNTS ITS OWN READ, BY A REAL PAGE (E8 cut (ii) unit 11; 主开发 r16682 (9), lane lg-vault-file; the rule and its reds: test-view-own-read and -asks). The window pages up
-    // by the mark its attach handed it. Then the file is another one of the same bytes, as a sync leaves it: the next page is refused by name, the window says so in a passing line and is
-    // drawn anew ONCE, and pages on by the mark of its new list
+    // by the mark its attach handed it. Then the file is another one of the same bytes, as a sync leaves it: the next page is refused by name, the window is drawn anew ONCE, keeps
+    // the reader's place where the new cards hold it and says so in a passing line where they do not, and pages on by the mark of its new list
     const at = await evaljs(`(() => {
       const v = window.__v; v._readOnly = true;   // a view it is: the open took it for a running one's look
       const log = window.__own = { asked: [], words: [], mark: v._residentMark || null, redraws: v._gapRedraws || 0, total: v._total }, fetch0 = window.fetch, say = v._showHistoryStatus, ends = (l) => l.slice(-20).map((m) => m.id);
@@ -1145,8 +1145,8 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
     await upUntil((s) => s.mark && s.mark !== at.mark, 30000);   // the wheel goes on: until the new list is there it may ask by the old mark again, and is refused again, unseen
     const on = await upUntil((s) => s.asked.some((x) => x.rs !== at.mark && x.n > 0), 20000), refused = on.asked.filter((x) => x.refused), anew = on.asked.filter((x) => x.rs !== at.mark);
     console.log(`  [fix] its own list: ${paged.asked.length} page(s) by the first mark, then ${refused.length} refused («${refused.map((x) => x.refused).join(' ')}»), ${on.redraws} redraw(s), ${anew.length} page(s) by the new mark; ${on.total.join(' -> ')} cards`);
-    check('§4f …its file replaced by another of the same bytes: what it asks by the old mark is refused by name, ONE redraw, said once in a passing line, and it pages on by the mark of its new list', refused.length > 0 && refused.every((x) => x.refused === 'resident-moved' && x.rs === at.mark) && on.redraws === 1 && on.mark !== at.mark && anew.length > 0 && anew.every((x) => x.rs === on.mark && x.refused === null && x.n > 0)
-      && on.total[0] === on.total[1] && on.cards > 10 && on.words.filter((w) => w === 'This window lost its place in the history, so it is drawn again from the newest messages.').length === 1 && !on.words.includes('This history could not be read as this window shows it.'), JSON.stringify(on));
+    check('§4f …its file replaced by another of the same bytes: what it asks by the old mark is refused by name, ONE redraw, said in a passing line at most once (where the reader\'s own card is not among the new ones: src/lib/chat-place.js), and it pages on by the mark of its new list', refused.length > 0 && refused.every((x) => x.refused === 'resident-moved' && x.rs === at.mark) && on.redraws === 1 && on.mark !== at.mark && anew.length > 0 && anew.every((x) => x.rs === on.mark && x.refused === null && x.n > 0)
+      && on.total[0] === on.total[1] && on.cards > 10 && on.words.filter((w) => w === 'This window lost its place in the history, so it is drawn again from the newest messages.').length <= 1 && !on.words.includes('This history could not be read as this window shows it.'), JSON.stringify(on));
   }
   // THE CONTROL: the fix's client, a server whose attach paths keep tail(50)
   const [TPORT] = await freePorts(1);

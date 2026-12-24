@@ -394,6 +394,7 @@ console.log('⑩b THE TAIL r2 — its wiring (source pins)');
 console.log("THE ZOOM UNITS' DOOR CENSUS — every scrollTop / scrollLeft write of src/lib/chat-*.js through the door, or a named layout-only row");
 { const LIB = path.join(ROOT, 'src/lib'), FILES = fs.readdirSync(LIB).filter((f) => /^chat-.*\.js$/.test(f)).sort();
   const LAYOUT = [   // [file, a fixed piece of the line, why no rect reaches the value, how many writes]
+    ['chat-place.js', 'this._messageList.scrollTop = el.offsetTop - top;', "the reader's place after a redraw: an offsetTop less the distance it was written with (offsetTop less scrollTop, both layout)", 1],
     ['chat-view-seek.js', 'list.scrollTop -= (before - list.scrollHeight);', 'a scrollHeight difference (the trimmed gap)', 1],
     ['chat-view-seek.js', 'list.scrollTop = st + d;', 'the settle watch: d sums offsetHeight changes', 1],
     ['chat-view-seek.js', 'this._messageList.scrollTop = scrollTopBefore + (this._messageList.scrollHeight - scrollHeightBefore);', 'a scrollHeight difference', 1],
