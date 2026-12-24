@@ -1378,13 +1378,14 @@ function handleNotification(method, params) {
   // The app-server's own queue-mutation signal (add / delete / drain at turn
   // end). It carries NO items — the list call is the truth (0.153.4:
   // ThreadQueueChangedNotification = {threadId}).
-  if (method === 'thread/queue/changed') { refreshQueue(); return; }
+  if (method === 'thread/queue/changed') { dueByGoal = false; refreshQueue(); return; }
   if (method === 'thread/goal/updated') {
     const goal = params?.goal;
     meta.goal = goal?.objective || null;
     meta.goalStatus = goal?.status || null;
     meta.goalElapsed = (goal?.timeUsedSeconds || goal?.time_used_seconds || 0) * 1000;
     meta.goalTokensUsed = goal?.tokensUsed || goal?.tokens_used || 0;
+    goalOver();
     scheduleMeta();
     record('event_msg', { type: 'goal_updated', goal });
     return;
@@ -1537,6 +1538,8 @@ function handleNotification(method, params) {
     const normalEnd = status === 'completed' || status === 'success' || !status;
     meta.activeTurnId = null;
     if (nextTurnDue()) beginDue();   // B-437e unit 3b: no take-back between this end and the begin of the next
+    dueByGoal = (status === 'failed' || status === 'error') && goalAlone();
+    if (dueByGoal && listRead < listsAsked) refreshQueue();   // an earlier list was not read, and nothing else asks again
     tellMode();   // where it was not taken: a goal's next turn is to have it; behind the line above, for that turn may have begun without it
     meta.streaming = false;
     activeTurnOwned = false; // the next turn/started decides its own ownership
@@ -1931,11 +1934,11 @@ async function takeBackOver() {
 /** …AND ON TO THE TURN'S OWN BEGIN (unit 3b): the program may answer first and say the begin afterwards (a compaction, a goal set active, a row
  *  started by hand), and at a turn's end, or as it takes a thread up again, it may have taken what comes next and not begun it yet. Until a turn
  *  begins one is DUE, BEGIN_DUE_MS at the longest (RESUME_DUE_MS after a resume, which begins its own at once): where none comes after all, a press
- *  is refused for that long. `begin` answers false where it asked for no turn; one refused by the program has none due, one that got no answer has */
+ *  is refused for that long (behind one that failed while a goal was active: till the program says that the goal goes on no more, goalOver). `begin` answers false where it asked for no turn; one refused by the program has none due, one that got no answer has */
 const BEGIN_DUE_MS = 5000, RESUME_DUE_MS = 3000;
-let turnsBegunCount = 0, beginDueBy = 0, dueTurn = null;   // `dueTurn`: { as: what that turn runs under, theirs }; `theirs`: one the program begins by itself, under what the thread was told by then
+let turnsBegunCount = 0, beginDueBy = 0, dueByGoal = false, dueTurn = null;   // `dueTurn`: { as: what that turn runs under, theirs }; `theirs`: one the program begins by itself, under what the thread was told by then
 const theirTurn = () => ({ as: threadUnder(), theirs: true, was: modeOut });
-function beginDue(ms = BEGIN_DUE_MS, as = null) { beginDueBy = Date.now() + ms; dueTurn = as || theirTurn(); }
+function beginDue(ms = BEGIN_DUE_MS, as = null) { beginDueBy = Date.now() + ms; dueByGoal = false; dueTurn = as || theirTurn(); }
 async function starting(begin, as = null) {
   const out = { ...(as ? { as } : theirTurn()), ...gate() };
   startsOut.add(out);
@@ -2069,9 +2072,20 @@ function pickFirst(picked, out, go) {
 /** at a turn's end: a message waits (listed, or its add is out or just answered), a goal goes on by itself, or a command of ours has not run yet
  *  (a message that waits may go before it; else counted at ONE end: one that never runs holds no press for good) */
 function nextTurnDue() {
-  if (programRows.length || [...queueMeta.values()].some((k) => k.over === null || Date.now() - k.ts < 10000) || (meta.goal && meta.goalStatus === 'active')) return true;
+  if (programRows.length || rowTaken() || (meta.goal && meta.goalStatus === 'active')) return true;
   const commands = [...commandOut.values()].filter((c) => !c.counted); for (const c of commands) c.counted = true;
   return commands.length > 0;
+}
+/** a row of ours is on its way into the program's queue, or went a moment ago: the program may have taken it and not begun it yet */
+const rowTaken = () => [...queueMeta.values()].some((k) => k.over === null || Date.now() - k.ts < 10000);
+/** WHERE THE GOAL IS ALL THAT COULD BEGIN THE NEXT TURN, that wait ends as the program says that the goal goes on no more (row B-0f81): a turn that FAILED leaves it blocked, or at its
+ *  limit, and that word may come behind the turn's end. Behind any other end the wait stands, whatever is said of the goal: a client may say it too, a moment after the program began the
+ *  goal's next turn, and what is typed then would go into that turn and run under its mode. `paused` and `complete` are no such word. A command of ours that did not run yet (and that no end before counted) keeps the wait as well,
+ *  and so does the program's queue: a row there, anybody's, one of ours just added, any change of it since the turn's end (a row may have been taken), and one that could not be read */
+const goalAlone = () => !!meta.goal && meta.goalStatus === 'active' && ![...commandOut.values()].some((c) => !c.counted);
+function goalOver() {
+  if (!dueByGoal || !['blocked', 'usageLimited', 'budgetLimited'].includes(meta.goalStatus) || rowsWait() || rowTaken() || (listRead < listsAsked && !listRefused)) return;
+  beginDueBy = 0; dueByGoal = false; jumpFactNews();
 }
 /** A MESSAGE THAT WAITS RUNS AS IT WAS TYPED (row B-b79a). The program keeps a queue of its own and begins the next row itself as a turn ends, under what the thread was told last: a row
  *  names no mode, no model, no effort and no style. So a message goes into that queue ONLY where the two are the same thing (`mayQueue`): it came in under what the thread has, and
@@ -3056,7 +3070,7 @@ async function refreshQueue({ timeoutMs = 15000 } = {}) {
     // an unreadable queue must never masquerade as an empty one.
     log('thread/queue/list failed: ' + e.message);
     listRefused = noQueueDoor(e);
-  } finally { queueRefreshInFlight = false; if (listRead < listsAsked) listFailed = listsAsked; jumpFactNews(); tellOwed(); }   // B-b79a: gapOver waits for it
+  } finally { queueRefreshInFlight = false; if (listRead < listsAsked) listFailed = listsAsked; jumpFactNews(); tellOwed(); goalOver(); }   // B-b79a: gapOver waits for it; B-0f81: the program's word on its goal may have come while this list was out
 }
 
 /** Classify a turn/steer rejection into something the USER can act on. The

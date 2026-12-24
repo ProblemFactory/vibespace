@@ -312,8 +312,8 @@ section('DUE — a turn asked for, its begin still to come', async (ok) => {
     last: ['a compaction that a waiting message went before', 'COMMANDS', async (x) => { await fourth(x, 1500); x.send(person(`HOLDMS-900- ${ask(5)}`, 'm-5')); await until(() => x.events('queued_input').length > 0, 4000); x.send(person('/compact', 'm-c')); await over(x, 4); }, () => ({ STAND_IN_COMPACT_WAITS: 'last' }), true],
   };   // the last mark: a begin comes late before the one the way is for, and is let through
   const CUT = {
-    ANSWER: ['if (due && turnsBegunCount === before) beginDue(BEGIN_DUE_MS, out); turnStartsAsked--;', 'turnStartsAsked--;'], RESUME: ['beginDue(RESUME_DUE_MS);', ';'], END: ['if (nextTurnDue()) beginDue();', ''], QUEUE: ['programRows.length || [...queueMeta', '[...queueMeta'],
-    ADD: [' || [...queueMeta.values()].some((k) => k.over === null || Date.now() - k.ts < 10000)', ''], GOAL: [" || (meta.goal && meta.goalStatus === 'active')) return true;", ') return true;'], COMMANDS: ['return commands.length > 0;', 'return false;'],
+    ANSWER: ['if (due && turnsBegunCount === before) beginDue(BEGIN_DUE_MS, out); turnStartsAsked--;', 'turnStartsAsked--;'], RESUME: ['beginDue(RESUME_DUE_MS);', ';'], END: ['if (nextTurnDue()) beginDue();', ''], QUEUE: ['if (programRows.length || rowTaken() || (meta.goal', 'if (rowTaken() || (meta.goal'],
+    ADD: [' || rowTaken() || (meta.goal', ' || (meta.goal'], GOAL: [" || (meta.goal && meta.goalStatus === 'active')) return true;", ') return true;'], COMMANDS: ['return commands.length > 0;', 'return false;'],
     DOOR: ["if (door) commandOut.set('review', door);", ''], OLD: ['(typed && !typed.counted && Date.now() < typed.until) ? null', 'typed ? null'], DUE: [' || Date.now() < beginDueBy', ''],
   }, WITHOUT = Object.fromEntries(Object.entries(CUT).map(([k, [from, to]]) => [k, mut(from, to, `due-${k.toLowerCase()}`)]));
   const COMMANDS = ['compact', 'review', 'ends', 'behind', 'last'], scene = async (way, script) => {
