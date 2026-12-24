@@ -254,12 +254,12 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
   app.use(channelsRoutes.router);
   step('channels-start', () => channels.start());   // B-f37d A2: the start's own turn, named in the boot trace (each account's re-judge is a step of its own after it)
   // B-43bc cure: rosterChanged (the Task Groups' change signal — a read that landed among them) also re-judges the channels
-  // engine's KEPT deliveries (membershipChanged → heldPass)
+  // engine's KEPT deliveries (membershipChanged → heldPass), and the words the stash's gate kept (row B-96a4: rejudgeKept — the strip is drawn again)
   // r12339 (lane hub-loop-stalls, row B-f37d L1): the index's read in steps — server.js asks it as a step of the listen (the port is open)
   const readIndex = () => (channels && channels.store && channels.store.index && typeof channels.store.index.read === 'function' ? channels.store.index.read() : Promise.resolve(null));
   // r12642: the start's step that asks the read failed — the reading family says so by name (index.notRead), with its act
   const notRead = (why) => (channels && channels.store && channels.store.index && typeof channels.store.index.notRead === 'function' ? channels.store.index.notRead(why) : false);
-  return { channels, groups, touches, flushGroupCards, liveness, roster: liveSessions, rosterChanged: () => { rosterPass.invalidate(); try { if (channels && typeof channels.membershipChanged === 'function') channels.membershipChanged(); } catch { } }, rosterBuilds: () => rosterPass.builds(), shutdown: () => { try { channels.apiCards.stop(); } catch {} try { touches.flush(); } catch (e) { console.warn('[channel-touches] flush:', e && e.message); } try { flushGroupCards(); } catch (e) { console.warn('[groups] card flush:', e && e.message); } try { channels.stop(); } catch (e) { console.warn('[channels] shutdown:', e && e.message); } }, readIndex, notRead };
+  return { channels, groups, touches, flushGroupCards, liveness, roster: liveSessions, rosterChanged: () => { rosterPass.invalidate(); try { if (channels && typeof channels.membershipChanged === 'function') channels.membershipChanged(); } catch { } try { if (deliver && typeof deliver.rejudgeKept === 'function') deliver.rejudgeKept(); } catch { } }, rosterBuilds: () => rosterPass.builds(), shutdown: () => { try { channels.apiCards.stop(); } catch {} try { touches.flush(); } catch (e) { console.warn('[channel-touches] flush:', e && e.message); } try { flushGroupCards(); } catch (e) { console.warn('[groups] card flush:', e && e.message); } try { channels.stop(); } catch (e) { console.warn('[channels] shutdown:', e && e.message); } }, readIndex, notRead };
 }
 
 module.exports = { create, livenessReader };

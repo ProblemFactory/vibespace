@@ -108,6 +108,33 @@ const conversationKeysIn = (activeSessions, bindings) => (bk) => {
   const now = require('./groups-hold.js').ownerNow({ owner: { conversation: { id: b.conversationId }, madeAt: b.at } });
   return { keys: [now || b.conversationId], live: false, ...(now ? {} : { unread: true }) };
 };
+/** row B-96a4: AN ENDED CONVERSATION'S GROUPS, for every door that judges one (a key's verbs, its lists and proposals, a stopped job's channels): the one
+ *  reader above, plus what it could NOT tell. What was found counts, the rest is said NOT KNOWN: no folder known, one still being read, the sessions list not
+ *  read yet (the job's own record is then not taken as sure: the browser's job road says the same), a throw. `folderUnknown` = no read under way will tell:
+ *  true = nothing here names its folder, 'paused' = the hub's discovery is paused (a storage mount does not answer), 'machines' = the list and the record name two machines for it, and neither is still being read → { groups, inherited (null = unknown), … } */
+function endedGroupsOf(tasks, cid, record = null) {
+  // `cid` = the name it has TODAY: a key's target and a row of the list say it so, and a JOB's doors ask it first (groups-hold ownerNow: a job keeps the id of its making, or the one it was last
+  // told of). It is not followed again here: an old id opened again is a conversation of its own, never judged by the groups of the one that went on from it, nor that one by its groups (row
+  // B-34bd, 主开发 r16863). `record` = a kept record, a row, or what a job recorded of it: where it worked. Of it three facts are read: its folder, for one that no list names; the groups it was started into; and a machine other than this hub (and of a kept record or its row, when it ended)
+  const at = record || {}, owner = { cwd: at.cwd, hostId: at.hostId, initialGroupIds: at.initialGroupIds, madeAt: Number.MAX_SAFE_INTEGER };
+  let groups = [], inherited = null, unread = !tasks, folderUnknown = false;   // no store ready: unknown, as the hooks beside it
+  try { const ids = tasks ? stoppedOwnerTasks(tasks, cid, owner) : []; groups = [...ids]; unread = unread || !!(ids.partial || ids.unread || ids.keptUnread); folderUnknown = ids.keptPaused ? 'paused' : !!ids.partial && !ids.keptUnread;
+    // THE RECORD NAMES ANOTHER MACHINE THAN THE LIST'S ROW DOES: a home several machines share lists a conversation of any of them as one of this hub (r12505 M2), and one that was made
+    // on that machine may have come back on this hub since. Of one that is stopped nobody here knows which (one that runs is never asked here: ownerFactsOf). Asked by the row's own place and by the record's own (`groups` above: the row's folder
+    // on the record's machine); where the three do not name the same groups, its groups are NOT KNOWN: what all of them name counts, and the WHOLE list says so. Never a mark on one group: a
+    // mark written down is asked again later by what this hub kept of the conversation, and that is one of the places alone, taken as sure. While one of the three is still being read they may
+    // differ for that alone: then it is «not read yet», and asking again tells
+    const M = require('../task-membership.js'), row = tasks && M.onOtherMachine(at.hostId) ? keptOwnerRow(cid, owner) : null;
+    if (row && !row.unread && String(row.host || '') !== String(at.hostId)) {
+      const { stillReading } = require('../grant-model.js'), others = [stoppedOwnerTasks(tasks, cid, { ...owner, hostId: null }), ...(at.cwd ? [stoppedOwnerGroupIds(tasks, cid, owner, M.ownerSince(owner))] : [])], first = groups, late = ids.unread || others.some((l) => l.unread) || [first, ...others].some((l) => stillReading(l));
+      unread = unread || others.some((l) => l.unread);
+      if (others.some((l) => l.length !== first.length || l.some((id) => !first.includes(id)))) { groups = first.filter((id) => !stillReading([id]) && others.every((l) => l.includes(id))); unread = true;
+        const read = late ? false : Number(at.endedAt) > 0 ? require('../routes/sessions').listHolds(at.endedAt) : true; folderUnknown = read === true ? 'machines' : read; }   // (a row older than the end it is judged for says nothing yet: endedAt = when the kept record says it ended; a job's record has none, and its wake asks ownerListed)
+    }
+  } catch { groups = []; unread = true; folderUnknown = false; }   // whichever ask threw: the reading before it never stands as sure, and asking again may tell
+  try { inherited = tasks ? tasks.grantGroupsOf(groups).inherited : null; } catch { inherited = null; }
+  return { groups, inherited, ...(unread ? { groupsUnreadable: true } : {}), ...(folderUnknown ? { folderUnknown } : {}) };
+}
 const { personOnlyDoor } = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential doors' ONE person check (the mount config door too)
 
 /** 主开发 r9806 / r9809 (B-1279): THE HUB's ONE BROWSER SOCKET BASE. Where a driver socket root would pass the driver's 103 bytes the
@@ -416,6 +443,16 @@ const automationGroupsRead = (s, id) => { const tasks = getTasks && getTasks(); 
 // the chain's cure (the U3d read's should): a REACH target whose Task Groups could not be read throws — conversation-ops reads it
 // UNREADABLE (it was «in no group»: a parent's or its own group's «除了» was not applied to it)
 const automationGroupsStrict = (s, id) => { const g = automationGroupsRead(s, id); if (g.unreadable) throw new Error('the Task Groups could not be read'); return g.ids; };
+// …and of the conversation `cid` names, where one RUNS here under that name (row B-96a4, 主开发 r16888) → its groups and those above as the verbs over a live target are told them, unread as unread | null: none runs.
+// Its session holds the machine it is on; a row of the list names none for a conversation that runs. A fork that waits for its first message shows its source's id and is not it (addressableId).
+// One id may run twice, on two machines of a shared home: `sid` = the session that is asked about (a job's record names the one it was made by); where that one is not among them and they are not of the same groups, its groups are not known; while one of them is still being read, that is why
+const liveFactsOf = (cid, sid = null) => {
+  const { addressableId } = require('../claude-lock-capture.js'), all = [...activeSessions].filter(([, s]) => s && cid && addressableId(s) === cid), own = all.find(([id]) => id === sid);
+  const facts = (own ? [own] : all).map(([id, s]) => { const g = automationGroupsRead(s, id); return { groups: g.unreadable ? [] : g.ids, inherited: g.unreadable ? null : g.inherited, ...(g.unreadable ? { groupsUnreadable: true } : {}) }; });
+  const said = (f) => JSON.stringify([[...f.groups].sort(), [...(f.inherited || [])].sort(), !!f.groupsUnreadable]);
+  if (!facts.length || facts.every((f) => said(f) === said(facts[0]))) return facts[0] || null;
+  return { groups: [], inherited: null, groupsUnreadable: true, ...(facts.some((f) => f.groupsUnreadable || require('../grant-model.js').stillReading(f.groups)) ? {} : { folderUnknown: 'machines' }) };
+};
 // lane automation-open-limits (the q-048 verify's M2): an open's limits judge the EFFECTIVE open — what it names, else the
 // account store's default and the instance's default model (the typed accessor ws-create's ladder reads)
 const automationSettings = require('./harness-config-sync.js').accessorsFor({ serverSetting, harnesses: require('../harnesses') });
@@ -454,7 +491,7 @@ const readDataJson = async (p) => JSON.parse(await fs.promises.readFile(p, 'utf8
 const resumeFactsOf = RL.factsReaderOver({ buffersDir: BUFFERS_DIR, road: resumeRoad, readJson: readDataJson });
 // an ENDED conversation's key and names from the stores that still name it — the sidebar's names, the Task Groups — else
 // claude:<id> (the resume verb's deadOf; piece 7's deliveries read the SAME, never a copy)
-function endedKeyOf(target) {
+function endedKeyOf(target, record = null) {   // `target` = by the name it has today; `record` = where it worked (its kept record's folder and machine, or what a job recorded of it): endedGroupsOf says what of it is read
   const t = String(target || '');
   if (!t || /^sess-/.test(t)) return null;   // a dead webui id names nothing durable
   const cid = t.includes(':') ? t.slice(t.indexOf(':') + 1) : t;
@@ -468,11 +505,19 @@ function endedKeyOf(target) {
   if (!backend && tasks) { try { for (const g of tasks.list()) { const hit = (g.sessions || []).map((x) => String((x && x.sessionKey) || x)).find((k) => k.endsWith(`:${cid}`)); if (hit) { backend = hit.slice(0, hit.indexOf(':')); break; } } } catch { } }
   const sessionKey = `${backend || 'claude'}:${cid}`;
   if (st.customNames && st.customNames[sessionKey]) name = String(st.customNames[sessionKey]);
-  let groups = [];
-  try { groups = tasks ? [...tasks.memberIds({ sessionKey })] : []; } catch { groups = []; }   // row B-96a4: an archived group leaves an ended conversation out too
-  let inherited = [];   // lane lg-group-parents U3d: a stopped target's lineage too (restack 415: deadOf's body moved here)
-  try { inherited = tasks ? tasks.grantGroupsOf(groups).inherited : null; } catch { inherited = null; }   // null = could not be read (the reach refuses by name); restack 416 (r311 (d)): no store ready ⇒ unknown, as the two hooks beside it
-  return { conversationId: cid, sessionKey, name, groups, inherited };
+  // row B-96a4: its groups by THE reader a stopped owner's job is judged by (every key spelling, the folder and the machine the sessions list still
+  // keeps, the archived groups, their ancestors). By the key alone a member through its FOLDER was «in no group», and «everyone but that group» reached it
+  return { conversationId: cid, sessionKey, name, ...endedGroupsOf(tasks, cid, record) };
+}
+/** BEFORE «two machines» IS SAID of a stopped conversation (row B-96a4, 主开发 r16888): where its kept record names a machine and the list's row another or none, the row is older than its end, and the
+ *  list is asked anew, once. `now` = its name of today: not followed again, and asked under every harness (one that no name, setting or group list knows is «claude:<id>» by its key, and its record is not).
+ *  → true: the list is as new as that record, and no read ends the doubt · false: not yet, asking again may · 'paused': the hub's discovery is, so nothing reads the list */
+async function ownerListed({ now }) {
+  if (!remoteSettled) return false;   // after a start one that runs on a paired machine is not back among the live ones yet
+  let kept = null; for (const k of ownerKeysOf(now)) { const f = await resumeFactsOf(k); if (f && f.kept) { kept = f; break; } }
+  const row = keptOwnerRow(now, { madeAt: Number.MAX_SAFE_INTEGER });
+  if (!kept || !require('../task-membership.js').onOtherMachine(kept.hostId) || (row && String(row.host || '') === String(kept.hostId))) return true;
+  return require('../routes/sessions').listAnew(kept.stoppedAt || 0);
 }
 const isArchivedKey = (key) => { if (!persistenceRouter || typeof persistenceRouter.isArchived !== 'function') return false; const a = persistenceRouter.isArchived(key); return a === null ? null : !!a; };   // null = UNKNOWN (B-225b R3: the list is held — its doors refuse by name)   // persistence's ONE reader (in memory; a bare-id entry answers too)
 const unarchiveOwedOf = (key) => !!(persistenceRouter && typeof persistenceRouter.unarchiveOwed === 'function' && persistenceRouter.unarchiveOwed(key));   // taken out of the list a moment ago, not on the disk yet: read by a delivery's start and by a key's archive
@@ -532,6 +577,7 @@ require('./pod-update-quiet-facts.js').register(require('./pod-update-quiet-fact
 }));
 const endProposals = require('./end-proposals.js').create({ userTodos, deliver, listFacts, endConversation: (target, by) => require('./conversation-ops.js').endConversation(target, by),
   lineageOf: (ids) => { const tk = getTasks && getTasks(); if (!tk) throw new Error('the Task Group store is not ready'); return tk.grantGroupsOf(ids).inherited; },   // lane lg-group-parents (restack 415): the rows' ancestors — no store ⇒ unknown, never «no parents»
+  endedGroups: (cid, owner) => endedGroupsOf(getTasks && getTasks(), cid, owner),   // row B-96a4: an ended row's groups, as the resume and the archive judge it (owner = its kept record's folder and machine)
   liveKeys: () => [...activeSessions.values()].map((x) => { const cid = x && !require('../claude-lock-capture.js').liveForkPending(x) && (x.backendSessionId || x.claudeSessionId); return cid ? `${x.backend || 'claude'}:${cid}` : null; }).filter(Boolean),
   setWakeGrants: wakeDoor, storeWakeTicks: async (ticks, by) => { const r = await wakeDoor(ticks, by); if (!r || !r.ok) { const bad = (r && r.rows || []).find((x) => !x.ok) || r || {}; throw Object.assign(new Error(bad.error || bad.why || (r && (r.error || r.why)) || 'the ticks were not stored'), { code: bad.code || (r && r.code) || 'failed', rows: (r && r.rows) || [] }); } return r.rows; },   // NOTHING IS ENDED over ticks that did not land (the END card fails the row); the rows say what each changed, for the give-back (row B-ce17)
   // the conversation a job WAKES (its owner — a cron run's schedule's), read from the jobs engine at the drawing AND at the press —
@@ -576,11 +622,11 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
     rowDesktopOf: (key) => { let lay = null; try { lay = persistenceRouter && typeof persistenceRouter.readLayouts === 'function' ? persistenceRouter.readLayouts() : null; } catch (e) { if (!(e && e.code === 'store_unread')) throw e; }   /* B-225b: the desktops held ⇒ no desktop named */ const d = RL_PURE.rowDesktopOf(lay, key); return d ? { id: d.id, name: d.name == null ? null : require('../peer-text.js').toAgentText(d.name, { kind: 'line', max: 200 }) } : null; },
     deadOf: endedKeyOf,
     // lane conversation-facts (majordomo piece 2): conversations.list's ONE builder over the hub's in-memory facts
-    listFacts, proposals: endProposals,
+    listFacts, proposals: endProposals, endedGroups: (cid, owner) => endedGroupsOf(getTasks && getTasks(), cid, owner),
     // lane browsers-stop (majordomo piece 6): the keeper's running rows and its manager stop (the keeper is built later — read at call time)
     browsers: { rows: () => (browserKeeper && typeof browserKeeper.stopRows === 'function' ? browserKeeper.stopRows() : null), stop: (id) => browserKeeper.managerStop(id) } }),
     // the manager design's piece 7: jobs.wakeGrant — a key holding it sets a job's grant to resume an on-purpose-ended conversation
-    ...require('./delivery-wake.js').automationVerbs({ jobs: () => (deliveryWakeDeps().jobs || (() => null))(), ownerFactsOf: (cid) => { const k = endedKeyOf(cid); return k ? { groups: Array.isArray(k.groups) ? k.groups : [], inherited: k.inherited, ...(k.inherited === null ? { groupsUnreadable: true } : {}) } : null; }, keyNameOf: (id) => { const L = automation.list(); const arr = Array.isArray(L) ? L : (L && L.keys) || []; const k = arr.find((x) => x && x.id === id); return (k && k.name) || null; } }), ...require('./feedback-store.js').automationVerbs({ store: feedback }) },
+    ...require('./delivery-wake.js').automationVerbs({ jobs: () => (deliveryWakeDeps().jobs || (() => null))(), ownerListed, ownerFactsOf: ({ now, record = null }) => { const live = liveFactsOf(now, record && record.sessionId); if (live) return live; const k = endedKeyOf(now, record); return k ? { groups: Array.isArray(k.groups) ? k.groups : [], inherited: k.inherited, ...(k.inherited === null || k.groupsUnreadable === true ? { groupsUnreadable: true } : {}), ...(k.folderUnknown ? { folderUnknown: k.folderUnknown } : {}) } : null; }, keyNameOf: (id) => { const L = automation.list(); const arr = Array.isArray(L) ? L : (L && L.keys) || []; const k = arr.find((x) => x && x.id === id); return (k && k.name) || null; } }), ...require('./feedback-store.js').automationVerbs({ store: feedback }) },
   openFacts: { defaults: (backend) => require('./conversation-ops.js').openDefaults(backend, { accounts: getAccounts(), ...automationSettings }),
     // lane automation-open-permission-resolve (q-049 M2): the CLI's own permission mode for the judged folder (its project layer follows it)
     permissionDefault: (cwd, backend) => require('./permission-rules.js').resolveDefaultMode({ backend, cwd }),
@@ -2183,4 +2229,4 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }
-module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, ownerStartGroups, stoppedOwnerGroupIds, stoppedOwnerTasks, stoppedOwnerWhere, conversationKeysIn, rcloneConfImport };
+module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, ownerStartGroups, keptOwnerRow, stoppedOwnerGroupIds, stoppedOwnerTasks, stoppedOwnerWhere, conversationKeysIn, endedGroupsOf, rcloneConfImport };

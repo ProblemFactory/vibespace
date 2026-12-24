@@ -263,12 +263,14 @@ async function showInlineReceipt(r, p) {
   // past it the hub's fallback has sent it as a message, so this command says so
   const windowMs = Number(r.collectWindowMs) > 0 ? Number(r.collectWindowMs) : 20000;
   const deadline = Date.now() + windowMs;
+  let cr = null;
   while (Date.now() < deadline) {
     await sleep(500);
-    let cr; try { cr = await call('GET', `/api/agent/channels/status?id=${encodeURIComponent(p.id)}&collect=1`); } catch { cr = null; }
+    try { cr = await call('GET', `/api/agent/channels/status?id=${encodeURIComponent(p.id)}&collect=1`); } catch { cr = null; }
     if (cr && cr.receiptText && !cr.pending) { console.log(indentBlock(cr.receiptText)); return true; }
   }
-  console.log(`  sending — the receipt will come as a message (the vendor had not answered within ${Math.round(windowMs / 1000)}s)`);
+  if (cr && cr.note) console.log(`  the receipt will come as a message: ${cr.note}`);   // the send is over; whether its words may be shown here is not known yet
+  else console.log(`  sending — the receipt will come as a message (the vendor had not answered within ${Math.round(windowMs / 1000)}s)`);
   return true;
 }
 // THE NAIVE-USER PASS (2026-09-28): a `placement-not-offered` refusal names what IS offered in the placement's own
@@ -441,13 +443,13 @@ A conversation you cannot see and one that does not exist give the same answer.`
 function printProposal(p, { full = false } = {}) {
   const rc = p.receipt;
   console.log(`${p.id}  ${p.state.toUpperCase()}  → ${p.adapterId}/${p.convId || '(new)'} (${p.title || ''})  ${when(p.updatedAt || p.at)}`);
-  if (p.accessRemoved) console.log(`    ${p.note || 'you no longer have access to that conversation'}`);   // verify r2: the fate only
+  if (p.accessRemoved || p.accessUnread) console.log(`    ${p.note || 'you no longer have access to that conversation'}`);   // verify r2: the fate only
   if (p.policy) console.log(`    policy: ${p.policy.mode}${p.policy.reasons && p.policy.reasons.length ? ' (' + p.policy.reasons.join(', ') + ')' : ''}`);
   if (p.state === 'awaiting-approval') console.log(`    waiting for the user (expires ${when(p.ttlAt)})`);
   if (p.reason) console.log(`    ${p.reason}`);
   if (rc) {
     console.log(`    receipt: ${rc.status}${rc.edited ? ' (edited by the user)' : ''}${rc.sentAs ? ', sent as ' + rc.sentAs : ''}${rc.vendorMessageId ? ', vendor id ' + rc.vendorMessageId : ''}`);
-    if (rc.status === 'sent' || rc.status === 'edited') console.log(`    the recipient sees: ${rc.identityMarking === 'none' ? 'you, with no application marker' : (rc.identityMarkingText || (rc.identityMarking === 'unknown' ? 'NOT VERIFIED for this channel' : 'marked as sent by an application'))}`);
+    if (!rc.withheld && (rc.status === 'sent' || rc.status === 'edited')) console.log(`    the recipient sees: ${rc.identityMarking === 'none' ? 'you, with no application marker' : (rc.identityMarkingText || (rc.identityMarking === 'unknown' ? 'NOT VERIFIED for this channel' : 'marked as sent by an application'))}`);
   }
   if (p.compose) console.log(`    a NEW message to ${(p.compose.to || []).join(', ')}${(p.compose.cc || []).length ? ` (cc ${p.compose.cc.join(', ')})` : ''} — subject: ${p.compose.subject}`);
   printRecipients(p);
@@ -458,7 +460,7 @@ function printProposal(p, { full = false } = {}) {
   if (place && p.placement !== 'chat') console.log(`    placed ${place}${p.replyTo ? ` — answering ${p.replyTo}` : ''}${p.inThread && p.threadKey ? ` (thread ${p.threadKey})` : ''}`);
   if (p.replaces) console.log(`    it replaces ${p.replaces}`);
   if (p.replacedBy) console.log(`    replaced by ${p.replacedBy}`);
-  if (full) console.log(`    text: ${p.text}`);
+  if (full && typeof p.text === 'string') console.log(`    text: ${p.text}`);   // a withheld one has none
 }
 /** B-a085: WHO a mail reply goes to — resolved when it was proposed, exactly what the card shows and the send uses. */
 function printRecipients(p) {
@@ -866,7 +868,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     for (const p of rows) {
       const st = p.state === 'awaiting-approval' || p.state === 'proposed' ? 'AWAITING' : String(p.state || '').toUpperCase();
       console.log(`${p.id}  ${st}  ${p.kind}  → ${p.conversation}${p.title ? ` (${p.title})` : ''}  filed ${when(p.at)}`);
-      console.log(`    ${p.accessRemoved ? '(you no longer have access to that conversation — its fate only)' : p.summary || '(nothing to quote)'}`);
+      console.log(`    ${p.accessRemoved ? '(you no longer have access to that conversation — its fate only)' : p.accessUnread ? `(${p.note})` : p.summary || '(nothing to quote)'}`);
     }
     if (r.more) console.log(`… ${r.more} more — only the newest ${r.max || rows.length} are listed`);
     if (!all && r.total > r.awaiting) console.log(`(${r.total - r.awaiting} decided — vibespace-channels proposals --all)`);

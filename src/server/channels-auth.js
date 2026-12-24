@@ -40,6 +40,7 @@ function create(engineCtx) {
     CG,   // lane grants-unify: the channel doors' rows in THE grants store (src/server/channels-grants.js)
     userTodos, INBOX_KEY, INBOX_SOURCE, RESOLVED_BY, i18nKey,   // B-8edd: a landed sign-in nobody connected is a For-you item
     autoKick,   // B-5ab4 unit 2 (r7503 (3)): the fetch by itself's worker — kicked at a re-enable
+    heldLookNow,   // row B-96a4: the look at what is kept for a Task Group's read — asked where an account is switched on, and where one is removed
     coldStartOwed,   // 主开发 r14065 V2: a link that took an archive back starts the cold store by the engine's own rule (r9356 (4))
   } = engineCtx;
   /** THIS ACCOUNT'S CLIENT, as the resolver shape every adapter already
@@ -1067,7 +1068,7 @@ function create(engineCtx) {
       const ev = credentialKeyEvidence(rec, mod);
       if (ev.key) await store.adapters.update(() => { rec.credentialKey = ev.key; });
     }
-    if (rec.enabled === false) { await store.adapters.update(() => { rec.enabled = true; }); clientSwapCheck().catch(() => {}); }   // B-166e part 2 (1): enabled again by the re-authorize door — counted at once
+    if (rec.enabled === false) { await store.adapters.update(() => { rec.enabled = true; heldLookNow(); }); clientSwapCheck().catch(() => {}); }   // B-166e part 2 (1): enabled again by the re-authorize door — counted at once; row B-96a4: and what was kept for it looked at, as at setEnabled
     cancelChainOf(rec.id);   // lane lark-consent-chain: a newer press is the sign-in (a Connect's later pages end)
     if (choice && !sameClient(rec, choice)) {
       const r = await beginPending(mod, choice, { target: rec, origin, road });
@@ -1355,7 +1356,7 @@ function create(engineCtx) {
     // Channels panel (never removed by itself); a mark not written is answered to the person with what is left (markUnwritten)
     let marked = true;
     if (purgesOnRemove(rec) && typeof store.purgeBegin === 'function') { marked = await store.purgeBegin(rec.id, { service: (registry.vendor(rec.kind) || {}).label || rec.kind, label: rec.label || '' }).catch(() => false); if (marked === false) log.warn(`[channels] ${rec.id}: the purge's mark could not be written — a crash in the middle of this removal would leave its local copy unlisted, for a person to remove`); }
-    try { await store.adapters.update((a) => { const i = a.adapters.indexOf(rec); if (i >= 0) a.adapters.splice(i, 1); }); }
+    try { await store.adapters.update((a) => { const i = a.adapters.indexOf(rec); if (i >= 0) { a.adapters.splice(i, 1); heldLookNow(); } }); }   // row B-96a4: what was kept for it is let go as it leaves (no timer looks after an account that is off)
     catch (e) { try { if (store.purgeNotBegun) store.purgeNotBegun(rec.id); } catch { } throw e; }
     const purged = await purgeIfDeclared(rec);   // r1542 (1): its answer reaches the person (remove())
     // B-c756 (主开发 r14451): A KIND THAT KEEPS ITS FOLDER AT A REMOVAL AND NEVER TAKES ITS ARCHIVE BACK — its people memo goes now (a later
@@ -1657,7 +1658,9 @@ function create(engineCtx) {
   }
   async function setEnabled(adapterId, enabled) {
     const rec = recordOrThrow(adapterId);
-    await store.adapters.update(() => { rec.enabled = !!enabled; });
+    // row B-96a4: what was kept for a Task Group's read meanwhile is judged at once (no timer looked after it while the account was off): as soon as the account is on in memory,
+    // whether its write lands late or is refused as not durable
+    await store.adapters.update(() => { rec.enabled = !!enabled; if (enabled) heldLookNow(); });
     // verify r4: a disabled account takes THE exit — its queued paced calls are aborted by name (18 × 20 units used to
     // finish, paced, after the owner disabled it), the pass in flight ends at its next step, the lane is disarmed with it
     if (!enabled) dropLive(rec.id, 'disabled');

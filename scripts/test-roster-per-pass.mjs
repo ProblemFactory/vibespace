@@ -163,8 +163,8 @@ function api(T, label) {
 const U = (n) => `${n.toString(16).padStart(8, '0')}-${(n % 0xffff).toString(16).padStart(4, '0')}-4000-8000-${n.toString(16).padStart(12, '0')}`;
 const T0 = Date.parse('2026-11-10T12:00:00Z');
 const WORK = path.join(ROOT, 'work');
-const W_A = path.join(WORK, 'a'), W_B = path.join(WORK, 'b'), W_B_SUB = path.join(WORK, 'b', 'sub'), W_C = path.join(WORK, 'c'), W_OTHER = path.join(WORK, 'other');
-for (const d of [W_A, W_B_SUB, W_C, W_OTHER]) fs.mkdirSync(d, { recursive: true });
+const W_A = path.join(WORK, 'a'), W_B = path.join(WORK, 'b'), W_B_SUB = path.join(WORK, 'b', 'sub'), W_C = path.join(WORK, 'c'), W_OTHER = path.join(WORK, 'other'), W_NEW = path.join(WORK, 'new');
+for (const d of [W_A, W_B_SUB, W_C, W_OTHER, W_NEW]) fs.mkdirSync(d, { recursive: true });
 const C = {};   // name → cid
 const NAMES = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'LX', 'FORK', 'S1', 'S2', 'SX', 'SZ', 'SR', 'SRX', 'G1', 'G2', 'G3', 'RM', 'UN', 'AR', 'E1', 'E2', 'NEW', 'FORK_OWN', 'L4_NEXT', 'NEVER'];
 NAMES.forEach((n, i) => { C[n] = U(0x5100 + i); });
@@ -607,20 +607,27 @@ for (const leg of ['count:list', 'count:listFor', 'count:announce', 'count:acces
 
 say(`  [${(performance.now() - t00).toFixed(0)} ms]`); say('② nothing seen changes — the corpus through master and this tree in lockstep');
 async function equality() {
-  const xs = [await world(BASE_A), await world(HEAD)], GM = HEAD.req('./src/grant-model.js'), marks = new Set();
+  const xs = [await world(BASE_A), await world(HEAD)], GM = HEAD.req('./src/grant-model.js'), marks = new Set(), untrue = [], unmarked = []; let unread = 0;
   const step = async (name, f) => {
     const got = [];
     for (const x of xs) got.push(await f(x));
     // lane lg-group-parents U3c: this tree's roster carries each member's lineage (`inherited`) — an EMPTY one is the base's
     // answer (no parents in this corpus), so it is left out of the comparison; a non-empty one would still show
-    // row B-96a4: + the mark of an ARCHIVED group that leaves the caller out («T-c#out»; «T-c#reading» until its folder was read). It gives
-    // nothing, so it is no group of the base's answer; what was left out of the comparison is kept (`marks`) and judged below
+    // row B-96a4: + the mark of an ARCHIVED group that leaves the caller out («T-c#out»), and of a group, archived or living, whose folder was not read yet
+    // («T-c#reading», «T-b#reading»). It gives nothing, so it is no group of the base's answer; what was left out of the comparison is kept (`marks`) and judged
+    // below. And a row of the channels' own list of members (`members`: no webui id) says now that its groups are not read (`groupsUnread`): the roster's word, `untrue` if not
     const asBase = (v) => JSON.parse(JSON.stringify(v === undefined ? null : v, (k, val) => (k === 'inherited' && Array.isArray(val) && !val.length ? undefined
-      : Array.isArray(val) && val.some((g) => typeof g === 'string' && GM.holdsMark(g)) ? (val.filter((g) => GM.holdsMark(g)).forEach((g) => marks.add(g)), GM.livingOf(val)) : val)));
+      : Array.isArray(val) && val.some((g) => typeof g === 'string' && GM.holdsMark(g)) ? (val.filter((g) => GM.holdsMark(g)).forEach((g) => marks.add(g)), GM.livingOf(val))
+      : val && val.groupsUnread === true && !('webuiId' in val) ? (({ groupsUnread, ...m }) => m)(val) : val)));
+    const mine = got[1] && (got[1].members || (got[1].read && got[1].read.members)), roster = mine ? xs[1].R.build() : [];
+    const against = (list) => list.filter((m) => (m.groupsUnread === true) !== roster.some((x) => x.cid === m.cid && x.groupsUnread === true)).map((m) => `${name}: ${m.cid}`);
+    untrue.push(...against(mine || [])); unmarked.push(...against((mine || []).map(({ groupsUnread, ...m }) => m))); unread += (mine || []).filter((m) => m.groupsUnread === true).length;   // `unmarked`: the red control, the same list without the word
     const d = firstDiff(asBase(got[0]), asBase(got[1]));
     ok(!d, `equal to ${BASE}: ${name}`, d || undefined);
   };
   await step('seeded (list, listFor, liveRoster, reach, liveness, groupsOfSession, membersNow)', (x) => readAll(x));
+  // …and one whose folder nobody has read yet, asked in the very run it came to work there: no read can land in between, so the channels' list holds one that is «not read» on any machine
+  await step('a conversation that came to work in a folder not read yet', async (x) => { await tick(); x.sessions.get('w-L6').cwd = W_NEW; return readAll(x); }); for (const x of xs) x.sessions.get('w-L6').cwd = W_OTHER;
   await step('the boot sweep: its result + the store after it', async (x) => ({ out: await x.w.groups.noteUserState(), store: storeOf(x), read: readAll(x) }));
   // the closure round (主开发 15:15Z): the SERVER half of the Channels list's system line — the group VIEW carries lastRaw (a
   // system line's structure beside its English lastText; the panel words it). The reader's M5a (the view drops it) is RED here.
@@ -645,7 +652,8 @@ async function equality() {
   await step('an unarchive ⇒ revived', async (x) => { x.st.userState = { archivedSessions: x.st.userState.archivedSessions.filter((k) => k !== `claude:${C.L7}`) }; return { out: await x.w.groups.noteUserState(), store: storeOf(x), read: readAll(x) }; });
   { const rb = await run('gone:true-when-it-acts', BASE_A), rh = await run('gone:true-when-it-acts', HEAD); ok(rb.closedB === 'gD' && rh.closedB === rb.closedB, `equal to ${BASE}: a conversation that writes its first transcript while the sweep awaits an earlier act — master closed [${rb.closedB}], this tree [${rh.closedB}]`); }
   await step('every forSweep verdict = the per-id verdict of master', async (x) => { const j = typeof x.liveness.forSweep === 'function' ? await x.liveness.forSweep() : x.liveness; return CORPUS_CIDS.map((c) => j(c)); });
-  ok(marks.has('T-c#out') && [...marks].every((m) => m === 'T-c#out' || m === 'T-c#reading'), 'what the comparison leaves out is the one archived group of the corpus, as who it leaves out — no other group, and not nothing', [...marks]);
+  ok(marks.has('T-c#out') && [...marks].every((m) => m === 'T-c#out' || m === 'T-c#reading' || m === 'T-b#reading'), 'what the comparison leaves out is the one archived group of the corpus, as who it leaves out, and a group found by a folder while that folder is read — no other, and not nothing', [...marks]);
+  ok(untrue.length === 0 && unread > 0, '…and a member the channels list as «groups not read» is one the roster says that of, and no other', { untrue, unread }); ok(unmarked.length === unread, 'RED (the list without that word): each of them is named', { unmarked, unread });
 }
 if (BASE_A) await equality(); else say(`  SKIP ② — ${BASE} is not in this clone (a depth-1 checkout): the equality legs run on a full clone`);
 

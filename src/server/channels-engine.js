@@ -9676,9 +9676,62 @@ function create(deps = {}) {
   // B-43bc (the B-55dc residual): a live member whose Task Groups are still being READ (the roster's `groupsUnread`) is
   // never judged «not a member» on that answer — a delivery first waits for the read (readMembership: bounded, off the loop),
   // then judges a fresh roster. The wake (onFresh), the recall note (noteRecall) and the reaction digest (flushSide) do.
-  const unreadNow = (cids = null) => {
-    try { const want = Array.isArray(cids) ? new Set(cids.map(String)) : null; return (liveSessions() || []).some((x) => x && (x.groupsUnread || x.groupsReading) && (!want || want.has(String(x.cid)))); } catch { return false; }
+  const rosterNow = () => { try { return (liveSessions() || []).filter((x) => x && x.cid !== null && x.cid !== undefined); } catch { return []; } };
+  const beingRead = (x) => !!x && (!!x.groupsUnread || !!x.groupsReading || x.inherited === null);   // its whole list, one group's folder, or the groups above, which could not be read
+  const unreadNow = (cids = null) => { const want = Array.isArray(cids) ? new Set(cids.map(String)) : null; return rosterNow().some((x) => beingRead(x) && (!want || want.has(String(x.cid)))); };
+  // row B-96a4: IS THE READ WHAT DECIDES? While a member's whole list is unread, always. While one group's folder is, only where one of the ends that read may
+  // have (GM.readEnds) would let through what is refused now: every other row is judged as if nothing were unread, and nothing is kept for it. ONE question,
+  // asked when a delivery is kept AND when it is let go, so nothing waits for a folder that does not decide it
+  const rosterRow = (cid) => rosterNow().find((x) => String(x.cid) === String(cid)) || null;
+  const listsOf = (x) => [(x.groups || []).map(String), Array.isArray(x.inherited) ? x.inherited.map(String) : null];
+  const untold = (x) => !!x.groupsUnread || !Array.isArray(x.inherited);
+  const livesNow = (id) => GM.groupsAsNow(ownNow, [id]).ids.includes(String(id));   // an archived group gives nothing, however its folder reads
+  const readsHere = { lives: livesNow, gives: (id) => CG.groupsGiven().has(id) && livesNow(id), leavesOut: (id) => CG.groupsLeftOut().has(id) };
+  const endsOf = (x) => (untold(x) ? null : GM.readEnds(...listsOf(x), readsHere));   // null = nothing can be said of what the read may end in: it is waited for
+  /** …for a reach: `may(groups, inherited)` = does the member hear it, by such lists */
+  const reachWaits = (cid, may) => {
+    const x = rosterRow(cid);
+    if (!beingRead(x)) return false;
+    if (untold(x)) return true;
+    const ends = endsOf(x);
+    return !may(...listsOf(x)) && (!ends || ends.some((end) => may(end.own, end.above)));
   };
+  /** what an agent hears of conversation `at` by such lists: the reaction digest's line and the recall note ask it, and the passes that let them go */
+  const hearsAt = (rec, at, cid) => (groups, inheritedGroups) => { try { return ACL.canSee(reachFor({ kind: 'agent', id: String(cid), name: null, groups, inheritedGroups, ...require('./groups-hold.js').fact(), msgLevelFor: () => 'none' }, rec, at).level); } catch { return false; } };
+  /** …for the watchers of one conversation: ONE LOOK (`eff` = the answer as the caller read it). `stands(pk)` = in effect now; `waits(pk)` = its row is there, it
+   *  does not stand, and a read still to come may let it (a group's own row stands without a member: it waits while no live one is known to be of it and one may
+   *  turn out to be); `away(pk)` = the member it names is not running, so nothing is known of it; `keeps(pk)` = its hits are not to be cleared away: it waits,
+   *  or they are owed to a member that has been away for less than a day */
+  function wakeLook(en, eff = undefined) {
+    let now0 = null, rows0 = null, ends0 = null;
+    const keysOf = (w) => new Set(w && Array.isArray(w.watchers) ? w.watchers.map((it) => pkOf(it.watcher.principal)) : []);
+    const effNow = () => { if (eff === undefined) eff = wakeEffOf(en); return eff; };
+    const stands = (pk) => (now0 || (now0 = keysOf(effNow()))).has(pk);
+    const there = (pk) => { if (!rows0) { try { rows0 = keysOf(effectiveFor(en)); } catch { rows0 = new Set(); } } const fan = F.fanOfKey(pk); return rows0.has(pk) || (!!fan && rows0.has(fan.root)); };
+    const atAnEnd = (pk) => {
+      if (!ends0) {
+        const by = new Map(rosterNow().filter(beingRead).map((x) => [String(x.cid), endsOf(x)]).filter(([, l]) => l)), most = Math.max(0, ...[...by.values()].map((l) => l.length));
+        ends0 = Array.from({ length: most }, (_, k) => keysOf(wakeEffOf(en, { as: (x) => { const l = by.get(String(x.cid)); return l ? l[Math.min(k, l.length - 1)] : null; } })));
+      }
+      return ends0.some((s) => s.has(pk));
+    };
+    const crewWaits = (pk) => {
+      const unread = rosterNow().filter(beingRead), item = unread.length && effNow() ? effNow().watchers.find((it) => itemIs(it, pk)) : null;
+      if (!item) return false;
+      const admit = wakeAdmitOf(en, item);
+      if (rosterNow().some((x) => admit(String(x.cid), ...listsOf(x)))) return false;   // one that is known to be of it takes them: nobody else's folder is waited for
+      return unread.some((x) => { const ends = endsOf(x); return !ends || ends.some((end) => admit(String(x.cid), end.own, end.above)); });
+    };
+    const waits = (pk) => {
+      const cid = cidOfPk(pk);
+      if (!en || !pk) return false;
+      if (cid === null) return crewWaits(pk);
+      const x = rosterRow(cid);
+      return beingRead(x) && !stands(pk) && there(pk) && (!endsOf(x) || atAnEnd(pk));
+    };
+    const look = { stands, waits, there, away: (pk) => { const cid = cidOfPk(pk); return cid !== null && !rosterRow(cid); }, keeps: (pk) => waits(pk) || (!!en && heldFlush.has(`${en.key}|${pk}`) && stays(look, pk, now())) };
+    return look;
+  }
   const readFirst = async (cids = null) => {
     if (typeof readMembership !== 'function' || !unreadNow(cids)) return 0;
     try { return await readMembership(cids); } catch { return 0; }
@@ -9697,7 +9750,7 @@ function create(deps = {}) {
   const HELD_PER_CONV = Math.max(1, Math.floor(Number(heldBound && heldBound.perConv) || 50));
   const heldUnread = new Map();   // `${adapterId}/${convId}` → {adapterId, convId, cids: Set, wake: Map(record id → {r, at, pks: Set}), notes: Map(vid → Set(cid))}
   let heldTimer = null, heldBusy = false;
-  const liveUnreadCids = () => { try { return (liveSessions() || []).filter((x) => x && x.cid && (x.groupsUnread || x.groupsReading)).map((x) => String(x.cid)); } catch { return []; } };
+  const liveUnreadCids = () => rosterNow().filter((x) => x.cid && beingRead(x)).map((x) => String(x.cid));
   /** The member a per-member watcher key names (`agent:<cid>`, `everyone:*><cid>`, `group:<G>><cid>`); null for a group's own. */
   const cidOfPk = (pk) => { const k = String(pk || ''); const i = k.indexOf('>'); return i >= 0 ? k.slice(i + 1) : k.startsWith('agent:') ? k.slice(6) : null; };
   // L4: PAST THE BOUND IT IS SAID — one line a (conversation, member), again only after that member's hold cleared (its read
@@ -9716,38 +9769,123 @@ function create(deps = {}) {
     let h = heldUnread.get(key);
     if (!h) {
       if (heldUnread.size >= HELD_CONVS) { const [k0, h0] = heldUnread.entries().next().value; heldUnread.delete(k0); sayOver(k0, 'every delivery', [...h0.cids]); }
-      h = { adapterId: rec.id, convId, cids: new Set(), wake: new Map(), notes: new Map() }; heldUnread.set(key, h);
+      h = { adapterId: rec.id, convId, cids: new Set(), said: new Set(), wake: new Map(), notes: new Map() }; heldUnread.set(key, h);
     }
-    const who = [...new Set(cids.map(String))];
-    for (const c of who) h.cids.add(c);
+    const who = [...new Set(cids.map(String))], first = who.filter((c) => !h.said.has(`${kind} ${c}`));   // said once a hold, never a line a message
+    for (const c of who) { h.cids.add(c); h.said.add(`${kind} ${c}`); }
     add(h);
     while (h.wake.size > HELD_PER_CONV) { const [id0, e0] = h.wake.entries().next().value; h.wake.delete(id0); sayOver(key, 'a wake', [...e0.pks].map(cidOfPk)); }
     while (h.notes.size > HELD_PER_CONV) { const [v0, c0] = h.notes.entries().next().value; h.notes.delete(v0); sayOver(key, 'a recall note', [...c0]); }
-    log.warn(`[channels] ${key}: a ${kind} judged on «still reading» for ${who.join(', ')} — KEPT for them, delivered when their Task Groups read lands (the store's signal; at the latest ${Math.round(HELD_LOOK_MS / 1000)} s after it)`);
-    if (!heldTimer && !stopped) { heldTimer = setInterval(() => { track(heldPass()); }, HELD_LOOK_MS); if (heldTimer.unref) heldTimer.unref(); }
+    if (first.length) log.warn(`[channels] ${key}: a ${kind} judged on «still reading» for ${first.join(', ')} — KEPT for them, delivered when their Task Groups read lands (the store's signal; at the latest ${Math.round(HELD_LOOK_MS / 1000)} s after it)`);
+    armHeldLook();
   }
-  /** The kept deliveries whose members are read now are judged again, ONCE: the wake through the owed road (it reaches only
+  /** The look while something is kept, of an account that is on: one that is off is asked again when it is switched on (`heldLookNow`), so it keeps no timer going. Of an account
+   *  that is on nothing owed stands with no look armed: it is armed before the one look the switching on asks for (that one may do nothing), and set again at the end of each, also one that throws */
+  const heldOfOn = () => { const on = new Set(adapterRecords().adapters.filter((x) => x.enabled !== false).map((x) => x.id)); return [...heldUnread.values(), ...heldFlush.values()].some((x) => on.has(x.adapterId)); };
+  const heldLookNow = () => { if (heldOfOn()) armHeldLook(); if (heldUnread.size || heldFlush.size) track(heldPass()); };
+  function armHeldLook() { if (!heldTimer && !stopped) { heldTimer = setInterval(() => { track(heldPass()); }, HELD_LOOK_MS); if (heldTimer.unref) heldTimer.unref(); } }
+  // row B-96a4: a member that is not running is not known, never «read»: what is kept for it waits until it is back, a day at most (heldTooOld's), counted from
+  // the look that first saw it away, never from the message; then the drop is said. A thing kept for a watcher goes when it stands, or when no read to come can
+  // change that it does not: never while it `waits`
+  const awaySince = new Map();   // conversation → when a look first saw that it is not running; only of those something is kept for (tidyAway)
+  const goneLong = (cid, t) => { if (rosterRow(cid)) { awaySince.delete(cid); return false; } if (!awaySince.has(cid)) awaySince.set(cid, t); return F.heldTooOld(null, awaySince.get(cid), t); };
+  const stays = (look, pk, t) => look.waits(pk) || (look.away(pk) && look.there(pk) && !look.stands(pk) && !goneLong(cidOfPk(pk), t));
+  /** …and for a recall's note or a reaction's line, which no watcher's row names (`may` = hearsAt): away, and not one that hears it whatever its groups are. One
+   *  that does is let go here, stopped or not: it is laid beside its next turn, where the stash's gate decides once more */
+  const noteStays = (cid, may, t) => reachWaits(cid, may) || (!rosterRow(cid) && !may([], []) && !goneLong(cid, t));
+  function tidyAway() {
+    if (!awaySince.size) return;
+    const kept = new Set([...[...heldUnread.values()].flatMap((h) => [...h.cids]), ...[...heldFlush.values()].map((o) => cidOfPk(o.pk)), ...[...heldDigest.values()].flatMap((h) => [...h.cids])]);
+    for (const c of [...awaySince.keys()]) if (rosterRow(c) || (!heldBusy && !kept.has(c))) awaySince.delete(c);   // back: its day is over; a pass under way holds what it took out: the day of those goes on
+  }
+  /** What `h` keeps that waits for no read any more, taken out of it — null = nothing yet. EACH WATCHER AND EACH MEMBER ON ITS OWN: a folder that never
+   *  answers holds back nobody else's, and nothing that another group decides */
+  function takeRead(h, look, hears, t) {
+    const due = { wake: new Map(), notes: new Map() }, gone = new Set();
+    for (const [id, e0] of [...h.wake]) {
+      const pks = [...e0.pks].filter((pk) => !stays(look, pk, t));
+      if (pks.length) due.wake.set(id, { ...e0, pks: new Set(pks) });
+      for (const pk of pks) { e0.pks.delete(pk); if (look.away(pk) && look.there(pk) && !look.stands(pk)) gone.add(cidOfPk(pk)); }
+      if (!e0.pks.size) h.wake.delete(id);
+    }
+    for (const [vid, c0] of [...h.notes]) {
+      const cs = [...c0].filter((c) => !noteStays(c, hears(c), t));
+      if (cs.length) due.notes.set(vid, new Set(cs));
+      for (const c of cs) { c0.delete(c); if (!rosterRow(c) && !hears(c)([], [])) gone.add(c); }
+      if (!c0.size) h.notes.delete(vid);
+    }
+    if (gone.size) log.warn(`[channels] ${h.adapterId}/${h.convId}: what was kept for ${[...gone].join(', ')} is DROPPED — not running for a day`);
+    if (!due.wake.size && !due.notes.size) return null;
+    const left = new Set([...[...h.wake.values()].flatMap((e0) => [...e0.pks].map(cidOfPk)), ...[...h.notes.values()].flatMap((c0) => [...c0])]);
+    for (const c of [...h.cids]) if (!left.has(c)) { h.cids.delete(c); for (const s of [...h.said]) if (s.endsWith(` ${c}`)) h.said.delete(s); }
+    return due;
+  }
+  // row B-96a4: HITS THAT CAME TO NOBODY WHILE A READ MAY STILL LET THEIR WATCHER THROUGH (a window's timer for that member; a group's round-robin, its only
+  // member live; a wake whose member began to be read on its way). They are durable pending rows and stay; what is kept here is that they are OWED: once no
+  // read decides any more heldPass hands them to the boot's scheduler (its age rule, its road, its true span), instead of leaving them to the next message.
+  // Memory, bounded, and an eviction is said; a forgotten one waits as before. The bound is the WHOLE HUB's: an account that is off holds its pairs too, and may
+  // fill it (its rows stay on disk, so nothing is lost: what is pushed out waits for the next message)
+  const HELD_PAIRS = Math.max(1, Math.floor(Number(heldBound && heldBound.pairs) || HELD_CONVS * 5));
+  const heldFlush = new Map();   // `${adapterId}/${convId}|${pk}` → {adapterId, key: the conversation, pk, at}
+  const waitersOf = (en) => [...new Set([...(en && Array.isArray(en.pending) ? en.pending : []).filter((p) => p && p.for && !p.aside).map((p) => p.for), ...Object.entries((en && en.pendingElidedBy) || {}).filter(([, n]) => Number(n) > 0).map(([pk]) => pk)])];
+  function oweFlush(key, pk) {
+    const pair = `${key}|${pk}`;
+    if (stopped) return;
+    if (!heldFlush.has(pair)) heldFlush.set(pair, { adapterId: key.slice(0, key.indexOf('/')), key, pk, at: now() });
+    if (heldFlush.size > HELD_PAIRS) { const [old] = heldFlush.keys(); heldFlush.delete(old); log.warn(`[channels] ${old}: past the bound of ${HELD_PAIRS} deliveries owed once a Task Group is read — its hits stay, and go with the next message`); }
+    armHeldLook();
+  }
+  /** `pk` holds hits on conversation `key`, does not stand there, and waits for a read ⇒ they are owed. `mind` = they were kept for that read before: owed on
+   *  while the member is away, too (`stays`). → was it so */
+  function holdFlush(key, pk, mind = false) {
+    if (stopped || !pk || !(mind || unreadNow())) return false;
+    const en = store.index.peek(key), look = wakeLook(en);
+    if (!waitersOf(en).includes(pk) || !(mind ? stays(look, pk, now()) : look.waits(pk))) return false;
+    oweFlush(key, pk);
+    return true;
+  }
+  /** The kept deliveries that wait for no read any more are judged again, ONCE: the wake through the owed road (it reaches only
    *  the watchers it was kept for, and keeps nothing new — L3), the note through noteRecall (its mark still unset), the
-   *  digest re-batched. */
+   *  digest re-batched. An account that is off keeps what is owed to it until it is on again: nothing is billed for it meanwhile. */
   async function heldPass() {
     if (store.wallHeld('heldPass')) return 0;   // B-f276 wall: kept deliveries are never dropped over a list nobody read
     if (heldBusy || stopped) return 0;
-    if (!heldUnread.size) { clearOverSaid(); return 0; }
-    heldBusy = true;
-    let n = 0;
+    if (!heldUnread.size && !heldFlush.size) { clearOverSaid(); return 0; }
+    tidyAway(); heldBusy = true;
+    let n = 0, sliceAt = Date.now();
+    const breathe = async () => { if (Date.now() - sliceAt >= STEP_SLICE_MS) { await new Promise((r) => setImmediate(r)); sliceAt = Date.now(); } };   // up to 200 conversations and 1000 pairs: never one step of the loop
     try {
+      const pairs = [...heldFlush.values()].map((o) => cidOfPk(o.pk));
+      await readFirst([...new Set([...[...heldUnread.values()].flatMap((h) => [...h.cids]), ...pairs.filter(Boolean), ...(pairs.includes(null) ? liveUnreadCids() : [])])]);   // ONE read for all that is kept
       for (const [key, h] of [...heldUnread]) {
-        if (unreadNow([...h.cids])) await readFirst([...h.cids]);
-        if (unreadNow([...h.cids])) continue;   // still being read: kept for the next signal / look
-        heldUnread.delete(key);
-        const rec = adapterRecords().adapters.find((x) => x.id === h.adapterId);
-        if (!rec || rec.enabled === false) continue;
-        if (h.wake.size) { n += h.wake.size; try { await onFresh(rec, h.convId, [...h.wake.values()].map((e) => e.r), { origin: 'unread', owed: h.wake }); } catch (err) { log.warn(`[channels] ${key}: a kept wake failed — ${(err && err.message) || err}`); } }
-        for (const vid of h.notes.keys()) { n++; try { await noteRecall(rec, h.convId, vid); } catch (err) { log.warn(`[channels] ${key}: a kept recall note failed — ${(err && err.message) || err}`); } }
+        await breathe();
+        if (stopped) return n;
+        const rec = adapterRecords().adapters.find((x) => x.id === h.adapterId), en = store.index.peek(key);
+        if (!rec || !en) { heldUnread.delete(key); continue; }
+        if (rec.enabled === false) continue;
+        const due = takeRead(h, wakeLook(en), (c) => hearsAt(rec, en, c), now());
+        if (!h.wake.size && !h.notes.size && heldUnread.get(key) === h) heldUnread.delete(key);
+        if (!due) continue;   // still being read: kept for the next signal / look
+        if (due.wake.size) { n += due.wake.size; try { await onFresh(rec, h.convId, [...due.wake.values()].map((e) => e.r), { origin: 'unread', owed: due.wake }); } catch (err) { log.warn(`[channels] ${key}: a kept wake failed — ${(err && err.message) || err}`); } }
+        for (const vid of due.notes.keys()) { n++; try { await noteRecall(rec, h.convId, vid, { mind: due.notes.get(vid) }); } catch (err) { log.warn(`[channels] ${key}: a kept recall note failed — ${(err && err.message) || err}`); } }
       }
-    } finally { heldBusy = false; }
-    clearOverSaid();
-    if (!heldUnread.size && heldTimer) { clearInterval(heldTimer); heldTimer = null; }
+      const due = new Set();
+      for (const [pair, o] of [...heldFlush]) {
+        await breathe();
+        if (stopped) return n;
+        const en = store.index.peek(o.key), rec = en ? adapterRecords().adapters.find((x) => x.id === en.adapterId) : null;
+        if (!rec || !waitersOf(en).includes(o.pk)) { heldFlush.delete(pair); continue; }
+        const look = wakeLook(en);
+        if (rec.enabled === false || onItsWay(o.key, o.pk) || stays(look, o.pk, now())) continue;
+        heldFlush.delete(pair); due.add(pair);
+        if (!look.stands(o.pk)) log.warn(`[channels] ${o.key}: what ${o.pk} was owed is not handed over — ${look.away(o.pk) && look.there(o.pk) ? 'not running for a day' : 'its Task Groups are read, and it is not notified here'}; its hits leave with the next change of who is notified`);
+      }
+      if (due.size) { n += due.size; await scheduleBootPending(due); }
+    } finally {
+      heldBusy = false;
+      if (heldOfOn()) armHeldLook(); else if (heldTimer) { clearInterval(heldTimer); heldTimer = null; }
+    }
+    clearOverSaid(); tidyAway();
     return n;
   }
   // THE DIGEST'S OWN HOLD (test-architecture §64: a side record never reaches a wake site — the digest's kept lines are
@@ -9761,19 +9899,29 @@ function create(deps = {}) {
       if (heldDigest.size >= HELD_CONVS) { const [k0, h0] = heldDigest.entries().next().value; heldDigest.delete(k0); sayOver(k0, 'every reaction digest', [...h0.cids]); }
       h = { adapterId: rec.id, convId, cids: new Set(), vids: new Map() }; heldDigest.set(key, h);
     }
-    const who = [...new Set(kept.map((x) => String(x[1])))];
+    const who = [...new Set(kept.map((x) => String(x[1])))].filter((c) => !h.cids.has(c));   // said once a hold
     for (const [v, c] of kept) { const vid = String(v), cid = String(c); h.vids.delete(vid); h.vids.set(vid, cid); h.cids.add(cid); }   // message id → the member it is kept for
     while (h.vids.size > HELD_PER_CONV) { const [, c0] = h.vids.entries().next().value; h.vids.delete(h.vids.keys().next().value); sayOver(key, 'a reaction digest', [c0]); }
-    log.warn(`[channels] ${key}: a reaction digest judged on «still reading» for ${who.join(', ')} — KEPT for them, delivered when their Task Groups read lands (the store's signal; at the latest ${Math.round(HELD_LOOK_MS / 1000)} s after it)`);
+    if (who.length) log.warn(`[channels] ${key}: a reaction digest judged on «still reading» for ${who.join(', ')} — KEPT for them, delivered when their Task Groups read lands (the store's signal; at the latest ${Math.round(HELD_LOOK_MS / 1000)} s after it)`);
     if (!heldDigestTimer && !stopped) { heldDigestTimer = setInterval(heldDigestPass, HELD_LOOK_MS); if (heldDigestTimer.unref) heldDigestTimer.unref(); }
   }
+  const digestDue = new Set();   // row B-96a4: `${conversation}#${message}` let go here, until the next flush of the side batch: its member may be gone again by then
   function heldDigestPass() {
+    tidyAway();
     for (const [key, h] of [...heldDigest]) {
-      if (unreadNow([...h.cids])) continue;   // still being read: kept (the digest's flush itself reads first)
-      heldDigest.delete(key);
-      notifySide(h.adapterId, h.convId, [...h.vids.keys()]);
+      const t = now(), rec = adapterRecords().adapters.find((x) => x.id === h.adapterId), en = store.index.live()[key], wait = new Set(rec && en ? [...h.cids].filter((c) => noteStays(c, hearsAt(rec, en, c), t)) : []);
+      const due = [...h.vids].filter(([, c]) => !wait.has(c)).map(([vid]) => vid);   // each member on its own, by the question it was kept by (row B-96a4)
+      if (!due.length) continue;   // still being read: kept (the digest's flush itself reads first)
+      const gone = rec && en ? [...h.cids].filter((c) => !wait.has(c) && !rosterRow(c) && !hearsAt(rec, en, c)([], [])) : [];
+      if (gone.length) log.warn(`[channels] ${key}: the reaction digest kept for ${gone.join(', ')} is DROPPED — not running for a day`);
+      const out = due.filter((vid) => !gone.includes(h.vids.get(vid)));   // a dropped line is not handed on: its member may be back before the batch is flushed
+      for (const vid of out) digestDue.add(`${key}#${vid}`);
+      for (const vid of due) h.vids.delete(vid);
+      h.cids = new Set(h.vids.values());
+      if (!h.vids.size) heldDigest.delete(key);
+      if (out.length) notifySide(h.adapterId, h.convId, out);
     }
-    clearOverSaid();
+    clearOverSaid(); tidyAway();
     if (!heldDigest.size && heldDigestTimer) { clearInterval(heldDigestTimer); heldDigestTimer = null; }
   }
   // B-43bc third cure — L1, THE HAND-OVER MARK («this watcher has this record»): ONE mark, read and written AT THE WAKE SITE
@@ -10011,37 +10159,36 @@ function create(deps = {}) {
    *  decides (its via row; a named agent an exception re-judges; its All-agents item; a split group row's per-member item),
    *  the ones this wake did not reach — is KEPT (said once), never dropped. A group's OWN row is never kept (L2: it was
    *  reached, or its hits are the durable pending row). A re-run (`owedFor`: the owed road, a kept re-run) keeps only what
-   *  it was asked to deliver, never a watcher or record more (L3). */
-  function holdUnreadWake(rec, convId, en, eff, aud, fresh0, owedFor = null) {
-    const still = aud.filter((c) => unreadNow([c]));
-    if (!still.length || !Array.isArray(fresh0) || !fresh0.length) return;
+   *  it was asked to deliver, never a watcher or record more (L3), and that for a member that is away as well (`stays`).
+   *  `still` = who is being read NOW: one that began to be read while this batch waited for another is one of them. */
+  function holdUnreadWake(rec, convId, en, eff, still, fresh0, owedFor = null) {
+    if ((!still.length && !owedFor) || !Array.isArray(fresh0) || !fresh0.length) return;
     let e0 = null; try { e0 = effectiveFor(en); } catch { e0 = null; }
     if (!e0 || !Array.isArray(e0.watchers)) return;
     const given = new Set(eff && Array.isArray(eff.watchers) ? eff.watchers.map((it) => pkOf(it.watcher.principal)) : []);
     const anyExcept = CG.hasAnyExcept();
     const split = (w) => !F.fanTargetOf(w.principal) && w.mode === 'filtered' && F.hasSentRule(filterFor(w.filterId));
-    const pks = new Set();
-    for (const it of e0.watchers) {
+    const pks = new Set(owedFor ? [...owedFor.values()].flatMap((o) => [...o.pks]) : []), look = wakeLook(en, eff), t = now();
+    if (!owedFor) for (const it of e0.watchers) {
       const w = it && it.watcher, p = w && w.principal;
       if (!p) continue;
       if (p.kind === 'agent' && still.includes(String(p.id)) && (w.via || anyExcept)) pks.add(pkOf(p));
       else if (p.kind === 'group' && split(w)) for (const c of still) pks.add(pkOf({ kind: 'group', id: p.id, target: c }));
       else if (p.kind === 'everyone' && anyExcept) for (const c of still) pks.add(pkOf({ kind: 'everyone', target: c }));
     }
-    const keep = [...pks].filter((pk) => pk && !given.has(pk));
+    const keep = [...pks].filter((pk) => pk && !given.has(pk) && (owedFor ? stays(look, pk, t) : look.waits(pk)));   // a member another cause refuses waits for no read
     if (!keep.length) return;
     const add = [];
     for (const r of fresh0) {
       const id = String(r && r.id);
       const asked = owedFor ? owedFor.get(id) : null;
       const ks = owedFor ? keep.filter((pk) => !!asked && asked.pks.has(pk)) : keep;
-      if (ks.length) add.push([r, id, ks]);
+      if (ks.length) add.push([r, id, ks, (asked && asked.at) || t]);
     }
     if (!add.length) return;
-    const t = now();
     holdFor('wake', rec, convId, [...new Set(add.flatMap((x) => x[2].map(cidOfPk)).filter(Boolean))], (h) => {
-      for (const [r, id, ks] of add) {
-        const e = h.wake.get(id) || { r, at: t, pks: new Set() };
+      for (const [r, id, ks, at] of add) {
+        const e = h.wake.get(id) || { r, at, pks: new Set() };
         for (const pk of ks) e.pks.add(pk);
         h.wake.delete(id); h.wake.set(id, e);
       }
@@ -10075,6 +10222,7 @@ function create(deps = {}) {
       for (const id of ids) patches[k][id] = { reactions: folded.get(id) || [] };
       try { reactionDigest(rec, convId, ids, folded); } catch (err) { log.warn(`[channels] ${k}: the reaction digest failed: ${(err && err.message) || err}`); }
     }
+    digestDue.clear();
     const keys = [...Object.keys(patches), ...reread];
     if (keys.length) notify(keys, { full: false, extra: { patches, rereadReactions: reread } });
   }
@@ -10104,20 +10252,17 @@ function create(deps = {}) {
     // verify r1 (continued, IDENTITY): REACH FIRST, like every agent-facing path — the digest is new information
     // FROM the conversation (who else reacts to the agent's old message, how many, the title), so an agent whose
     // access the owner removed after it sent hears nothing more from here (it used to keep receiving counts)
+    const hears = (cid) => hearsAt(rec, en, cid);
     const reach = new Map();
     const mayHear = (cid) => {
-      if (!reach.has(cid)) {
-        let ok = false;
-        try { ok = ACL.canSee(reachFor({ kind: 'agent', id: cid, name: null, groups: groupsOfSession(cid), inheritedGroups: inheritedOfSession(cid), ...require('./groups-hold.js').fact(), msgLevelFor: () => 'none' }, rec, en).level); } catch { ok = false; }
-        reach.set(cid, ok);
-      }
+      if (!reach.has(cid)) reach.set(cid, hears(cid)(groupsOfSession(cid), inheritedOfSession(cid)));
       return reach.get(cid);
     };
     const keptFor = [];   // B-43bc cure: [vid, cid] of a sender still being read — KEPT (said once below), never skipped
     for (const vid of ids) {
       const cid = whose.get(String(vid));
       if (!cid) continue;
-      if (unreadNow([cid])) { keptFor.push([String(vid), cid]); continue; }
+      if (digestDue.has(`${rec.id}/${convId}#${vid}`) ? noteStays(cid, hears(cid), t) : reachWaits(cid, hears(cid))) { keptFor.push([String(vid), cid]); continue; }
       if (!mayHear(cid)) continue;
       const list = folded.get(vid) || [];
       const sig = list.map((x) => `${x.key}:${x.count}`).join(',');
@@ -10686,8 +10831,9 @@ function create(deps = {}) {
   }
   const REV_NOTE_FROM = 'Channels · recalls';
   /** ONE next-turn note per (message, conversation a wake carried it to) when the message is recalled — the free lane
-   *  (`stashFor`, never a wake: a recall never opens a turn); our words + the time only, through the belt. */
-  async function noteRecall(rec, convId, vid) {
+   *  (`stashFor`, never a wake: a recall never opens a turn); our words + the time only, through the belt.
+   *  `mind` (row B-96a4) = those it was kept for until now: kept on while they are away (noteStays). */
+  async function noteRecall(rec, convId, vid, { mind = null } = {}) {
     if (!deliver || typeof deliver.stashFor !== 'function') return;
     const due = [];
     // B-43bc cure: the recipients are DECIDED before any mark — read first; one STILL being read keeps its «noted» mark
@@ -10696,7 +10842,10 @@ function create(deps = {}) {
     const en0 = store.index.live()[`${rec.id}/${convId}`];
     const cand = [...new Set((en0 && Array.isArray(en0.wokeFor) ? en0.wokeFor : []).filter((w) => w && w.vid !== null && String(w.vid) === wkey && !w.noted).map((w) => String(w.cid)))];
     if (cand.length) await readFirst(cand);
-    const still = new Set(cand.filter((c) => unreadNow([c])));
+    const hears = (cid, at) => hearsAt(rec, at, cid);
+    // one it is kept for already is asked by the rule that keeps it, whoever's read brought this pass here: it may have stopped (the note for the others goes)
+    const waiting = (heldUnread.get(`${rec.id}/${convId}`) || { notes: new Map() }).notes.get(String(vid));
+    const still = new Set(cand.filter((c) => ((mind && mind.has(c)) || (waiting && waiting.has(c)) ? noteStays(c, hears(c, en0), now()) : reachWaits(c, hears(c, en0)))));
     // round 3 (smaller 2): the note goes WITH the mark — a durable update that failed (not-durable: applied in memory, not on
     // disk yet) still sends the notes; round 2 rejected before them and the agent never heard of the recall (master sent it)
     let notDurable = null;
@@ -10713,7 +10862,7 @@ function create(deps = {}) {
     const en = store.index.live()[`${rec.id}/${convId}`];
     // REACH FIRST (the reaction digest's rule): the note is news FROM the conversation — an agent whose access the owner
     // removed since the wake hears nothing more from here
-    const mayHear = (cid) => { try { return ACL.canSee(reachFor({ kind: 'agent', id: cid, name: null, groups: groupsOfSession(cid), inheritedGroups: inheritedOfSession(cid), ...require('./groups-hold.js').fact(), msgLevelFor: () => 'none' }, rec, en).level); } catch { return false; } };
+    const mayHear = (cid) => hears(cid, en)(groupsOfSession(cid), inheritedOfSession(cid));
     for (const d of due) {
       if (!mayHear(d.cid)) continue;
       const text = Rev.recallNoteText({ account: peerName(String(rec.label || rec.id), 80) || '', conversation: peerName(String((en && en.title) || convId), 120) || '', at: d.at });
@@ -12756,9 +12905,10 @@ function create(deps = {}) {
       for (const item of items) {
         const p = item.watcher.principal, pk = pkOf(p);
         if (hitBy.has(id) && hitBy.get(id).has(pk)) continue;
-        const still = stillInEffect(rec, convId, pk);   // THE GATE (§65): only a watcher still in effect here is owed or told
-        if (!still || !still.watched) continue;
+        const still = stillInEffect(rec, convId, pk, undefined, !!owedFor);   // THE GATE (§65): only a watcher still in effect here is owed or told
+        if (!still || !(still.watched || still.reading)) continue;
         owe(rec, convId, raw.get(id) || s.r0, pk, owedFor && owedFor.get(id) ? owedFor.get(id).at : t);
+        if (still.reading) continue;   // row B-96a4: it may be left out here: owed, and told nothing until that is read
         const cid = p.kind === 'agent' ? String(p.id) : F.fanTargetOf(p);
         if (cid) { if (!told.has(cid)) told.set(cid, new Map()); const m = told.get(cid); if (!m.has(s.why)) m.set(s.why, new Set()); m.get(s.why).add(id); }
         if (s.why === 'budget-spent') paused.add(String(p.name || cid || p.id));
@@ -12852,7 +13002,7 @@ function create(deps = {}) {
     const aud = unreadAudience(en);
     if (aud.length && (await readFirst(aud)) && stopped) return;
     const eff = wakeEffOf(en);   // ALL AGENTS fanned out: one item per running conversation
-    holdUnreadWake(rec, convId, en, eff, aud, fresh0, owedFor);
+    holdUnreadWake(rec, convId, en, eff, unreadAudience(en), fresh0, owedFor);
     if (!eff || !eff.watchers.length) return;
     // a named AGENT first, then groups (and the All-agents fan-out): a group's round-robin skips a session
     // this batch already reached (one batch never bills one agent twice)
@@ -12978,6 +13128,7 @@ function create(deps = {}) {
           } catch (err) { log.warn(`[channels] ${rec.id}/${convId}: a record could not be matched for ${pkOf(w.principal)} — skipped: ${(err && err.message) || err}`); }
         }
         if (!hits.length) continue;
+        if (owedFor) for (const h of hits) h.since = (owedFor.get(String(h.record.id)) || {}).at;   // row B-96a4: since when it is kept or owed, on whichever road it goes from here (keepPending, a refused wake)
         for (const h of hits) union.add((h.record && h.record.id) || h);
         per.push({ item, hits });
       } catch (err) { log.warn(`[channels] ${rec.id}/${convId}: the notification for ${pkOf(item.watcher && item.watcher.principal)} could not be prepared — skipped: ${(err && err.message) || err}`); }
@@ -12999,7 +13150,13 @@ function create(deps = {}) {
       // durable stash, drained at the next injection): no billed turn, no cap spent, no wake row — the woken-for
       // ledger still takes its rows (lane channel-recall-ledger) (F.deliveryModeOf is the ONE reader; a row written
       // before the choice existed reads `wake`, as it always behaved)
-      if (F.deliveryModeOf(w) === 'next-turn') { runs.push(stashHits(rec, convId, hits, { item, pk, batch })); continue; }
+      if (F.deliveryModeOf(w) === 'next-turn') { runs.push(stashHits(rec, convId, hits, { item, pk, batch, mind: origin === 'unread' })); continue; }
+      // row B-96a4: hits kept for a read that took longer than a held delivery may (a mount that was away for days) start no turn by themselves: parked with the
+      // time they were kept at, and the boot's scheduler asks the owner. One that is young enough takes the older ones along, as a new message does
+      if (origin === 'unread' && hits.every((h) => F.heldTooOld(w, h.since, t))) {
+        runs.push(keepPending(rec, convId, hits, 0, pk).then(() => { if (!stopped) return scheduleBootPending(new Set([`${rec.id}/${convId}|${pk}`])); }));
+        continue;
+      }
       if (w.notify === 'digest') {
         // an INHERITED digest delivers ONCE per window for its whole scope (§7.3)
         runs.push(item.source !== 'conversation' ? queueScopeWindow(rec, convId, hits, item, { ms: w.digestMinutes * 60e3 }) : queueForWindow(rec, convId, hits, { kind: 'digest', ms: w.digestMinutes * 60e3, pk }));
@@ -13030,21 +13187,22 @@ function create(deps = {}) {
    * `fromPending` = a flush handing over STORED hits (`stashPending`): they are already pending, so a hold never
    * re-parks them. One batch never hands one session the same hit twice.
    */
-  async function stashHits(rec, convId, hits, { item, pk, batch = null, fromPending = null, carry = false, prefer = null } = {}) {
+  async function stashHits(rec, convId, hits, { item, pk, batch = null, fromPending = null, carry = false, prefer = null, mind = false } = {}) {
     const en = store.index.peek(`${rec.id}/${convId}`);
     if (!en) return { ok: false, why: 'gone' };
     const w = item.watcher;
     // a fresh hit whose watcher holds parked hits goes onto the conversation's chain, where the carry reads them
-    if (!fromPending && !carry && !stopped && parkedNextTurn(en, w, pk)) return billedWake({ conv: `${rec.id}/${convId}` }, () => stashHits(rec, convId, hits, { item, pk, batch, carry: true, prefer }));
+    if (!fromPending && !carry && !stopped && parkedNextTurn(en, w, pk)) return billedWake({ conv: `${rec.id}/${convId}` }, () => stashHits(rec, convId, hits, { item, pk, batch, carry: true, prefer, mind }));
     const parked = carry ? parkedNextTurn(en, w, pk) : null;
     if (carry && !parked && !hits.length) return { ok: true, n: 0, why: 'nothing-parked' };
     // THE GATE (§65): the watcher is still in effect for this principal NOW — its access (here or above) may have gone
     // since the batch was matched; a watcher no longer in effect hands nothing
-    const still = stillInEffect(rec, convId, pk);
-    if (!still || !still.watched) { log.log(`[channels] ${rec.id}/${convId}: ${pk} no longer watches — the next-turn notification is dropped`); return { ok: false, why: 'not-watching' }; }
+    const still = stillInEffect(rec, convId, pk, undefined, mind);
+    if (still.reading) { if (!fromPending) await keepPending(rec, convId, hits, 0, pk, 'next-turn'); holdFlush(`${rec.id}/${convId}`, pk, mind); return { ok: false, held: true, why: 'still-reading' }; }   // row B-96a4
+    if (!still.watched) { log.log(`[channels] ${rec.id}/${convId}: ${pk} no longer watches — the next-turn notification is dropped`); return { ok: false, why: 'not-watching' }; }
     // a stop while this waited on the chain HOLDS the fresh hits (the boot flush stashes them) — never drops them
     const target = stopped ? { cid: null, why: 'stopped' } : resolveTarget(w, batch, prefer, wakeAdmitOf(en, item, { rec }));
-    if (!target.cid || !deliver || typeof deliver.stashFor !== 'function') { if (!fromPending) await keepPending(rec, convId, hits, 0, pk, 'next-turn'); return { ok: false, held: true, why: target.why || 'no stash wired' }; }
+    if (!target.cid || !deliver || typeof deliver.stashFor !== 'function') { if (!fromPending) await keepPending(rec, convId, hits, 0, pk, 'next-turn'); holdFlush(`${rec.id}/${convId}`, pk); return { ok: false, held: true, why: target.why || 'no stash wired' }; }
     const seen = batch && batch.got ? batch.got.get(target.cid) : null;
     // the carried rows first (oldest first, as a wake carries held hits); a fresh hit that is also parked rides once
     const all = parked ? [...parked.hits, ...hits.filter((h) => !(h.record && parked.ids.has(h.record.id)))] : hits;
@@ -13118,14 +13276,14 @@ function create(deps = {}) {
   // B-1ca5: `withSkip(hits, skip)` — a hits list whose `skip(h)` is judged when the row is WRITTEN (a start in flight that has
   // handed by then: that row is never written); the road stays the call's LAST argument
   const withSkip = (hits, skip) => Object.assign([...hits], { skip });
-  async function keepPending(rec, convId, hits0, elided = 0, pk = null, road = 'wake') {
+  async function keepPending(rec, convId, hits0, elided = 0, pk = null, road = 'wake') {   // a hit's `since` (row B-96a4) = since when it is held, when it was kept elsewhere before
     await store.index.update(() => {
       const e2 = store.index.entry(rec.id, convId, { create: false });
       if (!e2) return;
       healP2(e2);
       const hits = hits0 && typeof hits0.skip === 'function' ? hits0.filter((h) => !hits0.skip(h)) : hits0;   // B-1ca5 follow-up: judged when the row is WRITTEN
       if (hits.length) parkedKeys.add(`${rec.id}/${convId}`);
-      for (const h of hits) e2.pending.push({ record: h.record, why: h.why || [], ...(h.sent ? { sent: h.sent } : {}), at: now(), road, ...(pk ? { for: pk } : {}) });
+      for (const h of hits) e2.pending.push({ record: h.record, why: h.why || [], ...(h.sent ? { sent: h.sent } : {}), at: h.since || now(), road, ...(pk ? { for: pk } : {}) });
       if (!pk) { e2.pendingElided += Number(elided) || 0; return; }
       if (Number(elided) > 0) e2.pendingElidedBy[pk] = (Number(e2.pendingElidedBy[pk]) || 0) + Number(elided);
       // PENDING_CAP per (conversation, watcher): the oldest of THIS watcher's go — never a hit set aside for the owner's
@@ -13153,8 +13311,8 @@ function create(deps = {}) {
   }
   /** A flush's NEXT-TURN road: the stored hits go to the free stash (`stashHits`, the next-turn door) and are cleared
    *  once it took them; nobody live ⇒ they stay pending as they are. Never the ladder, never a wake row. */
-  async function stashPending(rec, convId, item, pk, pend) {
-    const got = await stashHits(rec, convId, pend.hits, { item, pk, fromPending: pend });
+  async function stashPending(rec, convId, item, pk, pend, mind = false) {
+    const got = await stashHits(rec, convId, pend.hits, { item, pk, fromPending: pend, mind });
     if (!got || !got.ok) return got;
     await store.index.update(() => { const e2 = store.index.entry(rec.id, convId, { create: false }); if (!e2) return; healP2(e2); clearCarried(e2, pk, wakeEffOf(e2), pend); }, { durable: true });
     notify([convId]);
@@ -13252,13 +13410,15 @@ function create(deps = {}) {
    *  a held decision's Deliver is ONE block, one billed turn): conversation keys that ride THIS block whatever grain wakes their
    *  watcher now (a held digest's conversation the account still wakes after its rule was narrowed); this scope's watcher
    *  paces, targets and books it. */
-  async function flushScopeNow(rec, source, patternId, pk, sKey, { startedAt = null, also = null, holds = null, sending = null } = {}) {
+  async function flushScopeNow(rec, source, patternId, pk, sKey, { startedAt = null, also = null, holds = null, sending = null, mind = false } = {}) {
     {
       if (stopped) return { ok: false, why: 'stopped', held: true };   // the hits are pending already; the next boot delivers them
       const t = now();
       const holder = source === 'account' ? accountGrainOf(rec.id) : patternById(patternId);
       const w = storedWatcherFor(holder, pk);   // an All-agents fan-out key ⇒ that running conversation's own watcher
-      if (!w) return { ok: false, why: 'not-watching' };
+      // row B-96a4: a conversation of the account that holds hits for this watcher, where a read may still let it through: owed, whatever this digest carries
+      const unread = mind || unreadNow(), oweAt = (en) => { if (unread && Array.isArray(en.pending) && en.pending.some((p) => p && p.for === pk)) holdFlush(en.key, pk, mind); };
+      if (!w) { if (unread) for (const en of store.index.rowsOf(rec.id)) if (en && en.adapterId === rec.id) oweAt(en); return { ok: false, why: 'not-watching' }; }
       const groups = [];
       const held = [];   // [{id, key, carried}]
       const spent = [];   // B-43bc third cure — L1: rows whose every record this watcher was already handed
@@ -13267,6 +13427,7 @@ function create(deps = {}) {
         if (!en || en.adapterId !== rec.id || !Array.isArray(en.pending) || !en.pending.length) continue;
         const eff = wakeEffOf(en);
         const item = eff ? eff.watchers.find((x) => itemIs(x, pk)) : null;
+        if (!item) oweAt(en);
         const ownRoad = !!item && item.source === source && (source !== 'pattern' || item.patternId === patternId);
         if (!item || (!ownRoad && !(also && also.has(en.key)))) continue;
         const road = ownRoad ? null : scopeKeyOf(item, rec);
@@ -13315,6 +13476,7 @@ function create(deps = {}) {
       }
       try {
       if (spent.length) await store.index.update(() => { for (const x of spent) { const e2 = store.index.entry(rec.id, x.id, { create: false }); if (!e2) continue; healP2(e2); clearCarried(e2, pk, x.eff, x.carried); } }, { durable: true });
+      if (!target.cid) for (const h of held) holdFlush(h.key, pk);   // row B-96a4: nobody, while a member is still being read
       if (!groups.length) return { ok: false, why: 'nothing-pending' };
       const why = !target.cid ? target.why : null;
       const pace = target.cid ? F.paceVerdict((w.stats && w.stats.wakes) || [], t, F.digestCap(w)) : { ok: true };
@@ -13349,11 +13511,11 @@ function create(deps = {}) {
       // R4 verify r2: re-ask after the ladder's await (see wakeNow) — a scope
       // digest refused after its watcher lost access is dropped, never stashed
       const wNow = ok ? w : storedWatcherFor(source === 'account' ? accountGrainOf(rec.id) : patternById(patternId), pk);
-      const still = ok ? IN_EFFECT : { watched: !!wNow, targetGone: !!wNow && target.via === 'group' && !groupStillHas(w, target.cid) };
-      const stillWatched = ok || still.watched;
-      const targetGone = !ok && still.watched && still.targetGone;   // r3: the member died — the hits stay pending for the group's next digest
+      const still = ok ? IN_EFFECT : { watched: !!wNow, targetGone: !!wNow && target.via === 'group' && !groupStillHas(w, target.cid), reading: !wNow && held.some((h) => heldBack(store.index.peek(h.key), undefined, pk, mind)), away: awayNow(pk) };
+      const stillWatched = ok || still.watched || still.reading;
+      const targetGone = !ok && (still.reading || (still.watched && still.targetGone));   // r3: the member died — the hits stay pending for the group's next digest; row B-96a4: or whether it is left out is being read
       if (!ok && !stillWatched) log.log(`[channels] scope digest ${sKey}: ${pk} lost its notification while the digest was in flight — the refused block is not stashed`);
-      if (targetGone) log.log(`[channels] scope digest ${sKey}: ${target.cid} left group ${pk} while the digest was in flight — ${n} hit(s) held for the group's next digest`);
+      if (targetGone) log.log(`[channels] scope digest ${sKey}: ${heldWhy(still, target, pk)} while the digest was in flight — ${n} hit(s) held for ${still.reading ? (still.away ? 'its return' : 'that read') : "the group's next digest"}`);
       if (!ok && stillWatched && !targetGone && deliver && typeof deliver.stashFor === 'function') { try { const st = deliver.stashFor(target.cid, { source: 'channel', kind: 'notification', fromName, text, about: stashAbout({ keys: held.map((h) => h.key), handed: shownKeys, cid: target.cid, wake: true }) }); stashed = true; stashSt = st; stashKept = !(st && st.stored === false); if (st && st.stored === false) log.warn(`[channels] ${target.cid}: ${st.why}`); } catch (err) { log.warn(`[channels] stash failed: ${(err && err.message) || err}`); } }
       const words = ok ? { why: null, refused: null } : refusalWords(still, r, 'digest');
       const wk = { ...wk0, ok, lane: ok ? (r.lane || 'message') : (stashed ? 'stash' : 'none'), why: words.why, refused: words.refused };
@@ -13379,6 +13541,7 @@ function create(deps = {}) {
       }, { durable: true }); } catch (err) { log.warn(`[channels] scope digest ${sKey}: the ledger could not take the outcome — the reservation stays counted: ${(err && err.message) || err}`); }
       if (ok) stampAgentRead(shownKeys, readerOf(target.cid, target.name));   // r15483 (3): each conversation this digest SHOWED (r15673) — one it only counted was handed to nobody
       log.log(`[channels] scope digest ${sKey} → ${target.cid || target.via}: ${groups.length} conversation(s), ${n} hit(s) — ${ok ? `delivered via ${r.lane || 'message'}` : `${stashed ? 'stashed for the next turn' : 'held'}: ${refusalCodeOf(r)}`}`);   // B-ae8c (r11967): the refusal by its code
+      if (targetGone) for (const h of held) holdFlush(h.key, pk, mind);
       notify(held.map((h) => h.key));
       if (stashed && !stashKept && await doorAtLanding(stashSt, `scope digest ${sKey}`, () => { for (const h of held) { const e2 = store.index.entry(rec.id, h.id, { create: false }); if (!e2) continue; healP2(e2); noteDoor(e2, h.carried.hits, target.cid, t, pk); clearKept(e2, take, h.id); clearForReceiver(e2, target.cid, h.carried.hits, pk); } })) notify(held.map((h) => h.key));
       return { ok, stashed, cid: target.cid, n, conversations: groups.length };
@@ -13389,7 +13552,7 @@ function create(deps = {}) {
    *  — or, without `pk`, for every watcher holding pending hits — as ONE
    *  wake each (a digest block for a digest window or a boot leftover; a
    *  wake block that says "N in this window" for a coalesced burst). */
-  async function flushPending(rec, convId, { kind = 'coalesce', startedAt = null, pk = null, settle = null, sending = null } = {}) {
+  async function flushPending(rec, convId, { kind = 'coalesce', startedAt = null, pk = null, settle = null, sending = null, mind = false } = {}) {
     if (stopped) return { ok: false, why: 'stopped' };
     // the read of `pending` happens INSIDE the conversation's serial section
     // (see serialWake): a flush queued behind a direct wake sees what that
@@ -13410,18 +13573,18 @@ function create(deps = {}) {
         if (!pend.hits.length && !pend.elided) continue;
         // THE ROAD (lane boot-flush-next-turn, MONEY): hits a next-turn watch parked while nobody was live ride the free
         // stash — the boot flush used to bill them as a wake (`spendReason: channel-message`) on a watch that asked never to be woken
-        if (pendingRoadOf(item.watcher, pend) === 'next-turn') { results.push(await stashPending(rec, convId, item, p, pend)); continue; }
+        if (pendingRoadOf(item.watcher, pend) === 'next-turn') { results.push(await stashPending(rec, convId, item, p, pend, mind)); continue; }
         const n = pend.hits.length + pend.elided;
         const seconds = startedAt ? (now() - startedAt) / 1000 : 0;
         results.push(await billedWake({ scopeOf: () => scopeFor(rec, convId, p), settle: once }, () => wakeNow(rec, convId, pend.hits, {
-          elided: pend.elided, fromPending: pend, pk: p, sending,   // lane bl-msg B-84b4: the held press's stamp before its send
+          elided: pend.elided, fromPending: pend, pk: p, sending, mind,   // lane bl-msg B-84b4: the held press's stamp before its send
           digest: kind === 'digest' || kind === 'boot',
           windowMinutes: kind === 'digest' ? (item.watcher.digestMinutes || F.DEFAULT_DIGEST_MINUTES) : Math.max(1, Math.round(seconds / 60)),
           since: kind === 'boot' ? heldSpanOf(pend.oldest, null) : startedAt ? heldSpanOf(pend.oldest, startedAt) : null,   // r6: a boot's leftovers (no window) or hits older than this window say since when
           coalesced: kind === 'coalesce' && n > 1 ? { n, seconds } : null,
         })));
       }
-      if (!results.length) return { ok: false, why: 'nothing-pending' };
+      if (!results.length) { if (pk) holdFlush(`${rec.id}/${convId}`, pk, mind); return { ok: false, why: 'nothing-pending' }; }
       return { ...results[0], results };
     });
   }
@@ -13451,8 +13614,8 @@ function create(deps = {}) {
     // lane grants-unify: the group's members are THE model's answer — `admit` (channels-access wakeAdmitOf: the watch row's
     // entry for this group, its `except` honoured, the member's reach re-asked when an exception decides it) or, without
     // one, `admits` over the group alone — a member the owner left out is never the round-robin's pick (never billed)
-    const inhOf = (x) => (Array.isArray(x.inherited) ? x.inherited.map(String) : []);   // lane lg-group-parents U3c: the member's lineage (the roster's)
-    const all = live.filter((x) => x && x.cid && (typeof admit === 'function' ? admit(String(x.cid), Array.isArray(x.groups) ? x.groups.map(String) : [], inhOf(x)) : GM.admits([{ door: 'channel-watch', resource: '-', to: [GM.fromChannelPrincipal(w.principal)].filter(Boolean), except: [] }], { conversationKey: String(x.cid), groupIds: Array.isArray(x.groups) ? x.groups.map(String) : [], inheritedGroupIds: inhOf(x) }).ok)).map((x) => x.cid);
+    const inhOf = (x) => (Array.isArray(x.inherited) ? x.inherited.map(String) : x.inherited === null ? null : []);   // lane lg-group-parents U3c: the member's lineage (the roster's); row B-96a4: null = not read, never «none»
+    const all = live.filter((x) => x && x.cid && (typeof admit === 'function' ? admit(String(x.cid), Array.isArray(x.groups) ? x.groups.map(String) : [], inhOf(x)) : GM.admits([{ door: 'channel-watch', resource: '-', to: [GM.fromChannelPrincipal(w.principal)].filter(Boolean), except: [] }], { conversationKey: String(x.cid), groupIds: Array.isArray(x.groups) ? x.groups.map(String) : [], inheritedGroupIds: inhOf(x) || [], groupsUnreadable: inhOf(x) === null }).ok)).map((x) => x.cid);
     if (prefer && all.includes(prefer)) { const s = live.find((x) => x.cid === prefer); return { cid: prefer, name: (s && s.name) || prefer, via: 'group', live: true, cursor: null }; }   // lane stash-pending-live: the member whose turn carries
     const got = batch && batch.got ? batch.got : null;
     const fresh = got ? all.filter((c) => !got.has(c)) : all;
@@ -13478,6 +13641,10 @@ function create(deps = {}) {
     const tail = run.then(() => {}, () => {}).then(() => { if (wakeChains.get(key) === tail) wakeChains.delete(key); });
     wakeChains.set(key, tail);
     return run;
+  }
+  /** THE MAP'S ONE READER (row B-96a4): it LOOKS, and takes, holds and changes no chain. A wake is under way that may carry these very hits ⇒ they are asked again at the next look. */
+  function onItsWay(key, pk) {
+    return wakeChains.has(key) || [...wakeChains.keys()].some((k) => k.startsWith('scope:') && k.endsWith(`|${pk}`));
   }
   // AN INHERITED GRAIN'S WAKES RUN ONE AT A TIME TOO (2026-09-26, lane R2
   // verify, critical): an account / pattern watcher has ONE pace ledger for
@@ -13605,14 +13772,21 @@ function create(deps = {}) {
    *  to another member. Read as one boolean, a member dying mid-wake dropped
    *  the batch as "access removed" with four live members watching. */
   const IN_EFFECT = Object.freeze({ watched: true, targetGone: false });
-  function stillInEffect(rec, convId, pk, target) {
-    const eff = wakeEffOf(store.index.peek(`${rec.id}/${convId}`));   // a fan-out target that stopped running is no longer watched
+  // row B-96a4: a watcher that is not in effect, and yet not removed: whether it is left out is being read; or (`mind`: its hits were kept for that read) the
+  // conversation it names is away. ONE question at every gate of a delivery
+  const heldBack = (en, eff, pk, mind) => (mind ? stays(wakeLook(en, eff), pk, now()) : unreadNow() && wakeLook(en, eff).waits(pk));
+  function stillInEffect(rec, convId, pk, target, mind = false) {
+    const en = store.index.peek(`${rec.id}/${convId}`), eff = wakeEffOf(en);   // a fan-out target that stopped running is no longer watched
     const item = eff ? eff.watchers.find((x) => itemIs(x, pk)) : null;
-    if (!item) return { watched: false, targetGone: false };
+    if (!item) return { watched: false, targetGone: false, reading: heldBack(en, eff, pk, mind), away: awayNow(pk) };
     return { watched: true, targetGone: !!(target && target.via === 'group' && !groupStillHas(item.watcher, target.cid)) };
   }
+  /** what holds it back is not a read: the conversation it names has stopped */
+  const awayNow = (pk) => { const cid = cidOfPk(pk); return cid !== null && !rosterRow(cid); };
+  const heldWhy = (still, target, pk) => (!still.reading ? `${target.cid} left group ${pk}` : still.away ? `${target.cid} stopped` : `a Task Group that ${target.cid} may be in began to be read`);
   /** The refused row's two words for the ledger: why + the closed `refused` code. */
-  const refusalWords = (still, r, unit) => (!still.watched
+  const refusalWords = (still, r, unit) => (still.reading && still.away ? { why: 'the conversation has stopped, so whether it is left out is not known — held for a day at most, and judged again once it is back', refused: 'stopped-meanwhile' }
+    : still.reading ? { why: 'whether the conversation is left out is not known: a Task Group it may be in is still being read — held, and judged again once that is read', refused: 'still-reading' } : !still.watched
     ? { why: `notification removed while the ${unit} was in flight`, refused: 'access-removed' }
     : still.targetGone ? { why: `the group member woken left the group while the ${unit} was in flight — held for the next ${unit}`, refused: 'member-gone' }
       : { why: String((r && r.reason) || 'refused').slice(0, 200), refused: (r && r.refused) || null });
@@ -13627,11 +13801,16 @@ function create(deps = {}) {
    * way. Reached ONLY through `wake()` / `flushPending()` (the serial
    * section — the conversation's, and for an inherited grain its scope's).
    */
-  async function wakeNow(rec, convId, freshHits, { origin = null, coalesced = null, elided = 0, digest = false, windowMinutes = null, since = null, fromPending = null, pk = null, batch = null, sending = null } = {}) {
+  async function wakeNow(rec, convId, freshHits, { origin = null, coalesced = null, elided = 0, digest = false, windowMinutes = null, since = null, fromPending = null, pk = null, batch = null, sending = null, mind = origin === 'unread' } = {}) {
     const t = now();
     const en = store.index.peek(`${rec.id}/${convId}`);
     const eff = wakeEffOf(en);
     const item = eff ? eff.watchers.find((x) => itemIs(x, pk)) : null;
+    if (en && !item && heldBack(en, eff, pk, mind)) {   // row B-96a4: its member began to be read after the match, or after the flush was queued: the hits wait as rows, a stop or not, and are owed
+      if (!fromPending && (freshHits.length || Number(elided) > 0)) await keepPending(rec, convId, freshHits, elided, pk);
+      holdFlush(`${rec.id}/${convId}`, pk, mind);
+      return { ok: false, why: 'still-reading', held: true };
+    }
     if (!en || !item) return { ok: false, why: 'not-watching' };
     // R4 verify r4: a wake queued behind one in flight when the engine STOPPED
     // is not started — its fresh hits are held for the next boot (two billed
@@ -13715,6 +13894,7 @@ function create(deps = {}) {
     if (!target.cid) {
       if (!fromPending) await keepPending(rec, convId, freshHits, newElided, pk);
       await noteRefusal(rec, convId, target.why, t, item);
+      holdFlush(`${rec.id}/${convId}`, pk);
       log.log(`[channels] ${rec.id}/${convId}: ${hits.length + allElided} hit(s) held for ${pk} — ${target.logWhy || target.why}`);   // B-ae8c: the group by its key, never its name
       return { ok: false, why: target.why, held: true };
     }
@@ -13788,15 +13968,17 @@ function create(deps = {}) {
     // record's text into A's durable stash, drained hours later into a session
     // that no longer held access. A refused wake for a principal that lost its
     // notification at the last await is DROPPED by name, never stashed.
-    const still = ok ? IN_EFFECT : stillInEffect(rec, convId, pk, target);
-    const stillWatched = ok || still.watched;
+    const still = ok ? IN_EFFECT : stillInEffect(rec, convId, pk, target, mind);
+    const stillWatched = ok || still.watched || still.reading;
     // R4 verify r3: the member a GROUP wake was sent to died / left the group
     // while the wake sat in the ladder — the group is still watching, so the
     // hits are HELD (pending) for its next wake, never stashed for a session
     // that is gone and never dropped as "access removed".
-    const targetGone = !ok && still.watched && still.targetGone;
+    // row B-96a4: so are they where the member began to be read meanwhile: whether the row leaves it out is not known, and
+    // the durable stash would hand it words it may be left out of. They are owed, and judged again when the read lands
+    const targetGone = !ok && (still.reading || (still.watched && still.targetGone));
     if (!ok && !stillWatched) log.log(`[channels] ${rec.id}/${convId}: ${pk} lost its notification while the wake was in flight — the refused block is not stashed`);
-    if (targetGone) log.log(`[channels] ${rec.id}/${convId}: ${target.cid} left group ${pk} while its wake was in flight — ${hits.length + allElided} hit(s) held for the group's next wake`);
+    if (targetGone) log.log(`[channels] ${rec.id}/${convId}: ${heldWhy(still, target, pk)} while its wake was in flight — ${hits.length + allElided} hit(s) held for ${still.reading ? (still.away ? 'its return' : 'that read') : "the group's next wake"}`);
     if (!ok && stillWatched && !targetGone && deliver && typeof deliver.stashFor === 'function') {
       // The ladder's own durable stash: drained into the agent's next
       // context injection (renderMsgStash), so a refusal loses nothing.
@@ -13824,7 +14006,7 @@ function create(deps = {}) {
       if (ok || stashed) clearCarried(e2, pk, eff, carried);
       else if (!stillWatched) clearCarried(e2, pk, eff, carried);   // nobody waits for them any more (prunePending would drop them next)
       else if (!fromPending) {
-        for (const h of freshHits) e2.pending.push({ record: h.record, why: h.why || [], at: t, road: 'wake', for: pk });
+        for (const h of freshHits) e2.pending.push({ record: h.record, why: h.why || [], at: h.since || t, road: 'wake', for: pk });
         if (freshHits.length) parkedKeys.add(`${rec.id}/${convId}`);
         if (Number(newElided) > 0) e2.pendingElidedBy[pk] = (Number(e2.pendingElidedBy[pk]) || 0) + Number(newElided);
       }
@@ -13832,6 +14014,7 @@ function create(deps = {}) {
     }, { durable: true }); } catch (err) { log.warn(`[channels] ${rec.id}/${convId}: the ledger could not take the wake's outcome — the reservation stays counted: ${(err && err.message) || err}`); }
     if (ok && hits.length) stampAgentRead([`${rec.id}/${convId}`], readerOf(target.cid, target.name));   // r15483 (3): the messages reached it (a stashed block is marked when it is taken; one that only counts older ones hands none)
     log.log(`[channels] wake ${rec.id}/${convId} → ${target.cid || target.via}: ${n} hit(s) (${whyKindsText(whys)})${coalesced && coalesced.n > 1 ? `, ${coalesced.n} coalesced in ${Math.round(coalesced.seconds)} s` : ''}${digest ? ', digest' : ''} — ${ok ? `delivered via ${r.lane || 'message'}` : `${stashed ? 'stashed for the next turn' : 'held'}: ${refusalCodeOf(r)}`}`);   // B-ae8c (r11967): the matched rules by their kind, the refusal by its code
+    if (targetGone) holdFlush(`${rec.id}/${convId}`, pk, mind);
     notify([convId]);
     if (stashed && !stashKept && await doorAtLanding(stashSt, `${rec.id}/${convId}`, () => { const e2 = store.index.entry(rec.id, convId, { create: false }); if (!e2) return; healP2(e2); noteDoor(e2, hits, target.cid, t, pk); clearKept(e2, take, convId); clearForReceiver(e2, target.cid, hits, pk); })) notify([convId]);
     return { ok, stashed, cid: target.cid, n, why: ok ? null : ((r && r.reason) || 'refused'), refused: ok ? null : refusalWords(still, r, 'wake').refused, held: targetGone || undefined };
@@ -13857,6 +14040,7 @@ function create(deps = {}) {
   let coldDoorsLate = null;   // B-f37d C3: the promote doors, made last (they read access's reach and auth's records)
   const engineCtx = {
     ownNow,   // row B-96a4: a recorded list of own Task Groups, as the store decides it now
+    readsHere,   // row B-96a4: which of the groups being read some row gives to, and which one leaves out (GM.readEnds)
     agentTitle, agentId, agentEnvelope, KEY_FILE, CUSTOM_KEY, PENDING_FLOW_TTL_MS, DUPLICATE_FIELDS, INBOX_KEY, i18nKey, INBOX_SOURCE, RESOLVED_BY,
     RECONCILE_SECONDS, ESTIMATE_CAP, registry, liveSessions, log, now, userTodos, serverSetting, broadcast, deliver, integrations, mountClients,
     fetchFn, store, box, flows, signState, consentRowOf, consentDepsOf, agentsWanted, resolveIntegration, rowOf, live, paceCarry, BOOT_ID,
@@ -13872,6 +14056,8 @@ function create(deps = {}) {
     clientSwapCheck,   // B-166e part 2 (1): a re-authorize / a connect under a company preset recounts its key's client-swap item
     judgedRoadFor,   // lane judged-watch-state: the watch answers' judged-road line (channels-access)
     CG,              // lane grants-unify: the channel doors' rows (src/server/channels-grants.js)
+    heldLookNow,     // row B-96a4: an account that is switched on, or removed, is asked at once for what is kept for it (channels-auth)
+    wakeLook,        // row B-96a4: who a conversation's messages would wake, now and once a Task Group's folder is read (channels-access prunePending)
     autoKick,   // B-5ab4 unit 2 (r7503 (3)): the auth module's re-enable kicks the fetch by itself (the account's kept queue goes on at once)
     coldStartOwed,   // 主开发 r14065 V2 (B-5ab4 round 316): the link road starts the cold store by this rule once a record holding a taken-back archive is made
     get stopped() { return stopped; },
@@ -13926,11 +14112,15 @@ function create(deps = {}) {
    *  r6 (主开发: «a billed delivery nobody clicked says its age or asks»): each delivery the boot would start is judged by the
    *  AGE of what it carries — its oldest hit parked longer than F.HELD_AGE_WINDOWS of the watcher's window (a day for a 60-min
    *  digest) is NOT delivered by itself: its hits are set aside for ONE For-you decision (channels-access holdAside — deliver /
-   *  discard, the person verdict), never a burst of months-old turns; a younger one is delivered with its true span. */
-  function scheduleBootPending() {
-    const live = store.index.live();
+   *  discard, the person verdict), never a burst of months-old turns; a younger one is delivered with its true span.
+   *  `only` (row B-96a4) = the pairs `${conversation}|${watcher}` whose hits were owed to a read (holdFlush), once it landed. The scan of a start owes what it
+   *  finds waiting for one, and what an account that is off holds: nothing is billed for such an account before it is on again. WHAT IS DELIVERED IS PLANNED IN ONE
+   *  STEP, as before; who waits for a read is asked after it, in steps (below). */
+  async function scheduleBootPending(only = null) {
+    const live = store.index.live(), mind = !!only, asks = [], unread = mind ? null : new Set(liveUnreadCids());   // `asks`: whoever waits and is not simply planned here is looked at below; `unread`: who is being read as a start's scan begins
+    let sliceAt = Date.now();
     const plan = new Map();   // r6: the boot's deliveries — key → {key, kind, rec, item, pk, convs:[{key, id, title, ids, elidedTagged, elidedUntagged}], oldest, n, unknown}
-    const factsByAccount = new Map();   // lane hub-loop-stalls (r14753): THIS synchronous loop's facts of each account (accountFactsOf) — it dies with the call
+    const factsByAccount = new Map();   // lane hub-loop-stalls (r14753): THIS synchronous loop's facts of each account (accountFactsOf) — never asked past the first await below, where a rule or a grain may have moved
     const factsOf = (aid) => { if (!factsByAccount.has(aid)) factsByAccount.set(aid, accountFactsOf(aid)); return factsByAccount.get(aid); };
     const joinPlan = (key, kind, rec, item, pk, en, pend) => {
       const p0 = plan.get(key) || { key, kind, rec, item, pk, convs: [], oldest: Infinity, n: 0, unknown: false };
@@ -13943,11 +14133,16 @@ function create(deps = {}) {
       const en0 = live[k];
       if (!en0 || !Array.isArray(en0.pending) || (!en0.pending.length && !elidedTotal(en0))) continue;
       parkedKeys.add(k);   // lane stash-pending-live: what nobody live takes at the boot flush, a member's turn carries later
+      const here = waitersOf(en0).filter((pk) => !only || only.has(`${k}|${pk}`));
+      if (only && !here.length) continue;   // none of the pairs is of this one
       const en = store.index.peek(k);   // B-f32b: the rows holding hits are copied, never the index
-      const eff = wakeEffOf(en, en ? factsOf(en.adapterId) : null);
-      if (!eff || !eff.watchers.length) continue;
-      const rec = adapterRecords().adapters.find((r) => r.id === en.adapterId);
+      const rec = en && adapterRecords().adapters.find((r) => r.id === en.adapterId);
       if (!rec) continue;
+      if (rec.enabled === false) { for (const pk of here) oweFlush(k, pk); continue; }
+      const eff = wakeEffOf(en, { facts: factsOf(en.adapterId) });
+      const stood = new Set(eff ? eff.watchers.map((x) => pkOf(x.watcher.principal)) : []), ask = here.filter((pk) => !stood.has(pk) || cidOfPk(pk) === null);   // a group's own row may stand while nobody is known to be of it
+      if (ask.length && (mind || unreadNow())) asks.push([k, ask, stood]);
+      if (!eff || !eff.watchers.length) continue;
       for (const item of eff.watchers) {
         const pk = pkOf(item.watcher.principal);
         const pend = pendingOf(en, pk, eff);
@@ -13955,26 +14150,44 @@ function create(deps = {}) {
         if (item.source !== 'conversation' && item.watcher.notify === 'digest' && pendingRoadOf(item.watcher, pend) === 'wake') {
           // an inherited digest's leftovers go out as ONE scope digest (a next-turn road's go to flushPending ⇒ the free stash)
           const sk = `scope:${scopeKeyOf(item, rec)}`;
-          if (wakeTimers.has(sk)) continue;
+          if (wakeTimers.has(sk) || (only && !only.has(`${en.key}|${pk}`))) continue;
           joinPlan(sk, 'scope', rec, item, pk, en, pend);
           continue;
         }
         const key = `${en.key}|${pk}`;
-        if (wakeTimers.has(key)) continue;
-        if (pendingRoadOf(item.watcher, pend) !== 'wake') { armBoot(key, () => flushPending(rec, en.id, { kind: 'boot', pk })); continue; }   // the free stash — no age to ask about
+        if (wakeTimers.has(key) || (only && !only.has(key))) continue;
+        if (pendingRoadOf(item.watcher, pend) !== 'wake') { armBoot(key, () => flushPending(rec, en.id, { kind: 'boot', pk, mind }), rec.id, [[k, pk]]); continue; }   // the free stash — no age to ask about
         joinPlan(key, 'conversation', rec, item, pk, en, pend);
       }
     }
+    factsByAccount.clear();   // that loop's alone: what follows waits
     const t = now();
     for (const p0 of plan.values()) {
       if (F.heldTooOld(p0.item.watcher, p0.unknown ? null : p0.oldest, t)) { track(holdAside(p0)); continue; }   // r6: too old to deliver by itself ⇒ the owner decides
-      if (p0.kind === 'scope') armBoot(p0.key, () => flushScope(p0.rec, p0.item.source, p0.item.patternId, p0.pk, {}));
-      else armBoot(p0.key, () => flushPending(p0.rec, p0.convs[0].id, { kind: 'boot', pk: p0.pk }));
+      const owes = p0.convs.map((c) => [c.key, p0.pk]);
+      if (p0.kind === 'scope') armBoot(p0.key, () => flushScope(p0.rec, p0.item.source, p0.item.patternId, p0.pk, { mind }), p0.rec.id, owes);
+      else armBoot(p0.key, () => flushPending(p0.rec, p0.convs[0].id, { kind: 'boot', pk: p0.pk, mind }), p0.rec.id, owes);
+    }
+    // …and WHO WAITS FOR A READ, one conversation at a time, the loop let run between two of them: a start finds every folder unread, so each of these asks who
+    // it would wake once per way those reads may end. One that did not stand above and stands by now (its read landed meanwhile) is owed as well: nothing is planned for it;
+    // and one that was being read as this began and has stopped by now is owed for its return (`stays`: whether that read would have decided is not known any more, so it is owed
+    // either way, and leaves with a line). One that did not run as this began, and does not run when it is asked about, is not: nobody knows that it comes back (one that runs by then is
+    // asked like any other: it waits, or it stands, and is owed)
+    for (const [k, ask, stood] of asks) {
+      if (Date.now() - sliceAt >= STEP_SLICE_MS) { await new Promise((r) => setImmediate(r)); if (stopped) return; sliceAt = Date.now(); }
+      const en = store.index.peek(k), left = new Set(waitersOf(en)), look = wakeLook(en);
+      for (const pk of ask) if (left.has(pk) && ((mind || unread.has(cidOfPk(pk)) ? stays(look, pk, now()) : look.waits(pk)) || (!stood.has(pk) && look.stands(pk)))) oweFlush(k, pk);
     }
   }
-  /** One boot delivery, BOOT_PENDING_DELAY_MS after start. */
-  function armBoot(key, run) {
-    const timer = setTimeout(() => { wakeTimers.delete(key); track(run()); }, BOOT_PENDING_DELAY_MS);
+  /** One boot delivery, BOOT_PENDING_DELAY_MS after start. Row B-96a4: of an account that was switched off meanwhile nothing goes: `owes` (its [conversation,
+   *  watcher] pairs) are owed until it is on again. */
+  function armBoot(key, run, adapterId, owes) {
+    const timer = setTimeout(() => {
+      wakeTimers.delete(key);
+      const rec = adapterRecords().adapters.find((x) => x.id === adapterId);
+      if (rec && rec.enabled === false) for (const [k, pk] of owes) oweFlush(k, pk);
+      else track(run());
+    }, BOOT_PENDING_DELAY_MS);
     if (timer.unref) timer.unref();
     wakeTimers.set(key, { timer, kind: 'boot', startedAt: now() });
   }
@@ -14314,8 +14527,8 @@ function create(deps = {}) {
     if (owedAtBoot.completed.length) track(completing.then(sweepNow)); else sweepNow();
     try { track(releaseStaleReservations()); } catch (err) { log.warn(`[channels] boot reservation release failed: ${(err && err.message) || err}`); }
     reconcileReceiptFates().catch((err) => log.warn(`[channels] boot receipt-fate reconcile failed: ${(err && err.message) || err}`));
-    const pendingNow = () => { try { scheduleBootPending(); } catch (err) { log.warn(`[channels] boot pending scan failed: ${(err && err.message) || err}`); } };
-    if (owedAtBoot.completed.length) track(completing.then(pendingNow)); else pendingNow();   // r937 round: a boot that completes plans its pending after the completion (the watcher's settings the act left)
+    const pendingNow = () => scheduleBootPending().catch((err) => { log.warn(`[channels] boot pending scan failed: ${(err && err.message) || err}`); });
+    track(owedAtBoot.completed.length ? completing.then(pendingNow) : pendingNow());   // r937 round: a boot that completes plans its pending after the completion (the watcher's settings the act left)
     // lane wake-approve-card r3: the asks' boot reconcile — wake asks past their lifetime expire, one whose item ended while
     // nobody listened is settled, an open access request's hidden pointer comes back to the tray
     // B-44f3: it judges each card by what For you holds — while For you is held unread (an empty list because it is unread) it waits
@@ -14419,7 +14632,7 @@ function create(deps = {}) {
   function apiEntryOf(cred, principal) { return CG.apiEntryOf(cred, principal); }
   // B-a64a's third part (主开发 r9269 (i)): the answer says `unknown` when the principal it judged has groups or a lineage that could not be
   // read (the store held, a roster row still being read, a lineage read that threw) — a prune never ends a standing approval on it
-  // row B-96a4: `reading` = the list judged waits on an archived group's folder ('now' = the next ask may know more: its conversation runs, or the
+  // row B-96a4: `reading` = the list judged waits on one group's folder ('now' = the next ask may know more: its conversation runs, or the
   // store kept what it was asked with; 'filed' = written so on the record, nothing kept: it stays so); `unknown` with it only where a row that would
   // give more waits on it (`waits` = the tier that row would give): every other row is judged as ever. `unread` = a RUNNING conversation's groups
   // could not be read at this ask. A running conversation is judged by its list NOW: a record's own «its groups could not be read» was about the list it holds
@@ -14888,7 +15101,7 @@ function create(deps = {}) {
     attention, setJudge, labelJudged,   // lane decision-attention: the judged rows' scan, the account's "never judge", a label
     attentionFacts: { ready: () => attnInbox.ready(), drop: () => attnInbox.drop(), stats: () => attnInbox.stats() },   // B-0f37: the kept duplicate-inbox map (its suites' reads; drop = the judge switched off)
     owedPass, judgedRoadFor,
-    heldPass, membershipChanged: () => { rosterPass(); if (heldDigest.size) heldDigestPass(); return heldUnread.size ? track(heldPass()) : Promise.resolve(0); },
+    heldPass, membershipChanged: () => { rosterPass(); if (heldDigest.size) heldDigestPass(); return heldUnread.size || heldFlush.size ? track(heldPass()) : Promise.resolve(0); },
     groupDeleted: (resources, groups) => track(groupDeleted(resources, groups).catch((err) => { log.warn(`[channels] the channel index did not follow a deleted Task Group (the next start completes it): ${(err && (err.code || err.name)) || 'an error'}`); return { completed: [], skipped: [] }; })),   // row B-96a4
     rosterPass,   // B-4f57: the roster lists its own account at once (membershipChanged runs it; a suite awaits it by hand)   // B-43bc cure: the kept deliveries' look (the store's signal; a suite drives heldPass by hand)   // lane judged-watch-state: the owed re-judgment's look (a suite drives it by hand) + the doors' reading of a judged road
     onFresh,   // lane channel-agent-watch: the hit dispatch, driven by test-channel-agent-watch ⑤ with records the store already holds

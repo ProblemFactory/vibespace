@@ -30,10 +30,10 @@ function ownerNow(job) {
   if (!cid || !ownerFn) return cid;
   try { return ownerFn(cid, job.owner) || null; } catch { return null; }
 }
-/** …and while that store is held unread a job's owner may not be known (task-groups-wiring ownerIn says which one is): the ONE refusal of a door that needs it,
- *  by the hold's name; null where it is known, or the job has none */
+/** …and where what a job's owner is called now is NOT KNOWN: the store held unread (task-groups-wiring ownerIn says which one is known then), or its answer threw (主开发 r16888). The ONE refusal
+ *  of a door that needs it, one sentence and one code: nothing is ever done under the id of the job's making in its place. null where it is known, or the job has none */
 const OWNER_UNREAD = 'which conversation this job belongs to is not known just now: VibeSpace\'s Task Group list could not be read. It is read again every few minutes — run the same command again then';
-const ownerUnread = (job) => (held() && require('../browser-job-principal.js').ownerConversationOf(job) && !ownerNow(job) ? { status: 503, code: 'unavailable', error: OWNER_UNREAD } : null);
+const ownerUnread = (job) => (require('../browser-job-principal.js').ownerConversationOf(job) && !ownerNow(job) ? { status: 503, code: 'unavailable', error: OWNER_UNREAD } : null);
 /** WHAT MANY CONVERSATIONS ARE CALLED NOW, for one who asks it once a start (automation-engine: the rows an automation key opened). `names([{ id, at }])` → their ids now,
  *  in that order, or null: not known yet, ask again. Known = the store is read, and the one-shot repair of its lists, which also learns the ids that changed under an
  *  earlier version, has BEGUN and ended: `begun` (a promise's maker) settles after that beginning, and before it «not repairing» says nothing. `owners` answers each

@@ -622,6 +622,26 @@ console.log('⑫ the chain\'s -cure (主开发 12:08Z): no walk on the loop afte
   const silent = async (Mod) => { await good(Mod, { cacheTtlMs: 0 }); const tb = Date.now(); await settle(() => Date.now() - tb > 5); const ask = async (id) => { const x = await Mod.sessionRowAsked(`claude:${id}`); return `${x.answered} ${!!x.row}`; }; let held = []; PAUSE = true; try { held = [await ask(uuid()), await ask(sids[3])]; } finally { PAUSE = false; } return [...held, await ask(uuid())].join(', '); };
   const s4 = await silent(MAIN), s4r = await silent(RNEW);
   ok(routeSrc.split(ISNEW).length === 2 && s4 === 'false false, true true, true false' && s4r === 'true false, true true, true false', `an id the older list does not have, asked while no fresh one can be read: «not answered», never «not listed» (${s4}); RED the old list's silence taken for an answer (${s4r})`);
+  // …and THE LIST READ ANEW, for one whose row it HAS and whose conversation ended since (row B-96a4, 主开发 r16888): the lookup above sweeps only for an id that no row names. While discovery
+  // is paused nothing reads it; asked just after a read, or while one runs that began before the ask, «not yet»; else ONE sweep, and the list in hand is of after the ask. For an end more than a
+  // minute older than the list in hand none is needed, paused or not: its record had been written, and that sweep read it; for one a second older, it may not have been
+  const BEGUN = 'return (facts().begunAt || 0) >= at;', RBEGUN = fresh(routeSrc.replace(BEGUN, 'return (facts().builtAt || 0) >= at;'), 'cure-any-list-is-new', { ...routeCtx(), paused: (k) => PAUSE && k === 'discovery' });
+  const LANDS = '>= endedAt + END_KEPT_MS;', RLANDS = fresh(routeSrc.replace(LANDS, '>= endedAt;'), 'cure-an-end-is-kept-at-once', { ...routeCtx(), paused: (k) => PAUSE && k === 'discovery' });
+  const anew = async (Mod) => {
+    const just = Date.now() - 1000; await good(Mod, { cacheTtlMs: 0 }); const sid = uuid(), cwd = '/srv/work/p1', f = path.join(PROJ, cwd.replace(/[/._]/g, '-'), sid + '.jsonl'), has = () => !!(Mod.keptRow(`claude:${sid}`) || {}).row, o = [];
+    fs.writeFileSync(f, JSON.stringify({ type: 'user', sessionId: sid, uuid: uuid(), timestamp: new Date().toISOString(), cwd, message: { role: 'user', content: 'newer than the list in hand' } }) + '\n');
+    const tb = Date.now(); await settle(() => Date.now() - tb > 5);
+    try {
+      PAUSE = true; try { o.push(`${await Mod.listAnew()} ${has()}`, `${await Mod.listAnew(1)} ${Mod.listHolds(1)} ${Mod.listHolds(just)}`); } finally { PAUSE = false; }
+      Mod._sweepTestSeam({ cacheTtlMs: 60000 }); o.push(`${await Mod.listAnew()} ${await Mod.listAnew(1)} ${Mod.listHolds(1)} ${Mod.listHolds(just)} ${has()}`);
+      Mod._sweepTestSeam({ cacheTtlMs: 0 }); o.push(`${await Mod.listAnew()} ${has()}`);
+      const from = Date.now(); await settle(() => Date.now() > from); Mod.keptWarm(); const t0 = Date.now(); while (Date.now() === t0) { /* the ask is of a later moment than that sweep's start: a millisecond at most, and no turn of the loop, so it runs still */ } o.push(`${await Mod.listAnew()}`);
+    } finally { try { fs.rmSync(f, { force: true }); } catch { } }
+    return o.join(', ');
+  };
+  const an = await anew(MAIN), anRed = await anew(RBEGUN), anLands = await anew(RLANDS), HELD_ANEW = 'paused false, true true paused, false true true false false, true true';
+  ok(routeSrc.split(BEGUN).length === 2 && an === `${HELD_ANEW}, false` && anRed === `${HELD_ANEW}, true`, `the list read anew (${an}): paused, nothing reads it; just read, not again; as new as an end of long ago, with no sweep; then one sweep, and it has the newer conversation; one that began before the ask is no answer to it. RED any list that landed since: ${anRed}`, { an, anRed });
+  ok(routeSrc.split(LANDS).length === 2 && anLands === 'paused false, true true true, false true true true false, true true, false', `…RED (an end a second older than the list is taken for one it has read): ${anLands}`, { an, anLands });
   // (c) the -cure's read (S7): a hub whose sweeps keep failing with NO list yet — its worker answers a lookup «no sweep held», each
   // sweep fails — a second For-you reopen inside the cache's spacing starts NO second sweep (spaced by the last ATTEMPT, good or
   // failed); RED: the lookup's sweep unspaced (3e6ed72ed's askRows)
@@ -641,7 +661,7 @@ console.log('⑫ the chain\'s -cure (主开发 12:08Z): no walk on the loop afte
   const sp = await reopens(routeSrc, 'cure2-spaced'), spRed = await reopens(routeSrc.replace(SPACE, () => '      if (false) return null;'), 'cure2-unspaced');
   ok(routeSrc.split(SPACE).length === 2 && sp.ended && spRed.ended && sp.sweeps === 1 && sp.a === null && sp.b === null && sp.answered === false && spRed.sweeps === 2,
     `(c) sweeps that keep failing with no list yet: two reopens inside the spacing start ONE sweep (${sp.sweeps}; each answered by locate()); RED the lookup's sweep unspaced: ${spRed.sweeps}`, { sp, spRed });
-  for (const Mod of [MAIN, RSAID, RFRESH, RNEW]) { try { Mod.closeSweepPool(); } catch { } }
+  for (const Mod of [MAIN, RSAID, RFRESH, RNEW, RBEGUN, RLANDS]) { try { Mod.closeSweepPool(); } catch { } }
 }
 RF.closeSweepPool();
 

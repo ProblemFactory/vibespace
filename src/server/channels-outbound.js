@@ -38,7 +38,7 @@ function create(engineCtx) {
     userTodos, deliver, store, agentsWanted, live, BOOT_ID, adapterRecords, adapterFor, affordable, vendor, effectiveConvCaps, humanNameOf,
     accountsBrief, conversationName, notify, kick, budgetRefusal, outlived, reactionsPerMin, places, markPlaces, vocabularyOf, reactionsFor, offerNow, readWithin,
     threadRefresh, rxBackedOff, rxBackoffRefusal, notePages, noteRxRateLimit, appendSides, react, unreact, refreshConvCaps, track, policyFor,
-    policyRequiresReview, authorityCapsFor, healP2, effectiveFor, billedWake, reachFor, groupsOfSession, inheritedOfSession, ownNow = null, convFor, stillSees, effectiveForAccount,
+    policyRequiresReview, authorityCapsFor, healP2, effectiveFor, billedWake, reachFor, groupsOfSession, inheritedOfSession, ownNow = null, readsHere = null, convFor, stillSees, effectiveForAccount,
     accountScopeGrants, recallMessage, collectWindowMs, CG,
   } = engineCtx;
 
@@ -245,11 +245,13 @@ function create(engineCtx) {
     if (v.recall && typeof v.recall === 'object') out.recall = { ...v.recall, msg: agentId(v.recall.msg), ...(v.recall.quote && typeof v.recall.quote === 'object' ? { quote: { author: agentText(v.recall.quote.author, { kind: 'line', max: 200 }), text: agentText(v.recall.quote.text, { kind: 'line', max: 200 }) } } : {}) };
     return out;
   }
+  const ACCESS_UNREAD_NOTE = `whether you still have access there is not known yet: ${GM.READING_WORDS}`;   // row B-96a4
   function withheldProposal(p) {
+    const unread = receiptWaits(p);   // row B-96a4: a read still to come decides whether its drafter sees it: «not known yet», never «no longer»
     return {
       id: p.id, kind: p.kind || 'message', state: p.state, at: p.at || null, updatedAt: p.updatedAt || null,
       adapterId: p.adapterId, convId: p.convId || null, title: null, draftedBy: p.draftedBy || null,
-      accessRemoved: true, note: P.ACCESS_REMOVED_NOTE,
+      ...(unread ? { accessUnread: true, note: ACCESS_UNREAD_NOTE } : { accessRemoved: true, note: P.ACCESS_REMOVED_NOTE }),
       receipt: p.receipt ? { proposalId: p.id, status: p.receipt.status, ...(p.kind === 'reaction' || p.kind === 'recall' ? { kind: p.kind } : {}), withheld: true } : null,
       ...(p.kind === 'reaction' && p.reaction ? { reaction: { msg: p.reaction.msg, key: p.reaction.key, op: p.reaction.op, glyph: p.reaction.glyph || null } } : {}),
       ...(p.kind === 'recall' && p.recall ? { recall: { msg: p.recall.msg } } : {}),   // lane channels-proposals-recall: the id it named itself, never the quote
@@ -310,7 +312,7 @@ function create(engineCtx) {
     const unread = groupsUnreadable === true || (!Array.isArray(g) && require('./groups-hold.js').held());
     if (!Array.isArray(g)) g = cid ? groupsOfSession(String(cid)) : [];
     let ih = inherited;   // lane lg-group-parents U3c: the recipient's lineage when it was filed (beside its groups)
-    if (!Array.isArray(ih)) ih = cid && typeof inheritedOfSession === 'function' ? inheritedOfSession(String(cid)) : [];
+    if (!Array.isArray(ih)) ih = (cid && typeof inheritedOfSession === 'function' ? inheritedOfSession(String(cid)) : null) || [];   // row B-96a4: null = the groups above could not be read; the judgment walks them again (groupsAsNow)
     const named = [...new Set((keys || []).filter(Boolean).map(String))].slice(0, STASH_ABOUT_KEYS_MAX);
     const places = [...new Set((handed || []).map((k) => named.indexOf(String(k))))].filter((i) => i >= 0);
     return { ...(unread || g.length > GROUPS_KEPT_MAX ? { groupsUnreadable: true } : {}), keys: named, ...(account ? { account: String(account) } : {}), groups: g.map(String).slice(0, GROUPS_KEPT_MAX), ...(ih.length ? { inherited: ih.map(String).slice(0, GROUPS_KEPT_MAX) } : {}), ...(wake === true ? { wake: true } : {}), ...(places.length ? { shows: places } : {}) };
@@ -348,13 +350,12 @@ function create(engineCtx) {
       // recorded while held) ⇒ the entry is said as HELD BACK — its words withheld, the reason true — never deleted in silence
       // (the delta read: «refused only by the unknown» tested one way missed access that comes THROUGH a group — with the groups
       // unknown, any refusal is unknown: said as held back, its words withheld)
-      // row B-96a4: …and an archived group's folder still being read: only where the refusal waits on it (without it the conversation would see it). A conversation
-      // that runs hears the read land, the read of its whole list too: its word, a receipt too, is KEPT as it is and judged again at the next read of the stash (the
-      // words «held back» take its own away for good). A store that is HELD is not a read on its way: said as held back, as ever
-      const waits = !sees && ctx.groupsUnreadable !== true && [groups, inheritedGroups].some(GM.stillReading) && seesAll({ ...ctx, groups: GM.settledOf(groups), inheritedGroups: GM.settledOf(inheritedGroups) });
-      const toCome = !sees && !!live && (live.groupsUnread === true || live.inherited === null) && require('./groups-hold.js').fact().groupsUnreadable !== true;
-      if (toCome || (waits && live)) return { keep: true };
-      if (!sees && (ctx.groupsUnreadable === true || waits) && !(entry.source === 'channel-receipt' && entry.ref)) return { text: HELD_STASH_TEXT };
+      // row B-96a4: …and where a read is still to come (the live list's, or one group's folder where the refusal waits on it: without it the conversation would
+      // see it) the entry is KEPT as it is, its words with it, and judged again at the next read of the stash; the words that say «held back» take its own away for good
+      const receipt = entry.source === 'channel-receipt' && entry.ref, toCome = !!live && (live.groupsUnread === true || live.inherited === null) && require('./groups-hold.js').fact().groupsUnreadable !== true, ends = toCome || ctx.groupsUnreadable === true || ![groups, inheritedGroups].some(GM.stillReading) ? [] : GM.readEnds(groups, inheritedGroups, readsHere);
+      // (GM.readEnds: a group that lets it in counts as one that leaves it out does); a receipt as well: its withheld line, «you no longer have access», would be untrue and take the place of the real one
+      if (!sees && (toCome || !ends || ends.some((end) => seesAll({ ...ctx, groups: end.own, inheritedGroups: end.above })))) return { keep: true, reading: true };
+      if (!sees && !receipt && ctx.groupsUnreadable === true) return { text: HELD_STASH_TEXT };
     }
     if (sees) return null;
     if (entry.source === 'channel-receipt' && entry.ref) {
@@ -363,6 +364,18 @@ function create(engineCtx) {
       return { text: P.withheldReceiptLine(rc), fromName: 'Channels · Outbox' };
     }
     return { drop: true };
+  }
+  /** What a proposal's receipt says it is about, for its drafter. */
+  const receiptAbout = (cur, cid, live) => stashAbout({ keys: cur.convId ? [`${cur.adapterId}/${cur.convId}`] : [], account: cur.convId ? null : cur.adapterId, cid, groups: live ? null : (Array.isArray(cur.drafterGroups) ? cur.drafterGroups : []), inherited: live ? null : (Array.isArray(cur.drafterInherited) ? cur.drafterInherited : []), groupsUnreadable: !live && cur.drafterGroupsUnreadable === true });
+  /** row B-96a4: does a read still to come decide whether the drafter still sees where it drafted? The one gate its receipt waits behind says so. While it
+   *  does, neither the receipt's words nor «you no longer have access» can be said: the receipt waits whole, and nobody is woken for it. */
+  function receiptWaits(p) {
+    const cid = p && p.draftedBy && p.draftedBy.kind === 'agent' && p.draftedBy.id ? String(p.draftedBy.id) : null;
+    if (!cid) return false;
+    let live = false;
+    try { live = (liveSessions() || []).some((x) => x && x.cid === cid); } catch { live = false; }
+    const v = stashGate(cid, { source: 'channel-receipt', ref: p.id, about: receiptAbout(p, cid, live) });
+    return !!v && v.reading === true;
   }
   /** lane chat-proposal-card: THE CHAT'S READ (`ids` = the proposals its call rows filed, the witness's touches) — each
    *  only while its DRAFTER still sees where it was filed (`drafterSees`, the receipt's rule): a conversation whose agent
@@ -907,9 +920,10 @@ function create(engineCtx) {
     // Slack «send directly» (主开发 r11355 E2): A LOST ANSWER PROMISES NO RECEIPT — once the proposal is `unknown` (the request left
     // and its answer was lost; never resent) nothing more comes by itself: «not pending», with the unknown words
     if (fresh && fresh.state === 'unknown' && !fresh.receipt) return { receiptText: String(fresh.reason || 'outcome unknown — check the conversation on the platform').slice(0, 600), receiptPending: false, unknown: true };
-    if (!fresh || !fresh.receipt) return { receiptText: null, receiptPending: true, collectWindowMs: collectWindow() };   // the CLI polls as long as the hold lasts
+    if (!fresh || !fresh.receipt || receiptWaits(fresh)) return { receiptText: null, receiptPending: true, collectWindowMs: collectWindow() };   // the CLI polls as long as the hold lasts
     let receiptText = null;
     try { receiptText = renderReceiptText(fresh, fresh.receipt); } catch { receiptText = null; }
+    if (receiptText && collectTimers.has(String(fresh.id))) receiptHanded.add(String(fresh.id));
     return { receiptText, receiptPending: false };
   }
 
@@ -2472,6 +2486,7 @@ function create(engineCtx) {
   // door (GET status?id&collect=1), and `collectReceipt` marks `receipt.road:'inline'`. A CLI that times out or
   // dies before collecting: `armCollect`'s one-shot timer (bounded by the send window) delivers the message after all.
   const collectTimers = new Map();   // proposalId → the fallback timer
+  const receiptHanded = new Set();   // row B-96a4: proposals whose receipt's words went out with the command's own answer; until it confirms, or the timer ends
   const COLLECT_SLACK_MS = 50;
   // B-eca3: the window is channel-policy's CONSTANT (the api-card road and the CLI's budget read the same one); it was read as
   // a setting no schema row ever had — a suite's seam, now the engine's `collectWindowMs` option (null ⇒ the constant)
@@ -2479,12 +2494,12 @@ function create(engineCtx) {
   function armCollect(id) {
     const k = String(id);
     if (collectTimers.has(k) || engineCtx.stopped) return;
-    const timer = setTimeout(() => { collectTimers.delete(k); track(collectExpire(k)); }, collectWindow() + COLLECT_SLACK_MS);
+    const timer = setTimeout(() => { collectTimers.delete(k); receiptHanded.delete(k); track(collectExpire(k)); }, collectWindow() + COLLECT_SLACK_MS);
     if (timer.unref) timer.unref();
     collectTimers.set(k, timer);
   }
-  function disarmCollect(id) { const k = String(id); const t = collectTimers.get(k); if (t) { clearTimeout(t); collectTimers.delete(k); } }
-  function stopCollect() { for (const t of collectTimers.values()) clearTimeout(t); collectTimers.clear(); }
+  function disarmCollect(id) { const k = String(id); const t = collectTimers.get(k); receiptHanded.delete(k); if (t) { clearTimeout(t); collectTimers.delete(k); } }
+  function stopCollect() { for (const t of collectTimers.values()) clearTimeout(t); collectTimers.clear(); receiptHanded.clear(); }
   /** The drafting CLI never read the receipt (it timed out or died) — the outcome is NEW to the agent now: deliver
    *  it as a message after all (the road the base always took). */
   async function collectExpire(id) {
@@ -2515,16 +2530,19 @@ function create(engineCtx) {
     if (!p || !p.draftedBy || p.draftedBy.kind !== 'agent' || !p.draftedBy.id) return ACL.notFound();
     if (!ctx || ctx.kind !== 'agent' || String(ctx.id) !== String(p.draftedBy.id)) return ACL.notFound();   // only the drafter — uniform not-found
     if (!p.receipt && p.state === 'unknown') return { ok: true, pending: false, unknown: true, state: p.state, receiptText: String(p.reason || 'outcome unknown — check the conversation on the platform').slice(0, 600), proposal: agentProposalView(ctx, p) };   // E2: the collect door says it too
-    if (!p.receipt) return { ok: true, pending: true, state: p.state, proposal: agentProposalView(ctx, p) };
+    // row B-96a4: not «no longer has access» while that is being read: `pending`, and why; past the window it waits for the agent's next turn (collectExpire). One whose words went out with the command's own answer is taken all the same, or it would be told twice
+    const had = receiptHanded.has(String(id));
+    if (!p.receipt || (receiptWaits(p) && !had)) return { ok: true, pending: true, state: p.state, ...(p.receipt ? { note: ACCESS_UNREAD_NOTE } : {}), proposal: agentProposalView(ctx, p) };
     const already = !!(p.receiptDelivery && p.receiptDelivery.road && p.receiptDelivery.road !== 'inline');   // the message road already took it
+    let told = null;   // row B-96a4: its words, made in the step that asked: a read that begins while the stamp is written does not turn them into «no longer has access»
     if (!already && p.receipt.road !== 'inline') {
-      const t = now();
+      const t = now(); told = receiptWaits(p) ? null : renderReceiptText(p, p.receipt);
       await store.outbox.update((ob) => { const q = ob.proposals[id]; if (q && q.receipt) { q.receipt = { ...q.receipt, road: 'inline', collectedAt: t }; q.receiptDelivery = { at: t, road: 'inline', collecting: false, collected: true, choice: q.receiptChoice || 'next-turn' }; } });
       disarmCollect(id);
       notifyOutbox([id]);
     }
     const fresh = store.outbox.snapshot().proposals[id];
-    return { ok: true, collected: !already, messaged: already, receiptText: renderReceiptText(fresh, fresh.receipt), proposal: agentProposalView(ctx, fresh) };
+    return { ok: true, collected: !already, messaged: already, receiptText: receiptWaits(fresh) ? told : renderReceiptText(fresh, fresh.receipt), proposal: agentProposalView(ctx, fresh) };
   }
   async function receipt(id, { pressed = null } = {}) {
     const p = store.outbox.snapshot().proposals[id];
@@ -2561,6 +2579,8 @@ function create(engineCtx) {
     if (agentsWanted) { try { live = (liveSessions() || []).some((x) => x && x.cid === cid); } catch { live = null; } }
     const cur = store.outbox.snapshot().proposals[id] || p;
     let verdict = P.receiptDeliveryVerdict(cur.receiptChoice, cur, { live });
+    let waits = receiptWaits(cur);
+    if (waits) verdict = { deliver: 'next-turn', why: 'still-reading' };
     let wake = verdict.deliver === 'wake-now' && !engineCtx.stopped;
     // THE ROW BEFORE THE BILL: the proposal takes its ONE wake row inside the
     // outbox's serialized door — a second receipt of it finds the row and rides
@@ -2572,28 +2592,30 @@ function create(engineCtx) {
       try { await store.outbox.update((ob) => { const q = ob.proposals[id]; if (q && !q.receiptWake) { q.receiptWake = { at: tR, reserved: true, bootId: BOOT_ID, pid: process.pid }; took = true; } }); got = took; } catch (err) { log.warn(`[channels] receipt ${id}: the proposal could not take its wake row (${took ? 'the write failed after the row was taken in memory' : 'the store refused'}) — delivered without a wake: ${(err && err.message) || err}`); }
       if (!got) { wake = false; verdict = { deliver: 'next-turn', why: took ? 'row-unwritten' : 'already-woken' }; }
     }
+    if (!waits && receiptWaits(cur)) { waits = true; wake = false; verdict = { deliver: 'next-turn', why: 'still-reading' }; }   // row B-96a4: asked again after the write, however that went: the read began meanwhile. Nobody is woken, and the row is given back below
     // verify r2 (IDENTITY): a drafter whose access to the conversation was removed hears the FATE only
     const withheld = !drafterSees(cur);
     // B-c127: the receipt names the conversation by the ladder (never `proposal p-…`), and its card opens it
     const rTitle = conversationName(p.adapterId, p.convId) || p.title || p.convId || '';
-    const text = P.renderReceiptBlock(rc, { adapterLabel: rec ? (rec.label || rec.id) : p.adapterId, title: rTitle, text: p.text, proposed: p.originalText, withheld });
+    const text = P.renderReceiptBlock(rc, { adapterLabel: rec ? (rec.label || rec.id) : p.adapterId, title: rTitle, text: p.text, proposed: p.originalText, withheld: withheld && !waits });
     const fromName = 'Channels · Outbox';
-    const cardText = withheld ? `Receipt: your proposal — ${rc.status} (access removed)` : `${CR.nameOf([rTitle], p.convId || p.id)}: receipt — ${rc.status}${rc.reason ? ` — ${String(rc.reason).slice(0, 160)}` : ''}`;
-    const channel = !withheld && p.convId ? CR.refOf({ adapterId: p.adapterId, convId: p.convId, name: rTitle, account: rec ? (rec.label || rec.id) : null, vendor: rec ? rec.kind : null }) : null;
+    const cardText = withheld && !waits ? `Receipt: your proposal — ${rc.status} (access removed)` : `${CR.nameOf([rTitle], p.convId || p.id)}: receipt — ${rc.status}${rc.reason ? ` — ${String(rc.reason).slice(0, 160)}` : ''}`;
+    const channel = (!withheld || waits) && p.convId ? CR.refOf({ adapterId: p.adapterId, convId: p.convId, name: rTitle, account: rec ? (rec.label || rec.id) : null, vendor: rec ? rec.kind : null }) : null;
     let r = null, stashed = false, stashErr = null, notOnDisk = false;   // r3720: the list of waiting messages held ⇒ the receipt is TAKEN for the next turn in memory only — its card says so, and the reconcile reads it as unknown if a restart loses it
     if (!deliver || typeof deliver.deliverToConversation !== 'function') r = { ok: false, reason: 'no delivery ladder wired', refused: 'unwired' };
     else {
       // lane owner-press-attended: the decider's «… and wake the agent now» is its OWN, attended reason (one per proposal,
       // the row above reserved it) — r2: only on its door's PRESS (`pressed`); a wake nobody pressed now (a receipt fired
       // later) is the gated `channel-receipt` wake; the next-turn receipt keeps `channel-receipt` (its free-lane prediction may fail)
-      try { r = await deliver.deliverToConversation(cid, text, { kind: 'notification', ...(wake && isPress(pressed) ? { noWake: false, spendReason: 'outbox-wake-now' } : { noWake: !wake, spendReason: 'channel-receipt' }), fromName, cardText, ...(channel ? { channel } : {}) }); }
+      if (waits) r = { ok: false, reason: 'a Task Group it may be in is still being read', refused: 'still-reading' };
+      else try { r = await deliver.deliverToConversation(cid, text, { kind: 'notification', ...(wake && isPress(pressed) ? { noWake: false, spendReason: 'outbox-wake-now' } : { noWake: !wake, spendReason: 'channel-receipt' }), fromName, cardText, ...(channel ? { channel } : {}) }); }
       catch (err) { r = { ok: false, reason: `ladder threw: ${(err && err.message) || err}`, refused: 'error' }; }
       if (!(r && r.ok) && typeof deliver.stashFor === 'function') {
         // lane channel-direct-send-sync: WHY the hub held it (for the drain's heading, not "unreachable") — a turn
         // was running (`no free lane`) ⇒ busy; the conversation was idle and a delivery would open a billed turn ⇒ paced
         const stashWhy = (r && r.refused === 'no-wake') ? (/no free lane|running one|after the running/.test(String(r.reason || '')) ? 'busy' : 'paced') : null;
         // verify r4: a stash whose disk write failed THROWS (the entry is not stored) — the card says that, never "waiting"
-        try { const st0 = deliver.stashFor(cid, { source: 'channel-receipt', kind: 'notification', fromName, text, ref: id, ...(stashWhy ? { held: { kind: 'notice', why: stashWhy } } : {}), about: stashAbout({ keys: key ? [key] : [], account: key ? null : p.adapterId, cid, groups: live ? null : (Array.isArray(cur.drafterGroups) ? cur.drafterGroups : []), inherited: live ? null : (Array.isArray(cur.drafterInherited) ? cur.drafterInherited : []), groupsUnreadable: !live && cur.drafterGroupsUnreadable === true }) }); stashed = true; notOnDisk = !!(st0 && st0.stored === false); } catch (err) { stashErr = String((err && err.message) || err).slice(0, 200); log.warn(`[channels] receipt ${id} stash failed — the receipt stays on the proposal, not stored for the next turn: ${stashErr}`); }
+        try { const st0 = deliver.stashFor(cid, { source: 'channel-receipt', kind: 'notification', fromName, text, ref: id, ...(stashWhy ? { held: { kind: 'notice', why: stashWhy } } : {}), about: receiptAbout(cur, cid, live) }); stashed = true; notOnDisk = !!(st0 && st0.stored === false); } catch (err) { stashErr = String((err && err.message) || err).slice(0, 200); log.warn(`[channels] receipt ${id} stash failed — the receipt stays on the proposal, not stored for the next turn: ${stashErr}`); }
       }
     }
     // a stashed receipt for a drafter whose session is not live is KEPT for when it comes back — the card says so
@@ -2619,6 +2641,7 @@ function create(engineCtx) {
       if (!q) return;
       q.receiptDelivery = delivery;
       if (wake && q.receiptWake) q.receiptWake = { ...q.receiptWake, reserved: false, ok: delivery.ok, lane: delivery.lane, refused: delivery.refused, why: delivery.why };
+      else if (waits && q.receiptWake && q.receiptWake.reserved && q.receiptWake.at === tR) delete q.receiptWake;   // taken above and not used: the proposal keeps its one wake
     });
     if (wake && delivery.ok && en) {
       // the conversation's wake history takes the receipt wake (the panel's count), like every wake

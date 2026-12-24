@@ -546,7 +546,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // THE STASH IS VISIBLE (2026-09-27, the owner: "我在界面里完全看不到'有消息在 queue'这件事情"): every write and
   // every drain says so — the hub re-publishes the conversation's `stash` session fact (src/stash-summary.js) and the
   // chat's strip above the composer follows it. Never throws into the ladder.
-  const stashChanged = (cid) => { try { onStashChange(cid); } catch (e) { log('[deliver] stash change hook failed:', e.message); } };
+  const stashChanged = (cid) => { keptDrawn.delete(cid); try { onStashChange(cid); } catch (e) { log('[deliver] stash change hook failed:', e.message); } };
   // THE STASH GATE (lane channel-threads verify r3, IDENTITY — reproduced over the real channels engine, this stash and
   // the real injection, agent-routes drainStashUnderCap): a producer files what a CONVERSATION said for an agent's next
   // turn while the agent may see that conversation — a channel watcher's held wake (the message text), a proposal's
@@ -567,6 +567,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // can, hands it over ONCE. The mark is memory only — one gate pass's answer, never written.
   const keptNow = new Map();   // cid → Set<entry> kept by the last gate pass
   const isKept = (cid, e) => { const k = keptNow.get(cid); return !!(k && k.has(e)); };
+  const keptDrawn = new Map();   // …and by the FIRST pass after a change was told: what the pages were drawn from. A look of one page alone (it connects) moves the last pass, and tells no other page
+  const sameKept = (a, b) => (a ? a.size : 0) === (b ? b.size : 0) && [...(a || [])].every((e) => b.has(e));
   function gateQueue(cid, { write = true } = {}) {
     const q = stash[cid];
     if (!q || !q.length || (!stashGates.size && !q.some((e) => e && e.judgeOwed))) { keptNow.delete(cid); return; }
@@ -597,6 +599,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       i++;
     }
     if (kept.size) keptNow.set(cid, kept); else keptNow.delete(cid);
+    if (!keptDrawn.has(cid)) keptDrawn.set(cid, kept);
     if (!changed) return;
     if (!q.length) delete stash[cid];
     if (dropped.length) log(`[deliver] ${cid}: ${dropped.length} waiting entr${dropped.length === 1 ? 'y was' : 'ies were'} withheld (${dropped.map((e) => `${e.source}`).join('; ')}) — the producer says where the words came from no longer reaches that conversation`);
@@ -728,6 +731,18 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function stashCount(cid) { return (stash[cid] || []).length; }
   /** B-f276 1a: how many of a conversation's entries the last gate pass KEPT (the wake's claim: every entry kept ⇒ it waits, never ends) */
   function stashKeptCount(cid) { gateQueue(cid); return (stash[cid] || []).filter((e) => isKept(cid, e)).length; }
+  /** row B-96a4: a read that landed among the Task Groups may decide what the last pass KEPT. Each such queue is judged now, and where the kept ones are not the
+   *  last pass's, or not those the pages were drawn from, the strip is drawn again: a folder's read is no change of the stash, so nothing else would say it.
+   *  Answers how many queues moved. */
+  function rejudgeKept() {
+    let moved = 0;
+    for (const cid of new Set([...keptNow.keys(), ...[...keptDrawn].filter(([, k]) => k.size).map(([id]) => id)])) {
+      const was = [keptNow.get(cid), keptDrawn.get(cid)]; gateQueue(cid); const now = keptNow.get(cid);
+      if (was.every((k) => sameKept(k, now))) continue;
+      moved++; stashChanged(cid);
+    }
+    return moved;
+  }
   /** "CLEAR CONTENT…" (verify r3, 2026-09-28): a held entry that carries a cleared record's words
    *  loses them. `match(entry) → null | {text?, fromName?}` is asked of every queued entry (every
    *  conversation); a non-null answer replaces those fields. A codex owner conversation's wrapper hands
@@ -3727,7 +3742,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     droppedOf, takeDroppedAgent, seenDropped,   // r10175 (3): the drops at the cap — the agent's line, the person's count
     noteLoadGone,   // r13238 (2): a Codex load that ENDED without landing (its cause; the session's end on each road) — its frames' entries given back now
     noteLoadLanded,   // r13019 / r13025: a Codex resume landed (codex-events' «loaded» record, with ITS session) — the frames that session's load held count their settle bound from now
-    stashEntries, stashKeptCount, heldWhyOf, claimStash, claimedCount, restoreStash, registerFrameRestorer, restoreFrame, releasedAtBoot, flush: flushAtStop,
+    stashEntries, stashKeptCount, rejudgeKept, heldWhyOf, claimStash, claimedCount, restoreStash, registerFrameRestorer, restoreFrame, releasedAtBoot, flush: flushAtStop,
     // r3003 (a): the stash's hold — its facts (null: read), the person's words, a torn lift's copy and its instant, one read again
     stashHeld: () => { const h = heldHold(); return h ? h.held() : null; }, stashUnreadWords: () => { const h = heldHold(); return h ? h.words() : null; }, stashTorn: () => stashHold.torn(), stashTornAt: () => tornAt, stashReadAgain, stashRefusal: (what) => (heldHold() || stashHold).refusal(what),
     stashTornActed: (cid) => tornActed.has(cid),

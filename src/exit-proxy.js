@@ -183,13 +183,14 @@ class ExitProxyManager {
     const keys = addressableId(s) ? R.callerKeys(s, sessionId) : [`webui:${sessionId}`];
     let groupIds = [], unreadable = false, unread = false;
     if (groups && typeof this.groupsOf === 'function') {
-      try { const gs = this.groupsOf(s, sessionId) || []; groupIds = gs.map((g) => String(g && typeof g === 'object' ? g.id : g)); if (gs.unread) { unreadable = true; unread = true; } else if (GM.stillReading(groupIds)) unread = true;   /* row B-96a4: only a row that leaves out THAT archived group is not judged yet: its holder is kept as below */ }
+      try { const gs = this.groupsOf(s, sessionId) || []; groupIds = gs.map((g) => String(g && typeof g === 'object' ? g.id : g)); if (gs.unread) { unreadable = true; unread = true; } else if (GM.stillReading(groupIds)) unread = true;   /* row B-96a4: only a row that leaves out THAT group, a living one or an archived one, is not judged yet: its holder is kept as below */ }
       catch (e) { unreadable = true; if (!(e && e.code === 'TASK_GROUPS_UNREAD') || e.firstOfHold) this.log(`group membership unreadable for ${sessionId}: ${e.message}`); }   // a held store: one line a hold (lane bl-windows)
     }
     // lane lg-group-parents U3a: the ancestors of those groups (a child uses what its parents are granted; a parent's «除了»
-    // covers it) — a lineage that cannot be read is `unreadable` too, never «no parents»
+    // covers it) — a lineage that cannot be read is `unreadable` too, never «no parents». Row B-96a4: a list still being read is asked too: what
+    // stands above the groups it does hold is known, and so is what stands above one still being read
     let inheritedGroupIds = [];
-    if (!unreadable && typeof this.lineageOf === 'function') {
+    if ((!unreadable || groupIds.length) && typeof this.lineageOf === 'function') {
       try { inheritedGroupIds = (this.lineageOf(groupIds) || []).map(String); }
       catch (e) { unreadable = true; this.log(`group lineage unreadable for ${sessionId}: ${e.message}`); }
     }
@@ -691,13 +692,15 @@ class ExitProxyManager {
     const out = [];
     for (const h of this._hosts()) {
       const v = E.agentView(this.accessOf(this._raw(h.id) || h), ctx);
-      if (!v.use.you && !v.run.you) continue;
       const acc = this.accessOf(this._raw(h.id) || h);
+      if (!v.use.you && !v.run.you) { const why = this._undecided(acc, ctx); if (why && !out.unread) Object.defineProperty(out, 'unread', { value: why, enumerable: false }); continue; }   // row B-96a4: a machine left out for want of a read is said beside the list (no name)
       const through = [E.exitVerdict(acc, 'use', ctx), E.exitVerdict(acc, 'run', ctx)].map((x) => (x && x.ok ? E.lineageOfVerdict(x, this.groupNameOf) : '')).find(Boolean) || null;   // the chain's cure (B): «through its parent Task Group X» — an ADMIT's words only (its read)
       out.push({ id: h.id, name: h.name || h.id, transport: h.transport || 'ssh', online: this._online(h), active: this._live.has(h.id), localPort: this._live.get(h.id)?.localPort || null, grants: { use: v.use.you, run: v.run.you, runAsk: v.run.ask }, ...(through ? { through } : {}) });
     }
     return out;
   }
+  /** row B-96a4: why a machine could not be judged for this caller yet (its Task Groups, or one of them, not read) — '' = it was judged */
+  _undecided(access, ctx, grants = ['use', 'run']) { const v = grants.map((g) => E.exitVerdict(access, g, ctx)).find((x) => x.code === 'groups_unreadable'); return v ? E.lineageOfVerdict(v, this.groupNameOf) || E.GROUPS_UNREAD_WORDS : ''; }
   /** Resolve + judge. A named ref resolves over EVERY machine (so a refusal names the grant it lacks, never
    *  "no such machine"); a bare ref over the machines open to this caller for `grant`. */
   _judge(session, sessionId, ref, grant) {
@@ -706,7 +709,9 @@ class ExitProxyManager {
     const all = this._hosts();
     const pool = (ref == null || ref === '') ? all.filter((h) => E.exitVerdict(this.accessOf(this._raw(h.id) || h), grant, ctx).ok) : all;
     const m = E.resolveMachine(ref, pool);
-    if (!m.ok) return { refusal: { code: m.code, error: m.error } };
+    // row B-96a4: «none is open to you» is no «no» while a machine could not be judged (no machine is named: which one it is, is not the caller's yet)
+    const waits = !m.ok && m.code === 'no_exits' ? all.map((h) => this._undecided(this.accessOf(this._raw(h.id) || h), ctx, [grant])).find(Boolean) : '';
+    if (!m.ok) return { refusal: waits ? { code: 'groups_unreadable', lineage: waits } : { code: m.code, error: m.error } };
     const h = m.host;
     const access = this.accessOf(this._raw(h.id) || h);
     const verdict = E.exitVerdict(access, grant, ctx);
@@ -724,7 +729,7 @@ class ExitProxyManager {
   /** vibespace-exit use / url: ensure the SOCKS forward to the machine → its local proxy URL. */
   async use(session, sessionId, ref, as = null) {
     const j = this._judge(session, sessionId, ref, 'use');
-    if (j.refusal) throw this._refused(session, sessionId, { as, code: j.refusal.code, grant: 'use', error: j.refusal.error });
+    if (j.refusal) throw this._refused(session, sessionId, { as, code: j.refusal.code, grant: 'use', error: j.refusal.error, lineage: j.refusal.lineage });
     if (!j.verdict.ok) throw this._refused(session, sessionId, { as, code: j.verdict.code, grant: 'use', h: j.h, has: j.has, lineage: E.lineageOfVerdict(j.verdict, this.groupNameOf) });   // the chain's cure (B)
     const h = j.h;
     if (this._ended) this._ended.delete(String(h.id));   // r8967 (2)(d): the row's note of a bound's withdrawal ends at the machine's next use
@@ -747,7 +752,7 @@ class ExitProxyManager {
     if (!againU.ok || goneU) {
       const lv = this._live.get(h.id);
       if (lv && !lv.users.size && !(lv.bySession && lv.bySession.size)) this.stop(h.id).catch(() => {});
-      throw this._refused(session, sessionId, { as, code: goneU ? 'conversation_gone' : againU.code, grant: 'use', h, has: j.has });
+      throw this._refused(session, sessionId, { as, code: goneU ? 'conversation_gone' : againU.code, grant: 'use', h, has: j.has, lineage: goneU ? '' : E.lineageOfVerdict(againU, this.groupNameOf) });
     }
     const live = this._live.get(h.id);
     if (live && sessionId) live.users.add(this._holderOf(sessionId, as));
@@ -879,7 +884,7 @@ class ExitProxyManager {
     if (encoded && !encoded.ok) throw namedError('bad_command', E.refusalText('bad_command', { encoded }), { encoded: encoded.code });
     if (encoded && encoded.hidden.length) throw namedError('bad_command', E.refusalText('bad_command', { hidden: encoded.hidden, encoded }), { hidden: encoded.hidden, encoded: 'hidden' });
     const j = this._judge(session, sessionId, ref, 'run');
-    if (j.refusal) throw this._refused(session, sessionId, { as, code: j.refusal.code, grant: 'run', cmd, error: j.refusal.error });
+    if (j.refusal) throw this._refused(session, sessionId, { as, code: j.refusal.code, grant: 'run', cmd, error: j.refusal.error, lineage: j.refusal.lineage });
     const h = j.h, machine = h.name || h.id;
     const card = as ? () => false : (rec) => this._card(session, machine, rec);   // B-36d1: a job's run lands in no chat — the Commands list shows it
     if (!j.verdict.ok) {
@@ -917,7 +922,7 @@ class ExitProxyManager {
     const accNow = this.access(h.id);
     const ctxNow = this._ctxAgain(session, sessionId, j.ctx, accNow.run);
     const again = E.exitVerdict(accNow, 'run', ctxNow);
-    if (!again.ok) { card({ outcome: 'not_granted', cmd }); throw this._refused(session, sessionId, { as, code: again.code, grant: 'run', h, has: j.has, cmd }); }
+    if (!again.ok) { if (again.code !== 'groups_unreadable') card({ outcome: 'not_granted', cmd }); throw this._refused(session, sessionId, { as, code: again.code, grant: 'run', h, has: j.has, cmd, lineage: E.lineageOfVerdict(again, this.groupNameOf) }); }
     const t0 = this.now();
     let r, interpreter = XS.POSIX_SHELL, platform = null, outdated = null;
     try {
@@ -1064,12 +1069,12 @@ class ExitProxyManager {
     let local = o.local;
     const line0 = () => E.transferLine({ verb, remote, local });
     const j = this._judge(session, sessionId, ref, 'run');
-    if (j.refusal) throw this._refused(session, sessionId, { as, code: j.refusal.code, grant: 'run', cmd: line0(), error: j.refusal.error, verb, line: { path: remote, localPath: local } });
+    if (j.refusal) throw this._refused(session, sessionId, { as, code: j.refusal.code, grant: 'run', cmd: line0(), error: j.refusal.error, lineage: j.refusal.lineage, verb, line: { path: remote, localPath: local } });
     const h = j.h, machine = h.name || h.id;
     const by = { key: this.keyOf(session, sessionId), name: (session && session.name) || '', ...this._jobMark(as) };
     const card = (rec) => { if (as || !this.emitCard || !session) return false; try { return !!this.emitCard(session, { fromName: `Machines · ${machine}`, kind: 'notification', text: E.transferCardText({ verb, remote, local, ...rec }, { machine }) }); } catch (e) { this.log(`card not shown: ${e.message}`); return false; } };
-    const refusedNamed = (code, outcome) => { if (outcome) card({ outcome }); return this._refused(session, sessionId, { as, code, grant: 'run', h, has: j.has, cmd: line0(), verb, line: { path: remote, localPath: local } }); };
-    if (!j.verdict.ok) throw refusedNamed(j.verdict.code, j.verdict.code === 'not_granted' ? 'not_granted' : null);
+    const refusedNamed = (code, outcome, v = null) => { if (outcome) card({ outcome }); return this._refused(session, sessionId, { as, code, grant: 'run', h, has: j.has, cmd: line0(), lineage: E.lineageOfVerdict(v, this.groupNameOf), verb, line: { path: remote, localPath: local } }); };
+    if (!j.verdict.ok) throw refusedNamed(j.verdict.code, j.verdict.code === 'not_granted' ? 'not_granted' : null, j.verdict);
     // the local path is THIS machine's disk: a conversation running on another machine names a disk that is not its own
     if (session && session.host) {
       const where = (() => { try { const x = this._raw(session.host); return x ? (x.name || x.id) : String(session.host); } catch { return String(session.host); } })();
@@ -1110,7 +1115,7 @@ class ExitProxyManager {
     }
     if (!this._stillLive(session, sessionId, as)) throw this._refused(session, sessionId, { as, code: 'conversation_gone', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } });
     const again = E.exitVerdict(this.access(h.id), 'run', this.ctxFor(session, sessionId));
-    if (!again.ok) throw refusedNamed(again.code, 'not_granted');
+    if (!again.ok) throw refusedNamed(again.code, again.code === 'groups_unreadable' ? null : 'not_granted', again);
     t0 = this.now();
     // between windows: the caller, the conversation, the grant — asked AGAIN (a revoke stops the transfer, nothing kept)
     const stillOn = async () => {

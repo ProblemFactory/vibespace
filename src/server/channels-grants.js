@@ -270,6 +270,16 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
       return ix.anyExcept;
     });
   }
+  /** row B-96a4: the Task Groups that some access or notification row of a channel gives to, and those that one leaves out, kept for one generation of the
+   *  rows: to be of one of the first can open something, to be of one of the second can close it, so a folder of theirs that is still being read may be what
+   *  a delivery waits for (GM.readEnds) */
+  let namedNow = null;
+  function groupsNamed() {
+    const at = generation(), rows = () => [DOORS.reach, DOORS.watch].flatMap((door) => [...doorIndex(door).rows.values()]), of = (list) => list.filter((e) => e && e.kind === 'group').map((e) => String(e.id));
+    if (!namedNow || namedNow.at !== at) namedNow = { at, given: new Set(rows().flatMap((r) => of(r.to))), leftOut: new Set(rows().flatMap((r) => of(r.except))) };
+    return namedNow;
+  }
+  const groupsGiven = () => groupsNamed().given, groupsLeftOut = () => groupsNamed().leftOut;
 
   // ── the writes (THE ONE WRITER underneath — grants.set / setMany) ─────────────────────────────────────────────
   const entryOfAccess = (r) => {
@@ -564,7 +574,7 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
 
   return {
     DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, watchOf,
-    watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, grainChanges, setGrainRows, setLevel, setApiRows, setApiWindow, apiWindows, apiEntryOf, removeAccount, removeRule, store: S,
+    watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, groupsGiven, groupsLeftOut, grainChanges, setGrainRows, setLevel, setApiRows, setApiWindow, apiWindows, apiEntryOf, removeAccount, removeRule, store: S,
     entryOfWatch, watcherOfEntry, rowsCarrying, CARRY_BODIES_MAX,   // lane lg-group-parents B-526c
     rowsShort, healRows, carriedOf,   // r2541 (a) / r2933 / r3020: the heal at a start, by the save's own bounds, in one write
     unread,   // r3059: the grants unread — the wall every remover asks

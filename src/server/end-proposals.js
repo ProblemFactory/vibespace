@@ -23,11 +23,13 @@ const FROM_NAME = 'VibeSpace proposals';   // src/notification-senders.js lists 
 const ANSWERED = 'answered', ALL_ENDED = 'all-ended';   // the card's two ends (src/foryou-actions.js row `ends` — a decision: nothing else closes it)
 const line = (s) => PT.toAgentText(String(s || ''), { kind: 'line', max: 120 });
 
-function create({ userTodos, deliver, listFacts, endConversation, liveKeys = null, endedKeys = null, storeWakeTicks = null, setWakeGrants = null, jobOwnerOf = null, wakeRowsNow = null, heldWaitMs = 20000, log = () => { }, lineageOf = null } = {}) {
+function create({ userTodos, deliver, listFacts, endConversation, liveKeys = null, endedKeys = null, storeWakeTicks = null, setWakeGrants = null, jobOwnerOf = null, wakeRowsNow = null, heldWaitMs = 20000, log = () => { }, lineageOf = null, endedGroups = null } = {}) {
   // lane lg-group-parents (restack 415): a row's Task Group ANCESTORS through the ONE reader the wiring hands (tasks.grantGroupsOf);
   // a read that throws (or answers no list) is UNREADABLE — refused by name like the hold, never «no parents»; restack 416 (r311 (a), (b)):
   // a row whose own groups are still being read (null) is unreadable; no group has no ancestors; groups with NO reader wired are unknown
   const lineageFacts = (groups) => { if (groups === null) return { inherited: [], groupsUnreadable: true }; if (Array.isArray(groups) && !groups.length) return { inherited: [] }; if (typeof lineageOf !== 'function') return { inherited: [], groupsUnreadable: true }; let l = null; try { l = lineageOf(groups); } catch { l = null; } return Array.isArray(l) ? { inherited: l } : { inherited: [], groupsUnreadable: true }; };
+  // row B-96a4: an ENDED row names no groups — the wiring's one reader of an ended conversation (none wired: not known, never «in no group»)
+  const endedFacts = (cid, r) => { const d = typeof endedGroups === 'function' ? endedGroups(cid, { cwd: r.cwd || null, hostId: r.host || null, endedAt: (r.ended && r.ended.at) || null }) : { groups: [], inherited: null, groupsUnreadable: true }; return { groups: d.groups, inherited: d.inherited || [], ...(d.groupsUnreadable || !d.inherited ? { groupsUnreadable: true } : {}), ...(d.folderUnknown ? { folderUnknown: d.folderUnknown } : {}) }; };
   const inFlight = new Map();   // the cards a press is answering right now (id → that answer) — a second press is told so, the sweep leaves them alone, a proposal waits for it
   // THE OWNER BY ITS OWN ID (主开发 23:06Z): a job's record keeps its owner's conversation id only, so a key's backend is a guess when
   // the owner is not live — the press, the end card's ticks and the drawing compare and name by the conversation's id, never the key
@@ -98,20 +100,21 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     const seq0 = pressSeq.get(proposerKey) || 0;
     const snap = await listFacts.list();
     const rows = Array.isArray(snap && snap.conversations) ? snap.conversations : [];
-    const unseen = [], held = [], gone = [], ended = [], keyless = [], drawn = [];
+    const unseen = [], held = [], unread = [], gone = [], ended = [], keyless = [], drawn = [];
     for (const target of t.targets) {
       const r = rowFor(rows, target);
       if (!r) { gone.push(target); continue; }
       const cid = r.key ? r.key.slice(r.key.indexOf(':') + 1) : null;
-      let v = null; try { v = reach({ conversationId: cid, webuiId: r.id || null, groups: Array.isArray(r.groups) ? r.groups : [], ...lineageFacts(r.groupsUnreadable === true ? null : (Array.isArray(r.groups) ? r.groups : [])), ...require('./groups-hold.js').fact() }); } catch { v = null; }   // the hold's fact: a grant «… except G» never draws G's conversation while the store is held   // lane lg-group-parents (restack 415): + the row's ancestors (a grant «… except P» never draws P's child's conversation)
-      if (v && v.code === 'groups_unreadable') { held.push(target); continue; }   // the store HELD: refused BY NAME below, never «outside what your key reaches»
+      let v = null; try { v = r.state === 'ended' && cid ? reach({ conversationId: cid, webuiId: null, ...endedFacts(cid, r), ...require('./groups-hold.js').fact() }) : reach({ conversationId: cid, webuiId: r.id || null, groups: Array.isArray(r.groups) ? r.groups : [], ...lineageFacts(r.groupsUnreadable === true ? null : (Array.isArray(r.groups) ? r.groups : [])), ...require('./groups-hold.js').fact() }); } catch { v = null; }   // the hold's fact: a grant «… except G» never draws G's conversation while the store is held   // lane lg-group-parents (restack 415): + the row's ancestors (a grant «… except P» never draws P's child's conversation)
+      if (v && v.code === 'groups_unreadable') { held.push(target); unread.push(v.unread || { cause: 'the Task Groups could not be read just now', again: 'try again in a moment' }); continue; }   // the store HELD: refused BY NAME below, never «outside what your key reaches»
       if (!(v && v.ok)) { unseen.push(target); continue; }
       if (!r.key) { keyless.push(target); continue; }   // law 2: a row's identity cannot alias — no conversation id yet, no row
       if (r.state === 'ended') { ended.push(line(r.name || r.key)); continue; }
       drawn.push(EP.drawnRow(r));
     }
     // a proposer that names a conversation outside what it can see is refused BY NAME — nothing is filed
-    if (held.length) return { ok: false, code: 'groups_unreadable', why: `the Task Groups could not be read just now, so whether your key reaches ${held.join(', ')} is unknown — nothing was proposed; try again in a moment`, targets: held };
+    const each = (k) => [...new Set(unread.map((u) => u[k]).filter(Boolean))];   // row B-96a4: the verdict's own cause and what asking again does, each once
+    if (held.length) return { ok: false, code: 'groups_unreadable', why: `${each('cause').join('; ')}, so whether your key reaches ${held.join(', ')} is unknown — nothing was proposed${each('again').map((x) => `; ${x}`).join('')}`, targets: held };
     if (unseen.length) return { ok: false, code: 'not_visible', why: `outside what your key reaches: ${unseen.join(', ')} — nothing was proposed`, targets: unseen };
     if (gone.length) return { ok: false, code: 'not_found', why: `no conversation by ${gone.length === 1 ? 'that id' : 'those ids'}: ${gone.join(', ')} — nothing was proposed`, targets: gone };
     if (keyless.length) return { ok: false, code: 'no_conversation_id', why: `${keyless.join(', ')} has not reported its conversation id yet — propose it once it has (it reports one at its first turn); nothing was proposed`, targets: keyless };

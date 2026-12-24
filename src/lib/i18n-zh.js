@@ -6054,6 +6054,9 @@ export default {
   "no turn was running to join — delivering now would open a billed turn; kept for its next turn": "没有正在进行的回合可加入 —— 现在投递会开启一次计费回合；留到它的下一轮",
   "the notification was removed while it was on its way": "通知在投递途中被移除了",
   "the member left the group while it was on its way — kept for the next one": "成员在投递途中离开了群组 —— 留到下一次",
+  "a Task Group it may be in is still being read — kept, and judged again once that is read": "它可能所属的一个任务组还在读取 —— 先留着，读完后会再判断一次",
+  "its conversation has stopped — kept for a day at most, and judged again once it is back": "它的对话已经停止 —— 最多保留一天，对话恢复后会再判断一次",
+  "a Task Group it may be in is still being read — it is not woken for this later: the receipt goes with its next message once that is read": "它可能所属的一个任务组还在读取 —— 之后也不会为此唤醒它；读完后，回执随它的下一条消息送达",
   "this channel is read-only — nothing was ever sent through it": "这个频道是只读的 —— 从未通过它发送过任何东西",
   "this channel declares no way to look a message up — only a person can check the platform": "这个频道没有声明查找消息的方法 —— 只能由人到平台上核对",
   "the channel no longer exists": "这个频道已经不存在了",
@@ -7519,6 +7522,7 @@ export default {
   "Nobody is notified here any more": "这里不再通知任何人",
   "{who} is listed twice — one row per agent or group": "{who} 被列了两次 — 每个 agent 或组只能一行",
   "{who} has no access here — grant access first (Grant access…), then notify": "{who} 在这里没有访问权限 — 先授权访问（授权访问…），再设置通知",
+  "Whether {who} has access here is not known yet: a Task Group it may be in is still being read, or its folder is on a storage that does not answer. Nothing was saved — save it again once that is read": "还不知道 {who} 在这里有没有访问权限：它可能所属的一个任务组还在读取，或者那个任务组的文件夹所在的存储没有响应。什么都没有保存——读完后请再保存一次",
   "At most {n} rows per list": "每个列表最多 {n} 行",
   "This account cannot start a new conversation — reply inside an existing one": "这个账号不能发起新会话 — 请在已有会话里回复",
   "wake per batch": "每批唤醒",
@@ -7844,14 +7848,14 @@ export default {
   "{n} notices wait whose reach cannot be judged now": "有 {n} 条通知在等待，目前无法判断它们还能否送达",   // B-f276 1b: kept stash entries
   "1 more waits whose reach cannot be judged now": "另有 1 条在等待，目前无法判断它还能否送达",   // B-f276 1b: kept stash entries
   "{n} more wait whose reach cannot be judged now": "另有 {n} 条在等待，目前无法判断它们还能否送达",   // B-f276 1b: kept stash entries
-  "a channels file could not be read — they are handed over once it reads again": "一个频道文件读不出来——等能再次读取时就会交出",   // B-f276 1b: kept stash entries
+  "whether they still reach this agent cannot be judged yet — they are handed over once it can be": "还无法判断它们是否仍能送达这个 agent——等能判断时就会交出",   // B-f276 1b: kept stash entries; row B-96a4: true of a file and of a group’s folder that is not read yet
   "they wait until VibeSpace can judge them": "它们会等到 VibeSpace 能判断为止",   // B-f276 1b: kept stash entries
   "The messages waiting for this agent could not be read just now — VibeSpace reads them again by itself; the ones already waiting are kept as they were.": "等待这个代理的消息刚才没能读取——VibeSpace 会自己再读一次；已经在等待的消息保持原样。",
   "The list of messages waiting for agents was damaged, so what it held cannot be read; the damaged bytes are kept as {copy} in the data folder. Send again anything that should still reach them.": "等待代理处理的消息列表已损坏，里面的内容无法读取；损坏的字节以 {copy} 保存在数据文件夹里。仍应送达的内容请重新发送。",
   "they are handed over once it reads": "读出来后就会交给它",
   "the list of messages waiting could not be read just now — VibeSpace reads it again by itself": "等待中的消息列表刚才没能读取——VibeSpace 会自己再读一次",
   "Not handed over — the messages waiting for this agent could not be read just now. VibeSpace reads them again by itself; the ones already waiting are kept as they were.": "未交出——等待这个代理的消息刚才没能读取。VibeSpace 会自己再读一次；已经在等待的消息保持原样。",
-  "VibeSpace cannot tell now whether these still reach this agent (a channels file could not be read) — nothing is handed over until it can": "VibeSpace 现在无法判断这些是否还能送达这个 agent（一个频道文件读不出来）——在能判断之前不会交出任何内容",   // B-f276 1b: kept stash entries
+  "VibeSpace cannot tell now whether these still reach this agent — nothing is handed over until it can": "VibeSpace 现在无法判断这些是否还能送达这个 agent——在能判断之前不会交出任何内容",   // B-f276 1b: kept stash entries; row B-96a4: true of a file and of a group’s folder that is not read yet
   "they ride the next turn": "它们随下一轮送达",
   "1 notice is waiting for this agent’s next typed turn": "1 条通知在等这个 agent 的下一次手动输入",
   "{n} notices are waiting for this agent’s next typed turn": "{n} 条通知在等这个 agent 的下一次手动输入",

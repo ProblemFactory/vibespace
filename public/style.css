@@ -3692,6 +3692,12 @@ html[data-sidecol] #global-toasts > .global-toast { max-width: min(560px, calc(v
 #ns-right .ns-acc.granted, .mu-section .ns-acc.granted { cursor: default; }
 #ns-right .ns-acc input, .mu-section .ns-acc input { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; }
 #ns-right .ns-acc .ns-acc-n, .mu-section .ns-acc .ns-acc-n { font-weight: 500; white-space: nowrap; display: inline-flex; gap: 5px; align-items: center; }
+/* row B-96a4 — an account that is left out, or not judged, has no tick: the tick's place stays empty, and its words (a sentence) stand under
+   its name, as a key's do; in the accordion name, words and door stand one under the other as in every row */
+.mu-section .ns-acc-out { cursor: default; }
+.mu-section .ns-acc-out .ns-acc-end { grid-column: 4; grid-row: 1; }
+.mu-section .ns-acc-out .ns-pv-via { grid-column: 2 / -1; grid-row: 2; }
+.mu-section .ns-res-body .ns-acc-out .ns-acc-end { grid-row: 3; }
 /* r5746 unit two — an automation key's tick: its verbs and a 「除了」 that leaves it out stand under its name; the vault locked and
    the store unreadable are said in the row (theme variables only) */
 #ns-right .ns-key .ns-key-verbs, #ns-right .ns-key .ns-key-left, .mu-section .ns-key .ns-key-verbs, .mu-section .ns-key .ns-key-left { grid-column: 2 / -1; }

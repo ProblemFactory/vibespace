@@ -410,26 +410,36 @@ function inboxOfOver({ deliver = () => null, activeSessions = null, isSocket = s
  * {job, grant}` sets or clears a job's or schedule's grant to resume its conversation after that conversation was ended on purpose.
  * The person gave the verb to the key — that IS the delegation; no second fence. The job's OWNER conversation must be one the key
  * reaches (the engine's ONE reach rule: opener / grant / instance — the owner by the name its conversation has now, groups-hold ownerNow). The row records the
- * key as who set it. `jobs` = () => the jobs engine; `keyNameOf(keyId)` = the key's name for the record (the window line says it). `lineageOf(cid)` = the owner's Task Group ancestors (lane lg-group-parents); `ownerFactsOf(cid)` → {groups, inherited} = both in ONE read (restack 416: the wiring's; a door with groups and no lineage reader wired reads them UNKNOWN).
+ * key as who set it. `jobs` = () => the jobs engine; `keyNameOf(keyId)` = the key's name for the record (the window line says it). `lineageOf(cid)` = the owner's Task Group ancestors (lane lg-group-parents); `ownerFactsOf({ now, record })` → {groups, inherited, groupsUnreadable?, folderUnknown?} = both in ONE read: of the session that runs under the name it has `now`, as this key's other verbs judge a live target; where none runs, of the ended one by that name, and the job's own `record` of it = where it worked (endedGroupsOf says what of it is read; restack 416: the wiring's; a door with groups and no lineage reader wired reads them UNKNOWN).
+ * `ownerListed({ now })` = before «two machines» is said of an ended one: is the conversation list as new as its end → Promise of true | false: not yet | 'paused': nothing reads it (row B-96a4, 主开发 r16888).
  */
-function automationVerbs({ jobs = () => null, keyNameOf = () => null, groupsOf = () => [], lineageOf = null, ownerFactsOf = null } = {}) {
+function automationVerbs({ jobs = () => null, keyNameOf = () => null, groupsOf = () => [], lineageOf = null, ownerFactsOf = null, ownerListed = null } = {}) {
   return {
     'jobs.wakeGrant': async (args, { caller, keyId, identity, reach }) => {   // (async: THE ONE DOOR lands the change off the loop — src/jobs.js changeWakeGrants)
       const jm = jobs();
       if (!jm || !jm.ready) return { ok: false, code: 'not_ready', why: (jm && typeof jm.lockHeldWords === 'function' && jm.lockHeldWords()) || 'the jobs engine is starting — try again in a moment' };   // B-f276 (s1126, r5017): the lock's hold by name
-      const job = jm.jobs.get(args.job);
-      if (!job) return { ok: false, code: 'not_found', why: 'no job by that id' };
-      // REACH FIRST (主开发 12:46Z): the conversation that owns the job (a run's: its schedule's), judged by the engine's ONE reach
-      // rule WITH that conversation's Task Groups — a job the key does not reach is told no more than that it exists
-      const top = job.cronParent ? (jm.jobs.get(job.cronParent) || null) : job;
-      // …by what that conversation is called NOW (groups-hold ownerNow, row B-34bd): a key's opened row goes by that name too (automation-engine openedMoved)
-      const H = require('./groups-hold.js'), lost = H.ownerUnread(top), owner = H.ownerNow(top);
-      if (lost) return { ok: false, code: 'groups_unreadable', why: lost.error };
-      let groups = [], inherited = [];   // lane lg-group-parents (restack 415): the owner's ancestors — a read that throws is null (unreadable, never «no parents»)
-      if (typeof ownerFactsOf === 'function') { try { const f = owner ? ownerFactsOf(owner) : null; groups = f && Array.isArray(f.groups) ? f.groups : []; inherited = !f ? [] : f.inherited === null ? null : Array.isArray(f.inherited) ? f.inherited : (groups.length ? null : []); } catch { groups = []; inherited = null; } }   // restack 416 (r311 (d)): groups and ancestors in ONE read
-      else { try { groups = owner ? (groupsOf(owner) || []) : []; } catch { groups = []; } if (groups.length) { if (typeof lineageOf !== 'function') inherited = null; else { try { const l = lineageOf(owner); inherited = Array.isArray(l) ? l : null; } catch { inherited = null; } } } }   // (r311 (b)): groups with no reader wired are unknown
-      const v = owner ? reach({ conversationId: owner, webuiId: null, groups, inherited: inherited || [], ...(inherited === null ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact() }) : null;   // the hold's fact: while held the owner's groups are UNKNOWN   // lane lg-group-parents (restack 415): + the lineage
-      if (!v || !v.ok) return { ok: false, code: (v && v.code) || 'not_granted', why: (v && v.code === 'groups_unreadable' && v.why) || 'the key does not reach that job' };
+      // from the job to the verdict in ONE step: after a wait for the list all of it is asked again (the job may be gone, its conversation may run, or have another name)
+      const judged = (read = true) => {   // `read`: whether the list is as new as the end (ownerListed); not so, «two machines» is not said yet
+        const job = jm.jobs.get(args.job);
+        if (!job) return { ok: false, code: 'not_found', why: 'no job by that id' };
+        // REACH FIRST (主开发 12:46Z): the conversation that owns the job (a run's: its schedule's), judged by the engine's ONE reach
+        // rule WITH that conversation's Task Groups — a job the key does not reach is told no more than that it exists
+        const top = job.cronParent ? (jm.jobs.get(job.cronParent) || null) : job;
+        // …by what that conversation is called NOW (groups-hold ownerNow, row B-34bd): what a key was given, or left out of, moved with it, and a key's opened row goes by that name too (automation-engine openedMoved)
+        const H = require('./groups-hold.js'), unnamed = H.ownerUnread(top), owner = H.ownerNow(top);
+        if (unnamed) return { ok: false, code: 'groups_unreadable', why: unnamed.error };
+        let groups = [], inherited = [], unread = false, lost = false;   // lane lg-group-parents (restack 415): the owner's ancestors — a read that throws is null (unreadable, never «no parents»)
+        if (typeof ownerFactsOf === 'function') { try { const f = owner ? ownerFactsOf({ now: owner, record: top.owner }) : null; unread = !!f && f.groupsUnreadable === true; lost = (unread && (f.folderUnknown === 'machines' && read !== true ? read : f.folderUnknown)) || false; groups = f && Array.isArray(f.groups) ? f.groups : []; inherited = !f ? [] : f.inherited === null ? null : Array.isArray(f.inherited) ? f.inherited : (groups.length ? null : []); } catch { groups = []; inherited = null; } }   // restack 416 (r311 (d)): groups and ancestors in ONE read
+        else { try { groups = owner ? (groupsOf(owner) || []) : []; } catch { groups = []; } if (groups.length) { if (typeof lineageOf !== 'function') inherited = null; else { try { const l = lineageOf(owner); inherited = Array.isArray(l) ? l : null; } catch { inherited = null; } } } }   // (r311 (b)): groups with no reader wired are unknown
+        const v = owner ? reach({ conversationId: owner, webuiId: null, groups, inherited: inherited || [], ...(inherited === null || unread ? { groupsUnreadable: true } : {}), ...(lost ? { folderUnknown: lost } : {}), ...require('./groups-hold.js').fact() }) : null;   // the hold's fact: while held the owner's groups are UNKNOWN   // lane lg-group-parents (restack 415): + the lineage
+        if (!v || !v.ok) { const why = (v && v.code === 'groups_unreadable' && v.why) || '', two = why && lost === 'machines';
+          return { ok: false, code: (v && v.code) || 'not_granted', why: two ? `${why}; the person can still set it on the job's own card` : why || 'the key does not reach that job', ...(two ? { doubt: { now: owner } } : {}) }; }
+        return { ok: true, job, owner };
+      };
+      let j = judged();
+      if (j.doubt && typeof ownerListed === 'function') { let read = false; try { read = await ownerListed(j.doubt); } catch { /* not read */ } j = judged(read); }
+      if (!j.ok) return { ok: false, code: j.code, why: j.why };
+      const { job, owner } = j;
       if (job.cronParent) return { ok: false, code: 'bad_args', why: `${job.id} is a run of the schedule ${job.cronParent} — set the schedule's grant` };
       let name = null; try { name = keyId ? keyNameOf(keyId) : null; } catch { name = null; }
       const a = await jm.changeWakeGrants([{ job, grant: args.grant === true }], { by: { kind: 'key', by: identity || (keyId ? `automation:${keyId}` : 'automation'), name } });

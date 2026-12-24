@@ -626,7 +626,7 @@ console.log('⑩ THE STORE HELD UNREAD (the hold\'s law, 主开发 2026-11-19 05
   const END_AT = "groups: gl, ...require('./groups-hold.js').fact() }, glr === null ? null : lineageOfIds(gl)));   // + the hub's hold";   // lane lg-group-parents (restack 415): the reach takes the target's ancestors beside its groups (targetOf)
   const LIST_AT = "webuiId: r.id || null, groups: Array.isArray(r.groups) ? r.groups : [], ...require('./groups-hold.js').fact() }, r.groupsUnreadable === true ? null : lineageOfIds(";   // lane lg-group-parents (restack 416): a row still being read is unreadable before its ancestors
   const LIVE_AT = "groups: glr || [], ...require('./groups-hold.js').fact() }, glr === null ? null : lineageOfIds(glr)));   // the hold's fact (as the end verb's)";
-  const DEAD_AT = "groups: Array.isArray(d.groups) ? d.groups : [], ...require('./groups-hold.js').fact() }, d.inherited";
+  const DEAD_AT = "groups: Array.isArray(d.groups) ? d.groups : [], ...unknownOf(d), ...require('./groups-hold.js').fact() }, d.inherited";
   const OLD = 'e2e00000-0000-4000-8000-0000000000f1';
   const run = async (O, verb, args, A = AK) => {
     const sessions = new Map([['sess-1', session()], ['sess-me', { backend: 'claude', mode: 'chat', backendSessionId: CALLER, name: 'Manager', _convFacts: idleFacts() }]]);
@@ -647,7 +647,7 @@ console.log('⑩ THE STORE HELD UNREAD (the hold\'s law, 主开发 2026-11-19 05
     held = { end: await run(OPS, 'conversations.end', { target: CID }), list: await run(OPS, 'conversations.list', {}), live: await run(OPS, 'conversations.resume', { target: CID }), dead: await run(OPS, 'conversations.resume', { target: OLD }) };
     red = { end: await run(dropped(END_AT, 'end-fact-dropped'), 'conversations.end', { target: CID }), list: await run(dropped(LIST_AT, 'list-fact-dropped'), 'conversations.list', {}),
       live: await run(dropped(LIVE_AT, 'resume-live-fact-dropped'), 'conversations.resume', { target: CID }), dead: await run(dropped(DEAD_AT, 'resume-ended-fact-dropped'), 'conversations.resume', { target: OLD }),
-      unnamed: await run(OPS, 'conversations.end', { target: CID }, MH.load('src/automation-keys.js', anchored(AK_SRC, "  if (rv.code === 'groups_unreadable') return {", "  if (false) return {", 'reach-unnamed'), 'reach-unnamed')) };
+      unnamed: await run(OPS, 'conversations.end', { target: CID }, MH.load('src/automation-keys.js', anchored(AK_SRC, "  if (rv.code === 'groups_unreadable') { const unread = reachUnread(", "  if (false) { const unread = reachUnread(", 'reach-unnamed'), 'reach-unnamed')) };
   } finally { GH.setHeld(() => false); }
   const UNREAD = /Task Groups could not be read just now/;
   ok(held.end.r.code === 'groups_unreadable' && UNREAD.test(held.end.r.why || '') && held.end.ended === 0, 'the END while held: a key reaching «everything except T-G» is refused BY NAME (groups_unreadable, its words) — nothing ended', held.end);

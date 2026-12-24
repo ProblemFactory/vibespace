@@ -66,6 +66,7 @@ const REFUSAL_FIXTURES = {
   'store-blocked': { error: 'the channels are paused: the list of conversations (index.json) could not be read — nothing is fetched or sent until it reads again and VibeSpace is restarted (it is loaded at the next start)', retryAfterSec: 0 },   // B-f276 1b
 };
 for (const c of Object.keys(REFUSAL_FIXTURES)) REFUSAL_FIXTURES[c].status = ROUTE_STATUS.get(c) || 500;
+const NOT_YET = `whether you still have access there is not known yet: ${require(path.join(REPO, 'src/grant-model.js')).READING_WORDS}`;   // row B-96a4: the engine's own sentence (channels-outbound.js)
 let listAnswer = null;   // design 008 S6: the REAL engine's listFor answer, served as the agent route serves it (res.json)
 // lane channels-proposals-recall (㉑): the list and the recall answered by the REAL engine, the recall with the ROUTE's own
 // status table (RECALL_STATUS, parsed from src/agent-routes.js — the stub never invents a status)
@@ -140,6 +141,7 @@ const server = http.createServer((req, res) => {
     if (url.pathname === '/api/agent/channels/reply') {
       // lane channel-direct-send-sync: a DIRECT send answers SENT + the receipt WORDS inline (the CLI reads them from its own command)
       if (body.conv === 'fake-poll/direct') { const rcTxt = "Channel receipt — fake-poll · Ops room\nproposal p-d: SENT (vendor id om_d1)\nsent as: user\nthe recipient sees: NOT VERIFIED — this channel's attribution has not been measured"; return send(200, { ok: true, proposal: { id: 'p-d', state: 'sent', adapterId: 'fake-poll', convId: 'ops', title: 'Ops room', sendAs: 'user', result: { sentAs: 'user', vendorMessageId: 'om_d1' }, identity: { marking: 'unknown', text: null }, policy: { mode: 'direct', reasons: [] } }, decision: { mode: 'direct', reasons: [] }, receiptText: rcTxt, receiptPending: false, gotCollect: body.collect === true }); }
+      if (body.conv === 'fake-poll/reading') return send(200, { ok: true, proposal: { id: 'p-w', state: 'sent', adapterId: 'fake-poll', convId: 'reading', title: null, accessUnread: true, note: NOT_YET, sendAs: 'user', policy: { mode: 'direct', reasons: [] } }, decision: { mode: 'direct', reasons: [] }, receiptText: null, receiptPending: true, collectWindowMs: 700 });   // row B-96a4: sent, and its receipt waits
       if (body.conv === READONLY.key) return send(409, { ok: false, code: 'send-not-available', error: 'sending is not available on this conversation (read-only-mailbox)', why: 'read-only-mailbox' });
       if (body.conv !== VISIBLE.key) return send(404, notFound());
       // 2026-09-27: --replaces — the engine's replace answers (accepted / the old one decided first)
@@ -168,8 +170,12 @@ const server = http.createServer((req, res) => {
     if (url.pathname === '/api/agent/channels/status') {
       // lane channel-direct-send-sync: the collect door — the drafting CLI confirms it read a direct send's receipt inline
       if (url.searchParams.get('collect') === '1' && url.searchParams.get('id') === 'p-h') return send(200, { ok: true, pending: true, state: 'sending', proposal: { id: 'p-h', state: 'sending' } });   // lane inline-receipts-compose-api: still held
+      if (url.searchParams.get('collect') === '1' && url.searchParams.get('id') === 'p-w') return send(200, { ok: true, pending: true, state: 'sent', note: NOT_YET, proposal: { id: 'p-w', state: 'sent' } });   // row B-96a4: sent, and a Task Group is still being read
       if (url.searchParams.get('collect') === '1') return send(200, { ok: true, collected: true, receiptText: "Channel receipt — fake-poll · Ops room\nproposal p-d: SENT (vendor id om_d1)", proposal: { id: url.searchParams.get('id') || 'p-d', state: 'sent' } });
       const p = { id: 'p-1', state: 'sent', adapterId: 'fake-poll', convId: 'ops', title: 'Ops room', at: 1, updatedAt: 2, text: 'hello', policy: { mode: 'review', reasons: [] }, receipt: { status: 'edited', edited: true, sentAs: 'user', vendorMessageId: 'v-9', identityMarking: 'marked', identityMarkingText: 'The channel shows this message as sent by Example App' }, replyTo: 'om_t2', placement: 'thread', placementText: P.placementWords('thread'), inThread: true, threadKey: 'omt_t1' };
+      // what an engine answers of a sent draft its writer may not see: the fate alone (withheldProposal)
+      const fate = { 'p-gone': { accessRemoved: true, note: P.ACCESS_REMOVED_NOTE }, 'p-w': { accessUnread: true, note: NOT_YET } }[url.searchParams.get('id')];
+      if (fate) return send(200, { ok: true, proposal: { id: url.searchParams.get('id'), kind: 'message', state: 'sent', at: 1, updatedAt: 2, adapterId: 'fake-poll', convId: 'ops', title: null, ...fate, receipt: { proposalId: url.searchParams.get('id'), status: 'sent', withheld: true } } });
       if (url.searchParams.get('id')) return url.searchParams.get('id') === 'p-1' ? send(200, { ok: true, proposal: p }) : send(404, { ok: false, code: 'not-found', error: 'no such proposal (not found, or not yours)' });
       // R4: what the agent was given — access (with its authority) and, separately, whether it is watched
       return send(200, { ok: true, proposals: [p], access: [
@@ -847,6 +853,19 @@ console.log('\n㉑ lane channels-proposals-recall: proposals [--all] · recall <
   const h = await run(['compose', 'gmail-held', '--to', 'bob@example.com', '--subject', 'Later', 'held by the vendor']);
   const polls = calls.filter((x) => x.query.collect === '1' && x.query.id === 'p-h').length;
   ok(h.code === 0 && /sending — the receipt will come as a message \(the vendor had not answered within 1s\)/.test(h.out) && polls >= 1 && Date.now() - t0 >= 1100, 'compose: a held send polls the collect door for the HUB\'s window (said with the answer), then says the receipt will come as a message — the fallback the hub sends', JSON.stringify({ out: h.out, polls, ms: Date.now() - t0 }));
+  // row B-96a4: a message that is sent, whose writer may be left out by a Task Group still being read: the command says why its receipt comes later
+  const w1 = await run(['reply', 'fake-poll/reading', 'sent at once']);
+  ok(w1.code === 0 && w1.out.includes(`the receipt will come as a message: ${NOT_YET}`) && !/had not answered/.test(w1.out), 'a receipt that waits for a Task Group\'s read: the command says that, and not that the vendor had not answered', w1.out + ' | ' + w1.err);
+  // …and what it prints of a sent draft it may not see says nothing it does not know
+  const fates = []; for (const id of ['p-gone', 'p-w']) fates.push((await run(['status', id])).out);
+  const guess = (out) => /the recipient sees|undefined/.test(out);
+  ok(fates[0].includes(P.ACCESS_REMOVED_NOTE) && fates[1].includes(NOT_YET) && fates.every((x) => /receipt: sent/.test(x) && !guess(x)), 'status of a sent draft whose room it may not see: the fate and why, no word on what the recipient sees, and no empty text', JSON.stringify(fates));
+  const G1 = "if (!rc.withheld && (rc.status === 'sent'", G2 = "if (full && typeof p.text === 'string')", G3 = 'if (cr && cr.note)', SRC8 = fs.readFileSync(CLI, 'utf-8');
+  ok([G1, G2, G3].every((x) => SRC8.split(x).length === 2), 'the control undoes exactly these three');
+  const guessing = mutantCopies('chan-agent-cli-fate', REPO).write('data/bin/vibespace-channels', SRC8.replace(G1, "if ((rc.status === 'sent'").replace(G2, 'if (full)').replace(G3, 'if (false)'), 'guesses');
+  const runG = (args) => new Promise((resolve) => execFile(process.execPath, [guessing, ...args], { encoding: 'utf-8', env: { PATH: process.env.PATH, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: 'vsst_test' }, timeout: 15000 }, (e, so) => resolve(so || '')));
+  const g1 = await runG(['status', 'p-w']), g2 = await runG(['reply', 'fake-poll/reading', 'sent at once']);
+  ok(/the recipient sees: marked as sent by an application/.test(g1) && /text: undefined/.test(g1) && /had not answered within 1s/.test(g2), 'RED CONTROL (as it was): it tells the writer that the message is marked, that its text is «undefined», and that the vendor had not answered', JSON.stringify([g1, g2]));
   // api: the command waits on its proposal (--wait) and prints the outcome with the card's words
   calls.length = 0;
   const a = await run(['api', 'lark-1', 'POST', '/open-apis/docx/v1/documents', '--json', '{"title":"x"}', '--wait']);

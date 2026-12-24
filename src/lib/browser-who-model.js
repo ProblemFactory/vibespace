@@ -170,13 +170,14 @@ export function pickerRows(view, { sessions = [], groups = [], groupsOfSession =
   }
   // ALL AGENTS: the dialog's first row (the picker draws it) — picked when every conversation may
   const selected = use.mode === 'all' ? [EVERYONE_KEY] : [];
+  const titled = (w) => (w.archived ? `${w.title} ${t('(archived)')}` : String(w.title));   // row B-96a4: in the NAME: a chip draws no hint, and its ✕ is what the person looks for
   for (const w of listed) {
     if (w.kind === 'task') {
       const key = `task:${w.id}`;
       if (!wire.has(key)) {
         const held = w.unreadable === true && !w.title;   // THE STORE HELD UNREAD: unknown, never «deleted»
         const dead = !held && (w.deleted || !w.title);
-        rows.push({ key, kind: 'group', id: w.id, name: held ? t("a Task Group (the list cannot be read right now)") : dead ? t('a deleted Task Group') : String(w.title), hint: held ? t("Task Groups cannot be read right now — For you says why") : dead ? t('nobody gets access through it any more') : (w.archived ? t('archived') : ''), groupIds: [], groupNames: [] });
+        rows.push({ key, kind: 'group', id: w.id, name: held ? t("a Task Group (the list cannot be read right now)") : dead ? t('a deleted Task Group') : titled(w), hint: held ? t("Task Groups cannot be read right now — For you says why") : dead ? t('nobody gets access through it any more') : '', groupIds: [], groupNames: [] });
         wire.set(key, { kind: 'task', id: w.id });
       }
       selected.push(key);
@@ -209,7 +210,7 @@ export function pickerRows(view, { sessions = [], groups = [], groupsOfSession =
     if (!w || typeof w !== 'object' || whoRowAs(w, 'section') !== 'picker') continue;   // 主开发 r7813: the picker's kinds only (THE ONE MAP)
     if (w.kind === 'task') {
       const key = `task:${w.id}`;
-      if (!wire.has(key)) exceptExtra.push({ key, kind: 'group', id: w.id, name: w.title ? String(w.title) : t('a deleted Task Group'), hint: w.title ? (w.archived ? t('archived') : '') : t('not in the list now'), groupIds: [], groupNames: [] });
+      if (!wire.has(key)) exceptExtra.push({ key, kind: 'group', id: w.id, name: w.title ? titled(w) : t('a deleted Task Group'), hint: w.title ? '' : t('not in the list now'), groupIds: [], groupNames: [] });
       exceptWire.set(key, { kind: 'task', id: w.id });
       exceptSelected.push(key); exceptPk.set(key, `group:${w.id}`);
       continue;

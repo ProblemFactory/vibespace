@@ -353,6 +353,11 @@ console.log('— ⑪ CURE r1 MUST 3 + SHOULD e — no count without a door; a �
   ok(orph.rows.length === 3 && orph.moreOut === 2 && orph.more === 0 && /ch\.orphans\.rows\.map\(\(r\) => line\(r\)\)\.join\(''\) \+ moreOf\(ch\.orphans, /.test(sec),
     '⑪ (cure r1 follow-up) an account removed with five left-out rows: three named and the other two COUNTED — the orphans use the same three-way count (moreOf), never the granted-only one', orph);
   ok(!/if \(!g\) return;|if \(!access\) return;/.test(sec) && /its access list could not be read/.test(sec) && /has no tick of this conversation’s own to take back/.test(sec), '⑬ SHOULD b: an untick that does nothing SAYS why (the access list unreadable; no tick of its own there) — no silent return');
+  // row B-96a4: the row is a grid, its first track the box's 16 px — a row with no box keeps that place EMPTY, else its name lies under its own words
+  const firstCells = (src) => [...src.matchAll(/<(?:div|label) class="ns-acc[^"]*"[^>]*>(<input |<span><\/span>)?/g)].map((m) => !!m[1]);
+  const cells = [...firstCells(fs.readFileSync(path.join(REPO, 'src/lib/may-use-rows.js'), 'utf8')), ...firstCells(sec)], NOCELL = '"><span></span><span class="ns-acc-n"><span class="ns-chan-k">';
+  ok(cells.length >= 6 && cells.every(Boolean), `⑪b every row of an account or a key starts with its box, or with the box's place left empty (${cells.length} rows)`, cells);
+  ok(sec.split(NOCELL).length === 2 && firstCells(sec.replace(NOCELL, NOCELL.replace('<span></span>', ''))).includes(false), '⑪b RED CONTROL: the left-out account that starts with its name (its form until row B-96a4) is told');
 }
 
 console.log('— ⑫ CURE r1 SHOULD a — a STOPPED conversation: the rows the sessions route kept, inside the budget; a sweep only when none; paused said');

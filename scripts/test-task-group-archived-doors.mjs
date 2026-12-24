@@ -16,9 +16,21 @@
 //   ⑥ each door for a conversation an archived group MAY hold, its folder not read yet: «everyone but that group» says «not known yet», «everyone
 //     but another» lets in, nobody else is held back; the folder read: left out. What such a conversation HOLDS meanwhile stays: its open exit,
 //     its browser, each with its own clock, and the read ends them
-//   ⑦ a channel's message while the archived group's folder is being read: the wake is kept and lands by itself when the read says «not of it»,
-//     never when it is; a hit that waits is not tidied away
-//   ⑧ an ENDED conversation of an archived group, and an automation key that reaches: left out, never «of no group»
+//   ⑦ …the same for a LIVING group (主开发 r16057): its folder still being read, and its folder behind a mount that does not answer. A row that
+//     leaves it out, or the group above it, refuses and says that it is still being read, never «not allowed»; read, it leaves the member out. The
+//     list of machines, a command that names no machine, the look after a wait and a key the hub chooses itself say it too
+//   ⑧ a wake such a row holds back (it would be billed) is kept, for an archived group and a living one, and judged again by itself when the folder is read: it reaches a conversation that
+//     turns out to be of another folder, once, and never the member. Who waits for whose read, and what becomes of the kept ones: test-task-group-reading-kept, -told
+//   ⑨ a STOPPED conversation that is of a group by the folder it worked in alone: a key that archives it, resumes it, lets its job wake it, lists it or
+//     proposes to end it, and its own job at a channel, are judged by the group and by the group above it; a folder nobody knows, a list of
+//     conversations not read yet, or not read because a mount does not answer: refused, and each says which; the group ARCHIVED: left out, and given nothing.
+//     A resume asks the list for the row of one that nothing names before it is refused: judged by the folder found, «no such conversation», or «ask again».
+//     It asks once, whatever else needs the row; a record that names no folder is still a conversation; a store that throws at that second look is «ask again»
+//     A conversation whose id changed (row B-34bd): its job follows the change, a key that names an id asks about the one that has it today; what it is called now not known: said, at a
+//     channel and at a key's wake, and nothing is done under the id the job was made under
+//     A home several machines share (主开发 r16888): one that RUNS on the other machine is judged by its session; of one that stopped the list and the job's record may name two machines, and it
+//     is said only when each place was read, no ask threw, and the list was read since its end
+//   ⑩ «not found» to a conversation whose own group is still being read, or to its job, says so beside it, the same for every id asked for
 // Run: node scripts/test-task-group-archived-doors.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -30,6 +42,7 @@ import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { engineSource } from './channels-engine-src.mjs';
 import { checker } from './lib/check.mjs';
+import { cut, sectionOf } from './lib/reading-wakes-world.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -43,13 +56,8 @@ const quiet = { log() { }, info() { }, warn() { }, error() { } };
 
 // ── THE HUB'S OWN LINES ──────────────────────────────────────────────────────
 const text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+const section = sectionOf(ok, () => { for (const go of (disk.held || []).splice(0)) go(); disk.held = null; jobsEngine = null; talk = null; src('mount-door.js').register(null); });
 const SERVER = text('server.js'), WIRING = text('src/server/mounts-plugins-wiring.js'), ROUTES = text('src/routes/browser.js');
-/** the piece of `of` from `head` to the first `tail` after it, both in it; `head` stands once */
-function cut(of, head, tail, what) {
-  const at = of.indexOf(head), end = at < 0 ? -1 : of.indexOf(tail, at + head.length);
-  if (at < 0 || of.indexOf(head, at + 1) >= 0 || end < 0) throw new Error(`NOT FORMED: ${what} stands once in the hub's text (${at < 0 ? 'its head is gone' : end < 0 ? 'its end is gone' : 'its head stands twice'})`);
-  return of.slice(at, end + tail.length);
-}
 /** what server.js hands the door whose membership reader is named `word`: its `groupsOf` and `lineageOf`, as fields */
 function handedTo(word) {
   const at = SERVER.indexOf(`tasks.groupIdsForGrant(a, '${word}')`), head = SERVER.lastIndexOf('groupsOf: (s, id) =>', at), tail = '.inherited', end = SERVER.indexOf(tail, at);
@@ -58,7 +66,7 @@ function handedTo(word) {
   return `{ ${got} }`;
 }
 /** the hub's readers over THIS group store and THESE conversations */
-const hubOver = (tasks, activeSessions) => new Function('tasks', 'activeSessions', 'require', 'sameToken', `
+const hubOver = (tasks, activeSessions, routes = ROUTES) => new Function('tasks', 'activeSessions', 'require', 'sameToken', `
   const getTasks = () => tasks, grantBindings = null;
   ${cut(SERVER, 'function sessionStatusKey(session, id) {\n', '\n}\n', 'the key a conversation has in the group store')}
   ${cut(WIRING, 'const grantMemberIds = (tasks, a, reader) =>', '\n', 'the one membership reader of the wiring')}
@@ -77,8 +85,9 @@ const hubOver = (tasks, activeSessions) => new Function('tasks', 'activeSessions
   ${cut(WIRING, '      tasksForSession: (s, id) => taskIdsFor(s, id),\n', '\n', 'what the browser routes are handed: the groups and the groups above')} };
   ${cut(ROUTES, 'const unreadMark = (u) =>', '\n', 'the routes\' unread mark')}
   ${cut(ROUTES, 'function sessionFacts(id) {\n', '\n}\n', 'what the browser routes know of a conversation')}
+  ${cut(routes, 'function jobFactsOf(token, { mint = true } = {}) {\n', '\n}\n', '…and of a job of one')}
   const loginFacts = (f) => { ${cut(ROUTES, '    const facts = { conversationKeys: Array.isArray(f.conversationKeys)', '\n', 'what a saved login\'s fill is judged by')} return facts; };
-  return { sessionStatusKey, vaultUseFacts, sessionCallerOf, reach, keeper, loginFacts: (id) => loginFacts(sessionFacts(id)),
+  return { sessionStatusKey, automationGroupsRead, vaultUseFacts, sessionCallerOf, reach, keeper, ctx, jobFactsOf, loginFacts: (id) => loginFacts(sessionFacts(id)),
     exit: ${handedTo('exit')}, window: ${handedTo('window')}, connection: ${handedTo('connection')} };`)(tasks, activeSessions, createRequire(path.join(REPO, 'src/server/mounts-plugins-wiring.js')), src('pairing-token.js').sameToken);
 
 // ── THE SCENE ────────────────────────────────────────────────────────────────
@@ -88,7 +97,7 @@ const session = (n, word) => ({ claudeSessionId: `conv-${word}`, backendSessionI
 const activeSessions = new Map([['w1', session(1, 'me')], ['w2', session(2, 'other')], ['w3', session(3, 'mate')], ['w4', session(4, 'asker')]]);
 const conv = (id) => activeSessions.get(id).claudeSessionId;
 const grants = GS.install(GS.create({ memory: true }));   // installed: the message list reads the hub's one store
-/** the hub's reader of file facts; ⑥ and ⑦ hold its answers back */
+/** the hub's reader of file facts; the scenes from ⑥ on hold its answers back */
 const diskOf = () => { const d = { held: null, call: (op, p) => { const read = async () => { if (op === 'realpath') return { path: await fs.promises.realpath(p.path) }; const st = await fs.promises.stat(p.path); return { isDirectory: st.isDirectory(), isFile: st.isFile() }; }; return d.held && op === 'stat' ? new Promise((yes, no) => d.held.push(() => read().then(yes, no))) : read(); } }; return d; }, disk = diskOf();
 const tasks = new TG.TaskGroupManager({ dataDir: sub('groups'), homeDir: sub('home'), grants, mirrorFs: () => disk }); tasks._syncTaskMd = () => { };   // the mirror into a folder is not what is judged
 const P = tasks.create({ title: 'All crews' }).id;
@@ -133,7 +142,7 @@ const APP = { id: 'win-1', label: 'App', state: 'ready', pids: { app: 4242 }, ba
 const windows = src('server/window-targets-engine.js').create({ keeper: { listApps: () => [APP], get: (id) => (id === APP.id ? APP : null), sessionPids: () => [4242], x11EnvFor: () => null, launch: async () => null, registry: () => [] }, dataDir: sub('windows'), env: () => ({}), activeSessions, bins: { xdotool: null, gdbus: null }, log: quiet, procExe: () => null, grants, wt: { ...src('window-targets.js'), probeA11y: async () => ({ ok: false, apps: 0, why: 'no bus here' }) }, ...hub.window });   // the list asks for a bus: no program is started here
 ends.push(async () => { await windows.auditWritten(); windows.shutdown(); });
 const LINK = 'cn-0123456789ab';
-const connections = src('server/connection-door.js').create({ activeSessions, getStore: () => ({ readable: () => true, get: (id) => ({ id, label: 'Gate', lastReading: null }) }), getGrants: () => grants, serverSetting: (k) => k === 'connections.cliLogins', env: {}, log: quiet, ...hub.connection });
+const connectionsOf = (Mod) => Mod.create({ activeSessions, getStore: () => ({ readable: () => true, get: (id) => ({ id, label: 'Gate', lastReading: null }) }), getGrants: () => grants, serverSetting: (k) => k === 'connections.cliLogins', env: {}, log: quiet, ...hub.connection }), connections = connectionsOf(src('server/connection-door.js'));
 const SECRET = 'secrets:secret:abc1234567#secret', SITE = 'https://shop.example.test';
 const kept = new Map();
 const vault = { state: () => 'unlocked', onLock() { }, contentsChanged() { }, macOf: (label, body) => createHash('sha256').update(`${label}\0${body}`).digest('hex'),
@@ -144,38 +153,38 @@ const logins = src('server/browser-logins.js').create({ vault, grants: () => gra
 const PROFILE = 'bp-0000a001', keeperOf = (Mod, dir, log = quiet) => { const k = Mod.create({ dataDir: sub(dir), homeDir: sub('home'), env: () => ({ PATH: '/nonexistent', HOME: sub('home') }), log, tickMs: 3600e3, install: false, grants, groupNameOf: nameOf, ...hub.keeper }); ends.push(() => k.shutdown()); k.createProfile({ label: 'Team browser' }, { id: PROFILE }); return k; };
 const keeper = keeperOf(src('server/browser-keeper.js'), 'browser');
 const LIMITS = { cwdRoots: ['/tmp'], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] }, STATUS = 'conversations.status';
-/** what the wiring knows of a conversation that ended: its own function, as it stands in `W` */
-const endedOver = (W) => new Function('getTasks', 'persistenceRouter', `${cut(W, 'function endedKeyOf(target) {\n', '\n}\n', 'what the hub knows of an ended conversation')}\nreturn endedKeyOf;`)(() => tasks, null);
-const shelf = [], automationOf = (dir, deadOf) => src('server/automation-engine.js').create({ dataDir: sub(dir), vault, grants, groupNameOf: nameOf, verbs: src('server/conversation-ops.js').automationVerbs({ activeSessions, ...hub.reach, deadOf, archive: (k) => { shelf.push(k); return { ok: true }; }, ops: { conversationStatus: () => ({ ok: true, state: 'idle' }) } }) });
-const automation = automationOf('keys', endedOver(WIRING));
+const automation = src('server/automation-engine.js').create({ dataDir: sub('keys'), vault, grants, groupNameOf: nameOf, verbs: src('server/conversation-ops.js').automationVerbs({ activeSessions, ...hub.reach, ops: { conversationStatus: () => ({ ok: true, state: 'idle' }) } }) });
 /** a key of its own for each row: `subjects` may use it, `more` = how far it reaches, whom each leaves out */
-function keyFor(name, subjects, more, scope = STATUS, engine = automation) {
-  const k = engine.mint({ name, scopes: [scope], limits: LIMITS, by: 'user' }); if (!k.ok) throw new Error(`the key is made: ${k.code}`);
-  const { reachExcept = null, ...grant } = more, a = engine.grant(k.key.id, subjects, { by: 'user', ...grant }); if (!a.ok) throw new Error(`the key is given: ${a.code} ${a.why || a.error || ''}`);
-  if (reachExcept) { const x = engine.setExcept(a.added[0].id, { reachExcept }); if (!x.ok) throw new Error(`the key's reach leaves out: ${x.code} ${x.why || x.error || ''}`); }
+function keyFor(name, subjects, more) {
+  const k = automation.mint({ name, scopes: [STATUS], limits: LIMITS, by: 'user' }); if (!k.ok) throw new Error(`the key is made: ${k.code}`);
+  const { reachExcept = null, ...grant } = more, a = automation.grant(k.key.id, subjects, { by: 'user', ...grant }); if (!a.ok) throw new Error(`the key is given: ${a.code} ${a.why || a.error || ''}`);
+  if (reachExcept) { const x = automation.setExcept(a.added[0].id, { reachExcept }); if (!x.ok) throw new Error(`the key's reach leaves out: ${x.code} ${x.why || x.error || ''}`); }
   return k.key.id;
 }
 const GONE = AbortSignal.abort();   // the caller does not wait for a card: a key that is not given answers at once
-const useKey = async (key, by, target) => said(await automation.use({ caller: hub.sessionCallerOf(activeSessions.get(by).agentToken), verb: STATUS, args: { target: conv(target) }, want: key, signal: GONE }));
-const FEED = 'fake-poll', ROOM = 'fake-poll-ops';
+const answerOf = (key, by, target) => automation.use({ caller: hub.sessionCallerOf(activeSessions.get(by).agentToken), verb: STATUS, args: { target: conv(target) }, want: key, signal: GONE });
+const useKey = async (key, by, target) => said(await answerOf(key, by, target));
+const FEED = 'fake-poll', ROOM = 'fake-poll-ops', OTHER = 'fake-poll-announce';
 const channels = src('server/channels-engine.js').create({ dataDir: sub('channels'), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast() { }, log: quiet, grants, serverSetting: () => undefined, channelsHeldRetry: { firstMs: 5, maxMs: 10 },
   userTodos: { add: () => ({ id: 't' }), get: () => null, setStatus() { } }, deliver: { async deliverToConversation() { return { ok: true, lane: 'message' }; }, stashFor() { } }, liveSessions: roster.build, lineageOf: hub.exit.lineageOf });
 ends.push(() => channels.stop());
 await channels.pass(FEED, { force: true }); await channels.refresh(FEED, ROOM); await channels.pass(FEED, { force: true });
 const watchers = src('server/channels-grants.js').create({ grants });
-const routes = {}, keepRoute = (verb) => (p, ...h) => { routes[`${verb} ${p}`] = h[h.length - 1]; };
-src('agent-routes.js').setupAgentRoutes({ app: { get: keepRoute('GET'), post: keepRoute('POST'), put() { }, patch() { }, delete() { }, use() { } }, activeSessions, tasks, sessionStatusKey: hub.sessionStatusKey, serverSetting: () => undefined, integrationEnabled: () => true,
-  sessionStatus: { consumeNotices: () => [], pendingNotices: () => [], get: () => null, rekey() { } }, SessionStatusManager: { renderNotices: () => '' }, userTodos: {}, scheduleCtxSync() { }, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => null, deliver: null, getChannels: () => channels });
-/** one request of the conversation `by` at an agent route → { status, body } */
-const request = (route, by, query = {}) => new Promise((resolve, reject) => {
-  const res = { statusCode: 200, on() { }, setHeader() { }, status(n) { res.statusCode = n; return res; }, json(body) { resolve({ status: res.statusCode, body }); return res; } };
-  Promise.resolve().then(() => routes[route]({ headers: { authorization: `Bearer ${activeSessions.get(by).agentToken}` }, query, body: null, on() { } }, res)).catch(reject);
+let jobsEngine = null, talk = null;   // a job of a stopped conversation (⑨), and the engine that answers who can be written to (⑩): none before
+/** the agent routes of one copy of their file, by «VERB path» */
+const routesOf = (Mod) => { const table = {}, keep = (verb) => (p, ...h) => { table[`${verb} ${p}`] = h[h.length - 1]; }; Mod.setupAgentRoutes({ app: { get: keep('GET'), post: keep('POST'), put() { }, patch() { }, delete() { }, use() { } }, activeSessions, tasks, sessionStatusKey: hub.sessionStatusKey, serverSetting: () => undefined, integrationEnabled: () => true,
+  sessionStatus: { consumeNotices: () => [], pendingNotices: () => [], get: () => null, rekey() { } }, SessionStatusManager: { renderNotices: () => '' }, userTodos: {}, scheduleCtxSync() { }, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => jobsEngine, deliver: null, getChannels: () => channels, getGroups: () => talk }); return table; };
+const routes = routesOf(src('agent-routes.js'));
+/** one request at an agent route by whoever holds `token` → { status, body } */
+const send = (route, token, { query = {}, params = {}, body = null, table = routes } = {}) => new Promise((resolve, reject) => {
+  const req = { headers: { authorization: `Bearer ${token}` }, query, params, body, on() { } }, res = { req, statusCode: 200, on() { }, setHeader() { }, status(n) { res.statusCode = n; return res; }, json(b) { resolve({ status: res.statusCode, body: b }); return res; } };
+  Promise.resolve().then(() => table[route](req, res)).catch(reject);
 });
+const request = (route, by, query = {}) => send(route, activeSessions.get(by).agentToken, { query });
 const peersOf = async (by) => { const r = await request('GET /api/agent/msg/peers', by); if (!Array.isArray(r.body && r.body.peers)) throw new Error(`the message list answers: ${r.status}`); return r.body.peers.map((p) => p.name); };
 
 let key = null;
 const OUTSIDE = 'a parent never opens a group to outsiders: this door reads own groups alone';
-const UNHANDED = 'an open gap, as old as the release: this door is handed no group above, so one that is left out does not keep out the conversations of the groups under it (named in docs/kb-features.md)';
 const DOORS = {
   exit: { form: (s) => put('exit', 'host-1:run', s), ask: (id) => { const j = exit._judge(activeSessions.get(id), id, HOST.id, 'run'); return said(j.verdict || j.refusal); } },
   window: { form: (s) => put('window', APP.id, withField(s, { origin: 'user' })), ask: (id) => thrown(() => windows.fillReach(APP.id, { sessionId: id, session: activeSessions.get(id) }), { excepted: OUT, not_exposed: NO }) },
@@ -191,10 +200,10 @@ const DOORS = {
   'channel-reach': { hides: true, form: (s) => put('channel-reach', `account:${FEED}`, withField(s, { authority: 'send' })), ask: async (id) => { const r = await request('GET /api/agent/channels/read', id, { conv: `${FEED}/${ROOM}` }); return r.status === 200 && r.body.ok === true ? IN : r.status === 404 ? HIDES : `? ${r.status} ${r.body && r.body.code}`; } },
   'channel-watch': { form: (s) => put('channel-watch', `account:${FEED}`, s), ask: (id) => { const e = roster.build().find((x) => x.webuiId === id); return said(watchers.watchAdmitsFor(`account:${FEED}`, { cid: e.cid, groups: e.groups, inherited: e.inherited, groupsUnreadable: e.groupsUnread === true })); } },
   'channel-api': { hides: true, form: (s) => put('channel-api', 'mail-1', withField(s, { tier: 'read' })), ask: (id) => hides(channels.apiTierFor({ kind: 'agent', id: conv(id), groups: [] }, 'mail-1').tier === 'read') },
-  // the resource is a group, and only its own row opens it: «but C» is the open group shown to all but C's, «to C» is C shown itself
+  // the resource is a group, and only its own row opens it: «but C» and «but P» are the open group shown to all but theirs, «to C» is C shown itself
   'group-visibility': {
-    hides: true, notYet: { butP: UNHANDED, toP: OUTSIDE },
-    form: (s) => { put('group-visibility', OPEN, s.key === 'butC' ? { to: [{ ...g(OPEN), level: 'visible' }], except: s.except } : {}); put('group-visibility', C, s.key === 'toC' ? { to: [{ ...g(C), level: 'visible' }] } : {}); },
+    hides: true, notYet: { toP: OUTSIDE },
+    form: (s) => { put('group-visibility', OPEN, s.except.length ? { to: [{ ...g(OPEN), level: 'visible' }], except: s.except } : {}); put('group-visibility', C, s.key === 'toC' ? { to: [{ ...g(C), level: 'visible' }] } : {}); },
     ask: async (id) => hides((await peersOf(PEOPLE.asker)).includes(activeSessions.get(id).name)),
   },
 };
@@ -222,7 +231,7 @@ for (const [door, d] of Object.entries(DOORS)) {
   ok(wrong.length === 0, `② ${door}: a member of the group is let in and left out as the law says, archived or not`, wrong);
   ok(control.length === 0, `③ ${door}: a conversation of neither group is judged by the row alone`, control);
 }
-ok(cells === Object.keys(DOORS).length * SHAPES.length * STATES.length - skipped.length * STATES.length && skipped.length === 2, `② ${cells} cells asked at ${Object.keys(DOORS).length} doors; ${skipped.length} rows are no row of their door`, skipped);
+ok(cells === Object.keys(DOORS).length * SHAPES.length * STATES.length - skipped.length * STATES.length && skipped.length === 1, `② ${cells} cells asked at ${Object.keys(DOORS).length} doors; ${skipped.length} row is no row of its door`, skipped);
 
 // ── ④ ────────────────────────────────────────────────────────────────────────
 {
@@ -269,6 +278,10 @@ ok(cells === Object.keys(DOORS).length * SHAPES.length * STATES.length - skipped
   archive([]);
 }
 
+/** «everyone but this one group» */
+const row = (id, name) => ({ key: name, words: name, to: [everyone], except: [g(id)] });
+/** a door's word for «not known yet» (a door that says no reason to anybody says none here too) */
+const unknown = (w, d) => (d.hides ? w === HIDES : /^\? .*(unread|cannot be read|could not be read|still being read)/.test(w));
 // ── ⑥ ────────────────────────────────────────────────────────────────────────
 {
   archive([]); disk.held = [];
@@ -280,14 +293,13 @@ ok(cells === Object.keys(DOORS).length * SHAPES.length * STATES.length - skipped
   const folderOf = (w) => ['realpath', activeSessions.get(PEOPLE[w]).cwd], landed = async (keys) => { await tasks._mfacts.wait(keys, 60e3); for (let k = 0; k < 3; k++) await new Promise((r) => setImmediate(r)); };
   listOf('me'); listOf('other'); await landed([folderOf('me'), folderOf('other')]);
   if (!GM.stillReading(listOf('me')) || GM.stillReading(listOf('other'))) throw new Error(`NOT FORMED: the folder of one archived group is still being read, for the conversation that works where it could be (${listOf('me')} / ${listOf('other')})`);
-  const row = (id, name) => ({ key: name, words: name, to: [everyone], except: [g(id)] }), shapeFor = (door, id, name) => (door === 'group-visibility' ? { ...row(id, name), key: 'butC' } : row(id, name));
   const held = [], open = [], beside = [], then = [];
   for (const [door, d] of Object.entries(DOORS)) {
     try {
-      d.form(shapeFor(door, FAR, 'far')); const me = await d.ask(PEOPLE.me), other = await d.ask(PEOPLE.other);
-      if (d.hides ? me !== HIDES : !/^\? .*(unread|cannot be read|could not be read)/.test(me)) held.push(`${door}: ${me}`);
+      d.form(row(FAR, 'far')); const me = await d.ask(PEOPLE.me), other = await d.ask(PEOPLE.other);
+      if (!unknown(me, d)) held.push(`${door}: ${me}`);
       if (other !== IN) beside.push(`${door}: ${other}`);
-      d.form(shapeFor(door, QUIET, 'quiet')); const free = await d.ask(PEOPLE.me); if (free !== IN) open.push(`${door}: ${free}`);
+      d.form(row(QUIET, 'quiet')); const free = await d.ask(PEOPLE.me); if (free !== IN) open.push(`${door}: ${free}`);
     } catch (e) { held.push(`NOT FORMED, ${door}: ${String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')}`); }
   }
   const mute = Object.values(DOORS).filter((x) => x.hides).length;
@@ -314,7 +326,7 @@ ok(cells === Object.keys(DOORS).length * SHAPES.length * STATES.length - skipped
   for (const go of disk.held.splice(0)) go(); disk.held = null;
   for (let k = 0; k < 12 && GM.stillReading(listOf('me')); k++) { await tasks._mfacts.settled(); await landed([]); }   // one folder read can ask for the next
   if (!listOf('me').includes(GM.markOut(FAR))) throw new Error(`NOT FORMED: the folder is read, and the conversation is of the archived group (${listOf('me')})`);
-  for (const [door, d] of Object.entries(DOORS)) { try { d.form(shapeFor(door, FAR, 'far, read')); const me = await d.ask(PEOPLE.me); if (me !== (d.hides ? HIDES : OUT)) then.push(`${door}: ${me}`); } catch (e) { then.push(`NOT FORMED, ${door}: ${String(e && e.message)}`); } }
+  for (const [door, d] of Object.entries(DOORS)) { try { d.form(row(FAR, 'far, read')); const me = await d.ask(PEOPLE.me); if (me !== (d.hides ? HIDES : OUT)) then.push(`${door}: ${me}`); } catch (e) { then.push(`NOT FORMED, ${door}: ${String(e && e.message)}`); } }
   ok(then.length === 0, `⑥ the folder read: left out at each door, and the ${Object.keys(DOORS).length - mute} that give a reason say so`, then);
   put('browser-profile', PROFILE, OF_FAR); const ended = exit.rejudgeAll('task-groups'), gone = kept6.k.rejudgeAll('task-groups-changed');
   ok(ended.stopped.map((e) => e.sessionId).join() === PEOPLE.me && exit._unreadSince.size === 0 && gone.detached.map((x) => x.browserKey).join() === bk && gone.undecided.length === 0, '⑥ …and the read ends what was held on it: the exit, its clock, the browser; the other conversation keeps its exit', { ended: ended.stopped, clocks: exit._unreadSince.size, gone });
@@ -323,66 +335,507 @@ ok(cells === Object.keys(DOORS).length * SHAPES.length * STATES.length - skipped
 
 // ── ⑦ ────────────────────────────────────────────────────────────────────────
 {
-  const { createChannelRegistry } = src('channels/index.js'), FAKE = src('channels/fake.js'), { UserTodoManager } = src('user-todos.js'), M7 = mutantCopies('archived-wakes', REPO), ENGINE = 'src/server/channels-engine.js', ROSTER = 'src/server/roster-pass.js', LOOK = '(x.groupsUnread || x.groupsReading)';
+  const BL = src('browser-login.js'), E = src('exit-reach.js'), DOOR = src('mount-door.js'), message = (fn) => { try { fn(); return ''; } catch (e) { return String(e && e.message); } };
+  /** what a door SAYS to who is refused (as its own route or command prints it); a door with none is named with why */
+  const SAYS = {
+    exit: (id) => { const j = exit._judge(activeSessions.get(id), id, HOST.id, 'run'); return E.refusalText(j.verdict.code, { machine: HOST.name, grant: 'run', lineage: E.lineageOfVerdict(j.verdict, nameOf) }); },
+    window: (id) => message(() => windows.fillReach(APP.id, { sessionId: id, session: activeSessions.get(id) })),
+    connection: (id) => connections.judge(LINK, { s: activeSessions.get(id), id }).error,
+    'automation-key-use': async (id) => (await answerOf(key, id, id)).why, 'automation-key-reach': async (id) => (await answerOf(key, PEOPLE.asker, id)).why,
+    'browser-profile': (id) => message(() => keeper.setPin(activeSessions.get(id)._browserKey, PROFILE, { by: 'agent' })),
+    'browser-login': (id) => BL.fillVerdict({ tabOrigin: SITE, spec: { ok: true, origin: SITE, user: 'alice', field: 'password' }, entries: logins.names(), grantRows: (r) => grants.rowsFor('browser-login', r), facts: hub.loginFacts(id) }).error,
+  };
+  const NO_WORDS = { 'vault-use': 'no standing approval is used: the person is asked for this run', 'channel-watch': 'no conversation asks here: a wake is kept' };
+  const silent = Object.keys(DOORS).filter((d) => !SAYS[d] && !DOORS[d].hides);
+  ok(JSON.stringify(silent.sort()) === JSON.stringify(Object.keys(NO_WORDS).sort()), `⑦ ${Object.keys(SAYS).length} doors say why; ${silent.length} have nobody to say it to`, { silent, NO_WORDS });
+  const me = PEOPLE.me, other = PEOPLE.other, listOf = (w) => tasks.memberIds({ sessionKey: `claude:${conv(PEOPLE[w])}`, cwd: activeSessions.get(PEOPLE[w]).cwd }), at = (w, dir) => { fs.mkdirSync(dir, { recursive: true }); activeSessions.get(PEOPLE[w]).cwd = dir; };
+  const settled = async () => { for (let k = 0; k < 4; k++) { listOf('me'); listOf('other'); await tasks._mfacts.settled(); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); } };
+  /** each door asked about `who` with the row «everyone but this group» → { door: 'word' }, and what it says where it is not known */
+  let turn = 0;
+  const asked = async (id, who) => {
+    const got = {}, words = {}, but = row(id, `but ${nameOf(id)} ${++turn}`);   // a name of its own: a key is made for each
+    for (const [door, d] of Object.entries(DOORS)) { try { d.form(but); got[door] = await d.ask(who); if (SAYS[door] && got[door] !== IN) words[door] = String(await SAYS[door](who)); } catch (e) { got[door] = `NOT FORMED: ${String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')}`; } }
+    return { got, words };
+  };
+  const isNot = (r, want) => Object.entries(r.got).filter(([door, w]) => !want(w, DOORS[door])).map(([door, w]) => `${door}: ${w}`), isIn = (w) => w === IN, isOut = (w, d) => w === (d.hides ? HIDES : OUT);
+  const unsaid = (r, re, but = []) => Object.keys(SAYS).filter((d) => !but.includes(d) && !re.test(r.words[d] || '')).map((d) => `${d}: ${r.words[d]}`), READING = /still being read/, NOT_ALLOWED = /not open to|not yours|not granted|left out|excepted/;
+
+  // (a) STILL BEING READ: the read of the group's folder is on its way
+  archive([]); disk.held = [];
+  const TOP = tasks.create({ title: 'Upper crew' }).id, NEAR = tasks.create({ title: 'Near crew', parents: [TOP], ctx: [{ path: 'near', tags: ['discover'] }] }).id;
+  at('me', path.join(ROOT, 'home', 'near', 'x')); listOf('me'); await tasks._mfacts.wait([['realpath', activeSessions.get(me).cwd]], 60e3);
+  const first = listOf('me'); if (!first.unread || !first.includes(GM.markReading(NEAR))) throw new Error(`NOT FORMED: the folder of a living group is still being read, for the conversation that works where it could be (${JSON.stringify([...first])}, ${first.unread})`);
+  const own = await asked(NEAR, me), above = await asked(TOP, me);
+  ok(isNot(own, unknown).length === 0 && isNot(above, unknown).length === 0, `⑦ a living group whose folder is still being read: a row that leaves it out, or the group above it, lets the conversation in at none of ${Object.keys(DOORS).length} doors`, { own: isNot(own, unknown), above: isNot(above, unknown) });
+  // the reach of a key asks a reader that hands no part of a list (its words are the whole list's: «could not be read just now … try again in a moment»)
+  const WHOLE = ['automation-key-reach'];
+  ok(unsaid(own, READING, WHOLE).length === 0 && unsaid(above, READING, WHOLE).length === 0 && /could not be read just now.*try again in a moment/.test(own.words[WHOLE[0]]), '⑦ …and each that gives a reason says that a group is still being read', { own: unsaid(own, READING, WHOLE), above: unsaid(above, READING, WHOLE), reach: own.words[WHOLE[0]] });
+  const shut = (...asks) => asks.flatMap((r) => Object.entries(r.words)).filter(([, w]) => NOT_ALLOWED.test(w)), no = shut(own, above);
+  ok(no.length === 0, '⑦ …none of them reads as «not allowed», the group left out or the one above it', no);
+  {
+    const SHORT = mutantCopies('living-doors', REPO).load('src/exit-proxy.js', anchored(text('src/exit-proxy.js'), "if ((!unreadable || groupIds.length) && typeof this.lineageOf === 'function')", "if (!unreadable && typeof this.lineageOf === 'function')", 'a list still being read is never asked for the groups above'), 'short');
+    put('exit', 'host-1:run', row(TOP, 'above')); const x = new SHORT.ExitProxyManager({ hosts: { list: () => [HOST], get: () => HOST }, log: () => { }, grants, groupNameOf: nameOf, ...hub.exit }), v = x._judge(activeSessions.get(me), me, HOST.id, 'run').verdict;
+    ok(v.code === 'groups_unreadable' && !READING.test(E.lineageOfVerdict(v, nameOf)), '⑦ RED (the groups above are not asked for a list still being read): the refusal says the whole list could not be read', { code: v.code, words: E.lineageOfVerdict(v, nameOf) });
+  }
+  // a connection keeps nothing and nobody is woken for it: its words say what to do, and only where a read decides
+  const M7 = mutantCopies('living-roads', REPO), CONN = 'src/server/connection-door.js', TAIL = ' — nothing waits here for that: call again in a moment; if it repeats, tell the user', linkSays = (from, to, why) => { put('connection', LINK, row(NEAR, 'near')); return (from ? connectionsOf(M7.load(CONN, anchored(text(CONN), from, to, why), 'conn')) : connections).judge(LINK, { s: activeSessions.get(me), id: me }); };
+  const link = linkSays(), CURT = linkSays(TAIL, '', 'nothing is said of what to do'), DEAF = linkSays("not_granted', v.code === 'groups_unreadable' ?", "not_granted', false ?", 'the cause is not asked'); put('connection', LINK, { to: [{ kind: 'conversation', key: conv(PEOPLE.mate) }] }); if (!listOf('other').unread) throw new Error('NOT FORMED: the other one\'s list is being read as well'); const plain = connections.judge(LINK, { s: activeSessions.get(other), id: other });
+  ok(link.code === 'not_granted' && READING.test(link.error) && link.error.endsWith(TAIL) && plain.code === 'not_granted' && !plain.error.includes('call again'), '⑦ a connection says to call again in a moment, as nothing waits for the read there; where it is given to another conversation no read decides, and it says no such thing', { link, plain });
+  ok(!CURT.error.includes('call again'), '⑦ RED (its own words not there, as it was): the agent is told that what waits is judged again, and nothing waits', CURT);
+  ok(NOT_ALLOWED.test(DEAF.error) && !READING.test(DEAF.error), '⑦ RED (the door does not ask why): «still being read» reads as «not allowed»', DEAF);
+  // the roads beside a door's own question
+  const PROXY = 'src/exit-proxy.js', exitOf = (Mod, more = {}) => new Mod.ExitProxyManager({ hosts: { list: () => [HOST], get: () => HOST }, log: () => { }, grants, groupNameOf: nameOf, ...hub.exit, ...more });
+  const machines = (who, x = exit, id = NEAR) => { for (const verb of ['use', 'run']) put('exit', `host-1:${verb}`, row(id, nameOf(id))); const s = activeSessions.get(who), L = x.listFor(s, who), j = x._judge(s, who, '', 'run'); return { listed: L.length, unread: String(L.unread || ''), code: j.refusal ? j.refusal.code : IN, says: j.refusal ? E.refusalText(j.refusal.code, { grant: 'run', ...j.refusal }) : '' }; };
+  const mine = machines(me);
+  ok(mine.listed === 0 && READING.test(mine.unread) && mine.code === 'groups_unreadable' && READING.test(mine.says) && !(mine.says + mine.unread).includes(HOST.name), '⑦ the list of machines, and a command that names none: a group is still being read, never «no machine is open to you»; the machine is not named', mine);
+  // …and that word reaches the agent: it rides the list as a property a copy of the list drops, so the agent's own road is asked for it
+  const ROAD = 'src/server/exit-routes.js', roadOf = async (Mod) => { const table = {}, app = new Proxy({}, { get: (_, verb) => (p, ...h) => { table[`${String(verb).toUpperCase()} ${p}`] = h[h.length - 1]; } }); Mod.create({ app, activeSessions, hosts: {}, getExitProxy: () => exit }); return JSON.parse(JSON.stringify((await send('GET /api/agent/exit', activeSessions.get(me).agentToken, { table })).body)); };
+  const heard = await roadOf(src('server/exit-routes.js')), UNHEARD = await roadOf(M7.load(ROAD, anchored(text(ROAD), 'res.json({ exits, ...(exits.unread ? { unread: exits.unread } : {}) });', 'res.json({ exits });', 'the word stays on the list'), 'unheard'));
+  ok(Array.isArray(heard.exits) && heard.exits.length === 0 && READING.test(heard.unread) && !heard.unread.includes(HOST.name) && Array.isArray(UNHEARD.exits) && UNHEARD.unread === undefined, '⑦ …the agent\'s own road answers with that word beside the empty list; RED (left on the list): the answer is an empty list', { heard, UNHEARD });
+  // a job of that conversation, at the browser's own routes: the group above the one still being read is asked for it too
+  const JOBS7 = { ready: true, jobByToken: (t) => (t === 'jbt_one' ? { id: 'job-1', name: 'Nightly', state: 'up', owner: { conversation: { id: conv(me) } } } : null) }, jobKnows = (H) => { H.ctx.getJobs = () => JOBS7; const f = H.jobFactsOf('jbt_one', { mint: false }); if (f.refusal) throw new Error(`NOT FORMED: the job's facts (${JSON.stringify(f.refusal)})`); return { near: f.taskIds.includes(GM.markReading(NEAR)), above: f.inheritedTaskIds.some((x) => String(x).startsWith(TOP)), whole: !f.groupsUnreadable }; };
+  const job7 = jobKnows(hub), JOB7 = jobKnows(hubOver(tasks, activeSessions, anchored(ROUTES, "let inheritedTaskIds = [];   // lane lg-group-parents U3b\n  if ((!groupsUnreadable || taskIds.length) &&", "let inheritedTaskIds = [];   // lane lg-group-parents U3b\n  if (!groupsUnreadable &&", 'a job\'s list still being read is not asked for the groups above')));
+  ok(job7.near && job7.above && !job7.whole && JOB7.near && !JOB7.above, '⑦ a job of the conversation: its facts hold the group still being read and the one above it; RED (not asked, as it was): not the one above', { job7, JOB7 });
+  const MUTE = machines(me, exitOf(M7.load(PROXY, anchored(text(PROXY), "find((x) => x.code === 'groups_unreadable'); return v ?", "find((x) => x.code === 'groups_unreadable'); return false && v ?", 'what could not be judged is left out in silence'), 'mute')));
+  ok(MUTE.unread === '' && MUTE.code === 'no_exits', '⑦ RED (left out in silence, as it was): no machine is open to it', MUTE);
+  /** the first look finds no group; by the look after the wait one is still being read */
+  const cards = [], later = async (verb, Mod = src('exit-proxy.js')) => {
+    cards.length = 0; let held = []; const x = exitOf(Mod, { groupsOf: () => held, lineageOf: () => [] }), turn = () => { held = [GM.markReading(NEAR)]; }, s = activeSessions.get(me);
+    x._card = (s0, machine, rec) => { cards.push(rec.outcome); return true; }; x._stillLive = () => { turn(); return true; }; x._forward = async () => { turn(); return { localPort: 1 }; }; put('exit', `host-1:${verb}`, row(NEAR, 'near'));
+    try { await (verb === 'run' ? x.run(s, me, HOST.id, 'true') : x.use(s, me, HOST.id)); return IN; } catch (e) { return `${e.code}: ${e.message}`; }
+  };
+  const looks = [await later('run'), await later('use')], again = /^groups_unreadable: .*still being read/;
+  ok(looks.every((w) => again.test(w)), '⑦ a group that begins to be read while a command, or the network, is being got ready: refused at the look after it, with why', looks);
+  const TERSE = M7.load(PROXY, anchored(anchored(text(PROXY), ', cmd, lineage: E.lineageOfVerdict(again, this.groupNameOf) }); }', ', cmd }); }', 'the look after the ask says no cause'), "lineage: goneU ? '' : E.lineageOfVerdict(againU, this.groupNameOf) });", '});', 'the look after the forward says no cause'), 'terse'), terse = [await later('run', TERSE), await later('use', TERSE)];
+  ok(terse.every((w) => /^groups_unreadable: /.test(w) && !again.test(w)), '⑦ RED (the look after a wait says no cause, as it was): the whole list could not be read', terse);
+  // …and the chat gets no card «not granted» for it: nobody took the right away
+  const CARD = "if (again.code !== 'groups_unreadable') card({ outcome: 'not_granted', cmd });"; await later('run'); const shown = cards.join(); await later('run', M7.load(PROXY, anchored(text(PROXY), CARD, "card({ outcome: 'not_granted', cmd });", 'a card whatever the cause'), 'carded')); const CARDED = cards.join();
+  ok(shown === '' && CARDED === 'not_granted' && text(PROXY).split("refusedNamed(again.code, again.code === 'groups_unreadable' ? null : 'not_granted', again)").length === 2, '⑦ …and no card in the chat says «not granted» (a file\'s look after its wait goes by the same word); RED: it does', { shown, CARDED });
+  const picked = async (Mod, dir) => {
+    const own = Mod.create({ dataDir: sub(dir), vault, grants: GS.create({ memory: true }), groupNameOf: nameOf, verbs: { [STATUS]: async () => ({ ok: true }) } });
+    for (const n of ['one', 'two']) { const k = own.mint({ name: `${dir} ${n}`, scopes: [STATUS], limits: LIMITS, by: 'user' }), a = k.ok && own.grant(k.key.id, ['everyone:*'], { by: 'user', except: [g(NEAR)] }); if (!a || !a.ok) throw new Error(`NOT FORMED: two keys for everyone but the group: ${JSON.stringify([k, a]).slice(0, 300)}`); }
+    const r = await own.use({ caller: hub.sessionCallerOf(activeSessions.get(me).agentToken), verb: STATUS, args: { target: conv(me) }, signal: GONE }); return `${r.code}: ${r.why}`;
+  };
+  const KEYS = 'src/server/automation-engine.js', chosen = await picked(src('server/automation-engine.js'), 'keys-chosen'), WHOLESALE = await picked(M7.load(KEYS, anchored(text(KEYS), 'GM.unreadWhy(pick.left, ', 'GM.unreadWhy(null, ', 'the cause is not handed on'), 'wholesale'), 'keys-chosen-red');
+  ok(/^groups_unreadable: .*still being read.*which key it may use/.test(chosen), '⑦ a use that names no key, two keys for everyone but the group: a group is still being read, so which key it may use is not known', chosen);
+  ok(/^groups_unreadable: .*could not be read just now, so which key/.test(WHOLESALE), '⑦ RED (the cause not handed on, as it was): the whole list could not be read', WHOLESALE);
+  for (const go of disk.held.splice(0)) go(); disk.held = null; await settled();
+  if (listOf('me').unread || !listOf('me').includes(NEAR)) throw new Error(`NOT FORMED: the folder is read, and the conversation is of the living group (${JSON.stringify([...listOf('me')])})`);
+  const readOwn = await asked(NEAR, me), readAbove = await asked(TOP, me);
+  ok(isNot(readOwn, isOut).length === 0 && isNot(readAbove, isOut).length === 0, '⑦ the folder read: left out at each door, through the group and through the group above it', { own: isNot(readOwn, isOut), above: isNot(readAbove, isOut) });
+
+  // (b) A MOUNT THAT DOES NOT ANSWER: the living answer passes over the row and calls the list whole
+  const depot = path.join(ROOT, 'home', 'depot'); at('me', path.join(depot, 'room', 'x')); at('other', sub('beside'));
+  DOOR.register({ pathBlocked: (p) => (p === depot || p.startsWith(depot + path.sep) ? depot : false) });
+  try {
+    const reads = []; const call = disk.call; disk.call = (op, p) => { reads.push(String(p.path)); return call(op, p); };
+    const SHUT = tasks.create({ title: 'Shut crew', parents: [TOP], ctx: [{ path: depot, tags: ['notes'] }, { path: 'room', tags: ['discover'] }] }).id, BESIDE = tasks.create({ title: 'Seen crew', ctx: [{ path: 'seen', tags: ['discover'] }] }).id; sub('home/seen');
+    await settled();
+    const list = listOf('me'); if (list.unread || !list.includes(GM.markReading(SHUT)) || list.includes(SHUT)) throw new Error(`NOT FORMED: a living group behind a mount that does not answer, and no word of the whole list (${JSON.stringify([...list])}, ${list.unread})`);
+    const own = await asked(SHUT, me), above = await asked(TOP, me), else1 = await asked(BESIDE, me), else2 = await asked(SHUT, other);
+    ok(isNot(own, unknown).length === 0 && isNot(above, unknown).length === 0, '⑦ a living group behind a mount that does not answer: not let in at any door by a row that leaves it, or the group above it, out', { own: isNot(own, unknown), above: isNot(above, unknown) });
+    ok(unsaid(own, READING).length === 0 && unsaid(above, READING).length === 0, '⑦ …each door that gives a reason says that a group is still being read', { own: unsaid(own, READING), above: unsaid(above, READING) });
+    ok(shut(own, above).length === 0, '⑦ …and none reads as «not allowed»', shut(own, above));
+    ok(isNot(else1, isIn).length === 0, '⑦ …«everyone but another group» lets it in at each door, as if nothing were unread', isNot(else1, isIn));
+    ok(isNot(else2, isIn).length === 0, '⑦ …a conversation that works elsewhere is let in at each door', isNot(else2, isIn));
+    const theirs = machines(other, exit, SHUT), held = machines(me, exit, SHUT);
+    ok(theirs.listed === 1 && theirs.unread === '' && theirs.code === IN && held.listed === 0 && READING.test(held.unread), '⑦ …in its list of machines too: its machine, and no word of what is not known; the other one hears that a group is still being read', { theirs, held });
+    ok(reads.includes(path.join(ROOT, 'home', 'seen')) && reads.every((p) => p !== depot && !p.startsWith(depot + path.sep)), '⑦ …and nobody asked that mount to learn it (the folder of the other group was read)', reads);
+    tasks.livingMarks = () => []; let blind; try { blind = await asked(SHUT, me); } finally { delete tasks.livingMarks; }
+    ok(isNot(blind, isIn).length === 0, `⑦ RED (the living answer alone, as it was): the member is let in at all ${Object.keys(DOORS).length} doors that leave its group out`, isNot(blind, isIn));
+    disk.call = call;
+  } finally { DOOR.register(null); }
+}
+
+// ── ⑧ ────────────────────────────────────────────────────────────────────────
+await section('⑧', async () => {
+  const { createChannelRegistry } = src('channels/index.js'), FAKE = src('channels/fake.js'), { UserTodoManager } = src('user-todos.js'), M8 = mutantCopies('living-wakes', REPO), ENGINE = 'src/server/channels-engine.js', DOOR = src('mount-door.js'), clock = Date.now;
   let nth = 0;
-  /** «all agents but the crew» are woken by one room, and the crew is ARCHIVED; a message comes while the crew's folder is being read, and then it is
-   *  read. `member`: the crew's folder is the one the conversation works in (else the folder of that name beside the notes is, which the row means
-   *  first). `tidy`: a hit of the conversation waits in the room, and the watch is saved again while the folder is being read */
-  const wakes = async (member, { ROS = src('server/roster-pass.js'), ENG = src('server/channels-engine.js'), tidy = false } = {}) => {
+  /** «all agents but the crew» are woken by one room; a message comes while the crew's folder is being read, and then it is read. `member`: the crew's
+   *  folder is the one the conversation works in (else the folder of that name beside the notes is, which the row means first). `shelved`: the crew is
+   *  ARCHIVED. `tidy`: a hit of the conversation waits in the room, and the watch is saved again while the folder is being read → how many wait then. `mount`: the notes are on
+   *  a mount that does not answer; then it answers, which nothing tells the hub: the look at what is kept, half a minute later, finds it (`alone` = the wakes before this scene asks for that folder itself, as it has to where nothing is kept) */
+  const wakes = async (member, { T = TG, ROS = src('server/roster-pass.js'), ENG = src('server/channels-engine.js'), shelved = false, tidy = false, mount = false } = {}) => {
     const dir = sub(`wake${++nth}`), at = (...p) => { const d = path.join(dir, ...p); fs.mkdirSync(d, { recursive: true }); return d; }, home = at('home'), notes = at('notes'), slow = diskOf(); if (!member) at('notes', 'crew');
     const live = new Map([['w5', { ...session(5, 'far'), cwd: at('home', 'crew', 'x') }], ['w6', { ...session(6, 'near'), cwd: at('elsewhere') }]]), own = GS.create({ memory: true }), woken = [], lines = [], took = (l) => lines.push(String(l));
-    let eng = null; const tg = new TG.TaskGroupManager({ dataDir: at('data'), homeDir: home, grants: own, mirrorFs: () => slow, onChange: () => { if (eng) eng.membershipChanged(); } }); tg._syncTaskMd = () => { };
-    const people = ROS.sessionRoster({ sessions: () => live, tasks: () => tg, addressableId, statusKey: hub.sessionStatusKey }), listOf = () => tg.memberIds({ sessionKey: 'claude:conv-far', cwd: live.get('w5').cwd }), t0 = Date.now(), day = Math.floor(t0 / 864e5) * 864e5 + 6e4, now = () => day + (Date.now() - t0);
-    people.build(); await tg._mfacts.settled(); slow.held = [];   // where each works is read; then the crew is made, and archived
-    const CREW = tg.create({ title: 'Crew', ctx: [{ path: notes, tags: ['notes'] }, { path: 'crew', tags: ['discover'] }] }).id, registry = createChannelRegistry(); tg.update(CREW, { archived: true }); registry.register(FAKE.makeFakeAdapter({ kind: FEED, receive: 'poll', sendAs: ['user'], now }));
+    let eng = null; const tg = new T.TaskGroupManager({ dataDir: at('data'), homeDir: home, grants: own, mirrorFs: () => slow, onChange: () => { if (eng) eng.membershipChanged(); } }); tg._syncTaskMd = () => { };
+    const people = ROS.sessionRoster({ sessions: () => live, tasks: () => tg, addressableId, statusKey: hub.sessionStatusKey }), far = () => people.build().find((x) => x.cid === 'conv-far') || {}, t0 = Date.now(), day = Math.floor(t0 / 864e5) * 864e5 + 6e4, now = () => day + (Date.now() - t0);
+    people.build(); await tg._mfacts.settled(); if (mount) DOOR.register({ pathBlocked: (p) => (p === notes || p.startsWith(notes + path.sep) ? notes : false) }); else slow.held = [];   // where each works is read; then the crew is made
+    const CREW = tg.create({ title: 'Crew', ctx: [{ path: notes, tags: ['notes'] }, { path: 'crew', tags: ['discover'] }] }).id, registry = createChannelRegistry(); if (shelved) tg.update(CREW, { archived: true }); registry.register(FAKE.makeFakeAdapter({ kind: FEED, receive: 'poll', sendAs: ['user'], now }));
     eng = ENG.create({ dataDir: at('channels'), env: { VIBESPACE_CHANNELS_FAKE: '1' }, registry, grants: own, broadcast() { }, userTodos: new UserTodoManager({ dataDir: at('todos'), now }), now, log: { log: took, warn: took, error: took }, liveSessions: people.build,
       deliver: { deliverToConversation: async (cid) => { woken.push(cid); return { ok: true, lane: 'message' }; }, stashFor: () => ({ stored: true }) }, lineageOf: (ids) => tg.grantGroupsOf(ids).inherited });
     try {
       const all = { kind: 'everyone' }, counts = () => ['conv-far', 'conv-near'].map((c) => woken.filter((x) => x === c).length).join(), save = () => eng.setGrain(FEED, { kind: 'conversation', convId: ROOM }, { access: [{ principal: all, authority: 'draft' }], watchers: [{ principal: all, delivery: 'wake', notify: 'wake' }], watchExcept: [g(CREW)] });
       await eng.pass(FEED, { force: true });
       const set = await save();
-      const last = eng.store.readTail(FEED, ROOM, { limit: 1 }).slice(-1), rec = eng.adapterRecords().adapters.find((r) => r.id === FEED), reading = GM.stillReading(listOf()) && !listOf().unread;
-      if (!set.ok || last.length !== 1 || !slow.held.length || !reading) throw new Error(`NOT FORMED: one room wakes everyone but the crew, which is archived and whose folder is being read: ${JSON.stringify([set, last.length, slow.held.length, reading]).slice(0, 400)}`);
+      const last = eng.store.readTail(FEED, ROOM, { limit: 1 }).slice(-1), rec = eng.adapterRecords().adapters.find((r) => r.id === FEED), of = { sessionKey: 'claude:conv-far', cwd: live.get('w5').cwd }, unread = shelved ? !tg.groupsForSession(of).unread && tg.memberIds(of).includes(GM.markReading(CREW)) : !!tg.groupsForSession(of).unread;
+      if (!set.ok || last.length !== 1 || !(mount || slow.held.length) || !unread) throw new Error(`NOT FORMED: one room wakes everyone but the crew, whose folder is being read: ${JSON.stringify([set, last.length, slow.held, unread]).slice(0, 400)}`);
       if (tidy) {
         const ix = eng.store.index, waits = () => ((ix.peek(`${FEED}/${ROOM}`) || {}).pending || []).filter((p) => p && p.for === 'everyone:*>conv-far').length;
         await ix.update(() => { ix.entry(FEED, ROOM).pending = [{ record: last[0], why: [], at: now(), road: 'wake', for: 'everyone:*>conv-far' }]; }); if (waits() !== 1) throw new Error('NOT FORMED: a hit of the conversation waits in the room');
         const again = await save(); if (!again.ok) throw new Error(`NOT FORMED: the watch is saved again (${again.code})`); return { waits: waits() };
       }
       await eng.onFresh(rec, ROOM, last, { origin: 'test' }); await eng.settleWakes();
-      const then = counts(), kept = lines.filter((l) => /a wake judged on «still reading» for conv-far — KEPT/.test(l)).length;
-      for (const go of slow.held.splice(0)) go(); slow.held = null;
-      for (let k = 0; k < 12; k++) { people.build(); await tg._mfacts.settled(); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); await eng.settleWakes(); }
-      if (GM.stillReading(listOf()) || listOf().includes(GM.markOut(CREW)) !== member) throw new Error(`NOT FORMED: the crew's folder is read, and the conversation is ${member ? '' : 'not '}of it (${listOf()})`);
-      const after = counts(); await eng.heldPass(); await eng.settleWakes();
-      return { then, kept, after, twice: counts() };
-    } finally { await eng.stop(); }
+      const then = counts(), marked = far().groupsReading === true, kept = lines.filter((l) => /a wake judged on «still reading» for conv-far — KEPT/.test(l)).length;
+      let silent = null; if (mount) { DOOR.register(null); Date.now = () => clock() + 31e3; for (let i = 0; i < 9; i++) await new Promise((r) => setImmediate(r)); await eng.settleWakes(); silent = counts(); await eng.heldPass(); }
+      for (const go of (slow.held || []).splice(0)) go(); slow.held = null;
+      for (let k = 0; k < 12; k++) { if (!mount) people.build(); await tg._mfacts.settled(); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); await eng.settleWakes(); }
+      const alone = counts(); if (mount) for (let k = 0; k < 50 && far().groupsReading; k++) { await tg._mfacts.settled(); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); await eng.settleWakes(); }
+      const after = counts(); if (far().groupsUnread || far().groupsReading || (far().groups || []).includes(shelved ? GM.markOut(CREW) : CREW) !== member) throw new Error(`NOT FORMED: the crew's folder is read, and the conversation is ${member ? '' : 'not '}of it (${JSON.stringify(far())})`);
+      await eng.heldPass(); await eng.settleWakes();
+      return { marked, then, kept, silent, alone, after, twice: counts() };
+    } finally { if (mount) { DOOR.register(null); Date.now = clock; } await eng.stop(); }
   };
-  const free = await wakes(false), member = await wakes(true), IS = (r, then, kept, after) => r.then === then && r.kept === kept && r.after === after && r.twice === after;
-  ok(IS(free, '0,1', 1, '1,1'), '⑦ «all agents but the crew», the crew archived and its folder being read: the conversation that may be of it is not woken, its wake is kept and that is said once; everybody else is woken; the folder read, it is not of the crew, and the wake reaches it by itself, once', free);
-  ok(IS(member, '0,1', 1, '0,1'), '⑦ …the folder read, and it is of the archived crew: it is never woken', member);
-  const FROM = [
-    ['the roster does not say the word', { ROS: M7.load(ROSTER, anchored(text(ROSTER), '...(stillReading(groups) ? { groupsReading: true } : {})', '', 'the roster is silent'), 'roster-silent') }],
-    ['the engine asks the living groups alone who is still being read', { ENG: M7.load(ENGINE, anchored(text(ENGINE), `some((x) => x && ${LOOK}`, 'some((x) => x && x.groupsUnread', 'who is still being read'), 'unread-now') }],
-    ['…or whose wake a message is', { ENG: M7.load(ENGINE, anchored(text(ENGINE), `filter((x) => x && x.cid && ${LOOK}`, 'filter((x) => x && x.cid && x.groupsUnread', 'whose wake it is'), 'audience') }],
-  ];
-  for (const [words, more] of FROM) { const r = await wakes(false, more); ok(IS(r, '0,1', 0, '0,1'), `⑦ RED (${words}): the wake is lost, for a conversation that is not of the crew`, r); }
-  const kept7 = await wakes(false, { tidy: true }), WIPES = await wakes(false, { tidy: true, ENG: M7.load(ENGINE, anchored(engineSource(REPO), `unreadCids = new Set((liveSessions() || []).filter((x) => x && x.cid && ${LOOK})`, 'unreadCids = new Set((liveSessions() || []).filter((x) => x && x.cid && x.groupsUnread)', 'who waits'), 'tidied') });
-  ok(kept7.waits === 1 && WIPES.waits === 0, '⑦ a hit that waits for the conversation, and the watch saved again meanwhile: it waits on; RED (the living groups alone): tidied away as nobody\'s', { kept: kept7, red: WIPES });
-}
+  const outside = await wakes(false), member = await wakes(true);
+  ok(outside.marked && outside.then === '0,1' && outside.kept === 1, '⑧ «all agents but the crew», a message while the crew\'s folder is being read: the conversation that may be of it is not woken, its wake is kept and that is said once; everybody else is woken', outside);
+  ok(outside.after === '1,1' && outside.twice === '1,1', '⑧ …the folder read, and the conversation is not of it: the wake reaches it by itself, once', outside);
+  ok(member.then === '0,1' && member.after === '0,1' && member.twice === '0,1', '⑧ …the folder read, and it is a member: it is never woken', member);
+  const BLIND = await wakes(true, { T: M8.load('src/task-groups.js', anchored(text('src/task-groups.js'), '...this.livingMarks(args, gs), ...this.archivedMarks(args)', '...this.archivedMarks(args)', 'the living answer alone'), 'living-answer-alone') });
+  ok(BLIND.then === '1,1' && !BLIND.marked, '⑧ RED (the living answer alone, as it was): a member that is left out is woken, and billed, before the folder is read', BLIND);
+  const FORGETS = M8.load(ENGINE, anchored(text(ENGINE), '    holdUnreadWake(rec, convId, en, eff, unreadAudience(en), fresh0, owedFor);\n', '', 'a wake held back is not kept'), 'not-kept'), LOST = await wakes(false, { ENG: FORGETS });
+  ok(LOST.then === '0,1' && LOST.after === '0,1', '⑧ RED (nothing kept): the conversation of another folder never hears of the message', LOST);
+  // the crew ARCHIVED: it gives nothing and still leaves out, so the same wake waits for the same read
+  const outShelved = await wakes(false, { shelved: true }), inShelved = await wakes(true, { shelved: true }), SILENT = await wakes(false, { shelved: true, ROS: M8.load('src/server/roster-pass.js', anchored(text('src/server/roster-pass.js'), '...(stillReading(groups) ? { groupsReading: true } : {})', '', 'the roster is silent'), 'roster-silent') });
+  ok(outShelved.marked && outShelved.then === '0,1' && outShelved.kept === 1 && outShelved.after === '1,1' && outShelved.twice === '1,1', '⑧ …the crew archived: the wake is kept as well, and reaches the conversation that is not of it by itself, once', outShelved);
+  ok(inShelved.then === '0,1' && inShelved.after === '0,1' && inShelved.twice === '0,1', '⑧ …and one that is of the archived crew is never woken', inShelved);
+  ok(SILENT.then === '0,1' && SILENT.kept === 0 && SILENT.after === '0,1', '⑧ RED (the roster does not say that a group is still being read): the wake is lost', SILENT);
+  // …behind a mount that does not answer: no read ends, so no signal comes when it answers again; the look at what is kept asks anew, and its wake goes out
+  const back = await wakes(false, { shelved: true, mount: true }), NEVER = await wakes(false, { shelved: true, mount: true, ENG: FORGETS });
+  ok(back.marked && back.then === '0,1' && back.kept === 1 && back.silent === '0,1' && back.alone === '1,1' && back.after === '1,1' && back.twice === '1,1', '⑧ …the crew\'s notes on a mount that does not answer: the wake is kept; the mount answers, and the next look at what is kept brings it, once', back);
+  ok(NEVER.then === '0,1' && NEVER.after === '0,1', '⑧ RED (nothing kept): the mount answers, and the conversation never hears of the message', NEVER);
+  const rests = await wakes(false, { shelved: true, tidy: true }), WIPES = await wakes(false, { shelved: true, tidy: true, ENG: M8.load(ENGINE, anchored(engineSource(REPO), '!live.has(pk) && !look.keeps(pk)', '!live.has(pk)', 'who waits'), 'tidied') });
+  ok(rests.waits === 1 && WIPES.waits === 0, '⑧ a hit that waits for the conversation, and the watch saved again meanwhile: it waits on; RED (who waits for a read is not asked): tidied away as nobody\'s', { rests, WIPES });
 
-// ── ⑧ ────────────────────────────────────────────────────────────────────────
-{
-  archive([]); for (const [id, cid] of [[C, 'conv-past'], [OPEN, 'conv-far-past']]) tasks.bind(id, `claude:${cid}`);
-  const SHELVE = 'conversations.archive', but = ['reach', ['session:conv-asker'], { reach: 'instance', reachExcept: [g(C)] }], to = ['the group alone', ['session:conv-asker'], { reach: { taskGroups: [C] } }];
-  const asked = async (engine, key, target) => said(await engine.use({ caller: hub.sessionCallerOf(activeSessions.get(PEOPLE.asker).agentToken), verb: SHELVE, args: { target }, want: key, signal: GONE }));
-  /** what a key that leaves the group out, and one that reaches the group alone, may do with the ended conversation of the group, and with one of another */
-  const both = async (engine) => { const x = keyFor(...but, SHELVE, engine), y = keyFor(...to, SHELVE, engine), all = async () => [await asked(engine, x, 'conv-past'), await asked(engine, y, 'conv-past'), await asked(engine, x, 'conv-far-past')].join(' · '); archive([]); const living = await all(); archive([C]); const shut = await all(); archive([]); return { living, shut }; };
-  const real = await both(automation), BLIND = await both(automationOf('keys-red', endedOver(anchored(WIRING, 'groups = tasks ? [...tasks.memberIds({ sessionKey })] : [];', 'groups = tasks ? tasks.groupsForSession({ sessionKey }).map((x) => x.id) : [];', 'an ended conversation is asked by its living groups alone'))));
-  ok(real.living === [OUT, IN, IN].join(' · ') && real.shut === [OUT, NO, IN].join(' · '), '⑧ an ended conversation of the group: a key that reaches all but the group never reaches it, archived or not; a key given the group reaches it while the group lives; one of another group is reached', real);
-  ok(BLIND.living === real.living && BLIND.shut === [IN, NO, IN].join(' · '), '⑧ RED (its living groups alone): the archive hands the ended conversation to a key that leaves its group out', BLIND);
-  ok(shelf.length > 0 && shelf.every((k) => k === 'claude:conv-past' || k === 'claude:conv-far-past'), '⑧ …and what it reached is what it was asked for', shelf);
-  for (const [id, cid] of [[C, 'conv-past'], [OPEN, 'conv-far-past']]) tasks.unbind(id, `claude:${cid}`);
-}
+});
+
+// ── ⑨ ────────────────────────────────────────────────────────────────────────
+await section('⑨', async () => {
+  const AK = src('automation-keys.js'), WIRED = src('server/mounts-plugins-wiring.js').endedGroupsOf, SESSIONS = src('routes/sessions.js'), M9 = mutantCopies('stopped-doors', REPO), cid = 'conv-gone', at = (...p) => { const d = path.join(ROOT, 'home', ...p); fs.mkdirSync(d, { recursive: true }); return d; };
+  const OPS = 'src/server/conversation-ops.js', WAKE = 'src/server/delivery-wake.js', ROUTE = 'src/agent-routes.js', ENDS = 'src/server/end-proposals.js', HUB = 'src/server/mounts-plugins-wiring.js';
+  const ENDED = cut(WIRING, 'function endedKeyOf(target, record = null) {', '\n}\n', 'what the hub knows of an ended conversation'), OWNER = cut(WIRING, 'ownerFactsOf: ({ now, record = null }) =>', ' : null; }', 'what a job\'s wake is judged by');
+  const LIVE = cut(WIRING, 'const liveFactsOf = (cid, sid = null) => {', '\n};\n', 'the groups of one that runs'), LISTED = cut(WIRING, 'async function ownerListed({ now }) {', '\n}\n', 'the list as new as an end');
+  const ROW = 'endedGroups: (cid, owner) => endedGroupsOf(getTasks && getTasks(), cid, owner)'; if (WIRING.split(ROW).length !== 3) throw new Error('NOT FORMED: the hub hands the list and the proposals one reader of an ended conversation');
+  let endedOn = null, endedAs = 'claude', endedAt = null;   // the machine its kept record names (null: this hub, or none is kept), the harness it is kept under, and when it ended
+  const readers = ({ of = WIRED, owner = OWNER, live = LIVE, listed = LISTED, back = true } = {}) => new Function('persistenceRouter', 'getTasks', 'endedGroupsOf', 'activeSessions', 'automationGroupsRead', 'keptOwnerRow', 'ownerKeysOf', 'remoteSettled', 'resumeFactsOf', 'require', `${ENDED}\n${live}\n${listed}\nreturn { deadOf: endedKeyOf, ${ROW}, ownerListed, ${owner} };`)(null, () => tasks, of, activeSessions, hub.automationGroupsRead, src('server/mounts-plugins-wiring.js').keptOwnerRow, src('server/mounts-plugins-wiring.js').ownerKeysOf, back, async (k) => (endedOn !== null && k === `${endedAs}:${cid}` ? { kept: true, hostId: endedOn, stoppedAt: endedAt } : { kept: false, hostId: null, stoppedAt: null }), createRequire(path.join(REPO, HUB)));
+  archive([]); disk.held = null;
+  const UP = tasks.create({ title: 'Harbour crews' }).id, YARD = tasks.create({ title: 'Yard crew', parents: [UP], ctx: [{ path: 'yard', tags: ['discover'] }] }).id, LANE = tasks.create({ title: 'Lane crew' }).id, worked = at('yard', 'x');
+  /** the list of conversations: it names this one with the folder it worked in, it does not name it, or it was not read yet */
+  const listed = (cwd) => SESSIONS._noteSweepFacts([[`claude:${cid}`, cwd, null, 'claude', cid, cid]]), notListed = () => SESSIONS._noteSweepFacts([]), notRead = () => SESSIONS._noteSweepFacts(null);
+  const JOBS = new Map([['told', { id: 'told', owner: { conversation: { id: cid }, cwd: worked, hostId: null } }], ['old', { id: 'old', owner: { conversation: { id: cid } } }]]);   // «told»: made since a job records its folder
+  jobsEngine = { ready: true, jobByToken: (t) => JOBS.get(String(t).slice(4)) || null };
+  put('channel-reach', `account:${FEED}`, { to: [{ ...everyone, authority: 'draft' }] });
+  const draft = await channels.propose({ kind: 'agent', id: cid, name: null, groups: [], inheritedGroups: [], msgLevelFor: () => 'none' }, FEED, ROOM, { text: 'a draft of a conversation that stopped', why: 'x' });
+  if (!draft.ok || !draft.proposal) throw new Error(`NOT FORMED: a draft that waits: ${JSON.stringify(draft).slice(0, 300)}`);
+  const UNREAD = '? groups_unreadable', KEY = ['conversations.archive', 'conversations.resume', 'jobs.wakeGrant'], LIST = 'conversations.list', PROPOSE = 'conversations.propose', JOB = 'its own job at a channel', asker = conv(PEOPLE.asker);
+  const listFacts = { list: async () => ({ at: 1, machine: {}, desktops: [], browsers: [], pass: {}, conversations: [{ key: `claude:${cid}`, id: null, name: 'Gone', backend: 'claude', state: 'ended', ended: endedAt ? { at: endedAt, by: 'restart' } : null, cwd: record, host: rowOn }] }) };
+  let record = null, rowOn = null, inList;   // the folder its kept record names (none: no record was kept); what the list answers when a resume asks it for its row (none: as an unwired hub)
+  /** the six roads under one row → { road: [who is let in, what is said] }. The list of archived conversations is not read: a key that reached it stops there, by that name */
+  const asked = async (shape, { job = 'told', r = readers(), ops = src('server/conversation-ops.js'), wake = src('server/delivery-wake.js'), props = src('server/end-proposals.js'), table = routes, paper = draft.proposal.id, keptOf = async () => ({ cwd: record, hostId: endedOn, stoppedAt: endedAt, ...(inList ? { kept: record !== null } : {}) }) } = {}) => {
+    put('channel-reach', `account:${FEED}`, withField(shape, { authority: 'draft' }));
+    const rows = [{ door: 'automation-key-reach', resource: 'ag-1', to: shape.to, except: shape.except }], got = {};
+    const ctx = { caller: { conversationId: asker, sessionKey: `claude:${asker}`, name: 'Manager' }, keyId: 'ak-0001', scopes: [], reach: (target) => AK.reachVerdict({ keyId: 'ak-0001', caller: asker, target, reach: 'instance', reachRows: rows, nameOf }) };
+    const verbs = { ...ops.automationVerbs({ activeSessions: new Map(), ...hub.reach, deadOf: r.deadOf, endedGroups: r.endedGroups, listFacts, resumeFactsOf: keptOf, ...(inList ? { listedRow: async () => inList } : {}), archive: () => ({ ok: true }), isArchived: () => null }), ...wake.automationVerbs({ jobs: () => ({ ready: true, jobs: JOBS, changeWakeGrants: async () => ({ ok: true, rows: [{ ok: true, changed: true }] }) }), ownerFactsOf: r.ownerFactsOf, ownerListed: r.ownerListed }) };
+    for (const verb of KEY) { const v = await verbs[verb](verb === 'jobs.wakeGrant' ? { job, grant: true } : { target: cid }, ctx); got[verb] = [v.code === 'store_unread' ? IN : said(v), String(v.why || '')]; }
+    const L = await verbs[LIST]({}, ctx); if (!L.ok || L.conversations.length + L.beyondReach !== 1) throw new Error(`NOT FORMED: the list holds the one conversation: ${JSON.stringify(L).slice(0, 300)}`);
+    got[LIST] = [L.conversations.length ? IN : L.groupsUnreadable ? UNREAD : HIDES, String(L.beyondWhy || '')];
+    const p = await props.create({ userTodos: {}, listFacts, endedGroups: r.endedGroups, lineageOf: hub.reach.lineageOf }).propose({ targets: [cid], why: 'it is done' }, ctx);
+    got[PROPOSE] = [p.code === 'nothing_to_end' ? IN : p.code === 'not_visible' ? HIDES : said(p), String(p.why || '')];
+    const v = await send('POST /api/agent/channels/proposals/:id/resend', `jbt_${job}`, { params: { id: paper }, body: {}, table }), code = String((v.body || {}).code);
+    got[JOB] = [/^rest-/.test(code) ? IN : code === 'not-found' ? HIDES : `? ${v.status} ${code}`, String((v.body || {}).error || '')];
+    return got;
+  };
+  const words = (r) => Object.values(r).map(([w]) => w).join(' | '), all = (k, shown = k, job = shown) => [k, k, k, shown, shown, job].join(' | '), giveTo = (id) => ({ to: [g(id)], except: [] });
+  const settle = async () => { for (let k = 0; k < 4; k++) { readers().deadOf(cid); await tasks._mfacts.settled(); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); } };
+
+  listed(worked); await settle();
+  const known = readers().deadOf(cid); if (known.groupsUnreadable || !known.groups.includes(YARD) || !known.inherited.includes(UP)) throw new Error(`NOT FORMED: the stopped conversation is of the group by its folder (${JSON.stringify(known)})`);
+  const own = await asked(row(YARD, 'yard')), above = await asked(row(UP, 'harbour')), beside = await asked(row(LANE, 'lane'));
+  ok(words(own) === all(OUT, HIDES) && words(above) === all(OUT, HIDES), '⑨ a stopped conversation that is of a group by its folder: «everyone but the group», and «everyone but the group above», leave it out of a key\'s archive, resume, wake, list and proposal, and its own job out of a channel', { own, above });
+  ok(words(beside) === all(IN), '⑨ …«everyone but another group»: each of the six goes on', beside);
+  const given = await asked(giveTo(YARD)), wide = await asked(giveTo(UP));
+  ok(words(given) === all(IN) && words(wide) === all(IN), '⑨ …given to the group, or to the group above: each of the six goes on', { given, wide });
+  const hubWith = (was, now, why, tag) => M9.load(HUB, anchored(WIRING, was, now, why), tag).endedGroupsOf;
+  const BY_KEY = readers({ of: hubWith('const ids = tasks ? stoppedOwnerTasks(tasks, cid, owner) : [];', 'const ids = tasks ? tasks.memberIds({ sessionKey: `claude:${cid}` }) : [];', 'its groups by its id alone', 'by-key') });
+  const NAMELESS = routesOf(M9.load(ROUTE, anchored(text(ROUTE), "id: who.now, name: null, ...stoppedCallerGroups(who) }", "id: who.now, name: null, groups: who.myGroups || [], inheritedGroups: [] }", 'a job of a stopped conversation is in no group'), 'in-no-group'));
+  const missed = await asked(row(YARD, 'yard'), { r: BY_KEY, table: NAMELESS });
+  ok(words(missed) === all(IN), '⑨ RED (its groups by its id alone, and a job of a stopped conversation in none): the row lets its member in at all six', missed);
+  const ROWED = await asked(row(YARD, 'yard'), { ops: M9.load(OPS, anchored(text(OPS), "r.state === 'ended' && cid ? reach(endedTarget(cid, r)) : reach(targetOf(", 'reach(targetOf(', 'a row of the list names no groups'), 'rowed'), props: M9.load(ENDS, anchored(text(ENDS), "r.state === 'ended' && cid ? reach({ conversationId: cid, webuiId: null, ...endedFacts(cid, r), ...require('./groups-hold.js').fact() }) : reach({", 'reach({', 'a row of the list names no groups'), 'rowed') });
+  ok(words(ROWED) === [OUT, OUT, OUT, IN, IN, HIDES].join(' | '), '⑨ RED (an ended row judged by the list, which names no groups for it, as it was): the member is listed and proposed', ROWED);
+
+  // the group ARCHIVED: it still leaves its ended conversation out, the group above does too, and what it was given it gives no more
+  tasks.update(YARD, { archived: true });
+  const LIVING = readers({ of: hubWith('const ids = tasks ? stoppedOwnerTasks(tasks, cid, owner) : [];', "const ids = tasks ? require('../grant-model.js').livingOf(stoppedOwnerTasks(tasks, cid, owner)) : [];", 'its living groups alone', 'living-alone') });
+  const shut = await asked(row(YARD, 'yard')), shutAbove = await asked(row(UP, 'harbour')), shutGiven = await asked(giveTo(YARD)), FREED = await asked(row(YARD, 'yard'), { r: LIVING });
+  ok(words(shut) === all(OUT, HIDES) && words(shutAbove) === all(OUT, HIDES) && words(shutGiven) === all(NO, HIDES), '⑨ …the group archived: it is left out as before, by the group above too, and a row given to the group lets it in no more', { shut, shutAbove, shutGiven });
+  ok([...KEY, LIST, PROPOSE].every((k) => FREED[k][0] === IN) && FREED[JOB][0] === HIDES, '⑨ RED (its living groups alone, at the reader of the five roads of a key): the archive hands the ended conversation to a key that leaves its group out', FREED);
+  tasks.update(YARD, { archived: false });
+
+  notListed();
+  const gone = await asked(row(YARD, 'yard')), goneBeside = await asked(row(LANE, 'lane'));
+  ok(words(gone) === [UNREAD, UNREAD, OUT, UNREAD, UNREAD, HIDES].join(' | ') && words(goneBeside) === [UNREAD, UNREAD, IN, UNREAD, UNREAD, IN].join(' | '), '⑨ the list does not name it any more: its job is judged by the folder the job recorded; a key\'s archive, resume, list and proposal by nothing, and they are refused', { gone, goneBeside });
+  const FORGETS = await asked(giveTo(YARD), { r: readers({ owner: anchored(OWNER, 'endedKeyOf(now, record)', 'endedKeyOf(now)', 'what the job recorded is not handed on') }) }), keeps = await asked(giveTo(YARD));
+  ok(keeps['jobs.wakeGrant'][0] === IN && FORGETS['jobs.wakeGrant'][0] === UNREAD, '⑨ …RED (what the job recorded is not handed on): a wake given to its own group is refused', { keeps: keeps['jobs.wakeGrant'], FORGETS: FORGETS['jobs.wakeGrant'] });
+  record = worked; const ASKS_RECORD = 'if (!far && !(k && k.cwd && d.folderUnknown === true)) return d;';
+  const byRecord = await asked(row(YARD, 'yard')), recordBeside = await asked(row(LANE, 'lane')), UNASKED = { ops: M9.load(OPS, anchored(anchored(text(OPS), ASKS_RECORD, 'return d;', 'its kept record is not asked'), 'endedGroups(cid, { cwd: r.cwd || null, hostId: r.host || null, endedAt: (r.ended && r.ended.at) || null })', 'endedGroups(cid)', 'the row\'s folder is not handed on'), 'unasked'), props: M9.load(ENDS, anchored(text(ENDS), 'endedGroups(cid, { cwd: r.cwd || null, hostId: r.host || null, endedAt: (r.ended && r.ended.at) || null })', 'endedGroups(cid)', 'the row\'s folder is not handed on'), 'unasked') };
+  const NO_RECORD = await asked(row(LANE, 'lane'), UNASKED); record = null;
+  ok(words(byRecord) === all(OUT, HIDES) && words(recordBeside) === all(IN), '⑨ …but its kept record names the folder: each of the six is judged by it', { byRecord, recordBeside });
+  ok(words(NO_RECORD) === [UNREAD, UNREAD, IN, UNREAD, UNREAD, IN].join(' | '), '⑨ RED (its kept record is not asked, as it was): archive, resume, list and proposal are refused for a folder that is known', NO_RECORD);
+  // …and the MACHINE of an ended row goes with its folder, at the list and at a proposal (主开发 r16888): a folder of the same name on another machine is of that machine's group
+  const THERE = tasks.create({ title: 'There crew', ctx: [{ path: `m-2::${worked}`, tags: ['discover'] }] }).id, NO_HOST = 'endedGroups(cid, { cwd: r.cwd || null, hostId: null, endedAt: (r.ended && r.ended.at) || null })', N9 = 'endedGroups(cid, { cwd: r.cwd || null, hostId: r.host || null, endedAt: (r.ended && r.ended.at) || null })', ROW_AT = N9, drops = (f) => M9.load(f, anchored(text(f), ROW_AT, NO_HOST, 'the machine of the row is not handed on'), 'no-host-of-the-row');
+  const both2 = async (o) => { record = worked; rowOn = 'm-2'; try { const hub = await asked(row(YARD, 'yard'), o), there = await asked(row(THERE, 'there'), o); return { [LIST]: `${hub[LIST][0]} · ${there[LIST][0]}`, [PROPOSE]: `${hub[PROPOSE][0]} · ${there[PROPOSE][0]}` }; } finally { record = null; rowOn = null; } };
+  const rowed = await both2(), ONE = { list: await both2({ ops: drops(OPS) }), propose: await both2({ props: drops(ENDS) }) }, right = `${IN} · ${HIDES}`, wrong = `${HIDES} · ${IN}`; tasks.update(THERE, { archived: true });
+  ok(rowed[LIST] === right && rowed[PROPOSE] === right, '⑨ …an ended row of another machine: a key\'s list and a proposal leave it out by the group of that folder there, and not by the group of a folder of the same name here', rowed);
+  ok(ONE.list[LIST] === wrong && ONE.list[PROPOSE] === right && ONE.propose[LIST] === right && ONE.propose[PROPOSE] === wrong, '⑨ RED (the row\'s machine not handed on, at the one and at the other): the member of that group is listed, and proposed', ONE);
+  // …nor does its record, and a resume asks the list for its row before it is refused (row B-96a4 joined with the release train, 主开发 r16827): a hub no page polls reads its list anew at no other place
+  const resumes = async (list, o) => { inList = list; try { return [(await asked(row(YARD, 'yard'), o))[KEY[1]], (await asked(row(LANE, 'lane'), o))[KEY[1]]]; } finally { inList = undefined; } }, its = (r) => r.map(([w]) => w).join(' | ');
+  const FRESH = { answered: true, row: { cwd: worked, hostId: null } }, NONE = { answered: true, row: null }, LATE_LIST = { answered: false, row: null }, AT_LIST = "if (v && !v.ok && v.code === 'groups_unreadable' && d.folderUnknown === true) {";
+  const found = await resumes(FRESH), nobody = await resumes(NONE), silent = await resumes(LATE_LIST), UNLISTED = { ops: M9.load(OPS, anchored(text(OPS), AT_LIST, 'if (false) {', 'the list is not asked before the refusal'), 'unlisted') }, HUSHED = { ops: M9.load(OPS, anchored(text(OPS), 'if (!l || l.answered !== true) d = { ...d, folderUnknown: false };', 'if (!l) d = { ...d };', 'a list that did not answer is taken for one that names nobody'), 'hushed') };
+  ok(its(found) === [OUT, IN].join(' | '), '⑨ …a fresh read of the list names its folder: a key\'s resume is judged by it, left out by its group and let in beside another', found);
+  ok(its(nobody) === '? not_found | ? not_found', '⑨ …no record and no row: there is no such conversation, and the key hears that', nobody);
+  ok(its(silent) === [UNREAD, UNREAD].join(' | ') && silent.every(([, why]) => /try again in a moment/.test(why) && !/is not known here/.test(why)), '⑨ …the list did not answer in time: refused, and the key hears «try again in a moment»', silent);
+  const refused = [await resumes(FRESH, UNLISTED), await resumes(NONE, UNLISTED)], hushed = await resumes(LATE_LIST, HUSHED);
+  ok(refused.every((r) => its(r) === [UNREAD, UNREAD].join(' | ')), '⑨ RED (the list is not asked before the refusal): the one no row leaves out is refused too, and an id nobody has is one whose folder is not known', refused);
+  ok(its(hushed) === '? not_found | ? not_found', '⑨ RED (a list that did not answer is taken for one that names nobody): the key hears that there is no such conversation', hushed);
+  const lost = await asked(row(YARD, 'yard'), { job: 'old' }), says = (r, re, not) => [...KEY, PROPOSE].every((k) => re.test(r[k][1]) && !not.test(r[k][1])), NOWHERE = /the folder the conversation worked in is not known here/, AGAIN = /try again in a moment/, NEITHER = all(UNREAD, UNREAD, HIDES);
+  ok(words(lost) === NEITHER && says(lost, NOWHERE, AGAIN) && NOWHERE.test(lost[LIST][1]) && !/until they can be/.test(lost[LIST][1]), '⑨ a folder that is known nowhere: none of the six, and a key hears that the folder is not known, never «try again in a moment»', lost);
+  // …what holds that ask (主开发 r16859). `alone` = the resume alone, wired up to the mode it would come back in (`MODE`: it was let in, and stops there by that name): how often the list was asked, `kept` = whether a record of it is kept, which names no folder
+  const MODE = "not_ready: this key's limits cannot be judged here", alone = async (list, shape, { kept = false, ops = src('server/conversation-ops.js'), deadOf = readers().deadOf } = {}) => {
+    const rows = [{ door: 'automation-key-reach', resource: 'ag-1', to: shape.to, except: shape.except }]; let asks = 0;
+    const verb = ops.automationVerbs({ activeSessions: new Map(), ...hub.reach, deadOf, endedGroups: readers().endedGroups, listFacts, resumeFactsOf: async () => ({ cwd: null, hostId: null, kept, goal: 'none', queue: 0, timerMark: null, mode: 'chat' }), listedRow: async () => { asks++; return list; }, isArchived: () => false, resumeRowOf: () => ({ resumeContinues: 'nothing', headless: true }), resumeLine: {} })[KEY[1]];
+    const v = await verb({ target: cid }, { caller: { conversationId: asker, sessionKey: `claude:${asker}`, name: 'Manager' }, keyId: 'ak-0001', scopes: [], reach: (target) => AK.reachVerdict({ keyId: 'ak-0001', caller: asker, target, reach: 'instance', reachRows: rows, nameOf }) }).catch((e) => ({ code: 'threw', why: e.message }));
+    return { said: `${v.code}: ${v.why}`, asks };
+  };
+  const OPEN = { to: [everyone], except: [] }, is = (x, re) => re.test(x.said), once = { beside: await alone(FRESH, row(LANE, 'lane')), member: await alone(FRESH, row(YARD, 'yard')), open: await alone(FRESH, OPEN) };
+  const TWICE = await alone(FRESH, row(LANE, 'lane'), { ops: M9.load(OPS, anchored(text(OPS), 'const askList = async () => inList || (inList = ', 'const askList = async () => (inList = ', 'each place asks the list for itself'), 'asked-twice') });
+  ok(once.beside.said === MODE && once.open.said === MODE && is(once.member, /^excepted: /) && Object.values(once).every((x) => x.asks === 1), '⑨ the list is asked for its row once: by a key that is let in, though the mode it comes back in needs the row too; by one that is refused; and by one no group decides for', once);
+  ok(TWICE.said === MODE && TWICE.asks === 2, '⑨ RED (each place asks the list for itself): twice, and each ask may be a sweep', TWICE);
+  const bare = await alone(NONE, row(LANE, 'lane'), { kept: true }), BARE = await alone(NONE, row(LANE, 'lane'), { kept: true, ops: M9.load(OPS, anchored(text(OPS), "else if (k && k.kept === false) return { ok: false, code: 'not_found'", "else return { ok: false, code: 'not_found'", 'no row is enough'), 'no-row-is-enough') });
+  ok(is(bare, /^groups_unreadable: /) && is(bare, NOWHERE) && is(BARE, /^not_found: /), '⑨ a kept record that names no folder, and no row: refused, its folder is not known; RED (no row is enough): the key hears that there is no such conversation, and there is one', { bare, BARE });
+  const theirs = { group: await alone(FRESH, giveTo(YARD)), above: await alone(FRESH, giveTo(UP)), other: await alone(FRESH, giveTo(LANE)) }, UNGIVEN = await alone(FRESH, giveTo(YARD), { ops: M9.load(OPS, anchored(text(OPS), AT_LIST, 'if (false) {', 'the list is not asked before the refusal'), 'ungiven') });
+  ok(theirs.group.said === MODE && theirs.above.said === MODE && is(theirs.other, /^not_granted: /) && is(UNGIVEN, /^groups_unreadable: /), '⑨ a key given to one group: the row names a folder of that group, and it is let in, by the group above too; given to another group, it is not; RED (the list is not asked before the refusal): refused by the conversation\'s own group', { theirs, UNGIVEN });
+  const AWAY = { answered: true, row: { cwd: worked, host: 'm-2' } }, far = { out: await alone(AWAY, row(YARD, 'yard')), given: await alone(AWAY, giveTo(YARD)) }, HERE = { ops: M9.load(OPS, anchored(text(OPS), 'hostId: l.row.hostId || l.row.host || null }) || d; }', 'hostId: null }) || d; }', 'the row\'s machine is not handed on'), 'no-machine') }, NEAR = { out: await alone(AWAY, row(YARD, 'yard'), HERE), given: await alone(AWAY, giveTo(YARD), HERE) };
+  ok(far.out.said === MODE && is(far.given, /^not_granted: /) && is(NEAR.out, /^excepted: /) && NEAR.given.said === MODE, '⑨ the row is of another machine: a folder of the same name there is not the group\'s, so its key does not reach it and its leave-out does not stop it; RED (the machine is not handed on): both the other way round', { far, NEAR });
+  const breaks = (target, owner) => { if (owner) throw new Error('the store broke off'); return readers().deadOf(target); }, broke = await alone(FRESH, row(LANE, 'lane'), { deadOf: breaks }), LOOSE = await alone(FRESH, row(LANE, 'lane'), { deadOf: breaks, ops: M9.load(OPS, anchored(anchored(text(OPS), 'else if (l.row) { try { d = deadOf(', 'else if (l.row) { d = deadOf(', 'the second look stands outside a try'), ' || d; } catch { d = { ...d, folderUnknown: false }; } }', ' || d; }', 'the second look stands outside a try'), 'no-try') });
+  ok(is(broke, /^groups_unreadable: /) && is(broke, AGAIN) && !is(broke, NOWHERE) && LOOSE.said === 'threw: the store broke off', '⑨ the store throws as it is judged by the folder found: the first reading stands, refused, and the key hears «try again in a moment»; RED (outside a try): it throws, and the key would hear the store\'s own words', { broke, LOOSE });
+  const SURE = { ops: M9.load(OPS, anchored(text(OPS), 'const unknownOf = (d) => (d && d.groupsUnreadable === true ?', 'const unknownOf = (d) => (false ?', 'what is not known is not said'), 'sure'), wake: M9.load(WAKE, anchored(text(WAKE), '...(inherited === null || unread ? { groupsUnreadable: true } : {})', '...(inherited === null ? { groupsUnreadable: true } : {})', 'what is not known is not said'), 'sure'),
+    props: M9.load(ENDS, anchored(text(ENDS), '...(d.groupsUnreadable || !d.inherited ? { groupsUnreadable: true } : {})', '...{}', 'what is not known is not said'), 'sure'),
+    table: routesOf(M9.load(ROUTE, anchored(text(ROUTE), 'inheritedGroups: f.inherited, ...(f.groupsUnreadable ? { groupsUnreadable: true } : {}) };', 'inheritedGroups: f.inherited };', 'what is not known is not said'), 'sure')) };
+  const sure = await asked(row(YARD, 'yard'), { job: 'old', ...SURE });
+  ok(words(sure) === all(IN), '⑨ RED (what is not known is not said): a member whose folder nobody knows is let in at all six', sure);
+  notRead();
+  const early = await asked(row(YARD, 'yard'), { job: 'old' }), told = await asked(row(LANE, 'lane')), NOT_YET = /could not be read just now/;
+  ok(words(early) === NEITHER && says(early, AGAIN, NOWHERE) && NOT_YET.test(early[LIST][1]) && /until they can be/.test(early[LIST][1]) && words(told) === NEITHER, '⑨ the list of conversations not read yet: none of the six, and a key hears «try again in a moment»; the folder a job recorded is not taken as where the conversation is now', { early, told });
+  const TAKEN = await asked(row(LANE, 'lane'), { r: readers({ of: hubWith('!!(ids.partial || ids.unread || ids.keptUnread)', '!!(ids.partial || ids.unread)', 'a list not read is not said', 'taken') }) });
+  ok(TAKEN['jobs.wakeGrant'][0] === IN, '⑨ RED (a list not read is not said): the job\'s own record is taken as sure', TAKEN['jobs.wakeGrant']);
+  const warm = SESSIONS.keptWarm; SESSIONS.keptWarm = () => 'paused';
+  try {
+    const PAUSED = /discovery is paused because a storage mount does not answer/, paused = await asked(row(YARD, 'yard'), { job: 'old' });
+    ok(words(paused) === NEITHER && says(paused, PAUSED, AGAIN) && says(paused, /asking again will not help until that storage answers/, NOWHERE) && PAUSED.test(paused[LIST][1]), '⑨ …and not read because a storage mount does not answer: none of the six, and a key hears that, and that asking again will not help until it does', paused);
+    const HASTY = await asked(row(YARD, 'yard'), { job: 'old', r: readers({ of: hubWith("folderUnknown = ids.keptPaused ? 'paused' : ", 'folderUnknown = ', 'the pause is not handed on', 'hasty') }) });
+    ok(words(HASTY) === NEITHER && says(HASTY, AGAIN, PAUSED), '⑨ RED (the pause not handed on): a key hears «try again in a moment» while nothing will read the list', HASTY);
+  } finally { SESSIONS.keptWarm = warm; }
+
+  disk.held = []; const late = at('late', 'x'), LATE = tasks.create({ title: 'Late crew', parents: [UP], ctx: [{ path: 'late', tags: ['discover'] }] }).id; listed(late); readers().deadOf(cid); await tasks._mfacts.wait([['realpath', late]], 60e3);
+  const first = readers().deadOf(cid); if (!first.groups.includes(GM.markReading(LATE))) throw new Error(`NOT FORMED: the folder of its group is still being read (${JSON.stringify(first)})`);
+  const slow = await asked(row(LATE, 'late')), slowAbove = await asked(row(UP, 'harbour')), READING = /still being read/;
+  ok(words(slow) === NEITHER && words(slowAbove) === NEITHER && says(slow, READING, NOWHERE) && says(slowAbove, READING, NOWHERE) && READING.test(slow[LIST][1]), '⑨ the folder of its group still being read: none of the six, and a key hears that a group is still being read', { slow, slowAbove });
+  for (const go of disk.held.splice(0)) go(); disk.held = null; await settle();
+  const read = await asked(row(LATE, 'late')); ok(words(read) === all(OUT, HIDES), '⑨ …read: it is left out', read);
+
+  // the record names another machine than the list's row does: a home several machines share lists every machine's conversation as this hub's, or it came back on this hub since: nobody here knows which
+  const AFAR = tasks.create({ title: 'Far crew', ctx: [{ path: `m-2::${worked}`, tags: ['discover'] }] }).id, BOTH = tasks.create({ title: 'Both crew', sessions: [`claude:${cid}`] }).id; JOBS.set('far', { id: 'far', owner: { conversation: { id: cid }, cwd: worked, hostId: 'm-2' } });
+  const seen = (host, cwd = worked) => SESSIONS._noteSweepFacts([[`claude:${cid}`, cwd, host, 'claude', cid, cid]]), doors = (r) => `${r['jobs.wakeGrant'][0]} · ${r[JOB][0]}`, whys = new Set();
+  const faring = async () => { const got = {}; for (const [k, shape] of Object.entries({ hub: row(YARD, 'yard'), above: row(UP, 'harbour'), far: row(AFAR, 'far'), toHub: giveTo(YARD), toFar: giveTo(AFAR), beside: row(LANE, 'lane'), toBoth: giveTo(BOTH), open: OPEN })) { const r = await asked(shape, { job: 'far' }); got[k] = doors(r); if (r['jobs.wakeGrant'][0] === UNREAD) whys.add(r['jobs.wakeGrant'][1]); } return got; };
+  const both = { let: `${IN} · ${IN}`, out: `${OUT} · ${HIDES}`, no: `${NO} · ${HIDES}`, not: `${UNREAD} · ${HIDES}` }, say = (r) => Object.values(r).join(' | ');
+  seen('m-2'); await settle(); const agreed = await faring(); seen(null); const split = await faring(), handed = WIRED(tasks, cid, JOBS.get('far').owner);
+  ok(say(agreed) === [both.let, both.let, both.out, both.no, both.let, both.let, both.let, both.let].join(' | '), '⑨ a job of a conversation on another machine, and the list names it there: judged by that machine\'s folders, never by a folder of the same name here', agreed);
+  ok(say(split) === [both.not, both.not, both.not, both.not, both.not, both.not, both.let, both.let].join(' | '), '⑨ …the list names it on this hub, and the job on the other machine: its groups are not known, so neither «everyone but» a group lets it in nor what was given to the group of one of the two folders; a group that names the conversation itself still counts, and a row that names no group is judged as ever', split);
+  ok(whys.size > 0 && [...whys].every((w) => /name two different machines for it/.test(w) && !AGAIN.test(w) && /; the person can still set it on the job's own card$/.test(w)) && JSON.stringify(handed) === JSON.stringify({ groups: [BOTH], inherited: [], groupsUnreadable: true, folderUnknown: 'machines' }), '⑨ …the key hears why, no «try again», and the one way on: the person, on the job\'s own card. No group is handed on with the mark of one still being read: written down in a draft, that mark would be asked again by one of the two places, and taken as sure', { whys: [...whys], handed });
+  const HERE_OR_THERE = "String(row.host || '') !== String(at.hostId)) {", ALIKE = "groups = first.filter((id) => !stillReading([id]) && others.every((l) => l.includes(id))); unread = true;\n        const read = late ? false : Number(at.endedAt) > 0 ? require('../routes/sessions').listHolds(at.endedAt) : true; folderUnknown = read === true ? 'machines' : read;", OWN_PLACE = '...(at.cwd ? [stoppedOwnerGroupIds(tasks, cid, owner, M.ownerSince(owner))] : [])';
+  const wakes2 = async (rows, job, ...how) => { const got = []; for (const shape of rows) got.push((await asked(shape, { job, ...(how.length ? { r: readers({ of: hubWith(...how) }) } : {}) }))['jobs.wakeGrant'][0]); return got.join(' | '); }, TWO = [row(YARD, 'yard'), row(AFAR, 'far')];
+  const BY_RECORD = await wakes2(TWO, 'far', HERE_OR_THERE, 'false) {', 'the row of the list is not asked', 'by-record'), BY_ROW = await wakes2(TWO, 'far', ALIKE, 'groups = [...others[0]];', 'the row alone is taken', 'by-row');
+  ok(BY_RECORD === [IN, OUT].join(' | ') && BY_ROW === [OUT, IN].join(' | '), '⑨ RED (one of the two taken as sure): by the machine of the record a key for «everyone but the group» of the folder here reaches its member; by the row, one for «everyone but the group» of the folder there does', { BY_RECORD, BY_ROW });
+  // …and the folder the record names on that machine is a third place: a link keeps the name it was opened by, and the list the folder it leads to
+  const plain = at('plain', 'x'), linked = path.join(ROOT, 'home', 'linked'), LINKED = tasks.create({ title: 'Linked crew', ctx: [{ path: `m-2::${linked}`, tags: ['discover'] }] }).id; JOBS.set('link', { id: 'link', owner: { conversation: { id: cid }, cwd: linked, hostId: 'm-2' } });
+  seen(null, plain); WIRED(tasks, cid); await tasks._mfacts.wait([['realpath', plain]], 60e3); if (WIRED(tasks, cid).groups.join() !== BOTH || WIRED(tasks, cid).groupsUnreadable) throw new Error(`NOT FORMED: the folder the list names is of no group, and was read (${JSON.stringify(WIRED(tasks, cid))})`);
+  const third = await wakes2([row(LINKED, 'linked'), OPEN], 'link'), UNASKED_PLACE = await wakes2([row(LINKED, 'linked'), OPEN], 'link', OWN_PLACE, '', 'the folder of the record is not asked', 'no-own-place');
+  ok(third === [UNREAD, IN].join(' | ') && UNASKED_PLACE === [IN, IN].join(' | '), '⑨ the folder of the record on its own machine is of a group the other places do not name: not known either; RED (it is not asked): the group\'s member is let in where the group is left out', { third, UNASKED_PLACE });
+  JOBS.delete('link'); tasks.update(BOTH, { archived: true }); seen(null); WIRED(tasks, cid, JOBS.get('far').owner); await settle();
+  // …ONE THAT RUNS is asked first, by its session (主开发 r16888): on the other machine of the shared home, where its row of the list names no machine for as long as it runs
+  const wake = async (shape, { job = 'far', r = readers(), mod = src('server/delivery-wake.js') } = {}) => {
+    const rows = [{ door: 'automation-key-reach', resource: 'ag-1', to: shape.to, except: shape.except }], set = [], jobs = { ready: true, jobs: JOBS, changeWakeGrants: async (l) => { set.push(...l); return { ok: true, rows: [{ ok: true, changed: true }] }; } };
+    const v = await mod.automationVerbs({ jobs: () => jobs, ownerFactsOf: r.ownerFactsOf, ownerListed: r.ownerListed })['jobs.wakeGrant']({ job, grant: true }, { caller: { conversationId: asker }, keyId: 'ak-0001', reach: (target) => AK.reachVerdict({ keyId: 'ak-0001', caller: asker, target, reach: 'instance', reachRows: rows, nameOf }) });
+    if (said(v) === IN !== (set.length === 1)) throw new Error(`NOT FORMED: a wake that is let in is set, and no other (${JSON.stringify(v)})`); return [said(v), String(v.why || ''), Object.keys(v).join()];
+  }, five = async (o) => { const got = []; for (const shape of [row(LANE, 'lane'), row(YARD, 'yard'), row(AFAR, 'far'), giveTo(AFAR), giveTo(YARD)]) got.push((await wake(shape, o))[0]); return got.join(' | '); };
+  const UNLIVE = { r: readers({ owner: anchored(OWNER, 'const live = liveFactsOf(now, record && record.sessionId); if (live) return live; ', '', 'the one that runs is not looked for') }) }, SILENT = { r: readers({ live: anchored(LIVE, 'inherited: g.unreadable ? null : g.inherited, ...(g.unreadable ? { groupsUnreadable: true } : {}) }', 'inherited: g.inherited }', 'that its groups were not read is not handed on') }) };
+  activeSessions.set('w-gone', { ...session(8, 'gone'), cwd: worked, host: 'm-2' }); let afar; const heldAs = tasks._unread;
+  try { afar = { now: await five(), RED: await five(UNLIVE) }; tasks._unread = { at: 1, file: 'task-groups.json' }; try { afar.held = await wake(row(LANE, 'lane')); afar.HELD = (await wake(row(YARD, 'yard'), SILENT))[0]; } finally { tasks._unread = heldAs; } } finally { activeSessions.delete('w-gone'); }
+  ok(afar.now === [IN, IN, OUT, IN, NO].join(' | '), '⑨ …it runs on the other machine: «everyone but another group» lets its job\'s wake in, «everyone but its group» refuses it, what was given to its group lets it in; a hub folder of the same name says nothing of it', afar);
+  ok(afar.RED === Array(5).fill(UNREAD).join(' | '), '⑨ RED (its session is not looked for, as it was): refused by every row that names any group, for as long as it runs', afar.RED);
+  // …one id may run twice, on two machines (a shared home): judged by the session the job was made by; a job that names none of the two, by neither, where they are not of the same groups
+  JOBS.set('far-2', { id: 'far-2', owner: { ...JOBS.get('far').owner, sessionId: 'w-far' } }); const twice = {}, near2 = { ...session(8, 'gone'), cwd: worked }, FIRST = { r: readers({ live: anchored(LIVE, 'facts.every((f) => said(f) === said(facts[0]))', 'true', 'the first that is found is taken') }) }, WHICH = { r: readers({ live: anchored(LIVE, '(own ? [own] : all)', 'all', 'which of them made the job is not asked') }) };
+  try {
+    activeSessions.set('w-near', near2); activeSessions.set('w-far', { ...near2, host: 'm-2' });
+    twice.named = await five({ job: 'far-2' }); twice.WHICH = await five({ job: 'far-2', ...WHICH }); twice.unnamed = await five(); twice.why = (await wake(row(LANE, 'lane')))[1]; twice.FIRST = await five(FIRST);
+    activeSessions.set('w-near', { ...near2, host: 'm-2' }); twice.alike = await five();
+    // …and while a group of one of the two is still being read, that is why: «try again in a moment»
+    const slow9 = at('twice9', 'x'); tasks.create({ title: 'Twice crew 9', ctx: [{ path: 'twice9', tags: ['discover'] }] }); disk.held = []; const near9 = { ...near2, cwd: slow9 }, read9 = () => hub.automationGroupsRead(near9, 'w-near').ids; activeSessions.set('w-near', near9);
+    read9(); await tasks._mfacts.wait([['realpath', slow9]], 60e3); if (!GM.stillReading(read9())) throw new Error(`NOT FORMED: a group of the one that runs here is still being read (${JSON.stringify(read9())})`);
+    twice.slow = await wake(row(LANE, 'lane')); twice.SLOW = await wake(row(LANE, 'lane'), { r: readers({ live: anchored(LIVE, "f.groupsUnreadable || require('../grant-model.js').stillReading(f.groups)", 'f.groupsUnreadable', 'whether a group is still being read is not asked') }) });
+    for (const go of disk.held.splice(0)) go(); disk.held = null; await settle();
+  } finally { activeSessions.delete('w-near'); activeSessions.delete('w-far'); }
+  const NONE5 = Array(5).fill(UNREAD).join(' | '), FAR5 = [IN, IN, OUT, IN, NO].join(' | ');
+  ok(twice.named === FAR5 && twice.alike === FAR5 && twice.unnamed === NONE5 && /name two different machines for it/.test(twice.why), '⑨ …it runs twice, here and on the other machine: judged by the session its job was made by; where the job names neither, its groups are not known, and two of the same groups are judged as one', twice);
+  ok(twice.WHICH === NONE5 && twice.FIRST === [IN, OUT, IN, NO, IN].join(' | '), '⑨ RED (which of them made the job is not asked): refused; RED (the first that is found is taken): judged by the one here, and a member of the group there is let in where that group is left out', twice); JOBS.delete('far-2');
+  ok(twice.slow[0] === UNREAD && AGAIN.test(twice.slow[1]) && !/two different machines/.test(twice.slow[1]) && /two different machines/.test(twice.SLOW[1]), '⑨ …a group of one of the two still being read: the key hears «try again in a moment»; RED (not asked): «two machines», and the read that comes may make them alike', twice);
+  ok(afar.held[0] === UNREAD && AGAIN.test(afar.held[1]) && afar.HELD === IN, '⑨ …its groups cannot be read: that is said, as this key\'s other verbs say it of one that runs; RED (not handed on): let in', { held: afar.held, HELD: afar.HELD });
+  // …STOPPED: «two machines» is the last word. Its end may be younger than the list, which still has the row of a running one: the list is asked anew, once, and then judged by
+  const listAnew = SESSIONS.listAnew, TWO_WORD = /name two different machines for it/; let asks = 0;
+  const ENDED_AT = 4242, since9 = [], ends9 = async (on, reads, shapes, o, rowed = null) => { endedOn = on; endedAt = ENDED_AT; SESSIONS.listAnew = async (at) => { asks++; since9.push(at); return reads(); }; const got = []; try { for (const shape of shapes) { asks = 0; seen(rowed); got.push([...(await wake(shape, o)), asks]); } } finally { endedOn = endedAt = null; SESSIONS.listAnew = listAnew; } return got; };
+  const NEW = () => { seen('m-2'); return true; }, NOT_IN_TIME = () => false, SHAPES9 = [row(YARD, 'yard'), row(AFAR, 'far'), OPEN], brief = (l) => l.map(([w, , , n]) => `${w} ${n}`).join(' | ');
+  const newer = await ends9('m-2', NEW, SHAPES9), tooLate = await ends9('m-2', NOT_IN_TIME, SHAPES9), broke9 = await ends9('m-2', () => { throw new Error('the list broke off'); }, SHAPES9), cameBack = await ends9(null, NEW, SHAPES9);
+  ok(brief(newer) === `${IN} 1 | ${OUT} 1 | ${IN} 0` && since9.length === 6 && since9.every((at) => at === ENDED_AT), '⑨ …its end is younger than the list: the list is asked anew, once, for the time of that end, and it is judged by the machine its row has now; a row that names no group never asks', { newer, since9 });
+  ok([tooLate, broke9].every((l) => brief(l) === `${UNREAD} 1 | ${UNREAD} 1 | ${IN} 0` && l.slice(0, 2).every(([, why]) => AGAIN.test(why) && !TWO_WORD.test(why))), '⑨ …the list could not be read anew in time, or its read broke off: refused, and the key hears «try again in a moment»', { tooLate, broke9 });
+  ok(brief(cameBack) === `${UNREAD} 0 | ${UNREAD} 0 | ${IN} 0` && cameBack.slice(0, 2).every(([, why, keys]) => TWO_WORD.test(why) && !AGAIN.test(why) && keys === 'ok,code,why'), '⑨ …its kept record names no other machine: the list is as new as that, it is not asked, and «two machines» stands; the answer holds the words alone', cameBack);
+  const UNASKED9 = await ends9('m-2', NEW, SHAPES9, { mod: M9.load(WAKE, anchored(text(WAKE), "if (j.doubt && typeof ownerListed === 'function') {", 'if (false) {', 'the list is not asked anew'), 'not-asked-anew') }), SETTLED = await ends9('m-2', NOT_IN_TIME, SHAPES9, { mod: M9.load(WAKE, anchored(text(WAKE), 'j = judged(read);', 'j = judged();', 'a read that did not come is taken for the last word'), 'settled-too-soon') });
+  const ALWAYS = await ends9(null, NOT_IN_TIME, SHAPES9, { r: readers({ listed: anchored(LISTED, "if (!kept || !require('../task-membership.js').onOtherMachine(kept.hostId) || (row && String(row.host || '') === String(kept.hostId))) return true;", 'kept = kept || {};', 'the list is asked whatever the record names') }) });
+  ok(brief(UNASKED9) === `${UNREAD} 0 | ${UNREAD} 0 | ${IN} 0` && UNASKED9.slice(0, 2).every(([, why]) => TWO_WORD.test(why)) && SETTLED.slice(0, 2).every(([, why]) => TWO_WORD.test(why)) && ALWAYS.slice(0, 2).every(([, why, , n]) => AGAIN.test(why) && n === 1), '⑨ RED (not asked anew): refused for two machines, and the next list names one; RED (a read that did not come): the same; RED (asked whatever the record names): «try again», and no read brings an end to it', { UNASKED9, SETTLED, ALWAYS });
+  // …its record is looked for under every harness: one that no name, setting or group list knows is «claude:<id>» by its key, and its record is not; a row of a third machine is as old as one of none
+  const unnamed9 = async (o) => { endedAs = 'codex'; try { return await ends9('m-2', NEW, SHAPES9, o); } finally { endedAs = 'claude'; } }, kin = await unnamed9(), KIN = await unnamed9({ r: readers({ listed: anchored(LISTED, 'for (const k of ownerKeysOf(now)) {', 'for (const k of [`claude:${now}`]) {', 'its record is looked for by one spelling of its id') }) });
+  const moved9 = await ends9('m-2', NEW, SHAPES9, {}, 'm-3'), MOVED9 = await ends9('m-2', NEW, SHAPES9, { r: readers({ listed: anchored(LISTED, "String(row.host || '') === String(kept.hostId)", 'row.host', 'any machine of the row will do') }) }, 'm-3');
+  ok([kin, moved9].every((l) => brief(l) === brief(newer)) && [KIN, MOVED9].every((l) => brief(l) === `${UNREAD} 0 | ${UNREAD} 0 | ${IN} 0` && TWO_WORD.test(l[0][1])), '⑨ …kept under another harness than its key says, or listed on a third machine since: the list is asked anew all the same; RED (looked for by one spelling; any machine of the row will do): «two machines», and nothing reads the list', { kin, moved9, KIN, MOVED9 });
+  // …nothing reads the list while the hub's discovery is paused: that is said; and after a start one that runs on the other machine is not back yet: «try again in a moment»
+  const PAUSED9 = /discovery is paused because a storage mount does not answer[^]*asking again will not help until that storage answers/, rests9 = await ends9('m-2', () => 'paused', SHAPES9), RESTS9 = await ends9('m-2', () => 'paused', SHAPES9, { mod: M9.load(WAKE, anchored(text(WAKE), "f.folderUnknown === 'machines' && read !== true ? read : f.folderUnknown", "f.folderUnknown === 'machines' && read !== true ? false : f.folderUnknown", 'the pause is not handed on'), 'pause-unsaid') });
+  const starts9 = await ends9('m-2', NEW, SHAPES9, { r: readers({ back: false }) }), STARTS9 = await ends9(null, NEW, SHAPES9, { r: readers({ back: false, listed: anchored(LISTED, 'if (!remoteSettled) return false;', '', 'whether they are back is not asked') }) });
+  ok(brief(rests9) === `${UNREAD} 1 | ${UNREAD} 1 | ${IN} 0` && rests9.slice(0, 2).every(([, why]) => PAUSED9.test(why) && !AGAIN.test(why) && !TWO_WORD.test(why)) && RESTS9.slice(0, 2).every(([, why]) => AGAIN.test(why)), '⑨ …the hub\'s discovery is paused: the key hears that, and that asking again will not help until the storage answers; RED (not handed on): «try again in a moment»', { rests9, RESTS9 });
+  ok(brief(starts9) === `${UNREAD} 0 | ${UNREAD} 0 | ${IN} 0` && starts9.slice(0, 2).every(([, why]) => AGAIN.test(why) && !TWO_WORD.test(why)) && STARTS9.slice(0, 2).every(([, why]) => TWO_WORD.test(why)), '⑨ …the conversations left running on the other machines are not back after a start: «try again in a moment»; RED (not asked): «two machines», and it may run there', { starts9, STARTS9 });
+  // …THE FOUR DOORS THAT KNOW WHEN IT ENDED (a key's archive and resume by its kept record, the list and a proposal by its row) judge it by the three places too, and say of an older list what it is
+  const listHolds = SESSIONS.listHolds, four9 = async (answer, shape, o) => { endedOn = rowOn = 'm-2'; record = worked; endedAt = ENDED_AT; seen(null); const at9 = []; SESSIONS.listHolds = (at) => { at9.push(at); return answer; }; SESSIONS.listAnew = async () => answer; try { return { got: await asked(shape, o), at9 }; } finally { endedOn = rowOn = record = endedAt = null; SESSIONS.listHolds = listHolds; SESSIONS.listAnew = listAnew; } };
+  const FOUR9 = [KEY[0], KEY[1], LIST, PROPOSE], of4 = ({ got }) => FOUR9.map((k) => got[k][0]).join(' | '), hear4 = ({ got }, re, not) => FOUR9.every((k) => re.test(got[k][1]) && !not.test(got[k][1])), UN4 = Array(4).fill(UNREAD).join(' | '), OLD9 = /until they can be|try again in a moment/;
+  const four = { late: await four9(false, row(AFAR, 'far')), paused: await four9('paused', row(AFAR, 'far')), last: await four9(true, row(AFAR, 'far')), open: await four9(false, OPEN) };
+  ok([four.late, four.paused, four.last].every((r) => of4(r) === UN4 && r.at9.length > 0 && r.at9.every((at) => at === ENDED_AT)) && of4(four.open) === Array(4).fill(IN).join(' | '), '⑨ …ended on the other machine, and the list\'s row names none: a key\'s archive, resume, list and proposal do not know its groups either; a row that names no group is judged as ever', four);
+  ok(hear4(four.late, OLD9, TWO_WORD) && hear4(four.paused, /discovery is paused/, TWO_WORD) && hear4(four.last, TWO_WORD, AGAIN), '⑨ …and each of the four hears «not read just now» while the list is older than the end, the pause where nothing reads it, and «two machines» only of a list as new as the end', four);
+  const DROP9 = [N9, "endedGroups(cid, { cwd: r.cwd || null, hostId: r.host || null })", 'when it ended is not handed on'], UNTOLD9 = { ops: M9.load(OPS, anchored(anchored(text(OPS), ...DROP9), 'hostId: k.hostId || null, endedAt: k.stoppedAt || null }', 'hostId: k.hostId || null }', DROP9[2]), 'end-untold'), props: M9.load(ENDS, anchored(text(ENDS), ...DROP9), 'end-untold') };
+  const untold = await four9(false, row(AFAR, 'far'), UNTOLD9), BY_LIST = await four9(false, row(AFAR, 'far'), { ops: M9.load(OPS, anchored(text(OPS), ASKS_RECORD, "if (!(k && k.cwd && d.folderUnknown === true)) return d;", 'the machine its record names is not looked at'), 'record-of-no-machine') });
+  ok(hear4(untold, TWO_WORD, AGAIN) && of4(BY_LIST) === [IN, IN, UNREAD, UNREAD].join(' | '), '⑨ RED (when it ended is not handed on): «two machines» at all four, and the next list would tell; RED (the machine its kept record names is not looked at): a key archives and resumes a member of the group it leaves out', { untold, BY_LIST });
+  const twoLooks = (target, owner) => { if (owner) throw new Error('the store broke off'); return readers().deadOf(target); }, off9 = await four9(false, row(AFAR, 'far'), { r: { ...readers(), deadOf: twoLooks } }), OFF9 = await four9(false, row(AFAR, 'far'), { r: { ...readers(), deadOf: twoLooks }, ops: M9.load(OPS, anchored(text(OPS), 'catch { return far ? untold : d; }', 'catch { return d; }', 'the first look stands'), 'first-look-stands') });
+  ok(of4(off9) === UN4 && [0, 1].every((k) => AGAIN.test(off9.got[KEY[k]][1])) && of4(OFF9) === [IN, IN, UNREAD, UNREAD].join(' | '), '⑨ …the store throws at the second look: the folder of this hub is no answer for one that ended elsewhere, and asking again may tell; RED (the first look stands): archived and resumed by it', { off9, OFF9 });
+  const keptOf = async () => { throw new Error('its record broke off'); }, torn9 = await four9(false, row(AFAR, 'far'), { keptOf }), tornOpen = await four9(false, OPEN, { keptOf }), TORN9 = await four9(false, row(AFAR, 'far'), { keptOf, ops: M9.load(OPS, anchored(text(OPS), 'catch { return untold; }', 'catch { /* none was read */ }', 'a record that could not be read is none'), 'torn-is-none') });
+  ok(of4(torn9) === UN4 && [0, 1].every((k) => AGAIN.test(torn9.got[KEY[k]][1])) && of4(tornOpen) === Array(4).fill(IN).join(' | ') && of4(TORN9) === [IN, IN, UNREAD, UNREAD].join(' | '), '⑨ …its kept record cannot be read: whether it ended elsewhere is not known, and a key\'s archive and resume say «try again in a moment»; a row that names no group is judged as ever; RED (taken for no record): archived and resumed by the list\'s row', { torn9, tornOpen, TORN9 });
+  const BY_CARD = (act) => new RegExp(`; the person can still ${act} it from its card in the sidebar$`), WAYLESS = await four9(true, row(AFAR, 'far'), { ops: M9.load(OPS, anchored(text(OPS), "v.code === 'groups_unreadable' && d.folderUnknown === 'machines' ? `", 'false ? `', 'the way on is not named'), 'no-way-on') });
+  ok(['archive', 'resume'].every((act, k) => BY_CARD(act).test(four.last.got[KEY[k]][1]) && ![four.late, four.paused, WAYLESS].some((r) => BY_CARD(act).test(r.got[KEY[k]][1])) && TWO_WORD.test(WAYLESS.got[KEY[k]][1])), '⑨ …where «two machines» is the last word, a key\'s archive and resume name the one way on, the person\'s own, and only there; RED (not named): the refusal ends with no way on', { last: four.last, WAYLESS });
+  // …and it comes back live while its kept record is read: it runs, so an archive ends it through the gate or not at all
+  const cameLive = async (ops = src('server/conversation-ops.js')) => {
+    const live = new Map(), marked = [], rows = [{ door: 'automation-key-reach', resource: 'ag-1', to: OPEN.to, except: OPEN.except }]; seen(null);
+    const verbs = ops.automationVerbs({ activeSessions: live, ...hub.reach, deadOf: readers().deadOf, resumeFactsOf: async () => { live.set('sess-back', { backend: 'claude', claudeSessionId: cid, mode: 'terminal', cwd: worked, name: 'Back' }); return { cwd: worked, hostId: null, kept: true }; }, archive: (k) => { marked.push(k); return { ok: true }; }, isArchived: () => false });
+    const v = await verbs['conversations.archive']({ target: cid }, { caller: { conversationId: asker, sessionKey: `claude:${asker}`, name: 'Manager' }, keyId: 'ak-0001', scopes: [], reach: (target) => AK.reachVerdict({ keyId: 'ak-0001', caller: asker, target, reach: 'instance', reachRows: rows, nameOf }) });
+    if (live.size !== 1) throw new Error('NOT FORMED: it comes back while its record is read'); return `${v.ok ? 'archived' : v.code} ${marked.join()}`;
+  };
+  const back9 = await cameLive(), ONCE9 = await cameLive(M9.load(OPS, anchored(text(OPS), 'd = await endedOf(args.target); hit = findSession(args.target); }', 'd = await endedOf(args.target); }', 'it is looked for once'), 'looked-for-once'));
+  ok(back9 === 'person_only ' && ONCE9 === `archived claude:${cid}`, '⑨ …it comes back live while an archive reads its kept record: it is one that runs, the gate of an end answers, and nothing is archived; RED (looked for once): archived as it runs', { back9, ONCE9 });
+  // …and none of the three places is taken as sure where a later one cannot be asked
+  const breaksAt = async (n, o) => { let k = 0; const whole = tasks.memberIds; tasks.memberIds = function (...a) { if (++k === n) throw new Error('the store broke off'); return whole.apply(this, a); }; seen(null); try { const r = await wake(row(YARD, 'yard'), o); return [...r, k]; } finally { delete tasks.memberIds; } }, LEFT = { r: readers({ of: hubWith('} catch { groups = []; unread = true; folderUnknown = false; }', '} catch { }', 'the first reading stands', 'first-stands') }) };
+  const cuts = [await breaksAt(2), await breaksAt(3)], CUTS = [await breaksAt(2, LEFT), await breaksAt(3, LEFT)];
+  ok(cuts.every(([w, why, , k], i) => w === UNREAD && AGAIN.test(why) && !TWO_WORD.test(why) && k === i + 2) && CUTS.every(([w]) => w === IN), '⑨ …the second or the third place cannot be asked: its groups are not known, and the key hears «try again in a moment»; RED (what the first one said stands): a member of the group of this hub\'s folder is let in', { cuts, CUTS });
+  // …nor is it «two machines» while one of them is still being read
+  disk.held = []; const soon = at('soon9', 'x'), SOON9 = tasks.create({ title: 'Soon crew 9', ctx: [{ path: 'soon9', tags: ['discover'] }] }).id; JOBS.set('soon', { id: 'soon', owner: { conversation: { id: cid }, cwd: soon, hostId: 'm-2' } }); seen(null, soon); WIRED(tasks, cid); await tasks._mfacts.wait([['realpath', soon]], 60e3);
+  const slowly = WIRED(tasks, cid); if (!slowly.groups.includes(GM.markReading(SOON9))) throw new Error(`NOT FORMED: the folder of a group of this hub is still being read (${JSON.stringify(slowly)})`);
+  const ALL_READ = { r: readers({ of: hubWith("const read = late ? false : ", "const read = ", 'whether all were read is not asked', 'all-read') }) }, halfway = await wake(row(LANE, 'lane'), { job: 'soon' }), HALFWAY = await wake(row(LANE, 'lane'), { job: 'soon', ...ALL_READ }), handed9 = WIRED(tasks, cid, JOBS.get('soon').owner);
+  ok(halfway[0] === UNREAD && AGAIN.test(halfway[1]) && !TWO_WORD.test(halfway[1]) && !GM.stillReading(handed9.groups) && handed9.folderUnknown === undefined && TWO_WORD.test(HALFWAY[1]), '⑨ …the folder of one of the places is still being read: the key hears «try again in a moment», and no mark of one group is handed on; RED (not asked): «two machines», and the read that comes would have told', { halfway, HALFWAY, handed9 });
+  for (const go of disk.held.splice(0)) go(); disk.held = null; await settle(); for (let k = 0; k < 4; k++) { WIRED(tasks, cid, JOBS.get('soon').owner); await tasks._mfacts.settled(); }
+  const readIt = await wake(row(LANE, 'lane'), { job: 'soon' }); ok(readIt[0] === UNREAD && TWO_WORD.test(readIt[1]) && !AGAIN.test(readIt[1]), '⑨ …read, and it is the two machines that differ: that is said now', readIt);
+  JOBS.delete('soon'); JOBS.delete('far'); seen(null);
+
+  // row B-34bd beside it: a resume gave the conversation another id, and the old one was opened again since, as a conversation of its own in a group of its own
+  const ON = 'conv-on', HOLD = src('server/groups-hold.js'), WAKES = 'jobs.wakeGrant'; tasks.rekeyConversation(`claude:${cid}`, `claude:${ON}`).tell();
+  const OWN = tasks.create({ title: 'Own crew', sessions: [`claude:${cid}`] }).id; JOBS.set('since', { id: 'since', owner: { conversation: { id: cid }, cwd: worked, hostId: null, madeAt: Date.now() + 1e3 } });   // «since»: made after the change, so by the one opened again
+  SESSIONS._noteSweepFacts([cid, ON].map((c) => [`claude:${c}`, worked, null, 'claude', c, c])); HOLD.setOwnerNow(src('server/task-groups-wiring.js').ownerIn(tasks, activeSessions));   // as the store's wiring sets it
+  try {
+    if (tasks.ownerIdNow(cid) !== ON || tasks.ownerIdNow(cid, JOBS.get('since').owner) !== cid) throw new Error(`NOT FORMED: the job made before the change is the one's that went on, the job made after it the old id's (${tasks.ownerIdNow(cid)})`);
+    // the job of the one that went on speaks for a draft that one filed under its new id (a draft is its author's by the id it was filed under)
+    put('channel-reach', `account:${FEED}`, { to: [{ ...everyone, authority: 'draft' }] });
+    const on = await channels.propose({ kind: 'agent', id: ON, name: null, groups: [], inheritedGroups: [], msgLevelFor: () => 'none' }, FEED, ROOM, { text: 'a draft filed under the new id', why: 'x' }); if (!on.ok || !on.proposal) throw new Error(`NOT FORMED: a draft of the one that went on: ${JSON.stringify(on).slice(0, 300)}`);
+    const ONS = { paper: on.proposal.id }, today = await asked(row(OWN, 'own'), ONS), since = await asked(row(OWN, 'own'), { job: 'since' });
+    ok(words(today) === [OUT, OUT, IN, HIDES, HIDES, IN].join(' | ') && words(since) === all(OUT, HIDES), '⑨ an id that was given on, opened again: a key that names it asks about the conversation that has it today, and is refused by ITS group; the job made before the change goes with the one that went on, the job made after it does not', { today, since });
+    const FOLLOWED = await asked(row(OWN, 'own'), { ...ONS, r: readers({ of: hubWith('initialGroupIds: at.initialGroupIds, madeAt: Number.MAX_SAFE_INTEGER };', 'initialGroupIds: at.initialGroupIds, madeAt: 0 };', 'an id is followed for whoever asks', 'followed') }) });
+    ok(words(FOLLOWED) === all(IN), '⑨ RED (the id followed for whoever asks): the key archives, resumes, lists and proposes a conversation of the group it leaves out', FOLLOWED);
+    const itself = { to: [everyone], except: [{ kind: 'conversation', key: ON }] }, KEPT_ID = M9.load(WAKE, anchored(text(WAKE), 'owner = H.ownerNow(top);', 'owner = top.owner.conversation.id;', 'the job\'s conversation by the id it had'), 'kept-id');
+    const byName = { told: await asked(itself), since: await asked(itself, { job: 'since' }), RED: await asked(itself, { wake: KEPT_ID }) }, wakes = Object.values(byName).map((r) => r[WAKES][0]);
+    ok(wakes.join(' | ') === [OUT, IN, IN].join(' | '), '⑨ …left out by itself, after the change: its job\'s wake is refused, and the wake of the old id\'s is not; RED (asked by the id the job keeps): given', byName);
+    // WHOSE GROUPS A JOB IS JUDGED BY (主开发 r16863): those of the conversation as it is called now, whichever id the job's record names it by: the one of its making («told»), or the
+    // new one, written into it since (src/jobs.js followNames: «went»). Never those of the one that bears the id it was made under
+    const HAND = tasks.create({ title: 'Hand crew', sessions: [`claude:${ON}`] }).id, moved = tasks.ownersNow([{ id: cid, at: 0 }])[0].at; JOBS.set('went', { id: 'went', owner: { conversation: { id: ON }, cwd: worked, hostId: null, namedAt: moved, was: [cid], wasAt: [moved] } });
+    const two = async (shape, o = {}) => { const got = {}; for (const job of ['told', 'went']) { const r = await asked(shape, { ...ONS, ...o, job }); got[job] = `${r[WAKES][0]} · ${r[JOB][0]}`; } return got; }, of = (x, wake, job = wake) => Object.values(x).every((v) => v === `${wake} · ${job}`);
+    const BORN = { wake: M9.load(WAKE, anchored(text(WAKE), 'ownerFactsOf({ now: owner, record: top.owner })', "ownerFactsOf({ now: require('../task-membership.js').ownerBorn(top.owner), record: top.owner })", 'its groups by the id the job was made under'), 'by-the-id-of-its-making'), table: routesOf(M9.load(ROUTE, anchored(text(ROUTE), '.endedGroupsOf(tasks, who.now, ', '.endedGroupsOf(tasks, who.cid, ', 'its groups by the id the job was made under'), 'by-the-id-of-its-making')) };
+    const strange = { but: await two(row(OWN, 'own')), given: await two(giveTo(OWN)) }, STRANGE = { but: await two(row(OWN, 'own'), BORN), given: await two(giveTo(OWN), BORN) };
+    ok(of(strange.but, IN) && of(strange.given, NO, HIDES), '⑨ the id the job was made under is another conversation\'s by now, in a group of its own: that group neither leaves the job out nor lets it in, at a key\'s wake and at a channel', strange);
+    ok(of(STRANGE.but, OUT, HIDES) && of(STRANGE.given, IN), '⑨ RED (its groups by the id it was made under): judged by the stranger\'s group, both ways', STRANGE);
+    const hand = { but: await two(row(HAND, 'hand')), given: await two(giveTo(HAND)) }, HANDS = { but: await two(row(HAND, 'hand'), BORN), given: await two(giveTo(HAND), BORN) };
+    ok(of(hand.but, OUT, HIDES) && of(hand.given, IN), '⑨ …put into a group by hand under its new id, and stopped: that group leaves its job out, and what it was given lets it in', hand);
+    ok(of(HANDS.but, IN) && of(HANDS.given, NO, HIDES), '⑨ RED (its groups by the id it was made under): the job of a member is let in where its group is left out', HANDS);
+    // …and no list names it any more: its folder is the one its job recorded, for the one that went on as for one that never did
+    notListed(); const UNKEPT = { wake: M9.load(WAKE, anchored(text(WAKE), 'record: top.owner })', "record: owner === require('../task-membership.js').ownerBorn(top.owner) ? top.owner : null })", 'the record of one that went on is dropped'), 'record-dropped'), table: routesOf(M9.load(ROUTE, anchored(text(ROUTE), '(who.job && who.job.owner) || null)', '(who.now === who.cid && who.job && who.job.owner) || null)', 'the record of one that went on is dropped'), 'record-dropped')) };
+    const unlisted = { but: await two(row(YARD, 'yard')), given: await two(giveTo(YARD)) }, UNLISTED_ON = await two(giveTo(YARD), UNKEPT); SESSIONS._noteSweepFacts([cid, ON].map((c) => [`claude:${c}`, worked, null, 'claude', c, c]));
+    ok(of(unlisted.but, OUT, HIDES) && of(unlisted.given, IN), '⑨ …stopped, and no list names it: judged by the folder its job recorded, left out by the group of that folder, and let in by what that group was given', unlisted);
+    ok(of(UNLISTED_ON, UNREAD, HIDES), '⑨ RED (the record of one that went on is dropped): what was given to its own group refuses its job, for a folder the job knows', UNLISTED_ON);
+    activeSessions.set('w-on', { ...session(9, 'on'), cwd: worked }); let runs; try { runs = { but: await two(row(HAND, 'hand')), given: await two(giveTo(HAND)), stranger: await two(row(OWN, 'own')) }; } finally { activeSessions.delete('w-on'); }
+    ok(of(runs.but, OUT, HIDES) && of(runs.given, IN) && of(runs.stranger, IN), '⑨ …the same while it runs under its new id', runs);
+    // what it is called cannot be asked at all (the store's answer throws, and is not held): said, as while the store is held, and nothing is judged or done under the id it was made under
+    // (主开发 r16888): the first draft here is of the one that bears that id now
+    const UNNAMED = /^which conversation this job belongs to is not known just now/, takeBack = async (table) => { const v = await send('POST /api/agent/channels/proposals/:id/withdraw', 'jbt_told', { params: { id: draft.proposal.id }, body: {}, table }); return [`${v.status} ${(v.body || {}).code || 'taken back'}`, String((v.body || {}).error || '')]; };
+    const WAS = { wake: M9.load(WAKE, anchored(text(WAKE), 'unnamed = H.ownerUnread(top),', 'unnamed = H.held() ? H.ownerUnread(top) : null,', 'said only while the store is held'), 'held-alone'), table: routesOf(M9.load(ROUTE, anchored(anchored(text(ROUTE), "const lost = require('./server/groups-hold.js').ownerUnread(job); if (lost) { res.status(lost.status).json({ error: lost.error, code: lost.code }); return null; }   // row B-34bd: whose groups it speaks by", '   // row B-34bd: whose groups it speaks by', 'said only while the store is held'), "(who.now ? Object.assign({ kind: 'agent', id: who.now, name: null,", "(who.cid ? Object.assign({ kind: 'agent', id: who.now || who.cid, name: null,", 'the id of its making speaks'), 'held-alone')) };
+    HOLD.setOwnerNow(() => { throw new Error('the store broke off'); }); let dim; try { const r = await asked(OPEN), back = await takeBack(); dim = { wake: r[WAKES], job: r[JOB], back, RED_WAKE: (await asked(OPEN, WAS))[WAKES], RED_BACK: await takeBack(WAS.table) }; } finally { HOLD.setOwnerNow(src('server/task-groups-wiring.js').ownerIn(tasks, activeSessions)); }
+    ok(dim.wake[0] === UNREAD && dim.job[0] === '? 503 unavailable' && dim.back[0] === '503 unavailable' && [dim.wake, dim.job, dim.back].every(([, why]) => UNNAMED.test(why)), '⑨ …what it is called cannot be asked: a key\'s wake, its job at a channel and a draft it would take back are refused in one sentence, with nothing done', dim);
+    ok(dim.RED_WAKE[0] === NO && dim.RED_BACK[0] === '200 taken back', '⑨ RED (said only while the store is held, as it was): the key hears that it does not reach the job, and the job takes back the draft of the conversation that bears the id it was made under', dim);
+    // the list of groups held unread: what the id became is not known, and the key hears that, never «the key does not reach that job»
+    HOLD.setOwnerNow(() => null); HOLD.setHeld(() => true); const ask = async (Mod) => { const v = await Mod.automationVerbs({ jobs: () => ({ ready: true, jobs: JOBS }), ownerFactsOf: readers().ownerFactsOf })[WAKES]({ job: 'told', grant: true }, { caller: { conversationId: asker }, keyId: 'ak-0001', reach: () => ({ ok: true }) }); return `${v.code}: ${v.why}`; };
+    const dark = await ask(src('server/delivery-wake.js')), DARK = await ask(M9.load(WAKE, anchored(text(WAKE), "if (unnamed) return { ok: false, code: 'groups_unreadable', why: unnamed.error };", '', 'that it is not known is not said'), 'unsaid'));
+    ok(/^groups_unreadable: which conversation this job belongs to is not known just now/.test(dark) && /^not_granted: the key does not reach/.test(DARK), '⑨ …the list of groups not read: the key hears that the job\'s conversation is not known just now; RED (not said): «the key does not reach that job»', { dark, DARK });
+  } finally { HOLD.setOwnerNow(null); HOLD.setHeld(() => false); }
+  notRead(); jobsEngine = null;
+});
+
+// ── ⑩ ────────────────────────────────────────────────────────────────────────
+await section('⑩', async () => {
+  const M10 = mutantCopies('caller-doors', REPO), ROUTE = 'src/agent-routes.js', READING = /may hold your own conversation is still being read.*; ask again in a moment/, ITS_JOB = /may hold the conversation this job belongs to is still being read.*; ask again in a moment/;   // whose group it is, never read as the id's that was asked for
+  disk.held = []; const soon = path.join(ROOT, 'home', 'soon', 'x'); fs.mkdirSync(soon, { recursive: true });
+  const SOON = tasks.create({ title: 'Soon crew', ctx: [{ path: 'soon', tags: ['discover'] }] }).id, listOf = (w) => tasks.memberIds({ sessionKey: `claude:${conv(PEOPLE[w])}`, cwd: activeSessions.get(PEOPLE[w]).cwd });
+  activeSessions.get(PEOPLE.me).cwd = soon; activeSessions.get(PEOPLE.other).cwd = undefined; listOf('me'); await tasks._mfacts.wait([['realpath', soon]], 60e3);
+  if (!listOf('me').includes(GM.markReading(SOON)) || GM.stillReading(listOf('other'))) throw new Error(`NOT FORMED: a group of one caller is still being read, none of the other's (${JSON.stringify([listOf('me'), listOf('other')])})`);
+  put('channel-reach', `account:${FEED}`, {}); talk = { post() { }, resolveMember: (ref) => ({ ok: false, code: 'unreachable', error: `no agent session "${ref}" you can message` }), resolveTarget: (ref) => ({ ok: false, code: 'unreachable', error: `no agent session "${ref}" you can message` }) };
+  /** what a caller hears: a channel that stands and one that does not, a conversation that stands and one that does not */
+  const heard = async (who, table = routes) => {
+    const token = activeSessions.get(PEOPLE[who]).agentToken, out = [];
+    for (const c of [ROOM, 'no-such-room']) out.push(await send('GET /api/agent/channels/read', token, { query: { conv: `${FEED}/${c}` }, table }));
+    for (const to of [conv(PEOPLE.mate), 'conv-nobody']) out.push(await send('POST /api/agent/msg/dispatch', token, { body: { to, text: 'a brief' }, table }));
+    return out.map((r) => `${r.status} ${r.body && r.body.code}: ${r.body && r.body.error}`);
+  };
+  const me = await heard('me'), other = await heard('other'), asked2 = [conv(PEOPLE.mate), 'conv-nobody'], unnamed = me.slice(2).map((l, i) => l.split(asked2[i]).join('it'));   // the answer repeats the name that was asked for
+  ok(me.every((l) => /^404 /.test(l) && READING.test(l)) && other.every((l) => /^404 /.test(l) && !/being read/.test(l)), '⑩ «not found» to a caller whose own group is still being read says so beside it; to a caller whose groups are read it is the plain word', { me, other });
+  ok(me[0] === me[1] && unnamed[0] === unnamed[1] && unnamed[0] !== me[2], '⑩ …and it is the same for one that stands and one that does not, but for the name that was asked for: it tells of the caller alone', me);
+  const mute = await heard('me', routesOf(M10.load(ROUTE, anchored(text(ROUTE), 'if (GM.stillReading(who.groups) && !(messages && who.stopped)) return', 'if (false) return', 'nothing is said beside it'), 'mute')));
+  ok(mute.every((l) => /^404 /.test(l) && !/being read/.test(l)), '⑩ RED (nothing said beside it): the caller hears «not found» as if it were settled', mute);
+  // the other answers that say «not found»: a file, a reaction, a recall; and a job that speaks for the conversation
+  const others = async (who) => { const token = activeSessions.get(PEOPLE[who]).agentToken, conv_ = `${FEED}/${ROOM}`, out = []; for (const [route, ask] of [['GET /api/agent/channels/attachment', { query: { conv: conv_, msg: 'm1', id: 'a1' } }], ['POST /api/agent/channels/react', { body: { conv: conv_, msg: 'm1', key: 'rocket', op: 'add' } }], ['POST /api/agent/channels/recall', { body: { conv: conv_, msg: 'm1' } }]]) { const r = await send(route, token, ask); out.push(`${r.status} ${r.body && r.body.code}: ${r.body && r.body.error}`); } return out; };
+  const mine = await others('me'), theirs = await others('other');
+  ok(mine.every((l) => /^404 /.test(l) && READING.test(l)) && theirs.every((l) => /^404 /.test(l) && !/being read/.test(l)), '⑩ …a file, a reaction and a recall say it too', { mine, theirs });
+  const jobAsks = async (who, table = routes) => { jobsEngine = { ready: true, jobByToken: (t) => (t === 'jbt_one' ? { id: 'one', owner: { conversation: { id: conv(PEOPLE[who]) } } } : null) }; const r = await send('POST /api/agent/channels/proposals/:id/resend', 'jbt_one', { params: { id: 'no-such-draft' }, body: {}, table }); jobsEngine = null; return `${r.status} ${r.body && r.body.code}: ${r.body && r.body.error}`; };
+  const jobOf = { me: await jobAsks('me'), other: await jobAsks('other'), RED: await jobAsks('me', routesOf(M10.load(ROUTE, anchored(text(ROUTE), 'askedBy.set(res, who); return who;', 'return who;', 'a job is nobody\'s'), 'job-nobody'))) };
+  ok(/^404 /.test(jobOf.me) && ITS_JOB.test(jobOf.me) && /^404 /.test(jobOf.other) && !/being read/.test(jobOf.other), '⑩ …and a job hears it by the conversation it speaks for', jobOf); ok(/^404 /.test(jobOf.RED) && !/being read/.test(jobOf.RED), '⑩ RED (a job is nobody\'s): it hears the plain word', jobOf.RED);
+  // a job whose conversation is not running: a channel is judged by that conversation's groups, a message by none at all, so asking a message again brings nothing
+  const SESSIONS = src('routes/sessions.js'), stoppedAsks = async (cwd, table = routes) => {
+    SESSIONS._noteSweepFacts(cwd ? [['claude:conv-ended', cwd, null, 'claude', 'conv-ended', 'conv-ended']] : []); jobsEngine = { ready: true, jobByToken: (t) => (t === 'jbt_two' ? { id: 'two', owner: { conversation: { id: 'conv-ended' } } } : null) };
+    const say = (r) => `${r.status} ${r.body && r.body.code}: ${r.body && r.body.error}`;
+    try { return { channel: say(await send('POST /api/agent/channels/proposals/:id/resend', 'jbt_two', { params: { id: 'no-such-draft' }, body: {}, table })), message: say(await send('POST /api/agent/msg/send', 'jbt_two', { body: { to: 'conv-nobody', text: 'a word' }, table })) }; } finally { jobsEngine = null; SESSIONS._noteSweepFacts(null); }
+  };
+  const ended = { reading: await stoppedAsks(soon), lost: await stoppedAsks(null), RED: await stoppedAsks(soon, routesOf(M10.load(ROUTE, anchored(text(ROUTE), 'if (GM.stillReading(who.groups) && !(messages && who.stopped)) return', 'if (GM.stillReading(who.groups)) return', 'a message is taken for a channel'), 'message-as-channel'))) };
+  ok(/^404 /.test(ended.reading.channel) && ITS_JOB.test(ended.reading.channel) && /^404 /.test(ended.lost.channel) && /this job's conversation is not running, and the folder the conversation worked in is not known here/.test(ended.lost.channel) && !/again/.test(ended.lost.channel), '⑩ a job whose conversation is not running hears at a channel what is not known: its group still being read, or its folder nowhere named', ended);
+  ok([ended.reading.message, ended.lost.message].every((l) => /^404 /.test(l) && !/being read|ask again|not known/.test(l)) && ITS_JOB.test(ended.RED.message), '⑩ …and at a message the plain word, for no read will let it through there; RED (told to ask again)', ended);
+  for (const go of disk.held.splice(0)) go(); disk.held = null;
+  for (let k = 0; k < 12 && GM.stillReading(listOf('me')); k++) { await tasks._mfacts.settled(); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); }
+  const after = await heard('me'); ok(listOf('me').includes(SOON) && after.every((l) => /^404 /.test(l) && !/being read/.test(l)), '⑩ …the folder read: the plain word again', after);
+  talk = null;
+});
 
 for (const end of ends) { try { await end(); } catch (e) { ok(false, 'each engine ends', String(e && e.message)); } }
 report();

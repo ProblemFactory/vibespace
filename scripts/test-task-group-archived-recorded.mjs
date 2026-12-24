@@ -131,12 +131,14 @@ const scene = async (T) => {
     // two whose folder no shut door has a say in: `gang` in the open folder just before it (the first row alone is behind the mount), and the folder the mount hangs on
     const open = path.join(base, 'open'), inOpen = path.join(open, 'gang', 'z'); fs.mkdirSync(inOpen, { recursive: true });
     const Near = tg.create({ title: 'Near', ctx: [{ path: path.join(notes, 'deep'), tags: ['notes'] }, { path: open, tags: ['notes'] }, { path: 'gang', tags: ['discover'] }] }).id, Hung = tg.create({ title: 'Hung', ctx: [{ path: base, tags: ['notes'] }, { path: 'notes', tags: ['discover'] }] }).id;
+    const Else = tg.create({ title: 'Else', folders: [path.join(base, 'other')] }).id;
     DOOR.register({ pathBlocked: (p) => (p === notes || p.startsWith(notes + path.sep) ? notes : false) });
     try {
       for (const id of [Far, Near, Hung]) tg.update(id, { archived: true });
       const asked = (cwd) => ({ sessionKey: `claude:conv-${path.basename(cwd)}`, cwd }), listOf = async (cwd) => { tg.memberIds(asked(cwd)); await settle(tg); return tg.memberIds(asked(cwd)); }, but = (ids, who, id = Far) => ask({ to: [everyone], except: [g(id)] }, tg.grantGroupsOf(ids, who), `claude:${who}`);
       const kept = await listOf(inside), archived = but(kept, 'conv-x'), beside = but(await listOf(outside), 'conv-elsewhere'), there = but(await listOf(home), 'conv-y'), near = but(await listOf(inOpen), 'conv-z', Near), hung = but(kept, 'conv-x', Hung);
-      tg.update(Far, { archived: false }); return { archived, beside, there, near, hung, lives: but(kept, 'conv-x'), living: tg.groupsForSession(asked(inside)).length };
+      tg.update(Far, { archived: false }); const today = tg.memberIds(asked(inside));   // …and a list taken now, the group living (主开发 r16057)
+      return { archived, beside, there, near, hung, lives: but(kept, 'conv-x'), living: tg.groupsForSession(asked(inside)).length, today: but(today, 'conv-x'), whole: !today.unread, away: but(await listOf(outside), 'conv-elsewhere'), rest: but(today, 'conv-x', Else) };
     } finally { DOOR.register(null); }
   };
   const TGS = text('src/task-groups.js'), a = await shut();
@@ -148,12 +150,14 @@ const scene = async (T) => {
   const HANGS = await shut(M.load('src/task-groups.js', anchored(TGS, "k !== 'blocked' ? k : DOOR.blocked(a) === a ? 'dir' : 'reading'", "k !== 'blocked' ? k : 'reading'", 'the folder a mount hangs on is behind it'), 'hangs-on'));
   ok(HANGS.hung === 'groups_unreadable', '① RED (the folder the mount hangs on taken for one behind it): the same', HANGS);
   ok(a.lives === 'groups_unreadable' && a.living === 0, '① …the group out of the archive while the door is shut: the list written down stays not known; the living answer finds nobody there, as it always did', a);
+  ok(a.today === 'groups_unreadable' && a.whole, '① …and so is a list taken now: a living group behind that door is «still being read» by its name, whatever the living answer says of the list as a whole', a);
+  ok(a.away === 'in' && a.rest === 'in', '① …for whoever works where it could lead, and for the rows that leave THAT group out; nobody and nothing else is held back', a);
   const PASS = await shut(M.load('src/task-groups.js', anchored(TGS, 'this._unreadFolders(g.t, cwds, this._doubtRes(g.t))', 'this._unreadFolders(g.t, cwds, this._memberRes(g.t))', 'a shut door is a no'), 'shut-is-no'));
   ok(PASS.archived === 'in', '① RED (a shut door read as «not there»): the conversation is let in where its group is left out', PASS);
   const GUESS = await shut(M.load('src/task-groups.js', anchored(TGS, '|| !this._sureOf(t, a)', '', 'what stands in for the shut mount is taken for the row\'s folder'), 'guess'));
   ok(GUESS.there === 'excepted', '① RED (the answer beside a shut door taken as sure): «it is of that group», which ends what the conversation holds', GUESS);
-  const FORGET = await shut(M.load('src/task-groups.js', anchored(TGS, '(alive.includes(id) ? !!list.unread || may.includes(id) : now.reading.includes(id))', '(alive.includes(id) ? !!list.unread : now.reading.includes(id))', 'a living group is asked by its living answer alone'), 'lives-is-no'));
-  ok(FORGET.archived === 'groups_unreadable' && FORGET.lives === 'in', '① RED (the group that lives again asked by its living answer alone): out of the archive it stops leaving out', FORGET);
+  const FORGET = await shut(M.load('src/task-groups.js', anchored(TGS, '...this.livingMarks(args, gs), ...this.archivedMarks(args)', '...this.archivedMarks(args)', 'a living group is asked by its living answer alone'), 'lives-is-no'));
+  ok(FORGET.archived === 'groups_unreadable' && FORGET.lives === 'in' && FORGET.today === 'in', '① RED (a living group asked by its living answer alone): out of the archive it stops leaving out, in the list written down and in one taken now', FORGET);
 }
 {
   // THE FOLDERS A RELATIVE ROW COULD MEAN, asked for one folder: every folder it could mean, listed by the rule alone (a base is home, any rooted row, or
@@ -247,7 +251,7 @@ const RECORDS = new Function('require', `${lineOf('const markOf = (r) =>')}\n${l
 /** what says of a word that waits whose words it carries: channels-outbound.js's own function, as it stands there (no engine hands it out) */
 const OUTBOX = text('src/server/channels-outbound.js'), ABOUT = (() => { const head = 'const stashAbout = (', at = OUTBOX.indexOf(head); if (at < 0 || OUTBOX.indexOf(head, at + 1) >= 0) throw new Error('NOT FORMED: a waiting word is described at one place in channels-outbound.js'); return OUTBOX.slice(at, OUTBOX.indexOf('\n  };', at) + 5); })();
 const boundOf = (name) => { const v = Number((new RegExp(`const ${name} = (\\d+);`).exec(OUTBOX) || [])[1]); if (!(v > 0)) throw new Error(`NOT FORMED: ${name} is read in channels-outbound.js`); return v; };
-const aboutOf = new Function('GROUPS_KEPT_MAX', 'STASH_ABOUT_KEYS_MAX', 'groupsOfSession', 'inheritedOfSession', 'require', `${ABOUT}\nreturn stashAbout;`)(boundOf('GROUPS_KEPT_MAX'), boundOf('STASH_ABOUT_KEYS_MAX'), () => [], () => [], createRequire(path.join(REPO, 'src/server/channels-outbound.js')));
+const aboutBy = (code, own, above) => new Function('GROUPS_KEPT_MAX', 'STASH_ABOUT_KEYS_MAX', 'groupsOfSession', 'inheritedOfSession', 'require', `${code}\nreturn stashAbout;`)(boundOf('GROUPS_KEPT_MAX'), boundOf('STASH_ABOUT_KEYS_MAX'), own, above, createRequire(path.join(REPO, 'src/server/channels-outbound.js'))), aboutOf = aboutBy(ABOUT, () => [], () => []);
 const channels = await channelsOf(), theGate = gate;   // each engine made after it hands its own
 /** THE LISTS AS THEY ARE WRITTEN DOWN at the moment a thing is filed: the conversation's groups, as the hub reads them then */
 const taken = () => now(tasks.memberIds({ sessionKey: 'claude:conv-me' }));
@@ -290,6 +294,14 @@ for (const [name, s] of Object.entries(SHAPES)) {
     if (JSON.stringify(got) !== JSON.stringify([stands, shut, back])) wrong.push(`${words}: living ${got[0]}, archived after ${got[1]}, recorded while archived and living now ${got[2]}; it is ${stands}, ${shut}, ${back}`);
   }
   ok(wrong.length === 0, `⑤ ${name}: judged by its groups as they are at the judgment, not as they were written down`, wrong);
+}
+{
+  // the groups above could not be read as the word was filed (null, not «none»): it is filed without them, and the judgment walks them again
+  const W = SHAPES['a word waiting for the next turn'], file = (code) => { try { return { source: 'channel', text: 'x', about: aboutBy(code, () => [Low], () => null)({ keys: [`${FEED}/${ROOM}`], cid: 'conv-me' }) }; } catch (e) { return { threw: e.message }; } };
+  shelve(false); const word = file(ABOUT), THREW = file(anchored(ABOUT, ' : null) || [];', ' : null);', 'what could not be read is taken for a list')), judged = (row) => { W.form(row); return !!word.about && theGate('conv-me', word) === null; };
+  const got = { all: judged({ to: [everyone] }), but: judged({ to: [everyone], except: [g(Up)] }) };
+  ok(!!word.about && word.about.groups.join() === Low && !('inherited' in word.about) && got.all === true && got.but === false, '⑤ a word filed while the groups above could not be read: it is kept with its own group, let in by «all agents» and left out by «everyone but the group above»', { word, got });
+  ok(/null/.test(THREW.threw || ''), '⑤ RED (what could not be read is taken for a list): filing it throws, and the word is lost', THREW);
 }
 /** the sixth: a call of an automation key waits on its card while the group is archived (or taken out), and the person gives the key in the window */
 const cardOf = async (more, recorded, after, row) => {
@@ -381,9 +393,21 @@ const cardOf = async (more, recorded, after, row) => {
   ok(old === 0, '⑤ RED (the word written down kept beside the list that is read): «all but another group» ends it, though the conversation has that access', { old });
 
   // a word waiting: held back as not known only where the refusal waits on the folder
-  const word = SHAPES['a word waiting for the next turn'], says = (v) => (v === null ? 'let in' : v.keep ? 'kept' : v.text ? 'held back' : 'dropped'), said = (row) => { word.form(row); return says(theGate('conv-me', word.file(waiting))); };
+  const word = SHAPES['a word waiting for the next turn'], says = (v) => (v === null ? 'let in' : v.keep ? 'kept' : v.text ? 'held back' : 'dropped'), said = (row, door = theGate, at = waiting) => { word.form(row); return says(door('conv-me', word.file(at))); };
   const got = { waits: said({ to: [everyone], except: [g(Low)] }), refused: said({ to: [{ kind: 'conversation', key: 'claude:conv-else' }] }), open: said({ to: [everyone] }) };
-  ok(got.waits === 'held back' && got.refused === 'dropped' && got.open === 'let in', '⑤ a word waiting for the next turn of a conversation that stopped: held back as not known by the row that leaves the group out; refused by another cause it goes as ever', got);
+  ok(got.waits === 'kept' && got.refused === 'dropped' && got.open === 'let in', '⑤ a word waiting for the next turn: kept as it is, its words with it, by the row that leaves the group out; refused by another cause it goes as ever', got);
+  // …so where the room is given to the group being read, a living one (an archived one gives nothing, however its folder reads), and so a receipt: its own line, «you no longer have access», would be untrue and take the place of the word
+  const asReceipt = (door = theGate) => { word.form({ to: [everyone], except: [g(Low)] }); const v = door('conv-me', { ...word.file(waiting), source: 'channel-receipt', ref: 'p-1' }); return v === null ? 'let in' : v.keep ? 'kept' : v.text ? 'said' : 'dropped'; };
+  const Open = tasks.create({ title: 'Open crew' }).id, open_ = { ids: [Plain, GM.markReading(Open)], inherited: [] }, given = (door) => said({ to: [g(Open)] }, door, open_), shelved = (door) => said({ to: [g(Low)] }, door);
+  const more = { given: given(theGate), receipt: asReceipt(), shelved: shelved(theGate) };
+  ok(more.given === 'kept' && more.receipt === 'kept', '⑤ …kept as well where the room is given to the group being read, and a receipt too', more);
+  const GIVES = 'gives: (id) => CG.groupsGiven().has(id) && livesNow(id)'; await channelsOf(M.load('src/server/channels-engine.js', anchored(engineSource(REPO), GIVES, 'gives: (id) => CG.groupsGiven().has(id)', 'whether the group lives is not asked'), 'shelved-gives'));
+  const AWAKE = shelved(gate); ok(more.shelved === 'dropped' && AWAKE === 'kept', '⑤ …given to an ARCHIVED group whose folder is still being read: nothing of it can let the word in, so it goes; RED (whether the group lives is not asked): kept for a read that opens nothing', { shelved: more.shelved, AWAKE });
+  const ENDS = 'if (!sees && (toCome || !ends || ends.some((end) => seesAll({ ...ctx, groups: end.own, inheritedGroups: end.above })))) return', WAS = 'if (!sees && !receipt && (toCome || (ctx.groupsUnreadable !== true && [groups, inheritedGroups].some(GM.stillReading) && seesAll({ ...ctx, groups: GM.settledOf(groups), inheritedGroups: GM.settledOf(inheritedGroups) })))) return';
+  await channelsOf(M.load('src/server/channels-engine.js', anchored(engineSource(REPO), ENDS, WAS, 'only what a row leaves out is asked, a receipt not at all'), 'left-out-alone')); const LESS = { given: given(gate), receipt: asReceipt(gate) };
+  ok(LESS.given === 'dropped' && LESS.receipt === 'said', '⑤ RED (only what a row leaves out is asked, and a receipt never kept, as it was): the word goes, and the receipt is told as «no longer has access»', LESS);
+  const NOT_KEPT = M.load('src/server/channels-engine.js', anchored(engineSource(REPO), ENDS, 'if (false) return', 'what waits is not kept'), 'not-kept'); await channelsOf(NOT_KEPT); const TOLD = said({ to: [everyone], except: [g(Low)] }, gate);
+  ok(TOLD === 'dropped', '⑤ RED (what waits is not kept): the word goes before the folder was read', TOLD);
   // …of one that RUNS: it hears the read land, so its word, a receipt too, is kept as it was written and judged again at the next read; the read of its whole
   // list as well, while a store that is held is no read on its way
   const BUT = { to: [everyone], except: [g(Low)] }, READ_IN = [Plain], READ_OUT = [Plain, GM.markOut(Low)], receipt = { ...word.file(waiting), source: 'channel-receipt', ref: 'p-none' };
@@ -393,11 +417,11 @@ const cardOf = async (more, recorded, after, row) => {
     own = { ids: READ_IN, inherited: [] }; out.free = at(BUT); own = { ids: READ_OUT, inherited: [GM.markOut(Up)] }; out.member = at(BUT);
     own = { ids: READ_IN, inherited: [], whole: true }; out.whole = at(BUT); const HOLD = src('server/groups-hold.js'); HOLD.setHeld(() => true); try { out.held = at(BUT); } finally { HOLD.setHeld(null); } return out;
   };
-  const run = await runsWith(), GATE = '      if (toCome || (waits && live)) return { keep: true };\n', LOSES = await runsWith(M.load('src/server/channels-engine.js', anchored(engineSource(REPO), GATE, '', 'a running conversation\'s word is not kept'), 'word-lost'));
+  const run = await runsWith(), LOSES = await runsWith(NOT_KEPT);
   ok(run.waits === 'kept' && run.receipt === 'kept' && run.free === 'let in' && run.member === 'dropped', '⑤ …of a conversation that runs: the word and a receipt are kept (the queue changes nothing of what is kept: test-peer-delivery); the folder read, the word comes in, or goes where the conversation is of the group', run);
   ok(run.refused === 'dropped' && run.open === 'let in', '⑤ …refused by another cause, or let in, it is not kept', run);
   ok(run.whole === 'kept' && run.held === 'held back', '⑤ …kept as well while the list of its groups is read as a whole; a store that is held is said as held back', run);
-  ok(LOSES.whole === 'held back' && LOSES.waits === 'held back' && LOSES.free === 'let in', '⑤ RED (held back as for one that stopped): its words are taken out for good, though the next read would have let them in', LOSES);
+  ok(LOSES.waits === 'dropped' && LOSES.whole === 'held back' && LOSES.free === 'let in', '⑤ RED (what waits is not kept): its words are gone, or taken out for good as «held back», though the next read would have let them in', LOSES);
 
   // WHO WROTE A PROPOSAL IS NOBODY'S TO KNOW: a conversation that sees nothing of it is told «not yours» by one of its living group, and «no such proposal» by one of an archived
   const strangerTo = async (E, shut) => {
@@ -476,7 +500,7 @@ const cardOf = async (more, recorded, after, row) => {
   const PM = await import(url('src/lib/principal-picker-model.js')), BW = await import(url('src/lib/browser-who-model.js')), NONE = 'T-261222-none', bar = { to: [{ kind: 'everyone' }], except: [Low, NONE].map((id) => ({ kind: 'group', id })) };
   const drawn = (words) => PM.rowToPick(bar, [], words).extra.map((x) => [x.id, x.name, x.hint].join('|')), kept = BW.pickerRows({ use: { mode: 'all', who: [], except: [{ kind: 'task', id: Low, title: 'Night crew', archived: true }, { kind: 'task', id: Up, title: 'All crews' }, { kind: 'task', id: NONE }] } }).exceptExtra.map((x) => [x.name, x.hint].join('|'));
   ok(JSON.stringify(drawn(from[0])) === JSON.stringify([`${Low}|Night crew (archived)|`, `${NONE}|${NONE}|a deleted Task Group`]) && drawn({ deletedGroup: 'a deleted Task Group' })[0] === `${Low}|${Low}|a deleted Task Group`, '⑧ the picker\'s row of an archived group carries its name (control: without the name\'s reader it is drawn as a deleted one)', drawn(from[0]));
-  ok(JSON.stringify(kept) === JSON.stringify(['Night crew|archived', 'All crews|', 'a deleted Task Group|not in the list now']), '⑧ …and in the browser\'s sharing dialog: archived, living, deleted, each in its own words', kept);
+  ok(JSON.stringify(kept) === JSON.stringify(['Night crew (archived)|', 'All crews|', 'a deleted Task Group|not in the list now']), '⑧ …and in the browser\'s sharing dialog: archived, living, deleted, each in its own words', kept);
 }
 
 // ── ⑨ THE WAY BACK ───────────────────────────────────────────────────────────

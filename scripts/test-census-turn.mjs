@@ -381,6 +381,12 @@ async function asksLeg(EM, tag, { warm }) {
 //      remade every few rows is red; beside it the release's road as the relative red.
 //   ④d THE SOURCE PIN (round 383 (5)): the callers that ask the walk's memo are exactly three, each in a function with no await; a
 //      fourth, or an await in one of them, is red by name (a planted text as its red control).
+//   ④e THE TWO WISHES OF A WAKE'S READ, EACH BY ITS NAME (row B-96a4's third piece joined with this walk, 主开发 r16827): two sides gave
+//      wakeEffOf a second parameter, this walk the account's facts, that piece the lists a member of the roster is read with (`as`). Every
+//      form of call: nothing handed, the facts, `as`, both. RED: the start's flush handing the facts by position (the same plan, its one
+//      walk lost: only the count tells), and a function that takes them by position (an `as` handed by name is dropped: a member no longer
+//      in the group still stands). THE SOURCE: no call hands anything by position, and the start's flush, which waits further down since that
+//      piece, asks its facts before its first await; a planted text is the red of both.
 console.log('④ one walk\'s account facts: parity with the release\'s road, a grant moved between two walks read anew, the per-row reads counted');
 const WR = 40;
 const WA = 'mail', WS = 'slow';
@@ -439,7 +445,7 @@ ok(WTPL.writes.every(Boolean) && !!WTPL.ruleId && !!WTPL.rule2Id, `④ the plant
 const releaseRoad = (s) => anchored(anchored(anchored(s,
   "    return { t, T: tiers(), outbox, ...(walk === true ? { walk: { accounts: new Map() } } : {}) };", "    return { t, T: tiers(), outbox };", 'walk: no memo'),
   'authority: F.effectiveAuthority(x.row, capsNow).authority, source: x.source }))', 'authority: F.effectiveAuthority(x.row, authorityCapsFor(rec, en, t)).authority, source: x.source }))', 'walk: caps per principal'),
-  '      const eff = wakeEffOf(en, en ? factsOf(en.adapterId) : null);', '      const eff = wakeEffOf(en);', 'walk: boot without facts');
+  'const eff = wakeEffOf(en, { facts: factsOf(en.adapterId) });', 'const eff = wakeEffOf(en);', 'walk: boot without facts');
 const ENGrel = M.load('src/server/channels-engine.js', releaseRoad(SRC), 'walk-release-road');
 const principalsOf = (first) => (first && Array.isArray(first.conversations) ? first.conversations : []).map((r) => [r.key, (r.access || []).map((a) => `${a.principal.kind}:${a.principal.id}=${a.authority}/${a.source}`).sort().join(' ')]).sort((a, b) => a[0].localeCompare(b[0]));
 async function walkSnap(EM, tag) {
@@ -535,8 +541,9 @@ async function countLeg(EM, tag) {
 // ④d THE SOURCE PIN (round 383 (5)): the callers that ask the walk's memo — viewCtx(…, { walk: true }) — are exactly three, each inside
 // a function that is not async and holds no await (the memo lives one synchronous walk). Read over the engine's whole text (families
 // inlined), comments stripped; a planted text with a fourth caller inside an async function is its red control, named.
+const codeOf = (src) => String(src).replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((ln) => ln.replace(/(^|[^:'"`\\])\/\/.*$/, '$1')).join('\n');
 function walkMemoCallers(src) {
-  const code = String(src).replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((ln) => ln.replace(/(^|[^:'"`\\])\/\/.*$/, '$1')).join('\n');
+  const code = codeOf(src);
   const out = [];
   for (const m of code.matchAll(/\bwalk:\s*true\b/g)) {   // the ask itself, however its call is spelled (viewCtx(now(), { walk: true }) too)
     const at = Math.max(code.lastIndexOf('\n  function ', m.index), code.lastIndexOf('\n  async function ', m.index));
@@ -555,6 +562,91 @@ function walkMemoCallers(src) {
   ok(real.length === 3 && JSON.stringify(real.map((c) => c.name).sort()) === JSON.stringify(['attnCount', 'attnRederive', 'digestWalk']) && bad(real).length === 0,
     `④d THE SOURCE PIN: the walk's memo is asked by exactly ${real.length} callers (${real.map((c) => c.name).join(', ')}), none async, none awaiting${bad(real).length ? ' — RED: ' + bad(real).join(', ') : ''}`, real);
   ok(planted.length === 4 && bad(planted).includes('plantedWalk'), `④d RED (a fourth caller, async and awaiting): read as ${planted.length} callers, the awaiting one named «${bad(planted).join(', ')}»`, planted);
+}
+
+// ④e — the wake's read asked through the engine's own function (handed out by a line planted in every copy alike), over both accounts' rows
+const RULES_WA = 3, ROWS_WS = 10, BOOT_ROWS = Math.ceil(WR / 5);   // ④'s plant: the first account's rules, the second's rows, the rows that hold hits for the flush
+const handedOut = (s) => anchored(counted(s), '  const EXPIRY_SWEEP_MS = 60e3;\n', '  const EXPIRY_SWEEP_MS = 60e3;\n  globalThis.__wakeRead = { wakeEffOf, accountFactsOf, peek: (k) => store.index.peek(k) };\n', 'the wake\'s read handed out');
+const zero = () => ({ facts: 0, overlay: 0, caps: 0, conv: 0, rows: 0 });
+async function wishLeg(EM, tag) {
+  const e = mkWalkEng(EM, copyOf(WTPL.D, `n-${tag}`));
+  const R = globalThis.__wakeRead;
+  delete globalThis.__wakeRead;
+  await e.digestWarm();
+  // the second account's own watcher is a member of a group that has access: it stands while it is of it
+  const wrote = await e.setGrain(WS, { kind: 'account' }, { access: [{ principal: AG1, authority: 'send' }, { principal: GRW, authority: 'draft' }], watchers: [{ principal: AG3, delivery: 'wake' }] });
+  const at = [[WA, 'm', WR], [WS, 's', ROWS_WS]];
+  const read = (hand) => {
+    const facts = new Map(at.map(([a]) => [a, R.accountFactsOf(a)])), rows = [];
+    globalThis.__walkCount = zero();
+    for (const [a, p, n] of at) for (let i = 0; i < n; i++) { const w = R.wakeEffOf(R.peek(`${a}/${p}-${i}`), ...hand(facts.get(a))); rows.push(`${p}-${i}: ${w.watchers.map((x) => `${x.watcher.principal.id}/${x.source}`).sort().join(' ')}`); }
+    const overlay = globalThis.__walkCount.overlay;
+    delete globalThis.__walkCount;
+    return { rows: rows.join('\n'), overlay, member: rows.filter((r) => r.startsWith('s-') && r.includes('agent-3/')).length };
+  };
+  const left = (x) => (x.cid === 'agent-3' ? { own: [], above: [] } : null);   // agent-3 read as if it were of no group
+  const out = { wrote: !!(wrote && wrote.ok), bare: read(() => []), facts: read((f) => [{ facts: f }]), as: read(() => [{ as: left }]), both: read((f) => [{ facts: f, as: left }]), own: read(() => [{ as: () => null }]) };
+  e.stop();
+  return out;
+}
+/** the start's own flush: what it plans and what it reads of the accounts, counted over start() alone */
+async function flushLeg(EM, tag) {
+  const e = mkWalkEng(EM, copyOf(WTPL.D, `b-${tag}`));
+  delete globalThis.__wakeRead;
+  await e.digestWarm();
+  globalThis.__walkCount = zero();
+  e.start();
+  const c = globalThis.__walkCount, plan = e.pendingWindows().map(({ key, principal, kind }) => `${key}|${principal}|${kind}`).sort();
+  delete globalThis.__walkCount;
+  e.stop();
+  return { overlay: c.overlay, facts: c.facts, plan: plan.join(' '), planned: plan.length };
+}
+/** every call of the wake's read: the names its second argument hands, or what stands there by position */
+function wakeReadCalls(src) {
+  const code = codeOf(src), out = [];
+  const split = (s) => { const parts = ['']; let d = 0; for (const c of s) { if (d === 0 && c === ',') { parts.push(''); continue; } if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) d--; parts[parts.length - 1] += c; } return parts.map((p) => p.trim()).filter(Boolean); };
+  for (const m of code.matchAll(/\bwakeEffOf\(/g)) {
+    if (code.slice(0, m.index).endsWith('function ')) continue;
+    let d = 0, i = m.index + m[0].length;
+    const from = i;
+    for (; i < code.length && !(d === 0 && code[i] === ')'); i++) { if ('([{'.includes(code[i])) d++; else if (')]}'.includes(code[i])) d--; }
+    const args = split(code.slice(from, i)), second = args[1] || '';
+    const names = second.startsWith('{') && second.endsWith('}') ? split(second.slice(1, -1)).map((p) => (p.match(/^(\w+)\s*(?::|$)/) || [])[1] || p.slice(0, 40)) : null;
+    out.push(args.length < 2 ? 'nothing' : args.length === 2 && names ? names.sort().join(' and ') : `by position: ${args.slice(1).join(', ').slice(0, 60)}`);
+  }
+  return out;
+}
+/** the start's flush keeps its facts for its one step: the last place it asks them, and its first await */
+function flushFacts(src) {
+  const code = codeOf(src), at = code.indexOf('  async function scheduleBootPending('), body = at < 0 ? '' : code.slice(at, code.indexOf('\n  }\n', at));
+  return { found: at >= 0, asked: (body.match(/\bfactsOf\(/g) || []).length, last: body.lastIndexOf('factsOf('), wait: body.search(/\bawait\b/) };
+}
+{
+  const NAMED = 'const eff = wakeEffOf(en, { facts: factsOf(en.adapterId) });';
+  const w = await wishLeg(M.load('src/server/channels-engine.js', handedOut(SRC), 'wake-wishes'), 'cut'), rows = WR + ROWS_WS;
+  ok(w.wrote && w.bare.member === ROWS_WS && w.bare.overlay >= RULES_WA * WR, `④e NOTHING HANDED: every row reads its account anew (overlays ${w.bare.overlay} over ${rows} rows); the member's row stands on ${w.bare.member} of the second account's ${ROWS_WS}`, w.bare);
+  ok(w.facts.rows === w.bare.rows && w.facts.overlay <= 2 * rows && w.facts.overlay < w.bare.overlay, `④e THE ACCOUNT'S FACTS BY NAME: the same watchers on every row, the account not read again (overlays ${w.facts.overlay}, at most two a row; ${w.bare.overlay} without)`, { facts: w.facts, bare: w.bare });
+  ok(w.as.member === 0 && w.as.rows !== w.bare.rows && w.own.rows === w.bare.rows, `④e \`as\` BY NAME: the member read as of no group stands on ${w.as.member} rows (${w.bare.member} by its own lists), and where \`as\` says nothing of anybody each is read by its own`, { as: w.as, own: w.own });
+  ok(w.both.rows === w.as.rows && w.both.overlay <= 2 * rows, `④e BOTH BY NAME: \`as\` decides who stands, the facts what is read (overlays ${w.both.overlay})`, w.both);
+  // the calls git would lay without a stop: the function in the form that takes them by position, asked by name
+  const byPlace = anchored(SRC, '  function wakeEffOf(en, { facts = null, as = null } = {}) {', '  function wakeEffOf(en, facts = null, as = null) {', 'wake: the two wishes by position');
+  const p = await wishLeg(M.load('src/server/channels-engine.js', handedOut(byPlace), 'wake-by-place'), 'by-place');
+  ok(p.wrote && p.as.member === ROWS_WS && p.facts.overlay === p.bare.overlay, `④e RED (a function that takes them by position, asked by name): \`as\` is dropped without a word (the member still stands on ${p.as.member} rows) and so are the facts (overlays ${p.facts.overlay}, as without)`, { as: p.as, facts: p.facts, bare: p.bare });
+  // …and the caller that hands the facts by position
+  const cut = await flushLeg(M.load('src/server/channels-engine.js', counted(SRC), 'flush-by-name'), 'by-name');
+  const pos = await flushLeg(M.load('src/server/channels-engine.js', counted(anchored(SRC, NAMED, 'const eff = wakeEffOf(en, factsOf(en.adapterId));', 'flush: the facts by position')), 'flush-by-place'), 'by-place');
+  ok(cut.planned > 0 && cut.facts >= 1 && pos.plan === cut.plan && pos.overlay - cut.overlay >= RULES_WA * BOOT_ROWS, `④e RED (the start's flush handing the facts by position): the plan is the same (${cut.planned} deliveries), its one walk is lost (overlays ${pos.overlay} against ${cut.overlay}: the account's ${RULES_WA} rules again on each of ${BOOT_ROWS} rows)`, { cut, pos });
+  const calls = wakeReadCalls(SRC), tally = (l) => Object.entries(l.reduce((o, c) => ({ ...o, [c]: (o[c] || 0) + 1 }), {})).map(([k, n]) => `${k} ×${n}`).join(', ');
+  const odd = (l) => l.filter((c) => c.startsWith('by position'));
+  const CALLS = 21, sound = (l) => l.length === CALLS && !odd(l).length && l.filter((c) => c === 'facts').length === 1 && l.filter((c) => c === 'as').length === 1 && l.every((c) => ['nothing', 'facts', 'as'].includes(c));   // the number as it stands: one more, or one less, is somebody's decision, made here
+  ok(sound(calls), `④e THE CALLS: ${calls.length} of the wake's read (${tally(calls)}), ${CALLS} as counted here, none hands anything by position`, calls);
+  const more = wakeReadCalls(SRC + '\n  function plantedBare(en) { return wakeEffOf(en); }\n');
+  ok(more.length === CALLS + 1 && !odd(more).length && !sound(more), `④e RED (one more call, that hands nothing): ${more.length}, not ${CALLS}`, more);
+  const planted = wakeReadCalls(SRC + '\n  function plantedRead(en, f) { return wakeEffOf(en, f(en.adapterId)); }\n');
+  ok(odd(planted).length === 1 && odd(planted)[0].includes('f(en.adapterId)'), `④e RED (a planted call that hands a value by position): named «${odd(planted).join(', ')}»`, odd(planted));
+  const flush = flushFacts(SRC), late = flushFacts(anchored(SRC, 'left = new Set(waitersOf(en)), look = wakeLook(en);', 'left = new Set(waitersOf(en)), look = wakeLook(en, wakeEffOf(en, { facts: factsOf(en.adapterId) }));', 'flush: the facts asked after a wait'));
+  ok(flush.found && flush.asked >= 1 && flush.wait > 0 && flush.last < flush.wait, '④e THE START\'S FLUSH asks the account\'s facts before its first await: they are of its one step', flush);
+  ok(late.wait > 0 && late.last > late.wait, '④e RED (a planted ask further down, past a wait): read as past the first await', late);
 }
 
 report();

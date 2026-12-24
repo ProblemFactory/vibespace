@@ -762,8 +762,11 @@ async function durableLeg(ladderMod, name) {
   const c1 = st2.outbox.snapshot(), c2 = st2.outbox.snapshot();
   ok(c1 !== c2 && !Object.isFrozen(c1), 'CONTROL: the per-read copy is a new, mutable object on every call — the leg would go red');
   st2.close();
-  // the words every closed refusal code carries (the raw code was shown on the card and the chip for these four)
-  for (const code of ['wrapper-no-steer', 'no-wake', 'access-removed', 'member-gone']) ok(CAPS.wakeRefusalText(code) !== code && CAPS.wakeRefusalText(code).length > 8, `wakeRefusalText(${code}) is a sentence, not the code: ${CAPS.wakeRefusalText(code).slice(0, 60)}`);
+  // the words every closed refusal code carries (the raw code was shown on the card and the chip for the first four; the last three: row B-96a4)
+  for (const code of ['wrapper-no-steer', 'no-wake', 'access-removed', 'member-gone', 'still-reading', 'stopped-meanwhile', 'receipt-still-reading']) ok(CAPS.wakeRefusalText(code) !== code && CAPS.wakeRefusalText(code).length > 8, `wakeRefusalText(${code}) is a sentence, not the code: ${CAPS.wakeRefusalText(code).slice(0, 60)}`);
+  // …the last three say what comes, each its own: judged again once it is read, once it is back, or not woken for it at all
+  const comes = ['still-reading', 'stopped-meanwhile', 'receipt-still-reading'].map((c) => CAPS.wakeRefusalText(c)), dict3 = ['zh', 'ja'].map((l) => fs.readFileSync(path.join(REPO, `src/lib/i18n-${l}.js`), 'utf-8'));
+  ok(/judged again once that is read$/.test(comes[0]) && /has stopped.*once it is back$/.test(comes[1]) && !/read/.test(comes[1]) && /not woken for this later/.test(comes[2]) && !/judged again/.test(comes[2]) && comes.every((w) => dict3.every((d) => d.includes(`"${w}":`))), 'a wake held for a read, for one that stopped, and a receipt\'s: three sentences, each true of its case, in both dictionaries', comes);
   ok(CAPS.wakeRefusalText('refused', { t: (x) => (x === 'refused' ? '已拒绝' : x) }) === '已拒绝', 'the generic `refused` goes through t() (the dictionaries carry it)');
 }
 // (e) THE RECEIPT CARRIES NO LIVE FRAME — by channel-record's own predicate — even when a tag is split over two

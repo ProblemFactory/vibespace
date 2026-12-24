@@ -1638,7 +1638,8 @@ function receiptFateOf(p) {
   // …and a wake-now the ENGINE downgraded before the ladder (verify r4: the proposal's wake row could not be
   // written — `row-unwritten`) is said the same way; `already-woken` / `gone` are not refusals
   const rowLost = !del.woke && del.choice === 'wake-now' && del.verdict === 'row-unwritten';
-  if (del.stashed) return { kind: del.gone ? 'gone' : 'waiting', who, at: Number(del.at) || null, woke: false, ...(del.paced ? { wakePaced: true } : {}), ...(del.wakeFell ? { wakeFell: del.wakeFell.why || 'not-reachable' } : del.blocked ? { wakeFell: del.blocked } : {}), wakeRefused: del.woke ? (del.refused || 'refused') : (rowLost ? 'row-unwritten' : null), why: del.woke ? (del.why || null) : null, ...(del.notOnDisk ? { notOnDisk: true } : {}) };   // r3919 must 1: the mark, whatever the choice
+  const unread = !del.woke && del.choice === 'wake-now' && del.verdict === 'still-reading';   // row B-96a4: …and one held back while it was not known whether the agent is left out there
+  if (del.stashed) return { kind: del.gone ? 'gone' : 'waiting', who, at: Number(del.at) || null, woke: false, ...(del.paced ? { wakePaced: true } : {}), ...(del.wakeFell ? { wakeFell: del.wakeFell.why || 'not-reachable' } : del.blocked ? { wakeFell: del.blocked } : {}), wakeRefused: del.woke ? (del.refused || 'refused') : (rowLost ? 'row-unwritten' : unread ? 'receipt-still-reading' : null), why: del.woke ? (del.why || null) : null, ...(del.notOnDisk ? { notOnDisk: true } : {}) };   // r3919 must 1: the mark, whatever the choice
   return { kind: 'undelivered', who, at: Number(del.at) || null, woke: false, refused: del.refused || null, why: del.why || null };
 }
 /** The fate line's words. `stamp(ms)` = the card's own clock format;

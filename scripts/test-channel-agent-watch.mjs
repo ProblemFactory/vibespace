@@ -873,7 +873,7 @@ async function deliveryLeg(ENGM, name) {
   ok(verdictOf(/Ops room/.test(r.stashText)), 'the stashed block is the same block a wake carries (names the conversation)', r.stashText.slice(0, 200));
   // CONTROL: the dispatch without its next-turn branch bills the next-turn watcher
   const src = engineSource(REPO);
-  const cut = editAnchor(src, "if (F.deliveryModeOf(w) === 'next-turn') { runs.push(stashHits(rec, convId, hits, { item, pk, batch })); continue; }", '', "src/server/channels-engine.js + its family files (scripts/channels-engine-src.mjs engineSource)");
+  const cut = editAnchor(src, "if (F.deliveryModeOf(w) === 'next-turn') { runs.push(stashHits(rec, convId, hits, { item, pk, batch, mind: origin === 'unread' })); continue; }", '', "src/server/channels-engine.js + its family files (scripts/channels-engine-src.mjs engineSource)");
   const E2 = MUT.load('src/server/channels-engine.js', cut, 'no-next-turn');
   const rc = await deliveryLeg(E2, 'e5c');
   ok(cut !== src && rc.toAgent1Billed >= 1, 'CONTROL: an engine without the next-turn branch BILLS the next-turn watcher (the leg above would be red)', JSON.stringify(rc));

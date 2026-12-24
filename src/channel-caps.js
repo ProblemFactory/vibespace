@@ -1571,6 +1571,9 @@ function wakeRefusalText(refused, { t = defaultT } = {}) {
     case 'no-wake': return t('no turn was running to join — delivering now would open a billed turn; kept for its next turn');
     case 'access-removed': return t('the notification was removed while it was on its way');
     case 'member-gone': return t('the member left the group while it was on its way — kept for the next one');
+    case 'still-reading': return t('a Task Group it may be in is still being read — kept, and judged again once that is read');   // row B-96a4
+    case 'stopped-meanwhile': return t('its conversation has stopped — kept for a day at most, and judged again once it is back');   // …its hits were kept for that read, and it stopped
+    case 'receipt-still-reading': return t('a Task Group it may be in is still being read — it is not woken for this later: the receipt goes with its next message once that is read');   // …a decider's «wake it now»
     case 'refused': return t('refused');
     case '': return '';
     default: return String(refused);

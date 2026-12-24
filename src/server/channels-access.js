@@ -49,6 +49,8 @@ function create(engineCtx) {
     judgedRoadFor,   // lane judged-watch-state: a judged rule's road, as its doors word it (the watch answer, --show, watches)
     CG,              // lane grants-unify: the channel doors' rows in THE grants store (src/server/channels-grants.js)
     keptRecordsFor,  // B-dbe2 r9003: the agent's read derives an old mail's text from its kept body (the engine's local road)
+    wakeLook,        // row B-96a4: does a watcher that does not stand now wait for a Task Group's folder to be read
+    readsHere,       // row B-96a4: which group lives, gives and leaves out here (the watchers' save says «not known yet» by it)
   } = engineCtx;
   // created AFTER this family: read through the context at call time
   const sendIdentityFor = (...a) => engineCtx.sendIdentityFor(...a);
@@ -390,17 +392,22 @@ function create(engineCtx) {
   /** THE ANSWER EVERY WAKE PATH READS (lane everyone-principal): `effectiveFor` with every ALL-AGENTS watcher fanned
    *  out to one item per RUNNING conversation (F.fanOutWatchers — each its own key, pending, timers, scope chain and
    *  pace LEDGER: a cap of N is N wakes per conversation, never N shared and never uncapped). `base` = the answer as
-   *  the views read it (one All row). Every view path keeps `effectiveFor`. */
-  function wakeEffOf(en, pre = null) {   // lane hub-loop-stalls (r14753): `pre` = the boot's pending flush's facts of the row's account (one walk)
+   *  the views read it (one All row). Every view path keeps `effectiveFor`. TWO WISHES, EACH BY ITS NAME (主开发
+   *  r16827; no position carries a meaning): `facts` (lane hub-loop-stalls, r14753) = ONE synchronous walk's facts of
+   *  the row's account (accountFactsOf: the start's flush of what is pending), checked by factsFor, else read as always;
+   *  `as(row)` (row B-96a4) = the lists to take for a member of the roster instead of its own, { own, above }, null =
+   *  its own: the engine asks so how a read still to come may end (wakeLook). Never who is woken. */
+  function wakeEffOf(en, { facts = null, as = null } = {}) {
     if (!en) return effectiveFor(en);
-    const grants = grantsOfConversation(en, undefined, { pre });   // B-fbd6 item 6 (主开发 r4365): ONE read of the conversation's grants a wake — effectiveFor's keys and the via judge's rows
-    const e0 = effectiveFor(en, grants, pre);
+    const asRead = (list) => (as ? list.map((x) => { const end = as(x); return end ? { ...x, groups: end.own, inherited: end.above } : x; }) : list);
+    const grants = grantsOfConversation(en, undefined, { pre: facts });   // B-fbd6 item 6 (主开发 r4365): ONE read of the conversation's grants a wake — effectiveFor's keys and the via judge's rows
+    const e0 = effectiveFor(en, grants, facts);
     if (!e0) return e0;
     // lane notify-rules-r2: a member session's watcher (`via` its group) is RE-JUDGED on every wake — a session that left
     // the group (or is not running: membership unknown) is not woken; its row stays, inert, until it is a member again
     const hasVia = e0.watchers.some((it) => it && it.watcher && it.watcher.via);
     const anyExcept = CG.hasAnyExcept();
-    const members = hasVia || anyExcept ? membersNow() : null;
+    const members = hasVia || anyExcept ? asRead(membersNow()) : null;
     const grantRows = hasVia ? visibleRowsOf(grants) : null;
     const viaRows = hasVia ? [...e0.access, ...grantRows] : null;   // B-1e96: + the grant rows (after the grains' rows: the store's precedence) — the save judged them, so does the wake
     // B-fbd6 line 999's MUST (主开发 r4431): the stored row judged over every row (as the release); the RE-PICK over the rows the item's own save reads
@@ -410,7 +417,7 @@ function create(engineCtx) {
     const admitOf = new Map();
     const admit = (item) => { if (!admitOf.has(item)) admitOf.set(item, wakeAdmitOf(en, item)); return admitOf.get(item); };
     if (anyExcept) e = { ...e, watchers: e.watchers.filter((it) => { const p = it.watcher.principal; if (p.kind !== 'agent') return true; const m = members.find((x) => x.cid === String(p.id)); return !m || admit(it)(m.cid, m.groups, m.inherited); }) };   // lane lg-group-parents (the U3c read, BLOCKER 3): + the lineage
-    const x = F.fanOutWatchers(e, fanTargets(), { filterOf: (w) => (w && w.mode === 'filtered' ? filterFor(w.filterId) : null), admit: (item, tg) => admit(item)(tg.cid, tg.groups, tg.inherited) });   // lane lg-group-parents (the U3c read, BLOCKER 2): + the lineage   // lane reply-to-sent: a group row's sent half per member
+    const x = F.fanOutWatchers(e, asRead(fanTargets()), { filterOf: (w) => (w && w.mode === 'filtered' ? filterFor(w.filterId) : null), admit: (item, tg) => admit(item)(tg.cid, tg.groups, tg.inherited) });   // lane lg-group-parents (the U3c read, BLOCKER 2): + the lineage   // lane reply-to-sent: a group row's sent half per member
     return x === e && e === e0 ? e : { ...x, base: e0 };
   }
   /**
@@ -715,7 +722,7 @@ function create(engineCtx) {
    *  session belongs to (server.js liveSessions: tasks.groupsForSession, the same crosswalk the group round-robin wakes
    *  over). A group's access reaches its member sessions as notification targets through it (F.memberVia / memberStill). */
   function membersNow() {
-    try { return (liveSessions() || []).filter((x) => x && x.cid).map((x) => ({ cid: String(x.cid), groups: Array.isArray(x.groups) ? x.groups.map(String) : [], inherited: Array.isArray(x.inherited) ? x.inherited.map(String) : (x.inherited === null ? null : []) })); } catch { return []; }   // lane lg-group-parents U3c: + the lineage
+    try { return (liveSessions() || []).filter((x) => x && x.cid).map((x) => ({ cid: String(x.cid), groups: Array.isArray(x.groups) ? x.groups.map(String) : [], inherited: Array.isArray(x.inherited) ? x.inherited.map(String) : (x.inherited === null ? null : []), ...(x.groupsUnread === true ? { groupsUnread: true } : {}) })); } catch { return []; }   // lane lg-group-parents U3c: + the lineage; row B-96a4: + its whole list still being read
   }
   /** The groups a live session belongs to (a drafter's, for its receipt). */
   function groupsOfSession(cid) {
@@ -3000,7 +3007,7 @@ function create(engineCtx) {
   const PROPOSALS_PENDING = Object.freeze(['proposed', 'awaiting-approval']);
   const proposalKindOf = (p) => (p.kind === 'reaction' || p.kind === 'recall' ? p.kind : p.compose ? 'compose' : 'reply');
   function proposalSummaryOf(v) {
-    if (v.accessRemoved) return null;
+    if (v.accessRemoved || v.accessUnread) return null;
     if (v.kind === 'reaction' && v.reaction) return `${v.reaction.op === 'remove' ? 'remove the reaction' : 'react'} ${v.reaction.glyph || `:${v.reaction.key}:`} on ${v.reaction.msg}`;
     if (v.kind === 'recall' && v.recall) return `take back the user's message ${v.recall.msg}${v.recall.quote && v.recall.quote.text ? `: "${v.recall.quote.text}"` : ''}`;
     const first = String(v.text || '').split('\n').map((s) => s.trim()).find(Boolean) || '';
@@ -3018,7 +3025,7 @@ function create(engineCtx) {
         id: v.id, kind: proposalKindOf(p), state: v.state, at: v.at || null, updatedAt: v.updatedAt || null,
         conversation: `${v.adapterId}/${v.convId || '(new)'}`, title: v.title ? agentText(v.title, { kind: 'line', max: 120 }) : null,
         summary: s ? agentText(s, { kind: 'line', max: 160 }) : null,
-        ...(v.accessRemoved ? { accessRemoved: true } : {}), ...(v.replaces ? { replaces: v.replaces } : {}), ...(v.replacedBy ? { replacedBy: v.replacedBy } : {}),
+        ...(v.accessRemoved ? { accessRemoved: true } : {}), ...(v.accessUnread ? { accessUnread: true, note: v.note } : {}), ...(v.replaces ? { replaces: v.replaces } : {}), ...(v.replacedBy ? { replacedBy: v.replacedBy } : {}),
       };
     });
     return { ok: true, all: !!all, proposals: out, more: Math.max(0, rows.length - out.length), awaiting: pending.length, total: mine.length, max: PROPOSALS_LIST_MAX };
@@ -3325,7 +3332,7 @@ function create(engineCtx) {
       });
       // lane webhook-l1-server: a conversation with a per-path wake budget defaults an 'all' row to a digest
       const allNotify = site.kind === 'conversation' && site.holder && site.holder.options && Number(site.holder.options.wakesPerHour) > 0 ? 'digest' : null;
-      const vw = F.validateWatchers(minted, access, { inherited: siteInheritedOf(site), members: membersNow(), allNotify, except: Array.isArray(p.except) ? p.except : cur.except });   // the chain's cure (D): + the access list's «除了»   // lane channel-agent-watch W3: access here OR above; notify-rules-r2: or a member of a group that holds it
+      const vw = F.validateWatchers(minted, access, { inherited: siteInheritedOf(site), members: membersNow(), allNotify, except: Array.isArray(p.except) ? p.except : cur.except, lives: readsHere.lives });   // the chain's cure (D): + the access list's «除了»   // lane channel-agent-watch W3: access here OR above; notify-rules-r2: or a member of a group that holds it
       if (!vw.ok) return { ok: false, code: vw.code, error: vw.error, ...(vw.why ? { why: vw.why } : {}), ...(vw.principal ? { principal: vw.principal } : {}), ...(vw.index !== undefined ? { index: vw.index } : {}) };
       watchers = [];
       for (let i = 0; i < vw.watchers.length; i++) {
@@ -3897,11 +3904,9 @@ function create(engineCtx) {
   async function prunePending(adapterId, onlyKey = null) {
     await pruneHeld(adapterId);
     const drop = [];
-    // B-43bc: a hit held for a member whose Task Groups are still being READ (the roster's `groupsUnread`) is not «gone»: its
-    // watcher left the live list only because the answer is not read yet — kept until a pass judges it on a read answer
-    let unreadCids = new Set();
-    try { unreadCids = new Set((liveSessions() || []).filter((x) => x && x.cid && (x.groupsUnread || x.groupsReading)).map((x) => String(x.cid))); } catch { unreadCids = new Set(); }
-    const heldFor = (pk) => { if (!unreadCids.size || typeof pk !== 'string') return false; const i = pk.lastIndexOf('>'); const cid = i >= 0 ? pk.slice(i + 1) : pk.startsWith('agent:') ? pk.slice(6) : ''; return !!cid && unreadCids.has(cid); };
+    // B-43bc: a hit held for a member whose Task Groups are still being READ is not «gone»: its watcher left the live list only because the
+    // answer is not read yet: kept until a pass judges it on a read answer. row B-96a4: by the engine's one question (wakeLook): its row
+    // still stands, and that read may let it through; or its hits were kept for that read and it is away, for less than a day
     for (const en of store.index.rowsOf(adapterId)) {   // B-dfa4 cut 1: this account's rows only
       if (!en || en.adapterId !== adapterId || (onlyKey && en.key !== onlyKey)) continue;
       const hasTagged = Array.isArray(en.pending) && en.pending.some((x) => x && x.for);
@@ -3909,8 +3914,8 @@ function create(engineCtx) {
       const hasUntagged = (Array.isArray(en.pending) && en.pending.some((x) => x && !x.for)) || Number(en.pendingElided) > 0;
       if (!hasTagged && !hasElided && !hasUntagged) continue;
       const eff = wakeEffOf(en);   // a fan-out target's hits wait only while its conversation runs
-      const live = new Set(eff ? eff.watchers.map((x) => pkOf(x.watcher.principal)) : []);
-      const gone = new Set([...(en.pending || []).map((x) => x && x.for).filter(Boolean), ...Object.keys(en.pendingElidedBy || {})].filter((pk) => !live.has(pk) && !heldFor(pk)));
+      const live = new Set(eff ? eff.watchers.map((x) => pkOf(x.watcher.principal)) : []), look = wakeLook(en, eff);
+      const gone = new Set([...(en.pending || []).map((x) => x && x.for).filter(Boolean), ...Object.keys(en.pendingElidedBy || {})].filter((pk) => !live.has(pk) && !look.keeps(pk)));
       if (gone.size || (hasUntagged && !live.size)) drop.push({ key: en.key, gone, untagged: hasUntagged && !live.size });
     }
     if (!drop.length) return;

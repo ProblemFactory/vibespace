@@ -411,7 +411,7 @@ ok(J(h2.notes) === J(['member-1']), '…and its recall: ONE note', J(h2.notes));
 legTable.push(['a parked hit carried by the next hit (stashHits carry)', h1.notes.length], ['a parked hit carried by the member\'s turn (carryParked)', h2.notes.length]);
 { // RED CONTROL: the engine without the hit's carry (d035f7cfa) — the parked message reached nobody, so no note
   const src = engineSource(REPO);
-  const DEFER = "    if (!fromPending && !carry && !stopped && parkedNextTurn(en, w, pk)) return billedWake({ conv: `${rec.id}/${convId}` }, () => stashHits(rec, convId, hits, { item, pk, batch, carry: true, prefer }));\n";
+  const DEFER = "    if (!fromPending && !carry && !stopped && parkedNextTurn(en, w, pk)) return billedWake({ conv: `${rec.id}/${convId}` }, () => stashHits(rec, convId, hits, { item, pk, batch, carry: true, prefer, mind }));\n";
   const cut = src.replace(DEFER, '');
   const c6 = await carryLeg(MUT.load('src/server/channels-engine.js', cut, 'no-carry'), 'carry-hit-c', 'hit');
   ok(cut !== src && J(c6.rows) === J([`${c6.want[1].split('>')[0]}>member-1`]) && c6.notes.length === 0, 'CONTROL: without the carry the parked message reaches nobody before a boot — no ledger row, and its recall is noted to NO ONE', J({ rows: c6.rows, notes: c6.notes }));
@@ -651,7 +651,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
   ok(kn.then === 0 && gateOf(kn.unmarked) && kn.said === 1 && kn.after === 1 && kn.twice === 1,
     `a RECALL in that window: no note then, its «noted» mark left UNSET, said once — the note arrives ONCE after the read lands (${kn.after})`, J(kn));
   // RED CONTROL: the engine without the holds (the first commit's form) — the wake and the note are DROPPED for good
-  const HOLD_WAKE = '    holdUnreadWake(rec, convId, en, eff, aud, fresh0, owedFor);\n';
+  const HOLD_WAKE = '    holdUnreadWake(rec, convId, en, eff, unreadAudience(en), fresh0, owedFor);\n';
   const NOTE_STILL = ' && !still.has(String(w.cid))) { w.noted = true;';
   const NOTE_HOLD = "    if (still.size) holdFor('recall note', rec, convId, [...still], (h) => { const v = String(vid); const c0 = h.notes.get(v) || new Set(); for (const c of still) c0.add(c); h.notes.delete(v); h.notes.set(v, c0); });\n";
   ok(src.split(HOLD_WAKE).length === 2 && src.split(NOTE_STILL).length === 2 && src.split(NOTE_HOLD).length === 2, 'control setup: the wake hold, the note\'s unset mark and the note hold are present once each');
@@ -662,14 +662,14 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
   ok(knR.after === 0 && !knR.unmarked && knR.said === 0, `RED CONTROL: without the hold the note's mark is written and the note is DROPPED for good (${knR.after} after the read)`, J(knR));
 
   // the locks the third form adds, each with its own control (the second form's group key; the mark; the re-run's asked set)
-  const KEEP = '    const keep = [...pks].filter((pk) => pk && !given.has(pk));\n';
+  const KEEP = '    const keep = [...pks].filter((pk) => pk && !given.has(pk) && (owedFor ? stays(look, pk, t) : look.waits(pk)));   // a member another cause refuses waits for no read\n';
   const OLD_GROUP_KEEP = "    for (const it of e0.watchers) {\n      const p = it && it.watcher && it.watcher.principal;\n      if (!p || p.kind !== 'group') continue;\n      const gid = String(p.id);\n      let readIn = false;\n      try { readIn = (liveSessions() || []).some((x) => x && x.cid && !x.groupsUnread && Array.isArray(x.groups) && x.groups.map(String).includes(gid)); } catch { readIn = false; }\n      if (!readIn) pks.add(pkOf(p));\n    }\n    const keep = [...pks].filter((pk) => pk && (!given.has(pk) || /^group:[^>]+$/.test(pk)));\n";   // stale-pins: kept (the second form, restored by the red control)
   const MARK_READ = '      if (had.size) {\n';
-  const ASKED = '      const ks = owedFor ? keep.filter((pk) => !!asked && asked.pks.has(pk)) : keep;\n';
-  ok(src.split(KEEP).length === 2 && src.split(MARK_READ).length === 2 && src.split(ASKED).length === 2, 'control setup: the per-member keep, the wake site\'s mark and the re-run\'s asked set are present once each');
+  const ASKED = '      const ks = owedFor ? keep.filter((pk) => !!asked && asked.pks.has(pk)) : keep;\n', WALK = '    if (!owedFor) for (const it of e0.watchers) {\n';
+  ok(src.split(KEEP).length === 2 && src.split(MARK_READ).length === 2 && src.split(ASKED).length === 2 && src.split(WALK).length === 2, 'control setup: the per-member keep, the wake site\'s mark, the re-run\'s asked set and its walk of the watchers are present once each');
   const secondForm = (s) => editAnchor(s, KEEP, OLD_GROUP_KEEP, "the text handed to secondForm()");
   const noMark = (s) => editAnchor(s, MARK_READ, '      if (false) {\n', "the text handed to noMark()");
-  const keepsAnew = (s) => editAnchor(s, ASKED, '      const ks = keep;\n', "the text handed to keepsAnew()");
+  const keepsAnew = (s) => editAnchor(editAnchor(s, ASKED, '      const ks = keep;\n', "the text handed to keepsAnew()"), WALK, '    for (const it of e0.watchers) {\n', "the walk handed to keepsAnew()");   // a re-run that asks every watcher again, and keeps whoever waits now
 
   // L1 + L2 — a member being read again that still CARRIES its group: the group's round-robin wakes it now; nothing kept
   async function carriesLeg(ENGM, tag) {
@@ -691,7 +691,9 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
   ok(ca.then === 1 && ca.all === 1, `L1 + L2: a member being read that still CARRIES its group is handed the message by the group's round-robin EXACTLY once (${ca.then} record then, ${ca.all} in all)`, J(ca));
   const caM = await carriesLeg(MUT.load('src/server/channels-engine.js', secondForm(src), 'second-form-group-key'), 'carries-second');
   const caR = await carriesLeg(MUT.load('src/server/channels-engine.js', noMark(secondForm(src)), 'second-form-no-mark'), 'carries-red');
-  ok(caM.all === 1 && caR.all === 2, `RED CONTROL: the second form (the group's OWN key kept) with no mark hands it TWICE (${caR.all} records); with the mark at the wake site alone, once (${caM.all})`, J({ caM, caR }));
+  // «more than once» and not «twice»: this copy keeps the message anew at each re-run (row B-96a4: a wake judged again and held is kept again), so its count
+  // is the count of the looks, the signal's and the pass's. What the control shows is that it is handed again at all
+  ok(caM.all === 1 && caR.all > 1, `RED CONTROL: the second form (the group's OWN key kept) with no mark hands it again at a re-run (${caR.all} records); with the mark at the wake site alone, once (${caM.all})`, J({ caM, caR }));
 
   // L2 — the group has NO live member now: its hits are the durable pending row (as on the release) — delivered ONCE, with
   // the group's next hit; nothing kept beside it
@@ -950,7 +952,7 @@ console.log('⑧ B-43bc: a member still being read is read first — the wake an
   const dg = await digestLeg(ENG, 'kept-digest');
   ok(dg.ok === 3 && dg.then === 0 && dg.said >= 1 && dg.over === 1 && dg.after === 2 && dg.twice === 2,
     `the DIGEST: reactions on three messages agent-1 sent, while it is being read — KEPT (0 then, said), the third past the bound of 2 said ONCE, the 2 kept lines delivered ONCE after the read (${dg.after}, ${dg.twice} in all)`, J(dg));
-  const DG_KEEP = '      if (unreadNow([cid])) { keptFor.push([String(vid), cid]); continue; }\n';
+  const DG_KEEP = '      if (digestDue.has(`${rec.id}/${convId}#${vid}`) ? noteStays(cid, hears(cid), t) : reachWaits(cid, hears(cid))) { keptFor.push([String(vid), cid]); continue; }\n';
   const DG_HOLD = '    if (keptFor.length) holdDigestFor(rec, convId, keptFor);\n';
   ok(src.split(DG_KEEP).length === 2 && src.split(DG_HOLD).length === 2, 'control setup: the digest\'s keep and hold are present once each');
   const dgR = await digestLeg(MUT.load('src/server/channels-engine.js', src.replace(DG_KEEP, '').replace(DG_HOLD, ''), 'no-digest-hold'), 'kept-digest-red');

@@ -105,7 +105,7 @@ function create({
   }
   function endedRow(e) {
     const key = e && e.key ? String(e.key) : null;
-    const r = { key, name: (e && e.name) || null, cwd: (e && e.cwd) || null, backend: (e && e.backend) || (key ? key.slice(0, key.indexOf(':')) : null), mode: (e && e.mode) || null,
+    const r = { key, name: (e && e.name) || null, cwd: (e && e.cwd) || null, host: (e && e.host) || null, backend: (e && e.backend) || (key ? key.slice(0, key.indexOf(':')) : null), mode: (e && e.mode) || null,
       state: 'ended', ended: e && e.ended && typeof e.ended === 'object' ? e.ended : null, memBytes: 0, browser: null };
     if (!r.ended) r.endedWhy = WHY.noRecord;
     const d = key ? call(desktopOf, key) : undefined;
@@ -300,7 +300,7 @@ function sourcesFrom({ hosts = null, getJobs = () => null, userTodos = null, per
       const kept = typeof stoppedSessions === 'function' ? await stoppedSessions() : [];
       // 主开发 r13621 (2): a fork whose own id never came is no ended row — its record names its SOURCE's id (forkPending), never the source's end
       return (Array.isArray(kept) ? kept : []).filter((r) => r && !r.forkPending && (r.backendSessionId || r.sessionId)).map((r) => ({
-        key: `${r.backend || 'claude'}:${r.backendSessionId || r.sessionId}`, name: r.name || null, cwd: r.cwd || null, backend: r.backend || 'claude', mode: r.mode || null,
+        key: `${r.backend || 'claude'}:${r.backendSessionId || r.sessionId}`, name: r.name || null, cwd: r.cwd || null, host: r.host || null, backend: r.backend || 'claude', mode: r.mode || null,
         // who ended it (lane end-obeys-verdict): a restart, or an end on purpose — a person, or an agent by id and name
         ended: { at: r.stoppedAt || null, by: r.stopReason === 'dead-socket-at-boot' ? 'restart' : r.stopReason === 'ended' ? (r.endedBy && typeof r.endedBy === 'object' ? r.endedBy : { kind: 'person', actorId: null, name: null }) : (r.stopReason || null) } }));
     },

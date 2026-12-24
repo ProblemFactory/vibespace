@@ -61,6 +61,7 @@ const RUNS = {
   whoami: { refuse: 'not_granted', status: 403 },
   'no-such-tool --x': { refuse: 'spawn_failed', status: 422, exitCode: 127 },
 };
+const UNREAD = require(path.join(REPO, 'src/grant-model.js')).READING_WORDS; // row B-96a4: why no machine could be judged
 const RUN_BODIES = []; // B-f169: what the REAL CLI posted to the run route
 const send = (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
 const server = http.createServer((req, res) => {
@@ -69,6 +70,7 @@ const server = http.createServer((req, res) => {
   req.on('end', () => {
     const u = new URL(req.url, 'http://x');
     let body = {}; try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { }
+    if (u.pathname === '/api/agent/exit' && req.method === 'GET' && /^Bearer none/.test(req.headers.authorization || '')) return send(res, 200, { exits: [], ...(req.headers.authorization === 'Bearer none-unread' ? { unread: UNREAD } : {}) });
     if (u.pathname === '/api/agent/exit' && req.method === 'GET') return send(res, 200, { exits: [{ id: 'host-dial-BOX-STUDIO', name: M, online: true, grants: { use: true, run: true } }, { id: 'host-dial-WIN-DESK1', name: WIN, online: true, grants: { use: false, run: true, runAsk: true } }] });
     if (u.pathname === '/api/agent/exit/runs') return send(res, 200, { runs: [{ at: Date.UTC(2026, 9, 4, 9, 40), machine: M, outcome: 'ran', code: 0, ms: 412, cmd: 'hostname', stdout: 'BOX-STUDIO' }] });
     if (u.pathname === '/api/agent/exit/use') return send(res, 200, { url: `socks5h://vs-u1:s3cretpass@127.0.0.1:${DEAD_EXIT}`, machine: M });
@@ -97,8 +99,8 @@ const SCR = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-exit-call-'));
 fs.writeFileSync(path.join(SCR, 'notes.txt'), 'hello machine\n');
 const BIN = path.join(REPO, 'data/bin');
 /** Run a command LINE as claude's Bash tool does (bash -c) and merge its result as claude records it. */
-const runLine = (line) => new Promise((resolve) => {   // async: the stub hub answers in THIS process
-  const ch = spawn('bash', ['-c', line], { cwd: SCR, env: { PATH: `${BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: SCR, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: 'tok' } });
+const runLine = (line, tok = 'tok') => new Promise((resolve) => {   // async: the stub hub answers in THIS process
+  const ch = spawn('bash', ['-c', line], { cwd: SCR, env: { PATH: `${BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: SCR, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: tok } });
   let so = '', se = '';
   ch.stdout.on('data', (d) => { so += d; }); ch.stderr.on('data', (d) => { se += d; });
   const kill = setTimeout(() => ch.kill('SIGKILL'), 20000);
@@ -122,6 +124,14 @@ console.log('⓪ B-f169: the real CLI hands the words after -- as words (one wor
   ok(!!w3 && JSON.stringify(w3.argv) === JSON.stringify(['printf', '%s|', 'a', '', 'b']), '…an EMPTY word is a word too (never dropped)', w3);
   const call = XC.argsOf(['run', M, '--', 'bash', '-c', 'ls /srv; df -h']);
   ok(!!call && call.command === "bash -c 'ls /srv; df -h'" && XC.argsOf(['run', M, '--', 'ls -la | head']).command === 'ls -la | head', 'the chat\'s history card names the line the hub RAN for the words (one word: as written) — never the joined words', call);
+}
+
+// row B-96a4: no machine listed because a Task Group is still being read — the real command says so, and never that none is open
+{
+  const XCLI = 'data/bin/vibespace-exit', NONE = /no machine is open to this conversation/, listed = (tok, bin = 'vibespace-exit') => runLine(`${bin} list`, tok);
+  const yet = await listed('none-unread'), none = await listed('none'), MUTE = await listed('none-unread', `${process.execPath} ${MUT.write(XCLI, editAnchor(editAnchor(read(XCLI), 'if (unread) console.log(', 'if (false) console.log(', XCLI), 'if (!exits.length && unread) return;', '', XCLI), 'list-mute')}`);
+  ok(yet.code === 0 && yet.content.includes(UNREAD) && /list again in a moment; if it repeats, tell the user/.test(yet.content) && !NONE.test(yet.content) && none.code === 0 && NONE.test(none.content) && !none.content.includes('could not be judged'), 'the list, a Task Group still being read: what could not be judged and what to do, never «no machine is open»; with nothing unread it says none is', { yet, none });
+  ok(NONE.test(MUTE.content) && !MUTE.content.includes('could not be judged'), 'RED (the word not printed): it says that no machine is open to it', MUTE);
 }
 
 // ── ① the parse over the CLI's real output ──

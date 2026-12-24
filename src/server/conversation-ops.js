@@ -859,7 +859,7 @@ const OPEN_ID_WAIT_MS = 20 * 1000;     // a claude CLI reports its conversation 
 const PIN_HOLDS = 'while the conversation lives and across a hub restart; a person\'s resume after it ends follows the pin saved by that person\'s own page';
 const BUSY_TURNS = ['running', 'waiting'];   // turn-facts' non-idle states: mid-turn, or paused on the user (requires_action)
 function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null, ops = null, waitMs = OPEN_ID_WAIT_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
-  archive = null, nameLanded = null, asksOf = () => [], resolveAsks = () => ({ changed: [], unknown: [] }), turnOf = () => 'idle', deadOf = () => null, listFacts = null,
+  archive = null, nameLanded = null, asksOf = () => [], resolveAsks = () => ({ changed: [], unknown: [] }), turnOf = () => 'idle', deadOf = () => null, listFacts = null, endedGroups = null,
   // the manager design's piece 4 (conversations.resume): the hub's one line of resumes nobody pressed (src/server/resume-line.js), an
   // ended conversation's kept facts ({goal, timerMark, mode, cwd, hostId}), the archived list, its harness's row (src/resume-line.js
   // harnessRowOf: {resumeContinues, headless}), and the desktop of the row that shows it (or null — the hub never picks one). `listedRow(key)` = its row in the
@@ -921,6 +921,22 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   // lane lg-group-parents U3d: the ONE reader's ancestors; a read that throws (or answers no list) is null = UNREADABLE (its read, 2);
   // restack 416 (r311 (b)): the ancestors of no group are none — groups with NO reader wired are unknown (a forgotten wiring fails closed)
   const lineageOfIds = (ids) => { if (Array.isArray(ids) && !ids.length) return []; if (typeof lineageOf !== 'function') return null; try { const l = lineageOf(ids); return Array.isArray(l) ? l : null; } catch { return null; } };
+  const unknownOf = (d) => (d && d.groupsUnreadable === true ? { groupsUnreadable: true, ...(d.folderUnknown ? { folderUnknown: d.folderUnknown } : {}) } : {});   // row B-96a4: an ended conversation whose whole membership is not known, and why where no read can tell (the wiring's endedGroupsOf)
+  // …and an ENDED ROW of the list, which names no groups: the same reader the resume and the archive are judged by (none wired: not known, never «in no group»)
+  const endedTarget = (cid, r) => { const d = typeof endedGroups === 'function' ? endedGroups(cid, { cwd: r.cwd || null, hostId: r.host || null, endedAt: (r.ended && r.ended.at) || null }) : { groups: [], inherited: null, groupsUnreadable: true }; return targetOf({ conversationId: cid, webuiId: null, groups: d.groups, ...unknownOf(d), ...require('./groups-hold.js').fact() }, d.inherited); };
+  // the resume and the archive judge it as the list does: by its kept record too (one small read), where the sessions list names no folder of it, or the record another machine than this hub (in a home that
+  // several machines share the list's row may name none: it is of before the end). A reader that throws, at the record or at that second look: its groups are not known, and asking again may tell
+  const endedOf = async (target) => {
+    let d = null, k = null; try { d = deadOf(target); } catch { return null; }
+    if (!d) return d;
+    const untold = { ...d, groups: [], inherited: null, groupsUnreadable: true, folderUnknown: false };
+    try { k = await resumeFactsOf(d.sessionKey); } catch { return untold; }   // whether it ended on another machine is not known
+    const far = !!k && require('../task-membership.js').onOtherMachine(k.hostId);
+    if (!far && !(k && k.cwd && d.folderUnknown === true)) return d;
+    try { return deadOf(target, { cwd: k.cwd || null, hostId: k.hostId || null, endedAt: k.stoppedAt || null }) || d; } catch { return far ? untold : d; }
+  };
+  /** …and where two machines are named for it, no later ask tells: the refusal says who can still do it (the person's own doors ask no grant) */
+  const byHand = (d, v, act) => (v && v.code === 'groups_unreadable' && d.folderUnknown === 'machines' ? `; the person can still ${act} it from its card in the sidebar` : '');
   // row B-34bd: a waiting fork has no id, so an exception that names its SOURCE is judged by `forkOf`: what the owner left out does not come in by a fork of it
   // …and `begun`: this window shows the conversation its own start began, so the key that opened the window opened it (round 572; without it a row that knows the window alone reaches nothing there)
   const windowOf = (id) => { const s = id ? activeSessions.get(id) : null, of = waitingForkOf(s); return { ...(of ? { forkOf: of } : {}), ...(s && begunIdOf(s) ? { begun: true } : {}) }; };
@@ -1014,18 +1030,18 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     'conversations.archive': async (args, ctx) => {
       const { caller, keyId, reach } = ctx;
       if (typeof archive !== 'function') return { ok: false, code: 'not_ready', why: 'the archive path is not wired yet' };
-      const hit = findSession(args.target);
+      let hit = findSession(args.target), d = null;
+      if (!hit) { d = await endedOf(args.target); hit = findSession(args.target); }   // looked for once more behind that read: one that came back in it runs, and is ended through the gate or not archived
       let f;   // the target's facts: { s?, id?, conversationId, sessionKey, name, groups }
       if (hit) { const [s, id] = hit; const glr = groupsOfLive(s, id), gl = glr || []; f = { s, id, conversationId: idOf(s), sessionKey: keyOf(s), name: s.name || null, groups: gl, inherited: glr === null ? null : lineageOfIds(gl) }; }   /* lane lg-group-parents U3d */
       else {
-        let d = null; try { d = deadOf(args.target); } catch { d = null; }
         if (!d || !d.conversationId) return { ok: false, code: 'not_found', why: 'no conversation by that id — live, or ended on this machine', noticeName: args.target };
-        f = { s: null, id: null, conversationId: d.conversationId, sessionKey: d.sessionKey || `claude:${d.conversationId}`, name: d.name || null, groups: Array.isArray(d.groups) ? d.groups : [], ...(d.inherited !== undefined ? { inherited: d.inherited } : {}) };   // lane lg-group-parents U3d (its read, 7): the lineage the stopped target was read with
+        f = { s: null, id: null, conversationId: d.conversationId, sessionKey: d.sessionKey || `claude:${d.conversationId}`, name: d.name || null, groups: Array.isArray(d.groups) ? d.groups : [], ...unknownOf(d), ...(d.inherited !== undefined ? { inherited: d.inherited } : {}) };   // lane lg-group-parents U3d (its read, 7): the lineage the stopped target was read with
       }
       const label = f.name || args.target;
       if (!f.sessionKey) return { ok: false, code: 'pending', why: 'the conversation has not reported its id yet — poll conversations.status, then archive', noticeName: label };
-      const v = reach(targetOf({ conversationId: f.conversationId, webuiId: f.id, groups: f.groups, ...require('./groups-hold.js').fact() }, f.inherited !== undefined ? f.inherited : lineageOfIds(f.groups || [])));   // lane lg-group-parents U3d
-      if (!v || !v.ok) return { ok: false, code: (v && v.code) || 'not_granted', why: (v && v.why) || 'the key does not reach that conversation', noticeName: label, ...(v.reach ? { reach: v.reach } : {}) };
+      const v = reach(targetOf({ conversationId: f.conversationId, webuiId: f.id, groups: f.groups, ...unknownOf(f), ...require('./groups-hold.js').fact() }, f.inherited !== undefined ? f.inherited : lineageOfIds(f.groups || [])));   // lane lg-group-parents U3d
+      if (!v || !v.ok) return { ok: false, code: (v && v.code) || 'not_granted', why: ((v && v.why) || 'the key does not reach that conversation') + byHand(f, v, 'archive'), noticeName: label, ...(v.reach ? { reach: v.reach } : {}) };
       // B-225b R3: the archived list HELD — refused by name BEFORE anything is ended (an archive that ended the conversation and then
       // could not write the list would leave it ended and listed); AFTER the reach verdict (主开发 r565): its label is the target's
       // name, so a held list never tells a caller about a conversation it may not see
@@ -1091,20 +1107,22 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const snap = await listFacts.list();
       const selfKey = caller.sessionKey || `claude:${caller.conversationId}`;
       const rows = [];
-      let beyond = 0, heldOut = 0;
+      let beyond = 0, heldOut = 0, ended = 0;
+      const unread = new Set(); let again = false;   // why a row could not be judged, each cause once; again = a later ask may judge one
       for (const r of snap.conversations || []) {
         const self = !!r.key && r.key === selfKey;
         const cid = r.key ? r.key.slice(r.key.indexOf(':') + 1) : null;
         let v = null;
-        if (!self) { try { v = reach(targetOf({ conversationId: cid, webuiId: r.id || null, groups: Array.isArray(r.groups) ? r.groups : [], ...require('./groups-hold.js').fact() }, r.groupsUnreadable === true ? null : lineageOfIds(Array.isArray(r.groups) ? r.groups : []))); } catch { v = null; } }   // the hold's fact: while the store is held a row's groups are UNKNOWN (a grant «… except G» never lists it)   // lane lg-group-parents (restack 415): + the row's ancestors — a grant naming a parent group lists its child's conversation, «… except P» never does; a lineage that cannot be read is unreadable (said in beyondWhy)
+        if (r.state === 'ended' && ++ended % 25 === 0) await new Promise((go) => setImmediate(go));   // row B-96a4: each is read from the store
+        if (!self) { try { v = r.state === 'ended' && cid ? reach(endedTarget(cid, r)) : reach(targetOf({ conversationId: cid, webuiId: r.id || null, groups: Array.isArray(r.groups) ? r.groups : [], ...require('./groups-hold.js').fact() }, r.groupsUnreadable === true ? null : lineageOfIds(Array.isArray(r.groups) ? r.groups : []))); } catch { v = null; } }   // the hold's fact: while the store is held a row's groups are UNKNOWN (a grant «… except G» never lists it)   // lane lg-group-parents (restack 415): + the row's ancestors — a grant naming a parent group lists its child's conversation, «… except P» never does; a lineage that cannot be read is unreadable (said in beyondWhy)
         if (self || (v && v.ok)) rows.push(self ? { ...r, self: true } : beltRow(r)); else beyond++;
-        if (!self && v && v.code === 'groups_unreadable') heldOut++;   // a held refusal is SAID in the answer (beyondWhy), never a silent «beyond reach»
+        if (!self && v && v.code === 'groups_unreadable') { heldOut++; unread.add((v.unread && v.unread.cause) || 'the Task Groups could not be read just now'); again = again || !v.unread || !!v.unread.again; }   // a held refusal is SAID in the answer (beyondWhy), never a silent «beyond reach»
       }
       for (let i = 0; i < rows.length; i++) rows[i] = shownRow(endedByFor(rows[i], ctx.keyId));   // who ended it, toward an agent (lane end-obeys-verdict: must 5)
       const keys = new Set(rows.map((r) => r.key || (r.id ? `webui:${r.id}` : null)).filter(Boolean));   // a waiting fork holds a browser by its live name
       // a browser's name passes the same belt (a profile's label may be another conversation's words — lane browsers-stop)
       const browsers = Array.isArray(snap.browsers) ? snap.browsers.filter((b) => !Array.isArray(b.holders) || !b.holders.length || b.holders.some((k) => keys.has(k))).map((b) => (b && b.name ? { ...b, name: beltRow({ name: b.name }).name } : b)) : null;
-      return { ok: true, at: snap.at, machine: snap.machine, desktops: snap.desktops, ...(snap.desktopsWhy ? { desktopsWhy: snap.desktopsWhy } : {}), conversations: rows, browsers, ...(browsers ? {} : { browsersWhy: snap.browsersWhy || 'not collected' }), beyondReach: beyond, pass: snap.pass, ...(heldOut ? { groupsUnreadable: true, beyondWhy: `the Task Groups could not be read just now — ${heldOut} conversation(s) could not be judged against this key's reach and are not listed until they can be` } : {}) };
+      return { ok: true, at: snap.at, machine: snap.machine, desktops: snap.desktops, ...(snap.desktopsWhy ? { desktopsWhy: snap.desktopsWhy } : {}), conversations: rows, browsers, ...(browsers ? {} : { browsersWhy: snap.browsersWhy || 'not collected' }), beyondReach: beyond, pass: snap.pass, ...(heldOut ? { groupsUnreadable: true, beyondWhy: `${[...unread].join('; ')} — ${heldOut} conversation(s) could not be judged against this key's reach and are not listed${again ? ' until they can be' : ''}` } : {}) };
     },
     // THE MANAGER DESIGN'S PIECE 4: resume an ENDED conversation the way a person's Resume press does — the page's own resume road
     // run headless (src/server/inbox-reopen.js reopen, through the one line), NOTHING sent into it and nothing billed (a person's
@@ -1123,11 +1141,23 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
         const key = keyOf(s);
         return { ok: false, code: 'not_ended', why: 'there is nothing to resume — message it instead (its link is in this answer)', noticeName: idOf(s) || id, sessionKey: key, sessionId: id, link: key ? `vibespace://conversation/${key}` : null };
       }
-      let d = null; try { d = deadOf(args.target); } catch { d = null; }
+      let d = await endedOf(args.target);
       if (!d || !d.conversationId) return { ok: false, code: 'not_found', why: NO_SUCH, noticeName: args.target || null };
       const label = d.name || args.target;
-      const v = reach(targetOf({ conversationId: d.conversationId, webuiId: null, groups: Array.isArray(d.groups) ? d.groups : [], ...require('./groups-hold.js').fact() }, d.inherited !== undefined ? d.inherited : lineageOfIds(Array.isArray(d.groups) ? d.groups : [])));   // the hold's fact: an ended record's groups are read from the held store too   // lane lg-group-parents (restack 415): + the lineage the wiring read with the record (endedKeyOf — as the archive's)
-      if (!v || !v.ok) return { ok: false, code: (v && v.code) || 'not_granted', why: (v && v.why) || 'the key does not reach that conversation', noticeName: label, ...(v && v.reach ? { reach: v.reach } : {}) };
+      const judged = () => reach(targetOf({ conversationId: d.conversationId, webuiId: null, groups: Array.isArray(d.groups) ? d.groups : [], ...unknownOf(d), ...require('./groups-hold.js').fact() }, d.inherited !== undefined ? d.inherited : lineageOfIds(Array.isArray(d.groups) ? d.groups : [])));   // the hold's fact: an ended record's groups are read from the held store too   // lane lg-group-parents (restack 415): + the lineage the wiring read with the record (endedKeyOf — as the archive's)
+      let v = judged(), inList = null;
+      const askList = async () => inList || (inList = (await listedRow(d.sessionKey)) || { answered: false, row: null });
+      // WHERE A GROUP DECIDES and neither the last list nor its kept record names its folder, the list is asked for its row BEFORE the refusal (what the mode asks for further
+      // down, asked once: at most one fresh sweep), and it is judged by the folder that names: refused first, such a key never came to that ask, and on a hub no page polls nothing
+      // else reads the list anew. No record and no row: there is no such conversation. A list that did not answer: «try again in a moment», never «not known here»
+      if (v && !v.ok && v.code === 'groups_unreadable' && d.folderUnknown === true) {
+        let l = null, k = null; try { l = await askList(); k = await resumeFactsOf(d.sessionKey); } catch { }
+        if (!l || l.answered !== true) d = { ...d, folderUnknown: false };
+        else if (l.row) { try { d = deadOf(args.target, { cwd: l.row.cwd || null, hostId: l.row.hostId || l.row.host || null }) || d; } catch { d = { ...d, folderUnknown: false }; } }   // (a store that throws there: the first reading stands, and it is «try again»: the list does name a folder)
+        else if (k && k.kept === false) return { ok: false, code: 'not_found', why: NO_SUCH, noticeName: args.target || null };
+        v = judged();
+      }
+      if (!v || !v.ok) return { ok: false, code: (v && v.code) || 'not_granted', why: ((v && v.why) || 'the key does not reach that conversation') + byHand(d, v, 'resume'), noticeName: label, ...(v && v.reach ? { reach: v.reach } : {}) };
       const backend = d.sessionKey.slice(0, d.sessionKey.indexOf(':')) || 'claude';
       let facts = null; try { facts = (await resumeFactsOf(d.sessionKey)) || null; } catch { facts = null; }
       let archived = null; try { archived = isArchived(d.sessionKey); } catch { archived = null; }
@@ -1142,7 +1172,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       // conversation, resumed it, and had one that skips every question
       let at = { cwd: (facts && facts.cwd) || null, hostId: (facts && facts.hostId) || null };   // (no kept record: an old conversation, known by its transcript alone — its folder is the list's)
       let folderLate = false;   // (a list that did not answer is «ask again», never «not known»)
-      if (!at.cwd) { try { const l = await listedRow(d.sessionKey); folderLate = !l || l.answered !== true; if (l && l.row) at = { cwd: l.row.cwd || null, hostId: at.hostId || l.row.hostId || l.row.host || null }; else if (!folderLate && facts && facts.kept === false) return { ok: false, code: 'not_found', why: NO_SUCH, noticeName: args.target || null }; } catch { folderLate = true; } }   // (no record and no row: deadOf answers for any id, a mistyped one too — nothing the owner could do about its mode)
+      if (!at.cwd) { try { const l = await askList(); folderLate = !l || l.answered !== true; if (l && l.row) at = { cwd: l.row.cwd || null, hostId: at.hostId || l.row.hostId || l.row.host || null }; else if (!folderLate && facts && facts.kept === false) return { ok: false, code: 'not_found', why: NO_SUCH, noticeName: args.target || null }; } catch { folderLate = true; } }   // (no record and no row: deadOf answers for any id, a mistyped one too — nothing the owner could do about its mode)
       let saved = null; try { saved = savedModeOf(d.sessionKey) || null; } catch (e) { return { ok: false, code: 'store_unread', why: `the settings a person saved for it could not be read (${String((e && e.message) || e).slice(0, 160)}); ask again once they are`, noticeName: label }; }
       const own = specTables().byBackend[backend] || {};
       const mode = typeof ctx.reopenMode === 'function' ? await ctx.reopenMode({ backend, ranIn: facts && typeof facts.permission === 'string' ? facts.permission : null, openedIn: (facts && facts.openedIn) || '', saved, builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, offered: (m) => modeLabelOf(m) !== null, folderLate, ...at }) : { ok: false, code: 'not_ready', why: 'this key\'s limits cannot be judged here' };

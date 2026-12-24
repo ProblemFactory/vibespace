@@ -600,8 +600,8 @@ const ONLY_UNNAMED_WORDS = 'this Save would let the child groups of a Task Group
 /** row B-96a4 (主开发 r15950 / r15955, lane bl-fleet). The two lists of a caller's groups (its own, and the ones above) hold living groups as
  *  their ids. A group that ONLY LEAVES OUT stands there as a mark: its id, a sign no id may hold, and a word:
  *    out      the caller is of this archived group, or the group stands above one, and no living group of the caller reaches it
- *    reading  the group is archived and whether the caller is of it is not known yet (its folder is still being read): a row that leaves out
- *             THIS group is refused `groups_unreadable`; every other row is judged as if the mark were not there
+ *    reading  whether the caller is of this group, archived or living, is not known yet (its folder is still being read, or sits on a mount that
+ *             does not answer): a row that leaves out THIS group is refused `groups_unreadable`; every other row is judged as if the mark were not there
  *  A word this release does not know is undecided too (`reading`), never «no group».
  *  THE SIGN AND THE WORDS STAND IN THIS FILE ALONE. The verdict takes a marked list as it is; every other reader of such a list (who shares a
  *  group, a list for a page or for an agent, a count) asks `livingOf`: a mark is no group there. */
@@ -624,11 +624,25 @@ function splitGroups(list) {
 const livingOf = (list) => splitGroups(list).living;
 /** every group, of its own and above, whose exception leaves the caller out: living and archived (one still being read is not known yet) */
 const leaversOf = (own, above = []) => [...new Set([own, above].flatMap((l) => { const g = splitGroups(l); return [...g.living, ...g.out]; }))];
-/** does the list wait on an archived group's folder? Whoever HOLDS a thing (an open exit, a window, a browser, a message owed) keeps it on `groups_unreadable`
+/** does the list wait on a group's folder? Whoever HOLDS a thing (an open exit, a window, a browser, a message owed) keeps it on `groups_unreadable`
  *  while this says so, as on a membership still being read, and is judged again when the read lands */
 const stillReading = (list) => splitGroups(list).reading.length > 0;
 /** the list without what is still being read. A refusal that stands over it too does not wait on any folder: it is the row's own answer, and is said as such */
 const settledOf = (list) => { const g = splitGroups(list); return [...g.living, ...g.out.map(markOut)]; };
+/** HOW A READ STILL TO COME MAY END, for a caller's own list and the one above: a thing that is refused now waits for that read only where one of these
+ *  would let it through. `gives(id)` / `leavesOut(id)` = does some row give to that group / leave it out (null = it may). To be of a group no row gives to
+ *  opens nothing: the caller is taken as not of it. One that a row gives to and none leaves out can only open: it is taken as of it, always. One of both is
+ *  asked both ways, with every mix of the others. NEVER WHO IS LET IN NOW: a mark gives nothing. A group and the one above it are asked apart, though they
+ *  are read together: a thing may be kept for an end that cannot come, and is judged when the read lands.
+ *  → [{ own, above }], each a list without a word «still being read»; null = more than READ_ENDS_MAX ends: nothing can be said, so it waits */
+const READ_ENDS_MAX = 8;
+function readEnds(own, above, { gives = null, leavesOut = null } = {}) {
+  const a = splitGroups(own), b = splitGroups(above), none = [settledOf(own), settledOf(above)];
+  const ids = [...new Set([...a.reading, ...b.reading])].filter((id) => !gives || gives(id)), both = ids.filter((id) => !leavesOut || leavesOut(id));
+  if (2 ** both.length > READ_ENDS_MAX) return null;
+  const asOf = (not) => { const of = ids.filter((id) => !not.includes(id)); return { own: [...none[0], ...a.reading.filter((id) => of.includes(id))], above: [...none[1], ...b.reading.filter((id) => of.includes(id))] }; };
+  return Array.from({ length: 2 ** both.length }, (_, mix) => asOf(both.filter((_id, i) => mix & (1 << i))));
+}
 /** A LIST OF OWN TASK GROUPS TAKEN EARLIER (a proposal, a stash, an ask, an «always allow», a create's picks), AS THE STORE DECIDES EACH ID NOW.
  *  `read` = the store's one reader (tasks.grantGroupsOf): a living group stands plain, an archived one marked, a gone one is dropped, and the road
  *  above is walked again. The road recorded beside the list is never used: a mark on it could come back as a membership. A read that throws is
@@ -703,7 +717,7 @@ function judgePrepared(n, F) {
     else if (e.kind === 'conversation') { if (F.keys.has(e.key)) hits.push(e); }
     else if (e.kind === 'group') { if (F.groups.has(e.id) || (!e.only && toInherited && toInherited.has(e.id))) hits.push(e); else { if (e.only && !onlyHeld && toInherited && toInherited.has(e.id)) onlyHeld = e; if (F.unreadable) groupUndecided = true; } }   // lane lg-group-parents rule ②: «含子组» unless «仅本组»
   }
-  if (hits.length) return exceptUndecided ? { state: 'unreadable', row, ...(reading && !F.unreadable ? { entry: reading } : {}) } : { state: 'ok', row, hits: hits.sort((a, b) => SPECIFIC[b.kind] - SPECIFIC[a.kind]) };
+  if (hits.length) return exceptUndecided ? { state: 'unreadable', row, ...(reading ? { entry: reading } : {}) } : { state: 'ok', row, hits: hits.sort((a, b) => SPECIFIC[b.kind] - SPECIFIC[a.kind]) };
   if (groupUndecided) return { state: 'unreadable', row };
   return { state: 'no', row, ...(onlyHeld ? { only: onlyHeld } : {}) };
 }
@@ -783,6 +797,10 @@ function lineageWords(v, nameOf = null) {
 }
 /** row B-96a4: the same words for a door that says no lineage — '' unless an ARCHIVED Task Group is what leaves the caller out (`; …`, to be put behind the door's own sentence) */
 const archivedWords = (v, nameOf = null) => (v && v.ok === false && v.archived ? `; ${lineageWords(v, nameOf)}` : '');
+/** …and WHY a verdict is `groups_unreadable` (主开发 r16057): one group is still being read (the verdict has its `entry`), which is no «no» and says so; else
+ *  `whole`, the door's own words for a list nobody could read. The group is not named: whether the caller is of it is what is not known */
+const readingWords = (whom = 'the conversation') => `a Task Group that may hold ${whom} is still being read, or its folder is on a storage mount that does not answer (this is not a «no»: what waits on it is judged again by itself once it is read)`, READING_WORDS = readingWords();
+const unreadWhy = (v, whole = '') => (v && v.code === 'groups_unreadable' && v.entry ? READING_WORDS : whole);
 /** Every admitting `{row, entry}` (a MAX door's input) — `admits(...).hits`, [] when refused. */
 function hitsOf(rows, facts = {}) { const v = admits(rows, facts); return v.ok ? v.hits : []; }
 /** Do two conversations share a Task Group (msg-acl's «same group ⇒ full mutual reach» default — not a stored grant, but
@@ -1192,8 +1210,8 @@ const LEGACY = Object.freeze({
 });
 
 module.exports = {
-  LINEAGE_WORDS, lineageWords, archivedWords,   // the chain's cure (B)
-  markOut, markReading, holdsMark, splitGroups, livingOf, leaversOf, stillReading, settledOf, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
+  LINEAGE_WORDS, lineageWords, archivedWords, unreadWhy, readingWords, READING_WORDS,   // the chain's cure (B)
+  markOut, markReading, holdsMark, splitGroups, livingOf, leaversOf, stillReading, settledOf, readEnds, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
   DOORS, PRINCIPAL_KINDS, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry

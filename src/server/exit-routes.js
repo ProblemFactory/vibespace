@@ -98,7 +98,7 @@ const STATUS = { 'hosts-unread': 503, not_granted: 403, excepted: 403, ask_denie
 const agentFail = (res, e) => res.status(STATUS[e && e.code] || 400).json({ error: (e && e.message) || 'failed', code: (e && e.code) || 'failed', ...(e && e.grant ? { grant: e.grant } : {}), ...(e && e.has ? { has: e.has } : {}), ...(e && e.spawnError ? { spawnError: e.spawnError, interpreter: e.interpreter || null, platform: e.platform || null, exitCode: e.exitCode } : {}) });
 app.get('/api/agent/exit', (req, res) => {
   const e = exitCallerOr401(req, res); if (!e) return;   // B-36d1: a job lists what its conversation may
-  try { res.json({ exits: exitProxy.listFor(e[1], e[0]) }); } catch (x) { agentFail(res, x); }   // the B-f276 remainder: a held list is 503 hosts-unread, never «no exits»
+  try { const exits = exitProxy.listFor(e[1], e[0]); res.json({ exits, ...(exits.unread ? { unread: exits.unread } : {}) }); } catch (x) { agentFail(res, x); }   // the B-f276 remainder: a held list is 503 hosts-unread, never «no exits»
 });
 app.post('/api/agent/exit/use', async (req, res) => {
   const e = exitCallerOr401(req, res); if (!e) return;

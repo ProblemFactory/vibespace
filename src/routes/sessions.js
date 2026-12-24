@@ -858,8 +858,8 @@ function setup(ctx) {
   let _sweepInFlight = null; // concurrent polls share ONE async sweep (2.242.0)
   // the sweep's -cure (B): rebuilds that failed IN A ROW while a list is served — from SWEEP_STALE_SAY_AFTER on, every answer
   // says so (listStale) and the page draws one line with its door; the first good sweep clears it
-  let _sweepFails = 0, _sweepFailWhy = '', _sessionsBuiltAt = 0, _sweepStartedAt = 0, _sweepFailDeadline = false;
-  _sweepFailsOf = () => ({ fails: _sweepFails, why: _sweepFailWhy, builtAt: _sessionsBuiltAt, triedAt: _sweepTriedAt });   // triedAt: the last ATTEMPT (a failure moves it too — with no list yet as well)
+  let _sweepFails = 0, _sweepFailWhy = '', _sessionsBuiltAt = 0, _sweepStartedAt = 0, _sweepFailDeadline = false, _sessionsBegunAt = 0;   // _sessionsBegunAt: when the sweep of the list in hand BEGAN (listAnew)
+  _sweepFailsOf = () => ({ fails: _sweepFails, why: _sweepFailWhy, builtAt: _sessionsBuiltAt, triedAt: _sweepTriedAt, begunAt: _sessionsBegunAt, running: _sweepStartedAt > 0 });   // triedAt: the last ATTEMPT (a failure moves it too — with no list yet as well)
 
   // The sweep body — ASYNC since 2.242.0. It ran execFileSync end-to-end and a
   // live V8 profile on the busiest fleet pod (22 live sessions, heavy claude
@@ -981,7 +981,7 @@ function setup(ctx) {
     try { global.__vsMetric?.('sessions-sweep-ms', out.ms); } catch { }
     _sessionsCache = { buf, etag: out.etag, count: out.count };
     noteSweepReply(out);   // UNIT A (r12441 / r12446): the kept facts of the rows this sweep saw — replaced when its answer changed, else kept — where the cache is filled
-    _sessionsCacheAt = _sessionsBuiltAt = Date.now();
+    _sessionsCacheAt = _sessionsBuiltAt = Date.now(); _sessionsBegunAt = _sweepStartedAt;
     _sweepFails = 0; _sweepFailWhy = '';
     _heldRows = out.held; // heldAccountOf's rows (ws-create's resume seam; heldAccountOfNow's fallback when the kept copies cannot be read in time): the stopped rows that name an account or an account-bound harness
     // B-a5a4 follow-up r2/r3 met (the seam merges the kept copies NOW into the last sweep's stopped rows AS DISCOVERED): the sweep
@@ -1279,6 +1279,25 @@ async function sessionRowAsked(sessionKey) {
   }
   return { answered: !!r && (!!r.row || isNew()), row: (r && r.row) || null };
 }
+/** IS THE LIST IN HAND AS NEW AS AN END (row B-96a4, 主开发 r16888), `endedAt` = when the conversation's kept record says it ended. Until the next sweep the row of one that ended is still that
+ *  of a running one, which names no machine; on a hub no page polls nothing else reads the list again. A record is written within END_KEPT_MS of its end, so a sweep that began after that has
+ *  read it, and what its row does not name then the next one does not bring either (a conversation that a terminal took up again is listed as running, by no machine, for as long as it runs there). → true · false: not yet (one read is asked for, not awaited: keptWarm) · 'paused': discovery is, so nothing reads it */
+const END_KEPT_MS = 60000;
+const holdsEnd = (endedAt) => endedAt > 0 && ((_sweepFailsOf ? _sweepFailsOf() : {}).begunAt || 0) >= endedAt + END_KEPT_MS;
+const listHolds = (endedAt) => holdsEnd(endedAt) || (keptWarm() === 'paused' ? 'paused' : false);
+/** …and THE LIST READ ANEW for that, once: the route's own single flight, by the rule of the lookup above: never while discovery is paused, spaced by the last attempt, waited for LOOKUP_MS at
+ *  most → true: the list in hand is as new as that end, or of a sweep that began after this ask · false: not yet · 'paused' */
+async function listAnew(endedAt = 0) {
+  if (holdsEnd(endedAt)) return true;
+  if (_pausedOf && _pausedOf()) return 'paused';
+  if (!_warmSweep) return false;
+  const at = Date.now(), facts = () => (_sweepFailsOf ? _sweepFailsOf() : {}), f = facts();
+  if (!f.running && at - Math.max(f.builtAt || 0, f.triedAt || 0) <= (_sweepTest.cacheTtlMs ?? 4500)) return false;
+  let t = null;
+  await Promise.race([Promise.resolve(_warmSweep()).catch(() => null), new Promise((done) => { t = setTimeout(done, _sweepTest.lookupMs || LOOKUP_MS); })]);
+  if (t) clearTimeout(t);
+  return (facts().begunAt || 0) >= at;
+}
 async function sessionRows(fields = []) { const r = await askRows('sessionsRows', { fields }); return (r && r.rows) || []; }
 /** THE ACCOUNT A RESUME THAT STATES NONE GOES TO (lane dead-socket-keeps-chat-meta r2 — src/ws-create.js's ONE seam, so
  *  every door: the page's Resume, the For-you reply reopen, an automation's open) → {accountId} | {refuse} | null, over the
@@ -1434,4 +1453,4 @@ async function boundElsewhereOf(backend, id, accountId, opts = {}) {
 /** B-a5a4 (1): a resume whose stored account is gone → {refuse} for an account-bound harness, else null (degrade, said). */
 const acctGoneOf = (backend) => (accountBoundOf(backend) ? { refuse: ACCT_GONE_BOUND } : null);
 
-module.exports = { heldTitleOf, holderOver, tmuxReaderVia, SWEEP_LATE_SAY_MS, SWEEP_ANSWER_MAX_BYTES, SWEEP_ROWS_IN_MAX, router, setup, mergeKeptStopped, sweepMerge, withSessionKey, heldAccountOf, heldAccountOfNow, acctGoneOf, boundElsewhereOf, ACCT_GONE_BOUND, BOUND_ELSEWHERE, warmthDiff, sendSessions, sweepPool, sessionRow, sessionRowAsked, sessionRows, sweepStats: () => _sweepStats, sweepFails: () => (_sweepFailsOf ? _sweepFailsOf() : null), POLL_WAIT_MS, SWEEP_STALE_SAY_AFTER, _wfLookTestSeam: (o) => { Object.assign(_wfLookTest, o || {}); }, _sweepTestSeam: (o) => { Object.assign(_sweepTest, o || {}); if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, closeSweepPool: () => { if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, _noteSweptRows: (rows) => { _heldRows = rows; _sweptStopped = rows; }, keptRow: (key) => keptRowOf(key), keptWarm, _noteSweepFacts: noteSweepFacts, _noteSweepReply: noteSweepReply, _keptFactsEtag: keptFactsEtag, warmSessions: () => (_warmSweep ? _warmSweep() : Promise.resolve()) };
+module.exports = { heldTitleOf, holderOver, tmuxReaderVia, SWEEP_LATE_SAY_MS, SWEEP_ANSWER_MAX_BYTES, SWEEP_ROWS_IN_MAX, router, setup, mergeKeptStopped, sweepMerge, withSessionKey, heldAccountOf, heldAccountOfNow, acctGoneOf, boundElsewhereOf, ACCT_GONE_BOUND, BOUND_ELSEWHERE, warmthDiff, sendSessions, sweepPool, sessionRow, sessionRowAsked, listAnew, listHolds, sessionRows, sweepStats: () => _sweepStats, sweepFails: () => (_sweepFailsOf ? _sweepFailsOf() : null), POLL_WAIT_MS, SWEEP_STALE_SAY_AFTER, _wfLookTestSeam: (o) => { Object.assign(_wfLookTest, o || {}); }, _sweepTestSeam: (o) => { Object.assign(_sweepTest, o || {}); if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, closeSweepPool: () => { if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, _noteSweptRows: (rows) => { _heldRows = rows; _sweptStopped = rows; }, keptRow: (key) => keptRowOf(key), keptWarm, _noteSweepFacts: noteSweepFacts, _noteSweepReply: noteSweepReply, _keptFactsEtag: keptFactsEtag, warmSessions: () => (_warmSweep ? _warmSweep() : Promise.resolve()) };

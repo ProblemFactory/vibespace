@@ -87,7 +87,7 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
     if (typeof groupsOf === 'function') {
       try { const gs = groupsOf(s, id) || []; groupIds = gs.map((g) => String(g && typeof g === 'object' ? g.id : g)); if (gs.unread) groupsUnreadable = true; } catch { groupsUnreadable = true; }
     }
-    if (!groupsUnreadable && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groupIds) || []).map(String); } catch { groupsUnreadable = true; } }
+    if ((!groupsUnreadable || groupIds.length) && typeof lineageOf === 'function') {   /* row B-96a4: of a list still being read too, as the exit */ try { inheritedGroupIds = (lineageOf(groupIds) || []).map(String); } catch { groupsUnreadable = true; } }
     return { conversationKeys: keys.map(GM.keyFromSessionKey).filter(Boolean), groupIds, inheritedGroupIds, groupsUnreadable, forkPending: !!liveForkPending(s), forkOf: waitingForkOf(s) };   // row B-34bd: + a waiting fork's source, for a list that leaves that one out
   }
   /** THE VERDICT (r10733 law 1: at every call, failing closed) → { ok, row } | a refusal */
@@ -103,7 +103,7 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
     try { rows = grants && typeof grants.rowsFor === 'function' ? grants.rowsFor(DOOR, row.id) : null; } catch { rows = null; }
     if (!Array.isArray(rows) || rows.some((r) => r && r.unreadable)) return no('grants_unreadable', 'who may use what cannot be read right now');
     const v = GM.admits(rows, factsOf(c.s, c.id));
-    if (!v.ok) return no('not_granted', v.code === 'groups_unreadable' ? 'this conversation\'s Task Groups cannot be read right now, and a group could decide' : v.code === 'excepted' ? `this conversation is excepted from the connection${GM.archivedWords(v, groupNameOf)}` : 'the connection is not open to this conversation');
+    if (!v.ok) return no('not_granted', v.code === 'groups_unreadable' ? `${GM.unreadWhy(v, 'this conversation\'s Task Groups cannot be read right now, and a group could decide')} — nothing waits here for that: call again in a moment; if it repeats, tell the user` : v.code === 'excepted' ? `this conversation is excepted from the connection${GM.archivedWords(v, groupNameOf)}` : 'the connection is not open to this conversation');
     return { ok: true, row };
   }
   /** the declared fields of a connection — never the tool's raw answer */

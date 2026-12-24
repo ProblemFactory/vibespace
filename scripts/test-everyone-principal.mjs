@@ -708,7 +708,7 @@ console.log('⑤ wiring: every dialog maps the All row onto its model\'s own spe
   // lane grants-unify: «who it reaches» is the ONE admission over that row alone (All = an `everyone` entry ⇒ every live caller)
   ok(gateOf(/const one = \{ door: 'window', resource: '-', to: \[R\.rowOfRecord\(\{ windowId: '-', rows: \[row\] \}\)\.to\[0\]\]/.test(WT)) && verdictOf(/const v = GM\.admits\(\[one\]/.test(WT)), 'the window engine counts every live agent session as reached by an All row (the share view\'s "who it reaches")');
   const EN = ENGINE_SRC;
-  const wakePaths = ['const eff = wakeEffOf(en);   // ALL AGENTS fanned out', 'const eff = wakeEffOf(store.index.peek(`${rec.id}/${convId}`));   // a fan-out target', 'const scopeFor = (rec, convId, pk) => { const eff = wakeEffOf(', 'const eff0 = wakeEffOf(en0);', 'const eff = wakeEffOf(en);   // a fan-out target\'s hits wait'];
+  const wakePaths = ['const eff = wakeEffOf(en);   // ALL AGENTS fanned out', 'const en = store.index.peek(`${rec.id}/${convId}`), eff = wakeEffOf(en);   // a fan-out target', 'const scopeFor = (rec, convId, pk) => { const eff = wakeEffOf(', 'const eff0 = wakeEffOf(en0);', 'const eff = wakeEffOf(en);   // a fan-out target\'s hits wait'];
   ok(gateOf(wakePaths.every((p) => EN.includes(p))) && (EN.match(/wakeEffOf\(/g) || []).length >= 10, `every wake path reads the fan-out (wakeEffOf: ${(EN.match(/wakeEffOf\(/g) || []).length} sites)`);
 }
 

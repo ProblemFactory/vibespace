@@ -846,7 +846,7 @@ async function receiptLegs(ENGmod, name) {
   ok(rr.noWake, 'a plain Approve (no choice ⇒ next-turn) rides the next message — no billed wake by default');
   ok(rr.fate0 === 'waiting' && rr.fate1 === 'handed' && rr.drainedAt && rr.bc === 1, `THE FATE: "waiting" until the agent's next message drains the stash, then "handed" (one broadcast) — ${rr.fate0} → ${rr.fate1}`, JSON.stringify(rr));
   const esrc = engineSource(REPO);
-  const LINE = '    const text = P.renderReceiptBlock(rc, { adapterLabel: rec ? (rec.label || rec.id) : p.adapterId, title: rTitle, text: p.text, proposed: p.originalText, withheld });';
+  const LINE = '    const text = P.renderReceiptBlock(rc, { adapterLabel: rec ? (rec.label || rec.id) : p.adapterId, title: rTitle, text: p.text, proposed: p.originalText, withheld: withheld && !waits });';
   ok(esrc.split(LINE).length === 2, 'the receipt-block line is present once (the control patches exactly it)');
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const ME = mutantCopies('chan-outbox-receipt', REPO);

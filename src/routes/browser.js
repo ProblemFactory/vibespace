@@ -439,9 +439,9 @@ function sessionFacts(id) {
   // webui key, its browser key: the keeper's keysOfKey set)
   const cid = require('../claude-lock-capture.js').addressableId(s);
   const conversationKeys = [...new Set([...(cid ? [String(cid)] : []), `webui:${id}`, ...(s._browserKey ? [String(s._browserKey)] : [])])];
-  // lane lg-group-parents U3b: the ancestors of those groups (the routes' own judgements — the keeper derives its own); a throw ⇒ unreadable
+  // lane lg-group-parents U3b: the ancestors of those groups (the routes' own judgements — the keeper derives its own); a throw ⇒ unreadable. Row B-96a4: a list still being read is asked for them too, as the keeper asks
   let inheritedTaskIds = [];
-  if (!groupsUnreadable && typeof ctx.lineageOf === 'function') { try { inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }
+  if ((!groupsUnreadable || taskIds.length) && typeof ctx.lineageOf === 'function') { try { inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }
   return { session: s, sessionId: id, browserKey: s._browserKey || null, taskIds, inheritedTaskIds, groupsUnreadable, remote, conversationKeys, nameOf: ctx.groupNameOf || null };   // the chain's cure (B): + the name door
 }
 /**
@@ -1800,7 +1800,7 @@ function jobFactsOf(token, { mint = true } = {}) {
     taskIds = raw.map((t) => (typeof t === 'string' ? t : t && t.id)).filter(Boolean);
   } catch (e) { taskIds = []; groupsUnreadable = true; }
   let inheritedTaskIds = [];   // lane lg-group-parents U3b
-  if (!groupsUnreadable && typeof ctx.lineageOf === 'function') { try { inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }
+  if ((!groupsUnreadable || taskIds.length) && typeof ctx.lineageOf === 'function') { try { inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }
   if ((keptUnread || partial) && !groupsUnreadable) groupsUnreadable = keptUnread ? (keptUnread === 'paused' ? 'conversation_list_paused' : 'conversation_list_unread') : 'job_folder_unknown';   // a PARTIAL answer: the groups it found (and their parents) still count, a verdict that needs the whole membership is unreadable — UNIT B (r12441 B4): BY ITS CAUSE, so only this road says it (mayAttach words it)
   const k = ctx.keeper;
   let handle = null;

@@ -595,11 +595,23 @@ function turnSig(s, g) {
   else if (mark != null) { delete s._sigStale[g.id]; if (!Object.keys(s._sigStale).length) s._sigStale = null; }
   return f;
 }
+/** who each answer is for, as the door that let the call in found it (agentSession, msgCaller): the word beside an answer looks no token up a second time */
+const askedBy = new WeakMap();
+/** row B-96a4 (主开发 r16057): «not found, or not visible to you» while a Task Group the CALLER may be in is still being read is no «no», and says so beside the
+ *  answer. It is a fact of the caller alone, so it is the same for every id asked for (the uniform answer tells nothing of a conversation). '' = nothing to say */
+const readingBeside = (res, { messages = false } = {}) => { try {
+  const by = askedBy.get(res), who = !by ? null : by.s ? { groups: _myGroupIds(by.s, by.id) } : by.cid ? { ...endedCaller(by), stopped: true } : null;
+  if (!who) return '';
+  if (GM.stillReading(who.groups) && !(messages && who.stopped)) return ` — ${GM.readingWords(by.job ? 'the conversation this job belongs to' : 'your own conversation')}; ask again in a moment, and if it repeats, tell the user`;
+  // a job whose conversation is STOPPED: the message doors lend it no group at all (msgCaller), so nothing there waits for a read; elsewhere its cause is the ended reader's
+  if (messages || !who.groupsUnreadable) return '';
+  const u = require('./automation-keys.js').reachUnread(null, who.folderUnknown); return ` — this job's conversation is not running, and ${u.cause}${u.again ? `; ${u.again}` : ''}`;
+} catch { return ''; } };
 function agentSession(req, res) {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || req.body?.token;
   if (!token || !token.startsWith('vsst_')) { res.status(401).json({ error: 'missing session token' }); return null; }
   for (const [id, s] of activeSessions) {
-    if (sameToken(token, s.agentToken)) return [s, id];
+    if (sameToken(token, s.agentToken)) { askedBy.set(res, { s, id }); return [s, id]; }
   }
   res.status(401).json({ error: 'unknown session token' });
   return null;
@@ -2027,6 +2039,7 @@ const groupAnswer = (res, r) => {
   if (code === 'unreachable' && heldReach(res)) return;
   if (code === 'page-unreadable') return res.status(503).json(msgRefusalAnswer(r, code));   // 主开发 r7157: a group log not read, by name (never «no messages»)
   const status = code === 'store-blocked' ? 503 : code === 'not-found' || code === 'unreachable' ? 404 : code === 'not-allowed' || code === 'not-member' || code === 'job-token' ? 403 : code === 'archived' || code === 'ended' || code === 'pair-group' || code === 'confirm-wakes' || code === 'not-chat' ? 409 : 400;
+  if (code === 'unreachable' || code === 'not-found') r = { ...(r || {}), error: `${(r && r.error) || 'refused'}${readingBeside(res, { messages: true })}` };   // row B-96a4: who shares a group with the caller is not known yet
   return res.status(status).json(msgRefusalAnswer(r, code));   // verify r2 (lane peer-census): the sentence and the candidates through the belt (the door)
 };
 /** WHO is calling vibespace-msg: a session (vsst_) acts as its own
@@ -2048,7 +2061,8 @@ function msgCaller(req, res) {
     let s = null, id = null; const now = require('./server/groups-hold.js').ownerNow(job);   // row B-34bd: what that conversation is called now (its message groups name it by `cid` still; the grants of a channel by `now`)
     // verify r4: a PENDING FORK carrying the owner's id is never the session lent (its groups are the fork's)
     if (now) for (const [tid, t] of activeSessions) if ((t.claudeSessionId || t.backendSessionId) === now && !liveForkPending(t)) { s = t; id = tid; break; }
-    return { job, cid, now, s, id, myGroups: s ? _myGroupIds(s, id) : [] };
+    const who = { job, cid, now, s, id, myGroups: s ? _myGroupIds(s, id) : [] };
+    askedBy.set(res, who); return who;
   }
   const hit = agentSession(req, res);
   if (!hit) return null;
@@ -2191,7 +2205,7 @@ app.post('/api/agent/msg/send', async (req, res) => {
   // merely-invisible target gets ONE uniform error (no existence oracle)
   const matches = _msgEndpoints(id).filter((ep) => ep.cid === to || (ep.t.name && ep.t.name === to));
   const reachable = matches.filter((ep) => msgAcl.canMessage(msgAcl.levelFor(ep, myGroups, _groupExtVis)));
-  if (!reachable.length) { if (heldReach(res)) return; return res.status(404).json({ error: 'no messageable session by that name/id (not found, not visible to you, or visible-only) — vibespace-msg list shows your reach' }); }
+  if (!reachable.length) { if (heldReach(res)) return; return res.status(404).json({ error: `no messageable session by that name/id (not found, not visible to you, or visible-only) — vibespace-msg list shows your reach${readingBeside(res, { messages: true })}` }); }
   if (reachable.length > 1) return res.status(400).json({ error: `ambiguous name — ${reachable.length} sessions match; use the conversation id from vibespace-msg list` });
   const target = reachable[0];
   if (target.cid === myCid) return res.status(400).json({ error: 'that is this session' });
@@ -2429,7 +2443,7 @@ const chanAnswer = (res, r) => {
   // row B-5ab4 unit one follow (r6617): a boundary the log does not hold is a 404 (before-not-found); «unreadable» keeps the default (this line's 503 codes are the refresh's retry-able set — test-channels-agent-cli's census)
   const status = code === 'not-found' ? 404 : code === 'before-not-found' ? 404 : code === 'store-blocked' ? 503 : code === 'not-yours' ? 403 : code === 'send-not-available' || code === 'account-changed' || code === 'compose-not-available' || code === 'not-withdrawable' || code === 'rest-not-sent' || code === 'rest-already' || code === 'rest-nothing-left' || code === 'rest-files-gone' ? 409 : code === 'refresh-queue-full' || code === 'rate-floor' || code === 'refresh-floor' || code === 'vendor-budget' || code === 'backoff' ? 429 : code === 'bad-proposal' || code === 'bad-request' || code === 'bad-filter' ? 400 : code === 'stopped' || code === 'saved-messages-unread' ? 503 : code === 'no-access' || code === 'excepted' ? 403 : code === 'except_conflicts' || code === 'except_unnamed' ? 409 : code === 'not-watching' ? 404 : code === 'watcher-needs-access' ? 400 : code === 'cold-pending' || code === 'archive-unreadable' ? 503 : code === 'archive-over-ceiling' ? 507 : code === 'cold-gone' || code === 'older-place-moved' ? 410 : 500;   // r5: the request set's cap is a 429 with its wait; an account changed mid-wait a 409; the engine stopping a 503; R4: an adapter that cannot start a conversation a 409; 2026-09-27: somebody else's proposal a 403, one past withdrawing a 409
   if (r && r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
-  return res.status(status).json({ ...(r || {}), error: (r && r.error) || 'refused', code });
+  return res.status(status).json({ ...(r || {}), error: `${(r && r.error) || 'refused'}${code === 'not-found' || code === 'not-visible' ? readingBeside(res) : ''}`, code });
 };
 app.get('/api/agent/channels/list', async (req, res) => {
   const hit = agentSession(req, res);
@@ -2509,7 +2523,7 @@ const attAnswer = (res, r) => {
   const code = (r && r.code) || 'error';
   res.setHeader('Cache-Control', 'no-store');
   if (r && r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
-  return res.status(ATT_STATUS[code] || 502).json({ ...(r || {}), error: (r && r.error) || 'refused', code });
+  return res.status(ATT_STATUS[code] || 502).json({ ...(r || {}), error: ((r && r.error) || 'refused') + (code === 'not-found' ? readingBeside(res) : ''), code });
 };
 // B-f37d C3 (主开发 r8393 (f)): THE AGENTS' COLD RESOLVER — directly before an engine call on a conversation key: a cold thread the
 // agent may reach is born first (durable, joined by key); an agent the account cannot reach meets the uniform not-found at once (no
@@ -2650,7 +2664,7 @@ const rxAnswer = (res, r) => {
   if (r && r.ok) return res.json(r);
   const code = (r && r.code) || 'error';
   if (r && r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
-  return res.status(RX_AGENT_STATUS[code] || 500).json({ ...(r || {}), error: (r && r.error) || 'refused', code });
+  return res.status(RX_AGENT_STATUS[code] || 500).json({ ...(r || {}), error: ((r && r.error) || 'refused') + (code === 'not-found' ? readingBeside(res) : ''), code });
 };
 // REACT (spec §5.3): a PROPOSAL of kind `reaction` — the account's reaction row decides (propose by default: the
 // user approves; `off` refuses by name); never a text, never a wake; its receipt is one line in the next turn
@@ -2746,7 +2760,12 @@ async function composeCallers(req, res, eng, s, id, b) {
 // THE JOB CALLER'S PRINCIPAL, BUILT ONCE (lane-redact verify r9; restack-411: the withdraw route and lane bl-msg B-da74's rest
 // route both call it — test-record-clear-stores swaps exactly this literal): a session speaks as its conversation; a JOB
 // speaks for its conversation, NAMELESS (its name is words its «Clear content…» never reaches)
-const callerChannelPrincipal = (who) => (who.s ? channelPrincipal(who.s, who.id) : (who.cid ? Object.assign({ kind: 'agent', id: who.now || who.cid, name: null, groups: who.myGroups || [], inheritedGroups: (() => { try { return tasks.grantGroupsOf(who.myGroups || []).inherited; } catch { return null; } })() }, require('./server/groups-hold.js').fact()) : null));   // lane lg-group-parents U3c: + the lineage (restack 412: moved into the helper)
+// row B-96a4: a job whose conversation is STOPPED is judged by that conversation's groups as the browser's job road reads them (endedGroupsOf, never a throw: its
+// folder as the sessions list keeps it, else as the job recorded it). It was «in no group»: «everyone but a group» let its member in, and a grant to its group refused it.
+// By the name it has NOW (`who.now`, 主开发 r16863), never by the id the job was made under: another conversation may bear that one. What it is called not known: refused where its token is taken (msgCaller, r16888)
+const endedCaller = (who) => (who.now ? require('./server/mounts-plugins-wiring.js').endedGroupsOf(tasks, who.now, (who.job && who.job.owner) || null) : { groups: [], inherited: null, groupsUnreadable: true });
+const stoppedCallerGroups = (who) => { const f = endedCaller(who); return { groups: f.groups, inheritedGroups: f.inherited, ...(f.groupsUnreadable ? { groupsUnreadable: true } : {}) }; };
+const callerChannelPrincipal = (who) => (who.s ? channelPrincipal(who.s, who.id) : (who.now ? Object.assign({ kind: 'agent', id: who.now, name: null, ...stoppedCallerGroups(who) }, require('./server/groups-hold.js').fact()) : null));   // lane lg-group-parents U3c: + the lineage (restack 412: moved into the helper)
 app.post('/api/agent/channels/proposals/:id/withdraw', async (req, res) => {
   // verify r2 (round 1 LOW 6): a BROWSER here (the owner's cookie / a fetch from a page, no agent token) is
   // refused BY NAME — withdraw is the drafting agent's verb; the user rejects from the card — not "missing token".
@@ -2874,7 +2893,7 @@ app.post('/api/agent/channels/recall', async (req, res) => {
     if (r && r.ok) return res.json(r);
     const code = (r && r.code) || 'error';
     if (r && r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
-    return res.status(RECALL_STATUS[code] || 500).json({ ...(r || {}), error: (r && r.error) || 'refused', code });
+    return res.status(RECALL_STATUS[code] || 500).json({ ...(r || {}), error: ((r && r.error) || 'refused') + (code === 'not-found' || code === 'not-visible' ? readingBeside(res) : ''), code });
   } catch (e) { chanFail(res, e); }
 });
 app.post('/api/agent/channels/request', async (req, res) => {

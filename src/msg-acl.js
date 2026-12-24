@@ -35,14 +35,17 @@ function normLevel(v, dflt = 'none') {
 
 /**
  * Effective level of `target` as seen by a sender.
- * @param target {{ cid, groups: string[], reachability?: string }}
+ * @param target {{ cid, groups: string[], inherited?: string[]|null, reachability?: string }} — `inherited` = the groups above (null: not read)
  * @param senderGroups string[] — the sender's group ids ([] = ungrouped)
  * @param groupSettingFor (gid) => 'none'|'visible'|'messageable' (group's externalVisibility)
  * @returns 'none'|'visible'|'messageable'
  */
 function levelFor(target, senderGroups, groupSettingFor) {
   // the target as the caller its groups' visibility rows judge (THE ONE ADMISSION — src/grant-model.js admits)
-  const facts = { conversationKeys: target.cid ? [String(target.cid)] : [], groupIds: (target.groups || []).filter(Boolean) };
+  // row B-96a4: with the groups ABOVE its own (`target.inherited`): a row that leaves one of them out leaves this member out too, and a null
+  // (they could not be read) is not known, never «none». Rule ④ stands in the model: a group above never SHOWS its descendants at this door
+  const above = target.inherited;
+  const facts = { conversationKeys: target.cid ? [String(target.cid)] : [], groupIds: (target.groups || []).filter(Boolean), inheritedGroupIds: Array.isArray(above) ? above : [], groupsUnreadable: above === null };
   // same group ⇒ full mutual reach (the default the whole model hangs off)
   if (GM.sharesGroup(facts.groupIds, senderGroups)) return 'messageable';
   let best = 'none';

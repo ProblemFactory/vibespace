@@ -2665,8 +2665,8 @@ console.log('㉒ B-3190 — a key reaches what ITS grant says; the most specific
   const Ms = M.load('src/automation-keys.js', editAnchor(SRC, USPENT, "else if (v.code === 'groups_unreadable') {", "src/automation-keys.js"), 'b3190-unread-spent');
   const ms1 = pk(Ms, [G({ keyId: kOld.id, subject: ALL6 }), G({ n: 3, keyId: kGrp.id, subject: 'group:T-1', mode: 'once', spentAt: NOW })], un);
   ok(ms1.ok === false && ms1.code === 'groups_unreadable', 'MUTANT RED: a spent undecided grant counted ⇒ the call is refused «call again» though nothing could change the pick', ms1);
-  const UAMB = "  if (unread.length) return { ok: false, code: 'groups_unreadable', names: unread };\n  return { ok: false, code: 'key_ambiguous'";
-  const UWIN = "    if (over.length) return { ok: false, code: 'groups_unreadable', names: over.slice(0, 20), works: { id: pick.k.id, name: pick.k.name } };   // r2: the key granted to the caller NOW — the door that works without waiting (r3: by id — names are not unique)\n";
+  const UAMB = "  if (unread.length) return { ok: false, code: 'groups_unreadable', names: unread, ...leftWaiting(undecided) };\n  return { ok: false, code: 'key_ambiguous'";
+  const UWIN = "    if (over.length) return { ok: false, code: 'groups_unreadable', names: over.map((x) => x.k.name).slice(0, 20), ...leftWaiting(over), works: { id: pick.k.id, name: pick.k.name } };   // r2: the key granted to the caller NOW — the door that works without waiting (r3: by id — names are not unique)\n";
   ok(SRC.split(UAMB).length === 2 && SRC.split(UWIN).length === 2, 'ANCHOR: the two unreadable answers, spelled once');
   const Mu1 = M.load('src/automation-keys.js', editAnchor(SRC, UAMB, "  return { ok: false, code: 'key_ambiguous'", "src/automation-keys.js"), 'b3190-unread-ambiguous');
   const Mu2 = M.load('src/automation-keys.js', editAnchor(SRC, UWIN, '', "src/automation-keys.js"), 'b3190-unread-switch');
@@ -2751,11 +2751,11 @@ console.log('㉒ B-3190 — a key reaches what ITS grant says; the most specific
   const spentEx = A.useVerdict({ key: K(), grants: [G({ subject: 'group:T-1', mode: 'once', spentAt: NOW, use: { door: 'automation-key-use', resource: 'ag-000000000001', to: [{ kind: 'group', id: 'T-1' }], except: [{ kind: 'conversation', key: 'conv-x' }] } })], subject: 'session:conv-x', subjectGroups: ['T-1'], verb: 'conversations.rename', vaultState: 'unlocked' });
   ok(spentEx.ok === false && spentEx.code === 'not_granted', 'follow-up (5): a SPENT once-grant that would except the caller decides nothing (not_granted, the first-use road) — as a spent undecided one', spentEx);
   ok(gateOf(/const reach = \(target\) => A\.reachVerdict\(\{ keyId: key\.id, caller: caller\.conversationId, target, opened: openedAtStamp, reach: verdict\.reach, reachRows: verdict\.reachRows, nameOf: groupNameOf \}\)/.test(ENGS))
-    && gateOf(/call again in a moment\$\{pick\.works \? `, or call with --key \$\{pick\.works\.id\} \(«\$\{pick\.works\.name\}», granted to this conversation now\)` : ''\}` : null/.test(ENGS))
+    && gateOf(/call again in a moment\$\{pick\.left && pick\.left\.entry \? ', and if it repeats, tell the user' : ''\}\$\{pick\.works \? `, or call with --key \$\{pick\.works\.id\} \(«\$\{pick\.works\.name\}», granted to this conversation now\)` : ''\}` : null/.test(ENGS))
     && (fs.readFileSync(path.join(ROOT, 'src/server/conversation-ops.js'), 'utf8').match(/code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group'/g) || []).length === 2
     && gateOf(/const lg = liveGrants\(\);/.test(ENGS)) && gateOf(/const gs = lg\.filter\(\(g\) => g\.keyId === k\.id/.test(ENGS))
     && gateOf(/const pick = A\.pickKey\(\{ keys: keysSeen\(\), grants: liveGrants\(\), want,/.test(ENGS))   // r5889 (2): the readers' view (a taken key left out before the pick)
-    && verdictOf(/pick\.code === 'groups_unreadable' \? `this conversation's Task Groups could not be read just now, so which key it may use for \$\{verb\} could not be judged/.test(ENGS)),
+    && verdictOf(/pick\.code === 'groups_unreadable' \? `\$\{GM\.unreadWhy\(pick\.left, "this conversation's Task Groups could not be read just now"\)\}, so which key it may use for \$\{verb\} could not be judged/.test(ENGS)),
     'the engine: reachVerdict without the grant list · a pick refused groups_unreadable says why and «call again in a moment»');
 }
 

@@ -232,7 +232,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       // r10175 (3): THE PERSON's COUNT of the drops at the cap — on the strip until the person opens it (POST …/stash/dropped-seen)
       const dr = d && typeof d.droppedOf === 'function' ? d.droppedOf(cid) : null;
       const drop = dr && dr.person && Number(dr.person.n) > 0 ? { dropped: Number(dr.person.n), droppedCap: Number(dr.person.cap) || null } : {};
-      // B-f276 1b: entries KEPT (their reach cannot be judged now — a channels file could not be read) are counted, never hidden: beside
+      // B-f276 1b: entries KEPT (their reach cannot be judged now — a channels file, or a group's folder, not read) are counted, never hidden: beside
       // others the strip names them; alone they are the strip (no press — nothing can be handed over until they can be judged)
       const kept = d && typeof d.stashKeptCount === 'function' ? d.stashKeptCount(cid) : 0;
       if (!sum && kept > 0) return { count: 0, kept, items: [], billed: false, inFlight: false, held: 0, reachable: false };

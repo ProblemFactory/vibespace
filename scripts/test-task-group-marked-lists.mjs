@@ -33,7 +33,7 @@ const MAKERS = {
   },
   'src/agent-routes.js': {
     groupIdsFor: [2, 'facts', 'the message list\'s rows and the caller\'s own groups: who shares a group asks the model'],
-    grantGroupsOf: [2, 'facts', 'the groups above the caller, for the channels'],
+    grantGroupsOf: [2, 'facts', 'the groups above: the caller\'s, and a message\'s target\'s'],
   },
   'src/server/roster-pass.js': {
     memberIds: [1, 'facts', 'the one reader behind the roster'],
@@ -41,7 +41,7 @@ const MAKERS = {
     grantGroupsOf: [1, 'facts', 'the groups above, on the same rows'],
   },
   'src/server/mounts-plugins-wiring.js': {
-    memberIds: [2, 'facts', 'the wiring\'s one reader, and an ended conversation\'s groups by its key'],
+    memberIds: [1, 'facts', 'the wiring\'s one reader'],
     groupIdsForGrant: [1, 'facts', 'the same reader while the store is held unread'],
     grantMemberIds: [7, 'facts', 'the vault, the automation keys, a stopped owner, the browser\'s cap, key and routes, «what it may use»'],
     grantGroupsOf: [11, 'facts', 'the groups above, for each of those; two hand an engine the reader of a list taken earlier'],
@@ -84,6 +84,18 @@ const USES = {
   'src/msg-acl.js': {
     'target.groups.filter': [1, 'facts', 'empty entries dropped, the marks go to the verdict'],
     'of facts.groupIds': [1, 'facts', 'each group\'s own visibility rows: no row stands under a mark, so an archived group opens nobody'],
+  },
+  'src/exit-proxy.js': {
+    'groupIds.length': [1, 'facts', 'a list still being read: what it does hold is asked for the groups above'],
+  },
+  'src/routes/browser.js': {
+    'taskIds.length': [2, 'facts', 'the same, for the browser\'s two callers: a conversation and a job'],
+  },
+  'src/server/connection-door.js': {
+    'groupIds.length': [1, 'facts', 'the same, for a connection'],
+  },
+  'src/server/window-targets-engine.js': {
+    'groupIds.length': [1, 'facts', 'the same, for a window'],
   },
   'src/server/channel-api.js': {
     'ctx.inheritedGroups.length': [2, 'stored', 'an empty list is not written; a marked one is'],

@@ -1538,7 +1538,7 @@ const esrc2 = engineSource(REPO);
   ok(mf.inside === 1 && gateOf(mf.rmOk) && mf.stashedForA === 0, `access removed while the wake is INSIDE the ladder, the ladder refuses ⇒ NOTHING is stashed for Alpha (stashed ${mf.stashedForA})`, JSON.stringify(mf));
   ok(gateOf(mf.lastWake) && mf.lastWake.ok === false && mf.lastWake.refused === 'access-removed' && mf.pendingA === 0, `the ledger says why (refused: ${mf.lastWake && mf.lastWake.refused}) and nothing stays pending for Alpha (${mf.pendingA})`, JSON.stringify(mf.lastWake));
   {
-    const LINE = 'const still = ok ? IN_EFFECT : stillInEffect(rec, convId, pk, target);';
+    const LINE = 'const still = ok ? IN_EFFECT : stillInEffect(rec, convId, pk, target, mind);';
     ok(esrc2.split(LINE).length === 2, 'the re-ask line is present once (the control patches exactly it)');
     const cp = patchPath('src/server', 'channels-engine'); writeCopy(cp, esrc2.replace(LINE, 'const still = IN_EFFECT;'));
     const mfc = await midFlight(require(cp), 'r4-midflight-ctl');
@@ -2126,7 +2126,7 @@ function chainCensus(src) {
     return b < 0 ? null : [a, b];
   };
   const ranges = {};
-  for (const n of [...SECTIONS, ...LEDGER_HELPERS, 'billedWake', 'serialWake']) ranges[n] = rangeOf(n);
+  for (const n of [...SECTIONS, ...LEDGER_HELPERS, 'billedWake', 'serialWake', 'onItsWay']) ranges[n] = rangeOf(n);
   const within = (i, names) => names.find((n) => ranges[n] && i >= ranges[n][0] && i <= ranges[n][1]) || null;
   const rows = [], violations = [];
   lines.forEach((l, i) => {
@@ -2139,9 +2139,11 @@ function chainCensus(src) {
     for (const h of LEDGER_HELPERS) if (new RegExp(`\\b${h}\\(`).test(l) && !(ranges[h] && i === ranges[h][0])) { const s = within(i, SECTIONS); rows.push({ kind: 'helper-call', name: h, line: ln, section: s }); if (!s) violations.push(`${h}() called outside a section body at line ${ln}`); }
     // 4. a section body is entered ONLY as billedWake's fn — on the same line
     for (const n of SECTIONS) if (new RegExp(`\\b${n}\\(`).test(l) && !(ranges[n] && i === ranges[n][0])) { const door = /billedWake\(/.test(l); rows.push({ kind: 'section-call', name: n, line: ln, door }); if (!door) violations.push(`${n}() called outside billedWake at line ${ln}`); }
-    // 5. the chain primitive is private to the door; the map private to the primitive
-    if (/\bserialWake\(/.test(l) && !(ranges.serialWake && i === ranges.serialWake[0]) && within(i, ['billedWake']) !== 'billedWake') violations.push(`serialWake() taken by hand at line ${ln}`);
-    if (/\bwakeChains\b/.test(l) && within(i, ['serialWake']) !== 'serialWake' && !/^\s*const wakeChains = new Map\(\)/.test(l)) violations.push(`wakeChains touched outside serialWake at line ${ln}`);
+    // 5. the chain primitive is private to the door; the map private to the primitive — and to its ONE reader (row B-96a4: `onItsWay`, is a wake
+    //    under way that may carry these hits), whose lines may only LOOK: `.has(` and `.keys(`; whatever else names the map there is a violation too
+    if (/\bserialWake\b/.test(l) && !(ranges.serialWake && i === ranges.serialWake[0]) && within(i, ['billedWake']) !== 'billedWake') violations.push(`serialWake() taken by hand at line ${ln}`);
+    const touched = within(i, ['onItsWay']) ? l.replace(/\bwakeChains\.(?:has|keys)\(/g, '') : l;
+    if (/\bwakeChains\b/.test(touched) && within(i, ['serialWake']) !== 'serialWake' && !/^\s*const wakeChains = new Map\(\);\s*$/.test(l)) violations.push(`wakeChains touched outside serialWake at line ${ln}`);
     // 6. a section body never opens a CONVERSATION door (a nested conversation chain would wait on itself)
     if (/billedWake\(\{ conv:/.test(l) && within(i, SECTIONS)) violations.push(`a conversation door opened inside a section body at line ${ln}`);
   });
@@ -2172,6 +2174,17 @@ function chainCensus(src) {
   ok(verdictOf(c2.violations.some((v) => /ladder call with a channel reason outside a section/.test(v))), `CONTROL: a second ladder site with a channel reason outside a section body reddens (${c2.violations.join('; ')})`);
   const c3 = plant("    const mine = serialWake('mine', () => null);");
   ok(verdictOf(c3.violations.some((v) => /serialWake\(\) taken by hand/.test(v))), `CONTROL: a hand-rolled chain outside the door reddens (${c3.violations.join('; ')})`);
+  // row B-96a4: the map's one reader looks and does no more; the same look anywhere else is a violation
+  const LOOK = '    return wakeChains.has(key) || [...wakeChains.keys()]';
+  ok(gateOf(c.ranges.onItsWay) && c.ranges.onItsWay[1] - c.ranges.onItsWay[0] === 2 && esrc12.split(LOOK).length === 2 && esrc12.split('function onItsWay(').length === 2, 'the chain map has one reader beside the primitive, of one line, found once (its range ends with it; the two controls below stand on it)', JSON.stringify(c.ranges.onItsWay));
+  const mapTouched = (x) => x.violations.some((v) => /wakeChains touched outside serialWake/.test(v));
+  const c3w = chainCensus(esrc12.replace(LOOK, `    wakeChains.delete(key);\n${LOOK}`)), c3g = chainCensus(esrc12.replace(LOOK, `    const tail = wakeChains.get(key);\n${LOOK}`));
+  ok(verdictOf(mapTouched(c3w) && mapTouched(c3g)), `CONTROL: the reader that drops a chain, or takes its tail in hand, reddens (${[...c3w.violations, ...c3g.violations].join('; ')})`);
+  const c3r = plant('    if (!per.length && wakeChains.has(convId)) return;');
+  ok(verdictOf(mapTouched(c3r)), `CONTROL: a look at the chain map from anywhere else reddens (${c3r.violations.join('; ')})`);
+  const MAP = '  const wakeChains = new Map();';
+  const c3n = plant('    const q = serialWake;'), c3m = chainCensus(esrc12.replace(MAP, `${MAP} const peek = () => wakeChains;`));
+  ok(esrc12.split(MAP).length === 2 && verdictOf(c3n.violations.some((v) => /serialWake\(\) taken by hand/.test(v)) && mapTouched(c3m)), `CONTROL: the primitive or its map under another name reddens (${[...c3n.violations, ...c3m.violations].join('; ')})`);
   const c4 = plant("    if (!per.length) en.stats.wakes.push({ at: t, ok: true });");
   ok(verdictOf(c4.violations.some((v) => /ledger write outside a section/.test(v))), `CONTROL: a ledger write outside a section body reddens (${c4.violations.join('; ')})`);
   const c5 = plant("    if (!per.length) track(wakeNow(rec, convId, [], {}));");
@@ -4530,9 +4543,11 @@ async function stashRevokeRun(EM, DM, tag, { revoke = true } = {}) {
   const noGate = await stashRevokeRun(ENG, MUTE.load('src/server/conversation-deliver.js', editAnchor(editAnchor(dsrc, G1, '  function stashEntries(cid) { return (stash[cid] || []).slice(); }', "src/server/conversation-deliver.js"), G2, "  function stashPeek(cid, { memory = false } = {}) { const hh = heldHold(); if (hh && !memory) hh.refuse('reading the messages waiting for this conversation'); return (stash[cid] || []).map((e) => ({ ...e })); }", "src/server/conversation-deliver.js"), 'no-stash-gate'), 'nogate');
   ok(noGate.read === 'not-found' && gateOf(noGate.leaks(noGate.injected)) && verdictOf(/launch code is 0417/.test(noGate.injected)), 'CONTROL: a ladder that never asks the gate hands the revoked agent the message text, the title and the vendor id (the reproduction) — the asserts above would be red', JSON.stringify(noGate.injected).slice(0, 300));
   const esrc = engineSource(REPO);
-  const aboutSites = esrc.match(/, about: stashAbout\(/g) || [];
-  ok(aboutSites.length === 7, `CONTROL setup: the seven channel producers file \`about\` (${aboutSites.length}) — lane channel-agent-watch added the next-turn notification, lane channel-record-revisions the recall / edit note, lane judged-watch-state the once-a-day judged-rules line`);
-  const noAbout = await stashRevokeRun(MUTE.load('src/server/channels-engine.js', esrc.replace(/, about: stashAbout\(\{[^)]*\}\)/g, ''), 'no-about'), DLV, 'noabout');
+  const aboutSites = esrc.match(/deliver\.stashFor\([^\n]*, about: (?:stashAbout|receiptAbout)\(/g) || [];   // a PRODUCER's line: row B-96a4's wait asks the gate with the same `about` and stashes nothing
+  ok(aboutSites.length === 7, `CONTROL setup: the seven channel producers file \`about\` (${aboutSites.length}) — lane channel-agent-watch added the next-turn notification, lane channel-record-revisions the recall / edit note, lane judged-watch-state the once-a-day judged-rules line; row B-96a4: the receipt's through receiptAbout, which its own wait asks by too`);
+  const NO_ABOUT = esrc.replace(/, about: stashAbout\(\{[^\n]*?\}\)/g, '').replace(', about: receiptAbout(cur, cid, live)', '');
+  ok(!/deliver\.stashFor\([^\n]*, about: /.test(NO_ABOUT), 'CONTROL setup: the copy has no producer left that files `about`');
+  const noAbout = await stashRevokeRun(MUTE.load('src/server/channels-engine.js', NO_ABOUT, 'no-about'), DLV, 'noabout');
   ok(verdictOf(noAbout.leaks(noAbout.injected)), 'CONTROL: producers that file no `about` leave the gate nothing to judge — the revoked agent reads it all', JSON.stringify(noAbout.injected).slice(0, 300));
   // THE CENSUS: every stashFor producer in the engine files `about`
   const producers = esrc.match(/deliver\.stashFor\(/g) || [];

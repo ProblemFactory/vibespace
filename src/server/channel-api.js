@@ -326,10 +326,10 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   // agent to stop trying. Nothing is loosened: every such act was refused at once before, and still is. The clock is read at calls only,
   // in memory (no timer; a hub start carries none); the store's read ends every spell (offShapeLift below)
   const groupsHeldNow = () => require('./groups-hold.js').held();
-  // row B-96a4: a row that would give more waits on what this conversation's groups are: an archived one's folder (`reading`), or a running
+  // row B-96a4: a row that would give more waits on what this conversation's groups are: one group's folder (`reading`), or a running
   // conversation's list that could not be read at this ask (`unread`); `waits` = the tier that row would give
   const waitsOn = (t) => !!(t && t.unknown === true && t.waits && (t.reading || t.unread));
-  // …and a tier that lets a standing approval stand: it holds one now, or cannot be told; where it waits on an archived group's folder, only if the
+  // …and a tier that lets a standing approval stand: it holds one now, or cannot be told; where it waits on one group's folder, only if the
   // row that waits would hold one (a row lowered to Read ends it, whatever that folder says)
   const mayStand = (t, keep = ['write-ask', 'write-auto', 'write-all']) => keep.includes(t.tier) || (t.unknown === true && (!t.reading || keep.includes(t.waits)));
   const anyRowWaits = (ctx) => { const own = tierNow(ctx, ''); if (!own.reading && !own.unread) return false; const e = eng(); return [...new Set((e && typeof e.apiGrants === 'function' ? e.apiGrants() : []).map((g) => g && g.scope && g.scope.id).filter(Boolean))].some((c) => waitsOn(tierNow(ctx, c))); };
@@ -337,7 +337,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   // `ran` (r9318 (1)): the tier asked AGAIN after the vendor answered — the same code, the words of a call that DID reach the vendor
   const noTier = (ctx, { ran = false } = {}) => {
     const k = String((ctx && ctx.id) || '');
-    // row B-96a4: an archived group of ITS OWN still being read is an unread spell too, once a row of ANY credential waits on that folder: then the same
+    // row B-96a4: a group that may be ITS OWN still being read is an unread spell too, once a row of ANY credential waits on that folder: then the same
     // answer for any id (its clock is this conversation's alone). No row waits on it ⇒ it is judged as if the group were not there: not granted
     if (!groupsHeldNow() && !anyRowWaits(ctx)) { unreadSince.delete(k); return NOT_GRANTED(); }
     if (!unreadSince.has(k)) { if (unreadSince.size >= 5000) unreadSince.delete(unreadSince.keys().next().value); unreadSince.set(k, now()); }
@@ -802,7 +802,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const list = allCreds().map((c) => ({ ...c, ...tierNow(ctx, c.id) })).filter((c) => c.tier !== 'none');
     const mh = mountsHeldOf();   // B-f276 (r3230's table): mounts.json held — a mount's credentials are UNKNOWN, never «none granted»
     // B-a64a's third part: while Task Groups are held, the credentials held THROUGH one are not listed — said, never a silent shorter list
-    return { ok: true, ...(mh ? { mountsHeld: mh } : {}), ...(groupsHeldNow() ? { groupsHeld: 'they cannot be read right now — the credentials this conversation holds through a Task Group are not listed until they read' } : tierNow(ctx, '').reading ? { groupsHeld: 'the folder of an archived one this conversation may belong to is still being read — a credential whose grant leaves that Task Group out is not listed until it is read' } : tierNow(ctx, '').unread ? { groupsHeld: 'the ones this conversation is in could not be read just now — a credential it holds through a Task Group, or whose grant leaves one out, is not listed until they are' } : {}), creds: list.map((c) => ({ id: c.id, kind: c.kind, label: c.label, source: c.source, tier: c.tier, tierSays: F.TIER_SAYS[c.tier] || c.tier, perDay: c.perDay || F.BUDGET_DEFAULT.perDay, perMin: F.BUDGET_DEFAULT.perMin,
+    return { ok: true, ...(mh ? { mountsHeld: mh } : {}), ...(groupsHeldNow() ? { groupsHeld: 'they cannot be read right now — the credentials this conversation holds through a Task Group are not listed until they read' } : tierNow(ctx, '').reading ? { groupsHeld: 'the folder of one this conversation may belong to is still being read — a credential whose grant leaves that Task Group out is not listed until it is read' } : tierNow(ctx, '').unread ? { groupsHeld: 'the ones this conversation is in could not be read just now — a credential it holds through a Task Group, or whose grant leaves one out, is not listed until they are' } : {}), creds: list.map((c) => ({ id: c.id, kind: c.kind, label: c.label, source: c.source, tier: c.tier, tierSays: F.TIER_SAYS[c.tier] || c.tier, perDay: c.perDay || F.BUDGET_DEFAULT.perDay, perMin: F.BUDGET_DEFAULT.perMin,
       // B-1e09: a storage's roads, and for rclone its remote as rclone names it (the agent writes rclone paths with it: no grammar of ours)
       ...(c.roads ? { roads: c.roads } : {}),
       ...(c.roads && c.roads.includes('rclone') ? { remote: remoteOf(c.id), rcloneUsage: `vibespace-channels api ${c.id} rclone <command> [paths first, then flags] — \`vibespace-channels api docs ${c.id}\` lists the commands by class` } : {}) })) };
@@ -1151,7 +1151,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   // the unknown DECIDES when any row of the credential is a Task Group's or leaves a Task Group out (the delta read: access that comes
   // THROUGH a group reads the held [] as a known «none» — «no longer holds» there was false too)
   const groupDecides = (cred, tiers = null) => { const e = eng(); return (e && typeof e.apiGrants === 'function' ? e.apiGrants() : []).some((g) => g && g.scope && g.scope.id === cred && (!tiers || tiers.includes(g.api)) && ((g.principal && g.principal.kind === 'group') || (Array.isArray(g.except) && g.except.some((x) => x && x.kind === 'group')))); };
-  // row B-96a4: …and so does a row that waits on an archived group's folder (the engine's tier judge says so: `unknown` beside `reading`)
+  // row B-96a4: …and so does a row that waits on one group's folder (the engine's tier judge says so: `unknown` beside `reading`)
   const heldTierUnknown = (ctx, cred) => (ctx.groupsUnreadable === true && groupDecides(cred)) || waitsOn(tierNow(ctx, cred));
   /** the tier rule a kept «always allow» shape answers — setTiers' prune and the lift's (r3005) */
   function shapeStays(s, cred, heldNow, mark, KEEP = ['write-ask', 'write-auto', 'write-all']) {

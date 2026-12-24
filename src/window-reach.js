@@ -319,7 +319,7 @@ function reachFor(record, ctx = {}) {
   // THE ONE ADMISSION (src/grant-model.js admits) — the most SPECIFIC admitting entry decides which row is named
   const v = GM.admits([rowOfRecord(rec)], { conversationKeys: keys, groupIds: Array.isArray(ctx.groupIds) ? ctx.groupIds : [], inheritedGroupIds: Array.isArray(ctx.inheritedGroupIds) ? ctx.inheritedGroupIds : [], groupsUnreadable: !!ctx.unreadable });   // lane lg-group-parents U3a: + the lineage
   if (!v.ok) {
-    if (v.code === 'groups_unreadable') return { level: 'hidden', via: null, row: null, unreadable: true };
+    if (v.code === 'groups_unreadable') return { level: 'hidden', via: null, row: null, unreadable: true, ...(v.entry ? { why: GM.unreadWhy(v) } : {}) };   // row B-96a4: one group still being read says so
     if (v.code === 'excepted') return { level: 'hidden', via: null, row: null, excepted: true, except: v.entry ? fromGrantPrincipal(v.entry) : null, ...(v.inherited ? { inherited: true } : {}), ...(v.archived ? { archived: true } : {}) };   // row B-96a4: + an archived group's exception
     return { level: 'hidden', via: null, row: null, ...(v.only ? { only: { kind: 'group', id: v.only.id } } : {}) };   // the chain's cure (B): + the «仅本组» entry that held a child out
   }

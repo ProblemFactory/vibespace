@@ -1272,7 +1272,8 @@ const viaRowOf = (rows) => (Array.isArray(rows) ? rows : []).map(principalOfRow)
 // the grain's «除了» as the model's entries (channels-grants' spelling: an agent / everyone by the channel spelling, a group bare — rule ③)
 const viaExceptOf = (except) => (Array.isArray(except) ? except : []).map((x) => (x && (x.kind === 'agent' || x.kind === 'everyone') ? GM.fromChannelPrincipal(x) : GM.bareOf(x))).filter(Boolean);
 // the via judge's two steps: the ROWS (each with its «仅本组») with the lineage; then the groups known only as KEYS (no flag to read)
-// by the member's own groups, as before — the first group that admits; the grain's «除了» applies to both
+// by the member's own groups, as before (`only`: this judge's own word, no row says it) — the first group that admits; the grain's «除了»
+// applies to both, and it covers the groups ABOVE the member's own too, one that could not be read being no «none» (row B-96a4)
 function viaJudge(keys, s, cid, rows, except) {
   const keyIds = new Set([...keys].filter((k) => /^group:/.test(k) && !k.includes(FAN_SEP)).map((k) => k.slice(6)));   // the access-holding groups' ids (one read of the key set)
   // the cure's cure (1): each access row judged with its OWN «除了» — a wrapper's (the row being saved: this save's list), else the
@@ -1286,11 +1287,12 @@ function viaJudge(keys, s, cid, rows, except) {
   const parts = (Array.isArray(rows) ? rows : []).map((r) => ({ p: principalOfRow(r), ex: exOf(r) })).filter((x) => x.p && x.p.kind === 'group' && keyIds.has(str(x.p.id)) && !seenIds.has(str(x.p.id)) && !!seenIds.add(str(x.p.id)));
   const gmRows = parts.map((x) => ({ door: 'channel-reach', resource: '-', to: [{ kind: 'group', id: str(x.p.id), ...(x.p.only === true ? { only: true } : {}) }], except: x.ex }));
   const rowIds = new Set(parts.map((x) => str(x.p.id)));
-  const fromKeys = [...keyIds].filter((id) => !rowIds.has(id)).map((id) => ({ kind: 'group', id }));
+  const fromKeys = [...keyIds].filter((id) => !rowIds.has(id)).map((id) => ({ kind: 'group', id, only: true }));
   const v1 = gmRows.length ? GM.admits(gmRows, { conversationKey: str(cid), groupIds: Array.isArray(s.groups) ? s.groups.map(str) : [], inheritedGroupIds: Array.isArray(s.inherited) ? s.inherited.map(str) : [], groupsUnreadable: s.inherited === null }) : null;
   if (v1 && (v1.ok || v1.code === 'excepted')) return v1;
-  const v2 = fromKeys.length ? GM.admits([{ door: 'channel-reach', resource: '-', to: fromKeys, except: viaExceptOf(except) }], { conversationKey: str(cid), groupIds: Array.isArray(s.groups) ? s.groups.map(str) : [], inheritedGroupIds: [] }) : null;
-  return v2 && v2.ok ? v2 : v1 || v2;
+  // row B-96a4: an exception that would have stopped it above were it known is asked here too, over every row: while it is still being read the answer is «not known», never the key's «yes»
+  const v2 = fromKeys.length ? GM.admits([{ door: 'channel-reach', resource: '-', to: fromKeys, except: [...viaExceptOf(except), ...parts.flatMap((x) => x.ex)] }], { conversationKey: str(cid), groupIds: Array.isArray(s.groups) ? s.groups.map(str) : [], inheritedGroupIds: Array.isArray(s.inherited) ? s.inherited.map(str) : [], groupsUnreadable: s.inherited === null }) : null;
+  return v2 && (v2.ok || (v2.code === 'groups_unreadable' && !(v1 && v1.code === v2.code))) ? v2 : v1 || (v2 && v2.only ? { ok: false, code: v2.code } : v2);
 }
 function memberVia(keys, cid, members = [], { rows = null, except = [] } = {}) {
   const s = (Array.isArray(members) ? members : []).find((x) => x && str(x.cid) === str(cid));
@@ -1353,7 +1355,7 @@ function memberStill(row, members = [], { rows = null, except = [], repickRows =
     const v = viaJudge(new Set(viaRowOf(repickRows).map((p) => `group:${p.id}`)), s, row.principal.id, repickRows, except);
     return !!(v && v.ok && v.entry && v.entry.kind === 'group');
   }
-  return !!s && GM.admits([{ door: 'channel-reach', resource: '-', to: [{ kind: 'group', id: str(row.via) }], except: [] }], { conversationKey: str(row.principal.id), groupIds: Array.isArray(s.groups) ? s.groups.map(str) : [], inheritedGroupIds: [] }).ok;   // lane lg-group-parents (the U3c read, MAJOR 4): own groups only, as memberVia
+  return !!s && GM.admits([{ door: 'channel-reach', resource: '-', to: [{ kind: 'group', id: str(row.via), only: true }], except: viaExceptOf(viaEx) }], { conversationKey: str(row.principal.id), groupIds: Array.isArray(s.groups) ? s.groups.map(str) : [], inheritedGroupIds: Array.isArray(s.inherited) ? s.inherited.map(str) : [], groupsUnreadable: s.inherited === null }).ok;   // lane lg-group-parents (the U3c read, MAJOR 4): own groups only, as memberVia; row B-96a4: and what the grain leaves out, by the groups above too
 }
 /** the chain's cure (D): why a member the via judge refused is refused, in the model's words (a parent's «仅本组» access) — '' when
  *  the lineage decided nothing; a group's name is the access row's own (the owner's words). */
@@ -1364,13 +1366,27 @@ function viaWordsOf(rows, keys, cid, members = [], except = []) {
   const names = new Map((Array.isArray(rows) ? rows : []).map(principalOfRow).filter((p) => p && p.kind === 'group').map((p) => [str(p.id), p.name || null]));
   return v ? GM.lineageWords(v, (id) => names.get(str(id)) || null) : '';
 }
+/** row B-96a4: a member no row admits now, while what would decide it is still being read (its whole list, the groups above its own; a group that has access
+ *  here, or one that is left out) → true. Nothing is saved on it (a list written down is settled): the words say it is not known yet, never «grant access
+ *  first»; one that is left out whatever the read ends in (by its name, by a group it is known to be of) hears that. `lives(id)` = is the group a living
+ *  one: an archived group gives nothing, however its folder reads (null = it may be) */
+function viaUnread(rows, keys, cid, members = [], except = [], lives = null) {
+  const s = (Array.isArray(members) ? members : []).find((x) => x && str(x.cid) === str(cid)), byGroup = [...(keys || [])].filter((k) => /^group:/.test(k) && !k.includes(FAN_SEP)).map((k) => k.slice(6));
+  if (!s || !byGroup.length) return false;
+  const judged = (x) => viaJudge(keys, x, cid, rows, except) || {}, own = (Array.isArray(s.groups) ? s.groups : []).map(str), above = (Array.isArray(s.inherited) ? s.inherited : []).map(str);
+  if (judged(s).ok) return false;
+  const outs = new Set([except, ...(Array.isArray(rows) ? rows : []).flatMap((r) => [r && r.except, r && r.row && r.row.except])].flatMap(viaExceptOf).filter((e) => e.kind === 'group').map((e) => str(e.id)));
+  const gives = new Set(byGroup.filter((id) => !lives || lives(id))), whole = s.groupsUnread === true || s.inherited === null;   // nothing is known of the list: it may be of every group that has access here
+  const ends = GM.readEnds(whole ? [...new Set([...own, ...byGroup.map(GM.markReading)])] : own, above, { gives: (id) => gives.has(id), leavesOut: (id) => outs.has(id) });
+  return !ends || ends.some((end) => judged({ ...s, groups: end.own, inherited: end.above }).ok);
+}
 /**
  * A grain's whole WATCHERS list against ITS OWN access list: one row per
  * principal, and EVERY watcher's principal must hold access at this grain —
  * a watcher without access is refused BY NAME (`watcher-needs-access`):
  * notification is the second operation, access is its prerequisite.
  */
-function validateWatchers(list, access = [], { inherited = [], members = [], allNotify = null, except = [] } = {}) {   // the chain's cure (D): + the access list's «除了»
+function validateWatchers(list, access = [], { inherited = [], members = [], allNotify = null, except = [], lives = null } = {}) {   // the chain's cure (D): + the access list's «除了»
   if (!Array.isArray(list)) return refuse('bad-watcher', 'watchers must be a list', { why: 'not-an-object' });
   if (list.length > MAX_WATCHER_ROWS) return refuse('too-many-rows', `a grain holds at most ${MAX_WATCHER_ROWS} watchers`, { max: MAX_WATCHER_ROWS });
   // lane channel-agent-watch W3: access at THIS grain or ABOVE it (the account, a matching rule, a visible grant here)
@@ -1389,6 +1405,7 @@ function validateWatchers(list, access = [], { inherited = [], members = [], all
     if (via) v.watcher.via = via; else delete v.watcher.via;   // `via` is the server's finding, never the writer's claim
     // the chain's cure (D): a refusal the lineage decided says THAT (a parent's «仅本组» access, a parent left out) — never a bare «no access»
     const lw = !eligibleFor(keys, v.watcher.principal, v.watcher) && v.watcher.principal.kind === 'agent' ? viaWordsOf(accessRows, keys, v.watcher.principal.id, members, except) : '';
+    if (!eligibleFor(keys, v.watcher.principal, v.watcher) && v.watcher.principal.kind === 'agent' && viaUnread(accessRows, keys, v.watcher.principal.id, members, except, lives)) return refuse('watcher-needs-access', `whether ${principalWords(v.watcher.principal)} has access here is not known yet: a Task Group it may be in is still being read, or its folder is on a storage mount that does not answer — nothing was saved; save it again once that is read`, { index: i, principal: v.watcher.principal, why: 'groups-reading' });
     if (!eligibleFor(keys, v.watcher.principal, v.watcher)) return refuse('watcher-needs-access', `${principalWords(v.watcher.principal)} has no access here${lw ? ` (${lw})` : ''} — grant access first (a notification needs access here or on the whole account)`, { index: i, principal: v.watcher.principal });
     seen.add(k);
     rows.push(v.watcher);
@@ -1823,7 +1840,7 @@ function fanOutWatchers(eff, live = [], { filterOf = null, admit = null } = {}) 
     const cid = s && str(s.cid).trim();
     if (!cid || seen.has(cid)) continue;
     seen.add(cid);
-    targets.push({ cid, name: s.name || null, groups: Array.isArray(s.groups) ? s.groups.map(str) : [], inherited: Array.isArray(s.inherited) ? s.inherited.map(str) : [] });   // lane lg-group-parents (the U3c read, BLOCKER 2): the target carries its lineage
+    targets.push({ cid, name: s.name || null, groups: Array.isArray(s.groups) ? s.groups.map(str) : [], inherited: Array.isArray(s.inherited) ? s.inherited.map(str) : s.inherited === null ? null : [] });   // lane lg-group-parents (the U3c read, BLOCKER 2): the target carries its lineage; row B-96a4: null = not read, said as it is
   }
   const watchers = [];
   for (const item of eff.watchers) {

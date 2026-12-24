@@ -120,7 +120,7 @@ const MIRROR_RETRY_MS = 30000;
 // asks between two rebuilds — one per distinct (session key, cwd + its realpath, spawned-into ids) asked, i.e. every live
 // and discovered session × its cwds — and is CLEARED at the cap (an answer is recomputed, never wrong)
 const MEMBER_RESULTS_MAX = 2048;
-const READING_ASKS_MAX = 2048;   // row B-96a4: conversations whose archived groups were still being read when they were asked for (_noteReading)
+const READING_ASKS_MAX = 2048;   // row B-96a4: conversations with a group still being read when they were asked for (_noteReading)
 // row B-34bd: an add that may not undo who took the conversation out (task-membership leftWithout) — refused by name, nothing written
 const takenOut = (by) => Object.assign(new Error(by === 'person' ? 'a person took this conversation out of that Task Group — only a person puts it back' : 'this conversation was taken out of that Task Group after it was started — adding it again is a new add, not its start\'s'), { code: 'taken_out' });
 // B-55dc: the membership facts' reader when the store has no SafeFs worker (suites; an embedded store) — fs.promises, the
@@ -649,7 +649,7 @@ class TaskGroupManager {
     // is marked `firstOfHold`, and the grant readers log only that one
     // …PER READER (`reader`: the logging callers name themselves — a silent reader never takes another's one line)
     if (this._unread) { try { this._refuseUnread('judging a grant by Task Group'); } catch (e) { const said = this._grantSaid || (this._grantSaid = new Map()), k = String(reader); if (said.get(k) !== this._unread.at) { said.set(k, this._unread.at); e.firstOfHold = true; } throw e; } }
-    return [...(this.groupsForSession(args) || []).map((g) => g.id), ...this.archivedMarks(args)];
+    return this.memberIds(args);
   }
   /** the ONE line an agent's hook injection carries while the store is held (主开发 00:41Z (b)) — else null: never «in no group» in silence */
   unreadHookLine() { const u = this._unread; return u ? `VibeSpace: Task Groups cannot be read right now — ${u.file} in VibeSpace's data folder ${appearedOf(u) ? 'appeared after this start found none and has not been read yet' : `${damagedOf(u) ? 'is damaged' : 'could not be read'} (${u.code})`}. This conversation's Task Groups are UNKNOWN, not empty: their context is not shown and vibespace-task is refused until the store reads again.` : null; }
@@ -2430,11 +2430,11 @@ class TaskGroupManager {
 
   /** B-55dc: the member groups' IDS, carrying the drawing door's `unread` flag (a `.map` would drop it) — server.js's two
    *  synchronous wrappers (the exit's and the window reach's `groupsOf`) read this, so a re-judge there can keep.
-   *  row B-96a4: A LIST FOR A GRANT'S FACTS — the archived groups of the conversation ride it, each under grant-model's mark. Whoever
+   *  row B-96a4: A LIST FOR A GRANT'S FACTS — the archived groups of the conversation ride it, and every group still being read, each under grant-model's mark. Whoever
    *  asks «is it in that group» or draws a name asks groupsForSession, or grant-model livingOf over this */
   memberIds(args = {}) {
     const gs = this.groupsForSession(args) || [];
-    const ids = [...gs.map((g) => g.id), ...this.archivedMarks(args)];
+    const ids = [...gs.map((g) => g.id), ...this.livingMarks(args, gs), ...this.archivedMarks(args)];
     if (gs.unread) Object.defineProperty(ids, 'unread', { value: true, enumerable: false });
     if (gs.asking) Object.defineProperty(ids, 'asking', { value: gs.asking, enumerable: false });   // row B-16eb
     return ids;
@@ -2452,14 +2452,26 @@ class TaskGroupManager {
     if (reading.length) { this._handedUnread = true; this._noteReading(a); }   // …the landing that ends it re-judges whoever was refused, or kept, on it
     return [...out.filter((g) => !reading.includes(g)).map((g) => markOut(g.id)), ...reading.map((g) => markReading(g.id))];
   }
+  /** …and A LIVING GROUP BESIDE THE ANSWER `gs` THAT MAY HOLD THIS ASK (主开发 r16057): the living answer gives it nothing, and a row that leaves the group
+   *  out must not read that as «not of it». The same mark, by the same bound; what the answer holds stays plain */
+  livingMarks(args = {}, gs = []) {
+    const a = args || {}, open = this._mayHold(a, this._askRows(false)).filter((t) => !gs.includes(t));
+    if (open.length) { this._handedUnread = true; this._noteReading(a); }
+    return open.map((t) => markReading(t.id));
+  }
+  /** the archived groups, or the living ones, as the one question reads them: the index's rows, else made here (its doubt) */
+  _askRows(archived) {
+    const ix = this._memberIndex();   // its rows hold each group's member list ready
+    if (ix) return archived ? ix.archived : ix.groups;
+    return Object.values((this._state && this._state.tasks) || {}).filter((t) => t && typeof t === 'object' && !!t.archived === archived).map((t) => ({ t, ...memberRowOf(t, () => []) }));
+  }
   /** …the archived groups that MAY hold this ask and are not SURE to (`out` holds it; _sureOf), by the one question, asked over the folders a read still owed could bring:
    *    a relative row not read               any of its candidate folders (_unreadFolders): still «reading», or on a mount that does not answer;
    *    the conversation's own folder unread  (it may be a link to anywhere) any archived group that finds conversations by a folder of this machine.
    *  So a folder that never answers holds back only a conversation that works where that row could lead, never everybody. A conversation of
    *  another machine waits for no read of the hub's. */
   _archivedReading(a = {}, out = null) {
-    const ix = this._memberIndex();   // its rows hold each group's member list ready
-    const found = this._mayHold(a, ix ? ix.archived : Object.values((this._state && this._state.tasks) || {}).filter((t) => t && typeof t === 'object' && t.archived).map((t) => ({ t, ...memberRowOf(t, () => []) })));
+    const found = this._mayHold(a, this._askRows(true));
     if (!found.length) return [];
     const sure = out || this._groupsForSessionWalk(a, true);
     return found.filter((t) => !sure.includes(t) || !this._sureOf(t, a)).sort(byAge);
@@ -2500,14 +2512,12 @@ class TaskGroupManager {
   }
   /** ids written down as «still being read» → what each is NOW for the conversation `who`: found (living or archived), still being read, or (in none of
    *  the three) not of the group. Nobody named, or nothing kept of that conversation: still being read, never a guess. `again` = it was asked anew,
-   *  so the next judgment may know more. A group that lives again is asked as the archived one was: a folder on a mount that does not answer is no «no» */
+   *  so the next judgment may know more. A group that lives again is asked as the archived one was (livingMarks): a mount that does not answer is no «no» */
   _readingNow(ids, who) {
     const a = ids.length && who && this._readingAsks ? this._readingAsks.get(conversationOf(String(who))) : null;
     if (!a) return { living: [], out: [], reading: ids, again: false };
     const list = this.memberIds(a), now = splitGroups(list), living = ids.filter((id) => now.living.includes(id)), out = ids.filter((id) => now.out.includes(id));
-    const open = ids.filter((id) => !living.includes(id) && !out.includes(id)), alive = open.filter((id) => !this._state.tasks[id].archived);
-    const may = alive.length ? this._mayHold(a, alive.map((id) => ({ t: this._state.tasks[id], ...memberRowOf(this._state.tasks[id], () => []) }))).map((t) => t.id) : [];
-    return { living, out, reading: open.filter((id) => (alive.includes(id) ? !!list.unread || may.includes(id) : now.reading.includes(id))), again: true };
+    return { living, out, reading: ids.filter((id) => !living.includes(id) && !out.includes(id) && now.reading.includes(id)), again: true };
   }
   /** the folder a conversation works in: its real path was never read (the ask starts it). A blocked or a storage one is never read: it is matched as written */
   _ownFolderUnread(cwd) { return path.isAbsolute(cwd) && !DOOR.blocked(cwd) && !SP.storageRootOf(cwd) && this._mfacts.real(cwd) === undefined; }

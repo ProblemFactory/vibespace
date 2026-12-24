@@ -262,7 +262,7 @@ const known = { capsOf: () => KEEPS, turnOf: () => 'idle', turnKnown: (s) => s.m
   const lay = { desktopMeta: [{ id: 'd1', name: 'Main' }, { id: '__stage__', name: 'x' }], desktops: { d1: { autoSave: { windows: [{ openSpec: { backendSessionId: 'e2e00000-0000-4000-8000-0000000000a1' } }] } } } };
   const S = COL.sourcesFrom({ getJobs: () => ({ ready: true, jobs }), persistenceRouter: { layoutsCached: () => lay }, userTodos: { forSession: () => [{ by: 'agent', kind: 'ask' }, { by: 'agent', kind: 'notice' }] },
     autoResume: () => ({ statusFor: () => ({ armed: true, resetsAt: 5 }) }), stashView: () => ({ inFlight: () => false }), deliver: () => ({ handoverArmed: () => true }),
-    sysinfo: { history: () => [{ t: 1, m: 40e9, l: 64e9 }] }, stoppedSessions: async () => [{ backend: 'claude', backendSessionId: 'e2e00000-0000-4000-8000-0000000000d4', name: 'Gone', stoppedAt: 7, stopReason: 'dead-socket-at-boot' }],
+    sysinfo: { history: () => [{ t: 1, m: 40e9, l: 64e9 }] }, stoppedSessions: async () => [{ backend: 'claude', backendSessionId: 'e2e00000-0000-4000-8000-0000000000d4', name: 'Gone', host: 'h-kept', stoppedAt: 7, stopReason: 'dead-socket-at-boot' }],
     keeper: () => ({ inputSummaryFor: () => ({ input: 'user' }), inputsFor: () => [] }), browserStream: () => ({ viewerCount: () => 0 }), treeUsage: async () => ({ memBytes: 3e9 }) });
   const s = { backend: 'claude', backendSessionId: 'e2e00000-0000-4000-8000-0000000000a1', _goal: 'ship it', _goalStatus: 'active', _browserKey: 'bk1', _childPid: 4242, _convFacts: { heldAtBoot: 2 },
     _normalizer: { queuePublished: () => false, queueState: () => [] } };
@@ -288,7 +288,7 @@ const known = { capsOf: () => KEEPS, turnOf: () => 'idle', turnKnown: (s) => s.m
   ok(!!(S0.desktopOf(KEY_A).why) && !!(S0.desktops().why) && (await S0.machineMem()).why === CF.WHY.measuring, 'no layout read since the boot, no memory sample yet: unknown with their reasons (never a guess)');
   ok(JSON.stringify(await S.machineMem()) === '{"memTotal":64000000000,"memAvailable":24000000000}' && (await S.memOf(s)) === 3e9 && JSON.stringify(await S.memOf({})) === JSON.stringify({ why: CF.WHY.noProcess }), 'the machine\'s memory from the sampler\'s last point; a tree\'s memory from its root pid; no pid = «no process found»');
   const ended = await S.endedRows();
-  ok(ended.length === 1 && ended[0].key === 'claude:e2e00000-0000-4000-8000-0000000000d4' && ended[0].ended.by === 'restart', 'an ended conversation with a kept record: its key, and «ended by a restart»', ended);
+  ok(ended.length === 1 && ended[0].key === 'claude:e2e00000-0000-4000-8000-0000000000d4' && ended[0].ended.by === 'restart' && ended[0].host === 'h-kept', 'an ended conversation with a kept record: its key, «ended by a restart», and the machine it ran on', ended);
   const src = fs.readFileSync(path.join(REPO, 'src/server/conversation-facts.js'), 'utf8').replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, '');
   const named = ['summaryFor(', 'stashFactOf(', 'ephemerals(', 'factFor(', 'factView(', 'readLayouts(', 'memInfo', 'snapshot(', 'peekNotifs(', 'openRequestFor('].filter((n) => src.includes(n));
   ok(named.length === 0, 'the sources call none of the readers the map found writing or reading a file (the stash summary, the keeper\'s fact and rows, the first layouts read, the memory reader, a job snapshot)', named);

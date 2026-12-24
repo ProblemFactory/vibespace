@@ -6053,6 +6053,9 @@ export default {
   "no turn was running to join — delivering now would open a billed turn; kept for its next turn": "参加できる実行中のターンがありません — 今配信すると課金ターンが始まります；次のターンまで保持",
   "the notification was removed while it was on its way": "配信の途中で通知が削除されました",
   "the member left the group while it was on its way — kept for the next one": "配信の途中でメンバーがグループを離れました — 次回まで保持",
+  "a Task Group it may be in is still being read — kept, and judged again once that is read": "所属しているかもしれないタスクグループをまだ読み込んでいます — 保持し、読み込みが終わったらもう一度判断します",
+  "its conversation has stopped — kept for a day at most, and judged again once it is back": "会話が停止しています — 最長 1 日保持し、会話が戻ったらもう一度判断します",
+  "a Task Group it may be in is still being read — it is not woken for this later: the receipt goes with its next message once that is read": "所属しているかもしれないタスクグループをまだ読み込んでいます — あとからこのために起動することはありません。読み込みが終わったら、受領通知は次のメッセージと一緒に届きます",
   "this channel is read-only — nothing was ever sent through it": "このチャンネルは読み取り専用です — 何も送信されたことがありません",
   "this channel declares no way to look a message up — only a person can check the platform": "このチャンネルはメッセージを照会する手段を宣言していません — プラットフォームで人が確認するしかありません",
   "the channel no longer exists": "そのチャンネルはもう存在しません",
@@ -7518,6 +7521,7 @@ export default {
   "Nobody is notified here any more": "ここでは誰にも通知しなくなりました",
   "{who} is listed twice — one row per agent or group": "{who} が 2 回指定されています — エージェントまたはグループごとに 1 行です",
   "{who} has no access here — grant access first (Grant access…), then notify": "{who} にはここでのアクセス権がありません — 先にアクセスを許可（アクセスを許可…）してから通知を設定してください",
+  "Whether {who} has access here is not known yet: a Task Group it may be in is still being read, or its folder is on a storage that does not answer. Nothing was saved — save it again once that is read": "{who} にここでのアクセス権があるかはまだ分かりません：所属しているかもしれないタスクグループをまだ読み込んでいるか、そのフォルダーがあるストレージが応答していません。何も保存していません。読み込みが終わってからもう一度保存してください",
   "At most {n} rows per list": "リストごとに最大 {n} 行です",
   "This account cannot start a new conversation — reply inside an existing one": "このアカウントでは新しい会話を始められません — 既存の会話で返信してください",
   "wake per batch": "バッチごとに起動",
@@ -7843,14 +7847,14 @@ export default {
   "{n} notices wait whose reach cannot be judged now": "届くかどうか今は判断できない通知が {n} 件待っています",   // B-f276 1b: kept stash entries
   "1 more waits whose reach cannot be judged now": "ほかに、届くかどうか今は判断できないものが 1 件待っています",   // B-f276 1b: kept stash entries
   "{n} more wait whose reach cannot be judged now": "ほかに、届くかどうか今は判断できないものが {n} 件待っています",   // B-f276 1b: kept stash entries
-  "a channels file could not be read — they are handed over once it reads again": "チャンネルのファイルを読めませんでした — 読めるようになり次第、引き渡します",   // B-f276 1b: kept stash entries
+  "whether they still reach this agent cannot be judged yet — they are handed over once it can be": "これらがまだこのエージェントに届くかどうか、まだ判断できません — 判断でき次第、引き渡します",   // B-f276 1b: kept stash entries; row B-96a4: true of a file and of a group’s folder that is not read yet
   "they wait until VibeSpace can judge them": "VibeSpace が判断できるまで待ちます",   // B-f276 1b: kept stash entries
   "The messages waiting for this agent could not be read just now — VibeSpace reads them again by itself; the ones already waiting are kept as they were.": "このエージェントを待っているメッセージは今は読み込めませんでした。VibeSpace が自動でもう一度読み込みます。すでに待っているメッセージはそのまま残っています。",
   "The list of messages waiting for agents was damaged, so what it held cannot be read; the damaged bytes are kept as {copy} in the data folder. Send again anything that should still reach them.": "エージェントを待っているメッセージの一覧が壊れていたため、中身を読めません。壊れたバイトはデータフォルダに {copy} として保存されています。まだ届けるべきものはもう一度送ってください。",
   "they are handed over once it reads": "読み込めたら渡されます",
   "the list of messages waiting could not be read just now — VibeSpace reads it again by itself": "待っているメッセージの一覧は今は読み込めませんでした。VibeSpace が自動でもう一度読み込みます",
   "Not handed over — the messages waiting for this agent could not be read just now. VibeSpace reads them again by itself; the ones already waiting are kept as they were.": "渡せませんでした——このエージェントを待っているメッセージを今は読み込めません。VibeSpace が自動でもう一度読み込みます。すでに待っているメッセージはそのまま残っています。",
-  "VibeSpace cannot tell now whether these still reach this agent (a channels file could not be read) — nothing is handed over until it can": "これらがまだこのエージェントに届くかどうか、VibeSpace には今は判断できません（チャンネルのファイルを読めませんでした）— 判断できるまで何も引き渡しません",   // B-f276 1b: kept stash entries
+  "VibeSpace cannot tell now whether these still reach this agent — nothing is handed over until it can": "これらがまだこのエージェントに届くかどうか、VibeSpace には今は判断できません — 判断できるまで何も引き渡しません",   // B-f276 1b: kept stash entries; row B-96a4: true of a file and of a group’s folder that is not read yet
   "they ride the next turn": "次のターンと一緒に届きます",
   "1 notice is waiting for this agent’s next typed turn": "1 件の通知がこのエージェントの次の手入力ターンを待っています",
   "{n} notices are waiting for this agent’s next typed turn": "{n} 件の通知がこのエージェントの次の手入力ターンを待っています",

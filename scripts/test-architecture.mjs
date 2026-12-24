@@ -4428,7 +4428,7 @@ await section(async () => {
   ];
   // (the digest control: mayHear's declaration stays, so the census's (B) still finds a gate token — the RUNTIME leg,
   // test-channels-engine ⑱ (c), is that producer's control; here a digest with NO gate token at all)
-  controls[3][1] = controls[3][1] && controls[3][1].replace(/    const reach = new Map\(\);\n    const mayHear = [\s\S]*?\n    \};\n/, '');
+  controls[3][1] = controls[3][1] && controls[3][1].replace(/    const hears = [^\n]*\n    const reach = new Map\(\);\n    const mayHear = [\s\S]*?\n    \};\n/, '');
   controls[3][2] = /\(B\) reactionDigest/;
   const planted = asrc.replace("app.get('/api/agent/channels/status',", "app.get('/api/agent/channels/peek', (req, res) => {\n  const hit = agentSession(req, res);\n  res.json(eng.peekFor(hit));\n});\napp.get('/api/agent/channels/status',");
   const plantedEng = esrc.replace('  function statusFor(ctx, proposalId = null) {', '  function peekFor(ctx) { return { ok: true, rows: store.readTail(\'a\', \'c\', { limit: 5 }) }; }\n  function statusFor(ctx, proposalId = null) {');

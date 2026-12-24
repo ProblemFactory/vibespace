@@ -48,7 +48,7 @@ function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
   // B-43bc (the B-55dc residual): an entry whose Task Groups answer is STILL BEING READ (the drawing door's `unread`) says so —
   // `groupsUnread: true`, set only then (a read entry is byte-identical to before) — so the channels readers can wait for the
   // read (readUnread below) instead of judging «not a member» on it and dropping a delivery
-  // row B-96a4: `groupsReading: true` = an ARCHIVED group's folder is what is still being read: every row but one that leaves out that
+  // row B-96a4: `groupsReading: true` = one group's folder, archived or living, is what is still being read: every row but one that leaves out that
   // group is judged as ever, and a delivery such a row held back is kept the same way
   const build = () => heads().map(([id, s, cid]) => {
     let groups = [], unread = false, inherited = [], into = null;

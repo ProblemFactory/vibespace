@@ -25,6 +25,11 @@
 //      src/server/sign-in-notice.js files for a remote caller into a real For-you store (src/user-todos.js) — both handed to the page
 //      through CDP Fetch in place of the hub's own answer for THIS conversation; pictures may-use-signin-paired-{on,off,unknown}-en.png,
 //      foryou-signin-paired-en.png and their -zh twins
+//   ㉕ row B-96a4 (主开发 r15955, lane bl-fleet): a Task Group that is ARCHIVED still leaves its conversation out — the words under the
+//      account's and the browser's row name it and say where it is lifted, and «Who can use it» draws it in its Except list by its name
+//      and «(archived)», in en, zh and ja; pictures may-use-archived-{en,zh,ja}.png, browser-who-archived-{en,zh,ja}.png; the account's
+//      row, which has no tick, is MEASURED: nothing in it lies on another part,
+//      at 900 px and at 480 px (may-use-archived-480-{en,zh,ja}.png)
 // Heavy (a hub + a browser). Written and READ by the lane; run by the integrator at lining (the train's heavy pre-check).
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -437,6 +442,70 @@ console.log('— ㉓ B-1bdf unit 2a: a paired machine\'s conversation — «Sign
   await evalJs(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`);
   await cdp('Fetch.disable'); sock.off('message', onPaused); serve = null;
   try { store.stop(); } catch { }
+}
+
+console.log('— ㉕ B-96a4: a Task Group that is archived still leaves its conversation out — said under the row, and named in the Except list, en, zh and ja');
+{
+  const made = await j('POST', '/api/tasks', { title: 'Night crew' }), NIGHT = made.json && (made.json.id || (made.json.task && made.json.task.id));
+  const bound = NIGHT ? await j('POST', `/api/tasks/${encodeURIComponent(NIGHT)}/bind`, { sessionKey: KEY }) : { status: 0 };
+  const chan = await j('PUT', `/api/channels/adapters/${encodeURIComponent(A2.id)}/access`, { access: [{ principal: { kind: 'everyone', id: '*' }, authority: 'draft' }], except: [{ kind: 'group', id: NIGHT }] });
+  const prof = await j('POST', '/api/browser/profiles', { label: 'Team browser', use: { mode: 'all', except: [{ kind: 'task', id: NIGHT }] } }), PID = prof.json && (prof.json.id || (prof.json.profile && prof.json.profile.id));
+  check('㉕ a Task Group holds the conversation; an account and an agent browser are shared with all agents but that group, each through its own route', !!NIGHT && bound.status === 200 && chan.status === 200 && !!PID, { NIGHT, bound: bound.status, chan, prof });
+  const WORDS = { en: { left: 'left out through the archived Task Group “Night crew”', living: 'left out — Except: Night crew', chip: 'Night crew (archived)' }, zh: { left: '经已归档的任务组「Night crew」被排除', chip: 'Night crew （已归档）' }, ja: { left: 'アーカイブ済みのタスクグループ「Night crew」により除外', chip: 'Night crew （アーカイブ済み）' } };
+  const reopen = async (lang) => {
+    await evalJs(lang === 'en' ? `(() => { localStorage.removeItem('vibespace.lang'); return true; })()` : `(() => { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); return true; })()`);
+    await cdp('Page.navigate', { url: `${BASE}/` });
+    const back = !!(await until(`!!(window.app && window.app.ready)`, 30000)) && (await evalJs('app.ready.then(() => true)')) && !!(await until(`!document.getElementById('loading-screen')`, 30000));
+    return back && !!(await until(`(() => { const s = (app.sidebar?._allSessions || []).find((x) => x.webuiId === ${JSON.stringify(wid)}); if (!s) return null; app.openSessionProps(s, { section: 'may-use' }); return true; })()`, 20000));
+  };
+  const clearView = () => evalJs(`(() => { const s = document.getElementById('ob-skip'); if (s && s.offsetParent) s.click(); document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); return true; })()`);
+  /** the account's row and the browser's kind, once both say `words` (else what they say at the end of the wait) */
+  const said = async (words) => {
+    await sizeTo(900);
+    const read = `(() => { const one = (q) => { const r = document.querySelector(q); return r ? (r.textContent || '').replace(/\\s+/g, ' ').trim() : null; }; return { chan: one(${JSON.stringify(`${SEC} [data-acc-row="${A2.id}"]`)}), browser: one(${JSON.stringify(`${SEC} [data-row="bprof"]`)}) }; })()`;
+    return (await until(`(() => { const r = ${read}; return r.chan && r.browser && r.chan.includes(${JSON.stringify(words)}) && r.browser.includes(${JSON.stringify(words)}) ? r : null; })()`, 15000)) || { not: words, ...(await evalJs(read)) };
+  };
+  /** the left-out account's row, measured by what is DRAWN (a name in a track of 16 px has a box of 16 px and spills out of it): does its name lie on its
+   *  words, or its door on either, how many lines high is its door, what part of the row its words may use. `how`: 'bare' = the row until row B-96a4 (it starts with its name),
+   *  'beside' = the tick's place empty, the words beside the name; '' = as the page draws it */
+  const measured = (how) => evalJs(`(() => {
+    const r = document.querySelector(${JSON.stringify(`${SEC} [data-acc-row="${A2.id}"]`)}); if (!r) return null;
+    const gap = r.firstElementChild, name = r.querySelector('.ns-acc-n'), words = r.querySelector('.ns-pv-via'), door = r.querySelector('.ns-acc-end [data-door]');
+    if (!name || !words || !door || gap === name || !r.classList.contains('ns-acc-out')) return { parts: [!!name, !!words, !!door, gap !== name, r.className] };
+    const how = ${JSON.stringify(how)}, ink = (e) => { const x = document.createRange(); x.selectNodeContents(e); return [...x.getClientRects()]; };
+    if (how) r.classList.remove('ns-acc-out');
+    if (how === 'bare') gap.remove();
+    const N = ink(name), W = ink(words), D = ink(door), over = (A, B) => A.some((n) => B.some((w) => w.left < n.right - 1 && w.right > n.left + 1 && w.top < n.bottom - 1 && w.bottom > n.top + 1));
+    const out = { on: over(N, W), door: over(N, D) || over(W, D), lines: new Set(D.map((x) => Math.round(x.top))).size, part: Math.round(100 * words.getBoundingClientRect().width / r.getBoundingClientRect().width) };
+    if (how === 'bare') r.insertBefore(gap, r.firstChild);
+    if (how) r.classList.add('ns-acc-out');
+    return out;
+  })()`);
+  const first = (await reopen('en')) ? await said(WORDS.en.living) : null;
+  check('㉕ while the group lives: «left out — Except: Night crew» under the account and under the browser', !!first && !first.not, first);
+  const put = await j('PATCH', `/api/tasks/${encodeURIComponent(NIGHT)}`, { archived: true });
+  for (const lang of ['en', 'zh', 'ja']) {
+    const got = (await reopen(lang)) ? await said(WORDS[lang].left) : null;
+    check(`㉕ ${lang}: the group archived, the conversation is still left out of both, and the words name the archived group`, put.status === 200 && !!got && !got.not, { put: put.status, got });
+    await evalJs(`(() => { const r = document.querySelector(${JSON.stringify(`${SEC} [data-row="bprof"]`)}); if (r) r.scrollIntoView({ block: 'center' }); return true; })()`);
+    await clearView(); await sleep(300);
+    await shot(`may-use-archived-${lang}.png`);
+    const m = await measured(''), was = await measured('bare');
+    check(`㉕ ${lang}: nothing of the left-out account's row lies on another part of it — its name, its words, its door on one line`, !!m && m.on === false && m.door === false && m.lines === 1 && m.part >= 80, m);
+    check(`㉕ ${lang} CONTROL: the row until row B-96a4, which starts with its name — the name lies on the words, the door is broken over lines`, !!was && was.on === true && was.lines > 1, was);
+    const small = await sizeTo(480), n = await measured(''), beside = await measured('beside');
+    await evalJs(`(() => { const r = document.querySelector(${JSON.stringify(`${SEC} [data-acc-row="${A2.id}"]`)}); if (r) r.scrollIntoView({ block: 'center' }); return true; })()`); await sleep(300);
+    await shot(`may-use-archived-480-${lang}.png`);
+    check(`㉕ ${lang}: the same in a window of 480 px, still the cards: the words have the row's width`, !!small && small.w >= 400 && !!n && n.on === false && n.door === false && n.lines === 1 && n.part >= 80, { small, n });
+    check(`㉕ ${lang} CONTROL: with the words beside the name they get what is left there, under two thirds of the row`, !!beside && beside.part > 0 && beside.part < 67, beside);
+    await sizeTo(900);
+    await evalJs(`(() => { const b = document.querySelector(${JSON.stringify(`${SEC} [data-door="bprof"][data-id="${PID}"]`)}); if (b) b.click(); return !!b; })()`);
+    const chip = await until(`(() => { const d = document.getElementById('browser-who-dialog'); const x = d && (d.textContent || '').replace(/\\s+/g, ' '); return x && x.includes(${JSON.stringify(WORDS[lang].chip)}) ? x.slice(0, 400) : null; })()`, 15000);
+    check(`㉕ ${lang}: «Who can use it» draws the archived group in its Except list by its name and the word for «archived»`, !!chip, chip || await evalJs(`(() => { const d = document.getElementById('browser-who-dialog'); return d ? (d.textContent || '').slice(0, 400) : 'no dialog'; })()`));
+    await clearView(); await sleep(300);
+    await shot(`browser-who-archived-${lang}.png`);
+  }
+  await evalJs(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`);
 }
 
 try { ws.close(); } catch { }

@@ -505,9 +505,9 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     const s = (facts && sessionsMap().get(facts.sessionId)) || (facts && facts.session) || {};
     let groupIds = [], unreadable = false;
     if (typeof groupsOf === 'function') { try { const gs = groupsOf(s, facts.sessionId) || []; groupIds = gs.map((g) => String(g && typeof g === 'object' ? g.id : g)); if (gs.unread) unreadable = true; /* B-55dc: still being read ⇒ the lease is KEPT, a verb refused by name */ } catch (e) { unreadable = true; if (!(e && e.code === 'TASK_GROUPS_UNREAD') || e.firstOfHold) log.warn?.(`[window] group membership unreadable for ${facts.sessionId}: ${e.message}`); } }   // a held store: one line a hold (lane bl-windows)
-    // lane lg-group-parents U3a: the ancestors of those groups — a lineage that cannot be read is `unreadable` too
+    // lane lg-group-parents U3a: the ancestors of those groups — a lineage that cannot be read is `unreadable` too; row B-96a4: a list still being read is asked for them too, as the exit asks
     let inheritedGroupIds = [];
-    if (!unreadable && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groupIds) || []).map(String); } catch (e) { unreadable = true; log.warn?.(`[window] group lineage unreadable — ${e && e.message}`); } }
+    if ((!unreadable || groupIds.length) && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groupIds) || []).map(String); } catch (e) { unreadable = true; log.warn?.(`[window] group lineage unreadable — ${e && e.message}`); } }
     const sessionKeys = keysOf(s, facts.sessionId);
     return { sessionKeys, conversationKeys: sessionKeys.map(R.sessionKeyNow).filter(Boolean), groupIds, inheritedGroupIds, ...(unreadable ? { unreadable: true } : {}) };   // verify r6: a borrowed id is not a key · lane grants-unify: + the ONE spelling
   }
@@ -561,7 +561,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
       // lane E verify r2 (L4): the store that decides a group row could not be read — the verb is refused by NAME and
       // the lease is KEPT (nobody took the window away; the next verb asks again), audited by:store
       audit({ sessionId: facts.sessionId, browserKey: facts.browserKey, handle: rec.id, verb, by: 'store', ok: false, code: 'reach_unreadable' });
-      throw namedError('reach_unreadable', `${rec.label || rec.id} (${rec.id}): ${R.REACH_UNREADABLE_SENTENCE} (whether this window is shared with you through a Task Group cannot be decided right now; nothing was done and your lease, if any, is kept)`, { handle: rec.id });
+      throw namedError('reach_unreadable', `${rec.label || rec.id} (${rec.id}): ${v.why ? `${v.why} — try again` : R.REACH_UNREADABLE_SENTENCE} (whether this window is shared with you through a Task Group cannot be decided right now; nothing was done and your lease, if any, is kept)`, { handle: rec.id });
     }
     const l = leases.get(rec.id);
     if (l && l.sessionId === facts.sessionId) { dropLease(rec.id, 'exposure revoked by the user', { by: 'user' }); commit(); }

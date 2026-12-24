@@ -419,6 +419,15 @@ function asideIds(archived, running = []) {
   for (const k of Array.isArray(archived) ? archived : []) { const id = conversationOf(str(k)); if (id && !run.has(id)) out.add(id); }
   return out;
 }
+/** WHY a reach over a conversation could not be judged, and what asking again does (row B-96a4) → { cause, again }: the refusal says both, and a door that names
+ *  several conversations (the list, a proposal) says them in its own sentence. `folder` = the ended reader's `folderUnknown`: no read under way will tell */
+function reachUnread(rv, folder) {
+  if (folder === 'paused') return { cause: 'the hub\'s discovery is paused because a storage mount does not answer, so its list of conversations is not being read and where the conversation is now is not known', again: 'asking again will not help until that storage answers — tell the user' };
+  if (folder === 'machines') return { cause: 'the conversation list and what was recorded of the conversation name two different machines for it', again: '' };
+  if (folder) return { cause: 'the folder the conversation worked in is not known here (the conversation list does not name it)', again: '' };
+  return { cause: GM.unreadWhy(rv, 'the Task Groups could not be read just now'), again: rv && rv.entry ? 'try again in a moment; if it repeats, tell the user' : 'try again in a moment' };
+}
+
 /**
  * THE REACH OF ONE VERB (lane conversations-archive-verb) — may a use of `keyId` by `caller` (a conversation id) touch
  * `target`? ONE rule for rename / bind / end / archive / status / invite (design q-046: a grant is key × conversation, and
@@ -457,7 +466,8 @@ function reachVerdict({ keyId = '', caller = '', target = {}, opened = [], reach
   if (rv.ok) return { ok: true, by: rv.via === 'everyone' ? 'instance' : 'groups' };
   if (rv.code === 'excepted') return { ok: false, code: 'excepted', reach: reachKind(r), why: `the owner left that conversation out of this grant's reach (an exception on the key's row in the Vault window) — ask the owner to lift it${GM.archivedWords(rv, nameOf)}` };
   // THE STORE HELD UNREAD (the hold's law, 主开发 2026-11-19 05:42Z): a target whose Task Groups are unknown is refused BY NAME — never «not in the groups»
-  if (rv.code === 'groups_unreadable') return { ok: false, code: 'groups_unreadable', reach: reachKind(r), why: 'the Task Groups could not be read just now, so whether this grant reaches that conversation is unknown — nothing was done; try again in a moment' };   // lane lg-group-parents U3d (its read, 2): a target whose PARENTS could not be read lands here too — a parent's «除了» still leaves the child's conversation out (restack 415: the chain's own copy of this refusal, below the release's, was dead — removed)
+  // lane lg-group-parents U3d (its read, 2): a target whose PARENTS could not be read lands here too — a parent's «除了» still leaves the child's conversation out (restack 415)
+  if (rv.code === 'groups_unreadable') { const unread = reachUnread(rv, t.folderUnknown); return { ok: false, code: 'groups_unreadable', reach: reachKind(r), unread, why: `${unread.cause}, so whether this grant reaches that conversation is unknown — nothing was done${unread.again ? `; ${unread.again}` : ''}` }; }
   const kind = reachKind(r);
   return { ok: false, code: 'not_granted', reach: kind, why: kind === 'groups'
     ? `that conversation is not in the Task Groups this grant reaches (${r.taskGroups.join(', ')}) and the key did not open it — widen the grant's reach on the key's row in the Vault window (整个 VibeSpace)`
@@ -499,9 +509,9 @@ function useVerdict({ key = null, grants = [], subject = '', subjectGroups = [],
     else if (v.code === 'not_granted' && v.only && canAdmit && !onlyHeld) onlyHeld = { kind: 'group', id: v.only.id };   // the chain's cure (B)
     // B-3190 r1: a grant a Task Group decides, not judged (the groups unreadable), counts only when it COULD be used — a spent
     // once-grant could not, read or not; `could` = the best of them (how specific it could be, its mode) — pickKey's question
-    else if (v.code === 'groups_unreadable' && canAdmit) { const c = { spec: viaRank(undecidedVia(g)), always: g.mode === 'always' }; if (!could || c.spec > could.spec || (c.spec === could.spec && c.always && !could.always)) could = c; }
+    else if (v.code === 'groups_unreadable' && canAdmit) { const c = { spec: viaRank(undecidedVia(g)), always: g.mode === 'always', ...(v.entry ? { waits: v } : {}) }; if (!could || c.spec > could.spec || (c.spec === could.spec && c.always && !could.always)) could = c; }
   }
-  const unreadable = !!could, cx = could ? { could } : {};
+  const unreadable = !!could, cx = could ? { could, ...(could.waits ? { left: could.waits } : {}) } : {};   // row B-96a4: `left` = the verdict of one group still being read (the door says it by GM.unreadWhy)
   if (!cands.length) return { ok: false, code: unreadable ? 'groups_unreadable' : excepted ? 'excepted' : 'not_granted', ...cx, ...(!unreadable && excepted && excepted.archived ? { left: excepted } : {}), ...(!unreadable && !excepted && onlyHeld ? { only: onlyHeld } : {}) };   // row B-96a4: `left` = the model's verdict where an archived group is why (the door says it by GM.archivedWords)
   // B-3190: the MOST SPECIFIC grant is the one this use rides — the caller's own › a Task Group's › All agents' (a stable sort:
   // the store's order breaks a tie). A released once-grant to All agents is no longer spent by the call the owner's «Allow once»
@@ -544,7 +554,9 @@ function pickKey({ keys = [], grants = [], want = null, subject = '', subjectGro
   const judged = live.map((k) => ({ k, v: useVerdict({ key: k, grants, subject, subjectGroups, subjectGroupsUnreadable, subjectInherited, verb, vaultState: 'unlocked' }) }));
   const granted = judged.filter((x) => x.v.ok);
   // a key a Task Group decides, not judged (the caller's groups could not be read)
-  const unread = judged.filter((x) => !x.v.ok && x.v.code === 'groups_unreadable').map((x) => x.k.name).slice(0, 20);
+  const undecided = judged.filter((x) => !x.v.ok && x.v.code === 'groups_unreadable'), unread = undecided.map((x) => x.k.name).slice(0, 20);
+  // row B-96a4: the verdict of one group still being read, where that is what a key waits on (the engine says it by GM.unreadWhy)
+  const leftWaiting = (xs) => { const x = xs.find((o) => o.v.could && o.v.could.waits); return x ? { left: x.v.could.waits } : {}; };
   if (granted.length) {
     // B-3190 (key-grant-everyone's acceptance): it ranked by key age alone — an older All-agents / Task Group key overrode a
     // conversation's own key, with that key's reach and limits, on every call without --key. A key's rank = [how specific
@@ -555,8 +567,8 @@ function pickKey({ keys = [], grants = [], want = null, subject = '', subjectGro
     const pick = granted.sort((a, b) => above(rk(b), rk(a)))[0];
     // an undecided grant that would OUTRANK the pick once the groups read ⇒ said by name — never a quiet pick of another
     // key's reach and limits (r1: one that could not outrank it — spent, or below it — refuses nothing)
-    const over = judged.filter((x) => x !== pick && x.v.could && above(rank(x.v.could.spec, x.v.could.always, x.k), rk(pick)) > 0).map((x) => x.k.name);
-    if (over.length) return { ok: false, code: 'groups_unreadable', names: over.slice(0, 20), works: { id: pick.k.id, name: pick.k.name } };   // r2: the key granted to the caller NOW — the door that works without waiting (r3: by id — names are not unique)
+    const over = judged.filter((x) => x !== pick && x.v.could && above(rank(x.v.could.spec, x.v.could.always, x.k), rk(pick)) > 0);
+    if (over.length) return { ok: false, code: 'groups_unreadable', names: over.map((x) => x.k.name).slice(0, 20), ...leftWaiting(over), works: { id: pick.k.id, name: pick.k.name } };   // r2: the key granted to the caller NOW — the door that works without waiting (r3: by id — names are not unique)
     return { ok: true, key: pick.k, ask: false };
   }
   if (live.length === 1) return { ok: true, key: live[0], ask: true };
@@ -568,7 +580,7 @@ function pickKey({ keys = [], grants = [], want = null, subject = '', subjectGro
   }
   // B-3190 (r2's minor): several keys hold the verb, one a Task Group decides could not be judged ⇒ said by name — key_ambiguous
   // steered the caller to --key a key the owner never granted (a first-use card) when the undecided one may admit it
-  if (unread.length) return { ok: false, code: 'groups_unreadable', names: unread };
+  if (unread.length) return { ok: false, code: 'groups_unreadable', names: unread, ...leftWaiting(undecided) };
   return { ok: false, code: 'key_ambiguous', names: live.map((k) => k.name).slice(0, 20) };
 }
 
@@ -898,7 +910,7 @@ function auditLine({ at, keyId = null, subject = '', verb = '', args = null, ok 
 module.exports = {
   argsOf, idArg, shapeArg,   // row B-3dc8 P2 U3: the paired frontends' read verbs validate their arguments with THESE (src/frontend-verbs.js), never a copy
   KEY_ID_RE, VALUE_PREFIX, VALUE_RE, ENTRY_PREFIX, NAME_MAX, SUBJECT_RE, EVERYONE_SUBJECT, MODES, REACHES, ASK_TTL_MS, ASK_QUIET_MS, AUDIT_FILE, STORE_FILE, FEEDBACK_ID_RE, RELEASE_RE, NOTE_MAX,
-  SCOPES, VERBS, scopeOf, CODES, pinMoneyVerdict, keyOf, publicKey, grantOf, reachOf, reachKind, widestReach, viaRank, isSubject, callerSubjects, openedOf, asideIds, reachVerdict,
+  SCOPES, VERBS, scopeOf, CODES, pinMoneyVerdict, keyOf, publicKey, grantOf, reachOf, reachKind, widestReach, viaRank, isSubject, callerSubjects, openedOf, asideIds, reachVerdict, reachUnread,
   subjectOfRow, reachOfRow, useRowOf, reachRowOf, useRowForSubject, reachRowFor,   // lane grants-unify
   listedUseRow,   // r5746 unit two: the form's key ticks
   useVerdict, pickKey, mintPlan, scopesPlan, editPlan, scopesChangeWords, entryOf, keyIdOfEntry, identityOf, argsSummary, auditLine,

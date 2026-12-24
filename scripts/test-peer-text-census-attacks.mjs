@@ -945,7 +945,7 @@ const PRINTS = {
     // lane inline-receipts-compose-api: compose --caller hands each caller's answer row to showInlineReceipt; a held send waits the hub's
     // own window; a decided API proposal the CLI waited on prints the card's receipt words
     'x': `${V}:one caller's answer row handed to showInlineReceipt (its receiptText — the rendered receipt block above; its proposal — p.* rows)`,
-    'r.collectWindowMs': `${V}:the hub's collect window in ms (a number the engine sends)`, 'windowMs': `${V}:that window, a number (the fallback line prints its seconds)`,
+    'r.collectWindowMs': `${V}:the hub's collect window in ms (a number the engine sends)`, 'windowMs': `${V}:that window, a number (the fallback line prints its seconds)`, 'cr.note': `${V}:why the receipt is still pending (one fixed sentence of ours, channels-outbound.js ACCESS_UNREAD_NOTE)`,
     'r.receipt': `${V}:the API card's receipt words (PURE src/channel-api-card.js receiptText — the agent's OWN frozen request: method, host, path, the credential label; the status + byte count; the user's reject reason; our refusal sentence) — the words the "[Channels · API]" receipt message carries`,
     'r': `${V}:the route's answer handed to printReplaced (its fields r.replaces / r.replaceError / r.replaceCode — rows)`,
     'r.conversations': `${V}:the conversation rows (c.* — rows)`, 'r.results': `${V}:the search hits (m.* — rows)`, 'r.access': `${V}:the access rows (a.* — rows)`, 'r.records': `${V}:the record rows (m.* — rows)`, 'c.access': `${V}:the access record (acc.* — rows)`, 'c.assigned': `${V}:a flag`, 'c.assignedVia': `${V}:an enum`, 'c.authority': `${V}:the authority enum`, 'm.placeText': `${V}:the place record (pl.* — rows)`, 'm.attachments': `${V}:the attachment rows (a.* — rows)`,
@@ -1000,7 +1000,7 @@ const PRINTS = {
     'x.quote.text': 'judged:agentRecallQuote — the same quote, on the recall answer', 'msg': `${O}:the message id the caller typed`,
     'p.kind': `${V}:the kind enum (reply / compose / reaction / recall)`, 'p.conversation': 'judged:agentId — our adapter id + the conversation id through agentIdsOf (proposalsListFor)',
     'p.summary': 'judged:agentProposalRow — one line: the draft\'s first line, a reaction, or a recall\'s quote, under the line rule (proposalsListFor)',
-    'p.accessRemoved': `${V}:a flag`, 'st': `${V}:the state word (our state enum, upper-cased)`, 'r.total': `${V}:a count`, 'r.awaiting': `${V}:a count`,
+    'p.accessRemoved': `${V}:a flag`, 'p.accessUnread': `${V}:a flag`, 'st': `${V}:the state word (our state enum, upper-cased)`, 'r.total': `${V}:a count`, 'r.awaiting': `${V}:a count`,
     'p.reason': `${V}:the policy's / the receipt's reason words`, 'p.replacedBy': `${V}:a proposal id`, 'p.replaces': `${V}:a proposal id`, 'p.replyTo': `${O}:the message id the caller named`,
     'p.result': `${V}:the send result`, 'p.result.sentAs': `${V}:the account's send identity (the user's account)`, 'p.sendAs': `${V}:the same`, 'p.state': `${V}:the proposal state`,
     'p.text': `${O}:the agent's own proposal text (--full)`, 'p.threadKey': 'judged:agentId — the proposal\'s thread key (agentIdsOf; verify r3 F6)', 'p.title': 'judged:agentTitle at the proposal\'s creation (compose / react)',

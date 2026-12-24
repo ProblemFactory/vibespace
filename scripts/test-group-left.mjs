@@ -158,7 +158,7 @@ for (const k of Object.keys(after['w-started'])) ok(after['w-started'][k] === fa
 // Each row says HOW MANY PLACES of its file it speaks for (主开发 r16098 (h): counted by the file, a new reader beside an old one passed).
 const HANDS_ON = {
   'src/ws-create.js': [6, 'the start itself: the groups the person picked'],
-  'src/server/mounts-plugins-wiring.js': [10, 'hand-ons of a caller\'s facts (the keeper\'s create, «what may it use») and of the start groups a job\'s record keeps (④)'],
+  'src/server/mounts-plugins-wiring.js': [11, 'hand-ons of a caller\'s facts (the keeper\'s create, «what may it use») and of the start groups a job\'s record keeps (④; for the doors that judge an ended conversation too: endedGroupsOf)'],
 };
 // …and the lines that name the field outside such a hand-on
 const NAMES_IT = {
@@ -388,7 +388,7 @@ function idChange(tag, { TG, jobs = stoppedOwnerGroupIds } = {}) {
     const door = CD.create({ activeSessions: w.active, getJobs: () => ({ ready: true, jobByToken: (t) => JOBS[t] || null }) }), at = (t) => { const r = door.callerOf({ headers: { authorization: 'Bearer ' + t } }); return r.id || r.code; };
     GH.setOwnerNow(names && names(w)); try { const both = [at('jbt_before'), at('jbt_since')]; w.active.delete('l1'); return [...both, at('jbt_before'), at('jbt_since')].join(); } finally { GH.setOwnerNow(null); } };
   { const now = lent('live-doors'), byId = lent('live-doors-red', { names: null }), noTime = lent('live-doors-red-t', { TG: anyTime('an-owner-at-any-time') }), threw = lent('live-doors-threw', { names: () => () => { throw new Error('a stand-in'); } });
-    ok(now === 'l1,l2,owner_not_running,l2' && threw === 'job_no_owner,job_no_owner,job_no_owner,job_no_owner' && text('src/server/task-groups-wiring.js').includes("  require('./groups-hold.js').setOwnerNow(ownerIn(tasks, activeSessions));"), '⑨ a running job is lent the live session of the conversation that made it, by the name that one has now: never its old id opened again, also when that one runs alone; a job made since is that one\'s own; an answer that throws names nobody', { now, threw });
+    ok(now === 'l1,l2,owner_not_running,l2' && threw === 'unavailable,unavailable,unavailable,unavailable' && text('src/server/task-groups-wiring.js').includes("  require('./groups-hold.js').setOwnerNow(ownerIn(tasks, activeSessions));"), '⑨ a running job is lent the live session of the conversation that made it, by the name that one has now: never its old id opened again, also when that one runs alone; a job made since is that one\'s own; an answer that throws names nobody, and the door says that it is not known (its RED: test-task-group-archived-doors ⑨)', { now, threw });
     ok(byId === 'l2,l2,l2,l2' && noTime === 'l1,l1,owner_not_running,owner_not_running', '⑨ RED (the id the job keeps, asked as it is): a job of the one that went on is lent the groups of its old id opened again; RED (the time unread): a job of the old id opened again goes with the one that left it', { byId, noTime }); }
   // …and WHILE THE GROUPS CANNOT BE READ (the store reads EMPTY then) nobody knows what an old id became: a door lends a job the very session it was made in, while that one
   // still carries the id, and of any other owner says it is not known. An exit that is open stays: the read again judges it

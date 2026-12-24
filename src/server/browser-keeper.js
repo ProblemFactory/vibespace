@@ -68,7 +68,7 @@ const STH = require('../store-read-hold.js');   // r3261: the takeover requests 
 /** a registry the store-read law calls data: a plain object with its profiles list (a parse that is not one is CORRUPT — it was a silent
  *  EMPTY registry, then written over the file) */
 const REG_VALID = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.profiles);
-const GM = require('../grant-model.js'); // PURE — row B-96a4: does a list wait on an archived group's folder (stillReading)
+const GM = require('../grant-model.js'); // PURE — row B-96a4: does a list wait on a group's folder (stillReading)
 const GS = require('./grants-store.js'); // lane grants-unify: "Who can use it" is a row of the ONE grants store
 const KEEPER_MAKE_SAY_MS = 60 * 1000; // B-e674 follow (r694 (4)): a keeper create in flight longer than this is said once in the journal
 const BIdle = require('../browser-idle.js'); // lane browser-swiftshader-cpu: a browser nobody watches and nobody drives paints nothing

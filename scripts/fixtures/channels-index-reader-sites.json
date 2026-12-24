@@ -42,6 +42,10 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "breathe": {
+    "n": 2,
+    "kind": "paused-road"
+   },
    "cadenceOf": {
     "n": 1,
     "kind": "paused-road"
@@ -169,7 +173,7 @@
     "kind": "paused-road"
    },
    "flushScopeNow": {
-    "n": 4,
+    "n": 6,
     "kind": "paused-road"
    },
    "flushSideNow": {
@@ -184,8 +188,20 @@
     "n": 2,
     "kind": "paused-road"
    },
+   "hears": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "heldDigestPass": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "historyFeed": {
     "n": 3,
+    "kind": "paused-road"
+   },
+   "holdFlush": {
+    "n": 1,
     "kind": "paused-road"
    },
    "ingest": {
@@ -193,7 +209,7 @@
     "kind": "paused-road"
    },
    "joinPlan": {
-    "n": 1,
+    "n": 2,
     "kind": "paused-road"
    },
    "judge": {
@@ -269,7 +285,7 @@
     "kind": "paused-road"
    },
    "noteRecall": {
-    "n": 3,
+    "n": 2,
     "kind": "paused-road"
    },
    "noteRefusal": {
@@ -649,10 +665,6 @@
     "n": 3,
     "kind": "paused-road"
    },
-   "heldFor": {
-    "n": 1,
-    "kind": "paused-road"
-   },
    "heldIdsOf": {
     "n": 1,
     "kind": "paused-road"
@@ -730,7 +742,7 @@
     "kind": "paused-road"
    },
    "prunePending": {
-    "n": 1,
+    "n": 2,
     "kind": "paused-road"
    },
    "rawPatternsOf": {

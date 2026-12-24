@@ -267,14 +267,16 @@ function exitVerdict(access, grant, ctx = {}) {
     return { ok: true, via: v.via === 'conversation' ? 'session' : 'group', row: v.entry, ...(v.inherited ? { inherited: true } : {}) };   // the chain's cure (B): + through a parent
   }
   if (v.code === 'excepted') return refuse('excepted', { grant, except: v.entry ? GM.bareOf(v.entry) : null, ...(v.inherited ? { inherited: true } : {}), ...(v.archived ? { archived: true } : {}) });   // row B-96a4: + an archived group's exception
-  return refuse(REFUSALS.includes(v.code) ? v.code : 'not_granted', { grant, ...(v.code === 'not_granted' && v.only ? { only: GM.bareOf(v.only) } : {}) });   // the chain's cure (B): + the «仅本组» entry that held a child out
+  return refuse(REFUSALS.includes(v.code) ? v.code : 'not_granted', { grant, ...(v.code === 'not_granted' && v.only ? { only: GM.bareOf(v.only) } : {}), ...(v.code === 'groups_unreadable' && v.entry ? { entry: GM.bareOf(v.entry) } : {}) });   // the chain's cure (B): + the «仅本组» entry that held a child out; row B-96a4: + the group still being read
 }
+const GROUPS_UNREAD_WORDS = 'the Task Group list could not be read';
 /** the chain's cure (B): an exitVerdict answer → the grant model's lineage words ('' when the lineage decided nothing) —
  *  «through its parent Task Group X», «left out through …», a «仅本组» refusal; `nameOf` = the store's belted name door. */
 function lineageOfVerdict(v, nameOf = null) {
   if (!v) return '';
   if (v.ok) return GM.lineageWords({ ok: true, inherited: !!v.inherited, entry: v.row }, nameOf);
   if (v.code === 'excepted') return GM.lineageWords({ ok: false, code: 'excepted', inherited: !!v.inherited, archived: !!v.archived, entry: v.except }, nameOf);
+  if (v.code === 'groups_unreadable') return GM.unreadWhy(v);
   return GM.lineageWords({ ok: false, code: v.code, only: v.only || null }, nameOf);
 }
 /** What an AGENT sees of a machine: its own two answers — never another principal, never a name. */
@@ -825,7 +827,7 @@ function refusalWords(code, { machine = '', grant = 'run', has = {}, cmd = '', e
         ? `machine ${M} is not open to this conversation for running commands — ${WAY_OUT}; you may still borrow its network (vibespace-exit use ${String(machine).slice(0, 60)})` + LW
         : `machine ${M} is not open to this conversation — ${WAY_OUT}` + LW;
       return `this conversation may not borrow ${M}'s network — ${WAY_OUT}${has && has.run ? '; you may run commands on it (vibespace-exit run)' : ''}` + LW;
-    case 'groups_unreadable': return `whether ${M} is open to you through a Task Group could not be judged — the Task Group list could not be read; run the same command again once`;
+    case 'groups_unreadable': return `whether ${machine ? M : 'a machine'} is open to you through a Task Group could not be judged — ${lineage || GROUPS_UNREAD_WORDS}; run the same command again once${lineage === GM.READING_WORDS ? ', and if it repeats, tell the user' : ''}`;
     // lane grants-unify: the user LEFT THIS CONVERSATION OUT of the list (an exception on a Task Group's / everyone's grant)
     case 'excepted': return `the user left this conversation out of who may ${grant === 'run' ? 'run commands on' : 'borrow the network of'} ${M} (an exception under "Who can use it" on the machine row, Remote tab) — ask the user to lift the exception or to add this conversation itself` + LW;
     case 'unknown_shape': return `${M}'s exit access could not be read — nothing is allowed until the user saves it again under "Who can use it" on the machine row (Remote tab)`;
@@ -923,7 +925,7 @@ module.exports = { renamedFrom, formerHoldersOf,
   agentVersionOf, reinstallStep,
   GRANTS, MODES, HUB_MODES, WHO_MAX, REFUSALS, EXIT_RUN_TIMEOUT_MS, ASK_TTL_MS, CMD_MAX, LAST_RUN_CMD_MAX, ASK_STATES, WAY_OUT,
   OUTPUT_HEAD_BYTES, RUNS_DEFAULT, RUNS_MAX, RUN_SHELL_CAP, CMD_FOLD_LINES, CMD_FOLD_CHARS,
-  sessionKeyOf, callerKeys, principalsNow, lineageOfVerdict, cmdBytes, hiddenOrderOf, askDetailOf,
+  sessionKeyOf, callerKeys, principalsNow, lineageOfVerdict, GROUPS_UNREAD_WORDS, cmdBytes, hiddenOrderOf, askDetailOf,
   encodedCommandOf, commandHeadOf,   // lane machine-card-fold
   JOB_REFUSALS, jobCallerVerdict,   // B-36d1
   exitAccessOf, accessOfView, exitVerdict, agentView, exitStamp, exitBaseVerdict, patchVerdict, storedExit, exitRows, exitView, whoPrincipal, rekeyForkExcept,
