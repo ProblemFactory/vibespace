@@ -1258,8 +1258,9 @@ if (OWNER_LEGS) {
     ok(un2s.formed && un2s.asks === '' && un2s.r.code === 'hub_unnamed' && /^dev-shared: "Bank" was not stopped: /.test(un2s.r.message) && /restart VibeSpace to try now/.test(un2s.r.message) && un2s.runs, 'its Stop under a record that is not live is refused with the same cause, and the machine is asked nothing', un2s);
     ok(un2sr.formed && un2sr.asks === 'status' && un2sr.r.ok === true && un2sr.runs, 'RED (the machine asked by nobody): the Stop reads as done, the browser runs on, and nobody is told', un2sr);
 
-    // 2d · WHOSE PRESS IT IS (row B-1bcc): what a person presses in the Browser panel is asked of the machine in their name; an agent's first command names nobody
-    const ACT = 'human:owner', namedAsks = (h) => h.asks.filter((x) => ['start', 'remove'].includes(x.action)).map((x) => `${x.action} ${x.by || '-'}`).join();
+    // 2d · WHOSE PRESS IT IS (row B-1bcc): what a person presses in the Browser panel is asked of the machine in their name; an agent's first command
+    // names nobody: it goes out as an act of this VibeSpace (the access layer's own name, «-» below), which that machine's list judges
+    const ACT = 'human:owner', NOBODY = 'system:browser-access', namedAsks = (h) => h.asks.filter((x) => ['start', 'remove'].includes(x.action)).map((x) => `${x.action} ${x.by === NOBODY ? '-' : x.by || 'with no name at all'}`).join();
     const press2 = async (tag, Mod = K) => {
       const t = await twin(tag, { ModA: Mod }), k = t.a.k, id = t.w.id, out = {};
       const did = async (name, f, ready = () => stopOf(t.a, id)) => { await ready(); t.a.asks.length = 0; const r = await f().then(() => 'done', (e) => (e && e.code) || 'threw'); out[name] = `${r} · ${namedAsks(t.a)}`; };
