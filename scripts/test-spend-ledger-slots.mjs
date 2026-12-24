@@ -48,6 +48,7 @@ async function until(pred, name, ms = 5000) { const t0 = Date.now(); while (!pre
 /** a disk under the writer that can LOSE ITS POWER, refuse a write or let something happen at a call: a name survives by its folder's
  *  sync, a file's bytes by its own. `fault` = the code every write in the folder is refused with ('none' = an error that carries no
  *  code), `folderFault` = the code its folder's sync answers, `at(what, path)` = a leg's hook. No thread: the same write job, on this disk */
+const disks = [];   // every disk of this run (the last leg asks what each was left as)
 function disk(dir, { Writer = SW, pidOf = null } = {}) {
   const real = fs, P = Object.create(fs), fds = new Map(), synced = new Map();
   let names = new Map();
@@ -68,8 +69,15 @@ function disk(dir, { Writer = SW, pidOf = null } = {}) {
   D.writer = Writer.create({ log: quiet, fs: P, workerPath: 'no-thread-here' });
   /** the power goes: a folder holding what had been synced, and nothing else (the lock's process is gone too) */
   D.powerLoss = () => { const to = newDir('after-power'); for (const [n, b] of names) if (n !== LOCK && !n.includes('.tmp')) fs.writeFileSync(path.join(to, n), b || ''); return to; };
+  disks.push(D);
   return D;
 }
+/** a scene that leaves its disk REFUSING is over, and its writer with it → `v`, the scene's answer. Left alone it tries again by the clock (after
+ *  1 s, then doubling), and a write that fails ends every wait for a landing of the process (src/server/spend-guard.js, landingWaits): another
+ *  scene's wait with it. A hub has one guard; this process has one a scene */
+const over = (D, v) => { D.writer.stop(); D.over = true; return v; };
+/** the disks left refusing under a writer that still tries (one that ran its exit tries no more) */
+const litter = () => disks.filter((D) => (D.fault || D.folderFault) && !D.over && D.writer.exitStartedAt() == null).length;
 /** the folder as a KILL leaves it, this instant (the killed process's lock names nobody) */
 const killed = (dir) => { const to = newDir('after-kill'); for (const n of fs.readdirSync(dir)) if (n !== LOCK && !n.includes('.tmp')) fs.copyFileSync(path.join(dir, n), path.join(to, n)); return to; };
 /** `asked`: a start books no turn ahead (§14), so every other scene begins in a hub that was asked once and whose write has landed */
@@ -137,7 +145,7 @@ console.log('§2 a power loss: a rename whose folder was not synced is undone');
   ok(!!(a.ok && a.hour >= 3 && a.folderSyncs >= 2), 'two turns written and one just let go, then the power goes: the next start counts at least three', J(a));
   const r = scene(redGuard('no folder sync', ...noSync));
   ok(!!(r.ok && r.hour === 0 && r.folderSyncs === 0), 'RED CONTROL: the folder\'s sync not asked ⇒ both renames are undone, and the next start reads a full hour', J(r));
-  const sync = async (code) => { const d = newDir('sync-' + code), D = disk(d), g = guard(d, { writer: D.writer }); D.folderFault = code; let n = 0; for (let i = 0; i < 3 * SLOTS; i++) { if (ask(g).ok) n++; await turn(); } return { n, code: g.snapshot().ledgerSlots.code }; };
+  const sync = async (code) => { const d = newDir('sync-' + code), D = disk(d), g = guard(d, { writer: D.writer }); D.folderFault = code; let n = 0; for (let i = 0; i < 3 * SLOTS; i++) { if (ask(g).ok) n++; await turn(); } return over(D, { n, code: g.snapshot().ledgerSlots.code }); };
   const eio = await sync('EIO'), inval = await sync('EINVAL');
   ok(!!(eio.n === SLOTS && eio.code === 'EIO'), 'a folder whose sync FAILS (EIO): that landing is not believed — only the slots already booked start', J(eio));
   ok(!!(inval.n === 3 * SLOTS && inval.code === null), 'a storage that does no folder sync (EINVAL, some network mounts) is let be: turns go on', J(inval));
@@ -145,7 +153,7 @@ console.log('§2 a power loss: a rename whose folder was not synced is undone');
 
 console.log('§3 a disk that refuses: only the booked slots start');
 {
-  const scene = (Guard) => { const d = newDir('full'), D = disk(d), logs = [], g = guard(d, { Guard, writer: D.writer, logs }); D.fault = 'ENOSPC'; const vs = []; for (let i = 0; i < SLOTS + 4; i++) vs.push(spend(g)); return { let: vs.filter((v) => v.ok).length, no: vs.find((v) => !v.ok) || {}, hour: start(killed(d)).hour }; };
+  const scene = (Guard) => { const d = newDir('full'), D = disk(d), logs = [], g = guard(d, { Guard, writer: D.writer, logs }); D.fault = 'ENOSPC'; const vs = []; for (let i = 0; i < SLOTS + 4; i++) vs.push(spend(g)); return over(D, { let: vs.filter((v) => v.ok).length, no: vs.find((v) => !v.ok) || {}, hour: start(killed(d)).hour }); };
   const a = scene(SG);
   ok(!!(a.let === SLOTS && a.hour >= a.let), `a full disk and ${SLOTS + 4} asks: ${SLOTS} start (the slots the landed ledger holds) and a kill then counts every one of them`, J(a));
   ok(!!(a.no.why === 'ledger-unwritten' && SA.isHeldWhy(a.no.why)), 'the ask past them is held BY NAME, in the family that is only for now', J(a.no.why));
@@ -153,6 +161,7 @@ console.log('§3 a disk that refuses: only the booked slots start');
   ok(!!(r.let === SLOTS + 4 && r.hour < r.let), 'RED CONTROL: a gate that does not read the landed slots starts more turns than a kill leaves counted', J(r));
   const d = newDir('press'), D = disk(d), g = guard(d, { writer: D.writer }); D.fault = 'ENOSPC'; for (let i = 0; i < SLOTS; i++) ask(g);
   ok(!!(ask(g).ok === false && g.authorize({ reason: 'pool-restart-press', identity: ID }).ok === true), 'a person\'s own press is answered before the slots are asked: never held for the record\'s write');
+  over(D);
   const capped = guard(newDir('cap'), { cap: 2 }); spend(capped); spend(capped);
   ok(!!(ask(capped).why === 'hour-cap'), 'a cap keeps its own refusal: the slots are asked last');
   // a batch's room is given up after its minute: the next write books FEWER, is renamed, and is not believed (its folder's sync fails)
@@ -161,7 +170,7 @@ console.log('§3 a disk that refuses: only the booked slots start');
     h.authorizeBatch({ reason: 'auto-resume', items: Array.from({ length: SLOTS + 4 }, (_, i) => ({ sessionId: 's' + i, identity: ID })) }); h.flush(); const wide = h.snapshot().ledgerSlots.free;
     E.folderFault = 'EIO'; later(61_000, () => h.flush());
     let n = 0; for (let i = 0; i < 3 * SLOTS; i++) if (spend(h).ok) n++;
-    return { wide, let: n, hour: start(killed(e)).hour };
+    return over(E, { wide, let: n, hour: start(killed(e)).hour });
   };
   const w = fewer(SG), rw = fewer(redGuard('the last landing alone', 'Math.min(landed.issued + landed.n, atRisk) - issued', 'landed.issued + landed.n - issued'));
   ok(!!(w.wide === 2 * SLOTS + 4 && w.let === SLOTS && w.hour >= w.let), 'a write that books fewer slots than the last landing and may be on the disk all the same: only what IT books starts, and a kill counts every one', J(w));
@@ -562,7 +571,7 @@ console.log('§10 For you: one item an episode, renewed in place, closed by the 
     ask(g, { now: t + 6 * HOUR + 60_000 }); const renewed = T.items.map((i) => i.adds);
     D.fault = null; g.flush(); await turn(); const closed = T.items.map((i) => i.status);
     D.fault = fault; g.flush(); for (let i = 0; i < 2 * SLOTS; i++) ask(g);
-    return { before, first, renewed, closed, second: T.items.length, logs };
+    return over(D, { before, first, renewed, closed, second: T.items.length, logs });
   };
   const a = await scene(SG), one = a.first[0] || {};
   ok(!!(a.before === 0 && a.first.length === 1 && one.adds === 1 && one.key === 'spend-ledger-unwritten' && one.status === 'open' && /is not on disk yet/.test(one.text) && /is not saved to disk yet/.test(one.key18) && /ENOSPC/.test(one.detail)), 'a disk that refuses and five held asks: one item (none while nothing was held), with the code', J(a.first));
@@ -685,10 +694,15 @@ console.log('§14 a START books nothing (主开发 r16329): what stands booked w
   ok(!!(s.why === 'settings-unread' && s.meanwhile === 0 && s.lift === 'ledger-unwritten' && s.open === SLOTS && s.next === true), 'the settings cannot be read: the turn is held and none is booked; read again, the next ask books them', J(s));
   ok(!!(rs.meanwhile === SLOTS), 'RED CONTROL: the settings\' hold not looked at ⇒ eight booked on the default caps', J(rs));
   /** the hub is told to stop: a wait for a landing ends at once and none begins — a turn let go is never lost by it */
-  const told = async (Guard) => { const d = newDir('told-to-stop'), D = disk(d), g = guard(d, { Guard, writer: { ...D.writer, dirty() { } }, asked: false }); const said = [], w = Guard.whenLedgerLands(60_000).then((v) => said.push(v)); await turn(); const waits = said.length, n = g.endLandingWaits(); await turn(); Guard.whenLedgerLands(60_000).then((v) => said.push(v)); await turn(); void w; return { waits, n, said }; };
+  const told = async (Guard, meanwhile = null) => { const d = newDir('told-to-stop'), D = disk(d), g = guard(d, { Guard, writer: { ...D.writer, dirty() { } }, asked: false }); const said = [], w = Guard.whenLedgerLands(60_000).then((v) => said.push(v)); if (meanwhile) meanwhile(); await turn(); const waits = said.length, n = g.endLandingWaits(); await turn(); Guard.whenLedgerLands(60_000).then((v) => said.push(v)); await turn(); void w; return { waits, n, said }; };
   const e = await told(SG), re2 = await told(redGuard('a wait begun behind the stop', 'stuck: () => closing || ending || !!writeCode', 'stuck: () => closing || !!writeCode'));
   ok(!!(e.waits === 0 && e.n === 1 && J(e.said) === '[false,false]'), 'the hub told to stop: a wait for the landing ends at once, and one asked behind it answers at once', J(e));
   ok(!!(J(re2.said) === '[false]'), 'RED CONTROL: a wait begun behind the stop is still open when the hub writes its last', J(re2));
+  /** what the scenes above leave behind: a writer that still tries a disk that refuses ends the waits of a later scene by the clock, at a busy machine
+   *  in the very turn a leg judges. Here that try is placed */
+  const left = litter(), dL = newDir('left-refusing'), P = disk(dL), h = guard(dL, { writer: P.writer }); P.fault = 'ENOSPC'; const seen = litter(), x = await told(SG, () => h.flush()); over(P);
+  ok(!!(left === 0 && disks.some((D) => D.over)), 'no scene of this suite leaves a writer that goes on trying a disk that refuses', J({ left, over: disks.filter((D) => D.over).length }));
+  ok(!!(seen === 1 && litter() === 0 && x.waits === 1 && x.n === 0), 'RED CONTROL: one left so, and its next try comes meanwhile ⇒ the wait of another scene is over before its hub is told to stop', J({ seen, x }));
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
