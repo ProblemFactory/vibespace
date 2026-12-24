@@ -1539,7 +1539,7 @@ function registerWsHandler(wss, ctx) {
           await convOps.openConversation(data, byOfWs(ws), { ws, attachedSessions }); // lane automation-verbs: THE seam — a ws caller runs its own create, byte-identical
           break;
         }
-        case 'fork-start': require('./server/fork-start.js').answer(ws, data, { activeSessions, adapterRegistry, hosts }); break;   // row B-a545: the Fork dialog asks what its create would start in, before it closes
+        case 'fork-start': require('./server/fork-start.js').answer(ws, data, { activeSessions, adapterRegistry, hosts, accounts }); break;   // row B-a545: the Fork dialog asks what its create would start in, before it closes
         case 'set-permission-mode': {   // its road to the program, what settles it, and what a lost one says: src/server/press-road.js
           const session = activeSessions.get(data.sessionId);
           require('./server/press-road.js').pressMode(session, data.sessionId, session && adapterRegistry.get(session.backend), data.mode, data.by, { person: ws._personPage === true });

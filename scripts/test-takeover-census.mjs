@@ -175,6 +175,7 @@ export const CENSUS = [
   ['file-explorer.js', 'tabindex', 'widget', 'the file list (-1: arrows / Enter / Delete stay the page\'s while you drive)'],
   ['file-viewer.js', 'input', 'text', 'the CSV filter'],
   ['file-viewer.js', 'iframe', 'frame', 'PDF / HTML preview'],
+  ['fork-dialog.js', 'select', 'choice', 'the Fork dialog\'s Use another account picker (row B-22bb)'],
   ['foryou-links.js', 'tabindex', 'control', 'a path / link in a For-you item\'s words (span role=link, 0: Enter opens it through the one door — lane foryou-attachments)'],
   ['gear-menu.js', 'tabindex', 'widget', 'the ⚙ menu\'s rows (roving tabindex)'],
   ['hex-viewer.js', 'input', 'text', 'jump to offset'],

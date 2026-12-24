@@ -141,7 +141,10 @@ const defaultThereCard = ({ reqId, h, account, resumeId }) => refusal(DEFAULT_TH
  *  asks that machine at that moment (src/ws-create.js). Another one there, or no answer ⇒ nothing starts. No address in the words: they name the machine alone */
 const OTHER_THERE = i18nKey('Nothing was started: who is signed in on {host} is not who New Session named. Open New Session again: it names the login that is there now.');
 const MUTE_THERE = i18nKey('Nothing was started: {host} did not say whose login is there now, so this conversation could have run on another one than New Session named. Try again in a moment.');
-const loginThereCard = ({ reqId, h, unheard = false }) => refusal(unheard ? MUTE_THERE : OTHER_THERE, { host: String((h && h.name) || '') }, { reqId, code: unheard ? 'machine_login_unheard' : 'machine_login_changed' });
+/** …and the one the Fork dialog named (row B-22bb) */
+const OTHER_THERE_FORK = i18nKey('Nothing was started: who is signed in on {host} is not who the Fork dialog named. Open the fork again: it names the login that is there now.');
+const MUTE_THERE_FORK = i18nKey('Nothing was started: {host} did not say whose login is there now, so this fork could have run on another one than its dialog named. Try again in a moment.');
+const loginThereCard = ({ reqId, h, unheard = false, fork = false }) => refusal(fork ? (unheard ? MUTE_THERE_FORK : OTHER_THERE_FORK) : unheard ? MUTE_THERE : OTHER_THERE, { host: String((h && h.name) || '') }, { reqId, code: unheard ? 'machine_login_unheard' : 'machine_login_changed' });
 
 /** NO START ENDS A RUN THAT STILL STANDS UNLESS A PERSON ASKED FOR THAT END (主开发 r16767, r16770; row B-a69b): a chat resumed on another machine WITH an account
  *  meets its conversation's own run there. An attach would keep that run's payer under the new account's name, and the writer sweep would end it, a turn in

@@ -28,7 +28,7 @@ const LOCATE_WAIT_MS = 3000; // the bounded wait for the row (the list's next fr
 import { lateFocus, openStart, PAGE_START, unattendedOpen } from './late-focus.js'; // B-c87d: THE ONE late-focus door (the keyboard stays where the person last put it; an open dialog keeps the keys first)
 // B-c87d (r364 MUST 1): «nobody on this page started it» is a FACT of the page (late-focus.js unattendedOpen), never an id an open reuses
 import { forkGroupPlan } from './fork-groups.js'; // a fork lands in its source's Task Groups (2026-09-25)
-import { showForkStart, forkAgainDoor, sayForkInTerminal } from './fork-dialog.js'; // row B-a545: what a fork starts in, said
+import { showForkStart, forkAgainDoor, sayForkInTerminal, keptForkWords } from './fork-dialog.js'; // row B-a545: what a fork starts in, said
 import { carriedGeometry } from './stage-rules.js'; // the geometry a replaced window carries: a borrowed hero's HOME, never the Stage's slot (verify r1 of inc-munl8jkl-gaih)
 import { attachSlab, pageSeen } from './view-visibility.js'; // perf r1: the slab an attach asks for (floor | text)
 import { memberState, poolSubmenuModel, submenuNoteWords, pinRowWords } from './pool-priority-model.js';
@@ -36,7 +36,7 @@ import { pinPaysOf } from '../spend-authorizer.js'; // r5623: THE MONEY OF A PIN
 import { deviceLocale } from './i18n.js';
 import { SIGN_IN } from '../day-one.js'; // lane door-day-one-landing: a sign-in terminal is not a session row
 import { resumeAccountOf, keptAccountOf, i18nParams } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a resume nobody gave an account goes to the one its row names
-import { resumeAccountVerdict, machineLoginWords } from '../resume-account.js'; // lane resume-account-door: the pinned account is asked FIRST at the Resume press
+import { resumeAccountVerdict, machineLoginWords, machineLoginKey } from '../resume-account.js'; // lane resume-account-door: the pinned account is asked FIRST at the Resume press
 import { apartStorageText, resumeAccountBar, barStands, redrawBar } from './resume-account-bar.js'; // slice 1b (r11393 (a)): the ONE storage sentence the switcher's line says
 import { onVaultFacts, vaultFacts } from './vault-unlock.js'; // B-864f: a conversation whose folder waits for the vault resumes once it is unlocked
 import { inTurn } from './resume-pacer.js'; // B-864f: ONE lane with the bulk resume — never two creates in flight
@@ -132,7 +132,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, defaultTold = false, byAgent = false }) {
+  createSession({ cwd, name, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -297,7 +297,8 @@ export function installSessionLifecycle(App, ctx = {}) {
       ignoreNoConvo: ignoreNoConvo || undefined, // 2.227.3: user chose to retry past the no-transcript breaker
       restartOf: (resumeId && !fork && restartOf) || undefined, // r15027: the run this create starts again, {run, states} — its own values are the hub's to lay over
       savedPicks: (resumeId && !fork && savedPicks) || undefined, // r15096: what is saved with the conversation now, as saved: the hub notes it with the run, and a restart compares (a pick changed since the run began stands)
-      defaultTold: (!resumeId && hostId && !accountId && defaultTold) || undefined, // B-a69b: WHICH login this page named before the press (machineLoginKey): the start compares it with what it finds there
+      defaultTold: ((!resumeId || fork) && hostId && (!accountId || (fork && accountId === 'subscription')) && defaultTold) || undefined, // B-a69b: WHICH login this page named before the press (machineLoginKey): the start compares it with what it finds there
+      forkTold: (resumeId && fork && !accountId && forkTold) || undefined, // row B-22bb: who pays this fork, as its dialog said it: another payer by then starts nothing
       // B-fb3d (r16746), B-a69b (r16770): no start ends a program that still runs on another machine unless a person asked for that end — `heldSid` = back into that very one as
       // it runs, no account; `endHeld` = its end, asked for: the one the person was told of, or (true) whatever a restart or a move to another account meets
       heldSid: (hostId && resumeId && !fork && heldSid) || undefined, endHeld: (hostId && resumeId && !fork && !heldSid && endHeld) || undefined,
@@ -784,7 +785,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             this._openExternalEditor(filePath, signalPath);
           }, {}, this.settings);
           this.sessions.set(winInfo.id, term);
-          sayForkInTerminal(term, msg.branch, backend, sessionName);   // row B-a545: a terminal's fork has no dialog
+          sayForkInTerminal(term, msg.branch, backend, sessionName, msg.branch?.account ? this._forkPaid(msg.branch.account, { backend, hostId }) : null);   // row B-a545: a terminal's fork has no dialog
           // Automation-command terminals (Log in / Update helpers) are
           // throwaway — closing the window should terminate them directly,
           // never leave a detached login shell lingering, regardless of the
@@ -1834,17 +1835,18 @@ export function installSessionLifecycle(App, ctx = {}) {
   // verdict FIRST (src/resume-account.js) over facts the page already holds — the conversation's on-resume account, the
   // accounts list (login-expiry's loginState), the usage route's logins (login-state's `since`), the host's verdicts — so
   // a pinned account that cannot serve is said IN THE RESUME BAR with its two doors, not by a create failing into a toast.
-  _resumeAccountVerdict({ backend = 'claude', backendSessionId, hostId } = {}) {
-    if (hostId && ['heldSid', 'chatSid'].some((of) => wayBackOn(this.sidebar?._remoteHostState?.(hostId), backend, backendSessionId, of))) return { ok: true };   // B-fb3d: the press goes back into a running program, which no account is chosen for
+  _resumeAccountVerdict({ backend = 'claude', backendSessionId, hostId, account } = {}) {
+    const its = account !== undefined;   // row B-22bb: that very account is asked about (a fork's), whatever the conversation would resume on
+    if (!its && hostId && ['heldSid', 'chatSid'].some((of) => wayBackOn(this.sidebar?._remoteHostState?.(hostId), backend, backendSessionId, of))) return { ok: true };   // B-fb3d: the press goes back into a running program, which no account is chosen for
     const acc = this._accounts || {};
     if (!backendFeatureCaps(backend).accounts || !backendSessionId) return { ok: true };
-    const saved = this.sidebar?.getSessionConfig?.({ backend, backendSessionId }) || {};
+    const saved = its ? { account } : this.sidebar?.getSessionConfig?.({ backend, backendSessionId }) || {};
     // no list yet (a fresh page) or a harness with no roster: no claim — the create stays the judge. A list that ANSWERED empty is an answer for an account saved with the conversation (row B-8604: the removed one was the last); one its row alone names gives way at the create, as before
     if (!(acc.accounts || []).length && (acc.answered !== true || acc.held || !saved.account)) return { ok: true };
     const bill = billingRow(backend);
     return resumeAccountVerdict({
       // the account the create WILL use (resumeAccountOf — r2: the row's own account is judged, not the default it never runs on)
-      pinned: { account: resumeAccountOf(saved.account, this.sidebar?._allSessions, backend, backendSessionId, { bound: accountBound(backend) && !hostId }) || '', backend, host: hostId || null,
+      pinned: { account: (its ? account : resumeAccountOf(saved.account, this.sidebar?._allSessions, backend, backendSessionId, { bound: accountBound(backend) && !hostId })) || '', backend, host: hostId || null,
         // B-a5a4 follow-up: a conversation that lives in ONE account's own store is offered that account alone (the server refuses
         // every other; a host's resume is not judged there — ws-create's seam skips it)
         heldBy: accountBound(backend) && !hostId ? keptAccountOf(this.sidebar?._allSessions, backend, backendSessionId) : undefined },
@@ -1860,6 +1862,44 @@ export function installSessionLifecycle(App, ctx = {}) {
         unheard: !!hostId && this._hostOwnLogin(hostId, backend).state === 'unheard',   // …unless its newest ask was not answered
       },
     });
+  },
+  /** WHO PAYS A FORK (row B-22bb, 主开发 r16905 / r17147), for `a` = the hub's word on it (src/server/fork-start.js payerOf: no page holds an ended conversation's last account), or the account picked in its dialog
+   *  ({id, pick: true}) → what the dialog says, and its create carries: {id: an account's | 'subscription' = the machine's own login | '' = none: the default, `saved` / `like` / `pick`: it was picked for the source, is its
+   *  run's, was picked here, `gone`: its run's was removed, `name`: as a person reads it, '' = not known, `no`: the verdict where it cannot serve, by the rule of a Resume (src/resume-account.js), else null, `told`: the hub's
+   *  word as it was shown, `key`: whose login of another machine (machineLoginKey), `asks`: that machine is being asked, by its name, `deaf`: its own login was picked here and it did not say whose that is, by its name}, or null: that program's accounts are not VibeSpace's to choose. NOT KNOWN YET (`a.unread`: its run may be one whose record
+   *  is still being read): held (`no`, why 'run-unread', `run`: the name of one whose record could not be read) with every account that serves to pick from, never the default on a guess. NOBODY'S NAMED, ANOTHER
+   *  MACHINE: where the default is not used there (defaultOnHost) it is that machine's own login, said so and handed on so (`told.own`), never found out again at the start. A machine that did not answer whose login is there
+   *  holds the fork (`no`, why 'unheard'), as New Session's Create is: its own login PICKED here starts without that word, which is said, and nothing is compared (`asked` = it was asked just now; else it is about to be, and what it said before is not told) */
+  _forkPays(info = {}, a = null, asked = false) {
+    if (!a) return null;
+    const backend = info.backend || 'claude', hostId = info.host || info.hostId || null, lost = a.unread === true, row = (this._accounts?.accounts || []).find((x) => x.id === (a.id || a.on)), v = a.id === 'subscription' ? null : this._resumeAccountVerdict({ backend, backendSessionId: info.backendSessionId || info.sessionId, hostId, account: lost ? 'unread' : a.id || '' });   // (an account no list holds: that verdict offers every one that serves)
+    const own = a.id === 'subscription' || (!a.id && (a.on === '' || !!(hostId && (v.there || v.why === 'default-not-there')))), there = own && hostId ? this._hostOwnLogin(hostId, backend) : null, name = a.name || row?.name || '';
+    const mute = !!there && !a.pick && asked && there.state !== 'heard', ways = ((v && v.doors) || []).find((d) => d.kind === 'switch')?.to || [], OWN = { id: 'subscription', name: null, kind: 'machine', login: null }, all = hostId && !ways.some((c) => c.id === 'subscription') ? [OWN, ...ways] : ways;
+    return { id: own ? 'subscription' : a.id || '', saved: !!a.saved, like: !!a.id && !a.saved && !a.pick, pick: !!a.pick, gone: !!a.gone, asks: there && !a.pick && !asked && there.state !== 'heard' ? this._hostLabel(hostId) : '', deaf: there && a.pick && there.state !== 'heard' && (asked || a.deaf) ? this._hostLabel(hostId) : '',
+      no: mute ? { ok: false, why: 'unheard', account: { id: 'subscription', name: null }, doors: [{ kind: 'switch', to: all }] } : lost ? { ok: false, why: 'run-unread', run: a.lost || '', account: { id: '', name: null }, doors: all.length ? [{ kind: 'switch', to: all }] : [] } : own || !v || v.ok || (v.why === 'missing-account' && !a.saved) ? null : v,   // (one nobody picked that this page's list does not hold: the create's to judge)
+      name: this._payerName({ own, hostId, login: there?.login, backend, name, pool: a.pool || row?.pooled || row?.type === 'pooled' }),
+      told: a.pick ? null : { id: a.id || '', on: a.on ?? null, ...(own && !a.id ? { own: true } : {}) }, key: !hostId ? '' : there ? (there.state === 'heard' ? machineLoginKey(there.login) : '') : a.id ? '' : 'default' };
+  },
+  /** the one that pays as a person reads it: a machine's own login by whose it is, as far as that machine says, a pool as a pool; '' = not known here */
+  _payerName({ own, hostId = null, login = null, backend = 'claude', name = '', pool = false }) {
+    if (own) return hostId ? machineLoginWords(login || null, { t, hostName: this._hostLabel(hostId) }) : t(billingRow(backend).cliLogin);
+    return name && pool ? t('{name} (pool)', { name }) : name || '';
+  },
+  /** …AND ONCE IT RUNS, for a terminal's fork, which has no dialog (`a` = the hub's word beside `created`: src/server/fork-start.js paidBy; `a.hostId`: the machine it runs on, where this page named none) → as forkAccountWords takes it, and `moved`: its
+   *  source's account pays it, and that is not the default one */
+  _forkPaid(a, { backend = 'claude', hostId: named = null } = {}) {
+    const own = !a.on, like = !!a.id, hostId = named || a.hostId || null;
+    return { id: own ? 'subscription' : like ? a.on : '', saved: !!a.saved, like: like && !a.saved, gone: !!a.gone, name: this._payerName({ own, hostId, login: own && hostId ? this._hostOwnLogin(hostId, backend).login : null, backend, name: a.name, pool: a.pool }), moved: like && a.on !== (this._accounts?.[billingRow(backend).defaultIdField] || '') };
+  },
+  /** …on fresh facts, as «Fork & Send» is pressed: the accounts, then who is signed in on that machine where its own login would pay, for as long as New Session's Create waits for it (_nsAskThere). Not asked where its own
+   *  login was picked once this dialog had said that it does not answer (`deaf`): that is the way to start without knowing */
+  async _forkPaysNow(info = {}, a = null) {
+    if (!a) return null;
+    await Promise.race([Promise.resolve(this.refreshAccounts?.()).catch(() => null), new Promise((r) => setTimeout(r, 3000))]);
+    const hostId = info.host || info.hostId || null, p = this._forkPays(info, a);
+    if (!hostId || p.id !== 'subscription' || a.deaf) return p;
+    await this._askHostLogin(hostId, 25000).catch(() => null);
+    return this._forkPays(info, a, true);
   },
   /** WHOSE THAT MACHINE'S OWN LOGIN IS, as this page may say it (B-a69b): `state` 'heard' (`login`: machineLoginOf's word, null = not known) · 'asking' (it has not
    *  answered this page yet) · 'unheard' (its newest ask failed, or was not answered in time: an address from before is never said again) */
@@ -2522,8 +2562,8 @@ export function installSessionLifecycle(App, ctx = {}) {
     this._openForkDialog(sessionInfo, messageUuid || null);
   },
 
-  /** `typed` = {title, text}: opened again for a fork that was refused, with what the person had typed */
-  _openForkDialog(sessionInfo, forkAtUuid, typed = null) {
+  /** `typed` = {title, text}: opened again for a fork that was refused, or left for a login (keptForkWords), with what the person had typed */
+  _openForkDialog(sessionInfo, forkAtUuid, typed = keptForkWords(this, sessionInfo, forkAtUuid)) {
     this._pendingFork = sessionInfo;
     this._pendingForkAt = forkAtUuid;
     if (this.isMobile) this.sidebar.toggle(false);
@@ -2563,7 +2603,8 @@ export function installSessionLifecycle(App, ctx = {}) {
     return forkName;
   },
 
-  async _doForkSession(sessionInfo, initialMessage = '', resumeAt = null, customName = '') {
+  /** `pays` = who pays it, as its dialog said (_forkPays); none = no dialog said it (a terminal's): the hub decides alone */
+  async _doForkSession(sessionInfo, initialMessage = '', resumeAt = null, customName = '', pays = null) {
     const backend = sessionInfo.backend || 'claude';
     const resumeId = sessionInfo.backendSessionId || sessionInfo.sessionId;
     let openAt = this._openStartNow();   // B-c87d r871: the fork's start is its press, read before the harness offer's wait
@@ -2611,6 +2652,8 @@ export function installSessionLifecycle(App, ctx = {}) {
       fork: true,
       // row B-a545: the model and the effort saved with the source, as a Resume of it would take them (an alias stays the alias). Its permission mode and tools are THE HUB's to hold the fork to: none is named here
       model: forkCfg.model, effort: forkCfg.effort,
+      // row B-22bb: who pays is the hub's answer too; an account is named here only where it was picked in the dialog. What the dialog said goes along, and the start is held to it
+      accountId: (pays && pays.pick && pays.id) || undefined, forkTold: (pays && pays.told) || undefined, defaultTold: (pays && pays.key) || undefined,
       onCreateEnd: (how, _msg, win) => { if (how === 'refused' && typed) setTimeout(() => forkAgainDoor(this, win, typed), 0); },   // (after the window has said why)
       worktree: forkWorktree || undefined,
       // remote sessions fork ON their host — omitting this spawned a LOCAL

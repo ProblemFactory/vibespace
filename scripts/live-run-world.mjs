@@ -29,7 +29,7 @@ const ACCOUNTS = { 'sub-a1': SUB('sub-a1', 'Work Max'), 'sub-b2': SUB('sub-b2', 
   'sub-out': { rec: { id: 'sub-out', name: 'Old Max', type: 'subscription' }, get spawn() { throw new Error('subscription not logged in: Old Max'); } },   // signed out: its spawn refuses as the store's does
   'pool-p9': { rec: { id: 'pool-p9', name: 'Old pool', type: 'pooled' }, get spawn() { throw new Error('every member of pool "Old pool" that is signed in has an inactive subscription'); } } };   // signed in, its subscriptions ended: refused as the store refuses it
 const accounts = { _state: { accounts: Object.values(ACCOUNTS).map((a) => a.rec), defaultAccountId: 'sub-b2' },   // the instance's default account: another than the run's
-  resolveForSpawn(requested) { if (requested === 'subscription') return null; if (/^pv-/.test(requested || '')) return { id: requested, name: 'Mirror AI', kind: 'provider', provider: { id: requested, label: 'Mirror AI' }, localEnv: {}, argv: [], secret: null, plainEnv: {} }; const a = ACCOUNTS[requested || 'sub-b2']; if (!a) throw new Error('unknown account: ' + requested); return { ...a.spawn }; },
+  resolveForSpawn(requested) { if (requested === 'subscription') return null; if (/^pv-/.test(requested || '')) return { id: requested, name: 'Mirror AI', kind: 'provider', provider: { id: requested, label: 'Mirror AI' }, localEnv: {}, argv: [], secret: null, plainEnv: {} }; const id = requested || accounts._state.defaultAccountId, a = ACCOUNTS[id]; if (!id) return null; if (!a) throw new Error('unknown account: ' + id); return { ...a.spawn }; },
   get: (id) => (ACCOUNTS[id] ? { ...ACCOUNTS[id].rec } : null), poolMembership: () => [], poolMembers: (id) => [ACCOUNTS[id === 'pool-p9' ? 'sub-lapsed' : 'sub-a1'].rec], poolCurrent: () => 'sub-a1',
   serveStateOf: (id) => (id === 'sub-lapsed' ? { state: 'lapsed' } : null),
   providerModelFor: (id, b, model) => (!/^pv-/.test(id || '') ? null : !model || model === 'mirror-1' ? { ok: true, model: 'mirror-1' } : { ok: false, code: 'model-not-served', message: `Mirror AI does not serve the model “${model}”` }) };
@@ -91,5 +91,5 @@ function page(install, door, rows, { cfg = {}, app = {}, sidebar = {} } = {}) { 
   P.app.killSession = (id, cid) => { P.kills.push(id); quiet(() => door.send({ type: 'kill', sessionId: id, backendSessionId: cid })); };
   return P;
 }
-return { SOCK, BUF, CWD, registry, SUB, POOL, ACCOUNTS, DEFAULTS, creator, flag, startOf, wsDoor, page };
+return { SOCK, BUF, CWD, registry, SUB, POOL, ACCOUNTS, accounts, DEFAULTS, creator, flag, startOf, wsDoor, page };
 }

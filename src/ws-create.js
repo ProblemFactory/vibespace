@@ -49,6 +49,12 @@ const browserKeyMod = require('./server/browser-key'); // B-f7ab: THE mint + THE
 const ACCT_REMOVED = i18nKey('The account this conversation resumes on was removed, so it can’t resume until you pick another.');
 const ACCT_REMOVED_RUN = i18nKey('The account this conversation was running on was removed, so nothing was started. Resuming it uses the account saved for it.');   // (a restart: the run's own is gone, another one is saved)
 const ACCT_REMOVED_FORK = i18nKey('The account picked for this fork was removed, so nothing was started. Pick another account for it.');
+// row B-22bb: …the one picked for the conversation it comes from · another one would pay than its dialog named · its run's, which nobody had picked: gone as the fork starts · gone before: the default pays, or no account of VibeSpace's does
+const ACCT_REMOVED_SOURCE = i18nKey('The account picked for the conversation you are forking was removed, so the fork can’t start. Pick another one in that conversation’s Session Properties.');
+const FORK_PAYS_ANOTHER = i18nKey('Nothing was started: the account this fork would run on now is not the one its dialog named. Open the fork again: it says who pays now.');
+const ACCT_GONE_NOW = i18nKey('Nothing was started: the account this fork was to run on was removed a moment ago. Fork the conversation again.');
+const ACCT_GONE_FORK = i18nKey('{name}: the account of the conversation it was forked from was removed, so the fork started on your default account, {account}.');
+const ACCT_GONE_FORK_OWN = i18nKey('{name}: the account of the conversation it was forked from was removed, so the fork started on the login of the machine it runs on.');
 
 /**
  * Is a `WorktreeCreate` hook configured for a claude run in `cwd`? — the
@@ -343,7 +349,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // THE WAY BACK INTO A PROGRAM THAT STILL RUNS ON ANOTHER MACHINE (rows B-fb3d and B-a69b, 主开发 r16717 / r16770): the press on the card of a held terminal, or on a refused
           // resume's bar, names it (`heldSid`). It only attaches (src/spawn/dial.js, ssh.js: that machine is asked again, and a program that is over is said), so it carries no
           // account: one saved with the conversation, or the default, would be a start's. A terminal's is an adopted process from here (`keeperSid`), as a chat's card names one
-          delete data._wentInto; delete data._endsRun; delete data._loginSaid; delete data._paysThere;   // the hub's own words, never a frame's: a look found a run of this conversation, and the create goes into it (src/spawn/ssh.js, dial.js), or ends it · the login its own rule laid (below) · whose account that run is on, as its machine's record or this hub's own says
+          delete data._wentInto; delete data._endsRun; delete data._loginSaid; delete data._paysThere; delete data._hostFound;   // the hub's own words, never a frame's: a look found a run of this conversation, and the create goes into it (src/spawn/ssh.js, dial.js), or ends it · the login its own rule laid (below) · whose account that run is on, as its machine's record or this hub's own says · the machine was found by this create
           if (data.keeperSid != null && !(typeof data.keeperSid === 'string' && /^[\w-]+$/.test(data.keeperSid))) delete data.keeperSid;   // it names no run by a lawful id: each road passes it by, so nothing below may tell this start as one that entered a run
           if (data.heldSid != null) {
             let heldOn = null; try { heldOn = hosts.get(data.hostId); } catch { }   // a list not read is refused by its own words below
@@ -447,36 +453,14 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // host — and when the host still runs a live keeper child for the
           // conversation, ATTACH (keeperSid) instead of spawning a second
           // writer onto the same JSONL.
-          if (data.resume && data.resumeId && !data.hostId && typeof SP.isLocalConversation === 'function'
-              && hosts && /^[\w-]+$/.test(data.resumeId)) {
+          if (data.resume && data.resumeId && !data.hostId) {
             try {
-              const local = !!SP.isLocalConversation(data.resumeId); // the descriptor's answer (claude: ~/.claude/projects/<project>/<id>.jsonl)
-              if (!local) {
-                // the B-f276 remainder's cure (主开发 23:20Z, its audit H4): while hosts.json is HELD no paired machine can be named — the
-                // conversation is not on this machine, so it is NOT resumed here (the cache scan's get threw into a bare catch and the
-                // resume ran locally: «No conversation found», or a second conversation forked on this machine); refused by name
-                if (hosts.held && hosts.held()) {
-                  ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'hosts-unread', message: `This conversation is not on this machine (a paired machine may hold it), and ${hosts.unreadWords()}`, i18n: { key: i18nKey('VibeSpace cannot read its paired machines right now — nothing was started. Open it again in a few minutes (it reads them again by itself).') } }));
-                  return;
-                }
-                const cacheRoot = path.join(__dirname, '..', 'data', 'remote-jsonl');
-                const cacheRel = harness.store.remoteFind(data.resumeId).cacheRel; // where hosts.fetchTranscript caches this harness's transcript
-                const owners = [];
-                try {
-                  for (const hd of fs.readdirSync(cacheRoot)) {
-                    if (hosts.get(hd) && fs.existsSync(path.join(cacheRoot, hd, cacheRel))) owners.push(hd);
-                  }
-                } catch { }
-                // conversation-location INDEX first (R3 tail, 2.297.0): the
-                // cache scan only knows conversations whose transcript was
-                // already pulled once — the index also knows DISCOVERY-listed
-                // ones. When both sources answer they must AGREE (disagreement
-                // = ambiguous ⇒ refuse to infer, exactly like owners.length>1).
-                const idxOwner = hosts.conversationOwner?.(data.resumeId) || null;
-                if (idxOwner && !owners.length) owners.push(idxOwner);
-                else if (idxOwner && owners.length === 1 && owners[0] !== idxOwner) owners.push(idxOwner); // force ambiguity
+              // WHICH machine holds it: one answer (homeOf, at this file's end) for this create and for the Fork dialog that asked before it (row B-22bb)
+              const { refused, owners } = homeOf(data.resumeId, { harness, hosts });
+              if (refused || owners.length) {
+                if (refused) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...refused })); return; }
                 if (owners.length === 1) {
-                  data.hostId = owners[0];
+                  data.hostId = owners[0]; data._hostFound = true;   // (row B-22bb: a fork's dialog had taken it for a conversation of this machine)
                   console.log(`[session] resume host inferred: ${data.resumeId.slice(0, 8)} → ${owners[0]} (host-less resume of a cached remote conversation)`);
                   // the same rule as with the machine named (asksRun): a CHAT alone goes into a run there. A terminal's start asks for itself (src/spawn/dial.js: this look handed it the run as
                   // one to go into, its own look was passed over, and its sweep ENDED that chat); a press that asked for the end goes into nothing
@@ -514,8 +498,22 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const carry = restarts
             ? restartCarry(data, ended, { keyOpened: () => OPS.keyOpened(data.restartOf.run, data.resumeId), strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
               canStart: data.hostId ? null : canStart, serves, argsLeft }) : null;
-          const savedSaid = data.savedPicks;   // row B-8604: what the sender says is saved NOW: a pick put off is laid over below as what was saved before it
+          let savedSaid = data.savedPicks;   // row B-8604: what the sender says is saved NOW: a pick put off is laid over below as what was saved before it
           if (carry) { Object.assign(data, carry.data); data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry, known)); }
+          // row B-22bb: WHO PAYS A FORK IS THIS HUB'S ANSWER (src/server/fork-start.js payerOf), whoever asked for it: one that names no account goes where a Resume of its source would. Its dialog showed that answer, and says so here
+          // (`forkTold`): another payer by now starts nothing, and neither does a start on a machine this create found by itself, where that machine's own login may pay (`_hostFound`, 主开发 r17225). An account nobody picked that was removed is the default's to pay, told by the dialog, or once it runs. A picked one refuses the fork by name below; so does a source that may be a run still being read, here. On another machine
+          // the dialog may have named that machine's own login in place of the default (`own`): the start is held to that login too (`named`, below)
+          data._forkGone = false; data._forkPays = null;   // (this side's own words, never a frame's)
+          if (data.fork && data.resumeId && !data.accountId) {
+            const FORK = require('./server/fork-start.js'), told = data.forkTold, pays = await FORK.payerOf({ ...data, backend }, { activeSessions, harness, accounts });
+            if (pays && pays.unread) { const name = pays.lost, key = name ? FORK.PAYER_LOST : FORK.PAYER_UNREAD; ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'run_unread', resumeId: data.resumeId, i18n: { key, ...(name ? { params: { name } } : {}) }, message: key.replace('{name}', () => name) })); break; }
+            if (FORK.paysAnother(told, pays, data.hostId, data._hostFound === true)) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'fork_pays_another', resumeId: data.resumeId, i18n: { key: FORK_PAYS_ANOTHER }, message: FORK_PAYS_ANOTHER })); break; }
+            if (pays) {
+              savedSaid = { account: pays.saved ? pays.id : '' }; data._forkGone = pays.gone && !told; data._forkPays = pays;
+              data.accountId = pays.id || (told && told.own === true && data.hostId ? 'subscription' : undefined);
+              if (pays.saved) data.spawnOriginHint = { ...(data.spawnOriginHint || {}), account: 'chosen' };
+            }
+          }
           data._loginSaid = !!(carry && carry.loginSaid);   // r16410: this machine's own login, laid by the rule above and stated by nobody: the two looks for a process that still runs on a paired machine go on (src/spawn/ssh.js, dial.js); never a frame's word
           data._runLeftArgs = (carry && carry.argsLeft) || false;   // row B-4492: this hub's record says that the run this restart goes on from was started without the instance's arguments that name a mode, or (of a program nobody here can speak for) the mode it named; never a frame's word either
           data._modeNotKnown = !!(carry && carry.argsLeft === true && carry.from.permission === 'strictest');   // …and where that word is all that is known of it, the mode this restart names is the rule's stand-in, not that run's: the notice says so (主开发 r17225)
@@ -843,7 +841,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // ROW B-a545 (主开发 r16905 / r16912): A BRANCH STARTS WITH NO MORE LEAVE THAN ITS SOURCE KEEPS, whoever asked for it and whatever that create names: the narrower permission mode of the two, and what of the
           // source's tools narrows (the rule is PURE src/fork-keeps.js). What was taken from the source is saved with the branch. Judged behind the
           // checks of its machine and its folder (what the program's own setting is read from), and before the store mints a copy: a refusal leaves nothing behind
-          data._branch = null; data._pickLeft = null; data._argsLeft = null; data._byHand = false; data._modeRule = null;   // (this side's own words, never a frame's)
+          data._branch = null; data._pickLeft = null; data._leftGone = false; data._argsLeft = null; data._byHand = false; data._modeRule = null;   // (this side's own words, never a frame's)
           if (data.fork && data.resumeId) {
             const b = await require('./server/fork-start.js').branchOf({ ...data, cwd }, { activeSessions, adapter, harness, accounts });
             if (!b.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: b.code, resumeId: data.resumeId, message: b.message, i18n: b.i18n })); break; }
@@ -944,9 +942,12 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             picks.effort.origin = applyOriginHint(picks.effort.origin, hint.effort);
             if (carry && carry.effortOrigin) picks.effort.origin = carry.effortOrigin;   // r15027: the run's effort (laid ⇒ its origin is said, r15131) keeps the origin it had there — the page's hint speaks of what IT resolved, which had none
             if (carry && picks.effort.origin === 'instance' && !carry.effortOrigin) picks.effort = { value: '', origin: 'harness' };   // …and a restart never takes the instance's effort
-            // row B-a545 (rounds 718 / 724): A FORK STARTS ON THE INSTANCE'S ACCOUNT, not on its source's. A pick made on a login goes along, however it is spelled. One made on a provider's account, or on one nobody knows, goes to a
+            // row B-a545 (rounds 718 / 724): A FORK DOES NOT ALWAYS START ON THE ACCOUNT ITS SOURCE'S MODEL WAS PICKED ON (row B-22bb: that one was removed, or nobody knows it). A pick made on a login goes along, however it is spelled. One made on a provider's account, or on one nobody knows, goes to a
             // login only as a word of Claude Code's own (the adapter's `loginTakesModel`; a provider answers for its own rows below): else the fork starts on that login's default, nothing of the pick is saved with it, and that is said once it runs
             if (data._branch && data._branch.pays !== 'login' && !data.modelLock && picks.model.origin === 'chosen' && typeof adapter.loginTakesModel === 'function' && !(accounts && typeof accounts.providerModelFor === 'function' && accounts.providerModelFor(data.accountId, backend, '')) && !adapter.loginTakesModel(picks.model.value, require('./model-family.js').loginWord)) { data._pickLeft = picks.model.value; picks.model = { value: '', origin: 'harness' }; }
+            // …and a program with no such words of its own (Codex, whose model is read back from the conversation where none is picked): the account nobody had picked for its source was removed, its run was a provider's, and the fork starts on the
+            // default (`_forkPays.gone`): that provider's model stays behind too, but where the default is a provider that serves it (主开发 r17225)
+            else if (data._forkPays && data._forkPays.gone && data._branch && data._branch.pays === 'provider' && !data.modelLock && picks.model.value && /^(chosen|conversation)$/.test(picks.model.origin) && typeof adapter.loginTakesModel !== 'function' && (accounts.providerModelFor(data.accountId || data._forkPays.on, backend, picks.model.value) || {}).ok !== true) { data._pickLeft = picks.model.value; data._leftGone = true; picks.model = { value: '', origin: 'harness' }; }
             // Every downstream reader (the spawn, the pool chooser's declared
             // model, _spawnModel, the lock's implicit target, session._effort)
             // must see the value this session ACTUALLY starts with — one
@@ -1073,7 +1074,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           let poolFallbackRec = null;   // (B-d578 F2 cure, r2939 (1)) the record of a move onto the pool's fallback — rides THIS create's first meta write
           // B-a69b (主开发 r16770): WHICH login of that machine New Session's line named under this press (src/resume-account.js machineLoginKey; 'default' = the default itself). A
           // person's page alone says it: from a create with no page, or a resume, the word counts for nothing
-          const named = data.hostId && !data.accountId && !data.resumeId && ws._headless !== true && typeof data.defaultTold === 'string' ? data.defaultTold : '';
+          const named = data.hostId && (data.fork ? !data.accountId || data.accountId === 'subscription' : !data.accountId && !data.resumeId) && ws._headless !== true && typeof data.defaultTold === 'string' ? data.defaultTold : '';   // (a fork's dialog names that machine's own login too where its source runs on it: row B-22bb)
           if (!data.heldSid && harness && harness.creds && accounts && (capsOf(backend).pool || !!harness.creds.spawnForm)) {   // the way back starts nothing: no account is chosen for it (B-fb3d, B-a69b)
             try {
               // Plan C (2.315.0): a LOCAL pooled session gets its own link,
@@ -1109,6 +1110,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 chooseMember: (poolId, how = {}) => poolChooser?.(poolId, { model: data.model || data._placementModelHint || null, hinted: !data.model, forDefault: !!how.forDefault, ...(how.fallbackOnly ? { fallbackOnly: true } : {}), ...(data._poolPin && !how.forDefault ? { pin: data._poolPin.memberId } : {}), ...(data.resumeId && !data.fork ? { resumeOf: String(data.resumeId) } : {}), startProofId: data._startProofId || (data._startProofId = 'sp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8)) }),
                 pinned: !!data._poolPin, // a codex pool spawns straight onto the chooser's answer only for a pinned conversation
               });
+              // row B-22bb: a fork of nobody's account goes on the default its dialog named: its folder and its settings were looked at since that was compared, and another default by now starts nothing
+              if (data.fork && data.forkTold && !data.accountId && String((spawnAccount && spawnAccount.id) || '') !== data.forkTold.on) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'fork_pays_another', resumeId: data.resumeId, i18n: { key: FORK_PAYS_ANOTHER }, message: FORK_PAYS_ANOTHER })); return; }
             }
             catch (e) {
               // the B-f276 family's accounts store (lane bl-windows, 主开发 r2947 — THE MONEY): the accounts could not be read, so NOTHING
@@ -1131,13 +1134,13 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // the global login and SAY so; a fresh create keeps the throw
               // (the user just picked that account — failing loud is right).
               // …ONE PICKED FOR THIS CONVERSATION IS NEVER SWAPPED (row B-8604): saved with it, and removed since: refused by name, in the resume bar's own
-              // sentence; the conversation and its pick untouched. A restart's too, where the removed one is the run's and another is saved (in words that say so): the next resume runs on the saved one. A fork's, in its own. What still degrades is a conversation with none saved
+              // sentence; the conversation and its pick untouched. A restart's too, where the removed one is the run's and another is saved (in words that say so): the next resume runs on the saved one. A fork's, in its own, whoever picked it: none goes on on another login by itself (row B-22bb). What still degrades is a conversation with none saved
               // whose last run, or whose list row, names a removed one (`savedSaid`: what is saved now, a pick put off too; a create that says nothing of it, an older page's, states a pick)
               if (data.resumeId && /unknown account/.test(String(e.message))) {
                 // B-a5a4 (1): a harness whose conversation lives in its account's OWN store never degrades — refused by name
                 const gone = (() => { try { return require('./routes/sessions').acctGoneOf(backend); } catch { return null; } })();
                 if (gone && gone.refuse) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-account-gone', resumeId: data.resumeId, message: gone.refuse })); return; }
-                if (data.accountId && (savedSaid ? !!savedSaid.account : !(carry && /^(run|stands-in)$/.test(carry.from.account || '')))) { const key = data.fork ? ACCT_REMOVED_FORK : savedSaid && savedSaid.account !== data.accountId ? ACCT_REMOVED_RUN : ACCT_REMOVED; ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-account-gone', resumeId: data.resumeId, i18n: { key }, message: key })); return; }
+                if (data.accountId && (data.fork || (savedSaid ? !!savedSaid.account : !(carry && /^(run|stands-in)$/.test(carry.from.account || ''))))) { const key = data.fork ? (!savedSaid ? ACCT_REMOVED_FORK : savedSaid.account ? ACCT_REMOVED_SOURCE : ACCT_GONE_NOW) : savedSaid && savedSaid.account !== data.accountId ? ACCT_REMOVED_RUN : ACCT_REMOVED; ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-account-gone', resumeId: data.resumeId, i18n: { key }, message: key })); return; }
                 try { serverNotice?.(`resume-acct-gone-${id}`, `The billing account this conversation used was deleted — it resumed on the default login instead. Pick a new account in its billing switcher if needed.`, { level: 'warn' }); } catch { }
                 console.warn(`[session] resume ${id}: stored account ${String(data.accountId).slice(0, 16)} no longer exists — degrading to global login`);
                 rescued = { id: null, kind: null, _acctGone: true };
@@ -1310,7 +1313,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // THE LOGIN NAMED IS THE LOGIN USED (B-a69b, 主开发 r16770). The form's line is as old as that machine's last answer: somebody may have signed in there since,
           // or a setting sends the default another way now. So that machine is asked HERE, and another login than the one named, or no answer, starts nothing
           if (named) {
-            const no = (unheard) => { let h = null; try { h = hosts.get(data.hostId); } catch { } ws.send(JSON.stringify(loginThereCard({ reqId: data.reqId, h: h || { name: String(data.hostId) }, unheard }))); };
+            const no = (unheard) => { let h = null; try { h = hosts.get(data.hostId); } catch { } ws.send(JSON.stringify(loginThereCard({ reqId: data.reqId, h: h || { name: String(data.hostId) }, unheard, fork: !!data.fork }))); };
             if (spawnAccount) {   // the default itself goes there: named so, or by that machine's login while the two were one
               if (named !== 'default' && named !== machineLoginKey({ email: accounts.identityEmailOf(accounts.get(spawnAccount.id) || {}) })) { no(false); return; }
             } else {
@@ -2335,8 +2338,13 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           }
           // …and the fork that left its source's pick behind (row B-a545, round 718)
           if (data._pickLeft) {
-            const params = { name: String(session.name || '').slice(0, 80) || 'This conversation', picked: String(data._pickLeft).slice(0, 80) }, left = data._branch.pays === 'provider' ? STATED.LEFT_BY_FORK : STATED.LEFT_UNKNOWN;
+            const params = { name: String(session.name || '').slice(0, 80) || 'This conversation', picked: String(data._pickLeft).slice(0, 80) }, left = data._leftGone ? STATED.LEFT_GONE : data._branch.pays === 'provider' ? STATED.LEFT_BY_FORK : STATED.LEFT_UNKNOWN;
             try { serverNotice?.(`fork-pick-left-${id}`, left.replace(/\{(name|picked)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: left, params }, journal: `model ${params.picked}` }); } catch { }
+          }
+          if (data._forkGone) {
+            const on = require('./server/fork-start.js').whoIs(session._accountId, accounts).name.slice(0, 80);
+            const key = on ? ACCT_GONE_FORK : ACCT_GONE_FORK_OWN, params = { name: String(session.name || '').slice(0, 80) || 'This conversation', ...(on ? { account: on } : {}) };
+            try { serverNotice?.(`fork-acct-gone-${id}`, key.replace(/\{(name|account)\}/g, (m, k) => params[k]), { level: 1, i18n: { key, params } }); } catch { }
           }
           // …and the instance's arguments that gave way to a stricter mode (row B-4492): once a conversation, and never where the start met a program that still runs there and took it over: that one keeps its own
           if (data._argsLeft && !(session.keeperSid && session.keeperSid !== id)) {
@@ -2745,7 +2753,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             worktreePath: session._worktreePath || null,
             fileCheckpoints: session._fileCheckpoints === true,   // B-437e U1 (r5839 (1)): the creator's window learns its files fact
             toolPick: session._toolPick || null, // lane new-session-form: the creator latches it as the conversation's own pick (its resume carry)
-            ...(data._branch ? { branch: { mode: data._branch.runs, from: data._branch.from, keeps: data._branch.keeps, ...((/^(kept|asks)$/.test(data._branch.from) || data._branch.keeps) && neverTold(session) ? { unkept: true } : {}) } } : {}),   // row B-a545: a terminal's fork has no dialog: its window says what it started in, and where that cannot be saved with it
+            ...(data._branch ? { branch: { mode: data._branch.runs, from: data._branch.from, keeps: data._branch.keeps, ...((/^(kept|asks)$/.test(data._branch.from) || data._branch.keeps) && neverTold(session) ? { unkept: true } : {}), ...(data._forkPays ? { account: require('./server/fork-start.js').paidBy(data._forkPays, (session._poolMark && session._poolMark.pool) || session._accountId, accounts, session.host) } : {}) } } : {}),   // row B-a545: a terminal's fork has no dialog: its window says what it started in, and where that cannot be saved with it, and who pays it (row B-22bb)
             autoResume: autoResume?.statusFor?.(id) || null,
             // A freshly spawned/resumed wrapper always starts with an EMPTY
             // input queue — stated explicitly (not omitted) so the creator's
@@ -2838,6 +2846,37 @@ function forkMinterHere(data, backend) {
   let store = null; try { store = harnessOf(backend).store; } catch { store = null; }
   return store && typeof store.forkSession === 'function' ? 'store' : null;
 }
+// WHICH OTHER MACHINE HOLDS A CONVERSATION THAT A PAGE NAMES WITHOUT ONE (2.218.0; an ended conversation's row names none: src/lib/sidebar.js) → {owners: the machines that do, by the transcripts kept here and by the
+// index: one = that one, none = it is here, or nobody knows, more = nobody can tell which, refused: the refusal, or null}. The create goes there, and the Fork dialog is told so before it (row B-22bb: judged as a
+// conversation of this machine, its fork was offered on an account that it would not start on)
+function homeOf(resumeId, { harness, hosts }) {
+  const fs = require('fs'), path = require('path'), SP = (harness && harness.spawn) || {}, owners = [];
+  if (!resumeId || typeof SP.isLocalConversation !== 'function' || !hosts || !/^[\w-]+$/.test(resumeId)) return { owners, refused: null };
+  try {
+    const local = !!SP.isLocalConversation(resumeId); // the descriptor's answer (claude: ~/.claude/projects/<project>/<id>.jsonl)
+    if (local) return { owners, refused: null };
+    // the B-f276 remainder's cure (主开发 23:20Z, its audit H4): while hosts.json is HELD no paired machine can be named — the
+    // conversation is not on this machine, so it is NOT resumed here (the cache scan's get threw into a bare catch and the
+    // resume ran locally: «No conversation found», or a second conversation forked on this machine); refused by name
+    if (hosts.held && hosts.held()) return { owners, refused: { code: 'hosts-unread', message: `This conversation is not on this machine (a paired machine may hold it), and ${hosts.unreadWords()}`, i18n: { key: i18nKey('VibeSpace cannot read its paired machines right now — nothing was started. Open it again in a few minutes (it reads them again by itself).') } } };
+    const cacheRoot = path.join(__dirname, '..', 'data', 'remote-jsonl');
+    const cacheRel = harness.store.remoteFind(resumeId).cacheRel; // where hosts.fetchTranscript caches this harness's transcript
+    try {
+      for (const hd of fs.readdirSync(cacheRoot)) {
+        if (hosts.get(hd) && fs.existsSync(path.join(cacheRoot, hd, cacheRel))) owners.push(hd);
+      }
+    } catch { }
+    // conversation-location INDEX (R3 tail, 2.297.0): the
+    // cache scan only knows conversations whose transcript was
+    // already pulled once — the index also knows DISCOVERY-listed
+    // ones. When both sources answer they must AGREE (disagreement
+    // = ambiguous ⇒ refuse to infer, exactly like owners.length>1).
+    const idxOwner = hosts.conversationOwner?.(resumeId) || null;
+    if (idxOwner && !owners.length) owners.push(idxOwner);
+    else if (idxOwner && owners.length === 1 && owners[0] !== idxOwner) owners.push(idxOwner); // force ambiguity
+  } catch { return { owners: [], refused: null }; }
+  return { owners, refused: null };
+}
 // 主开发 r13382 / r13395 / r13426 / r13429 (lane lg-providers): THE REFUSAL OF A FORK NOTHING MINTS, under the one code fork-not-here,
 // the harness by its own label (its descriptor's), the machine by its name: a store's fork asked for a conversation on a paired
 // machine; a terminal whose spawn cannot fork (the vendor's resume of the id); a harness that states no fork. Reads the caps rows and
@@ -2854,4 +2893,4 @@ function forkRefusalOf(data, backend, machine = null) {
   return said(i18nKey('This {agent} conversation cannot be forked here.'), { agent });
 }
 
-module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow, resumeInFlight, resumeEnds, forkRefusalOf, forkMinterHere, openedModeOf };
+module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow, resumeInFlight, resumeEnds, homeOf, forkRefusalOf, forkMinterHere, openedModeOf };

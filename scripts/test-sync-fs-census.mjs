@@ -439,7 +439,7 @@ const ROWS = [
   ["src/webdav.js", "MountTokens._saveMark", 1, "local-only", "B-574d, lane lg-store-writes, 主开发 r6559: the folder links' last-used mark — its temp (mount-tokens.json.tmp-mark) under <dataDir>, written and synced OFF the loop; its RENAME alone here, withheld when a save landed meanwhile"],
   ["src/weekly-lanes-unfold.js", "*", 10, "local-only", "lane lg-store-writes U6.4 −1: the folder's listing through the cache module; one-shot boot migration (migrations.js) over dataDir = <checkout>/data: usage-cache, session-buffers, session-meta, subs, pool-links, archive"],
   ["src/window-targets.js", "*", 1, "local-only", "helper = HELPER_PATH, src/window-targets-helper.py in the checkout"],
-  ["src/ws-create.js", "createWsCreateHandler > createBody", 1, "local-only", "cacheRoot = <checkout>/data/remote-jsonl; hd from its listing; cacheRel from the harness remoteFind (resumeId regex-checked)."],
+  ["src/ws-create.js", "homeOf", 1, "local-only", "cacheRoot = <checkout>/data/remote-jsonl; hd from its listing; cacheRel from the harness remoteFind (resumeId regex-checked)."],
   ["src/ws-handler.js", "registerWsHandler > handleMessage", 1, "guarded", "a pending Ctrl+G edit's file at attach: on a STORAGE mount best-effort like a remote one (never a stat); a local / home file is checked"],
 ];
 // the via-safefs files and the file that starts each (⑤)

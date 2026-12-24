@@ -26,6 +26,8 @@ const { modeNotRead } = require('../resume-continuity.js');
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const UNREAD = i18nKey('The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.');
 const NOT_JUDGED = i18nKey('VibeSpace could not work out what this fork may start with, so nothing was started. Try again in a moment.');
+const PAYER_UNREAD = i18nKey('VibeSpace is still reading the conversations that ran before it restarted, and this may be one of them, so which account pays for the fork is not known and nothing was started. Try again in a moment, or pick an account for that conversation in its Session Properties.');   // row B-22bb
+const PAYER_LOST = i18nKey('VibeSpace could not read the record of “{name}”, which is still running, and that may be the conversation you are forking, so which account pays for the fork is not known and nothing was started. Pick an account for the conversation you are forking in its Session Properties.');   // …and trying again tells no more
 const NO_MODE_THERE = i18nKey('The conversation you are forking keeps a permission mode that this agent program cannot be started in as a terminal, so nothing was started. Open it as a chat and fork it there.');
 const word = (v) => (typeof v === 'string' ? v.trim() : '');
 const OWN_MS = 4000;   // the program's settings files lie in the conversation's folder too, and that may be a mount that does not answer
@@ -37,22 +39,65 @@ const ownSetting = (backend, cwd) => {
   const p = require('./permission-rules.js').resolveDefaultMode({ backend, cwd }).finally(() => reading.delete(k)); reading.set(k, p); return p;
 };
 
-/** → { live: the session the source's program runs in now, or null, and run: that session's id · unread: some run of that program (or of one nobody knows yet) is listed whose conversation the hub cannot name yet } */
+/** → { live: the session the source's program runs in now, or null, and run: that session's id · unread: some run of that program (or of one nobody knows yet) is listed whose conversation the hub cannot name yet · lost: the name such a run is listed under
+ *  where its record could not be read: that one stays unnamed as long as this hub runs, the others until their files are read } */
 function runningOf(activeSessions, backend, id) {
-  const { addressableId } = require('../claude-lock-capture.js'), out = { live: null, run: '', unread: false };
+  const { addressableId } = require('../claude-lock-capture.js'), out = { live: null, run: '', unread: false, lost: '' };
   for (const [sid, s] of activeSessions && typeof activeSessions.entries === 'function' ? activeSessions.entries() : []) {
     if (!s) continue;
-    if (s._metaUnread) { if (!s._metaUnread.backend || s._metaUnread.backend === backend) out.unread = true; } else if (!out.live && (s.backend || 'claude') === backend && addressableId(s) === id) { out.live = s; out.run = sid; }
+    if (s._metaUnread) { const m = s._metaUnread; if (!m.backend || m.backend === backend) { out.unread = true; if (m.why !== 'files') out.lost = out.lost || word(m.sock); } } else if (!out.live && (s.backend || 'claude') === backend && addressableId(s) === id) { out.live = s; out.run = sid; }
   }
   return out;
 }
-/** WHO PAYS THE SOURCE → 'provider': the account saved with it, or the one its run goes on, is a third party's · 'login': one of them is known and none is · '': nobody knows (nothing saved and no run of it here, or a pool
- *  is saved, which may have gone on with its fallback provider). A run its window went back into, whose account nobody has read (`_valuesNotKnown`, B-fb3d), says nothing of it: what is saved is asked, as of an ended one */
-function paysOf(saved, live, accounts) {
-  const at = word(saved.account); if (isThirdPartyAccount(at) || servedByThirdParty(live)) return 'provider';
+/** THE ACCOUNT AN ENDED SOURCE RAN ON, as its next Resume finds it (src/routes/sessions.js heldAccountOfNow, the one finder) → an account's id, 'subscription', or '' = nobody can say: it runs here, a run is listed that may be
+ *  it (`unread`), it is another machine's, or that program's accounts are not VibeSpace's to choose */
+async function lastOf(backend, id, { live, unread }, { hostId = null, harness = null, accounts = null } = {}) {
+  if (!id || live || unread || hostId || !accounts || !harness || !harness.creds) return '';
+  try { return word(((await require('../routes/sessions.js').heldAccountOfNow(backend, id, { accounts })) || {}).accountId); } catch { return ''; }
+}
+/** WHO PAYS THE SOURCE → 'provider': the account saved with it, or the one its run goes on, or (`last`: lastOf) went on, is a third party's · 'login': one of them is known and none is · '': nobody knows (nothing saved and no run
+ *  of it known here, or a pool, which may have gone on with its fallback provider). A run its window went back into, whose account nobody has read (`_valuesNotKnown`, B-fb3d), says nothing of it: what is saved is asked */
+function paysOf(saved, live, accounts, last = '') {
+  const at = word(saved.account) || last; if (isThirdPartyAccount(at) || servedByThirdParty(live)) return 'provider';
   if (live && !(live._valuesNotKnown === true && !word(live._accountId))) return 'login';
   let pool = false; try { pool = ((accounts && typeof accounts.get === 'function' && accounts.get(at)) || {}).type === 'pooled'; } catch { pool = true; }
   return at && !pool ? 'login' : '';
+}
+/** an account as a page names it → {name: an account's or a third-party provider's, '' = not known here, pool} */
+const whoIs = (id, accounts) => { let r = null; try { r = !id ? null : isThirdPartyAccount(id) ? accounts.providerRecordOf(id) : accounts.get(id); } catch { r = null; } return { name: word(r && (r.name || r.label)), pool: !!r && r.type === 'pooled' }; };
+/**
+ * WHO PAYS THE BRANCH (row B-22bb, 主开发 r16905 / r17147): it starts where a Resume of its source would, by the finder a Resume goes by, never a second one. THE HUB ANSWERS, for every sender: a page holds no ended
+ * conversation's last account. → { id: an account's | 'subscription' = the machine's own login | '' = nobody's: the default, `saved`: it was picked for the source, and is saved with the branch too; else it is its run's, and
+ * nothing is saved, `gone`: its run's was removed since, `on`: the account that pays, the default's where none is named, '' = none, null = not known now, `name`, `pool`: that one's, as far as it can be read here, `unread`: nobody knows
+ * who pays, for a run is listed whose record is still being read and that may be the source: never the default on a guess (the dialog asks which account, the create refuses one that names none), `lost`: the name that run is listed under where its record could not be read, so asking again tells no more }, or null: that program's
+ * accounts are not VibeSpace's to choose, or the saved settings cannot be read (branchOf refuses that one).
+ * The order: what is saved with the source · the run it is in now, whose record naming none says the machine's own login, but where its window went back into it and nobody has read it (`_valuesNotKnown`) · ended, on this
+ * machine: the account its next Resume finds (lastOf). ONE EXCEPTION (r17147, r17192): an account nobody picked that was removed since, a third-party provider too, which a Resume is refused on. A branch is a new conversation, and
+ * takes what one takes today. REMOVED is a clean list's word alone (a provider's: `provider-unknown`): one that is unread or damaged calls nobody removed
+ */
+async function payerOf({ backend = 'claude', resumeId, hostId = null } = {}, { activeSessions, harness = null, accounts = null } = {}) {
+  if (!accounts || !harness || !harness.creds) return null;
+  const OPS = require('./conversation-ops.js'), cid = String(resumeId || ''); let saved = ''; try { saved = word((OPS.savedWith(`${backend}:${cid}`) || {}).account); } catch { return null; }
+  const is = runningOf(activeSessions, backend, cid), { live } = is; if (!saved && !live && is.unread) return { id: '', saved: false, gone: false, on: null, name: '', pool: false, unread: true, ...(is.lost ? { lost: is.lost } : {}) };
+  let id = saved || (live ? word(live._accountId) || (live._valuesNotKnown === true ? '' : 'subscription') : await lastOf(backend, cid, is, { hostId, harness, accounts }));
+  // (an accounts list that cannot be read calls nobody removed, and names no default)
+  const unread = typeof accounts.held === 'function' && !!accounts.held(); let gone = false;
+  try { gone = !saved && !unread && !!id && id !== 'subscription' && (isThirdPartyAccount(id) ? (accounts.providerModelFor(id, backend, '') || {}).code === 'provider-unknown' : !/^pv-/.test(id) && !accounts.get(id)); } catch { gone = false; }
+  if (gone) id = '';
+  let on = ''; try { on = id === 'subscription' ? '' : id || (unread ? null : OPS.openDefaults(backend, { accounts }).accountId || ''); } catch { on = ''; }
+  return { id, saved: !!saved, gone, on, ...whoIs(on, accounts) };
+}
+/** …AND ONCE IT RUNS (the `created` frame's `branch.account`: a terminal's fork has no dialog): that answer, by the account the start resolved to, `on` ('' = the machine's own login), and `hostId` = the other machine it runs on, which
+ *  the page may not have named (the create finds it: src/ws-create.js homeOf) */
+const paidBy = (pays, on, accounts, hostId = null) => ({ id: pays.id, saved: pays.saved, gone: pays.gone, on: word(on), ...whoIs(word(on), accounts), ...(hostId ? { hostId } : {}) });
+/** WHAT THE FORK DIALOG SAID IS WHAT STARTS (r17147 (2)): `told` = the create's `forkTold` {id, on}, the answer its dialog showed; another payer by now ⇒ true, and nothing starts. WHO PAYS is compared, not by whose word: an
+ *  account named and the same one as the default are one payer HERE; on another machine (`hostId`) a default may go to that machine's own login, and where its dialog said that login (`own`) beside a default, a start that is on
+ *  THIS machine by now has another payer. THE OTHER WAY ROUND (主开发 r17225): the dialog took it for a conversation of this machine and named who pays here, and the create `found` it on another one, whose own login may pay there: another
+ *  payer too, though both answers read alike, but where that login was said, or an account is named for the conversation, which pays there as here. «Not known» (null) is none of them, «none» ('') neither */
+function paysAnother(told, pays, hostId = null, found = false) {
+  if (!told || typeof told !== 'object' || !pays) return false;
+  const on = (x) => (x.on === null || x.on === undefined ? null : word(x.on)), there = told.own === true && !!on(told);
+  return on(told) !== on(pays) || (found === true && !there && (!pays.id || pays.id === 'subscription')) || (hostId ? word(told.id) !== pays.id : there);
 }
 /** WHICH MODE A START RUNS IN THAT NAMES NONE → its word, or null: not known. Claude's own setting is read as the automation keys read it, for a folder of this machine whose storage answers (src/mount-door.js: asked of
  *  memory, before any read); settings of another machine, or handed over in the start's own arguments, are read by nobody here. Else the word the settings table names for its empty row (Codex: `default`) */
@@ -99,21 +144,24 @@ async function branchOf(ask, { activeSessions, adapter = null, harness = null, a
   if (deaf(ask) && kept !== '' && !KEEPS.isWidest(kept, SP.permissionOrder)) return kept === null ? { ok: false, code: 'run_unread', message: NOT_JUDGED, i18n: { key: NOT_JUDGED } } : { ok: false, code: 'fork_mode_not_taken', message: NO_MODE_THERE, i18n: { key: NO_MODE_THERE } };
   // (a mode picked by hand says so with the branch too)
   const hand = !!mode && !deaf(ask) && (less.hand || (byHandOf(saved) === mode && m.from !== 'today'));
-  return { ok: true, pays: paysOf(saved, live, accounts), mode, runs: deaf(ask) ? '' : laid.mode || mode, from: laid.mode ? 'args' : m.from, keep: !!mode && (hand || (m.from === 'same' ? !!picked : taken)), hand,
+  return { ok: true, pays: paysOf(saved, live, accounts, word(saved.account) ? '' : await lastOf(backend, id, { live, unread }, { hostId: ask.hostId, harness, accounts })), mode, runs: deaf(ask) ? '' : laid.mode || mode, from: laid.mode ? 'args' : m.from, keep: !!mode && (hand || (m.from === 'same' ? !!picked : taken)), hand,
     args: less.left || less.all ? less.words : null, argsLeft: less.left,
     ...KEEPS.branchTools({ backend, kept: saved.tools || (live && live._toolPick) || null, asked: ask.tools, mode: m.mode }) };
 }
 
-/** THE DIALOG ASKS BEFORE ANYTHING IS STARTED (the socket's `fork-start`: src/ws-handler.js) → the frame of the same name, by its `reqId`: what the create would do with these words, a refusal in its own sentence. Nothing is started and nothing is saved */
-async function answer(ws, data, { activeSessions, adapterRegistry, hosts } = {}) {
+/** THE DIALOG ASKS BEFORE ANYTHING IS STARTED (the socket's `fork-start`: src/ws-handler.js) → the frame of the same name, by its `reqId`: what the create would do with these words and who would pay (`account`: payerOf), a refusal in its own sentence. `hostId` = the other machine that holds the conversation, where the page named none:
+ *  the create goes there (src/ws-create.js homeOf), so it is judged as one of that machine. That look walks the folders of every conversation here: once as the dialog opens, and no more at its presses (`looked`: the page was told
+ *  that no other machine holds it; the create looks for itself). Nothing is started and nothing is saved */
+async function answer(ws, data, { activeSessions, adapterRegistry, hosts, accounts = null } = {}) {
   const backend = data.backend || 'claude', reply = (v) => { try { ws.send(JSON.stringify({ type: 'fork-start', reqId: data.reqId, ...v })); } catch { /* the page that asked is gone */ } };
   try {
     const machineOf = (id) => { try { const h = (hosts && hosts.get(id)) || {}; return h.name || h.host || String(id); } catch { return String(id); } };
-    const no = require('../ws-create.js').forkRefusalOf({ ...data, fork: true, resume: true }, backend, data.hostId ? machineOf(data.hostId) : null);
-    let harness = null; try { harness = require('../harnesses').harnessOf(backend); } catch { harness = null; }
-    const v = no ? { ok: false, ...no } : await branchOf(data, { activeSessions, adapter: (adapterRegistry && adapterRegistry.get(backend)) || null, harness });
-    reply(v.ok ? { ok: true, mode: v.runs, from: v.from, keeps: v.keeps } : { ok: false, code: v.code, message: v.message, i18n: v.i18n });
+    const WC = require('../ws-create.js'); let harness = null; try { harness = require('../harnesses').harnessOf(backend); } catch { harness = null; }
+    const home = data.hostId || data.looked === true ? null : WC.homeOf(data.resumeId, { harness, hosts }); if (home && home.refused) { reply({ ok: false, ...home.refused }); return; }
+    const hostId = home && home.owners.length === 1 ? home.owners[0] : null, ask = hostId ? { ...data, hostId } : data, no = WC.forkRefusalOf({ ...ask, fork: true, resume: true }, backend, ask.hostId ? machineOf(ask.hostId) : null);
+    const v = no ? { ok: false, ...no } : await branchOf(ask, { activeSessions, adapter: (adapterRegistry && adapterRegistry.get(backend)) || null, harness, accounts });
+    reply(v.ok ? { ok: true, mode: v.runs, from: v.from, keeps: v.keeps, account: await payerOf(ask, { activeSessions, harness, accounts }), ...(hostId ? { hostId } : {}) } : { ok: false, code: v.code, message: v.message, i18n: v.i18n });
   } catch (e) { reply({ ok: false, code: (e && e.code) || 'error', message: NOT_JUDGED, i18n: { key: NOT_JUDGED } }); }
 }
 
-module.exports = { branchOf, paysOf, answer, UNREAD, NO_MODE_THERE, NOT_JUDGED };
+module.exports = { branchOf, paysOf, payerOf, paidBy, whoIs, paysAnother, answer, UNREAD, PAYER_UNREAD, PAYER_LOST, NO_MODE_THERE, NOT_JUDGED };

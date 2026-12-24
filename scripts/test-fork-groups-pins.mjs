@@ -24,7 +24,7 @@ const lifeSrc = rd('src/lib/session-lifecycle.js');
 console.log('④ WIRING + census');
 {
   ok(/if \(mode !== 'chat'\) \{ this\._doForkSession\(sessionInfo, ''\); return; \}/.test(lifeSrc), 'terminal-mode forkSession goes through _doForkSession');
-  ok(/forkFromMessage\(sessionInfo, messageUuid\) \{\s*this\._openForkDialog\(/.test(lifeSrc) && /\n\s*wireForkDialog\(this\);/.test(rd('src/lib/app.js')) && /app\._doForkSession\(info, text, at, title\)/.test(rd('src/lib/fork-dialog.js')),
+  ok(/forkFromMessage\(sessionInfo, messageUuid\) \{\s*this\._openForkDialog\(/.test(lifeSrc) && /\n\s*wireForkDialog\(this\);/.test(rd('src/lib/app.js')) && /app\._doForkSession\(on, text, at, title, pays\)/.test(rd('src/lib/fork-dialog.js')),
     'fork-at-message and the Fork dialog\'s send button both land in _doForkSession');
   const libDir = path.join(REPO, 'src/lib');
   const forkCreates = [], doForkCallers = [];
