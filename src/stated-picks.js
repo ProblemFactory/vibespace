@@ -92,11 +92,11 @@ const kindsOf = (p) => [...KNOBS, 'account', 'tools', 'name'].filter((k) => (k =
 const owes = (s) => !!(s && s._picks && typeof s._picks === 'object' && s._picks.saved !== true);
 
 /** A HAND CHANGE THE STORE COULD NOT TAKE (③), a rename too: owed as it was made — over the pick before, an empty one (it was taken away) as
- *  a removal; `leaving` = only where that is the saved one; `at` = when it was made, kept a field till it lands (a word of a page made since is the later one). `ran` = the conversation that ran then, where the window holds another one
+ *  a removal; `leaving` = only where that is the saved one; `at` = when it was made, kept a field till it lands (a word of a page made since is the later one), or, of an allowed plan, as `allowed`. `ran` = the conversation that ran then, where the window holds another one
  *  (row B-560b): the same change is owed to that one too, by itself (`ran`: [its id] → what it is owed), whether the window still runs it when the list takes it, has gone on once more or has ended. */
 function lateChange(config, { leaving = '', at = 0, ran = '' } = {}) {
   if (ran) { const owed = lateChange(config, { leaving, at }); return { ...owed, ran: { [ran]: owed } }; }
-  return { ...config, over: leaving ? [] : knobsIn(config), ...(leaving ? { leaving } : at ? { at: Object.fromEntries(knobsIn(config).map((k) => [k, at])) } : {}) };
+  return { ...config, over: leaving ? [] : knobsIn(config), ...(leaving ? { leaving, ...(at ? { allowed: at } : {}) } : at ? { at: Object.fromEntries(knobsIn(config).map((k) => [k, at])) } : {}) };
 }
 /** what a hand change says of the settings the store keeps, but for those a program reads at its start itself (`reads`); an empty one was taken away (⑪: a mode picked by hand says so) */
 function handConfig(change = {}, reads = {}) { const config = {}; for (const k of KNOBS) if (k in change && !(reads || {})[k]) config[k] = word(String(change[k] || '')); return Object.assign(config, handMark(config.permission, change.permissionByHand)); }
@@ -114,7 +114,7 @@ function handChange(s, change = {}, { reads = {}, leaving = '', at: when = 0, ra
     if (to === leaving || s.mode !== 'chat' || (at ? at !== leaving : !late || p.over.includes('permission'))) return null;
     if (to || late) next.permission = to; else delete next.permission;   // (nothing was picked before the plan: nothing is owed)
     delete next.permissionByHand; Object.assign(next, handMark(to, change.permissionByHand));
-    delete next.under; if (!at) next.leaving = leaving; else if (late && p.under !== true) next.undone = true;
+    delete next.under; if (!at) Object.assign(next, { leaving }, when ? { allowed: when } : {}); else if (late && p.under !== true) next.undone = true;
     return next;
   }
   const over = new Set(late ? p.over : []);
@@ -122,7 +122,7 @@ function handChange(s, change = {}, { reads = {}, leaving = '', at: when = 0, ra
     if (!(k in change) || r[k] || (k !== 'name' && s.mode !== 'chat')) continue;
     if (word(change[k]) || (late && k !== 'name')) { next[k] = word(change[k]); over.add(k); } else if (k !== 'name') delete next[k];   // («automatic»: at birth nothing is owed; over a saved pick it is owed as its removal)
     if (late && when && k !== 'name') next.at = { ...next.at, [k]: when };
-    if (k === 'permission') { const under = late && p.over.includes(k) && (word(change[k]) === word(p[k]) ? p.under === true : p.undone !== true); delete next.leaving; delete next.undone; delete next.under; if (under) next.under = true; delete next.permissionByHand; Object.assign(next, handMark(next.permission, change.permissionByHand || byHandOf(p))); }   // (⑪: the same mode set again by nobody's hand takes no mark away, as over a saved one: picksInto)
+    if (k === 'permission') { const under = late && p.over.includes(k) && (word(change[k]) === word(p[k]) ? p.under === true : p.undone !== true); delete next.leaving; delete next.allowed; delete next.undone; delete next.under; if (under) next.under = true; delete next.permissionByHand; Object.assign(next, handMark(next.permission, change.permissionByHand || byHandOf(p))); }   // (⑪: the same mode set again by nobody's hand takes no mark away, as over a saved one: picksInto)
   }
   return late ? { ...next, over: [...over] } : next;
 }
@@ -142,7 +142,9 @@ const asksWhose = (s) => owes(s) && startsOf(s._picks).length > 0;
 /** …AND WHAT OF A START'S PICKS THAT LETS GO, SAID (主开发 r16791): the kinds alone, for the journal's one line a window (`droppedLine`; `code`: older · brought-back · cannot-tell · ended · no-id, a terminal whose id the hub never read) */
 const droppedOf = (s, pays) => (!asksWhose(s) || (pays !== 'nothing' && pays !== 'name') ? [] : kindsOf(s._picks).filter((k) => startsOf(s._picks).includes(k) && (k !== 'name' || pays === 'nothing')));
 const droppedLine = (id, code, kinds) => `[picks] ${id}: what was stated for this window is not saved${code === 'no-id' ? ': it ended before the hub knew its conversation' : ' with the conversation it shows'} (${code}): ${kinds.join(', ')}`;
-/** WHAT LANDS for a session that owes, its own id known → {config, name, over, leaving, at?, undone?, ran?: [{id, …the same for that conversation}]}, or null (none of it, or not now: `pays`, paysOf's answer). An effort the start (or a model change) dropped —
+/** …of what is owed to a conversation the window has left, the effort was the last word there about how it thinks: no model was pressed after it, so the run's effort of now, another one's, says nothing of it */
+const pressedLast = (at) => !!at && !!at.effort && !(at.model > at.effort);
+/** WHAT LANDS for a session that owes, its own id known → {config, name, over, leaving, allowed?, at?, undone?, ran?: [{id, …the same for that conversation}]}, or null (none of it, or not now: `pays`, paysOf's answer). An effort the start (or a model change) dropped —
  *  the model takes none, or carries its own — is not one a resume should ask for again: the run's own word decides (`_effort`). */
 function landingOf(s, pays) {
   if (!owes(s) || (pays !== 'all' && pays !== 'name')) return null;
@@ -155,8 +157,8 @@ function landingOf(s, pays) {
   if (out.permission) Object.assign(out, handMark(out.permission, p.permissionByHand));
   if (pays === 'all' && p.tools) out.tools = p.tools;
   if (word(p.account) && pays === 'all') out.account = word(p.account);   // (⑨: a terminal's too)
-  return { config: out, name: word(p.name), over, leaving, ...(p.at && typeof p.at === 'object' ? { at: p.at } : {}), ...(p.undone === true ? { undone: true } : {}), ...(p.poolPin && pays === 'all' ? { pin: p.poolPin } : {}),   // (the pin of a terminal that a Restart began: src/ws-create.js, row B-0848)
-    ...(pays === 'all' && p.ran && typeof p.ran === 'object' ? { ran: Object.entries(p.ran).map(([id, owed]) => ({ id, ...landingOf({ mode: s.mode, _effort: s._effort, _picks: owed }, 'all') })) } : {}) };
+  return { config: out, name: word(p.name), over, leaving, ...(leaving && p.allowed ? { allowed: p.allowed } : {}), ...(p.at && typeof p.at === 'object' ? { at: p.at } : {}), ...(p.undone === true ? { undone: true } : {}), ...(p.poolPin && pays === 'all' ? { pin: p.poolPin } : {}),   // (the pin of a terminal that a Restart began: src/ws-create.js, row B-0848)
+    ...(pays === 'all' && p.ran && typeof p.ran === 'object' ? { ran: Object.entries(p.ran).map(([id, owed]) => ({ id, ...landingOf({ mode: s.mode, _effort: pressedLast(owed.at) ? owed.effort : s._effort, _picks: owed }, 'all') })) } : {}) };
 }
 
 /** a per-conversation map's value: under the state key, or (older entries) the bare conversation id */

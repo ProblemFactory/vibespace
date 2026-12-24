@@ -1186,16 +1186,19 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   // the model, the effort, the permission mode, the account, the name — into the conversation's own settings, through the same store and broadcast as a
   // press of the gear. THE HUB's ONE WRITER of them (src/server/conversation-ops.js settlePicks at the conversation's own id, handPick at
   // a later hand change); the rule is PURE src/stated-picks.js picksInto: an empty field only, but for the fields `over` names. `rows` =
-  // [{key, config, name, over, leaving, at, undone, ran}] (landingOf's): however many conversations land at once, ONE write.
+  // [{key, config, name, over, leaving, at, undone, ran, past}] (landingOf's; `past` = what a window owed as it went on once more: a carry comes right behind it): however many conversations land at once, ONE write.
   // → how many were written (0: nothing to write) · null (the list is HELD unread: ask again)
-  const onList = (at, wall, now) => now - Math.max(0, wall - (Number(at) || wall));   // a moment told by the machine's clock, in the list's own: as long ago as it is, as a page tells it (the list's runs on ahead where the machine's was set back)
+  let listAhead = 0;   // how far the list's clock runs ahead of the machine's: two looks at both that differ by less than this are one (a pause between the two reads), so the same press is as old at each landing
+  const onList = (at, wall, now) => { if (Math.abs(now - wall - listAhead) > 100) listAhead = now - wall; return Math.min(now, (Number(at) || wall) + listAhead); };   // a moment told by the machine's clock, in the list's own: as long ago as it is, as a page tells it (the list's runs on ahead where the machine's was set back)
   router.savePicks = (rows) => {
     let cur; try { cur = readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }
-    const { picksInto } = require('../stated-picks.js'), went = new Map(wentPairs());
+    const { picksInto, ofKey } = require('../stated-picks.js'), went = new Map(wentPairs());
     let next = cur, n = 0; const wall = Date.now(), facts = _userStateFacts.draft(), decided = new Set(), now = userStateNow();
-    const aged = (r) => (r && r.at ? { ...r, at: Object.fromEntries(Object.entries(r.at).map(([f, t]) => [f, onList(t, wall, now)])) } : r);
+    const aged = (r) => (r && (r.at || r.allowed) ? { ...r, ...(r.at ? { at: Object.fromEntries(Object.entries(r.at).map(([f, t]) => [f, onList(t, wall, now)])) } : {}), ...(r.allowed ? { allowed: onList(r.allowed, wall, now) } : {}) } : r);
     for (const r of (rows || []).map(aged)) {
-      const k = String((r && r.key) || ''), runs = went.get(k), its = lastWord(facts, k, r), add = k.includes(':') ? picksInto(next, k, its) : null; if (add) { next = { ...next, ...add }; n++; }
+      const k = String((r && r.key) || ''), runs = r && r.past ? '' : went.get(k), its = lastWord(facts, k, r), add = k.includes(':') ? picksInto(next, k, its) : null;   // (`past`: the one that runs now has it by its own carry)
+      if (r && r.leaving && ((ofKey(next.sessionConfigs, k) || {}).permission || '') === r.leaving) allowedAt(facts, decided, k, r);
+      if (add) { next = { ...next, ...add }; n++; }
       // row B-560b: …and for the conversation its window's program runs now, by the same rule: an empty field, those `over` names, and the one mode `leaving` names; and what was pressed while it ran another one, for that one (`ran`: the window has gone on once more since, or has ended)
       const ran = ((r && r.ran) || []).map((x) => [`${k.slice(0, k.indexOf(':'))}:${x.id}`, aged(x)]).filter(([to]) => to !== k && to !== runs), theirs = [];
       for (const [to, x] of runs ? [[runs, r], ...ran] : ran) { const mine = lastWord(facts, to, alsoFor(facts, decided, to, x)), also = picksInto(next, to, { ...mine, name: '' }); if (also) next = { ...next, ...also }; theirs.push([to, mine]); }
@@ -1212,6 +1215,8 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   const actOn = (facts, item) => MODE.map((f) => factOn(facts, item, f)).reduce((a, b) => (b.t >= a.t ? b : a));   // (a press of the mark alone is a press of the mode)
   const sameAct = (a, b) => !a.all && !b.all && a.t === b.t && (a.page || '') === (b.page || '') && (a.counter || 0) === (b.counter || 0);
   const decide = (facts, decided, item, f, act) => { for (const field of f === 'permission' ? MODE : [f]) { const slot = UO.slotOf({ key: 'sessionConfigs', item, field }, false); UO.decideBy(facts, slot, act); decided.add(slot); } };   // (a mode and its mark are one)
+  /** a plan allowed while the list took nothing (`allowed`): what it goes back to is as old as that word, not as the lift: what a person picked since, owed still, is the later one */
+  const allowedAt = (facts, decided, item, r) => { if (r.allowed) decide(facts, decided, item, 'permission', { t: r.allowed, page: null, counter: 0 }); };
   /** did the mode that stands for the running one come with the window's, by the times the list keeps of its acts? */
   const cameAlong = (facts, held, runs) => MODE.some((f) => sameAct(actOn(facts, runs), factOn(facts, held, f)));
   /** a press that waited for the list (`at`), as it stands for one conversation now: a field somebody set there since keeps that */
@@ -1235,6 +1240,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const { account, permission, permissionByHand, ...rest } = r.config || {}, as = (mode) => ({ ...r, config: { ...rest, ...mode } }), note = planOver.get(runs);
     if (permission === undefined || r.undone || (r.leaving && !note)) return as(null);
     if (r.leaving && note.own) { decide(facts, decided, runs, 'permission', note.act); return as(note.own); }
+    if (r.leaving) allowedAt(facts, decided, runs, r);
     return as({ permission, permissionByHand });
   }
   /** row B-ea64: WHAT A PERSON SAVED WITH A CONVERSATION GOES ON WITH IT, through the same store and broadcast (PURE src/stated-picks.js savedInto). `from`, `to` = the two keys,

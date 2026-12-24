@@ -175,7 +175,7 @@ say('— ④ A LIST THAT TAKES NOTHING NOW');
   // what the one before it still owes lands first: a mode pressed in its last run while the list took nothing
   const owed = async (ops = null) => { const w = hub(ops ? { ops } : {}), s = w.live('first', 'claude', { claudeSessionId: A, backendSessionId: A, _savedAtStart: { id: A, permission: PICK.permission, effort: PICK.effort, account: '' } }); w.held = true;
     await quiet(async () => { w.ops.handPick(s, { permission: 'acceptEdits' }); (ops || OPS).noteRun(w.active, 'first', s); }); w.active.delete('first'); await resume(w, B); w.held = false; await quiet(async () => { w.ops.settlePicks(); await tick(5); }); return { old: w.at(A).permission, next: w.at(B).permission }; };
-  const o1 = await owed(), o2 = await owed(M.load(OPS_REL, anchored(read(OPS_REL), '    landPicks(keyed(from));\n', '', 'the carry does not wait for what the old one owes'), 'owed-behind'));
+  const o1 = await owed(), o2 = await owed(M.load(OPS_REL, anchored(read(OPS_REL), '    landPicks(keyed(from), behind);\n', '', 'the carry does not wait for what the old one owes'), 'owed-behind'));
   ok(same(o1, { old: 'acceptEdits', next: 'acceptEdits' }), 'a mode pressed in the last run of the old one, not saved yet: it lands there first, and goes with the rest', o1);
   ok(same(o2, { old: 'acceptEdits', next: PICK.permission }), 'RED, without it: the new one keeps the mode from before that press', o2);
   // …and what a page pressed for the new one while the list was held is the newer act: the carry is dated by the change

@@ -418,12 +418,17 @@ function opsOver(getDeps) {
    *  session's record: a restart asks again); a hand change it could not take lands with them, over the pick before. What a run that ENDED
    *  still owes (`noteRun`) lands first: a later run's own change goes over it. The record says «landed» once the list is on disk. */
   function settlePicks() { if (carries.length) carriesNow(); return landPicks(); }   // (row B-ea64: what is still to be carried goes in before what its new id owes, each after what its old one does: savedGoesOn)
-  /** `only` = that one conversation's, by its key */
-  function landPicks(only = null) {
+  /** `only` = that one conversation's, by its key; `to` = the carry this comes before (savedGoesOn) → {s, at, owed?, effort?}: a run begun after that change (`at`) says nothing of what is carried, and a window that went on
+   *  once more since pays what it owed as it did, `owed`, with the effort it ran at. What is left out is owed still: the window's own lands with its last carry, another run's behind them all */
+  function landPicks(only = null, to = null) {
     const active = D().activeSessions, save = D().savePicks;
     if (!active || typeof active.entries !== 'function' || typeof save !== 'function') return 0;
     const rows = [], due = [], ended = endedOwing(active);
-    const lost = [], take = (id, s, whose) => { const pays = PICKS.paysOf(s, whose), v = PICKS.landingOf(s, pays), key = v ? ownKeyOf(s) : null; if (key && (!only || key === only)) { due.push(s); lost.push([lineWindow(id), s.endedRun && !/\|start$/.test(id) ? 'ended' : whose === 'older' ? whose : 'cannot-tell', PICKS.droppedOf(s, pays)]); rows.push({ key, ...v, ...(s.noted ? { noted: s.noted } : {}) }); } };
+    const lost = [], take = (id, s, whose) => {
+      const its = !to || s === to.s || (!!s.endedRun && s.endedRun === to.s._webuiId); if (!its && s.createdAt > to.at) return;
+      const past = !!to && !!to.owed && its && s._picks !== to.owed && Array.isArray(s._picks.over), was = past ? { mode: s.mode, _effort: to.effort, _picks: to.owed } : s;   // (what a start states has no press of its own: all of it, as it stands)
+      const pays = PICKS.paysOf(was, whose), v = PICKS.landingOf(was, pays), key = v ? ownKeyOf(s) : null; if (key && (!only || key === only)) { due.push(past ? null : s); lost.push([lineWindow(id), s.endedRun && !/\|start$/.test(id) ? 'ended' : whose === 'older' ? whose : 'cannot-tell', PICKS.droppedOf(s, pays)]); rows.push({ key, ...v, ...(past ? { past } : {}), ...(s.noted ? { noted: s.noted } : {}) }); }
+    };
     for (const s of [...ended.values()]) { if (s.letGo) { ended.delete(s.endedRun); keepPicks(s, { ...PICKS.SAVED }); } else take(s.endedRun, s, s.whose); }   // (let go and said as it ended: its record, where one stands, says so too)
     for (const [id, s] of active.entries()) {
       if (!s || s._metaUnread || s._nobody || s._nextWaits || !PICKS.owes(s)) continue;   // (row B-0848: a window that is nobody pays nothing, nor does an own next conversation nobody has spoken to yet · a record the hub could not read yet says nothing: its own read brings it)
@@ -437,7 +442,9 @@ function opsOver(getDeps) {
     let n = null; try { n = save(rows); } catch (e) { const cause = errWord(e); console.warn(`[picks] ${rows.map((r) => r.key).slice(0, 5).join(', ')}: not saved — ${cause}`); }
     if (n === null) return 0;   // still owed: the next notify asks again
     due.forEach((s, i) => {
+      if (!s) return;   // (a part of it: all is owed still, and lands with the last carry)
       saidDropped(...lost[i]);
+      for (const x of rows[i].ran || []) for (const l of active.values()) if (l && ownIdOf(l) === x.id) noteSaved(l, { key: ownKeyOf(l), config: x.config, leaving: x.leaving || x.undone });   // (another window opened that one since: no pick made since it began)
       if (!s.endedRun) { noteSaved(s, rows[i]); keepLanded(s); return; }
       ended.delete(s.endedRun); for (const l of active.values()) if (l && ownIdOf(l) === ownIdOf(s)) noteSaved(l, rows[i]);   // (the run that came after it: no pick made since it began)
       if (s.sockName || s.orphan) { noteSaved(s, rows[i]); keepLanded(s); }   // (row B-89ee: its record stands, and is read once more: it says «landed» as a live one's does, once the list is on disk)
@@ -466,10 +473,11 @@ function opsOver(getDeps) {
     const carry = D().carrySaved, keyed = (id) => `${s.backend || 'claude'}:${id}`, none = { n: null, config: {} }; if (!from || !to || from === to || typeof carry !== 'function') return none;
     const shows = (o) => [o.claudeSessionId, o.backendSessionId].includes(to), active = D().activeSessions;
     if (!late) for (const o of active?.values?.() || []) if (o && o !== s && !liveForkPending(o) && shows(o)) return none;   // (another window's conversation: its own settings are its own. A fork that has not sent its first message shows its source's id, and is none: as the hook's verdict has it, row B-3a0a)
-    landPicks(keyed(from));
+    const then = late && stays ? carries.slice(1).find(([x, , , h]) => x === s && h.stays) : null, behind = late ? { s, at, ...(then ? { owed: then[3].owed, effort: then[3].effort } : {}) } : null;   // (cleared once more while this one waited: it ran in what the window owed as that one began)
+    landPicks(keyed(from), behind);
     const how = { settingsOnly, next, stays, at, pays }, r = carry(keyed(from), keyed(to), { ...how, ...(next ? { without: ['poolPin'] } : {}) });
     if (!r) {
-      if (!late) { carries.push([s, from, to, how]); if (carries.length > RUNS_KEPT) { const [o, was, is] = carries.shift(); console.warn(`[picks] ${o.backend || 'claude'}:${is}: what was saved with it under its earlier id ${was} is not carried — too_many_waiting`); } }
+      if (!late) { carries.push([s, from, to, { ...how, owed: s._picks || PICKS.SAVED, effort: s._effort }]); if (carries.length > RUNS_KEPT) { const [o, was, is] = carries.shift(); console.warn(`[picks] ${o.backend || 'claude'}:${is}: what was saved with it under its earlier id ${was} is not carried — too_many_waiting`); } }
       return null;
     }
     if (stays) return r;
@@ -1487,7 +1495,7 @@ function noteOwed(activeSessions, id, session, { sure = false, stands = null } =
   const held = heldAs(session); if (!PICKS.owes(session) || (sure && !(addressableId(held) && PICKS.paysOf(held, begunWord(held)) === 'all'))) return null;
   let owing = endedPicks.get(activeSessions);
   if (!owing) endedPicks.set(activeSessions, owing = new Map());
-  const take = (more) => { const note = { endedRun: id, claudeSessionId: held.claudeSessionId || null, backendSessionId: held.backendSessionId || null, _savedAtStart: session._savedAtStart || null, _webuiId: id, ...stands, ...more }; owing.delete(id); owing.set(id, note); session._picks = { ...PICKS.SAVED }; if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value); return note; };   // (its end is noted by more than one body: owed once)
+  const take = (more) => { const note = { endedRun: id, createdAt: session.createdAt || null, claudeSessionId: held.claudeSessionId || null, backendSessionId: held.backendSessionId || null, _savedAtStart: session._savedAtStart || null, _webuiId: id, ...stands, ...more }; owing.delete(id); owing.set(id, note); session._picks = { ...PICKS.SAVED }; if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value); return note; };   // (its end is noted by more than one body: owed once)
   const letGo = (code) => { saidDropped(lineWindow(id), code, PICKS.droppedOf(session, 'nothing')); if (stands) return take({ letGo: true }); session._picks = { ...PICKS.SAVED }; return null; };
   // (a terminal whose id the hub never read, as on a machine whose session files it does not watch for one, may have had a conversation all the same: what was picked for it is gone, and said. A chat names its id with its first turn: none, no conversation; a plain shell never has one)
   if (!(held.claudeSessionId || held.backendSessionId) || require('../claude-lock-capture.js').liveForkPending(session)) return session.mode === 'terminal' && keepsConversations(session.backend) ? letGo('no-id') : null;
