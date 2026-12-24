@@ -68,6 +68,7 @@ parentPort.on('message', (m) => {
   if (c.die === kind && fs.existsSync(P.join(dir, 'die'))) { fs.unlinkSync(P.join(dir, 'die')); process.exit(3); }
   if ((m.ev !== 'piece' || m.last) && c.hold === kind && (!c.holdName || c.holdName === name) && !fs.existsSync(P.join(dir, c.releaseOn || 'release'))) {
     fs.writeFileSync(P.join(dir, 'held'), name);
+    for (let k = 0; c.turnsFrom && k < 12000 && !fs.existsSync(P.join(dir, c.turnsFrom)); k++) Atomics.wait(nap, 0, 0, 5);   // a hold that ends by itself: its turns are counted from the scene's own mark, once what the scene needs stands (a minute at most)
     for (let k = 0; k < (c.holdTurns || 2000) && !fs.existsSync(P.join(dir, c.releaseOn || 'release')); k++) Atomics.wait(nap, 0, 0, 5);
   }
   let err = null, own = null;
@@ -252,7 +253,7 @@ parentPort.on('message', (m) => {
     });
     // (m) THE EXIT's FIRST PASS (a person's acts first) honours its own list: a parked whole write of another store waits for the rest pass
     const rankZero = async (SWx, tag) => {
-      const dir = scene(`m-${tag}`, { hold: 'whole', holdName: 'a.json', holdTurns: 40 }), a = path.join(dir, 'a.json'), b = path.join(dir, 'b.json'), c = path.join(dir, 'c.json');
+      const dir = scene(`m-${tag}`, { hold: 'whole', holdName: 'a.json', holdTurns: 40, turnsFrom: 'parked' }), a = path.join(dir, 'a.json'), b = path.join(dir, 'b.json'), c = path.join(dir, 'c.json');
       const w = SWx.create({ log: quiet, workerPath: STAND });
       try {
         w.dirty(a, { name: 'a.write', produce: () => '{"a":1}', debounceMs: 0 });
@@ -260,6 +261,7 @@ parentPort.on('message', (m) => {
         w.dirty(b, { name: 'b.write', produce: () => '{"b":1}', debounceMs: 0 });   // made by the append lane while W is busy: PARKED on W
         await until(() => { const r = w.stats().find((x) => x.file === b); return !!(r && r.inflight && !r.dirty); }, 'b.json made and waiting');
         w.dirty(c, { name: 'c.write', produce: () => '{"c":1}', debounceMs: 60000, rank: 0 });   // a person's act
+        fs.writeFileSync(path.join(dir, 'parked'), '1');   // only now may a.json's hold run out, inside the exit
         w.beginExit(); w.exitFlush({ only: 'rank0' });
         const afterRank0 = evs(dir).filter((e) => e.ev === 'begin').map((e) => e.name).join(',');
         w.exitFlush();
@@ -602,13 +604,14 @@ parentPort.on('message', (m) => {
     // (the base's): a made job is no longer dirty — left, and not named. The keeper's summary says the same apart from «still owed»
     {
       const parkedAgain = async (SWx, tag) => {
-        const dir = scene(`r13296-parked-${tag}`, { hold: 'whole', holdName: 'a.json', holdTurns: 40 }), a = path.join(dir, 'a.json'), b = path.join(dir, 'tool-b.sh');
+        const dir = scene(`r13296-parked-${tag}`, { hold: 'whole', holdName: 'a.json', holdTurns: 40, turnsFrom: 'parked' }), a = path.join(dir, 'a.json'), b = path.join(dir, 'tool-b.sh');
         const said = [], w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND });
         try {
           w.dirty(a, { name: 'a.write', produce: () => '{"a":1}', debounceMs: 0 });
           await until(() => fs.existsSync(path.join(dir, 'held')), 'a.json held');
           w.dirty(b, { name: 'agent-tools.write', produce: () => 'TOOL', rederived: true, debounceMs: 0 });   // made while W is busy: PARKED on W
           await until(() => { const r = w.stats().find((x) => x.file === b); return !!(r && r.inflight && !r.dirty); }, 'the tool made and parked');
+          fs.writeFileSync(path.join(dir, 'parked'), '1');   // only now may a.json's hold run out, inside the exit: by its turns alone it had ended on a busy machine before the tool was made, which then went straight to the disk, never parked
           w.beginExit(); w.exitFlush({ only: 'rank0' }); w.exitFlush({ debtMs: 0 });
           const line = said.find((l) => /^\[store-write\] exit/.test(l)) || '';
           return { line, onDisk: fs.existsSync(b) };
@@ -637,7 +640,7 @@ parentPort.on('message', (m) => {
     // write answers and its NEWER state follows (the file's last bytes the newer). RED no sideline: the flush ends only after the hung write
     // ended. RED no sidelined fence (holder blind to a sidelined job): a second job of hung.json begins while the first still hangs.
     const sideScene = async (SWx, tag, holdTurns = 2000, settleMs = 8000, big = false) => {   // big: r11404 E2 — the held answering store a MEGABYTE (it stays on the answer lane since r11371)   // the hold ends at <dir>/release (or, for the red that waits it out, by itself after holdTurns); settleMs: the soft wait after the release (a red's verdict needs none of it)
-      const dir = scene(`q2-${tag}`, { hold: 'whole', holdName: 'hung.json', holdTurns }), hung = path.join(dir, 'hung.json'), stash = path.join(dir, 'msg-stash.json'), said = [];
+      const dir = scene(`q2-${tag}`, { hold: 'whole', holdName: 'hung.json', holdTurns, turnsFrom: 'asked' }), hung = path.join(dir, 'hung.json'), stash = path.join(dir, 'msg-stash.json'), said = [];
       let T = 0; const clock = () => T;
       const w = SWx.create({ log: { warn: (l) => said.push(String(l)), log: () => { }, error: () => { } }, workerPath: STAND, now: clock });
       try {
@@ -646,6 +649,7 @@ parentPort.on('message', (m) => {
         await until(() => fs.existsSync(path.join(dir, 'held')), 'the answering store\'s write held by its storage');
         T = 1500;   // PLACED: 1.5 s past the held job's start, frozen
         w.dirty(stash, { name: 'msg-stash.write', produce: () => '{"a-made-up-conversation":[]}', urgent: true });
+        fs.writeFileSync(path.join(dir, 'asked'), '1');   // the hold's turns are counted from here: the flush always meets a write that is held
         const r = w.flushSync([stash], { budgetMs: 60000, waitedBy: 'the suite' });   // the frozen clock: no bound reached — the flush ends when its write ends
         const e0 = evs(dir);
         const out = { left: r.left.map((x) => x.name), stashEnded: e0.some((e) => e.ev === 'end' && e.name === 'msg-stash.json'), hungEnded: e0.some((e) => e.ev === 'end' && e.name === 'hung.json'),
