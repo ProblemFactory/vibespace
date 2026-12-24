@@ -15,6 +15,7 @@ const KEEPS = require('../fork-keeps.js');
 const { capsOf } = require('../backend-caps.js');
 const { splitExtraArgs } = require('../spawn/line.js');
 const { isThirdPartyAccount, servedByThirdParty } = require('../provider-ids.js');
+const { modeNotRead } = require('../resume-continuity.js');
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const UNREAD = i18nKey('The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.');
 const NOT_JUDGED = i18nKey('VibeSpace could not work out what this fork may start with, so nothing was started. Try again in a moment.');
@@ -39,10 +40,10 @@ function runningOf(activeSessions, backend, id) {
   return out;
 }
 /** WHO PAYS THE SOURCE → 'provider': the account saved with it, or the one its run goes on, is a third party's · 'login': one of them is known and none is · '': nobody knows (nothing saved and no run of it here, or a pool
- *  is saved, which may have gone on with its fallback provider) */
+ *  is saved, which may have gone on with its fallback provider). A run its window went back into, whose account nobody has read (`_valuesNotKnown`, B-fb3d), says nothing of it: what is saved is asked, as of an ended one */
 function paysOf(saved, live, accounts) {
   const at = word(saved.account); if (isThirdPartyAccount(at) || servedByThirdParty(live)) return 'provider';
-  if (live) return 'login';
+  if (live && !(live._valuesNotKnown === true && !word(live._accountId))) return 'login';
   let pool = false; try { pool = ((accounts && typeof accounts.get === 'function' && accounts.get(at)) || {}).type === 'pooled'; } catch { pool = true; }
   return at && !pool ? 'login' : '';
 }
@@ -70,7 +71,8 @@ async function branchOf(ask, { activeSessions, adapter = null, harness = null, a
   const own = () => ownModeOf({ harness, backend, hostId: ask.hostId, cwd: ask.cwd, settings: laid.settings });
   const deaf = (s) => !!(adapter && adapter.terminalTakesMode === false && s.mode !== 'chat'), picked = word(saved.permission);
   // (a run that was started with none named and has not said its mode yet is in the program's own; one the instance's arguments lay a mode over is in that one, and so is its branch)
-  const kept = picked || (laid.mode ? '' : live ? (deaf(live) ? '' : word(live._permissionMode) || (today ? await own() : '')) : unread ? null : '');
+  // (…and one its window went back into, on another machine, and that has not said its mode: started who knows how, so nobody knows, and the branch asks — src/resume-continuity.js, B-a69b)
+  const kept = picked || (laid.mode ? '' : live ? (deaf(live) ? '' : word(live._permissionMode) || (modeNotRead(live) ? null : today ? await own() : '')) : unread ? null : '');
   // (a copy the program's own store makes, OpenCode's, comes up in the mode of the LAST MESSAGE, not in one picked since, and nobody here reads which that was: whatever mode its source keeps is named, round 718)
   const copied = capsOf(backend).forkBy === 'store';
   const m = KEEPS.branchMode({ kept, today, own: kept === '' || today ? null : copied ? kept : await own(), order: SP.permissionOrder, asks: SP.strictestPermission });
