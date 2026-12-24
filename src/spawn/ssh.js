@@ -16,7 +16,7 @@
 const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec, buildRemoteShellPrelude, acctFolderAssign, keeperRunTail } = require('../remote-shell');
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
-const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, runVerdict, endAskedOf, endUnheard, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
+const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, paysThere, runVerdict, endAskedOf, endUnheard, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
 
 // B-3972 unit (ii-c) (主开发 r11806 (B), r11876): THE THREE STARTS RIDE THE ONE BUILDER (src/remote-command.js). The terminal's line and
 // the chat keeper road's line are each a FIXED script run by sh, holding only the hub's own session id and its own priority prefix (from
@@ -104,7 +104,7 @@ const sayNoLook = (code, h, account) => {
 
 function sshLadder(c) {
   const { ctx, execFileAsync, ws, data, id, backend, sessionMode, session, cwd, spawnAccount, integrationOn,
-    spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, h, shq, rcmd, rargs } = c;
+    spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, runPays, h, shq, rcmd, rargs } = c;
   const { hosts, path, fs, os, AGENT_BIN_DIR, EDITOR_CMD, PORT, ownerWriteRefusal, rootFactsNow, cliConfigPlanB64, serverSetting, ensureDir, NODE_CMD, agentdRemote } = ctx;
   let { spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = c;
   const answer = () => ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd });
@@ -437,9 +437,10 @@ function sshLadder(c) {
             // never swept, unless a person's press asked for its end (src/spawn/line.js runVerdict)
             const press = !(ws && ws._headless === true);
             if ((agentdRemote || data.heldSid) && asksRun(data, { press })) {   // the way back into a run (`heldSid`) starts nothing on any road
-              const k = runVerdict(await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy, ...endWaitOf(data, ws, h.name) }).catch(lookBroke), { data, h, press, creator: ws });
+              const met = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy, ...endWaitOf(data, ws, h.name) }).catch(lookBroke);
+              const k = runVerdict(met, { data, h, press, creator: ws, pays: await paysThere(met, data, runPays) });
               if (k && k.card) { ws.send(JSON.stringify(k.card)); if (k.card.code === 'held-gone') hosts.invalidateDiscovery(h.id); return; }
-              if (k) { data.keeperSid = k.sid; data.keeperKind = k.kind; data._wentInto = true; console.log(`[remote] live ${k.kind} session ${k.sid} holds ${data.resumeId.slice(0, 8)} — adopting instead of sweep+respawn`); }
+              if (k) { data.keeperSid = k.sid; data.keeperKind = k.kind; data._wentInto = true; data._paysThere = k.pays; console.log(`[remote] live ${k.kind} session ${k.sid} holds ${data.resumeId.slice(0, 8)} — adopting instead of sweep+respawn`); }
             }
             const ra = await remoteAgentSetup();
             let acctEnv = '', heldBy = null;   // B-9f45: another account's sign-in is kept there — judged once it is known whether this START is an attach

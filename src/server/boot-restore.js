@@ -172,6 +172,13 @@ async function keptRunOf(backend, conversationId, named) {
   if (k && k.sockFile !== sock) return { run: null, why: 'the record kept is another run\'s' };
   return require('../resume-continuity.js').keptRunValues(k && k.meta, { id, at: Number(named && named.at) || 0 });
 }
+/** …AND OF A RUN THAT GOES ON ON ANOTHER MACHINE where this hub's own machine went down, and every window of it (row B-8604): the start of the hub keeps such a record under its socket as an orphan
+ *  (retireDeadSocket), and no kept record is made of it → as keptRunOf. By the run's own name alone: a window that went into that run later has a record of its own name */
+async function leftRunOf(run) {
+  const id = /^sess-[\w-]+$/.test(run || '') ? String(run) : ''; let m = null;
+  try { m = id && liveLeftRecordOf ? await liveLeftRecordOf('cw-' + id.slice('sess-'.length)) : null; } catch (e) { if (!e || e.code !== 'ENOENT') return { run: null, why: `what a start of this hub kept of it could not be read (${(e && (e.code || e.name)) || 'an error'})` }; }
+  return require('../resume-continuity.js').keptRunValues(m, { id });
+}
 /** 主开发 r13621 (1): A FORK's FACTS RIDE ITS KEPT RECORD as the live meta carries them (ws-create writes them; the boot's copy spreads that
  *  meta) — so keptKey files a fork whose own id never came (restoredForkPending: it still holds its SOURCE's id) under its OWN socket:
  *  never ranked against, merged into or unlinking the source's record, never read by an act on the source. A landed fork: by its own id.
@@ -285,6 +292,7 @@ let liveKeepExitedAfterError = null;
 let liveMarkAfterErrorStart = null;
 let bootMetaReadsOnLoop = 0;   // r10118: records the last restore read on the loop (none in hand) — said in its line   // r7701 (2): the live instance's start mark (the wake road reaches it here)
 let liveFollowHolder = null, liveKeptRecordOf = null, liveKeptUnreadOf = null;   // B-4373 slice 1a (r10995 (b)): the live instance's kept-record follow (the move's judge reaches it here)
+let liveLeftRecordOf = null;   // row B-8604: the live instance's read of a record its start kept as an orphan (leftRunOf)
 /** r12958's named cure (lane lg-providers): a Codex resume still loading when the hub went down, from the wrapper's META (its
  *  `resumeLoading`, kept there while the load stands) → the session's `_resumeLoad` fact, or null. PURE.
  *  r13019 (3): the meta's write is SCHEDULED — a load that landed just before the hub went down can leave the word there; the
@@ -2905,6 +2913,7 @@ async function readoptOrphanKeeperSessions() {
   liveMarkAfterErrorStart = markAfterErrorStart;   // r7701 (2): the wake road's start mark, the same way
   liveKeptUnreadOf = (sock) => keepsUnsettled.has(sock) || keptUnread.has(sock);   // 主开发 r16359: a record that stands and could not be read is said as that, never as none
   liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
+  liveLeftRecordOf = async (sock) => JSON.parse(await fs.promises.readFile(path.join(META_DIR, sock + '.json.orphan'), 'utf-8'));   // row B-8604: one file, by its name, off the loop
   liveKept = { keepMayRun, dropMayRunOf };   // B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions, reopenPipeSession,
     roadOf, openRoads, onRoadClosed, whenRoadsKnown, dialProgramOpened,   // 主开发 r10918: the roads into the live set (each remover's fact) · r15077: the dial bridge's word of a new program
@@ -3016,7 +3025,7 @@ function restoreScript() {
 }
 
 module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, lastApiKeySource, restoreBufOf, restoreCatchUp, answersOf, restoreAnswerOf, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
-  STOP_EXITED_AFTER_ERROR, keptMetaOfSession, keptRunOf, forkFactsKeptOf, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
+  STOP_EXITED_AFTER_ERROR, keptMetaOfSession, keptRunOf, leftRunOf, forkFactsKeptOf, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
   STOP_EXITED_BY_ITSELF, exitedByItselfRecordOf,   // B-882d's wider gap: an exit BY ITSELF — its reason and its PURE record
   keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)),
   markAfterErrorStart: (...a) => (liveMarkAfterErrorStart ? liveMarkAfterErrorStart(...a) : Promise.resolve(false)),

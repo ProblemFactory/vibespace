@@ -168,16 +168,21 @@ const wayBackOf = (data, { dial = false } = {}) => (!data || data.heldSid == nul
  *  run it attaches to (a chat's start alone: a terminal's attaches to none, whatever its card named), nor where a person's press asked for the end of whatever stands */
 const asksRun = (data, { press = true, terminal = false } = {}) => !!(data && data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId)
   && (data.heldSid || (!(!terminal && data.keeperSid && /^[\w-]+$/.test(data.keeperSid)) && endAskedOf(data, { press }) !== true)));
-/** does a chat's start go INTO a run it meets: back into it by a press, or with no login that anybody chose */
-const goesInto = (data) => !!(data.heldSid || !data.accountId || data._loginSaid === true);
+/** does a chat's start go INTO a run it meets: back into it by a press, with no login that anybody chose, or with the very one that run is on (`pays`, below; '' = not known) */
+const goesInto = (data, pays = '') => !!(data.heldSid || !data.accountId || (pays && pays === data.accountId) || data._loginSaid === true);
+/** WHO PAYS FOR THE RUN THAT STANDS THERE, asked of a start that names an account (row B-8604, 主开发 r16968): a run whose OWN record here names that very account is gone into as with none, for the
+ *  payer does not move and there is nothing to ask. `runPays(sid)` = this hub's word for that one run, by its id (src/server/conversation-ops.js), never what is saved with the conversation: that is the
+ *  pick itself. → an account's id, 'subscription' = that machine's own login, '' = not known, or not asked: no run, another conversation's (`part`), or a start that goes into any */
+const paysThere = async (k, data, runPays) => (k && k.sid && !k.part && !goesInto(data) && typeof runPays === 'function' ? (await runPays(k.sid)) || '' : '');
 /** an ask that was not answered (`k` = the fault): refused by its own name where it has one, else not answered just now */
 const unheard = (h, k) => require('../server/dial-holds.js').lookRefused(h, k) || heldMute(h);
 /** …and its answer (`k` = hosts.findKeeperFor's) → { sid, kind }: attach to it · { card }: refused, nothing starts · null: the start goes on (its sweep ends what a person
  *  asked to end: every run of that conversation). A look that was not answered is never «nothing runs there»; a helper's thread inside a living run is neither gone
  *  into nor started: its run is another conversation's; an automation's own resume goes on with no program that runs already (`creator`, src/resume-line.js). An account the
  *  hub's own rule laid (`_loginSaid`, r16410) was stated by nobody: it is gone into as with none. THE END A PERSON NAMED IS JUDGED FIRST: that yes is never answered by going
- *  into the run it was to end, account or none (a way back carries no such end: the create takes it off). `terminal`: a terminal's start, which attaches to no chat's run */
-function runVerdict(k, { data, h, press = true, creator = null, terminal = false, noBack = false }) {
+ *  into the run it was to end, account or none (a way back carries no such end: the create takes it off). `terminal`: a terminal's start, which attaches to no chat's run. `pays` = whose account
+ *  run `k` is on (`paysThere`); told on where it alone let the start in (`pays` of the answer): the window then says who pays, and nothing else of that run */
+function runVerdict(k, { data, h, press = true, creator = null, terminal = false, noBack = false, pays = '' }) {
   const card = (m) => ({ card: { type: 'error', reqId: data.reqId, ...m } });
   if (k && k.error) return card(unheard(h, k));   // refused by name for good, or not answered just now
   if (!(k && k.sid)) return data.heldSid ? card(heldGone(h)) : null;
@@ -185,7 +190,7 @@ function runVerdict(k, { data, h, press = true, creator = null, terminal = false
   if (k.part) return card(refusalAt(h, HELD_RUNS, PART_THERE));   // no `heldSid`: there is no way back into it, nor an end of its own
   const all = k.all || [k], named = (sid) => all.find((x) => x.sid === sid);
   if (named(endAskedOf(data, { press }))) { data._endsRun = true; return null; }   // (a yes that named the held terminal beside it is none of these) · seen alive: `endUnheard`
-  if (!terminal && goesInto(data)) { const to = named(data.heldSid) || k; return { sid: to.sid, kind: to.kind }; }
+  if (!terminal && goesInto(data, pays)) { const to = named(data.heldSid) || k; return { sid: to.sid, kind: to.kind, ...(goesInto(data) ? {} : { pays }) }; }
   return { card: runStandsCard({ reqId: data.reqId, h, sid: k.sid, noBack }) };
 }
 /** THE SWEEP BEFORE A START BROKE, so nobody knows whether it ended anything. Where the look just saw alive the run whose end was asked for (`_endsRun`), nothing is started beside it → the
@@ -202,4 +207,4 @@ const endWaitOf = (data, ws, machine) => ({
   onWait: (ms) => { try { ws.send(JSON.stringify({ type: 'create-waiting', reqId: data.reqId, what: 'end', waitsFor: machine, ...(ms ? { ms } : { done: true }) })); } catch { } },
 });
 
-module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, runVerdict, endUnheard, lookBroke, endWaitOf };
+module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, paysThere, runVerdict, endUnheard, lookBroke, endWaitOf };

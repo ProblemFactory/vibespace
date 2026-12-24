@@ -49,7 +49,7 @@ const { capsOf } = require('../backend-caps');
 const SPEC = require('../conversation-spec.js');
 const { birthBindVerdict, birthBindWithout, sameConversation, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
 const { liveForkPending, waitingForkOf, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, transcriptBegan } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
-const { runValuesOf, savedByHub } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
+const { runValuesOf, paidBy, savedByHub } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 /** An error in a journal line: its CODE, else its class NAME, else «error» — never its message (a store's error names its file). Bound to a name before the line is written: a caught error handed on inside a journal call counts as printed (test-journal-names, r14812). */
 const errWord = (e) => (e && (e.code || e.name)) || 'error';
@@ -1313,6 +1313,13 @@ function runOf(activeSessions, id) {
   const live = activeSessions.get(id);
   return (live && runValuesOf(live)) || endedRuns.get(activeSessions)?.get(id) || null;
 }
+/** WHOSE ACCOUNT A RUN IS ON THAT STILL STANDS ON ANOTHER MACHINE while no window of this hub shows it (row B-8604, 主开发 r16968): this hub's own word for THAT run by its id, the note
+ *  above, its kept record, or the one a start of the hub kept as an orphan (boot-restore keptRunOf, leftRunOf) → an account's id, 'subscription' = that machine's own login, '' = not known (src/resume-continuity.js paidBy). Never what is
+ *  saved with the conversation. Asked by a start that names an account and met it (src/spawn/line.js paysThere) */
+async function runPays(activeSessions, id, { backend, conversationId }) {
+  const BOOT = require('./boot-restore.js'), run = runOf(activeSessions, id) || (await BOOT.keptRunOf(backend, conversationId, { run: id })).run || (await BOOT.leftRunOf(id)).run;
+  return paidBy(run, { backend, conversationId });
+}
 
 /** DID A KEY OPEN IT (主开发 r16359): the run `id`, or the conversation it ran: the automation engine's own rows, asked by a restart whose run's note does not say → true | false |
  *  null: they cannot be read (or nobody answers for them yet) */
@@ -1322,6 +1329,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, runOf, keyOpened, beforePlan,
+  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, runOf, runPays, keyOpened, beforePlan,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

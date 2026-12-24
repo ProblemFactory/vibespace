@@ -17,7 +17,7 @@ const { buildRemoteExec, nodeFinder, agentNodeOf, buildRemoteShellPrelude, acctF
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const { S0_SH } = require('../login-shell'); // the login-shell ladder, spelled once (lane cli-shell-truth)
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder: a paired machine's start, the hub's SAME verdict
-const { withPriority, pairedLoginCard, asksRun, goesInto, runVerdict, endUnheard, lookBroke, endWaitOf } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
+const { withPriority, pairedLoginCard, asksRun, goesInto, paysThere, runVerdict, endUnheard, lookBroke, endWaitOf } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
 const HOLD = require('./dial-hold.js'); // B-fb3d: dtach on the machine holds a terminal's program; its start line runs once
 const { hasWriterSweep } = require('../resume-store'); // B-fb3d: a terminal's harness may declare no sweep of its own
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
@@ -26,7 +26,7 @@ const holdDark = (machine) => ({ code: 'hold-records-unread', message: HOLD_DARK
 
 function dialLadder(c) {
   const { ctx, execFileAsync, ws, data, id, backend, SP, sessionMode, session, cwd, spawnAccount, integrationOn,
-    spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, h, shq, rcmd, rargs } = c;
+    spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, runPays, h, shq, rcmd, rargs } = c;
   const { hosts, path, fs, os, AGENT_BIN_DIR, EDITOR_CMD, PORT, ownerWriteRefusal, rootFactsNow, cliConfigPlanB64, serverSetting, ensureDir, NODE_CMD, agentdRemote, dialBridge } = ctx;
   let { spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = c;
   const answer = () => ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd });
@@ -217,7 +217,7 @@ function dialLadder(c) {
               const chatThere = async (o = {}) => {
                 const press = !(ws && ws._headless === true); if (!asksRun(data, { press, ...o })) return null;
                 const k = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy, ...endWaitOf(data, ws, h.name) }).catch(lookBroke);
-                return runVerdict(k, { data, h, press, creator: ws, noBack: typeof SP.deviceChatRefusal === 'function', ...o });   // (`chat()` below opens none of that harness here)
+                return runVerdict(k, { data, h, press, creator: ws, noBack: typeof SP.deviceChatRefusal === 'function', pays: await paysThere(k, data, runPays), ...o });   // (`chat()` below opens none of that harness here)
               };
               // A LOOK FOR A LIVING HOLDER (B-fb3d; dial-holds.js `find`) that lets nothing start, by its own words → true: the socket is answered
               const endAsked = HOLD.endAskedOf(data, { press: !(ws && ws._headless) });   // a person's press that says so: a Restart, a move to another account, the yes of the question about one nobody can reach
@@ -410,12 +410,15 @@ function dialLadder(c) {
               // by its record, a chat's run by the sweep alone, once both looks let the start go. So a start that goes into no run there asks for the terminal FIRST, as a terminal's own does:
               // the other way round each yes was met by the other one's refusal, and nothing was ever ended
               const heldFirst = !!endAsked || !goesInto(data);
-              if (heldFirst && await heldThere()) return;
+              // …A START THAT NAMES AN ACCOUNT may yet go into the run there, where that run's own record names the same one (row B-8604, `paysThere`). That is known of a run and of nothing else, so
+              // the run is looked for before the terminal is asked about, and the one answer serves both: gone into, the terminal beside it is left alone, as with no account; else it is said first, as ever
+              let run = heldFirst && !endAsked ? await chatThere() : undefined;
+              if (heldFirst && !(run && run.sid) && await heldThere()) return;
               // B-a69b (主开发 r16767 / r16770): asked of a create WITH an account too: a run that stands is refused by name, never swept, unless a person's press
               // asked for its end (`chatThere`)
-              const run = await chatThere();
+              if (run === undefined) run = await chatThere();
               if (run && run.card) { ws.send(JSON.stringify(run.card)); if (run.card.code === 'held-gone') hosts.invalidateDiscovery(h.id); return; }
-              if (run) { dialKeeperSid = run.sid; data._wentInto = true; console.log(`[dial] live pipe session ${run.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
+              if (run) { dialKeeperSid = run.sid; data._wentInto = true; data._paysThere = run.pays; console.log(`[dial] live pipe session ${run.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
               if (!heldFirst && await heldThere()) return;
               if (!dialKeeperSid && (await sweepBeforeResume()) === null) return;   // never for a pipe-ATTACH (above, beside its text)
               try {

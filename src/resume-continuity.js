@@ -243,6 +243,11 @@ function keptRunFacts(s) {
  *  then says «Not known», never a default's name (B-a69b, 主开发 r16880) */
 const modeNotRead = (s) => !!(s && s._valuesNotKnown) && !s._permissionMode;
 
+/** WHO PAYS FOR A RUN, from its own note (runValuesOf; its kept record's, keptRunValues), asked by a start that met it where it still stands (row B-8604, 主开发 r16968) → an account's id, a pool's
+ *  its own; 'subscription' = that machine's own login, where the note says what the run was started with and names no account; '' = not known: no note, one of a window that went
+ *  into a program that ran already (`accountOnly`: the word of that window, not of the run), or the note of another conversation's run */
+const paidBy = (run, { backend, conversationId }) => (run && run.accountOnly !== true && run.backend === backend && run.ids.includes(conversationId) ? run.accountId || 'subscription' : '');
+
 /**
  * The create a restart sends, with the ending run's values over its own.
  * @param {object} data   the create ({backend, resumeId, permissionMode, effort, accountId, sessionName, restartOf}): permissionMode /
@@ -315,4 +320,4 @@ function restartLine(backend, resumeId, carry, known = '') {
 const PUT_OFF = '{name}: {account}, the account picked for this conversation, cannot start it now — it was restarted where it ran before. The pick is kept: once that account can start it, the next restart goes there.';
 const PUT_OFF_GONE = '{name}: the account picked for this conversation was removed — it was restarted where it ran before. Pick another account for it.';   // (row B-8604: …or was removed since)
 
-module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, keptRunValues, keptRunFacts, modeNotRead, restartCarry, restartLine, savedPicksOf, savedAtStart, savedByHub, PUT_OFF, PUT_OFF_GONE };
+module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, restartLine, savedPicksOf, savedAtStart, savedByHub, PUT_OFF, PUT_OFF_GONE };

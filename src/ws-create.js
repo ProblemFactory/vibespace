@@ -28,7 +28,7 @@ const HOLD = require('./spawn/dial-hold.js'); // PURE (B-fb3d): the way back int
 const { remoteCmdFor, remoteRefusal } = require('./server/remote-cli'); // B-69ec: a paired machine's OWN login shell says where its CLI is
 const { sessionSpawnLine, splitExtraArgs, sshChatRoad } = require('./spawn/line'); // PURE (lane antigravity-spawn-argv): THE local session line — node <wrapper> <buf> <meta> <ONE executable> …args + the env; the ssh chat's ONE road verdict (B-3972 r12036 (S1))
 const { machineLoginOf, machineLoginKey } = require('./resume-account.js');   // PURE (row B-a69b): whose another machine's own login is, and that as one word
-const { heldLoginCard, defaultThereCard, loginThereCard, wayBackOf, endAskedOf, asksRun, runVerdict, endWaitOf } = require('./spawn/line'); // PURE (row B-9f45): the refusal of a start whose account's folder on that machine holds another account's sign-in
+const { heldLoginCard, defaultThereCard, loginThereCard, wayBackOf, endAskedOf, asksRun, paysThere, runVerdict, endWaitOf } = require('./spawn/line'); // PURE (row B-9f45): the refusal of a start whose account's folder on that machine holds another account's sign-in
 const { clientCaps } = require('./server/session-broadcast.js');   // C3 (r8894): the creator's client entry keeps its page's caps words
 const SPRI = require('./server/spawn-priority.js'); // B-460d: the start's CPU priority — a local conversation starts below the hub (nice +5 on the line itself)
 const { pipePtyShim } = require('./pty-duck'); // B-ae4b: the R6 pipe duck holds a listener SET (the liveness stamp + the consumer)
@@ -343,7 +343,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // THE WAY BACK INTO A PROGRAM THAT STILL RUNS ON ANOTHER MACHINE (rows B-fb3d and B-a69b, 主开发 r16717 / r16770): the press on the card of a held terminal, or on a refused
           // resume's bar, names it (`heldSid`). It only attaches (src/spawn/dial.js, ssh.js: that machine is asked again, and a program that is over is said), so it carries no
           // account: one saved with the conversation, or the default, would be a start's. A terminal's is an adopted process from here (`keeperSid`), as a chat's card names one
-          delete data._wentInto; delete data._endsRun; delete data._loginSaid;   // the hub's own words, never a frame's: a look found a run of this conversation, and the create goes into it (src/spawn/ssh.js, dial.js), or ends it · the login its own rule laid (below)
+          delete data._wentInto; delete data._endsRun; delete data._loginSaid; delete data._paysThere;   // the hub's own words, never a frame's: a look found a run of this conversation, and the create goes into it (src/spawn/ssh.js, dial.js), or ends it · the login its own rule laid (below) · whose account that run is on, where the start named the same one
           if (data.heldSid != null) {
             let heldOn = null; try { heldOn = hosts.get(data.hostId); } catch { }   // a list not read is refused by its own words below
             const way = wayBackOf(data, { dial: !heldOn || spawnFor(heldOn).id === 'dial' }), chat = data.mode === 'chat';
@@ -433,6 +433,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               break;
             }
           }
+          const runPays = (sid) => require('./server/conversation-ops.js').runPays(activeSessions, sid, { backend, conversationId: String(data.resumeId || '') });   // row B-8604: whose account a run is on that still stands on another machine, by its own record here
           // Resume HOST INFERENCE (2.218.0, real incident): pre-hostId-era
           // window specs resumed REMOTE conversations host-less — a local
           // `claude --resume` of an h200 transcript died "No conversation
@@ -486,10 +487,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                       // k.error = the probe FAILED (host lag) — refuse rather than
                       // sweep+respawn onto a possibly-live claude (2.271.0 T1-1).
                       // The answer is the two roads' own (src/spawn/line.js runVerdict): an end named is not answered by going into the run it was to end, and an account
-                      // picked is refused here; an automation's own resume goes on with no program that runs already
-                      const met = runVerdict(k, { data, h: hosts.get(owners[0]), press: !(ws && ws._headless === true), creator: ws });
+                      // picked is refused here, unless that run is on the very one (`paysThere`); an automation's own resume goes on with no program that runs already
+                      const met = runVerdict(k, { data, h: hosts.get(owners[0]), press: !(ws && ws._headless === true), creator: ws, pays: await paysThere(k, data, runPays) });
                       if (met && met.card) { ws.send(JSON.stringify(met.card)); return; }
-                      if (met) { data.keeperSid = met.sid; data.keeperKind = met.kind; data._wentInto = true; console.log(`[session] live ${met.kind} session ${met.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
+                      if (met) { data.keeperSid = met.sid; data.keeperKind = met.kind; data._wentInto = true; data._paysThere = met.pays; console.log(`[session] live ${met.kind} session ${met.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
                     } catch { }
                   }
                 }
@@ -1036,8 +1037,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // exactly what the switcher exists to change). With an explicit
           // pick, skip adoption entirely: fall through to the writer sweep +
           // respawn so the pick is real. Adoption probes below carry the same
-          // !data.accountId gate.
-          if (data.accountId && data.keeperSid) {
+          // !data.accountId gate. (Not where the look above found that very run on that very account: row B-8604, `_paysThere`)
+          if (data.accountId && data.keeperSid && data._paysThere !== data.accountId) {
             console.log(`[session] explicit account pick ${String(data.accountId).slice(0, 12)} — skipping keeper adopt of ${data.keeperSid} (respawn applies the pick)`);
             delete data.keeperSid; delete data.keeperKind; delete data._wentInto;
           }
@@ -1890,7 +1891,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // member. A ladder answers the spawn line {spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd}
           // for the shared dtach / pipe spawn tail below, or nothing once it has answered the socket.
           const ladderCtx = (extra) => ({ ctx, execFileAsync, ws, data, id, backend, SP, sessionMode, session, cwd,
-            spawnAccount, integrationOn, spawnBrowserPre, needsClaudeLoginHelper, sweepOpts,
+            spawnAccount, integrationOn, spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, runPays,
             spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd, ...extra });
           // 主开发 r11073 law 1: a CLI starts only over a WHOLE tool set — this machine's own (the local ladder), or the set a remote ladder
           // ships from data/bin to the machine it starts on (src/spawn/ssh.js tars it at every start, src/spawn/dial.js writes the editor):
@@ -1969,6 +1970,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // own (the badge says «unknown»), and a restart of it takes what is saved with the conversation (resume-continuity runValuesOf)
             // …and a resume that named no account and met a run of its conversation there went into THAT run: whose login it is on, and which permission mode it is in, nobody read either, never this start's
             if (data.heldSid || (data._wentInto && (!data.accountId || data._loginSaid === true))) { for (const k of ['_accountId', '_billingHow', '_authAtSpawn', '_permissionMode', ...(data.heldSid ? ['_effort', '_modelOrigin', '_effortOrigin'] : [])]) session[k] = null; session._valuesNotKnown = true; }
+            // …and one that named the very account that run is on, by its own record here (row B-8604, `_paysThere`): WHO PAYS is known, and is told and kept as on the way back into a held terminal (src/spawn/
+            // dial.js); nobody read the rest of it: the road it bills by, the token it spends, its permission mode
+            else if (data._wentInto && data._paysThere) { const own = data._paysThere === 'subscription'; for (const k of ['_billingHow', '_oatRoad', '_oatGen', '_permissionMode']) session[k] = null; session._accountId = own ? null : data._paysThere; session._authAtSpawn = own ? 'remote-global' : null; session._valuesNotKnown = own ? 'own-login' : true; }
             ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = sp); held.takeBack = sp.takeBack || null;
           }
           // SPAWN-TIME RE-RESOLVE (B-a18e) + THE CLI LOCATION LAW (lane cli-shell-truth): the pty terminal, the chat

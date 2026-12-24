@@ -10,11 +10,13 @@
 //   ② taken for THAT run alone: another run's, another start's, an older one, one that cannot be read ⇒ the narrower road, said in the journal
 //   ③ who started it: a key's opening and a key's resume, a person's; what a restart then lays of the instance's extra arguments
 //   ④ a delivery's start: the ended run named, the judged account stated
+//   ④b its run still stands on another machine: a start that names the very account that run's own record says goes into it (row B-8604)
 //   ⑤ the PURE rows · ⑥ what its start still owes its Task Groups (row B-16eb)
 //   RED beside each, by a changed copy of the one line it stands on.
 // Run: node scripts/test-restart-kept-run.mjs
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
+import { NONE_FAKE } from './lib/probe-walk-fakes.mjs';
 import { say, cry, REPO, J, quiet, until, read, M, CWD, DEFAULTS, creator, startOf, wsDoor, page, CID, RUN, frameOf, DOORS, wantOf, same, install, rowOf } from './restart-carry-world.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,11 +36,11 @@ const realTimeout = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a)
 // ── one hub's time over an instance's folders ───────────────────────────────────────────────────────────────────────────────────────────────
 const folders = () => { const root = scratchDir('kept-run'), F = { root, meta: path.join(root, 'meta'), buf: path.join(root, 'buf'), sock: path.join(root, 'sock') }; for (const d of [F.meta, F.buf, F.sock]) fs.mkdirSync(d, { recursive: true }); return F; };
 /** `opened` = the automation engine's answer to «did a key open it» (true / false / null: its rows cannot be read), every ask kept */
-function hubOn(F, { creatorMod, opened = false, BRm = BR } = {}) {
+function hubOn(F, { creatorMod, opened = false, BRm = BR, over = {}, records = {} } = {}) {   // `over`: parts of the create's context a scene brings; `records`: how its start reads and writes the live records
   const active = new Map(), metas = new Map(), asked = [];
   const api = BRm.create({ rootDir: F.root, PORT: 0, BUFFERS_DIR: F.buf, META_DIR: F.meta, SOCKETS_DIR: F.sock, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '', activeSessions: active, sessionCounterRef: { value: 0 },
-    attachToDtach() { }, setupSessionPty() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, deleteSessionMeta() { }, broadcastToSession() { }, broadcastActiveSessions() { }, refreshWebuiPids() { }, sbNoteServerOp() { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note() { } });
-  const H = creator(active, creatorMod, { writeSessionMeta: (n, m) => { metas.set(n, JSON.parse(J(m))); return Promise.resolve(true); } }), door = wsDoor(active);
+    attachToDtach() { }, setupSessionPty() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, deleteSessionMeta() { }, broadcastToSession() { }, broadcastActiveSessions() { }, refreshWebuiPids() { }, sbNoteServerOp() { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note() { }, ...records });
+  const H = creator(active, creatorMod, { writeSessionMeta: (n, m) => { metas.set(n, JSON.parse(J(m))); return Promise.resolve(true); }, ...over }), door = wsDoor(active);
   OPS.provide({ keepEnded: api.keepEnded, endFactsBefore: api.endFactsBefore, keyOpened: (q) => { asked.push(q); return opened; } });   // what server.js hands it, this hub's
   return { F, active, metas, asked, api, H, door };
 }
@@ -159,10 +161,11 @@ say('— ③ WHO STARTED IT: a key\'s run goes on without the instance\'s extra 
   /** a resume through the line's own start (a key's conversations.resume, or a person's For-you reply), the instance's extra arguments among the defaults */
   const resumed = async (hub, cid, { payload = {}, mod = IR, item = null, cfg = {}, o = {}, renamed = '' } = {}) => {
     let sp = null, frame = null, made = null;   // (`made`: the create's own object, as its road left it)
-    const road = mod.create({ activeSessions: hub.active, discover: async () => ({ cwd: CWD, name: 'listed name' }), readUserState: () => ({ sessionConfigs: { [keyOf(cid)]: cfg }, customNames: renamed ? { [keyOf(cid)]: renamed } : {} }), defaultsFor: () => ({ permission: DEFAULTS.permission, extraArgs: SKIP }), log() { },
+    const road = mod.create({ activeSessions: hub.active, discover: async () => ({ cwd: CWD, name: 'listed name', ...(item && item.hostId ? { hostId: item.hostId } : {}) }), readUserState: () => ({ sessionConfigs: { [keyOf(cid)]: cfg }, customNames: renamed ? { [keyOf(cid)]: renamed } : {} }), defaultsFor: () => ({ permission: DEFAULTS.permission, extraArgs: SKIP }), log() { },
       getOpenConversation: () => async (spec, by, x) => { frame = JSON.parse(J(spec)); made = spec; sp = await hub.H.handle(x.ws, spec, x.attachedSessions); } });
     const a = await quiet(() => (item ? road.reopen(item, o) : RL.startThrough(road)({ target: keyOf(cid), payload: { cwd: CWD, ...payload } })));
     const session = a && a.sessionId ? hub.active.get(a.sessionId) : null;
+    if (item && a && a.ok === false && a.code) return { refusedAs: a, frame };   // (refused by name: the delivery hands that on to its waiting row)
     if (!session) throw new Error('the scene does not form: ' + J(a));
     return { id: a.sessionId, session, sp, cid, frame, made, args: (sp && sp.args) || [], out: startOf({ session, sp, errs: [] }), line: lastLine() };
   };
@@ -217,15 +220,15 @@ say('— ③ WHO STARTED IT: a key\'s run goes on without the instance\'s extra 
 
   say('— ④ A DELIVERY\'S START names the run that ended and states the account its gate judged');
   /** a job's result for a conversation a person ended, its job allowed to wake it: the REAL start (src/server/delivery-wake.js) over the REAL record, reopen and create */
-  const delivered = async (h, cid, { mod = DW, line = RL, cfg = {}, since = {}, reopener = IR, renamed = '' } = {}) => {   // `since`: saved with the conversation between the gate's read and the reopen's
+  const delivered = async (h, cid, { mod = DW, line = RL, cfg = {}, since = {}, reopener = IR, renamed = '', stops = false } = {}) => {   // `stops`: its answer is asked for where nothing was opened · `since`: saved with the conversation between the gate's read and the reopen's
     let got = null; const judged = [], facts = line.factsReaderOver({ buffersDir: h.F.buf, road: { kept: (key) => h.api.keptRecordOf(key) }, readJson: async (f) => JSON.parse(await fs.promises.readFile(f, 'utf8')) });
     const orch = mod.create({ resumeLine: RL.createResumeLine({ start: (e) => e.payload.run(e), log() { } }), getStashHandover: () => ({ claimForWake: () => ({ ok: true }), releaseWake() { }, heldWhyOfWake: () => null }), log() { }, sleep: () => Promise.resolve(),
       seams: { keyOf: (c) => ({ sessionKey: keyOf(c) }), factsOf: facts, isArchived: () => false, rowOf: () => ({ headless: true, resumeContinues: 'nothing' }), configAccountOf: () => cfg.account || null, heldAccountOf: () => null, inboxOf: () => ({ gone: true }),
-        reopen: async (item, o) => { got = await resumed(h, cid, { item, o, cfg: { ...cfg, ...since }, renamed, mod: reopener }); return { ok: true, sessionId: got.id }; } },
+        reopen: async (item, o) => { got = await resumed(h, cid, { item, o, cfg: { ...cfg, ...since }, renamed, mod: reopener }); return got.refusedAs || { ok: true, sessionId: got.id }; } },
       spendGuard: { authorize: (x) => { judged.push(x.session._accountId || null); return { ok: true }; } }, identityOf: () => ({ key: 'slot-1', name: 'Personal' }), quotaVerdictFor: () => ({ usable: true }), usageCacheKeyFor: () => 'k-1', jobGrantOf: () => ({ granted: true, by: { kind: 'person' } }) });
     const a = await quiet(() => orch.onEndedWake(cid, { id: 'w-1', producer: 'jobs', spendReason: 'job-notification', meta: { jobId: 'jb-1', jobName: 'nightly report', wake: 'result' } }));
-    if (!got) throw new Error('the scene does not form: ' + J(a));
-    return { ...got, judged, restartOf: got.frame.restartOf };
+    if (!got) { if (stops) return { id: null, answer: a, judged }; throw new Error('the scene does not form: ' + J(a)); }
+    return { ...got, answer: a, judged, restartOf: got.frame.restartOf };
   };
   const NAMES = 'const ran = facts && facts.run && facts.run.id ? {', unnamed = M.load('src/server/delivery-wake.js', anchored(read('src/server/delivery-wake.js'), NAMES, 'const ran = false ? {', 'the release: a delivery\'s start names no run'), 'unnamed');
   const wake = async (o, { byKeyRun = false, mod, line, again = false, creatorMod, renamed, edit, since, reopener, opened } = {}) => { const F = folders(); let h = hubOn(F, { creatorMod, opened }); const x = byKeyRun ? await openedByKey(h) : await start(h, o); await endOf(h, x); if (edit) { const f = fileOf(h, x), m = JSON.parse(fs.readFileSync(f, 'utf8')); edit(m); fs.writeFileSync(f, J(m)); } if (again) h = hubOn(F, { opened, creatorMod }); return { x, h, d: await delivered(h, x.cid, { mod, line, renamed, since, reopener }) }; };
@@ -270,6 +273,86 @@ say('— ③ WHO STARTED IT: a key\'s run goes on without the instance\'s extra 
   ok(same(late, { judged: [null], on: null, next: 'sub-b2' }), 'an account saved a moment after the gate judged this machine\'s own login: the start is on that login, the next restart on the pick', late);
   ok(same(lateRed.judged, [null]) && lateRed.on === 'sub-b2', 'RED, a reopen that reads the saved pick again: the start bills an account nobody judged', lateRed);
   ok(lostRed.on === null && lostRed.next === null, 'RED, a start that notes the pick as one it knew: every later restart stays on the login, the pick is lost', lostRed);
+
+  say('— ④b ITS RUN STILL STANDS ON ANOTHER MACHINE, every window of it gone with this hub\'s restart (row B-8604, 主开发 r16968): a start that names the very account that run\'s own record says goes into it');
+  // the REAL create and its two roads to a machine, the hub's REAL look there (src/hosts.js, its script run by sh over a scratch home: the run's record names a program that lives, this one), the REAL kept record. Only the machine's link and the accounts are stand-ins
+  const { HostManager } = require(at('src/hosts.js')), { birthToken } = require(at('src/proc-identity.js')), cp = require('node:child_process');
+  const PAIRED = { id: 'dial-b1', name: 'the box', deviceId: 'b1', transport: 'dial' }, BYSSH = { id: 'ssh-b1', name: 'the box' }, SEAT = (id) => ({ id, name: `Seat ${id}`, type: 'subscription' });
+  const seats = { _state: { accounts: [SEAT('sub-r1'), SEAT('sub-r2')], defaultAccountId: 'sub-r2' }, get: (id) => (/^sub-r[12]$/.test(id || '') ? SEAT(id) : null), poolMembership: () => [], poolMembers: () => [], poolCurrent: () => null, serveStateOf: () => null, providerModelFor: () => null,
+    evaluateOnHost: () => ({ usable: true, how: 'host-held' }),   // each account's sign-in is kept on that machine
+    resolveForSpawn: (id) => (id === 'subscription' ? null : { ...SEAT(id || 'sub-r2'), kind: 'subscription', remoteCreds: { dirName: 'subs/' + (id || 'sub-r2'), envVar: 'CLAUDE_SECURESTORAGE_CONFIG_DIR' }, localEnv: {}, secret: null }) };
+  /** that machine, as this hub reaches it: `home` = where its runs' records lie; every look is counted, and its script is run once for the same words over the same records (`heard`) */
+  const machineOf = (h) => { const home = scratchDir('kept-run-box'), dir = scratchDir('kept-run-agentd'), box = { h, home, dir, looks: 0, heard: new Map() };
+    const hosts = { get: (id) => (id === h.id ? h : null), held: () => false, conversationOwner: () => h.id, connectedDevice: () => null, device: async () => null, deviceBounded: async () => ({ runCmd: async () => ({ stdout: '' }) }), accountsStatus: async () => ({}), sshArgs: () => ['u@box'], sshEnv: () => ({}), invalidateDiscovery: () => { },
+      findKeeperFor: (id, conv, o) => { box.looks++; return HostManager.prototype.findKeeperFor.call({ get: () => h, _hostShell: async (_h, cmd) => { if (!box.heard.has(cmd)) box.heard.set(cmd, await new Promise((res, rej) => { cp.execFile('sh', ['-c', cmd], { env: { ...process.env, HOME: home }, timeout: 20000 }, (e, out) => (e ? rej(e) : res(String(out)))); })); return box.heard.get(cmd); } }, id, conv, o); } };
+    box.over = { hosts: new Proxy(hosts, { get: (t, k) => (k in t ? t[k] : () => undefined) }), accounts: seats, integrationEnabled: () => false, dialBridge: { ensure: async () => 41236, close() { } }, agentdRemote: { lockedWhy: () => null, ensureAgentdOnHost: async () => true, agentdDir: dir, attachBundle: '/a/attach.js' } };
+    return box; };
+  /** THIS HUB'S OWN MACHINE GOES DOWN, and every window with it: the REAL start of the hub finds a socket nobody holds (its probes are answered as the tools print it) beside the live record, and keeps that record its own way → its file */
+  const down = async (F, hub, x) => {
+    const sock = x.session.sockName, live = path.join(F.meta, sock + '.json'), bin = scratchDir('kept-run-bin'), was = process.env.PATH, of = (s) => path.join(F.meta, s + '.json');
+    for (const b of ['fuser', 'pgrep']) fs.writeFileSync(path.join(bin, b), NONE_FAKE, { mode: 0o755 });
+    fs.writeFileSync(live, J(hub.metas.get(sock))); fs.writeFileSync(path.join(F.sock, sock), '');
+    const next = hubOn(F, { records: { readSessionMeta: (s) => { try { return JSON.parse(fs.readFileSync(of(s), 'utf8')); } catch { return {}; } }, writeSessionMeta: (s, m) => fs.writeFileSync(of(s), J(m)), deleteSessionMeta: (s) => { fs.rmSync(of(s), { force: true }); } } });
+    process.env.PATH = `${bin}:${was}`; try { await quiet(async () => { await next.api.probeSockets(); next.api.restoreSessions(); }); } finally { process.env.PATH = was; }
+    const kept = fs.readdirSync(F.meta); if (!same(kept, [sock + '.json.orphan']) || next.active.size) throw new Error('the scene does not form: ' + J({ kept, back: next.active.size }));
+    return live + '.orphan';
+  };
+  /** a chat resumed on that machine on `account`; then this hub ends with every window of it, and that run goes on: its record there, its record here as `ends` leaves it */
+  const standing = async (h, account, ends = down) => {
+    const box = machineOf(h), F = folders(), hub = hubOn(F, { over: box.over }), x = await start(hub, { accountId: account, hostId: h.id }), cfg = JSON.parse(fs.readFileSync(path.join(box.dir, `session-${x.id}.json`), 'utf8')), store = path.join(box.home, '.vibespace/agentd-a/state/sessions');
+    if (!cfg.spawn) throw new Error('the scene does not form: no program was started there');
+    fs.mkdirSync(store, { recursive: true }); fs.writeFileSync(path.join(store, x.id + '.json'), J({ childPid: process.pid, cmd: [cfg.spawn.cmd, ...cfg.spawn.args], startTime: birthToken(process.pid) })); box.heard.clear();
+    fs.writeFileSync(path.join(F.buf, x.id + '.json'), J({ mode: 'chat', goal: null }));
+    const file = await ends(F, hub, x); return { box, F, hub, x, cid: x.cid, file, kept: file ? fs.readFileSync(file, 'utf8') : '' };
+  };
+  /** the hub after its restart: another one over the same folders, that record on disk (`edit`: one of another kind; it answers bytes of its own, or null: none is there) */
+  const later = (w, { edit = null, creatorMod, stays = false } = {}) => { w.box.looks = 0; if (stays) { w.hub.active.clear(); return w.hub; }   // (`stays`: this hub goes on, every window of an earlier start gone again)
+    if (w.file) { const m = JSON.parse(w.kept), t = edit ? edit(m) : undefined; if (t === null) fs.rmSync(w.file, { force: true }); else fs.writeFileSync(w.file, typeof t === 'string' ? t : J(m)); } return hubOn(w.F, { over: w.box.over, creatorMod }); };
+  /** what came of a start, in a line: into that run or not; whose account and which mode the window tells; what a restart of it would know; how often that machine was looked over */
+  const cameOf = (w, hub, id, err) => { const s = id && hub.active.get(id); if (!s) return `${err || 'nothing'} · looks ${w.box.looks}`;
+    const v = RC.runValuesOf(s) || {}, m = hub.metas.get(s.sockName) || {}; return `${s.keeperSid === w.x.id ? 'into it' : 'a start of its own'} · ${s._accountId || (s._authAtSpawn === 'remote-global' && s._valuesNotKnown !== true ? 'its login' : 'nobody')} · ${RC.modeNotRead(s) ? 'mode not known' : s._permissionMode} · a restart knows ${v.accountId || 'nobody'}${v.accountOnly === true ? ' alone' : ''} · kept ${m.accountId || '-'} ${m.valuesNotKnown} · looks ${w.box.looks}`; };
+  /** …a press on a page (`hostId` left out: the create finds the machine by itself); a reply in For you; a delivery */
+  const press = async (w, data, o) => { const hub = later(w, o), sent = []; await quiet(() => hub.H.handle({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, frameOf(w.cid, { hostId: w.box.h.id, ...data }))); return cameOf(w, hub, [...hub.active.keys()][0], (sent.find((m) => m.type === 'error') || {}).code); };
+  const reply = async (w, saved, o) => { const hub = later(w, o); let sock = null; const road = IR.create({ activeSessions: hub.active, discover: async () => ({ cwd: CWD, name: 'listed name', hostId: w.box.h.id }), readUserState: () => ({ sessionConfigs: { [keyOf(w.cid)]: { account: saved } } }), defaultsFor: () => ({}), log() { }, getOpenConversation: () => async (spec, by, x) => { sock = x.ws; await hub.H.handle(x.ws, spec, x.attachedSessions); } });
+    const a = await quiet(() => road.reopen({ sessionKey: keyOf(w.cid) }, { by: 'human:owner' })); return cameOf(w, hub, a.ok ? a.sessionId : null, a.code || a.why) + (sock && sock._headless === true ? '' : ' · NOT a start nobody pressed'); };
+  const woken = async (w, saved, o) => { const hub = later(w, o), d = await delivered(hub, w.cid, { cfg: { account: saved }, stops: true }); return cameOf(w, hub, d.id, `${d.answer.outcome} ${d.answer.code}`); };
+  const INTO = (is, looks = 1) => (is === 'subscription' ? `into it · its login · mode not known · a restart knows subscription alone · kept - own-login · looks ${looks}` : `into it · ${is} · mode not known · a restart knows ${is} alone · kept ${is} true · looks ${looks}`), NO8 = 'held-running · looks 1', OWN8 = 'subscription';
+  const scenes = {}; for (const [road, h] of [['a paired machine', PAIRED], ['by ssh', BYSSH]]) for (const is of ['sub-r1', OWN8]) scenes[`${road}, ${is}`] = await standing(h, is);
+  for (const [name, w] of Object.entries(scenes)) {
+    const is = name.endsWith(OWN8) ? OWN8 : 'sub-r1', not = is === OWN8 ? 'sub-r1' : OWN8;
+    const two = { 'a Resume on a page': await press(w, { accountId: is }), 'a reply in For you': await reply(w, is) }, others = [await press(w, { accountId: not }), await reply(w, not), await press(w, { accountId: 'sub-r2' })], waits = await woken(w, is);
+    ok(Object.values(two).every((s) => s === INTO(is)), `${name}: each start on the account it runs on goes into that run, by a page's Resume and by a reply in For you: the window tells who pays, never this start's mode, and its record keeps both`, two);
+    ok(waits === 'refused ended_unknown · looks 0', `${name}: …a delivery starts nothing there, as before this row: how its last window ended is not known to this hub, and that machine is not even asked`, waits);
+    ok(others.every((s) => s === NO8), `${name}: …a start that names another account is refused by name, as before, nothing started`, others);
+  }
+  const w8 = scenes['a paired machine, sub-r1'], l8 = scenes['by ssh, subscription'];
+  // A DELIVERY starts a conversation again only where its record tells an end it may follow (④): here a person ended it, that end never reached the machine, and its job is allowed to wake it. It is judged on the account
+  // of the saved pick: another one than that run's is refused under the code its waiting row says
+  const ended8 = {}; for (const [name, h, is, not] of [['a paired machine', PAIRED, 'sub-r1', 'sub-r2'], ['by ssh', BYSSH, OWN8, 'sub-r1']]) {
+    const w = ended8[name] = await standing(h, is, async (F, hub, x) => { await endOf(hub, x); return fileOf(hub, x); }), goes = await woken(w, is), no = await woken(w, not);
+    ok(goes === INTO(is) && no === 'failed held-running · looks 1', `${name}: a delivery judged to be paid by the account that run is on goes into it, one judged on another is refused by name`, { goes, no });
+  }
+  const found = [await press(w8, { accountId: 'sub-r1', hostId: undefined }), await press(l8, { accountId: OWN8, hostId: undefined }), await press(w8, { accountId: OWN8, hostId: undefined })];
+  ok(same(found, [INTO('sub-r1'), INTO(OWN8), NO8]), 'a Resume that names no machine: the create finds the machine and the run, judges it by the same word, and that machine is looked over once', found);
+  // …its window alone closed while this hub goes on (its link's program ended): this hub's own note of that run says whose it is. No record is kept of such an end on another machine ⇒ not known to a later start of the hub, asked
+  const shut = await standing(PAIRED, 'sub-r1', async (F, hub, x) => { OPS.noteRun(hub.active, x.id, x.session); hub.active.delete(x.id); return null; }), HERE = { stays: true };
+  const four8 = [await press(shut, { accountId: 'sub-r1' }, HERE), await reply(shut, 'sub-r1', HERE), await press(shut, { accountId: OWN8 }, HERE), await press(shut, { accountId: 'sub-r1' })];
+  ok(same(four8, [INTO('sub-r1'), INTO('sub-r1'), NO8, NO8]), 'its window closed by itself while the hub goes on: the hub\'s own note says the same of the run; after a restart of the hub nothing does, and the start is refused by name', four8);
+  // NOT KNOWN ⇒ asked, as before: a record of an older hub, of a window that had gone into that run itself, of another run, a torn one, and none
+  const UNKNOWN8 = { 'an older record': (m) => { delete m.permissionMode; }, 'a window that had gone into it': (m) => { m.valuesNotKnown = true; }, '…knowing that machine\'s own login': (m) => { m.accountId = null; m.valuesNotKnown = 'own-login'; }, 'another run\'s': (m) => { m.webuiSessionId = 'sess-9-9'; }, 'another start\'s': (m) => { m.createdAt = 1; }, 'a torn one': () => '{"webuiSessionId":', 'none': () => null };
+  const unknown8 = {}; for (const [name, edit] of Object.entries(UNKNOWN8)) unknown8[name] = [await press(w8, { accountId: 'sub-r1' }, { edit }), await press(l8, { accountId: OWN8 }, { edit })];
+  ok(Object.values(unknown8).flat().every((s) => s === NO8), 'where the record does not say who pays for that very run, the start is refused by name, never taken for the same account', unknown8);
+  // a frame names the run and says of itself whose that is: not believed
+  const SAYS8 = { accountId: OWN8, keeperSid: w8.x.id, _paysThere: OWN8, _wentInto: true }, said8 = await press(w8, SAYS8), heeded = await press(w8, SAYS8, { creatorMod: M.load('src/ws-create.js', anchored(WC, ' delete data._paysThere;', '', 'a frame\'s own word stands'), 'frame-believed') });
+  ok(said8 === NO8 && heeded.startsWith('into it · its login · '), 'a frame that names the run and says of itself whose that is: not believed. RED, its word left standing: the window opens on that machine\'s own login, over a run that an account pays', { said8, heeded });
+  // RED: the record a start of the hub keeps of such a run is not asked for (this commit's own first form)
+  const opsBy8 = M.write('src/server/conversation-ops.js', anchored(read('src/server/conversation-ops.js'), ' || (await BOOT.leftRunOf(id)).run', '', 'the orphan not asked for'), 'orphan-unread'), unasked8 = { creatorMod: M.load('src/ws-create.js', anchored(WC, "require('./server/conversation-ops.js').runPays(", `require(${J(opsBy8)}).runPays(`, 'the create over it'), 'orphan-unread') };
+  const unread8 = [await press(w8, { accountId: 'sub-r1' }, unasked8), await reply(l8, OWN8, unasked8), await press(ended8['a paired machine'], { accountId: 'sub-r1' }, unasked8)]; ok(same(unread8, [NO8, NO8, INTO('sub-r1')]), 'RED, the record this hub\'s own start kept not asked for: after its machine went down no start knows whose that run is, and a reply in For you stops', unread8);
+  // RED: the run compared with the pick that is saved with the conversation, for every road reads the pick from there
+  const lineBy8 = M.write('src/spawn/line.js', anchored(read('src/spawn/line.js'), '(await runPays(k.sid)) || \'\'', 'data.accountId', 'the start compared with its own pick'), 'by-the-pick'), dialBy8 = M.write('src/spawn/dial.js', anchored(read('src/spawn/dial.js'), "require('./line.js')", `require(${J(lineBy8)})`, 'the paired road over it'), 'by-the-pick');
+  const indexBy8 = M.write('src/spawn/index.js', anchored(read('src/spawn/index.js'), "require('./dial')", `require(${J(dialBy8)})`, 'the roads over it'), 'by-the-pick'), pickBy8 = M.load('src/ws-create.js', anchored(WC, "require('./spawn')", `require(${J(indexBy8)})`, 'the create over them'), 'by-the-pick');
+  const red8 = await reply(w8, OWN8, { creatorMod: pickBy8 }); ok(red8 === INTO(OWN8), 'RED, the start compared with the pick saved with the conversation: a reply in For you opens a window that names that machine\'s own login, on a run that an account pays', red8);
+  const twice8 = await press(w8, { accountId: 'sub-r1', hostId: undefined }, { creatorMod: M.load('src/ws-create.js', anchored(WC, 'data.keeperSid && data._paysThere !== data.accountId) {', 'data.keeperSid) {', 'the run found is let go again'), 'found-let-go') }); ok(twice8 === INTO('sub-r1', 2), 'RED, the run the create found let go again: that machine is looked over twice', twice8);
 }
 
 say('— ⑤ THE PURE ROWS');
