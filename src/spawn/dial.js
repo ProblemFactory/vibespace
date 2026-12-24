@@ -43,7 +43,7 @@ function dialLadder(c) {
     await step(async () => {
       const dm = await hosts.deviceBounded(h.id, 8000);
       await Promise.all([step(async () => {
-        const r = await dm.runCmd('sh', ['-c', 'rm -f "$HOME/.vibespace/bin/.tok-$1"', 'sh', String(id).replace(/[^\w-]/g, '')], { timeoutMs: 10000, by: (ws && ws._actBy) || 'system:session-end' });
+        const r = await dm.runCmd('sh', ['-c', 'rm -f "$HOME/.vibespace/bin/.tok-$1"', 'sh', String(id).replace(/[^\w-]/g, '')], { timeoutMs: 10000, by: (data.byItself !== true && ws && ws._actBy) || 'system:session-end' });
         if (r && (r.timedOut || r.code)) throw Object.assign(new Error('not removed'), { code: r.timedOut ? 'timeout' : `exit ${Number(r.code)}` });   // an answer, and the file still there
       }), session._dialReversePort && step(() => dm.reverseUnforward(session._dialReversePort))]);
     });

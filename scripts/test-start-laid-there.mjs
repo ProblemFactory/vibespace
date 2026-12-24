@@ -183,9 +183,9 @@ const UNSURE = red(SHIP, 'let at = h; try { at = hosts.get(data.hostId) || h; } 
   }
   {
     const asked = [], redAsked = [], who = { creator: { _actBy: 'human:made-up' } }, fine = () => ({ stdout: '', stderr: '', code: 0 });
-    await paired(WS, ACCT, { ...rm(fine, asked), ...who, stays: true }); await paired(WS, ACCT, { ...rm(fine, asked), stays: true });
-    await by(OTHERS("by: (ws && ws._actBy) || 'system:session-end' });\n        if (r", "by: 'system:session-end' });\n        if (r", 'asked by the hub'), () => paired(WS, ACCT, { ...rm(fine, redAsked), ...who, stays: true }));
-    ok(asked.join() === 'human:made-up,system:session-end', 'the machine is asked by whoever pressed the start, and by the hub where nobody did', asked);
+    await paired(WS, ACCT, { ...rm(fine, asked), ...who, stays: true }); await paired(WS, ACCT, { ...rm(fine, asked), stays: true }); await paired(WS, { ...ACCT, byItself: true }, { ...rm(fine, asked), ...who, stays: true });
+    await by(OTHERS("by: (data.byItself !== true && ws && ws._actBy) || 'system:session-end' });\n        if (r", "by: 'system:session-end' });\n        if (r", 'asked by the hub'), () => paired(WS, ACCT, { ...rm(fine, redAsked), ...who, stays: true }));
+    ok(asked.join() === 'human:made-up,system:session-end,system:session-end', 'the machine is asked by whoever pressed the start, and by the hub where nobody did, a page that asked by itself included (row B-0577)', asked);
     ok(redAsked.join() === 'system:session-end', 'RED (asked by the hub): a machine that asks before the hub acts by itself would hold it up', redAsked);
   }
 }
