@@ -1955,6 +1955,8 @@ if (fs.existsSync('/proc/self')) {
     // at all — was deleted with it.
     { file: 'src/session-store.js', needle: `execFileP('ps', ['-p', String(pid), '-o', 'comm=']`,
       why: 'NAME READ — `isProcessClaudeAsync`, the documented B-3185 r4 twin: its ONE caller is isLockClaude, it decides whether a CARD READS RUNNING, and it is on no kill path (the /api/kill-pid gate asks src/cli-identity.js instead). Kept because the path that reaches it is macOS-per-lock, where the shared predicate is synchronous — a per-lock blocking fork is the 2.242.0 stall.' },
+    { file: 'src/spawn/dial-hold.js', needle: `vs_hb_t=$(LC_ALL=C LANG=C TZ=UTC0 ps -p "$1" -o lstart= 2>/dev/null`,
+      why: 'START-TIME READ (vs_hold_birth, B-fb3d — what a paired machine records of the program it holds and of its holder, the no-/proc rung of the one token form): a VALUE vs_same_proc compares before anything is attached to or signalled; an unanswerable `ps` leaves the birth empty = never proven = left alone, and said.' },
     // 主开发 r8020: the installer carries vs_same_proc VERBATIM (src/proc-identity.js procIdentityShellFns, pinned by test-agent-lock):
     // the start it reads at the check and again at every signal it sends
     { file: 'scripts/vibespace-agentd-install.sh', needle: `vs_sp_ps=$(LC_ALL=C LANG=C TZ=UTC0 ps -p "$1" -o lstart= 2>/dev/null`,
@@ -1985,7 +1987,8 @@ if (fs.existsSync('/proc/self')) {
   // person types between «…» (the look-first sentences tell a person «ps -p PID -o args»: B-0bd4 U2's refusals, their zh / ja rows),
   // and no code writes a call there, so each «…» span is blanked before the line is judged. Whatever stands OUTSIDE them on the same
   // line is still read: a real call in a plain string, or beside a quoted command, stays stray (the red controls by the sweep).
-  const wordsOut = (line) => String(line).replace(/«[^»]*»/g, '«»');
+  // The Chinese and Japanese rows quote the same command in their own marks, 「…」 (B-55ac's Tailscale sentences): one rule, both pairs.
+  const wordsOut = (line) => String(line).replace(/«[^»]*»|「[^」]*」/g, '«»');
   const namesPsP = (line) => { const l = wordsOut(line); return l.includes('ps -p') || PS_ARGV_JS.test(l); };
   // The line scanner, used against BOTH files on disk and the shell text a
   // builder composes at RUNTIME (leg (k) — a source scan cannot see a probe
@@ -2090,8 +2093,10 @@ if (fs.existsSync('/proc/self')) {
   const wBeside = scanPsP('x.js', "say('«ps -p 7 -o args» shows it'); execSync('ps -p ' + pid);", []);
   const wJs = scanPsP('x.js', "t('«ps -p {pid} -o args»'); const r = spawnSync('ps', ['-p', String(pid)]);", []);
   const wWords = scanPsP('x.js', "const wayOutOf = (p) => 'On this machine, «ps -p ' + p + ' -o args» shows what it is';", []);
-  ok(wPlain.stray.length === 1 && wBeside.stray.length === 1 && wJs.stray.length === 1 && wWords.stray.length === 0,
-    'THE WORDS RULE (r8599): a `ps -p` a person reads between «…» is no call; a real call in a plain string, one beside a quoted command, and the JS spelling beside one each stay STRAY', { plain: wPlain.stray, beside: wBeside.stray, js: wJs.stray, words: wWords.stray });
+  const wOwn = scanPsP('x.js', "  'k': '在这台机器上，「ps -p {pid} -o args」可以看它是什么',", []);
+  const wOwnBeside = scanPsP('x.js', "say('「ps -p 7 -o args」'); execSync('ps -p ' + pid);", []), wOpen = scanPsP('x.js', "say('「'); execSync('ps -p ' + pid);", []);
+  ok(wPlain.stray.length === 1 && wBeside.stray.length === 1 && wJs.stray.length === 1 && wWords.stray.length === 0 && wOwn.stray.length === 0 && wOwnBeside.stray.length === 1 && wOpen.stray.length === 1,
+    'THE WORDS RULE (r8599): a `ps -p` a person reads between «…» or 「…」 is no call; a real call in a plain string, one beside a quoted command (either marks), one behind a mark that never closes, and the JS spelling beside one each stay STRAY', { plain: wPlain.stray, beside: wBeside.stray, js: wJs.stray, words: wWords.stray, own: wOwn.stray, ownBeside: wOwnBeside.stray, open: wOpen.stray });
   const deadEntries = PS_P_ALLOWED.filter((a) => !swp.hit.has(a2key(a))).map((a) => `${a.file}: ${a.needle}`);
   ok(!deadEntries.length,
     '…and every allowlist entry still names a line that EXISTS — a stale exemption is how the last busybox-blind probe survived a round of review',
