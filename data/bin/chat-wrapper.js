@@ -665,7 +665,7 @@ function noteFed(f, line, end, size) {
 /** the attach has ended: the lines its program never took are said by their kind; what waited behind a turn that never began goes on, or, where that
  *  program's input is closed for good, comes back with them. The wait for the next attach is short again after a person's message: its output is owed.
  *  `last`: the wrapper's own end, nothing goes on. The end of a line that lacks it alone, turned away because too much waits there (`input-full`), is
- *  given again: the line itself still waits there, and will run */
+ *  given again: the line itself waits there as a rule, and will run */
 function sayUnread(f, why = 'unread', last = false) {
   if (f.lostAfter === null) return;
   const rows = f.rows.filter((r) => r.end > f.lostAfter); f.rows = [];
@@ -709,6 +709,9 @@ function giveAgain(f, took) {
   if (rows.length) log(`${took} bytes of that attach's input went on the link: ${rows.length} line(s) past them wait for the next one`);
   for (const r of torn) sayCut(r.line, r.end - took);
 }
+/** …and an attach that ended with no byte and no word from there (an ssh that never reached that machine) took nothing of what it was given: asked as the next one starts,
+ *  when all it had to say was read */
+function neverStood(f) { if (!f.stood && f.took === null && f.lostAfter === null && f.said === null) giveAgain(f, 0); }
 function sayCut(line, left) {
   const why = remoteExited === null ? 'unread' : 'exit';
   if (left === 1 && why === 'unread') { endOwed = line; inputQueue.unshift(''); return; }   // its end alone is owed: the next attach's first bytes
@@ -755,7 +758,7 @@ function refuseLine(line, why) {
     log(`input refused (${cause}): the control request ${o.request_id} answered as failed`);
     return;
   }
-  const act = OFFSET_MODE && (kind === 'control_response' || (kind === 'user' && !origin));   // B-4f35: an answer, or words that carry no id (a goal, a command, a group's messages handed over); the hub's own clear of a goal names its origin
+  const act = OFFSET_MODE && (kind === 'control_response' || (kind === 'user' && !origin));   // B-4f35: an answer, or words that carry no id (a goal, a command); the hub's own clear of a goal names its origin
   if (act) { lostActs[why === 'held' || why === 'unread' ? why : 'exit']++; if (!refusedFlush) refusedFlush = setImmediate(flushRefused); }
   log(`input refused (${cause}): a ${origin ? origin + ' ' : ''}${kind} line not written — ${act ? 'counted for the person' : 'said here only'}`);
 }
@@ -2000,6 +2003,7 @@ function processLine(line) {
   if (msg.type === '_remote_mayrun') {
     remoteMayRun = { pid: Number.isSafeInteger(msg.pid) && msg.pid > 0 ? msg.pid : null, why: msg.why === 'unread' ? 'unread' : 'no-birth' };
     log(`remote session may still run on the host (pid ${remoteMayRun.pid}, ${remoteMayRun.why}) — not ended; not attached again`);
+    giveAgain(feed, 0);   // B-4f35: the keeper that says so has nobody to hand an input to and reads none: what this attach was given is said at the end (finalize)
     return;
   }
   noteFacts(msg);   // the conversation's facts (memory only — see the head of this file)
@@ -2302,6 +2306,7 @@ function startChild() {
     process.exit(1);
   }
   childDead = false;
+  if (OFFSET_MODE) neverStood(feed);
   feed = freshFeed();   // B-4f35: an attach counts its own bytes
   const me = child;   // B-60a0 U3: THIS start's handle — a kill's replaced one is told apart from the next
   // 主开发 r8121: the child's input has its error listener from the spawn — an input stream's error with no listener ended the whole
