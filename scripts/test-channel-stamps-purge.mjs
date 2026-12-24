@@ -17,7 +17,9 @@
 //   (m8d) (2) A FAMILY HELD BETWEEN A PURGE's ASK AND THE WRITER's TURN answers the purge false: the index's first write held
 //         on the stand-in thread, the purge's compaction asked behind it, an index.json APPEARS meanwhile (its exclusive create
 //         meets it, the index family held) — the side file's turn writes nothing. CONTROL: the writer's settle alone as the
-//         answer (the tip's) — true with nothing written — red.
+//         answer (the tip's) — true with nothing written — red. r17080: the same ask where the side file's bytes were made after
+//         it and only wait for the thread: they land, no name is left, and true is the honest answer. CONTROL: a purge that leaves
+//         the names in memory: true with the names on the disk — red. Which write comes first is made by the leg, never by a clock.
 //   (m8f) (r4676; r4666: the compaction STAYS owed) THE WRITER's THREAD LOST IN FLIGHT with the purge's compaction: its requeue
 //         asks the store again with no answer for the handed bytes — they are made again and land on the restarted thread; the
 //         side file holds none of the names and the purge answers true. CONTROL: the release's line — produce answers «equal to
@@ -160,39 +162,48 @@ console.log('(m8b–m8e) B-360d: a purge\'s ONE door — «done» only once a co
   const flc = await flightRun('flight-c', NOCOMPACTNOW);
   ok(flc.askedInFlight && flc.inSide && flc.landed !== true, `(m8c) CONTROL: the purge that does not ask its compaction at once — the landing before it clears the owed mark and nothing follows (${flc.compactions} compaction(s)), its names left in the side file (${flc.inSide}), it answered ${flc.landed} — red`, flc);
 
-  // (m8d) A FAMILY HELD BETWEEN A PURGE's ASK AND THE WRITER's TURN (r4642 (2))
+  // (m8d) A FAMILY HELD BETWEEN A PURGE's ASK AND THE WRITER's TURN (r4642 (2)). THE LAW (r17080): the purge answers true only where bytes made after its ask landed and no
+  // name of the account is on the disk; whether the family is held by then does not say it. Which of the two writes comes first is MADE here, never waited for: the thread holds
+  // the index's first write until the leg lifts it, and the side file's own next write is behind it (`made` false) or has its bytes already (`made`)
   const NOLANDDOOR = ['    return W().durable(stampsFile).then((ok) => ok !== false && stampsLandedAfter >= ask, () => false);', '    return W().durable(stampsFile);'];   // stale-pins: kept (the RED control restores the tip's answer)
-  const heldRun = async (tag, cut) => {
+  const NAMESSTAY = ['if (String(k).startsWith(pre)) { stampMap.delete(k); stampsDirty = true; purgedStamps = true; }', 'if (String(k).startsWith(pre)) { stampsDirty = true; purgedStamps = true; }'];
+  const heldRun = async (tag, cut, { made = false } = {}) => {
     const dir = path.join(ROOT, `m-${tag}`); fs.mkdirSync(dir, { recursive: true });   // a fresh folder: the index read missing (its first write the exclusive create)
     fs.mkdirSync(path.join(dir, 'msgs', 'planted'), { recursive: true }); fs.writeFileSync(path.join(dir, 'msgs', 'planted', 'c.ndjson'), '');   // row B-f37d A1 (4): a folder where NO message log and NO journal stand lands an EMPTY index at the open (its births ride the journal); this scene's subject is the release's road — births owing the index's FIRST WHOLE WRITE — which A1 keeps where a log stands (H3's start): one is planted
     const w = SW.create({ log: quiet, workerPath: STAND, pace: PACED });
     const st = loadCut(cut).createChannelStore({ dir, log: quiet, writer: w, stampsDebounceMs: DEB });
     const ixFile = path.join(dir, 'index.json');
+    const seen = async (what, is) => { const end = performance.now() + BOUND_MS; while (!is() && performance.now() < end) await sleep(TICK_MS); const y = is(); if (!y) console.error(`  HARNESS (m8d ${tag}): ${what}: not seen within ${BOUND_MS} ms`); return y; };
+    const stamped = () => { for (let i = 0; i < 10; i++) { st.stamps.set(`gone/g${i}`, { lastPollAt: T + i }); st.stamps.set(`keep/k${i}`, { lastPollAt: T + i }); } };
     let r = null;
-    SAND.hold('index.json', HOLD_MS);
+    SAND.clearApplied('index.json'); SAND.holdUntil('index.json');
     try {
       await st.index.update(() => { for (let i = 0; i < 10; i++) { st.index.entry('gone', `g${i}`, { create: true }); st.index.entry('keep', `k${i}`, { create: true }); } });
-      for (let i = 0; i < 10; i++) { st.stamps.set(`gone/g${i}`, { lastPollAt: T + i }); st.stamps.set(`keep/k${i}`, { lastPollAt: T + i }); }
-      const end = performance.now() + BOUND_MS;
-      while (!flying(w, ixFile) && performance.now() < end) await sleep(TICK_MS);
-      const inFlight = flying(w, ixFile);
-      if (!inFlight) console.error(`  HARNESS (m8d ${tag}): the index's first write was never seen on the thread within ${BOUND_MS} ms`);
+      if (!made) { stamped(); st.stamps.flush(); }   // in the rows' own turn, before the index's write can begin: the names are in the side file, and its next write is the same thread's
+      const inFlight = await seen('the index\'s first write on the thread', () => SAND.applied('index.json').includes('hold'));
       fs.writeFileSync(ixFile, '{"v":1,"conversations":{}}\n');   // the file that APPEARED (a late mount's) — its exclusive create will meet it
-      const p = st.purgeAccount('gone');
+      if (made) stamped();   // the side file's first bytes are asked with the purge, in one turn: made after its ask, beside the index's write, and they wait for the thread
+      const d0 = onDiskOf(st), before = made ? d0.inSide || d0.inJournal : d0.inSide, c0 = st.stamps.stats().compactions, p = st.purgeAccount('gone');
       const askedInFlight = flying(w, ixFile);   // the purge's ask (synchronous at its call) inside the index's flight
+      const waits = !made || await seen('the side file\'s bytes, made and waiting', () => flying(w, st.stamps.file));
+      SAND.unhold('index.json');
       const pr = await p;
       const stamps = await Promise.race([pr.stamps, sleep(BOUND_MS).then(() => 'timeout')]);
       const why = w.whyNotDurable(ixFile);
-      r = { inFlight, askedInFlight, stamps, appeared: !!(why && why.code === 'EEXIST') };
+      r = { inFlight, before, askedInFlight, waits, stamps, landed: st.stamps.stats().compactions - c0, appeared: !!(why && why.code === 'EEXIST'), ...onDiskOf(st) };
     } finally { SAND.unhold('index.json'); }
     w.stop();
     return r;
   };
+  const scene = (x) => x.inFlight && x.before && x.askedInFlight && x.waits && x.appeared, lawful = (x) => x.stamps !== true || (x.landed >= 1 && !x.inSide && !x.inJournal);
   const hd = await heldRun('held', null);
-  ok(hd.inFlight && hd.askedInFlight && hd.appeared && hd.stamps === false, `(m8d) A FAMILY HELD BETWEEN A PURGE's ASK AND THE WRITER's TURN: the purge asked during the index's held first write (${hd.askedInFlight}), the index appeared (${hd.appeared}) and its family is held — the purge answers ${hd.stamps}, never true with nothing written`, hd);
+  ok(scene(hd) && lawful(hd) && hd.stamps === false && hd.landed === 0 && hd.inSide, `(m8d) A FAMILY HELD BETWEEN A PURGE's ASK AND THE WRITER's TURN: the purge asked during the index's held first write (${hd.askedInFlight}), the index appeared (${hd.appeared}) and its family is held — ${hd.landed} writes of the side file after the ask, the names still in it (${hd.inSide}): the purge answers ${hd.stamps}, never true with nothing written`, hd);
   const hdc = await heldRun('held-c', NOLANDDOOR);
-  ok(hdc.askedInFlight && hdc.appeared && hdc.stamps === true, `(m8d) CONTROL: the writer's settle alone as the answer — the purge answers ${hdc.stamps} with nothing written — red`, hdc);
-
+  ok(scene(hdc) && hdc.stamps === true && hdc.landed === 0 && hdc.inSide && !lawful(hdc), `(m8d) CONTROL: the writer's settle alone as the answer — the purge answers ${hdc.stamps} with nothing written, the names still in the side file (${hdc.inSide}) — red`, hdc);
+  const hm = await heldRun('held-made', null, { made: true });
+  ok(scene(hm) && lawful(hm) && hm.stamps === true && hm.keepOnDisk, `(m8d) …and where the side file's bytes were made after the ask and landed (${hm.landed}), true is the honest answer, the family held or not: no byte of the names in the side file (${hm.inSide}) or the journal (${hm.inJournal}), the other account kept`, hm);
+  const hmc = await heldRun('held-made-c', NAMESSTAY, { made: true });
+  ok(scene(hmc) && hmc.stamps === true && hmc.landed >= 1 && hmc.inSide && !lawful(hmc), `(m8d) CONTROL: a purge that leaves the names in memory — bytes made after its ask landed (${hmc.landed}) and hold them (${hmc.inSide}); it answers ${hmc.stamps} — red`, hmc);
 
   // (m8f) r4676: the writer's thread lost in flight — the handed bytes are made again
   const NOREMAKE = ['    if (!stampsDirty && !(stampsCompactOwed && stampsHanded)) { stampsCompactOwed = false; return null; }\n    if (!stampsCompactOwed) return null;', '    if (!stampsDirty) { stampsCompactOwed = false; return null; }\n    if (!stampsCompactOwed) return null;'];   // the paced branch (the line after it is its own)   // stale-pins: kept (the RED control restores the release's line)

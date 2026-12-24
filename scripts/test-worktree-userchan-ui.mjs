@@ -32,6 +32,7 @@ import { scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRoote
 import { gitEnvFrom } from './git-env.mjs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
+import { parseExpressionAt } from 'acorn';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): the starts' own temp folder
@@ -217,16 +218,26 @@ console.log('— reloaded history: SendUserFile links (round-4 verifier)');
 console.log('— active-sessions payload → _merge() (whitelist drift)');
 {
   const srv = fs.readFileSync(path.join(repo, 'server.js'), 'utf8');
-  const pushed = srv.split('function activeSessionsPayload()')[1].split('\n  return activeList;')[0].split('activeList.push({')[1];
-  const payloadKeys = new Set();
-  let depth = 0;
-  for (const raw of pushed.split('\n')) {
-    const line = raw.replace(/\/\/.*$/, '');
-    if (/^\s*\}\);/.test(line)) break;
-    if (depth === 0) for (const m of line.matchAll(/(?:^|[,{])\s*([A-Za-z_$][\w$]*)\s*:/g)) payloadKeys.add(m[1]);
-    depth += (line.match(/[{[(]/g) || []).length - (line.match(/[}\])]/g) || []).length;
-  }
-  ok('the active-sessions payload parsed (the guard has something to compare against)', payloadKeys.size >= 20, [...payloadKeys].join(','));
+  // THE LIST'S OWN NAMES COME FROM THE SYNTAX TREE (主开发 r17092), never from the line: a comment of either kind names no fact, nor does what stands inside a value (an object
+  // handed to a call, one under another name). A spread's objects do, behind a `?`, a `:` or an `&&`; one whose names nobody can read is told in `unread`, never passed over.
+  const payloadOf = (src) => {
+    const nodes = new Map(), unread = [], from = src.indexOf('function activeSessionsPayload()');
+    const find = (n, is) => { if (!n || typeof n !== 'object') return null; if (is(n)) return n; for (const v of Object.values(n)) { const f = find(v, is); if (f) return f; } return null; };
+    const names = (e) => {
+      if (e.type === 'ObjectExpression') for (const p of e.properties) {
+        if (p.type === 'SpreadElement') names(p.argument); else if (p.computed) unread.push(src.slice(p.start, p.end)); else nodes.set(p.key.name ?? String(p.key.value), p);
+      } else if (e.type === 'ConditionalExpression') { names(e.consequent); names(e.alternate); }
+      else if (e.type === 'LogicalExpression') { if (e.operator !== '&&') names(e.left); names(e.right); }
+      else if (e.type !== 'Literal') unread.push(src.slice(e.start, e.end));
+    };
+    try {
+      const push = from < 0 ? null : find(parseExpressionAt(src, from, { ecmaVersion: 'latest' }), (n) => n.type === 'CallExpression' && src.slice(n.callee.start, n.callee.end) === 'activeList.push');
+      if (push) names(push.arguments[0]); else unread.push('no activeList.push in activeSessionsPayload()');
+    } catch (e) { unread.push(`not parsed: ${e.message}`); }
+    return { nodes, unread };
+  };
+  const { nodes: payloadNodes, unread } = payloadOf(srv), payloadKeys = new Set(payloadNodes.keys());
+  ok('the active-sessions payload parsed (the guard has something to compare against), and each of its names can be read', payloadKeys.size >= 20 && unread.length === 0, JSON.stringify({ unread, keys: [...payloadKeys] }));
 
   const sb = fs.readFileSync(path.join(repo, 'src/lib/sidebar.js'), 'utf8');
   const listSrc = sb.split('const LIVE_SESSION_FACTS = Object.freeze({')[1].split('\n});')[0];
@@ -241,11 +252,22 @@ console.log('— active-sessions payload → _merge() (whitelist drift)');
   // (isSignInRow) — a filter, so carrying it would be a dead fact; the pin below holds the read in place.
   const HANDLED = new Set(['id', 'name', 'cwd', 'host', 'hostName', 'createdAt', 'backend', 'backendSessionId',
     'sessionKey', 'claudeSessionId', 'sourceKind', 'agentKind', 'agentRole', 'agentNickname', 'parentThreadId', 'mode', 'purpose']);
-  const missing = [...payloadKeys].filter((k) => !HANDLED.has(k) && !facts.includes(k));
-  const dead = facts.filter((k) => !payloadKeys.has(k));
+  const missingOf = (keys) => [...keys].filter((k) => !HANDLED.has(k) && !facts.includes(k)), deadOf = (keys) => facts.filter((k) => !keys.has(k));
+  const missing = missingOf(payloadKeys), dead = deadOf(payloadKeys);
   ok('EVERY live fact the server publishes is either renamed/derived by name or carried by LIVE_SESSION_FACTS — a new payload key fails HERE, not silently in production',
     missing.length === 0, 'not carried: ' + JSON.stringify(missing));
   ok('…and no dead entries (a fact the payload stopped sending must leave the list)', dead.length === 0, 'dead: ' + JSON.stringify(dead));
+  // CONTROLS (主开发 r17092): one carried fact's whole entry (`fact`, the first of the list) is taken out of a copy of server.js and a plant stands in its place. Read by the line, each of the first four gave
+  // the other answer: a comment inside a row hid the fact behind it (`letGo`), and a name in a call's argument (`{ shown: true }`) was a fact of its own.
+  const [fact, entry] = [...payloadNodes].find(([k]) => facts.includes(k)) || ['', { start: 0, end: 0 }];
+  const planted = (by) => { const g = payloadOf(srv.slice(0, entry.start) + by + srv.slice(entry.end)), keys = new Set(g.nodes.keys()); return JSON.stringify({ missing: missingOf(keys), dead: deadOf(keys), unread: g.unread }); };
+  const says = (by, want) => { const got = planted(by); return [got === JSON.stringify({ missing: [], dead: [], unread: [], ...want }), got]; };
+  ok('RED COPY: a fact that is left in a comment alone, of either kind, is DEAD', ...says(`id /* and, ${fact}: 1 */, id, // and, ${fact}: 1\n      id`, { dead: [fact] }));
+  ok('…and one behind a comment in the middle of its line is seen: a new one is NOT CARRIED, the old one is not dead', ...says(`id, /* a word: of it, — */ plant: 1, /* and */ ${fact}: 1`, { missing: ['plant'] }));
+  ok('RED COPY: a fact that is left in the argument of a call alone, or under another name, is DEAD', ...says(`id: f(s, { ${fact}: 1 }), mode: { ${fact}: 1 }`, { dead: [fact] }));
+  ok('…and a new name there is no fact of the list', ...says(`${fact}: f(s, { plant: true }, [{ plant: 1 }])`, {}));
+  ok('a spread counts, behind a `?`, a `:` or an `&&`: its new names are NOT CARRIED, the old one is not dead', ...says(`...(s.a ? { one: 1, ${fact}: 1 } : { two: 1 }), ...(s.b && { three: 1 }), ...(s.c ? { four: 1 } : null)`, { missing: ['one', 'two', 'three', 'four'] }));
+  ok('…and a spread whose names nobody can read is told, never passed over', ...says(`${fact}: 1, ...factsOf(s)`, { unread: ['factsOf(s)'] }));
   // ci-344-reds: a HANDLED key is a claim that _merge() reads it by NAME — for `purpose` that read is the sign-in filter
   const dayOne = fs.readFileSync(path.join(repo, 'src/day-one.js'), 'utf8');
   ok('`purpose` is HANDLED because _merge() reads it by name: a sign-in row is dropped before the webui-only unshift (isSignInRow(ws) → row.purpose === SIGN_IN)',

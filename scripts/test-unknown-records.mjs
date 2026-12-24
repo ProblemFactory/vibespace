@@ -31,6 +31,8 @@ function editAnchor(text, from, to, file, mode = 'one') {
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+/** ONE NOTICE'S BRANCH of the renderer's text: from its own test to the next notice's, whatever either grows by. Never a number of characters: a branch that grew past the number was judged without its end (r17080); no next notice = nothing to read, never the rest of the file */
+const noticeBranch = (src, kind) => { const own = "noticeKind === '", i = src.indexOf(`${own}${kind}'`), j = i < 0 ? -1 : src.indexOf(own, i + own.length); return j < 0 ? '' : src.slice(i, j); };
 const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
 const MM = require(path.join(REPO, 'src/message-manager.js'));
 const cards = (mm) => mm.messages.filter((m) => m.noticeKind === 'unknown-record');
@@ -330,7 +332,7 @@ console.log('§7 codex: item_completed McpToolCall is THE MCP tool card; the wra
 console.log('§8 the renderers for the routed names escape every harness string and never auto-open a url');
 {
   const cr = read('src/lib/chat-renderers.js');
-  const branch = (kind) => { const i = cr.indexOf(`noticeKind === '${kind}'`); return i >= 0 ? cr.slice(i, i + 2200) : ''; };
+  const branch = (kind) => noticeBranch(cr, kind);
   ok("harness-notification: a stop-hook-error notice is a HOOK card (chat.showHookCards covers it) AND the stop-hook notice (chat.showStopHookErrorNotice, off by default hides it via body.hide-stop-hook-notice)", gateOf(/b\.key === 'stop-hook-error'\) el\.classList\.add\('chat-msg-hook', 'chat-stop-hook-notice'\)/.test(branch('harness-notification'))) && gateOf(/body\.hide-stop-hook-notice \.chat-stop-hook-notice \{ display: none; \}/.test(fs.readFileSync(path.join(REPO, 'public/chat.css'), 'utf8'))) && gateOf(/hide-stop-hook-notice/.test(fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf8'))) && gateOf(/if \(hiddenRecord\(el\)\) return 'skip';/.test(fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8'))) && verdictOf(/\['hide-stop-hook-notice', 'chat-stop-hook-notice'\]/.test(fs.readFileSync(path.join(REPO, 'src/lib/chat-needs-card.js'), 'utf8'))) /* B-2adb's follow-up: the fold reads the ONE list of hidden records */); // stale-pins: kept (the stop-hook words read from app.js, chat.css and chat-needs-card.js, never chat-view.js)
   ok('harness-notification: the text is escaped, priority classes carry the colour, the icon is SVG (UI_ICONS)', gateOf(/escHtml\(b\.text \|\| ''\)/.test(branch('harness-notification'))) && gateOf(/chat-harness-notice-\$\{pri\}/.test(branch('harness-notification'))) && verdictOf(/UI_ICONS\.alert/.test(branch('harness-notification'))));
   ok('away-summary: the model text goes through renderMarkdown (marked + DOMPurify), never innerHTML raw', verdictOf(/this\.renderMarkdown\(msg\.content\[0\]\.text\)/.test(branch('away-summary'))));
@@ -432,8 +434,12 @@ console.log('§10 lane classifier-stop-card: system/informational is HANDLED on 
 
   // the renderer + its words
   const cr = read('src/lib/chat-renderers.js');
-  const br = (kind) => { const i = cr.indexOf(`noticeKind === '${kind}'`); return i >= 0 ? cr.slice(i, i + 2000) : ''; };   // 2000: the banner's branch grew one `say` (E4 r9142: a record past the line bound)
+  const br = (kind, src = cr) => noticeBranch(src, kind);
   ok('renderer: the banner escapes the CLI text and titles the level through t(); the stop card escapes the model and the CLI lines (in a details expander) and words its head through t()', gateOf(/escHtml\(b\.text \|\| ''\)/.test(br('harness-informational'))) && gateOf(/t\('Harness message · \{level\}'/.test(br('harness-informational'))) && gateOf(/escHtml\(b\.model\)/.test(br('safety-stop'))) && gateOf(/<details|createElement\('details'\)/.test(br('safety-stop'))) && gateOf(/escHtml\(cli\)/.test(br('safety-stop'))) && verdictOf(/t\('A safety check stopped the reply above — the rest was withheld and the agent was told not to repeat it'\)/.test(br('safety-stop'))));
+  const RAW = editAnchor(cr, "(auto ? escHtml(auto.text) : escHtml(b.text || ''))", "(auto ? escHtml(auto.text) : (b.text || ''))", 'src/lib/chat-renderers.js'), GROWN = editAnchor(cr, "const lv = ['info', 'notice', 'suggestion', 'warning'].includes(b.level)", `/* ${'grown '.repeat(700)}*/ const lv = ['info', 'notice', 'suggestion', 'warning'].includes(b.level)`, 'src/lib/chat-renderers.js');
+  const NEAR = editAnchor(cr, "${escHtml(b.text || '')}${hint}", "${b.text || ''}${hint}", 'src/lib/chat-renderers.js');
+  const escapes = (src, kind = 'harness-informational') => /escHtml\(b\.text \|\| ''\)/.test(br(kind, src));
+  ok('CONTROL: a banner that draws the CLI text as it comes is not passed, nor is the notification before it, whose neighbour has the same escape (each is read in its own branch), and a banner whose branch grew by thousands of characters is read to its end', !escapes(RAW) && !escapes(NEAR, 'harness-notification') && escapes(cr, 'harness-notification') && escapes(NEAR) && escapes(GROWN) && br('harness-informational', GROWN).length > br('harness-informational').length + 4000, { raw: escapes(RAW), near: escapes(NEAR, 'harness-notification'), grown: escapes(GROWN) });
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   ok('zh / ja carry both new keys (the zh head is the owner\'s wording)', gateOf(zh.includes('"A safety check stopped the reply above — the rest was withheld and the agent was told not to repeat it": "安全检查拦下了上面这条回复——其余内容已被扣下，agent 已被告知不要重复"')) && gateOf(/"Harness message · \{level\}": "/.test(zh)) && gateOf(/"A safety check stopped the reply above[^"]*": "安全チェック/.test(ja)) && verdictOf(/"Harness message · \{level\}": "/.test(ja)));
 
@@ -490,7 +496,7 @@ console.log('§11 lane cli-2-1-288-records (B-e05e): claude 2.1.288\'s eight new
   const ctl = createMessageManager('claude', 'test-288-ctl');
   ctl.processLive({ type: 'system', subtype: 'ui_banner', plugin: 'p', text: 'x', uuid: 'c1', session_id: S });
   ok('CONTROL: an invented ui_banner (undeclared) still renders the red Unknown-event card — the next upstream feature stays visible', cards(ctl).length === 1, ctl.messages.map((m) => m.noticeKind));
-  const crx = read('src/lib/chat-renderers.js'); const ib = crx.slice(crx.indexOf("noticeKind === 'harness-informational'"), crx.indexOf("noticeKind === 'harness-informational'") + 1800);
+  const crx = read('src/lib/chat-renderers.js'); const ib = noticeBranch(crx, 'harness-informational');
   const KEY = 'The CLI warns the instructions are large: {chars} characters (limit {limit})';
   ok('renderer: the instruction-size notice is OUR words through t() (escaped) on the same dim card; zh + ja carry the line', gateOf(/b\.say === 'instruction-size' \? escHtml\(t\('The CLI warns the instructions are large: \{chars\} characters \(limit \{limit\}\)'/.test(ib)) && verdictOf(['zh', 'ja'].every((l) => read('src/lib/i18n-' + l + '.js').includes(JSON.stringify(KEY) + ':'))));
   ok('every one is a declared 2.1.288 row (SHAPE_SINCE) and on exactly one normalizer list', verdictOf(Object.keys(REC).every((st) => R.SHAPE_SINCE['system/' + st] === '2.1.288' && (MM.HANDLED_SYSTEM_SUBTYPES.has(st) !== MM.KNOWN_IGNORED_SYSTEM_SUBTYPES.has(st)))));
@@ -528,7 +534,7 @@ console.log('§12 lane record-oracle-2-1-296 + lane drift-card-restore: claude 2
 
   // THE RENDERER: the attachments line in our words; a stored FIELD-ONLY drift card renders nothing, an enum card still renders
   const cr = read('src/lib/chat-renderers.js');
-  const ib = cr.slice(cr.indexOf("noticeKind === 'harness-informational'"), cr.indexOf("noticeKind === 'harness-informational'") + 1600);
+  const ib = noticeBranch(cr, 'harness-informational');
   const KEY = '{missing} of {sent} attached files did not reach Claude';
   ok('renderer: the attachments line is OUR words through t() (escaped through the same auto path), the codes only on hover; zh + ja carry the line', gateOf(/b\.say === 'attachments-missing' \? attachmentsMissingWords\(p\)/.test(ib)) && gateOf(/function attachmentsMissingWords\(p\) \{[\s\S]{0,200}t\('\{missing\} of \{sent\} attached files did not reach Claude'/.test(cr)) && verdictOf(['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes(JSON.stringify(KEY) + ':'))));
   ok('renderer: a stored unknown-fields card (enum-only, field-naming, from .276 or later) is NOT drawn in the chat (lane door-healthy-chat) — its words left the dictionaries; the normalizer still keeps ONE notice per shape (the chip counts it, ⚙ Diagnostics lists it)', !/New fields on a known record'\) : t\('An undeclared value on a known record'\)/.test(cr) && !/isQuietDrift/.test(cr) && verdictOf(['zh', 'ja'].every((l) => !read(`src/lib/i18n-${l}.js`).includes(JSON.stringify('An undeclared value on a known record') + ':'))));
