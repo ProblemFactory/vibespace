@@ -49,10 +49,11 @@
 const fs = require('fs');
 const path = require('path');
 
+const claudeRun = (session) => !!session && (session.backend || 'claude') === 'claude';
 /** a Claude conversation on this computer: the one whose lock and transcript this machine reads */
-const localClaude = (session) => !!session && !session.host && (session.backend || 'claude') === 'claude';
+const localClaude = (session) => claudeRun(session) && !session.host;
 /** …and its terminal on a paired machine: nobody here can ever tell whose conversation it shows (its id carries no time, its transcript lies there), so nothing its start picked is saved with one (conversation-ops settlePicks) */
-const neverTold = (session) => !!session && session.mode !== 'chat' && !!session.host && (session.backend || 'claude') === 'claude';
+const neverTold = (session) => claudeRun(session) && session.mode !== 'chat' && !!session.host;
 
 /** Should the lock capture run (still) for this session?
  *  local + claude + (no id yet | a pending fork still carrying its source's
