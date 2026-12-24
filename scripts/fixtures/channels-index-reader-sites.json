@@ -517,6 +517,10 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "threadPlaceAt": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "threadRead": {
     "n": 1,
     "kind": "paused-road"
@@ -576,6 +580,10 @@
     "kind": "paused-road"
    },
    "writeThreadCut": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "writeThreadPlace": {
     "n": 1,
     "kind": "paused-road"
    }

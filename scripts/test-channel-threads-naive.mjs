@@ -312,6 +312,33 @@ console.log('⑦ the pane: an answer, the words of a box, a line it says of itse
   ok(s.walk === '/c/thread/b0/refresh' && s.walkSaid === 1 && s.walkAgain === s.walk && s.walkThen === 0, 'a walk that could not be told says so once, is asked again when the replies are read, and its line goes', J(s));
   ok(sd.again === 4, `RED, nothing swept: the same line stands ${sd.again} times`, J(sd));
 
+  // B-24f6: a long thread that is still being fetched, and a whole page of it that came since: the pane's newest page is no neighbour of the rows drawn
+  const long = async (mod) => {
+    const w = world(mod), o = {}, last = () => { const l = w.p.el.querySelector('.chanthread-list').children; return l[l.length - 1].dataset.threadMore ? 'more' : l[l.length - 1].dataset.vid; };
+    const page = (from, to, more) => ({ ok: true, records: Array.from({ length: to - from + 1 }, (_, i) => REC(`l${from + i}`, `reply ${from + i}`, { replyTo: 'l0' })), thread: { key: 'l0', root: 'l0', count: to, separate: false, walked: true, ...(more ? { more: true } : {}) } });
+    const rows = () => { const r = w.rows().split(','); return `${r[0]}…${r.at(-1)} ${r.length}, ${w.lines()} line, ends ${last()}`; };
+    w.p.open({ key: 'l0', root: 'l0', count: 49 }); (await w.ask()).answer(page(1, 49, true)); await w.quiet(); o.first = rows();
+    w.p.onConversation(); (await w.ask()).answer(page(3, 52, true)); await w.quiet(); o.near = rows();
+    w.p.onConversation(); (await w.ask()).answer(page(71, 120, false)); await w.quiet(); o.far = rows();
+    w.p.close(); return o;
+  };
+  const lg = await long(PANE), lr = await long(await paneOf('pane-gap', '(lastDrawn < 0 ? replies.length >= PANE_PAGE - 1 :', '(lastDrawn < 0 ? false :'));
+  ok(lg.first === 'l1…l49 49, 1 line, ends more' && lg.near === 'l1…l52 52, 1 line, ends more', 'a thread that is still being fetched says so behind its last reply, once, whatever comes in between', J(lg));
+  ok(lg.far === 'l71…l120 50, 0 line, ends l120', 'a whole page of later replies: the list is drawn anew with it, and the line goes with the last of them', J(lg));
+  ok(lr.far === 'l1…l120 102, 0 line, ends l120', `RED, drawn behind the rows that stand: eighteen replies between them are nowhere (${lr.far})`, J(lr));
+
+  // …and replies that come between two of those drawn: the first fifty and a later one stood there, the load brought some of what lies between
+  const between = async (mod) => {
+    const w = world(mod), o = {}, th = { key: 'k0', root: 'k0', count: 9, separate: false, walked: true };
+    const page = (...n) => ({ ok: true, records: n.map((i) => REC(`k${i}`, `reply ${i}`, { replyTo: 'k0' })), thread: th });
+    w.p.open({ key: 'k0', root: 'k0', count: 9 }); (await w.ask()).answer(page(1, 2, 8)); await w.quiet(); o.first = w.rows();
+    w.p.onConversation(); (await w.ask()).answer(page(1, 2, 5, 6, 8, 9)); await w.quiet(); o.then = w.rows();
+    w.p.close(); return o;
+  };
+  const bg = await between(PANE), br = await between(await paneOf('pane-between', 'replies.slice(0, lastDrawn).some(', 'replies.slice(0, 0).some('));
+  ok(bg.first === 'k1,k2,k8' && bg.then === 'k1,k2,k5,k6,k8,k9', 'replies that come between two of those drawn stand at their own place', J(bg));
+  ok(br.then === 'k1,k2,k8,k5,k6,k9', `RED, drawn behind the rows that stand: the order is lost (${br.then})`, J(br));
+
   // the WINDOW's own text, cut out and run over a list that is no element: what heals a page drawn without its places, and what is told while a page is out
   const WIN = fs.readFileSync(path.join(REPO, 'src/lib/channel-window.js'), 'utf-8'), KEY = 'acct/room';
   const cutOf = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error(`SETUP: the window's text moved: ${from}`); return src.slice(a, b); };

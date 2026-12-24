@@ -8451,6 +8451,7 @@ export default {
   "in thread": "在话题中",
   "Reply to this message in the thread": "在话题中回复这条消息",
   "this thread is not loaded yet — opening it loads it": "这个话题还没加载 — 打开它就会加载",
+  "Later replies of this thread are still being fetched…": "这个话题后面的回复还在补取…",
   "Older replies of this thread cannot be loaded here — the channel lists a thread from its newest replies; open it in the channel's own app to read further back": "这个话题更早的回复无法在这里加载 — 该渠道只从最新的回复开始列出话题；请在渠道自己的应用里查看更早的内容",
   "No replies yet.": "还没有回复。",
   "Replying to {who}": "回复 {who}",

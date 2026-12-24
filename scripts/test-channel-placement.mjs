@@ -73,7 +73,7 @@ fs.rmSync(ROOT, { recursive: true, force: true });
 fs.mkdirSync(ROOT, { recursive: true });
 
 // ── the vendor rows: the SHIPPED declarations + Slack / Telegram as fixtures (spec §2.2, vendor facts S4 / T1–T2) ──
-const SLACK = { receive: 'poll', history: 'page', sendAs: ['user'], identityMarking: 'unknown', threads: { read: 'vendor', replyInto: true, listing: 'separate', placements: ['chat', 'thread', 'thread+chat'], filePlacements: ['chat', 'thread'], rootReply: 'thread' }, sendAttachments: { maxCount: 10, maxTotalBytes: 25e6, withText: true, alone: true } };
+const SLACK = { receive: 'poll', history: 'page', sendAs: ['user'], identityMarking: 'unknown', threads: { read: 'vendor', replyInto: true, listing: 'separate', order: 'oldest', placements: ['chat', 'thread', 'thread+chat'], filePlacements: ['chat', 'thread'], rootReply: 'thread' }, sendAttachments: { maxCount: 10, maxTotalBytes: 25e6, withText: true, alone: true } };
 const TELEGRAM = { receive: 'push', pushTransport: 'long-poll', pushAckBudgetMs: 3000, history: 'none', sendAs: ['bot'], identityMarking: 'marked', threads: { read: 'chain', replyInto: false, listing: 'none', placements: ['chat', 'quote'], rootReply: 'quote' } };
 const VENDORS = { lark: lark.caps, slack: SLACK, telegram: TELEGRAM, gmail: gmail.caps, agents: agents.caps, webhook: webhook.caps, fake: fake.fakePoll.caps, 'fake-push': fake.fakePush.caps };
 

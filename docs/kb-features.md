@@ -4189,7 +4189,7 @@ share-a-manifest link (`src/channels/slack-manifest.js`, user scopes only, rotat
 takes the User OAuth Token (`xoxp-`). `oauth-loopback` has a third mode, `paste`: no listener; the paste is the exchange's
 `code`; a refused paste keeps the flow open. The exchange is ONE `auth.test` (identity `userId = T…/U…`, scopes from
 `x-oauth-scopes`). Poll only: `users.conversations` (an app's DM flagged `app` — never the Direct tag),
-`conversations.history` to the anchor (`oldest`), `conversations.replies` for threads, `reactions.get` (answered from
+`conversations.history` to the anchor (`oldest`), `conversations.replies` for threads (whole, from the first reply on; what is not fetched yet is said behind the last one: B-24f6), `reactions.get` (answered from
 the last page while fresh). Per-method sliding minutes inside the adapter (`slack-limits.js`: Tier 1–4 floors, one
 message a second per conversation, a 429 holds that method). Render: `slack-text.js` maps mrkdwn / rich_text / Block
 Kit / legacy attachments onto the existing block kinds — an unknown block is a card titled with its type. Sending:

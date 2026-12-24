@@ -224,6 +224,10 @@ export function createThreadPane(host, ctx) {
     const recs = r.records || [];
     if (!prepend && recs[0] && recs[0].vendorId === cur.root) cur.rootRec = recs[0];
     const replies = recs.filter((x) => x.vendorId !== cur.root);
+    // B-24f6: a whole page of later replies landed since: drawn behind the rows that stand, the ones between would be nowhere; nor does one that came between
+    // two rows belong at the end. The list is drawn anew
+    const lastDrawn = replies.reduce((n, x, i) => (drawn.has(x.vendorId) ? i : n), -1);
+    if (!prepend && oldest && (lastDrawn < 0 ? replies.length >= PANE_PAGE - 1 : replies.slice(0, lastDrawn).some((x) => !drawn.has(x.vendorId)))) { list.textContent = ''; drawn.clear(); exhausted = false; }
     if (replies.length) oldest = { at: replies[0].at, vendorId: replies[0].vendorId };
     // the list says ONE thing of itself, its newest: a reply that arrived under a "No replies yet." line (a new thread's first reply)
     // takes the line's place, a read that answered takes the place of «could not be read», and the same line is never said twice
@@ -237,6 +241,10 @@ export function createThreadPane(host, ctx) {
     if (recs.length) cur.fresh = false;
     if (!prepend && r.code === 'thread-not-loaded' && !fresh) list.appendChild(el('div', 'chanwin-empty', t('this thread is not loaded yet — opening it loads it')));
     if (!prepend && !recs.length && (r.code !== 'thread-not-loaded' || fresh)) list.appendChild(el('div', 'chanwin-empty', t('No replies yet.')));
+    if (!prepend) {   // B-24f6: what is not fetched yet is said at that spot, behind the last reply here
+      for (const n of [...list.children]) if (n.dataset.threadMore) n.remove();
+      if (r.thread && r.thread.more) { const n = el('div', 'chanthread-note', t('Later replies of this thread are still being fetched…')); n.dataset.threadMore = '1'; list.appendChild(n); }
+    }
     if (r.refused && !recs.length) showToast(routeErrorText({ code: r.refused, retryAfterSec: r.retryAfterSec }), { type: 'warn' });
     ctx.observe && ctx.observe(list);
     drawBar();

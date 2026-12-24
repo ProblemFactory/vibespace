@@ -606,7 +606,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     let j = {}; try { j = await answerOf(res); } catch { }
     if (THREAD_REFUSED.includes(j.code)) { console.log(`thread not loaded: ${j.error}${j.retryAfterSec ? ` (retry in ${j.retryAfterSec} s)` : ''} [${j.code}]`); process.exit(4); }
     if (j.error) { console.error(j.error + (j.code ? ' [' + j.code + ']' : '')); process.exit(1); }
-    console.log(j.joined ? `the thread was being loaded already — read it: vibespace-channels read ${conv} --thread ${flag('--thread')}` : `loaded the thread: ${j.appended || 0} new message(s) — read it: vibespace-channels read ${conv} --thread ${flag('--thread')}`);
+    console.log(j.joined ? `the thread was being loaded already — read it: vibespace-channels read ${conv} --thread ${flag('--thread')}` : `loaded the thread: ${j.appended || 0} new message(s)${j.more ? ', and later replies are still being fetched (the hub goes on by itself; read it again in a minute)' : ''} — read it: vibespace-channels read ${conv} --thread ${flag('--thread')}`);
     return;
   }
   if (verb === 'refresh') {

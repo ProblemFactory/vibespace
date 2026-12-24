@@ -1,5 +1,5 @@
 // channel-files-world.mjs — THE ONE WORLD of the suites that judge what reads a conversation's two files (B-54e3): test-channel-loop-files,
-// test-channel-count-reads and test-channel-send-reads. The REAL engine and the REAL store over a real folder; every synchronous call of `fs` that names one of the two
+// test-channel-count-reads, test-channel-send-reads and test-channel-thread-onward. The REAL engine and the REAL store over a real folder; every synchronous call of `fs` that names one of the two
 // files is COUNTED where the file is touched, and an awaited open of one is held back or made to fail by name (`gate`). Moved word for word
 // out of test-channel-loop-files; a scene may say what its service declares otherwise (`caps`) and what its adapter does otherwise (`verbs`).
 // Each suite is its own process: its own folder, its own copies. In process: made-up messages, a scripted service, no vendor.

@@ -29,7 +29,7 @@
  *
  * POLL ONLY (S1). `users.conversations` lists every conversation the person is in (channels, private channels, group
  * DMs, DMs — an app's DM flagged `app`, never a "Direct" tag); `conversations.history` pages newest-first to the
- * stored anchor (`oldest`); `conversations.replies` walks a thread; reactions are a per-message list
+ * stored anchor (`oldest`); `conversations.replies` answers a thread from its first reply on (`threads.order: 'oldest'`); reactions are a per-message list
  * (`reactions.get` — `read:'list'`, design F4: an `inline` declaration would drop them all) answered from the last
  * page's own `reactions[]` when it is fresh. Every request goes token → THE PER-METHOD BUCKET (slack-limits.js, D3:
  * Slack meters each method × workspace × app on its own) → the engine's pace → the meter → the request; a spent
@@ -254,7 +254,7 @@ const caps = Object.freeze({
   // thread or in the thread AND the channel (`reply_broadcast`); the norm for answering a message is its thread
   // B-09d2: Slack's file sharing (files.completeUploadExternal) has no `reply_broadcast` — files go into the chat or a thread,
   // never «in the thread and also in the chat»; refused at submit (src/channel-policy.js placementVerdict), not at approval
-  threads: Object.freeze({ read: 'vendor', replyInto: true, listing: 'separate', placements: Object.freeze(['chat', 'thread', 'thread+chat']), filePlacements: Object.freeze(['chat', 'thread']), rootReply: 'thread' }),
+  threads: Object.freeze({ read: 'vendor', replyInto: true, listing: 'separate', order: 'oldest', placements: Object.freeze(['chat', 'thread', 'thread+chat']), filePlacements: Object.freeze(['chat', 'thread']), rootReply: 'thread' }),
   // F4 / D7: a per-message list; added / removed as the person (own only); named emoji; custom emoji pictures are a
   // later step (their host is not in this adapter's egress yet) — drawn as `:name:`
   reactions: Object.freeze({ read: 'list', add: true, remove: 'own', vocabulary: 'names', custom: 'none', perMessageMax: null }),
@@ -711,23 +711,21 @@ function create(record = {}, deps = {}) {
     const next = d.has_more === true && d.response_metadata && d.response_metadata.next_cursor ? String(d.response_metadata.next_cursor).slice(0, 2048) : null;
     return { msgs, next };
   }
-  async function walk(key, method, convId, { anchor = null, limit = 50, initialMax = null, stopAt = null, extra = {} } = {}) {
+  /** THE CHANNEL's walk: `conversations.history` answers the newest of the range first, so it goes back from there to the place held. */
+  async function walk(convId, { anchor = null, limit = 50, initialMax = null } = {}) {
     const size = Math.min(PAGE_MAX, Math.max(1, Number(limit) || 50));
     const firstMax = Number(initialMax) > 0 ? Math.min(FIRST_INGEST_MAX, Number(initialMax)) : FIRST_INGEST_MAX;
-    let w = walks.get(key);
+    let w = walks.get(convId);
     const continuing = !!(w && w.newest && anchor === w.newest && now() - w.at < WALK_TTL_MS);
-    if (!continuing) { w = { stopAt: (stopAt ? String(stopAt) : null) || anchor || null, cursor: null, newest: null, at: now(), count: 0, max: 0 }; w.max = w.stopAt ? FIRST_INGEST_MAX : firstMax; walks.set(key, w); }
-    const params = { limit: size, ...extra };
-    if (w.stopAt && TS_RE.test(w.stopAt) && method === 'conversations.history') params.oldest = w.stopAt;
+    if (!continuing) { w = { stopAt: anchor || null, cursor: null, newest: null, at: now(), count: 0, max: 0 }; w.max = w.stopAt ? FIRST_INGEST_MAX : firstMax; walks.set(convId, w); }
+    const params = { limit: size };
+    if (w.stopAt && TS_RE.test(w.stopAt)) params.oldest = w.stopAt;
     if (w.cursor) params.cursor = w.cursor;
-    const { msgs, next } = await page(method, convId, params);
+    const { msgs, next } = await page('conversations.history', convId, params);
     w.at = now();
-    // conversations.replies answers OLDEST first with the root first; conversations.history newest first — read both
-    // newest first, the root of a replies page excluded (it is a message of the channel listing)
-    const list = method === 'conversations.replies' ? msgs.filter((m) => String(m.ts) !== String(extra.ts)).sort((a, b) => tsMs(b.ts) - tsMs(a.ts)) : msgs;
     const fresh = [];
     let reached = false;
-    for (const m of list) {
+    for (const m of msgs) {
       if (w.stopAt && (String(m.ts) === w.stopAt || tsMs(m.ts) <= tsMs(w.stopAt))) { reached = true; break; }
       fresh.push(m);
     }
@@ -736,10 +734,10 @@ function create(record = {}, deps = {}) {
     const max = Number(w.max) > 0 ? w.max : firstMax;
     const done = reached || !next || w.count >= max;
     const bounded = !reached && !!next && w.count >= max;
-    if (done) walks.delete(key); else w.cursor = next;
+    if (done) walks.delete(convId); else w.cursor = next;
     const ctx = await ctxFor(fresh);
     const records = fresh.slice(0, size).reverse().map((m) => toRecord(adapterId, convId, m, ctx));
-    return { records, anchor: w.newest || w.stopAt || null, reachedAnchor: done, complete: done, newestFirst: method === 'conversations.history', ...(bounded ? { bounded: true } : {}) };
+    return { records, anchor: w.newest || w.stopAt || null, reachedAnchor: done, complete: done, newestFirst: true, ...(bounded ? { bounded: true } : {}) };
   }
 
   // ── prepareSend: who an @Name is, decided ONCE (D21) ──
@@ -1113,7 +1111,7 @@ function create(record = {}, deps = {}) {
     },
 
     async history(convId, { anchor = null, limit = 50, initialMax = null } = {}) {
-      return walk(convId, 'conversations.history', convId, { anchor, limit, initialMax });
+      return walk(convId, { anchor, limit, initialMax });
     },
     /** ONE page strictly OLDER than `before` (`latest` = its ts, exclusive). */
     async older(convId, { before = null, limit = 50 } = {}) {
@@ -1124,11 +1122,19 @@ function create(record = {}, deps = {}) {
       const records = msgs.slice(0, size).reverse().map((m) => toRecord(adapterId, convId, m, ctx));
       return { records, exhausted: !next };
     },
-    async threadHistory(convId, threadKey, { anchor = null, limit = 50, initialMax = null, stopAt = null } = {}) {
+    /** A THREAD, ONE PAGE ON FROM THE PLACE IT IS HELD TO (B-24f6). `conversations.replies` answers the earliest of the range first
+     *  (docs.slack.dev, read 2026-12-24), so a thread is read as it was said: `anchor` = the last reply up to which every one is held (null: from the
+     *  first), and the answer's `anchor` is where the next page goes on. Nothing is kept between two pages. A page that brings none ends the walk. */
+    async threadHistory(convId, threadKey, { anchor = null, limit = 50 } = {}) {
       const ts = String(threadKey || '');
       if (!TS_RE.test(ts)) throw new ChannelError('not-found', 'slack: a thread is named by its root timestamp', { retryable: false });
-      // replies come oldest first: the walk asks the newest window by paging to the end, bounded by FIRST_INGEST_MAX
-      return walk(`${convId}#${ts}`, 'conversations.replies', convId, { anchor, limit, initialMax, stopAt, extra: { ts } });
+      const size = Math.min(PAGE_MAX, Math.max(1, Number(limit) || 50)), from = TS_RE.test(String(anchor || '')) ? String(anchor) : null;
+      const { msgs, next } = await page('conversations.replies', convId, { limit: size, ts, ...(from ? { oldest: from } : {}) });
+      // the root is a message of the channel's own listing; it may stand on any page
+      const fresh = msgs.filter((m) => String(m.ts) !== ts && (!from || Number(m.ts) > Number(from))).sort((a, b) => Number(a.ts) - Number(b.ts)).slice(0, size);
+      const ctx = await ctxFor(fresh);
+      const done = !next || !fresh.length;
+      return { records: fresh.map((m) => toRecord(adapterId, convId, m, ctx)), anchor: fresh.length ? String(fresh[fresh.length - 1].ts) : from, reachedAnchor: done, complete: done };
     },
     /** The recent-roots recheck's page: the channel's newest messages, no anchor stop (a stored root re-listed with
      *  `thread_ts` / `reply_count` now heads a thread). */

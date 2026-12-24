@@ -16,7 +16,7 @@
 //   ⓓ the refusal: missing_argument / team_access_not_granted on an org record ⇒ forbidden `org-team-not-granted` with
 //      the door (Re-authorize), never the bare code; convCaps carries the why; the client's words en / zh / ja; the same
 //      codes on a workspace-level record keep the base words
-//   ⓔ THE METHOD_SCOPE CENSUS: every method slack.js sends (its api / page / walk / callSlack call sites) is a row and
+//   ⓔ THE METHOD_SCOPE CENSUS: every method slack.js sends (its api / page / callSlack call sites) is a row and
 //      every row is sent; `team_id` is written in ONE place; a planted call is RED, a call the census cannot read is RED
 // SLACK_ORG_BASE=<a slack.js from before the lane> adds ⓒ's comparison against that file too (the lane's own proof).
 import fs from 'node:fs';
@@ -282,9 +282,9 @@ console.log('ⓓ the refusal names the door');
 
 // ── ⓔ the METHOD_SCOPE census ──
 console.log('ⓔ the METHOD_SCOPE census');
-const CALL_RE = /\b(callSlack|api|page|walk)\(/g;
+const CALL_RE = /\b(callSlack|api|page)\(/g;
 const FN_RE = /(?:async\s+)?function\s+(\w+)\s*\(/g;
-const FORWARDERS = new Set(['api', 'page', 'walk']);   // the three that hand their own `method` argument on
+const FORWARDERS = new Set(['api', 'page']);   // the two that hand their own `method` argument on
 /** {sent, unread}: the Web API methods a slack.js text sends — read off its call sites, comments and strings blanked
  *  first (the source's own text at the same offsets gives the literal). A method argument that is not a literal (or a
  *  ternary of two), the sign-in's two named constants, or a forwarder's own `method` is UNREAD — red, the census cannot vouch for it. */
@@ -297,7 +297,7 @@ function census(src) {
     if (/function\s+$/.test(b.slice(Math.max(0, at - 16), at)) || b[at - 1] === '.') continue;   // a definition / another object's method
     const args = src.slice(at + m[0].length, at + m[0].length + 240);
     const parts = args.split(',');
-    const arg = (m[1] === 'walk' || m[1] === 'callSlack' ? parts[1] : parts[0]).split(')')[0].trim();
+    const arg = (m[1] === 'callSlack' ? parts[1] : parts[0]).split(')')[0].trim();
     const lit = /^'([a-z]+\.[A-Za-z.]+)'$/.exec(arg);
     const either = /^[\w.]+\s*\?\s*'([a-z]+\.[A-Za-z.]+)'\s*:\s*'([a-z]+\.[A-Za-z.]+)'$/.exec(arg);   // `tk ? 'a.b' : 'c.d'` — two literals
     const inside = defs.filter((d) => d.at < at).pop();

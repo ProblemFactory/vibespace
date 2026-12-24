@@ -247,8 +247,10 @@ const GLYPHS = Object.freeze(['chat', 'mail', 'robot']);
 /**
  * THREADS + REACTIONS (lane channel-threads, 2026-09-28): two UPPER-BOUND rows
  * a module may declare (absent = none — a flat, reaction-less channel):
- *   threads   {read: vendor|chain|none, replyInto: bool, listing: separate|inline|none,
+ *   threads   {read: vendor|chain|none, replyInto: bool, listing: separate|inline|none, order?: newest|oldest,
  *              placements?: [chat|quote|thread|thread+chat], rootReply?: quote|thread}
+ *             (B-24f6: `order` 'oldest' = `threadHistory` goes from the thread's first reply on, or from the `anchor` handed —
+ *             the last reply up to which every one is held; absent = from the newest back to it, as `history`)
  *             (B-09d2: + filePlacements? — the placements a reply WITH FILES may take; absent = all of them)
  *             placements (2026-09-28, the owner's "the boolean is Lark-shaped")
  *             = where a reply may LAND: `chat` a plain message, `quote` an answer
@@ -281,6 +283,7 @@ const GLYPHS = Object.freeze(['chat', 'mail', 'robot']);
  */
 const THREAD_READ = Object.freeze(['vendor', 'chain', 'none']);
 const THREAD_LISTING = Object.freeze(['separate', 'inline', 'none']);
+const THREAD_ORDER = Object.freeze(['newest', 'oldest']);   // B-24f6: which end `threadHistory` starts from
 const REACTION_READ = Object.freeze(['list', 'inline', 'events', 'none']);
 const REACTION_REMOVE = Object.freeze(['own', 'none']);
 const REACTION_VOCABULARY = Object.freeze(['names', 'unicode', 'both']);
@@ -529,6 +532,7 @@ function validateCaps(kind, caps, { channelSettings } = {}) {
     if (!THREAD_READ.includes(t.read)) bad(`caps.threads.read must be one of ${THREAD_READ.join('|')}`);
     if (typeof t.replyInto !== 'boolean') bad('caps.threads.replyInto must be a boolean');
     if (!THREAD_LISTING.includes(t.listing)) bad(`caps.threads.listing must be one of ${THREAD_LISTING.join('|')}`);
+    if (t.order !== undefined && (t.listing !== 'separate' || !THREAD_ORDER.includes(t.order))) bad(`caps.threads.order must be one of ${THREAD_ORDER.join('|')}, on a listing 'separate'`);
     if (t.replyInto && !(c.sendAs || []).length) bad('caps.threads.replyInto on a read-only adapter (caps.sendAs is empty) — replying into a thread is a send');
     if (t.read === 'none' && (t.replyInto || t.listing !== 'none')) bad("caps.threads.read 'none' cannot reply into or list a thread");
     // 2026-09-28: THE PLACEMENTS — a closed set, each once, coherent with the rest of the row (a read-only adapter
@@ -1199,7 +1203,7 @@ function createChannelRegistry({ channelSettings } = {}) {
       callersOf: typeof impl.callersOf === 'function' ? (convId) => { try { const r = impl.callersOf(convId); return Array.isArray(r) ? r.slice(0, 50) : null; } catch { return null; } } : null,
       scanHost: gated('scanHost', impl.scanHost && impl.scanHost.bind(impl)),
       // lane channel-threads: every one gated on its capability row; an undeclared one throws `not-supported`
-      /** ONE thread's replies, newest-first to its anchor (`{records, anchor, reachedAnchor, complete}` like
+      /** ONE thread's replies, newest-first to its anchor — or on from it (`threads.order`) — (`{records, anchor, reachedAnchor, complete}` like
        *  history's promises: never more than asked, reachedAnchor honest, advances nothing). */
       async threadHistory(convId, threadKey, opts = {}) {
         const r = (await gated('threadHistory', impl.threadHistory && impl.threadHistory.bind(impl))(convId, threadKey, opts)) || {};
