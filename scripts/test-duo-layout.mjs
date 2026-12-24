@@ -207,9 +207,11 @@ const shot = async (name) => { try { const r = await cdp('Page.captureScreenshot
 await cdp('Runtime.enable'); await cdp('Page.enable');
 await cdp('Fetch.enable', { patterns: [{ urlPattern: '*bundle.js*', requestStage: 'Request' }] });
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); // §47: a returning user — no first-run wizard
+let deviceAt = 'no size yet';   // the size in force, for a load's own line
 /** The device: the Duo (a touch screen — coarse, hover-less) at `w`×`h`; `mouse` = a desktop with a fine pointer. A live
  *  change of the metrics IS the fold. */
 const device = async (w, h, { mouse = false } = {}) => {
+  deviceAt = `${w}×${h}${mouse ? ', a mouse' : ''}`;
   await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: mouse ? 1 : 2, mobile: !mouse });
   await cdp('Emulation.setTouchEmulationEnabled', { enabled: !mouse, maxTouchPoints: mouse ? 1 : 5 });
   await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: mouse ? 'hover' : 'none' }, { name: 'pointer', value: mouse ? 'fine' : 'coarse' }] });
@@ -226,11 +228,21 @@ const attachOne = async () => {
   await waitFor(`document.querySelectorAll('.window.window-active .chat-message-list > .chat-msg-assistant').length >= 1`, 15000);
   await sleep(1200);
 };
-const load = async () => {
-  const lp = await loadPage(cdp, ORIGIN + '/');   // B-1217 (13): the wait is tied to THIS navigation's document; a timeout is a named red (scripts/cdp-page-load.mjs)
+// THE LOAD'S TAIL (主开发 r14973 (3)): the 800 ms after the loading screen stood for the end of the boot — it is that end now, the boot's
+// SETTLED FACTS (the shared loader's named option), its ceiling the old 800 ms and the 300 ms the loading screen takes to fade. Facts
+// that do not settle by then say so in one line, and the old wait is taken whole after it.
+// TWO KINDS KEEP THE OLD WAIT WHOLE: `whole`, where an ABSENCE after the boot is judged — ③'s touch load (no focus by itself) and ①'s
+// loads at a size no later leg boots at («no page error over the legs»: that page goes on right after its picture, its boot's late timers
+// with it) — and every load of a suite-built bundle (the RED controls; ⑥'s boots by the base's rules, which these facts
+// do not describe).
+const loads = { settled: 0, whole: 0, late: 0, ms: 0 };
+const load = async ({ whole = false } = {}) => {
+  const old = whole || !!mutantOn, t0 = Date.now();
+  const lp = await loadPage(cdp, ORIGIN + '/', old ? {} : { settled: { ceilingMs: 1100, where: deviceAt } });   // B-1217 (13): the wait is tied to THIS navigation's document; a timeout is a named red (scripts/cdp-page-load.mjs)
   // (主开发 r1291) a load of a suite-built bundle PRINTS its time and its asks, so the margin shows on a green run
   if (mutantOn) console.log(`  · a mutant load (the suite's own bundle): the app booted in ${lp.ms} ms (${lp.asks} ask(s))`);
-  await waitFor(`!document.getElementById('loading-screen')`, 15000); await sleep(800);
+  await waitFor(`!document.getElementById('loading-screen')`, 15000); if (!lp.settled) await sleep(800);
+  loads[old ? 'whole' : lp.settled ? 'settled' : 'late']++; if (!old) loads.ms += Date.now() - t0 - lp.ms;
 };
 /** The class a viewport this wide is (the suite's own copy of the lines it tests: a finger 640–1023 px = regular). */
 const classOf = (w, mouse = false) => (mouse ? (w < 769 ? 'compact' : 'desktop') : (w < 640 ? 'compact' : w < 1024 ? 'regular' : 'desktop'));
@@ -340,7 +352,7 @@ try {
   console.log('① fresh loads (the chrome a fold must equal)');
   const fresh = {};
   for (const [w, h, mouse] of [[382, 580, false], [669, 867, false], [951, 585, false], [382, 580, true], [669, 867, true], [951, 585, true], [385, 571, false], [594, 368, false]]) {
-    await device(w, h, { mouse }); await load();
+    await device(w, h, { mouse }); await load({ whole: w !== 951 });   // the 951 boots come again in ②, ④ and ⑤; the other six sizes only here
     fresh[(mouse ? 'm' : 't') + w] = await evalJs(SIGNATURE);
     await shot(`fresh-${mouse ? 'mouse' : 'touch'}-${w}x${h}.png`);
   }
@@ -387,7 +399,7 @@ try {
 
   console.log('③ no keyboard on load: a touch screen never focuses the composer by itself');
   {
-    await device(951, 585); await load(); await attachOne();
+    await device(951, 585); await load({ whole: true }); await attachOne();
     const f1 = await evalJs(FOCUS);
     check('③ the touch Duo: an attached chat window leaves the composer unfocused (no keyboard on load)', !f1.composer, f1);
     await device(382, 580); await settle(382);
@@ -1183,6 +1195,7 @@ try {
 } catch (e) {
   fail++; console.log('  ✗ the suite threw: ' + (e?.stack || e));
 }
+console.log(`  · the loads: ${loads.settled} by the boot's settled facts, ${loads.late} past their ceiling, ${loads.whole} with the old wait whole — the first two kinds took ${loads.ms} ms in all beside the wait for the app itself`);
 console.log(`  (shots: ${SHOTS})`);
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
