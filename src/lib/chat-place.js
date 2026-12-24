@@ -104,6 +104,11 @@ export function finderOf(msgs) {
     }
     return best;
   };
+  /** which number in this list its card should have, held here or not: the nearest card by a record's name on either side, as many on; else by long words; null: none of them is here */
+  find.about = (mark) => {
+    const seats = [...mark.up, ...mark.down.map((x) => ({ ...x, n: -x.n }))].filter((x) => seat.has(x.k)).sort((a, b) => Math.abs(a.n) - Math.abs(b.n)), s = seats.find((x) => isName(x.k)) || seats[0];
+    return s ? seat.get(s.k) + s.n : null;
+  };
   find.instead = (mark) => {
     const near = (ks) => { const k = ks.filter((x) => x.n <= STEPS && isName(x.k) && seat.has(x.k)).sort((a, b) => a.n - b.n)[0]; return k ? seat.get(k.k) : -1; };
     const below = near(mark.down); if (below >= 0) return below;
@@ -130,6 +135,7 @@ export function installChatPlace(ChatView) {
       try { return f(); } catch (e) {
         if (what === 'take' || what === 'open') { for (const a of this._placeAsks || []) if (this._elements?.get(String(idOf(a.el))) !== a.el) a.el.remove(); this._placeAsks = this._placeOpen = null; }   // one that was given back already stays
         if (what !== 'open') this._owedPlace = null;
+        if (what === 'picture' && this._picture) { const P = this._picture; this._endPicture(P); this._laying = { why: 'fault', ops: P.ops }; try { P.lay(); } finally { this._laying = null; } }   // the old cards never stay for good (chat-picture.js), and nothing more is asked
         if (what === 'estimates') this._setStableHeights?.(false, { recenter: false, why: 'place' });
         const told = this._placeFaults || (this._placeFaults = {}); if (told[what]) return; told[what] = true;
         this._trace?.('place:failed', { what, why: (e && e.message) || String(e) }); console.error(`[chat] the place of the reader (${what})`, e);
@@ -168,10 +174,14 @@ export function installChatPlace(ChatView) {
     /** `place` with its card's mark; as it is where that card is drawn no more and it has one; else null */
     _markedPlace(place, cards = this._placeCards(), mark = markerOf(cards.map((c) => c.m))) {
       const i = place ? cards.findIndex((c) => String(c.m.id) === place.id) : -1;
-      return i >= 0 ? { ...place, mark: mark(i) } : place && place.mark ? place : null;
+      return i >= 0 ? { ...place, mark: mark(i), roads: this._placeRoads?.(cards, i) || null } : place && place.mark ? place : null;
     },
     /** a scroll: the place is written a moment later, once */
-    _placeSoon() { if (!this._placeTimer && !this._disposed) this._placeTimer = setTimeout(() => { this._placeTimer = null; this._placeTry('note', () => this._notePlace()); }, PLACE_MS); },
+    _placeSoon() {
+      if (this._picture) this._picture.moved = Date.now();
+      if (this._room) this._roomShrinks();
+      if (!this._placeTimer && !this._disposed) this._placeTimer = setTimeout(() => { this._placeTimer = null; this._placeTry('note', () => this._notePlace()); if (this._picture) this._pictureStep(); }, PLACE_MS);
+    },
     /** WHO WRITES IT: a window that is shown, whose heights have settled, over the reader's own cards. Over the few cards of a history still on its way the
      *  place stays what it was till the person moves away from their end: then it is where they read now, as with every newer act */
     _notePlace() {
@@ -199,17 +209,19 @@ export function installChatPlace(ChatView) {
      *  meanwhile at the end of the few cards it had */
     _takePlace() { this._placeTry('take', () => this._readTheReader()); },
     _readTheReader() {
+      if (this._picture) this._dropPicture();   // drawn anew by another road: the kept answer is older than this one
       const shown = !this._suspended && Date.now() >= (this._resumeSettleUntil || 0);
       if (shown && this._owedPlace && !this._owedPlace.held) this._notePlace();   // moved over the few cards a moment ago, not written yet
       clearTimeout(this._placeTimer); this._placeTimer = null;
       const cards = this._placeCards(), mark = markerOf(cards.map((c) => c.m)), owed = this._owedPlace;
       this._keepWhatWasOpened(cards, mark);
-      if (owed && !owed.held) owed.since = Date.now();
+      if (this._laying?.why === 'door') { this._place = null; this._owedPlace = null; } else if (owed && !owed.held) owed.since = Date.now();   // a door: the person chose another place
       else if (this._followsEnd()) { this._place = null; this._owedPlace = null; } else {
         const place = this._markedPlace((shown && this._readPlace()) || (owed ? owed.place : this._place), cards, mark);   // hidden: what was written before; its card may have grown since
-        this._owedPlace = place ? { place, held: false, since: Date.now() } : null;
+        this._owedPlace = place ? { place, held: false, since: Date.now(), sought: !!this._laying && this._laying.why !== 'hidden' } : null;   // `sought`: its page was asked for already
       }
       if (!this._owedPlace) return;
+      const { roads } = this._owedPlace.place; if (roads && this._linesElsewhere?.()) roads.line = null;   // owed over two redraws: a line of the file before is no place in this one
       clearTimeout(this._cvRestoreTimer);
       this._setStableHeights?.(false, { recenter: false, why: 'place' });   // an older jump's landing, or a search's, is not made again over the new cards
     },
@@ -229,15 +241,19 @@ export function installChatPlace(ChatView) {
     /** THE NEW CARDS COULD NOT BE LAID (the redraw threw; the next attach heals it): a kept question leaves the list, or it would stand beside its twin */
     _placeThrown() { for (const a of this._placeAsks || []) a.el.remove(); },
     /** is the history still on its way (or another redraw)? */
-    _placeWaits(msg) { return !!(msg && msg.historyNotLoaded) || !!this._historyNotShown || !!this._historyNotLoadedEl?.isConnected || !!this._resetPending; },
+    _placeWaits(msg) { return !!(msg && msg.historyNotLoaded) || !!this._historyNotShown || !!this._historyNotLoadedEl?.isConnected || this._copyMoved === true || !!this._resetPending; },
 
     /** THE NEW CARDS STAND (and what was held for them is laid): what was opened is opened, an open question gets its own card back, the place is settled */
     _spendPlace(msg = null) {
-      const waits = this._placeWaits(msg);
-      if (this._placeOpen?.length || this._placeAsks?.length) this._placeTry('open', () => this._openAgain(waits));
+      this._linesOf = null;   // the cards that stand are this list's own (chat-picture _linesElsewhere)
+      const waits = this._placeWaits(msg); if (this._owedPlace && msg?.turnMap?.length) this._owedPlace.map = msg.turnMap;   // where the turns stand in the list just drawn: the minimap's own rows may be the whole file's, with no places
+      if (this._laying) this._pageOverSlab();   // the page around the reader's card is home (chat-picture.js)
+      if (this._placeOpen?.length || this._placeAsks?.length) this._placeTry('open', () => this._openAgain(waits || this._placeStillAsked()));
       this._settlePlace(msg);
     },
-    _openAgain(waits) {
+    /** a place these cards do not hold, whose page is still to be asked for: at the show */
+    _placeStillAsked() { const owed = this._owedPlace; return !!owed && !owed.held && !owed.sought && !!owed.place.roads && !this._laying?.page && this._placeIn(owed.place, false).i < 0; },
+    _openAgain(waits, aside = !!this._laying?.page || this._laying?.why === 'door') {   // `aside`: these cards are a page of many, or those a door let in; a question that is not among them is answered on where it stands
       const cards = this._placeCards().filter(({ el }) => !this._placeKeeps(el)), find = finderOf(cards.map((c) => c.m)), of = (mark) => cards[find(mark)] || null;
       const open = this._placeOpen || [], asks = this._placeAsks || [];
       const still = open.filter((o) => {
@@ -249,10 +265,15 @@ export function installChatPlace(ChatView) {
       });
       const wait = [];
       // the last first: each stands above the cards it is given, and of two elements of one question the later is the one on the screen
-      for (const a of [...asks].reverse()) { const c = of(a.mark); if (c && c.el.isConnected && this._giveAskBack(a.el, c)) continue; a.el.remove(); if (!c && waits) wait.unshift(a); }
-      this._placeOpen = waits ? still : null; this._placeAsks = waits ? wait : null;
+      for (const a of [...asks].reverse()) { const c = of(a.mark); if (c && c.el.isConnected && this._giveAskBack(a.el, c)) continue; a.el.remove(); if (waits ? !c : aside && !(c && this._elements.has(String(c.m.id)))) wait.unshift(a); }
+      this._placeOpen = waits ? still : null; this._openLeft = waits ? null : still; this._placeAsks = waits || wait.length ? wait : null;
       if (open.length > still.length && !this._owedPlace) this._updateRuns();   // the landing makes that pass itself, once the window follows no more: at the end it closes a run nobody opened
     },
+    /** a page was laid, or the pane holds the end again (chat-view _extendTop, _atEndAgain): a question they were answering when cards were laid without it is
+     *  there as they left it */
+    _askBack() { if (this._placeAsks?.length && !this._owedPlace && !this._placeWaits()) this._openRest(); },
+    /** nothing more is asked for: what is kept still finds its card here, or goes; a question whose card may stand on another page is kept for it */
+    _openRest() { if (this._placeOpen?.length || this._placeAsks?.length) this._placeTry('open', () => this._openAgain(false, this._teleported || this._windowStart > 0 || this._windowEnd < this._total)); },
     /** a card whose question is still open keeps its ELEMENT (chat-view-seek _keepOpenAsk, as at any edit): it never moves, the new cards above its twin are
      *  laid above it, and the twin goes */
     _giveAskBack(old, { el: twin, m }) {
@@ -265,9 +286,9 @@ export function installChatPlace(ChatView) {
     },
 
     /** where the cards that stand now have `place`: its own card, or (never while the history is on its way) the one that stands there in its stead: at the
-     *  edge, or as far below it as the own one began */
+     *  edge, or as far below it as the own one began. A question kept through the sweep still stands among them: it is of the old list, and says nothing of this one */
     _placeIn(place, waits) {
-      const cards = this._placeCards(), find = finderOf(cards.map((c) => c.m)), own = find(place.mark); if (own >= 0 || waits) return { cards, i: own, place };
+      const cards = this._placeCards().filter(({ el }) => !this._placeKeeps(el)), find = finderOf(cards.map((c) => c.m)), own = find(place.mark); if (own >= 0 || waits) return { cards, i: own, place };
       const i = find.instead(place.mark); return { cards, i, place: i >= 0 ? this._markedPlace({ id: String(cards[i].m.id), top: Math.max(0, place.top), head: false }, cards) : place };
     },
     /** THE PLACE IS SPENT, by whichever is there first: the redraw of a window that is shown, the show of one that was hidden, the history that came after
@@ -279,7 +300,9 @@ export function installChatPlace(ChatView) {
       const owed = this._owedPlace;
       if (!owed) { if (this._endAsked && this._followsEnd()) this._setPinned(true, 'endAsked'); if (this._placeUnsaid) this._sayPlaceLost(); return; }   // the end they had pressed for is here: followed
       const waits = this._placeWaits(msg);
+      if (owed.held && this._picture?.drawn) return;   // moved while their page is on its way: that ask ends by itself, and says so
       if (owed.held) { if (!waits) this._owedPlace = null; return; }   // it stands there already, and these are the same cards
+      if (!waits && !this._laying && !this._placeStillAsked()) this._openRest();   // before the landing, which measures
       const { cards, i, place: spot } = this._placeIn(owed.place, waits);
       if (i >= 0) {
         owed.held = waits; if (!waits) this._owedPlace = null;
@@ -287,7 +310,8 @@ export function installChatPlace(ChatView) {
         owed.held = false; if (waits) this._owedPlace = owed;
       }
       if (waits) { if (!this._readerActedSince(owed.since)) this._scrollToBottom(); return; }   // at the newest of the cards there are (a list with no box forgot where it stood), where the person has not moved among them
-      this._owedPlace = null; this._place = null;
+      if (this._placeTry('sought', () => this._askForPlace?.(owed))) return;   // its page is asked for, over these cards (chat-picture.js)
+      this._owedPlace = null; this._place = null; if (!this._laying) this._openRest();
       this._setPinned(true, 'placeLost');
       this._scrollToBottom();
       this._trace?.('place:lost', { cards: cards.length });
@@ -319,6 +343,7 @@ export function installChatPlace(ChatView) {
      *  now, null where neither that card nor one below it has a box */
     _landPlace(place, cards, i, waits = false) {
       const list = this._messageList, el = cards[i].el, edge = () => list.getBoundingClientRect().top;
+      if (this._room) this._roomShrinks(true);
       this._cancelForcedScroll?.('place');   // the load's own way to the end
       this._pinnedAtSuspend = false; this._clearResumeRetail?.();   // …and the show's
       clearTimeout(this._cvRestoreTimer);
@@ -338,6 +363,7 @@ export function installChatPlace(ChatView) {
       let want = 0;
       this._cvRestoreTimer = setTimeout(() => this._placeTry('estimates', () => this._estimatesBack(by, want, stop)), SETTLED_MS);
       this._putAt(at, top);
+      const short = at.offsetTop - list.scrollTop - top; if (Math.abs(short) >= 1 && this._laying?.page && this._roomFor(at, top)) this._putAt(at, top);   // a page of folded steps: room for what is not here yet (chat-picture.js)
       const off = Math.round(at.offsetTop - list.scrollTop - top);
       want = by.getBoundingClientRect().top - edge();
       this._trace?.('place:kept', { off, waits: waits ? 1 : 0 });   // `off`: what the list's own ends could not give
@@ -370,7 +396,9 @@ export function installChatPlace(ChatView) {
     },
     /** the person went somewhere of their own (a jump, the ↓, a send): nothing is owed any more */
     _placeOver(via) {
+      this._letSlabIn?.(via); if (this._picture?.drawn) this._laySought(this._picture, 'hand'); if (this._room) this._roomShrinks(this._isDoor?.(via) !== false);   // an act that stays here takes no room from under the cards
       if (this._owedPlace) { this._trace?.('place:over', { via }); this._owedPlace = null; }
+      if (via !== 'jumpToAsk' && via !== 'needsLand') this._leftBy = null;   // they went on (chat-picture.js _doorMissed)
       this._placeLanded = null; this._placeUnsaid = false; this._endAsked = via === 'jumpToBottom' ? Date.now() : 0;
     },
     /** a card's id changed (REKEY_PAGE's row): the mark is found by the new one too */

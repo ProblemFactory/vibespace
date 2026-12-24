@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
+import { clock, run, takeClock, El, T0, words, talk, slab, opened, LOST, near } from './lib/chat-window-stand.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -29,104 +30,11 @@ const MU = mutantCopies('chat-place', REPO);
 const copyOf = async (rel, tag, edits) => { let src = read(rel); for (const [from, to] of edits) src = anchored(src, from, to, `${tag}: the cure in ${rel}`); return import(pathToFileURL(MU.write(rel, src, tag, { esm: true })).href); };
 const placeWithout = async (tag, edits) => { const mod = await copyOf(PLACE_JS, tag, edits); class V extends ChatView { } mod.installChatPlace(V); return V; };
 const seekWithout = async (tag, edits) => { const mod = await copyOf(SEEK_JS, tag, edits); class V extends ChatView { } mod.installChatSeek(V); return V; };
-const viewWithout = async (tag, edits) => (await copyOf(VIEW_JS, tag, edits)).ChatView;
+const alone = (V) => { V.prototype._askForPlace = V.prototype._holdPicture = null; return V; };   // the roads that ask nothing; a page that is asked for is test-chat-picture's
+const viewWithout = async (tag, edits) => alone((await copyOf(VIEW_JS, tag, edits)).ChatView);
+alone(ChatView);
 
-// ── the suite's own clock: timers and frames run only when a leg lets the time go on ──
-const clock = { now: Date.UTC(2026, 11, 24), jobs: [], n: 0 };
-const later = (f, ms) => { const id = ++clock.n; clock.jobs.push({ id, at: clock.now + Math.max(0, Number(ms) || 0), f }); return id; };
-const run = (ms) => { const end = clock.now + ms; for (;;) { const next = clock.jobs.filter((j) => j.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0]; if (!next) break; clock.jobs = clock.jobs.filter((j) => j !== next); clock.now = Math.max(clock.now, next.at); next.f(); } clock.now = end; };
-globalThis.setTimeout = (f, ms, ...a) => later(() => f(...a), ms); globalThis.clearTimeout = (id) => { clock.jobs = clock.jobs.filter((j) => j.id !== id); };
-globalThis.requestAnimationFrame = (f) => later(f, 16); globalThis.cancelAnimationFrame = globalThis.clearTimeout;
-Date.now = () => clock.now;
-globalThis.window = globalThis.window || globalThis; globalThis.fetch = async () => ({ ok: true, json: async () => ({}) });
-
-// ── the stand-in list: every box is counted from the heights above it ──
-const fits = (el, one) => { const m = /^([a-z]+)?((?:\.[\w-]+)*)$/.exec(one); if (!m) throw new Error(`a selector this stand-in does not read: ${one}`); return (!m[1] || el.tag === m[1]) && (m[2] || '').split('.').filter(Boolean).every((c) => el.classList.contains(c)); };
-class El {
-  constructor(tag, h = 0, cls = '') { const on = new Set(cls.split(' ').filter(Boolean)); this.tag = tag; this.h = h; this.className = cls; this.children = []; this.parentNode = null; this.dataset = {}; this.moved = 0; this.classList = { add: (...c) => c.forEach((x) => on.add(x)), remove: (...c) => c.forEach((x) => on.delete(x)), contains: (c) => on.has(c), toggle: (c, v = !on.has(c)) => { if (v) on.add(c); else on.delete(c); return v; } }; }
-  get list() { let n = this; while (n && !(n instanceof List)) n = n.parentNode; return n; }
-  get isConnected() { return !!this.list; }
-  get nextSibling() { const l = this.parentNode ? this.parentNode.children : []; return l[l.indexOf(this) + 1] || null; }
-  get nextElementSibling() { return this.nextSibling; }
-  get previousElementSibling() { const l = this.parentNode ? this.parentNode.children : []; return l[l.indexOf(this) - 1] || null; }
-  out() { const up = this.parentNode; if (!up) return; up.children.splice(up.children.indexOf(this), 1); this.parentNode = null; this.moved++; if (up instanceof List) up.st = up.scrollTop; }   // a list that grows short gives way, as the browser's does
-  remove() { this.out(); }
-  insertBefore(el, at) { el.out(); el.parentNode = this; this.children.splice(at ? this.children.indexOf(at) : this.children.length, 0, el); return el; }
-  appendChild(el) { return this.insertBefore(el, null); }
-  replaceWith(el) { this.parentNode.insertBefore(el, this); this.out(); }
-  all() { return this.children.flatMap((c) => [c, ...c.all()]); }
-  querySelectorAll(sel) { return this.all().filter((el) => sel.split(',').some((s) => { const way = s.trim().split(/\s+/), own = way.pop(); if (!fits(el, own)) return false; for (let up = el.parentNode; way.length && up; up = up.parentNode) if (fits(up, way.at(-1))) way.pop(); return !way.length; })); }
-  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
-  get offsetHeight() { const l = this.list; return !l || l.hidden || this._rawMsg?.gone || this.classList.contains('chat-run-collapsed') ? 0 : l.stable || this.seen ? this.h + (this.children.length ? this.querySelectorAll('details').reduce((n, d) => n + (d.open ? d.h : 0), 0) : 0) : 80; }
-  get offsetParent() { return this.offsetHeight > 0 ? this.list : null; }
-  get offsetTop() { const l = this.list; if (!l || !this.offsetHeight) return 0; let y = 0; for (const c of l.children) { if (c === this) return y; y += c.offsetHeight; } return 0; }
-  getClientRects() { return this.offsetHeight > 0 ? [{}] : []; }
-  getBoundingClientRect() { const top = this.list ? this.list.y + this.offsetTop - this.list.scrollTop : 0; return { top, bottom: top + this.offsetHeight, height: this.offsetHeight }; }
-}
-class List extends El {
-  constructor(box) { super('div'); this.box = box; this.st = 0; this.y = 100; this.hidden = false; }
-  getBoundingClientRect() { return { top: this.y, bottom: this.y + this.clientHeight, height: this.clientHeight }; }
-  dispatchEvent(e) { if (e.type === 'scroll') this.onscroll?.(); return true; }
-  get stable() { return this.box.classList.contains('chat-no-content-visibility'); }
-  get clientHeight() { return this.hidden ? 0 : 600; }
-  get scrollHeight() { return this.children.reduce((n, c) => n + c.offsetHeight, 0); }
-  get scrollTop() { return this.hidden ? 0 : Math.max(0, Math.min(this.st, this.scrollHeight - this.clientHeight)); }
-  set scrollTop(v) { if (!this.hidden) { const was = this.scrollTop; this.st = v; this.st = this.scrollTop; if (this.st !== was) later(() => this.onscroll?.(), 1); } }
-}
-
-// ── a conversation: line i of its file. `keys`: how its cards are named; `clockOff`: how far the clock that read it is from the file's ──
-const T0 = Date.UTC(2026, 11, 23, 9), words = (i) => `line ${i}: what was said there about the harbour and the ${i % 7} boats`;
-const talk = (n, { keys = 'u', clockOff = 0, odd = {} } = {}) => Array.from({ length: n }, (_, i) => ({
-  id: keys === 'u' ? `win:u:rec-${i}` : `win:h:x${i}:${words(i).length}`, role: i % 2 ? 'assistant' : 'user', content: [{ type: 'text', text: words(i) }], ts: T0 + i * 60000 + clockOff, h: 60 + (i * 37) % 200, line: i, ...(odd[i] || {}),
-}));
-const slab = (conv, epoch, more = {}) => ({ messages: conv.slice(-50).map((m) => ({ ...m })), totalCount: conv.length, isStreaming: false, normEpoch: epoch, ...more });
-
-/** a window over the real methods. `steps`: a run of cards that fold into one head stands where a card's `step` is true */
-const windowOf = (Of = ChatView, over = {}) => {
-  const box = new El('div', 0, over._readOnly ? 'chat-no-content-visibility' : ''), list = new List(box), seen = { said: [], traces: [], asks: 0, errors: [] };
-  const v = Object.assign(Object.create(Of.prototype), {
-    sessionId: 'win', _container: box, _messageList: list, _messages: [], _elements: new Map(), _renderedMsgIds: new Set(), _canPaginate: true, _readOnly: false, _historyAt: false, _pinned: true, _loading: false, _teleported: false, _suspended: false, _newMsgCount: 0, _windowStart: 0, _windowEnd: 0, _total: 0,
-    _runs: [], _runExpanded: new WeakSet(), _runStickyOpen: new WeakSet(), _scrollBtn: { classList: box.classList, textContent: '' }, _chatMinimap: { setViewport() { }, render() { }, rekeyTurn() { } }, _renderers: { appendSystem() { return null; }, renderHelperAsks() { } }, app: null,
-    _trace(tag, more) { seen.traces.push([tag, more]); }, _toListPx: (d) => d, _gapQueryBase: () => null,
-    _showHistoryStatus(text, o = {}) { seen.said.push(text); this._historyStatus = { isConnected: true, dataset: { kind: o.kind || 'info' }, retry: o.retry || null }; }, _hideHistoryStatus() { this._historyStatus = null; },
-    _onCreateMessage(m) {
-      if (this._renderedMsgIds.has(m.id)) return; this._renderedMsgIds.add(m.id); this._messages.push(m); if (!this._loadingHistory) { this._total++; this._windowEnd++; }
-      const el = new El('div', m.h, 'chat-msg'); el._rawMsg = m; el.dataset.msgId = m.id; el.dataset.ts = String(m.ts);
-      for (const cls of m.parts || []) el.appendChild(Object.assign(new El('details', 40, cls), { open: false }));   // a card's own parts, by their kind
-      if (m.permission && !m.permission.resolved) { const ask = el.appendChild(new El('div', 0, 'chat-permission-inline')); ask.dataset.requestId = m.permission.requestId; Object.assign(ask.appendChild(new El('form', 0, 'chat-ask-form')), { value: '' }); }
-      this._elements.set(m.id, list.appendChild(el));
-      clearTimeout(this._passSoon); this._passSoon = setTimeout(() => this._updateRuns(), 180); if (this._pinned && !this._loadingHistory) this._scrollToBottom();
-    },
-    _updateRuns() {   // the pass over the runs: every head is made anew, and what is read stays where it is
-      const st = list.scrollTop, still = this._pinned ? null : list.children.find((c) => c.dataset.msgId && c.offsetHeight > 0 && c.offsetTop + c.offsetHeight > st), at = still ? still.offsetTop - st : 0;
-      for (const r of this._runs) r.header.remove();
-      for (const el of list.children) el.classList.remove('chat-run-collapsed');
-      this._runs = []; let members = [];
-      const close = () => { if (members.length > 1) { const header = new El('div', 30, 'chat-run-header'), r = { header, members, open: false }; list.insertBefore(header, members[0]); this._runs.push(r); this._setRunOpen(r, members.some((el) => this._runExpanded.has(el))); } members = []; };
-      for (const el of [...list.children]) if (el._rawMsg?.step) members.push(el); else close();
-      close();
-      if (still && still.offsetHeight > 0) list.scrollTop = still.offsetTop - at;
-    },
-    _setRunOpen(r, open) { r.open = open; for (const el of r.members) { if (open) this._runExpanded.add(el); else this._runExpanded.delete(el); el.classList.toggle('chat-run-collapsed', !open); } },
-    ...Object.fromEntries(['_probeTurns', '_applyLiveMeta', '_redrawKeptLines', '_syncReviewAvailability', '_scheduleAttachFill', '_settleStruck', '_stopGapSettle', '_noHole', '_syncScrollBtn', '_applyElementMarks', '_patchChipOn', '_updateRunBar', '_scheduleRunBar', '_tickCollab', '_scheduleAxSync', '_askOwedChips', '_showAsks', '_sayShown', '_chooseAim', '_clearWheelCarry', '_forgetResident'].map((k) => [k, function () { }])),
-    ...over,
-  });
-  list.onscroll = () => {   // chat-view.js's own listener, as far as it bears on the place: §2's last leg reads that it is so there
-    v._placeSoon?.(); if (v._suspended || v._programmaticScroll || clock.now < (v._resumeSettleUntil || 0)) return;
-    v._setPinned(v._atLiveTail(list.scrollTop, list.scrollHeight, list.clientHeight), 'scroll');
-  };
-  const paint = () => { if (list.hidden) return; let t = -list.scrollTop; for (const c of list.children) { const h = c.offsetHeight; if (h > 0 && t < 600 && t + h > 0) c.seen = true; t += h; } };   // what is in the view is drawn, and has its height from then on
-  const w = { v, list, seen, paint, go: (ms) => { for (let t = 0; t < ms; t += 16) { run(16); paint(); } return w; },
-    wheel: (to) => { v._notePositioning('wheel'); list.scrollTop = to; return w.go(400); },   // the person's own scroll, and the moment after it
-    card: (line) => v._elements.get((v._messages.find((m) => m.line === line) || {}).id) || null,
-    stand: (line, px) => w.wheel((w.card(line) ? w.card(line).offsetTop : 0) - px).wheel(w.card(line).offsetTop - px),   // twice: the first look at a card gives it its height
-    at: (line) => { const el = w.card(line); return !el || list.hidden || !el.offsetHeight ? null : Math.round(el.offsetTop - list.scrollTop); },
-    end: () => list.scrollHeight - list.scrollTop - list.clientHeight < 2, traced: (tag) => seen.traces.filter(([x]) => x === tag).length, hide: (box = false) => { if (!box) { list.hidden = true; list.st = 0; } v.setHidden(box ? 'desktop' : 'tab', true); return w; }, show: (box = false) => { list.hidden = false; v.setHidden(box ? 'desktop' : 'tab', false); return w; } };
-  return w;
-};
-const opened = (Of, conv, over) => { const w = windowOf(Of, over); w.v.loadHistory(slab(conv, 1).messages, conv.length, false, { normEpoch: 1 }); return w.go(3000); };
-const LOST = 'This window lost its place in the history, so it is drawn again from the newest messages.';
-const near = (a, b) => a != null && b != null && Math.abs(a - b) <= 2;
+takeClock();   // from here on the time is the suite's own
 
 // ── §1 ──
 console.log('§1 which card it was');
@@ -369,7 +277,7 @@ await leg('§3 decided once', async () => {
   const sceneOf = (Of) => { const w = opened(Of, talk(200)).stand(170, -8).hide(true); w.v._historyNotShown = true; w.v._sayHistoryNotLoaded = () => { }; w.v._fullViewReset(slab(talk(200).slice(-6), 2, { totalCount: 6, historyNotLoaded: 'not_shown' })); w.show(true).go(3000); w.list.onscroll(); w.go(200); const stood = w.v._pinned; w.hide(true); w.v._historyNotShown = false; w.v._fullViewReset(slab(talk(201), 3)); w.go(200); w.show(true); run(16); return { stood, at: w.at(170), said: w.seen.said.length, w }; };
   const now = sceneOf(ChatView), then = now.w.go(5000).at(170);
   ok(now.stood && now.at === -8 && near(then, -8) && now.said === 0, 'hidden, drawn, shown at the end of the few cards, hidden, drawn again, shown: still the reader of the first redraw, and the show\'s own way to the end does not take them', { ...now, w: 0, then });
-  const red = sceneOf(await placeWithout('twice', [['      if (owed && !owed.held) owed.since = Date.now();\n', '      if (owed && !owed.held && !this._followsEnd()) owed.since = Date.now();\n']]));
+  const red = sceneOf(await placeWithout('twice', [['} else if (owed && !owed.held) owed.since = Date.now();', '} else if (owed && !owed.held && !this._followsEnd()) owed.since = Date.now();']]));
   ok(red.at !== -8, 'RED (asked again at the second redraw): the window had stood at the end of six cards, so the reader is one who follows', { ...red, w: 0 });
   const yank = sceneOf(await placeWithout('yank', [["      this._pinnedAtSuspend = false; this._clearResumeRetail?.();   // …and the show's\n", '']])).w.go(1400);   // read before the estimates come back, which would bring them home again: two jumps on the screen
   ok(!near(yank.at(170), -8), 'RED (the show\'s own way to the end not called off): it takes them there a moment later', yank.at(170));
@@ -388,7 +296,7 @@ await leg('§4 a card\'s parts and a run', async () => {
   const good = open(ChatView), below = open(ChatView, false);
   ok(good.now === -5 && near(good.then, -5) && good.run && good.parts === 'false,true,false,false', 'a step in a run they had opened: the run is open, the step where it stood, and the part they had opened on another card is open; not a part of another kind that stands in its place now, nor a thought the page itself held open while it was written', good);
   ok(below.now === -5 && near(below.then, -5) && below.run && below.sticky, 'the reader on a card below the run: the run they had opened is open all the same', below);
-  const red = open(await placeWithout('shut', [["      if (this._placeOpen?.length || this._placeAsks?.length) this._placeTry('open', () => this._openAgain(waits));\n", '']]), false);
+  const red = open(await placeWithout('shut', [["      if (this._placeOpen?.length || this._placeAsks?.length) this._placeTry('open', () => this._openAgain(waits || this._placeStillAsked()));\n", ''], ['    _openRest() { if (', '    _openRest() { return; if (']]), false);
   ok(red.parts === 'false,false,false,false' && !red.run && !red.sticky, 'RED (nothing opened again, the release): the part is shut, and the run', red);
   const kinds = open(await placeWithout('kinds', [['if (o.parts[i] != null && d.className === o.parts[i]) d.open = true;', 'if (o.parts[i] != null) d.open = true;']])), hand = open(await placeWithout('hand', [["m.status === 'streaming' ? [] : [...el", '[...el']]));
   ok(kinds.parts === 'false,true,true,false' && hand.parts === 'false,true,false,true', 'RED (by its number alone; the page\'s own hand taken for the person\'s): the other part is open, and the thought', { kinds: kinds.parts, hand: hand.parts });

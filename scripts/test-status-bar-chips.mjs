@@ -893,7 +893,7 @@ const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
     'src/lib/chat-view.js loadHistory .applyStatus': 2, 'src/lib/chat-view.js _liveInitModel .setModel': 1, 'src/lib/chat-view.js _onMeta .setServedModel': 1,
     'src/lib/chat-view.js _onMeta .applyStatus': 2,   // model-facts, and model-lock (the .390 slice): frames, never a drawn record
     'src/lib/chat-view.js _onMeta .answerModel': 1, 'src/lib/chat-view.js _startReadOnlyPolling .applyStatus': 1,
-    'src/lib/chat-view.js applyStatus .applyStatus': 1, 'src/lib/chat-view.js _reattach .applyStatus': 1, 'src/lib/chat-view.js _applyHeldResume .applyStatus': 1,
+    'src/lib/chat-view.js applyStatus .applyStatus': 1, 'src/lib/chat-view.js _reattach .applyStatus': 1, 'src/lib/chat-picture.js _beginPicture .applyStatus': 1, 'src/lib/chat-view.js _applyHeldResume .applyStatus': 1,
     'src/lib/chat-view.js _onSessionError .answerModel': 1, 'src/lib/session-lifecycle.js createSession .applyStatus': 3,   // r5749: + the created reply's effortSent '' (the chip's effort cleared — a status, never a record)
   };
   const count = (sites) => sites.reduce((m, s) => (m[s] = (m[s] || 0) + 1, m), {});
@@ -1140,6 +1140,7 @@ console.log('— ⑪ the model chip MATRIX: every harness row × every door — 
     [CV, 'if (meta.chatStatus) this.applyStatus(meta.chatStatus);', 2, 'reattach + view-only-attach (loadHistory)'],
     [CV, 'if (msg.chatStatus) this.applyStatus(msg.chatStatus);', 2, 'reattach (the heal, a held resume)'],
     [CV, 'if (page.chatStatus) this.applyStatus(page.chatStatus);', 1, 'transcript-route'],
+    ['src/lib/chat-picture.js', 'if (answer.chatStatus) this.applyStatus(answer.chatStatus);', 1, 'reattach (the answer whose cards wait for the reader\'s own page: its facts are laid at once)'],
     [CV, 'this._statusBar.turnCost(op.data?.cost, op.data?.modelUsage);', 1, 'cost-op'],
     [CV, 'this._statusBar.answerModel({ ...(op.data || {}) });', 1, 'pick (model-answer)'],
     [CV, 'this._statusBar.applyStatus(status);', 1, 'the forwarder (chat-view.applyStatus)'],

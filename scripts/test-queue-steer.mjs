@@ -4829,7 +4829,7 @@ console.log('— ⑬d the deferred restart payload cannot overwrite the answer i
       // the window); the stamp must still precede the hand-off, and the armed timer still rebuilds from the
       // snapshot it holds after the product's own 0–500 ms jitter
       const defer = cvSrc.indexOf('        this._armViewReset(msg);\n        return;');
-      const armed = /_armViewReset\(msg\) \{[\s\S]*?this\._resetTimer = setTimeout\(\(\) => \{[\s\S]*?if \(m\) this\._fullViewReset\(m\);\n\s*\}, this\._resetJitterMs\(\)\);/.test(cvSrc)
+      const armed = /_armViewReset\(msg\) \{[\s\S]*?this\._resetTimer = setTimeout\(\(\) => \{[\s\S]*?if \(m && !this\._holdPicture\?\.\(m\)\) this\._fullViewReset\(m\);[^\n]*\n\s*\}, this\._resetJitterMs\(\)\);/.test(cvSrc)
         && /_resetJitterMs\(\) \{ return Math\.random\(\) \* RESET_JITTER_MS; \}/.test(cvSrc);
       return stamp > 0 && defer > stamp && armed;
     })()));

@@ -1003,8 +1003,8 @@ export class NeedsCards {
     const isCard = item.status === 'open' && needsOf([item], keys).length > 0;
     let missed = false; // a target found with no box (r3: said once, nothing moved)
     let proved = null;  // the record THIS landing's read found (r4: read directly, never through a map the pass may prune)
-    const show = (el) => { if (this._show(el)) return true; if (el && el.isConnected) missed = true; return false; };
-    const said = () => { showToast(t('The record that filed it is not drawn in this chat'), { type: 'info' }); return null; };
+    const show = (el) => { if (this._show(el)) { view._leftBy = null; return true; } if (el && el.isConnected) missed = true; return false; };
+    const said = () => { showToast(t('The record that filed it is not drawn in this chat'), { type: 'info' }); view._doorMissed?.(); return null; };
     // ① / ② what is loaded — a record drawn as nothing stands for the nearest drawn record after it (r2); the record a read
     //   proved stands for itself (r3)
     const here = () => {
@@ -1057,7 +1057,7 @@ export class NeedsCards {
     // how ③'s reads ended: `failed` = a part was not read, and what is not known then is said as that; `crossed` = the conversation was drawn
     // anew under them, and the press is made once more over what stands now
     const read = { failed: false, crossed: false, probe: null, redraws: view._gapRedraws || 0 };
-    const unfound = () => { if (isCard) this._dockMark(); if (!read.failed) return said(); showToast(t('Couldn\'t load that part of the conversation'), { type: 'info' }); return null; };
+    const unfound = () => { if (isCard) this._dockMark(); if (!read.failed) return said(); showToast(t('Couldn\'t load that part of the conversation'), { type: 'info' }); view._doorMissed?.(); return null; };
     const relook = () => { if (!again) return this.land(item, { again: true }); read.failed = true; return unfound(); };
     /** → what the landing ends with; `last` false (the line the item's own row names): undefined where that line's page holds no card of it, and the search goes on */
     const byLine = async (hit, last = true) => {

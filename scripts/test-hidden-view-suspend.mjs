@@ -1041,14 +1041,14 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
     ['as many cards taken for the same ones', ' && !(moved && msg.residentMark)) return false;', ') return false;', (R) => R.many === 'o1 41 null' && R.none === unlookedWant.none],
     ['its owed ask answered by a line alone', /\n        if \(spec && this\._copyStands === null && readerKindOf\(msg\.historyNotLoadedInfo\) === 'not-looked'\)[^\n]*/, '', (R) => R.atShow === '0 1 o1 41' && R.many === unlookedWant.many],
     ['a new copy with no card passed over', '(!msg.historyNotLoaded || msg.residentMark) && !msg.historyNotFound', '!msg.historyNotLoaded && !msg.historyNotFound', (R) => R.none === 'o1 41 null' && R.many === unlookedWant.many],
-    ['with no card, by that word alone', 'if ((this._copyMoved === true || this._copyStands === null) && !msg.messages?.length', 'if (this._copyMoved === true && !msg.messages?.length', (R) => R.second === '0 2 o1 41' && R.none === unlookedWant.none && R.atShow === unlookedWant.atShow],
+    ['with no card, by that word alone', [['if ((this._copyMoved === true || this._copyStands === null) && !msg.messages?.length', 'if (this._copyMoved === true && !msg.messages?.length'], ['this._copyStands = null; this._copyMoved = true;', 'this._copyStands = null;']], null, (R) => R.second === '0 2 o1 41' && R.none === unlookedWant.none && R.atShow === unlookedWant.atShow],
     ['where no copy moved', '|| this._copyStands === null) && !msg.messages?.length', '|| this._copyStands == null) && !msg.messages?.length', (R) => R.kept === 'none 42 false' && R.unmoved === unlookedWant.unmoved && R.second === unlookedWant.second],
     ['the word that stays on', 'else { this._slabGoes(true); this._noteResidentMark(msg); } }', 'else this._noteResidentMark(msg); }', (R) => R.bare === 'true 42' && R.none === unlookedWant.none],
     ['how it stands not noted', /\n    if \(mark && msg\.historyNotLoaded && this\._getSessionIds[^\n]*/, '', (R) => R.many === 'n1 42 null' && R.ends === ' transcript_reader_restarting'],
     ['its session ended, a clock begins', " && !(this._reask?.code && readerKindOf(this._historyLastInfo) === 'not-looked')) this._copyAskLater();", ') this._copyAskLater();', (R) => R.ends === 'history-ask true true of 42 copy-stands asks' && R.many === unlookedWant.many],
   ]) {
     let V = null, err = null; const tag = `nobody-looked-${name.split(' ').slice(-2).join('-')}`;
-    try { ({ ChatView: V } = await import(mutantCopies(tag, REPO).write('src/lib/chat-view.js', anchored(cvSrc, cut, to, tag), tag))); } catch (e) { err = String((e && e.message) || e); }
+    try { ({ ChatView: V } = await import(mutantCopies(tag, REPO).write('src/lib/chat-view.js', (Array.isArray(cut) ? cut : [[cut, to]]).reduce((src, [from, by]) => anchored(src, from, by, tag), cvSrc), tag))); } catch (e) { err = String((e && e.message) || e); }
     const R = V ? nobodyLooked(V.prototype) : null;
     ok(`⑦ B-1309 RED control (${name})`, !!R && red(R), err || JSON.stringify(R));
   }
@@ -1142,7 +1142,7 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
     ['the lines', "    if (this._ofAgent) q.set('by', 'agent');", '    ', (R) => R.own === '3 true,true,true,false'], ['said after a redraw', 'this._placesVoid(); this._ofAgent = false;', 'this._placesVoid();', (R) => R.redrawn === ASKSwant.own],
     ['said after an attach', '    this._ofAgent = false;   // …and this slab is the hub\'s\n', '', (R) => R.attached === ASKSwant.own], ['told to the hub', 'if (!fork && !this._ofAgent) this.ws.send(', 'if (!fork) this.ws.send(', (R) => R.told === '1 2'],
     ['a page out over an attach', '    this._windowGen = (this._windowGen || 0) + 1;   // an extend still in flight drops its slab, as at a jump\n', '', (R) => R.over === 7], ['every jump dropped', '    if (this._ofAgent) this._residentGen = ', '    this._residentGen = ', (R) => R.resets === 'true true,true true'],
-    ['no jump dropped', '    if (this._ofAgent) this._residentGen = ', '    if (false) this._residentGen = ', (R) => R.resets === 'true false,true false'], ['a fork that does not say it', 'byAgent: this._ofAgent === true || undefined,', '', (R) => R.forks === 'undefined,undefined'],
+    ['no jump dropped', '    if (this._ofAgent) this._residentGen = ', '    if (false) this._residentGen = ', (R) => R.resets === 'true false,true false'], ['a fork that does not say it', "byAgent: this._ofAgent === true || this._linesOf === 'agent' || undefined,", '', (R) => R.forks === 'undefined,undefined'],
     ['a late total', 'if (applyTotal && gen === this._windowGen && ', 'if (applyTotal && ', (R) => R.total === '7 7'],
   ]) {
     const M = await redOf('src/lib/chat-view.js', cvSrc, cut, to, `copy-asks-${name.replace(/\W+/g, '-')}`), R = M.ChatView && await asksOf(M.ChatView.prototype);

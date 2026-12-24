@@ -186,7 +186,7 @@ globalThis.document = doc0;
 {
   const map = read(MAP_JS), view = read(VIEW_JS);
   ok((map.match(/this\._jumpToTime\((turn|pendingTurn)\.ts, \1\.line, \1\)/g) || []).length === 3 && (map.match(/this\._jumpToTime\(/g) || []).length === 3, 'wiring: the map\'s three presses (click, drag, the list\'s row) each hand the row itself');
-  ok(/\(ts, line, turn\) => \{ this\._noteUserNav\('minimap-time'\); return this\._jumpToFileTime\(ts, line, turn\); \}/.test(view) && (view.match(/_chatMinimap\.knowTurn\?\.\(/g) || []).length === 2, 'wiring: the view passes the row on, and tells the map of a live turn on both roads one arrives by (the live append, a reconnect\'s catch-up)');
+  ok(/\(ts, line, turn\) => \{ const at = this\._mapLine \? this\._mapLine\(line\) : line; this\._noteUserNav\('minimap-time'\); return this\._jumpToFileTime\(ts, at, turn\); \}/.test(view) && (view.match(/_chatMinimap\.knowTurn\?\.\(/g) || []).length === 2, 'wiring: the view passes the row on, and tells the map of a live turn on both roads one arrives by (the live append, a reconnect\'s catch-up)');
 }
 
 // ── §2 ──

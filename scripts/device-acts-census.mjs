@@ -216,7 +216,8 @@ const CLOCKS = new Set(['setTimeout', 'setInterval', 'requestIdleCallback', 'onG
 const SEEN_AGAIN = new Set(['visibilitychange', 'online', 'pageshow', 'focus']);
 const RUNS_AT_ONCE = new Set(['then', 'catch', 'finally', 'forEach', 'map', 'flatMap', 'filter', 'some', 'every', 'find', 'reduce', 'Promise', 'race', 'all', 'allSettled', 'requestAnimationFrame', 'queueMicrotask']);
 /** Functions that lay the word on whatever they are handed (each holds an askInit or a word of its own: the suite reads that). One handed a word
- *  beside it is judged by that word: it takes none, and a second opinion there would be read by nobody. */
+ *  beside it is judged by that word: it takes none, and a second opinion there would be read by nobody. Nothing at all beside it (`null`, `{}`, the one
+ *  or the other: how quietly it is asked) is no word. */
 export const LAYS_THE_WORD = { _gapFetch: ['src/lib/chat-view.js', '_gapFetchOnce'], askedAgain: ['src/lib/chat-view.js', 'askedAgain'], itselfWord: ['src/lib/late-focus.js', 'itselfWord'] };
 /** A frame a function hands back to be sent later is no ask yet: whoever sends it lays the word (the suite reads each of those). */
 export const RECIPES = { _viewSpecOfIds: 'src/lib/chat-view.js' };
@@ -232,6 +233,7 @@ const nameOfCall = (c) => (c.type === 'Identifier' ? c.name : c.type === 'Member
 const textOf = (n) => (n.type === 'Literal' && typeof n.value === 'string' ? n.value
   : n.type === 'TemplateLiteral' ? n.quasis.map((q, i) => (q.value.cooked || '') + (i < n.expressions.length ? HOLE : '')).join('')
   : n.type === 'BinaryExpression' && n.operator === '+' ? textOf(n.left) + textOf(n.right) : HOLE);
+const saysNothing = (n) => (n.type === 'Literal' && n.value === null) || (n.type === 'ObjectExpression' && !n.properties.length) || (n.type === 'ConditionalExpression' && saysNothing(n.consequent) && saysNothing(n.alternate));
 const isText = (n) => n.type === 'TemplateLiteral' || (n.type === 'Literal' && typeof n.value === 'string') || (n.type === 'BinaryExpression' && n.operator === '+');
 /** walk with the ancestors, the nearest first */
 function walkIn(node, fn, up = []) {
@@ -360,7 +362,7 @@ export function censusPageAsks({ root, override = {} } = {}) {
       if (!d) return;
       const i = up.findIndex((x) => x.type === 'CallExpression' || isFn(x)), call = i >= 0 && up[i].type === 'CallExpression' ? up[i] : null;
       const lays = !!call && Object.prototype.hasOwnProperty.call(LAYS_THE_WORD, nameOfCall(call.callee));
-      let method = null, says = lays && call.arguments.length === 1;
+      let method = null, says = lays && call.arguments.slice(1).every(saysNothing);
       if (call) for (const a of call.arguments) if (!isFn(a)) walk(a, (o) => { if (o.type !== 'ObjectExpression') return; if (word(o) && !lays) says = true; const m = o.properties.find((p) => p.type === 'Property' && p.key.name === 'method'); if (m && typeof m.value.value === 'string') method = m.value.value.toUpperCase(); });
       if (!method && call && /^(?:fetch|fetchJson|api)$/.test(nameOfCall(call.callee) || '')) method = 'GET';
       if (method && !d.methods.has(method)) return;
