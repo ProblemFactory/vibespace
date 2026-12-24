@@ -37,6 +37,7 @@ const { lockCaptureWanted, captureLockId, captureForkProof, armLockCapture, adop
 const { readPpid } = require('./cli-identity');
 const { resumeSpawnPick, applyOriginHint, continuityLogLine } = require('./resume-continuity');
 const { restartCarry, restartLine, savedAtStart } = require('./resume-continuity');   // 主开发 r15027: what a restart carries of the run it ended (r15096: what was saved with the conversation as a run began)
+const { startGoesOn } = require('./task-membership.js');   // PURE: what a start still owes its Task Groups goes on with a restart (row B-16eb)
 const STATED = require('./stated-picks.js');   // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 const { openOpencodePty } = require('./server/opencode-pty-bridge'); // S9 remainder (c): a serve-owned pty as a normal terminal session
 /** B-460d's remainder: a serve terminal runs at the SERVE's priority — the fact its start got (src/opencode-serve.js snapshot cpuNice:
@@ -1574,6 +1575,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // row B-16eb: the OTHER groups a fork joins (src/lib/fork-groups.js) come with its create, in a field of their own (`taskIds` says besides that a form judged the browser profile): owed by its start as the first is,
           // and added by the one writer once the fork has its own id. They came later, from the page that opened it, and were lost with it
           if (data.fork && Array.isArray(data.joinIds)) { const all = [...new Set([...spawnGroups, ...spawnGroupIds({ taskIds: data.joinIds })])]; if (all.length) session._birthBind = { groupId: all[0], groupIds: all, by: null }; }
+          if (carry && carry.owes) Object.assign(session, startGoesOn({ ...carry.owes, groups: [...new Set([...carry.owes.groups, ...spawnGroups])] }));   // row B-16eb: what the start of the run a restart names still owes its groups goes on with it (asked by that start's own time). A page's restart may name a group that lists the conversation already: it stands among the start's, and takes the place of nothing that is owed
           { const c0 = session.clients.get(ws); if (c0) c0.caps = clientCaps(data); }   // C3 (r8894): the creating page's entry keeps its create's caps words (history-let-go: its window may be let go)
           if ((carry && carry.nameExplicit === false) || keptGiven === false) session._nameExplicit = false;   // r15027: a carried «Session N» stays nobody's word
           if (convIdField) session[convIdField] = data.resumeId || null;

@@ -253,7 +253,7 @@ console.log('③b (int346) THE NEW SESSION FORM × THE BIRTH BIND — a create n
 
 console.log('③c (主开发 r15104 (a)) A NEW PROGRAM UNDER THE SAME TERMINAL — the start\'s groups take the thread that follows the one let go');
 {
-  const FOLLOWS = "      if (follows) v.groupIds = v.groupIds.filter((g) => { try { return D().tasks.startStands(g, follows, s._letGoAt); } catch { return false; } });\n";
+  const FOLLOWS = "      if (follows) v.groupIds = v.groupIds.filter((g) => { try { return D().tasks.startStands(g, follows, first ? first.letGo : s._letGoAt); } catch { return false; } });\n";
   const noRule = mutantCopies('tg-r15104', ROOT).load('src/server/conversation-ops.js', anchored(read('src/server/conversation-ops.js'), FOLLOWS, '', 'follows-nothing'), 'follows-nothing');
   // a terminal started in three groups: its first thread joins them; the person takes it out of one, one is deleted; then its program ends
   // and a new one starts (boot-restore letGoThread: the id let go, the thread kept by name, the mark armed by birthBindOwed)

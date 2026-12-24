@@ -1674,6 +1674,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/session-stdout.js", "{ host: s.host, hostName: s.hostName, keeperSid: s", 1, "record"],   // r3199 (lane bl-chat-c): a torn record restated whole carries the LIVE conversation's own groups (its session's, never read from the held store)
           ["src/ws-create.js", "{ groupId: spawnGroups[0], groupIds: spawnGroups.s", 1, "record"],
           ["src/ws-create.js", "{ groupId: all[0], groupIds: all, by: null }", 1, "record"],   // row B-16eb: a fork's other groups, owed as the first is
+          ["src/ws-create.js", "{ ...carry.owes, groups: [...new Set([...carry.owe", 1, "record"],   // row B-16eb: what the start of the run a restart names still owes goes on with it
           ["src/ws-create.js", "{ taskIds: data.joinIds }", 1, "named"],
           ["src/ws-create.js", "{ id: String(data.resumeId), is: 'older', why: 're", 1, "record"],
           ["src/ws-create.js", "{ id: null, is: 'older', why: 'typed', groups: [] ", 1, "record"],

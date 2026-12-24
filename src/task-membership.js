@@ -115,10 +115,13 @@ function birthBindOwed(s) {
   const mark = { groupId: groupIds[0], groupIds, by: null, ...(gone ? { follows: `${s.backend || 'claude'}:${gone}` } : {}) };
   return birthBindVerdict({ _birthBind: mark, _forkRequested: s._forkRequested, backendSessionId: s.backendSessionId, claudeSessionId: s.claudeSessionId }).wait ? mark : null;
 }
+/** …the start a restart goes on with (startCarried), as a record holds it: its own times, whether its window was a chat (what a chat shows is its start's own; what a terminal shows may be an older one a person
+ *  brought back there, and stays that when a message opens the conversation again as a chat), and when the thread its debt follows was let go */
+const startKept = (raw) => ({ asked: Number(raw.asked) || null, began: Number(raw.began) || null, chat: raw.chat === true, ...(Number(raw.letGo) > 0 ? { letGo: Number(raw.letGo) } : {}) });
 /** …as a record holds it → `_birthBind`'s own shape, or null */
 function birthBindKept(raw) {
   const ids = [...new Set((raw && typeof raw === 'object' && Array.isArray(raw.groupIds) ? raw.groupIds : []).filter((g) => typeof g === 'string' && g))];
-  return ids.length ? { groupId: ids[0], groupIds: ids, by: raw.by && typeof raw.by === 'object' ? raw.by : null, ...(typeof raw.follows === 'string' && raw.follows ? { follows: raw.follows } : {}) } : null;
+  return ids.length ? { groupId: ids[0], groupIds: ids, by: raw.by && typeof raw.by === 'object' ? raw.by : null, ...(typeof raw.follows === 'string' && raw.follows ? { follows: raw.follows } : {}), ...(raw.start && typeof raw.start === 'object' ? { start: startKept(raw.start) } : {}) } : null;
 }
 /** …without the groups `gone` (a person put it in one, or took it out: that add is owed no more) → the mark that is left, or null: nothing is owed */
 const birthBindWithout = (mark, gone) => (mark ? birthBindKept({ ...mark, groupIds: (mark.groupIds || [mark.groupId]).filter((g) => !gone.includes(g)) }) : null);
@@ -141,6 +144,18 @@ function startBack(s, meta) {
   const m = meta || {}, older = m.letGoOlder === true;
   return { _letGoOlder: older, _begunNot: begunNotKept(m.begunNot), _openedThere: Number(m.openedThere) > 0 ? Number(m.openedThere) : null, _birthBind: 'startOwes' in m ? birthBindKept(m.startOwes) : birthBindOwed({ ...s, _letGoOlder: older }) };
 }
+/** WHAT A START STILL OWES GOES ON WITH A RESTART (row B-16eb). The new run resumes the ended one's conversation, and names at most a group that lists it already, so the debt ended with the window that had it: a restart pressed while it was still
+ *  asked whose conversation this is, or while the groups' store could not be read, left it out of them for good. `s` = the run that ends, or what its kept record holds of it. The mark takes that start's own
+ *  times along (`start`): `asked`, who was taken out since, `began`, by the clock that made the conversation's id or its file, whose it is, whether it was a chat's, and when the thread its debt follows was let go. Where neither that time nor an answer is known (a
+ *  terminal of a paired machine that never said when it was opened) nothing could tell it later: nothing goes on, as before. → { mark, begunNot, begunId, groups }, or null: nothing is owed */
+function startCarried(s) {
+  const mark = s ? birthBindKept(s._birthBind) : null; if (!mark) return null;
+  const start = mark.start || startKept({ asked: startAskedAt(s), began: s.host ? s._openedThere : s.createdAt, chat: s.mode === 'chat', letGo: s._letGoAt }), begunNot = begunNotKept(s._begunNot), begunId = typeof s._begunId === 'string' && s._begunId ? s._begunId : null;
+  const groups = startGroupsOf(s);
+  return start.began || begunNot || begunId || start.chat ? { mark: { ...mark, start }, begunNot, begunId, groups: groups.length ? groups : mark.groupIds } : null;
+}
+/** …as the session it starts holds it: the start it goes on with, in the place of a plain resume's «older, nothing owed» */
+const startGoesOn = ({ mark, begunNot, begunId, groups }) => ({ _birthBind: { ...mark }, _begunNot: begunNot, _begunId: begunId, _initialGroupId: groups[0], _initialGroupIds: [...groups] });
 /** WHAT A PAGE IS TOLD of a live conversation that has its id, or is known to be older before it shows one (a flag of its start) → { is, groups, put?, why?, late? }, or null: nothing to say. `groups`: the ones it was started in that this is about, `put`: the ones somebody
  *  had put its window in before it had an id (`early`: whose lists hold it so still); `keep(g)`: is there something to say of that one. `late`: the asking takes long enough to be said */
 function startFact(s, word, { early = [], keep = () => true, late = false } = {}) {
@@ -538,6 +553,6 @@ function folderOnHost(f, host) {
 const ROOT_ROW = /^(?:[^:/\s]+::)?(?:\/\.?)+$/;
 function isRootRow(p) { return ROOT_ROW.test(String(p == null ? '' : p).trim()); }
 
-module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, birthBindOwed, birthBindKept, birthBindWithout, startAnswer, begunNotKept, startBack, startFact, startGroupsOf, earlyFact, membersWithout, memberFolders, folderOnHost, isRootRow,
+module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, birthBindOwed, birthBindKept, birthBindWithout, startAnswer, begunNotKept, startBack, startCarried, startGoesOn, startFact, startGroupsOf, earlyFact, membersWithout, memberFolders, folderOnHost, isRootRow,
   LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, laterMove, laterBound, laterName, laterSince, laterDoubt, laterDoubtBy, laterSeed, ownerSince, ownerIds, ownerUntil, ownerBorn, jobNames, jobRenamed, noticeNames, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
   conversationOf, sameConversation, memberNames, startStands, startAskedAt, leftUnarchived, askedAs, liveIdOf, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts };

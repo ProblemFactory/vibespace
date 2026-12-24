@@ -168,6 +168,7 @@ function continuityLogLine(backend, resumeId, picks) {
 //     STANDS OVER IT (r15186): saved another than the fallback's record says was saved then ⇒ the saved one, where the account serves it
 //   · A PICK THAT WAS ONLY PUT OFF («stands-in») is not an applied one (r15159): the new run notes what was saved before it
 // The model keeps its own ladder above (the door names it, the saved pick, the conversation's own).
+const { startCarried } = require('./task-membership.js');   // PURE: what a start still owes its Task Groups goes on with a restart (row B-16eb)
 const RESTART_STATES = Object.freeze(['permission', 'effort', 'account']);
 const NONE_SAVED = Object.freeze({ id: '', permission: '', effort: '', account: '' });
 
@@ -210,6 +211,7 @@ function runValuesOf(s) {
     savedAtFallback: s._poolFallback && typeof s._poolFallback.savedModel === 'string' ? s._poolFallback.savedModel : null,   // r15186: the model saved with it as the pool moved it onto its fallback; null = not there, or not known
     byKey: typeof s._startedByKey === 'boolean' ? s._startedByKey : null,   // r16359: did an automation key start it; null = not known
     opened: s._openedMode && typeof s._openedMode === 'object' ? s._openedMode : null,   // what its conversation was OPENED with (src/resume-line.js openedAs); null = not known
+    owes: startCarried(s),   // row B-16eb: what its start still owes its Task Groups, with that start's own times; null = nothing
   };
 }
 
@@ -226,14 +228,15 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
   if (meta.valuesNotKnown) { const run = runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _accountId: meta.accountId, _valuesNotKnown: meta.valuesNotKnown }); return run ? { run } : no('it had gone back into a program that ran already, and nobody read what that one ran with'); }   // B-fb3d
   if (!('permissionMode' in meta)) return no('its record does not say what it ran with');   // (an older one, or of a run whose own record could not be read)
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
-    _accountId: meta.accountId, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _openedMode: meta.openedMode }) };
+    _accountId: meta.accountId, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _openedMode: meta.openedMode,
+    mode: meta.mode, host: meta.host, createdAt: meta.createdAt, _birthBind: meta.startOwes, _begunNot: meta.begunNot, _begunId: meta.begunId, _openedThere: meta.openedThere, _letGoAt: meta.letGoAt, _initialGroupId: meta.taskId, _initialGroupIds: meta.taskIds }) };
 }
 /** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record; of a run that went back
  *  into a running program, that word alone (B-fb3d): with none, a restart after this hub's own would find nothing paid and take this hub's default */
 function keptRunFacts(s) {
   if (s && s._valuesNotKnown && !s._metaUnread) return { valuesNotKnown: s._valuesNotKnown };
   const v = runValuesOf(s); if (!v) return {};
-  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }) };
+  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId } : {}) };
 }
 
 /** Has nobody read which permission mode such a window's run is in? Neither that run's own word (its init, a pick it confirmed) stands on the record nor a start's: the page
@@ -250,7 +253,7 @@ const modeNotRead = (s) => !!(s && s._valuesNotKnown) && !s._permissionMode;
  *                        still runs; whether it has accounts at all; whether this conversation lives in one account's own store (no saved
  *                        account decides there); whether an account can start one now (asked of a picked one alone, for a restart nobody pressed, with the model that start is held to: '' = none); whether an account can be commanded with a model; whether a key opened that run or its conversation, asked where the run's note does not say (null: that cannot be read)
  * @returns null (no restart) | {data: the fields to lay over the create, effortOrigin (the run's effort was laid, else null), nameExplicit,
- *                        from: {knob → 'stated'|'picked'|'run'|'stands-in'|'saved'|'strictest'|'none'}, byKey: a key's run goes on (null: not known), loginSaid: the account is this machine's own login, laid by this rule and stated by nobody, putOff: the picked account that could not start it, or '', opened: what that run's conversation was opened with, null: not known}
+ *                        from: {knob → 'stated'|'picked'|'run'|'stands-in'|'saved'|'strictest'|'none'}, byKey: a key's run goes on (null: not known), loginSaid: the account is this machine's own login, laid by this rule and stated by nobody, putOff: the picked account that could not start it, or '', opened: what that run's conversation was opened with, null: not known, owes: what its start still owes its Task Groups, or null}
  */
 function restartCarry(data, run, { strictest = '', accounts = false, bound = false, canStart = null, serves = null, keyOpened = null } = {}) {
   const ask = data && data.restartOf;
@@ -298,7 +301,7 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   else from.name = 'none';
   const noted = r && typeof r.byKey === 'boolean' ? r.byKey : null, asked = noted === null && typeof keyOpened === 'function' ? keyOpened() : null, byKey = noted !== null ? noted : typeof asked === 'boolean' ? asked : null;
   if (data.extraArgs && byKey !== false) { out.extraArgs = undefined; from.args = byKey ? 'key' : 'not-known'; }
-  return { data: out, effortOrigin, nameExplicit, from, byKey, loginSaid, putOff: from.account === 'stands-in' ? now.account : '', opened: r ? r.opened || null : null };
+  return { data: out, effortOrigin, nameExplicit, from, byKey, loginSaid, putOff: from.account === 'stands-in' ? now.account : '', opened: r ? r.opened || null : null, owes: r ? r.owes || null : null };
 }
 
 /** One line for the spawn log: which of the restart's values are the run's (the name itself is never said). `known` = where the run's values came from, where that is not this

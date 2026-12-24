@@ -379,6 +379,8 @@ function begunSince(id, since) {
   const at = require('./usage-walker.js').uuid7Ms(id);
   return at === null || !(Number(since) > 0) ? null : at >= Number(since);
 }
+/** a restart goes on with what the start it names still owes its Task Groups: that start itself, its window's kind and its own times, or null (task-membership startCarried). `began` is by the clock that made the conversation's id, or its file */
+const firstStart = (session) => (session._birthBind && session._birthBind.start) || null;
 /** WHAT IS KEPT OF THE CONVERSATION THIS WINDOW SHOWS where it is not known to be its start's own (row B-16eb; the record's `begunNot`: task-membership begunNotKept) → { is: 'older' | 'cannot', … },
  *  or null. A window opened as a resume began none of what it was opened with: known by the create, asked of nobody (what it shows after that, a cleared chat's next one, is its own as before). So is a start with a flag of the program's own that brings one back, typed into its extra arguments (`why: 'typed'`): its id is null until the window shows one, and that first one is meant (conversation-ops writes it in) */
 const begunNotOf = (session) => { const n = session && session._begunNot; if (!n || n.id === null) return n || null; const cid = addressableId(session); return cid && n.id === cid ? n : null; };
@@ -392,8 +394,9 @@ function begunIdOf(session) {
   const cid = addressableId(session);
   if (!cid) return null;
   if (session._begunId === cid) return cid;
-  const not = begunNotOf(session); if (session.mode === 'chat') return not && not.why === 'typed' ? null : cid;
+  const not = begunNotOf(session), first = firstStart(session); if (first ? first.chat : session.mode === 'chat') return not && not.why === 'typed' ? null : cid;
   if (not) return not.is === 'older' ? null : undefined;
+  if (first) { const then = begunSince(cid, first.began); return then === null ? undefined : then ? cid : null; }
   const own = session.host ? null : begunSince(cid, session.createdAt);   // (another machine's clock made its ids: that machine is asked)
   return own === null ? undefined : own ? cid : null;
 }
@@ -409,7 +412,7 @@ const startWord = (session) => { const not = begunNotOf(session); return not ? n
 /** …the groups that start counts it in, for whoever writes them down (a job's record): none where it shows an older conversation */
 const startGroupsCounted = (session) => { const { startAnswer, startGroupsOf } = require('./task-membership.js'); return session && startAnswer(startWord(session)).counts ? startGroupsOf(session) : []; };
 /** …asked of the transcript, for a terminal whose id its lock told: → true · false · null (not known, or no such terminal). `because(kind)`: why nothing can tell it */
-const transcriptBegan = (session, cid, because = () => { }) => (localClaude(session) ? require('./session-store.js').transcriptBegunSince(cid, session.cwd, session.createdAt, { because }) : (because('no-time'), null));
+const transcriptBegan = (session, cid, because = () => { }) => (localClaude(session) ? require('./session-store.js').transcriptBegunSince(cid, session.cwd, (firstStart(session) || { began: session.createdAt }).began, { because }) : (because('no-time'), null));
 /** A FORK OF CONVERSATION `cid` THAT WAITS FOR ITS FIRST MESSAGE (row B-34bd): it shows that id until then, and the hub starts nothing of
  *  that conversation beside it (`resume-fork-waits`, src/ws-create.js). Whoever ends a session to start it again asks this BEFORE the end.
  *  `but` = the session that is to end. → that fork's session, or null */

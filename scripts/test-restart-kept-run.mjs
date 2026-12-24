@@ -10,7 +10,7 @@
 //   ② taken for THAT run alone: another run's, another start's, an older one, one that cannot be read ⇒ the narrower road, said in the journal
 //   ③ who started it: a key's opening and a key's resume, a person's; what a restart then lays of the instance's extra arguments
 //   ④ a delivery's start: the ended run named, the judged account stated
-//   ⑤ the PURE rows
+//   ⑤ the PURE rows · ⑥ what its start still owes its Task Groups (row B-16eb)
 //   RED beside each, by a changed copy of the one line it stands on.
 // Run: node scripts/test-restart-kept-run.mjs
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
@@ -52,10 +52,11 @@ const endOf = async (hub, x) => {
 const fileOf = (hub, x) => path.join(hub.F.meta, x.session.sockName + '.json.stopped');
 const start = async (hub, o = {}, cid = CID()) => { const x = await hub.H.create(frameOf(cid, o)); if (!x.session) throw new Error('the scene does not form: ' + x.errs.join(' | ')); return { ...x, cid }; };
 /** the page's «restart in place» of the run `x`: the page ends it at `hub`, its create frame is handed to `next` (the hub after its restart; the same hub: no restart) */
-async function restarted(hub, x, next, { cfg = {}, args = '' } = {}) {
+async function restarted(hub, x, next, { cfg = {}, args = '', lists = [] } = {}) {
   fs.writeFileSync(path.join(hub.F.buf, x.id + '.json'), J({ mode: 'chat', goal: null }));
   const P = page(install, hub.door, rowOf(x, x.cid), cfg);
   if (args) P.app._getBackendSessionDefaults = () => ({ ...DEFAULTS, extraArgs: args });
+  if (lists.length) P.app.sidebar._getSessionTasks = () => lists.map((g) => ({ id: g }));   // the groups the page's list has it in
   await DOORS['a restart in place'].press(P, x, x.cid);
   if (!(await until(() => P.creates.length > 0 && !hub.active.has(x.id)))) throw new Error('the scene does not form: no restart was asked');
   const landed = hub === next || (await until(() => fs.existsSync(fileOf(hub, x)))); if (!landed) throw new Error('the scene does not form: its end kept no record');
@@ -315,5 +316,42 @@ say('— ⑤ THE PURE ROWS');
   const A = (byKey, opened, extraArgs = SKIP) => { const c = RC.restartCarry({ backend: 'claude', resumeId: 'c-1', extraArgs, restartOf: { run: 'w-1', states: [] } }, byKey === undefined ? null : { ...RC.runValuesOf(run), byKey }, { strictest: 'default', accounts: true, ...(opened === undefined ? {} : { keyOpened: () => opened }) }); return `${'extraArgs' in c.data ? 'none' : 'kept'} ${c.byKey} ${c.from.args || '-'}`; };
   ok(same([A(true), A(false), A(false, true), A(null, true), A(null, false), A(null, null), A(null), A(undefined, false), A(undefined, null), A(true, undefined, '')], ['none true key', 'kept false -', 'kept false -', 'none true key', 'kept false -', 'none null not-known', 'none null not-known', 'kept false -', 'none null not-known', 'kept true -']),
     'who started it: the run\'s note first, then the keys\' list, else not known; the arguments go only where it is no key\'s (none to go: nothing said)');
+}
+say('— ⑥ WHAT ITS START STILL OWES ITS TASK GROUPS goes on with a restart (row B-16eb)');
+{
+  const TWO = ['T-251223-one', 'T-251223-two'], LAYS = '          if (carry && carry.owes) Object.assign(session, startGoesOn({ ...carry.owes, groups: [...new Set([...carry.owes.groups, ...spawnGroups])] }));', BREL = 'src/server/boot-restore.js', FACTS = "    ...require('../resume-continuity.js').keptRunFacts(s),";
+  /** a conversation begun in a window opened into two groups, restarted by a page before they had it; `twice`: over a restart of the hub, by its kept record. `lists`: the groups the page's list has it in already, `owed`: what its start still owes then, `known`: what is known of whose conversation it is */
+  const goes = async ({ twice = false, creatorMod, settled = false, lists = [], owed = null, known = null } = {}) => {
+    const F = folders(), hub = hubOn(F, { creatorMod }), cid = CID(), first = await hub.H.create({ ...frameOf(cid), resume: undefined, resumeId: undefined, taskIds: TWO });
+    if (!first.session) throw new Error('the scene does not form: ' + first.errs.join(' | '));
+    const s = first.session; s.claudeSessionId = s.backendSessionId = cid; if (settled) s._birthBind = null; if (owed) s._birthBind = { groupId: owed[0], groupIds: owed, by: null }; if (known) Object.assign(s, known(cid));
+    const r = await restarted(hub, { ...first, cid }, twice ? () => hubOn(F, { creatorMod }) : hub, { lists }), y = await r.go(), t = y.session, own = { asked: s._startAskedAt || s.createdAt, began: s.createdAt };
+    const meta = [...hub.metas.values()].filter((m) => m.webuiSessionId === y.id).pop() || null; const then = (t._birthBind || {}).start;
+    return { named: !!(r.frame.taskIds || r.frame.taskId), owes: t._birthBind && t._birthBind.groupIds, start: !!then && then.began === own.began && (twice || then.asked === own.asked), not: (t._begunNot || {}).why || null, own: t._begunId === cid, groups: [...(t._initialGroupIds || [])].sort(), meta: twice ? null : meta && (meta.startOwes || {}).groupIds };
+  };
+  const want = { named: false, owes: TWO, start: true, not: null, own: false, groups: TWO, meta: TWO };
+  const now = await goes(), again = await goes({ twice: true }), settled = await goes({ settled: true });
+  ok(same(now, want), 'a page\'s restart names no group where none lists the conversation; what the start of the run it names still owes goes on with the new one, with that start\'s own times, and stands in its record', now);
+  ok(same({ ...again, meta: TWO }, want), '…over a restart of the hub too, off that run\'s kept record', again);
+  ok(settled.owes === null && settled.not === 'resumed' && settled.groups.length === 0, '…and a start that owes nothing any more leaves a plain resume (CONTROL)', settled);
+  /** …and by the record alone, as the copy `B` of its writer leaves it: what it holds for a restart over the hub's (how many groups are owed, whose the conversation is known to be) */
+  const kept = async (B = BR, known = () => ({})) => {
+    const cid = CID(), x = await hubOn(folders()).H.create({ ...frameOf(cid), resume: undefined, resumeId: undefined, taskIds: TWO }), s = x.session; s.claudeSessionId = s.backendSessionId = cid; Object.assign(s, known(cid));
+    const k = RC.keptRunValues(JSON.parse(J(B.keptMetaOfSession(s, x.id))), { id: x.id, at: s.createdAt }).run, o = k && k.owes; return k ? o && [o.mark.groupIds.length, (o.begunNot || {}).why || null, o.begunId === cid] : 'no run';
+  }, recordWith = (more, why, tag) => M.load(BREL, anchored(read(BREL), FACTS, `${FACTS} ${more}`, why), tag);
+  const red = await goes({ creatorMod: M.load('src/ws-create.js', anchored(WC, LAYS, '          ', 'the debt ends with its window'), 'owes-nothing') }), told = await kept(), untold = await kept(recordWith('startOwes: undefined,', 'the kept record says nothing of it', 'kept-owes-nothing'));
+  ok(red.owes === null && red.not === 'resumed' && same(told, [2, null, false]) && untold === null, 'RED (the debt ends with its window; the kept record says nothing of it): the restarted conversation is a plain resume, in none of the groups it was started in', { red, told, untold });
+  // …a person put it in ONE of them by hand meanwhile, or in a third: the page's restart names that group, and the other is owed still
+  const NAMES = M.load('src/ws-create.js', anchored(WC, LAYS, LAYS.replace('if (carry && carry.owes)', 'if (carry && carry.owes && !spawnGroups.length)'), 'a group the frame names takes the place of the debt'), 'named-instead');
+  const byHand = { lists: [TWO[0]], owed: [TWO[1]] }, third = { lists: ['T-251223-three'] };
+  const one = await goes(byHand), oneOver = await goes({ ...byHand, twice: true }), other = await goes(third), oneRed = await goes({ ...byHand, creatorMod: NAMES }), otherRed = await goes({ ...third, creatorMod: NAMES });
+  ok(same(one, { ...want, named: true, owes: [TWO[1]], meta: [TWO[1]] }) && same({ ...oneOver, meta: [TWO[1]] }, one) && same(other, { ...want, named: true, groups: [...TWO, 'T-251223-three'].sort() }), 'a restart of a conversation a group lists already names that group: what is owed to the others stands, over a restart of the hub too', { one, oneOver, other });
+  ok(!(oneRed.owes || []).includes(TWO[1]) && !(otherRed.owes || []).includes(TWO[0]) && oneRed.not === 'resumed', 'RED (a group the frame names takes the place of the debt): the other group is owed nothing any more', { oneRed, otherRed });
+  // …and what is known of whose conversation it is goes along: an older one brought back in the window stays that, one proven its own is not asked again
+  const OLDER = { known: (c) => ({ _begunNot: { id: c, is: 'older', why: 'before', groups: [] } }) }, PROVEN = { known: (c) => ({ _begunId: c }) };
+  const DROPS = M.load('src/ws-create.js', anchored(WC, LAYS, LAYS.replace(' }));', ' }), { _begunNot: null, _begunId: null });'), 'the debt goes on, whose it is does not'), 'whose-it-is-lost'), KEPT = recordWith('begunNot: undefined, begunId: undefined,', 'the kept record does not say whose it is', 'kept-not-whose');
+  const whose = async (o) => { const a = await goes({ ...OLDER, ...o }), b = await goes({ ...PROVEN, ...o }); return [a.owes && a.owes.length, a.not, a.own, b.owes && b.owes.length, b.not, b.own]; }, KNOWN = [2, 'before', false, 2, null, true], LOST = [2, null, false, 2, null, false];
+  const live = await whose({}), later = await whose({ twice: true }), liveRed = await whose({ creatorMod: DROPS }), record = [...await kept(BR, OLDER.known), ...await kept(BR, PROVEN.known)], recordRed = [...await kept(KEPT, OLDER.known), ...await kept(KEPT, PROVEN.known)];
+  ok(same(live, KNOWN) && same(later, KNOWN) && same(liveRed, LOST) && same(record, KNOWN) && same(recordRed, LOST), 'what is known of whose conversation it is goes on with the debt, live and over a restart of the hub (RED, either road drops it: an older one would be asked again, and count meanwhile)', { live, later, liveRed, record, recordRed });
 }
 report();

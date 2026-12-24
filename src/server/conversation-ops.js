@@ -508,9 +508,10 @@ function opsOver(getDeps) {
       // window is not added: out of that start, by name, so that every reader hears it from the store's one verdict. Where nothing can tell, the release's rule stands: it is added
       const word = startWord(s), cid = s.backendSessionId || s.claudeSessionId, key = `${s.backend || 'claude'}:${cid}`;
       if (word === 'asking') { settleBegun(id, s).catch(() => { }); continue; }
-      const { by, follows } = s._birthBind, asked = v.groupIds;
+      const { by, follows, start: first } = s._birthBind, asked = v.groupIds;   // `first`: a restart goes on with what the start it names owed (task-membership startCarried): that start's own times
       s._birthBind = null;
       if (word !== 'own') s._begunNot = { ...(begunNotOf(s) || { is: word, why: 'before' }), id: cid, groups: word === 'older' ? asked.filter((g) => !D().tasks.lists?.(g, key)) : asked };   // (one that lists it already is no news: a resume names those)
+      else if (first && s._begunId !== cid) { s._begunId = cid; keepBegan(s, id); }   // (its own window opened after it: said with the record, so nothing asks that window's time)
       if (word === 'older') {
         for (const g of asked) { try { if (D().tasks.leaveStart?.(g, key)) left++; } catch (err) { console.warn(`[tasks] ${id}: that its conversation is older than its start in ${g} was not kept — ${(err && err.code) || 'an error'}`); } }
         keepStart(s, id);
@@ -518,12 +519,12 @@ function opsOver(getDeps) {
       }
       // 主开发 r15104 (a): the thread this terminal ran before was let go — a group a person took THAT one out of does not take the new one
       // (nor does a group deleted since). Taken out BY THEN: that thread set aside (archived), or taken out later, is its own (row B-34bd)
-      if (follows) v.groupIds = v.groupIds.filter((g) => { try { return D().tasks.startStands(g, follows, s._letGoAt); } catch { return false; } });
+      if (follows) v.groupIds = v.groupIds.filter((g) => { try { return D().tasks.startStands(g, follows, first ? first.letGo : s._letGoAt); } catch { return false; } });
       for (const g of asked) if (!v.groupIds.includes(g)) { try { D().tasks.leaveStart?.(g, key); } catch { } }   // row B-34bd
       for (const groupId of v.groupIds) {   // int346: every group the create named (new-session-form's taskIds), the same writer each
         try {
           bindConversation({ webuiId: id }, groupId, by ? { kind: 'automation', key: by.key } : { kind: 'human', actBy: null },
-            { start: startAskedAt(s), ...(by ? { note: boundNote(s.backendSessionId || s.claudeSessionId, by), noteSession: by.session || null } : {}) });
+            { start: first ? first.asked : startAskedAt(s), ...(by ? { note: boundNote(s.backendSessionId || s.claudeSessionId, by), noteSession: by.session || null } : {}) });
           n++;
         } catch (e) { if (e.code !== 'taken_out') console.warn(`[tasks] ${id}: its group ${groupId} was not bound — ${e.message}`); }
       }
@@ -540,6 +541,8 @@ function opsOver(getDeps) {
     const tasks = D().tasks;
     if (tasks && typeof tasks.persisted === 'function') tasks.persisted((saved) => { if (saved !== false) keep(); }); else keep();
   }
+  /** …that its conversation began by its start, with the record */
+  const keepBegan = (s, id) => { try { if (typeof D().keepBegun === 'function') D().keepBegun(s); } catch (err) { console.warn(`[conversations] ${id}: that its conversation began here is not in its record (${(err && err.code) || 'an error'}); a restart asks again`); } };
   /** …a flag of the program's own brought an older conversation back in a window that owes no group: the first id it shows is that one's (begunNotOf: a null id), the next its own */
   function firstShown(id, s) { const cid = s._begunNot && s._begunNot.id === null ? addressableId(s) : null; if (cid) { s._begunNot = { ...s._begunNot, id: cid }; keepStart(s, id); } }
   /** …one group more is owed (a fork's other groups, posted by a page whose create could not carry them: task-groups-wiring startAdd) */
@@ -784,7 +787,7 @@ function opsOver(getDeps) {
       }
       if (own === true) {
         s._begunId = cid;
-        try { if (typeof D().keepBegun === 'function') D().keepBegun(s); } catch (err) { console.warn(`[conversations] ${id}: that its conversation began here is not in its record (${(err && err.code) || 'an error'}); a restart asks again`); }
+        keepBegan(s, id);
       } else {
         s._begunNot = { id: cid, is: own === false ? 'older' : 'cannot', why: own === false ? 'before' : kind, groups: [] };
         if (own !== false) console.warn(`[conversations] ${id}: whether its conversation began in it cannot be known (${kind})${waits ? ': the Task Groups it was started in, or put in before it showed its id, count it, as before' : ''}; it is not asked again`);
@@ -796,8 +799,10 @@ function opsOver(getDeps) {
     BEGUN_ASKS.set(s, ask);
     return ask.p;
   }
-  /** …its window left the live ones before that was known, and a group waited for it (its start owed it one, or somebody had put the window in one): nobody asks after an end, so none of them has it. The journal says so once (its last ask, or the clock's next step, meets that end) */
-  const endedAsking = (id, s) => { if (groupWaits(id, s)) console.warn(`[tasks] ${id}: its window left the live ones before it was known whether its conversation began in it: the Task Groups it was started in, or put in before it showed its id, do not have it; a person can add the conversation`); };
+  /** does this live one (x) go on, or did it go on, with what the start of s owed: a restart of the same conversation that holds the debt, or that has its groups for its own start's */
+  const goesOnOf = (s) => (x) => { const owed = s._birthBind ? s._birthBind.groupIds || [s._birthBind.groupId] : null; return !!x && x !== s && addressableId(x) === addressableId(s) && (!!(x._birthBind && x._birthBind.start) || (!!owed && owed.every((g) => (x._initialGroupIds || []).includes(g)))); };
+  /** …its window left the live ones before that was known, and a group waited for it (its start owed it one, or somebody had put the window in one): nobody asks after an end, so none of them has it, unless a restart goes on with that debt (task-membership startCarried), or went on with it and has it settled. The journal says so once (its last ask, or the clock's next step, meets that end) */
+  const endedAsking = (id, s) => { if (groupWaits(id, s) && ![...(D().activeSessions?.values?.() || [])].some(goesOnOf(s))) console.warn(`[tasks] ${id}: its window left the live ones before it was known whether its conversation began in it: the Task Groups it was started in, or put in before it showed its id, do not have it; a person can add the conversation`); };
   /** …the next step of its clock (one timer a window) */
   function later(id, s, ask) {
     const wait = BEGUN_LADDER_MS[Math.min(Math.max(ask.tries, 1), BEGUN_LADDER_MS.length) - 1], unlinked = s.host && typeof D().deviceOf === 'function' && !D().deviceOf(s.host), ms = unlinked ? Math.min(wait, BEGUN_LINK_MS) : wait;

@@ -172,7 +172,9 @@ const NAMES_IT = {
   'src/server/session-stdout.js': [1, 'the session\'s record written'],
   'src/session-schema.js': [1, 'the field\'s own row'],
   'src/server/task-groups-wiring.js': [2, 'whose start list an ask brought: a fork that has no id of its own yet (⑮)'],
-  'src/task-membership.js': [1, 'the bind a start still owes (birthBindOwed): judged by the thread let go, never over a person who took it out; and what a page is told of one that has no id yet (earlyFact, ⑮)'],
+  'src/task-membership.js': [2, 'the bind a start still owes (birthBindOwed): judged by the thread let go, never over a person who took it out; what a page is told of one that has no id yet (earlyFact, ⑮); and the start a restart goes on with (startGoesOn)'],
+  'src/resume-continuity.js': [1, 'a run read back from its kept record, for its restart: the groups of its start, for what that still owes them'],
+  'src/server/conversation-ops.js': [1, 'whether a restart went on with what the start of an ended window owed: a line of the journal'],
   'src/ws-create.js': [4, 'the start itself, and the session\'s record written'],
 };
 /** …and the lines that go by a group's member list ALONE: each would leave out one that is in by its start or its folder. READ BY NAME: a list is seen where the variable that
@@ -958,7 +960,7 @@ async function spellings(tag, opts = {}) {
   const r = aside('aside'), red = aside('aside-red', storeWith('if (Array.isArray(list)) this._liftUnarchived(now);', '', 'the-archive-keeps-it'));
   ok(JSON.stringify(r) === '{"setAside":false,"back":true,"byAPerson":false}' && red.back === false, '⑰ one set aside is out of the group it was started in, and in again once it is brought back; one a person took out stays out (RED: a mark the archive never takes back)', { r, red });
   const waited = (tag, OPS) => { const w = world(tag, { OPS }), s = w.conv('q1', 'Its start waited for a place', { into: [w.gid] }), now = Date.now(); s._birthBind = null; w.tg.unbind(w.gid, keyOf(s, 'q1'), { by: 'agent' }); s._startAskedAt = now - 5000; s.createdAt = now + 5000; s._birthBind = { groupId: w.gid, groupIds: [w.gid], by: null }; w.ops.settleBirthGroups(); return w.listed(s, 'q1'); };
-  ok(waited('waited') === false && waited('waited-red', opsWith('{ start: startAskedAt(s),', '{ start: Number(s.createdAt) || null,', 'when-it-was-made')) === true, '⑰ a start asked before the press and registered after it does not undo the press (RED: judged by when it was registered)', {});
+  ok(waited('waited') === false && waited('waited-red', opsWith('{ start: first ? first.asked : startAskedAt(s),', '{ start: Number(s.createdAt) || null,', 'when-it-was-made')) === true, '⑰ a start asked before the press and registered after it does not undo the press (RED: judged by when it was registered)', {});
   const made = text('src/ws-create.js'), stamp = made.indexOf('_startAskedAt: (held && held.askedAt) || null,'), taken = made.indexOf('askedAt: Date.now() }'); ok(stamp > 0 && taken > 0 && made.indexOf('_startAskedAt', stamp + 20) === made.lastIndexOf('_startAskedAt') && /const held = \{ release: null, unstarted: null, takeBack: null, askedAt: Date\.now\(\) \};/.test(made), '⑰ …and the create stamps the time it ARRIVED on the session it registers', { stamp, taken });
 }
 

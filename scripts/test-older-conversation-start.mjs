@@ -7,6 +7,7 @@
 //   ① known at once, by an id that carries its time · ② asked of its machine: the four answers, each kept as it is · ③ while it is being asked · ④ its clock · ⑤ a restart of VibeSpace
 //   ⑥ a window somebody put in a group before it had an id (M1) · ⑦ the one-shot repair of the lists, then the first pass (M2) · ⑧ a job's record (M3) · ⑨ the route: a press says so (M4)
 //   ⑩ the page answers as the hub does, and says it in one line · ⑪ the live roster · ⑫ a Claude terminal's transcript: what no later look changes; and TODAY'S LIMIT (row B-0848): the hub reads such a terminal's first id alone
+//   ⑬ a restart goes on with what the start still owed
 // The real store, its real routes, the real ops and the page's own functions; every leg beside a copy of the product that lacks that rule, which is red for it.
 // Run: node scripts/test-older-conversation-start.mjs
 import './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -538,6 +539,58 @@ async function onThePage(tag, src = pageSrc) {
     try { look(); const o = { readAfter: step() }; await answered(w, id); w.ops.settleBirthGroups(); o.first = now(); holds = 'c-older'; Date.now = () => at() + 3600000; look(); step(); await answered(w, id); o.later = now(); o.wanted = LOCK.lockCaptureWanted(s); o.due = due.length; return o; } finally { SS.transcriptBegunSince = real; Date.now = at; }
   });
   ok(same(goesOn, { readAfter: 2000, first: ['c-fresh', 'own', true, true, null], later: ['c-fresh', 'own', true, true, null], wanted: false, due: 0 }), '⑫ TODAY\'S LIMIT (row B-0848): a terminal whose program goes on with an older conversation after the first look keeps its first id: the hub calls it its own, it stays a member, and its row says nothing', goesOn);
+}
+
+// ── ⑬ a restart goes on with what the start still owed ──────────────────────────────────────────────────────────────────
+// A restart resumes the conversation in a window of its own and names at most a group that lists it already (src/ws-create.js lays there what the run it names still owed: test-restart-kept-run ⑥). Its window opened AFTER the conversation began, so its own time would call it older
+{
+  const PLAIN = (w, b) => [w.listed('w-b'), inOf(w, 'w-b'), LOCK.begunWord(b), !!b._birthBind];
+  /** `w-a` shows `shows` and ends while its group has no answer yet; `w-b` is its restart. `first` = what happens before that end, `between` = after it */
+  const restarted = async (tag, { shows = begunHere(), carried = PURE.startCarried, first = () => { }, between = async () => { }, back, opts = {}, kind = {}, there = null, next = {} } = {}) => {
+    const w = world(tag, opts), a = w.open('w-a', { shows, ...kind }); if (there) a._openedThere = there; first(w); const owes = carried(a), key = keyOf(a, 'w-a'); w.active.delete('w-a'); await between(w, key);
+    let b = w.open('w-b', { resume: shows, into: [], ...kind, ...next }); b.createdAt = b._startAskedAt = Date.now() + 1000; if (owes) Object.assign(b, PURE.startGoesOn(owes));
+    w.records.set(b.sockName, JSON.parse(JSON.stringify({ ...w.records.get(b.sockName), createdAt: b.createdAt, startOwes: b._birthBind, begunNot: b._begunNot || undefined, begunId: b._begunId || undefined, taskIds: b._initialGroupIds })));
+    if (back) b = w.again('w-b', { back });
+    const waits = inOf(w, 'w-b'); w.ops.settleBirthGroups(); await w.onDisk(); return { w, a, b, owes, waits, now: PLAIN(w, b), row: (TGW.startIn(w.tg, keyOf)(b, 'w-b') || {}).is || null, kept: w.records.get(b.sockName) };
+  };
+  const own = await restarted('goes-on'), older = await restarted('goes-on-older', { shows: begunBefore() }), lost = await restarted('goes-on-red', { carried: () => null });
+  const untimed = await restarted('goes-on-red-2', { carried: (s) => { const c = PURE.startCarried(s); delete c.mark.start; return c; } });
+  ok(own.waits === true && same(own.now, [true, true, 'own', false]) && own.kept.startOwes === null && own.kept.begunId === idOf(own.b) && own.b.createdAt !== own.a.createdAt, '⑬ a conversation restarted before the group of its start had it: the start goes on, it counts meanwhile and joins; its record says that it is owed no more, and whose it is', { waits: own.waits, now: own.now, kept: own.kept });
+  ok(same(older.now, [false, false, 'older', false]) && older.row === 'older', '⑬ …an older one brought back in that window is not added by its restart either, and its row says so', { now: older.now, row: older.row });
+  ok(same(lost.now.slice(0, 2), [false, false]) && same(untimed.now, [false, false, 'older', false]), '⑬ RED (a restart takes nothing along; or the debt without the time of the start that has it): the conversation begun in that very window is in no group', { lost: lost.now, untimed: untimed.now });
+  // …what was settled is settled, and who was taken out in between stays out: by a person whatever the time, by an agent of the group judged by the time of the start that owes
+  const settled = await restarted('goes-on-settled', { first: (w) => w.ops.settleBirthGroups() }), takeOut = (by) => (w, key) => (by === 'agent' ? w.tg.unbind(w.gid, key, { by }) : w.press('POST /api/tasks/:id/unbind', { params: { id: w.gid }, body: { sessionKey: key } }));
+  const person = await restarted('goes-on-out-person', { between: takeOut('person') }), out = await restarted('goes-on-out', { between: takeOut('agent') }), outRed = await restarted('goes-on-out-red', { between: takeOut('agent'), opts: { OPS: opsWith('{ start: first ? first.asked : startAskedAt(s), ', '{ start: startAskedAt(s), ', 'the-time-of-the-restart') } });
+  ok(settled.owes === null && same(settled.now.slice(0, 2), [true, true]) && settled.b._birthBind === null && same(person.now.slice(0, 2), [false, false]) && same(out.now.slice(0, 2), [false, false]) && same(outRed.now.slice(0, 2), [true, true]), '⑬ one its group has already owes nothing; one a person or an agent took out between the two runs stays out (RED: judged by the restart\'s own time, the one an agent took out comes back)', { settled: settled.now, person: person.now, out: out.now, outRed: outRed.now });
+  // …over a restart of VibeSpace too: the times stand in the record beside the debt
+  const over = await restarted('goes-on-over', { back: PURE.startBack }), cutPure = require(CUT.write('src/task-membership.js', anchored(text('src/task-membership.js'), ", ...(raw.start && typeof raw.start === 'object' ? { start: startKept(raw.start) } : {})", '', 'the record drops the times'), 'the-record-drops-the-times'));
+  const overRed = await restarted('goes-on-over-red', { back: cutPure.startBack });
+  ok(same(over.now, [true, true, 'own', false]) && same(overRed.now.slice(0, 3), [false, false, 'older']), '⑬ …and over a restart of VibeSpace (RED: its record drops those times)', { over: over.now, overRed: overRed.now });
+  // …a Claude terminal's transcript is asked by the first start's time; a paired machine's terminal goes by the time that machine gave, and one that never gave it takes nothing along: nothing could tell it later
+  const SS = require('../src/session-store.js'), real = SS.transcriptBegunSince, asked = []; SS.transcriptBegunSince = async (_c, _d, since) => { asked.push(since); return since <= OPENED; };
+  try { const c = await restarted('goes-on-claude', { shows: 'c-of-no-time', kind: { backend: 'claude' } }); await answered(c.w, 'w-b'); ok(same(asked, [OPENED]) && same(PLAIN(c.w, c.b), [true, true, 'own', false]), '⑬ …a Claude terminal: its transcript is asked by the time of the start that owes', { asked, now: PLAIN(c.w, c.b) }); } finally { SS.transcriptBegunSince = real; }
+  const paired = await restarted('goes-on-paired', { kind: { host: 'h1' }, there: OPENED }), mute = await restarted('goes-on-paired-mute', { kind: { host: 'h1' } });
+  ok(same(paired.now, [true, true, 'own', false]) && paired.w.machine.asked === 0 && mute.owes === null, '⑬ …a paired machine\'s terminal by the time that machine gave, asking it nothing; one that never gave it takes nothing along', { paired: paired.now, asked: paired.w.machine.asked, mute: mute.owes });
+  // …a TERMINAL's start opened again as a CHAT (a message to a conversation that ended does so): what a chat shows is its start's own, but that start was a terminal's, where a person can bring an older one back. The kind of the first window goes along with its times; and a chat's start is its own in whatever window it goes on
+  const byThisWindow = CUT.write('src/claude-lock-capture.js', anchored(text('src/claude-lock-capture.js'), "if (first ? first.chat : session.mode === 'chat')", "if (session.mode === 'chat')", 'the kind of this window'), 'the-kind-of-this-window'), BY_IT = opsWith("transcriptBegan } = require('../claude-lock-capture.js')", `transcriptBegan } = require(${JSON.stringify(byThisWindow)})`, 'judged-by-this-window');
+  const CHAT = { next: { mode: 'chat' } }, woken = [await restarted('goes-on-chat', { ...CHAT }), await restarted('goes-on-chat-older', { ...CHAT, shows: begunBefore() }), await restarted('goes-on-chat-older-over', { ...CHAT, shows: begunBefore(), back: PURE.startBack })];
+  const wokenRed = await restarted('goes-on-chat-red', { ...CHAT, shows: begunBefore(), opts: { OPS: BY_IT } });
+  ok(same(woken.map((x) => x.now), [[true, true, 'own', false], [false, false, 'older', false], [false, false, 'older', false]]), '⑬ …a terminal\'s start opened again as a chat is judged as the terminal\'s it was: its own conversation joins, an older one brought back there does not, over a restart of VibeSpace too', woken.map((x) => x.now));
+  ok(wokenRed.w.listed('w-b') === true, '⑬ RED (judged by the kind of the window it goes on in): the older one joins the group', wokenRed.now);
+  const fromChat = await restarted('goes-on-from-chat', { shows: 'c-of-no-time', kind: { backend: 'claude', mode: 'chat' }, next: { mode: 'terminal' } });
+  ok(same(fromChat.now, [true, true, 'own', false]), '⑬ …and a chat\'s start is its own in a terminal too: nothing is asked', fromChat.now);
+  // …the debt of a terminal whose thread was let go: a group somebody took THAT one out of afterwards still takes the next one, by the moment it was let go, which goes along
+  const nextOf = (opts = {}) => { const next = begunHere(), old = begunHere(); return restarted('goes-on-next' + (opts.OPS ? '-red' : ''), { shows: next, opts, first: (w) => {
+    const a = w.active.get('w-a'); a.backendSessionId = old; w.ops.settleBirthGroups(); if (!w.listed('w-a')) throw new Error('NOT FORMED: its first thread is in the group');
+    letGoIn(w, PURE.birthBindOwed)('w-a', a, { cmd: 'a-stand-in', args: ['new'] }); a._letGoAt -= 50; w.tg.unbind(w.gid, 'codex:' + old, { by: 'person' }); a.backendSessionId = next; if (!a._birthBind || !a._birthBind.follows) throw new Error('NOT FORMED: the debt follows the thread let go');
+  } }); };
+  const after = await nextOf(), afterRed = await nextOf({ OPS: opsWith('first ? first.letGo : s._letGoAt', 's._letGoAt', 'when-it-was-let-go-is-lost') });
+  ok(same(after.now, [true, true, 'own', false]) && afterRed.w.listed('w-b') === false, '⑬ …a terminal\'s next thread, restarted before its group had it: the group takes it though somebody took the thread before it out since (RED: when that one was let go is not known, and the group lets the next one go)', { after: after.now, afterRed: afterRed.now });
+  // …and the journal does not say that its groups do not have it while its restart goes on with that
+  const inFlight = (tag, goes, settles = false, opts = {}) => quietly(async (said) => { const w = world(tag, opts); let tell = null; w.machine.says = () => new Promise((r) => { tell = r; }); const a = w.open('w-a', { host: 'h1', shows: begunHere() }); await passed(w); a._openedThere = OPENED; const owes = PURE.startCarried(a); w.active.delete('w-a');
+    if (goes) Object.assign(w.open('w-b', { host: 'h1', resume: idOf(a), into: [] }), PURE.startGoesOn(owes)); if (settles) { w.ops.settleBirthGroups(); await w.onDisk(); if (w.active.get('w-b')._birthBind) throw new Error('the scene does not form: the restart has not settled it'); } tell({ state: 'own', threadId: idOf(a), openedAt: OPENED }); for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); return said.filter((l) => l.includes('its window left the live ones before it was known')).length; });
+  const quietNow = await inFlight('goes-on-said', true), saidAlone = await inFlight('goes-on-said-red', false), settledFirst = await inFlight('goes-on-said-settled', true, true), settledRed = await inFlight('goes-on-said-settled-red', true, true, { OPS: opsWith("(!!(x._birthBind && x._birthBind.start) || (!!owed && owed.every((g) => (x._initialGroupIds || []).includes(g))))", '!!(x._birthBind && x._birthBind.start)', 'only-while-it-owes') });
+  ok(quietNow === 0 && saidAlone === 1 && settledFirst === 0 && settledRed === 1, '⑬ …the journal says nothing of that end while its restart goes on with the debt, nor once that restart is in its groups (CONTROL: an end with no restart is said. RED, quiet only while it is owed: «do not have it» of a conversation they have)', { quietNow, saidAlone, settledFirst, settledRed });
 }
 
 report();
