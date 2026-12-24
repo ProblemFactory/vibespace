@@ -132,6 +132,12 @@ say('— ⑦ THE INSTANCE\'S «skip every question» FLAG goes before any mode')
   ok(f.permission === 'plan' && !f.args.includes(SKIP) && flag(f.run, '--add-dir') === '/x', 'a source that keeps «plan»: the fork is started without the flag, and with the other arguments as they were', { permission: f.permission, skip: f.args.includes(SKIP), dir: flag(f.run, '--add-dir') });
   ok(r.args.includes(SKIP), 'RED, the arguments as they came: the flag lies over the narrower mode');
   ok(e.args.includes(SKIP), 'a source that keeps nothing: the arguments stand, as today');
+  // …and a RUNNING source that was started with that flag: the hub notes the mode it lays, so its fork is held to that one and to no narrower one
+  const DEAF = create('adapter.modeOfArgs?.(extraArgs).mode || data.permissionMode || null,', 'data.permissionMode || null,', 'the flags mode is not noted'), term = { info: { webuiMode: 'terminal' }, inst };
+  const again = async (hub) => { const first = await forked(null, { ...term, hub }), noted = first.run.session._permissionMode, f2 = await forked(null, { ...term, live: { mode: 'terminal', _permissionMode: noted } }); return { noted, skip: f2.args.includes(SKIP), from: f2.created.branch.from }; };
+  const a = await again(), b = await again({ create: DEAF });
+  ok(same(a, { noted: 'bypassPermissions', skip: true, from: 'same' }), 'a TERMINAL that runs with that flag, nothing saved: its fork runs as it does', a);
+  ok(b.noted === null && b.skip === false, 'RED, the mode of the flag is not noted: the fork of a terminal that never asks is taken for one of the program\'s own setting, and asks', b);
 }
 
 say('— ⑧ THE SAVED SETTINGS CANNOT BE READ NOW');

@@ -1549,7 +1549,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // Permission mode is not recoverable from the JSONL (init records
             // are stdout-only) — remember what this session was started with
             // so attach can restore the status bar immediately
-            _permissionMode: data.permissionMode || null,
+            _permissionMode: adapter.modeOfArgs?.(extraArgs).mode || data.permissionMode || null,   // (an argument of the start's own goes before the mode it names: the «skip every question» flag; a fork is held to it, row B-a545)
             _openedMode: require('./resume-line.js').openedAs({ named: data.permissionMode, again: !!(data.resume && data.resumeId), prior: openedBefore }),   // …beside what its conversation was OPENED with (r16227 (4)): a key's resume is judged as that opening was
             // Effort is never reported back by claude — remember the commanded
             // value (spawn flag now, set-effort later) for the status bar

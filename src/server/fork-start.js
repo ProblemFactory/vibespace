@@ -47,7 +47,7 @@ async function branchOf(ask, { activeSessions, adapter = null, harness = null } 
   // (a run that was started with none named and has not said its mode yet is in the program's own; one whose record nobody could read is in a mode nobody knows)
   const kept = picked || (!live || deaf(live) ? '' : live._metaUnread ? null : word(live._permissionMode) || (today ? await own() : ''));
   const m = KEEPS.branchMode({ kept, today, own: kept !== '' && !today ? await own() : null, order: SP.permissionOrder, asks: SP.strictestPermission });
-  const taken = m.from === 'kept' || m.from === 'asks' || (m.from === 'same' && !!laid.mode);
+  const taken = m.from === 'kept' || m.from === 'asks' || (m.from === 'same' && !!laid.mode && !!picked);   // (one mode for both, saved with the source and laid by an argument here: named, so that it can be saved with the fork)
   if (deaf(ask) && taken && !KEEPS.isWidest(m.mode, SP.permissionOrder)) return { ok: false, code: 'fork_mode_not_taken', message: NO_MODE_THERE, i18n: { key: NO_MODE_THERE } };
   return { ok: true, mode: taken ? m.mode : word(ask.permissionMode), runs: deaf(ask) ? '' : taken ? m.mode : today, from: m.from, keep: !!m.mode && (m.from === 'same' ? !!picked : taken),
     ...KEEPS.branchTools({ backend, kept: saved.tools || (live && live._toolPick) || null, asked: ask.tools, mode: m.mode }), ...(taken && laid.mode ? { extraArgs: adapter.withoutMode(args) } : {}) };
