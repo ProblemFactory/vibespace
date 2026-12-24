@@ -3,19 +3,22 @@
 // the machine is a made-up home in a scratch folder, where another conversation's file lies; the commands of the one builder are run there. Every red a patched copy.
 //   ① THE RECORD DOES NOT LAND after the machine's ladder laid its pieces, chat and terminal: by the dial road its bridge, its back-tunnel, its token file, its attach file here; by ssh its token
 //     file and its attach file — RED each road
-//   ② EVERY WAY OUT OF THE ssh ROAD BETWEEN THAT FILE AND A PROGRAM'S START, eight: the account's key not placed (a chat, a terminal), a writer not proven, the end that was asked for not proven,
-//     the vault locked (before, and in the middle), a line too long once the device road fell back, a step that throws: the person is told, then that file goes — RED each. (The look for a program
-//     that still runs there refuses before anything is laid: test-session-spawn-line. Another account's sign-in kept there: test-held-login ⑩)
-//   ③ A START THAT GOES ON, or takes up a program that runs already, keeps it — RED
-//   ④ THE TAKE-BACK STANDS OR FAILS: the refusal is over all the same — RED: waited for
+//   ② THE WAYS OUT OF THE ssh ROAD BETWEEN THAT FILE AND A PROGRAM'S START. In the road, ten: the account's key not placed (a chat, a terminal), another account's sign-in kept in that account's
+//     folder there (a terminal, a chat), a writer not proven, the end that was asked for not proven, the vault locked (before, and in the middle), a line too long once the device road fell back,
+//     a step that throws. Behind the road, two: a terminal of the OpenCode serve asked for on another machine, a starter that throws. The person is told, then that file goes — RED each. Where
+//     the ship itself never answered and the start was then refused, the file that landed behind it goes too; and where the machine has left the list meanwhile, it is asked as the start had
+//     it in hand — RED each. (The look for a program that still runs there refuses before anything is laid: test-session-spawn-line)
+//   ③ A START THAT GOES ON, takes up a program that runs already, or throws once it was handed over, keeps it — RED
+//   ④ THE TAKE-BACK STANDS OR FAILS: the refusal is over all the same, and one that failed is one line in the journal, by its code alone — RED: waited for; said in the error's own words
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { firstRecordWorld } from './lib/first-record-world.mjs';
 const { ok, report } = checker();
-const { plain, sleep, waitFact, W, CREATE, red, WS, hubOf, DIAL, SSH, create, RUNS, attached, told, settled, KEEP } = firstRecordWorld('start-laid-there');
+const { plain, sleep, waitFact, W, CREATE, M, text, red, WS, hubOf, DIAL, SSH, create, RUNS, attached, told, settled, CWD, KEEP } = firstRecordWorld('start-laid-there');
 const LATER = 100;   // how long what stays is looked at: what goes is gone within a few turns
 
 console.log('① the record does not land: what was laid there, and here, goes');
@@ -29,13 +32,14 @@ for (const mode of ['chat', 'terminal']) {
   const q = await dial(LAID, mode, { stays: true });
   ok(q.h.did.length === 0 && q.files.length === 1, `RED (nothing taken back there): ${q.h.did.length} acts, the attach's file stays`, { ...told(q.h, q.x), files: q.files });
 }
-const farHome = (h, { onKey = null, onBack = null } = {}) => {   // `onKey`: what the machine does with an account's key; `onBack`: …with the take-back's command, before it runs
+const farHome = (h, { onKey = null, onBack = null, lost = false } = {}) => {   // `onKey`: what the machine does with an account's key; `onBack`: …with the take-back's command, before it runs; `lost`: the ship's answer never comes, its file lands behind that
   const home = h.at('far'), bin = path.join(home, '.vibespace/bin'), editor = h.at('editor/code'); fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(path.join(bin, OTHER), ''); fs.mkdirSync(path.dirname(editor)); fs.writeFileSync(editor, '');
   const far = { editor, laid: null, back: null, there: () => plain.readdirSync(bin).sort().join(), run: async (cmd, args) => {
     const last = String(args[args.length - 1]);
     if (onKey && last.includes('/acct-made-up.key"')) return onKey();
     if (/rm -f .*\/bin\/\$t/.test(last)) { far.back = h.sent.map((m) => m.type).join(); if (onBack) await onBack(); }
-    if (cmd === 'tar' && last.startsWith('.tok-')) { fs.copyFileSync(path.join(args[args.length - 2], last), path.join(bin, last)); far.laid = far.there(); }   // the ship: the token file as the start laid it
+    if (cmd === 'tar' && last.startsWith('.tok-')) { const file = plain.readFileSync(path.join(args[args.length - 2], last)), lay = () => { fs.writeFileSync(path.join(bin, last), file); far.laid = far.there(); }; if (lost) far.lay = lay; else lay(); }   // the ship: the token file as the start laid it
+    else if (lost && last.startsWith('umask 077; ')) { setImmediate(far.lay); throw Object.assign(new Error('the suite\'s ship: no answer in time'), { killed: true, code: null }); }
     else if (last.startsWith('sh -c ')) execFileSync('/bin/sh', ['-c', last], { env: { HOME: home, PATH: process.env.PATH }, timeout: 20000 });   // a command of the one builder: run there, its input never given (a sweep's text is not run)
     return '';
   } };
@@ -52,15 +56,20 @@ console.log('② every way out of the ssh road before a program starts');
 // EVERY WAY OUT OF THE ssh ROAD BEFORE A PROGRAM STARTS (r16862 (4)): the person is told, and then what this very start laid there goes, from the one place
 const TOLD = red(CREATE, ' laid: (back) => { held.takeBack = back; },', '', 'not-told-what-is-laid'), AGAIN = { resume: true, resumeId: 'r9-made-up' };
 const ACCT = { accountId: 'acct-made-up' }, accounts = new Proxy({ get: () => ({ id: 'acct-made-up', type: 'api-key' }), resolveForSpawn: () => ({ id: 'acct-made-up', kind: 'api-key', secret: { var: 'MADE_UP_KEY', value: 'a stand-in' } }) }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? () => undefined : undefined)) });
+// …and an account whose sign-in goes along, where the folder there holds somebody else's (B-9f45)
+fs.writeFileSync(path.join(CWD, 'made-up-login'), '');
+const seated = (email) => () => ({ email }), HELD = { settings: { 'accounts.shipSubscriptionToRemote': true }, accounts: new Proxy({ get: () => ({ id: 'acct-made-up', type: 'api-key' }), resolveForSpawn: () => ({ id: 'acct-made-up', name: 'made up', remoteCreds: { srcDir: CWD, files: ['made-up-login'], dirName: 'subs/acct-made-up', envVar: 'MADE_UP_DIR', look: { script: ':', who: seated('another@example.invalid') }, who: seated('own@example.invalid') } }) }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? () => undefined : undefined)) }) };
 const onKey = () => { throw new Error('the suite\'s machine takes no key'); }, runs = { sid: 'k-live-9', kind: 'agentd' }, says = (stdout) => async () => ({ runCmd: async () => ({ stdout, stderr: '', code: 0 }) }), locked = () => { throw Object.assign(new Error('the suite\'s vault is locked'), { code: 'vault_locked' }); };
-const out = async (ws, data, { onKey: key = null, onBack = null, stays = false, quiet = true, ...o } = {}) => {
-  const h = hubOf(), far = farHome(h, { onKey: key, onBack }), warn = console.warn; if (quiet) console.warn = () => { };
-  let x = null; try { x = await create(h, { hostId: SSH.id, ...data }, { ws, far, ...o }); if (stays) await sleep(LATER); else await waitFact(() => far.laid && far.there() === OTHER, 'the take-back'); await settled(); } finally { console.warn = warn; }
+const out = async (ws, data, { onKey: key = null, onBack = null, lost = false, stays = false, quiet = true, ...o } = {}) => {
+  const h = hubOf(), far = farHome(h, { onKey: key, onBack, lost }), { warn, error } = console; if (quiet) console.warn = console.error = () => { };
+  let x = null; try { x = await create(h, { hostId: SSH.id, ...data }, { ws, far, ...o }); if (stays) await sleep(LATER); else await waitFact(() => far.laid && far.there() === OTHER, 'the take-back'); await settled(); } finally { Object.assign(console, { warn, error }); }
   return { h, x, far, laid: !!far.laid && far.laid.split(',').length === 2, there: far.there(), says: `${(x.error || {}).code || ''} ${(x.error || {}).message || ''}${x.threw ? ` ${x.threw.split('\n')[0]}` : ''}` };
 };
 const WAYS = [
   ['the account\'s key is not placed there, a chat', ACCT, { accounts, onKey }, /Failed to place the account key/],
   ['the account\'s key is not placed there, a terminal', { ...ACCT, mode: 'terminal' }, { accounts, onKey }, /Failed to place the account key/],
+  ['another account\'s sign-in is kept there, a terminal', { ...ACCT, mode: 'terminal' }, HELD, /^held_login_other /],
+  ['another account\'s sign-in is kept there, a chat', ACCT, HELD, /^held_login_other /],
   ['one that may still write it there is not proven gone', AGAIN, { machine: { deviceBounded: says('UNPROVEN:4646\n') } }, /^resume-writer-unproven /],
   ['it still runs there, its end was asked for, and the machine does not say whether it ended', { ...AGAIN, endHeld: runs.sid }, { machine: { findKeeperFor: async () => ({ ...runs }), deviceBounded: async () => { throw new Error('the suite\'s link broke'); } } }, /^keeper-probe-failed /],
   ['the vault is locked', {}, { agent: { lockedWhy: () => 'the suite\'s vault is locked' } }, /^vault_locked /],
@@ -73,6 +82,32 @@ for (const [what, data, o, word] of WAYS) {
   ok(g.laid && word.test(g.says) && g.h.starts.length === 0 && g.there === OTHER && String(g.far.back).split(',').includes('error'), `${what}: refused by its own words, nothing started; the person is told, and then the file this start had laid there goes, another conversation's stays`, told1(g));
   ok(r.laid && word.test(r.says) && r.h.starts.length === 0 && r.there === r.far.laid && r.far.back === null, 'RED (the create not told what is laid): refused, and the file stays there', told1(r));
 }
+// …and the two behind the ladder, which had handed its take-back with its answer by then: the red copy lets go of it as soon as the line stands
+const EARLY = red(CREATE, '          let ocPty = null;', '          let ocPty = null; held.takeBack = null;', 'let-go-before-the-start');
+for (const [what, data, o, word, asked] of [
+  ['a terminal of the OpenCode serve is asked for on another machine', { mode: 'terminal', opencodePty: true }, {}, /^opencode-pty-remote /, 0],
+  ['the starter itself throws', {}, { spawn: () => { throw new Error('the suite\'s starter that fails'); } }, /^ Failed to spawn session: the suite's starter that fails/, 1],
+]) {
+  const g = await out(WS, data, o), r = await out(EARLY, data, { ...o, stays: true }), said = (y) => ({ ...told(y.h, y.x), says: y.says.slice(0, 200), laid: y.far.laid, there: y.there, back: y.far.back });
+  ok(g.laid && word.test(g.says) && g.h.starts.length === asked && g.h.names().length === 0 && g.there === OTHER && String(g.far.back).split(',').includes('error'), `${what}: refused by its own words, no record stays; the person is told, and then the file goes, another conversation's stays`, said(g));
+  ok(r.laid && word.test(r.says) && r.there === r.far.laid && r.far.back === null, 'RED (let go of before the start): refused, and the file stays there', said(r));
+}
+// …the ship that never answers in time, and the machine that has left the list since: by the ladder's own copies, put in the ssh road's place for one scene
+const SHIP = 'src/spawn/ssh.js', ROADS = createRequire(import.meta.url)('../src/spawn/index.js').TRANSPORTS, by = async (ladder, scene) => { const i = ROADS.findIndex((m) => m.hostDefault), was = ROADS[i]; ROADS[i] = ladder; try { return await scene(); } finally { ROADS[i] = was; } };
+const BEFORE = " if (typeof laid === 'function') laid(takeBack);", SENT = '\n                    { env: hosts.sshEnv(), input: tar, timeout: 20000 });\n';
+const BEHIND = M.load(SHIP, anchored(anchored(text(SHIP), BEFORE, '', 'told before the ship'), SENT, `${SENT}                  if (integrationOn && typeof laid === 'function') laid(takeBack);\n`, 'told behind the ship'), 'told-behind-the-ship');
+{
+  const LOST = { agent: { lockedWhy: () => 'the suite\'s vault is locked' } }, g = await out(WS, {}, { ...LOST, lost: true }), r = await by(BEHIND, () => out(WS, {}, { ...LOST, lost: true, stays: true })), came = await by(BEHIND, () => out(WS, {}, LOST)), said = (y) => ({ ...told(y.h, y.x), says: y.says.slice(0, 200), laid: y.far.laid, there: y.there, back: y.far.back });
+  ok(g.laid && /^vault_locked /.test(g.says) && g.h.starts.length === 0 && g.there === OTHER && String(g.far.back).split(',').includes('error'), 'the laying ran past its bound and its file landed behind that, then the start is refused: the take-back is asked for all the same, and the file goes', said(g));
+  ok(r.laid && /^vault_locked /.test(r.says) && r.there === r.far.laid && r.far.back === null && came.laid && came.there === OTHER, 'RED (the create told only once the ship had answered): a ship that answered is taken back, the one that did not leaves its file there', { lost: said(r), answered: said(came) });
+}
+const UNSURE = red(SHIP, 'let at = h; try { at = hosts.get(data.hostId) || h; } catch { }', 'const at = hosts.get(data.hostId) || h;', 'the-list-alone');
+{
+  const off = () => { let left = false; return { machine: { get: (hid) => { if (left) throw Object.assign(new Error('the suite\'s machine has left the list'), { code: 'host_not_found' }); return hid === SSH.id ? SSH : null; } }, agent: { lockedWhy: () => { left = true; return 'the suite\'s vault is locked'; } } }; };
+  const g = await out(WS, {}, off()), r = await by(UNSURE, () => out(WS, {}, { ...off(), stays: true })), said = (y) => ({ ...told(y.h, y.x), says: y.says.slice(0, 200), laid: y.far.laid, there: y.there, back: y.far.back });
+  ok(g.laid && /^vault_locked /.test(g.says) && g.there === OTHER, 'the machine was taken off the list while its start was being refused: it is asked as that start had it in hand, and the file goes', said(g));
+  ok(r.laid && /^vault_locked /.test(r.says) && r.there === r.far.laid && r.far.back === null, 'RED (the list alone asked): the file stays there', said(r));
+}
 const SOON = red(CREATE, 'if (held.takeBack) setImmediate((back) => { Promise.resolve().then(back).catch(() => { }); }, held.takeBack);', 'if (held.takeBack) Promise.resolve().then(held.takeBack).catch(() => { });', 'asked-before-a-throw-is-told'), soon = await out(SOON, WAYS[WAYS.length - 1][1], WAYS[WAYS.length - 1][2]);
 ok(soon.laid && !!soon.x.threw && soon.there === OTHER && soon.far.back !== null && !soon.far.back.split(',').includes('error'), 'RED (asked for in the same turn): of a step that throws the person hears only after the machine was asked', { ...told(soon.h, soon.x), back: soon.far.back });
 console.log('③ one that goes on keeps it');
@@ -82,6 +117,9 @@ for (const [what, data, o] of [['a chat', {}, {}], ['a terminal', { mode: 'termi
   const g = await out(WS, data, { ...o, stays: true });
   ok(g.laid && g.h.starts.length === 1 && g.x.words.includes('created') && g.there === g.far.laid && g.far.back === null, `${what} over ssh that goes on keeps the file its program reads`, { ...told(g.h, g.x), says: g.says.slice(0, 200), laid: g.far.laid, there: g.there });
 }
+const LATE = { setup: () => { throw new Error('the suite\'s step behind the start'); } }, after = await out(WS, {}, { ...LATE, stays: true }), afterRed = await out(LET, {}, LATE);
+ok(after.laid && after.h.starts.length === 1 && !!after.x.threw && after.there === after.far.laid && after.far.back === null, 'a step that throws once the start was handed over: a program may be running there, so the file stays', { ...told(after.h, after.x), laid: after.far.laid, there: after.there });
+ok(afterRed.laid && afterRed.h.starts.length === 1 && !!afterRed.x.threw && afterRed.there === OTHER, 'RED (not let go of at the start): it goes from under that program', { ...told(afterRed.h, afterRed.x), there: afterRed.there });
 const lost = await out(LET, {}); ok(lost.laid && lost.h.starts.length === 1 && lost.there === OTHER, 'RED (not let go of at the start): a running conversation loses its file', { ...told(lost.h, lost.x), there: lost.there });
 console.log('④ the machine answers late, or never');
 // the take-back answers late, or never well: the refusal has been told and is over before it
@@ -94,7 +132,11 @@ const stands = async (ws) => {
 };
 const st = await stands(WS), stRed = await stands(WAITED);
 ok(st.asked && st.told && st.then && st.gone && st.says === 'vault_locked' && stRed.asked && stRed.told && !stRed.then && stRed.gone, 'the machine takes its time over the take-back: the person was told before it was asked, and the refusal does not wait for it (RED: it does)', { st, stRed });
-const fails = await out(WS, {}, { agent: { lockedWhy: () => 'the suite\'s vault is locked' }, onBack: () => { throw new Error('the suite\'s machine is gone'); }, stays: true });
+// what the take-back's own failure says: one journal line, by a code; the error's words hold the whole command (here a made-up mark stands for the machine's address)
+const MARK = 'made-up-address-of-it', gone = (o) => () => { throw Object.assign(new Error(`Command failed: ssh ${MARK}`), o); };
+const lines = async (ws, o) => { const warn = console.warn, got = []; console.warn = (...a) => { got.push(a.join(' ')); }; try { const f = await out(ws, {}, { agent: { lockedWhy: () => 'the suite\'s vault is locked' }, onBack: gone(o), stays: true, quiet: false }); return { f, got: got.filter((l) => l.includes('was not taken back') || l.includes(MARK)) }; } finally { console.warn = warn; } };
+const { f: fails, got: bare } = await lines(WS, {}), byCode = (await lines(WS, { code: 255 })).got, late = (await lines(WS, { killed: true, code: null })).got, word = (await lines(WS, { code: 'ENOENT' })).got;
+ok([[bare, '(an error)'], [byCode, '(exit 255)'], [late, '(timeout)'], [word, '(ENOENT)']].every(([l, w]) => l.length === 1 && l[0].includes(w) && l[0].endsWith(': it may still lie there') && !l[0].includes(MARK)), 'a take-back that failed is one line in the journal, which says that the file may still lie there, by its code alone, never by the error\'s words, which hold the machine\'s address', { bare, byCode, late, word });
 ok(fails.laid && fails.far.back !== null && fails.x.threw === null && /^vault_locked /.test(fails.says) && fails.there === fails.far.laid, 'the machine does not answer the take-back: the refusal stands as it was told, nothing is thrown, the file stays there', { ...told(fails.h, fails.x), says: fails.says, there: fails.there });
 W.stop(); clearInterval(KEEP);
 report();

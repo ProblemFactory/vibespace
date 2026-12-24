@@ -1907,7 +1907,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // member. A ladder answers the spawn line {spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd}
           // for the shared dtach / pipe spawn tail below, or nothing once it has answered the socket.
           const ladderCtx = (extra) => ({ ctx, execFileAsync, ws, data, id, backend, SP, sessionMode, session, cwd,
-            spawnAccount, integrationOn, spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, runPays, laid: (back) => { held.takeBack = back; },   // what a ladder has laid by now goes with every refusal (r16862 (4))
+            spawnAccount, integrationOn, spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, runPays, laid: (back) => { held.takeBack = back; },   // what the ssh ladder has laid by now goes with every refusal (r16862 (4)); the dial ladder hands its take-back with its answer
             spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd, ...extra });
           // 主开发 r11073 law 1: a CLI starts only over a WHOLE tool set — this machine's own (the local ladder), or the set a remote ladder
           // ships from data/bin to the machine it starts on (src/spawn/ssh.js tars it at every start, src/spawn/dial.js writes the editor):
@@ -2210,6 +2210,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 session.agentdSession = true; session.keeperSid = id; held.unstarted = held.takeBack = null;
               } catch (e) { console.warn('[r6] device session.open failed — dtach fallback:', e.message); r6Handle = null; }
             }
+            // (a throw of the starter is read as «nothing was started»: the record goes by that reading, and so does what was laid on the machine)
             if (!r6Handle && !ocPty) createPty = pty.spawn(DTACH_CMD, ['-c', socketPath, '-E', '-r', 'none', ...r6Argv], {
               name: 'xterm-256color', cols: data.cols || 120, rows: data.rows || 30, cwd: spawnCwd, env: r6Env,
             });

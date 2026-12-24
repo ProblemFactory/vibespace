@@ -97,7 +97,7 @@ const drive = async (mode, backend, { args, envPairs }, { Lm = SL, cwd = TYPED.c
   const c = { ctx, execFileAsync: async (prog, a) => { calls.push([prog, ...(a || [])]); return { stdout: '', stderr: '' }; }, ws: { send: (m) => sent.push(JSON.parse(m)) }, data: { reqId: 1, hostId: 'ssh-m', ...data }, id, backend, SP: {}, sessionMode: mode, session,
     cwd, spawnAccount: backend === 'claude' ? ACCOUNT : null, integrationOn: integration, spawnBrowserPre: browser, needsClaudeLoginHelper: false, sweepOpts: () => ({}), h: { id: 'ssh-m', name: 'm' },
     shq, rcmd, rargs: args, laid: (f) => { back = f; }, spawnCmd: rcmd, spawnArgs: args, spawnEnvPairs: envPairs, spawnCwd: cwd };   // rcmd: the ask's answer (N7's terminal: a stand-in CLI in the scene's home)
-  const ans = await Lm[mode](c); if (!ans && back) await back();   // …and runs it behind a refusal (src/ws-create.js `held.takeBack`)
+  const ans = await Lm[mode](c); if (!ans && back) await back();   // …and runs it behind a refusal: HERE THIS DRIVER DOES, in the create's place (that the create does: test-start-laid-there)
   const last = String((ans && ans.spawnArgs || []).slice(-1)[0] || '');
   return { id, sent, calls, session, ans, last, parts: builtParts(last) };
 };

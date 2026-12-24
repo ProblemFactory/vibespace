@@ -109,9 +109,10 @@ async function create(h, data = {}, { ws = WS, settings = {}, spawn = pretendPty
 const RUNS = '            if (!ocPty) held.unstarted = held.takeBack = null;';   // the create's word «it runs»
 const attached = (h) => (h.has('agentd') ? plain.readdirSync(h.at('agentd')) : []);   // the attach's own files here
 const told = (h, x) => ({ starts: h.starts.map((s) => ({ by: s.by, record: s.record && { id: s.record.webuiSessionId, starting: s.record.starting } })), sent: h.sent.slice(0, 6), threw: x.threw, left: h.names(), did: h.did });
-const settled = () => waitFact(() => W.stats().every((s) => !s.inflight && !s.dirty), 'the writer at rest');
+// the writer at rest; a write it still owes is asked for as an act (`durable`), so that a scene does not wait out the half second between two paced writes of one file
+const settled = () => waitFact(() => { const rows = W.stats(); for (const s of rows) if (s.dirty && !s.urgent) W.durable(s.file); return rows.every((s) => !s.inflight && !s.dirty); }, 'the writer at rest');
 
 // the folder empties, or (a red copy's: it keeps its record) it is looked at a moment later
 const emptied = (h, { stays = false } = {}) => (stays ? sleep(200) : waitFact(() => h.names().length === 0, 'the folder empty'));
-  return { plain, SEEN, NO_LOOK, ON_LOOK, QUICK, sleep, waitFact, THREAD, SWM, makeWriter, W, seat, INDEX, SERVED, DOOR, CREATE, WRITER, text, red, REAL, WS, CWD, hubOf, DIAL, SSH, create, RUNS, attached, told, settled, emptied, KEEP };
+  return { plain, SEEN, NO_LOOK, ON_LOOK, QUICK, sleep, waitFact, THREAD, SWM, makeWriter, W, seat, INDEX, SERVED, DOOR, CREATE, WRITER, M, text, red, REAL, WS, CWD, hubOf, DIAL, SSH, create, RUNS, attached, told, settled, emptied, KEEP };
 }

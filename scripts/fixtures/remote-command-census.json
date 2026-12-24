@@ -777,7 +777,7 @@
   },
   {
    "file": "src/spawn/ssh.js",
-   "at": "try { await execFileAsync('ssh', [...hosts.sshArgs(h), '--', RC.remoteCommand(`${RC.decodeArg('t', 1)}; rm -f \"$HOME/.vibespace/bin/$t\"`, [tokLaid])], { env: hosts.sshEnv(), timeout: 15000 }); } catch",
+   "at": "try { await execFileAsync('ssh', [...hosts.sshArgs(at, { multiplex: true }), '--', RC.remoteCommand(`${RC.decodeArg('t', 1)}; rm -f \"$HOME/.vibespace/bin/$t\"`, [tokLaid])], { env: hosts.sshEnv(), time",
    "n": 1,
    "cls": "built"
   },

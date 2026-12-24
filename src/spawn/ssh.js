@@ -186,7 +186,7 @@ function sshLadder(c) {
                   if (present.includes('code')) tarArgs.push('-C', path.dirname(EDITOR_CMD), 'code');
                   const tar = await execFileAsync('tar', [...tarArgs, ...tokArgs], { timeout: 15000 });
                   const h2 = hosts.get(data.hostId);
-                  if (integrationOn) { tokLaid = tokName; if (typeof laid === 'function') laid(takeBack); }   // from here the file may lie there, whatever the ship answers
+                  if (integrationOn) { tokLaid = tokName; if (typeof laid === 'function') laid(takeBack); }   // from here the file may lie there, whatever the ship answers (and also where it did not answer in time)
                   await execFileAsync('ssh', [...hosts.sshArgs(h2, { multiplex: true }), '--', 'umask 077; mkdir -p "$HOME/.vibespace/bin" "$HOME/.vibespace/editor"; tar -x -C "$HOME/.vibespace/bin"; chmod +x "$HOME/.vibespace/bin"/vibespace-* "$HOME/.vibespace/bin/agent-browser" 2>/dev/null; [ -f "$HOME/.vibespace/bin/code" ] && { mv -f "$HOME/.vibespace/bin/code" "$HOME/.vibespace/editor/code"; chmod +x "$HOME/.vibespace/editor/code"; } || true'],
                     { env: hosts.sshEnv(), input: tar, timeout: 20000 });
                   // B-1bdf unit 2a (主开发 r9179) + its follow (r9243 (1)): THE REGISTER IN A CALL OF ITS OWN, WITH A BOUND OF ITS OWN, after the
@@ -371,12 +371,14 @@ function sshLadder(c) {
   };
   // WHAT THIS START LAID GOES WITH A REFUSAL, FROM ONE PLACE (主开发 r15710 (3), r16862 (4)): its token file there, the attach's own file here. The create is handed the
   // take-back before the ship goes out (`laid`) and runs it behind every way out on which nothing was started, once the person has been told (src/ws-create.js `held.takeBack`);
-  // it lets go of it as the start is handed over: from then on a program may read that file. A way out of this ladder takes nothing back by itself. Bounded; it never throws
+  // it lets go of it as the start is handed over: from then on a program may read that file. A way out of this ladder takes nothing back by itself. Bounded, over the ship's own
+  // connection where that still stands; it never throws
   let tokLaid = null;   // this start's token file, by its name
   const takeBack = async () => {
     if (session._agentdCfgFile) fs.promises.unlink(session._agentdCfgFile).catch(() => { });
     if (!tokLaid) return;
-    try { await execFileAsync('ssh', [...hosts.sshArgs(h), '--', RC.remoteCommand(`${RC.decodeArg('t', 1)}; rm -f "$HOME/.vibespace/bin/$t"`, [tokLaid])], { env: hosts.sshEnv(), timeout: 15000 }); } catch { }
+    let at = h; try { at = hosts.get(data.hostId) || h; } catch { }   // the machine as it is now; gone from the list, or the list not read: the one this start had in hand
+    try { await execFileAsync('ssh', [...hosts.sshArgs(at, { multiplex: true }), '--', RC.remoteCommand(`${RC.decodeArg('t', 1)}; rm -f "$HOME/.vibespace/bin/$t"`, [tokLaid])], { env: hosts.sshEnv(), timeout: 15000 }); } catch (e) { console.warn(`[remote] ${id}: a file this refused start may have laid on its machine was not taken back (${e && e.killed ? 'timeout' : typeof (e && e.code) === 'string' ? e.code : e && e.code ? `exit ${Number(e.code)}` : 'an error'}): it may still lie there`); }   // (never the error's own words: they hold the command line, and with it the machine's address)
   };
   const refuseHeld = (e) => ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h, account: spawnAccount, backend, other: e.other, ws })));   // B-9f45
   const refuseLate = (e, script, again, base, inner0) => { if (!e || e.code !== 'remote_command_too_long') throw e; sayTooLong(e.bytes, script, again, base, inner0); };
