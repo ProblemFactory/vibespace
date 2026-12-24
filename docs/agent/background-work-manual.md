@@ -305,7 +305,9 @@ URL — share the new one.
   one answer; it asks the user first like `start`) · `rm <id> [--stop]`. A `start`
   pressed while a stop's grace runs answers «still stopping (k s left) — it starts when
   the stop ends (a VibeSpace restart before then forgets it: start it again)» and does
-  start then; a later `stop` cancels that start
+  start then; a later `stop` cancels that start. An `rm` closes the job's open
+  question; a notice it left the user (its end, a park, a reminder) stays until
+  they close it
 - `access <id> --view session|group|all --control session|group|all` —
   owner-only; the user can lock access against agent edits. At create `--view` /
   `--control` take the same three words — any other is refused by name and nothing

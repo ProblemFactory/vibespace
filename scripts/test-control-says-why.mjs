@@ -221,6 +221,12 @@ console.log('⑨ THE SINGLE DEFECTS of pick 5 — each pinned where it lives');
       .filter((b) => !/[\p{L}]{2,}/u.test(b.textContent)).map((b) => `${b.textContent}=${b['@aria-label'] || ''}/${b.title || ''}`); } catch (e) { g = String(e.message); }
   ok(gateOf(Array.isArray(g)) && g.length >= 3 && verdictOf(g.every((x) => /=[^/]+\/[^/]+$/.test(x))),
     'jobs (evaluated): every glyph-faced row button (the rail\'s ▸ / ■, the window\'s ✕) carries its verb\'s word as its name and title', JSON.stringify(g)); }
+{ // row B-dffb: a notice outlives the job an agent removed: the press on it says so — sayIfGone EVALUATED, and the rail's one call of it
+  const JP = read('src/lib/jobs-panel.js'), at = JP.indexOf('\nasync function sayIfGone('), body = at < 0 ? '' : JP.slice(at + 1, JP.indexOf('\n}\n', at + 1) + 3);
+  const press = async (id, jobs, answer) => { const asked = [], said = []; await new Function('fetchJson', 'showToast', 't', `${body}; return sayIfGone;`)(async (u) => { asked.push(u); return answer; }, (w) => said.push(w), (x) => x)(id, jobs); return [asked.join(), said.join()].join(' | '); };
+  let g = null; try { g = await Promise.all([press('jb-1', [{ id: 'jb-1' }], null), press('jb-2', [{ id: 'jb-1' }], { error: 'no such job' }), press('jb-3', [], { job: { id: 'jb-3', archived: true } }), press('jb-4', [], null), press('jb-5', [], { error: 'not read yet', code: 'records-unread' })]); } catch (e) { g = String(e.message); }
+  ok(Array.isArray(g) && g.join(' · ') === ' |  · /api/jobs/jb-2 | Job not found · /api/jobs/jb-3 |  · /api/jobs/jb-4 |  · /api/jobs/jb-5 | ' && JP.split('sayIfGone(focusId, jobs)').length === 2,
+    'jobs (evaluated): a press on a notice whose job is gone says «Job not found»; a job in the list asks nothing; an archived one, no answer, and records not read say no such thing', JSON.stringify(g)); }
 { const BB = read('src/lib/browser-build-dialog.js');
   ok(gateOf(/const btn = el\('button', 'mounts-btn bbuild-download-btn'\);/.test(BB)) && !/bwho-answer bbuild-row bbuild-download/.test(BB), '«下载其他版本…» is a button (its source line a hint under it), never a radio row\'s head'); }
 { const MD = read('src/lib/mounts-dialog.js'), CA = read('src/lib/channel-account-dialogs.js');

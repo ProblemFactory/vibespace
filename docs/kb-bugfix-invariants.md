@@ -1194,6 +1194,7 @@
 - (2026-12-23) WHICH LOGIN A START ON ANOTHER MACHINE RUNS ON, SAID BEFORE THE PRESS (row B-a69b): nothing picked, the default not used there: the resume was refused, New Session was silent. 不变量 = nobody is moved to another login in silence (kb-bugfix-invariants)
 - (2026-12-23) A GOAL THAT WAS MET COULD END THE ONE THAT RUNS (row B-72d1): a program writes a stretch of its file again, old times and all; the last goal record was taken for the newest. 不变量 = which record is the newest is asked of read-once.js, never of the line (kb-bugfix-invariants)
 - (2026-12-23) A CONVERSATION OPENED ON A PICKED ACCOUNT CAME BACK ON THE DEFAULT ONE (B-8604): the pick lived with the run. 不变量 = who pays goes with the conversation its start began, as picked; a removed account refuses the resume by name, never another in its place ⇒ «A CONVERSATION FORGOT»
+- (2026-12-24) AN AGENT'S REMOVAL OF A JOB TOOK ITS UNREAD NOTICES AWAY (row B-dffb; by reading): the end or the park its person had not seen left For you. 不变量 = what a job told its person is closed by them; an agent's `rm` closes the job's question alone ⇒ «ITS UNREAD NOTICES»
 
 ## A START BEFORE THE HOME WAS MOUNTED TOOK EVERY STOPPED CONVERSATION'S RECORD (row B-85cb, 主开发 r16662 / r16668, lane bl-tests-a)
 
@@ -13519,3 +13520,12 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - 不变量: not by time alone either: a machine's clock may be set back, and then the later line is the newer one.
 - LIMITS: kb-file-structure «THE GOAL CHECK».
 - GATE: test-goal-tailer-off ⑥ (the stretch inside what is read and longer than it, with a turn behind it and as the file's end, met by this hub or not, a hub started since, a clock set back, a window's list, the attach; each with its red).
+
+## AN AGENT'S REMOVAL OF A JOB TOOK ITS UNREAD NOTICES AWAY (row B-dffb, 主开发 r16881 point 7 (c), lane bl-jobs, 2026-12-24 — found by reading, beside the doors that ask a conversation's mode)
+
+- THE DEFECT: the engine's one removal (`rm`, src/jobs.js) closed every open For-you item of the job, whoever asked: its question, and also its failed end, a service's park, a missed time, a reminder's own words. The tool itself names `rm` as the next step under a failed job, so a tidy agent cleared a warning before its person saw it, in every mode.
+- THE FIX: the removal says whose it is. The person's page passes `byUser`; nothing else does, so a caller that forgets keeps the notices. The person's removal closes all of the job's items, an agent's the question alone (moot without its job).
+- 不变量: what a job TOLD its person is closed by that person: their ✓, or their own removal of the job.
+- 不变量: a notice can outlive its job, so a press on one says «Job not found» instead of opening a list with nothing marked (src/lib/jobs-panel.js `sayIfGone`; an archived job and a schedule's run are answered by the hub and say nothing).
+- NAMED LIMIT: a kept notice counts toward the twenty open items a conversation may have. An archived record's removal never touched the items, on either door.
+- Gates: test-record-clear-stores (h) (both doors, the real tray, a red copy), test-control-says-why (the press), test-jobs-engine 7i.

@@ -9022,7 +9022,8 @@ class JobManager {
   }
   /** 主开发 r15165 (a), r15478: A STOP STILL OWED REMOVES NOTHING — the job stays, so the pass goes on asking for it, and the refusal names the wait */
   _rmWaits(job, run) { return { error: `${job.id}: ${termOwedWords(run._termOwed)} — its record is kept: remove it once it is seen stopped, or remove it with --orphan (whatever it left runs on, tracked nowhere)`, code: 'not_judged', waits: 'signal' }; }
-  rm(job, { stop, orphan } = {}) {
+  /** `byUser`: the PERSON'S OWN removal (their page's route says so; an agent's says nothing). It closes every For-you item of the job; an agent's closes the job's question alone (row B-dffb) */
+  rm(job, { stop, orphan, byUser = false } = {}) {
     if (this.readOnly) return { error: this._roWords() };
     // r3287 (round wbbbpdgvd, line ten): a SERVICE's removal while port-forwards.json is held is REFUSED by name — its public address could
     // not be taken down, and an unknown row is kept (never read as removed); the stop is not refused
@@ -9079,7 +9080,7 @@ class JobManager {
     this._ride(this.file, 'the removal', () => {
       if (this._removalOwed && this._removalOwed.get(job.id) === job) this._removalOwed.delete(job.id);
       if (last && last.endedAt) this._clearKept(job, last).catch(() => { }); // round 5: a removed service keeps nothing running
-      try { this.d.resolveJobAsk && this.d.resolveJobAsk(job.id, { onlyAsk: false }); } catch { } // removed job leaves no orphan inbox items
+      try { this.d.resolveJobAsk && this.d.resolveJobAsk(job.id, { onlyAsk: !byUser }); } catch { } // its question is moot with it; what it TOLD its person (an end, a park, a missed time, a reminder) waits for them, unless the removal is theirs
       // lane vault-job-approval: a removed job leaves no open approval card, and no approval — its id leaves every vault-job row (a
       // new job asks again), AFTER it left the registry so nothing re-judges it; both ride the landing (a kill first: the job back
       // whole, its card and its approval kept)

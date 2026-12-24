@@ -147,6 +147,14 @@ export function focusJobsPanel(app, jobId) {
   return true;
 }
 
+/** row B-dffb: a For-you notice can outlive its job (an agent removed it). A press that came from one, over a list without it, asks
+ *  the hub for that ONE job and says «not found» where the hub knows none (an archived job, or a schedule's run, is answered) */
+async function sayIfGone(id, jobs) {
+  if (jobs.some((j) => j.id === id)) return;
+  const a = await fetchJson(`/api/jobs/${id}`);
+  if (a?.error === 'no such job') showToast(t('Job not found'));
+}
+
 function stateLine(j) {
   const run = j.run || {};
   const bits = [valueWord('job-state', j.state, t)];
@@ -726,12 +734,14 @@ openJobsWindow.renderRail = (app, c) => {
   c.append(bar, root);
   const focusId = app.sidebar?._jobsFocusId || null;
   if (app.sidebar) app.sidebar._jobsFocusId = null;
+  let asked = !focusId;   // B-dffb: once a press
   async function render(fresh) {   // fresh === true: a person's Refresh (B-323e r1381 (3))
     const [r] = await Promise.all([fetchJson('/api/jobs'), loadFolds(app)]);
     if (!c.isConnected) return;
     root.textContent = '';
     if (!answered(r)) return sayRed(root, listErrorText(r));
     const jobs = r.jobs || [];
+    if (!asked) { asked = true; sayIfGone(focusId, jobs); }
     const counts = badgeCounts(jobs);
     summary.textContent = summaryText(counts, r?.held);
     summary.title = r?.held && r.held.total ? heldText(r.held, { t }) : '';

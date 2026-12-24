@@ -142,8 +142,9 @@ fs.writeFileSync(SPILL, `\n## drained 2026-09-28T00:00:00.000Z\n- 2026-09-28T00:
 const childLog = path.join(DATA, 'job-logs', CHILD, String(JT));
 fs.mkdirSync(childLog, { recursive: true });
 fs.writeFileSync(path.join(childLog, 'current.log'), `line one\nSubject: ${MARK} invoices\n`);
+const JOBS_APP = fakeApp();   // the person's own routes of the jobs
 const J_W = jobsWiring.create({
-  app: fakeApp().app, dataDir: DATA, broadcastAll: (m) => jobsBroadcasts.push(m), userTodos, log,
+  app: JOBS_APP.app, dataDir: DATA, broadcastAll: (m) => jobsBroadcasts.push(m), userTodos, log,
   serverSetting: () => undefined, taskGroups: tasks, activeSessions: new Map(),
   deliver: { peerReachable: () => false, deliverToConversation: async () => ({ ok: false, reason: 'no lane' }) },
 });
@@ -1846,6 +1847,30 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
     ut.clearItems([it2.id], { by: 'owner' });
     ok(ut.resolveByJob('jb-0000ee09') === 0 && ut.get(it2.id).status === 'open', 'NEGATIVE CONTROL: the pre-r3 rule leaves the cleared ask open forever after the answer');
     try { ut.stop(); } catch { }
+  }
+  // (h) row B-dffb: WHO REMOVES A JOB SAYS WHAT GOES WITH IT, over the two doors and the real tray. An agent's removal closes the job's question
+  // alone (it is moot); what the job told its person stays open until they close it. The person's own removal closes all of it
+  {
+    const KEY = 'claude:c0c00000-0000-4000-8000-00000000c003', JM_REL = 'src/jobs.js', JM_SRC = fs.readFileSync(path.join(ROOT, JM_REL), 'utf8');
+    const FACTS = ['ask', 'end:failed:error', 'parked', 'missed', 'fire'], KEPT = 'end:failed:error parked missed fire';
+    const removed = async (id, press) => {
+      jm.jobs.set(id, jobRec(id, { state: 'failed', runs: [{ ...run(JT, 'made up'), exit: 1, cause: 'error' }] }));
+      const items = FACTS.map((fact) => userTodos.add(KEY, { i18n: { text: { key: '{name} needs your input', params: { name: `${fact} of ${id}` } } }, jobId: id, jobFact: fact, origin: 'jobs', by: 'agent' }));
+      const r = await landed(press(id)), t1 = Date.now();
+      while (userTodos.get(items[0].id).status === 'open' && Date.now() - t1 < 8000) await landed(new Promise((z) => setTimeout(z, 5)));   // the question closes on both roads: the removal's landing is over
+      const open = items.map((i) => userTodos.get(i.id)).filter((i) => i.status === 'open').map((i) => i.jobFact).join(' ');
+      userTodos.resolveByJob(id, { onlyAsk: false });   // the next scene's tray starts empty of this one
+      return { status: r.status, gone: !jm.jobs.has(id), open };
+    };
+    const agent = (id) => AG.call('POST', '/api/agent/jobs/:ref/:act', { params: { ref: id, act: 'rm' }, headers: asAgent('vsst_me') });
+    const person = (id) => JOBS_APP.call('POST', '/api/jobs/:id/:act', { params: { id, act: 'rm' } });
+    const byAgent = await removed('jb-0000ee30', agent), byPerson = await removed('jb-0000ee31', person);
+    ok(byAgent.status === 200 && byAgent.gone && byAgent.open === KEPT, 'B-dffb: an agent removes a job: its question closes; its end, its park, its missed time and its reminder stay open for the person', byAgent);
+    ok(byPerson.status === 200 && byPerson.gone && byPerson.open === '', 'B-dffb: the person removes one: every item of it closes', byPerson);
+    const PRE = MUT.load(JM_REL, anchored(JM_SRC, 'this.d.resolveJobAsk(job.id, { onlyAsk: !byUser })', 'this.d.resolveJobAsk(job.id, { onlyAsk: false })', 'removal-closes-all'), 'removal-closes-all');
+    jm.rm = PRE.JobManager.prototype.rm;
+    let pre; try { pre = await removed('jb-0000ee32', agent); } finally { delete jm.rm; }
+    ok(pre.status === 200 && pre.gone && pre.open === '', 'NEGATIVE CONTROL: the rule before it (in a copy) lets an agent\'s removal take every notice away unread', pre);
   }
 }
 

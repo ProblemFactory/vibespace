@@ -390,9 +390,9 @@ try {
   ok(verdictOf(resolved.some((r) => r.jobId === jp1.id)), 'answerPanel resolves the needs-your-input inbox entry', JSON.stringify(resolved));
   C.stop(jp1, { force: true });
   const settled = await until(() => ['interrupted', 'failed'].includes(jp1.state));
-  const rmr = C.rm(jp1, {});
+  const rmr = C.rm(jp1, { byUser: true });   // B-dffb: the person's own removal (an agent's closes the question alone: test-record-clear-stores (h))
   await until(() => resolved.some((r) => r.jobId === jp1.id && r.opts && r.opts.onlyAsk === false), 5000);   // (r221: the removal's resolve rides its landing — waited for itself)
-  ok(verdictOf(resolved.some((r) => r.jobId === jp1.id && r.opts && r.opts.onlyAsk === false)), 'rm clears ALL of the job inbox items', `settled=${settled} state=${jp1.state} rm=${JSON.stringify(rmr)} resolved=${JSON.stringify(resolved)}`);
+  ok(verdictOf(resolved.some((r) => r.jobId === jp1.id && r.opts && r.opts.onlyAsk === false)), 'the person\'s removal clears ALL of the job inbox items', `settled=${settled} state=${jp1.state} rm=${JSON.stringify(rmr)} resolved=${JSON.stringify(resolved)}`);
 
   // 8. store hygiene: raw token never persisted
   C._save(); try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { }   // lane lg-store-writes U4: landed before the file is read
