@@ -14,7 +14,7 @@ import { checker } from './lib/check.mjs';
 import { FEED, ROOM, OTHER, g, everyone } from './lib/reading-wakes-world.mjs';
 import { ownAccessWorld, OTHERS, ABOVE, ME, MINE, NOT_ME, may, HERE, ACCOUNT, RULE, OPS } from './lib/own-access-world.mjs';
 
-const { ok, report } = checker({ whole: true });
+const { ok, report } = checker({ whole: true }), THERE = { kind: 'conversation', convId: OTHER };
 const { text, GM, M8, ENGINE, CREW, HALF, FREE, MEMBER, until, room, part, JUDGE, NOW, HUB, hubJudging, hubWith, waitsIn, came, OWN, ALL, ofBoth, ofOthers } = ownAccessWorld({ name: 'own-access', ok }), J = JSON.stringify;
 // the judge as it was: every notification that came by a group is asked about that group; and the hub with it in all its four files
 const ALL_ASKED = 'if (s && (allAgentsVerdict([', ASKED = anchored(anchored(text(JUDGE), 'fired = watchers.map((w) => (!w.via ? w : keys.has(principalKey(w.principal)) ? { ...w, via: null } : byAll.length ? { ...w, byAll } : w));', 'fired = watchers;', 'the group is asked always'), ALL_ASKED, `if (false && ${ALL_ASKED.slice(4)}`, 'nor are All agents asked');
@@ -52,7 +52,7 @@ await part('the judge, over every case', () => {
 
 await part('who is woken, by the hub', async () => {
   // the table of the page (r16779): what conv-far stands by, what it is of now, what the wake said before and says after; `read` = before, the message was kept until that folder is read
-  const ROWS = [
+  const SHELVED = { groups: [GM.markOut(CREW)], inherited: [] }, ROWS = [
     ['1 · a row of its own, and still of the group', async (r) => { await r.put(HERE, OWN); }, '1,0', '1,0'],
     ['2 · a row of its own, and it left the group', async (r) => { await r.put(HERE, OWN); await r.left(); }, '0,0', '1,0'],
     ['2 · …and the group has no row any more', async (r) => { await r.put(HERE, { access: may(ME) }); await r.left(); }, '0,0', '1,0'],
@@ -72,6 +72,11 @@ await part('who is woken, by the hub', async () => {
     ['15 · the account\'s notification, All agents have the account and leave it out by its name, it left the group; one room gives it a row of its own', async (r) => { await r.put(ACCOUNT, { ...ALL, except: [NOT_ME] }); await r.put(HERE, { access: may(ME) }); await r.left(); }, '0,0', '0,0', ACCOUNT],
     ['16 · All agents, who leave it out by its name; the group it is still of has no row any more', async (r) => { await r.put(HERE, { access: may(everyone), except: [NOT_ME] }); }, '0,0', '0,0'],
     ['17 · the account\'s notification, the same on the account; one room gives it a row of its own', async (r) => { await r.put(ACCOUNT, { access: may(everyone), except: [NOT_ME] }); await r.put(HERE, { access: may(ME) }); }, '1,0', '1,0', ACCOUNT],
+    ['19 · its group is archived with it still in it, and it has a row of its own', async (r) => { await r.put(HERE, OWN); await r.landed('conv-far', SHELVED); }, '0,0', '1,0'],
+    ['19 · …the same by All agents', async (r) => { await r.put(HERE, ALL); await r.landed('conv-far', SHELVED); }, '0,0', '1,0'],
+    ['19 · …the archived group\'s row alone', async (r) => { await r.landed('conv-far', SHELVED); }, '0,0', '0,0'],
+    ['20 · All agents have the room and leave it out there by its name, and have the account and do not; it left the group: any one row of them is enough', async (r) => { await r.put(ACCOUNT, { access: may(everyone) }); await r.put(HERE, { ...ALL, except: [NOT_ME] }); await r.left(); }, '0,0', '1,0'],
+    ['21 · a rule\'s notification, All agents have the rule, and a room of it by a row of its own; it left the group', async (r) => { await r.put(r.there, ALL); await r.put(HERE, { access: may(everyone) }); await r.left(); }, '0,0', '1,0', RULE],
     ['18 · All agents and another group it is of, the room leaving it out by its name; the group it came by and is still of has no row; the account has that other group', async (r) => { await r.landed('conv-far', ofBoth); await r.put(ACCOUNT, { access: may(g(OTHERS)) }); await r.put(HERE, { access: may(everyone, g(OTHERS)), except: [NOT_ME] }); }, '1,0', '1,0'],
   ];
   for (const [name, how, before, after, at, read = ''] of ROWS) {
@@ -79,6 +84,14 @@ await part('who is woken, by the hub', async () => {
     const now = await go(), was = await go(OLD);
     ok(now.one === after && now.twice === after && now.kept === 0 && was.one === before && (was.kept > 0) === (read !== ''), `${name}: ${after === '1,0' ? 'woken, once' : 'not woken'}${before === after ? ', as before' : read ? '; RED (the group is asked always): the message waited for that folder' : '; RED (the group is asked always): not woken'}`, { now, was });
   }
+  // 20 and 21, each without the law it stands on: whom one All agents row leaves out is left out of all of them; a conversation keeps the finest row of All agents alone (its own), and the rule's is not handed on beside it
+  const byRow = (nth, ENG, at) => came(async (r) => { await ROWS.find((x) => x[0].startsWith(nth))[1](r); return r.told(r.last[0]); }, { ENG, at }), ONE_FOR_ALL = await byRow('20 ', hubJudging(anchored(text(JUDGE), 'except: viaExceptOf(exOf(r)) }));', 'except: viaExceptOf(rows.filter((x) => x && isAllAgents(x)).flatMap(exOf)) }));', 'one Except for all of them'), 'one-except-for-all'));
+  const UNHANDED = await byRow('21 ', hubJudging(anchored(text(JUDGE), '...(Array.isArray(row.byAll) ? row.byAll : []), ', '', 'the rows of its own grain are not handed on'), 'by-all-unhanded'), RULE);
+  ok(ONE_FOR_ALL === '0,0' && UNHANDED === '0,0', 'RED of 20 (one Except for all of them) and of 21 (the rule\'s own row of All agents is not handed on): not woken, though it may read there by a row that leaves it in', { ONE_FOR_ALL, UNHANDED });
+  // a digest of the account, or of a rule, goes by a road of its own: one for all the conversations it is of
+  const paced = (at, ENG) => came(async (r) => { await r.put(r.there, OWN); await r.left(); await r.fresh([r.last[0]]); const waits = r.waits(); await r.eng.flushScope(FEED, r.there.kind, r.there.id || null, MINE); await r.eng.settleWakes(); return `${waits} ${r.counts()} ${r.waits()}`; }, { ENG, at, notify: 'digest' });
+  const digests = [await paced(ACCOUNT), await paced(RULE)], UNPACED = [await paced(ACCOUNT, OLD), await paced(RULE, OLD)];
+  ok(digests.every((x) => x === '1 1,0 0') && UNPACED.every((x) => x === '0 0,0 0'), 'a digest of the account, or of a rule, with a row of its own there, and it left the group: a message waits for the window and goes with it in one turn; RED (the group is asked always): nothing waits, and nothing goes', { digests, UNPACED });
   // 15 is All agents' Except alone: the room lets it read, so nothing asked after the judge would stop that wake
   const last = ROWS.find((x) => x[0].startsWith('15 ')), EVEN = await came(async (r) => { await last[1](r); return r.told(r.last[0]); }, { ENG: LEFT_IN, at: ACCOUNT });
   ok(EVEN === '1,0', 'RED of 15 (All agents are taken for everybody): woken in that room by the account\'s notification, which no save of today would take there without the group', EVEN);
@@ -128,19 +141,24 @@ await part('what leaves it out is asked', async () => {
 
 await part('the first start after the update', async () => {
   // the run before is the release's: a message waits from while it was of the group; it leaves; one that comes then is written down for nobody
-  const across = async (hours, ENG, every = 30) => {
+  const TELLS = hubJudging(ASKED, 'asked-always-and-tells', anchored(HUB, 'track(owedAtBoot.completed.length ? completing.then(pendingNow) : pendingNow());', "track((owedAtBoot.completed.length ? completing.then(pendingNow) : pendingNow()).then(() => log.log('THE SCAN OF THIS START IS OVER')));", 'the release says when its start has looked'));
+  const across = async (hours, ENG, every = 30, both = false) => {
     const before = await came(async (r) => {
-      await r.put(HERE, { access: may(g(CREW)), watchers: [{ principal: ME, notify: 'digest', digestMinutes: every }] }); await r.put(HERE, OWN); await r.fresh([r.last[0]]); const one = r.waits(); await r.left(); await r.fresh([r.last[1]]);
+      await r.put(HERE, { access: may(g(CREW)), watchers: [{ principal: ME, notify: 'digest', digestMinutes: every }] }); await r.put(HERE, OWN); await r.fresh([r.last[0]]); const one = r.waits(); if (both) { await r.put(THERE, { access: may(g(CREW)), watchers: [{ principal: ME, notify: 'digest', digestMinutes: every }] }); await r.put(THERE, OWN); await r.fresh(r.other, OTHER); } await r.left(); await r.fresh([r.last[1]]);
       if (one !== 1 || r.waits() !== 1 || r.counts() !== '0,0' || r.stored() !== CREW) throw new Error(`NOT FORMED: one message waits, the next one is written down for nobody (${one}, ${r.waits()}, ${r.counts()}, ${r.stored()})`);
       if (hours) await r.eng.store.index.update(() => { for (const p of r.eng.store.index.entry(FEED, ROOM, { create: false }).pending) p.at -= hours * 36e5; }, { durable: true });
-      return { dir: r.dir, grants: r.grants };
+      return { dir: r.dir, grants: r.grants, day: r.day };
     }, { ENG: OLD, notify: 'digest' });
-    return room({ 'conv-far': FREE, 'conv-near': FREE }, async (r) => { await until(() => r.owed().includes(MINE) || r.cards() > 0, ENG ? 200 : 2e3); const waits = waitsIn(r); await r.boot(); return { waits, woken: r.counts(), turns: r.words.length, cards: r.cards(), left: waitsIn(r) }; }, { ENG, again: before });
+    return room({ 'conv-far': FREE, 'conv-near': FREE }, async (r) => {
+      if (!await until(ENG ? () => r.said(/THE SCAN OF THIS START IS OVER/) > 0 : () => r.owed().includes(MINE) || r.cards() > 0, 2e4)) throw new Error(`NOT FORMED: this start has looked at what waits (${r.owed()})`);
+      const waits = waitsIn(r), rooms = r.eng.pendingWindows().filter((w) => w.kind === 'boot').map((w) => w.key).sort(); await r.boot(); if (both) await r.eng.flushPending(FEED, OTHER, { kind: 'boot', pk: MINE }); await r.eng.settleWakes(); return { waits, rooms: rooms.length, woken: r.counts(), turns: r.words.length, cards: r.cards(), left: waitsIn(r) };
+    }, { ENG, again: before });
   };
-  const young = await across(0), old = await across(13), slow = await across(13, undefined, 240), SAME = await across(0, OLD);
+  const young = await across(0), old = await across(13), slow = await across(13, undefined, 240), two = await across(0, undefined, 30, true), SAME = await across(0, TELLS);
   ok(young.waits === 1 && young.woken === '1,0' && young.turns === 1 && young.cards === 0 && young.left === 0, 'what waits since before it left is delivered in one turn; what came while it was not counted does not come back', young);
   ok(old.woken === '0,0' && old.turns === 0 && old.cards === 1 && slow.woken === '1,0' && slow.turns === 1 && slow.cards === 0, 'what is older than 24 of its notification\'s own windows is not delivered by itself, the person is asked by a card: thirteen hours are too old for a digest every 30 minutes, not for one every four hours', { old, slow });
-  ok(SAME.woken === '0,0' && SAME.cards === 0 && SAME.left === 1, 'RED (the release started again): it waits on, and nobody is told', SAME);
+  ok(young.rooms === 1 && two.rooms === 2 && two.woken === '2,0' && two.turns === 2 && two.cards === 0, 'it is notified in two conversations by each one\'s own list, and a message waits in both: that start delivers a turn for each of them, not one for all', two);
+  ok(SAME.woken === '0,0' && SAME.cards === 0 && SAME.left === 1 && SAME.rooms === 0, 'RED (the release started again): it waits on, and nobody is told', SAME);
 });
 
 await part('what the lists say', async () => {

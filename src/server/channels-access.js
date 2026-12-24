@@ -558,13 +558,14 @@ function create(engineCtx) {
    *  here or above names that group it asks membership alone, so where any row below lets its member read. While its groups are still being read: may that read end so */
   const goneFrom = (site, g, roster = membersNow, stands = standsAt(site, g, roster), below = {}) => { let finer = null; return (w) => stands(w) === 'gone' && !(site.kind !== 'conversation' && finerRowOf(site, g, w, roster, finer || (finer = finerRows(site, g, below)))); };
   /** …the same for an answer that is said as a fact (what a person's write did to a wake): of one its own grain leaves out the rooms alone decide, each as a wake asks it, never a rule's
-   *  list taken by itself (the two may share no room, and which of them a room asks first is not told by the list). `every` = the rooms of the account that may differ (roomsToAsk), read once a pass. → true or
+   *  list taken by itself (the two may share no room, and which of them a room asks first is not told by the list). `every` = the rooms of the account that may differ (roomsToAsk), read once a pass (null: too many to look at). → true or
    *  false: woken now or not, however the read of its groups ends; 'away': its agent does not run, so nothing here wakes it now; null: not known (that read decides, or there are more rooms than are asked here) */
   const wokenFrom = (site, g, roster, rooms, every) => {
     const stands = standsAt(site, g, roster), rule = site.kind === 'pattern' ? g.holder.id : null; let its = null;
     return (w) => {
       const how = stands(w), m = roster().find((x) => x.cid === String(w.principal.id));
       if (how !== 'gone') return how !== 'unknown' ? true : m ? null : 'away';
+      if (site.kind !== 'conversation' && !every()) return null;
       its = its || (site.kind === 'conversation' ? [] : every().filter((r) => !rule || r.rules.has(rule)));
       if (!its.length) return false;
       if (its.length > ROOMS_HELD_MAX) return null;
@@ -605,12 +606,15 @@ function create(engineCtx) {
   }
   /** …the rooms where a rule's notification (of the rules in `asking`) may be asked otherwise than at its rule: each with an access row or a notification of its own (that one stands
    *  before a rule's, and may fall silent with the write), and of the others one for each set of two rules or more it falls under that hold rows or notifications. The other rules
-   *  are matched only where one of those matches. No `asking`: the account's own notification is asked too, and one rule is enough to stand before that one */
+   *  are matched only where one of those matches. No `asking`: the account's own notification is asked too, and one rule is enough to stand before that one. The walk is one turn of
+   *  the loop, so its bound stands before it begins: more than MATCHES_MAX (conversations times rules) → null, not known; where no such set of rules can be, those of the first kind alone are looked at */
   function roomsToAsk(aid, asking = null) {
     const holds = (pa) => pa.pattern && (pa.access.length > 0 || pa.watchers.length > 0), rules = F.rankPatterns(patternsOf(aid)).filter(holds), first = rules.filter((pa) => !asking || asking.has(pa.id)), meet = asking ? 2 : 1, own = new Set(roomsWithRows(aid)), seen = new Map();
     for (const en of storingConvs(aid)) own.add(en.key);
-    if ((asking && !first.length) || (rules.length < meet && !own.size)) return [];
-    for (const en of store.index.rowsOf(aid)) {
+    if (asking && !first.length) return [];
+    const live = store.index.live(), all = rules.length < meet ? [...own].map((key) => live[key]) : store.index.rowsOf(aid);
+    if (all.length * rules.length > MATCHES_MAX) return null;
+    for (const en of all) {
       if (!en) continue;
       const facts = convFacts(en), hit = (pa) => F.matchConversation(pa.pattern, facts).hit;
       if (asking && !first.some(hit)) continue;
@@ -622,7 +626,7 @@ function create(engineCtx) {
   /** what a wake may ask below such a grain: each other rule's access list, apart (whether the two share a room is not asked), and the rooms with an access row of their own (a
    *  rule's: those it matches), each as a wake asks it. Read once a list of notifications. A list is drawn at every broadcast: past ROOMS_ASKED_MAX such rooms none is read
    *  (`many`), and nothing is said of the notification; `rooms` = one pass's reader of them */
-  const ROOMS_ASKED_MAX = 60, ROOMS_HELD_MAX = 400;
+  const ROOMS_ASKED_MAX = 60, ROOMS_HELD_MAX = 400; const MATCHES_MAX = 50000;
   function finerRows(site, g, { rooms = roomReader(site.rec.id) } = {}) {
     const rule = site.kind === 'pattern' ? g.holder : null, aid = site.rec.id, live = store.index.live();
     const keys = roomsWithRows(aid, rule && rule.pattern);
@@ -3202,6 +3206,8 @@ function create(engineCtx) {
   /** THE ONE ACCESS NORMALISER (r9): a write's access list → the rows it STORES (F.validateAccess → cleanPrincipal: a group's
    *  `target` dropped, an id cut at 256; null = []) — setGrain stores with it and the wake gate (wakesBelow) judges with it. */
   const accessVerdict = (list, caps = {}) => F.validateAccess(list === null ? [] : list, caps);
+  /** row B-88d0: why a write is refused for one that sleeps, in the words of its row */
+  const ASKS_PERSON = 'this write could wake it again, and only the person may do that, on the page';
   const agentWakeWords = (who, where, kind, state) => `${agentText(who, { kind: 'line', max: 120 })}'s wake on «${kind === 'conversation' ? agentText(where, { kind: 'line', max: 80 }) : where}» ${state}`;
   function wakeRowView(adapterId, kind, id, holder, w, inert, how = null) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId) || null;
@@ -3242,7 +3248,7 @@ function create(engineCtx) {
       const alive = new Set((wo ? wo.watchers : []).map((x) => pkOf(x.principal))), site = { kind: gk, id, holder: g.holder, rec: { id: adapterId } }, stands = standsAt(site, g, roster), wakes = wakens(site, g);
       for (const w of wakesIn(g.stored)) {
         const inert = !g.watchers.includes(w), asleep = !inert && !F.COUNTED_STANDS.includes(stands(w)), itself = asleep && wakes(w), inRoom = !inert && !itself && gk === 'pattern' && !!w.via ? inRooms(id, w) : false;
-        if (pick(w, inert, !alive.has(pkOf(w.principal)), itself || !!inRoom)) out.push(wakeRowView(adapterId, gk, id, g.holder, w, inert || asleep || !!inRoom, inRoom === 'many' ? 'more conversations of its rule have lists of their own, or fall under other rules too, than are asked here, and in one of them this may wake its agent again' : asleep ? 'wakes nobody now: its agent does not run, or no access here is known to cover it' : inRoom ? 'wakes nobody now where a conversation\'s own access, or another rule\'s, leaves its agent out' : null));
+        if (pick(w, inert, !alive.has(pkOf(w.principal)), itself || !!inRoom)) out.push(wakeRowView(adapterId, gk, id, g.holder, w, inert || asleep || !!inRoom, inRoom === 'many' ? `was not looked at in each conversation of its rule, for there are too many. In one of them ${ASKS_PERSON}` : asleep ? `wakes nobody now: its agent does not run, or no access here is known to cover it. T${ASKS_PERSON.slice(1)}` : inRoom ? `wakes nobody now where a conversation's own access, or another rule's, leaves its agent out. There ${ASKS_PERSON}` : null));
       }
     };
     // row B-88d0: this grain as it stands and as the write would leave it, by the writer's own rule (CG.accessAfter)
@@ -3259,12 +3265,14 @@ function create(engineCtx) {
       };
     };
     // …or one that sleeps in a room of its rule only: each room is asked by the wake's own functions, over its lists as they are and as the write leaves the account's (roomAsRead);
-    // a write that leaves the account's rows as they are moves none. More than ROOMS_HELD_MAX of them for one rule: it may ('many'), and it is held
-    let rooms = null; const readRoom = roomReader(adapterId), unmoved = !!then && JSON.stringify(then.rows) === JSON.stringify(was.rows);
+    // a write that leaves the account's rows, as they concern this agent, as they are moves none (F.sameFor, before any room is listed). More rooms than are looked at, or than
+    // ROOMS_HELD_MAX of them for one rule: it may ('many'), and it is held
+    let rooms; const readRoom = roomReader(adapterId);
     const inRooms = (rule, w) => {
-      if (unmoved) return false;
-      const its = (rooms || (rooms = roomsToAsk(adapterId, new Set(patternsOf(adapterId).filter((p) => p.watchers.some((x) => x && x.via)).map((p) => p.id))))).filter((r) => r.rules.has(rule));
-      return its.length > ROOMS_HELD_MAX ? 'many' : its.some((r) => {
+      if (then && F.sameFor(w, was.rows, then.rows)) return false;
+      if (rooms === undefined) rooms = roomsToAsk(adapterId, new Set(patternsOf(adapterId).filter((p) => p.watchers.some((x) => x && x.via)).map((p) => p.id)));
+      const its = rooms && rooms.filter((r) => r.rules.has(rule));
+      return !its || its.length > ROOMS_HELD_MAX ? 'many' : its.some((r) => {
         const now0 = readRoom(r.en), m = list.find((x) => x.cid === String(w.principal.id));
         if (!then) return !!m && now0.stands(w, rule, m) === 'gone';
         const after = r.after || (r.after = readRoom(r.en, then));
@@ -3361,7 +3369,7 @@ function create(engineCtx) {
   }
   /** r6: every stored wake row of an account and whether it is in effect NOW (the one reader) — a write's before / after. */
   function wakeRowsNow(adapterId) {
-    const m = new Map(), list = membersNow(), roster = () => list, rooms = roomReader(adapterId); let its = null; const every = () => its || (its = roomsToAsk(adapterId));
+    const m = new Map(), list = membersNow(), roster = () => list, rooms = roomReader(adapterId); let its; const every = () => (its === undefined ? (its = roomsToAsk(adapterId)) : its);
     const add = (kind, id, g) => { if (!g) return; const woken = wokenFrom({ kind, holder: g.holder, rec: { id: adapterId } }, g, roster, rooms, every); for (const w of wakesIn(g.stored)) m.set(`${g.grainRes || kind + ':' + id}|${pkOf(w.principal)}`, { kind, id, holder: g.holder, w, live: g.watchers.includes(w) && woken(w) }); };   // row B-88d0: one no wake reaches is no live one; what wokenFrom does not know stays as it says it
     add('account', adapterId, grainReadAt(adapterId, { kind: 'account' }));
     for (const pa of rawPatternsOf(adapterId)) add('pattern', pa.id, grainReadAt(adapterId, { kind: 'pattern', id: pa.id }));

@@ -621,12 +621,12 @@ function wakeHeld(at) {
  *  THIS gate (one gate, never a local copy); r6: with no engine of its own (above). The refusal NAMES what holds the grain
  *  (`held`: «Worker's wake on «Ops» is inert until a person re-grants», the rule a path is held by). */
 function wakeRefused(req, res, at, rows = []) {
+  const who = personVerdict(req);   // who writes is asked first: a person's own save never pays for the gate (row B-88d0)
+  if (who.ok) return false;
   const writes = wakeRowsOf(rows).length > 0;
   const h = writes ? null : wakeHeld(at);
   const held = !!(h && h.held);
   if (!writes && !held) return false;
-  const who = personVerdict(req);
-  if (who.ok) return false;
   const words = held ? WAKE_HELD_REFUSED : WAKE_REFUSED;
   const named = held && (h.agentNames || h.names) ? String(h.agentNames || '').slice(0, 600) || null : null;   // r8: the caller is never the person here — the BELTED words only (a conversation's name is a peer's)
   bad(res, 403, (words[who.code] || words.cross_site) + (named ? ` — held: ${named}` : ''), { code: who.code, ...(held ? { wakeHeld: true, ...(h.why ? { heldBy: h.why } : {}), ...(named ? { held: named } : {}) } : {}) });

@@ -1484,15 +1484,17 @@ function standing(w, access, { inherited = [], members = [], except = [], lives 
  *  `kept` = one gate call's own answers: a room's are each one's own (which of its notifications a wake asks there turns on what else notifies it); at a grain there is one
  *  for all who do not run and whom nothing here names. `at` = the room's name in it */
 const WAYS_MAX = 4;
+/** …the lists as a wake may tell them apart for ONE agent: another agent's row says nothing of it, nor who else is left out by name, nor when a row was written. Of one
+ *  group's rows the first is asked, so they keep their order; every other order says nothing. `sameFor` = a write leaves them, for that notification, as they are */
+const outsFor = (cid, list) => viaExceptOf(list).filter((e) => e.kind !== 'conversation' || str(e.key) === cid).map(GM.principalKey).sort();
+const shapeFor = (cid) => (rows) => { const by = new Map(); for (const r of rows) if (r.principal.kind !== 'agent' || str(r.principal.id) === cid) { const id = groupOfRow(r) || ''; by.set(id, [...(by.get(id) || []), JSON.stringify([r.principal.kind, str(r.principal.id), r.principal.only === true, outsFor(cid, r.except)])]); } if (by.has('')) by.get('').sort(); return JSON.stringify([...by].map((x) => JSON.stringify(x)).sort()); };
+const sameFor = (w, was, then) => { const shape = shapeFor(str(w.principal.id)); return shape(was) === shape(then); };
 function wouldWake(w, access, { was = [], then = [], except = [], members = [], lives = null, stands = null, at = '', kept = new Map() } = {}) {
   const cid = str(w.principal.id), via = str(w.via), s = (Array.isArray(members) ? members : []).find((m) => m && str(m.cid) === cid) || null;
-  const outs = (list) => viaExceptOf(list).filter((e) => e.kind !== 'conversation' || str(e.key) === cid).map(GM.principalKey).sort();
-  // the lists as a wake may tell them apart: of one group's rows the first is asked, so they keep their order; every other order says nothing
-  const shape = (rows) => { const by = new Map(); for (const r of rows) if (r.principal.kind !== 'agent' || str(r.principal.id) === cid) { const id = groupOfRow(r) || ''; by.set(id, [...(by.get(id) || []), JSON.stringify([r.principal.kind, str(r.principal.id), r.principal.only === true, outs(r.except)])]); } if (by.has('')) by.get('').sort(); return JSON.stringify([...by].map((x) => JSON.stringify(x)).sort()); };
-  const here = access.map((r) => ({ principal: r.principal, except })), rowsOf = (rows, id) => rows.filter((r) => groupOfRow(r) === id), had = (id) => rowsOf([...here, ...was], id).length > 0;
+  const shape = shapeFor(cid), here = access.map((r) => ({ principal: r.principal, except })), rowsOf = (rows, id) => rows.filter((r) => groupOfRow(r) === id), had = (id) => rowsOf([...here, ...was], id).length > 0;
   const left = s ? then : then.filter((r) => { const id = groupOfRow(r); return !id || id === via || had(id); }), before = shape(was), after = shape(left);
   if (before === after) return false;
-  const key = JSON.stringify([at, s || stands ? cid : '', via, shape(access), outs(except), before, after]);
+  const key = JSON.stringify([at, s || stands ? cid : '', via, shape(access), outsFor(cid, except), before, after]);
   if (kept.has(key)) return kept.get(key);
   const own = s && Array.isArray(s.groups) ? s.groups.map(str) : [], above = s && Array.isArray(s.inherited) ? s.inherited.map(str) : [], mine = new Set(GM.splitGroups(own).reading), over = new Set(GM.splitGroups(above).reading), reading = new Set([...mine, ...over]);
   const whole = !s || s.groupsUnread === true || s.inherited === null, moved = (r) => { const id = groupOfRow(r), now = id ? rowsOf(left, id) : []; return now.length > 0 && shape(rowsOf(was, id)) !== shape(now); };
@@ -2180,6 +2182,6 @@ module.exports = {
   MAX_ACCESS_ROWS, MAX_WATCHER_ROWS, MAX_AGENT_WATCHES, MAX_OPEN_WATCH_REQUESTS, WATCH_REQUEST_TTL_MS, HELD_AGE_WINDOWS, heldWindowMinutes, heldTooOld, heldSinceWords, principalKey, validateAccessRow, validateAccess, validateWatcher, validateWatchers,
   // lane channel-agent-watch: the delivery choice, who wrote a row, and THE eligibility rule (access over the grain and its ancestors)
   DELIVERY_MODES, WATCH_ORIGINS, deliveryModeOf, watchOriginOf, eligibleKeys, eligibleFor,
-  memberVia, memberStill, stillOf, letsRead, groupOfRow, outsOfRow, endsOf, watchStands, watchVia, wouldWake, COUNTED_STANDS, memberOffer, repickRowsOf, REGEX_MAX, REGEX_FLAGS, REGEX_TEXT_MAX, REGEX_REFUSALS, regexVerdict, regexText, regexSpan,
+  memberVia, memberStill, stillOf, letsRead, groupOfRow, outsOfRow, endsOf, watchStands, watchVia, wouldWake, sameFor, COUNTED_STANDS, memberOffer, repickRowsOf, REGEX_MAX, REGEX_FLAGS, REGEX_TEXT_MAX, REGEX_REFUSALS, regexVerdict, regexText, regexSpan,
   splitAssignment, grainOf, grainRowsOf, grainAsFired, grainStamp, grainBaseVerdict, liftGrainRecord, LEGACY_ASSIGNMENT_FIELDS, effectiveGrants, grantsPre, rankPatterns, effectiveAccess, effectiveWatchers, rowNames, rowVerdict, expectedWakesTotal, othersLine,
 };

@@ -748,7 +748,10 @@ question about another machine is the failure the rule exists to stop.
     receiptWake?, estimateAtSet?}]}` (NOTIFY — every principal must already
     hold access at that grain, else `400 watcher-needs-access {principal,
     index, why?}`; `why: 'groups-reading'` (row B-96a4) = whether it holds
-    access is not known yet, a Task Group it may be in is still being read),
+    access is not known yet, a Task Group it may be in is still being read;
+    `why: 'not-running'` (row B-88d0) = it does not run, so whether a Task
+    Group gives it access is not known — not said of one that each group's
+    row leaves out by its name),
     where the grain is `/api/channels/adapters/:id/…` (the account),
     `/api/channels/adapters/:id/patterns/:pid/…` (a rule) or
     `/api/channels/:adapterId/:convId/…` (a conversation). A new rule is `POST
@@ -756,7 +759,10 @@ question about another machine is the failure the rule exists to stop.
     …/patterns/:pid {pattern?, access?, watchers?}`; `DELETE …/patterns/:pid`
     removes the rule with its rows. Answers `{ok, grain, access:[…], watchers:
     […], assignment}` (each watcher with its own `stats {hits7d, wakes24h,
-    wakes7d, lastRefusal}`). Refusals `400 {error, code: bad-access|bad-watcher|
+    wakes7d, lastRefusal}`; `viaGone: true` (row B-88d0) on one that is
+    listed and that no wake reaches now: the Task Group it was added through
+    does not cover it any more, and nothing else here does. Absent = woken,
+    or not known. The lists of the FULL view carry it too). Refusals `400 {error, code: bad-access|bad-watcher|
     duplicate-principal|watcher-needs-access|too-many-rows|bad-filter|
     bad-pattern|no-such-filter, why?, rule?, principal?, index?}` / `409
     authority-capped`. An inline filter's id is `f-<grain>|<kind:id>`, minted
@@ -989,7 +995,10 @@ question about another machine is the failure the rule exists to stop.
   row that lives by that access alone); a NEW rule (`POST …/patterns`) is held when its `access` + `pattern` would make an inert
   row live (the route hands the gate the body's proposal — `ruleGrain` — the grain itself still the path's). The 403 NAMES what
   holds the grain: `{error: '… — held: Worker's wake on «Ops» is inert until a person re-grants', code, wakeHeld: true, heldBy:
-  'watchers' | 'filter' | 'below' | 'rule' | 'account' | 'adapter', held}`. A write that changes a stored wake row's state says so:
+  'watchers' | 'filter' | 'below' | 'rule' | 'account' | 'adapter', held}`. `'below'` (row B-88d0) also names one that is listed and
+  SLEEPS (no wake reaches it now), when the write could wake it again; `held` then says why it sleeps and «this write could wake it again,
+  and only the person may do that, on the page», or that the conversations of its rule are too many to look at. A write that changes nothing
+  for that agent (access given to another one) is not held for it, and a person's own save is never asked. A write that changes a stored wake row's state says so:
   `setGrain` / `setReach` answers carry `wakes: {reactivated: [{grain, id, principal, who, where, words}], madeInert, said}`.
   `PUT /api/channels/adapters/:id {enabled: true}` asks the gate for every wake stored on the account (`{kind: 'adapter'}`). The
   gate reads THE ONE WIRING's engine (src/server/channels-wiring.js) — never an argument — and an engine that does not own the
