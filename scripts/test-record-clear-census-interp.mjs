@@ -416,7 +416,7 @@ const I_RECV = {
   'src/server/after-turn-read.js|e': ['error', 'r13008 (3): the after-turn read\'s «failed» journal line'],
   'src/server/stream-wall.js|e': ['error', 'r13008 (3): the wall re-check\'s «failed» journal line'],
   'src/server/browser-stream.js|e': ['error', 'r15455: a tap that threw when it was told its relay moved to another driver — the journal line names the error by its CODE, else its class NAME, never its message'],
-  'src/server/queue-putback.js|e': ['error', 'row B-cf46: the box of an ended run that did not go on with its conversation — the journal names the error by its CODE, else its class NAME, else «error», never its message'],
+  'src/server/queue-putback.js|e': ['error', 'row B-cf46: the box of an ended run that did not go on with its conversation; row B-b79a: what waited with a wrapper that was ended from outside and was not given back — the journal names the error by its CODE, else its class NAME, else «error», never its message'],
   'src/sync-store.js|e': ['error', 'row B-cf46: what waited for a store to read, and failed — the journal names the error by its CODE, else its class NAME, else «error», never its message'],
   'src/server/read-once-file.js|e': ['error', '主开发 r16307 (lane lg-vault-file): a look for the lines a file holds twice that failed — its journal line, once a file, names the error by its CODE, else its class NAME, never its message (it quotes the file\'s path)'],
   'src/message-window.js|e': ['error', '主开发 r16544 (lane lg-vault-file): what a history passed over at its end could not be told — the journal line names the error by its CODE, else its class NAME, never its message'],

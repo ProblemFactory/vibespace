@@ -31,6 +31,7 @@ const { keepNames } = require('./lib/desktop-record.js'); // PURE (lane layout-s
 const { refusalKey, refusalStorm, stormEnd, stormSweep, STORM_MS } = require('./lib/desktop-record.js'); // PURE (userW inc-mw1ogdno-5jny): a refusal is said once — the server never answers a storm
 const { refusalsStanding } = require('./lib/desktop-record.js'); // PURE (lane phone-resume-keeps-layout r4 N4): the refused newcomers a desktop's record still remembers
 const { noteDupsLeft, chainsAgree, sessionOf } = require('./lib/desktop-record.js'); // PURE (r3, inc-mw1ogdno-5jny): the dedup trace (who is looking outlives the socket); a write never makes a record's chains disagree
+const { endedBelt } = require('./server/queue-putback.js');   // …of a run that has ended (row B-b79a)
 const { beltValue: putbackBelt } = require('./queue-putback.js'); // PURE (lane stop-refills-composer): the server belt of a Stop put-back — a draft set that never saw it keeps it in front
 
 /** The sentence a harness-level verb refusal carries. Every branch says what
@@ -897,6 +898,10 @@ function registerWsHandler(wss, ctx) {
         } catch {}
       };
       ConversationOps.noteRun(activeSessions, data.sessionId, session);   // 主开发 r15027: what this run had, for the restart that names it (memory only)
+      // B-b79a: WHAT WAITED WITH ITS WRAPPER is given back at this end too, by the wrapper's own file: read once a local one is gone (its last word is in it); a remote conversation's local
+      // half before its signal — no wait stands between that signal and the row's end
+      const putback = require('./server/queue-putback.js'), waitedNow = () => putback.leftOnFile(BUFFERS_DIR, (session._metaUnread && session._metaUnread.id) || data.sessionId);
+      const gaveBack = (waited) => { const putBack = putback.create({ getSyncStore, activeSessions }).atEnd(session, (session._metaUnread && session._metaUnread.id) || data.sessionId, waited); return putBack ? { putBack } : {}; };   // → for the `exited` frame
       session._exitAsked = { by: 'terminate', at: Date.now() }; // B-f698: the record names the actor (this case deletes the session before onExit — the belt)
       endTraces(data.sessionId); // r5 N: the conversation's end — its copies leave every desktop's dedup trace
       // Cancel any pending delayed-SIGINT from a recent interrupt — after
@@ -907,9 +912,12 @@ function registerWsHandler(wss, ctx) {
       // The dtach process is the parent of our attach PTY's target
       let standing = [];   // B-318f: what the end named and could not prove gone
       const going = [];   // 主开发 r15711: the socket's file, then the record — asked in this order of the store writer's ONE lane, never on the loop; the word to the page waits for them (below)
+      let waited = null;
       if (session.socketPath) {
         if (!localDtach) markEnding();   // 主开发 r15881 (6): before its first wait too — a second press joins, its terminal's exit starts no teardown of its own
+        if (!localDtach) waited = await waitedNow();
         if (localDtach) standing = await endLocalDtach(); else await endRemoteHalf();   // B-318f: both above (a local one waits, a remote one's local half does not)
+        if (localDtach && !standing.length) waited = await waitedNow();
         if (!standing.length) going.push(removeOffLoop(session.socketPath, `${data.sessionId}: its socket's file`));   // 主开发 r8995 (MUST 1): only once nothing stands — else its later look
       }
       if (localPty) readTree(localPty);   // B-c134: read before the pty's kill
@@ -1121,7 +1129,7 @@ function registerWsHandler(wss, ctx) {
           if (looking) return;
           if (activeSessions.get(data.sessionId) !== session) { clearInterval(look); return; }
           looking = true;
-          standingNow(standing).then((left) => {
+          standingNow(standing).then(async (left) => [left, left.length ? null : await waitedNow()]).then(([left, waited]) => {
             looking = false;
             if (activeSessions.get(data.sessionId) !== session) { clearInterval(look); return; }
             if (!left.length) {
@@ -1138,7 +1146,7 @@ function registerWsHandler(wss, ctx) {
               try { dropFiles(); } catch (e) { broke.push(e); }
               session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
               try { getDeliver()?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
-              try { broadcastToSession(session, data.sessionId, { type: 'exited', sessionId: data.sessionId, reason: 'terminated' }); } catch { }
+              try { broadcastToSession(session, data.sessionId, { type: 'exited', sessionId: data.sessionId, reason: 'terminated', ...gaveBack(waited) }); } catch { }
               try { finish(); } catch (e) { broke.push(e); }
               if (broke.length) {
                 const name = session.name || data.sessionId, error = broke.map((e) => String((e && e.message) || e)).join('; ');
@@ -1170,7 +1178,7 @@ function registerWsHandler(wss, ctx) {
       // 'exited' silently broke terminate-from-sidebar.
       session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
       try { getDeliver()?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
-      try { broadcastToSession(session, data.sessionId, { type: 'exited', sessionId: data.sessionId, reason: 'terminated' }); } catch { }   // 主开发 r9058 (5): a throw here never reads «may still be running» — all of it is gone
+      try { broadcastToSession(session, data.sessionId, { type: 'exited', sessionId: data.sessionId, reason: 'terminated', ...gaveBack(waited) }); } catch { }   // 主开发 r9058 (5): a throw here never reads «may still be running» — all of it is gone
       try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: true, ...doubt }); } catch {}
       if (endSettle) endSettle({ type: 'killed', resolvedId: data.sessionId, ok: true, ...doubt });   // B-318f: a kill that joined is answered the same
       finish();
@@ -2932,7 +2940,7 @@ function registerWsHandler(wss, ctx) {
             if (typeof data.writer === 'string' && /^[\w-]{8,64}$/.test(data.writer)) ws._writer = data.writer;   // r17202: which page this socket is of, for a late save of a draft that went on (src/sync-store.js writerOf)
             // lane stop-refills-composer, THE BELT: a draft set whose basedOn is below a Stop put-back's version was sent
             // before that client saw it (an autosave in flight) — the stored value keeps the put-back in front of it
-            const belt = data.store === 'drafts' && data.key.startsWith('chat:') ? activeSessions.get(data.key.slice(5))?._putbackBelt : null;
+            const belt = data.store === 'drafts' && data.key.startsWith('chat:') ? activeSessions.get(data.key.slice(5))?._putbackBelt || endedBelt(store, data.key.slice(5)) : null;
             const value = belt ? putbackBelt(belt, data.value, data.basedOn) : data.value;
             // law (E) (r4040): a page's rollback re-push is a RESTORE — the store decides (never over a key written in its life)
             if (data.restore === true && typeof store.restore === 'function') store.restore(data.key, value, ws, data.basedOn);

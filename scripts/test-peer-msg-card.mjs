@@ -326,7 +326,7 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
   // that took the steer lane would render as an anonymous "You" bubble — and
   // each one names the submission (round 3), so the steered card and the
   // app-server's own commit twin cannot become two bubbles.
-  check('wrapper records the peer user message WITH the webui_peer marker (name + body + the frame\'s kind — S3 verify F3) on ALL THREE delivery paths', gateOf(/webui_peer: \{ name: fromName, body: cardText \|\| \(sent !== text \? text : null\), kind: peerKind(?:, \.\.\.\(peerChannel \? \{ channel: peerChannel \} : \{\}\))?(?:, \.\.\.\(peerGroup \? \{ group: peerGroup \} : \{\}\))? \}/.test(w)) && (w.match(/recordPeerMessage\((true|false), /g) || []).length === 3);
+  check('wrapper records the peer user message WITH the webui_peer marker (name + body + the frame\'s kind — S3 verify F3) on ALL FOUR delivery paths (the fourth: it waits with the wrapper, and is listed)', gateOf(/webui_peer: \{ name: fromName, body: cardText \|\| \(sent !== text \? text : null\), kind: peerKind(?:, \.\.\.\(peerChannel \? \{ channel: peerChannel \} : \{\}\))?(?:, \.\.\.\(peerGroup \? \{ group: peerGroup \} : \{\}\))? \}/.test(w)) && (w.match(/recordPeerMessage\((true|false), /g) || []).length === 4);
   // WHICH SIDE OF CODEX'S OWN COPY this record lands on is the rebuild's whole
   // question (2026-09-07 round 2): on the IDLE path `turn/start` has already
   // persisted codex's copy when we get here, so ours is the LATE twin and says
@@ -343,7 +343,7 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
   // start carries one too (B-437e unit 3a): the program's item names it, and so
   // the turn the message went into is known, wherever the program put it.
   check('…and the QUEUED peer copy carries the app-server cid as its identity, the idle one the id its turn was started under',
-    gateOf(/\.\.\.\(queueCid \? \{ webui_queue_id: queueCid \} : \{\}\),/.test(w)) && gateOf(/recordPeerMessage\(false, cid\);/.test(w)) && verdictOf(/async function startPeerTurn\(text, as\) \{\n\s*const cid = `peer-\$\{process\.pid\}-\$\{nextId\+\+\}`;\n\s*noteRecordedUserCid\(cid\);\n\s*await startTurn\(text, \[\], cid, as\);\n\s*return cid;/.test(w)));
+    gateOf(/\.\.\.\(queueCid \? \{ webui_queue_id: queueCid \} : \{\}\),/.test(w)) && gateOf(/recordPeerMessage\(false, cid\);/.test(w)) && verdictOf(/async function startPeerTurn\(text, as\) \{\n\s*const cid = newPeerCid\(\);\n\s*await startTurn\(text, \[\], cid, as\);\n\s*return cid;/.test(w)));
   {
     const users = new CodexMessageManager('cx-r3').convertHistory([
       { timestamp: T(1), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: BW_FRAME }], webui_peer: { name: 'beta', body: 'done' }, webui_queue_id: 'peer-1' } },

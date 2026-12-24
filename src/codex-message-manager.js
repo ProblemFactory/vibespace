@@ -843,9 +843,12 @@ class CodexMessageManager extends MessageWindow {
       'removed-or-queued': 'The connection dropped while this message was being taken out of the queue, and the queue could not be read again: it was removed, or it is still queued and will run.',
       'removal-unanswered': 'The agent did not answer while this message was being taken out of the queue: it was removed, or it is still queued and will run.',
       'stopped-or-not': 'The turn of this message had begun as the connection dropped: whether it was stopped is not known.',
+      'goal-left-paused': 'The goal is paused: it was paused for the messages that waited, and stays so until you continue it.',
+      'goal-not-resumed': 'The goal is paused: it was paused for the messages that waited, and could not be set active again.',
+      'waits-unanswered': 'A message still waits: the agent does not answer what is in its own queue. It is asked again until it does; Stop gives the message back.',
     };
     if (Object.hasOwn(whole, code)) return { says: { code }, text: whole[code] };
-    const whys = { stop: 'Stop came before its turn.', end: 'The agent ended before its turn came.', full: 'Too much is waiting for the agent already.', unanswered: 'The agent did not answer.' };
+    const whys = { stop: 'Stop came before its turn.', end: 'The agent ended before its turn came.', full: 'Too much is waiting for the agent already.', unanswered: 'The agent did not answer.', mode: 'The agent has not taken the permission mode you picked.', waits: 'A message sent before the permission mode was picked still waits.' };
     const heads = { 'goal-unchanged': 'The goal was not changed.', 'review-not-started': 'The review was not started.', 'command-not-run': 'A command from another conversation was not run.', 'automatic-not-run': 'An automatic message was not run.' };
     const picks = { model: 'The model you picked did not reach the agent.', effort: 'The effort you picked did not reach the agent.', 'response-style': 'The response style you picked did not reach the agent.' };
     const what = code === 'pick-not-told' && Object.hasOwn(picks, String(p.what)) ? String(p.what) : null;
@@ -2290,6 +2293,8 @@ class CodexMessageManager extends MessageWindow {
           : 'A turn is already running — that message runs as soon as it ends.';
       case 'not-editable':
         return 'That message was sent by another agent — you can remove it, but not rewrite it.';
+      case 'waits-own':
+        return 'That message waits for its own permission mode, model or effort — it runs by itself when it is its turn.';
       case 'anchor-gone':
         return 'The message it was dropped after is no longer queued — nothing was moved.';
       case 'stale-order':

@@ -158,6 +158,9 @@ export function wrapperWords(says, t) {
   if (s.code === 'removed-or-queued') return t('The connection dropped while this message was being taken out of the queue, and the queue could not be read again: it was removed, or it is still queued and will run.');
   if (s.code === 'removal-unanswered') return t('The agent did not answer while this message was being taken out of the queue: it was removed, or it is still queued and will run.');
   if (s.code === 'stopped-or-not') return t('The turn of this message had begun as the connection dropped: whether it was stopped is not known.');
+  if (s.code === 'goal-left-paused') return t('The goal is paused: it was paused for the messages that waited, and stays so until you continue it.');
+  if (s.code === 'goal-not-resumed') return t('The goal is paused: it was paused for the messages that waited, and could not be set active again.');
+  if (s.code === 'waits-unanswered') return t('A message still waits: the agent does not answer what is in its own queue. It is asked again until it does; Stop gives the message back.');
   const head = s.code === 'goal-unchanged' ? (s.why === 'unanswered' ? t('It is not known whether the goal was changed.') : t('The goal was not changed.'))
     : s.code === 'review-not-started' ? t('The review was not started.')
     : s.code === 'command-not-run' ? t('A command from another conversation was not run.')
@@ -168,7 +171,9 @@ export function wrapperWords(says, t) {
   const why = s.why === 'stop' ? t('Stop came before its turn.')
     : s.why === 'end' ? t('The agent ended before its turn came.')
       : s.why === 'full' ? t('Too much is waiting for the agent already.')
-        : s.why === 'unanswered' ? t('The agent did not answer.') : null;
+        : s.why === 'unanswered' ? t('The agent did not answer.')
+          : s.why === 'mode' ? t('The agent has not taken the permission mode you picked.')
+            : s.why === 'waits' ? t('A message sent before the permission mode was picked still waits.') : null;
   return head && why ? (/[。！？]$/.test(head) ? head + why : `${head} ${why}`) : null;
 }
 

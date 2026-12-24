@@ -119,7 +119,7 @@ function world(name, { torn = false, readable = false, Store = SyncStore, cls = 
   const stores = { [name]: new Store(name, file, wss, { saveDelay: 20, writer: landingWriter() }) };
   const getSyncStore = (n) => stores[n];
   const activeSessions = new Map();
-  const handle = CASES ? new Function('getSyncStore', 'activeSessions', 'putbackBelt', `return function handle(data, ws) { switch (data.type) {\n${CASES}\n} };`)(getSyncStore, activeSessions, (b, v) => v) : () => { };
+  const handle = CASES ? new Function('getSyncStore', 'activeSessions', 'putbackBelt', 'endedBelt', `return function handle(data, ws) { switch (data.type) {\n${CASES}\n} };`)(getSyncStore, activeSessions, (b, v) => v, () => null) : () => { };
   // the page's first load, through the store's own answer (the route above answers the same way)
   const fetchFake = async (url) => {
     const st = getSyncStore(String(url).split('/').pop());

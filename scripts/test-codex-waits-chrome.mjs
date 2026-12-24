@@ -1,0 +1,176 @@
+#!/usr/bin/env node
+// test-codex-waits-chrome — row B-b79a (主开发 r16817): A CODEX MESSAGE THAT WAITS RUNS AS IT WAS TYPED, in real pages. A throwaway hub in a git worktree (own
+// data/, a scratch HOME) + headless chrome over raw CDP (test-codex-rewind-chrome's skeleton); `codex` is a stand-in: its app-server is
+// scripts/fixtures/codex-stand-in-app-server.cjs behind the REAL codex-chat-wrapper, through the REAL create path. No real codex, no vendor.
+// Two people's pages on one conversation: a desk in English, a phone in Chinese, each with its own browser storage.
+//   ① a turn runs: the mode's menu says from when on a pick holds; a message sent under the wider mode stands in the strip of BOTH pages, says that it runs as
+//      sent, can be edited and removed, and has no «steer», no «run now» and no handle; Codex's own queue is asked for nothing
+//   ② one more from the phone, under a narrower mode; the first one's words changed on the desk: both pages show it. The turn ends: each begins by itself, in
+//      the order sent, under the mode it was sent in, with the words it has by then, and both strips are empty
+//   ③ the hub starts again while one waits: both pages list it still, and it runs as it was sent
+//   ④ the wrapper is killed outright while one waits: the page says so, and its words stand in the box of the conversation's next session
+//   ⑤ the conversation is ended by its person while one waits: the same
+// PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`), one a scene, language and width.
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { freePorts, scratchDir, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, CHROME_STORE, realClicker } from './scratch.mjs';
+import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
+import { armWatchdog } from './suite-watchdog.mjs';
+import { startChrome } from './cdp-page-target.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';
+import { idOf, endId } from './lib/ends-by-identity.mjs';
+import { checker } from './lib/check.mjs';
+const require = createRequire(import.meta.url), repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
+if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
+const { ok, report } = checker(), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (fn, ms = 15000, step = 100) => { const t = Date.now() + ms; for (;;) { let v = null; try { v = await fn(); } catch { } if (v) return v; if (Date.now() > t) return null; await sleep(step); } };
+const ZH = (await import('../src/lib/i18n-zh.js')).default, SHOTS = process.env.VS_UI_SHOTS_DIR || null, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const TMP = scratchDir('stmp-codex-waits-chrome'); fs.chmodSync(TMP, 0o700);
+const VNC_ENV = await vncEnv(), [PORT, CDP_PORT] = await freePorts(2);
+const root = mintRoot('codex-waits-wt'), wt = path.join(root, 't'), home = path.join(root, 'home'), bin = path.join(root, 'stub'), chromeHome = path.join(root, 'chrome-home');
+const PLACES = ['shop', 'stays', 'killed', 'closed'].map((n) => path.join(home, 'work', n)), [SHOP, STAYS, KILLED, CLOSED] = PLACES, THREAD = '019b0000-0000-7000-8000-00000000d0b';
+for (const d of [bin, chromeHome, ...PLACES, ...PLACES.map((p) => p + '-cap'), path.join(home, '.claude', 'projects'), path.join(home, '.claude', 'sessions'), path.join(home, '.config'), path.join(home, '.vibespace')]) fs.mkdirSync(d, { recursive: true });
+
+// ── the stand-in codex: the version it is asked for, or the stand-in app-server; what it is asked goes into <its folder>-cap, and <its folder>-end ends its turn ──
+fs.writeFileSync(path.join(bin, 'codex'), `#!${process.execPath}
+if (process.argv[2] !== 'app-server') { process.stdout.write('codex-cli 0.177.3\\n'); process.exit(0); }
+const at = process.cwd();
+Object.assign(process.env, { STAND_IN_TIMED_TURNS: '1', STAND_IN_TURN_MS: '80', STAND_IN_CAPTURE_DIR: at + '-cap', STAND_IN_END_FILE: at + '-end', STAND_IN_THREAD: ${JSON.stringify(THREAD)} + ${JSON.stringify(PLACES)}.indexOf(at) });
+require(${JSON.stringify(path.join(repo, 'scripts/fixtures/codex-stand-in-app-server.cjs'))});
+`, { mode: 0o755 });
+/** every request that conversation's app-server got */
+const asked = (cwd, method) => fs.readdirSync(cwd + '-cap').flatMap((f) => fs.readFileSync(path.join(cwd + '-cap', f), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } })).filter((m) => m.method === method).map((m) => m.params);
+const starts = (cwd) => asked(cwd, 'turn/start').map((p) => `${p.input[0].text}: ${p.sandboxPolicy && p.sandboxPolicy.type}`), turnEnds = (cwd) => fs.writeFileSync(cwd + '-end', '');
+
+// ── the hub and the browser ──
+execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
+for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
+fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules')); fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
+fs.writeFileSync(path.join(wt, 'data', 'settings.json'), JSON.stringify({ 'agents.stopBookkeepingNudge': false }));   // VibeSpace's own reminder at an answer's end is a turn more: off here
+const HUB_ENV = { ...strippedEnv(), ...VNC_ENV, HOME: home, CODEX_CMD: path.join(bin, 'codex'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' };
+const hub = startHub({ root, tree: wt, port: PORT, env: HUB_ENV });
+const { child: chrome } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic',
+  '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', `--user-data-dir=${path.join(root, 'chrome')}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: TMP }), HOME: chromeHome } });
+let ended = false; const end = () => { if (ended) return; ended = true; try { chrome.kill('SIGKILL'); } catch { } };
+process.on('exit', end);
+const pend = new Map(), pageErrors = [], shots = []; let seq = 0;
+armWatchdog({ capMs: 240e3, exit: () => { end(); process.exit(1); }, pending: () => [...pend.keys()].map((id) => `CDP call #${id}`) });
+await hub.ready();
+const WebSocket = require('ws');
+/** one CDP socket → its `cdp` */
+const speak = async (url) => {
+  const sock = new WebSocket(url, { maxPayload: 64 * 1024 * 1024 }); await new Promise((r) => sock.on('open', r));
+  sock.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') pageErrors.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || 'unknown'); });
+  return (method, params = {}) => new Promise((res, rej) => { const id = ++seq, tm = setTimeout(() => { pend.delete(id); rej(new Error('cdp timeout: ' + method)); }, 20000); pend.set(id, (m) => { clearTimeout(tm); m.error ? rej(new Error(m.error.message)) : res(m.result); }); sock.send(JSON.stringify({ id, method, params })); });
+};
+const version = await until(async () => (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json()).webSocketDebuggerUrl, 30000, 250);
+if (!version) { console.error('✗ chrome never answered on its port'); process.exit(1); }
+const browser = await speak(version);
+
+// ── a page: a browser context of its own, so its language is its own ──
+const VIEW = `([...(window.app.sessions?.values?.() || [])].find((v) => v && v._messageList && v.sessionId === window.__sid))`, BOX = `${VIEW}._container.querySelector('textarea.chat-input')`;
+const tab = async (lang, width, height, mobile) => {
+  const { browserContextId } = await browser('Target.createBrowserContext'), { targetId } = await browser('Target.createTarget', { url: 'about:blank', browserContextId });
+  const cdp = await speak(`ws://127.0.0.1:${CDP_PORT}/devtools/page/${targetId}`);
+  const ev = async (expression) => { const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error('page threw: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
+  const press = realClicker({ evalJs: ev, cdp }), t = (k, p = {}) => (lang === 'zh' ? ZH[k] || k : k).replace(/\{(\w+)\}/g, (m, x) => (x in p ? String(p[x]) : m));
+  await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+  await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: mobile, maxTouchPoints: mobile ? 5 : 1 });
+  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); await sleep(300);
+  await ev(`(localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}), window.__before = true)`); await cdp('Page.reload');
+  const up = await until(() => ev(`!window.__before && !!(window.app && app.ws && app.ws.connected && app.sidebar) && !document.getElementById('loading-screen')`), 40000, 250);
+  const key = async (k, code) => { for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code }); };
+  const p = {
+    t, ev, press, up, front: () => cdp('Page.bringToFront'),
+    open: async (sid, name, cwd) => { await ev(`(window.__sid = ${JSON.stringify(sid)}, app.attachSession(${JSON.stringify(sid)}, ${JSON.stringify(name)}, ${JSON.stringify(cwd)}, { mode: 'chat', backend: 'codex' }), true)`); return until(() => ev(`!!${VIEW} && !!${BOX}`), 20000); },
+    send: async (text) => { await p.front(); await ev(`(${BOX}.focus(), true)`); await cdp('Input.insertText', { text }); if (mobile) await press(`(${VIEW}._container.querySelector('.chat-send-btn'))`); else await key('Enter', 13); },   // a phone's Enter is a new line
+    runs: () => until(() => ev(`!!${VIEW}._chatInput?.isStreaming`), 15000),
+    /** the strip as it is drawn: a row's words, what it says of itself, and what it offers */
+    strip: () => ev(`[...${VIEW}._container.querySelectorAll('.chat-queue-item')].filter((e) => e.getClientRects().length > 0).map((e) => ({ words: e.querySelector('.chat-queue-preview').textContent, says: [...e.querySelectorAll('.chat-queue-from')].map((x) => x.textContent).join('|'), offers: [...e.querySelectorAll('[data-queue-op]')].map((b) => b.dataset.queueOp).sort().join('|'), handle: !!e.querySelector('.chat-queue-grip') }))`),
+    /** …once it is this */
+    shows: (rows) => until(async () => { const s = await p.strip(); return same(s.map((r) => r.words), rows) ? s : null; }, 10000),
+    row: (words, op) => press(`([...${VIEW}._container.querySelectorAll('.chat-queue-item')].find((e) => e.textContent.includes(${JSON.stringify(words)}))?.querySelector('[data-queue-op="${op}"]'))`),
+    /** the mode's menu: opened, what stands under its rows; then a mode picked in it, or none */
+    menu: async () => { await p.front(); const at = await press(`(${VIEW}._container.querySelector('.chat-status-perm'))`); const note = await until(() => ev(`(() => { const items = [...document.querySelectorAll('.chat-status-perm-item')], n = items.length ? items[0].parentElement.querySelector('.chat-status-dropdown-note') : null; if (!n) return null; const r = n.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { text: n.textContent, seen: !!hit && n.contains(hit), inside: r.right <= innerWidth && r.left >= 0 }; })()`), 6000); return { at, miss: press.lastMiss, note }; },
+    pick: async (mode) => { const at = await press(`([...document.querySelectorAll('.chat-status-perm-item')].find((e) => e.querySelector('.chat-status-perm-value')?.textContent === ${JSON.stringify(mode)}))`); return at === true; },
+    toasts: () => ev(`[...document.querySelectorAll('.global-toast')].map((e) => e.textContent).join(' | ')`),
+    shot: async (name) => { if (!SHOTS) return; await p.front(); await sleep(450); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `${name}-${lang}-${width}.png`), Buffer.from(r.data, 'base64')); shots.push(`${name}-${lang}-${width}.png`); },
+  };
+  return p;
+};
+const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`), frames = []; ws.on('message', (d) => { try { frames.push(JSON.parse(String(d))); } catch { } }); ws.on('error', () => { }); await new Promise((r) => ws.on('open', r));
+const create = async (cwd) => { const reqId = 'cr-' + path.basename(cwd); ws.send(JSON.stringify({ type: 'create', backend: 'codex', mode: 'chat', cwd, reqId })); const f = await until(() => frames.find((m) => m?.type === 'created' && (m.reqId === reqId || m.cwd === cwd)), 20000); return f && f.sessionId; };
+const NOTE = 'From your next message on. The turn that runs keeps its mode, and a message that already waits runs in the one it was sent in, or a narrower one.', OWN = 'edit|remove';
+const FIRST = 'HOLD-1 Paint the shop front', SIGN = 'Then hang the sign', BLUE = 'Then hang the blue sign', LIST = 'And read me the list';
+
+try {
+  const [desk, phone] = [await tab('en', 1280, 800, false), await tab('zh', 390, 844, true)], both = [desk, phone];
+  const sid = await create(SHOP), opened = !!sid && !!(await desk.open(sid, 'Shop front', SHOP)) && !!(await phone.open(sid, 'Shop front', SHOP));
+  ok(!!desk.up && !!phone.up && opened, 'a Codex conversation begins through the real create path and stands open in both pages', { sid, frames: frames.slice(-2) });
+
+  console.log('① a message sent under another mode while a turn runs');
+  await desk.send(FIRST); const runs = !!(await desk.runs()) && !!(await phone.runs());
+  const menu = await desk.menu(); await desk.shot('mode-menu'); const picked = await desk.pick('yolo');
+  ok(runs && !!menu.note && menu.note.text === desk.t(NOTE) && menu.note.seen && menu.note.inside && picked, 'the mode\'s menu says, under its rows, from when on a pick holds', menu);
+  await desk.send(SIGN); const one = []; for (const p of both) one.push(await p.shows([SIGN]));
+  ok(both.every((p, i) => same(one[i], [{ words: SIGN, says: p.t('runs as sent'), offers: OWN, handle: false }])), 'it stands in the strip of both pages at once and says that it runs as sent; it can be edited and removed, not steered, not run now, not moved', { one, now: await Promise.all(both.map((p) => p.strip())) });
+  ok(asked(SHOP, 'thread/queue/add').length === 0 && starts(SHOP).length === 1, 'Codex\'s own queue is asked for nothing, and no turn begins', { adds: asked(SHOP, 'thread/queue/add').length, starts: starts(SHOP) });
+  await desk.shot('strip'); await phone.shot('strip');
+
+  console.log('② one more from the phone, the first one\'s words changed, and the turn ends');
+  const menuZh = await phone.menu(); await phone.shot('mode-menu'); const narrow = await phone.pick('read-only');
+  ok(!!menuZh.note && menuZh.note.text === phone.t(NOTE) && menuZh.note.text !== NOTE && menuZh.note.seen && menuZh.note.inside && narrow, 'the menu says it on the phone, in Chinese, inside the screen', menuZh);
+  await phone.send(LIST); const two = []; for (const p of both) two.push(await p.shows([SIGN, LIST]));
+  ok(two.every((s) => !!s && s.every((r) => r.offers === OWN && !r.handle)), 'the second one stands behind it on both pages', two);
+  await desk.front(); const pencil = await desk.row(SIGN, 'edit'), inBox = await until(() => desk.ev(`${BOX}.value === ${JSON.stringify(SIGN)}`), 6000);
+  await desk.ev(`(${BOX}.select(), true)`); await desk.send(BLUE); const three = []; for (const p of both) three.push(await p.shows([BLUE, LIST]));
+  ok(pencil === true && !!inBox && three.every(Boolean), 'the first one\'s words are changed on the desk, in its place, and the phone shows it', { pencil, miss: desk.press.lastMiss, inBox, three, now: await desk.strip() });
+  await desk.shot('two-wait');
+  turnEnds(SHOP); const want = [`${FIRST}: workspaceWrite`, `${BLUE}: dangerFullAccess`, `${LIST}: readOnly`];
+  const ran = await until(() => (starts(SHOP).length >= 3 ? starts(SHOP) : null), 20000);
+  ok(same(ran, want) && asked(SHOP, 'thread/queue/add').length === 0, 'the turn ends: each begins by itself, in the order sent, under the mode that stood as it was sent, with the words it has by then', { ran: ran || starts(SHOP) });
+  const empty = []; for (const p of both) empty.push(await p.shows([])); const answers = await until(() => desk.ev(`!${VIEW}._chatInput?.isStreaming && [${JSON.stringify(BLUE)}, ${JSON.stringify(LIST)}].every((w) => ${VIEW}._messageList.textContent.includes('working on: ' + w))`), 15000);
+  ok(empty.every(Boolean) && !!answers, 'then nothing waits on either page, and both answers stand', { empty, answers });
+  await desk.shot('after');
+
+  console.log('③ the hub starts again while one waits');
+  const kept = await create(STAYS); await desk.open(kept, 'Long walk', STAYS); await phone.open(kept, 'Long walk', STAYS);
+  await desk.send(FIRST); await desk.runs(); await desk.menu(); await desk.pick('yolo'); await desk.send(SIGN); const before = !!(await desk.shows([SIGN])) && !!(await phone.shows([SIGN]));
+  hub.stop({ hubOnly: true }); const down = !!(await until(() => desk.ev('!app.ws.connected'), 15000));
+  const again = startHub({ root, tree: wt, port: PORT, env: HUB_ENV, log: 'hub-again' }), upAgain = !!(await again.ready());
+  const back = []; for (const p of both) { await until(() => p.ev('app.ws.connected'), 60000, 250); back.push(await until(async () => { const s = await p.strip(); return s.length === 1 && s[0].words === SIGN ? s : null; }, 20000)); }
+  ok(before && down && upAgain && back.every((s) => !!s && s[0].offers === OWN), 'both pages list it still', { before, down, upAgain, back });
+  turnEnds(STAYS); const ran3 = await until(() => (starts(STAYS).length >= 2 ? starts(STAYS) : null), 20000);
+  ok(same(ran3, [`${FIRST}: workspaceWrite`, `${SIGN}: dangerFullAccess`]), 'and it runs as it was sent', ran3 || starts(STAYS));
+
+  console.log('④ the wrapper is killed outright while one waits');
+  const ws2 = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); ws2.on('message', (d) => { try { frames.push(JSON.parse(String(d))); } catch { } }); await new Promise((r) => ws2.on('open', r));
+  const begin = async (cwd, more = {}) => { const reqId = 'cr2-' + path.basename(cwd) + (more.resume ? '-again' : ''); ws2.send(JSON.stringify({ type: 'create', backend: 'codex', mode: 'chat', cwd, reqId, ...more })); const f = await until(() => frames.find((m) => m?.type === 'created' && m.reqId === reqId), 20000); return f && f.sessionId; };
+  /** a turn runs and one more waits, sent under a wider mode → its session, once the wrapper's own file says what it would give back */
+  const waits = async (cwd, name) => {
+    const id = await begin(cwd); await desk.open(id, name, cwd); await desk.send(FIRST); await desk.runs(); await desk.menu(); await desk.pick('yolo'); await desk.send(SIGN); const stood = !!(await desk.shows([SIGN]));
+    const file = path.join(wt, 'data', 'session-buffers', id + '.json'), held = await until(() => { const m = JSON.parse(fs.readFileSync(file, 'utf8')); return m.left && m.left.items.some((r) => r.text === SIGN) ? m : null; }, 10000);
+    return { id, stood, pid: held && held.pid };
+  };
+  const ENDED = desk.t('The conversation ended — {n} queued message(s) were kept: they stand in the input box when you resume it', { n: 1 }), told = () => until(async () => (await desk.toasts()).includes(ENDED), 15000);
+  /** the conversation is resumed: what stands in the box of its new session, and that the old one's turn is no message of it */
+  const again2 = async (cwd, name) => { const id = await begin(cwd, { resume: true, resumeId: THREAD + PLACES.indexOf(cwd), ignoreNoConvo: true }); return !!id && !!(await desk.open(id, name, cwd)) && !!(await until(() => desk.ev(`${BOX}.value.trim() === ${JSON.stringify(SIGN)}`), 8000)); };
+  const K = await waits(KILLED, 'Short walk'), killed = K.pid && endId(idOf(K.pid)), saidK = await told(); await desk.shot('killed'); const boxK = await again2(KILLED, 'Short walk'); await desk.shot('killed-again');
+  ok(K.stood && !!killed && killed.ok && !!saidK, 'the page says that its words are kept and stand in the box when the conversation is resumed', { K, killed, toasts: await desk.toasts() });
+  ok(boxK, 'and they stand in the box of its next session', { box: await desk.ev(`${BOX}?.value`), frames: frames.slice(-3).map((f) => JSON.stringify(f).slice(0, 200)) });
+  ok(starts(KILLED).length === 1 && asked(KILLED, 'thread/queue/add').length === 0, 'and it never ran', starts(KILLED));
+
+  console.log('⑤ its person ends the conversation while one waits');
+  await until(async () => !(await desk.toasts()).includes(ENDED), 15000);
+  const C = await waits(CLOSED, 'Last walk'); ws2.send(JSON.stringify({ type: 'kill', sessionId: C.id })); const saidC = await told(), boxC = await again2(CLOSED, 'Last walk'); await desk.shot('closed-again');
+  ok(C.stood && !!saidC && boxC, 'the page says the same, and they stand in the box of its next session', { C, saidC, box: await desk.ev(`${BOX}?.value`), toasts: await desk.toasts() });
+  ok(starts(CLOSED).length === 1 && asked(CLOSED, 'thread/queue/add').length === 0, 'and it never ran', starts(CLOSED));
+  ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
+} catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
+if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);
+report();

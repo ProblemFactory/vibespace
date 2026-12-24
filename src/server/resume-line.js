@@ -30,6 +30,7 @@
  */
 const path = require('path');
 const L = require('../resume-line.js');
+const { programRowsOf } = require('../queue-chips.js'); // PURE
 
 function createResumeLine({ start, ready = null, maxStarts = L.MAX_STARTS, perAskerMax = L.PER_ASKER_MAX, startBoundMs = L.START_BOUND_MS, log = console.log,
   setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, clearTimer = (t) => clearTimeout(t) } = {}) {
@@ -106,7 +107,7 @@ function statedGoal(src) {
 function statedQueue(src, { ended = false } = {}) {
   if (!src || typeof src !== 'object') return null;
   if (ended) return src.queueRead === true && Number.isInteger(src.queueCount) && src.queueCount >= 0 ? src.queueCount : null;
-  return Number.isFinite(src.queueReadAt) && Array.isArray(src.queue) ? src.queue.length : null;
+  return Number.isFinite(src.queueReadAt) && Array.isArray(src.queue) ? programRowsOf(src.queue).length : null;   // B-b79a: a row that waited with the wrapper ended with it
 }
 /** An end's record states its goal by `goalStated` (true only when the sidecar HELD the goal keys) and `goalStatus`. */
 const endGoal = (at) => (at && at.goalStated === true ? statedGoal({ goalStatus: at.goalStatus == null ? null : at.goalStatus }) : 'unknown');

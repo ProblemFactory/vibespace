@@ -2673,6 +2673,13 @@ export class ChatStatusBar {
       };
       dropdown.appendChild(item);
     }
+    // B-b79a: from when on a pick holds, where the harness row states it (`inputModes.modeFrom`): the turn that runs goes on under its own
+    if (getBackendMeta(this._backend)?.caps?.inputModes?.modeFrom === 'next-message') {
+      const note = document.createElement('div');
+      note.className = 'chat-status-dropdown-note';
+      note.textContent = t('From your next message on. The turn that runs keeps its mode, and a message that already waits runs in the one it was sent in, or a narrower one.');
+      dropdown.appendChild(note);
+    }
     // row B-4492: how long a mode picked here holds, where the default extra args name one too (a history window starts nothing: nothing is said)
     const byHand = this._pickedByHand?.() || '', says = this._onRestartSession ? chipArgsSay(this._app?.settings, this._backend, { picked: byHand || this._statusPermMode || '', hand: !!byHand }) : '';
     if (says) { const note = document.createElement('div'); note.className = 'chat-status-dropdown-note chat-status-perm-args'; note.textContent = says; dropdown.appendChild(note); }

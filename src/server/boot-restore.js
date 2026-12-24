@@ -11,6 +11,7 @@ const path = require('path');
 const PinRecord = require('../pool-pin-record.js'); // lane lg-group-parents B-526c unit 2: the person's pin record, newer than the meta's after a stop
 const SFW = require('../settings-file-words.js'); // B-8dcf item two (PURE): the kinds a governing file covers, for a restored session
 const { restoredStreaming } = require('../turn-state.js'); // PURE (lane parked-ask-stall): the ring's last turn-state record
+const { leftWaitingOf } = require('../queue-putback.js'); // PURE (row B-b79a): what waited with a wrapper, by its own file
 const SJ = require('../said-journal.js'); // B-cd4b (the wrapper's hold): which wrapper answers a fence (its sidecar's caps.fence)
 const pty = require('node-pty');
 const { createMessageManager } = require('../normalizers');
@@ -446,6 +447,7 @@ function sessionFromMeta(meta, transportFacts) {
     // session» was undone by every deploy before: the flag lived only in memory and in the client's resume config)
     _stoppedBy: meta.stoppedBy && typeof meta.stoppedBy === 'object' ? meta.stoppedBy : null, // every reader re-validates it (src/stopped-by.js normalizeStoppedBy); this function is also evaluated stand-alone by suites, so it names nothing outside it
     ...(typeof meta.autoResume === 'boolean' ? { _autoResume: meta.autoResume } : {}),
+    ...(typeof meta.waitedBack === 'string' ? { _waitedBefore: meta.waitedBack } : {}), // B-b79a: what waited with its wrapper at an end this hub saw and took back: given back then (src/server/queue-putback.js atEnd)
     // agent-browser P0 (§3.2.1): the CONVERSATION's browser identity and the
     // user-data-dir rung it spawned on. Restored so a later resume of this
     // conversation finds its key and the orphan sweep sees this session as
@@ -827,7 +829,7 @@ let probed = null, probing = null;
 let deadFactsNow = null;   // B-882d: THIS restore's probe answer of each dead socket's run's own facts (the restore takes `probed` before it retires)
 let runKeptNow = null;   // B-882d's wider gap: THIS restore's probe answer of each dead socket's own kept copy (runKeptOf), the same way
 /** B-882d (r7847 (b) (d)) — A DEAD RUN's OWN FACTS, read OFF the loop (one fs.promises read of its wrapper's file, any harness — only the
- *  Antigravity wrapper writes this fact; no id branch, test-architecture §78): → {fact} | {missing} (no file: no fact) | {unread: why}
+ *  Antigravity wrapper writes this fact; no id branch, test-architecture §78): → {fact} | {missing} (no file: no fact) | {unread: why}, beside it `left`
  *  (a read that failed, bytes that did not parse) — never «no fact» for an unread file */
 const widOf = (m) => (m && typeof m.webuiSessionId === 'string' && /^[A-Za-z0-9._-]+$/.test(m.webuiSessionId) && !m.webuiSessionId.includes('..') ? m.webuiSessionId : null);
 async function deadFactsOf(wid) {
@@ -837,7 +839,9 @@ async function deadFactsOf(wid) {
   catch (e) { return e && e.code === 'ENOENT' ? { missing: true } : { unread: String((e && e.code) || 'it could not be read').slice(0, 60) }; }
   let wm = null;
   try { wm = JSON.parse(raw); } catch { return { unread: 'its bytes do not parse' }; }
-  return wm && typeof wm === 'object' && wm.endedAfterError && typeof wm.endedAfterError === 'object' ? { fact: wm.endedAfterError } : { missing: true };
+  const left = leftWaitingOf(wm);   // B-b79a: what waited with it, for its conversation's next session (retireDeadSocket)
+  const itsEnd = wm && typeof wm === 'object' && wm.endedAfterError && typeof wm.endedAfterError === 'object' ? { fact: wm.endedAfterError } : { missing: true };
+  return left ? { ...itsEnd, left } : itsEnd;
 }
 /** r7934 (1): THE RE-PROBE's READ OF A DEAD RUN's FACTS HAS A BOUND OF ITS OWN (the boot's read rides the probe's cap): a read that never
  *  settles (a hung data/ filesystem) is cut at DEAD_FACTS_BOUND_MS → null — that one socket stays waiting ('alive' still asked, as a
@@ -974,6 +978,12 @@ function probeFacts(o) {
   return { unanswered: u.size, capped: !!o.capped, note: `${u.size} unanswered (${named}${u.size > 3 ? `, +${u.size - 3}` : ''})` };
 }
 
+/** (B-b79a) words that waited at an end this start found, and that nobody can resume: no page shows that run any more, so ⚙ Diagnostics says it, by `card`, its card's words (`note` goes there and nowhere else; the
+ *  journal's own line names the run's id: src/server/queue-putback.js atEnd) */
+function noteNobodys(card, n) {
+  try { note(`${card}: its program ended while VibeSpace was down, with ${n} message(s) that had not run. It had no conversation of its own yet, so it cannot be resumed and they do not come back`); } catch { }
+}
+
 // THE TWO RETIRES — ONE function each, called by restoreSessions AND by its deferred re-probe (B-92a4), so a socket the
 // re-probe settles dead / a duplicate it settles losing goes exactly the way the boot would have sent it.
 /** WHAT A RUN FOUND DEAD HERE STILL OWED ITS CONVERSATION (row B-89ee, 主开发 r17093): the model, the effort, the mode, the account or the name picked for it (src/stated-picks.js) stand in its record until the list that
@@ -1036,6 +1046,11 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
     // r3137 (2): an UNREAD record is a LIVE conversation to every sweep — its dead socket's record is KEPT as it is (never deleted,
     // never written over as stopped from nothing): its read answers off the loop, and the next start judges it whole
     if (require('./session-meta-verdict.js').isUnread(dm)) { deadTally.kept.push(sockFile); console.log(`    ↳ ${sockFile}: its record could not be read — kept as it is (nothing removed or written over)`); return; }
+    // B-b79a: what waited with its wrapper goes into its box, on each of the roads below (a paired machine's too: its wrapper ran here); the next run of its conversation takes that box over (B-cf46)
+    const f = facts !== undefined ? facts : (deadFactsNow && deadFactsNow.has(sockFile) ? deadFactsNow.get(sockFile) : (widOf(dm) ? { unread: 'not read by the probe' } : { missing: true }));
+    // …unless they were given back while the hub ran (the run's own record says so, src/server/session-stdout.js endGone): they stand by now where that conversation went on
+    const end = require('./queue-putback.js').create({ getSyncStore, activeSessions }).atEnd({ backend: dm.backend, _waitedBefore: dm.waitedBack }, widOf(dm), f && f.unread ? { unread: f.unread } : (f && f.left) || null, restoredForkPending(dm) ? null : resumeIdOf(dm));
+    if (end && end.lost) noteNobodys(dm.name || sockFile, end.n);
     if ((dm.host || dm.dialDeviceId) && !dm.orphanedAt) {
       owedByDead(sockFile, dm, { sure: mayComeBack(dm), stands: { orphan: sockFile + '.json.orphan' } });   // (one whose window may come back: only what is surely its conversation's own; the rest stays in its record, and that window asks)
       writeSessionMeta(sockFile.replace(/\.orphan$/, ''), { ...dm, orphanedAt: Date.now() }, { sync: true });
@@ -1064,7 +1079,6 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
       // or no answer within the probe's bound ⇒ «not known» (`deadFacts: 'unread'`): nothing starts it by itself, and a record of this end
       // it meets is not known either (carryAfterError) — never «no fact»
       const deadAt = deadTally.at || (deadTally.at = Date.now());   // ONE instant per pass: its duplicates are ordered by createdAt
-      const f = facts !== undefined ? facts : (deadFactsNow && deadFactsNow.has(sockFile) ? deadFactsNow.get(sockFile) : (widOf(dm) ? { unread: 'not read by the probe' } : { missing: true }));
       if (f && f.unread) console.warn(`    ↳ ${sockFile}: its run's own wrapper file could not be read (${f.unread}) — how it ended is not known; nothing starts it by itself`);
       // B-882d's wider gap (主开发 r9145 line 5, r9147 (2)): THE BOOT NEVER WRITES OVER WHAT THE HUB SAW. A record this hub kept for THIS socket
       // at run time (the ladder's «process-gone»; a teardown's «exited-by-itself») STANDS: the retire writes that very record again (the same
@@ -1635,7 +1649,7 @@ async function endFactsBefore(session, webuiId, { boundMs = END_READ_MS, read = 
   const queueRead = Array.isArray(wm.queue) && Number.isFinite(wm.queueReadAt);
   return { ...base, mode: wm.mode === 'chat' ? 'chat' : base.mode, goalStated,
     goalStatus: goalStated ? (wm.goalStatus ? String(wm.goalStatus).slice(0, 40) : wm.goal ? 'active' : null) : null,
-    queueRead, queueCount: queueRead ? wm.queue.length : null };
+    queueRead, queueCount: queueRead ? require('../queue-chips.js').programRowsOf(wm.queue).length : null };   // B-b79a: what waits with the wrapper goes back into the box as it ends
 }
 /** THE KEPT RECORD of an ended conversation (the manager design's piece 4 — its READER; piece 3 owns the writer of an end's
  *  record): `backend:id` → {sockFile, meta, id} or null — this boot's copy and, loaded once, the earlier boots'. The resume verb
@@ -1836,7 +1850,15 @@ require('./conversation-ops.js').provide({ keepPicks: (s, picks) => {
 const RETIRE_WAIT_MS = Number(retireWaitMs) > 0 ? Number(retireWaitMs) : 5000;
 const RETIRE_POLL_MS = Math.min(100, Math.max(10, Math.round(RETIRE_WAIT_MS / 20)));   // 100 ms in the hub (its 5 s bound); a suite's shorter bound reads the kernel more often
 const retireSaid = new Set();
-async function retireDuplicate(sockFile, socketPath, id, claudeSessionId, run = runChildP, adopted = null, recheck = false, onUnadopt = null, card = null) {   // card: the card's words for ⚙ Diagnostics (its reader's find: a socket file name is no card a person can find)   // recheck: a LOCAL member's program read again; onUnadopt: the re-probe's unadopt of `adopted`, run only once every check passed   // run: the re-probe hands its starter's runner; adopted: the re-probe's own (already unadopted) session of it
+/** …the box of the retired run `id` goes on in that of the run that stands for its conversation: at the hub's start that one may not be listed yet, so it is looked for again: each second for a
+ *  minute, then each minute for an hour; then it is said that the words stay where they are */
+function boxGoesOver(putback, id, backend, conv, tries = 120) {
+  const { addressableId } = require('../claude-lock-capture.js');
+  for (const [sid, s] of activeSessions) if (sid !== id && s && s.mode === 'chat' && !s._ending && !s._endState && (s.backend || 'claude') === (backend || 'claude') && addressableId(s) === conv) { putback.goesOn(sid, id); return; }
+  if (tries > 0) setTimeout(() => boxGoesOver(putback, id, backend, conv, tries - 1), tries > 60 ? 1000 : 60000).unref?.();
+  else console.warn(`[draft] ${id}: no run of its conversation is listed an hour after it was retired: what stood in its box stays there`);
+}
+async function retireDuplicate(sockFile, socketPath, id, claudeSessionId, run = runChildP, adopted = null, recheck = false, onUnadopt = null, card = null, backend = 'claude') {   // card: the card's words for ⚙ Diagnostics (its reader's find: a socket file name is no card a person can find)   // recheck: a LOCAL member's program read again; onUnadopt: the re-probe's unadopt of `adopted`, run only once every check passed   // run: the re-probe hands its starter's runner; adopted: the re-probe's own (already unadopted) session of it
   console.log(`  ⤫ Duplicate of ${claudeSessionId} — retiring stale ${sockFile}`);
   let touched = false;   // set at the first touch: after it, a leave on the re-probe's road has no card left to keep
   const leave = (why) => {
@@ -1925,7 +1947,10 @@ async function retireDuplicate(sockFile, socketPath, id, claudeSessionId, run = 
     for (const h of masters) PIB.signalIdentity(h.ident, 'SIGTERM', { what: h.what });
     left = await waitGone(masters);
     if (left.length) return leave(`${left.join(', ')} still there ${RETIRE_WAIT_MS / 1000} s after its signal`);
-    // (d) only now the socket, the wrapper's files and the meta
+    // (d) only now the socket, the wrapper's files and the meta — and first what waited with it goes into its box, and that box on to the run that stands for the conversation (B-b79a, B-cf46)
+    const PB = require('./queue-putback.js'), putback = PB.create({ getSyncStore, activeSessions });
+    putback.atEnd({ backend }, id, await PB.leftOnFile(BUFFERS_DIR, id), claudeSessionId);
+    boxGoesOver(putback, id, backend, claudeSessionId);
     try { fs.unlinkSync(socketPath); } catch {}
     require('./wrapper-files.js').removeWrapperFiles(BUFFERS_DIR, id); // THE ONE LIST (lane human-cli r5): round 4 left this path's .receipts to the 7-day sweep
     deleteSessionMeta(sockFile);
@@ -2014,7 +2039,7 @@ async function reprobePass(onlyKeys = null) {
       if (!undecided) r.p.q.delete('dedup');
       if (retire.has(r.sockFile)) {
         pendingProbes.delete(r.sockFile);
-        const done = await retireDuplicate(r.sockFile, r.p.socketPath, r.p.id, r.m.claudeSessionId, starterP, r.p.session, !r.m.host, () => unadopt(r.p.id, r.p.session), r.m.name ? `the card «${r.m.name}»` : `an unnamed ${r.m.backend || 'claude'} card`);
+        const done = await retireDuplicate(r.sockFile, r.p.socketPath, r.p.id, r.m.claudeSessionId, starterP, r.p.session, !r.m.host, () => unadopt(r.p.id, r.p.session), r.m.name ? `the card «${r.m.name}»` : `an unnamed ${r.m.backend || 'claude'} card`, r.m.backend);
         if (done && done.retired) tally.duplicate.push(r.sockFile);
         else if (activeSessions.get(r.p.id) === r.p.session) { r.p.q.add('dedup'); pendingProbes.set(r.sockFile, r.p); again.add(r.sockFile); }
       }
@@ -2418,7 +2443,7 @@ function restoreSessionsBody() {
     // B-92a4: never on a non-answer — an undecided set, or an unanswered socket the dedup would retire, waits probe-pending.
     const dk = ownsItsId(meta) ? dedupKey(meta) : null;
     if (dk && (((undecided.has(dk) || deferred.has(dk)) && !retireSockets.has(sockFile)) || (open.size && retireSockets.has(sockFile)))) { if (deferred.has(dk)) deferredSocks.add(sockFile); open.add('dedup'); pendingGroups.set(dk, (groupOf.get(dk) || [sockFile]).filter((sf) => !retireSockets.has(sf) || P.unanswered.has(sf))); }   // one list for every member (its reader's find: each member wrote its own)
-    else if (retireSockets.has(sockFile)) { retireDuplicate(sockFile, socketPath, id, meta.claudeSessionId, undefined, null, !meta.host); yield; continue; }   // B-b2d3 step 2: its own ordered road (L1, L2), not awaited by the restore   // counted, as a dead socket's retire
+    else if (retireSockets.has(sockFile)) { retireDuplicate(sockFile, socketPath, id, meta.claudeSessionId, undefined, null, !meta.host, null, null, meta.backend); yield; continue; }   // B-b2d3 step 2: its own ordered road (L1, L2), not awaited by the restore   // counted, as a dead socket's retire
 
     // B-5a4d (lane bl-keys-misc): the wrapper's ONE read at a restore (wrapperReadAtRestore, below) — the daemon pipe re-open takes the same
     // unit 2 of (g) (主开发 r6456): the read was made BEFORE LISTEN, off the loop (probeSockets' out.reads) — taken in hand here. One still

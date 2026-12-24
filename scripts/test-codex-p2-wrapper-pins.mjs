@@ -36,11 +36,11 @@ ok(/emitTaskEvent\('queue_op_result', \{ op: 'remove', id, ok: true, msg_id: kno
 ok(/if \(queueResyncOwed\) resyncQueue\(\);\s*\n\s*return removed;/.test(wsrc) && /if \(sweepOwns\(\)\) \{ queueResyncOwed = true;/.test(wsrc) && /const sweepOwns = \(\) => queueSweepActive \|\| \(stopsOut\.size > 0 && \(!!cutRow \|\| drainedRows\.length > 0\)\);/.test(wsrc),
   'wrapper pin: a resync asked DURING a Stop sweep is deferred, not dropped — the sweep pays it after its own closing refresh');
 // round-2 pins: the three defects, in the source
-ok(/if \(queueSweepActive\) return;\n\s*const fp = JSON\.stringify/.test(wsrc), 'wrapper pin: the sweep latch sits on publishQueue — the ONE choke point (turn/started republishes the CACHED list with no RPC at all)');
+ok(/if \(queueSweepActive\) return;\n\s*programRows = items; items = \[\.\.\.items, \.\.\.listedRows\(\)\];[^\n]*\n\s*const fp = JSON\.stringify/.test(wsrc), 'wrapper pin: the sweep latch sits on publishQueue — the ONE choke point (turn/started republishes the CACHED list with no RPC at all)');
 ok(/return resp\?\.deleted !== false;/.test(wsrc) && /ours = await deleteQueuedItem\(id, rpcBudget\(\)\);/.test(wsrc), "wrapper pin: the delete's own {deleted:false} verdict is READ (an item drained between the list and the delete RAN — it is not a Stop removal)");
 ok(/const deadline = Date\.now\(\) \+ STOP_SWEEP_TOTAL_MS;/.test(wsrc) && /const rpcBudget = \(\) => Math\.min\(STOP_SWEEP_RPC_MS/.test(wsrc), 'wrapper pin: the sweep is budgeted per-RPC AND overall — Stop is a safety control, not a queue-management routine');
 ok(/if \(method === 'thread\/queue\/changed'\) \{ refreshQueue\(\); return; \}/.test(wsrc), 'wrapper pin: the app-server\'s queue/changed drives a re-LIST (the notification carries no items)');
-ok(/thread\/compact\/start/.test(wsrc) && /applySlashCommand\(text, msg\.msgId\)/.test(wsrc), 'wrapper pin: slash commands + real compact');
+ok(/thread\/compact\/start/.test(wsrc) && /applySlashCommand\(text, msg\.msgId, under\)/.test(wsrc), 'wrapper pin: slash commands + real compact');
 ok(/const foreign = foreignThreadOf\(params\);/.test(wsrc) && /!THREAD_ID_NOT_SCOPE\.has\(method\)/.test(wsrc) && !/THREAD_SCOPED_METHODS/.test(wsrc), 'wrapper pin: the gate is INVERTED — a notification NAMING another thread is foreign unless allowlisted (a method whitelist goes stale: error / thread/compacted / thread/queue/changed / turn/diff/updated were all missing)');
 ok(/if \(replyAgentPath\) meta\.agentPath = replyAgentPath;/.test(wsrc), 'wrapper pin: meta.agentPath is ASSIGNED from the thread reply (it used to be read-only, so every fallback was dead)');
 ok(/itemCtx = \{ threadId: asString\(params\?\.threadId/.test(wsrc) && /function recordItem\(payload\)/.test(wsrc), 'wrapper pin: item records carry the notification\'s thread/turn context');
@@ -50,10 +50,10 @@ ok(/this\._status\.slashCommands \|\| \[\]/.test(cm) && !/slashCommands: \[\],/.
 // wrapper pins for the rule (the 2.355.0 unstaged-wiring lesson: a behaviour
 // with no call-site pin can be reverted by an extraction and stay green)
 ok(/const peerKind = msg\.kind === 'notification' \? 'notification' : 'peer';/.test(wsrc), "wrapper pin: the frame's typed origin decides the lane, and an untyped frame is a PEER");
-ok(/if \(peerKind === 'notification' && meta\.activeTurnId\) \{[\s\S]{0,200}?await steerInput\(encodeUserInput\(text, \[\]\), /.test(wsrc), 'wrapper pin: a notification on a busy session takes the steer lane');
+ok(/msg\.steers = peerKind === 'notification' \? \(\) => [^\n]*!!meta\.activeTurnId/.test(wsrc) && /if \(msg\.steers && !msg\.apart && msg\.steers\(\)\) \{[\s\S]{0,200}?await steerInput\(encodeUserInput\(text, \[\]\), /.test(wsrc), 'wrapper pin: a notification on a busy session takes the steer lane');
 ok(/async function steerInput\(input, clientUserMessageId\) \{[\s\S]{0,400}?await request\('turn\/steer'/.test(wsrc) && /steerInput\(item\.input, cid\)/.test(wsrc), 'wrapper pin: ONE turn/steer call site (steerInput), shared by the queue verb and the notification lane');
 ok(!/steerInput[\s\S]{0,300}queue\/list/.test(wsrc) && /input,\n\s*expectedTurnId: meta\.activeTurnId,/.test(wsrc), "wrapper pin: steerInput sends the caller's input and nothing else — it never reads or writes the queue");
-ok(/mode: 'steered'/.test(wsrc) && /steerFailed: steerFailed\.reason/.test(wsrc), 'wrapper pin: the result reports the lane, and a fallback names the refused steer');
+ok(/mode: 'steered'/.test(wsrc) && /steerFailed: st\.reason/.test(wsrc), 'wrapper pin: the result reports the lane, and a fallback names the refused steer');
 
 // ── the peer card's renderer pins (moved from the notification-XSS block of test-codex-p2-wrapper.mjs) ──
 console.log('— the peer card renders its sender escaped, its body through the one renderer');

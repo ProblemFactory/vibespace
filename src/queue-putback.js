@@ -85,7 +85,20 @@ function queueDroppedOf(record) {
   const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x).map((x) => x.slice(0, 128)).slice(0, PUTBACK_MAX_ITEMS) : []);
   const count = (n) => (Number.isSafeInteger(n) && n > 0 ? Math.min(n, PUTBACK_MAX_ITEMS) : 0);
   const kept = count(p.kept), landed = count(p.landed), acts = count(p.acts), keptIds = ids(p.keptIds), landedIds = ids(p.landedIds);
-  return { dropId, by: typeof p.by === 'string' && p.by ? p.by.slice(0, 32) : 'stop', turnId: typeof p.turnId === 'string' && p.turnId ? p.turnId : null, items, omitted, ...(kept ? { kept } : {}), ...(keptIds.length ? { keptIds } : {}), ...(landed ? { landed } : {}), ...(landedIds.length ? { landedIds } : {}), ...(acts ? { acts } : {}) };
+  return { dropId, by: typeof p.by === 'string' && p.by ? p.by.slice(0, 32) : 'stop', turnId: typeof p.turnId === 'string' && p.turnId ? p.turnId : null, items, omitted, ...(kept ? { kept } : {}), ...(keptIds.length ? { keptIds } : {}), ...(landed ? { landed } : {}), ...(landedIds.length ? { landedIds } : {}), ...(acts ? { acts } : {}), ...(p.goal === true ? { goal: true } : {}) };
+}
+
+/** WHAT WAITED WITH A WRAPPER THAT GAVE NOTHING BACK (row B-b79a): one that ends says the person's words itself (`queue_dropped`, by «exit»); one that is ended from outside cannot. So its
+ *  file says at any moment what that record would hold (`left`: the words whole, the pictures by name, what was cut or too long; `goal`: a goal it had paused for them stays paused), under the
+ *  id that record has: read where both are there it is one put-back. → the record, validated, or null. `meta`: the file, read at the session's end */
+function leftWaitingOf(meta) {
+  const left = meta && typeof meta === 'object' && meta.left && typeof meta.left === 'object' ? queueDroppedOf({ ...meta.left, type: 'queue_dropped' }) : null;
+  return left && (left.items.length || left.omitted) ? { type: 'queue_dropped', ...left } : null;
+}
+/** THE MARK OF THOSE WORDS (that record's id, how many, how long, how many it left out): the hub that gave them back writes it into the run's own record (`waitedBack`), and at a later end of that run asks
+ *  by it whether they were (src/server/queue-putback.js `atEnd`). null: nothing waited */
+function leftMark(left) {
+  return left && Array.isArray(left.items) ? [left.dropId, left.items.length, left.items.reduce((n, it) => n + String((it && it.text) || '').length, 0), left.omitted || 0].join(' ') : null;
 }
 
 /** THE MERGE (the server door's one rule): the put-back texts, oldest first, blank-line separated, IN FRONT of the draft
@@ -161,7 +174,8 @@ function landDraft({ focused, dirty, current, incoming, prepended, selStart, sel
  *  had already started and were stopped (`started: true`, codex — the toast names them), kept = messages handed to the
  *  stopped turn that the CLI still held — they stay with it, unanswered; landed = handed messages the model had already
  *  read (claude, lane claude-steer-inject — the toast names each count that is not 0); acts = answers and commands of the person that
- *  the agent did not take in (B-4f35: no text of a message, so nothing comes back into the box). */
+ *  the agent did not take in (B-4f35: no text of a message, so nothing comes back into the box); goal =
+ *  a goal that was paused for what waited stays paused. */
 function putbackNotice(d) {
   const items = d && Array.isArray(d.items) ? d.items : [];
   let n = 0, images = 0, others = 0, cut = 0, started = 0;
@@ -173,7 +187,7 @@ function putbackNotice(d) {
   }
   const kept = d && Number.isSafeInteger(d.kept) && d.kept > 0 ? d.kept : 0;
   const landed = d && Number.isSafeInteger(d.landed) && d.landed > 0 ? d.landed : 0;
-  return { n, images, others, cut, omitted: d && Number.isSafeInteger(d.omitted) && d.omitted > 0 ? d.omitted : 0, started, ...(kept ? { kept } : {}), ...(landed ? { landed } : {}), ...(d && Number.isSafeInteger(d.acts) && d.acts > 0 ? { acts: d.acts } : {}) };
+  return { n, images, others, cut, omitted: d && Number.isSafeInteger(d.omitted) && d.omitted > 0 ? d.omitted : 0, started, ...(kept ? { kept } : {}), ...(landed ? { landed } : {}), ...(d && Number.isSafeInteger(d.acts) && d.acts > 0 ? { acts: d.acts } : {}), ...(d && d.goal === true ? { goal: true } : {}) };
 }
 
 /** A row the app-server DRAINED under codex's Stop sweep (`{deleted:false}` — it left the queue to run): was it STOPPED?
@@ -326,6 +340,6 @@ function beltSwap(belt, old, text) {
 
 module.exports = {
   PUTBACK_ITEM_MAX_CHARS, PUTBACK_TOTAL_MAX_CHARS, PUTBACK_SEP, PUTBACK_MAX_ITEMS, PUTBACK_BELT_MAX,
-  droppedRecordFor, queueDroppedOf, mergeDraft, landDraftPrepend, putbackNotice, drainedWasStopped, beltValue, noteBelt,
+  droppedRecordFor, queueDroppedOf, leftWaitingOf, leftMark, mergeDraft, landDraftPrepend, putbackNotice, drainedWasStopped, beltValue, noteBelt,
   DRAFT_LANDING_TABLE, landDraft, draftGoesOn, lateDraft, frontOf, standsAt, newParts, beltSwap,
 };

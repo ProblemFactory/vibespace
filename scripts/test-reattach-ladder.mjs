@@ -23,6 +23,9 @@
 //   §5 (f) A LATER ATTACH THAT CONNECTS resets the count and lives.
 //   §6 (r6587 (4)) A TERMINAL session through the ladder's end: «exited» (process_gone) told once, its record asked of the restore;
 //      the terminal window is told the same words as the chat window (its own line, in the person's language).
+//   §6b (row B-b79a) WHAT WAITED WITH THE WRAPPER is given back at the ladder's end, by the wrapper's own file, and the run's record says so: it stands
+//      with the socket file for the hub's next start, which would give the same words back again. Not said before the drafts are on the disk.
+//      RED: a copy that writes nothing into the record.
 //   §7 (r6587 (4)) THE EXCLUSIONS, each with its red: an ssh session (`host`) and a daemon pipe session (`agentdPipe`) never ask this
 //      machine's rungs; an attach ended BY A SIGNAL is not the attach program's own exit — never asked. REDS: a copy without each clause.
 //   §8 (r6587 (2) / r6660) A RE-ATTACH THAT COULD NOT START is a FAILED attach of the run, never «gone» — its three ways, each counted
@@ -136,7 +139,7 @@ async function deviceOf(script) {
   return { dm, dev, end: () => { try { dm.stop?.(); } catch { } try { hubEnd.emit('close'); devEnd.emit('close'); } catch { } } };
 }
 /** One world: an engine of `mod` (the real module or the copy), the stood-in parts, a session on the device road. */
-async function world(mod, { script, verdict = false, seed = null, session: extra = {}, rootDir = REPO }) {
+async function world(mod, { script, verdict = false, seed = null, session: extra = {}, rootDir = REPO, drafts = null }) {
   const D = await deviceOf(script);
   const ctl = { useDevice: true, failStart: false, failedStarts: 0 };   // §8: the road the timer's re-attach takes, and a placed fault at its start
   const frames = [], sessions = new Map(), events = [], judged = [], kept = [];
@@ -152,7 +155,7 @@ async function world(mod, { script, verdict = false, seed = null, session: extra
     daemonPtyShim: dial.daemonPtyShim, agentEnv: () => { if (ctl.failStart) { ctl.failedStarts++; throw new Error('a placed fault: the attach could not start'); } return process.env; }, sbSeenFirst: () => { },
     getDeviceMgr: () => (ctl.useDevice ? D.dm : null), getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null, getNoConvoRef: () => null,
     getDeliver: () => ({ noteProcessGone: (cid) => events.push('handback:' + cid) }), getPages: () => null, getPermissionRules: () => null,
-    getExitProxy: () => ({ onSessionEnd: (s, id) => events.push('exitpairs:' + id) }),
+    getExitProxy: () => ({ onSessionEnd: (s, id) => events.push('exitpairs:' + id) }), getSyncStore: () => drafts,
   });
   const id = 'sess-ladder-' + Math.random().toString(36).slice(2, 8), sock = path.join(ROOT, 'sockets', 'cw-' + id);
   fs.writeFileSync(sock, '');   // the socket FILE still there (a master SIGKILLed): the detach road
@@ -275,6 +278,31 @@ console.log('§6 (r6587 (4)) A TERMINAL session through the ladder\'s end — to
   const TJ = read('src/lib/terminal.js'), ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js'), KEY = 'Session ended — its process ended outside VibeSpace; it answered none of five reconnects.';
   ok('the TERMINAL window is told the same words as the chat window — its own line for reason process_gone, through t() (en / zh / ja)',
     TJ.includes("if (msg.reason === 'process_gone') this.terminal.write('\\r\\n\\x1b[33m' + t('" + KEY + "') + '\\x1b[0m');") && [ZH, JA].every((D) => D.includes(`  "${KEY}": "`)));
+}
+
+console.log('§6b (row B-b79a) WHAT WAITED WITH THE WRAPPER is given back at the ladder\'s end, and the run\'s own record says so for the hub\'s next start');
+{
+  const { SyncStore } = require(path.join(REPO, 'src/sync-store.js')), { leftWaitingOf, leftMark } = require(path.join(REPO, 'src/queue-putback.js'));
+  const unsaid = require(MUT.write(SSF, editAnchor(SSX, '    if (session.sockName) putback.keptBack(session).then(', '    if (false) putback.keptBack(session).then(', SSF), 'waited-unsaid'));
+  const left = { type: 'queue_dropped', dropId: '7-end-0', by: 'exit', items: [{ id: 'own-1', msgId: 'm1', ts: 1, text: 'typed under another mode', cut: false, attachments: [] }], omitted: 0 };
+  const end = async (mod, { waited = true, unread = false, onDisk = true } = {}) => {
+    const drafts = new SyncStore('drafts', null, { clients: new Set() }, { saveDelay: 60000 }); if (unread) { drafts.held = () => true; drafts.heldPutBack = () => 'kept'; } if (!onDisk) drafts.durable = async () => false;
+    const W = await world(mod, { script: ['refuse'], verdict: false, drafts, seed: () => ({ _reattachAttempts: 4, _ladder: { gone: 4 } }) }), rec = () => W.eng.readSessionMeta(W.session.sockName) || {};
+    fs.writeFileSync(path.join(ROOT, 'buffers', W.id + '.json'), JSON.stringify({ mode: 'chat', ...(waited ? { left } : {}) }));
+    fs.writeFileSync(path.join(ROOT, 'meta', W.session.sockName + '.json'), JSON.stringify({ webuiSessionId: W.id, name: 'a chat', backend: 'vs-ladder', mode: 'chat', cwd: ROOT, claudeSessionId: 'cid-' + W.id, createdAt: 1 }));
+    W.attach();
+    await settled(W, () => W.exited().length > 0);
+    await until(() => rec().waitedBack, mod === realSS && waited && !unread && onDisk ? 5000 : 400);
+    const ex = W.exited()[0] || {}, r = { box: (drafts.get('chat:' + W.id) || '').trim(), n: ex.putBack ? ex.putBack.n : null, says: rec().waitedBack || null, name: rec().name };
+    W.end();
+    return r;
+  };
+  const mark = leftMark(leftWaitingOf({ left })), all = { gone: await end(realSS), none: await end(realSS, { waited: false }), unread: await end(realSS, { unread: true }), owed: await end(realSS, { onDisk: false }), red: await end(unsaid) };
+  const is = (r, want) => JSON.stringify(r) === JSON.stringify({ box: 'typed under another mode', n: 1, says: null, name: 'a chat', ...want });
+  ok('the fifth gone attach: the words stand in the box, the exited frame says how many, and the record that stays for the next start bears their mark', !!mark && is(all.gone, { says: mark }), all);
+  ok('nothing waited: the box, the frame and the record say nothing', is(all.none, { box: '', n: null }), all);
+  ok('the drafts cannot be read (the words are in memory only), or their file is not written yet: the record does not call them given back', is(all.unread, { box: '' }) && is(all.owed, {}), all);
+  ok('RED CONTROL (a copy that writes nothing into the record): given back all the same, and the next start is told nothing', is(all.red, {}), all);
 }
 
 console.log('§7 (r6587 (4)) THE EXCLUSIONS — another machine\'s ssh session, a daemon pipe session, an attach ended by a signal: never asked (each with its red)');

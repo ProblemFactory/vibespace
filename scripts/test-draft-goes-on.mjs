@@ -379,7 +379,7 @@ say('— ⑦ the page at an end —');
     ok(J(now.kept) === J([['chat', 'run-1', WORDS]]) && now.timer === null && now.off === true && now.hidden === 'none', 'the box closes at an end: what its autosave still owes is saved at once', now);
     ok(was.kept.length === 0, `RED (left to the timer): nothing is saved when the box closes — ${J(was)}`);
   }
-  const KEY = 'The conversation ended — {n} queued message(s) were kept: they stand in the input box when you resume it', VIEW = read('src/lib/chat-view.js'), exit = VIEW.slice(VIEW.indexOf("op.subtype === 'queue-putback' && op.by === 'exit'")).slice(0, 400);
+  const KEY = 'The conversation ended — {n} queued message(s) were kept: they stand in the input box when you resume it', VIEW = read('src/lib/chat-view.js'), exit = VIEW.slice(VIEW.indexOf('  _sayEndPutBack(op) {')).slice(0, 900);
   ok(exit.includes(`t('${KEY}'`) && ['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes(J(KEY) + ': "')), 'the sentence at an end says where the words are, in three languages');
 }
 
@@ -397,7 +397,7 @@ say('— ⑧ what is left behind in the store —');
   const W = require(at(PARTS.writer)), now = await ended(W), was = await ended(M.load(PARTS.writer, anchored(read(PARTS.writer), 'const noteOf = (to, change) => { const run = activeSessions.get(to.slice(5));', 'const held = activeSessions.get(id), noteOf = (to, change) => { const run = held;', 'the note holds the run'), 'holds-the-run'));
   ok(now.belt === 1 && now.gone && now.box === WORDS + ', and more', 'a resumed run that has ended is let go: the note left in the store holds ids, text and numbers, and still says where a late save goes', now);
   ok(was.belt === 1 && !was.gone, `RED (the note holds the run): it stays in memory with its history — ${J(was)}`);
-  const CALLS = [[PARTS.create, '.goesOn(id, last);'], ['src/server/boot-restore.js', '.goesOn(id, orphanIdOf(f, meta));']];
-  ok(CALLS.every(([f, call]) => read(f).split('create({ getSyncStore, activeSessions })' + call).length === 2 && read(f).split('.goesOn(').length === 2), 'the create and the boot hand over two ids and the live map, nothing made inside them', CALLS.map(([f]) => f));
+  const CALLS = [[PARTS.create, '.goesOn(id, last);'], ['src/server/boot-restore.js', '.goesOn(id, orphanIdOf(f, meta));', 'putback.goesOn(sid, id); return;']];   // (the boot's second one: a second run of one conversation that is retired there, row B-b79a: test-boot-probes-pairs)
+  ok(CALLS.every(([f, call, ...more]) => read(f).split('create({ getSyncStore, activeSessions })' + call).length === 2 && more.every((m) => read(f).split(m).length === 2) && read(f).split('.goesOn(').length === 2 + more.length), 'the create and the boot hand over two ids and the live map, nothing made inside them', CALLS.map(([f]) => f));
 }
 report();

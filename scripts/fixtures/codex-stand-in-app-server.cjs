@@ -53,6 +53,8 @@ const path = require('path');
 const argv = process.argv.slice(2);
 if (process.env.STAND_IN_ARGV_LOG) fs.appendFileSync(process.env.STAND_IN_ARGV_LOG, JSON.stringify({ pid: process.pid, argv, cwd: process.cwd() }) + '\n');
 const DEAF = process.env.STAND_IN_DEAF === '1';
+// B-b79a: $STAND_IN_END_FILE=<file>: once it is there the turn that runs ends by itself (completed), and the file is taken away
+if (process.env.STAND_IN_END_FILE) setInterval(() => { if (turn && fs.existsSync(process.env.STAND_IN_END_FILE)) { fs.unlinkSync(process.env.STAND_IN_END_FILE); end('completed'); } }, 20).unref();
 const END_ON_ADD = process.env.STAND_IN_END_ON_ADD || '';
 const DRAIN_AFTER_INTERRUPT_0153 = process.env.STAND_IN_DRAIN_AFTER_INTERRUPT_0153 === '1';   // r14701 (3b): 0.153.4's road, named for its version
 const START_REFUSE_INTERRUPTED = process.env.STAND_IN_START_REFUSE_INTERRUPTED === '1';

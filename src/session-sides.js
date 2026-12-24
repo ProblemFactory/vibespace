@@ -64,7 +64,7 @@ const FIELDS = {
   history: words(`
     _historyFloor _floorWordless _normalizer _acpLate _normEpoch _opRing _subNormalizers _helperRearm _historyLoaded _historyNotLoaded _ringChars _ringAt _headKeep _headChain _headCuts _headAt _headPend _headHoles
     _headHoleGap _headIdent _headFresh _headFailed _headHeld _headHeldCut _headPassed _headEnded _ringHeadKept _cutsWhileRead _wholeReads _historyNotLoadedInfo _heldPeerCards _residentStart
-    _rebuildQueue _rebuildPromise _rewindOut _rebuildProgress _keptLoad _keptFiles _copyStood _copyPaged _copyLet _copyMark _fileRoad _putbackSeen _putbackBelt _noticeCards _shown _unseenAt _lastKinds _agyCards _agySeen
+    _rebuildQueue _rebuildPromise _rewindOut _rebuildProgress _keptLoad _keptFiles _copyStood _copyPaged _copyLet _copyMark _fileRoad _putbackSeen _putbackBelt _waitedBack _waitedBefore _noticeCards _shown _unseenAt _lastKinds _agyCards _agySeen
   `),
 };
 
@@ -133,7 +133,7 @@ const RECORD = {
   nobody: '_nobody', startGave: '_startGave', nextWaits: '_nextWaits', startAs: '_startAs', outOwed: '_outOwed', msgReachability: '_msgReachability', pendingEditor: '_pendingEditor', artifacts: '_artifacts', channelTouches: '_channelTouches', groupCards: '_groupCards', taskRecords: '_taskRecords',
   helperAskedAt: '_helperAskedAt', apiKeySource: '_apiKeySource', pickedModel: '_pickedModel', pickedModelAt: '_pickedModelAt', modelSeq: '_modelSeq', servedViaFallback: '_servedViaFallback',
   prevGoal: '_prevGoal', stoppedBy: '_stoppedBy', vcs: '_vcs', prLinks: '_prLinks', cliTitle: '_cliTitle', cacheFact: '_cacheFact', compactedAt: '_compactedAt', lastRequestAt: '_lastRequestAt',
-  lastRequestMember: '_lastRequestMember', wentOn: '_wentOn', forkedFrom: 'forkedFrom', copiedFrom: 'copiedFrom', askSeq: '_askSeq', askRefused: '_askRefused', askReport: '_askReport', reportSeq: '_reportSeq',
+  lastRequestMember: '_lastRequestMember', waitedBack: '_waitedBefore', wentOn: '_wentOn', forkedFrom: 'forkedFrom', copiedFrom: 'copiedFrom', askSeq: '_askSeq', askRefused: '_askRefused', askReport: '_askReport', reportSeq: '_reportSeq',
   echoModel: '_echoModel', echoSeq: '_echoSeq', cliModel: '_cliModel', factServedSeq: '_servedSeq', factServedModel: '_servedFactModel',
 };
 

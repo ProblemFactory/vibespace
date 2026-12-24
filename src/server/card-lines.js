@@ -534,6 +534,8 @@ const SESSION_NO_CARD = [
   ["_valuesNotKnown", "a yes or no, or one fixed word"],
   ["_vaultWait", "a time in ms"],
   ["_vcs", "a vcs kind, branch, path and time"],
+  ["_waitedBack", "a queue drop id and three numbers"],
+  ["_waitedBefore", "a queue drop id and three numbers"],
   ["_wallProbeTimer", "a timer handle"],
   ["_webuiId", "the webui session id alone, no record key"],
   ["_wentOn", "the conversation id its program went on in, and a yes or no"],

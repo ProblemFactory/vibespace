@@ -20,41 +20,112 @@
 //   · while the drafts cannot be read nothing moves and nothing is emptied: it is done after their lift (SyncStore whenRead);
 //   · a page's later save under the ended run (its last autosave, all those of a page that was away, a box it emptied, a restore) comes here (SyncStore goneOn): it is
 //     that page's WHOLE box and takes the place of what the page had seen or written there (PURE lateDraft), the last of a page's flush alone (SyncStore late); nothing is ever sent to the agent by it.
-const { queueDroppedOf, mergeDraft, noteBelt, draftGoesOn, lateDraft, frontOf, beltSwap, PUTBACK_SEP } = require('../queue-putback.js');
+// ITS THIRD ACT (row B-b79a): atEnd — WHAT WAITED WITH A WRAPPER THAT WAS ENDED FROM OUTSIDE. One that ends says the person's words itself (the record above); one that is killed cannot, so its
+// own file says at any moment what that record would hold (PURE leftWaitingOf). Each end reads it (leftOnFile): the program's exit, the re-attach ladder's end, Terminate, a socket found dead at
+// the hub's start, a second run of one conversation that is retired. The words go into the ended run's box, as that record's would, and on from there by goesOn.
+const fs = require('fs');
+const path = require('path');
+const { queueDroppedOf, leftWaitingOf, leftMark, putbackNotice, mergeDraft, noteBelt, draftGoesOn, lateDraft, frontOf, standsAt, beltSwap, PUTBACK_SEP } = require('../queue-putback.js');
+const { queueRowOwn } = require('../queue-chips.js');   // PURE: a row that waits with the wrapper
+const { addressableId } = require('../claude-lock-capture.js');   // a fork that still carries its parent's id is no run of that conversation
 
-const SEEN_MAX = 32;
+const SEEN_MAX = 32, FILE_READ_MS = 2000;   // the wrapper's own file, on this machine's disk: an end does not wait longer for it
+/** what the wrapper of run `id` says waits with it, read off the loop from its file in `dir` → the record; null: nothing waited, or there is no file; { unread }: nobody knows, and why */
+async function leftOnFile(dir, id, ms = FILE_READ_MS) {
+  let t = null;
+  const read = fs.promises.readFile(path.join(dir, `${id}.json`), 'utf8').then((raw) => leftWaitingOf(JSON.parse(raw))).catch((e) => (e && e.code === 'ENOENT' ? null : { unread: String((e && (e.code || e.name)) || 'error') }));
+  try { return await Promise.race([read, new Promise((r) => { t = setTimeout(() => r({ unread: `no answer within ${ms} ms` }), ms); })]); } finally { clearTimeout(t); }
+}
+/** THE BELT OF A RUN THAT HAS ENDED: a page that was away at that end saves its box as it knew it, before the words came back; until the conversation goes on in another run (goesOn: from there
+ *  on the late save is weighed by what went on) the state-set door keeps them in front of that too, as it does for a run that is listed. The last ENDED_MAX runs */
+const endedBelts = new WeakMap(), ENDED_MAX = 64;   // by the store whose versions they name
+const beltsOf = (store) => { if (!endedBelts.has(store)) endedBelts.set(store, new Map()); return endedBelts.get(store); };
+function keepBelt(store, id, belt) { const all = beltsOf(store); all.delete(id); if (!Array.isArray(belt) || !belt.length) return; all.set(id, belt); if (all.size > ENDED_MAX) all.delete(all.keys().next().value); }
+const endedBelt = (store, id) => beltsOf(store).get(id) || null;
 
 function create({ getSyncStore = () => null, activeSessions = null, log = (...a) => console.log(...a) } = {}) {
+  const draftsOf = () => { try { return getSyncStore('drafts') || null; } catch { return null; } };
+  /** is this record new to the run? (idempotent per dropId) */
+  function firstSeen(session, dropId) {
+    const seen = Array.isArray(session._putbackSeen) ? session._putbackSeen : (session._putbackSeen = []);
+    if (seen.includes(dropId)) return false;
+    seen.push(dropId);
+    if (seen.length > SEEN_MAX) seen.shift();
+    return true;
+  }
+  /** a record's words in front of what the box `key` holds; `run`: the run whose box it is, for the belt (none: it has ended) */
+  function land(run, key, d, store) {
+    const id = key.slice(5), put = d.by === 'stop' ? 'Stop put' : `the wrapper (${d.by}) put`;   // B-4f35: whose put-back it is
+    const { text, count, prepended } = mergeDraft(store.get(key), d.items);
+    const note = (version, prefix) => { if (run) run._putbackBelt = noteBelt(run._putbackBelt, { version, prefix }); };
+    // lane lg-recovery (主开发 r3890): the drafts cannot be read — the words go to the open pages (each keeps them as typed text) or,
+    // with none open, are owed in memory until the drafts read; the belt is noted where the put-back really lands, never at a held version
+    if (count && typeof store.heldPutBack === 'function' && typeof store.held === 'function' && store.held()) {
+      const prefix = text.slice(0, prepended);
+      const how = store.heldPutBack(key, prefix, { onLanded: (version) => note(version, prefix) });
+      log(`[queue-putback] ${id}: ${put} ${count} queued message(s) back while the drafts cannot be read — ${how === 'handed' ? 'handed to the open page(s), which keep them in the box' : 'kept in memory only until the drafts read (no page is open; a restart first loses them)'} (+${prepended} chars, ${d.omitted} omitted, dropId ${d.dropId})`);
+      return;
+    }
+    if (count) {
+      store.set(key, text, null, undefined, { prepended });
+      note(store.version, text.slice(0, prepended));
+    }
+    log(`[queue-putback] ${id}: ${put} ${count} queued message(s) back into the draft (+${prepended} chars, ${d.omitted} omitted, dropId ${d.dropId})`);
+  }
   function onLiveRecord(session, id, msg) {
     if (!session || !msg || typeof msg !== 'object') return;
     let d;
     try { d = queueDroppedOf(msg); } catch { return; }
     if (!d) return;
     try {
-      const seen = Array.isArray(session._putbackSeen) ? session._putbackSeen : (session._putbackSeen = []);
-      if (seen.includes(d.dropId)) return;
-      seen.push(d.dropId);
-      if (seen.length > SEEN_MAX) seen.shift();
+      if (!firstSeen(session, d.dropId)) return;
       if (!d.items.length && !d.omitted) return;
-      let store = null;
-      try { store = getSyncStore('drafts') || null; } catch { store = null; }
+      const store = draftsOf();
       if (!store) { log(`[queue-putback] ${id}: drafts store not up — ${d.items.length} message(s) NOT put back (dropId ${d.dropId})`); return; }
-      const key = 'chat:' + id, put = d.by === 'stop' ? 'Stop put' : `the wrapper (${d.by}) put`;   // B-4f35: whose put-back it is
-      const { text, count, prepended } = mergeDraft(store.get(key), d.items);
-      // lane lg-recovery (主开发 r3890): the drafts cannot be read — the words go to the open pages (each keeps them as typed text) or,
-      // with none open, are owed in memory until the drafts read; the belt is noted where the put-back really lands, never at a held version
-      if (count && typeof store.heldPutBack === 'function' && typeof store.held === 'function' && store.held()) {
-        const prefix = text.slice(0, prepended);
-        const how = store.heldPutBack(key, prefix, { onLanded: (version) => { session._putbackBelt = noteBelt(session._putbackBelt, { version, prefix }); } });
-        log(`[queue-putback] ${id}: ${put} ${count} queued message(s) back while the drafts cannot be read — ${how === 'handed' ? 'handed to the open page(s), which keep them in the box' : 'kept in memory only until the drafts read (no page is open; a restart first loses them)'} (+${prepended} chars, ${d.omitted} omitted, dropId ${d.dropId})`);
-        return;
-      }
-      if (count) {
-        store.set(key, text, null, undefined, { prepended });
-        session._putbackBelt = noteBelt(session._putbackBelt, { version: store.version, prefix: text.slice(0, prepended) });
-      }
-      log(`[queue-putback] ${id}: ${put} ${count} queued message(s) back into the draft (+${prepended} chars, ${d.omitted} omitted, dropId ${d.dropId})`);
+      land(session, 'chat:' + id, d, store);
     } catch (e) { log(`[queue-putback] ${id}: put-back failed (dropId ${d.dropId}): ${e && e.message ? e.message : e}`); }
+  }
+  /** the box where the words of the run `id` stand now: its own, or that of the run its conversation went on with (goesOn), as far as that one has ended as well */
+  function boxNow(store, id) {
+    let to = 'chat:' + id;
+    for (let next; activeSessions && typeof store.goneTo === 'function' && !activeSessions.has(to.slice(5)) && (next = store.goneTo(to));) to = next;
+    return to;
+  }
+  /** the person's rows that waited with the wrapper as it published them last; none where its record at the end was read */
+  const waitedAt = (session) => ((session._putbackSeen || []).some((x) => /-end-\d+$/.test(x)) ? 0 : ((session._normalizer && session._normalizer._queue) || []).filter((r) => queueRowOwn(r) && r.kind === 'user').length);
+  /** THE RUN `id` ENDED. `left` = what waited with its wrapper by the wrapper's own file (leftOnFile), given back here where its own record was not read (one id for both); `conv` = the conversation
+   *  it was, none where it had no id of its own yet: nobody can resume it. → that put-back's facts for the `exited` frame (putbackNotice; `lost`: nothing brings the words back), or null:
+   *  nothing waited, or its record said it already */
+  function atEnd(session, id, left = null, conv = addressableId(session)) {
+    if (!session || !id) return null;
+    let facts = null;
+    try {
+      if (left && !left.unread && session._waitedBefore && session._waitedBefore === leftMark(left)) left = null;   // they were given back at an end this hub saw in its life before: the run's own record says so
+      if (left && left.unread) {   // nobody can give them back; how many there were is known from the list on the page
+        const n = waitedAt(session);
+        log(`[queue-putback] ${id}: ended, and what waited with its wrapper could not be read (${left.unread}): ${n ? `${n} message(s) are not given back` : 'none is known of'}`);
+        if (n) facts = { ...putbackNotice(null), n, lost: true };
+      }
+      const d = left && !left.unread ? queueDroppedOf(left) : null, fresh = !!d && firstSeen(session, d.dropId), store = draftsOf(), words = fresh ? mergeDraft('', d.items).text.trim() : '';
+      if (fresh) facts = putbackNotice(d);
+      if (store && words) {   // (a run found dead at the hub's start: its record may have been read in the hub's life before)
+        const to = boxNow(store, id);
+        if (!standsAt(String(store.get(to) || ''), words)) land(to === 'chat:' + id ? session : activeSessions.get(to.slice(5)), to, d, store);
+      }
+      if (store && d) session._waitedBack = leftMark(left);
+      const back = !conv && store ? (session._putbackBelt || []).some((b) => standsAt(String(store.get('chat:' + id) || ''), b.prefix)) : false;
+      if ((words && (!store || !conv)) || back) {
+        facts = { ...(facts || putbackNotice(null)), lost: true };
+        log(`[queue-putback] ${id}: ended with words that waited or were given back — nothing brings them back (${store ? 'it had no conversation of its own yet' : 'the drafts store is not up'}${d ? `, dropId ${d.dropId}` : ''})`);
+      }
+      if (store && boxNow(store, id) === 'chat:' + id) keepBelt(store, id, session._putbackBelt);
+    } catch (e) { log(`[queue-putback] ${id}: what waited with it was not given back: ${(e && (e.code || e.name)) || 'error'}`); }
+    return facts;
+  }
+  /** the mark of what `atEnd` gave back to this run, once the drafts are on the disk. null: nothing was, or the disk does not have them yet: words that come back twice are better than words that never do */
+  async function keptBack(session) {
+    const store = session && session._waitedBack ? draftsOf() : null;
+    return store && (typeof store.durable !== 'function' || await store.durable()) ? session._waitedBack : null;
   }
   /** the draft of the ended run `from` goes on in the box of its conversation's new run `id`. A run that is listed (again) keeps its own. WHAT IS LEFT BEHIND IN THE STORE holds ids, text and
    *  numbers (r17202: it lives as long as the hub, a run's loaded history goes with the run): each run is looked up in the live map at the moment of the write */
@@ -73,6 +144,7 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
       if (activeSessions.has(from) || store.goneTo(was)) return;   // …or its words went on already, with the run that was begun first
       const moved = typeof store.get(was) === 'string' ? store.get(was) : '', writes = store.lastWrites(was), r = draftGoesOn(moved, store.get(key), late);
       if (r) { put(key, r.text, r.prefix); store.delete(was); log(`[draft] ${id}: the box of its conversation's ended run ${from} goes on here (${moved.length} chars${late ? ', once the drafts read again' : ''})`); }
+      beltsOf(store).delete(from);
       const gone = r ? store.version : Infinity; let pieces = frontOf(moved, writes);
       store.goneOn(was, key, { lives: () => activeSessions.has(from), take: (value, basedOn, by, saves) => {
         let to = key;   // …where the words stand now: the run they went to may have ended as well
@@ -87,7 +159,7 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
     };
     try { store.whenRead(begin); } catch (e) { log(`[draft] ${id}: the box of the ended run ${from} did not go on: ${(e && (e.code || e.name)) || 'error'}`); }
   }
-  return { onLiveRecord, goesOn };
+  return { onLiveRecord, goesOn, atEnd, keptBack };
 }
 
-module.exports = { create, SEEN_MAX };
+module.exports = { create, leftOnFile, endedBelt, SEEN_MAX };

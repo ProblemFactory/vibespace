@@ -252,7 +252,7 @@ section('MEANWHILE — a message sent while a take-back is out', async (ok) => {
     const got = { ok: (x.events('peer_message_result')[0] || {}).ok, started: went('turn/start'), stopped: went('turn/interrupt'), its: own.turn_id === begun(x)[3] && own.began === true, page: page(live(x).messages) }; await x.end(); return got;
   };
   const [j, jr, k, kr] = await Promise.all([jump('jump', true), jump('jump-red', true, mut('if (revertOut) await peerHeldByTakeBack({ text: c.text, fromName: c.fromName, peerKind: c.peerKind });   // B-437e unit 3a: as a person\'s message\n', '', 'jump-wait')),
-    jump('jump-wake', false), jump('jump-wake-red', false, mut('c.record(true, await startPeerTurn(c.text, c.as), c.text);', "c.record(true, (await startPeerTurn(c.text, c.as), ''), c.text);", 'jump-wake'))]);
+    jump('jump-wake', false), jump('jump-wake-red', false, mut('c.record(true, await startPeerTurn(c.text, narrower ? { ...c.as, permission: told } : c.as), c.text);', "c.record(true, (await startPeerTurn(c.text, c.as), ''), c.text);", 'jump-wake'))]);
   ok(j.ok === true && j.started === 3 && j.stopped === 1, 'a message that jumps the queue waits too: the turn that runs once it is over is stopped for it', j);
   ok(jr.started === 4 && jr.stopped === 0, 'RED (it does not wait): it goes into that turn', jr);
   ok(k.ok === true && k.started === 4 && k.stopped === 0 && k.its && /~\(3\)~ \[back 4\/2\]/.test(k.page) && !/~6~|~\(6\)~/.test(k.page), 'where none runs it begins a turn of its own, and its card says which', k);
@@ -310,7 +310,7 @@ section('DUE — a turn asked for, its begin still to come', async (ok) => {
     last: ['a compaction that a waiting message went before', 'COMMANDS', async (x) => { await fourth(x, 1500); x.send(person(`HOLDMS-900- ${ask(5)}`, 'm-5')); await until(() => x.events('queued_input').length > 0, 4000); x.send(person('/compact', 'm-c')); await over(x, 4); }, () => ({ STAND_IN_COMPACT_WAITS: 'last' }), true],
   };   // the last mark: a begin comes late before the one the way is for, and is let through
   const CUT = {
-    ANSWER: ['if (due && turnsBegunCount === before) beginDue(BEGIN_DUE_MS, out); turnStartsAsked--;', 'turnStartsAsked--;'], RESUME: ['beginDue(RESUME_DUE_MS);', ';'], END: ['if (nextTurnDue()) beginDue();', ''], QUEUE: ['(meta.queue && meta.queue.length) || ', ''],
+    ANSWER: ['if (due && turnsBegunCount === before) beginDue(BEGIN_DUE_MS, out); turnStartsAsked--;', 'turnStartsAsked--;'], RESUME: ['beginDue(RESUME_DUE_MS);', ';'], END: ['if (nextTurnDue()) beginDue();', ''], QUEUE: ['programRows.length || [...queueMeta', '[...queueMeta'],
     ADD: [' || [...queueMeta.values()].some((k) => k.over === null || Date.now() - k.ts < 10000)', ''], GOAL: [" || (meta.goal && meta.goalStatus === 'active')) return true;", ') return true;'], COMMANDS: ['return commands.length > 0;', 'return false;'],
     DOOR: ["if (door) commandOut.set('review', door);", ''], OLD: ['(typed && !typed.counted && Date.now() < typed.until) ? null', 'typed ? null'], DUE: [' || Date.now() < beginDueBy', ''],
   }, WITHOUT = Object.fromEntries(Object.entries(CUT).map(([k, [from, to]]) => [k, mut(from, to, `due-${k.toLowerCase()}`)]));
@@ -355,7 +355,7 @@ section('STOP — what waits for a take-back goes back', async (ok) => {
   };
   const [s, r, rw, ro, rg] = await Promise.all([scene('stop'), scene('stop-red', mut('stopPressed();   // B-437e unit 3b', '// B-437e unit 3b', 'stop'), true),
     scene('stop-red-chips', mut("for (const r of heldRows) if (r.msgId) emitTaskEvent('queued_input', { msg_id: r.msgId, turn_id: null });", '', 'chips')),
-    scene('stop-red-over', mut("  if (!exit && !meta.activeTurnId) emitTaskEvent('turn_aborted', { turn_id: null });\n", '', 'over')), scene('stop-red-goal', mut("notDone(msg, 'stop'); return; }", 'return; }', 'goal'))]);
+    scene('stop-red-over', mut("  if (!exit && !meta.activeTurnId && rows.length > peers.length) emitTaskEvent('turn_aborted', { turn_id: null });\n", '', 'over')), scene('stop-red-goal', mut("notDone(msg, 'stop'); return; }", 'return; }', 'goal'))]);
   ok(s.waits === 'queued,queued' && rw.waits !== s.waits, 'two messages that wait for a take-back say so, each on its bubble; RED (not said again with the next list): not both', { s, red: rw });
   ok(s.records === 1 && s.back === `m-4: ${ask(4)},m-6: ${ask(6)}` && s.soon && s.then === 'removed,removed' && s.begun === 3, 'a Stop gives a person\'s words back at once, in one record and in their order, and they begin no turn', s);
   ok(s.over && !ro.over, 'the hub counts a turn from each send on: that it is over is said too; RED (not said): the conversation goes on «working»', { s, red: ro });
@@ -371,7 +371,7 @@ section('STOP — what waits for a take-back goes back', async (ok) => {
     await until(() => chip() === 'queued', 1500); const waits = chip(); x.send({ type: 'interrupt' }); await until(() => answersOf(x).length > 0, 8000);
     const got = { waits, back: x.events('queue_dropped').flatMap((d) => (d.items || []).map((i) => i.msgId)).join(), said: x.events('wrapper_says').map((p) => `${p.code}: ${p.why}`).join(' | '), failed: x.events('task_failed').length, then: chip(), ran: x.rpc().some((q) => q.method === 'thread/compact/start') }; await x.end(); return got;
   };
-  const [y, yr] = await Promise.all([typed('stop-dispatch'), typed('stop-dispatch-red', mut('own = rows.filter((r) => !r.from), others = rows.filter((r) => r.from);', 'own = rows, others = [];', 'whose'))]);
+  const [y, yr] = await Promise.all([typed('stop-dispatch'), typed('stop-dispatch-red', mut('own = rows.filter((r) => !r.from && !r.peer), others = rows.filter((r) => r.from),', 'own = rows.filter((r) => !r.peer), others = [],', 'whose'))]);
   ok(y.waits === 'queued' && y.back === 'm-4' && y.said === 'command-not-run: stop' && y.failed === 0 && y.then === null && !y.ran, 'a command another conversation\'s dispatch typed is dropped at a Stop, and that is said by a code that holds none of its words, never as the end of a turn; the person\'s own words alone come into the box', y);
   ok(yr.back === 'm-4,m-d', 'RED (whose it is not asked): the command stands in the person\'s box', yr);
 });

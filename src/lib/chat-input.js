@@ -30,7 +30,7 @@ import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the 
 import { createImageDoor, refusalText, heldOf } from './image-attach.js'; // B-c9ed: THE picture door — every picture judged by THE rule when it is handed
 import { lateFocus, startNow } from './late-focus.js'; // B-c87d: a focus after an await goes through THE door (the keyboard stays where the person last put it)
 import { imageLimitsOf } from '../backend-caps.js'; // batch 20 cure: the numbers a picture is judged by are its conversation's HARNESS row
-import { queueRowSteerable } from '../queue-chips.js'; // PURE — B-f3d9 U3's follow (主开发 r10778): THE ONE GATE of a steer, the strip's and the chip's
+import { queueRowSteerable, queueRowOwn } from '../queue-chips.js'; // PURE — B-f3d9 U3's follow (主开发 r10778): THE ONE GATE of a steer, the strip's and the chip's
 
 // 主开发 r11684 M2: every write of a conversation's chat draft keeps a standing wait's words IN FRONT of what it writes (keepWaiting, below)
 const saveDraft = (kind, id, value) => storeDraft(kind, id, kind === 'chat' ? keepWaiting(id, value) : value);
@@ -2445,7 +2445,7 @@ export class ChatInput {
    *  cannot reach. */
   _moveQueueRow(id, delta) {
     if (!this._queueHas('reorder')) return;
-    const ids = this._queue.map((it) => String(it.id));
+    const ids = this._queue.filter((it) => !queueRowOwn(it)).map((it) => String(it.id));   // B-b79a: a row that waits for its own mode stays behind the others
     const from = ids.indexOf(String(id));
     if (from < 0) return;
     const to = from + delta;
@@ -2569,7 +2569,7 @@ export class ChatInput {
           // answer at all) `finish()` already refuses to send.
           if (!rows.length) return;
           for (const row of rows) {
-            if (row.dataset.queueId === id) continue;
+            if (row.dataset.queueId === id || row.dataset.queueOwn) continue;   // …nor is anything dropped behind one that waits for its own mode
             const r = row.getBoundingClientRect();
             if (drag.y > r.top + r.height / 2) afterId = row.dataset.queueId;
           }
@@ -2651,7 +2651,7 @@ export class ChatInput {
       ? `<span data-wait-since="${Number(wait.since)}" data-wait-subs="${Math.max(0, Number(wait.subs) || 0)}"${Number.isFinite(Number(wait.working)) && wait.working !== null ? ` data-wait-working="${Math.max(0, Number(wait.working))}"` : ''} data-wait-n="${items.length}">${escHtml(waitHeadWords(items.length, wait))}</span>`   // B-f3d9 W4: «working» rides when the wrapper's record gave it
       : `<span>${escHtml(t('{n} queued — runs after this turn', { n: items.length }))}</span>`;
     const head = `<div class="chat-queue-head">${UI_ICONS.queue}${headWords}${toggle}${
-      has('run-all')
+      has('run-all') && items.some((it) => !queueRowOwn(it))
         ? `<button type="button" class="chat-queue-all" data-queue-op="run-all" title="${escHtml(t('Run the whole queue now, without waiting for the current turn'))}">${UI_ICONS.playAll}<span>${escHtml(t('Run all now'))}</span></button>`
         : ''
     }${
@@ -2675,10 +2675,13 @@ export class ChatInput {
       const id = escHtml(String(it.id || ''));
       const st = stateOf(it.id);
       const notif = notifMarked(it);
-      const from = it.kind === 'peer' && it.from ? `<span class="chat-queue-from">${escHtml(String(it.from))}</span>` : '';
+      // B-b79a: it waits for a start of its own (src/queue-chips.js queueRowOwn): no grip, no «run now», no ⚡ — a word says why, on every page
+      const own = queueRowOwn(it);
+      const from = (it.kind === 'peer' && it.from ? `<span class="chat-queue-from">${escHtml(String(it.from))}</span>` : '')
+        + (own ? `<span class="chat-queue-from" title="${escHtml(t('It waits with VibeSpace and runs by itself when it is its turn, as it was sent'))}">${escHtml(t('runs as sent'))}</span>` : '');
       // The drag handle is chrome for a pointer; Alt+Up/Down on the focused
       // row is the keyboard path, and the title says so.
-      const grip = has('reorder')
+      const grip = has('reorder') && !own
         ? `<span class="chat-queue-grip" data-queue-drag="${id}" title="${escHtml(t('Drag to reorder (Alt+Up / Alt+Down)'))}" aria-hidden="true">${UI_ICONS.grip}</span>`
         : '';
       const isEditing = editKey !== null && String(it.id || '') === editKey;
@@ -2687,7 +2690,7 @@ export class ChatInput {
           ? btn('edit-cancel', it.id, UI_ICONS.close, t('Cancel editing'), 'chat-queue-btn-editing')
           : btn('edit', it.id, UI_ICONS.pencil, t('Edit this queued message')))
         : '';
-      const runNow = has('run-now') ? btn('run-now', it.id, UI_ICONS.play, t('Run this one now')) : '';
+      const runNow = has('run-now') && !own ? btn('run-now', it.id, UI_ICONS.play, t('Run this one now')) : '';
       // B-f3d9 U1b: a control's words name what it does on THIS harness — where the steer is a stop (`steerJoinsTurn: false`)
       // the ⚡ says so (the press asks once: chat-view `_sendQueueOp`)
       // B-f3d9 U3's follow (主开发 r10778): the ⚡ only where THE ONE GATE lets the person steer the row (the chip asks the same one)
@@ -2708,9 +2711,10 @@ export class ChatInput {
       // flight on the row being edited (a batch verb marks every row) must
       // not repaint the row as "not being edited".
       const editAttr = isEditing ? ' data-queue-editing="1"' : '';
+      const ownAttr = own ? ' data-queue-own="1"' : '';
       const stateTitle = st?.title ? ` title="${escHtml(String(st.title))}"` : '';
       const notifAttr = notif ? ' data-queue-notif="1"' : '';
-      return `<div class="chat-queue-item" tabindex="0" data-queue-id="${id}"${stateAttr}${editAttr}${notifAttr}${stateTitle}>${grip}${from}<span class="chat-queue-preview">${escHtml(String(it.preview || ''))}</span>${edit}${runNow}${steer}${remove}</div>`;
+      return `<div class="chat-queue-item" tabindex="0" data-queue-id="${id}"${ownAttr}${stateAttr}${editAttr}${notifAttr}${stateTitle}>${grip}${from}<span class="chat-queue-preview">${escHtml(String(it.preview || ''))}</span>${edit}${runNow}${steer}${remove}</div>`;
     }).join('');
     // THE EDIT'S ✕ LIVES ON THE ROW, and a COLLAPSED strip has no rows — so
     // the hint line (which is outside the body and therefore always drawn)

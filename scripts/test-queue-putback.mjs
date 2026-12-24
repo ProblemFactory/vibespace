@@ -37,6 +37,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
@@ -53,7 +54,7 @@ function editAnchor(text, from, to, file, mode = 'one') {
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const S = JSON.stringify;
 const QP = require('../src/queue-putback.js');
-const { PUTBACK_ITEM_MAX_CHARS, PUTBACK_TOTAL_MAX_CHARS, PUTBACK_SEP, PUTBACK_BELT_MAX, droppedRecordFor, queueDroppedOf, mergeDraft, landDraftPrepend, putbackNotice, drainedWasStopped, beltValue, noteBelt, landDraft, DRAFT_LANDING_TABLE } = QP;
+const { PUTBACK_ITEM_MAX_CHARS, PUTBACK_TOTAL_MAX_CHARS, PUTBACK_SEP, PUTBACK_BELT_MAX, droppedRecordFor, queueDroppedOf, leftWaitingOf, leftMark, mergeDraft, landDraftPrepend, putbackNotice, drainedWasStopped, beltValue, noteBelt, landDraft, DRAFT_LANDING_TABLE } = QP;
 const { SyncStore } = require('../src/sync-store.js');
 const { arrivalVerdict, ARRIVAL_TABLE } = require('../src/sync-arrival.js');
 const DOOR = require('../src/server/queue-putback.js');
@@ -95,6 +96,8 @@ const BASE_354_HANDLER = HANDLER.replace(LAND_RE, `    this._landDraft = (value,
 `);
 const BASE_354_TIMER = "() => saveDraft('chat', this._sessionId, this._textarea.value)";
 
+const row = (id, text, extra = {}) => ({ id, msgId: 'm-' + id, ts: 1, text, cut: false, attachments: [], ...extra });
+
 console.log('§0 the cuts');
 ok(gateOf(/case 'state-set'/.test(CASES)) && gateOf(/putbackBelt\(belt, data\.value, data\.basedOn\)/.test(CASES)) && verdictOf(/store\.set\(data\.key, value, ws, data\.basedOn\)/.test(CASES)), 'src/ws-handler.js: the state-set case cut verbatim — the belt judges the value before the store writes it');
 ok(gateOf(CLASS.includes('this._notify(s, op.key, op.op === \'delete\' ? \'\' : op.value, op);')) && verdictOf(/_notify\(s, key, value, op\)/.test(CLASS)), 'src/lib/utils.js: the client StateSync cut verbatim — its listeners get (value, key, op)');
@@ -131,6 +134,11 @@ const DROP = { dropId: '4242-1', by: 'stop', turnId: 'p1-4242', omitted: 0, item
   ok(sur.items[0].text.length === PUTBACK_ITEM_MAX_CHARS - 1 && verdictOf(sur.items[0].cut), 'droppedRecordFor: a cut never splits a surrogate pair');
   const att = droppedRecordFor([null, 'x', { id: 'q', text: '', attachments: [{ type: 'localImage', name: 'shot.png', mime: null, path: '/Users/me/shot.png', url: 'data:image/png;base64,AAAA' }, { nope: 1 }] }], { dropId: '1-4' });
   ok(att.items.length === 1 && S(att.items[0].attachments) === S([{ type: 'localImage', mime: null, name: 'shot.png' }]), 'droppedRecordFor: attachments are DESCRIPTORS (type / mime / name) — never bytes, a data URL or a path; non-object rows skipped');
+  // B-b79a: what a wrapper's file says waited with it, word for word the record it would write at its end; a wrapper that is ended from outside writes none
+  const waits = { ...droppedRecordFor([row('own-77-1', 'mine', { msgId: 'm2' }), row('own-77-2', 'x'.repeat(PUTBACK_ITEM_MAX_CHARS + 9))], { dropId: '77-end-0', turnId: null }), by: 'exit', goal: true }, left = leftWaitingOf({ pid: 77, queue: [{ id: 'q1', text: 'the program keeps this one', kind: 'user' }], left: waits });
+  ok(!!left && left.type === 'queue_dropped' && left.by === 'exit' && left.dropId === '77-end-0' && left.goal === true && S(left.items.map((i) => [i.msgId, i.text.length, i.cut])) === S([['m2', 4, false], ['m-own-77-2', PUTBACK_ITEM_MAX_CHARS, true]]) && putbackNotice(left).goal === true && putbackNotice(left).n === 2,
+    'leftWaitingOf: the file\'s own record, under the id the wrapper\'s end would have used, with what was cut and that a goal stays paused; not what the program\'s queue holds', left);
+  ok([null, {}, { left: 'x' }, { left: {} }, { left: { dropId: 'a', items: [] } }, { queue: [{ id: 'q1', text: 'a', kind: 'user' }] }].every((m) => leftWaitingOf(m) === null), 'leftWaitingOf: nothing of that kind there ⇒ null');
 
   const m = mergeDraft('my draft', DROP.items);
   ok(m.text === 'first queued' + PUTBACK_SEP + 'second, with a picture' + PUTBACK_SEP + 'my draft' && m.count === 2 && m.prepended === m.text.length - 'my draft'.length, 'mergeDraft: oldest first, blank-line separated, IN FRONT of the draft, `prepended` = the prefix incl. its trailing separator', m);
@@ -181,7 +189,7 @@ function makeClock() {
 }
 const SID = 'e2e00000-0000-4000-8000-00000000c0de';
 const KEY = 'chat:' + SID;
-function world({ cls = CLASS, cases = CASES, handlerSrc = HANDLER, timerSrc = TIMER, land = landDraft, belt = beltValue, arrival = arrivalVerdict, filePath = null, storeUp = true } = {}) {
+function world({ cls = CLASS, cases = CASES, handlerSrc = HANDLER, timerSrc = TIMER, land = landDraft, belt = beltValue, arrival = arrivalVerdict, filePath = null, storeUp = true, Door = DOOR } = {}) {
   const clock = makeClock();
   const wss = { clients: new Set() };
   // the store writer's contract AT THE CALL (lane lg-recovery, r3321: the store's flush is the writer's now): ② reads drafts.json after the flush
@@ -191,9 +199,9 @@ function world({ cls = CLASS, cases = CASES, handlerSrc = HANDLER, timerSrc = TI
   const stores = { drafts: store };
   const session = { id: SID };
   const activeSessions = new Map([[SID, session]]);
-  const handle = new Function('getSyncStore', 'activeSessions', 'putbackBelt', `return function handle(data, ws) { switch (data.type) {\n${cases}\n} };`)((n) => stores[n], activeSessions, belt);
+  const handle = new Function('getSyncStore', 'activeSessions', 'putbackBelt', 'endedBelt', `return function handle(data, ws) { switch (data.type) {\n${cases}\n} };`)((n) => stores[n], activeSessions, belt, Door.endedBelt);
   const lines = [];
-  const door = DOOR.create({ getSyncStore: (n) => (storeUp ? stores[n] : undefined), log: (l) => lines.push(String(l)) });
+  const door = Door.create({ getSyncStore: (n) => (storeUp ? stores[n] : undefined), activeSessions, log: (l) => lines.push(String(l)) });
   const fetchFake = async (url) => { const st = stores[String(url).split('/').pop()]; return { ok: !!st, json: async () => JSON.parse(S(st ? st.getSnapshot() : {})) }; };
   const StateSync = new Function('fetch', 'arrivalVerdict', cls + '\nreturn StateSync;')(fetchFake, arrival);
   const client = (name, { up = 5, down = 5 } = {}) => {
@@ -239,8 +247,6 @@ function world({ cls = CLASS, cases = CASES, handlerSrc = HANDLER, timerSrc = TI
   const feed = (msg) => door.onLiveRecord(session, SID, msg);
   return { clock, store, log, session, activeSessions, handle, door, lines, client, record, feed };
 }
-const row = (id, text, extra = {}) => ({ id, msgId: 'm-' + id, ts: 1, text, cut: false, attachments: [], ...extra });
-
 // ── §2 THE DOOR ──
 console.log('§2 the door — the ONE writer over the real drafts store');
 {
@@ -291,6 +297,122 @@ console.log('§2 the door — the ONE writer over the real drafts store');
   let threw2 = null; try { w3.door.onLiveRecord(null, SID, null); w3.door.onLiveRecord({}, SID, { kind: 'queue_dropped', dropId: 'q', items: 'nope' }); w3.door.onLiveRecord({ _putbackSeen: 'corrupt' }, SID, { type: 'queue_dropped', dropId: 'z', items: [row('a', 'b')] }); } catch (e) { threw2 = e; }
   ok(!threw2, '② a malformed record / a missing session / a corrupt memory never throws into the gate');
   fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+// ── §2b A WRAPPER THAT WAS KILLED OUTRIGHT (row B-b79a) ──
+console.log('§2b a wrapper that was killed outright said nothing: the hub gives back what waited with it, from its file, and the exit says how many');
+{
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-putback-left-')), BUF = path.join(root, 'buffers'), META = path.join(root, 'meta'); for (const d of [BUF, META]) fs.mkdirSync(d);
+  require(path.join(REPO, 'src/server/unexpected-exit.js')).onExit = () => { };   // (nothing is started again in here)
+  const SS = 'src/server/session-stdout.js', ssRed = (from, to) => { const m = { exports: {} }; new Function('module', 'exports', 'require', editAnchor(read(SS), from, to, SS))(m, m.exports, createRequire(path.join(REPO, SS))); return m.exports; };
+  /** `torn`: its file does not parse; `shut`: it cannot be read at all (a folder stands in its place); `rows`: the list the page has */
+  const left = async (held, name, { Stdout = require(path.join(REPO, SS)), torn = false, shut = false, rows = null } = {}) => {
+    const w = world(), frames = [], id = SID, file = path.join(BUF, SID + '.json'), pid = noProcessPid(2); w.store.set(KEY, 'half a line'); w.clock.run();
+    const eng = Stdout.create({ rootDir: root, BUFFERS_DIR: BUF, META_DIR: META, DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: '', CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: w.activeSessions, engine: {}, checkClaudeGoalStatus() { },
+      broadcastToSession: (s, sid, m) => frames.push(m), broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (h) => h, agentEnv: () => process.env, sbSeenFirst() { }, getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null,
+      getNoConvoRef: () => null, getDeliver: () => null, getPages: () => null, getPermissionRules: () => null, getSyncStore: () => w.store });
+    fs.rmSync(file, { recursive: true, force: true }); if (shut) fs.mkdirSync(file); else fs.writeFileSync(file, torn ? '{"left": {' : JSON.stringify({ pid, queue: [{ id: 'q1', text: 'the program keeps this one', kind: 'user' }], queueReadAt: 1, ...(held.length ? { left: { ...droppedRecordFor(held, { dropId: '9-end-0', turnId: null }), by: 'exit' } } : {}) }));
+    let ends = null; const s = Object.assign(w.session, { name, mode: 'terminal', backend: 'shell', backendSessionId: 'conv-2b', clients: new Map(), buffer: '', socketPath: null, cwd: root, sockName: 'cw-9-1796200000009' });
+    eng.setupSessionPty(s, id, { pid, onData() { }, onExit(cb) { ends = cb; }, write() { }, resize() { }, kill() { } }, { cleanupOnExit: true }); if (rows) s._normalizer = { listeners: [], _queue: rows }; ends({ exitCode: null });
+    for (let i = 0; i < 500 && !frames.some((f) => f.type === 'exited'); i++) await new Promise((r) => setTimeout(r, 10));
+    w.clock.run();
+    for (let i = 0; i < 500 && !shut && fs.existsSync(file); i++) await new Promise((r) => setTimeout(r, 10));   // an end puts the run's files away behind its frame: the next scene's stand under the same name
+    return { draft: w.store.get(KEY), putBack: frames.filter((f) => f.type === 'exited').map((f) => ('putBack' in f ? (f.putBack.lost ? `${f.putBack.n} lost` : f.putBack.n) : 'none')) };
+  };
+  const two = await left([row('own-1-1', 'typed under another mode')], 'two'), none = await left([], 'none');
+  ok(S(two) === S({ draft: 'typed under another mode\n\nhalf a line', putBack: [1] }), '②b the person\'s words stand in front of the draft, and the exit says how many; the program\'s row is not among them', two);
+  ok(S(none) === S({ draft: 'half a line', putBack: ['none'] }), '②b CONTROL: with nothing of that kind in the file the draft stays as it is, and the exit says nothing of it', none);
+  const torn = { torn: true, rows: [{ id: 'q1', kind: 'user' }, { id: 'own-1-1', kind: 'user', held: 'mode' }] }, unread = await left([], 'torn', torn), unreadRed = await left([], 'torn too', { ...torn, Stdout: ssRed("settle.torn ? { unread: 'it did not read whole' } : null", 'null') });
+  ok(S(unread) === S({ draft: 'half a line', putBack: ['1 lost'] }) && S(unreadRed) === S({ draft: 'half a line', putBack: ['none'] }), '②b its file does not parse: how many waited with it is known from the list on the page, and the exit says that nothing keeps them; RED (taken for an empty one): not a word', { unread, unreadRed });
+  const shut = await left([], 'shut', { ...torn, torn: false, shut: true }), shutRed = await left([], 'shut too', { ...torn, torn: false, shut: true, Stdout: ssRed("catch (e) { torn = !!e && e.code !== 'ENOENT'; }", 'catch { }') });
+  ok(S(shut) === S({ draft: 'half a line', putBack: ['1 lost'] }) && S(shutRed) === S({ draft: 'half a line', putBack: ['none'] }), '②b its file answers with an error and not with its bytes: the same is said; RED (any error taken for «no such file»): not a word', { shut, shutRed });
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
+// ── §2c THE END AND ITS WORDS (row B-b79a) ──
+console.log('§2c what waited at an end is given back once, into the box where its conversation stands now, and said as lost where nobody can resume it');
+{
+  const PB = 'src/server/queue-putback.js', PB_SRC = read(PB), CONV = 'thread-2c', NEXT = 'c0de0000-0000-4000-8000-00000000c0de', THIRD = 'c0de0000-0000-4000-8000-00000000c0df', boxOf = (w, id) => w.store.get('chat:' + id) || null;
+  const red = (from, to) => { const m = { exports: {} }; new Function('module', 'exports', 'require', editAnchor(PB_SRC, from, to, PB))(m, m.exports, createRequire(path.join(REPO, PB))); return m.exports; };
+  const left = (dropId, ...texts) => ({ type: 'queue_dropped', dropId, by: 'exit', items: texts.map((t, i) => row('e' + i, t)), omitted: 0 }), LEFT = left('5-end-0', 'typed before'), ALL = 'typed before\n\nhalf a line';
+  const that = (w, conv = CONV) => Object.assign(w.session, { backend: 'codex', backendSessionId: conv });
+  /** a run of that conversation ends as `act` says → what the exit says of it, what stands in its box then, and whether the journal says that nothing brings the words back */
+  const story = (act, { Door = DOOR, conv = CONV } = {}) => {
+    const w = world({ Door }); that(w, conv); w.store.set(KEY, 'half a line'); const facts = act(w);
+    return { n: facts ? facts.n : null, lost: !!(facts && facts.lost), box: boxOf(w, SID), said: w.lines.some((l) => /nothing brings them back \(it had no conversation of its own yet/.test(l)) };
+  };
+  const is = (r, want) => S(r) === S({ n: null, lost: false, box: ALL, said: false, ...want });
+  const said1 = (w) => { w.feed(LEFT); return w.door.atEnd(w.session, SID); }, unsaid1 = (w) => w.door.atEnd(w.session, SID, LEFT), both1 = (w) => { w.feed(LEFT); return w.door.atEnd(w.session, SID, LEFT); };
+  const said = story(said1), unsaid = story(unsaid1), nothing = story((w) => w.door.atEnd(w.session, SID));
+  ok(is(said, {}) && is(unsaid, { n: 1 }) && is(nothing, { box: 'half a line' }), '②c the wrapper said it at its end: its words stand in the box; it could not say it: the same, from its file, and the exit says how many; nothing waited: the box stays as it was', { said, unsaid, nothing });
+  const two = story(both1), twoRed = story(both1, { Door: red('fresh = !!d && firstSeen(session, d.dropId)', 'fresh = !!d') });
+  ok(is(two, {}) && twoRed.n === 1, '②c said and in the file too: one put-back, said once; RED (the record\'s id not asked): said a second time', { two, twoRed });
+  // an end of the same run in the hub's next life: its record bears the mark of what was given back then
+  const again1 = (mark) => (w) => { w.session._waitedBefore = mark; return unsaid1(w); }, before = story(again1(leftMark(LEFT))), others = story(again1(leftMark(left('5-end-0', 'typed')))), beforeRed = story(again1(leftMark(LEFT)), { Door: red('session._waitedBefore === leftMark(left)', 'false') });
+  ok(is(before, { box: 'half a line' }) && is(others, { n: 1 }) && is(beforeRed, { n: 1 }), '②c given back at an end the hub saw in its life before, as the run\'s record says: not a second time; a record that speaks of other words says nothing of these; RED (the record not asked)', { before, others, beforeRed });
+  const kept = async (onDisk, Door = DOOR) => { const w = world({ Door }); that(w); w.store.durable = async () => onDisk; const none = await w.door.keptBack(w.session); w.door.atEnd(w.session, SID, LEFT); return [none, await w.door.keptBack(w.session)]; };
+  const onDisk = await kept(true), owed = await kept(false), owedRed = await kept(false, red("(typeof store.durable !== 'function' || await store.durable())", 'true')), asked = [], aside = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-putback-disk-')), FILE = path.join(aside, 'drafts.json'), stores = [null, FILE].map((f) => { const s = new SyncStore('drafts', f, { clients: new Set() }, { writer: { dirty() { }, durable: async (x) => { asked.push(x); return false; } } }); return s.durable(); });
+  ok(S(onDisk) === S([null, leftMark(LEFT)]) && S(owed) === S([null, null]) && S(owedRed) === S(onDisk) && S(await Promise.all(stores)) === S([true, false]) && S(asked) === S([FILE]), '②c the mark is said once the drafts are on the disk, by their writer\'s own word; RED (that not asked): said while the disk does not have them', { onDisk, owed, owedRed, asked });
+  fs.rmSync(aside, { recursive: true, force: true });
+  const STANDS = "if (!standsAt(String(store.get(to) || ''), words)) land(", found = (w) => { w.store.set(KEY, ALL); return w.door.atEnd({ backend: 'codex' }, SID, LEFT, CONV); }, dead = story(found), deadRed = story(found, { Door: red(STANDS, 'land(') });
+  ok(is(dead, { n: 1 }) && deadRed.box === 'typed before\n\n' + ALL, '②c found dead at the hub\'s start, its words in the box since the life before: they are not put there again; RED: twice', { dead, deadRed });
+  const part = (w) => { w.store.set(KEY, 'google it later'); return w.door.atEnd(w.session, SID, left('5-end-0', 'go')); }, short = story(part), shortRed = story(part, { Door: red(STANDS, "if (!String(store.get(to) || '').includes(words)) land(") });
+  ok(is(short, { n: 1, box: 'go\n\ngoogle it later' }) && shortRed.box === 'google it later', '②c a short word that stands inside a longer one of the box is not that word; RED (any part of it): it is gone', { short, shortRed });
+  // no conversation of its own yet: nobody can resume it
+  const own = { conv: null }, late1 = (w) => { w.feed(LEFT); w.store.set(KEY, ''); return w.door.atEnd(w.session, SID); }, stood1 = (w) => { w.store.set(KEY, ALL); return unsaid1(w); }, stood = story(stood1, own), lost = story(unsaid1, own), lostSaid = story(said1, own), emptied = story(late1, own);
+  const lostRed = story(stood1, { ...own, Door: red('(words && (!store || !conv)) || back', 'back') }), saidRed = story(said1, { ...own, Door: red('(words && (!store || !conv)) || back', 'words && (!store || !conv)') }), emptiedRed = story(late1, { ...own, Door: red("(session._putbackBelt || []).some((b) => standsAt(String(store.get('chat:' + id) || ''), b.prefix))", '(session._putbackBelt || []).length > 0') });
+  ok([lost, stood].every((r) => is(r, { n: 1, lost: true, said: true })) && is(lostSaid, { n: 0, lost: true, said: true }), '②c ended before it had a conversation of its own: the exit says that nothing keeps them, and so does the journal; the same where they stand in the box since the hub\'s life before, and where its own record had put them back', { lost, stood, lostSaid });
+  ok(lostRed.lost === false && saidRed.lost === false, 'RED (the one, then the other not looked at): the person is told that they come back', { lostRed, saidRed });
+  ok(is(emptied, { box: null }) && emptiedRed.lost === true, '②c …but a box its person has emptied has lost nothing; RED (its words not looked for): said all the same', { emptied, emptiedRed });
+  // nowhere to put them, or nothing to read them from → [how many, is it said as lost, the journal]
+  const told = (from, { Door = DOOR, storeUp = true, first = () => { } } = {}) => { const w = world({ Door, storeUp }); that(w); w.session._normalizer = { _queue: [{ id: 'q1', kind: 'user' }, { id: 'own-1-1', kind: 'user', held: 'mode' }, { id: 'own-1-2', kind: 'peer', held: 'mode' }] }; first(w); const had = w.lines.length, f = w.door.atEnd(w.session, SID, from); return [f ? f.n : null, !!(f && f.lost), w.lines.slice(had).map((l) => l.replace(/^\[queue-putback\] [^:]*: /, '')).join('; ')]; };
+  const noStore = told(LEFT, { storeUp: false }), noStoreRed = told(LEFT, { storeUp: false, Door: red('(words && (!store || !conv)) || back', '(words && !conv) || back') });
+  ok(S(noStore) === S([1, true, 'ended with words that waited or were given back — nothing brings them back (the drafts store is not up, dropId 5-end-0)']) && S(noStoreRed) === S([1, false, '']), '②c no drafts store: the exit and the journal say that nothing keeps them; RED (not asked for): they are said to come back', { noStore, noStoreRed });
+  const NOT_READ = { unread: 'EIO' }, NONE = 'none is known of', unread = told(NOT_READ), recorded = told(NOT_READ, { first: (w) => w.feed(LEFT) }), SAYS = (what) => `ended, and what waited with its wrapper could not be read (EIO): ${what}`;
+  const unreadRed = told(NOT_READ, { Door: red('if (left && left.unread) {', 'if (false) {') }), theirsRed = told(NOT_READ, { Door: red('queueRowOwn(r) && ', '') }), recordedRed = told(NOT_READ, { first: (w) => w.feed(LEFT), Door: red('(session._putbackSeen || []).some((x) => /-end-\\d+$/.test(x)) ? 0 : ', '') });
+  ok(S(unread) === S([1, true, SAYS('1 message(s) are not given back')]) && S(recorded) === S([null, false, SAYS(NONE)]), '②c its file cannot be read: the person\'s message that waited with the wrapper is said as lost, not the program\'s own row nor another conversation\'s; where the wrapper\'s record was read, that one gave it back', { unread, recorded });
+  ok(S(unreadRed) === S([null, false, '']) && theirsRed[0] === 2 && recordedRed[1] === true, 'RED (taken for an empty file; the program\'s row counted; that record not asked for): not a word; one too many; said as lost though it stands in the box', { unreadRed, theirsRed, recordedRed });
+  const files = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-putback-file-')); fs.writeFileSync(path.join(files, 'torn.json'), '{"left": {'); fs.mkdirSync(path.join(files, 'folder.json')); fs.writeFileSync(path.join(files, 'has.json'), S({ left: LEFT }));
+  const onFile = (await Promise.all(['none', 'torn', 'folder', 'has'].map((n) => DOOR.leftOnFile(files, n)))).map((r) => r && (r.unread || r.dropId)); fs.rmSync(files, { recursive: true, force: true });
+  ok(S(onFile) === S([null, 'SyntaxError', 'EISDIR', '5-end-0']), '②c its file is not there: nothing waited; it does not parse, or cannot be read: that is said, never taken for nothing', onFile);
+  // A PAGE THAT WAS AWAY AT THAT END saves its box as it knew it
+  const away = ({ Door = DOOR, goesOn = false } = {}) => {
+    const w = world({ Door }); that(w); w.store.set(KEY, 'half a line'); const knew = w.store.version; w.door.atEnd(w.session, SID, LEFT); w.activeSessions.delete(SID);
+    if (goesOn) { w.activeSessions.set(NEXT, { id: NEXT }); w.door.goesOn(NEXT, SID); }
+    w.handle({ type: 'state-set', store: 'drafts', key: KEY, value: 'half a line, and more', basedOn: knew }, { readyState: 1, send() { } }); w.store.flush(); return boxOf(w, goesOn ? NEXT : SID);
+  };
+  const MORE = 'typed before\n\nhalf a line, and more', late = [away(), away({ goesOn: true })], lateRed = [away({ Door: red("if (store && boxNow(store, id) === 'chat:' + id) keepBelt(", 'if (false) keepBelt(') }), away({ goesOn: true, Door: red('      beltsOf(store).delete(from);\n', '') })];
+  ok(S(late) === S([MORE, MORE]), '②c a page that was away as the run ended saves its box behind that: what came back stays in front, in the ended run\'s box and in the one its conversation went on in', late);
+  ok(lateRed[0] === 'half a line, and more' && lateRed[1] !== MORE, 'RED (the ended run\'s belt not kept; not let go as the box went on): they are written over; they stand there twice', lateRed);
+  // A NEXT RUN WAS BEGUN BEFORE THE FILE WAS READ (it is read off the loop, up to two seconds): the box has gone on, and what waited goes after it
+  const gap = (after = () => { }, Door = DOOR) => {
+    const w = world({ Door }), n = { id: NEXT }, begins = (id, s, from) => { w.activeSessions.delete(from); w.activeSessions.set(id, s); w.door.goesOn(id, from); }; that(w); w.store.set(KEY, 'half a line');
+    begins(NEXT, n, SID); after(w, begins); const f = w.door.atEnd(w.session, SID, LEFT);
+    return { n: f && f.n, ended: boxOf(w, SID), next: boxOf(w, NEXT), third: boxOf(w, THIRD), belt: (n._putbackBelt || []).map((b) => b.prefix) };
+  };
+  const goes = (r, want) => S(r) === S({ n: 1, ended: null, next: null, third: null, belt: ['half a line\n\n'], ...want }), THERE = { next: ALL, belt: ['half a line\n\n', 'typed before\n\n'] };
+  const next = gap(), nextRed = gap(undefined, red('const to = boxNow(store, id);', "const to = 'chat:' + id;")), beltRed = gap(undefined, red("land(to === 'chat:' + id ? session : activeSessions.get(to.slice(5)), to, d, store)", 'land(session, to, d, store)'));
+  ok(goes(next, THERE), '②c the next run began first: the words stand in its box, in front of what went on there, and under its belt', next);
+  ok(nextRed.next === 'half a line' && nextRed.ended !== null, 'RED (the ended run\'s own box): they stand under a run nobody shows', nextRed);
+  ok(beltRed.next === ALL && beltRed.belt.length === 1, 'RED (the belt of the ended run): a page that had not seen them writes over them', beltRed);
+  const third = gap((w, begins) => begins(THIRD, { id: THIRD }, NEXT)), again = (w) => w.activeSessions.set(SID, w.session), listed = gap(again), listedRed = gap(again, red("typeof store.goneTo === 'function' && !activeSessions.has(to.slice(5)) && (", "typeof store.goneTo === 'function' && ("));
+  ok(goes(third, { third: ALL }), '②c …and where that one has ended too, they follow to the one after it', third);
+  ok(listed.next === 'half a line' && (listed.ended || '').trimEnd() === 'typed before' && listedRed.next === ALL, '②c a run that is listed again keeps its own; RED (not asked): they go to the other', { listed, listedRed });
+  // WHILE THE DRAFTS CANNOT BE READ (a folder stands where their file belongs), and then they can: the real store, held and lifted
+  const lifts = async (act) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-putback-unread-')), file = path.join(root, 'drafts.json'); fs.mkdirSync(file);
+    const w = world({ filePath: file }), begins = () => { w.activeSessions.delete(SID); w.activeSessions.set(NEXT, { id: NEXT }); w.door.goesOn(NEXT, SID); }; that(w);
+    const held = !!w.store.held(); act(w, begins); fs.rmdirSync(file); fs.writeFileSync(file, S({ version: 3, data: { [KEY]: 'half a line' } })); const lifted = await w.store._hold.again(); w.store._hold.stop();
+    const out = { held, lifted: lifted === true && !w.store.held(), ended: (boxOf(w, SID) || '').trimEnd() || null, next: (boxOf(w, NEXT) || '').trimEnd() || null }; fs.rmSync(root, { recursive: true, force: true }); return out;
+  };
+  const isLift = (r, want) => S(r) === S({ held: true, lifted: true, ended: null, next: null, ...want });
+  const alone = await lifts(unsaid1), thenNext = await lifts((w, begins) => { unsaid1(w); begins(); }), nextThen = await lifts((w, begins) => { begins(); unsaid1(w); });
+  ok(isLift(alone, { ended: ALL }) && isLift(thenNext, { next: ALL }) && isLift(nextThen, { next: ALL }), '②c ended while the drafts cannot be read: once they can its words stand in its box, and in the next run\'s where one was begun meanwhile, before it or after', { alone, thenNext, nextThen });
+  // the doors that end a run
+  const wh = read('src/ws-handler.js'), ss = read('src/server/session-stdout.js'), br = read('src/server/boot-restore.js');
+  ok(gateOf((wh.match(/reason: 'terminated', \.\.\.gaveBack\(waited\) \}/g) || []).length === 2 && (wh.match(/type: 'exited',[^\n]*reason: 'terminated'/g) || []).length === 2) && gateOf((ss.match(/\bgiveBackLeft\(/g) || []).length === 2)
+    && gateOf((br.match(/create\(\{ getSyncStore, activeSessions \}\)\.atEnd\(/g) || []).length === 1) && gateOf(/\.atEnd\(session, \(session\._metaUnread && session\._metaUnread\.id\) \|\| data\.sessionId, waited\)/.test(wh)) && verdictOf(/putback\.atEnd\(\{ backend \}, id, await PB\.leftOnFile\(BUFFERS_DIR, id\), claudeSessionId\);\n\s*boxGoesOver\(putback, id, backend, claudeSessionId\);/.test(br)),
+    '②c every door that ends a run asks it: the program\'s own exit and the end of the re-attach tries, Terminate (both its ways), a socket found dead at the start and a second one of one conversation (driven: test-boot-probes-pairs)');
 }
 
 // ── §3 THE CLIENT ──
@@ -451,7 +573,7 @@ console.log('§4 the normalizers — ONE base method, the three envelopes');
 console.log('§5 wiring pins');
 {
   const ss = read('src/server/session-stdout.js');
-  ok(gateOf(/getSyncStore = \(\) => null \}\) \{/.test(ss)) && gateOf(/const putback = require\('\.\/queue-putback\.js'\)\.create\(\{ getSyncStore \}\);/.test(ss)) && gateOf(/const helpersFor = \(id\) => \(\{ \.\.\.stdoutHelpers, feedLive: \(s, m\) => \{ putback\.onLiveRecord\(s, id, m\); stdoutHelpers\.feedLive\(s, m\); \} \}\);/.test(ss)) && verdictOf(/consumer\.attach\(session, id, ptyProcess, helpersFor\(id\)\);/.test(ss)), 'session-stdout: the door is built once (getSyncStore defaults to null for every other create() caller) and rides the ONE gate per attach, BEFORE the normalizer');
+  ok(gateOf(/getSyncStore = \(\) => null \}\) \{/.test(ss)) && gateOf(/const putback = require\('\.\/queue-putback\.js'\)\.create\(\{ getSyncStore, activeSessions \}\);/.test(ss)) && gateOf(/const helpersFor = \(id\) => \(\{ \.\.\.stdoutHelpers, feedLive: \(s, m\) => \{ putback\.onLiveRecord\(s, id, m\); stdoutHelpers\.feedLive\(s, m\); \} \}\);/.test(ss)) && verdictOf(/consumer\.attach\(session, id, ptyProcess, helpersFor\(id\)\);/.test(ss)), 'session-stdout: the door is built once (getSyncStore defaults to null for every other create() caller) and rides the ONE gate per attach, BEFORE the normalizer');
   ok(verdictOf(/getSyncStore: \(name\) => \{ try \{ return getSyncStore\(name\); \} catch \{ return null; \} \}/.test(read('server.js'))), 'server.js hands session-stdout a LAZY drafts-store getter (the store is built later in boot)');
   const consumers = ['claude-stream-json', 'codex-events', 'acp-events'].map((f) => read(`src/server/stdout/${f}.js`));
   ok(verdictOf(consumers.every((s) => !/queue_dropped/.test(s))), 'no stdout consumer spells queue_dropped — the door sits at the gate, never in a parse block');
@@ -471,7 +593,7 @@ console.log('§5 wiring pins');
   ok(verdictOf(/const putBack = dropped\.filter\(\(q\) => !q\.origin\);/.test(cw)), 'chat-wrapper: only the person\'s rows come back — a frame VibeSpace typed (webui_origin: auto-resume / dispatch) is dropped, never put into the composer');
   ok(!/'queue-cleared'/.test(acp) && !/send \$\{userDropped/.test(acp), 'acp-wrapper: the «send them again» queue-cleared notice is retired (the toast is the ONE notice on every harness)');
   const ws = read('src/ws-handler.js');
-  ok(gateOf(/const \{ beltValue: putbackBelt \} = require\('\.\/queue-putback\.js'\);/.test(ws)) && verdictOf(/data\.store === 'drafts' && data\.key\.startsWith\('chat:'\) \? activeSessions\.get\(data\.key\.slice\(5\)\)\?\._putbackBelt : null;/.test(ws)), 'ws-handler: the belt reads the session\'s put-back memory on a drafts chat:<id> set only');
+  ok(gateOf(/const \{ beltValue: putbackBelt \} = require\('\.\/queue-putback\.js'\);/.test(ws)) && verdictOf(/data\.store === 'drafts' && data\.key\.startsWith\('chat:'\) \? activeSessions\.get\(data\.key\.slice\(5\)\)\?\._putbackBelt \|\| endedBelt\(store, data\.key\.slice\(5\)\) : null;/.test(ws)), 'ws-handler: the belt reads the session\'s put-back memory, or that of a run that has ended, on a drafts chat:<id> set only');
   ok(verdictOf(/'codex:rollout:event\/queue_dropped': sh\(\['type', 'dropId', 'by', 'turnId', 'items', 'omitted'\]\)/.test(read('src/record-shape.js'))), 'record-shape: the codex queue_dropped row (no field-drift card on the routed event)');
   const view = read('src/lib/chat-view.js');
   ok(gateOf(/op\.subtype === 'queue-putback'/.test(view)) && gateOf(/showToast\(parts\.join\(' · '\), \{ duration: 6000 \}\)/.test(view)) && verdictOf(/setQueueOpResult\(op\.id, op\.ok !== false, op\.text \|\| '', op\.queueOp \|\| null\)/.test(view)), 'chat-view: the ONE toast for queue-putback; the queue result names its verb to the composer');
@@ -492,12 +614,12 @@ console.log('§5 wiring pins');
     'B-4f35: beside «reconnecting» the page says that case in its own words (never «nothing is lost»): it knows it by the very line the attach writes; zh AND ja entries');
   ok(gateOf(!!late) && verdictOf(read('src/agentd/attach-cli.js').includes(`'the program there ${late && late[1]}. It still runs'`) && bar.includes(`INPUT_LATE.test(String(err || '')) ? t('${LATE_KEY}')`) && [zh, ja].every((d) => d.includes(`"${LATE_KEY}":`))), 'B-4f35: …and one that was given more than its machine keeps waiting has its own: it is not said to have closed anything');
   // …and at a conversation's end: what of a message could not go back is said beside its words
-  const exitPart = (src) => { const i = src.indexOf("op.subtype === 'queue-putback' && op.by === 'exit'"), k = src.indexOf('return;', i); return i < 0 || k < 0 ? '' : src.slice(i, k); };
+  const exitPart = (src) => { const i = src.indexOf('  _sayEndPutBack(op) {\n'), k = src.indexOf('\n  }\n', i); return i < 0 || k < 0 || !src.includes("if (op.subtype === 'queue-putback' && op.by === 'exit') { this._endPutBack(op); return; }") || !src.includes("this._endPutBack(msg.putBack && typeof msg.putBack === 'object' ? msg.putBack : null, true);") ? '' : src.slice(i, k); };   // B-b79a: one method for the wrapper's record and the `exited` frame
   const lostSaid = (part) => part.includes("if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));") && part.includes("if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));");
   ok(gateOf(!!exitPart(view)) && verdictOf(lostSaid(exitPart(view))), 'B-4f35: a message with a picture that comes back at a conversation\'s end: its words are back, and that the picture is not is said');
-  const ENDED_ACTS = '{n} answer(s) or command(s) did not reach the agent: it had ended', endSaid = (part) => part.startsWith("op.subtype === 'queue-putback' && op.by === 'exit' && (op.n > 0 || op.acts > 0 || op.images > 0 || op.others > 0)) {") && part.includes(`if (op.acts > 0) said.push(t('${ENDED_ACTS}', { n: op.acts }));`) && part.includes(`if (!(op.n > 0) && (op.images > 0 || op.others > 0)) said.push(t('${ONLY_KEY}'));`);
+  const ENDED_ACTS = '{n} answer(s) or command(s) did not reach the agent: it had ended', endSaid = (part) => part.includes('if (said.length) showToast(') && part.includes(`if (op.acts > 0) said.push(t('${ENDED_ACTS}', { n: op.acts }));`) && part.includes(`if (!(op.n > 0) && (op.images > 0 || op.others > 0)) said.push(t('${ONLY_KEY}'));`);
   ok(verdictOf(endSaid(exitPart(view)) && [zh, ja].every((d) => d.includes(`"${ENDED_ACTS}":`))), 'B-4f35: …and an answer or a command that did not arrive before that end, or a message of attachments alone, is said there too, with no message beside it; zh AND ja entries');
-  ok(!endSaid(exitPart(view).replace(' || op.acts > 0', '')), 'RED (that branch for messages alone, in a copy): the count opens nothing');
+  ok(!endSaid(exitPart(view).replace(/^ +if \(op\.acts.*$/gm, '')), 'RED (its line cut, in a copy): the count is gone without a word');
   ok(!lostSaid(exitPart(view).replace(/^ +if \(op\.(images|others).*$/gm, '')), 'RED (the release\'s branch, those two lines cut): the picture is gone without a word');
   ok(verdictOf(read('src/message-window.js').includes("...(d.by === 'exit' || d.by === 'held' || d.by === 'full' || d.by === 'unread' ? { by: d.by } : {})")), 'src/message-window.js: the meta op carries the causes «held», «full» and «unread» as it carries «exit»');
   const FULL_KEY = 'Too much is waiting for the agent already — {n} message(s) put back into the input box';   // B-a134: the Codex wrapper's bound, its link may stand

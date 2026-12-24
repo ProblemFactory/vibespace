@@ -543,7 +543,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       // decides that the wrapper serves the text — two gates sharing a regex
       // were what round 3 had, and the declaration they fed was unreachable.
       ok('WIRING PIN: the retraction and the executor are behind ONE gate (one regex, no second spelling to drift)',
-        /if \(!attachments\.length && isWrapperSlashCommand\(text\)\) \{\n\s*retractUserRecord\(msg\.msgId, 'served by the wrapper as a slash command'\);\n\s*await starting\(\(\) => applySlashCommand\(text, msg\.msgId\)\);\n\s*return;\n\s*\}/.test(cw9)
+        /if \(!attachments\.length && isWrapperSlashCommand\(text\)\) \{\n\s*retractUserRecord\(msg\.msgId, 'served by the wrapper as a slash command'\);\n\s*await starting\(\(\) => applySlashCommand\(text, msg\.msgId, under\)\);\n\s*return;\n\s*\}/.test(cw9)
         // ONE regex object, used by the predicate AND by the executor: a second
         // literal listing the commands is what would drift the two apart.
         && /^const SLASH_COMMAND_RE = /m.test(cw9)
@@ -553,9 +553,9 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       // …and it is withdrawn BEFORE the command runs: /compact takes 1–2
       // minutes, and a wrapper killed inside that window would otherwise leave
       // a claim standing over a message it never sent.
-      ok('WIRING PIN: the retraction precedes the await, not the return', cw9.indexOf("retractUserRecord(msg.msgId, 'served by the wrapper as a slash command')") < cw9.indexOf('await starting(() => applySlashCommand(text, msg.msgId));'));
-      ok('WIRING PIN: every path where the submission never lands AS WRITTEN retracts — turn/start, thread/queue/add, an explicit remove, the Stop sweep, a wrapper-served slash command, an EDIT, a jump\'s act ended unrun, a Stop while it waited for a rewind, one refused because too many wait',
-        (cw9.match(/retractUserRecord\(/g) || []).length === 10
+      ok('WIRING PIN: the retraction precedes the await, not the return', cw9.indexOf("retractUserRecord(msg.msgId, 'served by the wrapper as a slash command')") < cw9.indexOf('await starting(() => applySlashCommand(text, msg.msgId, under));'));
+      ok('WIRING PIN: every path where the submission never lands AS WRITTEN retracts — turn/start, thread/queue/add, an explicit remove, the Stop sweep, a wrapper-served slash command, an EDIT, a jump\'s act ended unrun, a Stop while it waited for a rewind, one refused because too many wait; and for a row that waits with the wrapper: taken out, edited, its start refused (a person\'s, another conversation\'s), a typed pick',
+        (cw9.match(/retractUserRecord\(/g) || []).length === 15
         && /retractUserRecord\(msgId, `\$\{HELD_MAX\} wait already`\)/.test(cw9)   // B-a134: heldRefused
         && /retractUserRecord\(entry\.cid, why\);   \/\/ it never reaches the app-server/.test(cw9)   // B-60a0 U4: a jump's act ended, its row known gone (jumpEnd)
         && /retractUserRecord\(msg\.msgId \|\| cid, 'thread\/queue\/add failed: '/.test(cw9)
@@ -563,7 +563,9 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
         && /retractUserRecord\(item\.clientUserMessageId, 'removed from the queue before it ran'\)/.test(cw9)
         && /retractUserRecord\(cid, 'dropped by Stop before it ran'\)/.test(cw9)
         && /retractUserRecord\(msg\.msgId, 'served by the wrapper as a slash command'\)/.test(cw9)
-        && /retractUserRecord\(r\.msgId, `given back by /.test(cw9)   // B-437e unit 3b: heldBack
+        && /retractUserRecord\(r\.msgId \|\| r\.cid, `given back by /.test(cw9)   // B-437e unit 3b: heldBack
+        && /retractUserRecord\(row\.msgId \|\| row\.cid, 'removed from the queue before it ran'\)/.test(cw9) && /retractUserRecord\(row\.msgId, 'edited before it ran'\)/.test(cw9)   // B-b79a: ownRowOp
+        && /if \(msg\.row && msg\.row\.cid\) retractUserRecord\(msg\.row\.cid, 'turn\/start failed: '/.test(cw9)
         && /retractUserRecord\(cid, 'edited before it ran'\)/.test(cw9),
         (cw9.match(/retractUserRecord\([^)]*\)/g) || []).join(' | '));
       ok('…and a retraction is only ever emitted for a record we actually wrote', /if \(!msgId \|\| !recordedUserCids\.has\(msgId\)\) return false;/.test(cw9));

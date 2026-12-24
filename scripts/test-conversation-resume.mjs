@@ -311,8 +311,8 @@ console.log('— ⑤ THE KEPT-RECORD FACTS');
   ok(nameOf(k()) === 'sess-7-1' && kf(k(), { goal: 'ship it', goalStatus: 'active' }).goal === 'active', '⑤ the wrapper\'s active goal ⇒ active (its sidecar named by the meta\'s webui id)');
   ok(['complete', 'paused', 'cleared'].every((st) => kf(k(), { goal: null, goalStatus: st }).goal === 'none') && kf(k(), { goal: null, goalStatus: null }).goal === 'none', '⑤ a goal STATED complete / paused / cleared, or stated absent (the keys held, null) ⇒ none');
   ok(kf(k(), { mode: 'chat' }).goal === 'unknown' && kf(k(), { mode: 'chat', streaming: false }).goal === 'unknown', '⑤ «NO GOAL STATED» IS NOT «NO GOAL»: a sidecar that never names a goal (its goal read failed, the wrapper died first) ⇒ unknown (must 1)');
-  ok(kf(k(), { queue: [{}, {}], queueReadAt: 1793499999000 }).queue === 2 && kf(k(), { queue: [], queueReadAt: 1793499999000 }).queue === 0 && kf(k(), { queue: [] }).queue === null && kf(k(), {}).queue === null,
-    '⑤ the thread queue a sidecar states only with the wrapper\'s READ mark (queueReadAt): its length; an empty list never read, or none ⇒ null (主开发 14:51Z)');
+  ok(kf(k(), { queue: [{}, {}], queueReadAt: 1793499999000 }).queue === 2 && kf(k(), { queue: [], queueReadAt: 1793499999000 }).queue === 0 && kf(k(), { queue: [] }).queue === null && kf(k(), {}).queue === null && kf(k(), { queue: [{}, { held: 'mode' }], queueReadAt: 1793499999000 }).queue === 1,
+    '⑤ the thread queue a sidecar states only with the wrapper\'s READ mark (queueReadAt): its length, without the rows that waited with the wrapper (B-b79a: they ended with it); an empty list never read, or none ⇒ null (主开发 14:51Z)');
   ok(kf(k(), { goal: 'x', goalStatus: 'usageLimited' }).goal === 'unknown' && kf(k(), null).goal === 'unknown', '⑤ a status it cannot judge, or no sidecar ⇒ unknown');
   ok(kf(k(), { goal: 'x' }).goal === 'active', '⑤ a goal with no status (an older wrapper) ⇒ active');
   ok(kf(k({ cliTimerMark: true }), {}).timerMark === true && kf(k(), {}).timerMark === null, '⑤ the CLI timer mark is the record\'s one-way mark');

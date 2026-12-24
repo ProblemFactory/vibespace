@@ -3543,7 +3543,8 @@ console.log('\n§5b a steered notification opens no turn, so it spends no budget
       ['the Stop sweep hands a dropped queued peer row back — an EARLIER message', (e) => /^ ok: false, reason: 'dropped by Stop before it was delivered', text: /.test(e.body)],
       ['the queue remove hands a removed peer row back — an EARLIER message', (e) => /^ ok: false, reason: 'removed from the queue before it was delivered', text: /.test(e.body)],
       ['a peer frame steered into the running turn', (e) => /^ ok: true, mode: 'steered'\s*$/.test(e.body)],
-      ['a peer frame queued, or a steer that fell back to the queue', (e) => /^ ok: true, mode: 'queued', \.\.\.fell/.test(e.body)],
+      ['a peer frame queued, or a steer that fell back to the queue', (e) => !/r\.cid\); $/.test(e.pre) && /^ ok: true, mode: 'queued', \.\.\.fell/.test(e.body)],
+      ['B-b79a: a peer frame that waits with the wrapper, once it stands in the strip — «queued», an answer to the frame just written', (e) => /r\.cid\); $/.test(e.pre) && /^ ok: true, mode: 'queued', \.\.\.fell/.test(e.body)],
       ['a peer frame that opened its own turn', (e) => /^ ok: true, mode: 'turn', \.\.\.fell/.test(e.body)],
       ['the peer road\'s own failure — its words back', (e) => !/c\.answered/.test(e.pre) && /^ ok: false, reason: e\.message, text, fromName, kind: peerKind\s*$/.test(e.body)],
       ['B-60a0 U4: a jump\'s act ended unrun, its row known gone — its words back (jumpEnd)', (e) => /^ ok: false, reason: why, text: entry\.text/.test(e.body)],
@@ -3554,15 +3555,16 @@ console.log('\n§5b a steered notification opens no turn, so it spends no budget
       ['B-60a0 U4: a jump frame\'s failure while its answer had not gone — its words back', (e) => /if \(!c\.answered\) $/.test(e.pre) && /^ ok: false, reason: e\.message, text, fromName, kind: peerKind\s*$/.test(e.body)],
       ['B-60a0 U4 KILL: a jump that ended the process — «killed», the message first on the new one', (e) => /^ ok: true, mode: 'queued', jump: \{ level: 'kill', did: 'killed', kill: \{/.test(e.body)],
       ['B-437e unit 3, B-a134: a peer frame that waited for a take-back\'s answer, or for the link to its machine, when the program ended — its words back, no answer of its own went', (e) => /^ ok: false, reason: 'the agent ended while it waited for ' \+ c\.wait, text: c\.text/.test(e.body)],
+      ['B-b79a: a peer row that waited with the wrapper, given back by a Stop, by its removal or by the end — its words back, an EARLIER message', (e) => /^ ok: false, reason, text, fromName: c\.fromName, kind: c\.kind\s*$/.test(e.body)],
       ['B-a134: a queued peer row that a Stop was taking back when the program ended, its delete not answered — its words back, an EARLIER message', (e) => /^ ok: false, reason: 'the agent ended while a Stop took it back', text: known\.text/.test(e.body)],
     ];
     const named = PRODUCERS.map(([n, f]) => [n, emitters.filter(f).length]);
-    ok('§5b THE CENSUS BY PRODUCER (r14090 Q1): the wrapper has exactly the fifteen named peer_message_result emitters (the kill\'s answer the thirteenth, a take-back\'s held frame the fourteenth, a row a Stop took back as the program ended the fifteenth), each once (an unreadable census makes the next two vacuous)',
+    ok('§5b THE CENSUS BY PRODUCER (r14090 Q1): the wrapper has exactly the seventeen named peer_message_result emitters (a row that waits with the wrapper has two: listed, and given back), each once (an unreadable census makes the next two vacuous)',
       emitters.length === PRODUCERS.length && verdictOf(named.every(([, n]) => n === 1)), JSON.stringify({ count: emitters.length, named, unnamed: emitters.filter((e) => !PRODUCERS.some(([, f]) => f(e))).map((e) => e.body.slice(0, 90)) }));
     ok('§5b every ok:TRUE answer carries a `mode` — that is what makes it an answer about the frame we just wrote',
-      emitters.filter((e) => /ok: true/.test(e.body)).length === 7 && verdictOf(emitters.filter((e) => /ok: true/.test(e.body)).every((e) => /mode: '/.test(e.body))));
+      emitters.filter((e) => /ok: true/.test(e.body)).length === 8 && verdictOf(emitters.filter((e) => /ok: true/.test(e.body)).every((e) => /mode: '/.test(e.body))));
     ok('§5b …and every ok:FALSE answer is EITHER this frame\'s own refusal (mode «undelivered») OR mode-less with its text (a hand-back, or an answer about another frame)',
-      emitters.filter((e) => /ok: false/.test(e.body)).length === 8
+      emitters.filter((e) => /ok: false/.test(e.body)).length === 9
       && verdictOf(emitters.filter((e) => /ok: false/.test(e.body)).every((e) => /(?:^|[\s,])text\b/.test(e.body) && (/mode: 'undelivered'/.test(e.body) || !/mode: '/.test(e.body)))),
       JSON.stringify(emitters.filter((e) => /ok: false/.test(e.body)).map((e) => e.body)));
     const L = mkLadder();

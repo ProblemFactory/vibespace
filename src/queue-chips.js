@@ -73,4 +73,11 @@ const movedIndex = (i, from, to) => (i === from ? to : to < from ? (i >= to && i
  *  the person's to steer; a 'system' row VibeSpace typed). A row that carries no kind is a person's line (an older wrapper's). */
 const queueRowSteerable = (row) => !!row && row.steerable !== false && !(typeof row.kind === 'string' && row.kind !== '' && row.kind !== 'user');
 
-module.exports = { QUEUE_CHIPS, QUEUE_STATES, IN_TURN_STATES, placeOf, moveVerdict, movedIndex, queueRowSteerable };
+/** A ROW THAT WAITS WITH ITS WRAPPER (row B-b79a; codex: `held: 'mode'`): it came in under another permission mode, model, effort or style than the program's own queue would run it under, so it
+ *  waits for a start of its own. The wrapper begins it by itself, behind the program's rows; it is taken out and its words are changed as any row's are, but it is not moved, not started by hand
+ *  and not steered (`steerable: false`), and nothing is moved behind it. It is in no queue of the program's: it ends with its wrapper, which gives the words back. */
+const queueRowOwn = (row) => !!row && typeof row.held === 'string' && row.held !== '';
+/** the rows the program itself holds: they outlive the wrapper, and a resume begins them */
+const programRowsOf = (queue) => (Array.isArray(queue) ? queue : []).filter((r) => !queueRowOwn(r));
+
+module.exports = { QUEUE_CHIPS, QUEUE_STATES, IN_TURN_STATES, placeOf, moveVerdict, movedIndex, queueRowSteerable, queueRowOwn, programRowsOf };

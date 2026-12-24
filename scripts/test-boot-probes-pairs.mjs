@@ -63,6 +63,9 @@ fs.writeFileSync(path.join(ROOT, 'alive-pid'), String(victim.pid));
 
 const BR = require(path.join(REPO, 'src/server/boot-restore.js'));
 const M = mutantCopies('boot-probes-pairs', REPO);
+// B-b79a: a real drafts store: what waited with the wrapper of a socket that is retired here goes into its box, and on with its conversation (src/server/queue-putback.js)
+const { SyncStore } = require(path.join(REPO, 'src/sync-store.js')), drafts = new SyncStore('drafts', null, { clients: new Set() }, { saveDelay: 60000 });
+const { leftMark, leftWaitingOf } = require(path.join(REPO, 'src/queue-putback.js')), LEFT = (text, n) => ({ left: { type: 'queue_dropped', dropId: `${n}-end-0`, by: 'exit', items: [{ id: 'own-1', msgId: 'm1', ts: 1, text, cut: false, attachments: [] }], omitted: 0 } }), boxOf = (x) => (drafts.get('chat:' + x.id) || '').trim() || null;
 
 // ── a scratch data dir: sockets, metas (session-stdout's file shape), buffers + sidecars ──
 const dataDir = (tag) => { const d = path.join(ROOT, tag); for (const s of ['sockets', 'meta', 'buffers']) fs.mkdirSync(path.join(d, s), { recursive: true }); return d; };
@@ -75,7 +78,7 @@ function instance(BRm, d, { onAttach = null, retireWaitMs = 1000 } = {}) {   // 
     readSessionMeta: (s) => { try { return JSON.parse(fs.readFileSync(metaFile(s), 'utf8')); } catch { return {}; } },
     writeSessionMeta: (s, m) => fs.writeFileSync(metaFile(s), JSON.stringify(m)), deleteSessionMeta: (s) => { try { fs.unlinkSync(metaFile(s)); } catch { } },
     broadcastToSession: () => { }, broadcastActiveSessions: () => { broadcasts.n++; }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { },
-    getHosts: () => null, getDialBridge: () => null, getExitProxy: () => ({ onSessionEnd: (s, id) => ended.push(id) }), note: (l) => notes.push(l), retireWaitMs });
+    getHosts: () => null, getDialBridge: () => null, getExitProxy: () => ({ onSessionEnd: (s, id) => ended.push(id) }), note: (l) => notes.push(l), retireWaitMs, getSyncStore: () => drafts });
   // a session the shape of a real one: cw-<counter>-<ms> socket, its meta, its wrapper sidecar + buffer
   const add = (n, meta = {}) => {
     const sock = `cw-${n}-${1760480000000 + n * 1000}`, id = 'sess-' + sock.slice(3);
@@ -164,15 +167,22 @@ try {
       const personSock = path.join(ROOT, 'b2d3s2-dead', 'sockets', `cw-141-${1760480000000 + 141 * 1000}`);   // the older socket's path (add()'s naming): the command line a `pgrep -f` matches — its round's should: the leg says what it tests
       const person = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e5)', 'vs-person-attach', personSock], { stdio: 'ignore' }); kids.push(person);
       const s1 = await sessionOf(), m1 = s1.m, wr = { childPid: s1.w };
-      const b1 = await boot(BR, 'b2d3s2-dead', (X) => { const p = pairOf(X, 141, deadChild(), liveChild()); programAs(p.older, s1.rec); return p; });
+      const b1 = await boot(BR, 'b2d3s2-dead', (X) => { const p = pairOf(X, 141, deadChild(), liveChild()); programAs(p.older, { ...s1.rec, ...LEFT('typed in the older one', 141) }); return p; });
       await until(() => !fs.existsSync(b1.p.older.sockPath), 6000);
       ok(termsTo(m1.pid) === 1 && termsTo(wr.childPid) === 1 && !alive(m1.pid) && !alive(wr.childPid) && termsTo(person.pid) === 0 && alive(person.pid)
         && !fs.existsSync(b1.p.older.sockPath) && !fs.existsSync(b1.p.older.meta) && !b1.X.activeSessions.has(b1.p.older.id) && b1.X.activeSessions.has(b1.p.newer.id),
         'ONE PROVEN DEAD (its birth not its own) RETIRES by its held records only — its socket\'s master and its wrapper SIGTERMed once each by their births, the person\'s attach untouched — and its socket, files and meta go after both are gone; the newer stays', { signals: signals.slice(-6), person: alive(person.pid) });
       fs.writeFileSync(path.join(ROOT, 'alive-pid'), String(person.pid));   // the release's pgrep (the fake) now names the process whose command line holds the path
-      const r1 = await boot(OLDRET, 'b2d3s2-red-pattern', (X) => pairOf(X, 143, deadChild(), liveChild()));
+      const r1 = await boot(OLDRET, 'b2d3s2-red-pattern', (X) => pairOf(X, 143, { ...deadChild(), ...LEFT('typed in the older one', 143) }, liveChild()));
       await until(() => !alive(person.pid), 3000);
       ok(termsTo(person.pid) === 1, `RED: the release's retire signals by the pattern — the person's attach SIGTERMed (${termsTo(person.pid)})`, r1.lines.filter((l) => /Duplicate/.test(l)));
+      const given = [boxOf(b1.p.older), boxOf(r1.p.older)], newer = b1.X.activeSessions.get(b1.p.newer.id); newer.mode = 'chat';   // (the pair of this leg is of terminals, which have no box: from here on the one that stands is a chat, as one that is listed later)
+      const wentOn = !!(await until(() => boxOf(b1.p.newer), 4000));
+      ok(given[0] === 'typed in the older one' && given[1] === null, 'B-b79a: a message that waited with the retired one\'s wrapper is given back into its box before its file goes; RED (the release\'s retire): it goes with the file', given);
+      ok(wentOn && boxOf(b1.p.newer) === 'typed in the older one' && boxOf(b1.p.older) === null, 'B-b79a: …and that box goes on with the chat that stands for the conversation, also where that one is listed only later', { newer: boxOf(b1.p.newer), older: boxOf(b1.p.older) });
+      const retired = async (tag, n, from) => { const s = await sessionOf(), b = await boot(require(M.write('src/server/boot-restore.js', editAnchor(brSrc, from, '', 'src/server/boot-restore.js'), tag)), tag, (X) => { const p = pairOf(X, n, deadChild(), liveChild()); programAs(p.older, { ...s.rec, ...LEFT('typed in the older one', n) }); return p; }); await until(() => !fs.existsSync(b.p.older.sockPath), 6000); b.X.activeSessions.get(b.p.newer.id).mode = 'chat'; await until(() => boxOf(b.p.newer), 1500); return [boxOf(b.p.older), boxOf(b.p.newer)]; };
+      const notAsked = await retired('b79a-retired-not-asked', 211, '    putback.atEnd({ backend }, id, await PB.leftOnFile(BUFFERS_DIR, id), claudeSessionId);\n'), stays = await retired('b79a-retired-stays', 213, '    boxGoesOver(putback, id, backend, claudeSessionId);\n');
+      ok(JSON.stringify([notAsked, stays]) === JSON.stringify([[null, null], ['typed in the older one', null]]), 'RED (the one line cut, then the other): it is gone with the file; it stays in the box of a run nobody shows', { notAsked, stays });
       // (b2) THE WRAPPER FIRST: a wrapper held by its pid + birth that outlives its SIGTERM by the bound (300 ms here) leaves its socket's
       // master UNSIGNALLED — a dtach master removes its own socket as it ends — and the socket, files and meta in place, said once.
       // RED: a copy that signals the wrapper and the master at once ends the master while the wrapper still runs
@@ -243,6 +253,21 @@ try {
       const ht = await logged(async () => h1.X.api.reprobePending());
       ok(!h1.X.api.probePending().has(h1.p.older.sock) && h1.X.notes.slice(0, hl).filter((l) => l === PAIR_WORDS).length === 1 && !h1.X.notes.slice(hl).includes(PAIR_WORDS) && ht.r.alive.length === 2,
         'THE RE-PROBE: a pair proven alive at a later pass is decided — nothing left to ask, no loop; its sentence said ONCE (at the start, while unproven), never again', h1.X.notes);
+      // (i) B-b79a: A SOCKET FOUND DEAD, on whichever road its record goes: what waited with its wrapper is given back into its box, which the next run of its conversation takes over; a fork that
+      // has no id of its own yet carries its parent's, and nobody can resume it: that is said. RED: a copy that asks nothing, a copy that looks at no fork,
+      // and one that asks again where they were given back while the hub ran (the run's own record says so: they stand by now where that conversation went on, and its stopped copy may be used up)
+      const ENDS = "    const end = require('./queue-putback.js').create({ getSyncStore, activeSessions }).atEnd({ backend: dm.backend, _waitedBefore: dm.waitedBack }, widOf(dm), f && f.unread ? { unread: f.unread } : (f && f.left) || null, restoredForkPending(dm) ? null : resumeIdOf(dm));\n";
+      const NOEND = require(M.write('src/server/boot-restore.js', editAnchor(brSrc, ENDS, '    const end = null;\n', 'src/server/boot-restore.js'), 'b79a-no-end')), AGAIN = require(M.write('src/server/boot-restore.js', editAnchor(brSrc, '_waitedBefore: dm.waitedBack }', '_waitedBefore: null }', 'src/server/boot-restore.js'), 'b79a-again')), NOFORK = require(M.write('src/server/boot-restore.js', editAnchor(brSrc, ENDS, ENDS.replace('restoredForkPending(dm) ? null : ', ''), 'src/server/boot-restore.js'), 'b79a-no-fork'));
+      const dead = async (BRm, n, more = {}) => { const cid = `5f0c2a8e-7d41-4b9a-9e36-0c1d2b3b0${n}`, b = await boot(BRm, 'b79a-' + n, (X) => { const o = X.add(n, { backend: 'claude', claudeSessionId: cid, name: 'claude gone', ...(more.fork ? { forkRequested: true, forkSourceId: cid } : {}), ...(more.host ? { host: 'box-1' } : {}), ...(more.back ? { waitedBack: leftMark(leftWaitingOf(LEFT(more.back, n))) } : {}) }); mode(o.sock, 'dead'); programAs(o, LEFT('typed before', n)); return o; }); return [boxOf(b.p), b.lines.some((l) => l.includes('nothing brings them back')), b.X.notes.some((l) => /^claude gone: its program ended while VibeSpace was down, with 1 message\(s\) that had not run/.test(l))]; };
+      const ends = { here: await dead(BR, 201), paired: await dead(BR, 203, { host: true }), fork: await dead(BR, 205, { fork: true }), noEnd: await dead(NOEND, 207), noFork: await dead(NOFORK, 209, { fork: true }), back: await dead(BR, 215, { back: 'typed before' }), again: await dead(AGAIN, 217, { back: 'typed before' }), backFork: await dead(BR, 219, { back: 'typed before', fork: true }), less: await dead(BR, 221, { back: 'typed' }) };
+      const IN_BOX = JSON.stringify(['typed before', false, false]), NOBODYS = JSON.stringify(['typed before', true, true]);
+      ok(JSON.stringify(ends.here) === IN_BOX && JSON.stringify(ends.paired) === IN_BOX && ends.noEnd[0] === null, 'B-b79a: A SOCKET FOUND DEAD: what waited with its wrapper stands in its box, a paired machine\'s too; RED (not asked): it is gone', ends);
+      ok(JSON.stringify(ends.fork) === NOBODYS && JSON.stringify(ends.noFork) === IN_BOX, 'B-b79a: a fork with no id of its own yet cannot be resumed: the journal and ⚙ Diagnostics say that nothing brings its words back; RED (taken for its parent): not a word', ends);
+      ok([ends.back, ends.backFork].every((e) => JSON.stringify(e) === '[null,false,false]') && JSON.stringify(ends.again) === IN_BOX, 'B-b79a: they were given back while the hub ran, and the run\'s own record says so: not a second time at its next start, and nothing is said of an end it saw; RED (the record not looked at): they stand there again', ends);
+      ok(JSON.stringify(ends.less) === IN_BOX, 'B-b79a: …a record that speaks of other words says nothing of these: they are given back', ends);
+      const lives = async (BRm, n) => { const b = await boot(BRm, 'b79a-' + n, (X) => { const o = X.add(n, { backend: 'claude', claudeSessionId: `5f0c2a8e-7d41-4b9a-9e36-0c1d2b3b0${n}`, name: 'claude lives', waitedBack: 'a mark' }); mode(o.sock, 'alive'); return o; }), s = b.X.activeSessions.get(b.p.id); return s ? s._waitedBefore || null : 'no session'; };
+      const taken = [await lives(BR, 223), await lives(require(M.write('src/server/boot-restore.js', editAnchor(brSrc, '{ _waitedBefore: meta.waitedBack }', '{}', 'src/server/boot-restore.js'), 'b79a-forgets')), 225)];
+      ok(JSON.stringify(taken) === '["a mark",null]', 'B-b79a: a run that is taken back at the start knows from its record what was given back, for an end of its own; RED (the record not read): nothing', taken);
     } finally { console.warn = warnD; console.log(`  (③d: ${Date.now() - t3d} ms)`); for (const f of ['alive-pid']) { try { fs.writeFileSync(path.join(ROOT, f), String(victim.pid)); } catch { } } }
   }
 } catch (e) { fail++; console.error('  ✗ threw: ' + (e && e.stack || e)); }

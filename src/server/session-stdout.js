@@ -14,6 +14,7 @@ const { feedLive } = require('../normalizers');
 const SEARCH = require('./search-index.js'); // the live door of the search index (no-op until server.js wires it)
 const { capsOf } = require('../backend-caps.js'); // streamProtocol picks the parse pipeline — never the backend id (P4)
 const { createStdoutRegistry } = require('./stdout/index.js'); // protocol → consumer (S5)
+const { leftWaitingOf } = require('../queue-putback.js'); // PURE (row B-b79a)
 const { exitFacts, tombExpired, awaitsWrapper, WRAPPER_SETTLE_MS, WRAPPER_SETTLE_STEP_MS, endedByItselfOf } = require('../exit-facts.js'); // PURE: the exit record's facts (B-3052); B-882d's wider gap: HOW a process ended by itself
 const fs = require('fs');
 const WF = require('./wrapper-files.js');   // (f): the wrapper's caps held per process — dropped and primed at each pty's birth
@@ -80,7 +81,7 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, SOCKETS_DIR = null, DTACH_CMD,
   stdoutHelpers.feedLive = (s, m) => { if (!ringHolds.has(s)) drawLive(s, m); };
   // lane stop-refills-composer: THE ONE WRITER of a Stop put-back (src/server/queue-putback.js) rides that same gate, per
   // attach (it writes the draft of THIS webui id) and BEFORE the normalizer — the draft op precedes the record's meta op
-  const putback = require('./queue-putback.js').create({ getSyncStore });
+  const putback = require('./queue-putback.js').create({ getSyncStore, activeSessions });
   const helpersFor = (id) => ({ ...stdoutHelpers, feedLive: (s, m) => { putback.onLiveRecord(s, id, m); stdoutHelpers.feedLive(s, m); } });
 // ── PTY setup helper (onData + onExit wiring) ──
 // Live TODO capture — the agent's own TodoWrite (claude) / plan tool (codex)
@@ -514,7 +515,10 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
   //     SEEN, only refused attaches (their words are dtach's, never read); the exit tomb and the wrapper files' removal — the boot's
   //     road keeps them (the resume line and the next boot's duplicate judge read the sidecar); the meta's delete — the record stands
   //     (r6510 (1)); the unexpected-exit rule — nothing is started by an inference (r6510 (1)).
-  const endGone = (lad, tries) => {
+  // B-b79a: WHAT WAITED WITH A WRAPPER THAT WAS KILLED OUTRIGHT goes back into the box, by the wrapper's own file (one that ends says it itself: read once either way). What it was is said by
+  // the `exited` frame, for the chat's own listeners are gone by then
+  const giveBackLeft = (left) => { const putBack = putback.atEnd(session, id, left); return putBack ? { putBack } : {}; };
+  const endGone = (lad, tries, waited) => {   // waited: what its wrapper's file says waited with it, read off the loop (ladderNext)
     if (activeSessions.get(id) !== session) return;
     releaseLiveHolds();
     const held = session._bridgeHeldInputs, unsent = held && held.pty === null && Array.isArray(held.lines) ? held.lines.length : 0;
@@ -523,9 +527,12 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     try { global.__vsEvent?.('session-process-gone', String(session.backend || 'claude')); } catch { }
     session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
     try { deliverRef?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
+    const left = giveBackLeft(waited);   // B-b79a: before the note and what lets a conversation go: the words go back to the one this window is of now
     noteRun(activeSessions, id, session, { stands: { sockName: session.sockName } });   // 主开发 r15027: what this run had, for the restart that names it (row B-89ee: its record stands, and the next start of the hub retires it once more)
     try { require('./window-standing.js').current().ended(id, session); } catch { }   // row B-0848: a conversation this window was not proven to have left is let go (behind the note: what its start still owed it is that one's)
-    broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: 'process_gone', ...(unsent ? { unsent } : {}) });
+    // …and its record, which stands with its socket file and the wrapper's, says so once the drafts are on the disk: the hub's next start finds all three and would give the same words back again
+    if (session.sockName) putback.keptBack(session).then((mark) => (mark ? patchSessionMeta(session.sockName, { waitedBack: mark }, { owner: id }) : null)).catch(() => { });
+    broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: 'process_gone', ...(unsent ? { unsent } : {}), ...left });
     try { require('./helper-asks').forget(session); } catch { }
     try { require('./main-asks').forget(session); } catch { }
     try { require('./journal-head.js').endLife(session); } catch { }   // B-54e3 round 395 R7: its kept head's life ends with it
@@ -540,7 +547,15 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
   const ladderNext = (lad, tries, verdict) => {
     if (session.pty || activeSessions.get(id) !== session || session._ladder !== lad) return;   // a new attach, an end or a person's act meanwhile
     lad.gone = verdict === 'gone' ? lad.gone + 1 : 0;   // GONE counts only in a row: an owned master or no answer breaks the run
-    if (lad.gone >= LADDER_GONE_MAX) { endGone(lad, tries); return; }
+    if (lad.gone >= LADDER_GONE_MAX) {
+      const ends = (waited) => {   // B-b79a: the file is read off the loop, so the person's own end may have begun meanwhile: it says this end itself; one that broke off clears its marks, and then it is said here
+        if (session.pty || activeSessions.get(id) !== session || session._ladder !== lad) return;
+        if (session._ending || session._endState) { if (session._ending) setTimeout(() => ends(waited), 1000).unref?.(); return; }
+        endGone(lad, tries, waited);
+      };
+      require('./queue-putback.js').leftOnFile(BUFFERS_DIR, id).then(ends);
+      return;
+    }
     if (tries <= 5) {
       const again = () => {
         if (session.pty || activeSessions.get(id) !== session || session._ladder !== lad) return;
@@ -672,9 +687,10 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     let over = null; if (session._dialDeviceId && session.mode !== 'chat') { try { over = dialBridgeRef.whyOver?.(id) || null; } catch { } }
     session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
     try { deliverRef?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
+    const left = giveBackLeft(wrapperMeta && typeof wrapperMeta === 'object' ? leftWaitingOf(wrapperMeta) : settle.torn ? { unread: 'it did not read whole' } : null);   // B-b79a: as above, before the note and what lets a conversation go: the words go back to the one this window is of now
     noteRun(activeSessions, id, session);   // 主开发 r15027: what this run had, for the respawn (or the restart) that names it
     try { require('./window-standing.js').current().ended(id, session); } catch { }   // row B-0848: a conversation this window was not proven to have left is let go (behind the note, as above)
-    broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}), ...(byItself ? { ended: byItself } : {}), ...(over ? { over } : {}), ...(mayRunMark ? { mayRun: { pid: Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0 ? mayRunMark.pid : null, why: mayRunMark.why === 'unread' ? 'unread' : 'no-birth', machine: session.hostName || session.host || null } } : {}) });
+    broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}), ...left, ...(byItself ? { ended: byItself } : {}), ...(over ? { over } : {}), ...(mayRunMark ? { mayRun: { pid: Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0 ? mayRunMark.pid : null, why: mayRunMark.why === 'unread' ? 'unread' : 'no-birth', machine: session.hostName || session.host || null } } : {}) });
     try { require('./helper-asks').forget(session); } catch { } // lane S1 verify r1: a dead parent's helper asks wait for nobody — timers cleared, For-you items resolved
     try { require('./main-asks').forget(session); } catch { } // lane parked-ask-inbox: a dead conversation's own asks wait for nobody
     try { require('./journal-head.js').endLife(session); } catch { }   // B-54e3 round 395 R7: its kept head's life ends with it
@@ -764,7 +780,7 @@ function settleWrapperMeta(metaPath, maxMs, done) {
     try {
       const raw = fs.readFileSync(metaPath, 'utf-8');
       try { meta = JSON.parse(raw); } catch { torn = true; }
-    } catch { /* absent: Terminate unlinked it, or it was never written */ }
+    } catch (e) { torn = !!e && e.code !== 'ENOENT'; }   // absent: Terminate unlinked it, or it was never written; a disk that answers with an error says nothing of what stands in it
     const running = !torn && awaitsWrapper(meta) && wrapperProcessLive(meta.pid, metaPath);
     if ((torn || running) && Date.now() - t0 < maxMs) { setTimeout(attempt, WRAPPER_SETTLE_STEP_MS); return; }
     done(meta, { running, torn, waitedMs: Date.now() - t0 });
@@ -1023,7 +1039,7 @@ function patchSessionMeta(sockName, patch, { owner = null } = {}) {
 }
 // the fields a patch may carry WITHOUT the identity work a meta write does (the usage attribution, the browser binding): a
 // flag the person or the engine sets — it changes neither the conversation, the account nor the browser the record names
-const META_FLAG_KEYS = new Set(['autoResume', 'stoppedBy']);
+const META_FLAG_KEYS = new Set(['autoResume', 'stoppedBy', 'waitedBack']);
 function patchMetaOnce(sockName, fp, patch, tries, owner, tok = null) {
   if (tok && tok.dead) return Promise.resolve(false);   // its link timed out: a late answer never writes behind a later patch
   const flagOnly = Object.keys(patch || {}).every((k) => META_FLAG_KEYS.has(k));

@@ -270,7 +270,7 @@ console.log('— ④ explicit model + effort on EVERY turn/start (resume continu
   ok(a.t2?.effort === 'xhigh' && a.t2?.model === 'gpt-6-astra', 'set-effort rewrites the per-turn effort (explicit on the next turn/start too)', a.t2 && { model: a.t2.model, effort: a.t2.effort });
   ok(b.t1?.effort === 'low' && b.t1?.model === 'gpt-6-astra', 'a COMMANDED effort (spawn env, e.g. the last-run effort ws-create carries) wins over the resume reply', b.t1 && { effort: b.t1.effort });
   const w = read('data/bin/codex-chat-wrapper.js');
-  ok(gateOf(/model: as\.model \|\| undefined,\s*\n\s*effort: level \|\| undefined,/.test(w)) && verdictOf(/if \(!effort && typeof resp\?\.reasoningEffort === 'string' && resp\.reasoningEffort\) \{ effort = resp\.reasoningEffort;/.test(w)), 'wrapper pin: turn/start passes model + effort; an uncommanded effort is adopted from the thread reply');
+  ok(gateOf(/model: byName \|\| undefined,\s*\n\s*effort: level \|\| undefined,/.test(w)) && verdictOf(/if \(!effort && typeof resp\?\.reasoningEffort === 'string' && resp\.reasoningEffort\) \{ effort = resp\.reasoningEffort;/.test(w)), 'wrapper pin: turn/start passes model + effort; an uncommanded effort is adopted from the thread reply');
 }
 
 console.log('— ⑤ thread/read fallback for a thread with NO rollout (0.153 paginated history; local only)');

@@ -51,7 +51,7 @@ import { mcpParts, messageKind, foldToggleFor, countKinds, runSummaryLabel, fold
 import { assistantNoteOf } from './chat-run-summary.js'; // lane S3: a run's note members say which note they were
 import { conversationKeys } from '../outbox-chip.js'; // PURE (lane outbox-session-chip): the ids this conversation drafts under — the filter's keys
 import { onOutbox, conversationOutbox } from './outbox-feed.js'; // lane outbox-session-chip: the client's Outbox rows (message proposals + API calls) and the chip's ONE verdict over them
-import { moveVerdict, queueRowSteerable } from '../queue-chips.js'; // PURE (lane midturn-order): a server move, seen from the window this view holds; B-f3d9 U3's follow (主开发 r10778): THE ONE GATE of a steer, the chip's and the strip's
+import { moveVerdict, queueRowSteerable, queueRowOwn } from '../queue-chips.js'; // PURE (lane midturn-order): a server move, seen from the window this view holds; B-f3d9 U3's follow (主开发 r10778): THE ONE GATE of a steer, the chip's and the strip's
 import { turnPreviewOf, wordsBack } from '../assistant-note.js'; // PURE (B-40f8): THE preview of a user turn — the server's turnMap builders read the same rule; a message's words as a rewind gives them back
 import { collabTrafficStats, collabHeadText, collabRunPart, subAgentStreamLabel } from '../collab-row.js';
 import { TEXT_WINDOW } from '../text-window.js';
@@ -429,6 +429,7 @@ const REKEY_PAGE = [
   ['_rewindLate', 'moved', 'a press that ended in no yes, waited for in case its cut comes after all: the id of its message moves', (v, from, to) => { if (v._rewindLate && v._rewindLate.msgId === from) v._rewindLate.msgId = to; }],
   ['_shownTo', 'moved', 'the newest card this page has shown (_noteShown), by its id: it moves', (v, from, to) => { if (v._shownTo === from) v._shownTo = to; }],
   ['_putBackBusy', 'stable', 'a put-back press in flight'],
+  ['_endPut', 'stable', 'what the wrapper gave back at its end, until the end itself is told'],
   ['_openedDetachedReviews', 'cannot', 'a review thread\'s id'],
   ['_publishedPagesByPath', 'cannot', 'a published page by its path'],
   ['_subagentCounts', 'cannot', 'a helper\'s count by its tool call\'s id'],
@@ -1614,6 +1615,7 @@ class ChatView {
         // compaction stage, the harness's turn-state chip, the executing-tool
         // run set. One owner, because round 7 retired only the first of them.
         this._retireLiveClaims();
+        this._endPutBack(msg.putBack && typeof msg.putBack === 'object' ? msg.putBack : null, true);   // B-b79a: they waited with a wrapper that was ended from outside (its own word is the queue-putback op)
         if (msg.reason === 'not_logged_in' && this._signInCard && this._signInHost?.isConnected) {
           // the live wall already shows the card (lane signin-card-real-screen) — the same wall, said once
           this._setReadOnly();
@@ -2255,7 +2257,8 @@ class ChatView {
       if (!mid || !this._pendingSteers.has(mid)) continue;
       clearTimeout(this._pendingSteers.get(mid));
       this._pendingSteers.delete(mid);
-      this._sendQueueOp('steer', it.id);
+      if (!queueRowOwn(it)) this._sendQueueOp('steer', it.id);
+      else this._renderers?.appendSystem?.(t('Sent — it does not go into the running turn: it waits for its own permission mode, model or effort, or behind a message that does, and runs by itself when it is its turn.'));   // B-b79a: the wrapper would refuse it
     }
   }
 
@@ -6997,17 +7000,7 @@ class ChatView {
     // B-69a7: what a settled Stop's command tool left running — said once, «End them» on THIS machine (a person's press)
     if (op.subtype === 'left-behind') { this._sayLeftBehind(op.data || {}); return; }
     if (op.subtype === 'rewind-kept-line' || op.subtype === 'rewind-kept-lines') { this._onKeptMeta(op); return; }   // B-437e U3: a kept line told live to every client; an attach's whole record
-    if (op.subtype === 'queue-putback' && op.by === 'exit' && (op.n > 0 || op.acts > 0 || op.images > 0 || op.others > 0)) {
-      const said = op.n > 0 ? [t('The conversation ended — {n} queued message(s) were kept: they stand in the input box when you resume it', { n: op.n })] : [];
-      if (!(op.n > 0) && (op.images > 0 || op.others > 0)) said.push(t('A message that held only attachments did not reach the agent'));   // B-4f35
-      if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));   // B-4f35: as at every other put-back
-      if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
-      if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));
-      if (op.omitted > 0) said.push(t('{k} more queued message(s) were too long to put back', { k: op.omitted }));
-      if (op.acts > 0) said.push(t('{n} answer(s) or command(s) did not reach the agent: it had ended', { n: op.acts }));   // B-4f35: on another machine
-      showToast(said.join(' · '), { duration: 6000 });
-      return;
-    }
+    if (op.subtype === 'queue-putback' && op.by === 'exit') { this._endPutBack(op); return; }
     // r14953 (item 5): a message the input that waits (a restart, a reconnect) could not hold — refused at its bound, put back, said
     // B-4f35: «unread» — the agent on another machine lives and did not take it in
     if (op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'full' || op.by === 'unread') && (op.n > 0 || op.acts > 0 || op.images > 0 || op.others > 0)) {
@@ -9135,6 +9128,31 @@ class ChatView {
     try { this._trace('reset:drain', { held: held.length, applied, inSlab, foreign, failed, opSeq: floor }); } catch { }
   }
 
+  /** …ONE VOICE FOR ONE END: the wrapper's record comes first and cannot know that nobody can resume the conversation; the `exited` frame behind it can (`lost`). So the record waits for that
+   *  frame, two seconds at most */
+  _endPutBack(facts, ended = false) {
+    clearTimeout(this._endPutTimer); this._endPutTimer = null;
+    const all = this._endPut || facts ? { ...(this._endPut || {}), ...(facts || {}) } : null;
+    this._endPut = ended ? null : all;
+    if (!all) return;
+    if (ended) this._sayEndPutBack(all); else this._endPutTimer = setTimeout(() => this._endPutBack(null, true), 2000);
+  }
+
+  /** WHAT WAITED WHEN THE CONVERSATION ENDED — one toast, from the wrapper's own record (the queue-putback op by «exit») or, where none was read, the `exited` frame's `putBack`: the same facts.
+   *  Its box is not shown any more: the words go on into the box of its next run (src/server/queue-putback.js atEnd, goesOn: rows B-b79a, B-cf46) */
+  _sayEndPutBack(op) {
+    if (op.lost) { showToast(t('The conversation ended, and its queued messages could not be kept for the next time. They stand in this window: copy from it what you still want to send.'), { duration: 9000 }); return; }   // (a conversation that had no record of its own yet)
+    const said = op.n > 0 ? [t('The conversation ended — {n} queued message(s) were kept: they stand in the input box when you resume it', { n: op.n })] : [];
+    if (!(op.n > 0) && (op.images > 0 || op.others > 0)) said.push(t('A message that held only attachments did not reach the agent'));   // B-4f35
+    if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));   // B-4f35: as at every other put-back
+    if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
+    if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));
+    if (op.omitted > 0) said.push(t('{k} more queued message(s) were too long to put back', { k: op.omitted }));
+    if (op.acts > 0) said.push(t('{n} answer(s) or command(s) did not reach the agent: it had ended', { n: op.acts }));   // B-4f35: on another machine
+    if (op.goal) said.push(t('its goal stays paused'));
+    if (said.length) showToast(said.join(' · '), { duration: 6000 });
+  }
+
   /** B-69a7: the line a settled Stop's read says (src/server/left-behind-door.js) — what this turn's command tool left running, what
    *  the CLI keeps on purpose (named, never offered for ending), or that it could not be read; «End them» on this machine and on a paired one whose agent says canEnd (B-69a7 (b)) */
   _sayLeftBehind(d) {
@@ -10811,6 +10829,7 @@ class ChatView {
     if (this._searchBarObserver) { this._searchBarObserver.disconnect(); this._searchBarObserver = null; }
     if (this._searchBarRo) { try { this._searchBarRo.disconnect(); } catch { } this._searchBarRo = null; }   // r9687 (d)
     if (this._runsTimer) { clearTimeout(this._runsTimer); this._runsTimer = null; }
+    if (this._endPutTimer) this._endPutBack(null, true);   // a window that is closed meanwhile: said now
     if (this._runBarRaf) { cancelAnimationFrame(this._runBarRaf); this._runBarRaf = null; }
     if (this._axSyncTimer) { clearTimeout(this._axSyncTimer); this._axSyncTimer = null; } // teardown removes no attribute — the list is gone with the view
     if (this._axSettleTimer) { clearTimeout(this._axSettleTimer); this._axSettleTimer = null; }

@@ -69,7 +69,7 @@ function world({ cls = CLASS, maxOps } = {}) {
   const log = []; // every op the store produced, unbounded (the ring keeps maxOps): value → version
   const push = store._pushOp.bind(store); store._pushOp = (op) => { log.push(op); push(op); };
   const stores = { stage: store };
-  const handle = new Function('getSyncStore', 'activeSessions', 'putbackBelt', `return function handle(data, ws) { switch (data.type) {\n${CASES}\n} };`)((n) => stores[n], new Map(), beltValue);
+  const handle = new Function('getSyncStore', 'activeSessions', 'putbackBelt', 'endedBelt', `return function handle(data, ws) { switch (data.type) {\n${CASES}\n} };`)((n) => stores[n], new Map(), beltValue, () => null);
   const fetchFake = async (url) => { const st = stores[String(url).split('/').pop()]; return { ok: !!st, json: async () => JSON.parse(S(st ? st.getSnapshot() : {})) }; };
   const StateSync = new Function('fetch', 'arrivalVerdict', cls + '\nreturn StateSync;')(fetchFake, arrivalVerdict);
   const versionOf = (key, value) => { if (value === undefined) return 0; for (let i = log.length - 1; i >= 0; i--) if (log[i].key === key && log[i].op === 'set' && log[i].value === value) return log[i].version; return null; };

@@ -287,6 +287,9 @@ class SyncStore {
     this._writer().dirty(this.filePath, { name: 'sync-store.write', rank: 0, debounceMs: this.saveDelay, produce: () => this._bytes(), onWritten: (ok, e) => this._written(ok, e) });
   }
 
+  /** …is all of it on the disk? Asked for now, whatever `saveDelay` says; false: not (yet), the writer goes on trying. A mirror has no file: true */
+  async durable() { return this.held() ? false : !this.filePath || (await this._writer().durable(this.filePath)) === true; }
+
   /** the bytes, made at the write — a held store's writer still refuses, by name (never the held, empty state over the file) */
   _bytes() {
     if (this._hold && !this._hold.writable(`a save of ${this.name}`)) throw Object.assign(new Error(`${path.basename(this.filePath)} is held (its read failed): nothing is written over it until it reads`), { code: 'EHELD' });

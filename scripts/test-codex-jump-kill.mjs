@@ -438,7 +438,7 @@ section('F4.3 to F4.5 — the CURRENT settings at the resume; ONE run of the mes
   const NARROWER = { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', CODEX_WEBUI_JUMP_RUN_MS: '4000' } };
   const { L0, LR, O0, T0, TR, WD, WDR, WN, WNR } = await scenes({
     T0: killScene('told-after', { person: false, inTurn: picksWide }),
-    TR: killScene('told-after-red', { person: false, inTurn: picksWide, script: mut("  threadPolicy = perm;\n  if (personality) params.personality = threadStyle = personality;", '  if (personality) params.personality = threadStyle = personality;', 'resume-untold') }),
+    TR: killScene('told-after-red', { person: false, inTurn: picksWide, script: mut(" else threadPolicy = perm;   // B-b79a: …nor for a row that was typed before it\n", '\n', 'resume-untold') }),
     WN: killScene('f4-narrower', NARROWER).then(pickNarrower), WNR: killScene('f4-narrower-red', { ...NARROWER, script: mut('if (h) h.open(); tellMode(); }', 'if (h) h.open(); }', 'not-told-behind-the-kill') }).then(pickNarrower),
     WD: killScene('f4-wider', { person: false, during: pickWider }), WDR: killScene('f4-wider-red', { person: false, during: pickWider, script: mut('perm = held && !noWider(currentPermission, held) ? held : currentPermission;', 'perm = currentPermission;', 'wider-at-resume') }),
     L0: killScene('f4-law5', { person: false, before: lawFive }),
