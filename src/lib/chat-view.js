@@ -6926,7 +6926,7 @@ class ChatView {
       if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
       if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));
       if (op.omitted > 0) said.push(t('{k} more queued message(s) were too long to put back', { k: op.omitted }));
-      if (op.acts > 0) said.push(t('{n} answer(s) or command(s) did not reach the agent: it had ended', { n: op.acts }));   // B-4f35: on another machine
+      if (op.acts > 0) said.push(t('{n} answer(s), command(s) or group message(s) did not reach the agent: it had ended', { n: op.acts }));   // B-4f35: on another machine
       showToast(said.join(' · '), { duration: 6000 });
       return;
     }
@@ -6939,7 +6939,7 @@ class ChatView {
       if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
       if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));
       if (op.omitted > 0) said.push(t('{k} more queued message(s) were too long to put back', { k: op.omitted }));
-      if (op.acts > 0) said.push(t('{n} answer(s) or command(s) did not reach the agent. If this goes on, end the conversation and resume it', { n: op.acts }));
+      if (op.acts > 0) said.push(t('{n} answer(s), command(s) or group message(s) did not reach the agent. If this goes on, end the conversation and resume it', { n: op.acts }));
       showToast(said.join(' · '), { duration: 6000 });
       return;
     }

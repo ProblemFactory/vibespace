@@ -643,7 +643,7 @@ function heldJumpOf(line) {
 }
 const refusedRows = { held: [], exit: [], unread: [] };
 const lostActs = { held: 0, exit: 0, unread: 0 };   // B-4f35: what is no message (an answer to the agent's own ask, a goal, a command) and did not reach the agent of another machine: counted, and said in the same record
-let hubGoalLine = null, endOwed = null;   // B-4f35: the hub's own last clear of a goal · a line that went whole but for its own end (sayCut)
+let endOwed = null;   // B-4f35: a line that went whole but for its own end (sayCut)
 // B-4f35 (主开发 r16949): WHAT THIS ATTACH WAS GIVEN, and which of it the program on that machine took. A program there can live and take nothing more
 // (its input closed): its machine says after which byte of this attach (`input lost after byte N`, src/agentd/attach-cli.js), the attach ends, and
 // every line that ends past that byte is said by its kind, its cause «unread»: a person's words go back into the box. One that lives and does not
@@ -663,25 +663,28 @@ function noteFed(f, line, end, size) {
   while (f.rows.length > 1 && end - f.rows[0].end > FED_KEEP) f.rows.shift();   // by what LEFT this wrapper: a wide line that still waits here says nothing of the ones before it
 }
 /** the attach has ended: the lines its program never took are said by their kind; what waited behind a turn that never began goes on, or, where that
- *  program's input is closed for good, comes back with them. The wait for the next attach is short again after a person's message: its output is owed */
-function sayUnread(f, why = 'unread') {
+ *  program's input is closed for good, comes back with them. The wait for the next attach is short again after a person's message: its output is owed.
+ *  `last`: the wrapper's own end, nothing goes on. The end of a line that lacks it alone, turned away because too much waits there (`input-full`), is
+ *  given again: the line itself still waits there, and will run */
+function sayUnread(f, why = 'unread', last = false) {
   if (f.lostAfter === null) return;
   const rows = f.rows.filter((r) => r.end > f.lostAfter); f.rows = [];
   for (const r of f.again.splice(0)) { const i = inputQueue.indexOf(r.line); if (i < 0) continue; inputQueue.splice(i, 1); if (r.end > f.lostAfter) rows.push(r); }   // a line it took is not sent again
   log(`the program on that machine took the input up to byte ${f.lostAfter} of ${f.at}: ${rows.length} line(s) did not reach it`);
   f.said = f.lostAfter; f.lostAfter = null; f.why = why;
-  for (const r of rows) refuseLine(r.line, why);
-  if (why !== 'unread') return;
+  for (const r of rows) { if (r.line === '' && f.code === 'input-full' && !last) inputQueue.unshift(''); else refuseLine(r.line, why); }
+  if (last || why !== 'unread') return;
   if (refusedRows.unread.length) { reconnectAttempts = 0; if (f.code !== 'input-full') takeHeldBack('unread'); }
   goOn();
 }
 /** …at the end of an attach whose program's last line has not come. «over»: that program has ended all the same (the link went first): said as the end it is, with what waited behind it */
-function lostThere(f) { if (f.code !== 'over') { sayUnread(f); return; } sayUnread(f, 'exit'); if (refusedRows.exit.length) takeHeldBack('exit'); }
+function lostThere(f) { if (f.code !== 'over') { sayUnread(f); return; } sayUnread(f, 'exit'); takeHeldBack('exit'); }
 /** a line that opened a turn came back: a Stop's window that waited for that turn is given its bound (it had none while the turn stood), and what is held goes on */
 function goOn() { armBound(); drainPromptQueue(); }
-/** the person's messages still held behind one that cannot arrive: none of them can. They come back in the same record, after it, the oldest first */
+/** the messages still held behind one that cannot arrive: none of them can. They come back in the same record, after what was given, the oldest first; which
+ *  of them come is a Stop's rule (dropHeldForStop): all but VibeSpace's own */
 function takeHeldBack(why) {
-  const back = promptQueue.filter((q) => !q.origin && !q.jump && q.msgId);
+  const back = promptQueue.filter((q) => !q.origin && !q.jump);
   if (!back.length) return;
   for (const q of back) {
     promptQueue.splice(promptQueue.indexOf(q), 1);
@@ -752,7 +755,7 @@ function refuseLine(line, why) {
     log(`input refused (${cause}): the control request ${o.request_id} answered as failed`);
     return;
   }
-  const act = OFFSET_MODE && line !== hubGoalLine && (kind === 'control_response' || (kind === 'user' && (!origin || origin === 'goal')));   // B-4f35: an answer, or words that carry no id (a goal, a command); not the hub's own clear of a goal
+  const act = OFFSET_MODE && (kind === 'control_response' || (kind === 'user' && !origin));   // B-4f35: an answer, or words that carry no id (a goal, a command, a group's messages handed over); the hub's own clear of a goal names its origin
   if (act) { lostActs[why === 'held' || why === 'unread' ? why : 'exit']++; if (!refusedFlush) refusedFlush = setImmediate(flushRefused); }
   log(`input refused (${cause}): a ${origin ? origin + ' ' : ''}${kind} line not written — ${act ? 'counted for the person' : 'said here only'}`);
 }
@@ -2432,8 +2435,9 @@ function scheduleReconnect() {
 
 let shuttingDown = false;
 function finalize(exitCode, signal) {
-  // B-4f35: what the program on that machine is known not to have taken, what waited here for the next attach, and every message held behind a turn: said by their kind, the person's words back in the box in their order
-  if (OFFSET_MODE) { sayUnread(feed, 'exit'); for (const l of inputQueue.splice(0, inputQueue.length)) refuseLine(l, 'exit'); takeHeldBack('exit'); }
+  // B-4f35: what the program on that machine is known not to have taken, what waited here for the next attach, and every message held behind a turn: said by their kind, the person's words back in the box.
+  // One that may still run there (endMayRun) is not said to have ended: its cause is «unread»
+  if (OFFSET_MODE) { const why = remoteMayRun && remoteExited === null ? 'unread' : 'exit'; sayUnread(feed, why, true); for (const l of inputQueue.splice(0, inputQueue.length)) refuseLine(l, why); takeHeldBack(why); }
   if (jumpAwait) { const q = jumpAwait; jumpAwait = null; jumpBack(q, 'its CLI ended before it ran', 'ended'); }   // r13983 N6: drained, but the CLI never began its turn
   for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, 'its CLI ended before it ran', 'ended');   // B-60a0 U3: a waiting jump's words go back
   flushRefused();   // r14967 C4: the messages refused meanwhile, said ONCE before the end (the loop's next turn never comes)
@@ -2648,14 +2652,13 @@ try {
           scheduleMeta();
           const cmdText = meta.goal ? `/goal ${meta.goal}` : '/goal clear';
           // straight to the CLI, as before (a goal set MID-TURN still rides the CLI's own queue) — and it opens the gate
-          const goalFrame = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: cmdText }] } };
+          const goalFrame = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: cmdText }] }, ...(typeof parsed.webui_origin === 'string' && parsed.webui_origin ? { webui_origin: parsed.webui_origin.slice(0, 40) } : {}) };   // B-4f35: whose it is stands on it, as on a jump's own clear: one that does not arrive is no act of the person's
           // B-fcd6 (主开发 r5988 M1): only a goal the PERSON set or cleared ends the hold — the hub's own clear names its origin
           // (src/server/goal-sync.js, when it first reads a met goal): it leaves the hold standing, and while the hold stands it does
           // not reach the CLI at all (the CLI cleared natively; its '/goal clear' would arm the gate, and the next turn the CLI began by
           // itself would pass as ours) — the wrapper's meta, its one purpose, is written above
           const hubGoal = typeof parsed.webui_origin === 'string' && !!parsed.webui_origin;
           if (stopHold && hubGoal) { log(`a goal ${meta.goal ? 'set' : 'clear'} of the hub's own (${parsed.webui_origin.slice(0, 40)}) while a Stop holds: the meta written, the CLI not asked, the hold stands`); continue; }
-          { const g = JSON.stringify(goalFrame); hubGoalLine = hubGoal ? g : g === hubGoalLine ? null : hubGoalLine; }   // the same words from the person are the person's
           if (stopHold) endStopHold('the person set a goal');   // B-fcd6: the page's goal door is the person's act
           // r13973 J3: a kill's restart in flight — the goal waits for the new CLI, after the jump's message (never the ended CLI's input)
           if (jumpRestart) { promptQueue.push({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), line: JSON.stringify(goalFrame), msgId: '', origin: 'goal', text: '', preview: cmdText, attachments: [], buffered: false }); publishQueue(); log('a goal set while a jump restarts the CLI — held for the new one'); continue; }
