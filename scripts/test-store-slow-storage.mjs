@@ -18,7 +18,9 @@
 //       nothing — round 6 (E1): no bound of ours; its own line names what it wrote;
 //   (d) SIGKILL while a JOURNAL append is in flight (1.1 s per call; 主开发 r2151 — the index's changes ride its journal):
 //       the index family still parses whole and every answered mark is on disk — the one in flight on disk or not; then a
-//       restart over that family and a stop, the SIGKILL INSIDE the exit's whole index write: it parses whole (old or new);
+//       restart over that family and a stop, the SIGKILL INSIDE the exit's whole index write: it parses whole (old or new).
+//       r17149: the marks begin when THE START'S OWN WORK IS ON DISK (startDone below), and the stop is judged only where the
+//       writer owed the index nothing before it: a stop writes what is owed, and that is no breach of its law;
 //   (e) the canary / witness words for a data dir on bindfs (1.1 s per call — it speaks of a call ≥ 1 s): never
 //       «not under a mount»;
 //   (f) the boot at 500 ms per call: boot-to-ready split at the first loop turn (performance.nodeTiming.loopStart); the
@@ -26,7 +28,8 @@
 //       NO hold ≥ 250 ms is a moved store's write (the index's ordering writes are awaited, never a sync flush);
 //   (g) THE EXIT, round 6 (E1): SIGTERM right after a mark and a usage walk at 500, 1 200 and 2 600 ms per call, under a
 //       stated 6 s grace (rounds 3–5 cut it at 2 s) and the default one: nothing left, the last mark on disk, no bound of
-//       ours named. LAW D (round 2) by behaviour: the index's last change is written BY THE EXIT FLUSH (its line names
+//       ours named; r17152: read to the hub's own end, past the service's grace of 90 s — a hub the harness ended is said so,
+//       and so is one that is gone without its own exit line, never «nothing left». LAW D (round 2) by behaviour: the index's last change is written BY THE EXIT FLUSH (its line names
 //       channels-index.write) — the shutdown's beginExit deferred the store's own flush; the RED CONTROL is a hub of this
 //       tree with that one call removed from server.js (the round-1 slip: it sat inside a comment) — the store's own flush
 //       writes it on the loop;
@@ -214,8 +217,73 @@ async function stopHub(h, sig = 'SIGTERM', waitMs = 30000) {
   const t0 = Date.now();
   if (h.hubId) endKnown(h.hubId, `the hub of ${h.tag}`, sig);
   while (Date.now() - t0 < waitMs) { try { process.kill(h.hub, 0); } catch { break; } await sleep(50); }
-  const ms = Date.now() - t0; endHub(); await sleep(300); return ms;
+  const ms = Date.now() - t0; h.byItself = !alive(h);   // r17152: read BEFORE the harness's own end below
+  endHub(); await sleep(300); return ms;
 }
+/** r17152: a hub's exit in words: its OWN line alone says what it wrote and left. A hub that is gone without one may have died on its way out,
+ *  and one that the harness ended at its bound is said so (at 2 600 ms a call a hub still at its writes was cut at 60 s and read as «under
+ *  250 ms, nothing left»): what was left is not known in either. Every scene here stops a hub that owes a write, so its line is asked */
+const alive = (h) => { try { process.kill(h.hub, 0); return true; } catch { return false; } };
+const exitSaid = (h, line, ms) => line || (h.byItself ? `(NO EXIT LINE: the hub was gone ${(ms / 1000).toFixed(1)} s after the stop was asked and said nothing of its exit — what was left is not known)` : `(NO EXIT LINE: the hub had not ended ${(ms / 1000).toFixed(1)} s after the stop was asked and THE HARNESS ENDED IT there — what was left is not known)`);
+/** what the exit waited for, in the hub's own words: «<store> <seconds> s» */
+const exitWaits = (log) => [...String(log).matchAll(/WAITED ([\d.]+) s on (\S+?)(?:\.write)?'s write \(the exit\)/g)].map((m) => `${m[2]} ${m[1]} s`);
+// 主开发 r17149 — WHAT A FRESH HUB's START STILL OWES THE INDEX. Its first complete listing of the Agents account finds none of the seed's
+// conversations in the roster and marks each as no longer listed: one change of every row, past the journal's 8 MB bound, so ONE WHOLE WRITE of
+// index.json (the journal's law 4). The listing waits for that write and only then keeps in adapters.json that it is complete. A hub killed
+// before it leaves an account never listed whole: the next hub lists it again and owes the whole write anew — box row 3886 at 15d: owed 9.4 s
+// and not begun at the kill (the writer's lane held the start's other files), and the second hub's stop wrote it, as a stop must
+const DUMP = { STORE_SLOW_DUMP_MS: '250' };   // these scenes read the writer's own list: the preload's dump four times a second
+/** what the writer's OWN list says of index.json, at its first dump from `since` on → { owed: true | false | null (not read), words, row } */
+const owedIndex = async (h, since) => {
+  const t0 = Date.now(); let sl = null;
+  while (Date.now() - t0 < 10000) { sl = slowOf(h); if (sl && Array.isArray(sl.writer) && sl.at >= since) break; sl = null; await sleep(50); }
+  if (!sl) return { owed: null, row: null, words: 'the writer\'s own list was not read in 10 s' };
+  const row = sl.writer.find((x) => /channels\/index\.json$/.test(x.file)) || null, owed = !!row && (row.inflight || row.dirty);
+  return { owed, row, words: !owed ? 'nothing was owed for index.json' : row.inflight ? 'the whole write of index.json was in flight' : `the whole write of index.json was owed for ${(row.oldestAgeMs / 1000).toFixed(1)} s and not begun` };
+};
+/** THE START'S OWN WORK IS ON DISK, bounded: every one-time step the hub's log says it began stands in migrations.json, the Agents account's
+ *  listing is kept as complete in adapters.json (written only after index.json), and nothing is owed for index.json. Past the bound NOT FORMED,
+ *  what is missing by name; a hub that is GONE meanwhile is `dead`, a red of its leg and never a skip. `index: false` = the first two alone
+ *  (a busy index is owed most of the time) */
+const startDone = async (h, { boundMs = 180000, index = true } = {}) => {
+  const read = (f) => { try { return JSON.parse(fs.readFileSync(path.join(h.wtB, 'data', f), 'utf8')); } catch { return null; } };
+  const t0 = Date.now(); let began = [], miss = [];
+  do {
+    const owed = index ? await owedIndex(h, Date.now()) : { owed: false };
+    began = [...new Set([...fs.readFileSync(h.logf, 'utf8').matchAll(/^\[migrate\] (\S+) started \(stepped/gm)].map((m) => m[1]))];
+    const applied = (read('migrations.json') || {}).applied || {}, acct = ((read('channels/adapters.json') || {}).adapters || []).find((a) => a && a.id === 'agents');
+    miss = began.filter((id) => !applied[id]).map((id) => `the step ${id} is not recorded in migrations.json`);
+    if (!(acct && acct.discovery && acct.discovery.complete === true)) miss.push('the first listing of the Agents account is not kept as complete in adapters.json');
+    if (owed.owed !== false) miss.push(owed.words);
+    if (!alive(h)) return { ms: Date.now() - t0, steps: began.length, dead: true, notFormed: `the hub was gone ${((Date.now() - t0) / 1000).toFixed(1)} s into the wait for its start's own work (${miss.join('; ') || 'all of it on disk'})` };
+    if (!miss.length) return { ms: Date.now() - t0, steps: began.length };
+    await sleep(250);
+  } while (Date.now() - t0 < boundMs);
+  return { ms: Date.now() - t0, steps: began.length, notFormed: `the start's own work was not on disk in ${Math.round(boundMs / 1000)} s: ${miss.join('; ')}` };
+};
+/** a stop asked, the folder watched until index.json's temp file is seen, the hub has ended or 60 s went by; then a SIGKILL */
+const stopAndLook = async (h, dir) => {
+  endKnown(h.hubId, `the hub of ${h.tag}`, 'SIGTERM');
+  let tmp = null; const t0 = Date.now();
+  while (Date.now() - t0 < 60000 && !tmp) { tmp = fs.readdirSync(dir).find((f) => /^index\.json\.tmp/.test(f)) || null; if (!tmp) { try { process.kill(h.hub, 0); } catch { break; } await sleep(20); } }
+  const ms = Date.now() - t0, ended = !alive(h);   // read BEFORE the SIGKILL below
+  await sleep(150);
+  const inWhole = !!tmp && fs.existsSync(path.join(dir, tmp));
+  const said = /\[store-write\] exit: \d+ stores? written/.test(fs.readFileSync(h.logf, 'utf8'));   // the hub's own word of its exit
+  await stopHub(h, 'SIGKILL', 5000);
+  return { tmp, ms, ended, inWhole, said };
+};
+/** THE JUDGE of such a stop. Its law (row B-f37d A1) speaks of a stop with nothing owed for index.json: the journal lands and index.json is not
+ *  written, by a hub that says its exit and ends. Where the whole write WAS owed the scene is not formed, and a temp file is that owed write
+ *  (`asks: false` = its red, which does not ask) */
+const stopJudge = ({ owed, tmp, ms, ended, inWhole, said, asks = true }) => {
+  const secs = (ms / 1000).toFixed(1), end = ended ? (said ? 'the hub ended by itself' : `the hub was gone after ${secs} s and said nothing of its exit`) : tmp ? `the hub was still at its exit when that file was seen, ${secs} s after the stop, and was ended there` : `the hub had not ended in ${secs} s (the harness bound) — then SIGKILL`;
+  if (asks && owed.owed !== false) return { formed: false, law: null, words: `before the stop ${owed.words}${owed.owed ? ` — a stop writes what is owed${tmp ? `, so the temp file ${tmp} is that owed write` : ''}` : ''}` };
+  return { formed: true, law: !tmp && ended && said, words: `the exit ${tmp ? `WROTE index.json (its temp ${tmp} seen${inWhole ? ', the SIGKILL inside it' : ''})` : 'wrote no index.json'}; ${end}` };
+};
+/** a leg not judged, by name — COUNTED: the closing line of a run with one never reads as green (主开发 r17154) */
+let skips = 0; const skipLeg = (words) => { skips++; console.log(`  ⊘ SKIP${words}`); };
+const notFormed = (what, why) => skipLeg(`: ${what} — NOT JUDGED: NOT FORMED, ${why} (主开发 r17149)`);
 const req = (method, p, body) => new Promise((r) => { const b = body ? JSON.stringify(body) : null; const q = http.request({ host: '127.0.0.1', port: PORT, method, path: p, headers: b ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(b) } : {} }, (res) => { res.resume(); res.on('end', () => r(res.statusCode)); }); q.on('error', () => r(0)); if (b) q.end(b); else q.end(); });
 async function createChats(n) {
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); const got = []; ws.on('message', (d) => { try { const m = JSON.parse(d); if (m.type === 'created') got.push(m.reqId); } catch { } }); ws.on('error', () => { });
@@ -293,6 +361,8 @@ if (r0) {
   ok(r0.b.codes['200'] > 0 && !Object.keys(r0.b.codes).some((c) => c !== '200'), `the index is marked through POST /api/channels/agents/<id>/read every 200 ms (${JSON.stringify(r0.b.codes)})`);
   info(`${label}: ${p.writes} index writes in ${Math.round((r0.b.to - r0.b.from) / 1000)} s = ${p.perMin} a minute, ${p.mbPerMin} MB a minute (index ${(r0.h.seed.bytes / 1048576).toFixed(1)} MB)`);
   if (!OTHER) ok(p.perMin <= 10 && p.mbPerMin <= 250, `AFTER: the busy ${(r0.h.seed.bytes / 1048576).toFixed(0)} MB index is written at its stated pace — ${p.perMin} writes / ${p.mbPerMin} MB a minute (≤ 10 / ≤ 250)`);
+  // 主开发 r17154 (4): at local speed no storage holds the start's own work back: a listing or a step that is not kept there is a find about the product
+  if (!OTHER) { const s0 = await startDone(r0.h, { boundMs: 15000, index: false }); ok(!s0.notFormed, `(b) at local speed the start's own work is kept: its ${s0.steps} one-time step(s) recorded, its first listing of the Agents account complete`, s0.notFormed); }
   await stopHub(r0.h);
 }
 
@@ -350,10 +420,10 @@ if (r5) {
     let row = null; try { row = ixFamily(path.join(r5.h.wtB, 'data/channels')).conversations[`agents/${id}`]; } catch (e) { row = { error: e.message }; }
     const flushMs = +((/written in (\d+) ms/.exec(line) || [])[1] || NaN);
     table.runs.tree500.sigterm = { stopMs, line, readAtOnDisk: row && row.readAt, want: at }; save();
-    info(`(c) SIGTERM ${c1 === 200 ? 'right after a mark + a usage walk' : '(the mark answered ' + c1 + ')'}: the hub exited in ${stopMs} ms; ${line || '(no exit line)'}`);
+    info(`(c) SIGTERM ${c1 === 200 ? 'right after a mark + a usage walk' : '(the mark answered ' + c1 + ')'}: ${r5.h.byItself ? 'the hub ended by itself' : 'the hub was ended by the harness'} after ${stopMs} ms; ${exitSaid(r5.h, line, stopMs)}`);
     ok(c1 === 200 && ((gateOf(row) && row.readAt === at) || verdictOf(/NOT written[^\n]*channels-index/.test(line))), `(c) the last index change is on disk (readAt ${row && row.readAt} = ${at}) — or the exit line names the index`, { line, row: row && { readAt: row.readAt } });
     // round 6 (E1): no bound of ours — the exit writes every store owed and says what it wrote; nothing «NOT written»
-    ok(!/NOT written|bound/.test(line) && !/after the stop signal/.test(log) && (!line || verdictOf(Number.isFinite(flushMs))), `(c) the exit flush leaves nothing and no bound of ours is named (${line || 'no line: under 250 ms and nothing left'}); the hub ended by itself in ${stopMs} ms`);
+    ok(gateOf(r5.h.byItself) && gateOf(line) && !/NOT written|bound/.test(line) && !/after the stop signal/.test(log) && verdictOf(Number.isFinite(flushMs)), `(c) the exit flush leaves nothing and no bound of ours is named (${exitSaid(r5.h, line, stopMs)}); the hub ${r5.h.byItself ? 'ended by itself' : 'did NOT end by itself'} in ${stopMs} ms`);
     // LAW D by behaviour: during the shutdown the index reaches its file only through the WRITER — the exit flush (named in its
     // line) or the writer's thread (a write already in flight) — never the store's own flush on the loop, unnamed (what the
     // shutdown did with beginExit() inside a comment: law D's control below)
@@ -380,15 +450,20 @@ const indexLanded = async (h, { from = null, boundMs = 180000 } = {}) => {
 if (!OTHER && leg('d')) {
   console.log(`— (d) (e) ${DELAY_KILL} ms per call: SIGKILL with a journal append in flight (the index's changes' road); the witness's words for a bindfs data dir`);
   if (guard()) { ok(false, `thermal stop: ${guard()}`); process.exit(1); }
-  const h = await boot('tree1100', TREE, DELAY_KILL);
+  const h = await boot('tree1100', TREE, DELAY_KILL, DUMP);
+  let waitedD = 0;   // (d)'s wait for the start and its red's below share one bound: the row has 1200 s for all its hubs
   if (!h.readyAt || !h.hub) ok(false, '(d) the hub became ready at 1.1 s per call', fs.readFileSync(h.logf, 'utf8').slice(-1500));
-  else {
+  else formed: {
     // 主开发 r2151 (B-360d unit 1, line 267): a mark's change rides the index's JOURNAL (index-acts.ndjson; index.json is
     // written whole only at its bound, a whole touch, a burst or a stop) — the kill lands with a JOURNAL APPEND IN FLIGHT: a
     // mark's line seen in the file (it grew) while the mark's POST is still unanswered (a durable act answers when the append
     // carrying it lands; the stand-in holds that append's fsync 1.1 s). Three marks land first, one at a time (each answered).
     // The law the leg guards, NOTHING LOST AT A KILL: after it the family parses whole and every answered mark is on disk
     const landedD = await indexLanded(h); info(`(d) the index landed before the marks: ${JSON.stringify(landedD)}`);
+    if (landedD.notFormed) { ok(false, `(d) no mark was answered 200 in the whole wait before the kill: ${landedD.notFormed}`, fs.readFileSync(h.logf, 'utf8').slice(-1500)); await stopHub(h, 'SIGKILL', 5000); break formed; }
+    const startD = await startDone(h); waitedD = startD.ms; info(`(d) the start's own work before the marks: ${startD.notFormed ? 'NOT on disk' : 'on disk'} after ${(startD.ms / 1000).toFixed(1)} s more (${startD.steps} one-time step(s) began)`);
+    if (startD.dead) { ok(false, `(d) the hub lives until its start's own work is on disk: ${startD.notFormed}`, fs.readFileSync(h.logf, 'utf8').slice(-1500)); await stopHub(h, 'SIGKILL', 5000); break formed; }
+    if (startD.notFormed) { notFormed('(d) the kill with a journal append in flight, (e) and (d2)', startD.notFormed); await stopHub(h, 'SIGKILL', 5000); break formed; }
     const dir = path.join(h.wtB, 'data/channels'), actsF = path.join(dir, 'index-acts.ndjson'); const before = fs.readFileSync(path.join(dir, 'index.json'));
     const size = () => { try { return fs.statSync(actsF).size; } catch { return 0; } };
     const lineIn = (from, at) => { try { return fs.readFileSync(actsF).subarray(from).toString('utf8').includes(`"readAt":${at}`); } catch { return false; } };   // THIS mark's line, never any growth
@@ -426,26 +501,38 @@ if (!OTHER && leg('d')) {
     // one more mark answered (its journal line landed), a stop asked (SIGTERM) — the exit lands the journal and writes NO index.json
     // (no temp file of it seen until the hub has ended; index + journal = the map), then a SIGKILL after it: the family parses
     // whole, nothing lost. A release stop (a whole write at the exit) is named by its temp file: «the exit wrote index.json»
-    const h2 = await boot('tree1100b', TREE, DELAY_KILL, {}, { reuseOf: 'tree1100' });
+    // r17149 (2): ITS PREMISE IS READ BEFORE THE STOP, once and without waiting (a restart that owes a whole write of its own is then seen,
+    // by name): nothing owed for index.json in the writer's own list; else NOT FORMED, never a red of the law
+    const h2 = await boot('tree1100b', TREE, DELAY_KILL, DUMP, { reuseOf: 'tree1100' });
     if (!h2.readyAt || !h2.hub) ok(false, '(d2) the hub restarted over the killed family at 1.1 s per call', fs.readFileSync(h2.logf, 'utf8').slice(-1500));
     else {
       const landedD2 = await indexLanded(h2, { from: h }); info(`(d2) the index landed before the mark: ${JSON.stringify(landedD2)}`);
       const m2 = { id: h.seed.ids[2000], at: Date.now() }; m2.code = await req('POST', `/api/channels/agents/${m2.id}/read`, { at: m2.at });
-      const before2 = fs.readFileSync(path.join(dir, 'index.json'));
-      endKnown(h2.hubId, 'the hub of tree1100b', 'SIGTERM');
-      let tmp2 = null; const t2 = Date.now();
-      while (Date.now() - t2 < 60000 && !tmp2) { tmp2 = fs.readdirSync(dir).find((f) => /^index\.json\.tmp/.test(f)) || null; if (!tmp2) { try { process.kill(h2.hub, 0); } catch { break; } await sleep(20); } }
-      const ended = (() => { try { process.kill(h2.hub, 0); return false; } catch { return true; } })();   // read BEFORE the SIGKILL below
-      await sleep(150);
-      const inWhole = !!tmp2 && fs.existsSync(path.join(dir, tmp2));
-      await stopHub(h2, 'SIGKILL', 5000);
+      const before2 = fs.readFileSync(path.join(dir, 'index.json')), owed2 = await owedIndex(h2, Date.now()), up2 = alive(h2);
+      const s2 = await stopAndLook(h2, dir), j2 = stopJudge({ owed: owed2, ...s2 });
       let fam2 = null, err2 = null; try { fam2 = ixFamily(dir); } catch (e) { err2 = e.message; }
       const rows2 = (fam2 && fam2.conversations) || {}, on2 = (m) => !!rows2[`agents/${m.id}`] && rows2[`agents/${m.id}`].readAt === m.at;
       const all2 = [...answered, ...(m2.code === 200 ? [m2] : [])], lost2 = all2.filter((m) => !on2(m)).map((m) => m.id.slice(0, 8));
       const old2 = fs.readFileSync(path.join(dir, 'index.json')).equals(before2);
-      ok(m2.code === 200 && gateOf(ended) && !tmp2, `(d2) restarted over that family, a mark answered (${m2.code}), then a stop: the exit ${tmp2 ? `WROTE index.json (its temp ${tmp2} seen${inWhole ? ', the SIGKILL inside it' : ''})` : 'wrote no index.json'} and the hub ${ended ? 'ended by itself' : 'had not ended in 60 s (the harness bound) — then SIGKILL'} — the stop lands the journal only (row B-f37d A1)`);
+      if (m2.code === 200 && up2 && !j2.formed) notFormed('(d2) the stop lands the journal only (row B-f37d A1)', j2.words);
+      else ok(m2.code === 200 && gateOf(up2) && verdictOf(j2.law), `(d2) restarted over that family, a mark answered (${m2.code}), ${owed2.words}, ${up2 ? 'then a stop' : 'THE HUB GONE BEFORE ITS STOP'}: ${j2.words} — the stop lands the journal only (row B-f37d A1)`);
       ok(!!fam2 && Object.keys(rows2).length === CONVS && !lost2.length, `(d2) after that SIGKILL the family parses whole — index.json the ${old2 ? 'OLD' : 'NEW'} version, ${Object.keys(rows2).length} conversations — and every answered mark is on disk (${all2.length - lost2.length} of ${all2.length}${lost2.length ? '; lost: ' + lost2.join(' ') : ''})`, err2);
-      table.runs.tree1100.whole = { exitWroteIndex: !!tmp2, inWhole, ended, tmp: tmp2, version: old2 ? 'old' : 'new', lost: lost2.length }; save();
+      table.runs.tree1100.whole = { owed: owed2, formed: j2.formed, exitWroteIndex: !!s2.tmp, inWhole: s2.inWhole, ended: s2.ended, stopMs: s2.ms, tmp: s2.tmp, version: old2 ? 'old' : 'new', lost: lost2.length }; save();
+    }
+  }
+  // (d2)'s RED (r17149 (3)): a fresh hub stopped WHILE its first listing's whole write is owed. The temp file is seen; the judge names it an owed
+  // write, and the judge that does not ask the premise calls it the exit's own, as this suite did
+  const h3 = await boot('tree1100r', TREE, DELAY_KILL, DUMP);
+  if (!h3.readyAt || !h3.hub) { ok(false, '(d2) RED: the hub became ready at 1.1 s per call', fs.readFileSync(h3.logf, 'utf8').slice(-1500)); await stopHub(h3, 'SIGKILL', 2000); }
+  else {
+    const t3 = Date.now(), bound3 = Math.max(60000, 180000 - waitedD); let owed3 = await owedIndex(h3, 0);
+    while (Date.now() - t3 < bound3 && alive(h3) && !(owed3.row && (owed3.row.writes > 0 || (owed3.owed && !owed3.row.inflight)))) { await sleep(25); owed3 = await owedIndex(h3, 0); }
+    if (!alive(h3)) { ok(false, `(d2) RED: the hub lives until its stop — it was gone ${((Date.now() - t3) / 1000).toFixed(1)} s after it was ready`, fs.readFileSync(h3.logf, 'utf8').slice(-1500)); await stopHub(h3, 'SIGKILL', 5000); }
+    else if (!(owed3.owed && owed3.row && !owed3.row.inflight)) { notFormed('(d2) RED', `the whole write of the first listing was never read owed and not begun (${owed3.words}, ${((Date.now() - t3) / 1000).toFixed(1)} s)`); await stopHub(h3, 'SIGKILL', 5000); }
+    else {
+      const s3 = await stopAndLook(h3, path.join(h3.wtB, 'data/channels')), asks = stopJudge({ owed: owed3, ...s3 }), blind = stopJudge({ owed: owed3, ...s3, asks: false });
+      table.runs.tree1100r = { owed: owed3, ...s3, asks, blind }; save();
+      ok(gateOf(s3.tmp) && !asks.formed && blind.formed && blind.law === false, `(d2) RED: a hub stopped while its start's whole write is owed — NOT FORMED to the judge (${asks.words}); a judge that does not ask the premise makes it a breach of the law (${blind.words})`, { owed3, s3 });
     }
   }
 }
@@ -456,6 +543,7 @@ if (!OTHER && leg('g')) {
   console.log('— (g) the exit: SIGTERM right after a mark and a usage walk — a stated 6 s grace and the default, no bound of ours in either');
   const P = require(path.join(TREE, 'src/store-pace.js'));
   table.runs.exitBound = [];
+  const SERVICE_MS = P.stopGraceOf({}).graceMs;   // r17152: the service's own grace (90 s): past it the service manager would end the hub in the middle of its writes
   for (const delayMs of [500, 1200, 2600]) {   // 2 600 ms: the owner's hub's measured max rename — where one owed write outgrows the old 2 s bound
     for (const [label2, env2] of [['a stated 6 s grace (rounds 3–5: a 2 s bound)', { VIBESPACE_STOP_GRACE_S: '6' }], ['the default grace', {}]]) {
       if (guard()) { ok(false, `thermal stop: ${guard()}`); process.exit(1); }
@@ -468,15 +556,16 @@ if (!OTHER && leg('g')) {
       const id = h.seed.ids[23], at = Date.now() + 3;
       const c1 = await req('POST', `/api/channels/agents/${id}/read`, { at });
       await req('GET', '/api/usage-stats');
-      const stopMs = await stopHub(h, 'SIGTERM', 60000);
+      const stopMs = await stopHub(h, 'SIGTERM', SERVICE_MS + 30000);   // read to the hub's own end
       const log = fs.readFileSync(h.logf, 'utf8'); const line = (log.match(/\[store-write\] exit: \d+ stores? written[^\n]*/) || [''])[0], keeperSaid = (log.match(/\[store-write\] exit: [\d.]+ s after the stop signal[^\n]*/) || [''])[0];
       let row = null; try { row = ixFamily(path.join(h.wtB, 'data/channels')).conversations[`agents/${id}`]; } catch (e) { row = { error: e.message }; }
       const written = +((/exit: (\d+) stores? written/.exec(line) || [])[1] || 0), flushMs = +((/written in (\d+) ms/.exec(line) || [])[1] || 0);
       const left = /NOT written[^:]*: (.*?) — their last changes/.exec(line);
-      const r = { delayMs, grace: label2, graceMs: bnd.graceMs, mark: c1, stopMs, written, flushMs, left: left ? left[1] : null, markOnDisk: !!(row && row.readAt === at), keeperSaid: keeperSaid || null };
+      const r = { delayMs, grace: label2, graceMs: bnd.graceMs, mark: c1, stopMs, byItself: h.byItself, waits: exitWaits(log), written, flushMs, left: left ? left[1] : null, markOnDisk: !!(row && row.readAt === at), keeperSaid: keeperSaid || null };
       table.runs.exitBound.push(r); save();
-      info(`(g) ${delayMs} ms per call, ${label2} (${bnd.graceMs / 1000} s): exit in ${(stopMs / 1000).toFixed(1)} s; ${line || '(no exit line — under 250 ms, nothing left)'}; the last mark ${r.markOnDisk ? 'ON disk' : 'NOT on disk'}${keeperSaid ? `; the keeper: ${keeperSaid.slice(0, 120)}…` : ''}`);
-      ok(c1 === 200 && gateOf(r.markOnDisk) && !r.left && !/bound/.test(line), `(g) ${label2} at ${delayMs} ms per call: nothing left, the last mark on disk — no bound of ours (exit ${(stopMs / 1000).toFixed(1)} s)`, r);
+      info(`(g) ${delayMs} ms per call, ${label2} (${bnd.graceMs / 1000} s): ${h.byItself ? 'ended by itself' : 'ended by the harness'} after ${(stopMs / 1000).toFixed(1)} s; ${exitSaid(h, line, stopMs)}; the last mark ${r.markOnDisk ? 'ON disk' : 'NOT on disk'}${keeperSaid ? `; the keeper: ${keeperSaid.slice(0, 120)}…` : ''}`);
+      const inTime = h.byItself && !!line && stopMs <= SERVICE_MS;   // by its own word: a hub gone without its exit line may have died on its way out
+      ok(c1 === 200 && gateOf(r.markOnDisk) && !r.left && !/bound/.test(line) && gateOf(inTime), `(g) ${label2} at ${delayMs} ms per call: nothing left, the last mark on disk — no bound of ours (${inTime ? `ended by itself after ${(stopMs / 1000).toFixed(1)} s, inside the service's own ${SERVICE_MS / 1000} s` : h.byItself && !line ? `GONE after ${(stopMs / 1000).toFixed(1)} s with no exit line of its own: what was left is not known; it waited for ${r.waits.join(', ') || 'nothing it named'}` : `NOT ended inside the service's own ${SERVICE_MS / 1000} s: ${h.byItself ? 'by itself' : 'by the harness'} after ${(stopMs / 1000).toFixed(1)} s; it waited for ${r.waits.join(', ') || 'nothing it named'}`})`, r);
     }
   }
 }
@@ -503,10 +592,10 @@ if (!OTHER && leg('D')) {
     const log = fs.readFileSync(h.logf, 'utf8'); const line = (log.match(/\[store-write\] exit:[^\n]*/) || [''])[0];
     const sl = slowOf(h); const onLoop = (sl ? sl.calls : []).filter((c) => c.at >= sigAt - 50 && /channels\/index\.json/.test(c.file || '') && c.ms >= 250).map((c) => `${c.site} ${c.fn} ${Math.round(c.ms)} ms`);
     table.runs.exitDmut = { mark: c1, stopMs, line, onLoop }; save();
-    info(`LAW D control: exit in ${(stopMs / 1000).toFixed(1)} s; ${line || '(no exit line)'}; the index on the main thread: ${onLoop.slice(0, 3).join(' · ') || 'none ≥ 250 ms'}`);
+    info(`LAW D control: ${h.byItself ? 'ended by itself' : 'ended by the harness'} after ${(stopMs / 1000).toFixed(1)} s; ${line || '(no exit line)'}; the index on the main thread: ${onLoop.slice(0, 3).join(' · ') || 'none ≥ 250 ms'}`);
     // round 3 (law 2): every write goes through the thread now, so the mutant's sign is not a main-thread write — it is the
     // index written by the stores' OWN flushes, outside the exit's order and bound: the line names neither it nor a rank-0 pass
-    ok(c1 === 200 && !/\] exit: \d+ stores? written in \d+ ms \([^)]*channels-index\.write/.test(line) && !/the first \d+ before the shutdown/.test(line), `LAW D control is RED without the exit's start: the index was written by the stores' own shutdown flushes, outside the exit's one order and bound — the line names neither it nor a rank-0 pass (${line.slice(0, 160) || 'no exit line'})`, { line, onLoop });
+    ok(c1 === 200 && gateOf(h.byItself) && gateOf(/\] exit: \d+ stores? written/.test(line)) && !/\] exit: \d+ stores? written in \d+ ms \([^)]*channels-index\.write/.test(line) && !/the first \d+ before the shutdown/.test(line), `LAW D control is RED without the exit's start: the index was written by the stores' own shutdown flushes, outside the exit's one order and bound — the line names neither it nor a rank-0 pass (${line.slice(0, 160) || 'no exit line'})`, { line, onLoop });
   }
 }
 
@@ -600,7 +689,7 @@ if (!OTHER && leg('i')) {
   }
   };
   const r = await crashScene('crash500', true);
-  const skipped = (x, words) => { if (x && x.skip) { console.log(`  ⊘ SKIP: ${words} — NOT JUDGED: its scene was not formed (${x.skip}; 主开发 r5135 law 1)`); return true; } return false; };
+  const skipped = (x, words) => { if (x && x.skip) { skipLeg(`: ${words} — NOT JUDGED: its scene was not formed (${x.skip}; 主开发 r5135 law 1)`); return true; } return false; };
   if (r && !skipped(r, '(i) LAW 2 on the crash path')) ok(verdictOf(r.law), `(i) LAW 2 on the crash path (its act's carrier: ${r.carrier} — the law holds on either): the act (rank 0) written FIRST — before the crash road's own unmoved stores (${r.debtMs} ms of census debt) — on disk; nothing left, and the process ended BY ITSELF ${r.crashMs} ms after the crash (no keeper: inside the grace)`, { line: r.line, onDisk: r.onDisk, crashMs: r.crashMs });
   // ITS CONTROL (the scene, r2248): no first act (the one-lane scene). On the two lanes the probed act's append is IN FLIGHT at the crash
   // (an append fsyncs, at 500 ms a call), so the exit's in-flight pass settles it — a pass the exit line does not count as first — and
@@ -765,7 +854,7 @@ if (!OTHER && leg('o')) {
 // ── THE RED CONTROL: the tree before the store writer ──
 if (CONTROL && leg('control')) {
   const C = controlTree();
-  if (C.error) console.log(`  ⊘ SKIP the red control — the tree before the store writer could not be read from git (${C.error})`);
+  if (C.error) skipLeg(` the red control — the tree before the store writer could not be read from git (${C.error})`);
   else console.log(`— RED CONTROL: the same busy legs on ${C.sha} (before the store writer)`);
   const b0 = C.error ? null : await busyRun('base0', C.dir, 0);
   if (b0) { const p = paceOf(b0.h, b0.b.from, b0.b.to); table.runs.base0 = { pace: p, sha: C.sha }; save(); info(`before (${C.sha}): ${p.writes} index writes = ${p.perMin} a minute, ${p.mbPerMin} MB a minute`); ok(p.perMin >= 30, `CONTROL (b) is RED before: the busy index is rewritten whole ${p.perMin} times / ${p.mbPerMin} MB a minute`); await stopHub(b0.h); }
@@ -785,5 +874,5 @@ if (CONTROL && leg('control')) {
   ok(rest.ok && left.length === 0, `B-a2fc: the ${rest.held} hubs this suite identified, of ${boots} it booted, are over, each read by its number and its start, and nothing they started runs on (${first.length} ended here)`, { rest, left });
 }
 const secs = Math.round((Date.now() - T0) / 1000);
-console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass}${fail ? ` passed, ${fail} failed` : ''}) — ${secs} s; table ${path.join(OUT, 'table.json')}`);
+console.log(`\n${fail ? `${fail} FAILED` : skips ? 'NOT WHOLE' : 'ALL PASS'} (${pass}${fail ? ` passed, ${fail} failed` : skips ? ' passed' : ''}) — ${skips} leg(s) skipped${skips ? ', each by its name above' : ''} — ${secs} s; table ${path.join(OUT, 'table.json')}`);
 process.exit(fail ? 1 : 0);
