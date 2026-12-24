@@ -31,12 +31,12 @@ const NOBODY = 4194309;   // past the limit of a Linux kernel's numbers (4194304
 const section = async (name, fn) => { console.log(`— ${name}`); try { await fn(); } catch (e) { ok(false, `${name}: the section stopped — ${(e && e.message) || e}`, String((e && e.stack) || '').split('\n').slice(1, 3).join(' ')); } };
 
 // a paired machine that is only words: what it is sent, and what it answers
-const sent = [];
+const sent = [], askedAs = [];   // `askedAs`: whose act each command was (row B-1bcc)
 let answer = '';
 const hosts = {
   get: (id) => (id === 'far' ? { id: 'far', name: 'far-one', transport: 'ssh' } : null),
   deviceBounded: async () => { throw new Error('no agent there'); },
-  _hostShell: async (h, cmd) => { sent.push(cmd); return answer; },
+  _hostShell: async (h, cmd, o) => { sent.push(cmd); askedAs.push((o && o.by) || null); return answer; },
 };
 /** the hub's half over that machine; its programs are never started here (create() hands the starter in: taken off again) */
 const wired = (Mod) => { const w = Mod.create({ getHosts: () => hosts }); SI.useStarter(async () => ({ err: new Error('no program from this suite'), stdout: '' })); return w; };
@@ -147,6 +147,17 @@ await section('§ 4 another machine', async () => {
   const loose = M.load(WIRING, anchored(read(WIRING), "require('./page-end.js')", `require(${JSON.stringify(reader)})`, 'that reader'), 'anywhere');
   const was = await run(wired(loose));
   ok(was[0][1] === false && was[0][2].gone === true && was[1][1] === false, 'RED (a copy that looks for the word anywhere, as released): the banner is told to the person as «it has ended»', was.map(([name, right]) => [name, right]));
+  // WHOSE LOOK IT IS (row B-1bcc): the panel a person has open names them on the one road that is a command there
+  const table = '41 77\nVS-PROC-TABLE\nme 41 1 0.0 0.1 1000 S 01:00 sleep 600\n';
+  const looks = async (w) => {
+    const out = [];
+    for (const [read, said] of [['remoteSysinfo', 'MEM 1024 4096\nCPUS 2'], ['remoteProcs', table]]) for (const o of [{ by: 'human:owner' }, undefined]) { answer = said; askedAs.length = 0; const r = await w[read]('far', o).then(() => 'read', (e) => e.message); out.push([read, r, askedAs.join()].join(' · ')); }
+    return out.join(' | ');
+  };
+  const wanted = 'remoteSysinfo · read · human:owner | remoteSysinfo · read ·  | remoteProcs · read · human:owner | remoteProcs · read · ';
+  const looked = await looks(wiring), nameless = await looks(wired(M.load(WIRING, anchored(anchored(read(WIRING), 'REMOTE_SYSINFO_SCRIPT, { timeoutMs: 8000, by }', 'REMOTE_SYSINFO_SCRIPT, { timeoutMs: 8000 }', 'the resources named by nobody'), 'TABLE_SCRIPT), { timeoutMs: 10000, by }', 'TABLE_SCRIPT), { timeoutMs: 10000 }', 'the table named by nobody'), 'looks-nameless')));
+  ok(looked === wanted, 'the resources and the process table of a machine without an agent are read there in the name of the person whose panel asks, and in nobody\'s when none does', looked);
+  ok(!nameless.includes('human:owner') && nameless.split('read ·').length === 5, 'RED (the name not handed on): the person\'s look is an act of this VibeSpace', nameless);
 });
 
 await section('§ 5 the page', async () => {

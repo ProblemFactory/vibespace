@@ -1356,6 +1356,7 @@ const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadab
 const isHeldWhy = (why) => HELD_WHYS.includes(String(why || ''));
 
 module.exports = {
+  isAttended, // a reason only a person's own press selects (row B-1bcc: the delivery is that person's act on its machine)
   pinPaysOf, // THE MONEY OF A PIN (r5623): one law for both pins and the page
   HELD_WHYS, isHeldWhy,
   SPEND_ROW_KEYS, DOOR_LINK_WORDS, spendRowOf, spendRowLink, warnRowOf,

@@ -1849,7 +1849,7 @@ console.log('— agent→user channel (SendUserMessage / SendUserFile)');
           return { wt: sx._worktree, dropped: ((sx._droppedLines || {})['cli-line-handler-error']) || 0, sent: ranScripts.length - n0, threw };
         };
         const W14399 = mutantCopies('stdout-wt-refusal', REPO), srcOf = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
-        const q1 = W14399.write('src/server/stdout/claude-stream-json.js', anchored(srcOf('src/server/stdout/claude-stream-json.js'), 'Promise.resolve().then(() => hosts._hostShell(h, RCP.remoteCommand(script, [dir]), { timeoutMs: 8000 })),', 'hosts._hostShell(h, RCP.remoteCommand(script, [dir]), { timeoutMs: 8000 }),', 'the Promise wrapper cut'), 'wt-nowrap');
+        const q1 = W14399.write('src/server/stdout/claude-stream-json.js', anchored(srcOf('src/server/stdout/claude-stream-json.js'), 'Promise.resolve().then(() => hosts._hostShell(h, RCP.remoteCommand(script, [dir]), { timeoutMs: 8000, by: session._pressedBy || undefined })),', 'hosts._hostShell(h, RCP.remoteCommand(script, [dir]), { timeoutMs: 8000, by: session._pressedBy || undefined }),', 'the Promise wrapper cut'), 'wt-nowrap');
         const q2 = W14399.write('src/server/stdout/index.js', anchored(srcOf('src/server/stdout/index.js'), "require('./claude-stream-json.js')", `require(${JSON.stringify(q1)})`, 'wt-nowrap-index'), 'wt-nowrap-index');
         const soRed = W14399.load('src/server/session-stdout.js', anchored(srcOf('src/server/session-stdout.js'), "require('./stdout/index.js')", `require(${JSON.stringify(q2)})`, 'wt-nowrap-consumer'), 'wt-nowrap-consumer').create(SH_OPTS);
         const NULDIR = path.join(repo, 'a\u0000b'), LONGDIR = '/' + 'x'.repeat(70000);

@@ -85,13 +85,13 @@ const open = async (key, { DM = DeviceManager, bundle = SMALL, actGate = null, r
   await Promise.race([dm.connect().catch(() => null), sleep(3000)]);
   return { dm, s, close: () => { try { dm.stop(); } catch { } try { s.destroy(); } catch { } } };
 };
-const press = (dm) => { try { return dm.tryUpdateNow({ by: 'human:0123456789ab' }); } catch (e) { return { ok: false, code: 'threw', why: e && e.message }; } };
+const press = (dm, by = 'human:0123456789ab') => { try { return dm.tryUpdateNow({ by }); } catch (e) { return { ok: false, code: 'threw', why: e && e.message }; } };
 const reset = () => { dmode.helloV = '0.0.1'; dmode.answer = 'done'; dmode.policy = null; dmode.platform = 'win32'; dmode.unitOut = ''; dmode.leg++; };   // a new leg: an earlier leg's late bytes move nothing shared
-const ASK = { verdict: () => ({ verdict: 'ask' }), check: async () => ({ ok: false, code: 'hub_act_denied' }) };
-const DENY = { verdict: () => ({ verdict: 'deny', code: 'hub_act_denied' }), check: async () => ({ ok: false, code: 'hub_act_denied' }) };
+// a machine's Hub automation list: a person's act is let through, the hub's own is asked about or refused (src/hub-act-policy.js)
+const listOf = (verdict) => ({ verdict: (p) => (/^human:/.test(String(p && p.by)) ? { verdict: 'allow' } : { verdict, code: 'hub_act_denied' }), check: async () => ({ ok: false, code: 'hub_act_denied' }) }), ASK = listOf('ask'), DENY = listOf('deny');
 try {
   console.log('— device-update unit 3: the owner\'s press — its refusals, by closed code, each with its red —');
-  ok(Array.isArray(UPDATE_PRESS_REFUSALS) && ['hub-own', 'not-connected', 'no-bundle', 'at-version', 'in-flight', 'downgrade', 'refused-by-signature', 'unsigned-build', 'not-allowed', 'asks-first', 'in-use'].every((c) => UPDATE_PRESS_REFUSALS.includes(c)) && UPDATE_PRESS_REFUSALS.length === 11, 'the press\'s refusals are ONE closed list (exported for its door)', UPDATE_PRESS_REFUSALS);
+  ok(Array.isArray(UPDATE_PRESS_REFUSALS) && ['hub-own', 'not-connected', 'no-bundle', 'at-version', 'in-flight', 'downgrade', 'refused-by-signature', 'unsigned-build', 'not-allowed', 'in-use'].every((c) => UPDATE_PRESS_REFUSALS.includes(c)) && UPDATE_PRESS_REFUSALS.length === 10, 'the press\'s refusals are ONE closed list (exported for its door)', UPDATE_PRESS_REFUSALS);
   // ONE LEG A REFUSAL: `scene(DM)` → the press's answer and the pushes it made; the red copy drops that one check
   const LINES = {
     'not-connected': "    if (this._stopped || !conn || !conn.mux || conn.mux._dead) return no('not-connected');\n",
@@ -103,13 +103,13 @@ try {
     'unsigned-build': "    if (this._transport.kind !== 'local' && !this._releaseState().signed) return no('unsigned-build');\n",
     'not-allowed-own-list': "    if (!DP.allows(DP.reportOf(conn.info.policy), 'upgrade')) return no('not-allowed');\n",
     'not-allowed-gate': "    if (v && v.verdict && v.verdict !== 'allow') return no('not-allowed');\n",
-    'asks-first': "    if (v && v.verdict === 'ask') return no('asks-first');\n",
+    'not-allowed-unnamed': "    if (v && v.verdict && v.verdict !== 'allow') return no('not-allowed');\n",
     'in-use': "    if (this._holdsLive(conn)) return no('in-use');\n",
   };
   // A FACT, NEVER A WINDOW OF THE WALL: a press that started counts its try at once (the record's tries move after one turn of the loop:
   // _tryStart runs in the push's first step); a refused one moves nothing
   const triesOf = (k) => (ledgerOf(k).get('9.9.9') || {}).tries || 0;
-  const pressed = async (x, k) => { const t0 = triesOf(k); const r = press(x.dm); await sleep(0); return { r, started: triesOf(k) !== t0 }; };
+  const pressed = async (x, k, by) => { const t0 = triesOf(k); const r = press(x.dm, by); await sleep(0); return { r, started: triesOf(k) !== t0 }; };
   const SCENES = {
     'not-connected': async (DM, k) => { ledgerOf(k).set('9.9.9', WAITING()); const dm = new DM({ dataDir: t3, bundlePath: SMALL, version: '1.1.1', log: () => { }, journal: (l) => journal.push(l), helloKey: 'dev:' + k, upgradeLedger: ledgerOf(k), upgradeClock: C }); const out = await pressed({ dm }, k); try { dm.stop(); } catch { } return out; },
     'no-bundle': async (DM, k) => { const x = await open(k, { DM }); x.dm._bundlePath = path.join(t3, 'none', 'agentd.js'); const out = await pressed(x, k); x.close(); return out; },
@@ -120,11 +120,11 @@ try {
     'refused-by-signature': async (DM, k) => { const x = await open(k, { DM, rec: { tries: 3, gaveUp: true, final: true, code: 'bad-signature' } }); const out = await pressed(x, k); x.close(); return out; },
     'unsigned-build': async (DM, k) => { const x = await open(k, { DM, bundle: UNSIGNED }); const out = await pressed(x, k); x.close(); return out; },
     'not-allowed-own-list': async (DM, k) => { dmode.policy = { allow: ['run'], source: 'install' }; const x = await open(k, { DM }); const out = await pressed(x, k); x.close(); return out; },
-    'not-allowed-gate': async (DM, k) => { const x = await open(k, { DM, actGate: DENY }); const out = await pressed(x, k); x.close(); return out; },
-    'asks-first': async (DM, k) => { const x = await open(k, { DM, actGate: ASK }); const out = await pressed(x, k); x.close(); return out; },
+    'not-allowed-gate': async (DM, k) => { const x = await open(k, { DM, actGate: DENY }); const out = await pressed(x, k, null); x.close(); return out; },
+    'not-allowed-unnamed': async (DM, k) => { const x = await open(k, { DM, actGate: ASK }); const out = await pressed(x, k, null); x.close(); return out; },
     'in-use': async (DM, k) => { const x = await open(k, { DM }); x.dm._conn.sessions.set(99, { onExit() { }, onClose() { } }); const out = await pressed(x, k); x.dm._conn && x.dm._conn.sessions.delete(99); x.close(); return out; },
   };
-  const WANT = { 'not-allowed-own-list': 'not-allowed', 'not-allowed-gate': 'not-allowed' };
+  const WANT = { 'not-allowed-own-list': 'not-allowed', 'not-allowed-gate': 'not-allowed', 'not-allowed-unnamed': 'not-allowed' };
   let n = 0;
   for (const [leg, scene] of Object.entries(SCENES)) {
     const want = WANT[leg] || leg;
@@ -136,6 +136,12 @@ try {
     ok(red.r.code !== want, `RED (${leg}'s check taken out): the press is no longer refused «${want}» (${red.r.code}${red.started ? ', a try started' : ''})`, red);
   }
   reset();
+  // A PERSON's PRESS IS NOT ASKED ABOUT (row B-1bcc): on a machine whose Hub automation list asks, or lets nobody, its try starts
+  {
+    const listed = async (DM, tag) => { const out = {}; for (const [name, actGate] of [['ask', ASK], ['never', DENY]]) { reset(); const k = `list-${tag}-${name}`, x = await open(k, { DM, actGate }), p0 = pushes, r = await pressed(x, k); if (r.started) await waitFor(() => pushes > p0); x.close(); out[name] = `${r.r.code}, pushes ${pushes - p0}`; } return out; };
+    const g = await listed(DeviceManager, 'g'), red = await listed(copyOf('this._upgradeVerdict(expected, from, by || undefined)', 'this._upgradeVerdict(expected, from)', 'press-as-the-hub'), 'r'); reset();
+    ok(['ask', 'never'].every((k) => g[k] === 'started, pushes 1' && red[k] === 'not-allowed, pushes 0'), 'a person\'s «Update now» goes out where that machine\'s Hub automation list asks, and where it lets nobody (RED, asked as the hub\'s own, a copy: refused at both)', { g, red });
+  }
   // «NEVER OVER A BUSY LINK» — the red copy's press PUSHES over the link a person's terminal holds
   {
     const busy = async (DM, k) => { const x = await open(k, { DM }); x.dm._conn.sessions.set(7, { onExit() { }, onClose() { } }); const p0 = pushes; const out = await pressed(x, k); if (out.started) await waitFor(() => pushes > p0); const pushed = pushes - p0; x.dm._conn && x.dm._conn.sessions.delete(7); x.close(); return { code: out.r.code, started: out.started, pushed }; };
@@ -401,10 +407,10 @@ try {
     for (const c of UPDATE_PRESS_REFUSALS) rows[c] = await d.post('m-' + c, SAME);
     const calls = d.calls.map(([id]) => id);
     await d.close();
-    const want = (c) => (c === 'not-allowed' || c === 'asks-first' ? 403 : c === 'hub-own' ? 400 : 409);
+    const want = (c) => (c === 'not-allowed' ? 403 : c === 'hub-own' ? 400 : 409);
     ok(!d.made && rows.go.status === 202 && rows.go.code === 'started' && rows.unknown.status === 404 && rows.unknown.code === 'host_not_found'
       && UPDATE_PRESS_REFUSALS.every((c) => rows[c].status === want(c) && rows[c].code === c && rows[c].ok === false)
-      && d.calls.every(([, by]) => by === 'human:local'), 'THE DOOR: a started try answers 202; each refusal its own code (403 its Hub automation or its own list, 409 a state, 400 the hub\'s own agent); an unknown machine 404; who pressed handed on', { rows, calls: d.calls });
+      && d.calls.every(([, by]) => by === 'human:local'), 'THE DOOR: a started try answers 202; each refusal its own code (403 its own list, 409 a state, 400 the hub\'s own agent); an unknown machine 404; who pressed handed on', { rows, calls: d.calls });
     ok(rows.bearer.status === 403 && rows.bearer.code === 'human_only' && rows.cross.status === 403 && rows.cross.code === 'cross_site' && !calls.includes(undefined) && calls.filter((id) => id === 'm-go').length === 1, 'THE PERSON\'s DOOR: an agent\'s token is refused human_only, another site cross_site — neither reaches the machine', { bearer: rows.bearer, cross: rows.cross, calls });
     const held = await door(ER, { unread: 'hosts.json could not be read' });
     const h = await held.post('m-go', SAME); const heldCalls = held.calls.length; await held.close();

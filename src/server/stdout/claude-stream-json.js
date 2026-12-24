@@ -335,7 +335,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
         + `b=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); `
         + `if [ -z "$a" ] || [ -z "$b" ]; then echo __VS_WT_UNKNOWN__; elif [ "$a" = "$b" ]; then echo __VS_WT_NO__; else echo __VS_WT_YES__; fi`;
       return Promise.race([
-        Promise.resolve().then(() => hosts._hostShell(h, RCP.remoteCommand(script, [dir]), { timeoutMs: 8000 })),
+        Promise.resolve().then(() => hosts._hostShell(h, RCP.remoteCommand(script, [dir]), { timeoutMs: 8000, by: session._pressedBy || undefined })),
         new Promise((r) => setTimeout(() => r(''), 8500)),
       ]).then((out) => {
         const txt = String(out || '');

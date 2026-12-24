@@ -108,7 +108,8 @@ else
   df -k "$HOME" 2>/dev/null | tail -1 | awk '{print "DISK", $3*1024, ($3+$4)*1024}'
   ps ax -o rss=,pid=,args= --sort=-rss 2>/dev/null | head -8 | sed 's/^ */PROC /'
 fi`;
-async function remoteSysinfo(hostId) {
+/** `by` (row B-1bcc) = the person whose open panel asks: a machine without the agent's own answer is read by a command. */
+async function remoteSysinfo(hostId, { by } = {}) {
   const h = hosts.get(hostId);
   if (!h) throw new Error('unknown machine');
   // Ladder: device op (the shared module, run where the facts live) → ssh
@@ -119,7 +120,7 @@ async function remoteSysinfo(hostId) {
     const r = await dm.sysinfo();
     if (r?.mem) return { host: hostId, ...r };
   } catch { /* fall through to the ssh script */ }
-  const out = await hosts._hostShell(h, REMOTE_SYSINFO_SCRIPT, { timeoutMs: 8000 });
+  const out = await hosts._hostShell(h, REMOTE_SYSINFO_SCRIPT, { timeoutMs: 8000, by });
   const r = { host: hostId, procs: [] };
   for (const line of String(out).split('\n')) {
     const m = line.match(/^([A-Z]+) (.*)$/);
@@ -142,7 +143,7 @@ async function remoteSysinfo(hostId) {
 // B-55ac: each row carries its process's START beside its number on all three roads. An agent older than that sends rows without one:
 // they are handed on as they are — nothing can be signalled from them, and the page says why; the hub fills no gap by a script over
 // the link at each reading (it would stand in the device's own record of acts every five seconds).
-async function remoteProcs(hostId) {
+async function remoteProcs(hostId, { by } = {}) {
   const h = hosts.get(hostId);
   if (!h) throw new Error('unknown machine');
   try {
@@ -151,7 +152,7 @@ async function remoteProcs(hostId) {
     if (r?.procs) return { host: hostId, ...r };
   } catch { /* fall through to the ssh rung */ }
   // B-55ac: the starts and the table in ONE call, run by a POSIX shell whatever the account's login shell is
-  const out = await hosts._hostShell(h, RC.remoteCommand(sysinfo.TABLE_SCRIPT), { timeoutMs: 10000 });
+  const out = await hosts._hostShell(h, RC.remoteCommand(sysinfo.TABLE_SCRIPT), { timeoutMs: 10000, by });
   const { rows: all, starts } = sysinfo.parseTable(out);
   if (!all.length) throw new Error('process listing returned nothing usable');
   // no CPU sampling on the ssh rung (stateless per call) — ps lifetime % only

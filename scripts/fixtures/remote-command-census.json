@@ -105,13 +105,13 @@
   },
   {
    "file": "src/hosts.js",
-   "at": "const out = await this._hostShell(h, probe, { timeoutMs: 10000 });",
+   "at": "const out = await this._hostShell(h, probe, { timeoutMs: 10000, by });",
    "n": 1,
    "cls": "debt"
   },
   {
    "file": "src/hosts.js",
-   "at": "const out = await this._hostShell(h, probe, { timeoutMs: 12000, ...(agentNode ? { env: { VS_AGENT_NODE: agentNode } } : {}) });",
+   "at": "const out = await this._hostShell(h, probe, { timeoutMs: 12000, by, ...(agentNode ? { env: { VS_AGENT_NODE: agentNode } } : {}) });",
    "n": 1,
    "cls": "debt"
   },
@@ -195,25 +195,25 @@
   },
   {
    "file": "src/hosts.js",
-   "at": "const out = await this._hostShell(h, RC.remoteCommand(script, [projDir, sidOk ? claudeSessionId : '', runId, nonce]), { timeoutMs: 20000 });   // B-3972: the one builder",
+   "at": "const out = await this._hostShell(h, RC.remoteCommand(script, [projDir, sidOk ? claudeSessionId : '', runId, nonce]), { timeoutMs: 20000, by });   // B-3972: the one builder",
    "n": 1,
    "cls": "built"
   },
   {
    "file": "src/hosts.js",
-   "at": "try { raw = await this._hostShell(h, 'cat \"$HOME/.claude/.credentials.json\" 2>/dev/null || true', { timeoutMs: 10000 }); }",
+   "at": "try { raw = await this._hostShell(h, 'cat \"$HOME/.claude/.credentials.json\" 2>/dev/null || true', { timeoutMs: 10000, by }); }",
    "n": 1,
    "cls": "debt"
   },
   {
    "file": "src/hosts.js",
-   "at": "try { raw = await this._hostShell(h, `cat \"$HOME/.vibespace/subs/${subId}/.credentials.json\" 2>/dev/null || true`, { timeoutMs: 10000 }); }",
+   "at": "try { raw = await this._hostShell(h, `cat \"$HOME/.vibespace/subs/${subId}/.credentials.json\" 2>/dev/null || true`, { timeoutMs: 10000, by }); }",
    "n": 1,
    "cls": "debt"
   },
   {
    "file": "src/hosts.js",
-   "at": "const raw = await this._hostShell(h, PASSIVE_PEEK_SH, { timeoutMs: 10000 }), left = passiveLeftOfPeek(raw);",
+   "at": "const raw = await this._hostShell(h, PASSIVE_PEEK_SH, { timeoutMs: 10000, by }), left = passiveLeftOfPeek(raw);",
    "n": 1,
    "cls": "debt"
   },
@@ -231,7 +231,7 @@
   },
   {
    "file": "src/incident.js",
-   "at": "const text = await hosts._hostShell(h, REMOTE_SCRIPT(safeCids), { timeoutMs: 25000 });",
+   "at": "const text = await hosts._hostShell(h, REMOTE_SCRIPT(safeCids), { timeoutMs: 25000, by });",
    "n": 1,
    "cls": "debt"
   },
@@ -729,19 +729,19 @@
   },
   {
    "file": "src/server/stdout/claude-stream-json.js",
-   "at": "Promise.resolve().then(() => hosts._hostShell(h, RCP.remoteCommand(script, [dir]), { timeoutMs: 8000 })),",
+   "at": "Promise.resolve().then(() => hosts._hostShell(h, RCP.remoteCommand(script, [dir]), { timeoutMs: 8000, by: session._pressedBy || undefined })),",
    "n": 1,
    "cls": "built"
   },
   {
    "file": "src/server/sysinfo-wiring.js",
-   "at": "const out = await hosts._hostShell(h, REMOTE_SYSINFO_SCRIPT, { timeoutMs: 8000 });",
+   "at": "const out = await hosts._hostShell(h, REMOTE_SYSINFO_SCRIPT, { timeoutMs: 8000, by });",
    "n": 1,
    "cls": "debt"
   },
   {
    "file": "src/server/sysinfo-wiring.js",
-   "at": "const out = await hosts._hostShell(h, RC.remoteCommand(sysinfo.TABLE_SCRIPT), { timeoutMs: 10000 });",
+   "at": "const out = await hosts._hostShell(h, RC.remoteCommand(sysinfo.TABLE_SCRIPT), { timeoutMs: 10000, by });",
    "n": 1,
    "cls": "built"
   },

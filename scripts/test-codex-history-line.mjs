@@ -209,7 +209,7 @@ console.log('— ⑥ THE CURE ROUND (主开发 23:16Z): every attach reads off t
   const reads = async (withMemo) => { const r0 = statsOf().reads, R = withMemo ? { ...ref(), memo: {} } : null; await TS.page(R || ref(), {}); await TS.status(R || ref()); await TS.turnmap(R || ref()); return statsOf().reads - r0; };
   const one = await reads(true), three = await reads(false);
   ok(one === 1 && three === 3, `S3 one request — a page, its status and its turn map — joins the read line ONCE (${one} read); RED CONTROL: without the request's memo, ${three} reads`);
-  ok(read('src/routes/sessions.js').split("host: req.query.host, memo: {} }").length === 3, 'S3 (the wiring) both session-messages routes give the request its memo');
+  ok(read('src/routes/sessions.js').split("host: req.query.host, by: pressOfReq(req), memo: {} }").length === 3, 'S3 (the wiring) both session-messages routes give the request its memo');
   // S2 — the history worker's bound refuses (here 1 MB): the read gives up WITHOUT the one-shot read, and (row B-422c unit 1, 主开发
   // r1006) NOTHING is parsed on the loop — the reader answers «not loaded yet», said once with its reason (unit 2: the sliced read)
   const l0 = onLoopOf().count, o0 = statsOf().oneShot, said2 = [];

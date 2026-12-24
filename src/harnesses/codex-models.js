@@ -243,19 +243,22 @@ function models({ dataDir } = {}) {
   return join();
 }
 
-/** B-0444's second unit — ONE read of a machine's list (one in flight a machine): each name in HOST_PATHS until one parses. → its state. */
-function hostRead(host) {
+/** B-0444's second unit — ONE read of a machine's list (one in flight a machine): each name in HOST_PATHS until one parses. → its state.
+ *  `by`: the person whose open menu asks (row B-1bcc) — theirs never waits behind a read that nobody pressed: it reads for itself. */
+function hostRead(host, by = null) {
   let st = HOSTS.get(host);
-  if (!st) { st = { rows: null, version: '', fetchedAt: 0, at: 0, reading: null, state: null, said: false, waitedOut: false }; HOSTS.set(host, st); }
-  if (st.reading) return st.reading;
-  const fsr = remoteFsOf ? (() => { try { return remoteFsOf(); } catch { return null; } })() : null;
+  if (!st) { st = { rows: null, version: '', fetchedAt: 0, at: 0, reading: null, state: null, said: false, waitedOut: false, readBy: null }; HOSTS.set(host, st); }
+  if (st.reading && (st.readBy || !by)) return st.reading;
+  const own = remoteFsOf ? (() => { try { return remoteFsOf(); } catch { return null; } })() : null, fsr = own && by && typeof own.as === 'function' ? own.as(by) : own;
+  st.readBy = by;
   if (!fsr || typeof fsr.readText !== 'function') { st.state = 'no-reader'; st.at = Date.now(); return Promise.resolve(st); }
-  st.reading = (async () => {
+  const mine = st.reading = (async () => {
     let got = null, why = 'unreadable';
     for (const p of HOST_PATHS) {
       try { const r = await fsr.readText(host, p, CACHE_MAX); got = parseCache(r && typeof r.content === 'string' ? r.content : ''); if (got) break; why = 'did-not-parse'; }
       catch (e) { why = e && e.code === 'file_not_there' ? 'no-cache' : e && e.size ? 'too-large' : 'unreadable'; }
     }
+    if (!got && st.reading !== mine) return st;   // a person's own read began meanwhile: its answer is the one that says
     st.at = Date.now();
     const had = st.rows ? JSON.stringify(st.rows) : null;
     if (got) { st.rows = got.rows; st.version = got.version; st.fetchedAt = got.fetchedAt; st.state = 'ok'; }
@@ -266,18 +269,20 @@ function hostRead(host) {
     // the push: a list that changed after an ask was answered without it (the first read past its bound, or a re-read behind an answer)
     if (got && JSON.stringify(got.rows) !== had && (had !== null || st.waitedOut) && typeof notify === 'function') { try { notify(); } catch { } }
     return st;
-  })().catch(() => st).finally(() => { st.reading = null; });
+  })().catch(() => st).finally(() => { if (st.reading === mine) st.reading = null; });
   return st.reading;
 }
 /** B-0444's second unit — a machine's list ready for an ask: fresh, nothing asked; known but stale, answered at once and re-read behind it;
- *  never read, its first read awaited (bounded — past the bound the answer is today's and the push follows the landing). */
-async function hostReady(host) {
+ *  never read, its first read awaited (bounded — past the bound the answer is today's and the push follows the landing). A person's ask
+ *  (`by`) is held back neither by a read nobody pressed nor by what such a read could not get. */
+async function hostReady(host, by = null) {
   const key = String(host || '');
   if (!key) return;
   const st = HOSTS.get(key);
-  if (st && st.state !== null && Date.now() - st.at < hostFreshMs) return;
-  if (st && st.reading && st.waitedOut) return;   // r12387 (1): a first read ALREADY waited out (a machine that does not answer) — this hub's list at once, never the bound again; the push follows its landing
-  const p = hostRead(key);
+  const theirs = !st || !!st.readBy || !by;
+  if (st && st.state !== null && Date.now() - st.at < hostFreshMs && (theirs || st.state === 'ok')) return;
+  if (st && st.reading && st.waitedOut && theirs) return;   // r12387 (1): a first read ALREADY waited out (a machine that does not answer) — this hub's list at once, never the bound again; the push follows its landing
+  const p = hostRead(key, by);
   if (st && st.rows) return;   // the last good answer now; the re-read pushes when it lands
   const landed = await bounded(p.then(() => true));
   if (!landed) { const s2 = HOSTS.get(key); if (s2) s2.waitedOut = true; }

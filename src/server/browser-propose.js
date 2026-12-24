@@ -78,7 +78,7 @@ function create({ keeper, feedCard = null, userTodos = null, sessionKeyFor = nul
   // ── the runner ──
   const running = new Map(); // proposal id → the run in flight (ONE per proposal)
   /** THE USER's Approve: the PURE step (actor, state, the digest of the card that was pressed), then the run. */
-  function approve(id, { shown = null, by = 'user', pressed = null } = {}) {   // lane owner-press-attended r3: + the Approve door's PRESS (the tell is attended on it)
+  function approve(id, { shown = null, by = 'user', pressed = null, act = null } = {}) {   // lane owner-press-attended r3: + the Approve door's PRESS (the tell is attended on it)
     if (running.has(String(id))) return { ok: false, code: 'proposal_state', error: 'this proposal is already running' };
     const st = keeper.stepProposal(id, { event: 'approve', by, shown });
     if (!st.ok) return st;
@@ -86,8 +86,8 @@ function create({ keeper, feedCard = null, userTodos = null, sessionKeyFor = nul
     // not landed at the bound ⇒ it waits for the landing (bounded); still not on disk ⇒ the proposal fails by name, nothing cleared
     const notYet = () => keeper.stepProposal(id, { event: 'fail', outcome: { code: 'not-on-disk', step: 'starting', error: 'the approval is not on disk yet (the storage has not written it) — nothing was cleared; approve again once it answers' } });
     const go = st.landed === false
-      ? (typeof keeper.whenLanded === 'function' ? keeper.whenLanded({ timeoutMs: APPROVE_LAND_MS }) : Promise.resolve({ landed: false })).then((L) => (L && L.landed ? run(st.entry, { pressed }) : notYet()))
-      : run(st.entry, { pressed });   // landed: the run starts in this run, as before
+      ? (typeof keeper.whenLanded === 'function' ? keeper.whenLanded({ timeoutMs: APPROVE_LAND_MS }) : Promise.resolve({ landed: false })).then((L) => (L && L.landed ? run(st.entry, { pressed, act }) : notYet()))
+      : run(st.entry, { pressed, act });   // landed: the run starts in this run, as before
     const job = go.catch((e) => log.warn?.(`[browser-propose] ${id}: the run threw — ${e && e.message}`)).finally(() => running.delete(String(id)));
     running.set(String(id), job);
     return { ok: true, started: true, proposal: SW.proposalCardBlock(st.entry) };
@@ -98,15 +98,15 @@ function create({ keeper, feedCard = null, userTodos = null, sessionKeyFor = nul
     log.log?.(`[browser-propose] ${id}: rejected by the user — the agent is told at its next navigation to that site`);
     return { ok: true, proposal: SW.proposalCardBlock(st.entry) };
   }
-  async function run(entry, { pressed = null } = {}) {
-    if (entry && entry.proposal && entry.proposal.kind === 'site-reset') return runSiteReset(entry, { pressed }); // lane site-reset
+  async function run(entry, { pressed = null, act = null } = {}) {
+    if (entry && entry.proposal && entry.proposal.kind === 'site-reset') return runSiteReset(entry, { pressed, act }); // lane site-reset
     // lane engine-spi-egress L3: no backend-switch plan runs in this version (the step refuses an unavailable proposal first;
     // this is the belt for one that reached here anyway)
     log.warn?.(`[browser-propose] ${entry && entry.id}: this proposal offers nothing to run`);
     return keeper.stepProposal(entry.id, { event: 'fail', outcome: { code: 'proposal_unavailable', step: 'starting', error: 'this proposal offers nothing to run in this version of VibeSpace' } });
   }
   /** lane site-reset: THE USER's Approve of a site-reset proposal — exactly the frozen (profile, host), nothing else. */
-  async function runSiteReset(entry, { pressed = null } = {}) {
+  async function runSiteReset(entry, { pressed = null, act = null } = {}) {
     const id = entry.id;
     const p = entry.proposal;
     let step = 'starting';
@@ -125,7 +125,7 @@ function create({ keeper, feedCard = null, userTodos = null, sessionKeyFor = nul
       if (typeof clearSite !== 'function') return fail('clearing a site is not wired on this server — nothing was cleared', 'unavailable');
       progress('clear');
       let r;
-      try { r = await clearSite(p.profileId, p.site, { onStart: () => progress('start') }); } catch (e) { return fail(e && e.message ? e.message : String(e), (e && e.code) || 'clear_failed'); }
+      try { r = await clearSite(p.profileId, p.site, { onStart: () => progress('start'), act }); } catch (e) { return fail(e && e.message ? e.message : String(e), (e && e.code) || 'clear_failed'); }
       if (!r || !r.ok) return fail(r && r.error ? r.error : 'the browser did not clear it', (r && r.code) || 'clear_failed');
       // the holders' live views: ONE notice line each (the user's own tab, every conversation's view of this profile)
       if (typeof broadcast === 'function') { try { broadcast({ type: 'browser-site-reset', profileId: p.profileId, host: p.site, cookies: r.cookies || 0, at: now() }); } catch { /* optional */ } }
@@ -172,12 +172,12 @@ function create({ keeper, feedCard = null, userTodos = null, sessionKeyFor = nul
  *  on the profile's browser — started first when it does not run (a profile's cookies live in its running Chrome's store;
  *  `onStart` puts that step on the card). → the watch's `clearSite` answer. */
 function siteResetClearer({ dialogs, keeper }) {
-  return async (profileId, host, { onStart = null } = {}) => {
+  return async (profileId, host, { onStart = null, act = null } = {}) => {
     if (!dialogs) return { ok: false, code: 'unavailable', error: 'the page watch is not running on this server' };
     let a = await dialogs.arm(profileId, { budgetMs: 3000 });
     if (!a.ok) {
       try { onStart?.(); } catch { /* the card's step only */ }
-      await keeper.start(profileId, { why: 'site reset (the user approved)' });
+      await keeper.start(profileId, { why: 'site reset (the user approved)', act });
       a = await dialogs.arm(profileId, { budgetMs: 5000 });
       if (!a.ok) return { ok: false, code: 'not_watched', error: `the browser started but VibeSpace could not attach to it (${a.error || 'no CDP endpoint'}) — nothing was cleared` };
     }

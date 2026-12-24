@@ -19508,7 +19508,6 @@ export default {
   "The machine refused this update's signature — it is not sent again": "マシンがこの更新の署名を拒否しました。もう送りません",
   "This VibeSpace's agent build is not the signed release, so it sends none": "この VibeSpace のエージェントのビルドは署名済みのリリースではないため、送りません",
   "This machine's settings do not allow agent updates": "このマシンの設定はエージェントの更新を許可していません",
-  "This machine asks first — answer its own card": "このマシンは先に確認します。そのカードに答えてください",
   "This machine's agent updates with VibeSpace itself": "このマシンのエージェントは VibeSpace 本体と一緒に更新されます",
   "The machines list cannot be read right now — try again in a moment": "いまマシンの一覧を読めません。少ししてからもう一度試してください",
   "This machine is no longer in the list": "このマシンはもう一覧にありません",

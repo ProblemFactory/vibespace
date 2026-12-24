@@ -341,7 +341,7 @@ function ownerEntryRoute(verb) {
     const m = ENTRY_ROW_RE.exec(String(req.params.id || ''));
     if (!m) return fail(res, { code: 'bad-request', message: `${JSON.stringify(String(req.params.id).slice(0, 40))} is not an app's row id (app.<name>)` });
     try {
-      const r = verb === 'remove' ? await appsEngine.ownerRemove(host, m[1]) : await appsEngine.ownerForget(host, m[1]);
+      const r = verb === 'remove' ? await appsEngine.ownerRemove(host, m[1], actByOfReq(req)) : await appsEngine.ownerForget(host, m[1], actByOfReq(req));
       if (r.ok) return res.json(r);
       res.status(r.code === 'failed' ? 500 : r.code === 'no_recipe' ? 409 : 400).json(r);
     } catch (e) {
@@ -365,7 +365,7 @@ router.post('/api/desktop/apps/adopt', async (req, res) => {
     const pre = RG.adoptPrefill(seen);
     const entry = { ...pre, ...(b.label != null ? { label: b.label } : {}), ...(Array.isArray(b.launch) ? { launch: b.launch } : {}), ...(b.remove !== undefined ? { remove: b.remove } : {}), ...(b.reinstall !== undefined ? { reinstall: b.reinstall } : {}), ...(b.icon != null ? { icon: b.icon } : {}) };
     for (const k of ['remove', 'reinstall', 'icon']) if (entry[k] == null) delete entry[k];
-    const rec = await appsEngine.adopt(host, entry);
+    const rec = await appsEngine.adopt(host, entry, actByOfReq(req));
     const row = ((rec && rec.rows) || [])[0] || null;
     res.json({ ok: true, id: row ? row.id : `app.${rec.entry.id}`, entryId: rec.entry.id, row, prefill: pre });
   } catch (e) { fail(res, e); }
@@ -618,7 +618,7 @@ router.post('/api/desktop/machine-desktop/stream/start', async (req, res) => {
   const host = hostParam(req, res); if (!host) return;
   const wr = webrtcOf(res); if (!wr) return;
   const b = req.body || {};
-  try { res.json(await wr.start(host, { maxKbps: Number(b.maxKbps) || null, source: b.source == null ? null : b.source, fp16: b.fp16 === true, hdr: b.hdr === true, after: typeof b.after === 'string' && /^st[a-z0-9]{1,40}$/.test(b.after) ? b.after : null, mic: b.mic === true, audio: b.audio === true })); } catch (e) { streamFail(res, e); } // source: a display / ONE window (a Mac's — lane stream-p3m-build; a Windows machine's — stream-p2w-build)
+  try { res.json(await wr.start(host, { maxKbps: Number(b.maxKbps) || null, source: b.source == null ? null : b.source, fp16: b.fp16 === true, hdr: b.hdr === true, after: typeof b.after === 'string' && /^st[a-z0-9]{1,40}$/.test(b.after) ? b.after : null, mic: b.mic === true, audio: b.audio === true, by: actByOfReq(req) })); } catch (e) { streamFail(res, e); } // source: a display / ONE window (a Mac's — lane stream-p3m-build; a Windows machine's — stream-p2w-build)
 });
 // lane stream-p2w-build (design q-041 r3 §3 P2w): ONE application window of the machine as the stream — the picker's list (the
 // machine's application windows through its agent's `stream-windows` op) and 「还原它」 (a minimized one back, never the focus)

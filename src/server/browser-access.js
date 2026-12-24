@@ -44,6 +44,7 @@ const B = require('../browser-profiles.js');
 const S = require('../browser-serve.js');
 const M = require('../browser-mediation.js');
 const SLOW = require('../slow-reader.js');
+const { refusedByName } = require('../device-acts.js');   // row B-1bcc: a refusal of the machine's Hub automation list: judged, not sent
 
 let installed = null;
 /** The wired layer; an unwired process gets a LOUD refusal, never a no-op. */
@@ -105,7 +106,7 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
       try { r = await dm.browserServe(action, params, { by }); }
       // `mayRun` (主开发 r15909 (c)): the ask went out and no answer came — the machine may still be at it (whatever was asked; a removal alone
       // reads it: src/server/browser-keeper.js removeOnMachine). `unanswered` (r15943 (a)): it is this MACHINE that gave no answer, never this side's list of them
-      catch (e) { throw Object.assign(named(e && (e.code === 'host_needs_daemon' || e.code === 'builds_unsupported' || e.code === 'remove_unsupported' || e.code === 'stop_facts_unsupported' || e.code === 'owner_unsupported') ? e.code : 'host_unavailable', `${hostId}: ${e && e.message}`), e && !e.stage && (e.code === 'request-timeout' || e.code === 'link_lost') ? { mayRun: true } : {}, { unanswered: true }); } // lane browser-admin 2a: an agent too old to list builds says so by name
+      catch (e) { throw Object.assign(named(e && (e.code === 'host_needs_daemon' || e.code === 'builds_unsupported' || e.code === 'remove_unsupported' || e.code === 'stop_facts_unsupported' || e.code === 'owner_unsupported') ? e.code : 'host_unavailable', `${hostId}: ${e && e.message}`), e && !e.stage && (e.code === 'request-timeout' || e.code === 'link_lost') ? { mayRun: true } : {}, { unanswered: true }, refusedByName(e) ? { unasked: true } : {}); } // lane browser-admin 2a: an agent too old to list builds says so by name
     }
     // lane remote-profile-start: a machine's refusal keeps its ONE step (`{code, command, shell}`) for whoever says it
     // r13949 (round 310 point 3): a machine's refusal words are MASKED here, the hub's one door — an agent that predates the masked reply

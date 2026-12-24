@@ -397,9 +397,12 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
   const k3 = (rq) => ((K.kindRow(rq.kind) || {}).doing || rq.kind); // the request's own -ing word (its row in src/app-kinds/)
 
   // ── THE RUN (the user's press — the dialog, or the For-you item's Install) ──
+  /** `act` (row B-1bcc): in whose name the run acts on the machine — the person who pressed, whoever asked for the app (the record keeps
+   *  the asker); a replay at a start is the hub's own. */
+  const actOf = (by) => require('../device-acts.js').byOfWho(by, 'system:apps');
   /** Run a request (or a proposal) through the machine's ONE package slot, then the record op. Throws coded errors (the
    *  route streams them); `expectDigest` = the plan the dialog showed (plan_changed otherwise, nothing run). */
-  async function run({ host = 'local', request = null, proposalId = null, expectDigest = null, by = { kind: 'user' }, onData = () => { }, onReattach = () => { } }) {
+  async function run({ host = 'local', request = null, proposalId = null, expectDigest = null, by = { kind: 'user' }, act = actOf(by), onData = () => { }, onReattach = () => { } }) {
     let p = null, rq;
     if (proposalId && isHeld()) throw hold.refusal('installing this proposal');
     if (proposalId) {
@@ -412,7 +415,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
       if (!v.ok) throw named(v.code, v.error);
       rq = v.request;
     }
-    if (rq.kind === 'move') return runMove(host, rq, { expectDigest, onData });
+    if (rq.kind === 'move') return runMove(host, rq, { expectDigest, act, onData });
     // design 009: an AppImage and the removal of a home-level app (AppImage / uv / npm) need no root — planned fresh here,
     // the shown digest checked, then ONE app op on the machine as the user (no package slot)
     let home = null;
@@ -431,13 +434,13 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
         if (expectDigest != null && home.digest !== String(expectDigest)) throw named('plan_changed', 'what would run changed after it was shown — nothing ran', { plan: hp, digest: home.digest });
         onData(Buffer.from(`${rq.kind === 'registered' ? 'registering' : (K.kindRow(rq.kind) || {}).entry === 'home' ? 'unpacking' : 'removing'} ${hp.label || hp.entryId} …\n`));
         const who = p ? { kind: 'agent', conversation: p.by.conversation, name: p.by.name } : by;
-        homeRec = rq.kind === 'registered' ? await access.call(host, 'app-install', { kind: 'registered', entry: rq.entry, by: who, why: p ? p.why : null, session: p ? p.by.sessionId : null }) // lane app-register-model: the owner's click on a declaration
+        homeRec = rq.kind === 'registered' ? await access.call(host, 'app-install', { kind: 'registered', entry: rq.entry, by: who, why: p ? p.why : null, session: p ? p.by.sessionId : null }, { by: act }) // lane app-register-model: the owner's click on a declaration
           : (K.kindRow(rq.kind) || {}).entry === 'home'
-          ? await access.call(host, 'app-install', { kind: 'appimage', staged: rq.staged, sha256: rq.sha256, entryId: hp.entryId, by: who, why: p ? p.why : null, label: p ? p.label : hp.label, from: (rq.from && (rq.from.url || rq.from.file)) || null, icon: (hp.app && hp.app.icon) || null })
-          : await access.call(host, 'app-remove', { entryId: hp.entryId, home: true }, { by: require('../device-acts.js').byOfWho(who, 'system:apps') });
+          ? await access.call(host, 'app-install', { kind: 'appimage', staged: rq.staged, sha256: rq.sha256, entryId: hp.entryId, by: who, why: p ? p.why : null, label: p ? p.label : hp.label, from: (rq.from && (rq.from.url || rq.from.file)) || null, icon: (hp.app && hp.app.icon) || null }, { by: act })
+          : await access.call(host, 'app-remove', { entryId: hp.entryId, home: true }, { by: act });
         onData(Buffer.from('done\n'));
         r = { plan: hp, reattached: false };
-      } else r = await access.installPackage(host, { what: whatOf(rq, null), planOpts: rq, expectDigest, onData, onReattach });
+      } else r = await access.installPackage(host, { what: whatOf(rq, null), planOpts: rq, expectDigest, by: act, onData, onReattach });
     }
     catch (e) {
       // design 009: a machine whose plan moved since the card was shown — nothing ran; the proposal TAKES the new plan, so
@@ -448,7 +451,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
     const pl = r.plan || {};
     const [op, params] = recordOf(rq, pl, { by: p ? { kind: 'agent', conversation: p.by.conversation, name: p.by.name } : by, why: p ? p.why : null });
     let rec;
-    try { rec = homeRec || await access.call(host, op, pl.forgets ? { ...params, keep: true } : params); } // design 019: a move keeps who asked and why
+    try { rec = homeRec || await access.call(host, op, pl.forgets ? { ...params, keep: true } : params, { by: act }); } // design 019: a move keeps who asked and why
     catch (e) {
       const err = e && e.code === 'not_run' && r.reattached ? named('not_run', 'another install was running on that machine — it finished; press Install again') : e;
       if (p) setState(p, err.code === 'not_run' ? 'proposed' : 'failed', { result: { code: err.code || 'record_failed', error: String(err.message || err).slice(0, 500), step: AC.stepOf(err.code, { recorded: true }) } }, { tell: err.code !== 'not_run', person: !!(by && by.kind === 'user') });
@@ -456,7 +459,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
     }
     // design 019 M3: an install INTO the app system of exactly a host entry's packages IS its move — the host record goes now
     let moved = null;
-    if (pl.forgets && (K.kindRow(rq.kind) || {}).entry === 'root') moved = [await moveTail(host, { id: pl.forgets, label: labelOf(rq, pl) }, onData)];
+    if (pl.forgets && (K.kindRow(rq.kind) || {}).entry === 'root') moved = [await moveTail(host, { id: pl.forgets, label: labelOf(rq, pl) }, act, onData)];
     const out = { done: true, host: host || 'local', kind: rq.kind, entryId: pl.entryId || null, label: labelOf(rq, pl), rows: (rec.rows || []).map((x) => ({ id: x.id, label: x.label })), reattached: !!r.reattached, run: rec.run || null, state: rec.state || null, ...(moved ? { moved } : {}) };
     if (p) {
       if (userTodos && p.todoId) { try { userTodos.setStatus(p.todoId, 'done', 'apps'); } catch { /* resolved already */ } }
@@ -470,11 +473,11 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
   /** design 019 M2 — the second step of a move: root's HOST record of `e.id` goes (no apt) only after the app system
    *  recorded the same packages (the machine refuses `forget` otherwise). A failure leaves both records — one row (M3),
    *  the host copy still replayed — and is said, never thrown: the install itself succeeded. */
-  async function moveTail(host, e, onData) {
+  async function moveTail(host, e, act, onData) {
     try {
       onData(Buffer.from(`${e.label}: no longer put back at every rebuild …\n`));
-      const r = await access.installPackage(host, { what: `app:forget:${e.id}`, planOpts: { kind: 'forget', entryId: e.id }, onData });
-      await access.call(host, 'app-forget', { entryId: e.id, nonce: (r.plan || {}).nonce });
+      const r = await access.installPackage(host, { what: `app:forget:${e.id}`, planOpts: { kind: 'forget', entryId: e.id }, by: act, onData });
+      await access.call(host, 'app-forget', { entryId: e.id, nonce: (r.plan || {}).nonce }, { by: act });
       return { id: e.id, label: e.label, ok: true };
     } catch (err) {
       onData(Buffer.from(`${e.label}: its host record stays (${(err && err.code) || 'forget_failed'}) — it is still put back at every rebuild; Move again finishes it\n`));
@@ -485,7 +488,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
    *  machine's one package slot — the install INTO the app system (its plan fresh, `forgets` = this entry), recorded, then
    *  `forget`. A failed install leaves the host entry replaying; an entry refused at plan time (a changed cached .deb) is
    *  named and the others proceed; an entry the app system already holds (an interrupted move) runs only `forget`. */
-  async function runMove(host, rq, { expectDigest = null, onData = () => { } } = {}) {
+  async function runMove(host, rq, { expectDigest = null, act, onData = () => { } } = {}) {
     const shown = await plan(host, rq);
     const mp = shown.plan;
     if (!mp || !mp.ok) throw named((mp && mp.code) || 'refused', (mp && mp.error) || 'the machine refused the move', { plan: mp });
@@ -497,18 +500,18 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
       if (!e.recorded) {
         try {
           onData(Buffer.from(`moving ${e.label} into the app system …\n`));
-          const r = await access.installPackage(host, { what: whatOf(e.request, { label: e.label }), planOpts: e.request, onData });
+          const r = await access.installPackage(host, { what: whatOf(e.request, { label: e.label }), planOpts: e.request, by: act, onData });
           const pl = r.plan || {};
           if (pl.forgets !== e.id) throw named('not_moved', `the plan for ${e.id} was not its move (${pl.layer === 'sys' ? 'another entry holds those packages' : 'the app system is not usable'}) — nothing is forgotten`);
           const [op, params] = recordOf(e.request, pl, { by: { kind: 'user' } });
-          await access.call(host, op, { ...params, keep: true });
+          await access.call(host, op, { ...params, keep: true }, { by: act });
         } catch (err) {
           onData(Buffer.from(`${e.label}: not moved (${(err && err.code) || 'install_failed'}) — it is still put back at every rebuild\n`));
           moved.push({ id: e.id, label: e.label, ok: false, code: (err && err.code) || 'install_failed', step: 'install', error: String((err && err.message) || err).slice(0, 300) });
           continue;
         }
       }
-      moved.push(await moveTail(host, e, onData));
+      moved.push(await moveTail(host, e, act, onData));
     }
     lastStatus.delete(host || 'local');
     bump(host);
@@ -521,7 +524,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
    *  ONE package slot, `expectDigest` = the plan the card showed (a machine whose plan moved since answers plan_changed and
    *  the proposal takes the new plan). The run goes on in the background: its progress IS the card (syncCard). A FAILED
    *  proposal's card offers Try again — the same click on the same stored plan. → {proposal: view, done: Promise}. */
-  function approve(id, { shown = null } = {}) {
+  function approve(id, { shown = null, act = undefined } = {}) {
     if (isHeld()) throw hold.refusal('approving this app proposal');
     const p = get(id);
     if (!p) throw named('not-found', `no proposal ${id}`);
@@ -532,7 +535,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
     if (busy) throw named('busy', `an install is already running on that machine (started ${new Date(busy.since).toISOString()}) — wait for it to finish, then try again`);
     if (p.state === 'failed') { Object.assign(p, { result: null, finishedAt: null }); p.state = 'proposed'; } // Try again: the same stored plan, the same digest
     delete p.planChanged;
-    const done = run({ proposalId: id, expectDigest: p.digest || null, by: { kind: 'user' } }).catch(() => null); // its outcome is the proposal's state (and the card)
+    const done = run({ proposalId: id, expectDigest: p.digest || null, by: { kind: 'user' }, act }).catch(() => null); // its outcome is the proposal's state (and the card)
     return { proposal: cardViewOf(p), done };
   }
 
@@ -663,8 +666,8 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
     return { ok: true, id: `app.${pl.entryId}`, entryId: pl.entryId, proposalId: p.id, waiting: true, recorded: false, again: !!p.again, host: host || 'local' };
   }
   /** The OWNER's Adopt (POST /api/desktop/apps/adopt — a person's click, never an agent's): a declaration recorded at once. */
-  async function adopt(host, entry) {
-    const rec = await access.call(host, 'app-install', { kind: 'registered', entry, by: { kind: 'user' }, why: 'installed outside VibeSpace, adopted' });
+  async function adopt(host, entry, act = 'human:owner') {
+    const rec = await access.call(host, 'app-install', { kind: 'registered', entry, by: { kind: 'user' }, why: 'installed outside VibeSpace, adopted' }, { by: act });
     lastStatus.delete(host || 'local');
     bump(host);
     return rec;
@@ -672,8 +675,8 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
   /** rel254 verify F1 — the OWNER's Remove… on a registered / Flatpak card: the entry's remove recipe runs AS THE USER through
    *  the SAME door as an accepted remove (app-serve removeHome: sanitised env, cwd = home, ≤ 120 s, output ≤ 8 KiB), then
    *  its row leaves the index. → {ok, removed, output} | {ok:false, code: no_recipe|needs_root|changed_outside|failed, error, output}. */
-  async function ownerRemove(host, entryId) {
-    const r = await access.call(host, 'app-remove', { entryId, home: true, owner: true });
+  async function ownerRemove(host, entryId, act = 'human:owner') {
+    const r = await access.call(host, 'app-remove', { entryId, home: true, owner: true }, { by: act });
     lastStatus.delete(host || 'local'); bump(host);
     if (r && r.failed) return { ok: false, code: r.failed.code, error: r.failed.error, output: String(r.output || '') };
     log.log?.(`[apps] the owner removed ${entryId} on ${host || 'local'}`);
@@ -681,8 +684,8 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
   }
   /** …and Forget: the entry leaves the index, the program stays (the witness lists it again). Nothing runs. Only a kind whose
    *  row `forgets` (registered / Flatpak — int255, verify r2 N1); any other ⇒ {ok:false, code: not_forgettable, error}. */
-  async function ownerForget(host, entryId) {
-    const r = await access.call(host, 'app-forget', { entryId, home: true });
+  async function ownerForget(host, entryId, act = 'human:owner') {
+    const r = await access.call(host, 'app-forget', { entryId, home: true }, { by: act });
     lastStatus.delete(host || 'local'); bump(host);
     if (r && r.failed) return { ok: false, code: r.failed.code, error: r.failed.error };
     return { ok: true, forgot: r.forgot };
@@ -715,7 +718,7 @@ function create({ access, userTodos = null, deliver = null, activeSessions = () 
       const t0 = now();
       let e1 = null;
       for (;;) {
-        try { last = await run({ host, request: { kind: 'replay', rung }, by: { kind: 'user' } }); e1 = null; break; }
+        try { last = await run({ host, request: { kind: 'replay', rung }, by: { kind: 'user' }, act: 'system:apps' }); e1 = null; break; }
         catch (e) {
           e1 = e;
           if ((e.code === 'busy' || e.code === 'not_run') && now() - t0 < busyWaitMs) { log.log?.(`[apps] boot: the package slot is busy — rung ${rung} tries again in ${Math.round(busyPollMs / 1000)} s`); await sleep(busyPollMs); continue; }

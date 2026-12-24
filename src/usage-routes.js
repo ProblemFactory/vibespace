@@ -7,6 +7,7 @@
  * See CLAUDE.md §9 + accounts.js §ban-safety before changing ANY cadence here.
  */
 const fs = require('fs');
+const { pressOfReq } = require('./routes/vault.js');   // row B-1bcc: whose act a page's request is on another machine
 const UP = require('./usage-predict.js');   // the lanes a screen may draw (usage-predict)
 const doorReads = require('./door-reads.js');   // today's reads of an on-demand account, by caller (usage-predict pick 1)
 const { accountLoginState } = require('./login-state.js'); // THE credential-state reader (shared with the pool engine + the repair migration)
@@ -689,7 +690,7 @@ app.post('/api/usage-stats/harvest-hosts', async (req, res) => {
     const want = req.body?.host ? [req.body.host] : hosts.list().map((h) => h.id);
     for (const id of want) {
       try {
-        out[id] = await hosts.harvestUsage(id, { force: !!req.body?.force, scannerPath, ledger: usageHistory }); // lane ledger-dedup-law F2: {added, appended, duplicates, since} | {added: 0, throttled}
+        out[id] = await hosts.harvestUsage(id, { force: !!req.body?.force, scannerPath, ledger: usageHistory, by: pressOfReq(req) }); // lane ledger-dedup-law F2: {added, appended, duplicates, since} | {added: 0, throttled}
       } catch (e) { out[id] = { error: String(e.message || e).slice(0, 160) }; }
       const left = hosts.usageLeftOf ? hosts.usageLeftOf(id) : null; if (left) out[id] = { ...out[id], unread: left };   // B-41bc unit 3: what its last walk could not read, for the owner's page
     }
@@ -1237,7 +1238,7 @@ app.post('/api/usage/refresh', async (req, res) => {
         const dm = await hosts.device(hid);
         // B-5e0d: an agent older than THE USAGE BEARER LAW would send a long-lived token itself — `lawFirst` (the hub's own peek
         // of the same login file: refused by name, its token unused) runs before such an agent is asked (src/agentd/client.js)
-        const r = await dm.quotaRefresh({ subDir: aid, humanGated: true, lawFirst: () => _firstLook(hosts.readRemoteSubOAuth(hid, aid)) });
+        const r = await dm.quotaRefresh({ subDir: aid, humanGated: true, lawFirst: () => _firstLook(hosts.readRemoteSubOAuth(hid, aid, { by: pressOfReq(req) })) });
         if (r && r.refused === 'long-lived') throw usageBearerRefusal('the account\'s folder on the host');   // the agent's own reason
         const u = _consumeDeviceQuota(r, 'host:' + hid);
         if (!u) throw new Error('device refresh returned no usable reading');
@@ -1255,7 +1256,7 @@ app.post('/api/usage/refresh', async (req, res) => {
           authoritativeScopes: authoritativeScopesOf(u), absentWindows: quotaModel.absentWindowsOf(u),
         });
         res.json({ success: true, origin: 'device' });
-      }).catch((e) => _deviceSaid(e, () => hosts.readRemoteSubOAuth(hid, aid)).then((token) => {
+      }).catch((e) => _deviceSaid(e, () => hosts.readRemoteSubOAuth(hid, aid, { by: pressOfReq(req) })).then((token) => {
         _onDemandUsageAt[tkey] = Date.now();
         if (!token) return res.json({ error: 'no currently-valid login for this account on the host — run a session on it there first', code: 'host-no-login' });
         _fetchOAuthUsageFor('host:' + hid, token, (u) => {
@@ -1287,8 +1288,8 @@ app.post('/api/usage/refresh', async (req, res) => {
       // asked — its PASSIVE cache is read through the shell instead (file reads only): the person keeps the reading that cost
       // nothing, and the refusal still answers by name
       let lawSaid = null;
-      const r = await dm.quotaRefresh({ humanGated: true, lawFirst: () => _firstLook(hosts.readRemoteOAuth(hid)).catch((e) => { if (e && e.code === 'long-lived') lawSaid = e; throw e; }) })
-        .catch(async (e) => { if (!lawSaid || e !== lawSaid) throw e; return { passive: await hosts.readRemotePassiveUsage(hid).catch(() => null), refused: 'long-lived' }; });
+      const r = await dm.quotaRefresh({ humanGated: true, lawFirst: () => _firstLook(hosts.readRemoteOAuth(hid, { by: pressOfReq(req) })).catch((e) => { if (e && e.code === 'long-lived') lawSaid = e; throw e; }) })
+        .catch(async (e) => { if (!lawSaid || e !== lawSaid) throw e; return { passive: await hosts.readRemotePassiveUsage(hid, { by: pressOfReq(req) }).catch(() => null), refused: 'long-lived' }; });
       // B-0f13 read path: the reply carries the host's PASSIVE statusline
       // cache (files the remote vibespace-usage hook wrote — zero vendor
       // calls). Merge fetchedAt-GUARDED into the server-side per-host cache:
@@ -1335,7 +1336,7 @@ app.post('/api/usage/refresh', async (req, res) => {
         authoritativeScopes: authoritativeScopesOf(u), absentWindows: quotaModel.absentWindowsOf(u),
       });
       res.json({ success: true, origin: 'device' });
-    }).catch((e) => _deviceSaid(e, () => hosts.readRemoteOAuth(hid)).then((token) => {
+    }).catch((e) => _deviceSaid(e, () => hosts.readRemoteOAuth(hid, { by: pressOfReq(req) })).then((token) => {
       _onDemandUsageAt['host:' + hid] = Date.now(); // stamp only after the probe reached the host
       if (!token) return res.json({ error: 'no currently-valid login token on the host — log in / run claude there first', code: 'host-no-login' });
       _fetchOAuthUsageFor('host:' + hid, token, (u) => {

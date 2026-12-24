@@ -479,7 +479,7 @@ router.post('/api/browser/profiles/:id/forget', async (req, res) => {
     const g = typeof ctx.pinGuard === 'function' ? ctx.pinGuard(req.params.id, unpin) : null;
     if (g) return res.status(409).json(g);
     const u = unpin && typeof ctx.unpinProfile === 'function' ? ctx.unpinProfile(req.params.id) : null;
-    const r = await tr.forgetProfile(req.params.id, { unpin, keeps });
+    const r = await tr.forgetProfile(req.params.id, { unpin, keeps, act: require('./vault.js').pressOfReq(req) });
     res.json({ ...r, ...(released ? { detached: released.detached.length, stopped: released.stopped } : {}), unpinned: u ? u.cleared : 0 });
   } catch (e) { fail(res, e); }
 });

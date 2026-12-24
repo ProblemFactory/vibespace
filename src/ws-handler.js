@@ -60,7 +60,7 @@ const fsp = require('fs').promises; // B-c134 cure: the device agent's pid file,
 const path = require('path');
 const SP = require('./storage-path.js'); // lane hub-fuse-sync-guard: the witness's storage roots
 const { execFile } = require('child_process');
-const { createWsCreateHandler } = require('./ws-create');
+const { createWsCreateHandler, pressedBy } = require('./ws-create');
 // Remote twin of the LOCAL ambient-oat strip (B-211a AGENT_ENV_DROP): a host
 // profile exporting CLAUDE_CODE_OAUTH_TOKEN silently re-bills EVERY remote
 // spawn (top precedence in the CLI's credential getter) — the local spawn env
@@ -2171,9 +2171,9 @@ function registerWsHandler(wss, ctx) {
             sm = createSessionMessages(live, data.sessionId);
           } else if (data.viewOnly && (data.backendSessionId || data.claudeSessionId)) {
             const bsid = data.backendSessionId || data.claudeSessionId;
-            if (data.host && hosts) { try { await hosts.fetchTranscript(data.host, data.backend || 'claude', bsid); } catch (e) { copyFailed = (e && e.message) || 'failed'; } }   // 主开发 r7942: a view of a conversation on another machine asks that machine again (its note follows the answer: never «ready» while it does not answer)
+            if (data.host && hosts) { try { await hosts.fetchTranscript(data.host, data.backend || 'claude', bsid, { by: typeof data.copyStands === 'boolean' ? null : pressedBy(ws) }); } catch (e) { copyFailed = (e && e.message) || 'failed'; } }   // 主开发 r7942: a view of a conversation on another machine asks that machine again (its note follows the answer: never «ready» while it does not answer)
             // B-1309 step A: a window under «this copy stands still» asks whether that is still so (`copyStands`: what it has drawn) — that look
-            // is the whole answer: no transcript is read for it
+            // is the whole answer: no transcript is read for it. The window's clock asks, nobody pressed: the hub's own look (row B-1bcc)
             if (typeof data.copyStands === 'boolean') {
               if (!current()) break;
               noteCopyView(ws, data.sessionId, data.host, data.backend, bsid);
@@ -2317,7 +2317,7 @@ function registerWsHandler(wss, ctx) {
               const aimedSaid = !aimed ? null : !keepsAgentFiles ? { code: 'other-harness', vars: { harness: harnessLabel } } : !claudeId ? { code: 'no-conversation' } : aimedOf.said;
               if (!aimed && subHost && hosts && /^[\w-]+$/.test(agentId)) {
                 try {
-                  const p = await hosts.fetchAgentJsonl(String(subHost), agentId, { claudeSessionId: claudeId });
+                  const p = await hosts.fetchAgentJsonl(String(subHost), agentId, { claudeSessionId: claudeId, by: pressedBy(ws) });
                   if (p) pulled.push(p);
                 } catch (e) {
                   // Remote pull failed (host lag/down): the viewer used to fall
@@ -2426,7 +2426,7 @@ function registerWsHandler(wss, ctx) {
               if (session.host && hosts && !session._historyLoaded && !hidden && (session.claudeSessionId || session.backendSessionId)) {
                 try {
                   const rid = session.claudeSessionId || session.backendSessionId;
-                  await hosts.fetchTranscript(session.host, session.backend || 'claude', rid); // the harness's store.remoteFind names where it lives
+                  await hosts.fetchTranscript(session.host, session.backend || 'claude', rid, { by: pressedBy(ws) }); // the harness's store.remoteFind names where it lives
                 }
                 catch (e) { console.error('remote jsonl fetch failed:', e.message); }
               }
@@ -2826,7 +2826,7 @@ function registerWsHandler(wss, ctx) {
             let copyFailed = null;
             if (data.host && hosts) {
               try {
-                await hosts.fetchTranscript(data.host, data.backend || 'claude', backendSessionId); // the harness's store.remoteFind names where it lives
+                await hosts.fetchTranscript(data.host, data.backend || 'claude', backendSessionId, { by: pressedBy(ws) }); // the harness's store.remoteFind names where it lives
               }
               catch (e) { copyFailed = (e && e.message) || 'failed'; console.error('remote jsonl fetch failed:', e.message); }
             }

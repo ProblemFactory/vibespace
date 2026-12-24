@@ -443,7 +443,7 @@ console.log('— ⑧ B-1425: the root facts are read off the loop — one read i
   const gen8 = read('src/server/agent-tool-generators.js'), body8 = gen8.slice(gen8.indexOf('const realOr = async'), gen8.indexOf('function rootRecovery()'));
   ok(body8.length > 500 && !/fs\.(statSync|readFileSync|realpathSync|existsSync|readdirSync)\(/.test(body8) && verdictOf(/if \(_rootRead\) return _rootRead;/.test(body8)), 'B-1425: the root reader and the verdict hold NO synchronous file call, and the read is single-flight at its one door', body8.length);
   // r827: the hosts' status and uninstall await the facts; an UNKNOWN root's uninstall is refused BY NAME (never a half uninstall)
-  waits.push(['a machine\'s agent-tools status / uninstall (hosts.js)', /async agentToolsStatus\(id\) \{\n\s*if \(typeof this\.rootFactsNow === 'function'\) await this\.rootFactsNow\(\);/.test(hosts8) && /async uninstallAgentTools\(id\) \{\n\s*if \(typeof this\.rootFactsNow === 'function'\) await this\.rootFactsNow\(\);/.test(hosts8)]);
+  waits.push(['a machine\'s agent-tools status / uninstall (hosts.js)', /async agentToolsStatus\(id, \{ by \} = \{\}\) \{\n\s*if \(typeof this\.rootFactsNow === 'function'\) await this\.rootFactsNow\(\);/.test(hosts8) && /async uninstallAgentTools\(id\) \{\n\s*if \(typeof this\.rootFactsNow === 'function'\) await this\.rootFactsNow\(\);/.test(hosts8)]);
   ok(verdictOf(waits[waits.length - 1][1]), 'B-1425 r827: a machine\'s agent-tools status and uninstall await the facts too (the list of the roads that wait)');
   {
     const { HostManager: HM8 } = require(path.join(REPO, 'src/hosts.js'));

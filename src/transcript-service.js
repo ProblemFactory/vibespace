@@ -788,6 +788,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     sessionId: ref.sessionId,
     cwd: ref.cwd || '',
     host: ref.host || null,
+    by: ref.by,   // whose page asks (row B-1bcc): that machine is asked in that person's name
     memo: ref.memo && typeof ref.memo === 'object' ? ref.memo : null,   // ONE REQUEST, ONE READ (lane resume-all-paced L3 cure)
     webuiId: typeof ref.webuiId === 'string' && ref.webuiId ? ref.webuiId : null,   // B-952b smalls: the window's OWN conversation (a fork's)
     byAgent: ref.byAgent === true,   // B-1309 step A: the asking window was drawn by the machine's agent, past a copy of another file
@@ -851,7 +852,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       if (hostRefreshAt.size > 512) hostRefreshAt.delete(hostRefreshAt.keys().next().value);
     }
     try {
-      await hosts.fetchTranscript(r.host, r.backend || 'claude', r.sessionId); // descriptor store.remoteFind picks the find(1) expression + cache name (S3)
+      await hosts.fetchTranscript(r.host, r.backend || 'claude', r.sessionId, { by: r.by }); // descriptor store.remoteFind picks the find(1) expression + cache name (S3)
       return null;
     } catch (e) { return e.message; }
   }

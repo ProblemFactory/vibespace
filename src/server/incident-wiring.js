@@ -156,7 +156,7 @@ app.post('/api/incident', async (req, res) => {
         // lane vault-slow-load addendum: the local freeze (+ env.json + the prune) runs in its own worker — never the loop
         const frozen = await freezeOffLoop({ dir, dataDir: path.join(rootDir, 'data'), cids: targets.cids, terminalIds: targets.terminalIds, targets });
         if (hosts && targets.hostIds.length) {
-          const remote = await inc.captureRemote({ hosts, hostIds: targets.hostIds, cids: targets.cids });
+          const remote = await inc.captureRemote({ hosts, hostIds: targets.hostIds, cids: targets.cids, by: require('../routes/vault.js').pressOfReq(req) });
           await fs.promises.writeFile(path.join(dir, 'remote.json'), JSON.stringify(remote, null, 1));
         }
         await fs.promises.rm(path.join(dir, 'env.json.pending'), { force: true });

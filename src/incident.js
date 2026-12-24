@@ -363,7 +363,7 @@ echo "== disk"; df -h $HOME 2>/dev/null | tail -2
 echo "== versions"; ${sc.filter((s) => s.version).map((s) => `(${s.version} --version 2>/dev/null || echo "${s.version}: not on PATH"); `).join('')}node --version 2>/dev/null
 `;
 
-async function captureRemote({ hosts, hostIds, cids }) {
+async function captureRemote({ hosts, hostIds, cids, by }) {
   const out = {};
   const ids = [...new Set(hostIds)].filter(Boolean).slice(0, MAX_HOSTS);
   const safeCids = (cids || []).filter((c) => /^[\w-]{6,64}$/.test(String(c))).slice(0, MAX_CIDS);
@@ -372,7 +372,7 @@ async function captureRemote({ hosts, hostIds, cids }) {
     try {
       const h = hosts.get?.(hid) || (hosts.list?.() || []).find((x) => x.id === hid);
       if (!h) { out[hid] = { error: 'unknown host' }; return; }
-      const text = await hosts._hostShell(h, REMOTE_SCRIPT(safeCids), { timeoutMs: 25000 });
+      const text = await hosts._hostShell(h, REMOTE_SCRIPT(safeCids), { timeoutMs: 25000, by });
       out[hid] = { name: h.name, transport: h.transport === 'dial' ? 'dial' : 'ssh', tookMs: Date.now() - t0, probe: String(text).slice(0, 60000) };
     } catch (e) {
       out[hid] = { error: String(e.message || e).slice(0, 300), tookMs: Date.now() - t0 };

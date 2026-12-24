@@ -193,9 +193,11 @@ const refusedOnHub = (e) => (!e || typeof e !== 'object' ? null : e.stage === 'c
  *  client refused before the channel opened — its code, or 'connect' (round 10: a throw of its connect()); round 11: by where it threw, whatever the
  *  code (refusedOnHub, above); nothing went, no `sent`; with `ask` — the asker's own word — and `sha256`, the bytes it was for), looked? (`lookOnly`:
  *  the digest compared, nothing sent) }.
+ *  `by` (row B-1bcc) = the person who opened the picture, for the ONE push their picture cannot start without; the signed exchange nobody asked
+ *  for stays the hub's own act.
  *  Round 8 (acceptance r7): `lookOnly` digests and compares against the Mac's hold and sends nothing — start()'s look at bytes the Mac newly
  *  names (the push keeps its pacing). */
-async function pushMacHelper(dm, need, helpersDir = HELPERS_DIR, { signedOnly = false, manifestFile = MANIFEST_COPY, lookOnly = false } = {}) {
+async function pushMacHelper(dm, need, helpersDir = HELPERS_DIR, { signedOnly = false, manifestFile = MANIFEST_COPY, lookOnly = false, by = 'system:desktop-webrtc' } = {}) {
   const bin = path.join(helpersDir, 'vibespace-screen');
   let have = null, st = null, ident = null, identBad = null, row = null;
   try { have = fs.readFileSync(bin + '.version', 'utf8').trim(); st = fs.statSync(bin); } catch { return { ok: false, code: 'no_helper', error: 'this hub has no prebuilt Mac screen helper (data/bin/helpers/vibespace-screen)' }; }
@@ -257,7 +259,7 @@ async function pushMacHelper(dm, need, helpersDir = HELPERS_DIR, { signedOnly = 
   tee.on('error', (e) => { readErr = readErr || e; });
   src.pipe(tee);
   let pushErr = null;
-  try { await dm.fsWriteStream(dst, { source: tee, size: st.size, overwrite: true, by: 'system:desktop-webrtc' }); } catch (e) { pushErr = e || new Error('the push failed'); } finally { src.destroy(); tee.destroy(); }
+  try { await dm.fsWriteStream(dst, { source: tee, size: st.size, overwrite: true, by }); } catch (e) { pushErr = e || new Error('the push failed'); } finally { src.destroy(); tee.destroy(); }
   const how = pushErr === null ? null : refusedOnHub(pushErr); // round 9 (acceptance r8): the device client refused BEFORE the channel opened — nothing went to the Mac, the hub's try is not spent (the bound counts deliveries); start() says it once; round 10: a throw of its connect() too; round 11 (acceptance r10 M1): by where it threw, whatever the code (an asker's `ask_standing`, a code it adds later)
   // ROUND 12 (acceptance r11 minor 1): the refusal's sentence is carried WHOLE — its DOOR ends it («… on the machine row (Remote tab) → Hub
   // automation»), and the asker bounds its own text where it makes it (hub-act-policy refusalText: the machine's name folded to 60 chars, an
@@ -269,7 +271,7 @@ async function pushMacHelper(dm, need, helpersDir = HELPERS_DIR, { signedOnly = 
   const sent = sentHash.digest('hex');
   if (sent !== sha256) {
     let dropped = false;
-    if (typeof dm.fsRm === 'function') { try { await dm.fsRm(dst, false, { by: 'system:desktop-webrtc' }); dropped = true; } catch { /* the Mac judges what it holds by codesign at its next check, as any pushed file */ } }
+    if (typeof dm.fsRm === 'function') { try { await dm.fsRm(dst, false, { by }); dropped = true; } catch { /* the Mac judges what it holds by codesign at its next check, as any pushed file */ } }
     return { ...refuse(`this hub's prebuilt Mac screen helper changed under the push: the bytes sent (sha256 ${sent.slice(0, 12)}…) are not the ones named (sha256 ${sha256.slice(0, 12)}…) — ${dropped ? 'the Mac dropped them' : 'the Mac judges what it holds by codesign at its next check'}; what the hub has when a push is next tried is judged afresh`), sent: true }; // round 6: «…at the next stream start» promised what the signed road's machine does not do (its next try is SIGNED_RETRY_MS away)
   }
   return { ok: true, size: st.size, sha256, identity: kind, note };
@@ -541,7 +543,7 @@ function create({ access, log = console, now = Date.now, idleMs = L.idleMs, gone
   }
 
   /** The rung, then the offer. → { take: false, code, why } | { take: true, key, sid, offer, source, codec, seq } */
-  async function start(hostId, { maxKbps = null, source = null, fp16 = false, hdr = false, after = null, mic = false, audio = false } = {}) {
+  async function start(hostId, { maxKbps = null, source = null, fp16 = false, hdr = false, after = null, mic = false, audio = false, by = undefined } = {}) {
     if (!access || typeof access.streamRung !== 'function') throw named('host_unavailable', 'the desktop access layer is not wired on this instance');
     const src = SM.streamSourceOf(source);
     if (source != null && !src) return { take: false, code: 'bad_source', why: 'the stream names a display or a window by its id' };
@@ -560,7 +562,7 @@ function create({ access, log = console, now = Date.now, idleMs = L.idleMs, gone
     try {
       r = await offer();
       if (r && !r.ok && (r.code === 'no_helper' || r.code === 'helper_unsigned') && r.helper) { // a Mac without its screen helper — or one that refused a push (round 3: a DIFFERENT prebuilt is judged afresh there; the same one is never re-sent, the why rides the answer): this hub's prebuilt, then once more
-        const p = await pushMacHelper(v.dm, r.helper, helpersDir);
+        const p = await pushMacHelper(v.dm, r.helper, helpersDir, { by });
         log.log?.(`[stream] ${hostId}: the Mac ${r.code === 'helper_unsigned' ? 'refused a screen helper' : 'has no screen helper'} ${r.helper.version} — ${p.ok ? `pushed this hub's prebuilt (${p.size} bytes; ${p.note})` : p.error}`);
         if (p.ok) r = await offer(); else r = { ...r, error: `${r.error} — ${p.error}` };
       }

@@ -1710,7 +1710,7 @@ class HostManager {
    *  oauthAccount (config-reported, can lag a /login switch) and the codex
    *  auth.json id_token payload segment (decoded server-side — the JWT email
    *  can never go stale relative to the token itself). */
-  async accountsStatus(id) {
+  async accountsStatus(id, { by } = {}) {   // by (here and in the looks below, row B-1bcc): the person whose page asks; nobody: the hub's own name
     const h = this.get(id);
     // R1 (three-tier): op-first — the SHARED machine-probes implementation
     // answers from the machine itself (probe-creds). The ssh script below
@@ -1756,7 +1756,7 @@ class HostManager {
       // per-dir identity email — the anchor for same-account auto-merge
       // (2.205.0): a host login whose email matches an EXISTING record means
       // duplicate records of one real account
-      + `find "$HOME/.vibespace/subs" -maxdepth 2 -name ".claude.json" -exec grep -H -o "emailAddress\\": *\\"[^\\"]*" {} + 2>/dev/null | sed "s/^/HSE:/"`);
+      + `find "$HOME/.vibespace/subs" -maxdepth 2 -name ".claude.json" -exec grep -H -o "emailAddress\\": *\\"[^\\"]*" {} + 2>/dev/null | sed "s/^/HSE:/"`, { by });
     const hostOs = /^OS:([A-Za-z0-9._-]+)\s*$/m.exec(out);
     const sub = /SUB:(\d+)/.exec(out);
     const key = /KEY:primaryApiKey": *"(sk-ant-[^\s"]+)/.exec(out);
@@ -1801,21 +1801,21 @@ class HostManager {
 
   /** Rename a per-account creds dir on the host (same-account record merge —
    *  2.205.0). Refuses to clobber an existing target dir. */
-  async renameHostSubDir(id, fromAcct, toAcct) {
+  async renameHostSubDir(id, fromAcct, toAcct, { by } = {}) {
     if (!/^sub-[\w-]{1,40}$/.test(fromAcct) || !/^sub-[\w-]{1,40}$/.test(toAcct)) throw new Error('bad account id');
     const h = this.get(id);
     const out = await this._hostShell(h,
-      `if [ -e "$HOME/.vibespace/subs/${toAcct}" ]; then echo EXISTS; elif [ -d "$HOME/.vibespace/subs/${fromAcct}" ]; then mv "$HOME/.vibespace/subs/${fromAcct}" "$HOME/.vibespace/subs/${toAcct}" && echo MOVED; else echo ABSENT; fi`);
+      `if [ -e "$HOME/.vibespace/subs/${toAcct}" ]; then echo EXISTS; elif [ -d "$HOME/.vibespace/subs/${fromAcct}" ]; then mv "$HOME/.vibespace/subs/${fromAcct}" "$HOME/.vibespace/subs/${toAcct}" && echo MOVED; else echo ABSENT; fi`, { by });
     return /MOVED/.test(out);
   }
 
   /** Full remote primaryApiKey + org name (for one-click import into the
    *  central store — travels over the ssh/device channel, never argv). */
-  async cliPrimaryKey(id) {
+  async cliPrimaryKey(id, { by } = {}) {
     const h = this.get(id);
     // ": *" tolerance — indented-JSON configs (see accountsStatus note)
     const out = await this._hostShell(h,
-      `grep -o "primaryApiKey\\": *\\"sk-ant-[^\\"]*" "$HOME/.claude.json" 2>/dev/null | head -1; grep -o "organizationName\\": *\\"[^\\"]*" "$HOME/.claude.json" 2>/dev/null | head -1`);
+      `grep -o "primaryApiKey\\": *\\"sk-ant-[^\\"]*" "$HOME/.claude.json" 2>/dev/null | head -1; grep -o "organizationName\\": *\\"[^\\"]*" "$HOME/.claude.json" 2>/dev/null | head -1`, { by });
     const key = /primaryApiKey": *"(sk-ant-[^\s"]+)/.exec(out);
     const org = /organizationName": *"([^"]+)/.exec(out);
     return { key: key ? key[1] : null, org: org ? org[1] : null };
@@ -2301,7 +2301,7 @@ class HostManager {
   }
 
   /** Backend status on a host (mirrors local /api/backend-status shape). */
-  async backendStatus(id, { helper = null } = {}) {   // B-77ed: `helper` = a start's { cwd, ownFile } — its files read by the one rule
+  async backendStatus(id, { helper = null, by } = {}) {   // B-77ed: `helper` = a start's { cwd, ownFile } — its files read by the one rule
     const h = this.get(id);
     // R1: op-first (shared machine-probes via probe-cli); ssh script fallback.
     try {
@@ -2338,7 +2338,7 @@ class HostManager {
       // dialog said "logged in" while every session billed via the helper.
       + (helper ? require('./helper-fact.js').sshHelperRungFor(helper) : require('./helper-fact.js').SSH_HELPER_RUNG)   // B-bc9f: the third state on this road too («unread»); B-77ed: a start's files
       + '[ -f "$HOME/.codex/auth.json" ] && echo "codex-login|yes" || echo "codex-login|no"';
-    const out = await this._hostShell(h, probe, { timeoutMs: 10000 });
+    const out = await this._hostShell(h, probe, { timeoutMs: 10000, by });
     const st = { claude: {}, codex: {} };
     for (const line of out.split('\n')) {
       const [k, v, ver] = line.split('|');
@@ -2391,7 +2391,7 @@ class HostManager {
    *  REGENERATED every server boot with identical content), hook registration
    *  (grep in the remote's own settings), node availability, keeper session
    *  files. Read-only probe. */
-  async agentToolsStatus(id) {
+  async agentToolsStatus(id, { by } = {}) {
     if (typeof this.rootFactsNow === 'function') await this.rootFactsNow();   // B-1425 (r827): the status reads the root's true facts
     const h = this.get(id);
     const agentNode = await this._agentNodeOf(h);   // B-b83c: a dial device's own node (its hello said it); none ⇒ the release's text
@@ -2409,7 +2409,7 @@ class HostManager {
       + 'if grep -q VIBESPACE_CLI_CONFIG "$HOME/.vibespace/bin/vibespace-hook-register.mjs" 2>/dev/null; then ' + nodeFinder({ agentNode: !!agentNode })
       + `if [ -n "$VS_NODE" ]; then VIBESPACE_CLI_CONFIG=${this._cliConfigPlanB64()} "$VS_NODE" "$HOME/.vibespace/bin/vibespace-hook-register.mjs" --status 2>/dev/null; else echo "CFG|*|*|no-node"; fi; `
       + 'else echo "CFG|*|*|unknown"; fi';
-    const out = await this._hostShell(h, probe, { timeoutMs: 12000, ...(agentNode ? { env: { VS_AGENT_NODE: agentNode } } : {}) });
+    const out = await this._hostShell(h, probe, { timeoutMs: 12000, by, ...(agentNode ? { env: { VS_AGENT_NODE: agentNode } } : {}) });
     const st = { tools: {}, node: false, hooks: {}, keeperSessions: 0, cliConfig: parseReceiptLines(out), refused: this._ownerWriteRefusal() };
     for (const line of out.split('\n')) {
       const p = line.trim().split('|');
@@ -3226,12 +3226,12 @@ class HostManager {
   // agent-<id>.jsonl lives under <projDir>/<sid>/subagents/ (plain agents) or
   // <sid>/subagents/workflows/wf_*/ (dynamic-workflow agents) — same
   // cache/invalidation model as the session transcript.
-  async fetchAgentJsonl(id, agentId, { claudeSessionId = '', maxBytes = 32 * 1024 * 1024 } = {}) {
+  async fetchAgentJsonl(id, agentId, { claudeSessionId = '', maxBytes = 32 * 1024 * 1024, by } = {}) {
     if (!/^[\w-]+$/.test(agentId)) throw new Error('bad agent id');
     const sidPath = claudeSessionId && /^[\w-]+$/.test(claudeSessionId)
       ? `-path ${JSON.stringify('*/' + claudeSessionId + '/subagents/*')}` : `-path '*/subagents/*'`;
     return this._fetchRemoteByFind(id, `-maxdepth 6 -name ${JSON.stringify('agent-' + agentId + '.jsonl')} ${sidPath}`,
-      path.join(id, 'agents', 'agent-' + agentId + '.jsonl'), { maxBytes });
+      path.join(id, 'agents', 'agent-' + agentId + '.jsonl'), { maxBytes, by });
   }
   // Remote CODEX rollout (B-10ed): view-history/resume-load of a codex thread
   // that ran on the host. Cached under remote-jsonl/<host>/codex/ — the codex
@@ -3248,7 +3248,7 @@ class HostManager {
    *  copy holds what the history takes of it (where Codex wrote no byte place, at every fetch: a find and a stat); one that could not be
    *  read is asked again at the next fetch, and the page says what is not here. A machine that did not answer named nothing: the latest
    *  copy kept here is the answer, its first file's or not. */
-  async fetchTranscript(id, backend, sessionId, { maxBytes = null } = {}) {
+  async fetchTranscript(id, backend, sessionId, { maxBytes = null, by } = {}) {
     if (!/^[\w-]+$/.test(String(sessionId || ''))) throw new Error('bad session id');
     const h = require('./harnesses').get(backend || 'claude');
     if (!h.store || typeof h.store.remoteFind !== 'function') throw new Error(`${h.id} conversations cannot be fetched from a host (no remote transcript location)`);
@@ -3265,7 +3265,7 @@ class HostManager {
     const of = { host: id, backend: h.id, id: sessionId };
     await STANDS.readOnce(id, h.id, sessionId, () => this._standsOfRecords(of, rf));
     const fetchOf = (f, later = null) => {
-      const flight = this._fetchRemoteByFind(id, f.findExpr, path.join(id, f.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root, later });
+      const flight = this._fetchRemoteByFind(id, f.findExpr, path.join(id, f.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root, later, by });
       const slot = path.join(this.dataDir, 'remote-jsonl', id, f.cacheRel);
       const ended = () => {
         if (flight.said && flight.said.replaced && flight.said.landed && rf.replaced) rf.replaced(slot);   // another file under that name: its head is another one
@@ -3495,12 +3495,12 @@ class HostManager {
     const slot = path.join(this.dataDir, 'remote-jsonl', cacheRel);
     const inflight = (this._slotFetches ||= new Map());
     const cur = inflight.get(slot);
-    if (cur) return cur;
+    if (cur) { if (opts.by && !cur.asker.by) { cur.asker.by = opts.by; cur.asker.joined?.(); } return cur; }   // row B-1bcc: a person who meets the hub's own fetch of it lends it a name
     // r10988: what this flight says of its return — `unanswered` (the kept copy handed back, the machine not reached), `replaced`
     // (another file seen at the path) — on the flight itself, so a caller that joined it reads the same (fetchTranscript)
-    const said = {};
-    const run = this._fetchNoting(id, findExpr, cacheRel, { ...opts, said }, slot);   // async ⇒ rejects, never throws synchronously
-    run.said = said;
+    const said = {}, asker = { by: opts.by || null };
+    const run = this._fetchNoting(id, findExpr, cacheRel, { ...opts, said, asker }, slot);   // async ⇒ rejects, never throws synchronously
+    run.said = said; run.asker = asker;
     inflight.set(slot, run);
     const clear = () => { if (inflight.get(slot) === run) inflight.delete(slot); };
     run.then(clear, clear);
@@ -3614,7 +3614,7 @@ class HostManager {
   // invariants live HERE: count-gated reads, never stamp meta for bytes not
   // received, cache-valid requires the FILE to hold meta.size bytes. Reached
   // ONLY through the single-flight wrapper above — one writer per slot.
-  async _fetchRemoteByFindOnce(id, findExpr, cacheRel, { maxBytes = 64 * 1024 * 1024, root = '"$HOME"/.claude/projects', said = {}, later = null } = {}) {
+  async _fetchRemoteByFindOnce(id, findExpr, cacheRel, { maxBytes = 64 * 1024 * 1024, root = '"$HOME"/.claude/projects', said = {}, later = null, asker = {} } = {}) {
     const h = this.get(id);
     // B-437e unit 1 B3: `later` = what marks the name of a file a take-back began. The find then hands back EVERY name of the conversation
     // (`said.names`: fetchTranscript's pick), and this slot takes the first that bears no such mark
@@ -3998,7 +3998,10 @@ class HostManager {
         // `sort` makes the pick DETERMINISTIC and prefers the plain twin
         // (".jsonl" sorts before ".jsonl.zst"), so a codex thread whose
         // rollout exists in both forms doesn't flap between them per poll
-        const find = await dm.runCmd('sh', ['-c', `find ${root} ${findExpr} 2>/dev/null | sort${later ? '' : ' | head -1'}`], { by: 'system:transcript-fetch' });
+        // THE ONE ACT of this fetch, and whose it is (row B-1bcc): the person's who opened the conversation, else the hub's. A person who comes while the hub's own waits for that
+        // machine's Hub automation list asks again, in that person's name (a read: twice is once): one flight a slot, one writer, whoever asked first
+        const look = () => dm.runCmd('sh', ['-c', `find ${root} ${findExpr} 2>/dev/null | sort${later ? '' : ' | head -1'}`], { by: asker.by || 'system:transcript-fetch' });
+        const find = await (asker.by ? look() : new Promise((found, not) => { asker.joined = () => { asker.joined = null; look().then(found, not); }; look().then((r) => { asker.joined = null; found(r); }, (e) => { if (!asker.by) { asker.joined = null; not(e); } }); }));
         answered = Date.now(); this._hostDownUntil?.delete(id);   // reachable again, by this road too
         if (later) said.names = find.stdout.split('\n').map((p) => p.trim()).filter(Boolean);
         const remotePath = later ? said.names.find((p) => !p.includes(later)) : find.stdout.trim();
@@ -4101,6 +4104,7 @@ class HostManager {
         // refusal is true on every rung, so it is re-thrown instead of degraded.
         if (this._isTerminalFetchError(e2)) throw e2;
         fault = e2;
+        if (require('./device-acts.js').refusedByName(e2)) answered = Date.now();   // row B-1bcc: its Hub automation list held THIS look back, the link stands: never «down», or a person who opens the conversation within the minute got the old copy
         // …and everything that IS degraded says so VERBATIM (repo law): this
         // catch swallowed every data-plane fault silently — including the
         // refusal above and any free-identifier ReferenceError an extraction
@@ -4360,7 +4364,7 @@ class HostManager {
   // per 2s. Payload sections are nonce-delimited (snapshot/journal content is
   // arbitrary text — fixed markers could collide). stat is GNU-else-BSD so
   // macOS dial devices work.
-  async fetchWorkflowState(id, runId, claudeSessionId = '', cwd = '') {
+  async fetchWorkflowState(id, runId, claudeSessionId = '', cwd = '', { by } = {}) {
     if (!/^wf_[\w-]{1,64}$/.test(runId)) throw new Error('bad run id');
     const h = this.get(id);
     if (!this._wfStateCache) this._wfStateCache = new Map();
@@ -4401,7 +4405,7 @@ class HostManager {
       // each agent's meta.json (description = label, workflowPhase, model) as ONE
       // line `<file>\t<json>` — JSON's own newlines are whitespace, folded to spaces
       + `; echo "__VSWF_\${nc}_META__"; [ -n "$D" ] && for f in "$D"/agent-*.meta.json; do [ -f "$f" ] && printf '%s\\t' "$(basename "$f")" && head -c 4000 "$f" | tr '\\n\\r' '  ' && echo; done | head -c 40000; echo`;
-    const out = await this._hostShell(h, RC.remoteCommand(script, [projDir, sidOk ? claudeSessionId : '', runId, nonce]), { timeoutMs: 20000 });   // B-3972: the one builder
+    const out = await this._hostShell(h, RC.remoteCommand(script, [projDir, sidOk ? claudeSessionId : '', runId, nonce]), { timeoutMs: 20000, by });   // B-3972: the one builder
     const [head, rest] = out.split(M('SNAP') + '\n');
     if (rest === undefined) throw new Error('workflow probe returned no payload');
     const [snapRaw, journalAndMeta] = rest.split('\n' + M('JOURNAL') + '\n');
@@ -4471,7 +4475,7 @@ class HostManager {
     kept.set(id, { ...said, since: was ? was.since : Date.now() });
   }
   usageLeftOf(id) { return (this._usageLeftOf && this._usageLeftOf.get(id)) || null; }
-  async harvestUsage(id, { force = false, scannerPath, minIntervalMs, ledger = null } = {}) {
+  async harvestUsage(id, { force = false, scannerPath, minIntervalMs, ledger = null, by = 'system:usage-harvest' } = {}) {   // by: whose Usage window waits for it (row B-1bcc)
     const h = this.get(id);
     const ingest = (text, { cursors = null, since = null, oversize = 0, notRead = null } = {}) => {
       // B-5278: a walk's dropped usage events (an id over its bound) are said once, whichever road walked — money not counted —
@@ -4493,9 +4497,10 @@ class HostManager {
     // 15). The 15-min default remains the idle/背景 cadence. Still one ssh/
     // device round trip per call — never sub-minute.
     const gate = Math.max(60 * 1000, minIntervalMs ?? 15 * 60 * 1000);
-    if (!force && Date.now() - last < gate) return ledger ? { added: 0, throttled: true } : '';
+    const theirs = require('./device-acts.js').kindOf(by) === 'human' && !!this._usageHarvestHeld && this._usageHarvestHeld.delete(id);   // row B-1bcc: the last look was the hub's own and that machine's list holds it back, or has not answered yet: a person's is not told to wait for it
+    if (!force && !theirs && Date.now() - last < gate) return ledger ? { added: 0, throttled: true } : '';
     const fail = this._usageHarvestFail && this._usageHarvestFail.get(id);
-    if (!force && fail && Date.now() < fail.until) return ledger ? { added: 0, throttled: true, backoff: { failures: fail.n, until: fail.until } } : '';
+    if (!force && !theirs && fail && Date.now() < fail.until) return ledger ? { added: 0, throttled: true, backoff: { failures: fail.n, until: fail.until } } : '';
     this._usageHarvestAt.set(id, Date.now());
     const script = fs.readFileSync(scannerPath, 'utf-8');
     // CS data-plane: ship+run the scanner through the daemon (streaming exec —
@@ -4535,12 +4540,13 @@ class HostManager {
         }
         if (!got) { // an older daemon (no usage-scan op) / the op failed: ship the scanner (it keeps its own cursor on the device)
           this._usageLeft(id, null);   // the scanner does not say what it leaves: what an earlier walk said is no longer known to stand. Before it runs: a push that tells it anew meanwhile stands
-          const home = (await dm.runCmd('sh', ['-c', 'echo "$HOME"'], { by: 'system:usage-harvest' })).stdout.trim();
+          const own = require('./device-acts.js').kindOf(by) !== 'human'; if (own) (this._usageHarvestHeld ||= new Set()).add(id);   // row B-1bcc: from here it may WAIT for that machine's list: no pause for a person meanwhile
+          const home = (await dm.runCmd('sh', ['-c', 'echo "$HOME"'], { by })).stdout.trim(); if (own) this._usageHarvestHeld.delete(id);
           const scanPath = home + '/.vibespace/bin/vibespace-usage-scan';
-          await dm.fsWrite(scanPath, script, { by: 'system:usage-harvest' }); // fsWrite mkdirs the parent
+          await dm.fsWrite(scanPath, script, { by }); // fsWrite mkdirs the parent
           const chunks = [];
           // B-b83c: the agent's own node first (this fallback is reached by an older daemon — it says no nodePath — or by a failed op)
-          const { code, error } = await dm.runStream(HostManager.scannerNodeOf(dm), [scanPath], { onData: (b) => chunks.push(b), by: 'system:usage-harvest' });
+          const { code, error } = await dm.runStream(HostManager.scannerNodeOf(dm), [scanPath], { onData: (b) => chunks.push(b), by });
           if (error) throw new Error(error);
           if (code !== 0) throw new Error('scanner exit ' + code);
           got = { text: Buffer.concat(chunks).toString('utf-8') };
@@ -4551,6 +4557,7 @@ class HostManager {
         // transport-absent one (2.271.0 T3-6). Rethrow the real error and
         // reset the throttle so the next kick retries instead of a silent
         // 15-min block on a misleading message.
+        if (require('./device-acts.js').refusedByName(e2)) (this._usageHarvestHeld ||= new Set()).add(id); else this._usageHarvestHeld?.delete(id);
         if (h.transport === 'dial') { this._harvestFailed(id); throw e2; }
         /* ssh host: fall through to the legacy ssh path below */
       }
@@ -4631,7 +4638,7 @@ class HostManager {
   /** READ-ONLY peek at the host's own claude login token (ban-safety: never
    *  refresh, never write — expired/absent → null; the host's own CLI usage
    *  refreshes it). Powers the on-demand quota ⟳ for remote hosts. */
-  async readRemoteOAuth(id) {
+  async readRemoteOAuth(id, { by } = {}) {
     const h = this.get(id);
     let raw;
     // _hostShell: dial devices peek via the device link (2.188.0 — the ⟳ in
@@ -4640,7 +4647,7 @@ class HostManager {
     // the ⟳ route told the user "no valid login on the host — log in there"
     // when the host was merely down. Throw a tagged error instead; the route
     // renders "host unreachable" and skips stamping its throttle.
-    try { raw = await this._hostShell(h, 'cat "$HOME/.claude/.credentials.json" 2>/dev/null || true', { timeoutMs: 10000 }); }
+    try { raw = await this._hostShell(h, 'cat "$HOME/.claude/.credentials.json" 2>/dev/null || true', { timeoutMs: 10000, by }); }
     catch (e) { const err = new Error('host unreachable: ' + (e?.message || e)); err.code = 'host-unreachable'; throw err; }
     let o = null;
     try { o = JSON.parse(raw).claudeAiOauth || null; } catch { o = null; }
@@ -4652,12 +4659,12 @@ class HostManager {
    *  minted. Same §ban-safety class as readRemoteOAuth — never refresh, never
    *  write; expired/absent → null (the account's own sessions on the host
    *  refresh it). Powers the on-demand quota ⟳ for host-held accounts. */
-  async readRemoteSubOAuth(id, subId) {
+  async readRemoteSubOAuth(id, subId, { by } = {}) {
     if (!/^sub-[\w-]{1,40}$/.test(String(subId || ''))) return null;
     const h = this.get(id);
     let raw;
     // same unreachable-vs-absent split as readRemoteOAuth (2.271.0 T2-12)
-    try { raw = await this._hostShell(h, `cat "$HOME/.vibespace/subs/${subId}/.credentials.json" 2>/dev/null || true`, { timeoutMs: 10000 }); }
+    try { raw = await this._hostShell(h, `cat "$HOME/.vibespace/subs/${subId}/.credentials.json" 2>/dev/null || true`, { timeoutMs: 10000, by }); }
     catch (e) { const err = new Error('host unreachable: ' + (e?.message || e)); err.code = 'host-unreachable'; throw err; }
     let o = null;
     try { o = JSON.parse(raw).claudeAiOauth || null; } catch { o = null; }
@@ -4666,9 +4673,9 @@ class HostManager {
 
   /** B-5e0d: the host's PASSIVE usage cache through the shell (PASSIVE_PEEK_SH above) — for an agent older than the usage bearer
    *  law, which the ⟳ never asks once the law refused its login: the person keeps the reading that cost nothing. */
-  async readRemotePassiveUsage(id) {
+  async readRemotePassiveUsage(id, { by } = {}) {
     const h = this.get(id);
-    const raw = await this._hostShell(h, PASSIVE_PEEK_SH, { timeoutMs: 10000 }), left = passiveLeftOfPeek(raw);
+    const raw = await this._hostShell(h, PASSIVE_PEEK_SH, { timeoutMs: 10000, by }), left = passiveLeftOfPeek(raw);
     if (left > 0) { if (!this._passiveLeftSaid) this._passiveLeftSaid = new Set(); if (!this._passiveLeftSaid.has(id)) { this._passiveLeftSaid.add(id); console.warn(`[bounds] ${id}: ${left} passive usage reading(s) left out (more than ${PASSIVE_PEEK_FILES} files, or one over ${PASSIVE_PEEK_BYTES / 1024} KiB)`); } }
     return passiveOfPeek(raw);
   }

@@ -172,7 +172,7 @@ console.log('① PURE — the owners, one answer booked, the rate, one take fold
   const WSH = src('src/ws-handler.js'), OPS = src('src/server/conversation-ops.js'), RV = src('src/routes/vault.js'), AR = src('src/agent-routes.js');
   const vaultRoutes = [...RV.matchAll(/app\.(?:get|post|put|delete)\('\/api\/agent\/vault\//g)].length;
   ok(gateOf(/case 'create': \{\s*await convOps\.openConversation\(data,/.test(WSH)) && gateOf(/if \(ws\) return D\(\)\.handleCreate\(ws, spec/.test(OPS))
-    && gateOf(/const \{ createWsCreateHandler \} = require\('\.\/ws-create'\);/.test(WSH)) && gateOf(/const handleCreate = createWsCreateHandler\(\{/.test(WSH))
+    && gateOf(/const \{ createWsCreateHandler, pressedBy \} = require\('\.\/ws-create'\);/.test(WSH)) && gateOf(/const handleCreate = createWsCreateHandler\(\{/.test(WSH))
     && vaultRoutes >= 5 && !/\/api\/agent\/vault/.test(AR) && ownerOf('src/routes/vault.js') === 'vault',
     `the real shapes' roads: the page handler's case 'create' → conversation-ops openConversation → the create handler from src/ws-create.js; every /api/agent/vault/* route (${vaultRoutes}) in the vault's own route file (src/routes/vault.js, the vault's), none in src/agent-routes.js`);
   ok(gateOf(/E\.stackTraceLimit = 32;/.test(LH.SAMPLE_EXPR)) && gateOf(/for \(let i = 1; i < cs\.length; i\+\+\)/.test(LH.SAMPLE_EXPR)) && LC.FRAME_LIMIT === 32 - 1,

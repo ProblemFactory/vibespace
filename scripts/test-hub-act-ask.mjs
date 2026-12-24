@@ -991,13 +991,141 @@ console.log('— ⑥ c a press is its person\'s act on the machine too: the moun
   const looks = async (list, by) => { const b = bench(list), hosts = { deviceBounded: async () => b.w.dm }, h = { id: 'h1', name: 'mac1', transport: 'dial' }, home = HostManager.prototype.homeDir.call(hosts, h, { by }), look = HostManager.prototype._hostShell.call(hosts, h, 'echo yes', { by }).then((x) => x.trim(), (e) => e.code); await new Promise((r) => { setTimeout(r, 40); }); b.w.fire(); return [await home, await look, b.who()]; };
   const WSC = read('src/ws-create.js'), pressedBy = new Function(`return ${(/^const pressedBy = (.+);$/m.exec(WSC) || [])[1]}`)(), hands = [{ _actBy: here }, { _actBy: 'human:0a', _headless: true }, { _actBy: 'agent:claude:c1' }, { _actBy: 'system:automation-k1' }, { _actBy: null }, null].map((ws) => pressedBy(ws) || '').join();
   const mine = await looks('nobody', here), nobodys = await looks('nobody'), open = await looks('everyone');
-  ok(J(mine) === J(['/home/u', 'yes', here]) && J(nobodys) === J([null, 'hub_act_denied', '']) && open[2] === 'system:hosts' && gateOf((WSC.match(/by: pressedBy\(ws\) \}/g) || []).length === 4) && hands === `${here},human:0a,,,,`, 'a pressed start looks at its folder there in its person\'s name, whatever the list says (four looks); one nobody pressed, an agent\'s too, looks in the hub\'s, and is refused by name', { mine, nobodys, open, hands });
+  ok(J(mine) === J(['/home/u', 'yes', here]) && J(nobodys) === J([null, 'hub_act_denied', '']) && open[2] === 'system:hosts' && gateOf((WSC.match(/by: pressedBy\(ws\) \}/g) || []).length === 7) && hands === `${here},human:0a,,,,`, 'a pressed start looks at its folder there in its person\'s name, whatever the list says (four looks, and the three reads of that machine\'s accounts); one nobody pressed, an agent\'s too, looks in the hub\'s, and is refused by name', { mine, nobodys, open, hands });
   const W = MW.WORDS.mount_not_let, page = read('src/lib/sidebar-mounts.js');
   ok(['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes(`${J(W)}:`)) && /press Remount now/.test(W) && /Who can use it/.test(W), 'its sentence is in the page\'s three languages and names both ways on: Remount now, and that list', W);
   ok(gateOf(page.includes("(m.errorParams && m.errorParams.held) || m.errorCode === 'mount_not_let')")) && gateOf(page.includes('if (!m.live && !(m.errorParams && m.errorParams.held) && !h.notListed) {')), 'the row shows it as text, with its Remount beside it');
   // THE DOORS: each names its person, and a request that an agent's token carries is nobody's press
   const srv = read('server.js'), doors = srv.slice(srv.indexOf('const mountBy = '), srv.indexOf('// ── Port forwarding (B-0b60'));
-  ok((doors.match(/by: mountBy\(req\)/g) || []).length === 4 && gateOf(doors.includes('isAnyBearer(req) ? null')) && verdictOf(read('src/server/dial-pairing.js').includes('{ now: true, bound: removalBound, by }')), 'the four doors of the mounts and a machine\'s removal hand their person on');
+  ok((doors.match(/by: mountBy\(req\)/g) || []).length === 4 && gateOf(doors.includes('.pressOfReq(req) || null;')) && gateOf(read('src/routes/vault.js').includes('const pressOfReq = (req) => (isAnyBearer(req) ? undefined : ')) && verdictOf(read('src/server/dial-pairing.js').includes('{ now: true, bound: removalBound, by }')), 'the four doors of the mounts and a machine\'s removal hand their person on');
+}
+
+console.log('— ⑥ d the other presses on a machine are their person\'s act too (row B-1bcc)');
+{
+  // each REAL module over stand-ins for the machine and its list: `hold(by)` = what the send point does with an act there on a machine set to Never (a person's goes, any other is refused by the list's name)
+  const J = JSON.stringify, M = mutantCopies('hub-act-others', REPO), ME = 'human:0123456789ab', AS = (by) => by || 'nobody', quiet = { log() { }, warn() { } };
+  const no = () => Object.assign(new Error('held back by the list'), { code: 'hub_act_denied', stage: 'gate' }), hold = async (by, v) => { if (!/^human:/.test(String(by))) throw no(); return v; };
+  const red = (rel, from, to, tag) => M.load(rel, anchored(read(rel), from, to, tag), tag);
+
+  // WHOSE A REQUEST IS: a page's is its person's; one that carries a credential, in whichever place, is nobody's press
+  const V = require('../src/routes/vault.js'), of = (o) => V.pressOfReq({ headers: {}, query: {}, body: {}, ...o }) || 'nobody';
+  const whose = [of({}), of({ headers: { authorization: 'Bearer a-made-up-one' } }), of({ query: { vsst: 'a-made-up-one' } }), of({ body: { ['tok' + 'en']: 'a-made-up-one' } })];
+  ok(J(whose) === J(['human:local', 'nobody', 'nobody', 'nobody']), 'a page\'s request is its person\'s act; one that carries a credential, in its head, its address or its body, is not', whose);
+
+  // A CONVERSATION OPENED while the hub fetches it by itself and waits for the list: the person's look goes at once, one flight all the same
+  const HOSTS = 'src/hosts.js', opened = async (Hx, first, second) => {
+    const h = Object.create(Hx.HostManager.prototype), sent = [], waits = [];
+    Object.assign(h, { dataDir: fs.mkdtempSync(path.join(tmp, 'others-')), get: () => ({ id: 'h1', name: 'mac1', transport: 'dial' }), deviceBounded: async () => ({ runCmd: (c, a, { by }) => { sent.push(AS(by)); return /^human:/.test(String(by)) ? tick().then(() => ({ stdout: '' })) : new Promise((r, x) => { waits.push(x); }); } }) });
+    const ask = (by) => { const f = h._fetchRemoteByFind('h1', '-name x', 'h1/x.jsonl', { by }); return { f, said: f.then(() => 'looked', (e) => e.code || e.message) }; };
+    const a = ask(first); await settle(); const b = ask(second); waits.forEach((x) => x(no())); await settle(); return [await a.said, await b.said, a.f === b.f ? 'one flight' : 'two', sent.join()];
+  };
+  const met = await opened(require('../src/hosts.js'), undefined, ME), lone = await opened(require('../src/hosts.js'), undefined, undefined), alone = await opened(red(HOSTS, 'if (opts.by && !cur.asker.by) {', 'if (false) {', 'press-meets-fetch'), undefined, ME);
+  ok(J(met) === J(['looked', 'looked', 'one flight', `system:transcript-fetch,${ME}`]) && lone[1] !== 'looked' && lone[3] === 'system:transcript-fetch' && alone[1] !== 'looked', 'a conversation of that machine opened while the hub\'s own fetch of it waits: looked up in its person\'s name, one flight; two that nobody pressed: refused. RED (the person waits for the hub\'s, a copy)', { met, lone, alone });
+
+  // …AND OPENED JUST AFTER the hub's own fetch was refused, with an earlier copy here: that machine is asked, for a list that says no is no machine that is away
+  const after = async (Hx) => {
+    const h = Object.create(Hx.HostManager.prototype), sent = [], dataDir = fs.mkdtempSync(path.join(tmp, 'others-')), copy = path.join(dataDir, 'remote-jsonl', 'h1', 'x.jsonl'); fs.mkdirSync(path.dirname(copy), { recursive: true }); fs.writeFileSync(copy, '{}\n');
+    Object.assign(h, { dataDir, get: () => ({ id: 'h1', name: 'mac1', transport: 'dial' }), deviceBounded: async () => ({ runCmd: (c, a, { by }) => { sent.push(AS(by)); return hold(by, { stdout: '' }); } }) });
+    for (const by of [undefined, ME]) { await h._fetchRemoteByFind('h1', '-name x', 'h1/x.jsonl', { by }).catch(() => { }); await settle(); } return sent.join();
+  };
+  const reopened = [await after(require('../src/hosts.js')), await after(red(HOSTS, 'if (require(\'./device-acts.js\').refusedByName(e2)) answered = Date.now();', '', 'press-after-refusal'))];
+  ok(J(reopened) === J([`system:transcript-fetch,${ME}`, 'system:transcript-fetch']), 'the same conversation opened within the minute after the hub\'s own fetch was refused, an earlier copy at hand: looked up there in its person\'s name. RED (that machine taken for one that is away, a copy): the old copy is shown, nothing asked', reopened);
+
+  // THE USAGE WINDOW after the hub's own look was held back: the person's goes, never «wait»
+  const usage = async (Hx, by) => {
+    const h = Object.create(Hx.HostManager.prototype), sent = [], act = (o, v) => { sent.push(AS(o.by)); return hold(o.by, v); };
+    Object.assign(h, { get: () => ({ id: 'h1', name: 'mac1', transport: 'dial' }), dataPlaneOn: () => true, deviceBounded: async () => ({ usageScan: async () => { throw new Error('this agent lacks usage-scan'); }, runCmd: (c, a, o) => act(o, { stdout: '/home/u\n' }), fsWrite: (f, b, o) => act(o), runStream: (c, a, o) => act(o, { code: 0 }) }) });
+    const ask = (o) => h.harvestUsage('h1', { scannerPath: path.join(REPO, 'package.json'), ...o }).then((r) => (r === '' ? 'read, or told to wait' : J(r)), (e) => e.code); const first = await ask({}); sent.length = 0; return [first, await ask(by ? { by } : {}), sent.join()];
+  };
+  const mine = await usage(require('../src/hosts.js'), ME), again = await usage(require('../src/hosts.js'), null), told = await usage(red(HOSTS, "if (!force && !theirs && fail &&", 'if (!force && fail &&', 'press-usage-waits'), ME);
+  ok(mine[0] === 'hub_act_denied' && mine[2] === [ME, ME, ME].join() && again[2] === '' && told[2] === '', 'the usage of that machine: the hub\'s own look is held back; the Usage window\'s request then looks in its person\'s name; a second of the hub\'s waits as before. RED (a person told to wait for it, a copy): nothing is asked', { mine, again, told });
+
+  // …PRESSED WHILE the hub's own look still waits for that machine's list: it does not wait for it either
+  const beside = async (Hx) => {
+    const h = Object.create(Hx.HostManager.prototype), sent = [], waits = [], act = (o, v) => { sent.push(AS(o.by)); return /^human:/.test(String(o.by)) ? Promise.resolve(v) : new Promise((r, x) => { waits.push(x); }); };
+    Object.assign(h, { get: () => ({ id: 'h1', name: 'mac1', transport: 'dial' }), dataPlaneOn: () => true, deviceBounded: async () => ({ usageScan: async () => { throw new Error('this agent lacks usage-scan'); }, runCmd: (c, a, o) => act(o, { stdout: '/home/u\n' }), fsWrite: (f, b, o) => act(o), runStream: (c, a, o) => act(o, { code: 0 }) }) });
+    const ask = (o) => h.harvestUsage('h1', { scannerPath: path.join(REPO, 'package.json'), ...o }).then(() => 'answered', (e) => e.code), own = ask({}); await settle(); const mine = await ask({ by: ME }), went = sent.join(); waits.forEach((x) => x(no())); return [mine, went, await own];
+  };
+  const besides = await beside(require('../src/hosts.js')), redBesides = await beside(red(HOSTS, 'if (own) (this._usageHarvestHeld ||= new Set()).add(id);', '', 'press-usage-beside'));
+  ok(J(besides) === J(['answered', ['system:usage-harvest', ME, ME, ME].join(), 'hub_act_denied']) && redBesides[1] === 'system:usage-harvest', '…and pressed while that look of the hub\'s still waits for an answer, it goes at once too. RED (only a look that was refused lets it by, a copy): nothing is asked', { besides, redBesides });
+
+  // A MACHINE's ACCOUNTS, where its agent has no answer of its own for them: the commands there are the person's whose page asks
+  const accounts = async (Hx, by) => { const h = Object.create(Hx.HostManager.prototype), sent = []; Object.assign(h, { get: () => ({ id: 'h1', name: 'mac1', transport: 'dial' }), deviceBounded: async () => ({ probeCreds: async () => { throw new Error('unknown op'); }, runCmd: (c, a, o) => { sent.push(AS(o.by)); return hold(o.by, { stdout: 'SUB:0\n' }); } }) }); const said = await h.accountsStatus('h1', { by }).then(() => 'looked', (e) => e.code); return `${said} ${sent.join()}`; };
+  const roster = [await accounts(require('../src/hosts.js'), ME), await accounts(require('../src/hosts.js')), await accounts(red(HOSTS, 'sed "s/^/HSE:/"`, { by });', 'sed "s/^/HSE:/"`);', 'press-accounts'), ME)];
+  ok(J(roster) === J([`looked ${ME}`, 'hub_act_denied system:hosts', 'hub_act_denied system:hosts']), 'the accounts of that machine are looked up in the name of the person whose page asks; nobody: refused. RED (the name dropped on the way, a copy)', roster);
+
+  // THE MODEL MENU of that machine
+  const CMR = 'src/harnesses/codex-models.js', LIST = J({ client_version: '0.1.0', models: [{ slug: 'made-up-1', display_name: 'Made up', visibility: 'list' }] });
+  const menu = async (CM, meanwhile) => {
+    const sent = [], waits = [], reads = (by) => ({ readText: () => { sent.push(AS(by)); return by ? Promise.resolve({ content: LIST }) : new Promise((r, x) => { waits.push(x); }); } });
+    CM._reset(); CM.attach({ remoteFs: () => ({ ...reads(null), as: (by) => reads(by) }), log() { }, bound: 30, hostFresh: 60000 });
+    const drain = async () => { for (let i = 0; i < 6; i++) { waits.splice(0).forEach((x) => x(no())); await settle(); } };
+    const nobody = CM.hostReady('h1'); await settle(); if (!meanwhile) { await drain(); await nobody; }
+    await CM.hostReady('h1', ME); const list = CM.hostListFor('h1'); await drain(); await nobody;
+    const kept = CM.hostListFor('h1'); CM._reset(); return [list ? list.length : 0, kept ? kept.length : 0, sent.includes(ME)];
+  };
+  const CM0 = require('../src/harnesses/codex-models.js'), menus = [await menu(CM0, true), await menu(CM0, false)], redMenus = [await menu(red(CMR, 'if (st.reading && (st.readBy || !by)) return st.reading;', 'if (st.reading) return st.reading;', 'press-menu-joins'), true), await menu(red(CMR, "(theirs || st.state === 'ok')) return;", '(true)) return;', 'press-menu-fresh'), false)];
+  ok(menus.every((r) => J(r) === J([2, 2, true])) && redMenus.every((r) => r[2] === false), 'the model menu of that machine: opened while a read nobody pressed waits, or after one was held back, it reads in its person\'s name and shows that machine\'s own list. RED (two copies: it joins that read; it takes what that read could not get)', { menus, redMenus });
+  ok(gateOf(read('src/routes/provider-models.js').includes('await homes.hostReady(backend, host, pressOfReq(req) || null)')) && gateOf(read('src/server/account-usage-routes.js').includes('await L.hostReady(host, by)')), 'the menu\'s door hands its person on');
+
+  // THE PORTS: looked up; and a forward to another address of that machine's network, where each connection is the act of the person who made it, after a start of the hub too; what the hub looks at by itself is the hub's
+  const PF_REL = 'src/port-forward.js', net = require('node:net'), ports = async (Px) => {
+    const dir = fs.mkdtempSync(path.join(tmp, 'others-pf-')), sent = [], dm = { runCmd: (c, a, o) => { sent.push(`look ${AS(o.by)}`); return hold(o.by, { stdout: '' }); }, tcpForward: (port, host, o) => { sent.push(`${host || 'its own'} ${AS(o.by)}`); return Promise.reject(no()); } };
+    const make = () => new Px.PortForwardManager({ hosts: { get: () => ({ id: 'h1', name: 'mac1' }), list: () => [{ id: 'h1', name: 'mac1' }], deviceBounded: async () => dm }, dataDir: dir, broadcast() { }, log() { } });
+    const went = async (act) => { await settle(); sent.length = 0; await act(); await settle(); return [...new Set(sent)].join(', '); }, lan = (o) => ({ targetHost: '10.9.9.9', now: true, ...o });
+    const through = (m, id) => went(() => new Promise((r) => { const c = net.connect(m.list().find((x) => x.id === id).localPort, '127.0.0.1'); c.on('error', () => { }); c.on('close', r); c.resume(); }));
+    const pf = make(), out = { panel: await went(() => pf.detect('h1', { by: ME }).catch(() => { })), timer: await went(() => pf.detect('h1').catch(() => { })) }; let row = null, other = null;
+    out.made = await went(async () => { row = await pf.forward('h1', 5432, lan({ by: ME })); }); other = await pf.forward('h1', 5433, lan()); out.used = [await through(pf, row.id), await through(pf, other.id)];
+    const pf2 = make(); out.atStart = await went(() => pf2.restore()); out.after = [await through(pf2, row.id), await through(pf2, other.id)]; out.told = 'by' in row;
+    pf2.plugins = { frpPublish: async () => ({ url: 'https://made-up.example', name: 'made-up', proto: 'http' }), frpUnpublish: async () => ({ ok: true }) };
+    out.published = [await went(() => pf2.publish(other.id, { by: ME })), await went(() => pf2.setProtoOverride(other.id, null, { by: ME })), await went(() => pf2.publish(other.id))]; await pf2.unpublish(other.id); pf2.plugins = null;
+    pf2._state.forwards[0].forwardGone = true; await pf2.forward('h1', 5432, lan()); out.madeAnew = await through(pf2, row.id);   // removed, its public address still owed, then asked for by nobody known
+    for (const m of [pf2, pf]) for (const r of [...m._state.forwards]) { try { await m.unforward(r.id); } catch { } } return out;
+  };
+  const MINE = `10.9.9.9 ${ME}`, HUBS = '10.9.9.9 system:port-forward', forwards = await ports(require('../src/port-forward.js')), redForwards = [await ports(red(PF_REL, '{ by: rec.by || BY_FORWARD }); };', '{ by: BY_FORWARD }); };', 'press-forward-used')), await ports(red(PF_REL, "targetHost: rec.targetHost || '', by: by || undefined })", "targetHost: rec.targetHost || '', by: rec.by })", 'press-forward-looks')), await ports(red(PF_REL, 'await this.publish(id, { now, by });', 'await this.publish(id, { now });', 'press-forward-auto'))];
+  ok(J(forwards) === J({ panel: `look ${ME}`, timer: 'look system:port-forward', made: MINE, used: [MINE, HUBS], atStart: HUBS, after: [MINE, HUBS], told: false, published: [MINE, MINE, HUBS], madeAnew: HUBS }) && redForwards[0].used[0] === HUBS && redForwards[1].atStart === `${MINE}, ${HUBS}` && J(redForwards[2].published) === J([MINE, HUBS, HUBS]), 'the Ports panel\'s look, a forward to another address made or published by a person, or set to Auto, and each connection through it, before and after a start of the hub, are that person\'s; the hub\'s own look at the start, and a forward nobody is known for, one made anew too, stay the hub\'s; no page is told the name. RED (three copies: the maker not kept to a connection; a look nobody pressed in the maker\'s name; Auto as the hub\'s)', { forwards, redForwards });
+  ok(gateOf(read('server.js').includes('{ sub: (req.body || {}).sub, now: true, by: mountBy(req) || undefined })')) && gateOf(read('server.js').includes('.proto ?? null, { now: true, by: mountBy(req) || undefined })')), 'the doors of a forward\'s public address and of its protocol hand their person on');
+
+  // THE APPS: installed from the person's own press or from an agent's card, removed, forgotten, taken in; put back at a start by the hub itself
+  const EN = 'src/server/apps-engine.js', STUB = require('./fixtures/apps-stub.cjs'), AC = require('../src/app-card.js'), apps = async (Ex) => {
+    const base = STUB.create({ delayMs: 1, log: quiet }), acts = [], ACT = ['app-install', 'app-remove', 'app-forget', 'app-refresh'];
+    const access = { ...base, call: async (h, op, params, o) => { if (ACT.includes(op)) acts.push(`${op} ${AS(o && o.by)}`); return ['app-forget'].includes(op) || (op === 'app-install' && params.kind === 'registered') ? { ok: true, forgot: true, entry: { id: 'x' }, rows: [] } : base.call(h, op, params); }, installPackage: async (h, o) => { acts.push(`run ${AS(o.by)}`); return base.installPackage(h, o); } };
+    const dir = fs.mkdtempSync(path.join(tmp, 'others-apps-')), en = Ex.create({ access, userTodos: null, deliver: null, activeSessions: () => new Map(), sessionStatusKey: () => null, broadcast() { }, dataDir: dir, log: quiet }), took = () => acts.splice(0).join(', ');
+    const out = {}; await en.run({ request: { kind: 'apt', packages: ['hello'] }, by: { kind: 'user' }, act: ME }); out.own = took();
+    const p = await en.propose({ request: { kind: 'apt', packages: ['gimp'] }, why: 'made up', by: { kind: 'agent', sessionId: 's1', conversation: 'c1', name: 'One', sessionKey: 'claude:c1' } }); took(); await en.approve(p.id, { shown: AC.shownDigest(en.card(p.id)), act: ME }).done; out.card = took();
+    await en.ownerRemove('local', 'hello', ME); await en.ownerForget('local', 'gimp', ME); await en.adopt('local', { id: 'x' }, ME); out.owner = took();
+    await en.run({ request: { kind: 'refresh' }, by: { kind: 'operator' } }); out.operator = took(); return out;
+  };
+  const did = await apps(require('../src/server/apps-engine.js')), redApps = await apps(red(EN, "pl.forgets ? { ...params, keep: true } : params, { by: act }); }", 'pl.forgets ? { ...params, keep: true } : params); }', 'press-apps-record'));
+  ok(J(did) === J({ own: `run ${ME}, app-install ${ME}`, card: `run ${ME}, app-install ${ME}`, owner: `app-remove ${ME}, app-forget ${ME}, app-install ${ME}`, operator: 'run system:apps, app-refresh system:apps' }) && redApps.card === `run ${ME}, app-install nobody`, 'an app installed by a press, or by the press on an agent\'s card, removed, forgotten or taken in: that person\'s act there; a run no person pressed is the hub\'s. RED (the record not named, a copy)', { did, redApps });
+  ok(gateOf(read('src/routes/apps.js').split("act: pressOfReq(req) || 'system:apps'").length === 3), 'the doors of an install and of an agent\'s card: a request that carries a credential is no press, it goes in the hub\'s name');
+  ok(gateOf(read(EN).includes("request: { kind: 'replay', rung }, by: { kind: 'user' }, act: 'system:apps' }")), 'the apps put back at a start: the hub\'s own act, though the record says the user approved them');
+
+  // A PROFILE's BROWSER there: the refusal keeps its mark for the press beside it (the start itself: test-remote-profile-start)
+  const BA = require('../src/server/browser-access.js'), far = BA.create({ hosts: { get: () => ({ id: 'h1', name: 'mac1' }), list: () => [{ id: 'h1', name: 'mac1' }], deviceBounded: async () => ({ browserServe: (action, params, { by }) => hold(by, { ok: true }), status: () => ({ connected: true }) }) }, log: quiet }), start = (o) => far.call('h1', 'start', { profileId: 'bp-00000001' }, o).then(() => 'started', (e) => `${e.code}${e.unasked ? ', held back by the list' : ''}`);
+  const browsers = [await start({ by: ME }), await start()];
+  ok(["alias: req.body?.alias, by: 'user', act: pressOfReq(req) });", 'await resumeRow(k, f, req.body?.ref, pressOfReq(req))', 'groupsUnreadable: f.groupsUnreadable, act });', "confirmed: req.body?.confirmed === true, by: 'user', act: pressOfReq(req) })"].every((x) => read('src/routes/browser.js').split(x).length === 2), 'the doors that attach a browser to a conversation, resume it there or change its build hand their person on');
+  ok(J(browsers) === J(['started', 'host_unavailable, held back by the list']), 'a browser started there by a press goes; one nobody pressed is refused, and the refusal says it was that machine\'s list', browsers);
+
+  // A MESSAGE to a conversation of that machine: a person's send is that person's act, an agent's its own, the rest the hub's
+  const CDR = 'src/server/conversation-deliver.js', sends = async (Dx) => {
+    const by = [], hosts = { get: () => ({ id: 'h1' }), device: async () => ({ peerPost: async (q) => { by.push(AS(q.by)); return { ok: true, peerName: 'far' }; } }), convIndex: { ownerHost: () => 'h1' } };
+    const d = Dx.create({ dataDir: fs.mkdtempSync(path.join(tmp, 'others-say-')), peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: false }), postChannelEvent: async () => ({ ok: false }) }, getHosts: () => hosts, getConvIndex: () => hosts.convIndex, serverSetting: () => undefined, activeSessions: new Map(), emitPeerCard() { } });
+    for (const o of [{ spendReason: 'owner-group-wake' }, { spendReason: 'peer-message', by: 'agent:claude:c1' }, { spendReason: 'job-notification' }]) await d.deliverToConversation('c-far', 'made up', { kind: 'peer', ...o }); return by.join();
+  };
+  const sent = await sends(require('../src/server/conversation-deliver.js')), redSent = await sends(red(CDR, "isAttended(spendReason) ? 'human:owner' : ", '', 'press-message'));
+  ok(sent === 'human:owner,agent:claude:c1,system:job-notification' && redSent === 'system:owner-group-wake,agent:claude:c1,system:job-notification', 'a message a person sent to a conversation there is that person\'s act; an agent\'s names it, a job\'s notice is the hub\'s. RED (as it was, a copy)', { sent, redSent });
+
+  // A MAC's SCREEN opened: the helper it cannot start without is sent in its opener's name
+  const WR = 'src/server/desktop-webrtc.js', bins = fs.mkdtempSync(path.join(tmp, 'others-helper-')); fs.writeFileSync(path.join(bins, 'vibespace-screen'), 'made up'); fs.writeFileSync(path.join(bins, 'vibespace-screen.version'), 'v1\n');
+  const screen = async (Wx, by) => { const who = []; let offers = 0; const dm = { streamOffer: async () => (++offers === 1 ? { ok: false, code: 'no_helper', error: 'no helper', helper: { dir: '/made/up', version: 'v1' } } : { ok: false, code: 'made_up_end', error: 'far enough' }), fsWriteStream: async (dst, { source, by: b }) => { source.resume(); who.push(AS(b)); }, fsRm: async () => { } }, w = Wx.create({ access: { streamRung: async () => ({ take: true, dm, platform: 'darwin', source: 'screen' }) }, log: quiet, helpersDir: bins, relay: false, ips: () => [] }); await w.start('h1', by ? { by } : {}).catch(() => { }); w.shutdown?.(); return who.join(); };
+  const screens = [await screen(require('../src/server/desktop-webrtc.js'), ME), await screen(require('../src/server/desktop-webrtc.js'), null), await screen(red(WR, 'await pushMacHelper(v.dm, r.helper, helpersDir, { by });', 'await pushMacHelper(v.dm, r.helper, helpersDir);', 'press-helper'), ME)];
+  ok(J(screens) === J([ME, 'system:desktop-webrtc', 'system:desktop-webrtc']), 'a Mac\'s screen opened by a person: its helper is sent in that person\'s name. RED (as it was, a copy)', screens);
+
+  // A REPORT's PART from a machine (the Resources panel of an older agent: test-process-table-pins)
+  const looked = [], older = { get: () => ({ id: 'h1', name: 'mac1' }), _hostShell: async (h, x, o) => { looked.push(AS(o.by)); return ''; } };
+  for (const by of [ME, undefined]) await require('../src/incident.js').captureRemote({ hosts: older, hostIds: ['h1'], cids: [], by });
+  ok(J(looked) === J([ME, 'nobody']) && gateOf(read('src/server/incident-wiring.js').includes("cids: targets.cids, by: require('../routes/vault.js').pressOfReq(req) }")), 'a report\'s part from that machine is looked up in its person\'s name', looked);
 }
 
 console.log('— ⑦ the census');

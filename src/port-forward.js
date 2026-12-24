@@ -28,6 +28,7 @@ const PI = require('./proc-identity.js'), PE = require('./server/page-end.js'); 
 const SLOW = require('./slow-reader.js');   // row B-54e3: a forward takes no more from the far side while its near side is full
 
 const LOCAL_ID = '__local__'; // machine #0 — this instance itself
+const BY_FORWARD = 'system:port-forward';   // whose act a forward's connection is where nobody is known to have made it
 /** S-ports follow (主开发 r12169 F1 (b) / r12173 S3): THE ONE REFUSAL of a forward removed meanwhile — its start overtaken, or its row gone
  *  by the time its press answers (another page's Remove, its machine's removal): told by name, never an empty answer */
 const forwardGone = () => Object.assign(new Error('this forward was removed meanwhile'), { code: 'forward_gone', status: 409 });
@@ -142,35 +143,35 @@ class PortForwardManager {
   /** Probe what a machine's port speaks (http / https / tcp) — local ports
    *  directly, remote ports through a fresh device-tunnel stream per pass.
    *  Cached 5 min per host:port (the panel re-renders often). */
-  async probeHostPort(hostId, port, { fresh = false, targetHost = '' } = {}) {
+  async probeHostPort(hostId, port, { fresh = false, targetHost = '', by } = {}) {
     const key = `${hostId}:${targetHost || ''}:${port}`;
     const hit = this._protoCache.get(key);
     if (!fresh && hit && Date.now() - hit.ts < 5 * 60 * 1000) return hit.proto;
     let proto;
-    try { proto = await this._probeRaw(hostId, port, targetHost); } catch { return hit?.proto || null; } // unreachable — keep last knowledge
+    try { proto = await this._probeRaw(hostId, port, targetHost, by); } catch { return hit?.proto || null; } // unreachable — keep last knowledge
     this._protoCache.set(key, { proto, ts: Date.now() });
     return proto;
   }
 
   /** One uncached probe; THROWS when nothing answers (undecided — never 'tcp'). */
-  async _probeRaw(hostId, port, targetHost = '') {
+  async _probeRaw(hostId, port, targetHost = '', by) {
     const lan = targetHost && targetHost !== '127.0.0.1' && targetHost !== 'localhost' ? targetHost : null;
     return hostId === LOCAL_ID
       // LAN target from THIS instance → probe targetHost:port directly (the
       // service is NOT on loopback; probing loopback mislabeled it TCP)
       ? (lan ? probeProto({ connect: () => this._localSocket(lan, port) }, { timeoutMs: 1800 })
              : probeProto(port, { timeoutMs: 1800 }))
-      : probeProto({ connect: () => this._remoteSocket(hostId, port, targetHost) }, { timeoutMs: 2500 });
+      : probeProto({ connect: () => this._remoteSocket(hostId, port, targetHost, by) }, { timeoutMs: 2500 });
   }
 
   /** The publish protocol (lane job-publish-stable, the 2026-10-04 incident: a boot-replayed service probed before it
    *  listened was republished TCP and lost its subdomain): the user's override wins; else a FRESH probe; a probe that
    *  cannot decide (nothing answers yet) keeps the forward's LAST known protocol — never a TCP fallback — and marks
    *  the forward `protoPending` so reprobe() / the heal sweep settle it once the backend answers. */
-  async _decideProto(rec) {
+  async _decideProto(rec, by) {
     if (rec.protoOverride) return { proto: rec.protoOverride, why: 'override' };
     let proto = null;
-    try { proto = await this._probeRaw(rec.hostId, rec.remotePort, rec.targetHost || ''); } catch { }
+    try { proto = await this._probeRaw(rec.hostId, rec.remotePort, rec.targetHost || '', by); } catch { }
     if (proto) return { proto, why: 'probe' };
     const last = rec.publicProto || rec.proto || '';
     return { proto: last || 'http', why: last ? 'nothing answers yet, kept the last protocol' : 'nothing answers yet, http by default', pending: true };
@@ -204,10 +205,11 @@ class PortForwardManager {
   }
 
   /** One fresh duplex stream to <hostId>'s <targetHost||loopback>:<port> over
-   *  the device link — the same tcpForward primitive the forwards pipe over. */
-  async _remoteSocket(hostId, port, targetHost) {
+   *  the device link — the same tcpForward primitive the forwards pipe over. A connection to ANOTHER address of that machine's network is an
+   *  act there: `by` = who looks (row B-1bcc: the person who made or published the forward just now; none: the hub by itself, at a start, a link, a heal). */
+  async _remoteSocket(hostId, port, targetHost, by) {
     const dm = await this.hosts.deviceBounded(hostId);
-    const h = await dm.tcpForward(port, targetHost || undefined, { by: 'system:port-forward' });
+    const h = await dm.tcpForward(port, targetHost || undefined, { by: by || BY_FORWARD });
     const { Duplex } = require('stream');
     const d = new Duplex({
       read() {},
@@ -389,7 +391,7 @@ class PortForwardManager {
 
   /** User override of the detected protocol ('http'|'https'|'tcp'|null=auto).
    *  A published forward is transparently re-published in the new mode. */
-  async setProtoOverride(id, proto, { now = false } = {}) {
+  async setProtoOverride(id, proto, { now = false, by } = {}) {
     this._hold.refuse("changing a forward's protocol");   // r3009: held — refused by name, nothing written
     const rec = this._state.forwards.find((r) => r.id === id);
     if (!rec) throw new Error('no such forward');
@@ -402,7 +404,7 @@ class PortForwardManager {
       // so flipping back to http restores the same public URL
       await this._relayUnpublish(rec, { owe: false, bounded: false });   // B-73c4: its failure SAID (the journal, the row's error); the republish below writes the same-named file over it
       rec.publicUrl = null;
-      try { await this.publish(id, { now }); } catch (e) { rec.error = 'republish: ' + e.message; this._persist({ now }); }
+      try { await this.publish(id, { now, by }); } catch (e) { rec.error = 'republish: ' + e.message; this._persist({ now }); }
     }
     if (now) await this._landing(now);   // S-ports: the answer after the landing — the relay's switch above runs at once, as before (its own window: the relay's answer); either order comes back whole at a start (the replay publishes protoOverride || publicProto)
     this._emit();
@@ -415,7 +417,7 @@ class PortForwardManager {
    *  port also gets `proto` (http/https/tcp) from probeHostPort, bounded by a
    *  3.5s overall budget — late probes still land in the cache for the next
    *  render. */
-  async detect(hostId, { probe = false } = {}) {
+  async detect(hostId, { probe = false, by = 'system:port-forward' } = {}) {   // by: the person whose Ports panel asks; the watch asks in the hub's own name
     let ports;
     if (hostId === LOCAL_ID) {
       ports = await this.detectLocal();
@@ -445,9 +447,9 @@ class PortForwardManager {
       // Linux: `ss -tlnH`; macOS/BSD: `lsof`. Try ss first, fall back to lsof.
       // -H (no header) is GNU-ss only, so parse defensively either way.
       let out = '';
-      try { out = String((await dm.runCmd('sh', ['-c', PORT_SCAN], { timeoutMs: 8000, by: 'system:port-forward' })).stdout || ''); } catch (e) { throw new Error('port scan failed: ' + e.message); }
+      try { out = String((await dm.runCmd('sh', ['-c', PORT_SCAN], { timeoutMs: 8000, by })).stdout || ''); } catch (e) { throw new Error('port scan failed: ' + e.message); }
       ports = this._parsePorts(out).map((p) => this._classify(p));
-      await this._enrichDocker(ports, async (cmd) => String((await dm.runCmd('sh', ['-c', cmd], { timeoutMs: 6000, by: 'system:port-forward' })).stdout || ''));
+      await this._enrichDocker(ports, async (cmd) => String((await dm.runCmd('sh', ['-c', cmd], { timeoutMs: 6000, by })).stdout || ''));
     }
     if (probe) {
       // cache serves every row; the probe budget goes to UNCACHED ports only,
@@ -620,7 +622,7 @@ class PortForwardManager {
 
   /** Start a forward (idempotent by hostId+remotePort). Binds a local port and
    *  pipes each connection into device.tcpForward(remotePort). */
-  async forward(hostId, remotePort, { label = '', targetHost = '', owner = null, claim = null, reown = null, now = false } = {}) {
+  async forward(hostId, remotePort, { label = '', targetHost = '', owner = null, claim = null, reown = null, now = false, by = null } = {}) {
     this._hold.refuse('adding a forward');   // r3009: held — refused by name, nothing written
     // S-ports follow (主开发 r12169 F1): a machine whose removal is landing takes no new forward — once a removal has answered no forward
     // of that machine stands, whatever was pressed meanwhile; the press is told so by name, never «forwarded»
@@ -654,7 +656,7 @@ class PortForwardManager {
     }
     if (gone) {
       rec = gone; const was = rec.ownerJob || null;
-      delete rec.forwardGone; delete rec.machineGone; if (owner) rec.ownerJob = owner; else delete rec.ownerJob; rec.label = label;
+      delete rec.forwardGone; delete rec.machineGone; delete rec.by; if (owner) rec.ownerJob = owner; else delete rec.ownerJob; rec.label = label;
       // a NEW owner: the old one's name preferences (its subdomain, port, protocol choice) never pass to it; the old address — owed — stays
       // its old owner's (its card still says it is up)
       if ((rec.ownerJob || null) !== was) { rec.publicSub = null; rec.publicPort = null; delete rec.protoOverride; if (rec.unpublishOwed && !rec.unpublishOwed.ownerSet) { rec.unpublishOwed.ownerJob = was; rec.unpublishOwed.ownerSet = true; } }   // r5421: the old owner named even when it was a person (none); r5486: named ONCE — a second change of owner never moves it (the address being taken down is still the first one's)
@@ -668,10 +670,13 @@ class PortForwardManager {
       this._state.forwards.push(rec); this._persist({ now });
     }
     else if (label && rec.label !== label) { rec.label = label; this._persist({ now }); }   // B-574d (r4796 (b)): a service's restart names the same label — nothing to write
+    // row B-1bcc: a forward to ANOTHER address of that machine's network is kept with the person who asked for it: each connection through it is that person's act there, after a
+    // restart too (its Hub automation list judges what the hub does by itself)
+    if (isLan && by && rec.by !== by) { rec.by = by; this._persist({ now }); }
     // S-ports: the listener opens at once (the process's own, never on disk — the window of two starts stays the device's answer, as
     // before); the answer — a refusal too — comes after the landing; a press that wrote nothing waits for what is owed (a second page's)
     try { await this._start(rec); } finally { if (now) await this._landing(now); }
-    this._probeForward(rec);
+    this._probeForward(rec, by);
     this._emit();
     const out = this.list().find((r) => r.id === rec.id);
     // S-ports follow (主开发 r12173 S3): a person's press never answers an empty 200 — its row removed during its landing is told by name
@@ -681,8 +686,8 @@ class PortForwardManager {
 
   /** Refresh a forward's detected protocol in the background (never blocks
    *  forward/restore); re-broadcasts when the answer changes the record. */
-  _probeForward(rec) {
-    this.probeHostPort(rec.hostId, rec.remotePort, { targetHost: rec.targetHost || '' })
+  _probeForward(rec, by) {
+    this.probeHostPort(rec.hostId, rec.remotePort, { targetHost: rec.targetHost || '', by: by || undefined })
       .then((proto) => { if (proto && rec.proto !== proto) { rec.proto = proto; this._persist(); this._emit(); } })
       .catch(() => {});
   }
@@ -725,7 +730,7 @@ class PortForwardManager {
       // resolve the device PER CONNECTION, never capture it: a dial re-dial
       // stop()s the old DeviceManager (review finding, high). Steady-state
       // hosts.device() returns the cached live dm, so this costs nothing.
-      openUpstream = async () => { const dm = await this.hosts.deviceBounded(rec.hostId, 8000); return dm.tcpForward(rec.remotePort, rec.targetHost || undefined, { by: 'system:port-forward' }); };
+      openUpstream = async () => { const dm = await this.hosts.deviceBounded(rec.hostId, 8000); return dm.tcpForward(rec.remotePort, rec.targetHost || undefined, { by: rec.by || BY_FORWARD }); };
     }
     const sockets = new Set(), unmet = new Map();   // unmet: callers' ports whose connection stands and has not come to this listener yet (`followCaller`) → null, or how its close was said meanwhile
     const server = net.createServer({ allowHalfOpen: true }, async (sock) => {
@@ -797,7 +802,7 @@ class PortForwardManager {
    *  opts.sub = a user-CHOSEN fixed subdomain (2.358.0 — frps routes any
    *  name under subDomainHost; persisted, so it survives restarts like the
    *  broker-assigned ones; a taken name fails loudly at the relay). */
-  async publish(id, { sub, now = false } = {}) {
+  async publish(id, { sub, now = false, by } = {}) {   // `by` (row B-1bcc): the person who pressed Publish; a republish by itself: nobody
     this._hold.refuse('publishing a forward');   // r3009: held — refused by name, nothing written
     if (!this.plugins) throw new Error('public URLs are not available on this instance');
     const rec = this._state.forwards.find((r) => r.id === id);
@@ -811,7 +816,7 @@ class PortForwardManager {
     if (!l?.rec?.localPort) await this._start(rec); // ensure a local port exists
     const localPort = this._live.get(id)?.rec?.localPort;
     if (!localPort) throw new Error('the forward is not active (is the machine online?)');
-    const d = await this._decideProto(rec);
+    const d = await this._decideProto(rec, by);
     const previousUrl = rec.publicUrl || null;
     const r = await this.plugins.frpPublish(id, localPort, { preferPort: rec.publicPort || 0, preferSub: rec.publicSub || '', proto: d.proto });
     this._adoptPublish(rec, r);

@@ -19509,7 +19509,6 @@ export default {
   "The machine refused this update's signature — it is not sent again": "机器拒绝了这个更新的签名，不会再发送",
   "This VibeSpace's agent build is not the signed release, so it sends none": "这个 VibeSpace 的代理构建不是签名的发布版，所以不发送",
   "This machine's settings do not allow agent updates": "这台机器的设置不允许代理更新",
-  "This machine asks first — answer its own card": "这台机器要先问你，请回答它自己的卡片",
   "This machine's agent updates with VibeSpace itself": "这台机器的代理随 VibeSpace 本身一起更新",
   "The machines list cannot be read right now — try again in a moment": "现在读不到机器列表，请稍后再试",
   "This machine is no longer in the list": "这台机器已不在列表中",

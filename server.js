@@ -672,7 +672,7 @@ const { _srvConsoleRing } = require('./src/server/incident-wiring.js').create({
 app.get('/api/sysinfo', async (req, res) => {
   try {
     const hostId = String(req.query.host || '');
-    if (hostId) return res.json(await remoteSysinfo(hostId));
+    if (hostId) return res.json(await remoteSysinfo(hostId, { by: mountBy(req) || undefined }));
     res.json({ ...(await sysinfo.read(path.join(__dirname, 'data'))), storeWrites: storeTiming.enabled() ? storeTiming.slowest() : undefined, serverMemory: memSampler.latest() || undefined, historiesOff: require('./src/server/history-release.js').offPart(activeSessions.values()) }); // the System window's "slowest store writes (last hour)" (design 011 lane 1); C2 (stage C, r7676): the off-screen part beside the census's histories field
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -680,7 +680,7 @@ app.get('/api/sysinfo', async (req, res) => {
 app.get('/api/sysinfo/procs', async (req, res) => {
   try {
     const hostId = String(req.query.host || '');
-    if (hostId) return res.json(await remoteProcs(hostId));
+    if (hostId) return res.json(await remoteProcs(hostId, { by: mountBy(req) || undefined }));
     res.json({ serverPid: process.pid, ...(await sysinfo.listProcs()) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -1187,7 +1187,7 @@ const machineMounts = new MachineMounts({
 setTimeout(() => { machineMounts.restore().catch(() => {}); }, 5000); // heal pull mounts + re-own push tunnel ports
 app.get('/api/machine-mounts', (req, res) => res.json({ mounts: machineMounts.list(), ...(machineMounts.unreadWords() ? { unread: machineMounts.unreadWords() } : {}), ...(machineMounts.tornCopy?.() ? { torn: machineMounts.tornCopy() } : {}) }));   // B-f276 remainder: why the list is empty while held (B-f276 family unit 2: and a torn lift's copy, r3081)
 // row B-0577: each of these presses is its person's act, there too; a request that an agent's token carries is nobody's press
-const mountBy = (req) => (require('./src/routes/vault.js').isAnyBearer(req) ? null : require('./src/device-audit.js').byOfReq(req));
+const mountBy = (req) => require('./src/routes/vault.js').pressOfReq(req) || null;
 app.post('/api/machine-mounts/:hostId', async (req, res) => {
   try {
     const b = req.body || {};
@@ -1228,12 +1228,12 @@ autoResume.start(); const bulkResume = require('./src/server/bulk-resume-routes.
 const permissionRules = require('./src/server/permission-rules.js').create({ activeSessions, adapterRegistry, accounts, agentEnv: (...a) => require('./src/ws-handler').agentEnv(...a), buffersDir: BUFFERS_DIR, codexCmdRef: () => cliCmds.current('codex') || CODEX_CMD, telemetry: { record: (e) => { try { telemetry.record(e); } catch { } } } }); permissionRules.registerRoutes(app); instanceUrl.registerRoutes(app); hub.registerRoutes(app); instanceUrl.restore(); Object.defineProperty(app.locals, 'instancePublicUrl', { get: () => { try { return instanceUrl.url(); } catch { return null; } } }); app.get('/api/port-forwards', (req, res) => res.json({ forwards: portForwards.list(), held: portForwards.heldWords(), torn: portForwards.tornCopy() })); // permissionRules = the READ-ONLY "where does this rule come from" view (owner ruling 10) + the human-triggered zero-network local oracles (ruling 6) ⇒ src/server/permission-rules.js
 app.get('/api/hosts/:id/ports', async (req, res) => {
   // the UI path probes protocols (http/https/tcp chip); the watch sweep doesn't
-  try { res.json({ ports: await portForwards.detect(req.params.id, { probe: true }) }); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
+  try { res.json({ ports: await portForwards.detect(req.params.id, { probe: true, by: mountBy(req) || undefined }) }); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
 });
 app.post('/api/hosts/:id/port-forward', async (req, res) => {
   try {
     const b = req.body || {};
-    res.json(await portForwards.forward(req.params.id, b.port, { label: b.label || '', targetHost: b.targetHost || '', now: true }));
+    res.json(await portForwards.forward(req.params.id, b.port, { label: b.label || '', targetHost: b.targetHost || '', now: true, by: mountBy(req) }));
   } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
 });
 app.delete('/api/port-forward/:id', async (req, res) => {
@@ -1242,7 +1242,7 @@ app.delete('/api/port-forward/:id', async (req, res) => {
 // public exposure (frp relay) — publish/unpublish a forward; body.sub = a
 // user-chosen FIXED subdomain (2.358.0; blank keeps prior/random)
 app.post('/api/port-forward/:id/publish', async (req, res) => {
-  try { res.json(await portForwards.publish(String(req.params.id), { sub: (req.body || {}).sub, now: true })); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e && e.code ? { code: e.code } : {}) }); }   // B-1217: the relay's code (the page words it); r3174: the store's own status (503 while the list is held)
+  try { res.json(await portForwards.publish(String(req.params.id), { sub: (req.body || {}).sub, now: true, by: mountBy(req) || undefined })); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e && e.code ? { code: e.code } : {}) }); }   // B-1217: the relay's code (the page words it); r3174: the store's own status (503 while the list is held)
 });
 app.delete('/api/port-forward/:id/publish', async (req, res) => {
   try { await portForwards.unpublish(String(req.params.id), { now: true }); res.json({ ok: true }); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e && e.code ? { code: e.code } : {}) }); }   // B-1217: the relay's code; r3174: the store's own status (503 while the list is held)
@@ -1266,7 +1266,7 @@ publishedPages.registerRoutes(app); // 2.364.0 published pages (/p/<id> + /api/p
 // protocol override: {proto: 'http'|'https'|'tcp'|null} (null = back to auto);
 // a published forward is transparently re-published in the new mode
 app.post('/api/port-forward/:id/proto', async (req, res) => {
-  try { res.json(await portForwards.setProtoOverride(String(req.params.id), (req.body || {}).proto ?? null, { now: true })); }
+  try { res.json(await portForwards.setProtoOverride(String(req.params.id), (req.body || {}).proto ?? null, { now: true, by: mountBy(req) || undefined })); }
   catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
 });
 // Kill a LOCAL orphaned listener (B-16d9), by its number AND start (B-55ac): killOrphan re-verifies the

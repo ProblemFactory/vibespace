@@ -1196,12 +1196,12 @@ console.log('㉑ a whole credential with no vault: the person\'s only');
   // (5) ONE rule that spots a carried credential: src/routes/vault.js's (it counts ?token= / ?vsst= too); desktop-apps and exit-routes ask it
   const VJS = read('src/routes/vault.js');
   ok(VJS.split('const isAnyBearer = ').length === 2 && gateOf(/req\.query\.token != null \|\| req\.query\.vsst != null/.test(VJS)) && gateOf(read('src/routes/desktop-apps.js').includes("const { isAnyBearer } = require('./vault.js');"))
-    && gateOf(read('src/server/exit-routes.js').includes("const { isAnyBearer } = require('../routes/vault.js');")) && !/const isAnyBearer =/.test(read('src/routes/desktop-apps.js') + read('src/server/exit-routes.js')),
+    && gateOf(read('src/server/exit-routes.js').includes("const { isAnyBearer, pressOfReq } = require('../routes/vault.js');")) && !/const isAnyBearer =/.test(read('src/routes/desktop-apps.js') + read('src/server/exit-routes.js')),
     'ONE rule spots a carried credential (a Bearer, a body token, a token in the query): src/routes/vault.js\'s — desktop-apps and exit-routes ask it, no copy left', null);
   // the hub's wiring (both doors through these functions) and the page's road
   const AUR = read('src/server/account-usage-routes.js'), PER = read('src/routes/persistence.js'), VR = read('src/lib/vault-reveal.js');
   ok(gateOf(AUR.includes("const revealKeyDoor = AT.revealKeyDoorOf({ accounts });\napp.get('/api/accounts/:id/key', revealKeyDoor);   // KEPT for pages loaded before this build")) && gateOf(AUR.includes("\napp.post('/api/accounts/:id/key', revealKeyDoor);"))
-    && gateOf(AUR.includes('const r = AT.keepHostCliTail(req.params.id, await hosts.accountsStatus(req.params.id));')) && gateOf(PER.includes('} else if (!personOnlyDoor(req, res)) return;'))
+    && gateOf(AUR.includes('const r = AT.keepHostCliTail(req.params.id, await hosts.accountsStatus(req.params.id, { by: pressOfReq(req) }));')) && gateOf(PER.includes('} else if (!personOnlyDoor(req, res)) return;'))
     && gateOf(VR.includes("{ method: 'POST', headers: { ...revealHeaders(), 'Content-Type': 'application/json' }, body: '{}' }"))
     && verdictOf(read('src/lib/sidebar-mounts.js').includes("api(`/api/mounts/${m.id}/config`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...revealHeaders() }, body: '{}' })")),   // the mount dialog's road too (its delta read: a GET has no Origin on plain http)
     'the wiring: the hub\'s reveal route IS the door (GET and POST), the accounts-status answer goes through the tail keeper, the export asks the person on its no-vault branch; the page reveals by POST', null);

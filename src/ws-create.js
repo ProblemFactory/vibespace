@@ -152,9 +152,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   // BOTH roads are bounded (its reader's S1: a config dir on a stuck mount never holds a start): no answer in HELPER_FACT_MS = cannot be read
   const HELPER_FACT_MS = Number(helperFactMs) > 0 ? Number(helperFactMs) : 8000;   // (helperFactMs: the factory's seam for a suite — the bound's own leg; never a ctx key)
   // (a stuck mount: the race below frees the START at the bound, never the libuv threadpool thread a hung open holds — named in the kb)
-  const readHelperFactOf = async ({ hostId, backend, creds, env, cwd = null, ownFile = null, sink = null }) => {
+  const readHelperFactOf = async ({ hostId, backend, creds, env, cwd = null, ownFile = null, sink = null, by }) => {
     const row = creds && creds.keyHelper;
-    if (hostId) return BILLPICK.remoteHelperFact(await hosts.backendStatus(hostId, { helper: { cwd, ownFile } }), backend);   // B-77ed: the start's files on ITS machine
+    if (hostId) return BILLPICK.remoteHelperFact(await hosts.backendStatus(hostId, { helper: { cwd, ownFile }, by }), backend);   // B-77ed: the start's files on ITS machine
     const file = BILLPICK.settingsFileOf(row, { creds, env, home: (env && env.HOME) || os.homedir() });
     if (!file) return null;
     // cure 2 (主开发 11:18Z): every file the CLI reads a helper from on this machine — its config dir's, the project's two, the person's own
@@ -1165,7 +1165,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   // email-linked; and a held dir whose REPORTED identity
                   // mismatches the account is refused loudly instead of
                   // billing whoever's creds sit in it.
-                  const rs = await hosts.accountsStatus(data.hostId);
+                  const rs = await hosts.accountsStatus(data.hostId, { by: pressedBy(ws) });
                   const facts = { ...rs, hostId: data.hostId, transport: spawnFor(hosts.get(data.hostId) || {}).id };
                   const v = accounts.evaluateOnHost(accounts.get(data.accountId), facts, {});
                   if (v.reason === 'held-identity-mismatch') {
@@ -1299,7 +1299,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   // host's config email goes stale right after a /login
                   // switch — the 2.114.1 class — and a stale match billed
                   // the machine's ACTUAL new login under the picked badge).
-                  const rs = await hosts.accountsStatus(data.hostId);
+                  const rs = await hosts.accountsStatus(data.hostId, { by: pressedBy(ws) });
                   const facts = { ...rs, hostId: data.hostId, transport: spawnFor(hosts.get(data.hostId) || {}).id };
                   const v = accounts.evaluateOnHost(accounts.get(spawnAccount.id), facts, {});
                   if (v.reason === 'held-identity-mismatch') {
@@ -1326,7 +1326,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (spawnAccount) {   // the default itself goes there: named so, or by that machine's login while the two were one
               if (named !== 'default' && named !== machineLoginKey({ email: accounts.identityEmailOf(accounts.get(spawnAccount.id) || {}) })) { no(false); return; }
             } else {
-              const facts = await hosts.accountsStatus(data.hostId).catch(() => null);
+              const facts = await hosts.accountsStatus(data.hostId, { by: pressedBy(ws) }).catch(() => null);
               if (!facts || facts.error) { no(true); return; }
               if (named !== machineLoginKey(machineLoginOf(facts, harness && harness.creds && harness.creds.hostFactsKey))) { no(false); return; }
             }
@@ -1347,7 +1347,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // start without one never waits on a machine); the spawn's own env places the CLI's settings (agentEnv + the account's env)
           let helperFactP = null;
           const ownRead = {};   // B-e7c0: the fact's read of the person's own file leaves its text here (this start's)
-          const helperFact = () => (helperFactP = helperFactP || readHelperFact({ hostId: data.hostId || null, backend, creds: harness && harness.creds, sink: ownRead,
+          const helperFact = () => (helperFactP = helperFactP || readHelperFact({ hostId: data.hostId || null, by: pressedBy(ws), backend, creds: harness && harness.creds, sink: ownRead,
             env: { ...agentEnv(), ...((spawnAccount && spawnAccount.localEnv) || {}) },
             cwd, ownFile: typeof adapter.ownSettingsFile === 'function' ? adapter.ownSettingsFile(extraArgs) : null }));
           // (an ADOPTED process — keeperSid known here — keeps the argv it started with: nothing is asked, and its record reads the file as
@@ -1506,6 +1506,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // lane peer-card-sender: a name GIVEN at creation (the client sends `sessionName` only for one — its 'Session N' default
             // stays client-side) outranks the first message on the sidebar card; persisted as meta `nameExplicit`
             _nameExplicit: typeof data.sessionName === 'string' && !!data.sessionName.trim(),
+            _pressedBy: pressedBy(ws) || null,
             // lane resume-all-paced L3: a bulk resume's conversation — its FIRST attach reads its history in the hub's bulk line
             // (codex-session-store.js oneReadAtATime), behind every read a person's own window asks for; every later attach is a person's
             _bulkRead: !!(data.resume && data.resumeId && data.bulk === true),   // B-cd4b r1093: the same resume as the first load's below (with no id there is no history to read)
@@ -2902,4 +2903,4 @@ function forkRefusalOf(data, backend, machine = null) {
   return said(i18nKey('This {agent} conversation cannot be forked here.'), { agent });
 }
 
-module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow, resumeInFlight, resumeEnds, homeOf, forkRefusalOf, forkMinterHere, openedModeOf };
+module.exports = { createWsCreateHandler, pressedBy, resumePoolPin, sandboxFactNow, resumeInFlight, resumeEnds, homeOf, forkRefusalOf, forkMinterHere, openedModeOf };

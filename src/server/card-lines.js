@@ -425,6 +425,7 @@ const SESSION_NO_CARD = [
   ["_poolPin", "a member id, a pool id and a time"],
   ["_prLinks", "published change urls and names"],
   ["_preambleSeen", "a hash of the preamble text"],
+  ["_pressedBy", "the sign-in handle of the person whose press opened it, or none"],
   ["_prevGoal", "objective text"],
   ["_promptStopReason", "a stop reason word"],
   ["_ptyOpenedAt", "a time in ms"],

@@ -131,6 +131,7 @@ const router = express.Router();
 // this router is mounted app-wide, so the door wraps its own paths only (every route of it is under /api/browser or /api/agent/browser)
 const BROWSER_PATH_RE = /^\/api\/(?:agent\/)?browser(?:\/|$)/;
 const { markOut } = require('../browser-tabs.js');
+const { pressOfReq } = require('./vault.js');   // row B-1bcc: whose act a press is on a paired machine (a carried credential is nobody's press)
 router.use((req, res, next) => { if (BROWSER_PATH_RE.test(req.path) && !res.markOutDoor) { res.markOutDoor = true; const json = res.json.bind(res); res.json = (body) => json(markOut(body)); } next(); }); // the two routers are mounted in turn: the door wraps a reply once
 
 let ctx = null;
@@ -646,7 +647,7 @@ router.post('/api/browser/profiles/:id/use-here', async (req, res) => {
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (typeof k.useHere !== 'function') return res.status(503).json({ error: 'this keeper cannot take a profile over', code: 'unavailable' });
   const shown = req.body && typeof req.body.shown === 'string' ? req.body.shown.slice(0, 64) : null;
-  try { res.json(await k.useHere(req.params.id, { shown })); } catch (e) { fail(res, e); }
+  try { res.json(await k.useHere(req.params.id, { shown, act: pressOfReq(req) })); } catch (e) { fail(res, e); }
 });
 router.get('/api/browser/profiles', (req, res) => {
   if (refuseHost(req, res)) return;
@@ -777,11 +778,11 @@ router.delete('/api/browser/profiles/:id', async (req, res) => {
     // lane lg-store-writes (the moved2 cure 2 — THE STEP RIDES THE LANDING): the machine deletes the folder — with the passkeys, the
     // grant row, the marked config — once the record's removal is ON DISK (the keeper's step); the answer waits a bounded time:
     // landed = done, not yet = said by its code (`finishes-on-landing`: saved here, it finishes by itself), never half taken
-    const r = k.removeProfile(req.params.id, { unpin, machine: snap, replyMs: REPLY_LAND_MS });
+    const r = k.removeProfile(req.params.id, { unpin, machine: snap, replyMs: REPLY_LAND_MS, act: pressOfReq(req) });
     const L = r && r.landing ? await r.landing : null;
     const v = L && L.landed ? L.value || null : null;
     const m = L ? (L.landed ? (v && v.onMachine ? await v.onMachine : null) : (snap && snap.host ? (r && r.kept) || { host: snap.host, left: 'asked by itself once the removal is on disk' } : null))
-      : typeof k.removeOnMachine === 'function' ? await k.removeOnMachine(req.params.id, { profile: snap }) : null;   // a keeper without the law (a suite's stand-in)
+      : typeof k.removeOnMachine === 'function' ? await k.removeOnMachine(req.params.id, { profile: snap, act: pressOfReq(req) }) : null;   // a keeper without the law (a suite's stand-in)
     res.json({ ...r, ...(v ? { passkeys: v.passkeys } : {}), unpinned: u.cleared, ...(m ? { machine: m } : {}), ...(L && !L.landed ? FINISHES : {}) });
   } catch (e) { fail(res, e); }
 });
@@ -871,7 +872,7 @@ router.post('/api/browser/profiles/:id/browse', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (typeof k.browse !== 'function') return res.status(503).json({ error: 'browsing a profile yourself is not available on this server', code: 'unavailable' });
-  try { res.json(await k.browse(req.params.id)); } catch (e) { fail(res, e); }
+  try { res.json(await k.browse(req.params.id, { act: pressOfReq(req) })); } catch (e) { fail(res, e); }
 });
 function humanKeyOr400(req, res) { const key = String(req.params.key || ''); if (!HUMAN_KEY_RE.test(key)) { res.status(400).json({ error: 'not a browsing window of yours', code: 'bad-request' }); return null; } return key; }
 router.post('/api/browser/browse/:key/navigate', async (req, res) => {
@@ -918,7 +919,7 @@ router.post('/api/browser/profiles/:id/restart', async (req, res) => {
     // lane browser-unresponsive: this computer's browser restarts through THE recovery (holders told, the For-you item resolved)
     if (!remote && typeof k.restartProfile === 'function') return res.json({ browser: await k.restartProfile(req.params.id, { by: 'user' }) });
     try { await k.stop(req.params.id, { why: 'user' }); } catch (e) { if (!(remote && e && e.code === 'not-found')) throw e; cold = true; }
-    const browser = await k.start(req.params.id, { why: cold ? 'started by the user' : 'restarted by the user (the page was not responding)' });
+    const browser = await k.start(req.params.id, { why: cold ? 'started by the user' : 'restarted by the user (the page was not responding)', act: pressOfReq(req) });
     res.json(remote ? { browser, cold } : { browser });
   } catch (e) { fail(res, e); }
 });
@@ -947,7 +948,7 @@ router.post('/api/browser/profiles/:id/build', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (typeof k.setBrowserChoice !== 'function') return res.status(503).json({ error: 'this keeper cannot choose a Chrome build', code: 'unavailable' });
-  try { res.json(await k.setBrowserChoice({ profileId: req.params.id, choice: req.body?.choice, confirmed: req.body?.confirmed === true, by: 'user' })); }
+  try { res.json(await k.setBrowserChoice({ profileId: req.params.id, choice: req.body?.choice, confirmed: req.body?.confirmed === true, by: 'user', act: pressOfReq(req) })); }
   catch (e) { if (e && (e.needsConfirm || e.waysOut || e.restored !== undefined)) return res.status(STATUS[e.code] || 409).json({ error: String(e.message || e), code: e.code || 'launch_failed', needsConfirm: !!e.needsConfirm, waysOut: e.waysOut || [], ...(e.restored !== undefined ? { restored: !!e.restored } : {}), ...(e.wrote != null ? { wrote: e.wrote } : {}) }); fail(res, e); }
 });
 /** lane chrome-builds-download (design 004, B-80c1): DOWNLOAD ANOTHER BUILD — every route cookie-only (a list read is an egress
@@ -988,7 +989,7 @@ router.post('/api/browser/attach', async (req, res) => {
   try {
     const was = spellSet(k.setFor(f.browserKey));
     // the USER's attach WRITES the list (§3.3): a profile kept to other conversations gets this one added, then attached
-    const r = await k.attach({ profile: req.body?.profile, browserKey: f.browserKey, sessionId: f.sessionId, taskIds: f.taskIds, groupsUnreadable: f.groupsUnreadable, alias: req.body?.alias, by: 'user' });
+    const r = await k.attach({ profile: req.body?.profile, browserKey: f.browserKey, sessionId: f.sessionId, taskIds: f.taskIds, groupsUnreadable: f.groupsUnreadable, alias: req.body?.alias, by: 'user', act: pressOfReq(req) });
     const set = k.setFor(f.browserKey);
     if (r.created) noteChange(f, { kind: 'browser-profile', was, now: spellSet(set), handles: set.handles.map((h) => h.handle) });
     const a = attachAnswer(r); res.json({ ...a, ...(a.browser ? { browser: browserFor(req, a.browser) } : {}), attachments: set.attachments, handles: set.handles, defaultId: set.defaultId });
@@ -1170,7 +1171,7 @@ router.delete('/api/browser/kept/:browserKey', async (req, res) => {
 const RESUME_IS_USERS = 'resuming a conversation\'s browser from here is the user\'s act — the agent runs `vibespace-browser resume` for its own';
 const HANDBACK_IS_USERS = 'handing the browser back is the user\'s act — an agent token may not do it';
 /** One Resume of `ref` in the session `f` → the answer object, or a refusal thrown by name. */
-async function resumeRow(k, f, ref) {
+async function resumeRow(k, f, ref, act) {   // `act` (row B-1bcc): the person whose press it is
   const S = require('../browser-stream.js');
   const B = require('../browser-profiles.js');
   const r0 = String(ref || '').trim() || S.EPHEMERAL_REF;
@@ -1186,7 +1187,7 @@ async function resumeRow(k, f, ref) {
   const row = rows.find((x) => x.ref === r0 && x.kind === 'attachment');
   if (!row) throw Object.assign(new Error('that browser is not one of this session\'s'), { code: 'not-found' });
   if (typeof k.humanOf === 'function' && k.humanOf(row.profileId)) return { ok: true, ref: r0, resumed: false, already: true, restored: 0, skipped: [], current: null };
-  const r = await k.resumeAttachment({ profileId: row.profileId, browserKey: f.browserKey, sessionId: f.sessionId, taskIds: f.taskIds, groupsUnreadable: f.groupsUnreadable });
+  const r = await k.resumeAttachment({ profileId: row.profileId, browserKey: f.browserKey, sessionId: f.sessionId, taskIds: f.taskIds, groupsUnreadable: f.groupsUnreadable, act });
   return { ok: true, ref: r0, resumed: !r.already, already: !!r.already, restored: r.reopened && r.reopened.ok ? 1 : 0, skipped: r.reopened && !r.reopened.ok ? [{ url: r.reopened.url, why: r.reopened.why }] : [], current: r.reopened && r.reopened.ok ? { url: r.reopened.url, title: '' } : null };
 }
 router.post('/api/browser/session/:sessionId/resume', async (req, res) => {
@@ -1194,7 +1195,7 @@ router.post('/api/browser/session/:sessionId/resume', async (req, res) => {
   if (refuseAgentBearer(req, res, RESUME_IS_USERS)) return;
   const k = keeperOr503(res); if (!k) return;
   const f = needKey(res, sessionFacts(String(req.params.sessionId || ''))); if (!f) return;
-  try { res.json(await resumeRow(k, f, req.body?.ref)); } catch (e) { fail(res, e); }
+  try { res.json(await resumeRow(k, f, req.body?.ref, pressOfReq(req))); } catch (e) { fail(res, e); }
 });
 /** The Agent browser panel's kept row: its Resume names the KEY (the row is the kept entry) — resolved here to the ONE live
  *  session that carries it (a stopped conversation: `no_live_session` by name — the row draws words, never a dead button). */
@@ -1292,14 +1293,14 @@ router.post('/api/browser/session/:sessionId/restart', async (req, res) => {
     if (!row.profileId) return res.status(409).json({ error: 'that browser has not started', code: 'browser_released' });
     // lane browser-unresponsive: a browser judged HUNG is restarted even when shared — its other conversations are refused
     // anyway, and THE recovery tells each of them by a card (the user's act; the browsing-yourself rule first)
-    { const hb = typeof k.browserOf === 'function' ? k.browserOf(row.profileId) : null; if (hb && hb.unresponsive && typeof k.restartProfile === 'function' && !(typeof k.humanOf === 'function' && k.humanOf(row.profileId))) { const browser = await k.restartProfile(row.profileId, { by: 'user' }); return res.json({ ref, restarted: true, browser, note: 'started again — logins in the profile stay; every conversation on it was told' }); } }
+    { const hb = typeof k.browserOf === 'function' ? k.browserOf(row.profileId) : null; if (hb && hb.unresponsive && typeof k.restartProfile === 'function' && !(typeof k.humanOf === 'function' && k.humanOf(row.profileId))) { const browser = await k.restartProfile(row.profileId, { by: 'user', act: pressOfReq(req) }); return res.json({ ref, restarted: true, browser, note: 'started again — logins in the profile stay; every conversation on it was told' }); } }
     if (row.kind === 'attachment' && row.owners > 0) return res.status(409).json({ error: `this profile's browser is shared with ${row.owners} other conversation${row.owners === 1 ? '' : 's'} — restarting it would close their tabs too; stop it from the Agent browser panel if that is what you want`, code: 'shared' });
     // the .197 integration (browse-yourself × browser-stuck): never a stop under HIS page (the Stop route's own rule)
     if (typeof k.humanOf === 'function' && k.humanOf(row.profileId)) return res.status(409).json({ error: require('../browser-human.js').humanRefusalText('browsing_yourself', { label: row.label, act: 'restart' }), code: 'browsing_yourself' });
     const p = k.profile(row.profileId);
     await k.stop(row.profileId, { why: 'user' });
     let browser = null;
-    if (p && !p.ephemeral) browser = await k.start(row.profileId, { why: 'restarted by the user (the page was not responding)' });
+    if (p && !p.ephemeral) browser = await k.start(row.profileId, { why: 'restarted by the user (the page was not responding)', act: pressOfReq(req) });
     res.json({ ref, restarted: !!browser, browser, note: browser ? 'started again — its tabs open fresh; a login in the profile stays' : 'stopped — the agent\'s next browser command starts it fresh' });
   } catch (e) { fail(res, e); }
 });
@@ -1414,7 +1415,7 @@ router.post('/api/browser/switch', async (req, res) => {
     const f = req.body?.sessionId ? sessionFacts(String(req.body.sessionId)) : null;
     const p = profileRefFor(k, req.body?.profile, f);
     if (!p) return res.status(404).json({ error: `no profile ${req.body?.profile || ''}`, code: 'not-found' });
-    const r = await k.switchBackend({ profileId: p.id, target: req.body?.provider, by: { kind: 'user' }, browserKey: f ? f.browserKey : null, sessionId: f ? f.sessionId : null, confirmDowngrade: req.body?.confirmDowngrade === true, makeDefault: req.body?.makeDefault === true });
+    const r = await k.switchBackend({ profileId: p.id, target: req.body?.provider, by: { kind: 'user' }, act: pressOfReq(req), browserKey: f ? f.browserKey : null, sessionId: f ? f.sessionId : null, confirmDowngrade: req.body?.confirmDowngrade === true, makeDefault: req.body?.makeDefault === true });
     if (r.mode === 'proposal') return res.json({ ...r, filed: fileProposal(f, r, { by: 'user' }) });
     res.json({ ...r, browser: browserFor(req, r.browser) });   // 主开发 r15943 (e): as every road that hands a record to an asker who may not be the person
   } catch (e) { fail(res, e); }
@@ -1446,7 +1447,7 @@ router.post('/api/browser/proposals/:id/approve', (req, res) => {
   // (browser-propose run → tell → browser-handback tellProposal → viaLadder's browser-handback); acceptance r2 measured
   // r2's press-less tell as the gated browser-handback-idle, refused at a full hour cap and called «nobody pressed»
   const press = pressOf(req);
-  try { const r = pr.approve(req.params.id, { shown, by: 'user', pressed: press }); if (!r.ok) return failVerdict(res, r); res.json(r); } catch (e) { fail(res, e); }
+  try { const r = pr.approve(req.params.id, { shown, by: 'user', pressed: press, act: pressOfReq(req) }); if (!r.ok) return failVerdict(res, r); res.json(r); } catch (e) { fail(res, e); }
 });
 router.post('/api/browser/proposals/:id/reject', (req, res) => {
   if (refuseHost(req, res)) return;

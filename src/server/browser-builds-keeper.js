@@ -470,7 +470,7 @@ function create(ctx, slot) {
    * The user browsing it himself is refused by name (his tab would close under him — the Restart rule); so is a browser
    * the user DRIVES from a live view (`browser_driven`, verify r1 — the switch's `driving` rule: never under his hands).
    */
-  async function setBrowserChoice({ profileId, choice, confirmed = false, by = 'user' } = {}) {
+  async function setBrowserChoice({ profileId, choice, confirmed = false, by = 'user', act } = {}) {   // `act` (row B-1bcc): the person whose press it is, for the two starts below
     ensureLoaded();
     const p = profile(profileId);
     if (!p || isEph(p)) throw namedError('not-found', `no profile ${profileId}`);
@@ -513,11 +513,11 @@ function create(ctx, slot) {
       await stop(p.id, { why: 'switch' });
       setChoice(c); commit();
       let browser;
-      try { browser = await start(p.id, { why: `build ${BB.buildWords(from)} → ${BB.buildWords(to)}` }); }
+      try { browser = await start(p.id, { why: `build ${BB.buildWords(from)} → ${BB.buildWords(to)}`, act }); }
       catch (e) {
         setChoice(was); commit();
         let restored = false;
-        try { await start(p.id, { why: 'build change rolled back' }); restored = true; }
+        try { await start(p.id, { why: 'build change rolled back', act }); restored = true; }
         catch (e2) { log.warn?.(`[browser] ${p.id}: the build change did not start (${e && e.code}) and the roll back to ${BB.buildWords(from)} did not start either — ${e2 && e2.message}`); }
         if (restored) await reopenLeaseTabs(p, leases);
         told = tellRelaunch(pre, restored ? 'restored' : 'down'); // verify r1 (F9): said as it happened

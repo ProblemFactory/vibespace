@@ -15,6 +15,7 @@ const { spawn } = require('child_process');
 const { mk } = require('./lazy.js');
 const IDENT = require('../account-identity.js');   // PURE (row B-87fd unit 2): the ONE «same account?» comparison
 const { machineLoginOf } = require('../resume-account.js');   // PURE (row B-a69b): whose a machine's own login is, in the page's words
+const { pressOfReq } = require('../routes/vault.js');   // row B-1bcc: whose act a page's request is on another machine
 const AT = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential door's person check; a paired machine's CLI-key tail kept
 
 // The only=pivots answer (B-f95d ②): the asked crosses + the words that qualify them (as of / partial).
@@ -120,7 +121,7 @@ function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   require('./conversation-ops.js').provide({ catalogOf: catalogOfHome });
   require('../routes/provider-models.js').registerProviderModelRoutes(app, { accounts, providers, activeSessions, catalogOf: catalogOfHome, refreshModels, refresher, modelsDoor, modelsMint,
     keptOf: (b, host) => { const L = require('./cli-model-catalog.js').keptLists; return Object.prototype.hasOwnProperty.call(L, b) ? L[b](host) : null; },   // 主开发 r15168: a program whose list cannot be read — whose list stands in its place
-    homes: { handles: (b) => !!homeLists(b), hostReady: async (b, host) => { const L = homeLists(b); if (L && typeof L.hostReady === 'function') await L.hostReady(host); }, hostList: (b, host) => { const L = homeLists(b); return L && typeof L.hostListFor === 'function' ? L.hostListFor(host) : null; }, ready: async (b, key) => { const all = b ? [homeLists(b)] : (() => { try { return require('../harnesses').list().map((h) => h && h.modelHomes).filter(Boolean); } catch { return []; } })(); await Promise.all(all.filter(Boolean).map((L) => L.ready(b ? key : null, { dataDir: path.join(rootDir, 'data') }))); refreshModels(); } } });
+    homes: { handles: (b) => !!homeLists(b), hostReady: async (b, host, by) => { const L = homeLists(b); if (L && typeof L.hostReady === 'function') await L.hostReady(host, by); }, hostList: (b, host) => { const L = homeLists(b); return L && typeof L.hostListFor === 'function' ? L.hostListFor(host) : null; }, ready: async (b, key) => { const all = b ? [homeLists(b)] : (() => { try { return require('../harnesses').list().map((h) => h && h.modelHomes).filter(Boolean); } catch { return []; } })(); await Promise.all(all.filter(Boolean).map((L) => L.ready(b ? key : null, { dataDir: path.join(rootDir, 'data') }))); refreshModels(); } } });
 // A SUCCESSFUL LOGIN is the one moment the login-expiry watch's picture is
 // stale by construction: the deadline it warned about no longer exists. Its
 // poll is 5 min, which is a long time to keep staring at a red chip and an
@@ -360,7 +361,7 @@ app.post('/api/accounts/import-cli', (req, res) => {
 // powers the Manage Agents accounts section when a host is selected.
 app.get('/api/hosts/:id/accounts-status', async (req, res) => {
   try {
-    const r = AT.keepHostCliTail(req.params.id, await hosts.accountsStatus(req.params.id));   // B-ee0a: its CLI-key tail is the person's read only
+    const r = AT.keepHostCliTail(req.params.id, await hosts.accountsStatus(req.params.id, { by: pressOfReq(req) }));   // B-ee0a: its CLI-key tail is the person's read only
     // Same-account auto-recognition on the HOST side (2.205.0): a host dir
     // whose identity email matches a DIFFERENT existing subscription means
     // duplicate records of one real account — rename the host dir to the
@@ -409,7 +410,7 @@ app.get('/api/hosts/:id/accounts-status', async (req, res) => {
             // survivor = the OLDER record; rename the newer's host dir first
             const survivor = (dup.createdAt || 0) <= (rec.createdAt || 0) ? dup : rec;
             const gone = survivor === dup ? rec : dup;
-            if ((r.hostSubs || []).includes(gone.id) && await hosts.renameHostSubDir(req.params.id, gone.id, survivor.id)) {
+            if ((r.hostSubs || []).includes(gone.id) && await hosts.renameHostSubDir(req.params.id, gone.id, survivor.id, { by: pressOfReq(req) })) {
               const i = r.hostSubs.indexOf(gone.id);
               if (i >= 0) r.hostSubs.splice(i, 1, survivor.id);
             }
@@ -444,7 +445,7 @@ app.get('/api/hosts/:id/accounts-status', async (req, res) => {
 // (the store is host-agnostic — keys are pushed per-session wherever needed).
 app.post('/api/accounts/import-cli-host', async (req, res) => {
   try {
-    const { key, org } = await hosts.cliPrimaryKey(req.body?.hostId);
+    const { key, org } = await hosts.cliPrimaryKey(req.body?.hostId, { by: pressOfReq(req) });
     if (!key) return res.status(400).json({ error: 'no primaryApiKey on that host — log in to a Console account there first' });
     const hostName = (() => { try { return hosts.get(req.body?.hostId)?.name; } catch { return null; } })();
     res.json({ success: true, account: accounts.add({ name: (org || 'Console') + ' (API' + (hostName ? ', ' + hostName : '') + ')', key, source: 'cli-import', originHost: hostName }) });

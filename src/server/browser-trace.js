@@ -1397,7 +1397,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     return mv;
   }
   /** `forget` a registry profile: verdict → the lineage WRITTEN under the new name → RENAME the directory beside itself → ledger row → the record goes. */
-  async function forgetProfile(id, { unpin = false, keeps = undefined } = {}) {
+  async function forgetProfile(id, { unpin = false, keeps = undefined, act = null } = {}) {   // `act` (row B-1bcc): the person whose press it is, for the folder on a paired machine
     if (!keeper) throw namedError('unavailable', 'no keeper');
     loadForgotten(); fgHold.refuse('setting this browser aside');   // r3008: the ledger HELD — refused by name before anything moves
     { const ph = keeper && typeof keeper.passkeyHeldNow === 'function' ? keeper.passkeyHeldNow() : null; if (ph) throw namedError('passkeys_unread', `this browser was not set aside: its passkeys could not be read (${ph.code || 'unread'}), and removing it now would drop them from a store that could not be read — nothing was moved; VibeSpace reads them again by itself, then it can be set aside`); }   // r3632 MUST 1: the passkeys HELD — refused before the unwatch and the lineage's move
@@ -1435,10 +1435,10 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     // record's removal is ON DISK; this answer waits a bounded time (not yet ⇒ said by its code, the folder there follows by itself)
     // must 3 (主开发 2026-11-19 22:38Z): the removal is told the folder's lineage is this Forget's (written under the new name above) —
     // its own retire remember would re-key it BACK to the old path before the rename
-    const r0 = p.host && typeof keeper.removeOnMachine === 'function' ? keeper.removeProfile(id, { unpin, machine: p, replyMs: 20000, lineageMoved: exists }) : null;
+    const r0 = p.host && typeof keeper.removeOnMachine === 'function' ? keeper.removeProfile(id, { unpin, machine: p, replyMs: 20000, lineageMoved: exists, act }) : null;
     const L0 = r0 && r0.landing ? await r0.landing : null;
     const m = !r0 ? null : L0 ? (L0.landed ? (L0.value && L0.value.onMachine ? await L0.value.onMachine : null) : (r0 && r0.kept) || { host: p.host, left: 'asked by itself once the removal is on disk' })
-      : await keeper.removeOnMachine(id, { profile: p });   // a keeper without the law (a suite's stand-in)
+      : await keeper.removeOnMachine(id, { profile: p, act });   // a keeper without the law (a suite's stand-in)
     const why = m ? (m.removed ? `deleted by the user (its folder ${m.dir} on ${m.host} deleted there)` : m.left ? `deleted by the user — ${m.left}` : `deleted by the user (its folder on ${m.host} was already gone)`)
       : exists ? 'forgotten by the user (directory moved aside, never deleted by itself)' : 'forgotten by the user (its directory was already gone)';
     const r = r0 || keeper.removeProfile(id, { unpin, replyMs: 20000, lineageMoved: exists });

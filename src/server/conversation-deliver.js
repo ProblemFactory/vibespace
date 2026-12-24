@@ -31,7 +31,7 @@ const { jumpHead, jumpLostText } = require('../jump-kill.js');   // B-60a0 U3: t
 const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a stashed message a recipient / the disk sees never carries a credential in the clear
 const stashSummary = require('../stash-summary.js'); const { kindOf: stashKindOf } = stashSummary; // PURE: an entry's kind (a peer's by its sender's name, VibeSpace's own by its path)
 const { owedOutcome, LIVE_FALLS, FALL_WHY, RESEND_HELPS, JUMP_LEVELS } = require('../channel-groups.js');   // lane paced-wake-retry: a fall's cause and its words, from the ONE list
-const { RESERVE_TTL_MS } = require('../spend-authorizer.js'); // the park re-judges a parked delivery's authorization once its hold's TTL has passed (lane notify-retry)
+const { RESERVE_TTL_MS, isAttended } = require('../spend-authorizer.js'); // the park re-judges a parked delivery's authorization once its hold's TTL has passed (lane notify-retry)
 const { sentUnanswered, mayHaveRead, readMark, repeatMark } = require('../delivery-wake.js');   // B-574d (主开发 r16352): the one condition of «it was sent, and nobody can say whether it was read»
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a caller that is not a person
 const { SAID_ALONE } = require('../delivery-wake.js');   // row B-8893: the refusals an ended row says with no count
@@ -3814,11 +3814,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           // the stash rung honestly instead (the background connect still heals).
           const dm = await (hosts.deviceBounded ? hosts.deviceBounded(hid, 6000) : hosts.device(hid));
           undo2 = armTurn();
-          // lane device-act-audit: the sender when the caller names it (vibespace-msg: agent:<cid>), else the delivery's own reason
+          // lane device-act-audit: the sender when the caller names it (vibespace-msg: agent:<cid>), else the delivery's own reason — a reason only a
+          // person's press selects (`attended`) is the person's act there (row B-1bcc)
           // B-95fc U2: a hand-over to a conversation just resumed THERE (opts.inboxWaitMs) — the machine waits for its own inbox, then
           // posts once; one authorization and one charge either way, and a wait that ran out charges nothing (undo2, the ladder's finally)
           const waitMs = Number.isFinite(opts.inboxWaitMs) && opts.inboxWaitMs > 0 ? opts.inboxWaitMs : 0;
-          const r = await dm.peerPost({ cid, text, by: require('../device-acts.js').validBy(opts.by) ? opts.by : require('../device-acts.js').bySystem(spendReason), ...(waitMs ? { waitMs } : {}) });
+          const r = await dm.peerPost({ cid, text, by: require('../device-acts.js').validBy(opts.by) ? opts.by : isAttended(spendReason) ? 'human:owner' : require('../device-acts.js').bySystem(spendReason), ...(waitMs ? { waitMs } : {}) });
           if (r && r.ok) { remoteEnded.delete(cid); unreachable.delete(hid); clearAway(cid); }   // B-95fc U1: it runs there again (B-2566: its machine answered for it — the held wake's word)
           if (r && r.ok) { spent(); cardOk(); return { ok: true, lane: 'remote-message', kind, peerName: r.peerName || null, hostId: hid, ...(Number.isFinite(r.waited) ? { waited: r.waited } : {}) }; }
           undo2();

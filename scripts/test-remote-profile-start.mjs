@@ -1036,7 +1036,7 @@ const owner = { owner: { kind: 'instance', id: null } };
   ok(gateOf(bw.json.ready) && bw.json.ready.step.code === 'browser_cli_missing' && gateOf(bm.json.ready) && bm.json.ready.step === null && bl.json.ready === null, 'GET /api/browser/builds?host=: the machine\'s `ready` (dev-win: the step; dev-mac: none); this computer: null', { bw: bw.json.ready, bm: bm.json.ready, bl: bl.json.ready });
   // 4 · DELETE WITH ITS FOLDER THERE (the DELETE route and the panel's Delete… / forget)
   fs.mkdirSync(path.join(mac.home, '.agent-browser', 'vs-' + p.id, 'Default'), { recursive: true });
-  const Rd = mutant('src/routes/browser.js', "    const r = k.removeProfile(req.params.id, { unpin, machine: snap, replyMs: REPLY_LAND_MS });", "    const r = k.removeProfile(req.params.id, { unpin, replyMs: REPLY_LAND_MS });");   // the moved2 cure 2: the machine is asked by the keeper's own step (the snapshot handed to it) — the control hands none   // lane lg-store-writes (the move's hunt, C): the machine's call is the ternary's second road (the first: a removal not on disk asks nothing)
+  const Rd = mutant('src/routes/browser.js', "    const r = k.removeProfile(req.params.id, { unpin, machine: snap, replyMs: REPLY_LAND_MS, act: pressOfReq(req) });", "    const r = k.removeProfile(req.params.id, { unpin, replyMs: REPLY_LAND_MS, act: pressOfReq(req) });");   // the moved2 cure 2: the machine is asked by the keeper's own step (the snapshot handed to it) — the control hands none   // lane lg-store-writes (the move's hunt, C): the machine's call is the ternary's second road (the first: a removal not on disk asks nothing)
   const APId = await serve(Rd);
   const p2 = k.createProfile({ label: 'Control twin', host: 'dev-mac' }, owner);
   fs.mkdirSync(path.join(mac.home, '.agent-browser', 'vs-' + p2.id), { recursive: true });
@@ -1067,6 +1067,7 @@ const owner = { owner: { kind: 'instance', id: null } };
 // first. A «browser» there is a small server of its own, so a connection really breaks when it goes. An order or a fact is judged, never a clock.
 if (OWNER_LEGS) console.log('— ③b two VibeSpaces, one paired machine: a copy asks first, the person\'s press, the side that loses a profile says so');
 if (OWNER_LEGS) {
+  const { ASK_REFUSALS, kindOf } = require('../src/device-acts.js');
   const HMK = require('../src/hub-mark.js'), SW = require('../src/store-writer.js'), TS = require('../src/server/browser-trace.js'), PM = await import('../src/lib/browser-panel-model.js'), BMW = await import('../src/lib/browser-build-model.js'), TV = await import('../src/lib/browser-trace-view.js');
   const HOST = 'dev-shared', NEW_CAPS = ['browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts', 'browser-owner'];
   const hostname0 = os.hostname; let desk = 'desk-one'; os.hostname = () => desk;   // the computer's name a start says: a made-up one, never this machine's
@@ -1111,10 +1112,11 @@ if (OWNER_LEGS) {
     if (from) { land(); fs.cpSync(from.dir, dir, { recursive: true }); idDoc(dir, { id: HMK.mintHubId(), path: fs.realpathSync(dir), prior: from.id }); }
     if (doubt) { const X = HMK.mintHubId(), old = dir + '-old'; fs.mkdirSync(old, { recursive: true }); for (const d of [dir, old]) idDoc(d, { id: X, path: fs.realpathSync(old) }); }
     const asks = [], lines = [], note = (...a) => { lines.push(a.map(String).join(' ')); };
-    const self = { connect: async () => ({ info: { capabilities: w.older ? NEW_CAPS.slice(0, -1) : NEW_CAPS, daemonVersion: '2.369.453' } }), _request: async ({ action, params }) => {
+    const self = { connect: async () => ({ info: { capabilities: w.older ? NEW_CAPS.slice(0, -1) : NEW_CAPS, daemonVersion: '2.369.453' } }), _request: async ({ action, params, by }) => {
       if (w.isDown) { w.down++; throw new Error('the link is down'); }
-      asks.push({ action, params }); w.trail.push(`${tag} ${action}`); if (w.holdA && tag === 'A') await w.holdA;
+      asks.push({ action, params, by }); w.trail.push(`${tag} ${action}`); if (w.holdA && tag === 'A') await w.holdA;
       for (const h of w.holds) if (h.tag === tag && h.at === asks.length - 1) await h.p;   // ONE question of one side waits (an order placed)
+      if (w.listAsks && ['start', 'remove'].includes(action) && kindOf(by) !== 'human') throw Object.assign(new Error('the machine\'s Hub automation list asks first'), { code: ASK_REFUSALS[0] });   // what its list answers an act nobody pressed
       const q = { ...params }; if (w.older) for (const f of ['hub', 'hubName', 'daemon', 'take']) delete q[f];   // an agent from before the record: it reads none of these, and answers no owner
       const r = { ...(await (w.S || S).runBrowserServeOp(w.m.bs, action, q)) }; if (w.older) { delete r.owner; delete r.unread; delete r.moving; }
       if (w.late === action) throw Object.assign(new Error('browser-serve timeout'), { code: 'request-timeout', timedOut: true });   // the machine did it, and its answer came after this side stopped waiting (src/agentd/client.js _request)
@@ -1255,6 +1257,44 @@ if (OWNER_LEGS) {
     const un2sr = await unsaved2('unsaved-not-live-red', redK('nobody-asks-whose', "if (!hubOwnAlone()) no = namedError('hub_unnamed',", "if (false) no = namedError('hub_unnamed',"), 'stopped');
     ok(un2s.formed && un2s.asks === '' && un2s.r.code === 'hub_unnamed' && /^dev-shared: "Bank" was not stopped: /.test(un2s.r.message) && /restart VibeSpace to try now/.test(un2s.r.message) && un2s.runs, 'its Stop under a record that is not live is refused with the same cause, and the machine is asked nothing', un2s);
     ok(un2sr.formed && un2sr.asks === 'status' && un2sr.r.ok === true && un2sr.runs, 'RED (the machine asked by nobody): the Stop reads as done, the browser runs on, and nobody is told', un2sr);
+
+    // 2d · WHOSE PRESS IT IS (row B-1bcc): what a person presses in the Browser panel is asked of the machine in their name; an agent's first command names nobody
+    const ACT = 'human:owner', namedAsks = (h) => h.asks.filter((x) => ['start', 'remove'].includes(x.action)).map((x) => `${x.action} ${x.by || '-'}`).join();
+    const press2 = async (tag, Mod = K) => {
+      const t = await twin(tag, { ModA: Mod }), k = t.a.k, id = t.w.id, out = {};
+      const did = async (name, f, ready = () => stopOf(t.a, id)) => { await ready(); t.a.asks.length = 0; const r = await f().then(() => 'done', (e) => (e && e.code) || 'threw'); out[name] = `${r} · ${namedAsks(t.a)}`; };
+      await did('agent', () => k.start(id, { why: 'attach' }));
+      await did('restart', () => k.restartProfile(id, { act: ACT }), async () => { });
+      await did('browse', () => k.browse(id, { act: ACT }));
+      let seen = null; await did('useHere', () => k.useHere(id, { shown: seen, act: ACT }), async () => { const lost = await lose(t), l = await t.a.look(); seen = lost && l.ok ? l.v.shown : null; });
+      await did('remove', async () => { const m = await (await k.removeProfile(id, { machine: k.profile(id), act: ACT }).landing).value.onMachine; if (!m.removed) throw new Error('left there'); });
+      return { formed: t.formed && !!seen, out };
+    };
+    const pr2 = await press2('whose-press'), pr2r = await press2('whose-press-red', redK('press-names-nobody', '...(act ? [{ by: act }] : [])', '...[]'));
+    ok(pr2.formed && pr2.out.agent === 'done · start -' && ['restart', 'browse', 'useHere'].every((n) => pr2.out[n] === `done · start ${ACT}`) && pr2.out.remove === `done · remove ${ACT}`, 'Restart, Browse, «Use it here» and Delete are asked of the machine in the name of the person who pressed; a start nobody pressed names nobody', pr2);
+    ok(pr2r.formed && Object.values(pr2r.out).every((x) => x.endsWith(' -')), 'RED (the name not handed on): every one of those presses is an act of this VibeSpace', pr2r);
+    // …a profile attached to a conversation, resumed there, and «Change build…» under one that runs
+    const press3 = async (tag, Mod = K) => {
+      const t = await twin(tag, { ModA: Mod }), k = t.a.k, id = t.w.id, CONV = 'bk-0000b1cc', out = {};
+      const did = async (name, f, ready) => { await ready(); t.a.asks.length = 0; const r = await f().then(() => 'done', (e) => (e && e.code) || 'threw'); out[name] = `${[...new Set(namedAsks(t.a).split(','))].join()} · ${r}`; };
+      await did('attach', () => k.attach({ profileId: id, browserKey: CONV, by: 'user', act: ACT }), () => stopOf(t.a, id));
+      await did('resume', () => k.resumeAttachment({ profileId: id, browserKey: CONV, act: ACT }), () => stopOf(t.a, id));
+      await did('build', () => k.setBrowserChoice({ profileId: id, choice: { kind: 'path', path: '/made/up/chrome' }, confirmed: true, act: ACT }), async () => { });
+      return { formed: t.formed, out };
+    };
+    const pr3 = await press3('whose-press-more'), pr3r = await press3('whose-press-more-red', redK('press-names-nobody-more', '...(act ? [{ by: act }] : [])', '...[]'));
+    ok(pr3.formed && ['attach', 'resume', 'build'].every((n) => pr3.out[n].startsWith(`start ${ACT} · `)), 'a profile attached to a conversation by its person, its Resume there, and «Change build…» while it runs start the browser in that person\'s name', pr3);
+    ok(pr3r.formed && Object.values(pr3r.out).every((x) => x.startsWith('start - · ')), 'RED (the name not handed on): each of the three is an act of this VibeSpace', pr3r);
+    // …AND A PRESS BESIDE A START THAT THE MACHINE'S LIST REFUSED is not given that start's answer: it asks once more, in the person's name
+    const beside2 = async (tag, Mod = K, act = ACT) => {
+      const t = await twin(tag, { ModA: Mod }), g = gate(); await stopOf(t.a, t.w.id); t.a.asks.length = 0; t.w.listAsks = true; t.w.holds.push({ tag: 'A', at: 0, p: g.p });
+      const s = t.a.start(), one = await until(() => t.a.asks.length === 1), p = t.a.k.browse(t.w.id, { act }).then((v) => v.ok, (e) => (e && e.code) || 'threw'); await turns(); g.open();
+      return { formed: t.formed && one, start: (await s).ok, press: await p, asks: namedAsks(t.a), runs: t.w.runs() !== null };
+    };
+    const bs2 = await beside2('press-beside-the-list'), bs2n = await beside2('nobody-beside-the-list', K, null), bs2r = await beside2('press-beside-the-list-red', redK('press-takes-the-refusal', 'catch (e) { if (!e || !e.unasked) throw e; }', 'catch (e) { throw e; }'));
+    ok(bs2.formed && bs2.start === false && bs2.press === true && bs2.asks === `start -,start ${ACT}` && bs2.runs, 'a press beside a start the machine\'s list refused: that start stays refused, and the press asks in the person\'s own name and opens the browser', bs2);
+    ok(bs2n.formed && bs2n.press !== true && bs2n.asks === 'start -' && !bs2n.runs, '…while a second start that nobody pressed shares the refusal and asks nothing more', bs2n);
+    ok(bs2r.formed && bs2r.press !== true && bs2r.asks === 'start -' && !bs2r.runs, 'RED (the press handed that start\'s refusal): a person\'s press is refused as an act of this VibeSpace', bs2r);
 
     // 3 · THE PRESS on a copy's held row: what the person was shown, then the close, then the start
     const t3 = await twin('press'), s3 = await t3.b.start(), h3 = JSON.stringify(t3.b.rec()), v3 = t3.b.k.list().browsers[t3.w.id];
@@ -1682,11 +1722,11 @@ console.log('— ⑤ verify r1');
     // lane lg-store-writes (the moved2 cure 2 — THE STEP RIDES THE LANDING): the machine deletes the folder — with the passkeys, the
     // grant row, the marked config — once the record's removal is ON DISK (the keeper's step); the answer waits a bounded time:
     // landed = done, not yet = said by its code (\`finishes-on-landing\`: saved here, it finishes by itself), never half taken
-    const r = k.removeProfile(req.params.id, { unpin, machine: snap, replyMs: REPLY_LAND_MS });
+    const r = k.removeProfile(req.params.id, { unpin, machine: snap, replyMs: REPLY_LAND_MS, act: pressOfReq(req) });
     const L = r && r.landing ? await r.landing : null;
     const v = L && L.landed ? L.value || null : null;
     const m = L ? (L.landed ? (v && v.onMachine ? await v.onMachine : null) : (snap && snap.host ? (r && r.kept) || { host: snap.host, left: 'asked by itself once the removal is on disk' } : null))
-      : typeof k.removeOnMachine === 'function' ? await k.removeOnMachine(req.params.id, { profile: snap }) : null;   // a keeper without the law (a suite's stand-in)
+      : typeof k.removeOnMachine === 'function' ? await k.removeOnMachine(req.params.id, { profile: snap, act: pressOfReq(req) }) : null;   // a keeper without the law (a suite's stand-in)
     res.json({ ...r, ...(v ? { passkeys: v.passkeys } : {}), unpinned: u.cleared, ...(m ? { machine: m } : {}), ...(L && !L.landed ? FINISHES : {}) });`, `    const m = typeof k.removeOnMachine === 'function' ? await k.removeOnMachine(req.params.id) : null;
     res.json({ ...k.removeProfile(req.params.id, { unpin }), unpinned: u.cleared, ...(m ? { machine: m } : {}) });`);
   const APIr = await serve(Rr);

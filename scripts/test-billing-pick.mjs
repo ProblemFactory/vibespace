@@ -609,9 +609,9 @@ const helperSaid = (x) => x.notices.filter((n) => n.key.startsWith('billing-pick
     // THE PAIRED-MACHINE GUARD, its red control: a remote start made to read THIS machine's files (planted) still never merges — the
     // guard holds; with the guard removed too, the person's values ride the REMOTE line inline (the file road is this machine's only)
     helperOn(true); fs.writeFileSync(OWN, JSON.stringify(PERSON));   // THIS machine names a helper; the person's file as the other legs have it
-    const REMOTE_READ = '    if (hostId) return BILLPICK.remoteHelperFact(await hosts.backendStatus(hostId, { helper: { cwd, ownFile } }), backend);';   // (B-77ed: the remote ask hands the start)
+    const REMOTE_READ = '    if (hostId) return BILLPICK.remoteHelperFact(await hosts.backendStatus(hostId, { helper: { cwd, ownFile }, by }), backend);';   // (B-77ed: the remote ask hands the start)
     const GUARD = ' && !data.hostId && !onProvider ? BILLPICK.ownSettingsOf(ownRead.text) : null;';
-    const planted = anchored(SRC, REMOTE_READ, '    if (hostId && false) return BILLPICK.remoteHelperFact(await hosts.backendStatus(hostId, { helper: { cwd, ownFile } }), backend);', 'B-e7c0 a remote start reads this machine (planted)');
+    const planted = anchored(SRC, REMOTE_READ, '    if (hostId && false) return BILLPICK.remoteHelperFact(await hosts.backendStatus(hostId, { helper: { cwd, ownFile }, by }), backend);', 'B-e7c0 a remote start reads this machine (planted)');
     const withGuard = withLadder(planted, 'e7c0-remote-guarded'), noGuard = withLadder(anchored(planted, GUARD, ' && !onProvider ? BILLPICK.ownSettingsOf(ownRead.text) : null;', 'B-e7c0 the paired-machine guard removed'), 'e7c0-remote-unguarded');
     const rgx = await makeCreate(withGuard, { hosts: hostsStub({ helper: true }) }).create(R({ accountId: 'sub-a1', extraArgs: ['--settings', OWN] }));
     const rux = await makeCreate(noGuard, { hosts: hostsStub({ helper: true }) }).create(R({ accountId: 'sub-a1', extraArgs: ['--settings', OWN] }));
@@ -1137,7 +1137,7 @@ console.log('— ⑨b B-77ed: a paired machine reads the START\'s files — the 
   ok((await askDevice({ cwd: CWD, ownFile: FILE[1] }, { bp: noStart })) === false, 'RED CONTROL (remoteHelperFact without the start\'s fact): the same «none»');
   const oldReturns = M.load('src/hosts.js', anchored(HOSTS_SRC, "      if (f?.claude && (!helper || typeof f.claude.startHelper === 'string')) {", '      if (f?.claude) {', 'old-agent-answers'), 'old-agent-answers'); // stale-pins: kept — the control plants the device road as B-bc9f left it
   ok((await askDevice({ cwd: CWD, ownFile: FILE[1] }, { HM: oldReturns.HostManager, old: true })) === false, 'RED CONTROL (an old agent\'s home-only answer taken as the start\'s): the project\'s helper missed — it failed open');
-  const noAsk = withLadder(anchored(SRC, 'await hosts.backendStatus(hostId, { helper: { cwd, ownFile } })', 'await hosts.backendStatus(hostId)', 'create-asks-no-files'), 'create-asks-no-files'); // stale-pins: kept — the control plants the create as B-bc9f left it
+  const noAsk = withLadder(anchored(SRC, 'await hosts.backendStatus(hostId, { helper: { cwd, ownFile }, by })', 'await hosts.backendStatus(hostId)', 'create-asks-no-files'), 'create-asks-no-files'); // stale-pins: kept — the control plants the create as B-bc9f left it
   const hs2 = hostsStub({ helper: false }); await makeCreate(noAsk, { hosts: hs2 }).create(R({ accountId: 'sub-a1', extraArgs: FILE }));
   ok(hs2.helpers.length === 1 && !hs2.helpers[0], 'RED CONTROL (the create asking without the start\'s files): its machine is never told the cwd or the person\'s file');
   clear(); put(JSON.stringify({ apiKeyHelper: '/usr/local/bin/key-helper' }));

@@ -82,7 +82,7 @@ const UPGRADE_MARKS_MS = Object.freeze([2 * 60000, 15 * 60000, 60 * 60000, 6 * 3
 const SPACED_CODES = Object.freeze(['transfer-stalled', 'landing-silent', 'try-ceiling', 'link-lost', 'landing-error']);
 // device-update unit 3 (主开发 r14890): THE OWNER's PRESS refused, by these closed codes only (DeviceManager.tryUpdateNow; `hub-own` is
 // the machines list's: the hub's own agent updates with the hub, never by a press)
-const UPDATE_PRESS_REFUSALS = Object.freeze(['hub-own', 'not-connected', 'no-bundle', 'at-version', 'in-flight', 'downgrade', 'refused-by-signature', 'unsigned-build', 'not-allowed', 'asks-first', 'in-use']);
+const UPDATE_PRESS_REFUSALS = Object.freeze(['hub-own', 'not-connected', 'no-bundle', 'at-version', 'in-flight', 'downgrade', 'refused-by-signature', 'unsigned-build', 'not-allowed', 'in-use']);
 /** one ledger record, whole: {tries, gaveUp (the stuck item said), spaced (in the marks), mark, nextAt, code, bytes, size, final, pushId
  *  (the try in flight: code `pushing`)} (the release's {tries, gaveUp} reads as one) */
 const ledOf = (r) => ({ tries: Number(r && r.tries) || 0, gaveUp: !!(r && r.gaveUp), spaced: !!(r && r.spaced), mark: Number(r && r.mark) || 0, nextAt: Number(r && r.nextAt) || 0, code: r && typeof r.code === 'string' ? r.code : null, bytes: r && Number.isFinite(r.bytes) ? r.bytes : null, size: r && Number.isFinite(r.size) ? r.size : null, final: !!(r && r.final), pushId: r && typeof r.pushId === 'string' ? r.pushId : null });
@@ -583,16 +583,16 @@ class DeviceManager {
   /** device-update unit 3: the machine's Hub automation's VERDICT on an update — a READ of its gate, never a send (the press asks it
    *  before anything moves; a gate that throws is a deny). Its own method: the act census (test-device-acts CLIENT_ACT_METHODS) reads a
    *  public method that spells an op as one that sends it — the press sends only through _pushOverLink, as a mark does */
-  _upgradeVerdict(expected, from) {
+  _upgradeVerdict(expected, from, by = BY_UPGRADE) {
     if (!this._actGate || typeof this._actGate.verdict !== 'function') return null;
-    try { return this._actGate.verdict({ op: 'upgrade', version: expected, from, by: BY_UPGRADE }); } catch { return { verdict: 'deny' }; }
+    try { return this._actGate.verdict({ op: 'upgrade', version: expected, from, by }); } catch { return { verdict: 'deny' }; }
   }
   /** device-update unit 3 (主开发 r14890): THE OWNER's PRESS — ONE try now of this machine's agent update over its OPEN link, by a
    *  mark's own road (the hold, the hello's ceiling, the drop and the dial that follows). Refused BEFORE anything is sent, by a closed
    *  code said in one journal line (UPDATE_PRESS_REFUSALS): not-connected; at-version (nothing to push); in-flight (a try of this
    *  manager runs); no-bundle; downgrade (this hub's bundle is OLDER than the agent: never pushed); refused-by-signature (the device
    *  refused these bytes: never again); unsigned-build (this hub's build is not the signed release); not-allowed (the machine's own allow
-   *  list or its Hub automation refuses an update); asks-first (its Hub automation asks: the standing ask card is its road, no press);
+   *  list). Its Hub automation list judges what the hub does by itself: this press is its person's (row B-1bcc), so only one that names nobody is refused by it;
    *  in-use (the link holds work a re-exec would end — NEVER over a busy link). Every check is synchronous: the look and the hold are
    *  ONE step, as a mark's. THE RECORD: a try OUTSIDE the marks — counted; a failure keeps the mark it stood at and counts that mark's
    *  wait from now (`press` in _tryFailed); a version given up is pushed for this one press and stays given up if it fails; the press
@@ -612,9 +612,8 @@ class DeviceManager {
     if (SIG.REFUSALS.includes(led.code)) return no(led.code === 'downgrade' ? 'downgrade' : 'refused-by-signature');
     if (this._transport.kind !== 'local' && !this._releaseState().signed) return no('unsigned-build');
     if (!DP.allows(DP.reportOf(conn.info.policy), 'upgrade')) return no('not-allowed');
-    // its Hub automation's verdict for the hub's update (as at a hello), read without filing anything: an ask machine's road is its card
-    const v = this._upgradeVerdict(expected, from);
-    if (v && v.verdict === 'ask') return no('asks-first');
+    // its Hub automation's verdict on THIS press, read without filing anything: a person's is never asked about; one that names nobody goes as the hub's own update does at a hello
+    const v = this._upgradeVerdict(expected, from, by || undefined);
     if (v && v.verdict && v.verdict !== 'allow') return no('not-allowed');
     if (this._holdsLive(conn)) return no('in-use');
     // ONE STEP: the look above and the hold here, nothing between them. The mark armed on this link goes (it would push a second time

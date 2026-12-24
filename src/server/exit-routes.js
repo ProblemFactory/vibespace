@@ -23,7 +23,7 @@ function create({ app, rootDir, AGENT_BIN_DIR, activeSessions, auth, wss, WS_OPE
 const E = require('../exit-reach.js');
 const bearerOf = (req) => String((req.headers && req.headers.authorization) || '').replace(/^Bearer\s+/i, '') || String((req.body && req.body.token) || '');
 const { personVerdict } = require('../routes/vault.js');   // lane wake-approve-card r3: THE person verdict (the hub-act ask's door — one verdict, never a local copy)
-const { isAnyBearer } = require('../routes/vault.js');   // B-ee0a's take: THE one rule that spots a carried credential (a Bearer, a body token, ?token= / ?vsst=) — never a local copy
+const { isAnyBearer, pressOfReq } = require('../routes/vault.js');   // B-ee0a's take: THE one rule that spots a carried credential (a Bearer, a body token, ?token= / ?vsst=) — never a local copy
 /** The live conversation behind a vsst_ token → [webuiId, session] | null. */
 function exitAgentEntry(req) {
   const token = bearerOf(req);
@@ -379,11 +379,11 @@ app.post('/api/hosts/key', async (req, res) => {
 });
 // device-update unit 3 (主开发 r14890): THE OWNER's PRESS — one try now of one machine's agent update (hosts.updateAgentNow → the
 // manager's tryUpdateNow). THE person's door (personVerdict: any bearer ⇒ human_only, not this instance's page ⇒ cross_site): a press
-// pushes code to a machine. Refused by the manager's closed codes before anything is sent (UPDATE_PRESS_REFUSALS: its Hub automation
-// or its own list ⇒ 403, a state of the machine or the hub ⇒ 409); a try that STARTED answers 202 (its end is the machine's row and the
+// pushes code to a machine. Refused by the manager's closed codes before anything is sent (UPDATE_PRESS_REFUSALS: its own list
+// ⇒ 403, a state of the machine or the hub ⇒ 409); a try that STARTED answers 202 (its end is the machine's row and the
 // journal's). Who pressed rides the push's audit line.
 const PRESS_REFUSED = require('../agentd/client.js').UPDATE_PRESS_REFUSALS;
-const PRESS_STATUS = { 'not-allowed': 403, 'asks-first': 403, 'hub-own': 400 };
+const PRESS_STATUS = { 'not-allowed': 403, 'hub-own': 400 };
 app.post('/api/hosts/:id/agent-update', (req, res) => {
   const who = personVerdict(req);
   if (!who.ok) return res.status(403).json({ error: who.code === 'human_only' ? 'a person presses a machine\'s agent update — an agent\'s token may not' : 'a machine\'s agent update is pressed only on this instance\'s own page', code: who.code });
@@ -548,7 +548,7 @@ app.get('/api/hosts/:id/dir-complete', async (req, res) => {
 // "path list" the New Session dialog offers as chips for a remote host.
 // Backend (CLI) status on a host — Manage Agents dialog when a host is chosen.
 app.get('/api/hosts/:id/backend-status', async (req, res) => {
-  try { const st = await hosts.backendStatus(req.params.id); const rc = require('./remote-cli.js').remoteCliOf(hosts); res.json(rc ? { ...st, cliWhere: rc.census(req.params.id) } : st); } // B-69ec: where THAT machine's login shell found each CLI (the creates' answers, no ask)
+  try { const st = await hosts.backendStatus(req.params.id, { by: pressOfReq(req) }); const rc = require('./remote-cli.js').remoteCliOf(hosts); res.json(rc ? { ...st, cliWhere: rc.census(req.params.id) } : st); } // B-69ec: where THAT machine's login shell found each CLI (the creates' answers, no ask)
   catch (e) { res.status(400).json({ error: e.message }); }
 });
 // VibeSpace integration on a host (2.129.0, backlog B-34bb): the ~/.vibespace
@@ -558,7 +558,7 @@ app.get('/api/hosts/:id/backend-status', async (req, res) => {
 // (A future remote session spawn re-installs by design; the UI says so.)
 app.get('/api/hosts/:id/agent-tools', async (req, res) => {
   try {
-    const st = await hosts.agentToolsStatus(req.params.id);
+    const st = await hosts.agentToolsStatus(req.params.id, { by: pressOfReq(req) });
     const toolDir = AGENT_BIN_DIR;
     const crypto = require('crypto');
     for (const [n, t] of Object.entries(st.tools)) {

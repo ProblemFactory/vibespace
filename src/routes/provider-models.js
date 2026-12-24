@@ -36,7 +36,7 @@
  */
 const MP = require('../model-providers.js');
 const CMC = require('../claude-model-catalog.js'); // PURE: remoteRows (another machine's menu)
-const { personVerdict } = require('./vault.js');
+const { personVerdict, pressOfReq } = require('./vault.js');
 
 const STATUS = Object.freeze({ human_only: 403, cross_site: 403, unknown: 404, 'not-listed': 409, 'in-flight': 409, 'key-unreadable': 409, vault_not_set_up: 409, vault_locked: 423, cooldown: 429, unreachable: 502, http: 502, 'too-large': 502, 'bad-answer': 502, invalid: 502, 'write-failed': 500 });
 // the record as a menu shows it: its rows and words — never where its key lives
@@ -84,7 +84,7 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
     return h ? h.key : null;
   };
   const homeReady = async (backend, key) => { if (homes && homes.handles(backend)) { try { await homes.ready(backend, key); } catch { } } };
-  const hostReady = async (backend, host) => { if (host && homes && homes.handles(backend) && typeof homes.hostReady === 'function') { try { await homes.hostReady(backend, host); } catch { } } };   // B-0444's second unit: bounded, off the loop
+  const hostReady = async (backend, host, req) => { if (host && homes && homes.handles(backend) && typeof homes.hostReady === 'function') { try { await homes.hostReady(backend, host, pressOfReq(req) || null); } catch { } } };   // B-0444's second unit: bounded, off the loop (row B-1bcc: read for the person who opened the menu)
   const hostOwn = (backend, host) => { if (!host || !homes || !homes.handles(backend) || typeof homes.hostList !== 'function') return null; try { return homes.hostList(backend, host) || null; } catch { return null; } };
   const menu = (backend, account, host = null, homeKey = null) => {
     const provider = account ? providers.forAccount(account) : providers.forAccount({ backend });
@@ -130,7 +130,7 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
       // PAIRED MACHINES (lane cli-update-needs-nothing): the conversation's machine is the `host` parameter (not a branch)
       const hk = homeKeyOfSession(s);
       await homeReady(backend, hk);   // B-0444 word (2): the first ask of a home never read awaits its read (bounded, off the loop)
-      await hostReady(backend, s.host || null);   // B-0444's second unit: a paired machine's own list, its first read awaited (bounded)
+      await hostReady(backend, s.host || null, req);   // B-0444's second unit: a paired machine's own list, its first read awaited (bounded)
       return res.json({ session: String(q.session), ...menu(backend, accountOfSession(s) || { backend }, s.host || null, hk) });
     }
     const backend = String(q.backend || 'claude');
@@ -138,7 +138,7 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
     const host = q.host ? String(q.host) : null; // the New Session dialog's machine when it is not this hub
     const hk = homeKeyOfAccount(backend, id);
     await homeReady(backend, hk);
-    await hostReady(backend, host);
+    await hostReady(backend, host, req);
     if (!id || id === 'subscription') return res.json(menu(backend, null, host, hk));
     if (/^pv-/.test(id) && typeof providers.unread === 'function' && providers.unread()) return res.status(503).json({ error: require('./providers.js').PROVIDERS_UNREAD_WORDS, code: 'providers_unread' });   // (r3106 (5)) held: the hold's words
     const a = acctGet(id) || (/^pv-/.test(id) && providers.get(id) ? { id, backend, type: 'provider', name: providers.get(id).label } : null);

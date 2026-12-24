@@ -603,7 +603,7 @@ console.log('⑳ B-0444\'s second unit (主开发 r12253 item 7) — a paired ma
   const hg = await hang(CM, 'remote-hang');
   ok(!hg.a.timedOut && !hg.b.timedOut && ids(hg.b).includes(OLD) && !ids(hg.b).includes(RNEW),
     'a first read that never comes back: the first ask waits its bound once, the second answers AT ONCE with this hub\'s rows (r12387 (1))', { a: !hg.a.timedOut, b: !hg.b.timedOut });
-  const AGAIN = MK.load(RREL, anchored(RSRC, "  if (st && st.reading && st.waitedOut) return;", "  if (false) return;", 'an ask meeting a read already waited out'), 'remote-wait-again');
+  const AGAIN = MK.load(RREL, anchored(RSRC, "  if (st && st.reading && st.waitedOut && theirs) return;", "  if (false) return;", 'an ask meeting a read already waited out'), 'remote-wait-again');
   const hr = await hang(AGAIN, 'remote-hang-red');
   ok(!hr.a.timedOut && hr.b.timedOut === true, 'RED (an ask meeting a read already waited out waits again, in a copy): the second ask waits the whole bound again — its 350 ms deadline passes', { b: hr.b.timedOut === true });
   const NO_PUSH = MK.load(RREL, anchored(RSRC, "  if (!landed) { const s2 = HOSTS.get(key); if (s2) s2.waitedOut = true; }\n", "", 'the late first read not marked'), 'remote-late-silent');

@@ -9,6 +9,7 @@ const fs = require('fs');
 const DOOR = require('../mount-door'); // B-afc4: the blocked-path door — asked BEFORE a user-path read
 const SP = require('../storage-path.js'); // lane hub-fuse-sync-guard: is this path on a storage mount (the witness's roots)
 const os = require('os');
+const { pressOfReq } = require('./vault.js');   // row B-1bcc: whose act a page's request is on another machine
 const { readExact } = require('../read-exact.js');   // r7700 / r7712: the hub's one counted reader (the short-read law) — journalOf's reads
 
 const router = express.Router();
@@ -72,7 +73,7 @@ function setup(ctx) {
     const { backend, backendSessionId, claudeSessionId, cwd, offset, limit, search } = req.query;
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
-    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, webuiId: req.query.webuiId, floorWord: req.query.historyFloor === '1', gone: () => !!(req.socket && req.socket.destroyed), byAgent: req.query.by === 'agent', host: req.query.host, memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
+    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, webuiId: req.query.webuiId, floorWord: req.query.historyFloor === '1', gone: () => !!(req.socket && req.socket.destroyed), byAgent: req.query.by === 'agent', host: req.query.host, by: pressOfReq(req), memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
     try {   // B-cd4b: `webuiId` = the window's own conversation (a fork sharing its parent's thread id; the service keeps a non-empty string only); `gone` = a hung-up asker keeps the mark
       if (req.query.person === '1') return res.json(transcripts.personAsk(ref));   // B-cd4b r1035: a person's own act on a conversation whose history still waits (never a read)
       // E8 unit 11 (主开发 r16307): `rs` = the mark of a View History's own list, `sid` = its window's id: its map, its search and its pages are
@@ -117,7 +118,7 @@ function setup(ctx) {
     const { backend, backendSessionId, claudeSessionId, cwd } = req.query;
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
-    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, byAgent: req.query.by === 'agent', host: req.query.host, memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
+    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, byAgent: req.query.by === 'agent', host: req.query.host, by: pressOfReq(req), memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
     // E5 unit 1 (lane bl-chat-c; 主开发 r9267): THE PAGE ASK — `search=<q>&page=1[&before=<line>]`. Asked of EVERY file of the hub's own
     // conversations: it passes the `{gap:null}` gate below (this ask only — the range asks keep it: lane bl-chat-a's E7 opens those).
     // The whole-file scan's asks (`search=` without `page=1`, `&stream=1`) are retired (ruling (2)): refused by name, nothing read
@@ -742,7 +743,7 @@ function setup(ctx) {
     // local path below via the shared pure cores.
     if (host) {
       try {
-        const st = await hosts.fetchWorkflowState(String(host), runId, String(claudeSessionId || ''), String(cwd || ''));
+        const st = await hosts.fetchWorkflowState(String(host), runId, String(claudeSessionId || ''), String(cwd || ''), { by: pressOfReq(req) });
         if (!st.snapText && !st.hasRunDir) return res.status(404).json({ error: 'workflow not found (no run directory or snapshot for this id)' });
         const attempts = journalAttemptsFromText(st.journalText);
         // the host's own clock judges the host's mtimes (no skew between machines);
@@ -1078,7 +1079,7 @@ function setup(ctx) {
       // the machine for EVERY harness (hostId is a parameter, never a branch); the service decides what it is asked for: a harness
       // whose task state reads its transcript (the descriptor's taskStateFromTranscript — claude) is asked of that machine, another's
       // state (codex: the wrapper's side file) is read here, as the release did — never a local thread start (B-952b: codex's empty steps)
-      const st = await transcripts.taskState({ backend: b, sessionId: rid, cwd, host: host || null, webuiId: typeof req.query.webuiId === 'string' ? req.query.webuiId : null, gone: () => !!(req.socket && req.socket.destroyed) });   // B-952b smalls: the window's own conversation (B-cd4b r1093: a hung-up asker keeps the mark)
+      const st = await transcripts.taskState({ backend: b, sessionId: rid, cwd, host: host || null, webuiId: typeof req.query.webuiId === 'string' ? req.query.webuiId : null, by: pressOfReq(req), gone: () => !!(req.socket && req.socket.destroyed) });   // B-952b smalls: the window's own conversation (B-cd4b r1093: a hung-up asker keeps the mark)
       res.json({ todos: st.todos || [], ...(st.hostFetchError ? { hostFetchError: String(st.hostFetchError) } : {}), ...(st.hostOffline ? { hostOffline: true } : {}) });   // B-5cf8: an unreachable machine is said, never «no steps»
     } catch (e) { res.json({ todos: [], error: (e && e.message) || String(e) }); }
   });

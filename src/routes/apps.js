@@ -50,6 +50,7 @@ const { liveForkPending, addressableId } = require('../claude-lock-capture.js');
 const { toAgentText } = require('../peer-text.js');
 const AWD = require('../argv-words.js'); // PURE — one line of words → an argv (no shell)
 const AW = require('../app-witness.js'); // PURE — the install-place words (a registration answers where it landed)
+const { pressOfReq } = require('./vault.js'); // who pressed (row B-1bcc: a request that carries a credential is nobody's press)
 const { sameToken } = require('../pairing-token.js'); // B-8dda (lane agent-cli-fixes): a raw secret is compared in constant time
 // THE belt on what a PACKAGE wrote (apt's summaries, a .desktop Name, apt's error lines) on its way to an agent: a source
 // the user approved is still a third party's words — one inert line each (test-peer-text-census declares the CLI on it)
@@ -133,7 +134,7 @@ router.post('/api/apps/install', async (req, res) => {
   let carry = '';
   const onData = (d) => { carry += Buffer.isBuffer(d) ? d.toString('utf8') : String(d); const parts = carry.split(/\r?\n/); carry = parts.pop(); for (const p of parts) line({ log: p.slice(0, 2000) }); if (carry.length > 4000) { line({ log: carry.slice(0, 2000) }); carry = ''; } };
   try {
-    const out = await engine.run({ host, request: b.proposalId ? null : b.request, proposalId: b.proposalId ? String(b.proposalId) : null, expectDigest: typeof b.planDigest === 'string' && b.planDigest ? b.planDigest.slice(0, 64) : null, by: { kind: 'user' }, onData, onReattach: (o) => line({ reattached: true, pid: o && o.pid, since: o && o.since }) });
+    const out = await engine.run({ host, request: b.proposalId ? null : b.request, proposalId: b.proposalId ? String(b.proposalId) : null, expectDigest: typeof b.planDigest === 'string' && b.planDigest ? b.planDigest.slice(0, 64) : null, by: { kind: 'user' }, act: pressOfReq(req) || 'system:apps', onData, onReattach: (o) => line({ reattached: true, pid: o && o.pid, since: o && o.since }) });
     if (carry) { line({ log: carry }); carry = ''; }
     line(out);
   } catch (e) {
@@ -144,7 +145,7 @@ router.post('/api/apps/install', async (req, res) => {
 router.post('/api/apps/proposals/:id/approve', (req, res) => {
   const engine = userGate(req, res); if (!engine) return;
   const b = req.body || {};
-  try { res.json({ ok: true, proposal: engine.approve(String(req.params.id), { shown: typeof b.shown === 'string' ? b.shown.slice(0, 120) : null }).proposal }); } catch (e) { fail(res, e); }
+  try { res.json({ ok: true, proposal: engine.approve(String(req.params.id), { shown: typeof b.shown === 'string' ? b.shown.slice(0, 120) : null, act: pressOfReq(req) || 'system:apps' }).proposal }); } catch (e) { fail(res, e); }
 });
 router.post('/api/apps/proposals/:id/reject', (req, res) => {
   const engine = userGate(req, res); if (!engine) return;

@@ -652,11 +652,12 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const elsewhereOf = (e) => (e && Object.prototype.hasOwnProperty.call(ELSEWHERE, e.code) ? elsewhereView(ELSEWHERE[e.code], e.owner, e.browser) : null);
   const USE_HERE = 'the person can take it over in the Browser panel with «Use it here»';
   // `person` = the press «Use it here» looks at the machine first: the ONE ask about a held record, from the owner's cookie door alone
-  async function machineCall(host, action, params = {}, { person = false } = {}) {
+  // `act` (row B-1bcc) = the person whose press it is (src/routes/vault.js pressOfReq): the machine's Hub automation list asks nobody about it
+  async function machineCall(host, action, params = {}, { person = false, act = null } = {}) {
     if (params && !person && heldOnMachine(params.profileId)) throw remoteHeldAsk(`«${String(action)}»`);
     // 主开发 r12694 S1: THE SECOND BELT — while this hub's id is not its own alone the one road carries no «start» and no «remove»
     if ((action === 'start' || action === 'remove') && !hubOwnAlone()) throw namedError('browser_held', `«${String(action)}» was not asked of its machine: this VibeSpace's id is not its own alone yet, and nothing is started or removed on a paired machine until it is`);
-    const ask = async () => { return acc().call(host, action, askedBy(action, params)); };
+    const ask = async () => { return acc().call(host, action, askedBy(action, params), ...(act ? [{ by: act }] : [])); };
     return ask().catch((e) => {
       // row B-456e U2: this version names itself in every ask but where its id is not its own alone (its mark could not be written): the machine's
       // words are for an older VibeSpace («update this VibeSpace»), and no update helps this one — its own cause is said, by the same code
@@ -3668,7 +3669,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   }
   /** Removal is refused while anything holds or runs it — a cookie jar is
    *  somebody's login; the directory itself is NEVER deleted by this (D8). */
-  function removeProfile(id, { unpin = false, machine = null, replyMs = null, lineageMoved = false } = {}) {
+  function removeProfile(id, { unpin = false, machine = null, replyMs = null, lineageMoved = false, act = null } = {}) {
     ensureLoaded();
     const p = profile(id);
     if (!p) throw namedError('not-found', `no profile ${id}`);
@@ -3722,7 +3723,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       let passkeys = 0; try { passkeys = passkeyDrop ? Number(passkeyDrop(id)) || 0 : 0; } catch (e) { log.warn?.(`[browser] the passkeys of ${id} were not removed — ${e && e.message}`); }
       for (const fn of [...profileDropListeners]) { try { fn(id); } catch { /* best effort */ } }
       if (passkeys) log.log?.(`[browser] profile ${id}: its ${passkeys} passkey(s) removed with it`);
-      const onMachine = machine ? (keeps ? Promise.resolve(keptOnMachine(machine, keeps)) : removeOnMachine(id, { profile: machine })) : null;   // a promise: the machine's own op, asked only now — or nothing asked (r12468)
+      const onMachine = machine ? (keeps ? Promise.resolve(keptOnMachine(machine, keeps)) : removeOnMachine(id, { profile: machine, act })) : null;   // a promise: the machine's own op, asked only now — or nothing asked (r12468)
       return { passkeys, onMachine };
     };
     if (isEph(p)) log.log?.(`[browser] ephemeral browser record ${id} removed with its conversation ${p.owner.id}${p.dir ? ' (its scratch directory ' + p.dir + ' is browser-env\'s sweep to reclaim)' : ''}`);
@@ -3779,12 +3780,12 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     return { host: p.host, removed: false, dir: where, code: keeps === 'held' ? 'remote_held' : keeps === 'elsewhere' ? 'another_hub' : 'copy_unproven', left };
   }
   function keptOnMachine(p, keeps) { const a = keptAnswerOf(p, keeps); log.log?.(`[browser] profile ${p.id}: removed here as its record only — ${a.left}`); return a; }
-  async function removeOnMachine(id, { profile: snap = null } = {}) {
+  async function removeOnMachine(id, { profile: snap = null, act = null } = {}) {
     ensureLoaded();
     const p = snap && snap.id === id ? snap : profile(id);
     if (!p || !p.host || !(B.providerRow(p.provider) || {}).starts) return null;
     const where = `~/.agent-browser/${B.profileDirName(p.id)}`;
-    for (let n = 0; ; n++) try { const r = await machineCall(p.host, 'remove', { profileId: p.id }); log.log?.(`[browser] profile ${p.id}: its folder on ${p.host} ${r.removed ? 'deleted' : 'was already gone'} (${r.dir || where})`); return { host: p.host, removed: !!r.removed, dir: r.dir || where, left: null }; }
+    for (let n = 0; ; n++) try { const r = await machineCall(p.host, 'remove', { profileId: p.id }, { act }); log.log?.(`[browser] profile ${p.id}: its folder on ${p.host} ${r.removed ? 'deleted' : 'was already gone'} (${r.dir || where})`); return { host: p.host, removed: !!r.removed, dir: r.dir || where, left: null }; }
     catch (e) { if (e && e.code === 'profile_busy' && n < MOVING_ASKS) { if (n === 0) log.log?.(`[browser] profile ${p.id}: another act on it is on its way on ${p.host}, so its folder there is not deleted yet — asked again, at most ${MOVING_ASKS} times`); await sleep(breakSettleMs); continue; }   // row B-456e: another act on that profile is on its way there; its record is gone here, so nobody asks later: asked again now, at most so often
       const late = !!(e && e.mayRun);   // 主开发 r15909 (c): asked, and no answer in time (or its link fell meanwhile) — the machine may still be deleting it, so «was left there» is not known
       const left = late ? `whether its folder ${where} on ${p.host} is gone is not known: the machine had not answered when VibeSpace stopped waiting, and may still be deleting it` : `its folder ${where} on ${p.host} was left there (${e && e.code === 'profile_busy' ? 'another act on that profile was on its way there each time it was asked' : e && e.message})`; log.warn?.(`[browser] profile ${p.id}: ${left}`); return { host: p.host, removed: false, dir: where, code: late ? 'remove_unanswered' : !e || !e.code || !ofMachine(e, p.host).host ? 'remove_failed' : e.code, left }; }
@@ -5251,7 +5252,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    * explicit + every OTHER conversation holding a lease told by a card (one per lease, never a billed turn) + the audit
    * line. The user always (the cookie route); an agent ONLY while the verdict stands and no human drives it.
    */
-  async function restartProfile(profileId, { by = 'user', browserKey = null, sessionName = null } = {}) {
+  async function restartProfile(profileId, { by = 'user', browserKey = null, sessionName = null, act = null } = {}) {
     ensureLoaded();
     const rec = reg.browsers[profileId], p = profile(profileId);
     if (!rec || !p) throw namedError('not-found', `no browser record for ${profileId}`);
@@ -5291,7 +5292,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (rec.unresponsive) rec.unresponsive = null;
     resolveUnresponsive(rec, 'browser-restarted');
     let browser = null;
-    if (!isEph(p)) browser = await start(profileId, { why: `restarted by ${byIds}${u ? ` (not answering since ${BS.utcClock(u.since)})` : ''}` });
+    if (!isEph(p)) browser = await start(profileId, { why: `restarted by ${byIds}${u ? ` (not answering since ${BS.utcClock(u.since)})` : ''}`, act });
     const text = BS.restartedCardText({ label: p.label, by: who, since: u ? u.since : null, now: now() });
     for (const o of others) announceRelaunch({ kind: 'relaunch', outcome: 'restarted', profileId, label: p.label, browserKey: o.browserKey, sessionId: o.sessionId, text, n: 0, verbs: [] }); // int220: the builds row's seam (.219 moved the listeners there)
     log.log?.(`[browser] ${profileId}: restarted by ${byIds}${u ? ` — it had not answered since ${BS.utcClock(u.since)} (asks ${u.asks})` : admitted && admitted.why !== 'browser' ? ` — ${BS.restartWhyText(admitted.why, admitted.pages)}` : ''}; ${others.length} other conversation(s) told`);
@@ -6706,7 +6707,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    * the lock, the display), its lease's tab re-bound, then re-opened at the lease's last page (a web page only) under the
    * lease's own session — never another conversation's tab. A running browser ⇒ `already` (the view reconnects).
    */
-  async function resumeAttachment({ profileId, browserKey, sessionId = null, taskIds = [], groupsUnreadable = false } = {}) {
+  async function resumeAttachment({ profileId, browserKey, sessionId = null, taskIds = [], groupsUnreadable = false, act } = {}) {
     ensureLoaded();
     const bk = String(browserKey || '');
     const p = profile(profileId);
@@ -6715,7 +6716,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (!l0) throw namedError('not_attached', `this conversation no longer holds "${p.label}" — pick it again for this conversation (Session properties → Agent browser)`);
     if (B.isLiveBrowser(reg.browsers[p.id]) || starting.has(p.id)) return { ok: true, already: true };
     const url = KB.keptUrl(l0.lastUrl || '');
-    const r = await attach({ profileId: p.id, browserKey: bk, sessionId, taskIds, groupsUnreadable, by: 'resume' });
+    const r = await attach({ profileId: p.id, browserKey: bk, sessionId, taskIds, groupsUnreadable, by: 'resume', act });
     let reopened = null;
     if (url) {
       let x = null;
@@ -7867,7 +7868,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   /** THE PERSON's PRESS «Use it here» (the owner's cookie door alone): what the person was shown is compared with the machine's answer of now —
    *  another owner or another browser: `owner_changed`, nothing done, the facts of now beside it — then ONE start that carries it. The machine
    *  closes the running browser first and compares again itself. Already this hub's: a plain start. */
-  async function useHere(profileId, { shown = null } = {}) {
+  async function useHere(profileId, { shown = null, act = null } = {}) {
     const f = await ownerFactsOf(profileId);
     if (f.view.state !== 'mine') {
       if (String(shown || '') !== f.view.shown) throw Object.assign(namedError('owner_changed', 'what runs on this profile changed since you were asked — nothing was done'), { owner: f.view });
@@ -7875,7 +7876,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (cur && !cur.held && B.isLiveBrowser(cur) && !starting.has(profileId)) remoteGone(cur, `another VibeSpace uses this browser profile on ${cur.hostId}`, elsewhereView(f.view.state === 'another' ? 'another' : 'unknown', f.view, f.view.running));   // a record that still reads live is never joined by a press
     }
     log.log?.(`[browser] ${profileId}: the person uses it here (on ${f.view.machine} it is ${f.view.state === 'mine' ? 'this VibeSpace\'s' : f.view.state === 'another' ? 'another VibeSpace\'s' : f.view.state}${f.view.running ? ', a browser runs there' : ''})`);
-    try { return { browser: await start(profileId, { why: 'used here by the user', take: f.take }), was: f.view.state }; }
+    try { return { browser: await start(profileId, { why: 'used here by the user', take: f.take, act }), was: f.view.state }; }
     catch (e) {
       if (e && e.code === 'owner_changed') { const again = await ownerFactsOf(profileId).catch(() => null); if (again) e.owner = again.view; }
       throw e;
@@ -7940,7 +7941,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    *  The next start is refused the same way while that browser stands, so the record keeps the code and its row offers Restart (joinRefused). */
   const JOIN_REFUSED = Object.freeze(['no_cdp', 'browser_unread']);
   // `take` (row B-456e U2, useHere alone): the person's press — what the person was shown of whose the profile is on its machine
-  async function start(profileId, { why = 'attach', browserKey = null, take = null } = {}) {
+  async function start(profileId, { why = 'attach', browserKey = null, take = null, act = null } = {}) {
     ensureLoaded();
     await pathsReady;   // 主开发 r10448: no door acts before a record's path reads end
     while (stopsNow.has(profileId)) await stopsNow.get(profileId);   // r15335 / r15357: its stop in flight, before anything here is read
@@ -7966,7 +7967,11 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // stream target), a launch in flight is WAITED on (two conversations' first commands at once used to get the half-
     // started record back and answer browser_no_cdp), and only a dead record launches (after the lane-H lock judgement)
     const how = B.joinOrLaunch({ record: cur, starting: starting.has(profileId) });
-    if (how === 'wait' && take) { await Promise.resolve(starting.get(profileId)).catch(() => null); return start(profileId, { why, browserKey, take }); }   // row B-456e U2: a press is never dropped for the start beside it — what that one left is judged, then the press goes on
+    if (how === 'wait' && take) { await Promise.resolve(starting.get(profileId)).catch(() => null); return start(profileId, { why, browserKey, take, act }); }   // row B-456e U2: a press is never dropped for the start beside it — what that one left is judged, then the press goes on
+    if (how === 'wait' && act) {   // row B-1bcc: a person's press beside a start nobody pressed, which the machine's list refused, asks once more in their own name
+      try { return await starting.get(profileId); } catch (e) { if (!e || !e.unasked) throw e; }
+      return start(profileId, { why, browserKey, act });
+    }
     if (how === 'wait') return starting.get(profileId);
     if (how === 'join') {
       // verify r3 M1 (a): a live record returned to a verb is re-captured first (the daemon may have relaunched its Chrome)
@@ -8152,7 +8157,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // whose profile is this hub's by now although the browser did not start is a start that failed, not a press refused
         const ownNow = () => { pressed = false; copyRefused.delete(profileId); if (hub.id) rec.hub = hub.id; delete rec.elsewhere; delete rec.unproven; };
         const startRefused = (e) => { if (e && e.owner && e.owner.state === 'mine') return ownNow(); const w = elsewhereOf(e), at = pressed ? prevRec || {} : rec; if (w) at.elsewhere = w; else if (e && e.owner && e.owner.state === 'none') delete at.elsewhere; /* nobody owns it there now: the other one's time on this record is over */ };
-        try { r = await machineCall(p.host, 'start', { profileId, idleMs: 0, runsIdle: rec.driverIdle, headed: headedSetting(), noDisplayMode: noDisplayMode(), ...(remoteChoice && remoteChoice.kind !== 'default' ? { browser: remoteChoice } : {}), ...(take ? { take } : {}) }); } catch (e) { startRefused(e); if (e && JOIN_REFUSED.includes(e.code)) rec.joinRefused = e.code; openThere(rec, e); const row = e && typeof e.said === 'string' && e.said ? `${p.host}: ${B.startSentence(B.maskSignIns(e.said))}` : null; throw Object.assign(failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row), ofMachine(e, p.host), e && e.step ? { step: { ...e.step, machine: p.host } } : {}, e && e.closed === true ? { closed: true } : {}); }   /* 主开发 r9527 / r9767 (WAY A): the machine's driver words in the record's lastError (the owner's row and an agent's status read it, as on the hub), written once; the thrown reply keeps today's */ // lane remote-profile-start: the machine's one step rides the refusal (+ which machine)
+        try { r = await machineCall(p.host, 'start', { profileId, idleMs: 0, runsIdle: rec.driverIdle, headed: headedSetting(), noDisplayMode: noDisplayMode(), ...(remoteChoice && remoteChoice.kind !== 'default' ? { browser: remoteChoice } : {}), ...(take ? { take } : {}) }, { act }); } catch (e) { startRefused(e); if (e && JOIN_REFUSED.includes(e.code)) rec.joinRefused = e.code; openThere(rec, e); const row = e && typeof e.said === 'string' && e.said ? `${p.host}: ${B.startSentence(B.maskSignIns(e.said))}` : null; throw Object.assign(failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row), ofMachine(e, p.host), e && e.step ? { step: { ...e.step, machine: p.host } } : {}, e && e.closed === true ? { closed: true } : {}, e && e.unasked ? { unasked: true } : {}); }   /* 主开发 r9527 / r9767 (WAY A): the machine's driver words in the record's lastError (the owner's row and an agent's status read it, as on the hub), written once; the thrown reply keeps today's */ // lane remote-profile-start: the machine's one step rides the refusal (+ which machine)
         ownNow(); forgetOpen(rec); delete rec.daemonWas; idleRefusedAt.delete(profileId);   // the machine started it for this hub: its record names the daemon from here on
         rec.pid = r.pid; rec.starttime = r.starttime;   // r15335: its driver, with what it runs with (below), before anything after it can fail: a record that names no driver says «not known», and the next start would name none to one that runs with 0
         if (r.joined) rec.driverIdle = Number.isInteger(r.idleMs) ? r.idleMs : null; else { delete rec.driverIdle; delete rec.adoptedAt; }   // r15305
@@ -9377,7 +9382,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    * pin that moves (or an unpin) detaches exactly the lease it made and no attachment the agent made. `taskIds` /
    * `groupsUnreadable` = the Task Groups the conversation belongs to NOW (asked at every command).
    */
-  async function attach({ profile: ref, profileId, browserKey, sessionId = null, taskIds = [], groupsUnreadable = false, alias = '', by = 'agent', peer = null } = {}) {
+  async function attach({ profile: ref, profileId, browserKey, sessionId = null, taskIds = [], groupsUnreadable = false, alias = '', by = 'agent', peer = null, act } = {}) {   // `act` (row B-1bcc): the person whose press it is
     ensureLoaded();
     refuseIfHeld('attaching a browser');   // checkpoint 60's red cure, ALSO CURED: while held the registry is EMPTY and unread — «no profile» was a false answer
     const p = profileId ? profile(profileId) : profileByRef(ref);
@@ -9453,7 +9458,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const own = conversationCapNow(browserKey);
       if (own) throw namedError(own.code, own.error, { holders: own.holders, remedy: own.remedy, scope: own.scope, capOwn: own.own, capOf: own.cap });
     }
-    const browser = await start(p.id, { why: `attach ${browserKey}`, browserKey });
+    const browser = await start(p.id, { why: `attach ${browserKey}`, browserKey, act });
     // r4 MAJOR 1: a browser that was closed and could not be started again is refused BY NAME (the user's own browser
     // holds the directory: profile_locked naming its pid; else browser_closed) — never a dead port handed to the agent
     { const cr = closedRefusalOf(p.id); if (cr) throw namedError(cr.code, cr.error, cr.holderPid ? { holderPid: cr.holderPid } : {}); }
@@ -9674,7 +9679,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    * flight per profile. → {ok, how, key, syncId, profileId, label, fresh}
    */
   const BROWSE_WHY = 'browse yourself'; // the record's `startedBy` for a browser HIS press launched (verify r3)
-  function browse(profileId) {
+  function browse(profileId, { act = null } = {}) {
     ensureLoaded();
     const id = String(profileId || '');
     if (browsing.has(id)) return browsing.get(id);
@@ -9696,7 +9701,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // 12 h, never the 10 min of a browser an agent launched (the owner, 8)
       const launched = v.how === 'launch' || (v.how === 'join' && !!rec && rec.startedBy === BROWSE_WHY);
       // the SAME start() as an agent's first command (a launch-time refusal passes through with its own words)
-      await start(p.id, { why: BROWSE_WHY });
+      await start(p.id, { why: BROWSE_WHY, act });
       { const cr = closedRefusalOf(p.id); if (cr) throw namedError(cr.code, cr.error, cr.holderPid ? { holderPid: cr.holderPid } : {}); }
       const o = await leaseCliOpts(p.id, v.key); // the RAW CDP url of the keeper's one Chrome, the human's own session name
       if (!o) throw namedError('browser_no_cdp', noCdpError(p));
@@ -11960,7 +11965,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    * browser being DRIVEN) comes back as `mode:'proposal'` — the route files
    * the "For you" item; nothing here moves.
    */
-  async function switchBackend({ profileId, target, by = { kind: 'user' }, browserKey = null, sessionId = null, confirmDowngrade = false, makeDefault = false, taskIds = null, groupsUnreadable = false } = {}) {
+  async function switchBackend({ profileId, target, by = { kind: 'user' }, browserKey = null, sessionId = null, confirmDowngrade = false, makeDefault = false, taskIds = null, groupsUnreadable = false, act = null } = {}) {
     ensureLoaded();
     const p = profile(profileId);
     if (!p || isEph(p)) throw namedError('not-found', `no profile ${profileId}`);
@@ -11998,7 +12003,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       p.lastSwitchAt = now();
       commitSync();
       let browser;
-      try { browser = await start(p.id, { why: `switch ${from} → ${to}` }); }
+      try { browser = await start(p.id, { why: `switch ${from} → ${to}`, act }); }
       catch (e) {
         // THE START-FAILURE ROLLBACK (the rebuilt dialog, 2026-09-27): the provider was committed before start(), so
         // ANY refusal start() throws (not_managed, browser_cap, backend_no_key on a stale view, launch_failed, …)
@@ -12010,7 +12015,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // switch (a browser that was not running is not started by a rollback — nobody asked for it)
         let restored = !wasLive;
         if (wasLive) {
-          try { await start(p.id, { why: 'switch rolled back' }); restored = true; }
+          try { await start(p.id, { why: 'switch rolled back', act }); restored = true; }
           catch (e2) { log.warn?.(`[browser] ${p.id}: the switch ${from} → ${to} did not start (${e && e.code ? e.code : String((e && e.message) || e)}) and the roll back to ${from} did not start either — ${e2 && e2.code ? e2.code : String((e2 && e2.message) || e2)}`); }
         }
         log.log?.(`[browser] ${p.id}: the switch ${from} → ${to} did not start (${e && e.code ? e.code : String((e && e.message) || e)}) — rolled back to ${from}${restored ? '' : ' (not restarted)'}`);

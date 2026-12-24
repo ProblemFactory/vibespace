@@ -329,7 +329,6 @@ const AGENT_UPDATE_PRESS_WORDS = Object.freeze({
   'refused-by-signature': i18nKey('The machine refused this update\'s signature — it is not sent again'),
   'unsigned-build': i18nKey('This VibeSpace\'s agent build is not the signed release, so it sends none'),
   'not-allowed': i18nKey('This machine\'s settings do not allow agent updates'),
-  'asks-first': i18nKey('This machine asks first — answer its own card'),
   'hub-own': i18nKey('This machine\'s agent updates with VibeSpace itself'),
   'hosts-unread': i18nKey('The machines list cannot be read right now — try again in a moment'),
   host_not_found: i18nKey('This machine is no longer in the list'),
