@@ -252,6 +252,15 @@ const stepsOf = (log) => {
   const missing = began.filter((id) => landed.get(id) !== true).map((id) => (landed.has(id) ? `the step ${id} ended and the write of its ledger FAILED` : threw.has(id) ? `the step ${id} FAILED` : `the step ${id} began and has not ended`));
   return { began, missing: began.length ? missing : ['no one-time step was read in the hub\'s log'] };
 };
+/** THE RUNNER'S OWN LINES for one step that ended, in the order it says them (主开发 r17173): src/migration-runner.js itself, run here over a
+ *  ledger of this suite's own that takes its write, or (`refused`) one that does not, a folder standing at the name of its temp. The
+ *  control in (b) types none of the runner's words, so a line the runner comes to word otherwise turns it red */
+const stepSaid = async (id, refused) => {
+  const dir = path.join(ROOT, refused ? 'ledger-refused' : 'ledger-kept'), ledgerPath = path.join(dir, 'migrations.json'), said = [], say = (l) => said.push(String(l));
+  fs.mkdirSync(refused ? ledgerPath + '.tmp' : dir, { recursive: true });
+  await new Promise((r) => require(path.join(REPO, 'src/migration-runner.js')).runMigrations({ ledgerPath, migrations: [{ id, run: async () => {} }], log: say, warn: say, onLate: r }));
+  return said;
+};
 /** THE START'S OWN WORK IS ON DISK, bounded: every one-time step the hub's log says it began has ended behind its ledger, the Agents account's
  *  listing is kept as complete in adapters.json (written only after index.json), and nothing is owed for index.json. Past the bound NOT FORMED,
  *  what is missing by name; a hub that is GONE meanwhile is `dead`, a red of its leg and never a skip. `index: false` = the first two alone
@@ -374,9 +383,11 @@ if (r0) {
   if (!OTHER) ok(p.perMin <= 10 && p.mbPerMin <= 250, `AFTER: the busy ${(r0.h.seed.bytes / 1048576).toFixed(0)} MB index is written at its stated pace — ${p.perMin} writes / ${p.mbPerMin} MB a minute (≤ 10 / ≤ 250)`);
   // 主开发 r17154 (4): at local speed no storage holds the start's own work back: a listing or a step that is not kept there is a find about the product
   if (!OTHER) { const s0 = await startDone(r0.h, { boundMs: 15000, index: false }); ok(!s0.notFormed, `(b) at local speed the start's own work is kept: its ${s0.steps} one-time step(s) ended behind their ledgers, its first listing of the Agents account complete`, s0.notFormed);
-    // the reader's CONTROL over this very log: one step's end taken out, or said behind a ledger whose write failed, is named; so is a log with no step
-    const log0 = fs.readFileSync(r0.h.logf, 'utf8'), one = stepsOf(log0).began[0], end0 = `[migrate] ${one} ✓ (stepped)`, names = (t) => stepsOf(t).missing.some((w) => w.includes(one));
-    ok(!!one && !names(log0) && names(log0.split(end0).join('')) && names(log0.split(end0).join(`[migrate] ledger write failed: planted\n${end0}`)) && stepsOf('').missing.length === 1, `(b) CONTROL: the same reader names a step whose end is not in the log, one whose ledger was not written, and a log with no step at all (planted on ${one})`); }
+    // the reader's CONTROL over this very log: one step's end taken out, or said behind a ledger whose write failed, is named; so is a log with no step.
+    // What is taken out and what is laid in are the runner's own lines (stepSaid), read by the same reader first
+    const log0 = fs.readFileSync(r0.h.logf, 'utf8'), one = stepsOf(log0).began[0], names = (t) => stepsOf(t).missing.some((w) => w.includes(one));
+    const kept = one ? await stepSaid(one, false) : [], refused = one ? await stepSaid(one, true) : [], end0 = kept.at(-1) || '(no line)', behind = refused.slice(-2).join('\n');
+    ok(!!one && !names(kept.join('\n')) && names(refused.join('\n')) && !names(log0) && log0.includes(`\n${end0}\n`) && names(log0.split(end0).join('')) && names(log0.split(end0).join(behind)) && stepsOf('').missing.length === 1, `(b) CONTROL: the same reader names a step whose end is not in the log, one whose ledger was not written, and a log with no step at all (planted on ${one}, in the runner's own lines)`, { kept, refused }); }
   await stopHub(r0.h);
 }
 
