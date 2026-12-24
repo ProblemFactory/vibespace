@@ -65,6 +65,9 @@ function senderOf(ws) {
   if (!id) { id = 'c' + (++_senderSeq).toString(36); _senders.set(ws, id); }
   return id;
 }
+/** WHICH PAGE a write is of (r17202), for one question alone: is this late save the next one of the page that wrote the one before (`late`)? The word a page load says on its
+ *  draft frames (src/lib/ws.js: one page over all its sockets, `ws._writer`), else its socket. Never told to anybody, and no right rests on it */
+const writerOf = (ws) => (ws && typeof ws._writer === 'string' ? ws._writer : senderOf(ws)) || null;
 
 /** rule (C)'s join of two texts, once each (r4106 1): the one that holds the other stands; else the hub's text, then the page's, with the
  *  put-back's separator unless the hub's text already ends with it */
@@ -106,7 +109,8 @@ class SyncStore {
     // life ONLY by the hub's own put-back lays — a page's restore JOINS them
     this._lifeLaid = new Map();
     this._whenRead = [];          // row B-cf46: what waits for the lift
-    this._goneOn = new Map();     // …and key → who takes a page's later write of a unit that went on under another key
+    this._goneOn = new Map();     // …and key → { to, take }: under which key a unit went on, and who takes a page's later write of it
+    this._opWriter = new WeakMap();   // …and an op of the ring → the page that wrote it (writerOf); beside the op, never on it
     if (this.filePath) this._load();
   }
 
@@ -179,14 +183,29 @@ class SyncStore {
     this._whenRead.push(fn);
     if (this._whenRead.length > ASKED_MAX) { this._whenRead.shift(); console.warn(`[sync] ${this.filePath}: more than ${ASKED_MAX} drafts wait for it to read — the oldest stays where it stands`); }
   }
-  /** A UNIT THAT WENT ON UNDER ANOTHER KEY (row B-cf46): a page's later write of the old key is `fn(value)`'s (it says
-   *  false: the key's own again, its run lives); the page is answered as for any set. In memory, bounded, gone at a restart as a page's own late write is */
-  goneOn(key, fn) {
-    this._goneOn.set(key, fn);
+  /** A UNIT THAT WENT ON UNDER ANOTHER KEY (row B-cf46): a page's later write of the old key — a set, a clear ('' here) or a restore — is
+   *  `take(value, basedOn, by)`'s (it says false: the key's own again, its run lives); the page is answered as for any write. WHAT IS KEPT HERE LIVES AS LONG AS THE HUB (r17202):
+   *  `take` holds ids, text and numbers, never a run. In memory, bounded, gone at a restart as a page's own late write is */
+  goneOn(key, to, take) {
+    this._goneOn.set(key, { to, take });
     if (this._goneOn.size > ASKED_MAX) this._goneOn.delete(this._goneOn.keys().next().value);
   }
-  goesElsewhere(key) { return this._goneOn.has(key); }
-  late(key, value) { const fn = this._goneOn.get(key); return !!fn && fn(value) !== false; }
+  goneTo(key) { const n = this._goneOn.get(key); return n ? n.to : null; }
+  late(key, value, basedOn, senderWs) { const n = this._goneOn.get(key); return !!n && n.take(typeof value === 'string' ? value : '', basedOn, writerOf(senderWs)) !== false; }
+  /** WHO WROTE THIS UNIT LAST, AND WHEN (r17202), read off the ring → { laid: the put-backs that stand in front of the last write of its own, newest first, [{ at, prefix }]: those laid since, and
+   *  those its page had not seen as it wrote (its `basedOn` is older: the door's belt kept them in front); at, by: that write's version and page }. Where the ring holds none, `at` is the
+   *  newest version it can be of (a page that saw that one saw it) and `by` nobody */
+  lastWrites(key) {
+    const laid = []; let own = null;
+    for (let i = this.ops.length - 1; i >= 0; i--) {
+      const op = this.ops[i];
+      if (op.key !== key) continue;
+      if (own && op.version <= own.saw) break;
+      if (op.op === 'set' && op.prepended > 0 && typeof op.value === 'string') laid.push({ at: op.version, prefix: op.value.slice(0, op.prepended) });
+      else if (!own) own = { at: op.version, by: this._opWriter.get(op) || null, saw: op.op === 'set' && Number.isSafeInteger(op.basedOn) ? op.basedOn : op.version };
+    }
+    return { laid, at: own ? own.at : this.ops.length ? this.ops[0].version - 1 : this.version, by: own ? own.by : null };
+  }
 
   /** each owed put-back, in order, as the release lays one: in front of the draft now, broadcast with its `prepended` to every page
    *  (each lands the prefix in front of its live box), and `onLanded(version)` for the door's belt */
@@ -270,8 +289,9 @@ class SyncStore {
     if (this._hold && !this._hold.writable(`a save of ${this.name}`)) return;
   }
 
-  _pushOp(op) {
+  _pushOp(op, senderWs) {
     this.ops.push(op);
+    if (senderWs) this._opWriter.set(op, writerOf(senderWs));
     if (this.ops.length > this.maxOps) this.ops = this.ops.slice(-this.maxOps);
   }
 
@@ -284,7 +304,7 @@ class SyncStore {
   // `state-set` passes none. The op rides the ring whole, so a reconnecting client's replay keeps the stamp.
   set(key, value, senderWs, basedOn, extra) {
     if (this._hold && this._hold.held()) { this._whileHeld(key, senderWs, value, extra); return; }
-    if (senderWs && this.late(key, value)) { this._ack(key, senderWs); return; }   // row B-cf46: that unit went on under another key
+    if (senderWs && this.late(key, value, basedOn, senderWs)) { this._ack(key, senderWs); return; }   // row B-cf46: that unit went on under another key
     // a put-back's lay (its `prepended`) on a key nothing else wrote in this life keeps the key's restore a JOIN (r4106 1); any other write ends that
     const laid = !!(extra && Number.isSafeInteger(extra.prepended) && extra.prepended > 0);
     if (laid && (!this._lifeWrites.has(key) || this._lifeLaid.has(key))) { if (!this._lifeLaid.has(key)) this._lifeLaid.set(key, typeof this.data[key] === 'string' ? this.data[key] : ''); }
@@ -293,7 +313,7 @@ class SyncStore {
     this.version++;
     this.data[key] = value;
     const op = { version: this.version, op: 'set', key, value, ...this._stamp(senderWs, basedOn), ...(extra && typeof extra === 'object' ? extra : {}) };
-    this._pushOp(op);
+    this._pushOp(op, senderWs);
     this._scheduleSave();
     this._broadcast(op, senderWs);
     this._ack(key, senderWs);
@@ -301,12 +321,13 @@ class SyncStore {
 
   delete(key, senderWs, basedOn) {
     if (this._hold && this._hold.held()) { this._whileHeld(key, senderWs); return; }
+    if (senderWs && this.late(key, '', basedOn, senderWs)) { this._ack(key, senderWs); return; }   // …and the box a page emptied is a write of it too (r17202)
     this._lifeWrites.add(key); this._lifeLaid.delete(key);   // a clear is a write of the key (law (E)): a page's later restore of it is refused
     if (!(key in this.data)) { this._ack(key, senderWs); return; } // nothing to delete — still answered (the store's version), so the sender's set never waits
     this.version++;
     delete this.data[key];
     const op = { version: this.version, op: 'delete', key, ...this._stamp(senderWs, basedOn) };
-    this._pushOp(op);
+    this._pushOp(op, senderWs);
     this._scheduleSave();
     this._broadcast(op, senderWs);
     this._ack(key, senderWs);
@@ -318,6 +339,7 @@ class SyncStore {
    *  `state-restore-refused { store, key, version, value? }`, so that page takes the hub's value; a restore never carries absence */
   restore(key, value, senderWs, basedOn) {
     if (this._hold && this._hold.held()) { this._whileHeld(key, senderWs, value); return 'held'; }
+    if (senderWs && value != null && value !== '' && this.late(key, value, basedOn, senderWs)) { this._ack(key, senderWs); return 'applied'; }   // …and so is a restore (r17202): judged where the unit stands now
     if (value != null && value !== '' && !this._lifeWrites.has(key)) { this.set(key, value, senderWs, basedOn); return 'applied'; }
     // THE FOLLOW (r4106 1): a key written in this life only by the hub's own put-back lays — the put-back's words and the page's
     // earlier draft BOTH STAND, joined as rule (C) joins text (the words in front, as a put-back lands); the join is the hub's own write,

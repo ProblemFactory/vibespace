@@ -18,13 +18,13 @@
 // The boot asks it as well, for a chat over ssh it brings back under a new id (boot-restore.js readoptOrphanKeeperSessions).
 //   · by the same stamp and belt as a put-back: every page has them, in front of whatever its box holds;
 //   · while the drafts cannot be read nothing moves and nothing is emptied: it is done after their lift (SyncStore whenRead);
-//   · a page's later write under the ended run (its last autosave, a page that was away) comes here (SyncStore goneOn): what is new in
-//     it goes in front, old words are never laid twice (PURE lateDraft); nothing is ever sent to the agent by it.
-const { queueDroppedOf, mergeDraft, noteBelt, draftGoesOn, lateDraft, PUTBACK_SEP } = require('../queue-putback.js');
+//   · a page's later save under the ended run (its last autosave, all those of a page that was away, a box it emptied, a restore) comes here (SyncStore goneOn): it is
+//     that page's WHOLE box and takes the place of what the page had seen or written there (PURE lateDraft); nothing is ever sent to the agent by it.
+const { queueDroppedOf, mergeDraft, noteBelt, draftGoesOn, lateDraft, frontOf, beltSwap, PUTBACK_SEP } = require('../queue-putback.js');
 
 const SEEN_MAX = 32;
 
-function create({ getSyncStore = () => null, log = (...a) => console.log(...a) } = {}) {
+function create({ getSyncStore = () => null, activeSessions = null, log = (...a) => console.log(...a) } = {}) {
   function onLiveRecord(session, id, msg) {
     if (!session || !msg || typeof msg !== 'object') return;
     let d;
@@ -56,32 +56,34 @@ function create({ getSyncStore = () => null, log = (...a) => console.log(...a) }
       log(`[queue-putback] ${id}: ${put} ${count} queued message(s) back into the draft (+${prepended} chars, ${d.omitted} omitted, dropId ${d.dropId})`);
     } catch (e) { log(`[queue-putback] ${id}: put-back failed (dropId ${d.dropId}): ${e && e.message ? e.message : e}`); }
   }
-  /** the draft of the ended run `from` goes on in the box of its conversation's new run `id`; `lives()` = that run is listed (again): it keeps its own */
-  function goesOn(session, id, from, lives = () => false) {
-    if (!session || !id || !from || from === id) return;
+  /** the draft of the ended run `from` goes on in the box of its conversation's new run `id`. A run that is listed (again) keeps its own. WHAT IS LEFT BEHIND IN THE STORE holds ids, text and
+   *  numbers (r17202: it lives as long as the hub, a run's loaded history goes with the run): each run is looked up in the live map at the moment of the write */
+  function goesOn(id, from) {
+    if (!id || !from || from === id || !activeSessions) return;
     let store = null;
     try { store = getSyncStore('drafts') || null; } catch { store = null; }
     if (!store || typeof store.whenRead !== 'function') return;
     const was = 'chat:' + from, key = 'chat:' + id;
-    let moved = '', laid = null;   // what went on, and how it stands in the new box {version, prefix}
-    const lay = (r) => {
-      const first = r.grown ? laid.version : 0;   // words that took the place of those laid before: still that put-back, for a page that never saw it
-      store.set(key, r.text, null, undefined, r.grown ? undefined : { prepended: r.prefix.length });
-      laid = { version: first || store.version, prefix: r.prefix };
-      session._putbackBelt = noteBelt((session._putbackBelt || []).filter((e) => e.version !== first), { version: laid.version, prefix: r.prefix.endsWith(PUTBACK_SEP) ? r.prefix : r.prefix + PUTBACK_SEP });
+    const noteOf = (to, change) => { const run = activeSessions.get(to.slice(5)); if (run) run._putbackBelt = change(run._putbackBelt); };   // an ended run needs none
+    const put = (to, text, prefix) => {
+      store.set(to, text, null, undefined, { prepended: prefix.length });
+      noteOf(to, (belt) => noteBelt(belt, { version: store.version, prefix: prefix.endsWith(PUTBACK_SEP) ? prefix : prefix + PUTBACK_SEP }));
     };
     const begin = (late) => {
-      if (lives() || store.goesElsewhere(was)) return;   // …or its words went on already, with the run that was begun first
-      moved = typeof store.get(was) === 'string' ? store.get(was) : '';
-      const r = draftGoesOn(moved, store.get(key), late);
-      if (r) { lay(r); store.delete(was); log(`[draft] ${id}: the box of its conversation's ended run ${from} goes on here (${moved.length} chars${late ? ', once the drafts read again' : ''})`); }
-      store.goneOn(was, (value) => {
-        if (lives()) return false;
-        if (store.late(key, value)) return true;   // this run ended as well, and its words went on
-        const l = lateDraft({ moved, prefix: laid ? laid.prefix : '', now: store.get(key), value });
+      if (activeSessions.has(from) || store.goneTo(was)) return;   // …or its words went on already, with the run that was begun first
+      const moved = typeof store.get(was) === 'string' ? store.get(was) : '', writes = store.lastWrites(was), r = draftGoesOn(moved, store.get(key), late);
+      if (r) { put(key, r.text, r.prefix); store.delete(was); log(`[draft] ${id}: the box of its conversation's ended run ${from} goes on here (${moved.length} chars${late ? ', once the drafts read again' : ''})`); }
+      const gone = r ? store.version : Infinity; let pieces = frontOf(moved, writes);
+      store.goneOn(was, key, (value, basedOn, by) => {
+        if (activeSessions.has(from)) return false;
+        let to = key;   // …where the words stand now: the run they went to may have ended as well
+        for (let next; !activeSessions.has(to.slice(5)) && (next = store.goneTo(to));) to = next;
+        const l = lateDraft({ pieces, gone, was: moved, now: store.get(to), value, basedOn, by });
         if (!l) return true;
-        lay(l); moved = l.moved;
-        log(`[draft] ${id}: a page wrote under the ended run ${from} after its words went on: what is new in it stands here (${value.length} chars)`);
+        pieces = l.pieces;
+        if (l.put) put(to, l.text, l.put);
+        else { if (l.text) store.set(to, l.text, null); else store.delete(to); noteOf(to, (belt) => beltSwap(belt, l.old, l.fresh)); }
+        log(`[draft] ${to.slice(5)}: a page wrote under the ended run ${from} after its words went on: its box stands here (${value.length} chars)`);
         return true;
       });
     };

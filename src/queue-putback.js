@@ -217,24 +217,104 @@ function draftGoesOn(text, now, shown = false) {
   const prefix = (rest || shown) && !words.endsWith(PUTBACK_SEP) ? words + PUTBACK_SEP : words;
   return { text: prefix + rest, prefix };
 }
-/** …AND WHAT A PAGE STILL WRITES UNDER THE ENDED RUN after its words went on (its last autosave, a page that was away). `moved` = what
- *  went on, `prefix` = how it was laid in the new box, `now` = that box, `value` = the page's write. Old words are never laid a second
- *  time, new ones are never lost. The write goes on from `moved`, or from its tail behind a blank line (a page that had not seen what the
- *  end put in front). → null: nothing in it is new · { text, prefix, moved, grown: true }: the words that went on still stand in front
- *  there, so it takes their place · { …, grown: false }: they were sent or changed since, so what is new in it goes in front. */
-function lateDraft({ moved = '', prefix = '', now = '', value = '' } = {}) {
-  const v = typeof value === 'string' ? value : '', n = typeof now === 'string' ? now : '';
-  if (!v.trim() || moved.includes(v) || n.includes(v)) return null;
-  let at = 0;   // where in `moved` the part begins that the write goes on from
-  while (at >= 0 && !v.startsWith(moved.slice(at))) { const next = moved.indexOf(PUTBACK_SEP, at); at = next < 0 ? -1 : next + PUTBACK_SEP.length; }
-  const whole = v.includes(moved) ? v : at < 0 ? null : moved.slice(0, at) + v;
-  if (whole !== null && prefix && n.startsWith(prefix)) return { ...draftGoesOn(whole, n.slice(prefix.length), prefix !== moved), moved: whole, grown: true };
-  const add = draftGoesOn(at < 0 ? v : v.slice(moved.length - at).trimStart(), n, true);
-  return add && { ...add, moved: v, grown: false };
+/** …AND WHAT A PAGE STILL WRITES UNDER THE ENDED RUN after its words went on (主开发 r17202). A SAVE IS THAT PAGE'S WHOLE BOX, no piece of news: a page that was away sends all it saved,
+ *  one behind the other. So the hub keeps, front to back, the PIECES those words are made of (ids, text and numbers, nothing else):
+ *    { text, at, by }              what stood in the old box, by who wrote it last there: each put-back an end laid in front, then the words behind it (frontOf)
+ *    { text, by, late: true, old } what a late save laid; `old` = of that page's box, what had left the new one by then (sent, changed): its next save holds it still
+ *  WHOSE PLACE a save takes (lateDraft), whole: longer, shorter, changed in the middle, or empty —
+ *    · the piece this very page (`by`) wrote before; else the pieces it had SEEN (`basedOn` ≥ `at`, or its own), as long as it wrote before it heard that they went on
+ *      (`gone`: from then on its old box may have been emptied by the move itself, and what it holds says nothing of them);
+ *    · else, of a page nobody can say that of, the words its text goes on FROM: all of them stand in it, none is lost.
+ *  A page that had not seen them puts its text in front, once: its next save is the first rule's. WHERE WHAT IT WOULD REPLACE STANDS NO MORE (sent, or changed by a person) only what is new
+ *  AS A WHOLE goes in front: whole parts, between blank lines, never a piece inside another word (newParts). An empty box takes away what it held, never what it had not seen. */
+const isGap = (c) => /\s/.test(c);
+const wordChar = (c) => /[\p{L}\p{N}_]/u.test(c);
+/** where `text` stands in `box` as whole parts (at its ends, or between blank lines) → [from, to), or null */
+function standsAt(box, text) {
+  const t = text.trim();
+  if (!t) return null;
+  const free = (i, step, end) => { let lines = 0; for (; i !== end && isGap(box[i]); i += step) if (box[i] === '\n') lines++; return i === end || lines > 1; };
+  for (let i = box.indexOf(t); i >= 0; i = box.indexOf(t, i + 1)) if (free(i - 1, -1, -1) && free(i + t.length, 1, box.length)) return [i, i + t.length];
+  return null;
+}
+/** `text` in the place of `old` in `box`, the rest as it is (blank: `old` goes, with its blank line) → the box, or null: `old` does not stand there */
+function swapPart(box, old, text) {
+  const at = standsAt(box, old);
+  if (!at) return null;
+  const head = box.slice(0, at[0]), tail = box.slice(at[1]);
+  if (text.trim()) return head + (tail ? text.trimEnd() : text) + tail;
+  return !head.trim() ? tail.trimStart() : !tail.trim() ? head.trimEnd() : head + tail.trimStart();
+}
+const partsOf = (text) => text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+/** what of `text` is new as a whole part beside the texts `known`; of a part that goes on from a known one in its next line, the lines behind it → { text, old: its parts that are known } */
+function newParts(text, known) {
+  const have = new Set(known.filter(Boolean).flatMap(partsOf)), sizes = new Set([...have].map((p) => p.length)), fresh = [], old = [];
+  for (const p of partsOf(text)) {
+    let from = have.has(p) ? p.length : 0;
+    for (let nl = p.lastIndexOf('\n'); nl > 0 && !from; nl = p.lastIndexOf('\n', nl - 1)) if (sizes.has(nl) && have.has(p.slice(0, nl))) from = nl;
+    if (from) old.push(p.slice(0, from));
+    if (from < p.length) fresh.push(p.slice(from).trim());
+  }
+  return { text: old.length ? fresh.join(PUTBACK_SEP) : text, old: old.join(PUTBACK_SEP) };
+}
+/** the pieces of what went on: `moved` as it stood, `writes` = SyncStore lastWrites */
+function frontOf(moved, { laid = [], at = 0, by = null } = {}) {
+  const out = []; let rest = typeof moved === 'string' ? moved : '';
+  for (const l of laid) {
+    if (!rest.startsWith(l.prefix)) return [{ text: moved, at: Math.max(at, laid[0].at), by: null }];   // not made of these: nothing is said of its parts
+    out.push({ text: l.prefix, at: l.at, by: null }); rest = rest.slice(l.prefix.length);
+  }
+  return [...out, { text: rest, at, by }];
+}
+/** `was` = all that went on, `now` = the new box, `value` = the save → null: nothing changes · { text, pieces, put }: `put` stands in front of the box · { text, pieces, old, fresh }: `fresh`
+ *  stands where `old` stood */
+function lateDraft({ pieces = [], gone = Infinity, was = '', now = '', value = '', basedOn, by = null } = {}) {
+  const v = typeof value === 'string' ? value : '', box = typeof now === 'string' ? now : '', textOf = (list) => list.map((p) => p.text).join('');
+  const mine = by ? pieces.findIndex((p) => p.late && p.by === by) : -1;
+  let a = mine, b = mine + 1;
+  if (mine < 0 && Number.isSafeInteger(basedOn) && basedOn < gone) {
+    a = pieces.findIndex((p) => !p.late && (p.at <= basedOn || (!!by && p.by === by)));
+    for (b = a + 1; a >= 0 && b < pieces.length && !pieces[b].late;) b++;
+  }
+  const inFront = (text, old, rest) => { const put = text.endsWith(PUTBACK_SEP) ? text : text + PUTBACK_SEP; return { text: put + box, put, pieces: [{ text, by, late: true, old }, ...rest] }; };
+  if (a >= 0) {
+    const stood = textOf(pieces.slice(a, b)), left = mine < 0 ? '' : pieces[a].old, text = left ? newParts(v, [left]).text : v;
+    const others = [...pieces.slice(0, a), ...pieces.slice(b)], inPlace = () => [...pieces.slice(0, a), { text, by, late: true, old: left }, ...pieces.slice(b)];
+    if (text.trim() === stood.trim()) return null;
+    if (stood.trim()) {
+      const t = swapPart(box, stood, text);
+      if (t !== null) return { text: t, old: stood, fresh: text, pieces: inPlace() };
+      const n = newParts(v, [left, stood, box]);
+      return n.text.trim() ? inFront(n.text, [left, stood, n.old].filter((x) => x.trim()).join(PUTBACK_SEP), others) : null;
+    }
+    const ahead = textOf(pieces.slice(0, a).filter((p) => !p.late)), both = ahead.trimEnd() + PUTBACK_SEP + text, t = swapPart(box, ahead, both);   // it typed behind words it had not seen come back
+    return t !== null ? { text: t, old: ahead, fresh: both, pieces: inPlace() } : inFront(text, left, others);
+  }
+  if (!v.trim()) return null;
+  const goesOn = (from) => { const f = from.trimEnd(); return !!f.trim() && v.startsWith(f) && (v.length === f.length || !wordChar(v[f.length])); };
+  const first = pieces.findIndex((p) => !p.late), went = pieces.filter((p) => !p.late), whole = textOf(went);
+  for (let cut = 0; cut >= 0;) {   // …from all that went on, or from its end behind a blank line
+    const from = whole.slice(cut), t = goesOn(from) ? swapPart(box, from, v) : null;
+    if (t !== null) return v.trim() === from.trim() ? null : { text: t, old: from, fresh: v, pieces: [...pieces.slice(0, first), ...(cut ? [{ text: whole.slice(0, cut), at: went[0].at, by: null }] : []), { text: v, by, late: true, old: '' }, ...pieces.slice(first + went.length)] };
+    const next = whole.indexOf(PUTBACK_SEP, cut); cut = next < 0 ? -1 : next + PUTBACK_SEP.length;
+  }
+  for (const [i, p] of pieces.entries()) {
+    const t = p.late && goesOn(p.text) ? swapPart(box, p.text, v) : null;
+    if (t !== null) return v.trim() === p.text.trim() ? null : { text: t, old: p.text, fresh: v, pieces: [...pieces.slice(0, i), { ...p, text: v, by }, ...pieces.slice(i + 1)] };
+  }
+  const n = newParts(v, [box, was, ...pieces.flatMap((p) => [p.text, p.old])]);
+  return n.text.trim() ? inFront(n.text, n.old, pieces) : null;
+}
+/** …and the belt of the run that box is of: a page that had not seen the piece is given the one that stands there now */
+function beltSwap(belt, old, text) {
+  return (Array.isArray(belt) ? belt : []).flatMap((e) => {
+    const p = e && typeof e.prefix === 'string' ? swapPart(e.prefix, old, text) : null;
+    return p === null ? [e] : p.trim() ? [{ version: e.version, prefix: p.trimEnd() + PUTBACK_SEP }] : [];
+  });
 }
 
 module.exports = {
   PUTBACK_ITEM_MAX_CHARS, PUTBACK_TOTAL_MAX_CHARS, PUTBACK_SEP, PUTBACK_MAX_ITEMS, PUTBACK_BELT_MAX,
   droppedRecordFor, queueDroppedOf, mergeDraft, landDraftPrepend, putbackNotice, drainedWasStopped, beltValue, noteBelt,
-  DRAFT_LANDING_TABLE, landDraft, draftGoesOn, lateDraft,
+  DRAFT_LANDING_TABLE, landDraft, draftGoesOn, lateDraft, frontOf, standsAt, newParts, beltSwap,
 };

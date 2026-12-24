@@ -2,9 +2,10 @@
 // test-draft-goes-on.mjs — WHAT A PERSON HAD TYPED GOES ON WITH ITS CONVERSATION (row B-cf46, 主开发 r17167, lane bl-paired-term). A chat's box is kept under its RUN's id, and
 // a Resume begins a new run: words typed and not sent, and words the end of a program had put back, stood under a run nobody shows any more. The new box was empty.
 // THE RIG: the REAL create, the REAL end of a program (src/server/session-stdout.js over a stand-in pty) and a person's REAL Terminate, the REAL drafts store on a file, the REAL
-// kept records, and pages: the REAL StateSync (src/lib/utils.js, cut verbatim) behind the REAL door (src/ws-handler.js). Nothing is spawned.
+// kept records, and pages: the REAL StateSync over the REAL socket manager (src/lib/utils.js, src/lib/ws.js, cut verbatim) behind the REAL door (src/ws-handler.js). Nothing is spawned.
 //   ① the scene: typed, the program ends, Resume (and the starts nobody pressed) · ② moved once · ③ a run that lives, a fork, a terminal, another machine
-//   ④ the hub restarted in between · ⑤ the drafts cannot be read · ⑥ what a page still writes under the ended run · ⑦ the page's box at an end, and the sentence
+//   ④ the hub restarted in between · ⑤ the drafts cannot be read · ⑥ what a page still writes under the ended run, all it saved while away too (r17202) · ⑦ the page's box at an
+//   end, and the sentence · ⑧ what is left behind in the store holds no run
 // Run: node scripts/test-draft-goes-on.mjs
 import { scratchDir, scratchHome, landingWriter, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
@@ -14,6 +15,8 @@ import { mutantCopies } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 process.env.HOME = scratchHome('draft-goes-on-home');   // the person's own ~/.claude is never read
@@ -29,6 +32,11 @@ const UTILS = read('src/lib/utils.js'), c0 = UTILS.indexOf('class StateSync {'),
 if (!(c0 > 0 && c1 > c0)) throw new Error('src/lib/utils.js: StateSync is not where this suite cuts it');
 const syncClass = (stores) => new Function('fetch', 'arrivalVerdict', UTILS.slice(c0, c1) + '\nreturn StateSync;')(async (url) => { const a = stores[String(url).split('/').pop()].snapshotAnswer(); return { ok: a.status === 200, json: async () => JSON.parse(J(a.body)) }; }, require(at('src/sync-arrival.js')).arrivalVerdict);
 
+// …and its socket manager: what is saved while the socket is down waits in order, and goes out at once when it is back, behind the store's own «what did I miss»
+const WIRE = read('src/lib/ws.js'), w0 = WIRE.indexOf('const ATTACH_CAPS'), w1 = WIRE.indexOf('\nexport {');
+if (!(w0 > 0 && w1 > w0)) throw new Error('src/lib/ws.js: WsManager is not where this suite cuts it');
+const managerOver = (src, WebSocket, later) => new (new Function('WebSocket', 'location', 'fetch', 'setTimeout', 'metric', 'window', src.slice(src.indexOf('const ATTACH_CAPS'), src.indexOf('\nexport {')) + '\nreturn WsManager;')(WebSocket, { protocol: 'http:', host: 'hub' }, async () => ({ status: 200 }), later, () => { }, {}))();
+
 // ── one hub's time over an instance's folders ───────────────────────────────────────────────────────────────────────────────────────────
 let instances = 0;
 const folders = () => { const root = path.join(scratchDir('goes-on-hub'), String(++instances)), F = { root, meta: path.join(root, 'meta'), buf: path.join(root, 'buf'), sock: path.join(root, 'sock'), drafts: path.join(root, 'drafts.json') }; for (const d of [F.meta, F.buf, F.sock]) fs.mkdirSync(d, { recursive: true }); return F; };
@@ -39,7 +47,8 @@ fs.promises.readFile = function (p, ...a) { if (REFUSE.has(String(p))) return Pr
 const PARTS = { create: 'src/ws-create.js', door: 'src/ws-handler.js', stdout: 'src/server/session-stdout.js', store: 'src/sync-store.js', ops: 'src/server/conversation-ops.js', writer: 'src/server/queue-putback.js', rule: 'src/queue-putback.js' };
 /** a RED copy: one named edit of one part; `red.writer` is loaded through a create that reads it */
 const RED = (k, from, to, tag) => ({ [k]: M.load(PARTS[k], anchored(read(PARTS[k]), from, to, tag), tag) });
-const RED_WRITER = (from, to, tag) => { const f = M.write(PARTS.writer, anchored(read(PARTS.writer), from, to, tag), tag); return RED('create', "require('./server/queue-putback.js').create({ getSyncStore }).goesOn(", `require(${J(f)}).create({ getSyncStore }).goesOn(`, tag + '-read'); };
+const RED_WRITER = (from, to, tag) => { const f = M.write(PARTS.writer, anchored(read(PARTS.writer), from, to, tag), tag); return RED('create', "require('./server/queue-putback.js').create({ getSyncStore, activeSessions }).goesOn(", `require(${J(f)}).create({ getSyncStore, activeSessions }).goesOn(`, tag + '-read'); };
+const RED_RULE = (from, to, tag) => { const f = M.write(PARTS.rule, anchored(read(PARTS.rule), from, to, tag), tag + '-rule'); return RED_WRITER("require('../queue-putback.js');", `require(${J(f)});`, tag); };
 function hubOn(F, { mods = {} } = {}) {
   const part = (k) => mods[k] || require(at(PARTS[k]));
   const active = new Map(), pages = new Set(), on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
@@ -58,16 +67,28 @@ function hubOn(F, { mods = {} } = {}) {
     broadcastActiveSessions() { }, refreshWebuiPids() { }, broadcastToSession: told, readLayouts: () => ({}), writeLayouts() { }, ...metaDoor }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
   part('door').registerWsHandler(wss, ctx);
   const hub = { F, active, store, api, H, wss, ptys };
-  /** a page of the person: its socket, its own store of drafts, and what it heard; `type` = the box's autosave; `box` = what a window opened on that run shows */
+  /** a page of the person: its socket manager over a socket of the door's, its own store of drafts, and what it heard; `type` = the box's autosave; `box` = what a window opened on that run
+   *  shows; `away` / `back` = its link goes and comes; `deaf` = the hub's answers are lost on their way */
   hub.page = async () => {
-    const globals = [], states = [], hears = {}, P = { heard: [], hear: (m) => { P.heard.push(m); }, up: true };
-    const sock = { readyState: 1, bufferedAmount: 0, send: (t) => { if (P.up) { const m = JSON.parse(t); P.heard.push(m); for (const g of [...globals]) g(m); } }, on: (ev, fn) => { hears[ev] = fn; }, ping() { }, terminate() { }, close() { } };
-    wss.clients.add(sock); on.connection(sock); pages.add(P);
-    P.sync = new (syncClass(stores))({ onGlobal: (h) => globals.push(h), onStateChange: (h) => states.push(h), send: (d) => { hears.message(J(d)); } });
+    const P = { heard: [], hear: (m) => { P.heard.push(m); }, deaf: false }, later = [];
+    class Wire {
+      constructor() { this.readyState = 0; P.wire = this; }
+      open() {
+        const hears = this.hears = {}, end = this.end = { readyState: 1, bufferedAmount: 0, on: (ev, fn) => { hears[ev] = fn; }, ping() { }, terminate() { }, close() { },
+          send: (t) => { if (this.readyState === 1 && !P.deaf) { P.heard.push(JSON.parse(t)); this.onmessage({ data: t }); } } };
+        wss.clients.add(end); on.connection(end); this.readyState = 1; this.onopen();
+      }
+      send(t) { this.hears.message(t); }
+      drop() { this.readyState = this.end.readyState = 3; wss.clients.delete(this.end); this.hears.close(); this.onclose({ code: 1006 }); }
+    }
+    const manager = managerOver(mods.wire || WIRE, Wire, (fn) => { later.push(fn); return 0; });
+    P.sync = new (syncClass(stores))(manager); P.wire.open(); pages.add(P);
     P.read = await P.sync.init('drafts');
     P.type = (run, words) => P.sync.set('drafts', 'chat:' + run, words);
     P.box = (run) => P.sync.get('drafts', 'chat:' + run) || '';
-    P.press = (m) => hears.message(J(m));
+    P.press = (m) => P.wire.hears.message(J(m));
+    P.away = () => P.wire.drop();
+    P.back = () => { P.deaf = false; for (const fn of later.splice(0)) fn(); P.wire.open(); };
     return P;
   };
   return hub;
@@ -114,7 +135,7 @@ say('— ② moved, once —');
     A.type(two.id, 'the second run\'s own'); await ends(hub, two); const three = await start(hub, cid);
     return { old, page: A.box(one.id), third: box(hub, three) };
   };
-  const now = await scene({}), was = await scene(RED_WRITER('lay(r); store.delete(was); log(', 'lay(r); log(', 'copied, not moved'));
+  const now = await scene({}), was = await scene(RED_WRITER('put(key, r.text, r.prefix); store.delete(was); log(', 'put(key, r.text, r.prefix); log(', 'copied, not moved'));
   ok(now.old === null && now.page === '' && now.third === 'the second run\'s own', 'the ended run holds nothing any more, at the hub and on the page; the run after next takes the last one\'s words alone', now);
   ok(was.old === BOTH, `RED (copied): the words stand in two places — ${J(was)}`);
 }
@@ -124,14 +145,22 @@ say('— ③ who keeps or takes nothing —');
   // a run that lives: its end was asked and could not be proven, so it is noted and still listed
   const lives = async (W) => {
     const hub = hubOn(folders()), A = await hub.page(), cid = CID(), one = await start(hub, cid), lines = []; A.type(one.id, WORDS); OPS.noteRun(hub.active, one.id, one.session);
-    const noted = OPS.lastChatOf(hub.active, 'claude', null, cid) === one.id, go = (alive) => W.create({ getSyncStore: (n) => (n === 'drafts' ? hub.store : null), log: (l) => lines.push(l) }).goesOn({}, 'another-run', one.id, alive);
-    go(() => hub.active.has(one.id)); const kept = box(hub, one), taken = hub.store.get('chat:another-run') ?? null; go(() => false);
+    const noted = OPS.lastChatOf(hub.active, 'claude', null, cid) === one.id, go = (listed) => W.create({ getSyncStore: (n) => (n === 'drafts' ? hub.store : null), activeSessions: listed, log: (l) => lines.push(l) }).goesOn('another-run', one.id);
+    go(hub.active); const kept = box(hub, one), taken = hub.store.get('chat:another-run') ?? null; go(new Map());
     return { noted, kept, taken, after: hub.store.get('chat:another-run') ?? null, lines };
   };
-  const W = require(at(PARTS.writer)), now = await lives(W), was = await lives(M.load(PARTS.writer, anchored(read(PARTS.writer), 'if (lives() || store', 'if (store', 'a run that lives is not asked'), 'living'));
+  const W = require(at(PARTS.writer)), now = await lives(W), was = await lives(M.load(PARTS.writer, anchored(read(PARTS.writer), 'if (activeSessions.has(from) || store', 'if (store', 'a run that lives is not asked'), 'living'));
   ok(now.noted && now.kept === WORDS && now.taken === null && now.after === WORDS, 'a run that is still listed keeps its own words; once it is gone they go on', now);
   ok(was.kept === null && was.taken === WORDS, `RED (not asked): the words leave a run that lives — ${J(was)}`);
   ok(now.lines.length === 1 && !now.lines[0].includes(WORDS) && now.lines[0].includes(`${WORDS.length} chars`), 'the journal says how much went on, never what', now.lines);
+  // two Resumes begun from one ended run: the words go with the first, and so does what a page still writes under the ended one
+  const both = async (W) => {
+    const hub = hubOn(folders()), P = await hub.page(), w = W.create({ getSyncStore: () => hub.store, activeSessions: new Map([['r-2', {}], ['r-3', {}]]), log() { } }), at2 = (id) => hub.store.get('chat:' + id) ?? null;
+    P.type('r-1', WORDS); w.goesOn('r-2', 'r-1'); w.goesOn('r-3', 'r-1'); const once = [at2('r-2'), at2('r-3')]; P.type('r-1', WORDS + ', and more'); return { once, late: [at2('r-2'), at2('r-3')] };
+  };
+  const b1 = await both(W), b2 = await both(M.load(PARTS.writer, anchored(read(PARTS.writer), 'if (activeSessions.has(from) || store.goneTo(was)) return;', 'if (activeSessions.has(from)) return;', 'the first is not asked for'), 'the-second-too'));
+  ok(J(b1) === J({ once: [WORDS, null], late: [WORDS + ', and more', null] }), 'two Resumes begun from one ended run: its words, and what is written there late, stand with the first', b1);
+  ok(b2.late[0] === WORDS && b2.late[1] !== null, `RED (the first not asked for): the late words stand with the second — ${J(b2.late)}`);
   // a fork, then the conversation itself
   const fork = async (mods) => { const hub = hubOn(folders(), { mods }), A = await hub.page(), cid = CID(), one = await typedAndEnded(hub, cid, A), f = await start(hub, cid, { fork: true }), own = { fork: box(hub, f), old: box(hub, one) }; await ends(hub, f); const two = await start(hub, cid); return { ...own, next: box(hub, two) }; };   // (while the fork waits for its first message the conversation itself is refused by name)
   const f1 = await fork({}), f2 = await fork(RED('create', "!!data.resume && !!data.resumeId && !data.fork;", "!!data.resume && !!data.resumeId;", 'a fork takes them along'));
@@ -163,7 +192,7 @@ say('— ④ the hub restarted in between —');
     const next = hubOn(F, { mods }), P = await next.page(), two = await start(next, cid);
     return { box: P.box(two.id), old: box(next, one) };
   };
-  const NOT_KEPT = RED('create', "const keptChat = goesOnHere() ? await OPS.keptChatOf(backend, String(data.resumeId)) : null;", 'const keptChat = null;', 'the kept record is not asked');
+  const NOT_KEPT = RED('create', "const keptChat = goesOnHere() && !OPS.lastChatOf(activeSessions, backend, data.hostId, data.resumeId) ? await OPS.keptChatOf(backend, String(data.resumeId)) : null;", 'const keptChat = null;', 'the kept record is not asked');
   for (const [what, o] of [['its program ended by itself', {}], ['a person ended it', { press: true }]]) {
     const now = await between({}, o), was = await between(NOT_KEPT, o);
     ok(now.box === WORDS && now.old === null, `${what}, the hub restarted, Resume: the box holds the words`, now);
@@ -172,6 +201,14 @@ say('— ④ the hub restarted in between —');
   const m1 = await between({}, { other: true }), m2 = await between(RED('create', "keptChat && keptChat.host === (session.host || '') ?", 'keptChat ?', 'the record\'s machine is not asked'), { other: true });
   ok(m1.box === '' && m1.old === WORDS, 'the kept record of a copy on another machine gives nothing to this one', m1);
   ok(m2.box === WORDS, `RED (its machine not asked): the copy's words land here — ${J(m2)}`);
+}
+
+{
+  // the kept record is read only where this hub's memory knows nothing
+  const real = OPS.keptChatOf, asks = async (mods) => { const hub = hubOn(folders(), { mods }), A = await hub.page(), cid = CID(); await typedAndEnded(hub, cid, A); let n = 0; OPS.keptChatOf = (...a) => { n++; return real(...a); }; try { await start(hub, cid); const known = n; await start(hubOn(folders(), { mods }), cid); return [known, n - known]; } finally { OPS.keptChatOf = real; } };
+  const now = await asks({}), was = await asks(RED('create', 'goesOnHere() && !OPS.lastChatOf(activeSessions, backend, data.hostId, data.resumeId) ? await', 'goesOnHere() ? await', 'the kept record is asked each time'));   // stale-pins: kept — the red copy's own text
+  ok(J(now) === '[0,1]', 'the kept record is asked only where this hub\'s memory knows nothing: not after an end it saw, once where it saw none', now);
+  ok(J(was) === '[1,1]', `RED (asked each time): ${J(was)}`);
 }
 
 say('— ⑤ the drafts cannot be read —');
@@ -206,19 +243,87 @@ say('— ⑥ what a page still writes under the ended run —');
     B.type(two.id, ''); await ends(hub, two); const three = await start(hub, cid); A.type(one.id, 'from a page that was away'); out.chain = { two: box(hub, two), three: box(hub, three) };
     return out;
   };
-  const now = await late({}), was = await late(RED('store', '    if (senderWs && this.late(key, value)) { this._ack(key, senderWs); return; }', '    ', 'the ended run takes it as before')), unchained = await late(RED_WRITER('        if (store.late(key, value)) return true;', '        ', 'the next run is not asked'));
+  const now = await late({}), was = await late(RED('store', '    if (senderWs && this.late(key, value, basedOn, senderWs)) { this._ack(key, senderWs); return; }', '    ', 'the ended run takes it as before')), unchained = await late(RED_WRITER('for (let next; !activeSessions.has(to.slice(5)) && (next = store.goneTo(to));) to = next;', '', 'the next run is not asked'));
   ok(now.same.box === WORDS && now.same.old === null, 'the same words again: nothing is laid twice, and the ended run holds nothing', now.same);
   ok(now.grown.box === WORDS + ', and more' && now.grown.b === now.grown.box && now.grown.old === null, 'typed on to the last moment: the longer form stands in the new box, on every page', now.grown);
   ok(now.sent.box === 'and this\n\nthe next message' && now.sent.old === null, 'the words were sent since: only what is new in the write goes in front', now.sent);
   ok(now.chain.two === null && now.chain.three === 'from a page that was away\n\n', 'the run they went to has ended as well: the write goes on to the one after it', now.chain);
   ok(was.grown.box === WORDS && was.grown.old === WORDS + ', and more', `RED (taken as before): the last words stand under the ended run — ${J(was.grown)}`);
   ok(unchained.chain.two !== null && unchained.chain.three === null, `RED (one step alone): they stand under the second ended run — ${J(unchained.chain)}`);
+
+  // A PAGE THAT WAS AWAY (主开发 r17202): its box stays open while its link is down, and all it saved goes out at once when it is back. Each save is its WHOLE box
+  const NEWS = RED_RULE('  if (a >= 0) {', '  if (false) {', 'each save is a piece of news'), D2 = '\n\n';
+  /** the page `A` types `before`, its link goes, the run ends and is resumed (`meanwhile` = what is done in the new box), it saves each of `saves`, and its link is back */
+  const away = async (mods, { before = null, saves = [], meanwhile = () => { }, lost = false }) => {
+    const hub = hubOn(folders(), { mods }), A = await hub.page(), D = await hub.page(), cid = CID(), one = await start(hub, cid);
+    if (lost) A.deaf = true; if (before !== null) A.type(one.id, before); A.away(); await ends(hub, one); const two = await start(hub, cid); meanwhile(D, two.id);
+    for (const words of saves) A.type(one.id, words); const queued = box(hub, two); A.back();
+    return { box: box(hub, two), page: D.box(two.id), old: box(hub, one), queued, hub, D, A, two, one };
+  };
+  const seen = ({ box: b, page, old }) => J({ box: b, page, old }), is = (x, words) => (x.box ?? '').trim() === words && x.page.trim() === words && x.old === null;
+  const FIX = ['please chekc the tests', 'please check the tests', 'please check the tests and push'];
+  const c1 = await away({}, { saves: FIX }), c2 = await away(NEWS, { saves: FIX });
+  ok(is(c1, FIX[2]) && c1.queued === null, 'three autosaves of a page that was away, a correction in the second: the new box holds its last text, once', seen(c1));
+  ok(c2.box.includes(FIX[0]) && c2.box.includes(FIX[2]), `RED (each save a piece of news): one more copy for the correction — ${J(c2.box)}`);
+  const NO_CLEAR = RED('store', "    if (senderWs && this.late(key, '', basedOn, senderWs)) { this._ack(key, senderWs); return; }", '    ', 'an emptied box is not asked');
+  const e1 = await away({}, { saves: ['wrong idea', ''] }), e2 = await away(NO_CLEAR, { saves: ['wrong idea', ''] }), e3 = await away({}, { before: WORDS, saves: [''] });
+  ok(e1.box === null && e1.page === '' && e3.box === null && e3.page === '' && e3.old === null, 'a save and then an emptied box: the new box is empty; so it is where the words had gone on before the page took them out', { saved: seen(e1), synced: seen(e3) });
+  ok((e2.box || '').trim() === 'wrong idea', `RED (an emptied box not asked): the words the person took out come back — ${J(e2.box)}`);
+  const PARA = 'para one\n\npara two', m1 = await away({}, { before: PARA, saves: ['para 1\n\npara two'] }), m2 = await away(NEWS, { before: PARA, saves: ['para 1\n\npara two'] }), m3 = await away({}, { before: PARA, saves: ['para one'] });
+  ok(is(m1, 'para 1\n\npara two') && is(m3, 'para one'), 'a word changed in the middle of a synced draft of two paragraphs, or the second taken out: the page\'s box stands there as it is', { changed: seen(m1), shorter: seen(m3) });
+  ok(m2.box.includes('para one') && m2.box.includes('para 1'), `RED (a piece of news): both stand there — ${J(m2.box)}`);
+  // the page is the same one over all its sockets: a save whose answer was lost with the link is its own
+  const NAMELESS = { wire: anchored(WIRE, "    if (d && d.type === 'state-set' && d.store === 'drafts' && !d.writer) d = { ...d, writer: this.layoutWriter };", '    ', 'a save says no page') };
+  const l1 = await away({}, { before: FIX[0], lost: true, saves: [FIX[1]] }), l2 = await away(NAMELESS, { before: FIX[0], lost: true, saves: [FIX[1]] });
+  ok(is(l1, FIX[1]), 'the answer to its last save was lost with the link: what it corrects then still takes that save\'s place', seen(l1));
+  ok(l2.box.includes(FIX[0]) && l2.box.includes(FIX[1]), `RED (a save says no page): both stand there — ${J(l2.box)}`);
+  // …but what it had not seen as it wrote is not its own: a message put back while its save was on its way, and the link gone before it heard of either
+  const crossed = async (mods) => {
+    const hub = hubOn(folders(), { mods }), A = await hub.page(), cid = CID(), one = await start(hub, cid); A.type(one.id, WORDS); A.deaf = true;
+    await quiet(() => { for (const f of [...one.pty.data]) f(J(back('s' + (++seq), 'waited behind the turn')) + '\n'); }); A.type(one.id, WORDS + ', mroe'); const stood = box(hub, one); A.away();
+    await ends(hub, one); const two = await start(hub, cid); A.type(one.id, WORDS + ', more'); A.back(); return { stood, box: box(hub, two), page: A.box(two.id), old: box(hub, one) };
+  };
+  const x1 = await crossed({}), x2 = await crossed(RED('store', "saw: op.op === 'set' && Number.isSafeInteger(op.basedOn) ? op.basedOn : op.version };", 'saw: op.version };', 'its last save is all its own'));
+  ok(x1.stood === BOTH + ', mroe' && is(x1, BOTH + ', more'), 'a message put back that crossed its last save stays in front of what it corrects then', x1);
+  ok(x2.box === WORDS + ', more', `RED (its last save taken for all its own): the message put back is gone — ${J(x2.box)}`);
+  // a page that had NOT seen the words: its own go in front, once
+  const other = async (mods) => {
+    const hub = hubOn(folders(), { mods }), A = await hub.page(), D = await hub.page(), cid = CID(), one = await start(hub, cid);
+    D.away(); A.type(one.id, 'from the phone'); D.type(one.id, 'from teh desk'); D.type(one.id, 'from the desk'); await ends(hub, one); const two = await start(hub, cid); D.back(); return { box: box(hub, two), a: A.box(two.id), d: D.box(two.id) };
+  };
+  const o1 = await other({}), o2 = await other(RED_RULE('(p.at <= basedOn || ', '(true || ', 'every page has seen them'));
+  ok(o1.box === 'from the desk\n\nfrom the phone' && o1.a === o1.box && o1.d === o1.box, 'a page that had not seen what went on puts its own words in front, once, and takes nothing away', o1);
+  ok(!o2.box.includes('from the phone'), `RED (taken for a page that had seen them): the other page's words are gone — ${J(o2.box)}`);
+  // sent since, or changed by a person in the new box
+  const THEN = [WORDS, WORDS + '\n\nand a new thuoght', WORDS + '\n\nand a new thought'], sent = { before: WORDS, saves: THEN, meanwhile: (D, id) => D.type(id, '') };
+  const s1 = await away({}, sent), s2 = await away(RED_RULE('const n = newParts(v, [left, stood, box]);', "const n = { text: v, old: '' };", 'the whole box again'), { ...sent, saves: THEN.slice(0, 2) });
+  ok(is(s1, 'and a new thought'), 'the words were sent from the new box meanwhile: only the part that is new as a whole goes in, and its correction takes its place', seen(s1));
+  ok(s2.box.includes(WORDS), `RED (the whole box again): what was sent stands there again — ${J(s2.box)}`);
+  const beside = { before: WORDS, saves: ['words to send'], meanwhile: (D, id) => D.type(id, WORDS + '\n\ntyped at the desk') }, grown = { ...beside, meanwhile: (D, id) => D.type(id, WORDS + ' typed on at the desk') };
+  const g1 = await away({}, beside), g2 = await away({}, grown), g3 = await away(RED_RULE('if (free(i - 1, -1, -1) && free(i + t.length, 1, box.length)) return', 'if (true) return', 'a piece of a text counts'), grown);
+  ok(is(g1, 'words to send\n\ntyped at the desk') && is(g2, 'words to send\n\n' + WORDS + ' typed on at the desk'), 'a person typed behind them in the new box: they still stand, and are replaced alone; typed on in the same line they stand no more, and the page\'s text goes in front', { behind: seen(g1), on: seen(g2) });
+  ok(g3.box.trim() === 'words to send typed on at the desk', `RED (a piece of a text counts): two people's halves in one line — ${J(g3.box)}`);
+  // the belt of the new run knows what stands there now; a restore goes the same road
+  const belted = async (mods) => { const x = await away(mods, { before: WORDS, saves: ['words to send'] }); x.D.press({ type: 'state-set', store: 'drafts', key: 'chat:' + x.two.id, value: 'typed there', basedOn: 0 }); return box(x.hub, x.two); };
+  const t1 = await belted({}), t2 = await belted(RED_WRITER(' noteOf(to, (belt) => beltSwap(belt, l.old, l.fresh));', '', 'the belt keeps the old words'));
+  ok(t1 === 'words to send\n\ntyped there', 'a save of the new box that was on its way keeps the corrected words in front of it, once', t1);
+  ok(t2 === WORDS + '\n\ntyped there', `RED (the belt keeps the old words): ${J(t2)}`);
+  const restored = async (mods) => { const x = await away(mods, { before: WORDS }); x.A.press({ type: 'state-set', store: 'drafts', key: 'chat:' + x.one.id, value: WORDS + ', the last seconds', basedOn: x.hub.store.version, restore: true }); return { box: box(x.hub, x.two), old: box(x.hub, x.one), refused: x.A.heard.some((m) => m.type === 'state-restore-refused') }; };
+  const r1 = await restored({}), r2 = await restored(RED('store', "    if (senderWs && value != null && value !== '' && this.late(key, value, basedOn, senderWs)) { this._ack(key, senderWs); return 'applied'; }", '    ', 'a restore is refused'));
+  ok(r1.box === WORDS + ', the last seconds' && r1.old === null && !r1.refused, 'a page that gives back what a hub lost at a hard end: it goes where the words stand now', r1);
+  ok(r2.box === WORDS && r2.refused, `RED (refused, the key written in this life): the last seconds are gone — ${J(r2)}`);
   // the rule alone
-  const R = require(at(PARTS.rule)), RR = M.load(PARTS.rule, anchored(read(PARTS.rule), 'at = next < 0 ? -1 : next + PUTBACK_SEP.length;', 'at = -1;', 'the whole of it or nothing'), 'no-tail'), put = 'put back\n\n';
-  const L = (rule, o) => { const l = rule.lateDraft(o); return l && l.text; }, unseen = { moved: put + 'typed', prefix: put + 'typed', now: put + 'typed', value: 'typed on' };
-  ok(L(R, unseen) === put + 'typed on' && L(R, { ...unseen, moved: put, prefix: put, now: put, value: 'new' }) === put + 'new', 'a page that had not seen what the end put in front: its write goes on behind those words', { unseen: L(R, unseen) });
-  ok(L(RR, unseen) !== put + 'typed on', `RED (the whole or nothing): the words stand twice — ${J(L(RR, unseen))}`);
-  ok(L(R, { moved: 'a', prefix: 'a', now: 'a', value: ' \n' }) === null && L(R, { moved: 'abc', prefix: 'abc', now: '', value: 'ab' }) === null && L(R, { value: 'x' }) === 'x\n\n' && R.draftGoesOn('  \n', 'x') === null, 'blanks, and less than what went on, change nothing; where nothing had gone on the write itself goes in');
+  const R = require(at(PARTS.rule)), L = (rule, o) => { const l = rule.lateDraft(o); return l && l.text; }, put = 'put back\n\n', moved = put + 'typed', WR = { laid: [{ at: 10, prefix: put }], at: 9, by: 'p' };
+  const on = (o) => ({ pieces: R.frontOf(moved, WR), gone: 12, was: moved, now: moved, basedOn: 9, by: 'p', ...o }), one = (rule, value, o) => L(rule, on({ value, ...o }));
+  ok(J([one(R, 'typed on'), one(R, 'tpyed'), one(R, ''), one(R, 'put bak\n\ntyped', { basedOn: 10 })]) === J([put + 'typed on', put + 'tpyed', 'put back', 'put bak\n\ntyped']), 'what the end put in front stays in front of a page that had not seen it, whatever that page writes; one that had seen it writes both', [one(R, 'typed on'), one(R, ''), one(R, 'put bak\n\ntyped', { basedOn: 10 })]);
+  const nobody = { pieces: R.frontOf(moved, { at: 20 }), basedOn: 9, by: 'q' }, WHOLE = M.load(PARTS.rule, anchored(read(PARTS.rule), 'cut = next < 0 ? -1 : next + PUTBACK_SEP.length;', 'cut = -1;', 'all of it or nothing'), 'no-tail');
+  ok(one(R, 'typed on', nobody) === put + 'typed on' && one(R, 'typed', nobody) === null, 'the hub restarted, nobody knows who wrote them: a text that goes on from their end stands in its place, the same text again changes nothing', one(R, 'typed on', nobody));
+  ok(one(WHOLE, 'typed on', nobody) === 'typed on\n\n' + moved, `RED (all of it or nothing): typed twice — ${J(one(WHOLE, 'typed on', nobody))}`);
+  const PIECE = M.load(PARTS.rule, anchored(read(PARTS.rule), 'let from = have.has(p) ? p.length : 0;', 'let from = known.some((k) => k && k.includes(p)) ? p.length : 0;', 'a piece of a word counts'), 'a-piece'), look = { ...nobody, was: '', now: 'look at it' };
+  ok(one(R, 'ok', look) === 'ok\n\nlook at it' && one(R, 'look at it', look) === null, 'whole parts are compared: «ok» is new beside «look at it»', one(R, 'ok', look));
+  ok(one(PIECE, 'ok', look) === null, 'RED (a piece of a word counts): «ok» is dropped without a word');
+  const heard = { basedOn: 12, by: 'p' };   // the page heard that they went on: the move itself may have emptied its box
+  ok(one(R, '', heard) === null && one(R, 'another thought', heard) === 'another thought\n\n' + moved && one(R, ' \n', nobody) === null && R.draftGoesOn('  \n', 'x') === null, 'a page that has heard of the move takes nothing away by an empty box or by other words; blanks change nothing', [one(R, '', heard), one(R, 'another thought', heard)]);
 }
 
 say('— ⑦ the page at an end —');
@@ -233,5 +338,23 @@ say('— ⑦ the page at an end —');
   }
   const KEY = 'The conversation ended — {n} queued message(s) were kept: they stand in the input box when you resume it', VIEW = read('src/lib/chat-view.js'), exit = VIEW.slice(VIEW.indexOf("op.subtype === 'queue-putback' && op.by === 'exit'")).slice(0, 400);
   ok(exit.includes(`t('${KEY}'`) && ['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes(J(KEY) + ': "')), 'the sentence at an end says where the words are, in three languages');
+}
+
+say('— ⑧ what is left behind in the store —');
+{
+  // the note of a unit that went on lives as long as the hub; a run's loaded history goes with the run
+  v8.setFlagsFromString('--expose-gc'); const gc = vm.runInNewContext('gc'), tick = () => new Promise((r) => setTimeout(r, 5));
+  const ended = async (W) => {
+    const hub = hubOn(folders()), P = await hub.page(), listed = new Map(), go = W.create({ getSyncStore: () => hub.store, activeSessions: listed, log() { } }).goesOn;
+    P.type('e-1', WORDS); const make = () => { const s = { history: ['its loaded history'] }; listed.set('e-2', s); go('e-2', 'e-1'); return new WeakRef(s); }, beltOf = (r) => { const s = r.deref(); return s ? s._putbackBelt.length : null; };   // SYNC helpers: an async function's locals live in its suspended frame
+    const run = make(); await tick(); gc(); const belt = beltOf(run); await tick();
+    listed.delete('e-2'); await tick(); gc(); await tick(); gc(); await tick(); const gone = beltOf(run) === null;
+    P.type('e-1', WORDS + ', and more'); return { belt, gone, box: hub.store.get('chat:e-2') };
+  };
+  const W = require(at(PARTS.writer)), now = await ended(W), was = await ended(M.load(PARTS.writer, anchored(read(PARTS.writer), 'const noteOf = (to, change) => { const run = activeSessions.get(to.slice(5));', 'const held = activeSessions.get(id), noteOf = (to, change) => { const run = held;', 'the note holds the run'), 'holds-the-run'));
+  ok(now.belt === 1 && now.gone && now.box === WORDS + ', and more', 'a resumed run that has ended is let go: the note left in the store holds ids, text and numbers, and still says where a late save goes', now);
+  ok(was.belt === 1 && !was.gone, `RED (the note holds the run): it stays in memory with its history — ${J(was)}`);
+  const CALLS = [[PARTS.create, '.goesOn(id, last);'], ['src/server/boot-restore.js', '.goesOn(id, orphanIdOf(f, meta));']];
+  ok(CALLS.every(([f, call]) => read(f).split('create({ getSyncStore, activeSessions })' + call).length === 2 && read(f).split('.goesOn(').length === 2), 'the create and the boot hand over two ids and the live map, nothing made inside them', CALLS.map(([f]) => f));
 }
 report();

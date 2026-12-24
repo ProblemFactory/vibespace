@@ -525,7 +525,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (kept && typeof kept.name === 'string' && kept.name.trim()) { data.sessionName = kept.name.trim(); keptGiven = kept.nameExplicit === true; }
           }
           const goesOnHere = () => data.mode === 'chat' && !!data.resume && !!data.resumeId && !data.fork;   // row B-cf46: the same conversation going on in a chat, whoever started it — never a fork, never a terminal
-          const keptChat = goesOnHere() ? await OPS.keptChatOf(backend, String(data.resumeId)) : null;
+          const keptChat = goesOnHere() && !OPS.lastChatOf(activeSessions, backend, data.hostId, data.resumeId) ? await OPS.keptChatOf(backend, String(data.resumeId)) : null;   // asked only where this hub's memory knows nothing
           // A RESUME THAT STATES NO ACCOUNT GOES TO THE ACCOUNT ITS CONVERSATION IS HELD ON (lane dead-socket-keeps-chat-meta
           // r2 — the ONE seam every door crosses: the page's Resume, the For-you reply reopen, an automation's open): the
           // conversation's stopped row names it (a kept meta's, the account root whose index lists it); a harness that keeps
@@ -2263,7 +2263,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // row B-cf46 (主开发 r17167): WHAT A PERSON HAD TYPED GOES ON WITH ITS CONVERSATION — the box of its last ended chat, before any page hears of this run
           if (goesOnHere()) {
             const last = OPS.lastChatOf(activeSessions, backend, session.host, data.resumeId) || (keptChat && keptChat.host === (session.host || '') ? keptChat.run : null);
-            if (last) require('./server/queue-putback.js').create({ getSyncStore }).goesOn(session, id, last, () => activeSessions.has(last));
+            if (last) require('./server/queue-putback.js').create({ getSyncStore, activeSessions }).goesOn(id, last);
           }
           if (held.letGo) console.warn(STATED.droppedLine(id, 'brought-back', held.letGo));   // (主开发 r16791: said once the window stands; a start refused above opened none)
           if (sessionMode === 'chat') require('./shown-clock.js').noteCreator(session, ws, Date.now());   // C2 (stage C): the creating page shows the window it opened

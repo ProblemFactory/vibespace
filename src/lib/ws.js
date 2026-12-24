@@ -133,6 +133,7 @@ class WsManager {
   get layoutWriter() { return this._layoutWriter || (this._layoutWriter = 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)); }
   send(d) {
     if (d && d.type === 'layout-sync' && !d.writer) d = { ...d, writer: this.layoutWriter }; // B-46fc part 2: this page load's writer token (a save handed off at the leave is judged as its writer's)
+    if (d && d.type === 'state-set' && d.store === 'drafts' && !d.writer) d = { ...d, writer: this.layoutWriter }; // r17202: which page a draft's save is of, over all its sockets (src/sync-store.js writerOf)
     const m = wireText(d);
     if (d && d.type === 'layout-sync') (this._layoutLast || (this._layoutLast = new Map())).set(d.desktopId || '', m); // B-46fc follow: the newest save of each desktop this page made (sent or queued)
     if (d && d.type === 'attach' && d.sessionId) this._attachInFlight.set(d.sessionId, Date.now());

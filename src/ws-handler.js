@@ -2898,6 +2898,7 @@ function registerWsHandler(wss, ctx) {
         case 'state-set': {
           const store = getSyncStore(data.store);
           if (store && store.clientWrites !== false && data.key && typeof data.key === 'string') { // lane agent-feedback: a server-owned mirror (`feedback`) takes no client write
+            if (typeof data.writer === 'string' && /^[\w-]{8,64}$/.test(data.writer)) ws._writer = data.writer;   // r17202: which page this socket is of, for a late save of a draft that went on (src/sync-store.js writerOf)
             // lane stop-refills-composer, THE BELT: a draft set whose basedOn is below a Stop put-back's version was sent
             // before that client saw it (an autosave in flight) — the stored value keeps the put-back in front of it
             const belt = data.store === 'drafts' && data.key.startsWith('chat:') ? activeSessions.get(data.key.slice(5))?._putbackBelt : null;
