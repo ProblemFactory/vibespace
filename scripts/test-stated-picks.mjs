@@ -81,10 +81,14 @@ say('— ② A DEFAULT IS NEVER SAVED: not stated ⇒ not commanded; «Default»
   const els = { 'input-model': { value: 'sonnet', dataset: {} }, 'input-effort': { value: 'max', dataset: {} }, 'input-permission': { value: '', dataset: {} }, 'input-account': { value: 'pool-p1', dataset: {} } }, PF = els['input-permission'], AC = els['input-account'], list = () => listOf({ getElementById: (id) => els[id] || null }, FORM.untouchedRows);
   hears(PF); const f0 = list(); PF.onchange(); const f1 = list(); PF.value = 'plan'; const f2 = list(); PF.onchange(); const f3 = list();
   ok(same(f0, ['model', 'effort', 'permission', 'account']) && same(f1, ['model', 'effort', 'account']) && same(f2, f0) && same(f3, f1), 'the form as it opened names all four rows; a row changed by hand («Default» too) leaves the list; moved off that value by anything else, it is back on it', { f0, f1, f2, f3 });
-  // row B-8604: the account row still shows what the form before left in it, and a redraw of its list keeps that: the start's, and nobody's pick for THIS conversation
-  const picks = new Function('e', `(${lift(/getElementById\('input-account'\)\?\.addEventListener\('change', (\(e\) => \{ .+? \})\); \/\/ q-053/, 'what a change of the account leaves')})(e);`), opens = new Function('document', lift(/^\s+(\{ const a = document\.getElementById\('input-account'\); if \(a\) delete a\.dataset\.stated; \})/m, 'what the form does to it as it opens'));
-  AC.value = 'sub-a1'; picks({ target: AC }); const a1 = list(); AC.value = ''; const a2 = list(); AC.value = 'sub-a1'; opens({ getElementById: (id) => els[id] || null }); const a3 = list();
-  ok(!a1.includes('account') && a2.includes('account') && a3.includes('account') && AC.value === 'sub-a1', 'the account row: picked by hand it leaves the list; a list that lost the account puts it back on it, and so does the next form that opens, though the row still shows that account', { a1, a2, a3 });
+  // row B-8604 (the owner, 2026-12-24): the account row stands on «Default» in every form that opens: what the form does to it, by its own line (that an opening comes to it: test-new-session-dialog D8); RED the row as the release leaves it (what the form before had picked still stands there)
+  const picks = new Function('e', `(${lift(/getElementById\('input-account'\)\?\.addEventListener\('change', (\(e\) => \{ .+? \})\); \/\/ q-053/, 'what a change of the account leaves')})(e);`);
+  const OPENS = lift(/^\s+(\{ const a = document\.getElementById\('input-account'\); if \(a\) \{ a\.value = ''; delete a\.dataset\.stated; \} \})/m, 'what the form does to it as it opens');
+  const opened = (src) => { AC.value = 'sub-a1'; picks({ target: AC }); new Function('document', src)({ getElementById: (id) => els[id] || null }); return { row: AC.value, starts: FORM.createPlan({ backend: 'claude', cwd: CWD, name: NAME, accountId: AC.value }).payload.accountId || '', pick: !list().includes('account') }; };
+  AC.value = 'sub-a1'; picks({ target: AC }); const a1 = list(); AC.value = ''; const a2 = list(), a3 = opened(OPENS), a4 = opened(anchored(OPENS, "a.value = ''; ", '', 'the row keeps its account'));
+  ok(!a1.includes('account') && a2.includes('account'), 'the account row: picked by hand it leaves the list; a list that lost the account puts it back on it', { a1, a2 });
+  ok(same(a3, { row: '', starts: '', pick: false }), 'the next form that opens stands on Default: left alone it names no account and states no pick', a3);
+  ok(same(a4, { row: 'sub-a1', starts: 'sub-a1', pick: false }), 'RED, the row as the release leaves it: that form starts on the account of the form before, and nobody picked it there', a4);
 }
 
 say('— ③ THE LAST HAND CHANGE WINS');

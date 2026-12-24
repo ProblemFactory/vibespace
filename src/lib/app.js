@@ -1971,7 +1971,7 @@ class App {
     for (const el of document.querySelectorAll('#row-model .ns-models-src, #row-model .ns-models-none')) el.classList.add('hidden');
     modelSel.classList.remove('hidden');
     if (applyDefaults) for (const el of [modelSel, permissionSel, effortSel]) { if (el?.dataset) delete el.dataset.stated; }   // 主开发 r15027: a form just opened — no row is the person's yet (dataset.stated = the value the person's own change left)
-    { const a = document.getElementById('input-account'); if (a) delete a.dataset.stated; }   // row B-8604: the account that stands there is the one of the form before, or of another harness: this conversation starts on it as ever, and it is nobody's pick for it
+    { const a = document.getElementById('input-account'); if (a) { a.value = ''; delete a.dataset.stated; } }   // row B-8604 (the owner, 2026-12-24): the account row stands on «Default» at each opening, and for another harness, as the three rows above do: what it shows is what starts, and an account is a pick only where the person picked it for THIS conversation
     const modelIds = [];
     const seed = cfg.models.map((x) => (typeof x === 'string' ? { id: x, label: x } : x));
     const seedRows = document.getElementById('input-host')?.value ? rowsElsewhere(seed, { named: false }) : seed;
