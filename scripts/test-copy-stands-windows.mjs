@@ -359,7 +359,7 @@ console.log('— ⑦ a list the hub cannot have again (row B-54e3, E8 unit 11): 
   // steps: x — an ask is refused under the mark the last draw was handed (each draw is handed a new one) · + — a page or the map of that list is answered · > — a minute goes by → what the window did
   const goes = (View, steps, more = {}) => {
     const did = [], real = Date.now; let draws = 1, now = 1e12;
-    const v = Object.assign(Object.create(View.prototype), { _readOnly: true, _residentMark: 'm-1', _windowGen: 1, _showHistoryStatus(words, o) { if (o.kind === 'error') did.push('said'); }, _reloadHistory() { did.push('drawn'); this._residentMark = `m-${++draws}`; this._residentMovedFor = null; } }, more);
+    const v = Object.assign(Object.create(View.prototype), { _readOnly: true, _residentMark: 'm-1', _windowGen: 1, _getSessionIds: () => ({ host: '' }), _showHistoryStatus(words, o) { if (o.kind === 'error') did.push('said'); }, _reloadHistory() { did.push('drawn'); this._residentMark = `m-${++draws}`; this._residentMovedFor = null; } }, more);
     Date.now = () => now;
     try { for (const s of steps) { if (s === '+') v._residentAnswered(); else if (s === '>') now += 61000; else v._residentMoved(); } } finally { Date.now = real; }
     return `${did.join(' ') || 'nothing'}${more._copyStands === null ? `, ${v._windowGen - 1} dropped` : ''}`;
