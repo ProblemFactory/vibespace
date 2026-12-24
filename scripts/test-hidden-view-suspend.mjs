@@ -1004,13 +1004,47 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
     Object.assign(v, { _readOnly: true, _residentMark: '41', _viewAttachSpec: { type: 'view-attach', sessionId: 'view-1', backend: 'claude', backendSessionId: 'b-1', cwd: '/w', host: 'h-1' }, _showHistoryStatus() { }, _resetGapAfterJump() { }, _elements: new Map(), _renderedMsgIds: new Set(),
       _messages: had, _messageList: { querySelectorAll: () => [] }, loadHistory(ms) { v._messages = ms; } });
     const say = (o) => { v._onCopyMoved(); held(); reqs.at(-1).cb({ type: 'attached', sessionId: 'view-1', messages: [], totalCount: 0, residentMark: '42', ...o }); held(); return `${v._messages.length} ${v._residentMark}`; };
-    return `${say({ historyNotFound: true })}, ${say({ historyNotLoaded: 'transcript_reader_restarting' })}, ${say({})}`;
+    return `${say({ historyNotFound: true })}, ${say({ historyNotLoaded: 'transcript_reader_restarting', residentMark: undefined })}, ${say({})}`;
   };
   const NOCARD = [noCard(ChatView.prototype, [{ id: 'o1' }]), noCard(ChatView.prototype, [])];
   ok('⑦ B-1309 step A3: another file that draws no card takes the place of the old one, with its mark; an answer that found no file, or has not read it, takes nothing', NOCARD.join(' · ') === '1 41, 1 41, 0 42 · 0 41, 0 41, 0 42', NOCARD.join(' · '));
   let NoCardCV = null, noCardErr = null;
   try { ({ ChatView: NoCardCV } = await import(mutantCopies('copy-no-card', REPO).write('src/lib/chat-view.js', anchored(cvSrc, 'if (this._copyMoved === true && !msg.messages?.length', 'if (false && !msg.messages?.length', 'copy-no-card'), 'copy-no-card'))); } catch (e) { noCardErr = String((e && e.message) || e); }
   ok('⑦ B-1309 RED control (a file with no card passed over)', !!NoCardCV && noCard(NoCardCV.prototype, [{ id: 'o1' }]) === '1 41, 1 41, 1 41', noCardErr || (NoCardCV && noCard(NoCardCV.prototype, [{ id: 'o1' }])));
+  // …AND WHERE NOBODY LOOKED AT THAT MACHINE (row B-0577), «not loaded» beside a mark is another copy's cards all the same: as many as the old ones, or none at all. How that copy stands is noted with them, or every
+  // older line would be kept back; no clock begins; a window no copy moved for keeps what it has. A live one notes it too, and as its session ends it says so and still waits for its person
+  const nobodyLooked = (proto) => {
+    const NOBODY = { historyNotLoaded: 'transcript_reader_restarting', historyNotLoadedInfo: { readerCause: 'not-looked' } }, paired = () => ({ backend: 'claude', backendSessionId: 'b-1', host: 'h-1', cwd: '/w' });
+    const staged = (o) => { const v = stageView(proto), reqs = [], sent = []; return Object.assign(v, { ws: { request: (f, cb) => { reqs.push(cb); return () => { }; }, onGlobal: () => () => { }, offGlobal() { }, send: (f) => { sent.push(f); } }, _reqs: reqs, _sent: sent, _getSessionIds: paired, _oweLook() { }, _showHistoryStatus() { }, _resetGapAfterJump() { },
+      _elements: new Map(), _renderedMsgIds: new Set(), _messages: [{ id: 'o1' }], _total: 1, _residentMark: '41', _messageList: { querySelectorAll: () => [] }, loadHistory(ms) { v._messages = ms; } }, o); }, stop = (v) => { const on = !!v._historyReaskTimer; clearTimeout(v._historyReaskTimer); v._historyReaskTimer = null; return on; };
+    const again = (cards, copyStands, moved = true) => {
+      const v = staged({ _readOnly: true, _viewAttachSpec: { type: 'view-attach', sessionId: 'view-1', backend: 'claude', backendSessionId: 'b-1', cwd: '/w', host: 'h-1' } }); if (moved) v._onCopyMoved(); else v._reloadHistory(); stop(v);
+      v._reqs.at(-1)({ type: 'attached', sessionId: 'view-1', messages: cards, totalCount: cards.length, copyStands, residentMark: '42', ...NOBODY }); return `${v._messages.map((x) => x.id).join() || 'none'} ${v._residentMark} ${v._copyStands}${stop(v) ? ' asks' : ''}`;
+    };
+    const atShow = () => {   // not on screen as the word comes: at its show the ask it owes is answered «nobody looked» as well
+      const v = staged({ _readOnly: true, _suspended: true, _viewAttachSpec: { type: 'view-attach', sessionId: 'view-1', backend: 'claude', backendSessionId: 'b-1', cwd: '/w', host: 'h-1' } }); v._onCopyMoved(); stop(v); const early = v._reqs.length; v._suspended = false; v._showAsks(); stop(v);
+      v._reqs.at(-1)({ type: 'history-not-loaded', sessionId: 'view-1', ...NOBODY }); stop(v); const asked = v._reqs.length; v._reqs.at(-1)({ type: 'attached', sessionId: 'view-1', messages: [{ id: 'n1' }], totalCount: 1, copyStands: false, residentMark: '42', ...NOBODY });
+      return `${early} ${asked} ${v._messages.map((x) => x.id).join()} ${v._residentMark}${stop(v) ? ' asks' : ''}`;
+    };
+    const notes = (o, msg = {}) => { const v = staged({ _messages: [], ...o }); v._noteResidentMark({ sessionId: 's', residentMark: '42', copyStands: true, ...NOBODY, ...msg }); return `${v._copyStands} ${v._ofCopyAlone}`; };
+    const ends = () => { const v = staged({ sessionId: 'sess-9', _chatInput: null, _messages: [], _attachSlabHint: () => 'text', _showResumeBar() { }, _clearAttachHold() { }, _refreshQueueChips() { } }); v._noteResidentMark({ sessionId: 'sess-9', residentMark: '42', copyStands: true, ...NOBODY }); v._sayHistoryNotLoaded(NOBODY.historyNotLoaded, { info: NOBODY.historyNotLoadedInfo }); proto._setReadOnly.call(v);
+      return `${v._sent.map((f) => `${f.type} ${f.here} ${f.copyStands} of ${f.residentMark}`).join('+')} ${v._reask.code}${stop(v) ? ' asks' : ''}`; };
+    return { many: again([{ id: 'n1' }], true), stood: again([{ id: 'n1' }], false), none: again([], false), unmoved: again([{ id: 'n1' }], true, false), atShow: atShow(), notes: [notes({}), notes({}, { viewOnly: true }), notes({ _readOnly: true }), notes({}, { historyNotLoaded: null }), notes({ _getSessionIds: () => ({ host: '' }) })].join(', '), ends: ends() };
+  };
+  const UNLOOKED = nobodyLooked(ChatView.prototype), unlookedWant = { many: 'n1 42 true', stood: 'n1 42 false', none: 'none 42 false', unmoved: 'o1 41 undefined', atShow: '0 2 n1 42', notes: 'true undefined, true true, true true, undefined undefined, undefined undefined', ends: 'history-ask true true of 42 transcript_reader_restarting' };
+  ok('⑦ B-1309 step A3 × B-0577: a window told that its copy moved is drawn from the new one where nobody looked at that machine, as many cards or none, at once or at its show; how it stands is noted, no clock begins, and a live one says it as its session ends', JSON.stringify(UNLOOKED) === JSON.stringify(unlookedWant), JSON.stringify(UNLOOKED));
+  for (const [name, cut, to, red] of [
+    ['as many cards taken for the same ones', ' && !(moved && msg.residentMark)) return false;', ') return false;', (R) => R.many === 'o1 41 null' && R.none === unlookedWant.none],
+    ['its owed ask answered by a line alone', /\n        if \(spec && this\._copyStands === null && readerKindOf\(msg\.historyNotLoadedInfo\) === 'not-looked'\)[^\n]*/, '', (R) => R.atShow === '0 1 o1 41' && R.many === unlookedWant.many],
+    ['a new copy with no card passed over', '(!msg.historyNotLoaded || msg.residentMark) && !msg.historyNotFound', '!msg.historyNotLoaded && !msg.historyNotFound', (R) => R.none === 'o1 41 null' && R.many === unlookedWant.many],
+    ['how it stands not noted', /\n    if \(mark && msg\.historyNotLoaded && this\._getSessionIds[^\n]*/, '', (R) => R.many === 'n1 42 null' && R.ends === ' transcript_reader_restarting'],
+    ['its session ended, a clock begins', " && !(this._reask?.code && readerKindOf(this._historyLastInfo) === 'not-looked')) this._copyAskLater();", ') this._copyAskLater();', (R) => R.ends === 'history-ask true true of 42 copy-stands asks' && R.many === unlookedWant.many],
+  ]) {
+    let V = null, err = null; const tag = `nobody-looked-${name.split(' ').slice(-2).join('-')}`;
+    try { ({ ChatView: V } = await import(mutantCopies(tag, REPO).write('src/lib/chat-view.js', anchored(cvSrc, cut, to, tag), tag))); } catch (e) { err = String((e && e.message) || e); }
+    const R = V ? nobodyLooked(V.prototype) : null;
+    ok(`⑦ B-1309 RED control (${name})`, !!R && red(R), err || JSON.stringify(R));
+  }
   // …and drawn again it is another file's window: the old one's start, lines, sentinel and map go with its cards, a page, a jump or a probe
   // still out answers nobody, and what is noted («the copy stands still», or not) is what the answer DRAWN here says — never an older ask's
   const otherFile = (proto) => {
@@ -1199,7 +1233,7 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
     ['a new socket says nothing', 'if (this._readOnly) { this._copyHere?.(); return; }', 'if (this._readOnly) return;', (R) => R.ended === ''],
     ['its read not named', ', residentMark: this._residentMark || undefined', '', (R) => R.marked === hereWant.opened],
     ['an end says nothing', '\n    this._copyHere?.();\n    this._refreshQueueChips', '\n    this._refreshQueueChips', (R) => R.ends === ' copy-stands 60' && R.endsPlain === ''],
-    ['an end begins no ask', '    if (this._copyStands) this._copyAskLater();   // B-1309 step A: a history window from now on', '    // ', (R) => R.ends === hereWant.endsPlain.replace('false', 'true')],
+    ['an end begins no ask', "    if (this._copyStands && !(this._reask?.code && readerKindOf(this._historyLastInfo) === 'not-looked')) this._copyAskLater();", '    ', (R) => R.ends === hereWant.endsPlain.replace('false', 'true')],
   ]) {
     let V = null, err = null; const tag = `copy-here-${name.split(' ').slice(-2).join('-')}-${name.length}`;
     try { ({ ChatView: V } = await import(mutantCopies(tag, REPO).write('src/lib/chat-view.js', anchored(cvSrc, cut, to, tag), tag))); } catch (e) { err = String((e && e.message) || e); }

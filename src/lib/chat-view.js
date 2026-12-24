@@ -3575,6 +3575,7 @@ class ChatView {
   _noteResidentMark(msg) {
     const mark = msg && typeof msg.residentMark === 'string' && msg.residentMark ? msg.residentMark : null;
     if (mark !== (this._residentMark || null) && this._messages?.length && this._getSessionIds?.()?.host) this._listOther = true;
+    if (mark && msg.historyNotLoaded && this._getSessionIds?.()?.host) { this._copyStands = msg.copyStands === true; if (this._readOnly || msg.viewOnly) this._ofCopyAlone = true; }   // «not loaded» beside a mark: nobody looked at that machine, and the cards are its kept copy's (row B-0577). How that copy stands is noted with them, for no «loaded» answer says it: null would keep every older line back
     this._residentMark = mark;
     this._residentSid = this._residentMark && typeof msg.sessionId === 'string' ? msg.sessionId : null;
   }
@@ -5020,7 +5021,10 @@ class ChatView {
       if (msg.sessionId !== sid) return;   // its OWN answer only (test-contributions: every error branch is id-gated)
       if (msg.type === 'error') { this._sayHistoryNotLoaded(code(), { info: this._historyLastInfo || null }); return true; }   // asked again at the back-off, never stopped for good — r8031: the line says its new time (and its press)
       if (this._disposed) return true;
-      if (msg.type === 'history-not-loaded') { this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null }); return true; }
+      if (msg.type === 'history-not-loaded') {
+        if (spec && this._copyStands === null && readerKindOf(msg.historyNotLoadedInfo) === 'not-looked') { this._onHistoryReady(); return true; }   // its copy moved, and this is the ask it owed from then (hidden, it asks at its show): nobody looked at that machine now, but the new copy is here to be drawn, and its answer says the rest
+        this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null }); return true;
+      }
       if (msg.type === 'history-ready') { if (spec && !this._historyReadyOff) this._onHistoryReady(); return true; }   // taken ONCE: a live window's by its attach handler, a view's by its own listener
       return false;
     }, { isAlive: () => !this._disposed, timeoutMs: 20000, onTimeout: () => this._sayHistoryNotLoaded(code(), { info: this._historyLastInfo || null }), resend: true });
@@ -5046,7 +5050,7 @@ class ChatView {
       // the plain line with a way to try again, never a silent dead window; a «not loaded» answer that kept the slab keeps it: its own
       // re-ask goes on, and that reload's answer lets it go
       // B-1309 step A3: another file that draws no card is another file all the same — the old one's cards and mark go
-      if (this._copyMoved === true && !msg.messages?.length && !msg.historyNotLoaded && !msg.historyNotFound) { if (this._messages?.length) this._reloadViewSlab({ ...msg, messages: [] }); else this._noteResidentMark(msg); }
+      if (this._copyMoved === true && !msg.messages?.length && (!msg.historyNotLoaded || msg.residentMark) && !msg.historyNotFound) { if (this._messages?.length) this._reloadViewSlab({ ...msg, messages: [] }); else this._noteResidentMark(msg); }
       const replaced = !!(msg.messages?.length && this._reloadViewSlab(msg));
       if (replaced || !msg.historyNotLoaded) this._residentMovedFor = null;
       this._reopenForce = false;   // r10016 R5: one press, one forced redraw
@@ -5068,7 +5072,7 @@ class ChatView {
   _reloadViewSlab(msg) {
     const ms = msg.messages, cur = this._messages || [], off = cur.length - ms.length, total = msg.totalCount || ms.length;
     const moved = this._copyMoved === true || this._copyStands === null, force = this._reopenForce === true || moved; this._reopenForce = false;
-    if (msg.historyNotLoaded && this._total === total) return false;   // 主开发 r10339 (6): the press too (row B-422c: never a view replaced by a shorter one)
+    if (msg.historyNotLoaded && this._total === total && !(moved && msg.residentMark)) return false;   // 主开发 r10339 (6): the press too (row B-422c: never a view replaced by a shorter one); another file's cards under a mark, nobody having looked, are replaced
     if (!force) {   // 主开发 r10016 R5: the row's press redraws even the slab drawn
     if (off >= 0 && this._total === total && ms.every((m, i) => cur[off + i]?.id === m?.id)) { if (!this._residentMark) this._noteResidentMark(msg); return false; }   // (a copy drawn with no mark gets it now)
     }
@@ -9473,7 +9477,7 @@ class ChatView {
     if (this._chatInput) this._chatInput.setReadOnly();
     this._showResumeBar();
     for (const m of this._messages || []) this._queueEnded?.(m);   // B-f3d9 U2b (r10243 (1)): the session ended — a bubble still «Queued» was never delivered
-    if (this._copyStands) this._copyAskLater();   // B-1309 step A: a history window from now on, drawn from a copy that stands still
+    if (this._copyStands && !(this._reask?.code && readerKindOf(this._historyLastInfo) === 'not-looked')) this._copyAskLater();   // B-1309 step A: a history window from now on, drawn from a copy that stands still (one nobody looked at waits for its person: no clock, row B-0577)
     this._copyHere?.();
     this._refreshQueueChips?.();   // unit 3 (r4682 M2): a «not delivered» chip now teaches the road (resume, then …) and offers no act
   }

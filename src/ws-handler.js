@@ -433,6 +433,7 @@ function registerWsHandler(wss, ctx) {
   };
   // «NOT LOOKED AT» BESIDE IT (row B-0577: that machine's list held the look back): no load, yet its cards are the kept copy's, whole — so it bears a mark and is taken back as a loaded one is
   const notLooked = (info) => info?.readerCause === require('./transcript-service').NOT_LOOKED, ofItsCopy = (s) => s._historyLoaded || !!s._copyMark;
+  const unlookedLetGo = (s) => !!s.host && !s._copyMark && notLooked(s._historyNotLoadedInfo);   // …once let go it has the mark no more (each such drawing bears one, copyDrawn), and its cause, which only a rebuild takes away, still stands
   const landedSince = (s) => !!s._copyMark && STANDS.movedSince(s.host, s.backend, SSH.getHistorySessionId(s), s._copyMark, { whole: true });   // step A3: a whole file landed over a copy it was drawn from (one that has begun may fail: its end tells)
   const copyDrawn = (s, sid, records, at) => {   // the history was just made of these records, read of the copy from `at` on
     const now = copyStandsNow(s); s._copyStood = STANDS.lineIn(records); s._copyMark = s._historyLoaded || notLooked(s._historyNotLoadedInfo) ? at : null;
@@ -2453,7 +2454,7 @@ function registerWsHandler(wss, ctx) {
               // the first attach of a conversation a paced «Resume all» created reads in the hub's BULK line, behind every person's
               // window (lane resume-all-paced L3 cure); every later attach is a person's
               const bulkRead = BULK.isBulk(session);   // read through the one place; consumed when this attach REPLIES (its door, below)
-              if (hidden && !session._historyNotLoaded) {   // r7927: only when no cause stands — another page's cause (a storage code, its retry time) is kept
+              if (hidden && (!session._historyNotLoaded || unlookedLetGo(session))) {   // r7927: only when no cause stands — another page's cause (a storage code, its retry time) is kept; a copy nobody looked at that was let go is a history let go: its old cards go here too, for no later word would take them
                 // STAGE B: the conversation drawn from its OUTPUT RING ALONE (no line, no warm, no transcript read) by the «not loaded»
                 // road with its own cause; a later hidden attach finds it so and rebuilds nothing; the first SHOWN attach loads it below
                 await sm.rawAsync();   // the reader's door, as every read of a reader takes it (test-transcript-door's census): a ring-only reader warms and reads no transcript
