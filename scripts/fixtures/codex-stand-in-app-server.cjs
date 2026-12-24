@@ -171,13 +171,14 @@ let threadId = null, turnSeq = 0, itemSeq = 0, qSeq = 0;
 // and a waiting row taken at a turn's end each begin their turn n ms after the answer (or after the row has left the list); the log says {ev: 'late'}.
 // $STAND_IN_REVIEW_TURN=1: review/start runs as a turn of its own (INFERRED, as the compaction). $STAND_IN_REVERT_DIES=1: the turns are gone and the process
 // ends with no answer. $STAND_IN_COMPACT_WAITS=1: a compaction asked while a turn runs is answered at once and runs after that turn (=last: after the rows that wait, too). Else it ends that turn, as the source at 0.177.3 reads (r15440): this one is the order a wrapper must bear as well; $STAND_IN_GOAL_GOES_ON=1:
-// an active goal begins ONE more turn at the end of its first. A resume begins what it begins (the queue's head) as late as the rest.
+// an active goal begins ONE more turn at the end of its first; $STAND_IN_GOAL_REACHED=1: an active goal is reached in the turn that runs, and that is said before its end (with neither, it stays active and no turn of it comes: the wrapper waits for one). A resume begins what it begins (the queue's head) as late as the rest.
 // $STAND_IN_BEGIN_HELD=<file>: THE ORDER BY A FILE, not by a clock: the k-th late begin comes once that file holds k bytes, so a press a scene
 // sends before it writes one always lies between the answer and the begin. $STAND_IN_REVIEW_WAITS=1: a review asked while a turn runs, as COMPACT_WAITS.
 // $STAND_IN_DIES_AT_LIST=<file>: once that file exists the process ends at the next thread/queue/list, unanswered. $STAND_IN_REVERT_MAYRUN=1: in the
 // revert's answer's place comes the line a paired machine's keeper writes when it cannot say that the program ended (`_remote_mayrun`).
 const BEGIN_LATE_MS = Number(process.env.STAND_IN_BEGIN_LATE_MS) || 0, REVIEW_TURN = process.env.STAND_IN_REVIEW_TURN === '1', REVERT_DIES = process.env.STAND_IN_REVERT_DIES === '1', COMPACT_WAITS = process.env.STAND_IN_COMPACT_WAITS || '';
 const BEGIN_HELD = process.env.STAND_IN_BEGIN_HELD || '', REVIEW_WAITS = process.env.STAND_IN_REVIEW_WAITS === '1', DIES_AT_LIST = process.env.STAND_IN_DIES_AT_LIST || '', REVERT_MAYRUN = process.env.STAND_IN_REVERT_MAYRUN === '1';
+const GOAL_REACHED = process.env.STAND_IN_GOAL_REACHED === '1';
 let goalGoesOn = process.env.STAND_IN_GOAL_GOES_ON === '1', lateBegins = 0;
 const bytesIn = (file) => { try { return fs.statSync(file).size; } catch { return 0; } };
 function late(begins) {
@@ -234,6 +235,7 @@ function end(status) {
   clearTimeout(turn.timer);
   const id = turn.id, elseBack = /THEN-BACK-(\d+)(?:-(\d+))?/.exec(turn.text);
   turn = null;
+  if (GOAL_REACHED && status === 'completed' && goal && goal.status === 'active') { goal = { ...goal, status: 'complete' }; note('thread/goal/updated', { threadId, goal }); }
   note('turn/completed', { threadId, turn: { id, status } });
   if (elseBack && status === 'completed') for (const n of elseBack.slice(1).filter(Boolean)) { takeBack(Math.max(0, history.length - Number(n))); note('thread/reverted', { threadId }); }
   if (compactOwed && !(COMPACT_WAITS === 'last' && queue.length)) { const go = compactOwed; compactOwed = null; go(); return; }

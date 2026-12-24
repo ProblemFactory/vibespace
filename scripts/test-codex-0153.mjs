@@ -236,12 +236,13 @@ console.log('— ④ explicit model + effort on EVERY turn/start (resume continu
     'the codex harness descriptor is where the resume ladder reads the thread\'s own last model/effort (B-6b6d)');
   ok(gateOf(/await pickKnob\(data\.effort, hstore\.lastTurnEffort, 'defaultEffort'\)/.test(wc)) && verdictOf(/require\('\.\/resume-continuity'\)/.test(wc)),
     'ws-create: a codex resume without an explicit effort carries the last-run effort (client choice still wins)');
-  // the REAL wrapper against a stub app-server: resume reply names model + effort → every turn/start carries both
+  // the REAL wrapper against a stub app-server: resume reply names model + effort → every turn/start carries both. The stub says that a turn began, as the program does: until then the wrapper
+  // holds a message under another effort, five seconds at the longest. Both runs at once: the commanded effort differs from the thread's, so its first message waits three for what a resume may begin
   const run = async (env, label) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cx0153-e-'));
     const SID = 'sess-4-1700000000004';
     const buf = path.join(dir, SID + '.buf'), meta = path.join(dir, SID + '.json'), rpcLog = path.join(dir, 'rpc.jsonl');
-    const STUB = `const fs=require('fs');let b='';let n=0;const send=(o)=>process.stdout.write(JSON.stringify(o)+'\\n');process.stdin.setEncoding('utf8');process.stdin.on('end',()=>process.exit(0));process.stdin.on('data',(d)=>{b+=d;let i;while((i=b.indexOf('\\n'))!==-1){const l=b.slice(0,i);b=b.slice(i+1);if(!l.trim())continue;let m;try{m=JSON.parse(l)}catch{continue}if(m.id===undefined||!m.method)continue;fs.appendFileSync(${JSON.stringify(rpcLog)},l+'\\n');if(m.method==='thread/resume'){send({id:m.id,result:{thread:{id:'th-r',model:'gpt-6-astra',reasoningEffort:'high'},model:'gpt-6-astra',reasoningEffort:'high'}});continue;}if(m.method==='turn/start'){n++;const t='turn-'+n;send({id:m.id,result:{turn:{id:t}}});send({method:'turn/completed',params:{turn:{id:t},status:'completed'}});continue;}send({id:m.id,result:{}});}});setInterval(()=>{},1e3);`;
+    const STUB = `const fs=require('fs');let b='';let n=0;const send=(o)=>process.stdout.write(JSON.stringify(o)+'\\n');process.stdin.setEncoding('utf8');process.stdin.on('end',()=>process.exit(0));process.stdin.on('data',(d)=>{b+=d;let i;while((i=b.indexOf('\\n'))!==-1){const l=b.slice(0,i);b=b.slice(i+1);if(!l.trim())continue;let m;try{m=JSON.parse(l)}catch{continue}if(m.id===undefined||!m.method)continue;fs.appendFileSync(${JSON.stringify(rpcLog)},l+'\\n');if(m.method==='thread/resume'){send({id:m.id,result:{thread:{id:'th-r',model:'gpt-6-astra',reasoningEffort:'high'},model:'gpt-6-astra',reasoningEffort:'high'}});continue;}if(m.method==='turn/start'){n++;const t='turn-'+n;send({id:m.id,result:{turn:{id:t}}});send({method:'turn/started',params:{turn:{id:t}}});send({method:'turn/completed',params:{turn:{id:t},status:'completed'}});continue;}send({id:m.id,result:{}});}});setInterval(()=>{},1e3);`;
     const w = spawn(process.execPath, [path.join(REPO, 'data/bin/codex-chat-wrapper.js'), buf, meta, process.execPath, '-e', STUB], {
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env, CODEX_WEBUI_CWD: dir, CODEX_WEBUI_RESUME_ID: 'th-r', CODEX_WEBUI_MODEL: '', CODEX_WEBUI_EFFORT: '', VIBESPACE_API: '', VIBESPACE_SESSION_TOKEN: '', VIBESPACE_SKIP_AGENT_HOOKS: '1', ...env },
@@ -264,10 +265,9 @@ console.log('— ④ explicit model + effort on EVERY turn/start (resume continu
     ok(verdictOf(await stubGone(stubs)), `B-b403: the stub app-server ends with its wrapper — ${label} (${stubs.length} child)`);
     return { t1: t1?.params, t2: t2?.params, meta: readMeta() };
   };
-  const a = await run({}, 'no commanded effort');
+  const [a, b] = await Promise.all([run({}, 'no commanded effort'), run({ CODEX_WEBUI_EFFORT: 'low' }, 'commanded effort')]);
   ok(a.t1?.model === 'gpt-6-astra' && a.t1?.effort === 'high', 'no commanded effort: the first turn/start after thread/resume carries the thread\'s model AND effort explicitly (adopted from the resume reply)', a.t1 && { model: a.t1.model, effort: a.t1.effort });
   ok(a.t2?.effort === 'xhigh' && a.t2?.model === 'gpt-6-astra', 'set-effort rewrites the per-turn effort (explicit on the next turn/start too)', a.t2 && { model: a.t2.model, effort: a.t2.effort });
-  const b = await run({ CODEX_WEBUI_EFFORT: 'low' }, 'commanded effort');
   ok(b.t1?.effort === 'low' && b.t1?.model === 'gpt-6-astra', 'a COMMANDED effort (spawn env, e.g. the last-run effort ws-create carries) wins over the resume reply', b.t1 && { effort: b.t1.effort });
   const w = read('data/bin/codex-chat-wrapper.js');
   ok(gateOf(/model: as\.model \|\| undefined,\s*\n\s*effort: level \|\| undefined,/.test(w)) && verdictOf(/if \(!effort && typeof resp\?\.reasoningEffort === 'string' && resp\.reasoningEffort\) \{ effort = resp\.reasoningEffort;/.test(w)), 'wrapper pin: turn/start passes model + effort; an uncommanded effort is adopted from the thread reply');
