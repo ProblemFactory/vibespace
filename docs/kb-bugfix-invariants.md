@@ -1232,6 +1232,7 @@
 - (2026-12-24) A CODEX MESSAGE THAT WAITS RUNS AS IT WAS TYPED: only one that the program's queue would run just so goes into it; every other waits with the wrapper for a start of its own. 不变量 = what a row runs under is named, never left to what the program was told since (kb-bugfix-invariants)
 - (2026-12-23) WHAT A CODEX MESSAGE THAT BEGINS A TURN RUNS UNDER IS WHAT STOOD WHEN IT CAME IN: mode, model, effort and style are read there and carried to its start; a narrower mode is told to the program at once. 不变量 = none is read later (kb-bugfix-invariants)
 - (2026-12-24) A TERMINAL WENT ON WITH ANOTHER CONVERSATION AND KEPT THE FIRST ONE'S NAME (row B-0848, by reading): told and shown as the one it had left. 不变量 = a window is the conversation its own program runs now, or nobody; a claim asks, its lock proves ⇒ «WENT ON WITH ANOTHER CONVERSATION»
+- (2026-12-24) AN OLDER PART OF A CONVERSATION WAS TAKEN FOR ITS END (主开发 r16897; by reading): far up while a turn ran, the line counted an old turn's sub-agents, an old message was offered again. 不变量 = who reads «the last card» asks first whether the pane holds the end ⇒ «TAKEN FOR ITS END»
 
 ## A MESSAGE TYPED TO CODEX WHILE ANOTHER MACHINE'S LINK WAS DOWN WAS TAKEN AND LOST (row B-a134, 主开发 r16545 / r17246, lane card-door-in-chat, 2026-12-23)
 
@@ -14024,3 +14025,18 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - 不变量: a made-up hub's data folder is a folder of its own, two steps below the temp folder at the least: what a hub sweeps is its own.
 - NOT COVERED: the scripts that hand a buffers folder straight under the temp folder to a part that takes no step up (a reader, a restore, the sender) stay as they are; the census reads only scripts that reach a create or a socket handler. A folder handed in as a parameter is taken for the suite's own.
 - GATE: test-fixture-isolation ⑦ (every buffers folder such a script hands, by its text; red with the shared world as it stood, with the helper's inner folder gone, and for eight forms of a folder too near).
+
+## AN OLDER PART OF A CONVERSATION WAS TAKEN FOR ITS END (主开发 r16897, commit 2a0 of the long-conversation floor's second page, lane lg-vault-file, 2026-12-24; found by reading, no report)
+
+- WHAT WAS TRUE. A pane holds a window of the conversation. Scrolled far up, or on a page jumped to, that window ends before the conversation does, and new records are counted, not drawn. Readers of src/lib/chat-view.js took its last card for the conversation's:
+  - the sub-agent counters (`_liveCollabId`, `_liveCollabStats`): with an old burst standing last, the next sub-agent message that began a card made its age tick, and the line said the old turn's count «this turn»;
+  - dictation, which takes names and spellings from the newest forty cards: it took the forty of the older part, most of them not on the screen;
+  - Review (`_syncReviewAvailability`): a part with no finished answer in it greyed the button;
+  - the message the sign-in card offers to send again (`_waitingTurnText`): the older part's last message, answered long ago below it.
+- THE CURE. Each asks `_awayFromEnd` first. Away: no card is live and nothing is counted, so the line says the hub's word again (at the next second where a sub-agent's card was counting); dictation takes the cards ON THE SCREEN; the button stays as it is; no message is offered. A conversation that stands at a sign-in, its program still running, starts again on the new login, with no message.
+- A PAGE BEING LAID SAYS NOTHING IS LIVE (`_loadingHistory`): each of its cards stands last for a moment, so scrolling up, ↓, a jump or a window drawn anew left old bursts saying «last … ago», at the longest until the turn's end.
+- BACK AT THE END (`_atEndAgain`: the page below landed, ↓, a jump that reaches the end, what a cut link missed) the two that keep something between two asks, the ticker and Review, are asked once more, behind the move of the window's end: the last card grows at once and not at the next record, and Review is told. Its own ask at each card comes too early there: the cards are drawn before the end moves, so the first finished answer, read down to, left the button grey (the first cold read of this commit).
+- NOT TOUCHED: `_applyTaskState` reads the last sixty cards for a workflow's chip where the window was just drawn at the end; the poll of a detached review calls it wherever the reader stands, over a harness with no such cards.
+- LIMITS: who is away when the sign-in wall comes is offered no message, also once back (it is read at the wall). A page above that is read by file line leaves the window at its end, so dictation still takes the newest forty there.
+- 不变量: `_messages` is what the pane holds. Whoever reads its last card as the conversation's asks `_awayFromEnd` first and says what a reader away gets instead; one that keeps something between two asks (a ticker, a button) is asked again in `_atEndAgain`.
+- GATE: test-chat-away-readers (fast, a red copy for each reader and each road back to the end).

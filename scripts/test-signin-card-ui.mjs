@@ -246,7 +246,7 @@ await leg('⑪', async () => {
   const fn = new Function('waitingTurnOf', 'return function () {' + body + '}')(M.waitingTurnOf);
   const U = (text, extra = {}) => ({ role: 'user', typed: true, content: [{ type: 'text', text }], ...extra });
   const A = (text, extra = {}) => ({ role: 'assistant', content: [{ type: 'text', text }], meta: { model: 'claude-fable-5', usage: { input_tokens: 3, output_tokens: 2 } }, ...extra });
-  const W = (msgs) => fn.call({ _messages: msgs });
+  const W = (msgs) => fn.call({ _messages: msgs, _awayFromEnd: () => false });   // a page at the conversation's end (far up: test-chat-away-readers §4)
   ok(W([U('deploy to prod'), A('Deployed.')]) === '', '⑪ CLAIM 5: an ANSWERED history (a resume that dies at boot) has nothing waiting — no re-send', W([U('deploy to prod'), A('Deployed.')]));
   const img = [U('rename these files'), A('ok'), { role: 'user', typed: true, content: [{ type: 'image', mediaType: 'image/png', data: 'AAAA' }, { type: 'text', text: 'what is in this picture?' }] }];
   ok(W(img) === 'what is in this picture?', '⑪ CLAIM 5: a waiting turn with an image → THAT turn’s words', W(img));

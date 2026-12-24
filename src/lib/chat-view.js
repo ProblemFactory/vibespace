@@ -1343,7 +1343,7 @@ class ChatView {
       getCwd: () => this._getSessionIds().cwd,
       getHost: () => this._getSessionIds().host || null,
       // Dropline voice input (q-029 P0): the conversation's title + messages the PURE dictationContext reads (text blocks only)
-      getVoiceFacts: () => ({ conv: String(this.sessionId || ''), title: String(this.winInfo?.name || ''), messages: this._messages.slice(-40) }),
+      getVoiceFacts: () => ({ conv: String(this.sessionId || ''), title: String(this.winInfo?.name || ''), messages: this._cardsForDictation() }),
       openPlugins: () => this.app?.openPluginsDialog?.(),
       getUploadDir: () => (this.app?.settings?.get('chat.uploadDir') || '').trim(),
       // Touch devices: soft keyboards have no Shift+Enter — the enter key is
@@ -2833,6 +2833,19 @@ class ChatView {
 
   /** THE PANE HOLDS A WINDOW of the conversation: does it end before the conversation does (scrolled far up, or a jump)? */
   _awayFromEnd() { return !!this._teleported || this._windowEnd < this._total; }
+  /** THE CARDS DICTATION TAKES ITS WORDS FROM (names and spellings, the PURE dictationContext): the newest forty; of a window that ends before the
+   *  conversation does, the cards ON THE SCREEN: its last ones are neither the newest nor what the person is looking at */
+  _cardsForDictation() {
+    if (!this._awayFromEnd()) return this._messages.slice(-40);
+    const pane = this._messageList.getBoundingClientRect(), seen = [];
+    for (const el of this._messageList.querySelectorAll(':scope > .chat-msg')) {
+      const r = el.getBoundingClientRect();
+      if (!(r.height > 0) || r.bottom <= pane.top) continue;   // folded away (no box), or above the pane
+      if (r.top >= pane.bottom) break;                         // the list is in order: all that follows is below it
+      if (el._rawMsg) seen.push(el._rawMsg);
+    }
+    return seen.slice(-40);
+  }
   /** HOW FAR THIS PAGE HAS SHOWN THE CONVERSATION, which a press names so that nothing unread is cut: the newest of the person's messages in the
    *  window, and from an older part also the card that stood last while the window still ended there. Noted before it lets its end go
    *  (_trimEdge, the two jumps): a page that has shown the end is not behind because it was scrolled. A card, not a message of theirs: the last
@@ -5292,6 +5305,7 @@ class ChatView {
       if (!short || this._windowEnd >= this._total || passes >= FOLD_GROW_PASSES || !msgs.length) { if (passes > 1) this._trace('extendBottom:grown', { passes, we: this._windowEnd, below, sh: list.scrollHeight, ch: list.clientHeight }); break; }
       slab = Math.min(200, slab * 2);
       }
+      this._atEndAgain?.();   // read down to the end
     } catch (e) {
       if (e?.code === 'resident-moved') return;   // E8 (b): the view is drawn again from the read that stands (_residentMoved) — no error row
       // Same silent class as _extendTop: the scroll handler never awaits this.
@@ -5815,6 +5829,7 @@ class ChatView {
     // trace: land at 145px → yanked to 0 → spurious extendBottom on the
     // collapsed heights → user reads ~20 messages before the one they chose).
     this._updateRuns();
+    this._atEndAgain?.();
     // r15242 (a): the asked card's OWN element — a record of this page that draws no card shifts every element after it by one; the
     // count among the drawn stays for a target that draws none itself
     const allMsgs = this._messageList.querySelectorAll('.chat-msg:not(.chat-gap-msg)');
@@ -5930,6 +5945,7 @@ class ChatView {
     this._loadingHistory = false;
     this._setPinned(true, 'jumpToBottom');
     this._releaseTailHold(hold);   // pinned at the tail now: the held echo renders below the slab
+    this._atEndAgain?.();
     if (this._search?.hasHighlight) this._search.applyHighlightLayer();
     if (land && land()) return true;    // a landing landed at the tail (it scrolled and unpinned itself)
 
@@ -7305,9 +7321,12 @@ class ChatView {
    * whose age is still meaningful. That is the LAST message, and only while
    * the turn streams: once anything else arrives (assistant text, a tool card,
    * a sub-agent report) the burst is over and the card freezes to its span.
+   * The last message of the CONVERSATION: a window that ends before it does
+   * holds no such card, and its own last one grows no more.
    */
   _liveCollabId() {
     if (!this._typingSince || this._disposed) return null;
+    if (this._loadingHistory || this._awayFromEnd()) return null;   // a page being laid: each of its cards stands last for a moment
     const last = this._messages[this._messages.length - 1];
     return (last?.collab && !last.collab.report) ? last.id : null;
   }
@@ -7316,11 +7335,13 @@ class ChatView {
    * Traffic stats of the CURRENT turn's collab rows (the spinner line's
    * counter): a report card lands between two coalesced cards, so a per-card
    * count would restart at 1 in the middle of one burst. Bounded backward scan
-   * — the turn boundary is a change of turnIndex.
+   * — the turn boundary is a change of turnIndex. A window that ends before
+   * the conversation does holds none of it, or a part: nothing is counted, and
+   * the line says the server's word.
    */
   _liveCollabStats() {
     const msgs = this._messages;
-    if (!msgs.length) return null;
+    if (!msgs.length || this._awayFromEnd()) return null;
     const turn = msgs[msgs.length - 1].turnIndex;
     let start = msgs.length - 1;
     for (let seen = 0; start > 0 && seen < 400 && msgs[start - 1].turnIndex === turn; seen++) start--;
@@ -7395,6 +7416,14 @@ class ChatView {
     this._tickCollab();
   }
 
+  /** A PAGE WAS LAID and the pane may hold the end again (read down to it, ↓, a jump that reaches it, what a cut link missed): the two readers that keep
+   *  something between two asks, and kept still in the older part or while the page was laid, are asked once more: the card that grows, and Review.
+   *  (A window drawn anew asks both by itself, behind its bounds: loadHistory) */
+  _atEndAgain() {
+    this._startCollabTick();
+    if (this._statusBar) this._syncReviewAvailability();
+  }
+
   _stopCollabTick() {
     if (this._collabTimer) { clearInterval(this._collabTimer); this._collabTimer = null; }
   }
@@ -7423,8 +7452,8 @@ class ChatView {
     if (liveId) this._paintCollabHead(liveId, true, now);
     // (b) the run header / footer / floating bar segment
     this._paintRunCollab(liveId, now);
-    // (c) the spinner line
-    if (liveId) this._applyStreamLabel();
+    // (c) the spinner line (scrolled away from the end: the server's word again)
+    if (liveId || this._awayFromEnd()) this._applyStreamLabel();
     if (!liveId) this._stopCollabTick();
   }
 
@@ -8428,6 +8457,7 @@ class ChatView {
   _syncReviewAvailability() {
     const { backend } = this._getSessionIds();
     if (!backendFeatureCaps(backend).review) return;
+    if (this._awayFromEnd()) return;   // an older part says nothing of the conversation: the button stays as it is
     const ready = this._messages.some((msg) => msg.role === 'assistant' && msg.status === 'complete');
     this._statusBar.setReviewEnabled(ready);
   }
@@ -9017,6 +9047,7 @@ class ChatView {
           if (this._total && this._windowEnd > this._total) this._windowEnd = this._total;
           this._total = Math.max(this._total, this._windowEnd);
           this._noHole();
+          this._atEndAgain?.();
           if (this._pinned && this._windowEnd < this._total) { this._fillHole('missed-late'); return; }   // more than one page holds: the reader follows the end
         }
       }
@@ -9833,7 +9864,9 @@ class ChatView {
   // ONE press after the sign-in lands) — lane door-signin-fixes: ONLY a typed
   // turn nothing answered, an image-attached one's words included, never an
   // older turn; nothing waiting ⇒ '' (the card says «Connected», no re-send).
-  _waitingTurnText() { return waitingTurnOf(this._messages || []); }
+  // Of a window that ends before the conversation does the last message is an
+  // older turn's: nothing is offered.
+  _waitingTurnText() { return this._awayFromEnd() ? '' : waitingTurnOf(this._messages || []); }
   // the card for a LOCAL conversation of the harness whose subscriptions the card signs in (its declared oauthUsage row)
   _signinWall() { const ids = this._getSessionIds(); return signinWallOf({ oauthSubscription: capsOf(ids.backend).oauthUsage === true, host: ids.host || null }); }
 
