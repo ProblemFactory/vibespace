@@ -737,9 +737,10 @@ function flushRefused() {
   if (over) saysIdle();
 }
 /** A TURN WHOSE OPENING MESSAGE CAME BACK is over, and no CLI says so: the state word is said here (row B-a134). A hub that heard one from this
- *  conversation takes a turn for over at that word alone; one that heard none is not told one its CLI does not say. `webui_unsent`: nothing of that turn
- *  reached the CLI, so it left nothing running */
-function saysIdle() { if (stateProven) record('system', { subtype: 'session_state_changed', state: 'idle', session_id: convId, webui_unsent: true }); }
+ *  conversation takes a turn for over at that word alone; one that heard none is not told one its CLI does not say. NOT where the CLI's own last word is a
+ *  busy one: a helper of an earlier turn still works, or asks for a permission, and the CLI says its idle itself when that is over. `webui_unsent`: nothing
+ *  of that turn reached the CLI, so it left nothing running */
+function saysIdle() { if (stateProven && cliState !== 'running' && cliState !== 'requires_action') record('system', { subtype: 'session_state_changed', state: 'idle', session_id: convId, webui_unsent: true }); }
 /** the line whose forwarding opened the turn is taken back before the CLI began it: the opening goes with it → did it? */
 function takeOpeningBack(line) {
   if (turnOpener === null || line !== turnOpener || !awaitingStart) return false;
@@ -747,12 +748,15 @@ function takeOpeningBack(line) {
   return true;
 }
 /** a person's message that goes back into the box without having reached the CLI, as far as is known here: its copy settled and its kept files gone
- *  (as at a Stop's drop); a hand-over its accepted write counted ends, and its record with it (`via`: what gave the message back) → its row for the
- *  put-back */
+ *  (as at a Stop's drop); a hand-over its accepted write counted ends, and its record with it (`via`: what gave the message back). A Stop that counted it
+ *  among what the CLI holds counts it no more: that Stop's window would wait for a turn that never comes, and the message would be said read once it is
+ *  over → its row for the put-back */
 function neverReached(o, via) {
   const mid = o.webui_msg_id;
   const si = startingCopies.indexOf(mid); if (si >= 0) startingCopies.splice(si, 1);
   const hi = handed.findIndex((h) => h.msgId === mid); if (hi >= 0) handed.splice(hi, 1);
+  for (const ids of stopping ? [stopping.kept, stopping.riding] : []) { const at = (ids || []).indexOf(mid); if (at >= 0) { ids.splice(at, 1); stopping.held = Math.max(0, stopping.held - 1); } }
+  const ui = unreadKept.indexOf(mid); if (ui >= 0) unreadKept.splice(ui, 1);
   if (via === 'stop' || via === 'held') endTakenBack([mid], via);   // «unread» and «exit»: that record's own word ends it (noteHandWord)
   settleCopies([mid]);
   return { id: '', msgId: mid, ts: Date.now(), text: frameText(o), attachments: frameAttachments(o) };

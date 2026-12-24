@@ -308,7 +308,7 @@ const chatSection = (async () => {
     if (ends) f.ended = await Promise.race([ended.then((c) => c === 0), sleep(15000).then(() => false)]);
     else f.next = await until(() => fs.existsSync(path.join(d, 'up.1')), 15000);
     if (after) { try { w.stdin.write(after + '\n'); } catch { } }
-    const came = !ends && await until(() => (seen ? seen(journal()) : typeof last === 'function' ? last(got()) : got().includes(last)), ms); if (!ends) await sleep(200);
+    const came = !ends && await until(() => (seen ? seen(journal()) : typeof last === 'function' ? last(got(), recs) : got().includes(last)), ms); if (!ends) await sleep(200);
     if (w.exitCode === null) { try { w.kill('SIGKILL'); } catch { } await ended; }
     const j = journal(), rec = {}; try { for (const n of fs.readdirSync(path.join(d, 'handed'))) { const o = JSON.parse(fs.readFileSync(path.join(d, 'handed', n), 'utf8')); for (const id of ['ig-s2']) rec[id] = rec[id] || deep(o, id); } } catch { }
     const q0 = j.indexOf('the line is queued for the reconnect'), t0 = j.search(/took \d+ bytes of its input/);   // (the number: the wrapper's first line quotes the stand-in's own text, which carries none)
@@ -454,8 +454,20 @@ const chatSection = (async () => {
   const RED_LACKS = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "(line === '' || end - f.said === 1)", "line === ''", 'an end refused with its line'), 'unread-lacks');
   // (8) A TURN THAT IS OVER BEFORE IT REACHED THAT MACHINE. The CLI there has said that it is idle; then a message, and a Stop behind it while the link is down; or a message that the agent there does not take
   const IDLE = STATE.replace('running', 'idle'), isIdle = (r) => r.type === 'system' && r.subtype === 'session_state_changed' && r.state === 'idle';
-  const stopHere = (wrapper) => waited(wrapper, NOTES + UP + ' then(() => {' + WORD + ' });', { att: "process.stdout.write(process.env.IG_IDLE + '\\n', () => { " + GOES + ' });', env: { IG_IDLE: IDLE, IG_NEXT: NOTES + UP + ' then(() => {' + WORD + ' });' }, late: { when: (r, j) => /Child exited with code 255/.test(j), line: said('ig-h1', 'H1 while the link is away') + '\n' + STOP }, last: 'ig-stop' });
+  const stopHere = (wrapper, word = IDLE) => waited(wrapper, NOTES + UP + ' then(() => {' + WORD + ' });', { att: "process.stdout.write(process.env.IG_IDLE + '\\n', () => { " + GOES + ' });', env: { IG_IDLE: word, IG_NEXT: NOTES + UP + ' then(() => {' + WORD + ' });' }, late: { when: (r, j) => /Child exited with code 255/.test(j), line: said('ig-h1', 'H1 while the link is away') + '\n' + STOP }, last: 'ig-stop' });
   const notThere = (wrapper) => once(wrapper, { att: "process.stdout.write(process.env.IG_IDLE + '\\n'); " + ATT, env: { IG_IDLE: IDLE }, lines: [], late: { when: (r) => r.some(isIdle), line: said('ig-n1', 'N1 is not taken there') }, seen: (j) => /ig-n1 put back into the input box/.test(j), ms: 15000 });
+  // …the same where a turn has ended there and a helper of it works on, or asks for a permission: the CLI's own last word is no idle
+  const DONE = JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: 'ig-local-1', result: 'done', usage: { input_tokens: 1, output_tokens: 1 } }), ON = [STATE, INIT, DONE].join('\n'), ASKS = [ON, STATE.replace('running', 'requires_action')].join('\n');
+  // A STOP THAT COUNTED A MESSAGE AS THE CLI'S, AND THE MESSAGE COMES BACK. One opens a turn, one is handed over behind it, a Stop: then the agent says that it took neither; or the link is known to be gone with both,
+  // and a second Stop. …and one handed into a turn that the CLI ended by itself: that Stop is over when the agent says that the message never arrived, and the next turn is answered
+  const both = [said('ig-k1', 'K1 opens a turn'), JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'K2 behind it' }] }, webui_msg_id: 'ig-k2', webui_steer: true }), STOP].join('\n');
+  const K3 = said('ig-k3', 'K3 after the Stop'), idleThen = (att) => "process.stdout.write(process.env.IG_IDLE + '\\n'); " + att, atIdle = { when: (r) => r.some(isIdle), line: both };
+  const tookNone = (wrapper, ms) => once(wrapper, { att: idleThen(ATT), env: { IG_IDLE: IDLE, IG_AFTER: '3' }, lines: [], late: atIdle, after: K3, last: 'K3 after', ms });
+  const secondStop = (wrapper, ms) => once(wrapper, { att: idleThen(DROP), env: { IG_IDLE: IDLE, IG_TAKES: '0', IG_AFTER: '3' }, lines: [], late: atIdle, stop: (j) => /took 0 bytes of its input/.test(j) && /Child exited with code/.test(j), after: K3, last: 'K3 after', ms });
+  const ENDS_IT = "const say = (m) => process.stderr.write('[agentd-attach] ' + m + '\\n'); say('attached sid=x pid=1 existing=false offset=0'); let b = Buffer.alloc(0), did = 0; process.stdin.on('end', () => process.exit(0)); process.stdin.on('data', (d) => { b = Buffer.concat([b, d]); const n = b.toString('latin1').split('\\n').length - 1, first = b.indexOf(10) + 1;"
+    + " if (!did && n >= 1) { did = 1; process.stdout.write(process.env.IG_STATE + '\\n' + process.env.IG_INIT + '\\n'); } if (did === 1 && n >= 3) { did = 2; process.stdin.pause(); process.stdout.write(process.env.IG_DONE + '\\n' + process.env.IG_IDLE + '\\n'); setTimeout(() => { say('input lost after byte ' + first + ' (ENXIO)'); say('took ' + b.length + ' bytes of its input'); process.exit(6); }, 300); } });";
+  const ANSWERS = NEXT + " let told = false; process.stdin.on('data', (x) => { if (told || !String(x).includes('K3 after')) return; told = true; process.stdout.write([process.env.IG_STATE, process.env.IG_INIT, process.env.IG_DONE, process.env.IG_IDLE].join('\\n') + '\\n'); });";
+  const overBefore = (wrapper) => once(wrapper, { att: ENDS_IT, env: { IG_STATE: STATE, IG_INIT: INIT, IG_DONE: DONE, IG_IDLE: IDLE, IG_NEXT: ANSWERS }, lines: [said('ig-k1', 'K1 opens a turn')], late: { when: (r) => r.some((x) => x.type === 'system' && x.subtype === 'init'), line: both.split('\n').slice(1).join('\n') }, after: K3, last: (g, recs) => recs.filter(isIdle).length > 1, ms: 9000 });   // …the next turn's own end
   // …A STOP BEHIND A MESSAGE WHOSE WRITE FAILED, that attach still alive: it says how much of its input went once the Stop was done, and the message is cut in two; or that machine had said before the Stop that
   // the program took it. …and a Stop behind the end of an attach that said nothing yet: its last word comes after it (another process holds that output), and the message went
   const AT_STOP = 'i=0; until grep -q "interrupt: [d]ropped" "$IG_DIR/chat-wrapper.log" || [ $i -ge 500 ]; do i=$((i+1)); sleep 0.02; done; ', acked = (id) => (recs) => recs.some((r) => r.type === '_stdin_ack' && r.msg_id === id), FAILS = /the line is queued for the reconnect/;
@@ -469,6 +481,10 @@ const chatSection = (async () => {
   const RED_UNHEARD = MM.write('data/bin/chat-wrapper.js', anchored(LONG, 'if (feed.heard && remoteExited === null) neverStood(feed);', 'if (childDead && remoteExited === null) neverStood(feed);', 'its last words not waited for'), 'stop-unheard');
   const RED_UNSAID = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "is_error: true, session_id: convId });\n    saysIdle();\n", "is_error: true, session_id: convId });\n", 'the result alone'), 'stop-unsaid');
   const RED_BACK = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, '  if (over) saysIdle();\n', '', 'nothing said of its turn'), 'refused-unsaid');
+  const RED_BUSY = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "if (stateProven && cliState !== 'running' && cliState !== 'requires_action') record(", 'if (stateProven) record(', "the CLI's own last word not asked"), 'idle-busy');
+  const COUNTED = '  for (const ids of stopping ? [stopping.kept, stopping.riding] : []) { const at = (ids || []).indexOf(mid); if (at >= 0) { ids.splice(at, 1); stopping.held = Math.max(0, stopping.held - 1); } }\n';
+  const RED_COUNTED = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, COUNTED, '', 'still counted by that Stop'), 'stop-counted'), RED_COUNTED2 = MM.write('data/bin/chat-wrapper.js', anchored(LONG, COUNTED, '', 'still counted by that Stop'), 'stop-counted-2');
+  const RED_READ = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, '  const ui = unreadKept.indexOf(mid); if (ui >= 0) unreadKept.splice(ui, 1);\n', '', 'said read behind the next answer'), 'stop-read');
   const formedAll = (s) => Object.values(s.f).every(Boolean);
   const far = Promise.all([unread(CW, true), unread(CW, false), unread(RED_MUTE, false), unread(RED_ALL, true), silent(CW), silent(RED_GROWS)]);
   const more = Promise.all([unread(RED_QUIET, true), behind(CW, 15000), behind(RED_STUCK, 1500), cutOff(CW), cutOff(RED_TWICE), notOpen(CW, 15000), notOpen(RED_DEAF, 1500),
@@ -481,7 +497,8 @@ const chatSection = (async () => {
     quitsCut(CW), quitsCut(RED_CUTEND), mayRun(CW), mayRun(RED_MAYRUN), mayRun(RED_NOID), mayRun(RED_OWN), mayRun(RED_GIVEN), endMissing(RED_BEHIND), endFull(CW, 4000), endFull(RED_FULL, 800)]);
   const stand = Promise.all([waited(CW, NOTES + UP + ' then(() => {' + WORD + ' });'), waited(RED_EAGER, NOTES + UP + ' then(() => {' + WORD + ' });'), waited(CW, NOTES + UP + ' then(() => {' + BYTE + ' });'), waited(RED_NOBYTE, NOTES + UP + ' then(() => {' + BYTE + ' });', { ms: 1500 }),
     waited(CW, AGAIN), waited(RED_EAGER, AGAIN, { last: (g) => g.split('H1 while').length > 2 }), older(CW, 10000), older(RED_FOREVER, 2500), waited(RED_SHORT, NOTES + UP + ' then(() => {' + WORD + ' });'), lacks(CW, 10000), lacks(RED_LACKS, 800), endsHere(CW), endsHere(RED_HERE)]);
-  const over = Promise.all([stopHere(CW), stopHere(RED_UNSAID), notThere(CW), notThere(RED_BACK)]);
+  const over = Promise.all([stopHere(CW), stopHere(RED_UNSAID), notThere(CW), notThere(RED_BACK)]), busy = Promise.all([stopHere(CW, ON), stopHere(CW, ASKS), stopHere(RED_BUSY, ON)]);
+  const counted = Promise.all([tookNone(CW, 9000), tookNone(RED_COUNTED, 4000), secondStop(CW_LONG, 9000), secondStop(RED_COUNTED2, 2500), overBefore(CW), overBefore(RED_READ)]);
   const byStop = Promise.all([cutAtStop(CW), cutAtStop(RED_TWOFOLD), tookAtStop(CW), tookAtStop(RED_TOOK), wordAtStop(CW_LONG), wordAtStop(RED_UNHEARD)]);
   const [rr, rd, b0, bS, bO, bQ, k0, kR, l0, lCB, lSIB, lJ, s0, sR] = await Promise.all([remote(CW), remote(RED), bound(CW), bound(RED_SHIFT), bound(RED_OPEN), bound(RED_QUIET),
     cbBound(CW), cbBound(RED_CB), local(CW, false), local(RED_CB, false), local(RED_SIB, false), local(RED_JUMP, false), local(CW, true), local(RED_C1, true)]);
@@ -649,7 +666,7 @@ const chatSection = (async () => {
   }
   // …what the hub makes of it: its own reader is given the wrapper's records; behind the idle word a message was sent (src/server/user-input.js sets the flag), and a Stop pressed
   const HUBS = 'src/server/stdout/claude-stream-json.js', hubSrc = fs.readFileSync(path.join(REPO, HUBS), 'utf8'), req = createRequire(import.meta.url), LEFT = req(path.join(REPO, 'src/server/left-behind-door.js'));
-  const hubAfter = (reader, s, stop) => {
+  const hubAfter = (reader, s, stop, behind = isIdle) => {
     const { MessageManager } = req(path.join(REPO, 'src/message-manager.js')), N = req(path.join(REPO, 'src/normalizers.js')), none = () => { };
     const engine = { _vsuPending: new Map(), resolveUsageKey: () => '__global__', usageEstimator: { noteLive() { } }, modelsMatch: () => false, servedDefinesModel: () => false, rerouteAnnouncedBy: () => null };
     for (const part of (/const \{([^}]*)\} = engine;/.exec(hubSrc) || ['', ''])[1].split(',')) { const name = part.split(':')[0].replace(/\/\/.*$/, '').trim(); if (/^[A-Za-z_$][\w$]*$/.test(name) && !(name in engine)) engine[name] = none; }
@@ -657,7 +674,7 @@ const chatSection = (async () => {
     const { attach } = reader.create({ activeSessions: new Map([[id, c]]), engine, CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_request', 'control_response', 'queue_changed', 'queued_input', 'command_lifecycle', 'input_handover']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: path.join(tmp, 'none'), checkClaudeGoalStatus() { }, noteModelSeen() { }, sbSeenFirst: () => true, hosts: null, usageHistory: null, pagesRef: { current: null } });
     let feed = null, sent = false, looks = 0; const real = LEFT.afterStop, { warn, log } = console; LEFT.afterStop = async () => { looks++; }; console.warn = console.log = none;
     try { attach(c, id, { onData(cb) { feed = cb; }, onExit() { } }, { feedLive: N.feedLive, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { }, applyTaskToolUpdate() { }, emitTaskListTodos() { } });
-      for (const r of s.recs()) { feed(JSON.stringify(r) + '\n'); if (!sent && isIdle(r)) { sent = true; c._isStreaming = true; if (stop) c._stopAskedAt = Date.now(); } } } finally { LEFT.afterStop = real; console.warn = warn; console.log = log; }
+      for (const r of s.recs()) { feed(JSON.stringify(r) + '\n'); if (!sent && behind(r)) { sent = true; c._isStreaming = true; if (stop) c._stopAskedAt = Date.now(); } } } finally { LEFT.afterStop = real; console.warn = warn; console.log = log; }
     return { sent, runs: c._isStreaming === true, stopOpen: !!c._stopAskedAt, looks };
   };
   const V = await over, [sh1, shR, nt1, ntR] = V, hubReads = req(path.join(REPO, HUBS)), looksOn = MM.load(HUBS, anchored(hubSrc, 'if (msg.webui_unsent !== true) ', '', 'asked of a turn that ran nothing'), 'looks-on');
@@ -669,6 +686,23 @@ const chatSection = (async () => {
     ok('RED (the hub, in a copy): it asks for what a turn that ran nothing left behind', hL.looks === 1 && !hL.runs, hL);
     ok('…a message that the agent there does not take: it is back in the box, and the conversation is marked running no more', nt1.dropped.length === 1 && nt1.dropped[0].by === 'unread' && nt1.dropped[0].ids.join() === 'ig-n1' && at(n1) === OVER_NOW, { hub: n1, ...sb(nt1) });
     ok('RED (nothing said of its turn, in a copy): it is marked running', nR.sent && nR.runs, nR);
+  }
+  const B = await busy, [by1, by2, byR] = B, isDone = (r) => r.type === 'result';
+  if (!B.every((s) => formedAll(s) && s.came)) ok("NOT FORMED (the claude chat wrapper, a Stop while a helper works there): the first attach never ended, or the message was not given back", false, B.map((s, i) => ({ i, f: s.f, came: s.came, tail: String(s.tail || '').slice(-200) })));
+  else {
+    const [w1, w2, wR] = [by1, by2, byR].map((s) => hubAfter(hubReads, s, true, isDone)), back = (s) => s.dropped.map((x) => x.ids.join('+')).join();
+    ok("B-a134: the same message and Stop while a helper of an earlier turn still works there, or asks for a permission: the message is back in the box, and the conversation goes on being marked as running, for the CLI's own word ends that", [by1, by2].every((s) => back(s) === 'ig-h1') && [w1, w2].every((w) => w.sent && w.runs && !w.looks), { w1, w2, ...sb(by1) });
+    ok("RED (the CLI's own last word not asked, in a copy): it is marked as over while the helper works", wR.sent && !wR.runs, wR);
+  }
+  const K = await counted, [no1, noR, se1, seR, ov1, ovR] = K, puts = (s) => s.dropped.flatMap((x) => x.ids).sort().join(), landed = (s) => s.recs().filter((r) => r.type === 'input_handover' && r.state === 'landed').flatMap((r) => r.msg_ids || []).join(), idles = (s) => s.recs().filter((r) => isIdle(r) && r.webui_unsent).length;
+  if (!K.every(formedAll) || ![no1, se1, ov1, ovR].every((s) => s.came)) ok('NOT FORMED (the claude chat wrapper, a Stop that counted a message that comes back): the CLI was never idle, the first attach never ended, or what is typed next never went', false, K.map((s, i) => ({ i, f: s.f, came: s.came, tail: String(s.tail || '').slice(-200) })));
+  else {
+    ok('B-a134: two messages and a Stop behind them, and the agent took none of it: both are back in the box, the turn is over in the hub\'s eyes, and what is typed next goes at once', puts(no1) === 'ig-k1,ig-k2' && idles(no1) === 1, sb(no1));
+    ok('RED (still counted by that Stop, in a copy): no word ends the turn, and what is typed next waits for one that never comes', puts(noR) === 'ig-k1,ig-k2' && idles(noR) === 0 && !noR.came, sb(noR));
+    ok('…the link was gone with both, and a second Stop gives them back: the same', puts(se1) === 'ig-k1,ig-k2' && idles(se1) === 1, sb(se1));
+    ok('RED (still counted by the first Stop, in a copy): what is typed next waits', puts(seR) === 'ig-k1,ig-k2' && !seR.came, sb(seR));
+    ok('…one handed into a turn that ended by itself, and never arrived: its words are in the box, and the next answer does not say it read', puts(ov1) === 'ig-k2' && !landed(ov1).includes('ig-k2'), { landed: landed(ov1), ...sb(ov1) });
+    ok('RED (not taken off that Stop\'s list, in a copy): it is in the box, and said read', puts(ovR) === 'ig-k2' && landed(ovR).includes('ig-k2'), { landed: landed(ovR), ...sb(ovR) });
   }
   const P = await byStop, [ct1, ct0, tk1, tk0, wd1, wd0] = P, gave = (s) => s.dropped.map((x) => (x.by || 'stop') + ' ' + x.ids.join('+')).join();
   if (!P.every((s) => formedAll(s) && s.came)) ok('NOT FORMED (the claude chat wrapper, a Stop beside the end of a link): the write never failed, the attach never ended, or the Stop never came to the next one', false, P.map((s, i) => ({ i, ...sb(s) })));

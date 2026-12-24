@@ -369,10 +369,10 @@ section('STOP — what waits for a take-back goes back', async (ok) => {
     const x = start(tag, { script, env: { STAND_IN_REVERT_MS: '2500' } }); await three(x); x.send(frame('vsr-y', begun(x)[1])); await until(() => x.events('rewind_out').length > 0, 4000);
     x.send(person(ask(4), 'm-4')); x.send({ ...person('/compact', 'm-d'), origin: 'dispatch' }); const chip = () => (live(x).messages.find((q) => q.role === 'user' && /^\/compact/.test((q.content || []).map((c) => c.text || '').join(''))) || {}).queueState || null;
     await until(() => chip() === 'queued', 1500); const waits = chip(); x.send({ type: 'interrupt' }); await until(() => answersOf(x).length > 0, 8000);
-    const got = { waits, back: x.events('queue_dropped').flatMap((d) => (d.items || []).map((i) => i.msgId)).join(), said: x.events('task_failed').map((p) => p.error).join(' | '), then: chip(), ran: x.rpc().some((q) => q.method === 'thread/compact/start') }; await x.end(); return got;
+    const got = { waits, back: x.events('queue_dropped').flatMap((d) => (d.items || []).map((i) => i.msgId)).join(), said: x.events('wrapper_says').map((p) => `${p.code}: ${p.why}`).join(' | '), failed: x.events('task_failed').length, then: chip(), ran: x.rpc().some((q) => q.method === 'thread/compact/start') }; await x.end(); return got;
   };
   const [y, yr] = await Promise.all([typed('stop-dispatch'), typed('stop-dispatch-red', mut('own = rows.filter((r) => !r.from), others = rows.filter((r) => r.from);', 'own = rows, others = [];', 'whose'))]);
-  ok(y.waits === 'queued' && y.back === 'm-4' && y.said === 'a command from another conversation was not run: the conversation was stopped while it waited for a rewind' && y.then === null && !y.ran, 'a command another conversation\'s dispatch typed is dropped at a Stop, and that is said in a line that holds none of its words; the person\'s own words alone come into the box', y);
+  ok(y.waits === 'queued' && y.back === 'm-4' && y.said === 'command-not-run: stop' && y.failed === 0 && y.then === null && !y.ran, 'a command another conversation\'s dispatch typed is dropped at a Stop, and that is said by a code that holds none of its words, never as the end of a turn; the person\'s own words alone come into the box', y);
   ok(yr.back === 'm-4,m-d', 'RED (whose it is not asked): the command stands in the person\'s box', yr);
 });
 
@@ -390,10 +390,10 @@ section('ENDED — the program ends with a take-back out', async (ok) => {
   // …a message that waited for it, and a second press refused meanwhile
   const held = async (tag, script) => {
     const x = start(tag, { script, env: { STAND_IN_REVERT_DIES: '1', STAND_IN_REVERT_MS: '1500' } }); await three(x); x.send(frame('vsr-d', begun(x)[1])); await until(() => x.events('rewind_out').length > 0, 4000); x.send(person(ask(4), 'm-4')); x.send({ type: 'peer-message', text: ask(5), fromName: 'alpha', cardText: null, kind: 'peer' }); x.send({ ...person('/compact', 'm-d'), origin: 'dispatch' }); x.send(frame('vsr-e', begun(x)[0]));
-    await until(() => x.gone(), 8000); await sleep(150); const d = x.events('queue_dropped')[0] || {}; return { answers: answersOf(x).map((a) => `${a.request_id}: ${a.refused}`).join(), by: d.by || null, back: (d.items || []).map((i) => `${i.msgId}: ${i.text}`).join(), peer: x.events('peer_message_result').map((p) => `${p.ok}: ${p.text || ''}`).join(), said: x.events('task_failed').map((p) => p.error).join(' | '), begun: begun(x).length };
+    await until(() => x.gone(), 8000); await sleep(150); const d = x.events('queue_dropped')[0] || {}; return { answers: answersOf(x).map((a) => `${a.request_id}: ${a.refused}`).join(), by: d.by || null, back: (d.items || []).map((i) => `${i.msgId}: ${i.text}`).join(), peer: x.events('peer_message_result').map((p) => `${p.ok}: ${p.text || ''}`).join(), said: x.events('wrapper_says').map((p) => `${p.code}: ${p.why}`).join(' | '), failed: x.events('task_failed').length, begun: begun(x).length };
   };
   const [h, hr] = await Promise.all([held('ended-held'), held('ended-held-red', mut('  heldBack(true);\n', '', 'held'))]);
-  ok(h.answers === 'vsr-e: pending,vsr-d: ended' && h.by === 'exit' && h.back === `m-4: ${ask(4)}` && h.peer === `false: ${ask(5)}` && h.said === 'a command from another conversation was not run: the agent ended while it waited for a rewind' && h.begun === 3, 'the words of a message that waited for it come back with its end, another conversation\'s go back to its sender, a dispatch\'s command is said to be dropped; the press refused meanwhile does not count as its answer', h);
+  ok(h.answers === 'vsr-e: pending,vsr-d: ended' && h.by === 'exit' && h.back === `m-4: ${ask(4)}` && h.peer === `false: ${ask(5)}` && h.said === 'command-not-run: end' && h.failed === 0 && h.begun === 3, 'the words of a message that waited for it come back with its end, another conversation\'s go back to its sender, a dispatch\'s command is said to be dropped; the press refused meanwhile does not count as its answer', h);
   ok(hr.back === '' && hr.peer === '' && hr.begun === 3, 'RED (not given back): the messages are in no turn and with nobody', hr);
 });
 

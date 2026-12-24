@@ -2040,7 +2040,7 @@ async function stopAgain(frame, cuts, turnId) {   // `turnId`: the turn it stopp
  *  waited for. It is owed until somebody answers: the link may go, or say nothing, under this one as well */
 function linkReadOn(from) {
   const here = () => linkTakes && from === child;   // …else the link went again: its next one is read on
-  listQueueAll({ timeoutMs: LINK_READ_MS }).catch((e) => log(`what was said while the link was down: ${e.message}`)).then(() => {
+  listQueueAll({ timeoutMs: LINK_READ_MS }).catch((e) => log(`what was said while the link was down: ${codeOf(e)}`)).then(() => {
     const cut = interruptInFlight, owed = cut ? cut.turnId : stopOwed;
     if (!here() || !owed) return;
     interruptInFlight = null;
@@ -2053,7 +2053,7 @@ function linkIsRead() { const g = linkRead; linkRead = null; linkReadAt = Date.n
  *  who sent it where that is no person (another conversation's dispatch types /compact) */
 const heldRows = [], waitWord = (link) => (revertOut ? 'a rewind' : linkRead ? 'the link to its machine' : linkLast && linkLast !== (link && link.linkTurn) ? 'the message before it' : 'the turn before it'), waitOver = (link, as) => (link ? linkOver(link, { as }) : takeBackOver());
 async function heldByTakeBack(text, attachments, msgId, from, link = null, as = null) {   // `link`: the frame that waits in the line (linkOver), `as`: …and what it came in under; none: it waits for a take-back
-  const row = { id: '', wait: waitWord(link), msgId: asString(msgId), from: asString(from), ts: Date.now(), text, attachments: attachmentDescriptors(encodeUserInput(text, attachments)) };
+  const row = { id: '', msgId: asString(msgId), from: asString(from), ts: Date.now(), text, attachments: attachmentDescriptors(encodeUserInput(text, attachments)) };
   heldRows.push(row); publishQueue(meta.queue || [], { force: true });
   try { await waitOver(link, as); } catch (e) { log(`chat-input: ${e.message}`); }
   const at = heldRows.indexOf(row);
@@ -2071,7 +2071,8 @@ const heldPeers = new Set();
 async function peerHeldByTakeBack(frame, link = null, as = null) { frame.wait = waitWord(link); heldPeers.add(frame); try { await waitOver(link, as); } finally { heldPeers.delete(frame); } }
 /** …THE PERSON'S WORDS THAT WAIT GO BACK INTO THE BOX, in one record, the oldest first: at a Stop — no turn began for them, and the hub counts one from
  *  each send on, so its end is said too — and as the program ends (`exit`), where nothing else holds them. What nobody typed here is never put into
- *  the person's box: it is dropped, and that is said in a line, which is also what its sender waits for (src/server/worker-dispatch.js) */
+ *  the person's box: it is dropped, and the conversation says so by a code, with why (`command-not-run`, `automatic-not-run`; `task_failed` would end the turn
+ *  that runs, in the hub's eyes). No sender waits for that word: a dispatch waits for the compaction's own end, at most its bound (src/server/worker-dispatch.js) */
 function heldBack(exit = false) {
   if (exit) for (const c of heldPeers) emitTaskEvent('peer_message_result', { ok: false, reason: 'the agent ended while it waited for ' + c.wait, text: c.text, fromName: c.fromName, kind: c.peerKind });
   if (exit) for (const m of inPlace) notDone(m, 'end');
@@ -2089,8 +2090,7 @@ function heldBack(exit = false) {
   for (const r of rows) if (!r.started) retractUserRecord(r.msgId, `given back by ${exit ? 'the end' : 'Stop'} before it ran`);
   if (others.length) publishQueue(meta.queue || [], { force: true });   // their bubbles wait no more
   if (own.length) emitTaskEvent('queue_dropped', { ...droppedRecordFor(own, { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), ...(exit ? { by: 'exit' } : {}) });
-  // …in fixed words: the hub reads this record for a usage limit and a sign-in fault, and somebody's text could look like either
-  for (const r of others) emitTaskEvent('task_failed', { error: `${r.from === 'dispatch' ? 'a command from another conversation' : 'an automatic message'} was not run: ${exit ? 'the agent ended' : 'the conversation was stopped'} while it waited for ${r.wait}` });
+  for (const r of others) says(r.from === 'dispatch' ? 'command-not-run' : 'automatic-not-run', { why: exit ? 'end' : 'stop' });
   if (!exit && !meta.activeTurnId) emitTaskEvent('turn_aborted', { turn_id: null });
 }
 /** a turn begun with another conversation's message → the id its record bears: the turn it went into is said of it as of a person's */
