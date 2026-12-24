@@ -376,7 +376,8 @@ console.log('§1b a removal on disk before it is said or torn down: the graduate
   const HSRC1 = fs.readFileSync(path.join(ROOT, 'src/hosts.js'), 'utf8');
   const AFTER = '    return this._whenRemovalLands(id).then((landed) => {';
   ok(HSRC1.split(AFTER).length === 2, 'control setup: the removal\'s wait for its record to land is found once');
-  const rmScene = async (Mod, name, landing) => {
+  /** `early`: the copy that tears down before the record lands. The look between is taken once its listeners have been told, whatever the disk takes for the key file first (at load 56 six turns of the loop were too few, 2026-12-24) */
+  const rmScene = async (Mod, name, landing, { early = false } = {}) => {
     const d = path.join(D, name); fs.mkdirSync(d, { recursive: true });
     const H = new Mod.HostManager({ dataDir: d });
     H._storeWriter = { dirty: () => { }, durable: () => Promise.resolve(true), whyNotDurable: () => null };
@@ -392,7 +393,7 @@ console.log('§1b a removal on disk before it is said or torn down: the graduate
     H._storeWriter.durable = landing === 'stall' ? () => { asks++; return new Promise((r) => { rel = r; }); } : () => { asks++; if (asks === 2) before = state(); return Promise.resolve(landing === 'refused' && asks > 2); };   // the look between is taken at the second ask at the latest: at a high load the third came before the look below (2026-12-23)
     const lines = [], warn = console.warn; console.warn = (m) => lines.push(String(m));
     try {
-      const p = H.remove(id); await tick();
+      const p = H.remove(id); await tick(); for (const end = Date.now() + 5000; early && !heard.length && Date.now() < end;) await new Promise((r) => setTimeout(r, 2));
       before = before || state();
       if (landing === 'back') { H._state.hosts.push(rec); }
       if (rel) rel(true);
@@ -403,7 +404,7 @@ console.log('§1b a removal on disk before it is said or torn down: the graduate
   };
   const H0 = require(path.join(ROOT, 'src/hosts.js'));
   const rs = await rmScene(H0, 'hosts-rm-stall', 'stall'), rr = await rmScene(H0, 'hosts-rm-refused', 'refused'), rb = await rmScene(H0, 'hosts-rm-back', 'back');
-  const rsx = await rmScene(MJ.load('src/hosts.js', anchored(HSRC1, AFTER, '    return Promise.resolve(true).then((landed) => {   /* MUTANT: the release order — torn down before the record lands */', 'remove-before-landed'), 'remove-before-landed'), 'hosts-rm-stall-mut', 'stall');
+  const rsx = await rmScene(MJ.load('src/hosts.js', anchored(HSRC1, AFTER, '    return Promise.resolve(true).then((landed) => {   /* MUTANT: the release order — torn down before the record lands */', 'remove-before-landed'), 'remove-before-landed'), 'hosts-rm-stall-mut', 'stall', { early: true });
   ok(!!rs.before && !rs.before.listed && rs.before.key && rs.before.cache && rs.before.heard === 0 && !!rs.after && !rs.after.key && !rs.after.cache && rs.after.heard === 1 && rs.answer === true,
     'a machine removed while hosts.json\'s save is still QUEUED: gone from the list at once, its key file, its transcript cache and the removal listeners wait — all torn down once the record landed', rs);
   ok(!!rr.before && rr.before.key && rr.before.heard === 0 && rr.said && rr.asks === 3 && !!rr.after && !rr.after.key && !rr.after.cache && rr.after.heard === 1 && rr.answer === true,
