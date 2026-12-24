@@ -4,6 +4,7 @@
 //   ① the texts of the row: thousands of lines in one paragraph, by the time and by the price   ② what only markup has, a comment, a name for a link, a block of it: the largest text
 //   that is read, and one sign more   ③ below the limits the reader says what marked says, letter for letter: the documents of this tree, thousands of mixtures
 //   ④ a text that was given up leaves nothing open behind it   ⑤ the frames of a text that is still arriving
+//   ⑥ formatting tags nobody closes (src/lib/safe-html.js `fewOpen`; a real browser is asked in test-chat-mermaid-chrome)
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -91,5 +92,43 @@ console.log('⑤ a text that is still arriving');
   };
   const now = [10, 50, 400].map((ms) => waits(part, ms)), red = [10, 50, 400].map((ms) => waits(part.replace(PACE, ''), ms));
   ok(PACE.test(part) && now.join() === '140,100,800' && red.join() === '140,100,0', `frames that took 10, 50 and 400 ms to read are followed by the next after ${now.join(', ')} ms: a text that is dear to read leaves the page two thirds of the time; RED (by the clock of the start alone): ${red.join(', ')}`, { now, red });
+}
+
+console.log('⑥ formatting tags nobody closes');
+{
+  const sh = read('src/lib/safe-html.js'), at = sh.indexOf('export const OPEN_SUM = '), part = sh.slice(at, sh.indexOf('\n}\n', sh.indexOf('export function fewOpen(')) + 2).replaceAll('export ', '');
+  const few = (...cuts) => new Function(`${cut(part, cuts)}\nreturn fewOpen;`)(), now = few(), opened = (h) => h.split(/<(?:b|font) x=/).length - 1, many = (one, n = 1000) => Array.from({ length: n }, (_, i) => one(i)).join('');
+  // a thousand before fifty blocks: as many stay as make fifty thousand elements, one for each tag there is; of the others the sign alone is a word now
+  const LEFT = `<div>${many((i) => `<b x=${i}>w${i} `)}</div>${'<div>x</div>'.repeat(50)}`, left = now(LEFT), tags = LEFT.split('<').length;
+  ok(opened(left) === Math.floor(5e4 / tags) && left.replaceAll('&lt;', '<') === LEFT && opened(now(LEFT, 3)) === 3 && opened(now(LEFT.repeat(60))) === 0, `of a thousand that are left open, among ${tags} tags, ${opened(left)} stay tags, and of the others the sign alone is written as a word`, { stay: opened(left), tags });
+  // a closed one may be opened anew by every tag before its end (a block; the end of a plain element whose own one a block or a second link took away): past the sum what is open around them counts too
+  const T = ['b', 'big', 'code', 'em', 'font', 'i', 's', 'small', 'strike', 'strong', 'tt', 'u'].flatMap((t) => [t, t, t]), O = T.map((t) => `<${t}>`).join(''), C = [...T].reverse().map((t) => `</${t}>`).join(''), round = (n) => `<p>${O}${'<div>x</div>'.repeat(n)}${C}</p>`;
+  const ENDS = [['<p>', '<div></div>', '</p>'], ['<a>', '<a></a>', '</a>']].map(([a, m, z]) => (n) => '<q>'.repeat(n) + O + a + '<q>'.repeat(n) + m + '</q>w'.repeat(n) + z + C);
+  const signs = (h) => h.split('&lt;').length - 1, BIG = round(2000), stay = Math.floor(5e4 / BIG.split('<').length), page = `<font>${'<a href="/x"><strong><code>w</code></strong></a>'.repeat(1e4)}</font>`, fewer = [signs(now(round(600))), signs(now(BIG)), signs(few(['if ((anew += open) > inside) breaks();', ''])(BIG))], whole = [now(page) === page, few(['Math.max(OPEN_SUM, 2 * parts.length)', 'Math.max(OPEN_SUM, parts.length)'])(page) === page];
+  ok(fewer.join() === `0,${T.length - stay},0` && whole.join() === 'true,false', `${T.length} closed ones around six hundred blocks: all stay; around two thousand ${stay} stay, RED (blocks not counted): ${T.length - fewer[2]}; one around ten thousand links with bold code in them stays, and so do they, RED (one for each tag of the text, not two): ${whole[1] ? 'they do' : 'they do not'}`, { fewer, whole });
+  const blocks = few(['      costs();\n', '      if (BLOCK.test(name)) costs();\n'], [' } costs(); } else breaks();', ' } } else breaks();']), ends = ENDS.map((of) => [signs(now(of(100))), signs(now(of(1500))) > 0, signs(blocks(of(1500)))].join());
+  ok(ends.every((e) => e === '0,true,0'), `the same around fifteen hundred plain elements, a block or a second link in between: some are words; around a hundred none; RED (blocks alone counted): ${ends.map((e) => e.split(',')[2]).join(' and ')} are`, ends);
+  // each closed for sure: none counts. Then a thousand times one that is not, or may not be, and the rule that says so left out: all of them would go through
+  const SURE = { 'one in another': (i) => `<p><a x=${i} href="?a>b"><strong><code>w</code></strong></a></p>`, 'over a line and a picture': (i) => `<b x=${i}>1 < 2<br>w<img src=i></b>`, 'around a tag of one\'s own': (i) => `<b x=${i}>the <Thing n="${i}"> part</B >`, 'around a span': (i) => `<b x=${i}><span class="c"><i>w</i></span></b>`,
+    'a card that is a link': (i) => `<a href="/c${i}"><div><h3>t</h3><p>w</p></div></a>`, 'a picture that is a link': (i) => `<a href="/p${i}"><picture><source srcset="s"><img src="i"></picture></a>`, 'a link in a table behind a drawing': (i) => `<table><tr><td><svg><path d="M0 0h1"/></svg><a href="/t${i}"><b>n</b></a></td></tr></table>`, 'a note for nobody': (i) => `<!-- a note, "${i} --><b>t</b>` };
+  const count = (h, f = now) => opened(f(h, 20)), sure = Object.entries(SURE).filter(([, one]) => now(many(one), 0) !== many(one)).map(([name]) => name);
+  const SPANS = 'if (NO_SPAN.test(name)) { breaks(); continue; }', NOT_WHOLE = '{ breaks(); if (formats && !end) counts(k); continue; }';
+  const UNSURE = [['its end behind eight blocks', (i) => `<b x=${i}>${'<div>'.repeat(8)}</b>${'</div>'.repeat(8)}`, [' && !BLOCK.test(run.at(-1).name)) run.pop();', ') run.pop();']], ['in a cell', (i) => `<b x=${i}><table><tr><td></b></table>`, [SPANS, 'if (NO_SPAN.test(name)) continue;']], ['in a drawing', (i) => `<b x=${i}><svg><![CDATA[></b>]]></svg>`, [SPANS, 'if (NO_SPAN.test(name)) continue;'], [NOT_WHOLE, 'continue;']],
+    ['with HTML in a drawing in between', (i) => `<svg><font x=${i}><foreignObject><span></font><font y=${i}><nobr><span><nobr></nobr></span></nobr></font>`, [' foreignobject ', ' ']], ['in a comment', (i) => `<b x=${i}><!-- </b> -->`, [NOT_WHOLE, 'continue;']], ['in a value', (i) => `<b x=${i}><i t="></b>"></i>`, [NOT_WHOLE, 'continue;']], ['out of its order', (i) => `<i><b x=${i}></i>`, ['if (run.at(-1)?.name === name)', 'while (run.length && run.at(-1).name !== name) { of.set(run.at(-1).name, of.get(run.pop().name) - 1); open--; } if (run.length)']],
+    ['the first of four in one another', (i) => `<b x=${i}><b><b><b></b></b></b></b>`, ['if (formats && of.get(name) === 3) breaks();', '']], ['an end in other letters', (i) => `<b x=${i}><strike x=${i}></stri\u212ae></b>`, ["(as || '').replace(/[A-Z]/g, (c) => c.toLowerCase())", "(as || '').toLowerCase()"]]];
+  const unsure = UNSURE.map(([name, one, ...c]) => ({ name, now: count(many(one)), red: count(many(one), few(...c)) }));
+  ok(sure.length === 0 && unsure.every((r) => r.now <= 20 && r.red >= 1000), `one that is closed for sure is none of them: ${Object.keys(SURE).join(', ')}; one whose end a browser may not take for its own is, wherever that stands, and one with three more of its name in it: ${unsure.map((r) => `${r.name} ${r.now}, RED ${r.red}`).join(' · ')}`, { sure, unsure });
+  // …and nothing in front hides them: what is no tag to a browser, or none to us, is looked into all the same
+  const HID = ['<!-- <b t=" -->', '<title><b t="</title>', '<title></title t="<b t=">', '<svg><![CDATA[><b t="]]>', '<template><col><xmp></template>', '<'], hid = HID.map((before) => count(before + many((i) => `<b x=${i}>`) + '">'));
+  ok(hid.every((n) => n <= 20), `a comment, a name of the page, a drawing, a template before them hide none: ${hid.join(', ')}`, hid);
+  // what people write goes through as it is
+  const docs = fs.readdirSync(path.join(REPO, 'docs')).filter((f) => f.endsWith('.md')).map((f) => ({ f, text: read('docs/' + f) })).filter((d) => d.text.length <= 100000).map((d) => ({ f: d.f, html: own.parse(d.text) })), other = docs.filter((d) => now(d.html) !== d.html).map((d) => d.f);
+  const USUAL = { 'names of places, never closed': (i) => `<a name="n${i}"><h2>t</h2>`, 'bold that is never closed': () => '<p><b>t</p>', 'ends in the wrong order': (i) => `<b><i x="${i}">w</b></i>` };
+  const touched = (f) => Object.entries(USUAL).filter(([, one]) => f(many(one, 60)) !== many(one, 60)).map(([name]) => name), twenty = touched((h) => now(h, 20));
+  ok(docs.length > 40 && other.length === 0 && touched(now).length === 0 && twenty.length === 3, `${docs.length} documents of this tree, and sixty each of ${Object.keys(USUAL).join(', ')}: all as they were; RED (twenty for any text): ${twenty.length} of the ${Object.keys(USUAL).length} are not`, { other, touched: touched(now), twenty });
+  // …and it takes no longer than the text does
+  const odd = (n) => [`<b ${'a="1" '.repeat(n)}>`, '<b a="'.repeat(n), '< / </ <! '.repeat(n), '<i ='.repeat(n), '<b>'.repeat(n), '<!---->'.repeat(n), '<title></title>'.repeat(n), '<q><b></b>'.repeat(n), '<q>'.repeat(n) + '</b>'.repeat(n), '<b></b>'.repeat(n)], ms = (n) => odd(n).map((s) => took(() => now(s)));
+  let slow; for (let i = 0; i < 3 && (!slow || slow.some((x) => x > 16)); i++) { const [a, b] = [ms(8000), ms(64000)]; slow = b.map((x, k) => +(x / Math.max(a[k], 0.05)).toFixed(1)); }
+  ok(slow.every((x) => x <= 16), `eight times the tags take ${slow.join(', ')} times as long`, slow);
 }
 report();

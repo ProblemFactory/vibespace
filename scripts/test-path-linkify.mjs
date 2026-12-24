@@ -613,13 +613,15 @@ console.log('⑪ row B-59eb: WHAT A PERSON TYPED IS TEXT — their markdown is d
   const FEW = ['const TYPED_LINES = 60000;', 'const TYPED_LINES = 40;'], listed = (...cuts) => [40, 41].map((n) => { const h = reader(FEW, ...cuts).parse(Array(n).fill('- x').join('\n')); return `${h.split('<li>').length - 1} of ${shown(h).split('x').length - 1}`; }).join(), lists = [listed(), listed(['{ return typedLists ? false : undefined; }', '{ return false; }'])];
   const DASHES = '-\n  a: b\n'.repeat(21), heads = [reader(FEW), reader(FEW, ["line?.[1] && (typedLists || line[1][0] === '=') ?", 'line?.[1] ?'])].map((md) => md.parse(DASHES)).map((h) => `${h.split('<h2>').length - 1} of ${shown(h).split('-').length - 1}`);
   ok(lists[0] === '40 of 40,0 of 41' && lists[1] === '40 of 40,41 of 41' && heads[0] === '0 of 21' && heads[1] !== heads[0], `a list is read in a message of so many lines at most (here 40): with one more its lines stand as words, one with a dash alone too; RED (not asked): ${lists[1]}; headings: ${heads[1]}`, { lists, heads });
+  const underlined = [reader(FEW), reader(FEW, ["(typedLists || line[1][0] === '=')", 'typedLists'])].map((md) => md.parse('Title\n===\n' + 'x\n'.repeat(41)).includes('<h1>'));
+  ok(underlined.join() === 'true,false', `…and a heading underlined with equal signs, which is no list's sign, is one in a message of any length; RED (as the dashes): ${underlined[1]}`, underlined);
   // where no markup stands, the reader and marked's own say the same of any mix of lines: where a paragraph ends, a table and a heading begin
   const BITS = ['a', 'b c', '-', '--', '- x', '===', '=', '# h', '#', ' ## h', '> q', '>', '```', '~~~', '~~~~~', '1. x', '2. x', '***', '* y', '+', '| a |', 'a|b', ':-', '-|-', '---|---', '|-|', '  ', '', '    x', ' - z', '__', 'x  ', '`q', '*e* _f_', 'a@x.example'], own = new Marked(), reader2 = reader(); let seed = 11;
   const pick = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >>> 8) % n; }, other2 = [];
   for (let i = 0; i < 2000; i++) { const s = Array.from({ length: 2 + pick(7) }, () => BITS[pick(BITS.length)]).join('\n'); if (reader2.parse(s) !== own.parse(s)) other2.push(s); }
   ok(other2.length === 0, '2 000 mixes of lines without markup are read as marked reads them', other2.slice(0, 5));
   // an address that runs on across a CJK mark is read anew, by the reader that drew the message
-  const RUN = 'https://x.example/a，https://x.example/b&lt;i&gt;x&lt;/i&gt;，then', cutTyped = head._cjkAutolink(RUN, reader()), cutRead = head._cjkAutolink(RUN), handed = [], ACROSS = 'see https://x.example/a，b';
+  const RUN = 'https://x.example/a，https://x.example/b&lt;i&gt;x&lt;/i&gt;，then', cutTyped = head._cjkAutolink(RUN, reader()), cutRead = (head.renderMarkdown('x'), head._cjkAutolink(RUN)), handed = [], ACROSS = 'see https://x.example/a，b';
   head._cjkAutolink = (words, md) => { handed.push(md); return null; };
   try { head.renderMarkdown(ACROSS, { typed: true }); head.renderMarkdown(ACROSS); } finally { delete head._cjkAutolink; }
   const KEPT = 'https://x.example/(' + 'a!'.repeat(500) + '，)', linkedBy = (md) => { md.parse('x'); return Array.from({ length: 20 }, () => head._cjkAutolink(KEPT, md)).filter((h) => h.includes('<a ')).length; };

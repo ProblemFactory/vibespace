@@ -158,9 +158,71 @@ function safeHtmlPurifier() {
   return p;
 }
 
+// ── WHAT IS LEFT OPEN (row B-45c9) ──
+// A formatting tag nobody closes is opened anew in every block behind it: so a browser reads HTML, and it does that before anything here can refuse an element.
+// A thousand of them in front of a few thousand blocks are millions of elements. So a text may have as many as make OPEN_SUM elements at the most, one for each of
+// its tags; what goes over that stands as it was typed.
+// Which are closed? A browser's own list of them has rules without end (a table, a drawing, a comment, a link in a link …), so it is not followed: one is closed FOR SURE
+// where its end tag comes in the same run of words, with nothing in between but plain tags, each inside the other, and no more than three of a name in one another (so
+// few stand open at once: a browser compares each new one with all of them). Every other one counts, wherever it stands. That is enough: only a start tag can add to a browser's list, and where it takes
+// this one for a tag it takes that end for one too, and takes this very one off the list. (Or, where one like it that the list forgot is the innermost open by then, the end
+// closes that one and this one stays on the list in its place; that one was left open in the text, so it is counted.) What it could mistake that end for is an element of a drawing or a formula, whose
+// ends go by names alone; one of those outlives its own end only where HTML begins again inside of it (`foreignObject`, `mi` …), so such a name ends the run as a table does.
+// One that is closed stands open UNTIL its end, and what is in between may open it anew all the same: in `<p><b><div>` the block ends the paragraph and the tag with it. Which tag does that has rules
+// without end too, so they are not asked: a browser lets go of what stands open only where it reads a tag, and then opens each anew once. So every tag of a run costs one for each formatting tag
+// open around it, and that is a sum too: as many as OPEN_SUM, or two for each tag of the text where that is more (a long page of links with bold code in them, all in one tag, stays). From there on every tag ends the run.
+// Each `<` is looked at by itself, for what stands in front of it may be a comment or a value, or may be none; so a tag with another `<` in it is not taken for a whole one.
+export const OPEN_SUM = 5e4;
+const FORMATTING = /^(?:a|b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)$/i, HOLDS_NOTHING = /^(?:br|img|source|wbr)$/i;
+/** a block may stand in the run, but it holds what is in it: it is over with its own end alone, never with the end of the tag it stands in */
+const BLOCK = /^(?:article|aside|blockquote|center|div|figcaption|figure|footer|h[1-6]|header|li|main|nav|ol|p|section|ul)$/i;
+/** the names a browser has a rule of its own for: tables, drawings and formulas with the names inside them where HTML begins again, those whose inside is words. Any other is an element like a span, one's
+ *  own names too */
+const NO_SPAN = new RegExp(`^(?:${`address annotation-xml applet area base basefont bgsound body button caption col colgroup dd desc details dialog dir dl dt embed fieldset foreignobject form frame frameset head
+  hgroup hr html iframe image input isindex keygen link listing marquee math menu menuitem meta mi mn mo ms mtext noembed noframes noscript object optgroup option param plaintext pre rb rp rt rtc ruby script
+  search select selectedcontent style summary svg table tbody td template textarea tfoot th thead title tr track xmp`.split(/\s+/).join('|')})$`, 'i');
+const TAG_NAME = /^(\/?)([a-z][^\t\n\f\r />]*)/i, NO_TAG = /^(?![a-z/!?])/i, ATTR = /=?[^\t\n\f\r />=]*/y, EQUALS = /[\t\n\f\r ]*=[\t\n\f\r ]*(["']?)/y, BARE = /[^\t\n\f\r >]*/y;
+/** is there the tag's end in `s`, whose name ended at `i`, as a browser reads it? A `>` in the quotes of a value ends nothing */
+function tagEnds(s, i) {
+  const past = (rule) => { rule.lastIndex = i; const m = rule.exec(s); if (m) i = rule.lastIndex; return m; };
+  for (;;) {
+    while (i < s.length && '\t\n\f\r /'.includes(s[i])) i++;
+    if (i >= s.length) return false;
+    if (s[i] === '>') return true;
+    past(ATTR);
+    const value = past(EQUALS);
+    if (value && value[1]) { i = s.indexOf(value[1], i) + 1; if (!i) return false; } else if (value) past(BARE);
+  }
+}
+/** the same HTML with at most `most` formatting tags that may be left open, and closed ones opened anew at most `inside` times; the signs of the others are words. PURE */
+export function fewOpen(html, most, inside) {
+  const parts = html.split('<'), typed = new Set(); most ??= OPEN_SUM / parts.length; inside ??= Math.max(OPEN_SUM, 2 * parts.length);
+  let run = [], of = new Map(), open = 0, left = 0, anew = 0;   // `of`: how many of a name, `open`: in all; `run`: what is open since the last thing that is no plain tag and no words
+  const counts = (k) => { if (++left > most) typed.add(k); }, breaks = () => { for (const t of run) if (t.k) counts(t.k); run = []; of.clear(); open = 0; }, costs = () => { if ((anew += open) > inside) breaks(); };
+  for (let k = 1; k < parts.length; k++) {
+    const s = parts[k], m = TAG_NAME.exec(s);
+    if (!m && NO_TAG.test(s)) continue;   // a sign in the words
+    const [, end, as] = m || [], name = (as || '').replace(/[A-Z]/g, (c) => c.toLowerCase()), formats = FORMATTING.test(name);   // (a browser makes no other letters small)
+    if (!m || !tagEnds(s, m[0].length)) { breaks(); if (formats && !end) counts(k); continue; }
+    if (HOLDS_NOTHING.test(name)) continue;
+    if (NO_SPAN.test(name)) { breaks(); continue; }
+    if (!end) {
+      if (formats && of.get(name) === 3) breaks();
+      costs();
+      run.push({ name, k: formats && k });
+      if (formats) { of.set(name, (of.get(name) || 0) + 1); open++; }
+      continue;
+    }
+    while (formats && run.length && !run.at(-1).k && !BLOCK.test(run.at(-1).name)) run.pop();   // a span ends with the tag it stands in
+    if (run.at(-1)?.name === name) { run.pop(); if (formats) { of.set(name, of.get(name) - 1); open--; } costs(); } else breaks();
+  }
+  breaks();
+  return typed.size ? parts.map((s, k) => (typed.has(k) ? '&lt;' : k ? '<' : '') + s).join('') : html;
+}
+
 /** Sanitize HTML somebody else wrote (marked's output of agent / peer / file text) for innerHTML. */
 export function sanitizeHtml(html) {
-  return safeHtmlPurifier().sanitize(String(html ?? ''));
+  return safeHtmlPurifier().sanitize(fewOpen(String(html ?? '')));
 }
 
 // ── THE DIAGRAM PICTURE (lane chat-mermaid, 2.369.351 — the owner: 「能不能展示 flowchart？」) ──

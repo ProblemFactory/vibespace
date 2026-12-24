@@ -908,7 +908,7 @@ function wiringProblems(src) {
   const code = stripLines(src).join('\n'), p = [];
   if (!/const p = DOMPurify\(typeof window === 'undefined' \? undefined : window\);/.test(code)) p.push('no DEDICATED instance (DOMPurify(window)) — hooks would reach every other DOMPurify user');
   if (!/if \(!p \|\| p\.isSupported !== true \|\| typeof p\.sanitize !== 'function'\) throw /.test(code)) p.push('no fail-closed door (DOMPurify hands the input back when it cannot run)');
-  for (const w of ["p.addHook('uponSanitizeAttribute', onAttribute);", "p.addHook('afterSanitizeAttributes', afterAttributes);", 'p.setConfig(SAFE_HTML_CONFIG);', 'return safeHtmlPurifier().sanitize(String(html ?? \'\'));']) if (!code.includes(w)) p.push('missing: ' + w);
+  for (const w of ["p.addHook('uponSanitizeAttribute', onAttribute);", "p.addHook('afterSanitizeAttributes', afterAttributes);", 'p.setConfig(SAFE_HTML_CONFIG);', 'return safeHtmlPurifier().sanitize(fewOpen(String(html ?? \'\')));']) if (!code.includes(w)) p.push('missing: ' + w);
   if (/\bDOMPurify\.(sanitize|addHook|setConfig)\(/.test(code)) p.push('the shared default DOMPurify instance is configured or used');
   return p;
 }
