@@ -7,7 +7,7 @@
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { checker } from './lib/check.mjs';
 import { askedCopy } from './lib/ledger-asked.mjs';   // B-574d (r16329): a red copy's guard was asked once already too
-import { REPO, read, sleep, tick, until, GUARD, SA, DWO, SH, PRESS, M, ENG, withExports, engNow, disk, quietly, scene, guardOf, wakeRig, words, diskBack } from './lib/payer-world.mjs';
+import { REPO, read, sleep, tick, until, HOLD, GUARD, SA, DWO, SH, PRESS, M, ENG, withExports, engNow, disk, quietly, scene, guardOf, wakeRig, words, diskBack } from './lib/payer-world.mjs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -67,7 +67,7 @@ for (const Sh of [SH, onlyMade]) { // that press was written and never answered:
   if (Sh === SH) { await until(() => R.posts.length === 2); await R.run(600e3); ok(pressed && R.posts.length === 2 && /a kept notice/.test(R.posts[1].text), '§1 …and where that press was written and never answered, the notice it went past goes by itself too, once', { r, held, posts: R.posts.length }); }
   else { await sleep(60); await R.run(600e3); ok(pressed && R.posts.length === 1, '§1 RED: a copy that comes back only where the press was made leaves it waiting', { r, held, posts: R.posts.length }); }
 }
-const bothAtEnd = shCopy('if (a && o && o.due && !inflight.has(cid)) armedHeld.delete(cid); ', '', 'the owed one left beside the prompt\'s own', 'both-at-end');
+const bothAtEnd = shCopy('if (a && o && o.due && !onItsWay(cid)) armedHeld.delete(cid); ', '', 'the owed one left beside the prompt\'s own', 'both-at-end');
 for (const Sh of [SH, bothAtEnd]) { // the lift is said while a turn runs, and that turn's own prompt could not carry the notices either: its end asks ONCE
   const sc = await scene('own-error'), G = guardOf(sc), R = wakeRig(sc, G, { live: true, Sh }); await ARMED(R, sc);
   sc.s._isStreaming = true; await sc.heal(); await G.look(); await R.run(1); const during = R.asked.length, armed = R.deliver.armStashHandover(R.cid, 'inline-cap');
@@ -75,7 +75,7 @@ for (const Sh of [SH, bothAtEnd]) { // the lift is said while a turn runs, and t
   if (Sh === SH) { await sleep(60); await R.run(600e3); ok(during === 1 && armed === true && R.asked.join() === 'payer-unknown,hour-cap' && R.posts.length === 0 && R.kept() === 1, '§1 a turn\'s end with an owed hand-over and one of its own prompt\'s: asked once, the refusal stands, the notices wait for the next prompt', { during, armed, asked: R.asked }); }
   else ok(during === 1 && armed === true && await until(() => R.asked.join() === 'payer-unknown,hour-cap,hour-cap'), '§1 RED: a copy that leaves the owed one beside it asks a second time at once', { during, armed, asked: R.asked });
 }
-const underPress = shCopy('if (a && o && o.due && !inflight.has(cid)) ', 'if (a && o && o.due) ', 'the owed one taken off under a press on its way', 'under-press');
+const underPress = shCopy('if (a && o && o.due && !onItsWay(cid)) ', 'if (a && o && o.due) ', 'the owed one taken off under a press on its way', 'under-press');
 for (const Sh of [SH, underPress]) { // that end comes while a press is on its way, and that press is refused: the prompt's own arm met the press and asked nothing, so the owed one stands
   const sc = await scene('own-error'), G = guardOf(sc), R = wakeRig(sc, G, { live: true, Sh }); await ARMED(R, sc);
   sc.s._isStreaming = true; await sc.heal(); await G.look(); await R.run(1); const armed = R.deliver.armStashHandover(R.cid, 'inline-cap'); let ended = false;
@@ -154,6 +154,16 @@ for (const Dw of [DWO, anyLift]) { // the line gave up on the start; the reopen 
     await sc.heal(); await G.look(); const went = await until(() => R.posts.length === 1, 1200);
     ok(gaveUp && refused && foreign === 1 && went && R.reopens.length === 1 && R.asked.length === 2 && await until(() => R.deliver.stashCount(R.cid) === 0), '§3 a wake whose start came late, its words held: another pool\'s lift asks it nothing, its own link\'s sends them, once', { gaveUp, refused, foreign, posts: R.posts.length, reopens: R.reopens.length, asked: R.asked, logs: R.logs.slice(-4) });
   } else { ok(gaveUp && refused && await until(() => R.asked.length === 2) && R.posts.length === 0, '§3 RED: a late start that reads no place asks at another pool\'s lift', { gaveUp, refused, asked: R.asked }); await sc.heal(); await G.look(); await until(() => R.posts.length === 1); }
+}
+const claimsOld = M.load('src/server/delivery-wake.js', anchored(read('src/server/delivery-wake.js'), 'back: true, sessionId: r.sessionId });', 'back: true });', 'a late start that claims by the id it was asked for'), 'claims-old');
+for (const Dw of [DWO, claimsOld]) { // …and the session it was resumed as goes on under another id (row B-8893) while its words wait for the lift
+  const sc = await scene('default'), G = guardOf(sc), R = wakeRig(sc, G, { Dw, bound: 40 }), NEW = 'cccccccc-0000-4000-8000-000000000002'; let open = null; const gate = new Promise((r) => { open = r; });
+  R.hook.onReopen = async () => { await gate; disk.bad.set(sc.dflt, 'EIO'); await tick(); };
+  R.result(); await R.run(10); const gaveUp = await until(() => R.owed() === 0); open(); const refused = await until(() => R.asked.join() === 'payer-unknown', 1200); await sleep(20);
+  R.goesOnAs(NEW, sc.sessions.get('w-' + R.cid)); await tick(); const along = R.deliver.stashCount(NEW); await sc.heal(); await G.look();
+  if (Dw === DWO) ok(gaveUp && refused && along === 1 && await until(() => R.posts.length === 1 && R.deliver.stashCount(NEW) === 0, 1200) && R.posts[0].cid === NEW, '§3 …its session goes on under another id while they wait: they go to that one, once', { gaveUp, refused, along, posts: R.posts.map((p) => p.cid), logs: R.logs.slice(-4) });
+  else { await sleep(200); ok(gaveUp && refused && along === 1 && R.posts.length === 0 && R.deliver.stashCount(NEW) === 1, '§3 RED: claimed by the id it was asked for, nothing seems to wait, and they wait for somebody to type', { gaveUp, refused, along, posts: R.posts.length }); }
+  HOLD.setNames(null);
 }
 
 console.log('§4 THE WORDS: each door that says it, by what it answers');

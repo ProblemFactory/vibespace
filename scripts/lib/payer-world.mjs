@@ -36,6 +36,7 @@ const SH = require(path.join(REPO, 'src/server/stash-handover.js'));
 const ROUTES = require(path.join(REPO, 'src/agent-routes.js'));
 const UA = require(path.join(REPO, 'src/server/usage-attribution.js'));
 const JM = require(path.join(REPO, 'src/job-model.js'));
+const HOLD = require(path.join(REPO, 'src/server/groups-hold.js'));
 const { JobManager } = require(path.join(REPO, 'src/jobs.js'));
 const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers: { 'sec-fetch-site': 'same-origin' } });
 
@@ -187,10 +188,12 @@ function wakeRig(sc, G, { live = false, jobs = false, Sh = SH, Dw = DWO, Dl = DE
   const back = () => { Object.assign(sc.s, { claudeSessionId: cid, backendSessionId: cid, pty: undefined }); sc.sessions.set(sc.sid, sc.s); up.add(cid); view.summaryFor(sc.s); };   // it runs again: a payload is built for it, as for every live one
   const waits = () => deliver.stashEntries(cid).length + deliver.retryEntries(cid).length + (jm ? jm.peekNotifs(cid).length : 0);   // what a hand-over on its way holds, too: `kept` counts what is free
   const goes = async (n = 1) => { for (let i = 0; i < 400 && !(posts.length >= n && waits() === 0); i++) { await run(1); await sleep(5); } };   // the n-th post is out and what it carried is taken; the clock goes on meanwhile, a road's next step may be armed behind a write of the disk
-  return { cid, dataDir, jm, deliver, view, posts, reopens, logs, asked, hook, kept, stop, back, goes, run, keep, waiting: () => view.waitingAll()[cid] || null, owed: () => deliver.endedEntries(cid).length,
+  // row B-8893: the session `s` goes on as `to`: it says so, the list of changed ids has it from now on, and what waits goes along (that list is the hub's one: `HOLD.setNames(null)` when the leg is over)
+  const goesOnAs = (to, s) => { const from = Math.max(Date.now(), c.now); s.claudeSessionId = s.backendSessionId = to; up.delete(cid); up.add(to); HOLD.setNames({ owners: (list) => list.map(({ id, at }) => (id === cid && !(Number(at) > from) ? { id: to, at: from } : { id, at })) }); deliver.followNames(); };
+  return { cid, dataDir, jm, deliver, view, posts, reopens, logs, asked, hook, kept, stop, back, goes, goesOnAs, run, keep, waiting: () => view.waitingAll()[cid] || null, owed: () => deliver.endedEntries(cid).length,
     result: () => { keep('nightly report finished'); return deliver.parkEndedWake(cid, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · nightly', reason: 'done', meta: { jobId: 'jb-1', jobName: 'nightly', wake: 'result' } }); } };
 }
 const words = (x) => JSON.stringify(x);
 const diskBack = () => { fs.readlinkSync = realLink; fs.promises.readlink = realLinkP; };
 
-export { REPO, read, sleep, tick, until, ROOT, waitEverySave, GUARD, SA, AR, DELIVER, DWO, SH, ROUTES, PRESS, M, ENG, withExports, engNow, disk, quietly, world, scene, guardOf, timedRig, wakeRig, words, diskBack };
+export { REPO, read, sleep, tick, until, ROOT, waitEverySave, HOLD, GUARD, SA, AR, DELIVER, DWO, SH, ROUTES, PRESS, M, ENG, withExports, engNow, disk, quietly, world, scene, guardOf, timedRig, wakeRig, words, diskBack };

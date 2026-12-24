@@ -380,7 +380,7 @@ async function armedHeld(mod, { clear = false, closed = false, back = 4000, afte
   ck('⑦ a «Clear content…» pressed while it is held reaches the frame (it is rendered anew at the landing); the hub stopping meanwhile: the landing posts nothing, the notices stay', c.posts === 1 && !c.told && c.cleared && s.posts === 0 && s.left === 1, { c, s });
   const kept = red(SHO, "spendReason: 'stash-retry', fromName: FROM_NAME, cardText, atLanding: false })", "spendReason: 'stash-retry', fromName: FROM_NAME, cardText })", 'the armed hand-over that waits inside its claim'), x = await armedHeld(kept, { clear: true, back: 300 });
   ck('⑦ RED: waiting inside its claim — the frame rendered before the clear goes out with the cleared words', x.held.claimed === 1 && x.posts === 1 && x.told, x);
-  const y = await armedHeld(red(SHO, 'armedHeld.set(marking(cid), { held: String(r.why), places: r.places || null, why, upTo: Math.max(0, ...noticesOf(cid).map(tsOf)) }); waitForLift(r.why, r.places); return;', 'return;', 'the armed hand-over owed to no lift'), { after: 300 });
+  const y = await armedHeld(red(SHO, 'armedHeld.set(marking(cid), { cid, held: String(r.why), places: r.places || null, why, upTo: Math.max(0, ...noticesOf(cid).map(tsOf)) }); waitForLift(r.why, r.places); return;', 'return;', 'the armed hand-over owed to no lift'), { after: 300 });
   ck('⑦ RED: owed to no lift — the landing asks nothing, the notices wait for a next prompt', y.asks === 1 && y.posts === 0 && y.left === 1, y); }
 
 scene('⑧ the wake of an ENDED conversation: refused at its hand-over\'s own door, after its reopen and its posting mark');

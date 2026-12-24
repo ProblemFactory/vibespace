@@ -7,7 +7,7 @@
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { checker } from './lib/check.mjs';
 import { askedCopy } from './lib/ledger-asked.mjs';   // B-574d (r16329): a red copy's guard was asked once already too
-import { read, sleep, tick, until, ROOT, waitEverySave, GUARD, SA, DELIVER, DWO, SH, PRESS, M, ENG, withExports, engNow, disk, quietly, world, scene, guardOf,
+import { read, sleep, tick, until, ROOT, waitEverySave, HOLD, GUARD, SA, DELIVER, DWO, SH, PRESS, M, ENG, withExports, engNow, disk, quietly, world, scene, guardOf,
   timedRig, wakeRig, words, diskBack } from './lib/payer-world.mjs';   // the ONE world of the three suites
 import fs from 'node:fs';
 import path from 'node:path';
@@ -200,7 +200,7 @@ for (const Sh of [SH, payerAlone]) { // at the lift ANOTHER hold of the gate ref
   if (Sh === SH) ok(asked === 'payer-unknown,ledger-unreadable' && R.asked.length === 3 && R.posts.length === 1 && R.kept() === 0, '§4 refused at the lift by another hold of the gate, it waits for that one\'s lift, and goes then: one post', { asked: R.asked, posts: R.posts.length });
   else ok(asked === 'payer-unknown,ledger-unreadable' && R.posts.length === 0 && R.kept() === 1, '§4 RED: a copy that keeps this one hold alone leaves its notice waiting for good', { asked, posts: R.posts.length });
 }
-const runsBeside = anchored(shText, '      if (owed && inflight.has(cid)) { waits(); return; }\n', '', 'its run beside one on its way'), askedBeside = M.load('src/server/stash-handover.js', anchored(runsBeside, 'if (inflight.has(c)) q.due = true; else askArmed(c, q);', 'askArmed(c, q);', 'asked beside one on its way'), 'asked-beside');
+const runsBeside = anchored(shText, '      if (owed && onItsWay(cid)) { waits(); return; }\n', '', 'its run beside one on its way'), askedBeside = M.load('src/server/stash-handover.js', anchored(runsBeside, 'if (onItsWay(c)) q.due = true; else askArmed(q);', 'askArmed(q);', 'asked beside one on its way'), 'asked-beside');
 for (const Sh of [SH, askedBeside]) { // a person's press is on its way when the lift is said, and does not land: what was owed before it is not lost
   const sc = await scene('own-error'), G = guardOf(sc), R = wakeRig(sc, G, { live: true, Sh }); await ARMED(R, sc);
   R.hook.onItsWay = async () => { await sc.heal(); GUARD.noteGateFree(['payer-unknown'], Date.now(), [sc.place]); await tick(); await R.run(1); };
@@ -225,7 +225,7 @@ for (const Am of [null, bothLinks]) {
   else ok(R.posts.length === 0 && G.open() === 1, '§4 RED: a copy that asks the default too keeps it waiting for a link it does not follow', { posts: R.posts.length, open: G.open() });
   await sc.heal();
 }
-const aloneDeaf = askedCopy(M.load('src/server/spend-guard.js', anchored(guardText, '    if (u.follower) { const own = `${u.poolId}/${u.follower}`; p.who.add(own); if (!payerHeld.has(own)) holdPlace(own, u.poolId, u.follower, u.place, u.cid); } else p.more = true;', '    p.more = true;', 'a follower\'s own link not looked at'), 'alone-deaf'));
+const aloneDeaf = askedCopy(M.load('src/server/spend-guard.js', anchored(guardText, '    if (u.follower) { const own = `${u.poolId}/${u.follower}`; p.who.add(own); if (!payerHeld.has(own)) holdPlace(own, u.poolId, u.follower, u.place, u); } else p.more = true;', '    p.more = true;', 'a follower\'s own link not looked at'), 'alone-deaf'));
 for (const G0 of [GUARD, aloneDeaf]) { // two conversations follow a default that does not read; one is given a link of its own while it runs
   const x = await scene('default-error'), y = await scene('default-error', { w: x.W }), G = guardOf(x, { G: G0 }), off = G0 === GUARD ? () => { } : relay(G0);
   const begin = ROADS['the hand-over armed for a turn\'s end'][1], R1 = wakeRig(x, G, { live: true }), R2 = wakeRig(y, G, { live: true }); await begin(R1, x); await begin(R2, y);
@@ -337,6 +337,14 @@ for (const E of [engNow, byOldId]) { // THE PICK'S OWN ROAD for one that follows
   if (E === engNow) { await R.goes(); ok(pick.ok === true && pick.placed !== true && pick.code === 'no_own_link' && linked === false && before === 1 && R.posts.length === 1 && R.kept() === 0 && G.open() === 0 && words(G.charged()) === words({ B: 1 }), '§4 the pick of one that follows the default takes effect when it is ended and resumed, as its answer says: what waited goes then, on the account picked, though the default still does not read', { pick, linked, before, posts: R.posts.length, open: G.open(), charged: G.charged() }); }
   else { await R.run(600e3); ok(R.posts.length === 0 && R.kept() === 1 && G.open() === 1, '§4 RED: looked for under the id it had, it waits for the default', { posts: R.posts.length, open: G.open() }); }
   await sc.heal();
+}
+const byOldName = askedCopy(M.load('src/server/spend-guard.js', anchored(guardText, 'namedAs(p.cid, p.cidAt).id', 'p.cid', 'a conversation that goes on under another id, looked for by its earlier one'), 'by-old-name'));
+for (const G0 of [GUARD, byOldName]) { // …and its conversation goes on under another id there (row B-8893): what is owed to it, and the watch of its link, follow it
+  const sc = await scene('default-error'); sc.am.updatePool(sc.P, { hot: true }); const G = guardOf(sc, { G: G0 }), R = wakeRig(sc, G, { live: true }), NEW = 'cccccccc-0000-4000-8000-000000000001'; await ARMED(R, sc);
+  quietly(() => sc.eng.setConversationPin(sc.sid, sc.id.B, { by: 'user', quiet: true })); sc.sessions.delete(sc.sid); const now = `${sc.sid}-resumed`, s = { ...sc.s, _webuiId: now }; sc.am.ensureSessionPoolLink(sc.P, now, sc.id.B, { why: 'spawn' }); sc.sessions.set(now, s); R.goesOnAs(NEW, s); await tick(); await G.look();
+  if (G0 === GUARD) { await R.goes(); ok(R.posts.map((p) => p.cid).join() === NEW && G.open() === 0 && words(G.charged()) === words({ B: 1 }), '§4 …resumed under another id: its own link there answers for it, and what waited goes to the id it has now, counted on the account picked', { to: R.posts.map((p) => p.cid), open: G.open(), charged: G.charged(), logs: R.logs.slice(-4) }); }
+  else { await R.run(600e3); ok(R.posts.length === 0 && G.open() === 1, '§4 RED: looked for by the id it had, nobody is found, and it waits for the default', { posts: R.posts.length, open: G.open() }); }
+  HOLD.setNames(null); await sc.heal();
 }
 const waitsOn = askedCopy(M.load('src/server/spend-guard.js', anchored(guardText, '    if (u.sid) waitsNoMore(u.poolId, u.place);   // refused for its OWN link now: it follows the pool\'s default no more\n', '', 'a follower with a link of its own still counted'), 'waits-on'));
 for (const G0 of [GUARD, waitsOn]) { // the one that followed the default is given a link of its own, and that one does not read either

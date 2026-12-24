@@ -59,6 +59,7 @@ const READING_ITEM = 'spend-reading-unread:';   // r3136: the For-you item a hel
 // «identityOf» is a BILLING resolver (the engine's answer, handed in), and the billing-slot census (B-87fd) reads names
 const { identityOf: procIdentityOf, aliveIdentity: procAliveIdentity } = require('../proc-identity.js');
 const { readExact } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
+const { namesNow } = require('./groups-hold.js');   // row B-8893: what a conversation is called now (the watch of a link that does not say who pays)
 
 const REFUSE_LOG_MS = 5 * 60 * 1000;      // one journal line per (reason, identity, why)
 const REFUSE_INBOX_MS = 6 * 60 * 60 * 1000; // one "For you" item per (identity, why)
@@ -962,11 +963,14 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   // …and one whose conversation runs no more, look after look (PAYER_GONE_LOOKS: five minutes, in which a restart brings it back), is waited for no
   // longer: what it was owed is asked that once and ends by its own word, and the pool's notice stands for it no more (r16942)
   const PAYER_LOOK_MS = 30 * 1000, PAYER_READ_MS = 5000, PAYER_READS_OUT = 2, PAYER_LEFT_MS = 5 * 60 * 1000, PAYER_OUT_MAX = 8, PAYER_GONE_LOOKS = 10;
-  const payerHeld = new Map();   // place → { poolId, sid, cid: the conversation of an own link, of, out, who: the conversations that follow it and wait, more: something else waits for it too }
+  const payerHeld = new Map();   // place → { poolId, sid, cid, cidAt: the conversation of an own link and when it was called so, of, out, who: the conversations that follow it and wait, more: something else waits for it too }
   let payerTimer = null, payerOut = 0, payerNotBack = 0;
   const payerFreed = new Map();   // place → when its lift was said (payerWaitedFor); one older than five minutes goes at the next lift
   const payerSig = (place) => `inbox|${place}|payer-unknown`;
-  const holdPlace = (place, poolId, sid, of, cid = null) => { const p = payerHeld.get(place) || { poolId, sid, of, out: false, who: new Set(), more: false }; if (!of) p.of = null; if (cid) p.cid = cid; payerHeld.set(place, p); return p; };   // refused for its own link: its own from here on
+  /** what a conversation is called now that was called `cid` at `at` (row B-8893: a resume may give it another id). `behind`: dated behind every
+   *  change of that id the list knows, whatever the clock did since. A list that does not say: the id as it was, `at` */
+  const namedAs = (cid, at, behind = false) => { let x = null; try { x = (namesNow([{ id: cid, at, ...(behind ? { behind: true } : {}) }]) || [])[0]; } catch { x = null; } return x && x.id ? x : { id: cid, at }; };
+  const holdPlace = (place, poolId, sid, of, cid = null) => { const p = payerHeld.get(place) || { poolId, sid, of, out: false, who: new Set(), more: false }; if (!of) p.of = null; if (cid) { p.cid = cid; p.cidAt = namedAs(cid, Date.now(), true).at; } payerHeld.set(place, p); return p; };   // refused for its own link: its own from here on
   function watchPayerLift(u) {
     if (typeof payerAnswers !== 'function') return;
     const p = holdPlace(u.place, u.poolId, u.sid || null, null, u.sid ? u.cid : null);
@@ -984,7 +988,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
         p.out = true; payerOut++; payerNotBack++;
         let late = null, left = null, counts = true;
         const ends = () => { if (counts) { counts = false; payerOut--; } };   // it stops counting once: at its return, or PAYER_LEFT_MS after it was left
-        const ask = Promise.resolve().then(() => payerAnswers(p.poolId, p.sid, { own: !!p.of, cid: p.cid || null })).catch(() => false).then((x) => { p.out = false; payerNotBack--; ends(); try { unschedule(left); } catch { } p.gone = x === 'gone' ? (p.gone || 0) + 1 : 0; return x === true || (p.gone >= PAYER_GONE_LOOKS ? 'gone' : false); });
+        const ask = Promise.resolve().then(() => payerAnswers(p.poolId, p.sid, { own: !!p.of, cid: p.cid ? namedAs(p.cid, p.cidAt).id : null })).catch(() => false).then((x) => { p.out = false; payerNotBack--; ends(); try { unschedule(left); } catch { } p.gone = x === 'gone' ? (p.gone || 0) + 1 : 0; return x === true || (p.gone >= PAYER_GONE_LOOKS ? 'gone' : false); });
         const ok = await Promise.race([ask, new Promise((r) => { late = schedule(() => { left = schedule(ends, PAYER_LEFT_MS); r(false); }, PAYER_READ_MS); })]);
         try { unschedule(late); } catch { }
         if (ok && payerHeld.get(place) === p) payerLifted(place, ok === 'gone');

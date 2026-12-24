@@ -288,7 +288,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       try { if (typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, D.resumedRefusedLine(namesOf(entry), now(), { code: 'stamp-not-landed', why: notPostedWhy(r.sessionId) })); } catch { }
       return { ok: false, outcome: 'not-posted', code: 'stamp-not-landed', why: 'the posting mark did not land on disk', sessionId: r.sessionId, rule: rule || null, grantBy, jobs };
     }
-    const hand = (c) => sh.handOverWake(cid, c, { reason: entry.spendReason, tail: D.FRAME_TAIL, lead: peer ? D.peerLead(entry.fromName) : '', from: entry.fromName || null, card: entry.cardText || null, sessionId: r.sessionId, ...(inbox.remote ? { inboxWaitMs: INBOX_WAIT_MS } : {}), heldMeans: 'lift' });   // B-b189: held there, it is asked at the lift — by the park, or here (a late start)
+    const hand = (c) => sh.handOverWake(c.cid || cid, c, { reason: entry.spendReason, tail: D.FRAME_TAIL, lead: peer ? D.peerLead(entry.fromName) : '', from: entry.fromName || null, card: entry.cardText || null, sessionId: r.sessionId, ...(inbox.remote ? { inboxWaitMs: INBOX_WAIT_MS } : {}), heldMeans: 'lift' });   // B-b189: held there, it is asked at the lift — by the park, or here (a late start)
     let ho = await hand(claim);
     // B-574d (主开发 r15568 (1)): REFUSED ONLY BECAUSE THE SPEND GATE COULD NOT JUDGE (the ledger's own write, its lock, the settings) — nothing
     // was posted and the wake stays owed: the park takes its posting mark off, keeps THIS session on it, asks once at that hold's lift
@@ -300,7 +300,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     while (heldFor(ho)) {
       await liftOf(heldFor(ho), ho.places || null);
       if (entry.withdrawn) return takenBack;   // …or in this wait (its claim was given back at the refusal), unless another delivery took the start over
-      const anew = sh.claimForWake(cid, { bare: peer, back: true });
+      const anew = sh.claimForWake(cid, { bare: peer, back: true, sessionId: r.sessionId });   // under the id it has by then: a link may not answer for hours (row B-8893)
       if (anew.code === 'in_flight' || (anew.code === 'nothing_waiting' && !Number(anew.kept))) { ho = anew; break; }   // told while it waited for the lift, by an answer of its own (its confirm still to come, or in), or on their way by another hand-over (a turn's end that waited for the same lift): no frame, said below as at the last door
       const no = claimRefusal(anew);
       if (no) return { ...no, sessionId: r.sessionId };
