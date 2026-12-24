@@ -3961,7 +3961,7 @@ console.log('\n§5f B-0a33: a reservation is counted where its turn runs — eve
 console.log('\n§5c the charge is debited to the identity the authorization resolved');
 // B-574d: from here on a scene spends its turns in one turn of the loop, most on a clock of their own — the write between two of them is placed at the ask (the
 // hold itself = §3f, §5e). SO NOTHING BELOW PROVES THE ORDER «the booking on disk, then the turn», nor that a producer waits for it (主开发 r16751). These hold it, with a
-// real guard and a placed landing: test-spend-ledger-slots, test-spend-ledger-producers, test-spend-held-lift §13, test-pool-fallback-press, test-bound-move-goes-on ⑯, test-pool-auto-members
+// real guard and a placed landing: test-spend-ledger-slots, test-spend-ledger-producers, test-spend-held-lift §13, test-pool-fallback-press, test-bound-move-goes-on ⑯, test-pool-auto-bound
 landAtOnce();
 {
   // A patched copy of the REAL ladder, as a SIBLING of the original (its

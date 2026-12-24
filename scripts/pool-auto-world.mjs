@@ -1,6 +1,7 @@
-// pool-auto-world.mjs — THE ONE WORLD of test-pool-auto's two suites (B-7e49, 主开发 r11308; lane bl-tests-a, 2026-12-11):
+// pool-auto-world.mjs — THE ONE WORLD of test-pool-auto's three suites (B-7e49, 主开发 r11308; lane bl-tests-a, 2026-12-11):
 // test-pool-auto (the pure model, the projection, manual priority, the spare lane, the pin on the real engine and route) and
-// test-pool-auto-members (a lapsed subscription, the provider, pool-silent-members r2, B-4373 units A and B, the armed card).
+// test-pool-auto-members (a lapsed subscription, the provider, pool-silent-members r2, B-4373 unit B, the armed card); since 2026-12-24
+// test-pool-auto-bound (B-4373 unit A, the member-bound pool, and its move at a limit), out of -members.
 // Every line below is test-pool-auto's own, moved word for word: the requires of its head, ck and its counts (live bindings:
 // each suite's last line reads them), the two anchor judges, the clock (NOW, H, D) and the three helpers both halves read
 // (acct, members, run). Each suite keeps its own scratch import FIRST (B-ba47) and imports this after it.

@@ -795,7 +795,7 @@ ok(x19d.diskAtGo === false, 'RED CONTROL (the go in memory only): the wrapper is
 
 // B-574d: from here on minutes pass on a leg's own clock between two turns nobody typed, in one turn of the loop: no write of the spend ledger could land there. SO NOTHING
 // BELOW PROVES THE ORDER «the booking on disk, then the turn» (主开发 r16751) — for the automatic rung and the press that is test-spend-ledger-producers ② and test-spend-ledger-slots;
-// for the other producers test-spend-held-lift §13, test-pool-fallback-press, test-bound-move-goes-on ⑯, test-pool-auto-members
+// for the other producers test-spend-held-lift §13, test-pool-fallback-press, test-bound-move-goes-on ⑯, test-pool-auto-bound
 landAtOnce();
 console.log('⑳ (r15736 (1)) THE AUTOMATIC RUNG in a pool, its carrier silent: one account\'s credit is held, no conversation is');
 const poolRun = async (engine, { late = false, keyed = true } = {}) => {

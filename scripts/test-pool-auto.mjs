@@ -6,7 +6,7 @@
 // (<5% min-across-buckets incl 5h) always switches; hot pools also switch
 // proactively toward a strictly-sooner deadline (margin 1h).
 // B-7e49 (主开发 r11308): its later sections — A LAPSED SUBSCRIPTION, THE PROVIDER, pool-silent-members r2, B-4373 units A and B,
-// the armed card — run in the fast twin test-pool-auto-members, moved word for word over the one world scripts/pool-auto-world.mjs.
+// the armed card — run in the fast twins test-pool-auto-members and -bound (unit A), moved word for word over the one world scripts/pool-auto-world.mjs.
 import path from 'node:path';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
 import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already

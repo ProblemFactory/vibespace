@@ -5,7 +5,7 @@
 // it, the auto-resume (at its hour, at once, off the engine's paced queue), an automation key's open, the stop nudge, the wake of a conversation
 // that is back, the hand-over a turn's end makes, the wake of an ENDED conversation, the FIRST wake of one that has ended, ends in the wait or
 // runs elsewhere (r16886). The ladder and the compaction stand in
-// test-spend-held-lift §13, a member-bound pool's move in test-pool-auto-members, the ledger itself in test-spend-ledger-slots.
+// test-spend-held-lift §13, a member-bound pool's move in test-pool-auto-bound, the ledger itself in test-spend-ledger-slots.
 // The guard is a real one whose landing a leg places (scripts/lib/ledger-hold.mjs): no clock, no load, no second process. Each has its RED; those of ⑨ are
 // loaded and run by the slow twin, test-spend-ledger-producers-reds (this file with SPEND_LEDGER_PRODUCERS_REDS=1).
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
