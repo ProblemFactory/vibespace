@@ -525,18 +525,18 @@ try {
       w.e.store.cold.lookup = async (...x) => { entered(); await held; return real(...x); };
       const gp = w.e.coldDoors.gate(w.rec(), 'arch_5');
       await inRead;
-      const realRemoved = w.e.coldDoors.removed;
+      const realRemoved = w.e.coldDoors.removed, has = () => w.e.store.index.has(keyOf('arch_5')); let born = null;
       // the removal's middle: its rows deleted, the record still standing — the held read returns HERE, then the removal goes on
-      w.e.coldDoors.removed = async (id) => { release(); await gp; return realRemoved(id); };
+      w.e.coldDoors.removed = async (id) => { release(); await gp; born = has(); return realRemoved(id); };
       let threw = null; try { await w.e.remove(A); } catch (e) { threw = (e && (e.code || e.message)) || 'thrown'; }
       w.e.store.cold.lookup = real; w.e.coldDoors.removed = realRemoved;
-      return { threw, born: w.e.store.index.has(keyOf('arch_5')), r: await gp };
+      return { threw, born, left: has(), r: await gp };
     };
     const g = await realLeg('remove-real');
     const AUTHT = fs.readFileSync(path.join(REPO, 'src/server/channels-auth.js'), 'utf8'), ENGT2 = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
     const CUT = MC.write('src/server/channels-auth.js', anchored(AUTHT, "    try { if (engineCtx.coldDoors) engineCtx.coldDoors.removing(rec.id); } catch { }\n", '', 'the mark\'s call'), 'mark-cut');
     const rr = await realLeg('remove-real-red', MC.load('src/server/channels-engine.js', anchored(ENGT2, "require('./channels-auth.js')", `require(${JSON.stringify(CUT)})`, 'the auth copy'), 'eng-mark-cut'));
-    ok(!g.threw && !g.born && g.r && g.r.ok === false && rr.born, `the real removal with a promote's read held across its middle: no row (${g.r && g.r.code}); RED (the removal's call to the mark cut, in a copy): the row is born under the removal`);
+    ok(!g.threw && g.born === false && !g.left && g.r && g.r.ok === false && rr.born === true && !rr.left, `the real removal with a promote's read held across its middle: no row (${g.r && g.r.code}); RED (the removal's call to the mark cut, in a copy): the row is born under the removal, and only the last look behind the record takes it away`, { g, rr });
   }
 
   console.log('⑭ THE HINTS ROAD (主开发 r8434): a hinted cold copy under a PENDING archive is held on its road and offered again once it reads');

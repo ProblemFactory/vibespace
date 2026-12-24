@@ -658,7 +658,7 @@ function create(deps = {}) {
   const oldMailCounts = new Map();      // account → {owed: n | null, at, counting} — the owed conversations after the cursor
   let oldMailSince = null;              // L10: the driver's start — an account's first ask only after its own live pass since then
   let oldMailStarting = false;          // C5: the start's one road, in flight
-  const oldMailDrops = new Map();       // 主开发 r14105 W3: account → its removals in this process (the start writes no state past one)
+  const oldMailDrops = new Map();       // 主开发 r14105 W3: account → its removals in this process (the start writes no state past one; a live entry keeps the count it was made at: takenAway)
   const oldMailEndDrawn = new Set();    // 主开发 r14858 (1): accounts whose run is DONE and whose end line was drawn — no tick reads them again
   let oldMailAhead = [];                // 主开发 r15490: the conversations a PERSON opened whose older mails go before the run's order — [{account, convId}], the newest opening first, at most OLD_MAIL_AHEAD_MAX, in memory alone
   // B-f37d A2: the boot trace's step (server.js wires bootTrace.step through channels-wiring): a start step's hold carries its name
@@ -1173,6 +1173,7 @@ function create(deps = {}) {
         // observedAt}) — one the read did not find is read BY ID; the by-id answers remembered (≤ FEED_MISSING_MAX,
         // BYID_MEMORY_MS: vendorId → {at, kind}) and the tick's by-id count
         feedMissing: new Map(), byIdMem: new Map(), byIdTick: { at: 0, n: 0 },
+        drops: oldMailDrops.get(rec.id) || 0,   // 主开发 r17097: the account's removals when this entry was made (takenAway)
         // r5 verify: the tick found the account busy while its rows were due — the
         // next pass, whatever its origin, does the timer's work (no starvation
         // of the due list by a storm of requests)
@@ -3537,7 +3538,7 @@ function create(deps = {}) {
       // B-f37d A3 (the read's MUST 3): a ROSTER-LISTED account's rows are born by its listing alone (admitListed) — a walk in flight
       // when the roster removed its bare row never makes it again (it would stand with no listedAt: no departure, no walk ever
       // unlists it); every other account's ingest creates on first touch, as ever (discovery is where a conversation is born)
-      if (cut && !store.index.has(key)) { rowGone = true; return; }   // B-54e3: nor does a cut fetch make one
+      if ((cut || takenAway(rec, e)) && !store.index.has(key)) { rowGone = true; return; }   // B-54e3: nor does a cut fetch make one — nor one whose account was removed while its page was written (主开发 r17097)
       const en = store.index.entry(rec.id, convId, rosterListed(rec) ? { create: false } : {});
       if (!en) { rowGone = true; return; }
       if (firstWalk && !(Number(en.readAt) > 0)) en.readAt = Number(rec.linkedAt) || 0;   // a first walk: the backlog before the link is read
@@ -6343,6 +6344,7 @@ function create(deps = {}) {
       const e = adapterFor(rec);
       if (rec.enabled !== false && !e.authState) await refreshAuth(e);
       if (stopped) return;
+      if (outlived(rec, e)) continue;   // 主开发 r17097: dropped under that wait (its account removed, or signed in again) — a lane armed on it would be nobody's to stop
       const want = pushWanted(rec, e);
       if (want && !e.liveHandle) armPush(rec, e);
       else if (!want && e.liveHandle) disarmPush(e, rec.enabled === false ? 'adapter disabled' : 'push switched off');
@@ -6446,7 +6448,7 @@ function create(deps = {}) {
       const sideConv = located.convId;
       if (!sideConv) { if (located.why !== 'remembered') log.log(`[channels] ${rec.id}: a reaction on a message ${located.why === 'capped' ? 'that was not found' : 'this account never stored'} — dropped (it is folded onto nothing${located.why === 'locate-budget' ? '; the store search budget of this minute is spent' : located.why === 'capped' ? '; its logs are larger than one search reads, so not each was looked into' : ''})`); return { ok: true, persisted: false, dropped: 'message-unknown', why: located.why }; }
       if (!store.index.live()[`${rec.id}/${sideConv}`]) {
-        await store.index.update(() => { const en = store.index.entry(rec.id, sideConv); if (!(Number(en.readAt) > 0)) en.readAt = Number(rec.linkedAt) || 0; if (en.title === undefined) en.title = null; });   // lane lark-search-poll: never the raw id — the client words an untitled row
+        if (!(await bornByPush(rec, e, sideConv))) return { ok: true, persisted: false, dropped: 'account-removed' };
         kick(rec, e, sideConv);
       }
       const w = await store.appendSide(rec.id, sideConv, [v.side]);   // DURABLE — the ack is this function's return
@@ -6458,7 +6460,7 @@ function create(deps = {}) {
       if (lane.carryContent) {
         if (!store.index.live()[`${rec.id}/${convId}`]) {
           // born by push: the row exists before the record's index half lands
-          await store.index.update(() => { const en = store.index.entry(rec.id, convId); if (!(Number(en.readAt) > 0)) en.readAt = Number(rec.linkedAt) || 0; if (en.title === undefined) en.title = null; });   // lane lark-search-poll: never the raw id — the client words an untitled row
+          if (!(await bornByPush(rec, e, convId))) return { ok: true, persisted: false, dropped: 'account-removed' };
         }
         const batch = [ev.record]; batch.placeSrc = 'event';   // verify r1 F6: a push-delivered copy that widens a stored place names its source
         let w; try { w = await store.appendRecords(rec.id, convId, batch); } catch (err) { countOwed(rec, convId); throw err; }   // DURABLE — the ack is this function's return
@@ -6480,7 +6482,7 @@ function create(deps = {}) {
     if (convId && !store.index.live()[`${rec.id}/${convId}`]) {
       // a conversation discovery cannot list (Lark never lists p2p chats) is
       // still a conversation: born here, so the kick has a row to make due
-      await store.index.update(() => { const en = store.index.entry(rec.id, convId); if (!(Number(en.readAt) > 0)) en.readAt = Number(rec.linkedAt) || 0; if (en.title === undefined) en.title = null; });   // lane lark-search-poll: never the raw id — the client words an untitled row
+      if (!(await bornByPush(rec, e, convId))) return { ok: true, persisted: false, dropped: 'account-removed' };
     }
     kick(rec, e, convId);
     return { ok: true, persisted: false, kicked: true };
@@ -6838,6 +6840,15 @@ function create(deps = {}) {
    *  nothing further (no row is born of it, nobody is told). An entry that merely ENDED (disabled, signed in again, the hub stopping) goes
    *  on: the line stands in the log, a later pass meets it as a duplicate, so this act alone counts it — with no further vendor call. */
   const removedUnder = (rec, w) => !!(w && w.gone) || !adapterRecords().adapters.some((r) => r && r.id === rec.id);
+  /** 主开发 r17097: HAS THE ACCOUNT'S REMOVAL BEGUN since this live entry was made? Its rows leave the index first and its record last, so between the two the record says it stands: whoever comes back from
+   *  an await then and finds no row asks this before making one (a row made behind the removal stands in the index and no account owns it). An entry that merely ended (disabled, signed in again) is not that */
+  const takenAway = (rec, e) => (oldMailDrops.get(rec.id) || 0) !== e.drops;
+  /** a pushed event's conversation nobody listed yet: its row → whether it stands */
+  async function bornByPush(rec, e, convId) {
+    const key = `${rec.id}/${convId}`;
+    await store.index.update(() => { if (takenAway(rec, e) && !store.index.has(key)) return; const en = store.index.entry(rec.id, convId); if (!(Number(en.readAt) > 0)) en.readAt = Number(rec.linkedAt) || 0; if (en.title === undefined) en.title = null; });   // lane lark-search-poll: never the raw id — the client words an untitled row
+    return store.index.has(key);
+  }
   /** r7: wait until an account has no pass in flight, none queued behind it,
    *  no drain pending and no request waiting (a suite's settle — an `ok` is
    *  delivered at its fetch now, so "every answer landed" ≠ "the pass ended"). */

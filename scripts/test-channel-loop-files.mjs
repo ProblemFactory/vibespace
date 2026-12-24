@@ -22,7 +22,10 @@
 //      loop is a CLOSED LIST, each with its occasion and what bounds it. Controls planted.
 //   ⑧ A SIDE LOG THAT MOVES UNDER ITS READ is read again; one that cannot be read widens nothing, trims nothing and hands no message on. RED each.
 //   ⑨ A FETCH OR A THREAD'S WALK THAT DOES NOT COME TO ITS END (the next page refused, the account switched off, the row refused by the index): what it
-//      stored wakes its watcher once, and not again as a copy. RED the release's: nobody was ever told.
+//      stored wakes its watcher once, and not again as a copy. RED the release's: nobody was ever told. One whose account is REMOVED while its page
+//      is written makes no row behind the removal (主开发 r17097). RED the release's: the row is made again, the message's words in it.
+//      Nor does a pass that begins while the removal is on its way (its rows are taken once more behind the record, its live entry with them), nor a pushed
+//      reaction whose look for its message ends behind it. RED each with its line cut.
 // In process: made-up messages, a scripted service; no vendor is asked; no clock is judged.
 import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
@@ -33,6 +36,7 @@ import {
 } from './channel-files-world.mjs';   // the one world of this suite, test-channel-count-reads and test-channel-send-reads
 
 const { ok, report } = checker();
+const { makeConversation } = require(path.join(REPO, 'src/channel-record.js'));
 const PL = require(path.join(REPO, PL_REL)), CALL = require(path.join(REPO, 'src/cli-call.js'));
 
 const ONE = ['one', [[ROOM, talk(ROOM), byLine(ROOM)]]];
@@ -466,5 +470,57 @@ console.log('⑨ a fetch or a thread\'s walk that does not come to its end');
   const [disk, fault, faultRed] = await Promise.all([named(ENG, 'errno-disk', 'EIO'), named(ENG, 'errno-fault', 'ERR_INVALID_ARG_TYPE'), named(ANY_E, 'errno-red', 'ERR_INVALID_ARG_TYPE')]);
   ok(disk === 'false EIO' && fault === 'false none', 'a walk ended by the disk names it; one ended by a fault of the program names none', { disk, fault });
   ok(faultRed === 'false ERR_INVALID_ARG_TYPE', 'RED, any code that begins with E: the program\'s fault is taken for the disk\'s', faultRed);
+
+  // …and a fetch whose ACCOUNT is removed while its page is written: the account's rows are out of the index, its record not gone yet. Each step waits for the one before it, none for a time
+  const held = () => { const h = {}; h.p = new Promise((r) => { h.go = r; }); return h; };
+  /** the removal's own write of the accounts' file waits once its rows are out: `o.rowsOut`, then `record.go()` */
+  const recordHeld = (st, o, record) => { const records = st.adapters.update; st.adapters.update = async (...a) => { if (!o.rowsOut && !st.index.has(rowKey(ROOM))) { o.rowsOut = true; await record.p; } return records.apply(st.adapters, a); }; };
+  const removal = (w) => w.eng.remove(A).then((r) => r.ok === true, (e) => e.code || String(e));
+  const removedUnderIt = async (E, tag) => {
+    const w = await world(E, tag, ONE, { verbs: () => ({ history: async () => ({ records: [msg(ROOM, 'late', 25, 'brook', 'a word about the outage')], anchor: 'a1', reachedAnchor: true, complete: true }) }) });
+    const st = w.eng.store, key = rowKey(ROOM), append = st.appendRecords, count = st.index.update, page = held(), record = held(), o = { stood: st.index.has(key) };
+    st.appendRecords = async (...a) => { const r = await append.apply(st, a); o.written = r.appended; await page.p; return r; };
+    st.index.update = (fn, ...more) => { const p = count.call(st.index, fn, ...more), said = () => { o.counted = true; }; if (/freshRecs\.length/.test(String(fn))) p.then(said, said); return p; };
+    recordHeld(st, o, record);
+    const fetched = w.eng.refresh(A, ROOM).then(() => 0, () => 0); await until(() => o.written === 1);
+    const removed = removal(w); await until(() => o.rowsOut); page.go(); await until(() => o.counted);
+    o.born = st.index.has(key); o.words = J(st.index.live()).includes('about the outage'); record.go(); o.removed = await removed; await fetched; o.row = st.index.has(key); await w.end(); return o;
+  };
+  const [lt, ltr] = await Promise.all([removedUnderIt(ENG, 'removed-under-it'), removedUnderIt(engineWith('a-row-behind-the-removal', '(cut || takenAway(rec, e)) && !store.index.has(key)', 'cut && !store.index.has(key)'), 'removed-under-it-red')]), whole = (x) => x.stood && x.written === 1 && x.rowsOut && x.counted && x.removed === true;
+  ok(whole(lt) && !lt.born && !lt.words && !lt.row, 'an account removed while a page of it is written: the page makes no row behind the removal, and none stands afterwards', lt);
+  ok(whole(ltr) && ltr.born && ltr.words, 'RED, the removal not asked: the row is made again, the message\'s words in it', ltr);
+
+  // …a pass that BEGINS while the removal is on its way: between its rows' leaving and its record's the account stands, a tick makes it a live entry and lists its conversations
+  const passUnderIt = async (E, tag, caps = {}) => {
+    const listed = makeConversation({ id: ROOM, vendorId: ROOM, title: 'listed again', kind: 'group', participants: 'Ada', lastAt: null });
+    const w = await world(E, tag, ONE, { caps, verbs: () => ({ listConversations: async () => ({ conversations: [listed], cursor: null, complete: true }) }) });
+    const st = w.eng.store, key = rowKey(ROOM), record = held(), o = {};
+    recordHeld(st, o, record);
+    const removed = removal(w); await until(() => o.rowsOut);
+    await w.eng.pass(A, { force: true }); o.again = st.index.has(key); o.entry = !!w.eng.liveMemSizes(A); record.go();
+    o.removed = await removed; o.text = ['index.json', 'index-acts.ndjson'].filter((f) => { try { return fs.readFileSync(path.join(st.dir, f), 'utf8').includes('listed again'); } catch { return false; } });
+    o.row = st.index.has(key); o.live = !!w.eng.liveMemSizes(A); await w.end(); return o;
+  };
+  const LATE = '{ const late = live.get(rec.id); if (late && late.record === rec) {', TAKEN = "stood = store.index.rowsOf(rec.id).some((en) => en.adapterId === rec.id); rowsOut(ix);";
+  const [pt, ptr] = await Promise.all([passUnderIt(ENG, 'pass-under-it'), passUnderIt(M.load(ENG_REL, anchored(anchored(ENG_SRC, LATE, '{ const late = null; if (late) {', 'the late entry left'), TAKEN, '', 'its rows left'), 'pass-under-it-red'), 'pass-under-it-red')]), passed = (x) => x.rowsOut && x.again && x.entry && x.removed === true;
+  ok(passed(pt) && !pt.row && !pt.live, 'a pass that began while the removal was on its way made the row and a live entry: both are gone with the record', pt);
+  ok(passed(ptr) && ptr.row && ptr.live, 'RED, no second look behind the record: the row stands and the entry lives on, of an account that is gone', ptr);
+
+  // …the same for a kind that PURGES at a removal: what such a row said is in neither of the index's two files when the answer is there
+  const PURGES = { retention: 'purge-on-remove' }, [pp, ppr] = await Promise.all([passUnderIt(ENG, 'purged-under-it', PURGES), passUnderIt(engineWith('its-text-left', 'if (stood && purgesOnRemove(rec) && ', 'if (false && '), 'purged-under-it-red', PURGES)]);
+  ok(passed(pp) && !pp.row && !pp.live && !pp.text.length, '…and where the account\'s kind purges, no word of that row is on the disk when the removal has answered', pp);
+  ok(passed(ppr) && !ppr.row && ppr.text.length > 0, 'RED, no whole write behind the second look: the row is gone, its words stand on the disk', ppr);
+
+  // …and a pushed reaction whose look for its message ends when the account is gone
+  const reactedUnderIt = async (E, tag) => {
+    const w = await world(E, tag, ONE), st = w.eng.store, g = gate(w.file[ROOM].log), o = {};
+    const said = w.onEvent({ kind: 'side', eventId: 'rx-1', convId: ROOM, side: { k: 'rx', msg: `${ROOM}-m2`, at: NOW - 1000, form: 'delta', op: 'add', key: 'THUMBSUP', actor: { id: 'u-z', name: '' }, src: 'event' } }).then((r) => r.dropped || (r.persisted ? 'kept' : 'not kept'), (e) => e.code || String(e));
+    const looks = () => (seam.opens.get(w.file[ROOM].log) || 0) > 0;   // (`gate` counts from nought)
+    await until(looks); o.looked = looks(); o.removed = await removal(w); o.out = !st.index.has(rowKey(ROOM)); g.go();
+    o.said = await said; o.row = st.index.has(rowKey(ROOM)); await w.end(); return o;
+  };
+  const [re, rer] = await Promise.all([reactedUnderIt(ENG, 'reacted-under-it'), reactedUnderIt(engineWith('a-row-by-a-late-push', 'if (takenAway(rec, e) && !store.index.has(key)) return; const en', 'const en'), 'reacted-under-it-red')]), late = (x) => x.looked && x.removed === true && x.out;
+  ok(late(re) && !re.row && re.said === 'account-removed', 'a pushed reaction whose look ends behind the removal makes no row, and says so to its lane', re);
+  ok(late(rer) && rer.row, 'RED, the removal not asked: a bare row of an account that is gone', rer);
 }
 report();

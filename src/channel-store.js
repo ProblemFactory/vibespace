@@ -5312,6 +5312,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   /** `patch` = some of the three keys; an instant ≤ 0 / null removes that stamp. */
   function stampsSet(key, patch) {
     const k = String(key);
+    if (goneAccounts.has(k.slice(0, k.indexOf('/')))) return;   // 主开发 r17097: a purged account's late stamp makes nothing (its name would ride the next line of the journal), as every other writer of it
     let st = stampMap.get(k);
     for (const f of STAMP_KEYS) {
       if (!patch || !hasOwn(patch, f)) continue;
@@ -5357,20 +5358,25 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  the truncate (its current triple = its newest line); every line before is in the file just renamed. Was: the fold
    *  skipped whenever a stamp came during the write's flight (~4 s on the field's mount), and a steady account never
    *  folded — the journal grew for the life of the process and the next boot replayed all of it on the main thread. The
-   *  window a kill can hit is between these two calls of one fold: the keys set during that one write's flight. */
+   *  window a kill can hit is between these two calls of one fold: the keys set during that one write's flight.
+   *  → whether the lines before those bytes are off the disk (主开发 r17097; a journal that is not there holds none): a cut the storage refused leaves every one of them */
   function foldJournal(keep) {
-    if (journalFd === null && psLoad.readMissing && !journalWas) return;   // B-f276 1c (its read r1 S3): a journal this life never read nor opened is never truncated by name while the stamps read missing
+    if (journalFd === null && psLoad.readMissing && !journalWas) { try { fs.statSync(stampsLog); } catch (e) { if (e && e.code === 'ENOENT') return true; } warn('[channels] poll-stamps.log not folded: this life never read it — it is left as it is'); return false; }   // B-f276 1c (its read r1 S3): a journal this life never read nor opened is never truncated by name while the stamps read missing
     try { if (journalFd !== null) fs.ftruncateSync(journalFd, 0); else fs.truncateSync(stampsLog, 0); journalTorn = false; }
-    catch (e) { if (e && e.code !== 'ENOENT') warn(`[channels] poll-stamps.log not folded (${e.code || e.message || e}) — replayed over the side file at the next start`); return; }
+    catch (e) { if (e && e.code === 'ENOENT') return true; warn(`[channels] poll-stamps.log not folded (${(e && (e.code || e.message)) || e}) — replayed over the side file at the next start`); return false; }
     journalStats.folds++;
     stampsJournalLen = 0;   // B-360d: the kept keys' lines are appended again below and counted there
     if (keep && keep.length) journal(keep);
+    return true;
   }
   // ── B-360d THE COMPACTION (the coordinator's r1319 / r4414): the side file is written when the journal passes its bound, never
   // on a clock — a quiet hour appends its few lines and writes nothing else. `max` bounds what a start replays. ──
   function stampsBoundBytes() { return stampsSideBytes < 0 ? 0 : Math.min(stampsBound.max, Math.max(stampsBound.min, Math.floor(stampsSideBytes / 2))); }
+  const FOLD_AGAIN_MS = 60e3;   // 主开发 r17097: after a cut the storage refused, a stamp asks the compaction again once a minute at most (a storage may refuse for hours); a purge's own ask never waits for it
+  let foldRefusedAt = null;
   function stampsCompactIfDue() {
     if (closed || !stampsDirty || stampsCompactOwed || psLoad.blocked || ixLoad.blocked) return;
+    if (foldRefusedAt !== null && stampsPurgeAsks <= stampsMadeAfter && Math.abs(now() - foldRefusedAt) < FOLD_AGAIN_MS) return;   // (a purge asked while the refused landing was on its way: its ask is made now)
     if (stampsCompactNow || (stampsJournalLen > 0 && stampsJournalLen >= stampsBoundBytes())) oweStamps();   // a line in the journal (or a failed one) is what a compaction carries
   }
   const lineOfStamp = (k, st) => `${JSON.stringify(k)}:${JSON.stringify(STAMP_KEYS.map((f) => st[f] || null))}`;
@@ -5457,12 +5463,17 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function stampsWritten(ok) {
     stampsHanded = false;   // r4676: the handed bytes have their answer
     if (!ok) { stampsDirty = true; stampsCompactOwed = true; return; }   // owed: the writer keeps it and retries (its failure said there) — the compaction stays OWED
-    stampsLandedAfter = Math.max(stampsLandedAfter, stampsMadeAfter);
     stampsCompactOwed = false;
-    stampsMarkLanded();   // r4666 (2): the mark's poll-times notes this landing covers end — ONLY here
     stampStats.writes++; stampStats.compactions++;
     stampsSideBytes = stampsMadeBytes;
-    foldJournal(stampSeq === stampsMadeSeq ? null : [...stampsSince]);   // cure r1 (C2): every line before the bytes is in the file just renamed; the keys set since are kept, one line each
+    const folded = foldJournal(stampSeq === stampsMadeSeq ? null : [...stampsSince]);   // cure r1 (C2): every line before the bytes is in the file just renamed; the keys set since are kept, one line each
+    // 主开发 r17097: A PURGE's ASK IS MET BY BOTH FILES. Its names stand in the journal's lines too: where those could not be cut away the purge answers false, the account's note stays with its Try again,
+    // and a later stamp asks the compaction anew (stampsCompactIfDue)
+    if (folded) {
+      foldRefusedAt = null;
+      stampsLandedAfter = Math.max(stampsLandedAfter, stampsMadeAfter);
+      stampsMarkLanded();   // r4666 (2): the mark's poll-times notes this landing covers end — ONLY here
+    } else { foldRefusedAt = now(); stampsDirty = true; stampsCompactNow = true; }
     stampsCompactIfDue();   // a journal that grew past the bound during the write's flight (rare) is compacted again — by the store, never by the writer's own produce
   }
   /** the compaction handed to the WRITER (paced by its rules) — once until it lands */

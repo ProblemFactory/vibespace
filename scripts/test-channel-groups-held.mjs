@@ -402,7 +402,7 @@ console.log('§2b a torn groups.json is HELD (damaged), never set aside at a sta
     ok(slx.json && slx.kind !== 'appeared', 'B-f276 1c follow (r1588 (2)) CONTROL (the branch asks the old flag, the 1c tip): the stamps are never held — the journal retried once a minute, the person never told — red', JSON.stringify(slx));
     const sf = await stampsLateRun(createChannelStore, 'fold', true);
     ok(sf.failed === 1 && sf.json && sf.kept, 'B-f276 1c follow (r1588 (6)): THE STAMPS FOLD\'S GUARD — a journal that appeared before the side file landed is never truncated by the fold (this life never read nor opened it)', JSON.stringify(sf));
-    const sfx = await stampsLateRun(MC.load('src/channel-store.js', anchored(SSRC, "    if (journalFd === null && psLoad.readMissing && !journalWas) return;", "    if (false) return;", 'no fold guard'), 'f-foldguard').createChannelStore, 'foldcut', true);
+    const sfx = await stampsLateRun(MC.load('src/channel-store.js', anchored(SSRC, "    if (journalFd === null && psLoad.readMissing && !journalWas) {", "    if (false) {", 'no fold guard'), 'f-foldguard').createChannelStore, 'foldcut', true);
     ok(sfx.json && !sfx.kept, 'B-f276 1c follow (r1588 (6)) CONTROL (no fold guard): the fold truncates by name the journal that came — red', JSON.stringify(sfx));
     // B-f276 1c MOVED (the meeting with B-360d unit 1, 主开发 r1568 (1a / 2a) / r1864): EVERY index change rides the journal now — a journal
     // that is not this store's own (a late mount, after the first act made its own) meets the next DURABLE act: refused BY NAME

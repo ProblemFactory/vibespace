@@ -1329,12 +1329,13 @@ function create(engineCtx) {
     // it gone (`"key":null`, the replay's own removal) and its reply waits on that line, never on a whole write of every
     // account's rows — except past the journal's bound, where the store makes it one whole write itself. A purging account
     // asks the whole write it needs itself, just below («a purge leaves no byte»).
-    await store.index.update((ix) => {
+    const rowsOut = (ix) => {
       const rows = store.index.rows();
       for (const k of store.index.keysOf(rec.id)) { const en = rows[k]; if (en && en.adapterId === rec.id) { store.index.touch(k); delete rows[k]; } }
       if (ix.accountAssignments) delete ix.accountAssignments[rec.id];
       if (ix.patternAssignments) for (const [id, pa] of Object.entries(ix.patternAssignments)) if (pa && pa.adapterId === rec.id) delete ix.patternAssignments[id];
-    }, { durable: true });
+    };
+    await store.index.update(rowsOut, { durable: true });
     // B-f37d C3 (主开发 r8393 must 2): THE REMOVAL REACHES THE COLD STORE's MEMORY, every kind — its arrays, hot set, tail and kept
     // answer dropped, the reader drained; nothing on disk (a keeping kind keeps its archive) and no writer forget
     try { if (engineCtx.coldDoors) await engineCtx.coldDoors.removed(rec.id); } catch { }
@@ -1358,7 +1359,15 @@ function create(engineCtx) {
     if (purgesOnRemove(rec) && typeof store.purgeBegin === 'function') { marked = await store.purgeBegin(rec.id, { service: (registry.vendor(rec.kind) || {}).label || rec.kind, label: rec.label || '' }).catch(() => false); if (marked === false) log.warn(`[channels] ${rec.id}: the purge's mark could not be written — a crash in the middle of this removal would leave its local copy unlisted, for a person to remove`); }
     try { await store.adapters.update((a) => { const i = a.adapters.indexOf(rec); if (i >= 0) { a.adapters.splice(i, 1); heldLookNow(); } }); }   // row B-96a4: what was kept for it is let go as it leaves (no timer looks after an account that is off)
     catch (e) { try { if (store.purgeNotBegun) store.purgeNotBegun(rec.id); } catch { } throw e; }
+    // 主开发 r17097: ONCE MORE, NOW THAT ITS RECORD IS GONE. From its rows' leaving to here the account still stood: a tick, a push lane's look or a listing in that time made it a live entry, whose rows
+    // no account owns now and whose push lane nobody would stop (one added again under the id by now is another's: left alone). A write the storage does not take stops nothing here: the record is gone
+    { const late = live.get(rec.id); if (late && late.record === rec) { dropLive(late.record.id, 'removed'); paceCarry.delete(rec.id); } }
+    let stood = false, lateClean = true;
+    await store.index.update((ix) => { if (!adapterRecords().adapters.some((r) => r && r.id === rec.id)) { stood = store.index.rowsOf(rec.id).some((en) => en.adapterId === rec.id); rowsOut(ix); } }, { durable: true }).catch((e) => log.warn(`[channels] ${rec.id}: removed — a last look at its rows is not on disk yet (${(e && (e.code || e.name)) || 'an error'}); the storage is asked again`));
+    // …and what such a row said stands in index.json or in its journal by now: a purging account asks its whole write once more («a purge leaves no byte»); one that does not land is the journalOwed of the answer
+    if (stood && purgesOnRemove(rec) && typeof store.index.fold === 'function') { try { lateClean = (await store.index.fold()) !== false; } catch { lateClean = false; } if (!lateClean) log.warn(`[channels] ${rec.id}: removed — rows made while it was being removed are out of the index, but index.json could not be written without them now: they leave at the next write that lands`); }
     const purged = await purgeIfDeclared(rec);   // r1542 (1): its answer reaches the person (remove())
+    if (!lateClean) purged.journalClean = false;
     // B-c756 (主开发 r14451): A KIND THAT KEEPS ITS FOLDER AT A REMOVAL AND NEVER TAKES ITS ARCHIVE BACK — its people memo goes now (a later
     // account of that id is never shown these people). A purging kind's memo went with its purge; a take-back kind keeps it for the same
     // mailbox's take-back (a fresh mint of another mailbox drops it then: freshPeople)
@@ -1407,7 +1416,7 @@ function create(engineCtx) {
     // made after the purge, landed; one that could not land is said, and answered as the index's journal is (journalClean)
     let stampsClean = true;
     try { if (r && r.stamps) stampsClean = (await r.stamps) !== false; } catch { stampsClean = false; }
-    if (!stampsClean) log.warn(`[channels] ${rec.id}: removed — but its poll times are not off the disk yet (the side file's write failed, or its family is held): they leave at the next write that lands`);
+    if (!stampsClean) log.warn(`[channels] ${rec.id}: removed — but its poll times are not off the disk yet (a write of their files failed, or their family is held): they leave at the next write that lands`);
     const indexClean = journalClean, stampsHeld = !stampsClean && r && r.stampsHeld ? r.stampsHeld : null;   // r5016 (1): which file is held, for the person's words
     journalClean = journalClean && stampsClean;
     // r2943 (L2): a purge REFUSED by name (the accounts' records not read, a record under the id, a bad id) — NOTHING was removed: its
@@ -1442,7 +1451,7 @@ function create(engineCtx) {
     // and answered journalOwed (the person's words for it), never a silent «done»
     let stampsClean = true;
     try { if (r && r.stamps) stampsClean = (await r.stamps) !== false; } catch { stampsClean = false; }
-    if (!stampsClean) log.warn(`[channels] ${id}: tried again — but its poll times are not off the disk yet (${r && r.stampsHeld ? 'their file could not be read at this start: they leave after the next start that reads it' : 'the side file\'s write failed: they leave at the next write that lands'})`);
+    if (!stampsClean) log.warn(`[channels] ${id}: tried again — but its poll times are not off the disk yet (${r && r.stampsHeld ? 'their file could not be read at this start: they leave after the next start that reads it' : 'a write of their files failed: they leave at the next write that lands'})`);
     // B-f37d A3's follow (主开发 r6874 (1)): the journal's compaction LANDS before the press says done, as the first press's
     let journalClean = true;
     try { journalClean = store.index.journalDurable ? (await store.index.journalDurable()) !== false : true; } catch { journalClean = false; }   // the press's own wait

@@ -766,7 +766,7 @@ console.log('⑤ the channels index in two columns: a person\'s act / a decision
   const A = 'src/server/channels-access.js', E = 'src/server/channels-engine.js', O = 'src/server/channels-outbound.js';
   const IX = [
     ['src/routes/webhook.js', 'syncRow', 1, 0, 'a webhook\'s options — the person\'s setting'],
-    ['src/server/channels-auth.js', 'create > removeRecord', 1, 0, 'an account removed — its rows leave with it'],
+    ['src/server/channels-auth.js', 'create > removeRecord', 2, 0, 'an account removed — its rows leave with it, once more behind its record'],
     ['src/server/channels-cold-doors.js', 'create > promote', 0, 1, 'B-f37d C3: a promote\'s birth — paced, then store.index.durable() AWAITED before any door answers (the gate is the key\'s landed fact)'],
     ['src/server/channels-cold-doors.js', 'create > changedCold', 0, 1, 'B-f37d C3: the changed ids\' promotes — paced, then durable() awaited before a key is due'],
     [A, 'create > setPolicy', 1, 0, 'an account\'s access policy'], [A, 'create > request', 1, 0, 'an agent\'s reach request (its card is filed)'],
@@ -791,7 +791,7 @@ console.log('⑤ the channels index in two columns: a person\'s act / a decision
     [E, 'create > noteHandedOver', 1, 0, 'round 2: the handed-over stamp nothing re-derives (a lost one hands the same hits over again)'], [E, 'create > noteRecall', 1, 0, 'round 2: the recall\'s «noted» mark — its note is written at once, so a lost mark is a duplicate note after a kill'],
     ...['convCapsFailed', 'describeFeedBorn', 'feedPage', 'flushPushBatch', 'healSelfAt', 'historyFeed', 'ingest', 'landById', 'markPlaces', 'migrateThreads', 'noteConvRefusal', 'noteRefusal', 'onFresh > ledger', 'refreshConvCaps', 'rejudgeConvCaps', 'releaseStaleReservations', 'revisionsPass', 'rosterPassOnce', 'stampRecheck', 'threadFeedFetch', 'threadRefresh', 'writeThreadCut']
       .map((f) => [E, `create > ${f}`, 0, 1, 'walked, cached or counted — the next walk re-derives it (a cursor is ordered after the rows by index.durable())']),
-    [E, 'create > discover', 0, 2, 'listed rows — the cursor waits for them (index.durable())'], [E, 'create > onPushEvent', 0, 3, 'a push event\'s rows — the feed re-reads the window'],
+    [E, 'create > discover', 0, 2, 'listed rows — the cursor waits for them (index.durable())'], [E, 'create > bornByPush', 0, 1, 'a push event\'s row — the feed re-reads the window'],
     [O, 'create > noteSentBy', 1, 0, 'who sent it — the agent\'s message marked as the agent\'s'], [O, 'create > pointerSync', 2, 0, 'the For-you pointer\'s id — a lost one files a second card'],
     [O, 'create > receiptNow', 1, 0, 'a receipt sent'], [O, 'create > sendNow', 0, 1, 'a refused thread reply narrows the cached caps — re-learned at the next refusal'],
   ];

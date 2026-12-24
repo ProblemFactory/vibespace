@@ -1215,6 +1215,7 @@
 - (2026-12-23) ONE NAME IN TWO WAS NEVER COUNTED (row B-54e3; history.rangeCards on): a mask made a hash signed, its column kept it unsigned; a message's second card took the first one's name, and the older page drew one of them. 不变量 = what a table keeps is what it is asked by ⇒ «ONE NAME IN TWO»
 - (2026-12-23) A FOR-YOU ITEM ASKED LONG AGO SAID «ASKED BEFORE THIS CONVERSATION'S RECORD WAS KEPT» of a record that stands in the file (主开发 r16782 / r16806). 不变量 = looked for by the list, then by the file's lines, before anything moves; not found = nothing moved, and said (kb-bugfix-invariants)
 - (2026-12-24) A PICK MADE AT NEW SESSION WAS LOST WHERE THE HUB RESTARTED BEFORE IT LANDED AND FOUND THE RUN DEAD (row B-89ee): the account too, so the default one paid. 不变量 = what a run owes its conversation lands on every road that ends it, the hub's own start among them ⇒ «A CONVERSATION FORGOT»
+- (2026-12-24) A REMOVED ACCOUNT COULD STAY IN TWO PLACES (主开发 r17097; by reading): «erased» was said while the journal, its cut refused, held its conversations' names; a fetch still being written made its row again. 不变量 = «off the disk» is asked of every file that held it
 
 ## A LEG COUNTED A SOCKET'S CUTS AS ONE CONVERSATION'S (2026-12-24, a release candidate's hosted proof; test-reconnect-storm (j), tests only)
 
@@ -13736,3 +13737,22 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - 不变量: what a table keeps and what it is asked by go through ONE form; a typed column is asked by the number it holds, never by the one that was put in.
 - 不变量: a leg over hashed names takes names from both halves of the hash, and says how many of each it had.
 - GATE: test-range-identity §6b (24 such messages, 14 with the top bit: the walk, the range, the seed; red with the mask alone).
+
+## A REMOVED ACCOUNT COULD STAY IN TWO PLACES (主开发 r17097, lane bl-tests-a, 2026-12-24 — read from the code and formed by legs; no case of it was looked for on an instance)
+
+**The first: «erased» said over a journal that was not cut.** An account's fetch times stand in two files: `poll-stamps.json` and its journal `poll-stamps.log`. A removal asks a compaction: the side file written anew without the account, then the journal cut to nothing. The purge's answer and the end of its note on the panel looked at the first half alone. Where the storage took the new file and refused the cut (`ftruncate` failed, said in the log only), the person read «removed», no row was listed, and the names of the account's conversations stood in the journal until some later compaction, or the next start, which read them back into memory.
+
+- `foldJournal` answers whether the journal was cut. One that is not there counts as cut; one this life never opened (the stamps read missing) is looked at, never cut by name.
+- `stampsWritten`: the landing's counts are true either way and stay first. Only a cut journal moves `stampsLandedAfter` and ends the notes. A refused cut leaves the compaction due (`stampsCompactNow`), so the next stamp asks it anew, but not within `FOLD_AGAIN_MS` of the refusal: a storage may refuse for hours, and each ask writes the whole side file. A purge's own ask (a removal, «Try again», a start's read of the note) never waits for that minute, nor does one that was made while the refused landing was on its way (`stampsPurgeAsks` past `stampsMadeAfter`).
+- A stamp set for an account that is purged makes nothing (`stampsSet`), as every other writer of a purged account's files. By reading no road reaches it today; it is a belt.
+
+**The second: a row made again behind the removal.** A log's line is written off the loop (B-574d). A fetch whose page was being written while the person removed the account came back after the account's rows were out of the index and before its record had left: the account still «stood», so the fetch went on to its count, and `index.entry` made the row anew, its last line and its authors in it, in an index the removal had just written without them. No account owned that row. Two more roads led there: a tick (or a push lane's look) in that same time made the account a NEW live entry, whose listing made rows and which nobody dropped once the record had left, its push lane with it; and a pushed reaction that searches the logs for its message came back whenever it was done.
+
+- A live entry keeps the account's count of removals (`oldMailDrops`) it was made at; `takenAway(rec, e)` says whether that number moved. Who comes back from an await and finds no row asks it before making one: a fetch's count (as for a fetch that was cut), and every row born by a pushed event (`bornByPush`).
+- Behind the record the removal looks ONCE MORE: an entry made meanwhile is dropped as the first one was, and the account's rows are taken out again (left alone where an account was added again under the id). A write the storage does not take there is said in the log and stops nothing: the record is gone. Where a row stood there and the kind purges, `index.json` is written whole once more (its text is in that file or in the journal by then); one that does not land is the answer's journalOwed.
+- `syncPushLanes` asks after its wait for the sign-in's state whether the entry is still the live one: a lane armed on a dropped entry is nobody's to stop.
+- What stays: where a removal STOPS half way (the storage did not take the index without the account's rows) the account stands without its rows until its next listing, and a page that was being written then is stored and not counted.
+
+不变量 = «off the disk» is asked of every file that held it, never of the one written last; a writer that comes back from an await asks again whether what it writes for was taken away meanwhile.
+
+- GATES: test-channel-stamps-mark (m10j) (a cut refused, five stamps within the minute, the first behind it; «Try again»; the release's order and «no minute» as the reds) and (m10k) (a late stamp); test-channel-loop-files ⑨ (the removal under a page's write; a pass that begins under it, a kind that purges too, both files read; a reaction that ends behind it; each with its line cut as the red).
