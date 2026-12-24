@@ -138,11 +138,11 @@ app.get('/api/accounts', (req, res) => res.json(am.list()));
 app.get('/api/test-sessions', (req, res) => res.json([...sessions.values()].map((s) => ({ webuiId: s._webuiId, name: s.name, backend: s.backend, accountId: s._accountId || null,
   poolPin: s._poolPin && s._poolPin.memberId ? { memberId: s._poolPin.memberId, name: (am.get(s._poolPin.memberId) || {}).name || s._poolPin.memberId, at: s._poolPin.at || null } : null }))));
 vm.runInThisContext('(function (app, engine, broadcastActiveSessions, require) {\n' + RSRC.slice(R0, R1) + '\n})', { filename: ROUTES_FILE })(app, counted, () => { }, createRequire(ROUTES_FILE));
-// §10 (row B-6f71): the pool's PATCH route AS WRITTEN, with the two lines it answers by — over a pool of its own, which no conversation uses
+// §10 (row B-6f71): the pool's PATCH route AS WRITTEN, with the lines it answers by, each as the file has it — over a pool of its own, which no conversation uses
 const E0 = RSRC.indexOf("app.patch('/api/accounts/pool/:id', (req, res) => {"), E1 = RSRC.indexOf('\n});\n', E0) + 4, lineOf = (head) => { const i = RSRC.indexOf('\n' + head) + 1; return i > 0 ? RSRC.slice(i, RSRC.indexOf('\n', i)) : ''; };
-const FAIL_LINE = lineOf('const failAcct = '), BEARER_LINE = lineOf('const isAgentBearer = ');
-ok(E0 > 0 && E1 > E0 && once("app.patch('/api/accounts/pool/:id'") && !!FAIL_LINE && !!BEARER_LINE, '§10 the PATCH route\'s text and its two lines are found once in account-usage-routes.js', { E0, E1 });
-vm.runInThisContext('(function (app, engine, accounts, fs, activeSessions, claimRestarts, recordUsageAttribution, notDurable, require) {\n' + FAIL_LINE + '\n' + BEARER_LINE + '\n' + RSRC.slice(E0, E1) + '\n})', { filename: ROUTES_FILE })(app, eng, am, fs, sessions, (x) => x, () => { }, (res) => res.status(503).json({ error: 'not durable' }), createRequire(ROUTES_FILE));
+const FAIL_LINE = lineOf('const failAcct = '), BEARER_LINE = lineOf('const isAgentBearer = '), NAMED_LINE = lineOf('const { refusedByName } = '), HOT_LINE = lineOf('  const hotPool = ');
+ok(E0 > 0 && E1 > E0 && once("app.patch('/api/accounts/pool/:id'") && ['\nconst failAcct = ', '\nconst isAgentBearer = ', '\nconst { refusedByName } = ', '\n  const hotPool = '].every(once) && [FAIL_LINE, BEARER_LINE, NAMED_LINE, HOT_LINE].every(Boolean), '§10 the PATCH route\'s text and its four lines are found once in account-usage-routes.js', { E0, E1 });
+vm.runInThisContext('(function (app, engine, accounts, fs, activeSessions, claimRestarts, recordUsageAttribution, notDurable, require) {\n' + [NAMED_LINE, FAIL_LINE, BEARER_LINE, HOT_LINE].join('\n') + '\n' + RSRC.slice(E0, E1) + '\n})', { filename: ROUTES_FILE })(app, eng, am, fs, sessions, (x) => x, () => { }, (res) => res.status(503).json({ error: 'not durable' }), createRequire(ROUTES_FILE));
 
 // ── B-ca30 unit 2 (lane bl-accounts, 主开发 r9539 / r9542): THE TERMINAL WORLD — its own pool «Team T» of two, D (its reading says paid
 // overage IN USE) and Q (within its quota, nothing billed past it), its own data folder; the REAL engine over the REAL AccountManager with
@@ -170,6 +170,10 @@ roadT.end = async (t) => { roadT.ended.push((t && t.sessionId) || '?'); return {
 roadT.reopen = async (item) => { roadT.reopened.push((item && item.sessionKey) || '?'); return { ok: false }; };
 const appT = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
 let overageTurnsT = false;   // the owner's «Allow unattended turns while an account bills paid overage» (spend.allowOverageTurns) in this world: OFF, as the tree ships it; §P5 turns it ON for its leg only (主开发 r9719 (c): with it off the plan refuses a paying target by name)
+// THE ENGINE's OWN PASS IS KEPT OUT OF THIS WORLD, by its name: every thirty seconds it decides each pool anew, and here it points t1's link at Member Q, which bills nothing — its rule, and right. The scenes of §P read
+// t1 on D. A run that is over sooner never meets it; one on a slow machine, or behind a red that waited its toasts out, did (主开发 r17438)
+const every = globalThis.setInterval; let passesHeld = 0;
+globalThis.setInterval = (f, ...a) => { if (f && f.name === 'poolPass') { passesHeld++; return null; } return every(f, ...a); };
 const engT = engMod.create({
   app: appT, rootDir: rootT, USAGE_CACHE_DIR: cacheT, activeSessions: sessionsT,
   wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t) => noticesT.push({ key: k, text: String(t) }), serverSetting: (k) => (k === 'spend.allowOverageTurns' ? overageTurnsT : undefined), getAccounts: () => amT,
@@ -179,6 +183,8 @@ const engT = engMod.create({
   getQuotaProbe: () => null, getSessionMetaStore: () => null,
   getRestartRoad: () => roadT, restartExitWaitMs: 300, restartSettleMs: 0, getUserTodos: () => todosT,
 });
+globalThis.setInterval = every;
+ok(passesHeld === 1, '§P the terminal world has no timed pass: the engine\'s one timer for it was held back, by its name', { passesHeld });
 if (appT.locals.usageEstimator) appT.locals.usageEstimator.predictVerdict = () => ({ state: 'off', n: 0 });   // the raw readings: no estimate in the way (test-pool-never-bill-engine world())
 const SIDT = 't1', KEYT = 'claude:cid-t1';   // the item's key: the conversation's own (its backend : its id)
 const sessT = { _webuiId: SIDT, name: 'Nightly build', backend: 'claude', mode: 'terminal', host: null, _accountId: PT, claudeSessionId: 'cid-t1', cwd: rootT, clients: new Map(),   // a TERMINAL window no page has open (no viewer)
