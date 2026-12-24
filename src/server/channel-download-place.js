@@ -8,8 +8,9 @@
  *  - THE RULE is the product's one write rule (src/browser-verbs.js `writePathVerdict`, as a pull from another machine asks it): the three
  *    places, and never a settings, key or .git folder, nor VibeSpace's own data. One line more, because a folder can be downloaded: a target
  *    that HOLDS a whole home folder or VibeSpace's data is a change too (what the storage holds could replace the settings in it).
- *  - THE CONVERSATION'S OWN FOLDER is the hub's record of it, never the folder the call names: a call can name any. Where that folder is a
- *    settings folder by the rule itself (a checkout under .claude/worktrees), no place in it is a read, and the words say so.
+ *  - THE CONVERSATION'S OWN FOLDER is the hub's record of it (`ownFolderOf`), never the folder the call names: a call can name any. Where that
+ *    folder lies in a settings, key or .git folder, no place in it is a read, and the words say so. A checkout of its own under
+ *    .claude/worktrees is no such folder (the one write rule, `checkoutOf`).
  *  - THE PATH is the one rclone writes: it cleans the words of a local path by their text (READ at v1.76.1, backend/local cleanRootPath) and
  *    the system follows the links after that, from the run's real folder. So: resolved from that folder, then judged by the real path of the
  *    nearest part that exists. A copyto to a name that IS a link puts the file in the link's own place (a partial beside it, renamed over
@@ -40,6 +41,12 @@ const NO_WORKER = Object.freeze(['no-idle-worker', 'no-worker']);   // the pool'
 const under = (p, d) => p === d || p.startsWith(d === '/' ? '/' : `${d}/`);
 const shown = (p) => { const s = String(p); return s.length > SHOWN ? `${s.slice(0, SHOWN)}…` : s; };
 const coded = (code) => Object.assign(new Error(`the place was not looked at (${code})`), { code });
+
+/** The conversation's own folder, by the hub's record: the one it was started in; and where its program works in a checkout made for it (New Session's
+ *  worktree option), that checkout, from the program's own start record (`_worktreePath`). */
+function ownFolderOf(s) {
+  return (s && s._worktree && BV.checkoutOf(s._worktreePath)) || (s && typeof s.cwd === 'string' ? s.cwd : null);
+}
 
 /** `safeFs()` = the hub's file pool or null · `dataDir` = VibeSpace's own data · the rest are seams (a suite's folders, a storage that hangs). */
 function create({ safeFs = () => null, dataDir = null, homedir = () => os.homedir(), tmpdir = () => os.tmpdir(), blocked = (p) => DOOR.blocked(p), lookMs = LOOK_MS, judgeMs = JUDGE_MS } = {}) {
@@ -100,7 +107,7 @@ function create({ safeFs = () => null, dataDir = null, homedir = () => os.homedi
     if (!bad.length) return { ok: true, path: first.real };
     const own = rFolder || folder ? shown(rFolder || folder) : 'not known here', temp = `the temp folder (${shown(tmpdir())})`;
     const shut = !!rFolder && !!ruled([{ file: 'a', paths: [path.join(rFolder, 'a')] }], []), kept = shut && rFolder.split('/').some((c) => BV.SECRET_COMPONENTS.includes(c));
-    const rule = shut ? `this conversation's own folder (${own}) ${kept ? 'counts as a settings folder here, as every checkout under .claude/worktrees does' : 'is closed to it'}, so a download is a read only under ${temp} or ~/Downloads: name one of those; anywhere else it is a change on this machine`
+    const rule = shut ? `this conversation's own folder (${own}) ${kept ? 'lies in a settings, key or .git folder' : 'is closed to it'}, so a download is a read only under ${temp} or ~/Downloads: name one of those; anywhere else it is a change on this machine`
       : `a download is a read only under this conversation's own folder (${own}), ${temp} or ~/Downloads, and never in a settings, key or .git folder or VibeSpace's own data; anywhere else it is a change on this machine`;
     const where = (p) => (p.beside && p.beside !== p.real ? `${p.real} or ${p.beside}` : p.real || 'a place that could not be told when it was asked');
     // the place is told, but not what it was to be held against, and nothing seen so far settles it: that is not «it lies elsewhere»
@@ -118,4 +125,4 @@ function create({ safeFs = () => null, dataDir = null, homedir = () => os.homedi
   return { judge };
 }
 
-module.exports = { create };
+module.exports = { create, ownFolderOf };

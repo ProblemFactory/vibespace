@@ -32,11 +32,13 @@ const orchCopy = (a, b, tag) => MUT.load('src/server/channel-api.js', anchored(t
 const base = fs.realpathSync(scratchDir('channel-api-place'));
 const at = (...p) => path.join(base, ...p);
 const WT = 'home/proj/.claude/worktrees/w1';   // the product's own New Session option: a checkout of its own
-for (const d of [WT, 'home/.ssh', 'home/.config', 'home/Downloads', 'home/proj/.git/hooks', 'home/proj/sub', 'home/other', 'hub/data', 'tmp', 'elsewhere']) fs.mkdirSync(at(d), { recursive: true });
+const WTH = 'home/.claude/worktrees/h1';       // one of a project that is the home itself
+for (const d of [WT, `${WT}/sub`, `${WT}/.claude`, WTH, 'home/proj/.claude/worktrees/w2', 'home/proj/.claude/agents', 'home/.ssh', 'home/.config', 'home/Downloads', 'home/proj/.git/hooks', 'home/proj/sub', 'home/other', 'hub/data', 'tmp', 'elsewhere']) fs.mkdirSync(at(d), { recursive: true });
 fs.writeFileSync(at('home/proj/file.txt'), 'x');
 fs.symlinkSync(at('elsewhere'), at('home/proj/out'));                 // a link that leads out of the project
 fs.symlinkSync(at('nowhere/yet'), at('home/proj/dead'));              // a link that leads nowhere
 fs.symlinkSync(at('home/proj'), at('elsewhere/way-in'));              // another way to the project
+fs.symlinkSync(at('home/proj'), at(WT, 'up')); fs.symlinkSync(at('home/proj/.claude'), at(WT, 'set'));   // two links in that checkout that lead out of it
 fs.writeFileSync(at('home/Downloads/x.pdf'), 'x');
 fs.symlinkSync(at('home/Downloads/x.pdf'), at('elsewhere/x.pdf'));    // a name elsewhere that is a link into ~/Downloads
 fs.mkdirSync(at('elsewhere/a\u202Eb')); fs.symlinkSync(at('elsewhere/a\u202Eb'), at('home/proj/odd'));   // a plain name whose real place holds a direction mark
@@ -79,7 +81,19 @@ const CASES = [
   ['a folder that holds VibeSpace\'s data', '..', at('hub/data'), at('hub'), false],
   ['a copyto to a name elsewhere that is a link into ~/Downloads', at('elsewhere/x.pdf'), PROJ, PROJ, false, true],
   ['a copyto beside', './report.pdf', PROJ, PROJ, true, true],
-  ['a checkout under .claude/worktrees', './a.pdf', at(WT), at(WT), false],
+  ['a checkout under .claude/worktrees', './a.pdf', at(WT), at(WT), true],
+  ['a conversation of a folder in such a checkout', './a.pdf', at(WT, 'sub'), at(WT, 'sub'), true],
+  ['a checkout of the home itself', '.bashrc', at(WTH), at(WTH), true],
+  ['the checkout beside it', '../w2/a.pdf', at(WT), at(WT), false],
+  ['the project it was made from', at('home/proj/a.pdf'), at(WT), at(WT), false],
+  ['a checkout, from its project', at(WT, 'a.pdf'), PROJ, PROJ, false],
+  ['the settings folder inside a checkout', '.claude/settings.json', at(WT), at(WT), false],
+  ['a checkout inside a checkout', '.claude/worktrees/w9/a.pdf', at(WT), at(WT), false],
+  ['a checkout\'s .git', '.git', at(WT), at(WT), false],
+  ['a link out of a checkout, to its project', 'up/a.pdf', at(WT), at(WT), false],
+  ['a link out of a checkout, to its project\'s settings', 'set/settings.json', at(WT), at(WT), false],
+  ['a settings folder that is no checkout', './a.md', at('home/proj/.claude/agents'), at('home/proj/.claude/agents'), false],
+  ['the folder that holds the checkouts', './a.pdf', at('home/proj/.claude/worktrees'), at('home/proj/.claude/worktrees'), false],
   ['the temp folder, from such a checkout', at('tmp/a.pdf'), at(WT), at(WT), true],
   ['its replaced files kept inside', './reports', PROJ, PROJ, true, false, ['./old', at('tmp/old')]],
   ['its replaced files moved beside the project', './reports', PROJ, PROJ, false, false, ['../old']],
@@ -91,13 +105,13 @@ const WANT = Object.fromEntries(CASES.map((c) => [c[0], c[4]]));
 const wrong = (got) => Object.keys(WANT).filter((k) => got[k].ok !== WANT[k]);
 {
   const got = await readsOf(judgeOf(PLACE)), bad = wrong(got);
-  ok(CASES.length === 34 && bad.length === 0, 'a download is a read under the conversation\'s own folder, the temp folder and ~/Downloads, by the place it really lands in; every other place is a change', bad.map((k) => `${k}: ${JSON.stringify(got[k])}`));
+  ok(CASES.length === 46 && bad.length === 0, 'a download is a read under the conversation\'s own folder, the temp folder and ~/Downloads, by the place it really lands in; every other place is a change', bad.map((k) => `${k}: ${JSON.stringify(got[k])}`));
   ok(got['a file beside'].path === at('home/proj/report.pdf') && got['by another way into the project'].path === at('home/proj/a.pdf') && got['a name spelled ~ (rclone does not read it as the home)'].path === at('home/proj/~/x'), 'the place is the real one, links followed, and a ~ stays a name', [got['a file beside'], got['by another way into the project']]);
   const out = got['through a link that leads out'].why, held = got['over the whole home'].why, dead = got['a link that leads nowhere'].why;
   ok(out.includes(`«out/a.pdf» would land at ${OUT}/a.pdf; `) && out.includes(`own folder (${PROJ})`) && out.includes(`the temp folder (${TMP})`) && out.includes('~/Downloads') && /which holds a whole home folder/.test(held) && held.includes('name the file (copyto … ./report.pdf)') && /could not be told now/.test(dead), 'the reason says where the file would have landed and where a read may put one', { out, held, dead });   // stale-pins: kept — the product puts these words together from two pieces
-  const beside = got['its replaced files moved beside the project'], wt = got['a checkout under .claude/worktrees'].why;
+  const beside = got['its replaced files moved beside the project'], wt = got['a settings folder that is no checkout'].why;
   ok(beside.path === at('home/proj/reports') && beside.lands === `${PROJ}/reports; the files it replaces go to ${HOME}/old` && beside.why.startsWith(`the --backup-dir «../old» (the files it replaces go there) would land at ${HOME}/old; `) && !beside.why.includes('«./reports»'), 'a --backup-dir that is no read\'s place makes the download a change: the words name it alone, the card names both places', beside);
-  ok(wt.includes(`own folder (${at(WT)}) counts as a settings folder here, as every checkout under .claude/worktrees does, so a download is a read only under the temp folder (${TMP}) or ~/Downloads: name one of those`) && !/only under this conversation's own folder/.test(wt), 'in a checkout under .claude/worktrees the refusal does not call that folder allowed: it says why it is not and names the two that are', wt);
+  ok(wt.includes(`own folder (${at('home/proj/.claude/agents')}) lies in a settings, key or .git folder, so a download is a read only under the temp folder (${TMP}) or ~/Downloads: name one of those`) && !/only under this conversation's own folder/.test(wt), 'in a conversation whose folder is a settings folder the refusal does not call that folder allowed: it says why it is not and names the two that are', wt);
   ok(got['no folder on the hub\'s record'].why.includes('own folder (not known here)'), 'with no folder on record the reason says so', got['no folder on the hub\'s record'].why);
 
   // a place that cannot be looked at is never a read — and one on a storage known not to answer is not even asked
@@ -136,8 +150,8 @@ const wrong = (got) => Object.keys(WANT).filter((k) => got[k].ok !== WANT[k]);
   ok(halfR.ok === false && halfR.why.startsWith(`«${TMP}/a.pdf» would land at ${TMP}/a.pdf; `), 'RED (what was not seen not kept, in a copy): the refusal names the temp folder as allowed and refuses a file in it', halfR.why);
   const away = await judgeOf(PLACE, noDownloads)({ ...ask, target: at('elsewhere/a.pdf') }), git = await judgeOf(PLACE, noDownloads)({ ...ask, target: '.git/a' }), homeless = await judgeOf(PLACE, { homedir: () => at('home/proj/dead') })(ask);
   ok(away.why.startsWith(`«${OUT}/a.pdf» would land at ${OUT}/a.pdf, and ~/Downloads could not be looked at now, so it is not known whether a read may write there; `) && git.ok === false && git.why.startsWith(`«.git/a» would land at ${PROJ}/.git/a; `) && homeless.why.startsWith(`«./a.pdf» would land at ${PROJ}/a.pdf, and the home folder could not be looked at now`), 'a ~/Downloads or a home that does not answer is named as what is not known; a .git folder is refused whatever that would have said', { away: away.why, git: git.why, homeless: homeless.why });
-  const both = await judgeOf(placeCopy('const rule = shut ?', 'const rule = false ?', 'worktree-words'))({ target: './a.pdf', cwd: at(WT), folder: at(WT) });
-  ok(both.ok === false && both.why.includes(`only under this conversation's own folder (${at(WT)})`), 'RED (the checkout not told apart, in a copy): the refusal names as allowed the very folder it refuses', both.why);
+  const both = await judgeOf(placeCopy('const rule = shut ?', 'const rule = false ?', 'closed-words'))({ target: './a.md', cwd: at('home/proj/.claude/agents'), folder: at('home/proj/.claude/agents') });
+  ok(both.ok === false && both.why.includes(`only under this conversation's own folder (${at('home/proj/.claude/agents')})`), 'RED (that folder not told apart, in a copy): the refusal names as allowed the very folder it refuses', both.why);
 
   const red = async (a, b, tag, keys, name, o) => { const g = await readsOf(judgeOf(placeCopy(a, b, tag), o)); ok(keys.every((k) => g[k].ok === true), `RED (${name}, in a copy): ${keys.join('; ')} would pass as a read`, keys.map((k) => g[k])); };
   await red('rFolder = await realOf(folder, st)', 'rFolder = await realOf(cwd, st)', 'calls-folder', ['the run\'s folder is not the conversation\'s', 'no folder on the hub\'s record'], 'the folder the call names taken for the conversation\'s');
@@ -148,6 +162,18 @@ const wrong = (got) => Object.keys(WANT).filter((k) => got[k].ok !== WANT[k]);
   await red('    for (const b of backups) seconds.push(await placeOf(b, false));\n', '', 'one-place', ['its replaced files moved beside the project', 'its replaced files moved over the home'], 'its --backup-dir not judged');
   await red('rest.length <= MISSING_MAX', 'true', 'unbounded', ['seventy parts that are not there'], 'the parts not counted');
   await red('=> BV.writePathVerdict(candidates,', '=> ((c, o) => (c.every((x) => o.allow.concat(o.sessionRoot || []).some((d) => under(x.paths[x.paths.length - 1], d))) ? null : {}))(candidates,', 'no-stores', ['the project\'s .git', 'a key folder made inside the project', 'a settings file of the home', 'a settings folder of the home'], 'the three places without the stores');
+}
+
+// a checkout of its own: the rule itself (src/browser-verbs.js), in copies read by the same judge
+{
+  const ruleOf = async (a, b, tag) => readsOf(judgeOf(placeCopy("require('../browser-verbs.js')", `require(${JSON.stringify(MUT.write('src/browser-verbs.js', anchored(text('src/browser-verbs.js'), a, b, tag), tag))})`, `rule-${tag}`)));
+  const SKIP = "&& !(mine && i < way && c === '.claude' && w[i + 1] === 'worktrees')", old = await ruleOf(SKIP, '', 'way-closed'), wide = await ruleOf('mine && i < way && c', 'mine && c', 'inner-open'), all = await ruleOf(SKIP, '&& !mine', 'all-open');
+  const own = ['a checkout under .claude/worktrees', 'a conversation of a folder in such a checkout', 'a checkout of the home itself'];
+  ok(JSON.stringify(wrong(old)) === JSON.stringify(own), 'RED (the way to a checkout taken for a settings folder, the release\'s rule, in a copy): no conversation of one can download into its own folder, and nothing else changes', wrong(old));
+  ok(JSON.stringify(wrong(wide)) === JSON.stringify(['a checkout inside a checkout']), 'RED (that not bounded by the checkout\'s own name, in a copy): another checkout inside it is open too', wrong(wide));
+  ok(['the settings folder inside a checkout', 'a checkout inside a checkout', 'a checkout\'s .git'].every((k) => all[k].ok === true), 'RED (no store read under the own folder, in a copy): its settings and its .git are open', wrong(all));
+  const homeR = await ruleOf(' && !(mine && under(checkout, `${h}/.claude/worktrees`))', '', 'home-closed');
+  ok(JSON.stringify(wrong(homeR)) === JSON.stringify(['a checkout of the home itself']), 'RED (a home\'s own checkout not told from its settings, in a copy): that one stays closed', wrong(homeR));
 }
 
 console.log('② the door: the class by the place, on every tier');
@@ -327,19 +353,25 @@ console.log('④ the wiring, and the real route');
   const once = (rel, s) => text(rel).split(s).length === 2;
   ok(once('src/server/channels-wiring.js', "const downloads = require('./channel-download-place.js').create({ dataDir, safeFs: () => (app.locals && app.locals.safeFs) || null });") && once('src/server/channels-wiring.js', 'downloadPlace: downloads.judge,'), 'the hub hands the door a judge over its own file pool and its own data folder');
   // one call through the real route, its body naming a folder other than the record's (as the run's folder, and as the conversation's own)
-  const routeOf = async (rel) => {
+  const routeOf = async (rel, more = {}) => {
     const w = await world(ORCH), routes = {}, put = (m) => (p, h) => { routes[`${m} ${p}`] = h; };
     await w.grant('read');
-    require(rel).setupAgentRoutes({ app: { get: put('GET'), post: put('POST'), put() {}, delete() {}, use() {} }, activeSessions: new Map([['w-1', { agentToken: 'vsst_place', claudeSessionId: A.id, name: A.name, cwd: PROJ, mode: 'chat', backend: 'claude' }]]),
+    require(rel).setupAgentRoutes({ app: { get: put('GET'), post: put('POST'), put() {}, delete() {}, use() {} }, activeSessions: new Map([['w-1', { agentToken: 'vsst_place', claudeSessionId: A.id, name: A.name, cwd: PROJ, mode: 'chat', backend: 'claude', ...more }]]),
       tasks: { groupsForSession: () => [], grantGroupsOf: () => ({ inherited: [] }), _persistRescueLine: () => '', backlogNudgeFor: () => '', get: () => null }, sessionStatus: { consumeNotices: () => [], pendingNotices: () => [], get: () => null, rekey() {} }, SessionStatusManager: { renderNotices: () => '' }, userTodos: {},
       sessionStatusKey: (s) => `claude:${s.claudeSessionId}`, serverSetting: () => undefined, integrationEnabled: () => true, scheduleCtxSync() {}, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => null, deliver: null, getChannels: () => ({ listFor: () => ({}), rawApi: w.api }) });
     const post = (body) => new Promise((resolve, reject) => { let status = 200; const res = { writableFinished: true, on() { return res; }, setHeader() { return res; }, status(x) { status = x; return res; }, json(o) { resolve({ status, code: (o && o.code) || 'ran', error: o && o.error }); return res; } }; Promise.resolve(routes['POST /api/agent/channels/api']({ headers: { authorization: 'Bearer vsst_place' }, query: {}, body }, res)).catch(reject); });
     const own = await post({ cred: 'mount:s1', rclone: IN, cwd: PROJ }), other = await post({ cred: 'mount:s1', rclone: IN, cwd: OTHER, folder: OTHER });
-    return { own, other, ran: w.ran.map((x) => x.cwd) };
+    const tree = await post({ cred: 'mount:s1', rclone: IN, cwd: at(WT) });
+    return { own, other, tree, ran: w.ran.map((x) => x.cwd) };
   };
   const real = await routeOf(path.join(ROOT, 'src/agent-routes.js'));
   ok(real.own.status === 200 && real.other.status === 403 && real.other.code === 'api_tier_read' && real.other.error.includes(`would land at ${OTHER}/report.pdf`) && real.other.error.includes(`own folder (${PROJ})`) && real.ran.join() === PROJ, 'the conversation\'s folder is the hub\'s own record: a call that names another folder for itself is judged against the record\'s, and refused', real);
-  const told = await routeOf(MUT.write('src/agent-routes.js', anchored(text('src/agent-routes.js'), "folder: s && typeof s.cwd === 'string' ? s.cwd : null", "folder: typeof b.folder === 'string' ? b.folder : s.cwd", 'folder-told'), 'folder-told'));
+  // the program works in a checkout made for it: the conversation's folder is that one, by the program's own start record, and only where the person picked it
+  const OPTION = { _worktree: true, _worktreePath: at(WT, 'sub') }, tree = await routeOf(path.join(ROOT, 'src/agent-routes.js'), OPTION), beside = await routeOf(path.join(ROOT, 'src/agent-routes.js'), { _worktreePath: at(WT) }), else_ = await routeOf(path.join(ROOT, 'src/agent-routes.js'), { _worktree: true, _worktreePath: OTHER });
+  ok(tree.tree.code === 'ran' && tree.own.code === 'api_tier_read' && tree.own.error.includes(`own folder (${at(WT)})`) && [real, beside, else_].every((r) => r.tree.code === 'api_tier_read' && r.own.code === 'ran'), 'a conversation started with the worktree option downloads into its checkout, not beside it; with no such start record, or one that names another kind of folder, its folder is the one it was started in', { tree, beside, else_ });
+  const treeR = await routeOf(MUT.write('src/agent-routes.js', anchored(text('src/agent-routes.js'), 'folder: ownFolderOf(s)', 'folder: s.cwd', 'started-in'), 'started-in'), OPTION);
+  ok(treeR.tree.code === 'api_tier_read', 'RED (the folder it was started in, in a copy): the checkout it works in is refused', treeR.tree);
+  const told = await routeOf(MUT.write('src/agent-routes.js', anchored(text('src/agent-routes.js'), 'folder: ownFolderOf(s)', "folder: typeof b.folder === 'string' ? b.folder : s.cwd", 'folder-told'), 'folder-told'));
   ok(told.other.code === 'ran', 'RED (the folder taken from the call, in a copy): the call that names its own folder writes there', told);
 }
 pool.close();

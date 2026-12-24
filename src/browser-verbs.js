@@ -682,6 +682,15 @@ function uploadPathVerdict(candidates, roots) {
  *  one); the store rules run on every spelling, the allow-list on the LAST
  *  (the physical path — the one handed to the binary). */
 const SECRET_COMPONENTS = Object.freeze(['.ssh', '.claude', '.codex', '.vibespace', '.git']);
+/** A CHECKOUT OF ITS OWN (主开发 r17035, lane bl-storage): an agent program's worktree option makes one at «<project>/.claude/worktrees/<name>» and works
+ *  there. For a conversation whose folder that is (or lies in it) the checkout is the project: the `.claude` on the way TO it is no settings folder. All
+ *  else under `.claude` stays one: another checkout beside it, and a `.claude` INSIDE it.
+ *  → the checkout an absolute path lies in (of one inside another the inner), or null */
+function checkoutOf(p) {
+  const w = typeof p === 'string' && p[0] === '/' ? normDir(p).split('/') : [];
+  for (let i = w.length - 1; i > 2; i--) if (w[i - 2] === '.claude' && w[i - 1] === 'worktrees' && w[i]) return w.slice(0, i + 1).join('/');
+  return null;
+}
 function writePathVerdict(candidates, { allow = [], homes = [], dataDir = null, sessionRoot = null, job = false, tempDir = null } = {}) {
   // THE WORDS NAME THE TEMP FOLDER THE CALLER ALLOWS (主开发 r2886): `tempDir` = the OS temp folder as the CALLER's process sees it
   // (its real path), the one in `allow` — a machine whose temp folder is not /tmp (a Mac, a shell that sets TMPDIR) was told to save
@@ -696,18 +705,20 @@ function writePathVerdict(candidates, { allow = [], homes = [], dataDir = null, 
   // `dataDir`: one directory or several spellings of it (as installed, and its realpath)
   const dataRoots = (Array.isArray(dataDir) ? dataDir : [dataDir]).filter((d) => typeof d === 'string' && d[0] === '/' && normDir(d) !== '/')
     .flatMap((d) => [...SECRET_DATA_DIRS.map((n) => ({ dir: normDir(`${d}/${n}`), shown: `<VibeSpace data>/${n}` })), { dir: normDir(d), shown: '<VibeSpace data>' }]);
+  const checkout = root ? checkoutOf(root) : null, way = checkout ? checkout.split('/').length - 1 : 0;   // `way`: where the checkout's own name stands
   const storeHit = (p) => {
     for (const r of dataRoots) if (under(p, r.dir)) return r.shown;
+    const mine = !!checkout && under(p, root);
     for (const h of homeRoots) {
       if (p === h || !under(p, h)) continue;
       const seg = p.slice(h.length + 1).split('/')[0];
       if (!seg || seg[0] !== '.') continue;
-      if (SECRET_COMPONENTS.includes(seg)) return `~/${seg}`;
+      if (SECRET_COMPONENTS.includes(seg) && !(mine && under(checkout, `${h}/.claude/worktrees`))) return `~/${seg}`;
       // F6: the session root wins for its own subtree when the root itself sits inside this dot-entry
       if (root && under(root, `${h}/${seg}`) && under(p, root)) continue;
       return `~/${seg}`;
     }
-    const named = p.split('/').find((c) => SECRET_COMPONENTS.includes(c));
+    const named = p.split('/').find((c, i, w) => SECRET_COMPONENTS.includes(c) && !(mine && i < way && c === '.claude' && w[i + 1] === 'worktrees'));
     return named ? `a ${named} directory` : null;
   };
   for (const c of Array.isArray(candidates) ? candidates : []) {
@@ -1730,7 +1741,7 @@ module.exports = {
   // lane L r2
   SECRET_HOME_DIRS, SECRET_DATA_DIRS, secretUploadRoots, uploadPathVerdict,
   // lane L r4
-  WRITE_VERBS, WRITE_FLAGS, READ_FLAGS, PATH_OPTION_ALLOW, writeTargetsAt, writePathVerdict,
+  WRITE_VERBS, WRITE_FLAGS, READ_FLAGS, PATH_OPTION_ALLOW, writeTargetsAt, writePathVerdict, checkoutOf,
   // lane L r5: the frame rule (exact path slots, the physical path, the daemon's directory)
   SECRET_COMPONENTS, IMAGE_PATH_RE, pathSlots, rewriteSlots, physicalPath, DAEMON_CWD_PREFIX, daemonCwdVerdict, ensureDaemonCwd, verbAt,
   // lane vault-login r22
