@@ -178,7 +178,7 @@ const FORMATTING = /^(?:a|b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)$
 const BLOCK = /^(?:article|aside|blockquote|center|div|figcaption|figure|footer|h[1-6]|header|li|main|nav|ol|p|section|ul)$/i;
 /** the names a browser has a rule of its own for: tables, drawings and formulas with the names inside them where HTML begins again, those whose inside is words. Any other is an element like a span, one's
  *  own names too */
-const NO_SPAN = new RegExp(`^(?:${`address annotation-xml applet area base basefont bgsound body button caption col colgroup dd desc details dialog dir dl dt embed fieldset foreignobject form frame frameset head
+const NO_SPAN = new RegExp(`^(?:${`address annotation-xml applet area base basefont bgsound body button caption col colgroup command dd desc details dialog dir dl dt embed fieldset foreignobject form frame frameset head
   hgroup hr html iframe image input isindex keygen link listing marquee math menu menuitem meta mi mn mo ms mtext noembed noframes noscript object optgroup option param plaintext pre rb rp rt rtc ruby script
   search select selectedcontent style summary svg table tbody td template textarea tfoot th thead title tr track xmp`.split(/\s+/).join('|')})$`, 'i');
 const TAG_NAME = /^(\/?)([a-z][^\t\n\f\r />]*)/i, NO_TAG = /^(?![a-z/!?])/i, ATTR = /=?[^\t\n\f\r />=]*/y, EQUALS = /[\t\n\f\r ]*=[\t\n\f\r ]*(["']?)/y, BARE = /[^\t\n\f\r >]*/y;
@@ -194,26 +194,28 @@ function tagEnds(s, i) {
     if (value && value[1]) { i = s.indexOf(value[1], i) + 1; if (!i) return false; } else if (value) past(BARE);
   }
 }
-/** a tag that opens nothing though it is no span; a name whose own end may leave it open (above); and one a browser does not reach across for a link (nor out of a table's parts) */
-const EMPTY = /^(?:area|base|basefont|bgsound|col|embed|frame|hr|image|input|isindex|keygen|link|meta|param|track)$/i, OUTLASTS = /^(?:annotation-xml|desc|foreignobject|m[inos]|mtext|title)$/i, WALL = /^(?:applet|caption|colgroup|marquee|object|table|tbody|td|template|tfoot|th|thead|tr)$/i;
+/** a tag that opens nothing though it is no span; a name whose own end may leave it open (above; and a form, for one end of it that comes inside an object or a table does nothing and makes the next one do nothing too); and one a browser does not reach across for a link (nor out of a table's parts) */
+const EMPTY = /^(?:area|base|basefont|bgsound|col|embed|frame|hr|image|input|isindex|keygen|link|meta|param|track)$/i, OUTLASTS = /^(?:annotation-xml|desc|foreignobject|form|m[inos]|mtext|title)$/i, WALL = /^(?:applet|caption|colgroup|marquee|object|table|tbody|td|template|tfoot|th|thead|tr)$/i;
+/** a note for nobody that is over before the next `<`: whatever it holds is hidden, and nothing behind it */
+const NOTE = /^!--(?:-?>|[^]*?--!?>)/;
 /** LINKS NOBODY CLOSES count once, all together: a browser takes the one before off its list as the next begins (a file that names its places by `<a name="x"/>` has as many as it has sections). But it goes
  *  no more than EIGHT blocks down for that: where eight stand open inside that one, a piece of it stays beside the next. So each eight blocks that may stand open, and were counted for no link yet, make the
- *  next one count too. A block stands open no more where its own end is the first end behind it, with no block and nothing that may be a comment or a value left in between. Those over `most` are `typed` */
+ *  next one count too. A block stands open no more where its own end is the first end behind it, with no block and nothing that may be a comment or a value left in between (a note that is over before the next tag hides nothing). Those over `most` are `typed` */
 function linksOver(parts, links, left, most, typed) {
   const stand = []; let blocks = 0, first = true;
   for (let k = 1; k < parts.length; k++) {
     const s = parts[k], m = TAG_NAME.exec(s);
     if (!m && NO_TAG.test(s)) continue;
     if (links.has(k) && (first || blocks >= 8)) {
-      if (!first && left >= most) typed.add(k);
+      if (!first && left + 1 > most) typed.add(k);
       else { left++; first = false; blocks = 0; for (const b of stand) b.n = 0; }
     }
     const name = m ? m[2].replace(/[A-Z]/g, (c) => c.toLowerCase()) : '', whole = m && tagEnds(s, m[0].length);
     if ((BLOCK.test(name) || NO_SPAN.test(name)) && !EMPTY.test(name)) {
-      if (!m[1]) { const n = WALL.test(name) ? 0 : 1; stand.push({ name, n }); blocks += n; }
+      if (!m[1]) { if (whole && /^(?:li|p)$/.test(name) && stand.at(-1)?.name === name) blocks -= stand.pop().n; const n = WALL.test(name) ? 0 : 1; stand.push({ name, n }); blocks += n; }   // …the next paragraph or list item ends the one before it
       else if (whole && stand.at(-1)?.name === name && !OUTLASTS.test(name)) blocks -= stand.pop().n;
     }
-    if (!whole) stand.push({ name: '', n: 0 });
+    if (!whole && !NOTE.test(s)) stand.push({ name: '', n: 0 });
   }
 }
 /** the same HTML with at most `most` formatting tags that may be left open, and closed ones opened anew at most `inside` times; the signs of the others are words. PURE */
