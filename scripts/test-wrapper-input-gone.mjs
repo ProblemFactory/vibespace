@@ -305,7 +305,7 @@ const chatSection = (async () => {
     const came = !ends && await until(() => (seen ? seen(journal()) : got().includes(last)), ms); if (!ends) await sleep(200);
     if (w.exitCode === null) { try { w.kill('SIGKILL'); } catch { } await ended; }
     const j = journal(), rec = {}; try { for (const n of fs.readdirSync(path.join(d, 'handed'))) { const o = JSON.parse(fs.readFileSync(path.join(d, 'handed', n), 'utf8')); for (const id of ['ig-s2']) rec[id] = rec[id] || deep(o, id); } } catch { }
-    const q0 = j.indexOf('the line is queued for the reconnect'), t0 = j.indexOf('bytes of its input');
+    const q0 = j.indexOf('the line is queued for the reconnect'), t0 = j.search(/took \d+ bytes of its input/);   // (the number: the wrapper's first line quotes the stand-in's own text, which carries none)
     return { f, came, rec, at: [...j.matchAll(/Spawned child PID=\d+ offset=(\d+)/g)].map((m) => m[1]).join(), failedFirst: q0 >= 0 && t0 > q0, waits: [...j.matchAll(/reconnect #(\d+) in/g)].map((m) => m[1]).join(), got: got(), dropped: recs.filter((r) => r.type === 'queue_dropped').map((r) => ({ by: r.by, ids: (r.items || []).map((it) => it.msgId) })), acts: recs.filter((r) => r.type === 'queue_dropped').map((r) => r.acts || 0), taken: recs.filter((r) => r.type === 'queue_op_result' && r.op === 'remove').map((r) => r.msg_id), refused: recs.filter((r) => r.type === 'control_response' && r.response?.subtype === 'error').map((r) => r.response.request_id), tail: j.slice(-400) };
   };
   // an attach that never opens: it reads nothing, and once the leg has said that a line was given it says so and ends
