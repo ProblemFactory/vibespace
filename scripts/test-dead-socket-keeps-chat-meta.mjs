@@ -43,6 +43,8 @@
 //      asks again, once, one at a time, and a conversation that never spoke leaves the list then (RED: ended records alone asked — its row
 //      stood for good), begun when its first list is whole, a paired machine's record never; the re-attach ladder's end by the same road, and a record
 //      kept anew meanwhile is not that answer's to take. A wait of this suite that ran out says so on its own line (scripts/lib/timed-out.mjs)
+//   §15 (row B-89ee) WHAT A RUN FOUND DEAD AT THE START STILL OWED ITS CONVERSATION — the account, the model, the effort, the mode, the name picked for it land then, as those of a run that ends do
+//      (RED: the release's retire saves none and says nothing); never on another conversation; where a paired machine's window may come back, only what is surely its own; a record that stands says that they landed once the list is on disk
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -1221,6 +1223,72 @@ await section('§14 (主开发 r16662, r16668) «NO TRANSCRIPT» COUNTS ONLY WHE
     CX.transcriptWorkerCall = ask0; home(); pool.close(); stuck.close(); if (T0 === undefined) delete process.env.VIBESPACE_SAFEFS_TEST; else process.env.VIBESPACE_SAFEFS_TEST = T0;
     for (const T of worlds) fs.rmSync(T.d, { recursive: true, force: true });
   }
+});
+
+await section('§15 (row B-89ee, 主开发 r17093) WHAT A RUN FOUND DEAD AT THE HUB\'S START STILL OWED ITS CONVERSATION LANDS THEN — the account picked for it, who pays, with the model, the effort, the mode and the name; never on another conversation, and of a paired machine\'s window that may come back only what is surely its own', async () => {
+  // The hub ended in the seconds between a start and the landing of its picks (or while the list that holds them could not be written), and so did the run. RED (the release's retire): nothing of
+  // them is saved and nothing says so, so the next Resume takes the default account
+  const OPS = require(path.join(REPO, 'src/server/conversation-ops.js')), { picksInto } = require(path.join(REPO, 'src/stated-picks.js')), BS = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8'), M15 = mutantCopies('dsk-owed', REPO), BR = 'src/server/boot-restore.js';
+  const ID = (n) => `0b89ee00-0000-4000-8000-${String(n).padStart(12, '0')}`, P = { model: 'opus', effort: 'low', permission: 'plan', account: 'acct-picked' }, KINDS = 'model, effort, permission, account', SAVED = { saved: true };
+  const parts = OPS.provide({}), was = Object.fromEntries(['activeSessions', 'savePicks', 'picksLanded', 'getSessionKey', 'tasks', 'listChanged', 'keepPicks'].map((k) => [k, parts[k]]));
+  /** one start of the hub over dead runs' records → what the lists hold as it returns and after, what was said, and each record as it is left; `held`: the list cannot be read at that start, and is later */
+  const start = async (tag, recs, { BRx = BRm, held = false, before = {}, disk = true } = {}) => {   // disk: does the list reach the disk
+    const W = world('owed-' + tag), active = new Map(), st = { sessionConfigs: { ...before }, customNames: {} }, marks = []; let shut = held;
+    const socks = recs.map((r, i) => W.add(i + 1, { cwd: '/srv/u/owed', backend: 'claude', mode: 'chat', ...r })), A = api(W, { BRx, active, more: { patchSessionMeta: (sock, patch) => { marks.push(`${socks.indexOf(sock) + 1} ${J(patch.picks)}`); return Promise.resolve(true); } } });
+    OPS.provide({ activeSessions: active, tasks: null, listChanged() { }, picksLanded: () => Promise.resolve(disk), getSessionKey: (s) => { const id = s.backendSessionId || s.claudeSessionId; return id ? `${s.backend || 'claude'}:${id}` : null; },
+      savePicks: (rows) => { if (shut) return null; let n = 0; for (const r of rows) { const add = picksInto(st, r.key, r); if (add) { Object.assign(st, add); n++; } } return n; } });
+    const inOrder = (m) => Object.fromEntries(Object.entries(m).sort(([x], [y]) => (x < y ? -1 : 1))), read = () => JSON.parse(J({ config: inOrder(st.sessionConfigs), names: inOrder(st.customNames) })), kept = () => socks.map((s) => W.json(s + '.json.orphan')); let at = null, late = null, early = null;
+    const said = await withPath(W, () => quiet(async () => { await A.probeSockets(); A.restoreSessions(); at = read(); await A.stoppedSettled(); await landed(W); early = kept(); if (held) { shut = false; OPS.settlePicks(); late = read(); } await tick(5); await (A.orphansSettled || (() => null))(); }));
+    const out = { at, late, said: said.filter((l) => l.includes('[picks]')).map((l) => socks.reduce((t, s, i) => t.replaceAll('sess-' + s.slice(3), `run ${i + 1}`), l)), marks, early: early.map((o) => (o ? J(o.picks) : null)), records: kept().map((o) => (o ? J(o.picks) : null)), noted: kept().map((o) => (o && o.savedAtStart) || null) };
+    if (!disk) { OPS.provide({ picksLanded: () => Promise.resolve(true), keepPicks() { } }); OPS.settlePicks(); await tick(5); }   // (what still waits for the disk is this world's, not the next one's)
+    try { fs.rmSync(W.d, { recursive: true, force: true }); } catch { }
+    return out;
+  };
+  const claude = (n, o) => ({ claudeSessionId: ID(n), backendSessionId: ID(n), ...o }), GO = (n, code, kinds) => `[picks] run ${n}: what was stated for this window is not saved with the conversation it shows (${code}): ${kinds}`;
+  const WHOLE = { config: { ['claude:' + ID(1)]: P }, names: { ['claude:' + ID(1)]: 'Given name' } }, NONE = { config: {}, names: {} }, same = (a, b) => J(a) === J(b);
+  const LOCAL = '    if (!dm.orphanedAt) owedByDead(sockFile, dm, { stands: { sockName: sockFile } });\n', chat = [claude(1, { effort: 'low', picks: { ...P, name: 'Given name' } })];
+  const a = await start('chat', chat), aRed = await start('chat-red', chat, { BRx: M15.load(BR, anchored(BS, LOCAL, '', 'the release\'s retire'), 'release') });
+  ok(same(a.at, WHOLE) && a.said.length === 0, '§15 a chat that ended with its hub: what was picked for it is saved before the start is over, so before any Resume of it; nothing is said, for nothing is lost', a);
+  ok(same(aRed.at, NONE) && aRed.said.length === 0, '§15 RED: the release\'s retire saves none of it and says nothing', aRed);
+  // …and its record says so once the list is on disk: where its stopped copy never lands the record stands, and the next start retires that run once more
+  const off = await start('chat-off', chat, { disk: false }), bare = await start('chat-bare', chat, { BRx: M15.load(BR, anchored(BS, LOCAL, '    if (!dm.orphanedAt) owedByDead(sockFile, dm);\n', 'its record is not told'), 'untold') });
+  ok(same(a.marks, [`1 ${J(SAVED)}`]) && same([off.at, off.marks], [WHOLE, []]) && same([bare.at, bare.marks], [WHOLE, []]), '§15 its record says that they landed once the list is on disk, and not before — RED, the record not told: it owes them still', { a: a.marks, off: off.marks, bare: bare.marks });
+  const h = await start('held', chat, { held: true });
+  ok(same(h.at, NONE) && same(h.late, WHOLE), '§15 a list that cannot be read at that start: they land as it is read', h);
+  // a hand change goes over what was saved before, the start's own picks fill the empty fields only
+  const over = await start('over', [claude(1, { picks: { permission: 'plan', over: ['permission'] } }), claude(2, { picks: { ...P } }), claude(3, { picks: SAVED }), claude(4, {})], { before: { ['claude:' + ID(1)]: { permission: 'default', model: 'sonnet' }, ['claude:' + ID(2)]: { account: 'acct-first' } } });
+  ok(same(over.at.config, { ['claude:' + ID(1)]: { permission: 'plan', model: 'sonnet' }, ['claude:' + ID(2)]: { account: 'acct-first', model: 'opus', permission: 'plan' } }) && over.said.length === 0, '§15 a change by hand goes over the pick before; a start\'s own fill the empty fields alone (an effort its run never had is not asked for again); a record that owes nothing, or says nothing of it, adds nothing', over);
+  // WHOSE CONVERSATION: as at every end
+  const w = await start('others', [claude(1, { mode: 'terminal', begunNot: { id: ID(1), is: 'older', why: 'typed', groups: [] }, picks: { ...P, name: 'Given name' } }), claude(2, { mode: 'terminal', effort: 'low', picks: { ...P, name: 'Given name' } }), { mode: 'terminal', picks: { account: P.account } },
+    { backend: 'codex', backendSessionId: ID(4), forkRequested: true, forkSourceId: ID(4), picks: { account: P.account } }]);
+  ok(same(w.at, { config: {}, names: { ['claude:' + ID(2)]: 'Given name' } }) && same([...w.said].sort(), [GO(1, 'older', KINDS + ', name'), GO(2, 'ended', KINDS), '[picks] run 3: what was stated for this window is not saved: it ended before the hub knew its conversation (no-id): account']),
+    '§15 …an older conversation brought back in a terminal gets none of it, one nobody can tell gets the name alone, a terminal with no id nothing, each said once by its kinds; a branch that never had a message puts nothing on the conversation it comes from', w);
+  // A PAIRED MACHINE'S: its record stays. A window that may come back asks for itself, so only what is surely its conversation's own is taken; a run whose window never will (a terminal's) ends here as any run ends
+  const NOTED = { id: ID(1), permission: 'default', effort: '', account: '' }, there = { host: 'h-1', keeperSid: 'k-1' }, FORK = { ...there, forkRequested: true, forkSourceId: ID(3), picks: { account: P.account } };
+  const far = [claude(1, { ...there, effort: 'low', savedAtStart: NOTED, picks: { ...P, name: 'Given name' } }), claude(2, { ...there, mode: 'terminal', effort: 'low', picks: { ...P, name: 'Its name' } }), claude(3, FORK)], FAR = { ...WHOLE, names: { ...WHOLE.names, ['claude:' + ID(2)]: 'Its name' } };
+  const redOf = (from, into, why) => M15.load(BR, anchored(BS, from, into, why), why.replace(/[^a-z]+/gi, '-')), RUN = "_savedAtStart: dm.savedAtStart && typeof dm.savedAtStart === 'object' ? dm.savedAtStart : null, ";
+  const f = await start('far', far), fRed = await start('far-red', far, { BRx: redOf('{ sure: mayComeBack(dm), stands:', '{ sure: true, stands:', 'every window may come back') }), nRed = await start('far-noted-red', far, { BRx: redOf(RUN, '', 'the note is not carried') });
+  ok(same(f.at, FAR) && same(f.said, [GO(2, 'ended', KINDS)]) && same(f.records, [J(SAVED), J(SAVED), J(FORK.picks)]), '§15 a paired machine\'s chat lands its own; a terminal there, which no pass brings back, gets its name, and what is let go is said; a fork that never had a message puts nothing on the conversation it comes from and keeps what it owes in its record', f);
+  ok(same(fRed.at, WHOLE) && fRed.said.length === 0 && fRed.records[1] === J(far[1].picks), '§15 RED, every window taken for one that may come back: the terminal\'s name is lost, and nothing says so', fRed);
+  ok(same(f.noted[0], { id: ID(1), permission: 'plan', effort: 'low', account: P.account }) && same(nRed.noted[0], NOTED), '§15 …and its record says what the hub saved: a restart after it came back does not take that for a change the person made since — RED, the note not carried', { f: f.noted[0], red: nRed.noted[0] });
+  const fOff = await start('far-off', far, { disk: false }), fHeld = await start('far-held', far, { held: true }), ORPH = '{ ...dm, orphanedAt: Date.now() }, { sync: true });', oRed = await start('far-early-red', far, { held: true, BRx: redOf(ORPH, '{ ...dm, picks: { saved: true }, orphanedAt: Date.now() }, { sync: true });', 'marked as it is written') });
+  ok(same(fOff.records, far.map((r) => J(r.picks))) && same([fHeld.at, fHeld.late], [NONE, FAR]) && same(fHeld.early, far.map((r) => J(r.picks))) && same(fHeld.records, f.records) && oRed.early[0] === J(SAVED), '§15 …only once the list that holds them is on disk: a hub that ends before that finds them in the record still — RED, marked as the record is written: they are nowhere', { off: fOff.records, held: fHeld.early, red: oRed.early });
+  // A RUN WHOSE RE-ATTACHES ALL FAILED (src/server/session-stdout.js endGone) leaves its socket and its record as they are, and the next start of the hub retires it: what landed as it ended does not land again
+  const again = async (stands) => {
+    const W = world('owed-again' + (stands ? '' : '-red')), active = new Map(), key = 'claude:' + ID(1), st = { sessionConfigs: {}, customNames: {} }, sock = W.add(1, { cwd: '/srv/u/owed', backend: 'claude', ...claude(1, { mode: 'chat', picks: { model: 'haiku', over: ['model'] } }) }), file = path.join(W.META, sock + '.json');
+    const A = api(W, { active, more: { patchSessionMeta: (s, patch) => { fs.writeFileSync(path.join(W.META, s + '.json'), J({ ...W.json(s + '.json'), ...patch })); return Promise.resolve(true); } } });
+    OPS.provide({ activeSessions: active, tasks: null, listChanged() { }, picksLanded: () => Promise.resolve(true), getSessionKey: (s) => `claude:${s.claudeSessionId}`, savePicks: (rows) => { for (const r of rows) Object.assign(st, picksInto(st, r.key, r) || {}); return rows.length; } });
+    await withPath(W, () => quiet(async () => { OPS.noteRun(active, 'sess-' + sock.slice(3), { mode: 'chat', backend: 'claude', claudeSessionId: ID(1), backendSessionId: ID(1), _picks: { model: 'haiku', over: ['model'] } }, stands ? { stands: { sockName: sock } } : {}); OPS.settlePicks(); await tick(5);
+      const first = st.sessionConfigs[key].model; st.sessionConfigs = { [key]: { model: 'sonnet' } }; W.first = `${first} ${J(JSON.parse(fs.readFileSync(file, 'utf8')).picks)}`; await A.probeSockets(); A.restoreSessions(); await A.stoppedSettled(); await landed(W); await tick(5); }));
+    try { fs.rmSync(W.d, { recursive: true, force: true }); } catch { }
+    return `${W.first} ${st.sessionConfigs[key].model}`;
+  };
+  const g1 = await again(true), g2 = await again(false);
+  ok(g1 === `haiku ${J(SAVED)} sonnet` && g2 === `haiku ${J({ model: 'haiku', over: ['model'] })} haiku` && fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf8').includes('noteRun(activeSessions, id, session, { stands: { sockName: session.sockName } });'), '§15 a run whose re-attaches all failed: a model pressed in it lands as it ends, its record says so, and the one saved since stands at the hub\'s next start — RED, the record not told: the older press goes over it', { g1, g2 });
+  // it never holds the start back: what cannot be taken over is one line, by its code
+  const bad = await (async () => { const real = OPS.noteOwed; OPS.noteOwed = () => { throw Object.assign(new Error('a private word'), { code: 'EBAD' }); }; try { return await start('throws', chat); } finally { OPS.noteOwed = real; } })();
+  ok(same(bad.at, NONE) && bad.said.length === 1 && bad.said[0].endsWith('what its dead run still owed was not taken over — EBAD'), '§15 one that cannot be taken over is one line by its code, and the start goes on', bad);
+  OPS.provide(was);
 });
 
 for (const p of [W2 && W2.d]) if (p) try { fs.rmSync(p, { recursive: true, force: true }); } catch {}

@@ -17,6 +17,7 @@
  *  ③ THE LAST HAND CHANGE WINS: a press before the id is what lands; after it the page's own save (the status bar, the gear) and the
  *    hub's (`handPick`: a permission at the CLI's confirmation; a `/model` a person typed, once the CLI's echo names it in that turn).
  *    One the store could not take (held unread, a failed write) stays owed and lands OVER the pick before (`lateChange`).
+ *    What a run that ended still owed lands all the same, and so does what one owed that the hub finds dead at its own start (row B-89ee: conversation-ops noteOwed).
  *  ④ A fallback, a limit's step down, any switch by the hub or the CLI NEVER touches a saved pick: none of them passes here. The CLI
  *    leaving «plan» replaces a saved «plan» only after the person allowed that plan in this run — by the pick from before that plan where it
  *    goes back to the mode it was in then (none ⇒ none), else by the mode it goes on in.

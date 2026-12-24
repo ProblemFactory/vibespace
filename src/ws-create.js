@@ -2817,6 +2817,8 @@ function sandboxFactNow(hosts, hostId) {
 // durable (a resume that starts later reads that row at the account seam and is refused by name), so no resume and no move overlap
 let liveInFlight = null;
 function resumeInFlight(backend, id, hostId = '') { return !!liveInFlight && liveInFlight.has(`${backend}|${hostId || ''}|${id}`); }
+/** …and the end of it, a window or a refusal: a promise, or null where none is on its way (row B-89ee, src/server/boot-restore.js) */
+function resumeEnds(backend, id, hostId = '') { return (liveInFlight && liveInFlight.get(`${backend}|${hostId || ''}|${id}`)) || null; }
 /** WHAT THE CONVERSATION A START RESUMES OR FORKS WAS OPENED WITH (r16227 (4), src/resume-line.js openedAs): its live session's fact (a fork's source may run), else its kept
  *  record's (it stands until the resumed one ended a turn well); null = not known */
 async function openedModeOf({ backend, id, activeSessions }) {
@@ -2852,4 +2854,4 @@ function forkRefusalOf(data, backend, machine = null) {
   return said(i18nKey('This {agent} conversation cannot be forked here.'), { agent });
 }
 
-module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow, resumeInFlight, forkRefusalOf, forkMinterHere, openedModeOf };
+module.exports = { createWsCreateHandler, resumePoolPin, sandboxFactNow, resumeInFlight, resumeEnds, forkRefusalOf, forkMinterHere, openedModeOf };

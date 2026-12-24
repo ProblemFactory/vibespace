@@ -22,7 +22,7 @@ const { list: harnessList, spawnOf } = require('../harnesses');
 const { capsOf } = require('../backend-caps.js'); // PURE: caps.streamProtocol (the apiKeySource field lives in a stream-json init record)
 const { spawnGroupIds } = require('../new-session-spec.js'); // PURE (lane new-session-form): meta `taskIds` (else an older meta's `taskId`) → the spawned-into list
 const { pickCodexThreadCandidate } = require('../ws-handler');
-const { lockCaptureWanted, captureLockId, armLockCapture, adoptCapturedId, restoredForkPending, restoredForkSource, ownsItsId, addressableId, begunNotOf } = require('../claude-lock-capture'); // the ONE local lock capture (ws-create's create chain + this boot re-arm; the witness is the wrapper's pid)
+const { lockCaptureWanted, captureLockId, armLockCapture, adoptCapturedId, restoredForkPending, restoredForkSource, ownsItsId, liveForkPending, addressableId, begunNotOf } = require('../claude-lock-capture'); // the ONE local lock capture (ws-create's create chain + this boot re-arm; the witness is the wrapper's pid)
 const { readPpid } = require('../cli-identity');
 const { restoreMarks } = require('../seen-marks.js'); // PURE (B-86d3, lane hook-seen-marks): the hook injection's seen marks come back with the session
 const { birthBindOwed, startBack } = require('../task-membership.js'); // PURE (主开发 r15104): the start's groups a session with no id of its own still owes
@@ -324,7 +324,7 @@ function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
   readSessionMetaOff = null, owedMeta = null, metaSeqOf = null, patchSessionMeta = null, pipeScanReads = 8, onPipeScanTurn = null,   // r10140: the pipe scan's bound (a seam) and its turns · r10118: the boot's reads off the loop (absent: the one synchronous read, as before)
   deleteSessionMeta, broadcastToSession, broadcastActiveSessions,
-  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, getDeliver = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, onReadopted = null, getSyncStore = () => null, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000, roadsListingMs = 30000, safeFs = null, rootLookMs = 20000 }) {   // safeFs: the file door (server.js's pool; none handed: one worker of its own), rootLookMs: the look at the transcripts' folder, the locate's own bound (r16668) · retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
+  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, getDeliver = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, onReadopted = null, getSyncStore = () => null, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000, roadsListingMs = 30000, readoptGapMs = 500, safeFs = null, rootLookMs = 20000 }) {   // safeFs: the file door (server.js's pool; none handed: one worker of its own), rootLookMs: the look at the transcripts' folder, the locate's own bound (r16668) · retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
   const hosts = mk(getHosts);
   const dialBridge = mk(getDialBridge);
   const exitProxyRef = mk(getExitProxy); // B-92a4: a session the re-probe un-adopts ends its exit pairs + waiting asks like any ended one
@@ -958,6 +958,40 @@ function probeFacts(o) {
 
 // THE TWO RETIRES — ONE function each, called by restoreSessions AND by its deferred re-probe (B-92a4), so a socket the
 // re-probe settles dead / a duplicate it settles losing goes exactly the way the boot would have sent it.
+/** WHAT A RUN FOUND DEAD HERE STILL OWED ITS CONVERSATION (row B-89ee, 主开发 r17093): the model, the effort, the mode, the account or the name picked for it (src/stated-picks.js) stand in its record until the list that
+ *  holds them is on disk. A hub that ended in that moment, or while that list could not be written, found such a run dead at its next start and laid them nowhere: the next Resume took the default ones, the ACCOUNT too (who
+ *  pays), and nothing said so. They land as a run's that ends do (conversation-ops noteOwed: the same question, whose conversation it showed, by what its record knows of that), at once: before a page can ask for a Resume of it.
+ *  Its record stands after this (a paired machine's as an orphan; a local one until its stopped copy is on disk), and says that they landed once the list is on disk (`keepPicks` below). `sure`, `stands`: noteOwed's */
+function owedByDead(sockFile, dm, o) {
+  if (!dm.picks || typeof dm.picks !== 'object' || dm.picks.saved === true) return;
+  try {
+    const OPS = require('./conversation-ops.js'), s = { mode: dm.mode || 'terminal', backend: dm.backend || 'claude', host: dm.host || null, createdAt: dm.createdAt || null, claudeSessionId: dm.claudeSessionId || null, backendSessionId: dm.backendSessionId || dm.claudeSessionId || null,
+      forkedFrom: dm.forkedFrom || null, _forkRequested: restoredForkPending(dm), _forkSourceId: restoredForkSource(dm), _begunId: typeof dm.begunId === 'string' ? dm.begunId : null, _effort: dm.effort || null, _savedAtStart: dm.savedAtStart && typeof dm.savedAtStart === 'object' ? dm.savedAtStart : null, _picks: dm.picks };
+    const note = OPS.noteOwed(activeSessions, widOf(dm) || 'sess-' + sockFile.replace(/^cw-/, ''), Object.assign(s, startBack(s, dm)), o); if (!note) return;
+    if (note.orphan) tookOver.set(note.orphan, note);
+    OPS.settlePicks();
+  } catch (e) { console.warn(`[picks] ${sockFile}: what its dead run still owed was not taken over — ${(e && e.code) || 'an error'}`); }
+}
+/** the runs the pass below (readoptOrphanKeeperSessions) may bring a window back to: chats that a keeper on another machine holds, of the one program it has a line for … */
+const keeperChat = (m) => !!m && !!m.host && !!m.keeperSid && m.mode === 'chat' && (m.backend || 'claude') === 'claude';
+/** … on a machine it can dial itself: its row, or null where the list, read, holds none of that id (a machine removed: hosts.get says so by its code). A list held unread throws, as ever */
+const machineOf = (m) => { try { return hosts.get?.(m.host) || null; } catch (e) { if (e && e.code === 'host_not_found') return null; throw e; } };
+/** may that window come back, whose record then asks for itself? By what the pass goes by of the record and its machine; where the machine's row cannot be read now, it may */
+const mayComeBack = (m) => { if (!keeperChat(m)) return false; try { const h = machineOf(m); return !!h && h.transport !== 'dial'; } catch { return true; } };
+/** ONE ACT AT A TIME ON THE RECORDS OF PAIRED RUNS (`<sock>.json.orphan`): that pass writes one anew under its session's name and takes the old one away, and a mark written into it beside that would make it again. The pass
+ *  has a turn for the marks it keeps first and one for each record's own step, once its machine has answered, and reads the record anew in it; no mark waits for a machine, or a hub that ended meanwhile would lay the same picks again.
+ *  (An owed end that lands takes a dial-in machine's away beside this, src/server/dial-holds.js: met in the same milliseconds it stands until that end is asked for once more.)
+ *  WHAT THIS HUB TOOK OVER of such a run (`tookOver`: record file → conversation-ops' note of it) is owed by one alone where its window comes back: laid already, by the note, which goes on until that session's record says
+ *  «landed»; not laid yet (a list held unread), by the session again, as its record says, so that a change by hand joins it there */
+const tookOver = new Map();
+let orphanTurn = Promise.resolve();
+const orphanPass = () => { let leave = null; const held = new Promise((r) => { leave = r; }), before = orphanTurn; orphanTurn = before.then(() => held); return before.then(() => leave); };
+const orphanSays = (note, facts) => { orphanTurn = orphanTurn.then(async () => {
+  if (!note.orphan) { if (patchSessionMeta) patchSessionMeta(note.sockName, facts, { owner: note._webuiId || null, durable: true }).catch(() => { }); return; }   // (its window is back since this was asked: the record that one has)
+  const f = note.orphan, file = path.join(META_DIR, f);
+  try { const m = JSON.parse(await fs.promises.readFile(file, 'utf-8')); await require('../fd-close.js').renameSyncedAsync(`${file}.${process.pid}.tmp`, file, JSON.stringify({ ...m, ...facts }), { where: 'a paired machine\'s record', say: (l) => console.warn(`[picks] ${l}`) }); }
+  catch (e) { if (!(e && e.code === 'ENOENT')) console.warn(`[picks] ${f}: its record does not say that its picks landed — ${(e && e.code) || 'an error'}`); }
+}); };
 /** A dead dtach socket: the socket goes; a REMOTE session's meta is kept as an orphan for the re-adopt; a LOCAL one that names a
  *  conversation is kept as STOPPED (`<sock>.json.stopped`, stoppedAt) and deleted only when its harness answers that no
  *  transcript exists (settleStopped, off the loop); one that names none (a shell) is deleted as before.
@@ -984,6 +1018,7 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
     // never written over as stopped from nothing): its read answers off the loop, and the next start judges it whole
     if (require('./session-meta-verdict.js').isUnread(dm)) { deadTally.kept.push(sockFile); console.log(`    ↳ ${sockFile}: its record could not be read — kept as it is (nothing removed or written over)`); return; }
     if ((dm.host || dm.dialDeviceId) && !dm.orphanedAt) {
+      owedByDead(sockFile, dm, { sure: mayComeBack(dm), stands: { orphan: sockFile + '.json.orphan' } });   // (one whose window may come back: only what is surely its conversation's own; the rest stays in its record, and that window asks)
       writeSessionMeta(sockFile.replace(/\.orphan$/, ''), { ...dm, orphanedAt: Date.now() }, { sync: true });
       const op = path.join(META_DIR, sockFile + '.json');
       fs.renameSync(op, op + '.orphan');
@@ -1000,6 +1035,7 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
     // codex rollout walk) per dead socket on its loop — the meta is kept now (an atomic write; the live `.json` goes through
     // the ONE delete road, whose tombstone stops a straggler writer resurrecting it) and its harness's own locate answers in
     // the transcript worker; only its «no transcript» deletes the stopped meta, no answer keeps it.
+    if (!dm.orphanedAt) owedByDead(sockFile, dm, { stands: { sockName: sockFile } });
     const cid = resumeIdOf(dm);
     if (!dm.orphanedAt && cid) {
       const stopped = path.join(META_DIR, sockFile + '.json.stopped');
@@ -1727,6 +1763,7 @@ require('./conversation-ops.js').provide({ socketOwnedNow, keepGoneStopped });
 // 主开发 r15027 (src/stated-picks.js): what a conversation still owes of its stated picks, or that they landed, into its record — a PATCH, its
 // read off the loop
 require('./conversation-ops.js').provide({ keepPicks: (s, picks) => {
+  if (s && s.orphan) { orphanSays(s, { picks, ...(s._savedAtStart ? { savedAtStart: s._savedAtStart } : {}) }); return; }   // row B-89ee: a paired run found dead at this start
   if (!s || !s.sockName) return;
   if (patchSessionMeta) patchSessionMeta(s.sockName, { picks, ...(s._savedAtStart ? { savedAtStart: s._savedAtStart } : {}) }, { owner: s._webuiId || null, durable: true }).catch(() => { });
 } });
@@ -2145,7 +2182,7 @@ const restoreFenceOf = (rb0, cu) => (rb0 && rb0.fence && !(cu && cu.skipped) && 
 // at that machine's own answer at the re-adoption (re-adopted; its keeper gone, said by the machine) or the hub's own fact (kept stopped
 // by its mark; a record no road brings back) — never the link's word, never a missing mark. A machine that does not answer (down, timed
 // out, unknown, a dial machine's, past the re-adoption's cap, hosts.json held) keeps ONLY its own conversations open, for the life of
-// this process: the next start asks again. Not known (the restore did not reach its last batch, the orphan records not listed): every
+// this process: the next start asks again. So does a Resume that was on its way as that pass met its record, and was refused (row B-89ee). Not known (the restore did not reach its last batch, the orphan records not listed): every
 // road open — the removers remove nothing.
 const roads = { done: false, late: new Map(), orphans: new Map(), orphanSock: new Map(), hear: [], listing: null, unlisted: null, notKnown: null, readoptRead: false };   // late / orphans: conversation id → its browser key (or null)
 /** the road of conversation `id` into the live set: null = closed (a remover may judge it) | 'restore' | 'files' | 'machine' */
@@ -2784,9 +2821,12 @@ restoreAgentdPipeSessions().catch((e) => console.warn('[restore] agentd pipe sca
 //    /proc/<pid>/environ and the new `ssh -R` binds the SAME port, so the
 //    agent tools' back-tunnel heals completely.
 async function readoptOrphanKeeperSessions() {
+  let leave = () => { };
   try {   // r11273 G3 (a): «the re-adoption has read its records» is set on EVERY way this pass ends (the finally below), the early ones too
   await whenRoadsKnown();   // r10918 / r11153 F2: its answers close the roads the listing opened — it waits for the roads' fact (bounded: F4 (ii))
+  leave = await orphanPass();   // (it reads such records and takes away those it kept)
   const marked = await keepOrphanMarks();   // 主开发 r7941 (3): FIRST — a mark needs no machine, no listener and no hosts read
+  leave();
   // r10918: kept stopped by its mark — the hub's own fact closes its road. r11153 (the follow's find): HERE, not in the pass below — a
   // mark that lands CONSUMES its orphan record (its file unlinked), so the pass's listing never meets it and its road stayed open
   for (const f of marked) closeRoad(orphanIdOf(f, null));
@@ -2813,19 +2853,25 @@ async function readoptOrphanKeeperSessions() {
   let adopted = 0;
   for (const f of files) {
     if (adopted >= 8) break; // per-boot cap — a huge orphan pile shouldn't storm hosts
+    leave();
     if (marked.has(f)) continue;   // r7941 (3): kept STOPPED with its mark — never re-adopted (an attach would only say the mark again)
     let meta = null;
     let rawMeta = null; try { rawMeta = fs.readFileSync(path.join(META_DIR, f), 'utf-8'); } catch { continue; }   // gone since the listing (or unreadable this pass)
     try { meta = JSON.parse(rawMeta); } catch { closeRoad(orphanIdOf(f, null)); continue; }   // r11273 G3 (b): bytes that do not parse — no road brings it back this process
-    if (!meta?.host || !meta.keeperSid || meta.mode !== 'chat' || (meta.backend || 'claude') !== 'claude') { closeRoad(orphanIdOf(f, meta)); continue; }   // r10918: no road brings it back
-    const h = hosts.get?.(meta.host);
+    if (!keeperChat(meta)) { closeRoad(orphanIdOf(f, meta)); continue; }   // r10918: no road brings it back
+    const h = machineOf(meta);   // (a machine removed is this record's matter alone: the real list THROWS for it, which ended the pass, and every record behind this one stayed where it was)
     if (!h || h.transport === 'dial') { closeRoad(orphanIdOf(f, meta)); continue; } // dial pipe re-adopt is a separate path — r11153 F1: a machine no longer among the hosts, or on a dial link (no road of this hub reads its keeper record): no road brings it back
     // A live session already tracking this conversation wins — never double up
-    let dup = false;
-    for (const [, s] of activeSessions) {
-      if (meta.claudeSessionId && (s.claudeSessionId === meta.claudeSessionId || s.backendSessionId === meta.claudeSessionId)) { dup = true; break; }
-    }
-    if (dup) { closeRoad(orphanIdOf(f, meta)); continue; }   // r10918: it is live already
+    const its = ownsItsId(meta), isLive = () => {   // (row B-89ee: a fork that never had a message still has the id of the conversation it comes from: neither of the two is the other)
+      for (const [, s] of activeSessions) {
+        if (s.keeperSid && s.keeperSid === meta.keeperSid && s.host === meta.host) return true;   // a window is on that very run
+        if (its && !liveForkPending(s) && (s.claudeSessionId === meta.claudeSessionId || s.backendSessionId === meta.claudeSessionId)) return true;
+      }
+      return false;
+    };
+    // a person's Resume of it on its way: its window stands in the live set only at its end (one that names no machine has it found behind that word: src/ws-create.js)
+    const onItsWay = () => (its ? [meta.host, ''].map((h) => require('../ws-create.js').resumeEnds('claude', meta.claudeSessionId, h)).filter(Boolean) : []), closeIfLive = () => { if (isLive()) closeRoad(orphanIdOf(f, meta)); };
+    if (isLive()) { closeRoad(orphanIdOf(f, meta)); continue; }   // r10918: it is live already
     // Liveness probe: keeper meta → childPid alive → baked VIBESPACE_API port
     const probe = `${RC.decodeArg('k', 1)}; K="$HOME/.vibespace/run/$k.json"; [ -e "$K" ] || exit 3; `
       + `P=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$K" | head -1); `
@@ -2834,6 +2880,11 @@ async function readoptOrphanKeeperSessions() {
     const said = await sshOut(h, probe, [meta.keeperSid]), out = said.out;
     if (!out || !out.includes('PID=')) { if (said.code === 3 || said.code === 4) closeRoad(orphanIdOf(f, meta)); continue; } // host down or claude gone — leave the orphan for a later boot; r10918: only the machine's own «gone» (3, 4) closes its road
     const rport = Number((/VIBESPACE_API=http:\/\/127\.0\.0\.1:(\d+)/.exec(out) || [])[1]) || null;
+    // the machine took its time: what was written into the record meanwhile is read, and a person may have resumed that conversation. From that second question to the old record's end nothing else runs
+    leave = await orphanPass();
+    try { meta = JSON.parse(await fs.promises.readFile(path.join(META_DIR, f), 'utf-8')); } catch (e) { if (e && e.code === 'ENOENT') closeRoad(orphanIdOf(f, meta)); continue; }
+    if (isLive()) { closeRoad(orphanIdOf(f, meta)); continue; }
+    const ways = onItsWay(); if (ways.length) { for (const way of ways) way.then(closeIfLive); continue; }   // …and its road is asked for at that Resume's end (at each one's, where two are on their way): with a window on it, closed; refused, it stays open, as that of a machine that does not answer: a later start asks again
 
     // sockName DERIVED from the id (2.304.0 root fix — one identity, not two;
     // see the ws-handler create path)
@@ -2872,6 +2923,7 @@ async function readoptOrphanKeeperSessions() {
       backend: 'claude',
       backendSessionId: meta.claudeSessionId || meta.backendSessionId || null,
       copiedFrom: Array.isArray(meta.copiedFrom) ? meta.copiedFrom.slice() : null,   // row B-8893: as the local road's: whom it carries on is asked of it (delivery-wake.js goesOnHereOver)
+      _forkRequested: restoredForkPending(meta),   // row B-89ee: a fork that never had a message still has its source's id: what was picked for it, the account too, is not that conversation's (as at the two restores above)
       _authAtSpawn: meta.authAtSpawn || null,
       _modelLocked: !!meta.modelLocked,
       _lockedModel: meta.lockedModel || null,
@@ -2885,6 +2937,8 @@ async function readoptOrphanKeeperSessions() {
     });
     session._stampOnRecord = stampOnRecordOf(meta);   // r11389: the stamp on the record, as this restore read it
     Object.assign(session, startBack(session, meta));   // r15104 (a), as the local road's
+    const took = tookOver.get(f); tookOver.delete(f);
+    if (took && !require('./conversation-ops.js').giveBack(activeSessions, took)) { Object.assign(took, { orphan: null, sockName, _webuiId: id }); session._picks = { saved: true }; session._savedAtStart = took._savedAtStart || session._savedAtStart; }   // row B-89ee: this hub laid what it owed: once
     session._normalizer = createMessageManager('claude', id);
     session._normEpoch = Date.now();
     session._convFacts = require('../conversation-facts.js').factsAdopted(); // lane conversation-facts: adopted with no sidecar read — unknown, never guessed
@@ -2906,12 +2960,12 @@ async function readoptOrphanKeeperSessions() {
     setupSessionPty(session, id, ptyProc, { newWrapper: true });   // (f) r6428: the re-adoption STARTS a new local wrapper (its predecessor's file may still be on disk)
     writeSessionMeta(sockName, { ...meta, orphanedAt: undefined, readoptedAt: Date.now(), webuiSessionId: id, mode: 'chat' }, { bulk: true });   // 主开发 r6559 / r6682: the boot's readopt runs in a loop of orphans — no sync a conversation on the loop (its synced copy by the store writer); one orphan alone is bulk too: its old meta is unlinked right after, and a power loss before the writer's copy loses no more than the release
     try { fs.unlinkSync(path.join(META_DIR, f)); } catch { }
-    adopted++;
+    leave(); adopted++;
     console.log(`[readopt] re-adopted orphan keeper session ${meta.keeperSid} (${(meta.claudeSessionId || '').slice(0, 8)}) on ${meta.host} → ${id}${rport ? ` (tools tunnel :${rport} revived)` : ''}`);
-    await new Promise((r) => setTimeout(r, 500));
+    await new Promise((r) => setTimeout(r, readoptGapMs));
   }
   if (adopted) { refreshWebuiPids(); broadcastActiveSessions(); }
-  } finally { roads.readoptRead = true; }   // r11273 G3 (a): a pass that ended before its listener was ready (or on any throw) brings no record back either
+  } finally { roads.readoptRead = true; leave(); }   // r11273 G3 (a): a pass that ended before its listener was ready (or on any throw) brings no record back either
 }
 
   liveKeepExitedAfterError = keepExitedAfterError;   // B-882d: this hub's instance (session-stdout's teardown reaches it through the module)
@@ -2922,6 +2976,7 @@ async function readoptOrphanKeeperSessions() {
   liveKept = { keepMayRun, dropMayRunOf };   // B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions, reopenPipeSession,
     roadOf, openRoads, onRoadClosed, whenRoadsKnown, dialProgramOpened,   // 主开发 r10918: the roads into the live set (each remover's fact) · r15077: the dial bridge's word of a new program
+    orphansSettled: () => orphanTurn,   // a test's wait: no act on a paired run's record is still out
     readoptOrphanKeeperSessions, probeSockets, probeFacts, reprobePending, probePending: () => new Map([...pendingProbes].map(([f, p]) => [f, [...p.q]])),
     stoppedSettled: () => Promise.all([...settling, endedSettle]), // the kept metas' transcript answers (settleStopped, a later start's) — a test's wait
     keepEnded, endFactsBefore, // lane end-obeys-verdict: the ONE end record — its one read before the kill, its writer (it leaves with the kept copy: consumeKeptOf below, or the stopped list's live check — 主开发 2026-11-19 03:17Z)

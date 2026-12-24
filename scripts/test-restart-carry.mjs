@@ -80,7 +80,7 @@ ok(!!switchTail, 'setup: the billing switch\'s own tail is found in src/lib/sess
   const g = await respawn(require(path.join(REPO, SS_REL)));
   ok(!!g.exited && !!g.gone && same(g.out, wantOf()), 'the respawn after an exit by itself: the ended run\'s permission, effort, account and name', g);
   const src = read(SS_REL), LINE = '    noteRun(activeSessions, id, session);';
-  const r = await respawn(M.load(SS_REL, anchored(src, LINE, '    void 0;', 'an exit that notes nothing', { count: 2 }), 'exit-no-note'));
+  const r = await respawn(M.load(SS_REL, anchored(src, LINE, '    void 0;', 'an exit that notes nothing'), 'exit-no-note'));
   ok(!!r.gone && !!r.out && r.out.permission === 'default', 'RED, a teardown that notes nothing: the run\'s «plan» is lost', r);
 }
 

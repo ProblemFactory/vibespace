@@ -246,7 +246,7 @@ say('— ③ THE LAST HAND CHANGE WINS');
   const a1 = await again(moves), a2 = await again(gear), a3 = await again(async (w, c) => { await gear(w, c); await menu(w, c); }), a4 = await again(async (w, c) => { await menu(w, c); await moves(w, c); });
   ok(same(a1, { saved: 'default', out: 'acceptEdits' }) && same(a4, { saved: 'bypassPermissions', out: 'acceptEdits' }), 'a restart of a run the CLI itself moved to another mode: the run\'s, over the one the hub saved (at the conversation\'s own id, at a confirmation)', { a1, a4 });
   ok(same(a2, { saved: 'plan', out: 'plan' }) && same(a3, { saved: 'bypassPermissions', out: 'bypassPermissions' }), '…a mode the person saved under the gear while it ran stands; one set in the chat after that is saved too, so the two agree', { a2, a3 });
-  const NOTE = 'noteSaved(s, rows[i]); ', r1 = await again(moves, { ops: M.load(OPS_REL, anchored(read(OPS_REL), NOTE, '', 'a landing the run does not note'), 'no-note') });
+  const NOTE = 'if (!s.endedRun) { noteSaved(s, rows[i]); ', r1 = await again(moves, { ops: M.load(OPS_REL, anchored(read(OPS_REL), NOTE, 'if (!s.endedRun) { ', 'a landing the run does not note'), 'no-note') });
   ok(r1.out === 'default', 'RED, a landing the run does not note: the hub\'s own save reads as a pick made since', r1);
   // THE SWITCH ON A CARD THE PERSON ACCEPTED (主开发 r15793): «Always Allow» where the card's update switches the mode. The word that names THAT mode is
   // the run's: the hub's copy, every page, the next restart; the saved pick stays. Any other word is not → the mode · what the pages heard · saved, next
@@ -349,7 +349,7 @@ say('— ⑤ ONCE, INTO EMPTY FIELDS; a store that cannot be read keeps it owed'
     bad = true; await quiet(async () => w.ops.handPick(s, { model: 'haiku' })); if (o.ops) { O.noteRun(w.active, c.run.id, s); O.noteRun(w.active, c.run.id, s); w.active.delete(c.run.id); } else { await w.send({ type: 'kill', sessionId: c.run.id }); await until(() => !w.active.has(c.run.id), 2000); }
     const mid = w.saved(c.key).model; let s2 = null; if (then) { s2 = w.live('later-1', 'claude', { claudeSessionId: c.cid, backendSessionId: c.cid, _savedAtStart: { id: c.cid, permission: 'plan', effort: 'low', account: '' } }); await quiet(async () => w.ops.handPick(s2, then)); }
     bad = false; await quiet(async () => { w.notify(); w.notify(); }); return `${mid} ${w.saved(c.key).model}`; };
-  const g1 = await gone(), g2 = await gone({}, { model: 'sonnet' }), g3 = await gone({ ops: M.load(OPS_REL, read(OPS_REL), 'as-it-is', { same: true }) }), g4 = await gone({ ops: M.load(OPS_REL, anchored(read(OPS_REL), 'if (!PICKS.owes(session)) return;', 'if (true) return;', 'what it owed ends with the run'), 'owed-dies') });
+  const g1 = await gone(), g2 = await gone({}, { model: 'sonnet' }), g3 = await gone({ ops: M.load(OPS_REL, read(OPS_REL), 'as-it-is', { same: true }) }), g4 = await gone({ ops: M.load(OPS_REL, anchored(read(OPS_REL), '  noteOwed(activeSessions, id, session, { stands });\n', '', 'what it owed ends with the run'), 'owed-dies') });
   ok(g1 === `${PICK.model} haiku` && g3 === g1 && g2 === `${PICK.model} sonnet`, 'a model pressed while the store takes nothing, the run ended before it does: saved once it does; a later run\'s own change stands over it', { g1, g2, g3 });
   ok(g4 === `${PICK.model} ${PICK.model}`, 'RED, what a run owed ends with it: the press is lost', g4);
   // THE RECORD says «landed» only once the list is on disk

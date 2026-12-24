@@ -420,7 +420,7 @@ function opsOver(getDeps) {
     if (!active || typeof active.entries !== 'function' || typeof save !== 'function') return 0;
     const rows = [], due = [], ended = endedOwing(active);
     const lost = [], take = (id, s, whose) => { const pays = PICKS.paysOf(s, whose), v = PICKS.landingOf(s, pays), key = v ? ownKeyOf(s) : null; if (key) { due.push(s); lost.push([id, s.endedRun ? 'ended' : whose === 'older' ? whose : 'cannot-tell', PICKS.droppedOf(s, pays)]); rows.push({ key, ...v }); } };
-    for (const s of ended.values()) take(s.endedRun, s, s.whose);
+    for (const s of [...ended.values()]) { if (s.letGo) { ended.delete(s.endedRun); keepPicks(s, { ...PICKS.SAVED }); } else take(s.endedRun, s, s.whose); }   // (let go and said as it ended: its record, where one stands, says so too)
     for (const [id, s] of active.entries()) {
       if (!s || s._metaUnread || !PICKS.owes(s)) continue;   // (a record the hub could not read yet says nothing: its own read brings it)
       const whose = begunWord(s);
@@ -435,6 +435,7 @@ function opsOver(getDeps) {
       saidDropped(...lost[i]);
       if (!s.endedRun) { noteSaved(s, rows[i]); keepLanded(s); return; }
       ended.delete(s.endedRun); for (const l of active.values()) if (l && ownIdOf(l) === ownIdOf(s)) noteSaved(l, rows[i]);   // (the run that came after it: no pick made since it began)
+      if (s.sockName || s.orphan) { noteSaved(s, rows[i]); keepLanded(s); }   // (row B-89ee: its record stands, and is read once more: it says «landed» as a live one's does, once the list is on disk)
     });
     askLanded();
     return n;
@@ -1292,7 +1293,7 @@ const RUNS_KEPT = 500;
 const endedRuns = new WeakMap();   // activeSessions → Map(webui id → runValuesOf)
 // …AND WHAT IT STILL OWED (主开发 r15159, src/stated-picks.js): a pick made while the store took nothing does not end with its run — settlePicks
 // lands it, before any live one. Its own id known, and never a fork's source; `whose` = whose conversation it showed as it ended (row B-4480: nobody asks after an end, so what was still being asked
-// is not to be known). The same list, the same bound
+// is not to be known). The same list, the same bound. A run that a start of the hub finds dead lands the same way (row B-89ee: src/server/boot-restore.js owedByDead, off its record)
 const endedPicks = new WeakMap();   // activeSessions → Map(webui id → the few facts settlePicks reads)
 const endedOwing = (activeSessions) => (activeSessions && endedPicks.get(activeSessions)) || new Map();
 /** a start's pick that is let go is said (主开发 r16791): one journal line a window, by its code, the kinds of pick alone and never a value */
@@ -1305,7 +1306,7 @@ const valuesOf = (session) => { const v = runValuesOf(session); return v && v.ow
 // box. The same list a server instance, the same bound
 const lastChats = new WeakMap();   // activeSessions → Map(harness, machine, conversation → webui id)
 const chatKey = (backend, host, id) => JSON.stringify([backend || 'claude', host || '', String(id)]);
-function noteRun(activeSessions, id, session) {
+function noteRun(activeSessions, id, session, { stands = null } = {}) {   // stands: noteOwed's
   const v = valuesOf(session);
   if (!v || !activeSessions || typeof id !== 'string' || !id) return;
   const own = session.mode === 'chat' && activeSessions.get(id) === session ? addressableId(session) : null;
@@ -1320,17 +1321,26 @@ function noteRun(activeSessions, id, session) {
   if (!runs) endedRuns.set(activeSessions, runs = new Map());
   runs.delete(id); runs.set(id, v);
   if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value);
-  if (!PICKS.owes(session)) return;
-  // (a terminal whose id the hub never read, as on a machine whose session files it does not watch for one, may have had a conversation all the same: what was picked for it is gone, and said. A chat names its id with its first turn: none, no conversation; a plain shell never has one)
-  if (!v.ids.length || require('../claude-lock-capture.js').liveForkPending(session)) { if (session.mode === 'terminal' && keepsConversations(session.backend)) { saidDropped(id, 'no-id', PICKS.droppedOf(session, 'nothing')); session._picks = { ...PICKS.SAVED }; } return; }
-  const word = begunWord(session), whose = word === 'asking' ? 'cannot' : word;
-  if (PICKS.paysOf(session, whose) === 'nothing') { saidDropped(id, 'older', PICKS.droppedOf(session, 'nothing')); session._picks = { ...PICKS.SAVED }; return; }
+  noteOwed(activeSessions, id, session, { stands });
+}
+/** …and what it owed, alone: asked at each end above, and of a run found dead at the hub's start. `sure` = only where the whole of it is known to be for the conversation it showed: anything else stays with its record,
+ *  whose window may still come back. `stands` = where a record of that run stands after this end, which a later start of the hub reads again ({sockName} | {orphan}, src/server/boot-restore.js `keepPicks`): it says that
+ *  nothing is owed any more once that is so, or that start would lay the same picks again, over one a person made since. → the note of what was taken over here (it lands with the next settlePicks), or, with `stands`, of what was
+ *  let go and said; else null */
+function noteOwed(activeSessions, id, session, { sure = false, stands = null } = {}) {
+  if (!PICKS.owes(session) || (sure && !(addressableId(session) && PICKS.paysOf(session, begunWord(session)) === 'all'))) return null;
   let owing = endedPicks.get(activeSessions);
   if (!owing) endedPicks.set(activeSessions, owing = new Map());
-  owing.delete(id); owing.set(id, { endedRun: id, whose, mode: session.mode, backend: session.backend, claudeSessionId: session.claudeSessionId || null, backendSessionId: session.backendSessionId || null, _effort: session._effort, _picks: session._picks });
-  session._picks = { ...PICKS.SAVED };   // (its end is noted by more than one body: owed once)
-  if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value);
+  const take = (more) => { const note = { endedRun: id, claudeSessionId: session.claudeSessionId || null, backendSessionId: session.backendSessionId || null, _savedAtStart: session._savedAtStart || null, _webuiId: id, ...stands, ...more }; owing.delete(id); owing.set(id, note); session._picks = { ...PICKS.SAVED }; if (owing.size > RUNS_KEPT) owing.delete(owing.keys().next().value); return note; };   // (its end is noted by more than one body: owed once)
+  const letGo = (code) => { saidDropped(id, code, PICKS.droppedOf(session, 'nothing')); if (stands) return take({ letGo: true }); session._picks = { ...PICKS.SAVED }; return null; };
+  // (a terminal whose id the hub never read, as on a machine whose session files it does not watch for one, may have had a conversation all the same: what was picked for it is gone, and said. A chat names its id with its first turn: none, no conversation; a plain shell never has one)
+  if (!(session.claudeSessionId || session.backendSessionId) || require('../claude-lock-capture.js').liveForkPending(session)) return session.mode === 'terminal' && keepsConversations(session.backend) ? letGo('no-id') : null;
+  const word = begunWord(session), whose = word === 'asking' ? 'cannot' : word;
+  return PICKS.paysOf(session, whose) === 'nothing' ? letGo('older') : take({ whose, mode: session.mode, backend: session.backend, _effort: session._effort, _picks: session._picks });
 }
+/** …AND GIVEN BACK where that run's window comes back (row B-89ee): what is not laid yet is its session's to owe again, as its record says, and the note ends. Owed by the note alone, a change by hand would take the place of what
+ *  that record holds, and a hub that ended then lost the rest. → false: it was laid, and the note stays to have the record say so */
+function giveBack(activeSessions, note) { if (!PICKS.owes(note)) return false; endedOwing(activeSessions).delete(note.endedRun); return true; }
 /** WHAT STOOD BEFORE A PERSON's «plan» (主开发 r15159) → {mode: what the run was in, saved: the permission saved then, '' = none}, or null where
  *  that is not known: an allowed plan that goes back to that mode puts that pick back (src/server/stdout/claude-stream-json.js). `hand` = that pick where it was made by hand, else ''. */
 function beforePlan(s) {
@@ -1378,6 +1388,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, runOf, runPays, startLeft, lastChatOf, keptChatOf, keyOpened, beforePlan,
+  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, noteOwed, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, keyOpened, beforePlan,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

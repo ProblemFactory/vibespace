@@ -523,7 +523,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     try { global.__vsEvent?.('session-process-gone', String(session.backend || 'claude')); } catch { }
     session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
     try { deliverRef?.noteLoadGone?.(session); } catch { }   // r13238 (2): the frames that load held are given back now, once
-    noteRun(activeSessions, id, session);   // 主开发 r15027: what this run had, for the restart that names it
+    noteRun(activeSessions, id, session, { stands: { sockName: session.sockName } });   // 主开发 r15027: what this run had, for the restart that names it (row B-89ee: its record stands, and the next start of the hub retires it once more)
     broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: 'process_gone', ...(unsent ? { unsent } : {}) });
     try { require('./helper-asks').forget(session); } catch { }
     try { require('./main-asks').forget(session); } catch { }

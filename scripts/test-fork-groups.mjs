@@ -875,7 +875,7 @@ console.log('⑥ WIRING — both capture sites use the ONE module');
     && gateOf(/setTimeout\(\(\) => \{ for \(const \[id, s\] of activeSessions\) armRestoredCapture\(id, s\); \}, 2000\);/.test(br))
     && verdictOf(/armRestoredCapture\(id, session\);/.test(br)),
     'boot-restore: every restored session (dtach AND R6 pipe) arms the same capture, witnessed by its resolved sidecar');
-  ok((br.match(/_forkRequested: restoredForkPending\(meta\),/g) || []).length === 2, 'boot-restore: the fork flag is restored only while the record still names its source — dtach AND R6 pipe restores');
+  ok((br.match(/_forkRequested: restoredForkPending\(meta\),/g) || []).length === 3, 'boot-restore: the fork flag is restored only while the record still names its source — dtach AND R6 pipe restores, and the way back of a paired machine\'s chat (row B-89ee)');
   ok(gateOf(/^\s*if \(ownsItsId\(m\)\) dedupMetas\.push\(\{ sockFile, m \}\);$/m.test(br)) && !/if \(m && m\.claudeSessionId\) dedupMetas\.push/.test(br), 'boot-restore: the conversation dedup is fed only metas that OWN their id (ownsItsId)');
   ok(gateOf(/\.replace\(DTACH_CLEAR_PREAMBLE, ''\)/.test(cs)) && verdictOf(/if \(parsed \|\| LOOKS_LIKE_RECORD\.test\(line\)\) noteDroppedLine\(session, id, parsed \? 'cli-line-handler-error' : 'cli-unparsable-line', line, e\);/.test(cs)), 'the chat consumer strips the re-attach preamble and reports a dropped record');
   ok(!/DTACH_BANNER/.test(cs), 'the JSON-prefix test IS the whole record rule: no separate dtach banner list (round 5: it had no behaviour of its own under the prefix test)');
