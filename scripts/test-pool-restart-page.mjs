@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 // A PAGE WAS ASKED TO RESTART A CONVERSATION OF A POOL AND DID NOT (B-4b27, 主开发 r16801 / r17021; lane lg-store-writes): it closed at that instant, it sleeps, the message was lost.
 //   · a little after the time a restart has to land the move is undone, the conversation says so, and a press behind it has its end
-//   · a plain restart of a chat is asked again when its stamp has run out, ONCE, and never where a person's press handed it out; the line says what moves it then. What a pass of the pool decides anew (a move
-//     to another provider, a member that was taken out) is asked again by that pass, but rests longer after each miss
+//   · a plain restart of a chat is asked again when its stamp has run out, ONCE, and never where a person's press handed it out; the line says what moves it then
 //   · a page makes the restarts of one press one after another, whichever call handed them: a later one has that much more time
 //   · never asked again in a turn of the conversation, nor of another conversation in its window; what its resume would have read (the carry, the owed line) is taken back
 //   · a page asks, at the instant before it ends the conversation, whether that restart is still wanted: one that wakes late ends nothing, opens none that has ended, makes none for a pool that was removed, and
 //     cuts no turn that began since; one that was told «yes» and does not end it is waited for no longer than an end takes; a person whose own press it was hears of a question that got no answer
 //   · one count is one restart that was made: at the page's «yes», or at the conversation's end for a page that asks nothing
-// Beside it: test-pool-restart-gaps (a turn that began while the restart waited; who moves one that waits). The world: scripts/lib/pool-press-world.mjs. Each red copy's anchor is counted here; the copies are
+// Beside it: test-pool-restart-rest (what a pass of the pool decides anew, and how long the page that missed it rests), test-pool-restart-gaps (a turn that began while the restart waited; who moves one that waits). The world: scripts/lib/pool-press-world.mjs. Each red copy's anchor is counted here; the copies are
 // LOADED and RUN by the slow twin, test-pool-restart-page-reds (this file with POOL_RESTART_REDS=1), but the page's own, which cost nothing. Run: node scripts/test-pool-restart-page.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -55,7 +54,7 @@ const pageGone = async ({ engM = null, did = false, plain = false, back = false,
   return { door, lines, later, taken, stamp: Number(s._heldRestartAskedAt) || 0, again, after: linesOf(w, sid).slice(from + lines.length), asked, still: w.restarts().length, record: back ? eq(s._poolFallback, first) : !(w.metas.get(s.sockName) || {}).poolFallback };
 };
 const LAST = 'It is not asked again: end the conversation and resume it to move it.', FEW = 'The pool asks again in a few minutes.', NEXT = 'The pool asks again on its next pass.';
-const LIMIT = 'The pool asks again when the conversation meets a usage limit. To move it now, end it and resume it.', FORTY = 'The pool asks again in about 40 minutes.';
+const LIMIT = 'The pool asks again when the conversation meets a usage limit. To move it now, end it and resume it.';
 const pg = await pageGone(), pb = await pageGone({ back: true }), pp = await pageGone({ plain: true }), pd = await pageGone({ did: true });
 ok(pg.door.already === 1 && gone(pg.lines) === 1 && never(pg.lines) === 0 && pg.record && pg.asked === 1, '(B-4b27) «Move to» and the page never restarts it: when the time a restart has to land is over, the move is undone and the conversation says so, once for the press and the one behind it', pg);
 ok(gone(pb.lines) === 1 && pb.record && pb.asked === 1, '…«Move back» the same, its record as it was', pb);
@@ -99,28 +98,6 @@ if (RED) ok(rcX.out[1][0] === 2, 'CONTROL (loaded, run): an engine copy that doe
 const re = await rounds({ cleared: 'early' }), reX = await red(rounds, { cleared: 'early', engM: engX(" || convHeld(s) !== t.backendSessionId || passAsks(", ' || passAsks(', 'kept for another', 'engine-gap-kept-for-another') });
 ok(eq(re.out, [[1, 1], [1, 1], [1, 1]]) && re.first.endsWith(' ' + LIMIT), '…and where that came before the page\'s time was over, the line in the new conversation promises no second ask', re);
 if (RED) ok(reX.first.endsWith(' ' + FEW) && reX.out[1][0] === 1, 'CONTROL (loaded, run): an engine copy that keeps it all the same promises one, and none comes', reX);
-/** what a pass of the pool decides anew, and no page ever makes: a move to another provider under «allow» (`move`), a conversation whose process holds a member the person took out of the pool (`out`: the members' sweep, at the head of each pass; `hour`: refused by the hour's limit at first).
- *  The pool looks again and again for fifty minutes (`cleared`: from that minute on the window holds another conversation) → at which of them a page was asked, and the line after each */
-const LOOKS = [0, 10, 20, 30, 45, 50];
-const again = async (kind, engM = null, hour = false, cleared = 0, due = [0, 10, 50]) => {   // due: where an ask is to come, and is waited for
-  const w = world({ ...(engM ? { engM } : {}), ...(kind === 'move' ? { cross: 'allow' } : { bHealthy: true }), landingMs: 40 }), s = w.mk(nextSid(), w.P, kind === 'out' ? { _heldPoolMember: w.A } : {}), sid = s._webuiId, asked = [], lines = []; let room = !hour; w.client(); guardOf(w, () => (room ? { ok: true } : { ok: false, why: 'hour-cap' }));
-  if (kind === 'out') { w.am.poolMemberOfSession = () => ({ id: w.A, held: true, origin: 'stamp' }); w.am.updatePool(w.P, { members: [w.B] }); }
-  for (const min of LOOKS) await at(min * 60e3, async () => {
-    if (cleared === min && cleared) s.claudeSessionId = 'cid-another'; const n = w.restarts().length, l = linesOf(w, sid).length; if (kind === 'out') { await w.am.displaySettled(); w.mute(() => w.eng.sweepNonMemberLinks()); } await w.pass(); w.mute(() => w.eng.pumpFallbackMoves()); await until(w, () => w.restarts().length > n || !room, engM || due.includes(min) ? 1500 : 75); if (w.restarts().length > n) { asked.push(min); await until(w, () => linesOf(w, sid).length > l, 1500); }
-    lines.push(...linesOf(w, sid).slice(l)); room = true;
-  }); return { asked, lines };
-};
-const NO_REST = ['until: at + (n > 1 ? Math.min(FALLBACK_REFUSED_BACKOFF_MAX_MS, HELD_RESTART_GAP_MS * 2 ** n) : HELD_RESTART_GAP_MS) });', 'until: at + HELD_RESTART_GAP_MS });', 'a miss like the first'], EVERY = engX(...NO_REST, 'engine-gap-every-ten-minutes');
-const am = await again('move'), amX = await red(again, 'move', EVERY), ao = await again('out'), aoX = await red(again, 'out', EVERY), GAVE = (r) => r.lines.filter((x) => x.includes(GONE));
-ok(eq(am.asked, [0, 10, 50]) && GAVE(am).length === 3 && GAVE(am)[0].endsWith(' ' + FEW) && GAVE(am)[1].endsWith(' ' + FORTY), '(主开发 r17021) a move to another provider under «allow» that no page makes: asked again when its stamp has run out, and from the second miss on it rests, twice as long each time; the line says how long', am);
-ok(eq(ao.asked, [0, 10, 50]) && GAVE(ao).length === 3 && GAVE(ao)[0].includes(' stays on Member A for now — its move to Member B was not made') && GAVE(ao)[0].endsWith(' ' + FEW) && GAVE(ao)[1].endsWith(' ' + FORTY), '…of a conversation whose process holds a member that was taken out of the pool the same: the pool takes it off that one at every pass, and the line never says that it is not asked again', ao);
-if (RED) ok([amX, aoX].every((r) => r.asked.length > 4), 'RED (the round\'s own find; loaded, run): an engine copy without that rest asks at the end of every stamp, a line in the conversation each time', { amX, aoX });
-const ac = await again('move', null, false, 20, [0, 10, 20, 30]), acX = await red(again, 'move', engX('m.to === to && m.conv === convHeld(activeSessions.get(sid)) ?', 'm.to === to ?', 'a rest of the window\'s', 'engine-gap-rest-of-another'), false, 20);
-ok(eq(ac.asked, [0, 10, 20, 30]), '…the rest is that conversation\'s own: another one in its window is asked for at once, and its misses are counted anew', ac);
-if (RED) ok(!acX.asked.includes(20), 'CONTROL (loaded, run): an engine copy whose rest is the window\'s holds the new conversation back, without a word', acX);
-const ah = await again('out', null, true, 0, [10, 20]), ahX = await red(again, 'out', engX(' || t.byPass === true || (!!s && !s.host && outsidePool(poolId, s, heldPoolMemberFor(s, poolId)));', ' || t.byPass === true;', 'a member nobody misses', 'engine-gap-left-the-pool'), true);
-ok(!!ah.lines[0] && ah.lines[0].includes(" this hour's limit") && ah.lines[0].endsWith(' ' + NEXT) && ah.asked[0] === 10, '…refused by the hour\'s limit, its line says that the pool asks again on its next pass, and it does', ah);
-if (RED) ok(!!ahX.lines[0] && ahX.lines[0].endsWith(' ' + LIMIT) && ahX.asked[0] === 10, 'CONTROL (loaded, run): an engine copy that does not look says that only a limit makes the pool ask, and the pool asks at its next pass', ahX);
 /** a page makes one answer's restarts one after another: three handed out at once, the third with no id a page could resume → who was told, what the page asks for, and which are a person's own; `pool`: the pool asks for
  *  the first two itself; `press`: a person's one press hands them out in two calls */
 const list = async (engM = null, by = null) => {
