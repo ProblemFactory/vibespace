@@ -273,7 +273,7 @@ function boundaryOf(ct) {
   return b ? b[1] || b[2] : null;
 }
 const headField = (head, name) => { const m = new RegExp(`(?:^|\\r\\n)${name}\\s*:\\s*([^\\r\\n]*)`, 'i').exec(head); return m ? m[1].trim() : null; };
-const paramOf = (v, name) => { const m = new RegExp(`(?:^|;)\\s*${name}\\s*=\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|([^;\\s]*))`, 'i').exec(String(v || '')); return m ? (m[1] != null ? m[1].replace(/\\(.)/g, '$1') : m[2]).slice(0, 200) : null; };
+const paramOf = (v, name) => { const m = new RegExp(`(?:^|;)\\s*${name}\\s*=\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|([^;\\s]*))`, 'i').exec(String(v || '')); return m ? HC.headAt(m[1] != null ? m[1].replace(/\\(.)/g, '$1') : m[2], 200) : null; };
 /** → null (no multipart body, or one whose parts cannot be read as parts) | { parts: [{ n, name, file, kind, size, text?, cut?, m?, signs?, picture?, at? }], more }
  *  (`m` = how many characters of a cut field stand in `text`; `signs`: some of the field's bytes are no text); `ranges` (partTextOf's) is handed each listed part's place in the body */
 function bodyPartsOf(headers, buf, ranges = null) {
@@ -292,7 +292,7 @@ function bodyPartsOf(headers, buf, ranges = null) {
     if (end < 0) return null;   // a part with no end: the form is not drawn by its parts
     if (parts.length >= PARTS_MAX) more++;
     else {
-      const head = `\r\n${buf.subarray(lineEnd + 2, headEnd).toString('latin1')}`, disp = headField(head, 'content-disposition') || '';
+      const headRaw = buf.subarray(lineEnd + 2, headEnd), head = `\r\n${headRaw.toString(isUtf8(headRaw) ? 'utf8' : 'latin1')}`, disp = headField(head, 'content-disposition') || '';
       const declared = String(headField(head, 'content-type') || '').split(';')[0].trim().toLowerCase().slice(0, 100) || null;
       const file = paramOf(disp, 'filename') ?? (paramOf(disp, 'filename\\*') != null ? '' : null);
       const size = Math.max(0, end - start), x = { n, name: paramOf(disp, 'name') || '', file, kind: declared, size };

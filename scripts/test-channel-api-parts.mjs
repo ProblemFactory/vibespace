@@ -29,7 +29,7 @@ const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
 const FP = path.join(ROOT, 'src/channel-api.js'), ORCHP = path.join(ROOT, 'src/server/channel-api.js');
-const F = require(FP), ORCH = require(ORCHP), ACL = require(path.join(ROOT, 'src/channel-acl.js')), LARK = require(path.join(ROOT, 'src/channels/lark.js'));
+const F = require(FP), CARD = require(path.join(ROOT, 'src/channel-api-card.js')), ORCH = require(ORCHP), ACL = require(path.join(ROOT, 'src/channel-acl.js')), LARK = require(path.join(ROOT, 'src/channels/lark.js'));
 const quiet = { log() {}, info() {}, warn() {}, error() {} };
 const root = scratchDir('api-parts'); let nDir = 0;
 const sub = (tag) => { const d = path.join(root, `${tag}-${++nDir}`); fs.mkdirSync(d, { recursive: true }); return d; };
@@ -79,6 +79,15 @@ console.log('① PURE: a form drawn by its parts');
     'no parts: a part with no end, a body that is not a form, an empty body, a form with no delimiter');
   ok(F.bodyKindOf({ 'content-type': 'application/yaml' }) === null && F.bodyKindOf({ 'content-type': 'application/x-yaml; charset=utf-8' }) === null && F.bodyKindOf({ 'content-type': 'application/toml' }) === null && F.bodyKindOf({ 'content-type': 'image/png' }) === 'image/png' && F.bodyKindOf({ 'content-type': 'multipart/form-data; boundary=x' }) === 'multipart/form-data',
     'text sent under application/yaml (or toml) is TEXT — shown as text; a picture and a form keep their kind');
+}
+
+{
+  // a part's own names are UTF-8, as every program that sends a form writes them; bytes that are none are read one by one, as they were
+  const named = Buffer.concat([form('n', [{ name: '图片', file: '季度报告.png', type: 'image/png', body: PNG }, { name: 'tool', file: 'a\u202egnp.exe', type: 'application/octet-stream', body: 'x' }], { close: false }), Buffer.from('--n\r\nContent-Disposition: form-data; name="'), Buffer.from([0xff, 0x41]), Buffer.from('"\r\n\r\nv\r\n--n--\r\n')]);
+  const namesOf = (M0) => M0.bodyPartsOf(H('n'), named).parts.map((x) => [x.name, x.file]), got = namesOf(F), drawn = CARD.cardModel({ id: 'x', status: 'pending', method: 'POST', host: 'open.feishu.cn', path: '/open-apis/im/v1/images', query: [], bodyParts: F.bodyPartsOf(H('n'), named).parts }).parts.map((x) => x.file || x.name);
+  ok(JSON.stringify(got) === JSON.stringify([['图片', '季度报告.png'], ['tool', 'a\u202egnp.exe'], ['ÿA', null]]) && drawn.join('|') === '季度报告.png|a⟦U+202E⟧gnp.exe|ÿA', 'a field\'s and a file\'s name are read as they were written, and one with a character that is not drawn shows its code on the card', { got, drawn });
+  const bytewise = namesOf(M.load('src/channel-api.js', anchored(fs.readFileSync(FP, 'utf8'), "headRaw.toString(isUtf8(headRaw) ? 'utf8' : 'latin1')", "headRaw.toString('latin1')   /* RED: the names byte by byte */", 'the names byte by byte'), 'names-bytewise'));
+  ok(bytewise[0][0] !== '图片' && bytewise[0][1] !== '季度报告.png' && bytewise[2][0] === 'ÿA', 'RED ① (the names read byte by byte): the person allows a file whose name on the card is no word', bytewise[0]);
 }
 
 console.log('② never more decoded than shown');

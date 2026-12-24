@@ -216,9 +216,10 @@ function rowWords(rm, { t = fill, lang = 'en' } = {}) {
  *  PART_TEXT_MAX bytes of it, belted), a PICTURE by its index (its route draws it: the owner's page only), any other file by its name,
  *  kind and size. Nothing here decodes a body: the hub read the parts once, at the filing. PURE. */
 const PARTS_SHOWN = 20;
+const nameWords = (s) => HC.revealHidden(HC.headAt(String(s), 200), { allowJoiners: true });   // a field's or a file's name: a character that is not drawn stands as its code
 function partsOf(p) {
   return (Array.isArray(p && p.bodyParts) ? p.bodyParts : []).slice(0, PARTS_SHOWN).filter((x) => x && typeof x === 'object').map((x) => ({
-    n: Number(x.n) || 0, name: String(x.name || '').slice(0, 200), file: x.file == null ? null : String(x.file).slice(0, 200),
+    n: Number(x.n) || 0, name: nameWords(x.name || ''), file: x.file == null ? null : nameWords(x.file),
     kind: x.kind ? String(x.kind).slice(0, 100) : null, bytes: Number(x.size) || 0, size: sizeText(x.size),
     ...(x.text != null ? { text: HC.revealHidden(String(x.text), TEXT_MARKS), cut: !!x.cut, m: Number.isInteger(x.m) ? x.m : String(x.text).length, ...(x.signs ? { signs: true } : {}) } : {}), ...(x.picture ? { picture: String(x.picture).slice(0, 40) } : {}),
   }));
