@@ -11,6 +11,7 @@
  *  ③ THE TOOLS come along where they narrow, and only there: a tool switched off for the source is off in the branch; a sandbox or an approval picked by hand (Codex) comes where it keeps within the mode the
  *    branch starts in (src/codex-permission-table.js codexPickWithin, each half by itself). A tool let through without asking, or a wider sandbox, stays behind, whoever names it: the source, or the branch's create.
  *  ④ WHAT WAS TAKEN FROM THE SOURCE IS KEPT WITH THE BRANCH (src/stated-picks.js), else its next start would take the default again. What was the default is not.
+ *  ⑤ WHERE THE CREATE NAMES NONE, a source's mode that equals the program's own setting is named all the same: that setting may be widened later, and the branch's was its source's (round 718).
  * The reader of what a source keeps, and the one caller of this: src/server/fork-start.js.
  */
 const { codexPickWithin, CODEX_APPROVALS, CODEX_POLICY_TYPES } = require('./codex-permission-table.js');
@@ -27,7 +28,7 @@ function orderOf(row) {
 /** …and is this its widest one: nothing it could be started in gives more leave */
 const isWidest = (mode, row) => { const at = orderOf(row); return at.has(word(mode)) && at.get(word(mode)) === Math.max(...at.values()); };
 
-/** ①② → { mode, from }: `mode` '' = none is named, the program's own setting decides · `from`: 'today' (nothing of the source's), 'same' (both name it), 'kept' (the source's), 'asks' (the program's asking mode)
+/** ①② → { mode, from }: `mode` '' = none is named, the program's own setting decides · `from`: 'today' (nothing of the source's), 'same' (both are in it), 'kept' (the source's), 'asks' (the program's asking mode)
  *  @param {string|null} o.kept   the mode the source keeps; '' = it keeps none; null = it keeps one, and which is not known
  *  @param {string} o.today  the mode this create names; '' = none
  *  @param {string|null} o.own    the mode the program runs in where none is named; null = not known
@@ -35,9 +36,9 @@ const isWidest = (mode, row) => { const at = orderOf(row); return at.has(word(mo
 function branchMode({ kept = '', today = '', own = null, order = '', asks = '' } = {}) {
   const now = word(today), was = kept === null ? null : word(kept), at = orderOf(order), ask = word(asks);
   if (was === '') return { mode: now, from: 'today' };
-  if (was !== null && was === now) return { mode: now, from: 'same' };
   const T = now || word(own), known = (m) => m !== null && at.has(m);
-  if (known(was) && known(T)) return at.get(was) < at.get(T) ? { mode: was, from: 'kept' } : { mode: now, from: at.get(was) === at.get(T) ? 'same' : 'today' };
+  if (was !== null && was === T) return { mode: was, from: 'same' };
+  if (known(was) && known(T)) return at.get(was) < at.get(T) ? { mode: was, from: 'kept' } : at.get(was) === at.get(T) ? { mode: now || was, from: 'same' } : { mode: now, from: 'today' };
   if (!ask) {
     if (at.get(T) === 0 || (known(was) && isWidest(was, order))) return { mode: now, from: 'today' };
     const least = [...at.keys()][0] || '';

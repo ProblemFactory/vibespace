@@ -147,6 +147,8 @@ class ClaudeCodeAdapter extends BackendAdapter {
   bringsBack(extraArgs) { return bringsBackIn(normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []).xa); }
   /** WHICH PERMISSION MODE THEY LAY over the one a start names (row B-a545: a fork's dialog says the one it runs in) → { mode: null = they name none, settings: they hand the program settings of their own, which may name one too } */
   modeOfArgs(extraArgs) { const { xa } = normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []); return { mode: claudeSpawnMode(xa), settings: xa.includes('--settings') }; }
+  /** CAN A LOGIN BE COMMANDED WITH THIS MODEL (row B-a545, round 718; the one rule: src/model-family.js loginModel)? A provider's own row is that provider's alone; `default` and `best`, the CLI's own words, name no family */
+  loginTakesModel(model) { return /^(default|best)$/i.test(String(model || '').trim()) || require('../model-family.js').loginModel(model); }
 
 
   /**

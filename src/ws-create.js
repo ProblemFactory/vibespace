@@ -33,7 +33,7 @@ const { clientCaps } = require('./server/session-broadcast.js');   // C3 (r8894)
 const SPRI = require('./server/spawn-priority.js'); // B-460d: the start's CPU priority — a local conversation starts below the hub (nice +5 on the line itself)
 const { pipePtyShim } = require('./pty-duck'); // B-ae4b: the R6 pipe duck holds a listener SET (the liveness stamp + the consumer)
 const { writerSweepOpts, forkChainEnvAsync } = require('./resume-store'); // descriptor store hooks (writerSweep / forkChain), no id branch
-const { lockCaptureWanted, captureLockId, captureForkProof, armLockCapture, adoptCapturedId, forkSourceOf, liveForkPending, addressableId } = require('./claude-lock-capture'); // the ONE local lock capture (create + boot re-arm; a terminal fork included; the witness is the wrapper's pid, 2026-09-25)
+const { lockCaptureWanted, captureLockId, captureForkProof, armLockCapture, adoptCapturedId, forkSourceOf, liveForkPending, addressableId, neverTold } = require('./claude-lock-capture'); // the ONE local lock capture (create + boot re-arm; a terminal fork included; the witness is the wrapper's pid, 2026-09-25)
 const { readPpid } = require('./cli-identity');
 const { resumeSpawnPick, applyOriginHint, continuityLogLine } = require('./resume-continuity');
 const { restartCarry, restartLine, savedAtStart } = require('./resume-continuity');   // 主开发 r15027: what a restart carries of the run it ended (r15096: what was saved with the conversation as a run began)
@@ -834,7 +834,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // ROW B-a545 (主开发 r16905 / r16912): A BRANCH STARTS WITH NO MORE LEAVE THAN ITS SOURCE KEEPS, whoever asked for it and whatever that create names: the narrower permission mode of the two, and what of the
           // source's tools narrows (the rule is PURE src/fork-keeps.js). What was taken from the source is saved with the branch. Judged behind the
           // checks of its machine and its folder (what the program's own setting is read from), and before the store mints a copy: a refusal leaves nothing behind
-          data._branch = null;
+          data._branch = null; data._pickLeft = null;   // (this side's own words, never a frame's)
           if (data.fork && data.resumeId) {
             const b = await require('./server/fork-start.js').branchOf({ ...data, cwd }, { activeSessions, adapter, harness });
             if (!b.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: b.code, resumeId: data.resumeId, message: b.message, i18n: b.i18n })); break; }
@@ -931,6 +931,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             picks.effort.origin = applyOriginHint(picks.effort.origin, hint.effort);
             if (carry && carry.effortOrigin) picks.effort.origin = carry.effortOrigin;   // r15027: the run's effort (laid ⇒ its origin is said, r15131) keeps the origin it had there — the page's hint speaks of what IT resolved, which had none
             if (carry && picks.effort.origin === 'instance' && !carry.effortOrigin) picks.effort = { value: '', origin: 'harness' };   // …and a restart never takes the instance's effort
+            // row B-a545 (round 718): A FORK STARTS ON THE INSTANCE'S ACCOUNT, not on its source's. On a login a provider's own row is commanded by nobody (the adapter's `loginTakesModel`; a provider answers for its own
+            // rows below): the fork starts on that login's default, nothing of the pick is saved with it, and that is said once it runs
+            if (data.fork && !data.modelLock && picks.model.origin === 'chosen' && typeof adapter.loginTakesModel === 'function' && !(accounts && typeof accounts.providerModelFor === 'function' && accounts.providerModelFor(data.accountId, backend, '')) && !adapter.loginTakesModel(picks.model.value)) { data._pickLeft = picks.model.value; picks.model = { value: '', origin: 'harness' }; }
             // Every downstream reader (the spawn, the pool chooser's declared
             // model, _spawnModel, the lock's implicit target, session._effort)
             // must see the value this session ACTUALLY starts with — one
@@ -2299,6 +2302,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const pn = data._pickNotServed, params = { name: String(session.name || '').slice(0, 80) || 'This conversation', provider: String((() => { try { return accounts?.providerRecordOf?.(pn.id)?.label; } catch { return null; } })() || pn.id).slice(0, 80), picked: pn.picked.slice(0, 80), model: pn.runs.slice(0, 80) };
             try { serverNotice?.(`pick-not-served-${backend}:${data.resumeId}:${pn.id}:${pn.picked}`, STATED.NOT_SERVED.replace(/\{(name|provider|picked|model)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: STATED.NOT_SERVED, params }, journal: `model ${params.picked}` }); } catch { }
           }
+          // …and the fork that left its source's pick behind (row B-a545, round 718)
+          if (data._pickLeft) {
+            const params = { name: String(session.name || '').slice(0, 80) || 'This conversation', picked: String(data._pickLeft).slice(0, 80) };
+            try { serverNotice?.(`fork-pick-left-${id}`, STATED.LEFT_BY_FORK.replace(/\{(name|picked)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: STATED.LEFT_BY_FORK, params }, journal: `model ${params.picked}` }); } catch { }
+          }
           // THE MODEL / EFFORT VERDICT's word (主开发 r5749 (5)): the pair this start did NOT send, said once a conversation, by name
           if (data._effortSaid && !data.keeperSid) {
             const said = require('./effort-verdict.js').effortSaid(data._effortSaid.v, { model: data._effortSaid.model, name: String(session.name || data.name || '').slice(0, 80) || 'This conversation' });
@@ -2697,7 +2705,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             worktreePath: session._worktreePath || null,
             fileCheckpoints: session._fileCheckpoints === true,   // B-437e U1 (r5839 (1)): the creator's window learns its files fact
             toolPick: session._toolPick || null, // lane new-session-form: the creator latches it as the conversation's own pick (its resume carry)
-            ...(data._branch ? { branch: { mode: data._branch.runs, from: data._branch.from, keeps: data._branch.keeps } } : {}),   // row B-a545: a terminal's fork has no dialog: its window says what it started in
+            ...(data._branch ? { branch: { mode: data._branch.runs, from: data._branch.from, keeps: data._branch.keeps, ...((/^(kept|asks)$/.test(data._branch.from) || data._branch.keeps) && neverTold(session) ? { unkept: true } : {}) } } : {}),   // row B-a545: a terminal's fork has no dialog: its window says what it started in, and where that cannot be saved with it
             autoResume: autoResume?.statusFor?.(id) || null,
             // A freshly spawned/resumed wrapper always starts with an EMPTY
             // input queue — stated explicitly (not omitted) so the creator's

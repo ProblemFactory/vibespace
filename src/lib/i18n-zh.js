@@ -19510,6 +19510,9 @@ export default {
   "This conversation still runs in a chat on {machine}, and VibeSpace cannot end a run of this program from here, so nothing was started. Go back into it as it runs, then end it in its own window.": "这个对话还在 {machine} 上的一个聊天里运行，而 VibeSpace 无法从这里结束这个程序的运行，所以没有启动任何程序。先回到它正在运行的那个聊天，再在它自己的窗口里结束它。",
   "Nothing new was started: this conversation still ran in a chat on {machine}, and this window is back in that run. To end it, terminate this session, then start the conversation again.": "没有启动新的程序：这个对话还在 {machine} 上的一个聊天里运行，这个窗口已回到那次运行。要结束它，请先终止这个会话，再重新启动对话。",
   // row B-a545 (lane bl-accounts): what a fork starts in — no more leave than the conversation it comes from
+  "{name}: the account this fork starts on does not serve {picked}, the model picked for the conversation it comes from. It started on that account’s default model; the pick stays with that conversation.": "「{name}」：这个分叉启动所用的账号不提供 {picked}（为它所来自的对话选定的模型），所以已用该账号的默认模型启动；那个选择仍留在原来的对话里。",
+  "VibeSpace could not work out what this fork may start with, so nothing was started. Try again in a moment.": "VibeSpace 没能判断这个分叉可以用什么权限启动，所以什么都没有启动。请稍后再试。",
+  "This cannot be saved with a terminal on another machine, so its next Resume takes your defaults.": "另一台机器上的终端无法保存这一点，所以它下次继续时会用你的默认设置。",
   "The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.": "现在读不到你要分叉的这个对话保存的设置，所以什么都没有启动。请稍后再试。",
   "The conversation you are forking keeps a permission mode that this agent program cannot be started in as a terminal, so nothing was started. Open it as a chat and fork it there.": "你要分叉的这个对话保存了自己的权限模式，而这个 agent 程序以终端启动时无法设为该模式，所以什么都没有启动。请以聊天方式打开它，再在那里分叉。",
   "Permission mode of the fork, taken from this conversation: {mode}.": "分叉的权限模式沿用这个对话的：{mode}。",

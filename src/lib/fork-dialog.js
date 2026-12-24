@@ -35,7 +35,8 @@ export function forkStartWords(v, backend) {
   const said = v.from === 'kept' ? t('Permission mode of the fork, taken from this conversation: {mode}.', { mode })
     : v.from === 'asks' ? t('Permission mode of the fork: {mode}. How this conversation’s own mode compares with your default is not known, so the fork takes the one that asks more.', { mode })
     : t('Permission mode of the fork: {mode}.', { mode });
-  return said + (k.deny ? ' ' + t('Tools switched off for this conversation stay off in the fork.') : '') + (k.sandbox || k.approval ? ' ' + t('The sandbox and approvals picked for this conversation come along.') : '');
+  return said + (k.deny ? ' ' + t('Tools switched off for this conversation stay off in the fork.') : '') + (k.sandbox || k.approval ? ' ' + t('The sandbox and approvals picked for this conversation come along.') : '')
+    + (v.unkept ? ' ' + t('This cannot be saved with a terminal on another machine, so its next Resume takes your defaults.') : '');
 }
 const refusalWords = (v) => (v.unanswered ? t('VibeSpace did not answer, so nothing was started. What you typed is still here: try again in a moment.') : (v.i18n && v.i18n.key ? t(v.i18n.key, i18nParams(v.i18n)) : t(v.message || 'Session create failed')));
 

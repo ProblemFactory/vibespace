@@ -13,7 +13,7 @@ export function permissionModeWords(backend, value, t) {
   const v = String(value == null ? '' : value);
   if (backend === 'codex') {
     switch (v) {
-      case '': return t('Default — work in the folder, ask for more');
+      case '': case 'default': return t('Default — work in the folder, ask for more');   // `default` = the program's own word for none picked (harness-settings `builtIn`)
       case 'read-only': return t('Read only — change nothing');
       case 'safe-yolo': return t('Work freely, ask only when something fails');
       case 'yolo': return t('Never ask (full access)');

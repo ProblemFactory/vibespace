@@ -5,7 +5,7 @@
 //   ① the rule over every pair of every forking program · ② the tools · ③ a fork of a source with a narrower mode, and its next Resume · ④ a wider source, the same mode · ⑤ nothing saved: running, ended ·
 //   ⑥ no mode named as the default · ⑦ the instance's own arguments · ⑧ the saved settings held unread · ⑨ tools switched off, Codex's sandbox · ⑩ model and effort · ⑪ a terminal ·
 //   ⑫ the dialog · ⑬ the wiring.
-//   RED beside the legs: the same scene over a copy of the product with that one step taken out.
+//   RED in every section: the same scene over a copy of the product with that one step taken out.
 // Run: node scripts/test-fork-keeps.mjs
 import { anchored, scratchDir } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
@@ -41,6 +41,10 @@ say('— ① THE RULE: the narrower of the two, in the program\'s own order');
   ok(same([m({ kept: 'someday', today: 'bypassPermissions' }), m({ kept: 'someday', today: 'plan' }), m({ kept: 'plan', today: 'someday' }), m({ kept: 'auto', today: '', own: null }), m({ kept: null, today: 'auto' }), m({ kept: null, today: 'plan' })],
     ['default asks', 'plan today', 'plan kept', 'default asks', 'default asks', 'plan today']), 'a pair it cannot order takes the one that asks more: the narrowest of what is known of the two and the mode the program asks in', [m({ kept: 'someday', today: 'bypassPermissions' }), m({ kept: 'auto', today: '', own: null })]);
   ok(same([m({ kept: '', today: 'auto' }), m({ kept: '', today: '' }), m({ kept: 'auto', today: 'auto' }), m({ kept: 'manual', today: 'default' }), m({ kept: 'auto', today: '', own: 'plan' })], ['auto today', '∅ today', 'auto same', 'default same', '∅ today']), 'a source that keeps none, or a wider one: what a fork takes today stands, named or not');
+  const eq = (rule) => ['plan', 'default', 'manual', 'someday'].map((kept) => { const x = rule({ ...claude, kept, today: '', own: kept === 'manual' ? 'default' : kept }); return `${x.mode || '∅'} ${x.from}`; });
+  const MUTE = M.load(FK_REL, anchored(anchored(FKSRC, 'was === T) return { mode: was,', 'was === T) return { mode: now,', 'an equal one is not named'), 'mode: now || was,', 'mode: now,', 'nor one of the same place'), 'equal-unnamed');
+  ok(same(eq(KEEPS.branchMode), ['plan same', 'default same', 'manual same', 'someday same']), 'where no mode is named as the default, a source\'s mode that equals the program\'s own setting is named all the same', eq(KEEPS.branchMode));
+  ok(eq(MUTE.branchMode).every((x) => x === '∅ same'), 'RED, an equal one left unnamed: that setting widened later is the fork\'s and not its source\'s', eq(MUTE.branchMode));
   const oc = { order: H.get('opencode').spawn.permissionOrder, asks: H.get('opencode').spawn.strictestPermission };
   const o = (kept, today) => { const x = KEEPS.branchMode({ ...oc, kept, today }); return `${x.mode} ${x.from}`; };
   ok(same([o('mine', 'build'), o('mine', 'plan'), o('build', 'mine'), o('plan', 'mine'), o(null, 'build'), o(null, 'plan')], ['mine kept', 'plan today', 'mine today', 'plan kept', 'plan asks', 'plan today']),
@@ -111,6 +115,8 @@ say('— ④ A WIDER SOURCE GIVES NOTHING AWAY');
   const narrow = { ...INST, permission: 'plan' }, f = await forked({ permission: 'bypassPermissions' }, { inst: narrow }), s = await forked({ permission: 'plan' }, { inst: narrow });
   ok(f.permission === 'plan' && !('permission' in f.own) && f.created.branch.from === 'today', 'the default is the narrower one: it stands, and a default is not saved', seen(f));
   ok(s.permission === 'plan' && s.own.permission === 'plan' && s.created.branch.from === 'same', 'both name one mode: it is the fork\'s, and stays saved with it as it was with its source', seen(s));
+  const ALONE = start("mode = m.mode;", 'mode = kept || m.mode;', 'the source alone decides'), r = await judge(ALONE, { permission: 'bypassPermissions' }, { permissionMode: 'plan' });
+  ok(r.mode === 'bypassPermissions', 'RED, the source\'s mode alone decides: under a «plan» default the fork asks nothing', r.mode);
 }
 
 say('— ⑤ NOTHING SAVED WITH THE SOURCE');
@@ -123,6 +129,10 @@ say('— ⑤ NOTHING SAVED WITH THE SOURCE');
   const said = [await of(START, { permission: 'plan' }, unread), await of(START, null, { ...unread, _metaUnread: { ...unread._metaUnread, backend: 'codex' } }), await of(DEAF, null, unread)];
   ok(same(said.slice(0, 2), ['plan kept', 'auto today']), '…what is saved with the source is known all the same, and a run known to be another program\'s is not the source\'s', said);
   ok(said[2] === 'auto today', 'RED, that run is passed over: the source counts as ended, and the fork takes the default', said[2]);
+  const runs = (m) => ({ backend: 'claude', mode: 'chat', claudeSessionId: 'src', _permissionMode: m }), RUN = start("const kept = picked || (", 'const kept = (live && word(live._permissionMode)) || picked || (', 'the run speaks first');
+  const two = [await of(START, { permission: 'plan' }, runs('bypassPermissions')), await of(START, { permission: 'bypassPermissions' }, runs('plan')), await of(RUN, { permission: 'plan' }, runs('bypassPermissions'))];
+  ok(same(two.slice(0, 2), ['plan kept', 'auto today']), 'a source whose saved mode is not the one it runs in, either way: what is SAVED with it is what it keeps, as its Resume takes it', two);
+  ok(two[2] === 'auto today', 'RED, the running one speaks first: a conversation kept at «plan» forks into the default', two[2]);
 }
 
 say('— ⑥ NO MODE IS NAMED AS THE DEFAULT: the program\'s own setting is read');
@@ -131,6 +141,8 @@ say('— ⑥ NO MODE IS NAMED AS THE DEFAULT: the program\'s own setting is read
   fs.writeFileSync(file, J({ permissions: { defaultMode: 'acceptEdits' } }));
   const f = await forked({ permission: 'plan' }, { inst: none }), g = await forked({ permission: 'bypassPermissions' }, { inst: none });
   ok(f.permission === 'plan' && g.permission === null && g.started === true, 'Claude\'s own setting is «acceptEdits»: a source that keeps «plan» gives it, one that keeps a wider mode leaves the start unnamed', { f: seen(f), g: seen(g) });
+  const eq = await forked({ permission: 'acceptEdits' }, { inst: none });
+  ok(eq.permission === 'acceptEdits' && eq.own.permission === 'acceptEdits' && eq.created.branch.from === 'same', '…and one that keeps that very mode names it, and has it saved: the setting may be widened later', seen(eq));
   fs.rmSync(file, { force: true });
   const at = async (saved, ask, mod = START) => { const v = await judge(mod, saved, ask); return `${v.mode} ${v.from}`; };
   const far = [await at({ permission: 'auto' }, { hostId: 'h1' }), await at({ permission: 'plan' }, { hostId: 'h1' }), await at({ permission: 'auto' }, { extraArgs: '--settings /x.json' })];
@@ -145,6 +157,11 @@ say('— ⑥ NO MODE IS NAMED AS THE DEFAULT: the program\'s own setting is read
   ok(g1 === 'default asks' && g2 === 1, 'a folder that answers nobody: after its bound that setting counts as not read, and the next ask joins the read that is still out', [g1, g2]);
   ok(r2 === 2, 'RED, a read for every ask: each press holds one more thread of the hub', r2);
   ok(r1 === 'no answer', 'RED, no bound: the fork is never answered', r1);
+  const DOOR = require(path.join(REPO, 'src/mount-door.js')), BLIND = start(" || require('../mount-door.js').blocked(word(cwd))", '', 'a storage known to hang is asked'); let h1, h2, asked1, asked2;
+  PRS.resolveDefaultMode = async () => { n++; return { ok: true, mode: 'auto' }; }; DOOR.register({ pathBlocked: (p) => (p === CWD ? CWD : false) });
+  try { n = 0; h1 = await at({ permission: 'auto' }); asked1 = n; h2 = await at({ permission: 'auto' }, {}, BLIND); asked2 = n - asked1; } finally { PRS.resolveDefaultMode = was; DOOR.register(null); }
+  ok(h1 === 'default asks' && asked1 === 0, 'a folder on a storage that is known to hang counts as not read, and no read is sent into it', [h1, asked1]);
+  ok(h2 === 'auto same' && asked2 === 1, 'RED, that is not asked first: each fork sends a read into it', [h2, asked2]);
 }
 
 say('— ⑦ THE INSTANCE\'S OWN ARGUMENTS are the person\'s word for every start (r16920)');
@@ -162,6 +179,12 @@ say('— ⑧ THE SAVED SETTINGS CANNOT BE READ NOW');
 {
   const f = await forked({ permission: 'plan' }, { held: true });
   ok(f.started === false && f.code === 'store_unread' && f.said === START.UNREAD, 'nobody knows what the source keeps: the fork is refused by name, and nothing is started', seen(f));
+  const held = async (mod) => { OPS.provide({ userState: () => { throw Object.assign(new Error('held'), { code: 'store_unread' }); } }); return mod.branchOf({ backend: 'claude', resumeId: 'src', cwd: CWD, mode: 'chat', permissionMode: 'bypassPermissions' }, { activeSessions: new Map(), adapter: W.registry.get('claude'), harness: H.get('claude') }); };
+  const GUESS = start("catch (e) { return { ok: false, code: (e && e.code) || 'store_unread', message: UNREAD, i18n: { key: UNREAD } }; }", 'catch { saved = {}; }', 'an unread list is an empty one'), r = await held(GUESS);
+  ok(r.ok === true && r.mode === 'bypassPermissions', 'RED, an unread list taken for an empty one: the fork of a conversation that may keep «plan» asks nothing', { ok: r.ok, mode: r.mode });
+  const told = async (on) => { const out = []; await START.answer({ send: (x) => out.push(JSON.parse(x)) }, { reqId: 'r9', backend: 'claude', resumeId: 'src', mode: 'chat' }, { activeSessions: new Map(), hosts: null, ...on }); return out[0]; };
+  OPS.provide({ userState: () => ({ sessionConfigs: {} }) }); const other = await told({ adapterRegistry: { get() { throw new Error('something else'); } } });
+  ok(other.ok === false && other.message === START.NOT_JUDGED && other.code === 'error' && !/something else/.test(J(other)), 'an ask that fails for another reason says so, and does not blame the settings', other);
 }
 
 say('— ⑨ TOOLS SWITCHED OFF, AND CODEX\'S SANDBOX');
@@ -169,7 +192,13 @@ say('— ⑨ TOOLS SWITCHED OFF, AND CODEX\'S SANDBOX');
   const f = await forked({ tools: { allow: ['WebFetch'], deny: ['Write'] } }), l = await forked(null, { live: { _permissionMode: 'plan', _toolPick: { allow: [], deny: ['Edit'] } } });
   ok(f.deny === 'Write' && f.allow === null && same(f.own, { tools: { deny: ['Write'] } }), 'a tool switched off for the source is off in the fork and saved so; one it lets through without asking is not', seen(f));
   ok(l.deny === 'Edit' && same(l.own, { permission: 'plan', tools: { deny: ['Edit'] } }), '…with nothing saved, those of the running program', seen(l));
-  const cx = { info: { backend: 'codex' }, inst: { ...INST, permission: 'yolo' } }, c = await forked({ permission: 'read-only' }, cx), d = await forked({ tools: { sandbox: 'read-only' } }, cx);
+  const words = (x) => String(x.deny || '').split(/[ ,]+/).filter(Boolean).sort(), theirs = { ask: { tools: { allow: ['Bash'], deny: ['Glob'] } } }, own = await forked({ tools: { deny: ['Write'] } }, theirs);
+  const TAKEN = create('tools: b.tools || undefined,', 'tools: data.tools || undefined,', 'the frames tools are taken'), raw = await forked({ tools: { deny: ['Write'] } }, { ...theirs, hub: { create: TAKEN } });
+  ok(same(words(own), ['Glob', 'Write']) && own.allow === null, 'a create that names tools of its own is held to the same rule: what it switches off joins the source\'s, what it lets through without asking stays behind', seen(own));
+  ok(same(words(raw), ['Glob']) && raw.allow === 'Bash', 'RED, the create\'s own tools taken as they came: a tool switched off for the source is on in the fork, and another asks nobody', seen(raw));
+  const cx = { info: { backend: 'codex' }, inst: { ...INST, permission: 'yolo' } }, wide = await forked({ permission: 'read-only' }, { ...cx, ask: { tools: { sandbox: 'danger-full-access', approval: 'never' } } });
+  ok(wide.permission === 'read-only' && !wide.run.session._toolPick, '…a CODEX create that names a wider sandbox than its source\'s mode gets none of it', { permission: wide.permission, pick: wide.run && wide.run.session && wide.run.session._toolPick });
+  const c = await forked({ permission: 'read-only' }, cx), d = await forked({ tools: { sandbox: 'read-only' } }, cx);
   ok(c.permission === 'read-only', 'a CODEX fork of a read-only conversation is read-only, under a default that never asks', seen(c));
   ok(d.permission === 'yolo' && same(d.run.session._toolPick, { sandbox: 'read-only' }) && same(d.run.session._picks.tools, { sandbox: 'read-only' }), '…and a sandbox picked by hand comes along', { permission: d.permission, pick: d.run && d.run.session && d.run.session._toolPick });
 }
@@ -185,6 +214,14 @@ say('— ⑩ MODEL AND EFFORT, as a Resume of the source takes them');
   const NO = create('data.resume && data.resumeId)) return r; const own = ', 'data.resume && data.resumeId && !data.fork)) return r; const own = ', 'a fork is refused'), ask = { accountId: 'sub-a1' }, p = await forked({ model: 'opus' }, { ask, hub: { accounts } }), q = await forked({ model: 'opus' }, { ask, hub: { accounts, create: NO } });
   ok(p.model === 'vendor-default' && !!p.w && p.w.notices.some((n) => /The pick is kept/.test(String(n[1]))), 'on an account whose provider does not serve that model the fork starts on the provider\'s default and says so, as a Resume does', { model: p.model, said: p.said });
   ok(q.started === false && /does not serve/.test(q.said), 'RED, the pick of a fork does not give way: the fork is refused', seen(q));
+  // …and the other way round: the source runs on a provider's account, one of ITS rows picked; the fork starts on the instance's default, a login, where nobody can be commanded with it
+  const kept = { model: 'mirror-1', effort: 'low' }, SENT = create("typeof adapter.loginTakesModel === 'function' && ", 'false && ', 'a providers row goes to a login'), left = (x) => x.w.notices.filter((n) => /the pick stays with that conversation/.test(String(n[1]))).length;
+  const on = await forked(kept), rd = await forked(kept, { hub: { create: SENT } }), pv = await forked(kept, { ask: { accountId: 'pv-mirror' } });
+  ok(on.started === true && on.model === null && !('model' in on.own) && on.own.effort === 'low' && on.src.model === 'mirror-1' && left(on) === 1, 'a model that is a provider\'s own row is commanded on no login: the fork starts on the login\'s default, nothing of that pick is saved with it, and it is said once', { model: on.model, own: on.own, src: on.src, said: left(on) });
+  ok(rd.model === 'mirror-1' && rd.own.model === 'mirror-1', 'RED, sent as it is: the login is asked for a model it does not have, at every later Resume too', { model: rd.model, own: rd.own });
+  ok(pv.model === 'mirror-1' && left(pv) === 0, '…on the provider that serves it, it is the fork\'s model', { model: pv.model });
+  const takes = (m) => W.registry.get('claude').loginTakesModel(m);
+  ok(['opus', 'sonnet[1m]', 'claude-opus-5-5', 'default', 'best'].every(takes) && !['mirror-1', 'vendor/claude-opus-5-5', 'claude-opus-5@20260101', ''].some(takes), 'a login takes Claude Code\'s own words and ids, and no row of a provider\'s');
 }
 
 say('— ⑪ A TERMINAL');
@@ -193,9 +230,18 @@ say('— ⑪ A TERMINAL');
   ok(f.permission === 'plan' && s.mode === 'terminal' && same(f.created.branch, { mode: 'plan', from: 'kept', keeps: null }), 'a Claude TERMINAL\'s fork starts in its source\'s narrower mode, and its page is told', { permission: f.permission, branch: f.created.branch });
   ok(same(SP.landingOf(term, 'all').config, { permission: 'plan' }) && same(SP.landingOf(term, 'name').config, {}), '…it is saved with the fork where its conversation is known to be its own, and nowhere else', s._picks);
   ok(same(SP.landingOf({ mode: 'terminal', _picks: { permission: 'plan', over: ['permission'] } }, 'all').config, {}), '…a mode of a terminal that is no fork\'s is saved no more than before');
+  const LINE = (WCSRC.match(/^ *(\.\.\.\(data\._branch \? \{ branch: .*?\} : \{\}\)),   \/\/ row B-a545/m) || [])[1] || '{}', CLC = require(path.join(REPO, 'src/claude-lock-capture.js')), told = new Function('data', 'session', 'neverTold', `return ({ ${LINE} }).branch;`);
+  const u = (o, b = {}) => (told({ _branch: { runs: 'plan', from: 'kept', keeps: null, ...b } }, { mode: 'terminal', backend: 'claude', host: 'h1', ...o }, CLC.neverTold) || {}).unkept === true;
+  ok(same([u({}), u({}, { from: 'today', keeps: { deny: ['Write'] } }), u({ host: null }), u({ mode: 'chat' }), u({ backend: 'codex' }), u({}, { from: 'today' }), u({}, { from: 'same' })], [true, true, false, false, false, false, false]), 'on a PAIRED machine nobody can tell whose conversation a Claude terminal shows, so nothing it took is saved: its page is told, and only where something was taken', LINE.slice(0, 60));
   const oc = async (saved, mode, today = 'build', sessions = []) => { OPS.provide({ userState: () => ({ sessionConfigs: { 'opencode:src': saved } }) }); const v = await START.branchOf({ backend: 'opencode', resumeId: 'src', cwd: CWD, mode, permissionMode: today }, { activeSessions: new Map(sessions.map((s, i) => ['s' + i, s])), adapter: W.registry.get('opencode'), harness: H.get('opencode') }); return v.ok ? `${v.mode}|${v.runs}` : v.code; };
   const o = [await oc({ permission: 'plan' }, 'chat'), await oc({ permission: 'plan' }, 'terminal'), await oc({ permission: 'build' }, 'terminal'), await oc({}, 'terminal'), await oc({ permission: 'plan' }, 'terminal', 'plan'), await oc({}, 'terminal', 'plan'), await oc({ permission: 'mine' }, 'terminal', 'plan'), await oc({ permission: 'build' }, 'terminal', 'plan'), await oc({}, 'terminal', 'plan', [{ _metaUnread: { sock: 'cw-1-1' } }])];
   ok(same(o, ['plan|plan', 'fork_mode_not_taken', 'build|', 'build|', 'fork_mode_not_taken', 'plan|', 'fork_mode_not_taken', 'plan|', 'store_unread']), 'OPENCODE: a chat\'s fork takes «plan»; its terminal is started in no mode, so there a source that keeps any but the widest, or one nobody knows, is refused by name, whatever the default is; with one that keeps none it starts as today, and no mode is said', o);
+  // a chat's copy: what it comes up in is the mode of its LAST MESSAGE, whatever was pressed since
+  const copy = async (mod, saved, live) => { OPS.provide({ userState: () => ({ sessionConfigs: { 'opencode:src': saved } }) }); const v = await mod.branchOf({ backend: 'opencode', resumeId: 'src', cwd: CWD, mode: 'chat', permissionMode: '' }, { activeSessions: new Map(live ? [['s0', { backend: 'opencode', mode: 'chat', backendSessionId: 'src', _permissionMode: live }]] : []), adapter: W.registry.get('opencode'), harness: H.get('opencode') }); return `${v.mode || '∅'}|${v.keep}`; };
+  const LAST = start('mode = m.mode;', 'mode = taken ? m.mode : today;', 'an equal one is left to the copy');
+  const cp = [await copy(START, { permission: 'plan' }, 'plan'), await copy(START, { permission: 'plan' }, null), await copy(START, { permission: 'build' }, 'build'), await copy(START, {}, 'plan'), await copy(START, { permission: 'mine' }, 'mine'), await copy(START, {}, null)], cr = await copy(LAST, { permission: 'plan' }, 'plan');
+  ok(same(cp, ['plan|true', 'plan|true', 'build|true', 'plan|false', 'mine|true', '∅|false']), 'OPENCODE, no default mode set (as it ships): «Plan» pressed after the last message ran in «build», then a fork: the source\'s mode is NAMED, whichever it is, and saved where somebody picked it', cp);
+  ok(/^∅/.test(cr), 'RED, a mode that equals the running one left to the copy: it comes up in «build», the mode of its last message', cr);
   const PAIR = start("kept !== '' && !KEEPS.isWidest(kept, SP.permissionOrder)", "m.from !== 'today' && !KEEPS.isWidest(m.mode, SP.permissionOrder)", 'judged by the pair');
   OPS.provide({ userState: () => ({ sessionConfigs: { 'opencode:src': { permission: 'mine' } } }) }); const r = await PAIR.branchOf({ backend: 'opencode', resumeId: 'src', cwd: CWD, mode: 'terminal', permissionMode: 'plan' }, { activeSessions: new Map(), adapter: W.registry.get('opencode'), harness: H.get('opencode') });
   ok(r.ok === true, 'RED, judged by the pair: under the narrowest default that terminal starts, in no mode at all', r);
@@ -213,18 +259,18 @@ say('— ⑫ THE DIALOG says it, and is judged before it closes');
   const cls = (...on) => { const s = new Set(on); return { contains: (c) => s.has(c), add: (c) => s.add(c), remove: (c) => s.delete(c), toggle: (c, want = !s.has(c)) => { if (want) s.add(c); else s.delete(c); return want; } }; };
   const mk = (...on) => { const heard = {}, x = { value: '', textContent: '', disabled: false, style: {}, classList: cls(...on), on: {}, kids: [], focus() { }, appendChild(k) { x.kids.push(k); return k; }, click() { if (!x.disabled) (x.onclick || x.on.click)?.({}); },
     addEventListener(k, f, o) { const l = (heard[k] ||= []); if (o && o.capture) l.unshift(f); else l.push(f); x.on[k] = (e = {}) => { let stop = false; const ev = { ...e, preventDefault() { }, stopImmediatePropagation() { stop = true; } }; for (const h of l) { if (stop) return; h(ev); } }; } }; return x; };
-  const scene = async (kept, { held = () => false, answer = true, mod = D, inst = INST } = {}) => {
+  const scene = async (kept, { held = () => false, answer = true, mod = D, inst = INST, life = null, info = {} } = {}) => {   // `life` = the page's real functions, its real create among them, and a hub that answers when it is told to
     const w = world(), SRC = CID(), key = 'claude:' + SRC; if (kept) w.R.savePicks([{ key, config: kept }]);
     const E = { 'dialog-fork': mk('hidden'), 'fork-title': mk(), 'fork-first-message': mk(), 'btn-fork-send': mk(), 'fork-starts-in': mk('hidden'), 'fork-press-says': mk(), 'fork-hint-general': mk(), 'fork-hint-at': mk() }, doc = globalThis.document, was = { g: doc.getElementById, c: doc.createElement };
-    doc.getElementById = (id) => E[id] || null; doc.createElement = () => mk();
-    const P = pageOf(w, inst), app = P.app, asks = [], opened = [];
+    doc.getElementById = (id) => E[id] || null; if (!life) doc.createElement = () => mk();
+    const P = pageOf(w, inst, life || installReal), app = P.app, asks = [], opened = [], frames = [];
     OPS.provide({ userState: () => { if (held()) throw Object.assign(new Error('held'), { code: 'store_unread' }); return w.state(); } });
     Object.assign(app, { _showDialog: (id) => E[id].classList.remove('hidden'), hideDialogs: () => E['dialog-fork'].classList.add('hidden') });
-    const win = { content: mk() }; app.createSession = (a) => { opened.push(a); return win; };
-    app.ws.request = (m, fn, o = {}) => { asks.push(m); if (answer === true) START.answer({ send: (t) => fn(JSON.parse(t)) }, JSON.parse(J(m)), { activeSessions: w.active, adapterRegistry: W.registry, hosts: null }); else if (!answer) setTimeout(() => o.onTimeout?.(), 0); return () => { }; };
+    if (life) { class L { } life(L); app.createSession = L.prototype.createSession.bind(app); app._wireTerminalWindow = () => { }; } else app.createSession = (a) => { opened.push(a); };   // (as the page's: it returns nothing)
+    app.ws.request = (m, fn, o = {}) => { if (m.type === 'create') { const wins = [...app.wm.windows.values()]; frames.push({ m, say: (x) => fn({ reqId: m.reqId, ...x }), win: wins[wins.length - 1] }); return () => { }; } asks.push(m); if (answer === true) START.answer({ send: (t) => fn(JSON.parse(t)) }, JSON.parse(J(m)), { activeSessions: w.active, adapterRegistry: W.registry, hosts: null }); else if (!answer) setTimeout(() => o.onTimeout?.(), 0); return () => { }; };
     mod.wireForkDialog(app);
     const rest = () => tick(20), type = (s) => { E['fork-first-message'].value = s; E['fork-first-message'].on.input(); };
-    return { E, app, asks, opened, win, rest, type, info: srcInfo(SRC), line: () => E['fork-starts-in'].textContent, why: () => E['fork-press-says'].textContent, shut: () => E['dialog-fork'].classList.contains('hidden'), red: () => E['fork-starts-in'].classList.contains('dialog-error'), end: () => { doc.getElementById = was.g; doc.createElement = was.c; } };
+    return { E, app, asks, opened, frames, rest, type, info: srcInfo(SRC, info), line: () => E['fork-starts-in'].textContent, why: () => E['fork-press-says'].textContent, shut: () => E['dialog-fork'].classList.contains('hidden'), red: () => E['fork-starts-in'].classList.contains('dialog-error'), end: () => { doc.getElementById = was.g; doc.createElement = was.c; } };
   };
   { const s = await scene({ permission: 'plan', tools: { deny: ['Write'] } }); s.app.forkFromMessage(s.info, 'm-1'); await s.rest();
     ok(D.forkStartWords({ mode: 'plan', from: 'kept', keeps: null }, 'claude') === 'Permission mode of the fork, taken from this conversation: Plan only — read and propose, change nothing.' && /taken from this conversation/.test(s.line()) && /Tools switched off/.test(s.line()) && s.red() === false && same([s.asks[0].permissionMode, s.asks[0].mode, s.asks[0].resumeId], [INST.permission, 'chat', s.info.backendSessionId]), 'opened, it says the mode the fork will start in, by the hub\'s own answer to the create\'s words', { line: s.line(), ask: s.asks[0] });
@@ -232,8 +278,26 @@ say('— ⑫ THE DIALOG says it, and is judged before it closes');
     ok(/^Type the first message/.test(bare) && gone === '' && s.asks.length === n0, 'pressed with nothing typed, the button says what is missing and asks nobody; the first word takes that away', { bare, gone });
     s.E['btn-fork-send'].click(); s.E['btn-fork-send'].click(); const waits = s.why(), open = s.shut(); await s.rest();
     ok(/^Checking/.test(waits) && open === false && s.shut() === true && s.opened.length === 1 && s.opened[0].initialMessage === 'go on' && s.opened[0].forkAtUuid === 'm-1' && !('permission' in s.opened[0]), '«Fork & Send»: asked first, then closed, then one create with what was typed', { waits, n: s.opened.length });
-    s.opened[0].onCreateEnd('refused', {}); await s.rest(); const door = (s.win.content.kids[0] || { kids: [] }).kids[0]; door?.click(); await s.rest();
-    ok(!!door && s.shut() === false && s.E['fork-first-message'].value === 'go on' && s.E['fork-title'].value === s.opened[0].forkTitle && s.app._pendingForkAt === 'm-1' && s.why() === '', 'refused later, by its folder or its account: that window\'s door opens the dialog again with the same title and words, from the same message', { door: !!door, text: s.E['fork-first-message'].value }); s.end(); }
+    s.end(); }
+  // REFUSED LATER, by its folder or its account: the REAL create, and the hub's own refusal of its request
+  { const doorIn = (el) => { for (const k of (el && el.children) || []) { if (/fork-again-door/.test(k.className || '')) return k; const d = doorIn(k); if (d) return d; } return null; };
+    const run = async (life) => { const s = await scene({ permission: 'plan' }, { life }); s.app.forkFromMessage(s.info, 'm-1'); await s.rest(); s.E['fork-title'].value = 'My own title'; s.type('a long first message'); s.E['btn-fork-send'].click(); await s.rest();
+      const f = s.frames[0], shut = s.shut(); await quiet(async () => { f?.say({ type: 'error', code: 'cwd-missing', cwd: CWD, message: 'its folder is gone' }); await s.rest(); });
+      const x = { n: s.frames.length, fork: f && f.m.fork, at: f && f.m.forkAt, shut, said: /its folder is gone/.test((f && f.win.content.textContent) || ''), door: false }, door = doorIn(f && f.win.content); x.door = !!door; door?.onclick(); await s.rest();
+      x.back = [s.shut(), s.E['fork-first-message'].value, s.E['fork-title'].value, s.app._pendingForkAt]; s.end(); return x; };
+    const NONE = await loadLifecycle(anchored(PAGESRC, 'onCreateEnd?.(how, msg, winInfo)', 'onCreateEnd?.(how, msg)', 'the end names no window'), { real: REAL }), g = await run(installReal), r = await run(NONE);
+    ok(g.n === 1 && g.fork === true && g.shut === true && g.said === true && g.door === true && same(g.back, [false, 'a long first message', 'My own title', 'm-1']), 'refused later, by its folder or its account: the window that says why has a button that opens the dialog again with the same title and words, from the same message', g);
+    ok(r.said === true && r.door === false && r.back[0] === true, 'RED, an end that names no window: it says why, and the typed words are gone', r); }
+  // A TERMINAL'S FORK: the page's own line, over a real `created`
+  { const run = async (life) => { globalThis.__lifeToasts = []; const s = await scene({ permission: 'plan' }, { life, info: { webuiMode: 'terminal' } }); s.app.forkSession(s.info); await s.rest(); const f = s.frames[0];
+      await quiet(async () => { f?.say({ type: 'created', sessionId: 'sess-1-1', cwd: CWD, branch: { mode: 'plan', from: 'kept', keeps: null, unkept: true } }); await s.rest(); }); const x = { n: s.frames.length, mode: f && f.m.mode, said: globalThis.__lifeToasts.filter((m) => /Permission mode of the fork/.test(m)) }; s.end(); return x; };
+    const DUMB = await loadLifecycle(anchored(PAGESRC, 'sayForkInTerminal(term, msg.branch, backend, sessionName);', '', 'a terminal says nothing'), { real: REAL }), g = await run(installReal), r = await run(DUMB);
+    ok(g.n === 1 && g.mode === 'terminal' && g.said.length === 1 && /next Resume takes your defaults/.test(g.said[0]), 'a TERMINAL\'s fork, answered by the hub: the page says the mode it was started in, and that a paired machine\'s cannot be saved', g);
+    ok(r.said.length === 0, 'RED, that line taken out: nobody hears what the terminal runs in', r); }
+  // THE DIALOG'S OWN MARKUP: every element these two files ask for by its id is on the page, once
+  { const HTML = read('public/index.html'), BOX = HTML.slice(HTML.indexOf('id="dialog-fork"'), HTML.indexOf('id="dialog-grid"')), asked = [...new Set([...DSRC.matchAll(/\bel\('([\w-]+)'\)/g), ...PAGESRC.matchAll(/getElementById\('((?:fork|dialog-fork|btn-fork)[\w-]*)'\)/g)].map((m) => m[1]))], gone = (h) => asked.filter((id) => h.split(`id="${id}"`).length !== 2);
+    ok(asked.length >= 6 && ['fork-starts-in', 'fork-press-says', 'btn-fork-send'].every((id) => asked.includes(id)) && gone(HTML).length === 0 && !/<button[^>]*id="btn-fork-send"[^>]*\bdisabled/.test(BOX), 'each id the dialog\'s code asks for stands once in the real page, and its button is live', { asked, gone: gone(HTML) });
+    ok(same(gone(HTML.replace('id="fork-starts-in"', 'id="fork-starts"')), ['fork-starts-in']), 'RED, one of them renamed: it is named here', gone(HTML.replace('id="fork-starts-in"', 'id="fork-starts"'))); }
   { let held = false; const run = async (mod) => { held = false; const s = await scene({ permission: 'plan' }, { held: () => held, mod }); s.app.forkSession(s.info); await s.rest(); s.type('a long first message'); held = true; s.E['btn-fork-send'].click(); s.E['btn-fork-send'].click(); await s.rest(); const x = { shut: s.shut(), n: s.opened.length, line: s.line(), red: s.red(), text: s.E['fork-first-message'].value, why: s.why() }; held = false; s.E['btn-fork-send'].click(); await s.rest(); s.end(); return { ...x, then: s.opened.length }; };
     const g = await run(D), r = await run(HASTY);
     ok(g.shut === false && g.n === 0 && g.line === START.UNREAD && g.red === true && g.text === 'a long first message' && g.why === '' && g.then === 1, 'REFUSED: the dialog stays with the typed words and says why; pressed again once it can be, it forks', g);
@@ -255,6 +319,7 @@ say('— ⑫ THE DIALOG says it, and is judged before it closes');
     ok(at1 === '' && /^Checking/.test(s.why()), 'an answer that takes its time: the first press says by itself that it is being asked', { at1, then: s.why() }); s.end(); }
   const wrote = [], T = { terminal: { write: (x) => wrote.push(x) } }; globalThis.__toasts = [];
   D.sayForkInTerminal(T, { mode: 'plan', from: 'kept', keeps: null }, 'claude', 'F'); D.sayForkInTerminal(T, { mode: 'auto', from: 'today', keeps: null }, 'claude', 'F'); D.sayForkInTerminal(T, { mode: '', from: 'today', keeps: null }, 'opencode', 'F'); D.sayForkInTerminal(T, undefined, 'claude', 'F');
+  ok(D.forkStartWords({ mode: 'default', from: 'kept', keeps: null }, 'codex') === 'Permission mode of the fork, taken from this conversation: Default — work in the folder, ask for more.', 'CODEX\'s own word for no mode picked is said in plain words', D.forkStartWords({ mode: 'default', from: 'kept', keeps: null }, 'codex'));
   ok(wrote.length === 2 && /Plan only/.test(wrote[0]) && globalThis.__toasts.length === 1, 'a TERMINAL\'s fork has no dialog: its window says the mode, and a toast too where it is the source\'s; one that names none says nothing', { n: wrote.length, toasts: globalThis.__toasts.length });
 }
 
@@ -262,6 +327,8 @@ say('— ⑬ THE WIRING');
 {
   const order = ["resume host inferred", "CW.verdict(cwd, { missing })", "require('./server/fork-start.js').branchOf({ ...data, cwd }", "store.forkSession(data.resumeId"].map((x) => [WCSRC.split(x).length - 1, WCSRC.indexOf(x)]);
   ok(order.every(([n]) => n >= 1) && order[2][0] === 1 && order.every(([, i], k) => k === 0 || i > order[k - 1][1]), 'the create asks behind the checks of machine and folder (what the program\'s own setting is read from), and before a store makes its copy', order);
+  const LATE = WCSRC.replace("require('./server/fork-start.js').branchOf({ ...data, cwd }", 'nobody({ ...data, cwd }') + "\nrequire('./server/fork-start.js').branchOf({ ...data, cwd }", at = (x) => LATE.indexOf(x);
+  ok(at("branchOf({ ...data, cwd }") > at('store.forkSession(data.resumeId'), 'RED, asked behind the store\'s copy: a refused fork leaves one behind');
   const line = (read('src/server/mounts-plugins-wiring.js').match(/^require\('\.\/conversation-ops\.js'\)\.provide\(\{ userState: .*$/m) || [''])[0], w = world(); let got = null;
   w.R.savePicks([{ key: 'claude:abc', config: { permission: 'plan' } }]); new Function('persistenceRouter', 'require', line)(w.R, () => ({ provide: (d) => { got = d; } })); OPS.provide(got || {});
   ok(!!got && same(OPS.savedWith('claude:abc'), { permission: 'plan' }) && OPS.savedWith('claude:none') === null, 'the hub\'s own line hands the reader the list as it stands now', line.slice(0, 80));

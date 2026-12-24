@@ -192,5 +192,7 @@ function refusedPress(s, mode, now = Date.now()) {
 
 /** SAID after a resume whose saved model the provider it runs on does not serve (src/ws-create.js pvModelHere): it started, and on what */
 const NOT_SERVED = '{name}: {provider} does not serve {picked}, the model picked for this conversation — it started on {model}. The pick is kept.';
+/** …and after a fork that starts on another account than its source, a login, which takes no provider's own row (src/ws-create.js `_pickLeft`): nothing of that pick is saved with the fork */
+const LEFT_BY_FORK = '{name}: the account this fork starts on does not serve {picked}, the model picked for the conversation it comes from. It started on that account’s default model; the pick stays with that conversation.';
 
-module.exports = { ofKey, statedOf, birthPicks, lateChange, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, SAVED };
+module.exports = { ofKey, statedOf, birthPicks, lateChange, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, SAVED };

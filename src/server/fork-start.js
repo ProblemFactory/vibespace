@@ -14,6 +14,7 @@ const { capsOf } = require('../backend-caps.js');
 const { splitExtraArgs } = require('../spawn/line.js');
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const UNREAD = i18nKey('The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.');
+const NOT_JUDGED = i18nKey('VibeSpace could not work out what this fork may start with, so nothing was started. Try again in a moment.');
 const NO_MODE_THERE = i18nKey('The conversation you are forking keeps a permission mode that this agent program cannot be started in as a terminal, so nothing was started. Open it as a chat and fork it there.');
 const word = (v) => (typeof v === 'string' ? v.trim() : '');
 const OWN_MS = 4000;   // the program's settings files lie in the conversation's folder too, and that may be a mount that does not answer
@@ -34,13 +35,12 @@ function runningOf(activeSessions, backend, id) {
   }
   return out;
 }
-/** WHICH MODE A START RUNS IN THAT NAMES NONE → its word, or null: not known. A copy the program's own store makes goes on in the mode of the one it copies (OpenCode). Claude's own setting is read as the automation
- *  keys read it, for a folder of this machine; settings of another machine, or handed over in the start's own arguments, are read by nobody here. Else the word the settings table names for its empty row (Codex: `default`) */
-async function ownModeOf({ harness, backend, hostId, cwd, settings, live }) {
+/** WHICH MODE A START RUNS IN THAT NAMES NONE → its word, or null: not known. Claude's own setting is read as the automation keys read it, for a folder of this machine whose storage answers (src/mount-door.js: asked of
+ *  memory, before any read); settings of another machine, or handed over in the start's own arguments, are read by nobody here. Else the word the settings table names for its empty row (Codex: `default`) */
+async function ownModeOf({ harness, backend, hostId, cwd, settings }) {
   const caps = capsOf(backend);
-  if (caps.forkBy === 'store') return word(live && live._permissionMode) || null;
   if (((caps.permissionRules || {}).source) !== 'settings-files') { const row = ((harness && harness.settings && harness.settings.rows) || []).find((r) => r && r.key === 'defaultPermissionMode'); return word(row && row.apply && row.apply.builtIn) || null; }
-  if (hostId || settings) return null;
+  if (hostId || settings || require('../mount-door.js').blocked(word(cwd))) return null;
   try { const r = await bounded(ownSetting(backend, word(cwd)), OWN_MS); return (r && r.ok && word(r.mode)) || null; } catch { return null; }
 }
 
@@ -56,12 +56,14 @@ async function branchOf(ask, { activeSessions, adapter = null, harness = null } 
   let saved = null; try { saved = require('./conversation-ops.js').savedWith(`${backend}:${id}`) || {}; } catch (e) { return { ok: false, code: (e && e.code) || 'store_unread', message: UNREAD, i18n: { key: UNREAD } }; }
   const { live, unread } = runningOf(activeSessions, backend, id), SP = (harness && harness.spawn) || {}, today = word(ask.permissionMode);
   const laid = adapter && typeof adapter.modeOfArgs === 'function' ? adapter.modeOfArgs(splitExtraArgs(ask.extraArgs)) : { mode: null, settings: false };
-  const own = () => ownModeOf({ harness, backend, hostId: ask.hostId, cwd: ask.cwd, settings: laid.settings, live });
+  const own = () => ownModeOf({ harness, backend, hostId: ask.hostId, cwd: ask.cwd, settings: laid.settings });
   const deaf = (s) => !!(adapter && adapter.terminalTakesMode === false && s.mode !== 'chat'), picked = word(saved.permission);
   // (a run that was started with none named and has not said its mode yet is in the program's own; one the instance's arguments lay a mode over is in that one, and so is its branch)
   const kept = picked || (laid.mode ? '' : live ? (deaf(live) ? '' : word(live._permissionMode) || (today ? await own() : '')) : unread ? null : '');
-  const m = KEEPS.branchMode({ kept, today, own: kept !== '' && !today ? await own() : null, order: SP.permissionOrder, asks: SP.strictestPermission });
-  const taken = m.from === 'kept' || m.from === 'asks', mode = taken ? m.mode : today;
+  // (a copy the program's own store makes, OpenCode's, comes up in the mode of the LAST MESSAGE, not in one picked since, and nobody here reads which that was: whatever mode its source keeps is named, round 718)
+  const copied = capsOf(backend).forkBy === 'store';
+  const m = KEEPS.branchMode({ kept, today, own: kept === '' || today ? null : copied ? kept : await own(), order: SP.permissionOrder, asks: SP.strictestPermission });
+  const taken = m.from === 'kept' || m.from === 'asks', mode = m.mode;
   if (deaf(ask) && kept !== '' && !KEEPS.isWidest(kept, SP.permissionOrder)) return kept === null ? { ok: false, code: 'store_unread', message: UNREAD, i18n: { key: UNREAD } } : { ok: false, code: 'fork_mode_not_taken', message: NO_MODE_THERE, i18n: { key: NO_MODE_THERE } };
   return { ok: true, mode, runs: deaf(ask) ? '' : laid.mode || mode, from: laid.mode ? 'args' : m.from, keep: !!m.mode && (m.from === 'same' ? !!picked : taken),
     ...KEEPS.branchTools({ backend, kept: saved.tools || (live && live._toolPick) || null, asked: ask.tools, mode: m.mode }) };
@@ -76,7 +78,7 @@ async function answer(ws, data, { activeSessions, adapterRegistry, hosts } = {})
     let harness = null; try { harness = require('../harnesses').harnessOf(backend); } catch { harness = null; }
     const v = no ? { ok: false, ...no } : await branchOf(data, { activeSessions, adapter: (adapterRegistry && adapterRegistry.get(backend)) || null, harness });
     say(v.ok ? { ok: true, mode: v.runs, from: v.from, keeps: v.keeps } : { ok: false, code: v.code, message: v.message, i18n: v.i18n });
-  } catch (e) { say({ ok: false, code: (e && e.code) || 'error', message: UNREAD, i18n: { key: UNREAD } }); }
+  } catch (e) { say({ ok: false, code: (e && e.code) || 'error', message: NOT_JUDGED, i18n: { key: NOT_JUDGED } }); }
 }
 
-module.exports = { branchOf, answer, UNREAD, NO_MODE_THERE };
+module.exports = { branchOf, answer, UNREAD, NO_MODE_THERE, NOT_JUDGED };

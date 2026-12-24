@@ -209,7 +209,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const resumeKey = resumeId && !fork && winInfo ? `${backend}:${backendSessionId || resumeId}` : null;
     if (resumeKey) { (this._resumeWins ??= new Map()).set(resumeKey, winInfo); this._markResume(winInfo.id); }
     let lostWatch = null;
-    // THE CREATE'S END, ONCE (lane resume-all-paced, L1): `onCreateEnd(how, msg)` — 'created' / 'refused' (the hub's answer), 'error'
+    // THE CREATE'S END, ONCE (lane resume-all-paced, L1): `onCreateEnd(how, msg, win)` (`win` = this create's own window: createSession returns nothing) — 'created' / 'refused' (the hub's answer), 'error'
     // (an error naming no request), 'lost' (a socket that will not re-send it), 'closed' (its window) — never the 15 s watchdog: a
     // create still in the hub's hands has not ended, and a bulk resume (src/lib/resume-pacer.js) waits for it before the next one
     let endSaid = false, endHow = null, winClosed = false, answered = false;   // B-ce65: HOW it ended, whether its window is closed NOW and whether the hub ANSWERED it (the moved watchdog is silent after the hub's answer or a closed window — read as they stand, whatever ended it first)
@@ -220,7 +220,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       if (how === 'closed') winClosed = true;   // its read (3): a window closed AFTER an earlier end (lost, an unnamed error) is still closed
       if (how === 'created' || how === 'refused') answered = true;   // …and a create the hub answered after an unnamed error (another create's) was answered
       if (how === 'refused' && msg?.sentAnew) endSaid = true;   // B-fb3d: the same resume is sent once more, and THAT create's end is told
-      if (how && how !== 'watchdog' && !endSaid) { endSaid = true; endHow = how; try { onCreateEnd?.(how, msg); } catch { } }
+      if (how && how !== 'watchdog' && !endSaid) { endSaid = true; endHow = how; try { onCreateEnd?.(how, msg, winInfo); } catch { } }
     };
     this._placeCarried(winInfo, winBounds); // the place the window takes from the one it replaces (box, z, maximize, desktop)
     // Correlation id: concurrent creates (e.g. group resume-all) must each
@@ -712,7 +712,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749): the hub SENT no effort (the model carries its own, or takes none —
           // the start said why): the chip says so, never the value asked; a dropped saved value is MENDED, so no resume carries it again
           if (msg.effortSent === '') chatView.applyStatus({ effort: '' });
-          if (msg.effortDropped) {
+          if (msg.effortDropped && !fork) {   // (a fork's create names its SOURCE: that conversation's settings are not the fork's to write)
             const bid = msg.backendSessionId || resumeId;
             if (bid) { try { const key = `${backend}:${bid}`; if ((this.sidebar?.getSessionConfig?.(key) || {}).effort === msg.effortDropped) this.sidebar?.setSessionConfig?.(key, { ...(this.sidebar?.getSessionConfig?.(key) || {}), effort: null }); } catch { } }
           }
@@ -2585,7 +2585,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // (same cwd). The star is NOT inherited (not asked for).
     const forkGroups = forkGroupPlan(this.sidebar?._getSessionTasks?.(sessionInfo) || []);
     const typed = initialMessage ? { info: sessionInfo, at: resumeAt, title: forkName, text: initialMessage } : null;
-    const win = this.createSession({
+    this.createSession({
       cwd: sessionInfo.cwd,
       name: forkName,
       resumeId,
@@ -2596,7 +2596,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       fork: true,
       // row B-a545: the model and the effort saved with the source, as a Resume of it would take them (an alias stays the alias). Its permission mode and tools are THE HUB's to hold the fork to: none is named here
       model: forkCfg.model, effort: forkCfg.effort,
-      onCreateEnd: (how) => { if (how === 'refused' && typed) setTimeout(() => forkAgainDoor(this, win, typed), 0); },   // (after the window has said why)
+      onCreateEnd: (how, _msg, win) => { if (how === 'refused' && typed) setTimeout(() => forkAgainDoor(this, win, typed), 0); },   // (after the window has said why)
       worktree: forkWorktree || undefined,
       // remote sessions fork ON their host — omitting this spawned a LOCAL
       // `claude --resume <remote-id> --fork-session` against a transcript
