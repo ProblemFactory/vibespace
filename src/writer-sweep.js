@@ -93,6 +93,7 @@ const { cliIdentityShellFns } = require('./cli-identity');
 /** THE BIRTH TEST (`vs_same_proc <pid> <token>`, B-5ee1) — the sh twin of src/proc-identity.js, embedded verbatim: a
  *  daemon meta's childPid is SIGTERMed only while the meta's `startTime` (agentd's spawn token) still names it. */
 const PI = require('./proc-identity');
+const { refusedByName } = require('./device-acts');
 const { procIdentityShellFns } = PI;
 
 /** WHICH CONVERSATION A RUN'S RECORD IS OF (B-a69b): `vs_rec_names <record> <id>`, one rule for the sweep's shared legs and for the look that comes before them
@@ -247,7 +248,8 @@ async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connec
   } catch (e) {
     // ssh hosts keep the legacy per-op channel as the fallback the data plane
     // has always had; local and dial have no second channel by design.
-    if (!hostId || !execFileAsync) throw e;
+    // …where the device road FAILED. A sweep that the machine's Hub automation list did not let through is answered (row B-0577): thrown on, and the caller goes on as where its sweep broke
+    if (!hostId || !execFileAsync || refusedByName(e)) throw e;
     const h = hosts.get(hostId);
     if (h?.transport === 'dial') throw e;
     // 主开发 r14161 (B-3972, slice 3 of the order by harm): THE ssh ROAD RUNS THE ONE BUILDER's `sh -s`, the sweep on its STANDARD INPUT

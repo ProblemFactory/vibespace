@@ -17,7 +17,7 @@ const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec, buildRemoteShellPrelude, ac
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const { locksOf, hasWriterSweep } = require('../resume-store'); // B-fb3d: where a harness's own locks name a conversation (a held terminal's look), and whether it declares a sweep
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
-const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, paysThere, runVerdict, terminalStands, endAskedOf, endUnheard, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
+const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, paysThere, runVerdict, terminalStands, endAskedOf, endUnheard, sweepUnrun, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
 
 // B-3972 unit (ii-c) (主开发 r11806 (B), r11876): THE THREE STARTS RIDE THE ONE BUILDER (src/remote-command.js). The terminal's line and
 // the chat keeper road's line are each a FIXED script run by sh, holding only the hub's own session id and its own priority prefix (from
@@ -418,7 +418,7 @@ function sshLadder(c) {
       sweepRefused ||= endUnheard(data, h, e);
       if (!sweepRefused) {
         console.warn('[remote] pre-resume cleanup failed (continuing):', e.message);
-        session._resumeWarning = `Couldn’t verify no other process is writing this conversation on ${h.name} — if it was still running there, the transcript may double-write. Watch for duplicated messages.`;
+        session._resumeWarning = sweepUnrun(h, e);
       }
     }
     if (sweepRefused) { console.warn(`[remote] resume of ${data.resumeId} refused: ${sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return true; }

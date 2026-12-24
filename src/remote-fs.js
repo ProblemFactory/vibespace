@@ -15,6 +15,7 @@ const { SYNC_FILE } = require('./install-slot.js');   // B-bcb8's save unit: THE
 const { saveScriptOf, saveArgsOf } = require('./remote-shell.js');   // B-bcb8's save unit (主开发 r5900): the save's ONE command, its quoting and its shell, beside the prelude
 const path = require('path');
 const fs = require('fs');
+const { refusedByName } = require('./device-acts.js');   // row B-0577: an act the machine's Hub automation list did not let through is answered, no failed link
 const { contentDisposition, fileNameOf } = require('./file-disposition');
 const { agentVersionOf, reinstallStep } = require('./exit-reach');
 
@@ -536,6 +537,7 @@ class RemoteFs {
         // B-7f0b D8 (r310 (3)): a write over the device link's line, on a machine with NO ssh road (dialed), is said by name —
         // never an ssh attempt; a machine with ssh writes it by its ssh road below, which answers with its own words
         if (e && e.code === 'control-line-too-large') { let dial = false; try { dial = this.hosts.get(id)?.transport === 'dial'; } catch { } if (dial) throw e; }
+        if (refusedByName(e)) throw e;
         // B-23e5 r2299 A4: NO SECOND ROAD FOR A WRITE THAT WAS SENT — the ssh road only when the device refused BEFORE sending it (not
         // connected, the send point's own refusal, its path not resolved); a sent write the hub's timer gave up on is UNKNOWN (A1)
         if (abs !== null && !writeNotSent(e)) throw writeMarked(e);
@@ -636,7 +638,7 @@ class RemoteFs {
   async mkdir(id, dirPath) {
     const w = await this._win(id); if (w) { await w.fsMkdir(dirPath, { by: this._actBy }); return { success: true }; }
     const dm = await this._dev(id);
-    if (dm) { try { await dm.fsMkdir(await this._devAbs(id, dm, dirPath), { by: this._actBy }); return { success: true }; } catch { } }
+    if (dm) { try { await dm.fsMkdir(await this._devAbs(id, dm, dirPath), { by: this._actBy }); return { success: true }; } catch (e) { if (refusedByName(e)) throw e; } }
     await this._run(id, RC.remoteCommand(`${dec('d', 1)}; ${atHome('d')}; ${rel('d')}; mkdir -p "$d"`, [dirPath])); return { success: true };
   }
 
@@ -645,7 +647,7 @@ class RemoteFs {
   async remove(id, target) {
     const w = await this._win(id); if (w) { await w.fsRm(target, true, { by: this._actBy }); return { success: true }; }
     const dm = await this._dev(id);
-    if (dm) { try { await dm.fsRm(await this._devAbs(id, dm, target), true, { by: this._actBy }); return { success: true }; } catch { } }
+    if (dm) { try { await dm.fsRm(await this._devAbs(id, dm, target), true, { by: this._actBy }); return { success: true }; } catch (e) { if (refusedByName(e)) throw e; } }
     await this._run(id, RC.remoteCommand(`${dec('t', 1)}; ${rel('t')}; rm -rf "$t"`, [target])); return { success: true };
   }
 

@@ -1934,7 +1934,7 @@ class HostManager {
     let out = '';
     if (h.transport === 'dial' || this.dataPlaneOn?.()) {
       try { const dm = await this.deviceBounded(id); out = String((await dm.runCmd('sh', ['-c', cmd], { timeoutMs: 10000, by })).stdout || '').trim(); }
-      catch (e) { if (h.transport === 'dial') throw new Error('device unreachable: ' + e.message); }
+      catch (e) { if (require('./device-acts.js').refusedByName(e)) throw e; if (h.transport === 'dial') throw new Error('device unreachable: ' + e.message); }   // row B-0577: judged and not let through ⇒ said as that
     }
     if (!out) out = String(await this._ssh(h, cmd));
     // r5: FOUR outcomes. VS_UNKNOWN is "it is alive and I could not read a

@@ -126,6 +126,11 @@ function auditable(p) {
   if (p.op === 'fs-op' && p.action === 'write-stream') return !p.step || p.step === 'open';
   return true;
 }
+/** A REFUSAL BY NAME IS AN ANSWER (row B-0577, 主开发 r17068): the codes of the send point's asker, which judges an act by the machine's Hub automation list (src/hub-act-policy.js REFUSALS, the same
+ *  ones: test-hub-act-ask holds the two equal; that file is no part of the device agent, this one is). Such an act was judged and NOT SENT, which is
+ *  no failed link: its caller goes on as where its act broke. Read by the code, never by the words */
+const ASK_REFUSALS = Object.freeze(['hub_act_denied', 'ask_expired', 'ask_unfiled', 'act_without_by', 'ask_standing']);
+const refusedByName = (e) => !!e && ASK_REFUSALS.includes(e.code);
 const validBy = (s) => typeof s === 'string' && BY_RE.test(s);
 const tidy = (s) => String(s == null ? '' : s).replace(/[^A-Za-z0-9._:@/+-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 160);
 const mk = (kind) => (id) => { const t = tidy(id); return t ? `${kind}:${t}` : null; };
@@ -267,5 +272,6 @@ const isLoopbackAddr = (addr) => LOOPBACK_RE.test(String(addr || '').trim());
 module.exports = {
   LAYERS, TABLE, ACTION_OPS, BY_KINDS, ASK_OUTCOMES, SUMMARY_MAX, OUT_HEAD_BYTES, CLIENT_ACT_METHODS, HOST_ARG_METHODS,
   keyOf, layerOf, needsBy, auditable, validBy, kindOf, byHuman, byAgent, byJob, bySystem, byOfWho,
+  ASK_REFUSALS, refusedByName,
   summaryOf, outHeadOf, answerOf, lineOf, linkTokenLine, rowOf, addressKeyOf, isLoopbackAddr,
 };

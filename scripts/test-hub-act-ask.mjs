@@ -902,6 +902,26 @@ console.log('— ⑥ the card in the For-you row');
   ok(gateOf(/const hubAsk = !resolved && i\.action && \(i\.action\.type === 'hub-act-ask'/.test(read('src/lib/inbox-window-layout.js'))) && gateOf(/'hub-once', \.\.\.\(hubAsk\.type === 'vault-grant-ask' \? \['grant-8h'\] : hubAsk\.type === 'vault-run-ask' \? \[\.\.\.\(hubAsk\.window \? \['shape-window'\] : \[\]\), \.\.\.\(hubAsk\.always \? \['shape-always'\] : \[\]\)\] : \[hubAsk\.type === 'automation-ask' \? 'auto-always' : hubAsk\.type === 'pool-cross-provider' \? 'pool-always' : hubAsk\.type === 'pool-bound-move' \? 'pool-bound-always' : 'hub-always'\]\), 'hub-deny'/.test(read('src/lib/inbox-window-layout.js'))) && verdictOf(/if \(a === 'hub-once' \|\| a === 'hub-always' \|\| a === 'hub-deny'/.test(read('src/lib/inbox-window.js'))), /* design q-046: an automation ask shares the three buttons (its Always grants the key) */ 'the For-you window answers it too (its three buttons, the same arm)');
 }
 
+console.log('— ⑥ b a refusal by name is an answer: each caller goes on as where its act broke (row B-0577)');
+{
+  // the REAL asker at the REAL send point and the REAL callers (src/remote-fs.js, src/hosts.js); what they do beside that link is a stand-in that writes it down
+  const J = JSON.stringify, M = mutantCopies('hub-act-answer', REPO), { RemoteFs } = require('../src/remote-fs.js'), gone = async () => { throw new Error('the link is gone'); };
+  const acts = async (hub, by, { Fs = RemoteFs, Hm = HostManager, broken = false } = {}) => {
+    const w = world({ instanceKind: 'local', hub }), over = [], codes = [], dm = broken ? Object.assign(Object.create(w.dm), { fsWrite: gone, fsMkdir: gone, fsRm: gone, runCmd: gone }) : w.dm;
+    const hosts = { get: () => ({ id: 'h1', name: 'mac1' }), dataPlaneOn: () => true, deviceBounded: async () => dm, _ssh: async () => { over.push('an end'); return 'VS_OK'; }, invalidateDiscovery: () => { } };
+    const files = new Fs(hosts).as(by); files._sshWrite = async () => { over.push('a write'); return {}; }; files._run = async () => { over.push('a command'); return Buffer.from(''); };
+    for (const act of [() => files.write('h1', '/w/a', Buffer.from('x')), () => files.mkdir('h1', '/w/d'), () => files.remove('h1', '/w/a'), () => Hm.prototype.killRemotePid.call(hosts, 'h1', 4242, { start: 'l1', by })]) { const p = codeOf(act()); await settle(); w.fire(); codes.push(await p); }
+    return { codes: codes.join(), sent: ops(w.sent).join(), over: over.join() };
+  };
+  const ALL = 'fs-op,fs-op,fs-op,run-cmd', four = (c) => [c, c, c, c].join(), never = await acts('nobody', 'agent:claude:c1'), asked = await acts('ask', 'system:hosts'), person = await acts('nobody', 'human:local'), cut = await acts('nobody', 'agent:claude:c1', { broken: true });
+  ok(never.codes === four('hub_act_denied') && asked.codes === four('ask_expired') && [never, asked].every((r) => r.sent === '' && r.over === ''), 'a file written, a folder made, a file removed, a program ended: what the list does not let through is refused by that name and is not done, for «Never» and for an ask nobody answers', { never, asked });
+  ok(person.sent === ALL && person.over === '' && cut.sent === '' && cut.over === 'a write,a command,a command,an end' && cut.codes === four('sent'), 'a person\'s act goes on the device\'s link as before; where that LINK fails, each caller does as before', { person, cut });
+  const deaf = M.write('src/device-acts.js', anchored(read('src/device-acts.js'), 'ASK_REFUSALS.includes(e.code)', 'false', 'the refusal not known by its name'), 'answer-unheard'), overIt = (rel, asks) => M.load(rel, anchored(read(rel), asks, asks.replace("'./device-acts.js'", J(deaf)), `${rel} over it`), 'answer-unheard');
+  const red = await acts('nobody', 'agent:claude:c1', { Fs: overIt('src/remote-fs.js', "{ refusedByName } = require('./device-acts.js')").RemoteFs, Hm: overIt('src/hosts.js', "require('./device-acts.js').refusedByName(e)").HostManager });
+  ok(red.sent === '' && red.over === cut.over, 'RED (the refusal not known by its name, copies): the four are taken for acts whose link failed', red);
+  ok(J(DA.ASK_REFUSALS) === J(P.REFUSALS) && P.REFUSALS.every((code) => DA.refusedByName({ code })) && ![null, {}, { code: 'request-timeout' }, { code: 'op-not-allowed' }, new Error('hub_act_denied')].some((e) => DA.refusedByName(e)), 'the names are the asker\'s own table; a lost link, a timeout and the words alone are none of them', DA.ASK_REFUSALS);
+}
+
 console.log('— ⑦ the census');
 {
   const hostsSrc = read('src/hosts.js'), dial = read('src/server/dial-pairing.js'), srv = read('server.js'), client = read('src/agentd/client.js'), exitSrc = read('src/exit-proxy.js');

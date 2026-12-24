@@ -27,6 +27,7 @@
  */
 'use strict';
 
+const { refusedByName } = require('../device-acts.js');   // PURE
 const { HELD_RUNS, heldGone, heldMute, heldElsewhere, placeOf, refusalAt, endAskedOf, sidOk, faultOf, wayBackOf: terminalBackOf } = require('./dial-hold.js');   // PURE (B-fb3d): the words and the asks a held terminal and a chat's run share
 const { sweepBlock } = require('../writer-sweep.js');   // the refusal beside a writer nobody could judge
 const { attachRefusal } = require('../resume-line.js');   // PURE: an automation's own resume goes on with no program that runs already
@@ -222,6 +223,9 @@ async function terminalStands(t, { data, h, rowOf }) {
 /** THE SWEEP BEFORE A START BROKE, so nobody knows whether it ended anything. Where the look just saw alive the run whose end was asked for (`_endsRun`), nothing is started beside it → the
  *  refusal, by its cause where that is one with a name of its own; else null: the start goes on and says so, as ever */
 const endUnheard = (data, h, e) => (data && data._endsRun === true ? { ...unheard(h, lookBroke(e)), hostId: h && h.id } : null);
+/** …AND WHAT THE WINDOW SAYS of a sweep that did not run, where the start goes on. One that the machine's Hub automation list did not let through (row B-0577) is no slow link: the reason is
+ *  said, and where a person changes it */
+const sweepUnrun = (h, e) => `Couldn’t verify no other process is writing this conversation on ${h.name}${refusedByName(e) ? ' (its Hub automation did not let VibeSpace look: “Who can use it” on the machine’s row changes that)' : ''} — if it was still running there, the transcript may double-write. Watch for duplicated messages.`;
 /** a look that broke, as `k` above: its fault's code, else its kind, never its text (an ssh's text names the machine's address) */
 const lookBroke = (e) => ({ error: true, reason: String((e && (e.code || e.name)) || 'error'), ...faultOf(e) });
 /** ONE WAIT FOR THE ENDS STILL OUT, HOWEVER MANY A CREATE MEETS (rows B-ce17 and B-a621, 主开发 r16915): a held terminal's, known by its holder (src/server/dial-holds.js `ending`), and a
@@ -235,4 +239,4 @@ const endWaitOf = (data, ws, machine) => ({
 /** …did this create wait for one? What it had asked its machine before is then as old as that wait (src/spawn/dial.js chat()) */
 const endWaited = (data) => endsBy.has(data);
 
-module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, onThatLogin, paysThere, runVerdict, endUnheard, terminalStands, lookBroke, endWaitOf, endWaited };
+module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, onThatLogin, paysThere, runVerdict, endUnheard, sweepUnrun, terminalStands, lookBroke, endWaitOf, endWaited };
