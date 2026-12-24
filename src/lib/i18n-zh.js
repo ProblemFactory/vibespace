@@ -3372,6 +3372,7 @@ export default {
   "this folder holds {mountpoint}, the mount point of {who} — unmounting one would take the other with it; remove one of the two rows": "这个文件夹包含 {mountpoint}，那是 {who} 的挂载位置——卸载其中一个会把另一个一起带走；请删掉两行中的一行",
   "this machine’s device agent is an older one, so while this folder is mounted other accounts and programs on that machine can read it too — update the device agent there": "此机器上的设备代理版本较旧，所以在这个文件夹挂载期间，该机器上的其他账户和程序也能读到它——请更新那里的设备代理",
   "this machine refuses what the mount asks for, so its files cannot be read here — the folder is mounted again by itself; if this stays, unmount it and mount it again": "此机器拒绝了这个挂载的读取请求，所以在这里读不到它的文件——系统会自动重新挂载；如果一直这样，请先卸载，再重新挂载这个文件夹",
+  "this machine’s Hub automation did not let VibeSpace mount this folder by itself — press Remount now to mount it, or change that list (“Who can use it” on the machine’s row)": "这台机器的「Hub 自动化」没有让 VibeSpace 自行挂载这个文件夹——按“立即重挂”即可挂载，或更改那个列表（机器那一行的「谁能使用」）",
   "this folder is not empty, so the machine’s folder cannot be mounted over it — move its files out, then press Remount now": "此文件夹不是空的，所以机器的文件夹不能挂载在它上面——把里面的文件移走，再按“立即重挂”",
   "Gmail needs an OAuth client — pick a preset or provide a custom client id/secret (there is no built-in fallback client for Gmail)": "Gmail 需要一个 OAuth 客户端——请选一个预设或提供自定义的 client id/secret（Gmail 没有内置的备用客户端）",
   "state mismatch — restart the flow": "state 不一致——请重新开始这个流程",

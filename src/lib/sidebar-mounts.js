@@ -1728,7 +1728,7 @@ export function installSidebarMounts(Sidebar) {
         row.append(needLine({ words: pushSaidText(m.said), doors: door ? [door] : [], tone: 'fail', cls: 'mounts-push-said' }));
       }
       if (passW) { const pw = document.createElement('div'); pw.className = 'mounts-path'; pw.textContent = passW; row.append(pw); }
-      if (m.dir === 'pull' && !m.live && m.errorParams && m.errorParams.held) {   // B-844b r4: why it waits, as text (a phone has no hover)
+      if (m.dir === 'pull' && !m.live && ((m.errorParams && m.errorParams.held) || m.errorCode === 'mount_not_let')) {   // B-844b r4: why it waits, as text (a phone has no hover); row B-0577: and why the hub did not mount it
         const held = document.createElement('div');
         held.className = 'mounts-errline';
         held.textContent = pullErrorText(m);

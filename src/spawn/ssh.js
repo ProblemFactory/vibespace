@@ -401,7 +401,7 @@ function sshLadder(c) {
     if (!(data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId))) return false;   // asked here, whoever calls: a fork only reads its parent's conversation, so its parent is never swept (2.284.4)
     let sweepRefused = null;
     try {
-      const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, rc: RC, ...sweepOpts(h.id), consent: !!endAskedOf(data, { press }) });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
+      const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, rc: RC, ...sweepOpts(h.id), press, by: ws && ws._actBy });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
       if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
       sweepRefused = sweepBlock(r, h.name);
       // 主开发 r7941 (4): ADMITTED (the sweep refused nothing: a may-run pid read gone) — a kept may-run record of this conversation goes now

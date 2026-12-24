@@ -32,6 +32,7 @@ const { execFile } = require('child_process');   // (B-323e: its two probe child
 const PI = require('./proc-identity.js');   // B-323e: a probe child's end the hub may never hear, asked of /proc by its pid
 const MD = require('./server/push-mount-door.js'); // B-7f0b (r1220): a push mount's tunnel ends at its OWN door (that mount's /dav, its own pass), never the hub's whole web port
 const MW = require('./mount-error-words.js'); // B-af94: every refusal and row words BY CODE — the page words them in its language
+const { refusedByName } = require('./device-acts.js'), AS_HUB = 'system:machine-mounts';   // row B-0577: whose act a mount's is — the person's who pressed, else the hub's
 const DM = require('./device-mount'); // the pull chain (B-fcc7: read at each call — test-pull-refresh §15 drives the manager over a stub chain)
 // cure 4 (the readers' should): a pull the person REMOVED while the mount it was asked for waited is refused to the caller
 // that asked (mountPull / remount) with these words — whatever road the removal took (the boot's mark, the release, the
@@ -516,7 +517,7 @@ class MachineMounts {
   }
 
   // ── run-on-machine helpers (device link first; ssh fallback for ssh hosts) ──
-  async _run(hostId, cmd, args, { input, env, secret, sshMs = 60000 } = {}) {   // sshMs: how long the hub waits for the run over ssh
+  async _run(hostId, cmd, args, { input, env, secret, sshMs = 60000, by = null } = {}) {   // sshMs: how long the hub waits for the run over ssh · by: whose press this is (row B-0577), else the hub's own act
     // B-1754 THE RUN'S DOOR: a run handed a SECRET carries it in its INPUT, never in its words — the hub's ssh client would
     // hold it in its own argv, the machine's program in its, the device road's act line in its words. Refused by name
     // before any process starts or any device is asked; the refusal says no part of the secret
@@ -527,9 +528,10 @@ class MachineMounts {
       try {
         const dm = await this.hosts.deviceBounded(hostId, 10000);
         linked = true;
-        const r = await dm.runCmd(cmd, args, { stdin: input, ...(env ? { env } : {}), timeoutMs: 60000, by: 'system:machine-mounts' }); // lane device-act-audit (B-1754: an env is never in the act line)
+        const r = await dm.runCmd(cmd, args, { stdin: input, ...(env ? { env } : {}), timeoutMs: 60000, by: by || AS_HUB }); // lane device-act-audit (B-1754: an env is never in the act line)
         return { code: r.code, stdout: r.stdout, stderr: r.stderr, ...(r.timedOut ? { ended: 'no-code' } : {}) };   // r5954 (c): a run the device killed at its cap ended with no code of its own
       } catch (e) {
+        if (refusedByName(e)) throw e;   // row B-0577: judged by that machine's Hub automation list and not let through ⇒ answered, no failed link
         // B-1754 follow (r5828 (2)): a run handing an env never falls to ssh (ssh would drop it) — its device failure is said as
         // itself: the link did not answer (nothing ran: device_silent), the request WENT OUT and its answer never came (a lost
         // link, a timeout — it may have run there: device_silent, asked), or a refusal before the send or the device's own error
@@ -602,20 +604,20 @@ class MachineMounts {
   _said() { return this._pushSaid || (this._pushSaid = new Map()); }
   /** B-1754 follow: the refusals a re-mount's new mount would say before it touches anything (the machine's kind; Windows' road)
    *  — asked BEFORE the undo → the refusal | null */
-  async _remountRefusal(rec) {
+  async _remountRefusal(rec, by = null) {
     try { await this._pushFolderChecks(rec.hostId, rec.folder); } catch (e) { return e; }   // r5954 (d): what costs nothing to ask there
     let osNow;
-    try { osNow = await this.detectOS(rec.hostId); } catch (e) { return e; }
+    try { osNow = await this.detectOS(rec.hostId, by); } catch (e) { return e; }
     if (osNow === 'windows' || rec.os === 'windows' || rec.method === 'net-use') return this._windowsRoadRefusal(rec.hostId);
     return null;
   }
 
-  async detectOS(hostId) {
+  async detectOS(hostId, by = null) {
     // B-1754 follow (r5828 (6)): «Windows» only when uname ANSWERED that it is not there (a shell's not-found: 127 / cmd's 9009 /
     // the words; the device's spawn ENOENT); a run that did not answer (ssh's 255, a timeout, an unreachable device) is UNKNOWN —
     // asked once more, then refused by name (it used to send a Linux machine to the Windows road)
     for (let i = 0; i < 2; i++) {
-      const r = await this._run(hostId, 'uname', ['-s']);
+      const r = await this._run(hostId, 'uname', ['-s'], { by });
       const u = (r.stdout || '').trim();
       if (r.code === 0 && u) return u === 'Darwin' ? 'macos' : (u === 'Linux' ? 'linux' : 'unix');
       if (MachineMounts.unameAbsent(r)) return 'windows';
@@ -685,27 +687,27 @@ class MachineMounts {
   static freeLetterAnswer(q) { return !!q && q.code !== 0 && /\bNET\s+HELPMSG\s+2250\b/i.test(`${q.stdout || ''}\n${q.stderr || ''}`); }
   /** PURE: a device request that WENT OUT and whose answer never came (a lost link, a timeout) — it may have run there */
   static mayHaveRun(e) { return !!e && !e.stage && (e.code === 'link_lost' || e.code === 'request-timeout'); }   // r5954 (b): both by their codes
-  async _remoteHome(hostId) {
-    const r = await this._run(hostId, 'sh', ['-c', 'echo "$HOME"']);
+  async _remoteHome(hostId, by = null) {
+    const r = await this._run(hostId, 'sh', ['-c', 'echo "$HOME"'], { by });
     return (r.stdout || '').trim() || '/root';
   }
-  async _hasBin(hostId, name) {
-    const r = await this._run(hostId, 'sh', ['-c', `command -v ${name} >/dev/null 2>&1 && echo yes || echo no`]);
+  async _hasBin(hostId, name, by = null) {
+    const r = await this._run(hostId, 'sh', ['-c', `command -v ${name} >/dev/null 2>&1 && echo yes || echo no`], { by });
     return (r.stdout || '').includes('yes');
   }
 
   /** Ensure rclone on the machine: prefer ~/.vibespace/bin/rclone, else the
    *  system one, else fetch the pinned build (unzip → busybox → python3
    *  fallbacks — unzip is absent on bare Debian, real report). */
-  async _ensureRclone(hostId, osKind, { force = false } = {}) {
-    const home = await this._remoteHome(hostId);
+  async _ensureRclone(hostId, osKind, { force = false, by = null } = {}) {
+    const home = await this._remoteHome(hostId, by);
     const remoteBin = `${home}/.vibespace/bin/rclone`;
     if (!force) {
-      const has = await this._run(hostId, 'sh', ['-c', `[ -x "${remoteBin}" ] && "${remoteBin}" version >/dev/null 2>&1 && echo yes || echo no`]);
+      const has = await this._run(hostId, 'sh', ['-c', `[ -x "${remoteBin}" ] && "${remoteBin}" version >/dev/null 2>&1 && echo yes || echo no`], { by });
       if ((has.stdout || '').includes('yes')) return remoteBin;
-      if (await this._hasBin(hostId, 'rclone')) return 'rclone';
+      if (await this._hasBin(hostId, 'rclone', by)) return 'rclone';
     }
-    const arch = (await this._run(hostId, 'uname', ['-m'])).stdout.trim();
+    const arch = (await this._run(hostId, 'uname', ['-m'], { by })).stdout.trim();
     const rcArch = RCLONE_PIN_MOD.machineArch(arch), rcOs = RCLONE_PIN_MOD.osOf(osKind === 'macos');
     // 主开发 r10398 (2): a machine kind with no row is refused by name, nothing fetched (it used to take the amd64 zip — fetched, matched,
     // renamed in, and then it could not run; every later connect fetched again)
@@ -727,10 +729,11 @@ class MachineMounts {
       try {
         const dm = await this.hosts.deviceBounded(hostId, 10000);
         const chunks = [];
-        const r = await dm.runStream('sh', ['-c', script], { onData: (b) => chunks.push(b), timeoutMs: RCLONE_PIN_MOD.MACHINE_INSTALL_MAX_MS, by: 'system:machine-mounts' });
+        const r = await dm.runStream('sh', ['-c', script], { onData: (b) => chunks.push(b), timeoutMs: RCLONE_PIN_MOD.MACHINE_INSTALL_MAX_MS, by: by || AS_HUB });
         out = Buffer.concat(chunks).toString('utf8');
         if (r.code !== 0 && !landed(out)) { const e = new Error([r.timedOut ? `did not finish within ${RCLONE_PIN_MOD.MACHINE_INSTALL_MAX_MS / 1000} seconds` : r.code == null ? r.error || 'no exit code' : 'exit ' + r.code, out.slice(-200).trim()].filter(Boolean).join(': ')); e.exitCode = r.code; throw e; }
       } catch (e) {
+        if (refusedByName(e)) throw e;   // row B-0577
         const own = RCLONE_PIN_MOD.machineVerdict(e.exitCode, out);   // the script's own sentence, plain (no exit number before it)
         if (h.transport === 'dial') throw MW.refusal('rclone_install_device_failed', { detail: own || String(e.message || e).slice(0, 200) });
         // r10398 (4): the machine's own verdict on the download is final — a mismatch, no tool to check one, or (r15229 (2)) a new program that
@@ -741,7 +744,7 @@ class MachineMounts {
       }
     }
     if (!landed(out)) {
-      const fetch = await this._run(hostId, 'sh', ['-c', install], { sshMs: RCLONE_PIN_MOD.MACHINE_INSTALL_MAX_MS });
+      const fetch = await this._run(hostId, 'sh', ['-c', install], { sshMs: RCLONE_PIN_MOD.MACHINE_INSTALL_MAX_MS, by });
       out = (fetch.stdout || '') + (fetch.stderr || '');
       if (!landed(out)) throw MW.refusal('rclone_install_host_failed', { detail: RCLONE_PIN_MOD.machineVerdict(fetch.code, out) || out.slice(0, 200) });
     }
@@ -767,10 +770,10 @@ class MachineMounts {
    *  tunnel port marked this push's for that one judge), its door (not kept yet) closed here. → the error the push throws: the refusal
    *  itself when its machine side was reached (nothing of the push stands anywhere); else push_may_remain naming where (the machine not
    *  listed any more, not reached, or a Windows drive this hub could not prove its own) — never «no mount is added» over a live mount */
-  async _undoUnrecordedPush(rec, door, refused) {
+  async _undoUnrecordedPush(rec, door, refused, by = null) {
     if (rec.tunnelPort) this._pushTunnelOwned.add(rec.id);
     let side = 'not-reached';
-    try { side = await this._unmountPush(rec); } catch { side = 'not-reached'; } finally { this._pushTunnelOwned.delete(rec.id); }
+    try { side = await this._unmountPush(rec, by); } catch { side = 'not-reached'; } finally { this._pushTunnelOwned.delete(rec.id); }
     if (door) { try { await door.close(); } catch { } }
     if (side == null) return refused;
     return MW.refusal('push_may_remain', { mountpoint: String(rec.mountpoint || rec.davAddr || rec.folder || '') });
@@ -854,7 +857,7 @@ class MachineMounts {
     }
   }
 
-  async _mountPushInner(hostId, { folder, mode = 'ro', mountpoint, publicUrlFallback, now = false } = {}, act = null) {
+  async _mountPushInner(hostId, { folder, mode = 'ro', mountpoint, publicUrlFallback, now = false, by = null } = {}, act = null) {
     if (this._removingHosts?.has(hostId)) throw MW.refusal('machine_being_removed');   // B-574d S-mounts follow (主开发 r12289 S1): that machine's removal runs — a record added now would outlive it
     // expand ~ BEFORE resolving — a literal '~' resolved against cwd made the
     // token mint fail with a bare 'root does not exist' (real report)
@@ -875,8 +878,8 @@ class MachineMounts {
     // B-1754 (the fresh read's S3): a program's own words on its failure may echo what it was handed — every failure text
     // built below is cut free of the pass first (its output never reaches a message, an event or the page with it)
     const scrub = (s) => String(s || '').split(shareToken).join('…');
-    const osKind = await this.detectOS(hostId);
-    const home = await this._remoteHome(hostId);
+    const osKind = await this.detectOS(hostId, by);
+    const home = await this._remoteHome(hostId, by);
     // '~/x' typed into the dialog must mean the MACHINE's home (inc-mtl78uhs,
     // userW: argv-form mkdir made a literal '~' directory, rclone was quoted
     // so the shell never expanded it either)
@@ -906,7 +909,7 @@ class MachineMounts {
       const flight = this._netUseFlight || (this._netUseFlight = new Map()), fk = `${hostId} ${MachineMounts.davAddrOf(davUrl)}`;
       flight.set(fk, (flight.get(fk) || 0) + 1);
       try {
-      try { r = await this._run(hostId, 'cmd', ['/c', `net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken }); }
+      try { r = await this._run(hostId, 'cmd', ['/c', `net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken, by }); }
       catch (e) {
         if (e && e.code === 'device_silent' && e.asked) pushSaid = { code: 'push_unconfirmed', params: {} };
         else if (e && (e.code === 'device_silent' || e.code === 'env_needs_device')) throw (await this._windowsRoadRefusal(hostId)) || MW.refusal('push_device_silent');
@@ -930,14 +933,14 @@ class MachineMounts {
       // approval dance), then FUSE `rclone mount` when macFUSE is present,
       // then native mount_webdav; every rung's failure is kept and shown.
       // Linux keeps the single rclone path.
-      const rclone = await this._ensureRclone(hostId, osKind);
-      await this._run(hostId, 'mkdir', ['-p', mp]);
+      const rclone = await this._ensureRclone(hostId, osKind, { by });
+      await this._run(hostId, 'mkdir', ['-p', mp], { by });
       // B-1754: the share pass rides the run's INPUT (passIn) and the machine's own sh reads it (READ_PASS) — into rclone's
       // OWN environment here, into the URL mount_webdav takes below; no word the hub hands holds it (not its ssh client's
       // argv, not the machine's sh line, not a device road's act line: that one names the input's size). A run with no pass
       // on its input ends at once, said (exit 3), never a mount that signs in with nothing
       const READ_PASS = `IFS= read -r VS_PASS; [ -n "$VS_PASS" ] || { echo 'no share pass on the input' >&2; exit 3; };`;
-      const passIn = { input: shareToken + '\n', secret: shareToken };
+      const passIn = { input: shareToken + '\n', secret: shareToken, by };
       const env = `RCLONE_CONFIG_VSDAV_TYPE=webdav RCLONE_CONFIG_VSDAV_URL='${davUrl}' RCLONE_CONFIG_VSDAV_VENDOR=other RCLONE_CONFIG_VSDAV_BEARER_TOKEN="$VS_PASS"`;
       // FULL fd redirect (</dev/null >/dev/null 2>>log) is MANDATORY: without
       // it the --daemon rclone inherits the ssh channel's stdio and the
@@ -961,20 +964,20 @@ class MachineMounts {
         if (r.code !== 0) {
           // the daemon child now writes to logf too — pull its tail so the
           // dialog shows the REAL reason, not an empty message
-          const tail = await this._run(hostId, 'sh', ['-c', `tail -c 500 '${logf}' 2>/dev/null`]).catch(() => ({ stdout: '' }));
+          const tail = await this._run(hostId, 'sh', ['-c', `tail -c 500 '${logf}' 2>/dev/null`], { by }).catch(() => ({ stdout: '' }));
           const detail = scrub((r.stderr || r.stdout || '').trim() || (tail.stdout || '').trim() || `no output — see ${logf} on the machine`);
           throw new Error(`rclone ${sub} failed: ` + detail.slice(0, 400));
         }
       };
       const rungs = [];
       if (osKind === 'macos') {
-        let nfsOk = (await this._run(hostId, 'sh', ['-c', `"${rclone}" nfsmount --help >/dev/null 2>&1 && echo yes || echo no`])).stdout.includes('yes');
+        let nfsOk = (await this._run(hostId, 'sh', ['-c', `"${rclone}" nfsmount --help >/dev/null 2>&1 && echo yes || echo no`], { by })).stdout.includes('yes');
         if (!nfsOk && rclone !== 'rclone') {
           // an OWNED pre-1.66 install (the old v1.65.2 pin) — re-install at the
           // current pin so the FUSE-less rung exists; a system rclone is not ours to touch
-          try { await this._ensureRclone(hostId, osKind, { force: true }); nfsOk = (await this._run(hostId, 'sh', ['-c', `"${rclone}" nfsmount --help >/dev/null 2>&1 && echo yes || echo no`])).stdout.includes('yes'); } catch { }
+          try { await this._ensureRclone(hostId, osKind, { force: true, by }); nfsOk = (await this._run(hostId, 'sh', ['-c', `"${rclone}" nfsmount --help >/dev/null 2>&1 && echo yes || echo no`], { by })).stdout.includes('yes'); } catch { }
         }
-        const fuse = await this._run(hostId, 'sh', ['-c', 'if [ -d /Library/Filesystems/macfuse.fs ] || [ -d /Library/Filesystems/osxfuse.fs ]; then echo yes; else echo no; fi']);
+        const fuse = await this._run(hostId, 'sh', ['-c', 'if [ -d /Library/Filesystems/macfuse.fs ] || [ -d /Library/Filesystems/osxfuse.fs ]; then echo yes; else echo no; fi'], { by });
         if (nfsOk) rungs.push({ method: 'rclone-nfs', run: () => runRclone('nfs') });
         if ((fuse.stdout || '').includes('yes')) rungs.push({ method: 'rclone-webdav', run: () => runRclone('fuse') });
         rungs.push({ method: 'mount_webdav', run: async () => {
@@ -1007,7 +1010,7 @@ class MachineMounts {
     { let refused = null;
       if (this._removingHosts?.has(hostId)) refused = MW.refusal('machine_being_removed');   // (r12293 S1) the push's record
       else try { this.hosts.get(hostId); } catch (e0) { refused = e0; }   // (r12293 S1) …and still known: a machine removed meanwhile throws its own words
-      if (refused) { undone = true; throw await this._undoUnrecordedPush(rec, door, refused); } }   // (r12394 M2 (i)) its machine side undone first
+      if (refused) { undone = true; throw await this._undoUnrecordedPush(rec, door, refused, by); } }   // (r12394 M2 (i)) its machine side undone first
     if (tunnelPort) this._pushTunnelOwned.add(id);
     this._state.mounts.push(rec); made = true; if (act) act.recordId = id;   // (r12394 M3) the record is made: from here the failure road takes nothing back
     if (door) (this._doors || (this._doors = new Map())).set(id, Promise.resolve(door));
@@ -1051,7 +1054,7 @@ class MachineMounts {
     return d;
   }
 
-  async _unmountPush(rec) {
+  async _unmountPush(rec, by = null) {
     // best-effort on the machine (it may be offline) — the token is revoked
     // and the record dropped REGARDLESS, so a dead machine can't hold a live
     // credential hostage. r3813: → null when the machine's side was reached, else why not ('not-listed' | 'not-reached') — said
@@ -1061,7 +1064,7 @@ class MachineMounts {
       if (rec.method === 'rclone-webdav' || rec.method === 'rclone-nfs' || rec.method === 'mount_webdav') {
         // B-3972 (r11648): the mount point rides as an ARGUMENT of a fixed script — the release put it inside raw single quotes of the
         // script, so a quote in a pushed folder's name (the mount point is «vibespace-remote/<its name>») ran the rest there, under sh itself
-        const r = await this._run(rec.hostId, 'sh', ['-c', 'fusermount -u "$1" 2>/dev/null || umount "$1" 2>/dev/null || true', 'sh', String(rec.mountpoint)]);
+        const r = await this._run(rec.hostId, 'sh', ['-c', 'fusermount -u "$1" 2>/dev/null || umount "$1" 2>/dev/null || true', 'sh', String(rec.mountpoint)], { by });
         if (this._notReached(r, { cannotFail: true })) side = 'not-reached';   // r3982 (1): the run RESOLVES on a machine that does not reply — its own result says so
       } else if (rec.method === 'net-use') {
         // B-dfaf: only a drive letter this hub was told can be removed (a release-made record holds a posix path that names
@@ -1079,12 +1082,12 @@ class MachineMounts {
         else if (this._state.mounts.some((x) => sib(x) && x.mountpoint === drive && (x.mountedAt || 0) > (rec.mountedAt || 0))) side = 'drive-newer';
         else if (this._state.mounts.some((x) => sib(x) && !MachineMounts.isDrive(x.mountpoint) && (x.davAddr ? x.davAddr === rec.davAddr : !x.tunnelPort && !rec.tunnelPort)) || (this._netUseFlight && this._netUseFlight.get(`${rec.hostId} ${rec.davAddr}`))) side = 'drive-shared';
         else {
-          const q = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive}`]);
+          const q = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive}`], { by });
           if (this._notReached(q)) side = 'not-reached';
           else if (q.code !== 0) side = MachineMounts.freeLetterAnswer(q) ? null : 'drive-not-said';   // (a): only its own «not found» means nothing is left there
           else if (!MachineMounts.namesAddress(q.stdout, rec.davAddr)) side = 'drive-other';
           else if (rec.tunnelPort && !this._pushTunnelOwned.has(rec.id)) side = 'drive-port';   // its fresh read's S2: a tunnel port this hub does not hold now may be another's — its address proves nothing
-          else { const r = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive} /delete /y`]); side = this._notReached(r) ? 'not-reached' : r.code !== 0 ? 'drive-left' : null; }   // (b): a delete reached that failed is said
+          else { const r = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive} /delete /y`], { by }); side = this._notReached(r) ? 'not-reached' : r.code !== 0 ? 'drive-left' : null; }   // (b): a delete reached that failed is said
         }
       }
     } catch { side = 'not-reached'; }
@@ -1118,7 +1121,7 @@ class MachineMounts {
     }
   }
 
-  async _mountPullInner(hostId, { remotePath, mountpoint, now = false } = {}, act = null) {
+  async _mountPullInner(hostId, { remotePath, mountpoint, now = false, by = null } = {}, act = null) {
     if (this._removingHosts?.has(hostId)) throw MW.refusal('machine_being_removed');   // B-574d S-mounts follow (主开发 r12289 S1): that machine's removal runs — a record added now would outlive it
     const h = this.hosts.get(hostId); // throws for unknown machine
     // '~' paths are what the dialog's own autocomplete suggests — expand them
@@ -1126,7 +1129,7 @@ class MachineMounts {
     let rp = String(remotePath || '');
     if (rp === '~' || rp.startsWith('~/')) {
       const dm = await this.hosts.deviceBounded(hostId, 8000);
-      const home = String((await dm.runCmd('sh', ['-c', 'echo "$HOME"'], { timeoutMs: 8000, by: 'system:machine-mounts' })).stdout || '').trim();
+      const home = String((await dm.runCmd('sh', ['-c', 'echo "$HOME"'], { timeoutMs: 8000, by: by || AS_HUB })).stdout || '').trim();
       if (!home.startsWith('/')) throw MW.refusal('home_unresolved');
       rp = home + rp.slice(1);
       remotePath = rp;
@@ -1172,20 +1175,20 @@ class MachineMounts {
     if (act) act.recordId = rec.id;   // r12418 (a): its record stands (made or found) — a later failure is that row's to show
     let landed = true;   // (主开发 r12412 (c)) a landing that answered false is SAID (notOnDisk: the page's own sentence), never a silent «done»
     if (now) { try { landed = await this._landed(); } finally { this._landingOwed?.delete(rec.id); } if (!this._state.mounts.some((m) => m.id === rec.id)) throw removedWhileMounting(); }
-    await this._upAsked(rec);
+    await this._upAsked(rec, by);
     this._notify();
     return { ...rec, live: this._live.has(rec.id), ...(landed === false ? { notOnDisk: true } : {}) };
   }
 
   /** cure 4: the mount a caller ASKED for (mountPull / remount) — a removal meanwhile is said as itself, even when the road
    *  threw first (the link closing, a hung release: their words would be stale for a record that is gone) */
-  async _upAsked(rec) {
+  async _upAsked(rec, by = null) {
     const gone = () => !this._state.mounts.some((m) => m.id === rec.id);
-    try { await this._up(rec); } catch (e) { if (gone()) throw removedWhileMounting(); throw e; }
+    try { await this._up(rec, by); } catch (e) { if (gone()) throw removedWhileMounting(); throw e; }
     if (gone()) throw removedWhileMounting();
   }
 
-  async _up(rec) {
+  async _up(rec, by = null) {   // by: whose press this is (row B-0577); a heal, a machine's link and the sweep press nothing
     if (this._live.has(rec.id) || this._mounting.has(rec.id) || this._landingOwed?.has(rec.id)) return;   // up or being made: nothing to wait for (a second press never queues); B-574d S-mounts: a record whose press awaits its landing is brought up by that press
     // B-844b r4 (its read 3 #1a): the FIRST mount of this hub — a machine dialling in before restore's check — runs the pair check
     // first (one shared check): which record holds a folder is never decided by which machine redialled first
@@ -1246,7 +1249,7 @@ class MachineMounts {
       const remotePath = String(rec.remotePath || '').replace(/\/+$/, '') || '/';
       let entry = null;
       const h = await DM.deviceFolderMount({
-        device, machineId: rec.hostId, remotePath, mountpoint: rec.mountpoint,
+        device, machineId: rec.hostId, remotePath, mountpoint: rec.mountpoint, by,
         rcloneBin: this.rcloneBin(), log: this._logOf(rec), preCleaned: true, heldChild,   // B-323e: the witness of a child whose end may never be heard
         canRelease: () => !this._otherHolds(rec),   // B-844b: a pull removed and added again on this folder — the new record's mount stays
         // B-fcc7: its rclone exited — the mount point is already released (lazy unmount); the row says so at once, the
@@ -1286,6 +1289,8 @@ class MachineMounts {
         (this._pullErrorCodes = this._pullErrorCodes || new Map()).set(rec.id, { words, code: 'mount_not_empty', params: {} });   // 主开发's small 5: worded on the page
         if (said.get(rec.id) !== words) { said.set(rec.id, words); this._notify(); }
       }
+      // row B-0577: that machine's Hub automation list did not let the hub mount it with nobody pressing: the row says so and what a person can do (its Remount is that person's act)
+      if (refusedByName(e) && this._state.mounts.some((m) => m.id === rec.id)) { const words = MW.wordsFor('mount_not_let'), said = this._pullErrors || (this._pullErrors = new Map()); this._sayCode(rec.id, { code: 'mount_not_let', message: words }); if (said.get(rec.id) !== words) { said.set(rec.id, words); this._notify(); } }
       failed = e || true;
       (this._pullFailedAt = this._pullFailedAt || new Map()).set(rec.id, Date.now() + 5 * 60000);   // r6/r7 (reads 5 #4, 6 #4): a failed try on any road — the RANK's own mark (the sweep's backoff stays the sweep's)
       throw e;
@@ -1298,7 +1303,7 @@ class MachineMounts {
   }
 
   /** Manual remount (the pull row's ↻ — e.g. after a failed heal). */
-  async remount(id, { now = false } = {}) {
+  async remount(id, { now = false, by = null } = {}) {
     this._refuseIfUnread('mounting again');   // remainder of B-f276: a held machine-mounts.json takes no change
     const rec = this._state.mounts.find((m) => m.id === id);
     if (!rec) throw MW.refusal('unknown_mount');
@@ -1323,12 +1328,12 @@ class MachineMounts {
       // Windows' road) is asked BEFORE anything is undone — the row, its pass and whatever is on the machine stay as they are, the
       // refusal's words on the row; one that only comes after the undo says so (push_remount_lost), never «nothing was changed»
       const said = (e) => { if (this._state.mounts.some((x) => x.id === id) && MW.known(e && e.code)) { this._said().set(id, { code: e.code, params: e.params || {} }); this._notify(); } return e; };   // only a row still there, only words the table has
-      { const pre = await this._remountRefusal(rec); if (pre) throw said(pre); }
+      { const pre = await this._remountRefusal(rec, by); if (pre) throw said(pre); }
       this._said().delete(id);
       let undo = null;
-      try { undo = await this.unmount(id, { now }); } catch (e) { throw said(e); }   // r5954 (e): a REFUSED undo stops the re-mount — never two rows, two passes
+      try { undo = await this.unmount(id, { now, by }); } catch (e) { throw said(e); }   // r5954 (e): a REFUSED undo stops the re-mount — never two rows, two passes
       this._pushDown?.delete(id);
-      try { const res = await this._pushAct(hostId, { folder, mode, mountpoint: rec.method === 'net-use' ? undefined : mountpoint, now }, rkey, folderAbs, 'remount'); return { ...res, ...(undo && undo.machineSide ? { undoSide: undo.machineSide, ...(undo.drive ? { undoDrive: undo.drive } : {}) } : {}) }; }   // B-dfaf: the old drive's fate is said
+      try { const res = await this._pushAct(hostId, { folder, mode, mountpoint: rec.method === 'net-use' ? undefined : mountpoint, now, by }, rkey, folderAbs, 'remount'); return { ...res, ...(undo && undo.machineSide ? { undoSide: undo.machineSide, ...(undo.drive ? { undoDrive: undo.drive } : {}) } : {}) }; }   // B-dfaf: the old drive's fate is said
       catch (e) {
         // r12696 M-R (3): the push answered «it goes on» after the undo — said as THAT, never «stopped»: the old mount was removed, the new
         // one still runs (its row appears if it mounts; its failure is told by the late notice). Every other failure here names the loss
@@ -1349,7 +1354,7 @@ class MachineMounts {
     const pp = (async () => {
       const live = this._live.get(id);
       if (live) { try { await live.teardown(); } catch { } this._live.delete(id); }
-      await this._upAsked(rec);
+      await this._upAsked(rec, by);
       this._notify();
       return { ...rec, live: this._live.has(id) };
     })();
@@ -1359,7 +1364,7 @@ class MachineMounts {
 
   // ═══ shared lifecycle ═══
 
-  async unmount(id, { now = false } = {}) {
+  async unmount(id, { now = false, by = null } = {}) {
     this._refuseIfUnread('removing a mount');   // remainder of B-f276: a held machine-mounts.json takes no change
     const i = this._state.mounts.findIndex((m) => m.id === id);
     if (i < 0) throw MW.refusal('unknown_mount');
@@ -1382,7 +1387,7 @@ class MachineMounts {
       this._held.delete(id);
       this._proofKept?.delete(id); this._proofNever?.delete(id);   // B-02f6 remainder (r1214): «never again» ends with the record
     } else {
-      side = await this._unmountPush(rec);
+      side = await this._unmountPush(rec, by);
       this._pushTunnelOwned.delete(id);
       this._pushRetryAt.delete(id);
       this._pushDown?.delete(id);
@@ -1895,14 +1900,14 @@ class MachineMounts {
     try { return await this._unpairRun(hostId, opts); }
     finally { if (hostId) { const n = (removing.get(hostId) || 1) - 1; if (n > 0) removing.set(hostId, n); else removing.delete(hostId); } }
   }
-  async _unpairRun(hostId, { now = false, bound = null } = {}) {
+  async _unpairRun(hostId, { now = false, bound = null, by = null } = {}) {
     if (!hostId) return [];
     // THE SECOND FOLLOW (主开发 r12394 M2 (ii)): that machine's pushes and pulls IN FLIGHT end first (bounded: ACTS_WAIT_MS) — a push refused at
     // its record undoes its machine side while the machine is still known and linked; past the bound the removal goes on, said once
     if (!(await this._actsSettled(hostId))) this.log(`removing machine ${hostId}: a mount act for it still runs after ${MachineMounts.ACTS_WAIT_MS / 1000} s — the removal goes on; that act's own answer says what may remain on the machine`);
     const sides = [];   // B-dfaf's cure round (its fresh read's S3): each mount's machine side that was not plain ({ side, drive? }) — the Unpair says them
     for (const rec of [...this._state.mounts.filter((m) => m.hostId === hostId)]) {
-      try { const r = await this.unmount(rec.id); if (r && r.machineSide) sides.push({ side: r.machineSide, ...(r.drive ? { drive: r.drive } : {}) }); } catch { }
+      try { const r = await this.unmount(rec.id, { by }); if (r && r.machineSide) sides.push({ side: r.machineSide, ...(r.drive ? { drive: r.drive } : {}) }); } catch { }
     }
     if (now) { this._save({ now: true, why: 'a machine removed' }); await this._landed({ bound }); }   // B-574d S-mounts: awaited (the loop never held) — r5156: ONE landing for all its records (a person's removal), its bound shared
     // B-f276 family unit 2 (r3081): a PERSON removed this machine — its reverse-mount tokens with no record here (minted before a torn

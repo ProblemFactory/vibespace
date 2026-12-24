@@ -205,7 +205,7 @@ function dialLadder(c) {
                 let sweepRefused = null;   // B-0bd4 U1 (r6722 (i)): an unproven writer there ⇒ the resume is refused by name (a later Resume sweeps again)
                 if (data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId)) {
                   try {
-                    const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, ...sweepOpts(h.id), consent: !!endAsked });
+                    const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, ...sweepOpts(h.id), press: !(ws && ws._headless === true), by: ws && ws._actBy });
                     if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
                     sweepRefused = sweepBlock(r, h.name);
                     // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)

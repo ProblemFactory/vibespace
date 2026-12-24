@@ -429,7 +429,7 @@ async function unpairDialDevice(deviceId, { by = null } = {}) {
   // mounts' awaited teardown, which waits off the loop: an offline machine's push unmounts) and the second reuses it
   const removalBound = {};
   let machineSides = [];   // B-dfaf's cure round: each mount's machine side that was not plain — the Unpair's answer says them
-  try { machineSides = (await machineMounts.onMachineUnpaired(hosts.findByDeviceId(deviceId)?.id, { now: true, bound: removalBound })) || []; } catch { }   // r5156: one landing
+  try { machineSides = (await machineMounts.onMachineUnpaired(hosts.findByDeviceId(deviceId)?.id, { now: true, bound: removalBound, by })) || []; } catch { }   // r5156: one landing
   try { await portForwards.onMachineUnpaired(hosts.findByDeviceId(deviceId)?.id, { now: true, bound: removalBound }); } catch { }   // r5036: a person's removal lands at once (port-forwards.json held: at its lift, on the writer); S-ports: awaited — what is left of the one bound, never the loop held
   if (pairedAgain()) return { machineSides, again: true };
   // NOTHING WAITS FROM HERE to the record's removal (exit-routes.js removeOnce goes on in this very turn): no pairing can come in between

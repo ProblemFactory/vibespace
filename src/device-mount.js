@@ -382,9 +382,10 @@ const sayRefused = (id, port, e, log) => {
  *  log          logger — its lines name no folder (B-ae8c, 主开发 r15183): the caller's logger says which mount, by its record's id
  *  machineId    the machine's id, for this hub's journal alone (an older agent is said by it)
  *  onRefused    called once when the folder's server refuses the mount program (the mount stands and reads nothing)
+ *  by           whose press this is (row B-0577); none = the hub's own act, judged by that machine's Hub automation list
  * @returns {Promise<{ mountpoint, devicePort, bridgePort, teardown, released(), fenced, refused() }>}
  */
-async function deviceFolderMount({ device, machineId = null, remotePath, mountpoint, rcloneBin, vfsCacheDir, log = () => {}, onGone = null, onRefused = null, preCleaned = false, canRelease = null, heldChild = null }) {   // heldChild: the caller's witness of a child whose end may never be heard (B-323e)
+async function deviceFolderMount({ device, machineId = null, remotePath, mountpoint, rcloneBin, vfsCacheDir, log = () => {}, onGone = null, onRefused = null, preCleaned = false, canRelease = null, heldChild = null, by = null }) {   // heldChild: the caller's witness of a child whose end may never be heard (B-323e)
   let refresher = null, tornDown = false; // heldRefresher, once the mount is up
   const sawGet = (d) => { if (refresher && d.indexOf('GET ') !== -1) refresher.sawRead(); };
   // 1) ask the device to serve the folder over WebDAV on its own loopback
@@ -392,7 +393,7 @@ async function deviceFolderMount({ device, machineId = null, remotePath, mountpo
   // link's serve-folder, the mount program's ENVIRONMENT (never its argv), and the header of each request to the bridge below. A caller of
   // the bridge without it gets the agent's own 401: the bridge only carries what it is handed
   const secret = crypto.randomBytes(32).toString('base64url');
-  let sf; try { sf = await device.serveFolder(remotePath, { by: 'system:device-mount', secret }); } catch (e) { throw require('./mount-error-words.js').serveRefusal(e, remotePath); } // lane device-act-audit: a pull mount's folder server
+  let sf; try { sf = await device.serveFolder(remotePath, { by: by || 'system:device-mount', secret }); } catch (e) { throw require('./mount-error-words.js').serveRefusal(e, remotePath); } // lane device-act-audit: a pull mount's folder server
   if (!sf || !sf.port) throw require('./mount-error-words.js').refusal('serve_folder_failed', { detail: String((sf && sf.error) || 'no port') });
   const devicePort = sf.port, fenced = sf.fenced === true;
   if (fenced) unfencedSaid.delete(String(machineId || 'not named')); else sayUnfenced(machineId, log);

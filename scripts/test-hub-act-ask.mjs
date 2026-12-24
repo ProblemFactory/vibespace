@@ -905,7 +905,7 @@ console.log('— ⑥ the card in the For-you row');
 console.log('— ⑥ b a refusal by name is an answer: each caller goes on as where its act broke (row B-0577)');
 {
   // the REAL asker at the REAL send point and the REAL callers (src/remote-fs.js, src/hosts.js); what they do beside that link is a stand-in that writes it down
-  const J = JSON.stringify, M = mutantCopies('hub-act-answer', REPO), { RemoteFs } = require('../src/remote-fs.js'), gone = async () => { throw new Error('the link is gone'); };
+  const J = JSON.stringify, M = mutantCopies('hub-act-answer', REPO), { RemoteFs } = require('../src/remote-fs.js'), gone = async () => { throw Object.assign(new Error('the link is gone'), { stage: 'connect' }); };
   const acts = async (hub, by, { Fs = RemoteFs, Hm = HostManager, broken = false } = {}) => {
     const w = world({ instanceKind: 'local', hub }), over = [], codes = [], dm = broken ? Object.assign(Object.create(w.dm), { fsWrite: gone, fsMkdir: gone, fsRm: gone, runCmd: gone }) : w.dm;
     const hosts = { get: () => ({ id: 'h1', name: 'mac1' }), dataPlaneOn: () => true, deviceBounded: async () => dm, _ssh: async () => { over.push('an end'); return 'VS_OK'; }, invalidateDiscovery: () => { } };
@@ -914,12 +914,65 @@ console.log('— ⑥ b a refusal by name is an answer: each caller goes on as wh
     return { codes: codes.join(), sent: ops(w.sent).join(), over: over.join() };
   };
   const ALL = 'fs-op,fs-op,fs-op,run-cmd', four = (c) => [c, c, c, c].join(), never = await acts('nobody', 'agent:claude:c1'), asked = await acts('ask', 'system:hosts'), person = await acts('nobody', 'human:local'), cut = await acts('nobody', 'agent:claude:c1', { broken: true });
-  ok(never.codes === four('hub_act_denied') && asked.codes === four('ask_expired') && [never, asked].every((r) => r.sent === '' && r.over === ''), 'a file written, a folder made, a file removed, a program ended: what the list does not let through is refused by that name and is not done, for «Never» and for an ask nobody answers', { never, asked });
+  ok(never.codes === four('hub_act_denied') && asked.codes === 'ask_expired,ask_standing,ask_standing,ask_expired' && [never, asked].every((r) => r.sent === '' && r.over === ''), 'a file written, a folder made, a file removed, a program ended: what the list does not let through is refused by that name and is not done, for «Never» and for an ask nobody answers', { never, asked });
   ok(person.sent === ALL && person.over === '' && cut.sent === '' && cut.over === 'a write,a command,a command,an end' && cut.codes === four('sent'), 'a person\'s act goes on the device\'s link as before; where that LINK fails, each caller does as before', { person, cut });
   const deaf = M.write('src/device-acts.js', anchored(read('src/device-acts.js'), 'ASK_REFUSALS.includes(e.code)', 'false', 'the refusal not known by its name'), 'answer-unheard'), overIt = (rel, asks) => M.load(rel, anchored(read(rel), asks, asks.replace("'./device-acts.js'", J(deaf)), `${rel} over it`), 'answer-unheard');
   const red = await acts('nobody', 'agent:claude:c1', { Fs: overIt('src/remote-fs.js', "{ refusedByName } = require('./device-acts.js')").RemoteFs, Hm: overIt('src/hosts.js', "require('./device-acts.js').refusedByName(e)").HostManager });
   ok(red.sent === '' && red.over === cut.over, 'RED (the refusal not known by its name, copies): the four are taken for acts whose link failed', red);
   ok(J(DA.ASK_REFUSALS) === J(P.REFUSALS) && P.REFUSALS.every((code) => DA.refusedByName({ code })) && ![null, {}, { code: 'request-timeout' }, { code: 'op-not-allowed' }, new Error('hub_act_denied')].some((e) => DA.refusedByName(e)), 'the names are the asker\'s own table; a lost link, a timeout and the words alone are none of them', DA.ASK_REFUSALS);
+}
+
+console.log('— ⑥ c a press is its person\'s act on the machine too: the mounts (row B-0577; a design\'s knob: test-design-routes)');
+{
+  // the REAL mounts (src/machine-mounts.js, src/device-mount.js) over the REAL asker at the REAL send point; the machine's answers and the `ssh` on the hub's own path are stand-ins, the second writes down what it was started for
+  const J = JSON.stringify, M = mutantCopies('hub-act-press', REPO), MM_REL = 'src/machine-mounts.js', DMT = require('../src/device-mount.js'), MW = require('../src/mount-error-words.js'), MACHINE_MOUNTS = require('../src/machine-mounts.js');
+  const bin = path.join(tmp, 'press-bin'), sshSaid = path.join(tmp, 'press-ssh'); fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\necho started >> '${sshSaid}'\necho Linux\n`, { mode: 0o755 });
+  const FOLDER = path.join(tmp, 'press-folder'); fs.mkdirSync(FOLDER);
+  let benches = 0;
+  const bench = (list, { MMx = MACHINE_MOUNTS, dial = false } = {}) => {
+    const w = world({ instanceKind: 'local', hub: list }), dir = path.join(tmp, `press-${w.hid}-${++benches}`); fs.mkdirSync(dir); fs.rmSync(sshSaid, { force: true });
+    const wire = w.conn.mux.control; w.conn.mux.control = (m) => {   // what that machine answers: a Linux with its own mount program; no folder server
+      if (m.op !== 'run-cmd') { wire(m); return; }
+      w.sent.push(m); const line = [m.cmd, ...(m.args || [])].join(' ');
+      setImmediate(() => { const r = w.conn.pending.get(m.id); w.conn.pending.delete(m.id); r({ id: m.id, code: 0, stderr: '', stdout: line === 'uname -s' ? 'Linux\n' : line.includes('echo "$HOME"') ? '/home/u\n' : /echo yes/.test(line) ? 'yes\n' : '' }); });
+    };
+    const hosts = { get: () => ({ id: 'h1', name: 'mac1', ...(dial ? { transport: 'dial', deviceId: 'mac1' } : {}) }), dialOnline: () => true, dataPlaneOn: () => true, deviceBounded: async () => w.dm, sshArgs: () => ['u@box'], sshEnv: () => ({ PATH: `${bin}:/usr/bin:/bin` }) };
+    const revoked = [], mm = new MMx.MachineMounts({ dataDir: dir, hosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({ raw: 'a-made-up-share', rec: { id: 't1' } }), revoke: (id) => revoked.push(id) }, localPort: () => null, publicUrl: () => 'http://127.0.0.1:9' });
+    clearInterval(mm._sweep); mm._realpath = async (p) => p; mm._resolveReals = async () => { for (const r of mm._state.mounts) if (r.dir === 'pull') mm._realMp.set(r.id, r.mountpoint); return []; }; mm._recheckPairs = async () => { };
+    const who = () => [...new Set(w.sent.map((m) => m.by))].join(), overSsh = () => (fs.existsSync(sshSaid) ? 'by ssh' : '');
+    return { w, mm, who, overSsh, revoked };
+  };
+  const PULL = { id: 'mm-pull', dir: 'pull', hostId: 'h1', remotePath: '/srv/a', mountpoint: path.join(tmp, 'press-mp'), createdAt: 1 }, letGo = DMT.releaseStale; DMT.releaseStale = async () => { };   // the folder here is this suite's own: nothing is mounted on it
+  /** the four presses on a folder of here shown there, then the two on a folder of there shown here → what each came to · who the machine was asked by · whether anything went by ssh */
+  const presses = async (list, by, o) => {
+    const b = bench(list, o), did = [], go = async (name, act) => { const p = act().then((r) => (r && r.machineSide ? `${name}: ${r.machineSide}` : name), (e) => `${name}: ${e.code || e.message}`); await new Promise((r) => { setTimeout(r, 40); }); b.w.fire(); did.push(await p); return b.mm._state.mounts[0]; };
+    const row = await go('mount', () => b.mm.mountPush('h1', { folder: FOLDER, by })), again = row && await go('mount again', () => b.mm.remount(row.id, { by }));
+    if (again) await go('unmount', () => b.mm.unmount(again.id, { by }));
+    b.mm._state.mounts = [{ id: 'mm-put', dir: 'push', hostId: 'h1', folder: FOLDER, mountpoint: '/home/u/x', mode: 'ro', os: 'linux', method: 'rclone-webdav', tokenId: 't0', tunnelPort: null, mountedAt: 1 }]; await go('the machine removed', () => b.mm.onMachineUnpaired('h1', { by }).then((sides) => ({ machineSide: sides.map((x) => x.side).join() })));
+    b.mm._state.mounts = [{ ...PULL }]; await go('mounted here again', () => b.mm.remount('mm-pull', { by }));
+    return { did, who: b.who(), served: b.w.sent.filter((m) => m.op === 'serve-folder').length, over: b.overSsh(), row: b.mm.list()[0] };
+  };
+  const DID = ['mount', 'mount again', 'unmount', 'the machine removed', 'mounted here again: serve_folder_failed'], here = 'human:0123456789ab', clicks = {};   // this machine has no folder server: the ask for one went out, which is this leg's
+  for (const list of ['nobody', 'ask']) for (const dial of [false, true]) clicks[`${list}${dial ? ', dials in' : ''}`] = await presses(list, here, { dial });
+  ok(Object.values(clicks).every((r) => J(r.did) === J(DID) && r.who === here && r.served === 1 && r.over === ''), 'on a machine set to Never or to Ask, reached by ssh or dialing in: each press on a mount, either way round, is carried out there on the agent\'s link in its person\'s name; nothing is asked about it', clicks);
+  const token = await presses('nobody', null), NOBODY = ['mount: hub_act_denied', 'the machine removed: not-reached', 'mounted here again: hub_act_denied'];
+  ok(J(token.did) === J(NOBODY) && token.who === '' && token.over === '', 'a request that names no person (an agent\'s token): refused by the list\'s own name, nothing sent, nothing done', token);
+  const unnamed = M.load(MM_REL, anchored(anchored(read(MM_REL), 'timeoutMs: 60000, by: by || AS_HUB }', 'timeoutMs: 60000, by: AS_HUB }', 'the person not handed down'), 'mountpoint: rec.mountpoint, by,', 'mountpoint: rec.mountpoint,', 'nor for a folder of there'), 'press-unnamed'), redNamed = await presses('nobody', here, { MMx: unnamed });
+  ok(J(redNamed.did) === J(NOBODY), 'RED (the person not handed down, a copy): the person\'s own presses are refused', redNamed);
+  const heard = M.load(MM_REL, anchored(read(MM_REL), "        if (refusedByName(e)) throw e;   // row B-0577: judged", "        if (false) throw e;   // row B-0577: judged", 'a run\'s refusal not known by its name'), 'press-unheard'), redHeard = await presses('nobody', null, { MMx: heard });
+  ok(J(redHeard.did) !== J(NOBODY), 'RED (a run\'s refusal not known by its name, a copy): the leg above sees it', redHeard);
+  // NOBODY PRESSED: the hub's own heal of a folder of there, at its start or at that machine's link, stays the list's to judge; the row says why it is not up and what a person can do
+  const heal = async (list, o) => { const b = bench(list, o); b.mm._state.mounts = [{ ...PULL }]; b.mm.onMachineLinked('h1'); await new Promise((r) => { setTimeout(r, 40); }); b.w.fire(); await new Promise((r) => { setTimeout(r, 40); }); const row = b.mm.list()[0]; return { sent: b.who(), code: row.errorCode || null, words: row.error || '' }; };
+  const healed = { nobody: await heal('nobody'), ask: await heal('ask'), all: await heal('everyone') }, mute = M.load(MM_REL, anchored(read(MM_REL), 'if (refusedByName(e) && this._state.mounts', 'if (false && this._state.mounts', 'the row says nothing'), 'press-row-mute'), redRow = await heal('nobody', { MMx: mute });
+  ok(['nobody', 'ask'].every((k) => healed[k].sent === '' && healed[k].code === 'mount_not_let' && healed[k].words === MW.WORDS.mount_not_let) && healed.all.sent === 'system:device-mount' && healed.all.code !== 'mount_not_let', 'nobody pressed: with Never, and with an ask that nobody answers, the folder is not mounted, as before, and its row says so by a code the page words, with the way out; with Always it is asked for in the hub\'s name', healed);
+  ok(redRow.code === null && redRow.words === '', 'RED (as it was, a copy): the row says nothing', redRow);
+  DMT.releaseStale = letGo;
+  const W = MW.WORDS.mount_not_let, page = read('src/lib/sidebar-mounts.js');
+  ok(['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes(`${J(W)}:`)) && /press Remount now/.test(W) && /Who can use it/.test(W), 'its sentence is in the page\'s three languages and names both ways on: Remount now, and that list', W);
+  ok(gateOf(page.includes("(m.errorParams && m.errorParams.held) || m.errorCode === 'mount_not_let')")) && gateOf(page.includes('if (!m.live && !(m.errorParams && m.errorParams.held) && !h.notListed) {')), 'the row shows it as text, with its Remount beside it');
+  // THE DOORS: each names its person, and a request that an agent's token carries is nobody's press
+  const srv = read('server.js'), doors = srv.slice(srv.indexOf('const mountBy = '), srv.indexOf('// ── Port forwarding (B-0b60'));
+  ok((doors.match(/by: mountBy\(req\)/g) || []).length === 4 && gateOf(doors.includes('isAnyBearer(req) ? null')) && verdictOf(read('src/server/dial-pairing.js').includes('{ now: true, bound: removalBound, by }')), 'the four doors of the mounts and a machine\'s removal hand their person on');
 }
 
 console.log('— ⑦ the census');

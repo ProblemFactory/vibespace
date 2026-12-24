@@ -837,20 +837,20 @@ function create({
   /** The owner moved knobs (`values`: {<id>: value | null = back to its default}) or pressed Reset → user.json written
    *  (atomic; a plain file inside the registered folder only — a link or a non-file is refused by name; an ssh host
    *  through the one remote exec) → `file-changed` for it: every open window restyles its frames. */
-  function setTweaks({ host = null, dir, values = {}, reset = false } = {}) {
+  function setTweaks({ host = null, dir, values = {}, reset = false, by } = {}) {   // by: the person who turned the knob, on that machine too (row B-0577)
     const d = dirOf(dir);
     if (!d) return Promise.resolve(fail('bad_dir', 'name the design folder by its absolute path'));
     const h = hostOf(host);
     if (!find(h, d)) return Promise.resolve(unregistered(`${d} is not a registered design`));
     if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).length > M.TWEAK_LIMITS.tweakCount) return Promise.resolve(fail('bad_tweaks', `values must be an object {"<tweak id>": value | null} of at most ${M.TWEAK_LIMITS.tweakCount}`));
     const k = keyOf(h, d);
-    const run = (userWrites.get(k) || Promise.resolve()).then(() => writeTweaks(h, d, values, reset === true));
+    const run = (userWrites.get(k) || Promise.resolve()).then(() => writeTweaks(h, d, values, reset === true, by));
     const tail = run.catch(() => { });
     userWrites.set(k, tail);
     tail.then(() => { if (userWrites.get(k) === tail) userWrites.delete(k); });
     return run;
   }
-  async function writeTweaks(h, d, values, reset) {
+  async function writeTweaks(h, d, values, reset, by) {
     const r = await readMeta(h, d);
     if (!r.ok) return r;
     if (r.refusals.length) return fail('not_tweakable', `design.json is refused: ${r.refusals[0].why}`);
@@ -867,7 +867,7 @@ function create({
     const ordered = {};
     for (const t of decl) if (Object.prototype.hasOwnProperty.call(next, t.id)) ordered[t.id] = next[t.id];
     const text = UL.userLayerText(ordered);
-    const w = (await onMachine(h, 'write-user', { dir: d, text })) || await writeUserRemote(h, d, text);
+    const w = (await onMachine(h, 'write-user', { dir: d, text }, by || undefined)) || await writeUserRemote(h, d, text);
     if (!w.ok) return w;
     const file = path.posix.join(d, M.USER_FILE);
     const mtime = Number.isFinite(w.mtime) ? w.mtime : null;   // the machine's own lstat after the rename (the sh rung says none)

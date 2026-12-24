@@ -264,7 +264,7 @@ console.log('§3b a daemon that serves design-fs = ONE op through THE shared mod
   // shell (runCmd) still counts — a machine that serves the op is never asked for sh. A Windows agent has NO sh.
   const daemon = (info) => (rec) => {
     rec.dfs = rec.dfs || [];   // deviceBounded is asked per op: one list for the world
-    return { status: () => ({ connected: true, info }), designFs: async (action, params) => { rec.dfs.push(action); return JSON.parse(JSON.stringify(DFS.toWire(await DFS.run(action, params)))); } };
+    return { status: () => ({ connected: true, info }), designFs: async (action, params, o) => { rec.dfs.push(action); rec.dfsBy = (o && o.by) || null; return JSON.parse(JSON.stringify(DFS.toWire(await DFS.run(action, params)))); } };
   };
   const secretD = path.join(W.base, 'work/secret-dfs.json');
   fs.writeFileSync(secretD, JSON.stringify({ tweaks: { accent: '#123456' } }));
@@ -279,7 +279,7 @@ console.log('§3b a daemon that serves design-fs = ONE op through THE shared mod
     await WD.call('POST', '/api/agent/design/register', { token: 'vsst_remote', body: { dir: RK } });
     const d0 = WD.rec.dfs.length;
     const rw = await WD.call('POST', '/api/design/tweaks', { body: { host: 'box', dir: RK, values: { accent: '#abcdef', dark: true } } });
-    ok(gateOf(rw.body.ok) && WD.rec.runs === 0 && WD.rec.dfs.slice(d0).join() === 'meta,write-user' && JSON.parse(fs.readFileSync(path.join(RK, 'user.json'), 'utf8')).tweaks.dark === true, `${label}: Tweaks = ONE meta op + ONE write op through the module, no sh (${WD.rec.dfs.slice(d0).join(' + ')})`, rw.body);
+    ok(gateOf(rw.body.ok) && WD.rec.runs === 0 && WD.rec.dfs.slice(d0).join() === 'meta,write-user' && gateOf(/^human:/.test(WD.rec.dfsBy)) && JSON.parse(fs.readFileSync(path.join(RK, 'user.json'), 'utf8')).tweaks.dark === true, `${label}: Tweaks = ONE meta op + ONE write op through the module, no sh (${WD.rec.dfs.slice(d0).join(' + ')}), the write in the name of the person who turned the knob (row B-0577)`, { body: rw.body, by: WD.rec.dfsBy });
     fs.unlinkSync(path.join(RK, 'user.json'));
     fs.symlinkSync(secretD, path.join(RK, 'user.json'));
     const rl = await WD.call('POST', '/api/design/tweaks', { body: { host: 'box', dir: RK, values: { accent: '#654321' } } });

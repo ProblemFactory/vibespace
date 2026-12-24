@@ -209,7 +209,7 @@ function registerDesignRoutes(app, { design, activeSessions, getJobs = () => nul
   app.post('/api/design/tweaks', async (req, res) => {
     if (!ownerOnly(req, res)) return;
     const b = body(req);
-    try { answer(res, await design.setTweaks({ host: b.host || null, dir: b.dir || '', values: b.values === undefined ? {} : b.values, reset: b.reset === true })); }
+    try { answer(res, await design.setTweaks({ host: b.host || null, dir: b.dir || '', values: b.values === undefined ? {} : b.values, reset: b.reset === true, by: require('../device-audit.js').byOfReq(req) })); }
     catch (e) { res.status(500).json({ error: e.message, code: 'write_failed' }); }
   });
   app.post('/api/design/tweaks/request', (req, res) => {

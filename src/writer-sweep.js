@@ -236,14 +236,17 @@ done`;
  *  writerSweepOpts resolves it with the protect list). `rc` = the one builder
  *  (src/remote-command.js), HANDED by the hub's caller: the ssh road is the
  *  hub's alone, and the signed device agent bundles this file — its require
- *  graph never reaches the builder (test-remote-command ⑧). */
-async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], onOther = null, rc = null, consent = false } = {}) {
+ *  graph never reaches the builder (test-remote-command ⑧). `press`, `by` =
+ *  whose start this is, the two words the look before it is handed (src/hosts.js
+ *  findKeeperFor): a person's press is that person's act and passes the machine's
+ *  Hub automation list, a start nobody pressed asks as the hub (B-0577). */
+async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], onOther = null, rc = null, press = false, by = '' } = {}) {
   if (typeof sweep !== 'function') throw new Error('sweepWriters: no store.writerSweep hook for this harness');
   const lists = { protectSids, otherSids: typeof onOther === 'function' ? onOther(rid) : [] };
   const script = sweep(rid, shq, lists);
   try {
     const dm = await hosts.deviceBounded(hostId, connectMs);
-    const r = await dm.runCmd('sh', ['-c', script], { timeoutMs, by: 'system:writer-sweep', ...(consent === true ? { consent: true } : {}) }); // lane device-act-audit: the resume's double-writer sweep · `consent` (B-a69b): a person's press asked for the end it is to carry out
+    const r = await dm.runCmd('sh', ['-c', script], { timeoutMs, by: /^human:/.test(by || '') ? by : 'system:writer-sweep', ...(press === true ? { consent: true } : {}) }); // lane device-act-audit: the resume's double-writer sweep
     return { swept: parseSwept(r?.stdout), ...sayRefused(r?.stdout, hostId), via: 'device' };
   } catch (e) {
     // ssh hosts keep the legacy per-op channel as the fallback the data plane

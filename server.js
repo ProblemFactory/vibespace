@@ -1186,26 +1186,28 @@ const machineMounts = new MachineMounts({
 });
 setTimeout(() => { machineMounts.restore().catch(() => {}); }, 5000); // heal pull mounts + re-own push tunnel ports
 app.get('/api/machine-mounts', (req, res) => res.json({ mounts: machineMounts.list(), ...(machineMounts.unreadWords() ? { unread: machineMounts.unreadWords() } : {}), ...(machineMounts.tornCopy?.() ? { torn: machineMounts.tornCopy() } : {}) }));   // B-f276 remainder: why the list is empty while held (B-f276 family unit 2: and a torn lift's copy, r3081)
+// row B-0577: each of these presses is its person's act, there too; a request that an agent's token carries is nobody's press
+const mountBy = (req) => (require('./src/routes/vault.js').isAnyBearer(req) ? null : require('./src/device-audit.js').byOfReq(req));
 app.post('/api/machine-mounts/:hostId', async (req, res) => {
   try {
     const b = req.body || {};
     if (b.dir === 'pull') {
-      res.json(await machineMounts.mountPull(req.params.hostId, { remotePath: b.remotePath, mountpoint: b.mountpoint, now: true }));
+      res.json(await machineMounts.mountPull(req.params.hostId, { remotePath: b.remotePath, mountpoint: b.mountpoint, now: true, by: mountBy(req) }));
     } else {
       // PRIMARY transport = the agentd tunnel (inside mountPush — no public
       // address needed). The request-derived URL is only the last-resort
       // fallback for hosts without the device agent.
       let pub = b.publicUrl ? String(b.publicUrl) : null;
       if (!pub) pub = require('./src/write-origin.js').ownOriginOf(req.headers, { encrypted: !!(req.socket && req.socket.encrypted) }) || null; // the request's own origin: THE one rule
-      res.json(await machineMounts.mountPush(req.params.hostId, { folder: b.folder, mode: b.mode, mountpoint: b.mountpoint, publicUrlFallback: pub, now: true }));
+      res.json(await machineMounts.mountPush(req.params.hostId, { folder: b.folder, mode: b.mode, mountpoint: b.mountpoint, publicUrlFallback: pub, now: true, by: mountBy(req) }));
     }
   } catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ ...require('./src/mount-error-words.js').errorBody(e), ...(e && e.status === 503 && e.code ? { code: e.code } : {}) }); }
 });
 app.delete('/api/machine-mounts/:id', async (req, res) => {
-  try { res.json(await machineMounts.unmount(String(req.params.id), { now: true })); } catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ ...require('./src/mount-error-words.js').errorBody(e), ...(e && e.status === 503 && e.code ? { code: e.code } : {}) }); }
+  try { res.json(await machineMounts.unmount(String(req.params.id), { now: true, by: mountBy(req) })); } catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ ...require('./src/mount-error-words.js').errorBody(e), ...(e && e.status === 503 && e.code ? { code: e.code } : {}) }); }
 });
 app.post('/api/machine-mounts/:id/remount', async (req, res) => {
-  try { res.json(await machineMounts.remount(String(req.params.id), { now: true })); } catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ ...require('./src/mount-error-words.js').errorBody(e), ...(e && e.status === 503 && e.code ? { code: e.code } : {}) }); }
+  try { res.json(await machineMounts.remount(String(req.params.id), { now: true, by: mountBy(req) })); } catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ ...require('./src/mount-error-words.js').errorBody(e), ...(e && e.status === 503 && e.code ? { code: e.code } : {}) }); }
 });
 
 // ── Port forwarding (B-0b60, tunnel path): expose a machine's loopback
