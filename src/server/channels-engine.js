@@ -3871,7 +3871,7 @@ function create(deps = {}) {
    * (GET /api/channels/rows).
    */
   function digest(...args) { return attention.walk(() => digestWalk(...args)); }   // B-dfa4 U1: ONE walk — the judge's switch and threshold are read once inside it (attention.walk)
-  function digestWalk({ keys = null, scope = 'first' } = {}) {
+  function digestWalk({ keys = null, scope = 'first', beside = null } = {}) {
     const t = now();
     if (!keys && scope === 'totals') return { ...totalsNow(t), scope: 'totals', at: t, paused: indexHeld() ? pausedFacts() : null };   // B-f276 1b (word 8): the rail's badge scope says paused too — never «nothing needs you» over a list nobody read
     const recs = adapterRecords();
@@ -3889,6 +3889,7 @@ function create(deps = {}) {
       conversations.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
     } else if (scope !== 'accounts') { first = firstRead(byId, liveIx, ctx); conversations = first.conversations; }
     if (keys) attnPatch(keys, conversations, liveIx, byId, t);   // lane attention-predicate-shared: the kept attention rows the broadcast names
+    if (keys) goneSaid(keys, ctx.gone, liveIx, beside);   // row B-ea06: what the pages are told with them
     if (conversations) attention.note(conversations.some((v) => v.older) ? conversations.filter((v) => !v.older) : conversations);   // lane decision-attention: the judge never holds a read up — it queues (B-f37d C4a: never an older row)
     // THE TOTALS are over EVERY conversation, partial or not (the rail badge
     // reads them off each broadcast) — KEPT, not re-summed (B-f32b): a partial
@@ -4278,7 +4279,7 @@ function create(deps = {}) {
     const recs = adapterRecords();
     const byId = new Map(recs.adapters.map((r) => [r.id, r]));
     const liveIx = store.index.live();
-    const ctx = viewCtx(t);
+    const ctx = viewCtx(t, { gone: true });
     const views = new Map();
     const viewOf = (en) => { let v = views.get(en.key); if (!v) { v = rowView(byId.get(en.adapterId), en, ctx); views.set(en.key, v); } return v; };
     viewStats.pages++;
@@ -4438,7 +4439,7 @@ function create(deps = {}) {
     } finally { clearTimeout(t); }
     const hot2 = rows(plan.args);   // THE HOT PAGE AGAIN (its own refusal if the index is held now)
     if (!hot2.ok) return hot2;
-    const ctx = viewCtx(), before = plan.args.before || null;
+    const ctx = viewCtx(now(), { gone: true }), before = plan.args.before || null;
     const views = attention.walk(() => read.filter(({ x }) => !store.index.has(x.key)).map(({ rec, x }) => coldView(rec, x, ctx)));   // one walk: the judge's switch read once
     // r8638 MUST: THE CUT — a page never passes a thread it did not try. `cut` = the newest time of a live cold candidate this request
     // did NOT read, over every ready account in scope (inside its list but below the reach, or the first one beyond its list); every row
@@ -4703,7 +4704,7 @@ function create(deps = {}) {
     if (!hot2.ok) return hot2;
     const r = S.result, before = S.args.before || null;
     const byId = new Map(adapterRecords().adapters.map((x) => [x.id, x]));
-    const ctx = viewCtx(), all = r.rows.concat(r.label.rows);
+    const ctx = viewCtx(now(), { gone: true }), all = r.rows.concat(r.label.rows);
     const views = attention.walk(() => all.filter(({ acct, row }) => byId.has(acct) && !store.index.has(row.key)).map(({ acct, row }) => coldView(byId.get(acct), row, ctx)));   // one walk: the judge's switch read once
     const cut = Math.max(r.cut, r.label.cut);
     const kcuts = r.label.kcuts || [];   // C5 unit B (ii): a long run's page of the label road
@@ -4944,14 +4945,16 @@ function create(deps = {}) {
    *  walk's OWN function makes (viewCtx(t, { walk: true }): digestWalk, attnRederive, attnCount; scheduleBootPending keeps its own) and
    *  on nothing that outlives the call — no engine field, no module variable. Every one of those walks is synchronous: no await between
    *  two rows. A context made without it (every other road, and every walk that awaits: rowsMerged, convMerged, the warm-up) answers
-   *  nothing from a memo. → the account's facts, or null */
+   *  nothing from a memo. → the account's facts, or null. Row B-ea06: `gone` = goneHere's own memo (whom no wake reaches, and the roster it asks, once), for each
+   *  build of rows whose rowViews are made in one turn: the walks, a page (rowsWalk), the merged pages (their views come after their reads); never convMerged's */
   function walkAccountOf(memo, rec) {
     if (!memo || !(memo.accounts instanceof Map) || !rec || !rec.id) return null;
     let a = memo.accounts.get(rec.id);
     if (!a) { a = { facts: accountFactsOf(rec.id), self: selfIdOf(rec) }; memo.accounts.set(rec.id, a); }
     return a;
   }
-  function viewCtx(t = now(), { walk = false } = {}) {
+  function viewCtx(t = now(), { walk = false, gone = walk } = {}) {
+    if (gone === true) return { ...viewCtx(t, { walk, gone: false }), gone: new Map() };
     const outbox = new Map();
     for (const p of Object.values(store.outbox.live().proposals || {})) {
       if (!p || !p.key) continue;
@@ -5400,7 +5403,7 @@ function create(deps = {}) {
       assignment: eff ? effectiveView(rec, en, eff, t, capsNow) : null,
       // R4: WHO HAS ACCESS and WHO IS WOKEN, each principal once (its finest grain) — each principal's authority judged from ITS OWN row
       access: eff ? eff.access.map((x) => ({ principal: { kind: x.row.principal.kind, id: x.row.principal.id, name: x.row.principal.name || null }, authority: F.effectiveAuthority(x.row, capsNow).authority, source: x.source })) : [],
-      watchers: eff ? eff.watchers.map((x) => ({ principal: { kind: x.watcher.principal.kind, id: x.watcher.principal.id, name: x.watcher.principal.name || null }, notify: x.watcher.notify, mode: x.watcher.mode, digestMinutes: x.watcher.digestMinutes, source: x.source })) : [],
+      watchers: eff ? eff.watchers.map((x) => ({ principal: { kind: x.watcher.principal.kind, id: x.watcher.principal.id, name: x.watcher.principal.name || null }, notify: x.watcher.notify, mode: x.watcher.mode, digestMinutes: x.watcher.digestMinutes, source: x.source, ...(x.watcher.delivery ? { delivery: F.deliveryModeOf(x.watcher) } : {}), ...(goneHere(en, x, ctx.gone) ? { viaGone: true } : {}) })) : [],   // row B-ea06: + how it is told (one told on its next turn is free, never «wake»), and that no wake reaches it now
       held: wakeHeld(lw),
       outbox: { awaiting: ob.awaiting, unknown: ob.unknown },
       // R3 (§23, the owner 2026-09-26: "开头不要把所有消息都放进来 … 只放重要消息/conversation"): the FACTS the
@@ -6325,7 +6328,7 @@ function create(deps = {}) {
       const partial = !(full === null ? uniq.length === 0 : full) && uniq.length <= PARTIAL_MAX;
       // design 008: a non-partial broadcast is the FIRST READ's shape (bounded) — "what you show may be stale"; the
       // client re-reads the list on screen (src/lib/channel-rows.js `applyBroadcast`), never every row
-      const d = digest(partial ? { keys: uniq } : { scope: 'first' });
+      const d = digest(partial ? { keys: uniq, beside: extra ? sideKeysOf(extra) : null } : { scope: 'first' });
       // lane channel-threads: a SIDE change (reactions) / a thread's stats ride the SAME message as the RESULT —
       // `patches: {[convKey]: {[vendorId]: {reactions}}}`, `threads: {[convKey]: {[threadKey]: {count, lastAt}}}`,
       // `rereadReactions: [convKey]` past the patch bound — the window applies them IN PLACE (no new message type);
@@ -6333,6 +6336,7 @@ function create(deps = {}) {
       // `places: {[convKey]: 'landed' | 'unread'}` (B-54e3) — a page went out without its places: they are known now, or given up
       const more = extra && typeof extra === 'object' ? extra : {};
       broadcast({ type: 'channels-updated', changed: uniq.map((k) => liveIx[k] ? liveIx[k].id : k.slice(k.indexOf('/') + 1)), changedKeys: uniq, partial, digest: d, ...(more.patches ? { patches: more.patches } : {}), ...(more.revised ? { revised: more.revised } : {}), ...(more.threads ? { threads: more.threads } : {}), ...(more.places ? { places: more.places } : {}), ...(more.rereadReactions && more.rereadReactions.length ? { rereadReactions: more.rereadReactions } : {}), ...(more.authors ? { authors: more.authors } : {}) });
+      if (!goneSaying && (!partial || CG.generation() !== goneGen)) gonePass(!partial && !uniq.length);   // row B-ea06: whom no wake reaches may have moved with it
     } catch (err) { console.warn('[channels] broadcast failed:', err && err.message); }
   }
 
@@ -10006,6 +10010,57 @@ function create(deps = {}) {
     if (!waitersOf(en).includes(pk) || !(mind ? stays(look, pk, now()) : look.waits(pk))) return false;
     oweFlush(key, pk);
     return true;
+  }
+  // row B-ea06: THE CARDS SAY WHOM NO WAKE REACHES NOW. A change of a Task Group moves that answer and sends no conversation's row by itself; a write of who may read, or of
+  // who is notified, sends the rows it names, and moves the answer of others too. `goneTold` = place → whom the pages were told of there last (goneAt); null = nothing known
+  // yet, a start. A look (`goneLook`) reads the answers now and tells the pages of what moved since: the conversations by name; one whole first read, naming none, where an
+  // account's or a rule's own moved (it is drawn on many rows, and a window takes a whole read that names others as none of its own). Nothing moved, nothing is sent: a
+  // group's signal comes for every line its log takes. Asked by each such signal (membershipChanged), by the start, and after a broadcast (`notify`): a whole one, or one
+  // sent when the grants rows had moved since the last look. A start's look that must wait (the first digest is being made ready) has nothing to compare with, and a page may have
+  // read its rows before it: where a notification came by a group it sends one whole first read
+  let goneTold = null, goneGen = null, goneRun = null, goneAgain = false, goneSaying = false;
+  const goneUnder = new Map();   // room → the rules it was told under (rulesOver)
+  const goneSame = (a, b) => (a || []).join('\n') === (b || []).join('\n');
+  /** The rows of `keys` are being told as they stand now (a partial broadcast; `kept` = its walk's goneHere memo): what was told of those places is this. Not of one the broadcast
+   *  carries a side patch for (`beside`, sideKeysOf): its window answers that patch in place and reads no row, so a look tells it by a broadcast of its own. A room with access rows
+   *  of its own that falls under other rules than it was told under (a title, who is in it), or that is met for the first time, may move an account's or a rule's own answer, which
+   *  stands on more rows than these: a look too */
+  function goneSaid(keys, kept, live, beside = null) {
+    if (!goneTold) return;
+    let ask = false;
+    for (const key of keys) {
+      const res = CG.RES.conversation(key), its = goneAt(res, kept), under = live[key] ? rulesOver(live[key]) : null;
+      if (under === null) goneUnder.delete(key); else if (goneUnder.get(key) !== under) { goneUnder.set(key, under); ask = true; }
+      if (goneSame(its, goneTold.get(res))) continue;
+      if (beside && beside.has(key)) { ask = true; continue; }
+      if (its && its.length) goneTold.set(res, its); else goneTold.delete(res);
+      if (goneRun) goneAgain = true;   // a look on its way may have read it before
+    }
+    if (ask) gonePass();
+  }
+  /** `heard` = asked where every page reads its rows after this turn: by a whole broadcast that named none, right after it, and by the start. What is read in that same
+   *  turn is what they are told, and nothing is sent; read later, it may be another answer than theirs */
+  async function goneLook(heard) {
+    while (digestWarm && !stopped) { heard = false; await digestWarm.promise.then(() => {}, () => {}); }   // the first digest is being made ready: a broadcast of now would be merged with others of that time, and whole beside names
+    if (stopped || indexReading()) return 0;   // read once the index is: its landing is a whole broadcast
+    let sliceAt = Date.now(), turns = 0;
+    const gen = CG.generation(), { asked, gone } = await goneNow(goneTold, () => (Date.now() - sliceAt < STEP_SLICE_MS ? null : new Promise((r) => setImmediate(() => { turns++; sliceAt = Date.now(); r(); }))));
+    if (stopped) return 0;
+    if (digestWarm) { goneAgain = true; return 0; }
+    const was = goneTold, live = store.index.live();
+    goneTold = gone; goneGen = gen;
+    if (heard && !turns) return 0;
+    const moved = was ? [...new Set([...was.keys(), ...gone.keys()])].filter((res) => !goneSame(was.get(res), gone.get(res))) : [], whole = was ? moved.some((res) => !/^conversation:/.test(res)) : asked;
+    const keys = moved.map((res) => res.slice('conversation:'.length)).filter((key) => live[key]);   // one that left the index has no row to tell
+    if (!whole && !keys.length) return 0;
+    goneSaying = true;
+    try { if (whole) notify([], { full: true }); else notify(keys); } finally { goneSaying = false; }
+    return 1;
+  }
+  function gonePass(heard = false) {
+    if (goneRun) { goneAgain = true; return goneRun; }   // a change that arrives during a look has one more
+    goneRun = track((async () => { let n = 0; try { for (let first = heard; ; first = false) { goneAgain = false; n += await goneLook(first); if (!goneAgain || stopped) return n; } } catch (err) { log.warn(`[channels] whom no wake reaches could not be told to the pages: ${(err && err.message) || err}`); return n; } finally { goneRun = null; } })());
+    return goneRun;
   }
   /** The kept deliveries that wait for no read any more are judged again, ONCE: the wake through the owed road (it reaches only
    *  the watchers it was kept for, and keeps nothing new — L3), the note through noteRecall (its mark still unset), the
@@ -14260,7 +14315,7 @@ function create(deps = {}) {
     mayUseFor,   // unit what-it-may-use (channels-access)
     policyFor, authorityCapsFor, healP2, rotationsOf, filterFor, assignmentView, pendingOf, clearCarried, elidedTotal, statsView, wakeLatencyFor,
     accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, accountFactsOf, fanTargets, wakeEffOf,
-    storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherViews, roomReader, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf, convFor,
+    storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherViews, roomReader, goneHere, goneNow, goneAt, rulesOver, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf, convFor,
     stillSees, effectiveForAccount, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest, directoryLists,
     setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, setWatchers, removePattern,
     setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
@@ -14724,6 +14779,7 @@ function create(deps = {}) {
     try { const w = digestWarmStart(); if (w && typeof w.catch === 'function') w.catch((err) => log.warn(`[channels] the first digest's warm-up failed: ${(err && err.message) || err} — the first read builds whole`)); } catch (err) { log.warn(`[channels] the first digest's warm-up failed: ${(err && err.message) || err}`); }   // B-dfa4 cut 4
     const sweepNow = () => { try { const sw = bootSweep(); if (sw.promise) track(sw.promise.then(bootSaid, (err) => log.warn(`[channels] the boot sweep failed: ${(err && err.message) || err}`))); else bootSaid(sw.sync); } catch (err) { log.warn(`[channels] the boot sweep failed: ${(err && err.message) || err}`); } };
     if (owedAtBoot.completed.length) track(completing.then(sweepNow)); else sweepNow();
+    gonePass(true);   // row B-ea06: what the pages are told is known from here on
     try { track(releaseStaleReservations()); } catch (err) { log.warn(`[channels] boot reservation release failed: ${(err && err.message) || err}`); }
     reconcileReceiptFates().catch((err) => log.warn(`[channels] boot receipt-fate reconcile failed: ${(err && err.message) || err}`));
     const pendingNow = () => scheduleBootPending().catch((err) => { log.warn(`[channels] boot pending scan failed: ${(err && err.message) || err}`); });
@@ -15109,7 +15165,7 @@ function create(deps = {}) {
     owedPass: ['paused', 'async', 'owedTimers look → onFresh channels-engine.js:8186; timer 8139; no-op answer a count'],
     judgedRoadFor: ['refused', 'sync', 'refused while paused (no allow row): decision-road state of a filter, no index channels-engine.js:8211'],
     heldPass: ['paused', 'async', 'heldTimers look → onFresh / noteRecall channels-engine.js:5636; timer 5631; no-op answer a count'],
-    membershipChanged: ['paused', 'async', 'the rosterChanged hook channels-wiring.js:235 → rosterPass (B-4f57: the roster-listed account’s births, returns and departures, one index update) + heldDigestPass + heldPass channels-engine.js:9669; returns a Promise'],
+    membershipChanged: ['paused', 'async', 'the rosterChanged hook channels-wiring.js:235 → rosterPass (B-4f57: the roster-listed account’s births, returns and departures, one index update) + gonePass (row B-ea06: the word on the cards) + heldDigestPass + heldPass channels-engine.js:9669; returns a Promise'],
     groupDeleted: ['paused', 'async', 'row B-96a4: a deleted Task Group left the grants rows (task-groups-wiring followGroupDeletes): the index’s copies follow by the boot’s own completion, inside one index.update; held ⇒ the next start’s completion does it; no-op answer a count'],
     coldDoors: ['allow', 'const', 'B-f37d C3: the promote doors — an object; each of its doors asks the hold of the index itself (a held index answers store-blocked in its own words)'],
     rosterPass: ['paused', 'async', 'B-4f57: the roster-listed account listed by the roster’s change — admitListed / unlistedAt inside one index.update; coalesced, no timer; held ⇒ the walk lists later; no-op answer a count'],
@@ -15306,7 +15362,7 @@ function create(deps = {}) {
     attention, setJudge, labelJudged,   // lane decision-attention: the judged rows' scan, the account's "never judge", a label
     attentionFacts: { ready: () => attnInbox.ready(), drop: () => attnInbox.drop(), stats: () => attnInbox.stats() },   // B-0f37: the kept duplicate-inbox map (its suites' reads; drop = the judge switched off)
     owedPass, judgedRoadFor,
-    heldPass, membershipChanged: () => { rosterPass(); if (heldDigest.size) heldDigestPass(); return heldUnread.size || heldFlush.size ? track(heldPass()) : Promise.resolve(0); },
+    heldPass, membershipChanged: () => { rosterPass(); gonePass(); if (heldDigest.size) heldDigestPass(); return heldUnread.size || heldFlush.size ? track(heldPass()) : Promise.resolve(0); },
     groupDeleted: (resources, groups) => track(groupDeleted(resources, groups).catch((err) => { log.warn(`[channels] the channel index did not follow a deleted Task Group (the next start completes it): ${(err && (err.code || err.name)) || 'an error'}`); return { completed: [], skipped: [] }; })),   // row B-96a4
     rosterPass,   // B-4f57: the roster lists its own account at once (membershipChanged runs it; a suite awaits it by hand)   // B-43bc cure: the kept deliveries' look (the store's signal; a suite drives heldPass by hand)   // lane judged-watch-state: the owed re-judgment's look (a suite drives it by hand) + the doors' reading of a judged road
     onFresh,   // lane channel-agent-watch: the hit dispatch, driven by test-channel-agent-watch ⑤ with records the store already holds

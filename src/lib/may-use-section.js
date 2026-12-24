@@ -129,7 +129,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
       const kids = [
         ...x.rules.map((r) => line(r, '', r.detail && r.detail.authority ? authWords(r.detail.authority) : '')), moreOf({ more: x.rulesMore, moreRequest: x.rulesMoreRequest, moreOut: x.rulesMoreOut, moreClosed: x.rulesMoreClosed }, chanDoor),
         ...x.chats.map((r) => line(r, '', r.detail && r.detail.authority ? authWords(r.detail.authority) : '')), moreOf({ more: x.chatsMore, moreRequest: x.chatsMoreRequest, moreOut: x.chatsMoreOut, moreClosed: x.chatsMoreClosed }, chanDoor),
-        ...x.watch.map((r) => line({ ...r, name: t('Its notifications wake it — {name}', { name: r.name }) })),
+        ...x.watch.map((r) => line({ ...r, name: r.detail && r.detail.gone ? t('Its notifications do not wake it now — {name}', { name: r.name }) : t('Its notifications wake it — {name}', { name: r.name }) })),
         ...x.api.map((r) => line({ ...r, name: t('Raw API: {tier}', { tier: r.detail.tier }) }, '', r.detail.perDay ? t('{n} a day', { n: r.detail.perDay }) : '')),
       ].join('');
       return top + (kids ? `<div class="mu-kids">${kids}</div>` : '');

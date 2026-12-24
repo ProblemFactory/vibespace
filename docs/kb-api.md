@@ -774,7 +774,9 @@ question about another machine is the failure the rule exists to stop.
     wakes7d, lastRefusal}`; `viaGone: true` (row B-88d0) on one that is
     listed and that no wake reaches now: the Task Group it was added through
     does not cover it any more, and nothing else here does. Absent = woken,
-    or not known. The lists of the FULL view carry it too). Refusals `400 {error, code: bad-access|bad-watcher|
+    or not known. The lists of the FULL view carry it too, and so does each
+    notification in a conversation's row (row B-ea06), beside `delivery`).
+    Refusals `400 {error, code: bad-access|bad-watcher|
     duplicate-principal|watcher-needs-access|too-many-rows|bad-filter|
     bad-pattern|no-such-filter, why?, rule?, principal?, index?}` / `409
     authority-capped`. An inline filter's id is `f-<grain>|<kind:id>`, minted

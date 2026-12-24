@@ -192,6 +192,11 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "goneLook": {
+    "n": 1,
+    "kind": "reading-guarded",
+    "why": "asks indexReading() first: no look while the index reads; the start asks one once it is read"
+   },
    "handedNow": {
     "n": 2,
     "kind": "paused-road"
@@ -670,6 +675,10 @@
     "kind": "paused-road"
    },
    "finerRows": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "goneAt": {
     "n": 1,
     "kind": "paused-road"
    },

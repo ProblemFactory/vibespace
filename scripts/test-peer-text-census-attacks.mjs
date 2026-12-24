@@ -970,7 +970,7 @@ const PRINTS = {
     'c.adapter': `${V}:the account label the user gave`, 'c.key': 'judged:agentId — <adapter>/<conversation id> as a line piece (listFor; verify r3 F6)', 'c.title': 'judged:agentTitle (listFor)',
     // lane channel-agent-watch: `list --all` (the directory's rows) + `watch` / `unwatch`
     'all': `${V}:a flag the CLI reads`, 'c.directory': `${V}:a boolean`, 'c.kind': `${V}:the conversation kind enum`, 'c.members': `${V}:a count (never a name)`, 'c.lastAt': `${V}:a timestamp`,
-    'c.watched.delivery': `${V}:the delivery enum`, 'c.watched.setBy': `${V}:the origin enum`, 'target': `${O}:the conversation key / account the agent typed`,
+    'c.watched.delivery': `${V}:the delivery enum`, 'c.watched.gone': `${V}:a yes or no of the hub's own (no wake reaches it now)`, 'c.watched.setBy': `${V}:the origin enum`, 'target': `${O}:the conversation key / account the agent typed`,
     'r.dailyWakeCap': `${V}:a count`, 'r.target': 'judged:agentId — the watched key as a line piece (agentWatch)', 'r.title': 'judged:agentTitle (agentWatch)', 'r.replaced': `${V}:a boolean`,
     'on': `${O}:the keywords the agent typed, echoed`, 'r.keywords': `${O}:the keywords the agent typed (validated)`,
     // lane wake-approve-card r3: a wake ask's end (the hub's timestamp, printed as a UTC date) and a hidden pointer brought back (a boolean)
@@ -1045,7 +1045,7 @@ const PRINTS = {
     'p.reaction': `${O}:the proposal's reaction record (its fields: x.op / x.msg / x.key the caller named, x.glyph ours)`, 'x.op': `${O}:add / remove`, 'x.msg': `${O}:the message id the caller named`, 'x.glyph': `${V}:our emoji catalog's glyph`, 'x.key': `${O}:the emoji key the caller named`,
     'a.grain': `${V}:the grain enum`, 'a.adapterId': `${V}:an adapter id`, 'a.adapter': `${V}:the account label the user gave`, 'a.rule': 'user:the user\'s own pattern rule', 'a.key': 'judged:agentId — an access row\'s conversation key (accessFor; verify r3 F6)', 'a.title': 'judged:agentTitle — the access row\'s conversation title (accessFor)', 'a.via': `${V}:an enum`,
     'a.as.name': 'user:a Task Group\'s title the user gave', 'a.as.id': `${V}:a principal id`, 'a.inherited': `${V}:a flag (the row names a parent Task Group — the chain\'s cure (B))`, 'a.watched': `${V}:the watcher record (its fields: w.*)`,
-    'w.notify': `${V}:the notify mode`, 'w.digestMinutes': `${V}:a number`, 'w.mode': `${V}:a watcher mode enum`, 'w.dailyWakeCap': `${V}:a cap`, 'w.wakes24h': `${V}:a count`,
+    'w.notify': `${V}:the notify mode`, 'w.delivery': `${V}:the delivery enum`, 'w.digestMinutes': `${V}:a number`, 'w.mode': `${V}:a watcher mode enum`, 'w.dailyWakeCap': `${V}:a cap`, 'w.wakes24h': `${V}:a count`,
     // lane channel-attach-read (B-d6b9): the `attachment` verb — the saved line, its refusals and the transfer's own sentences
     'ATT_USAGE': `${V}:the usage text`, 'out': `${O}:the --out path the caller named`, 'res.status': `${V}:the HTTP status`,
     'res.body': `${V}:the answer's byte stream — written to the file, never printed (reached through the transfer's locals)`, 'res.headers': `${V}:the answer's headers — the size read off them and the one JSON header (its printed fields: info.*)`,

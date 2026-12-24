@@ -41,7 +41,7 @@ import * as F from '../channel-filter.js';
 import * as P from '../channel-policy.js';
 import * as chanCaps from '../channel-caps.js';
 // a3 i18n: route failures by CODE; a principal's kind and a Task Group's title in words.
-import { routeErrorText, wakeWhyText, principalKindText, groupTitle, principalText, accessAuthorityText, watcherHowText, grainSummaryText, clampNoteText, notifySentence, notifyAnswers, watcherOfAnswers } from './channel-words.js';
+import { routeErrorText, wakeWhyText, principalKindText, groupTitle, principalText, notifiedName, accessAuthorityText, watcherHowText, grainSummaryText, clampNoteText, notifySentence, notifyAnswers, watcherOfAnswers } from './channel-words.js';
 // the ONE principal picker (search + list, keyed, recent picks) — never a <select> of the whole roster
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { goneGroupWords, archivedNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
@@ -1125,7 +1125,7 @@ export async function showNotifyDialog(app, target) {
     return;
   }
   body.appendChild(noteEl(t('Who is woken when new messages arrive here, and on what. Only the agents and groups with access are listed; nobody listed = nobody is woken.')));
-  if (st.kind === 'conversation' && st.inherited.length) body.appendChild(noteEl(t('Also notified here through the account or a rule: {list}. A notification saved here replaces that agent\'s own for this conversation only.', { list: st.inherited.map((w) => principalText(w.principal)).join(', ') })));
+  if (st.kind === 'conversation' && st.inherited.length) body.appendChild(noteEl(t('Also notified here through the account or a rule: {list}. A notification saved here replaces that agent\'s own for this conversation only.', { list: st.inherited.map(notifiedName).join(', ') })));
   if (st.latencyNote) body.appendChild(noteEl(st.latencyNote));
   if (principals.some((p) => p.kind === 'group')) body.appendChild(noteEl(t('A group wakes one of its live sessions in turn (round-robin).')));
   if (memberOf.size) body.appendChild(noteEl(t('Sessions of {groups} inherit its access — pick one to wake it as itself, under its own daily cap.', { groups: [...memberOf.values()].join(', ') })));

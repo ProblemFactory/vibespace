@@ -644,6 +644,48 @@ function create(engineCtx) {
     const byList = (rows, x) => F.memberStill(w, [x], { rows: [...rows, ...finer.site], repickRows: finer.site }) && !!F.letsRead([...rows, ...finer.site], x);
     return !ends || ends.some((x) => finer.rooms.some((r) => r.stands(w, finer.rule, x) !== 'gone') || finer.lists.some((rows) => byList(rows, x)));
   }
+  /** …in the words an agent reads about its own */
+  const GONE = 'not delivered now — it was set through a Task Group that does not cover you here now — it fires again once that group covers you, or you have access of your own';
+  /** row B-ea06: that word for one entry of a conversation's answer (`effectiveFor`), for the lists and the cards: asked at the grain the entry stands at. `kept` =
+   *  one build's own: a grain (an account's is one for all its conversations), its answer about each one it notifies (`said`) and the roster are read once in it */
+  const rosterIn = (kept) => () => { if (!kept.has('roster')) kept.set('roster', membersNow()); return kept.get('roster'); };
+  function goneHere(en, x, kept = new Map()) {
+    const w = x && x.watcher, conv = !!x && x.source === 'conversation';
+    if (!w || !w.via) return false;
+    const res = conv ? CG.RES.conversation(en.key) : x.source === 'account' ? CG.RES.account(en.adapterId) : CG.RES.rule(x.patternId);
+    if (!kept.has(res)) {
+      const g = conv ? readGrainHolder(en.adapterId, 'conversation', en) : grainReadAt(en.adapterId, { kind: x.source, id: x.patternId });
+      kept.set(res, { gone: g ? goneFrom(conv ? { kind: 'conversation', holder: en } : { kind: x.source, rec: { id: en.adapterId } }, g, rosterIn(kept)) : () => false, said: new Map() });
+    }
+    const at = kept.get(res), pk = pkOf(w.principal);
+    if (!at.said.has(pk)) at.said.set(pk, at.gone(w));
+    return at.said.get(pk);
+  }
+  /** …and all of them now: `gone` = the place → whom it names there (goneAt); `asked` = a notification came by a group somewhere. The walk is over the places that notify
+   *  somebody, never over the conversations. `breathe` = the caller's slice of the loop: a promise to wait for, or null = go on in this turn. A place that cannot be read
+   *  keeps what was told of it last (`was`), and never ends the walk: the others are told */
+  async function goneNow(was, breathe) {
+    const gone = new Map(), kept = new Map(); let asked = false, unread = 0, why = null;
+    for (const res of CG.resourcesOf(CG.DOORS.watch)) {
+      const wait = breathe(); if (wait) await wait;
+      let its = null;
+      try { its = goneAt(res, kept); } catch (err) { unread++; why = why || err; its = (was && was.get(res)) || null; }
+      if (its) asked = true;
+      if (its && its.length) gone.set(res, its);
+    }
+    if (unread) log.warn(`[channels] whom no wake reaches could not be read at ${unread} of the places that notify somebody (what was told of them last stands): ${(why && why.message) || why}`);
+    return { asked, gone };
+  }
+  /** whom one place notifies and no wake reaches now, by name, in one order; null = nobody it notifies came by a group */
+  function goneAt(res, kept = new Map()) {
+    const [, kind, id] = /^(account|rule|conversation):(.+)$/.exec(res) || [], h = kind === 'conversation' ? store.index.live()[id] : kind === 'rule' ? patternById(id) : kind === 'account' ? accountGrainOf(id) : null;
+    if (!h || !Array.isArray(h.watchers) || !h.watchers.some((w) => w && w.via)) return null;
+    const adapterId = kind === 'account' ? id : h.adapterId, at = kind === 'rule' ? 'pattern' : kind, g = readGrainHolder(adapterId, at, h), gone = goneFrom({ kind: at, holder: h, rec: { id: adapterId } }, g, rosterIn(kept));
+    return g.watchers.filter((w) => w.via && gone(w)).map((w) => pkOf(w.principal)).sort();
+  }
+  /** …and which rooms move the answer of others: one with access rows of its own may let in whom the account's row, or a rule's, leaves out (finerRows), and where it does turns on the
+   *  rules it falls under. Those, as one word; null = it has no such row, and moves no answer but its own */
+  const rulesOver = (en) => (CG.conversationGrants(en.key).length ? patternsOf(en.adapterId).filter((pa) => pa.pattern && F.matchConversation(pa.pattern, convFacts(en)).hit).map((pa) => pa.id).sort().join() : null);
   /** a grain's notifications as a dialog draws them, that word on the ones it holds for */
   const watcherViews = (site, g, t, below) => { const gone = goneFrom(site, g, undefined, undefined, below); return g.watchers.map((w) => ({ ...watcherView(w, t), ...(gone(w) ? { viaGone: true } : {}) })); };
   /** lane channel-agent-watch W3: who may be notified on this conversation WITHOUT an access row of its own — access
@@ -1514,7 +1556,7 @@ function create(engineCtx) {
     const mine = cur.watchers.find((w) => pkOf(w.principal) === pk);
     if (mine && F.watchOriginOf(mine) === 'user') {
       return { ok: true, already: true, setBy: 'user', delivery: F.deliveryModeOf(mine), notify: mine.notify, target: tg.key || tg.adapterId,
-        note: `the user already notifies you here (${F.deliveryModeOf(mine) === 'next-turn' ? 'on your next turn' : mine.notify === 'digest' ? 'a digest' : 'a wake'}) — that row is theirs; nothing was changed` };
+        note: `the user already notifies you here (${F.deliveryModeOf(mine) === 'next-turn' ? 'on your next turn' : mine.notify === 'digest' ? 'a digest' : 'a wake'}) — that row is theirs; nothing was changed${goneFrom({ kind: tg.grain.kind, holder: tg.en, rec: { id: tg.adapterId } }, grainReadAt(tg.adapterId, tg.grain))(mine) ? `; it is ${GONE}` : ''}` };   // row B-ea06
     }
     // verify r1 F1: the USER removed this agent's own row here (Notify…'s whole-list save) — the removal STICKS: a direct
     // re-registration is refused by name; a `wake` ask may still be filed (the user decides; their Approve lifts the mark)
@@ -1552,7 +1594,6 @@ function create(engineCtx) {
     // grain read by THE one reader (`g` = readGrainHolder / grainReadAt); its STORED rows listed, an inert one marked
     const INERT = { conversation: 'inert — no access to this conversation here or above it (its account, a rule) — it fires again only if a person grants it', account: 'inert — no access on the account — it fires again only if a person grants it', pattern: 'inert — no access on the rule or the account — it fires again only if a person grants it' };
     // row B-88d0: a row in effect is told as a wake asks it (`via` only where the group decides), and one no wake reaches is no live one
-    const GONE = 'not delivered now — it was set through a Task Group that does not cover you here now — it fires again once that group covers you, or you have access of your own';
     const rowsOf = (g, site) => {
       if (!g) return [];
       const stands = standsAt(site, g), gone = goneFrom(site, g, membersNow, stands);
@@ -2438,6 +2479,7 @@ function create(engineCtx) {
     }
     const out = [];
     let more = 0, moreRequestable = 0, listed = 0, listedDir = 0;
+    const kept = new Map();   // row B-ea06: goneHere's, for this one list
     for (const { en, rec, reach } of sel.rows()) {
       if (reach.level === 'hidden') {
         // lane channel-agent-watch W2: `list --all` — the account's directory names a conversation the agent may not
@@ -2450,7 +2492,7 @@ function create(engineCtx) {
       }
       if (listed >= LIST_FOR_MAX) { more++; continue; }
       listed++;
-      out.push(agentRowOf(ctx, rec, en, reach, t));
+      out.push(agentRowOf(ctx, rec, en, reach, t, { kept }));
     }
     more += sel.dropped.visible; moreRequestable += sel.dropped.hidden;
     const seen = new Set(out.map((c) => c.adapterId));
@@ -2465,7 +2507,7 @@ function create(engineCtx) {
   /** B-f37d C4d (主开发 r9231 (7)): ONE MAKER for a row of an agent's list — a hot row and an older one alike (the same fields, the
    *  title through the same belt; an older row adds `older: true`, its entry made by the engine's coldEntryOf). `reach.level` hidden =
    *  a directory row the agent may REQUEST (its title, kind, last activity and member count — never a message, never a name). */
-  function agentRowOf(ctx, rec, en, reach, t, { older = false } = {}) {
+  function agentRowOf(ctx, rec, en, reach, t, { older = false, kept } = {}) {
     const mark = older ? { older: true } : {};
     if (reach.level === 'hidden') {
       // lane channel-agent-watch W2: `list --all` — the account's directory names a conversation the agent may not
@@ -2494,7 +2536,7 @@ function create(engineCtx) {
         // may then go at once (`policyReadsAtSend`) — the list says so, never «the user approves» alone
         ...(() => { const pf = policyFor(rec, en); return { policy: pf.mode, policySource: pf.source, ...(pf.source === 'audience' ? { policyWhy: pf.audienceWhy } : {}), ...(pf.source === 'audience' && pf.audienceWhy === 'unknown' && acc.some((x) => x.row.authority === 'send') ? { policyReadsAtSend: true } : {}) }; })(),
         access: acc.length ? { authority, via: acc[0].source, as: acc[0].row.principal.kind } : null,
-        watched: wat.length ? { notify: wat[0].watcher.notify, mode: wat[0].watcher.mode, via: wat[0].source, as: wat[0].watcher.principal.kind, delivery: F.deliveryModeOf(wat[0].watcher), setBy: F.watchOriginOf(wat[0].watcher) } : null,
+        watched: wat.length ? { notify: wat[0].watcher.notify, mode: wat[0].watcher.mode, via: wat[0].source, as: wat[0].watcher.principal.kind, delivery: F.deliveryModeOf(wat[0].watcher), setBy: F.watchOriginOf(wat[0].watcher), ...(goneHere(en, wat[0], kept) ? { gone: true } : {}) } : null,   // row B-ea06: `gone` = it is not delivered now
         // the pre-R4 names (a CLI older than this server reads them)
         assigned: acc.length > 0, assignedVia: acc.length ? acc[0].source : null, authority,
         // row B-8e40: null = not known just now, said also where none waits (whether something stands here is told to nobody); `awaitingUnshown` = how many more may be its own and are not shown to be. The CLI says both
@@ -2687,7 +2729,8 @@ function create(engineCtx) {
     };
     const pv = pick(hot.conversations.filter((x) => x.level !== 'requestable'), vis);
     const pr = pick(hot.conversations.filter((x) => x.level === 'requestable'), req);
-    const build = (x) => x.row || agentRowOf(ctx, x.c.rec, x.c.en, x.c.reach, t0, { older: true });
+    const kept = new Map();   // row B-ea06: goneHere's, for this one page
+    const build = (x) => x.row || agentRowOf(ctx, x.c.rec, x.c.en, x.c.reach, t0, { older: true, kept });
     const conversations = [...pv.keep, ...pr.keep].sort(byOrder).map(build);
     const more = (Number(hot.more) || 0) + pv.left.length, moreRequestable = (Number(hot.moreRequestable) || 0) + pr.left.length;
     const moreOlder = cut > -Infinity || kcuts.length > 0;
@@ -4198,7 +4241,7 @@ function create(engineCtx) {
           // the chain's cure (B): a group row this conversation is NOT a member of reached it through its lineage — said so, never «as a member»;
           // the cure's cure: the MODEL's mark (rowNames' verdict), never the lineage re-derived here from ctx.groups
           const viaParent = r.principal.kind === 'group' && (F.rowVerdict(r, ctx) || {}).inherited === true;
-          out.push({ adapterId: rec.id, adapter: label, grain, ...extra, via: r.principal.kind, ...(viaParent ? { inherited: true } : {}), as: { kind: r.principal.kind, id: r.principal.id, name: r.principal.name || null }, authority: r.authority, watched: w ? { notify: w.notify, mode: w.mode, digestMinutes: w.digestMinutes, dailyWakeCap: w.dailyWakeCap, receiptWake: !!w.receiptWake, wakes24h: ledgerView(w.stats, t).wakes24h } : null });
+          out.push({ adapterId: rec.id, adapter: label, grain, ...extra, via: r.principal.kind, ...(viaParent ? { inherited: true } : {}), as: { kind: r.principal.kind, id: r.principal.id, name: r.principal.name || null }, authority: r.authority, watched: w ? { notify: w.notify, mode: w.mode, digestMinutes: w.digestMinutes, dailyWakeCap: w.dailyWakeCap, receiptWake: !!w.receiptWake, ...(w.delivery ? { delivery: F.deliveryModeOf(w) } : {}), wakes24h: ledgerView(w.stats, t).wakes24h } : null });   // row B-ea06: + how it is told
         }
       };
       const acct = accountGrainOf(rec.id);
@@ -4538,12 +4581,14 @@ function create(engineCtx) {
       if (listed(v)) answers.push({ door: 'channel-reach', resource: `conversation:${key}`, name: g.name, parent: g.parent, ...v });
     }
     // the notifications that wake it (a grain's watch row — the fan-out's own question)
+    const goneIn = new Map();   // row B-ea06: the roster, once for this list
     for (const res of CG.resourcesOf(CG.DOORS.watch)) {
       const g = grainOf(res);
       if (!g) continue;
       const v0 = cid ? CG.watchAdmitsFor(res, { cid, groups, inherited: inh, groupsUnreadable: RF.groupsUnreadable }) : { ok: false, code: 'not_granted' };
       const v = v0.ok ? { ok: true, via: v0.via, ...(v0.groupId ? { groupId: v0.groupId } : {}) } : refusal(v0);
-      if (listed(v)) answers.push({ door: 'channel-watch', resource: res, name: g.name, parent: g.parent, ...v, detail: { grain: g.kind } });
+      const gone = v.ok && v.via === 'conversation' && (goneAt(res, goneIn) || []).includes(pkOf({ kind: 'agent', id: cid }));   // row B-ea06: set for it by name, and no wake reaches it now
+      if (listed(v)) answers.push({ door: 'channel-watch', resource: res, name: g.name, parent: g.parent, ...v, detail: { grain: g.kind, ...(gone ? { gone: true } : {}) } });
     }
     // the raw-API tier (channel-acl effectiveApi: the widest tier a grant that admits it holds)
     const api = CG.apiGrants();
@@ -4564,7 +4609,7 @@ function create(engineCtx) {
     mayUseFor,   // unit what-it-may-use
     policyFor, policyRequiresReview, authorityCapsFor, healP2, rotationsOf, filterFor, assignmentView, pendingOf, clearCarried, elidedTotal,
     statsView, wakeLatencyFor, accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, accountFactsOf, fanTargets,
-    wakeEffOf, storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherViews, roomReader, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf,
+    wakeEffOf, storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherViews, roomReader, goneHere, goneNow, goneAt, rulesOver, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf,
     convFor, stillSees, effectiveForAccount, accountScopeGrants, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest,
     directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, setWatchers,
     removePattern, setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,

@@ -357,7 +357,7 @@ try {
     ok(/code === 'cold-gone' \|\| code === 'older-place-moved' \? 410/.test(RT), 'the route answers a place no longer in the generation 410 (named, gone as a removal is — never a retry-able code, never a bare failure)');
     const body = (name) => { const i = ACC_SRC.indexOf(`function ${name}(`); return i < 0 ? '' : ACC_SRC.slice(i, ACC_SRC.indexOf('\n  }\n', i)); };
     const makers = (ACC_SRC.match(/level: 'requestable', directory: true/g) || []).length;
-    ok(makers === 1 && /out\.push\(agentRowOf\(ctx, rec, en, reach, t\)\)/.test(body('listFor')) && /agentRowOf\(ctx, x\.c\.rec, x\.c\.en, x\.c\.reach, t0, \{ older: true \}\)/.test(body('listColdFor')),
+    ok(makers === 1 && /out\.push\(agentRowOf\(ctx, rec, en, reach, t\)\)/.test(body('listFor')) && /agentRowOf\(ctx, x\.c\.rec, x\.c\.en, x\.c\.reach, t0, \{ older: true, kept \}\)/.test(body('listColdFor')),
       `ONE row maker: the requestable row is built in ${makers} place; listFor and listColdFor both build through agentRowOf (r9231 (7))`);
   }
 

@@ -8107,6 +8107,7 @@ export default {
   "(A digest cannot be capped at 0 — it is read as 1. Set at least 1 to save.)": "（摘要不能把上限设为 0 —— 会按 1 处理。至少设为 1 才能保存。）",
   "This notification's rule is missing from the store — nobody is woken by it until you pick the messages again.": "这条通知的规则已不在存储里 —— 在你重新选定消息之前，它不会唤醒任何人。",
   "Not woken now — it was added through a Task Group that no longer covers it.": "现在不会被唤醒 —— 它是经由一个任务组加入的，而这个任务组已不再涵盖它。", // row B-88d0
+  "{name} (not woken now)": "{name}（现在不会被唤醒）", // row B-ea06
   // lane live-input (2026-09-27): paste + IME into the agent's browser, copy out, the fit chip and the recording chip in plain words
   "Copied in the page — click to copy": "已在网页里复制 — 点这里放进剪贴板",
   "Text was copied in the agent’s browser. It goes on your clipboard only by your own copy key, or by this click — click to copy it.": "agent 的浏览器里复制了文字。只有你自己按的复制键、或这里的一次点击，才会把它放进你的剪贴板 — 点击即可复制。",
@@ -17114,6 +17115,7 @@ export default {
   "Desktop app windows shared with it": "共享给它的桌面应用窗口",
   "Given to this conversation itself · {authority} — untick to take it back": "给了这个对话本身 · {authority} —— 取消勾选即收回",
   "Its Task Groups could not be read — what comes through a group is unknown": "读不到它所在的任务组 —— 经任务组得来的权限未知",
+  "Its notifications do not wake it now — {name}": "它的通知现在不会唤醒这个对话 —— {name}", // row B-ea06
   "Its notifications wake it — {name}": "它的通知会唤醒这个对话 —— {name}",
   "Job {job} uses {entry} at every start": "后台任务 {job} 每次启动都会用 {entry}",
   "Machines that lend it their network, or run commands for it": "借网络给它、或替它跑命令的机器",

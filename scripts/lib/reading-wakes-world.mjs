@@ -22,7 +22,7 @@ export function cut(of, head, tail, what) {
 }
 /** A scene that is not formed, or a section that cannot go on, is a red by its name, and what comes after it is run all the same: one of them hid all that stood behind it.
  *  `NOTHING` = what such a scene answers: no leg is green over it */
-export const whereOf = (e) => `${String((e && e.message) || e).slice(0, 600)} — at ${[...String((e && e.stack) || '').matchAll(/(?:task-group-[a-z-]+|notified-by-own-access|asleep-wake-held|own-access-world|reading-wakes-world)\.mjs:(\d+)/g)].map((m) => m[1]).join(' < ')}`;
+export const whereOf = (e) => `${String((e && e.message) || e).slice(0, 600)} — at ${[...String((e && e.stack) || '').matchAll(/(?:task-group-[a-z-]+|notified-by-own-access|asleep-wake-held|not-woken-names|own-access-world|reading-wakes-world)\.mjs:(\d+)/g)].map((m) => m[1]).join(' < ')}`;
 const NOTHING = new Proxy(function nothing() { }, { get: (_, k) => (k === 'then' ? [''] : k === 'toString' || k === Symbol.toPrimitive ? () => '' : NOTHING), apply: () => NOTHING });
 /** one part of a suite: what throws in it is a red by its name, and its time is said */
 export const sectionOf = (ok, tidy = () => { }) => async (name, run) => { const t = Date.now(); try { await run(); } catch (e) { ok(false, `${name} is run to its end`, whereOf(e)); } finally { tidy(); console.log(`  [${name}: ${Date.now() - t} ms]`); } };
