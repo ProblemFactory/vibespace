@@ -25,35 +25,72 @@ function walk(node, fn) {
 }
 const hasBy = (args) => args.some((a) => a && a.type === 'ObjectExpression' && a.properties.some((p) => p.type === 'Property' && !p.computed && ((p.key.type === 'Identifier' && p.key.name === 'by') || (p.key.type === 'Literal' && p.key.value === 'by'))));
 
-/** The hub's source files the census reads (repo-relative). */
+const LISTED = new Map();
+/** The hub's source files the census reads (repo-relative); listed once a process. */
 export function censusFiles(root) {
+  if (LISTED.has(root)) return LISTED.get(root);
   const all = execFileSync('git', ['-C', root, 'ls-files', '-co', '--exclude-standard', 'src', 'server.js'], { encoding: 'utf8' }).split('\n').filter(Boolean);
-  return all.filter((f) => f.endsWith('.js') && !f.startsWith('src/lib/') && f !== 'src/agentd/client.js' && fs.existsSync(path.join(root, f)));
+  LISTED.set(root, all.filter((f) => f.endsWith('.js') && !f.startsWith('src/lib/') && f !== 'src/agentd/client.js' && fs.existsSync(path.join(root, f))));
+  return LISTED.get(root);
+}
+
+// ONE READING OF A FILE, KEPT (r17425): the hub's sources are read once a process, and a file is parsed only if its text holds what a census asks
+// for; the scenes of a suite that change one file (`override`) read that one anew, over the kept rest. A tree is taken to stand still under a suite.
+const KEPT = new Map();
+const own = (override, f) => Object.prototype.hasOwnProperty.call(override, f);
+/** a file as the censuses read it: `facts()` (its one parse), `holds(re)` (is the text worth that parse; asked once for each pattern) */
+function sheet(text) {
+  let facts = null; const held = new Map();
+  return { facts: () => (facts = facts || factsOf(text)), holds: (re) => { if (!held.has(re)) held.set(re, re.test(text)); return held.get(re); } };
+}
+const sheetOf = (root, f, override) => {
+  if (own(override, f)) return sheet(override[f]);
+  const k = path.join(root, f); if (!KEPT.has(k)) KEPT.set(k, sheet(fs.readFileSync(k, 'utf8')));
+  return KEPT.get(k);
+};
+/** line of a place in a text, as the parser counts them (its own count doubles the time of a parse) */
+const linesOf = (text) => { const at = [0]; for (const m of text.matchAll(/\r\n?|[\n\u2028\u2029]/g)) at.push(m.index + m[0].length); return (pos) => { let a = 0, b = at.length; while (b - a > 1) { const m = (a + b) >> 1; if (at[m] <= pos) a = m; else b = m; } return a + 1; }; };
+/** → { error } or { named, marks }: `named` = the functions whose `by` has a name of the hub for its default; `marks`, in the text's order = each
+ *  `system:…` written out ({ what, start }) and each call ({ call, member, receiver, argc, by, none }) */
+function factsOf(text) {
+  const opts = (sourceType) => ({ ecmaVersion: 'latest', sourceType, allowHashBang: true, allowReturnOutsideFunction: sourceType === 'script', allowAwaitOutsideFunction: true });
+  let ast; try { ast = acorn.parse(text, opts('script')); } catch { try { ast = acorn.parse(text, opts('module')); } catch (error) { return { error, named: [], marks: [] }; } }
+  const line = linesOf(text), named = [], marks = [];
+  walk(ast, (n) => {
+    const fn = /Function/.test(n.type) ? n : (n.type === 'MethodDefinition' || n.type === 'Property') && n.value && /Function/.test(n.value.type) ? n.value : null;
+    const of = fn && (n === fn ? fn.id && fn.id.name : !n.computed && n.key.name), by = of && paramsOf(fn);
+    if (by && by.value.type === 'Literal' && HUB_NAME.test(String(by.value.value))) named.push({ name: of, at: by.at, start: by.value.start });
+    if (n.type === 'Literal' && typeof n.value === 'string' && n.value.startsWith('system:')) marks.push({ what: n.value, start: n.start, line: line(n.start) });
+    if (n.type === 'TemplateElement' && String(n.value.cooked).startsWith('system:')) marks.push({ what: String(n.value.cooked), start: -1, line: line(n.start) });
+    if (n.type !== 'CallExpression' || !n.callee) return;
+    const c = n.callee, member = c.type === 'MemberExpression' && !c.computed, name = member ? c.property.name : c.name;
+    if (name) marks.push({ call: name, member, receiver: member && Object.prototype.hasOwnProperty.call(RECEIVER, name) ? text.slice(c.object.start, c.object.end) : '', argc: n.arguments.length, by: hasBy(n.arguments), none: n.arguments.map((a) => a.type === 'Identifier' && a.name === 'undefined'), line: line(n.start) });
+  });
+  const defaults = new Set(named.map((d) => d.start));
+  return { named, marks: marks.filter((m) => m.call || !defaults.has(m.start)) };
 }
 
 /** → { calls: [{file, line, method, ok}], missing: [...the calls without a by] }. `override` = { file: text } (a mutant). */
 export function censusActCalls({ root, files = null, override = {} } = {}) {
   const DA = require(path.join(root, 'src', 'device-acts.js'));
-  const methods = new Set(DA.CLIENT_ACT_METHODS);
+  const methods = new Set(DA.CLIENT_ACT_METHODS), asked = patternOf('acts', DA.CLIENT_ACT_METHODS, () => `\\.(?:${DA.CLIENT_ACT_METHODS.join('|')})\\(`);
   const calls = [];
   for (const f of files || censusFiles(root)) {
-    const text = Object.prototype.hasOwnProperty.call(override, f) ? override[f] : fs.readFileSync(path.join(root, f), 'utf8');
-    if (!DA.CLIENT_ACT_METHODS.some((m) => text.includes('.' + m + '('))) continue;
-    let ast;
-    const opts = (sourceType) => ({ ecmaVersion: 'latest', sourceType, allowHashBang: true, locations: true, allowReturnOutsideFunction: sourceType === 'script', allowAwaitOutsideFunction: true });
-    try { ast = acorn.parse(text, opts('script')); }
-    catch { try { ast = acorn.parse(text, opts('module')); } catch (e) { calls.push({ file: f, line: (e.loc && e.loc.line) || 0, method: '(parse)', ok: false, why: 'unparseable: ' + e.message }); continue; } }
-    walk(ast, (n) => {
-      if (n.type !== 'CallExpression' || !n.callee || n.callee.type !== 'MemberExpression' || n.callee.computed) return;
-      const m = n.callee.property && n.callee.property.name;
-      if (!methods.has(m)) return;
-      const hostArg = DA.HOST_ARG_METHODS[m];
-      if (hostArg != null) { const a = n.arguments[hostArg]; if (!a || (a.type === 'Identifier' && a.name === 'undefined')) return; }
-      calls.push({ file: f, line: n.loc.start.line, method: m, ok: hasBy(n.arguments) });
-    });
+    const at = sheetOf(root, f, override); if (!at.holds(asked)) continue;
+    const { error: e, marks } = at.facts();
+    if (e) { calls.push({ file: f, line: (e.loc && e.loc.line) || 0, method: '(parse)', ok: false, why: 'unparseable: ' + e.message }); continue; }
+    for (const m of marks) {
+      if (!m.call || !m.member || !methods.has(m.call)) continue;
+      const hostArg = DA.HOST_ARG_METHODS[m.call];
+      if (hostArg != null && (m.argc <= hostArg || m.none[hostArg])) continue;
+      calls.push({ file: f, line: m.line, method: m.call, ok: m.by });
+    }
   }
   return { calls, missing: calls.filter((c) => !c.ok) };
 }
+/** one RegExp for one list of names, so that a kept file is asked each pattern once */
+const PATTERNS = new Map();
+function patternOf(tag, names, source) { const k = `${tag} ${[...names].join()}`; if (!PATTERNS.has(k)) PATTERNS.set(k, new RegExp(source())); return PATTERNS.get(k); }
 
 // ── WHO PRESSED (row B-0577) ─────────────────────────────────────────────────────────────────────────────────────────
 // A person's press on another machine is judged as that person's act; one asked in the hub's own name (`system:…`) is judged by that
@@ -84,31 +121,29 @@ const paramsOf = (fn) => fn.params.map((p, i) => {
   return own ? { value: own.value.right } : null;
 }).find(Boolean) || null;
 
+/** a text that writes a name of the hub out, or its beginning (a quote, or a value inside a template, stands right before it) */
+const WRITES_ONE = /['"`}]system:/;
+/** a text that may call one of `names` (its parse decides): by its name, or, for a name that other code uses too, behind the receiver that makes it
+ *  ours. A comment written between a name and its bracket, or a receiver and its dot, is not seen. */
+const callsOne = (names) => patternOf('calls', names, () => {
+  const plain = names.filter((n) => !Object.prototype.hasOwnProperty.call(RECEIVER, n)), CALL = '[\\s)]*(?:\\?\\.\\s*)?\\(', esc = (n) => n.replace(/\$/g, '\\$&');
+  return [`(?:${plain.map(esc).join('|')})${CALL}`, ...names.filter((n) => !plain.includes(n)).map((n) => `(?:${RECEIVER[n].source.replace(/\^/g, '\\b').replace(/\$$/, '')})[\\s)]*\\??\\.\\s*${esc(n)}${CALL}`)].join('|');
+});
+
 /** → [{ file, what, n, lines }]: `what` = the name written out, or `<function>()` for a call that names nobody. `override` = { file: text } (a copy). */
 export function censusHubNamed({ root, override = {} } = {}) {
-  const parsed = [], defaults = new Map(Object.keys(FALL_BACK).map((name) => [name, {}])), hubDefault = new Set(), found = new Map();
-  for (const f of [...new Set([...censusFiles(root), OWN_LINK, ...Object.keys(override)])]) {
-    if (NOT_ASKERS.includes(f)) continue;
-    const text = Object.prototype.hasOwnProperty.call(override, f) ? override[f] : fs.readFileSync(path.join(root, f), 'utf8');
-    const opts = (sourceType) => ({ ecmaVersion: 'latest', sourceType, allowHashBang: true, locations: true, allowReturnOutsideFunction: sourceType === 'script', allowAwaitOutsideFunction: true });
-    let ast; try { ast = acorn.parse(text, opts('script')); } catch { ast = acorn.parse(text, opts('module')); }
-    parsed.push({ f, text, ast });
-    walk(ast, (n) => {
-      const fn = /Function/.test(n.type) ? n : (n.type === 'MethodDefinition' || n.type === 'Property') && n.value && /Function/.test(n.value.type) ? n.value : null;
-      const name = fn && (n === fn ? fn.id && fn.id.name : !n.computed && n.key.name), by = name && paramsOf(fn);
-      if (by && by.value.type === 'Literal' && HUB_NAME.test(String(by.value.value))) { defaults.set(name, by); hubDefault.add(`${f}:${by.value.start}`); }
-    });
-  }
+  const files = [...new Set([...censusFiles(root), OWN_LINK, ...Object.keys(override)])].filter((f) => !NOT_ASKERS.includes(f)).map((f) => ({ f, at: sheetOf(root, f, override) }));
+  const facts = ({ at }) => { const r = at.facts(); if (r.error) throw r.error; return r; };
+  const defaults = new Map(Object.keys(FALL_BACK).map((name) => [name, {}])), found = new Map();
+  for (const x of files) if (x.at.holds(WRITES_ONE)) for (const d of facts(x).named) defaults.set(d.name, d);
+  const asked = callsOne([...defaults.keys(), 'bySystem'].sort());
   const add = (f, what, line) => { const k = `${f}\n${what}`, r = found.get(k) || { file: f, what, n: 0, lines: [] }; r.n++; r.lines.push(line); found.set(k, r); };
-  for (const { f, text, ast } of parsed) walk(ast, (n) => {
-    if (n.type === 'Literal' && typeof n.value === 'string' && n.value.startsWith('system:') && !hubDefault.has(`${f}:${n.start}`)) add(f, n.value, n.loc.start.line);
-    if (n.type === 'TemplateElement' && String(n.value.cooked).startsWith('system:')) add(f, String(n.value.cooked), n.loc.start.line);
-    if (n.type !== 'CallExpression') return;
-    const c = n.callee, member = c.type === 'MemberExpression' && !c.computed, name = member ? c.property.name : c.name;
-    if (name === 'bySystem') add(f, 'bySystem()', n.loc.start.line);
-    const d = Object.prototype.hasOwnProperty.call(RECEIVER, name) && !(member && RECEIVER[name].test(text.slice(c.object.start, c.object.end))) ? null : defaults.get(name);
-    if (d && !(d.at != null ? n.arguments[d.at] : hasBy(n.arguments))) add(f, `${name}()`, n.loc.start.line);
-  });
+  for (const x of files) if (x.at.holds(WRITES_ONE) || x.at.holds(asked)) for (const m of facts(x).marks) {
+    if (!m.call) { add(x.f, m.what, m.line); continue; }
+    if (m.call === 'bySystem') add(x.f, 'bySystem()', m.line);
+    const d = Object.prototype.hasOwnProperty.call(RECEIVER, m.call) && !(m.member && RECEIVER[m.call].test(m.receiver)) ? null : defaults.get(m.call);
+    if (d && !(d.at != null ? m.argc > d.at : m.by)) add(x.f, `${m.call}()`, m.line);
+  }
   return [...found.values()];
 }
 
