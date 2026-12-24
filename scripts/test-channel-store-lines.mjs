@@ -13,7 +13,8 @@
 //   ④ AN ACCOUNT REMOVED: a write that still waits when the removal has ended its wait makes nothing — no file, no folder under the
 //      removed account's name (reds: a write blind to the removal; one that leaves the folder it made). Control: the same write lands
 //      when nothing was removed. A message after the removal makes nothing; one that waited while the account was removed and ADDED AGAIN
-//      makes nothing in the new one's log (red: a write that asks only whether the account is gone now).
+//      makes nothing in the new one's log (red: a write that asks only whether the account is gone now). The making of its folder refused,
+//      for another late write took the folder above it away: told the same (red: the disk's error handed on; control: nothing removed).
 //   ⑤ NOT ONE FILE CALL OF A WRITE ON THE LOOP: an append, a reaction, an audit line (red: an append whose handle is synchronous).
 //   ⑥ THE AUDIT LOG, ONE ORDER: a waited line stands in the file when it is answered; waited and not-waited lines stand in the acts' order;
 //      a line not waited for, asked just before a stop, stands after it (a roll of the day under way included); a disk that takes none
@@ -228,9 +229,9 @@ console.log('④ an account removed: a write that still waits when the removal h
   const WAIT = ['for (let k = 0; k < 600 && (flying() || lineOf(adapterId)); k++)', 'for (let k = 0; k < 2 && (flying() || lineOf(adapterId)); k++)', 'the removal\'s thirty seconds, two of its steps'];
   const under = (o) => { const out = []; const walk = (d) => { let ns = []; try { ns = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const n of ns) { const p = path.join(d, n.name); if (n.name === A || p.includes(`/${A}/`)) out.push(path.relative(o.dir, p)); if (n.isDirectory()) walk(p); } }; walk(o.dir); return out; };
   /** the making of the messages' folder and, below it, of the reactions' is held; a second message waits behind the first; the account leaves (or not) meanwhile */
-  const scene = async (edits, tag, { remove = true, again = false } = {}) => {
+  const scene = async (edits, tag, { remove = true, again = false, refused = false } = {}) => {
     const Smod = copy([WAIT, ...edits], tag), o = open({}, Smod), msgs = gate(), side = gate(), dirOf = path.dirname(logOf(o)), M0 = fs.promises.mkdir; let held = 0;
-    fs.promises.mkdir = async function (p, ...a) { if (held < 2 && `${p}/`.startsWith(`${dirOf}/`)) { held++; await (path.resolve(p) === path.resolve(dirOf) ? msgs : side).p; } return M0.call(this, p, ...a); };
+    fs.promises.mkdir = async function (p, ...a) { if (held < 2 && `${p}/`.startsWith(`${dirOf}/`)) { held++; const top = path.resolve(p) === path.resolve(dirOf); await (top ? msgs : side).p; if (refused && !top) throw Object.assign(new Error('ENOENT: made up'), { code: 'ENOENT' }); } return M0.call(this, p, ...a); };
     const out = {};
     try {
       const a = o.st.appendRecords(A, C, [rec(1, T)]), b = o.st.appendRecords(A, C, [rec(2, T)]), c = o.st.appendSide(A, C, [{ k: 'rx', msg: 'm000001', at: T, form: 'delta', op: 'add', key: 'ok', actor: { id: 'p1', name: '' }, src: 'event', rid: 'r1' }]);
@@ -249,6 +250,12 @@ console.log('④ an account removed: a write that still waits when the removal h
   const g = await scene([], 'removed');
   ok(g.held && g.done === true && g.at.length === 0 && g.gone && g.appended === 0 && g.side === 0 && g.left.length === 0,
     '④ two messages and a reaction still waiting when the removal has waited its time: each is told the account is gone, and no file and no folder stands under its name', g);
+  // what the system says of a nested making whose parent goes from under it: here by hand, for which of two late writers comes first is the machine's
+  const LEFT_UNDER = '.catch((e) => { if (!gone()) throw e; });\n    if (!gone()) return true;\n    await leaveNothing(';
+  const rf = await scene([], 'refused', { refused: true }), rfRed = await scene([[LEFT_UNDER, ';\n    if (!gone()) return true;\n    await leaveNothing(', 'a refused making handed on']], 'refused-red', { refused: true }), rfOwn = await scene([], 'refused-own', { refused: true, remove: false });
+  ok(rf.held && rf.done === true && rf.gone && rf.codes === ',,' && rf.side === 0 && rf.left.length === 0, '④ the reactions\' folder refused by the system, for the message\'s writer took the one above it away: the reaction is told the account is gone, like the others', rf);
+  ok(rfRed.held && !rfRed.gone && rfRed.codes === ',,ENOENT' && rfRed.left.length === 0, 'RED CONTROL (as released: the refusal handed on): the reaction is answered with the disk\'s error, of an account that is gone', rfRed);
+  ok(rfOwn.held && rfOwn.appended === 2 && rfOwn.side === 0 && rfOwn.codes === ',,ENOENT', '④ CONTROL: the same refusal, nothing removed — both messages stand and the reaction is refused by its code, to be offered again', rfOwn);
   const keep = await scene([], 'not-removed', { remove: false });
   ok(keep.held && keep.appended === 2 && keep.side === 1 && keep.left.length >= 2, '④ CONTROL: the same three writes, nothing removed — both messages and the reaction are on the disk', keep);
   const blind = await scene([['return () => goneAccounts.has(adapterId) || (purgeSeq.get(adapterId) || 0) !== ep; }', 'return () => false; }', 'a write blind to the removal']], 'blind');

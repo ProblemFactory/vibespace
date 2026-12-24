@@ -1080,10 +1080,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       for (let d = path.dirname(fp); d.startsWith(msgsDir + path.sep) && goneAccounts.has(adapterId); d = path.dirname(d)) if (!(await fs.promises.rmdir(d).then(() => true, (e) => { if (e && e.code === 'ENOENT') return true; return unless('ENOTEMPTY', 'EEXIST')(e); }))) break;   // only an empty one goes
     } catch (e) { warn(`[channels] ${adapterId}: what a late write of the removed account made could not be taken away (${(e && (e.code || e.name)) || 'error'})`); }
   }
-  /** the log's folder, made when it is not there → false: the account was removed meanwhile (nothing of it is left) */
+  /** the log's folder, made when it is not there → false: the account was removed meanwhile (nothing of it is left). A making that is REFUSED is the
+   *  same answer then: another late write of that account took the folder above it away while it was made */
   async function logFolder(adapterId, fp, gone) {
     if (gone()) return false;
-    await logWrite(() => fs.promises.mkdir(path.dirname(fp), { recursive: true, mode: 0o700 }));
+    await logWrite(() => fs.promises.mkdir(path.dirname(fp), { recursive: true, mode: 0o700 })).catch((e) => { if (!gone()) throw e; });
     if (!gone()) return true;
     await leaveNothing(adapterId, fp);
     return false;
