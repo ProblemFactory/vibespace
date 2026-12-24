@@ -4827,7 +4827,6 @@ class ChatView {
     if (asksByItself(this.winInfo, this.app)) { this._lookOwedOnce = false; owe(this.winInfo, 'history', again); }
     else if (this.winInfo && !this._lookOwedOnce) { this._lookOwedOnce = true; owe(this.winInfo, 'history', again); }
   }
-  _oweProbe(opts) { owe(this.winInfo, 'probe', () => { if (!this._disposed) { this._gapProbeFailed = null; this._initGapMinimap(opts); } }); }   // …and so the probe for its earlier messages
   /** THE «NOT LOADED» LINE's WORDS (主开发 r8031): written into the line that stands (no row added, none moved), else a new line; and, for
    *  a DISPLAYED window on a cause the re-ask waits on, ONE small press «Try now» inside it (a thing is answerable where it appears) */
   _historyLineSay(words, { press = false } = {}) {
@@ -4998,6 +4997,7 @@ class ChatView {
     const sid = ask.sessionId, code = () => this._reask?.code;
     if (spec && code() === COPY_STANDS && this._copyStands !== null) ask.copyStands = this._copyStands === true;   // what this window has drawn: the hub answers whether it is still so
     if (spec) this._listenHistoryReady();
+    if (readerKindOf(this._historyLastInfo) === 'not-looked' && !asksByItself(this.winInfo, this.app)) this._historyLastInfo = null;   // row B-0577: its person asks now: an ask that fails is not said in the words of the one nobody let go
     try { this._historyAskCancel?.(); } catch { }
     this._historyAskCancel = this.ws.request(ask, (msg) => {
       if (msg.sessionId !== sid) return;   // its OWN answer only (test-contributions: every error branch is id-gated)
@@ -5072,6 +5072,9 @@ class ChatView {
     const backend = ids.backend || 'claude';
     return { type: 'attach', sessionId: viewIdFor(backend, bsid), viewOnly: true, backend, slab: this._attachSlabHint(), backendSessionId: bsid, claudeSessionId: legacyIdFor(backend, bsid) ?? undefined, host: ids.host || undefined, cwd: ids.cwd || '', name: this.winInfo?.title || '' };
   }
+
+  /** row B-0577: the probe for its earlier messages, refused to the window by itself: owed to its person as the history is (_oweLook) */
+  _oweProbe(opts) { owe(this.winInfo, 'probe', () => { if (!this._disposed) { this._gapProbeFailed = null; this._initGapMinimap(opts); } }); }
 
   // ── Whole-conversation minimap for gapped (huge) sessions ──
   // Fetch the full-file user-turn map (TIME coordinates) and switch the

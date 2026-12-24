@@ -3815,6 +3815,8 @@ await section(async () => {
     // customize mode's width pick: window-capture handlers PREEMPT drag/toggle handlers while picking (each click ADDS a width)
     { file: 'src/lib/customize-mode.js', re: /window\.addEventListener\('mousedown', onDown, true\)/, why: 'width-pick swallows the press' },
     { file: 'src/lib/customize-mode.js', re: /window\.addEventListener\('click', onClick, true\)/, why: 'width-pick adds a width per click' },
+    // where a press ENDS (row B-0577): armed by the press that makes a window its person's, gone at the first click or after a second — it closes, swallows and cancels nothing
+    { file: 'src/lib/late-focus.js', re: /window\.addEventListener\('click', over, \{ capture: true, signal: heard\.signal \}\)/, why: 'hears that one press is over, then asks what the window was owed' },
   ];
   const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\'"`])\/\/.*$/gm, '$1');
   const files = ['src/client.js', ...fs.readdirSync(path.join(REPO, 'src/lib')).filter((f) => f.endsWith('.js')).map((f) => 'src/lib/' + f)];

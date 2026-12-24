@@ -1133,8 +1133,9 @@ export function installSessionLifecycle(App, ctx = {}) {
   // Find existing window for a server session ID and show it. The USER named it (a card, the palette, an inbox
   // link…) ⇒ wm.revealWindow — its own tab even when it hosts a group that shows another (inc-muiq348r-jwb5);
   // a MACHINE path (`replay`: a layout replay / boot restore / remote apply that found the window already open)
-  // only raises it, as before — the record's `active` decides the tab.
-  _focusExistingSession(serverId, { replay = false, unattended = unattendedOpen(this), press = !replay && !unattended, at = null } = {}) {   // `press`: somebody pressed for it (row B-0577); `unattended` is what takes no focus, a «Resume all» too
+  // only raises it, as before — the record's `active` decides the tab. `press`: somebody pressed for it (row B-0577);
+  // `unattended` is what takes no focus, a «Resume all» too.
+  _focusExistingSession(serverId, { replay = false, unattended = unattendedOpen(this), press = !replay && !unattended, at = null } = {}) {
     for (const [winId, term] of this.sessions) {
       if (term.sessionId === serverId) {
         // A REVEAL WAITS ONLY FOR WHAT IS NOT YET STANDING (r5 O): the person named a window that stands — revealed now; a group

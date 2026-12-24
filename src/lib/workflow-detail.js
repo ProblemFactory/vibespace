@@ -1,5 +1,5 @@
 import { askInit, escHtml, showToast } from './utils.js';
-import { asksByItself, owesAsk } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
+import { asksByItself, owesAsk, untilActed } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
 import { notLookedWords } from './reader-words.js';
 import { t } from './i18n.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
@@ -300,13 +300,13 @@ export function openWorkflowDetail(app, runId, opts = {}) {
     if (cwd) q.set('cwd', cwd);
     if (host) q.set('host', host);
     try {
-      const res = await fetch(`/api/workflow?${q}`, askInit({ byItself: itself }));
+      const res = await fetch(`/api/workflow?${q}`, askInit({ byItself: itself, signal: untilActed(winInfo) }));
       if (closed) return;
       if (!res.ok) {
         stopPoll();
-        const body = await res.json().catch(() => ({}));
+        const body = await res.json().catch((e) => e);   // (an answer cut short is owesAsk's to read)
         if (closed) return;
-        if (owesAsk(winInfo, { byItself: itself, answer: body, again: load })) { sayNotLooked(); return; }   // row B-0577: nobody looked: what an earlier look drew stands, and the window asks again as its person
+        if (owesAsk(winInfo, { byItself: itself, answer: body, again: load })) { if (asksByItself(winInfo, app)) sayNotLooked(); return; }   // row B-0577: nobody looked: what an earlier look drew stands, and the window asks again as its person
         root.innerHTML = `<div class="empty-hint">${escHtml(body.error || t('Workflow not found.'))}<br><span class="workflow-hint-sub">${escHtml(t("Live tracking needs the run's working directory — open this from the workflow's own chat session."))}</span></div>`;
         return;
       }
@@ -327,8 +327,9 @@ export function openWorkflowDetail(app, runId, opts = {}) {
         stopPoll(); // completed — genuinely final
       }
     } catch (e) {
+      if (closed || owesAsk(winInfo, { byItself: itself, answer: e, again: load })) return;   // cut short by its person's act: asked again at once, as theirs
       // transient (server restart mid-run) — keep polling if we already are
-      if (!pollTimer && !closed) root.innerHTML = `<div class="empty-hint">${escHtml(t('Failed to load workflow:'))} ${escHtml(e.message)}</div>`;
+      if (!pollTimer) root.innerHTML = `<div class="empty-hint">${escHtml(t('Failed to load workflow:'))} ${escHtml(e.message)}</div>`;
     }
   };
   load();

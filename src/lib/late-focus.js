@@ -9,7 +9,7 @@
 // an open lies before that moment, so a person who opens a window and does nothing else gets its keys, as before). A boot restore or
 // a replay (nobody on this page started it) passes `since: PAGE_START`: it takes the keys only while the person has not acted on the
 // page since it loaded. The decision is PURE (keyboard-yield.js lateFocusTakes); the person's acts are the page's own stamps (utils.js
-// lastPersonAct — the two capture listeners, no listener of this door's own); an open app dialog keeps the keys first (lateFocusVerdict).
+// lastPersonAct — the two capture listeners: this door adds none for them; bornByItself's, below, answer another question, whose a window is); an open app dialog keeps the keys first (lateFocusVerdict).
 //
 // THE DEFAULT IS SAFE (r671 + r673): an open whose start nobody HANDED it never takes the keys out of a field the person is in (a
 // typing field, an editable region, a terminal's input, an embedded frame — outside the opening window), whatever the clock says. A
@@ -85,11 +85,14 @@ export function becomesPersons(win, act = currentEvent()) {
   if (!win || win._byItself !== true) return false;
   win._byItself = false;
   win._byItselfHeard?.abort(); win._byItselfHeard = null;
-  const owed = win._asksOwed ? [...win._asksOwed.values()] : [];
-  win._asksOwed = null;
-  if (owed.length) whenOver(act, () => { for (const again of owed) askAgain(win, again); });
+  const owed = win._asksOwed ? [...win._asksOwed.values()] : [], out = win._asksOut;
+  win._asksOwed = win._asksOut = null;
+  if (owed.length || out) whenOver(act, () => { if (!win._listenerCtl?.signal?.aborted) out?.abort(); for (const again of owed) askAgain(win, again); });
   return true;
 }
+/** …and what it is asking by itself AT THAT MOMENT is cut short, for a machine that asks its person first may wait a minute with its answer: the
+ *  `signal` such an ask goes out with. Cut, it has no answer, and owesAsk puts it again at once, as the person. (A socket's frame has no such end.) */
+export const untilActed = (win) => (win?._byItself === true ? (win._asksOut || (win._asksOut = new AbortController())).signal : undefined);
 /** the act is over with its click, all that heard it included; a press that ends in none (a drag, a scroll by touch) after a second */
 const PRESS_OVER_MS = 1000;
 function whenOver(act, run) {
@@ -104,10 +107,12 @@ const askAgain = (win, again) => { if (win._listenerCtl?.signal?.aborted) return
 /** …at a press alone: for a caller that sees a window come on screen, whoever brought it */
 export const shownByPress = (app, win) => (pressedNow(app) ? becomesPersons(win) : false);
 /** A LOOK REFUSED BY ITSELF IS «NOT LOOKED AT», AND NO ANSWER: `answer` = what came back to an ask that went `byItself`. → true when that
- *  machine's list said no to it, by name: the asker draws its true words (READER_NOT_LOOKED) and keeps what it shows; `again` is asked
- *  as the person when the window becomes theirs (`what`: one owed ask of a kind, the newest) — at once where it became so meanwhile */
+ *  machine's list said no to it, by name: the asker draws its true words (reader-words.js notLookedWords) and keeps what it shows; `again` is asked
+ *  as the person when the window becomes theirs (`what`: one owed ask of a kind, the newest) — at once where it became so meanwhile, and
+ *  then an ask that brought no answer (cut short by that act: untilActed) is one too: nothing to say, the person's is on its way */
 export function owesAsk(win, { byItself = false, answer = null, what = 'look', again = null } = {}) {
-  if (byItself !== true || !refusedByName(answer)) return false;
+  const cut = win?._byItself === false && (answer == null || answer.name === 'AbortError');
+  if (byItself !== true || !(cut || refusedByName(answer))) return false;
   owe(win, what, again);
   return true;
 }

@@ -215,12 +215,15 @@ function noteUnseen(session, now) {
  *  only while the conversation's process lives (B-54e3, 主开发 r14394 M2; a goal's status is no hold, M1: a stored word nothing moves
  *  off «active» at a Stop or an exit, and the goal bar reads the session's own fields); a PAGE attached that did
  *  not say LET_GO_CAP (its attach or its create — the creating page's entry keeps its create's caps; a headless sink is no page). → 'none' | 'not-loaded' | 'harness' | 'rebuild' | 'shown' | 'recent' | 'running' | 'asking' | 'queued' | 'old-page' | 'cards-only-here' | null */
+/** the cause of a history nobody looked at on its machine (src/transcript-service.js NOT_LOOKED; the suite holds the two equal) */
+const NOT_LOOKED = 'not-looked';
 /** Is it RESIDENT past what C3 may keep — a history LOADED whole, or one drawn from its ring that has GROWN more than `margin` past
  *  the weight stamped at its draw (`weight` handed in: lane lg-rewind's count of that conversation) → 'loaded' | 'grown' | null */
 function residentKind(session, weight, margin = RING_MARGIN) {
   const s = session;
   if (!s || typeof s !== 'object') return null;
   if (s._historyLoaded === true) return 'loaded';
+  if (s._historyNotLoaded != null && s._historyNotLoadedInfo?.readerCause === NOT_LOOKED) return 'loaded';   // row B-0577: not loaded, and yet the copy kept here is drawn WHOLE; no clock asks for it again, so nothing else would end its stay
   // drawn from its ring (not_shown) — or NEVER drawn since the hub started (主开发 r9049: the same growth, from 0): a chat conversation
   // no page attached, whose manager boot-restore made empty and the live feed fills
   const drawn = s._historyNotLoaded === 'not_shown' || (s._historyNotLoaded == null && s.mode === 'chat' && !!s._normalizer);

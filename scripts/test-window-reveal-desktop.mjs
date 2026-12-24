@@ -49,8 +49,9 @@ console.log('§1 PURE revealDesktop');
 const WJ = fs.readFileSync(path.join(repo, 'src/lib/window.js'), 'utf8');
 const sliceDoor = (src) => { const i = src.indexOf('\n  revealWindow('); const j = src.indexOf('\n  }\n', i); return src.slice(i, j + 4); };
 const { windowWords, windowTitle } = await import('../src/lib/window-types.js'); // lane ui-plain-words: the door names a window through them (closure 2: the «is on» toast says its whole title)
-const door = (src) => new Function('revealDesktop', 'stageWindowKind', 'STAGE_ID', 'revealTab', 'showToast', 't', 'windowWords', 'windowTitle', 'return {' + src + '};')(
-  revealDesktop, stageWindowKind, '__stage__', revealTab, (m) => toasts.push(m), (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => (o && k in o ? o[k] : _)), windowWords, windowTitle).revealWindow;
+const persons = [], becomesPersons = (w) => { persons.push(w.id); };   // row B-0577: whose window a press on it makes it (src/lib/late-focus.js)
+const door = (src) => new Function('becomesPersons', 'revealDesktop', 'stageWindowKind', 'STAGE_ID', 'revealTab', 'showToast', 't', 'windowWords', 'windowTitle', 'return {' + src + '};')(
+  becomesPersons, revealDesktop, stageWindowKind, '__stage__', revealTab, (m) => toasts.push(m), (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => (o && k in o ? o[k] : _)), windowWords, windowTitle).revealWindow;
 let toasts = [];
 function world(door, { active = 'D2', winDesk = 'D1', minimized = false, stage = null, land = true } = {}) {
   const log = [];
@@ -73,6 +74,8 @@ console.log('§2 the door (the real revealWindow body)');
   const r = w.wm.revealWindow('w1'); await settle();
   ok(r === true && J(w.log) === J(['switch:D1', 'focus:w1:shown']) && w.dm.activeDesktopId === 'D1' && w.wm.activeWindowId === 'w1' && !toasts.length,
     'THE INCIDENT: the Outbox on desktop 1 while 2 is active ⇒ switchTo(1) FIRST, then the focus lands on a SHOWN window', J(w.log));
+  persons.length = 0; const whose = (o) => { persons.length = 0; const x = world(real, { active: 'D1' }); x.wm.revealWindow('w1', o); return persons.join() || 'nobody'; };
+  ok(J([undefined, { replay: true }, { raise: false }, { press: false }].map(whose)) === J(['w1', 'nobody', 'nobody', 'nobody']), 'row B-0577: a window that a person names becomes theirs; one that a replay raises, that is only laid beside, or that a road shows with nobody pressing does not');
   w = world(real, { active: 'D1' }); w.wm.revealWindow('w1'); await settle();
   ok(J(w.log) === J(['focus:w1:shown']), 'on the active desktop ⇒ focus only (no switch)', J(w.log));
   w = world(real, { minimized: true }); w.wm.revealWindow('w1'); await settle();
@@ -103,8 +106,8 @@ console.log('§4 B-2dbe (lane bl-windows) — a replay raises only what is on sh
   // _focusExistingSession (session-lifecycle.js), each sliced out of its file
   const DMJ = fs.readFileSync(path.join(repo, 'src/lib/desktop-manager.js'), 'utf8'), SLJ = fs.readFileSync(path.join(repo, 'src/lib/session-lifecycle.js'), 'utf8');
   const slice = (src, name) => { const i = src.indexOf('\n  ' + name + '('); const j = src.indexOf('\n  }\n', i); return i < 0 ? '' : src.slice(i, j + 4); };
-  const mkWm = (doorSrc = sliceDoor(WJ), focusSrc = slice(WJ, 'focusWindow')) => new Function('revealDesktop', 'stageWindowKind', 'STAGE_ID', 'revealTab', 'showToast', 't', 'windowWords', 'windowTitle', 'return {' + doorSrc + ',' + focusSrc + ',' + slice(WJ, '_focusMostRecent') + '};')(
-    revealDesktop, stageWindowKind, '__stage__', revealTab, (m) => toasts.push(m), (x) => x, windowWords, windowTitle);   // + lane ui-plain-words' door names a window through them (the restack for 2.369.412)
+  const mkWm = (doorSrc = sliceDoor(WJ), focusSrc = slice(WJ, 'focusWindow')) => new Function('becomesPersons', 'revealDesktop', 'stageWindowKind', 'STAGE_ID', 'revealTab', 'showToast', 't', 'windowWords', 'windowTitle', 'return {' + doorSrc + ',' + focusSrc + ',' + slice(WJ, '_focusMostRecent') + '};')(
+    becomesPersons, revealDesktop, stageWindowKind, '__stage__', revealTab, (m) => toasts.push(m), (x) => x, windowWords, windowTitle);   // + lane ui-plain-words' door names a window through them (the restack for 2.369.412)
   const mkRefocus = (src = slice(DMJ, '_refocusShown')) => new Function('return {' + src + '};')()._refocusShown;
   const el = (z) => { const cls = new Set(); return { style: { zIndex: String(z) }, classList: { add: (...c) => c.forEach((x) => cls.add(x)), remove: (...c) => c.forEach((x) => cls.delete(x)), contains: (c) => cls.has(c) } }; };
   const scene = (methods, { stage = false, land = true, refocus = mkRefocus() } = {}) => {

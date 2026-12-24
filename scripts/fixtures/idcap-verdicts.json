@@ -80,7 +80,7 @@
    "why": "the plugin manifest's window KIND (windows[].id), not a window instance"
   },
   {
-   "key": "stage-manager.js · after-await · winId · 'stage-' + Math.random().toString(36).slice(2, 9)",
+   "key": "stage-manager.js · cb:press · winId · 'stage-' + Math.random().toString(36).slice(2, 9)",
    "count": 1,
    "verdict": "live",
    "why": "a page-made stage id: a session window adopted at its creation tail (stage-manager.js:644 → :503) becomes its desktop record's window, which the 600 ms tag must NOT take for the stage — the miss is the right outcome"
@@ -288,6 +288,12 @@
    "count": 1,
    "verdict": "not-a-window-id",
    "why": "revealWindow's raise flag (no window id)"
+  },
+  {
+   "key": "window.js · then · press · param of revealWindow",
+   "count": 1,
+   "verdict": "not-a-window-id",
+   "why": "revealWindow's press flag: did a person press for it (no window id)"
   },
   {
    "key": "browser-window.js · after-await · r · await postJson('/api/proxy/pass', { url: u, view: winInfo.id",

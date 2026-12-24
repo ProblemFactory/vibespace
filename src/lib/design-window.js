@@ -26,7 +26,7 @@
 //     public}`; the hub bundles server-side; the link dialog after.
 //   · The bar folds into ⋯ by priority (bar-fold.js — never wraps); a phone (≤ 768) keeps 44 px targets, Publish in ⋯,
 //     a bottom sheet of artboards (tap = focused).
-import { asksByItself, owesAsk } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
+import { asksByItself, owesAsk, untilActed } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
 import { notLookedWords } from './reader-words.js';
 import { showToast, fetchJson, createModalShell, freshKey, showContextMenu, copyText, absUrl, uiScale, COUNTER_ZOOM, heldWordsOf } from './utils.js';
 import { publishStateWords, publishFailWords } from './design-publish-words.js';   // r3170 (4): the dialog's words, executed by a leg
@@ -327,9 +327,9 @@ export function openDesign(app, { host = '', dir = '', sessionId = '', syncId, q
       do {
         again = false;
         const byItself = asksByItself(winInfo, app);   // row B-0577: the window's word, a broadcast's and a socket's read too
-        const raw = await fetchJson('/api/design?' + qs(h, d), { byItself }), r = normalizeRead(raw);
+        const raw = await fetchJson('/api/design?' + qs(h, d), { byItself, signal: untilActed(winInfo) }), r = normalizeRead(raw);
         if (signal.aborted) return;
-        if (owesAsk(winInfo, { byItself, answer: raw, again: () => load() })) { if (loadedOnce) sayChip(notLookedWords()); else { status.textContent = notLookedWords(); status.style.display = ''; } continue; }
+        if (owesAsk(winInfo, { byItself, answer: raw, again: () => load() })) { if (!asksByItself(winInfo, app)) continue; if (loadedOnce) sayChip(notLookedWords()); else { status.textContent = notLookedWords(); status.style.display = ''; } continue; }   // (its person's by now: their ask is next)
         if (r.error) { if (!loadedOnce) showError(r.error); else sayChip(r.error.code === 'unreachable' ? t('Could not re-read the design — the server did not answer') : t('Could not read this design: {why}', { why: r.error.why || r.error.code })); continue; }
         lastRead = r;
         canvas.setFrames(r, { keepView: loadedOnce });
