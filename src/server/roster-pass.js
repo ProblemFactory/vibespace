@@ -31,7 +31,8 @@ const groupIdsFor = (tasks, a) => (typeof tasks.memberIds === 'function' ? tasks
 
 /** row B-16eb — …AND BY WHICH OF THEM ANOTHER MAY REACH IN: while it is still being asked whether a window's start began the conversation it shows, a group that holds it by that start alone (`asking`)
  *  lets nobody of the group reach it: refused, asked again a moment later. What it is told and may do itself goes on (`groups`). It stands here as one still being read (grant-model's mark, row B-96a4):
- *  it joins nobody and shows nobody, and a row that leaves it out refuses as not known yet (one that leaves out a group above it refuses too): dropped from the list, that row would let in whom the answer may leave out */
+ *  it joins nobody and shows nobody, and a row that leaves it out refuses as not known yet (one that leaves out a group above it refuses too): dropped from the list, that row would let in whom the answer may leave out.
+ *  «Not known yet» is the model's inner word: the one who asks reads the door's one sentence for everybody who is not reached, never «ask again» (主开发 r16918) */
 const reachedIn = (ids) => (Array.isArray(ids.asking) ? ids.map((g) => (ids.asking.includes(g) ? markReading(g) : g)) : [...ids]);
 
 function sessionRoster({ sessions, tasks, addressableId, statusKey }) {

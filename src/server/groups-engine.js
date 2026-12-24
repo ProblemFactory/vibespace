@@ -139,7 +139,9 @@ function create({
   warmReadBoundMs = WARM_READ_BOUND_MS,   // B-b17f's remainder cure: a seam for the leg (a never-settling read, a short bound)
   onWarmed = null,   // B-b17f's remainder cure: the warm-up's END, told (a seam for the legs — the end is said only when a reader got null)
   // `() => [{cid, name, groups[], inherited, groupsIn?, reachability}]` (roster-pass) — the live agent sessions
-  // (the wiring's liveSessions). Reach and names are asked of THIS, per call.
+  // (the wiring's liveSessions). Reach and names are asked of THIS, per call. `inherited` is read above `groups`, a group still asked
+  // about plain among them: of a row that leaves out one above THAT group the model's word here is a final «left out», in the agent's own
+  // list (agent-routes `_msgEndpoints`, over the marked groups) «still being read». The level is the same; a door that comes to say why takes the list's word
   roster = () => [],
   // the .197 integration: the copies of a cleared group message OUTSIDE the engine — the group cards' rings
   // (lane group-report-card) — `(groupId, keys)` with THE KEY `<group>:<record instant>` per cleared record
