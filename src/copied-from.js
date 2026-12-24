@@ -38,11 +38,13 @@ function idAdopted(session, oldId, newId, verdict, { log = (l) => console.warn(l
 /** row B-9bf6, the group half (主开发 r11403 G3): THE ONE VERDICT of an adopted id change — whether the stores that key this conversation
  *  name its new id. Never a fork (J3); nothing while another live conversation of this hub still holds the old id (J2: a copy beside a
  *  living original is a new conversation); nothing where another one already holds the new id (K3). The hook decides once with it and
- *  hands the answer to every writer: no store re-derives these tests. → { go: true } | { go: false, why } */
-function followVerdict({ session, oldId, newId, copy } = {}, activeSessions = null) {
+ *  hands the answer to every writer: no store re-derives these tests. A FORK THAT HAS NOT SENT ITS FIRST MESSAGE SHOWS ITS SOURCE'S ID AND IS NO LIVING
+ *  ORIGINAL (row B-3a0a, 主开发 r16993): `waits(session)` = claude-lock-capture liveForkPending, handed in by each caller (this module stays pure).
+ *  → { go: true } | { go: false, why } */
+function followVerdict({ session, oldId, newId, copy } = {}, activeSessions = null, { waits = () => false } = {}) {
   if (!copy) return { go: false, why: 'not a copy' };
   if (typeof oldId !== 'string' || !oldId || typeof newId !== 'string' || !newId || oldId === newId) return { go: false, why: 'no change' };
-  const live = [...(activeSessions && typeof activeSessions.values === 'function' ? activeSessions.values() : [])].filter((s) => s && s !== session);
+  const live = [...(activeSessions && typeof activeSessions.values === 'function' ? activeSessions.values() : [])].filter((s) => s && s !== session && !waits(s));
   if (live.some((s) => s.backendSessionId === oldId || s.claudeSessionId === oldId)) return { go: false, why: 'original lives' };
   if (live.some((s) => s.backendSessionId === newId || s.claudeSessionId === newId)) return { go: false, why: 'new id held' };
   return { go: true };

@@ -54,6 +54,7 @@ const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029)
 /** An error in a journal line: its CODE, else its class NAME, else «error» — never its message (a store's error names its file). Bound to a name before the line is written: a caught error handed on inside a journal call counts as printed (test-journal-names, r14812). */
 const errWord = (e) => (e && (e.code || e.name)) || 'error';
 const LEFT_FOLLOWED = new WeakMap();   // row B-34bd: live session → the name its terminal's earlier thread's marks were carried on to (settleTakenOut: once a name)
+const WAITED = new WeakMap();   // …the live sessions → the ids of the forks among them that waited for their first message at the last pass (row B-3a0a)
 const BEGUN_ASKS = new WeakMap(), BEGUN_UNHELD_MS = 75 * 1000, BEGUN_AGAIN_MS = 60 * 1000, BEGUN_WAIT_MS = 5000;   // settleBegun: live session → { cid, again, tries, p, … }
 // row B-16eb: where a group waits for the answer it is asked again on a clock of its own, not only when the session list changes: these steps, the last one from then on. A machine that is not linked
 // costs nothing to look at (its link is in memory), so it is looked at every quarter of a minute at the least; a prompt asks at once, two seconds after the last answer at the soonest. A machine whose agent holds no
@@ -568,7 +569,10 @@ function opsOver(getDeps) {
   function settleTakenOut(active) {
     const tasks = D().tasks;
     if (typeof tasks.leftFollows !== 'function' || typeof tasks.earlyKeys !== 'function') return;
+    // row B-3a0a: a fork whose window ended while it waited is no conversation, and none will come of it: its own name leaves the lists (one this hub has not seen wait stays: a start restores its windows one by one)
+    const waited = WAITED.get(active); WAITED.set(active, new Set([...active].filter(([, s]) => liveForkPending(s)).map(([id]) => id)));
     for (const early of [...tasks.earlyKeys()]) {
+      if (waited && waited.has(early.slice('webui:'.length)) && !active.has(early.slice('webui:'.length))) { tasks.dropEarly(early); continue; }
       const id = early.slice('webui:'.length), s = active.get(id), own = s && !liveForkPending(s) ? s.backendSessionId || s.claudeSessionId : null;
       if (!own) continue;
       // (known older from the create, by a flag: whoever put it there meant that one, and no other could be meant)

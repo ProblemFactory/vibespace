@@ -2016,17 +2016,18 @@ app.get('/api/agent/msg/peers', (req, res) => {
   const { id, myGroups } = who;
   const peers = [];
   for (const ep of _msgEndpoints(id)) {
-    if (who.cid && ep.cid === who.cid) continue;
+    if (ep.cid === (who.now || who.cid)) continue;   // itself (a job: the conversation it speaks for, by the id that one has now)
     const lv = msgAcl.levelFor(ep, myGroups, _groupExtVis);
     if (!msgAcl.canSee(lv)) continue;
     const st = sessionStatus.get(sessionStatusKey(ep.t, ep.id)) || sessionStatus.get(`webui:${ep.id}`) || {};
     peers.push(msgPeerRow(ep, st, lv));   // lane peer-census verify r1: a peer's name and its own status reason take the belt
   }
-  let ge = null; try { ge = groupsEngine(); } catch { }
+  let ge = null; try { ge = engineAs(who, groupsEngine()); } catch { }
   res.json(withWaiting(ge, who.cid, { peers }));
 });
 const groupsEngine = () => { try { const g = getGroups(); return g && typeof g.post === 'function' ? g : null; } catch { return null; } };
 convOps.provide({ groupsEngine }); // an automation's groups.invite reaches the same engine (the route hands its own `ge`)
+convOps.provide({ groupsFollow: (from, to) => { const ge = groupsEngine(); return ge ? ge.conversationMoved(from, to) : null; } }); // the one id-change hook's (row B-3a0a)
 /** A refusal from the groups engine as an HTTP answer (its codes are the
  *  closed set in src/channel-groups.js + the engine's `unreachable`). */
 // B-0248 step 3 (d, r1443): a REACH refusal while the Task Groups store is HELD unread is not «outside your reach» — reach is judged
@@ -2044,23 +2045,34 @@ const groupAnswer = (res, r) => {
   if (code === 'unreachable' || code === 'not-found') r = { ...(r || {}), error: `${(r && r.error) || 'refused'}${readingBeside(res, { messages: true })}` };   // row B-96a4: who shares a group with the caller is not known yet
   return res.status(status).json(msgRefusalAnswer(r, code));   // verify r2 (lane peer-census): the sentence and the candidates through the belt (the door)
 };
+/** THE ID A JOB'S CONVERSATION HAS IN THE MESSAGE GROUPS (row B-3a0a): they go on with it, so the present one; an earlier one where they name that still (it changed before this hub
+ *  did so), as long as that was its name; the present one where it stands nowhere. `ref` = the group or the agent the request names: each group is asked for itself (none: any) */
+const ownerInGroups = (owner, ref = null) => { const ids = ownerNames(owner), ge = groupsEngine(); return (ge && typeof ge.standsAs === 'function' && ge.standsAs(ids, ref)) || (ids[0] && ids[0].id) || null; };
+/** …every id it had, the present one first, each with until when */
+const ownerNames = (owner) => { const { ownerIds, ownerUntil } = require('./task-membership.js'); return ownerIds(owner).map((id) => ({ id, until: ownerUntil(owner, id) })); };
+/** …and the engine as a caller asks it: a job is listed, and told what waits in, the groups its conversation is in by any of those ids, and none that whoever has an earlier one now came into */
+const engineAs = (who, ge) => {
+  if (!ge || !who.job) return ge;
+  const own = (ask, gidOf) => { const seen = new Set(); return ownerNames(who.job.owner).flatMap((x) => { const mine = ask(x.id).filter((r) => r && !seen.has(gidOf(r)) && ge.standsAs([x], gidOf(r))); mine.forEach((r) => seen.add(gidOf(r))); return mine; }); };
+  return { ...ge, listFor: () => own((id) => ge.listFor(id), (g) => g.id).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)), reportsForTurn: (_cid, o) => ({ pending: own((id) => ge.reportsForTurn(id, o).pending || [], (p) => p.groupId) }) };
+};
 /** WHO is calling vibespace-msg: a session (vsst_) acts as its own
  *  conversation; a Background Work job (jbt_) acts as the conversation that
  *  OWNS it — it may list, read and post, never create a group or change
- *  membership (`job-token`). Replies itself on failure (null). */
-function msgCaller(req, res) {
+ *  membership (`job-token`). Replies itself on failure (null). `ref` = the group or the agent the request names. */
+function msgCaller(req, res, ref = null) {
   const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '') || req.body?.token || '';
   if (token.startsWith('jbt_')) {
     const jm = getJobs && getJobs();
     if (!jm || !jm.ready || !jm.jobByToken) { res.status(503).json({ error: (jm && jm.lockHeldWords && jm.lockHeldWords()) || 'the jobs engine is not ready — retry shortly', code: 'unavailable' }); return null; }   // B-f276 (s1126, r4994): the lock's hold by name
     const job = jm.jobByToken(token);
     if (!job) { const h = (jm && typeof jm.tokenHeldAnswer === 'function' ? jm.tokenHeldAnswer(token) : null); if (h) { res.status(h.status).json({ error: h.error, code: h.code }); return null; } res.status(401).json({ error: 'unknown job token', code: 'auth' }); return null; }   // B-f276 (r3230's table): jobs.json held ⇒ the hold by name
-    const cid = require('./task-membership.js').ownerBorn(job.owner);   // the id the job was made under: its message groups name it so
+    const cid = ownerInGroups(job.owner, ref);   // the id its conversation has in the message groups
     if (!cid) { res.status(409).json({ error: 'this job has no owner conversation to speak for — run vibespace-msg from a conversation', code: 'job-token' }); return null; }
     const lost = require('./server/groups-hold.js').ownerUnread(job); if (lost) { res.status(lost.status).json({ error: lost.error, code: lost.code }); return null; }   // row B-34bd: whose groups it speaks by is not known just now: said, as the other doors say it, never «no groups»
     // the owner's LIVE session (if any) lends its Task Groups to reach; a job
     // whose owner is not running still posts into groups it already has
-    let s = null, id = null; const now = require('./server/groups-hold.js').ownerNow(job);   // row B-34bd: what that conversation is called now (its message groups name it by `cid` still; the grants of a channel by `now`)
+    let s = null, id = null; const now = require('./server/groups-hold.js').ownerNow(job);   // row B-34bd: what that conversation is called now (the grants of a channel go by it; its message groups by `cid`)
     // verify r4: a PENDING FORK carrying the owner's id is never the session lent (its groups are the fork's)
     if (now) for (const [tid, t] of activeSessions) if ((t.claudeSessionId || t.backendSessionId) === now && !liveForkPending(t)) { s = t; id = tid; break; }
     const who = { job, cid, now, s, id, myGroups: s ? _myGroupIds(s, id) : [] };
@@ -2125,7 +2137,7 @@ function handoverAfterSend({ ge, r, tgt, myCid, s, items }) {
   return { handed: (hr.handed || []).map((h) => ({ path: h.path, kind: h.kind, to: h.to, toName: msgName(h.toName || '') || null })), refused: (hr.refused || []).map((x) => ({ item: x.item || null, to: x.to || null, why: x.why, error: msgName(x.error || '') })) };
 }
 app.post('/api/agent/msg/send', async (req, res) => {
-  const who = msgCaller(req, res);
+  const who = msgCaller(req, res, String(req.body?.to || '').trim() || null);
   if (!who) return;
   if (msgPausedRefused(res)) return;   // B-f276 1c (M4)
   if (!integrationOnMaster()) return res.status(403).json({ error: 'VibeSpace integration is off' });
@@ -2146,7 +2158,7 @@ app.post('/api/agent/msg/send', async (req, res) => {
   // decide — the default is their NEXT turn at no cost; `wake:true` (= an @ of
   // every other member) is a billed turn through the ladder's authorizer.
   const handItems = handoverItems(req.body); // lane artifacts-handover: --artifact <path>…
-  const ge = groupsEngine();
+  const ge = engineAs(who, groupsEngine());
   if (ge) {
     // no conversation id yet (a chat before its init record, a terminal before
     // discovery links its transcript) ⇒ the SAME refusal the group verbs give;
@@ -2285,11 +2297,11 @@ app.post('/api/agent/msg/dispatch', async (req, res) => {
 //    engine. The caller is ALWAYS its own conversation id — an agent can act
 //    only as itself; reach is checked inside the engine (msg-acl), a group it
 //    is not in answers exactly like one that does not exist. ──
-function groupCaller(req, res) {
-  const who = msgCaller(req, res);
+function groupCaller(req, res, ref = null) {
+  const who = msgCaller(req, res, ref);
   if (!who) return null;
   if (!integrationOnMaster()) { res.status(403).json({ error: 'VibeSpace integration is off' }); return null; }
-  const ge = groupsEngine();
+  const ge = engineAs(who, groupsEngine());
   if (!ge) { res.status(503).json({ error: 'agent groups are not available on this instance', code: 'unavailable' }); return null; }
   const cid = who.cid;
   if (!cid) { res.status(409).json({ error: who.cidWhy || 'this session has no conversation id yet — try again after its first turn', code: 'bad-member' }); return null; }   // verify r4: a pending fork is refused by name
@@ -2302,7 +2314,7 @@ app.get('/api/agent/msg/groups', (req, res) => {
   res.json(withWaiting(c.ge, c.cid, { groups: msgGroupsAnswer(c.ge.listFor(c.cid)) }));   // lane peer-census verify r1: every group and member name through the belt
 });
 app.get('/api/agent/msg/read', (req, res) => {
-  const c = groupCaller(req, res);
+  const c = groupCaller(req, res, String(req.query.group || '').trim() || null);
   if (!c) return;
   if (msgPausedRefused(res)) return;   // B-f276 1c (S4)
   const r = c.ge.read({ by: c.cid, group: req.query.group, before: req.query.before !== undefined && req.query.before !== '' ? Number(req.query.before) : null, limit: Number(req.query.limit) || 50 });

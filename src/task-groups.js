@@ -3757,8 +3757,10 @@ class TaskGroupManager {
    *  row B-34bd: WHO WAS TAKEN OUT MOVES WITH THE MEMBERS (the mark names the new key and keeps the old among its names: a job made before the
    *  change asks by that one). Where the new key is marked itself, that stands: an id change puts nobody back.
    *  `members` false (row B-16eb): the lists' entries stay, all else moves.
+   *  `waiting` (row B-3a0a) = the forks of this conversation that wait for their first message, [{ name: `webui:<id>`, owes: [group id] }]: such a one stands in a
+   *  list by the name it shows, its source's. Where its start owes it that group it stays in it, by its own name, until it has an id: whoever leaves the group out goes on leaving it out
    *  → { memberships, backlog, log, left, ids: [group id], tell() } (counts) */
-  rekeyConversation(fromKey, toKey, { at = Date.now(), members = true } = {}) {
+  rekeyConversation(fromKey, toKey, { at = Date.now(), members = true, waiting = [] } = {}) {
     this._refuseUnread('moving a conversation to its new id');
     const out = { memberships: 0, backlog: 0, log: 0, left: 0, ids: [], tell: () => { } };
     const f = String(fromKey || ''), to = String(toKey || '');
@@ -3773,6 +3775,7 @@ class TaskGroupManager {
         const by = leftIndex(t.left).get(to), stays = by === 'person' || (by === 'agent' && !f.startsWith('webui:')); t.sessions = stays ? t.sessions.filter((k) => k !== f) : swap(t.sessions); out.memberships++; touched = true;
         if (stays) console.log(`[tasks] ${t.id}: a member's new id is one that was taken out of this group before; it stays out`);
         else if (by) this._setLeft(t, leftWithout(t.left, [to], { by: 'agent' }));
+        for (const w of waiting) if (w.owes.includes(t.id) && !t.sessions.includes(w.name) && !leftIndex(t.left).has(w.name)) t.sessions.push(w.name);
       }
       // taken out before it had an id, and the thread it opened is a member of its own: the list says so, and nobody has the old name any more
       else if (f.startsWith('webui:') && Array.isArray(t.left) && Array.isArray(t.sessions) && t.sessions.includes(to)) { const r = leftWithout(t.left, [f]); if (r.moved) { this._setLeft(t, r); out.left++; touched = true; } }

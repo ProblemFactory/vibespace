@@ -795,7 +795,7 @@ await leg(147, async () => { // the census by behaviour + the plants, in copies 
     ok(!coverage(src), '(xxxv) CONTROL: the marker road narrowing on `j.handed` is named by the census');
   }
   { // (xxxvi) unreceivedFor without its record filter (22e26c659's)
-    const src = swap(geSrc15, '    return (r) => isMessage(r) && !G.takenBackFrom(g, who, r) && (!reach || reach(r));', '    return reach || (() => true);');
+    const src = swap(geSrc15, '    return (r) => isMessage(r) && !G.takenBackFrom(g, who, r) && !(m && m.had && G.hadAlready(m, Number(r.at))) && (!reach || reach(r));', '    return reach || (() => true);');
     const GEm = Ms.load(gePath, src, 'no-filter');
     const R = rig('m10-filter', { GE: GEm });
     const made = await R.eng.sendToAgent({ from: A, to: B, text: 'hello', wake: false, create: true });

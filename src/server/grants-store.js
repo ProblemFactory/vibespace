@@ -303,15 +303,15 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   };
   /** row B-9bf6 (主开发 r11333 J1, J6): a conversation's grants go with it when THIS hub changed its id — every entry of every row
    *  that names `from` names `to`, at every door, in ONE landed write (all or nothing). → {ok:true, moved:[{door, resource}]} | a
-   *  refusal (nothing moved). A row this release cannot read is never touched. */
-  api.moveConversation = (from, to, by = 'id-change') => {
+   *  refusal (nothing moved). A row this release cannot read is never touched. `forkWaits`: grant-model moveConversationKey's */
+  api.moveConversation = (from, to, by = 'id-change', { forkWaits = false } = {}) => {
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — nothing was moved` };
     const at = now(), changes = [], left = [];
     for (const [k, r] of rows) {
       if (!GM.normRow(r).ok) continue;
-      const m = GM.moveConversationKey(r, from, to);
+      const m = GM.moveConversationKey(r, from, to, { forkWaits });
       if (m.left) left.push({ door: r.door, resource: r.resource });   // r11397 a: K5 left it as it is — the follower says so once
-      if (m.moved) changes.push({ k, next: m.row, line: { at, by: String(by), op: 'move', door: r.door, resource: r.resource, from: redactSecrets(String(from)).text, to: redactSecrets(String(to)).text, entries: m.moved } });
+      if (m.moved) changes.push({ k, next: m.row, line: { at, by: String(by), op: 'move', door: r.door, resource: r.resource, from: redactSecrets(String(from)).text, to: redactSecrets(String(to)).text, entries: m.moved, ...(m.stays ? { alsoLeftOut: redactSecrets(String(from)).text } : {}) } });
     }
     if (!changes.length) return { ok: true, moved: [], left };
     const w = land(changes);
@@ -396,10 +396,10 @@ function forDir(dataDir) {
  *  `verdict` (src/server/task-groups-wiring.js followIdChange, which says the skip in its one journal line); a caller that hands none
  *  asks the same function. A move that cannot be written moves nothing and is said ONCE in the journal by ids (J6).
  *  → the store's answer, or {ok:true, skipped} */
-function followConversation({ session, oldId, newId, copy } = {}, { activeSessions = new Map(), store: g = store(), log = (l) => console.warn(l), verdict = null } = {}) {
+function followConversation({ session, oldId, newId, copy } = {}, { activeSessions = new Map(), store: g = store(), log = (l) => console.warn(l), verdict = null, forkWaits = false } = {}) {
   const v = verdict || require('../copied-from.js').followVerdict({ session, oldId, newId, copy }, activeSessions);
   if (!v.go) return { ok: true, skipped: v.why };
-  const r = g.moveConversation(oldId, newId, 'id-change');
+  const r = g.moveConversation(oldId, newId, 'id-change', { forkWaits });   // (`forkWaits`: the hook's word, row B-3a0a)
   // r11397 a: a row the move left as it is (it would give AND leave out the conversation) — said ONCE, by its door and resource ids
   for (const x of (r && r.left) || []) log(`[grants] the grant row ${x.door} ${redactSecrets(String(x.resource)).text} names both ${redactSecrets(String(oldId)).text} and ${redactSecrets(String(newId)).text} — left as it is (it would give and leave out one conversation)`);
   if (!r.ok) log(`[grants] the grants of ${redactSecrets(String(oldId)).text} did not move to its new id ${redactSecrets(String(newId)).text} (${r.code}) — they name the old id until set again`);

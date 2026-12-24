@@ -95,8 +95,8 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
    *  a group's message names a member by an id it may have lost long ago. STRICTLY AFTER that moment: a program speaks before its id can change, so no change of that run is lost by it, while one the update
    *  learned from two records may have come as late as the old id's next session began (src/task-membership.js laterSeed), and where that session is the run that ended the two are one number.
    *  A record that does not say when: by when it ended, as where a clock set back makes that the earlier of the two; neither: any change counts.
-   *  FIRST, WHAT RUNS HERE (`seams.goesOnHere`: goesOnHereOver below): the list hears of no copy made while a fork of the earlier one waited for its first message (it shows that id:
-   *  src/copied-from.js followVerdict «original lives»), and the session that carries the conversation on says so itself.
+   *  FIRST, WHAT RUNS HERE (`seams.goesOnHere`: goesOnHereOver below): until row B-3a0a the list heard of no copy made while a fork of the earlier one waited for its first message
+   *  (it shows that id: src/copied-from.js followVerdict said «original lives»), and such a session, which may run on over the update, says itself that it carries the conversation on.
    *  → null: it goes on · or the answer that starts nothing: not known just now (the wake stays owed) · another id's · it may be, and the list does not show it */
   function wentOn(cid, key, facts) {
     if (typeof seams.namesNow !== 'function' || !facts || facts.kept !== true) return null;   // (no record of an end: nothing starts anyway, «how it ended is not known»)

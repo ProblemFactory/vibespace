@@ -854,8 +854,10 @@ function namesNow(principals, roster) {
 
 /** row B-9bf6 (主开发 r11333 J1): a grant belongs to the CONVERSATION — `row` with every local conversation entry that names `from`
  *  naming `to` instead, in `to` and in `except` alike, each entry's own fields kept. MOVED, never added: a list that already names
- *  `to` is left as it is (no merge — no principal gained or lost there). → {row, moved} (moved 0 ⇒ the same row, untouched) */
-function moveConversationKey(row, from, to) {
+ *  `to` is left as it is (no merge — no principal gained or lost there). → {row, moved} (moved 0 ⇒ the same row, untouched).
+ *  `forkWaits` (row B-3a0a): a fork of `from` waits for its first message. It has no name yet and is judged by the id it shows (`forkOf`
+ *  above), so a list that leaves `from` out goes on naming it, beside the new name (`stays`): the move lets nobody in */
+function moveConversationKey(row, from, to, { forkWaits = false } = {}) {
   const f = str(from), t = str(to);
   if (!row || typeof row !== 'object' || f === t || !CONVERSATION_KEY_RE.test(f) || !CONVERSATION_KEY_RE.test(t) || /^webui:/.test(t)) return { row, moved: 0 };
   // r11365 K1: THE VAULT'S MARKS ARE THE VAULT'S — a door whose members carry a mark (its entry fields declare `mac`: the vault's HMAC
@@ -871,7 +873,9 @@ function moveConversationKey(row, from, to) {
   // r11365 K5: never a row that gives AND leaves out the same conversation (the store's write check refuses it: except_conflicts) —
   // where the move would make one, the row is left as it is
   if (has(next.to, t) && has(next.except, t)) return { row, moved: 0, left: true };   // r11397 a: the follower says it once
-  return moved ? { row: next, moved } : { row, moved: 0 };
+  const stays = forkWaits && moved && !has(next.except, f) ? (row.except || []).filter((e) => e && e.kind === 'conversation' && e.key === f) : [];
+  if (stays.length) next.except.push(...stays);
+  return moved ? { row: next, moved, ...(stays.length ? { stays: true } : {}) } : { row, moved: 0 };
 }
 /** row B-96a4 (主开发 r15843 / r15860): A DELETED TASK GROUP'S RIGHTS END WITH IT — `row` without the entries that name the group, on ONE
  *  side at a time ('to': given to it · 'except': leaving it out), since the delete takes the two in two writes, in an order in which a

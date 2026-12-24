@@ -1822,7 +1822,7 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
     // its groups and the ones above come from the one reader of a stopped conversation (row B-96a4), by the name it has now
     const NEW_BY = "{ kind: 'agent', id: who.now, name: null, ...stoppedCallerGroups(who) }";
     ok(AR_SRC.split(NEW_BY).length === 2, 'the job caller\'s principal is built once, nameless (the control swaps exactly it)');
-    const PRE = MUT.load(AR_REL, AR_SRC.replace(NEW_BY, "{ kind: 'agent', id: who.cid, name: (who.job && who.job.name) || null, ...stoppedCallerGroups(who) }"), 'withdraw-names-job');
+    const PRE = MUT.load(AR_REL, AR_SRC.replace(NEW_BY, "{ kind: 'agent', id: require('./task-membership.js').ownerBorn(who.job.owner), name: (who.job && who.job.name) || null, ...stoppedCallerGroups(who) }"), 'withdraw-names-job');
     const c = await drive(PRE);
     ok(c.r.status === 200 && gateOf(c.by) && verdictOf(has(String(c.by.name || ''))), 'NEGATIVE CONTROL (verify r9): the pre-fix route hands the engine the job\'s name as the withdrawing principal\'s', c.by && c.by.name);
     // 主开发 r16197: its owner conversation goes on under another id (src/jobs.js followNames): the job speaks to a channel under the PRESENT one, where the grants went; the pre-fix route names the one it was made under

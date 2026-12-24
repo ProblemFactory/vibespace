@@ -261,6 +261,78 @@ const memberOf = (group, cid) => (group && Array.isArray(group.members) ? group.
 const canAct = (group, by) => by === OWNER || !!memberOf(group, by);
 const clone = (g) => JSON.parse(JSON.stringify(g));
 
+/** ROW B-3a0a (主开发 r16993 / r17016) — A CONVERSATION GOES ON UNDER ANOTHER ID, AND ITS ROW WITH IT. The log is never rewritten: who wrote a record, whom it names and
+ *  who waits stands in it under the id of that time. So a row keeps the ids it had: `was`, oldest first, and for each in `wasAt` the LAST PLACE IN THIS GROUP'S OWN ORDER
+ *  (a record's instant, unique in its group) up to which the id meant this row. At one place an id means one row alone: whoever opens the old id again is another
+ *  conversation, and can stand in the group only behind that place. So neither the id alone nor a clock says whose a record is, or whose an answer about words handed over
+ *  earlier (its mark names the place those words end at): the id AND the place do. At most WAS_MAX names; what an older one wrote then reads as somebody's who left. */
+const WAS_MAX = 8;
+const wasOf = (m) => (m && Array.isArray(m.was) && Array.isArray(m.wasAt) ? m.was.map((id, i) => [id, Number(m.wasAt[i])]).filter(([id, at]) => isCid(id) && Number.isFinite(at)) : []);
+/** every id a member of this group had → Map(id → [[the last place, who it is now], …], the earliest place first), or null where none had another */
+function earlierIds(group) {
+  const out = new Map();
+  for (const m of (group && Array.isArray(group.members) ? group.members : [])) for (const [id, at] of wasOf(m)) out.set(id, [...(out.get(id) || []), [at, m.member]].sort((a, b) => a[0] - b[0]));
+  return out.size ? out : null;
+}
+const nowIn = (ids, id, at) => { for (const [to, member] of (ids && ids.get(id)) || []) if (Number(at) <= to) return member; return id; };
+/** THE ONE ANSWER FOR EITHER ID: the member that `id` meant at the place `at` of this group, under the id it has now; `id` itself where nobody had it then */
+const memberNow = (group, id, at) => nowIn(earlierIds(group), id, at);
+/** `had: [[from, to], …]` on a row that was two (memberGoesOn): the records of each (from, to] were handed to it, though its marker stands before them */
+const hadOf = (m) => (m && Array.isArray(m.had) ? m.had.filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1])) : []);
+const hadAlready = (m, at, since = at) => hadOf(m).some(([from, to]) => since > from && at <= to);   // (`since`: all from there to `at`, in one stretch)
+/** …and records as every reader reads them: each id by the record's own place. The very same list where no member had another id; a record is copied, never changed */
+function recordsNow(group, recs) {
+  const ids = earlierIds(group);
+  if (!ids || !Array.isArray(recs)) return recs;
+  return recs.map((r) => {
+    if (!r || typeof r !== 'object') return r;
+    const now = (id) => (typeof id === 'string' ? nowIn(ids, id, r.at) : id), raw = r.raw && typeof r.raw === 'object' ? r.raw : null, out = {};
+    if (r.author && now(r.author.id) !== r.author.id) out.author = { ...r.author, id: now(r.author.id) };
+    if (Array.isArray(r.mentions) && r.mentions.some((x) => x && now(x.id) !== x.id)) out.mentions = r.mentions.map((x) => (x ? { ...x, id: now(x.id) } : x));
+    if (raw && (now(raw.by) !== raw.by || now(raw.member) !== raw.member || (raw.await && now(raw.await.by) !== raw.await.by))) out.raw = { ...raw, ...(raw.by === undefined ? {} : { by: now(raw.by) }), ...(raw.member === undefined ? {} : { member: now(raw.member) }), ...(raw.await ? { await: { ...raw.await, by: now(raw.await.by) } } : {}) };
+    return Object.keys(out).length ? { ...r, ...out } : r;
+  });
+}
+/** THE MOVE in one group, in place and in one step (the engine's one body inside the groups' door): the row with all it holds (its mode, its place in the reports, what it has
+ *  queued or read), who invited and who made the group, the pair, a closed pair's word, who waits for an answer, who took a message back and from whom. BOTH IDS IN THE GROUP: one
+ *  row, the new id's, with its own mode; the frames handed to the other one are its own now, and so are its names. EVERY MESSAGE IS REPORTED TO IT ONCE: the row goes on from
+ *  the place its reports reach without a gap, the two taken together, and `had` names each stretch behind that place which one of them was already handed. `unheard` = the stretches
+ *  a place passed though neither was handed them (one of the two there for what names it alone: the engine reads them off the log): they wait for the row, as they did for the other one.
+ *  A pair of the two is a pair no more: archived, its log stays. No record is written. → true where the group named `from` */
+function memberGoesOn(group, from, to, unheard = []) {
+  if (!group || !isCid(from) || !isCid(to) || from === to || !Array.isArray(group.members)) return false;
+  const m = memberOf(group, from), kept = m && memberOf(group, to), at = Number(group.lastAt) || Number(group.createdAt) || 0; let named = false;
+  const put = (o, k) => { if (o && typeof o === 'object' && o[k] === from) { o[k] = to; named = true; } };
+  if (m) {
+    const row = kept || m, names = [...wasOf(row), ...(kept ? wasOf(m) : []), [from, at]].sort((a, b) => a[1] - b[1]);
+    const list = names.filter(([id, t], i) => !names.some(([id2, t2], j) => j > i && id2 === id && t2 === t)).slice(-WAS_MAX);
+    if (kept) {
+      const frames = (x) => (Array.isArray(x.queued) ? x.queued : []).filter(Boolean), more = frames(m).filter((q) => !frames(row).some((p) => Number(p.upTo) === Number(q.upTo)));
+      if (more.length) row.queued = [...frames(row), ...more].sort((a, b) => Number(a.upTo) - Number(b.upTo)).slice(-QUEUED_MAX);
+      const [first, ...more2] = [m, row].flatMap((x) => [[x.joinedAt - 1, Math.max(x.joinedAt - 1, Number(x.reportedUpTo) || 0)], ...hadOf(x)]).flatMap((x) => unheard.reduce((xs, [p, q]) => xs.flatMap(([a, b]) => (q <= a || p >= b ? [[a, b]] : [[a, Math.max(a, p)], ...(q < b ? [[q, b]] : [])])), [x])).sort((a, b) => a[0] - b[0]);
+      let upTo = first[1]; const had = [];
+      for (const [a, b] of more2) { const last = had[had.length - 1]; if (a <= upTo) upTo = Math.max(upTo, b); else if (last && a <= last[1]) last[1] = Math.max(last[1], b); else if (b > a) had.push([a, b]); }
+      row.joinedAt = first[0] + 1; row.reportedUpTo = upTo;
+      if (had.length) row.had = had; else delete row.had;
+      for (const x of Array.isArray(m.saw) ? m.saw : []) if (Array.isArray(x)) row.saw = sawAdd(row, Number(x[0]), Number(x[1]));
+      group.members = group.members.filter((x) => x !== m);
+    } else m.member = to;
+    row.was = list.map(([id]) => id); row.wasAt = list.map(([, t]) => t); named = true;
+  }
+  put(group, 'createdBy'); put(group.closed, 'member');
+  for (const x of group.members) { put(x, 'invitedBy'); if (x.invitedBy === x.member) x.invitedBy = null; }
+  if (Array.isArray(group.pair) && group.pair.includes(from)) {
+    named = true;
+    if (group.pair.includes(to)) { if (!group.archivedAt) group.archivedAt = at; } else group.pair = group.pair.map((c) => (c === from ? to : c)).sort();
+  }
+  for (const e of Object.values(group.awaits || {})) put(e, 'by');
+  for (const t of Object.values(group.takenBack || {})) {
+    put(t, 'by');
+    if (t && t.of && Object.prototype.hasOwnProperty.call(t.of, from)) { if (!Object.prototype.hasOwnProperty.call(t.of, to)) t.of[to] = t.of[from]; delete t.of[from]; named = true; }
+  }
+  return named;
+}
+
 /** The stored shape, checked. `{ok:true}` or a typed error naming the field. */
 function validateGroup(g) {
   if (!g || typeof g !== 'object') return err('bad-request', 'a group is an object');
@@ -281,6 +353,7 @@ function validateGroup(g) {
     if (!(m.reportedAt === null || m.reportedAt === undefined || Number.isFinite(m.reportedAt))) return err('bad-request', `member ${m.member}: reportedAt`);
     if (!(m.queued === undefined || m.queued === null || (Array.isArray(m.queued) && m.queued.length <= QUEUED_MAX && m.queued.every((q) => q && Number.isFinite(q.upTo) && (q.state === 'queued' || q.state === 'restashed' || q.state === 'dropped'))))) return err('bad-request', `member ${m.member}: queued`);
     if (!(m.saw === undefined || m.saw === null || Array.isArray(m.saw))) return err('bad-request', `member ${m.member}: saw`);   // B-0ec4
+    if (!((m.was === undefined && m.wasAt === undefined) || (Array.isArray(m.was) && Array.isArray(m.wasAt) && m.was.length === m.wasAt.length)) || !(m.had === undefined || (Array.isArray(m.had) && hadOf(m).length === m.had.length))) return err('bad-request', `member ${m.member}: was`);   // B-3a0a: the ids it had
   }
   if (g.pair !== null && g.pair !== undefined) {
     if (!Array.isArray(g.pair) || g.pair.length !== 2 || g.pair[0] >= g.pair[1]) return err('bad-request', 'pair is two sorted, distinct conversation ids');
@@ -565,7 +638,7 @@ const mentionsMember = (rec, member) => !!(rec && Array.isArray(rec.mentions) &&
 function reachesReport(group, member, rec) {
   const m = memberOf(group, member);
   if (!m || !rec) return false;
-  if (takenBackFrom(group, member, rec)) return false;   // B-0ec4: its sender took it back before this member read it — no report, wake, count or strip holds it
+  if (hadAlready(m, Number(rec.at)) || takenBackFrom(group, member, rec)) return false;   // B-0ec4: its sender took it back before this member read it — no report, wake, count or strip holds it
   if (m.notify !== 'mention') return true;
   const raw = rec.raw || {};
   if (raw.kind === 'invite' && raw.member === member) return true;
@@ -709,6 +782,15 @@ function paceRefund(state, token, { keepSender = false } = {}) {
   return { v: 1, pairs, senders };
 }
 
+/** row B-3a0a: the pace's stamps of a conversation that goes on under another id, as sender and as target: the newest wake of a pair, every attempt of a minute. A NEW state, or null where none names it */
+function paceGoesOn(state, from, to) {
+  const s = paceState(state), as = (id) => (id === from ? to : id), out = emptyPace();
+  if (!s.senders[from] && !Object.keys(s.pairs).some((k) => k.split('|').includes(from))) return null;
+  for (const [k, v] of Object.entries(s.pairs)) { const [a, b] = k.split('|'), key = `${as(a)}|${as(b)}`; if (Number.isFinite(v) && as(a) !== as(b)) out.pairs[key] = Math.max(Number.isFinite(out.pairs[key]) ? out.pairs[key] : -Infinity, v); }
+  for (const [k, list] of Object.entries(s.senders)) out.senders[as(k)] = [...(out.senders[as(k)] || []), ...(Array.isArray(list) ? list : [])].sort((a, b) => a - b);
+  return out;
+}
+
 const stamp = (at) => new Date(Number(at) || 0).toISOString().slice(5, 16) + 'Z';
 const clipLine = (s, max = LINE_MAX) => { const v = String(s || '').replace(/\s+/g, ' ').trim(); return v.length > max ? v.slice(0, max - 1) + '…' : v; };
 // TextEncoder, never Buffer: this module is PURE and may ride the browser bundle.
@@ -791,7 +873,7 @@ function reportFor(group, log, member, { since = null, budget = REPORT_BUDGET, l
   const floor = m.joinedAt - 1;
   const mark = since !== null && since !== undefined ? since : (Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : floor);
   const after = Math.max(Number(mark) || 0, floor);
-  const news = (Array.isArray(log) ? log : []).filter((r) => r && Number(r.at) > after && !(r.author && r.author.id === member));
+  const news = (Array.isArray(log) ? log : []).filter((r) => r && Number(r.at) > after && !(r.author && r.author.id === member) && !hadAlready(m, Number(r.at)));
   // B-a354: a `mention` member is handed only what @mentions it; what it is not handed is ACCOUNTED for (the marker
   // moves past it — never queued, never "waiting")
   // B-0ec4: one taken back is accounted for the same way — never handed, not even by `also` (an awaited reply taken back is no reply)
@@ -943,13 +1025,15 @@ function livenessOf(group, cid, liveness = null) {
 function deliveryOf(group, rec, { log = [], liveness = null } = {}) {
   const at = rec && Number(rec.at);
   if (!group || !Array.isArray(group.members) || !Number.isFinite(at)) return [];
+  [rec] = recordsNow(group, [rec]);   // B-3a0a: a page drew it (or a caller kept it) before an id in it changed
   const author = (rec.author && rec.author.id) || null;
-  const recs = Array.isArray(log) ? log : [];
+  const recs = recordsNow(group, Array.isArray(log) ? log : []);
   const nameOf = (m, cid) => (m && m.name ? cleanName(m.name) : '') || nameFromLog(recs, cid) || String(cid).slice(0, 8);
   const out = [];
   const seen = new Set();
-  for (const m of group.members) {
+  for (let m of group.members) {
     if (!m || !m.member || m.member === author) continue;
+    if (hadAlready(m, at)) m = { ...m, reportedUpTo: at };   // B-3a0a: handed to it, though its marker stands before
     if (!(m.member !== OWNER && m.joinedAt <= at)) continue;
     seen.add(m.member);
     const tb = takenBackFrom(group, m.member, rec);   // B-0ec4
@@ -1172,5 +1256,5 @@ module.exports = {
   newGroupId, pairKey, cleanName, cleanText, isCid, isGroupId, memberOf, validateGroup, makeGroup,
   TAKEN_MAX, TAKE_BACK_NO, SAW_MAX, spokenBy, sawRecord, sawAdd, frameMeets, readBeside, takenBackFrom, takenBackOf, takenBackJoin, takeBackVerdict, frameOthers, takenBackText, recordFor,   // B-0ec4: a message its sender took back
   addMember, removeMember, setNotify, rename, archive, mentionsIn, scanAts, atRefusal, codeSpans, foldCase, reachesReport, wakeVerdict, wakesPlanned, consentVerdict, reportFor, deliveryOf, reportWords,
-  emptyPace, prunePace, paceFuture, paceVerdict, paceGrant, paceRefund,
+  emptyPace, prunePace, paceFuture, paceVerdict, paceGrant, paceRefund, paceGoesOn, WAS_MAX, wasOf, memberNow, hadAlready, recordsNow, memberGoesOn,   // the last seven: row B-3a0a, a conversation goes on under another id
 };

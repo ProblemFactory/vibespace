@@ -88,8 +88,8 @@ async function world({ wake = DWO, deliver: DEL = DELIVER, hand = SH, road = IR,
   /** the clock to T0 + ms, each timer at its own time */
   W.at = async (ms) => { for (;;) { c.timers.sort((x, y) => x.at - y.at); const t = c.timers[0]; if (!t || t.at > T0 + ms) break; c.timers.shift(); c.now = Math.max(c.now, t.at); t.fn(); await settle(); } c.now = T0 + ms; await settle(); };
   /** the program of the window `sid` goes on as `to`: the session keeps what it was copied from, and THE ONE hook hears it. `copy: false` = a fork, a conversation of its own */
-  W.opens = open; W.turnsInto = (sid, to, { copy = true } = {}) => { const s = sessions.get(sid), was = s.backendSessionId; s.claudeSessionId = s.backendSessionId = to; if (CF.noteIdChange(s, was, { forkRequested: !copy }) !== (copy ? 'copy' : 'fork')) throw new Error('the scene: not the change it means');
-    return byClock(() => wire.followIdChange({ session: s, oldId: was, newId: to, copy }, { activeSessions: sessions, tasks, grants: GRANTS.forDir(dir), ...(goes ? { waiting: (change) => OPS.callOp('waitingFollow', change) } : {}), keyOf: (_s, id) => `claude:${id}`, log() { } })); };
+  W.opens = open; W.turnsInto = (sid, to, { copy = true, by = wire } = {}) => { const s = sessions.get(sid), was = s.backendSessionId; s.claudeSessionId = s.backendSessionId = to; if (CF.noteIdChange(s, was, { forkRequested: !copy }) !== (copy ? 'copy' : 'fork')) throw new Error('the scene: not the change it means');
+    return byClock(() => by.followIdChange({ session: s, oldId: was, newId: to, copy }, { activeSessions: sessions, tasks, grants: GRANTS.forDir(dir), ...(goes ? { waiting: (change) => OPS.callOp('waitingFollow', change) } : {}), keyOf: (_s, id) => `claude:${id}`, log() { } })); };
   HOLD.setNames(goes ? names : null); if (goes) deliver.setNames(names);
   /** a person resumes the old id, its program goes on as `to`, and its window is opened once more under that id: a window opened again keeps no earlier ids, so the list alone tells (⑥: a window that still runs) */
   W.resumed = (to = NEW, o = {}) => { const sid = open(B), v = W.turnsInto(sid, to, o); sessions.delete(sid); open(to); return v; };
@@ -243,12 +243,15 @@ console.log('⑤ between the ask and the create');
 console.log('⑥ a copy the list never heard of');
 {
   /** a person opens the ended conversation again and, before its first message, makes a fork of it: until ITS first message the fork shows the id of what it was made from. In between the window's own
-   *  first message gives it another id: with a session that shows the old one, the one verdict calls it a copy beside a living original, and no store hears of it. Then the fork has its own id */
-  const unheard = async (o) => { const W = await world(o); await W.at(MIN); const sid = W.opens(W.B), fork = W.opens(W.B); Object.assign(W.sessions.get(fork), { _forkRequested: true, _forkSourceId: W.B, forkedFrom: [W.B] });
-    const v = W.turnsInto(sid, W.NEW).verdict; W.turnsInto(fork, cidOf(), { copy: false }); await W.at(2 * MIN); await W.first(); await W.at(3 * MIN); return { W, v, sid }; };
-  const HERE = "    if (typeof seams.goesOnHere === 'function' && seams.goesOnHere(key, ended)) return another;\n", g = await unheard(), r = await unheard({ wake: red('the-list-alone', [HERE, '']) });
+   *  first message gives it another id. Until row B-3a0a the one verdict (`THEN`) took the fork for the living original, and no store heard of the copy: such a window may run on over the update. Then the
+   *  fork has its own id */
+  const THEN = M.load('src/server/task-groups-wiring.js', anchored(text('src/server/task-groups-wiring.js'), "{ waits: require('../claude-lock-capture.js').liveForkPending }), v = judged();", '{ }), v = judged();', 'the-verdict-of-then'), 'the-verdict-of-then');
+  const unheard = async (o, by = THEN) => { const W = await world(o); await W.at(MIN); const sid = W.opens(W.B), fork = W.opens(W.B); Object.assign(W.sessions.get(fork), { _forkRequested: true, _forkSourceId: W.B, forkedFrom: [W.B] });
+    const v = W.turnsInto(sid, W.NEW, { by }).verdict; W.turnsInto(fork, cidOf(), { copy: false }); await W.at(2 * MIN); await W.first(); await W.at(3 * MIN); return { W, v, sid }; };
+  const HERE = "    if (typeof seams.goesOnHere === 'function' && seams.goesOnHere(key, ended)) return another;\n", alone = { wake: red('the-list-alone', [HERE, '']) }, g = await unheard(), r = await unheard(alone), h = await unheard(alone, WIRE);
   ok(g.v.why === 'original lives' && g.W.told() === NOTHING && g.W.row() === '0 id_changed', '⑥ the list has no word of it, but the window that goes on says what it was copied from: the earlier one is not started beside it', { v: g.v, told: g.W.told(), row: g.W.row() });
   ok(r.v.why === 'original lives' && r.W.told() === STARTED && r.W.sessions.has(r.sid), '⑥ RED, the list asked alone: the earlier one starts beside the window that goes on', { v: r.v, told: r.W.told() });
+  ok(h.v.go === true && h.W.told() === NOTHING, '⑥ …of a copy made since that row the list hears, whatever fork waits, and alone it is enough', { v: h.v, told: h.W.told() });
   // …and what is the old id's own is started also while that window runs: opened again since, or the one the copy was made beside
   const again = async (o) => { const { W } = await unheard(o); await W.at(5 * MIN); await W.openedAgain(); await W.at(6 * MIN); await W.again(); await W.at(7 * MIN); return W.told(); };
   const a = await again(), ar = await again({ wake: red('whenever-it-was-opened', ['Number(s.createdAt) >= (Number(endedAt) || 0)', 'true']) }), SINCE = STARTED.replace('old delivered', 'old refused id_changed, old delivered');
