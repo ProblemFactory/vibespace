@@ -11,6 +11,8 @@
 //     press outranked is not taken by the look after it, nor another goal's record while a goal stands by a press alone — RED each
 //   ⑤ THE TAILER: no synchronous call; one look out, once more for what came meanwhile — RED; the pool told after each look — RED; a long file a step at a time — RED; a line
 //     longer than a step; a conversation that ended takes nothing more — RED; it is not idle while its look is out — RED
+//   ⑥ A STRETCH OF THE TRANSCRIPT WRITTEN TWICE (row B-72d1): an older goal's record that stands last says nothing new, the newer one in the 64 KB
+//     read or above them — RED each; a machine's clock set back is no such stretch — RED; nor in the list a window's goal is taken from — RED
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -293,5 +295,46 @@ console.log('⑤ the workflow tailer');
   { const dir = run('refused', usage(1)); fs.writeFileSync(path.join(dir, 'agent-b.jsonl'), usage(2)); const x = tailerOf(dir);
     x.d.refuse = (word) => word === 'read agent-a.jsonl'; await armed(x); await x.t.drain(); const first = x.noted.join(); x.d.refuse = null; await x.t.drain(); x.t.stop();
     ok(first === 'r2' && x.noted.join() === 'r2,r1' && x.d.did('open') === x.d.did('close'), 'a file that could not be read keeps no other one back and is read at the next look; each one opened is closed', { first, noted: x.noted }); }
+}
+console.log('⑥ a stretch of the transcript written twice');
+{
+  // one second each: a goal A set and met, a goal B set; then the program goes on behind a compaction, and writes the stretch up to A's end again, times and all
+  const T0 = Date.UTC(2026, 11, 23, 6), when = (k) => new Date(T0 + k * 1000).toISOString();
+  const timed = (k, n, rec) => ({ uuid: uuid(700000 + n), timestamp: when(k), ...rec }), said = (k, n, pad = '') => timed(k, n, { type: 'assistant', message: { id: `msg_m${n}`, role: 'assistant', content: [{ type: 'text', text: `made up ${n}. ${pad}` }] } });
+  const goalAt = (k, n, att) => timed(k, n, { type: 'attachment', attachment: { type: 'goal_status', ...att } }), lines = (rs) => rs.map((x) => JSON.stringify(x) + '\n').join('');
+  const A = [said(1, 1), goalAt(2, 2, { condition: 'A', sentinel: true }), said(3, 3), goalAt(4, 4, { met: true, condition: 'A', reason: 'it holds' }), said(5, 5)], B = [goalAt(10, 6, { condition: 'B', sentinel: true }), said(11, 7)];
+  const compacted = timed(20, 8, { type: 'system', subtype: 'compact_boundary', content: 'Conversation compacted' }), after = [said(21, 9), said(22, 10)];
+  /** B runs, taken by its own record; then the stretch again and a turn behind it. `long` = the stretch is longer than what is read: B's record stands above it */
+  const twice = async (mod, long = false) => {
+    const more = long ? Array.from({ length: 90 }, (_, i) => said(1, 100 + i, 'words '.repeat(180))) : [], c = conv('B', lines([...more, ...A, ...B])), x = syncOf(mod);
+    await x.check(c); const first = { goal: c.s._goal, taken: c.s._lastGoalStatusUuid === B[0].uuid, told: x.told.length };
+    c.add(lines([compacted, ...more, ...A, ...after])); await x.check(c);
+    const text = fs.readFileSync(c.file, 'utf8'), read = text.slice(-G.TAIL);
+    return { premise: first.taken && first.goal === 'B' && read.includes(B[0].uuid) !== long && read.includes(A[3].uuid), ...facts(c), told: x.told.length - first.told };
+  };
+  const still = (x) => x.premise && x.goal === 'B' && x.status === 'active' && x.wrote === 0 && x.told === 0, cleared = (x) => x.premise && x.goal === null && x.wrote === 1;
+  const LINE = ['{ again }).goal, latest =', '{ again }).goal && records.findLastIndex(GOAL.goal), latest ='], HEARD = "  if (latest && timeOf(latest) && timeOf(latest) < known && records.some((rec, i) => i > at && timeOf(rec) >= known)) return null;\n";
+  const w1 = await twice(G), w2 = await twice(M.load(GOAL, anchored(anchored(text(GOAL), ...LINE, 'as-released'), HEARD, '', 'as-released'), 'as-released'));
+  ok(still(w1), 'a goal runs, and the stretch in which the one before was met is written again behind it: nothing is cleared, nothing said', w1);
+  ok(cleared(w2), 'RED (as released, the last goal record by its line): the goal that runs is cleared, in the CLI too', w2);
+  // …and a hub started since, which has heard no record of this conversation: the person had set B while A ran
+  const fresh = async (mod) => { const c = conv('B', lines([...A.slice(0, 3), ...B, compacted, ...A.slice(0, 3), ...after])), x = syncOf(mod); await x.check(c); return { ...facts(c), told: x.told.length }; };
+  const n1 = await fresh(G), n2 = await fresh(red(GOAL, ...LINE, 'the-last-line'));
+  ok(n1.goal === 'B' && n1.told === 0, 'the hub has started since and has heard no goal record yet: the newest one of the file is the one that is taken', n1);
+  ok(n2.goal === 'A' && n2.told === 1, 'RED (the last one by its line): the goal the person had replaced is back, and said to be set', n2);
+  const l1 = await twice(G, true), l2 = await twice(red(GOAL, HEARD, '', 'nothing-heard-before'), true);
+  ok(still(l1), 'the same where the stretch is longer than the 64 KB that are read, so the goal\'s own record stands above them', l1);
+  ok(cleared(l2), 'RED (the time of the record taken before not asked): the goal that runs is cleared', l2);
+  // the clock of a machine was set back between the goal and its end: the later line is the newer one, as ever
+  const back = async (mod) => { const c = conv('B', lines([said(1, 20), goalAt(100, 21, { condition: 'B', sentinel: true })])), x = syncOf(mod); await x.check(c); c.add(lines([goalAt(50, 22, { met: true, condition: 'B' }), said(51, 23)])); await x.check(c); return facts(c); };
+  const c1 = await back(G), c2 = await back(red(GOAL, 'let again = false;', 'let again = true;', 'always-by-time'));
+  ok(c1.goal === null && c1.wrote === 1, 'a machine\'s clock set back between the goal and its end is no such stretch: the later line is taken', c1);
+  ok(c2.goal === 'B', 'RED (by time alone): the goal stays «active» until that clock has caught up', c2);
+  // a list that begins behind that stretch's first place holds it behind what was written later (src/read-once.js): the goal a window that opens takes from it
+  const { listFacts, factsOf } = require(at('src/read-once.js')), MANAGER = 'src/message-manager.js', records = [said(9, 30), ...B, compacted, ...A, ...after];
+  const goalOf = async (mod, recs) => { const list = listFacts(recs, new Set()), mm = new mod.MessageManager('ui-list'); await mm.convertHistoryAsync(list); return { above: (factsOf(list).above || new Set()).size, goal: mm.goalState() && mm.goalState().condition }; };
+  const g1 = await goalOf(require(at(MANAGER)), records), g2 = await goalOf(red(MANAGER, "      if (above && this._goalState && !this._goalState.above) return;\n", '', 'the-last-of-the-list'), records), g3 = await goalOf(require(at(MANAGER)), [said(9, 30), compacted, ...A, ...after]);
+  ok(g1.above === A.length && g1.goal === 'B' && g3.goal === 'A', 'a list that holds the stretch behind the goal that runs: its goal is that one; where the list knows no other, the stretch\'s last', { g1, g3 });
+  ok(g2.goal === 'A', 'RED (the last goal record of the list): the goal of the stretch', g2);
 }
 report();

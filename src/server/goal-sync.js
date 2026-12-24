@@ -12,31 +12,45 @@
 // AND WHAT A PRESS OUTRANKED STAYS SO (主开发 r16036, round 529): the look asked again reads the same tail before the CLI has written the new
 // goal's own record, so the record that was dropped (or taken) before the press is known by its id and never taken again; and while a goal
 // stands by a press alone (no record taken since), another goal's «met», or a record of the goal it replaced, is not about it.
+// A STRETCH WRITTEN TWICE SAYS NOTHING NEW (row B-72d1): a program that goes on behind a compaction may write a part of the file again, old times
+// and all, and stop short of the newest goal record: an older one then stands last. Which is the newest is src/read-once.js's one rule.
 const fs = require('fs');
 const { readWhole } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const { claudeProjects } = require('../disk-turn.js');
+const { newestBy } = require('../read-once.js');
 
 const TAIL = 65536;
 
 const words = (goal) => String(goal || '').replace(/\s+/g, ' ').trim();   // a goal's words: the CLI trims what was typed
 
-/** the newest goal_status record a transcript's text holds, or null */
-function latestIn(content) {
-  let latest = null;
+const GOAL = { goal: (rec) => rec.type === 'attachment' && rec.attachment?.type === 'goal_status' };
+const timeOf = (rec) => (typeof rec.timestamp === 'string' ? rec.timestamp : '');
+
+/** The newest goal_status record a transcript's text holds, or null: by its own time where a stretch of the file was written again (a record's id
+ *  stands twice, or one is older than the text's first), else by its line (a machine's clock may be set back).
+ *  `known` = the newest time of a goal record the caller heard before: where the text's newest is older than it, and a record behind it is not,
+ *  it was written again and the newer one stands above this text: null, nothing new */
+function latestIn(content, known = '') {
+  if (!content.includes('"goal_status"')) return null;
+  const records = [], ids = new Set();
+  let again = false;
   for (const line of content.split('\n')) {
-    if (!line.includes('"goal_status"')) continue;
-    try {
-      const rec = JSON.parse(line);
-      if (rec.type === 'attachment' && rec.attachment?.type === 'goal_status') latest = rec;
-    } catch {}
+    let rec = null;
+    try { rec = JSON.parse(line); } catch {}
+    if (!rec || typeof rec !== 'object') continue;
+    records.push(rec);
+    if (typeof rec.uuid !== 'string') continue;
+    if (ids.has(rec.uuid)) again = true; else ids.add(rec.uuid);
   }
+  const at = newestBy(records, GOAL, { again }).goal, latest = at < 0 ? null : records[at];
+  if (latest && timeOf(latest) && timeOf(latest) < known && records.some((rec, i) => i > at && timeOf(rec) >= known)) return null;
   return latest;
 }
 
 /** `findPath(claudeSessionId, cwd, {call, known})` → a promise of the transcript's path | null (src/session-store.js findSessionJsonlPathAsync) */
 function create({ hosts, broadcastToSession, findPath, activeSessions, call = claudeProjects, fsp = fs.promises }) {
 // session → { out: the look under way, again: asked meanwhile, key, fp: where its transcript was found, old: the id of the record last taken
-// or outranked by a press, byPress: the goal stands by a press, no record taken since }
+// or outranked by a press, at: the newest own time of those of this transcript, byPress: the goal stands by a press, no record taken since }
 const looks = new WeakMap();
 let marks = 0;
 
@@ -73,7 +87,7 @@ function checkClaudeGoalStatus(session, id) {
     }
   }
   let L = looks.get(session);
-  if (!L) looks.set(session, L = { out: null, again: false, key: null, fp: null, old: null, byPress: false });
+  if (!L) looks.set(session, L = { out: null, again: false, key: null, fp: null, old: null, at: '', byPress: false });
   if (L.out) { L.again = true; return L.out; }
   L.out = (async () => {
     do {
@@ -92,12 +106,13 @@ async function look(session, id, L) {
   if (session._lastGoalStatusUuid === null) L.byPress = true;
   if (session._lastGoalStatusUuid == null) session._lastGoalStatusUuid = `look-${++marks}`;
   const cursor = session._lastGoalStatusUuid, goal = session._goal, conv = session.claudeSessionId, key = `${conv}\n${session.cwd || ''}`;
-  if (L.key !== key) { L.key = key; L.fp = null; }
+  if (L.key !== key) { L.key = key; L.fp = null; L.at = ''; }
   const fp = L.fp = await findPath(conv, session.cwd || '', { call, known: L.fp });
   if (!fp) return;
-  const latest = latestIn(await tailOf(fp));   // Newest goal_status record wins
+  const latest = latestIn(await tailOf(fp), L.at);   // Newest goal_status record wins
   if (!latest || !stands(session, id) || session.claudeSessionId !== conv) return;
   const a = latest.attachment, others = words(a.condition) !== words(session._goal);
+  if (timeOf(latest) > L.at) L.at = timeOf(latest);
   if (session._lastGoalStatusUuid !== cursor || session._goal !== goal) { if (others) L.old = latest.uuid; return; }   // outranked by a press
   if (latest.uuid === cursor || latest.uuid === L.old) return;
   if (L.byPress && session._goal && others && (a.met || words(a.condition) === words(session._prevGoal))) return;   // the goal before's

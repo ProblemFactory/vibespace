@@ -2129,7 +2129,10 @@ class MessageManager extends MessageWindow {
       return;
     }
     if (a.type === 'goal_status') {
-      this._goalState = { condition: a.condition || '', met: !!a.met, sentinel: !!a.sentinel };
+      // one said above the list's first record that stands in it (a stretch written twice, src/read-once.js) is older than any said in it: it never takes that one's place (row B-72d1)
+      const above = !!(this._listFacts?.above?.has(this._currentUuid));
+      if (above && this._goalState && !this._goalState.above) return;
+      this._goalState = { condition: a.condition || '', met: !!a.met, sentinel: !!a.sentinel, ...(above ? { above } : {}) };
       if (emit) this._emit({ op: 'meta', subtype: 'goal_status', data: this._goalState });
       return;
     }
