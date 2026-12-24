@@ -651,12 +651,12 @@ let endOwed = null;   // B-4f35: a line that went whole but for its own end (say
 //   at: the bytes given · rows: the lines that left this wrapper, each with its last byte (FED_KEEP: more than the link, the attach and the pipes
 //   between can hold; the newest line always stays) · wait: lines that have not left it · stood: it said that it attached · again: the lines whose
 //   write failed, queued for the next attach (a write of several lines fails whole, the ones before that byte with it) · said: that byte, once said ·
-//   why: the cause its lines are said with · took: how many bytes of it went on the link, once the attach has said so
+//   why: the cause its lines are said with · took: how many bytes of it went on the link, once the attach has said so · holds: it is given nothing yet (holdFeed)
 // AT ITS END AN ATTACH SAYS HOW MUCH OF ITS INPUT WENT ON THE LINK (TOOK; none where it never opened): the lines wholly past that wait for the next one.
 // WHERE THE PROGRAM IS OVER, what it did not take is said by the wrapper's own end (finalize), its cause «exit», as a conversation of this machine has it.
 const FED_KEEP = 1024 * 1024;
 const INPUT_LOST = /^\[agentd-attach\] input lost after byte (\d+)(?: \((\S+)\))?$/m, TOOK = /^\[agentd-attach\] took (\d+) bytes of its input$/m;
-const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, code: '', said: null, why: 'unread', took: null, stood: false, rows: [], again: [] });
+const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, code: '', said: null, why: 'unread', took: null, stood: false, holds: null, rows: [], again: [] });
 let feed = freshFeed();
 function noteFed(f, line, end, size) {
   f.rows.push({ line, end, size });
@@ -664,18 +664,23 @@ function noteFed(f, line, end, size) {
 }
 /** the attach has ended: the lines its program never took are said by their kind; what waited behind a turn that never began goes on, or, where that
  *  program's input is closed for good, comes back with them. The wait for the next attach is short again after a person's message: its output is owed.
- *  `last`: the wrapper's own end, nothing goes on. The end of a line that lacks it alone, turned away because too much waits there (`input-full`), is
- *  given again: the line itself waits there as a rule, and will run */
+ *  `last`: the wrapper's own end, nothing goes on */
 function sayUnread(f, why = 'unread', last = false) {
   if (f.lostAfter === null) return;
   const rows = f.rows.filter((r) => r.end > f.lostAfter); f.rows = [];
   for (const r of f.again.splice(0)) { const i = inputQueue.indexOf(r.line); if (i < 0) continue; inputQueue.splice(i, 1); if (r.end > f.lostAfter) rows.push(r); }   // a line it took is not sent again
   log(`the program on that machine took the input up to byte ${f.lostAfter} of ${f.at}: ${rows.length} line(s) did not reach it`);
   f.said = f.lostAfter; f.lostAfter = null; f.why = why;
-  for (const r of rows) { if (r.line === '' && f.code === 'input-full' && !last) inputQueue.unshift(''); else refuseLine(r.line, why); }
+  for (const r of rows) notTaken(f, r.line, r.end, last);
   if (last || why !== 'unread') return;
   if (refusedRows.unread.length) { reconnectAttempts = 0; if (f.code !== 'input-full') takeHeldBack('unread'); }
   goOn();
+}
+/** ONE LINE THAT PROGRAM DID NOT TAKE. Where its own end alone was turned away because too much waits there (`input-full`), the line itself
+ *  waits there and will run: the next attach is given that end first (as in sayCut). Any other is said by its kind */
+function notTaken(f, line, end, last = false) {
+  if (f.code === 'input-full' && !last && f.why === 'unread' && (line === '' || end - f.said === 1)) { if (line !== '') endOwed = line; inputQueue.unshift(''); return; }
+  refuseLine(line, f.why);
 }
 /** …at the end of an attach whose program's last line has not come. «over»: that program has ended all the same (the link went first): said as the end it is, with what waited behind it */
 function lostThere(f) { if (f.code !== 'over') { sayUnread(f); return; } sayUnread(f, 'exit'); takeHeldBack('exit'); }
@@ -710,7 +715,8 @@ function giveAgain(f, took) {
   for (const r of torn) sayCut(r.line, r.end - took);
 }
 /** …and an attach that ended with no byte and no word from there (an ssh that never reached that machine) took nothing of what it was given: asked as the next one starts,
- *  when all it had to say was read */
+ *  when all it had to say was read. Since holdFeed that is an attach from before this conversation's machine ever said that word, or one that lived in silence for SILENT_MS: it MAY
+ *  have taken a line and its word been lost, and that line runs twice (the handbook's limit) */
 function neverStood(f) { if (!f.stood && f.took === null && f.lostAfter === null && f.said === null) giveAgain(f, 0); }
 function sayCut(line, left) {
   const why = remoteExited === null ? 'unread' : 'exit';
@@ -762,11 +768,24 @@ function refuseLine(line, why) {
   if (act) { lostActs[why === 'held' || why === 'unread' ? why : 'exit']++; if (!refusedFlush) refusedFlush = setImmediate(flushRefused); }
   log(`input refused (${cause}): a ${origin ? origin + ' ' : ''}${kind} line not written — ${act ? 'counted for the person' : 'said here only'}`);
 }
+/** a line that cannot go now waits for the CLI, or the attach, that takes it: HELD_MAX of them */
+function waits(line) {
+  if (inputQueue.length >= HELD_MAX) { refuseLine(line, 'held'); return false; }   // r14953 (item 5): the NEW line refused and said — an older held line is never dropped
+  inputQueue.push(line);
+  log(`queued input while disconnected (${inputQueue.length} pending)`);
+  return true;
+}
+function flushQueue() {
+  if (feed.holds || !inputQueue.length) return;
+  log(`flushing ${inputQueue.length} queued input line(s)`);
+  for (const l of inputQueue.splice(0, inputQueue.length)) sendChild(l);
+}
 /** → whether it TOOK the line: written, or held for the CLI that takes it (r14967 C1) — a refused line was said by its kind */
 function sendChild(line) { // line WITHOUT trailing \n
   if (OFFSET_MODE && remoteExited !== null && inputQueue.length < HELD_MAX) { inputQueue.push(line); return true; }   // B-4f35: that program's last line is here, nobody there takes one any more: it waits for this wrapper's own end (finalize)
   if (child && !childDead && child.stdin && child.stdin.writable && !jumpRestart) {   // r13983 N4: through a kill's restart every line waits, written after the stored settings
     const f = feed;
+    if (f.holds) return waits(line);   // B-4f35: that link does not stand yet
     if (OFFSET_MODE && f.wait >= HELD_MAX) { refuseLine(line, f.stood ? 'unread' : 'held'); return false; }   // B-4f35: the program there does not read (or the link is not up yet), and this many lines wait here already
     const size = OFFSET_MODE ? Buffer.byteLength(line) + 1 : 0, end = f.at += size; f.wait++;
     // 主开发 r8121: the write's OWN callback says a failed write (an input already gone: EPIPE) — remote, the line goes back to the queue
@@ -774,7 +793,7 @@ function sendChild(line) { // line WITHOUT trailing \n
     // «exit», said by its kind (r14967 C3). Never the wrapper's own end with a stack
     try { child.stdin.write(line + '\n', (err) => {
       f.wait--;
-      if (f.said !== null) { if (end > f.said) { refuseLine(line, f.why); if (f.why === 'unread') goOn(); } return; }   // B-4f35: that machine has said where its input stopped
+      if (f.said !== null) { if (end > f.said) { notTaken(f, line, end); if (f.why === 'unread') goOn(); } return; }   // B-4f35: that machine has said where its input stopped
       if (OFFSET_MODE && f.took !== null && f.lostAfter === null && end - size < f.took) { if (end > f.took) sayCut(line, end - f.took); return; }   // …or how much of it went: this line went, or was cut in two
       if (!err) { if (OFFSET_MODE) { if (f.took !== null && f.lostAfter === null) inputQueue.push(line); else noteFed(f, line, end, size); } return; }
       const waits = (OFFSET_MODE || jumpRestart) && !shuttingDown;
@@ -785,10 +804,7 @@ function sendChild(line) { // line WITHOUT trailing \n
     }); return true; } catch {}
   }
   if (OFFSET_MODE || jumpRestart) { // queue while the pipe is down — flushed after reconnect (r13973 J3: and through a kill's restart — flushed into the NEW CLI)
-    if (inputQueue.length >= HELD_MAX) { refuseLine(line, 'held'); return false; }   // r14953 (item 5): the NEW line refused and said — an older held line is never dropped
-    inputQueue.push(line);
-    log(`queued input while disconnected (${inputQueue.length} pending)`);
-    return true;
+    return waits(line);
   }
   refuseLine(line, 'exit');   // r14953 (item 5)'s sibling: the CLI has ended or its input is gone (no restart, no remote) — said by its kind
   return false;
@@ -2278,6 +2294,25 @@ function linkStands(from) {
   return true;
 }
 
+/** NOTHING IS HANDED OVER BEFORE THE LINK STANDS (B-4f35, 主开发 r17161 / r17162). What is given to a link that goes before the word that it stands may have
+ *  arrived or not: given again it could run twice. So once a machine has said that word in this conversation (attachSaid), a new attach is given
+ *  nothing until it has said it too, or sent a first byte: the lines wait in the queue, under its bound. Where it was never heard (a first start, the
+ *  keeper of an older VibeSpace) they go at once, as ever.
+ *  ONE THAT LIVES AND SAYS NOTHING is such a keeper, put back there in the middle of a conversation: its idle program sends no byte before it is given
+ *  a line, and the lines would wait for good. After SILENT_MS it is given them. ssh ends a dead link by itself before that, its alive word unanswered
+ *  as often as this command's own options say (src/hosts.js SSH_BASE_OPTS: 15 s, 4 times: 60 to 75 s after the last byte); one word more is the margin */
+const sshNumber = (name, usual) => { const a = args.find((x) => x.startsWith(name + '=')); return (a && Number(a.slice(name.length + 1))) || usual; };
+const SILENT_MS = sshNumber('ServerAliveInterval', 15) * (sshNumber('ServerAliveCountMax', 4) + 2) * 1000;
+function holdFeed() {
+  log(`this attach is given nothing until it says that it stands, or for ${SILENT_MS / 1000} s`);
+  feed.holds = setTimeout(() => { log(`it has said nothing for ${SILENT_MS / 1000} s: taken for one of an older VibeSpace, given what waits`); openFeed(true); }, SILENT_MS);
+}
+function openFeed(silent = false) {
+  if (!feed.holds || !(feed.stood || silent) || childDead || feed.took !== null || feed.lostAfter !== null || remoteExited !== null || remoteMayRun) return;
+  clearTimeout(feed.holds); feed.holds = null;
+  flushQueue();
+}
+
 function sayLinkDown(again = LINK_AGAIN_MAX) {
   meta.remote = { state: 'reconnecting', attempts: reconnectAttempts, at: Date.now(), lastError: lastChildError || null };
   scheduleMeta();
@@ -2307,7 +2342,9 @@ function startChild() {
   }
   childDead = false;
   if (OFFSET_MODE) neverStood(feed);
+  clearTimeout(feed.holds);
   feed = freshFeed();   // B-4f35: an attach counts its own bytes
+  if (attachSaid) holdFeed();
   const me = child;   // B-60a0 U3: THIS start's handle — a kill's replaced one is told apart from the next
   // 主开发 r8121: the child's input has its error listener from the spawn — an input stream's error with no listener ended the whole
   // wrapper with 1 (and a stack), where the child's own end was meant; the write's callback (sendChild) says it
@@ -2340,6 +2377,7 @@ function startChild() {
       lineBufB = lineBufB.subarray(idx + 1);
       processLine(line);
     }
+    openFeed();   // …and only then: its last line may be among them
     // Trim buffer if too large (keep last MAX_BUFFER chars, aligned to line boundary)
     trimBuffer();
     schedulePersist();
@@ -2358,6 +2396,7 @@ function startChild() {
     if (gone) { feed.lostAfter = Number(gone[1]); feed.code = gone[2] || ''; if (childDead && remoteExited === null) lostThere(feed); }   // B-4f35: its last words may be read after its end
     if (took) giveAgain(feed, Number(took[1]));
     if (OFFSET_MODE && ATTACH_STANDS.test(chunk)) { attachSaid = true; lastChildError = null; linkStands(me); }   // what the last try said is over
+    openFeed();
     if (last && !ATTACH_STANDS.test(last)) lastChildError = last.slice(0, 200);
     log(`[stderr] ${t}`);
   });
@@ -2410,9 +2449,7 @@ function startChild() {
 
   // Flush anything typed while we were disconnected
   if (inputQueue.length && !jumpList) {   // r13983 N4: a kill's restart flushes at its spawn's word, after the stored settings (restartSpawned)
-    log(`flushing ${inputQueue.length} queued input line(s)`);
-    const q = inputQueue.splice(0, inputQueue.length);
-    for (const l of q) sendChild(l);
+    flushQueue();
   }
   return true;
 }

@@ -273,6 +273,12 @@ console.log('§2 the door — the ONE writer over the real drafts store');
   w.feed(w.record('77-2', [row('i1', '', { attachments: [{ type: 'image', mime: 'image/png', name: null }] })]));
   w.feed(w.record('77-3', [], { omitted: 0 }));
   ok(w.log.length === n2 && verdictOf(w.lines.some((l) => /Stop put 0 queued message/.test(l))), '② nothing textful (an attachment-only row) ⇒ no write, one journal line; an empty record ⇒ nothing at all');
+  // B-4f35: the journal names whose put-back it is
+  const saidBy = (D) => { const lines = []; D.create({ getSyncStore: () => ({ get: () => '', set() { }, version: 1 }), log: (l) => lines.push(l) }).onLiveRecord({}, 'x', w.record('77-4', [row('u1', 'not taken in')], { by: 'unread' })); return lines.join('\n'); };
+  const nameless = { exports: {} };
+  new Function('require', 'module', anchored(read('src/server/queue-putback.js'), "d.by === 'stop' ? 'Stop put' : `the wrapper (${d.by}) put`", "'Stop put'", 'the cause not said'))((m) => require(m.replace('../', '../src/')), nameless);
+  ok(verdictOf(/: the wrapper \(unread\) put 1 queued message\(s\) back into the draft /.test(saidBy(DOOR))), 'B-4f35: …a put-back that is no Stop\'s is said with its cause', saidBy(DOOR));
+  ok(verdictOf(/: Stop put 1 queued/.test(saidBy(nameless.exports))), 'RED (the cause not said, in a copy): it reads as a Stop\'s', saidBy(nameless.exports));
   for (let i = 0; i < 40; i++) w.feed(w.record('seen-' + i, [row('s' + i, 'x' + i)]));
   ok(w.session._putbackSeen.length === DOOR.SEEN_MAX && w.session._putbackBelt.length === PUTBACK_BELT_MAX, `② the per-session memories are bounded (dropIds ${DOOR.SEEN_MAX}, belt ${PUTBACK_BELT_MAX})`);
   // the CONTROL for the _draftEditAt fence: the PERSON's door (the ws state-set) stamps it
