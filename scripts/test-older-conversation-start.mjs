@@ -28,7 +28,7 @@ const { TaskGroupManager } = require('../src/task-groups.js');
 const { setupAgentRoutes } = require('../src/agent-routes.js');
 const TGW = require('../src/server/task-groups-wiring.js');
 const MPW = require('../src/server/mounts-plugins-wiring.js');
-const ROSTER = require('../src/server/roster-pass.js');
+const ROSTER = require('../src/server/roster-pass.js'), GM = require('../src/grant-model.js');
 const LOCK = require('../src/claude-lock-capture.js');
 const PURE = require('../src/task-membership.js');
 const CODEX = require('../src/codex-session-store.js');
@@ -201,7 +201,7 @@ const ANOTHER = () => ({ state: 'own', threadId: 'another', openedAt: OPENED });
 async function meanwhile(tag, { shows = begunHere, RP = ROSTER, ...opts } = {}) {
   return quietly(async () => {
     const w = world(tag, opts), id = 'w-m'; w.machine.says = ANOTHER; const s = w.open(id, { host: 'h1', shows: shows() }); w.ops.settleBirthGroups(); await answered(w, id);
-    const roster = () => { const r = RP.sessionRoster({ sessions: () => w.active, tasks: () => w.tg, addressableId: LOCK.addressableId, statusKey: keyOf }).build().find((x) => x.webuiId === id); return [r.groups.length, r.groupsIn ? r.groupsIn.length : 'all', r.groupsUnread === true]; };
+    const roster = () => { const r = RP.sessionRoster({ sessions: () => w.active, tasks: () => w.tg, addressableId: LOCK.addressableId, statusKey: keyOf }).build().find((x) => x.webuiId === id); return [r.groups.length, r.groupsIn ? GM.livingOf(r.groupsIn).length : 'all', r.groupsUnread === true]; };
     const o = { asking: [...(w.tg.groupsForSession(askOf(s, id)).asking || [])].length, roster: roster() };
     w.machine.says = (x) => new Promise((r) => { setTimeout(() => r(ownThread(x)), 40); });
     const at = Date.now; Date.now = () => at() + 3000; let decided; try { decided = await w.tg.groupsForSessionDecided(askOf(s, id), { boundMs: 4000 }); } finally { Date.now = at; }
@@ -216,6 +216,40 @@ async function meanwhile(tag, { shows = begunHere, RP = ROSTER, ...opts } = {}) 
   ok(same(reach.roster, [1, 'all', true]), '③ RED (the roster keeps no such word): while it is asked, any member may write to it', reach);
   const hasty = await meanwhile('meanwhile-red-2', { shows: begunBefore, TG: storeWith('const start = this._startWait(a);', 'const start = null;', 'decides-at-once') });
   ok(same(hasty.decided, ['true', true]), '③ RED (whoever decides does not wait): an older conversation is answered as a member', hasty);
+}
+
+// …and who reaches it in meanwhile is judged by the groups its start has settled (row B-96a4, one ground with this row; 主开发 r16916): a group it is still asked about opens it to nobody, and leaves nobody out for
+// good: a row that leaves that group out, or one above it, refuses until the answer is here. At both doors: the message engine over the live roster, and an agent's own list of who it may write to
+const GS = require('../src/server/grants-store.js'), ENGINE = 'src/server/groups-engine.js', ROUTES = 'src/agent-routes.js', PASS = 'src/server/roster-pass.js';
+async function above(tag, { shows: begun = begunBefore, RP = ROSTER, GE = require('../src/server/groups-engine.js'), AR = setupAgentRoutes } = {}) {
+  return quietly(async () => {
+    const w = world(tag, { AR }), id = 'w-m', rows = GS.store(), over = (g, title) => { const up = w.tg.create({ title }).id; w.tg.update(g, { parents: [up] }); return up; }, OVER_ASKED = over(w.gid, 'Over the harbour'), OVER_SETTLED = over(w.other, 'Over the lighthouse');
+    w.machine.says = ANOTHER; const s = w.open(id, { host: 'h1', shows: begun() }), out = w.open('w-outside', { into: [], shows: begunHere() }); w.tg.bind(w.other, keyOf(s, id)); w.ops.settleBirthGroups(); await answered(w, id);
+    const roster = () => RP.sessionRoster({ sessions: () => w.active, tasks: () => w.tg, addressableId: LOCK.addressableId, statusKey: keyOf }).build(), is = w.tg.memberIds(askOf(s, id));
+    if (!same([...is].sort(), [w.gid, w.other].sort()) || !same(is.asking, [w.gid])) throw new Error(`NOT FORMED: it is in one group, and still asked about in the other: ${JSON.stringify([[...is], is.asking])}`);
+    const eng = GE.create({ store: require('../src/channel-store.js').createChannelStore({ dir: path.join(w.root, 'channels') }), deliver: null, roster, groupSetting: (g) => rows.rowsFor('group-visibility', g), log: { info() { }, warn() { }, log() { } } });
+    const DOOR = 'group-visibility', put = (g, row) => { const r = rows.set(DOOR, g, row); if (!r.ok) throw new Error(`NOT FORMED: the row of who sees the group: ${JSON.stringify(r)}`); };
+    const shows = (g, ...except) => { for (const x of [w.gid, w.other]) put(x, { to: [], except: [], removeExcept: rows.rowsFor(DOOR, x).flatMap((r) => r.except || []) }); put(g, { to: [{ kind: 'group', id: g, level: 'messageable' }], except: except.map((e) => ({ kind: 'group', id: e })) }); };
+    const asked = async () => { const r = await w.press('GET /api/agent/msg/peers', { headers: { authorization: 'Bearer ' + out.agentToken } }); if (!Array.isArray(r.out.peers)) throw new Error(`NOT FORMED: the list answers: ${JSON.stringify(r)}`); return `${eng.reach(idOf(out), idOf(s))} ${r.out.peers.some((p) => p.name === id) ? 'listed' : 'not listed'}`; };
+    shows(w.other); const o = { open: await asked() }; shows(w.other, OVER_ASKED); o.overAsked = await asked(); shows(w.other, OVER_SETTLED); o.overSettled = await asked(); shows(w.gid); o.byAsked = await asked();
+    const reads = w.tg.grantGroupsOf; shows(w.other, OVER_SETTLED); w.tg.grantGroupsOf = () => { throw new Error('the store broke off'); }; try { o.unread = await asked(); } finally { w.tg.grantGroupsOf = reads; }
+    // …and the row that leaves out the very group it is asked about: refused as one still being read, by the model's own words; then the answer comes
+    shows(w.other, w.gid); o.asked = await asked(); const row = roster().find((r) => r.webuiId === id), v = GM.admits(rows.rowsFor(DOOR, w.other), { conversationKeys: [row.cid], groupIds: row.groupsIn, inheritedGroupIds: row.inherited }); o.why = [v.code, (v.entry || {}).id === w.gid && GM.unreadWhy(v) !== ''];
+    w.machine.says = ownThread; const at = Date.now; Date.now = () => at() + 3000; try { await w.tg.groupsForSessionDecided(askOf(s, id), { boundMs: 4000 }); } finally { Date.now = at; } await new Promise((r) => setImmediate(r));
+    o.answered = await asked(); shows(w.other, OVER_ASKED); o.answeredAbove = await asked(); return o;
+  });
+}
+{
+  const IN = 'messageable listed', OUT = 'none not listed', now = await above('above'), own = await above('above-own', { shows: begunHere }), meanwhileOf = ({ answered: a, answeredAbove: b, ...o }) => o;
+  ok(same(meanwhileOf(now), { open: IN, overAsked: OUT, overSettled: OUT, byAsked: OUT, unread: OUT, asked: OUT, why: ['groups_unreadable', true] }) && same(meanwhileOf(own), meanwhileOf(now)), '③ in one group for sure, and still asked about in another: whoever the first one shows it to reaches it; the other shows it to nobody; a row that leaves out the first one\'s parent, the other, or the other\'s parent lets nobody in, and of the other it says «still being read», never «left out»; the groups above cannot be read: nobody', { now, own });
+  ok(same([now.answered, now.answeredAbove], [IN, IN]) && same([own.answered, own.answeredAbove], [OUT, OUT]), '③ …and then the answer is here: an older conversation is not of the other group, and is reached; one begun in that window is of it, and stays out', { now, own });
+  const none = await above('above-is-not-asked', { GE: cutOf(ENGINE, ', inherited: target.inherited }', ' }', 'above-is-not-asked') }), pass = (a, b, tag) => above(tag, { RP: cutOf(PASS, a, b, tag) }), torn = await pass('tk.grantGroupsOf(groups).inherited : []; } catch { inherited = null; }', 'tk.grantGroupsOf(groups).inherited : []; } catch { }', 'above-torn');
+  ok(none.overSettled === 'messageable not listed' && torn.unread === 'messageable not listed', '③ RED (nothing above is read): the group above the settled one leaves nobody out; RED (a read that broke off is «none above»): it is reached', { none, torn });
+  const MARKED = 'ids.map((g) => (ids.asking.includes(g) ? markReading(g) : g))', gone = await pass(MARKED, 'ids.filter((g) => !ids.asking.includes(g))', 'the-asked-one-is-dropped'), sure = await pass(MARKED, "ids.map((g) => (ids.asking.includes(g) ? require('../grant-model.js').markOut(g) : g))", 'the-asked-one-is-left-out');
+  ok(gone.asked === 'messageable not listed' && sure.why[0] === 'excepted', '③ RED (the group still asked about is dropped from the list): a row that leaves it out lets the conversation be reached meanwhile; RED (it is said as left out): the row\'s «no» sounds final before the answer is here', { gone, sure });
+  const route = (a, b, tag) => above(tag, { AR: cutOf(ROUTES, a, b, tag).setupAgentRoutes }), uncut = await route('const groups = reachedIn(groupIdsFor(', 'const groups = Array.from(groupIdsFor(', 'the-row-as-it-is'), lone = await route('get inherited() { try { return tasks.grantGroupsOf(groups).inherited; }', 'get inherited() { try { return []; }', 'the-row-reads-nothing-above');
+  const droppedThere = await route('const groups = reachedIn(groupIdsFor(', 'const groups = ((l) => l.filter((g) => !(l.asking || []).includes(g)))(groupIdsFor(', 'the-row-drops-it');
+  ok(uncut.byAsked === 'none listed' && lone.overSettled === 'none listed' && droppedThere.asked === 'none listed', '③ RED (the list\'s row holds every group as its own): the one still asked about shows it; RED (the row reads nothing above): the group above the settled one leaves nobody out; RED (the row drops the one still asked about): whoever a row leaves out by it is listed', { uncut, lone, droppedThere });
 }
 
 // ── ④ its clock ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -370,6 +404,9 @@ async function jobsMade(tag, AR = setupAgentRoutes) {
   // …and the records on file, made before that was asked: judged at the read, by an id that carries its time
   const w = world('jobs-on-file'), owner = (id, more = {}) => ({ conversation: { id }, sessionCreatedAt: OPENED, hostId: null, cwd: '/w', initialGroupIds: [w.gid], ...more }), ON_FILE = [['begun here', owner(begunHere()), true], ['older', owner(begunBefore()), false], ['an id with no time', owner('c-no-time'), true], ['another machine\'s', owner(begunBefore(), { hostId: 'h1' }), true]];
   const judged = (M) => ON_FILE.map(([n, o]) => [n, M.stoppedOwnerGroupIds(w.tg, o.conversation.id, { cwd: o.cwd, hostId: o.hostId, initialGroupIds: M.ownerStartGroups(o) }).includes(w.gid)]), read = judged(MPW), old = judged(cutOf('src/server/mounts-plugins-wiring.js', 'TM.ownerBorn(owner), owner.sessionCreatedAt) === false ? [] : init;', "TM.ownerBorn(owner), owner.sessionCreatedAt) === 'never' ? [] : init;", 'the-record-as-written'));
+  // …the one reader every door of a stopped conversation asks (row B-96a4: endedGroupsOf), handed that record whole
+  const doors = (M) => ON_FILE.map(([n, o]) => [n, M.endedGroupsOf(w.tg, o.conversation.id, o).groups.includes(w.gid)]), stopped = doors(MPW), LOST = doors(cutOf('src/server/mounts-plugins-wiring.js', 'initialGroupIds: ownerStartGroups(at), madeAt:', 'initialGroupIds: at.initialGroupIds, madeAt:', 'its-start-as-written'));
+  ok(same(stopped, read) && same(LOST.map(([, is]) => is), [true, true, true, true]), '⑧ …and so a stopped conversation is judged at its own doors: a wake grant, a job\'s channels (RED: its start as the record has it: the older one is in the group there)', { stopped, LOST });
   ok(same(read, ON_FILE.map(([n, , want]) => [n, want])) && old[1][1] === true, '⑧ a job on file whose maker\'s id is from before its window began is judged in no group by that start; an id that says no time, or another machine\'s, stands as written (RED: read as written, the older one\'s job is in)', { read, old });
 }
 

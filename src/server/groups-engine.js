@@ -138,7 +138,7 @@ function create({
   log = console,
   warmReadBoundMs = WARM_READ_BOUND_MS,   // B-b17f's remainder cure: a seam for the leg (a never-settling read, a short bound)
   onWarmed = null,   // B-b17f's remainder cure: the warm-up's END, told (a seam for the legs — the end is said only when a reader got null)
-  // `() => [{cid, name, groups[], reachability}]` — the live agent sessions
+  // `() => [{cid, name, groups[], inherited, groupsIn?, reachability}]` (roster-pass) — the live agent sessions
   // (the wiring's liveSessions). Reach and names are asked of THIS, per call.
   roster = () => [],
   // the .197 integration: the copies of a cleared group message OUTSIDE the engine — the group cards' rings
@@ -204,7 +204,7 @@ function create({
     if (!target) return 'none';
     if (by === G.OWNER) return 'messageable';
     const sender = sessionOf(by);
-    return msgAcl.levelFor({ cid: target.cid, groups: target.groupsIn || target.groups || [], reachability: target.reachability || null }, sender ? sender.groups || [] : [], groupSetting);
+    return msgAcl.levelFor({ cid: target.cid, groups: target.groupsIn || target.groups || [], reachability: target.reachability || null, inherited: target.inherited }, sender ? sender.groups || [] : [], groupSetting);   // shown by the groups its start has settled (row B-16eb); the groups above all of its groups show nobody, and leave out (row B-96a4)
   }
   /** verify r1 ④ (lane worker-dispatch): `by` and `to` BOTH belong to one Task Group — a compaction of another
    *  conversation is a Task-Group act (the owner put them in one group as co-workers), never an opened-reach one

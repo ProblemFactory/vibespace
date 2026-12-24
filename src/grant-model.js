@@ -51,8 +51,8 @@
  *     `only: true` («仅本组») admits its own members only;
  *   · an `except` group entry ALWAYS covers the descendants too (rule ③ — no opt-out: a new subgroup never escapes an
  *     exclusion; `only` on an exception is refused at the write, ignored at the read — narrower);
- *   · rule ④ (what a child may USE, never who may SEE it): the group-visibility door and the same-group message rule
- *     (`sharesGroup`) read own groups only — their readers never pass `inheritedGroupIds`;
+ *   · rule ④ (what a child may USE, never who may SEE it): the group-visibility door opens by own groups only, and the same-group
+ *     message rule (`sharesGroup`) reads own groups only; an `except` at that door covers the descendants as at every other (row B-96a4: msg-acl hands `inheritedGroupIds` there);
  *   · an unreadable Task Group store (`groupsUnreadable`) leaves the ancestors undecided as well — the same refusal.
  *
  * AN ARCHIVED TASK GROUP (row B-96a4, 主开发 r15950 / r15955, lane bl-fleet) GIVES NOTHING AND STILL LEAVES OUT. It stands in the same two

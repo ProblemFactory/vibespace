@@ -2000,7 +2000,7 @@ function _msgEndpoints(exceptId) {
     const cid = addressableId(t);
     if (!cid) continue;
     const groups = reachedIn(groupIdsFor(tasks, { sessionKey: sessionStatusKey(t, tid), cwd: t.cwd, hostId: t.host || null, initialGroupId: t._initialGroupId, initialGroupIds: t._initialGroupIds }));   // row B-96a4: marked ones too — whoever asks «the same group» asks the model (sharesGroup, livingOf)
-    out.push({ id: tid, t, cid, groups, reachability: t._msgReachability || null });
+    out.push({ id: tid, t, cid, groups, reachability: t._msgReachability || null, get inherited() { try { return tasks.grantGroupsOf(groups).inherited; } catch { return null; } } });   // row B-96a4: the groups above these (above one its start still owes: still being read, as that one), one walk up for each level that is asked; a throw = not read (null)
   }
   return out;
 }
@@ -2383,7 +2383,7 @@ function channelPrincipal(s, id) {
   const myGroups = _myGroupIds(s, id);
   const endpoints = _msgEndpoints(id);
   // lane lg-group-parents U3c: the ancestors of those groups (the ONE reader) — the channel doors' lineage; `groups` stays own
-  // (msg-acl's «the same group» and group-visibility read only it — rule ④)
+  // (msg-acl's «the same group» reads only it — rule ④; what stands above leaves out at every door: row B-96a4)
   let inheritedGroups = [];
   try { inheritedGroups = tasks.grantGroupsOf(myGroups).inherited; } catch { inheritedGroups = null; }   // the restack's cure: a lineage that cannot be read is UNKNOWN (the channel facts read null as groupsUnreadable), never «no parents»
   return {

@@ -1584,7 +1584,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           answer: 'an answer, a page\'s listing, a broadcast or its words: the groups SHOWN, never judged',
           record: 'a stored record, a memo or a write: judged, if ever, later — by a live read again, or with its own held mark (recorded while held ⇒ unknown for good) — never «in no group» (a birth bind WAITS while held)',
           other: 'another meaning of «groups» (search hits, memory, spend batches, retention, a count, an option, a module\'s parts): no Task Group ids',
-          narrows: 'group visibility or to-group rows with no except judged: an empty (held) list can only narrow — refuse — never widen',
+          narrows: 'group visibility or to-group rows: an empty (held) list can only narrow — refuse — never widen. No except is judged there, or (a message\'s target, row B-96a4) the groups above are null while held, and a row with an except refuses',
           named: 'the ids are NAMED (a create\'s own pick from the request, a group subject probed by itself): known, never read from the held store',
           user: 'the PERSON\'s own act (by: \'user\') or the person as a caller: no agent judged by its groups',
           fixed: 'a fixed principal (the maintainer): no Task Groups by construction, never read from the store',

@@ -115,8 +115,8 @@ const conversationKeysIn = (activeSessions, bindings) => (bk) => {
 function endedGroupsOf(tasks, cid, record = null) {
   // `cid` = the name it has TODAY: a key's target and a row of the list say it so, and a JOB's doors ask it first (groups-hold ownerNow: a job keeps the id of its making, or the one it was last
   // told of). It is not followed again here: an old id opened again is a conversation of its own, never judged by the groups of the one that went on from it, nor that one by its groups (row
-  // B-34bd, 主开发 r16863). `record` = a kept record, a row, or what a job recorded of it: where it worked. Of it three facts are read: its folder, for one that no list names; the groups it was started into; and a machine other than this hub (and of a kept record or its row, when it ended)
-  const at = record || {}, owner = { cwd: at.cwd, hostId: at.hostId, initialGroupIds: at.initialGroupIds, madeAt: Number.MAX_SAFE_INTEGER };
+  // B-34bd, 主开发 r16863). `record` = a kept record, a row, or what a job recorded of it: where it worked. Of it three facts are read: its folder, for one that no list names; the groups it was started into, unless the id on record is known to be older than that start (`ownerStartGroups` asks that of the record whole: row B-16eb); and a machine other than this hub (and of a kept record or its row, when it ended)
+  const at = record || {}, owner = { cwd: at.cwd, hostId: at.hostId, initialGroupIds: ownerStartGroups(at), madeAt: Number.MAX_SAFE_INTEGER };
   let groups = [], inherited = null, unread = !tasks, folderUnknown = false;   // no store ready: unknown, as the hooks beside it
   try { const ids = tasks ? stoppedOwnerTasks(tasks, cid, owner) : []; groups = [...ids]; unread = unread || !!(ids.partial || ids.unread || ids.keptUnread); folderUnknown = ids.keptPaused ? 'paused' : !!ids.partial && !ids.keptUnread;
     // THE RECORD NAMES ANOTHER MACHINE THAN THE LIST'S ROW DOES: a home several machines share lists a conversation of any of them as one of this hub (r12505 M2), and one that was made

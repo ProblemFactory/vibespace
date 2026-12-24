@@ -20,7 +20,7 @@
 //   · A builder that throws is not kept: the throw reaches the reader exactly as before.
 // `builds()` counts the builds (the drill's counting roster).
 
-const { stillReading } = require('../grant-model.js');   // PURE (row B-96a4)
+const { stillReading, markReading } = require('../grant-model.js');   // PURE (row B-96a4)
 const { startWord } = require('../claude-lock-capture.js');
 
 /** The live roster of the session map (moved from server.js `liveSessions`, unchanged): every addressable conversation, its
@@ -30,8 +30,9 @@ const { startWord } = require('../claude-lock-capture.js');
 const groupIdsFor = (tasks, a) => (typeof tasks.memberIds === 'function' ? tasks.memberIds(a) : ((gs) => Object.assign(gs.map((g) => g.id), gs.unread ? { unread: true } : {}))(tasks.groupsForSession(a) || []));
 
 /** row B-16eb — …AND BY WHICH OF THEM ANOTHER MAY REACH IN: while it is still being asked whether a window's start began the conversation it shows, a group that holds it by that start alone (`asking`)
- *  lets nobody of the group reach it: refused, asked again a moment later. What it is told and may do itself goes on (`groups`) */
-const reachedIn = (ids) => (Array.isArray(ids.asking) ? ids.filter((g) => !ids.asking.includes(g)) : [...ids]);
+ *  lets nobody of the group reach it: refused, asked again a moment later. What it is told and may do itself goes on (`groups`). It stands here as one still being read (grant-model's mark, row B-96a4):
+ *  it joins nobody and shows nobody, and a row that leaves it out refuses as not known yet (one that leaves out a group above it refuses too): dropped from the list, that row would let in whom the answer may leave out */
+const reachedIn = (ids) => (Array.isArray(ids.asking) ? ids.map((g) => (ids.asking.includes(g) ? markReading(g) : g)) : [...ids]);
 
 function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
   const heads = () => {
@@ -54,7 +55,7 @@ function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
     let groups = [], unread = false, inherited = [], into = null;
     try { const ids = groupIdsFor(tasks(), { sessionKey: statusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }); groups = [...ids]; unread = !!ids.unread; if (ids.asking) into = reachedIn(ids); } catch { unread = true; }   // B-a64a's follow (主开发 r9318 (3)): a groups read that THROWS is unread, never «in no group» (the API prune ends shapes on a known none)
     // lane lg-group-parents U3c: the ancestors of those groups (the ONE reader) — the channel doors' lineage; `groups` stays own
-    // (msg-acl's «the same group» and group-visibility read only it — rule ④)
+    // (msg-acl's «the same group» reads own groups only, `groupsIn` where there is one, and nothing above ever SHOWS a member — rule ④; a row of who sees the group that leaves out one above leaves the member out: row B-96a4)
     try { const tk = tasks(); inherited = tk && typeof tk.grantGroupsOf === 'function' ? tk.grantGroupsOf(groups).inherited : []; } catch { inherited = null; }   // the restack's cure: a read that throws is UNKNOWN (null ⇒ groupsUnreadable downstream), never «no parents»
     return { cid, name: s.name || null, groups, ...(into ? { groupsIn: into } : {}), inherited, webuiId: id, reachability: s._msgReachability || null, ...(unread ? { groupsUnread: true } : {}), ...(stillReading(groups) ? { groupsReading: true } : {}) };
   });
