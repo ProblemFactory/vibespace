@@ -169,17 +169,22 @@ export const HUB_NAMED = [
 // A door of the hub that reads whose press a request is (pressOfReq, a socket frame's pressedBy) takes the page's word for it: a request
 // the page makes BY ITSELF says so (`byItself` in fetchJson / api / askInit — src/lib/utils.js; `byItself: true` in a frame). censusPageAsks
 // finds, in the page's own sources, every ask of such a door, whether it carries that word, and whether something of the page's own runs it:
-//   · a CLOCK — a timer, a broadcast, a socket that came back, the page seen again;
+//   · a CLOCK — a timer, a broadcast, a socket that came back, the page seen again, the watch of a page that froze;
 //   · a REPLAY — the function a window type names for laying its window again (`replay:`).
-// An ask one of them runs without the word is RED, unless OPEN_BEFORE names it: a surface the person opened that is still in front of them.
-// The road is followed inside ONE file: a call by name, a callback that runs at once, a name kept on the object (`this._x = fn`).
+// An ask one of them runs without the word is RED, unless OPEN_BEFORE names it: a surface the person opened that is still in front of them, or
+// their own act, asked for a moment later.
+// The road is followed inside ONE file: a call by name, a callback that runs at once, a name kept on the object (`this._x = fn`). An ask that
+// another file's clock runs (a method called through `app`, a hook handed over) is not seen here: whose it is, its own window's word says.
 
-const PRESS_READERS = ['pressOfReq', 'mountBy', 'actByOfReq'];
-const CLOCKS = new Set(['setTimeout', 'setInterval', 'requestIdleCallback', 'onGlobal', 'onStateChange', 'onFileChanged', 'onHeldLists']);
+const PRESS_READERS = ['pressOfReq', 'mountBy', 'actByOfReq'], READS_A_PRESS = new Set([...PRESS_READERS, 'pressedBy']);
+const CLOCKS = new Set(['setTimeout', 'setInterval', 'requestIdleCallback', 'onGlobal', 'onStateChange', 'onFileChanged', 'onHeldLists', 'onRendererFreeze']);
 const SEEN_AGAIN = new Set(['visibilitychange', 'online', 'pageshow', 'focus']);
 const RUNS_AT_ONCE = new Set(['then', 'catch', 'finally', 'forEach', 'map', 'flatMap', 'filter', 'some', 'every', 'find', 'reduce', 'Promise', 'race', 'all', 'allSettled', 'requestAnimationFrame', 'queueMicrotask']);
-/** Functions that lay the word on whatever they are handed (each holds an askInit or a word of its own: the suite reads that). */
+/** Functions that lay the word on whatever they are handed (each holds an askInit or a word of its own: the suite reads that). One handed a word
+ *  beside it is judged by that word: it takes none, and a second opinion there would be read by nobody. */
 export const LAYS_THE_WORD = { _gapFetch: ['src/lib/chat-view.js', '_gapFetchOnce'], askedAgain: ['src/lib/chat-view.js', 'askedAgain'], itselfWord: ['src/lib/late-focus.js', 'itselfWord'] };
+/** A frame a function hands back to be sent later is no ask yet: whoever sends it lays the word (the suite reads each of those). */
+export const RECIPES = { _viewSpecOfIds: 'src/lib/chat-view.js' };
 const HOLE = '\u0001';
 
 const parseEither = (text) => {
@@ -202,7 +207,19 @@ function walkIn(node, fn, up = []) {
     for (const x of Array.isArray(v) ? v : [v]) if (x && typeof x.type === 'string') walkIn(x, fn, [node, ...up]);
   }
 }
-const calls = (node, names) => { let yes = false; walk(node, (n) => { if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && names.has(n.callee.name)) yes = true; }); return yes; };
+/** a frame kept under a name, `const spec = {…}`: is it sent only beside the word (`{ ...spec, ...itselfWord(true) }`), never bare? */
+function saidWhereSent(up, word) {
+  const at = up[0] && up[0].type === 'VariableDeclarator' && up[0].id.type === 'Identifier' ? up[0].id.name : null, fn = at && up.find(isFn); if (!fn) return false;
+  let said = false, bare = false;
+  walk(fn.body, (n) => {
+    if (n.type === 'ObjectExpression' && n.properties.some((p) => p.type === 'SpreadElement' && p.argument.name === at) && word(n)) said = true;
+    if (n.type === 'CallExpression' && /^(?:send|request)$/.test(nameOfCall(n.callee) || '')) for (const a of n.arguments) if (a.name === at || (a.type === 'ObjectExpression' && a.properties.some((p) => p.type === 'SpreadElement' && p.argument.name === at) && !word(a))) bare = true;
+  });
+  return said && !bare;
+}
+const recipeOf = (f, up) => up[0] && up[0].type === 'ReturnStatement' && up.some((n, i) => isFn(n) && !up.slice(0, i).some(isFn) && up[i + 1] && up[i + 1].type === 'MethodDefinition' && RECIPES[up[i + 1].key.name] === f);
+/** is one of `names` called in it — by its name; a reader of the press also as a member (`require('./vault.js').pressOfReq(req)`) */
+const calls = (node, names) => { let yes = false; walk(node, (n) => { if (n.type !== 'CallExpression') return; const name = nameOfCall(n.callee); if (names.has(name) && (n.callee.type === 'Identifier' || READS_A_PRESS.has(name))) yes = true; }); return yes; };
 
 /** The hub's doors that read the press → { http: Map(path → methods), frames: [a frame's type] } */
 export function pressDoors({ root, override = {} } = {}) {
@@ -278,20 +295,21 @@ export function censusPageAsks({ root, override = {} } = {}) {
     const text = Object.prototype.hasOwnProperty.call(override, f) ? override[f] : fs.readFileSync(path.join(root, f), 'utf8');
     if (!doors.some((d) => text.includes(d.door.split(':')[0])) && !frameText.test(text)) continue;
     const ast = parseEither(text), ran = ranByItself(ast);
-    const word = (o) => o.properties.some((p) => (p.type === 'Property' ? (p.key.name || p.key.value) === 'byItself' : p.argument.type === 'CallExpression' && Object.prototype.hasOwnProperty.call(LAYS_THE_WORD, nameOfCall(p.argument.callee))));
+    const word = (o) => o.properties.some((p) => (p.type === 'Property' ? (p.key.name || p.key.value) === 'byItself' && p.value.value !== false : p.argument.type === 'CallExpression' && Object.prototype.hasOwnProperty.call(LAYS_THE_WORD, nameOfCall(p.argument.callee))));
     walkIn(ast, (n, up) => {
       const add = (door, says) => asks.push({ file: f, line: n.loc.start.line, door, says, runs: ran.get(n) || null });
       if (n.type === 'ObjectExpression') {
         const type = n.properties.find((p) => p.type === 'Property' && p.key.name === 'type');
-        if (type && frames.includes(type.value.value) && n.properties.some((p) => p.type === 'Property' && /^(?:sessionId|backend)$/.test(p.key.name))) add(`frame ${type.value.value}`, word(n));
+        if (type && frames.includes(type.value.value) && n.properties.some((p) => p.type === 'Property' && /^(?:sessionId|backend)$/.test(p.key.name))) { if (!recipeOf(f, up)) add(`frame ${type.value.value}`, word(n) || saidWhereSent(up, word)); }
         return;
       }
       if (!isText(n) || (up[0] && up[0].type === 'BinaryExpression' && isText(up[0]))) return;
       const said = textOf(n), d = doors.find((x) => x.at.test(said));
       if (!d) return;
       const i = up.findIndex((x) => x.type === 'CallExpression' || isFn(x)), call = i >= 0 && up[i].type === 'CallExpression' ? up[i] : null;
-      let method = null, says = !!call && Object.prototype.hasOwnProperty.call(LAYS_THE_WORD, nameOfCall(call.callee));
-      if (call) for (const a of call.arguments) if (!isFn(a)) walk(a, (o) => { if (o.type !== 'ObjectExpression') return; if (word(o)) says = true; const m = o.properties.find((p) => p.type === 'Property' && p.key.name === 'method'); if (m && typeof m.value.value === 'string') method = m.value.value.toUpperCase(); });
+      const lays = !!call && Object.prototype.hasOwnProperty.call(LAYS_THE_WORD, nameOfCall(call.callee));
+      let method = null, says = lays && call.arguments.length === 1;
+      if (call) for (const a of call.arguments) if (!isFn(a)) walk(a, (o) => { if (o.type !== 'ObjectExpression') return; if (word(o) && !lays) says = true; const m = o.properties.find((p) => p.type === 'Property' && p.key.name === 'method'); if (m && typeof m.value.value === 'string') method = m.value.value.toUpperCase(); });
       if (!method && call && /^(?:fetch|fetchJson|api)$/.test(nameOfCall(call.callee) || '')) method = 'GET';
       if (method && !d.methods.has(method)) return;
       add(d.door, says);
@@ -305,4 +323,7 @@ export const OPEN_BEFORE = [
   ['src/lib/sidebar-rail.js', '/api/sysinfo', 'the System panel on the machine the person picked there: only while it is open and the page is in front'],
   ['src/lib/sidebar-rail.js', '/api/sysinfo/procs', 'the same panel\'s table of programs'],
   ['src/lib/manage-agents.js', '/api/hosts/:/accounts-status', 'the wait for the sign-in the person just started there: five minutes at most, then it says that it stopped'],
+  ['src/lib/chat-search.js', '/api/session-history-gap', 'the words the person typed into the search box, asked for a quarter of a second after the last key'],
+  ['src/lib/design-tweaks.js', '/api/design/tweaks', 'the knob the person moved, written a moment after it stopped'],
+  ['src/lib/setup-flows.js', 'frame attach', 'the sign-in\'s own terminal in the dialog the person opened, attached again when the connection came back'],
 ];

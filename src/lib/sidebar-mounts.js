@@ -30,6 +30,7 @@ import * as FFI from '../ffmpeg-install.js'; // lane machine-needs-at-pairing pi
 import * as MDM from '../machine-desktop-model.js'; // lane machine-needs-at-pairing pick 3: step ②'s TightVNC row
 import * as MN from '../machine-name.js'; // the machine rename's follow (主开发 r11541 G2 / G3 / G7): THE one rule of a machine's name (PURE CJS, shared with src/hosts.js)
 import * as MW from '../mount-error-words.js'; // B-af94: a mount's words BY CODE (the hub's one table) — worded here in the reader's language
+import { refusedByName } from '../device-acts.js'; // row B-0577: a machine's «no» to an ask nobody pressed, by its name
 import { personChange } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { coalesce, singleFlight, patchLastRunRow, rowsByHost, noteLastRun, overlayLastRuns, slowNote, patchHostFace } from './mounts-live.js'; // B-a31a: the panel under a burst — a row patch, one refresh at a time
 /** the machine rename's last commit (主开发 r11586): a refused character NAMED in the person's language, its code beside it — the rule's own
@@ -1851,12 +1852,13 @@ export function installSidebarMounts(Sidebar) {
       // is a relay (public URLs) available on this instance? — the declared capability, never a plugin id
       const frpOk = await pluginProvides('relay');
       if (!(await ready)) return null;   // r4: queued behind another machine's open Ports (its ask) — drawn when it opens; null: the person kept that one
-      const render = async () => {
+      let read = null;   // the ports as this window read them last
+      const render = async ({ byItself = false } = {}) => {   // `byItself` (row B-0577): drawn again at the hub's word of a new port, nobody pressed
         // live refresh hook: the machine-ports-new broadcast re-renders an
         // OPEN dialog for this machine; self-clears once the dialog is gone
         this._portsDialogRefresh = (hid) => {
           if (!live()) { this._portsDialogRefresh = null; return; }   // r4: THE liveness predicate (never the body's isConnected)
-          if (hid === h.id) render().catch(() => {});
+          if (hid === h.id) render({ byItself: true }).catch(() => {});
         };
         body.innerHTML = `<p class="empty-hint" style="margin:0 0 8px">${escHtml(tr('A service listening on this machine’s 127.0.0.1 becomes reachable here (opened through the app’s proxy). Runs over the device link — no public exposure.'))}</p>`;
         // active forwards for this machine
@@ -1943,7 +1945,8 @@ export function installSidebarMounts(Sidebar) {
         listWrap.innerHTML = `<div class="usage-section-title">${escHtml(tr('Detected listening ports'))}</div><div class="empty-hint">${escHtml(tr('scanning…'))}</div>`;
         body.append(listWrap);
         try {
-          const ports = (await api(`/api/hosts/${h.id}/ports`)).ports || [];
+          const got = await api(`/api/hosts/${h.id}/ports`, { byItself }).catch((e) => { if (byItself && read && refusedByName(e)) return read; throw e; });   // that machine's «no» to a look of the page's own takes nothing away
+          const ports = (read = got).ports || [];
           const forwarded = new Set(active.map((f) => f.remotePort));
           listWrap.innerHTML = `<div class="usage-section-title">${escHtml(tr('Detected listening ports'))}</div>`;
           if (!ports.length) { listWrap.innerHTML += `<div class="empty-hint">${escHtml(tr('no listening TCP ports found'))}</div>`; }

@@ -26,7 +26,8 @@
 //     public}`; the hub bundles server-side; the link dialog after.
 //   · The bar folds into ⋯ by priority (bar-fold.js — never wraps); a phone (≤ 768) keeps 44 px targets, Publish in ⋯,
 //     a bottom sheet of artboards (tap = focused).
-import { asksByItself } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
+import { asksByItself, owesAsk } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
+import { notLookedWords } from './reader-words.js';
 import { showToast, fetchJson, createModalShell, freshKey, showContextMenu, copyText, absUrl, uiScale, COUNTER_ZOOM, heldWordsOf } from './utils.js';
 import { publishStateWords, publishFailWords } from './design-publish-words.js';   // r3170 (4): the dialog's words, executed by a leg
 import { t, deviceLocale } from './i18n.js';
@@ -307,7 +308,7 @@ export function openDesign(app, { host = '', dir = '', sessionId = '', syncId, q
   ROW_ACTS.tweaks = () => winInfo._designTweaks.toggle();
 
   // ── the read ──
-  let loading = null, again = false, pressed = false, loadedOnce = false, lastRead = null, lastAt = null, reads = 0;
+  let loading = null, again = false, loadedOnce = false, lastRead = null, lastAt = null, reads = 0;
   const showError = (err) => {
     status.replaceChildren();
     const head = mk('div', 'design-status-head');
@@ -320,15 +321,15 @@ export function openDesign(app, { host = '', dir = '', sessionId = '', syncId, q
     }
     status.style.display = '';
   };
-  async function load({ clock = false } = {}) {   // `clock` (row B-0577): a broadcast, a socket that came back — the page reads again by itself, nobody pressed
-    pressed = pressed || !(clock || asksByItself(winInfo, app));
+  async function load() {
     if (loading) { again = true; return loading; }
     loading = (async () => {
       do {
         again = false;
-        const byItself = !pressed; pressed = false;
-        const r = normalizeRead(await fetchJson('/api/design?' + qs(h, d), { byItself }));
+        const byItself = asksByItself(winInfo, app);   // row B-0577: the window's word, a broadcast's and a socket's read too
+        const raw = await fetchJson('/api/design?' + qs(h, d), { byItself }), r = normalizeRead(raw);
         if (signal.aborted) return;
+        if (owesAsk(winInfo, { byItself, answer: raw, again: () => load() })) { if (loadedOnce) sayChip(notLookedWords()); else { status.textContent = notLookedWords(); status.style.display = ''; } continue; }
         if (r.error) { if (!loadedOnce) showError(r.error); else sayChip(r.error.code === 'unreachable' ? t('Could not re-read the design — the server did not answer') : t('Could not read this design: {why}', { why: r.error.why || r.error.code })); continue; }
         lastRead = r;
         canvas.setFrames(r, { keepView: loadedOnce });
@@ -369,7 +370,7 @@ export function openDesign(app, { host = '', dir = '', sessionId = '', syncId, q
   // flip a chat window read-only), so it is matched on (host, dir).
   const offAck = app.ws.onGlobal?.((m) => {
     if (!m || m.type !== 'design-watch-ack' || m.op !== 'watch' || hostKey(m.host) !== h || foldPath(String(m.dir || '')) !== foldPath(d) || signal.aborted) return;
-    if (m.ok) { if (liveOff) { liveOff = null; load({ clock: true }); } return; }
+    if (m.ok) { if (liveOff) { liveOff = null; load(); } return; }
     liveOff = String(m.error || m.code || 'refused');
     if (lastAt) drawStamp(lastAt);
     stamp.title = t('This window is not watching its folder: {why}. Press Reload to re-read it.', { why: liveOff });
@@ -377,14 +378,14 @@ export function openDesign(app, { host = '', dir = '', sessionId = '', syncId, q
   });
   watch();
   winInfo._designRewatch = watch; // the hub refcounts per socket — a second watch from the same window is a no-op
-  const onState = (connected) => { if (connected && !signal.aborted) { watch(); load({ clock: true }); } };
+  const onState = (connected) => { if (connected && !signal.aborted) { watch(); load(); } };
   app.ws.onStateChange?.(onState);
   let reloadTimer = 0;
   const under = foldPath(d).replace(/\/+$/, '') + '/';
   onFileChanged((det) => {
     if (!det || hostKey(det.host) !== h || !foldPath(det.path).startsWith(under)) return;
     clearTimeout(reloadTimer);
-    reloadTimer = setTimeout(() => { reloadTimer = 0; load({ clock: true }); }, RELOAD_COALESCE_MS);
+    reloadTimer = setTimeout(() => { reloadTimer = 0; load(); }, RELOAD_COALESCE_MS);
   }, { signal });
   winInfo._designReads = () => ({ n: reads, busy: !!reloadTimer || !!loading }); // the heavy suite waits on what happened: the reads drawn, one owed or under way
 

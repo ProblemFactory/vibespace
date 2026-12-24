@@ -1210,7 +1210,7 @@ await section('§11 r2355 the window menu left open across a change of id, the p
   };
   const R = await reveal(WindowManager);
   ok(R.asked === true && gateOf(R.held) && R.focused === 'win-r1-taken', '§11 r2355 a reveal across a desktop switch that re-keys the window reveals it (window.js revealWindow: the window held, its id read when the switch lands)', R);
-  const NEWTHEN = "      Promise.resolve(go.to === STAGE_ID ? stage.enter() : dm.switchTo(go.to)).then(() => this.revealWindow(win.id, { raise, _switched: true }), () => this.revealWindow(win.id, { raise, _switched: true }));\n";
+  const NEWTHEN = "      Promise.resolve(go.to === STAGE_ID ? stage.enter() : dm.switchTo(go.to)).then(() => this.revealWindow(win.id, { raise, press, _switched: true }), () => this.revealWindow(win.id, { raise, press, _switched: true }));\n";
   const RR = await reveal((await mutantEsm('src/lib/window.js', NEWTHEN, NEWTHEN.replace(/this\.revealWindow\(win\.id,/g, 'this.revealWindow(id,'))).WindowManager);   // stale-pins: kept — the release's: the id taken before the switch
   ok(RR.asked === true && RR.focused === '', `§11 RED: the release's revealWindow (the id taken before the switch) — the switch lands and the window is not revealed (focused: «${RR.focused}»)`, RR);
 });

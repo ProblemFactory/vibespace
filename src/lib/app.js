@@ -26,7 +26,7 @@ import { Resizer } from './resizer.js';
 import { createHeldKeeper } from './jobs-held.js';   // B-360d unit 3: the held digest, kept once a page
 import { openOatDoor } from './oat-door.js';   // B-8703 (r4586): the identity check's door — PURE
 import { heldWordsOf, optionHome, anchorFixedPopup, drawnAnchorRect, api, configureToasts, registerSettingLinks, createPopover, createModalShell, fetchJson, initStateSync, installLongPressContextMenu, frontTruncate, escHtml, showContextMenu, showToast, showConfirmDialog, showInputDialog, applyUiPrefs, uiScale, setInstanceUrl, markTyped, wasTyped, announceModal } from './utils.js';
-import { lateFocus } from './late-focus.js'; // B-c87d: a go-to that lands after an await asks THE door (the keyboard stays where the person last put it)
+import { lateFocus, asksByItself, itselfWord } from './late-focus.js'; // B-c87d: a go-to that lands after an await asks THE door (the keyboard stays where the person last put it)
 import { askTails, withTails, olderList, credentialDoorWords } from './account-tails.js'; // B-ba7d: the accounts list carries no key tail — the person's read lays it on
 import { t, tc, resolveLang } from './i18n.js';
 import { noticeWords, takeOwnNotice } from './notice-words.js'; // a notice in this device's words; this page's own press said by its reply alone (B-2083 unit B, r5539)
@@ -190,7 +190,7 @@ const applyAvailableModels = (data) => {
     }
   }
 };
-const refreshAvailableModels = () => fetchJson('/api/available-models').then(applyAvailableModels);
+const refreshAvailableModels = () => fetchJson('/api/available-models', { byItself: true }).then(applyAvailableModels);
 refreshAvailableModels();
 // Fetch claude's effort levels + permission modes from server (parsed from claude --help),
 // ASKED FOR claude (lane effort-menu-per-harness: the route answers each backend its own rows).
@@ -566,7 +566,7 @@ class App {
     // `list` (that re-read can never start another listing): the New Session field here, a chat's menu (chat-status-bar)
     this.ws.onGlobal((msg) => {
       if (msg.type !== 'available-models-dirty' || !msg.backend) return;
-      if ((document.getElementById('input-backend')?.value || 'claude') === msg.backend) this._refreshModelMenu?.();
+      if ((document.getElementById('input-backend')?.value || 'claude') === msg.backend) this._refreshModelMenu?.({ byItself: true });
       try { window.dispatchEvent(new CustomEvent('vs-available-models-dirty', { detail: { backend: msg.backend, account: msg.account || null } })); } catch { }
     });
     // …and its «Sign in to …» door (the New Session field's line, a chat's menu): a named account's own «Sign in again»; the
@@ -749,7 +749,7 @@ class App {
       try { this.sidebar?._fetchStatuses?.(); } catch {} // generation-guarded: an answer older than a status frame that landed meanwhile is dropped (lane-redact verify r6)
       for (const [winId, session] of this.sessions) {
         if (session instanceof TerminalSession && session.sessionId) {
-          this.ws.send({ type: 'attach', sessionId: session.sessionId, byItself: true });   // row B-0577: the socket came back, nobody pressed
+          this.ws.send({ type: 'attach', sessionId: session.sessionId, ...itselfWord(asksByItself(this.wm.windows.get(winId), this)) });   // row B-0577: the socket came back; whose the window is, asks
           // Re-attach registers this client at the 120×30 placeholder; the
           // DOM size didn't change so ResizeObserver stays quiet and no real
           // resize would follow. Re-fit explicitly, or once the heartbeat
@@ -2030,16 +2030,19 @@ class App {
   // third-party one (GET /api/available-models?backend=&account=). Redrawn whenever the harness, the machine or the account
   // changes (one answer wins: the newest ask). A provider with none is ONE line that says so and opens its account's models.
   // `_modelDrawnFor` = whom the rows in the field were drawn for (_modelAskOf's key; '' = the harness's seed), `_modelAsk` = the newest ask, how it ended.
-  _refreshModelMenu() {
+  // `byItself` (row B-0577) = the accounts moved or a list came in, nobody pressed: said to the machine, unless a press waits in the same pass.
+  _refreshModelMenu({ byItself = false } = {}) {
     clearTimeout(this._modelMenuTimer);
+    if (!byItself) this._modelMenuPress = true;
     this._modelMenuTimer = setTimeout(async () => { // after the account row has followed the same change
+      const own = !this._modelMenuPress; this._modelMenuPress = false;
       const dlg = document.getElementById('dialog-new-session');
       const be = document.getElementById('input-backend')?.value || 'claude';
       if (!dlg || dlg.classList.contains('hidden') || terminalOnly(be)) return;
       const { id, hostId, key } = this._modelAskOf(be), ask = this._modelAsk = { key, failed: false };
       if (this._modelAside) this._paintModelReport(be, this._modelMenuAns); // «not in this account's list» is said of the account picked now, once its own list is here
       this._nsPaintFoot?.(); // «still being read» where another provider's rows stand
-      const ans = await fetchJson(`/api/available-models?backend=${encodeURIComponent(be)}&account=${encodeURIComponent(id)}${hostId ? `&host=${encodeURIComponent(hostId)}` : ''}`, { signal: AbortSignal.timeout?.(15000) }); // an ask that hangs ends as «no answer», so that the next press asks again
+      const ans = await fetchJson(`/api/available-models?backend=${encodeURIComponent(be)}&account=${encodeURIComponent(id)}${hostId ? `&host=${encodeURIComponent(hostId)}` : ''}`, { signal: AbortSignal.timeout?.(15000), byItself: own }); // an ask that hangs ends as «no answer», so that the next press asks again
       if (ask !== this._modelAsk) return; // a newer ask
       if (!ans || !Array.isArray(ans.models) || (document.getElementById('input-backend')?.value || 'claude') !== ans.backend) { ask.failed = true; ask.gone = ans?.code === 'unknown'; if (ask.gone && this._accounts?.accounts?.some((a) => a.id === id)) this.refreshAccounts(); this._nsPaintFoot?.(); return; } // no answer, or an older server: the rows that stood stay (`gone`: the hub holds no such account — ITS word, after it read its list; never the page's empty copy of a list held unread. A page that lists it still has missed the push: it reads them again, and the row says «account removed»)
       this._modelMenuAns = ans;
@@ -2103,7 +2106,7 @@ class App {
     const was = sel._drawn;
     if (acc.answered === true && !acc.held) this._updateAcctRow?.({ byItself: !press });
     if (sel._drawn !== was) this._nsRender?.();   // the row came, went or says something else: the fold and the chips too
-    if (this._modelAsk?.key !== this._modelAskOf(document.getElementById('input-backend')?.value || 'claude').key) this._refreshModelMenu(); else this._nsPaintFoot?.();
+    if (this._modelAsk?.key !== this._modelAskOf(document.getElementById('input-backend')?.value || 'claude').key) this._refreshModelMenu({ byItself: !press }); else this._nsPaintFoot?.();
   }
 
   /** A model no row is — a saved default, a person's pick — as a row of its own, right under «Default», with the word that the list lacks it. */

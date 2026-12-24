@@ -39,6 +39,7 @@ import { agoText as agoWords } from './user-todos-row.js'; // the client's relat
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 import { columnShape } from './side-column.js'; // B-78db slice 1b: the bar in the system's side column — the conversation's search and menu come here
 import { contextOf } from '../lock-context.js'; // B-6c55: a pick's 1M ask (PURE)
+import { refusedByName } from '../device-acts.js'; // PURE, row B-0577: a machine's «no» to an ask nobody pressed, by its name
 import { chipWords as stoppedChipWords } from '../stopped-by.js'; // B-87fd (1), r5637 (2): the pool's own stop, in the card's words (PURE)
 
 /** Alias-tolerant model identity ('fable' vs 'claude-fable-5', a [1m] suffix) — the mismatch and the refusal chip (B-c643) ask the same. */
@@ -94,13 +95,14 @@ export class ChatStatusBar {
    * @param {function} opts.openInTempEditor - (text) => void
    * @param {function} [opts.startReview] - ({ target, delivery }) => void
    */
-  constructor(ws, sessionId, { backend = 'claude', allowReview = false, getToolMsg, openSubagentViewer, openInTempEditor, startReview, onConfigChange, onOpenWorkflow, getWorkflowIds, onWorkflowVerdict = null, onDesignRequest = null, onOpenDesign = null, onPublishDesign = null, onRestartSession = null, pickedByHand = null, onBrowserAction = null, onJumpToAsk = null, onChannelOpen = null, channelRowWords: rowStateWords = null, onOpenArtifact = null, app = null, onOpenArtifactsWindow = null, onOpenOutbox = null, outbox = true }) {
+  constructor(ws, sessionId, { backend = 'claude', allowReview = false, getToolMsg, openSubagentViewer, openInTempEditor, startReview, onConfigChange, onOpenWorkflow, getWorkflowIds, onWorkflowVerdict = null, onDesignRequest = null, onOpenDesign = null, onPublishDesign = null, onRestartSession = null, pickedByHand = null, onBrowserAction = null, onJumpToAsk = null, onChannelOpen = null, channelRowWords: rowStateWords = null, onOpenArtifact = null, app = null, onOpenArtifactsWindow = null, onOpenOutbox = null, outbox = true, asksItself = null, oweLook = null }) {
     this._ws = ws;
     // §26 (B-099e): the conversations THIS TURN read or drafted (PURE chipView over the witness's ring — the
     // view hands it over) and the one door that opens one; null = the turn touched nothing (no chip)
     this._channelTouch = null;
     this._artifacts = null; // lane artifacts-model: the conversation's deliverables (GET /api/artifacts — view(rows)); null = none yet
     this._onOpenArtifact = onOpenArtifact;
+    this._asksItself = asksItself; this._oweLook = oweLook;   // row B-0577: whose the window is, and where an ask it owes its person waits (late-focus.js)
     this._app = app; this._onOpenArtifactsWindow = onOpenArtifactsWindow; // lane artifacts-list-scale: the list's ⋯ doors + the ⤢ window
     this._outbox = null; this._outboxKey = ''; this._onOpenOutbox = onOpenOutbox; // lane outbox-session-chip: the conversation's proposals (outboxChipFace) + the filtered Outbox door
     this._onChannelOpen = onChannelOpen;
@@ -512,11 +514,15 @@ export class ChatStatusBar {
       for (const [runId, wf] of [...this._workflows]) {
         // a STALLED run is re-asked on the window's slow cadence (15 s), not every tick
         if (wf.stalled && now - (wf.checkedAt || 0) < WF_STALLED_POLL_MS - 1000) continue; // (a timer's jitter never skips a whole period)
+        if (wf.refused && now - (wf.checkedAt || 0) < WF_STALLED_POLL_MS - 1000) continue;   // …and so is one whose machine did not let the window look by itself (row B-0577)
         wf.checkedAt = now;
+        const own = this._asksItself?.() !== false;   // row B-0577: its window's word
         try {
-          const r = await fetch(`/api/workflow?runId=${encodeURIComponent(runId)}&claudeSessionId=${encodeURIComponent(ids.claudeId || '')}&cwd=${encodeURIComponent(ids.cwd || '')}${ids.host ? `&host=${encodeURIComponent(ids.host)}` : ''}`, askInit({ byItself: true }));   // row B-0577: the chip's own clock
+          const r = await fetch(`/api/workflow?runId=${encodeURIComponent(runId)}&claudeSessionId=${encodeURIComponent(ids.claudeId || '')}&cwd=${encodeURIComponent(ids.cwd || '')}${ids.host ? `&host=${encodeURIComponent(ids.host)}` : ''}`, askInit({ byItself: own }));
           if (r.status === 404) { this._workflows.delete(runId); continue; }
           const d = await r.json().catch(() => null);
+          if (!r.ok) { wf.refused = refusedByName(d); if (wf.refused && own) this._oweLook?.(() => this._workflowsAgain()); continue; }   // no answer: the last numbers stand — and a look refused by itself is owed to the window's person
+          wf.refused = false;
           // a STALLED run (src/workflow-disk.js: no result, no snapshot, nothing
           // written for 10 min) leaves the running chip, and its verdict goes to
           // the card; any other answer clears it
@@ -538,9 +544,16 @@ export class ChatStatusBar {
         } catch { /* transient — keep the chip */ }
       }
       this.render();
-      if (this._workflows.size) this._wfTimer = setTimeout(tick, [...this._workflows.values()].some((w) => !w.stalled) ? 8000 : WF_STALLED_POLL_MS);
+      if (this._workflows.size && !this._wfTimer) this._wfTimer = setTimeout(tick, [...this._workflows.values()].some((w) => !w.stalled && !w.refused) ? 8000 : WF_STALLED_POLL_MS);
     };
     this._wfTimer = setTimeout(tick, 1200);
+  }
+
+  /** its person came to the window (row B-0577): the runs it could not look at are asked about at once */
+  _workflowsAgain() {
+    if (this._disposed) return;
+    for (const wf of this._workflows?.values() || []) if (wf.refused) { wf.refused = false; wf.checkedAt = 0; }
+    clearTimeout(this._wfTimer); this._wfTimer = null; this._pollWorkflows();
   }
 
   /** The tracked runs the ⛭ chip shows — a stalled run is tracked (re-asked)

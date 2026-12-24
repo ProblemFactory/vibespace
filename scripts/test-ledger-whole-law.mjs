@@ -3258,7 +3258,7 @@ await leg('㉚', async () => {
   // the entries that carry an error (src/lib/usage-window.js harvestErrors) — both pinned here by their text, the filter applied as written
   const ROUTE_SRC = fs.readFileSync(REPO + '/src/usage-routes.js', 'utf8'), WIN_SRC = fs.readFileSync(REPO + '/src/lib/usage-window.js', 'utf8');
   const routePasses = ROUTE_SRC.includes('out[id] = await hosts.harvestUsage(id, '), windowFilters = WIN_SRC.includes('.filter(([, x]) => x?.error)');
-  const handedOf = (hid, answer) => Object.entries({ [hid]: answer }).filter(([, x]) => x?.error).map(([id, x]) => ({ id, error: x.error }));
+  const handedOf = (hid, answer) => Object.entries({ [hid]: answer }).filter(([, x]) => x?.error).map(([id, x]) => ({ id, error: x.error, notLooked: false }));
   const uhOf = (C, d) => new C({ dataDir: d, homeDir: path.join(d, 'home') });
   const KEY = `${SHARD.replace('.ndjson', '')}~host-m`, BASE = SHARD.replace('.ndjson', '');
 

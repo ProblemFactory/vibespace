@@ -25,6 +25,7 @@
 import { lateFocusVerdict, lateFocusTakes, actOpenStart, fieldHoldsKeys } from './keyboard-yield.js';
 import { DIALOG_ROOTS } from './form-yield.js';
 import { lastPersonAct, pageClock } from './utils.js';
+import { refusedByName } from '../device-acts.js'; // row B-0577: a machine's «no» to a look nobody pressed, by its name
 
 /** the start of everything this page did: a replay's or a boot restore's `since` */
 export const PAGE_START = 0;
@@ -37,21 +38,88 @@ export const openClock = () => pageClock();
  *  open). Such an open starts at PAGE_START; every other one starts NOW, so the person's act that started it counts as inside it. */
 export const unattendedOpen = (app, quiet = false) => !!quiet || !!app?.layoutManager?._bootRestoring || !!app?.layoutManager?._applying;
 
-/** WHO ASKS FOR A WINDOW (row B-0577, beside «nobody on this page started it»): a window NOBODY OPENED — a layout, a preset, a desktop or
- *  the Stage laid it again (`app._byRecord`, session-lifecycle replayOpenSpec), or an unattended open — asks the hub BY ITSELF, so what
- *  it makes a machine do is the hub's own act there and that machine's list judges it. It becomes the person's at the person's first
- *  act IN it (a press, a key, the wheel). window.js createWindow notes it for every window, once; an asker reads asksByItself */
+/** WHO ASKS (row B-0577; round 752's law: THE WORD IS THE WINDOW'S, NOT THE ASK'S). A window NOBODY OPENED — a layout, a desktop or the
+ *  Stage laid it again (`app._byRecord`, session-lifecycle replayOpenSpec) with no press doing it, or an unattended open — asks the hub
+ *  BY ITSELF, so what it makes a machine do is the hub's own act there and that machine's list judges it. Every other window is its
+ *  person's, in ALL it asks: its clock, a socket that came back, a show. window.js createWindow notes it for every window, once; an
+ *  asker reads asksByItself. A window nobody opened BECOMES the person's (becomesPersons, the one place) at the first act in it (a
+ *  press, a key, the wheel, an assistive tool's click: pressedIn) and at a press that SHOWS it: its tab, its desktop, its place in the task bar,
+ *  its row (window.js: a hidden window shown inside a press, a reveal the person named) */
 export function bornByItself(app, win, quiet = false) {
-  if (!win || !(unattendedOpen(app, quiet) || app?._byRecord === true)) return false;
+  if (!win || !(unattendedOpen(app, quiet) || (app?._byRecord === true && !pressedNow(app)))) return false;
   win._byItself = true;
-  const heard = new AbortController();
-  const own = (e) => { if (e.isTrusted === false || !insideWindow(win, e.target)) return; win._byItself = false; heard.abort(); };
-  const at = { capture: true, passive: true, signal: heard.signal };
-  for (const el of [win.element, win.content]) for (const ev of ['pointerdown', 'keydown', 'wheel']) el?.addEventListener?.(ev, own, at);   // the content too: a tab group holds it in another window's frame
+  const heard = win._byItselfHeard = new AbortController();
+  const own = (e) => { if (e.isTrusted !== false && pressedIn(win, e.target)) becomesPersons(win, e); };
+  const at = { capture: true, passive: true, signal: heard.signal }, page = win.element?.ownerDocument;
+  for (const ev of ['pointerdown', 'keydown', 'wheel', 'click']) page?.addEventListener?.(ev, own, at);   // heard at the page: in a tab group the window stands in another one's frame, and a tab keeps its press to itself
+  win._listenerCtl?.signal?.addEventListener?.('abort', () => heard.abort(), { once: true });   // closed with nobody's act in it: nothing listens on
   return true;
 }
-/** does this window ask by itself now? (`app`: also while a record or the boot is being laid — whatever the window) */
-export const asksByItself = (win, app = null) => !!(win && win._byItself === true) || (!!app && unattendedOpen(app));
+/** is `target` IN the window as a person sees it: its own content, or the frame it stands in now. A tab group's frame is its first member's element, whichever tab is
+ *  on show: a tab there is the window's it names, the rest of the frame the tab's on show, never a member's that stands behind it */
+const pressedIn = (win, target) => {
+  if (win.content?.contains?.(target)) return true;
+  const frame = win.content?.closest?.('.window') || win.element, group = win._tabChain;
+  if (!frame?.contains?.(target)) return false;
+  if (!group) return true;
+  const tab = target.closest?.('.tab-item');
+  if (tab) return tab.dataset?.winId === String(win.id);
+  return !target.closest?.('.window-content') && group.tabs?.[group.active] === win.id;
+};
+/** IS A PERSON PRESSING NOW? The page's current event is a person's own act; or a road runs what a press asked for after its wait
+ *  (carryPress); or a restore a press asked for lays its windows, past its reads (`app._replayPressed`, layout.js) */
+export const pressedNow = (app = null) => carried > 0 || !!actOpenStart(currentEvent(), pageClock()) || app?._replayPressed === true;
+let carried = 0;
+/** A PRESS CARRIED ACROSS A WAIT: read at the press → run(fn), which runs `fn` (its synchronous part) inside that press; read with
+ *  nobody pressing (`run.pressed` false), `fn` runs as it would have */
+export function carryPress(app = null) {
+  const pressed = pressedNow(app);
+  const run = (fn) => { if (!pressed) return fn(); carried++; try { return fn(); } finally { carried--; } };
+  run.pressed = pressed;
+  return run;
+}
+/** THE ONE PLACE A WINDOW BECOMES ITS PERSON'S: the word goes at once, and what it asked by itself and a machine did not let VibeSpace look at
+ *  (owesAsk) is asked again, once each, as the person, when the act is OVER (`act`: the event) — a press on the ✕ that closes the window at
+ *  once has closed it, and one that asks for itself, or picks something else, has done so */
+export function becomesPersons(win, act = currentEvent()) {
+  if (!win || win._byItself !== true) return false;
+  win._byItself = false;
+  win._byItselfHeard?.abort(); win._byItselfHeard = null;
+  const owed = win._asksOwed ? [...win._asksOwed.values()] : [];
+  win._asksOwed = null;
+  if (owed.length) whenOver(act, () => { for (const again of owed) askAgain(win, again); });
+  return true;
+}
+/** the act is over with its click, all that heard it included; a press that ends in none (a drag, a scroll by touch) after a second */
+const PRESS_OVER_MS = 1000;
+function whenOver(act, run) {
+  if (!/^(?:pointerdown|mousedown|touchstart)$/.test(String(act?.type || '')) || typeof window === 'undefined' || typeof window.addEventListener !== 'function') { setTimeout(run, 0); return; }
+  const heard = new AbortController();
+  const over = () => { heard.abort(); clearTimeout(late); setTimeout(run, 0); };
+  const late = setTimeout(over, PRESS_OVER_MS);
+  window.addEventListener('click', over, { capture: true, signal: heard.signal });
+}
+/** …of a window that is still there */
+const askAgain = (win, again) => { if (win._listenerCtl?.signal?.aborted) return; try { const r = again(); r?.catch?.(() => {}); } catch (e) { console.warn('[late-focus] an ask put again as the person failed:', e); } };
+/** …at a press alone: for a caller that sees a window come on screen, whoever brought it */
+export const shownByPress = (app, win) => (pressedNow(app) ? becomesPersons(win) : false);
+/** A LOOK REFUSED BY ITSELF IS «NOT LOOKED AT», AND NO ANSWER: `answer` = what came back to an ask that went `byItself`. → true when that
+ *  machine's list said no to it, by name: the asker draws its true words (READER_NOT_LOOKED) and keeps what it shows; `again` is asked
+ *  as the person when the window becomes theirs (`what`: one owed ask of a kind, the newest) — at once where it became so meanwhile */
+export function owesAsk(win, { byItself = false, answer = null, what = 'look', again = null } = {}) {
+  if (byItself !== true || !refusedByName(answer)) return false;
+  owe(win, what, again);
+  return true;
+}
+/** …the same for an ask that went by itself and whose answer says so otherwise (a history's cause), or cannot be read by its asker (one shared
+ *  by several windows). Never for a person's own ask: put again at once, it would be put for ever */
+export function owe(win, what, again) {
+  if (!win || typeof again !== 'function') return;
+  if (win._byItself === true) (win._asksOwed || (win._asksOwed = new Map())).set(what, again);
+  else setTimeout(() => askAgain(win, again), 0);   // past the asker's own end: one that reads in a loop is done with this read
+}
+/** does this window ask by itself now? With no window: does the page (a record or the boot is being laid)? */
+export const asksByItself = (win, app = null) => (win ? win._byItself === true : !!app && unattendedOpen(app));
 /** …and the word of a SOCKET frame (utils.js askInit writes an HTTP request's): what a frame spreads — nothing where a person asked */
 export const itselfWord = (itself) => (itself === true ? { byItself: true } : {});
 

@@ -416,7 +416,7 @@ console.log('⑥ what Create sends — the v3 choices give the v2 form\'s bytes 
   const keeps = anchored(lay, '      if (this._hostAcctWarmErr) delete this._hostAcctWarmErr[selectedHost];', '      ', 'the mark ended by a fresh answer');
   ok(after(keeps) === NO + '-', '⑦ RED (the mark left standing): the fresh answer holds nothing', after(keeps));
   const none = (racct, text) => { const s = reads(racct, { _hostAcctWarmState: {}, _hostAcctWarmErr: {}, _hostVerdicts: {}, _hostSubsKnown: { h1: ['a1'] } }, text); return [s._hostAcctWarmState.h1 || '-', JSON.stringify(s._hostSubsKnown.h1)].join(' '); };
-  const taken = anchored(lay, '!!racct && !racct.error;', '!!racct;', 'the reply that carries an error');
+  const taken = anchored(lay, '!!racct && !racct.error && !racct.kept;', '!!racct;', 'the reply that carries an error');
   ok(none({ error: 'not reached' }) === '- ["a1"]' && none(null) === '- ["a1"]' && none(back) === 'done []' && none({ error: 'not reached' }, taken) === 'done []', '⑦ a machine that Manage agents could not reach is not written down as read; RED (the reply taken all the same): «done», with nothing known of it', [none({ error: 'not reached' }), none(null), none(back), none({ error: 'not reached' }, taken)]);
 }
 

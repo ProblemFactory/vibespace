@@ -473,7 +473,7 @@ console.log('⑫ ONE NAME, EACH BUILD\'S REASON IN THE INTERFACE\'S LANGUAGE (�
   const last2 = said2.length ? said2[said2.length - 1][0] : '';
   ok(verdictOf(/^FFmpeg 9\.0\.2 was not fetched on WIN-DESK1: the fetch reported no exit \(the link dropped\) — check again; this machine may still be fetching$/.test(last2)), 'a failure with no codes: the machine by the title\'s name, the words as they came — never a substring rewrite', last2);
   const strip = fs.readFileSync(path.join(REPO, 'src/lib/stream-mic-strip.js'), 'utf8'), md = fs.readFileSync(path.join(REPO, 'src/lib/machine-desktop.js'), 'utf8');
-  ok(gateOf(/export function createMicToggle\(\{ hostId, itself = \(\) => false, machine = null,/.test(strip)) && gateOf(/ffmpegDoor\(hostId, \{ machine, cls: 'desktop-strip-mic-install'/.test(strip)) && verdictOf(/createMicToggle\(\{ hostId: m\.hostId, itself: \(\) => asksByItself\(winInfo, app\), machine: nameOf\(m\),/.test(md)), 'the microphone strip\'s 「取得 FFmpeg」 sheet names its machine as the window does');
+  ok(gateOf(/export function createMicToggle\(\{ hostId, itself = \(\) => false, owes = \(\) => false, machine = null,/.test(strip)) && gateOf(/ffmpegDoor\(hostId, \{ machine, cls: 'desktop-strip-mic-install'/.test(strip)) && verdictOf(/createMicToggle\(\{ hostId: m\.hostId, itself: \(\) => asksByItself\(winInfo, app\), owes: [^\n]*?, machine: nameOf\(m\),/.test(md)), 'the microphone strip\'s 「取得 FFmpeg」 sheet names its machine as the window does');
   // every code the plan can print has the page's own sentence, in en / zh / ja
   const keys = []; const T2 = (k) => { keys.push(k); return k; };
   const codes = Array.isArray(FF.FFMPEG_FAIL_CODES) ? FF.FFMPEG_FAIL_CODES : [];

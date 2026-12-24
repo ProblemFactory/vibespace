@@ -1376,8 +1376,8 @@ await section('§6 MUTANTS — each fix removed turns its own legs RED', async (
     const DSRC8 = read('src/lib/desktop-manager.js'), LSRC8 = read('src/lib/session-lifecycle.js');
     const dm8 = async (find, repl, tag) => { ok(verdictOf(DSRC8.includes(find)), `mutant ${tag}: the patched line exists in desktop-manager.js`); return (await import(pathToFileURL(M.write('src/lib/desktop-manager.js', editAnchor(DSRC8, find, repl, "src/lib/desktop-manager.js"), tag, { esm: true })).href)).DesktopManager; };
     const heads = (f) => f.map((n) => n.slice(0, 16)).join(' | ');
-    const land = "    if (this._restoring) { this._pendingSwitch = desktopId; return; }\n    this._revealing = null; // a switch lands: a reveal's own switch is spent — once (r8); queued, it stays the reveal's until its drain lands\n";
-    const DMe = await dm8(land, "    this._revealing = null;\n    if (this._restoring) { this._pendingSwitch = desktopId; return; }\n", 'r8-r1-clear-early');
+    const land = "    if (this._restoring) { this._pendingSwitch = desktopId; this._pendingPress = this.app._carryPress?.(); return; }   // row B-0577: whoever pressed it, its drain runs in that press\n    this._revealing = null; // a switch lands: a reveal's own switch is spent — once (r8); queued, it stays the reveal's until its drain lands\n";
+    const DMe = await dm8(land, "    this._revealing = null;\n    if (this._restoring) { this._pendingSwitch = desktopId; this._pendingPress = this.app._carryPress?.(); return; }   // row B-0577: whoever pressed it, its drain runs in that press\n", 'r8-r1-clear-early');
     const fE = await r7Legs({ DM: DMe, install: install0, quiet: true, legs: ['Q6', 'Q7'] });
     ok(gateOf(fE.some((n) => n.startsWith('§12 r7 Q7:'))) && !fE.some((n) => n.startsWith('§12 r7 Q6:')), `mutant r8-R1-clear-early (the reveal's switch spent at its call, queued or not): the drain behind the gate is taken for an act — Q7 RED, Q6 (at once) green (${fE.length}: ${heads(fE)})`);
     const DMa = await dm8('    if (desk === this._activeId) this._pendingSwitch = null;\n', '', 'r8-r4-armed');
@@ -1386,7 +1386,7 @@ await section('§6 MUTANTS — each fix removed turns its own legs RED', async (
     const DMc = await dm8('        if (this._isCopy(ws, census)) { noSpec.push(winId); continue; }\n', '', 'r8-r2-restore-copy');
     const fC = await r8Legs({ DM: DMc, install: install0, quiet: true, legs: ['BS'] });
     ok(verdictOf(fC.some((n) => n.startsWith('§13 r8 BS:'))), `mutant r8-R2-restore-copy ALONE (the visit restores S's copy; its door now only raises): BS RED by the restore (${fC.length})`);
-    const door = "    if (!replay) this.desktopManager?.keepInFront?.(w.id); // a person's open: it stands — revealed now, in front of a group still forming around it (r5 O)\n    this.wm.revealWindow(w.id, { replay });\n";
+    const door = "    if (!replay) this.desktopManager?.keepInFront?.(w.id); // a person's open: it stands — revealed now, in front of a group still forming around it (r5 O)\n    this.wm.revealWindow(w.id, { replay, press: !replay && !unattended });\n";
     ok(verdictOf(LSRC8.includes(door)), 'mutant r8-R2: the patched lines exist in session-lifecycle.js');
     const fB = await r8Legs({ DM: DMc, install: await loadLifecycle(editAnchor(LSRC8, door, '    this.desktopManager?.keepInFront?.(w.id);\n    this.wm.revealWindow(w.id);\n', "src/lib/session-lifecycle.js")), quiet: true, legs: ['BS', 'BSR'] });
     ok(gateOf(fB.some((n) => n.startsWith('§13 r8 BS:'))) && verdictOf(fB.some((n) => n.startsWith('§13 r8 BSR:'))), `mutant r8-R2 (8bde36a5c's road whole: the copy restored, and the machine door's act and switch): sent back to X, the reveal in flight retired unsaid — BS and BSR RED (${fB.length}: ${heads(fB)})`);

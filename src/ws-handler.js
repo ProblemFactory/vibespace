@@ -5,6 +5,7 @@ const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it) 
  */
 
 const { MessageManager } = require('./message-manager');
+const { refusedByName } = require('./device-acts.js');   // row B-0577: a machine's «no» to a look nobody pressed, by its name
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies of paired machines' files that stand still
 const LC = require('./server/loop-counts.js');   // loop-day-report M5: the hour's counts — bound ONCE (a bump on a hot path is an add)
 const { createMessageManager, feedLive, feedPeerCard, rebuildHistory, seedHelperView, convertWithCards, browserCardsFor, browserCardsOwed, browserCardsLate, artifactDeriveOpts } = require('./normalizers');
@@ -2162,16 +2163,18 @@ function registerWsHandler(wss, ctx) {
           const askNo = (seqs.get(data.sessionId) || 0) + 1; seqs.set(data.sessionId, askNo);
           const current = () => ws.readyState === WS_OPEN && seqs.get(data.sessionId) === askNo;   // the page's newer ask of the same window supersedes this one (it re-asks when an answer is late)
           let viewHid = null;
-          let sm = null, copyFailed = null;   // copyFailed: why a paired machine's copy did not come (B-574d)
+          let sm = null, copyFailed = null; const look = {};   // copyFailed: why a paired machine's copy did not come (B-574d); look: its list held this look back (row B-0577)
           if (live) {
             if (!(live.clients instanceof Map && live.clients.has(ws))) break;
             if (live._historyLoaded) { reply({ type: 'history-ready' }); break; }
+            // row B-0577: nobody looked at that machine's file (its list held the hub's own look back) — a person's ask re-attaches, which looks as the person; the page's own changes nothing
+            if (live._historyNotLoadedInfo?.readerCause === require('./transcript-service').NOT_LOOKED) { reply(pressedBy(ws, data) ? { type: 'history-ready' } : { type: 'history-not-loaded', historyNotLoaded: live._historyNotLoaded, historyNotLoadedInfo: withRetryIn(live._historyNotLoadedInfo) }); break; }
             const hid = SSH.getHistorySessionId(live);   // the id its marks and its parse use
             try { const warm = harnessOf(live.backend || 'claude').store?.warmTranscript; if (warm && hid) await warm(hid, live.cwd, { remote: !!live.host, session: live, bulk: BULK.isBulk(live) }); } catch { }   // B-cd4b's mark read through its one place: a bulk resume's first read stays the bulk line's (the ask replies no history: it consumes nothing)
             sm = createSessionMessages(live, data.sessionId);
           } else if (data.viewOnly && (data.backendSessionId || data.claudeSessionId)) {
             const bsid = data.backendSessionId || data.claudeSessionId;
-            if (data.host && hosts) { try { await hosts.fetchTranscript(data.host, data.backend || 'claude', bsid, { by: pressedBy(ws, data) }); } catch (e) { copyFailed = (e && e.message) || 'failed'; } }   // 主开发 r7942: a view of a conversation on another machine asks that machine again (its note follows the answer: never «ready» while it does not answer)
+            if (data.host && hosts) { try { await hosts.fetchTranscript(data.host, data.backend || 'claude', bsid, { by: pressedBy(ws, data), look }); } catch (e) { copyFailed = (e && e.message) || 'failed'; } }   // 主开发 r7942: a view of a conversation on another machine asks that machine again (its note follows the answer: never «ready» while it does not answer)
             // B-1309 step A: a window under «this copy stands still» asks whether that is still so (`copyStands`: what it has drawn) — that look
             // is the whole answer: no transcript is read for it. The window's clock asks, and its frame says so (`byItself`): the hub's own look
             if (typeof data.copyStands === 'boolean') {
@@ -2190,6 +2193,7 @@ function registerWsHandler(wss, ctx) {
           try { sm.raw(); } catch (e) { parsed = false; console.warn(`[ws] history-ask ${data.sessionId}: its read failed — ${(e && e.message) || e}`); }   // a reader with no off-loop read (claude's): its parse — the warm's copy, or the refusal from memory
           if (!parsed) { reply({ type: 'history-not-loaded', historyNotLoaded: 'transcript_reader_restarting', historyNotLoadedInfo: null }); break; }   // never «ready» for a read that failed
           if (viewHid && copyFailed) await compressedSaid(sm, data, copyFailed);   // B-574d: as the view's own answer says it (below)
+          if (look.held) require('./transcript-service').markNotLooked(sm);   // row B-0577: never «ready» for a look that was not made
           if (!sm.notLoaded) { reply({ type: 'history-ready' }); break; }
           if (viewHid) _viewWaiters.note(viewHid, ws, data.sessionId);   // a VIEW waiting on it: told at its readable (r1461 (2))
           reply({ type: 'history-not-loaded', historyNotLoaded: sm.notLoaded, historyNotLoadedInfo: withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false }) });   // B-a60e (r2439): «not known yet» one more cause
@@ -2294,7 +2298,7 @@ function registerWsHandler(wss, ctx) {
               // split and parsed the whole file HERE, on the hub's loop (11–119 ms an open at the stand-in's sizes). A pool that
               // refuses is SAID in the window (`loadRefused`) — never a read on the loop.
               const projectsDir = path.join(os.homedir(), '.claude', 'projects');
-              let rawMsgs = [], meta = {}, subFetchErr = null, refused = null, refusedSaid = null, part = null;   // part: B-12e0, the newest part only (said)
+              let rawMsgs = [], meta = {}, subFetchErr = null, subFetchCode = null, refused = null, refusedSaid = null, part = null;   // part: B-12e0, the newest part only (said)
               const pulled = [];   // a remote parent's agent transcript, pulled into the local cache: asked first
               // REMOTE parent (2.191.0, remote workflow viewer's View Log):
               // pull the agent transcript into the local cache first — the
@@ -2324,7 +2328,7 @@ function registerWsHandler(wss, ctx) {
                   // through and render an EMPTY log, indistinguishable from "the
                   // agent said nothing" (2.272.1). Say what happened instead.
                   console.error('remote agent jsonl fetch failed:', e.message);
-                  subFetchErr = e.message;
+                  subFetchErr = e.message; if (refusedByName(e)) subFetchCode = e.code;   // row B-0577: that machine's list said no: the page says «not looked at», the kept part drawn or not
                 }
               }
               const got = aimed ? { fp: null, refused: aimedWords, said: aimedSaid } : await require('./server/subagent-transcript').agentTranscript({ claudeSessionId: claudeId, agentId, exactDir: path.join(projectsDir, cwdToProjectDir(cwd)), first: pulled, root: projectsDir });
@@ -2337,6 +2341,7 @@ function registerWsHandler(wss, ctx) {
               // with a retry instead of a blank read-only window.
               ws.send(JSON.stringify({ type: 'attached', sessionId: subId, mode: 'chat', messages: subMM.messages, totalCount: subMM.total, meta,
                 ...(rawMsgs.length === 0 && subFetchErr ? { loadError: `Couldn’t load this agent’s log from the machine: ${subFetchErr}` } : {}),
+                ...(subFetchCode ? { loadErrorCode: subFetchCode } : {}),
                 ...(refused ? { loadRefused: refused, ...(refusedSaid ? { loadRefusedCode: refusedSaid } : {}) } : {}),
                 ...(part ? { loadPart: part } : {}) }));   // B-12e0 (主开发 r7937): the newest part only — the page says the rest is too large to show here
             } else if (!found) ws.send(JSON.stringify({ type: 'attached', sessionId: subId, mode: 'chat', messages: [], totalCount: 0 }));
@@ -2411,6 +2416,7 @@ function registerWsHandler(wss, ctx) {
               // the first history load, so pre-resume history renders and the
               // pagination/search machinery has a real file to work on.
               let hidden = notShownAttach(data, session);   // STAGE B: a window not on screen, its history not loaded — the ring alone
+              const look = {};   // row B-0577: its machine's list held this attach's look back
               let settleSaid = null;   // r8028: set when a join ran out of its rounds — the answer then says so (settleSpent)
               const ackQueued = () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } };   // r8044: a join tells the window while it waits (as the shown road's)
               // STAGE B, THE LAW (主开发 r7927 (1)): an attach's answer is built only from a SETTLED history — every attach, hidden or shown,
@@ -2426,7 +2432,7 @@ function registerWsHandler(wss, ctx) {
               if (session.host && hosts && !session._historyLoaded && !hidden && (session.claudeSessionId || session.backendSessionId)) {
                 try {
                   const rid = session.claudeSessionId || session.backendSessionId;
-                  await hosts.fetchTranscript(session.host, session.backend || 'claude', rid, { by: pressedBy(ws, data) }); // the harness's store.remoteFind names where it lives
+                  await hosts.fetchTranscript(session.host, session.backend || 'claude', rid, { by: pressedBy(ws, data), look }); // the harness's store.remoteFind names where it lives
                 }
                 catch (e) { console.error('remote jsonl fetch failed:', e.message); }
               }
@@ -2508,6 +2514,7 @@ function registerWsHandler(wss, ctx) {
                     if (ws.readyState !== WS_OPEN || activeSessions.get(data.sessionId) !== session) { if (ws.readyState === WS_OPEN) ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
                     if (session._rebuildPromise) settleSaid = settleSpent(data.sessionId, 'the shown load');   // r8028: rounds spent — never the rebuild in flight as its own reply
                   }
+                  if (look.held && !session._historyLoaded && !settleSaid) require('./transcript-service').markNotLooked(sm);   // row B-0577: what the kept copy holds is drawn, and the history is NOT loaded by it — the next look that a person asks for loads it
                   const draws = !session._historyLoaded && !settleSaid;   // B-1309 step A: this attach's own read is what the history is drawn from (another page's may have loaded it meanwhile, and said so)
                   if (!session._historyLoaded && !settleSaid) await rebuildHistory(session, data.sessionId, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false } : null, ...(attachSeedAsk && attachSeedAsk.seed ? { seed: attachSeedAsk.seed } : {}) }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
                   if (draws && session.host) copyDrawn(session, data.sessionId, sm.raw());
@@ -2823,10 +2830,10 @@ function registerWsHandler(wss, ctx) {
             // Remote session: pull the transcript over ssh into the local
             // cache first (findSessionJsonlPath scans it) — history then
             // loads through the normal path. Stale cache beats no history.
-            let copyFailed = null;
+            let copyFailed = null; const look = {};   // look: its list held this look back (row B-0577)
             if (data.host && hosts) {
               try {
-                await hosts.fetchTranscript(data.host, data.backend || 'claude', backendSessionId, { by: pressedBy(ws, data) }); // the harness's store.remoteFind names where it lives
+                await hosts.fetchTranscript(data.host, data.backend || 'claude', backendSessionId, { by: pressedBy(ws, data), look }); // the harness's store.remoteFind names where it lives
               }
               catch (e) { copyFailed = (e && e.message) || 'failed'; console.error('remote jsonl fetch failed:', e.message); }
             }
@@ -2860,6 +2867,7 @@ function registerWsHandler(wss, ctx) {
             if (ws.readyState !== WS_OPEN) break;   // …and its view goes no further: nothing to send, and no read of the reader on the loop for it
             if (typeof sm.prepare === 'function') { try { await sm.prepare(); } catch (e) { console.warn(`[view] ${data.backend || 'claude'} reader prepare failed for ${backendSessionId}: ${e.message}`); } }
             if (copyFailed) await compressedSaid(sm, data, copyFailed);   // B-574d (主开发 r15562 line 7): a paired machine's compressed record that neither machine shows is SAID, never an empty view
+            if (look.held) require('./transcript-service').markNotLooked(sm);   // row B-0577: nor a history nobody looked at drawn as the whole of it
             // E4 line 7 for a VIEW (主开发 r9600; line 8: a view's resident not seeded takes E1 for every older page, so a view is seeded as a
             // shown live attach is): its seed asked of the walk within the bound, only where the walk can reach the stamp; taken only for
             // ITS stamp's byte and file, before the conversion's first record; its stamp then says «seeded»

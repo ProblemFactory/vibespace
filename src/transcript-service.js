@@ -21,6 +21,15 @@
  */
 const fs = require('fs');
 const { LINE_BOUND } = require('./line-bound.js');   // row B-54e3: the rescue's line bound (its lines go through the one carry on the rescue's worker, 主开发 r10792 P1)
+const { kindOf } = require('./device-acts.js');   // PURE
+/** row B-0577: A HISTORY NOBODY LOOKED AT — that machine's Hub automation list held the hub's own look back. Said on the reader `sm` as every refused
+ *  history is (its notLoaded marks), after its records are read: the kept copy's are drawn, and the history is not loaded by them */
+const NOT_LOOKED = 'not-looked';
+function markNotLooked(sm) {
+  sm.raw();
+  if (sm.notLoaded) return;
+  Object.assign(sm, { notLoaded: 'transcript_reader_restarting', notLoadedStorage: false, notLoadedRetryAt: null, notLoadedReaderGone: false, notLoadedNotKnown: false, notFound: false, notLoadedReaderCause: NOT_LOOKED, notLoadedDetail: null });
+}
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies of paired machines' files that stand still
 let rescueLineBound = LINE_BOUND;   // tests only (_setRescueLineBoundForTest)
 const {
@@ -780,7 +789,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   }
   // Per-(host,session) throttle for the gap family: slabs hit this endpoint
   // once per scroll step, and old lines never change on an append-only file.
-  const hostRefreshAt = new Map();
+  const hostRefreshAt = new Map(), hostHeld = new Map();   // row B-0577: …and the name of its last look's refusal, where its list held it back
   const HOST_REFRESH_MS = 10000;
 
   const norm = (ref) => ({
@@ -845,17 +854,22 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  machine holding it was unreachable" must stay distinguishable. */
   async function refreshRemote(r, { throttled = false } = {}) {
     if (!r.host || !hosts) return null;
+    const key = `${r.host}:${r.sessionId}`, look = {};   // row B-0577: `r.held` — that machine's list held this ask's look back: nobody looked
     if (throttled) {
-      const key = `${r.host}:${r.sessionId}`;
-      if (Date.now() - (hostRefreshAt.get(key) || 0) <= HOST_REFRESH_MS) return null;
+      const held = hostHeld.get(key);
+      if (Date.now() - (hostRefreshAt.get(key) || 0) <= HOST_REFRESH_MS && !(held && kindOf(r.by) === 'human')) { r.held = held || null; return null; }   // …and a look held back is no answer: a person's ask is not told to wait for it
       hostRefreshAt.set(key, Date.now());
       if (hostRefreshAt.size > 512) hostRefreshAt.delete(hostRefreshAt.keys().next().value);
     }
     try {
-      await hosts.fetchTranscript(r.host, r.backend || 'claude', r.sessionId, { by: r.by }); // descriptor store.remoteFind picks the find(1) expression + cache name (S3)
+      await hosts.fetchTranscript(r.host, r.backend || 'claude', r.sessionId, { by: r.by, look }); // descriptor store.remoteFind picks the find(1) expression + cache name (S3)
       return null;
     } catch (e) { return e.message; }
+    finally { r.held = look.held || null; if (r.held) { hostHeld.set(key, r.held); if (hostHeld.size > 512) hostHeld.delete(hostHeld.keys().next().value); } else hostHeld.delete(key); }
   }
+  /** row B-0577: the answer of an ask whose look was held back is drawn from the kept copy, and is «not looked at»: never a history that is loaded.
+   *  This ask's alone (its copy of `v`), never the flight's that others joined; a live conversation's own loaded list needs no look */
+  const asLooked = (r, v) => (!r.held || v.notLoaded || (v.session && v.session._historyLoaded) ? v : { ...v, notLoaded: 'transcript_reader_restarting', notLoadedInfo: { storageHung: false, readerGone: false, readerCause: NOT_LOOKED, retryAt: null, notKnownYet: false } });
 
   function sessionShape(r, session) {
     return session || {
@@ -924,7 +938,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (session?._normalizer && session._normalizer.total > 0 && session._historyLoaded) {
       return { mm: session._normalizer, session };
     }
-    if (r.memo && r.memo.view) return r.memo.view;   // this request converted it already (one request, one read)
+    if (r.memo && r.memo.view) return asLooked(r, r.memo.view);   // this request converted it already (one request, one read)
     // r7927 (stage B's round, REQUIRED): the view road and the attach road enter the hub's load line under ONE name a conversation —
     // a LIVE conversation's hub session id (the attach's key), else its own view key — so «one flight a conversation» holds across both:
     // a view behind an attach's read joins that slot and, the history loaded by it, reads nothing (an asker that hung up keeps its slot
@@ -933,7 +947,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (session) for (const [id, s] of activeSessions) if (s === session) { liveId = id; break; }
     const fk = liveId || `view:${r.host || ''}:${r.backend || 'claude'}:${r.sessionId}${r.once ? ':once' : ''}`;   // an agent two hubs ask by two rules has two reads
     const flying = flights.get(fk);
-    if (flying) { const v = await flying; if (r.memo) r.memo.view = v; return v; }   // STAGE B: one flight a conversation — this request joins it
+    if (flying) { const v = await flying; if (r.memo) r.memo.view = v; return asLooked(r, v); }   // STAGE B: one flight a conversation — this request joins it
     const run = (async () => {
       const ticket = loadLine && typeof loadLine.enter === 'function' ? await loadLine.enter(fk, { bulk: !!bulkOf(r), loaded: () => !!(session && session._historyLoaded) }) : null;   // STAGE B: its turn in the hub's line
       try {
@@ -943,7 +957,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       } finally { if (ticket && typeof ticket.leave === 'function') ticket.leave(); }   // STAGE B: the slot leaves when the conversion ends (or at a throw)
     })();
     flights.set(fk, run);
-    try { const v = await run; if (r.memo) r.memo.view = v; return v; } finally { if (flights.get(fk) === run) flights.delete(fk); }
+    try { const v = await run; if (r.memo) r.memo.view = v; return asLooked(r, v); } finally { if (flights.get(fk) === run) flights.delete(fk); }
   }
   /** B-574d (主开发 r15562 line 7): NOTHING IS SHOWN of a paired machine's conversation, its copy did not come (`failed`: why): does that
    *  machine say its record is compressed and cannot be shown? Asked only when the copy failed for its size, or known already. No final
@@ -1173,6 +1187,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     else await taskWarmOf(r); // B-299b A2: GET /api/session-todos (a Properties window re-asks at every broadcast) — the scan off the loop
     if (typeof sm.prepare === 'function') await sm.prepare(); // S9: a serve-backed reader (opencode stopped conversation) loads here — LOUD on failure, a user opened it
     const st = sm.taskState() || {};
+    if (r.held) return { ...st, hostFetchError: hostFetchError || 'not looked at', hostFetchCode: r.held };   // row B-0577: nobody looked — its name; the kept copy's steps with it
     return hostFetchError || lastCopy ? { ...st, hostFetchError: hostFetchError || lastCopy, ...(lastCopy ? { hostOffline: true } : {}) } : st;   // hostOffline: the page words it in the reader's language
   }
 
@@ -1305,7 +1320,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (viaDev && viaDev.hasFile === false) return { gap: null, fp: null, hostFetchError: null };
     const hostFetchError = await refreshRemote(r, { throttled: !press });   // r8097 (1): the throttle is for what the page asks by itself — a person's press asks the machine
     if (r.byAgent && cannotThereWhy(r) && await notItsCopy(r)) return { gap: null, fp: null, hostFetchError: null, refused: Object.assign(new Error('the machine cannot unpack this record, and the copy here is of another file than its window'), { code: 'transcript_reader_restarting', ...cannotThereWhy(r), storageHung: false, readerGone: false, retryAt: null }) };   // B-574d with B-1309 step A: that machine's own word, as `view` says it
-    if (await notItsCopy(r)) { const old = tooOld(r); return { gap: null, fp: null, hostFetchError: hostFetchError || `its agent ${old ? 'is too old to give its older lines' : 'gave no answer'}, and the copy here is of another file than its window`, hostFetchCause: old ? 'agent-old' : 'unreachable' }; }   // B-1309 step A: as `view` refuses it
+    if (await notItsCopy(r)) { const old = tooOld(r); return { gap: null, fp: null, hostFetchError: hostFetchError || `its agent ${old ? 'is too old to give its older lines' : 'gave no answer'}, and the copy here is of another file than its window`, hostFetchCause: old ? 'agent-old' : r.held ? NOT_LOOKED : 'unreachable' }; }   // B-1309 step A: as `view` refuses it
     let known = null;
     const at = await atPlace(r, (p) => factsAt(r, p, ceil, always, known = told && !r.host ? told(p) : null)), fp = at.fp;   // r15241: the place from memory, the file's facts and first line from the worker
     // 主开发 r7942: a fetch THROTTLED here (one a 10 s per conversation) asks nothing — the machine's last answer is read from the
@@ -1315,7 +1330,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     try { if (at.error) throw at.error; if (fp) gap = withMark(at.out, r.sessionId, mark); if (gap && gap.parts) { const { parts } = gap; delete gap.parts; Object.defineProperty(gap, 'parts', { value: parts }); } if (gap && at.out.fid) Object.defineProperty(gap, 'read', { value: { fid: at.out.fid, held: at.out.held || null, told: at.out.still ? known : null } }); }   // B-437e unit 1 B2: the files stay the hub's — never in an answer
     catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
     const causes = { ...(refused ? { refused } : {}), ...(unreadable ? { unreadable } : {}) };
-    if (!fp) return { ...causes, gap: null, fp: null, hostFetchError: hostFetchError || (unanswered ? `its machine did not answer its last fetch (${unanswered})` : null), hostFetchCause: unanswered || (hostFetchError ? 'unreachable' : null) };
+    if (!fp) return { ...causes, gap: null, fp: null, hostFetchError: hostFetchError || (r.held ? 'nobody looked at its machine' : unanswered ? `its machine did not answer its last fetch (${unanswered})` : null), hostFetchCause: r.held ? NOT_LOOKED : unanswered || (hostFetchError ? 'unreachable' : null) };
     return { gap, fp, hostFetchError, ...causes };
   }
 
@@ -2051,5 +2066,5 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 createTranscriptService.rangeCardsOn = rangeCardsOn;
 createTranscriptService.rangeRoad = rangeRoad;
 createTranscriptService.firstTurnWalk = firstTurnWalk;
-module.exports = { ownListOf, lateInList, seedAtHand, answerSmallOpen, createTranscriptService, namedRefusal, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
+module.exports = { NOT_LOOKED, markNotLooked, ownListOf, lateInList, seedAtHand, answerSmallOpen, createTranscriptService, namedRefusal, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
   _walksForTest: { WALKING, WALK_COUNT, walkKey, walkTurn, reachOf, keepOpt, reset: () => { WALKING.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } }); } } };

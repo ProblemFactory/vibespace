@@ -54,7 +54,7 @@ console.log('— ④ the windows that are open: told when the copy begins to sta
     m.hm.fetchTranscript = (h, b, s, o) => { by.push(!o || !o.by ? 'the hub' : o.by === p.sock._actBy ? 'the person' : o.by); return look(h, b, s, o); };
     await p.open('w', c); await p.ask('w', c); await p.ask('w', c, true); await p.ask('w', c, false); return by.join(', ');
   };
-  const acts = await whose(hub.WSH), clock = await whose(copyOf(SOCKET, "bsid, { by: pressedBy(ws, data) }", 'bsid, { by: pressedBy(ws) }', 'the clock in a person\'s name'));
+  const acts = await whose(hub.WSH), clock = await whose(copyOf(SOCKET, "bsid, { by: pressedBy(ws, data), look }", 'bsid, { by: pressedBy(ws), look }', 'the clock in a person\'s name'));
   ok(acts === 'the person, the person, the hub, the hub' && clock === 'the person, the person, the person, the person', `whose look at that machine it is — opened, waiting for its history, and twice by the window's own clock: ${acts}; RED (the clock's in the person's name): ${clock}`, { acts, clock });
   // two answers of one window on their way at the change: each says so behind itself. One whose making began after it says nothing — each word is
   // one more ask of the page, so an answer that spoke for an older one's change would never let two that overlap come to an end

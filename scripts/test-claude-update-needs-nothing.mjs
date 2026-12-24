@@ -900,7 +900,7 @@ try {
     ok(verdictOf(ids().includes('claude-served-once')), '(1) a catalog read keeps the rows that came from elsewhere (the passive ingest, the /v1/models fetch)');
     ok(bcasts.length - nb === 1 && bcasts[bcasts.length - 1].type === 'available-models-dirty', '(2) THE NOTIFY LAW: one recomputation = one `available-models-dirty` signal', JSON.stringify(bcasts.slice(nb)));
     const appSrc = fs.readFileSync(path.join(ROOT, 'src/lib/app.js'), 'utf8');
-    ok(gateOf(/const refreshAvailableModels = \(\) => fetchJson\('\/api\/available-models'\)\.then\(applyAvailableModels\);/.test(appSrc)) && verdictOf(/msg\.type === 'available-models-dirty'\) refreshAvailableModels\(\)/.test(appSrc)), '(2) …and the client applies the boot fetch and every signal through ONE function (Settings › default model, the session options)');
+    ok(gateOf(/const refreshAvailableModels = \(\) => fetchJson\('\/api\/available-models', \{ byItself: true \}\)\.then\(applyAvailableModels\);/.test(appSrc)) && verdictOf(/msg\.type === 'available-models-dirty'\) refreshAvailableModels\(\)/.test(appSrc)), '(2) …and the client applies the boot fetch and every signal through ONE function (Settings › default model, the session options)');
     const remote = CMC.remoteRows(env.AVAILABLE_MODELS.claude);
     const rIds = remote.map((r) => r.id);
     ok(!rIds.includes('claude-fable-6') && !rIds.includes('quill') && remote.find((r) => r.id === 'fable').label === 'fable' && gateOf(rIds.includes('claude-fable-5-2')) && verdictOf(remote.every((r) => r.context === undefined && r.resolves === undefined)), '(3) ANOTHER MACHINE: the shipped rows only, aliases plain, no size or mapping claimed — nothing this hub\'s catalog alone knows', JSON.stringify(rIds));

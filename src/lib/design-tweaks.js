@@ -16,7 +16,8 @@
 //   · The agent's words (labels, options) are drawn as text; theme vars, zh/ja, keyed rows; a side panel on the canvas,
 //     a bottom sheet on the phone (44 px targets). Mounted by design-window.js: one line + the bar's "Tweaks" button.
 import { fetchJson } from './utils.js';
-import { asksByItself } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
+import { asksByItself, owesAsk } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
+import { notLookedWords } from './reader-words.js';
 import { t } from './i18n.js';
 import { UI_ICONS } from './icons.js';
 import { onFileChanged, foldPath } from './file-changed.js';
@@ -242,16 +243,16 @@ export function mountDesignTweaks({ winInfo, canvas, stage, button = null, signa
   }
 
   // ── the read ──
-  let loading = null, again = false, pressed = false;
-  function load({ clock = false } = {}) {   // `clock` (row B-0577): the folder's own news, nobody pressed
-    pressed = pressed || !(clock || asksByItself(winInfo));
+  let loading = null, again = false;
+  function load() {
     if (loading) { again = true; return loading; }
     loading = (async () => {
       do {
         again = false;
-        const byItself = !pressed; pressed = false;
+        const byItself = asksByItself(winInfo);   // row B-0577: the window's word, at the folder's own news too
         const raw = await fetchJson('/api/design/tweaks?' + q(), { byItself });
         if (signal.aborted) return;
+        if (owesAsk(winInfo, { byItself, answer: raw, what: 'tweaks', again: () => load() })) { failed = notLookedWords(); if (!loaded) drawRows(); continue; }
         const r = readTweaks(raw);
         if (!r) { failed = raw && raw.error ? t('Could not read the tweaks: {why}', { why: String(raw.error).slice(0, 300) }) : t('Could not read the tweaks — the server did not answer'); if (!loaded) drawRows(); continue; }
         // a knob moved here keeps its value until its write lands; every other one takes the folder's
@@ -283,7 +284,7 @@ export function mountDesignTweaks({ winInfo, canvas, stage, button = null, signa
     if (!det || hostKey(det.host) !== h || !watched.has(foldPath(String(det.path || '')))) return;
     if (!shown && !loaded) return;
     clearTimeout(reloadTimer);
-    reloadTimer = setTimeout(() => load({ clock: true }), RELOAD_MS);
+    reloadTimer = setTimeout(() => load(), RELOAD_MS);
   }, { signal });
   signal.addEventListener('abort', () => { clearTimeout(writeTimer); clearTimeout(reloadTimer); }, { once: true });
 

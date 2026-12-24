@@ -7,7 +7,7 @@ import { cascadeBox } from './window-min-size.js'; // lane desktop-small: a new 
 const NARROW_TITLE_PX = 440;
 import { fixedWindowPlacement } from './desktop-app-placement.js'; // lane app-window-fit-topleft (B-1f0b): where a window whose app fixed its size stands (PURE)
 import { track } from './telemetry-client.js';
-import { bornByItself } from './late-focus.js'; // row B-0577: a window nobody opened asks the hub by itself until the person acts in it
+import { bornByItself, becomesPersons, shownByPress } from './late-focus.js'; // row B-0577: a window nobody opened asks the hub by itself until the person acts in it, or a press shows it
 import { t } from './i18n.js';
 import { showWindowContextMenu, sessionForWin, closeKeepsWord, sayClosedKeepsRunning } from './taskbar.js';
 import { installTabGroupMixin } from './tab-group.js';
@@ -1512,8 +1512,9 @@ class WindowManager {
    *  tab only (Locate — a window found on ANOTHER desktop: its group shows it when the user goes there,
    *  the user is never moved). The census in test-architecture §62 holds every user-named call site
    *  (and every singleton's re-open, §62c) to this door. */
-  revealWindow(id, { replay = false, raise = true, _switched = false } = {}) {
+  revealWindow(id, { replay = false, raise = true, press = raise && !replay, _switched = false } = {}) {   // `press`: false where a reveal is no person's (the pages follow a resume) — row B-0577
     const win = this.windows.get(id); if (!win) return false;
+    if (press) becomesPersons(win);   // …the person named it: what it asks from here on is theirs, and what it asked before is asked again
     // A REPLAY RAISES ONLY WHAT IS ON SHOW (B-2dbe — the storm r8 acceptance: a replay's raise of a window its desktop hides left
     // activeWindowId on it, and Ctrl+\ x acted on a window nobody saw); a PERSON's reveal goes there first (below) — the raise of a
     // window whose switch is still queued must stay (it is in front when that switch lands)
@@ -1523,7 +1524,7 @@ class WindowManager {
     const go = dm ? revealDesktop({ raise, desktopId: frame._desktopId || null, activeId: dm.activeDesktopId, stageId: STAGE_ID, stageActive: !!stage?.isActive, stageEnabled: !!stage?.enabled,
       stageKind: stageWindowKind({ type: frame.type, isPlaceholder: !!frame._isStagePlaceholder, onStage: !!frame._onStage, desktopId: frame._desktopId }, STAGE_ID), intercept: !!stage?.shouldIntercept?.(win), switched: _switched }) : { act: 'none' };
     if (go.act === 'switch') {   // the window HELD, its id read when the switch lands (r2355: a switch takes kept rows back by re-keying — rekeyWindow)
-      Promise.resolve(go.to === STAGE_ID ? stage.enter() : dm.switchTo(go.to)).then(() => this.revealWindow(win.id, { raise, _switched: true }), () => this.revealWindow(win.id, { raise, _switched: true }));
+      Promise.resolve(go.to === STAGE_ID ? stage.enter() : dm.switchTo(go.to)).then(() => this.revealWindow(win.id, { raise, press, _switched: true }), () => this.revealWindow(win.id, { raise, press, _switched: true }));
       return true;
     }
     if (go.act === 'tell') {
@@ -1747,6 +1748,9 @@ class WindowManager {
       minimized: !!top.isMinimized,
     });
     this._applyHiderMarks(w, windowMarks(reasons, { type: w.type }));
+    const off = HIDE_REASONS.some((r) => reasons[r]);
+    if (w._offScreen && !off) shownByPress(this._app, w);   // row B-0577: its tab, its desktop, its place in the task bar pressed — before its view is told it shows, so the show asks as the person
+    w._offScreen = off;
     const sess = this._app?.sessions?.get(w.id);
     if (sess && typeof sess.setHidden === 'function') {
       for (const r of HIDE_REASONS) { try { sess.setHidden(r, reasons[r]); } catch { } }

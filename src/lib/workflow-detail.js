@@ -1,5 +1,6 @@
 import { askInit, escHtml, showToast } from './utils.js';
-import { asksByItself } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
+import { asksByItself, owesAsk } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
+import { notLookedWords } from './reader-words.js';
 import { t } from './i18n.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { stallWords, liveNoteKind } from '../workflow-disk.js'; // PURE: the ONE spelling of a stalled run (the chat card's chip reads it too) + which note a live view carries (the stall first)
@@ -285,7 +286,13 @@ export function openWorkflowDetail(app, runId, opts = {}) {
   // 'running'); poll until a terminal snapshot replaces it, then stop.
   let pollTimer = null;
   let pollSlow = false; // 15s re-check of a killed/failed run (resume watch)
+  let closed = false;   // an answer that comes after the close draws nothing and starts no clock
   const stopPoll = () => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } };
+  const sayNotLooked = () => {
+    const line = document.createElement('div'); line.className = 'usage-warn workflow-not-looked'; line.textContent = notLookedWords();
+    root.querySelector('.workflow-not-looked')?.remove();
+    if (head && head.isConnected) root.prepend(line); else root.replaceChildren(line);
+  };
   const load = async () => {
     const itself = asksByItself(winInfo, app);   // row B-0577: the person's own window asks as the person, its clock too; one a layout laid again asks as nobody
     const q = new URLSearchParams({ runId });
@@ -294,13 +301,18 @@ export function openWorkflowDetail(app, runId, opts = {}) {
     if (host) q.set('host', host);
     try {
       const res = await fetch(`/api/workflow?${q}`, askInit({ byItself: itself }));
+      if (closed) return;
       if (!res.ok) {
         stopPoll();
         const body = await res.json().catch(() => ({}));
+        if (closed) return;
+        if (owesAsk(winInfo, { byItself: itself, answer: body, again: load })) { sayNotLooked(); return; }   // row B-0577: nobody looked: what an earlier look drew stands, and the window asks again as its person
         root.innerHTML = `<div class="empty-hint">${escHtml(body.error || t('Workflow not found.'))}<br><span class="workflow-hint-sub">${escHtml(t("Live tracking needs the run's working directory — open this from the workflow's own chat session."))}</span></div>`;
         return;
       }
       const wf = await res.json();
+      if (closed) return;
+      root.querySelector('.workflow-not-looked')?.remove();
       render(wf);
       if (wf.status === 'running') {
         // hidden-tab backoff: 2.5s polling of a background tab is waste
@@ -316,12 +328,12 @@ export function openWorkflowDetail(app, runId, opts = {}) {
       }
     } catch (e) {
       // transient (server restart mid-run) — keep polling if we already are
-      if (!pollTimer) root.innerHTML = `<div class="empty-hint">${escHtml(t('Failed to load workflow:'))} ${escHtml(e.message)}</div>`;
+      if (!pollTimer && !closed) root.innerHTML = `<div class="empty-hint">${escHtml(t('Failed to load workflow:'))} ${escHtml(e.message)}</div>`;
     }
   };
   load();
 
-  winInfo.onClose = () => { stopPoll(); app._checkWelcome(); };
+  winInfo.onClose = () => { closed = true; stopPoll(); app._checkWelcome(); };
   return winInfo;
 }
 

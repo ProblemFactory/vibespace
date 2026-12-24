@@ -1096,7 +1096,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       const down = hostsOf(async () => { throw new Error(WHY); }, 'offline'), empty = hostsOf(async () => null, 'online'), lastCopy = hostsOf(async () => '/cache/copy.jsonl', 'offline');
       const R5 = require(path.join(REPO, 'src/routes/sessions.js'));
       const gone = await todosOf(R5, down, sidGone), none = await todosOf(R5, empty, sidGone), stale = await todosOf(R5, lastCopy, sid);
-      const ROUTE_LINE = "      res.json({ todos: st.todos || [], ...(st.hostFetchError ? { hostFetchError: String(st.hostFetchError) } : {}), ...(st.hostOffline ? { hostOffline: true } : {}) });";
+      const ROUTE_LINE = "      res.json({ todos: st.todos || [], ...(st.hostFetchError ? { hostFetchError: String(st.hostFetchError) } : {}), ...(st.hostFetchCode ? { hostFetchCode: st.hostFetchCode } : {}), ...(st.hostOffline ? { hostOffline: true } : {}) });";
       const SVC_LINE = "    const hostFetchError = fromTranscript ? await refreshRemote(r) : null;";
       const routeRel = mutantCopies('b5cf8-route', REPO).load('src/routes/sessions.js', anchored(rsrc, ROUTE_LINE, '      res.json({ todos: st.todos || [] });', 'B-5cf8 the release route answer'), 'b5cf8-route');   // stale-pins: kept (the release's answer, planted back by this control)
       const tsRel = mutantCopies('b5cf8-svc', REPO).write('src/transcript-service.js', anchored(anchored(tsSrc, SVC_LINE, '    const hostFetchError = null; if (fromTranscript) await refreshRemote(r);', 'B-5cf8 the release service road'), /\n    const lastCopy = [^\n]*/, '\n    const lastCopy = null;', 'B-5cf8 the release had no last-copy word'), 'b5cf8-svc');
@@ -1108,7 +1108,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
         'B-5cf8 RED CONTROLS: the release\'s route answer, and the release\'s service road (refreshRemote\'s reason dropped), each answer the unreachable machine as {todos: []} — what Properties read as «no steps»', { redRoute, redSvc });
       // THE PAGE: the steps road's callback, its text lifted out of session-props.js (fails by name when its markers move)
       const sp = fs.readFileSync(path.join(REPO, 'src/lib/session-props.js'), 'utf8');
-      const at = sp.indexOf('fetch(`/api/session-todos?'), from = sp.indexOf('}).then(d => {', at), to = sp.indexOf('      }).catch((e) => {', from);
+      const at = sp.indexOf('fetch(`/api/session-todos?'), from = sp.indexOf('}).then(d => {', at), to = sp.indexOf('      }).then(() => {', from);
       if (at < 0 || from < 0 || to < 0 || sp.indexOf('fetch(`/api/session-todos?', at + 1) >= 0) throw new Error('B-5cf8: the steps road\'s markers moved in src/lib/session-props.js — move this leg with them');
       const cb = new Function('d', 'stepList', 'escHtml', 't', 's', 'sidebar', 'document', sp.slice(from + '}).then(d => {'.length, to));
       const tt = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, n) => (n in p ? String(p[n]) : `{${n}}`));

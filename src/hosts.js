@@ -3248,7 +3248,7 @@ class HostManager {
    *  copy holds what the history takes of it (where Codex wrote no byte place, at every fetch: a find and a stat); one that could not be
    *  read is asked again at the next fetch, and the page says what is not here. A machine that did not answer named nothing: the latest
    *  copy kept here is the answer, its first file's or not. */
-  async fetchTranscript(id, backend, sessionId, { maxBytes = null, by } = {}) {
+  async fetchTranscript(id, backend, sessionId, { maxBytes = null, by, look = null } = {}) {   // `look` (row B-0577): told `held` = the refusal's name, where that machine's list held THIS look back and no other road answered it — thrown, or the kept copy handed back: nobody looked
     if (!/^[\w-]+$/.test(String(sessionId || ''))) throw new Error('bad session id');
     const h = require('./harnesses').get(backend || 'claude');
     if (!h.store || typeof h.store.remoteFind !== 'function') throw new Error(`${h.id} conversations cannot be fetched from a host (no remote transcript location)`);
@@ -3300,13 +3300,21 @@ class HostManager {
     // r11050: a whole copy of the new file that LANDED (`said.landed`) ends what this fetch saw — the bytes here are the file's now,
     // whatever failed after them; and (Q1) a return that hands back the OLD copy after this fetch saw another file says so, answered
     // (the second rung's «gone there») or not
-    catch (e) { const cause = fetchFailCause(e); noteUn(cause !== 'replaced' ? cause : STANDS.conversation(id, h.id, sessionId) ? null : 'unreadable'); throw e; }   // no copy of it here: nothing is drawn, and its history could not be read
+    catch (e) { if (require('./device-acts.js').refusedByName(e)) return this._heldLook(e, look, { id, backend, sessionId, maxBytes, by }); const cause = fetchFailCause(e); noteUn(cause !== 'replaced' ? cause : STANDS.conversation(id, h.id, sessionId) ? null : 'unreadable'); throw e; }   // no copy of it here: nothing is drawn, and its history could not be read
     const said = (flight && flight.said) || {};
+    if (said.held && said.unanswered && !said.landed) { if (require('./device-acts.js').kindOf(by) === 'human' && !(look && look.again)) return this._heldLook(null, look, { id, backend, sessionId, maxBytes, by }); if (look) look.held = said.held; }
     if (!said.unanswered || said.landed || said.replaced) noteUn(null);   // a copy that landed is the machine's own answer, whatever rung handed it back; and one that saw another file was answered
     noteCopy(r);
     if (names && r) await this._fetchFilesBefore(id, rf, names, r, fetchOf, noteCopy);
     if (h.spawn?.isLocalConversation) { try { this.convIndex.note(sessionId, id, { src: 'fetch' }); } catch { } } // conversation-location index (R3 tail)
     return r;
+  }
+  /** row B-0577: A LOOK THE MACHINE'S LIST HELD BACK says nothing of the machine nor of its file: no note of it. The asker is told its name
+   *  (`look.held`); a PERSON's own look is never held — theirs met the hub's own on its way, refused already: it looks once itself */
+  _heldLook(e, look, { id, backend, sessionId, maxBytes, by }) {
+    if (require('./device-acts.js').kindOf(by) === 'human' && !(look && look.again)) return this.fetchTranscript(id, backend, sessionId, { maxBytes, by, look: Object.assign(look || {}, { again: true }) });
+    if (look) look.held = e.code;
+    throw e;
   }
   /** B-437e unit 1 B3: the files the present one goes on from, back to the first (fetchTranscript asks for that one itself). 64: the bound
    *  of the history's own walk (src/codex-session-store.js TAKEN_BACK_UP). Never throws: the present file is the answer already. */
@@ -4135,6 +4143,7 @@ class HostManager {
       // answers a find and then hangs (a read's own bound is 30 s) is down as before: never waited for at every look
       const there = h.transport === 'dial' && answered > 0 && Date.now() - answered < 10000;
       if (!there) (this._hostDownUntil ||= new Map()).set(id, Date.now() + 60000);
+      else if (require('./device-acts.js').refusedByName(fault)) said.held = fault.code;   // row B-0577: nobody looked — its list held the look back, and no other road leads there
       if (fs.existsSync(cachePath)) { said.unanswered = true; return cachePath; }   // r10988: the kept copy, the machine not reached — no answer (this fetch's sight of another file, if any, stands in said.replaced)
       throw there && fault ? fault : e;
     }

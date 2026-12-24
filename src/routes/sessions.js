@@ -10,6 +10,7 @@ const DOOR = require('../mount-door'); // B-afc4: the blocked-path door — aske
 const SP = require('../storage-path.js'); // lane hub-fuse-sync-guard: is this path on a storage mount (the witness's roots)
 const os = require('os');
 const { pressOfReq } = require('./vault.js');   // row B-1bcc: whose act a page's request is on another machine
+const { refusedByName } = require('../device-acts.js');   // PURE; row B-0577: that machine's «no» to a look nobody pressed, by its name
 const { readExact } = require('../read-exact.js');   // r7700 / r7712: the hub's one counted reader (the short-read law) — journalOf's reads
 
 const router = express.Router();
@@ -162,6 +163,7 @@ function setup(ctx) {
     // agent is too old to give lines, is no silent one (device-agent-old: B-1309 step A, a window that agent drew)
     if (!fp && hostFetchError) { console.warn(`[transcript] an older read's copy is not here (${hostFetchCause || 'unreachable'}): ${hostFetchError}`);
       if (hostFetchCause === 'unwritten') return res.status(503).json({ error: 'copy-unwritten', code: 'copy-unwritten' });
+      if (hostFetchCause === 'not-looked') return res.status(503).json({ error: 'device-not-looked', code: 'device-not-looked' });   // row B-0577: nobody looked — never «did not answer»
       if (hostFetchCause === 'unreadable') return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' });
       if (hostFetchCause === 'agent-old' && !pageAsk) return res.status(503).json({ error: 'device-agent-old', code: 'device-agent-old' });   // …a search goes on: that agent's own card list answers it below, or is refused there by the same name
       if (hostFetchCause !== 'agent-old') return res.status(503).json({ error: 'device-unreachable', code: 'device-unreachable' }); }
@@ -765,7 +767,7 @@ function setup(ctx) {
           } catch (err) { return res.status(500).json({ error: 'failed to parse workflow snapshot: ' + err.message }); }
         }
         return res.json(liveView(liveParts, { runId, now }));
-      } catch (err) { return res.status(502).json({ error: 'remote workflow fetch failed: ' + err.message }); }
+      } catch (err) { return res.status(502).json({ error: 'remote workflow fetch failed: ' + err.message, ...(refusedByName(err) ? { code: err.code } : {}) }); }   // row B-0577: its list's «no» to this look goes by its name
     }
     // Terminal snapshot wins (it's complete). Prefer it even if the run dir
     // also still exists (snapshot is written at completion, dir lingers) —
@@ -1080,7 +1082,7 @@ function setup(ctx) {
       // whose task state reads its transcript (the descriptor's taskStateFromTranscript — claude) is asked of that machine, another's
       // state (codex: the wrapper's side file) is read here, as the release did — never a local thread start (B-952b: codex's empty steps)
       const st = await transcripts.taskState({ backend: b, sessionId: rid, cwd, host: host || null, webuiId: typeof req.query.webuiId === 'string' ? req.query.webuiId : null, by: pressOfReq(req), gone: () => !!(req.socket && req.socket.destroyed) });   // B-952b smalls: the window's own conversation (B-cd4b r1093: a hung-up asker keeps the mark)
-      res.json({ todos: st.todos || [], ...(st.hostFetchError ? { hostFetchError: String(st.hostFetchError) } : {}), ...(st.hostOffline ? { hostOffline: true } : {}) });   // B-5cf8: an unreachable machine is said, never «no steps»
+      res.json({ todos: st.todos || [], ...(st.hostFetchError ? { hostFetchError: String(st.hostFetchError) } : {}), ...(st.hostFetchCode ? { hostFetchCode: st.hostFetchCode } : {}), ...(st.hostOffline ? { hostOffline: true } : {}) });   // B-5cf8: an unreachable machine is said, never «no steps»
     } catch (e) { res.json({ todos: [], error: (e && e.message) || String(e) }); }
   });
 

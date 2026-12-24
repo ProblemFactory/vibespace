@@ -718,7 +718,7 @@ console.log('⑪ THE WAITING DOORS (lane phone-take-photo, the owner 2026-11-10 
   {
     const mn = read('src/lib/mobile-nav.js');
     ok(gateOf(/tab\.onclick = desk\.gone \? [^\n]*this\.switchDesktop\(desk\.id, \{ seeing: true \}\)\.then\(afterSwitch\);/.test(mn)) && gateOf(/switchDesktop\(id, \{ show = null, seeing = false \} = \{\}\)/.test(mn))
-      && gateOf(/this\._showOnDesk\(id, show, seeing\), \(\) => this\._showOnDesk\(id, show, seeing\)/.test(mn)) && verdictOf(/if \(show\) this\._seen\(wantId\); else if \(seeing && windowWaits\(want\)\) this\._seen\(wantId\);/.test(mn)),
+      && gateOf(/land = \(\) => press\(\(\) => this\._showOnDesk\(id, show, seeing\)\);[^\n]*\n\s+return Promise\.resolve\(go\)\.then\(land, land\);/.test(mn)) && verdictOf(/if \(show\) this\._seen\(wantId\); else if \(seeing && windowWaits\(want\)\) this\._seen\(wantId\);/.test(mn)),
       'THE SWITCHER\'S DESKTOP TAB (it wore the dot): its landing on the desktop\'s remembered window IS seeing it when that is the waiting conversation (r3 ②; the Chrome leg in test-mobile-gaps #W)');
   }
   // ⑤ PIN THE EXCLUSION — each half on its own: the sheet's rows (sheetRows) and the closed door's count (doorWaiting) never count the one on show

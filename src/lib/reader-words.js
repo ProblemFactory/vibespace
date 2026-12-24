@@ -6,21 +6,27 @@
 // this hub's copy may not answer (B-1309 step A); a copy that stands still is no refusal: its line is a card of the history itself, B-1309 step A;
 // 'too-large' / 'cannot-unpack': the record is compressed (Codex 0.153) and unpacks to more than this hub shows / its machine's Node cannot
 // unpack it — B-574d, 主开发 r15547: `readerDetail` names the figure (`maxMb`) or the version (`node`, and `machine` for a paired one), and both
-// are FINAL: asking again changes nothing). The
+// are FINAL: asking again changes nothing; 'not-looked': nobody looked — that machine's Hub automation list held the page's own look back, row
+// B-0577: asked again as the person, at their first act in the window). The
 // storage's and a gone reader outrank the cause; with none of them known the sentence names NO cause. ONE table for every place that
 // says it (the chat's toast, the line where the history would be, the search's status) — PURE but for `t` (the page's language).
 import { t } from './i18n.js';
 
-/** the refusal's facts → 'storage' | 'gone' | 'busy' | 'restarting' | 'unreadable' | 'unreachable' | 'agent-old' | 'unwritten' | 'too-large' | 'cannot-unpack' | null (not known) */
+/** the refusal's facts → 'storage' | 'gone' | 'busy' | 'restarting' | 'unreadable' | 'unreachable' | 'agent-old' | 'unwritten' | 'too-large' | 'cannot-unpack' | 'not-looked' | null (not known) */
 export function readerKindOf(info) {
   if (!info) return null;
   if (info.storageHung) return 'storage';
   if (info.readerGone) return 'gone';
   if (info.readerCause === 'unreadable' || info.readerCause === 'unreachable' || info.readerCause === 'agent-old' || info.readerCause === 'unwritten') return info.readerCause;   // r8097 (2): 'unwritten' — the hub's own write of its copy failed   // 主开发 r7885: the transcript there, its read failed; r7942: its machine did not answer (the storage's and a gone reader's outrank them)
+  if (info.readerCause === 'not-looked') return 'not-looked';
   if (info.readerCause === 'too-large' && Number((info.readerDetail || {}).maxMb) > 0) return 'too-large';   // B-574d: named only with the fact its sentence says — else the general one, and asked again
   if (info.readerCause === 'cannot-unpack' && (info.readerDetail || {}).node) return 'cannot-unpack';
   return info.readerCause === 'busy' || info.readerCause === 'restarting' ? info.readerCause : null;
 }
+
+/** NOBODY LOOKED (row B-0577): the ONE sentence of every window whose own look that machine's Hub automation list held back — true of a window that
+ *  still shows what an earlier look read, and of one that shows nothing */
+export const notLookedWords = () => t("Not looked at: this machine’s Hub automation did not let VibeSpace look by itself, so what is shown here may be old or missing. A press in this window looks now.");
 
 /** a cause that asking again does not change: said once, with no time, no press and no re-ask (a rollout «not known yet» beside it still may come) */
 export function readerFinal(info) { const k = readerKindOf(info); return (k === 'too-large' || k === 'cannot-unpack') && !info.notKnownYet; }
@@ -33,6 +39,7 @@ const finalWords = (k, d) => (k === 'too-large' ? t("This conversation's record 
 export function readerAskWords(info, when = null) {
   const k = readerKindOf(info);
   if (k === 'too-large' || k === 'cannot-unpack') return finalWords(k, info.readerDetail);
+  if (k === 'not-looked') return notLookedWords();
   if (k === 'storage') return t("This conversation's file is not answering — trying again at {time}.", { time: when });
   if (k === 'gone') return when ? t('The transcript reader is not running — trying again at {time}.', { time: when }) : t('The transcript reader is not running.');
   if (k === 'busy') return t('The transcript reader is busy — try again in a moment.');
@@ -48,6 +55,7 @@ export function readerAskWords(info, when = null) {
 export function readerLineWords(info, when) {
   const k = readerKindOf(info);
   if (k === 'too-large' || k === 'cannot-unpack') return finalWords(k, info.readerDetail);
+  if (k === 'not-looked') return notLookedWords();
   if (k === 'storage') return t("This conversation's file is not answering, so its history is not loaded yet (or not all of it). Trying again at {time} — it fills in here by itself.", { time: when });
   if (k === 'gone') return t('The history is not loaded yet, or not all of it — the transcript reader is not running. Trying again at {time}.', { time: when });
   if (k === 'busy') return t('The history is not loaded yet, or not all of it — the transcript reader is busy. It fills in here by itself in a moment.');

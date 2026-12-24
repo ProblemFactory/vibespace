@@ -23,7 +23,8 @@
 //     "Recent". The action row wraps and no button is ever narrower than its words
 import { t } from './i18n.js';
 import { createModalShell, fetchJson, showToast, copyText, showContextMenu } from './utils.js';
-import { asksByItself } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
+import { asksByItself, owesAsk } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
+import { notLookedWords } from './reader-words.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { createVncView, streamUrl } from './vnc-view.js';
 import { createStreamView } from './stream-view.js'; // lane stream-p1a-transport: the WebRTC rung's <video>, in this same shell
@@ -672,7 +673,7 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
   winInfo._handover = handover;
   // lane stream-mic-road (src/lib/stream-mic-strip.js): 「麦克风」 — every stream asks for the microphone's m-line, the first that carries
   // it carries the voice; nothing about it is remembered (a restored window starts it OFF — micStep's `restore`); its door installs
-  const micToggle = createMicToggle({ hostId: m.hostId, itself: () => asksByItself(winInfo, app), machine: nameOf(m), strip, before: chip, install: () => import('./desktop-app-launcher.js').then(({ showInstallDialog }) => showInstallDialog(m, { what: 'virtual-mic' })) });
+  const micToggle = createMicToggle({ hostId: m.hostId, itself: () => asksByItself(winInfo, app), owes: (byItself, answer, again) => owesAsk(winInfo, { byItself, answer, what: 'mic', again }), machine: nameOf(m), strip, before: chip, install: () => import('./desktop-app-launcher.js').then(({ showInstallDialog }) => showInstallDialog(m, { what: 'virtual-mic' })) });
   winInfo._micToggle = micToggle;
   // lane speaker-passthrough-v1 (src/lib/stream-mic-strip.js): 「声音」 — every stream asks for the machine's sound track, the first that
   // carries it plays it here; ON is remembered per machine, a RESTORED window (a reload, a layout replay: syncId) says 「点一下开声音」
@@ -705,7 +706,7 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
     if (v.played) paneLadder.set(did, { step: nv.step, at: nv.at });
     if (nv.act === 'retry') {
       panes.say(did, t('Stream interrupted: {why} — reconnecting…', { why: words }));
-      setTimeout(() => { if (!closed && mode === 'all' && !many.has(did) && !folded.has(did)) startMany(did, { said: true, clock: true }); }, NEVER_SILENT.retryMs);
+      setTimeout(() => { if (!closed && mode === 'all' && !many.has(did) && !folded.has(did)) startMany(did, { said: true }); }, NEVER_SILENT.retryMs);
     } else panes.say(did, t('Not streamed: {why}', { why: words }), { label: t('Try again'), run: () => { panes.say(did, ''); startMany(did); } });
     drawChip();
     return true;
@@ -715,17 +716,29 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
    *  and keeps the handler it was born with; each handler asked only its birth role (`v === stream` / `many.get(did) === v`), so
    *  the moved view's pane never heard the lock (verbatim in the accepted e35bde49a). A view that is neither (disposed) says nothing. */
   const sayLock = (v, p) => { const at = v && v === stream ? '' : ([...many].find(([, x]) => x === v) || [])[0]; if (at == null) return; panes.say(at, p ? lockedText(p) : ''); drawChip(); };
+  /** row B-0577: A START THIS WINDOW MADE BY ITSELF, which that machine's list refused, is «not looked at»: said in the view's pane — no
+   *  picture ended, and no other road is tried. The act that makes the window its person's starts it again as theirs (`again`). → true when so */
+  const notLookedAt = (v, itself, code, again) => {
+    const did = v && v === stream ? '' : ([...many].find(([, x]) => x === v) || [])[0];
+    if (did == null || !owesAsk(winInfo, { byItself: itself, answer: { code }, what: `picture:${did}`, again: () => { if (!closed) { panes.say(did, ''); again(); } } })) return false;
+    if (v === stream) stream = null; else many.delete(did);
+    if (!stream && !many.size) { stats.ended(); clearInterval(tick); tick = null; handover.playing(false); handover.facts(null); handover.blocked(notLookedWords()); }
+    panes.say(did, notLookedWords());
+    drawChip();
+    return true;
+  };
   /** ② a display's own stream, in its pane. */
-  const startMany = (did, { still = null, said = false, clock = false } = {}) => {
+  const startMany = (did, { still = null, said = false } = {}) => {
     let v = null;
+    const itself = asksByItself(winInfo, app);
     const share = shareNow();
-    v = createStreamView(panes.pane(did), { hostId: m.hostId, hostPlatform: m.setup || null, byItself: clock || asksByItself(winInfo, app), source: { kind: 'display', id: did, ...(share > 1 ? { share } : {}) },
+    v = createStreamView(panes.pane(did), { hostId: m.hostId, hostPlatform: m.setup || null, byItself: itself, source: { kind: 'display', id: did, ...(share > 1 ? { share } : {}) },
       onSource: (src) => { if (src && src.tcc && src.tcc.accessibility === 'granted') tccGranted(); drawScaled(); },
       mic: true, onMicReady: (ok) => micToggle.ready(v, ok), // lane stream-mic-road
       audio: true, onSoundReady: (ok) => soundToggle.ready(v, ok), // lane speaker-passthrough-v1
       onStatus: (state, code) => { if (state === 'fallback' || state === 'stopped') { micToggle.ended(v); soundToggle.ended(v); } if (state === 'playing' && still) { still.remove(); still = null; } if (state === 'restarting' && code === 'timeout') { said = true; panes.say(did, t('Stream interrupted: {why} — reconnecting…', { why: streamWords('connect_timeout') })); } if (state === 'playing' && said) { said = false; panes.say(did, ''); } drawChip(); }, onStats: () => drawChip(), onInput: inputWords, // lane stream-leg-flap: the re-offer's words stay until its picture plays (lane werift-lite-multihomed: and a connect that ran out of time is said)
       onPaused: (p) => sayLock(v, p), // lane mac-locked-capture: THE LOCK, in the pane this view shows NOW (sayLock)
-      onFallback: (code, why, taken, info) => { if (still) { still.remove(); still = null; } paneEnd(v, code, why, info); } });
+      onFallback: (code, why, taken, info) => { if (still) { still.remove(); still = null; } if (notLookedAt(v, itself && !taken, code, () => { if (mode === 'all' && !many.has(did) && !folded.has(did)) startMany(did); })) return; paneEnd(v, code, why, info); } });
     v._share = share;
     many.set(did, v);
     v.connect();
@@ -763,8 +776,8 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
     chip.title = [scope, t('Stream interrupted: {why}', { why: words })].join('\n');
     handover.playing(false);
     handover.blocked(words, !ffEl.hidden ? ffEl.querySelector('button') : null); // B-cef0 U1: the last picture stays; a press says why (its «Try again» is on the picture)
-    if (act === 'retry') { note(t('Stream interrupted: {why} — reconnecting…', { why: words }), why || code, 8000); clearTimeout(retryTimer); retryTimer = setTimeout(() => { retryTimer = null; if (!closed && !stream) startStream(src, { clock: true }); }, NEVER_SILENT.retryMs); return; }
-    if (act === 'main') { note(t('Stream interrupted: {why} — reconnecting…', { why: words }), why || code, 8000); pickedFromMemory = false; streamDisplay = null; remember({ display: null }); startStream(null, { clock: true }); return; }
+    if (act === 'retry') { note(t('Stream interrupted: {why} — reconnecting…', { why: words }), why || code, 8000); clearTimeout(retryTimer); retryTimer = setTimeout(() => { retryTimer = null; if (!closed && !stream) startStream(src); }, NEVER_SILENT.retryMs); return; }
+    if (act === 'main') { note(t('Stream interrupted: {why} — reconnecting…', { why: words }), why || code, 8000); pickedFromMemory = false; streamDisplay = null; remember({ display: null }); startStream(null); return; }
     stats.ended(); clearInterval(tick); tick = null; handover.facts(null); note('');
     streamDisplays = null; drawStreamSeg();
     panes.pane(''); panes.say('', t('Stream interrupted: {why}', { why: words }), [
@@ -809,11 +822,12 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
   // this browser's answer (asked once a window): a window that opens with HDR on waits for it before its first stream (begin, below)
   const hdrAsked = (typeof navigator !== 'undefined' && navigator.mediaCapabilities && typeof navigator.mediaCapabilities.decodingInfo === 'function'
     ? navigator.mediaCapabilities.decodingInfo(HDR_DECODE_QUERY).then((a) => a || null, () => null) : Promise.resolve(null)).then((a) => { hdrDecoding = a; drawHdr(); });
-  const startStream = (source = null, { still = null, after = null, clock = false } = {}) => {   // `clock` (row B-0577): a retry's timer starts it, nobody pressed
+  const startStream = (source = null, { still = null, after = null } = {}) => {
     let v = null;
+    const itself = asksByItself(winInfo, app);
     v = createStreamView(panes.pane(''), {
       hostId: m.hostId,
-      byItself: clock || asksByItself(winInfo, app),
+      byItself: itself,
       hostPlatform: m.setup || null,
       after,
       hdr: mode !== 'all' && hdrWanted(), // lane stream-hdr-passthrough: 「HDR 直通」 on, where this screen, browser and machine can
@@ -853,6 +867,7 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
       onInput: inputWords,
       onFallback: (code, why, taken, info) => {
         if (still) { still.remove(); still = null; }
+        if (notLookedAt(v, itself && !taken, code, () => { if (!stream && !many.size) startStream(source); })) return;
         if (paneEnd(v, code, why, info)) return; // ② one display's
         if (v !== stream) return; // replaced by a switch
         stream = null;

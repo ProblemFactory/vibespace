@@ -2401,7 +2401,7 @@ export function installManageAgents(App, ctx = {}) {
       // Refresh the open Agents surface in place, else reopen it (the wizard
       // pattern). Since 2.245.0 the surface stacks EVERY machine's section, so
       // there's no machine selection to force — a plain refresh shows it.
-      if (latest && !latest.error) ((this._agentsRead ||= {})[hostId] ||= {}).accounts = latest;   // the watch's own answer: what the redraw below shows where that machine lets nobody look unasked
+      if (latest && !latest.error) ((this._agentsRead ||= {})[hostId] ||= {}).accounts = { at: Date.now(), r: latest };   // the watch's own answer: what the redraw below shows where that machine lets nobody look unasked
       if (!this._agentsRefreshHook?.({ byItself: true })) this._showAgentsDialog({ opener: 'system' });   // (a login the WATCH noticed re-opens it: the system's open — lane dialog-yield r3)
     };
     this._hostLoginWatch = setInterval(async () => {
@@ -3253,7 +3253,20 @@ export function installManageAgents(App, ctx = {}) {
       // WHO LOOKS AT THAT MACHINE (row B-0577): the person who opened it or pressed a row, or this surface drawing itself again (a push, a page laid at
       // its start): then its asks say so, and one that machine's list refuses takes nothing away — what the last look read stays drawn
       const read = selectedHost ? ((this._agentsRead ||= {})[selectedHost] ||= {}) : {};
-      const look = (what, r) => { if (r && !r.error) read[what] = r; return byItself && refusedByName(r) && read[what] ? read[what] : r; };
+      // — MARKED (`kept`: when it was read), with its date said above it, and stamped nowhere as read now
+      let keptAt = 0, keptLine = null;
+      const look = (what, r) => {
+        if (r && !r.error) { read[what] = { at: Date.now(), r }; return r; }
+        const had = byItself && refusedByName(r) ? read[what] : null;
+        if (!had) return r;
+        keptAt = Math.min(keptAt || had.at, had.at);
+        return { ...had.r, kept: had.at };
+      };
+      const sayKept = () => {
+        if (!keptAt) return;
+        if (!keptLine) { keptLine = document.createElement('div'); keptLine.className = 'ob-backend usage-warn agents-kept'; body.appendChild(keptLine); }
+        keptLine.textContent = t('Not looked at now: this machine’s Hub automation did not let VibeSpace look by itself, so what is shown here is from {when}. Re-check looks now.', { when: when(keptAt, { words: true }) });
+      };
       let st = {};
       // a person's Install / Re-check asked for a fresh look at this machine's CLIs (cliCmds.check's `force`)
       const recheck = !selectedHost && !!this._cliRecheckDue;
@@ -3270,6 +3283,7 @@ export function installManageAgents(App, ctx = {}) {
       if (stale() || !body.isConnected) return;
       if (selectedHost) sayHostFoldUnjudged(selectedHost, racct);   // B-360d: the host's fold could not compare these rows — said
       body.querySelector('.ob-loading')?.remove();
+      sayKept();
       const actx = { body, selectedHost, hostLabel, done, run, refresh, st, stale, racct };
       // the B-f276 family (主开发 r2947 (3)): accounts that could not be read are never shown as none — the panel says so above the rosters
       if (!selectedHost && this._accounts?.held) { const hb = document.createElement('div'); hb.className = 'ob-backend'; hb.innerHTML = `<div class="usage-warn">${escHtml(this._accounts.held.code === 'torn bytes' ? t('The accounts file is damaged — its bytes are kept beside it. Nothing is changed and no conversation starts on another login until it is mended or removed and VibeSpace restarted.') : t('The accounts could not be read — none is shown as gone. Nothing is changed and no conversation starts on another login until they read; VibeSpace reads them again by itself.'))}</div>`; body.appendChild(hb); }
@@ -3650,16 +3664,16 @@ export function installManageAgents(App, ctx = {}) {
         probeStub.className = 'ob-backend';
         probeStub.innerHTML = `<div><b>${t('VibeSpace integration on {host}', { host: escHtml(hostNameStub) })}</b> <span class="ob-ver">${t('checking…')}</span></div>`;
         body.appendChild(probeStub);
-        let rs = null, rsErr = null;
+        let rs = null, rsErr = null, rsUnasked = false;   // refused by its list with nothing read before: «not looked at», never a failed check
         try { rs = look('tools', await api(`/api/hosts/${encodeURIComponent(selectedHost)}/agent-tools`, { byItself })); }
-        catch (err) { const had = look('tools', { error: err?.message || t('probe failed'), code: err?.code }); if (had.tools) rs = had; else rsErr = had.error; }
+        catch (err) { const had = look('tools', { error: err?.message || t('probe failed'), code: err?.code }); if (had.tools) rs = had; else { rsErr = had.error; rsUnasked = byItself && refusedByName(err); } }
         if (stale()) { probeStub.remove(); return; }
-        probeStub.remove();
+        probeStub.remove(); sayKept();
         if (!rs?.tools) {
           const warn = document.createElement('div');
           warn.className = 'ob-backend';
           warn.innerHTML = `<div><b>${t('VibeSpace integration on {host}', { host: escHtml(hostNameStub) })}</b></div>`
-            + `<div class="usage-warn">${escHtml(t('Could not check the integration on {host} — {reason}', { host: hostNameStub, reason: rsErr || t('unreachable') }))}</div>`;
+            + `<div class="usage-warn">${escHtml(rsUnasked ? t('not looked at: this machine’s Hub automation did not let VibeSpace look by itself — press Re-check to look now') : t('Could not check the integration on {host} — {reason}', { host: hostNameStub, reason: rsErr || t('unreachable') }))}</div>`;
           body.appendChild(warn);
         }
         if (rs && rs.tools) {
@@ -4251,7 +4265,7 @@ export function installManageAgents(App, ctx = {}) {
     // Host-side per-account logins (2.199.0): ids with a live creds dir on
     // the selected host (~/.vibespace/subs/<id>) — usable there directly.
     const hostSubIds = selectedHost ? (racct?.hostSubs || []) : [];
-    const told = !!selectedHost && !!racct && !racct.error;   // the machine answered: a reply that carries an error says nothing of it, and is no reading
+    const told = !!selectedHost && !!racct && !racct.error && !racct.kept;   // the machine answered NOW: a reply that carries an error says nothing of it, and is no reading; one kept from an earlier look (row B-0577) is none either, and is stamped nowhere as read just now
     if (told) this._hostSubsKnown = { ...(this._hostSubsKnown || {}), [selectedHost]: hostSubIds };
     // Share the FRESH machine-login identity with the billing switcher's
     // cache (2.240.1, userN's "左右状态不一致": the roster probed the truth —

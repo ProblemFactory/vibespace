@@ -1540,6 +1540,7 @@ class LayoutManager {
   // Restore workspace from state (used for autosave restore on startup)
   async restoreState(state) {
     const replayAt = this.app._openStartNow?.();   // B-c87d r558: the open's start is the act that asked for this replay (a desktop switch), read before the reads below
+    const pressed = this.app._carryPress?.().pressed === true;   // row B-0577: …and so is whether a person's press asked for it: the windows it lays are then theirs
     if (!state || !state.windows) return;
 
     // Resume-all offer (2.250.0): collect the stopped sessions restored as
@@ -1630,6 +1631,8 @@ class LayoutManager {
     // B-cfe6 slice 2 (r6504): the page's facts a conversation kind's restore row reads (window-layout-rows.js conversationRestore)
     const restoreCtx = { activeSessions, allSessions, liveSessionOf, letItGo, hostOf, savedWindowName, collectStopped, placeholder: (w) => this._placeholderAt(w, applyPosition),
       shownOf: (w) => !restoredHidden(w, { arrangement: arrangementFor(layers, w), windows: (state && state.windows) || [] }) };   // STAGE B: a window this restore holds off-screen gets no transcript byte until it is shown (the chat row reads it)
+    const byRecord = this.app._byRecord; this.app._byRecord = true;   // row B-0577: what this loop lays, by a kind's own restore row too, is a record laid again
+    this.app._replayPressed = pressed;
     this.app.wm._restoring = true; this.app._replayStart = replayAt && typeof replayAt === 'object' ? replayAt : null; // batch mode: suppress per-window O(all-windows) bookkeeping (see window.js _notify) · B-c87d r558: this loop's opens start at the replay's act
     try {
     for (const ws of state.windows) {
@@ -1654,7 +1657,7 @@ class LayoutManager {
       }
     }
     } finally {
-      this.app.wm._restoring = false; this.app._replayStart = null;
+      this.app.wm._restoring = false; this.app._replayStart = null; this.app._replayPressed = false; this.app._byRecord = byRecord;
       this.app.wm._notify(); // the ONE bookkeeping pass for the whole batch
       this.app.wm._scheduleOverlapUpdate?.();
     }
@@ -2379,7 +2382,7 @@ class LayoutManager {
         else {
           const before = new Set(this.app.wm.windows.keys());
           let got = null, threw = false;
-          try { got = this.app.replayOpenSpec(ws.openSpec); } catch { threw = true; }
+          try { got = this.app.replayOpenSpec(ws.openSpec, undefined, { pressed: true }); } catch { threw = true; }   // row B-0577: the preset's press, one that opens many
           const place = (w) => { if (w && w.id && this.app.wm.windows.get(w.id) === w && !matchedWinIds.has(w.id)) { matchedWinIds.add(w.id); applyPosition(w, ws); return true; } return false; };
           if (got && typeof got.then === 'function') got.then(place, () => {});   // an opener that answers later: placed when it shows
           else if (!place(got) && !place([...this.app.wm.windows.values()].find((w) => !before.has(w.id))) && threw) notBack.unopened++;
@@ -2394,6 +2397,8 @@ class LayoutManager {
         this.app.wm.minimize(id);
       }
     }
+
+    this.app._personsWindows?.(matchedWinIds);   // row B-0577: …and the windows it found and placed are its person's too
 
     // B-b7c3 (b): WHAT THE PRESET COULD NOT GIVE BACK IS SAID, by count and kind, in its own toast — nothing leaves with no word
     const notBackSaid = presetNotBackWords(notBack);

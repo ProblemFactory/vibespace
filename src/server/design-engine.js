@@ -79,6 +79,7 @@ const DFS = require('../design-fs.js'); // dc-twins M1: THE folder reads + the u
 const DT = require('../design-tokens.js'); // lane design-systems-home: the design system's token check (PURE)
 const { toAgentText: agentText } = require('../peer-text.js');
 const { addressableId } = require('../claude-lock-capture.js');
+const { ASK_REFUSALS, refusedByName } = require('../device-acts.js');   // PURE
 
 const MiB = 1024 * 1024;
 const POLL_MS = 2000;
@@ -102,6 +103,7 @@ const PREVIEW_TICKETS = 64;
 /** Status per refusal code (the routes answer `{error, code}` with it). */
 const STATUS = Object.freeze({
   bad_dir: 400, not_registered: 404, not_found: 404, not_a_dir: 400, too_big: 413, read_failed: 502, host_unreachable: 502,
+  ...Object.fromEntries(ASK_REFUSALS.map((code) => [code, 502])),   // row B-0577: a machine's list that held the act back, by its own name
   no_remote: 503, not_publishable: 409, empty: 400, too_long: 400, too_many: 400, bad_change: 400, no_change: 400, bad_files: 400, no_conversation: 409, rewind_out: 409, input_rejected: 400,
   too_large: 400, send_failed: 500, publish_failed: 500, no_pages: 503, page_not_found: 404, page_forbidden: 403, pages_unread: 503, designs_unread: 503,   // r3139 (a): the held list's refusal answers 503 on the wire
   watch_limit: 429, agent_forbidden: 403, no_session: 409,
@@ -110,6 +112,8 @@ const STATUS = Object.freeze({
   no_system: 404, no_default: 404, ambiguous: 409, no_tokens: 409, bad_tokens: 400,   // lane design-systems-home
 });
 const fail = (code, error, extra = {}) => ({ ok: false, code, error, ...extra });
+/** a machine's folder that was not read: it did not answer, or its Hub automation list held the act back — that refusal by its own name and words (row B-0577) */
+const unanswered = (e) => (refusedByName(e) ? fail(e.code, String(e.message || e.code).slice(0, 300)) : fail('host_unreachable', `the machine did not answer (${String(e && e.message || e).slice(0, 200)})`));
 
 /** A folder as the caller names it → its normalized absolute posix path, or null. */
 function dirOf(raw) {
@@ -330,7 +334,7 @@ function create({
     const dm = rfs && typeof rfs.deviceWith === 'function' ? await rfs.deviceWith(h, DFS.CAP).catch(() => null) : null;
     if (!dm) return null;
     try { return DFS.fromWire(await dm.designFs(action, params, { by })); }
-    catch (e) { return fail('host_unreachable', `the machine did not answer (${String(e && e.message || e).slice(0, 200)})`); }
+    catch (e) { return unanswered(e); }
   }
   /** The files layer bound to who asks: the sh rung of every read AND of the write goes through here, so a person's
    *  press is named on the whole road (row B-0577); no `by` ⇒ the layer's own name (the agent's routes, a ticket). */
@@ -344,7 +348,7 @@ function create({
     if (!rfs || typeof rfs._run !== 'function') return fail('no_remote', 'reading another machine is not available on this server');
     let out;
     try { out = await rfs._run(host, RC.remoteCommand(remoteReadScript(), [dir]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: REMOTE_MAX_BUFFER }); }   // B-3972 slice 2: built (a refusal of the builder: the read's failure, as before)
-    catch (e) { return fail('host_unreachable', `the machine did not answer (${String(e && e.message || e).slice(0, 200)})`); }
+    catch (e) { return unanswered(e); }
     const r = parseRemoteRead(out);
     if (!r.ok) return r;
     if (r.html > M.LIMITS.artboards) return fail('too_big', M.readCapsVerdict({ artboards: r.html }).why);
@@ -816,7 +820,7 @@ function create({
       if (!rfs || typeof rfs._run !== 'function') return fail('no_remote', 'reading another machine is not available on this server');
       let out;
       try { out = await rfs._run(h, RC.remoteCommand(remoteMetaScript(), [d]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 8 * MiB }); }
-      catch (e) { return fail('host_unreachable', `the machine did not answer (${String(e && e.message || e).slice(0, 200)})`); }
+      catch (e) { return unanswered(e); }
       const raw = parseRemoteRead(out);
       if (!raw.ok) return raw;
       files = raw.files;
@@ -888,7 +892,7 @@ function create({
     if (!rfs || typeof rfs._run !== 'function') return fail('no_remote', 'writing on another machine is not available on this server');
     let out;
     try { out = await rfs._run(h, RC.remoteCommand(remoteUserWriteScript(), [d, userBytesArg(text)]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 64 * 1024 }); }
-    catch (e) { return fail('host_unreachable', `the machine did not answer (${String(e && e.message || e).slice(0, 200)})`); }
+    catch (e) { return unanswered(e); }
     const said = (Buffer.isBuffer(out) ? out.toString('utf8') : String(out || '')).split('\n')[0].trim();
     if (said === '@@OK') return { ok: true };
     if (said === '@@NODIR') return fail('not_found', 'the design folder does not exist on that machine');

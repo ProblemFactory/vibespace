@@ -48,7 +48,7 @@ const post = (url, body, byItself = false) => fetchJson(url, { method: 'POST', h
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BASE = '/api/desktop/machine-desktop/stream';
 
-/** `opts` = { hostId, hostPlatform?, source?, fp16?, hdr?, byItself? (row B-0577: a retry's clock or a window laid again starts it, nobody pressed), onStatus(state, code), onStats(page, agent), onFallback(code, why, taken, info),
+/** `opts` = { hostId, hostPlatform?, source?, fp16?, hdr?, byItself? (row B-0577: a window laid again starts it, nobody pressed), onStatus(state, code), onStats(page, agent), onFallback(code, why, taken, info),
  *  onInput(refused), onSource(source), onHdrFailed(), onPaused(p) } → { connect(), dispose(why?), focus(), get state, get played, get paused, stats(), agent(), source(), video } —
  *  dispose(why) names the end for the hub and the machine's log ('closed' = the window's ×; 'stopped' = the person's 停止串流 —
  *  lane stream-window-fixes); `info` = a refusal's numbers (`too_many_streams`: the machine's live / cap / displays — lane

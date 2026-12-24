@@ -447,7 +447,7 @@ class PortForwardManager {
       // Linux: `ss -tlnH`; macOS/BSD: `lsof`. Try ss first, fall back to lsof.
       // -H (no header) is GNU-ss only, so parse defensively either way.
       let out = '';
-      try { out = String((await dm.runCmd('sh', ['-c', PORT_SCAN], { timeoutMs: 8000, by })).stdout || ''); } catch (e) { throw new Error('port scan failed: ' + e.message); }
+      try { out = String((await dm.runCmd('sh', ['-c', PORT_SCAN], { timeoutMs: 8000, by })).stdout || ''); } catch (e) { throw Object.assign(new Error('port scan failed: ' + e.message), e.code ? { code: e.code } : {}); }   // the refusal's name goes with its words (row B-0577)
       ports = this._parsePorts(out).map((p) => this._classify(p));
       await this._enrichDocker(ports, async (cmd) => String((await dm.runCmd('sh', ['-c', cmd], { timeoutMs: 6000, by })).stdout || ''));
     }

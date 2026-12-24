@@ -61,7 +61,7 @@ export function installSetupFlows(App) {
         // flipped it to ✓ by itself). app.js re-attaches every terminal in `this.sessions` on a socket's reconnect;
         // this one lives in a modal, not there, so after the first reconnect (a tab in the background while the person
         // signs in in another one) its socket was attached to nothing. It re-attaches itself now.
-        const onState = (connected) => { if (!connected || !sid || !term || settled) return; try { this.ws.send({ type: 'attach', sessionId: sid, byItself: true }); } catch {} requestAnimationFrame(() => { try { term?.fit(); } catch {} }); };
+        const onState = (connected) => { if (!connected || !sid || !term || settled) return; try { this.ws.send({ type: 'attach', sessionId: sid }); } catch {} requestAnimationFrame(() => { try { term?.fit(); } catch {} }); };
         try { this.ws.onStateChange(onState); } catch {}
         const cleanup = (killSession) => {
           clearInterval(poll);

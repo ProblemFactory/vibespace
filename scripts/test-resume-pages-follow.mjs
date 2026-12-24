@@ -137,7 +137,7 @@ console.log('— ⑥ THE FOLLOW IS QUIET');
   ok(A.made.length === 1 && A.made[0].id === 'win-v-s' && A.made[0].quiet === true && A.sidebarClosed === 0 && A.ops.filter((o) => o[0] === 'reveal').map((o) => o[1]).join() === 'win-v-s' && A.app.wm.activeWindowId === 'win-v-s' && A.dm.activeDesktopId === 'desk-v',
     '⑥ the ended row WAS the active window ⇒ re-opened QUIET (no sidebar closed, no toast) and only the focus given back to it — revealed as itself (wm.revealWindow), on its own desktop, as the person\'s own resume does', { made: A.made, ops: A.ops, sidebar: A.sidebarClosed });
   const src0 = read('src/lib/session-lifecycle.js');
-  const loud = src0.replace("hostId: s.host || undefined, quiet: true });\n        if (wasShown && win) this.wm.revealWindow(win.id);", "hostId: s.host || undefined, quiet: !wasShown });\n        if (false && win) this.wm.revealWindow(win.id);");
+  const loud = src0.replace("hostId: s.host || undefined, quiet: true });\n        if (wasShown && win) this.wm.revealWindow(win.id, { press: false });", "hostId: s.host || undefined, quiet: !wasShown });\n        if (false && win) this.wm.revealWindow(win.id);");
   ok(loud !== src0, '⑥ (the quiet-off patch applied)');
   const L = page(await loadLifecycle(loud));
   L.app.wm.activeWindowId = 'win-v-s';

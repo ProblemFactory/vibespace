@@ -524,7 +524,8 @@ export class MobileNav {
     const app = this.app, dm = app.desktopManager;
     if (!dm || !id) return Promise.resolve();
     const go = app.stage?.isActive ? app.stage.leave(id) : id === dm.activeDesktopId ? null : dm.switchTo(id);
-    return Promise.resolve(go).then(() => this._showOnDesk(id, show, seeing), () => this._showOnDesk(id, show, seeing));
+    const press = app._carryPress?.() || ((run) => run()), land = () => press(() => this._showOnDesk(id, show, seeing));   // row B-0577: the window it lands on is shown by this press
+    return Promise.resolve(go).then(land, land);
   }
 
   _showOnDesk(desk, show = null, seeing = false) {

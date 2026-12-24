@@ -9,7 +9,9 @@ import { showContextMenu } from './utils.js';
 import { escHtml, fetchJson, showToast, copyText, heldWordsOf } from './utils.js';
 import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
 import { registerWindowType } from './window-types.js';
-import { asksByItself } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
+import { notLookedWords } from './reader-words.js';
+import { asksByItself, owesAsk } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
+import { refusedByName } from '../device-acts.js'; // PURE
 import { ledgerNoteEl, ledgerNote, ledgerLoadingOf, isEarlyPartial, exportOf, soonerOf, ownAsks, harvestUnreadWords } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
 import { tailOf } from './account-tails.js'; // B-ba7d: a usage row carries no key tail — the person's read does
 import { costWords, unpricedOf, unpricedModels, priceKeyOf, keepUnpriced, alsoPrices, rateProblem, pricesTornWords, pricesHeldOf, usageCsvLines, pricesHeldInLists } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
@@ -346,7 +348,7 @@ export function openUsageWindow(app, opts = {}) {
       warn.className = 'usage-warn';
       const nameOf = (id) => (state.deviceOptions || []).find(r => r.key === id)?.name || id;
       warn.textContent = state.harvestErrors
-        .map(h => t('{host}: ledger harvest failing ({msg}) — its usage below is last-known, not current', { host: nameOf(h.id), msg: h.error }))
+        .map(h => (h.notLooked ? `${nameOf(h.id)} — ${notLookedWords()}` : t('{host}: ledger harvest failing ({msg}) — its usage below is last-known, not current', { host: nameOf(h.id), msg: h.error })))
         .join(' · ');
       root.appendChild(warn);
     }
@@ -466,19 +468,24 @@ export function openUsageWindow(app, opts = {}) {
   // Remote hosts (2.127.0): kick an incremental ledger harvest over ssh on
   // window open (server-throttled 15min/host); reload once if it added events
   // so the host buckets/chips appear without a manual refresh.
-  fetchJson('/api/usage-stats/harvest-hosts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', byItself: asksByItself(winInfo, app) }).then((r) => {   // row B-0577: the window a layout laid again walks its machines as nobody's press
+  const harvest = () => { const byItself = asksByItself(winInfo, app); return fetchJson('/api/usage-stats/harvest-hosts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', byItself }).then((r) => {   // row B-0577: the window a layout laid again walks its machines as nobody's press
     if (!alive()) return; // the harvest answered after the close: no load, no paint
+    // …and a machine that did not let VibeSpace look by itself is walked again when the window is its person's
+    Object.values(r?.hosts || {}).find((x) => owesAsk(winInfo, { byItself, answer: x, what: 'harvest', again: harvest }));
     // Per-host {error} entries used to be discarded: a machine whose harvest
     // had been failing for days still showed its OLD events under the Device
     // filter with nothing marking them stale — the user read them as current.
     state.harvestErrors = Object.entries(r?.hosts || {})
       .filter(([, x]) => x?.error)
-      .map(([id, x]) => ({ id, error: x.error }));
+      .map(([id, x]) => ({ id, error: x.error, notLooked: byItself && refusedByName(x) }));
     state.harvestUnread = Object.entries(r?.hosts || {}).filter(([, x]) => x?.unread && !x.error).map(([id, x]) => ({ id, ...x.unread }));
     const added = Object.values(r?.hosts || {}).reduce((s, x) => s + (x?.added || 0), 0);
     if (added) load();
-    else if (state.harvestErrors.length || state.harvestUnread.length) render();
-  }).catch(() => {});
+    else if (state.harvestErrors.length || state.harvestUnread.length || warned) render();
+    warned = state.harvestErrors.length > 0 || state.harvestUnread.length > 0;
+  }).catch(() => {}); };
+  let warned = false;   // a line of an earlier harvest stands: the next answer draws even with nothing to say
+  harvest();
   return winInfo;
 }
 

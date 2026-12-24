@@ -260,7 +260,7 @@ console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a); every 
       bar: barLines.length, barMarked: barLines.filter((l) => l.includes(BAR_MARK)).length, rawInView: n(sk, BAR_ASK) + n(cv, BAR_ASK) };
   };
   const c = census(SKs, CVs);
-  const fetchBody = (CVs.split('  async _gapFetch(url, { byItself } = {}) {')[1] || '').split('\n  }\n')[0];
+  const fetchBody = (CVs.split('  async _gapFetch(url) {\n')[1] || '').split('\n  }\n')[0];
   const onces = count(SKs, /this\._gapFetchOnce\(/g) + count(CVs, /this\._gapFetchOnce\(/g), oncesInBody = count(fetchBody, /this\._gapFetchOnce\(/g);
   const cut = SKs.replace("      const rec = this._askRecord('up', this._atAskFile(markerEl));\n", '');
   const recsCut = census(cut, CVs).recs;

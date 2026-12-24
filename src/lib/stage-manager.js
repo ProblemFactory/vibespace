@@ -609,7 +609,7 @@ export class StageManager {
       if (host && hostId === this._heroWinId) { this.app.wm.focusWindow(win.id); return; } // its tab on the hero's frame — the plain (raise-only) focus: shouldIntercept says no, so it never re-enters here (test-architecture §62)
       if (host) { this._showTabOf(win); win = host; }
     }
-    if (this._switchInFlight) { this._queued = win.id; return; }
+    if (this._switchInFlight) { this._queued = win.id; this._queuedPress = this.app._carryPress?.(); return; }   // row B-0577: the press that queued it is its own when its turn comes
     this._switchInFlight = true;
     Promise.resolve(this._materializeInner(win))
       .catch((e) => console.error('[Stage] materialize failed:', e))
@@ -617,9 +617,10 @@ export class StageManager {
         this._switchInFlight = false;
         if (this._queued !== undefined) {
           const nextId = this._queued;
-          this._queued = undefined;
+          const press = this._queuedPress || ((run) => run());
+          this._queued = this._queuedPress = undefined;
           const next = this.app.wm.windows.get(nextId);
-          if (next) this.materialize(next);
+          if (next) press(() => this.materialize(next));
         }
       });
   }
@@ -1084,6 +1085,7 @@ export class StageManager {
       wm.focusWindow(winId, { _stageBypass: true });
     }
     let skipped = 0;
+    const press = this.app._carryPress?.() || ((run) => run());   // row B-0577: the press that showed this hero opens its workspace too, past the looks below
     for (const rec of this._workspaceRecords(key)) {
       if (!rec?.openSpec) continue;
       const specKey = JSON.stringify(rec.openSpec);
@@ -1107,7 +1109,7 @@ export class StageManager {
       // Workflow snapshots/journals can be gone (project dir cleaned) — probe.
       if (spec.action === 'openWorkflowDetail' && spec.runId) {
         try {
-          const r = await fetch(`/api/workflow?runId=${encodeURIComponent(spec.runId)}&claudeSessionId=${encodeURIComponent(spec.claudeSessionId || '')}&cwd=${encodeURIComponent(spec.cwd || '')}${spec.host ? `&host=${encodeURIComponent(spec.host)}` : ''}`, askInit({ byItself: true }));   // row B-0577: the look before a replay — nobody pressed
+          const r = await fetch(`/api/workflow?runId=${encodeURIComponent(spec.runId)}&claudeSessionId=${encodeURIComponent(spec.claudeSessionId || '')}&cwd=${encodeURIComponent(spec.cwd || '')}${spec.host ? `&host=${encodeURIComponent(spec.host)}` : ''}`, askInit({ byItself: !press.pressed }));   // row B-0577: the look before a replay, as the press it belongs to
           if (r.status === 404) { skipped++; continue; }
         } catch {}
       }
@@ -1124,7 +1126,7 @@ export class StageManager {
           }
         } catch { /* info probe failed (offline host?) — try the replay anyway */ }
       }
-      try { this.app.replayOpenSpec(spec, winId); } catch { continue; }
+      try { press(() => this.app.replayOpenSpec(spec, winId)); } catch { continue; }
       setTimeout(() => {
         const w = wm.windows.get(winId);
         if (!w) return;

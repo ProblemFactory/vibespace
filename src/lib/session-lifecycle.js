@@ -27,7 +27,8 @@ import { resumeSpawnPick } from '../resume-continuity.js';
 import { locateVerdict, LOCATE_WORDS } from '../locate-verdict.js'; // lane think-tools-phone: «not visible» only when true, with its door
 const LOCATE_WAIT_MS = 3000; // the bounded wait for the row (the list's next frame draws it; a folder's lazy cards are built on the way)
 import { refusedByName } from '../device-acts.js'; // row B-0577: a machine's «no» to an ask nobody pressed, by its name
-import { lateFocus, openStart, PAGE_START, unattendedOpen, asksByItself, itselfWord } from './late-focus.js'; // B-c87d: THE ONE late-focus door (the keyboard stays where the person last put it; an open dialog keeps the keys first)
+import { notLookedWords } from './reader-words.js';
+import { lateFocus, openStart, PAGE_START, unattendedOpen, asksByItself, itselfWord, owesAsk, carryPress, becomesPersons } from './late-focus.js'; // B-c87d: THE ONE late-focus door (the keyboard stays where the person last put it; an open dialog keeps the keys first)
 // B-c87d (r364 MUST 1): «nobody on this page started it» is a FACT of the page (late-focus.js unattendedOpen), never an id an open reuses
 import { forkGroupPlan } from './fork-groups.js'; // a fork lands in its source's Task Groups (2026-09-25)
 import { showForkStart, forkAgainDoor, sayForkInTerminal, keptForkWords } from './fork-dialog.js'; // row B-a545: what a fork starts in, said
@@ -92,6 +93,11 @@ export function installSessionLifecycle(App, ctx = {}) {
   /** B-c87d r558: THE START OF A PERSON'S OPEN, read now — for a road outside this file that reads it where the person's act starts
    *  the open, before its own awaits, and hands it on as `openAt` (layout.js: a desktop switch's replay, a preset the person loads) */
   _openStartNow() { return openStart(this); },
+  /** row B-0577: A PRESS ACROSS A WAIT, for the roads outside this file (a queued desktop switch, the Stage's workspace, a link to another desktop):
+   *  read at the press → run(fn), `fn`'s synchronous part inside that press (late-focus.js carryPress) */
+  _carryPress() { return carryPress(this); },
+  /** …and the windows one press of a person's laid or placed (a preset) are theirs, in all they ask (becomesPersons) */
+  _personsWindows(ids) { for (const id of ids || []) becomesPersons(this.wm.windows.get(id)); },
   /** B-4373 step 2 (主开发 r13915): a conversation of a member-bound pool MOVED at its limit — the card's Allow once (this page's own press)
    *  or the pool's own move under its setting (the hub hands it to ONE page that has it open) — is started again by THIS page's tail, as the
    *  move's own press is (showBillingSwitcher's): a resume on the account it landed on (road (a): THIS PAGE SENDS NOTHING). No window or row here holds
@@ -134,7 +140,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false }) {
+  createSession({ cwd, name, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -196,7 +202,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const sessionKey = backendSessionId || resumeId ? `${backend}:${backendSessionId || resumeId}` : '';
     const winType = sessionMode === 'chat' ? 'chat' : 'terminal';
     const titleMeta = this._buildTitleMeta({ backend, agentKind, agentRole, agentNickname, sourceKind, parentThreadId });
-    const winInfo = this.wm.createWindow({ title: sessionName, type: winType, syncId, titleMeta, ...(quiet ? { quiet: true } : {}), byItself }); // `quiet`: drawn, never focused (r4) · `byItself`: nobody pressed it (row B-0577) — a person's «Resume all» is quiet and theirs
+    const winInfo = this.wm.createWindow({ title: sessionName, type: winType, syncId, titleMeta, ...(quiet ? { quiet: true } : {}), byItself: byItself && !personsRow }); // `quiet`: drawn, never focused (r4) · `byItself`: nobody pressed it (row B-0577) — a person's «Resume all» is quiet and theirs; `personsRow`: it takes the place of a window its person worked in and stays theirs, though this start of it is nobody's
     // THE WINDOW KNOWS ITS CONVERSATION FROM BIRTH (lane layout-stopped-window — the owner's 个人, 2026-10-30 09:18:22): a create
     // that CONTINUES a conversation (a resume; never a fork, which mints its own) names it before 'created' answers — resume
     // placement captures the window into its desktop's record at once (moveWindowToDesktop `replaces`), and before this it
@@ -380,7 +386,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         try { onCreateResult?.(false, msg); } catch { }
         if (msg.sentAnew) {
           const re = this._reopenWin(winInfo.id), { heldSid: _h, instead, syncId: _s, winBounds: _w, ...asked } = createArgs; // the row, re-opened (r2 N1)
-          this.createSession({ ...asked, ...instead, winBounds: winBounds || re?.place, syncId: re?.id });
+          this.createSession({ ...asked, ...instead, winBounds: winBounds || re?.place, syncId: re?.id, personsRow: re?.persons });
           return true;
         }
         // Resume guard (2.179.0): the conversation is ALREADY live — attach
@@ -519,7 +525,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             if (!archivedAtAsk && this.sidebar?.isArchived?.(convOf)) { const typed = typeof createArgs.initialMessage === 'string' ? createArgs.initialMessage.trim() : ''; this.sessions.get(winInfo.id)?._renderers?.appendSystem(typed ? t('Not resumed \u2014 this conversation was archived while it waited for the vault. The message you wrote was not sent: «{text}»', { text: typed }) : t('Not resumed \u2014 this conversation was archived while it waited for the vault.')); done(); return; }   // the restack read: the window had promised to send it — its text comes back
             const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
             const { onCreateResult: _r, onCreateEnd: _e, syncId: _s, winBounds: _w, recreateCwd: _c, ...asked } = createArgs;
-            this.createSession({ ...asked, winBounds: winBounds || re?.place, syncId: re?.id, onCreateEnd: () => done() });
+            this.createSession({ ...asked, winBounds: winBounds || re?.place, syncId: re?.id, personsRow: re?.persons, onCreateEnd: () => done() });
           }));
           if (vaultFacts()?.state === 'unlocked') { again(); return true; } // unlocked between the refusal and now
           const off = onVaultFacts((f) => { if (!f || f.state !== 'unlocked') return; off(); again(); });
@@ -1128,13 +1134,13 @@ export function installSessionLifecycle(App, ctx = {}) {
   // link…) ⇒ wm.revealWindow — its own tab even when it hosts a group that shows another (inc-muiq348r-jwb5);
   // a MACHINE path (`replay`: a layout replay / boot restore / remote apply that found the window already open)
   // only raises it, as before — the record's `active` decides the tab.
-  _focusExistingSession(serverId, { replay = false, unattended = unattendedOpen(this), at = null } = {}) {
+  _focusExistingSession(serverId, { replay = false, unattended = unattendedOpen(this), press = !replay && !unattended, at = null } = {}) {   // `press`: somebody pressed for it (row B-0577); `unattended` is what takes no focus, a «Resume all» too
     for (const [winId, term] of this.sessions) {
       if (term.sessionId === serverId) {
         // A REVEAL WAITS ONLY FOR WHAT IS NOT YET STANDING (r5 O): the person named a window that stands — revealed now; a group
         // still forming around it forms with it in front (desktop-manager keepInFront)
         if (!replay) this.desktopManager?.keepInFront?.(winId);
-        this.wm.revealWindow(winId, { replay });
+        this.wm.revealWindow(winId, { replay, press });   // an open nobody pressed makes no window the person's
         const off = replay && !!this.wm.windows.get(winId)?._hiddenByDesktop && !this.stage?.isActive; // a replay never raises nor types into a window its desktop hides (B-2dbe) — the Stage keeps its own rules, as revealWindow's replay does (its materialize IS the raise)
         if (replay && !off && this.wm.windows.get(winId)?.isMinimized) this.wm.restore(winId);
         // B-c87d: the person's own open of a standing window takes its keys at once (the same task — whatever ids it reuses, r364);
@@ -1159,7 +1165,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const sent = this.ws && this.ws._attachInFlight && this.ws._attachInFlight.get(serverId);
     if (!w || !sent || Date.now() - sent >= 15000 || !this.wm.windows.has(w.id)) { if (w) this._attachWins.delete(serverId); return false; }
     if (!replay) this.desktopManager?.keepInFront?.(w.id); // a person's open: it stands — revealed now, in front of a group still forming around it (r5 O)
-    this.wm.revealWindow(w.id, { replay });
+    this.wm.revealWindow(w.id, { replay, press: !replay && !unattended });
     if (!unattended) w._lateFocusSince = openStart(this, { given: at });   // B-c87d: the person pressed it AGAIN while it attaches — the open starts again at that press (an impatient re-press keeps its keys)
     return true;
   },
@@ -1466,7 +1472,7 @@ export function installSessionLifecycle(App, ctx = {}) {
   _reopenWin(winId) {
     const win = winId != null ? this.wm.windows.get(String(winId)) : null;
     if (!win) return null;
-    const out = { id: String(win.id), desk: win._desktopId || this.desktopManager?.activeDesktopId || null, place: this._snapshotWinBounds(win) };
+    const out = { id: String(win.id), desk: win._desktopId || this.desktopManager?.activeDesktopId || null, place: this._snapshotWinBounds(win), persons: win._byItself !== true };   // `persons`: whose window it was (row B-0577), carried to the one that takes its place
     this.desktopManager?.reopenRow?.(out.id);
     this._fenceOpen = (this._fenceOpen || 0) + 1;
     try { this.wm.closeWindow(out.id); } finally { this._fenceOpen--; }
@@ -1537,7 +1543,7 @@ export function installSessionLifecycle(App, ctx = {}) {
   },
 
   /** _reopenWin as a create's fields: the new window takes the row's id and place ({} — no such window). */
-  _reopenedAs(winId) { const re = this._reopenWin(winId); return re ? { syncId: re.id, winBounds: re.place } : {}; },
+  _reopenedAs(winId) { const re = this._reopenWin(winId); return re ? { syncId: re.id, winBounds: re.place, personsRow: re.persons } : {}; },
 
   /** THE ROW LOOP — ONE, shared (the manager design's piece 4: the For-you reply's reopen on the pressing page, and every page that
    *  follows a resume nobody pressed): this page's windows of conversation `c` ({backend, backendSessionId}) that do not show session
@@ -1585,7 +1591,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // it the focus back — only the focus — as the person's own resume does (its attach then lets the caret in: the window is active)
         const wasShown = shown != null && String(row.id) === String(shown);
         const win = this._attachInRow(row, s.id, s.name || '', s.cwd || '', { mode: s.mode || 'chat', backend, backendSessionId: cid, hostId: s.host || undefined, quiet: true });
-        if (wasShown && win) this.wm.revealWindow(win.id);   // give the focus back — THE door that reveals a window as itself (§62)
+        if (wasShown && win) this.wm.revealWindow(win.id, { press: false });   // give the focus back — THE door that reveals a window as itself (§62)
         n++;
       } catch (e) { console.warn('[pages-follow] a resumed conversation\'s row did not turn live:', e); }
     }
@@ -1607,7 +1613,7 @@ export function installSessionLifecycle(App, ctx = {}) {
    *  raises its own window instead (attachSession's first look) — then the row's window was a second view: its close was real. */
   _attachInRow(re, serverId, name, cwd, opts = {}) {
     this._markResume(re.id); // its turn is the resume's (r4 N5)
-    const win = this.attachSession(serverId, name, cwd, { ...opts, syncId: re.id });
+    const win = this.attachSession(serverId, name, cwd, { ...opts, syncId: re.id, ...(re.persons ? { byItself: false } : {}) });   // row B-0577: the window its person worked in stays theirs, whoever turned it live
     if (!win) { this.desktopManager?.purgeClosedWindow?.(re.id); return null; }
     if (re.place) this._placeCarried(win, re.place);
     this.desktopManager?.reopenedRow?.(re.id, re.desk);
@@ -1696,7 +1702,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         const match = (sidebar._allSessions || []).find(s => (s.backendSessionId || s.sessionId) === targetBackendId && (s.backend || 'claude') === backend && s.webuiId && !s.early?.fork);   // row B-34bd: its waiting fork is another conversation
         if (match && term.sessionId === match.webuiId && match.webuiId !== gone) {
           if (from) this._closeSecondView(from, { backend, cid: targetBackendId }); // the window pressed in shows a conversation this page shows live — a second view
-          this._focusExistingSession(match.webuiId, { replay: !!syncId, unattended: unattended || stay || unattendedOpen(this), at: openAt });   // B-c87d r558/r671: the resume's own fact (and the page's) and start
+          this._focusExistingSession(match.webuiId, { replay: !!syncId, unattended: unattended || stay || unattendedOpen(this), press: !syncId && !unattended && !unattendedOpen(this), at: openAt });   // B-c87d r558/r671: the resume's own fact (and the page's) and start
           if (initialMessage) this._wordsUnsent(match.webuiId, initialMessage);
           return;
         }
@@ -1711,14 +1717,14 @@ export function installSessionLifecycle(App, ctx = {}) {
     // desktop not visited — the resume-all's scan) is re-opened the same way, its box / z / group carried. Never a second window.
     const dm = this.desktopManager, given = !!winBounds || stay || !!from; // `stay`: a bulk resume (the resume-all) — every row re-opened where it is, no switch
     let row = null;
-    if (from) { const re = this._reopenWin(from); row = { id: re.id, desk: re.desk }; if (!winBounds) winBounds = re.place; }
+    if (from) { const re = this._reopenWin(from); row = { id: re.id, desk: re.desk, persons: re.persons }; if (!winBounds) winBounds = re.place; }
     for (const [winId, term] of [...this.sessions]) {
       const win = this.wm.windows.get(winId);
       const spec = win?._openSpec;
       if (spec?.backend === backend && spec?.backendSessionId === targetBackendId && !this._isWaitingFork?.(term?.sessionId)) {   // row B-34bd: never the window of a fork that waits: it names this id too
         // The resumed conversation should stay where the old window was.
         if (!winBounds) winBounds = this._snapshotWinBounds(win);
-        if (!row && !syncId) { const re = this._reopenWin(winId); row = { id: re.id, desk: re.desk }; }
+        if (!row && !syncId) { const re = this._reopenWin(winId); row = { id: re.id, desk: re.desk, persons: re.persons }; }
         else this._closeSecondView(winId, { backend, cid: targetBackendId }); // a second view of the conversation (its row is the one re-opened)
       }
     }
@@ -1730,7 +1736,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       row = { id: held.id, desk: held.desk };
       const r = held.row || {};
       winBounds = { ...(winBounds || {}), gridBounds: r.gridBounds || winBounds?.gridBounds || null, desktopId: held.desk, winId: held.id, ...(r.isMaximized ? { isMaximized: true } : {}), ...(r.preSnapBounds ? { preSnapBounds: r.preSnapBounds } : {}) };
-      if (this.wm.windows.has(held.id)) tile = this._reopenWin(held.id); // its placeholder tile (a press resumes): the row's own window, re-opened
+      if (this.wm.windows.has(held.id)) { tile = this._reopenWin(held.id); row.persons = tile?.persons; } // its placeholder tile (a press resumes): the row's own window, re-opened
     }
     const rec = row ? (held?.row || (dm?._savedStates?.get(row.desk)?.windows || []).find((w) => String(w?.winId || w?.id) === row.id)) : null;
     // ITS Z FOLLOWS THE ACT (r3 N3 — the r2 acceptance: the record's z, the last SAVED capture, put a pressed resume back under the
@@ -1809,7 +1815,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       savedPicks: { permission: savedCfg.permission || '', effort: savedCfg.effort || '', account: (accountId !== undefined && !unattended ? accountId : savedCfg.account) || '' },
       syncId: syncId || row?.id, // LAW 1: the row's own id — the record keeps the row, its box and its group
       ...(unpressed ? { quiet: true } : {}), // nobody pressed it: drawn, the person's window keeps the focus (r4 N3)
-      ...(unattended ? { byItself: true } : {}),   // row B-0577: WHO ASKS is another question than what takes the focus — «Resume all» (`stay`) is the person's press on every machine it reaches, an unattended resume nobody's, wherever its window stands
+      ...(unattended ? { byItself: true, personsRow: !!row?.persons } : {}),   // row B-0577: WHO ASKS is another question than what takes the focus — «Resume all» (`stay`) is the person's press on every machine it reaches, an unattended resume nobody's, wherever its window stands
       backend,
       keeperSid,
       openAt, // B-c87d r558: a pressed resume's start is its press, never the create's moment
@@ -2044,7 +2050,8 @@ export function installSessionLifecycle(App, ctx = {}) {
     // its legacy fallback as DEFINITIVE ("never finished signing in", "can't
     // ship to {host}") off an answer it never received — a usable host-held
     // login read as broken, with a confident WRONG reason.
-    if (this._hostAcctWarmState[hostId] === 'error' && Date.now() - (this._hostAcctWarmErrAt[hostId] || 0) < 15000 && (byItself || own[hostId] !== false)) return;
+    // …and the page's own ask that the machine's list refused by name rests as long as an answer (row B-0577): asked again sooner it is refused again
+    if (this._hostAcctWarmState[hostId] === 'error' && Date.now() - (this._hostAcctWarmErrAt[hostId] || 0) < (byItself && this._hostAcctHeldBack?.[hostId] ? 120000 : 15000) && (byItself || own[hostId] !== false)) return;
     this._hostAcctWarmState[hostId] = 'pending'; own[hostId] = !byItself;
     // Rebuild whichever host-scoped surface is open — on SUCCESS the rows
     // un-grey, on FAILURE they gain the honest "couldn't reach {host}" state.
@@ -2075,6 +2082,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       if (r.verdicts) this._hostVerdicts = { ...(this._hostVerdicts || {}), [hostId]: r.verdicts };
       rebuild();
     }).catch((e) => {
+      (this._hostAcctHeldBack ||= {})[hostId] = byItself && refusedByName(e);
       // row B-0577: the page's own look, refused by that machine's list, takes nothing from what an earlier look learned: that stands, nothing is drawn anew
       if (byItself && heard && own[hostId] !== 'owed' && refusedByName(e)) { this._hostAcctWarmState[hostId] = 'done'; this._hostAcctWarmErrAt[hostId] = Date.now(); return; }
       // warmAt is the freshness of the DATA, never of the attempt — leave the
@@ -2943,7 +2951,8 @@ function replayViewSubagent(app, spec, { syncId } = {}) {
   });
   const view = new ChatView(winInfo, app.ws, spec.virtualId, app, { readOnly: true });
   app.sessions.set(winInfo.id, view); app.wm.syncHiddenViews?.(); // (inc-mu6bfv1t-4drq)
-  app.ws.send({
+  let itself = false, sayLine = null;
+  const ask = () => { itself = asksByItself(winInfo, app); app.ws.send({
     type: 'attach',
     sessionId: spec.virtualId,
     parentSessionId: spec.parentSessionId,
@@ -2953,17 +2962,22 @@ function replayViewSubagent(app, spec, { syncId } = {}) {
     cwd: spec.cwd,
     hostId: spec.hostId || spec.host || undefined, // remote workflow agent → transcript on the host (2.191.0)
     agentId: spec.agentId || undefined, // lane S1: a live helper view whose buffers are gone reads the transcript instead
-    ...itselfWord(asksByItself(winInfo, app)),   // row B-0577: laid again by a layout, nobody opened it
-  });
+    ...itselfWord(itself),   // row B-0577: laid again by a layout, nobody opened it
+  }); };
+  const say = (words) => { sayLine?.remove(); sayLine = words ? view._renderers.appendSystem(words) : null; };
   const handler = (msg) => {
     if (!app.wm.windows.has(winInfo.id)) { app.ws.offGlobal(handler); return; }
-    if (msg.type === 'error' && msg.sessionId === spec.virtualId) { app.ws.offGlobal(handler); return; }
+    if (msg.type === 'error' && msg.sessionId === spec.virtualId) { app.ws.offGlobal(handler); say(msg.message || t('Agent transcript could not be loaded.')); return; }
     if (msg.type === 'attached' && msg.sessionId === spec.virtualId) {
+      // row B-0577: the machine that holds the log did not let VibeSpace look by itself — said, and asked again when the window is its person's
+      const notLooked = owesAsk(winInfo, { byItself: itself, answer: { code: msg.loadErrorCode }, what: 'agent-log', again: () => { if (!view._disposed) { app.ws.onGlobal(handler); ask(); } } });
       app.ws.offGlobal(handler);
+      say(null);
       if (msg.messages?.length) view.loadHistory(msg.messages, msg.totalCount, msg.isStreaming);
+      if (notLooked) say(notLookedWords()); else if (msg.loadError && !msg.messages?.length) say(msg.loadError);
     }
   };
-  app.ws.onGlobal(handler);
+  app.ws.onGlobal(handler); ask();
   winInfo.onClose = () => { app.ws.offGlobal(handler); view.dispose(); app.sessions.delete(winInfo.id); app._checkWelcome(); };
   return winInfo;
 }

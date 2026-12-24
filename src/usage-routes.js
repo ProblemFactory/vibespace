@@ -8,6 +8,7 @@
  */
 const fs = require('fs');
 const { pressOfReq } = require('./routes/vault.js');   // row B-1bcc: whose act a page's request is on another machine
+const { refusedByName: heldBackBy } = require('./device-acts.js');   // row B-0577: a machine's list said no, by its name
 const UP = require('./usage-predict.js');   // the lanes a screen may draw (usage-predict)
 const doorReads = require('./door-reads.js');   // today's reads of an on-demand account, by caller (usage-predict pick 1)
 const { accountLoginState } = require('./login-state.js'); // THE credential-state reader (shared with the pool engine + the repair migration)
@@ -691,7 +692,7 @@ app.post('/api/usage-stats/harvest-hosts', async (req, res) => {
     for (const id of want) {
       try {
         out[id] = await hosts.harvestUsage(id, { force: !!req.body?.force, scannerPath, ledger: usageHistory, by: pressOfReq(req) }); // lane ledger-dedup-law F2: {added, appended, duplicates, since} | {added: 0, throttled}
-      } catch (e) { out[id] = { error: String(e.message || e).slice(0, 160) }; }
+      } catch (e) { out[id] = { error: String(e.message || e).slice(0, 160), ...(heldBackBy(e) ? { code: e.code } : {}) }; }   // row B-0577: a refusal by its name: the window says «not looked at»
       const left = hosts.usageLeftOf ? hosts.usageLeftOf(id) : null; if (left) out[id] = { ...out[id], unread: left };   // B-41bc unit 3: what its last walk could not read, for the owner's page
     }
   } finally { _harvestLease = 0; }

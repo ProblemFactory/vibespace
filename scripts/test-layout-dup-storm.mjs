@@ -2186,7 +2186,7 @@ await section('§6 MUTANTS — each fix removed turns its own legs RED', async (
     const copyR = await dm8('        if (this._isCopy(ws, census)) { noSpec.push(winId); continue; }\n', '', 'r8-R2-restore-copy');
     const fr = await r8Legs({ DM: copyR, install: install8, quiet: true, legs: ['R2visit'] });
     ok(verdictOf(fr.some((n) => n.startsWith('§R8 R2 (visit):'))), `mutant r8-R2-restore-copy (8bde36a5c's no-openSpec door: no copies verdict): the copy is restored — RED (${fr.length})`);
-    const door = "    if (!replay) this.desktopManager?.keepInFront?.(w.id); // a person's open: it stands — revealed now, in front of a group still forming around it (r5 O)\n    this.wm.revealWindow(w.id, { replay });\n";
+    const door = "    if (!replay) this.desktopManager?.keepInFront?.(w.id); // a person's open: it stands — revealed now, in front of a group still forming around it (r5 O)\n    this.wm.revealWindow(w.id, { replay, press: !replay && !unattended });\n";
     ok(verdictOf(L8.includes(door)), 'mutant r8-R2-machine-raises: the patched lines exist in session-lifecycle.js');
     const fm = await r8Legs({ install: await loadLifecycle(L8.replace(door, '    this.desktopManager?.keepInFront?.(w.id);\n    this.wm.revealWindow(w.id);\n')), quiet: true, legs: ['R2door'] });
     ok(verdictOf(fm.some((n) => n.startsWith('§R8 R2 (door):'))), `mutant r8-R2-machine-raises (8bde36a5c's _focusPendingAttach: keepInFront + a person's reveal on every path): the machine door asks a switch back to X and notes an act — RED by the switch count (${fm.length})`);

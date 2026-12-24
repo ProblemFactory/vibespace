@@ -1355,7 +1355,7 @@ export class DesktopManager {
     // not dropped — dropping left the user's actual position out of sync with
     // _activeId, so a later capture/save could persist the WRONG desktop's
     // window set over another's (real report: windows vanish on fast switches).
-    if (this._restoring) { this._pendingSwitch = desktopId; return; }
+    if (this._restoring) { this._pendingSwitch = desktopId; this._pendingPress = this.app._carryPress?.(); return; }   // row B-0577: whoever pressed it, its drain runs in that press
     this._revealing = null; // a switch lands: a reveal's own switch is spent — once (r8); queued, it stays the reveal's until its drain lands
     this._restoring = true;
 
@@ -1431,8 +1431,8 @@ export class DesktopManager {
         this._restoring = false;
         // drain a queued switch (latest wins) so rapid clicks all land
         if (this._pendingSwitch != null && this._pendingSwitch !== this._activeId) {
-          const next = this._pendingSwitch; this._pendingSwitch = null;
-          this.switchTo(next);
+          const next = this._pendingSwitch, press = this._pendingPress || ((run) => run()); this._pendingSwitch = this._pendingPress = null;
+          press(() => this.switchTo(next));
         } else { this._pendingSwitch = null; }
       }, 1000);
     }
