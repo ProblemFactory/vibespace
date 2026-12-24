@@ -105,10 +105,16 @@
 // one per 0.15 s) on a displayed window that drains is never cut (0 ws-lagged, the page socket's queue
 // ≤ the limit); then the page's main thread is PAUSED (CDP Debugger.pause) and
 // its session emits the same paced tool results until the server cuts ⇒ exactly one
-// `ws-lagged`, the socket's send queue sampled ≤ limit + one frame (a harness
+// `ws-lagged` for THAT conversation, the socket's send queue sampled ≤ limit + one frame (a harness
 // preload patches ws's send), and after the resume the window equals the server
 // within 10 s (2.369.167 r1: the stall is constructed — a network throttle the
 // runner's chrome never applied to websocket reads left the queue at 0).
+// THE OTHERS SPEAK MEANWHILE (主开发 r17221): the turns that (i) ended in all 19 conversations have their cards' file lines
+// read one file after another in the background (src/server/card-lines.js: up to four records a conversation, the last ones some
+// twenty seconds after the turns), and on a slow machine they still come when the page stands still. The queue is the SOCKET's, so
+// each conversation that speaks past the limit is cut too: at most ONCE each (a cut one is told nothing more until it re-attaches),
+// and every one of the 19 windows equals the server afterwards, the file line of each card with it — the very record such a cut
+// keeps back. Not left to a machine's pace: two others, one hidden and one displayed, are MADE to speak while the page stands still.
 // WHAT THE CONTROL IS NOT (perf r1, the verifier's finding): the control is THIS
 // tree with the client's stagger and resume neutered — its server still ships
 // this tree's attach slab. Its bytes / p95 are therefore not master's: on the
@@ -155,6 +161,14 @@ const LAG_LIMIT = 4 * 1048576; // src/op-seq.js LAGGED_LIMIT_BYTES (the producti
 let passed = 0, failed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)) : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** (j) WHO WAS CUT (PURE): `cuts` = a leg's cuts, each by its conversation's id → `burst` how often the burst's own was, `others` how many
+ *  more were, `twice` which one more than once, `strange` a cut of a conversation that is none of the scene's. `right`: the burst's own
+ *  exactly once, any other at most once */
+function cutsOf(cuts, ids, burst) {
+  const n = new Map(); for (const id of cuts) n.set(id, (n.get(id) || 0) + 1);
+  const r = { all: cuts.length, burst: n.get(burst) || 0, others: [...n.keys()].filter((id) => id !== burst).length, twice: [...n].filter(([, k]) => k > 1).map(([id, k]) => `#${ids.indexOf(id)} ${k} times`), strange: [...n.keys()].filter((id) => !ids.includes(id)).length };
+  return { ...r, right: r.burst === 1 && r.twice.length === 0 && r.strange === 0 };
+}
 const until = async (fn, ms, step = 250) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (await fn()) return true; } catch { } await sleep(step); } return false; };
 
 // ── everything this suite starts, so every exit path ends it ──
@@ -385,15 +399,17 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
   return r; }; } } }
 `);
   let journal = '';
-  // (j): the server's own journal line for a cut is the FIRST sign of it (the telemetry ledger flushes seconds later) — it stops the burst
-  let cutSeenAt = 0;
-  const onOut = (d) => { journal = (journal + d).slice(-20000); if (!cutSeenAt && /a client stopped draining/.test(String(d))) cutSeenAt = Date.now(); };
+  // (j): the server's own journal line for a cut is the FIRST sign of it (the telemetry ledger flushes seconds later), and the one that
+  // NAMES its conversation (the ledger masks the name): every one is kept, and the burst's own (`cutSid`) stops the burst
+  let cutSeenAt = 0, cutSid = null; const cutIds = [];
+  const lineReader = () => { let rest = ''; return (d) => { const t = String(d); journal = (journal + t).slice(-20000); const ls = (rest + t).split('\n'); rest = ls.pop().slice(-4000);
+    for (const l of ls) { const m = /\[ws\] (\S+): a client stopped draining/.exec(l); if (!m) continue; cutIds.push(m[1]); if (!cutSeenAt && m[1] === cutSid) cutSeenAt = Date.now(); } }; };
   // ONE start of this suite's hub (test-architecture §57c counts the starts outside scripts/hub-boot.mjs): the first, and (k)'s restart
   const bootHub = () => {
     // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): the hub starts through THE ONE SCRUB (the train's hub form), TMPDIR this suite's own folder
     const p = spawn(process.execPath, ['-r', preload, 'server.js'], { cwd: wt, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stub, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
-    procs.add(p); p.stdout.on('data', onOut); p.stderr.on('data', onOut);
+    procs.add(p); p.stdout.on('data', lineReader()); p.stderr.on('data', lineReader());
     return p;
   };
   const HUB = hubEnds([wt, fakeHome, cwd]); hubs.add(HUB);
@@ -626,7 +642,8 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
   // fresh (GET /api/session-messages — a live session answers from its normalizer) AFTER the
   // bursts ended; a window equals it when its cards (id, role, status, toolStatus, content) and
   // their DOM order match exactly.
-  await ev(`(() => { window.__stormDomCheck = async () => {
+  // `lines`: the file line of each card too (it comes in a record of its own, after the turn: (j) asks for it, (i) reads once and does not)
+  await ev(`(() => { window.__stormDomCheck = async (lines = false) => {
     const app = window.app, wins = window.__stormWins, out = [];
     for (let i = 0; i < wins.length; i++) {
       const v = app.sessions.get(wins[i]);
@@ -635,7 +652,7 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
       const start = v._windowStart, end = v._windowEnd;
       const q = new URLSearchParams({ backend: ids.backend || 'claude', backendSessionId: ids.backendSessionId, cwd: ids.cwd || '', offset: String(start), limit: String(end - start) });
       let d = null; try { d = await (await fetch('/api/session-messages?' + q)).json(); } catch (e) { out.push({ i, eq: false, why: String(e) }); continue; }
-      const proj = (m) => JSON.stringify([m.id, m.role, m.status || null, m.toolStatus || null, m.content]);
+      const proj = (m) => JSON.stringify([m.id, m.role, m.status || null, m.toolStatus || null, ...(lines ? [Number.isInteger(m.srcLine) ? m.srcLine : null] : []), m.content]);
       const want = (d.messages || []).map(proj), have = v._messages.map(proj);
       let firstDiff = -1; for (let k = 0; k < Math.max(want.length, have.length); k++) if (want[k] !== have[k]) { firstDiff = k; break; }
       const domIds = [...v._messageList.querySelectorAll(':scope > [data-msg-id]')].map((el) => el.dataset.msgId);
@@ -676,6 +693,7 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
   if (variant === 'fix') {
     const LAG_WIN = 16;
     const lagSid = ids[LAG_WIN];
+    cutSid = lagSid; const cutsBefore = cutIds.length;
     const BIG_CONTROL_FRAMES = 64, BIG_MAX_FRAMES = 160, BIG_PACE_S = process.env.VS_STORM_BIG_PACE || '0.15'; // (VS_STORM_BIG_PACE=none: the unpaced burst — a debugging aid, never the gate)
     const STOP = stub + '.stop', DONE = stub + '.done';
     const lagBefore = telemetryEvents('ws-lagged', 0, Date.now() + 1).length;
@@ -716,6 +734,10 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     await until(() => cutSeenAt, 90000, 50);
     const tCut = cutSeenAt || Date.now();
     fs.writeFileSync(STOP, String(tCut)); // the burst ends at the cut (the stub checks between frames)
+    // TWO OTHERS SPEAK while the page stands still and the queue is past the limit: a hidden window's conversation and a displayed one's,
+    // each a whole small turn of many records (the first is what cuts it, the rest must not cut it again)
+    const SPEAK = [3, 15], cutsAll = () => cutIds.slice(cutsBefore);
+    if (cutSeenAt) { for (const i of SPEAK) ctl.send(JSON.stringify({ type: 'chat-input', sessionId: ids[i], text: 'VS_BURST ' + Date.now(), msgId: 'other-' + i + '-' + Date.now() })); await until(() => SPEAK.every((i) => cutsAll().includes(ids[i])), 15000, 50); }
     let lagged = [];
     await until(() => { lagged = telemetryEvents('ws-lagged', tLag - 50, Date.now() + 1); return lagged.length > 0; }, 15000, 250);
     const stopped = await burstDone(60000);
@@ -730,12 +752,19 @@ WS.prototype.send = function (data, ...a) { const r = sd.call(this, data, ...a);
     await until(async () => (await ev('document.readyState')) === 'complete', 10000, 250);
     const rec = await settledEq(30000);
     const recoveredMs = rec.ok ? Date.now() - tOpen : null;
+    // …and every OTHER window: what a cut kept from one is there after its own re-attach (the lines still come: read until all stand equal)
+    let whole = []; const wholeRead = async () => { whole = await ev('window.__stormDomCheck(true)'); return whole.length === N && whole.every((d) => d.eq && d.domOrder); };
+    const wholeEq = await until(wholeRead, 45000, 500);
+    // THE CONTROL of that reading: one card's file line changed on one page alone is SEEN, there and nowhere else, and only by the reading that asks for lines
+    const LINE_WIN = 5, probe = wholeEq ? await ev(`(async () => { const m = window.app.sessions.get(window.__stormWins[${LINE_WIN}])._messages.at(-1), had = Object.prototype.hasOwnProperty.call(m, 'srcLine'), was = m.srcLine; m.srcLine = 987654321;
+      try { const bad = (l) => l.filter((d) => !d.eq).map((d) => d.i); return { win: ${LINE_WIN}, withLines: bad(await window.__stormDomCheck(true)), without: bad(await window.__stormDomCheck()) }; } finally { if (had) m.srcLine = was; else delete m.srcLine; } })()`) : null;
     await sleep(1500);
     await cdp('Debugger.disable');
+    await ledgerFlushed();   // the ledger's count of the leg is read behind its own flush
     const traced = (await traceLagged()) - tracedBefore;
     const attachFrames = await ev(`(window.__vsAttachFrames || []).filter((f) => f.t >= ${tLag} && f.sid === ${JSON.stringify(lagSid)}).map((f) => ({ t: f.t, len: f.len, slab: f.slab, held: f.held, replay: f.replay }))`);
     result.lagged = { how: paused ? 'debugger-pause' : 'NOT PAUSED', pausedAfterMs, frozenMs, frames: emitted(), stopped, bufAtCut, reattachWhileFrozen: (attachFrames || []).filter((f) => f.t < tOpen).length,
-      events: lagged.length, eventsTotal: telemetryEvents('ws-lagged', 0, Date.now() + 1).length - lagBefore, detail: lagged.map((e) => e.detail), cutAfterMs: tCut - tLag, bufMax, recoveredMs, dom: rec.dom, traced,
+      events: lagged.length, eventsTotal: telemetryEvents('ws-lagged', 0, Date.now() + 1).length - lagBefore, cuts: cutsOf(cutsAll(), ids, lagSid), spoke: SPEAK.map((i) => cutsAll().filter((id) => id === ids[i]).length), wholeEq, wholeBad: whole.filter((d) => !d.eq || !d.domOrder).slice(0, 3), probe, detail: lagged.map((e) => e.detail), cutAfterMs: tCut - tLag, bufMax, recoveredMs, dom: rec.dom, traced,
       attachFrames: (attachFrames || []).map((f) => ({ len: f.len, slab: f.slab, held: f.held, replay: f.replay })) };
   }
   // ── (k) STAGE B (主开发 r7043, the owner's «step four»): A HUB RESTART WITH THE WINDOWS NOT ON SCREEN (fix only, the last scene) ──
@@ -1021,7 +1050,14 @@ if (F.inflight && C.inflight) {
     check(`(j) control: the same burst on a page that drains is never cut — 0 ws-lagged (${K.lagged}), the page traced none (${K.traced}), its socket's queue after any msg frame stayed ≤ the limit (${K.buf.pageBuf} ≤ ${LAG_LIMIT}), and it equals the server when the burst is done (${K.eq}) — else the freeze below proves nothing`,
       gateOf(K.done) && K.frames === 64 && K.lagged === 0 && K.traced === 0 && K.buf.pageBuf <= LAG_LIMIT && verdictOf(K.eq), JSON.stringify(K).slice(0, 600));
     check(`(j) the freeze was CONSTRUCTED: the page's main thread paused (Debugger.paused ${L.pausedAfterMs} ms after the request) before the burst began, and nothing re-attached while it was frozen (${L.reattachWhileFrozen})`, L.how === 'debugger-pause' && L.reattachWhileFrozen === 0, JSON.stringify(L).slice(0, 600));
-    check(`(j) exactly ONE ws-lagged at the server for the stalled socket (${L.events}; total over the leg, control included, ${L.eventsTotal})`, L.events === 1 && L.eventsTotal === 1, L.detail);
+    check(`(j) the server cut the burst's conversation exactly ONCE (${L.cuts.burst}) and any other at most once: ${L.cuts.others} of the other ${N - 1} spoke past the limit, the two made to speak a whole turn there among them (${L.spoke.join(' and ')}${L.cuts.twice.length ? `; MORE THAN ONCE: ${L.cuts.twice.join(', ')}` : ''}) — over the whole leg, control included; its ledger holds as many (${L.eventsTotal} of ${L.cuts.all})`, L.cuts.right && L.spoke.length === 2 && L.spoke.every((k) => k === 1) && L.eventsTotal === L.cuts.all, { cuts: L.cuts, spoke: L.spoke, ledger: L.detail });
+    {
+      const ids = ['a', 'b', 'c'], right = (...cuts) => cutsOf(cuts, ids, 'b').right;
+      check('(j) CONTROL of that count, on lists built here: the burst\'s own once is right, others once beside it too; RED: none at all, only others, the burst\'s own twice, another twice, one that is not of the scene',
+        right('b') && right('a', 'b', 'c') && !right() && !right('a', 'c') && !right('b', 'b') && !right('b', 'a', 'a') && !right('b', 'x'));
+    }
+    check(`(j) nobody lost a record: all ${N} windows equal the server afterwards, the file line of every card with it (${L.wholeEq}); CONTROL: one line changed in one window alone is seen there and nowhere else (${JSON.stringify(L.probe && L.probe.withLines)}), and only where lines are asked for (${JSON.stringify(L.probe && L.probe.without)})`,
+      L.wholeEq === true && !!L.probe && L.probe.withLines.join() === String(L.probe.win) && L.probe.without.length === 0, { bad: L.wholeBad, probe: L.probe });
     check(`(j) the send queue the cut governs stayed bounded: after any msg frame ≤ limit ${LAG_LIMIT} + one msg frame (${L.bufMax.msgBuf} ≤ ${LAG_LIMIT + L.bufMax.msgFrame}) — never the whole burst (${L.frames} × 400 KB)`, L.bufMax.msgBuf > LAG_LIMIT && L.bufMax.msgBuf <= LAG_LIMIT + L.bufMax.msgFrame && L.bufMax.msgFrame < 1048576);
     check(`(j) the window received exactly one lagged and re-attached (${L.traced}); it equals the server within 10 s of the page resuming (${L.recoveredMs} ms)`, L.traced === 1 && L.recoveredMs != null && L.recoveredMs <= 10000 && gateOf(L.dom?.eq) && verdictOf(L.dom?.domOrder), L.dom);
   }
