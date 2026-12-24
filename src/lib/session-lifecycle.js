@@ -12,7 +12,7 @@ import { registerWindowType, replayOpenSpec as replayOpenSpecViaRegistry, svgIco
 import { LAYOUT_ROWS } from './window-layout-rows.js';   // B-cfe6 slice 2: the terminal's and the chat's layout rows
 import { TerminalSession } from './terminal.js';
 import { agentUpdateAction } from './agent-update-door.js';   // B-55ac: «Update its agent…» beside a Terminate its machine's agent is too old for
-import { api, escHtml, estDisplayPair, fetchJson, hostStateChip, showConfirmDialog, showContextMenu, showToast, stripCwdHostLabel } from './utils.js';
+import { api, copyText, escHtml, estDisplayPair, fetchJson, hostStateChip, showConfirmDialog, showContextMenu, showToast, stripCwdHostLabel } from './utils.js';
 import { boundPickWords } from './account-wall-words.js';   // B-4373 unit C: the line after a create (PURE)
 import { endNotice } from '../job-model.js'; // B-70f9 ② (PURE): a conversation's jobs that still run, named at its end
 import { stopWaitsWords } from './value-words.js'; // a Stop that waits, in words (主开发 r15165)
@@ -382,6 +382,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // second --resume would double-write the same claude id).
         if (msg.code === 'resume-already-live' && msg.existingId) {
           showToast(t('Already running — opened the live session instead'));
+          if (initialMessage) this._wordsUnsent(msg.existingId, initialMessage);   // the words this start carried: nobody was sent them
           // …IN THIS WINDOW'S PLACE (lane phone-resume-keeps-layout r2, N2): the window is the row's (a resume re-opened it under its
           // id) — closed as its re-opening and the live session attached as itself; a plain close here was a REAL 'closed' of the row
           const re = this._reopenWin(winInfo.id);
@@ -559,7 +560,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // …AND IT STILL RUNS IN ITS TERMINAL THERE (主开发 r16837): the person who pressed is offered the way back into it, by the holder the hub named, for its card may have none (an older
         // agent there, a row under another id). Nothing is started or ended by that. Not offered to a resume that carries a message: a terminal takes none
         // (a chat's run has its two ways in a bar over its history, below: `heldIn`)
-        const standsBar = () => { if (msg.code === 'held-running' && msg.heldSid && (hostId || msg.hostId)) this.sessions.get(winInfo.id)?._showRunStandsBar?.(this._runStandsWays(winInfo, { ...createArgs, mode: sessionMode, hostId: hostId || msg.hostId }, { sid: msg.heldSid, heldIn: msg.heldIn, noBack: msg.noBack === true, why: text })); };   // the machine is the hub's word where this window named none
+        const standsBar = () => { if (msg.code === 'held-running' && msg.heldSid && (hostId || msg.hostId)) this.sessions.get(winInfo.id)?._showRunStandsBar?.(this._runStandsWays(winInfo, { ...createArgs, mode: sessionMode, hostId: hostId || msg.hostId }, { sid: msg.heldSid, heldIn: msg.heldIn, noBack: msg.noBack === true, noEnd: msg.noEnd === true, why: text })); };   // the machine is the hub's word where this window named none
         if (msg.code === 'held-running' && msg.heldIn !== 'chat' && msg.heldSid && resumeId && !fork && !createArgs.initialMessage && (winInfo._joinedByPress || !(quiet || amongMany || restartOf?.alone))) {
           showConfirmDialog({ title: t('Go back into its terminal?'), message: text, confirmText: t('Go back into it'), cancelDefault: true }).then((ok) => {
             if (!this._winIs(winInfo)) return; // the answer came after the window was re-made / closed (r3 N4)
@@ -686,6 +687,8 @@ export function installSessionLifecycle(App, ctx = {}) {
           const chatView = new ChatView(winInfo, this.ws, msg.sessionId, this);
           // …the message this start was to send. Back in a run that stood there (`heldSid`, B-a69b) nobody asked for a turn of THAT one: the words stand in the box, unsent
           const firstWords = () => { if (heldSid) chatView._chatInput?._wordsBack?.(initialMessage); else this._sendChatMessage(msg.sessionId, initialMessage, chatView); };
+          // …AND A START WHOSE ASKED END WAS ANOTHER PROGRAM's (its terminal's) went into the chat's run that still stood: said in the window, with how to end it
+          const saysBack = () => { if (msg.backInRun === true) chatView._renderers?.appendSystem?.(t('Nothing new was started: this conversation still ran in a chat on {machine}, and this window is back in that run. To end it, terminate this session, then start the conversation again.', { machine: this._hostLabel(hostId) || t('another machine') })); };
           chatView._saidShown = true;   // C2: the hub counts the creating page as showing the window it opened
           this.sessions.set(winInfo.id, chatView); this.wm.syncHiddenViews?.(); // a view born hidden (mobile/tab/minimized) starts suspended (inc-mu6bfv1t-4drq)
           chatView._noteShownWord?.(msg);   // C2: a hub that reads view-shown said so on `created`; a hider applied at birth is said
@@ -749,7 +752,7 @@ export function installSessionLifecycle(App, ctx = {}) {
               // echoed user message appends instead of being wiped by loadHistory.
               // This first turn is also what makes the fork diverge (claude mints
               // the fork's new id on first input).
-              .finally(() => { chatView.noteHistoryInFlight(false); if (initialMessage) firstWords(); });
+              .finally(() => { chatView.noteHistoryInFlight(false); saysBack(); if (initialMessage) firstWords(); });
             // B-cd4b r1035: a BULK resume's window (a paced «Resume all») — the hub reads the conversation's own bulk mark, so its
             // history waits behind every person's own window. A PERSON'S OWN ACT on it while that history still waits — a press in the
             // window, or the app going to it (ChatView.focus) — tells the hub ONCE (`person=1`): the warm moves into the person's line
@@ -1571,6 +1574,16 @@ export function installSessionLifecycle(App, ctx = {}) {
     return n;
   },
 
+  /** WORDS A RESUME CARRIED WHERE IT STARTS NOTHING (its conversation runs in a live window already, `serverId`; another start of it is out; it waits for a word, or was told no): nobody
+   *  was sent them. That live window's box takes them where this page shows one that can be written in, by a refused send's own road, whose answer says where they stand; else they are
+   *  said whole, until the ✕, to be read and copied (a terminal has no box; the draft of a window that another page shows is that page's to write: words put there went with its next save) */
+  _wordsUnsent(serverId, words) {
+    const view = serverId ? [...this.sessions.values()].find((v) => v && v.sessionId === serverId && v._chatInput && !v._readOnly) : null, put = view ? view._chatInput._wordsBack(words) : '';
+    if (put === 'restored' || put === 'prefixed') { showToast(t('Your message was not sent; it is back in the box.'), { type: 'error' }); return; }
+    if (put === 'stashed') { showToast(t('Your message was not sent; it is in your draft, not in the queued message you are editing.'), { type: 'error' }); return; }
+    const copy = () => { copyText(words).then((ok) => { if (ok) showToast(t('Copied'), { duration: 2000 }); else this._wordsUnsent(null, words); }); };   // a press takes the notice away: a copy that failed says them again
+    showToast(`${t('Your message was not sent:')}\n${words}`, { type: 'error', pinned: true, action: { label: t('Copy'), run: copy } })?.classList?.add('global-toast-words');
+  },
   /** A CONVERSATION LIVE ELSEWHERE IS ATTACHED, NEVER RE-CREATED (r2 N2): row `re` (a _reopenWin result, or a held row's {id, desk,
    *  place}) shows live session `serverId` as itself — same id, its carried place. A page that already shows that session live
    *  raises its own window instead (attachSession's first look) — then the row's window was a second view: its close was real. */
@@ -1615,6 +1628,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     if (pend) {
       this._markResume(pend.id);
       if (!stay && !unattended) { pend._joinedByPress = true; this.wm.revealWindow?.(pend.id, {}); showToast(t('Still resuming this conversation — its window is waiting for the session to start')); } // the join is SAID (r4 N2)
+      if (initialMessage) this._wordsUnsent(null, initialMessage);   // the start that is out was asked without these words
       return { row: pend.id, desk: pend._desktopId || null, pending: true };
     }
     // B-fb3d (主开发 r16717): A CONVERSATION WHOSE TERMINAL STILL RUNS ON ITS PAIRED MACHINE IS GONE BACK INTO, from every door (the history window's Resume, «Resume all»,
@@ -1631,10 +1645,10 @@ export function installSessionLifecycle(App, ctx = {}) {
       if (!stay && !unattended && typeof this._askStillChecking === 'function') {
         const again = arguments[3] || {};
         Promise.resolve(this._askStillChecking(sessionName)).then((yes) => {
-          if (!yes) return;
+          if (!yes) { if (initialMessage) this._wordsUnsent(null, initialMessage); return; }
           // cure 2: the answer may have come while the question was open — read the row again before the yes acts
           const row = (this.sidebar?._allSessions || []).find((s) => (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === targetBackendId);
-          if (row && row.status === 'external') { showToast(t('«{name}» was not resumed: it is running in another terminal', { name: String(sessionName || '').slice(0, 60) }), { type: 'info', duration: 8000 }); return; }
+          if (row && row.status === 'external') { showToast(t('«{name}» was not resumed: it is running in another terminal', { name: String(sessionName || '').slice(0, 60) }), { type: 'info', duration: 8000 }); if (initialMessage) this._wordsUnsent(null, initialMessage); return; }
           this.resumeSession(sessionId, cwd, sessionName, { ...again, unknownOk: !!unknownRowOf(this.sidebar?._allSessions, backend, targetBackendId) });
         }).catch(() => {});
       } else if (unattended && !stay) showToast(t('«{name}» was not resumed: still checking whether it runs in another terminal — resume it by itself', { name: String(sessionName || '').slice(0, 60) }), { type: 'info', duration: 8000 }); // cure 2: an unattended restart held is SAID
@@ -1648,7 +1662,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const gone = excludeWebuiId || (from && this.sessions.get(from)?.sessionId) || null;
     // row B-34bd: nothing is closed for a resume the hub refuses
     const forkHolds = this._forkHolds?.({ backend, id: targetBackendId, hostId, except: gone, quiet: stay });
-    if (forkHolds) { try { onCreateResult?.(false, { code: 'resume-fork-waits', message: forkHolds }); } catch { } return { row: null, desk: null, forkHolds }; }
+    if (forkHolds) { if (initialMessage) this._wordsUnsent(null, initialMessage); try { onCreateResult?.(false, { code: 'resume-fork-waits', message: forkHolds }); } catch { } return { row: null, desk: null, forkHolds }; }
     // If this session is already open in a LIVE window, focus it.
     // TWO staleness guards (2.241.0): a read-only view is a DEAD window, not a
     // live one (its ChatView keeps sessionId after 'exited'), and an
@@ -1663,6 +1677,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         if (match && term.sessionId === match.webuiId && match.webuiId !== gone) {
           if (from) this._closeSecondView(from, { backend, cid: targetBackendId }); // the window pressed in shows a conversation this page shows live — a second view
           this._focusExistingSession(match.webuiId, { replay: !!syncId, unattended: unattended || stay || unattendedOpen(this), at: openAt });   // B-c87d r558/r671: the resume's own fact (and the page's) and start
+          if (initialMessage) this._wordsUnsent(match.webuiId, initialMessage);
           return;
         }
       }
@@ -1719,6 +1734,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       const elsewhere = held && !tile && row.desk && row.desk !== dm?.activeDesktopId; // the row stands on a desktop not on show, unbuilt here
       if (!elsewhere || (!given && this.stage?.isActive)) this._attachInRow({ ...row, place: winBounds }, liveRow.webuiId, sessionName, cwd, { mode: liveRow.webuiMode || rec.openSpec?.mode || mode, backend, backendSessionId: targetBackendId, hostId, openAt });
       else if (!given) dm?.revealHeld?.(row.id, row.desk, sessionName || null);
+      if (initialMessage) this._wordsUnsent(liveRow.webuiId, initialMessage);
       return { row: row.id, desk: row.desk, live: liveRow.webuiId };
     }
     // the row's tab group waits for it BEFORE its window exists (r2 — the acceptance's probe g: createSession's move captured the window
@@ -1867,10 +1883,10 @@ export function installSessionLifecycle(App, ctx = {}) {
   },
   /** THE TWO WAYS ON WHERE A CONVERSATION'S OWN PROGRAM STILL RUNS ON ANOTHER MACHINE (row B-a69b, 主开发 r16770) — nothing was ended, nothing started, no pick saved:
    *  `back` = into it as it runs (it only attaches: no account, no model, no pick), in what it stands in, a chat or a terminal (`heldIn`, the hub's word); a terminal takes no
-   *  message, so a resume that carries one is offered the other alone, as is one on a machine whose road opens no chat of that harness (`noBack`). `end` = the end of THAT one (`sid`)
+   *  message, so a resume that carries one is offered the other alone, as is one on a machine whose road opens no chat of that harness (`noBack`); a program nothing here can end, the way back alone (`noEnd`). `end` = the end of THAT one (`sid`)
    *  asked for, then the start as it was asked, its pick saved once it runs (a chat's: the hub then ends every chat run of that conversation there). `unsent` = the message it
    *  carried, which nobody was sent. Each re-opens the window it was pressed in */
-  _runStandsWays(winInfo, asked, { sid, heldIn = 'chat', noBack = false, why }) {
+  _runStandsWays(winInfo, asked, { sid, heldIn = 'chat', noBack = false, noEnd = false, why }) {
     const { hostId, backend = 'claude', accountId } = asked, row = (this._accounts?.accounts || []).find((a) => a.id === accountId);
     const { onCreateResult, onCreateEnd: _e, syncId: _s, winBounds: _w, openAt: _o, quiet: _q, bulk: _b, amongMany: _m, heldSid: _h, endHeld: _n, instead, ...rest } = asked,
       noValues = Object.fromEntries(['accountId', 'poolPin', 'model', 'modelLock', 'lockModel', 'lockContext', 'permission', 'effort', 'outputStyle', 'extraArgs', 'restartOf', 'savedPicks'].map((k) => [k, undefined]));
@@ -1878,7 +1894,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return { why, unsent: asked.initialMessage || '', on: accountId === 'subscription' ? machineLoginWords(this._hostOwnLogin(hostId, backend).login, { t, hostName: this._hostLabel(hostId) }) : row?.name || '',
       back: noBack || (heldIn === 'terminal' && asked.initialMessage) ? null : () => go({ ...noValues, heldSid: sid, mode: heldIn === 'terminal' ? 'terminal' : 'chat',
         ...(heldIn === 'terminal' ? { instead: { led: false, accountId, onCreateResult, mode: asked.mode } } : {}) }),   // `instead`: what a start would be, where that terminal cannot be reached and must end first
-      end: () => go({ endHeld: sid, onCreateResult, ...(instead || {}) }) };
+      end: noEnd ? null : () => go({ endHeld: sid, onCreateResult, ...(instead || {}) }) };
   },
   /** The refusal's first door: Manage agents, on that account's own re-login (the row's login chip / ⋯ → Re-login on
    *  this machine — the same terminal and the same finalize), or Manage agents alone for a pool / a host that cannot

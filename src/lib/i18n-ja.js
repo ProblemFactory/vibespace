@@ -19506,4 +19506,6 @@ export default {
   "An earlier Terminate still waits for {machine} to answer, so nothing was started. Try again in a moment.": "先ほどの終了操作がまだ {machine} の応答を待っているため、何も起動していません。少ししてからもう一度お試しください。",
   "This conversation still runs in a terminal on {machine}, and a terminal takes no message from here, so nothing was started and your message was not sent. If you end it and start again, the message is sent then.": "この会話は {machine} のターミナルでまだ動いていて、ターミナルはここからのメッセージを受け取れません。そのため何も起動せず、メッセージも送信していません。終了して始め直すと、そのときに送信されます。",
   "Your message was not sent:": "メッセージは送信されていません：",
+  "This conversation still runs in a chat on {machine}, and VibeSpace cannot end a run of this program from here, so nothing was started. Go back into it as it runs, then end it in its own window.": "この会話は {machine} のチャットでまだ動いていて、このプログラムの実行は VibeSpace がここから終了できません。そのため何も起動していません。動いているままのチャットに戻り、そのウィンドウで終了してください。",
+  "Nothing new was started: this conversation still ran in a chat on {machine}, and this window is back in that run. To end it, terminate this session, then start the conversation again.": "新しく起動したものはありません：この会話は {machine} のチャットでまだ動いていて、このウィンドウはその実行に戻りました。終了するには、このセッションを終了してから、会話を始め直してください。",
 };

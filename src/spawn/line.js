@@ -157,8 +157,9 @@ const loginThereCard = ({ reqId, h, unheard = false }) => refusal(unheard ? MUTE
  *  runs (the create names it as `heldSid`: no account, it only attaches), or its end asked for (`endHeld`) */
 const RUNS_THERE = i18nKey('This conversation still runs on {machine}, on an account VibeSpace does not know, so nothing was started. Go back into it as it runs, or end it first.');
 const SHUT_THERE = i18nKey('This conversation still runs in a chat on {machine}, and that chat cannot be opened from here, so nothing was started. End it first to start it again.');   // a harness whose chats the paired road does not carry: that run was begun over ssh
+const KEEP_THERE = i18nKey('This conversation still runs in a chat on {machine}, and VibeSpace cannot end a run of this program from here, so nothing was started. Go back into it as it runs, then end it in its own window.');   // a harness that declares no sweep (`store.writerSweep`)
 const PART_THERE = i18nKey('This is a sub-agent’s conversation, and the one that started it still runs on {machine}, so nothing was started. Go on in that one, or end it first.');
-const runStandsCard = ({ reqId, h, sid, noBack = false }) => ({ type: 'error', reqId, ...refusalAt(h, HELD_RUNS, noBack ? SHUT_THERE : RUNS_THERE), heldSid: String(sid), hostId: h && h.id, heldIn: 'chat', ...(noBack ? { noBack: true } : {}) });   // `hostId`: on which machine, for a page that named none (the create inferred it) · `noBack`: this road opens no chat of that harness, so the page offers its end alone
+const runStandsCard = ({ reqId, h, sid, noBack = false, noEnd = false }) => ({ type: 'error', reqId, ...refusalAt(h, HELD_RUNS, noEnd ? KEEP_THERE : noBack ? SHUT_THERE : RUNS_THERE), heldSid: String(sid), hostId: h && h.id, heldIn: 'chat', ...(noBack ? { noBack: true } : {}), ...(noEnd ? { noEnd: true } : {}) });   // `hostId`: on which machine, for a page that named none (the create inferred it) · `noBack`: this road opens no chat of that harness, so the page offers its end alone · `noEnd`: nothing here can end one, so the way back alone
 /** the way back a create names (`heldSid`), judged once, by its mode → null: no such create · { sid } · { sid: null }: it names none, or is no resume of that kind there. A
  *  chat's: on any other machine; a terminal's: on a paired one, whose terminals dtach holds (src/spawn/dial-hold.js) */
 const wayBackOf = (data, { dial = false } = {}) => (!data || data.heldSid == null ? null : data.mode !== 'chat' ? terminalBackOf(data, { dial })
@@ -180,7 +181,8 @@ const unheard = (h, k) => require('../server/dial-holds.js').lookRefused(h, k) |
  *  asked to end: every run of that conversation). A look that was not answered is never «nothing runs there»; a helper's thread inside a living run is neither gone
  *  into nor started: its run is another conversation's; an automation's own resume goes on with no program that runs already (`creator`, src/resume-line.js). An account the
  *  hub's own rule laid (`_loginSaid`, r16410) was stated by nobody: it is gone into as with none. THE END A PERSON NAMED IS JUDGED FIRST: that yes is never answered by going
- *  into the run it was to end, account or none (a way back carries no such end: the create takes it off). `terminal`: a terminal's start, which attaches to no chat's run. `pays` = whose account
+ *  into the run it was to end, account or none (a way back carries no such end: the create takes it off). A program whose runs nothing here can end (it declares no sweep) is refused that
+ *  yes by name, a chat's start and a paired machine's terminal's (an ssh machine's terminal looks for no run): it was started beside the run, or told that the machine is silent. `terminal`: a terminal's start, which attaches to no chat's run. `pays` = whose account
  *  run `k` is on (`paysThere`); told on where it alone let the start in (`pays` of the answer): the window then says who pays, and nothing else of that run */
 function runVerdict(k, { data, h, press = true, creator = null, terminal = false, noBack = false, pays = '' }) {
   const card = (m) => ({ card: { type: 'error', reqId: data.reqId, ...m } });
@@ -189,9 +191,11 @@ function runVerdict(k, { data, h, press = true, creator = null, terminal = false
   const no = attachRefusal(creator, h && h.name); if (no) return card(no);
   if (k.part) return card(refusalAt(h, HELD_RUNS, PART_THERE));   // no `heldSid`: there is no way back into it, nor an end of its own
   const all = k.all || [k], named = (sid) => all.find((x) => x.sid === sid);
+  const noEnd = !require('../resume-store.js').hasWriterSweep(data.backend || 'claude');
+  if (noEnd && named(endAskedOf(data, { press }))) return card(runStandsCard({ reqId: data.reqId, h, sid: k.sid, noEnd }));
   if (named(endAskedOf(data, { press }))) { data._endsRun = true; return null; }   // (a yes that named the held terminal beside it is none of these) · seen alive: `endUnheard`
   if (!terminal && goesInto(data, pays)) { const to = named(data.heldSid) || k; return { sid: to.sid, kind: to.kind, ...(goesInto(data) ? {} : { pays }) }; }
-  return { card: runStandsCard({ reqId: data.reqId, h, sid: k.sid, noBack }) };
+  return { card: runStandsCard({ reqId: data.reqId, h, sid: k.sid, noBack, noEnd }) };
 }
 /** THE SWEEP BEFORE A START BROKE, so nobody knows whether it ended anything. Where the look just saw alive the run whose end was asked for (`_endsRun`), nothing is started beside it → the
  *  refusal, by its cause where that is one with a name of its own; else null: the start goes on and says so, as ever */

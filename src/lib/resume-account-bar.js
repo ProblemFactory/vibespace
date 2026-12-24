@@ -148,7 +148,7 @@ export function resumeAccountBar(verdict, { backend = 'claude', hostName = '', r
 }
 
 /** ITS OWN RUN STILL STANDS ON THAT MACHINE (row B-a69b, 主开发 r16770: no start ends it unless a person asks for that end): the refusal's sentence (`why`) and the two
- *  ways, one press each: `back` into it as it runs (null: that way is not offered); `end` it and start on what was chosen (`on`, a login's name), with what that costs in plain
+ *  ways, one press each: `back` into it as it runs (null: that way is not offered); `end` it and start on what was chosen (`on`, a login's name; null: nothing here can end it), with what that costs in plain
  *  words. `unsent`: the message that resume carried — shown, for it was taken out of where it stood and this window has no box */
 export function runStandsBar({ why = '', on = '', unsent = '', back, end } = {}) {
   const bar = document.createElement('div');
@@ -162,11 +162,11 @@ export function runStandsBar({ why = '', on = '', unsent = '', back, end } = {})
   const into = button('chat-run-back', UI_ICONS.refresh, t('Go back into it as it runs')), over = button('chat-run-end secondary', '', on ? t('End it and start on {login}', { login: on }) : t('End it and start again'));
   const press = (run) => () => { into.disabled = true; over.disabled = true; bar.dataset.pressed = '1'; run?.(); };
   into.onclick = press(back); over.onclick = press(end);
-  doors.append(...(back ? [into] : []), over);
+  doors.append(...(back ? [into] : []), ...(end === null ? [] : [over]));
   const cost = document.createElement('div');
   cost.className = 'chat-account-none';
   cost.textContent = t('If it is in the middle of a turn, ending it cuts that turn off.');
-  bar.append(note, doors, cost);
+  bar.append(note, doors, ...(end === null ? [] : [cost]));
   if (unsent) { const words = document.createElement('div'); words.className = 'chat-account-none chat-run-unsent'; words.textContent = `${t('Your message was not sent:')}\n${unsent}`; bar.append(words); }
   return bar;
 }

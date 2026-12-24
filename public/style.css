@@ -3542,6 +3542,7 @@ html[data-sidecol] #global-toasts > .global-toast { max-width: min(560px, calc(v
 .global-toast-wide .global-toast-body { flex: 1 1 calc(100% - 48px); } /* room for the ✕ beside the words: 24 px (44 − 10 on touch) + the 8 px gap (lane desktop-small: the ✕ is a 24 px target now) */
 .global-toast-wide .global-toast-x { order: 1; }
 .global-toast-wide .global-toast-action { order: 2; }
+.global-toast-words .global-toast-body { white-space: pre-wrap; max-height: calc(40vh / var(--ui-scale, 1)); overflow-y: auto; pointer-events: auto; }   /* a person's own words, unsent: their lines, scrolled where long; copied by the toast's own Copy (a toast is chrome: no text of one is selected) */
 .global-toast-out { opacity: 0; transition: opacity 0.25s; }
 #global-toasts > .global-toast.global-toast-held { display: none; }   /* B-7a51: a plain toast yielding to the open For-you panel — held, its time stopped (utils.js _toastHold) */
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

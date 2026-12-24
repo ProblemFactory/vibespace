@@ -316,6 +316,21 @@ say('⑦ the card of a program that still runs there leads back into it');
   const mine9 = await act(old, history({ excludeWebuiId: 'sess-9' }), { list: [row], cfg: {} });
   ok(older.frames.every((x) => !('endHeld' in x)) && !!b1.frame && !('endHeld' in b1.frame) && own.frames.every((x) => !('endHeld' in x)) && mine9.frames.length === 1 && mine9.frames[0].endHeld === true, 'no other press says so: a Resume, a way back, a restart nobody pressed; a person\'s Restart does', [older.frames, own.frames, mine9.frames]);
 
+  // A RESUME THAT CARRIED WORDS («Send my message again») AND STARTS NOTHING hands them on to be kept, wherever it ends; what is done with them: test-held-login
+  class Lives { } install(Lives);
+  const carried = async (rows, { app = {}, live = false, first = null, starts = 0, inst = install } = {}) => {
+    const kept = [], started = [], P = W.page(inst, W.wsDoor(new Map()), rows, { cfg: {}, app: { _wordsUnsent: (sid, words) => { kept.push([sid, words]); }, _focusExistingSession() { }, _attachInRow() { }, ...app } }), makes = P.app.createSession;
+    P.app.createSession = (a) => { started.push(a.initialMessage ?? null); return makes(a); };
+    if (live) P.mkWin('w-9', 'desk-v', { _view: { sessionId: 'sess-9' } });
+    await quiet(async () => { first?.(P.app); history({ initialMessage: 'go on' })(P.app); if (starts) await until(() => started.length >= starts); for (let i = 0; i < 5; i++) await new Promise((res) => setImmediate(res)); });
+    return J([kept, started]); };
+  const unread = () => ({ ...old, liveness: 'unknown' }), asks = (answer, act = () => { }) => ({ _askStillChecking: async () => { act(); return answer; } }), turned = unread(), NOONE = [null, 'go on'], THERE = ['sess-9', 'go on'];
+  const wordsOn = [await carried([old], { first: history(), starts: 1 }), await carried([unread()], { app: asks(false) }), await carried([turned], { app: asks(true, () => { turned.status = 'external'; }) }), await carried([{ ...nine, early: { fork: true } }], { app: { _forkHolds: Lives.prototype._forkHolds } }),
+    await carried([nine], { live: true }), await carried([nine], { app: { desktopManager: { activeDesktopId: 'desk-v', heldRowOf: () => ({ id: 'w-7', desk: 'desk-v', row: { openSpec: { serverId: 'sess-9' } } }) } } }), await carried([unread()], { app: asks(true), starts: 1 }), await carried([old], { starts: 1 })];
+  ok(J(wordsOn) === J([[[NOONE], [null]], [[NOONE], []], [[NOONE], []], [[NOONE], []], [[THERE], []], [[THERE], []], [[], ['go on']], [[], ['go on']]].map(J)), 'a resume that carries words and starts nothing hands them on to be kept: another start of it is out, the person says no to «still checking», the row turned out to run elsewhere, a fork of it waits, its window is live on this page, or live by its row; one that starts takes them with it', wordsOn);
+  const DROPS = await load(anchored(anchored(PSRC, '      if (initialMessage) this._wordsUnsent(null, initialMessage);   // the start that is out', '      // the start that is out', 'drops'), '          if (initialMessage) this._wordsUnsent(match.webuiId, initialMessage);\n', '', 'drops')), dropped = [await carried([old], { first: history(), starts: 1, inst: DROPS }), await carried([nine], { live: true, inst: DROPS })];
+  ok(J(dropped) === J([[[], [null]], [[], []]].map(J)), 'RED (as it was, a copy): the words are gone where another start is out, and where its window is live', dropped);
+
   const verdict = new Function('wayBackOn', 'backendFeatureCaps', 'billingRow', 'resumeAccountVerdict', 'resumeAccountOf', 'accountBound', 'keptAccountOf', `return ({\n${piece(PAGE, '  _resumeAccountVerdict({ backend', '\n  },\n')}})._resumeAccountVerdict;`)(RP.wayBackOn, () => ({ accounts: true }), () => ({}), () => ({ ok: false, why: 'judged' }), () => '', () => false, () => null);
   const judged = (list) => verdict.call({ sidebar: { _remoteHostState: () => ({ sessions: list }), getSessionConfig: () => ({}) }, _accounts: { accounts: [{ id: 'sub-b2' }] }, _hostSends: () => ({}), _hostOwnLogin: () => ({}) }, { backend: 'claude', backendSessionId: CONV, hostId: 'dial-m1' }).ok;
   ok(judged([row]) === true && judged([not[5]]) === false && judged([]) === false, 'the Resume bar asks nothing about an account for a way back, which bills none; any other resume is judged as ever', [judged([row]), judged([not[5]]), judged([])]);

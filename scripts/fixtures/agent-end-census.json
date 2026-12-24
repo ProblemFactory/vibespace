@@ -336,6 +336,10 @@
    "ender": "endDaemonsAndWait",
    "start": "const c = spawn(process.execPath, [path.join(root, 'current', 'agentd.js')], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: HOMEN, VIBESPACE_AGENTD_ROOT: root, VIBESPACE_DEVICE_ROOT: root } });"
   },
+  "scripts/test-held-login.mjs": {
+   "kind": "not-a-start",
+   "why": "its one DeviceManager is handed a stand-in's connection (connect answers it, the wire is an object of the suite): only its send gate runs, over the hub's real asker, and no agent is installed or started"
+  },
   "scripts/test-host-mounts-tunnel.mjs": {
    "kind": "manual",
    "why": "a manual run on a real remote host id (MANUAL in ci.mjs): the hub installs the agent there over ssh"

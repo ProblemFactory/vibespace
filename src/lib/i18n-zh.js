@@ -19507,4 +19507,6 @@ export default {
   "An earlier Terminate still waits for {machine} to answer, so nothing was started. Try again in a moment.": "之前的一个终止请求还在等 {machine} 回应，所以没有启动任何程序。请稍后再试。",
   "This conversation still runs in a terminal on {machine}, and a terminal takes no message from here, so nothing was started and your message was not sent. If you end it and start again, the message is sent then.": "这个对话还在 {machine} 的终端里运行，而终端不能从这里接收消息，所以没有启动任何程序，你的消息也没有发出。如果你结束它并重新启动，消息会在那时发出。",
   "Your message was not sent:": "你的消息没有发出：",
+  "This conversation still runs in a chat on {machine}, and VibeSpace cannot end a run of this program from here, so nothing was started. Go back into it as it runs, then end it in its own window.": "这个对话还在 {machine} 上的一个聊天里运行，而 VibeSpace 无法从这里结束这个程序的运行，所以没有启动任何程序。先回到它正在运行的那个聊天，再在它自己的窗口里结束它。",
+  "Nothing new was started: this conversation still ran in a chat on {machine}, and this window is back in that run. To end it, terminate this session, then start the conversation again.": "没有启动新的程序：这个对话还在 {machine} 上的一个聊天里运行，这个窗口已回到那次运行。要结束它，请先终止这个会话，再重新启动对话。",
 };
