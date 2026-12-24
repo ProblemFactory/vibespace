@@ -436,6 +436,10 @@ console.log('⑥ THE WIRED AUTOMATION VERBS (automationVerbs — the engine\'s `
         deadOf: (t) => (/^sess-/.test(t) ? null : { conversationId: 'aa11', sessionKey: KEY, name: 'worker', groups: [] }) });
       return async (args = {}) => { try { return await V[verb]({ target: 'aa11', ...args }, any); } catch (e) { return { thrown: e.message }; } };
     };
+    // (0) the list of asks cannot be read BEFORE anything is ended: refused by a fixed sentence, never the store's own words (r16865)
+    const pre = async (M) => { const st = store({ asks: ['ut-1'], unread: true }), r = await hubOf(st, { M })(); return [r.code, r.ended === true, st.log.length, r.why]; };
+    const p0 = await pre(OPS), p0x = await pre(copyOf('store-words', [["why: 'the For you list could not be read, so nothing was ended or archived', noticeName", 'why: e.message, noticeName']]));
+    ok(JSON.stringify(p0) === JSON.stringify(['todos-unread', false, 0, 'the For you list could not be read, so nothing was ended or archived']) && p0x[3] === LIST_FULL, 'THE LIST OF ASKS CANNOT BE READ before the end: nothing is ended, said by a fixed sentence; RED (the error\'s message, in a copy): the store\'s own words reach a key\'s holder', { p0, p0x });
     const all = { resolveAsks: true }, told = (r) => (r.thrown ? `thrown: ${r.thrown}` : `${r.ok ? 'archived' : r.code}${r.ended === true ? ' · ended' : ''}${(r.asks || []).length ? ` · ${r.asks.join('+')}` : ''}`), row = (r, st) => [told(r), st.log.join(', '), st.asks.join('+'), st.archived.length].join(' | ');
     const once = async (o, st, args = {}) => { const r = await hubOf(st, o)(args); return { r, row: row(r, st) }; };
     // (1) the machine refuses the end: nothing was dismissed, nothing archived

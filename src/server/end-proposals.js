@@ -241,7 +241,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
       const pv = EP.pressVerdict(d, nowRow);
       if (pv.verdict === 'ended' || pv.verdict === 'gone') { out.ended.push(d); await ticksOfEnded(d.key); continue; }
       if (pv.verdict === 'changed') { out.changed.push({ ...d, added: pv.added }); still.push({ ...pv.row, changed: pv.added }); continue; }
-      if (pv.verdict === 'unplaced') { out.failed.push({ ...d, failed: UNPLACED.code, why: UNPLACED.why }); still.push({ ...pv.row, run: d.run || pv.row.run, failed: UNPLACED.code }); continue; }   // …its run stays the one the card drew: nobody was told of another
+      if (pv.verdict === 'unplaced') { out.failed.push({ ...d, failed: UNPLACED.code, why: UNPLACED.why }); still.push({ ...pv.row, run: d.run || null, failed: UNPLACED.code }); continue; }   // …its run stays the one the card drew: nobody was told of another; an older card's row still names none (the listed window could not be confirmed)
       // law 4: the ticks THIS row's jobs carry — only jobs that wake this very conversation, and only when it is really ended
       // B-f276 (主开发 r5074 (2)): the jobs engine HELD — whose ticks these are cannot be read: the press is NOT done for this row, the hold named
       { const h = jobsHeld();
@@ -256,20 +256,30 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
       // the ticks' landing takes its time too (20 s at most), so the row is judged once more right before its end is asked — by all but its jobs, which
       // these very ticks have changed. Something began in it: not ended, the ticks go back. It has ended: they stand, and nothing is asked
       let at = nowRow, r = null;
+      const isJob = (b) => EP.busyOf(b).code === 'job', sight = { ...d, busy: [...(d.busy || []).filter((b) => !isJob(b)), 'job'] };
+      /** a row drawn anew once this press's ticks went back: what its jobs say stands as the card drew it — `x` was read while those ticks stood, and the next press
+       *  would meet «something started in it» where only they had gone (r16865) */
+      const unticked = (x) => { const w = EP.drawnRow(x), js = mine.length ? (d.busy || []).filter(isJob) : null; return js ? { ...w, busy: [...w.busy.filter((b) => !isJob(b)), ...js], pick: w.pick && !js.length } : w; };
+      const changedRow = async (v, x, why) => { out.notBack.push(...await ticksBack(stored, by)); out.changed.push({ ...d, added: v.added, ...(why ? { why } : {}) }); still.push({ ...unticked(x), changed: v.added }); };
       if (mine.length) {
         at = await nowOf(d.key);
-        const last = EP.pressVerdict({ ...d, busy: [...(d.busy || []).filter((b) => EP.busyOf(b).code !== 'job'), 'job'] }, at);
-        if (last.verdict === 'changed') { out.notBack.push(...await ticksBack(stored, by)); out.changed.push({ ...d, added: last.added }); still.push({ ...last.row, changed: last.added }); continue; }
+        const last = EP.pressVerdict(sight, at);
+        if (last.verdict === 'changed') { await changedRow(last, at); continue; }
         if (last.verdict !== 'end') r = last.verdict === 'unplaced' ? UNPLACED : { ok: false, code: 'not_found' };
       }
       if (!r) try { r = await endConversation({ sessionId: at.id, backendSessionId: cid }, { ...(by || {}), proposedBy: { key: proposer, name: (card.proposer && card.proposer.name) || null } }); }   // law 12: the record names the proposer
       catch (e) { log(`the end of ${d.key} broke: ${(e && e.code) || 'an error'}`); r = { ok: false, code: 'failed', why: 'the end broke; terminate it again' }; }   // …said as a failed one, and its ticks go back (row B-ce17)
       // it had ended by itself before this end was done (row B-ce17 (d)): «already ended», with the end verb's own words where that its program is gone was
       // not confirmed — never «terminated». Its ticks stand: the conversation is ended
-      const went = !!(r && r.ok === false && r.code === 'not_found');
+      let went = !!(r && r.ok === false && r.code === 'not_found');
+      // …and that answer took its time too (r16865): the conversation may have been started again before it came. That run is another one: it stands, its row comes
+      // back as changed and the ticks go back. Where it cannot be told, «not_placed»: one that may run is never «already ended»
+      const look = went ? await nowOf(d.key) : null;
+      if (look && look.again) { await changedRow(EP.pressVerdict(sight, look), look, r.unconfirmed ? String(r.why) : null); continue; }
+      if (look && look.unplaced) { at = look; r = UNPLACED; went = false; }
       if (r && r.ok === false && !went) {
         out.notBack.push(...await ticksBack(stored, by));   // not ended ⇒ its jobs' ticks go back to what stood before this press
-        out.failed.push({ ...d, failed: r.code || 'failed', ...(r.why ? { why: String(r.why) } : {}) }); still.push({ ...EP.drawnRow(at), run: d.run || at.id || null, failed: r.code || 'failed' }); continue;   // 主开发 r9058 (3): the end's own words (end_broke) ride the answer
+        out.failed.push({ ...d, failed: r.code || 'failed', ...(r.why ? { why: String(r.why) } : {}) }); still.push({ ...unticked(at), run: d.run || (at.unplaced ? null : at.id) || null, failed: r.code || 'failed' }); continue;   // 主开发 r9058 (3): the end's own words (end_broke) ride the answer
       }
       (went ? out.ended : out.terminated).push({ ...d, ...(r && r.unconfirmed ? { why: String(r.why) } : {}) });
       for (const x of mine) (x.grant ? out.granted : out.withdrawn).push({ id: x.id });

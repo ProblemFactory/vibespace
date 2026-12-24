@@ -605,7 +605,8 @@ function opsOver(getDeps) {
     // (主开发 r6166 (3)) …and only an end that came from a PERSON's PAGE (the mark the other person-only doors read: personOfUpgrade's), or the
     // For-you proposal's press (its proposer named): never any frame on the socket. The press's endTree rides the note (r6166 (2))
     if (by && by.kind === 'human' && (by.personPage === true || press)) {
-      const ids = [target && (target.sessionId || target.webuiId), target && target.backendSessionId, before && before.meta ? (before.meta.claudeSessionId || before.meta.backendSessionId) : null];
+      // …a press that FOUND NOTHING ended nothing: noted under the window it named alone — the conversation may run anew by now, in a run this person did not end (r16865)
+      const ids = press && endGoneOf(said[said.length - 1], eid) ? [target && target.sessionId] : [target && (target.sessionId || target.webuiId), target && target.backendSessionId, before && before.meta ? (before.meta.claudeSessionId || before.meta.backendSessionId) : null];
       // 主开发 r13676 (1): a fork whose own id never came holds its SOURCE's id — its end is noted under no id of the source: not the meta's,
       // nor a frame's that names the same (the page's frame names the server id alone; a press may name the card's conversation). A pool
       // restart of the source inside the note's window would read the fork's end as the source's (personEndDuring)
@@ -920,7 +921,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const openAsks = () => (asksOf(f.sessionKey) || []).filter((i) => i && i.id), idsOf = (l) => l.map((i) => i.id), by = `automation:${keyId}`;
       const again = `archive it again as ${f.sessionKey}`;   // …the name every refusal over an ended conversation gives
       const asksWords = (ids) => `${ids.length} open For-you ask${ids.length === 1 ? '' : 's'} of that conversation (${ids.join(', ')})`;
-      let open; try { open = openAsks(); } catch (e) { if (e && e.code === 'todos-unread') return { ok: false, code: 'todos-unread', why: e.message, noticeName: label }; throw e; }   // B-44f3: For you held unread — its asks are unknown, never «none»
+      let open; try { open = openAsks(); } catch (e) { if (e && e.code === 'todos-unread') return { ok: false, code: 'todos-unread', why: 'the For you list could not be read, so nothing was ended or archived', noticeName: label }; throw e; }   // B-44f3: For you held unread — its asks are unknown, never «none»
       if (open.length && !args.resolveAsks && (f.s || !listed)) return { ok: false, code: 'asks_open', why: `${asksWords(idsOf(open))} — the owner answers them, or pass resolveAsks${f.s ? '' : `; then ${again}`}`, asks: idsOf(open), ...(f.s ? {} : { ended: true, sessionKey: f.sessionKey }), noticeName: label };
       const discountAsks = !!args.resolveAsks;   // the archive's recipe: the asks it resolves are no reason to refuse
       if (f.s) { const gate = endGate({ s: f.s, id: f.id, by: v.by }, args, label, { discountAsks, propose: Array.isArray(ctx.scopes) ? ctx.scopes.includes('conversations.propose') : null }); if (gate) return gate; }   // the ONE end gate (lane end-obeys-verdict: must 1)

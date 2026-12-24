@@ -597,7 +597,8 @@ export function proposalCardOf(i, t) {
     return { key: String(r.key || ''), name: String(r.name || r.key || ''), pick: r.changed || r.failed ? false : held !== undefined ? held : r.pick === true,
       meta: [at != null ? t('last active {ago}', { ago: agoText(at, t) }) : t('last activity unknown'), Number.isFinite(r.memBytes) ? t('memory {size}', { size: formatSize(r.memBytes) }) : null].filter(Boolean).join(' · '),
       cut: cut.length ? cut : [t('Nothing runs in it.')],
-      changed: Array.isArray(r.changed) && r.changed.length ? t('Something started in it after this card was drawn — it was not ended. Look again.') : r.failed ? t('It could not be terminated — look again.') : null };
+      changed: Array.isArray(r.changed) && r.changed.includes('started_again') ? t('It was started again after this card was drawn — it was not ended. Look again.')
+        : Array.isArray(r.changed) && r.changed.length ? t('Something started in it after this card was drawn — it was not ended. Look again.') : r.failed ? t('It could not be terminated — look again.') : null };
   });
   return { end, why: String(i.card.why || i.detail || ''), rows, sig: cardSig(i.card) };   // sig: THE drawing a press answers (the cure's law 4)
 }

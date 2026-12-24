@@ -127,18 +127,22 @@ const PRESS_WORDS = Object.freeze([
   ['notBack', '{n} jobs kept the wake choice of this press — it could not be put back; check them in the Jobs panel'],   // ui-words: the person's own words, said through t() by the page
 ].map(Object.freeze));
 const REFUSED_WORDS = Object.freeze({
-  busy: '{n} jobs not written: an earlier change of them still waits for the storage — choose again in the Jobs panel',   // ui-words: the person's own words, said through t() by the page
-  not_now: '{n} jobs not written: the storage did not answer in time — choose again in the Jobs panel',   // ui-words: the person's own words, said through t() by the page
-  unread: '{n} jobs not written: the list of jobs could not be read — choose again in the Jobs panel once it reads',   // ui-words: the person's own words, said through t() by the page
-  other: '{n} jobs not written: their wake choice could not be stored ({code}) — choose again in the Jobs panel',   // ui-words: the person's own words, said through t() by the page
+  busy: '{n} jobs not written: an earlier change of them still waits for the storage',   // ui-words: the person's own words, said through t() by the page
+  not_now: '{n} jobs not written: the storage did not answer in time',   // ui-words: the person's own words, said through t() by the page
+  unread: '{n} jobs not written: the list of jobs could not be read',   // ui-words: the person's own words, said through t() by the page
+  other: '{n} jobs not written: their wake choice could not be stored ({code})',   // ui-words: the person's own words, said through t() by the page
+  // …and once behind them, where to choose again: a wake card with such a job stays open, an ended row's card does not (r16865)
+  onCard: 'choose again on this card or in the Jobs panel',   // ui-words: the person's own words, said through t() by the page
+  inPanel: 'choose again in the Jobs panel',   // ui-words: the person's own words, said through t() by the page
 });
 function pressWords(r) {
-  const list = (k) => (r && Array.isArray(r[k]) ? r[k] : []), out = [], add = (key, n, more = {}) => { const same = out.find((w) => w.key === key && w.params.code === more.code); if (same) same.params.n += n; else out.push({ key, params: { n, ...more } }); };
+  const list = (k) => (r && Array.isArray(r[k]) ? r[k] : []), out = [], add = (key, n, more = {}) => { const same = out.find((w) => w.key === key && w.params.code === more.code); if (same) same.params.n += n; else out.push({ key, params: { n, ...more } }); }; let left = 0;
   for (const [k, key] of PRESS_WORDS) if (list(k).length) add(key, list(k).length);
   for (const x of list('refused')) {
     const code = String((x && x.refused) || 'failed'), k = /^(jobs_unread|records-unread)$/.test(code) ? 'unread' : code === 'busy' || code === 'not_now' ? code : 'other';
-    if (code === 'not_found') add(PRESS_WORDS.find(([w]) => w === 'gone')[1], 1); else add(REFUSED_WORDS[k], 1, k === 'other' ? { code } : {});
+    if (code === 'not_found') add(PRESS_WORDS.find(([w]) => w === 'gone')[1], 1); else { add(REFUSED_WORDS[k], 1, k === 'other' ? { code } : {}); left++; }
   }
+  if (left) add(REFUSED_WORDS[r.open === true && Array.isArray(r.unchanged) ? 'onCard' : 'inPanel'], left);   // (`unchanged` = the wake card's answer)
   return out;
 }
 
@@ -152,7 +156,9 @@ function answerText({ terminated = [], kept = [], changed = [], failed = [], end
   const doubted = (a) => a.map((r) => `${r.name || r.key} (${r.key}${r.why ? `; ${r.why}` : ''})`).join(', ');   // row B-ce17 (d): `why` = that its program is gone was not confirmed
   if (terminated.length) parts.push(`terminated: ${doubted(terminated)}`);
   if (kept.length) parts.push(`kept: ${list(kept)}`);
-  if (changed.length) parts.push(`not ended — something started in it after the card was drawn: ${list(changed)}`);
+  const anew = changed.filter((r) => (r.added || []).includes('started_again')), began = changed.filter((r) => !anew.includes(r));
+  if (anew.length) parts.push(`not ended — it was started again after the card was drawn: ${doubted(anew)}`);   // r16865: the run the card drew is over, this one is another
+  if (began.length) parts.push(`not ended — something started in it after the card was drawn: ${list(began)}`);
   if (failed.length) parts.push(`not ended — the end failed: ${failed.map((r) => `${r.name || r.key} (${r.key}; ${r.failed || 'failed'}${r.why ? `: ${r.why}` : ''})`).join(', ')}`);   // B-f276 (r5074 (2)): a held engine's own words
   if (ended.length) parts.push(`already ended: ${doubted(ended)}`);
   if (granted.length) parts.push(`its jobs that may now wake it after the end: ${jobs(granted)}`);
