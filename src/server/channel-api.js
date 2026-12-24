@@ -23,6 +23,7 @@ const F = require('../channel-api.js');
 const G = require('../channel-api-group.js');
 const WIN = require('../channel-api-window.js');
 const GM = require('../grant-model.js');   // B-96a4: a view names living Task Groups alone
+const SB = require('./stored-by.js'), { namesNow, whenNames } = require('./groups-hold.js');   // row B-8e40: whose a filed call is, by what its conversation is called now
 const W = require('../api-call-words.js');   // r5809: the hour's notice says the call in its own words   // r5809: the hour window's one writer and reader   // r5730 / r5731 (lane bl-proposals): one press for many — the cover's ONE judge
 const { toAgentText } = require('../peer-text.js');
 const HC = require('../hidden-chars.js');   // B-1e09 (r14130 M8): a card shows what runs — the vault run door's own helper
@@ -756,12 +757,12 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   function frozenFactsOf(id) { const p = state.proposals[String(id || '')]; const f = p && p.frozen; if (!f) return null; const v = bodyFactsOf(f); return { headers: f.headers || {}, bodySha: v ? bodyShaOf(f) : null, bodyBytes: v ? v.bytes : 0, bodyKind: v ? v.kind : null }; }
   /** the principal of a card as a page reads it: the record's group lists may hold marks (an archived group that only leaves out: src/grant-model.js) */
   const shownPrincipal = (q) => (q && typeof q === 'object' ? { ...q, ...Object.fromEntries(['groups', 'inheritedGroups'].filter((k) => Array.isArray(q[k])).map((k) => [k, GM.livingOf(q[k])])) } : q);
-  function proposalView(p0, { agent = false } = {}) {
+  function proposalView(p0, { agent = false, who = null } = {}) {   // `who` (row B-8e40) = the asker now, where the owner's view asked for all of them at once
     const p = shownOf(p0);   // r12388 (1): a card whose person's press is still landing reads as before the press
     const f = p.frozen;
     const bf = bodyFactsOf(f);
     return {
-      id: p.id, status: p.status, cred: p.cred, credLabel: p.credLabel, at: p.at, conv: p.conv, principal: agent ? undefined : shownPrincipal(p.principal),
+      id: p.id, status: p.status, cred: p.cred, credLabel: p.credLabel, at: p.at, conv: p.conv, ...(!who || who.id === p.conv ? {} : who.id ? { convNow: who.id } : { convUnsaid: who.unread ? 'unread' : 'not-shown' }), principal: agent ? undefined : shownPrincipal(p.principal),
       method: f.method, host: f.host, path: f.path, query: f.query, digest: f.digest, sensitive: p.sensitive, offersAlways: p.offersAlways,
       body: bf ? bf.shown : null, bodyBytes: bf ? bf.bytes : 0, ...(bf && bf.kind ? { bodyKind: bf.kind } : {}),
       ...(bf && bf.parts ? { bodyParts: bf.parts.parts.map(({ at, ...x }) => x), ...(bf.parts.more ? { bodyPartsMore: bf.parts.more } : {}) } : {}),   // r5789 must 1: a form drawn by its parts (a picture's byte range stays here)
@@ -793,6 +794,21 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   }
   const newId = () => `api-${crypto.randomBytes(6).toString('hex')}`;
   const pending = () => Object.values(state.proposals).filter((p) => p.status === 'pending');
+  // ── WHOSE A FILED CALL IS NOW (row B-8e40, 主开发 r16934): the law of a draft in the Outbox at this door (kb-file-structure «WHOSE A DRAFT IS NOW»). The record keeps the id it was filed under (`conv`, its log
+  // lines, the card it stands on); who may read it back, by whose access it is judged, whose waiting calls are counted and who is told how it ended goes by the id its conversation has NOW, asked as it is used
+  const askedBy = (p) => ({ id: p.conv, at: p.at });
+  let askersOwed = false;   // somebody was answered «not known just now»: said when the list reads (offNames below)
+  const askersNow = (list) => { const who = SB.doersNow(namesNow, list.map(askedBy)); if (who.some((w) => w.unread)) askersOwed = true; return who; }, askerNow = (p) => askersNow([p])[0];
+  /** how many of the caller's calls on one credential wait for the user → { n }, or { no } while whose they are cannot be asked: the bound could not be kept, so nothing is filed. `at`: when the call came in, for
+   *  the caller's id is the one it had then (a change may land while its body is being kept) */
+  function waitingOf(ctx, cred, at) { const w = SB.doneBy(namesNow, String(ctx.id), at, pending().filter((p) => p.cred === cred), askedBy); return w.unread ? { n: 0, no: SB.notShownOwn('unread', 'nothing was filed and nothing ran') } : { n: w.own.length }; }
+  /** the recorded asker as its access is judged: its rows moved to the id it has now. Where that is not known or not shown, by the id it was filed under: a «no access» is then no answer (`askerUnsaid`), and what a
+   *  press would GIVE (a call allowed always, an hour, a new card) is given to nobody: that id may be another conversation's by now */
+  const askerCtx = (p) => { const who = askerNow(p); return judgedCtx(who.id && who.id !== p.conv ? { ...p.principal, id: who.id } : p.principal); };
+  const ASKER_UNSHOWN_WORDS = 'This was asked under an id its conversation may no longer have, and nothing shows which one it has now — nothing ran; the card stays. Reject it and let the agent ask again';
+  const askerUnsaid = (p) => { const who = askerNow(p); return who.id ? null : who.unread ? { ok: false, code: 'groups_unreadable', error: HELD_TIER_WORDS } : { ok: false, code: 'owner_not_shown', error: ASKER_UNSHOWN_WORDS }; };
+  /** …of one filed call, for its card: { id } | { unread } | { unshown }; null = no such call */
+  const askerOf = (id) => { const p = state.proposals[String(id || '')]; return p ? askerNow(p) : null; };
   // r12488: the badge's count is read through the shown view (shownOf), as the cards are — a Reject still landing counts pending in both
   const notifyOwner = (changed) => { try { broadcast({ type: 'channel-api-updated', changed, pending: Object.values(state.proposals).filter((p) => shownOf(p).status === 'pending').length }); } catch {} };
 
@@ -823,14 +839,14 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   }
   /** ONE PROPOSAL: the FROZEN request (what the user's Approve runs), the policy, the agent's note; the oldest decided
    *  ones beyond PROPOSALS_KEEP are dropped. The caller saves + tells the owner. */
-  function fileProposal(ctx, cred, c, req, { cls, sensitive, note = null, why, extra = {}, id = newId(), bodyFile = null }) {
+  function fileProposal(ctx, cred, c, req, { cls, sensitive, note = null, why, extra = {}, id = newId(), bodyFile = null, at = now() }) {   // `at`: when its conversation asked, under the id it had then (row B-8e40)
     const fz = F.freeze(req);
     const frozen = bodyFile && req.body ? { ...fz, body: null, bodyFile, bodyFacts: rawFacts(req.headers, req.body) } : fz;   // r5729: the body is its own file
     // r5730 / r5731 (lane bl-proposals): the line's words through the registry's contract — the KIND's own describer (its api row's
     // `describe`), asked HERE by the hub alone (never copied from the agent), handed at most 64 KiB of the body; kept only when it is the
     // describer's own answer (the table's words are the view's, at every draw). A view of the frozen request, outside its digest.
     const said = req.method !== 'RCLONE' && c && c.api && typeof c.api.describe === 'function' ? W.describeCall(c.api, { ...req, body: req.body && req.body.length <= 64 * 1024 ? req.body : null, bodyBytes: req.body ? req.body.length : 0, credLabel: c.label }) : null;
-    state.proposals[id] = { ...(said && said.row === W.DESCRIBED_ROW ? { words: said } : {}), id, status: 'pending', cred, credLabel: c.label, kind: c.kind, at: now(), conv: ctx.id, principal: { kind: ctx.kind, id: ctx.id, name: ctx.name || null, groups: ctx.groups || [], ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : Array.isArray(ctx.inheritedGroups) && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...(ctx.groupsUnreadable === true ? { groupsUnreadable: true } : {}) }, frozen, sensitive, offersAlways: F.offersAlways({ cls, sensitive, method: req && req.method }), note, why, ...extra };
+    state.proposals[id] = { ...(said && said.row === W.DESCRIBED_ROW ? { words: said } : {}), id, status: 'pending', cred, credLabel: c.label, kind: c.kind, at, conv: ctx.id, principal: { kind: ctx.kind, id: ctx.id, name: ctx.name || null, groups: ctx.groups || [], ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : Array.isArray(ctx.inheritedGroups) && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...(ctx.groupsUnreadable === true ? { groupsUnreadable: true } : {}) }, frozen, sensitive, offersAlways: F.offersAlways({ cls, sensitive, method: req && req.method }), note, why, ...extra };
     const keep = Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(PROPOSALS_KEEP).filter((p) => p.status !== 'pending' && p.status !== 'running');   // r14162: a RUNNING card is never pruned
     for (const p of keep) delete state.proposals[p.id];
     dropBodies(keep.map((p) => p.frozen && p.frozen.bodyFile));   // r5729: removed with its proposal
@@ -921,7 +937,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
    *  is not served yet (device_road_later).
    *  Row B-b9e9 (主开发 r16388): A DOWNLOAD IS WRITTEN ON THIS MACHINE, so the place it lands in decides its class, and the hub judges it
    *  (channel-download-place.js), its --backup-dir with it. Not a read there = a change on every step below: the tier, the card, the kept line. */
-  async function callRclone(ctx, input, cred, c, tr, line) {
+  async function callRclone(ctx, input, cred, c, tr, line, cameAt) {
     const asked = { method: 'RCLONE', host: cred, path: String((input.rclone || [])[0] || '').slice(0, 60), query: [] };
     if (input.remote === true) { line(asked, { verdict: 'refused', code: 'device_road_later' }); return { ok: false, code: 'device_road_later', error: 'a direct run for a conversation on another machine is not here yet — a run starts for conversations on this machine only' }; }
     const v = F.validateRclone(c, input.rclone, { paced: c.paced || [] });
@@ -960,10 +976,11 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       // by name (the vault run door's own helper and words); only on this road: such a name still lists and reads
       if ([...input.rclone, ...Object.values(req.headers)].some((x) => HC.hiddenCharsOf(String(x), { max: 1 }).length)) { line(asked, { verdict: 'refused', code: 'hidden_chars' }); return { ok: false, code: 'hidden_chars', error: 'the command holds characters that show differently than they run (control or direction marks) — refused: a card must show what runs', touch }; }
       if (hold.held()) { line(req, { verdict: 'refused', code: 'api_unread' }); return { ...heldRefusal(), touch }; }
-      const waiting = pending().filter((p) => p.cred === cred && p.conv === ctx.id).length;
+      const { n: waiting, no: unsaid } = waitingOf(ctx, cred, cameAt);
+      if (unsaid) { line(req, { verdict: 'refused', code: unsaid.code }); return { ...unsaid, touch }; }
       if (F.PENDING_MAX <= waiting) { line(req, { verdict: 'refused', code: 'api_budget' }); return { ok: false, code: 'api_budget', error: `${waiting} of your API proposals on this credential wait for the user already — \`vibespace-channels api proposals\` lists them`, touch }; }
       stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
-      const id = fileProposal(ctx, cred, c, req, { cls, sensitive: v.sensitive, note: typeof input.why === 'string' && input.why.trim() ? input.why.trim().slice(0, 200) : null, why: vd.why, id: newId(), bodyFile: null }).id;
+      const id = fileProposal(ctx, cred, c, req, { cls, sensitive: v.sensitive, note: typeof input.why === 'string' && input.why.trim() ? input.why.trim().slice(0, 200) : null, why: vd.why, id: newId(), bodyFile: null, at: cameAt }).id;
       save(); notifyOwner([id]);
       line(req, { verdict: 'proposed', proposal: id });
       return { ok: false, code: 'api_pending', error: `this command waits for the user's approval (${v.sensitive ? `sensitive: ${v.sensitive}; your tier is ${F.TIER_SAYS[tr.tier] || tr.tier} — only Full trust (write-all) runs a sensitive command without asking` : `a change under ${F.TIER_SAYS[tr.tier] || tr.tier}`})${landsSay}`, proposal: proposalView(state.proposals[id]), touch };
@@ -982,7 +999,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     return { ...r, ...(owed || {}), touch: { ...touch, ...(trusted.trust ? { trust: 'write-all' } : {}) } };
   }
   async function call(ctx, input = {}) {
-    const cred = String(input.cred || '');
+    const cred = String(input.cred || ''), cameAt = now();   // row B-8e40: the caller has the id it came with as of NOW; a change may land in any wait below
     { const pz = pausedOf(cred); if (pz) return { ok: false, code: 'store-blocked', error: pz.error }; }
     const line = (req, extra, o) => audit(cred, F.auditLine({ at: now(), principal: ctx, conv: ctx.id, cred, req, ...extra }), o);
     const asked = () => ({ method: String(input.method || '').toUpperCase().slice(0, 8), host: null, path: String(input.path || '').slice(0, 200), query: [] });
@@ -994,7 +1011,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     endOwnShapes(ctx, cred, tr);   // r9318 (2): a stopped conversation's shape ends at its own known not-member read
     const c = tr.tier !== 'none' ? credentialOf(cred) : null;
     if (!c) { const no = noTier(ctx); if (tr.tier === 'none' && allCreds().some((x) => x.id === cred)) line(asked(), { verdict: 'refused', code: no.code }); return no; }
-    if (Array.isArray(input.rclone)) return callRclone(ctx, input, cred, c, tr, line);   // B-1e09: the storage's direct road
+    if (Array.isArray(input.rclone)) return callRclone(ctx, input, cred, c, tr, line, cameAt);   // B-1e09: the storage's direct road
     // r14146: an http call on a storage whose ONE road is rclone — the refusal names that road
     if (!c.api && c.rclone) { line(asked(), { verdict: 'refused', code: 'api_cred_unsupported' }); return { ok: false, code: 'api_cred_unsupported', error: `this storage has no http API here — its one road is rclone: vibespace-channels api ${cred} rclone <command> (vibespace-channels api docs ${cred} lists the commands)` }; }
     const v = F.validateRequest(c, input);
@@ -1035,7 +1052,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (vd.action === 'propose' && !underHour && hold.held()) { line(req, { verdict: 'refused', code: 'api_unread' }); return { ...heldRefusal(), touch }; }   // r3005: held — no proposal filed into an unread list
     if (vd.action === 'propose' && !underHour) {
       // a proposal is a call of the budget, and one conversation keeps at most PENDING_MAX waiting (verify r1 M2)
-      const waiting = pending().filter((p) => p.cred === cred && p.conv === ctx.id).length;
+      const { n: waiting, no: unsaid } = waitingOf(ctx, cred, cameAt);
+      if (unsaid) { line(req, { verdict: 'refused', code: unsaid.code }); return { ...unsaid, touch }; }
       if (waiting >= F.PENDING_MAX) { line(req, { verdict: 'refused', code: 'api_budget' }); return { ok: false, code: 'api_budget', error: `${waiting} of your API proposals on this credential wait for the user already — \`vibespace-channels api wait <id>\` until one is decided`, touch }; }
       // r5729: the body is KEPT in its own file before the record names it (off the loop); after that await the tier, the hold and the
       // waiting count are asked again (a revoke, a hold, a second call may have landed meanwhile)
@@ -1046,11 +1064,11 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
         try { bodyFile = await keepBody(nid, req.body); } finally { filing.delete(nid); }
         if (!bodyFile) { line(req, { verdict: 'refused', code: 'api_body_not_kept' }); return { ok: false, code: 'api_body_not_kept', error: 'the call\'s body could not be kept on disk for the user\'s decision (the storage did not write it) — nothing was filed; call again', touch }; }
         const b2 = F.budgetCheck(stamps.get(`${cred}|${ctx.id}`) || [], now(), { perDay: tierNow(ctx, cred).perDay });   // r5729 (b): the budget asked AGAIN (calls in parallel)
-        const gone = tierNow(ctx, cred).tier === 'none' ? noTier(ctx) : hold.held() ? heldRefusal() : !b2.ok ? b2 : pending().filter((p) => p.cred === cred && p.conv === ctx.id).length >= F.PENDING_MAX ? { ok: false, code: 'api_budget', error: `${F.PENDING_MAX} of your API proposals on this credential wait for the user already — \`vibespace-channels api wait <id>\` until one is decided` } : null;
+        const w2 = waitingOf(ctx, cred, cameAt), gone = tierNow(ctx, cred).tier === 'none' ? noTier(ctx) : hold.held() ? heldRefusal() : !b2.ok ? b2 : w2.no ? w2.no : w2.n >= F.PENDING_MAX ? { ok: false, code: 'api_budget', error: `${F.PENDING_MAX} of your API proposals on this credential wait for the user already — \`vibespace-channels api wait <id>\` until one is decided` } : null;
         if (gone) { dropBodies([bodyFile]); line(req, { verdict: 'refused', code: gone.code }); return { ...gone, touch }; }
       }
       stamps.set(`${cred}|${ctx.id}`, [...(stamps.get(`${cred}|${ctx.id}`) || bs.stamps), now()]);
-      const id = fileProposal(ctx, cred, c, req, { cls, sensitive, note: typeof input.why === 'string' && input.why.trim() ? input.why.trim().slice(0, 200) : null, why: vd.why, id: nid, bodyFile }).id;
+      const id = fileProposal(ctx, cred, c, req, { cls, sensitive, note: typeof input.why === 'string' && input.why.trim() ? input.why.trim().slice(0, 200) : null, why: vd.why, id: nid, bodyFile, at: cameAt }).id;
       save(); notifyOwner([id]);
       line(req, { verdict: 'proposed', proposal: id, bodySha: req.body ? crypto.createHash('sha256').update(req.body).digest('hex') : null });
       return { ok: false, code: 'api_pending', error: `this call waits for the user's approval (${sensitive ? `sensitive: ${sensitive}; your tier is ${F.TIER_SAYS[tr.tier] || tr.tier} — only Full trust (write-all) runs a sensitive call without asking` : `a write under "ask each"${F.listJudged(c, req) ? `; ${F.readsSay(req.method)}` : ''}`}) — proposal ${id}; \`vibespace-channels api wait ${id}\` prints the outcome`, proposal: proposalView(state.proposals[id], { agent: true }), touch: { ...touch, proposalId: id } };
@@ -1085,8 +1103,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   /** One of the caller's OWN proposals (its outcome, for `wait`); another's = the uniform not-found. */
   function proposalFor(ctx, id) {
     if (hold.held()) return heldRefusal();
-    const p = state.proposals[String(id || '')];
-    if (!p || p.principal.id !== ctx.id || tierNow(ctx, p.cred).tier === 'none') return { ok: false, code: 'not-found', error: 'no such API proposal of yours' };
+    const p = state.proposals[String(id || '')], whose = SB.doneByOne(SB.doneBy(namesNow, String(ctx.id), now(), p ? [p] : [], askedBy, () => tierNow(ctx, p.cred).tier !== 'none')), no = SB.notShownOwn(whose);   // row B-8e40
+    if (no) return no;
+    if (!p || whose !== 'own' || tierNow(ctx, p.cred).tier === 'none') return { ok: false, code: 'not-found', error: 'no such API proposal of yours' };
     return { ok: true, proposal: proposalView(p, { agent: true }), ...(runLineOwed(p.id) ? LOG_OWED : {}) };
   }
   /** This conversation's own audit lines on one credential. */
@@ -1103,7 +1122,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // never reads a held store's silence as «the account was removed»)
     const mountsHeld = (() => { try { const m = getMounts(); return !!(m && typeof m.unreadWords === 'function' && m.unreadWords()); } catch { return false; } })();
     const windows = (() => { try { const t = now(); return (e && typeof e.apiWindows === 'function' ? e.apiWindows() : []).filter((w) => w.until > t).map((w) => { const h = hourRan.get(hourKey(w.cred, w.conv, w.cls, w.at)); return { ...w, ran: (h && h.n) || 0 }; }); } catch { return []; } })();   // r5809: the hour windows still open; r5931 (h): the calls each sent (this process's count)
-    return { ...(hold.held() ? { held: hold.words(), code: 'api_unread' } : {}), ok: true, ...(mountsHeld ? { mountsHeld: true } : {}), creds: allCreds().map((c) => ({ ...c, grants: rows.filter((g) => g.scope && g.scope.id === c.id).map((g) => ({ principal: g.principal, tier: g.api, perDay: g.perDay || null })), except: e && typeof e.apiExceptOf === 'function' ? e.apiExceptOf(c.id) : [], shapes: state.shapes.filter((s) => s.cred === c.id).map(shownPrincipal), sensitive: (F.vendorRowOf(credentialOf(c.id)) || { sensitive: [] }).sensitive.map((re) => re.source), ...(c.roads && c.roads.includes('rclone') ? { rcloneSensitive: [...F.RCLONE_SENSITIVE.map((x) => `rclone ${x}`), 'move-not-plainly-in'] } : {}) })), proposals: Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(0, 50).map((p) => proposalView(p)), windows };
+    return { ...(hold.held() ? { held: hold.words(), code: 'api_unread' } : {}), ok: true, ...(mountsHeld ? { mountsHeld: true } : {}), creds: allCreds().map((c) => ({ ...c, grants: rows.filter((g) => g.scope && g.scope.id === c.id).map((g) => ({ principal: g.principal, tier: g.api, perDay: g.perDay || null })), except: e && typeof e.apiExceptOf === 'function' ? e.apiExceptOf(c.id) : [], shapes: state.shapes.filter((s) => s.cred === c.id).map(shownPrincipal), sensitive: (F.vendorRowOf(credentialOf(c.id)) || { sensitive: [] }).sensitive.map((re) => re.source), ...(c.roads && c.roads.includes('rclone') ? { rcloneSensitive: [...F.RCLONE_SENSITIVE.map((x) => `rclone ${x}`), 'move-not-plainly-in'] } : {}) })), proposals: (() => { const list = Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(0, 50), who = askersNow(list); return list.map((p, i) => proposalView(p, { who: who[i] })); })(), windows };
   }
   async function setTiers(cred, list, { by = 'user', except = undefined, removeExcept = [] } = {}) {
     const e = eng();
@@ -1241,7 +1260,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       if (digest !== (p.frozen && p.frozen.digest)) return { ok: false, code: 'api_frozen_mismatch', error: 'the card you approved is not the request on record — reopen API access… and decide the card again' };
     }
     const req = F.thaw(p.frozen, bodyKept);
-    let ctx = judgedCtx(p.principal);   // the recorded list: its own mark + the hold now (主开发 05:42Z (3))
+    let ctx = askerCtx(p);   // the recorded list: its own mark + the hold now (主开发 05:42Z (3)); row B-8e40: by the id its conversation has now
     let c = credentialOf(p.cred);
     // a decided card that runs nothing is a refused call on its log line, like any other (lane channel-api-log-blank)
     const refused = (code) => audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req: req || p.frozen, verdict: 'refused', code, proposal: p.id, by }), { keep: true });
@@ -1253,6 +1272,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // the follow-owed read: Task Groups HELD and the card's access comes through a group — its tier is UNKNOWN: refused BY NAME, the card
     // stays pending (never used up on «no longer holds API access», a false end)
     if (tierNow(ctx, p.cred).tier === 'none' && heldTierUnknown(ctx, p.cred)) return unknownRefusal(p.principal);
+    const gives = always && p.offersAlways;
+    { const no = gives || tierNow(ctx, p.cred).tier === 'none' ? askerUnsaid(p) : null; if (no) return no; }   // row B-8e40: the id it was filed under has no access, and which it has now is not known: no false end, the card stays pending. «Always» is given to nobody then
     if (tierNow(ctx, p.cred).tier === 'none') { p.status = 'failed'; p.reason = 'the agent no longer holds API access to this credential — nothing ran'; refused('api_not_granted'); return refusedSaid('api_not_granted', p.reason); }
     // r14146 R3: A STORAGE'S COMMAND that would not start now (a locked vault, a busy or limited storage) is refused BEFORE the mark: the
     // card stays pending and can be approved again
@@ -1261,7 +1282,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (isRc) { const no = directNotReady(p.cred, rcCwd); if (no) return { ok: false, code: no.code, error: `${no.error} — the card is still pending: approve it again later` }; }
     const was = { decidedAt: p.decidedAt, decidedBy: p.decidedBy }, shapesBefore = state.shapes.length;
     p.status = 'running'; p.decidedAt = now(); p.decidedBy = by;
-    if (always && p.offersAlways) state.shapes.push({ id: `shape-${crypto.randomBytes(5).toString('hex')}`, cred: p.cred, principal: `${ctx.kind}:${ctx.id}`, principalName: ctx.name || null, groups: ctx.groups, ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : ctx.inheritedGroups && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...markOf(p.principal), shape: F.shapeOf(req), at: now(), by });   // the shape keeps the list's own mark
+    if (gives) state.shapes.push({ id: `shape-${crypto.randomBytes(5).toString('hex')}`, cred: p.cred, principal: `${ctx.kind}:${ctx.id}`, principalName: ctx.name || null, groups: ctx.groups, ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : ctx.inheritedGroups && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...markOf(p.principal), shape: F.shapeOf(req), at: now(), by });   // the shape keeps the list's own mark
     // B-574d: THE RUN'S MARK IS ON DISK BEFORE THE CALL RUNS — else NOTHING runs: a restart would offer the same card again and a second
     // Approve would call the vendor twice. The card goes back to pending, said by name (api_not_recorded).
     // S-channels (B-574d family 4, 主开发 r12116 / r12121 — THE APPROVE SENDS A PERSON'S WORDS TO A VENDOR: ONE PRESS, ONE SEND): the mark's
@@ -1287,13 +1308,15 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (hold.held()) { back(); return heldRefusal(); }   // r12122 (1): the hold asked again — it can rise while the hub serves (src/store-read-hold.js appeared(): the file found there after a «not there» start); held: nothing runs, the card back to pending
     if (state.proposals[p.id] !== p) { dropShape(); save(); notifyOwner([]); return { ok: false, code: 'not-found', error: 'no such API proposal' }; }   // pruned meanwhile (an agent's new card drops the oldest decided ones)
     { const pz = pausedOf(p.cred); if (pz) { back(); return { ok: false, code: 'store-blocked', error: pz.error }; } }   // B-f276: the card stays pending
-    ctx = judgedCtx(p.principal); c = credentialOf(p.cred);
+    ctx = askerCtx(p); c = credentialOf(p.cred);
     // r12488: the two refusals after the running mark landed take the card's earlier state AT the refusal (running, as the disk says:
     // nothing moves the card between this line and theirs) — never the copy from before the mark (a reader stepping back to pending
     // while the disk says running)
     const atRefusal = beforeOf(p);
     if (!c) { dropShape(); p.status = 'failed'; p.reason = 'the credential is gone'; refused('api_frozen_mismatch'); return refusedSaid('api_frozen_mismatch', p.reason, atRefusal); }
     if (tierNow(ctx, p.cred).tier === 'none' && heldTierUnknown(ctx, p.cred)) { back(); return unknownRefusal(p.principal); }   // the card stays pending
+    { const no = gives || tierNow(ctx, p.cred).tier === 'none' ? askerUnsaid(p) : null; if (no) { back(); return no; } }
+    if (shapeAdded) shapeAdded.principal = `${ctx.kind}:${ctx.id}`;   // row B-8e40: its id changed while the mark was being written
     if (tierNow(ctx, p.cred).tier === 'none') { dropShape(); p.status = 'failed'; p.reason = 'the agent no longer holds API access to this credential — nothing ran'; refused('api_not_granted'); return refusedSaid('api_not_granted', p.reason, atRefusal); }
     if (isRc) {
       { const no = directNotReady(p.cred, rcCwd); if (no) { back(); return { ok: false, code: no.code, error: `${no.error} — the card is still pending: approve it again later` }; } }
@@ -1382,16 +1405,17 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (!digest || digest !== (p.frozen && p.frozen.digest)) return { ok: false, code: 'api_frozen_mismatch', error: 'the card you pressed is not the request on record — reopen API access… and look again' };
     const orig = F.thaw(p.frozen, kept0), c = credentialOf(p.cred);
     if (!orig || !c) return { ok: false, code: 'api_frozen_mismatch', error: !orig ? (p.frozen.bodyFile && !kept0 ? 'the request\'s body is not on disk any more — nothing filed' : 'the frozen request no longer matches its digest — nothing filed') : 'the credential is gone' };
-    const ctx = judgedCtx(p.principal);   // the recorded list: its own mark + the hold now (主开发 05:42Z (3))
+    const askedAt = now(), ctx = askerCtx(p);   // the recorded list: its own mark + the hold now (主开发 05:42Z (3)); row B-8e40: by the id its conversation has now, and the new card is filed under it, as of now
     const tr = tierNow(ctx, p.cred);
     if (tr.tier === 'none' && heldTierUnknown(ctx, p.cred)) return unknownRefusal(p.principal);   // the follow-owed read: unknown, never «no longer holds»
+    { const no = askerUnsaid(p); if (no) return no; }
     if (tr.tier === 'none') return { ok: false, code: 'api_not_granted', error: 'the agent no longer holds API access to this credential — nothing filed' };
     const v = F.retarget(c, orig, p.redirect);
     if (!v.ok) return v;
     const cls = F.classOf(c, v.req), sensitive = F.sensitiveOf(c, v.req);
     const vd = F.verdict({ tier: tr.tier, cls, sensitive, shape: F.shapeOf(v.req), shapes: shapesOf(ctx, p.cred) });
     if (!vd.ok) return vd;
-    if (pending().filter((x) => x.cred === p.cred && x.conv === p.conv).length >= F.PENDING_MAX) return { ok: false, code: 'api_budget', error: `${F.PENDING_MAX} of this agent's API proposals on the credential wait already — decide one first` };
+    { const near = pending().filter((x) => x.cred === p.cred), who = askersNow(near); if (near.filter((x, i) => String(who[i].id || x.conv) === ctx.id).length >= F.PENDING_MAX) return { ok: false, code: 'api_budget', error: `${F.PENDING_MAX} of this agent's API proposals on the credential wait already — decide one first` }; }
     // r5729: the new card's body is kept in ITS OWN file first (off the loop); the card was not resubmitted meanwhile (asked again)
     const nid = newId();
     let nbf = null;
@@ -1401,7 +1425,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       if (!nbf) return { ok: false, code: 'api_body_not_kept', error: 'the new card\'s body could not be kept on disk (the storage did not write it) — nothing filed; press it again' };
       if (hold.held() || p.resubmittedAs || state.proposals[p.id] !== p) { dropBodies([nbf]); return hold.held() ? heldRefusal() : { ok: false, code: 'not-resubmittable', error: p.resubmittedAs ? `this card was resubmitted already (${p.resubmittedAs})` : 'no such API proposal' }; }
     }
-    const np = fileProposal({ ...ctx, groupsUnreadable: p.principal.groupsUnreadable === true }, p.cred, c, v.req, { cls, sensitive, note: p.note || null, why: 'resubmit', extra: { resubmitOf: p.id }, id: nid, bodyFile: nbf });   // the new record keeps the OLD list's mark (its groups were recorded then)
+    const np = fileProposal({ ...ctx, groupsUnreadable: p.principal.groupsUnreadable === true }, p.cred, c, v.req, { cls, sensitive, note: p.note || null, why: 'resubmit', extra: { resubmitOf: p.id }, id: nid, bodyFile: nbf, at: askedAt });   // the new record keeps the OLD list's mark (its groups were recorded then)
     p.resubmittedAs = np.id;
     audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req: v.req, verdict: 'resubmitted', proposal: np.id, by }), { keep: true });
     const { landed, left } = await land({ lines: [p.cred] }); notifyOwner([p.id, np.id]);   // S-channels: awaited (a second resubmit meanwhile finds resubmittedAs)
@@ -1495,10 +1519,15 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (!G.HOUR.includes(cls)) return { ok: false, code: 'window_class_not_allowed', error: 'an hour is offered for an upload or a large body only' };
     if (!conv || !allCreds().some((c) => c.id === cred)) return { ok: false, code: 'not-found', error: 'no such account or conversation' };
     const t0 = now();
-    const w = await e.setApiWindow(cred, { kind: 'agent', id: conv }, (entry) => WIN.open(entry, cls, { now: t0, by, shown: press.until }), { by });
+    // row B-8e40: the hour is the conversation's that goes on, whose calls the card draws. Not known, or not shown: nobody's. Two conversations' by now (the earlier id was opened again and asked for more): which of them the person means is not said
+    const drawn = (Array.isArray(press.items) ? press.items : []).map((it) => state.proposals[String((it && it.id) || '')]).filter((p) => p && p.conv === conv), askers = new Set();
+    for (const p of drawn) { const no = askerUnsaid(p); if (no) return no; askers.add(askerNow(p).id); }
+    if (askers.size > 1) return { ok: false, code: 'window_refused', error: 'the calls on this card are two conversations\' by now, and an hour belongs to one — the hour was not opened and nothing ran; approve them without it' };
+    const to = [...askers][0] || conv;
+    const w = await e.setApiWindow(cred, { kind: 'agent', id: to }, (entry) => WIN.open(entry, cls, { now: t0, by, shown: press.until }), { by });
     if (!w || !w.ok) return { ok: false, code: (w && w.code) || 'window_refused', error: (w && w.error) || 'the hour was not opened — nothing ran' };
     const hourLid = crypto.randomBytes(6).toString('hex');   // r11881: the hour's line by its OWN id (as an approved run's), its verdict read from its journal
-    const hourRing = audit(cred, F.auditLine({ at: t0, principal: { kind: 'agent', id: conv }, conv, cred, req: { method: '', host: null, path: '', query: [] }, verdict: 'window', code: cls }), { keep: by === 'user', id: hourLid });   // the hour opened: its class on the line (the window's end is in the grants audit)
+    const hourRing = audit(cred, F.auditLine({ at: t0, principal: { kind: 'agent', id: to }, conv: to, cred, req: { method: '', host: null, path: '', query: [] }, verdict: 'window', code: cls }), { keep: by === 'user', id: hourLid });   // the hour opened: its class on the line (the window's end is in the grants audit)
     const r = await approveMany({ ...press, cls }, { by });
     // B-574d family 2: the hour's line is a person's decision — on disk before the answer, through the press's one landing (save).
     // r11877 S1: ONE STALLED STORAGE, ONE BOUND, ON THE HOUR TOO — where the press's answer already said not on disk or owed, its flush
@@ -1556,8 +1585,17 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     state.shapes = kept;
     save(); notifyOwner([]);
   });
-  const close = () => { try { offShapeLift(); } catch { } hold.stop(); };
-  return { directAccessChanged, endRunningCommandsAtStart, creds, docs, call, keptFileOf, apiOrphans, removeApiOrphans, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, auditWritten, auditLost, lineOwedOf: runLineOwed, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
+  /** row B-8e40: the list of the ids that changed may answer otherwise by now (once it is known at a start, then at each change of the Task Group store): the pages and the cards hear of the calls that are another
+   *  id's now, and of the end of a time in which nobody could say it (what a card owes its conversation waits for that: src/server/channel-api-cards.js) */
+  let askersSaid = '';
+  const offNames = whenNames(() => {
+    const list = Object.values(state.proposals), who = askersNow(list); if (who.some((w) => w.unread)) return;
+    const moved = list.filter((p, i) => who[i].id && who[i].id !== p.conv), said = list.flatMap((p, i) => (who[i].id && who[i].id !== p.conv ? [`${p.id} ${who[i].id}`] : [])).join();
+    if (said === askersSaid && !askersOwed) return;
+    askersSaid = said; askersOwed = false; notifyOwner(moved.map((p) => p.id));
+  });
+  const close = () => { try { offShapeLift(); } catch { } try { offNames(); } catch { } hold.stop(); };
+  return { directAccessChanged, endRunningCommandsAtStart, creds, docs, call, keptFileOf, apiOrphans, removeApiOrphans, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, auditWritten, auditLost, askerOf, lineOwedOf: runLineOwed, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
 }
 
 module.exports = { create, AUDIT_RING_BYTES, TAIL_LINES, TAIL_BYTES };

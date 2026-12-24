@@ -9861,6 +9861,7 @@ export default {
   "Approved — the agent is woken by it from now on": "承認しました——今後これでエージェントが起こされます",
   "That request was already decided": "この申請はすでに決定済みです",
   "Task Groups cannot be read right now, and this access depends on one \u2014 nothing ran; the card stays. Decide it again once they read.": "いまタスクグループを読めません。このアクセスはタスクグループによって決まります — 何も実行していません。カードは残ります。読めるようになってから決めてください。",
+  "This was asked under an id its conversation may no longer have, and nothing shows which one it has now — nothing ran; the card stays. Reject it and let the agent ask again.": "これはある ID で出されましたが、その会話は今はもうその ID ではないかもしれず、どれになったかを示す記録がありません — 何も実行していません。カードは残ります。却下して、エージェントにもう一度出させてください。",
   "This was filed while Task Groups could not be read, and this access depends on one \u2014 nothing ran. Reject it and let the agent ask again.": "これはタスクグループを読めない間に出されたもので、このアクセスはタスクグループによって決まります — 何も実行していません。却下して、エージェントにもう一度依頼させてください。",
   "Agents see the list of group chats": "エージェントがグループチャットの一覧を見られる",
   "Agents see the list of single chats": "エージェントが個別チャットの一覧を見られる",

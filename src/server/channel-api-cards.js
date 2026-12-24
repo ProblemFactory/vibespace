@@ -43,7 +43,7 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
   // the orchestrator's whole file (its writer's owed bytes first, r4939) at every records() — every sync, every listing — and hashed every
   // body again: the bodies inside it are megabytes. The memory is the newest state too (what r4939's owed bytes were for)
   const frozenFacts = (a) => (a && typeof a.frozenFactsOf === 'function' ? (id) => { try { return a.frozenFactsOf(id); } catch { return null; } } : () => null);
-  const ctxOf = (p) => ({ kind: p.principal.kind, id: p.principal.id, name: p.principal.name, groups: p.principal.groups || [], inheritedGroups: p.principal.inheritedGroups === null ? null : (p.principal.inheritedGroups || []), ...(p.principal.groupsUnreadable === true ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact() });   // a RECORDED principal carries the hold too (主开发 05:42Z (3)); today's one reader (liveness) returns before it while held, so the spread is inert there — kept so every principal built here hands the fact (the census reads it per site)
+  const ctxOf = (p) => ({ kind: p.principal.kind, id: p.convNow || p.principal.id, name: p.principal.name, groups: p.principal.groups || [], inheritedGroups: p.principal.inheritedGroups === null ? null : (p.principal.inheritedGroups || []), ...(p.principal.groupsUnreadable === true ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact() });   // a RECORDED principal carries the hold too (主开发 05:42Z (3)); today's one reader (liveness) returns before it while held, so the spread is inert there — kept so every principal built here hands the fact (the census reads it per site)
   /** The call's chat NAMED from what the channel store knows (card grammar ②) — and the conversation it opens; else nothing (the card shows the id chip). */
   const objectOf = (p) => {
     const o = W.wordsOf(p).object;
@@ -61,7 +61,7 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
     return (v.proposals || []).map((p) => {
       const f = fz(p.id);
       const cred = (v.creds || []).find((c) => c.id === p.cred);
-      const g = cred && p.principal ? (cred.grants || []).find((x) => x.principal && x.principal.id === p.principal.id) : null;
+      const g = cred && p.principal ? (cred.grants || []).find((x) => x.principal && x.principal.id === (p.convNow || p.principal.id)) : null;   // row B-8e40: its access stands under the id it has now
       return {
         ...p, headers: f ? f.headers || {} : {}, bodySha: f ? f.bodySha || null : null,
         tier: g ? g.tier : null, shape: p.offersAlways ? F.shapeOf({ method: p.method, host: p.host, path: p.path }) : null,
@@ -75,6 +75,7 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
       // B-f276 family unit 2 (the census's MS1): a mount's lent client is UNKNOWN while mounts.json is held — never «removed»
       if (!credIds.has(p.cred)) return mountsHeld && String(p.cred || '').startsWith('mount:') ? null : 'the account was removed';
       let mine = null;
+      if (p.convUnsaid) return null;   // row B-8e40: whose it is now is not known, or not shown: a card never ENDS on it
       if (require('./groups-hold.js').held() || (p.principal && p.principal.groupsUnreadable === true)) return null;   // Task Groups held unread, or the card filed while they were: its tier is unknown — a card never ENDS on it («withdrawn» would be false)
       { let gu = true; try { gu = grantsUnread() === true; } catch { gu = true; } if (gu) return null; }   // r3059 wall: the grants unread — the tier is unknown, a card never ENDS on it («withdrawn» would be false)
       try { mine = a.creds(ctxOf(p)); } catch { return null; }   // an unreadable tier decides nothing
@@ -86,15 +87,25 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
     const a = A(), owed = !!(a && typeof a.lineOwedOf === 'function' && a.lineOwedOf(p.id));
     const text = C.receiptText(p, { owed });
     if (!text || !p.conv || !deliver) return;
+    // row B-8e40: told to the conversation that asked, by the id it has now. Not known just now: owed still, asked again at the next pass (the orchestrator says when the list reads), as long as any receipt is
+    // (24 h). Not shown: nothing is sent on a guess; the card says how it ended, and its journal line why nobody was told
+    if (p.convUnsaid === 'unread') return;
+    if (p.convUnsaid) { st.receipt = { at: now(), how: 'kept', fate: C.fateOf(p) }; log.warn(`[channel-api-cards] ${p.id}: how it ended was told to nobody — which conversation asked for it is not shown by the ids VibeSpace keeps`); return; }
+    // asked again at each step, not of the records this pass began with: a change may have landed in a wait since
+    // (a hold that began meanwhile: not known again, so it is told to nobody yet and stays owed, as above)
+    const nowOf = () => (a && typeof a.askerOf === 'function' && a.askerOf(p.id)) || {}, w0 = nowOf(); if (w0.unread) return;
+    let to = w0.id || p.convNow || p.conv;
     let r = null;
     if (typeof deliver.deliverToConversation === 'function') {
-      try { r = await deliver.deliverToConversation(p.conv, text, { kind: 'notification', noWake: true, spendReason: 'channel-receipt', fromName: 'Channels · API' }); } catch (e) { r = { ok: false, reason: (e && e.message) || String(e) }; }
+      try { r = await deliver.deliverToConversation(to, text, { kind: 'notification', noWake: true, spendReason: 'channel-receipt', fromName: 'Channels · API' }); } catch (e) { r = { ok: false, reason: (e && e.message) || String(e) }; }
     }
     if (!(r && r.ok) && typeof deliver.stashFor === 'function') {
-      try { const st0 = deliver.stashFor(p.conv, { source: 'channel-receipt', kind: 'notification', fromName: 'Channels · API', text, ref: p.id }); r = { ok: true, stashed: true, ...(st0 && st0.stored === false && (st0.taken || st0.kept) ? { notOnDisk: true } : {}) }; if (r.notOnDisk) log.warn(`[channel-api-cards] ${p.id}: the receipt ${st0.why}`); }   // r3919 (the class): TAKEN while the list is unread — the record carries the mark, as the Outbox's receipt does
+      const w1 = nowOf(); if (w1.unread) return;   // nothing went out
+      to = w1.id || to;
+      try { const st0 = deliver.stashFor(to, { source: 'channel-receipt', kind: 'notification', fromName: 'Channels · API', text, ref: p.id }); r = { ok: true, stashed: true, ...(st0 && st0.stored === false && (st0.taken || st0.kept) ? { notOnDisk: true } : {}) }; if (r.notOnDisk) log.warn(`[channel-api-cards] ${p.id}: the receipt ${st0.why}`); }   // r3919 (the class): TAKEN while the list is unread — the record carries the mark, as the Outbox's receipt does
       catch (e) { r = { ok: false, reason: (e && e.message) || String(e) }; }
     }
-    st.receipt = { at: now(), how: r && r.ok ? (r.stashed ? 'stashed' : 'delivered') : 'undelivered', fate: C.fateOf(p), ...(r && r.notOnDisk ? { notOnDisk: true } : {}) };
+    st.receipt = { at: now(), ...(to !== p.conv ? { to } : {}), how: r && r.ok ? (r.stashed ? 'stashed' : 'delivered') : 'undelivered', fate: C.fateOf(p), ...(r && r.notOnDisk ? { notOnDisk: true } : {}) };
   }
   // r4023 (small): AN API receipt's mark has NO END after a restart that lost its entry (no «lost» like the Outbox's): nothing draws this
   // record's receipt today (no page, no CLI) — named here, not built; the day a drawer reads it, it gets the Outbox's end
@@ -106,7 +117,7 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
     if (!marked.length) return;
     const byId = new Map(records().map((r) => [r.id, r]));   // ONE read of the records (never one a receipt)
     let n = 0;
-    for (const [id, st] of marked) { const p = byId.get(id); if (p && p.conv && deliver.stashOnDisk(p.conv, id)) { delete st.receipt.notOnDisk; n++; } }
+    for (const [id, st] of marked) { const p = byId.get(id); if (p && p.conv && deliver.stashOnDisk(st.receipt.to || p.conv, id)) { delete st.receipt.notOnDisk; n++; } }
     if (n) save();
   } catch (e) { log.warn(`[channel-api-cards] the receipts' marks: ${(e && e.message) || e}`); } };
   try { if (deliver && typeof deliver.onStashLift === 'function') deliver.onStashLift(clearMarks); } catch { }

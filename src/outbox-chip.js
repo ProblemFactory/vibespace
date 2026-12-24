@@ -32,7 +32,7 @@
  *     replaced one too — its card names the newer one), in the list's order; no filter ⇒ the list as it is.
  *   apiFilterOf(cards, filter) — the raw-API proposals the same conversation filed: the record's `conv` (channel-api.js
  *     fileProposal writes `conv: ctx.id`, the agent principal's id — the id a message proposal's `draftedBy.id` carries), else
- *     its `principal.id`; never a display name.
+ *     its `principal.id`; never a display name. `convNow` before both, where that conversation has another id by now (row B-8e40).
  */
 
 const { outboxCensus } = require('./outbox-census.js');   // PURE → PURE: the Outbox window's head census — the chip is the same call
@@ -82,7 +82,7 @@ function outboxFilterOf(proposals, filter) {
 function apiFilterOf(cards, filter) {
   const list = Array.isArray(cards) ? cards.filter(Boolean) : [];
   const keys = filter ? keysOf(filter.keys) : [];
-  return keys.length ? list.filter((r) => keys.includes(String(r.conv != null ? r.conv : (r.principal && r.principal.id) || ''))) : list;
+  return keys.length ? list.filter((r) => keys.includes(String(r.convNow || (r.conv != null ? r.conv : (r.principal && r.principal.id) || '')))) : list;
 }
 
 function outboxRowsOf({ proposals = [], apiCards = [] } = {}, filter = null) {

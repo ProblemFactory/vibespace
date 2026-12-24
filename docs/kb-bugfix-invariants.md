@@ -13605,8 +13605,9 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 ## THE DRAFT STAYED BEHIND (row B-8e40, 主开发 r16934, lane bl-fleet, 2026-12-24 — read from the code and formed by legs; no case of it was looked for on an instance)
 
 - What an agent proposes for the Outbox keeps the id its conversation had then. Where a resume gave the conversation another one, its grants, Task Groups, jobs and status moved with it, the draft did not: the word of what the person decided went to the earlier id, the conversation was told it had no such proposal, and the chip under its chat counted nothing. Where the earlier id was opened again, that conversation was the one asked and told.
+- A raw API call that waited for the person's Approve did the same, and was ended: its access had moved with the id, so the cards' next pass found none under the old one and closed it as «withdrawn».
 - THE CURE is one ask at every door, not a second writer: who that id is called now is on the Task Groups' list already, by time. ⇒ kb-file-structure «WHOSE A DRAFT IS NOW».
 - 不变量: a thing that is USED may have two users after a change of an id (the vault's rule); a thing that is DONE has one doer. Which of the two a kept thing is, is said beside its door.
 - 不变量: what is owed to somebody nobody can name just now is kept where it is written and says so; it is never sent to the old name for want of a better one, and never dropped.
 - 不变量: «not known now» is told to whoever asks, for any id: said of one's own alone it tells a stranger what stands there.
-- Gate: scripts/test-draft-follows-conversation.mjs (each law beside a copy without it).
+- Gates: scripts/test-draft-follows-conversation.mjs, scripts/test-api-call-follows-conversation.mjs (each law beside a copy without it).

@@ -214,10 +214,10 @@ await om("userTodos.resolveAnswered([st.todoId], 'channel-api', C.resolvedFactOf
 await om("if ((st.todoId && !st.moved) || !todos('add')) continue;", "if (!todos('add')) continue;", 'oneItem');
 await om("{ await receiptFor(p, st); dirty = true; }", '{ dirty = true; }', 'receipt');
 await om('const text = C.receiptText(p, { owed });', 'const text = C.receiptText(p);', 'receiptOwed');   // r11877 S4: the release's receipt road (the word not asked)
-await om("try { const st0 = deliver.stashFor(p.conv,", 'try { const st0 = 0 && deliver.stashFor(p.conv,', 'expired');
+await om("try { const st0 = deliver.stashFor(to,", 'try { const st0 = 0 && deliver.stashFor(to,', 'expired');
 await om("fate: C.fateOf(p), ...(r && r.notOnDisk ? { notOnDisk: true } : {}) };", 'fate: C.fateOf(p) };', 'takenMarked');   // r3919: the record without its mark
-await om("for (const [id, st] of marked) { const p = byId.get(id); if (p && p.conv && deliver.stashOnDisk(p.conv, id)) { delete st.receipt.notOnDisk; n++; } }", '', 'markLeavesAtLift');   // r3919: a clearer that never clears
-await om("if (p && p.conv && deliver.stashOnDisk(p.conv, id)) { delete st.receipt.notOnDisk; n++; }", 'if (p && p.conv) { delete st.receipt.notOnDisk; n++; }', 'markStaysOnFailedWrite');   // r3988: a clearer that does not ask the stash's word
+await om("for (const [id, st] of marked) { const p = byId.get(id); if (p && p.conv && deliver.stashOnDisk(st.receipt.to || p.conv, id)) { delete st.receipt.notOnDisk; n++; } }", '', 'markLeavesAtLift');   // r3919: a clearer that never clears
+await om("if (p && p.conv && deliver.stashOnDisk(st.receipt.to || p.conv, id)) { delete st.receipt.notOnDisk; n++; }", 'if (p && p.conv) { delete st.receipt.notOnDisk; n++; }', 'markStaysOnFailedWrite');   // r3988: a clearer that does not ask the stash's word
 {
   // RED CONTROL (the base): without the hold a decision its CLI waits on is ALSO filed as a receipt message
   const f = mutant('src/server/channel-api-cards.js', ' && heldInline(p)) continue;', ' && false) continue;');

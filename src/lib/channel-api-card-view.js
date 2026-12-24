@@ -24,6 +24,7 @@ export function heldRefusalText(code) {
   if (code === 'api_body_not_kept') return t('The body could not be kept on disk (the storage did not write it) — nothing was filed; press it again');
   if (code === 'groups_unreadable') return t('Task Groups cannot be read right now, and this access depends on one — nothing ran; the card stays. Decide it again once they read.');
   if (code === 'groups_unknown_filed') return t('This was filed while Task Groups could not be read, and this access depends on one — nothing ran. Reject it and let the agent ask again.');
+  if (code === 'owner_not_shown') return t('This was asked under an id its conversation may no longer have, and nothing shows which one it has now — nothing ran; the card stays. Reject it and let the agent ask again.');   // row B-8e40
   return null;
 }
 /** Approve / Reject / 重新提交 — the same route from every surface; Approve and Resubmit name the frozen digest they were

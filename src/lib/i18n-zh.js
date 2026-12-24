@@ -9862,6 +9862,7 @@ export default {
   "Approved — the agent is woken by it from now on": "已批准——从现在起它会唤醒这个 agent",
   "That request was already decided": "这个申请已经处理过了",
   "Task Groups cannot be read right now, and this access depends on one \u2014 nothing ran; the card stays. Decide it again once they read.": "现在读不到任务组，而这项权限取决于任务组——什么都没有运行；卡片保留。等任务组读到后再决定。",
+  "This was asked under an id its conversation may no longer have, and nothing shows which one it has now — nothing ran; the card stays. Reject it and let the agent ask again.": "这是用一个 id 提出的, 而它的对话现在可能已经不用那个 id 了, 也没有记录说明换成了哪个 —— 什么都没有运行; 卡片仍在。请拒绝它, 让 agent 再提一次。",
   "This was filed while Task Groups could not be read, and this access depends on one \u2014 nothing ran. Reject it and let the agent ask again.": "这项请求是在读不到任务组时提交的，而这项权限取决于任务组——什么都没有运行。请拒绝它，让 agent 重新请求。",
   "Agents see the list of group chats": "agent 可以看到群聊列表",
   "Agents see the list of single chats": "agent 可以看到单聊列表",
