@@ -867,7 +867,7 @@ function create({
     const ordered = {};
     for (const t of decl) if (Object.prototype.hasOwnProperty.call(next, t.id)) ordered[t.id] = next[t.id];
     const text = UL.userLayerText(ordered);
-    const w = (await onMachine(h, 'write-user', { dir: d, text }, by || undefined)) || await writeUserRemote(h, d, text);
+    const w = (await onMachine(h, 'write-user', { dir: d, text }, by || undefined)) || await writeUserRemote(h, d, text, by);
     if (!w.ok) return w;
     const file = path.posix.join(d, M.USER_FILE);
     const mtime = Number.isFinite(w.mtime) ? w.mtime : null;   // the machine's own lstat after the rename (the sh rung says none)
@@ -877,8 +877,8 @@ function create({
     return { ok: true, set: ordered, values: UL.userValues(r.manifest, { tweaks: ordered }).values };
   }
   /** user.json on a daemon-less ssh host (the sh rung): ONE command through RemoteFs (remoteUserWriteScript). */
-  async function writeUserRemote(h, d, text) {
-    const rfs = getRemoteFs();
+  async function writeUserRemote(h, d, text, by) {
+    const own = getRemoteFs(), rfs = own && by && typeof own.as === 'function' ? own.as(by) : own;
     if (!rfs || typeof rfs._run !== 'function') return fail('no_remote', 'writing on another machine is not available on this server');
     let out;
     try { out = await rfs._run(h, RC.remoteCommand(remoteUserWriteScript(), [d, userBytesArg(text)]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 64 * 1024 }); }

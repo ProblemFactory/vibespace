@@ -1823,7 +1823,7 @@ class HostManager {
 
   /** Remote $HOME, cached per host — injection needs ABSOLUTE remote paths
    *  (agent file tools don't expand ~ or $HOME). */
-  async homeDir(h) {
+  async homeDir(h, { by = 'system:hosts' } = {}) {
     if (!this._homes) this._homes = new Map();
     if (this._homes.has(h.id)) return this._homes.get(h.id);
     try {
@@ -1838,7 +1838,7 @@ class HostManager {
         // B-9644 (r12253 item 21): a Windows machine's home is its hello's own, with forward slashes — never Git Bash's /c/… form
         const wh = windowsHomeOf(helloOf(dm));
         if (wh) { this._homes.set(h.id, wh); return wh; }
-        out = String((await dm.runCmd('sh', ['-c', 'echo "$HOME"'], { by: 'system:hosts' })).stdout || '').trim().split('\n').pop().trim();
+        out = String((await dm.runCmd('sh', ['-c', 'echo "$HOME"'], { by })).stdout || '').trim().split('\n').pop().trim();
       } else {
         out = String(await this._ssh(h, 'echo "$HOME"')).trim().split('\n').pop().trim();
       }

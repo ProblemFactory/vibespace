@@ -82,8 +82,8 @@ async function world(name, { Engine = DE, Routes = registerDesignRoutes, sendRes
     get: (id) => (id === 'box' ? { id: 'box', name: 'box', transport: 'dial' } : null),
     dataPlaneOn: () => true,
     deviceBounded: async () => ({
-      runCmd: (cmd, args, { timeoutMs } = {}) => new Promise((resolve) => {
-        rec.runs += 1;
+      runCmd: (cmd, args, { timeoutMs, by = null } = {}) => new Promise((resolve) => {
+        rec.runs += 1; rec.runBy = by;
         execFile(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: timeoutMs }, (err, stdout, stderr) => resolve({ code: err ? (err.code || 1) : 0, stdout, stderr }));
       }),
       ...(device ? device(rec) : {}),   // dc-twins M1: a daemon that DECLARES ops (status().info.capabilities)
@@ -293,6 +293,10 @@ console.log('§3b a daemon that serves design-fs = ONE op through THE shared mod
   await WP.call('POST', '/api/agent/design/register', { token: 'vsst_remote', body: { dir: DIR } });
   await WP.call('GET', `/api/design?host=box&dir=${encodeURIComponent(DIR)}`);
   ok(gateOf(pre.includes('const dm = null;')) && WP.rec.runs === 1 && WP.rec.dfs.length === 0, `CONTROL: the pre-twin engine asks a Windows agent for sh (${WP.rec.runs} sh, ${WP.rec.dfs.length} design-fs) — the leg above goes red on it`);
+  const RS = knobFolder(WP.base, 'dknobs-sh');
+  await WP.call('POST', '/api/agent/design/register', { token: 'vsst_remote', body: { dir: RS } });
+  const rs = await WP.call('POST', '/api/design/tweaks', { body: { host: 'box', dir: RS, values: { accent: '#abcdef' } } });
+  ok(gateOf(rs.body.ok) && gateOf(/^human:/.test(WP.rec.runBy)) && JSON.parse(fs.readFileSync(path.join(RS, 'user.json'), 'utf8')).tweaks.accent === '#abcdef', 'an agent that serves no design-fs: the knob is written by the one command, in the name of the person who turned it (row B-0577)', { body: rs.body, by: WP.rec.runBy });
   await WP.close();
 }
 

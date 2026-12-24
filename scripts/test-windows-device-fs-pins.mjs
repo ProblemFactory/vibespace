@@ -31,7 +31,7 @@ const TABLE = [
   // B-69ec: the remote CLI ask of a person's create (src/server/remote-cli.js) carries its consent — the consent rides the request
   // only: runCmd (src/agentd/client.js) asks THE DOOR before it, so a Windows machine with no `sh` refuses it by name, as the plain probe on the next line of `_hostShell`
   { file: 'src/hosts.js', has: "if (consent) { const rc = await dm.runCmd('sh', ['-c', script], { timeoutMs, by, consent: true, ...(env ? { env } : {}) });", verdict: 'refused', how: DOOR },
-  { file: 'src/hosts.js', has: "out = String((await dm.runCmd('sh', ['-c', 'echo \"$HOME\"'], { by: 'system:hosts' })).stdout", verdict: 'refused', how: DOOR },
+  { file: 'src/hosts.js', has: "out = String((await dm.runCmd('sh', ['-c', 'echo \"$HOME\"'], { by })).stdout", verdict: 'refused', how: DOOR },
   { file: 'src/hosts.js', has: "for c in dtach node claude codex", verdict: 'refused', how: DOOR },
   { file: 'src/hosts.js', has: "out = String((await dm.runCmd('sh', ['-c', cmd], { timeoutMs: 10000, by })).stdout", verdict: 'refused', how: DOOR },
   { file: 'src/hosts.js', has: "try { const dm = await this.deviceBounded(id, 4000); const r = await ownBound(dm.runCmd('sh', ['-c', DS.SLICE_TEXT, 'sh', ...args], { timeoutMs: RUN_MS, waitMs: RUN_MS * 1.5, by }), RUN_MS * 1.25);", verdict: 'refused', how: DOOR + ' (lane path-field: the path field\'s slice — the field says «the machine did not answer: …» with the refusal)' },

@@ -47,7 +47,7 @@ const DA = require('../src/device-acts.js');
 const DAU = require('../src/device-audit.js');
 const ALERTS = require('../src/server/device-alerts.js');
 const { DeviceManager } = require('../src/agentd/client.js');
-const { censusActCalls } = await import('./device-acts-census.mjs');
+const { censusActCalls, censusHubNamed, HUB_NAMED } = await import('./device-acts-census.mjs');
 
 let pass = 0, fail = 0;
 const ok = (c, m, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + m); } else { fail++; console.log('  ✗ ' + m + (e !== undefined ? '\n    ' + String(typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 900) : '')); } };
@@ -694,6 +694,21 @@ console.log('— ⑧ the census: every hub act call names who asked');
   const cut = h.replace("const r = await dm.runCmd('sh', ['-c', script], { timeoutMs, by, ...(env ? { env } : {}) });", "const r = await dm.runCmd('sh', ['-c', script], { timeoutMs, ...(env ? { env } : {}) });");
   const m = censusActCalls({ root: REPO, files: ['src/hosts.js'], override: { 'src/hosts.js': cut } });
   ok(cut !== h && m.missing.length === 1 && m.missing[0].method === 'runCmd', 'MUTANT: hosts.js _hostShell run-cmd without by ⇒ RED', m.missing);
+}
+
+console.log('— ⑧ b who pressed: each place that acts on a machine in the hub\'s own name has its answer (row B-0577)');
+{
+  const said = (override) => {
+    const at = (f, w) => `${f} · ${w}`, rows = new Map(HUB_NAMED.map((r) => [at(r[0], r[1]), r])), found = censusHubNamed({ root: REPO, override }), here = new Set(found.map((s) => at(s.file, s.what)));
+    return { found, without: found.filter((s) => !rows.has(at(s.file, s.what))).map((s) => `${at(s.file, s.what)} ×${s.n} (line ${s.lines.join(', ')})`), moved: found.filter((s) => rows.has(at(s.file, s.what)) && rows.get(at(s.file, s.what))[2] !== s.n).map((s) => `${at(s.file, s.what)}: ${rows.get(at(s.file, s.what))[2]} → ${s.n} (line ${s.lines.join(', ')})`), gone: [...rows.keys()].filter((k) => !here.has(k)) };
+  };
+  const now = said({}), yes = HUB_NAMED.filter((r) => r[3] === 'yes');
+  ok(now.found.length >= 30 && !now.without.length && !now.moved.length && !now.gone.length, `${now.found.length} places act on a machine in the hub's own name, each in the list with its answer; a person's press still comes unnamed by ${yes.length} of them`, { without: now.without, moved: now.moved, gone: now.gone });
+  ok(HUB_NAMED.every((r) => r.length === 5 && ['yes', 'no'].includes(r[3]) && r[4].length > 8) && new Set(HUB_NAMED.map((r) => r[0] + r[1])).size === HUB_NAMED.length, 'every row says yes or no, and why; none stands twice', HUB_NAMED.filter((r) => !['yes', 'no'].includes(r[3])));
+  const start = read('src/ws-create.js'), bare = start.replace("{ timeoutMs: 5000, by: ws._actBy || undefined }", '{ timeoutMs: 5000 }'), named = said({ 'src/ws-create.js': bare });
+  ok(bare !== start && named.without.length === 1 && /^src\/ws-create\.js · _hostShell\(\) ×1 /.test(named.without[0]), 'RED (a start\'s look at its folder that names nobody, a copy): said as a place without an answer', named.without);
+  const fresh = said({ 'src/made-up.js': "async function f(dm) { await dm.fsWrite('/x', 'y', { by: 'system:made-up' }); }" }), took = said({ 'src/ctx-sync.js': '' }), twice = said({ 'src/ctx-sync.js': `${read('src/ctx-sync.js')}\nconst AGAIN = 'system:ctx-sync';\n` });
+  ok(fresh.without.join().startsWith('src/made-up.js · system:made-up ×1') && took.gone.join() === 'src/ctx-sync.js · system:ctx-sync' && twice.moved.join().startsWith('src/ctx-sync.js · system:ctx-sync: 1 → 2'), 'RED (copies): a new name, a second place of a known one, and a place that went are each said', { fresh: fresh.without, took: took.gone, twice: twice.moved });
 }
 
 // r5950 (lane lg-remote-hardening): the watch's ledger and the alerts' record ride the process's store writer — on disk before the folder goes

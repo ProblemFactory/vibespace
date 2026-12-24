@@ -721,7 +721,7 @@ try {
     const f2 = await pushRefused(MMm, 'm2');
     ok(!!f2.err && f2.err.code === 'machine_being_removed' && f2.order.join() === 'push refused,removal answered' && f2.unmountRan && f2.revoked.includes('tok-made') && f2.doors >= 1 && f2.unfwd.includes(4242) && f2.recs === 0,
       'M2 (r12394 (i)+(ii)) a push whose machine-side mount is MADE when the machine\'s removal begins: the removal waits for it; refused at its record, it unmounts on the machine, revokes its pass, releases its tunnel port and closes its door — then «no mount is added», true', f2);
-    const UNDO = "      if (refused) { undone = true; throw await this._undoUnrecordedPush(rec, door, refused); } }";
+    const UNDO = "      if (refused) { undone = true; throw await this._undoUnrecordedPush(rec, door, refused, by); } }";
     let f2x = null, z2x = null;
     try { f2x = await pushRefused(copyOf(MM, [[UNDO, '      if (refused) throw refused; }']], 'm2-no-undo'), 'm2-x'); } catch (e) { z2x = e.message; }
     ok(!!f2x && f2x.err && f2x.err.code === 'machine_being_removed' && !f2x.unmountRan,

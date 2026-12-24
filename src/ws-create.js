@@ -626,7 +626,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           }
           if (!cwd) {
             if (data.hostId && hosts) {
-              try { const hh = hosts.get(data.hostId); cwd = (hh && await hosts.homeDir(hh)) || ''; } catch { }
+              try { const hh = hosts.get(data.hostId); cwd = (hh && await hosts.homeDir(hh, { by: ws._actBy || undefined })) || ''; } catch { }
             }
             if (!cwd) cwd = os.homedir();
           } else {   // 主开发 r7317 (6): a SHELL asks the start door too — refused like a conversation, never the bare folder, never $HOME in
@@ -656,7 +656,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   // own `cd` reads it (no home step); a refusal of the builder (a NUL, a length) is a probe failure, never a blocked create
                   const RCW = require('./remote-command.js');
                   const out = await Promise.race([
-                    hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; [ -d "$d" ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, [cwd]), { timeoutMs: 5000 }),
+                    hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; [ -d "$d" ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, [cwd]), { timeoutMs: 5000, by: ws._actBy || undefined }),   // row B-0577: the start's own looks are its presser's
                     new Promise((r) => setTimeout(() => r(''), 5500)),
                   ]);
                   missing = String(out).includes('__VS_DIR_MISSING__');
@@ -704,7 +704,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   const hh = hosts.get(data.hostId);
                   // 主开发 r14049 (B-3972 S2): the folder the builder's encoded argument; mkdir ends its options (a folder «-x» was read as one)
                   const RCW = require('./remote-command.js');
-                  const out = hh ? await hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; mkdir -p -- "$d" && echo __VS_MKDIR_OK__`, [cwd]), { timeoutMs: 8000 }) : '';
+                  const out = hh ? await hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; mkdir -p -- "$d" && echo __VS_MKDIR_OK__`, [cwd]), { timeoutMs: 8000, by: ws._actBy || undefined }) : '';
                   made = String(out).includes('__VS_MKDIR_OK__');
                 }
               } catch { }
@@ -807,7 +807,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   const RCW = require('./remote-command.js');
                   const out = await Promise.race([
                     hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; cd -- "$d" 2>/dev/null && git rev-parse --is-inside-work-tree 2>/dev/null && echo __VS_GIT_OK__ || echo __VS_GIT_NO__; `
-                      + `grep -l '"WorktreeCreate"' "$HOME/.claude/settings.json" .claude/settings.json .claude/settings.local.json 2>/dev/null | head -1 | grep -q . && echo __VS_WTHOOK_YES__ || echo __VS_WTHOOK_NO__`, [cwd]), { timeoutMs: 8000 }),
+                      + `grep -l '"WorktreeCreate"' "$HOME/.claude/settings.json" .claude/settings.json .claude/settings.local.json 2>/dev/null | head -1 | grep -q . && echo __VS_WTHOOK_YES__ || echo __VS_WTHOOK_NO__`, [cwd]), { timeoutMs: 8000, by: ws._actBy || undefined }),
                     new Promise((r) => setTimeout(() => r(''), 8500)),
                   ]);
                   const txt = String(out);

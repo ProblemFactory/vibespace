@@ -54,3 +54,101 @@ export function censusActCalls({ root, files = null, override = {} } = {}) {
   }
   return { calls, missing: calls.filter((c) => !c.ok) };
 }
+
+// ── WHO PRESSED (row B-0577) ─────────────────────────────────────────────────────────────────────────────────────────
+// A person's press on another machine is judged as that person's act; one asked in the hub's own name (`system:…`) is judged by that
+// machine's Hub automation list, though somebody pressed. censusHubNamed finds every place that asks in the hub's own name:
+//   · the name written out (`'system:ctx-sync'`), a function's default aside;
+//   · a call that hands no `by` to a function whose default is such a name (`hosts._hostShell(h, script, { timeoutMs })`).
+// HUB_NAMED holds each of them with its answer to one question — CAN A PERSON'S PRESS COME THIS WAY UNNAMED? — and why. A new place is red
+// until it is answered here; so is one that went.
+
+const HUB_NAME = /^system:[a-z][a-z-]*$/;
+/** Names other code uses too: which receiver makes the call one of these functions. */
+const RECEIVER = { call: /(?:\bacc\(\)|\baccess)$/, find: /\bholds$/, holderOf: /\bholds$/, test: /\bhosts$/, pin: /\bma$/ };
+/** The cluster's own names for groups and accounts: nobody who asks. */
+const NOT_ASKERS = ['src/fleet-open-plan.js'];
+const OWN_LINK = 'src/agentd/client.js';
+
+const paramsOf = (fn) => fn.params.map((p, i) => {
+  if (p.type === 'AssignmentPattern' && p.left.type === 'Identifier' && p.left.name === 'by') return { at: i, value: p.right };
+  const o = p.type === 'AssignmentPattern' ? p.left : p;
+  if (o.type !== 'ObjectPattern') return null;
+  const own = o.properties.find((x) => x.type === 'Property' && x.value.type === 'AssignmentPattern' && x.value.left.name === 'by');
+  return own ? { value: own.value.right } : null;
+}).find(Boolean) || null;
+
+/** → [{ file, what, n, lines }]: `what` = the name written out, or `<function>()` for a call that names nobody. `override` = { file: text } (a copy). */
+export function censusHubNamed({ root, override = {} } = {}) {
+  const parsed = [], defaults = new Map(), hubDefault = new Set(), found = new Map();
+  for (const f of [...new Set([...censusFiles(root), OWN_LINK, ...Object.keys(override)])]) {
+    if (NOT_ASKERS.includes(f)) continue;
+    const text = Object.prototype.hasOwnProperty.call(override, f) ? override[f] : fs.readFileSync(path.join(root, f), 'utf8');
+    const opts = (sourceType) => ({ ecmaVersion: 'latest', sourceType, allowHashBang: true, locations: true, allowReturnOutsideFunction: sourceType === 'script', allowAwaitOutsideFunction: true });
+    let ast; try { ast = acorn.parse(text, opts('script')); } catch { ast = acorn.parse(text, opts('module')); }
+    parsed.push({ f, text, ast });
+    walk(ast, (n) => {
+      const fn = /Function/.test(n.type) ? n : (n.type === 'MethodDefinition' || n.type === 'Property') && n.value && /Function/.test(n.value.type) ? n.value : null;
+      const name = fn && (n === fn ? fn.id && fn.id.name : !n.computed && n.key.name), by = name && paramsOf(fn);
+      if (by && by.value.type === 'Literal' && HUB_NAME.test(String(by.value.value))) { defaults.set(name, by); hubDefault.add(`${f}:${by.value.start}`); }
+    });
+  }
+  const add = (f, what, line) => { const k = `${f}\n${what}`, r = found.get(k) || { file: f, what, n: 0, lines: [] }; r.n++; r.lines.push(line); found.set(k, r); };
+  for (const { f, text, ast } of parsed) walk(ast, (n) => {
+    if (n.type === 'Literal' && typeof n.value === 'string' && n.value.startsWith('system:') && !hubDefault.has(`${f}:${n.start}`)) add(f, n.value, n.loc.start.line);
+    if (n.type === 'TemplateElement' && String(n.value.cooked).startsWith('system:')) add(f, String(n.value.cooked), n.loc.start.line);
+    if (n.type !== 'CallExpression') return;
+    const c = n.callee, member = c.type === 'MemberExpression' && !c.computed, name = member ? c.property.name : c.name;
+    if (name === 'bySystem') add(f, 'bySystem()', n.loc.start.line);
+    const d = Object.prototype.hasOwnProperty.call(RECEIVER, name) && !(member && RECEIVER[name].test(text.slice(c.object.start, c.object.end))) ? null : defaults.get(name);
+    if (d && !(d.at != null ? n.arguments[d.at] : hasBy(n.arguments))) add(f, `${name}()`, n.loc.start.line);
+  });
+  return [...found.values()];
+}
+
+/** [file, what, how many, CAN A PERSON'S PRESS COME THIS WAY UNNAMED?, why] */
+export const HUB_NAMED = [
+  ['server.js', 'system:graduate', 1, 'no', 'a machine moved over by the hub itself, by ssh: the name stands in a notice'],
+  ['src/agentd/client.js', 'system:device-upgrade', 1, 'yes', '«Update now» goes by the list, as an update by itself does; its answer stands beside the button'],
+  ['src/agentd/client.js', 'system:unit-cure', 1, 'no', 'a pressed update carries its consent'],
+  ['src/conversation-spec.js', 'system:automation-', 1, 'no', 'an automation key\'s own name'],
+  ['src/ctx-sync.js', 'system:ctx-sync', 1, 'no', 'a timer, and an agent\'s next turn'],
+  ['src/device-mount.js', 'system:device-mount', 1, 'no', 'the presser first'],
+  ['src/hosts.js', '_hostShell()', 9, 'yes', 'the agent tools, the accounts and their usage on that machine, a key brought over, a workflow\'s view'],
+  ['src/hosts.js', 'system:device-upgrade', 2, 'no', 'the name stands in a notice'],
+  ['src/hosts.js', 'system:transcript-fetch', 1, 'yes', 'a conversation of that machine opened'],
+  ['src/hosts.js', 'system:usage-harvest', 3, 'yes', 'a timer; the Usage window waits for it too'],
+  ['src/hub-act-policy.js', 'system:terminal-end', 1, 'no', 'the end nobody asked for, by its definition'],
+  ['src/hub-act-policy.js', 'system:usage-harvest', 1, 'no', 'the name read, for a notice\'s words'],
+  ['src/incident.js', '_hostShell()', 1, 'yes', 'a report\'s part from that machine'],
+  ['src/machine-mounts.js', 'system:machine-mounts', 3, 'no', 'the presser first; the other two are the timer\'s look at each mount'],
+  ['src/port-forward.js', 'system:port-forward', 4, 'yes', 'the ports looked up, and a forward to another address of that machine\'s network'],
+  ['src/remote-fs.js', 'system:remote-fs', 1, 'yes', 'the files\' doors name their person; the model menu does not'],
+  ['src/server/apps-engine.js', 'call()', 17, 'yes', 'an app removed by its owner; the plans and lists ask nothing of the list'],
+  ['src/server/apps-engine.js', 'installPackage()', 3, 'yes', 'an app installed or moved'],
+  ['src/server/apps-engine.js', 'system:apps', 2, 'no', 'the presser first'],
+  ['src/server/browser-keeper.js', 'call()', 1, 'yes', 'a profile\'s browser started there, its folder removed'],
+  ['src/server/conversation-deliver.js', 'bySystem()', 1, 'yes', 'a message to a conversation of that machine, where the door it came by names nobody'],
+  ['src/server/delivery-wake.js', 'system:deliveries', 1, 'no', 'an owed message wakes its conversation: nobody presses then'],
+  ['src/server/design-engine.js', 'onMachine()', 3, 'no', 'reads alone, never asked about; a knob\'s write names its person'],
+  ['src/server/desktop-access.js', 'installPackage()', 1, 'no', 'hands on what its caller gave, the person too'],
+  ['src/server/desktop-access.js', 'system:desktop-access', 2, 'no', 'the presser first; the other is a look at the microphone, a read'],
+  ['src/server/desktop-app-keeper.js', 'call()', 11, 'no', 'windows opened, closed, listed: never asked about'],
+  ['src/server/desktop-webrtc.js', 'system:desktop-webrtc', 2, 'yes', 'a Mac\'s screen opened: its helper is sent there first'],
+  ['src/server/device-alerts.js', 'system:device-upgrade', 1, 'no', 'the name stands in a notice'],
+  ['src/server/device-upgrade-watch.js', 'system:device-upgrade', 1, 'no', 'the name stands in a notice'],
+  ['src/server/remote-cli.js', '_hostShell()', 1, 'no', 'hands on what its caller gave: the next line\'s'],
+  ['src/server/remote-cli.js', 'system:cli-where', 1, 'no', 'the press\'s consent goes with it'],
+  ['src/server/stdout/claude-stream-json.js', '_hostShell()', 1, 'yes', 'a chat\'s first look whether its folder is a worktree'],
+  ['src/server/sysinfo-wiring.js', '_hostShell()', 2, 'yes', 'the Resources panel of a machine whose agent is older'],
+  ['src/server/task-groups-wiring.js', 'homeDir()', 2, 'no', 'the shared folder\'s sync: a timer, and an agent\'s next turn'],
+  ['src/server/usage-pool-engine.js', 'system:usage-pool', 2, 'no', 'this computer\'s own agent, asked about nowhere'],
+  ['src/spawn/dial.js', 'system:session-end', 1, 'no', 'a start that failed clears up after itself'],
+  ['src/spawn/dial.js', 'system:spawn', 3, 'no', 'the presser first'],
+  ['src/writer-sweep.js', 'system:writer-sweep', 1, 'no', 'the presser first'],
+  ['src/ws-create.js', 'system:spawn', 2, 'no', 'the presser first'],
+  ['src/ws-handler.js', 'system:session-end', 1, 'no', 'the presser first'],
+  ['server.js', 'agentdMintDialPair()', 1, 'no', 'hands on what its caller gave; the name stands in a notice'],
+  ['src/routes/desktop-apps.js', 'call()', 1, 'no', 'facts read again, never asked about'],
+  ['src/routes/opencode.js', 'call()', 1, 'no', 'another function of that name: this computer\'s'],
+];

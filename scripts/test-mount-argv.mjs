@@ -498,7 +498,7 @@ try {
       ["const r = await this._run(hostId, 'sh', ['-c', `${READ_PASS} exec mount_webdav -S \"$1$VS_PASS$2\" \"$3\"`, 'sh', davUrl.slice(0, at) + 'vibespace:', '@' + davUrl.slice(at), mp], passIn);",
         "const r = await this._run(hostId, 'mount_webdav', ['-S', davUrl.replace('://', `://vibespace:${shareToken}@`), mp]);"],
       ["      { const pre = await this._windowsRoadRefusal(hostId); if (pre) throw pre; }\n", ''],
-      ["/user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken });", "/user:vibespace ${shareToken} /persistent:no`]);"],   // stale-pins: kept — the release's line, planted back as ⑬'s red
+      ["/user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken, by });", "/user:vibespace ${shareToken} /persistent:no`]);"],   // stale-pins: kept — the release's line, planted back as ⑬'s red
       ["throw new Error('mount_webdav failed: ' + scrub(r.stderr || r.stdout).slice(0, 200));", "throw new Error('mount_webdav failed: ' + (r.stderr || r.stdout).slice(0, 200));"],   // stale-pins: kept — the release's failure words
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8'));
     const { MachineMounts: MMrel } = MC13.load('src/machine-mounts.js', rel, 'b1754-release');
@@ -543,7 +543,7 @@ try {
     const rm = await remount13(MachineMounts);
     ok(!rm.err && !!rm.e && rm.e.code === 'push_windows_needs_device' && !!rm.row && !!rm.row.said && rm.row.said.code === 'push_windows_needs_device' && rm.revoked === 0 && !rm.deleted,
       '⑬b a re-mount the new mount would refuse is refused BEFORE anything is undone: the row stays (folder, mount point), its pass kept, nothing deleted on the machine, the refusal\'s words on the row', JSON.stringify({ err: rm.err && rm.err.message, e: rm.e && rm.e.code, row: rm.row && rm.row.said, revoked: rm.revoked, deleted: rm.deleted }));
-    const MMrm = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "      { const pre = await this._remountRefusal(rec); if (pre) throw said(pre); }\n", '', 'src/machine-mounts.js'), 'b1754-remount').MachineMounts;
+    const MMrm = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "      { const pre = await this._remountRefusal(rec, by); if (pre) throw said(pre); }\n", '', 'src/machine-mounts.js'), 'b1754-remount').MachineMounts;
     const rmr = await remount13(MMrm);
     ok(!rmr.err && !rmr.row && rmr.revoked >= 1, '⑬b RED: the release\'s re-mount (undo first) planted back ⇒ the row is gone and its pass revoked before the refusal', JSON.stringify({ row: !!rmr.row, revoked: rmr.revoked }));
 
@@ -663,7 +663,7 @@ try {
     };
     const hd = await held13(MachineMounts);
     const MMswallow = MC13.load('src/machine-mounts.js', [
-      ["      try { undo = await this.unmount(id, { now }); } catch (e) { throw said(e); }", "      try { undo = await this.unmount(id, { now }); } catch { }"],   // stale-pins: kept — the release's swallow
+      ["      try { undo = await this.unmount(id, { now, by }); } catch (e) { throw said(e); }", "      try { undo = await this.unmount(id, { now, by }); } catch { }"],   // stale-pins: kept — the release's swallow
       ["      if (inFlight.has(id)) return inFlight.get(id);\n", ''],
       ["    if (this._actRunning(key)) throw MW.refusal('push_running');", ''],   // r12412 (d): the one-act key, a later guard of the same road — the release had neither
       ["      if (this._actKindOf(rkey) === 'remount') throw MW.refusal('push_remount_running');", ''],   // r12770 (e): another re-mount of that folder said by name — the release had neither
@@ -829,7 +829,7 @@ try {
     const MMpre = MC13.load('src/machine-mounts.js', [
       ["          else if (rec.tunnelPort && !this._pushTunnelOwned.has(rec.id)) side = 'drive-port';   // its fresh read's S2: a tunnel port this hub does not hold now may be another's — its address proves nothing\n", ''],
       [" || (this._netUseFlight && this._netUseFlight.get(`${rec.hostId} ${rec.davAddr}`))) side = 'drive-shared';", ") side = 'drive-shared';"],
-      ["      try { const r = await this.unmount(rec.id); if (r && r.machineSide) sides.push({ side: r.machineSide, ...(r.drive ? { drive: r.drive } : {}) }); } catch { }\n", "      try { await this.unmount(rec.id); } catch { }\n"],   // stale-pins: kept — the release's Unpair (its answers thrown away), planted back
+      ["      try { const r = await this.unmount(rec.id, { by }); if (r && r.machineSide) sides.push({ side: r.machineSide, ...(r.drive ? { drive: r.drive } : {}) }); } catch { }\n", "      try { await this.unmount(rec.id); } catch { }\n"],   // stale-pins: kept — the release's Unpair (its answers thrown away), planted back
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b-dfaf-pre').MachineMounts;   // stale-pins: kept — the release's Unpair (its answers thrown away) planted back
     const tR2 = await push13(MMpre, devHosts, 'windows', 'win13tr2'), tR2now = tR2.mm ? new MMpre({ dataDir: tR2.mm.dataDir, hosts: devHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({}), revoke: () => { revoked13++; } } }) : null;
     const tR2U = tR2now && tR2.r ? await unmount13(tR2now, tR2.r.id) : null;

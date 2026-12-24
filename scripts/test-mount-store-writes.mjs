@@ -603,8 +603,8 @@ console.log('C the call-site census: every call of a saving act of the two store
   const ROWS = [   // [file, the text of the call's line (its most specific row), calls, the landing road]
     ['server.js', 'await machineMounts.mountPull(', 1, 'the pull awaits its landing (now), its up after it; the reply after the await (r12127: as built)'],
     ['server.js', 'await machineMounts.mountPush(', 1, 'the push awaits its landing (now); the reply after the await'],
-    ['server.js', 'await machineMounts.unmount(String(req.params.id), { now: true })', 1, 'the removal awaits its landing (now); the reply after the await'],
-    ['server.js', 'await machineMounts.remount(String(req.params.id), { now: true })', 1, 'mount again: its undo and its push each await their landing (now)'],
+    ['server.js', 'await machineMounts.unmount(String(req.params.id), { now: true, by: mountBy(req) })', 1, 'the removal awaits its landing (now); the reply after the await'],
+    ['server.js', 'await machineMounts.remount(String(req.params.id), { now: true, by: mountBy(req) })', 1, 'mount again: its undo and its push each await their landing (now)'],
     ['src/routes/persistence.js', 'getMounts?.()?.importBundle?.(sens.mounts)', 1, 'the config import: mounts.json joins afterAll on the writer\'s answer road'],
     ['src/server/dial-pairing.js', 'await machineMounts.onMachineUnpaired(', 1, 'a machine\'s removal awaits its ONE landing, its bound shared with port-forwards.json'],
     ['src/server/mounts-plugins-wiring.js', 'const id = mounts.add(req.body || {}); mounts.replySaved(', 1, R],
@@ -632,10 +632,10 @@ console.log('C the call-site census: every call of a saving act of the two store
     ['src/mounts.js', 'await this.unmount(m.id, { internal: true });', 2, 'internal teardowns (a hang, a zombie): ride the writer'],
     ['src/mounts.js', 'try { await this.unmount(m.id); await this.mount(m.id); } catch {}', 1, 'a Drive sign-in\'s bounce: after its landing'],
     ['src/mounts.js', 'return this.mintShare({', 1, 'mintShareFromMount: its route\'s replySaved'],
-    ['src/machine-mounts.js', 'try { undo = await this.unmount(id, { now }); }', 1, 'mount again\'s undo: awaits its landing (now)'],
+    ['src/machine-mounts.js', 'try { undo = await this.unmount(id, { now, by }); }', 1, 'mount again\'s undo: awaits its landing (now)'],
     ['src/machine-mounts.js', 'await this._pushAct(hostId, {', 1, 'mount again\'s push (r12696: the act under the key the re-mount holds): awaits its landing (now)'],
     ['src/machine-mounts.js', 'return this._pushAct(hostId, opts, key, folderAbs);', 1, 'the push (r12696): its key asked, then its act, which awaits its landing (now) — the route\'s own row above'],
-    ['src/machine-mounts.js', 'try { const r = await this.unmount(rec.id);', 1, 'a machine\'s removal: each record\'s unmount rides the writer, its ONE landing after them'],
+    ['src/machine-mounts.js', 'try { const r = await this.unmount(rec.id, { by });', 1, 'a machine\'s removal: each record\'s unmount rides the writer, its ONE landing after them'],
   ];
   const filesOf = () => { const out = ['server.js']; const walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const r = d + '/' + e.name; if (e.isDirectory()) { if (r !== 'src/lib') walk(r); } else if (/\.(c|m)?js$/.test(r)) out.push(r); } }; walk('src'); return out; };
   // (r12394 S5) WIDENED: a manager held under ANOTHER NAME in a file (`const M0 = getMounts?.()` — src/routes/persistence.js's form) is a receiver
