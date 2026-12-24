@@ -141,13 +141,28 @@ try {
   {
     const D3 = path.join(T, 'd3'), L3 = path.join(D3, 'job-logs');
     for (let i = 0; i < 400; i++) seedRun(L3, 'jb-0ld0000c', B + i * 1000);
-    const cutOf = async (workerPath) => {
-      const R = LS.createRemover({ logsDir: L3, timeoutMs: 400, wedgedMs: 3000, workerPath });
+    // THE CUT FALLS BEHIND A FACT, never behind a span: on a busy machine a child cut at 400 ms had removed nothing yet, and there was no count to
+    // read. Its storage (a stand-in) marks what the scene needs: its second removal asked for, so the first one's count is written. A cut before that
+    // mark has judged nothing, and neither has one whose count was read by a child that met the same bound: asked again with twice the bound, at most
+    // six times; never formed is this suite's red by its own name. From its hundredth removal on that storage answers no more, so no bound, however
+    // long, meets a child that is done
+    const MARK = path.join(T, 'cut-formed'), marks = `require('fs').writeFileSync(${JSON.stringify(MARK)}, '');`;
+    const cuttable = (worker) => { const f = path.join(T, `cut-${path.basename(worker)}.cjs`); fs.writeFileSync(f, `const fs = require('fs'); const rm = fs.rmSync; const sab = new Int32Array(new SharedArrayBuffer(4)); let n = 0; fs.rmSync = function (...a) { if (++n === 2) { ${marks} } Atomics.wait(sab, 0, 0, n < 100 ? 3 : 60000); return rm.apply(this, a); };\nrequire(${JSON.stringify(worker)});\n`); return f; };
+    const cutAt = async (workerPath, timeoutMs) => {
+      const R = LS.createRemover({ logsDir: L3, timeoutMs, wedgedMs: 3000, workerPath });
       const before = runsOf(L3, 'jb-0ld0000c').length;
       const a = await R.sweep({ keep: { named: ['jb-0ld0000c'], listed: [], skeleton: [], held: [] }, cutoff: Date.now() - 14 * DAY, max: 1000, orphanDir: D3 });
       return { a, gone: before - runsOf(L3, 'jb-0ld0000c').length };
     };
-    const { a: cut, gone } = await cutOf(slowOf(WORKER, 3));
+    const cutOf = async (workerPath, what) => {
+      for (let k = 1, timeoutMs = 400; ; k++, timeoutMs *= 2) {
+        const c = await cutAt(workerPath, timeoutMs), formed = has(MARK) && !/no answer in/.test(c.a.partialUnknown || ''); fs.rmSync(MARK, { force: true });
+        if (formed) return c;
+        if (k === 6) { ok(false, `THE SCENE «${what}» DID NOT FORM in ${k} tries: its child was cut, at ${timeoutMs} ms too, before the mark, or the read of its count was`, c); return c; }
+        for (let i = 0; i < 400; i++) seedRun(L3, 'jb-0ld0000c', B + i * 1000);
+      }
+    };
+    const { a: cut, gone } = await cutOf(cuttable(WORKER), 'the remover cut at its bound');
     ok(cut.error && /no answer in/.test(cut.error) && cut.partial && cut.partial.removed >= 1 && cut.partial.removed <= gone && gone - cut.partial.removed <= 1, `the REAL remover cut at its bound answers what it removed, read from its count file once its child ended — ${cut.partial && cut.partial.removed} said, ${gone} gone (a kill between a removal and its write may lag one)`, cut);
     // r3301 (B-3dbd unit 2): a .tmp beside the count file after the cut answer is the CUT CHILD's own write, killed between its
     // writeFileSync(.tmp) and its renameSync (a loaded machine makes that likelier) — the count read itself is read only (countOf:
@@ -158,20 +173,20 @@ try {
     const readWrites = cofBody ? (cofBody.match(/\bfs\.(?:write|rename|unlink|rm|mkdir|copy|append|open|truncate)\w*\(/g) || []) : ['(countOf not found)'];
     if (has(D3, cut.countFile + '.tmp')) console.log(`    · the cut child left ${cut.countFile}.tmp — its count write cut by the kill (between its write and its rename); a later batch's forget removes it`);
     ok(!!cut.countFile && has(D3, cut.countFile) && readWrites.length === 0, `the count read is READ ONLY: the file stays until the record that counts it is on disk and a later batch forgets it — the read's own code writes nothing (${readWrites.join(', ') || 'no write, rename or unlink in countOf'})`, { countFile: cut.countFile, readWrites });
-    // THE PLACED FORM (主开发 r3301 / r3343): the cut lands INSIDE the child's count write — its SECOND count file's rename held 5 s,
-    // past the 400 ms bound — so its .tmp is left every run, without load. The law holds there too: the first count file stays, the
+    // THE PLACED FORM (主开发 r3301 / r3343): the cut lands INSIDE the child's count write — its SECOND count file's rename held a minute,
+    // past any bound — so its .tmp is left every run, without load. The law holds there too: the first count file stays, the
     // read writes nothing, and the .tmp beside it is the cut child's
-    const cutWriteOf = (worker) => { const f = path.join(T, `cutwrite-${path.basename(worker)}.cjs`); fs.writeFileSync(f, `const fs = require('fs'); const rm = fs.rmSync, ren = fs.renameSync; const sab = new Int32Array(new SharedArrayBuffer(4)); let n = 0; fs.rmSync = function (...a) { Atomics.wait(sab, 0, 0, 3); return rm.apply(this, a); }; fs.renameSync = function (...a) { if (String(a[0]).endsWith('.tmp') && ++n === 2) Atomics.wait(sab, 0, 0, 5000); return ren.apply(this, a); };\nrequire(${JSON.stringify(worker)});\n`); return f; };
+    const cutWriteOf = (worker) => { const f = path.join(T, `cutwrite-${path.basename(worker)}.cjs`); fs.writeFileSync(f, `const fs = require('fs'); const rm = fs.rmSync, ren = fs.renameSync; const sab = new Int32Array(new SharedArrayBuffer(4)); let n = 0; fs.rmSync = function (...a) { Atomics.wait(sab, 0, 0, 3); return rm.apply(this, a); }; fs.renameSync = function (...a) { if (String(a[0]).endsWith('.tmp') && ++n === 2) { ${marks} Atomics.wait(sab, 0, 0, 60000); } return ren.apply(this, a); };\nrequire(${JSON.stringify(worker)});\n`); return f; };
     for (const x of fs.readdirSync(D3)) if (x !== 'job-logs') fs.rmSync(path.join(D3, x), { recursive: true, force: true });   // the first cut's count files gone: this scene's own
     for (let i = 0; i < 400; i++) seedRun(L3, 'jb-0ld0000c', B + i * 1000);
-    const { a: cutP } = await cutOf(cutWriteOf(WORKER));
+    const { a: cutP } = await cutOf(cutWriteOf(WORKER), 'the cut inside a count write');
     const tmpP = !!cutP.countFile && has(D3, cutP.countFile + '.tmp');
     let fileRemoved = null; try { fileRemoved = JSON.parse(fs.readFileSync(path.join(D3, cutP.countFile), 'utf8')).removed; } catch { }
     ok(!!cutP.countFile && tmpP && has(D3, cutP.countFile) && readWrites.length === 0 && !!cutP.partial && Number.isInteger(fileRemoved) && cutP.partial.removed === fileRemoved,
       `PLACED: the cut inside the child's second count write leaves its .tmp (${tmpP}) — the first count file stays and IS what the answer read (${cutP.partial && cutP.partial.removed} removed, the file says ${fileRemoved}), the read wrote nothing: the .tmp is the cut child's, never the read's`, { cutP, fileRemoved });
     const WRITE = '  if (!countFile) return false;\n  try { fs.writeFileSync(countFile + \'.tmp\'';
     const noCount = MC.write('src/job-logs-sweep-worker.js', anchored(WKsrc, WRITE, '  return false;\n  try { fs.writeFileSync(countFile + \'.tmp\'', 'red-no-count'), 'red-no-count');
-    const { a: cutR } = await cutOf(slowOf(noCount, 3));
+    const { a: cutR } = await cutOf(cuttable(noCount), 'a child that keeps no count');
     ok(cutR.error && !cutR.partial && /missing/.test(cutR.partialUnknown || ''), 'RED: a child that keeps no count — the cut pass\'s count is «unknown» (and never «nothing removed»)', cutR);
     // every way a count file can be missing or torn, the REAL count read (a stand-in only for the cut child)
     const D4 = path.join(T, 'd4'), L4 = path.join(D4, 'job-logs'); fs.mkdirSync(L4, { recursive: true });
@@ -196,7 +211,7 @@ try {
       setTimeout(() => o.onLateExit(), 30);
       return { started: true, timedOut: true, overflow: false, code: null, signal: 'SIGKILL', stdout: '', stderr: '' };
     };
-    const countRead = async (k, workerPath = WORKER) => { kind = k; const R = LS.createRemover({ logsDir: L4, timeoutMs: 2000, wedgedMs: 3000, workerPath, runImpl: hybrid }); return Promise.race([R.sweep({ keep: KEEP0, cutoff: 1, max: 1, orphanDir: D4 }), sleep(6000).then(() => ({ hung: true }))]); };
+    const countRead = async (k, workerPath = WORKER) => { kind = k; const R = LS.createRemover({ logsDir: L4, timeoutMs: 20000, wedgedMs: 3000, workerPath, runImpl: hybrid }); return Promise.race([R.sweep({ keep: KEEP0, cutoff: 1, max: 1, orphanDir: D4 }), sleep(30000).then(() => ({ hung: true }))]); };
     const got = {}, left = {}; for (const k of ['good', 'missing', 'cut', 'big', 'odd', 'fifo', 'torn', 'empty']) { got[k] = await countRead(k); left[k] = asLeft(k); }
     ok(got.good.partial && got.good.partial.removed === 7 && got.good.partial.entries === 21 && got.good.partial.jobDirs === 1 && LS.COUNT_NAME.test(got.good.countFile || ''), 'a whole count file: its count answers the cut pass', got.good);
     const unk = (a, re) => !!a && !a.hung && !a.partial && re.test(a.partialUnknown || '');
