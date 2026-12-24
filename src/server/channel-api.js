@@ -1036,7 +1036,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       const id = fileProposal(ctx, cred, c, req, { cls, sensitive: v.sensitive, note: typeof input.why === 'string' && input.why.trim() ? input.why.trim().slice(0, 200) : null, why: vd.why, id: newId(), bodyFile: null, at: cameAt }).id;
       save(); notifyOwner([id]);
       line(req, { verdict: 'proposed', proposal: id });
-      return { ok: false, code: 'api_pending', error: `this command waits for the user's approval (${v.sensitive ? `sensitive: ${v.sensitive}; your tier is ${F.TIER_SAYS[tr.tier] || tr.tier} — only Full trust (write-all) runs a sensitive command without asking` : `a change under ${F.TIER_SAYS[tr.tier] || tr.tier}`})${landsSay}`, proposal: proposalView(state.proposals[id]), touch };
+      return { ok: false, code: 'api_pending', error: `this command waits for the user's approval (${v.sensitive ? `sensitive: ${v.sensitive}; your tier is ${F.TIER_SAYS[tr.tier] || tr.tier} — only Full trust (write-all) runs a sensitive command without asking` : `a change under ${F.TIER_SAYS[tr.tier] || tr.tier}`})${landsSay}`, proposal: proposalView(state.proposals[id]), touch: { ...touch, proposalId: id } };   // the row names its card, as an http call's does: the chat draws it there
     }
     stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
     const callAt = Date.now();

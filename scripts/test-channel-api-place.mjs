@@ -22,7 +22,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
 const { SafeFs } = require(path.join(ROOT, 'src/safe-fs.js'));
 const F = require(path.join(ROOT, 'src/channel-api.js')), ACL = require(path.join(ROOT, 'src/channel-acl.js'));
-const CARD = require(path.join(ROOT, 'src/channel-api-card.js')), PLACE = require(path.join(ROOT, 'src/server/channel-download-place.js')), ORCH = require(path.join(ROOT, 'src/server/channel-api.js'));
+const CARD = require(path.join(ROOT, 'src/channel-api-card.js')), T = require(path.join(ROOT, 'src/channel-touch.js')), PLACE = require(path.join(ROOT, 'src/server/channel-download-place.js')), ORCH = require(path.join(ROOT, 'src/server/channel-api.js'));
 const text = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const MUT = mutantCopies('channel-api-place', ROOT);
 const placeCopy = (a, b, tag) => MUT.load('src/server/channel-download-place.js', anchored(text('src/server/channel-download-place.js'), a, b, tag), tag);
@@ -215,6 +215,10 @@ const doorOf = async (Orch, o) => {
   ok(d.readIn.ok === true && d.readAway.code === 'api_tier_read' && d.readTo.code === 'api_tier_read' && d.readRan === 1, 'under Read a download into the project runs; one to another place (copy, copyto) is refused and nothing runs', { in: d.readIn.code || 'ran', away: d.readAway.code || 'ran', to: d.readTo.code || 'ran', ran: d.readRan });
   ok(d.readAway.error.includes('this download is a change: ') && d.readAway.error.includes(`would land at ${OUT}/report.pdf`) && /a write needs the user to widen it/.test(d.readAway.error), 'the refusal says why a download is a change there, and what the user can do', d.readAway.error);
   ok(Array.isArray(d.tech) && d.tech.length === 3 && d.tech[2] === `lands at ${OUT}/report.pdf`, 'the card\'s technical lines say where the file would land', d.tech);
+  const askBare = await world(orchCopy('proposal: proposalView(state.proposals[id]), touch: { ...touch, proposalId: id } };', 'proposal: proposalView(state.proposals[id]), touch };', 'row-bare')); await askBare.grant('write-ask');   // stale-pins: kept — what the red copy puts back, never read in the product
+  const rowOf = (r) => T.normalizeTouch({ ...r.touch, id: 't', at: 1 }).proposalId, bareR = await call(askBare, AWAY);
+  ok(!!d.askAway.proposal && rowOf(d.askAway) === d.askAway.proposal.id && rowOf(d.askIn) === null, 'the command that waits names its card on its row in the chat, where the card is drawn; one that ran names none', { waits: rowOf(d.askAway), ran: rowOf(d.askIn) });
+  ok(!!bareR.proposal && rowOf(bareR) === null, 'RED (the row without it, in a copy): a card waits and the chat has only a line for it', { card: bareR.proposal && bareR.proposal.id, row: rowOf(bareR) });
   ok(d.askIn.ok === true && d.askAway.code === 'api_pending' && d.askRan === 2 && d.cards === 1 && d.askAway.error.includes('this download is a change: '), 'under «ask each» the project\'s download runs without a card and the other waits for one', { in: d.askIn.code || 'ran', away: d.askAway.code || 'ran', cards: d.cards });
   ok(!!d.approved && d.approved.ok === true && d.started === true && d.last.argv === AWAY.join(' ') && d.last.cwd === PROJ, 'the approved card runs the very command, in the folder it was asked from', { approved: d.approved && d.approved.code, last: d.last });
   ok(d['write-auto'] === true && d['write-all'] === true, 'under auto and under full trust it runs as before', { auto: d['write-auto'], all: d['write-all'] });
