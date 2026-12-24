@@ -2267,8 +2267,8 @@ const ATTACH_STANDS = /^\[(?:agentd-attach|keeper)\] attached\b/m;
 const LINK_AGAIN_MS = 60000, LINK_AGAIN_MAX = 15;
 let attachSaid = false, linkAgain = null;
 function linkStands(from) {
+  if (from === child) feed.stood = true;   // B-4f35: what is read after its end says so too (neverStood)
   if (from !== child || childDead) return false;
-  feed.stood = true;
   if (meta.remote?.state !== 'connected') {
     meta.remote = { state: 'connected', at: Date.now() };
     scheduleMeta();
