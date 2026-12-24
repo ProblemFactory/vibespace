@@ -2374,8 +2374,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    * the whole file is read only by a caller that asks for more than a window
    * holds — `countSince`, whose answer is about the
    * whole log. Ordering is exact within what was read; a record filed more
-   * than a window out of `at` order is the one shape this cannot see (the
-   * newest page and a mark-read ask readTailAsync to read on: `reach`), and
+   * than a window out of `at` order is the one shape this cannot see (a
+   * page of the window and a mark-read ask readTailAsync to read on: `apart`,
+   * `reach`), and
    * the r2 reader could not either.
    */
   // r7390 (9): TWO FLAGS — `strict`: a failure is thrown (only ENOENT reads empty); `raw` (by default as `strict`): the records as written,
@@ -2442,7 +2443,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  B-9692 unit 2: `apart` = the service lists a thread's replies by themselves, so a walk of a thread may have filed any number of old ones between
    *  the conversation's own messages. No such reply counts toward `limit`: the walk goes on until it holds `limit` messages that are none, and the page
    *  is the newest `limit` of ALL it read, replies among them. Its bound is REACH_BYTES past the last window that held an own message from the
-   *  boundary on (such a window says that the boundary is not reached yet: the way there is as long as it is). */
+   *  boundary on (such a window says that the boundary is not reached yet: the way there is as long as it is). Both may be asked: then both must hold.
+   *  WHAT COUNTS AS A REPLY is told by the record: it stands in a thread and is not its first message. A Lark quote does so too, though its chat lists
+   *  it: that costs reading and loses no message. */
   const isThreadReply = (r) => !!(r.threadKey && (r.root || r.replyTo));
   const coldRecords = (recs) => recs.map(asSystemRecord).map(asDraftRecord);
   async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null, cold = false, raw = false, placed = false, pick = null, reach = -Infinity, apart = false } = {}) {

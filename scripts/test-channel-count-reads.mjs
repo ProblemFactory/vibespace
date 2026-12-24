@@ -5,7 +5,7 @@
 //   ② TWO CONVERSATIONS WHOSE DISK DOES NOT ANSWER, AND A THIRD THAT IS WELL: opened (the page and the mark-read), a message pushed, one sent, one
 //      answered, their threads asked for — no read on the loop; what cannot be told is told by its name; who asks again starts no second read;
 //      the third is answered whole. RED: the mark's count and the pushed batch's count on the loop; a read that keeps its place in the line.
-//   ③ THE COUNT ITSELF: a plain mark stands at the newest message (also where more than a window of old replies stands behind it in the log; the window's pages, each up to the first, then hold every message in the order it was said), and not behind the last other press nor an own message of the meantime (a walk that sets the row's instant is neither); a message that lands while the mark is read stays unread; one that stands in what was read is counted once, whether its push
+//   ③ THE COUNT ITSELF: a plain mark stands at the newest message (also where more than a window of old replies stands behind it in the log; the window's pages, each up to the first, then hold every message in the order it was said, and the newest page the newest message of a catch-up), and not behind the last other press nor an own message of the meantime (a walk that sets the row's instant is neither); a message that lands while the mark is read stays unread; one that stands in what was read is counted once, whether its push
 //      waits for its flush, its writer has no answer yet, or its fetch asks for another page; one that no batch brings is counted all the same: its
 //      fetch refused at the next page, its write told as failed, the count itself not read, its ids let go; a log that cannot be read marks nothing
 //      and says so, and the next press works. RED each.
@@ -220,15 +220,24 @@ console.log('③ the count itself');
     const out = { walked, shows: await page(w), windows: (await press(w)).windows }; await w.end(); return out;
   };
   // …A PAGE COUNTS ITS OWN MESSAGES, NOT THE OLD REPLIES BEHIND THEM: the window scrolled up from its newest page to the first message, each page asked for by the
-  // boundary of the one before. `later` = as many messages said after the thread was opened (more than one window of them): then the way up to a page is longer than the bound
-  const SAID = 110, says = (id, from, n) => Array.from({ length: n }, (_, i) => msg(ROOM, `${id}${i}`, from + i / 10, 'ada', LONG));
+  // boundary of the one before. `later` = as many messages said after the thread was opened (more than one window of them): then the way up to a page is longer than the bound.
+  // They are said two at one instant, so that an edge between two pages falls between the two of a pair (`tied`)
+  const SAID = 110, says = (id, from, n) => Array.from({ length: n }, (_, i) => msg(ROOM, `${id}${i}`, from + Math.floor((i + 1) / 2) / 10, 'ada', LONG));
   const scrolled = async (E, tag, later = 0) => {
     const w = await withThread(E, tag, SAID), st = w.eng.store, said = says('said', 13, SAID), after = says('later', 40, later); await st.appendRecords(A, ROOM, said);
     const walked = await walk(w); if (later) await st.appendRecords(A, ROOM, after);
-    const all = [...talk(ROOM), { vendorId: `${ROOM}-first`, at: T0 + 12 * MIN }, ...said, ...thread(SAID), ...after].sort((a, b) => a.at - b.at).map((x) => x.vendorId);
-    const met = [], newest = await page(w); let before = {}, pages = 0;
-    for (; pages < 20; pages++) { const r = await w.eng.messagesAsync(A, ROOM, { limit: 50, ...before }); if (!r.length) break; met.unshift(...r.map((x) => x.vendorId)); before = { before: r[0].at, beforeId: r[0].vendorId }; }
-    const out = { walked, newest, all: all.length, met: met.length, pages, inOrder: met.join() === all.join(), missed: all.filter((x) => !met.includes(x)).length }; await w.end(); return out;
+    const all = [...talk(ROOM), { vendorId: `${ROOM}-first`, at: T0 + 12 * MIN }, ...said, ...thread(SAID), ...after].sort((a, b) => a.at - b.at || (a.vendorId < b.vendorId ? -1 : 1)).map((x) => x.vendorId);
+    const met = [], newest = await page(w); let before = {}, pages = 0, tied = 0;
+    for (; pages < 20; pages++) { const r = await w.eng.messagesAsync(A, ROOM, { limit: 50, ...before }); if (!r.length) break; if (r.at(-1).at === before.before) tied++; met.unshift(...r.map((x) => x.vendorId)); before = { before: r[0].at, beforeId: r[0].vendorId }; }
+    const out = { walked, newest, all: all.length, met: met.length, pages, tied, inOrder: met.join() === all.join(), missed: all.filter((x) => !met.includes(x)).length }; await w.end(); return out;
+  };
+  // …A CATCH-UP FILES ITS NEWEST PAGE FIRST: three pages of missed messages, then a thread opened, the edge of the last window inside the second page. That window
+  // holds more than a page of the conversation's own messages, and not the newest one
+  const caught = async (E, tag) => {
+    const w = await withThread(E, tag, 60), st = w.eng.store, missed = says('missed', 13, 150), newest = missed.at(-1).at;
+    for (const from of [100, 50, 0]) await st.appendRecords(A, ROOM, missed.slice(from, from + 50));
+    await st.index.update(() => { st.index.entry(A, ROOM).lastAt = newest; });   // what a catch-up leaves on its row
+    const out = { walked: await walk(w), shows: await page(w), again: await page(w, { before: newest + 1 }) }; await w.end(); return out;
   };
   const NOTICE = msg(ROOM, 'joined', 14, 'ada', 'joined', { kind: 'system', systemKind: 'join', author: {} }), DRAFT = msg(ROOM, 'unsent', 15, 'own', 'not sent', { kind: 'draft' });
   const storeOf = (from, to, tag) => overStore(anchored(ST_SRC, from, to, 'taken for the newest message'), tag);
@@ -242,7 +251,10 @@ console.log('③ the count itself');
     const p = await press(w); await w.push(ROOM, msg(ROOM, 'behind', 20, 'ada', 'brought later')); const heard = await until(() => w.row(ROOM).lane.firstSeenTotal === 2);
     const out = { ...p, heard, unread: w.row(ROOM).unread }; await w.end(); return out;
   };
-  const COUNTS_ALL = engineWith('page-counts-replies', "if (rec && threadsRow(registry.capsOf(rec.kind)).listing === 'separate') opts = { ...opts, apart: true };", '');
+  const OF_A_PAGE = "if (rec && threadsRow(registry.capsOf(rec.kind)).listing === 'separate') opts = { ...opts, apart: true, reach: Math.min(newestKnown(adapterId, convId), upTo) };";
+  const COUNTS_ALL = engineWith('page-counts-replies', OF_A_PAGE, ''), FULL_IS_ENOUGH = engineWith('page-full-is-enough', OF_A_PAGE, OF_A_PAGE.replace(', reach: Math.min(newestKnown(adapterId, convId), upTo)', ''));
+  const BY_TIME_ALONE = storeOf('if (before !== null && !ordersBefore(r, before, beforeId)) { if (!reply) past = read; continue; }', 'if (before !== null && !ordersBefore(r, before, null)) { if (!reply) past = read; continue; }', 'edge-by-time');
+  const all16 = Promise.all([caught(ENG, 'page-caught'), caught(FULL_IS_ENOUGH, 'page-caught-red'), scrolled(BY_TIME_ALONE, 'page-tied-red')]);
   const all15 = Promise.all([scrolled(ENG, 'page-scroll'), scrolled(COUNTS_ALL, 'page-scroll-red'),
     scrolled(overStore(TWO_WINDOWS, 'two-windows'), 'page-far', 130), scrolled(overStore(anchored(TWO_WINDOWS, 'read - past < REACH_BYTES', 'read < REACH_BYTES', 'the bound taken from the end'), 'bound-from-end'), 'page-far-red', 130)]);   // stale-pins: kept — the red plants the bound as it was before the page's own
   const all14 = Promise.all([behind(ENG, 'mark-behind'),
@@ -433,10 +445,14 @@ console.log('③ the count itself');
   ok([pgr.shows, pgr.again, pgr.above].every((x) => x.n === 50 && x.last === `old${REPLIES - 1}` && x.windows === 1) && pgr.then.last === 'next' && !pgr.then.holds && pgr.at === 12, 'RED, a page that counts the old replies too: they alone stand on the newest page, on that page asked again and on the one above, with the next message that one alone; and the mark passes the message no page shows', pgr);
   ok(bd.walked === REPLIES && bd.windows === 1 && bd.shows.windows === 1 && bd.at < 2, 'the read has a bound: a store whose bound is one window reads one, and the mark stands at the newest in it', bd);
   const [sc, scr, far, farr] = await all15;
-  ok(sc.walked === SAID && sc.newest.last === `said${SAID - 1}` && sc.newest.windows === 2 && sc.inOrder && sc.met === sc.all, 'the last window holds the newest few messages and the old replies: scrolled up from there to the first, the window meets every message once, in the order it was said', sc);
+  ok(sc.walked === SAID && sc.newest.last === `said${SAID - 1}` && sc.newest.windows === 2 && sc.inOrder && sc.met === sc.all && sc.tied > 0, 'the last window holds the newest few messages and the old replies: scrolled up from there to the first, the window meets every message once, in the order it was said, two of one instant on both sides of an edge too', sc);
   ok(scr.walked === SAID && scr.newest.windows === 1 && scr.missed > 50 && !scr.inOrder, `RED, a page that counts the old replies too: ${scr.missed} messages stand on no page`, scr);
   ok(far.walked === SAID && far.inOrder && far.met === far.all, 'the same behind more than one window of later messages, by a store whose bound is two windows: the bound begins where the page does, not at the end of the log', far);
   ok(farr.walked === SAID && farr.missed > 50, `RED, the bound taken from the end of the log: ${farr.missed} messages stand on no page`, farr);
+  const [ct, ctr, tdr] = await all16;
+  ok(tdr.walked === SAID && tdr.missed > 0, 'RED, an edge by its instant alone: the other message of that instant stands on no page', tdr);
+  ok(ct.walked === 60 && [ct.shows, ct.again].every((x) => x.n === 50 && x.last === 'missed149' && x.windows === 2), 'a catch-up of three pages, filed newest page first, then a thread opened: the newest page ends with the newest message, and so does that page asked again', ct);
+  ok(ctr.walked === 60 && [ctr.shows, ctr.again].every((x) => x.n === 50 && x.last === 'missed99' && x.windows === 1), 'RED, a full page of its own messages taken for enough: it ends fifty messages before the newest', ctr);
   ok(ah.marked === true && ah.at === 12 && ah.heard && ah.unread === 1, 'a listing that tells of a message not stored yet: the mark stands at the newest that is there, and one brought later is unread', ah);
   ok(ahr.at === 60 && ahr.heard && ahr.unread === 0, 'RED, at the instant that was told: that message is in no count', ahr);
   const [o, t] = await all2;

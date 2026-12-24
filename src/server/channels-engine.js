@@ -6958,9 +6958,11 @@ function create(deps = {}) {
    *  loadOlder). → {records} | {failed: true, error} (the chain's follow, r6836 (2): its callers answer `page-unreadable` by name). */
   async function pageBefore(adapterId, convId, opts) {
     // B-9692: where the service lists a thread's replies by themselves, a walk of a thread files its old ones at the log's end, before this page's own
-    // messages: none of them counts toward the page's limit (readTailAsync's `apart`), be it the newest page, that page asked again, or one above it
-    const rec = accountOf(adapterId);
-    if (rec && threadsRow(registry.capsOf(rec.kind)).listing === 'separate') opts = { ...opts, apart: true };
+    // messages: none of them counts toward the page's limit (readTailAsync's `apart`), be it the newest page, that page asked again, or one above it.
+    // The newest page, and that page asked again (the instant after its newest, no id), read on for the newest message too (`reach`): a catch-up files its
+    // newest page first, so a full page in hand does not say that the newest message is among them
+    const rec = accountOf(adapterId), upTo = opts.before === null || opts.before === undefined ? Infinity : opts.beforeId ? -Infinity : Number(opts.before) - 1;
+    if (rec && threadsRow(registry.capsOf(rec.kind)).listing === 'separate') opts = { ...opts, apart: true, reach: Math.min(newestKnown(adapterId, convId), upTo) };
     // the chain's follow (主开发 r6836 (1)(2)): read from the file that stands (at most twice — a clear or a fold renamed in under the
     // first walk); a page that still cannot be read is a NAMED failure the window says — never an empty page that looks like the start
     let err = null;
