@@ -754,7 +754,9 @@ function opsOver(getDeps) {
     return (at) => { if (programsOpened(s) === then) openedThere(id, s, at); };
   }
   /** does a Task Group wait for the answer: an add the start owes, or an entry under the window's own name */
-  const groupWaits = (id, s) => { try { return !!s._birthBind || !!(D().tasks && D().tasks.earlyKeys?.().has(`webui:${id}`)); } catch { return !!s._birthBind; } };
+  const groupWaits = (id, s) => { try { return !!s._birthBind || putEarly(id); } catch { return !!s._birthBind; } };
+  /** …the second of the two alone: somebody put the window in a group before it showed an id (a restart carries no such entry on) */
+  const putEarly = (id) => !!(D().tasks && D().tasks.earlyKeys?.().has(`webui:${id}`));
   /** …or a pick the start stated (row B-4480) */
   const waited = (id, s) => PICKS.asksWhose(s) || groupWaits(id, s);
   /** DID THIS WINDOW'S START BEGIN THE CONVERSATION IT SHOWS (round 572), where begunIdOf cannot tell: asked where the facts live, one ask at a time for an id. A paired machine's own agent says it for a
@@ -805,8 +807,14 @@ function opsOver(getDeps) {
   }
   /** does this live one (x) go on, or did it go on, with what the start of s owed: a restart of the same conversation that holds the debt, or that has its groups for its own start's */
   const goesOnOf = (s) => (x) => { const owed = s._birthBind ? s._birthBind.groupIds || [s._birthBind.groupId] : null; return !!x && x !== s && addressableId(x) === addressableId(s) && (!!(x._birthBind && x._birthBind.start) || (!!owed && owed.every((g) => (x._initialGroupIds || []).includes(g)))); };
-  /** …its window left the live ones before that was known, and a group waited for it (its start owed it one, or somebody had put the window in one): nobody asks after an end, so none of them has it, unless a restart goes on with that debt (task-membership startCarried), or went on with it and has it settled. The journal says so once (its last ask, or the clock's next step, meets that end) */
-  const endedAsking = (id, s) => { if (groupWaits(id, s) && ![...(D().activeSessions?.values?.() || [])].some(goesOnOf(s))) console.warn(`[tasks] ${id}: its window left the live ones before it was known whether its conversation began in it: the Task Groups it was started in, or put in before it showed its id, do not have it; a person can add the conversation`); };
+  /** …its window left the live ones before that was known, and a group waited for it: nobody asks after an end, so none of them has it. The journal says so once (its last ask, or the clock's next step, meets that end), and only what stays true: the groups its start owed
+   *  it to are left out where a restart goes on with that debt (task-membership startCarried), or went on with it and has it settled; while that restart is still to come (a page opens it a moment after this window's end, or much later) the line says «now», and that a restart goes on with them. A group
+   *  somebody had put the window in by hand is said in any case: that entry stays under the ended window's name, and no restart takes it along */
+  const endedAsking = (id, s) => {
+    let put = false; try { put = putEarly(id); } catch { }
+    const owed = !!s._birthBind && ![...(D().activeSessions?.values?.() || [])].some(goesOnOf(s)), goesOn = owed && !!(runOf(D().activeSessions, id) || {}).owes;   // (the note of its end is what a restart is handed: a machine's time that came with this very answer is not in it)
+    if (owed || put) console.warn(`[tasks] ${id}: its window left the live ones before it was known whether its conversation began in it: the Task Groups it ${[owed && 'was started in', put && 'was put in before it showed its id'].filter(Boolean).join(' or ')} do not have it${goesOn ? ' now; a restart of it goes on with those it was started in, else' : ';'} a person can add the conversation`);
+  };
   /** …the next step of its clock (one timer a window) */
   function later(id, s, ask) {
     const wait = BEGUN_LADDER_MS[Math.min(Math.max(ask.tries, 1), BEGUN_LADDER_MS.length) - 1], unlinked = s.host && typeof D().deviceOf === 'function' && !D().deviceOf(s.host), ms = unlinked ? Math.min(wait, BEGUN_LINK_MS) : wait;
@@ -1286,8 +1294,10 @@ const endedOwing = (activeSessions) => (activeSessions && endedPicks.get(activeS
 /** a start's pick that is let go is said (主开发 r16791): one journal line a window, by its code, the kinds of pick alone and never a value */
 function saidDropped(id, code, kinds) { if (kinds.length) console.warn(PICKS.droppedLine(id, code, kinds)); }
 const keepsConversations = (backend) => { try { return !!require('../harnesses').harnessOf(backend || 'claude').store; } catch { return false; } };
+/** what it had, as a restart is handed it. A fork that still waits for its first message shows its SOURCE's id: a restart that names both would be the source's, and what the fork's start owes its Task Groups is no debt of that one */
+const valuesOf = (session) => { const v = runValuesOf(session); return v && v.owes && liveForkPending(session) ? { ...v, owes: null } : v; };
 function noteRun(activeSessions, id, session) {
-  const v = runValuesOf(session);
+  const v = valuesOf(session);
   if (!v || !activeSessions || typeof id !== 'string' || !id) return;
   let runs = endedRuns.get(activeSessions);
   if (!runs) endedRuns.set(activeSessions, runs = new Map());
@@ -1315,7 +1325,7 @@ function beforePlan(s) {
 function runOf(activeSessions, id) {
   if (!activeSessions || typeof id !== 'string' || !id) return null;
   const live = activeSessions.get(id);
-  return (live && runValuesOf(live)) || endedRuns.get(activeSessions)?.get(id) || null;
+  return (live && valuesOf(live)) || endedRuns.get(activeSessions)?.get(id) || null;
 }
 /** WHOSE ACCOUNT A RUN IS ON THAT STILL STANDS ON ANOTHER MACHINE while no window of this hub shows it (row B-8604, 主开发 r16968): this hub's own word for THAT run by its id, the note
  *  above, its kept record, or the one a start of the hub kept as an orphan (boot-restore keptRunOf, leftRunOf) → an account's id, 'subscription' = that machine's own login, '' = not known (src/resume-continuity.js paidBy). Never what is

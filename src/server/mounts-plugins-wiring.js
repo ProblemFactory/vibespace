@@ -83,10 +83,10 @@ function stoppedOwnerWhere(cid, owner = null) {
 }
 /** THE GROUPS A STOPPED OWNER WAS STARTED IN, as the job's record holds them. Row B-16eb: a record made before that was asked at the job's making (agent-routes, startGroupsCounted) holds the start's list whatever
  *  the window showed; where the owner's id carries its time, one from before its window began was brought back there, and that start is not its own. An id that carries none (Claude's, a machine's whose clock is
- *  another): its record stands as written, a named limit */
+ *  another): its record stands as written, a named limit. `startBegan`: made in a window that went on, by a restart, with what an earlier window's start still owed: judged by that one's time */
 const ownerStartGroups = (owner) => {
   const TM = require('../task-membership.js'), init = owner && Array.isArray(owner.initialGroupIds) ? owner.initialGroupIds.filter((x) => typeof x === 'string' && x) : [];
-  return init.length && !TM.onOtherMachine(owner.hostId) && require('../claude-lock-capture.js').begunSince(TM.ownerBorn(owner), owner.sessionCreatedAt) === false ? [] : init;
+  return init.length && !TM.onOtherMachine(owner.hostId) && require('../claude-lock-capture.js').begunSince(TM.ownerBorn(owner), Number(owner.startBegan) || owner.sessionCreatedAt) === false ? [] : init;
 };
 const stoppedOwnerTasks = (tasks, cid, owner = null) => {
   const where = stoppedOwnerWhere(cid, owner), known = where && where.cwd ? where : null;

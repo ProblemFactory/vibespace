@@ -414,6 +414,8 @@ function begunWord(session) {
 const startWord = (session) => { const not = begunNotOf(session); return not ? not.is : session && session._birthBind ? begunWord(session) : 'none'; };
 /** …the groups that start counts it in, for whoever writes them down (a job's record): none where it shows an older conversation */
 const startGroupsCounted = (session) => { const { startAnswer, startGroupsOf } = require('./task-membership.js'); return session && startAnswer(startWord(session)).counts ? startGroupsOf(session) : []; };
+/** …and when that start's own window opened, where a restart goes on with what it owes: this window opened after its conversation began, and by its own time that one would be an older conversation (mounts-plugins-wiring ownerStartGroups). null: its own time says it */
+const startBeganThen = (session) => (session && Number((firstStart(session) || {}).began)) || null;
 /** …asked of the transcript, for a terminal whose id its lock told: → true · false · null (not known, or no such terminal). `because(kind)`: why nothing can tell it */
 const transcriptBegan = (session, cid, because = () => { }) => (localClaude(session) ? require('./session-store.js').transcriptBegunSince(cid, session.cwd, (firstStart(session) || { began: session.createdAt }).began, { because }) : (because('no-time'), null));
 /** A FORK OF CONVERSATION `cid` THAT WAITS FOR ITS FIRST MESSAGE (row B-34bd): it shows that id until then, and the hub starts nothing of
@@ -448,6 +450,6 @@ function ownsItsId(meta) {
 module.exports = {
   neverTold,
   lockCaptureWanted, claimedLockIds, pickClaudeLock, wrapperDepthOf, readClaudeLocks, wrapperPidOf,
-  lockWrittenByItsPid, captureLockId, forkResumedParent, captureForkProof, captureDelay, armLockCapture, adoptCapturedId, restoredForkPending, liveForkPending, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, startGroupsCounted, transcriptBegan, forkWaitingOn, waitingForkOf, memberNameOf, ownsItsId,
+  lockWrittenByItsPid, captureLockId, forkResumedParent, captureForkProof, captureDelay, armLockCapture, adoptCapturedId, restoredForkPending, liveForkPending, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, startGroupsCounted, startBeganThen, transcriptBegan, forkWaitingOn, waitingForkOf, memberNameOf, ownsItsId,
   forkSourceOf, restoredForkSource,
 };

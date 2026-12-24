@@ -41,7 +41,7 @@ const cliCall = require('./cli-call.js'); // lane cli-call-timeouts: the hub's h
 const { stopNudgeVerdict, turnStartOf } = require('./stop-nudge.js'); // B-a8f0: a turn that bookkept itself stops free (PURE)
 const { artifactsIntroLine } = require('./harnesses/artifacts-of.js'); // PURE: the one Artifacts sentence (lane artifacts-prompt-hint)
 const { renderReminderLine, AGENT_DOC_TOPICS, CHANNELS_REMINDER_SEG } = require('./agent-cli-registry.js'); // PURE: THE agent CLI registry — the reminder's segments, the docs topics (lane cli-registry)
-const { liveForkPending, addressableId, memberNameOf, startGroupsCounted } = require('./claude-lock-capture.js'); // verify r3 (lane channel-withdraw): a pending fork carries its PARENT's conversation id — never an owner of a channel draft
+const { liveForkPending, addressableId, memberNameOf, startGroupsCounted, startBeganThen } = require('./claude-lock-capture.js'); // verify r3 (lane channel-withdraw): a pending fork carries its PARENT's conversation id — never an owner of a channel draft
 const convOps = require('./server/conversation-ops.js'); // lane automation-verbs (design q-046 L2): the conversation verbs' seams (the manager's bind, an agent's group invite; the automation door)
 const stashSummary = require('./stash-summary.js'); // the stash's kinds, spelled once (a reaction digest is not a channel message)
 const { VIBESPACE_NOTICE_HEAD, stashKindOf, withoutNoticeHead } = require('./notification-senders.js'); // lane S3: a stashed VibeSpace notification drains under the head that names VibeSpace as its speaker — decided by the entry's PATH (`kind`), never its sender's name (S3 verify F3)
@@ -3232,6 +3232,7 @@ app.post('/api/agent/jobs', answersEveryThrow(async function jobsCreateRoute(req
       // UNIT B (r12441 B3): the Task Groups the conversation was STARTED INTO — the live road hands them to its membership (the window before the
       // group's own bind lands, or a bind that never did); recorded beside the folder so the stopped road agrees
       initialGroupIds: startGroupsCounted(a.session),   // ALWAYS recorded (none: []): a job with no such field was made before this record. Row B-16eb: none where its window shows an older conversation (claude-lock-capture startWord)
+      ...(startBeganThen(a.session) ? { startBegan: startBeganThen(a.session) } : {}),   // …and since when, where a restart goes on with what an earlier window's start still owes them (row B-16eb)
     },
   };
   // lane vault-job-road (L0's acceptance, «no silent failures»): a body field this route does not copy is refused BY NAME —
