@@ -224,25 +224,35 @@ function draftGoesOn(text, now, shown = false) {
  *  WHOSE PLACE a save takes (lateDraft), whole: longer, shorter, changed in the middle, or empty —
  *    · the piece this very page (`by`) wrote before; else the pieces it had SEEN (`basedOn` ≥ `at`, or its own), as long as it wrote before it heard that they went on
  *      (`gone`: from then on its old box may have been emptied by the move itself, and what it holds says nothing of them);
- *    · else, of a page nobody can say that of, the words its text goes on FROM: all of them stand in it, none is lost.
+ *    · else, of a page nobody can say that of, the words its text goes on FROM (it begins with them, see shortWord): all of them stand in it, none is lost.
  *  A page that had not seen them puts its text in front, once: its next save is the first rule's. WHERE WHAT IT WOULD REPLACE STANDS NO MORE (sent, or changed by a person) only what is new
  *  AS A WHOLE goes in front: whole parts, between blank lines, never a piece inside another word (newParts). An empty box takes away what it held, never what it had not seen. */
 const isGap = (c) => /\s/.test(c);
-const wordChar = (c) => /[\p{L}\p{N}_]/u.test(c);
+/** A text that begins with the old one goes on from it (r17229) — but ONE SHORT WORD of a script that sets its words apart may only look so: «ok», then «okay, do it». Chinese, Japanese, Thai and
+ *  their like set none apart: there a text goes on with the very next sign, and a word cut in half («please chec») goes on with its own next letter */
+const LETTER = '(?![\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}])[\\p{L}\\p{M}\\p{N}_]';
+const letterFirst = new RegExp('^' + LETTER, 'u'), shortWord = new RegExp(`^(?:${LETTER}){1,8}$`, 'u');
+/** from `i` on, by `step`: nothing but blanks to the `end`, or to a blank line? */
+const free = (box, i, step, end) => { let lines = 0; for (; i !== end && isGap(box[i]); i += step) if (box[i] === '\n') lines++; return i === end || lines > 1; };
 /** where `text` stands in `box` as whole parts (at its ends, or between blank lines) → [from, to), or null */
 function standsAt(box, text) {
   const t = text.trim();
   if (!t) return null;
-  const free = (i, step, end) => { let lines = 0; for (; i !== end && isGap(box[i]); i += step) if (box[i] === '\n') lines++; return i === end || lines > 1; };
-  for (let i = box.indexOf(t); i >= 0; i = box.indexOf(t, i + 1)) if (free(i - 1, -1, -1) && free(i + t.length, 1, box.length)) return [i, i + t.length];
+  for (let i = box.indexOf(t); i >= 0; i = box.indexOf(t, i + 1)) if (free(box, i - 1, -1, -1) && free(box, i + t.length, 1, box.length)) return [i, i + t.length];
   return null;
 }
 /** `text` in the place of `old` in `box`, the rest as it is (blank: `old` goes, with its blank line) → the box, or null: `old` does not stand there */
 function swapPart(box, old, text) {
   const at = standsAt(box, old);
   if (!at) return null;
-  const head = box.slice(0, at[0]), tail = box.slice(at[1]);
-  if (text.trim()) return head + (tail ? text.trimEnd() : text) + tail;
+  let head = box.slice(0, at[0]); const tail = box.slice(at[1]);
+  if (text.trim()) {   // it brings its own first blanks: those the old text began with go (they grew with each save), never the blank line that sets it apart
+    const lead = old.slice(0, old.length - old.trimStart().length); let n = 0;
+    while (n < lead.length && n < head.length && head[head.length - 1 - n] === lead[lead.length - 1 - n]) n++;
+    const less = head.slice(0, head.length - n), before = less + text.slice(0, text.length - text.trimStart().length);
+    if (free(before, before.length - 1, -1, -1)) head = less;
+    return head + (tail ? text.trimEnd() : text) + tail;
+  }
   return !head.trim() ? tail.trimStart() : !tail.trim() ? head.trimEnd() : head + tail.trimStart();
 }
 const partsOf = (text) => text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
@@ -273,8 +283,9 @@ function lateDraft({ pieces = [], gone = Infinity, was = '', now = '', value = '
   const mine = by ? pieces.findIndex((p) => p.late && p.by === by) : -1;
   let a = mine, b = mine + 1;
   if (mine < 0 && Number.isSafeInteger(basedOn) && basedOn < gone) {
-    a = pieces.findIndex((p) => !p.late && (p.at <= basedOn || (!!by && p.by === by)));
-    for (b = a + 1; a >= 0 && b < pieces.length && !pieces[b].late;) b++;
+    const saw = (p) => !p.late && (p.at <= basedOn || (!!by && p.by === by));   // asked of each piece by itself: what another page typed behind a put-back this one had seen stays
+    a = pieces.findIndex(saw);
+    for (b = a + 1; a >= 0 && b < pieces.length && saw(pieces[b]);) b++;
   }
   const inFront = (text, old, rest) => { const put = text.endsWith(PUTBACK_SEP) ? text : text + PUTBACK_SEP; return { text: put + box, put, pieces: [{ text, by, late: true, old }, ...rest] }; };
   if (a >= 0) {
@@ -291,7 +302,7 @@ function lateDraft({ pieces = [], gone = Infinity, was = '', now = '', value = '
     return t !== null ? { text: t, old: ahead, fresh: both, pieces: inPlace() } : inFront(text, left, others);
   }
   if (!v.trim()) return null;
-  const goesOn = (from) => { const f = from.trimEnd(); return !!f.trim() && v.startsWith(f) && (v.length === f.length || !wordChar(v[f.length])); };
+  const goesOn = (from) => { const f = from.trimEnd(); return !!f.trim() && v.startsWith(f) && !(shortWord.test(f.trim()) && letterFirst.test(v.slice(f.length, f.length + 2))); };
   const first = pieces.findIndex((p) => !p.late), went = pieces.filter((p) => !p.late), whole = textOf(went);
   for (let cut = 0; cut >= 0;) {   // …from all that went on, or from its end behind a blank line
     const from = whole.slice(cut), t = goesOn(from) ? swapPart(box, from, v) : null;

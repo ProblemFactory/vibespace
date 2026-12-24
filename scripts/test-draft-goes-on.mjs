@@ -49,6 +49,7 @@ const PARTS = { create: 'src/ws-create.js', door: 'src/ws-handler.js', stdout: '
 const RED = (k, from, to, tag) => ({ [k]: M.load(PARTS[k], anchored(read(PARTS[k]), from, to, tag), tag) });
 const RED_WRITER = (from, to, tag) => { const f = M.write(PARTS.writer, anchored(read(PARTS.writer), from, to, tag), tag); return RED('create', "require('./server/queue-putback.js').create({ getSyncStore, activeSessions }).goesOn(", `require(${J(f)}).create({ getSyncStore, activeSessions }).goesOn(`, tag + '-read'); };
 const RED_RULE = (from, to, tag) => { const f = M.write(PARTS.rule, anchored(read(PARTS.rule), from, to, tag), tag + '-rule'); return RED_WRITER("require('../queue-putback.js');", `require(${J(f)});`, tag); };
+const EACH = RED('store', 'w.saves++;\n    return true;', 'w.saves++; w.land();\n    return true;', 'each save is laid at once');
 function hubOn(F, { mods = {} } = {}) {
   const part = (k) => mods[k] || require(at(PARTS[k]));
   const active = new Map(), pages = new Set(), on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
@@ -112,6 +113,8 @@ const typedAndEnded = async (hub, cid, page) => {
   return one;
 };
 const box = (hub, x) => hub.store.get('chat:' + x.id) ?? null;
+/** a late save waits until its page has been quiet for a moment (r17229); a stop's flush lays it at once: these scenes wait for no clock */
+const laid = (hub, x) => { hub.store.flush(); return box(hub, x); };
 
 say('— ① typed and not sent, the program ends, Resume —');
 {
@@ -156,11 +159,23 @@ say('— ③ who keeps or takes nothing —');
   // two Resumes begun from one ended run: the words go with the first, and so does what a page still writes under the ended one
   const both = async (W) => {
     const hub = hubOn(folders()), P = await hub.page(), w = W.create({ getSyncStore: () => hub.store, activeSessions: new Map([['r-2', {}], ['r-3', {}]]), log() { } }), at2 = (id) => hub.store.get('chat:' + id) ?? null;
-    P.type('r-1', WORDS); w.goesOn('r-2', 'r-1'); w.goesOn('r-3', 'r-1'); const once = [at2('r-2'), at2('r-3')]; P.type('r-1', WORDS + ', and more'); return { once, late: [at2('r-2'), at2('r-3')] };
+    P.type('r-1', WORDS); w.goesOn('r-2', 'r-1'); w.goesOn('r-3', 'r-1'); const once = [at2('r-2'), at2('r-3')]; P.type('r-1', WORDS + ', and more'); hub.store.flush(); return { once, late: [at2('r-2'), at2('r-3')] };
   };
   const b1 = await both(W), b2 = await both(M.load(PARTS.writer, anchored(read(PARTS.writer), 'if (activeSessions.has(from) || store.goneTo(was)) return;', 'if (activeSessions.has(from)) return;', 'the first is not asked for'), 'the-second-too'));
   ok(J(b1) === J({ once: [WORDS, null], late: [WORDS + ', and more', null] }), 'two Resumes begun from one ended run: its words, and what is written there late, stand with the first', b1);
   ok(b2.late[0] === WORDS && b2.late[1] !== null, `RED (the first not asked for): the late words stand with the second — ${J(b2.late)}`);
+  // a page's flush is one act: one line with a count; and where the ended run is listed again before it is laid, the words are its own
+  const burst = async (mods, again) => {
+    const hub = hubOn(folders(), { mods }), P = await hub.page(), listed = new Map([['r-2', {}]]), lines = [], at2 = (id) => hub.store.get('chat:' + id) ?? null;
+    P.type('r-1', WORDS); W.create({ getSyncStore: () => hub.store, activeSessions: listed, log: (l) => lines.push(l) }).goesOn('r-2', 'r-1'); lines.length = 0;
+    for (const more of [', a', ', and mroe', ', and more']) P.type('r-1', WORDS + more);
+    if (again) listed.set('r-1', {}); hub.store.flush(); return { lines, own: at2('r-1'), next: at2('r-2') };
+  };
+  const j1 = await burst({}), j2 = await burst(EACH), j3 = await burst({}, true), j4 = await burst(RED('store', 'if (!n.lives()) n.take(', 'if (true) n.take(', 'not asked again as it is laid'), true);
+  ok(j1.lines.length === 1 && j1.lines[0].includes('(3 saves)') && !j1.lines[0].includes(WORDS) && j1.next === WORDS + ', and more', 'three saves of one page in one flush: one line in the journal, with their count and never a word of them', j1);
+  ok(j2.lines.length === 3, `RED (each laid at once): a line for each save — ${j2.lines.length}`);
+  ok(j3.own === WORDS + ', and more' && j3.next === WORDS, 'the ended run is listed again before the flush is laid: the text is its own', j3);
+  ok(j4.own === null && j4.next === WORDS + ', and more', `RED (not asked again): it lands with the other run — ${J([j4.own, j4.next])}`);
   // a fork, then the conversation itself
   const fork = async (mods) => { const hub = hubOn(folders(), { mods }), A = await hub.page(), cid = CID(), one = await typedAndEnded(hub, cid, A), f = await start(hub, cid, { fork: true }), own = { fork: box(hub, f), old: box(hub, one) }; await ends(hub, f); const two = await start(hub, cid); return { ...own, next: box(hub, two) }; };   // (while the fork waits for its first message the conversation itself is refused by name)
   const f1 = await fork({}), f2 = await fork(RED('create', "!!data.resume && !!data.resumeId && !data.fork;", "!!data.resume && !!data.resumeId;", 'a fork takes them along'));
@@ -236,11 +251,11 @@ say('— ⑥ what a page still writes under the ended run —');
 {
   const late = async (mods) => {
     const hub = hubOn(folders(), { mods }), A = await hub.page(), B = await hub.page(), cid = CID(), one = await start(hub, cid), out = {}; A.type(one.id, WORDS); await ends(hub, one); const two = await start(hub, cid);
-    const now = () => ({ box: box(hub, two), old: box(hub, one) });
+    const now = () => ({ box: laid(hub, two), old: box(hub, one) });
     A.type(one.id, WORDS); out.same = now();
     A.type(one.id, WORDS + ', and more'); out.grown = { ...now(), b: B.box(two.id) };
     B.type(two.id, ''); B.type(two.id, 'the next message'); A.type(one.id, WORDS + ', and more\nand this'); out.sent = now();
-    B.type(two.id, ''); await ends(hub, two); const three = await start(hub, cid); A.type(one.id, 'from a page that was away'); out.chain = { two: box(hub, two), three: box(hub, three) };
+    B.type(two.id, ''); await ends(hub, two); const three = await start(hub, cid); A.type(one.id, 'from a page that was away'); out.chain = { two: laid(hub, two), three: box(hub, three) };
     return out;
   };
   const now = await late({}), was = await late(RED('store', '    if (senderWs && this.late(key, value, basedOn, senderWs)) { this._ack(key, senderWs); return; }', '    ', 'the ended run takes it as before')), unchained = await late(RED_WRITER('for (let next; !activeSessions.has(to.slice(5)) && (next = store.goneTo(to));) to = next;', '', 'the next run is not asked'));
@@ -254,17 +269,25 @@ say('— ⑥ what a page still writes under the ended run —');
   // A PAGE THAT WAS AWAY (主开发 r17202): its box stays open while its link is down, and all it saved goes out at once when it is back. Each save is its WHOLE box
   const NEWS = RED_RULE('  if (a >= 0) {', '  if (false) {', 'each save is a piece of news'), D2 = '\n\n';
   /** the page `A` types `before`, its link goes, the run ends and is resumed (`meanwhile` = what is done in the new box), it saves each of `saves`, and its link is back */
-  const away = async (mods, { before = null, saves = [], meanwhile = () => { }, lost = false }) => {
+  const away = async (mods, { before = null, saves = [], meanwhile = () => { }, lost = false, clock = 0 }) => {
     const hub = hubOn(folders(), { mods }), A = await hub.page(), D = await hub.page(), cid = CID(), one = await start(hub, cid);
     if (lost) A.deaf = true; if (before !== null) A.type(one.id, before); A.away(); await ends(hub, one); const two = await start(hub, cid); meanwhile(D, two.id);
-    for (const words of saves) A.type(one.id, words); const queued = box(hub, two); A.back();
-    return { box: box(hub, two), page: D.box(two.id), old: box(hub, one), queued, hub, D, A, two, one };
+    for (const words of saves) A.type(one.id, words); const queued = box(hub, two); A.back(); const waits = box(hub, two); if (clock) { await until(() => box(hub, two) !== null, clock); return { waits, box: box(hub, two) }; }
+    return { box: laid(hub, two), waits, page: D.box(two.id), old: box(hub, one), queued, hub, D, A, two, one };
   };
   const seen = ({ box: b, page, old }) => J({ box: b, page, old }), is = (x, words) => (x.box ?? '').trim() === words && x.page.trim() === words && x.old === null;
   const FIX = ['please chekc the tests', 'please check the tests', 'please check the tests and push'];
-  const c1 = await away({}, { saves: FIX }), c2 = await away(NEWS, { saves: FIX });
+  const c0 = await away(EACH, { saves: FIX }), c1 = await away({}, { saves: FIX }), c2 = await away({ ...NEWS, ...EACH }, { saves: FIX });
+  ok(is(c0, FIX[2]), 'the rule alone, save by save (a flush that comes in two bursts): each takes the place of the one before', seen(c0));
   ok(is(c1, FIX[2]) && c1.queued === null, 'three autosaves of a page that was away, a correction in the second: the new box holds its last text, once', seen(c1));
   ok(c2.box.includes(FIX[0]) && c2.box.includes(FIX[2]), `RED (each save a piece of news): one more copy for the correction — ${J(c2.box)}`);
+  // …toward a box that has the cursor in it: only what is laid in FRONT lands there, so the flush is laid as one
+  const { landDraft } = require(at(PARTS.rule)), under = (x) => x.D.heard.filter((m) => m.type === 'state-sync' && m.key === 'chat:' + x.two.id).reduce((cur, m) => { const v = landDraft({ focused: true, dirty: false, current: cur, incoming: m.value || '', prepended: m.prepended, selStart: cur.length, selEnd: cur.length }); return v.act === 'replace' ? v.value : cur; }, '');
+  ok(c1.waits === null && under(c1).trim() === FIX[2], 'the new box has the cursor in it: the flush waits for its end and lands there whole', { waits: c1.waits, box: under(c1) });
+  ok(under(c0).trim() === FIX[0], `RED (each laid at once): the box under the cursor holds the first form alone, and its next key saves that over the rest — ${J(under(c0))}`);
+  const k1 = await away({}, { saves: FIX, clock: 6000 }), k2 = await away(RED('store', 'w.timer = setTimeout(w.land, LATE_QUIET_MS);', 'w.timer = setTimeout(() => { }, LATE_QUIET_MS);', 'nobody lays it'), { saves: FIX, clock: 400 }), k3 = await away(RED('store', '    for (const w of [...this._lateWaits]) w.land();\n', '', 'a stop lays nothing'), { saves: FIX });
+  ok(k1.waits === null && (k1.box || '').trim() === FIX[2], 'nothing more comes from that page: it is laid by itself; and a stop of the hub lays what still waits (the scenes above)', k1);
+  ok(k2.box === null && k3.box === null, 'RED (nobody lays it; a stop lays nothing): the words are nowhere', [k2.box, k3.box]);
   const NO_CLEAR = RED('store', "    if (senderWs && this.late(key, '', basedOn, senderWs)) { this._ack(key, senderWs); return; }", '    ', 'an emptied box is not asked');
   const e1 = await away({}, { saves: ['wrong idea', ''] }), e2 = await away(NO_CLEAR, { saves: ['wrong idea', ''] }), e3 = await away({}, { before: WORDS, saves: [''] });
   ok(e1.box === null && e1.page === '' && e3.box === null && e3.page === '' && e3.old === null, 'a save and then an emptied box: the new box is empty; so it is where the words had gone on before the page took them out', { saved: seen(e1), synced: seen(e3) });
@@ -281,7 +304,7 @@ say('— ⑥ what a page still writes under the ended run —');
   const crossed = async (mods) => {
     const hub = hubOn(folders(), { mods }), A = await hub.page(), cid = CID(), one = await start(hub, cid); A.type(one.id, WORDS); A.deaf = true;
     await quiet(() => { for (const f of [...one.pty.data]) f(J(back('s' + (++seq), 'waited behind the turn')) + '\n'); }); A.type(one.id, WORDS + ', mroe'); const stood = box(hub, one); A.away();
-    await ends(hub, one); const two = await start(hub, cid); A.type(one.id, WORDS + ', more'); A.back(); return { stood, box: box(hub, two), page: A.box(two.id), old: box(hub, one) };
+    await ends(hub, one); const two = await start(hub, cid); A.type(one.id, WORDS + ', more'); A.back(); return { stood, box: laid(hub, two), page: A.box(two.id), old: box(hub, one) };
   };
   const x1 = await crossed({}), x2 = await crossed(RED('store', "saw: op.op === 'set' && Number.isSafeInteger(op.basedOn) ? op.basedOn : op.version };", 'saw: op.version };', 'its last save is all its own'));
   ok(x1.stood === BOTH + ', mroe' && is(x1, BOTH + ', more'), 'a message put back that crossed its last save stays in front of what it corrects then', x1);
@@ -289,7 +312,7 @@ say('— ⑥ what a page still writes under the ended run —');
   // a page that had NOT seen the words: its own go in front, once
   const other = async (mods) => {
     const hub = hubOn(folders(), { mods }), A = await hub.page(), D = await hub.page(), cid = CID(), one = await start(hub, cid);
-    D.away(); A.type(one.id, 'from the phone'); D.type(one.id, 'from teh desk'); D.type(one.id, 'from the desk'); await ends(hub, one); const two = await start(hub, cid); D.back(); return { box: box(hub, two), a: A.box(two.id), d: D.box(two.id) };
+    D.away(); A.type(one.id, 'from the phone'); D.type(one.id, 'from teh desk'); D.type(one.id, 'from the desk'); await ends(hub, one); const two = await start(hub, cid); D.back(); return { box: laid(hub, two), a: A.box(two.id), d: D.box(two.id) };
   };
   const o1 = await other({}), o2 = await other(RED_RULE('(p.at <= basedOn || ', '(true || ', 'every page has seen them'));
   ok(o1.box === 'from the desk\n\nfrom the phone' && o1.a === o1.box && o1.d === o1.box, 'a page that had not seen what went on puts its own words in front, once, and takes nothing away', o1);
@@ -297,10 +320,11 @@ say('— ⑥ what a page still writes under the ended run —');
   // sent since, or changed by a person in the new box
   const THEN = [WORDS, WORDS + '\n\nand a new thuoght', WORDS + '\n\nand a new thought'], sent = { before: WORDS, saves: THEN, meanwhile: (D, id) => D.type(id, '') };
   const s1 = await away({}, sent), s2 = await away(RED_RULE('const n = newParts(v, [left, stood, box]);', "const n = { text: v, old: '' };", 'the whole box again'), { ...sent, saves: THEN.slice(0, 2) });
-  ok(is(s1, 'and a new thought'), 'the words were sent from the new box meanwhile: only the part that is new as a whole goes in, and its correction takes its place', seen(s1));
+  const s0 = await away(EACH, sent);
+  ok(is(s1, 'and a new thought') && is(s0, 'and a new thought'), 'the words were sent from the new box meanwhile: only the part that is new as a whole goes in, and its correction takes its place (in one flush, and save by save)', [seen(s1), seen(s0)]);
   ok(s2.box.includes(WORDS), `RED (the whole box again): what was sent stands there again — ${J(s2.box)}`);
   const beside = { before: WORDS, saves: ['words to send'], meanwhile: (D, id) => D.type(id, WORDS + '\n\ntyped at the desk') }, grown = { ...beside, meanwhile: (D, id) => D.type(id, WORDS + ' typed on at the desk') };
-  const g1 = await away({}, beside), g2 = await away({}, grown), g3 = await away(RED_RULE('if (free(i - 1, -1, -1) && free(i + t.length, 1, box.length)) return', 'if (true) return', 'a piece of a text counts'), grown);
+  const g1 = await away({}, beside), g2 = await away({}, grown), g3 = await away(RED_RULE('if (free(box, i - 1, -1, -1) && free(box, i + t.length, 1, box.length)) return', 'if (true) return', 'a piece of a text counts'), grown);
   ok(is(g1, 'words to send\n\ntyped at the desk') && is(g2, 'words to send\n\n' + WORDS + ' typed on at the desk'), 'a person typed behind them in the new box: they still stand, and are replaced alone; typed on in the same line they stand no more, and the page\'s text goes in front', { behind: seen(g1), on: seen(g2) });
   ok(g3.box.trim() === 'words to send typed on at the desk', `RED (a piece of a text counts): two people's halves in one line — ${J(g3.box)}`);
   // the belt of the new run knows what stands there now; a restore goes the same road
@@ -308,7 +332,7 @@ say('— ⑥ what a page still writes under the ended run —');
   const t1 = await belted({}), t2 = await belted(RED_WRITER(' noteOf(to, (belt) => beltSwap(belt, l.old, l.fresh));', '', 'the belt keeps the old words'));
   ok(t1 === 'words to send\n\ntyped there', 'a save of the new box that was on its way keeps the corrected words in front of it, once', t1);
   ok(t2 === WORDS + '\n\ntyped there', `RED (the belt keeps the old words): ${J(t2)}`);
-  const restored = async (mods) => { const x = await away(mods, { before: WORDS }); x.A.press({ type: 'state-set', store: 'drafts', key: 'chat:' + x.one.id, value: WORDS + ', the last seconds', basedOn: x.hub.store.version, restore: true }); return { box: box(x.hub, x.two), old: box(x.hub, x.one), refused: x.A.heard.some((m) => m.type === 'state-restore-refused') }; };
+  const restored = async (mods) => { const x = await away(mods, { before: WORDS }); x.A.press({ type: 'state-set', store: 'drafts', key: 'chat:' + x.one.id, value: WORDS + ', the last seconds', basedOn: x.hub.store.version, restore: true }); return { box: laid(x.hub, x.two), old: box(x.hub, x.one), refused: x.A.heard.some((m) => m.type === 'state-restore-refused') }; };
   const r1 = await restored({}), r2 = await restored(RED('store', "    if (senderWs && value != null && value !== '' && this.late(key, value, basedOn, senderWs)) { this._ack(key, senderWs); return 'applied'; }", '    ', 'a restore is refused'));
   ok(r1.box === WORDS + ', the last seconds' && r1.old === null && !r1.refused, 'a page that gives back what a hub lost at a hard end: it goes where the words stand now', r1);
   ok(r2.box === WORDS && r2.refused, `RED (refused, the key written in this life): the last seconds are gone — ${J(r2)}`);
@@ -322,8 +346,27 @@ say('— ⑥ what a page still writes under the ended run —');
   const PIECE = M.load(PARTS.rule, anchored(read(PARTS.rule), 'let from = have.has(p) ? p.length : 0;', 'let from = known.some((k) => k && k.includes(p)) ? p.length : 0;', 'a piece of a word counts'), 'a-piece'), look = { ...nobody, was: '', now: 'look at it' };
   ok(one(R, 'ok', look) === 'ok\n\nlook at it' && one(R, 'look at it', look) === null, 'whole parts are compared: «ok» is new beside «look at it»', one(R, 'ok', look));
   ok(one(PIECE, 'ok', look) === null, 'RED (a piece of a word counts): «ok» is dropped without a word');
+  // a text that begins with the old one goes on from it, in every script; one short word of a script that sets its words apart may only look so
+  const RULE = (from, to, tag) => M.load(PARTS.rule, anchored(read(PARTS.rule), from, to, tag), tag), ASKS = '!(shortWord.test(f.trim()) && letterFirst.test(v.slice(f.length, f.length + 2)))';
+  const goes = (rule, old, value) => L(rule, { pieces: rule.frontOf(old, { at: 20 }), gone: 12, was: old, now: old, basedOn: 12, by: 'q', value }), LETTERS = RULE(ASKS, '!/^[\\p{L}\\p{N}_]/u.test(v.slice(f.length))', 'every letter is inside a word'), NONE_ASKED = RULE(ASKS, 'true', 'a short word is not asked');
+  const ON = [['看一下日志', '看一下日志和测试'], ['ログを見て', 'ログを見てください'], ['please chec', 'please check the tests'], ['ok', 'ok看一下日志']];
+  ok(ON.every(([old, value]) => goes(R, old, value) === value), 'typed on in Chinese or Japanese, or from a word cut in half: the longer text stands in the place of the old one', ON.map(([old, value]) => goes(R, old, value)));
+  ok(ON.every(([old, value]) => goes(LETTERS, old, value) === value + '\n\n' + old), `RED (every letter counts as inside a word): both stand there — ${J(ON.map(([old, value]) => goes(LETTERS, old, value)))}`);
+  ok(goes(R, 'ok', 'okay, do it') === 'okay, do it\n\nok' && goes(R, 'ok', 'ok, do it') === 'ok, do it', '«ok» and then «okay, do it» are two texts; «ok, do it» goes on from it', [goes(R, 'ok', 'okay, do it'), goes(R, 'ok', 'ok, do it')]);
+  ok(goes(NONE_ASKED, 'ok', 'okay, do it') === 'okay, do it', 'RED (a short word not asked): «ok» is gone');
+  // each piece by itself: a put-back that page had seen, and behind it what another page typed after it was gone
+  const two = put + 'typed elsewhere', apart = { pieces: R.frontOf(two, { laid: [{ at: 10, prefix: put }], at: 12, by: 'x' }), gone: 14, was: two, now: two, basedOn: 11, by: 'q', value: 'put bak' }, ALL = RULE('b < pieces.length && saw(pieces[b]);', 'b < pieces.length && !pieces[b].late;', 'the first seen speaks for the rest');
+  ok(L(R, apart) === 'put bak\n\ntyped elsewhere', 'a page takes the place of the put-back it had seen; what another page typed behind it since stays', L(R, apart));
+  ok(L(ALL, apart) === 'put bak', `RED (the first seen speaks for the rest): the other page's words are gone — ${J(L(ALL, apart))}`);
+  // the blanks a text begins with are its own: they do not grow, in the box and in the belt; the blank line that sets it apart stays
+  const five = (rule) => { let s = { pieces: rule.frontOf('', {}), text: '' }, belt = []; for (let i = 1; i <= 5; i++) { s = rule.lateDraft({ pieces: s.pieces, gone: 9, was: '', now: s.text, value: '    foo' + i, basedOn: 3, by: 'q' }); belt = s.put ? [{ version: 1, prefix: s.put }] : rule.beltSwap(belt, s.old, s.fresh); } return [s.text, belt[0].prefix]; };
+  const KEEPS = 'if (free(before, before.length - 1, -1, -1)) head = less;', GROWS = RULE(KEEPS, '', 'the old blanks stay'), GLUED = RULE(KEEPS, 'head = less;', 'the blank line goes with them'), shared = { pieces: [{ text: '\n\nfoo', by: 'q', late: true, old: '' }], now: 'A\n\nfoo', value: 'foo two', basedOn: 3, by: 'q' };
+  ok(J(five(R)) === J(['    foo5\n\n', '    foo5\n\n']) && L(R, shared) === 'A\n\nfoo two', 'an indented line saved five times stands with its own four blanks, at the hub and in the belt; a text behind another keeps its blank line', [five(R), L(R, shared)]);
+  ok(five(GROWS)[0].startsWith(' '.repeat(20)) && five(GROWS)[1].startsWith(' '.repeat(20)) && L(GLUED, shared) === 'Afoo two', `RED (the old blanks stay; the blank line goes with them): ${J([five(GROWS), L(GLUED, shared)])}`);
   const heard = { basedOn: 12, by: 'p' };   // the page heard that they went on: the move itself may have emptied its box
   ok(one(R, '', heard) === null && one(R, 'another thought', heard) === 'another thought\n\n' + moved && one(R, ' \n', nobody) === null && R.draftGoesOn('  \n', 'x') === null, 'a page that has heard of the move takes nothing away by an empty box or by other words; blanks change nothing', [one(R, '', heard), one(R, 'another thought', heard)]);
+  const DEAF = RULE(' && basedOn < gone) {', ') {', 'heard of the move or not');
+  ok(one(DEAF, '', heard) === '', `RED (heard of the move or not): the box the move emptied takes the words away — ${J(one(DEAF, '', heard))}`);
 }
 
 say('— ⑦ the page at an end —');
@@ -349,7 +392,7 @@ say('— ⑧ what is left behind in the store —');
     P.type('e-1', WORDS); const make = () => { const s = { history: ['its loaded history'] }; listed.set('e-2', s); go('e-2', 'e-1'); return new WeakRef(s); }, beltOf = (r) => { const s = r.deref(); return s ? s._putbackBelt.length : null; };   // SYNC helpers: an async function's locals live in its suspended frame
     const run = make(); await tick(); gc(); const belt = beltOf(run); await tick();
     listed.delete('e-2'); await tick(); gc(); await tick(); gc(); await tick(); const gone = beltOf(run) === null;
-    P.type('e-1', WORDS + ', and more'); return { belt, gone, box: hub.store.get('chat:e-2') };
+    P.type('e-1', WORDS + ', and more'); hub.store.flush(); return { belt, gone, box: hub.store.get('chat:e-2') };
   };
   const W = require(at(PARTS.writer)), now = await ended(W), was = await ended(M.load(PARTS.writer, anchored(read(PARTS.writer), 'const noteOf = (to, change) => { const run = activeSessions.get(to.slice(5));', 'const held = activeSessions.get(id), noteOf = (to, change) => { const run = held;', 'the note holds the run'), 'holds-the-run'));
   ok(now.belt === 1 && now.gone && now.box === WORDS + ', and more', 'a resumed run that has ended is let go: the note left in the store holds ids, text and numbers, and still says where a late save goes', now);

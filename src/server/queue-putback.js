@@ -19,7 +19,7 @@
 //   · by the same stamp and belt as a put-back: every page has them, in front of whatever its box holds;
 //   · while the drafts cannot be read nothing moves and nothing is emptied: it is done after their lift (SyncStore whenRead);
 //   · a page's later save under the ended run (its last autosave, all those of a page that was away, a box it emptied, a restore) comes here (SyncStore goneOn): it is
-//     that page's WHOLE box and takes the place of what the page had seen or written there (PURE lateDraft); nothing is ever sent to the agent by it.
+//     that page's WHOLE box and takes the place of what the page had seen or written there (PURE lateDraft), the last of a page's flush alone (SyncStore late); nothing is ever sent to the agent by it.
 const { queueDroppedOf, mergeDraft, noteBelt, draftGoesOn, lateDraft, frontOf, beltSwap, PUTBACK_SEP } = require('../queue-putback.js');
 
 const SEEN_MAX = 32;
@@ -74,18 +74,16 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
       const moved = typeof store.get(was) === 'string' ? store.get(was) : '', writes = store.lastWrites(was), r = draftGoesOn(moved, store.get(key), late);
       if (r) { put(key, r.text, r.prefix); store.delete(was); log(`[draft] ${id}: the box of its conversation's ended run ${from} goes on here (${moved.length} chars${late ? ', once the drafts read again' : ''})`); }
       const gone = r ? store.version : Infinity; let pieces = frontOf(moved, writes);
-      store.goneOn(was, key, (value, basedOn, by) => {
-        if (activeSessions.has(from)) return false;
+      store.goneOn(was, key, { lives: () => activeSessions.has(from), take: (value, basedOn, by, saves) => {
         let to = key;   // …where the words stand now: the run they went to may have ended as well
         for (let next; !activeSessions.has(to.slice(5)) && (next = store.goneTo(to));) to = next;
         const l = lateDraft({ pieces, gone, was: moved, now: store.get(to), value, basedOn, by });
-        if (!l) return true;
+        if (!l) return;
         pieces = l.pieces;
         if (l.put) put(to, l.text, l.put);
         else { if (l.text) store.set(to, l.text, null); else store.delete(to); noteOf(to, (belt) => beltSwap(belt, l.old, l.fresh)); }
-        log(`[draft] ${to.slice(5)}: a page wrote under the ended run ${from} after its words went on: its box stands here (${value.length} chars)`);
-        return true;
-      });
+        log(`[draft] ${to.slice(5)}: a page wrote under the ended run ${from} after its words went on (${saves} save${saves === 1 ? '' : 's'}): its box stands here (${value.length} chars)`);
+      } });
     };
     try { store.whenRead(begin); } catch (e) { log(`[draft] ${id}: the box of the ended run ${from} did not go on: ${(e && (e.code || e.name)) || 'error'}`); }
   }

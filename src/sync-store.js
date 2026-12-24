@@ -33,6 +33,7 @@ const HOLD = require('./store-read-hold.js');
 //     STORE READS and does nothing before (whenRead); any other hub write would be refused, said once.
 //   AT THE LIFT the hub loads the file and sends ONE snapshot of it; written when torn bytes were set aside (or a put-back lands).
 const ASKED_MAX = 200;   // row B-cf46: the drafts that wait for the lift to go on, and the keys whose unit went on: past it the oldest leaves, its unit stays where it stood
+const LATE_QUIET_MS = 250;   // r17229: a page's flush is one burst of frames; while somebody types, its saves come 300 ms apart (the box's autosave)
 const OWED_MAX = 20;   // r3890 B: the put-backs owed while held with NO page open (each Stop's text capped by the put-back's own bound); past it the oldest leaves, said
 // THE FLUSH OFF THE LOOP (lane lg-recovery, 主开发 r3321; B-0248's first row, /var/tmp/vibespace-lanes/bl-loop-b/b0248-page.md): the
 // release rewrote the whole file through a rename ON THE MAIN THREAD 2 s after each burst of typing — the hub's loop held for the
@@ -109,7 +110,8 @@ class SyncStore {
     // life ONLY by the hub's own put-back lays — a page's restore JOINS them
     this._lifeLaid = new Map();
     this._whenRead = [];          // row B-cf46: what waits for the lift
-    this._goneOn = new Map();     // …and key → { to, take }: under which key a unit went on, and who takes a page's later write of it
+    this._goneOn = new Map();     // …and key → { to, lives, take, pages }: under which key a unit went on, and who takes a page's later write of it
+    this._lateWaits = new Set();  // …and the pages whose later writes wait for their flush to go quiet (`late`)
     this._opWriter = new WeakMap();   // …and an op of the ring → the page that wrote it (writerOf); beside the op, never on it
     if (this.filePath) this._load();
   }
@@ -184,14 +186,34 @@ class SyncStore {
     if (this._whenRead.length > ASKED_MAX) { this._whenRead.shift(); console.warn(`[sync] ${this.filePath}: more than ${ASKED_MAX} drafts wait for it to read — the oldest stays where it stands`); }
   }
   /** A UNIT THAT WENT ON UNDER ANOTHER KEY (row B-cf46): a page's later write of the old key — a set, a clear ('' here) or a restore — is
-   *  `take(value, basedOn, by)`'s (it says false: the key's own again, its run lives); the page is answered as for any write. WHAT IS KEPT HERE LIVES AS LONG AS THE HUB (r17202):
-   *  `take` holds ids, text and numbers, never a run. In memory, bounded, gone at a restart as a page's own late write is */
-  goneOn(key, to, take) {
-    this._goneOn.set(key, { to, take });
+   *  `take(value, basedOn, by, saves)`'s (`lives()`: the key's own again, its run is listed); the page is answered as for any write. WHAT IS KEPT HERE LIVES AS LONG AS THE HUB (r17202):
+   *  both hold ids, text and numbers, never a run. In memory, bounded, gone at a restart as a page's own late write is */
+  goneOn(key, to, { lives, take }) {
+    this._goneOn.set(key, { to, lives, take, pages: new Map() });
     if (this._goneOn.size > ASKED_MAX) this._goneOn.delete(this._goneOn.keys().next().value);
   }
   goneTo(key) { const n = this._goneOn.get(key); return n ? n.to : null; }
-  late(key, value, basedOn, senderWs) { const n = this._goneOn.get(key); return !!n && n.take(typeof value === 'string' ? value : '', basedOn, writerOf(senderWs)) !== false; }
+  /** …is this write such a one? A PAGE THAT WAS AWAY SENDS ALL IT SAVED, one behind the other, and each save is its whole box: the LAST of them is taken, once nothing of that page has come for
+   *  LATE_QUIET_MS (r17229) — so a box that has the cursor in it is given the whole text in front, not the first of its forms. `basedOn` = what the page had seen as it wrote the first. A stop lays
+   *  what still waits (`flush`) */
+  late(key, value, basedOn, senderWs) {
+    const n = this._goneOn.get(key), by = writerOf(senderWs);
+    if (!n || n.lives()) return false;
+    let w = n.pages.get(by);
+    if (!w) {
+      w = { value: '', saves: 0, timer: null, land: () => {
+        clearTimeout(w.timer); n.pages.delete(by); this._lateWaits.delete(w);
+        try {
+          if (!n.lives()) n.take(w.value, basedOn, by, w.saves);
+          else if (w.value) this.set(key, w.value, null); else this.delete(key);   // listed again meanwhile: its own
+        } catch (e) { console.warn(`[sync] ${this.name}: a page's late save of ${key} was not laid (${(e && (e.code || e.name)) || 'error'})`); }
+      } };
+      n.pages.set(by, w); this._lateWaits.add(w);
+      w.timer = setTimeout(w.land, LATE_QUIET_MS); w.timer.unref?.();
+    } else w.timer.refresh();
+    w.value = typeof value === 'string' ? value : ''; w.saves++;
+    return true;
+  }
   /** WHO WROTE THIS UNIT LAST, AND WHEN (r17202), read off the ring → { laid: the put-backs that stand in front of the last write of its own, newest first, [{ at, prefix }]: those laid since, and
    *  those its page had not seen as it wrote (its `basedOn` is older: the door's belt kept them in front); at, by: that write's version and page }. Where the ring holds none, `at` is the
    *  newest version it can be of (a page that saw that one saw it) and `by` nobody */
@@ -283,8 +305,10 @@ class SyncStore {
   }
 
   /** THE STOP's FLUSH (server.js: the stop and the crash handler) — what is owed is the writer's: its exit flush writes it (rank 0
-   *  first), on its thread, waited for. Nothing is written here on the loop. Held: refused, said once (src/store-read-hold.js) */
+   *  first), on its thread, waited for. Nothing is written here on the loop. Held: refused, said once (src/store-read-hold.js). A page's
+   *  late saves that wait for its quiet are laid first (`late`): they are owed as any change then */
   flush() {
+    for (const w of [...this._lateWaits]) w.land();
     if (!this.filePath) return;
     if (this._hold && !this._hold.writable(`a save of ${this.name}`)) return;
   }
