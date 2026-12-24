@@ -519,13 +519,19 @@ console.log('⑪ a storage\'s long command on a phone: its For-you item says wha
   const inline = await until(read, 10000);
   ok(gateOf(inline) && !inline.apart && !inline.scrolls && !right(inline), 'RED CONTROL: the same read of the same card with its lines drawn inline: they run into one and nothing scrolls', inline && { ...inline, lines: inline.lines.length });
   p.close();
-  // the same card on a desktop, in the chat where the command was asked
+  // the same card on a desktop, in the chat where the command was asked: as it first stands there, its details folded; then with them opened
   const d = await newPage({ lang: 'zh' });
   await d.evaljs('app.ready.then(() => new Promise((r) => setTimeout(r, 800)))');
   await openChat(d);
-  const desk = await until(() => read(d), 30000);
-  ok(gateOf(desk) && desk.lines.length === 3 && desk.lines[0] === whole && right(desk) && !desk.off.length, `1400 px: the waiting command's card stands in the chat, its command whole, the card (${desk && desk.card} px) no taller than the screen (${desk && desk.screen} px), nothing of it off-screen`, desk && { ...desk, lines: desk.lines.map((x) => x.slice(-60)) });
+  const stands = (by) => d.evaljs(`(async () => { const c = document.querySelector('.chat-api-cards .chan-api-card[data-key=${JSON.stringify(pid)}]'), a = c && c.querySelector('.chan-api-approve'), n = c && c.querySelector('.chan-api-reject'), list = c && c.closest('.chat-message-list'); if (!a || !n || !list || !c.offsetWidth) return null;
+    ${by}.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 400)); const L = list.getBoundingClientRect(), seen = (x) => { const b = x.getBoundingClientRect(); return b.height > 0 && b.top >= L.top - 0.5 && b.bottom <= L.bottom + 0.5; };
+    return { opened: c.querySelector('.chan-api-tech').open, whole: seen(c), approve: seen(a), reject: seen(n), card: Math.round(c.getBoundingClientRect().height), chat: Math.round(L.height) }; })()`);
+  const first = await until(async () => { const v = await stands('c'); return v && v.whole ? v : null; }, 30000) || await stands('c');
+  ok(gateOf(first) && !first.opened && first.whole && first.approve && first.reject, `1400 px: the waiting command's card stands in the chat, the whole of it (${first && first.card} px) in the chat's own box (${first && first.chat} px), Approve and Reject with it`, first);
   ok(verdictOf(await d.shot('api-card-longest-desktop-zh.png')), 'api-card-longest-desktop-zh.png');
+  const desk = await until(() => read(d), 30000), after = await stands('a');
+  ok(gateOf(desk) && desk.lines.length === 3 && desk.lines[0] === whole && right(desk) && !desk.off.length && gateOf(after) && after.opened && after.approve && after.reject, '1400 px, its details opened: the command\'s every character, the folder and where it lands, each a box of its own, nothing off-screen; the chat scrolls to Approve and Reject', { ...(desk && { ...desk, lines: desk.lines.map((x) => x.slice(-60)) }), after });
+  ok(verdictOf(await d.shot('api-card-longest-desktop-open-zh.png')), 'api-card-longest-desktop-open-zh.png');
   d.close();
   await api('POST', `/api/channels/api/proposals/${pid}/reject`, {});
 }
