@@ -567,8 +567,9 @@ function pickerModel({ sessions = [], groups = [], record = null, principals = n
     if (!s || !s.id || capsOf(s.backend).terminalOnly) continue;
     const key = GM.conversationKeyOf(s, s.id);   // lane grants-unify: the ONE spelling
     if (seen.has('session\u0000' + key)) continue;
-    seen.add('session\u0000' + key);
     const row = chosen.get('session\u0000' + key) || chosen.get('session\u0000webui:' + s.id) || null;
+    if (!row && s.early && s.early.fork) continue;   // row B-f7b2: a copy whose own conversation is not known yet is no row to pick; one the list names already is drawn, and can be taken back
+    seen.add('session\u0000' + key);
     out.sessions.push({ id: s.id, key, name: cleanName(s.name) || key, hasConversation: !key.startsWith('webui:'), checked: !!row, by: row ? row.by : null });
     if (row) seen.add(principalKey(row.principal));
   }

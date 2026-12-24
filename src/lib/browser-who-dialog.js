@@ -39,7 +39,7 @@ export function nameHelpers(app) {
   const all = () => (Array.isArray(sb._allSessions) ? sb._allSessions : []);
   return {
     /** A conversation (stopped or live) by its conversation id — '' when this client does not list it. */
-    nameOfConversation: (cid) => { const c = String(cid || ''); if (!c) return ''; return display(all().find((x) => x && (x.sessionId === c || x.backendSessionId === c || x.claudeSessionId === c))); },
+    nameOfConversation: (cid) => { const c = String(cid || ''); if (!c) return ''; return display(all().find((x) => x && !x.early?.fork && (x.sessionId === c || x.backendSessionId === c || x.claudeSessionId === c))); },
     /** A live session row (`_webuiSessions`) as the sidebar names it. */
     nameOfLive: (s) => display(all().find((x) => x && x.webuiId === s.id) || s),
     taskOf: (id) => { const g = (Array.isArray(sb._tasks) ? sb._tasks : []).find((x) => x && x.id === id); return g ? { title: String(g.title || g.name || ''), archived: !!g.archived } : null; },

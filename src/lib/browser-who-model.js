@@ -157,14 +157,15 @@ export function pickerRows(view, { sessions = [], groups = [], groupsOfSession =
     if (capsOf(s.backend).terminalOnly) continue;
     if (s.host || s.hostId) { remote = true; continue; }
     const cid = s.early?.fork ? null : s.backendSessionId || s.claudeSessionId || null;   // row B-0b2c: a fork that waits for its first message shows its source's id: it is not the source, left out or picked
+    const bk = typeof s.browserKey === 'string' && /^bk-[0-9a-f]{8}$/.test(s.browserKey) ? s.browserKey : null;
+    // a live session the list already has BY KEY goes back as that key (nothing to resolve); a new pick by its webui id
+    const inList = bk && listed.some((w) => w.kind === 'session' && w.key === bk);
+    if (s.early?.fork && !inList && !(Array.isArray(use.except) ? use.except : []).some((w) => w && w.key === `cid:webui:${s.id}`)) continue;   // row B-f7b2: a copy whose own conversation is not known yet is no row to pick until it is (who is left out is kept by a conversation's name, and the name of its page ends with its window); one the list names already is drawn as itself
     let tgs = [];
     try { tgs = groupsOfSession(s) || []; } catch { tgs = []; }
     const key = `session:${s.id}`;
     rows.push({ key, kind: 'agent', id: cid || s.id, name: String(s.webuiName || s.name || s.id), folder: folderTail(s.cwd), backend: s.backend || 'claude', live: true,
       groupIds: tgs.map((g) => g.id), groupNames: tgs.map(titleOf), webuiId: s.id });
-    const bk = typeof s.browserKey === 'string' && /^bk-[0-9a-f]{8}$/.test(s.browserKey) ? s.browserKey : null;
-    // a live session the list already has BY KEY goes back as that key (nothing to resolve); a new pick by its webui id
-    const inList = bk && listed.some((w) => w.kind === 'session' && w.key === bk);
     wire.set(key, inList ? { kind: 'session', key: bk } : { kind: 'session', session: s.id });
     if (bk) { keyOfPick.set(key, bk); liveByKey.set(bk, key); }
   }

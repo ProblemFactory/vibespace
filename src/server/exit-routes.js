@@ -165,7 +165,7 @@ app.post('/api/hosts/:id/allow-exit', (req, res) => res.status(410).json({ error
 /** The live roster principalsNow reads names from (the sidebar's sessions + the Task Groups). */
 const rosterNow = () => {
   const sessions = [];
-  for (const [id, s] of activeSessions) sessions.push({ id, name: s.name || s.webuiName || '', backend: s.backend || 'claude', backendSessionId: s.backendSessionId || null, claudeSessionId: s.claudeSessionId || null });
+  for (const [id, s] of activeSessions) { const key = exitProxy.conversationKeyOf(s, id); sessions.push({ id, name: s.name || s.webuiName || '', backend: s.backend || 'claude', backendSessionId: key.startsWith('webui:') ? null : key }); }   // row B-f7b2: by its own id: a waiting copy never names its source's row
   let groups = [];
   try { groups = (getTasks?.()?.list?.() || []).map((g) => ({ id: g.id, title: g.title, name: g.name, archived: !!g.archived })); } catch { groups = []; }
   return { sessions, groups };

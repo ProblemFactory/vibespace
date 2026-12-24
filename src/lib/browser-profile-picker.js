@@ -47,6 +47,14 @@ export function profilePickLabel(p) {
   if (p.scope === 'only') return p.label + ' ' + t('(only some conversations)');
   return String(p.label || '');
 }
+/** What a pick says back (`r` = the pin's answer, `label` the picked profile's; handed in at the toast, where the census of what a page prints reads it): what the person will SEE, and that the pick added this conversation to a list. `r.waits` (row B-f7b2): a copy that waits is left out
+ *  there, because the conversation it was made from is: the pick stands and nothing opens yet, so it says until when, never «the next command opens it». */
+export function pinSaid(r, label) {
+  if (!r.pin) return t('Unpinned — the agent’s next browser command uses a temporary browser');
+  const added = r.added ? t(' · this conversation was added to the ones that can use it') : '';
+  if (r.waits) return t('Pinned: {p}', { p: label }) + added + ' · ' + t('not until this copy’s own conversation is known');
+  return t('Pinned to {name} — the agent’s next browser command opens it', { name: label }) + added;
+}
 /** The picker's rows, DOM-free: current pin ✓, "No profile (temporary browser)", every profile, then
  *  the adopt item. `pinnedId` is the session's browser FACT's pin (`browserFact.pinned.id`, lane S2). Owner
  *  ruling A: EVERY named profile is offered — a mediated one too (a pin is a default attachment now, never a
@@ -108,7 +116,7 @@ export function installBrowserProfilePicker(App) {
     if (!r || r.error) { showToast(r?.error || t('server unreachable'), { type: 'error' }); return null; }
     // owner ruling A: the words say what the user will SEE — never a command line (`appliesFrom` is the agent's sentence)
     // "Who can use it" is a list: a pick of a profile kept to some conversations ADDS this one to them — said, never silent
-    showToast(r.pin ? t('Pinned to {name} — the agent’s next browser command opens it', { name: r.pin.label }) + (r.added ? t(' · this conversation was added to the ones that can use it') : '') : t('Unpinned — the agent’s next browser command uses a temporary browser'), { duration: 7000 });
+    showToast(pinSaid(r, r.pin ? r.pin.label : ''), { duration: 7000 });
     if (r.repoint && r.repoint.ok === false) showToast(r.repoint.why, { type: 'warn', duration: 9000 });
     return r;
   };

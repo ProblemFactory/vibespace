@@ -1067,9 +1067,10 @@ function narrower(was, next, { entry = null, says = saysOf } = {}) {
   return { row: !gives ? next : !takes ? was : holds ? N : null, gives, takes };
 }
 // ── the one spelling ────────────────────────────────────────────────────────
-/** A live session's conversation key — its conversation id, else `webui:<id>`. */
+/** The conversation key of a live conversation's ROW, as a page lists it — its conversation id, else `webui:<id>`. A row that says it is a copy whose own conversation is not
+ *  known yet (`early.fork`) shows its SOURCE's id: its key is its page's name (row B-f7b2). The hub's own readers of a session ask src/caller-facts.js. */
 function conversationKeyOf(s, webuiId) {
-  const cid = s && (s.backendSessionId || s.claudeSessionId);
+  const cid = s && !(s.early && s.early.fork) && (s.backendSessionId || s.claudeSessionId);
   return cid ? String(cid) : `webui:${webuiId}`;
 }
 /** Every key a live session answers to: its conversation id AND its webui key (a grant written before it had an id). */

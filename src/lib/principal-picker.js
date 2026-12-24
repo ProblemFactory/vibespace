@@ -76,16 +76,21 @@ function remember(row) {
  * conversation id (the agent principal's id) and every Task Group, each
  * session carrying its Task Groups (the sidebar's own membership rule).
  * `key` = `agent:<cid>` / `group:<id>` — callers map their own values.
+ * Row B-f7b2: A COPY OF A CONVERSATION THAT WAITS FOR ITS OWN (`early.fork`) shows its source's id: it is no row to pick, as no
+ * conversation without an id is — who picks the copy would give the right to its source, and what is written under its page's name
+ * ends with that window. `stored` = the principal keys the caller's list names already: one named there by its page (`webui:<id>`)
+ * is a row under that name, so its line says who it is.
  */
-export function rosterFromApp(app, { agents = true, groups = true } = {}) {
+export function rosterFromApp(app, { agents = true, groups = true, stored = [] } = {}) {
   const sb = (app && app.sidebar) || {};
   const tasks = (sb._tasks || []).filter((g) => g && g.id && !g.archived);
   const title = (g) => g.title || g.name || g.id;
   const out = [];
   if (groups) for (const g of tasks) out.push({ key: `group:${g.id}`, kind: 'group', id: g.id, name: title(g), groupIds: [], groupNames: [] });
   if (agents) for (const s of sb._webuiSessions || []) {
-    const cid = s && (s.backendSessionId || s.claudeSessionId);
-    if (!cid || s.early?.fork) continue;   // row B-0b2c: a fork that waits for its first message shows its source's id: a right picked for it here was its source's. It is offered once it has its own
+    if (!s) continue;
+    const own = s.early?.fork ? null : s.backendSessionId || s.claudeSessionId || null, cid = own || `webui:${s.id}`;
+    if (!own && !stored.includes(cid)) continue;
     let tgs = [];
     try { tgs = typeof sb._getSessionTaskGroups === 'function' ? sb._getSessionTaskGroups(s) || [] : []; } catch { tgs = []; }
     out.push({ key: `agent:${cid}`, kind: 'agent', id: cid, name: s.name || String(cid).slice(0, 8), folder: PM.folderTail(s.cwd), backend: s.backend || 'claude', live: true, groupIds: tgs.map((g) => g.id), groupNames: tgs.map(title), webuiId: s.id });

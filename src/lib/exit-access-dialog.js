@@ -213,7 +213,8 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
     const access = d.access || {};
     const unknown = access.mode === 'unknown';
     if (unknown) body.appendChild(el('p', 'agents-note exit-access-warn', t('The stored access could not be read — nothing is allowed until you save it again.')));
-    const roster = () => rosterFromApp(app);
+    const stored = ['use', 'run'].flatMap((g) => { const a = access[g] || {}; return [...(a.who || []), ...(a.except || [])]; }).map((p) => p && p.kind === 'conversation' && String(p.key)).filter(Boolean);   // row B-f7b2: a conversation this machine's lists name by its page is drawn as itself, and can be taken back
+    const roster = () => rosterFromApp(app, { stored });
     const sections = {};
     for (const grant of ['use', 'run']) {
       const g = unknown ? { mode: 'nobody', who: [], ask: false } : (access[grant] || { mode: 'nobody', who: [] });

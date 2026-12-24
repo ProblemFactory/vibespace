@@ -1623,7 +1623,9 @@ function pinAnswer(k, f, ref, { by = 'agent', quiet = false } = {}) { // lane br
   else if (by === 'user') { if (moved) noteChange(f, { kind: 'browser-pin', was: prevPin ? prevPin.label : '', now: p ? p.label : '', handles: after.handles.map((h) => h.handle) }); }
   else k.tell(f.browserKey);
   try { ctx.onPinChanged?.(f.sessionId, f.session, pin); } catch { /* optional */ }
-  return { pin, repoint, detached, appliesFrom: B.pinApplyNotice({ liveBrowser, label: p ? p.label : '' }), attachments: after.attachments, handles: after.handles, defaultId: after.defaultId, changedSet: before.fingerprint !== after.fingerprint, moved, ...(added ? { added } : {}) };
+  // row B-f7b2: a copy that waits is still left out where the conversation it was made from is, whatever is picked for the copy: the page says until when
+  const waits = !!(by === 'user' && p && f.forkOf && B.exceptEntryOf(p, { forkOf: f.forkOf }));
+  return { pin, repoint, detached, appliesFrom: B.pinApplyNotice({ liveBrowser, label: p ? p.label : '' }), attachments: after.attachments, handles: after.handles, defaultId: after.defaultId, changedSet: before.fingerprint !== after.fingerprint, moved, ...(added ? { added } : {}), ...(waits ? { waits } : {}) };
 }
 /** OWNER RULING A: a pinned conversation's first bare command with NO attachment opens its pin THROUGH THE KEEPER (the
  *  profile's one browser, joined when another conversation runs it) — then it resolves again as that attachment (every

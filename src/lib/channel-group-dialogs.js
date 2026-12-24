@@ -51,7 +51,7 @@ async function loadRoster(app) {
  * = the session conversation ids, exactly the old checkboxes' values.
  */
 function memberPicker(app, roster, { exclude = [] } = {}) {
-  const live = new Map(((app && app.sidebar && app.sidebar._webuiSessions) || []).map((s) => [s.backendSessionId || s.claudeSessionId, s]));
+  const live = new Map(((app && app.sidebar && app.sidebar._webuiSessions) || []).filter((s) => s && !s.early?.fork).map((s) => [s.backendSessionId || s.claudeSessionId, s]));   // row B-f7b2: a waiting copy shows its source's id
   const titles = new Map((roster.tasks || []).map((g) => [g.id, g.title]));
   const ex = new Set(exclude || []);
   const seen = new Set();

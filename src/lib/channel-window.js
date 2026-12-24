@@ -2105,7 +2105,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
   // B-ff04 ③: a member is shown by NAME through the ladder (memberName) — a member who left by the last name the log
   // knew (`known`, learned from every record drawn), its id only when no name was ever seen
   const known = new Map();
-  const liveNames = () => new Map(((app && app.sidebar && app.sidebar._webuiSessions) || []).filter((s) => s && (s.backendSessionId || s.claudeSessionId)).map((s) => [s.backendSessionId || s.claudeSessionId, s.name || '']));
+  const liveNames = () => new Map(((app && app.sidebar && app.sidebar._webuiSessions) || []).filter((s) => s && !s.early?.fork && (s.backendSessionId || s.claudeSessionId)).map((s) => [s.backendSessionId || s.claudeSessionId, s.name || '']));   // row B-f7b2: a waiting copy shows its source's id
   const nameOf = (id, snapshot = null) => {
     if (id === OWNER) return t('You');
     return memberName(id, { group, live: liveNames(), known, snapshot }) || t('unknown');
@@ -2127,7 +2127,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     return body;
   };
   const openMember = (cid) => {
-    const s = ((app && app.sidebar && app.sidebar._webuiSessions) || []).find((x) => x && (x.backendSessionId || x.claudeSessionId) === cid);
+    const s = ((app && app.sidebar && app.sidebar._webuiSessions) || []).find((x) => x && !x.early?.fork && (x.backendSessionId || x.claudeSessionId) === cid);
     if (s) openSessionOf(app, s.id); else showToast(t('That agent session is no longer running'), { type: 'warn' });
   };
 
