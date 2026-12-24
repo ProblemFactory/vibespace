@@ -25,7 +25,52 @@ const codexStore = require('../codex-session-store');
 const codexThreadRead = require('../codex-thread-read');
 /** the ids a conversation took over, as these files of it name them (the wrapper's `forked_from`), the first file's before the present one's */
 const chainOf = (...fps) => [...new Set(fps.filter(Boolean).flatMap((fp) => extractCodexThreadMeta(fp).forkedFrom || []))];
-const { sweepSharedLegs, fdScanShellFns, cliIdentityShellFns } = require('../writer-sweep');
+const { sweepSharedFns, sweepSharedRun, parentShellFn, fdScanShellFns, cliIdentityShellFns } = require('../writer-sweep');
+// the Codex programs that hold THIS conversation's history open ($RID), each handed to the sh function `act`
+const holderLegs = (act) => `if [ -d /proc/1 ] || [ -d /proc/self ]; then
+  for pid in $(vs_fd_pids "/rollout-[^_/]*-$RID(_[0-9A-Fa-f-]+)?[.]jsonl"); do
+    vs_is_cli "$pid" codex || continue
+    ${act} "$pid"
+  done
+elif command -v lsof >/dev/null 2>&1; then
+  find "$HOME/.codex/sessions" \\( -name "rollout-*-$RID.jsonl*" -o -name "rollout-*-\${RID}_[0-9A-Fa-f]*.jsonl*" \\) 2>/dev/null | while read -r J; do
+    for pid in $(lsof -t -- "$J" 2>/dev/null); do
+      vs_is_cli "$pid" codex || continue
+      ${act} "$pid"
+    done
+  done
+fi`;
+/** WHICH RUN OF VIBESPACE'S OWN IS THIS CONVERSATION'S (B-a69b; a part of src/writer-sweep.js runLookScript, whose `$RID` and `$runs` it reads): a chat BORN on a machine
+ *  names its thread nowhere in that machine's record of it (its start line had none to name), and Codex keeps no lock file. So it is known as the sweep above knows
+ *  a writer, by the history it holds open, and the run is the one whose record names a parent of that program: never the mark in its environment, which a start
+ *  without the agent tools does not carry and which every program an agent starts inherits. A Codex started by a tool inside a run is none of VibeSpace's (another Codex
+ *  stands above a program that is none). One line, `<transport>|<sid>|held`, or `|part`: a helper's thread, which that run holds beside its own. It only reads */
+const codexRunHolder = `cxruns=$(printf '%s\\n' "$runs" | while read -r a b c d; do [ -n "$d" ] && grep -q "[ '\\"]app-server[ '\\"]" "$d" 2>/dev/null && echo "$a $b $c"; done)
+if [ -n "$cxruns" ]; then
+[ -d /proc/self ] || command -v lsof >/dev/null 2>&1 || exit 4
+${fdScanShellFns()}
+${cliIdentityShellFns()}
+${parentShellFn()}
+vs_helpers_thread() {
+  hf=$(ls -l "/proc/$1/fd" 2>/dev/null | sed -n 's/^.* -> //p' | grep -e "/rollout-[^_/]*-$RID" | head -1)
+  [ -n "$hf" ] || hf=$(find "$HOME/.codex/sessions" -name "rollout-*-$RID*.jsonl" 2>/dev/null | head -1)
+  [ -n "$hf" ] && head -n 1 "$hf" 2>/dev/null | grep -qE '"thread_source":"subagent"|"(subagent|subAgent|sub_agent)":'
+}
+vs_run_of() {
+  up=$1; gap=; hops=0
+  while [ "$hops" -lt 40 ] && [ "\${up:-0}" -gt 1 ] 2>/dev/null; do
+    if vs_is_cli "$up" codex; then [ -z "$gap" ] || return 0; else gap=1; fi
+    run=$(printf '%s\\n' "$cxruns" | sed -n "s/^$up //p" | head -1)
+    if [ -n "$run" ]; then
+      how=held; vs_helpers_thread "$1" && how=part
+      echo "\${run%% *}|\${run##* }|$how"; return 0
+    fi
+    up=$(vs_up "$up"); hops=$((hops+1))
+  done
+  return 0
+}
+${holderLegs('vs_run_of')}
+fi`;
 // WRITER SWEEP holder legs (store.writerSweep; the generic runner is
 // writer-sweep.js sweepWriters): an open `rollout-*-<threadId>.jsonl` (or
 // `.jsonl.zst`, codex >=0.153 may compress) + a `codex resume <threadId>` /
@@ -39,11 +84,12 @@ const { sweepSharedLegs, fdScanShellFns, cliIdentityShellFns } = require('../wri
 // NO ID, NO SWEEP: an empty one would make the argv leg name EVERY «codex resume» of the machine, so it throws before a text is built
 // (each road's failed-sweep answer: a warning on the Resume of a paired machine, a line in this machine's journal), as the ssh road's own
 // first line refuses a lost argument.
-function codexWriterSweep(rid, shq, { protectSids = [] } = {}) {
+function codexWriterSweep(rid, shq, { protectSids = [], otherSids = [] } = {}) {
   if (typeof rid !== 'string' || !/^[\w-]+$/.test(rid)) throw new Error('the codex writer sweep refused: no conversation id was handed to it');
-  const protect = protectSids.map((s) => String(s)).filter((s) => /^[\w-]+$/.test(s)).join(' ');
+  const words = (sids) => sids.map((s) => String(s)).filter((s) => /^[\w-]+$/.test(s)).join(' ');
   return `RID=${shq(rid)}
-PROTECT=${shq(protect)}
+PROTECT=${shq(words(protectSids))}
+OTHERS=${shq(words(otherSids))}
 # codex writer sweep (VS_WRITER_SWEEP): the app-server keeps rollout-*-<threadId>.jsonl
 # (codex >=0.153 may write .jsonl.zst) open for its lifetime — and EVERY thread of its
 # tree (sub-agent rollouts included), so a holder spawned under a LIVE VibeSpace codex
@@ -55,6 +101,9 @@ vs_sid_of() {
 }
 ${fdScanShellFns()}
 ${cliIdentityShellFns()}
+${sweepSharedFns()}
+# a start without the agent tools carries no mark in its environment: there the record of the run this program stands in says whose it is
+vs_spared() { case " $PROTECT " in *" $(basename "$1" .json) "*) return 0;; esac; return 1; }
 # $1=pid. The PROTECT check + the kill; the CALLER supplies the evidence that
 # this pid is a codex writer at all — an open rollout fd (which needs the
 # vs_is_cli executable test, since holding a file open says nothing about who
@@ -63,21 +112,10 @@ ${cliIdentityShellFns()}
 vs_codex_kill() {
   sid=$(vs_sid_of "$1")
   if [ -n "$sid" ]; then case " $PROTECT " in *" $sid "*) return 0;; esac; fi
+  vs_spared_run "$1" codex && return 0
   kill -TERM "$1" 2>/dev/null && echo "SWEPT:$1"
 }
-if [ -d /proc/1 ] || [ -d /proc/self ]; then
-  for pid in $(vs_fd_pids "/rollout-[^_/]*-$RID(_[0-9A-Fa-f-]+)?[.]jsonl"); do
-    vs_is_cli "$pid" codex || continue
-    vs_codex_kill "$pid"
-  done
-elif command -v lsof >/dev/null 2>&1; then
-  find "$HOME/.codex/sessions" \\( -name "rollout-*-$RID.jsonl*" -o -name "rollout-*-\${RID}_[0-9A-Fa-f]*.jsonl*" \\) 2>/dev/null | while read -r J; do
-    for pid in $(lsof -t -- "$J" 2>/dev/null); do
-      vs_is_cli "$pid" codex || continue
-      vs_codex_kill "$pid"
-    done
-  done
-fi
+${holderLegs('vs_codex_kill')}
 # argv leg: \`codex resume <threadId>\` (a TUI in an external terminal) names the thread
 # on its command line; so does an orphaned VibeSpace wrapper (CODEX_WEBUI_RESUME_ID=).
 # On the device road the sweep's own shell carries RID in argv too (sh -c <this
@@ -85,10 +123,10 @@ fi
 # road (B-3972: sh -s, this text on its input) its argv holds RID alone, which no
 # pattern below matches.
 ps -eo pid=,args= 2>/dev/null | while read -r pid args; do
-  case "$args" in *VS_WRITER_SWEEP*) continue;; esac
+  case "$args" in *VS_WRITER_SWEEP*|*CODEX_WEBUI_FORK=1*) continue;; esac   # a fork's start line names its parent: no writer of it
   case "$args" in *codex*resume*"$RID"*|*"CODEX_WEBUI_RESUME_ID=$RID"*) vs_codex_kill "$pid";; esac
 done
-${sweepSharedLegs()}`;
+${sweepSharedRun()}`;
 }
 const fs = require('fs');
 const os = require('os');
@@ -283,6 +321,7 @@ module.exports = {
       return codexThreadRead.warmMissingThread(id, { locate: () => null, remote: false });
     },
     writerSweep: codexWriterSweep,                 // (rid, shq, {protectSids}) → POSIX sweep script
+    runHolder: codexRunHolder,                     // sh text inside the look for a standing run (src/writer-sweep.js runLookScript): which run of VibeSpace's own there holds the thread
     scene: { process: 'codex', listings: [['codex sessions', '.codex/sessions', 10]], version: 'codex' },   // the incident scene (src/incident.js)
     remoteFind: (id) => ({
       root: '"$HOME"/.codex/sessions',

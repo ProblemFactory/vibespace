@@ -231,6 +231,7 @@
               <label id="row-permission"><span data-i18n>Permission Mode</span><select id="input-permission"></select></label>
               <div class="ns-row hidden" id="row-tools"></div>
               <label id="row-account" data-fold="account"><span data-i18n>Account</span><select id="input-account"><option value="">Default (Subscription)</option></select></label>
+              <div class="ns-acct-there" id="ns-acct-there" role="status" hidden></div>
               <label id="row-worktree" class="dialog-check-row hidden" data-fold="worktree"><input type="checkbox" id="input-worktree"><span data-i18n>Run in a git worktree</span><span class="dialog-check-hint" id="worktree-hint" data-i18n>The agent gets its own checkout under .claude/worktrees/ on a new branch, so it never touches your working tree. Needs a git repository.</span></label>
               <label id="row-extra-args" data-fold="args"><span data-i18n>Additional Arguments</span><input type="text" id="input-extra-args" placeholder="--verbose"></label>
               <label id="row-tui" class="dialog-check-row" data-fold="tui"><input type="checkbox" id="input-tui"><span data-i18n>Run in the harness’s own terminal UI</span><span class="dialog-check-hint" data-i18n>The harness’s own screen in a terminal window, instead of VibeSpace’s chat view.</span></label>

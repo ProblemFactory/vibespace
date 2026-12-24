@@ -27,6 +27,8 @@
  */
 'use strict';
 
+const { HELD_RUNS, heldGone, heldMute, refusalAt, endAskedOf, sidOk, wayBackOf: terminalBackOf } = require('./dial-hold.js');   // PURE (B-fb3d): the words and the asks a held terminal and a chat's run share
+const { attachRefusal } = require('../resume-line.js');   // PURE: an automation's own resume goes on with no program that runs already
 const { withHandedMark } = require('../conversation-env.js');   // PURE: the computed mark (B-ba47's follow-up, 主开发 r979)
 const ASSIGN = /^([A-Za-z_][A-Za-z0-9_]*)=([\s\S]*)$/;
 
@@ -126,4 +128,60 @@ function heldLoginCard({ ws, reqId, h, account, backend, other }) {
     heldLogin: { hostId: (h && h.id) || null, hostName: params.machine, accountId: (account && account.id) || null, name: params.name, backend } };
 }
 
-module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard };
+/** THE REFUSAL OF A SIGN-IN ON A PAIRED MACHINE (row B-a69b, 主开发 r16701 (B)): its road carries none, whatever «Ship subscription logins to remote
+ *  hosts» says. The DEFAULT is refused by its name and never moved to that machine's own login (whose bill nobody chose); a PICKED account that is not
+ *  signed in there, by its own. Both name the ways on, and keep the «Account error: » head: the page's resume bar offers them as buttons. */
+const PAIRED_DEFAULT = i18nKey('Your default, “{name}”, is not used on {machine}: a sign-in is never sent to a paired machine. Pick what runs there: {machine}’s own login, an account signed in there, or an API key.');
+const PAIRED_PICKED = i18nKey('“{name}” can’t run on {machine}: it is not signed in there, and a sign-in is never sent to a paired machine. Sign in with it there in Manage agents, or pick {machine}’s own login or an API key.');
+const PAIRED_DEFAULT_ONE = i18nKey('Your default, “{name}”, is not used on {machine}: a sign-in is never sent to a paired machine. Pick {machine}’s own login.');   // a harness without API keys, whose accounts keep no folder of their own there (ChatGPT)
+const PAIRED_PICKED_ONE = i18nKey('“{name}” can’t run on {machine}: a sign-in is never sent to a paired machine, and {machine}’s own login is not known to be this account. Pick {machine}’s own login.');
+const PAIRED_UNREAD = i18nKey('{machine} did not say whether “{name}” is signed in there, so nothing was started. Try again in a moment, or pick {machine}’s own login.');   // the look failed: nobody read that it is not
+const DEFAULT_THERE = i18nKey('Nothing was started: your default, “{name}”, is not used on {host}. Pick an account for this conversation, or {host}’s own login, then start it again.');
+const refusal = (key, params, more) => ({ type: 'error', ...more, message: 'Account error: ' + key.replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? params[k] : m)), i18n: { key, params } });
+function pairedLoginCard({ reqId, sessionId, h, account, backend = 'claude', byDefault = false }) {
+  let keys = true; try { keys = !!require('../harnesses').get(backend).ui.billing.apiKeys; } catch { }
+  const key = byDefault ? (keys ? PAIRED_DEFAULT : PAIRED_DEFAULT_ONE) : account && account._lookFailed ? PAIRED_UNREAD : keys ? PAIRED_PICKED : PAIRED_PICKED_ONE;
+  return refusal(key, { machine: String((h && h.name) || ''), name: String((account && account.name) || '') }, { reqId, ...(sessionId ? { sessionId } : {}), code: 'paired_login' });
+}
+/** A START NOBODY WAS TOLD OF BEFORE (row B-a69b): the default is not used on that machine, and no page said so before the press — said by name; a chat's window then asks in its resume bar */
+const defaultThereCard = ({ reqId, h, account, resumeId }) => refusal(DEFAULT_THERE, { host: String((h && h.name) || ''), name: String((account && account.name) || '') }, { reqId, code: 'default_not_there', ...(resumeId ? { resumeId } : {}) });
+/** THE LOGIN NEW SESSION NAMED IS THE ONE THE START RUNS ON (row B-a69b, 主开发 r16770): the create carries which one its line named (`defaultTold`), and the start
+ *  asks that machine at that moment (src/ws-create.js). Another one there, or no answer ⇒ nothing starts. No address in the words: they name the machine alone */
+const OTHER_THERE = i18nKey('Nothing was started: who is signed in on {host} is not who New Session named. Open New Session again: it names the login that is there now.');
+const MUTE_THERE = i18nKey('Nothing was started: {host} did not say whose login is there now, so this conversation could have run on another one than New Session named. Try again in a moment.');
+const loginThereCard = ({ reqId, h, unheard = false }) => refusal(unheard ? MUTE_THERE : OTHER_THERE, { host: String((h && h.name) || '') }, { reqId, code: unheard ? 'machine_login_unheard' : 'machine_login_changed' });
+
+/** NO START ENDS A RUN THAT STILL STANDS UNLESS A PERSON ASKED FOR THAT END (主开发 r16767, r16770; row B-a69b): a chat resumed on another machine WITH an account
+ *  meets its conversation's own run there. An attach would keep that run's payer under the new account's name, and the writer sweep would end it, a turn in
+ *  flight with it: refused by name (`heldSid`: which run), nothing swept, nothing started. The page offers the two ways where it was pressed: back into it as it
+ *  runs (the create names it as `heldSid`: no account, it only attaches), or its end asked for (`endHeld`) */
+const RUNS_THERE = i18nKey('This conversation still runs on {machine}, on an account VibeSpace does not know, so nothing was started. Go back into it as it runs, or end it first.');
+const PART_THERE = i18nKey('This is a sub-agent’s conversation, and the one that started it still runs on {machine}, so nothing was started. Go on in that one, or end it first.');
+const runStandsCard = ({ reqId, h, sid }) => ({ type: 'error', reqId, ...refusalAt(h, HELD_RUNS, RUNS_THERE), heldSid: String(sid), hostId: h && h.id, heldIn: 'chat' });   // `hostId`: on which machine, for a page that named none (the create inferred it)
+/** the way back a create names (`heldSid`), judged once, by its mode → null: no such create · { sid } · { sid: null }: it names none, or is no resume of that kind there. A
+ *  chat's: on any other machine; a terminal's: on a paired one, whose terminals dtach holds (src/spawn/dial-hold.js) */
+const wayBackOf = (data, { dial = false } = {}) => (!data || data.heldSid == null ? null : data.mode !== 'chat' ? terminalBackOf(data, { dial })
+  : { sid: data.hostId && data.resume && data.resumeId && !data.fork && typeof data.heldSid === 'string' && sidOk(data.heldSid) ? data.heldSid : null });
+/** THE LOOK FOR A RUN THAT STILL STANDS THERE, one rule for both roads (src/spawn/ssh.js, src/spawn/dial.js: each asks its machine, before anything is laid
+ *  there). Is it asked? Not for a fork (it reads its parent's conversation and starts another: a run of the parent is no reason to attach), nor where a card named the
+ *  run it attaches to, nor where a person's press asked for the end of whatever stands */
+const asksRun = (data, { press = true } = {}) => !!(data && data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId)
+  && (data.heldSid || (!(data.keeperSid && /^[\w-]+$/.test(data.keeperSid)) && endAskedOf(data, { press }) !== true)));
+/** does a chat's start go INTO a run it meets: back into it by a press, or with no login that anybody chose */
+const goesInto = (data) => !!(data.heldSid || !data.accountId || data._loginSaid === true);
+/** …and its answer (`k` = hosts.findKeeperFor's) → { sid, kind }: attach to it · { card }: refused, nothing starts · null: the start goes on (its sweep ends what a person
+ *  asked to end: every run of that conversation). A look that was not answered is never «nothing runs there»; a helper's thread inside a living run is neither gone
+ *  into nor started: its run is another conversation's; an automation's own resume goes on with no program that runs already (`creator`, src/resume-line.js). An account the
+ *  hub's own rule laid (`_loginSaid`, r16410) was stated by nobody: it is gone into as with none. `terminal`: a terminal's start, which attaches to no chat's run */
+function runVerdict(k, { data, h, press = true, creator = null, terminal = false }) {
+  const card = (m) => ({ card: { type: 'error', reqId: data.reqId, ...m } });
+  if (k && k.error) return card(require('../server/dial-holds.js').lookRefused(h, k) || heldMute(h));   // refused by name for good, or not answered just now
+  if (!(k && k.sid)) return data.heldSid ? card(heldGone(h)) : null;
+  const no = attachRefusal(creator, h && h.name); if (no) return card(no);
+  if (k.part) return card(refusalAt(h, HELD_RUNS, PART_THERE));   // no `heldSid`: there is no way back into it, nor an end of its own
+  const all = k.all || [k], named = (sid) => all.find((x) => x.sid === sid);
+  if (!terminal && goesInto(data)) { const to = named(data.heldSid) || k; return { sid: to.sid, kind: to.kind }; }
+  return named(endAskedOf(data, { press })) ? null : { card: runStandsCard({ reqId: data.reqId, h, sid: k.sid }) };
+}
+
+module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, runVerdict };

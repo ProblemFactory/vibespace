@@ -112,6 +112,7 @@ function recordUsageAttribution(meta, { sockName = null } = {}) {
   const sid = meta && (meta.claudeSessionId || meta.backendSessionId);
   if (!sid) return;
   let acct = meta.accountId || null;
+  if (!acct && meta.valuesNotKnown) return;   // B-a69b: it went into a run whose login nobody has read. The log only appends, and a line with no account IS that machine's own login: the line in force stays
   let pool = null;
   // r3044 (5): THE LIST UNREAD — a session that names an account is NOT recorded (the journal only appends: a line under a key
   // no account owns, a pool's own id, would bill its requests there for good); the next meta write after the read records it

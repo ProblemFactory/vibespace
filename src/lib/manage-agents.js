@@ -2291,6 +2291,7 @@ export function installManageAgents(App, ctx = {}) {
       clearInterval(this._hostLoginWatch); this._hostLoginWatch = null;
       // B-9f45: the answer that ended the watch is the newest word on that machine's accounts — a conversation refused over the sign-in that
       // stood there before asks again on it: its bar turns back into Resume, and the act's own bar goes (not where that answer still says no)
+      if (latest?.ownLogins) delete this._hostUnheard?.[hostId], this._hostOwnLogins = { ...(this._hostOwnLogins || {}), [hostId]: latest.ownLogins };   // …and on whose that machine's own login is now (B-a69b)
       if (latest?.verdicts) { this._hostVerdicts = { ...(this._hostVerdicts || {}), [hostId]: latest.verdicts }; const of = accountId && latest.verdicts[accountId]?.usable !== false ? `${hostId} ${accountId}` : ''; for (const v of this.sessions?.values?.() || []) v?._signInDone?.(of); }
       if (machineLoginChanged) (this._hostLoginSeenAt ||= {})[hostId] = Date.now();
       showToast(t('✓ Login on {host} updated', { host: hostLabel }), { duration: 5000 });
@@ -2735,7 +2736,7 @@ export function installManageAgents(App, ctx = {}) {
       </span></div>`;
     // §ban-safety: a ChatGPT account (isolated CODEX_HOME) can't run on a
     // remote host unless the opt-in is set — same as Claude subscriptions.
-    const allowSubRemote = !!this.settings?.get?.('accounts.shipSubscriptionToRemote');
+    const allowSubRemote = !!this.settings?.get?.('accounts.shipSubscriptionToRemote') && !this._hostSends?.(selectedHost)?.paired;   // never to a paired machine (B-a69b): an account signed in there says so with the setting on too
     const subBlocked = !!selectedHost && !allowSubRemote;
     // Same-account link vs the host's own codex login (see the Anthropic
     // roster note) — a linked account is usable on the host via its own login
@@ -4030,7 +4031,7 @@ export function installManageAgents(App, ctx = {}) {
     // §ban-safety: on a REMOTE host a subscription can't run unless the opt-in
     // is set (its creds would ship to the host's — likely datacenter — IP). Its
     // rows render disabled with guidance; API keys are unaffected.
-    const allowSubRemote = !!this.settings?.get?.('accounts.shipSubscriptionToRemote');
+    const allowSubRemote = !!this.settings?.get?.('accounts.shipSubscriptionToRemote') && !this._hostSends?.(selectedHost)?.paired;   // never to a paired machine (B-a69b): an account signed in there says so with the setting on too
     const subBlocked = !!selectedHost && !allowSubRemote;
     // Roster card: header row (title + one Add menu) over the list — stacked,
     // never a side column (the side column is what crushed narrow widths)
@@ -4155,6 +4156,8 @@ export function installManageAgents(App, ctx = {}) {
       // Server-computed verdicts (B-f531) — shared into the same store the
       // billing switcher and New Session dialog read (one fact, one store)
       if (racct.verdicts) this._hostVerdicts = { ...(this._hostVerdicts || {}), [selectedHost]: racct.verdicts };
+      if (racct.ownLogins) delete this._hostUnheard?.[selectedHost], this._hostOwnLogins = { ...(this._hostOwnLogins || {}), [selectedHost]: racct.ownLogins };   // whose its own login is (B-a69b)
+      for (const v of this.sessions?.values?.() || []) { try { v?._reaskAccount?.(selectedHost); } catch { } }   // …a resume bar standing over a conversation of that machine is drawn on it
     }
     // Machine sections (2.245.0): a HOST section lists only accounts the
     // server says are USABLE there (B-f531 verdicts — never computed
@@ -4200,7 +4203,7 @@ export function installManageAgents(App, ctx = {}) {
       const hint = linked
         ? ` <span class="acct-linked-hint" title="${t('Same account as {host}’s current CLI login — sessions on {host} picking it run on the host’s own login directly (nothing is shipped).', { host: escHtml(hostLabel) })}">${t('· = {host}’s own login', { host: escHtml(hostLabel) })}</span>`
         : hostSub
-        ? ` <span class="acct-linked-hint" title="${t('This account holds its own login ON {host} (minted there, never leaves it) — sessions on {host} picking it use that login.', { host: escHtml(hostLabel) })}">${t('· logged in on {host}', { host: escHtml(hostLabel) })}</span>`
+        ? ` <span class="acct-linked-hint" title="${t('This account holds its own login ON {host} (minted there, never leaves it) — sessions on {host} picking it use that login.', { host: escHtml(hostLabel) })}">${v?.dirEmail ? t('· signed in on {host} as {email}', { host: escHtml(hostLabel), email: escHtml(v.dirEmail) }) : t('· logged in on {host}', { host: escHtml(hostLabel) })}</span>`
         : (selectedHost && viaOat)
         ? ` <span class="acct-linked-hint" title="${t('Runs on {host} through its long-lived token (nothing rotates, no login is shipped).', { host: escHtml(hostLabel) })}">${t('· via long-lived token')}</span>`
         : blocked ? ` <span class="acct-blocked-hint" title="${a.localOnly

@@ -285,10 +285,10 @@ ok(gateOf(threw) && verdictOf(/device link lost/.test(threw.message)), 'dial fai
 const RCW = require('../src/remote-command.js');
 let sshUsed = false, sshCall = null;
 const rFallback = await sweepWriters(mkHosts(fakeDevice('ssh', { fail: true }), { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc',
-  { shq, rc: RCW, execFileAsync: async (cmd, args, opts) => { sshUsed = true; sshCall = { cmd, args, opts }; return 'SWEPT:333\n__VS_SWEEP_END__\n'; } });
+  { shq, rc: RCW, onOther: (id) => [`sess-not-on-${id}`], execFileAsync: async (cmd, args, opts) => { sshUsed = true; sshCall = { cmd, args, opts }; return 'SWEPT:333\n__VS_SWEEP_END__\n'; } });
 const sentCmd = sshCall ? String(sshCall.args[sshCall.args.length - 1]) : '', fed = String((sshCall && sshCall.opts && sshCall.opts.input) || '');
-ok(gateOf(sshUsed) && rFallback.via === 'ssh' && rFallback.swept[0] === '333' && RCW.isBuilt(sentCmd) && sentCmd.includes("'rid-abc'") && fed.startsWith('vs_sweep() {\n[ "$#" -eq 1 ] && [ -n "$1" ] || {') && fed.indexOf('\n[ "$#" -eq 1 ]') < fed.indexOf('\nRID="$1"\n') && fed.endsWith('\n}\nvs_sweep "$@" </dev/null; echo __VS_SWEEP_END__\n') && !fed.includes('rid-abc'),
-  'ssh host falls back to the per-op channel when the device is down — the one builder\'s sh -s, the sweep on its standard input, the id its argument (never in the text)');
+ok(gateOf(sshUsed) && rFallback.via === 'ssh' && rFallback.swept[0] === '333' && RCW.isBuilt(sentCmd) && sentCmd.includes("'rid-abc' 'sess-not-on-rid-abc'") && fed.startsWith('vs_sweep() {\n[ "$#" -eq 2 ] && [ -n "$1" ] || {') && fed.indexOf('\n[ "$#" -eq 2 ]') < fed.indexOf('\nRID="$1"\nOTHERS="$2"\n') && fed.endsWith('\n}\nvs_sweep "$@" </dev/null; echo __VS_SWEEP_END__\n') && !fed.includes('rid-abc'),
+  'ssh host falls back to the per-op channel when the device is down — the one builder\'s sh -s, the sweep on its standard input, the id and the list of this hub\'s windows that run another conversation its arguments (never in the text)');
 // r14212 (4): an answer with no END MARK (a text cut before its call, ssh answering nought) is a sweep that did not run
 let noMark = null;
 try { await sweepWriters(mkHosts(fakeDevice('ssh', { fail: true }), { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc', { shq, rc: RCW, execFileAsync: async () => 'SWEPT:333\n' }); } catch (e) { noMark = e; }
@@ -1116,7 +1116,7 @@ if (fs.existsSync('/proc/self')) {
   const sites = src.split('\n').filter((l) => /await sweepWriters\(/.test(l));
   ok(sites.length >= 3 && verdictOf(sites.every((l) => /\.\.\.sweepOpts\(/.test(l))), `every sweep call site passes the backend + protect list via sweepOpts (${sites.length})`);
   const rstore = fs.readFileSync(new URL('../src/resume-store.js', import.meta.url), 'utf8');
-  ok(gateOf(/const sweepOpts = \(hostId\) => writerSweepOpts\(backend, activeSessions, hostId\)/.test(src)) && verdictOf(/\(es\.backend \|\| 'claude'\) === backend && \(es\.host \|\| null\) === \(hostId \|\| null\)/.test(rstore)), 'protect list = live sessions of the SAME harness on the TARGET machine (resume-store.writerSweepOpts)');
+  ok(gateOf(/const sweepOpts = \(hostId\) => writerSweepOpts\(backend, activeSessions, hostId, \{ ends: data\.endHeld \}\);/.test(src)) && verdictOf(/\(es\.backend \|\| 'claude'\) === backend && \(es\.host \|\| null\) === \(hostId \|\| null\)/.test(rstore)), 'protect list = live sessions of the SAME harness on the TARGET machine (resume-store.writerSweepOpts)');
   ok(!/backend === '(claude|codex)'/.test(fs.readFileSync(new URL('../src/writer-sweep.js', import.meta.url), 'utf8')) && !/=== '(claude|codex)'/.test(rstore), 'writer-sweep.js / resume-store.js carry no harness id branch (dc-harness-store)');
   ok(verdictOf(/&& hasWriterSweep\(backend\) && \/\^\[\\w-\]\+\$\/\.test\(data\.resumeId\) && hosts\)/.test(src)), 'the LOCAL sweep gate admits every harness that declares store.writerSweep (codex included)');
   const client = fs.readFileSync(new URL('../src/lib/session-lifecycle.js', import.meta.url), 'utf8');
@@ -1923,6 +1923,10 @@ if (fs.existsSync('/proc/self')) {
       why: 'ARGV+UID READ (readPsIdentity, the no-/proc rung of the {uid, argv} ladder every signalling caller shares since B-eac2 residual (c) — opencode-serve\'s keeper and the shipped ssh op were its other spellings). It asks for a VALUE: an unanswerable `ps` yields `null`, which the callers read as "no evidence", never as "gone". Existence is `kill -0` (pidAlive / pidAliveShellFn), and classifyRecordedPid turns this null into the verdicts that REFUSE to signal, never into a licence to.' },
     { file: 'data/bin/vibespace-opencode-op', needle: `execImpl('ps', ['-p', String(pid), '-o', 'uid=,args=']`,
       why: 'The SHIPPED PARITY TWIN of the row above — a checkout-less ssh host cannot require src/cli-identity.js, which is the documented exception the usage scanner also lives under. Same ladder, same value-not-existence rule, driven against the local rung by scripts/test-opencode-remote.mjs.' },
+    { file: 'src/harnesses/claude.js', needle: `words=$(ps -p "$1" -ww -o args= 2>/dev/null)`,
+      why: 'ARGV READ (vs_args_say, B-a69b / 主开发 r16850: does this program fork the conversation asked for; the no-/proc rung). A VALUE: an unanswerable `ps` yields no words = no fork, and the holder is judged as before. Existence is the caller\'s evidence (an open fd, or `kill -0` on the lock\'s pid).' },
+    { file: 'src/writer-sweep.js', needle: `ps -p "$1" -o ppid= 2>/dev/null | tr -d ' '`,
+      why: 'PARENT READ (vs_up, B-a69b: which run of VibeSpace\'s a program stands in; the no-/proc rung, in the look and in the sweep). A VALUE: an unanswerable `ps` yields no parent = the walk ends, and the holder is judged as before.' },
     { file: 'src/harnesses/codex.js', needle: `ps -p "$1" -o args= 2>/dev/null | tr ' '`,
       why: 'ARGV READ (vs_sid_of: the PROTECT session id out of argv). Existence is the caller\'s open-fd evidence, not this line.' },
     { file: 'src/harnesses/codex.js', needle: `ps -p "$1" -E -o command=`,

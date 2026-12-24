@@ -6,21 +6,64 @@ const { ClaudeCodeAdapter } = require('../adapters/claude-code');
 const { MessageManager } = require('../message-manager');
 const store = require('../session-store');
 const idOf = (v) => (typeof v === 'string' && v ? v : null);
-const { sweepSharedLegs, fdScanShellFns, cliIdentityShellFns } = require('../writer-sweep');
+const { sweepSharedFns, sweepSharedRun, fdScanShellFns, cliIdentityShellFns } = require('../writer-sweep');
+const { CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG } = require('./claude-transport');
 // WRITER SWEEP holder legs (store.writerSweep; the generic runner is
 // writer-sweep.js sweepWriters): an fd on `<rid>.jsonl` (/proc scan, lsof on
-// macOS/BSD ssh hosts) + the CLI's own ~/.claude/sessions lock files; the
-// protect list is unused — a claude writer of THIS id is never a live peer.
-function claudeWriterSweep(rid, shq) {
+// macOS/BSD ssh hosts) + the CLI's own ~/.claude/sessions lock files. Those two
+// say who writes THIS id now, but for two programs whose lock can still name it
+// though they write another: a FORK of it, until its first message (主开发 r16850),
+// and one that copied it by itself at its resume (`otherSids` = this hub's live
+// windows that run another conversation now). Neither is ended where it is known:
+// VibeSpace's record of the run says so (`vs_spared`), or the program's own arguments,
+// for the second with the window's mark in its environment and its wrapper above it (on
+// this machine a window's program stands in no record; the mark is read from /proc).
+// A program that came to this conversation by itself was started on another one, or
+// on none: that is its writer, whatever window it is in.
+function claudeWriterSweep(rid, shq, { otherSids = [] } = {}) {
+  const others = otherSids.map((s) => String(s)).filter((s) => /^[\w-]+$/.test(s)).join(' ');
   return `RID=${shq(rid)}
+OTHERS=${shq(others)}
 # writer sweep (VS_WRITER_SWEEP), portable: /proc fd scan on Linux; lsof on
 # macOS/BSD ssh hosts (no /proc there — the old script silently swept NOTHING,
 # audit 2.192.0). Holding the transcript open is the EVIDENCE; vs_is_cli decides
 # whether the holder is the CLI (a writer) or a reader that must survive.
 ${fdScanShellFns()}
 ${cliIdentityShellFns()}
+${sweepSharedFns()}
+# $1=pid. What its own arguments say of the conversation asked for: a fork of it, a resume of it, or nothing. One a line
+# where /proc gives them apart (a flag inside a title is no flag); ps gives one line, so there only a fork is told, by the
+# two side by side.
+vs_args_say() {
+  if [ -r "/proc/$1/cmdline" ]; then
+    { tr '\\n' ' ' < "/proc/$1/cmdline" | tr '\\000' '\\n' | awk -v id="$RID" '$0 == "${CLAUDE_FORK_FLAG}" { f = 1 } $0 == "${CLAUDE_RESUME_FLAG}=" id || ($0 == id && (was == "${CLAUDE_RESUME_FLAG}" || was == "-r")) { r = 1 } { was = $0 } END { if (r) print (f ? "fork" : "resume") }'; } 2>/dev/null
+  else
+    words=$(ps -p "$1" -ww -o args= 2>/dev/null)
+    for w in "${CLAUDE_RESUME_FLAG} $RID" "${CLAUDE_RESUME_FLAG}=$RID" "-r $RID"; do
+      case " $words " in *" $w ${CLAUDE_FORK_FLAG} "*|*" ${CLAUDE_FORK_FLAG} $w "*) echo fork; return 0;; esac
+    done
+  fi
+}
+vs_mark() { { tr '\\000' '\\n' < "/proc/$1/environ" | sed -n 's/^CLAUDE_WEBUI_SESSION_ID=//p' | head -1; } 2>/dev/null; }
+# $1=pid. Is it the program of a window on another conversation: it bears that window's mark, and the window's own wrapper
+# (data/bin) stands above it with no other Claude in between? Every program that window's agent starts bears the mark too:
+# one inside a tool, or one that went on by itself after its tool had ended, is a writer of its own.
+vs_marked_other() {
+  mark=$(vs_mark "$1"); [ -n "$mark" ] || return 1
+  case " $OTHERS " in *" $mark "*) ;; *) return 1;; esac
+  up=$(vs_up "$1"); gap=
+  while [ "\${up:-0}" -gt 1 ] 2>/dev/null && [ "$(vs_mark "$up")" = "$mark" ]; do
+    case "$(vs_argv "$up" 1)" in *"/chat-wrapper.js"|*"/pty-wrapper.js") return 0;; esac
+    if vs_is_cli "$up" claude; then [ -z "$gap" ] || return 1; else gap=1; fi
+    up=$(vs_up "$up")
+  done
+  return 1
+}
+vs_spared() { vs_rec_forks "$1" "$RID" || { vs_others_run "$1" && vs_rec_names "$1" "$RID"; }; }
 vs_claude_kill() {
   vs_is_cli "$1" claude || return 0
+  vs_spared_run "$1" claude && return 0
+  case $(vs_args_say "$1") in fork) return 0;; resume) vs_marked_other "$1" && return 0;; esac
   kill -TERM "$1" 2>/dev/null && echo "SWEPT:$1"
 }
 if [ -d /proc/1 ] || [ -d /proc/self ]; then
@@ -39,7 +82,7 @@ find "$HOME/.claude/sessions" -maxdepth 1 -name '*.json' 2>/dev/null | while rea
   kill -0 "$pid" 2>/dev/null || continue
   vs_claude_kill "$pid"
 done
-${sweepSharedLegs()}`;
+${sweepSharedRun()}`;
 }
 const { loginState, oatFileOf, OAT_FILE_MARK } = require('../login-expiry'); // PURE: refreshTokenExpiresAt -> ok/expiring/expired/logged-out/unknown; oatFileOf = OUR materialized long-lived-token file
 const { HARNESS_SETTINGS } = require('../harness-settings'); // PURE: THE declared settings table (design-harness-settings §2)
@@ -348,7 +391,7 @@ module.exports = {
     taskStateFromTranscript: true,                 // its task state is READ FROM ITS TRANSCRIPT: a conversation on another machine is asked of that machine (transcript-service taskState) — a harness whose state lives elsewhere (codex's wrapper side file) leaves it unset
     createReader: (session, sessionId, opts) => new store.SessionMessages(session, sessionId, opts || {}), // SessionMessages-shaped reader
     homeRename: require('./claude-home'),           // ~/.claude/projects re-encoding after a home rename (server.js / boot-restore call it)
-    writerSweep: claudeWriterSweep,                  // (rid, shq) → POSIX sweep script (writer-sweep.js runs it)
+    writerSweep: claudeWriterSweep,                  // (rid, shq, {otherSids}) → POSIX sweep script (writer-sweep.js runs it)
     // the incident SCENE (src/incident.js, dc-twins M4 — local and remote read the same row): the process word, the
     // lock files the CLI deletes on exit, the state dirs worth a listing [label, $HOME-relative dir, max], the CLI
     scene: { process: 'claude', locks: '.claude/sessions', listings: [['project dirs', '.claude/projects', 30]], version: 'claude' },

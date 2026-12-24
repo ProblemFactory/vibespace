@@ -27,7 +27,8 @@ const { spawnFor } = require('./spawn'); // decoupling wave 2b: the per-transpor
 const HOLD = require('./spawn/dial-hold.js'); // PURE (B-fb3d): the way back into a program a paired machine still holds
 const { remoteCmdFor, remoteRefusal } = require('./server/remote-cli'); // B-69ec: a paired machine's OWN login shell says where its CLI is
 const { sessionSpawnLine, splitExtraArgs, sshChatRoad } = require('./spawn/line'); // PURE (lane antigravity-spawn-argv): THE local session line — node <wrapper> <buf> <meta> <ONE executable> …args + the env; the ssh chat's ONE road verdict (B-3972 r12036 (S1))
-const { heldLoginCard } = require('./spawn/line'); // PURE (row B-9f45): the refusal of a start whose account's folder on that machine holds another account's sign-in
+const { machineLoginOf, machineLoginKey } = require('./resume-account.js');   // PURE (row B-a69b): whose another machine's own login is, and that as one word
+const { heldLoginCard, defaultThereCard, loginThereCard, wayBackOf, endAskedOf, asksRun } = require('./spawn/line'); // PURE (row B-9f45): the refusal of a start whose account's folder on that machine holds another account's sign-in
 const { clientCaps } = require('./server/session-broadcast.js');   // C3 (r8894): the creator's client entry keeps its page's caps words
 const SPRI = require('./server/spawn-priority.js'); // B-460d: the start's CPU priority — a local conversation starts below the hub (nice +5 on the line itself)
 const { pipePtyShim } = require('./pty-duck'); // B-ae4b: the R6 pipe duck holds a listener SET (the liveness stamp + the consumer)
@@ -305,7 +306,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // session's app-server (the 2.284.4 class). Live sessions are the
           // resume-already-live guard's business; the sweep reaches
           // external/orphaned writers only.
-          const sweepOpts = (hostId) => writerSweepOpts(backend, activeSessions, hostId);
+          const sweepOpts = (hostId) => writerSweepOpts(backend, activeSessions, hostId, { ends: data.endHeld });
           // Resume guard (2.179.0, userW's duplicate-session incident): a
           // plain claude --resume REUSES the conversation id — spawning it
           // while the original session is still LIVE puts TWO claude
@@ -334,19 +335,27 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             ws.send(JSON.stringify({ type: 'error', code: refusedFork.code, reqId: data.reqId, message: refusedFork.message, i18n: refusedFork.i18n }));
             break;
           }
-          // THE WAY BACK (row B-fb3d, 主开发 r16717): the press on the card of a terminal's program that still runs on its paired machine names its holder.
-          // It only attaches (src/spawn/dial.js), so it carries no account: one saved with the conversation would end that program and start anew.
-          // From here it is an adopted process (`keeperSid`), as a chat's
+          // THE WAY BACK INTO A PROGRAM THAT STILL RUNS ON ANOTHER MACHINE (rows B-fb3d and B-a69b, 主开发 r16717 / r16770): the press on the card of a held terminal, or on a refused
+          // resume's bar, names it (`heldSid`). It only attaches (src/spawn/dial.js, ssh.js: that machine is asked again, and a program that is over is said), so it carries no
+          // account: one saved with the conversation, or the default, would be a start's. A terminal's is an adopted process from here (`keeperSid`), as a chat's card names one
+          delete data._wentInto;   // the hub's own word: a look found a run of this conversation, and the create goes into it (src/spawn/ssh.js, dial.js)
           if (data.heldSid != null) {
             let heldOn = null; try { heldOn = hosts.get(data.hostId); } catch { }   // a list not read is refused by its own words below
-            const way = HOLD.wayBackOf(data, { dial: !heldOn || spawnFor(heldOn).id === 'dial' });
+            const way = wayBackOf(data, { dial: !heldOn || spawnFor(heldOn).id === 'dial' }), chat = data.mode === 'chat';
             if (!way.sid) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...HOLD.heldGone(heldOn) })); break; }
-            data.keeperSid = way.sid; data.ignoreNoConvo = true;
-            for (const k of ['accountId', 'poolPin', 'restartOf', 'endHeld']) delete data[k];
+            data.ignoreNoConvo = true;
+            // …a chat's: nor a model lock (it would be sent to the run at its next turn), nor the page's own permission (it would be told as the run's)
+            for (const k of ['accountId', 'poolPin', 'restartOf', 'endHeld', ...(chat ? ['keeperSid', 'keeperKind', 'modelLock', 'lockModel', 'lockContext', 'permissionMode'] : [])]) delete data[k];
+            if (!chat) data.keeperSid = way.sid;
           }
           // A PRESS THAT ASKED FOR THE END OF WHICHEVER PROGRAM RUNS THERE (`endHeld: true`) and is refused for another cause is asked again by a dialog that may stand for hours: the
-          // refusal names the one that runs now, and the yes ends that one alone (主开发 r16837; the page: src/lib/session-lifecycle.js)
-          const endNamed = async () => { const sid = data.hostId && data.resumeId && HOLD.endAskedOf(data, { press: !ws._headless }) === true && dialBridge?.holds?.holderOf ? await dialBridge.holds.holderOf(data.hostId, String(data.resumeId), { by: ws._actBy || 'system:spawn', backend }) : null; return sid ? { heldSid: sid } : {}; };
+          // refusal names the one that runs now, a held terminal's or a chat's, and the yes ends that one alone (主开发 r16837; the page: src/lib/session-lifecycle.js)
+          const endNamed = async () => {
+            if (!(data.hostId && data.resumeId && endAskedOf(data, { press: !ws._headless }) === true)) return {};
+            const sid = await dialBridge?.holds?.holderOf?.(data.hostId, String(data.resumeId), { by: ws._actBy || 'system:spawn', backend })
+              || (await hosts.findKeeperFor(data.hostId, String(data.resumeId), { backend, protectSids: sweepOpts(data.hostId).onOther?.(data.resumeId), press: true, by: ws._actBy }).then((k) => (k && !k.part && k.sid) || null, () => null));
+            return sid ? { heldSid: sid } : {};
+          };
           // ...and the guard below waves a request through only for a fork that something MINTS, never for the word alone
           if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMinter) {
             // B-f698 verify r1: TWO resumes of one conversation in flight at once BOTH passed this guard — a create
@@ -460,9 +469,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 if (owners.length === 1) {
                   data.hostId = owners[0];
                   console.log(`[session] resume host inferred: ${data.resumeId.slice(0, 8)} → ${owners[0]} (host-less resume of a cached remote conversation)`);
-                  if (!data.keeperSid) {
+                  // the same rule as with the machine named (asksRun): a CHAT alone goes into a run there. A terminal's start asks for itself (src/spawn/dial.js: this look handed it the run as
+                  // one to go into, its own look was passed over, and its sweep ENDED that chat); a press that asked for the end goes into nothing
+                  if (data.mode === 'chat' && asksRun(data, { press: !(ws && ws._headless === true) })) {
                     try {
-                      const k = await hosts.findKeeperFor(owners[0], data.resumeId, { press: !(ws && ws._headless), by: ws && ws._actBy });
+                      const k = await hosts.findKeeperFor(owners[0], data.resumeId, { backend, protectSids: sweepOpts(owners[0]).onOther?.(data.resumeId), press: !(ws && ws._headless === true), by: ws && ws._actBy });
                       // findKeeperFor scans ~/.vibespace/<each>/state/sessions = AGENTD pipe
                       // sids — tag them (B-218d): the ssh branch must adopt via the
                       // attach-cli, NOT the legacy keeper binary (which only knows
@@ -475,7 +486,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                       }
                       const no = k && require('./resume-line.js').attachRefusal(ws, machineNameOf(owners[0]));   // an automation's own resume goes on with no program that runs already
                       if (no) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...no })); return; }
-                      if (k) { data.keeperSid = k.sid; data.keeperKind = k.kind; console.log(`[session] live ${k.kind} session ${k.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
+                      if (k && !k.part) { data.keeperSid = k.sid; data.keeperKind = k.kind; data._wentInto = true; console.log(`[session] live ${k.kind} session ${k.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
                     } catch { }
                   }
                 }
@@ -620,7 +631,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 // doctrine: a wedged FUSE path blocks sync fs / eats a
                 // threadpool slot; a stuck child just gets killed by timeout).
                 missing = await dirMissing();
-              } else if (hosts && !SP.homeFallback && !data.heldSid) {   // a shell on another machine: that machine's folders are its own (r7317 (4)), no probe; nor for the way back: nothing starts in it (B-fb3d)
+              } else if (hosts && !SP.homeFallback && !data.heldSid) {   // a shell on another machine: that machine's folders are its own (r7317 (4)), no probe; nor for the way back: nothing starts in it (B-fb3d, B-a69b)
                 const hh = hosts.get(data.hostId);
                 if (hh) {
                   hostName = hh.name || hh.host || '';
@@ -1024,12 +1035,15 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // !data.accountId gate.
           if (data.accountId && data.keeperSid) {
             console.log(`[session] explicit account pick ${String(data.accountId).slice(0, 12)} — skipping keeper adopt of ${data.keeperSid} (respawn applies the pick)`);
-            delete data.keeperSid; delete data.keeperKind;
+            delete data.keeperSid; delete data.keeperKind; delete data._wentInto;
           }
           // the DECLARED pool row (caps.pool) on a harness whose credentials VibeSpace manages — or a harness whose creds
           // declare how a named account spawns (creds.spawnForm) without a pool: antigravity's per-session Google accounts
           let poolFallbackRec = null;   // (B-d578 F2 cure, r2939 (1)) the record of a move onto the pool's fallback — rides THIS create's first meta write
-          if (!data.heldSid && harness && harness.creds && accounts && (capsOf(backend).pool || !!harness.creds.spawnForm)) {   // the way back starts nothing: no account is chosen for it (B-fb3d)
+          // B-a69b (主开发 r16770): WHICH login of that machine New Session's line named under this press (src/resume-account.js machineLoginKey; 'default' = the default itself). A
+          // person's page alone says it: from a create with no page, or a resume, the word counts for nothing
+          const named = data.hostId && !data.accountId && !data.resumeId && ws._headless !== true && typeof data.defaultTold === 'string' ? data.defaultTold : '';
+          if (!data.heldSid && harness && harness.creds && accounts && (capsOf(backend).pool || !!harness.creds.spawnForm)) {   // the way back starts nothing: no account is chosen for it (B-fb3d, B-a69b)
             try {
               // Plan C (2.315.0): a LOCAL pooled session gets its own link,
               // chosen by the session's declared model (deps.poolChooser reads
@@ -1144,7 +1158,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // resuming a remote session with no account picked errored).
             // An EXPLICITLY chosen subscription still errors with guidance,
             // and an opted-in shipSubscriptionToRemote still ships.
-            if (spawnAccount?.pooled && data.hostId) {
+            // B-a69b: known by the STORE's type — a ChatGPT pool's spawn row carries no `pooled`, so it went on to the ship as an account with nothing to send
+            if (data.hostId && spawnAccount && (spawnAccount.pooled || accounts.get(spawnAccount.id)?.type === 'pooled')) {
               // Pools are LOCAL-ONLY (the symlink dir lives on this machine;
               // its path in a remote spawn env is meaningless — the session
               // would silently bill the host's own login while badged as the
@@ -1152,6 +1167,14 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // login honestly; explicitly picked → refuse with guidance.
               if (data.accountId) {
                 ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: 'Account error: pooled accounts are local-only (the pool switches a credentials directory on THIS machine) — pick a real account for remote sessions, or the host’s own CLI login' }));
+                return;
+              }
+              // B-a69b (主开发 r16701 (A) / (C)): a ChatGPT pool was refused here at the release. It starts on that machine's own login only where the page named that
+              // login before the press (`named`), and it still is that one (below); every other start — a card's Resume, a resume of many, one nobody pressed, a page
+              // older than this — stays refused, by the default's name (the page's resume bar then asks)
+              if (!spawnAccount.pooled && !named) {
+                let h = null; try { h = hosts?.get(data.hostId) || null; } catch { }
+                ws.send(JSON.stringify(defaultThereCard({ reqId: data.reqId, h: h || { name: String(data.hostId) }, account: spawnAccount, resumeId: data.resumeId })));
                 return;
               }
               spawnAccount = null; // = the host's own login
@@ -1190,11 +1213,20 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 }
               }
             }
+            // (B-a69b, 主开发 r16701 (B)) The setting ALONE answers here: with it on, a default whose machine has no road for a login (a paired one) goes on to
+            // that road's refusal BY NAME — never moved to that machine's own login, whose bill nobody chose
             if (spawnAccount?.remoteCreds && !spawnAccount.secret && data.hostId && !data.accountId) {
               let allowShip = false;
               try { allowShip = !!serverSetting('accounts.shipSubscriptionToRemote'); } catch {}
               if (!allowShip || spawnAccount.remoteCreds.shippable === false) spawnAccount = null; // = the host's own login (an oat-bearing account keeps its secret channel instead; macOS Keychain-backed logins never ship — PR #23)
             }
+            // B-a69b: may a PICKED login be SENT to that machine — the setting, and a road that can carry one: a paired machine has none, so its start asks what is
+            // signed in THERE whatever the setting says (its guard refused a picked account signed in there). A machines list that cannot be read: the
+            // setting alone answers, and the start's own lookup refuses the machine by name
+            const maySend = () => {
+              try { if (!serverSetting('accounts.shipSubscriptionToRemote')) return false; } catch { return false; }
+              try { return spawnFor(hosts?.get(data.hostId) || {}).shipsLogins !== false; } catch { return true; }
+            };
             // EXPLICITLY-chosen subscription on a remote host without the
             // ship opt-in: when the account IS the machine's own login (same
             // email — the identity probe is reliable since 2.197.0), run on
@@ -1203,8 +1235,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // says this-machine-only"). Zero creds ship — §ban-safety
             // unchanged; a non-matching account still errors with guidance.
             if ((spawnAccount?.remoteCreds || spawnAccount?.oatOnly) && data.hostId && data.accountId && hosts) {
-              let allowShip = false;
-              try { allowShip = !!serverSetting('accounts.shipSubscriptionToRemote'); } catch {}
+              const allowShip = maySend();
               // oatOnly always probes: a host-HELD login outranks the oat
               // (full capability, same identity) and the held-identity-
               // mismatch refusal must not be skippable by adding a token.
@@ -1235,8 +1266,20 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                     linkedAccountId = spawnAccount.id; // identity survives the host-login mapping
                     spawnAccount = null; // = the host's own login (same account)
                   }
-                } catch { /* probe failed — keep the explicit-account path (errors later with guidance) */ }
+                } catch { spawnAccount._lookFailed = true; /* probe failed — keep the explicit-account path (errors later with guidance; a paired machine's says that it did not answer) */ }
               }
+            }
+          }
+          // THE LOGIN NAMED IS THE LOGIN USED (B-a69b, 主开发 r16770). The form's line is as old as that machine's last answer: somebody may have signed in there since,
+          // or a setting sends the default another way now. So that machine is asked HERE, and another login than the one named, or no answer, starts nothing
+          if (named) {
+            const no = (unheard) => { let h = null; try { h = hosts.get(data.hostId); } catch { } ws.send(JSON.stringify(loginThereCard({ reqId: data.reqId, h: h || { name: String(data.hostId) }, unheard }))); };
+            if (spawnAccount) {   // the default itself goes there: named so, or by that machine's login while the two were one
+              if (named !== 'default' && named !== machineLoginKey({ email: accounts.identityEmailOf(accounts.get(spawnAccount.id) || {}) })) { no(false); return; }
+            } else {
+              const facts = await hosts.accountsStatus(data.hostId).catch(() => null);
+              if (!facts || facts.error) { no(true); return; }
+              if (named !== machineLoginKey(machineLoginOf(facts, harness && harness.creds && harness.creds.hostFactsKey))) { no(false); return; }
             }
           }
 
@@ -1298,6 +1341,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             permissionMode: data.permissionMode,
             resumeId: data.resume && data.resumeId ? data.resumeId : null,
             fork: data.fork || false,
+            asItRuns: !!data.heldSid,   // B-a69b: back into a run that stands: nothing of this window's is put on it (Codex's wrapper sends its settings with every turn)
             // the message a fork is cut at (the chat's fork-from-here) — the
             // adapter derives the fork flags from these two facts (B-8b7b)
             forkAt: data.fork && data.forkAtUuid ? String(data.forkAtUuid) : null,
@@ -1896,7 +1940,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (cliCmds?.current?.(backend) != null) {
               // r12036 (S1): the ask is told the road its spawn will take — the ssh chat's keeper road (its prelude carries the node finder) or
               // the device agent's pipe (the base prelude): ONE verdict with the start's own (src/spawn/line.js sshChatRoad)
-              try { rcmdR = (await remoteCmdFor({ hosts, h, backend, name: rcmd, integrationOn, road: sshChatRoad(agentdRemote, data) === 'keeper' ? 'keeper' : 'chat' })) || rcmd; } catch (e) {
+              // (the way back into a run that stands starts no program: none is looked for)
+              if (!data.heldSid) try { rcmdR = (await remoteCmdFor({ hosts, h, backend, name: rcmd, integrationOn, road: sshChatRoad(agentdRemote, data) === 'keeper' ? 'keeper' : 'chat' })) || rcmd; } catch (e) {
                 if (!e || e.code !== 'cli-missing') throw e;
                 global.__vsEvent?.('spawn-cli-missing', `${backend}/remote`);
                 ws.send(JSON.stringify(remoteRefusal(e, data.reqId))); return;
@@ -1911,6 +1956,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             for (const fl of ta) { if (!rargs.includes(fl[0])) rargs.push(...fl); }
             const sp = await spawnFor(h).chat(ladderCtx({ h, shq, rcmd: rcmdR, rargs }));
             if (!sp) return; // the ladder answered the socket
+            // B-a69b: back in a run that stood there on its own — nobody read what THAT one runs with, so no account, permission or effort of this create is told as its
+            // own (the badge says «unknown»), and a restart of it takes what is saved with the conversation (resume-continuity runValuesOf)
+            // …and a resume that named no account and met a run of its conversation there went into THAT run: whose login it is on, and which permission mode it is in, nobody read either, never this start's
+            if (data.heldSid || (data._wentInto && (!data.accountId || data._loginSaid === true))) { for (const k of ['_accountId', '_billingHow', '_authAtSpawn', '_permissionMode', ...(data.heldSid ? ['_effort', '_modelOrigin', '_effortOrigin'] : [])]) session[k] = null; session._valuesNotKnown = true; }
             ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = sp); held.takeBack = sp.takeBack || null;
           }
           // SPAWN-TIME RE-RESOLVE (B-a18e) + THE CLI LOCATION LAW (lane cli-shell-truth): the pty terminal, the chat
@@ -2360,7 +2409,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             effort: session._effort || null,
             modelOrigin: session._modelOrigin || null, // B-6b6d: which fact the spawn's model/effort came from — a restart must not turn an honest
             effortOrigin: session._effortOrigin || null, // "this conversation's own value" row into a guess
-            valuesNotKnown: session._valuesNotKnown || undefined, // B-fb3d: …or that nobody has read what it runs with (the way back into a running program)
+            valuesNotKnown: session._valuesNotKnown || undefined, // B-fb3d, B-a69b: …or that nobody has read what it runs with (the way back into a running program)
             startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined, // r16359: …and whether a key started it
             savedAtStart: session._savedAtStart || null, // r15096: …kept in the record, so a hub restart in between knows it (boot-restore)
             picks: session._picks,   // 主开发 r15027: what the conversation still owes of its stated picks, or that none are owed (a restart of the hub asks again)
@@ -2605,6 +2654,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // built for). Always present (null = CLI default) so the client's
             // carries-the-key guard fires.
             outputStyle: session._outputStyle || null,
+            permissionNotKnown: require('./resume-continuity').modeNotRead(session),   // B-a69b: it went into a run whose mode nobody has read: the strip says so, never «Default» (always present: a yes or a no)
             // …and so must the effort this spawn RESOLVED to (B-6b6d). The
             // creator's chip used to show the value the CLIENT sent, which on a
             // resume is now deliberately nothing — the server is the only party

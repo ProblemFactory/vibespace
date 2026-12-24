@@ -49,7 +49,7 @@ let n = 0;
 /** THE RESUME of that conversation, by the real start on a paired machine; its window is seated as the hub seats one that opened */
 function resumeOf(h, X) {
   const id = `sess-new-${++n}`, sent = [], session = { _startedByKey: false }, dir = path.join(h.root, 'agentd'), cfgFile = path.join(dir, `session-${id}.json`), r = { id, sent, done: false };
-  const ctx = { hosts: { askDtach: () => new Promise(() => { }) }, path, fs, os, AGENT_BIN_DIR: '/x/bin', EDITOR_CMD: '/x/code', PORT: 3999, ownerWriteRefusal: () => null, cliConfigPlanB64: () => '', serverSetting: () => undefined,
+  const ctx = { hosts: { askDtach: () => new Promise(() => { }), findKeeperFor: async () => null }, path, fs, os, AGENT_BIN_DIR: '/x/bin', EDITOR_CMD: '/x/code', PORT: 3999, ownerWriteRefusal: () => null, cliConfigPlanB64: () => '', serverSetting: () => undefined,
     ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), NODE_CMD: '/n/node', agentdRemote: { lockedWhy: () => null, agentdDir: dir, attachBundle: '/a/attach.js' }, dialBridge: { ensure: async () => 41234, holds: X } };
   r.over = (async () => {
     await DL.terminal({ ctx, execFileAsync: async () => ({ stdout: '' }), ws: { send: (m) => sent.push(JSON.parse(m)) }, data: { reqId: 7, resume: true, resumeId: 'conv-1' }, id, backend: 'claude', SP: {}, sessionMode: 'terminal', session, cwd: '/w', spawnAccount: null, integrationOn: false,

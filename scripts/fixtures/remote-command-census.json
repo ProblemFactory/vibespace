@@ -165,7 +165,7 @@
   },
   {
    "file": "src/hosts.js",
-   "at": "const out = String(await this._hostShell(h, RC.remoteCommand(script, [conversationId]), { timeoutMs: 15000, by: /^human:/.test(by || '') ? by : undefined, consent: press === true }) || '');   // a ref",
+   "at": "const out = String(await this._hostShell(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', runLookScript(holder), 'sh', conversationId]), { timeoutMs: holder ? 20000 : 15000, by: /^human:/.test(by || '",
    "n": 1,
    "cls": "built"
   },

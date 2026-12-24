@@ -1687,7 +1687,8 @@ function resolveUsageKey(session) {
   // account-less codex session's readings into the CLAUDE global identity;
   // it only stayed invisible because the codex producers carried their own
   // key resolver. Now that ONE reading resolver serves both, it must know.
-  return acct || globalUsageKey(session?.backend);
+  // B-a69b: a run whose login nobody has read (it stood there before this window went into it) is filed nowhere, never on that machine's own
+  return acct || (session?._valuesNotKnown === true ? null : globalUsageKey(session?.backend));
 }
 function writeUsageCacheForKey(key, parsed, { producer = null } = {}) {
   try {
@@ -5163,6 +5164,7 @@ function claimColdRestarts(affected, now = Date.now()) {
 // reading (design-harness-plugins.md §1 P2). §ban-safety unchanged — both
 // rungs make the OFFICIAL client do the fetch; nothing here touches a vendor.
 function liveQuotaKeyFor(session) {
+  if (!session._accountId && session._valuesNotKnown === true) return null;   // B-a69b: whose login it runs on nobody has read
   let key = session._accountId || globalUsageKey(session.backend);
   // a pool wrapper never owns quota — the reading belongs to the member its
   // app-server HOLDS (stamped at spawn: it cannot hot-switch, see
@@ -9341,6 +9343,9 @@ function markLimitBannerNow(session, text) {
       try { noteWallSignal(session, { bucket: hit.kind, scopedName: hit.kind === 'scoped' ? hit.name : null, key: pinKey, slot: !!slot.slotOk, guessed: !!hit.guessed }); } catch { }
       return;
     }
+    // B-a69b: WHOSE LOGIN IT RUNS ON NOBODY KNOWS (a run this window went back into): no account is marked, as on the rejection's own road
+    // (recordRateLimitEventNow, a write key of none); the conversation's own wall signal stays
+    if (!pinKey) { try { noteWallSignal(session, { bucket: hit.kind, scopedName: hit.kind === 'scoped' ? hit.name : null, key: pinKey, slot: !!slot.slotOk, guessed: !!hit.guessed }); } catch { } return; }
     const refile = session._turnWallRefile;
     if (refile && refile.from === key && refile.to) {
       console.log(`[wall] ${session._webuiId}: the banner follows this turn's proven re-file — marking ${journalWordOf(refile.to)}, not ${journalWordOf(key)} (the banner states no time of its own)`);

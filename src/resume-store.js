@@ -10,7 +10,9 @@
  *    + the protect list: webui ids of the LIVE sessions of the SAME harness on
  *    the TARGET machine (a codex app-server holds every rollout of its thread
  *    tree open, so a live session's holder is never swept — the 2.284.4
- *    class; a harness whose legs ignore the list loses nothing).
+ *    class; a harness whose legs ignore the list loses nothing)
+ *    + `onOther(id)`: those of them that run ANOTHER conversation than `id`
+ *    now, for the look before the sweep and for the sweep itself (B-a69b).
  *  · forkChainEnv → `store.forkChain(id)` (the persisted forked-from chain the
  *    wrapper merges on resume) handed to the wrapper under the env name the
  *    harness declares (`store.forkChainEnv`).
@@ -18,20 +20,28 @@
 // lazy: the descriptors require modules that may require this one
 const storeOf = (backend) => { try { return require('./harnesses').get(backend).store || {}; } catch { return {}; } };
 
+const spawnOf = (backend) => { try { return require('./harnesses').get(backend).spawn || {}; } catch { return {}; } };
+
 /** Does this harness declare a pre-resume writer sweep? (the local-sweep gate) */
 function hasWriterSweep(backend) { return typeof storeOf(backend).writerSweep === 'function'; }
 
 /** The folder, below a home, of this harness's OWN lock files (`<pid>.json` naming the pid's conversation: `store.scene.locks`), '' = it writes none */
 function locksOf(backend) { const s = storeOf(backend).scene; return (s && typeof s.locks === 'string' && s.locks) || ''; }
 
-/** → { sweep, protectSids } spread into sweepWriters(); `activeSessions` = the server's Map. */
-function writerSweepOpts(backend, activeSessions, hostId) {
+/** → { sweep, protectSids, onOther } spread into sweepWriters(); `activeSessions` = the server's Map. `onOther(conversation id)` (B-a69b, 主开发 r16848): a window's START LINE can
+ *  name a conversation it does not run: a CLI that finds the one it was to resume held by another process copies it by itself and goes on under an id of its own, which the hub
+ *  took. Such a window is no run of the other. A window is listed only where every id the hub knows for it is another one: the id its card goes by (the live guard's own rule,
+ *  src/ws-create.js) and the one its CLI last spoke for (after a /clear the two differ). One that runs the very conversation, and one whose id nobody has said yet, are not
+ *  listed: the look finds their run as before, and the create goes into it, or a person is asked. Nor is the very run whose end a person asked for by name (`ends`): the look had
+ *  told them of it by its program's own lock file, a word newer than the hub's (a window that came back to this conversation before the hub heard of it) */
+function writerSweepOpts(backend, activeSessions, hostId, { ends = null } = {}) {
   const sweep = storeOf(backend).writerSweep;
-  const protectSids = [...(activeSessions || [])]
-    .filter(([, es]) => (es.backend || 'claude') === backend && (es.host || null) === (hostId || null))
-    // B-fb3d: a window that met a held program again (src/spawn/dial-hold.js) has one born under an earlier window's id
-    .flatMap(([eid, es]) => (es.keeperSid && es.keeperSid !== eid ? [eid, String(es.keeperSid)] : [eid]));
-  return { sweep, protectSids };
+  const live = [...(activeSessions || [])]
+    .filter(([, es]) => (es.backend || 'claude') === backend && (es.host || null) === (hostId || null));
+  const sidsOf = (rows) => rows.flatMap(([eid, es]) => (es.keeperSid && es.keeperSid !== eid ? [eid, String(es.keeperSid)] : [eid]));   // a window that went back into a run stands for that run, a chat's or a held terminal's (B-a69b, B-fb3d)
+  const field = spawnOf(backend).conversationIdField || null, idsOf = (es) => [field && es[field], es.backendSessionId, es._cliSaidId].filter(Boolean);
+  const another = (es, id) => idsOf(es).length > 0 && !idsOf(es).includes(id);
+  return { sweep, protectSids: sidsOf(live), onOther: (id) => sidsOf(live.filter(([, es]) => another(es, id))).filter((sid) => sid !== ends) };
 }
 
 /** → env entries for a resume of `resumeId` ({} when the harness declares no chain). */

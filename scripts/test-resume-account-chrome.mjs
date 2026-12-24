@@ -12,9 +12,13 @@
 //     create carries Pool P, the fake claude resumes the conversation on the pool's credentials dir, the window is live,
 //     the on-resume account is saved as Pool P only once the server confirmed the spawn
 //   phone 390 · the same refusal, its buttons ≥ 44 px and inside the viewport, the picker open (zh)
+//   another machine (row B-a69b, 主开发 r16701 (A)), desk + phone · nothing picked and the default not used there ⇒ the bar asks once: the sentence, that
+//     machine's own login on its own button, the accounts behind the picker; that machine's answer names the login in the bar (one bar, never under an
+//     open picker); the press meets the conversation's own run there (r16770): nothing starts, no pick is saved, the two ways stand in the bar; its end asked
+//     for, the start goes on that login and is saved as the conversation's pick. The machine and its refusal are planted in the page: none is reached
 //   RED control · the old path (resumeSession without the verdict, as the base's press did) ⇒ the create is refused ⇒
 //     a red toast and the bar unchanged — and that last-resort toast now names both doors
-// PNGs: $VIBESPACE_RAD_PNG_DIR/{desk,desk-picker,phone,phone-picker,red-toast}.png
+// PNGs: $VIBESPACE_RAD_PNG_DIR/{desk,desk-picker,phone,phone-picker,red-toast,away-desk,away-stands,away-phone}.png
 import { spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -317,6 +321,42 @@ try {
   const cardBar = await until(() => D.ev(`(() => { const f = ${barFacts(SID_RED)}; return f && f.account ? { why: f.why, btns: f.btns.map((b) => b.text), creates: window.__creates.length } : null; })()`), 30000, 200);
   check('the card path (resumeSession, never asked): the create refuses ⇒ the rescued window\'s bar says it with its two doors', !!cardBar && cardBar.why === 'wiped' && cardBar.creates === 1 && cardBar.btns.join('|') === '重新登录 Account B|改用别的账号', cardBar);
 
+  // ════ another machine, nothing picked (row B-a69b, 主开发 r16701 (A)) ════
+  // the window's conversation is said to have run on «Box H» and that machine's answers are planted in the page (none is reached): the words, the buttons and the press are the page's own
+  const AWAY = 'h-away', LONG = 'a-long-first-name.and-a-long-family-name@a-department.example.invalid', viewOf = (sid) => `[...app.sessions.values()].find((v) => v && v.winInfo === ${winSel(sid)})`;
+  const goAway = (ev, sid) => ev(`(() => { const v = ${viewOf(sid)}; if (!v) return 'no view'; const was = v._getSessionIds.bind(v); v._getSessionIds = () => ({ ...was(), host: ${JSON.stringify(AWAY)} }); window.__home = () => { delete v._getSessionIds; return true; };
+    app._hostLabel = () => 'Box H'; window.__asked = 0; app._warmHostAccountCache = async () => { window.__asked++; }; app.refreshAccounts = async () => {}; app._hostVerdicts = {}; app._hostOwnLogins = {}; app._accounts = { ...app._accounts, defaultAccountId: ${JSON.stringify(P)} };
+    app.sidebar.setSessionConfig('claude:' + ${JSON.stringify(sid)}, { account: '' }); v._reaskAccount?.(); return true; })()`);
+  const answers = (ev, sid, verdicts, own) => ev(`(delete app._hostUnheard?.[${JSON.stringify(AWAY)}], app._hostVerdicts = { [${JSON.stringify(AWAY)}]: ${JSON.stringify(verdicts)} }, app._hostOwnLogins = { [${JSON.stringify(AWAY)}]: { claude: ${JSON.stringify(own)} } }, ${viewOf(sid)}._reaskAccount(${JSON.stringify(AWAY)}), ${winSel(sid)}.element.querySelectorAll('.chat-resume-bar').length)`);
+  const awayBar = (ev, sid) => until(() => ev(`(() => { const f = ${barFacts(sid)}; return f && f.account && f.why === 'default-not-there' ? f : null; })()`), 15000, 150);
+  const THERE_C = { [C]: { usable: true, how: 'host-held' } }, ASKS = '你的默认账号“Pool P”不会在 Box H 上使用。请选择这个对话在那里用什么来运行。', ON = (who) => `用Box H 自己的登录（${who}）恢复`;
+  console.log('── another machine, nothing picked ──');
+  const away0 = await goAway(D.ev, SID_RED), plain = await until(() => D.ev(`(() => { const f = ${barFacts(SID_RED)}; return f && !f.account && f.btns.length ? f : null; })()`), 10000, 150);
+  await D.ev('(window.__creates.length = 0, true)'); await press(D.S, D.ev, '.chat-resume-btn');
+  const asks = await awayBar(D.ev, SID_RED);
+  check(`another machine, desk: the default pool is not used there ⇒ the press asks IN THE BAR — 「${asks?.note}」, that machine's own login first, the accounts behind the second button, nothing sent, the machine asked once`,
+    away0 === true && !!plain && !!asks && verdictOf(asks.note.includes(ASKS)) && asks.btns.map((b) => b.text).join('|') === `${ON('这里不知道是哪个账号')}|改用别的账号` && (await D.ev('window.__creates.length')) === 0 && (await D.ev('window.__asked')) === 1, { away0, asks });
+  const bars1 = await answers(D.ev, SID_RED, THERE_C, { email: 'w@example.invalid' }), told = await awayBar(D.ev, SID_RED);
+  check('another machine, desk: its answer lands ⇒ the same bar names whose login it is and offers the account signed in there, one bar', bars1 === 1 && !!told && told.btns[0]?.text === ON('w@example.invalid') && told.options.join('|') === 'Account C|Account K', { bars1, told });
+  await press(D.S, D.ev, '.chat-account-switch'); await answers(D.ev, SID_RED, {}, null);
+  const under = await awayBar(D.ev, SID_RED);
+  check('another machine, desk: an answer never redraws the bar under an open picker', !!under && under.pickOpen && under.options.join('|') === 'Account C|Account K', under);
+  await press(D.S, D.ev, '.chat-account-cancel'); await answers(D.ev, SID_RED, THERE_C, { email: LONG });
+  const pAway = await shot(D.S, 'away-desk.png');
+  // the create carries that machine, as the page sends it; the scratch hub knows no other machine, so its answer is played here first («its own run still stands there», 主开发 r16770), and the start a person asks for then runs on this one
+  await D.ev(`(() => { window.__toAway = []; const hub = window.__hubSend = app.ws.send; app.ws.send = (m) => { const o = typeof m === 'string' ? JSON.parse(m) : m; if (!o || o.type !== 'create' || o.hostId !== ${JSON.stringify(AWAY)}) return hub(m);
+    const { hostId, endHeld, ...rest } = o; window.__toAway.push([hostId, o.accountId || 'no account', o.heldSid || '-', endHeld || '-'].join()); if (endHeld) return hub(typeof m === 'string' ? JSON.stringify(rest) : rest);
+    setTimeout(() => ${relayBroadcastJs(`{ type: 'error', reqId: o.reqId, code: 'held-running', heldSid: 'run-1', message: 'This conversation still runs on Box H.', i18n: { key: 'This conversation still runs on {machine}, on an account VibeSpace does not know, so nothing was started. Go back into it as it runs, or end it first.', params: { machine: 'Box H' } } }`)}, 50); return true; }; return true; })()`);
+  await press(D.S, D.ev, '.chat-account-first');
+  const standsBar = await until(() => D.ev(`(() => { const w = ${winSel(SID_RED)}, bar = w && w.element.querySelector('.chat-run-stands'); if (!bar) return null; const f = ${barFacts(SID_RED)}; return { ...f, bars: w.element.querySelectorAll('.chat-resume-bar').length, cost: bar.querySelector('.chat-account-none').textContent, cfg: (app.sidebar.getSessionConfig('claude:' + ${JSON.stringify(SID_RED)}) || {}).account || '' }; })()`), 15000, 150);
+  const pStands = await shot(D.S, 'away-stands.png');
+  check(`another machine, desk: its own run still stands there ⇒ nothing started and no pick saved; the two ways stand in the bar — 「${standsBar?.btns?.map((b) => b.text).join('」「')}」 — with what an end costs`,
+    !!standsBar && standsBar.bars === 1 && standsBar.note.includes('这个对话还在 Box H 上运行') && standsBar.btns.map((b) => b.cls.split(' ')[1]).join() === 'chat-run-back,chat-run-end' && standsBar.btns.every((b) => b.r <= standsBar.vw) && standsBar.btns[1].text.includes(LONG) && standsBar.cost.length > 5 && standsBar.cfg === '' && (await D.ev('window.__creates.length')) === 0, standsBar);
+  await press(D.S, D.ev, '.chat-run-end');
+  const onIt = await until(() => D.ev(`(() => { const c = window.__creates.find((x) => x.resumeId === ${JSON.stringify(SID_RED)}), a = c && window.__answers.find((x) => x.reqId === c.reqId); return a ? { accountId: c.accountId, type: a.type, cfg: (app.sidebar.getSessionConfig('claude:' + ${JSON.stringify(SID_RED)}) || {}).account || '' } : null; })()`), 30000, 200);
+  const keptPick = await until(() => D.ev(`(app.sidebar.getSessionConfig('claude:' + ${JSON.stringify(SID_RED)}) || {}).account === 'subscription'`), 10000, 150), toAway = await D.ev('(app.ws.send = window.__hubSend, window.__toAway)');
+  check('another machine, desk: the press sends that machine and that login; the end asked for sends the same start with the run it ends, it starts, and the pick is saved with the conversation', !!onIt && onIt.accountId === 'subscription' && onIt.type === 'created' && keptPick === true && JSON.stringify(toAway) === JSON.stringify([`${AWAY},subscription,-,-`, `${AWAY},subscription,-,run-1`]), { onIt, keptPick, toAway });
+
   // ════ phone 390 ════
   console.log('── phone 390 ──');
   const Ph = await newPage(390, 844, true, 'zh');
@@ -333,7 +373,11 @@ try {
   const ppick = await until(() => Ph.ev(`(() => { const f = ${barFacts(SID_PHONE)}; return f && f.pickOpen ? f : null; })()`), 5000, 100);
   check('phone: the picker opens pre-filled with the pool, its buttons ≥ 44 px inside the viewport', !!ppick && ppick.picked === P && verdictOf(ppick.btns.filter((b) => /chat-account-(go|cancel)/.test(b.cls)).every((b) => b.h >= 44 && b.r <= ppick.vw)), ppick);
   const pPhonePick = await shot(Ph.S, 'phone-picker.png');
-  if (PNG_DIR) console.log('  PNGs:', [pDesk, pDeskPick, pRed, pPhone, pPhonePick].filter(Boolean).join(' '));
+  const away1 = await goAway(Ph.ev, SID_PHONE); await until(() => Ph.ev(`(() => { const f = ${barFacts(SID_PHONE)}; return f && !f.account && f.btns.length ? f : null; })()`), 10000, 150);
+  await tap(Ph.S, Ph.ev, '.chat-resume-btn'); const asksP = await awayBar(Ph.ev, SID_PHONE); await answers(Ph.ev, SID_PHONE, THERE_C, { email: LONG }); const longP = await awayBar(Ph.ev, SID_PHONE);
+  check('phone, another machine: the same question; both ways on ≥ 44 px and inside the viewport, a long address folded inside its button', away1 === true && !!asksP && !!longP && longP.btns.length === 2 && longP.btns[0].text === ON(LONG) && verdictOf(longP.btns.every((b) => b.h >= 44 && b.l >= 0 && b.r <= longP.vw)), { away1, asksP, longP });
+  const pPhoneAway = await shot(Ph.S, 'away-phone.png');
+  if (PNG_DIR) console.log('  PNGs:', [pDesk, pDeskPick, pRed, pAway, pStands, pPhone, pPhonePick, pPhoneAway].filter(Boolean).join(' '));
 } catch (e) {
   failed++; console.error('  ✗ the suite threw: ' + (e && e.stack || e));
 } finally {

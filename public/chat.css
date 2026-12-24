@@ -1003,6 +1003,8 @@
 .chat-account-bar .chat-resume-note { flex-basis: 100%; display: flex; gap: 6px; align-items: flex-start; color: var(--text); font-size: 13px; line-height: 1.45; }
 .chat-account-bar .chat-resume-note svg { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--yellow, #e5c07b); }
 .chat-account-doors, .chat-account-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chat-account-first, .chat-run-end { max-width: 100%; text-align: start; }
+.chat-account-first span, .chat-run-end span { min-width: 0; overflow-wrap: anywhere; } /* it names a login: a long address folds inside the button (B-a69b) */
 .chat-account-pick { flex-basis: 100%; }
 .chat-account-pick[hidden] { display: none; }
 .chat-account-pick select { flex: 1 1 200px; min-width: 0; max-width: 340px; }

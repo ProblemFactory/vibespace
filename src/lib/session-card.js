@@ -1126,7 +1126,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         // the ONE exception to «left out» below: the conversation's OWN saved pick is that provider — its row stays, by its name
         // (never the raw pv- id in «Custom…»), and one line under it says why a resume there is refused (the resume path refuses
         // it in the same words, session-lifecycle); the person can pick another account here
-        const awayOnly = (a) => !!s.host && (a.type === 'provider' || !!a.hereOnly);   // …and an account whose sign-in never leaves this machine (the row's `hereOnly`)
+        const awayOnly = (a) => !!s.host && (a.type === 'provider' || !!a.hereOnly || !!a.pooled || a.type === 'pooled');   // …and an account whose sign-in never leaves this machine (the row's `hereOnly`), and a pool
         const savedPv = acctList.find((a) => awayOnly(a) && a.id === overrides.account) || null;
         const acctOpts = [
           { value: 'subscription', label: tr((s.host && billingRow(backend).pickLoginHost) || billingRow(backend).switchLogin) },   // a card that carries another machine: that machine's own
@@ -1164,7 +1164,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
           note.dataset.heldWhy = heldBy;
           pop.appendChild(note);
         } else pop.appendChild(makeRow(tr('Account'), acctOpts, 'account'));
-        if (savedPv) { const note = document.createElement('div'); note.className = 'session-config-note chat-status-dim'; note.textContent = savedPv.type === 'provider' ? tr('A third-party model runs on this machine only for now — start the conversation here') : tr('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: savedPv.name }); pop.appendChild(note); }
+        if (savedPv) { const note = document.createElement('div'); note.className = 'session-config-note chat-status-dim'; note.textContent = savedPv.type === 'provider' ? tr('A third-party model runs on this machine only for now — start the conversation here') : savedPv.hereOnly ? tr('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: savedPv.name }) : tr('Pooled accounts run on this machine only'); pop.appendChild(note); }
         // nothing picked for it, and «Default» names such an account: said under the row (the unticked row shows no name of its own)
         const defHere = overrides.account ? null : acctList.find((a) => a.hereOnly && awayOnly(a) && a.id === app._accounts?.[billingRow(backend).defaultIdField]);
         if (defHere) { const note = document.createElement('div'); note.className = 'session-config-note chat-status-dim'; note.textContent = tr('Default ({name})', { name: defHere.name }) + ' — ' + tr('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: defHere.name }); pop.appendChild(note); }

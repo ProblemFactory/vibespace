@@ -709,7 +709,7 @@ console.log('⑤ a Resume of a held terminal finds its program');
     const sent = [], session = { _startedByKey: false, ...sess }, id = `lad-${++n}`, asked = [], forgot = [], owedAgain = [], looked = [];
     const disk = diskFull ? { ...fs, writeFileSync: () => { throw Object.assign(new Error('no space left'), { code: 'ENOSPC' }); } } : fs;
     const holds = { find: async (h, c, o) => { asked.push([h, c, !!(o && o.by), o.backend, o.account, o.end]); return found; }, take: async (s, d) => { forgot.push(s + '@' + d); return forgetOk ? async () => { owedAgain.push(s); } : null; }, resumableOf: (b) => (b === 'shell' ? false : 'ask') };
-    const ctx = { hosts: { askDtach: (h) => { looked.push(h); return new Promise(() => { }); } }, path, fs: disk, os, AGENT_BIN_DIR: '/x/bin',   // an ask that is never answered: a start that waited for it would never come back
+    const ctx = { hosts: { askDtach: (h) => { looked.push(h); return new Promise(() => { }); }, findKeeperFor: async () => null }, path, fs: disk, os, AGENT_BIN_DIR: '/x/bin',   // an ask that is never answered: a start that waited for it would never come back
       EDITOR_CMD: '/x/code', PORT: 3999, ownerWriteRefusal: () => null, cliConfigPlanB64: () => '', serverSetting: () => undefined,
       ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), NODE_CMD: '/n/node', agentdRemote: { lockedWhy: () => null, agentdDir: dir, attachBundle: '/a/attach.js' }, dialBridge: { ensure: async () => 41234, holds } };
     const ans = await lib.terminal({ ctx, execFileAsync: async () => ({ stdout: '' }), ws: { send: (m) => sent.push(JSON.parse(m)), ...(headless ? { _headless: true } : {}) }, data: { reqId: 1, ...data }, id, backend, SP, sessionMode: 'terminal', session, cwd: '/w',

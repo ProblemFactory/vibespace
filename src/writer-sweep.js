@@ -95,24 +95,111 @@ const { cliIdentityShellFns } = require('./cli-identity');
 const PI = require('./proc-identity');
 const { procIdentityShellFns } = PI;
 
+/** WHICH CONVERSATION A RUN'S RECORD IS OF (B-a69b): `vs_rec_names <record> <id>`, one rule for the sweep's shared legs and for the look that comes before them
+ *  (runLookScript). The record holds the run's start line, and a start line also names conversations it only READS: a fork its parent, a resumed ChatGPT
+ *  conversation the ones it came from. Their runs are none of theirs: read as one, a fork's run was ended by its parent's resume, and shown as its parent's.
+ *  The old keeper writes the id behind `--resume` once more beside the line (`resumeId`, a fork's too): the line alone is asked.
+ *  A FORK is known by its flag standing right behind the id it resumes, as the adapter writes it (src/adapters/claude-code.js): one inside a title makes none.
+ *  `vs_rec_forks <record> <id>` (主开发 r16850): its start line is a FORK of that conversation. Claude's own lock file can name a fork's source until the fork's first
+ *  message, so such a record's lock is no word on it. `vs_rec_lives <record> <pid>`: the birth it recorded still names that process (one not read now counts as alive). */
+const recordShellFns = () => `vs_rec_lives() {
+  cst=$(sed -n -e 's/.*"startTime":"\\([^"]*\\)".*/\\1/p' -e 's/.*"childStart":"\\([^"]*\\)".*/\\1/p' "$1" 2>/dev/null | head -1)
+  cbt=$(sed -n 's/.*"bootId":"\\([^"]*\\)".*/\\1/p' "$1" 2>/dev/null | head -1)
+  if [ -n "$cst" ]; then vs_same_proc "$2" "$cst" "$cbt" || [ "$VS_SAME_WHY" = unknown ]
+  else kill -0 "$2" 2>/dev/null; fi
+}
+vs_rec_forks() { grep -q -e "--resume[^0-9A-Za-z]*$2['\\", ]*--fork-session" "$1" 2>/dev/null; }
+vs_rec_names() {
+  sed -e 's/"resumeId":"[^"]*"//g' -e 's/CODEX_WEBUI_FORKED_FROM=[0-9A-Za-z_,-]*//g' -e "s/--resume[^0-9A-Za-z]*[0-9A-Za-z_-]*['\\", ]*--fork-session//g" -e '/CODEX_WEBUI_FORK=1/s/CODEX_WEBUI_RESUME_ID=[0-9A-Za-z_-]*//g' -e "/CODEX_WEBUI_FORK=1/s/CODEX_WEBUI_RESUME_FILE=[^']*//g" "$1" 2>/dev/null | grep -q -e "$2"
+}`;
+/** THE LOOK FOR A RUN THAT STILL STANDS (B-a69b; src/hosts.js findKeeperFor), sh text, `$1` = the conversation: one line a run of it, `<transport>|<sid>`, then the end
+ *  mark (without it the look did not run to its end). A run lives while its recorded birth still names its process: a pid that belongs to another program since is no
+ *  run. Claude's own lock file of that process names its conversation (not a waiting fork's: vs_rec_forks): that line ends `|lock`, the conversation that program is in now,
+ *  asked first; or its record does, by its start line. `holder` = a harness's own text (its descriptor's
+ *  `store.runHolder`), run only where neither named one and a run lives there: `$runs` holds the living ones, a line `<pid> <transport> <sid> <record>` each. It only reads. */
+const RUN_LOOK_END = '__VS_RUNS_END__';
+const runLookScript = (holder = '') => `RID=$1
+[ -n "$RID" ] || exit 3
+${procIdentityShellFns()}
+${recordShellFns()}
+named=; runs=
+vs_look() {
+  [ -f "$1" ] || return 0
+  grep -q '"exited"' "$1" 2>/dev/null && return 0
+  cpid=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$1" 2>/dev/null | head -1)
+  [ -n "$cpid" ] || return 0
+  vs_rec_lives "$1" "$cpid" || return 0
+  sid=$(basename "$1" .json)
+  runs="$runs
+$cpid $2 $sid $1"
+  if ! vs_rec_forks "$1" "$RID" && grep -q -e "\\"sessionId\\":\\"$RID\\"" "$HOME/.claude/sessions/$cpid.json" 2>/dev/null; then echo "$2|$sid|lock"; named=1
+  elif vs_rec_names "$1" "$RID"; then echo "$2|$sid"; named=1; fi
+  return 0
+}
+for f in "$HOME"/.vibespace/*/state/sessions/*.json; do vs_look "$f" agentd; done
+for f in "$HOME"/.vibespace/run/*.json; do vs_look "$f" keeper; done
+if [ -z "$named" ] && [ -n "$runs" ]; then
+:
+${holder}
+fi
+echo ${RUN_LOOK_END}`;
+
+/** `vs_up <pid>`: the program that started this one, sh text (the look for a run and the sweep walk up by it) */
+const parentShellFn = () => `vs_up() { sed -n 's/^.*) [^ ]* \\([0-9]*\\) .*/\\1/p' "/proc/$1/stat" 2>/dev/null | grep . || ps -p "$1" -o ppid= 2>/dev/null | tr -d ' '; }`;
+
 /** THE writer sweep's harness-neutral pieces. The per-harness HOLDER legs
  *  (which fds / lock files / argv name a writer of THIS conversation) are the
- *  descriptor's `store.writerSweep(rid, shq, {protectSids})` — claude and
+ *  descriptor's `store.writerSweep(rid, shq, {protectSids, otherSids})` — claude and
  *  codex each compose their script from these pieces in their own file
  *  (src/harnesses/claude.js, codex.js); this module never branches on a
  *  harness id. `sweepSharedLegs()` = the daemon pipe-session-meta and keeper
  *  legs every script ends with (they reference the conversation id verbatim
- *  whatever the harness). Every kill leg echoes `SWEPT:<pid>` so the caller
+ *  whatever the harness; the run of a live window of this hub that runs ANOTHER
+ *  conversation now, `$OTHERS`, is none of it: 主开发 r16848). `sweepSharedFns()` =
+ *  the functions alone, for a script whose own legs ask a record too, and then
+ *  `sweepSharedRun()`. Every kill leg echoes `SWEPT:<pid>` so the caller
  *  can TELL THE USER what was stopped (the honesty rule — a sweep is
  *  destructive by design); a meta pid whose recorded birth no longer names it
  *  echoes `REFUSED:<pid>:<why>` and is NOT signalled (B-5ee1); a birth-less
  *  meta whose pid still answers echoes `UNPROVEN:<pid>` and is NEVER signalled (B-0bd4 U1, 主开发 r6722 (i): the
  *  resume it guards is REFUSED by name — sweepBlock — and a later Resume reads again). */
-function sweepSharedLegs() {
+function sweepSharedLegs() { return `${sweepSharedFns()}\n${sweepSharedRun()}`; }
+/** `vs_others_run <record>`: is it the run of such a window? `vs_spared_run <pid> <program>`: is this program, or one that stands above it, the process of a living record that the
+ *  harness's own `vs_spared <record>` leaves alone (one that recorded no birth proves no program its own: it spares nobody)? Another program of that name in between = a tool's inside that run, a writer of its own: no. */
+function sweepSharedFns() {
   return `${procIdentityShellFns()}
-for kf in "$HOME"/.vibespace/*/state/sessions/*.json; do
+${recordShellFns()}
+${parentShellFn()}
+vs_others_run() { case " $OTHERS " in *" $(basename "$1" .json) "*) return 0;; esac; return 1; }
+spared=
+vs_spared_pids() {
+  for kf in "$HOME"/.vibespace/*/state/sessions/*.json "$HOME"/.vibespace/run/*.json; do
+    [ -f "$kf" ] && ! grep -q '"exited"' "$kf" 2>/dev/null && vs_spared "$kf" || continue
+    cpid=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$kf" 2>/dev/null | head -1)
+    [ -n "$cpid" ] && vs_rec_lives "$kf" "$cpid" && [ -n "$cst" ] && echo "$cpid"
+  done
+}
+vs_spared_run() {
+  [ -n "$spared" ] || spared=". $(vs_spared_pids | tr '\\n' ' ')"
+  [ "$spared" = '. ' ] && return 1
+  up=$1; line=; hops=0
+  while [ "$hops" -lt 40 ] && [ "\${up:-0}" -gt 1 ] 2>/dev/null; do
+    line="$line $up"
+    case "$spared" in *" $up "*)
+      gap=
+      for up in $line; do if vs_is_cli "$up" "$2"; then [ -z "$gap" ] || return 1; else gap=1; fi; done
+      return 0;;
+    esac
+    up=$(vs_up "$up"); hops=$((hops+1))
+  done
+  return 1
+}`;
+}
+function sweepSharedRun() {
+  return `for kf in "$HOME"/.vibespace/*/state/sessions/*.json; do
   [ -e "$kf" ] || continue
-  grep -q "$RID" "$kf" 2>/dev/null || continue
+  vs_rec_names "$kf" "$RID" || continue
+  vs_others_run "$kf" && continue
   grep -q '"exited"' "$kf" 2>/dev/null && continue
   cpid=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$kf" | head -1)
   [ -n "$cpid" ] || continue
@@ -122,7 +209,8 @@ for kf in "$HOME"/.vibespace/*/state/sessions/*.json; do
   else case "$VS_SAME_WHY" in pid-recycled|unknown) echo "REFUSED:$cpid:$VS_SAME_WHY";; esac; fi
 done
 find "$HOME/.vibespace/run" -maxdepth 1 -name '*.json' 2>/dev/null | while read -r kf; do
-  grep -q "$RID" "$kf" 2>/dev/null || continue
+  vs_rec_names "$kf" "$RID" || continue
+  vs_others_run "$kf" && continue
   grep -q '"exited"' "$kf" 2>/dev/null && continue
   node "$HOME/.vibespace/bin/vibespace-remote-keeper" stop "$(basename "$kf" .json)" 2>/dev/null | grep -E '^(REFUSED|UNPROVEN):' || true
 done`;
@@ -136,9 +224,10 @@ done`;
  *  (src/remote-command.js), HANDED by the hub's caller: the ssh road is the
  *  hub's alone, and the signed device agent bundles this file — its require
  *  graph never reaches the builder (test-remote-command ⑧). */
-async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], rc = null } = {}) {
+async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], onOther = null, rc = null } = {}) {
   if (typeof sweep !== 'function') throw new Error('sweepWriters: no store.writerSweep hook for this harness');
-  const script = sweep(rid, shq, { protectSids });
+  const lists = { protectSids, otherSids: typeof onOther === 'function' ? onOther(rid) : [] };
+  const script = sweep(rid, shq, lists);
   try {
     const dm = await hosts.deviceBounded(hostId, connectMs);
     const r = await dm.runCmd('sh', ['-c', script], { timeoutMs, by: 'system:writer-sweep' }); // lane device-act-audit: the resume's double-writer sweep
@@ -157,9 +246,9 @@ async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connec
     // called with the null device as its input: no program it starts reads the rest of the text (S1's drain trap, closed by construction).
     if (!rc || typeof rc.remoteCommand !== 'function') throw e;   // no builder handed: no ssh road (the caller's failed-sweep answer, as before)
     const args = [], argq = (v) => { args.push(String(v)); return `"$${args.length}"`; };
-    const body = sweep(rid, argq, { protectSids });
+    const body = sweep(rid, argq, lists);
     // 主开发 r14193 (a must): ON THIS ROAD A LOST ARGUMENT IS A MASS STOP — an empty RID makes the shared legs' grep name EVERY record (every
-    // conversation's child ended, every keeper stopped), a lost PROTECT un-protects the live codex sessions. The function's FIRST line refuses
+    // conversation's child ended, every keeper stopped), a lost PROTECT or OTHERS un-protects this hub's live windows. The function's FIRST line refuses
     // before anything is scanned: the count exactly what the hub pushed AND the first not empty; else a status that is not nought, nothing
     // scanned, nothing signalled — the caller's failed-sweep answer stands (the Resume's warning)
     // r14212 (4): THE CALL LINE PRINTS AN END MARK after the function returns — a text cut between the function's closing brace and its
@@ -225,4 +314,4 @@ function parseSwept(stdout) {
   return out;
 }
 
-module.exports = { sweepSharedLegs, sweepWriters, parseSwept, parseRefused, sweepBlock, SWEEP_BLOCK_KEY, fdScanShellFns, cliIdentityShellFns, procIdentityShellFns };
+module.exports = { sweepSharedLegs, sweepSharedFns, sweepSharedRun, parentShellFn, runLookScript, RUN_LOOK_END, sweepWriters, parseSwept, parseRefused, sweepBlock, SWEEP_BLOCK_KEY, fdScanShellFns, cliIdentityShellFns, procIdentityShellFns };

@@ -54,7 +54,7 @@ import { createConnectionNotice } from './connection-notice.js'; // a connection
 import { timeOn } from './owner-facts.js'; // the notice's time is the owner's clock: 24-hour, the page's zone (src/when-words.js)
 import { attachSlab, pageSeen } from './view-visibility.js'; // perf r1: which slab an attach asks for // PURE: the attach slab's numbers (the rescue's harm bound reads maxRecords)
 import { heldText } from './jobs-layout.js';
-import { resumeAccountBar } from './resume-account-bar.js'; // lane resume-account-door: the pinned account cannot serve ⇒ the bar says so, with its two doors
+import { resumeAccountBar, runStandsBar, barStands, redrawBar } from './resume-account-bar.js'; // lane resume-account-door: the pinned account cannot serve ⇒ the bar says so, with its two doors
 import { browserFactWords } from '../browser-fact.js'; // lane S2: THE words of THE browser fact (the chip prints them, never its own)
 import { agentCommandText } from '../agent-tool-rules.js'; // lane run-fold-channel-compact: a compact card's head names its command (touch-chip-cause r3: an argv call's head is its script's)
 import { createCardTraceLoader } from './browser-trace-view.js'; // agent browser P5 (§4.5 / D35): the tool card's action trace
@@ -2446,6 +2446,7 @@ class ChatView {
   _applyLiveMeta(meta) {
     if (!meta) return;
     if ('rewindOff' in meta) this._rewindOff = meta.rewindOff || null;   // B-437e unit 3: why THIS conversation cannot be rewound though its harness can (null: it can)
+    if ('permissionNotKnown' in meta) this._statusBar?.setPermNotKnown?.(meta.permissionNotKnown === true);   // B-a69b: this window went into a run whose permission mode nobody has read
     if ('fileCheckpoints' in meta) this._fileCheckpoints = meta.fileCheckpoints === true;   // B-437e U3: the conversation's own files fact (U1 sets it) — the files confirm is asked only then
     // THE OP-SEQ ADVERT (perf lane chunk D), carries-the-key guarded like every
     // fact here: a server that stamps its ops says the last seq this socket is
@@ -9535,6 +9536,19 @@ class ChatView {
     this._resumeBar = bar;
   }
 
+  // ITS OWN RUN STILL STANDS ON THAT MACHINE (row B-a69b, 主开发 r16770): the resume was refused, nothing ended — the two ways in the Resume bar's place
+  // (session-lifecycle _runStandsWays: `back` into it as it runs, `end` = its end asked for, then the start as it was asked)
+  _showRunStandsBar(ways) {
+    if (this._resumeBar) this._resumeBar.remove();
+    this._resumeBar = null;
+    const container = this._container;
+    if (!container) return;
+    const bar = runStandsBar(ways);
+    if (this._statusBar?.element && this._statusBar.element.parentNode === container) container.insertBefore(bar, this._statusBar.element);
+    else container.appendChild(bar);
+    this._resumeBar = bar;
+  }
+
   // A refused resume's ONE act as a button over the Resume bar (row B-9f45: «Log in on {host} as “{name}”…»), beside the refusal's own
   // sentence (`why`); the Resume bar stays for the press after it
   _showActBar(act) {
@@ -9718,6 +9732,7 @@ class ChatView {
       hostName: ids.hostId ? this.app._hostLabel?.(ids.hostId) || '' : '',
       relogin: (door) => this.app.openResumeAccountDoor?.(door),
       resume: (accountId) => this._resumeAndClose({ accountId }),
+      closed: () => ask(),   // an answer that landed under the open picker is drawn now
       switchBilling: (e) => this.app.showBillingSwitcher?.(this.winInfo?.id, e && (e.currentTarget || e.target)),   // r11177 K1: «Switch billing…» is the door
       apart: !ids.hostId && this.app._accounts?.homeStorage?.[ids.backend] === 'other',   // slice 1b: the storage sentence (this machine's window only)
     });
@@ -9725,9 +9740,12 @@ class ChatView {
     else container.appendChild(bar);
     this._resumeBar = bar;
     const onAccounts = (msg) => { if (msg?.type === 'accounts-updated') ask(); };
-    const ask = this._reaskAccount = () => {   // …and `_signInDone` asks it on that machine's fresh answer
+    const ask = this._reaskAccount = (hostId) => {   // …and `_signInDone` asks it on that machine's fresh answer; so does any answer of that machine (`hostId`: which one spoke)
       if (!bar.isConnected || this._resumeBar !== bar) { this.ws.offGlobal(onAccounts); return; }
+      if (hostId && hostId !== ids.hostId) return;
       const v = this.app._resumeAccountVerdict?.(ids);
+      // B-a69b: refused still, and what it says or offers is another thing now (that machine answered) — drawn again, never under a press or an open picker
+      if (v && !v.ok && JSON.stringify(v) !== JSON.stringify(verdict) && !barStands(bar)) { this.ws.offGlobal(onAccounts); redrawBar(bar, () => { this._showAccountRefusalBar(v, ids); return this._resumeBar; }); return; }
       if (!v || v.ok) { this.ws.offGlobal(onAccounts); bar.remove(); this._actBar?.remove(); this._resumeBar = null; this._showResumeBar(); }
     };
     this.ws.onGlobal(onAccounts);
@@ -9737,6 +9755,7 @@ class ChatView {
    *  the same id — another page's resume rebuilt this dead view live, layout _deadFor — is another window). */
   _ownsWindow() { return !this._disposed && !!this.winInfo && this.app?.wm?.windows?.get?.(this.winInfo.id) === this.winInfo; }
 
+  /** → what the resume answered; `false` = nothing was started (a bar's button lives again) */
   _resumeAndClose({ accountId, asked = false, at = this.app?._openStartNow?.() } = {}) {
     if (this._endedFork || this._forkHold) return;   // 主开发 r13471 / r13614 L2: an ended (or held) fork's window resumes nothing (it would resume the source)
     // B-c87d r558: the open's start is THIS press, read before the account check's wait and handed to the create
@@ -9745,7 +9764,7 @@ class ChatView {
     if (!this._ownsWindow()) {
       const now = this.app?.wm?.windows?.get?.(this.winInfo?.id);
       if (now) { this.app.wm.focusWindow?.(now.id); showToast(t('Already running — opened the live session instead')); }
-      return;
+      return false;
     }
     const ids = this._getSessionIds();
     const backend = ids.backend || 'claude';
@@ -9756,7 +9775,7 @@ class ChatView {
       // must reach the frontend — a dead click reads as a VibeSpace bug).
       showToast(t('Cannot resume from this window — session identity is incomplete. Use the session card in the sidebar instead.'), { type: 'error' });
       this.app.sidebar?.refresh?.();
-      return;
+      return false;
     }
     // the pinned account is asked FIRST (lane resume-account-door): a refusal stays in this window, in the bar
     if (!accountId && !asked && this.app.resumeAccountCheck) {
@@ -9772,7 +9791,7 @@ class ChatView {
     }
     const customName = this.app.sidebar?.getCustomName?.(backendSessionId);
     const name = customName || this.winInfo?.name || this.winInfo?.titleMeta?.name || 'Session';
-    this.app.resumeSession(backendSessionId, cwd, name, {
+    return this.app.resumeSession(backendSessionId, cwd, name, {
       mode: 'chat',
       backend,
       // THE WINDOW PRESSED IN IS THE ROW (lane phone-resume-keeps-layout r2, N1): resumeSession closes it as its re-opening and the

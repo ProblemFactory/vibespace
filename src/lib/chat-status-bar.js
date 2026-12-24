@@ -696,6 +696,10 @@ export class ChatStatusBar {
   /** The mode the agent program NAMED at its start (B-2063 A): the chip's word while no mode is picked here; a pick stands before it. */
   setPermModeNamed(mode) { this._statusPermNamed = mode || ''; this.render(); }
 
+  /** This window went into a run that stood already, and nobody has read which mode it is in (B-a69b, 主开发 r16880). It stands beside the mode: a mode that is told or picked is
+   *  drawn, and a pick the program refused leaves the chip at «Not known» again */
+  setPermNotKnown(on) { this._statusPermNotKnown = on === true; this.render(); }
+
   /** Undo the optimistic dropdown pick after a refused set_permission_mode. */
   revertPermMode() {
     if (this._permModePrev !== undefined) {
@@ -1271,11 +1275,13 @@ export class ChatStatusBar {
     // Permission mode (always show, click to change; Codex sandbox policy in tooltip). None picked ⇒ the mode the agent program NAMED at its
     // start (B-2063 A: an Antigravity chat with none picked said the raw word «default» while the program ran in a mode of its own)
     const permNamed = this._statusPermMode ? '' : (this._statusPermNamed || '');
-    const permMode = this._statusPermMode || permNamed || 'default';
+    const permUnread = !this._statusPermMode && !permNamed && this._statusPermNotKnown === true;   // «Default» would name a mode its program may not run in
+    const permMode = this._statusPermMode || permNamed || (permUnread ? '' : 'default');
     // the mode's FACE (page §4: «全部放行»; 主开发's ruling 23:41Z: a label drawn for a value is chrome — the VALUE stays the
     // protocol's), its sentence and the raw value in the title
-    const permLabel = permissionModeFace(BACKEND_META[this._backend]?.permissionModeFaces, permMode, tc, t);
-    const permWords = permNamed ? t('No mode is picked here; the agent program started in this one') : permissionModeWords(this._backend, permMode, t);
+    const permLabel = permUnread ? t('Not known') : permissionModeFace(BACKEND_META[this._backend]?.permissionModeFaces, permMode, tc, t);
+    const permWords = permUnread ? t('This window went back into a program that was already running, and nobody has read which permission mode it runs in: it may ask for nothing. Pick a mode to set one.')
+      : permNamed ? t('No mode is picked here; the agent program started in this one') : permissionModeWords(this._backend, permMode, t);
     const permTitle = (permWords ? permWords + (permMode ? ' · ' + permMode : '') + ' — ' : (permMode ? permMode + ' — ' : '')) + (this._statusSandbox ? t('Click to change permission mode \u00B7 sandbox: {sandbox}', { sandbox: this._statusSandbox }) : t('Click to change permission mode'));
     chip('perm', `chat-status-perm chat-status-clickable${permissionModeDanger(this._backend, permMode) ? ' danger' : ''}`, permTitle, `${UI_ICONS.lock} <span class="chat-status-words">${escHtml(permLabel)}</span>`, { attrs: { 'data-raw': permMode } });
 

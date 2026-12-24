@@ -2890,6 +2890,7 @@ class CodexAdapter extends BackendAdapter {
           // key entirely and ~/.codex/config.toml decides. An out-of-enum
           // value never reaches the app-server.
           CODEX_WEBUI_PERSONALITY: capsOf('codex').responseStyle.values.includes(options.outputStyle || '') ? options.outputStyle : '', // codex's enum is CLOSED — an unknown value is dropped, never forwarded
+          ...(options.asItRuns ? { CODEX_WEBUI_AS_IT_RUNS: '1', ...Object.fromEntries(['MODEL', 'EFFORT', 'PERSONALITY', 'PERMISSION_MODE', 'REQUESTED_PERMISSION_MODE', 'PERMISSION_FALLBACK', 'APPROVAL_POLICY', 'SANDBOX', 'TOOLS_PICK'].map((k) => [`CODEX_WEBUI_${k}`, ''])) } : {}),   // B-a69b: back into a run that stands there: nothing of ours is put on it, nor told as its own, an instance's default neither
         },
         permission: resolvedPermission,
       };

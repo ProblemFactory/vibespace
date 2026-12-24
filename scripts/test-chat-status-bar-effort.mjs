@@ -243,7 +243,8 @@ async function permMenu(mod, backend, status) {
   const modeOf = (i) => (i.children.find((c) => c.className === 'chat-status-perm-value') || i.children[0] || i).textContent;
   // the face as it stands (read again after a later word: the strip may draw a new element)
   const face = () => { const c = bar.element.children.find((x) => x.getAttribute('data-chip') === 'perm'); return { label: c.textContent.trim(), raw: c.getAttribute('data-raw') || '', title: c.title, danger: /\bdanger\b/.test(c.className) }; };
-  return { bar, face, label: chip.textContent.trim(), raw: (chip.getAttribute && chip.getAttribute('data-raw')) || '', items: dd ? dd.children.map(modeOf) : null, active: dd ? dd.children.filter((i) => /\bactive\b/.test(i.className)).map(modeOf) : null, list: bar.permissionModes };
+  const pick = (mode) => dd.children.find((i) => modeOf(i) === mode).onclick({ stopPropagation() {} });
+  return { bar, face, pick, label: chip.textContent.trim(), raw: (chip.getAttribute && chip.getAttribute('data-raw')) || '', items: dd ? dd.children.map(modeOf) : null, active: dd ? dd.children.filter((i) => /\bactive\b/.test(i.className)).map(modeOf) : null, list: bar.permissionModes };
 }
 /** the chip of an antigravity chat whose program named `named` at its start, `picked` = the mode picked here ('' = none) */
 async function namedFace(mod, named, picked = '') {
@@ -251,6 +252,13 @@ async function namedFace(mod, named, picked = '') {
   const { bar, face, items, active } = m, out = { ...face(), items, active };
   for (const [k, v] of [['bar', bar], ['now', face]]) Object.defineProperty(out, k, { value: v });   // not printed with a red
   return out;
+}
+/** B-a69b (主开发 r16880): a window that went back into a program that ran already. Its page hears the hub's word through the view's OWN line; `status` = what else it is told */
+const TOLD = (() => { const s = read('src/lib/chat-view.js'), i = s.indexOf("    if ('permissionNotKnown' in meta)"); return i < 0 ? '' : s.slice(i, s.indexOf('\n', i)); })();
+async function wentBack(mod, backend, status = {}, meta = { permissionNotKnown: true }) {
+  const m = await permMenu(mod, backend, { model: 'm', permissionModes: am.BACKEND_META[backend].permissionModes, ...status });
+  new Function('meta', TOLD).call({ _statusBar: m.bar }, meta);
+  return m;
 }
 {
   const mod = await import(pathToFileURL(path.join(REPO, 'src/lib/chat-status-bar.js')).href);
@@ -270,6 +278,18 @@ async function namedFace(mod, named, picked = '') {
   ok(picked.label === 'Plan only' && picked.raw === 'plan' && J(picked.active) === J(['plan']), '…a mode PICKED here stands before the named one', picked);
   none.bar.setPermModeNamed('always-proceed'); const later = none.now(); none.bar.setPermModeNamed(''); const cleared = none.now();
   ok(later.label === 'Allow all' && later.danger === true && cleared.label === 'Default' && cleared.danger === false, 'live (`permission-mode-named`): the name said later is drawn at once, and a start that names none takes it back', { later, cleared });
+  // A RUN GONE BACK INTO (B-a69b, 主开发 r16880): nobody has read its mode, so the chip names none, until the program says its own or a person picks one here
+  const WORDS = 'This window went back into a program that was already running, and nobody has read which permission mode it runs in: it may ask for nothing. Pick a mode to set one. — ';
+  ok(TOLD.length > 0, 'setup: the view hands the hub\'s word to the bar at one line of its own');
+  for (const [be, plain, other, freest] of [['claude', 'Ask each time', 'plan', 'bypassPermissions'], ['codex', 'Default', 'read-only', 'yolo']]) {
+    const own = await wentBack(mod, be, {}, {}), back = await wentBack(mod, be), first = back.face();
+    ok(own.face().label === plain && own.face().raw === 'default' && first.label === 'Not known' && first.raw === '' && first.danger === false && gateOf(first.title.startsWith(WORDS)), `${be}, back in a program that ran already: the chip says «Not known», its title that nobody has read the mode and that it may ask for nothing; a start of its own with no mode told says «${plain}», as before`, { own: own.face(), first });
+    back.bar.applyStatus({ model: 'm', permissionModes: [] }); const later = back.face(); back.pick(other);
+    const picked = back.face(); back.bar.revertPermMode(); const refused = back.face(); back.bar.applyStatus({ permissionMode: freest }); const named = back.face();
+    ok(later.label === 'Not known' && picked.raw === other && refused.label === 'Not known' && named.label === 'Allow all' && named.raw === freest && named.danger === true, `${be}: a status that names no mode leaves it so; a mode picked here is drawn, one the program refused goes back to «Not known», and the mode the program itself says is drawn, «Allow all» in the warning colour`, { later, picked, refused, named });
+  }
+  const agyBack = (await wentBack(mod, 'antigravity', { permissionModeNamed: 'request-review' })).face();
+  ok(agyBack.label === 'Request review', 'a program that named its mode at its start is drawn by that name there too', agyBack);
 }
 
 console.log('— ⑤ THE REFUSAL BY NAME: agy cannot take it ⇒ effort_not_supported with its levels, never dropped');
@@ -453,6 +473,11 @@ console.log('— ⑥ MUTANTS: each restores the base shape in a copy ⇒ the leg
   ok(bsrc.split(NAMED).length === 2, 'setup: the named mode is read at ONE identifiable line in src/lib/chat-status-bar.js');
   const unnamedBar = await import(pathToFileURL(M.write('src/lib/chat-status-bar.js', editAnchor(bsrc, NAMED, "    const permNamed = '';\n", 'src/lib/chat-status-bar.js'), 'perm-named-unread', { esm: true })).href);
   const un = await namedFace(unnamedBar, 'always-proceed');
+  const UNREAD = "|| (permUnread ? '' : 'default');", FACE = "const permLabel = permUnread ? t('Not known') : ";
+  ok(bsrc.split(UNREAD).length === 2 && bsrc.split(FACE).length === 2, 'setup: the word for a mode nobody has read stands at ONE identifiable place each in src/lib/chat-status-bar.js');
+  const defaultBar = await import(pathToFileURL(M.write('src/lib/chat-status-bar.js', editAnchor(editAnchor(bsrc, UNREAD, "|| 'default';", 'src/lib/chat-status-bar.js'), FACE, 'const permLabel = ', 'src/lib/chat-status-bar.js'), 'perm-unread-default', { esm: true })).href);
+  const asDefault = [(await wentBack(defaultBar, 'claude')).face(), (await wentBack(defaultBar, 'codex')).face()].map((x) => `${x.label}/${x.raw}`);
+  ok(J(asDefault) === J(['Ask each time/default', 'Default/default']), 'MUTANT the bar that falls back to its default word (the release) ⇒ ④b RED: a run with full access, gone back into, is shown as «Ask each time» or «Default»', asDefault);
   ok(un.label === 'Default' && un.raw === 'default' && un.danger === false, 'MUTANT the bar that never reads the named mode (the release) ⇒ ④b RED: the program runs with every tool allowed and the chip says «Default»', un);
 }
 {

@@ -195,7 +195,7 @@ function savedByHub(note, id, config) {
   return next;
 }
 
-/** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read; a run whose values it never knew). */
+/** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read; a run whose values nobody has read, `_valuesNotKnown`: B-fb3d, B-a69b). */
 function runValuesOf(s) {
   if (!s || typeof s !== 'object' || s._metaUnread) return null;
   const word = (v) => (typeof v === 'string' && v ? v : null);
@@ -235,6 +235,10 @@ function keptRunFacts(s) {
   const v = runValuesOf(s); if (!v) return {};
   return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }) };
 }
+
+/** Has nobody read which permission mode such a window's run is in? Neither that run's own word (its init, a pick it confirmed) stands on the record nor a start's: the page
+ *  then says «Not known», never a default's name (B-a69b, 主开发 r16880) */
+const modeNotRead = (s) => !!(s && s._valuesNotKnown) && !s._permissionMode;
 
 /**
  * The create a restart sends, with the ending run's values over its own.
@@ -307,4 +311,4 @@ function restartLine(backend, resumeId, carry, known = '') {
 /** SAID after such a stand-in (from.account «stands-in»): nobody pressed, so nobody was there to see where the conversation went (src/ws-create.js) */
 const PUT_OFF = '{name}: {account}, the account picked for this conversation, cannot start it now — it was restarted where it ran before. The pick is kept: once that account can start it, the next restart goes there.';
 
-module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, keptRunValues, keptRunFacts, restartCarry, restartLine, savedPicksOf, savedAtStart, savedByHub, PUT_OFF };
+module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, keptRunValues, keptRunFacts, modeNotRead, restartCarry, restartLine, savedPicksOf, savedAtStart, savedByHub, PUT_OFF };

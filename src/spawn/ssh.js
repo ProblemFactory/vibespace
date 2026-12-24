@@ -16,7 +16,7 @@
 const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec, buildRemoteShellPrelude, acctFolderAssign, keeperRunTail } = require('../remote-shell');
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
-const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
+const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, runVerdict } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
 
 // B-3972 unit (ii-c) (主开发 r11806 (B), r11876): THE THREE STARTS RIDE THE ONE BUILDER (src/remote-command.js). The terminal's line and
 // the chat keeper road's line are each a FIXED script run by sh, holding only the hub's own session id and its own priority prefix (from
@@ -25,7 +25,6 @@ const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard }
 // read on the BUILT command, as it leaves: a start past it is refused BY NAME — the start's own failure card, naming the ONE largest
 // piece a person typed — and nothing is sent first (the line is composed with the pieces a landed ship makes BEFORE anything ships),
 // so a refused start leaves nothing on either machine.
-const { attachRefusal } = require('../resume-line.js'); // an automation's resume goes on with no program that runs already
 const RC = require('../remote-command');
 const IDENT = require('../account-identity.js');   // PURE (row B-87fd unit 2): the ONE «same account?» comparison
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
@@ -427,9 +426,24 @@ function sshLadder(c) {
               const tail0 = tailOfK(ks, ks ? null : sshPri());
               if (await refusedFirst((ra0, acct0, o) => kInner(ra0, acct0, tail0, o), KEEPER_SCRIPT, kBase)) return;
             }
+            // EXPLICIT-host adopt probe (2.247.2, the B-218d completion): the
+            // dial branch probes the device's pipe-session store on every
+            // sidebar resume (its discovery carries no pipe sids) — the ssh
+            // branch never did, so an explicit-host resume ALWAYS swept and
+            // respawned even when a healthy surviving claude was one
+            // attach-pipe-session away (userL's 12 orphans). Probe first;
+            // a hit skips the sweep below and adopts via the attach-cli.
+            // B-a69b (主开发 r16767 / r16770): asked of a create WITH an account too, and before anything is laid there: a run that stands is refused by name,
+            // never swept, unless a person's press asked for its end (src/spawn/line.js runVerdict)
+            const press = !(ws && ws._headless === true);
+            if ((agentdRemote || data.heldSid) && asksRun(data, { press })) {   // the way back into a run (`heldSid`) starts nothing on any road
+              const k = runVerdict(await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy }).catch((e) => ({ error: true, reason: String((e && e.message) || e) })), { data, h, press, creator: ws });
+              if (k && k.card) { ws.send(JSON.stringify(k.card)); if (k.card.code === 'held-gone') hosts.invalidateDiscovery(h.id); return; }
+              if (k) { data.keeperSid = k.sid; data.keeperKind = k.kind; data._wentInto = true; console.log(`[remote] live ${k.kind} session ${k.sid} holds ${data.resumeId.slice(0, 8)} — adopting instead of sweep+respawn`); }
+            }
             const ra = await remoteAgentSetup();
             let acctEnv = '', heldBy = null;   // B-9f45: another account's sign-in is kept there — judged once it is known whether this START is an attach
-            try { acctEnv = await remoteAccountEnv(h); }
+            if (!data._wentInto) try { acctEnv = await remoteAccountEnv(h); }   // (a run that was met starts nothing: no sign-in is laid there for it, B-a69b)
             catch (e) { if (e && e.code === 'held_login_other') heldBy = e; else { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: 'Failed to place the account key on ' + h.name + ': ' + e.message })); return; } }
             // acctEnv = shell prefix assignment (see the terminal branch note)
             // 2.124.0: claude no longer hangs directly off the ssh pipe — it
@@ -447,27 +461,6 @@ function sshLadder(c) {
             // any lock-holding claude for this session id (cmdline-verified)
             // and stop any live keeper session referencing it. Never runs for
             // keeper-ATTACH (data.keeperSid — we adopt, not respawn).
-            // EXPLICIT-host adopt probe (2.247.2, the B-218d completion): the
-            // dial branch probes the device's pipe-session store on every
-            // sidebar resume (its discovery carries no pipe sids) — the ssh
-            // branch never did, so an explicit-host resume ALWAYS swept and
-            // respawned even when a healthy surviving claude was one
-            // attach-pipe-session away (userL's 12 orphans). Probe first;
-            // a hit skips the sweep below and adopts via the attach-cli.
-            // …an automation's own start looks whatever account it names: the sweep below ENDS the program that still runs, and that is no automation's to do
-            if (data.resume && data.resumeId && !data.keeperSid && (!data.accountId || data._loginSaid === true || ws._byKey === true) && agentdRemote && /^[\w-]+$/.test(data.resumeId)) {
-              try {
-                const k = await hosts.findKeeperFor(h.id, data.resumeId);
-                if (k?.error) {
-                  ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'keeper-probe-failed',
-                    message: `${h.name} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.` }));
-                  return;
-                }
-                const no = k?.sid && attachRefusal(ws, h.name);   // an automation's own resume goes on with no program that runs already
-                if (no) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...no })); return; }
-                if (k?.sid) { data.keeperSid = k.sid; data.keeperKind = k.kind; console.log(`[remote] live ${k.kind} session ${k.sid} holds ${data.resumeId.slice(0, 8)} — adopting instead of sweep+respawn`); }
-              } catch { }
-            }
             // B-9f45: refused BEFORE the sweep below (it ends other writers); a conversation still RUNNING there is attached to as it runs —
             // nothing starts, and no login of ours was put beside the one it holds
             if (heldBy && !(data.keeperSid && /^[\w-]+$/.test(data.keeperSid))) { await refuseHeld(heldBy, ra); return; }
@@ -487,7 +480,7 @@ function sshLadder(c) {
                 // of how it was spawned (bare / keeper / agentd pipe-session) —
                 // it subsumes the id-lock grep (a --resumed claude's lock
                 // carries a NEW session id, so grepping the lock for RID missed
-                // it). The pipe-meta + keeper legs clean their own bookkeeping.
+                // it); a fork of it and a window that moved on are left alone. The pipe-meta + keeper legs clean their own bookkeeping.
                 // Codex sessions get the codex legs (open rollout / argv).
                 const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, rc: RC, ...sweepOpts(h.id) });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
                 if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };

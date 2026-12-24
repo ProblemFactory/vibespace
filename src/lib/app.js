@@ -330,6 +330,7 @@ class App {
     const applySpinRM = () => document.body.classList.toggle('spin-under-rm', this.settings.get('chat.reducedMotionSpin') === true);
     applySpinRM();
     this.settings.on('chat.reducedMotionSpin', applySpinRM);
+    this.settings.on('accounts.shipSubscriptionToRemote', () => this._nsFollowAccounts?.());   // an open New Session form says what «Default» means on another machine by it (B-a69b), turned on this page or another
     setTimeout(applySpinRM, 2000);
     // Consecutive thinking/Bash run collapse: re-decorate every open chat when
     // the setting flips (the per-view MutationObserver only fires on content).
@@ -1774,6 +1775,7 @@ class App {
       const openAt = this._openStartNow?.();   // B-c87d r871: the create's start is this press, read before the path's commit and the folder's ensure
       const backend = document.getElementById('input-backend').value || 'claude';
       const hostId = document.getElementById('input-host')?.value || undefined;
+      const told = this._nsNamedThere?.() || '';   // B-a69b (主开发 r16770): WHICH login of that machine was named under this press
       // lane new-session-form: THE PATH FIELD COMMITS FIRST (the contract: Create awaits pf.commit() — a value that does not
       // take is said under the field and in the footer, «Cannot create yet: …», and nothing spawns)
       createBtn.dataset.busy = this._nsPress = turn;
@@ -1798,6 +1800,9 @@ class App {
         const action = hostId && this._hostVerdicts?.[hostId]?.[id]?.reason === 'held-identity-mismatch' ? { label: t('Log in on {host} as “{name}”…', { host, name }), run: () => { this.hideDialogs({ keepNs: true }); this._loginOnHostAs({ hostId, hostLabel: host, id, name, backend }); } } : null;
         showToast(asked ? t('Cannot create yet: {why}. {host} is being asked again — press Create again in a moment', { why, host }) : t('Cannot create yet: {why}', { why }), { type: 'error', ...(action ? { action, duration: 12000 } : {}) }); this._nsReveal?.('account'); return true; };
       if (held()) return idle();
+      // B-a69b: …and whose login is on that machine NOW is asked at the press: another one than the form named holds it once, the new line drawn and said
+      const other = () => { const why = this._nsOtherThere?.(told, this._hostLabel(hostId)); if (!why) return false; showToast(t('Cannot create yet: {why}', { why }), { type: 'error', duration: 9000 }); this._nsReveal?.('account'); return true; };
+      if (told) { await this._nsAskThere(hostId); if (over()) return idle(); if (other()) return idle(); }
       // A typo'd/nonexistent cwd used to fail opaquely at spawn time (pty chdir
       // error → instant "terminated"; remote silently fell back to $HOME).
       // Stat it first and offer to create the folder; on cancel the dialog
@@ -1812,7 +1817,7 @@ class App {
         // removed too, and then holds this press. «Default» is whatever account the hub holds as the default when the start arrives, as in the release
         if (over()) return;
         if (formNow() !== pressed) { showToast(t('The agent or the machine was changed while the folder was being prepared — press Create again'), { type: 'error' }); return; }
-        if (held()) return;
+        if (held() || other()) return;
       }
       // lane new-session-layout-v3-build: WHAT CREATE SENDS is PURE (new-session-model createPlan — the v2 payload, meaning
       // unchanged): the header's Terminal = a login shell (openShellTerminal handles host + defaults); Agent = the harness,
@@ -1847,6 +1852,7 @@ class App {
       if (document.querySelector('#row-model .ns-models-none:not(.hidden)')) { showToast(t('This account’s provider has no models — set them up first'), { type: 'error' }); return; }
       const channels = this._nsChannelTicks?.() || [];
       const keys = this._nsKeyTicks?.() || [];   // r5746 unit two: the ticked automation keys — granted once its id exists
+      const named = this._nsNamedThere?.(); if (named) plan.payload.defaultTold = named;   // …as it reads now: the start runs on the login the line names, or is refused by name
       this.createSession({ ...plan.payload, onCreateResult: (ok, msg) => { if (ok) this._nsCreated?.(msg, { channels, keys }); }, openAt });
       this.hideDialogs();
     });
@@ -2399,6 +2405,7 @@ class App {
       const names = acctSel._names = { ...acctSel._names, ...Object.fromEntries(all.map((a) => [a.id, a.name])) };   // a removed account is named too
       const removed = same && !!prev && prev !== 'subscription' && !list.some((a) => a.id === prev);
       const show = backendFeatureCaps(be).accounts && (list.length > 0 || removed);
+      if (!show) this._nsPaintThere?.({});
       acctRow.style.display = show ? '' : 'none';
       if (!show) { if (!same) { acctSel.value = ''; if (own && prev && prev !== 'subscription') fell(names[prev] || prev); } acctSel._drawn = ''; return; }
       const bill = billingRow(be); // the declared billing row: words + fields, never an id
@@ -2410,8 +2417,10 @@ class App {
       const cliLoginLabel = !onHost ? t(bill.pickLogin)
         : bill.pickLoginHost ? t(bill.pickLoginHost) : t(bill.cliLogin) + ' @ ' + hostName + bill.planSuffix;
       const awayOnly = (a) => onHost && !!a?.hereOnly;   // its sign-in never leaves this machine (the row's `hereOnly`): the create refuses it there, so the list says it
+      const defThere = (onHost && defId && this._nsDefaultThere?.(list.find(a => a.id === defId), hostId, hostName)) || {};   // B-a69b: what «Default» means on that machine, before the press
+      this._nsPaintThere?.(defThere);
       const opts = [
-        awayOnly(list.find(a => a.id === defId)) ? ['', t('Default ({name})', { name: defName }) + ' — ' + t('this machine only'), true] : ['', t('Default ({name})', { name: defName })],
+        awayOnly(list.find(a => a.id === defId)) || defThere.refused ? ['', t('Default ({name})', { name: defName }) + ' — ' + (defThere.refused ? t('not used on {host}', { host: hostName }) : t('this machine only')), true] : ['', t('Default ({name})', { name: defName })],
         ['subscription', cliLoginLabel], // the CLI's global login (on the host for remote sessions)
       ];
       // Subscription accounts for a REMOTE host — SAME semantics as the billing
@@ -2421,7 +2430,7 @@ class App {
       // host (per-host login dir) = usable with zero creds shipped; otherwise
       // shipping needs the opt-in toggle (ban risk, default OFF; never dial).
       // API keys always ship. Local: needs a local login.
-      const allowSubRemote = !!this.settings?.get?.('accounts.shipSubscriptionToRemote');
+      const allowSubRemote = !!this.settings?.get?.('accounts.shipSubscriptionToRemote') && hostRec?.transport !== 'dial';   // never to a paired machine (B-a69b: a ChatGPT account was offered there with the setting on)
       const hostOwnEmail = onHost && bill.hostLogin
         ? String(this._hostOwnUsage?.[hostId]?.orgEmail || this._hostUsage?.[hostId]?.orgEmail || '').trim().toLowerCase() : '';
       const emailOf = (a) => String(this._accountUsage?.[a.id]?.orgEmail || a.email || (String(a.name || '').includes('@') ? a.name : '')).trim().toLowerCase();
@@ -2478,7 +2487,7 @@ class App {
           const linked = v ? (v.usable && v.how === 'host-login') : (!!hostOwnEmail && emailOf(a) === hostOwnEmail);
           const held = v ? (v.usable && v.how === 'host-held') : (!linked && hostHeld(a));
           if (linked) opts.push([a.id, a.name + ' ' + t('· is {host}’s machine login (same account)', { host: hostName })]);
-          else if (held) opts.push([a.id, a.name + ' ' + t('· own login held on {host}', { host: hostName })]);
+          else if (held) opts.push([a.id, a.name + ' ' + (v?.dirEmail && !allowSubRemote ? t('· signed in on {host} as {email}', { host: hostName, email: v.dirEmail }) : t('· own login held on {host}', { host: hostName }))]);   // its login here names nobody: whose the one there is, where nothing is sent over it (B-a69b)
           else if ((v ? (v.usable && v.how === 'oat') : !!a.oat) && !oatExpiredBy(a)) opts.push([a.id, a.name + ' ' + t('· via long-lived token')]);
           // B-8703 follow (主开发 r976): the billing menu's ONE verdict — a signed-in account the verdict lets through is not refused here
           else if (oatDeadFor(a, v)) opts.push([a.id, a.name + ' — ' + t('long-lived token expired'), refusedThere]);
@@ -2526,8 +2535,9 @@ class App {
       }
       // «Default» names an account that runs on this machine only, and another one is picked: no row is picked for the person (who pays never moves in silence) —
       // the form's foot says it before the press (_nsRefusal), and so does the note that a pick went back to Default
-      const defHere = awayOnly(list.find(a => a.id === defId)) ? t('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: defName }) : '';
+      const defHere = awayOnly(list.find(a => a.id === defId)) ? t('“{name}” runs on this machine only. On another machine, pick that machine’s own login.', { name: defName }) : defThere.refused || '';
       if (defHere) { acctSel.options[0].dataset.here = defHere; if (prevOpt?.disabled && !acctSel.value) showToast(defHere, { type: 'error' }); }
+      this._nsPaintThere?.();
     };
     this._updateAcctRow = updateAcctRow; // freshest closure wins
     if (acctSel) acctSel._drawnFor = '';   // this opening draws its row for itself

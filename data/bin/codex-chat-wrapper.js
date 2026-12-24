@@ -361,6 +361,10 @@ let reconnectTimer = null;
 let shuttingDown = false;
 const outQueue = [];       // outbound JSON-RPC lines queued while the pipe is down
 let permissionMode = backendPermissionMode;
+// BACK INTO A RUN THAT STOOD THERE ALREADY (B-a69b, the create's `heldSid`): what it runs with is its own, and nobody here has read it. So neither its resume nor a turn
+// carries an approval, a sandbox or a name of this window's (each would be put on that run at the person's next message, a read-only one widened), and none is told as
+// its own, until a person sets a mode in this window
+let asItRuns = process.env.CODEX_WEBUI_AS_IT_RUNS === '1';
 let currentPermission = withToolsPick(resolvePermissionMode(permissionMode), process.env.CODEX_WEBUI_TOOLS_PICK || '');
 
 // THE VERBS THIS BUILD SERVES — one list, read by the sidecar advert (what a
@@ -400,9 +404,9 @@ const meta = {
   streaming: false,
   model: model || '',
   modelProvider: 'openai',
-  permissionMode,
-  approvalPolicy: currentPermission.approvalPolicy,
-  sandbox: currentPermission.sandbox,
+  permissionMode: asItRuns ? '' : permissionMode,
+  approvalPolicy: asItRuns ? '' : currentPermission.approvalPolicy,
+  sandbox: asItRuns ? '' : currentPermission.sandbox,
   // THREE effort facts, never one (2.369.62): `effort` = the LIVE turn's (what
   // the popup must show for its messages), `effortNext` = the commanded value
   // the next turn will use, `threadEffort` = the app-server's own word for the
@@ -689,7 +693,7 @@ function updateMetaFromThread(resp) {
   if (asString(thread.historyMode)) meta.historyMode = asString(thread.historyMode);   // B-437e unit 3a: thread/revert serves a paginated thread alone — the thread's own word
   const replyAgentPath = asString(resp?.agentPath || resp?.agent_path || thread.agentPath || thread.agent_path);
   if (replyAgentPath) meta.agentPath = replyAgentPath;
-  meta.permissionMode = permissionMode;
+  if (!asItRuns) meta.permissionMode = permissionMode;   // B-a69b: back in a run that stood there, this window's own is not what that one runs with
   // THE APP-SERVER'S OWN WORD for this thread's effort (Thread.reasoningEffort /
   // ThreadResumeResponse.reasoningEffort, 0.153.4). It is the effort every turn
   // the APP-SERVER starts will run at — not necessarily the one we would send.
@@ -794,8 +798,8 @@ function buildTurnContext(turnId) {
   return {
     turn_id: turnId,
     cwd: meta.cwd,
-    approval_policy: currentPermission.approvalPolicy,
-    sandbox_policy: currentPermission.sandboxPolicy,
+    approval_policy: asItRuns ? meta.approvalPolicy : currentPermission.approvalPolicy,
+    sandbox_policy: asItRuns ? undefined : currentPermission.sandboxPolicy,
     model: meta.model || model || '',
     modelPinned: !!model,
     wrapper: true, // this copy is SYNTHESIZED — codex's own turn_context outranks it (merge fold)
@@ -1663,15 +1667,14 @@ async function resumeFileBytes() {
 async function startThread() {
   const params = {
     cwd: baseCwd,
-    approvalPolicy: currentPermission.approvalPolicy,
-    sandbox: currentPermission.sandbox,
+    ...(asItRuns ? {} : { approvalPolicy: currentPermission.approvalPolicy, sandbox: currentPermission.sandbox }),
   };
   // ONLY when the user chose one (see PERSONALITY_VALUES above). thread/fork
   // has no `personality` field at all in the 0.153.4 schema — the fork
   // inherits its parent's, and a live `set-response-style` re-points it.
   if (personality && !(resumeId && isFork)) params.personality = personality;
   if (model) params.model = model;
-  if (sessionName) params.config = { 'thread.name': sessionName };
+  if (sessionName && !asItRuns) params.config = { 'thread.name': sessionName };
   const method = resumeId ? (isFork ? 'thread/fork' : 'thread/resume') : 'thread/start';
   if (resumeId) params.threadId = resumeId;
   let resp;
@@ -1936,8 +1939,7 @@ async function beginTurn(text, attachments, msgId) {
       input,
       clientUserMessageId: msgId || undefined,   // B-437e unit 3a: its item names it, as a queued message's does — the one witness of the turn it went into (this start may be steered into a running one)
       cwd: meta.cwd,
-      approvalPolicy: currentPermission.approvalPolicy,
-      sandboxPolicy: currentPermission.sandboxPolicy,
+      ...(asItRuns ? {} : { approvalPolicy: currentPermission.approvalPolicy, sandboxPolicy: currentPermission.sandboxPolicy }),
       model: meta.model || undefined,
       effort: effort || undefined,
       // unset ⇒ absent (never `null`: a null CLEARS the thread's personality,
@@ -3254,7 +3256,7 @@ async function jumpRestartGo(r) {
   startChild(); persistMeta();   // the ONE new process; its number and birth are what every reader of the side file reads from now on
   await request('initialize', { clientInfo, capabilities: { experimentalApi: true } }, 30000);
   notify('initialized');
-  const params = { cwd: baseCwd, approvalPolicy: currentPermission.approvalPolicy, sandbox: currentPermission.sandbox, threadId: meta.threadId };   // the CURRENT settings — never wider
+  const params = { cwd: baseCwd, ...(asItRuns ? {} : { approvalPolicy: currentPermission.approvalPolicy, sandbox: currentPermission.sandbox }), threadId: meta.threadId };   // the CURRENT settings — never wider; none where nobody read them (B-a69b)
   if (personality) params.personality = personality;
   { const pinned = meta.modelPinned === false ? null : (meta.model || model); if (pinned) params.model = pinned; }   // r14198 F6: a model only where one is pinned now (the person's «no model» passes none)
   if (asksExcludeTurns()) params.excludeTurns = true;
@@ -3869,6 +3871,7 @@ async function respondToServerRequest(msg) {
 
 async function setPermissionMode(mode) {
   permissionMode = mode || 'default';
+  asItRuns = false;   // a person's own word for this window, from the next turn on
   currentPermission = resolvePermissionMode(permissionMode);
   meta.permissionMode = permissionMode;
   meta.approvalPolicy = currentPermission.approvalPolicy;

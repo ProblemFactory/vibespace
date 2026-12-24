@@ -8,7 +8,9 @@
  * load (a missing or doubled one throws, never a silent fallback):
  *   hostless    — exactly one member: the ladder of a create that names no host (this machine);
  *   hostDefault — exactly one member: the ladder of a host record that names no `transport`
- *                 (ssh hosts predate the field — exit-proxy's `h.transport || 'ssh'`).
+ *                 (ssh hosts predate the field — exit-proxy's `h.transport || 'ssh'`);
+ *   shipsLogins — `false` where a sign-in can never be sent (dial): the create then asks what the machine itself holds,
+ *                 whatever «Ship subscription logins to remote hosts» says (row B-a69b).
  * A host whose transport no member declares falls to the hostDefault member, exactly as the
  * old `if (h.transport === 'dial') … else …` sent it to ssh.
  */
@@ -24,6 +26,7 @@ function check(list) {
     if (!m || typeof m.id !== 'string' || !m.id) throw new Error('spawn ladder: a member without an id');
     if (ids.has(m.id)) throw new Error(`spawn ladder: duplicate member "${m.id}"`);
     ids.add(m.id);
+    if (m.shipsLogins !== undefined && typeof m.shipsLogins !== 'boolean') throw new Error(`spawn ladder "${m.id}": shipsLogins is not a yes or a no`);
     for (const k of ['terminal', 'chat']) if (typeof m[k] !== 'function') throw new Error(`spawn ladder "${m.id}": ${k}(c) missing`);
   }
   for (const row of ['hostless', 'hostDefault']) {

@@ -34,6 +34,8 @@
 //      ROUND 388 (主开发 r14880): a compressed rollout kept with NO synchronous call (its sync open made to throw), a meta past the
 //      head's bound, a failed read and the read's bound, the probe's «not read» (own and handed; a shut folder; a wedged line, its
 //      label never a path), a dash-led path, the shared child equal to the base's probe, another machine's copy, the words, the cap
+//   ⑬ BACK INTO A RUN THAT STANDS ON ITS MACHINE (row B-a69b): the real adapter's marks through the real wrapper: nothing of this window's is put on that run,
+//      by its resume or by a turn, until a person sets a permission there. CONTROL: a resume of our own carries them all
 import './scratch.mjs';
 import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import fs from 'node:fs';
@@ -167,6 +169,8 @@ fs.writeFileSync(historyFile, 'y'.repeat(123457));
 const markOf = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };   // the stand-in's end mark, or null
 // r13153's RED: a copy of the wrapper whose boot catch exits WITHOUT its end road (the local app-server left behind it)
 const NO_END_ROAD = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, '  endChildThen(() => process.exit(1));\n', '  process.exit(1);\n', 'the boot catch without its end road'), 'no-end-road');
+// …and one that tells this window's own permission once the resume landed, whosever run it is (B-a69b)
+const NO_MODE_GUARD = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, '  if (!asItRuns) meta.permissionMode = permissionMode;', '  meta.permissionMode = permissionMode;', 'the mode of a run gone back into'), 'no-mode-guard');
 const legs = await Promise.all([
   // ② a resume answered after the (shortened) start deadline still lands; the loading record says the file's bytes
   (async () => {
@@ -254,10 +258,42 @@ const legs = await Promise.all([
     for (let w = 0; w < 8000 && markOf(term) === null; w += 50) await sleep(50);   // the RED's stand-in ends on its own bound — nothing is left
     r.stop(); return { exit, atExit, later: markOf(term) };
   })()),
+  // ⑬ B-a69b: back into a run that stands (the adapter's own marks), a message sent; the same after a person set a mode; CONTROL: a resume of our own; RED: the
+  // first again, over the copy. What the window is TOLD is read from the records after the landed resume, and from the side file written after them (the one the
+  // start writes already holds the thread, and no mode yet)
+  ...[[true, null], [true, 'yolo'], [false, null], [true, null, NO_MODE_GUARD]].map(([asItRuns, mode, wrapper]) => (async () => {
+    const own = new (require(path.join(REPO, 'src/adapters/codex.js')).CodexAdapter)({ codexCmd: 'codex' }).buildSessionArgs({ mode: 'chat', cwd: TMP, resumeId: 'th-old', permissionMode: 'read-only', model: 'gpt-x', effort: 'high', outputStyle: 'friendly', sessionName: 'A name', asItRuns }).env;
+    const r = runWrapper({ ...(wrapper ? { wrapper } : {}), env: { ...own, CODEX_WEBUI_CWD: TMP, CX_RESUME: 'hold', CX_HOLD_MS: '0' } }), asked = (m) => (r.rpc().find((x) => x.method === m) || {}).params || null;
+    const told = () => { const all = r.records(), at = all.findIndex((x) => x.type === 'event_msg' && x.payload && x.payload.type === '_resume_loading' && x.payload.state === 'loaded'); return at < 0 ? [] : all.slice(at).filter((x) => x.type === 'session_meta' || x.type === 'wrapper_meta').map((x) => `${x.type} ${x.payload.permissionMode || '-'}`); };
+    const side = path.join(r.dir, 'w.json'), laid = () => { try { return fs.statSync(side).mtimeMs; } catch { return 0; } };
+    await r.waitFor(() => told().length >= 2, 8000); const was = laid();
+    if (mode) r.send({ type: 'set-permission-mode', mode });
+    r.send({ type: 'chat-input', text: 'go on', msgId: 'm-13' }); await r.waitFor(() => !!asked('turn/start') && laid() > was, 8000);
+    const out = { mark: own.CODEX_WEBUI_AS_IT_RUNS || '', own: ['PERMISSION_MODE', 'APPROVAL_POLICY', 'SANDBOX', 'MODEL', 'EFFORT', 'PERSONALITY'].filter((k) => own[`CODEX_WEBUI_${k}`]).join(' '), resume: asked('thread/resume'), turn: asked('turn/start'),
+      told: [...new Set(told())].join(', '), side: laid() > was ? String(JSON.parse(fs.readFileSync(side, 'utf8')).permissionMode) : 'never written after it' }; r.stop(); await r.exit; return out;
+  })()),
 ]);
-const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady, exclOn, exclListed, exclOld, exclNone, v0999, v0200, v100, vTwo, vGarbage, vTagged, vTaggedThenLater, forked, termRung, noEndRoad] = legs;
+const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady, exclOn, exclListed, exclOld, exclNone, v0999, v0200, v100, vTwo, vGarbage, vTagged, vTaggedThenLater, forked, termRung, noEndRoad, asRuns, asRunsSet, asOurs, asRunsRed] = legs;
 {
   const loading = late.loads.find((l) => l.state === 'loading'), landed = late.loads.find((l) => l.state === 'loaded');
+  // a value of ours in a request: what the run would be made to run with from then on
+  const OURS = ['approvalPolicy', 'sandbox', 'sandboxPolicy', 'config', 'personality', 'effort'], ours = (p) => OURS.filter((k) => p && p[k] !== undefined && p[k] !== null), names = (p) => ours(p).join(' ');
+  ok(asRuns.mark === '1' && !!asRuns.resume && !!asRuns.turn && names(asRuns.resume) === '' && names(asRuns.turn) === '' && asRuns.resume.model === undefined && asRuns.own === '' && asRuns.told === 'session_meta -, wrapper_meta -' && asRuns.side === '',
+    '⑬ B-a69b, BACK INTO A RUN THAT STANDS: neither the resume nor a turn carries an approval, a sandbox, a name, a style, a model or an effort of this window\'s, and no permission is told as the run\'s own, by no record after the landed resume and not in the side file (a read-only run is not widened by the next message)', asRuns);
+  ok(asRunsRed.told === 'session_meta default, wrapper_meta default' && asRunsRed.side === 'default', '⑬ RED (the mode set from the resume\'s reply whosever run it is, a copy): the window was told a permission of its own as that run\'s, at every attach', asRunsRed);
+  ok(names(asRunsSet.resume) === '' && names(asRunsSet.turn) === 'approvalPolicy sandboxPolicy' && asRunsSet.turn.approvalPolicy === 'never' && asRunsSet.turn.sandboxPolicy.type === 'dangerFullAccess' && asRunsSet.told === 'session_meta -, wrapper_meta -, wrapper_meta yolo' && asRunsSet.side === 'yolo',
+    '⑬ …until a person sets a permission in that window: it goes with the next turn, and is told', asRunsSet);
+  ok(asOurs.mark === '' && names(asOurs.resume) === 'approvalPolicy sandbox config personality' && names(asOurs.turn) === 'approvalPolicy sandboxPolicy personality effort' && asOurs.resume.model === 'gpt-x' && asOurs.told === 'session_meta read-only, wrapper_meta read-only' && asOurs.side === 'read-only',
+    '⑬ CONTROL: a resume of our own carries them all, as at the release', asOurs);
+  // …and the restart a «Run now» that ends the turn makes: its new app-server resumes the thread by the same rule (the wrapper's own function, up to that ask)
+  const GO0 = WSRC.indexOf('async function jumpRestartGo(r) {'), GO = WSRC.slice(GO0, WSRC.indexOf('\n}\n', GO0) + 2), GUARDED = '...(asItRuns ? {} : { approvalPolicy: currentPermission.approvalPolicy, sandbox: currentPermission.sandbox })';
+  const resumesBy = async (text, asItRuns) => {
+    let sent = null; const own = { asItRuns, shuttingDown: false, lineParts: [], lineLen: 0, lineOver: false, startChild() { }, persistMeta() { }, clientInfo: {}, notify() { }, baseCwd: '/p', currentPermission: { approvalPolicy: 'never', sandbox: 'danger-full-access' }, meta: { threadId: 'th-old' }, personality: '', model: '',
+      asksExcludeTurns: () => false, restartWatch: false, restartTurnCount: 0, restartTurnIds: [], restartCid: '', JUMP_RESTART_BOUND_MS: 1, request: async (m, p) => { if (m === 'thread/resume') { sent = p; throw new Error('seen'); } return {}; } };
+    await new Function('own', `with (own) { return ${text}; }`)(own)({ old: null, entry: null }).catch(() => { }); return sent && Object.keys(sent).join(' ');
+  };
+  const again = [await resumesBy(GO, true), await resumesBy(GO, false), await resumesBy(anchored(GO, GUARDED, 'approvalPolicy: currentPermission.approvalPolicy, sandbox: currentPermission.sandbox', 'the restart asks nothing'), true)];
+  ok(again.join(' | ') === 'cwd threadId | cwd approvalPolicy sandbox threadId | cwd approvalPolicy sandbox threadId', '⑬ …and a restart of the app-server inside such a window resumes the thread with no approval and no sandbox of its own; in a window of ours with both, as before. RED (a copy): with both', again);
   ok(!!landed && landed.ms >= 1100 && late.failed.length === 0, `② NO DEADLINE OF OURS: a resume answered after 1.2 s lands although the start's deadline is 0.3 s here (landed after ${landed && landed.ms} ms, no error line)`, late);
   const sized = late.loads.filter((l) => l.state === 'loading');
   ok(!!loading && loading.bytes === null && Number.isFinite(loading.startedAt) && loading.fork === false && sized.length === 2 && sized[1].bytes === 123457 && sized[1].startedAt === loading.startedAt,

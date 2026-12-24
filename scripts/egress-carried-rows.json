@@ -8,6 +8,7 @@
   "src/browser-facts.js",
   "src/cli-identity.js",
   "src/device-mount.js",
+  "src/harnesses/claude.js",
   "src/harnesses/codex.js",
   "src/incident.js",
   "src/mounts.js",

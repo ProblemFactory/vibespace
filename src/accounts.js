@@ -2291,7 +2291,7 @@ class AccountManager {
       if (dirEmail && acctEmail && dirEmail !== acctEmail) {
         return { usable: false, how: null, reason: 'held-identity-mismatch', linked, held, heldVerified: false, dirEmail };
       }
-      return { usable: true, how: 'host-held', reason: null, linked, held, heldVerified: !!dirEmail };
+      return { usable: true, how: 'host-held', reason: null, linked, held, heldVerified: !!dirEmail && dirEmail === acctEmail, ...(dirEmail && !acctEmail ? { dirEmail } : {}) };   // «verified» = both sides name one address (B-a69b): a side that names nobody verifies nothing — then WHO is signed in there is handed out, and the pages say it before a press
     }
     if (linked) return { usable: true, how: 'host-login', reason: null, linked, held, heldVerified: false };
     // Long-lived token: usable on ANY host incl. dial — it rides the secret

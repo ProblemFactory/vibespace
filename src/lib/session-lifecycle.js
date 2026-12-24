@@ -35,8 +35,8 @@ import { pinPaysOf } from '../spend-authorizer.js'; // r5623: THE MONEY OF A PIN
 import { deviceLocale } from './i18n.js';
 import { SIGN_IN } from '../day-one.js'; // lane door-day-one-landing: a sign-in terminal is not a session row
 import { resumeAccountOf, keptAccountOf, i18nParams } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a resume nobody gave an account goes to the one its row names
-import { resumeAccountVerdict } from '../resume-account.js'; // lane resume-account-door: the pinned account is asked FIRST at the Resume press
-import { apartStorageText } from './resume-account-bar.js'; // slice 1b (r11393 (a)): the ONE storage sentence the switcher's line says
+import { resumeAccountVerdict, machineLoginWords } from '../resume-account.js'; // lane resume-account-door: the pinned account is asked FIRST at the Resume press
+import { apartStorageText, resumeAccountBar, barStands, redrawBar } from './resume-account-bar.js'; // slice 1b (r11393 (a)): the ONE storage sentence the switcher's line says
 import { onVaultFacts, vaultFacts } from './vault-unlock.js'; // B-864f: a conversation whose folder waits for the vault resumes once it is unlocked
 import { inTurn } from './resume-pacer.js'; // B-864f: ONE lane with the bulk resume — never two creates in flight
 import { openCliMissingDialog, cliMissingWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: a CLI the person's login shell cannot find is refused by name — a dialog
@@ -131,7 +131,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null }) {
+  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, defaultTold = false }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -245,7 +245,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // conversation's own value (src/resume-continuity.js says why).
     const wireKnob = (v) => (continuesConversation ? (v || undefined) : v);
     const createMsg = {
-      type:'create', backend, hostId: hostId||undefined, keeperSid: keeperSid||undefined, heldSid: heldSid||undefined, mode: sessionMode, cwd: cwd||undefined, sessionName: name||undefined, model: wireKnob(sessionModel),
+      type:'create', backend, hostId: hostId||undefined, keeperSid: keeperSid||undefined, mode: sessionMode, cwd: cwd||undefined, sessionName: name||undefined, model: wireKnob(sessionModel),
       permissionMode: sessionPermission||undefined, effort: wireKnob(sessionEffort), outputStyle: outputStyle||undefined, fileCheckpoints: (!fork && fileCheckpoints === true) || undefined, autoResume, extraArgs: sessionExtraArgs||undefined,   // B-437e U1: the files switch (the CLI reads it at its start; never a fork's: a fork is a new conversation)
       // per-session git worktree (owner ruling 9): the server refuses with a
       // reason when the cwd is not a repo, and only EMITS the flag on a new
@@ -293,9 +293,12 @@ export function installSessionLifecycle(App, ctx = {}) {
       poolPin: (!fork && poolPin && typeof poolPin.memberId === 'string') ? { memberId: poolPin.memberId, at: poolPin.at || null, ...(poolPin.poolId ? { poolId: poolPin.poolId } : {}) } : undefined,
       recreateCwd: recreateCwd || undefined, // B-7812: user danger-confirmed rebuilding a missing cwd
       ignoreNoConvo: ignoreNoConvo || undefined, // 2.227.3: user chose to retry past the no-transcript breaker
-      endHeld: (hostId && resumeId && !fork && endHeld) || undefined, // B-fb3d (r16746): this press asks for the end of the terminal that still runs this conversation there: true, or the holder the person was asked about
       restartOf: (resumeId && !fork && restartOf) || undefined, // r15027: the run this create starts again, {run, states} — its own values are the hub's to lay over
       savedPicks: (resumeId && !fork && savedPicks) || undefined, // r15096: what is saved with the conversation now, as saved: the hub notes it with the run, and a restart compares (a pick changed since the run began stands)
+      defaultTold: (!resumeId && hostId && !accountId && defaultTold) || undefined, // B-a69b: WHICH login this page named before the press (machineLoginKey): the start compares it with what it finds there
+      // B-fb3d (r16746), B-a69b (r16770): no start ends a program that still runs on another machine unless a person asked for that end — `heldSid` = back into that very one as
+      // it runs, no account; `endHeld` = its end, asked for: the one the person was told of, or (true) whatever a restart or a move to another account meets
+      heldSid: (hostId && resumeId && !fork && heldSid) || undefined, endHeld: (hostId && resumeId && !fork && !heldSid && endHeld) || undefined,
       // S9 remainder (c): this terminal is a pty the OpenCode SERVE owns, not
       // a local shell. The server bridges its websocket onto the normal
       // terminal path; the serve's port never reaches this browser.
@@ -443,8 +446,8 @@ export function installSessionLifecycle(App, ctx = {}) {
         if (msg.code === 'no-convo-breaker' && resumeId && !fork) {
           const retry = () => this.createSession({
             cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
-            backend, hostId, keeperSid, accountId, extraArgs, agentKind, agentRole, agentNickname, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
-            sourceKind, parentThreadId, ignoreNoConvo: true, ...this._reopenedAs(winInfo.id), // the rescued window is the row: re-opened under its id (r2 N1); its ask for an end is not repeated: this bar stands for hours (B-fb3d)
+            backend, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
+            sourceKind, parentThreadId, ignoreNoConvo: true, ...this._reopenedAs(winInfo.id), // the rescued window is the row: re-opened under its id (r2 N1); its ask for an end is not repeated: this bar stands for hours (B-fb3d, B-a69b)
           });
           // …by the retry ITSELF — the bar closes nothing (r3 N1); a window re-made since (another instance under the id) is not its (r3 N2)
           const retryHere = () => this._winIs(winInfo) && (this._markResume(winInfo.id), retry()); // its turn is the resume's (r4 N5)
@@ -465,7 +468,7 @@ export function installSessionLifecycle(App, ctx = {}) {
                 const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
                 this.createSession({
                   cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
-                  backend, hostId, keeperSid, accountId, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
+                  backend, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
                   sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, ignoreNoConvo: true,
                 });
                 return;
@@ -524,7 +527,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
             this.createSession({
               cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
-              backend, hostId, keeperSid, accountId, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
+              backend, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
               sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, recreateCwd: true,
             });
           });
@@ -550,10 +553,12 @@ export function installSessionLifecycle(App, ctx = {}) {
         }
         // …AND IT STILL RUNS IN ITS TERMINAL THERE (主开发 r16837): the person who pressed is offered the way back into it, by the holder the hub named, for its card may have none (an older
         // agent there, a row under another id). Nothing is started or ended by that. Not offered to a resume that carries a message: a terminal takes none
-        if (msg.code === 'held-running' && msg.heldSid && resumeId && !fork && !createArgs.initialMessage && (winInfo._joinedByPress || !(quiet || amongMany || restartOf?.alone))) {
+        // (a chat's run has its two ways in a bar over its history, below: `heldIn`)
+        const standsBar = () => { if (msg.code === 'held-running' && msg.heldSid && (hostId || msg.hostId)) this.sessions.get(winInfo.id)?._showRunStandsBar?.(this._runStandsWays(winInfo, { ...createArgs, mode: sessionMode, hostId: hostId || msg.hostId }, { sid: msg.heldSid, heldIn: msg.heldIn, why: text })); };   // the machine is the hub's word where this window named none
+        if (msg.code === 'held-running' && msg.heldIn !== 'chat' && msg.heldSid && resumeId && !fork && !createArgs.initialMessage && (winInfo._joinedByPress || !(quiet || amongMany || restartOf?.alone))) {
           showConfirmDialog({ title: t('Go back into its terminal?'), message: text, confirmText: t('Go back into it'), cancelDefault: true }).then((ok) => {
             if (!this._winIs(winInfo)) return; // the answer came after the window was re-made / closed (r3 N4)
-            if (!ok) { rescueViewOnly(); return; }
+            if (!ok) { rescueViewOnly(); standsBar(); return; }
             const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
             const { endHeld: _n, onCreateEnd: _e, syncId: _s, winBounds: _w, ...asked } = createArgs;
             this.createSession({ ...asked, hostId: hostId || msg.hostId, heldSid: String(msg.heldSid), mode: 'terminal', accountId: undefined, onCreateResult: undefined,   // as resumeSession's own way back: that program keeps its account
@@ -573,7 +578,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // (`amongMany`: the bulk resume, resume-pacer.js — its closing line names the first of them and counts the rest) and for a resume nobody
         // pressed (`quiet`). A chat RESUME a person pressed has none of these — its window turns into the conversation's history — so each one
         // is said: the one replayed at the vault's unlock too, and the one a press JOINED while it was in flight
-        if (msg.code === 'tools-landing' || msg.code === 'tools-held' || msg.code === 'record-not-saved') {
+        if (msg.code === 'tools-landing' || msg.code === 'tools-held' || msg.code === 'record-not-saved' || msg.code === 'held-running') {
           const now = Date.now(), at = (this._burstToastAt ??= {}), last = at[msg.code], pressed = (sessionMode === 'chat' || ledBack) && !!resumeId && !fork && (!!winInfo?._joinedByPress || !(quiet || amongMany));
           if (pressed || last === undefined || now - last > 30000) { at[msg.code] = now; showToast(text, { type: 'error' }); }
         }
@@ -583,7 +588,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         else if (msg.code === 'mount_down' && msg.waitsFor && !msg.held) showToast(text, { type: 'error', action: { label: t('Show in Remote'), run: () => this._openMountsAt(msg.waitsFor) } });
         else showToast(text, { type: 'error' });
         // …and so is any resume's window whose conversation's program still runs there, a terminal's too: the sentence names a way that starts from its window
-        if ((ledBack || ((msg.code === 'held-running' || msg.code === 'held-lost') && !fork)) && resumeId) { rescueViewOnly(); return true; }
+        if ((ledBack || ((msg.code === 'held-running' || msg.code === 'held-lost') && !fork)) && resumeId) { rescueViewOnly(); standsBar(); return true; }
         if (sessionMode === 'chat' && resumeId && !fork && !/^sess-\d/.test(resumeId)) {   // B-a5a4 (5): every chat harness (it was claude's alone — viewSession reads any backend)
           rescueViewOnly();
           if (heldDoor) this.sessions.get(winInfo.id)?._showActBar?.({ ...heldDoor, why: text });   // B-9f45: the sentence and its act, over the Resume bar (the history can be drawn after the failed start, and a burst has one toast: the bar says why by itself); the account check below keeps its own doors (another account)
@@ -591,6 +596,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           // resume-account-door): the rescued window's bar says it with its doors, on fresh facts
           if (/^Account error: /.test(String(msg.message || '')) && this.resumeAccountCheck) {   // B-a5a4 follow-up: the server's message, never its translation
             const q = { backend, backendSessionId: resumeId, hostId: hostId || undefined };
+            if (hostId && msg.code === 'paired_login') (this._hostPaired ||= {})[hostId] = true;   // B-a69b: a page without its machines list learns it from the refusal
             this.resumeAccountCheck(q).then((v) => { if (v && !v.ok && this._winIs(winInfo)) this.sessions.get(winInfo.id)?._showAccountRefusalBar?.(v, q); }).catch(() => {});
           }
           return true;
@@ -673,6 +679,8 @@ export function installSessionLifecycle(App, ctx = {}) {
         // that conversation began in this window. This page kept a list of its own and added by it: an older one brought back joined.
         if (msg.mode === 'chat' || sessionMode === 'chat') {
           const chatView = new ChatView(winInfo, this.ws, msg.sessionId, this);
+          // …the message this start was to send. Back in a run that stood there (`heldSid`, B-a69b) nobody asked for a turn of THAT one: the words stand in the box, unsent
+          const firstWords = () => { if (heldSid) chatView._chatInput?._wordsBack?.(initialMessage); else this._sendChatMessage(msg.sessionId, initialMessage, chatView); };
           chatView._saidShown = true;   // C2: the hub counts the creating page as showing the window it opened
           this.sessions.set(winInfo.id, chatView); this.wm.syncHiddenViews?.(); // a view born hidden (mobile/tab/minimized) starts suspended (inc-mu6bfv1t-4drq)
           chatView._noteShownWord?.(msg);   // C2: a hub that reads view-shown said so on `created`; a hider applied at birth is said
@@ -733,7 +741,7 @@ export function installSessionLifecycle(App, ctx = {}) {
               // echoed user message appends instead of being wiped by loadHistory.
               // This first turn is also what makes the fork diverge (claude mints
               // the fork's new id on first input).
-              .finally(() => { chatView.noteHistoryInFlight(false); if (initialMessage) this._sendChatMessage(msg.sessionId, initialMessage, chatView); });
+              .finally(() => { chatView.noteHistoryInFlight(false); if (initialMessage) firstWords(); });
             // B-cd4b r1035: a BULK resume's window (a paced «Resume all») — the hub reads the conversation's own bulk mark, so its
             // history waits behind every person's own window. A PERSON'S OWN ACT on it while that history still waits — a press in the
             // window, or the app going to it (ChatView.focus) — tells the hub ONCE (`person=1`): the warm moves into the person's line
@@ -745,7 +753,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             }
           } else if (initialMessage) {
             chatView.noteForkSend?.();   // 主开发 r13471: the Fork dialog's first message — counted, said only if the fork ends
-            this._sendChatMessage(msg.sessionId, initialMessage, chatView);
+            firstWords();
           }
           if (!quiet || this.wm.activeWindowId === winInfo.id) lateFocus(chatView, { win: winInfo, since: openAt }); // a QUIET window (r4 — an unattended resume) never takes the keys; B-c87d: nor one the person left (an act elsewhere since the open began)
         } else {
@@ -830,13 +838,34 @@ export function installSessionLifecycle(App, ctx = {}) {
         // the terminal's own server id is no conversation's (主开发 r15104 (b): the session list hands it for a terminal that names none —
         // one whose program ended and whose new one has said nothing yet)
         if (!backendSessionId || backendSessionId === spec.serverId) { showToast(t('Session id not known — resume it from the sidebar'), { type: 'error' }); return; }
-        const name = this.sidebar?.getCustomName?.({ backend, backendSessionId }) || spec.name || winInfo.name || t('Session');
-        this.resumeSession(backendSessionId, cwd, name, { // the window pressed in is the row, re-opened (r2 N1)
-          mode: 'terminal', backend, backendSessionId,
-          hostId: spec.host || spec.hostId || undefined, fromWin: winInfo.id,
+        const name = this.sidebar?.getCustomName?.({ backend, backendSessionId }) || spec.name || winInfo.name || t('Session'), hostId = spec.host || spec.hostId || undefined;
+        const go = (accountId) => this.resumeSession(backendSessionId, cwd, name, { // the window pressed in is the row, re-opened (r2 N1)
+          mode: 'terminal', backend, backendSessionId, hostId, fromWin: winInfo.id,
+          ...(accountId ? { accountId, onCreateResult: this._persistAccountOnCreate(`${backend}:${backendSessionId}`, accountId) } : {}),
         });
+        if (hostId) this._terminalResume(term, { backend, backendSessionId, hostId }, go); else go();
       };
     }
+  },
+
+  /** A TERMINAL WINDOW'S OWN RESUME ON ANOTHER MACHINE (row B-a69b, 主开发 r16701 (A)): nothing picked and the default not used there ⇒ the same question as
+   *  the chat's bar asks, in the ended window's overlay — never that machine's own login in silence. Every other answer starts as before (the create judges). */
+  _terminalResume(term, ids, go) {
+    const ask = (v) => {
+      const bar = resumeAccountBar(v, { backend: ids.backend, hostName: this._hostLabel(ids.hostId), relogin: (door) => this.openResumeAccountDoor(door), resume: (id) => go(id), closed: () => again() });
+      term.exitAsks(bar);
+      const onAccounts = (msg) => { if (msg?.type === 'accounts-updated') again(); }, off = () => this.ws?.offGlobal?.(onAccounts);
+      const again = term._reaskAccount = (host) => {
+        if (!bar.isConnected) { off(); return; }
+        if ((host && host !== ids.hostId) || barStands(bar)) return;
+        const n = this._resumeAccountVerdict(ids);
+        if (n.ok) { off(); term.exitAsks(null); } else if (n.why === 'default-not-there' && JSON.stringify(n) !== JSON.stringify(v)) { off(); redrawBar(bar, () => ask(n)); }
+      };
+      this.ws?.onGlobal?.(onAccounts);   // an account added, or another default, on this page or another
+      return bar;
+    };
+    const lives = term.exitWaits?.();
+    this.resumeAccountCheck(ids).catch(() => null).then((v) => { if (this.wm.windows.get(term.winInfo?.id) !== term.winInfo) return; /* closed meanwhile: nothing to resume here */ if (lives?.() === false) return; /* dismissed meanwhile: the person's later word */ if (v && !v.ok && v.why === 'default-not-there') ask(v); else go(); });
   },
 
   // RELIABLE KILL (2.369.16, userW inc-mtndq0vb "没法 terminate"): a kill
@@ -961,7 +990,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const name = this.sidebar?.getCustomName?.({ backend: live.backend, backendSessionId: cid }) || live.name || '';
     const mode = live.webuiMode || 'chat';
     const at = this._openStartNow();   // B-c87d r671: the restart's start is its press, read before the kill and its exit's wait (up to 15 s)
-    const finish = () => this.resumeSession(cid, live.cwd || '', name, { mode, backend: live.backend || 'claude', backendSessionId: cid, hostId: live.host || machineOfOver(this.wm, cid, live), excludeWebuiId: webuiId || undefined, endHeld: (!!webuiId && live.status !== 'stopped') || undefined, openAt: at });   // B-fb3d (r16746): a Restart asks for the end of the run it restarts (`endHeld`); of one that is over it is the window menu's «Resume session», and asks for none
+    const finish = () => this.resumeSession(cid, live.cwd || '', name, { mode, backend: live.backend || 'claude', backendSessionId: cid, hostId: live.host || machineOfOver(this.wm, cid, live), excludeWebuiId: webuiId || undefined, endHeld: !!webuiId && live.status !== 'stopped', openAt: at });   // B-fb3d (r16746): a Restart asks for the end of the run it restarts (`endHeld`); of one that is over it is the window menu's «Resume session», and asks for none
     if (!webuiId || live.status === 'stopped') { finish(); return; }  // already dead — just resume
     showToast(t('Restarting the session…'));
     let done = false;
@@ -1729,12 +1758,12 @@ export function installSessionLifecycle(App, ctx = {}) {
       restartOf: excludeWebuiId ? { run: excludeWebuiId, states: [permission !== undefined && 'permission', effort !== undefined && 'effort', ((accountId !== undefined && !unattended) || statesAccount) && 'account'].filter(Boolean),
         ...(goOn ? { goOn } : {}), ...(unattended && !statesAccount ? { alone: true } : {}), ...(modelKept ? { modelKept: true, modelSaved: savedCfg.model || '' } : {}), ...(unattended && !modelKept && accountId && model !== undefined ? { modelOf: { account: accountId, saved: savedCfg.model || '' } } : {}) } : undefined,   // goOn: a landed move's one automatic continue (r15151)
       // r15096: …and what is saved with it now, as saved (an account a press names is saved once the start is confirmed — _persistAccountOnCreate — so that one is said)
+      endHeld: (endHeld ?? (!!excludeWebuiId && !unattended)) || undefined,   // B-fb3d, B-a69b: a Restart and a person's move to another account ask for the end of the run they replace (a door that says so itself is taken at its word); every other resume meets one that stands and is told
       savedPicks: { permission: savedCfg.permission || '', effort: savedCfg.effort || '', account: (accountId !== undefined && !unattended ? accountId : savedCfg.account) || '' },
       syncId: syncId || row?.id, // LAW 1: the row's own id — the record keeps the row, its box and its group
       ...(unpressed ? { quiet: true } : {}), // nobody pressed it: drawn, the person's window keeps the focus (r4 N3)
       backend,
       keeperSid,
-      endHeld,
       openAt, // B-c87d r558: a pressed resume's start is its press, never the create's moment
       backendSessionId: backendSessionId || sessionId,
       hostId, // remote session resumes ON its host
@@ -1783,15 +1812,61 @@ export function installSessionLifecycle(App, ctx = {}) {
         // the machine's own CLI login is a candidate where the billing row declares one (its status rides /api/accounts)
         machineLogin: !hostId && bill.hostLogin ? acc.subscription || null : null,
         hostVerdicts: hostId ? this._hostVerdicts?.[hostId] || null : null,
+        ...this._hostSends(hostId),   // may a login be sent there (B-a69b)
+        hostLogin: this._hostOwnLogin(hostId, backend).login,   // …and whose that machine's own login is, as it last said
+        unheard: !!hostId && this._hostOwnLogin(hostId, backend).state === 'unheard',   // …unless its newest ask was not answered
       },
     });
   },
+  /** WHOSE THAT MACHINE'S OWN LOGIN IS, as this page may say it (B-a69b): `state` 'heard' (`login`: machineLoginOf's word, null = not known) · 'asking' (it has not
+   *  answered this page yet) · 'unheard' (its newest ask failed, or was not answered in time: an address from before is never said again) */
+  _hostOwnLogin(hostId, backend) {
+    const warm = this._hostAcctWarmState?.[hostId], known = this._hostOwnLogins?.[hostId];
+    if (!hostId || this._hostUnheard?.[hostId]) return { login: null, state: 'unheard' };
+    return known ? { login: known[backend] || null, state: 'heard' } : { login: null, state: warm === 'done' ? 'heard' : 'asking' };
+  },
+  /** …ASKED ANEW, however young its last answer is or its last failure: a word from minutes ago names nobody's bill. Bounded: no answer in that time = whose login is
+   *  there is not known, until it speaks */
+  async _askHostLogin(hostId, ms = 3000) {
+    if (!hostId || typeof this._warmHostAccountCache !== 'function') return;
+    (this._hostAcctWarmAt ||= {})[hostId] = 0; if (this._hostAcctWarmErrAt) this._hostAcctWarmErrAt[hostId] = 0;
+    let timer = null;
+    await Promise.race([this._warmHostAccountCache(hostId), new Promise((r) => { timer = setTimeout(r, ms); })]);
+    clearTimeout(timer);
+    (this._hostUnheard ||= {})[hostId] = !this._hostAcctWarmAt[hostId];
+  },
+  /** MAY A LOGIN BE SENT TO THAT MACHINE (B-a69b) — «Ship subscription logins to remote hosts», and a paired machine beside it: its road carries no
+   *  sign-in whatever the setting says (src/spawn/dial.js `shipsLogins`) */
+  _hostSends(hostId) {
+    return { ships: !!hostId && !!this.settings?.get?.('accounts.shipSubscriptionToRemote'), paired: !!hostId && (!!this._hostPaired?.[hostId] || [this._nsHosts, this.sidebar?._hostsData?.hosts].some((l) => (l || []).some((h) => h.id === hostId && h.transport === 'dial'))) };
+  },
   /** The Resume press's question, on FRESH facts: a login the CLI wiped broadcasts nothing, so a page loaded before the
    *  wipe still holds "serves" (the incident's page) — and a re-login may have landed since the last broadcast. One
-   *  GET /api/accounts (list() re-reads every credential file), bounded; the cache when the server does not answer. */
+   *  GET /api/accounts (list() re-reads every credential file), bounded; the cache when the server does not answer.
+   *  Nothing picked for a conversation of ANOTHER machine, and its default is not used there (B-a69b): the bar names the logins it can run on, so that
+   *  machine is asked too, as bounded — it may answer that its own login IS the default, and then nothing is asked of the person. That answer itself holds
+   *  as long as it is new (`there`): somebody may have signed in there since, so such a start is asked anew before it goes, and where that machine does not answer the person is. */
   async resumeAccountCheck(ids = {}) {
-    await Promise.race([this.refreshAccounts?.(), new Promise((r) => setTimeout(r, 3000))]);
+    const bounded = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 3000))]);
+    await bounded(this.refreshAccounts?.());
+    const v = this._resumeAccountVerdict(ids);
+    if (!(v.ok ? v.there : v.viaDefault) || !ids.hostId) return v;
+    await this._askHostLogin(ids.hostId);   // no answer in that time: whose login is there is not said — the person is asked, until it speaks
     return this._resumeAccountVerdict(ids);
+  },
+  /** THE TWO WAYS ON WHERE A CONVERSATION'S OWN PROGRAM STILL RUNS ON ANOTHER MACHINE (row B-a69b, 主开发 r16770) — nothing was ended, nothing started, no pick saved:
+   *  `back` = into it as it runs (it only attaches: no account, no model, no pick), in what it stands in, a chat or a terminal (`heldIn`, the hub's word); a terminal takes no
+   *  message, so a resume that carries one is offered the other alone. `end` = the end of THAT one (`sid`) asked for, then the start as it was asked, its pick saved once it
+   *  runs. Each re-opens the window it was pressed in */
+  _runStandsWays(winInfo, asked, { sid, heldIn = 'chat', why }) {
+    const { hostId, backend = 'claude', accountId } = asked, row = (this._accounts?.accounts || []).find((a) => a.id === accountId);
+    const { onCreateResult, onCreateEnd: _e, syncId: _s, winBounds: _w, openAt: _o, quiet: _q, bulk: _b, amongMany: _m, heldSid: _h, endHeld: _n, instead, ...rest } = asked,
+      noValues = Object.fromEntries(['accountId', 'poolPin', 'model', 'modelLock', 'lockModel', 'lockContext', 'permission', 'effort', 'outputStyle', 'extraArgs', 'restartOf', 'savedPicks'].map((k) => [k, undefined]));
+    const go = (more) => { if (!this._winIs(winInfo)) return; this._markResume(winInfo.id); this.createSession({ ...rest, openAt: this._openStartNow?.(), ...this._reopenedAs(winInfo.id), ...more }); };
+    return { why, on: accountId === 'subscription' ? machineLoginWords(this._hostOwnLogin(hostId, backend).login, { t, hostName: this._hostLabel(hostId) }) : row?.name || '',
+      back: heldIn === 'terminal' && asked.initialMessage ? null : () => go({ ...noValues, heldSid: sid, mode: heldIn === 'terminal' ? 'terminal' : 'chat',
+        ...(heldIn === 'terminal' ? { instead: { led: false, accountId, onCreateResult, mode: asked.mode } } : {}) }),   // `instead`: what a start would be, where that terminal cannot be reached and must end first
+      end: () => go({ endHeld: sid, onCreateResult, ...(instead || {}) }) };
   },
   /** The refusal's first door: Manage agents, on that account's own re-login (the row's login chip / ⋯ → Re-login on
    *  this machine — the same terminal and the same finalize), or Manage agents alone for a pool / a host that cannot
@@ -1808,8 +1883,10 @@ export function installSessionLifecycle(App, ctx = {}) {
   // once the server confirms the session actually spawned with it — the billing switcher and the resume bar's account
   // picker write through this ONE door.
   _persistAccountOnCreate(key, acctVal) {
+    const saved = () => this.sidebar?.getSessionConfig?.(key)?.account, was = saved();
     return (ok2, createdMsg) => {
       if (!ok2) return; // create errored — config untouched, old account stands
+      if (saved() !== was) return; // another account was saved since this press (its Retry can be pressed much later): the later pick stands
       // Persist the POST-FACTO truth (B-f531): what the server actually
       // resolved the spawn to (created.billing), not the requested intent.
       // billing.accountId null = the CLI/host's own login = the sentinel.
@@ -1865,7 +1942,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // Manage Agents' fresh probe showed the truth. 2min matches the host
     // auto-test cadence.)
     this._hostAcctWarmErrAt = this._hostAcctWarmErrAt || {};
-    if (this._hostAcctWarmState[hostId] === 'pending') return;
+    if (this._hostAcctWarmState[hostId] === 'pending') return this._hostAcctWarmP?.[hostId];   // the ask on its way (B-a69b: the resume bar waits for it, bounded)
     if (this._hostAcctWarmState[hostId] === 'done' && Date.now() - (this._hostAcctWarmAt[hostId] || 0) < 120000) return;
     // A FAILED probe retries in 15s, not 2min (2.272.x lag/silent-failure
     // campaign): the old code stamped a failure as `done` + a FRESH warmAt, so
@@ -1886,15 +1963,18 @@ export function installSessionLifecycle(App, ctx = {}) {
       // New Session dialog open on this host → rebuild its account row with
       // the fresh verdicts (same rebuild-on-arrival pattern as the menu)
       try { this._nsFollowAccounts?.(); } catch { }   // …the pick stands: a machine that refuses it is said in its row, and holds Create
+      for (const v of this.sessions?.values?.() || []) { try { v?._reaskAccount?.(hostId); } catch { } }   // a resume bar standing over a conversation of that machine names what it can run on: asked again (B-a69b)
     };
-    api(`/api/hosts/${encodeURIComponent(hostId)}/accounts-status`).then((r) => {
+    const asked = api(`/api/hosts/${encodeURIComponent(hostId)}/accounts-status`).then((r) => {
+      if (!r) throw new Error(t('unreachable'));   // an answer nobody can read is no answer (B-a69b): whose login is there is not known
       this._hostAcctWarmState[hostId] = 'done';
       this._hostAcctWarmAt[hostId] = Date.now();
       if (this._hostAcctWarmErr) delete this._hostAcctWarmErr[hostId];
-      if (!r) return;
       this._hostSubsKnown = { ...(this._hostSubsKnown || {}), [hostId]: r.hostSubs || [] };
       const email = String(r.subscription?.email || '').trim().toLowerCase();
       this._hostOwnEmailKnown = { ...(this._hostOwnEmailKnown || {}), [hostId]: email };
+      delete this._hostUnheard?.[hostId];
+      this._hostOwnLogins = { ...(this._hostOwnLogins || {}), [hostId]: r.ownLogins || {} };   // whose its own login is, per harness (B-a69b)
       // Server-computed per-account VERDICTS (B-f531) — surfaces render these
       // verbatim; the legacy email/subs caches above stay only as fallback
       // for servers that predate the field.
@@ -1903,11 +1983,13 @@ export function installSessionLifecycle(App, ctx = {}) {
     }).catch((e) => {
       // warmAt is the freshness of the DATA, never of the attempt — leave the
       // last good stamp alone so a previously-warmed host keeps its verdicts.
-      this._hostAcctWarmState[hostId] = 'error';
+      this._hostAcctWarmState[hostId] = 'error'; (this._hostUnheard ||= {})[hostId] = true;   // whose login is there is not known from here on (_hostOwnLogin), until it speaks
       this._hostAcctWarmErrAt[hostId] = Date.now();
       this._hostAcctWarmErr = { ...(this._hostAcctWarmErr || {}), [hostId]: e?.message || t('unreachable') };
       rebuild();
     });
+    this._hostAcctWarmP = { ...(this._hostAcctWarmP || {}), [hostId]: asked };
+    return asked;
   },
 
   // Display name for a machine id (host-scoped transition states name the
@@ -1959,7 +2041,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // r11158 hunt: a row's own accountId is the current one only while the hub runs it — a stopped bound row now keeps its account on the
     // page ('subscription' = the machine's login ⇒ the CLI-login line is ticked, not nothing), read through heldAcct above
     // r11177 K7: where the row names its holder, the holder IS the tick and nothing else is read (the machine's login ⇒ the CLI-login line)
-    // B-fb3d: `undefined` = nobody knows whose account it runs on (a window that went back into a program on its paired machine): no row is ticked, each can be chosen
+    // B-fb3d: `undefined` = nobody knows whose account it runs on (a window that went back into a program that ran there already; B-a69b): no row is ticked, each can be chosen, that machine's own login too
     const currentId = live?.webuiId ? (live.accountId || (hostOfSwitch && live.auth?.source === 'unknown' ? undefined : null)) : heldAcct ? (heldAcct === 'subscription' ? null : heldAcct) : (savedAcct && savedAcct !== 'subscription' ? savedAcct : null);
     // slice 1b (主开发 r11393 (a)): where this machine's own login and the named homes of an account-bound harness stand on OTHER storage
     // (the accounts list's fact, read off the hub's loop), a move between them is refused at the press — so the switcher offers none of
@@ -2337,7 +2419,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       const held = !linked && rHostId && hostSubHeld(a) && (a.type || 'api') === 'subscription';
       const suffix = (bill.apiKeys && (a.type || 'api') !== 'subscription') ? ' · API'
         : linked ? ' ' + t('· is {host}’s machine login (same account)', { host: rHostName })
-        : held ? ' ' + t('· own login held on {host}', { host: rHostName }) : '';
+        : held ? ' ' + (vOf(a)?.dirEmail && !(shipSubs && !this._hostSends(rHostId).paired) ? t('· signed in on {host} as {email}', { host: rHostName, email: vOf(a).dirEmail }) : t('· own login held on {host}', { host: rHostName })) : '';   // whose, where its login here names nobody (B-a69b)
       let block = subBlock(a);
       // an account that runs on this machine only: certain from its row (no «unconfirmed» while the machine is asked), and nothing in Manage agents changes it —
       // no door on this line; what runs there, that machine's own login, is a row of this menu

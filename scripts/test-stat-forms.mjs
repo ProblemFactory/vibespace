@@ -73,6 +73,9 @@ try {
       const t = run(part(T, /\+ (`M=\$\(stat[^`]*`)/) + part(T, /\+ (`MX=\$\(stat[^`]*`)/), NOC);
       ok(lines(t.out).length > 2, `RED (the lines as taken): a stat without -c answered ${lines(t.out).length} lines — the file system's text where a time was read`, t);
     }
+    // row B-a69b: no time read is not «no file» — whose login is there is said «not known» then, and «no sign-in was found» only where the script said that no file stands
+    fs.rmSync(x); const gone = run(liveScript(H), NOC), readX = (o) => new Function('xmt', 'out', `return ${/codexAuthMtime: (.+?),  \/\/ seconds/.exec(H)[1]};`)(/XMT:(\d+)/.exec(o), o);
+    ok(gone.out.endsWith('XMT:\nXNONE\n') && !n.out.includes('XNONE') && !b.out.includes('XNONE') && readX(gone.out) === null && readX(n.out) === undefined && readX(b.out) === Number(mtimeOf(c) && /XMT:(\d+)/.exec(b.out)[1]), 'the ChatGPT sign-in file: gone from there is said by itself (null), its time not read is «not known» (nothing), else its time', { gone, n, b });
   }
   // ③ src/hosts.js fetchWorkflowState: mt()
   console.log('③ a workflow\'s file times (src/hosts.js fetchWorkflowState mt): digits or nothing');

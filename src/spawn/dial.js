@@ -17,10 +17,8 @@ const { buildRemoteExec, nodeFinder, agentNodeOf, buildRemoteShellPrelude, acctF
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const { S0_SH } = require('../login-shell'); // the login-shell ladder, spelled once (lane cli-shell-truth)
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder: a paired machine's start, the hub's SAME verdict
-const { withPriority } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE)
+const { withPriority, pairedLoginCard, asksRun, goesInto, runVerdict } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
 const HOLD = require('./dial-hold.js'); // B-fb3d: dtach on the machine holds a terminal's program; its start line runs once
-const { attachRefusal } = require('../resume-line.js'); // an automation's resume goes on with no program that runs already
-const { lookRefused } = require('../server/dial-holds.js'); // …and a look at that machine refused by name for good
 const { hasWriterSweep } = require('../resume-store'); // B-fb3d: a terminal's harness may declare no sweep of its own
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const HOLD_DARK_KEY = i18nKey('This server could not read or clear its own record of a terminal on {machine}. The cause is this server’s disk, not {machine}: nothing was opened or ended there. Retry in a moment.');
@@ -211,6 +209,13 @@ function dialLadder(c) {
                 }
                 return true;
               };
+              // THE LOOK FOR A CHAT'S RUN OF THIS CONVERSATION THAT STILL STANDS THERE (B-a69b), one for both kinds of start → null: none, or its end is asked for · { card }: refused ·
+              // { sid }: a chat goes into it. The rule: src/spawn/line.js asksRun, runVerdict; a terminal's start attaches to none (`terminal`)
+              const chatThere = async (o = {}) => {
+                const press = !(ws && ws._headless === true); if (!asksRun(data, { press })) return null;
+                const k = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy }).catch((e) => ({ error: true, reason: String((e && e.message) || e) }));
+                return runVerdict(k, { data, h, press, creator: ws, ...o });
+              };
               // A LOOK FOR A LIVING HOLDER (B-fb3d; dial-holds.js `find`) that lets nothing start, by its own words → true: the socket is answered
               const endAsked = HOLD.endAskedOf(data, { press: !(ws && ws._headless) });   // a person's press that says so: a Restart, a move to another account, the yes of the question about one nobody can reach
               const heldSays = (k) => {
@@ -246,10 +251,7 @@ function dialLadder(c) {
               // §ban-safety) — fail LOUD, don't silently bill the device's
               // own login (mirror the chat-dial guard).
               if (spawnAccount && !spawnAccount.secret && !dialAcctAssign) {
-                let allowSub = false; try { allowSub = !!serverSetting('accounts.shipSubscriptionToRemote'); } catch {}
-                ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, message: allowSub
-                  ? 'subscription creds shipping to dial devices is not implemented — use an API-key account, or log in on the device'
-                  : 'the selected account is a subscription login — shipping it to a device is disabled (§ban-safety). Use an API-key account, or log in on the device itself.' }));
+                ws.send(JSON.stringify(pairedLoginCard({ reqId: data.reqId, sessionId: id, h, account: spawnAccount, backend, byDefault: !data.accountId })));
                 return;
               }
               // A RESUME FINDS THE LIVING HOLDER AND ATTACHES (B-fb3d), as a chat's finds its pipe session (chat() below): a held program
@@ -280,6 +282,8 @@ function dialLadder(c) {
                 console.log(`[dial] no program there runs ${String(data.resumeId).slice(0, 8)} any more — the way back is refused, nothing started`);
                 ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...HOLD.heldGone(h) })); hosts.invalidateDiscovery(h.id); return;   // its card is drawn anew
               }
+              // A CHAT OF THIS CONVERSATION THAT STILL RUNS THERE (主开发 r16850) is not started beside either, and the sweep below would END it: refused by name, with its two ways
+              if (!heldSid) { const run = await chatThere({ terminal: true }); if (run) { ws.send(JSON.stringify({ ...run.card, sessionId: id })); return; } }
               if (!heldSid && hasWriterSweep(backend) && (await sweepBeforeResume()) === null) return;
               // shell terminal: run the DEVICE user's own login shell, not the
               // basename of OUR spawn command (the pod's $SHELL is bash — a Mac
@@ -379,10 +383,7 @@ function dialLadder(c) {
               // path fails the same way). API keys are shippable (below);
               // host-HELD logins use the device's own creds dir (dialAcctAssign).
               if (spawnAccount && !spawnAccount.secret && !dialAcctAssign) {
-                let allowSub = false; try { allowSub = !!serverSetting('accounts.shipSubscriptionToRemote'); } catch {}
-                ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: allowSub
-                  ? 'subscription creds shipping to dial devices is not implemented — use an API-key account, or log in on the device'
-                  : 'the selected account is a subscription login — shipping it to a device is disabled (§ban-safety). Use an API-key account, or log in on the device itself.' }));
+                ws.send(JSON.stringify(pairedLoginCard({ reqId: data.reqId, h, account: spawnAccount, backend, byDefault: !data.accountId })));
                 return;
               }
               // pipe-ATTACH (B-4058 dial edition, audit #11/#47): the card
@@ -394,25 +395,26 @@ function dialLadder(c) {
               // Dial discovery carries no pipe sids, so a plain sidebar resume
               // never arrives with keeperSid — probe the device's pipe-session
               // store directly and ADOPT a surviving claude over respawning.
-              // …an automation's own start looks whatever account it names: the sweep below ENDS the program that still runs, and that is no automation's to do
-              if (!dialKeeperSid && data.resume && data.resumeId && (!data.accountId || data._loginSaid === true || ws._byKey === true) && /^[\w-]+$/.test(data.resumeId)) {
-                try {
-                  const k = await hosts.findKeeperFor(h.id, data.resumeId, { press: !(ws && ws._headless), by: ws && ws._actBy });
-                  if (k?.error) {
-                    ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...(lookRefused(h, k) || HOLD.heldMute(h)) }));   // refused by name for good, or not answered just now
-                    return;
-                  }
-                  const no = k?.sid && attachRefusal(ws, h.name);   // an automation's own resume goes on with no program that runs already
-                  if (no) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...no })); return; }
-                  if (k?.sid) { dialKeeperSid = k.sid; console.log(`[dial] live pipe session ${k.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
-                } catch { }
-              }
               // A TERMINAL OF THIS CONVERSATION THAT STILL RUNS THERE (B-fb3d) is not started beside, and the sweep below would END it: a chat that anybody asks for (the
               // history window's Resume, a reply in For you, «Resume all», a wake) is refused by name. One whose end is owed, or that this very press asks to end, is ended first, by its record
-              if (!dialKeeperSid && data.resume && data.resumeId && !data.fork && dialBridge?.holds && /^[\w-]+$/.test(data.resumeId)) {
-                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, look: true, end: endAsked });
-                if (!(k && k.refused && k.refused.code === 'windows_no_shell') && heldSays(k)) return;   // (no shell on that Windows machine: it holds no terminal either)
-              }
+              const heldThere = async () => {   // → true: the socket is answered
+                if (!dialKeeperSid && data.resume && data.resumeId && !data.fork && dialBridge?.holds && /^[\w-]+$/.test(data.resumeId)) {
+                  const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, look: true, end: endAsked });
+                  if (!(k && k.refused && k.refused.code === 'windows_no_shell') && heldSays(k)) return true;   // (no shell on that Windows machine: it holds no terminal either)
+                }
+                return false;
+              };
+              // WHERE BOTH STAND (a terminal that went over to this conversation by itself, beside its chat), each is asked about, and a yes is about one: a held terminal is ended at once,
+              // by its record, a chat's run by the sweep alone, once both looks let the start go. So a start that goes into no run there asks for the terminal FIRST, as a terminal's own does:
+              // the other way round each yes was met by the other one's refusal, and nothing was ever ended
+              const heldFirst = !!endAsked || !goesInto(data);
+              if (heldFirst && await heldThere()) return;
+              // B-a69b (主开发 r16767 / r16770): asked of a create WITH an account too: a run that stands is refused by name, never swept, unless a person's press
+              // asked for its end (`chatThere`)
+              const run = await chatThere();
+              if (run && run.card) { ws.send(JSON.stringify(run.card)); if (run.card.code === 'held-gone') hosts.invalidateDiscovery(h.id); return; }
+              if (run) { dialKeeperSid = run.sid; data._wentInto = true; console.log(`[dial] live pipe session ${run.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
+              if (!heldFirst && await heldThere()) return;
               if (!dialKeeperSid && (await sweepBeforeResume()) === null) return;   // never for a pipe-ATTACH (above, beside its text)
               try {
                 const bridgePort = await dialBridge.ensure({ sid: id, deviceId: h.deviceId });
@@ -475,6 +477,7 @@ function dialLadder(c) {
 
 module.exports = {
   id: 'dial',
+  shipsLogins: false, // no road here carries a sign-in (an API key's value goes, place-secret): the create asks the device's own sign-in first (B-a69b)
   terminal: (c) => dialLadder(c).terminal(),
   chat: (c) => dialLadder(c).chat(),
 };

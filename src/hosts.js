@@ -376,6 +376,11 @@ const CACHE_LAND_MS = 120000;
 const SEAM_BYTES = 4096;   // how much of the copy's end a delta is read over again (_sameAtSeam)
 const DELTA_STEP = 4 * 1024 * 1024;   // …and a delta is written into it this much at a time (_appendDeltaAt), as the writer copies a whole one
 
+/** DOES THIS FILE HOLD A CLAUDE LOGIN, asked by sh where no device agent answers (row B-a69b): the descriptor's own mark over the file as one
+ *  line, the rule the ship's heal reads too (src/spawn/ssh.js) and the shared probe's by value (src/machine-probes.js). The word alone counted
+ *  a login a sign-out had blanked, and one that keeps only its MCP servers' tokens: «held there», and the start ran signed out */
+const holdsClaudeLogin = (file) => `tr -d "\\n\\r" 2>/dev/null < "${file}" | grep -qE '${require('./harnesses').get('claude').creds.probe.marker}'`;
+
 class HostManager {
   constructor({ dataDir }) {
     this._seatFp = new Map(); // lane lg-remote-hardening (主开发 00:36Z small 2): `${id}|${road}|${code}` → the fingerprint that refusal was said with
@@ -1715,7 +1720,7 @@ class HostManager {
     // OAuth login switch).
     const out = await this._hostShell(h,
       `echo "OS:$(uname -s 2>/dev/null)"; `
-      + `S=$(grep -c accessToken "$HOME/.claude/.credentials.json" 2>/dev/null); echo "SUB:$S"; `
+      + `S=0; ${holdsClaudeLogin('$HOME/.claude/.credentials.json')} && S=1; echo "SUB:$S"; `
       + `K=$(grep -o "primaryApiKey\\": *\\"sk-ant-[^\\"]*" "$HOME/.claude.json" 2>/dev/null | head -1); echo "KEY:$K"; `
       + `grep -q "\\"apiKeyHelper\\"" "$HOME/.claude/settings.json" 2>/dev/null && echo "HELPER:yes" || echo "HELPER:no"; `
       + `E=$(grep -o "emailAddress\\": *\\"[^\\"]*" "$HOME/.claude.json" 2>/dev/null | head -1); echo "EMAIL:$E"; `
@@ -1728,13 +1733,13 @@ class HostManager {
       // failed (a stat without it: a minimal busybox) fell into it and its text stood where a time was read
       + `vsmt(){ vs_v=$(stat -c %Y -- "$1" 2>/dev/null); case $vs_v in ""|*[!0-9]*) vs_v=$(stat -f %m -- "$1" 2>/dev/null) ;; esac; case $vs_v in ""|*[!0-9]*) return 1 ;; esac; printf '%s' "$vs_v"; }; `
       + `M=$(vsmt "$HOME/.claude/.credentials.json"); echo "CMT:$M"; `
-      + `MX=$(vsmt "$HOME/.codex/auth.json"); echo "XMT:$MX"; `
+      + `MX=$(vsmt "$HOME/.codex/auth.json"); echo "XMT:$MX"; [ -e "$HOME/.codex/auth.json" ] || echo XNONE; `   // B-a69b: no time read is not «no file»: that there is none is said by itself
       // Per-account subscription logins held ON the host (2.199.0): isolated
       // creds dirs under ~/.vibespace/subs/<acctId> minted by an on-host
       // login (or a past opt-in ship) — a session picking that account runs
-      // on the host-side dir, nothing ships. find -exec (no shell globs —
+      // on the host-side dir, nothing ships. find (no shell globs —
       // zsh nomatch aborts glob-carrying lines in _hostShell scripts).
-      + `HS=$(find "$HOME/.vibespace/subs" -maxdepth 2 -name ".credentials.json" -exec grep -l accessToken {} + 2>/dev/null | tr "\\n" " "); echo "HSUBS:$HS"; `
+      + `HS=$(find "$HOME/.vibespace/subs" -maxdepth 2 -name ".credentials.json" 2>/dev/null | while IFS= read -r f; do ${holdsClaudeLogin('$f')} && printf "%s " "$f"; done); echo "HSUBS:$HS"; `
       // Sanitized helper state for a currently-watched on-host login. The
       // attempt id is random but non-secret; matching it avoids both stale
       // markers and another concurrent account's completion.
@@ -1778,7 +1783,7 @@ class HostManager {
       keyHelper: helper,
       codex: { email: codexEmail, plan: codexPlan },
       credsMtime: cmt ? parseInt(cmt[1]) : null,      // seconds — claude .credentials.json
-      codexAuthMtime: xmt ? parseInt(xmt[1]) : null,  // seconds — codex auth.json
+      codexAuthMtime: xmt ? parseInt(xmt[1]) : /^XNONE\s*$/m.test(out) ? null : undefined,  // seconds — codex auth.json · null = no such file there · absent = not known
       hostSubs, // acct ids with a live host-side creds dir (~/.vibespace/subs/<id>)
       hostSubLoginStatus, // {acctId:{state,attempt}} from sanitized on-host helper markers
       hostSubEmails, // { acctId: identity email of its host-side dir } — merge anchor
@@ -2311,7 +2316,7 @@ class HostManager {
       // (real report: an apiKeyHelper host ran claude fine, showed "not
       // logged in"). Quoted grep patterns so a prompt-history mention (stored
       // JSON-escaped as \"…\") can't false-positive.
-      + 'if grep -q accessToken "$HOME/.claude/.credentials.json" 2>/dev/null; then echo "claude-login|yes|oauth"; '
+      + `if ${holdsClaudeLogin('$HOME/.claude/.credentials.json')}; then echo "claude-login|yes|oauth"; `
       + 'elif grep -q "\\"primaryApiKey\\"" "$HOME/.claude.json" 2>/dev/null; then echo "claude-login|yes|console-key"; '
       + 'elif [ -f "$HOME/.claude/settings.json" ] && grep -q "\\"apiKeyHelper\\"" "$HOME/.claude/settings.json" 2>/dev/null; then echo "claude-login|yes|key-helper"; '   // B-bc9f: a regular file only (a FIFO never holds the probe)
       + 'elif command -v security >/dev/null 2>&1 && security find-generic-password -s "Claude Code-credentials" >/dev/null 2>&1; then echo "claude-login|yes|keychain"; '
@@ -3128,10 +3133,15 @@ class HostManager {
   // double-writer guard. ssh hosts scan the keeper's ~/.vibespace/run; DIAL
   // devices scan the daemon's pipe-session store (~/.vibespace/*/state/
   // sessions — the sid feeds attach-pipe-session, audit #11/#47).
-  // `press` = a person's press: its consent goes along past that machine's Hub automation list (src/hub-act-policy.js), as the press itself would. `by` = whose
-  // press or reply it is, a person's alone: a start nobody pressed asks as this hub, as ever, so an asking machine files its one standing notice and no card a
-  // resume (B-fb3d, 主开发 r16837)
-  async findKeeperFor(id, conversationId, { press = false, by = '' } = {}) {
+  // `backend` (B-a69b): a harness whose chat BORN there is named by no record of that machine says how such a run is known (its descriptor's
+  // `store.runHolder`: Codex, by the history it holds open); asked where the records named none. `protectSids` = this hub's own live windows of that
+  // harness there that run ANOTHER conversation now (src/resume-store.js `onOther`): their runs are none of it where a start line names it (the program
+  // copied it by itself) or an open history does. Two answers are of this moment and stand beside that list: `lock`, the program's own lock
+  // file names this conversation, and `part`, a helper's thread that run holds. `press` = a person's press: it alone
+  // carries consent past that machine's Hub automation list (src/hub-act-policy.js), as the press itself would. `by` = whose press or reply it is, a
+  // person's alone: a start nobody pressed asks as this hub, so an asking machine files its one standing notice and no card a resume (B-fb3d, r16837). The answer: { sid, kind, all } — `all` = every run of it
+  // that stands, `part` = this thread is a helper's, inside that run
+  async findKeeperFor(id, conversationId, { backend = null, protectSids = [], press = false, by = '' } = {}) {
     if (!/^[\w-]+$/.test(conversationId)) return null;
     const h = this.get(id);
     if (!h) return null;
@@ -3145,28 +3155,26 @@ class HostManager {
     // consumer WHICH attach transport the sid belongs to — tagging a legacy
     // keeper sid as agentd (or vice versa) routes the adopt into a binary
     // that has never heard of it.
-    // 主开发 r14161 (B-3972, the first slice of the order by harm): THE SCAN GOES THROUGH THE ONE BUILDER, the conversation id its one encoded
-    // argument, so its script runs under sh on every machine. Handed to the login shell as text, a zsh login (a Mac's default) aborted it at
+    // 主开发 r14161 (B-3972, the first slice of the order by harm): THE SCAN GOES THROUGH THE ONE BUILDER, its text and the conversation id encoded
+    // arguments, so it runs under sh on every machine. Handed to the login shell as text, a zsh login (a Mac's default) aborted it at
     // the first glob that matched nothing (a store holding no file — the old keeper folder usually), _ssh rejected on that status, and the
-    // Resume was refused as the machine not responding, every time. One line joined with «;» (the builder's alphabet); grep takes the id after -e
-    const script = `${RC.decodeArg('c', 1)}; scan() { for f in "$1"/*.json; do [ -e "$f" ] || continue; `
-      + `grep -q '"exited"' "$f" 2>/dev/null && continue; `
-      + `cpid=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$f" | head -1); `
-      + `[ -n "$cpid" ] && kill -0 "$cpid" 2>/dev/null || continue; `
-      + `if grep -l -e "$c" "$f" >/dev/null 2>&1 || grep -l -e "$c" "$HOME/.claude/sessions/$cpid.json" >/dev/null 2>&1; then echo "$2|$(basename "$f" .json)"; fi; `
-      + `done; }; for d in "$HOME"/.vibespace/*/state/sessions; do [ -d "$d" ] && scan "$d" agentd; done; scan "$HOME/.vibespace/run" keeper`;
+    // Resume was refused as the machine not responding, every time. The text is src/writer-sweep.js runLookScript, beside the sweep it comes before
     try {
+      const { runLookScript, RUN_LOOK_END } = require('./writer-sweep');
+      const holder = (backend && require('./harnesses').get(backend).store?.runHolder) || '';
       // SESSION-ESTABLISHING (review catch, do not re-bound BELOW 15s): this
       // probe decides ADOPT-a-live-claude vs sweep+respawn — a deadline here
       // reads as "no live keeper" and the writer sweep then SIGTERMs the
       // healthy claude the full ladder would have adopted. 15s per the
       // documented invariant (the ssh leg was 10s, below the bar the dial
-      // leg already honored — 2.271.0 audit T1-1/T1-7).
-      const out = String(await this._hostShell(h, RC.remoteCommand(script, [conversationId]), { timeoutMs: 15000, by: /^human:/.test(by || '') ? by : undefined, consent: press === true }) || '');   // a refusal of the builder: a probe failure (the sentinel below)
-      const hits = out.trim().split('\n').map((l) => l.trim()).filter((l) => /^(agentd|keeper)\|[\w][\w-]*$/.test(l))
-        .map((l) => { const [kind, sid] = l.split('|'); return { kind, sid }; });
+      // leg already honored — 2.271.0 audit T1-1/T1-7). With a holder's scan (the
+      // whole open-file table, as the sweep that comes next reads it) the sweep's bound: 20s
+      const out = String(await this._hostShell(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', runLookScript(holder), 'sh', conversationId]), { timeoutMs: holder ? 20000 : 15000, by: /^human:/.test(by || '') ? by : undefined, consent: press === true }) || '');   // a refusal of the builder: a probe failure (the sentinel below)
+      if (!out.split('\n').some((l) => l.trim() === RUN_LOOK_END)) throw new Error('the look for the run of this conversation did not run to its end');
+      const hits = out.split('\n').map((l) => /^(agentd|keeper)\|(\w[\w-]*)(?:\|(held|part|lock))?$/.exec(l.trim())).filter((m) => m && (!protectSids.includes(m[2]) || /^(?:lock|part)$/.test(m[3])))
+        .map(([, kind, sid, how]) => ({ kind, sid, ...(how === 'part' ? { part: true } : {}) })).sort((x, y) => (x.kind === 'agentd' ? 0 : 1) - (y.kind === 'agentd' ? 0 : 1));
       // newest-transport first: an agentd hit wins over a legacy keeper one
-      return hits.find((x) => x.kind === 'agentd') || hits[0] || null;
+      return hits.length ? { ...hits[0], all: hits } : null;
     } catch (e) {
       // CRITICAL DISTINCTION (2.271.0, the sweep-kills-healthy-claude class):
       // a FAILED probe (timeout/host lag) must NOT read as "no keeper" — the

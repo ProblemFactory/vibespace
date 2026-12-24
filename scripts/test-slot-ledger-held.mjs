@@ -23,6 +23,7 @@
 //   ⑥b (主开发 r5371) the device feed ahead of the parse: a device-first start never clears the mark, so the parse's end of the
 //      turn before is the held verdict on it (the order where the parse's own copies were dropped late and its result read live).
 //   ⑦ the banner asks «the ledger is held now» of a POOLED conversation only: a login of its own is marked by its banner.
+//   ⑦b (row B-a69b) a banner in a window that went back into a run whose login nobody has read marks no account.
 //   ⑧ THE CODEX WALL ROAD: an unstamped codex process whose held member is unknown because the ledger is held — its refusal is filed
 //      nowhere (it never stamps a request-out instant, so the release filed it on the link), the turn's mark is set, no switch is
 //      asked, no account is rung; and the round's two small lines name the ledger (the held member's line, the press's second branch).
@@ -31,7 +32,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { landedFile } from './scratch.mjs';
+import { landedFile, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 
 const require = createRequire(import.meta.url);
@@ -91,7 +93,7 @@ console.log('① the door: a failed read HOLDS the ledger — its three doors re
 console.log('② the money roads: a reading filed nowhere, a rejection on no account — ③ the vendor asked nothing — ④ the lift');
 const engMod = require(path.join(REPO, 'src/server/usage-pool-engine.js'));
 const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
-const world = () => {
+const world = (mod = engMod) => {
   const root = dir('world'), dataDir = path.join(root, 'data');
   const am = new AccountManager({ dataDir });
   const login = (id) => fs.writeFileSync(path.join(am.subDir(id), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok-' + id, refreshToken: 'r', expiresAt: Date.now() + 36e5, subscriptionType: 'max' } }), { mode: 0o600 });
@@ -103,7 +105,7 @@ const world = () => {
   const nowS = Math.floor(Date.now() / 1000), R5 = nowS + 2 * 3600, R7 = nowS + 3 * 86400;
   for (const id of [A, B]) fs.writeFileSync(path.join(cacheDir, id + '.json'), JSON.stringify({ fetchedAt: Date.now() - 60000, source: 'cli-usage', fiveHour: { utilization: 0.1, resetsAt: R5 }, sevenDay: { utilization: 0.3, resetsAt: R7 } }));
   const sessions = new Map();
-  const eng = engMod.create({
+  const eng = mod.create({
     app: { get() { }, post() { }, put() { }, delete() { }, patch() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
     wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { },
     serverSetting: () => undefined, getAccounts: () => am, getHosts: () => null, getUsageHistory: () => null,
@@ -369,6 +371,23 @@ console.log('⑦ r5188 (2): the banner asks «the ledger is held now» of a POOL
     ok(afterC !== beforeC && !!fiveC && Number(fiveC.utilization) === 1 && !own._turnLedgerHeld, `⑦ a NON-POOLED conversation's banner while the ledger is held marks ITS login (Member C's 5-hour window: ${JSON.stringify(fiveC)}) and sets no held mark — RED at 5b42f5226: it lost the mark`, { fiveC, mark: own._turnLedgerHeld || null });
     ok(after[w.A] === before[w.A] && after[w.B] === before[w.B] && !!w.s._turnLedgerHeld, '⑦ control: the POOLED conversation\'s banner under the same hold marks no account (its turn\'s held mark set)', { changed: [w.A, w.B].filter((id) => after[id] !== before[id]) });
   }
+}
+
+console.log('⑦b B-a69b: a limit banner in a window that went back into a run whose login nobody has read marks no account');
+{
+  const ENG_REL = 'src/server/usage-pool-engine.js', LEAVES = '    if (!pinKey) { try { noteWallSignal(', MK = mutantCopies('slot-ledger-held', REPO);
+  const src = origRFS(path.join(REPO, ENG_REL), 'utf8'), blind = MK.load(ENG_REL, anchored(src, LEAVES, '    if (false) { try { noteWallSignal(', 'the banner of a run nobody has read'), 'banner-of-nobody');
+  const banner = (mod, more = {}, text = "You've reached your 5-hour limit") => {
+    const w = world(mod), s = { backend: 'claude', mode: 'chat', host: 'h-1', _webuiId: 'w-back', claudeSessionId: 'c-back', _accountId: null, _valuesNotKnown: true, _servedModel: 'claude-fable-5', _servedModelAt: Date.now(), name: 'back', pty: { write() { } }, ...more };
+    w.sessions.set(s._webuiId, s); const files = () => fs.readdirSync(w.cacheDir).filter((f) => f.endsWith('.json')).sort(), before = files(), kept = w.caches(), q = quietLog(), events = [], wasEvent = global.__vsEvent; let threw = null;
+    global.__vsEvent = (name) => { events.push(String(name)); };
+    try { w.eng.markLimitBanner(s, text); } catch (e) { threw = e; } finally { global.__vsEvent = wasEvent; } q.done();
+    const now = w.caches(); return { threw: threw && threw.message, wrote: files().filter((f) => !before.includes(f)), members: [w.A, w.B].filter((id) => now[id] !== kept[id]).length, events: events.join(), signals: (s._turnWallSigs || []).map((x) => `${x.bucket} on ${x.key}`).join() };
+  };
+  const nobody = [banner(engMod), banner(engMod, {}, "You've reached your weekly limit")], own = banner(engMod, { _valuesNotKnown: false }), red = [banner(blind), banner(blind, {}, "You've reached your weekly limit")];
+  ok(nobody.every((r) => !r.threw && !r.wrote.length && !r.members && !r.events) && nobody.map((r) => r.signals).join(' · ') === 'fiveHour on null · sevenDay on null', '⑦b no cache entry is written, no member is marked, nothing is said of a mark or put off for one; the conversation\'s own wall signal stays, on nobody', nobody);
+  ok(!own.threw && own.wrote.join() === 'host-h-1.json' && own.events === 'usage-limit-banner-marked', '⑦b control: a window whose program this hub started there marks that machine\'s own login, as before', own);
+  ok(red.map((r) => r.events).join(' · ') === 'usage-limit-banner-marked · rate-limit-lane-deferred', '⑦b RED (the banner road that does not leave there, a copy): it went on to mark an account of no name, and to put a weekly mark off for one', red);
 }
 
 console.log('⑧ r5188 (3): the CODEX wall road under a hold — its refusal filed nowhere, the turn\'s mark set, no switch asked, no account rung; the smalls\' two lines');

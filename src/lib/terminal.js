@@ -1088,7 +1088,7 @@ class TerminalSession {
     box.appendChild(msg);
     if (typeof this.onSessionExited === 'function') {
       const btn = document.createElement('button');
-      btn.className = 'term-cap-btn';
+      btn.className = 'term-cap-btn term-exit-resume';
       btn.textContent = t('Resume this session');
       btn.onclick = () => this.onSessionExited('resume');
       box.appendChild(btn);
@@ -1101,6 +1101,21 @@ class TerminalSession {
     ov.appendChild(box);
     this.winInfo.content.appendChild(ov);
     this._exitOverlayEl = ov;
+  }
+
+  /** The Resume press is in flight (another machine is asked): its button waits, so a second press starts nothing more → the end of the wait, which answers
+   *  whether the overlay still stands (dismissed meanwhile: `false`) */
+  exitWaits() {
+    const b = this._exitOverlayEl?.querySelector('.term-exit-resume');
+    if (!b) return () => true;
+    b.disabled = true;
+    return () => { b.disabled = false; return b.isConnected; };
+  }
+  /** …and must ask first which login it runs on (row B-a69b): `bar` stands in place of the overlay's Resume button, the overlay raised again if it was
+   *  dismissed meanwhile; `null` = nothing to ask any more, the button is back */
+  exitAsks(bar) {
+    this._exitOverlayEl?.remove(); this._exitOverlayEl = null; this._showExitedOverlay();
+    if (bar) this._exitOverlayEl?.querySelector('.term-exit-resume')?.replaceWith(bar);
   }
 
   focus() { if (!keyboardOwned()) this.terminal.focus(); this._setBell(false); this._setWaiting(false, { seen: true }); } // lane J r2: a driven live view owns the keyboard — never steal it into a shell

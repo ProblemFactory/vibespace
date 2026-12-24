@@ -413,8 +413,9 @@ const HELD_RUNS = 'held-running', HELD_LOST = 'held-lost';
 const placeOf = (h, first = false) => { const n = givenName(h); return n ? { machine: n, words: null } : { machine: first ? ANOTHER_FIRST : ANOTHER, words: ['machine'] }; };
 const refusalAt = (h, code, key) => { const at = placeOf(h, key.startsWith('{machine}')); return { code, message: key.replace(/\{machine\}/g, () => at.machine), i18n: { key, params: { machine: at.machine }, ...(at.words ? { words: at.words } : {}) } }; };
 /** `why`: the account asked for is why it is not gone back into: 'other' = it runs on another one, 'unknown' = this hub does not know which. `heldSid`: which one, so that
- *  the page can offer the person the way back into it, or ask, and name it in the yes; `hostId`: on which machine, for a page that named none (the create inferred it) */
-const heldRuns = (h, sid, why = null) => ({ ...refusalAt(h, HELD_RUNS, why === 'other' ? HELD_OTHER_KEY : why === 'unknown' ? HELD_UNKNOWN_KEY : HELD_RUNS_KEY), heldSid: String(sid), hostId: h.id });
+ *  the page can offer the person the way back into it, or ask, and name it in the yes; `hostId`: on which machine, for a page that named none (the create inferred it);
+ *  `heldIn`: what it stands in, a terminal or a chat (src/spawn/line.js runStandsCard): the way back opens that */
+const heldRuns = (h, sid, why = null) => ({ ...refusalAt(h, HELD_RUNS, why === 'other' ? HELD_OTHER_KEY : why === 'unknown' ? HELD_UNKNOWN_KEY : HELD_RUNS_KEY), heldSid: String(sid), hostId: h.id, heldIn: 'terminal' });
 const heldLost = (h, sid) => ({ ...refusalAt(h, HELD_LOST, HELD_LOST_KEY), heldSid: String(sid), hostId: h.id });
 /** the look was not answered: never read as «nothing runs there» */
 const heldMute = (h) => refusalAt(h, 'keeper-probe-failed', MUTE_KEY);
@@ -435,4 +436,4 @@ const wayBackOf = (data, { dial = false } = {}) => (!data || data.heldSid == nul
 /** …and its refusal where no program of that conversation is met there any more */
 const heldGone = (h) => refusalAt(h, 'held-gone', HELD_GONE_KEY);
 
-module.exports = { wayBackOf, heldGone, heldRuns, heldLost, heldMute, heldBarred, heldUnasked, endAskedOf, placeOf, givenName, HELD_RUNS, HELD_LOST, startSpec, againSpec, stopSpec, stopOf, findSpec, parseStop, parseFind, stopped, sidOk, WORDS, HELD_WORD, UNREAD_WORD, EXIT_ENDED, EXIT_CLIENT_LOST, EXIT_NO_ROAD, OVER, overOf, _texts: { LAUNCH, START, AGAIN, STOP, FIND, INNER } };
+module.exports = { wayBackOf, heldGone, heldRuns, heldLost, heldMute, heldBarred, heldUnasked, endAskedOf, placeOf, refusalAt, givenName, HELD_RUNS, HELD_LOST, startSpec, againSpec, stopSpec, stopOf, findSpec, parseStop, parseFind, stopped, sidOk, WORDS, HELD_WORD, UNREAD_WORD, EXIT_ENDED, EXIT_CLIENT_LOST, EXIT_NO_ROAD, OVER, overOf, _texts: { LAUNCH, START, AGAIN, STOP, FIND, INNER } };

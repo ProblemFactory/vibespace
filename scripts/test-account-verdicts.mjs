@@ -74,7 +74,10 @@ console.log('── the row\'s own sign-in names it ──');
   check('signed in here, nothing typed: another\'s sign-in in its folder there → refused loudly', verdictOf((() => { const v = at(own, 'stranger@example.com'); return !v.usable && v.reason === 'held-identity-mismatch' && v.dirEmail === 'stranger@example.com'; })()));
   check('…its own there → host-held (verified); the machine\'s own login of its address → host-login', verdictOf((() => { const v = at(own, 'OWN@example.com'), w = evalV(own, F({ subscription: { email: 'own@example.com' } })); return v.usable && v.how === 'host-held' && v.heldVerified && w.usable && w.how === 'host-login'; })()));
   check('another address typed for it: its sign-in\'s decides, as in the list (its own there → host-held; the typed one\'s → refused)', verdictOf((() => { const v = at(typed, 'really@example.com'), w = at(typed, 'typed@example.com'); return v.usable && v.how === 'host-held' && !w.usable && w.reason === 'held-identity-mismatch'; })()));
-  for (const x of [own, typed]) accounts.remove(x.id);
+  // row B-a69b: «verified» says that BOTH sides name one address
+  const nameless = signedIn('Nameless', null);
+  check('signed in here by a login that names nobody: a named sign-in in its folder there is held, never «verified», and its address is handed out (the pages say it before a press); one of nobody\'s name there is not verified either, and names none; a verified one needs no word', verdictOf((() => { const v = at(nameless, 'stranger@example.com'), w = evalV(own, F({ hostSubs: [own.id] })), x = at(own, 'own@example.com'); return v.usable && v.how === 'host-held' && v.heldVerified === false && v.dirEmail === 'stranger@example.com' && w.usable && w.heldVerified === false && !('dirEmail' in w) && x.heldVerified === true && !('dirEmail' in x); })()));
+  for (const x of [own, typed, nameless]) accounts.remove(x.id);
 }
 
 console.log('── not-on-this-host vs never-signed-in ──');

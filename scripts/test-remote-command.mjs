@@ -929,15 +929,15 @@ try {
       for (const [sname, argv] of SHELLS) rows.push({ sname, live: await sweep16(WSm, argv), red: await sweep16(RED16, argv) });
       const right = rows.every((x) => !x.live.r.threw && x.live.r.via === 'ssh' && Array.isArray(x.live.r.swept) && x.live.told);
       const fedText = rows[0].live.fed || '', unguarded = fedText.replace(GUARD16, '');
-      const none = lost16(fedText, null), empty = lost16(fedText, ['']), redNone = unguarded !== fedText ? lost16(unguarded, null) : null;
-      // r14212 (3): A WRONG COUNT — one too many for claude's one, and codex's one of two (the half that protects the live codex sessions)
+      const none = lost16(fedText, null), empty = lost16(fedText, ['', '']), redNone = unguarded !== fedText ? lost16(unguarded, null) : null;
+      // r14212 (3): A WRONG COUNT — one too many for claude's two, and codex's one of three (the ones that protect this hub's live windows)
       let codexFed = '';
       await WSm.sweepWriters({ deviceBounded: async () => { throw new Error('no agent on this machine'); }, get: () => ({ id: 'h16', name: 'm16', transport: 'ssh' }), sshArgs: () => ['m16'], sshEnv: () => ENV }, 'h16', 'conv-one',
         { shq: shq16, rc: RC, sweep: require(path.join(REPO, 'src/harnesses/index.js')).harnessOf('codex').store.writerSweep, protectSids: ['live-a'], execFileAsync: async (c, a, o) => { codexFed = String((o && o.input) || ''); return ''; } }).catch(() => { });
-      const tooMany = lost16(fedText, ['conv-one', 'extra']), codexOne = lost16(codexFed, ['conv-one']);
+      const tooMany = lost16(fedText, ['conv-one', '', 'extra']), codexOne = lost16(codexFed, ['conv-one']);
       const lostSaid = (x) => `rc ${x.rc}, ${x.named} record(s) named, ${x.told} keeper(s) told, ${x.signals} signal(s)`;
-      ok(GUARD16.test(fedText) && /^\[ "\$#" -eq 2 \]/m.test(codexFed) && [none, empty, tooMany, codexOne].every((x) => x.rc !== 0 && x.named === 0 && x.told === 0 && x.signals === 0) && !!redNone && redNone.named >= 2 && redNone.told >= 2,
-        `(主开发 r14193 / r14212) A LOST ARGUMENT REFUSES THE SWEEP BEFORE ANY SCAN: the text the road fed, run with no argument (${lostSaid(none)}), with an empty first one (${lostSaid(empty)}), with one too many (${lostSaid(tooMany)}), and codex's text with one of its two (${lostSaid(codexOne)}) — RED (the guard line removed, a copy): ${redNone ? lostSaid(redNone) : 'no guard line found to remove'}`);
+      ok(GUARD16.test(fedText) && /^\[ "\$#" -eq 3 \]/m.test(codexFed) && [none, empty, tooMany, codexOne].every((x) => x.rc !== 0 && x.named === 0 && x.told === 0 && x.signals === 0) && !!redNone && redNone.named >= 2 && redNone.told >= 2,
+        `(主开发 r14193 / r14212) A LOST ARGUMENT REFUSES THE SWEEP BEFORE ANY SCAN: the text the road fed, run with no argument (${lostSaid(none)}), with an empty first one (${lostSaid(empty)}), with one too many (${lostSaid(tooMany)}), and codex's text with one of its three (${lostSaid(codexOne)}) — RED (the guard line removed, a copy): ${redNone ? lostSaid(redNone) : 'no guard line found to remove'}`);
       // r14212 (4): A TEXT CUT between the function's closing brace and its call, ssh answering nought: the sweep did not run — RED (the end
       // mark's read cut, a copy): it reads as a sweep that found nothing
       const cutLive = await sweep16(WSm, SHELLS[0][1], { cut: true }), cutRed = await sweep16(NOMARK16, SHELLS[0][1], { cut: true });
@@ -1410,7 +1410,7 @@ try {
     // the first glob that matched nothing aborts the whole text, and both answer the failure sentinel the Resume refuses as the machine not
     // responding (主开发 r14163: the zsh red is the unit's own); the release's road under every other shell is said as read
     const H_REL = 'src/hosts.js', H_SRC = readRel(H_REL), { HostManager } = require(path.join(REPO, H_REL));
-    const RED14 = MC.load(H_REL, anchored(H_SRC, 'RC.remoteCommand(script, [conversationId])', '`set -- ${JSON.stringify(conversationId)}; ${script}`', 'the keeper probe as text to the login shell'), 'hosts-keeper-text').HostManager;
+    const RED14 = MC.load(H_REL, anchored(H_SRC, "RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', runLookScript(holder), 'sh', conversationId])", '`set -- ${JSON.stringify(conversationId)}; ${runLookScript(holder)}`', 'the keeper probe as text to the login shell'), 'hosts-keeper-text').HostManager;
     const CID = 'b3972_cid-14', SID = 'agentd-sid-14';
     const drive = async (HM, argv, withStore) => {
       const home = freshDir('kp14');

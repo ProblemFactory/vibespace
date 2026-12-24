@@ -94,7 +94,6 @@ export const ROWS = [
   ['src/left-behind.js', "try { process.kill(Number(m.pid), 'SIGTERM'); sent.push(m); }", 'starttime', 'same\\(first, m\\)', 'B-69a7 (c): a left-behind row on macOS, a person\'s press — its lstart read again at the signal (endPs), to that pid alone'],
   ['src/left-behind.js', "if (same(t, m)) { try { process.kill(Number(m.pid), 'SIGKILL')", 'starttime', 'same\\(t, m\\)', 'the same, after the grace: its lstart read again'],
   ['src/proc-identity.js', 'const kill = opts.kill || ((p, s) => process.kill(p, s));', 'identity', "verdict !== 'same'", 'THE choke point: a recorded identity judged same now'],
-  ['src/hosts.js', '[ -n "$cpid" ] && kill -0 "$cpid" 2>/dev/null || continue', 'probe', 'a remote session child — listing only', 'nothing'],
   ['src/hosts.js', 'kill -0 "$pid" 2>/dev/null && { echo "LOCK', 'probe', 'a remote lock — listing only', 'nothing'],
   ['src/hosts.js', 'kill -TERM ${p} && echo VS_OK', 'starttime', "then if vs_same_proc \\$\\{p\\} '\\$\\{t\\}'; then kill", 'a remote CLI the owner named: its number and the start its row carried, proven again on the signal\'s own line (B-55ac; vs_is_cli beside it)', 0],
   ['src/mounts.js', 'try { process.kill(pid, 0); return Math.floor(process.uptime() * 100); }', 'probe', 'cpu-ticks fallback on no-/proc', 'nothing'],
@@ -148,6 +147,7 @@ export const ROWS = [
   ['src/session-store.js', 'try { process.kill(pid, 0); return true; } catch { return false; }', 'probe', 'a claude lock pid (isLockClaude proves procStart)', 'nothing'],
   ['src/vnc.js', "try { process.kill(own.pid, 'SIGTERM'); } catch { return false; }", 'starttime', 'procStart\\(own\\.pid\\) !== own\\.start', 'its own VNC server (pid+start)', 3],
   ['src/writer-sweep.js', 'vs_same_proc "$cpid" "$cst"; then kill -TERM "$cpid"', 'identity', 'vs_same_proc "\\$cpid" "\\$cst"', 'a daemon session\'s CLI (its meta startTime still names it)', 0],
+  ['src/writer-sweep.js', 'else kill -0 "$2" 2>/dev/null; fi', 'probe', 'B-a69b: does a record still name its process (vs_rec_lives) — a record that holds no birth; one that does is asked by vs_same_proc. It ends nothing: the look for a run that still stands lists it (a resume goes into it, or is refused by name), and the sweep passes over the program of a fork or of a window on another conversation', 'nothing'],
   ['src/writer-sweep.js', 'kill -0 "$cpid" 2>/dev/null && echo "UNPROVEN:$cpid"', 'probe', 'B-0bd4 U1: a birth-less daemon meta\'s pid — does it answer (UNPROVEN: the resume is refused by name, never a signal)', 'nothing'],
   // int237: fork-flag-server-side's fork-resumed-parent kill — the pid is the lock the proof step read in the same pass
   ['src/ws-create.js', "try { process.kill(Number(lock.pid), 'SIGKILL'); } catch { }", 'scan', 'captureForkProof\\(', 'a pending fork\'s own CLI holding its parent\'s id (B-8b7b: the lock dir, the ppid walk to its wrapper and lockWrittenByItsPid read in the same proof step, 2 sightings)'],

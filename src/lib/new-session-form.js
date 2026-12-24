@@ -35,7 +35,7 @@ import { metaChanged } from '../task-delta.js'; // B-a858: a Task Group delta th
 import { t, tc, resolveLang } from './i18n.js';
 import { sessionDisplayName } from '../session-name.js';
 import { UI_ICONS } from './icons.js';
-import { terminalOnly, toolAllowlistFor, toolAllowlistArgs, worktreeCapsFor } from './agent-meta.js';
+import { terminalOnly, billingRow, toolAllowlistFor, toolAllowlistArgs, worktreeCapsFor } from './agent-meta.js';
 import { grainState } from './channel-filter-editor.js';
 import * as CF from '../channel-filter.js';   // THE channel door's verdict (rowNames) — the account model asks it (unit what-it-may-use)
 import { provRow, accLine, doorBtn, grantedAccountHtml, tickAccountHtml, keyRowHtml } from './may-use-rows.js';
@@ -46,6 +46,7 @@ import { openVaultWindow } from './vault-window.js';
 import { withCreateAccess } from '../new-session-spec.js';
 import { codexPermissionOf, codexFenceSays } from '../codex-permission-table.js'; // PURE: what each Codex mode is, as the adapter and the chat wrapper read it
 import { pendingBindVerdict } from './fork-groups.js'; // PURE: the task binds' rule — the session's OWN id, once announced
+import { defaultOnHost, machineLoginWords, machineLoginKey } from '../resume-account.js'; // PURE (B-a69b): what «Default» means on another machine, the start's own rule
 import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, toolChipText, accountRows, unknownSplit, chanCardShape, keyRows, keyTicksToWrite, lineageOf, liveGroupIds, vanishedTicks, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 
@@ -450,6 +451,52 @@ export function installNewSessionForm(App) {
     row.classList.add('ns-flash'); setTimeout(() => row.classList.remove('ns-flash'), 900);
   };
 
+  /** NOTHING PICKED, ANOTHER MACHINE (B-a69b, 主开发 r16701 (B) / (C)): what «Default» means there, before the press — the start's own rule
+   *  (src/resume-account.js defaultOnHost). `line` = it is not used there and the start runs on that machine's own login, named as far as it is known;
+   *  `refused` = the start would refuse it by name (a sign-in, a paired machine, logins sent), and Create is held on the same sentence. `key` = who that is as
+   *  one word (主开发 r16770: the create carries it, and the start compares it with what it finds there): 'default' = the default goes there itself; also where
+   *  that machine's own login IS the default no line is drawn, and the key says whose it was. That machine is being asked, or did not answer: said as that, no login named. */
+  const unheardThere = (host) => ({ key: 'unheard', line: t('{host} did not answer, so whose login is there is not known. Create asks it again. To start without knowing, pick {host}’s own login here.', { host }) });
+  App.prototype._nsDefaultThere = function (row, hostId, host) {
+    if (!row || !hostId) return {};
+    const be = row.backend || 'claude', own = this._nsAsking === hostId ? { login: null, state: 'asking' } : this._hostOwnLogin(hostId, be);
+    const d = defaultOnHost(row, { verdict: this._hostVerdicts?.[hostId]?.[row.id] || null, logins: this._usageLogins || null, login: own.login, ...this._hostSends(hostId) });
+    if (d.on === 'refused' && d.why === 'paired') return { refused: billingRow(be).apiKeys ? t('Your default, “{name}”, is not used on {machine}: a sign-in is never sent to a paired machine. Pick what runs there: {machine}’s own login, an account signed in there, or an API key.', { name: row.name || '?', machine: host })
+      : t('Your default, “{name}”, is not used on {machine}: a sign-in is never sent to a paired machine. Pick {machine}’s own login.', { name: row.name || '?', machine: host }) };
+    if (d.on !== 'machine' && !d.there) return d.on === 'refused' ? {} : { key: 'default' };
+    if (own.state === 'asking') return { key: 'asking', line: t('{host} is being asked whose login is there: this conversation would run on that login.', { host }) };
+    if (own.state === 'unheard') return unheardThere(host);
+    if (d.there) return { key: machineLoginKey(own.login) };
+    return { key: machineLoginKey(own.login), line: t('Your default, “{name}”, is not used on {host}: this conversation runs on {login}.', { name: row.name || '?', host, login: machineLoginWords(own.login, { t, hostName: host }) }) };
+  };
+  /** …the line, right under the account's row, standing also while that row is folded away. */
+  const byDefault = () => { const acct = $('input-account'); return !!acct && !acct.value && $('row-account')?.style.display !== 'none'; };
+  App.prototype._nsPaintThere = function (there) {
+    if (there !== undefined) this._nsThere = there;
+    const el = $('ns-acct-there'); if (!el) return;
+    const words = byDefault() ? this._nsThere?.line || '' : '';
+    if (el.textContent !== words) el.textContent = words;
+    el.hidden = !words;
+  };
+
+  /** …and WHO it names, as one word ('' = an account is picked, or this machine): what the create carries as `defaultTold`. */
+  App.prototype._nsNamedThere = function () { return byDefault() ? this._nsThere?.key || '' : ''; };
+  /** AT THE PRESS THAT MACHINE IS ASKED ANEW whose login is there (主开发 r16770: the line is as old as its last answer), the line saying so meanwhile. Bounded past
+   *  the hub's own wait for that machine. Not asked where the default goes there itself, or nothing is named. */
+  App.prototype._nsAskThere = async function (hostId) {
+    if (!hostId || ['', 'default'].includes(this._nsNamedThere())) return;
+    this._nsAsking = hostId;
+    try { const asked = this._askHostLogin(hostId, 25000); this._nsFollowAccounts(); await asked; } catch (e) { console.warn('[new session] the ask of whose login is there failed:', e); }   // the press goes on to be judged on what is drawn: never held for ever
+    finally { this._nsAsking = null; try { this._nsFollowAccounts(); } catch (e) { console.warn('[new session]', e); if (this._nsThere?.key === 'asking') this._nsPaintThere(unheardThere(this._hostLabel(hostId))); } }   // …nor on a line that says it is being asked
+  };
+  /** …AND THE PRESS IS HELD ONCE where another login than the one under it is named now (`told`), or none any more with «Default» still picked (the default was cleared or
+   *  changed meanwhile), or one now where none was at the press; and always where that machine did not answer: the start would refuse by name, with the form gone → the sentence to say | '' */
+  App.prototype._nsOtherThere = function (told, host) {
+    const now = this._nsNamedThere();
+    if (now === 'unheard' || now === 'asking') return this._nsThere.line;
+    return now !== told && (told ? now || byDefault() : now && this._nsThere?.line) ? this._nsThere?.line || t('what “Default” means on {host} has changed since', { host }) : '';
+  };
+
   // ── FOOTER ──────────────────────────────────────────────────────────────────
   App.prototype._nsRefusal = function () {
     const here = $('row-account')?.style.display === 'none' ? '' : $('input-account')?.selectedOptions?.[0]?.dataset.here || '';   // «Default» stands and its account cannot run on the machine picked
@@ -459,6 +506,7 @@ export function installNewSessionForm(App) {
   };
   App.prototype._nsPaintFoot = function () {
     const box = $('ns-foot-info'); if (!box || !this._ns) return;
+    this._nsPaintThere?.();
     const no = this._nsRefusal();
     if (no) { box.innerHTML = `<span class="ns-refuse" role="status">✕ ${escHtml(t('Cannot create yet: {why}', { why: no.text || t(no.key) }))}</span>${no.row === 'account' && no.text ? `<button type="button" class="ns-chip" data-chip="account">${escHtml(t('Change this'))}</button>` : ''}`; box.dataset.refused = no.row; return; }   // an account that cannot be used: the way to its row
     box.dataset.refused = '';

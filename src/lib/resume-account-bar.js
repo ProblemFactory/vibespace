@@ -7,7 +7,7 @@ import { t, deviceLocale } from './i18n.js';
 import { dateOf } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { UI_ICONS } from './icons.js';
 import { billingRow } from './agent-meta.js';
-import { resumeAccountWords, candidateLabel } from '../resume-account.js';
+import { resumeAccountWords, candidateLabel, firstWay } from '../resume-account.js';
 
 const dayOf = (ms) => {
   return dateOf(ms, { full: true, words: true });   // inside the refusal SENTENCE: «2026年11月12日» (the .403 prep mirror)
@@ -64,8 +64,9 @@ export function heldAccountNote({ holder = '', machine = false, named = false, p
 }
 
 /** The refusal bar for `verdict` (a refused resumeAccountVerdict). `relogin(door)` runs the relogin door; `resume(id)`
- *  resumes on the picked account. The caller puts the bar where the Resume bar was. */
-export function resumeAccountBar(verdict, { backend = 'claude', hostName = '', relogin, resume, switchBilling = null, apart = false } = {}) {
+ *  resumes on the picked account — no answer, `{ checking }` or `{ pending }` (another start of it is on its way) = this press started nothing, and its button lives again. `closed()` = the picker was
+ *  closed. The caller puts the bar where the Resume bar was. */
+export function resumeAccountBar(verdict, { backend = 'claude', hostName = '', relogin, resume, closed, switchBilling = null, apart = false } = {}) {
   const words = resumeAccountWords(verdict, { t, date: dayOf, hostName });
   const bar = document.createElement('div');
   bar.className = 'chat-resume-bar chat-account-bar';
@@ -77,13 +78,24 @@ export function resumeAccountBar(verdict, { backend = 'claude', hostName = '', r
   const doors = document.createElement('div');
   doors.className = 'chat-account-doors';
   const re = verdict.doors.find((d) => d.kind === 'relogin');
-  const sw = verdict.doors.find((d) => d.kind === 'switch') || { to: [] };
+  const all = (verdict.doors.find((d) => d.kind === 'switch') || { to: [] }).to;
+  const machine = (verdict.host && billingRow(backend).pickLoginHost) || billingRow(backend).globalLogin;   // on another machine: that machine's own login, in New Session's words
+  const labelOf = (c) => candidateLabel(c, { t, machine, hostName });
+  const start = (btn, id) => { btn.disabled = true; bar.dataset.pressed = '1'; const r = resume?.(id); if (!r || r.checking || r.pending) { btn.disabled = false; delete bar.dataset.pressed; } };
+  // NOTHING PICKED FOR IT, and the default is not used on that machine (B-a69b, 主开发 r16701 (A)): the first way on is ONE press, named by the login it runs
+  // on; the accounts that run there stand behind «Use another account». The pick is saved with the conversation, as every pick made here
+  const first = firstWay(verdict), sw = { to: first ? all.slice(1) : all };
+  if (first) {
+    const b = button('chat-account-first', UI_ICONS.refresh, t('Resume on {login}', { login: labelOf(first) }));
+    b.onclick = () => start(b, first.id);
+    doors.append(b);
+  }
   if (re && words.relogin) {
     const b = button('chat-account-relogin', UI_ICONS.wrench, words.relogin);
     b.onclick = () => relogin?.(re);
     doors.append(b);
   }
-  const swBtn = button('chat-account-switch' + (re ? ' secondary' : ''), UI_ICONS.swap, words.switch);
+  const swBtn = button('chat-account-switch' + (re || first ? ' secondary' : ''), UI_ICONS.swap, words.switch);
   // B-a5a4 cure 3: a HELD conversation whose switch can offer nothing gets no switch button — a greyed door that always refuses;
   // its words say why (only the holder's own login can run it). The words decide it (resumeAccountWords switchDoor, PURE).
   if (words.switchDoor) doors.append(swBtn);
@@ -93,29 +105,26 @@ export function resumeAccountBar(verdict, { backend = 'claude', hostName = '', r
   const sel = document.createElement('select');
   sel.className = 'session-config-select';
   sel.setAttribute('aria-label', words.switch);
-  const machine = (verdict.host && billingRow(backend).pickLoginHost) || billingRow(backend).globalLogin;   // on another machine: that machine's own login, in New Session's words
   for (const c of sw.to) {
     const o = document.createElement('option');
     o.value = c.id;
-    o.textContent = candidateLabel(c, { t, machine });
+    o.textContent = labelOf(c);
     sel.append(o);
   }
   if (sw.to.length) sel.value = sw.to[0].id; // PRE-FILLED: the first candidate (the pool when one can serve)
   const go = button('chat-account-go', UI_ICONS.refresh, t('Resume on this account'));
   go.onclick = () => {
-    if (!sel.value) return;
-    go.disabled = true;
-    resume?.(sel.value);
+    if (sel.value) start(go, sel.value);
   };
   const cancel = button('chat-account-cancel secondary', '', t('Cancel'));
-  cancel.onclick = () => { pick.hidden = true; swBtn.setAttribute('aria-expanded', 'false'); };
+  cancel.onclick = () => { pick.hidden = true; swBtn.setAttribute('aria-expanded', 'false'); closed?.(); };
   pick.append(sel, go, cancel);
   if (sw.to.length) {
     swBtn.setAttribute('aria-expanded', 'false');
     swBtn.onclick = () => {
       pick.hidden = !pick.hidden;
       swBtn.setAttribute('aria-expanded', String(!pick.hidden));
-      if (!pick.hidden) sel.focus();
+      if (!pick.hidden) sel.focus(); else closed?.();
     };
   } else {
     swBtn.disabled = true;
@@ -136,4 +145,34 @@ export function resumeAccountBar(verdict, { backend = 'claude', hostName = '', r
     bar.append(none);
   }
   return bar;
+}
+
+/** ITS OWN RUN STILL STANDS ON THAT MACHINE (row B-a69b, 主开发 r16770: no start ends it unless a person asks for that end): the refusal's sentence (`why`) and the two
+ *  ways, one press each: `back` into it as it runs (null: that way is not offered); `end` it and start on what was chosen (`on`, a login's name), with what that costs in plain words */
+export function runStandsBar({ why = '', on = '', back, end } = {}) {
+  const bar = document.createElement('div');
+  bar.className = 'chat-resume-bar chat-account-bar chat-run-stands';
+  const note = document.createElement('div');
+  note.className = 'chat-resume-note';
+  note.innerHTML = `${UI_ICONS.alert || ''}<span></span>`;
+  note.querySelector('span').textContent = why;
+  const doors = document.createElement('div');
+  doors.className = 'chat-account-doors';
+  const into = button('chat-run-back', UI_ICONS.refresh, t('Go back into it as it runs')), over = button('chat-run-end secondary', '', on ? t('End it and start on {login}', { login: on }) : t('End it and start again'));
+  const press = (run) => () => { into.disabled = true; over.disabled = true; bar.dataset.pressed = '1'; run?.(); };
+  into.onclick = press(back); over.onclick = press(end);
+  doors.append(...(back ? [into] : []), over);
+  const cost = document.createElement('div');
+  cost.className = 'chat-account-none';
+  cost.textContent = t('If it is in the middle of a turn, ending it cuts that turn off.');
+  bar.append(note, doors, cost);
+  return bar;
+}
+
+/** MAY A STANDING BAR BE DRAWN ANEW (row B-a69b: that machine answered, and the words or the ways on are others now)? never under a press or an open picker */
+export const barStands = (bar) => !!bar.dataset.pressed || bar.querySelector('.chat-account-pick')?.hidden === false;
+/** …and the keyboard stays where it was: on the same button of the bar that took its place */
+export function redrawBar(old, draw) {
+  const at = old.contains(document.activeElement) ? document.activeElement.className : '', bar = draw();
+  if (at && bar) [...bar.querySelectorAll('button')].find((b) => b.className === at)?.focus();
 }
