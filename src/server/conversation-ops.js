@@ -957,14 +957,22 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   const endedTarget = (cid, r) => { const d = typeof endedGroups === 'function' ? endedGroups(cid, { cwd: r.cwd || null, hostId: r.host || null, endedAt: (r.ended && r.ended.at) || null }) : { groups: [], inherited: null, groupsUnreadable: true }; return targetOf({ conversationId: cid, webuiId: null, groups: d.groups, ...unknownOf(d), ...require('./groups-hold.js').fact() }, d.inherited); };
   // the resume and the archive judge it as the list does: by its kept record too (one small read), where the sessions list names no folder of it, or the record another machine than this hub (in a home that
   // several machines share the list's row may name none: it is of before the end). A reader that throws, at the record or at that second look: its groups are not known, and asking again may tell
-  const endedOf = async (target) => {
+  // `seen.list` = the list's answer for its key, where it was asked here (the resume asks it once)
+  const endedOf = async (target, seen = {}) => {
     let d = null, k = null; try { d = deadOf(target); } catch { return null; }
     if (!d) return d;
-    const untold = { ...d, groups: [], inherited: null, groupsUnreadable: true, folderUnknown: false };
-    try { k = await resumeFactsOf(d.sessionKey); } catch { return untold; }   // whether it ended on another machine is not known
+    const untold = () => ({ ...d, groups: [], inherited: null, groupsUnreadable: true, folderUnknown: false });
+    try {
+      const key = d.sessionKey; k = await resumeFactsOf(key);
+      // row B-11fa: the kept records are in memory now: asked again where they were not. A program nothing named is Claude's by a guess: they may name it, else the list read anew does. Its record, its archived mark
+      // and its start stand under that name
+      if (d.askAnew || d.guessed) d = deadOf(target) || d;
+      if (d.guessed) { try { seen.list = await listedRow(key); } catch { seen.list = null; } d = deadOf(target) || d; }
+      if (d.sessionKey !== key) { seen.list = null; k = await resumeFactsOf(d.sessionKey); }
+    } catch { return untold(); }   // whether it ended on another machine is not known
     const far = !!k && require('../task-membership.js').onOtherMachine(k.hostId);
     if (!far && !(k && k.cwd && d.folderUnknown === true)) return d;
-    try { return deadOf(target, { cwd: k.cwd || null, hostId: k.hostId || null, endedAt: k.stoppedAt || null }) || d; } catch { return far ? untold : d; }
+    try { return deadOf(d.sessionKey, { cwd: k.cwd || null, hostId: k.hostId || null, endedAt: k.stoppedAt || null }) || d; } catch { return far ? untold() : d; }
   };
   /** …and where two machines are named for it, no later ask tells: the refusal says who can still do it (the person's own doors ask no grant) */
   const byHand = (d, v, act) => (v && v.code === 'groups_unreadable' && d.folderUnknown === 'machines' ? `; the person can still ${act} it from its card in the sidebar` : '');
@@ -1172,11 +1180,11 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
         const key = keyOf(s);
         return { ok: false, code: 'not_ended', why: 'there is nothing to resume — message it instead (its link is in this answer)', noticeName: idOf(s) || id, sessionKey: key, sessionId: id, link: key ? `vibespace://conversation/${key}` : null };
       }
-      let d = await endedOf(args.target);
+      const seen = {}; let d = await endedOf(args.target, seen);
       if (!d || !d.conversationId) return { ok: false, code: 'not_found', why: NO_SUCH, noticeName: args.target || null };
       const label = d.name || args.target;
       const judged = () => reach(targetOf({ conversationId: d.conversationId, webuiId: null, groups: Array.isArray(d.groups) ? d.groups : [], ...unknownOf(d), ...require('./groups-hold.js').fact() }, d.inherited !== undefined ? d.inherited : lineageOfIds(Array.isArray(d.groups) ? d.groups : [])));   // the hold's fact: an ended record's groups are read from the held store too   // lane lg-group-parents (restack 415): + the lineage the wiring read with the record (endedKeyOf — as the archive's)
-      let v = judged(), inList = null;
+      let v = judged(), inList = seen.list || null;
       const askList = async () => inList || (inList = (await listedRow(d.sessionKey)) || { answered: false, row: null });
       // WHERE A GROUP DECIDES and neither the last list nor its kept record names its folder, the list is asked for its row BEFORE the refusal (what the mode asks for further
       // down, asked once: at most one fresh sweep), and it is judged by the folder that names: refused first, such a key never came to that ask, and on a hub no page polls nothing
@@ -1300,6 +1308,21 @@ const endedRuns = new WeakMap();   // activeSessions → Map(webui id → runVal
 // is not to be known). The same list, the same bound. A run that a start of the hub finds dead lands the same way (row B-89ee: src/server/boot-restore.js owedByDead, off its record)
 const endedPicks = new WeakMap();   // activeSessions → Map(webui id → the few facts settlePicks reads)
 const endedOwing = (activeSessions) => (activeSessions && endedPicks.get(activeSessions)) || new Map();
+// …AND WHERE IT WORKED (row B-11fa), by the conversation it addressed (a fork that waits addresses none): one that ends by itself on a paired machine keeps no record, and a record from before that run
+// would be taken for the last word. The same list a server instance, the same bound
+const endedPlaces = new WeakMap();   // activeSessions → Map(conversation id → { backend, cwd, hostId, at })
+function notePlace(activeSessions, session) {
+  const cid = addressableId(session); if (!cid) return;
+  let places = endedPlaces.get(activeSessions);
+  if (!places) endedPlaces.set(activeSessions, places = new Map());
+  places.delete(cid); places.set(cid, { backend: session.backend || 'claude', cwd: session.cwd || null, hostId: session.host || null, at: Date.now() });
+  if (places.size > RUNS_KEPT) places.delete(places.keys().next().value);
+}
+/** `key` = `<program>:<id>` → { cwd, hostId, at } | null: this hub saw no end of it since its own start (or RUNS_KEPT others since) */
+function endedPlaceOf(activeSessions, key) {
+  const k = String(key || ''), i = k.indexOf(':'), n = endedPlaces.get(activeSessions)?.get(k.slice(i + 1));
+  return n && n.backend === k.slice(0, i) ? { cwd: n.cwd, hostId: n.hostId, at: n.at } : null;
+}
 /** a start's pick that is let go is said (主开发 r16791): one journal line a window, by its code, the kinds of pick alone and never a value */
 function saidDropped(id, code, kinds) { if (kinds.length) console.warn(PICKS.droppedLine(id, code, kinds)); }
 const keepsConversations = (backend) => { try { return !!require('../harnesses').harnessOf(backend || 'claude').store; } catch { return false; } };
@@ -1325,6 +1348,7 @@ function noteRun(activeSessions, id, session, { stands = null } = {}) {   // sta
   if (!runs) endedRuns.set(activeSessions, runs = new Map());
   runs.delete(id); runs.set(id, v);
   if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value);
+  notePlace(activeSessions, session);
   noteOwed(activeSessions, id, session, { stands });
 }
 /** …and what it owed, alone: asked at each end above, and of a run found dead at the hub's start. `sure` = only where the whole of it is known to be for the conversation it showed: anything else stays with its record,
@@ -1392,6 +1416,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, noteOwed, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, keyOpened, beforePlan,
+  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, noteOwed, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, keyOpened, beforePlan,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

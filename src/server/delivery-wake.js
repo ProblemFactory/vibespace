@@ -372,7 +372,9 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
    *  page shows it un-archived learns why a result waits) */
   const archivedWhy = (key, why) => { try { return typeof seams.unarchiveOwed === 'function' && seams.unarchiveOwed(key) ? 'archived; its un-archive is not saved yet' : why; } catch { return why; } };
   async function onEndedWake(cid, entry) {
-    const k = seams.keyOf(cid);
+    let k = seams.keyOf(cid);
+    // row B-11fa: nothing in memory names its program (the kept records are read off the loop after a start): its record is asked, and by then the key says it. Never Claude's for one of another program
+    if (k && k.guessed) { try { await seams.factsOf(k.sessionKey); k = seams.keyOf(cid) || k; } catch (e) { log(`[delivery-wake] ${cid}: which program it is of could not be read (${(e && e.code) || 'an error'})`); } }
     if (!k || !k.sessionKey) return { outcome: 'failed', why: 'no conversation key for it' };
     const key = k.sessionKey, backend = key.slice(0, key.indexOf(':')) || 'claude';
     const archived = seams.isArchived(key);
@@ -471,12 +473,12 @@ function automationVerbs({ jobs = () => null, keyNameOf = () => null, groupsOf =
         // …by what that conversation is called NOW (groups-hold ownerNow, row B-34bd): what a key was given, or left out of, moved with it, and a key's opened row goes by that name too (automation-engine openedMoved)
         const H = require('./groups-hold.js'), unnamed = H.ownerUnread(top), owner = H.ownerNow(top);
         if (unnamed) return { ok: false, code: 'groups_unreadable', why: unnamed.error };
-        let groups = [], inherited = [], unread = false, lost = false;   // lane lg-group-parents (restack 415): the owner's ancestors — a read that throws is null (unreadable, never «no parents»)
-        if (typeof ownerFactsOf === 'function') { try { const f = owner ? ownerFactsOf({ now: owner, record: top.owner }) : null; unread = !!f && f.groupsUnreadable === true; lost = (unread && (f.folderUnknown === 'machines' && read !== true ? read : f.folderUnknown)) || false; groups = f && Array.isArray(f.groups) ? f.groups : []; inherited = !f ? [] : f.inherited === null ? null : Array.isArray(f.inherited) ? f.inherited : (groups.length ? null : []); } catch { groups = []; inherited = null; } }   // restack 416 (r311 (d)): groups and ancestors in ONE read
+        let groups = [], inherited = [], unread = false, lost = false, old = false;   // lane lg-group-parents (restack 415): the owner's ancestors — a read that throws is null (unreadable, never «no parents»)
+        if (typeof ownerFactsOf === 'function') { try { const f = owner ? ownerFactsOf({ now: owner, record: top.owner }) : null; unread = !!f && f.groupsUnreadable === true; old = unread && f.askAnew === true; lost = (unread && (f.folderUnknown === 'machines' && read !== true ? read : f.folderUnknown)) || false; groups = f && Array.isArray(f.groups) ? f.groups : []; inherited = !f ? [] : f.inherited === null ? null : Array.isArray(f.inherited) ? f.inherited : (groups.length ? null : []); } catch { groups = []; inherited = null; } }   // restack 416 (r311 (d)): groups and ancestors in ONE read
         else { try { groups = owner ? (groupsOf(owner) || []) : []; } catch { groups = []; } if (groups.length) { if (typeof lineageOf !== 'function') inherited = null; else { try { const l = lineageOf(owner); inherited = Array.isArray(l) ? l : null; } catch { inherited = null; } } } }   // (r311 (b)): groups with no reader wired are unknown
         const v = owner ? reach({ conversationId: owner, webuiId: null, groups, inherited: inherited || [], ...(inherited === null || unread ? { groupsUnreadable: true } : {}), ...(lost ? { folderUnknown: lost } : {}), ...require('./groups-hold.js').fact() }) : null;   // the hold's fact: while held the owner's groups are UNKNOWN   // lane lg-group-parents (restack 415): + the lineage
         if (!v || !v.ok) { const why = (v && v.code === 'groups_unreadable' && v.why) || '', two = why && lost === 'machines';
-          return { ok: false, code: (v && v.code) || 'not_granted', why: two ? `${why}; the person can still set it on the job's own card` : why || 'the key does not reach that job', ...(two ? { doubt: { now: owner } } : {}) }; }
+          return { ok: false, code: (v && v.code) || 'not_granted', why: two ? `${why}; the person can still set it on the job's own card` : why || 'the key does not reach that job', ...(two || (why && old) ? { doubt: { now: owner } } : {}) }; }
         return { ok: true, job, owner };
       };
       let j = judged();

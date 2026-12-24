@@ -291,7 +291,7 @@ const programMissing = (r) => !!r && r.code === 'ENOENT';
 let liveKeepExitedAfterError = null;
 let liveMarkAfterErrorStart = null;
 let bootMetaReadsOnLoop = 0;   // r10118: records the last restore read on the loop (none in hand) — said in its line   // r7701 (2): the live instance's start mark (the wake road reaches it here)
-let liveFollowHolder = null, liveKeptRecordOf = null, liveKeptUnreadOf = null;   // B-4373 slice 1a (r10995 (b)): the live instance's kept-record follow (the move's judge reaches it here)
+let liveFollowHolder = null, liveKeptRecordOf = null, liveKeptUnreadOf = null, liveKeptPlaceOf = null;   // B-4373 slice 1a (r10995 (b)): the live instance's kept-record follow (the move's judge reaches it here)
 let liveLeftRecordOf = null;   // row B-8604: the live instance's read of a record its start kept as an orphan (leftRunOf)
 /** r12958's named cure (lane lg-providers): a Codex resume still loading when the hub went down, from the wrapper's META (its
  *  `resumeLoading`, kept there while the load stands) → the session's `_resumeLoad` fact, or null. PURE.
@@ -1637,6 +1637,18 @@ async function keptRecordOf(key) {
   const e = keptStopped.get(String(key || ''));
   return e ? { sockFile: e.sockFile, meta: e.meta, id: e.id } : null;
 }
+/** …WHERE ITS LAST RUN WORKED, from MEMORY ALONE (row B-11fa: a judge that waits for nothing): the last end this hub saw since its own start (conversation-ops `endedPlaceOf`: every one, whatever machine it
+ *  was on), `sure`: no later run of it on this hub's roads ended; else the record kept of it, which says nothing of a run after it (one that ends by itself on a paired machine keeps none).
+ *  → { cwd, hostId, stoppedAt, sure? } | null: none is kept | { unread: true }: the earlier boots' records are not in memory yet, and none is there under this key (the ask starts that read, nothing awaited) */
+const SAME_END_MS = 60000;   // a record is written, and dated, within this of the end it is of
+function keptPlaceOf(key) {
+  const e = keptStopped.get(String(key || '')), f = e ? require('./resume-line.js').keptFacts(e) : null, n = require('./conversation-ops.js').endedPlaceOf(activeSessions, key);
+  if (n && (!f || (f.stoppedAt || 0) <= n.at + SAME_END_MS)) return { cwd: n.cwd, hostId: n.hostId, stoppedAt: n.at, sure: true };
+  if (f) return { cwd: f.cwd, hostId: f.hostId, stoppedAt: f.stoppedAt };
+  if (keptWhole) return null;
+  if (!keptLoaded) loadKept();
+  return { unread: true };
+}
 async function stoppedSessions() {
   await loadKept();
   const live = new Set(); // the conversations live sessions ADDRESS (addressableId: a pending fork addresses none — r2)
@@ -2971,7 +2983,7 @@ async function readoptOrphanKeeperSessions() {
   liveKeepExitedAfterError = keepExitedAfterError;   // B-882d: this hub's instance (session-stdout's teardown reaches it through the module)
   liveMarkAfterErrorStart = markAfterErrorStart;   // r7701 (2): the wake road's start mark, the same way
   liveKeptUnreadOf = (sock) => keptUnread.get(sock) || keepsUnsettled.has(sock);   // 主开发 r16359: a record that stands and could not be read is said as that, never as none
-  liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
+  liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf; liveKeptPlaceOf = keptPlaceOf;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
   liveLeftRecordOf = async (sock) => JSON.parse(await fs.promises.readFile(path.join(META_DIR, sock + '.json.orphan'), 'utf-8'));   // row B-8604: one file, by its name, off the loop
   liveKept = { keepMayRun, dropMayRunOf };   // B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
   return { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions, reopenPipeSession,
@@ -3090,6 +3102,7 @@ module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, la
   keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)),
   markAfterErrorStart: (...a) => (liveMarkAfterErrorStart ? liveMarkAfterErrorStart(...a) : Promise.resolve(false)),
   followHolder: (...a) => (liveFollowHolder ? liveFollowHolder(...a) : Promise.resolve(false)),
+  keptPlaceOf: (key) => (liveKeptPlaceOf ? liveKeptPlaceOf(key) : null),   // row B-11fa: where a stopped conversation last worked, for the wiring's one judge of its groups (no hub's instance yet: nothing is kept)
   keptRecordOf: (...a) => (liveKeptRecordOf ? liveKeptRecordOf(...a) : Promise.resolve(null)) };   // B-4373 slice 1a: the move's judge reads the last wrapper's id from it // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)
 // B-0bd4 U2: the may-run reason, its PURE record, and the running hub's writer of it (null before a create, or when none ran)
 Object.assign(module.exports, { oneWalk: { ONE_WALK_MS, WALK_ARGS_BYTES, walkCalls, fuserBlocks, pgrepHeld, ereQuote, programMissing } });   // r10686: the one walk's PURE reads (test-boot-probe-one-walk)
