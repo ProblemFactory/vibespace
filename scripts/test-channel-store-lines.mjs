@@ -229,20 +229,21 @@ console.log('④ an account removed: a write that still waits when the removal h
   const under = (o) => { const out = []; const walk = (d) => { let ns = []; try { ns = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const n of ns) { const p = path.join(d, n.name); if (n.name === A || p.includes(`/${A}/`)) out.push(path.relative(o.dir, p)); if (n.isDirectory()) walk(p); } }; walk(o.dir); return out; };
   /** the making of the messages' folder and, below it, of the reactions' is held; a second message waits behind the first; the account leaves (or not) meanwhile */
   const scene = async (edits, tag, { remove = true, again = false } = {}) => {
-    const Smod = copy([WAIT, ...edits], tag), o = open({}, Smod), app = gate(), dirOf = path.dirname(logOf(o)), M0 = fs.promises.mkdir; let held = 0;
-    fs.promises.mkdir = async function (p, ...a) { if (held < 2 && `${p}/`.startsWith(`${dirOf}/`)) { held++; await app.p; } return M0.call(this, p, ...a); };
+    const Smod = copy([WAIT, ...edits], tag), o = open({}, Smod), msgs = gate(), side = gate(), dirOf = path.dirname(logOf(o)), M0 = fs.promises.mkdir; let held = 0;
+    fs.promises.mkdir = async function (p, ...a) { if (held < 2 && `${p}/`.startsWith(`${dirOf}/`)) { held++; await (path.resolve(p) === path.resolve(dirOf) ? msgs : side).p; } return M0.call(this, p, ...a); };
     const out = {};
     try {
       const a = o.st.appendRecords(A, C, [rec(1, T)]), b = o.st.appendRecords(A, C, [rec(2, T)]), c = o.st.appendSide(A, C, [{ k: 'rx', msg: 'm000001', at: T, form: 'delta', op: 'add', key: 'ok', actor: { id: 'p1', name: '' }, src: 'event', rid: 'r1' }]);
       out.held = await turns(() => held === 2);
       if (remove) { const p = await o.st.purgeAccount(A); out.done = p.done; out.at = under(o); }
       if (again) await o.st.adapters.update((ad) => { ad.adapters.push({ id: A, kind: 'made-up' }); });
-      app.go();
       const told = (p) => p.catch((e) => ({ appended: 0, code: e && e.code }));   // a copy that asks nobody may still be refused by its read of the log
-      const [x, y, z] = await Promise.all([a, b, c].map(told));
-      Object.assign(out, { appended: x.appended + y.appended, side: z.appended, gone: x.gone === true && y.gone === true && z.gone === true, left: under(o) });
+      // ONE MAKING AFTER THE OTHER: the first writer takes its own empty folder away, and that is the folder above the second's. Let go together, the second
+      // was refused by the system while its parent went from under it (red once on the runner), and which of the two came first was the machine's
+      const ends = [a, b, c].map(told); msgs.go(); const [x, y] = await Promise.all(ends.slice(0, 2)); side.go(); const z = await ends[2];
+      Object.assign(out, { codes: [x, y, z].map((r) => r.code || null).join(), appended: x.appended + y.appended, side: z.appended, gone: x.gone === true && y.gone === true && z.gone === true, left: under(o) });
       if (remove) { const l = await o.st.appendRecords(A, C, [rec(3, T)]); out.later = { appended: l.appended, gone: l.gone === true, stand: linesOf(o).map(idOf).join(), left: under(o).length }; }
-    } finally { fs.promises.mkdir = M0; app.go(); }
+    } finally { fs.promises.mkdir = M0; msgs.go(); side.go(); }
     shut(o); return out;
   };
   const g = await scene([], 'removed');
