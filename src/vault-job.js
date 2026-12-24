@@ -406,10 +406,11 @@ function refusedOutcome(exit) {
 }
 
 /** DOES THE CARD SHOW ALL OF THIS? (主开发 r17136) A card that ends a line early, or masks a part of it that looks like a secret, is no ask for what it leaves out: a door that takes the card for
- *  the ask (src/job-shown.js vaultAsks) asks here, so the card's bound stands once. `words` = a command's words, or a folder alone; measured in the longest form the card may draw them in, so it errs to «no» */
+ *  the ask (src/job-shown.js vaultAsks) asks here, so its bound stands once: CARD_LINE_MAX, below what the card's facts hold whole (CARD_PART_MAX and its parts), so it errs to «no».
+ *  `words` = a command's words, or a folder alone; measured in the longest form the card may draw them in, and before any cut: a cut leaves out half of a ⟦U+XXXX⟧ mark, so a line cut at the bound may come out shorter than it */
 function cardShowsAll(words) {
   const list = words.map(String), drawn = list.map((w) => JSON.stringify(HC.revealHidden(w))).join(' ');
-  return cardClip(drawn).length < CARD_LINE_MAX && [drawn, list.join(' ')].every((t) => !require('./secret-shapes.js').redactSecrets(t).redacted);   // loaded where it is asked: a job's own wrapper loads this file at each start
+  return cardWhole(drawn).length < CARD_LINE_MAX && [drawn, list.join(' ')].every((t) => !require('./secret-shapes.js').redactSecrets(t).redacted);   // loaded where it is asked: a job's own wrapper loads this file at each start
 }
 
 module.exports = {
