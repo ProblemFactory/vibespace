@@ -63,6 +63,7 @@ async function branchOf(ask, { activeSessions, adapter = null, harness = null } 
   // (a copy the program's own store makes, OpenCode's, comes up in the mode of the LAST MESSAGE, not in one picked since, and nobody here reads which that was: whatever mode its source keeps is named, round 718)
   const copied = capsOf(backend).forkBy === 'store';
   const m = KEEPS.branchMode({ kept, today, own: kept === '' || today ? null : copied ? kept : await own(), order: SP.permissionOrder, asks: SP.strictestPermission });
+  if (copied && !today && kept && !KEEPS.isWidest(kept, SP.permissionOrder)) m.from = 'kept';   // (…taken from the source then, and saved with the copy: one that ends before its first message would come back in that other mode)
   const taken = m.from === 'kept' || m.from === 'asks', mode = m.mode;
   if (deaf(ask) && kept !== '' && !KEEPS.isWidest(kept, SP.permissionOrder)) return kept === null ? { ok: false, code: 'store_unread', message: UNREAD, i18n: { key: UNREAD } } : { ok: false, code: 'fork_mode_not_taken', message: NO_MODE_THERE, i18n: { key: NO_MODE_THERE } };
   return { ok: true, mode, runs: deaf(ask) ? '' : laid.mode || mode, from: laid.mode ? 'args' : m.from, keep: !!m.mode && (m.from === 'same' ? !!picked : taken),

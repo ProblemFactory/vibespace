@@ -1218,6 +1218,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (pooledPv) {
               // the record a move onto this fallback left in the engine's carry (the resume of a conversation the pool moved): the session takes it now
               if (data.resumeId && !data.fork) { try { const rec = poolChooser?.(spawnAccount.id, { resumeOf: String(data.resumeId), carryRecord: true }); if (rec && rec.provider === pooledPv) { const was = data.restartOf && data.restartOf.modelOf; poolFallbackRec = was && typeof was.saved === 'string' ? { ...rec, savedModel: was.saved } : rec; } } catch { } }   // r15186: …with the model saved beside the conversation as the fallback began (one saved since stands at the move back)
+              // (row B-a545: the pick that a login would not take may be this member's own row: it is the command then, and nothing is said. It is not saved with the fork: the pool goes back to its logins)
+              if (data._pickLeft) { const has = accounts.providerModelFor(pooledPv, backend, data._pickLeft); if (has && has.ok) { data.model = data._pickLeft; data._modelOrigin = 'chosen'; data._pickLeft = null; } }
               const pm = pvModelHere(pooledPv);
               if (pm && !pm.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: pm.code, message: pm.message })); return; }
               if (pm) {   // the member's own row is what the spawn COMMANDS (the command was fixed before the member was known)

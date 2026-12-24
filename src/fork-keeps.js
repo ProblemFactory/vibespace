@@ -2,7 +2,7 @@
 /**
  * PURE — WHAT A BRANCH KEEPS OF THE CONVERSATION IT COMES FROM (row B-a545, 主开发 r16905 / r16912, lane bl-accounts).
  *
- * THE LAW: a branch never starts with more leave than its source keeps, and never with more than a branch takes today.
+ * THE LAW: a branch never starts with more leave than its source keeps, and never with more than its create would take without this rule (⑤ names the one exception).
  *  ① THE PERMISSION MODE is the narrower of two: the one the source keeps (saved with it; with none saved, the one its program runs in now) and the one a branch would take without this rule (what its
  *    create names: the instance's default). A source that keeps a wider one gives nothing away: the default stands.
  *  ② THE ORDER of a program's modes is written once, in its own descriptor (`spawn.permissionOrder`, «a < b = c < d», narrow to wide). A pair it cannot order (a word it does not hold, a setting nobody
@@ -11,7 +11,9 @@
  *  ③ THE TOOLS come along where they narrow, and only there: a tool switched off for the source is off in the branch; a sandbox or an approval picked by hand (Codex) comes where it keeps within the mode the
  *    branch starts in (src/codex-permission-table.js codexPickWithin, each half by itself). A tool let through without asking, or a wider sandbox, stays behind, whoever names it: the source, or the branch's create.
  *  ④ WHAT WAS TAKEN FROM THE SOURCE IS KEPT WITH THE BRANCH (src/stated-picks.js), else its next start would take the default again. What was the default is not.
- *  ⑤ WHERE THE CREATE NAMES NONE, a source's mode that equals the program's own setting is named all the same: that setting may be widened later, and the branch's was its source's (round 718).
+ *  ⑤ WHERE THE CREATE NAMES NONE, a source's mode that equals the program's own setting is named all the same, and saved where somebody picked it: that setting may be widened later (round 718).
+ *    A COPY THAT THE PROGRAM'S OWN STORE MAKES (OpenCode) comes up in the mode of its last message, and nobody here reads which that was. So it is named the mode its source is in, a wider one than
+ *    that message's too, and a narrower one than the program's widest is saved with it.
  * The reader of what a source keeps, and the one caller of this: src/server/fork-start.js.
  */
 const { codexPickWithin, CODEX_APPROVALS, CODEX_POLICY_TYPES } = require('./codex-permission-table.js');
