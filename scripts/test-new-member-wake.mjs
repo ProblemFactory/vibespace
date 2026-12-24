@@ -1061,6 +1061,7 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
   // (c) COLD pool — the pool RESTARTS such a conversation through the client
   {
     const w = await walled({ hot: false });
+    for (let k = 0; k < 400 && !(w.linkOf(w.A._webuiId) === w.NEW && w.coldRestarts() >= 1); k++) await tick(20);   // until the setup stands, never a fixed 20 ms: the restart waits where the record of unattended turns is not on disk yet («ledger-unwritten»), and is asked once it is (red on a slow disk, 12-24: moved, not asked yet)
     ok('control setup: a COLD pool moved the conversation onto the newcomer and broadcast the client restart',
       w.linkOf(w.A._webuiId) === w.NEW && w.coldRestarts() >= 1, `onNew=${w.linkOf(w.A._webuiId) === w.NEW} restarts=${w.coldRestarts()}`);
     const restarts = w.coldRestarts();
