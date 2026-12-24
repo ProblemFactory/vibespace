@@ -406,6 +406,13 @@ console.log('⑥c THE STORE READ (主开发 r2920) — a read of data/vault-run.
     return !d._storeHeld();
   };
   const waitLift = async (d, ms = 3000) => { for (let k = 0; k < ms / 10 && d._storeHeld(); k++) await sleep(10); return !d._storeHeld(); };
+  // THE TORN BYTES' COPY IS WAITED FOR BY ITS FACT, never a fixed wait: it ends in a disk sync, and 50 ms were not enough for it on a
+  // loaded test machine (a second life then found no copy and made one more). A switch of NO entry asks the one door and writes
+  // nothing: refused as store_held while the copy is in flight, entry_unknown once it is home; a copy that failed HOLDS the store
+  const copyEnded = async (d, ms = 30000) => {
+    for (const tEnd = Date.now() + ms; !d._storeHeld() && Date.now() < tEnd; await sleep(5)) if (d.setRunnable({ id: 'no entry', on: false }).code !== 'store_held') return true;
+    return !!d._storeHeld();
+  };
   // (1) THE VERIFIER'S SCENE (lg-store-writes VR1): two entries OFF; the door's next life reads the store ONCE with an error; the
   // owner's next switch — refused BY NAME, the file not written over, both OFF switches still on disk
   const scene = async (doorMod) => {
@@ -462,18 +469,26 @@ console.log('⑥c THE STORE READ (主开发 r2920) — a read of data/vault-run.
   const m1 = await missLeg(DOOR), m0 = await missLeg(doorCopy("    if (a.state === 'missing' && heldBefore) {", '    if (false) {', 'a «missing» taken at once'));
   ok(m1.lifted && m1.first === 'store_held' && m1.kept && !m0.kept, `r2920 «MISSING» RIGHT AFTER «UNREADABLE» IS READ ONCE MORE: a «missing» at the read again and at the load after the lift are each read again — the switch in that moment is refused by name and both OFF switches stand; red control: «a «missing» taken at once» writes a new, empty store over them`, { m1, m0 });
   // (5) TORN BYTES ARE KEPT ASIDE ONCE: bytes that were READ and do not parse — the door fails closed (as before), the bytes are kept
-  // aside beside the store named by their digest, ONCE (a second life of the same bytes keeps no second copy)
-  {
-    const w = await world(); const torn = '{"suspended": ["mounts:m1#secretKey"], "ru';   // a torn write
-    fs.writeFileSync(fileOf(w), torn);
-    const d1 = w.mk(DOOR, SLOW); d1.setRunnable({ id: 'mounts:m2#secretKey', on: false });   // the load reads the torn bytes (kept aside), the door fails closed; the owner's write waits for the copy (refused by name while it is in flight)
-    await sleep(50);
-    fs.writeFileSync(fileOf(w), torn);   // the same torn bytes again, at the next life
-    const d2 = w.mk(DOOR, SLOW); d2.setRunnable({ id: 'mounts:m2#secretKey', on: false });
-    await sleep(50);
+  // aside beside the store under a dated name, ONCE (a second life of the same bytes keeps no second copy) — with a disk that takes its
+  // time too (PLACED: the copy's own open answers late, past any short wait); red control: a keep that never compares
+  const onceLeg = async (doorMod) => {
+    const w = await world(); const torn = '{"suspended": ["mounts:m1#secretKey"], "ru', first = [], ended = [];   // a torn write
+    const real = fs.promises.open; let late = 0;
+    fs.promises.open = async function (p, ...x) { if (typeof p === 'string' && path.basename(p).startsWith(DOOR.STORE_FILE + '.corrupt-')) { late++; await sleep(90); } return real.call(this, p, ...x); };
+    try {
+      for (let life = 0; life < 2; life++) {
+        fs.writeFileSync(fileOf(w), torn);   // the same torn bytes at each life
+        const d = w.mk(doorMod, SLOW);
+        first.push(d.setRunnable({ id: 'mounts:m2#secretKey', on: false }).code);   // the load reads the torn bytes (kept aside), the door fails closed; the owner's write waits for the copy (refused by name while it is in flight)
+        ended.push(await copyEnded(d) && !d._storeHeld());
+      }
+    } finally { fs.promises.open = real; }
     const aside = fs.readdirSync(w.dataDir).filter((f) => f.startsWith(DOOR.STORE_FILE + '.corrupt-'));
-    ok(aside.length === 1 && fs.readFileSync(path.join(w.dataDir, aside[0]), 'utf8') === torn, `r2920 TORN BYTES ARE KEPT ASIDE ONCE: the bytes that did not parse are kept beside the store, named by their digest (${aside.join(', ') || 'none'}), and a second life of the same bytes keeps no second copy`, aside);
-  }
+    return { first, ended, late, aside, whole: aside.every((f) => fs.readFileSync(path.join(w.dataDir, f), 'utf8') === torn) };
+  };
+  const o1 = await onceLeg(DOOR), o0 = await onceLeg(doorCopy("if (st.isFile() && st.size === bytes.length && (await fs.promises.readFile(p)).equals(bytes)) return true;", '', 'a keep that never compares'));
+  ok(o1.first.every((c) => c === 'store_held') && o1.ended.every(Boolean) && o1.late === 1 && o1.aside.length === 1 && o1.whole && o0.ended.every(Boolean) && o0.aside.length === 2,
+    `r2920 TORN BYTES ARE KEPT ASIDE ONCE: the bytes that did not parse are kept beside the store under a dated name (${o1.aside.join(', ') || 'none'}), and a second life of the same bytes keeps no second copy; red control: «a keep that never compares» keeps ${o0.aside.length}`, { o1, o0 });
   // (6) TORN BYTES THAT COULD NOT BE KEPT ASIDE are never written over (the law's own: src/store-read.js afterSetAside — the file is
   // their only copy): the copy's write fails ONCE (PLACED) ⇒ HELD, the owner's switch refused by name, the file still the torn bytes;
   // the read again (its timer fired by hand) keeps them and lifts — the next switch lands; red control: a failed copy not held
@@ -488,14 +503,14 @@ console.log('⑥c THE STORE READ (主开发 r2920) — a read of data/vault-run.
     try {
       d = w.mk(doorMod, ex);
       first = d.setRunnable({ id: 'mounts:m2#secretKey', on: false });   // the load reads the torn bytes; their copy is in flight
-      await sleep(30);   // the copy's write failed (placed)
+      await copyEnded(d);   // the copy's write failed (placed)
       held = !!d._storeHeld();
       c1 = d.setRunnable({ id: 'mounts:m2#secretKey', on: false });
       tornStill = fs.readFileSync(fileOf(w), 'utf8') === torn;
       if (again.length) again.shift()();   // the read again: the copy's write works now
       lifted = await waitLift(d, 1500);
       d.setRunnable({ id: 'mounts:m2#secretKey', on: false });   // the load after the lift: its compare with the copy beside it is in flight (refused by name) …
-      await sleep(60);
+      await copyEnded(d);
       d.setRunnable({ id: 'mounts:m2#secretKey', on: false });   // … then the bytes are kept already — the write lands
       writtenAfter = fs.readFileSync(fileOf(w), 'utf8') !== torn;
     } finally { fs.promises.open = real; }
@@ -522,13 +537,13 @@ console.log('⑥c THE STORE READ (主开发 r2920) — a read of data/vault-run.
     try {
       d = w.mk(doorMod, ex);
       d.setRunnable({ id: 'mounts:m2#secretKey', on: false });   // the load: torn bytes — their copy fails part-way
-      await sleep(60);
+      await copyEnded(d);
       held = !!d._storeHeld();
       partLeft = fs.readdirSync(w.dataDir).some((f) => f.includes('.part-'));
       if (again.length) again.shift()();
       lifted = await waitLift(d, 1500);
       d.setRunnable({ id: 'mounts:m2#secretKey', on: false });
-      await sleep(60);
+      await copyEnded(d);
       d.setRunnable({ id: 'mounts:m2#secretKey', on: false });   // the owner's switch: writes over the torn file — their copy stands beside it
     } finally { fs.promises.open = real; }
     const copies = fs.readdirSync(w.dataDir).filter((f) => f.startsWith(DOOR.STORE_FILE + '.corrupt-'));
@@ -634,7 +649,7 @@ console.log('⑥c THE STORE READ (主开发 r2920) — a read of data/vault-run.
     try {
       d = w.mk(doorMod, { ...ex, useGrants: ugs, useFacts: (c) => ({ conversationKeys: [c.conversationId], groupIds: [] }) });
       d.setRunnable({ id: 'mounts:m2#secretKey', on: false });   // the load: torn bytes, their copy refused ⇒ HELD
-      await sleep(60);
+      await copyEnded(d);
       held = !!d._storeHeld();
       sq = await d.request({ caller: w.caller, entry: 'vault://mounts/m1/secretKey', purpose: 'a standing approval across a torn lift', standing: true, hosts: ['api.example.com'], cwd: w.work });
       if (again.length) again.shift()();   // space back: the read again keeps the copy whole and lifts
@@ -643,7 +658,7 @@ console.log('⑥c THE STORE READ (主开发 r2920) — a read of data/vault-run.
       first = sq && sq.askId ? d.answerRequest(sq.askId, { answer: 'standing', reauthed: true, person: true }) : null;   // the press's own load: the torn bytes again
       open1 = !!(sq && sq.askId && d._requests.has(sq.askId));
       putBack = w.logs.slice(logs0).some((l) => /could not be put back/.test(l));
-      await sleep(80);   // the compare answered: the copy is there
+      await copyEnded(d);   // the compare answered: the copy is there
       second = open1 ? d.answerRequest(sq.askId, { answer: 'standing', reauthed: true, person: true }) : null;
     } finally { fs.promises.open = real; }
     return { held, asked: !!(sq && sq.askId), lifted, first: first && first.code, open1, putBack, second: !!(second && second.ok) };
@@ -659,7 +674,7 @@ console.log('⑥c THE STORE READ (主开发 r2920) — a read of data/vault-run.
     fs.writeFileSync(oldPart, 'x'); fs.writeFileSync(freshPart, 'y');
     const t2 = (Date.now() - 2 * 86400e3) / 1000; fs.utimesSync(oldPart, t2, t2);
     const d = w.mk(DOOR, SLOW); d.setRunnable({ id: 'mounts:m2#secretKey', on: false });   // the load: torn bytes — the keep runs
-    await sleep(80);
+    await copyEnded(d);
     ok(!fs.existsSync(oldPart) && fs.existsSync(freshPart), 'r3147 (5): the keep reaps a .part- file once it is a day old (a crash mid-copy, never a copy); a fresh one stays', { old: fs.existsSync(oldPart), fresh: fs.existsSync(freshPart) });
   }
   // (13) 主开发 r3255 — THE GRANTS' MARKS HELD (vault-use-marks.json under the store-read law, src/server/vault-use-grants.js): a
