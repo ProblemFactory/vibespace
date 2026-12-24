@@ -80,7 +80,7 @@ const owes = (s) => !!(s && s._picks && typeof s._picks === 'object' && s._picks
 /** A HAND CHANGE THE STORE COULD NOT TAKE (③), a rename too: owed as it was made — over the pick before, an empty one (it was taken away) as
  *  a removal; `leaving` = only where that is the saved one. */
 function lateChange(config, { leaving = '' } = {}) { return { ...config, over: leaving ? [] : Object.keys(config), ...(leaving ? { leaving } : {}) }; }
-/** …A NAME typed for what a TERMINAL shows, which owes its start's name, its account and what a fork took from its source (⑩): over the start's name, the others still owed beside it (`start`: they go by whose conversation this is, the name by nobody's leave) */
+/** …A NAME typed for what a TERMINAL shows, which owes its start's name, its account and what a fork took from its source (⑩): over the start's name, the others still owed beside it (`start`: they go by whose conversation this is; the name lands once that is answered, whoever began it) */
 function lateName(s, name) { const { name: _was, over: _over, start: _start, ...rest } = asksWhose(s) ? s._picks : {}, start = Object.keys(rest); return start.length ? { ...rest, name, over: ['name'], start } : lateChange({ name }); }
 
 /** A HAND CHANGE WHILE SOMETHING IS OWED (③): it takes the owed pick's place; «automatic» (empty) takes the pick away. `leaving` = the
