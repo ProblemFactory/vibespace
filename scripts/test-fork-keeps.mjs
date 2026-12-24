@@ -11,7 +11,7 @@ import { anchored, scratchDir } from './scratch.mjs';   // FIRST of the lib impo
 import { checker } from './lib/check.mjs';
 import { REPO, J, tick, loadLifecycle } from './layout-dup-world.mjs';
 import { quiet } from './live-run-world.mjs';
-import { require, say, cry, read, M, W, CWD, flag, SP, OPS, WC_REL, PAGESRC, INST, NAME, same, CID, world } from './stated-picks-world.mjs';
+import { require, say, cry, read, M, W, CWD, flag, SP, OPS, WC_REL, PAGESRC, INST, NAME, same, CID, world, ruleWith } from './stated-picks-world.mjs';
 import esbuild from 'esbuild';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -86,7 +86,7 @@ const forked = async (kept, { live = null, inst = INST, ask = {}, info = {}, hub
   const { account = '', ...picks } = kept || {}; if (kept) w.R.savePicks([{ key, config: picks }]);
   if (live) w.live('src-run', backend, { backendSessionId: SRC, ...(backend === 'claude' ? { claudeSessionId: SRC } : {}), ...live });
   const P = pageOf(w, inst, install, whole); await quiet(() => P.app._doForkSession(srcInfo(SRC, info), 'go on', at));
-  if (account) OPS.provide({ userState: () => { const st = w.state(), all = st.sessionConfigs || {}; return { ...st, sessionConfigs: { ...all, [key]: { ...(all[key] || {}), account } } }; } });   // (the account is a page's to save, never the hub's: laid over what the hub reads)
+  if (account) OPS.provide({ userState: () => { const st = w.state(), all = st.sessionConfigs || {}; return { ...st, sessionConfigs: { ...all, [key]: { ...(all[key] || {}), account } } }; } });   // (the account is laid over what the hub reads: `src` names the other picks alone)
   if (held) OPS.provide({ userState: () => { throw Object.assign(new Error('held'), { code: 'store_unread' }); } });
   const frame = { ...P.creates[0], ...ask }, sent = [], before = new Set(w.active.keys());
   const sp = await quiet(() => w.H.handle({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, JSON.parse(J(frame))));
@@ -260,6 +260,16 @@ say('— ⑪ A TERMINAL');
   ok(f.permission === 'plan' && s.mode === 'terminal' && same(f.created.branch, { mode: 'plan', from: 'kept', keeps: null }), 'a Claude TERMINAL\'s fork starts in its source\'s narrower mode, and its page is told', { permission: f.permission, branch: f.created.branch });
   ok(same(SP.landingOf(term, 'all').config, { permission: 'plan' }) && same(SP.landingOf(term, 'name').config, {}), '…it is saved with the fork where its conversation is known to be its own, and nowhere else', s._picks);
   ok(same(SP.landingOf({ mode: 'terminal', _picks: { permission: 'plan', over: ['permission'] } }, 'all').config, {}), '…a mode of a terminal that is no fork\'s is saved no more than before');
+  // renamed by hand before its picks landed, while the list of names takes nothing (rows B-8604 and B-a545 together, 主开发 r17074): the start still owes the mode beside that name. The real start's picks, the real rename, the real writer
+  const HAND = 'Named by hand', born = JSON.parse(J((await forked({ permission: 'plan', tools: { deny: ['Write'] } }, { info })).run.session._picks));
+  const late = async (rule, begun) => { const w = world({ rule }), cid = CID(), key = 'claude:' + cid, t = w.live('late', 'claude', { mode: 'terminal', claudeSessionId: cid, backendSessionId: cid, _picks: JSON.parse(J(born)) });
+    await quiet(async () => OPS.renameSession({ activeSessions: w.active, setCustomName: () => { throw Object.assign(new Error('held'), { code: 'store_unread' }); }, writeSessionMeta: () => Promise.resolve(true), readSessionMeta: () => ({}), broadcastActiveSessions() { }, getSessionKey: () => key }, { webuiId: 'late', name: HAND }));
+    const owes = [t._picks.over, [...(t._picks.start || [])].sort()]; Object.assign(t, begun(cid)); await quiet(async () => w.notify()); return { owes, saved: w.saved(key), name: w.nameOf(key), left: SP.owes(t) }; };
+  const own = (cid) => ({ _begunId: cid }), older = (cid) => ({ _begunNot: { id: cid, is: 'older', why: 'before', groups: [] } }), KEEPS2 = { permission: 'plan', tools: { deny: ['Write'] } };
+  const n3 = await late(ruleWith("word(p.permission) && startsOf(p).includes('permission')) out.permission", 'word(p.permission) && !Array.isArray(p.over)) out.permission', 'a name typed late ends it'), own), n1 = await late(null, own), n2 = await late(null, older);
+  ok(same(n1, { owes: [['name'], ['permission', 'tools']], saved: KEEPS2, name: HAND, left: false }), '…RENAMED by hand before that, while the list of names takes nothing: its mode and its tools are saved with it all the same, beside the name typed', n1);
+  ok(same(n2.saved, {}) && n2.name === HAND, '…and with an older conversation that came back in it, the name alone', n2);
+  ok(same(n3.saved, { tools: { deny: ['Write'] } }) && n3.name === HAND && n3.left === false, 'RED, no mode beside a later name: the tools are saved, the mode is not and nothing owes it any more: its next start would take the default', n3);
   const LINE = (WCSRC.match(/^ *(\.\.\.\(data\._branch \? \{ branch: .*?\} : \{\}\)),   \/\/ row B-a545/m) || [])[1] || '', CLC = require(path.join(REPO, 'src/claude-lock-capture.js')), tell = (line) => new Function('data', 'session', 'neverTold', `return ({ ${line} }).branch;`), told = tell(LINE), EVERY = tell(LINE.replace(' && neverTold(session)', ''));
   const u = (o, b = {}, by = told) => (by({ _branch: { runs: 'plan', from: 'kept', keeps: null, ...b } }, { mode: 'terminal', backend: 'claude', host: 'h1', ...o }, CLC.neverTold) || {}).unkept === true;
   ok(same([u({}), u({}, { from: 'today', keeps: { deny: ['Write'] } }), u({ host: null }), u({ mode: 'chat' }), u({ backend: 'codex' }), u({}, { from: 'today' }), u({}, { from: 'same' })], [true, true, false, false, false, false, false]), 'on a PAIRED machine nobody can tell whose conversation a Claude terminal shows, so nothing it took is saved: its page is told, and only where something was taken', LINE.slice(0, 60));

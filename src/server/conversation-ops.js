@@ -106,7 +106,7 @@ function renameSession(deps, data) {
   if (liveForkPending(session)) setCustomName = null;   // row B-34bd: the custom name is filed under the id it shows, its source's: the source would be renamed
   // lane peer-card-sender (③): an outside rename (an agent, a script) lands where the sidebar's own rename does —
   // user-state `customNames[<backend>:<id>]`, broadcast to every client — and the name is explicit (②)
-  // r15159: a list that could not take it now: the name stays owed, as any hand change does (src/stated-picks.js); in a terminal, which owes its name and its account alone, over the start's (row B-4480: this one is for the conversation it shows, whoever began it)
+  // r15159: a list that could not take it now: the name stays owed, as any hand change does (src/stated-picks.js); in a terminal, which owes its name, its account and a fork's mode and tools, over the start's name (row B-4480: this one is for the conversation it shows, whoever began it)
   if (trimmedName) { session._nameExplicit = true; const key = getSessionKey(session); if (key && typeof setCustomName === 'function') { try { setCustomName(key, trimmedName); } catch (e) { const cause = errWord(e); console.warn(`[rename] custom name not stored: ${cause}`); if (!PICKS.owes(session) || PICKS.asksWhose(session) && session.mode !== 'chat') session._picks = PICKS.lateName(session, trimmedName); } } }
   // Write the new name back into the AGENT's own store when the
   // harness has somewhere to write it (caps.renameWriteback — codex's

@@ -22,7 +22,7 @@
  *    goes back to the mode it was in then (none ⇒ none), else by the mode it goes on in.
  *  ⑤ A knob the harness reads back from the conversation's OWN record (`store.lastTurnModel` / `lastTurnEffort`: codex, OpenCode's model)
  *    is not saved here: that record already follows a change made inside the conversation, a typed one included.
- *  ⑥ A TERMINAL conversation saves its name and its account alone: a mode, a model or an effort changed inside it is not heard by the hub. But for ⑨.
+ *  ⑥ A TERMINAL conversation saves its name and its account alone: a mode, a model or an effort changed inside it is not heard by the hub. But for ⑩.
  *  ⑦ A run from before this rule (its record names no picks) owes NOTHING (r15159): what it was born with may be a default, and a default
  *    is never saved. What is changed by hand from there on is saved as anywhere.
  *  ⑧ THEY ARE FOR THE CONVERSATION THE START BEGAN, AND FOR NO OTHER (`paysOf`, row B-4480): an older one that is brought back in the window gets none of them here.
@@ -30,7 +30,7 @@
  *    resume»: the same field, no other), and every resume runs on it. «Default» is no pick, nor is an account a form still shows from the one before it: nothing is saved, a resume finds its account as ever. Only the conversation
  *    the start began keeps it (⑧ «own»); where nothing can tell it is not kept: who pays is never moved to a conversation its start did not begin. A harness whose conversation lives in ONE account's
  *    own store (`store.accountBound`: Antigravity) keeps none: it comes back on the account that holds it.
- *  ⑨ WHAT A BRANCH TOOK FROM ITS SOURCE IS SAVED WITH THE BRANCH (row B-a545, src/fork-keeps.js): the narrower mode, a terminal's too, and what of the source's tools narrows (`tools`): else its next start would take the default again.
+ *  ⑩ WHAT A BRANCH TOOK FROM ITS SOURCE IS SAVED WITH THE BRANCH (row B-a545, src/fork-keeps.js): the narrower mode, a terminal's too, and what of the source's tools narrows (`tools`): else its next start would take the default again.
  *
  * session._picks (record: `picks`): {model?, effort?, permission?, tools?, account?, name?} = owed · …with {over: [knobs], leaving?, start?: [what of the start is still owed beside it]} = a later hand change
  * the store has not taken yet; an empty list: a start that brings an older one back, which owes nothing of its own · {saved: true} = landed, or a
@@ -53,7 +53,7 @@ function statedOf({ origins = {}, hint = {}, values = {}, defaults = {} } = {}) 
 
 /** WHAT A CREATE OWES ITS CONVERSATION. `stated` = statedOf's answer; `reads` = the harness reads the knob back
  *  from the conversation itself (⑤); `askFirst` = the harness's ask-first mode, what a stated «Default» is saved as. The name is bounded as
- *  the rename verb bounds it; `branch` = what a fork takes from its source (⑨, src/server/fork-start.js: `keep` its mode, `keeps` of its tools). → the owed picks (`{}`: nothing stated yet — a press before the id still joins them); a start that CONTINUES a
+ *  the rename verb bounds it; `branch` = what a fork takes from its source (⑩, src/server/fork-start.js: `keep` its mode, `keeps` of its tools). → the owed picks (`{}`: nothing stated yet — a press before the id still joins them); a start that CONTINUES a
  *  conversation owes none, nor does one with a flag of the program's own that brings one back (`broughtBack`; `dropped` hears the kinds it stated, for the journal): what a person changes in that window by hand, before it shows its id, is owed as such (`over`). */
 function birthPicks({ continues = false, broughtBack = false, dropped = null, branch = null, mode = 'chat', model = '', effort = '', permission = '', account = '', askFirst = '', name = '', nameGiven = false, stated = {}, reads = {} } = {}) {
   if (continues) return { ...SAVED };
@@ -80,7 +80,7 @@ const owes = (s) => !!(s && s._picks && typeof s._picks === 'object' && s._picks
 /** A HAND CHANGE THE STORE COULD NOT TAKE (③), a rename too: owed as it was made — over the pick before, an empty one (it was taken away) as
  *  a removal; `leaving` = only where that is the saved one. */
 function lateChange(config, { leaving = '' } = {}) { return { ...config, over: leaving ? [] : Object.keys(config), ...(leaving ? { leaving } : {}) }; }
-/** …A NAME typed for what a TERMINAL shows, which owes its start's name and account alone: over the start's name, its account still owed beside it (`start`: it goes by whose conversation this is, the name by nobody's leave) */
+/** …A NAME typed for what a TERMINAL shows, which owes its start's name, its account and what a fork took from its source (⑩): over the start's name, the others still owed beside it (`start`: they go by whose conversation this is, the name by nobody's leave) */
 function lateName(s, name) { const { name: _was, over: _over, start: _start, ...rest } = asksWhose(s) ? s._picks : {}, start = Object.keys(rest); return start.length ? { ...rest, name, over: ['name'], start } : lateChange({ name }); }
 
 /** A HAND CHANGE WHILE SOMETHING IS OWED (③): it takes the owed pick's place; «automatic» (empty) takes the pick away. `leaving` = the
@@ -128,7 +128,7 @@ function landingOf(s, pays) {
     if (word(p.model) || over.includes('model')) out.model = word(p.model);
     if (word(p.effort) ? word(s._effort) : over.includes('effort')) out.effort = word(p.effort);
     if (word(p.permission) || over.includes('permission') || leaving) out.permission = word(p.permission);
-  } else if (pays === 'all' && word(p.permission) && !Array.isArray(p.over)) out.permission = word(p.permission);   // (⑨: a terminal owes a mode only as a branch)
+  } else if (pays === 'all' && word(p.permission) && startsOf(p).includes('permission')) out.permission = word(p.permission);   // (⑩: a terminal owes a mode only as a branch, and still does beside a name typed meanwhile: `start`)
   if (pays === 'all' && p.tools) out.tools = p.tools;
   if (word(p.account) && pays === 'all') out.account = word(p.account);   // (⑨: a terminal's too)
   return { config: out, name: word(p.name), over, leaving };
@@ -155,7 +155,7 @@ function picksInto(state, key, { config = {}, name = '', over = [], leaving = ''
     if (v) next[k] = v; else delete next[k];
     moved = true;
   }
-  if (config && config.tools && !have.tools) { next.tools = config.tools; moved = true; }   // (⑨)
+  if (config && config.tools && !have.tools) { next.tools = config.tools; moved = true; }   // (⑩)
   if (moved) out.sessionConfigs = { ...(st.sessionConfigs || {}), [key]: next };
   if (word(name) && word(name) !== named && (!named || over.includes('name'))) out.customNames = { ...(st.customNames || {}), [key]: word(name) };
   return Object.keys(out).length ? out : null;
