@@ -317,7 +317,7 @@ say('⑦ the card of a program that still runs there leads back into it');
   ok(older.frames.every((x) => !('endHeld' in x)) && !!b1.frame && !('endHeld' in b1.frame) && own.frames.every((x) => !('endHeld' in x)) && mine9.frames.length === 1 && mine9.frames[0].endHeld === true, 'no other press says so: a Resume, a way back, a restart nobody pressed; a person\'s Restart does', [older.frames, own.frames, mine9.frames]);
 
   const verdict = new Function('wayBackOn', 'backendFeatureCaps', 'billingRow', 'resumeAccountVerdict', 'resumeAccountOf', 'accountBound', 'keptAccountOf', `return ({\n${piece(PAGE, '  _resumeAccountVerdict({ backend', '\n  },\n')}})._resumeAccountVerdict;`)(RP.wayBackOn, () => ({ accounts: true }), () => ({}), () => ({ ok: false, why: 'judged' }), () => '', () => false, () => null);
-  const judged = (list) => verdict.call({ sidebar: { _remoteHostState: () => ({ sessions: list }), getSessionConfig: () => ({}) }, _accounts: { accounts: [{ id: 'sub-b2' }] } }, { backend: 'claude', backendSessionId: CONV, hostId: 'dial-m1' }).ok;
+  const judged = (list) => verdict.call({ sidebar: { _remoteHostState: () => ({ sessions: list }), getSessionConfig: () => ({}) }, _accounts: { accounts: [{ id: 'sub-b2' }] }, _hostSends: () => ({}), _hostOwnLogin: () => ({}) }, { backend: 'claude', backendSessionId: CONV, hostId: 'dial-m1' }).ok;
   ok(judged([row]) === true && judged([not[5]]) === false && judged([]) === false, 'the Resume bar asks nothing about an account for a way back, which bills none; any other resume is judged as ever', [judged([row]), judged([not[5]]), judged([])]);
 
   // A REPLY IN FOR YOU, A WAKE, AN AUTOMATION, A POOL: all of them by the one reopen, here the real one over the real create

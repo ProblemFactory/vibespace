@@ -189,7 +189,7 @@ console.log('── ③b on ANOTHER machine: the page\'s verdict and the create\
   const methods = (...texts) => new Function(`return { ${texts.map((x) => x + '\n}').join(',\n')} };`)();
   const KEEP = cut(LIFE, '  _persistAccountOnCreate(key, acctVal) {', '\n  },\n', 'where a pick is kept');
   const { spawnFor } = require(path.join(REPO, 'src/spawn/index.js')), { heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard } = require(path.join(REPO, 'src/spawn/line.js'));
-  const AMETA = await import(pathToFileURL(path.join(REPO, 'src/lib/agent-meta.js')).href), WHY = await import(pathToFileURL(path.join(REPO, 'src/lib/stopped-why.js')).href);
+  const AMETA = await import(pathToFileURL(path.join(REPO, 'src/lib/agent-meta.js')).href), WHY = await import(pathToFileURL(path.join(REPO, 'src/lib/stopped-why.js')).href), { wayBackOn } = await import(pathToFileURL(path.join(REPO, 'src/lib/resume-pacer.js')).href);
   process.env.CODEX_HOME = path.join(tmp, 'shared-codex');   // a ChatGPT account's folder links the shared one: never this machine's own
   const F = sub('Account F'); live(F); accounts.setEmail(F, 'f@example.invalid');   // healthy, its address known: a folder there can be judged
   const X = accounts.createCodexSubscription({ name: 'GPT X' }).id; fs.writeFileSync(path.join(accounts.codexSubDir(X), 'auth.json'), J({ auth_mode: 'chatgpt', tokens: { access_token: 'tok-x' } }));
@@ -226,7 +226,7 @@ console.log('── ③b on ANOTHER machine: the page\'s verdict and the create\
   const pageOf = (saved, o, { be = 'claude', dflt = P, ran = null, fn = RA.resumeAccountVerdict } = {}) => {
     const app = { ...methods(SENDS, WHOSE, ANEW), _hostOwnLogins: { [HOST]: { claude: whoThere(o), codex: null } }, _accounts: { ...rowsNow, [FIELD[be]]: dflt }, _usageLogins: logins, _hostVerdicts: { [HOST]: verdictsOn(o) }, settings: { get: (k) => k === 'accounts.shipSubscriptionToRemote' && !!o.ships },
       sidebar: { getSessionConfig: () => ({ account: saved }), _allSessions: ran ? [{ backend: be, backendSessionId: 'conv-1', status: 'stopped', accountId: ran }] : [], _hostsData: { hosts: [{ id: HOST, transport: o.paired ? 'dial' : undefined }] } } };
-    const ask = new Function('backendFeatureCaps', 'billingRow', 'resumeAccountVerdict', 'resumeAccountOf', 'accountBound', 'keptAccountOf', `return function ${ASK.trim()}\n};`)(AMETA.backendFeatureCaps, AMETA.billingRow, fn, WHY.resumeAccountOf, AMETA.accountBound, WHY.keptAccountOf);
+    const ask = new Function('wayBackOn', 'backendFeatureCaps', 'billingRow', 'resumeAccountVerdict', 'resumeAccountOf', 'accountBound', 'keptAccountOf', `return function ${ASK.trim()}\n};`)(wayBackOn, AMETA.backendFeatureCaps, AMETA.billingRow, fn, WHY.resumeAccountOf, AMETA.accountBound, WHY.keptAccountOf);
     return Object.assign(app, { _resumeAccountVerdict: ask, ids: { backend: be, backendSessionId: 'conv-1', hostId: HOST } });
   };
   const pageSays = (...a) => { const app = pageOf(...a); return app._resumeAccountVerdict(app.ids); };
