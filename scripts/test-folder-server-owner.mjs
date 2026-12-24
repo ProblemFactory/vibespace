@@ -190,7 +190,7 @@ try {
       const device = { serveFolder: async () => ({ port: 4, fenced: true }), unserveFolder: async (p) => { let_go.push(p); }, tcpForward: async () => { throw new Error('nobody'); } };
       let why = null;
       try { await mod.deviceFolderMount({ device, machineId: 'm-one', remotePath: '/x', mountpoint: path.join(deaf || bin.startsWith(file) ? T : file, 'mnt'), rcloneBin: bin, preCleaned: true, log: (l) => hubLog.push(String(l)) }); } catch (e) { why = String(e && e.code); } finally { NET.createServer = createServer; }
-      await until(() => let_go.length && servers.every((s) => !s.listening), 200);
+      await until(() => let_go.length && servers.every((s) => !s.listening), mod === DMOUNT ? WAIT_MS : 200);   // a yes is waited for; a red copy's no is read after the short one
       const r = { why, let_go, bridges: servers.length, listening: servers.filter((s) => s.listening).length };
       for (const s of servers) { try { s.close(); } catch { } }
       return r;

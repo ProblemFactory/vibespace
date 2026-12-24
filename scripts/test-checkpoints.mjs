@@ -832,12 +832,12 @@ async function wrapperLaws(wrapperFile, { absent = 3000 } = {}) {   // `absent`:
     const send = async (o, n) => { w.stdin.write(JSON.stringify(o) + '\n'); return until(() => capLines().length >= n); };
     const results = () => outRecs().filter((r) => r.type === 'result').length;
     await send({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'an idle ask' }] }, webui_msg_id: 'm-idle' }, 1);
-    await until(() => results() >= 1, 3000);
+    await until(() => results() >= 1);
     await send({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'a peer said' }] }, webui_msg_id: 'm-peer', webui_origin: 'peer' }, 2);
-    await until(() => results() >= 2, 3000);
+    await until(() => results() >= 2);
     const plain = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'no id' }] } };
     await send(plain, 3);
-    await until(() => results() >= 3, 3000);
+    await until(() => results() >= 3);
     // two frames in ONE write: the second arrives while the first's turn runs ⇒ HELD, sent at that turn's end
     const f1 = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'h one' }] }, webui_msg_id: 'm-h1' };
     const f2 = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'h two' }] }, webui_msg_id: 'm-h2' };

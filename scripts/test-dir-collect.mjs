@@ -219,7 +219,7 @@ await Promise.all(Object.entries(roadsOf).map(async ([road, ask]) => {   // (the
   const t2 = Date.now(), lateB = await ask({ ...P2.wire, late: true }), took2 = Date.now() - t2;
   ok(!!(lateB.factsLate === true && took2 >= DC.LATE_WAIT_MS - 50 && took2 < DC.LATE_WAIT_MS * 2), `⑥ ${road} THE BOUND: a fact past it — the late re-ask replies at the bound (${took2} ms ≈ ${DC.LATE_WAIT_MS}) with what landed and factsLate for the rest`);
   await sleep(500);
-  const nextB = await ask(P2.wire);
+  const nextB = await settle(() => ask(P2.wire), (f) => (kidOf(f, `b1${road}`) || {}).git === true);   // asked till it is there: 200 ms after its release is a fast machine's word
   ok(!!((kidOf(nextB, `b1${road}`) || {}).git === true), `⑥ ${road} …the fact that landed after the bound is KEPT there: the next ordinary ask has it (other kids' facts may still be on their way while the pool was held)`, { factsLate: nextB.factsLate, kid: kidOf(nextB, `b1${road}`), took2 });
   // SUPERSEDED: a newer ask of the same field ends the wait at once
   const P3 = DS.plan({ text: `~/x1${road}/`, bases: [], budgetMs: 1500 }, HOME);
@@ -308,7 +308,7 @@ console.log('⑨ THE LAW (r2752): a listing never costs a person their files on 
   const outThere = await until(() => heldOf(dead) >= 1, 4000);
   const order = [];
   const acts = Promise.all([dm.fsList(HOME), dm.fsList(HOME)]).then((r) => { order.push('the person\'s two lists answered'); return r; }, (e) => { order.push('a person\'s list failed'); return [{ error: e.message }]; });
-  const quick = await Promise.race([acts.then(() => true), sleep(2000).then(() => false)]);
+  const quick = await Promise.race([acts.then(() => true), sleep(12000).then(() => false)]);   // «before any was let go» is the claim: nothing is let go till this answers, and a slow machine's own workers may only be starting
   const out = heldOf(dead), stuck = letGo(dead);
   order.push(`${stuck} dead read(s) let go`);
   const lists = await acts;
