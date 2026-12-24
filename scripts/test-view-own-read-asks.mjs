@@ -306,5 +306,35 @@ console.log('§7 who is handed no mark, and the page\'s half');
   const says = (x) => { const n = x.raw().length; return [n > 0, typeof x.readOwn === 'function', !!x._residentStart, typeof x.listEnd === 'function']; }, said = [claude, readers.codex, readers.acp].map(says);   // each once it has read
   ok(same(said, [[true, true, true, true], [true, false, false, false], [false, false, false, false]]), 'neither the Codex reader, its file read, nor the one of every ACP program, which has no file here, says a place its list begins at, so none of their windows is given a mark; the one of Claude\'s files does', said);
 }
+
+console.log('§8 the list is the hub\'s alone (主开发 r17084): a machine\'s agent has no such file, never asks for it, and is never asked by one');
+{
+  // The device bundle carries src/session-store.js and src/transcript-service.js, and not src/view-list.js (scripts/test-architecture.mjs §107): there src/hub-pool.js hubOnly answers null. A closed world whose
+  // list file is nothing IS that agent. Each question its door takes (src/agentd/agentd.js transcript-op), by a hub of today and by one from before «a record is read once», is answered as with the file there
+  const w = world(SHORT), MARK = `${'a'.repeat(16)}.0.400`, HP = mod('src/hub-pool.js'), NOTHING = { 'src/view-list.js': [['module.exports = {', 'module.exports = null; void {']] };
+  ok(HP.hubOnly('view-list.js') === REAL.VL && HP.hubOnly('no-such-file.js') === null, 'a file only the hub uses: its exports where it stands beside the code, null where it does not');
+  const agentOf = (M) => M.TS.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new M.SS.SessionMessages(x, undefined, { everyPlace: !(x && x.once) }), hosts: null });   // as the agent makes it
+  const file = async (svc, r, ask, none) => { const g = await svc.gapInfo(r); return g.fp ? ask(g) : none; };
+  const ASKS = { page: (v, r) => v.page(r, { offset: 3, limit: 12 }), newest: (v, r) => v.page(r, {}), turnmap: (v, r) => v.turnmap(r), searchIndexed: (v, r) => v.searchIndexed(r, 'question 7'), status: (v, r) => v.status(r), taskState: (v, r) => v.taskState(r), gapInfo: (v, r) => v.gapInfo(r),
+    gapSlab: (v, r) => v.gapSlabHere(r, { fromLine: 0, toLine: 12, snap: true }), searchFull: (v, r) => file(v, r, (g) => v.searchFull(r, g.fp, 'question 7'), 'no file'), fullTurnmap: (v, r) => file(v, r, (g) => v.fullTurnmap(r, g.fp, g.gap), 'no file'), picture: (v, r) => v.pictureHere(r, { agent: null, key: 'w-1', n: 0 }), folds: (v, r) => v.foldsHere(r, { q: { kind: 'turnsIn', from: 0 } }) };
+  const answers = async (M) => { const out = {}; for (const once of [true, false]) for (const [k, ask] of Object.entries(ASKS)) { try { out[`${k}, ${once ? 'today' : 'before'}`] = J(await ask(agentOf(M), { backend: 'claude', sessionId: w.conv, cwd: CWD, once })) || 'nothing'; } catch (e) { out[`${k}, ${once ? 'today' : 'before'}`] = `threw ${e && (e.code || e.message)}`; } } return out; };
+  const marked = async (M) => { try { const a = await agentOf(M).page({ backend: 'claude', sessionId: w.conv, cwd: CWD }, { offset: 0, limit: 5, rs: MARK, sid: w.vid }); return `${a.refused} ${a.messages.length}`; } catch (e) { return `threw ${e && e.name}`; } };
+  const there = await answers(REAL), without = await red('no-list-file', NOTHING, async (H) => ({ gone: H.M.VL, all: await answers(H.M), marked: await marked(H.M) }));
+  const off = Object.keys(there).filter((k) => without.all && there[k] !== without.all[k]);
+  ok(without.gone === null && !without.threw && off.length === 0 && Object.values(there).every((x) => !x.startsWith('threw') && x !== 'nothing'), `its ${Object.keys(ASKS).length} questions, by a hub of today and by an older one: each answered without that file as with it`, { off, there: off.map((k) => there[k].slice(0, 160)), threw: without.threw || Object.entries(there).filter(([, x]) => x.startsWith('threw') || x === 'nothing') });
+  const bareAsk = await red('no-list-file-unasked', { ...NOTHING, 'src/transcript-service.js': [["    if (!VL || r.host || typeof sid !== 'string'", "    if (r.host || typeof sid !== 'string'"]] }, (H) => marked(H.M));   // stale-pins: kept — the red copy's own text
+  ok(without.marked === 'resident-moved 0' && bareAsk === 'threw TypeError', `…and an ask that names a window's list is refused there by that name; RED (the file taken for there): ${bareAsk}`, { marked: without.marked, bareAsk });
+  // …and no hub asks one so: what is sent to an agent of any age names no window's list, though the ask of the page did
+  const conv = sess(), sentTo = async (caps, TS = REAL.TS) => {
+    const sent = [], svc = TS.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), hosts: { deviceBounded: async () => ({ connect: async () => ({ info: { capabilities: caps } }), transcriptOp: async (m, r, q = {}) => { sent.push(J([m, r, q])); return { messages: [], total: 0, turns: [], matches: [], gap: null, hasFile: false }; } }) } });
+    const ref = { backend: 'claude', sessionId: conv, cwd: CWD, host: 'shed' }, by = { rs: MARK, sid: w.vid };
+    for (const ask of [() => svc.page(ref, { offset: 0, limit: 5, ...by }), () => svc.turnmap(ref, by), () => svc.searchIndexed(ref, 'lamp', by)]) { try { await ask(); } catch { } }
+    return `${sent.length} asked, ${sent.filter((x) => x.includes(MARK) || x.includes(w.vid)).length} named`;
+  };
+  SS.noteHostUnanswered(conv, 'unreadable', 'shed');   // no copy of it stands here: the agent of any age is what there is to ask
+  const OLD = ['transcript-op'], NEW = ['transcript-op', 'gap-snap', 'gap-parts', 'read-once'], tells = MUT.load('src/transcript-service.js', anchored(read('src/transcript-service.js'), "tryDevice(r0, 'page', { offset, limit, untilUuid })", "tryDevice(r0, 'page', { offset, limit, untilUuid, rs, sid })", 'the mark sent on'), 'mark-sent-on');
+  const sent = [await sentTo(OLD), await sentTo(NEW), await sentTo(NEW, tells)];
+  ok(sent[0] === '3 asked, 0 named' && sent[1] === sent[0] && sent[2] === '3 asked, 1 named', `an old agent and one of today are asked the page, the map and the search, and none is told of a window's list (${sent[0]}; ${sent[1]}); RED (sent on): ${sent[2]}`, sent);
+}
 CX.wireFirstLoad({});
 report();

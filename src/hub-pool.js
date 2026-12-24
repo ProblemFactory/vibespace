@@ -18,4 +18,13 @@ function hubPool(script) {
   return require(POOL);
 }
 
-module.exports = { hubPool };
+/** A MODULE ONLY THE HUB USES, asked by its file beside the code from one the device agent bundles too (src/view-list.js; 主开发 r16645, r17084): its exports, or null where no such file stands (the
+ *  device bundle, which the path, no literal, keeps it out of). Looked for once a life */
+const _only = new Map();
+function hubOnly(file) {
+  const at = path.join(__dirname, file);
+  if (!_only.has(at)) _only.set(at, fs.existsSync(at) ? require(at) : null);
+  return _only.get(at);
+}
+
+module.exports = { hubPool, hubOnly };

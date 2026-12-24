@@ -645,13 +645,13 @@ async function ownListOf({ id, conv, cwd, stamp, seed = null, recs = [], end = n
   if (!stamp || !Number.isFinite(stamp.byte) || stamp.ahead) return null;
   const ask = () => require('./session-store').viewHeadOf(conv, cwd, stamp.byte), head = await ask().catch(ask).catch(() => null);
   if (!head || !head.line || String(head.ino) !== String(stamp.ino) || String(head.dev) !== String(stamp.dev)) return null;
-  return require('./view-list.js').viewList({ id, conv, cwd, start: stamp, size: head.size, head, end, recs, seed: stamp.seeded && seed ? structuredClone(seed) : null, hide: hideEmptyHooksNow(), owed });
+  return require('./hub-pool').hubOnly('view-list.js').viewList({ id, conv, cwd, start: stamp, size: head.size, head, end, recs, seed: stamp.seeded && seed ? structuredClone(seed) : null, hide: hideEmptyHooksNow(), owed });
 }
 /** …and the browser's cards that were sent to its window after its answer (`cards`; `n` = the records it was drawn from): the list keeps them at the same places, or is let go (`cards` null:
  *  no place that stays, or the cards of a newer ask went to a window of this id) */
 function lateInList(conv, mark, cards, n) {
   const ST = require('./session-store'), list = ST.viewListOf(conv, mark);
-  if (list && !list.gone && !(cards && require('./view-list.js').late(list, cards, n))) ST.dropViewList(list);
+  if (list && !list.gone && !(cards && require('./hub-pool').hubOnly('view-list.js').late(list, cards, n))) ST.dropViewList(list);
 }
 function createTranscriptService({ activeSessions, createSessionMessages, hosts, loadLine = null }) {
   // STAGE B (主开发 r7043, its ten lines 4 — memo 1 law 6): THE PER-REQUEST ROAD PASSES THE LOAD LINE. A view of a conversation whose
@@ -994,8 +994,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   // had again the ask is refused as moved, by name, and the window draws itself anew. ONE FLIGHT A LIST: its conversions run one after another, each going on from the last one's end
   const MOVED = Object.freeze({ moved: true });
   async function ownView(ref, rs, sid) {
-    const r = norm(ref), VL = require('./view-list.js');
-    if (r.host || typeof sid !== 'string' || !sid || !VL.placeIn(rs)) return MOVED;
+    const r = norm(ref), VL = require('./hub-pool').hubOnly('view-list.js');   // null: this is a machine's agent, which keeps no window's list
+    if (!VL || r.host || typeof sid !== 'string' || !sid || !VL.placeIn(rs)) return MOVED;
     const key = `own:${r.sessionId}\n${rs}\n${sid}`;
     if (r.memo && r.memo[key]) return r.memo[key];
     let run = flights.get(key);
@@ -1013,7 +1013,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     return v;
   }
   async function readOwnView(r, rs, sid) {
-    const VL = require('./view-list.js'), ST = require('./session-store'), N = require('./normalizers');
+    const VL = require('./hub-pool').hubOnly('view-list.js'), ST = require('./session-store'), N = require('./normalizers');
     const sm = createSessionMessages(sessionShape(r, null), undefined);
     if (typeof sm.readOwn !== 'function') return MOVED;   // a harness whose lists have no place in a file is handed no mark
     const fresh = () => createMessageManager(r.backend, sid, { threadId: r.sessionId });
@@ -1049,7 +1049,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   /** AFTER A RESTART OF THE HUB no list is kept. The mark carries its byte and the length of the head compared there: where a line starts there in the file as it stands, and the mark made again of
    *  a list with no seed and no card of the hub's is the very mark, it is that list. A list with a rewind's row in it is not: where its notice was drawn at an end, nothing says → the list, or null */
   async function listAgain(r, rs, sid) {
-    const VL = require('./view-list.js'), ST = require('./session-store'), at = VL.placeIn(rs), head = await ST.viewHeadOf(r.sessionId, r.cwd, at.byte, at.len);
+    const VL = require('./hub-pool').hubOnly('view-list.js'), ST = require('./session-store'), at = VL.placeIn(rs), head = await ST.viewHeadOf(r.sessionId, r.cwd, at.byte, at.len);
     if (!head || !head.line || head.len !== at.len) return null;
     const list = VL.viewList({ id: sid, conv: r.sessionId, cwd: r.cwd, start: { ino: head.ino, dev: head.dev, byte: at.byte, skipped: 0, runCut: null, held: false }, size: head.size, head, hide: hideEmptyHooksNow() });
     return ST.viewMarkOf(list) === rs ? list : null;

@@ -116,12 +116,12 @@ const hub = (M = REAL) => {
 };
 // A CLOSED WORLD OF COPIES: every one of the six requires the others by their copies' paths
 const MUT = mutantCopies('view-own-read', REPO);
-const REQ = /require\('(?:\.{1,2}\/)+(view-list|session-store|normalizers|transcript-service|ws-handler)(?:\.js)?'\)/g;
+const REQ = /require\('(?:\.{1,2}\/)+(?:hub-pool'\)\.hubOnly\('(view-list)\.js|(view-list|session-store|normalizers|transcript-service|ws-handler)(?:\.js)?)'\)/g;   // …the list's file by the hub's own door too (src/hub-pool.js hubOnly)
 const closed = (rel) => [...read(rel).matchAll(REQ)].length;   // the first of them requires none
 const world6 = (tag, edits) => {
   const stem = (rel) => `${tag}-${path.basename(rel, '.js')}`, pathOf = Object.fromEntries(RELS.map((rel) => [path.basename(rel, '.js'), MUT.pathFor(stem(rel))]));
   const texts = RELS.map((rel) => [rel, (edits[rel] || []).reduce((s, [from, to]) => anchored(s, from, to, `${tag}: ${rel}`), read(rel))]);
-  for (const [rel, s] of texts) MUT.write(rel, closed(rel) ? anchored(s, REQ, (_, name) => `require(${J(pathOf[name])})`, `${tag}: ${rel}`, { count: 'any' }) : s, tag, { esm: false, name: stem(rel) });
+  for (const [rel, s] of texts) MUT.write(rel, closed(rel) ? anchored(s, REQ, (_, only, name) => `require(${J(pathOf[only || name])})`, `${tag}: ${rel}`, { count: 'any' }) : s, tag, { esm: false, name: stem(rel) });
   return Object.fromEntries(RELS.map((rel, i) => [KEYS[i], require(pathOf[path.basename(rel, '.js')])]));
 };
 ok(RELS.slice(1).every((rel) => closed(rel) > 0), 'premise of the reds: each of the five others requires one of the six', RELS.map((rel) => [rel, closed(rel)]));

@@ -8893,10 +8893,14 @@ await section(async () => {
   // build does not follow. RED CONTROL: the same build with that require written as a literal carries src/safe-fs.js again.
   const hubSrc107 = read('src/hub-pool.js') || '', POOL107 = '  return require(POOL);\n', GUARD107 = '  if (!fs.existsSync(script)) return null;\n';
   const lit107 = hubSrc107.split(POOL107).length === 2 ? await esbuild107.build({ entryPoints: [path.join(REPO, 'src/agentd/agentd.js')], absWorkingDir: REPO, bundle: true, platform: 'node', external: ext107, preserveSymlinks: /--preserve-symlinks/.test(flags107), write: false, metafile: true, logLevel: 'silent',
-    plugins: [{ name: 'hub-pool-literal', setup(b) { b.onLoad({ filter: /[\\/]src[\\/]hub-pool\.js$/ }, () => ({ contents: hubSrc107.replace(POOL107, "  return require('./safe-fs.js');\n"), loader: 'js' })); } }] }) : null;
+    plugins: [{ name: 'hub-pool-literal', setup(b) { b.onLoad({ filter: /[\\/]src[\\/]hub-pool\.js$/ }, () => ({ contents: hubSrc107.replace(POOL107, "  return require('./safe-fs.js');\n") + "require('./view-list.js');\n", loader: 'js' })); } }] }) : null;   // stale-pins: kept — the red copy's own text
   const litIn107 = lit107 ? Object.keys(lit107.metafile.inputs) : [];
   ok(!in107.some((k) => /src\/safe-fs\.js$/.test(k)) && gateOf(in107.some((k) => /src\/hub-pool\.js$/.test(k))) && verdictOf(litIn107.some((k) => /src\/safe-fs\.js$/.test(k))),
     `§107 r2660 (B): the device bundle carries src/hub-pool.js but NOT src/safe-fs.js, the hub's file pool; RED CONTROL: the helper's require written as a literal puts it back in the build's input list (${litIn107.filter((k) => /safe-fs|hub-pool/.test(k)).join(', ') || 'no control build: its require line moved'})`, in107.filter((k) => /safe-fs|hub-pool/.test(k)));
+  // 主开发 r16645 / r17084: A FILE ONLY THE HUB USES STAYS OUT, WHATEVER ITS SIZE. src/view-list.js (a View History's own list) is asked by two files the device carries, by the same door (`hubOnly`);
+  // that an agent answers each of its asks without it, and refuses a window's mark by name: scripts/test-view-own-read-asks.mjs §8. The control build above names it as a literal too
+  ok(!in107.some((k) => /src\/view-list\.js$/.test(k)) && verdictOf(litIn107.some((k) => /src\/view-list\.js$/.test(k))),
+    `§107 r17084: the device bundle does NOT carry src/view-list.js, a window's own list, which the hub alone keeps; RED CONTROL: its require written as a literal puts it in (${litIn107.filter((k) => /view-list/.test(k)).join(', ') || 'no control build'})`, in107.filter((k) => /view-list|hub-pool/.test(k)));
   // and a machine without the worker's script never reaches that require (the helper's own body, lifted; RED: its existence line cut)
   const body107 = (/function hubPool\(script\) \{\n([\s\S]*?)\n\}/.exec(hubSrc107) || [])[1] || '';
   const ask107 = (body, script) => { const asked = []; const out = new Function('fs', 'require', 'POOL', 'script', body)({ existsSync: (p) => p === '/hub/src/agy-cards-worker.js' }, (p) => { asked.push(p); return { SafeFs: 'the pool' }; }, '/hub/src/safe-fs.js', script); return { out, asked }; };

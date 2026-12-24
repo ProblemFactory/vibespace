@@ -841,7 +841,7 @@ function forgetHostUnanswered(host) { const head = `${host || ''}\n`; for (const
 // E8 unit 11 (主开发 r16307): A WINDOW's OWN LIST beside it (src/view-list.js), kept by its conversation and its MARK, several a conversation, in the same bound: a window that hands its
 // mark is answered by its own; one that hands none, by the newest of its id, as before. A list under a mark that is kept already is the same list: the kept one stands, as far as it or
 // the new one has gone — but where the two are not one any more (VL.oneList), or it was let go: the new one's mark says a number of its own too
-const VL = require('./view-list.js');   // PURE
+const VL = require('./hub-pool').hubOnly('view-list.js');   // PURE, and the hub's alone: null in the device agent, whose readers make no such list
 const _viewStamps = new Map();   // view id, or `<conversation>\n<mark>` → { conv, stamp, list } (bounded)
 const _listKey = (conv, mark) => `${conv}\n${mark}`;
 const _listHash = (s) => require('crypto').createHash('sha256').update(s).digest('base64url').slice(0, 16);
