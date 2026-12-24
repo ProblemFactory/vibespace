@@ -6,7 +6,7 @@
 // sends, a flag it does not know: not that job. LEFT_OUT stands by name: words for the agent or the person, which give the job nothing.
 // PURE. The tool stays a program of its own (a paired machine holds a copy), so its reading stands twice; scripts/test-jobs-cli-body.mjs holds this one to what the real tool sends, flag by flag
 const path = require('node:path');
-const { parseVault, familyOf, ownerOf } = require('./vault-job.js');
+const { parseVault, familyOf, ownerOf, cardShowsAll } = require('./vault-job.js');
 
 const BOOL_FLAGS = Object.freeze(['stdin-open', 'notify-user', 'notify-ok', 'keep-up', 'publish']);
 /** the flags `run` knows (its RUN_FLAGS) */
@@ -98,11 +98,14 @@ function jobShown(came, { now = Date.now() } = {}) {
 
 /** the run the ENGINE makes of a create (src/jobs.js create): a schedule's task, else the job itself. A task that stands in any other shape of body is none, and so are the values it names */
 const runOf = (b) => (b.kind !== 'cron' ? b : plain(b.action) && b.action.type === 'spawn-task' && plain(b.action.task) ? { ...b.action.task, vault: b.action.task.vault === undefined ? b.vault : b.action.task.vault } : {});
-/** what the vault's card tells of a job (src/vault-job.js askCardOf), beside what gives it nothing; and what a job is where nobody asked for more */
+/** what a job may have where the vault's card is its ask (src/vault-job.js askCardOf). That card tells its kind, its name, its command and its folder, and THAT it runs on a schedule. It does NOT say when (the schedule's times), nor --until, --timeout and
+ *  --stdin-open: with those it stands as the ask all the same (主开发 r17136). And what a job is where nobody asked for more */
 const CARD_TELLS = Object.freeze(['kind', 'name', 'cmd', 'restart', 'schedule', 'untilOutput', 'timeoutMs', 'stdinOpen', 'vault', 'action', 'owner', ...LEFT_OUT]), PLAIN_JOB = Object.freeze({ ports: [], publish: false, access: { view: 'group', control: 'session' } });
-const onItsCard = (o) => Object.keys(o).every((k) => CARD_TELLS.includes(k) || o[k] === undefined || o[k] === null || textOf(o[k]) === textOf(PLAIN_JOB[k])) && (!plain(o.cmd) || Object.keys(o.cmd).every((k) => k === 'argv' || k === 'cwd'));
+const onItsCard = (o) => Object.keys(o).every((k) => CARD_TELLS.includes(k) || o[k] === undefined || o[k] === null || textOf(o[k]) === textOf(PLAIN_JOB[k]))
+  && (o.cmd === undefined || o.cmd === null || (plain(o.cmd) && Object.keys(o.cmd).every((k) => k === 'argv' || k === 'cwd') && cardShowsAll([].concat(o.cmd.argv)) && cardShowsAll([o.cmd.cwd || ''])));
 /** WILL THE VAULT's CARD ASK THE PERSON ABOUT THIS JOB? It names a key its person stored, and each such use of it by a new job is asked by its own card, which shows the command and the folder (src/vault-job.js verdictOf):
- *  that card is the ask, for a job it tells the whole of. One that is published, takes a port, reads other jobs, or has more memory, another access or an environment of its own is asked about in the program, where its whole line stands.
+ *  that card is the ask where the command and the folder stand on it to their end, and where the job has nothing more. One whose command the card cuts or masks a part of, one that is published, takes a port, reads other jobs, or has more memory, another
+ *  access or an environment of its own is asked about in the program, where its whole line stands. CARD_TELLS says what goes past untold.
  *  `spec` = the create's (its owner in it) */
 function vaultAsks(spec) {
   const run = runOf(spec), v = parseVault(run.vault), owner = ownerOf(spec);

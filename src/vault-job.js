@@ -405,9 +405,16 @@ function refusedOutcome(exit) {
   return `refused:${code}`;
 }
 
+/** DOES THE CARD SHOW ALL OF THIS? (主开发 r17136) A card that ends a line early, or masks a part of it that looks like a secret, is no ask for what it leaves out: a door that takes the card for
+ *  the ask (src/job-shown.js vaultAsks) asks here, so the card's bound stands once. `words` = a command's words, or a folder alone; measured in the longest form the card may draw them in, so it errs to «no» */
+function cardShowsAll(words) {
+  const list = words.map(String), drawn = list.map((w) => JSON.stringify(HC.revealHidden(w))).join(' ');
+  return cardClip(drawn).length < CARD_LINE_MAX && [drawn, list.join(' ')].every((t) => !require('./secret-shapes.js').redactSecrets(t).redacted);   // loaded where it is asked: a job's own wrapper loads this file at each start
+}
+
 module.exports = {
   MAX, NAME_RE, FD_BASE, PAYLOAD_MAX, DRAIN_MS, DOOR, USE_DOOR, MAGIC, ACK, WAITS, WORDS,
   ASK_TYPE, ASK_ID_RE, ASKS_PER_CONV, ASKS_MAX, DENY_QUIET_MS, askJobIdOf, askCardOf, factsCut, CARD_JSON_MAX, memberWith, memberWithout, entryOfRow, stopWords, fullRowWords,
   refsOf, parseVault, ownerOf, ownerKeysOf, jobIdsOf, familyOf, storedBy, approvedBy, verdictOf,
-  fdPlan, envOf, specOf, planOfSpec, encodeFrame, decodeFrame, waitWords, refusedOutcome,
+  fdPlan, envOf, specOf, planOfSpec, encodeFrame, decodeFrame, waitWords, refusedOutcome, cardShowsAll,
 };

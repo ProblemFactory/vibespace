@@ -60,7 +60,8 @@ function modeReach({ backend, mode = '', terminal = false, said = null, pick = n
 
 const NARROWEST_FIRST = Object.freeze(['nothing', 'folder', 'own', 'unknown']);
 /** the same of a live conversation's record, at a door named by its command («vibespace-job stop»). Where the turn that runs began under another mode than the one picked since, the NARROWER of the two answers
- *  (`turn: true` where that is the turn's): a wider pick opens no door to a turn that never heard it, a narrower one counts at once */
+ *  (`turn: true` where that is the turn's): a wider pick opens no door to a turn that never heard it, a narrower one counts at once. `late`: the pick is the narrower, and its agent may ask for more, but the turn that runs began in a mode in
+ *  which nobody is asked: the way on is the next turn, not another mode */
 function reachOfSession(s, { command = '', seen = true, fence = true } = {}) {
   const said = (s && s._modeSaid) || null, ask = {
     backend: s && s.backend, mode: word(s && s._permissionMode), terminal: !s || s.mode !== 'chat', pick: (s && s._toolPick) || null, fence, seen,
@@ -68,7 +69,8 @@ function reachOfSession(s, { command = '', seen = true, fence = true } = {}) {
   };
   // a window that went back into a program which ran already holds no mode that anybody read (B-a69b), and none is taken for it, until the program says a word or a person picks one
   const unread = modeNotRead(s) && !(said && (said.sandbox || said.mode)), now = unread ? { reach: 'unknown', mode: '' } : modeReach({ ...ask, said }), turn = said && said.turn ? modeReach({ ...ask, said: said.turn }) : null;
-  return turn && NARROWEST_FIRST.indexOf(turn.reach) < NARROWEST_FIRST.indexOf(now.reach) ? { ...turn, turn: true } : now;
+  if (turn && NARROWEST_FIRST.indexOf(turn.reach) < NARROWEST_FIRST.indexOf(now.reach)) return { ...turn, turn: true };
+  return turn && now.reach === 'folder' && !now.never && said.turn.approval === ASKS_NEVER ? { ...now, late: true } : now;
 }
 
 // ── A PERSON's YES IN THE PROGRAM ITSELF ── (主开发 r17035, line 6) Codex's agent may ask to leave the sandbox for one command; a person who said yes to it is not refused behind it, so while that command
@@ -76,18 +78,20 @@ function reachOfSession(s, { command = '', seen = true, fence = true } = {}) {
 // folder they name. Any other call of the conversation at that moment rides on nothing. A yes FOR THE WHOLE CONVERSATION (`acceptForSession`) is one to that very line in that very folder for as long as its program runs: Codex asks
 // nobody about it again, so the line counts as asked each time it runs (主开发 r17082). Heard from the chat wrapper's own records, in the memory alone: a terminal is not heard, and neither is a yes from before a restart of the hub
 const ASKED_COMMAND = 'item/commandExecution/requestApproval', FOR_ALL = 'acceptForSession', SAID_YES = Object.freeze(['accept', FOR_ALL]), SAID_NO = Object.freeze(['decline', 'cancel']), RUNS_MAX = 64, KEPT_MAX = 32, LINE_MAX = 64 * 1024;
+/** the tools whose calls a yes is looked for (behindYes): of the lines said yes to for the whole conversation only those that name one are kept, so that no other line pushes one of them out */
+const JOB_TOOL = 'vibespace-job', OUR_TOOLS = Object.freeze([JOB_TOOL, 'vibespace-channels']);
 const TURN_EDGES = Object.freeze(['task_started', 'task_complete', 'turn_aborted', 'task_failed', 'jump_restart']), RUN_WORDS = Object.freeze(['exec_command_begin', 'exec_command_end', 'server_request', 'server_request_resolved', ...TURN_EDGES]);
 /** may its agent be let out of the sandbox at all? Under «never» Codex runs every line inside it, one that was said yes to for the whole conversation too: so no such yes counts there, in the turn that runs or in the mode picked since */
 const asksNobody = (s) => [s._modeSaid && s._modeSaid.turn, codexRuns({ mode: word(s._permissionMode), said: s._modeSaid, pick: s._toolPick })].some((m) => !!m && m.approval === ASKS_NEVER && m.sandbox !== 'danger-full-access');
-/** one record of the wrapper, in its order → s._cmdYes: `runs` the commands that run now ({ command, cwd, yes }), `asks` those not answered yet, `kept` the lines (with their folder) that a person said yes to for the whole conversation, the
- *  newest KEPT_MAX of them, and `other`: a sub-agent's command said yes to in this turn */
+/** one record of the wrapper, in its order → s._cmdYes: `runs` the commands that run now ({ command, cwd, yes }), `asks` those not answered yet, `kept` the lines of OUR_TOOLS (with their folder) that a person said yes to for the whole
+ *  conversation, the newest KEPT_MAX of them, and `other`: a sub-agent's command said yes to in this turn */
 function noteCommand(s, msg) {
   const p = (msg && msg.payload) || {}, kind = msg && msg.type === 'event_msg' ? p.type : msg && msg.type;
   if (!RUN_WORDS.includes(kind)) return;
   const st = s._cmdYes || { runs: new Map(), asks: new Map(), kept: new Set(), other: '' };
   const put = (m, id, v) => { m.set(String(id), v); s._cmdYes = st; if (m.size > RUNS_MAX) { st.runs.clear(); st.asks.clear(); } };   // more than that at once is not counted: the yes of each is dropped
   const line = (o, yes) => ({ command: typeof o.command === 'string' && o.command.length <= LINE_MAX ? o.command : '', cwd: word(o.cwd), yes });
-  const keyOf = (r) => (r && r.command ? JSON.stringify([r.cwd, r.command]) : ''), keep = (...rows) => { for (const k of rows.map(keyOf).filter(Boolean)) { st.kept.delete(k); st.kept.add(k); if (st.kept.size > KEPT_MAX) st.kept.delete(st.kept.values().next().value); } };
+  const keyOf = (r) => (r && r.command ? JSON.stringify([r.cwd, r.command]) : ''), ours = (r) => OUR_TOOLS.some((t) => word(r && r.command).includes(t)), keep = (...rows) => { for (const k of rows.filter(ours).map(keyOf)) { st.kept.delete(k); st.kept.add(k); if (st.kept.size > KEPT_MAX) st.kept.delete(st.kept.values().next().value); } };
   if (TURN_EDGES.includes(kind)) s._cmdYes = kind !== 'jump_restart' && st.kept.size ? { runs: new Map(), asks: new Map(), kept: st.kept, other: '' } : null;   // a program started again asks anew
   else if (kind === 'exec_command_begin') {
     const had = st.runs.get(String(p.call_id)), now = line(p, false), yes = !!had && had.yes;
@@ -153,13 +157,13 @@ function modeRefusal(s, { command = '', seen = true, fence = true, ...say } = {}
   const r = reachOfSession(s, { command, seen, fence });
   return r.reach === 'nothing' ? { code: REFUSED, error: nothingSays(r, { backend: s.backend, terminal: s.mode !== 'chat', ...say }) } : null;
 }
-const KEPT = 'mode_keeps_folder';
+const KEPT = 'mode_keeps_folder', LATE = `this turn began in a mode in which nobody is asked, and ${TURN_KEEPS}`;
 /** the same where nobody was asked and the mode's promise is its FOLDER (`reach` 'folder'). `did`: what was not done, and why, whole sentences · `way`: how the agent does it within the mode, a whole sentence · `person`: what the person can do
  *  beside changing the mode */
 function folderSays(r, { terminal = false, did = 'Nothing was done.', way = '', person = '' } = {}) {
   const mode = 'in a mode in which nothing outside its folder is changed without asking';
-  const why = terminal ? `${r.mode || r.byHand ? `This terminal was started ${mode}, and VibeSpace` : 'No mode was picked for this terminal, so VibeSpace takes it for one in which nothing outside its folder is changed without asking, and'} hears neither a mode changed nor a yes given inside a terminal.` : `${r.turn ? 'This turn began' : 'This conversation is'} ${mode}, and nobody was asked about this${r.turn ? `; ${TURN_KEEPS}` : ''}.`;
-  const can = [terminal ? LEAVE_TERMINAL : r.turn ? NEXT_TURN : ANOTHER, person].filter(Boolean).join('; or ');
+  const why = terminal ? `${r.mode || r.byHand ? `This terminal was started ${mode}, and VibeSpace` : 'No mode was picked for this terminal, so VibeSpace takes it for one in which nothing outside its folder is changed without asking, and'} hears neither a mode changed nor a yes given inside a terminal.` : `${r.turn ? 'This turn began' : 'This conversation is'} ${mode}, and nobody was asked about this${r.turn ? `; ${TURN_KEEPS}` : r.late ? `; ${LATE}` : ''}.`;
+  const can = [terminal ? LEAVE_TERMINAL : r.turn || r.late ? NEXT_TURN : ANOTHER, person].filter(Boolean).join('; or ');
   return `${did} ${why} ${way ? `${way} Where that cannot be done, tell` : 'Tell'} the user, who can ${can}. Running it again as it is changes nothing about that.`;
 }
 /** DOES THE SANDBOX A PROGRAM RUNS ITS COMMANDS IN WORK WHERE THIS CONVERSATION RUNS? (`fence` above) Its adapter holds the hub's own check of this machine (row B-73e4, src/server/cli-env.js), asked at each call: that
@@ -174,8 +178,7 @@ const folderDoor = (adapters) => (s, { command = '', seen = true } = {}) => { co
 
 // ── A JOB IS MADE OUTSIDE THE FENCE ── (主开发 r17078) A JOB RUNS OUTSIDE THE FENCE THE PROGRAM RUNS ITS OWN COMMANDS IN; WHERE THERE IS SUCH A FENCE AND NOBODY WAS ASKED, THE JOB IS NOT MADE, AND THE PROGRAM's OWN ASK IS THE WAY.
 // Which program has one is its row's word (`fence`). A program without one runs the very same command itself, so a job is no wider there. A terminal goes as it does: its yes is not heard, so a refusal there would have no way on
-const JOB_TOOL = 'vibespace-job';
-const JOB_YES = ' The yes counts where the command they are shown is this very job: vibespace-job run written out in the line itself (in no script, not handed to another command, with no variable and no comment), its command in single quotes, its name and its times as they are, and its folder in full with --cwd.';
+const JOB_YES = ' The yes counts where the command they are shown is this very job: vibespace-job run written out in the line itself (in no script, not handed to another command, with no variable, no ~ and no comment), its command in single quotes, its name and its times as they are, and its folder in full with --cwd.';
 /** did a person say yes, in the program itself, to this very job while its command runs? `is`, `from` = src/job-shown.js jobShown. Then no door here adds anything, that of a mode that changes nothing included */
 const jobSaidYes = (s, { is, from } = {}) => behindYes(s, { tool: JOB_TOOL, is, cwd: from });
 /** the create of a job or a schedule that runs a command, by the conversation's own agent, with no such yes → null (made as ever), or { code, error } */
@@ -185,6 +188,7 @@ const jobDoor = (adapters) => (s) => {
   const asked = !r.never && yesBeside(s, '') ? 'the yes your person gave is not one to this very job.' : !r.never && otherYes(s, JOB_TOOL) ? 'a yes to a sub-agent\'s command does not count here, so run it from this conversation itself.' : 'nobody was asked about this one.';
   const did = `Nothing was made. A job runs outside the sandbox your own commands run in, and ${asked}`, turn = r.turn ? ` This turn began in a mode in which nothing outside its folder is changed without asking; ${TURN_KEEPS}.` : '', person = `your person, who can ${r.turn ? NEXT_TURN : ANOTHER}`;
   if (r.never) return { code: KEPT, error: `${did} In this mode you cannot ask for that.${turn} Tell ${person}.` };
+  if (r.late) return { code: KEPT, error: `${did} You cannot ask for that now: ${LATE}. Tell your person, who can ${NEXT_TURN}. In the turn that begins then, run the same command again and ask to leave the sandbox for it: with a yes the job is made.${JOB_YES}` };
   return { code: KEPT, error: `${did} Run the same command again and ask to leave the sandbox for it: your person is asked in this chat, and with a yes the job is made.${JOB_YES}${turn} If nobody is asked, tell ${person}.` };
 };
 

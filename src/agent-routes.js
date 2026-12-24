@@ -3274,8 +3274,11 @@ app.post('/api/agent/jobs', answersEveryThrow(async function jobsCreateRoute(req
   else if (!spec.cmd && b.action && b.action.type === 'notify') { /* pure notify cron */ }
   else if (!spec.cmd) return res.status(400).json({ error: 'cmd required' });
   // the conversation's permission mode at this door (src/mode-reach.js), asked once the shape is read: a reminder runs no command, and a person's yes in the program itself to this very job (src/job-shown.js) stands before both answers.
-  // Where the mode changes nothing: refused. Where its program fences its own commands in, a job, which runs outside, is made behind such a yes alone (主开发 r17078); where the vault's card is due, that card asks
-  { const no = isReminder(spec) || jobSaidYes(a.session, jobShown(b)) ? null : modeRefusal(a.session, { command: 'vibespace-job run', did: spec.kind === 'cron' ? 'The schedule was not made.' : 'The job was not started.', goOn: 'go on with what needs no job' }) || (vaultAsks(spec) ? null : jobUnasked(a.session)); if (no) return res.status(403).json(no); }
+  // Where the mode changes nothing: refused. Where its program fences its own commands in, a job, which runs outside, is made behind such a yes alone (主开发 r17078); where the vault's card is due, that card asks.
+  // Both are judged here, as the call came; the second is SAID behind the look at the folder below: a person is never sent to say yes to a job this machine then refuses for its folder (主开发 r17136)
+  const saidYes = isReminder(spec) || jobSaidYes(a.session, jobShown(b));
+  { const no = saidYes ? null : modeRefusal(a.session, { command: 'vibespace-job run', did: spec.kind === 'cron' ? 'The schedule was not made.' : 'The job was not started.', goOn: 'go on with what needs no job' }); if (no) return res.status(403).json(no); }
+  const unasked = saidYes || vaultAsks(spec) ? null : jobUnasked(a.session);
   // B-70f9: A JOB RUNS ON THE HUB'S MACHINE. A conversation on ANOTHER machine (its session's host) asking for a folder the hub's
   // machine does not have is refused NOW, by name — src/server/job-where.js (a task's folder or a schedule's task's; the blocked-path
   // door first, one bounded stat off the loop; a relative folder refused). A check that throws is said — never a request left open
@@ -3284,6 +3287,7 @@ app.post('/api/agent/jobs', answersEveryThrow(async function jobsCreateRoute(req
   try { where = await jobWhere({ body: b, session: a.session, hubMachine }); }
   catch (e) { return res.status(500).json({ error: `the folder check failed: ${(e && e.message) || e} — nothing was created`, code: 'where-failed', machine: hubMachine }); }
   if (!where.ok) return res.status(where.code === 'folder-blocked' ? 503 : 400).json({ error: where.error, code: where.code, machine: hubMachine });
+  if (unasked) return res.status(403).json(unasked);
   const pressedAt = Date.now();   // B-91aa's remainder (r4591 (2)): the create's start is answered by the STARTER's answer — a failed start in today's words
   const r = a.jm.create(spec, a.caller);
   if (r.error) return res.status(400).json({ error: r.error });

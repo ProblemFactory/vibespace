@@ -458,12 +458,25 @@ made. The yes counts for the job the command line shows, so write it out there: 
 line itself (not inside a script, not handed to another command such as `timeout`), the command in single
 quotes, the name, the times (one by the clock with its zone, `…Z`), every flag that gives the job more
 (`--keep-up`, `--publish`, `--port`, `--may-read`, …), and the folder in full with `--cwd` where it is not the
-one the command runs in or is reached through a link; no variable and no comment on the line, and run by you,
-not by a sub-agent. A yes for the whole conversation counts again each time that same line runs in that
-folder: until VibeSpace or Codex is started again, until 32 newer lines were allowed so, or until your user
-picks a mode in which nobody is asked. Not asked about: `notify-cron`, a `start` or a `restart`, and a job that takes a key
-your user stored in the vault and nothing its card does not show (published, a port, `--may-read`, `--memory`,
-`--view`, `--control`): the vault's card asks. If nobody is asked, tell your user, who can pick another mode in the chat.
+one the command runs in or is reached through a link; no variable, no `~` and no comment on the line, and run by
+you, not by a sub-agent. A yes for the whole conversation counts again each time that same line runs in that
+folder, until VibeSpace or Codex is started again or 32 newer lines that call `vibespace-job` or
+`vibespace-channels` were allowed so; it does not count while a mode stands in which nobody is asked. If nobody is
+asked, tell your user, who can pick another mode in the chat; one picked while a turn runs counts from the first
+message sent when none runs any longer.
+
+Not asked about: `notify-cron`, a `start` or a `restart`, and a job that takes a key your user stored in the vault,
+for the vault's card asks about that one. That card shows the name, the command and the folder, and that the job
+runs on a schedule. It does not say when, nor `--until`, `--timeout` or `--stdin-open`: tell your user those
+yourself. A job with more than the card shows is asked about in the chat as well: a command of more than some 380
+characters, one with a part that looks like a secret (the card masks it), a job that is published, takes a port,
+or has `--may-read`, `--memory`, `--view` or `--control`.
+
+Two limits. Where a rule of your user's own in Codex lets `vibespace-job` run without asking, nobody is asked in the
+chat, so the job is not made: tell your user. And a yes changes nothing about what VibeSpace itself refuses, which it
+says only behind that yes: a command that reads a sign-in of a vendor's, more memory than a job may have, a schedule
+it cannot read, a `--may-read` or a vault entry it does not know. Look at those before you ask. (A folder this
+machine does not have is told first, before anybody is asked.)
 
 ## 9. Environment inside a job process
 
