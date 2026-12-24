@@ -100,6 +100,8 @@ separate setting — not audience 1's auto-notify:
   parks); a missed time only for an `--at` cron made with catch-up off. The CLI
   never turns catch-up off, so a missed fire is run late when the server is
   back, never a notice.
+- A one-time schedule (`--at`) whose time is past is refused by name, at a
+  `start` of it and at its creation: schedule it anew, `--at "+5m"`.
 - It is set at creation only. To change it, `rm` and recreate the job.
   `vibespace-job notify <id> on|off` is a different setting: it decides
   whether YOUR conversation is told (audience 1).

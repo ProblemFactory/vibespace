@@ -240,6 +240,9 @@ const WAKE_GRANT_NOT_GIVEN_BACK = 'the storage did not take it in time (if it ta
 const now = () => Date.now();
 /** B-8228: a slot's time of day in the hub's own zone (the zone a cron schedule is read in) — «18:00» */
 const clockOf = (ms) => { if (!Number.isFinite(ms)) return 'its time'; const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+/** B-f576 (主开发 r17004): A ONE-TIME SCHEDULE WHOSE TIME IS PAST HAS NO NEXT ONE (nextFire answers null for good): 'due' — its fire still waits for the
+ *  tick (wanted up, its slot standing); 'over' — it never fires (again); null — no one-time schedule, or its time is to come */
+const oneTimeOver = (job) => { const s = job.kind === 'cron' && job.schedule; if (!s || !s.at || M.nextFire(s, now()) !== null) return null; return job.desiredUp && job.nextFireAt != null ? 'due' : 'over'; };
 /** B-8228: why a slot was skipped, as its catch-up says it */
 const SKIP_WHY = Object.freeze({ alive: 'its previous run was still running', failed: 'its fire failed', budget: 'the memory budget refused its run', unread: 'its run\'s process record could not be read' });
 /** B-8228 round r5814 (MUST 1): A PERSON IS TOLD OF A LOSS ONCE, NOT AT ITS EVERY RETURN — a schedule's skip is said once a DAY per
@@ -7998,7 +8001,14 @@ class JobManager {
       if (job.kind !== 'cron' || !job.desiredUp) continue;
       const slot0 = job.nextFireAt;   // B-8228: the slot this tick is about (a throw after it moved still names this one)
       try {
-        if (job.nextFireAt == null) { job.nextFireAt = M.nextFire(job.schedule, now()); this._dirty = true; continue; }
+        if (job.nextFireAt == null) {
+          // B-f576: a one-time schedule whose time is past gets none. One that still reads «scheduled» (a start the release took) is MISSED, said on its row
+          const over = !!oneTimeOver(job);
+          if (over && job.state !== 'scheduled') continue;   // it fired: done
+          if (over) { job.state = 'missed'; job.desiredUp = false; this._touch(job, { what: 'its one time has passed: it will not run — schedule it anew with a time to come if it still matters', alarm: true }); }
+          else job.nextFireAt = M.nextFire(job.schedule, now());
+          this._dirty = true; continue;
+        }
         // B-8228: A SLOT SKIPPED WHILE THE LAST HUB RAN is caught up ONCE at this start (_catchUpSkipped); a fired catch-up's slot
         // lands with the start's ONE flush after the loop (the census cure (b): a slot fired twice is money; a spawn lands its own
         // intent first, with the slot's drop in the same file), and a regular slot due now or within minutes is this start's one fire
@@ -8600,6 +8610,7 @@ class JobManager {
     if (spec.kind === 'cron') {
       const v = M.validateSchedule(spec.schedule, { agentCreated: !caller.isUser });
       if (!v.ok) return { error: v.error };
+      if (oneTimeOver({ kind: 'cron', schedule: spec.schedule })) return { error: 'not created: its one time has already passed — give a time to come (--at "+5m")', code: 'time-passed' };   // B-f576: it would never fire
     }
     if (spec.context && Buffer.byteLength(spec.context.payload || '', 'utf-8') > M.CONTEXT_PAYLOAD_CAP) return { error: `context payload exceeds ${M.CONTEXT_PAYLOAD_CAP} bytes — store the brief in a file and reference its path` };
     // THE MEMORY BOUND (lane jobs-memory-bound): the creator's own value (a scheduled task's rides its action's task — the
@@ -8776,6 +8787,10 @@ class JobManager {
   }
   start(job, { caller = null } = {}) {
     if (this.readOnly) return { error: this._roWords() };
+    // B-f576 (主开发 r17004): A ONE-TIME SCHEDULE WHOSE TIME IS PAST is refused by name BEFORE any write, its record left as it was — the release wrote
+    // «scheduled» with no next time: it never fired, and nobody was told. One whose fire is due keeps its slot (the next tick's)
+    const once = oneTimeOver(job);
+    if (once) return once === 'due' ? this._startReply(job) : { error: `${job.id} is not scheduled again: its one time has passed, and a one-time schedule has no other — schedule it anew with a time to come (--at "+5m")`, code: 'time-passed' };
     // B-cac2 (fb-f4a0c70a84): a START while a STOP's grace runs is no «already running» (the service then ended down and a second
     // start was needed) — it is REMEMBERED and done when the stop ends (_finalizeRun), said with the grace left
     const run0 = job.runs && job.runs[job.runs.length - 1];
@@ -9209,6 +9224,7 @@ class JobManager {
   }
   snapshot(job, { tail = 0, author = false, logRead = null } = {}) {   // r11030 (1): `logRead` = logTailOf's answer, read off the loop before
     const run = job.runs && job.runs[job.runs.length - 1];
+    const over = oneTimeOver(job) === 'over';   // B-f576: a one-time schedule that never fires (again) — no next time, and its row offers no Resume
     const out = {
       // the NAME: whole for its AUTHOR (the agent route's owner lineage, the create echo), belted for every other reader — the
       // Jobs panel's card title, the ask window's title, another lineage (r4, claim r3-1 FINDING 3; the record keeps it raw)
@@ -9218,7 +9234,7 @@ class JobManager {
       publishState: job.publishDown && job.publish && !job.publishedUrl ? 'failed' : job._publish ? job._publish.state : job.publish && !job.publishedUrl && job.publishNotOwned ? 'refused' : null, publishRefusal: job.publishNotOwned ? (job.publishRefusal || 'by-hand') : null, publishError: job.publishHeld || job.publishNotOwned || (job.publishDown && job.publishDown.error) || null, lastPublicUrl: job.lastPublicUrl || null,
       publishCause: (job.publishDown && job.publishDown.cause) || null, publishWhy: JN.whyOf(job.publishDown), publishSince: (job.publishDown && job.publishDown.sinceAt) || null, publishAttempts: (job.publishDown && job.publishDown.attempts) || 0,
       desiredUp: job.desiredUp, progress: job.progress || null, ports: job.ports, publish: job.publish,
-      schedule: job.schedule, nextFireAt: job.nextFireAt || null, context: this._contextFor(job, author),
+      schedule: job.schedule, nextFireAt: over ? null : job.nextFireAt || null, ...(over ? { timePassed: true } : {}), context: this._contextFor(job, author),
       owner: { createdBy: job.owner?.createdBy, groups: job.owner?.groupsSnapshot || [] },
       access: job.access, createdAt: job.createdAt, cronParent: job.cronParent || null,
       notify: job.notify || 'inherit', lastNotify: job.lastNotify || null, subscribersCount: (job.subscribers || []).length, [DW.GRANT_FIELD]: job[DW.GRANT_FIELD] === true, wakeGrantBy: job.wakeGrantBy || null,   // piece 7: the grant + who set it

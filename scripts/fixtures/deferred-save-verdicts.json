@@ -391,7 +391,7 @@
  {
   "key": "jobs · src/jobs.js · JobManager._cronTick · _dirty = true",
   "verdict": "none",
-  "why": "first slot computed; nothing follows"
+  "why": "first slot or missed; nothing follows"
  },
  {
   "key": "jobs · src/jobs.js · JobManager._cronTick · _save()",

@@ -1197,6 +1197,7 @@
 - (2026-12-24) AN AGENT'S REMOVAL OF A JOB TOOK ITS UNREAD NOTICES AWAY (row B-dffb; by reading): the end or the park its person had not seen left For you. 不变量 = what a job told its person is closed by them; an agent's `rm` closes the job's question alone ⇒ «ITS UNREAD NOTICES»
 - (2026-12-24) «FORK FROM HERE» FORKED THE WHOLE CONVERSATION under a window that showed the cut one: the page's create took the message and its frame did not name it. 不变量 = a leg follows a person's pick to the program's arguments, not to the next function ⇒ «FORKED THE WHOLE»
 - (2026-12-23) A FORK RAN WITH MORE LEAVE THAN THE CONVERSATION IT CAME FROM (row B-a545, 主开发 r16905): its create named the instance's default mode. 不变量 = the hub holds every fork to the narrower of the two modes, and saves it with the fork; not known asks ⇒ «MORE LEAVE THAN»
+- (2026-12-23) A ONE-TIME SCHEDULE STARTED AGAIN AFTER ITS TIME SAID «scheduled» AND NEVER RAN (row B-f576, 主开发 r17004; by reading). 不变量 = a start that can never fire is refused by name, its record left as it was, and no row offers it ⇒ «A ONE-TIME SCHEDULE PAST ITS TIME»
 
 ## A START BEFORE THE HOME WAS MOUNTED TOOK EVERY STOPPED CONVERSATION'S RECORD (row B-85cb, 主开发 r16662 / r16668, lane bl-tests-a)
 
@@ -1314,6 +1315,13 @@ FOUR THINGS ITS READERS MET BEFORE IT SHIPPED (r15416, r15455):
 
 - Gate: test-browser-driver-moved, a red copy for each.
 - 不变量: a port asked once is a fact of that moment: what stands on it asks again when a fact says otherwise, never on a clock, and by a read that can start nothing; «does not answer» is said only of a tab the browser still has; nobody drives a tab they were not shown.
+
+## A ONE-TIME SCHEDULE PAST ITS TIME WAS «scheduled» AGAIN AND NEVER RAN (row B-f576, 主开发 r17004, lane bl-jobs, 2026-12-23 — read in the code, formed by legs; no person reported it)
+- WHAT COULD HAPPEN. A schedule with one time (`--at`) was stopped, its time passed, and a person pressed Resume: the row said «scheduled», the job never ran, and nobody was told. The same after an agent's `start` of one that had fired already, or of one that was missed (its catch-up off); and one MADE with a time that was already past stood so from its first second.
+- WHY. start() wrote «scheduled» and then asked for the next time of a time that is past. There is none (`nextFire` answers null for good), and the tick asked again every thirty seconds, writing the jobs file each time.
+- 不变量. (1) WHAT CAN NEVER HAPPEN IS NOT PROMISED: a start or a create that has no fire to come is refused by name before any write, the record as it was, with the way on. (2) PAST IS NOT OVER: one whose fire is DUE (wanted up, its slot standing) still runs at the next tick; a start then says yes and leaves the slot alone. The release's start took it away, and the fire with it. (3) A CONTROL THAT CANNOT WORK IS NOT OFFERED: no Resume on such a row, its line says why, and a stopped one can be removed. (4) A row an older version left «scheduled» with no next time reads as missed at the first tick: said on the row, no notice, no turn for something that may be weeks old.
+- LIMIT. A row of (4) that had in fact fired before it was started again reads as missed too: its record does not tell the two apart.
+- WHERE. `oneTimeOver` in src/jobs.js, asked by start(), create(), `_cronTick` and snapshot(); rowVerbs, stateLine and jobAction in src/lib/jobs-panel.js; scripts/test-cron-fire-said.mjs §3 and scripts/test-control-says-why.mjs, a red copy for each place.
 
 ## A JOB A PERSON HAD STOPPED BY FORCE WAS TOLD TO ITS OWNER AS «the machine restarted while it ran» (B-dc30, 主开发 r16764 / r16768, lane bl-jobs, 2026-12-23 — read in the code beside B-54fd, formed by legs; no person reported it)
 - WHAT COULD HAPPEN. A forced stop signals what it can judge at once and asks about the rest again for up to three seconds (B-54fd); its end is judged at the engine's next pass. A hub that restarted in between knew nothing of it: a task's owner — which may be an agent, and does what a notice says — was told «the machine restarted while it ran — start it again if it still matters», which undoes a person's stop; and where the end had been judged already, the row said «left running for now … — asked about again» for good, with nobody asking.

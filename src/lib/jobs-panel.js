@@ -163,6 +163,7 @@ function stateLine(j) {
   else if (run.endedAt) bits.push(markAgo(run.endedAt));
   if (run.exit !== null && run.exit !== undefined) bits.push(t('exit code {n}', { n: run.exit }));
   if (j.nextFireAt) bits.push(t('next') + ' ~' + durationMark(j.nextFireAt - Date.now()));
+  if (j.timePassed && !['done', 'missed'].includes(j.state)) bits.push(t('its time has passed'));   // B-f576: why no Resume stands on it
   const memEnd = memoryEndWords(j, t); // lane jobs-memory-bound: an end by the bound (or the park it led to) is named
   if (memEnd) bits.push(memEnd);
   const left = runLeftWords(run, t, (ms) => stampAt(ms)); // round 5: what the job left running — stopped (a task's), kept (a service's)
@@ -183,6 +184,7 @@ async function jobAction(app, j, act, refresh) {
   if (r?.error && r.code === 'memory-budget' && r.budget) r.error = budgetRefusalPersonWords(r.budget, t);   // B-b14a: the press is attended — who uses what, and the recipe
   if (r?.error && r.code === 'ports_unread' && act === 'rm') r.error = r.stopped ? t("Stopped, not removed: the list of forwards could not be read, so this service's public address could not be taken down yet. Remove it once the list of forwards reads.") : t("Not removed: the list of forwards could not be read, so this service's public address could not be taken down. Stop it now; remove it once the list of forwards reads.");   // r3327: a stopped or archived service: «stop it now» is no step   // r3287: a service's removal while the list of forwards is unread — what to do, in the reader's language
   if (r?.error && r.code === 'no-identity') r.error = t('Not started: this machine does not tell VibeSpace when a program started, and without that VibeSpace could not stop this job safely. Nothing was started — run the job on a machine that does (any Linux machine does).');   // B-8e39 (r11752 M4): what is missing and what the person can do
+  if (r?.error && r.code === 'time-passed') r.error = t('Not scheduled again: its time has passed. Make a new one with {button}, or ask its conversation for a new time.', { button: t('New') });   // B-f576
   if (r?.error && r.code === 'not-on-disk') r.error = t('Not started: its run could not be saved first (the storage is slow or failing) — nothing was started. Start it again once the storage answers.');   // by its code (lane lg-store-writes, the moved2 cure 2): a start refused because its run could not be saved first
   // B-0248 step 3 (r1908 (3)): the ✕ of an archived row answers at its landing — its three refusals by code, in the reader's language
   if (act === 'rm' && r?.error && r.code === 'being-removed') r.error = t('Being removed: its removal is not saved yet. It finishes by itself, and the row goes once it is saved.');
@@ -207,11 +209,12 @@ export function rowVerbs(j) {
   const out = [];
   if (j.pendingPanel) out.push({ act: 'panel', label: t('Open panel'), glyph: '⚑', cls: 'jobs-btn-warn' });
   if (['up', 'starting', 'awaiting-user', 'waiting'].includes(j.state) || (j.kind === 'cron' && j.desiredUp && j.state === 'scheduled')) out.push({ act: 'stop', label: t('Stop'), glyph: '■', cls: '' });
+  // B-f576: a one-time schedule whose time is past cannot be started (the engine refuses it): no Resume, and a stopped one can be removed
   // the start verb's WORD says what it does to THIS row (the UI walk's jobs-5: a failed export task and a stopped server both
   // said «启动»): a task that ran is run again, a cron that is off resumes, a service starts — the same act
   const startWord = j.kind === 'cron' && !j.desiredUp ? t('Resume') : j.kind === 'task' && ['failed', 'missed'].includes(j.state) ? t('Run again') : t('Start');
-  if (['down', 'failed', 'missed'].includes(j.state) || (j.kind === 'cron' && !j.desiredUp)) out.push({ act: 'start', label: startWord, glyph: '▸', cls: 'jobs-btn-ok' });
-  if (['done', 'interrupted', 'failed', 'missed'].includes(j.state)) out.push({ act: 'rm', label: t('Remove'), glyph: '✕', cls: '' });
+  if (!j.timePassed && (['down', 'failed', 'missed'].includes(j.state) || (j.kind === 'cron' && !j.desiredUp))) out.push({ act: 'start', label: startWord, glyph: '▸', cls: 'jobs-btn-ok' });
+  if (['done', 'interrupted', 'failed', 'missed'].includes(j.state) || (j.timePassed && j.state === 'down')) out.push({ act: 'rm', label: t('Remove'), glyph: '✕', cls: '' });
   return out;
 }
 /** THE ROW'S MENU (right-click / long-press): the row's own verbs first (rowVerbs — the same table its buttons draw), then
@@ -657,6 +660,7 @@ function openCreateDialog(app, onDone) {
     const body2 = { kind: schedule ? 'cron' : kind, name: f.name.value || 'job', context: f.ctx.value ? { payload: f.ctx.value } : null, access: { view: 'group', control: 'session' }, ...(schedule ? { schedule, action: { type: 'spawn-task', task } } : task) };
     const r = await fetchJson('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body2) });
     if (r?.error && r.code === 'memory-budget' && r.budget) r.error = budgetRefusalPersonWords(r.budget, t, { create: true });   // B-b14a: nothing was created
+    if (r?.error && r.code === 'time-passed') r.error = t('Not created: that time has already passed. Give a time to come.');   // B-f576
     if (r?.error && r.code === 'no-identity') r.error = t('Not started: this machine does not tell VibeSpace when a program started, and without that VibeSpace could not stop this job safely. Nothing was started — run the job on a machine that does (any Linux machine does).');   // B-8e39 (r11752 M4): created, never started — what is missing, what to do
     if (r?.error && r.code === 'storage_down' && r.storage) return showToast(storageRefusalText(r.storage, t), { type: 'error', action: { label: t('Show in Remote'), run: () => app._openMountsAt?.(r.storage.name) } });   // 主开发 r8170 (4), its read: nothing was created
     if (r?.error) return showToast(r.error, { type: 'error' });

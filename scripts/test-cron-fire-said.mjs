@@ -15,6 +15,7 @@
 // a fire that throws), a second engine over the same folder for the next start. Each guarded line has its RED: an anchored copy of
 // src/jobs.js that takes it out (or puts the release's line back), run over the scenes that line governs — the rows it turns red
 // there judged exactly.
+// §3 — B-f576 (主开发 r17004): a one-time schedule whose time is past is never «scheduled» again: its start is refused by name, the record left as it was.
 import './scratch.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -463,5 +464,60 @@ for (const [what, tag, from, to, run, want] of CDCOPIES) {
   ok(j.plants.length === 0, `CONTROL «${what}»: every plant of its scenes witnessed`, j.plants);
   ok(same([...j.red].sort(), [...want].sort()), `CONTROL «${what}» (scenes ${run.join(', ')}): exactly ${want.join(', ')} go red`, j.red);
 }
-for (const r of copiesCensus(MJ.files, MJ.dir, REPO, { minCopies: COPIES.length + CDCOPIES.length, label: 'B-8228 ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));
+
+// ════════ §3 B-f576 (主开发 r17004) ════════ A ONE-TIME SCHEDULE WHOSE TIME IS PAST HAS NO NEXT ONE. The release's start (a stopped one resumed after
+// its time, a missed one, one that had fired) wrote «scheduled» with no next time: it never fired, and nobody was told. The start is refused by name
+// and leaves the record as it was; one whose fire is due keeps its slot; none is created past its time; an old «scheduled» one reads as missed
+console.log('§3 a one-time schedule whose time is past: never «scheduled» again');
+const USER = { isUser: true }, HOUR = 3600e3;
+const kept = (job) => JSON.stringify(job, (k, v) => (k.startsWith('_') ? undefined : v));   // the record as the engine writes it
+async function onceScene(JM) {
+  const E = engine(`once-${++runN}`, JM), { jm } = E, tried = (job, how = 'start', caller = USER) => { const was = kept(job), a = jm[how](job, { caller }); return { code: a.code || '', ok: !!a.ok, error: a.error || '', same: kept(job) === was, state: job.state }; };
+  const at = (name, spec = {}) => mkCron(jm, { name, action: TASK, schedule: { at: Date.now() + HOUR }, ...spec }), gone = (job) => { job.schedule.at = Date.now() - 5000; };
+  const row = (job) => { const s = jm.snapshot(job); return { next: s.nextFireAt, passed: s.timePassed === true }; };
+  const r = {};
+  const stopped = at('stopped'); jm.stop(stopped); r.early = { row: row(stopped) }; gone(stopped);
+  r.stopped = tried(stopped); r.agent = tried(stopped, 'start', OWNER); r.restart = tried(stopped, 'restart', OWNER); r.row = row(stopped);
+  const missed = at('missed', { catchUp: 'none' }); missed.schedule.at = missed.nextFireAt = Date.now() - 300e3;
+  const due1 = at('due'); gone(due1); due1.nextFireAt = due1.schedule.at; r.due = { ...tried(due1), row: row(due1) };
+  await jm._cronTick();
+  r.fired = { was: due1.state, starts: E.starts.length, ...tried(due1) }; r.missed = { was: missed.state, ...tried(missed) };
+  jm._dirty = false; const again = jm._cronTick(), dirty = jm._dirty; await again; r.quiet = { dirty, starts: E.starts.length, states: [due1, missed, stopped].map((x) => x.state) };
+  // as the release's start left one: «scheduled», wanted up, no next time
+  const old = at('old'); gone(old); old.nextFireAt = null; const m = mark(E);
+  await jm._cronTick(); r.old = { state: old.state, up: old.desiredUp, next: old.nextFireAt, ...since(E, m, old.id) };
+  const every = at('every', { schedule: { everyMs: 6 * HOUR } }); every.nextFireAt = null; await jm._cronTick(); r.every = { state: every.state, next: every.nextFireAt > Date.now() };
+  const back = at('back'), when = back.schedule.at; jm.stop(back); r.back = { answer: !!jm.start(back, { caller: USER }).ok, state: back.state, up: back.desiredUp, next: back.nextFireAt === when, row: row(back) };
+  const n0 = jm.jobs.size, c = jm.create({ kind: 'cron', cmd: { argv: ['sh', '-c', 'true'] }, owner: OWN, access: { view: 'group', control: 'session' }, name: 'late', action: TASK, schedule: { at: Date.now() - HOUR } }, OWNER);
+  r.create = { code: c.code || '', error: c.error || '', made: jm.jobs.size - n0 };
+  return r;
+}
+const REFUSED = (x) => x.code === 'time-passed' && /its one time has passed/.test(x.error) && x.same;
+const ONCE = [
+  ['start', 'STOPPED, ITS TIME PASSED, STARTED AGAIN — by a person, by an agent, by an agent\'s restart: refused by name, its record left as it was', (r) => [r.stopped, r.agent, r.restart].every(REFUSED) && r.stopped.state === 'down'],
+  ['ended', '…one that was missed and one that had fired, the same', (r) => r.missed.was === 'missed' && REFUSED(r.missed) && r.fired.was === 'done' && r.fired.starts === 1 && REFUSED(r.fired)],
+  ['due', '…one whose fire is DUE keeps its slot: answered yes, nothing written, fired once at the tick', (r) => r.due.ok && r.due.same && !r.due.row.passed && r.fired.was === 'done' && r.fired.starts === 1],
+  ['row', '…its row says so to the page (no next time, its time passed) — not before its time', (r) => r.row.next === null && r.row.passed && !r.early.row.passed],
+  ['old', 'ONE THE RELEASE LEFT «scheduled» with no next time: missed at the next tick, said on its row — no notice, no turn', (r) => r.old.state === 'missed' && r.old.up === false && r.old.next === null && r.old.events.length === 1 && r.old.events[0].alarm && /its one time has passed: it will not run/.test(r.old.events[0].what) && !r.old.told.length],
+  ['quiet', '…and one that had fired costs no write at every tick', (r) => r.quiet.dirty === false && r.quiet.starts === 1 && same(r.quiet.states, ['done', 'missed', 'down'])],
+  ['create', 'NONE IS CREATED PAST ITS TIME: refused by name, nothing made', (r) => r.create.code === 'time-passed' && /already passed/.test(r.create.error) && r.create.made === 0],
+  ['still', 'as ever: one stopped and started BEFORE its time waits for it; a repeating one without a next time gets one', (r) => r.back.answer && r.back.state === 'scheduled' && r.back.up === true && r.back.next && !r.back.row.passed && r.every.state === 'scheduled' && r.every.next],
+];
+const onceRed = (r) => ONCE.filter(([, , f]) => !f(r)).map(([k]) => k);
+const onceReal = await onceScene(JobManager);
+for (const [, n, f] of ONCE) ok(f(onceReal), n, onceReal);
+const ONCE_COPIES = [
+  ['a start past its time taken (the release)', 'once-start', "    if (once) return once === 'due' ? this._startReply(job) : {", "    if (false) return once === 'due' ? this._startReply(job) : {", ['start', 'ended', 'due', 'quiet']],
+  ['one whose fire is due refused too', 'once-due', "return once === 'due' ? this._startReply(job) : {", 'return {', ['due']],
+  ['an old «scheduled» one left so', 'once-old', "          if (over && job.state !== 'scheduled') continue;   // it fired: done\n", '          if (over) continue;\n', ['old']],
+  ['no look at the time in the tick (the release)', 'once-tick', 'const over = !!oneTimeOver(job);', 'const over = false;', ['old', 'quiet']],
+  ['one created past its time (the release)', 'once-create', "if (oneTimeOver({ kind: 'cron', schedule: spec.schedule })) return {", 'if (false) return {', ['create']],
+  ['its row silent', 'once-row', "const over = oneTimeOver(job) === 'over';", 'const over = false;', ['row']],
+];
+for (const [what, tag, from, to, want] of ONCE_COPIES) {
+  let got = null;
+  try { got = onceRed(await onceScene(MJ.load('src/jobs.js', anchored(JSRC, from, to, what), tag).JobManager)); } catch (e) { got = [e.message]; }
+  ok(same([...got].sort(), [...want].sort()), `CONTROL «${what}»: exactly ${want.join(', ')} go red`, got);
+}
+for (const r of copiesCensus(MJ.files, MJ.dir, REPO, { minCopies: COPIES.length + CDCOPIES.length + ONCE_COPIES.length, label: 'B-8228 ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));
 report();
