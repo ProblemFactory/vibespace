@@ -83,14 +83,14 @@ async function branchOf(ask, { activeSessions, adapter = null, harness = null, a
 
 /** THE DIALOG ASKS BEFORE ANYTHING IS STARTED (the socket's `fork-start`: src/ws-handler.js) → the frame of the same name, by its `reqId`: what the create would do with these words, a refusal in its own sentence. Nothing is started and nothing is saved */
 async function answer(ws, data, { activeSessions, adapterRegistry, hosts } = {}) {
-  const backend = data.backend || 'claude', say = (v) => { try { ws.send(JSON.stringify({ type: 'fork-start', reqId: data.reqId, ...v })); } catch { /* the page that asked is gone */ } };
+  const backend = data.backend || 'claude', reply = (v) => { try { ws.send(JSON.stringify({ type: 'fork-start', reqId: data.reqId, ...v })); } catch { /* the page that asked is gone */ } };
   try {
     const machineOf = (id) => { try { const h = (hosts && hosts.get(id)) || {}; return h.name || h.host || String(id); } catch { return String(id); } };
     const no = require('../ws-create.js').forkRefusalOf({ ...data, fork: true, resume: true }, backend, data.hostId ? machineOf(data.hostId) : null);
     let harness = null; try { harness = require('../harnesses').harnessOf(backend); } catch { harness = null; }
     const v = no ? { ok: false, ...no } : await branchOf(data, { activeSessions, adapter: (adapterRegistry && adapterRegistry.get(backend)) || null, harness });
-    say(v.ok ? { ok: true, mode: v.runs, from: v.from, keeps: v.keeps } : { ok: false, code: v.code, message: v.message, i18n: v.i18n });
-  } catch (e) { say({ ok: false, code: (e && e.code) || 'error', message: NOT_JUDGED, i18n: { key: NOT_JUDGED } }); }
+    reply(v.ok ? { ok: true, mode: v.runs, from: v.from, keeps: v.keeps } : { ok: false, code: v.code, message: v.message, i18n: v.i18n });
+  } catch (e) { reply({ ok: false, code: (e && e.code) || 'error', message: NOT_JUDGED, i18n: { key: NOT_JUDGED } }); }
 }
 
 module.exports = { branchOf, paysOf, answer, UNREAD, NO_MODE_THERE, NOT_JUDGED };
