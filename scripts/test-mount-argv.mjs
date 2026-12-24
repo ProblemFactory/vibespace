@@ -548,13 +548,13 @@ try {
     ok(!rmr.err && !rmr.row && rmr.revoked >= 1, '⑬b RED: the release\'s re-mount (undo first) planted back ⇒ the row is gone and its pass revoked before the refusal', JSON.stringify({ row: !!rmr.row, revoked: rmr.revoked }));
 
     // the read's M1: a refusal BEFORE the send (the ask's gate) ran nothing — said as itself, the pass revoked, no «unconfirmed» row
-    const gateDevice = { runCmd: async (cmd, args, o = {}) => { if (cmd === 'cmd') throw Object.assign(new Error('the hub automation ask was answered «never» (stand-in)'), { stage: 'gate', code: 'hub_act_denied' }); return device.runCmd(cmd, args, o); } };
-    const gateHosts = { get: () => ({ id: 'h13', name: 'h13', transport: 'dial' }), deviceBounded: async () => gateDevice };
-    const gate13 = async (MMx) => { revoked13 = 0; const g = await push13(MMx, gateHosts, 'windows', 'win13g'); return { code: g.err && g.err.code, unconfirmed: !!(g.r && g.r.unconfirmed), revoked: revoked13 }; };
-    const g13 = await gate13(MachineMounts);
-    ok(g13.code === 'hub_act_denied' && !g13.unconfirmed && g13.revoked === 1, '⑬b a refusal before the send (the ask\'s gate answered «never»): said as itself, nothing kept — the pass revoked, no «may be mapped» row', JSON.stringify(g13));
+    // (two rules let it be said as itself: a refusal by the list's name (row B-0577), and one of the machine's own allow list, which «may it have run» alone tells)
+    const gateHosts = (code) => ({ get: () => ({ id: 'h13', name: 'h13', transport: 'dial' }), deviceBounded: async () => ({ runCmd: async (cmd, args, o = {}) => { if (cmd === 'cmd') throw Object.assign(new Error(`refused before the send, ${code} (stand-in)`), { stage: 'gate', code }); return device.runCmd(cmd, args, o); } }) });
+    const gate13 = async (MMx, code) => { revoked13 = 0; const g = await push13(MMx, gateHosts(code), 'windows', 'win13g'); return { code: g.err && g.err.code, unconfirmed: !!(g.r && g.r.unconfirmed), revoked: revoked13 }; };
+    const g13 = await gate13(MachineMounts, 'hub_act_denied'), g13o = await gate13(MachineMounts, 'op-not-allowed');
+    ok(g13.code === 'hub_act_denied' && g13o.code === 'op-not-allowed' && [g13, g13o].every((g) => !g.unconfirmed && g.revoked === 1), '⑬b a refusal before the send (the ask\'s gate answered «never», or the machine\'s own allow list): said as itself, nothing kept — the pass revoked, no «may be mapped» row', JSON.stringify([g13, g13o]));
     const MMg = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "          if (MachineMounts.mayHaveRun(e)) throw silent(true);\n          throw e;\n", "          throw silent(true);\n", 'src/machine-mounts.js'), 'b1754-asked').MachineMounts;
-    const g13r = await gate13(MMg);
+    const g13r = await gate13(MMg, 'op-not-allowed');
     ok(gateOf(g13r.unconfirmed) && g13r.revoked === 0, '⑬b RED: «asked» once the link answered (any failure after it) ⇒ the gate\'s refusal leaves a live pass and a false «may be mapped» row', JSON.stringify(g13r));
     // reds for the paired machine's words and for the kept pass
     const MMpair = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "    if (!(hw && (hw.transport === 'dial' || hw.deviceId))) return MW.refusal('push_windows_needs_device');\n", "    return MW.refusal('push_windows_needs_device');\n", 'src/machine-mounts.js'), 'b1754-paired').MachineMounts;
@@ -829,7 +829,7 @@ try {
     const MMpre = MC13.load('src/machine-mounts.js', [
       ["          else if (rec.tunnelPort && !this._pushTunnelOwned.has(rec.id)) side = 'drive-port';   // its fresh read's S2: a tunnel port this hub does not hold now may be another's — its address proves nothing\n", ''],
       [" || (this._netUseFlight && this._netUseFlight.get(`${rec.hostId} ${rec.davAddr}`))) side = 'drive-shared';", ") side = 'drive-shared';"],
-      ["      try { const r = await this.unmount(rec.id, { by }); if (r && r.machineSide) sides.push({ side: r.machineSide, ...(r.drive ? { drive: r.drive } : {}) }); } catch { }\n", "      try { await this.unmount(rec.id); } catch { }\n"],   // stale-pins: kept — the release's Unpair (its answers thrown away), planted back
+      ["      try { const r = await this.unmount(rec.id, { by, leaving: true }); if (r && r.machineSide) sides.push({ side: r.machineSide, ...(r.drive ? { drive: r.drive } : {}) }); } catch { }\n", "      try { await this.unmount(rec.id); } catch { }\n"],   // stale-pins: kept — the release's Unpair (its answers thrown away), planted back
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b-dfaf-pre').MachineMounts;   // stale-pins: kept — the release's Unpair (its answers thrown away) planted back
     const tR2 = await push13(MMpre, devHosts, 'windows', 'win13tr2'), tR2now = tR2.mm ? new MMpre({ dataDir: tR2.mm.dataDir, hosts: devHosts, mountTokens: { readRoot: async (p) => ({ real: p }), mint: () => ({}), revoke: () => { revoked13++; } } }) : null;
     const tR2U = tR2now && tR2.r ? await unmount13(tR2now, tR2.r.id) : null;

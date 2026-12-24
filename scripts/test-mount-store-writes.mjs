@@ -268,7 +268,7 @@ try {
     walk('src'); srcOf('server.js').split('\n').forEach((l) => { if (MM_CALL.test(l)) calls.push(['server.js', l.trim()]); });
     const own = calls.filter(([f]) => f === 'src/port-forward.js');   // the forwards store's own lift (its law is W6's)
     const mine = calls.filter(([f]) => f !== 'src/port-forward.js');
-    ok(mine.length === 1 && mine[0][0] === 'src/server/dial-pairing.js' && /, \{ now: true, bound: removalBound \}\)/.test(mine[0][1]) && own.length === 1, `W7 every call of the mounts store's unpair names its side: its one caller (unpairDialDevice, a person's removal) passes now (${calls.length} call(s))`, calls);
+    ok(mine.length === 1 && mine[0][0] === 'src/server/dial-pairing.js' && /, \{ now: true, bound: removalBound, by \}\)/.test(mine[0][1]) && own.length === 1, `W7 every call of the mounts store's unpair names its side: its one caller (unpairDialDevice, a person's removal) passes now (${calls.length} call(s))`, calls);
   }
   console.log('W8 r5156 (S1): a machine\'s removal hands both stores ONE bound — a bound already spent lands neither at the return');
   {
@@ -635,7 +635,7 @@ console.log('C the call-site census: every call of a saving act of the two store
     ['src/machine-mounts.js', 'try { undo = await this.unmount(id, { now, by }); }', 1, 'mount again\'s undo: awaits its landing (now)'],
     ['src/machine-mounts.js', 'await this._pushAct(hostId, {', 1, 'mount again\'s push (r12696: the act under the key the re-mount holds): awaits its landing (now)'],
     ['src/machine-mounts.js', 'return this._pushAct(hostId, opts, key, folderAbs);', 1, 'the push (r12696): its key asked, then its act, which awaits its landing (now) — the route\'s own row above'],
-    ['src/machine-mounts.js', 'try { const r = await this.unmount(rec.id, { by });', 1, 'a machine\'s removal: each record\'s unmount rides the writer, its ONE landing after them'],
+    ['src/machine-mounts.js', 'try { const r = await this.unmount(rec.id, { by, leaving: true });', 1, 'a machine\'s removal: each record\'s unmount rides the writer, its ONE landing after them'],
   ];
   const filesOf = () => { const out = ['server.js']; const walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const r = d + '/' + e.name; if (e.isDirectory()) { if (r !== 'src/lib') walk(r); } else if (/\.(c|m)?js$/.test(r)) out.push(r); } }; walk('src'); return out; };
   // (r12394 S5) WIDENED: a manager held under ANOTHER NAME in a file (`const M0 = getMounts?.()` — src/routes/persistence.js's form) is a receiver

@@ -12,6 +12,7 @@ import { registerWindowType, replayOpenSpec as replayOpenSpecViaRegistry, svgIco
 import { LAYOUT_ROWS } from './window-layout-rows.js';   // B-cfe6 slice 2: the terminal's and the chat's layout rows
 import { TerminalSession } from './terminal.js';
 import { agentUpdateAction } from './agent-update-door.js';   // B-55ac: «Update its agent…» beside a Terminate its machine's agent is too old for
+import { noticeWords } from './notice-words.js';
 import { api, copyText, escHtml, estDisplayPair, fetchJson, hostStateChip, showConfirmDialog, showContextMenu, showToast, stripCwdHostLabel } from './utils.js';
 import { boundPickWords } from './account-wall-words.js';   // B-4373 unit C: the line after a create (PURE)
 import { endNotice } from '../job-model.js'; // B-70f9 ② (PURE): a conversation's jobs that still run, named at its end
@@ -645,7 +646,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // couldn't verify no other process was writing this conversation on a
         // laggy host — the resume proceeded, but the user must know a double-
         // write is possible so they don't mistake duplicated messages for a bug.
-        if (msg.warning) { try { showToast(msg.warning, { type: 'error', duration: 9000 }); } catch { } }
+        if (msg.warning) { try { showToast(noticeWords({ text: msg.warning, i18n: msg.warningI18n }, t), { type: 'error', duration: 9000 }); } catch { } }
         // 主开发 r7397 (3): a new conversation placed on an account a person marked reset, as that mark's one proof — said where it starts
         if (msg.billing && msg.billing.proof) { try { showToast(t('Started on {name}: you marked it reset, not yet confirmed — its first turn tells.', { name: String(msg.billing.proof.name || '').slice(0, 80) }), { duration: 9000 }); } catch { } }
         // B-b189: the pool could not say which account pays, so the start chose one — who pays is said where it starts

@@ -28,7 +28,7 @@ const HOLD = require('./spawn/dial-hold.js'); // PURE (B-fb3d): the way back int
 const { remoteCmdFor, remoteRefusal } = require('./server/remote-cli'); // B-69ec: a paired machine's OWN login shell says where its CLI is
 const { sessionSpawnLine, splitExtraArgs, sshChatRoad } = require('./spawn/line'); // PURE (lane antigravity-spawn-argv): THE local session line — node <wrapper> <buf> <meta> <ONE executable> …args + the env; the ssh chat's ONE road verdict (B-3972 r12036 (S1))
 const { machineLoginOf, machineLoginKey } = require('./resume-account.js');   // PURE (row B-a69b): whose another machine's own login is, and that as one word
-const { heldLoginCard, defaultThereCard, loginThereCard, wayBackOf, endAskedOf, asksRun, paysThere, runVerdict, endWaitOf } = require('./spawn/line'); // PURE (row B-9f45): the refusal of a start whose account's folder on that machine holds another account's sign-in
+const { heldLoginCard, defaultThereCard, loginThereCard, wayBackOf, endAskedOf, asksRun, paysThere, runVerdict, endWaitOf, startWarning } = require('./spawn/line'); // PURE (row B-9f45): the refusal of a start whose account's folder on that machine holds another account's sign-in
 const { clientCaps } = require('./server/session-broadcast.js');   // C3 (r8894): the creator's client entry keeps its page's caps words
 const SPRI = require('./server/spawn-priority.js'); // B-460d: the start's CPU priority — a local conversation starts below the hub (nice +5 on the line itself)
 const { pipePtyShim } = require('./pty-duck'); // B-ae4b: the R6 pipe duck holds a listener SET (the liveness stamp + the consumer)
@@ -94,6 +94,9 @@ async function claudeWorktreeHookConfigured(cwd) {
   }
   return false;  // every readable settings file was silent about the event
 }
+
+/** row B-0577: a start's own looks at its folder on another machine are its presser's; a start nobody pressed looks in the hub's name, one asker, as its sweep does */
+const pressedBy = (ws) => (/^human:/.test(String((ws && ws._actBy) || '')) ? ws._actBy : undefined);
 
 /** THE PIN A RESUME CARRIES (2026-09-28; verify r1): `data.poolPin` = the conversation's own pin from
  *  the client's session config `{memberId, at, poolId?}`. Honoured only when ALL of this holds —
@@ -626,7 +629,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           }
           if (!cwd) {
             if (data.hostId && hosts) {
-              try { const hh = hosts.get(data.hostId); cwd = (hh && await hosts.homeDir(hh, { by: ws._actBy || undefined })) || ''; } catch { }
+              try { const hh = hosts.get(data.hostId); cwd = (hh && await hosts.homeDir(hh, { by: pressedBy(ws) })) || ''; } catch { }
             }
             if (!cwd) cwd = os.homedir();
           } else {   // 主开发 r7317 (6): a SHELL asks the start door too — refused like a conversation, never the bare folder, never $HOME in
@@ -656,7 +659,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   // own `cd` reads it (no home step); a refusal of the builder (a NUL, a length) is a probe failure, never a blocked create
                   const RCW = require('./remote-command.js');
                   const out = await Promise.race([
-                    hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; [ -d "$d" ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, [cwd]), { timeoutMs: 5000, by: ws._actBy || undefined }),   // row B-0577: the start's own looks are its presser's
+                    hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; [ -d "$d" ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, [cwd]), { timeoutMs: 5000, by: pressedBy(ws) }),   // row B-0577: the start's own looks are its presser's
                     new Promise((r) => setTimeout(() => r(''), 5500)),
                   ]);
                   missing = String(out).includes('__VS_DIR_MISSING__');
@@ -704,7 +707,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   const hh = hosts.get(data.hostId);
                   // 主开发 r14049 (B-3972 S2): the folder the builder's encoded argument; mkdir ends its options (a folder «-x» was read as one)
                   const RCW = require('./remote-command.js');
-                  const out = hh ? await hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; mkdir -p -- "$d" && echo __VS_MKDIR_OK__`, [cwd]), { timeoutMs: 8000, by: ws._actBy || undefined }) : '';
+                  const out = hh ? await hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; mkdir -p -- "$d" && echo __VS_MKDIR_OK__`, [cwd]), { timeoutMs: 8000, by: pressedBy(ws) }) : '';
                   made = String(out).includes('__VS_MKDIR_OK__');
                 }
               } catch { }
@@ -807,7 +810,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   const RCW = require('./remote-command.js');
                   const out = await Promise.race([
                     hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; cd -- "$d" 2>/dev/null && git rev-parse --is-inside-work-tree 2>/dev/null && echo __VS_GIT_OK__ || echo __VS_GIT_NO__; `
-                      + `grep -l '"WorktreeCreate"' "$HOME/.claude/settings.json" .claude/settings.json .claude/settings.local.json 2>/dev/null | head -1 | grep -q . && echo __VS_WTHOOK_YES__ || echo __VS_WTHOOK_NO__`, [cwd]), { timeoutMs: 8000, by: ws._actBy || undefined }),
+                      + `grep -l '"WorktreeCreate"' "$HOME/.claude/settings.json" .claude/settings.json .claude/settings.local.json 2>/dev/null | head -1 | grep -q . && echo __VS_WTHOOK_YES__ || echo __VS_WTHOOK_NO__`, [cwd]), { timeoutMs: 8000, by: pressedBy(ws) }),
                     new Promise((r) => setTimeout(() => r(''), 8500)),
                   ]);
                   const txt = String(out);
@@ -2794,7 +2797,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // the live verb and a refusal flips it to false with the restart
             // row in the same menu (2.369.58). Guessing either way is the
             // capability-skew bug in miniature.
-            warning: session._resumeWarning || undefined, // 2.271.0 T1-2: sweep-skipped-under-lag double-write risk
+            ...(ws._headless === true ? {} : startWarning(session, ws)),   // 2.271.0 T1-2: sweep-skipped-under-lag double-write risk · a start with no page: the first window opened on it is told (row B-0577)
             // A sweep is DESTRUCTIVE by design (it SIGTERMs another claude that
             // held this transcript). Never do that silently — 2.276.0.
             swept: session._resumeSwept || undefined,

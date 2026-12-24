@@ -265,7 +265,7 @@ try {
   // (b) src/machine-mounts.js _unmountPush: a mount point holding a quote — the device road (argv) for real, and the ssh road's command
   {
     const MM_REL = 'src/machine-mounts.js', MM_SRC = readRel(MM_REL), { MachineMounts } = require(path.join(REPO, MM_REL));
-    const RED_MM = MC.load(MM_REL, anchored(MM_SRC, "this._run(rec.hostId, 'sh', ['-c', 'fusermount -u \"$1\" 2>/dev/null || umount \"$1\" 2>/dev/null || true', 'sh', String(rec.mountpoint)]);", "this._run(rec.hostId, 'sh', ['-c', `fusermount -u '${rec.mountpoint}' 2>/dev/null || umount '${rec.mountpoint}' 2>/dev/null || true`]);", 'the release\'s unmount line'), 'mm-unmount-release').MachineMounts;
+    const RED_MM = MC.load(MM_REL, anchored(MM_SRC, "this._run(rec.hostId, 'sh', ['-c', 'fusermount -u \"$1\" 2>/dev/null || umount \"$1\" 2>/dev/null || true', 'sh', String(rec.mountpoint)], { by });", "this._run(rec.hostId, 'sh', ['-c', `fusermount -u '${rec.mountpoint}' 2>/dev/null || umount '${rec.mountpoint}' 2>/dev/null || true`], { by });", 'the release\'s unmount line'), 'mm-unmount-release').MachineMounts;
     const MP = `/nowhere/vibespace-remote/a'; touch ${MARK}; '`;
     const unmount = async (MMC) => {
       const d = freshDir('mm'); let asked = null;

@@ -773,7 +773,7 @@ class MachineMounts {
   async _undoUnrecordedPush(rec, door, refused, by = null) {
     if (rec.tunnelPort) this._pushTunnelOwned.add(rec.id);
     let side = 'not-reached';
-    try { side = await this._unmountPush(rec, by); } catch { side = 'not-reached'; } finally { this._pushTunnelOwned.delete(rec.id); }
+    try { side = await this._unmountPush(rec, by, { leaving: true }); } catch { side = 'not-reached'; } finally { this._pushTunnelOwned.delete(rec.id); }
     if (door) { try { await door.close(); } catch { } }
     if (side == null) return refused;
     return MW.refusal('push_may_remain', { mountpoint: String(rec.mountpoint || rec.davAddr || rec.folder || '') });
@@ -995,7 +995,7 @@ class MachineMounts {
       const errs = [];
       for (const rung of rungs) {
         try { await rung.run(); method = rung.method; break; }
-        catch (e) { errs.push(`[${rung.method}] ${String(e.message || e)}`); console.warn(`[machine-mounts] push rung ${rung.method} failed on ${hostId}: ${(e && (e.code || e.name)) || 'error'}`); }
+        catch (e) { if (refusedByName(e)) throw e; errs.push(`[${rung.method}] ${String(e.message || e)}`); console.warn(`[machine-mounts] push rung ${rung.method} failed on ${hostId}: ${(e && (e.code || e.name)) || 'error'}`); }
       }
       if (!method) throw (errs.length ? new Error(errs.join('\n')) : MW.refusal('no_mount_method'));   // B-af94: the rungs' list is the tools' own text
     }
@@ -1054,7 +1054,7 @@ class MachineMounts {
     return d;
   }
 
-  async _unmountPush(rec, by = null) {
+  async _unmountPush(rec, by = null, { leaving = false } = {}) {   // leaving: its machine is being removed, or no record of it was made: its pass, its door and its link end whatever that machine lets through
     // best-effort on the machine (it may be offline) — the token is revoked
     // and the record dropped REGARDLESS, so a dead machine can't hold a live
     // credential hostage. r3813: → null when the machine's side was reached, else why not ('not-listed' | 'not-reached') — said
@@ -1090,7 +1090,7 @@ class MachineMounts {
           else { const r = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive} /delete /y`], { by }); side = this._notReached(r) ? 'not-reached' : r.code !== 0 ? 'drive-left' : null; }   // (b): a delete reached that failed is said
         }
       }
-    } catch { side = 'not-reached'; }
+    } catch (e) { if (refusedByName(e) && !leaving) throw e; side = 'not-reached'; }   // row B-0577: not let through is no machine that did not answer: said by that name, the mount, its record and its link stay
     try { this.mountTokens.revoke?.(rec.tokenId); } catch { }
     { const opening = this._doors && this._doors.get(rec.id); if (opening) { this._doors.delete(rec.id); try { await (await opening).close(); } catch { } } }   // B-7f0b: its door goes with it (its connections too)
     if (rec.tunnelPort) { // release the device-side listener (best-effort)
@@ -1114,6 +1114,7 @@ class MachineMounts {
       return r;
     } catch (e) {
       if (e && (e.code === 'mount_removed' || e.code === 'mount_point_in_use' || e.code === 'mount_point_nested' || e.code === 'mount_point_releasing' || e.code === 'mount_point_unchecked' || e.code === 'mount_point_add_unchecked')) { console.log(`[machine-mounts] pull mount request ended after ${Date.now() - t0}ms → ${hostId}: ${e.code}`); throw e; }   // the person's own removal, a folder refused by name: no failure event
+      if (e && e.code === 'pull_running') throw e;   // row B-0577: another try of that folder runs already, and its row shows how it ends: no failure of this press's
       if (e && e.code === 'pull_goes_on') { console.log(`[machine-mounts] pull mount still being added after ${Date.now() - t0}ms — the press is answered, the act goes on`); throw e; }   // r12412 (d): no failure yet
       console.warn(`[machine-mounts] pull mount FAILED after ${Date.now() - t0}ms → ${hostId}: ${(e && (e.code || e.name)) || 'error'}`);
       global.__vsEvent?.('machine-mount-pull-failed', { detail: DM.failureCode(e) });   // 主开发 r16721: a code of a closed set, never the failure's words (a machine's name, an address)
@@ -1185,6 +1186,7 @@ class MachineMounts {
   async _upAsked(rec, by = null) {
     const gone = () => !this._state.mounts.some((m) => m.id === rec.id);
     try { await this._up(rec, by); } catch (e) { if (gone()) throw removedWhileMounting(); throw e; }
+    if (!gone() && !this._live.has(rec.id) && (this._mounting.has(rec.id) || this._landingOwed?.has(rec.id))) throw MW.refusal('pull_running');   // row B-0577: another try of this folder came first and still runs: said so, never answered as mounted
     if (gone()) throw removedWhileMounting();
   }
 
@@ -1364,7 +1366,7 @@ class MachineMounts {
 
   // ═══ shared lifecycle ═══
 
-  async unmount(id, { now = false, by = null } = {}) {
+  async unmount(id, { now = false, by = null, leaving = false } = {}) {
     this._refuseIfUnread('removing a mount');   // remainder of B-f276: a held machine-mounts.json takes no change
     const i = this._state.mounts.findIndex((m) => m.id === id);
     if (i < 0) throw MW.refusal('unknown_mount');
@@ -1387,7 +1389,7 @@ class MachineMounts {
       this._held.delete(id);
       this._proofKept?.delete(id); this._proofNever?.delete(id);   // B-02f6 remainder (r1214): «never again» ends with the record
     } else {
-      side = await this._unmountPush(rec, by);
+      side = await this._unmountPush(rec, by, { leaving });
       this._pushTunnelOwned.delete(id);
       this._pushRetryAt.delete(id);
       this._pushDown?.delete(id);
@@ -1907,7 +1909,7 @@ class MachineMounts {
     if (!(await this._actsSettled(hostId))) this.log(`removing machine ${hostId}: a mount act for it still runs after ${MachineMounts.ACTS_WAIT_MS / 1000} s — the removal goes on; that act's own answer says what may remain on the machine`);
     const sides = [];   // B-dfaf's cure round (its fresh read's S3): each mount's machine side that was not plain ({ side, drive? }) — the Unpair says them
     for (const rec of [...this._state.mounts.filter((m) => m.hostId === hostId)]) {
-      try { const r = await this.unmount(rec.id, { by }); if (r && r.machineSide) sides.push({ side: r.machineSide, ...(r.drive ? { drive: r.drive } : {}) }); } catch { }
+      try { const r = await this.unmount(rec.id, { by, leaving: true }); if (r && r.machineSide) sides.push({ side: r.machineSide, ...(r.drive ? { drive: r.drive } : {}) }); } catch { }
     }
     if (now) { this._save({ now: true, why: 'a machine removed' }); await this._landed({ bound }); }   // B-574d S-mounts: awaited (the loop never held) — r5156: ONE landing for all its records (a person's removal), its bound shared
     // B-f276 family unit 2 (r3081): a PERSON removed this machine — its reverse-mount tokens with no record here (minted before a torn

@@ -221,7 +221,7 @@ console.log('RED CONTROLS');
   const route = at >= 0 && end > at ? SJ.slice(at, end) : '';
   const answer = async (src) => {
     let handler = null, got = null;
-    new Function('app', 'machineMounts', 'require', src)({ post: (p, h) => { handler = h; } }, { remount: async () => { throw MW.refusal('machine_offline_start'); } }, (m) => (m === './src/mount-error-words.js' ? MW : require(m)));
+    new Function('app', 'machineMounts', 'require', 'mountBy', src)({ post: (p, h) => { handler = h; } }, { remount: async () => { throw MW.refusal('machine_offline_start'); } }, (m) => (m === './src/mount-error-words.js' ? MW : require(m)), () => null);   // mountBy: whose press it is (row B-0577)
     const res = { status() { return res; }, json(b) { got = b; return res; } };
     if (typeof handler !== 'function') return { lifted: false };   // its read: a route that never registers is a red by name, never a crash
     await handler({ params: { id: 'mm-x' } }, res);

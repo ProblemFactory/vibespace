@@ -249,49 +249,49 @@
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const r = await this._run(hostId, 'uname', ['-s']);",
+   "at": "const r = await this._run(hostId, 'uname', ['-s'], { by });",
    "n": 1,
    "cls": "argv"
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const r = await this._run(hostId, 'sh', ['-c', 'echo \"$HOME\"']);",
+   "at": "const r = await this._run(hostId, 'sh', ['-c', 'echo \"$HOME\"'], { by });",
    "n": 1,
    "cls": "argv"
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const r = await this._run(hostId, 'sh', ['-c', `command -v ${name} >/dev/null 2>&1 && echo yes || echo no`]);",
+   "at": "const r = await this._run(hostId, 'sh', ['-c', `command -v ${name} >/dev/null 2>&1 && echo yes || echo no`], { by });",
    "n": 1,
    "cls": "argv"
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const has = await this._run(hostId, 'sh', ['-c', `[ -x \"${remoteBin}\" ] && \"${remoteBin}\" version >/dev/null 2>&1 && echo yes || echo no`]);",
+   "at": "const has = await this._run(hostId, 'sh', ['-c', `[ -x \"${remoteBin}\" ] && \"${remoteBin}\" version >/dev/null 2>&1 && echo yes || echo no`], { by });",
    "n": 1,
    "cls": "argv"
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const arch = (await this._run(hostId, 'uname', ['-m'])).stdout.trim();",
+   "at": "const arch = (await this._run(hostId, 'uname', ['-m'], { by })).stdout.trim();",
    "n": 1,
    "cls": "argv"
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const fetch = await this._run(hostId, 'sh', ['-c', install], { sshMs: RCLONE_PIN_MOD.MACHINE_INSTALL_MAX_MS });",
+   "at": "const fetch = await this._run(hostId, 'sh', ['-c', install], { sshMs: RCLONE_PIN_MOD.MACHINE_INSTALL_MAX_MS, by });",
    "n": 1,
    "cls": "argv"
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "try { r = await this._run(hostId, 'cmd', ['/c', `net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken }); }",
+   "at": "try { r = await this._run(hostId, 'cmd', ['/c', `net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken, by }); ",
    "n": 1,
    "cls": "argv"
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "await this._run(hostId, 'mkdir', ['-p', mp]);",
+   "at": "await this._run(hostId, 'mkdir', ['-p', mp], { by });",
    "n": 1,
    "cls": "argv"
   },
@@ -303,25 +303,25 @@
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const tail = await this._run(hostId, 'sh', ['-c', `tail -c 500 '${logf}' 2>/dev/null`]).catch(() => ({ stdout: '' }));",
+   "at": "const tail = await this._run(hostId, 'sh', ['-c', `tail -c 500 '${logf}' 2>/dev/null`], { by }).catch(() => ({ stdout: '' }));",
    "n": 1,
    "cls": "argv"
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "let nfsOk = (await this._run(hostId, 'sh', ['-c', `\"${rclone}\" nfsmount --help >/dev/null 2>&1 && echo yes || echo no`])).stdout.includes('yes');",
+   "at": "let nfsOk = (await this._run(hostId, 'sh', ['-c', `\"${rclone}\" nfsmount --help >/dev/null 2>&1 && echo yes || echo no`], { by })).stdout.includes('yes');",
    "n": 1,
    "cls": "argv"
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "try { await this._ensureRclone(hostId, osKind, { force: true }); nfsOk = (await this._run(hostId, 'sh', ['-c', `\"${rclone}\" nfsmount --help >/dev/null 2>&1 && echo yes || echo no`])).stdout.includes('",
+   "at": "try { await this._ensureRclone(hostId, osKind, { force: true, by }); nfsOk = (await this._run(hostId, 'sh', ['-c', `\"${rclone}\" nfsmount --help >/dev/null 2>&1 && echo yes || echo no`], { by })).stdou",
    "n": 1,
    "cls": "argv"
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const fuse = await this._run(hostId, 'sh', ['-c', 'if [ -d /Library/Filesystems/macfuse.fs ] || [ -d /Library/Filesystems/osxfuse.fs ]; then echo yes; else echo no; fi']);",
+   "at": "const fuse = await this._run(hostId, 'sh', ['-c', 'if [ -d /Library/Filesystems/macfuse.fs ] || [ -d /Library/Filesystems/osxfuse.fs ]; then echo yes; else echo no; fi'], { by });",
    "n": 1,
    "cls": "argv"
   },
@@ -333,19 +333,19 @@
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const r = await this._run(rec.hostId, 'sh', ['-c', 'fusermount -u \"$1\" 2>/dev/null || umount \"$1\" 2>/dev/null || true', 'sh', String(rec.mountpoint)]);",
+   "at": "const r = await this._run(rec.hostId, 'sh', ['-c', 'fusermount -u \"$1\" 2>/dev/null || umount \"$1\" 2>/dev/null || true', 'sh', String(rec.mountpoint)], { by });",
    "n": 1,
    "cls": "argv"
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const q = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive}`]);",
+   "at": "const q = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive}`], { by });",
    "n": 1,
    "cls": "argv"
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "else { const r = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive} /delete /y`]); side = this._notReached(r) ? 'not-reached' : r.code !== 0 ? 'drive-left' : null; }   // (b): a delete reache",
+   "at": "else { const r = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive} /delete /y`], { by }); side = this._notReached(r) ? 'not-reached' : r.code !== 0 ? 'drive-left' : null; }   // (b): a delet",
    "n": 1,
    "cls": "argv"
   },
@@ -831,13 +831,13 @@
   },
   {
    "file": "src/ws-create.js",
-   "at": "hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; [ -d \"$d\" ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, [cwd]), { timeoutMs: 5000, by: ws._actBy || undefined }),   // row B-05",
+   "at": "hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; [ -d \"$d\" ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, [cwd]), { timeoutMs: 5000, by: pressedBy(ws) }),   // row B-0577: the s",
    "n": 1,
    "cls": "built"
   },
   {
    "file": "src/ws-create.js",
-   "at": "const out = hh ? await hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; mkdir -p -- \"$d\" && echo __VS_MKDIR_OK__`, [cwd]), { timeoutMs: 8000, by: ws._actBy || undefined }) : '';",
+   "at": "const out = hh ? await hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; mkdir -p -- \"$d\" && echo __VS_MKDIR_OK__`, [cwd]), { timeoutMs: 8000, by: pressedBy(ws) }) : '';",
    "n": 1,
    "cls": "built"
   },

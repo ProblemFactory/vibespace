@@ -225,7 +225,12 @@ async function terminalStands(t, { data, h, rowOf }) {
 const endUnheard = (data, h, e) => (data && data._endsRun === true ? { ...unheard(h, lookBroke(e)), hostId: h && h.id } : null);
 /** …AND WHAT THE WINDOW SAYS of a sweep that did not run, where the start goes on. One that the machine's Hub automation list did not let through (row B-0577) is no slow link: the reason is
  *  said, and where a person changes it */
-const sweepUnrun = (h, e) => `Couldn’t verify no other process is writing this conversation on ${h.name}${refusedByName(e) ? ' (its Hub automation did not let VibeSpace look: “Who can use it” on the machine’s row changes that)' : ''} — if it was still running there, the transcript may double-write. Watch for duplicated messages.`;
+const SWEEP_UNREAD = i18nKey('Couldn’t verify no other process is writing this conversation on {machine} — if it was still running there, the transcript may double-write. Watch for duplicated messages.');
+const SWEEP_NOT_LET = i18nKey('Couldn’t verify no other process is writing this conversation on {machine} (its Hub automation did not let VibeSpace look: “Who can use it” on the machine’s row changes that) — if it was still running there, the transcript may double-write. Watch for duplicated messages.');
+const sweepUnrun = (h, e) => { const key = refusedByName(e) ? SWEEP_NOT_LET : SWEEP_UNREAD, machine = String(h.name || ''); return { text: key.replace('{machine}', () => machine), i18n: { key, params: { machine } } }; };
+/** …told ONCE, to the first page that is there: the one that pressed, else the first window opened on a start nobody pressed (a restore, an automation's). A page whose
+ *  socket has closed meanwhile is not there: the next one is told. → that frame's fields */
+const startWarning = (session, ws) => { const w = session && session._resumeWarning; if (!w || (ws && ws.readyState > 1)) return {}; session._resumeWarning = null; return { warning: w.text, warningI18n: w.i18n }; };
 /** a look that broke, as `k` above: its fault's code, else its kind, never its text (an ssh's text names the machine's address) */
 const lookBroke = (e) => ({ error: true, reason: String((e && (e.code || e.name)) || 'error'), ...faultOf(e) });
 /** ONE WAIT FOR THE ENDS STILL OUT, HOWEVER MANY A CREATE MEETS (rows B-ce17 and B-a621, 主开发 r16915): a held terminal's, known by its holder (src/server/dial-holds.js `ending`), and a
@@ -239,4 +244,4 @@ const endWaitOf = (data, ws, machine) => ({
 /** …did this create wait for one? What it had asked its machine before is then as old as that wait (src/spawn/dial.js chat()) */
 const endWaited = (data) => endsBy.has(data);
 
-module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, onThatLogin, paysThere, runVerdict, endUnheard, sweepUnrun, terminalStands, lookBroke, endWaitOf, endWaited };
+module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, onThatLogin, paysThere, runVerdict, endUnheard, sweepUnrun, startWarning, terminalStands, lookBroke, endWaitOf, endWaited };
