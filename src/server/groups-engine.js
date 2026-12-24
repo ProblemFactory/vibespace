@@ -1070,9 +1070,6 @@ function create({
       release: (r = null) => { if (!went) { if (mayHaveLanded(r)) way.at = now(); else noMoreOnItsWay(way); } const n = (wakesInFlight.get(flight) || 1) - 1; if (n > 0) wakesInFlight.set(flight, n); else wakesInFlight.delete(flight); },
     };
   }
-  /** THE CHAIN NEVER STALLS SILENTLY (law 3): the message stays in the log (the member's next report carries it, free) and
-   *  the FALL is said — the hub's journal + an audit row + a free notice on the SENDER's next turn (the park files it, on
-   *  its not-reachable road). `taken`: the group log is this entry's stash, a stashed copy would arrive twice. */
   /** ROW B-3a0a: A WAKE THE PARK HELD UNDER THE ID A CONVERSATION HAD (the ladder's files keep it so) found nobody there, or somebody else, whatever that one can take. The promise is the row's, so it is parked again under the
    *  id that one has now: the same words, senders and awaited replies, one entry, its turn of the pace and of the spend gate as before. Not where the first frame may have been read, nor where the
    *  one that goes on cannot take it either: that fall is said, with the cause of that one. → true: parked · its {cause, why} · null */
@@ -1081,7 +1078,7 @@ function create({
     if (!m || Number(m.reportedUpTo) >= at || !deliver || typeof deliver.parkOwedWake !== 'function' || why === 'may-have-landed' || !(extra.why === 'id-changed' || ['not-running', ...G.LIVE_FALLS].includes(why))) return null;
     let owed = null;
     try { for (const s of (Array.isArray(e.senders) && e.senders.length ? e.senders : [null])) owed = parkOwed(gid, cid, { retryInMs: 1, sender: s && nowOf(gid, s, at), reason: 'its conversation goes on under another id', text: e.text, meta: e.meta }); }
-    catch (err) { (log.warn || log.log || (() => {})).call(log, `[groups] a paced wake of ${String(cid).slice(0, 8)} in ${gid} could not be asked for again under its new id: ${(err && err.message) || err}`); }
+    catch (err) { (log.warn || log.log || (() => {})).call(log, `[groups] a paced wake of ${String(cid).slice(0, 8)} in ${gid} could not be asked for again under its new id: ${(err && (err.code || err.name)) || 'an error'}`); }
     return !!(owed && owed.parked) || (owed && owed.blocked) || null;
   }
   /** B-3a0a: a member that went on under another id AND LEFT has no row to ask any more; the line of its leaving says which ids it had → { id, name } | null */
@@ -1090,6 +1087,9 @@ function create({
     const r = recs.find((x) => x && x.raw && Array.isArray(x.raw.was) && Number(x.at) > at && x.raw.was.some((w) => Array.isArray(w) && w[0] === id && at <= Number(w[1])));
     return r ? { id: r.raw.member, name: r.raw.name } : null;
   }
+  /** THE CHAIN NEVER STALLS SILENTLY (law 3): the message stays in the log (the member's next report carries it, free) and
+   *  the FALL is said — the hub's journal + an audit row + a free notice on the SENDER's next turn (the park files it, on
+   *  its not-reachable road). `taken`: the group log is this entry's stash, a stashed copy would arrive twice. */
   function owedFell(cid, e, extra = {}) {
     if (groupsPaused()) { sayGroupsPaused(); return; }   // B-f276 wall: never «it will not reach them» over a list nobody read (the deliverer holds a held wake: it never falls)
     const { gid, why, vids } = e.meta || {};
@@ -1206,7 +1206,7 @@ function create({
     if (carried.length) patchAwaits(gid, carried, { heldAt: undefined, held: undefined }).catch(() => { });
   }
   if (deliver && typeof deliver.registerOwedWake === 'function') deliver.registerOwedWake(OWED, { held: () => groupsPaused(), render: owedWords, fell: owedFell, cancelled: owedCancelled, merge: mergeOwed, goes: (to, e) => { const g = getGroup(e.meta && e.meta.gid); return !!(g && G.memberOf(g, to)); } });   // `goes` (row B-8893): a wake goes on with its conversation once the group has it under that id   // B-f276 1c (its read r1 M2): HELD while a group family is — set aside, no attempt, no fall
-  if (deliver && typeof deliver.registerWakePacer === 'function') deliver.registerWakePacer(Object.assign((sender) => pacerFor(sender), { held: () => groupsPaused() }));   // B-f276 1c (M2): the pace's own files held ⇒ every paced wake aside (no pace asked, no force)
+  if (deliver && typeof deliver.registerWakePacer === 'function') deliver.registerWakePacer(Object.assign((sender, e) => pacerFor(e && e.meta ? nowOf(e.meta.gid, sender, e.meta.at) : sender), { held: () => groupsPaused() }));   // B-f276 1c (M2): the pace's own files held ⇒ every paced wake aside (no pace asked, no force)
   /** `consent(n) → true | refusal` — asked of the number of wakes an act
    *  would cause, INSIDE the door, before anything is written. */
   const consentOf = (consent, n) => {
@@ -1631,12 +1631,6 @@ function create({
     if (moved) { const touched = Object.values(all()).filter((g) => !g.archivedAt && G.memberOf(g, cid)).map((g) => g.id); if (touched.length) announce(touched, null, null, { pending: false }); }   // the groups it is in, never the full list for nothing
     return moved;
   }
-  /** ROW B-3a0a (主开发 r16993 / r17016): A CONVERSATION GOES ON UNDER ANOTHER ID — a resume brought it back so — AND ITS PLACE IN EVERY GROUP GOES WITH IT, at the change, told by the
-   *  one id-change hook after its one verdict (src/server/task-groups-wiring.js followIdChange). One body, one step, one write: the rows of every group, an archived one's too
-   *  (the model's memberGoesOn), the pace's times as sender and as target, and what this process holds by the id: what is on its way, what waits for a turn, the counts.
-   *  NOTHING IS WRITTEN TO A LOG, NOBODY IS WOKEN AND NO CONVERSATION IS TOLD ANYTHING BY IT: the next report hands over what waits, once.
-   *  A change to the groups may be landing at that moment (a message whose line is being written): the move is its next step, and a door asked under the new id waits for it (`behindMove`).
-   *  → { inGroups } = in how many it is a member; { held, whenRead } while a file of theirs is not read: nothing is moved, and whoever judges the change asks again then */
   /** BOTH IDS IN ONE GROUP, one of them there for what names it alone: its place passes the lines it was never handed, and the other one may wait for them still. → the stretches
    *  that wait for one of the two and that neither was handed, as the log and the two rows say it before the move (a log not read: none, the two places decide). Past 50 the two
    *  oldest become one: what lies between them is handed over once more, nothing is lost */
@@ -1654,6 +1648,12 @@ function create({
   let moving = null;
   const behindMove = (fn) => async (...a) => { while (moving) await moving; return fn(...a); };
   const BEHIND_MOVE = ['create', 'invite', 'leave', 'kick', 'rename', 'archive', 'setNotify', 'post', 'sendToAgent', 'findOrCreatePair', 'wake', 'takeBack', 'ownUnread'];
+  /** ROW B-3a0a (主开发 r16993 / r17016): A CONVERSATION GOES ON UNDER ANOTHER ID — a resume brought it back so — AND ITS PLACE IN EVERY GROUP GOES WITH IT, at the change, told by the
+   *  one id-change hook after its one verdict (src/server/task-groups-wiring.js followIdChange). One body, one step, one write: the rows of every group, an archived one's too
+   *  (the model's memberGoesOn), the pace's times as sender and as target, and what this process holds by the id: what is on its way, what waits for a turn, the counts.
+   *  NOTHING IS WRITTEN TO A LOG, NOBODY IS WOKEN AND NO CONVERSATION IS TOLD ANYTHING BY IT: the next report hands over what waits, once.
+   *  A change to the groups may be landing at that moment (a message whose line is being written): the move is its next step, and a door asked under the new id waits for it (`behindMove`).
+   *  → { inGroups } = in how many it is a member; { held, whenRead } while a file of theirs is not read: nothing is moved, and whoever judges the change asks again then */
   function conversationMoved(from, to) {
     if (!G.isCid(from) || !G.isCid(to) || from === to) return { inGroups: 0 };
     if (groupsPaused()) { sayGroupsPaused(); return { inGroups: 0, held: true, whenRead: (fn) => store.whenRead && store.whenRead(GROUP_FAMILIES, fn) }; }
@@ -2121,7 +2121,7 @@ function create({
       if (!g.cleared || typeof g.cleared !== 'object') g.cleared = {};
       const fresh = [];
       for (const vid of want) {
-        const rec = found.get(vid);
+        const [rec] = G.recordsNow(g, [found.get(vid)]);   // B-3a0a: whose it is, asked by the id that one has now
         if (!rec) { out.unknown.push(vid); continue; }
         if (g.cleared[vid]) { out.already.push(vid); continue; }
         const v = allow ? allow(rec) : { ok: true };

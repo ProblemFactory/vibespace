@@ -59,19 +59,19 @@ const hands = () => {
  *  that runs is written down (`posts`), and what is owed to one that does not is read from the delivery (`owed`): the hub's line of resumes would start it */
 function world(tag, { ge = require(at(GE)), deliver: own = null, dir = null, held = false, clock = null } = {}) {
   const dataDir = dir || path.join(base, tag); fs.mkdirSync(dataDir, { recursive: true });
-  const store = createChannelStore({ dir: path.join(dataDir, 'channels'), ...(held ? { heldRetry: { firstMs: 5, maxMs: 10 }, log: { info() { }, log() { }, warn() { } } } : {}) }), runs = new Map(), posts = [], billed = [], cards = [], logs = [], spellOpen = spellWatch(logs);
+  const store = createChannelStore({ dir: path.join(dataDir, 'channels'), ...(held ? { heldRetry: { firstMs: 5, maxMs: 10 }, log: { info() { }, log() { }, warn() { } } } : {}) }), runs = new Map(), posts = [], billed = [], cards = [], logs = [], journal = [], spellOpen = spellWatch(logs);
   const run = (cid, name, more = {}) => runs.set(`w-${name}`, { backend: 'claude', backendSessionId: cid, claudeSessionId: cid, name, mode: 'chat', ...more });
   run(A, 'alpha'); run(C, 'gamma'); const out = { gate: null };
   const deliver = own || DELIVER.create({
-    dataDir, retryClock: clock, log: (...a) => logs.push(a.join(' ')), activeSessions: runs, serverSetting: () => undefined, emitPeerCard: (_cid, card) => { cards.push(card); }, noteSpend() { }, releaseSpend() { },
+    dataDir, retryClock: clock, log: (...a) => logs.push(a.join(' ')), activeSessions: runs, serverSetting: () => undefined, emitPeerCard: (cid, card) => { cards.push({ ...card, member: cid }); }, noteSpend() { }, releaseSpend() { },
     peerMsg: { findPeer: (cid) => ([...runs.values()].some((s) => s.claudeSessionId === cid) ? { name: cid, socketPath: '/dev/null' } : null), postToPeer: async (peer, words) => { posts.push({ to: peer.name, words }); await out.gate; return { ok: true }; }, postChannelEvent: async () => ({ ok: false }) },
     authorizeSpend: (q) => { billed.push(q.cid); return { ok: true, identity: { key: 'slot-1' } }; },
   });
   let t = T0;
   const roster = () => [...runs.values()].filter((s) => !s._forkRequested).map((s) => ({ cid: s.backendSessionId, name: s.name, groups: ['tg1'], reachability: null }));
-  const eng = ge.create({ store, deliver, broadcast() { }, now: () => (t += 1000), roster, log: { info() { }, warn() { }, log() { } } });
+  const eng = ge.create({ store, deliver, broadcast() { }, now: () => (t += 1000), roster, log: { info() { }, warn: (l) => { journal.push(String(l)); }, log() { } } });
   const rows = (gid) => (store.groups.live().groups[gid] || { members: [] }).members;
-  return { eng, store, deliver, runs, posts, billed, cards, run, out, dataDir, rows, row: (gid, cid) => rows(gid).find((m) => m.member === cid) || null,
+  return { eng, store, deliver, runs, posts, billed, cards, journal, run, out, dataDir, rows, row: (gid, cid) => rows(gid).find((m) => m.member === cid) || null,
     members: (gid) => rows(gid).map((m) => ({ [A]: 'A', [B]: 'B', [C]: 'C', [N]: 'N' }[m.member] || m.member)).join(' '),
     heard: (cid) => eng.reportsForTurn(cid).text, owed: (cid) => deliver.endedEntries(cid).length, parked: (cid) => deliver.owedEntries(cid, 'groups').length, read: (gid) => eng.read({ by: C, group: gid }).records,
     turn: async (cid) => { const r = eng.reportsForTurn(cid); await eng.commitReports(cid, r.marks); return r.text; },
@@ -88,6 +88,9 @@ const change = (w, { copy = true, WIRE = require(at(TW)), from = A, to = B, gran
 };
 const group = async (w, members = [C]) => { const g = await w.eng.create({ by: A, name: 'one group', members, quiet: true }); return g.ok ? g.group.id : `not made: ${g.code}`; };
 const say = (w, gid, from, words, more = {}) => w.eng.post({ group: gid, from, text: words, ...more });
+/** what a leg waits for: a fact, not a time */
+const comes = async (fact) => { for (const end = Date.now() + 5000; !fact() && Date.now() < end;) await new Promise((r) => setTimeout(r, 5)); };
+const nameOf = (id) => ({ [A]: 'A', [B]: 'B', [C]: 'C', [N]: 'N' }[id] || id);
 /** the pace's answer to a wake that a leg holds back */
 const slow = () => ({ reason: 'one a minute', rule: 'floor', why: 'the leg holds it back', retryInMs: 60e3 });
 
@@ -172,6 +175,33 @@ part('③ what goes');
   ok(JSON.stringify(floor.pace()) === floor.was.pace, 'RED (the pace left where it was): its times stand under an id nobody wakes any more', floor.pace()); floor.w.close();
 }
 
+{
+  // a message that was taken back before the change stays taken back, and who took it back is named as it is called now
+  const taken = async (tag, ge) => {
+    const w = world(tag, { ge }), gid = await group(w), m = await say(w, gid, C, 'never mind'), own = await say(w, gid, A, 'its own slip'), by = async (from, id) => (await w.eng.takeBack({ by: from, to: gid, ids: [id] })).messages[0].of.map((x) => x.state).join(' ');
+    const states = `${await by(C, m.message.vendorId)}, ${await by(A, own.message.vendorId)}`; change(w); await w.settled(); await say(w, gid, C, 'a word that stands'); const heard = w.heard(B), marks = w.store.groups.live().groups[gid].takenBack;
+    const o = `${states}; ${heard.includes('a word that stands') ? 'hears the other' : 'hears nothing'}${heard.includes('never mind') ? ' and what was taken back' : ''}; its own by ${nameOf(marks[own.message.vendorId].by)}`; w.close(); return o;
+  };
+  const back = await taken('taken-back'), backRed = await taken('red-taken-back', under(PG, cut(PG, 'red-taken-back', ['if (t && t.of && Object.prototype.hasOwnProperty.call(t.of, from)) {', 'if (!t) {']), GE)), byRed = await taken('red-taken-by', under(PG, cut(PG, 'red-taken-by', ["    put(t, 'by');\n", '']), GE));
+  ok(back === 'taken-back, taken-back; hears the other; its own by B', 'a message its sender took back before the change is not handed over after it, and what the conversation itself took back stays its own', back);
+  ok(backRed === 'taken-back, taken-back; hears the other and what was taken back; its own by B' && byRed.endsWith('its own by A'), 'RED (the marks left under the old id: the words that were taken back come with the next report; who took back: an id nobody has)', { backRed, byRed });
+  // it may clear its own earlier words, and whoever opened its old id again may not: the real rule is asked, by the id the writer has now
+  const RC = require(at('src/record-clear.js')), cleared = async (tag, ge) => {
+    const w = world(tag, { ge }), gid = await group(w), one = await say(w, gid, A, 'the first line'), two = await say(w, gid, A, 'the second line'); change(w); await w.settled(); w.run(A, 'reopened');
+    const ask = async (id, m) => { const r = await w.eng.clearMessages({ group: gid, ids: [m.message.vendorId], by: id, allow: (record) => RC.clearVerdict({ kind: 'group-message', caller: { role: 'agent', keys: [`claude:${id}`], conversationId: id }, record }) }); return r.cleared.length ? 'cleared' : r.refused.map((x) => x.code).join(' ') || r.code; };
+    const o = `it: ${await ask(B, one)}; the old id opened again: ${await ask(A, two)}`; w.close(); return o;
+  };
+  const clear = await cleared('cleared'), clearRed = await cleared('red-cleared', cut(GE, 'red-cleared', ['const [rec] = G.recordsNow(g, [found.get(vid)]);', 'const rec = found.get(vid);']));
+  ok(clear === 'it: cleared; the old id opened again: not_yours' && clearRed === 'it: not_yours; the old id opened again: cleared', 'who may clear a line is asked by the id its writer has now (RED: it may not clear its own, and whoever opened the old id again may)', { clear, clearRed });
+  // the pace of a wake that waits: whoever asked for it goes on under another id, has woken the same one a moment ago elsewhere, and may not wake it twice in the pace's one stretch
+  const paced = async (tag, ge) => {
+    const clock = hands(), w = world(tag, { ge, clock }), one = await group(w), two = await group(w); await say(w, one, A, '@gamma held back', { mayWake: slow }); change(w); await w.settled();
+    await say(w, two, B, '@gamma at once', { mayWake: w.eng.pacerFor(B) }); const first = w.posts.length; await clock.to(61e3, w); const o = `${first} sent, then ${w.posts.length}; ${w.parked(C)} waits; stamped by ${[...new Set(Object.keys(w.store.pace.live().pairs).map((k) => nameOf(k.split('|')[0])))].join(' ')}`; w.close(); return o;
+  };
+  const pace = await paced('paced-sender'), paceRed = await paced('red-paced-sender', cut(GE, 'red-paced-sender', ['pacerFor(e && e.meta ? nowOf(e.meta.gid, sender, e.meta.at) : sender)', 'pacerFor(sender)']));
+  ok(pace === '1 sent, then 1; 1 waits; stamped by B' && paceRed === '1 sent, then 2; 0 waits; stamped by B A', 'a wake it asked for before the change waits by the pace of the id it has now, as its times moved there (RED: judged by an empty list, two paid turns inside one stretch)', { pace, paceRed });
+}
+
 part('④ both ids in one group');
 {
   /** `m1` was handed to the old id; `m2` to nobody; the new id came in, `m3` was handed to it (or not: `fresh`; or to both: `both`); then the change, then `m4` */
@@ -247,6 +277,13 @@ part('⑤ which process speaks');
   };
   const e = await earlier('earlier'), eRed = await earlier('red-earlier', cut(GE, 'red-earlier', ['(until === Infinity || !sessionOf(id)) && ', '']));
   ok(e === 'the earlier id, then nobody' && eRed === 'the earlier id, then the earlier id', 'in a group from before this rule a job speaks by the earlier id, while no other conversation runs under it (RED: it would write there under the name of that other one)', { e, eRed });
+  // …and where that one has stopped again: its row is not the conversation's own, though nobody runs under the id
+  const stopped = async (tag, ge) => {
+    const w = world(tag, { ge }), gid = await group(w); change(w); await w.settled(); const ids = [{ id: B, until: Infinity }, { id: A, until: w.row(gid, B).wasAt[0] }];
+    w.run(A, 'again'); await w.eng.invite({ by: C, group: gid, members: [A], quiet: true }); w.runs.delete('w-again'); const both = nameOf(w.eng.standsAs(ids, gid)); await w.eng.leave({ by: B, group: gid }); const o = `${both}, then ${nameOf(w.eng.standsAs(ids, gid)) || 'nobody'}; members ${w.members(gid)}`; w.close(); return o;
+  };
+  const st = await stopped('stopped-again'), stRed = await stopped('red-stopped-again', cut(GE, 'red-stopped-again', ['return !!m && m.joinedAt <= until; }', 'return !!m; }']));
+  ok(st === 'B, then nobody; members C A' && stRed === 'B, then A; members C A', 'whoever opened the old id again was invited and has stopped, and the conversation itself has left the group: its job has no place there (RED: it writes as that other one)', { st, stRed });
   const idAlone = await scene('red-id-alone', under(PG, cut(PG, 'red-id-alone', ['if (Number(at) <= to) return member;', 'return member;']), GE)), nowAlone = await scene('red-now-alone', under(PG, cut(PG, 'red-now-alone', ['const memberNow = (group, id, at) => nowIn(earlierIds(group), id, at);', 'const memberNow = (group, id) => id;']), GE));
   ok(idAlone.to === false && nowAlone.one.includes('B 1 waiting'), 'RED (the id alone: words for the one that opened the old id again wake the one that went on; the id as it stands today: the first answer settles nothing of the row it was for)', { idAlone, nowAlone });
 }
@@ -286,6 +323,21 @@ part('⑦ a file that could not be read at the change');
   ok(b.members === 'B C' && b.heard && bRed.members === 'A C' && bRed.then.endsWith('another live conversation holds its new id'), 'the conversation itself, stopped and resumed under its new id by then, is nobody else: its groups are its own (RED: taken for another one, it is in none)', { b, bRed });
 }
 
+{
+  /** the hub starts anew with a wake in the queue of a program: `before`: the id changed before that start, and the ladder's file names the old one; else it changes after it, and the ladder
+   *  knows nothing of that wake any more */
+  const scene = async (tag, before, ge) => {
+    const l1 = ladder(), one = world(tag, { ge, deliver: l1 }), gid = await group(one); l1.says = { ok: true, queued: true, since: T0 }; await say(one, gid, C, '@alpha behind its turn'); const mark = l1.sent.at(-1).mark; if (before) change(one); await one.settled(); one.close();
+    const l = Object.assign(ladder(), before ? { queuedEntries: () => [{ cid: A, mark }] } : {}), w = world(tag, { ge, deliver: l, dir: one.dataDir }), left = () => (w.row(gid, B).queued || []).filter((q) => q.state === 'queued').length;
+    if (before) Object.assign(w.runs.get('w-alpha'), { backendSessionId: B, claudeSessionId: B }); else change(w); await w.settled();
+    const start = left(); l.on.TurnStarted(B); await w.settled(); await w.settled(); const turn = left(); await l.on.Carried(A, { mark }); await w.settled(); await w.settled(); const o = `${start} ${turn} ${left()}`; w.close(); return o;
+  };
+  const r = await scene('restart', true), rRed = await scene('red-restart', true, cut(GE, 'red-restart', ['|${nowOf(e.mark.gid, e.cid, e.mark.upTo)}|', '|${e.cid}|']));
+  ok(r === '1 1 0' && rRed === '1 0 0', 'the hub starts anew after the change, with a wake in the program\'s queue under the old id: it waits there until that program says it took it (RED: the next turn counts it as read, and nobody has read it)', { r, rRed });
+  const o = await scene('restart-orphan', false), oRed = await scene('red-restart-orphan', false, cut(GE, 'red-restart-orphan', ['if (orphanQueued.has(from)) {', 'if (!orphanQueued) {']));
+  ok(o === '1 0 0' && oRed.startsWith('1 1 '), 'and a wake of before that start of which no queue knows any more counts as read at the next turn, also where the id changes in between (RED: it waits for good)', { o, oRed });
+}
+
 part('⑧ a change while something is out');
 {
   const scene = async (tag, ge) => {
@@ -297,6 +349,30 @@ part('⑧ a change while something is out');
   const r = await scene('while-written'), red = await scene('red-no-wait', cut(GE, 'red-no-wait', ['{ while (moving) await moving; return fn(...a); };', '{ return fn(...a); };']));
   ok(r.first === true && r.own === 'taken' && r.members === 'B C' && r.by === 'B B', 'a message is being written when the id changes: it lands, the row goes on behind it, and what the conversation says next waits for that and is taken', r);
   ok(red.own !== 'taken', 'RED (a door that does not wait for the change): its next words are refused, as not a member\'s', red);
+  // …a turn that began with its report before the change and is over after it: the commonest of all. `sent`: the report went; else it did not fit, or the turn never started
+  const turn = async (tag, sent, ge) => {
+    const w = world(tag, { ge }), gid = await group(w), m = await say(w, gid, C, 'read at its start'), rep = w.eng.reportsForTurn(A), ask = async () => { const b = await w.eng.takeBack({ by: C, to: gid, ids: [m.message.vendorId] }); return b.ok ? b.messages[0].of.map((x) => x.why || x.state).join(' ') : b.code; };
+    change(w); await w.settled(); const meanwhile = await ask(); if (sent) await w.eng.commitReports(A, rep.marks); else w.eng.reportsNotSent(A, rep.marks);
+    const o = `${rep.text.includes('read at its start')} ${meanwhile}, then ${w.heard(B) === '' ? 'read' : 'unread'}; the card: ${w.cards.map((c) => nameOf(c.member)).join(' ') || 'none'}`; w.close(); return o;
+  };
+  const lost = async (tag, ge) => { const w = world(tag, { ge }), gid = await group(w), m = await say(w, gid, C, 'not sent after all'), rep = w.eng.reportsForTurn(A); change(w); await w.settled(); w.eng.reportsNotSent(A, rep.marks); const b = await w.eng.takeBack({ by: C, to: gid, ids: [m.message.vendorId] }); w.close(); return b.messages[0].of.map((x) => x.why || x.state).join(' '); };
+  const CARDS = ['    if (cards.length) cid = nowOf(cards[0].group.id, cid, cards[0].group.at);', '    ;'], t1 = await turn('turn-over', true), tRed = [await turn('red-turn-way', true, cut(GE, 'red-turn-way', ['if (xs[0] && xs[0].member === from) {', 'if (!xs) {'])), await turn('red-turn-read', true, cut(GE, 'red-turn-read', ['      const m = rowAt(g, member, upTo);\n      // the hand-over CLOCK', '      const m = G.memberOf(g, member);\n      // the hand-over CLOCK'], CARDS)), await turn('red-turn-card', true, cut(GE, 'red-turn-card', CARDS))];
+  ok(t1 === 'true on-its-way, then read; the card: B', 'a report was composed as its turn began, the id changed, and the turn is over after that: its words are read once, their card stands in the conversation that goes on, and they cannot be taken back meanwhile', t1);
+  ok(tRed[0] === 'true taken-back, then read; the card: B' && tRed[1] === 'true on-its-way, then unread; the card: A' && tRed[2] === 'true on-its-way, then read; the card: A', 'RED (what is on its way left under the old id: the sender hears that it took back what is being read; the end told to the old id: the words come twice; the card in a window nobody has)', tRed);
+  const l1 = await lost('turn-lost'), lRed = await lost('red-turn-lost', cut(GE, 'red-turn-lost', ["(onWay.get(gid + '|' + nowOf(gid, member, upTo)) || []).filter((x) => x.turn", "(onWay.get(gid + '|' + member) || []).filter((x) => x.turn"]));
+  ok(l1 === 'taken-back' && lRed === 'on-its-way', 'a report that did not go is on its way no more, also where the id changed in between (RED: its sender can take nothing back for as long as the hub runs)', { l1, lRed });
+  // …a message that names it: the id changes while its line is being written, or while another one of those it names is being woken, or before a wake that somebody made ready goes out
+  const names = async (tag, how, ge) => {
+    const w = world(tag, { ge }); w.run(N, 'delta'); const g = await w.eng.create({ by: C, name: 'one group', members: [N, A], quiet: true }), gid = g.group.id, append = w.store.appendRecords; let go; const gate = new Promise((r) => { go = r; });
+    if (how === 'written') { w.store.appendRecords = async (...a) => { w.store.appendRecords = append; await gate; return append(...a); }; const p = say(w, gid, C, '@alpha come'); change(w); go(); await p; }
+    if (how === 'between') { w.out.gate = gate; const p = say(w, gid, C, '@delta @alpha come'); await comes(() => w.posts.length); change(w); await w.settled(); go(); await p; }
+    if (how === 'ready') { const m = await say(w, gid, C, 'come'); change(w); await w.settled(); await w.eng.wake(gid, A, m.message, 'dispatch'); }
+    await w.settled(); const o = `${w.posts.map((x) => nameOf(x.to)).join(' ') || 'nobody'} woken, ${w.owed(A)} owed to the old id`; w.close(); return o;
+  };
+  const NAMES = 'm = G.memberNow(g, c, rec.at); [rec] = G.recordsNow(g, [rec]);', nm = [await names('names-written', 'written'), await names('names-between', 'between'), await names('names-ready', 'ready')];
+  const nmRed = [await names('red-names-written', 'written', cut(GE, 'red-names-written', [NAMES, 'm = G.memberNow(g, c, rec.at);'])), await names('red-names-between', 'between', cut(GE, 'red-names-between', [NAMES, 'm = c; [rec] = G.recordsNow(g, [rec]);'])), await names('red-names-ready', 'ready', cut(GE, 'red-names-ready', ['[rec] = G.recordsNow(g, [rec]); member = G.memberNow(g, member, rec.at);', '[rec] = G.recordsNow(g, [rec]);']))];
+  ok(nm[0] === 'B woken, 0 owed to the old id' && nm[1] === 'N B woken, 0 owed to the old id' && nm[2] === nm[0], 'the id changes between a message and the wake it makes: one wake, to the conversation that goes on, and none to the id it had', nm);
+  ok(nmRed[0] === 'nobody woken, 0 owed to the old id' && nmRed[1] === 'N woken, 0 owed to the old id' && nmRed[2] === nmRed[0], 'RED (whom it names, and who is woken, by the ids of the post: nobody is)', nmRed);
   // a wake its sender's pace held back waits under the id the conversation had: the report of the one that goes on carries its words, and that wake is owed no more
   const parked = async (tag, ge) => { const w = world(tag, { ge }), gid = await group(w); await say(w, gid, C, '@alpha a wake held back', { mayWake: slow }); const was = w.parked(A); change(w); await w.settled(); const heard = (await w.turn(B)).includes('a wake held back'); await w.settled(); const o = `${was} ${heard} ${w.parked(A) + w.parked(B)}`; w.close(); return o; };
   const p = await parked('parked'), pRed = await parked('red-parked', cut(GE, 'red-parked', ['for (const member of idsOf(g, who)) {', 'for (const member of [who]) {']));
@@ -376,6 +452,13 @@ part('⑧ a change while something is out');
   ok(twoRed.endsWith('told 1 0') && allRed.endsWith('told 1 0') && cardRed.startsWith('1, the card of 2') && midRed.startsWith('nothing'), 'RED (who was handed it not asked: a sender hears that its message will not be read; the card: of a message read long ago; the first and the last asked alone: what lies between wakes nobody)', { twoRed, allRed, cardRed, midRed });
   const deafTo = cut(GE, 'red-fall-heard', ['if (its && its.had) {', 'if (!g) {']), sOne = await some('fall-some', [N, C], [2], undefined, true), sAll = await some('fall-all', [C, C], [1, 2], undefined, true), sRed = [await some('red-fall-some', [N, C], [2], deafTo, true), await some('red-fall-all', [C, C], [1, 2], deafTo, true)];
   ok(sOne === 'nothing, the card of none; told 0 1' && sAll === 'nothing, the card of none; told 0 0' && sRed[0].endsWith('told 1 1') && sRed[1].endsWith('told 1 0'), '…and where it does not run when the time comes: only the sender whose message it was not handed hears so (RED: the other one too)', { sOne, sAll, sRed });
+  // …and where it cannot be asked for again at all, the sender hears that it was not sent, and the journal names the fault by its code, never by its words
+  const fault = async (tag, ge) => {
+    const clock = hands(), w = world(tag, { ge, clock }), gid = await group(w); await say(w, gid, C, '@alpha a wake held back', { mayWake: slow }); change(w); await w.settled(); w.deliver.parkOwedWake = () => { throw Object.assign(new Error('the words of a fault'), { code: 'EIO' }); };
+    await clock.to(61e3, w); const line = w.journal.find((l) => l.includes('could not be asked for again')) || ''; const o = `${w.posts.length} sent, ${w.deliver.stashEntries(C).length} told;${line.split('under its new id:')[1] || ' no line'}`; w.close(); return o;
+  };
+  const flt = await fault('fault'), fltRed = await fault('red-fault', cut(GE, 'red-fault', ["could not be asked for again under its new id: ${(err && (err.code || err.name)) || 'an error'}", 'could not be asked for again under its new id: ${(err && err.message) || err}']));
+  ok(flt === '0 sent, 1 told; EIO' && fltRed === '0 sent, 1 told; the words of a fault', 'a fault as it is asked for again: its sender hears that nobody was woken, and the journal has the fault\'s code (RED: its words)', { flt, fltRed });
   // …and where neither can be woken, the cause is that of the one that goes on
   const cause = async (tag, ge) => {
     const clock = hands(), w = world(tag, { ge, clock }), gid = await group(w); await say(w, gid, C, '@alpha a wake held back', { mayWake: slow }); change(w); await w.settled(); w.run(A, 'reopened', terminal); w.runs.delete('w-alpha');
@@ -388,10 +471,12 @@ part('⑧ a change while something is out');
     const w = world(tag, { ge }), gid = await group(w); await say(w, gid, C, '@alpha held back', { mayWake: slow }); let go; w.out.gate = new Promise((r) => { go = r; });
     if (queued) w.deliver.deliverToConversation = async (cid, words) => { w.posts.push({ to: cid, words }); await w.out.gate; return { ok: true, queued: true, since: T0 }; };
     const p = say(w, gid, C, '@alpha and one that goes'); for (const end = Date.now() + 5000; !w.posts.length && Date.now() < end;) await new Promise((r) => setTimeout(r, 5));
-    change(w); await w.settled(); go(); await p; await w.settled(); const o = `${w.posts.length} ${w.parked(A)} ${w.heard(B) === '' ? 'read' : 'unread'}`; w.close(); return o;
+    change(w); await w.settled(); const twice = w.heard(B) === '' ? '' : ', and in a turn of its own meanwhile'; go(); await p; await w.settled(); const o = `${w.posts.length} ${w.parked(A)} ${w.heard(B) === '' ? 'read' : 'unread'}${twice}`; w.close(); return o;
   };
   const f = await flight('in-flight'), fRed = await flight('red-in-flight', cut(GE, 'red-in-flight', ['    member = nowOf(gid, member, upTo);   // B-3a0a: it went out under the id it had\n', '']));
   ok(f === '1 0 read' && fRed === '1 1 read', 'a wake on its way as the id changes: its words are read, and the wake that waited for them under the old id is owed no more (RED: it stays, and its sender hears later that they never came)', { f, fRed });
+  const wire = await flight('red-on-the-wire', cut(GE, 'red-on-the-wire', ["if (G.wasOf(m).some(([id]) => wakesInFlight.has(g.id + '|' + id))) continue;", '']));
+  ok(wire === '1 0 read, and in a turn of its own meanwhile', 'RED (a report asked for while that wake is on the wire): the same words twice', wire);
   const q = await flight('in-queue', undefined, true), qRed = await flight('red-in-queue', cut(GE, 'red-in-queue', ['settleOwed(gid, nowOf(gid, member, upTo));', 'settleOwed(gid, member);']), true);
   ok(q === '1 0 read' && qRed === '1 1 read', 'the same where its program put that wake behind the running turn', { q, qRed });
   // a frame its process handed back, asked back by its sender after the change: the delivery holds it under the old id
@@ -411,9 +496,38 @@ part('⑧ a change while something is out');
   ok(o === 'B waits' && oRed === 'B answered', 'a question it asked goes on waiting for somebody else\'s answer (RED: its own next words, by the id they were sent under, answer it)', { o, oRed });
 }
 
+{
+  /** a brief sent with a compaction before it, while the ceiling could not be asked: the compaction is owed to the end of that hold. Its sender goes on under another id meanwhile. `read`: the
+   *  worker has read the brief in a turn of its own by then */
+  const DISPATCH = 'src/server/worker-dispatch.js', SG = require(at('src/server/spend-guard.js')), HELD = require(at('src/spend-authorizer.js')).HELD_WHYS[0];
+  const owed = async (tag, read, WD = require(at(DISPATCH))) => {
+    const w = world(tag), typed = [], said = [], by = []; let refuse = HELD; w.run(C, 'gamma', { _turnState: 'idle', pty: { write() { } } });
+    const d = WD.create({ activeSessions: w.runs, getGroups: () => w.eng, getSendUserInput: () => (_wid, words, o) => { typed.push(words); by.push(`${nameOf(o.by.cid)} ${o.by.name}`); return { ok: true }; }, authorizeSpend: () => (refuse ? { ok: false, why: refuse, detail: refuse } : { ok: true, identity: { key: 'slot-1' }, hold: 'h' }), noteSpend() { }, releaseSpend() { }, log: (...a) => said.push(a.join(' ')), waitMs: 1, awaitEnd: async () => ({ ended: true, ms: 1 }) });
+    await d.dispatch({ from: A, target: { cid: C, name: 'gamma' }, text: 'the brief', compactFirst: true, mayWake: w.eng.pacerFor(A) }); const n = d._owedCompactions.size; if (read) await w.turn(C); change(w); await w.settled(); refuse = null; SG.noteGateFree([HELD]);
+    await comes(() => said.some((l) => l.includes('the owed compaction ends'))); await w.settled(); const o = `${n} owed; typed ${typed.join(' ') || 'nothing'}${by.length ? ` by ${by.join(' ')}` : ''}; ${w.posts.length} woken; stamped by ${[...new Set(Object.keys(w.store.pace.live().pairs).map((k) => nameOf(k.split('|')[0])))].join(' ') || 'nobody'}`; d.close(); w.close(); return o;
+  };
+  const read = await owed('brief-read', true), readRed = await owed('red-brief-read', true, cut(DISPATCH, 'red-brief-read', ["ge && o.gid && typeof ge.get === 'function' ? ge.get(o.gid) : null;", 'ge ? ge.findPair(o.from, o.to) : null;']));
+  ok(read === '1 owed; typed nothing; 0 woken; stamped by nobody' && readRed.includes('typed /compact'), 'a brief whose compaction was owed has been read by the time the hold ends, and its sender goes on under another id: nothing is compacted for it (RED, the two asked for by the ids of before: a paid compaction for words that were read)', { read, readRed });
+  const waits = await owed('brief-waits', false), waitsRed = await owed('red-brief-waits', false, cut(DISPATCH, 'red-brief-waits', ['const from = pair && o.rec ? memberNow(pair, o.from, Number(o.rec.at)) : o.from;', 'const from = o.from;']));
+  ok(waits === '1 owed; typed /compact by B alpha; 1 woken; stamped by B' && waitsRed.endsWith('stamped by A') && !waitsRed.includes('alpha'), 'one that nobody has read yet: compacted and woken once, by the name and the pace of the conversation that goes on (RED: by an id nobody has, and by an empty pace)', { waits, waitsRed });
+}
+
 part('⑨ the lines');
 {
-  ok(text(TW).includes("messageGroups: (from, to) => require('./conversation-ops.js').callOp('groupsFollow', from, to),") && text('src/agent-routes.js').includes('groupsFollow: (from, to) => { const ge = groupsEngine(); return ge ? ge.conversationMoved(from, to) : null; }'), 'the hook asks the engine the hub runs, by the one seam');
-  for (const r of copiesCensus(MC.files, MC.dir, ROOT, { minCopies: 40, label: 'groups-follow ' })) ok(r.pass, r.name, r.detail);
+  // from the one place that tells an id's change to the group's row, over the real wiring; what is not here is the hub's own line that hands the engine over (the pin below)
+  const wired = async (tag, WIRE = require(at(TW))) => {
+    const w = world(tag), gid = await group(w), IDS = require(at(CF)), OPS = require(at('src/server/conversation-ops.js')), said = [], warn = console.warn, none = () => null;
+    try {
+      console.warn = (...l) => { said.push(l.join(' ')); };
+      WIRE.createStore({ app: { locals: {} }, wss: { clients: new Set() }, WS_OPEN: 1, activeSessions: w.runs, grants: require(at('src/server/grants-store.js')).create({ dataDir: w.dataDir }), persistenceRouter: { readUserState: () => ({}) }, serverSetting: () => undefined, sessionStatusKey: () => '', dataDir: w.dataDir, exitProxy: none, channelsWiring: none, sessionStatus: none, mounts: none });
+      OPS.provide({ groupsFollow: (from, to) => w.eng.conversationMoved(from, to) });
+      const session = Object.assign(w.runs.get('w-alpha'), { backendSessionId: B, claudeSessionId: B }); IDS.idAdopted(session, A, B, 'copy'); await w.settled();
+    } finally { console.warn = warn; IDS.onIdChange(null); OPS.provide({ groupsFollow: undefined }); }
+    const o = `${w.members(gid)}; ${(/, ([0-9]+ message groups?)/.exec(said.join('\n')) || [])[1] || 'no group counted'}`; w.close(); return o;
+  };
+  const real = await wired('wired'), realRed = await wired('red-wired', cut(TW, 'red-wired', ["messageGroups: (from, to) => require('./conversation-ops.js').callOp('groupsFollow', from, to),", '']));
+  ok(real === 'B C; 1 message group' && realRed === 'A C; no group counted', 'the one place that tells an id\'s change, the real wiring, the seam, the engine, the store: the row goes on, and the journal counts it (RED: a wiring that names no message groups)', { real, realRed });
+  ok(text('src/agent-routes.js').includes('groupsFollow: (from, to) => { const ge = groupsEngine(); return ge ? ge.conversationMoved(from, to) : null; }'), 'the hub hands over the engine it runs, by that seam');
+  for (const r of copiesCensus(MC.files, MC.dir, ROOT, { minCopies: 55, label: 'groups-follow ' })) ok(r.pass, r.name, r.detail);
 }
 report();

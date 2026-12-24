@@ -1219,7 +1219,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const onlyHeld = (e) => !!e && !isOwed(e) && !isEnded(e) && Array.isArray(e.attempts) && e.attempts.length > 0 && e.attempts.every((a) => a && a.phase === 'spend');
   const neverTried = (e) => onlyHeld(e) && !mayHaveRead(e);
   const owedProducers = new Map();   // producer → {render(cid, e) → words|null, fell?(cid, e, extra) → true, cancelled?(cid, e)}
-  let wakePacer = null;              // (sender) → mayWake — the groups engine's persisted pacer, ONE ledger
+  let wakePacer = null;              // (sender, entry) → mayWake — the groups engine's persisted pacer, ONE ledger
   const parkBootAt = clock.now();    // the instant this process's park came up (`unready`'s own bound)
   /** a producer not registered yet (the boot's window before the groups engine exists) is skipped, never judged: the belt paces it */
   const unready = (e) => isOwed(e) && !owedProducers.has(e.producer);
@@ -2339,7 +2339,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (typeof wakePacer !== 'function') return { ok: true };
     if (force) {
       for (const e of entries) for (const sender of Array.isArray(e.senders) ? e.senders : []) {
-        try { const pacer = wakePacer(sender); if (pacer && typeof pacer.force === 'function') { const fr = pacer.force(cid); if (fr && typeof fr === 'object' && fr.ok === false) return { ok: false, forceRefused: true, retryInMs: Number(fr.retryInMs) > 0 ? Number(fr.retryInMs) : HELD_STEP_MS, reason: String(fr.why || fr.reason || 'no reason given') };   /* B-f276 1a (the read's must 2): a force the pacer REFUSES is no force */ return { ok: true, forced: true, refund: (o) => { try { if (pacer.refund) pacer.refund(cid, o); } catch { } } }; } }
+        try { const pacer = wakePacer(sender, e); if (pacer && typeof pacer.force === 'function') { const fr = pacer.force(cid); if (fr && typeof fr === 'object' && fr.ok === false) return { ok: false, forceRefused: true, retryInMs: Number(fr.retryInMs) > 0 ? Number(fr.retryInMs) : HELD_STEP_MS, reason: String(fr.why || fr.reason || 'no reason given') };   /* B-f276 1a (the read's must 2): a force the pacer REFUSES is no force */ return { ok: true, forced: true, refund: (o) => { try { if (pacer.refund) pacer.refund(cid, o); } catch { } } }; } }
         catch (err) { log('[deliver] the wake pace could not stamp a wake past its bound (it goes anyway):', err && err.message); }
       }
       return { ok: true, forced: true };
@@ -2348,7 +2348,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const e of entries) for (const sender of Array.isArray(e.senders) ? e.senders : []) {
       asked++;
       let pacer = null, v = null;
-      try { pacer = wakePacer(sender); v = pacer ? pacer(cid) : true; }
+      try { pacer = wakePacer(sender, e); v = pacer ? pacer(cid) : true; }
       catch (err) { log('[deliver] the wake pace threw at a retry (held, the next attempt asks again):', err && err.message); v = { reason: `the wake pace failed (${(err && err.message) || err})`, retryInMs: RETRY_STEPS_MS[0] }; }
       if (v === true) return { ok: true, refund: (o) => { try { if (pacer && pacer.refund) pacer.refund(cid, o); } catch { } } };
       const w = Number(v && v.retryInMs);

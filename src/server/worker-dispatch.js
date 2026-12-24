@@ -41,7 +41,7 @@ const M = require('../dispatch-model.js');
 const { awaitCompactionEnd } = require('./compaction-watch.js');
 const { addressableId } = require('../claude-lock-capture.js');
 const { capsOf } = require('../backend-caps.js');
-const { cleanName, takenBackFrom } = require('../channel-groups.js');
+const { cleanName, takenBackFrom, memberNow } = require('../channel-groups.js');
 const SA = require('../spend-authorizer.js');   // B-ef83 unit 1: the family «the gate could not judge»
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to an agent
 const OWED_COMPACT_MAX_MS = 60 * 60 * 1000;   // r4410 (d): an owed compaction's age — the park's own bound (conversation-deliver RETRY_MAX_MS)
@@ -226,14 +226,15 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     if (now() - Number(o.since || 0) > OWED_COMPACT_MAX_MS) return end(`past its bound (${OWED_COMPACT_MAX_MS / 60000} min since the brief) — the brief rides the worker's next turn`);
     const { wid, s } = liveOf(o.to);
     if (!s) return end('the worker is not live (its brief waits in the group)');
-    const pair = ge && typeof ge.findPair === 'function' ? ge.findPair(o.from, o.to) : null;
+    const pair = ge && o.gid && typeof ge.get === 'function' ? ge.get(o.gid) : null;   // B-3a0a: by the group's own id: the two may be called otherwise by now
+    const from = pair && o.rec ? memberNow(pair, o.from, Number(o.rec.at)) : o.from;   // …and its sender is asked for, and named, as it is called now
     const m = pair && Array.isArray(pair.members) ? pair.members.find((x) => x && x.member === o.to) : null;
     if (m && o.rec && Number(m.reportedUpTo) >= Number(o.rec.at)) return end('its brief rode a turn already (no wake is made for words that rode one)');
     if (o.rec && takenBackFrom(pair, o.to, o.rec)) return end('its brief was taken back by its sender');   // B-0ec4: nothing is compacted for it, nobody woken
     // r4410 MUST 1, LAW (b) «THE SAME PACE»: asked of the sender's OWN pace exactly as a dispatch asks it — before the target's state and the spend gate (dispatchVerdict's order). A pace
     // that refuses ENDS it (the brief rides the worker's next turn, free — the release's paced refusal), never a retry of ours; a pace
     // that grants is the reservation the wake spends (its stamps written by the grant), given back if nothing is sent
-    pacer = typeof o.mayWake === 'function' ? o.mayWake : null;
+    pacer = typeof o.mayWake !== 'function' ? null : from !== o.from && typeof ge.pacerFor === 'function' ? ge.pacerFor(from) : o.mayWake;
     const pace = pacer ? pacer(o.to) : true;
     if (pace !== true) return end(`the wake pace said no (${(pace && (pace.rule || pace.reason)) || 'its floor'}) — the brief rides the worker's next turn (free)`);
     paced = !!pacer;
@@ -252,11 +253,11 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     inFlight.add(o.to);
     let compaction = null;
     try {
-      const byS = liveOf(o.from).s;
+      const byS = liveOf(from).s;
       // THE DISPATCH's OWN DOOR (test-reply-door §3, 主开发 r4711): this types the `/compact` frame a dispatch types — the owed
       // compaction of the dispatching sender's brief, on THAT sender's behalf (`by`) — and only after the sender's pace and the spend
       // gate (peer-compact, a hold) answered yes just above; it names its door exactly as the dispatch's own call does
-      const by = { cid: o.from, name: cleanName((byS && byS.name) || '') || String(o.from).slice(0, 8) };
+      const by = { cid: from, name: cleanName((byS && byS.name) || '') || String(from).slice(0, 8) };
       let sent;
       try { sent = typeof sendUserInput === 'function' ? sendUserInput(wid, '/compact', { origin: 'dispatch', by }) : { ok: false, error: 'the typing path is not wired' }; }
       catch (e) { sent = { ok: false, error: 'the typing path threw: ' + ((e && e.message) || e) }; }   // the round's should: its hold and its pace grant go back like any frame that did not leave

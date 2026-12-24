@@ -208,7 +208,7 @@ function dispatchWorld(Mod = WD, { reported = 0, workers = 1, sendGate = null, w
   const W = { E, ledger, wakes, typed, posts, asked, logs, releases, member: members[0], rec, FROM, TO: TOs[0], TOs, sending: 0 };
   W.entries = () => Object.values(((E.store.dispatch.live() || {}).entries) || {});
   W.keyOf = (k = 0, text = 'the brief') => WD.dispatchKey(FROM, TOs[k], text, '');
-  const ge = { dispatchLedger: ledger, reach: () => 'messageable', sharesGroup: () => true, findPair: (a, b) => ({ id: 'g-1', members: members.filter((x) => x.member === b) }),
+  const ge = { dispatchLedger: ledger, reach: () => 'messageable', sharesGroup: () => true, findPair: (a, b) => ({ id: 'g-1', members: members.filter((x) => x.member === b) }), get: (id) => ({ id, members }),   // (the owed compaction asks by the group's own id: test-groups-follow-conversation has it over the real engine)
     sendToAgent: async (o) => { W.sending++; if (sendGate) await sendGate(o); posts.push(o); return { ok: true, group: { id: 'g-1' }, message: { ...rec, id: 'rec-' + posts.length }, woke: [], refused: [], queued: [] }; },
     wake: async (gid, m, r, why) => { wakes.push({ gid, m, r: r && r.id, why }); return wakeAnswer; } };
   const sessions = new Map(TOs.map((t, k) => ['w-' + k, { claudeSessionId: t, backendSessionId: t, mode: 'chat', backend: 'claude', name: 'Worker ' + k, _turnState: 'idle', pty: {} }]));   // live chats (their pty)
