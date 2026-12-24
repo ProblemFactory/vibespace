@@ -7,10 +7,10 @@ import { stampAt } from './page-time.js';
 
 /** The words of a spot. */
 export function gapText(spot) {
-  if (Stretch.gaveUp(spot)) return spot.later ? t('Later replies of this thread are missing here: VibeSpace stopped asking for them') : t('Messages from {from} to {to} are missing here: VibeSpace stopped asking for them', { from: stampAt(spot.from, { words: true }), to: stampAt(spot.to, { words: true }) });   // the service lists them; the hub ended its own walk
   if (spot.later) return spot.state === 'ended' ? t('Later replies of this thread are missing here: the service does not give them') : spot.state === 'waits' ? t('Later replies of this thread are missing here: they come once this conversation is read again') : t('Later replies of this thread are still being brought…');
   const span = { from: stampAt(spot.from, { words: true }), to: stampAt(spot.to, { words: true }) };
   if (spot.state === 'done') return spot.you ? t('{n} messages from {from} to {to} were brought later, {m} naming you', { n: spot.n, m: spot.you, ...span }) : t('{n} messages from {from} to {to} were brought later', { n: spot.n, ...span });
+  if (Stretch.gaveUp(spot)) return t('Messages from {from} to {to} are missing here: VibeSpace stopped asking for them', span);   // the service lists them; the hub ended its own walk (a topic's alone: one read from its first reply on goes on where it was)
   if (spot.state === 'ended') return t('Messages from {from} to {to} are missing here: the service does not give them', span);
   if (spot.state === 'waits') return t('Messages from {from} to {to} are missing here: they come once this conversation is read again', span);
   return t('Messages from {from} to {to} are still being brought…', span);

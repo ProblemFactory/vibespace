@@ -2044,6 +2044,12 @@ function betweenWords(b) {
   const when = m < 1 ? 'under a minute before this' : `${m} min before this`;
   return own === 1 ? `; the user also wrote in between — ${k}, ${when}` : `; the user also wrote in between — ${own} messages, the last ${k} ${when}`;
 }
+/** WHAT WAITS FOR A WATCHER, those that a long thread's walk brought (`walk`, B-7169) in the order SAID: each pass of a walk brings older ones than the last did, a wake shows the last
+ *  of the list (BLOCK_MAX_RECORDS) and what is past the bound goes from its start. They stand together, before what came by itself since the first of them: a message said now goes last. */
+function walkOrder(rows) {
+  const from = rows.findIndex((p) => p.walk), rest = from < 0 ? [] : rows.slice(from), saidAt = (p) => Number(p.record && p.record.at) || 0;
+  return from < 0 ? rows : [...rows.slice(0, from), ...rest.filter((p) => p.walk).sort((a, b) => saidAt(a) - saidAt(b)), ...rest.filter((p) => !p.walk)];
+}
 function renderWakeBlock({ adapterLabel = 'channel', title = '', convId = '', hits = [], elided = 0, coalesced = null, replyHint = true, inherited = null, others = null, factLine = null } = {}, { maxRecords = BLOCK_MAX_RECORDS, maxChars = BLOCK_MAX_CHARS, budget = BLOCK_MAX_BYTES } = {}) {
   const list = (Array.isArray(hits) ? hits : []).filter((h) => h && h.record);
   const shown = list.slice(-maxRecords);
@@ -2168,7 +2174,7 @@ function whyText(why) {
 module.exports = {
   RULE_KINDS, PLACE_RULE_KINDS, WHY_UNPLACED, SENT_WINDOW_MS, SENT_MAX, SENT_WHYS, WHY_SENT, sentHit, INFER, INFER_WHY, INFER_WHY_BETWEEN, TURN_KINDS, turnKindOf, inferBetween, inferBetweenLine, inferKeyOf, inferRuleOf, inferCandidate, inferHit, inferWorth, threadOnlyCaps, hasSentRule, splitFilter, MATCH_MODES, PRINCIPAL_KINDS, ASSIGN_MODES, NOTIFY_MODES, AUTHORITIES,
   DEFAULT_DIGEST_MINUTES, MIN_DIGEST_MINUTES, MAX_DIGEST_MINUTES, DEFAULT_DAILY_WAKE_CAP, MAX_DAILY_WAKE_CAP,
-  BLOCK_MAX_RECORDS, BLOCK_MAX_CHARS, BLOCK_MAX_BYTES,
+  BLOCK_MAX_RECORDS, BLOCK_MAX_CHARS, BLOCK_MAX_BYTES, walkOrder,
   validateRule, validateFilter, filterProblemText, MAX_RULES, ruleWhy, windowWords, placeHit, PLACE_WHYS, matchRecord, estimate,
   // lane decision-rule: the `decision` kind — its bounds, the pre-judge's key + question, the verdict, the cost line
   DECISION, decisionKeyOf, decisionQuestion, decisionHit, decisionRulesOf, isRouteRule, routeNames, decisionThreshold, decisionPerHour, decisionCost,

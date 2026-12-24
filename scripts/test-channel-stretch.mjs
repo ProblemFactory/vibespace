@@ -12,16 +12,14 @@
 //      Cut, it goes on where it was though others came, one that nobody told of is looked for by the next, three passes that bring it no further end it, and «load
 //      older» buries nothing. The hub's own walk takes five pages a pass; what «load older» brought past the spot is owed no more. A red each
 //   ⑤ the rules alone: eight at most, then the two oldest become one; a page that moves nothing down ends; where a spot is drawn
-// What the service, the disk and a push do to it: test-channel-stretch-refusals. The REAL engine and store over a folder; a scripted service that gives what Lark and
+// What the service and the disk do to it: test-channel-stretch-refusals; who is told of what: test-channel-stretch-told. The REAL engine and store over a folder; a scripted service that gives what Lark and
 // Slack give (scripts/channel-stretch-world.mjs). In process; no vendor.
 import { anchored } from './scratch.mjs';
-import fs from 'node:fs';
 import { checker } from './lib/check.mjs';
 import { require, CH, M, ENG, ENG_SRC, ENG_REL, ST_SRC, PL_SRC, MIN, T0, NOW, A, ROOM, AG, UNREAD, msg, until, overStore, overPlaces, engineWith } from './channel-files-world.mjs';
-import { S, PURE, PURE_SRC, withOwn, withRules, night, NIGHT, id, scene } from './channel-stretch-world.mjs';
+import { S, PURE, PURE_SRC, withOwn, withRules, night, NIGHT, id, scene, KEY, ROOT, ALL, lark, missed } from './channel-stretch-world.mjs';
 
 const { ok, report } = checker();
-const { ChannelError } = CH;
 
 console.log('① a night of a thousand messages');
 {
@@ -143,20 +141,6 @@ console.log('③ the old place is gone at the service');
 
 console.log('④ a topic of three hundred missed replies');
 {
-  const KEY = `${ROOM}-topic`, ROOT = msg(ROOM, 'root', 20, 'ada', 'the question', { threadKey: KEY });
-  const reply = (i) => msg(ROOM, `r${String(i).padStart(4, '0')}`, 30 + i, 'brook', `an answer ${i}`, { threadKey: KEY, root: ROOT.vendorId, replyTo: ROOT.vendorId });
-  const ALL = Array.from({ length: 1430 }, (_, i) => reply(i));
-  /** Lark's own way: from the newest reply back, to `stopAt` or `stopTime`, and two hundred at most where no time is named */
-  const lark = (n) => { const t = { n, walk: null, calls: 0, refuse: 0, cost: 0, more: [], on: null }; t.read = async (_c, _k, { anchor, limit, initialMax = null, stopAt = null, stopTime = null }) => {
-    if (++t.calls === t.refuse) throw new ChannelError('transport', 'made up', { retryable: true });
-    if (t.on) await t.on();
-    const list = [...ALL.slice(0, t.n), ...t.more];
-    if (!t.walk || t.walk.newest !== anchor) t.walk = { stop: stopTime ? stopAt : stopAt || anchor, time: Number(stopTime) || 0, end: list.length, newest: null, n: 0, max: stopTime ? Infinity : initialMax || 200 };
-    const w = t.walk, page = list.slice(Math.max(0, w.end - limit), w.end), i = page.findLastIndex((x) => x.vendorId === w.stop || x.at < w.time), fresh = page.slice(i + 1);
-    w.end -= page.length; w.n += fresh.length; if (!w.newest && fresh.length) w.newest = fresh.at(-1).vendorId;
-    const done = i >= 0 || w.end <= 0 || w.n >= w.max; if (done) t.walk = null;
-    return { records: fresh, anchor: w.newest || w.stop, reachedAnchor: done, complete: done, ...(done && i < 0 && w.end > 0 ? { bounded: true } : {}) };
-  }; return t; };
   const topic = async (E, tag, { refuse = 0 } = {}) => {
     const t = lark(30), w = await scene(E, tag, [], { verbs: { threadHistory: t.read } });
     await w.eng.store.appendRecords(A, ROOM, [ROOT, ...ALL.slice(0, 30)]); w.now = T0 + 70 * MIN; const one = await w.eng.threadRefresh(A, ROOM, ROOT.vendorId);
@@ -171,15 +155,6 @@ console.log('④ a topic of three hundred missed replies');
   ok(g.one && g.r === 'ok' && g.got === 330 && g.count === 330 && !g.gaps.length, 'one of three hundred was pushed and stands alone: the walk goes back to where the last one ended, and brings them all', g);
   ok(c.r === 'transport' && c.got === 131 - 1 && c.gaps.length === 1 && c.gaps[0].before === ALL[230].vendorId && c.gaps[0].from === ALL[29].at && c.gaps[0].state === 'open', 'its third page is refused: the thread says from when to when replies are missing, right before the oldest one that came', { r: c.r, got: c.got, gaps: c.gaps });
   ok(c.then === 330 && !c.gapsThen.length, 'the hub goes on by itself, and the words are gone', { then: c.then, gaps: c.gapsThen });
-  /** a topic held up to its thirtieth reply and walked then, `n` said since: the last of them was pushed */
-  const missed = async (E, tag, n) => {
-    const t = lark(30), w = await scene(E, tag, [], { verbs: (_x, deps) => ({ threadHistory: (...a) => { deps.meter(t.cost); return t.read(...a); } }) });
-    await w.eng.store.appendRecords(A, ROOM, [ROOT, ...ALL.slice(0, 30)]); w.now = T0 + 70 * MIN; await w.eng.threadRefresh(A, ROOM, ROOT.vendorId); w.now = NOW; t.n = n; t.calls = 0;
-    await w.push(ROOM, ALL[n - 1]); await until(() => w.log().some((x) => x.vendorId === ALL[n - 1].vendorId));
-    const held = () => new Set(w.log().map((x) => x.vendorId)), missing = () => { const h = held(); return [...ALL.slice(0, n), ...t.more].filter((x) => !h.has(x.vendorId)).length; };
-    const gaps = async () => (await w.eng.threadRead(A, ROOM, ROOT.vendorId, { limit: 200 })).gaps || [], pass = async (min = 5) => { w.now += min * MIN; await w.eng.pass(A, { force: true }); };
-    return { t, w, missing, gaps, pass };
-  };
   // another comes by itself while the walk is cut, and one before it that no push told of
   const meanwhile = async (E, tag) => {
     const { t, w, missing, pass } = await missed(E, tag, 330); t.refuse = 4; await w.eng.threadRefresh(A, ROOM, ROOT.vendorId); const was = t.calls;

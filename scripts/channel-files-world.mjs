@@ -138,7 +138,7 @@ function engineOver(E, dir, w, { limits = null, settings = {}, caps = {}, verbs 
       ...verbs(w, deps),
     }),
   });
-  const deliver = { deliverToConversation: async (cid, text) => { w.woke.push({ cid, text }); return { ok: true, lane: 'message' }; }, stashFor: (cid, e) => { w.woke.push({ cid, text: e.text, stash: true }); return { stored: true, why: null }; }, stashPeek: () => [] };
+  const deliver = { deliverToConversation: async (cid, text) => { if (w.deaf) return { ok: false, reason: 'made up', refused: 'error' }; w.woke.push({ cid, text }); if (w.ladder) await w.ladder; return { ok: true, lane: 'message' }; }, stashFor: (cid, e) => { if (w.deaf) throw new Error('made up'); w.woke.push({ cid, text: e.text, stash: true }); return { stored: true, why: null }; }, stashPeek: () => [] };
   return E.create({ dataDir: dir, env: {}, registry, broadcast: (m) => w.told.push(m), deliver, log: { ...quiet, warn: (...a) => { if (w.warned) w.warned.push(a.join(' ')); } }, serverSetting: (k) => settings[k], liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: [] }], now: () => w.now || NOW, placesLimits: limits, ...deps });
 }
 const rowKey = (c) => `${A}/${c}`;

@@ -8500,7 +8500,6 @@ export default {
   "this thread is not loaded yet — opening it loads it": "このスレッドはまだ読み込まれていません — 開くと読み込みます",
   "Later replies of this thread have arrived.": "このスレッドの続きの返信が届きました。",
   "Later replies of this thread are missing here: the service does not give them": "このスレッドの続きの返信はここにありません：サービス側から取得できません",
-  "Later replies of this thread are missing here: VibeSpace stopped asking for them": "このスレッドの続きの返信はここにありません：VibeSpace が取得を中止しました",
   "Later replies of this thread are still being brought…": "このスレッドの続きの返信を取得しています…",
   "Messages from {from} to {to} are still being brought…": "{from} から {to} までのメッセージを取得しています…",
   "{n} messages from {from} to {to} were brought later": "{from} から {to} までのメッセージ {n} 件は後から取得しました",

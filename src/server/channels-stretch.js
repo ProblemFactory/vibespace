@@ -199,7 +199,8 @@ function create(engineCtx) {
       const en = store.index.entry(rec.id, hand.convId, { create: false });
       if (!en) return;
       const r = Stretch.failed(Stretch.read(en), { start, code: own, stays: STAYS.has(own) && !scope, line: own === 'transport' && !(Number(d.status) > 0), now: now() });   // a status = the service (or what stands before it) answered
-      en.stretches = r.list; wait = r.wait;
+      if (r.list.length) en.stretches = r.list; else delete en.stretches;
+      wait = r.wait;
     });
     log.log(`[channels] ${keyOf(rec.id, hand.convId)}: what a catch-up left out is ${wait ? `asked again in ${Math.round(wait / 60e3)} min` : 'not to be had'} (${own})`);
     if (!wait) notify([keyOf(rec.id, hand.convId)]);

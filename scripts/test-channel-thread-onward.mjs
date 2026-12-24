@@ -14,7 +14,8 @@
 //   ⑤ a thread begun while the program was off: the hourly look finds it, and a reply said since the look before is news, one from before that is not.
 //      RED: only what is younger than one look's distance. The same where its first message was stored with its thread, and a person opens it (RED)
 //   ⑥ a night off: first messages that came into the log with their replies said already are owed them, and those replies are news. RED: nobody owes them. Thirty such
-//      threads wake an agent once (RED: one by one); a long one takes five requests of a pass (RED: all it needs)
+//      threads wake an agent once (RED: one by one); a long one takes five requests of a pass (RED: all it needs) and
+//      is one wake all the same (RED: one a pass)
 // The REAL engine and store over a folder, the REAL Slack adapter over the recorded service (scripts/fixtures/slack-vendor.cjs). In process; no vendor.
 import './scratch.mjs';
 import { checker } from './lib/check.mjs';
@@ -216,7 +217,7 @@ console.log('⑥ a night off, first messages and their replies said meanwhile');
     for (const top of tops) FX.replies[`${conv}|${top}`] = { ok: true, messages: [raw(top, top), ...under(top).map((ts) => raw(ts, top))] };
     await w.eng.store.index.update(() => { Object.assign(w.row(), { threadRecheckAt: NOW - 610 * MIN, walkedAt: T0 + 10 * MIN }); });
     const out = { follows: await w.follow(), steps: [] };
-    for (let i = 0; i < 4; i++) { const from = w.asked.length; w.later(2); await w.eng.pass(A, { force: true }); out.steps.push(w.asked.length - from); }
+    for (let i = 0; i < 4; i++) { const from = w.asked.length; w.later(2); await w.eng.pass(A, { force: true }); await w.eng.settleWakes(); out.steps.push(w.asked.length - from); }
     out.hub = w.asked.length;
     await w.eng.threadRefresh(A, conv, tops[0]);   // …and a person opens the first one: whatever nobody was told is told nobody from here on
     const heard = await w.heard(), first = await w.eng.threadRead(A, conv, tops[0], { limit: 200 });
@@ -232,5 +233,7 @@ console.log('⑥ a night off, first messages and their replies said meanwhile');
   const deep = await night(ENG, 'C0NITE05', { each: 320 }), deepr = await night(engineWith('all-in-one-pass', "(by === 'timer' && !(cut0 && cut0.idle) ? HUB_THREAD_PAGES : MAX_PAGES)", 'MAX_PAGES'), 'C0NITE06', { each: 320 });
   ok(deep.count === 320 && !deep.more && Math.max(...deep.steps) === 5 && deep.hub === 7, 'a thread of 320 replies comes over two passes, five requests in the first: the live channels keep theirs', deep);
   ok(deepr.count === 320 && Math.max(...deepr.steps) === 7, 'RED, no bound of its own: all of them in one pass', deepr);
+  const deept = await night(engineWith('told-each-pass', '(more || [...x.keys].some(', '(more || [].some('), 'C0NITE07', { each: 320 });
+  ok(deep.times === 1 && deep.says === '320 messages in 120 s, one wake' && deept.times === 2, 'over two passes, and one wake when the last of them is there. RED, told at the end of each pass: two', { times: deep.times, says: deep.says, red: deept.times });
 }
 report();

@@ -415,9 +415,9 @@ console.log('⑦ the pane: an answer, the words of a box, a line it says of itse
   ok(W1.done === 'm1 m2 [done] m3 day m8 m9' && verdictOf(/^5 messages from .+ to .+ were brought later$/.test(W1.words)) && W1.told === W1.done, 'a finished one says how many came, and stays while the window stands though the hub has let go of it', J(W1));
   // what a finished one says of those that name the person, and what an end is the hub's own; which finished lines were looked at
   const GR = await gapsOf('gaps-words'), saysOf = (more) => GR.gapText({ before: 'm8', at: 1008, from: 1002, to: 1007, n: 5, ...more });
-  const says4 = [saysOf({ state: 'done', you: 2 }), saysOf({ state: 'ended' }), saysOf({ state: 'ended', code: 'too-far' }), saysOf({ state: 'ended', code: 'too-far', later: true })];
+  const says4 = [saysOf({ state: 'done', you: 2 }), saysOf({ state: 'ended' }), saysOf({ state: 'ended', code: 'too-far' })];
   ok(/^5 messages from .+ to .+ were brought later, 2 naming you$/.test(says4[0]), 'a finished one says how many of them name the person', says4[0]);
-  ok(/the service does not give them$/.test(says4[1]) && /^Messages from .+ to .+ are missing here: VibeSpace stopped asking for them$/.test(says4[2]) && says4[3] === 'Later replies of this thread are missing here: VibeSpace stopped asking for them', 'where the hub gave up, the words do not say it of the service', J(says4));
+  ok(/the service does not give them$/.test(says4[1]) && /^Messages from .+ to .+ are missing here: VibeSpace stopped asking for them$/.test(says4[2]), 'where the hub gave up, the words do not say it of the service', J(says4));
   const looked = async (mod) => {
     const eyes = [], was = globalThis.IntersectionObserver; globalThis.IntersectionObserver = class { constructor(cb) { this.cb = cb; this.on = []; eyes.push(this); } observe(x) { this.on.push(x); } disconnect() { this.on = []; } };
     try {
@@ -498,6 +498,23 @@ console.log('⑦ the pane: an answer, the words of a box, a line it says of itse
   const mr = async (src, eyes) => { const w = await listOf(src, 'gaps-mark'); w.eyes = eyes; w.markRead(); await tick(); await tick(); return `${w.posts.join()} · ${w.told || ''}`; };
   const mk = [await mr(WIN, ['m151']), await mr(WIN, [])];
   ok(mk[0] === '{"seen":["m151"]} · acct/room m151' && mk[1].startsWith('{} · '), 'a Mark read names the finished lines that this page has shown, and forgets them once the hub has it', J(mk));
+  /** the window is drawn: `read` = its person opened it; how many Mark reads go out */
+  const opens = async (src, { read = true, unread = 0, eyes = [] } = {}) => {
+    const S = { marks: 0, adapterId: 'acct', convId: 'room', list: new El('div'), gaps: { cleared() {} }, drawn: new Set(), draftsSeen: new Map(), sentSeen: [], draftSec: new El('div'), outboxSec: new El('div'), el: () => new El('div'), t: (s) => s, placesOver() {}, loadPage: async () => 1, renderOutbox: async () => {}, renderBar: async () => ({ unread }), seenGaps: () => eyes, markRead: () => { S.marks++; } };
+    const scope = new Proxy(S, { has: () => true, get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : globalThis[k]) });
+    await new Function('scope', `with (scope) { return (() => { ${cutOf(src, '  async function renderNow(', '  // Paging upward: one page per top-scroll')} return renderNow; })(); }`)(scope)({ read }); return S.marks;
+  };
+  const op = [await opens(WIN, { eyes: ['m151'] }), await opens(WIN), await opens(WIN, { unread: 2 }), await opens(WIN, { read: false, unread: 2, eyes: ['m151'] })], opr = await opens(anchored(WIN, 'if (read && (c.unread || seenGaps(`${adapterId}/${convId}`).length)) markRead();', 'if (read && c.unread) markRead();', 'the unread alone'), { eyes: ['m151'] });
+  ok(op.join() === '1,0,1,0' && opr === 0, 'the next opening tells of a finished line that was seen, though nothing is unread; a window that is only drawn anew marks nothing read. RED, the unread alone asked: the line stays', J({ op, opr }));
+  // the row menu's Mark read, from the panel's own text
+  const PANEL = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf-8'), item = async (src, answer) => {
+    const o = { posts: [], told: '' }, at = src.indexOf("    label: () => t('Mark read'),"), a = src.indexOf('    run: ', at), text = src.slice(a, src.indexOf('\n  });', a)); if (at < 0 || a < 0) throw new Error('SETUP: the menu row moved');
+    const { run } = new Function('api', 'seenGaps', 'gapsTold', `return {\n${text}\n};`)(async (url, i) => { o.posts.push(`${url} ${i.body}`); return answer; }, (c) => (c === 'acct/room' ? ['m151'] : []), (c, keys) => { o.told += `${c} ${keys}`; });
+    await run({ conv: { adapterId: 'acct', id: 'room' } }); return `${o.posts.join()} · ${o.told}`;
+  };
+  const pm = [await item(PANEL, { ok: true }), await item(PANEL, null)], pr = await item(anchored(PANEL, 'if (r && r.ok) gapsTold(at, seen); return r;', 'return r;', 'not kept that it was told'), { ok: true });
+  ok(pm[0] === '/api/channels/acct/room/read {"seen":["m151"]} · acct/room m151' && pm[1].endsWith(' · '), 'the row menu names them too, and forgets them once the hub has it; refused, they are kept', J(pm));
+  ok(pr.endsWith(' · '), 'RED, not kept that they were told: the next touch of that window sends them once more', J(pr));
 
   const PAGE = { places: 'later', records: [{ vendorId: 'm1', at: 5 }] }, WITH = { records: [{ vendorId: 'm1', at: 5, place: { kind: 'quote' } }] };
   const heals = async (src) => {

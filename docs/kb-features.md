@@ -4201,7 +4201,8 @@ same device. What the service refuses for good is named there and stays, and so 
 are not counted, and where nothing was missing nothing is said. A thread says it the same way: between two replies (Lark's
 topics), or behind the last one (Slack's: B-24f6); its pane draws what came by itself, each reply at its place, and what is being read stays where it is. An agent's read
 carries the same words at the same spot (`gapBefore` / `gapAfter`), and an agent that follows the chat gets one free line with its next turn: how many came,
-from when to when, how many match its rule (none match: no line). An account switched off, a locked vault, a spent minute or share hold it; «too many» is waited out whole. With
+from when to when, how many match its rule (none match: no line). The replies missed in a long thread or topic that the hub fetches by itself wake an
+agent that follows it once, when the last of them is there, or once an hour where that takes longer (a wake for something else takes along what waits); the wake shows the last replies said. (What a person's own opening of the thread brings is told at once.) An account switched off, a locked vault, a spent minute or share hold it; «too many» is waited out whole. With
 «channels.retention» on its bounds only what those would keep is asked for. ⇒ kb-file-structure «Rule 20d»
 
 ### Communication panel — SLACK, the fourth adapter (lane S1 slack-core, design 012 / B-ff09, 2.369.204)

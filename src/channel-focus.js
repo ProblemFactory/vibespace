@@ -192,7 +192,8 @@ const pkOf = (p) => (p && p.kind && String(p.id == null ? '' : p.id).trim() ? `$
  * = a legacy untagged hit); `watchers` = the row's R4 watcher rows
  * (`{principal, notify, digestMinutes}`). A principal's hits are held unless
  * its watcher is a digest whose window — `oldest` + `digestMinutes`, the edge
- * EXCLUSIVE — is still open. A hit with no watcher row (a legacy one, or a
+ * EXCLUSIVE — is still open; or a long thread is still being brought and all of
+ * it is to be one wake (`coming`, B-7169). A hit with no watcher row (a legacy one, or a
  * watcher since removed) counts as held. A touch without `pendingFor` (a
  * server before the seam) falls back to the total.
  */
@@ -204,7 +205,7 @@ function heldPending(touch, now = Date.now(), watchers = []) {
   for (const w of Array.isArray(watchers) ? watchers : []) { const k = w && pkOf(w.principal); if (k) byPk.set(k, w); }
   let n = 0;
   for (const e of per) {
-    if (!e || num(e.n) <= 0) continue;
+    if (!e || num(e.n) <= 0 || e.coming === true) continue;
     const w = e.p ? byPk.get(String(e.p)) : null;
     const windowMs = w ? Math.max(1, num(w.digestMinutes)) * 60e3 : 0;
     const inWindow = !!(w && w.notify === 'digest' && within(e.oldest, now, windowMs));

@@ -8501,7 +8501,6 @@ export default {
   "this thread is not loaded yet — opening it loads it": "这个话题还没加载 — 打开它就会加载",
   "Later replies of this thread have arrived.": "这个话题后面的回复已经到了。",
   "Later replies of this thread are missing here: the service does not give them": "这个话题后面的回复这里缺失：服务方不提供",
-  "Later replies of this thread are missing here: VibeSpace stopped asking for them": "这个话题后面的回复这里缺失：VibeSpace 已停止继续获取",
   "Later replies of this thread are still being brought…": "这个话题后面的回复还在补取…",
   "Messages from {from} to {to} are still being brought…": "{from} 到 {to} 的消息还在补取…",
   "{n} messages from {from} to {to} were brought later": "{from} 到 {to} 的 {n} 条消息是后来补取的",

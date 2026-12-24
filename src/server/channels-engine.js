@@ -661,6 +661,8 @@ function create(deps = {}) {
   const oldMailCounts = new Map();      // account → {owed: n | null, at, counting} — the owed conversations after the cursor
   let oldMailSince = null;              // L10: the driver's start — an account's first ask only after its own live pass since then
   let oldMailStarting = false;          // C5: the start's one road, in flight
+  const HEAR_HOLD_MS = 3600e3, heldHears = new Map();   // B-7169, `hearHeld`: `${adapterId}/${convId}|${pk}` → {adapterId, convId, pk, at: since when the first one still waiting is there (0 = none is), keys: the threads whose walk goes on, writing: lots not on the row yet}
+  const landingHears = new Map();   // …account → how many of its passes have ended whose rows are still being written
   const oldMailDrops = new Map();       // 主开发 r14105 W3: account → its removals in this process (the start writes no state past one; a live entry keeps the count it was made at: takenAway)
   const oldMailEndDrawn = new Set();    // 主开发 r14858 (1): accounts whose run is DONE and whose end line was drawn — no tick reads them again
   let oldMailAhead = [];                // 主开发 r15490: the conversations a PERSON opened whose older mails go before the run's order — [{account, convId}], the newest opening first, at most OLD_MAIL_AHEAD_MAX, in memory alone
@@ -2656,7 +2658,7 @@ function create(deps = {}) {
   async function threadFeedFetch(rec, e, act, tk) {
     const i = tk.convKey.indexOf('/');
     const convId = tk.convKey.slice(i + 1);
-    const r = await threadRefresh(rec.id, convId, tk.threadKey, { by: 'timer', vendorNamed: true, hears: (e.hears = e.hears || { at: now(), told: [], due: new Map() }) });
+    const r = await threadRefresh(rec.id, convId, tk.threadKey, { by: 'timer', vendorNamed: true, hears: (e.hears = e.hears || { at: now(), told: [] }) });
     if (r && r.ok) return { ok: true, appended: r.appended || 0, hints: [...e.dueNow] };
     const code = (r && r.code) || 'vendor-error';
     if (['auth-expired', 'transport', 'rate-limited'].includes(code)) throw new ChannelError(code, (r && r.error) || code, { retryable: code !== 'auth-expired' });
@@ -3526,7 +3528,7 @@ function create(deps = {}) {
       if (w.lastAt && w.lastAt >= lastTextAt && typeof w.lastText === 'string') { lastTextAt = w.lastAt; lastText = previewText(w); }
       anchor = r.anchor || anchor;
       if (refusal) throw refusal;
-      if (r.bounded && r.complete && !firstWalk) { const to = Stretch.oldestOf(r.records); left = to && await stretches.leftBy(rec, convId, before, to, { quiet: carriedSince(rec, before, lane) && !freshRecs.some((x) => String(x.vendorId) === to.id) }); if (removedUnder(rec)) return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' }; }
+      if (r.bounded && r.complete && !firstWalk) { const to = Stretch.oldestOf(r.records); left = to && await stretches.leftBy(rec, convId, before, to, { quiet: carriedSince(rec, before, lane) && !freshRecs.some((x) => String(x.vendorId) === to.id) }); }
       if (r.reachedAnchor && r.complete) break;
       if (r.newestFirst) { complete = false; break; }   // that walk went as far as it could
       if (outlived(rec, e)) { complete = false; break; }   // B-574d: ended while the page was written — it stands in the log: counted below, no further page asked
@@ -5426,7 +5428,8 @@ function create(deps = {}) {
    *  here by design until its window closes. `pendingFor` = `[{p, n, oldest}]`
    *  per principal key (`p: null` = a legacy untagged hit) — PURE
    *  src/lib/channel-focus.js `heldPending` reads it with the row's `watchers`
-   *  so an open digest window is never drawn as "held". `pending` stays the
+   *  so an open digest window is never drawn as "held", nor a long thread that is
+   *  still coming (`coming`, `heldHears`). `pending` stays the
    *  total (every tagged elision counted). */
   /** lane owner-press-attended (R4): is this conversation's last wake STILL held? A refused wake whose stashed block a
    *  hand-over then DELIVERED (`handedOverAt`, stamped by noteHandedOver) is not — the row's «last wake held» clears then,
@@ -5486,6 +5489,8 @@ function create(deps = {}) {
     for (const h of list) { if (!h) continue; const x = slot(h.for || null); x.n += 1; const a = Number(h.at) || 0; if (a > 0 && (!x.oldest || a < x.oldest)) x.oldest = a; }
     for (const [p, v] of Object.entries(en.pendingElidedBy && typeof en.pendingElidedBy === 'object' ? en.pendingElidedBy : {})) if (Number(v) > 0) slot(p).n += Number(v);
     if (Number(en.pendingElided) > 0) slot(null).n += Number(en.pendingElided);
+    const own = new Set(list.filter((h) => h && !h.walk).map((h) => h.for || null));   // …one that came by itself waits with them: its wake did not get through
+    for (const [p, x] of per) if (!own.has(p) && heldHears.has(`${en.key}|${p}`)) x.coming = true;   // B-7169: a long thread is still being brought: they wait for the rest of it, no wake was refused
     const pendingFor = [...per.values()];
     const pending = pendingFor.reduce((n, x) => n + x.n, 0);
     const refusalAt = en.stats && en.stats.lastRefusal ? (Number(en.stats.lastRefusal.at) || 0) : 0;
@@ -10715,8 +10720,8 @@ function create(deps = {}) {
     const reach0 = en0.threadReach && typeof en0.threadReach === 'object' ? Number(en0.threadReach[key]) || 0 : 0;
     const feedLine = onward ? backlogTo : older ? hole && (hole.line || hole.stopTime) || backlogTo : stop && stop.line > 0 ? stop.line : by === 'timer' && !anchor && !cut0 && owedAt0 > 0 && fdecl0 ? Math.min(owedAt0 - (Number(fdecl0.maxWindowSec) || 3600) * 1000, reach0 > 0 ? reach0 : Infinity) - Feed.RANGE_SLACK_MS : 0;
     const newsLine = Math.max(Number(rec.linkedAt) || 0, Number(en0.newsSince) || 0, feedLine);
-    const news = landed.fresh.filter((r) => Number(r.at) > newsLine);
-    const lane = laneFor(rec, {}), tell = () => { if (!news.length) return; const p = track(onFresh(rec, convId, news, { lane, origin: 'thread-walk', hears })); if (hears) hears.told.push(p); };
+    const news = landed.fresh.filter((r) => Number(r.at) > newsLine).sort((a, b) => Number(a.at) - Number(b.at));   // in the order said: a walk brings its newest page first, and a wake shows the last ones of what it is handed
+    const lane = laneFor(rec, {}), tell = () => { if (!news.length) return; const p = track(onFresh(rec, convId, news, { lane, origin: 'thread-walk', hears, thread: key })); if (hears) hears.told.push(p); };
     // the walked stamp (bounded) + the index's derived half for what landed; ONE broadcast
     await store.index.update(() => {
       const en = store.index.entry(adapterId, convId, { create: false });
@@ -13212,7 +13217,7 @@ function create(deps = {}) {
    *  R4: EVERY WATCHER in effect matches with ITS OWN filter and is delivered
    *  on its own (a wake, a digest window, a scope digest), each against its
    *  own pace ledger; ACCESS alone is never on this path. */
-  async function onFresh(rec, convId, fresh0, { lane, origin, owed: owedFor = null, hears = null } = {}) {
+  async function onFresh(rec, convId, fresh0, { lane, origin, owed: owedFor = null, hears = null, thread = null } = {}) {
     if (stopped || !Array.isArray(fresh0) || !fresh0.length) return;
     // lane lark-threads (B2–B5): the batch through the ONE view door — a wake / a For-you item names an author as the owner
     // reads them (`author.display`: the owner's name › the vendor's way); the vendor `name` (what a rule matches) unchanged
@@ -13384,7 +13389,12 @@ function create(deps = {}) {
       // B-24f6: WHAT THE OWED THREADS OF ONE PASS BRING IS ONE HEARING (`hears`), as a catch-up of the conversation itself is one batch: kept on the row, so that a stop
       // loses none of it, and handed over when the pass has ended (`hearThreads`). A digest has its own window
       const free = F.deliveryModeOf(w) === 'next-turn';
-      if (hears && (free || w.notify !== 'digest')) { hears.due.set(`${convId}|${pk}`, { convId, pk }); runs.push(keepPending(rec, convId, hits, 0, pk, free ? 'next-turn' : 'wake')); continue; }
+      if (hears && (free || w.notify !== 'digest')) {
+        const k = `${rec.id}/${convId}|${pk}`, held = heldHears.get(k) || { adapterId: rec.id, convId, pk, at: 0, keys: new Set(), writing: 0 };
+        if (!free) held.keys.add(thread);   // a next-turn watcher's cost nothing: they go with the pass's end
+        held.at = held.at || hears.at; held.writing++; heldHears.set(k, held);
+        runs.push(keepPending(rec, convId, hits, 0, pk, free ? 'next-turn' : 'wake', true).finally(() => { held.writing--; })); continue;
+      }
       // lane channel-agent-watch W5: a NEXT-TURN watcher is never woken — its hits ride its next turn (the ladder's
       // durable stash, drained at the next injection): no billed turn, no cap spent, no wake row — the woken-for
       // ledger still takes its rows (lane channel-recall-ledger) (F.deliveryModeOf is the ONE reader; a row written
@@ -13413,10 +13423,30 @@ function create(deps = {}) {
     for (const s of await Promise.allSettled(runs)) if (s.status === 'rejected') log.warn(`[channels] ${rec.id}/${convId}: a notification failed unexpectedly: ${(s.reason && s.reason.message) || s.reason}`);
   }
 
-  /** …THE PASS HAS ENDED: each watcher hears once what its owed threads brought (`onFresh`, `hears`). */
+  /** …THE PASS HAS ENDED: each watcher hears once what its owed threads brought (`onFresh`, `hears`). A hearing is a billed turn, and a long thread comes over several passes
+   *  (HUB_THREAD_PAGES each): what one brought whose walk goes on stays on the row until that walk has ended, and all of it is one hearing (主开发 r17401), HEAR_HOLD_MS after the
+   *  first of it at the longest. `heldHears` is this process's alone: after a start the boot's flush takes those rows. */
   function hearThreads(rec, e) {
     const h = e.hears; e.hears = null;
-    if (h && h.told.length) track(Promise.allSettled(h.told).then(() => Promise.allSettled([...h.due.values()].map((x) => flushPending(rec, x.convId, { kind: 'coalesce', startedAt: h.at, pk: x.pk })))));
+    if (!h || !h.told.length) { hearHeld(rec.id); return; }
+    landingHears.set(rec.id, (landingHears.get(rec.id) || 0) + 1);
+    track(Promise.allSettled(h.told).then(() => { const n = landingHears.get(rec.id) - 1; if (n) landingHears.set(rec.id, n); else landingHears.delete(rec.id); hearHeld(rec.id); }));
+  }
+  /** Those whose threads' walks have ended, or go on no more by themselves (`threadGoesOn`: refused, paused, signed out), are handed over; short of the hour never while a pass is bringing
+   *  more of them, or what one brought is still being judged: that would be a hearing too many; and never while a lot of theirs is on its way to the row: nobody would hear of it.
+   *  AN ACCOUNT THAT IS OFF KEEPS THEM until it is on again, as `heldPass` does: nothing is billed for it meanwhile. After a day (it was off, the machine slept) the owner is asked, as of all that waited so long (`scheduleBootPending`). */
+  function hearHeld(id) {
+    const rec = adapterRecords().adapters.find((x) => x.id === id), e = live.get(id), t = now(), more = landingHears.has(id) || !!(e && e.hears);
+    if (!rec) { for (const [k, x] of heldHears) if (x.adapterId === id) heldHears.delete(k); return; }
+    if (stopped || rec.enabled === false || indexHeld()) return;
+    const over = [...heldHears].filter(([, x]) => x.adapterId === id && !x.writing && ((x.at > 0 && t - x.at >= HEAR_HOLD_MS) || !(more || [...x.keys].some((k) => threadGoesOn(rec, store.index.peek(`${id}/${x.convId}`), k)))));
+    for (const [k] of over) heldHears.delete(k);
+    if (over.length) track(Promise.allSettled(over.map(([k, x]) => (x.at > 0 && F.heldTooOld(null, x.at, t) ? scheduleBootPending(new Set([k])) : flushPending(rec, x.convId, { kind: 'coalesce', startedAt: x.at, pk: x.pk })))));
+  }
+  /** …a wake took along what waited: the hour is that of the first one still there. */
+  function hearsLeft(e2, key, pk) {
+    const x = heldHears.get(key), ats = x ? e2.pending.filter((p) => p && p.for === pk).map((p) => Number(p.at) || 0) : [];
+    if (x) x.at = ats.length ? Math.min(...ats) : 0;
   }
   /**
    * lane channel-agent-watch W5: A NEXT-TURN WATCHER'S HITS — the same block a wake carries, handed to the ladder's
@@ -13520,23 +13550,26 @@ function create(deps = {}) {
   // B-1ca5: `withSkip(hits, skip)` — a hits list whose `skip(h)` is judged when the row is WRITTEN (a start in flight that has
   // handed by then: that row is never written); the road stays the call's LAST argument
   const withSkip = (hits, skip) => Object.assign([...hits], { skip });
-  async function keepPending(rec, convId, hits0, elided = 0, pk = null, road = 'wake') {   // a hit's `since` (row B-96a4) = since when it is held, when it was kept elsewhere before
+  async function keepPending(rec, convId, hits0, elided = 0, pk = null, road = 'wake', walk = false) {   // `walk` = an owed thread's walk brought them (`heldHears`); a hit's `since` (row B-96a4) = since when it is held, when it was kept elsewhere before
     await store.index.update(() => {
       const e2 = store.index.entry(rec.id, convId, { create: false });
       if (!e2) return;
       healP2(e2);
       const hits = hits0 && typeof hits0.skip === 'function' ? hits0.filter((h) => !hits0.skip(h)) : hits0;   // B-1ca5 follow-up: judged when the row is WRITTEN
       if (hits.length) parkedKeys.add(`${rec.id}/${convId}`);
-      for (const h of hits) e2.pending.push({ record: h.record, why: h.why || [], ...(h.sent ? { sent: h.sent } : {}), at: h.since || now(), road, ...(pk ? { for: pk } : {}) });
+      for (const h of hits) e2.pending.push({ record: h.record, why: h.why || [], ...(h.sent ? { sent: h.sent } : {}), at: h.since || now(), road, ...(pk ? { for: pk } : {}), ...(walk ? { walk: 1 } : {}) });
       if (!pk) { e2.pendingElided += Number(elided) || 0; return; }
       if (Number(elided) > 0) e2.pendingElidedBy[pk] = (Number(e2.pendingElidedBy[pk]) || 0) + Number(elided);
       // PENDING_CAP per (conversation, watcher): the oldest of THIS watcher's go — never a hit set aside for the owner's
-      // decision (r8: those live in the decision's own store; an r6 row marked `aside` in place is skipped the same way)
+      // decision (r8: those live in the decision's own store; an r6 row marked `aside` in place is skipped the same way) — and never
+      // one that a wake is carrying at this moment, or has handed over (the verdict's word): it leaves with that wake, and must not push out what stays
       const idx = [];
       e2.pending.forEach((p, i) => { if (p && p.for === pk && !p.aside) idx.push(i); });
+      if (walk) F.walkOrder(idx.map((i) => e2.pending[i])).forEach((p, n) => { e2.pending[idx[n]] = p; });   // in the order said, whichever pass brought them: the oldest go first
       if (idx.length > PENDING_CAP) {
-        const drop = new Set(idx.slice(0, idx.length - PENDING_CAP));
-        e2.pendingElidedBy[pk] = (Number(e2.pendingElidedBy[pk]) || 0) + drop.size;
+        const stay = new Set(judgeHits(rec.id, convId, pk, null, idx.map((i) => e2.pending[i])).deliver), own = idx.filter((i) => stay.has(e2.pending[i]));
+        const drop = new Set(own.slice(0, Math.max(0, own.length - PENDING_CAP)));
+        if (drop.size) e2.pendingElidedBy[pk] = (Number(e2.pendingElidedBy[pk]) || 0) + drop.size;
         e2.pending = e2.pending.filter((_, i) => !drop.has(i));
       }
     }, { durable: true });
@@ -14247,7 +14280,7 @@ function create(deps = {}) {
       // the pending hits this wake CARRIED were delivered (or durably
       // stashed) — clear those and only those; with no ladder wired at all
       // they stay pending until one is
-      if (ok || stashed) clearCarried(e2, pk, eff, carried);
+      if (ok || stashed) { clearCarried(e2, pk, eff, carried); hearsLeft(e2, `${rec.id}/${convId}|${pk}`, pk); }
       else if (!stillWatched) clearCarried(e2, pk, eff, carried);   // nobody waits for them any more (prunePending would drop them next)
       else if (!fromPending) {
         for (const h of freshHits) e2.pending.push({ record: h.record, why: h.why || [], at: h.since || t, road: 'wake', for: pk });
@@ -14456,6 +14489,7 @@ function create(deps = {}) {
     // expires with a receipt — §9.1).
     if (now() - lastExpirySweep >= EXPIRY_SWEEP_MS) { lastExpirySweep = now(); track(expireSweep()); track(filesSweep().catch((err) => log.warn(`[channels] the attachments sweep failed: ${(err && err.message) || err}`))); track(expireWatchRequests().catch((err) => log.warn(`[channels] the wake-ask lifetime sweep failed: ${(err && err.message) || err}`))); }   // lane wake-approve-card r3: a wake ask has a lifetime
     const t = now();
+    for (const id of new Set([...heldHears.values()].map((x) => x.adapterId))) hearHeld(id);   // B-7169: where no pass is due any more (its only conversation paused)
     for (const rec of adapterRecords().adapters) {
       if (rec.enabled === false) continue;
       const e = adapterFor(rec);

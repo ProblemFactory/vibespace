@@ -86,7 +86,7 @@ import { showGrantAccessDialog, showNotifyDialog, showGrainMenu, assignmentSumma
 import { offersPaths, accountSectionOrder, listNoteWords } from './webhook-view.js';   // lane webhook-l2-ui: an inbound door's account (its capability row)
 import { showNewPathDialog, showJoinDialog } from './channel-webhook.js';
 import { grainSummaryText, groupLastLine } from './channel-words.js';
-import { seenGaps } from './channel-gaps.js';   // B-7169: which finished lines this page has shown, told with a Mark read
+import { seenGaps, gapsTold } from './channel-gaps.js';   // B-7169: which finished lines this page has shown, told with a Mark read
 // P3: the reach/policy dialog (row menu) and the Outbox window (header button).
 import { showReachDialog, showAccountReachDialog } from './channel-reach-editor.js';
 import { showApiAccessDialog } from './channel-api-dialog.js';   // B-2198
@@ -1288,7 +1288,10 @@ export function registerChannelsMenus() {
     menu: M, group: '2_state', order: 10,
     when: (c) => c.conv.unread > 0,
     label: () => t('Mark read'),
-    run: (c) => api(`/api/channels/${encodeURIComponent(c.conv.adapterId)}/${encodeURIComponent(c.conv.id)}/read`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seen: seenGaps(`${c.conv.adapterId}/${c.conv.id}`) }) }),   // B-7169: the lines of what was brought later that this page has shown
+    run: (c) => {
+      const at = `${c.conv.adapterId}/${c.conv.id}`, seen = seenGaps(at);   // B-7169: the lines of what was brought later that this page has shown, each told once
+      return api(`/api/channels/${encodeURIComponent(c.conv.adapterId)}/${encodeURIComponent(c.conv.id)}/read`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(seen.length ? { seen } : {}) }).then((r) => { if (r && r.ok) gapsTold(at, seen); return r; });
+    },
   });
   registerMenuItem({
     menu: M, group: '2_state', order: 20,
