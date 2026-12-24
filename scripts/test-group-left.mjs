@@ -740,7 +740,7 @@ async function doors() {
   const laidOver = anchored(sb, 'if (ws.early?.fork) continue;', '', 'laid over its source'), two = [merged(sb, false), merged(sb, true)], twoRed = merged(laidOver, false), ahead = merged(anchored(sb, 'unified.splice(beside + 1, 0, {', 'unified.splice(0, 0, {', 'the fork first'), false);
   ok(JSON.stringify(two) === JSON.stringify([{ rows: ['- its own title /its/real/folder', 'sess-f6 A fork of The source /its/real/folder'], byItsId: 'its own title', members: ['claude:c-s6 its own title'] }, { rows: ['s6 its own title /its/real/folder', 'sess-f6 A fork of The source /its/real/folder'], byItsId: 'its own title', members: ['claude:c-s6 its own title'] }]) && twoRed.rows.length === 1 && twoRed.members.join() === 'claude:c-s6 -' && ahead.byItsId === 'A fork of The source',
     '⑮ a source and its waiting fork are two rows, the source stopped or not: the fork taken out of the group, the source is drawn in it ; whoever looks up the id they share meets the source (RED: laid over its source\'s row, the fork hides the source from the board; put before it, the id is the fork\'s)', { two, twoRed, ahead });
-  await dropped(); badge(); windowFollows(); await byTheIdTheyShare();
+  await dropped(); badge(); windowFollows(); await windowHeld(); await byTheIdTheyShare();
 }
 /** two rows show one id, a source's and its waiting fork's: who asks by the id means the source, who presses a row means that row */
 async function byTheIdTheyShare() {
@@ -920,6 +920,55 @@ function windowFollows() {
     const o = []; on({ type: 'active-sessions' }); on({ type: 'active-sessions' }); o.push(due.length, settle()); sidebar._allSessions = [row, fresh]; on({ type: 'active-sessions' }); o.push(settle()); on({ type: 'active-sessions' }); o.push(settle()); return o; };
   const now = watch(t.slice(i, j)), red = watch(anchored(t.slice(i, j), "msg.type !== 'active-sessions'", "msg.type !== 'tasks-updated'", 'the groups alone'));
   ok(i > 0 && j > i && JSON.stringify(now) === '[1,"","count,members",""]' && red[2] === '', '⑮ the group\'s own window draws one started in it a moment ago when the session list brings it, and nothing when who is in it did not move (RED: a window that hears the groups alone)', { now, red });
+}
+/** …and while the groups cannot be read: whatever comes late or is pressed then draws nothing over the window's words and writes nothing, and all of it is drawn when they read again */
+async function windowHeld() {
+  const { windowVerdict } = require('../src/task-delta.js'), t = text('src/lib/task-detail.js'), HOLD = 'this window stays and fills in when they read again', NOTHING = 'nothing was recorded';
+  const cut = (a, b) => { const i = t.indexOf(a), j = t.indexOf(b, i); if (i < 0 || j < 0) throw new Error(`not in the window: ${a}`); return t.slice(i, j); };
+  // the real roads; of the two big drawings their first lines, then a stand-in that empties the body and reads the group as they do
+  const WIN = cut('  // THE ONE WRITE of ', '  const home = ') + cut('  const setTab = (key) => {', '  winInfo._taskDetailSetTab = setTab;') + cut('  const freshHosts = () => {', '  let previewSeq')
+    + cut('  const renderSettings = (to = null) => {', '    // B-292f:') + "    settingsDirty = false; body.innerHTML = ''; body.appendChild({}); S.drawn.push(task.title); };\n"
+    + cut('  const renderMembers = () => {', "    body.innerHTML = '';") + "    body.innerHTML = ''; body.appendChild({}); S.drawn.push(task.sessions.length + ' members'); };\n"
+    + cut('  const paintFooter = () => {', '  if (task) { paintTabs();') + cut('    title.onchange = personChange(title, ', '   // B-b589 (r6188') + '\n' + cut('  const rowsOf = ', '  const resOf = ') + cut('  const writeRows = ', '\n') + '\n' + cut('    let addWarn = null;', "    if (unresolved.has('+add'))")
+    + cut('  const membersSig = ', '  app.ws.onGlobal(onListMsg);');
+  const open = (src, start = {}) => {
+    const S = { g: { id: 'g', title: 'One', archived: false, backlog: [], sessions: [] }, held: false, gone: false, members: 1, drawn: [], due: [], sent: [], said: [], ended: 0, ...start };
+    const body = { words: '', kids: 0, classList: { toggle() { } }, get innerHTML() { return this.words; }, set innerHTML(v) { const typed = S.typing; S.typing = null; if (typed) typed(); this.words = v; this.kids = v ? 1 : 0; }, get children() { return { length: this.kids }; }, querySelector() { return /empty-hint/.test(this.words) ? {} : null; }, appendChild() { this.kids++; } };   // a box in use is left as it is taken away
+    const sidebar = { _taskById: () => (S.held || S.gone ? null : S.g), get _tasksLoaded() { return !S.held; }, get _tasksUnread() { return S.held ? { damaged: true } : null; }, _membersOf: () => new Map(Array.from({ length: S.members }, (x, k) => [`k${k}`, { via: null, s: {} }])), _taskUpdate: async (id, p) => { S.sent.push(p); return {}; } };
+    const w = new Function('S', 'body', 'sidebar', 'windowVerdict', `let task = sidebar._taskById('g'), held = !task, closed = false, viewer = null, hostsAskedAt = 0, settingsDirty = false;
+      const app = { wm: { setTitle() { }, closeWindow() { S.drawn.push('closed'); closed = true; const typed = S.typing; S.typing = null; if (typed) { typed(); S.leave({ relatedTarget: null }); } } } }, winInfo = { id: 1 }, taskId = 'g', TABS = ['settings', 'backlog', 'activity', 'members'], state = { tab: 'settings' }, openSpec = {}, t = (s) => s, escHtml = t, showToast = (s) => { S.said.push(s); };
+      const root = { addEventListener: (k, f) => { S.leave = f; } }, footer = { appendChild: (b) => { S.archive = b; } }, document = { createElement: () => ({}) }, afterPointerUp = (f) => f(), setTimeout = (f) => { S.due.push(f); return 1; }, destroyFields = () => { }, overlayLastRuns = () => { };
+      const fetchJson = async () => ({ hosts: [{ id: 'm', name: 'paired just now' }] }), mountTaskLog = (a, b, c, o) => { S.drawn.push(o.tab); return { destroy() { S.ended++; } }; }, title = { value: 'Two' }, personChange = (el, f) => f, PROSE = 0;
+      const rows = [], addKept = false, was = null, addInput = {}, unresolved = new Map(), isRootRow = () => false, TELL_LABEL = { index: () => 'its name' }, makePathField = (el, o) => { S.add = o.onCommit; return { set() { } }; };
+      const paintTabs = () => { S.drawn.push(task.backlog.length + ' open'); };
+      ${src}
+      return { render, setTab, freshHosts, onListMsg, type: () => { S.typing = title.onchange; settingsDirty = true; }, dirty: () => { settingsDirty = true; } };`)(S, body, sidebar, windowVerdict);
+    return { w, S, body };
+  };
+  const list = ({ w, S }) => { w.onListMsg({ type: 'active-sessions' }); for (const f of S.due.splice(0)) f(); }, G = '    if (held || closed) return;   // held: drawn at the lift (render); closed: a box left as its window goes draws nothing\n', off = (src, head, tag) => anchored(src, head + G, head, tag), T = '0 open';
+  const LATE = {
+    'a press on a tab': { before: (o) => o.w.setTab('activity'), act: (o) => o.w.setTab('backlog'), late: T, back: 'backlog', ended: 1, red: (s) => anchored(s, 'if (!task || held) {', 'if (!task) {', 'the press draws') },
+    'a box left that held a drawing back': { act: (o) => { o.w.dirty(); o.S.leave({ relatedTarget: null }); }, late: '', back: 'One', red: (s) => off(s, '  const renderSettings = (to = null) => {\n', 'the box draws') },
+    'the list of machines': { act: (o) => o.w.freshHosts(), late: '', back: 'One', red: (s) => off(s, '  const renderSettings = (to = null) => {\n', 'the machines draw') },
+    'a session list': { before: (o) => o.w.setTab('members'), act: (o) => { o.S.members = 2; list(o); }, late: T, back: '0 members', red: (s) => off(s, '  const renderMembers = () => {\n', 'the list draws') },
+    'a tab asked for in a window that never had its group': { start: { held: true }, act: (o) => o.w.setTab('backlog'), late: '', back: 'backlog', after: T, red: (s) => anchored(s, 'if (!task || held) { if (task) paintTabs(); return; }', 'if (held) { paintTabs(); return; }', 'no group yet') },
+    'a path typed for a new row': { before: (o) => o.S.add({ path: '/one' }), act: (o) => o.S.add({ path: '/two' }), late: '', back: 'One', said: 1, added: 1, red: (s) => anchored(s, 'writeRows(next).then((d) => { if (d) ', 'writeRows(next).then((d) => { ', 'said before it is taken') },
+    'Archive': { act: (o) => o.S.archive.onclick(), late: '', back: 'One', said: 1, red: (s) => anchored(s, 'if (held) { showToast(', 'if (false) { showToast(', 'the write goes') },
+    'a box still in use as the words come': { before: (o) => o.w.type(), act: () => { }, late: '', back: 'One', said: 1, red: (s) => anchored(s, '    const now = sidebar._taskById(taskId);\n', '    const now = task = sidebar._taskById(taskId);\n', 'the group let go') },
+  };
+  const tick = () => new Promise((r) => setImmediate(r));
+  const scene = async (src, { start, before, act }) => { const o = open(src, start), drawn = () => o.S.drawn.splice(0).join(); o.w.render(); const first = drawn(); if (before) { before(o); await tick(); } drawn(); o.S.sent.length = 0; o.S.held = true; let threw = false; try { o.w.render(); await act(o); await tick(); } catch { threw = true; }
+    const r = { first, threw, words: o.body.innerHTML.includes(HOLD), late: drawn(), sent: o.S.sent.length, said: o.S.said.filter((s) => s.includes(NOTHING)).length, added: o.S.said.filter((s) => s.startsWith('Added row')).length }; o.S.held = false; o.w.render(); r.back = drawn(); r.ended = o.S.ended; list(o); r.after = drawn(); return r; };
+  const seen = {}, good = [];
+  for (const [name, c] of Object.entries(LATE)) {
+    const now = await scene(WIN, c), red = await scene(c.red(WIN), c); seen[name] = { now, red };
+    good.push(JSON.stringify(now) === JSON.stringify({ first: c.start ? '' : `${T},${T},One`, threw: false, words: true, late: c.late, sent: 0, said: c.said || 0, added: c.added || 0, back: `${T},${T},${c.back}`, ended: c.ended || 0, after: c.after || '' }) && (red.threw || !red.words || red.sent > 0 || red.added > now.added));
+  }
+  // …and deleted elsewhere while a name is typed: the name goes to the hub, whose refusal says it, and the window that goes draws nothing more
+  const gone = async (src) => { const o = open(src); o.w.render(); o.w.type(); o.S.drawn.length = 0; o.S.gone = true; let threw = false; try { o.w.render(); await tick(); } catch { threw = true; } return JSON.stringify([threw, o.S.drawn, o.S.sent, o.S.said]); };
+  seen.gone = { now: await gone(WIN), red: await gone(anchored(WIN, '  const renderSettings = (to = null) => {\n' + G, '  const renderSettings = (to = null) => {\n' + G.replace(' || closed', ''), 'drawn as it goes')) };
+  ok(seen.gone.now === '[false,["closed"],[{"title":"Two"}],[]]' && seen.gone.red.includes('"closed","One"'), '⑮ a group deleted elsewhere while its name is typed: the window closes and draws nothing more, the name goes to the hub (RED: a drawing in a window that is gone)', seen.gone);
+  ok(good.length === 8 && good.every(Boolean), '⑮ the groups cannot be read: a press on a tab (also where the window never had its group) or on Archive, a box left or still in use, a path typed for a new row, the list of machines and a session list leave the window\'s words standing and write nothing (what was pressed or typed is refused in words), and the tab pressed opens when the groups read again (RED: each without its own guard wipes the words, writes, throws, or says a row was added)', seen);
 }
 /** a press on a fork's row whose session has just ended */
 async function ended() {

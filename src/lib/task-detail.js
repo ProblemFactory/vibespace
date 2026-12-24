@@ -47,7 +47,8 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   const existing = [...app.wm.windows.values()].find(w => w._taskDetailId === taskId);
   if (existing) { app.wm.revealWindow(existing.id, { replay: !!syncId }); if (tab && existing._taskDetailSetTab) existing._taskDetailSetTab(tab); return existing; }
 
-  let task = sidebar._taskById(taskId);
+  let task = sidebar._taskById(taskId);   // the group as last read: while the store is held unread it stays in hand (`held`), so whatever comes late still finds one
+  let held = !task;   // set by render() alone: nothing is drawn over the window's words, and nothing is written from here
   if (!task && sidebar._tasksLoaded) { showToast(t('Task Group not found'), { type: 'error' }); return null; }
 
   const openSpec = { action: 'openTaskDetail', taskId };
@@ -71,7 +72,8 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => root.classList.toggle('narrow', root.clientWidth < 620)) : null;
   ro?.observe(root);
 
-  const patch = (p) => sidebar._taskUpdate(taskId, p);
+  // THE ONE WRITE of the group's own fields: refused here while the groups cannot be read — a box taken away with its words, a menu or a picker still open commit then too, over lists this page has emptied
+  const patch = async (p) => { if (held) { showToast(t("Task Groups cannot be read right now — nothing was recorded. For you says why and what to do."), { type: 'error' }); return null; } return sidebar._taskUpdate(taskId, p); };
   const home = () => app._localHome || null;   // the local home (app.js reads it once at boot) — paths show as ~/…
 
   // ── tabs ──
@@ -489,6 +491,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   };
 
   const renderSettings = (to = null) => {
+    if (held || closed) return;   // held: drawn at the lift (render); closed: a box left as its window goes draws nothing
     // B-292f: `to` = where the focus is going (a focusout's relatedTarget) — a repaint the typing guard held back runs INSIDE the
     // focusout when no press is down, while the document's focus is in transit (<body>): Tab into «+ Add a path…» rebuilt the box
     const _ae = (!document.activeElement || document.activeElement === document.body) && to && body.contains(to) ? to : document.activeElement;
@@ -618,8 +621,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
         const next = rowsOf();
         next.push({ path: text, note: '', tell: null, tags: info.isFile || isRootRow(text) ? [] : ['discover'], share: null });
         addPf.set('', { commit: true });   // r6: the add row is RESET — its box empty, its line the empty-box hint (never the added path's facts)
-        writeRows(next);
-        showToast(t('Added row {n}: {path} · told 「{level}」{tags} (change it on the row)', { n: next.length, path: text, level: TELL_LABEL[info.isFile ? 'contents' : 'index'](), tags: info.isFile || isRootRow(text) ? '' : ' · ' + t('Discover sessions') }));
+        writeRows(next).then((d) => { if (d) showToast(t('Added row {n}: {path} · told 「{level}」{tags} (change it on the row)', { n: next.length, path: text, level: TELL_LABEL[info.isFile ? 'contents' : 'index'](), tags: info.isFile || isRootRow(text) ? '' : ' · ' + t('Discover sessions') })); });   // said once it was taken: a refused one has its own words
       },
     });
     if (unresolved.has('+add')) { addWarn = document.createElement('div'); addWarn.className = 'ctx-res ctx-warn'; addWarn.textContent = t('Not applied: {path} was not found', { path: unresolved.get('+add') }); addWrap.appendChild(addWarn); }
@@ -886,6 +888,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
 
   // ── 成员 ──
   const renderMembers = () => {
+    if (held || closed) return;   // held: drawn at the lift (render); closed: a box left as its window goes draws nothing
     body.innerHTML = '';
     const host = document.createElement('div'); host.className = 'task-detail-members';
     body.appendChild(host);
@@ -966,6 +969,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   };
 
   const mountTab = () => {
+    if (!task || held) { if (task) paintTabs(); return; }   // the groups cannot be read: the window keeps saying so; the tab pressed is marked, and opens at the lift (render)
     viewer?.destroy(); viewer = null;
     destroyFields();
     paintTabs();
@@ -982,15 +986,16 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
 
   // a tasks-updated broadcast: the tabs' counts, the footer and the open tab (a viewer repaints itself)
   const render = () => {
-    task = sidebar._taskById(taskId);
-    if (!task) {
+    const now = sidebar._taskById(taskId);
+    if (!now) {
       // Layout restore can replay this window before the initial /api/tasks
       // fetch lands — show a placeholder and let tasks-updated re-render.
-      const v = windowVerdict(task, { loaded: sidebar._tasksLoaded, unread: sidebar._tasksUnread });   // THE STORE HELD UNREAD: a held mirror keeps the window (never closed as «deleted elsewhere»)
-      if (v !== 'gone') { body.innerHTML = `<div class="empty-hint">${escHtml(v === 'held' ? t("Task Groups cannot be read right now — this window stays and fills in when they read again") : t('Loading task…'))}</div>`; return; }
+      const v = windowVerdict(now, { loaded: sidebar._tasksLoaded, unread: sidebar._tasksUnread });   // THE STORE HELD UNREAD: a held mirror keeps the window (never closed as «deleted elsewhere»)
+      if (v !== 'gone') { held = true; body.innerHTML = `<div class="empty-hint">${escHtml(v === 'held' ? t("Task Groups cannot be read right now — this window stays and fills in when they read again") : t('Loading task…'))}</div>`; return; }
       app.wm.closeWindow(winInfo.id); // deleted elsewhere
       return;
     }
+    task = now; held = false;
     app.wm.setTitle(winInfo.id, task.title);
     paintTabs();
     paintFooter();

@@ -23,7 +23,8 @@
 //            Task Group window STAYS and says the hold (never closed as «deleted elsewhere»), a reload RESTORES it from the
 //            layout with the same words, the board says the hold and offers no create, the person's open is not refused
 //            «未找到任务组», the routes answer 503 by code; the good bytes put back (the backup door) ⇒ the lift's broadcast
-//            fetches again and the window shows its group
+//            fetches again and the window shows its group; on the phone, never loaded again, a name is still
+//            typed as the hold comes, then a tab and Archive are pressed: the words stay, Archive is refused in words, and the tab opens at the lift
 // PNGs: $VIBESPACE_TGC_PNG_DIR/{desk-settings,desk-stepped,desk-ref,desk-backlog,desk-members,desk-session-props,phone}.png
 import { spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -880,6 +881,9 @@ try {
     await D.ev(`(app.openTaskDetail(${JSON.stringify(ir.id)}), true)`);
     const kept = await until(() => { try { const t = fs.readFileSync(path.join(wt, 'data', 'layouts.json'), 'utf8'); return t.includes('openTaskDetail') && t.includes(ir.id); } catch { return false; } }, 20000, 250);
     check('held: the desk\'s saved layout names the IR group\'s window (read from data/layouts.json)', !!kept);
+    // the phone has a name typed and not left as the groups go: the box is taken away with it, whatever the browser makes of that
+    const typing = await P.ev(`(() => { const el = ${W(ir.id)}.element.querySelector('.task-detail-title'); if (!el) return false; el.focus(); return document.activeElement === el; })()`);
+    await P.S('Input.insertText', { text: '…' });
     const good = fs.readFileSync(TGF);
     endHeld(srv.held, 'the hub before its restart');
     await until(() => srv.exitCode !== null || srv.signalCode !== null, 15000, 100);
@@ -908,10 +912,19 @@ try {
     const toasts = await D.ev('window.__toastTexts()');
     check('held · open: the person\'s open of the group is not refused «未找到任务组»', gateOf(Array.isArray(toasts)) && !toasts.some((x) => x.includes('未找到任务组')), toasts);
     await shot(D.S, 'desk-held.png');
+    // the phone was not loaded again: its tabs and its foot stand beside the hold, and a person can press both
+    const phoneHeld = await until(async () => { const t = await winText(P); return typeof t === 'string' && t.includes(HOLD) ? t : null; }, 30000, 300);
+    const wasToasts = await P.ev('window.__toasts.length');   // the spy's own list: it only grows
+    const pressed = await P.ev(`(() => { const el = ${W(ir.id)}.element, tab = el.querySelector('.task-detail-tabs [data-tab="backlog"]'), foot = el.querySelector('.task-detail-footer .task-detail-btn'); if (!tab || !foot) return null; tab.click(); foot.click(); return true; })()`);
+    const refused = await until(() => P.ev(`window.__toasts.slice(${wasToasts}).some((n) => (n.textContent || '').includes('没有记录任何内容'))`), 10000, 200);
+    const marked = await P.ev(`(() => { const on = ${W(ir.id)}.element.querySelector('.task-detail-tabs .active'); return on ? on.dataset.tab : null; })()`);
+    check('held · press (phone): a name still typed as the hold came, then a tab and Archive pressed: the window keeps its words, the tab is marked, Archive is refused in words, no page error', !!phoneHeld && typing === true && pressed === true && marked === 'backlog' && refused === true && String(await winText(P)).includes(HOLD) && pageErrors.length === 0, { typing, pressed, marked, refused, errs: pageErrors.slice(0, 2) });
     // the backup door: the good bytes in place ⇒ the read tried again lifts the hold; its broadcast fetches the list again
     fs.writeFileSync(TGF, good);
     const lifted = await until(async () => { const ok = await D.ev(`!!(app.sidebar._tasksLoaded && !app.sidebar._tasksUnread && app.sidebar._taskById(${JSON.stringify(ir.id)}))`); const t = await winText(D); return ok === true && typeof t === 'string' && !t.includes(HOLD) && t.includes('设置') ? true : null; }, 240000, 500);   // the read again runs 30 s after the hold, then 60 s, 120 s later (store-read retryDelay): bound to the third try
     check('held · lift: the good bytes back ⇒ the hold lifts within the read-again delay, the page fetches again and the window shows its group', !!lifted, await winText(D));
+    const opened = await until(() => P.ev(`(() => { const el = ${W(ir.id)}.element, on = el.querySelector('.task-detail-tabs .active'); return !el.textContent.includes(${JSON.stringify(HOLD)}) && !!on && on.dataset.tab === 'backlog' && !!el.querySelector('.task-log'); })()`), 30000, 300);
+    check('held · lift (phone): the tab pressed under the hold is the one that opens', opened === true, await winText(P));
   }
 
   check('no page error on either client', pageErrors.length === 0, pageErrors.slice(0, 3));

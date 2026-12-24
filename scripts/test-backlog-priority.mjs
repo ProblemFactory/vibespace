@@ -624,8 +624,8 @@ console.log('(8) the page\'s backlog by row (B-0248 step 3, r1436 / r1443)');
   const wholeSenders = (files) => {
     const hits = [];
     for (const [rel, text] of files) {
-      // the page: every call of _taskUpdate, and of a local wrapper that forwards to it (task-detail.js `patch = (p) => sidebar._taskUpdate(taskId, p)`)
-      const heads = ['_taskUpdate(', ...[...text.matchAll(/const (\w+) = \(\w+\) => sidebar\._taskUpdate\(/g)].map((m) => m[1] + '(')];
+      // the page: every call of _taskUpdate, and of a local wrapper that forwards to it (task-detail.js `patch`: its arrow may ask something first, on the same line)
+      const heads = ['_taskUpdate(', ...[...text.matchAll(/const (\w+) = (?:async )?\(\w+\) => (?:\{[^\n]*?)?sidebar\._taskUpdate\(/g)].map((m) => m[1] + '(')];
       for (const h of heads) for (const call of callsOf(text, h)) if (WHOLE.test(call) || KEY.test(call)) hits.push(`${rel}: ${call.slice(0, 80)}`);
       // a suite or CLI: every call that carries 'PATCH' to /api/tasks/ (the whole call, its body on any line), and every call of a wrapper
       // defined over one (test-dialog-yield-chrome's `patchT(body)`); a store fixture's `backlog: []` is no PATCH and is not read
@@ -644,8 +644,9 @@ console.log('(8) the page\'s backlog by row (B-0248 step 3, r1436 / r1443)');
   const tree = [...read('src/lib', (f) => f.endsWith('.js')), ...read('scripts', (f) => f.endsWith('.mjs')).filter(([rel]) => rel !== SELF), ...read('data/bin', (f) => fs.statSync(path.join(REPO, 'data/bin', f)).isFile())];
   const hits = wholeSenders(tree);
   check(`THE CENSUS — its reach: src/lib, scripts, data/bin; LITERAL call bodies only (a body built in a variable before the call is not read; the route's 409 backlog_whole is the runtime belt): no caller in the tree sends the page route a whole backlog (${tree.length} files)`, hits.length === 0 && tree.length > 100, hits.join(' | '));
-  const planted = wholeSenders([['src/lib/zz.js', "sidebar._taskUpdate(taskId, {\n  backlog: next.filter(Boolean) });"], ['src/lib/zw.js', "const patch = (p) => sidebar._taskUpdate(taskId, p);\npatch({ backlog });"], ['scripts/zz.mjs', "const patchT = (body) => fetch(`/api/tasks/${tid}`, { method: 'PATCH', body: J(body) });\nawait patchT({\n  backlog: [] });"]]);
-  check('CONTROL: the census catches a planted page call (over two lines), a wrapper\'s shorthand, and a suite PATCH through a wrapper with its body on another line', planted.length === 3, planted.join(' | '));
+  const own = (tree.find(([rel]) => rel === 'src/lib/task-detail.js') || ['', ''])[1].match(/\n  (const patch = [^\n]*)/);   // the window's own wrapper, as it stands today
+  const planted = wholeSenders([['src/lib/zv.js', `${own ? own[1] : ''}\npatch({ backlog: [] });`], ['src/lib/zz.js', "sidebar._taskUpdate(taskId, {\n  backlog: next.filter(Boolean) });"], ['src/lib/zw.js', "const patch = (p) => sidebar._taskUpdate(taskId, p);\npatch({ backlog });"], ['scripts/zz.mjs', "const patchT = (body) => fetch(`/api/tasks/${tid}`, { method: 'PATCH', body: J(body) });\nawait patchT({\n  backlog: [] });"]]);
+  check('CONTROL: the census catches a planted page call (over two lines), a wrapper\'s shorthand, one through the Task Group window\'s own wrapper as it is written today, and a suite PATCH through a wrapper with its body on another line', planted.length === 4 && !!own, planted.join(' | '));
   const plantedOk = wholeSenders([['scripts/zy.mjs', "const fixture = { 'T-1': { id: 'T-1', backlog: [], sessions: [] } };\nawait api('PATCH', `/api/tasks/${id}`, { color: '#61afef' });\nawait api('PATCH', `/api/tasks/${id}`, {\n  backlogAdd: { text: 'one row' } });"]]);
   check('CONTROL: a store fixture\'s backlog key and a one-row PATCH (its body on the next line) are no whole-list sender', plantedOk.length === 0, plantedOk.join(' | '));
   // the page's words (comments stripped): a gone row SAID by its text; the add box cleared only once the hub took the row
