@@ -55,6 +55,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
   const store = () => { const g = typeof grants === 'function' ? grants() : grants; return g || require('./grants-store.js').store(); };
   const cards = new Map();        // id -> {id, name, origin, username, password, existing, shown, at, item, timer} (human takeover save-login card)
   const pendingCards = new Map(); // id -> {id, name, rev, kind, shown, items: Set<string>, profileId} (sealed pending Confirm/Discard card; zero secrets)
+  const heldTold = new Set();   // row B-fdab: the conversations whose try was refused while it is not known whose a login is, one line each among the uses until a fill of a conversation finds that answered again
   const crossOriginNoted = new Set(); // `${profileId}\0${name}\0${targetOrigin}` dedupe
   const takeoverDroppedNoted = new Set(); // `${profileId}\0${origin}\0${code}` dedupe
   const remindDir = typeof dataDir === 'string' && dataDir ? dataDir : (vault && typeof vault.dataDir === 'string' && vault.dataDir ? vault.dataDir : null);
@@ -429,6 +430,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
       }
     }
 
+    if (heldTold.size && callerIs.convs.length && whose(null) !== 'unread') heldTold.clear();
     const v = BL.fillVerdict({
       nameOf: groupNameOf,
       tabOrigin,
@@ -444,6 +446,11 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     });
     if (!v.ok) {
       if (v.code === 'vault_locked') blocked(actor, parsed.origin || tabOrigin || '');
+      // whose a login is, not known just now: one line a conversation, until a fill finds it answered again (row B-fdab: one the owner left out is among these too, and is told to try again)
+      if (v.code === 'owner_unread' && !heldTold.has(str(conv || actor))) {
+        heldTold.add(str(conv || actor)); if (heldTold.size > 256) heldTold.delete(heldTold.keys().next().value);
+        use(`${BL.PREFIX}${v.origin}`, { conv, actor, outcome: v.code, purpose: purposeOf(parsed.field, v.origin, profileId) });
+      }
       if (v.code === 'login_not_granted' || v.code === 'owner_not_shown') {
         const siteOrigin = v.origin || parsed.origin;
         if (siteOrigin) {

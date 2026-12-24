@@ -2697,6 +2697,7 @@ router.post('/api/agent/browser/fill-vault', async (req, res) => {
     const s = f.session || {};
     const cid = require('../claude-lock-capture.js').addressableId(s) || (f.job && f.job.cid ? String(f.job.cid) : null);
     const facts = { conversationKeys: Array.isArray(f.conversationKeys) ? f.conversationKeys : [], groupIds: Array.isArray(f.taskIds) ? f.taskIds : [], inheritedGroupIds: Array.isArray(f.inheritedTaskIds) ? f.inheritedTaskIds : [], groupsUnreadable: unreadMark(f.groupsUnreadable) };   // lane lg-group-parents U3b: + the lineage (a web login); r12505 M1: its cause whole
+    const source = require('../claude-lock-capture.js').waitingForkOf(s); if (source) facts.forkOf = String(source);   // row B-fdab: a fork that waits for its first message is left out where the conversation it was made from is, here as in «What it may use»
     const conv = cid ? String(cid) : f.sessionId;
     const actor = String(s.webuiName || s.name || '').slice(0, 80) || null;
     const owners = [cid, f.sessionId].filter(Boolean).map(String);
