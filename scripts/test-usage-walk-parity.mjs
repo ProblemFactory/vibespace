@@ -630,14 +630,24 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
   const s2w = walkB({ home: bHome, codexSessionsDir: cxRoot, cursors: JSON.parse(JSON.stringify(syncW.cursors)) });
   ok(y2.events.length === 0 && yields2 === 0 && JSON.stringify(y2.cursors) === JSON.stringify(s2w.cursors) && y2.filesTouched === s2w.filesTouched,
     'a hooked re-walk from its own cursors emits nothing, never yields, and leaves the cursors exactly as a sync re-walk does', JSON.stringify({ ev: y2.events.length, yields2 }));
-  // a REJECTED hook fails the walk and closes the file it was suspended in
+  // a REJECTED hook fails the walk, closes the file it was suspended in, and ends the walk there
   {
     // judged by the files of THIS walk that are open, by name: the count of the whole process moved by a descriptor of another's that closed meanwhile
     const openHere = () => fs.readdirSync('/proc/self/fd').filter((n) => { try { return fs.readlinkSync('/proc/self/fd/' + n).startsWith(fs.realpathSync(bHome) + path.sep); } catch { return false; } }).length;
-    let threw = null, atHook = null;
-    try { await walkB({ home: bHome, codexSessionsDir: cxRoot, cursors: {}, budgetBytes: MiB, onBudget: () => { atHook = openHere(); return Promise.reject(new Error('hook down')); } }); } catch (e) { threw = e; }
-    const left = openHere();
-    ok(gateOf(threw) && threw.message === 'hook down' && atHook === 1 && left === 0, 'a rejected hook rejects the walk and leaks no descriptor (the suspended file is closed)', JSON.stringify({ threw: threw && threw.message, atHook, left }));
+    // `told` = the requests told in all, `toldAt` = those told when the hook was asked
+    const cut = async (walk) => {
+      let threw = null, atHook = null, told = 0, toldAt = null;
+      try { await walk({ home: bHome, codexSessionsDir: cxRoot, cursors: {}, budgetBytes: MiB, onEvent: () => { told++; }, onBudget: () => { atHook = openHere(); toldAt = told; return Promise.reject(new Error('hook down')); } }); } catch (e) { threw = e; }
+      return { threw: threw && threw.message, atHook, left: openHere(), toldAt, told };
+    };
+    const shut = await cut(walkB);
+    ok(shut.threw === 'hook down' && shut.atHook === 1 && shut.left === 0, 'a rejected hook rejects the walk and leaks no descriptor (the suspended file is closed)', JSON.stringify(shut));
+    // …and not one request more is told behind the refusal. RED: a copy that answers the close with `next`, as it was since that call is a step (主开发 r16843): that ends the file's reader alone, and the walk goes on through every file behind it
+    const { runUsageWalk: walkOn } = mutantCopies('walkpar-refused', REPO).load('src/usage-walker.js', editAnchor(fs.readFileSync(path.join(REPO, 'src/usage-walker.js'), 'utf-8'),
+      'for (let x = steps.return(); !x.done; x = steps.return()) { const { verb, args } = x.value, shut = () => OFF_THE_LOOP[verb](...args); try { await (around ? around(verb, shut) : shut()); } catch { } }', 'let x = steps.return(); while (!x.done) x = await answer(x.value, () => { });', 'src/usage-walker.js'), 'goes-on');
+    const on = await cut(walkOn);
+    ok(shut.toldAt > 0 && shut.told === shut.toldAt, 'a refused walk ends where it stands: no request is told behind the refusal', JSON.stringify(shut));
+    ok(on.threw === 'hook down' && on.left === 0 && on.toldAt === shut.toldAt && on.told > on.toldAt && on.told < syncW.events.length, 'RED CONTROL (a copy that answers the close with a plain next): the refused walk leaves the file it stood in and reads every one behind it', JSON.stringify(on));
   }
 
   // NEGATIVE CONTROL (a scratch-dir patched copy): the plausible one-sided bug
@@ -1390,7 +1400,7 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
   // a hook that rejects at the first line of an open file (a scan paused): that file is closed
   {
     const stop = { budgetBytes: 1, onBudget: () => Promise.reject(new Error('paused')) };
-    const p = await watched(walkO, stop), rp = await watched(redO('let x = steps.return(); while (!x.done) x = await answer(x.value, () => { });', 'steps.return();', 'left-open'), stop);
+    const p = await watched(walkO, stop), rp = await watched(redO('for (let x = steps.return(); !x.done; x = steps.return()) { const { verb, args } = x.value, shut = () => OFF_THE_LOOP[verb](...args); try { await (around ? around(verb, shut) : shut()); } catch { } }', 'steps.return();', 'left-open'), stop);
     ok(p.err && p.err.message === 'paused' && p.opened > 0 && p.left === 0, `H1 a hook that rejects mid-file: the walk ends with its word, each of its ${p.opened} opened files closed`);
     ok(rp.err && rp.err.message === 'paused' && rp.left === 1, `RED (the walk's last steps not driven): ${rp.left} file left open`);
   }

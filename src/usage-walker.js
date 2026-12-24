@@ -361,8 +361,10 @@ async function driveYielding(steps, onBudget, around = null) {
     return r.value;
   } finally {
     // a rejected hook leaves the walk suspended mid-file: run its finally
-    // blocks (the open file closes, off the loop too) — never a leaked descriptor per failed scan
-    if (!r.done) { try { let x = steps.return(); while (!x.done) x = await answer(x.value, () => { }); } catch { } }
+    // blocks (the open file closes, off the loop too) — never a leaked descriptor per failed scan. The close is itself a step, and behind
+    // it the RETURN is asked for again, never `next`: that ends the file's reader alone, and the walk went on through every file behind it.
+    // So a `finally` of the walk holds ONE step: a second one behind it would be passed by
+    if (!r.done) { try { for (let x = steps.return(); !x.done; x = steps.return()) { const { verb, args } = x.value, shut = () => OFF_THE_LOOP[verb](...args); try { await (around ? around(verb, shut) : shut()); } catch { } } } catch { } }
   }
 }
 function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
