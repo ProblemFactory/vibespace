@@ -59,7 +59,7 @@ export const noticeKeyTables = () => {
     { name: 'src/server/sign-in-notice.js cardText / STORE_CARD / SEEN*', keys: (() => { const S = req('../src/server/sign-in-notice.js'); return [S.cardText('read'), S.cardText('name'), S.cardText('read', true), S.cardText('name', true), ...Object.values(S.STORE_CARD), S.SEEN, S.SEEN_PAIRED, S.SEEN_STORE, S.SEEN_KUBE, S.SEEN_PRINT, S.SEEN_SELF]; })() },
     // B-6c55: a locked conversation's resume that cannot keep its 1M ask — the hub's notice, worded by t() on the page
     { name: 'src/lock-context.js NO_LONG_CONTEXT', keys: [req('../src/lock-context.js').NO_LONG_CONTEXT] },
-    { name: 'src/resume-continuity.js PUT_OFF', keys: [req('../src/resume-continuity.js').PUT_OFF] },   // r15159: a restart that could not go to the account picked for the conversation — the hub's notice, worded by t() on the page
+    { name: 'src/resume-continuity.js PUT_OFF', keys: [req('../src/resume-continuity.js').PUT_OFF, req('../src/resume-continuity.js').PUT_OFF_GONE] },   // r15159: a restart that could not go to the account picked for the conversation — the hub's notice, worded by t() on the page
     // 主开发 r15029: a resume whose saved model the provider does not serve started on the provider's own — the hub's notice, worded by t() on the page
     { name: 'src/stated-picks.js NOT_SERVED', keys: [req('../src/stated-picks.js').NOT_SERVED] },
     // B-c9ed: THE picture rule's refusal words — a table of keys, worded by t() at the picture door (src/lib/image-attach.js)

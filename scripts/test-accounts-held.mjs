@@ -232,6 +232,7 @@ const resumeRun = async (am) => {
 };
 const c9 = await resumeRun(world(AM0, { failBoot: 'EIO' }).am);
 ok(c9.code === 'accounts_unread' && c9.spawned === 0 && !c9.gone && !c9.dropped && c9.live === 0, 'held: a resume of a conversation that names an account is REFUSED by name (the error frame, accounts_unread) — nothing spawns on the machine login, no «deleted» notice, no record written with its account dropped', c9);
+// what tells red from green here is the refusal's CODE alone, since row B-8604: nothing spawns in either; held says «accounts_unread» (wait), without the door «resume-account-gone» (pick another), which is false
 const c9x = await resumeRun(world(cut('    if (requested !== \'subscription\' && this.held()) throw this._heldRefusal(\'starting a conversation on an account\');\n', '', 'no refusal at the spawn door', 'acct-spawn-create'), { failBoot: 'EIO' }).am);
 ok(c9x.code === 'resume-account-gone' && c9x.spawned === 0, 'RED CONTROL (no refusal at the spawn door — «unknown account»): the resume is refused as «its account was removed», which nobody did, and the person is asked for another one (row B-8604: nothing starts on the machine login any more) — red', c9x);
 

@@ -599,7 +599,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           if (heldDoor) this.sessions.get(winInfo.id)?._showActBar?.({ ...heldDoor, why: text });   // B-9f45: the sentence and its act, over the Resume bar (the history can be drawn after the failed start, and a burst has one toast: the bar says why by itself); the account check below keeps its own doors (another account)
           // an account the create refused (a resume that never asked — the sidebar card, resume-all; lane
           // resume-account-door): the rescued window's bar says it with its doors, on fresh facts
-          if (/^Account error: /.test(String(msg.message || '')) && this.resumeAccountCheck) {   // B-a5a4 follow-up: the server's message, never its translation
+          if ((msg.code === 'resume-account-gone' || /^Account error: /.test(String(msg.message || ''))) && this.resumeAccountCheck) {   // B-a5a4 follow-up: the server's message, never its translation; row B-8604: a removed account says itself by its code
             const q = { backend, backendSessionId: resumeId, hostId: hostId || undefined };
             if (hostId && msg.code === 'paired_login') (this._hostPaired ||= {})[hostId] = true;   // B-a69b: a page without its machines list learns it from the refusal
             this.resumeAccountCheck(q).then((v) => { if (v && !v.ok && this._winIs(winInfo)) this.sessions.get(winInfo.id)?._showAccountRefusalBar?.(v, q); }).catch(() => {});
@@ -1805,9 +1805,10 @@ export function installSessionLifecycle(App, ctx = {}) {
   _resumeAccountVerdict({ backend = 'claude', backendSessionId, hostId } = {}) {
     if (hostId && wayBackOn(this.sidebar?._remoteHostState?.(hostId), backend, backendSessionId)) return { ok: true };   // B-fb3d: the press goes back into a running program, which no account is chosen for
     const acc = this._accounts || {};
-    // no list yet (a fresh page) or a harness with no roster: no claim — the create stays the judge
-    if (!backendFeatureCaps(backend).accounts || !backendSessionId || !(acc.accounts || []).length) return { ok: true };
+    if (!backendFeatureCaps(backend).accounts || !backendSessionId) return { ok: true };
     const saved = this.sidebar?.getSessionConfig?.({ backend, backendSessionId }) || {};
+    // no list yet (a fresh page) or a harness with no roster: no claim — the create stays the judge. A list that ANSWERED empty is an answer for an account saved with the conversation (row B-8604: the removed one was the last); one its row alone names gives way at the create, as before
+    if (!(acc.accounts || []).length && (acc.answered !== true || acc.held || !saved.account)) return { ok: true };
     const bill = billingRow(backend);
     return resumeAccountVerdict({
       // the account the create WILL use (resumeAccountOf — r2: the row's own account is judged, not the default it never runs on)

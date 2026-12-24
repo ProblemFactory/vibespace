@@ -652,7 +652,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const heldBy = accountBound(sbe) && !rHost ? keptAccountOf(sidebar._allSessions, sbe, s.backendSessionId || s.sessionId) : undefined;
     const heldOpt = heldBy ? [...acctSel.options].find(o => o.value === heldBy) : null;
     // row B-8604: an account saved with this conversation that the list does not have is shown for what it is: «Default» in its place would say what is not saved, and pressing that would change nothing (a select tells no change on the row it stands on)
-    if (savedCfg.account && !heldBy && acctSel.value !== savedCfg.account) { const o = document.createElement('option'); o.value = savedCfg.account; o.disabled = true; o.textContent = app._accounts?.answered === true && !app._accounts.held ? t('That account no longer exists') : t('checking…'); acctSel.prepend(o); acctSel.value = savedCfg.account; }
+    if (savedCfg.account && !heldBy && acctSel.value !== savedCfg.account) { const o = document.createElement('option'), gone = app._accounts?.answered === true && !app._accounts.held; o.value = savedCfg.account; o.disabled = true; o.textContent = gone ? t('That account no longer exists') : t('checking…'); acctSel.prepend(o); acctSel.value = savedCfg.account; if (!gone) watchArrival(); }
     // r11205 N1: the holder names an account this page does not know — it was REMOVED (the conversation stays in that account's own
     // store): the resume's own words, as text; and before the list has answered, an account-bound conversation draws no choice either
     // r11214 P1: «REMOVED» ONLY ONCE THE ACCOUNTS LIST HAS ANSWERED, WITH A LIST, WITHOUT THAT ACCOUNT (the house rule, src/lib/oat-door.js,

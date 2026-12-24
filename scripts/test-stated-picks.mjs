@@ -402,11 +402,11 @@ say('— ⑧ A TERMINAL, CODEX, A FORK, A RECORD FROM BEFORE THE RULE');
   const o1 = await older(hydrate({})), r = await older({ model: INST.model, effort: INST.effort });
   ok(same(o1.first, {}) && o1.name === null && same(o1.then, { model: 'haiku' }), 'a conversation running at the update: nothing it was born with is saved (that form said «chosen» for a row nobody touched), only what is changed after it', o1);
   ok(r.first.model === INST.model, 'RED, such a record taken to owe what it was born with: the instance\'s default is saved as a pick', r.first);
-  const fork = async (o) => { const w = world(o), SRC = CID(), OWN = CID(), s = w.live('fk-1', 'codex', { backendSessionId: SRC, _forkRequested: true, _forkSourceId: SRC, _picks: { permission: 'read-only', name: NAME } }), feed = w.drive(s, 'fk-1', require(path.join(REPO, CX_REL)));
-    w.notify(); const src = w.saved('codex:' + SRC).permission ?? null; await feed({ type: 'wrapper_meta', payload: { threadId: OWN } }); return { src, flag: s._forkRequested, own: w.saved('codex:' + OWN).permission ?? null, name: w.nameOf('codex:' + OWN) }; };
+  const fork = async (o) => { const w = world(o), SRC = CID(), OWN = CID(), s = w.live('fk-1', 'codex', { backendSessionId: SRC, _forkRequested: true, _forkSourceId: SRC, _picks: { permission: 'read-only', account: 'pool-p1', name: NAME } }), feed = w.drive(s, 'fk-1', require(path.join(REPO, CX_REL)));
+    w.notify(); const src = w.saved('codex:' + SRC); await feed({ type: 'wrapper_meta', payload: { threadId: OWN } }); return { src, flag: s._forkRequested, own: w.saved('codex:' + OWN), name: w.nameOf('codex:' + OWN) }; };
   const k1 = await fork(), k2 = await fork({ ops: M.load(OPS_REL, anchored(read(OPS_REL), "s.claudeSessionId) || require('../claude-lock-capture.js').liveForkPending(s)) return null;", 's.claudeSessionId) || s._forkRequested) return null;', 'the raw flag'), 'raw-fork') });
-  ok(same(k1, { src: null, flag: true, own: 'read-only', name: NAME }), 'a CODEX FORK: nothing lands on the conversation it was made from; its own picks land once its own id is known, though its fork flag stays set for life', k1);
-  ok(k2.own === null, 'RED, a hub that asks the raw flag: a codex fork\'s picks never land', k2);
+  ok(same(k1, { src: {}, flag: true, own: { permission: 'read-only', account: 'pool-p1' }, name: NAME }), 'a CODEX FORK: nothing lands on the conversation it was made from; its own picks land once its own id is known, though its fork flag stays set for life', k1);
+  ok(same(k2.own, {}), 'RED, a hub that asks the raw flag: a codex fork\'s picks never land', k2);
 }
 
 say('— ⑩ THE CENSUS: who may change a saved pick');

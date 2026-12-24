@@ -25,8 +25,8 @@ export const OPS_REL = 'src/server/conversation-ops.js', OPS = require(path.join
 export const CL_REL = 'src/server/stdout/claude-stream-json.js', CX_REL = 'src/server/stdout/codex-events.js', AC_REL = 'src/server/stdout/acp-events.js', WC_REL = 'src/ws-create.js', WH_REL = 'src/ws-handler.js', IR_REL = 'src/server/inbox-reopen.js';
 export const SPEC = require(path.join(REPO, 'src/conversation-spec.js')), BR = require(path.join(REPO, 'src/server/boot-restore.js'));
 export const FORM = await import(path.join(REPO, 'src/lib/new-session-model.js'));
-// the page's module with ITS OWN two rules (the rig stands every other import in): what a resume asks for is resumeSpawnPick's and namedModel's answer
-export const PAGESRC = ['../resume-continuity.js', '../model-providers.js'].reduce((t, f) => anchored(t, `from '${f}'`, `from "${f}"`, 'the page keeps its own rule'), read('src/lib/session-lifecycle.js'));
+// the page's module with ITS OWN three rules (the rig stands every other import in): what a resume asks for is resumeSpawnPick's and namedModel's answer, and who pays for it resumeAccountOf's
+export const PAGESRC = ['../resume-continuity.js', '../model-providers.js', './stopped-why.js'].reduce((t, f) => anchored(t, `from '${f}'`, `from "${f}"`, 'the page keeps its own rule'), read('src/lib/session-lifecycle.js'));
 export const install = await loadLifecycle(PAGESRC);
 export const INST = { model: 'sonnet', effort: 'max', permission: 'bypassPermissions' };   // the instance's own defaults: none of them a pick below
 export const PICK = { model: 'opus', effort: 'low', permission: 'plan' }, NAME = 'Given name';

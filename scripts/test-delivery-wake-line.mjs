@@ -103,7 +103,7 @@ function rig(name, { onStamp = null, hosts = null, gateWire = null, deliverMod =
   const c = { now: t0 || T0, timers: [] };   // r10993: `t0` = a process that starts later (a hub that was down)
   const retryClock = { now: () => c.now, setTimeout: (fn, ms) => { const t = { at: c.now + Math.max(0, ms), fn }; c.timers.push(t); return t; }, clearTimeout: (t) => { const i = c.timers.indexOf(t); if (i >= 0) c.timers.splice(i, 1); } };
   const sessions = new Map(), live = new Set();
-  const R = { c, dataDir, sessions, live, posts: [], notes: [], auths: [], probes: [], calls: [], reopens: [], lines: [], wakes: [], logs: [], inReopen: 0, maxInReopen: 0, kept, grants, archived, inboxAsks: [], slept: [], sleepGate: null, sockets: new Set(), registryReads: 0 };
+  const R = { c, dataDir, sessions, live, posts: [], notes: [], auths: [], probes: [], calls: [], reopens: [], lines: [], wakes: [], logs: [], inReopen: 0, maxInReopen: 0, payers: [], kept, grants, archived, inboxAsks: [], slept: [], sleepGate: null, sockets: new Set(), registryReads: 0 };
   R.marks = [];   // r10937: each mark the start's seam wrote at its reopen's answer, as the entry carries it then
   const log = (...a) => R.logs.push(a.join(' '));
   const own = writer ? null : stampBudgetWriter(onStamp);   // r11759: the rig's own stamp budget (a leg's own writer keeps its own)
@@ -169,8 +169,8 @@ function rig(name, { onStamp = null, hosts = null, gateWire = null, deliverMod =
       }, { sessionGone: (sid) => { const rd = (mod.inboxOfOver || DWO.inboxOfOver)({ deliver: () => R.deliver, activeSessions: sessions, isSocket: (q) => R.sockets.has(q), registryIds: R.registryIds }); return typeof rd.sessionGone === 'function' ? rd.sessionGone(sid) : !sessions.get(sid); } }),   // r10993 T1: the wiring's reader, its session look with it
       noteLateWake: (cid, entry, a) => R.deliver.noteLateWake(cid, entry, a),   // the wiring's seam: a late start's own end, on the ladder's record
     },
-    spendGuard: { authorize: (q) => { R.calls.push('probe'); R.probes.push({ reason: q.reason, hold: q.hold, identity: q.identity && q.identity.key }); return cap ? { ok: false, why: 'per-identity-hour', detail: cap } : { ok: true }; } },
-    identityOf: () => { R.calls.push('identity'); return { key: 'slot-1', name: 'Personal' }; },
+    spendGuard: { authorize: (q) => { R.calls.push('probe'); R.payers.push(['budget', (q.session && q.session._accountId) || null]); R.probes.push({ reason: q.reason, hold: q.hold, identity: q.identity && q.identity.key }); return cap ? { ok: false, why: 'per-identity-hour', detail: cap } : { ok: true }; } },
+    identityOf: (p) => { R.calls.push('identity'); R.payers.push(['identity', (p && p._accountId) || null]); return { key: 'slot-1', name: 'Personal' }; },
     ...(noMember ? { noMemberOf: () => { R.calls.push('no-member'); return { since: T0 - 60e3, by: 'mark', pool: noMember.pool }; } } : {}),   // B-87fd (3) (A): the engine's one fact, as server.js hands it
     quotaVerdictFor: (scope) => { R.calls.push('limit:' + scope); if (typeof limitOf === 'function') return limitOf(scope); return limit ? { usable: false, blockedUntil: limit } : { usable: true }; },
     usageCacheKeyFor: (payer) => (payer && payer._accountId) || 'k-1',
@@ -550,8 +550,8 @@ console.log('⑨ a wake into a conversation that already runs');
 
 console.log('⑩ which account bills: the stated one is judged, and handed to the reopen');
 {
-  const X = cidOf(52), Y = cidOf(53), Z = cidOf(158);
-  const R = rig('account', { kept: { [X]: { ...RESTART, accountId: 'acct-A' }, [Y]: { ...RESTART, accountId: 'acct-A' }, [Z]: { ...RESTART, accountId: 'acct-A' } }, stated: { [X]: 'acct-B', [Y]: 'acct-B', [Z]: 'subscription' }, limitOf: (scope) => (scope === 'acct-B' && R.blockB ? { usable: false, blockedUntil: T0 + 7200e3 } : { usable: true }) });
+  const X = cidOf(52), Y = cidOf(53), Z = cidOf(158), V = cidOf(159);
+  const R = rig('account', { kept: { [X]: { ...RESTART, accountId: 'acct-A' }, [Y]: { ...RESTART, accountId: 'acct-A' }, [Z]: { ...RESTART, accountId: 'acct-A' }, [V]: { ...RESTART, accountId: 'acct-A' } }, stated: { [X]: 'acct-B', [Y]: 'acct-B', [Z]: 'subscription', [V]: 'acct-B' }, limitOf: (scope) => (scope === 'acct-B' && R.blockB ? { usable: false, blockedUntil: T0 + 7200e3 } : { usable: true }) });
   R.blockB = true;
   R.result(X, 'jb-x', 'x', 'x done');
   await R.at(10);
@@ -561,9 +561,20 @@ console.log('⑩ which account bills: the stated one is judged, and handed to th
   R.result(Y, 'jb-y', 'y', 'y done');
   await R.at(20);
   ok(R.reopens.length === 1 && R.reopens[0].accountId === 'acct-B', '…usable ⇒ the reopen is handed acct-B — the turn bills the account the gate judged, never another by this road', R.reopens);
-  R.calls.length = 0; R.result(Z, 'jb-z', 'z', 'z done');   // row B-8604: «this machine's login» picked for it
+  R.calls.length = R.payers.length = 0; R.result(Z, 'jb-z', 'z', 'z done');   // row B-8604: «this machine's login» picked for it
   await R.at(30);
   ok(R.calls.includes('limit:k-1') && !R.calls.includes('limit:subscription') && R.reopens.length === 2 && R.reopens[1].accountId === 'subscription', '…picked as «this machine\'s login»: that login\'s own limit is the one read (never one under the word itself, which nobody\'s reading fills), and the reopen is handed the pick', { calls: R.calls, reopens: R.reopens });
+  ok(R.payers.length > 1 && ['identity', 'budget'].every((k) => R.payers.some((p) => p[0] === k)) && R.payers.every((p) => p[1] === null), '…and that login\'s own budget: who is asked for, and whom the guard counts it on, is this machine\'s login (no account named), never the word itself', R.payers);
+  if (REDS) {
+    const WORD = mutantCopies('wake-login-word', REPO).load('src/server/delivery-wake.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'), 'utf8'), "payer._accountId === 'subscription' ? { ...payer, _accountId: null, accountId: null } : payer;", 'payer;', 'the pick\'s word is the payer'), 'wake-login-word'), Q = rig('account-word', { mod: WORD, kept: { [Z]: { ...RESTART, accountId: 'acct-A' } }, stated: { [Z]: 'subscription' } });
+    Q.result(Z, 'jb-z', 'z', 'z done'); await Q.at(10);
+    ok(Q.calls.includes('limit:subscription') && !Q.calls.includes('limit:k-1') && Q.payers.length > 1 && Q.payers.every((p) => p[1] === 'subscription'), 'RED CONTROL (the pick\'s word taken for an account): the limit and the budget of an account named «subscription» are read, and nobody\'s reading fills those — red', { calls: Q.calls, payers: Q.payers });
+  } else twin('b8604-login-word');
+  // the account picked for it was REMOVED: the reopen's refusal ends the wake by its name (the create that gives it: test-stated-picks-whose ⑨)
+  const REMOVED = 'The account this conversation resumes on was removed, so it can’t resume until you pick another.', posts = R.posts.length; R.reopenRoad = async () => { R.calls.push('reopen'); return { ok: false, why: REMOVED, i18n: { key: REMOVED } }; };
+  R.result(V, 'jb-v', 'v', 'v done'); await R.at(40);
+  const refused = R.wakes.filter((w) => w.cid === V && w.outcome === 'failed');
+  ok(refused.length === 1 && refused[0].why === REMOVED && R.posts.length === posts && R.deliver.stashCount(V) === 1 && R.deliver.claimedCount(V) === 0, '…the account picked for it was removed since: the wake ends «failed» with that sentence, once; no turn is started, and the message waits in the conversation', { refused, posts: R.posts.length - posts, waits: R.deliver.stashCount(V) });
 }
 
 console.log('⑪b r3136 / r3285: a usage READING that cannot be told waits by name');

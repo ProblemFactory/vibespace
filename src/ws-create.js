@@ -47,6 +47,8 @@ const browserProfiles = require('./browser-profiles'); // agent-browser P0: the 
 const browserKeyMod = require('./server/browser-key'); // B-f7ab: THE mint + THE key's session fields (the spawn and a live session's first use)
 // row B-8604: the account saved with a conversation was removed: refused by the resume bar's own sentence (src/resume-account.js 'missing-account')
 const ACCT_REMOVED = i18nKey('The account this conversation resumes on was removed, so it can’t resume until you pick another.');
+const ACCT_REMOVED_RUN = i18nKey('The account this conversation was running on was removed, so nothing was started. Resuming it uses the account saved for it.');   // (a restart: the run's own is gone, another one is saved)
+const ACCT_REMOVED_FORK = i18nKey('The account picked for this fork was removed, so nothing was started. Pick another account for it.');
 
 /**
  * Is a `WorktreeCreate` hook configured for a claude run in `cwd`? — the
@@ -1102,13 +1104,13 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // the global login and SAY so; a fresh create keeps the throw
               // (the user just picked that account — failing loud is right).
               // …ONE PICKED FOR THIS CONVERSATION IS NEVER SWAPPED (row B-8604): saved with it, and removed since: refused by name, in the resume bar's own
-              // sentence; the conversation and its pick untouched. A restart's too, where the removed one is the run's and another is saved: the next resume runs on the saved one, no start on neither. What still degrades is a conversation with none saved
+              // sentence; the conversation and its pick untouched. A restart's too, where the removed one is the run's and another is saved (in words that say so): the next resume runs on the saved one. A fork's, in its own. What still degrades is a conversation with none saved
               // whose last run, or whose list row, names a removed one (`savedSaid`: what is saved now, a pick put off too; a create that says nothing of it, an older page's, states a pick)
               if (data.resumeId && /unknown account/.test(String(e.message))) {
                 // B-a5a4 (1): a harness whose conversation lives in its account's OWN store never degrades — refused by name
                 const gone = (() => { try { return require('./routes/sessions').acctGoneOf(backend); } catch { return null; } })();
                 if (gone && gone.refuse) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-account-gone', resumeId: data.resumeId, message: gone.refuse })); return; }
-                if (data.accountId && (savedSaid ? !!savedSaid.account : !(carry && /^(run|stands-in)$/.test(carry.from.account || '')))) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-account-gone', resumeId: data.resumeId, i18n: { key: ACCT_REMOVED }, message: ACCT_REMOVED })); return; }
+                if (data.accountId && (savedSaid ? !!savedSaid.account : !(carry && /^(run|stands-in)$/.test(carry.from.account || '')))) { const key = data.fork ? ACCT_REMOVED_FORK : savedSaid && savedSaid.account !== data.accountId ? ACCT_REMOVED_RUN : ACCT_REMOVED; ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-account-gone', resumeId: data.resumeId, i18n: { key }, message: key })); return; }
                 try { serverNotice?.(`resume-acct-gone-${id}`, `The billing account this conversation used was deleted — it resumed on the default login instead. Pick a new account in its billing switcher if needed.`, { level: 'warn' }); } catch { }
                 console.warn(`[session] resume ${id}: stored account ${String(data.accountId).slice(0, 16)} no longer exists — degrading to global login`);
                 rescued = { id: null, kind: null, _acctGone: true };
@@ -2275,8 +2277,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           }
           // r15159 (its own readers): a restart nobody pressed that could not go to the account picked for the conversation — said once a pick, by name
           if (data._pickPutOff && !data.keeperSid) {
-            const RCY = require('./resume-continuity.js'), at = String(data._pickPutOff), params = { name: String(session.name || '').slice(0, 80) || 'This conversation', account: String((() => { try { return accounts?.get?.(at)?.name || accounts?.providerRecordOf?.(at)?.label; } catch { return null; } })() || at).slice(0, 80) };
-            try { serverNotice?.(`pick-put-off-${backend}:${data.resumeId}:${at}`, RCY.PUT_OFF.replace(/\{(name|account)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: RCY.PUT_OFF, params }, journal: `account ${at}` }); } catch { }
+            const RCY = require('./resume-continuity.js'), at = String(data._pickPutOff), rec = (() => { try { return accounts?.get?.(at) || accounts?.providerRecordOf?.(at) || null; } catch { return {}; } })(), words = rec ? RCY.PUT_OFF : RCY.PUT_OFF_GONE;   // (removed since: no wait for it is promised)
+            const params = { name: String(session.name || '').slice(0, 80) || 'This conversation', ...(rec ? { account: String(rec.name || rec.label || at).slice(0, 80) } : {}) };
+            try { serverNotice?.(`pick-put-off-${backend}:${data.resumeId}:${at}`, words.replace(/\{(name|account)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: words, params }, journal: `account ${at}` }); } catch { }
           }
           // 主开发 r15029: the resume that ran on the provider's own default because its saved pick is not served there — said once, by name
           if (data._pickNotServed && !data.keeperSid) {

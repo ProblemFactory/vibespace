@@ -899,8 +899,8 @@ await section('§11 B-a5a4 follow-up (主开发\'s reading of b4e2af305): one pr
     && verdictOf(read('src/server/inbox-reopen.js').includes('if (held && held.accountId) spec.data.accountId = held.accountId;')),
     'WIRING (§11 (2) r3): the For-you reopen of an account-bound conversation goes to the account that holds it, over a stale saved pick (as the page does)');
   // (3) the rescue tests the SERVER's message — a zh/ja row for an «Account error: …» sentence never silences the bar
-  ok(gateOf(/if \(\/\^Account error: \/\.test\(String\(msg\.message \|\| ''\)\) && this\.resumeAccountCheck\) \{/.test(LSRC)) && !/\/\^Account error: \/\.test\(text\)/.test(LSRC),
-    '§11 (3) the failed-resume rescue\'s account re-check reads msg.message, never its translation');
+  ok(gateOf(/if \(\(msg\.code === 'resume-account-gone' \|\| \/\^Account error: \/\.test\(String\(msg\.message \|\| ''\)\)\) && this\.resumeAccountCheck\) \{/.test(LSRC)) && !/\/\^Account error: \/\.test\(text\)/.test(LSRC),
+    '§11 (3) the failed-resume rescue\'s account re-check reads msg.message (and, for a removed account, the refusal\'s code: row B-8604), never its translation');
   // the seam's wiring: setup hands stoppedSessions to the seam — a create before the first sweep reads the copies with no opts
   let wired = null;
   try {
