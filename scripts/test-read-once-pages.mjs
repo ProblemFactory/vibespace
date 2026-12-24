@@ -48,9 +48,10 @@ await section('§2 a list has an end too', async () => {
   const cut = twinOf(recs.slice(0, w.end), placesOf(recs.slice(0, w.end), w.begin, w.end)), mine = [differs(w, await upward(w, 2000), cut), differs(w, await upward(w, 7, { on: true }), cut)];
   ok(due === w.end && mine.every((x) => x === null) && got.every((x) => x !== null && x.twiceN === 0), 'a stretch written again after the list was loaded: the pages above show each of its records, for the list does not', mine);
   // BEFORE THE FACT IS KNOWN nobody waits: the page shows what stands on its lines, both places of it; the next one, asked when it is known, each once
+  // (the minute is made to be over while the look is out, and set back before the look may come home: an ask that begins before that and ends after it finds none out, and would send a second one, which this hold never lets go)
   const x = await windowNear(PLAIN('early').recs, { from: 14 }), row = () => DOOR.kept.get(x.fp), real = CX.transcriptFoldsAsync; let go = null, looks = 0;
   CX.transcriptFoldsAsync = (fp, b, q, ...a) => (q.kind === 'repeats' ? (looks++, new Promise((r) => { go = r; }).then(() => real(fp, b, q, ...a))) : real(fp, b, q, ...a));
-  let early, twice; try { early = differs(x, await upward(x, 2000)); row().at = -Infinity; twice = differs(x, await upward(x, 2000)); go(); await known(x); } finally { CX.transcriptFoldsAsync = real; }
+  let early, twice; try { early = differs(x, await upward(x, 2000)); row().at = -Infinity; twice = differs(x, await upward(x, 2000)); row().at = performance.now(); go(); await known(x); } finally { CX.transcriptFoldsAsync = real; }
   ok(!!early && early.lostN === 0 && early.twiceN > 0 && J(early) === J(twice) && looks === 1 && row().mark.runs.length > 0 && differs(x, await upward(x, 2000)) === null, 'the look for them is still out: the page waits for nothing and shows both places, a word less nowhere; one look, however many pages ask; once it is home the page shows each record once', { early, looks });
   // ONE LOOK AT A TIME, however long it is out
   const z = await windowNear(PLAIN('two').recs, { from: 14 }), eager = doorWith('two-looks', { keep: [['if (!row.out && !(same', 'if (!(same']] }); let sentOut = 0;
