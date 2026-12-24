@@ -206,7 +206,7 @@ class SyncStore {
         try {
           if (!n.lives()) n.take(w.value, basedOn, by, w.saves);
           else if (w.value) this.set(key, w.value, null); else this.delete(key);   // listed again meanwhile: its own
-        } catch (e) { console.warn(`[sync] ${this.name}: a page's late save of ${key} was not laid (${(e && (e.code || e.name)) || 'error'})`); }
+        } catch (e) { console.warn(`[sync] ${this.filePath}: a page's late save of ${key} was not laid (${(e && (e.code || e.name)) || 'error'})`); }
       } };
       n.pages.set(by, w); this._lateWaits.add(w);
       w.timer = setTimeout(w.land, LATE_QUIET_MS); w.timer.unref?.();
