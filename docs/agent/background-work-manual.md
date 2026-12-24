@@ -446,6 +446,8 @@ what you want to run, and go on with what needs no job. The user can change the 
 or press Start or Stop in Background Work. What still works: `notify-cron` (a reminder
 runs no command), `list`, `poll`, `logs`, `show`, and `stop` / `rm` of a job VibeSpace
 knows to be over: it ended, failed, was stopped or never ran, and no run of it waits.
+Where VibeSpace does not know your mode, all of these go as before (an OpenCode terminal
+started in Plan is one such case): keep to your mode yourself there.
 
 ## 9. Environment inside a job process
 

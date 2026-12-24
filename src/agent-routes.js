@@ -2980,9 +2980,14 @@ const apiAnswer = (res, r) => {
   if (out.retryAfterSec) res.setHeader('Retry-After', String(out.retryAfterSec));
   return res.status(API_STATUS[out.code] || 500).json({ ...out, error: out.error || 'refused', code: out.code || 'error' });
 };
-/** a storage command that changes something on this machine (`at`: src/channel-api.js rcloneChangesHere), asked by a conversation whose mode changes nothing → its refusal, or null */
-const storageModeRefusal = (s, at) => modeRefusal(s, { command: 'vibespace-channels api', did: at.here === 'writes' ? `Nothing ran: this command ${at.why}.` : `Nothing ran: this command ${at.why}, so whether it changes anything on the VibeSpace machine cannot be told.`,
-  goOn: 'go on with what changes nothing there: lsf, lsjson, cat and size read the storage' });
+const FILE_SAYS = Object.freeze({
+  saves: { did: 'Nothing was asked for and nothing was saved: --out keeps the answer in a file.', goOn: 'go on without --out: an answer in text comes back in the reply' },
+  kept: { did: 'Nothing was saved in your file. What the hub keeps of that answer stays kept there.', goOn: 'go on with what needs no file' },
+  outcome: { did: 'Nothing was saved: --out keeps the outcome in a file. Whether that call ran is not said here; do not file it again.', goOn: 'run the same wait without --out: it prints the outcome' },
+});
+/** a storage command that changes something on this machine (`at`: src/channel-api.js rcloneChangesHere), or a file the tool would write (`here`: 'saves' a call's answer, 'kept' a streamed answer the hub holds, 'outcome' of a card a person answers), asked by a conversation whose mode changes nothing → its refusal, or null */
+const storageModeRefusal = (s, at) => modeRefusal(s, { command: 'vibespace-channels api', ...(FILE_SAYS[at.here] || { did: at.here === 'writes' ? `Nothing ran: this command ${at.why}.` : `Nothing ran: this command ${at.why}, so whether it changes anything on the VibeSpace machine cannot be told.`,
+  goOn: 'go on with what changes nothing there: lsf, lsjson, cat and size read the storage' }) });
 app.post('/api/agent/channels/api', async (req, res) => {
   const hit = agentSession(req, res);
   if (!hit) return;
@@ -2999,7 +3004,7 @@ app.post('/api/agent/channels/api', async (req, res) => {
   // before its answer (the agent's turn interrupted): nothing is kept for a caller who is gone
   const stop = b.stream === true || Array.isArray(b.rclone) ? new AbortController() : null;   // B-1e09: a direct rclone run ends with a caller who is gone too
   if (stop) res.on('close', () => { if (!res.writableFinished) stop.abort(); });
-  try { r = await api.call(channelPrincipal(s, id), { cred: b.cred, method: b.method, host: b.host, path: b.path, query: b.query, headers: b.headers, body, why: typeof b.why === 'string' ? b.why : null, stream: b.stream === true, ...(Array.isArray(b.rclone) ? { rclone: b.rclone.map((x) => String(x)), cwd: typeof b.cwd === 'string' ? b.cwd : (s && typeof s.cwd === 'string' ? s.cwd : null), folder: s && typeof s.cwd === 'string' ? s.cwd : null /* B-b9e9: the conversation's own folder by the hub's record */, remote: require('./session-schema.js').onAnotherMachine(s), modeSays: (at) => storageModeRefusal(s, at), signal: stop.signal } : {}), ...(stop ? { sess: id, signal: stop.signal } : {}) }); }   // B-3774 (b): `stream` — a read kept as a file
+  try { r = await api.call(channelPrincipal(s, id), { cred: b.cred, method: b.method, host: b.host, path: b.path, query: b.query, headers: b.headers, body, why: typeof b.why === 'string' ? b.why : null, stream: b.stream === true, saves: b.saves === true, modeSays: (at) => storageModeRefusal(s, at), ...(Array.isArray(b.rclone) ? { rclone: b.rclone.map((x) => String(x)), cwd: typeof b.cwd === 'string' ? b.cwd : (s && typeof s.cwd === 'string' ? s.cwd : null), folder: s && typeof s.cwd === 'string' ? s.cwd : null /* B-b9e9: the conversation's own folder by the hub's record */, remote: require('./session-schema.js').onAnotherMachine(s), signal: stop.signal } : {}), ...(stop ? { sess: id, signal: stop.signal } : {}) }); }   // B-3774 (b): `stream` — a read kept as a file
   catch (e) { return chanFail(res, e); }
   if (r && r.touch) touchChannel(id, [r.touch]);
   // lane inline-receipts-compose-api: `collect` (`api … --wait`) on a call that filed a proposal = the CLI waits on it now —
@@ -3020,6 +3025,7 @@ app.get('/api/agent/channels/api/file', async (req, res) => {
   const cred = typeof req.query.cred === 'string' ? req.query.cred.slice(0, 200) : '';
   const kid = typeof req.query.id === 'string' ? req.query.id.slice(0, 80) : '';
   if (!cred || !kid) return res.status(400).json({ error: 'cred and id are required (the streamed call\'s answer names both)', code: 'bad-request' });
+  { const no = storageModeRefusal(s, { here: 'kept' }); if (no) return res.status(403).json({ ok: false, ...no }); }   // the tool writes what this answers into a file: the mode as it is now, a long read later
   let kf, fh = null;
   try {
     kf = await api.keptFileOf(channelPrincipal(s, id), cred, kid, { sess: id });   // r8348: its principal id, or the hub's own session key it was kept under
@@ -3062,6 +3068,7 @@ app.get('/api/agent/channels/api/proposals/:id', async (req, res) => {
   if (!hit) return;
   const api = rawApi();
   if (!api) return res.status(503).json({ error: 'Channels are not available on this instance', code: 'unavailable' });
+  { const no = req.query.saves === '1' ? storageModeRefusal(hit[0], { here: 'outcome' }) : null; if (no) return res.status(403).json({ ok: false, ...no }); }   // its outcome saved in a file (`api wait … --out`, `api … --wait --out`): the call may have run already, so the words say nothing of it
   let r; try { r = api.proposalFor(channelPrincipal(hit[0], hit[1]), String(req.params.id)); } catch (e) { return chanFail(res, e); }   // B-f276 1b (A3's read must 5): a refused (paused) door answers BY NAME — never a bare 500, never a hang
   // lane inline-receipts-compose-api: `?collect=1` = the CLI waiting on ITS proposal (`api … --wait` / `api wait <id>`; the
   // orchestrator's own-proposal answer above is the gate) — still pending: the receipt stays held while it polls; decided:

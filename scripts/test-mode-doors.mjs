@@ -3,9 +3,10 @@
 // bl-storage). A mode that changes nothing, where the program asked nobody: refused by name, with the way on. In this process, over the real routes; no program is started.
 //   ① BACKGROUND WORK, by the real routes over the real engine (its spawn a stand-in): run, start, restart, stop and remove, for each program; what goes on all the same (a reminder, list, poll, logs)
 //   ② A PERSON is never asked by it: the panel's own routes, a schedule's fire
-//   ③ THE STORAGE DOOR: which command changes something on this machine, by the lists of src/channel-api.js; then the real route over the real orchestrator (a stand-in storage)
+//   ③ THE STORAGE DOOR: which command changes something on this machine, by the lists of src/channel-api.js; then the real route over the real orchestrator (a stand-in storage); a call whose answer its tool saves in a file
 //   ④ A PAIRED MACHINE: run, pull, push, by the real routes over a stand-in manager
-//   ⑤ WHAT IS STATED OF THE MODE is heard from the program's own records, kept with the conversation, and read back after a restart of the hub; a start says what it did not hand over
+//   ⑤ WHAT IS STATED OF THE MODE is heard from the program's own records, kept with the conversation, and read back after a restart of the hub; a start says what it did not hand over; Claude's agent that plans by itself inside a turn
+//   A new act of a job's route and a new verb of the machine's is red until it asks the mode, or stands here by name as one that starts and ends nothing
 //   Each beside a copy of the product without that step (RED)
 // Run: node scripts/test-mode-doors.mjs
 import { scratchDir, scratchHome, landingWriter, anchored } from './scratch.mjs';
@@ -13,6 +14,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';
 import { runWorld } from './live-run-world.mjs';
+import { trackedFiles } from './tracked-files.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,7 +25,7 @@ const { ok, report } = checker({ log: say, err: cry });
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), later = () => new Promise((r) => setImmediate(r));
 process.env.HOME = scratchHome('mode-doors-home');
 const TMP = scratchDir('mode-doors'), MUT = mutantCopies('mode-doors', REPO);
-const ROUTES = 'src/agent-routes.js', WIRING = 'src/server/jobs-wiring.js', EXIT = 'src/server/exit-routes.js', CXR = 'src/server/stdout/codex-events.js', ACP = 'src/server/stdout/acp-events.js', BACK = 'src/server/boot-restore.js';
+const ROUTES = 'src/agent-routes.js', WIRING = 'src/server/jobs-wiring.js', EXIT = 'src/server/exit-routes.js', CXR = 'src/server/stdout/codex-events.js', CL = 'src/server/stdout/claude-stream-json.js', ACP = 'src/server/stdout/acp-events.js', BACK = 'src/server/boot-restore.js';
 const load = (f) => require(path.join(REPO, f)), F = load('src/channel-api.js'), ORCH = load('src/server/channel-api.js');
 const copy = (f, a, b, tag) => MUT.load(f, anchored(text(f), a, b, tag), tag);
 
@@ -94,7 +96,7 @@ async function jobsWorld({ AR = load(ROUTES), JW = load(WIRING) } = {}) {
   const make = (as, body) => { dress(as); return took(() => agent.call('POST /api/agent/jobs', { body: { name: 'made-' + (++made), ...body } })); };
   const read = (as, key, o) => { dress(as); return took(() => agent.call(key, o)); };
   const press = (as, key, o) => { dress(as); return took(() => person.call(key, { token: null, ...o })); };
-  return { jm, act, make, read, press, dress, spawned };
+  return { jm, act, make, read, press, dress, spawned, routes: agent.routes };
 }
 const RUN = { kind: 'task', cmd: { argv: ['true'], cwd: CWD } }, SCHED = { kind: 'cron', schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['true'], cwd: CWD } } } }, NOTE = { kind: 'cron', schedule: { everyMs: 3600e3 }, action: { type: 'notify', text: 'look at the build' } };
 /** the five presses of a conversation → which of them the mode refused, and which reached the engine */
@@ -146,6 +148,14 @@ const J = await jobsWorld(), ALL5 = 'run,start,restart,stop,rm';
   const other = await J.act(as, 'subscribe', 'jb-mine');
   ok(other.code !== 'mode_changes_nothing', 'a verb that starts and ends nothing is not asked about', other.code);
 
+  // every act the route answers, read from its own branches: asked about, or one of these, which start and end nothing. A new one is in neither
+  const QUIET = ['access', 'announce', 'ask', 'memory', 'notify', 'progress', 'propose-wake', 'subscribe', 'unsubscribe', 'wake-grant', 'withdraw'], HEAD = "app.post('/api/agent/jobs/:ref/:act', function jobsAct(";
+  const actsOf = (src) => { const i = src.indexOf(HEAD), body = src.slice(i, src.indexOf('\n});\n', i)), lists = [...body.matchAll(/\[([^\]\n]*)\]\.includes\(act\)/g)].flatMap((m) => [...m[1].matchAll(/'([\w-]+)'/g)]); return i < 0 ? [] : [...new Set([...body.matchAll(/\bact === '([\w-]+)'/g), ...body.matchAll(/\bcase '([\w-]+)':/g), ...lists].map((m) => m[1]))].sort(); };
+  const strays = async (w, src) => { const out = []; for (const a of actsOf(src)) if (((await w.act(as, a, 'jb-mine')).code === 'mode_changes_nothing') === QUIET.includes(a)) out.push(a); return out; };
+  const doorsOf = (routes, at) => Object.keys(routes).filter((k) => !k.startsWith('GET ') && k.includes(` /api/agent/${at}`)).sort(), src = text(ROUTES), acts = actsOf(src), left = await strays(J, src);
+  ok(same(left, []) && acts.length === 15 && QUIET.every((a) => acts.includes(a)) && same(doorsOf(J.routes, 'jobs'), ['POST /api/agent/jobs', 'POST /api/agent/jobs/:ref/:act']), 'each act of a job is asked about, or named here as one that starts and ends nothing, and no other road changes a job for an agent', { left, acts, doors: doorsOf(J.routes, 'jobs') });
+  const LAST = "    else if (act === 'subscribe') r = a.jm.subscribe(job, a.caller, { filter: req.body?.filter });", more = anchored(src, LAST, `    else if (act === 'pause') r = a.jm.pause(job);\n${LAST}`, 'a new act'), red = await strays(await jobsWorld({ AR: MUT.load(ROUTES, more, 'a-new-act') }), more);
+  ok(same(red, ['pause']), 'RED (a new act in a copy of the route, neither asked about nor named): it is named here', red);
   // RED: each step taken out of a copy of the routes
   const CREATE = 'const no = isReminder(spec) ? null : modeRefusal(a.session,', ACT = 'const no = a.selfJob ? null : jobModeRefusal(a, act, job);';
   const w1 = await jobsWorld({ AR: copy(ROUTES, CREATE, 'const no = true ? null : modeRefusal(a.session,', 'create-unasked') }), r1 = await five(w1, as);
@@ -173,6 +183,21 @@ console.log('② a person is never asked by it');
   ok(no(red), 'RED (the panel\'s Stop asking the mode, in a copy): a person\'s press is refused', red.code);
 }
 
+/** the real route over the real orchestrator and one stand-in storage, everything allowed there; `mount:s2` is the same lent by its vendor's own row, answered by a stand-in vendor (`vendor` = the paths it was asked for) */
+const storage = async ({ AR = load(ROUTES), Orch = ORCH } = {}) => {
+  const e = { rows: [] }, ran = [], vendor = [], looks = [], me = conv({ backend: 'codex' }), ACL = load('src/channel-acl.js'), quiet = { log() { }, info() { }, warn() { }, error() { } };
+  Object.assign(e, { apiAccounts: () => [], apiGrants: () => e.rows, apiTierFor: (ctx, cred) => ACL.effectiveApi(ctx, cred, e.rows), apiCredential: () => null, setApiGrants: async (cred, rows) => { e.rows = [...e.rows.filter((g) => g.scope.id !== cred), ...rows]; return { ok: true, rows }; } });
+  const mounts = { directStorages: () => [{ mountId: 's1', name: 'Bucket', type: 's3', paced: [], oneAtATime: false }], directRemote: () => 'VS:bucket', directPaceOf: () => ({ flags: [] }), directReadyOf: () => null, unreadWords: () => null,
+    oauthClientsFor: () => [{ mountId: 's2', name: 'Bucket' }], oauthApiRows: () => ({ google: load('src/mounts.js').MountManager.OAUTH_API.google }), oauthTokenOf: () => ({ token: { access_token: 'stand-in', expiry: '2099-01-01T00:00:00Z' } }),
+    runDirect: async (id, argv, o) => { const x = o.mayStart ? o.mayStart() : null; if (x) return { ok: false, started: false, ...x }; ran.push(argv[0]); return { ok: true, started: true, exitCode: 0, stdout: 'done', stderr: '', bytes: 4, ms: 1 }; } };
+  const api = Orch.create({ dataDir: fs.mkdtempSync(path.join(TMP, 'api-')), engine: e, getMounts: () => mounts, downloadPlace: async () => { looks.push(1); return { ok: true }; }, fetchFn: async (url) => { vendor.push(new URL(url).pathname); return new Response('{"name":"r.txt"}', { status: 200, headers: { 'content-type': 'application/json' } }); }, writer: landingWriter(), log: quiet });
+  const tier = async (t) => { for (const c of ['mount:s1', 'mount:s2']) await api.setTiers(c, [{ principal: { kind: 'agent', id: CONV, name: 'Agent A', groups: [] }, tier: t }], { by: 'user' }); }, d = agentDoors(AR, new Map([['w-a', me]]), { getChannels: () => ({ listFor: () => ({}), rawApi: api }) });
+  await tier('write-all');
+  const dress = (as) => { for (const k of Object.keys(me)) delete me[k]; Object.assign(me, conv(as)); }, post = (as, body) => { dress(as); return hushed(() => d.call('POST /api/agent/channels/api', { body })); };
+  return { ran, vendor, tier, looks, cards: () => (api.ownerView().proposals || []).length, call: (as, rclone) => post(as, { cred: 'mount:s1', rclone, cwd: CWD }), http: (as, o = {}) => post(as, { cred: 'mount:s2', method: 'GET', path: '/drive/v3/files/f1?alt=media', ...o }),
+    wait: (as, id, query = {}) => { dress(as); return hushed(() => d.call('GET /api/agent/channels/api/proposals/:id', { params: { id }, query })); }, kept: (as) => { dress(as); return hushed(() => d.call('GET /api/agent/channels/api/file', { query: { cred: 'mount:s2', id: 'api-000000000001' } })); } };
+};
+const DOWN = ['copy', 'VS:bucket/r.pdf', './r.pdf'];
 console.log('③ a storage: what a command changes on this machine');
 {
   // every command of the lists, by a line written the plain way → what it says of this machine
@@ -190,18 +215,7 @@ console.log('③ a storage: what a command changes on this machine');
   const line = F.rcloneChangesHere(['copy', 'VS:b/x', `./a\n${'y'.repeat(300)}`], 'VS').why;
   ok(line.startsWith('changes «./a yyy') && line.length < 180 && !/\n/.test(line), 'the path is said in one line, with a bound', line);
 
-  // the real route over the real orchestrator and one stand-in storage, everything allowed there
-  const storage = async ({ AR = load(ROUTES), Orch = ORCH } = {}) => {
-    const e = { rows: [] }, ran = [], looks = [], me = conv({ backend: 'codex' }), ACL = load('src/channel-acl.js'), quiet = { log() { }, info() { }, warn() { }, error() { } };
-    Object.assign(e, { apiAccounts: () => [], apiGrants: () => e.rows, apiTierFor: (ctx, cred) => ACL.effectiveApi(ctx, cred, e.rows), apiCredential: () => null, setApiGrants: async (cred, rows) => { e.rows = [...rows]; return { ok: true, rows }; } });
-    const mounts = { directStorages: () => [{ mountId: 's1', name: 'Bucket', type: 's3', paced: [], oneAtATime: false }], directRemote: () => 'VS:bucket', directPaceOf: () => ({ flags: [] }), directReadyOf: () => null, unreadWords: () => null,
-      runDirect: async (id, argv, o) => { const x = o.mayStart ? o.mayStart() : null; if (x) return { ok: false, started: false, ...x }; ran.push(argv[0]); return { ok: true, started: true, exitCode: 0, stdout: 'done', stderr: '', bytes: 4, ms: 1 }; } };
-    const api = Orch.create({ dataDir: fs.mkdtempSync(path.join(TMP, 'api-')), engine: e, getMounts: () => mounts, downloadPlace: async () => { looks.push(1); return { ok: true }; }, fetchFn: async () => { throw new Error('no vendor on this road'); }, writer: landingWriter(), log: quiet });
-    const tier = (t) => api.setTiers('mount:s1', [{ principal: { kind: 'agent', id: CONV, name: 'Agent A', groups: [] }, tier: t }], { by: 'user' }), d = agentDoors(AR, new Map([['w-a', me]]), { getChannels: () => ({ listFor: () => ({}), rawApi: api }) });
-    await tier('write-all');
-    return { ran, tier, looks, cards: () => (api.ownerView().proposals || []).length, call: (as, rclone) => { for (const k of Object.keys(me)) delete me[k]; Object.assign(me, conv(as)); return hushed(() => d.call('POST /api/agent/channels/api', { body: { cred: 'mount:s1', rclone, cwd: CWD } })); } };
-  };
-  const DOWN = ['copy', 'VS:bucket/r.pdf', './r.pdf'], WRITES = [DOWN, ['copyto', 'VS:bucket/r.pdf', './r.pdf'], ['sync', 'VS:bucket/d', './d'], ['mkdir', './d'], ['move', './r.pdf', 'VS:bucket/r.pdf'], ['backend', 'features', 'VS:bucket']], READS = [['lsf', 'VS:bucket'], ['lsjson', 'VS:bucket'], ['cat', 'VS:bucket/r.txt'], ['size', 'VS:bucket'], ['copy', './r.pdf', 'VS:bucket/r.pdf']];
+  const WRITES = [DOWN, ['copyto', 'VS:bucket/r.pdf', './r.pdf'], ['sync', 'VS:bucket/d', './d'], ['mkdir', './d'], ['move', './r.pdf', 'VS:bucket/r.pdf'], ['backend', 'features', 'VS:bucket']], READS = [['lsf', 'VS:bucket'], ['lsjson', 'VS:bucket'], ['cat', 'VS:bucket/r.txt'], ['size', 'VS:bucket'], ['copy', './r.pdf', 'VS:bucket/r.pdf']];
   const S = await storage(), codes = async (w, as, list) => { const out = []; for (const a of list) out.push((await w.call(as, a)).code || 'ran'); return out; }, isNo = (l) => l.every((c) => c === 'mode_changes_nothing');
   const nothing = {}; for (const [n, as] of [...Object.entries(NOTHING), ['Claude, Plan', PLAN]]) nothing[n] = await codes(S, as, WRITES);
   ok(Object.keys(nothing).length === 6 && Object.values(nothing).every(isNo) && S.ran.length === 0 && S.looks.length === 0, 'in a mode that changes nothing, Claude\'s Plan too (its rules hand it this tool whole), a command that writes here, or that does not say, is refused before anything is looked at; nothing ran', nothing);
@@ -219,6 +233,22 @@ console.log('③ a storage: what a command changes on this machine');
   ok(r2[0] === 'ran', 'RED (the storage command taken for one Claude asks about, in a copy): in Plan the file is written here', r2);
   const s3 = await storage({ Orch: copy('src/server/channel-api.js', "at.here !== 'nothing' && typeof", "at.here === 'writes' && typeof", 'not-known-goes') }), r3 = await codes(s3, PLAN, WRITES);
   ok(r3[5] === 'ran' && isNo(r3.slice(0, 5)), 'RED (what is not known let through, in a copy): a command that may write here runs', r3);
+
+  // a call to the storage's vendor: its tool says when it saves the answer in a file (`saves`: data/bin/vibespace-channels api … --out; scripts/test-channel-api-cli.mjs runs the tool itself)
+  const H = await storage(), SAVE = { saves: true }, asked = async (list, o) => { const out = {}; for (const [n, as] of list) out[n] = (await H.http(as, o)).code || 'answered'; return out; }, all = (o, c) => Object.values(o).every((x) => x === c), NO6 = [...Object.entries(NOTHING), ['Claude, Plan', PLAN]];
+  const saved = await asked(NO6, SAVE), reached = H.vendor.length, plain = await asked(NO6, {}), free = await asked(Object.entries(GOES), SAVE);
+  ok(all(saved, 'mode_changes_nothing') && reached === 0 && all(plain, 'answered') && all(free, 'answered') && H.vendor.length === NO6.length + Object.keys(GOES).length, 'in a mode that changes nothing a call whose answer goes into a file is refused before its vendor is asked; the same read without the file is answered; where the mode writes, or the program asks for itself, the file is saved as before', { saved, reached, plain, free, vendor: H.vendor.length });
+  const file = await H.http(PLAN, SAVE), says = `${file.status} ${file.body.error}`;
+  ok(/^403 Nothing was asked for and nothing was saved: --out keeps the answer in a file\. This conversation is in «Plan only»/.test(says) && /go on without --out: an answer in text comes back in the reply\.$/.test(says), 'the refusal says what was not done, and that the answer can be read without the file', says);
+  await H.tier('write-ask'); const NEW = { method: 'POST', path: '/drive/v3/files', body: '{}' }, none = await H.http(PLAN, { ...NEW, ...SAVE }), noCard = H.cards(), filed = await H.http(PLAN, NEW), id = filed.body.proposal && filed.body.proposal.id, out = [];
+  for (const [as, q] of [[PLAN, { saves: '1' }], [PLAN, {}], [GOES['Claude, Accept edits'], { saves: '1' }]]) { const r = await H.wait(as, id, q); out.push(r.code || r.status); }
+  const waits = (await H.wait(PLAN, id, { saves: '1' })).body.error, stream = [await H.kept(PLAN), await H.kept(GOES['Claude, Accept edits'])];
+  ok(none.code === 'mode_changes_nothing' && noCard === 0 && filed.code === 'api_pending' && same(out, ['mode_changes_nothing', 200, 200]), 'no card is made for a call whose answer would not be saved; the outcome of a card a person answers is asked about in the same way, where it is to be saved', { none: none.code, noCard, filed: filed.code, out });
+  ok(/^Nothing was saved: --out keeps the outcome in a file\. Whether that call ran is not said here; do not file it again\. /.test(waits) && /run the same wait without --out: it prints the outcome\.$/.test(waits) && !/asked for/.test(waits), 'a wait refused never says that nothing ran: a person may have said yes, and the call been made', waits);
+  ok(stream[0].code === 'mode_changes_nothing' && /^Nothing was saved in your file\. What the hub keeps of that answer stays kept there\. /.test(stream[0].body.error) && stream[1].code !== 'mode_changes_nothing' && stream[1].status === 404, 'a streamed answer the hub holds is asked about once more where the tool fetches it: the mode may have turned while it came', stream.map((r) => [r.code, r.status]));
+  const s4 = await storage({ Orch: copy('src/server/channel-api.js', "input.saves === true && typeof input.modeSays === 'function' ? input.modeSays({ here: 'saves' }) : null;", 'null;', 'the-file-unasked') }), r4 = await s4.http(PLAN, SAVE);
+  const s5 = await storage({ AR: copy(ROUTES, "req.query.saves === '1' ? storageModeRefusal(hit[0], { here: 'outcome' }) : null;", 'null;', 'the-outcome-unasked') }); await s5.tier('write-ask'); const p5 = await s5.http(PLAN, NEW), r5 = await s5.wait(PLAN, p5.body.proposal.id, { saves: '1' });
+  ok(r4.status === 200 && s4.vendor.length === 1 && r5.status === 200, 'RED (the file not asked about, at the call and at a card\'s outcome, in copies): the bytes come, and the tool writes them', { call: r4.code || r4.status, outcome: r5.code || r5.status });
 }
 
 console.log('④ a paired machine');
@@ -237,6 +267,10 @@ console.log('④ a paired machine');
   ok(Object.values(goes).every((r) => r === 'run,pull,push'), 'where the mode writes, or the program asks for each itself (Claude in every mode that asks), they go as before', goes);
   const job = await X.three(NOTHING['Codex, read only'], 'jbt_mode');
   ok(job.ran === 'run,pull,push', 'a running job\'s own call is the job\'s, started before by somebody who might', job);
+  // every verb that is no read, by the routes themselves: asked about, or this one, which runs nothing (it opens the way for a command the agent runs itself)
+  const verbs = async (w) => { const out = {}; for (const k of Object.keys(w.d.routes).filter((x) => !x.startsWith('GET ') && x.includes(' /api/agent/exit/'))) { Object.assign(w.me, conv(NOTHING['Codex, read only'])); out[k.split('/').pop()] = (await hushed(() => w.d.call(k, { body: { machine: 'Box' }, query: { machine: 'Box' } }))).code === 'mode_changes_nothing'; } return out; }, strays = (o) => Object.keys(o).filter((v) => o[v] === ['use'].includes(v));
+  const all = await verbs(X), FIRST = "app.post('/api/agent/exit/use', async (req, res) => {", more = await verbs(exits(MUT.write(EXIT, anchored(text(EXIT), FIRST, `app.post('/api/agent/exit/sync', async (req, res) => { if (exitCallerOr401(req, res)) res.json({ ok: true }); });\n${FIRST}`, 'a new verb'), 'a-new-verb')));
+  ok(same(Object.keys(all).sort(), ['pull', 'push', 'run', 'use']) && same(strays(all), []) && same(strays(more), ['sync']), 'each verb of a machine is asked about, or named here as one that runs nothing; RED (a new one in a copy of the routes): it is named here', { all, more });
   for (const [v, to] of [['run', "try { modeAsked(e, 'run'); res.json"], ['pull', "try { modeAsked(e, 'pull'); res.json"], ['push', "    modeAsked(e, 'push');\n"]]) {
     const r = await exits(MUT.write(EXIT, anchored(text(EXIT), to, to.replace(`modeAsked(e, '${v}');`, ''), `${v}-unasked`), `${v}-unasked`)).three(NOTHING['Codex, read only']);
     ok(r.ran === v, `RED (${v} not asking, in a copy): it goes to the machine`, r);
@@ -247,9 +281,9 @@ console.log('⑤ what is stated of the mode');
 {
   const J1 = (x) => JSON.parse(JSON.stringify(x));
   /** a program's records through their real reader, over a kept record of the conversation */
-  const feed = (rel, s) => { const disk = { rec: { name: 'x', permissionMode: s._permissionMode } }; let data = null; const stub = () => { }, pty = { onData(cb) { data = cb; }, onExit: stub, write: stub, kill: stub, resize: stub, pid: noProcessPid(8) };
+  const feed = (rel, s, more = {}) => { const disk = { rec: { name: 'x', permissionMode: s._permissionMode, modeSaid: s._modeSaid } }; let data = null; const stub = () => { }, pty = { onData(cb) { data = cb; }, onExit: stub, write: stub, kill: stub, resize: stub, pid: noProcessPid(8) };
     Object.assign(s, { sockName: 'cw-mode', buffer: '', forkedFrom: [], _picks: { saved: true } });
-    (typeof rel === 'string' ? load(rel) : rel).create({ engine: {}, noteHarnessModels: stub, deliverRef: null, permissionRulesRef: null }).attach(s, 'w-a', pty, { feedLive: stub, broadcastToSession: stub, broadcastActiveSessions: stub, readSessionMeta: () => disk.rec, writeSessionMeta: (n, m) => { disk.rec = J1(m); return Promise.resolve(true); }, updateSessionTodos: stub });
+    (typeof rel === 'string' ? load(rel) : rel).create({ engine: {}, noteHarnessModels: stub, deliverRef: null, permissionRulesRef: null, ...more }).attach(s, 'w-a', pty, { feedLive: stub, broadcastToSession: stub, broadcastActiveSessions: stub, readSessionMeta: () => disk.rec, writeSessionMeta: (n, m) => { disk.rec = J1(m); return Promise.resolve(true); }, updateSessionTodos: stub, applyTaskToolUpdate: stub, emitTaskListTodos: stub }); s.pty = pty;
     return { disk, say: (...recs) => hushed(async () => { for (const r of recs) data(JSON.stringify(r) + '\n'); await later(); }) }; };
   const meta = (sandbox, approvalPolicy, o = {}) => ({ type: 'wrapper_meta', payload: { threadId: CONV, permissionMode: 'default', sandbox, approvalPolicy, ...o } });
   // the restore's own reader of that record, lifted by name
@@ -264,6 +298,10 @@ console.log('⑤ what is stated of the mode');
   await A.say({ type: 'acp', kind: 'session', ts: 1, mode: '', modeNamed: 'plan' }); const a1 = { said: J1(agy._modeSaid), kept: A.disk.rec.modeSaid, door: await stopOf({ ...agy, _modeSaid: restored(A.disk.rec) }) };
   await A.say({ type: 'acp', kind: 'config', ts: 2, mode: '', modeNamed: 'accept-edits' }); const a2 = { said: J1(agy._modeSaid), kept: A.disk.rec.modeSaid, door: await stopOf({ ...agy }) };
   ok(same(a1.said, { mode: 'plan' }) && same(a1.kept, { mode: 'plan' }) && a1.door === 'mode_changes_nothing' && same(a2.said, { mode: 'accept-edits' }) && same(a2.kept, { mode: 'accept-edits' }) && a2.door === 'went', 'Antigravity with no mode picked: the mode it names itself, kept in the same way, each time it names another', { a1, a2 });
+  const agy2 = conv({ backend: 'antigravity', _permissionMode: null }), A2 = feed(ACP, agy2); await A2.say({ type: 'acp', kind: 'session', ts: 1, modeNamed: 'plan' });
+  const agy3 = conv({ backend: 'antigravity', _permissionMode: null }), A3 = feed(copy(ACP, "if (typeof rec.mode !== 'string') { if (saidNew && session.sockName) { try { writeSessionMeta(", "if (typeof rec.mode !== 'string') { if (false) { try { writeSessionMeta(", 'agy-word-alone-unwritten'), agy3); await A3.say({ type: 'acp', kind: 'session', ts: 1, modeNamed: 'plan' });
+  const twice = async (s, P) => `${await stopOf({ ...s })}, ${await stopOf({ ...s, _modeSaid: restored(P.disk.rec) })}`, w2 = await twice(agy2, A2), w3 = await twice(agy3, A3);
+  ok(w2 === 'mode_changes_nothing, mode_changes_nothing' && w3 === 'mode_changes_nothing, went', '…a record that names it and says no mode of the run\'s is written too; RED (moved in the memory alone, in a copy): a restart of the hub loses it', { w2, w3 });
   // RED: not heard, not written, not read back
   const deafC = conv({ backend: 'codex', _permissionMode: 'default' }), D = feed(copy(CXR, "if (said && (said.sandbox !== was.sandbox || said.approval !== was.approval)) {", 'if (false) {', 'codex-unheard'), deafC); await D.say(meta('read-only', 'never'));
   const drops = conv({ backend: 'codex', _permissionMode: 'default' }), E = feed(copy(CXR, 'modeSaid: session._modeSaid || undefined,', '', 'codex-unwritten'), drops); await E.say(meta('read-only', 'never'));
@@ -272,10 +310,34 @@ console.log('⑤ what is stated of the mode');
   ok(await stopOf({ ...deafC }) === 'went' && await stopOf({ ...drops }) === 'mode_changes_nothing' && await stopOf({ ...drops, _modeSaid: restored(E.disk.rec) }) === 'went' && lost === null && !same(G.disk.rec.modeSaid, { mode: 'accept-edits' }), 'RED (not heard; not written; not read back; written only as the picked mode moves): a conversation that runs read-only stops a job, or does after a restart', { heard: deafC._modeSaid || null, written: E.disk.rec.modeSaid || null, lost, agy: G.disk.rec.modeSaid || null });
   ok([null, [], 'read-only', 7].every((modeSaid) => restored({ name: 'x', modeSaid }) === null), 'a record that holds no such words reads as nothing said');
 
+  // CLAUDE. `from` = the mode the run is on; its records, and a person's presses, in their order → at each of them a stop of a job and a copy onto this machine, now and after a restart of the hub
+  const { pressMode } = load('src/server/press-road.js'), CLAUDE = load('src/adapters/claude-code.js').ClaudeCodeAdapter.prototype, nil = () => { };
+  const HUB = { activeSessions: new Map(), CLAUDE_STREAM_TYPES: new Set(['system', 'control_response']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: '', checkClaudeGoalStatus: nil, noteModelSeen: nil, sbSeenFirst: () => true, hosts: null, usageHistory: null, engine: new Proxy({ _vsuPending: new Map(), modelsMatch: () => false }, { get: (t, k) => (k in t ? t[k] : typeof k === 'string' ? nil : undefined) }) };
+  const SAYS = (mode, o = {}) => ({ type: 'system', subtype: 'status', status: null, permissionMode: mode, session_id: CONV, ...o }), START = (mode) => ({ type: 'system', subtype: 'init', session_id: CONV, cwd: CWD, permissionMode: mode, tools: [] }), PRESS = (mode, subtype = 'success') => ({ press: mode, subtype }), ALLOWED = { allowed: true };   // ALLOWED: a person's yes to the plan, as the answer to its card notes it (src/server/helper-asks.js)
+  const NO = 'neither', YES = 'both', both = async (box, s) => { const r = [await stopOf(s), (await box.call(s, DOWN)).code || 'went'].join(); return r === 'mode_changes_nothing,mode_changes_nothing' ? NO : r === 'went,went' ? YES : r; };
+  const claude = async (from, acts, { rel = CL, said = null } = {}) => { const s = conv({ backend: 'claude', _permissionMode: from, _modeSaid: said, _normalizer: { processLive: nil, listeners: [] } }), P = feed(rel, s, HUB), box = await storage(), out = [];
+    for (const a of acts) { if (a.allowed) s._planAllowed = Date.now(); else if (a.press) { pressMode(s, 'w-a', CLAUDE, a.press); await P.say({ type: 'control_response', response: { subtype: a.subtype, request_id: [...s._pendingModeReqs.keys()].pop() } }); } else await P.say(a);
+      const now = await both(box, { ...s }), then = await both(box, conv({ backend: 'claude', _permissionMode: P.disk.rec.permissionMode, _modeSaid: restored(P.disk.rec) })); out.push(now === then ? now : `${now}, after a restart ${then}`); }
+    return [...out, s._permissionMode].join(' | '); };
+  const PLANS = SAYS('plan'), EDITS = 'acceptEdits', own = { word: await claude(EDITS, [PLANS, SAYS(EDITS)]), start: await claude(EDITS, [PLANS, START(EDITS)]), press: await claude(EDITS, [PLANS, PRESS('default')]), refusedPress: await claude(EDITS, [PLANS, PRESS('bypassPermissions', 'error')]) };
+  ok(own.word === 'neither | both | acceptEdits' && own.start === own.word && own.press === 'neither | both | default' && own.refusedPress === 'neither | neither | acceptEdits', 'Claude\'s agent goes into a plan by itself inside a turn: the run stays on its mode, and neither a stop nor a copy onto this machine goes, after a restart of the hub too, until its next word names another mode, its next start, or a press the program confirms (one it refuses changes nothing)', own);
+  const other = { never: await claude('bypassPermissions', [PLANS, SAYS('bypassPermissions')]), next: await claude('bypassPermissions', [PLANS, START('plan')]), helper: await claude(EDITS, [SAYS('plan', { parent_tool_use_id: 'toolu_1' }), SAYS('plan', { isSidechain: true })]), asks: await claude(EDITS, [PLANS, SAYS(EDITS)], { said: { oursAsked: true } }) };
+  ok(other.never === 'both | both | bypassPermissions' && other.next === 'both | neither | plan' && other.helper === 'both | both | acceptEdits' && other.asks === 'both | both | acceptEdits', '…not where a person chose never to be asked, until a start says the run itself is in Plan; nor for a helper\'s word; and where our commands were not handed over Claude asks for each itself, in its own plan too', other);
+  const asksStill = conv({ backend: 'claude', _permissionMode: EDITS, _modeSaid: { oursAsked: true }, _normalizer: { processLive: nil, listeners: [] } }), Q = feed(CL, asksStill, HUB); await Q.say(PLANS); const during = J1(asksStill._modeSaid); await Q.say(SAYS(EDITS));
+  ok(same(during, { oursAsked: true, mode: 'plan' }) && same(asksStill._modeSaid, { oursAsked: true }) && same(Q.disk.rec.modeSaid, { oursAsked: true }), 'what its start stated stays beside that word, and after it', { during, now: asksStill._modeSaid, kept: Q.disk.rec.modeSaid });
+  // the other ways a run comes into a plan and out of it, at the same doors
+  const ways = { press: await claude('default', [PRESS('plan'), START('plan')]), start: await claude(null, [START('plan')]), echo: await claude(EDITS, [PLANS, PRESS('plan'), SAYS(EDITS)]), left: await claude('plan', [START('plan'), ALLOWED, SAYS(EDITS), START(EDITS)]) };
+  ok(ways.press === 'neither | neither | plan' && ways.start === 'neither | plan' && ways.echo === 'neither | neither | both | acceptEdits' && ways.left === 'neither | neither | both | both | acceptEdits', 'a person\'s own switch to Plan in the conversation, a start that says it, and the leaving of it once the plan is allowed: the doors follow each', ways);
+  const HEARD = "&& saysPlan(session, msg.subtype === 'status' && msg.permissionMode === 'plan' && session._permissionMode !== 'plan' && session._modeAccepted?.mode !== 'plan');", red = async (from, to, tag, acts) => claude(EDITS, acts, { rel: copy(CL, from, to, tag) });
+  const deafW = await red(HEARD, '&& false;', 'own-plan-unheard', [PLANS]), forgets = await red('else if (ownPlan && session.sockName) writeSessionMeta(', 'else if (false) writeSessionMeta(', 'own-plan-unwritten', [PLANS]), stands = await red('saysPlan(session, false);   // a person', '// a person', 'own-plan-over-a-press', [PLANS, PRESS('default')]);
+  ok(deafW === 'both | acceptEdits' && forgets === 'neither, after a restart both | acceptEdits' && stands === 'neither | neither | default', 'RED (its word not read; not written; standing over a person\'s press, in copies of the parser): a stop and a copy go in its plan, or do after a restart; or a mode a person set does not count', { deafW, forgets, stands });
+
   // every writer that restates the mode in the conversation's record restates what was said with it: a record not read, or older than the hub's memory, would lose it
-  const RECORDS = ['src/ws-create.js', 'src/server/conversation-ops.js', 'src/server/stdout/claude-stream-json.js', CXR, ACP], silent = (at = {}) => RECORDS.flatMap((f) => (at[f] ?? text(f)).split('permissionMode: ').slice(1).filter((x) => /^(?:session\._permissionMode \|\| null|m, openedMode)/.test(x)).map((x) => `${f} ${x.slice(0, 200).includes('modeSaid: session._modeSaid || undefined')}`));
-  const cutLine = (f) => anchored(text(f), 'modeSaid: session._modeSaid || undefined,', '', `${f} without it`), LONE = RECORDS.slice(1, 3), without = silent(Object.fromEntries(LONE.map((f) => [f, cutLine(f)]))).filter((x) => x.endsWith(' false'));
-  ok(silent().length === 7 && silent().every((x) => x.endsWith(' true')) && same(without, LONE.map((f) => `${f} false`)), 'each of the seven places that write the mode into the record writes what was said beside it; RED (the line taken out of two of them, in their text): both named', { places: silent(), without });
+  // (the files by git's own list; `data.permissionMode` = what a start hands its adapter, no record)
+  const WRITERS = trackedFiles(REPO, 'src', 'server.js').filter((f) => f.endsWith('.js')).map((f) => [f, text(f)]).filter(([, t]) => /\b(?:write|patch)SessionMeta\b/.test(t)), BESIDE = 'modeSaid: session._modeSaid || undefined';
+  const places = (files) => files.flatMap(([f, t]) => t.split(/(?<![\w.$])permissionMode: /).slice(1).filter((x) => !x.startsWith('data.permissionMode,')).map((x) => `${f} ${x.slice(0, 200).includes(BESIDE)}`)), silent = (files) => places(files).filter((x) => x.endsWith(' false'));
+  const at = places(WRITERS), cut = silent(WRITERS.map(([f, t]) => [f, f === 'src/server/conversation-ops.js' ? anchored(t, `${BESIDE},`, '', `${f} without it`) : t])), added = silent([...WRITERS, ['src/new-writer.js', 'writeSessionMeta(n, { permissionMode: session._permissionMode || null });']]);
+  ok(same(silent(WRITERS), []) && at.length === 9 && new Set(at).size === 5 && same(cut, ['src/server/conversation-ops.js false']) && same(added, ['src/new-writer.js false']), 'each place in the source that writes the mode into the record writes what was said beside it; RED (the line taken out of one, a new one without it, in their text): named', { at, cut, added });
 
   // a start of Claude says when it was not handed our commands: then it asks for each itself
   const W = runWorld('mode-doors'), opened = async (settings, tag) => { const metas = {}, H = W.creator(new Map(), undefined, { harnessSpawnSettings: () => settings, readSessionMeta: (n) => metas[n] || null, writeSessionMeta: (n, m) => { metas[n] = J1(m); return Promise.resolve(true); }});

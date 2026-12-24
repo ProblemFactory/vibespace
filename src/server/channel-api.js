@@ -1000,6 +1000,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const v = F.validateRequest(c, input);
     if (!v.ok) { line(asked(), { verdict: 'refused', code: v.code }); return v; }
     const req = v.req;
+    // the asking conversation's mode (src/mode-reach.js, asked by the agent's route), where the tool says it saves the answer in a file: refused by name before the budget, a card and the vendor
+    { const no = input.saves === true && typeof input.modeSays === 'function' ? input.modeSays({ here: 'saves' }) : null; if (no) { line(req, { verdict: 'refused', code: no.code }); return { ok: false, code: no.code, error: no.error }; } }
     const cls = F.classOf(c, req), sensitive = F.sensitiveOf(c, req), shape = F.shapeOf(req);
     const shapes = shapesOf(ctx, cred);
     const vd = F.verdict({ tier: tr.tier, cls, sensitive, shape, shapes, method: F.listJudged(c, req) ? req.method : null });   // 主开发 r11562 / r11624 V1: a call its row's LIST judged says where the reads are listed

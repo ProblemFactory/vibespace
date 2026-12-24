@@ -149,8 +149,10 @@ const MODEL_RE = /\b(PRINCIPAL_KINDS|WHO_KINDS|OWNER_KINDS)\s*=/;
 // the "all" here is 整个 VibeSpace), the rule PURE src/automation-keys.js (reachOf / reachVerdict). Exempt, with the reason.
 // lane tailnet-names: src/tailnet-reach.js matches *-reach.js by NAME too — it is a browser's NETWORK road to a device on the
 // person's tailnet (the Tailscale plugin's own peer table), no principal kinds, no grant, nobody's access. Exempt, with the reason.
+// lane bl-storage: src/mode-reach.js matches it too — how far a tool of VibeSpace goes for ONE conversation by that conversation's own permission mode.
 const MODEL_EXEMPT = { 'src/lib/automation-reach.js': "a key grant's reach over CONVERSATIONS (opened | its Task Groups | the whole instance), not an agent-principal surface — the rule is PURE automation-keys (lane key-instance-scope)",
-  'src/tailnet-reach.js': "a browser's NETWORK road to a device on the person's tailnet (the Tailscale plugin's peer table) — no principal, no grant, not an agent-principal surface (lane tailnet-names)" };
+  'src/tailnet-reach.js': "a browser's NETWORK road to a device on the person's tailnet (the Tailscale plugin's peer table) — no principal, no grant, not an agent-principal surface (lane tailnet-names)",
+  'src/mode-reach.js': "what a conversation's OWN permission mode lets VibeSpace's tools do for it — no principal, no grant, nobody given access, so there is no «all agents» to offer (lane bl-storage)" };
 const candidates = tracked.filter((f) => (MODEL_RE.test(read(f)) || /(^|\/|-)(acl|reach)\.js$/.test(f)) && !MODEL_EXEMPT[f]);
 const unlisted = candidates.filter((f) => !MODELS.some((m) => m.file === f));
 ok(!unlisted.length && candidates.length === MODELS.length, `every reach / ACL model is a row (${candidates.length} grep-derived: ${candidates.join(', ')})`, unlisted.length ? `no row: ${unlisted.join(', ')}` : MODELS.filter((m) => !candidates.includes(m.file)).map((m) => m.file));

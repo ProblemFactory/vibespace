@@ -135,6 +135,11 @@ function create({ engine, deliverRef, permissionRulesRef }) {
               changed = true;
             }
           }
+          // THE SANDBOX AND THE APPROVAL IT RUNS UNDER, in the wrapper's own words, whoever changed them (src/mode-reach.js): kept with the conversation, for a restart hears no record again
+          if (msg.type === 'wrapper_meta') {
+            const said = require('../../mode-reach.js').codexSaid(payload), was = session._modeSaid || {};
+            if (said && (said.sandbox !== was.sandbox || said.approval !== was.approval)) { session._modeSaid = said; changed = true; }
+          }
           // A mid-life thread id change (thread/fork, a resume that minted a
           // new id) re-points the session here AND the normalizer's ledger-key
           // default: the SAME wrapper_meta record reaches it through feedLive
@@ -179,11 +184,6 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             picked = payload.permissionMode;
             try { require('../conversation-ops.js').handPick(session, { permission: payload.permissionMode }); } catch { }   // …and it is the conversation's own from here on (src/stated-picks.js)
             if (session._permissionMode !== payload.permissionMode) { session._permissionMode = payload.permissionMode; changed = true; }
-          }
-          // …and THE SANDBOX AND THE APPROVAL IT RUNS UNDER, in the wrapper's own words, whoever changed them (src/mode-reach.js): kept with the conversation, for a restart hears no record again
-          if (msg.type === 'wrapper_meta') {
-            const said = require('../../mode-reach.js').codexSaid(payload), was = session._modeSaid || {};
-            if (said && (said.sandbox !== was.sandbox || said.approval !== was.approval)) { session._modeSaid = said; changed = true; }
           }
           if (sourceMeta) {
             const nextFields = {

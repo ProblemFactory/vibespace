@@ -56,18 +56,19 @@ console.log('④ vibespace-channels api … end to end');
   const eng = fakeEngine();
   const api = mkOrch(ORCH, eng, fs.mkdtempSync(path.join(tmpRoot, 'd-')));
   await api.setTiers('lark-1', [{ principal: { kind: 'agent', id: 'conv-A' }, tier: 'write-ask' }]);
+  const asked = []; let modeNo = null;   // what each call and each wait said of a file; the hub's answer for the conversation's permission mode (src/mode-reach.js: the route's, scripts/test-mode-doors.mjs)
   const srv = http.createServer((req, res) => {
     const chunks = []; req.on('data', (c) => chunks.push(c));
     req.on('end', async () => {
       const u = new URL(req.url, 'http://x');
       const send = (r) => { const { touch, ...o } = r; res.writeHead(o.ok ? 200 : o.code === 'api_pending' ? 202 : 400, { 'content-type': 'application/json' }); res.end(JSON.stringify(o.ok ? o : { ...o, error: o.error || 'refused' })); };
       if (req.headers.authorization !== 'Bearer vsst_test') { res.writeHead(401); return res.end('{"error":"no"}'); }
-      if (u.pathname === '/api/agent/channels/api' && req.method === 'POST') { const b = JSON.parse(Buffer.concat(chunks).toString() || '{}'); return send(await api.call(A, { ...b, body: b.bodyBase64 ? Buffer.from(b.bodyBase64, 'base64') : null })); }
+      if (u.pathname === '/api/agent/channels/api' && req.method === 'POST') { const b = JSON.parse(Buffer.concat(chunks).toString() || '{}'); asked.push(`${b.path} ${b.saves}`); return send(await api.call(A, { ...b, modeSays: () => modeNo, body: b.bodyBase64 ? Buffer.from(b.bodyBase64, 'base64') : null })); }
       if (u.pathname === '/api/agent/channels/api/creds') return send(api.creds(A));
       if (u.pathname === '/api/agent/channels/api/docs') return send(api.docs(A, u.searchParams.get('cred')));
       if (u.pathname === '/api/agent/channels/api/log') return send(api.logFor(A, u.searchParams.get('cred')));
       const m = /^\/api\/agent\/channels\/api\/proposals\/([^/]+)$/.exec(u.pathname);
-      if (m) return send(api.proposalFor(A, decodeURIComponent(m[1])));
+      if (m) { asked.push(`wait ${u.searchParams.get('saves')}`); return send(api.proposalFor(A, decodeURIComponent(m[1]))); }
       res.writeHead(404); res.end('{"error":"not found"}');
     });
   });
@@ -89,6 +90,12 @@ console.log('④ vibespace-channels api … end to end');
   setTimeout(() => { api.approve(pidC, { digest: api.ownerView().proposals.find((x) => x.id === pidC).digest }); }, 300);
   c = await run(['api', 'wait', pidC, '--timeout', '20']);
   ok(c.code === 0 && gateOf(/"outcome": "ran"/.test(c.out)) && gateOf(/"status": 200/.test(c.out)) && seen[seen.length - 1].body === '{"title":"cli"}', 'api wait <id> prints the outcome once the user approves (the stdin body ran)', c);
+  // an answer kept in a file: the tool says so in its call, so the hub can ask the conversation's permission mode before the vendor is reached
+  const GET = ['api', 'lark-1', 'GET', '/open-apis/im/v1/chats'], kept = path.join(tmpRoot, 'kept.json'), never = path.join(tmpRoot, 'never.json'), told = () => asked.splice(0).join();
+  told(); c = await run([...GET, '--out', kept]); const saved = [c.code, told(), fs.existsSync(kept)].join(' '); c = await run(GET); const printed = [c.code, told()].join(' ');
+  c = await run(['api', 'wait', pidC, '--timeout', '20', '--out', kept]); const waited = [c.code, told()].join(' ');
+  modeNo = { code: 'mode_changes_nothing', error: 'Nothing was asked for and nothing was saved' }; const n = seen.length; c = await run([...GET, '--out', never]); const refused = [c.code, /Nothing was asked for and nothing was saved \[mode_changes_nothing\]/.test(c.err), fs.existsSync(never), seen.length - n].join(' '); modeNo = null;
+  ok(saved === '0 /open-apis/im/v1/chats true true' && printed === '0 /open-apis/im/v1/chats undefined' && waited === '0 wait 1' && refused === '1 true false 0', 'api … --out says in its call that it saves the answer in a file, a wait with it too, and a call without it says nothing; refused for the mode: the words and the code, no file, the vendor not reached', { saved, printed, waited, refused });
   c = await run(['api', 'log', 'lark-1']);
   ok(c.code === 0 && verdictOf(/"verdict": "approved"/.test(c.out)), 'api log prints this conversation\'s own audit lines', c.err);
   srv.close();

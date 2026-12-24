@@ -305,12 +305,13 @@ const CODEX_TOOL_ALLOWLIST = Object.freeze({ kind: 'sandbox', sandboxFlag: '--sa
 //                    whole of what runs · 'every' each command · null none. A mode with no row is «not known»
 //   kind 'sandbox' — the sandbox it runs under answers, by the one table of its modes (src/codex-permission-table.js)
 //   named          — where no mode was picked, the one its start NAMED counts (stdout consumer → session._modeSaid)
+//   within         — its agent may go into a mode by itself inside a turn, and says so: that word goes before the mode the run is on, except an 'own' one
 //   terminal false — a terminal is handed no mode, whatever the start named
 //   nothing        — mode → [its badge's word (src/lib/agent-meta.js permissionModeFaces), what its person can do]: each mode that changes nothing
 const reachRow = (reach, asks = null) => Object.freeze({ reach, asks });
 const ANOTHER_MODE = 'pick another mode in this chat';
 const CLAUDE_MODE_REACH = Object.freeze({
-  kind: 'modes',
+  kind: 'modes', within: true,
   rows: Object.freeze({
     '': reachRow('folder', 'held'),   // none named: its settings file decides, and every mode but one answers for a command that is held back
     default: reachRow('folder', 'held'), manual: reachRow('folder', 'held'), acceptEdits: reachRow('folder', 'held'), dontAsk: reachRow('folder', 'held'),

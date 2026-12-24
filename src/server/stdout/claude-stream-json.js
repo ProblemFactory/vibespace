@@ -208,6 +208,8 @@ const { acked } = require('../../server/input-road.js'); // (spelled from src/) 
 const { notSaved } = require('../../server/press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 /** Is a press of THIS mode on its way? The program's bare word of it may be that press's own echo, never the word of a plan the person allowed (主开发 r15807, r15824). */
 const pressedNow = (session, mode) => [...(session._pendingModeReqs?.values() || [])].some((p) => p.mode === mode);
+/** ITS AGENT PLANS BY ITSELF INSIDE A TURN (主开发 r16881): the program's word on that is kept beside the run's mode, which stays (`_modeSaid.mode`; the hub's own doors read it: src/mode-reach.js) → did it change. What the start stated (`oursAsked`) stays */
+const saysPlan = (session, plans) => { const { mode, ...rest } = session._modeSaid || {}; if ((mode === 'plan') === plans) return false; const now = plans ? { ...rest, mode: 'plan' } : rest; session._modeSaid = Object.keys(now).length ? now : null; return true; };
 
 // SendUserFile → the published-pages channel (owner ruling 8(c),
 // design-harness-features §2.12). The CLI's tool names LOCAL files; we turn
@@ -1277,6 +1279,9 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // switch to THAT mode (`_modeAccepted`, src/server/helper-asks.js); any other word of the CLI's own is not. The saved pick stays: the switch is the run's alone.
           // Both notes carry when the person answered (r15807): a mode pressed BEFORE that and confirmed after it is the older act and takes neither away. So an
           // accepted switch is spent by the word that names it, no other; an allowed plan by the first word that is not the echo of a press on its way (`pressedNow`)
+          // …but WHAT THE HUB DOES FOR THE AGENT follows that word (主开发 r16881): kept from the main chain's «plan» until its next word that names another mode, its next init, or a press it confirms
+          const ownPlan = msg.type === 'system' && !msg.parent_tool_use_id && !msg.isSidechain && (msg.subtype === 'init' || (msg.subtype === 'status' && typeof msg.permissionMode === 'string' && !!msg.permissionMode))
+            && saysPlan(session, msg.subtype === 'status' && msg.permissionMode === 'plan' && session._permissionMode !== 'plan' && session._modeAccepted?.mode !== 'plan');
           if (msg.type === 'system' && (msg.subtype === 'init' || (msg.subtype === 'status' && (session._permissionMode === 'plan' || session._modeAccepted?.mode === msg.permissionMode || (session._planAllowed && msg.permissionMode !== 'plan')))) && !msg.parent_tool_use_id && !msg.isSidechain && typeof msg.permissionMode === 'string' && msg.permissionMode
               && session._permissionMode !== msg.permissionMode) {
             // 主开发 r15027: a PLAN the person approved (r15159: only then — the allow of that ask in this run, src/server/helper-asks.js; the CLI
@@ -1290,11 +1295,11 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             session._permissionMode = msg.permissionMode;
             // round 3 (smaller 3): DURABLE — re-derived only while the CLI runs; a kill in the window resumed the conversation
             // in the OLD mode (a person who had left plan mode found it again)
-            const kept = session.sockName ? writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: msg.permissionMode }, { durable: true }) : true;
+            const kept = session.sockName ? writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: msg.permissionMode, modeSaid: session._modeSaid || undefined }, { durable: true }) : true;
             // 主开发 r15788: an init reaches the pages as a record of its own, the bare word reaches none — every badge said «plan» over an agent
             // that edits, until the next turn. So the pages hear the yes of a confirmed press, after the disk
             if (msg.subtype === 'status') { const now = msg.permissionMode; Promise.resolve(kept).then((ok) => { if (session._permissionMode === now) broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: now, ...notSaved(ok) }); }, () => { }); }   // (still the run's mode: an init waits for no disk, and an older yes never follows it on a page)
-          }
+          } else if (ownPlan && session.sockName) writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), modeSaid: session._modeSaid || undefined }, { durable: true });
           // …the word just taken, or one that EQUALS the hub's copy (r15824: the agent planned by itself, the program is back where the run was): kept, the allow
           // would stand behind any later word of the turn. «plan» over «plan» is no word of leaving it
           if (msg.type === 'system' && msg.subtype === 'status' && session._planAllowed && msg.permissionMode !== 'plan' && msg.permissionMode === session._permissionMode && !msg.parent_tool_use_id && !msg.isSidechain && !pressedNow(session, msg.permissionMode)) session._planAllowed = false;
@@ -1318,9 +1323,9 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               if (!(session._planAllowed >= pend.ts)) session._planAllowed = false;   // a mode the person pressed SINCE is the newer act; one pressed before that answer is not (r15807)
               if (!(session._modeAccepted?.at >= pend.ts)) session._modeAccepted = null;
               if (pend.mode !== 'plan') session._beforePlan = null; else if (session._permissionMode !== 'plan') session._beforePlan = require('../conversation-ops.js').beforePlan(session);   // (read before the plan is saved)
-              session._permissionMode = pend.mode;
+              session._permissionMode = pend.mode; saysPlan(session, false);   // a person's act: the agent's own word is over
               try { require('../conversation-ops.js').handPick(session, { permission: pend.mode }); } catch { }   // 主开发 r15027: a mode a person set, confirmed by the CLI, is the conversation's (src/stated-picks.js)
-              if (session.sockName) persisted = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: pend.mode }, { durable: true }));   // round 2 (law B): the ack after the disk
+              if (session.sockName) persisted = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: pend.mode, modeSaid: session._modeSaid || undefined }, { durable: true }));   // round 2 (law B): the ack after the disk
             }
             if (!ok) global.__vsEvent?.('perm-mode-refused', pend.mode);
             persisted.then((pok) => { if (!ok || session._permissionMode === pend.mode) broadcastToSession(session, id, {   // (a yes only while that is still the run's mode, as the word's above: what moved it on told the pages; a refusal is always said)
