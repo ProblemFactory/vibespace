@@ -22,8 +22,11 @@
 //      account no CLI-login line, ONE plain line (a caption) in their place; the fact NOT READ, or one storage, offers them as before.
 //   ⑫b r11633 A6 (iii): the one storage line drawn right under the held note's sentence on its three surfaces — Properties (a fresh window), the
 //      card's popover, and the refusal bar (inside ⑨: the same bar drawn again with the fact planted «other»).
-//   ⑪c r11565 (2): the MENU half of M1 — a paired machine's stopped window lists its rows by that machine (a pool refused, its verdicts
-//      read; the verdict taken away refuses the row); ⑪ / ⑪b judge the REAL create message the page sent (r11565 (3)).
+//   ⑪c r11565 (2): the MENU half of M1 — a paired machine's stopped window lists its rows by that machine: a pool refused there, and every
+//      Antigravity account too, by its own sentence («runs on this machine only»: its sign-in never leaves here, the create refuses it), whatever that
+//      machine's verdict says; the verdicts are READ for a harness whose sign-in may be held there (Claude: offered with one, refused without);
+//      RED (last): a page built without that rule goes by the verdict for T too, and offers the account whose start is refused.
+//      ⑪ / ⑪b judge the REAL create message the page sent (r11565 (3)).
 //   ⑩ r11205 N2: the list's poll never waits on a request that does not answer, and an older answer of either kind changes nothing (r11214 P3);
 //   ⑦ M's card repaints when its row's `moving` flips;   ⑨ r11177 K1: the refusal bar of a dead window whose holder cannot
 //   serve names the holder and the way on, no other-account door;   ⑧ through the sidebar's own merge: another harness's stopped row reads as
@@ -37,9 +40,11 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
-import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';   // §113: the scratch import first
+import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, anchored } from './scratch.mjs';   // §113: the scratch import first
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { startChrome } from './cdp-page-target.mjs';   // the browser door (test-architecture §47h)
+import { loadPage } from './cdp-page-load.mjs';
+import { buildClientBundle } from './client-bundle.mjs';   // ⑪c's RED: a changed client built as the product builds its own
 import { checker } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r11444): THE ONE SCRUB of the Chrome this suite starts
 
@@ -394,26 +399,32 @@ ok(!!p11.w && !!p11.pressed && !p11.moveConfirm && p11.posts === 0 && !!p11.rest
 console.log('⑪b r11423 M1: the same one reading cures the same press for another harness (Claude): its restart resumes on the paired machine');
 const p11b = await restartOn('claude', PAIRED_C, 'CLI login');
 ok(!!p11b.w && !!p11b.pressed && !!p11b.restart && !!p11b.created && p11b.created.hostId === 'h-paired-1' && p11b.created.backend === 'claude', '…a paired machine\'s stopped Claude window: «Switch & restart» resumes on h-paired-1 too — its REAL create message (r11565 (3)) (RED at eed3569cf: no machine — the resume line was every harness\'s)', p11b);
-console.log('⑪c r11565 (2): the MENU half of M1 — a paired machine\'s stopped window lists its rows by THAT machine: a pool refused there, the machine\'s verdicts read');
-{
+console.log('⑪c r11565 (2): the MENU half of M1 — a paired machine\'s stopped window lists its rows by THAT machine: a pool refused there, and an account that runs on this machine only, whatever the machine\'s verdict');
+const awayMenu = (() => {
   const POOL = { id: 'agy-pool-c11', name: 'Pool C', type: 'pooled', pooled: true, backend: 'antigravity', loggedIn: true, current: null, currentName: null };
-  const menuOn = async (verdicts) => {
-    const w = await evalJs(`(() => { const acc = window.app._accounts; window.__accWas = acc.accounts; acc.accounts = [...(acc.accounts || []), ${JSON.stringify(POOL)}];
+  const CLAUDE = { id: 'cl-c11', name: 'Claude C', type: 'subscription', backend: 'claude', loggedIn: true };
+  const menuOn = async (verdicts, backend) => {
+    const w = await evalJs(`(() => { const acc = window.app._accounts; window.__accWas = acc.accounts; acc.accounts = [...(acc.accounts || []), ${JSON.stringify(POOL)}, ${JSON.stringify(CLAUDE)}];
       window.__hvWas = window.app._hostVerdicts; window.app._hostVerdicts = { ...(window.app._hostVerdicts || {}), 'h-paired-1': ${JSON.stringify(verdicts)} };
-      const win = window.app.wm.createWindow({ title: 'A paired machine stopped conversation (menu)', type: 'chat', openSpec: { backend: 'antigravity', backendSessionId: ${JSON.stringify('f00dface-0000-4000-8000-0000000000c1')}, hostId: 'h-paired-1', cwd: '/' } });
+      const win = window.app.wm.createWindow({ title: 'A paired machine stopped conversation (menu)', type: 'chat', openSpec: { backend: ${JSON.stringify(backend)}, backendSessionId: ${JSON.stringify('f00dface-0000-4000-8000-0000000000c1')}, hostId: 'h-paired-1', cwd: '/' } });
       window.app.showBillingSwitcher(win.id, { x: 420, y: 260 }); return win.id; })()`);
     const rows = await until(() => evalJs(`(() => { const all = document.querySelectorAll('.context-menu'), m = all[all.length - 1]; return m && m.getClientRects().length ? [...m.querySelectorAll('.context-menu-item')].map((x) => ({ text: x.textContent.trim(), off: x.classList.contains('context-menu-off'), why: (x.querySelector('.door-why') || {}).textContent || '' })) : null; })()`).catch(() => null), 5000, 100);
     await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((m) => m.remove()); const acc = window.app._accounts; if (window.__accWas) acc.accounts = window.__accWas; window.app._hostVerdicts = window.__hvWas; try { window.app.wm.closeWindow?.(${JSON.stringify(w)}); } catch { } return true; })()`);
     return rows || [];
   };
   const rowOf = (rows, re) => rows.find((r) => re.test(r.text)) || null;
-  const m1 = await menuOn({ [T.id]: { usable: true, how: 'host-held' } });
-  const pool = rowOf(m1, /Pool C/), t1 = rowOf(m1, /Move T/), s1 = rowOf(m1, /Move S/);
+  return async (verdicts, backend = 'antigravity') => { const m = await menuOn(verdicts, backend); return { pool: rowOf(m, /Pool C/), t: rowOf(m, /Move T/), s: rowOf(m, /Move S/), c: rowOf(m, /Claude C/) }; };
+})();
+const HELD_THERE = { [T.id]: { usable: true, how: 'host-held' } };   // that machine's verdict for T: it holds T's own login (S has none)
+const hereOnlyRow = (row, name) => !!row && row.off && row.why === `“${name}” runs on this machine only. On another machine, pick that machine’s own login.`;
+{
+  const { pool, t: t1, s: s1 } = await awayMenu(HELD_THERE);
   ok(!!pool && pool.off && /Pooled accounts/.test(pool.why), '⑪c a pooled account is REFUSED on the paired machine\'s window, its words said (RED at eed3569cf: the spec\'s machine unread, the pool offered as on this machine)', { pool });
-  ok(!!t1 && !t1.off && !!s1 && s1.off, '⑪c the machine\'s VERDICTS are read: T, held on that machine by its verdict, is offered; S, with none there, is refused by its own words', { t1, s1 });
-  const m2 = await menuOn({});
-  const t2 = rowOf(m2, /Move T/);
-  ok(!!t2 && t2.off, '⑪c CONTROL: the same menu with the machine\'s verdict for T taken away refuses T — the verdict above was what offered it', { t2 });
+  ok(hereOnlyRow(t1, T.name) && hereOnlyRow(s1, S.name), '⑪c an account that runs on this machine only is REFUSED on the paired machine\'s window by its own sentence: T, though that machine\'s verdict says it holds it, and S, with none there', { t1, s1 });
+  const { t: t2, s: s2 } = await awayMenu({});
+  ok(hereOnlyRow(t2, T.name) && hereOnlyRow(s2, S.name), '⑪c CONTROL: the same menu with the machine\'s verdict for T taken away — nothing changes, both refused by the same sentence', { t2, s2 });
+  const { c: c1 } = await awayMenu({ 'cl-c11': { usable: true, how: 'host-held' } }, 'claude'), { c: c2 } = await awayMenu({}, 'claude');
+  ok(!!c1 && !c1.off && !!c2 && c2.off, '⑪c the machine\'s VERDICTS are read where a sign-in may be held there: a Claude account it holds is offered on its stopped window, and without that verdict refused', { c1, c2 });
 }
 console.log('⑬ r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — the switcher offers it, refuses one answering, and THE PAGE\'s own tail starts it where the answer names');
 {
@@ -457,6 +468,22 @@ console.log('⑬ r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — the switc
   const d = await pressOn(liveRow('idle'), { ok: false, code: 'live-not-proven', live: true, restartOn: null, from: S.id, to: S.id, row: 'back', parts: [{ key: 'Its program could not be proven ended, so it was neither moved nor started again. It stays on {from}; resume it there once it has ended.', params: { from: 'Live S13d' } }] });
   ok(d.pressed === true && d.resumed === null && (await evalJs('window.__resumes.length')) === 0 && (await toastSays('Its program could not be proven ended, so it was neither moved nor started again. It stays on Live S13d; resume it there once it has ended.')) === true,
     '⑬ (d) not proven gone: nothing started (no resume), the words say where it stays and what to do', d);
+}
+
+console.log('⑪c RED (last: the page is loaded anew): the same menu on a page built WITHOUT the rule «runs on this machine only»');
+{
+  const RED = path.join(ROOT, 'red-here-only'), LIFECYCLE = 'src/lib/session-lifecycle.js';
+  fs.cpSync(path.join(REPO, 'src'), path.join(RED, 'src'), { recursive: true });
+  fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(RED, 'node_modules'));
+  fs.writeFileSync(path.join(RED, LIFECYCLE), anchored(fs.readFileSync(path.join(REPO, LIFECYCLE), 'utf8'), '      if (rHostId && a.hereOnly) return t(', '      if (false) return t(', 'the billing menu without «runs on this machine only»'));
+  buildClientBundle({ repo: REPO, root: RED, outFile: path.join(WT, 'public', 'bundle.js') });   // the hub serves it by its own route
+  await cdp('Network.enable'); await cdp('Network.setCacheDisabled', { cacheDisabled: true });
+  await loadPage(cdp, `http://127.0.0.1:${PORT}/?c=red`);
+  // the new page's own list first: both rows there with the field the rule reads, their sign-in read (a sign-in not read yet refuses nothing)
+  const known = await until(() => evalJs(`${JSON.stringify([S.id, T.id])}.every((id) => ((window.app._accounts || {}).accounts || []).some((x) => x.id === id && x.hereOnly === true && x.loggedIn === true && (!x.facts || x.facts.state === 'read')))`).catch(() => false), 30000, 200);
+  const held = known ? await awayMenu(HELD_THERE) : {}, none = known ? await awayMenu({}) : {};
+  ok(!!known && !!held.t && !held.t.off && !!held.s && held.s.off && !hereOnlyRow(held.s, S.name) && !!none.t && none.t.off && !hereOnlyRow(none.t, T.name),
+    '⑪c RED CONTROL: without the rule the menu goes by that machine\'s verdict — T, held there, is OFFERED (its start is refused by the create); without the verdict T, and S, are refused by other words', { known, held, none });
 }
 
 sock.close();
