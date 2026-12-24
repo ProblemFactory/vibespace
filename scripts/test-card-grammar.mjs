@@ -621,6 +621,11 @@ if (B) {
     const q = '"\\'.repeat(3000), wide = itemOf(M, call(`copy ${q}`, { headers: { 'x-rclone-cwd': `/${q}`, 'x-rclone-lands': `/${q}` } }));
     ok(!!wide && wide.status === 'open' && wide.card.tech.length === 3 && wide.card.cut.length === 3 && JSON.stringify(wide.card).length < 24000, 'three lines of quotes and backslashes, each past the bound, still file their item (inside the store\'s 24 000 characters)', wide && JSON.stringify(wide.card).length);
   }
+  {
+    // the text is whole and each line is its own: that the page DRAWS it so (a box that scrolls, not one inline run) is test-channel-api-chrome ⑪; here, the rule it rests on
+    const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8').split('\n').filter((l) => l.startsWith('.chan-api-card .chan-api-tech .chan-api-url {')), block = (l) => /\bdisplay: block;/.test(l) && /max-height: \d+em;/.test(l) && /overflow: auto;/.test(l);
+    ok(css.length === 1 && block(css[0]) && !block(css[0].replace('display: block; ', '')), 'a technical line of the call\'s card is a block of its own that scrolls inside its height (RED: the same rule without the block)', css);
+  }
   // ── a Background job's card ──
   const strip = (M, item) => { const d = new El('div'); d.innerHTML = M.runFactsHtml(item, (x, p) => (p ? x.replace(/\{(\w+)\}/g, (m, key) => (p[key] !== undefined ? String(p[key]) : m)) : x), { strip: true }); return d; };
   const jobItem = (o) => { const c = VJ.askCardOf({ who: 'Chat A', job: { label: 'bot', kind: 'service' }, entries: [{ name: 'TOK', label: 'Telegram bot' }], program: { path: '/usr/bin/python3' }, folder: '/home/u', ...o }), id = (++k).toString(16).padStart(16, '0'); return { c, item: todos.add(`jobs-${id}`, { origin: 'vault', kind: 'action', urgency: 'normal', by: 'agent', sessionName: 'Chat A', text: c.text, detail: c.detail, i18n: c.i18n, facts: c.facts, action: { type: 'vault-job-ask', askId: `vj-${id}`, jobId: 'jb-0000aaaa', conv: 'conv-a', rev: 1, e0: 'secrets:secret:k1#secret' } }) }; };

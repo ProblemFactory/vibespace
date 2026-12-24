@@ -8697,7 +8697,7 @@ label.chan-cap-row { cursor: default; }
 .chan-api-chip[hidden] { display: none; }
 .chan-api-card .chan-api-tech summary { cursor: pointer; color: var(--text-secondary); font-size: 11px; }
 .chan-api-card .chan-api-tech { display: flex; flex-direction: column; gap: 2px; }
-.chan-api-card .chan-api-tech .chan-api-url { max-height: 16em; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 11px; margin-top: 4px; } /* row B-60d4: a command is drawn whole, however long, and scrolls inside its line (Approve stays within reach) */
+.chan-api-card .chan-api-tech .chan-api-url { display: block; max-height: 16em; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 11px; margin-top: 4px; } /* row B-60d4: a command is drawn whole, however long, and scrolls inside its line (Approve stays within reach); a BLOCK of its own: inside a fold a <code> is inline, where no height holds and the lines run into one */
 .chan-api-card .chan-api-hdr, .chan-api-card .chan-api-bodyline { font-size: 11px; }
 .chan-api-card .chan-api-body { margin: 2px 0 0; max-height: 14em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
 .chan-api-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }

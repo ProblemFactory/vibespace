@@ -29,8 +29,14 @@
 //      failed fetch and a line that cannot be worded; «No calls yet»; a re-draw patches the keyed rows in place
 //      (PNG api-log-hub-shape.png). RED CONTROL = the base: the box squeezed to 0 px, nothing while loading, «No calls
 //      yet» for a 500
-// PNGs (for the owner): $API_CHROME_SHOTS (default: the scratch dir) api-dialog-zh.png, api-card-chat-zh.png,
-// api-card-phone-zh.png, foryou-api-row-zh.png (the For-you row: the card's title, the call folded). Run: node scripts/test-channel-api-chrome.mjs
+//   ⑪ THE LONGEST CARD ON A PHONE (row B-60d4): a storage's command past the bound of its For-you item, on a 390 px touch page — the
+//      item says how long the command is, how much of it stands there and where the whole is, above its Approve; the card in the chat holds
+//      every character, each technical line a box of its own, the command scrolling inside its box to its last word, the card no taller than
+//      the screen. RED CONTROL: the same read of the same card with those lines drawn inline. The storage is a planted record nobody
+//      connects, its program a stand-in that runs nothing; the command is never approved
+// PNGs (for the owner): $API_CHROME_SHOTS, or a folder of this suite's under $VS_UI_SHOTS_DIR (the kit's --shots), else the scratch dir:
+// api-dialog-zh.png, api-card-chat-zh.png, api-card-phone-zh.png, foryou-api-row-zh.png (the For-you row: the card's title, the call folded),
+// api-card-longest-phone-zh.png + foryou-longest-phone-zh.png (⑪). Run: node scripts/test-channel-api-chrome.mjs
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -60,13 +66,19 @@ const until = async (fn, ms = 15000) => { const end = Date.now() + ms; for (;;) 
 const VNC_ENV = await vncEnv();
 const ROOT = scratch('chapi-chrome');
 const wt = path.join(ROOT, 'wt'), BIN = path.join(ROOT, 'bin'), FAKE = path.join(ROOT, 'fake'), STUB = path.join(ROOT, 'stub');
-const SHOTS = process.env.API_CHROME_SHOTS || ROOT;
+const SHOTS = process.env.API_CHROME_SHOTS || (process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-channel-api-chrome') : ROOT);
 for (const d of [wt, BIN, FAKE, STUB, SHOTS]) fs.mkdirSync(d, { recursive: true });
 const fakeHome = scratchHome('chapi-chrome-home', fs);
 const chromeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'chapi-chrome-h-')), chromeRun = fs.mkdtempSync(path.join(os.tmpdir(), 'chapi-chrome-run-'));
 fs.chmodSync(chromeRun, 0o700);
 for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin', 'scripts/fixtures']) fs.cpSync(path.join(repo, f), path.join(wt, f), { recursive: true });
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
+// ⑪'s STORAGE, in its store's own file before the hub reads it: a record nobody connects, and a stand-in for its program (it answers the
+// pinned version — no install, no upgrade — and runs nothing)
+const STORE = { id: 'reports', name: 'Reports', type: 's3', bucket: 'reports', endpoint: 'https://storage.example.test', desired: 'unmounted' };
+fs.mkdirSync(path.join(wt, 'data/bin'), { recursive: true });
+fs.writeFileSync(path.join(wt, 'data/bin/rclone'), `#!/bin/sh\ncase "$1" in version) echo "rclone ${require(path.join(repo, 'src/rclone-pin.js')).VERSION}";; *) echo "the stand-in runs nothing" >&2; exit 1;; esac\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(wt, 'data/mounts.json'), JSON.stringify({ mounts: [STORE], shares: [] }));
 fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${JSON.stringify(require(path.join(repo, 'package.json')).version)};\n`);
 const build = (out) => buildClientBundle({ repo, root: wt, outFile: path.join(wt, out) });
 // THE CONTROL BUNDLE first: the card's Approve answers without the frozen digest it was drawn from
@@ -154,10 +166,10 @@ const grant = await api('PUT', `/api/channels/api/${encodeURIComponent(credId)}/
 ok(grant.status === 200, 'the agent is granted "Read + write, ask each" on the account', grant);
 
 let goN = 0;
-const agentCalls = async (method, p, body) => {
+const agentCalls = (method, p, body) => agentAsks(`vibespace-channels api request ${credId} ${method} ${p}${body ? ` --body '${JSON.stringify(body)}'` : ''}`, { cred: credId, method, host: 'slack.com', path: p, body: body === undefined ? undefined : JSON.stringify(body) });
+const agentAsks = async (command, call) => {
   goN++;
-  const call = { cred: credId, method, host: 'slack.com', path: p, body: body === undefined ? undefined : JSON.stringify(body) };
-  fs.writeFileSync(path.join(FAKE, `go-${goN}.json`), JSON.stringify({ command: `vibespace-channels api request ${credId} ${method} ${p}${body ? ` --body '${JSON.stringify(body)}'` : ''}`, call }));
+  fs.writeFileSync(path.join(FAKE, `go-${goN}.json`), JSON.stringify({ command, call }));
   const t = await until(() => { try { return fs.readFileSync(path.join(FAKE, `ans-${goN}.txt`), 'utf-8'); } catch { return null; } }, 20000);
   const sp = (t || '').indexOf(' ');
   let json = null; try { json = JSON.parse(t.slice(sp + 1)); } catch {}
@@ -167,7 +179,7 @@ const cards = async () => ((await api('GET', '/api/channels/api')).json || {}).c
 
 // ── CHROME ──
 await until(async () => (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).ok, 20000);
-async function newPage({ lang = 'zh', width = 1400, height = 1000, control = false } = {}) {
+async function newPage({ lang = 'zh', width = 1400, height = 1000, control = false, touch = false } = {}) {
   const t = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
   const ws = new WebSocket(t.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((res) => ws.on('open', res));
@@ -175,7 +187,8 @@ async function newPage({ lang = 'zh', width = 1400, height = 1000, control = fal
   ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method && on.has(m.method)) on.get(m.method)(m.params); });
   const cdp = (method, params = {}) => new Promise((res) => { const id = ++seq; pend.set(id, res); ws.send(JSON.stringify({ id, method, params })); });
   await cdp('Runtime.enable'); await cdp('Page.enable');
-  await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: touch ? 2 : 1, mobile: width < 600 });
+  if (touch) { await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] }); }
   if (control) {   // the CONTROL: this page runs the bundle whose card answers without the frozen digest
     const body = fs.readFileSync(path.join(wt, 'public/bundle-control.js')).toString('base64');
     on.set('Fetch.requestPaused', (p) => cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/javascript' }], body }));
@@ -278,7 +291,7 @@ const opened = await p1.evaljs(`(async () => {
   return false; })()`);
 ok(!!opened, `the API access… dialog opens (${opened})`);
 const dlg = await until(() => p1.evaljs(`(() => { const d = document.getElementById('chan-api-dialog'); if (!d || !d.querySelector('.chan-api-logrow')) return null; return { text: d.innerText, cred: [...d.querySelectorAll('.chan-api-cred option')].map((o) => o.textContent), tiers: [...d.querySelectorAll('.chan-api-row')].map((r) => ({ key: r.dataset.key, tier: r.querySelector('.chan-api-tier').value })), shapes: [...d.querySelectorAll('.chan-api-shape')].map((s) => ({ text: s.innerText, revoke: !!s.querySelector('button') })), sens: (d.querySelector('.chan-api-sensitive') || {}).textContent || '', logs: d.querySelectorAll('.chan-api-logrow').length }; })()`), 15000);
-ok(gateOf(dlg) && dlg.cred.length === 1 && verdictOf(/^Channels|^频道/.test(dlg.cred[0])), 'the dialog: ONE credential picker labelled by its source', dlg && dlg.cred);
+ok(gateOf(dlg) && dlg.cred.length === 2 && gateOf(/^Channels|^频道/.test(dlg.cred[0])) && dlg.cred[1] === `存储挂载 · ${STORE.name}`, 'the dialog: ONE credential picker, each credential labelled by its source (the account, ⑪\'s storage)', dlg && dlg.cred);
 ok(verdictOf(/档位：读写，每次询问|所在档位：读/.test(seen1 && seen1.cc[0].text || '')) || verdictOf(/所在档位：(?!write)/.test(seen1 && seen1.cc[0].text || '')), 'the card words its tier as the dialog does (not the raw id)', seen1 && seen1.cc[0].text);
 ok(gateOf(dlg) && dlg.tiers.length === 1 && dlg.tiers[0].key === `agent:${sid}` && dlg.tiers[0].tier === 'write-ask', 'the dialog: the agent\'s row at "Read + write, ask each"', dlg && dlg.tiers);
 ok(gateOf(dlg) && gateOf(/delete/.test(dlg.sens)) && !/\\\/|\^/.test(dlg.sens), 'the dialog: the vendor\'s sensitive list, worded (no regex source)', dlg && dlg.sens);
@@ -468,6 +481,40 @@ console.log('⑩ the API log is never blank: the hub\'s shape under a full roste
   const empty = await until(async () => { const v = await look(pE); return v && v.text.trim() && v.text.trim() !== '加载中…' ? v : null; }, 10000);
   ok(gateOf(empty) && empty.text.trim() === '还没有调用' && !empty.err && empty.rows === 0, `a credential with no calls says 「${empty && empty.text.trim()}」`, empty);
   pE.close();
+}
+
+// ⑪ THE LONGEST CARD ON A PHONE (row B-60d4)
+console.log('⑪ a storage\'s long command on a phone: its For-you item says what it does not show, its card in the chat holds the whole and stays on the screen');
+{
+  const cred = `mount:${STORE.id}`, N = 100, last = `draft-${N}.txt`;
+  const given = await api('PUT', `/api/channels/api/${encodeURIComponent(cred)}/grants`, { grants: [{ principal: { kind: 'agent', id: sid, name: 'api-agent' }, tier: 'write-ask' }] });
+  // a download to a folder that is not the conversation's: three technical lines (the command, where it runs, where it lands). Asked, never approved
+  const words = ['copy', 'VS:reports/2026', '/srv/reports-archive', ...Array.from({ length: N }, (_, i) => ['--exclude', `quarter-${1 + (i % 4)}/draft-${String(i + 1).padStart(3, '0')}.txt`]).flat()], whole = `rclone ${words.join(' ')}`;
+  const asked = await agentAsks(`vibespace-channels api ${cred} ${whole}`, { cred, rclone: words, cwd: ROOT });
+  const pid = asked.json && asked.json.proposal && asked.json.proposal.id;
+  ok(given.status === 200 && asked.status === 202 && gateOf(pid) && whole.length > 2000 && whole.endsWith(last), `a storage's command of ${whole.length} characters waits for the person`, { given: given.status, asked: String(asked.raw).slice(0, 400) });
+  const p = await newPage({ lang: 'zh', width: 390, height: 844, touch: true });
+  await p.evaljs('app.ready.then(() => new Promise((r) => setTimeout(r, 800)))');
+  const OFF = `(root) => [...root.querySelectorAll('*')].filter((e) => e.offsetWidth && (e.getBoundingClientRect().right > innerWidth + 0.5 || e.getBoundingClientRect().left < -0.5)).map((e) => e.className + ' ' + Math.round(e.getBoundingClientRect().right))`;
+  // the item first: a phone opens on the page of what waits; a folded row opens with a tap
+  const item = await until(() => p.evaljs(`(async () => { const it = [...document.querySelectorAll('#phone-home .ut-item')].find((r) => /rclone copy VS:reports/.test(r.textContent)); if (!it || !it.offsetWidth) return null; if (!it.classList.contains('ut-open')) { it.click(); await new Promise((r) => setTimeout(r, 500)); } const cut = it.querySelector('.ut-api-cut'), a = it.querySelector('.ut-proposal-approve'); if (!cut || !cut.offsetWidth || !a || !a.offsetWidth) return null; a.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 400)); return { cut: cut.textContent, above: cut.getBoundingClientRect().bottom <= a.getBoundingClientRect().top + 0.5, off: (${OFF})(it), title: it.querySelector('.ut-text').textContent }; })()`), 30000);
+  ok(gateOf(item) && item.cut.includes(String(whole.length)) && item.cut.includes('1999') && gateOf(item.above) && !item.off.length && item.title.includes(String(whole.length)), `390 px: the item says above its Approve that the command is ${whole.length} characters long and how much of it stands there; nothing of it is off-screen`, item);
+  ok(verdictOf(await p.shot('foryou-longest-phone-zh.png')), 'foryou-longest-phone-zh.png');
+  await openChat(p);
+  const read = () => p.evaljs(`(async () => { const c = document.querySelector('.chat-api-cards .chan-api-card[data-key=${JSON.stringify(pid)}]'); if (!c || !c.offsetWidth) return null; const d = c.querySelector('.chan-api-tech'); d.open = true; c.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 400));
+    const R = (e) => e.getBoundingClientRect(), u = [...c.querySelectorAll('.chan-api-url')], a = c.querySelector('.chan-api-approve'), l = u[0], tn = l && l.firstChild; if (!tn || !a) return null;
+    const g = document.createRange(); g.setStart(tn, tn.length - ${last.length}); g.setEnd(tn, tn.length); l.scrollTop = l.scrollHeight; const e = g.getBoundingClientRect(), b = R(l), lastSeen = e.top >= b.top - 1 && e.bottom <= b.bottom + 1; l.scrollTop = 0;
+    return { lines: u.map((x) => x.textContent), apart: u.every((x, i) => !i || R(x).top >= R(u[i - 1]).bottom - 0.5), scrolls: l.clientHeight > 0 && l.scrollHeight > l.clientHeight + 1, lastSeen, card: Math.round(R(c).height), line: Math.round(R(l).height), screen: innerHeight, off: (${OFF})(c) }; })()`);
+  const right = (r) => !!r && r.apart && r.scrolls && r.lastSeen && r.card <= r.screen;
+  const card = await until(read, 30000);
+  ok(gateOf(card) && card.lines.length === 3 && card.lines[0] === whole && card.lines[1] === `in ${ROOT}` && card.lines[2] === 'lands at /srv/reports-archive', '390 px: the card in the chat holds the command\'s every character, the folder it runs in and where it lands', card);
+  ok(right(card) && !card.off.length, `390 px: each of the three is a box of its own; the command scrolls inside its box (${card && card.line} px) to its last word; the card (${card && card.card} px) is no taller than the screen (${card && card.screen} px), nothing of it off-screen`, card);
+  ok(verdictOf(await p.shot('api-card-longest-phone-zh.png')), 'api-card-longest-phone-zh.png');
+  await p.evaljs(`(() => { const s = document.createElement('style'); s.textContent = '.chan-api-card .chan-api-tech .chan-api-url { display: inline !important; }'; document.head.append(s); return 1; })()`);
+  const inline = await until(read, 10000);
+  ok(gateOf(inline) && !inline.apart && !inline.scrolls && !right(inline), 'RED CONTROL: the same read of the same card with its lines drawn inline: they run into one and nothing scrolls', inline && { ...inline, lines: inline.lines.length });
+  p.close();
+  await api('POST', `/api/channels/api/proposals/${pid}/reject`, {});
 }
 
 { // B-a2fc (主开发 r16016): what the hub started, ended by identity while the hub lives, judged; then what still runs, read
