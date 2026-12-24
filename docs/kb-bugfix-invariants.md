@@ -1236,6 +1236,7 @@
 - (2026-12-24) A WINDOW DRAWN AGAIN KEPT THE START OF THE LIST BEFORE (主开发 r16897; by reading): the lines between the two starts were on no page, and nothing said so. 不变量 = a start belongs to the list it was learned for; an answer still on its way for that list writes nothing ⇒ «THE LIST BEFORE»
 - (2026-12-24) A READER WAS THROWN TO THE END WHEN THEIR WINDOW WAS DRAWN AGAIN (主开发 r16897, row B-54e3): a hub begun again, a list made anew, a file replaced. 不变量 = who draws a window again writes the reader's own card first and lands on it, or says once that it could not ⇒ «KEEPS THEIR PLACE»
 - (2026-12-24) THE NEWEST MESSAGES CAME WHILE THE PAGE A PERSON READ WAS STILL TO BE HAD (主开发 r16897 / r16940, row B-54e3). 不变量 = a window drawn anew under a reader shows its old cards until their page is home; both are laid in one task ⇒ «THE OLD CARDS STAY»
+- (2026-12-24) A CHAT AT ITS END LOST ITS LAST LINES WHILE THE PERSON TYPED (B-7b3d) — 不变量 = who stands at the end stands there when the list's box shrinks or a line of the page's own comes, in the same frame; who reads or scrolls is not moved (kb-bugfix-invariants)
 
 ## A MESSAGE TYPED TO CODEX WHILE ANOTHER MACHINE'S LINK WAS DOWN WAS TAKEN AND LOST (row B-a134, 主开发 r16545 / r17246, lane card-door-in-chat, 2026-12-23)
 
@@ -14111,3 +14112,11 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - 不变量: what is not of the list is laid when it comes and never twice; what is of the list is laid at the swap, in its order.
 - 不变量: a new act a person can reach from a card gets its row in the suite's `ACTS`, a new fact of an answer its row in `LIVE_KEYS`.
 - GATE: test-chat-picture (fast; most rules above have a red copy there), over the stand-in window it shares with test-chat-place (scripts/lib/chat-window-stand.mjs).
+
+## A CHAT AT ITS END LOST ITS LAST LINES WHILE THE PERSON TYPED (row B-7b3d, 主开发 r17257, lane bl-tests-chrome, 2026-12-24 — found beside a test's red, by reading and then measured; no report)
+- WHAT A PERSON SAW: the last lines of an answer went out of view as a message of several lines was typed, and came back with the next card. «Stop did not reach the agent: nothing was stopped» was written below the edge of the list, where nobody saw it. Measured: 60 px of the last card after five lines typed at the desk, 118 px at a phone's size; now none.
+- WHY: the follow of the live tail answers cards; the list's box changing its height, and a line of the page's own, asked for nothing.
+- REFUTED on the way: that the message box's own measure (one line high for a moment) cut the list's scroll. In Chrome it does not; Safari has not been measured.
+- THE CURE: src/lib/chat-end.js. The list's box by one observer, the page's own lines by the one door they all pass (`appendSystem`), never a call at a cause ⇒ kb-file-structure «A VIEW AT ITS END STAYS».
+- 不变量: who stands at the end stands there in the same frame, whatever takes the room. Who stood there is read off the page as it was BEFORE the change, never off the pin alone: a reader is not moved by a pixel. Who is moving the view is not taken back, not even in the first frame of a notch. What is known only after the fact is not guessed: a distance that cannot be known moves nobody.
+- Gate: test-chat-end, test-chat-end-chrome (the page as it was is its red).

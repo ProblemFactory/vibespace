@@ -1052,7 +1052,7 @@ class ChatRenderers {
    * @param {HTMLElement} opts.messageList - Message list DOM element
    * @param {Function} [opts.onPermissionResolve] - Called when a permission is resolved (allow/deny)
    */
-  constructor({ ws, sessionId, app, backend = 'claude', compact, messageList, onPermissionResolve, onFork, onRewind, canRewind, belowFloor = null, onMsgMenu, getSessionCtx, onSendText, onOpenModelPicker, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null, queueChipFor = null, resumeCancelWords = null }) {
+  constructor({ ws, sessionId, app, backend = 'claude', compact, messageList, ownLine, onPermissionResolve, onFork, onRewind, canRewind, belowFloor = null, onMsgMenu, getSessionCtx, onSendText, onOpenModelPicker, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null, queueChipFor = null, resumeCancelWords = null }) {
     // Is THIS collab card the one the next row would coalesce into, on a turn
     // that is still streaming? Only the VIEW knows (it owns the streaming flag
     // and the message list), and the answer decides live age vs frozen span.
@@ -1062,6 +1062,7 @@ class ChatRenderers {
     // lane peer-card-fold: a peer card's Show / Hide is the VIEW's state keyed by message id ({isOpen, set}) — a
     // live patch, a fold pass, a reconnect rebuild and a trim re-render the card from it, never from the element
     this._peerFold = peerFold || null;
+    this._ownLine = ownLine || null; // B-7b3d: the view's door for a line of the page's own (chat-end.js)
     this._onSendText = onSendText || null; // in-chat action buttons send through the live input (null = view-only)
     this._onOpenModelPicker = onOpenModelPicker || null; // B-e243: the conversation's OWN model picker opened as the status bar's click does (null = no picker here)
     this._onQueueChipClick = onQueueChipClick || null; // clicking a 'queued' chip steers that message (live windows only)
@@ -2422,7 +2423,13 @@ class ChatRenderers {
    * metadata extracted from system.init messages, so ChatView can apply them.
    * Returns null if the message should not be rendered (e.g. system.init).
    */
+  /** a record's row is a card: the follow of cards is its own, never the page's own line's door (B-7b3d) */
   renderSystemMsg(msg) {
+    const own = this._ownLine; this._ownLine = null;
+    try { return this._systemRowOf(msg); } finally { this._ownLine = own; }
+  }
+
+  _systemRowOf(msg) {
     const text = msg.content?.[0]?.text || '';
     // A BROWSER SESSION'S START / END (2026-09-27, the owner: "在聊天界面…看到 session 的开始和结束"): a VibeSpace card
     // drawn like the takeover / handback cards, never agent text; the end card opens the replay of that session
@@ -3393,7 +3400,8 @@ class ChatRenderers {
     const el = document.createElement('div');
     el.className = 'chat-msg chat-msg-system';
     el.innerHTML = `<div class="chat-system">${escHtml(text)}</div>`;
-    this._messageList.appendChild(el); this.addWrapToggles(el); this.addOpenInEditorBtn(el);
+    const put = () => { this._messageList.appendChild(el); this.addWrapToggles(el); this.addOpenInEditorBtn(el); };
+    if (this._ownLine) this._ownLine(put); else put();
     return el;
   }
 

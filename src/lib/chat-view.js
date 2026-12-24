@@ -60,6 +60,7 @@ import { turnPreviewOf, wordsBack } from '../assistant-note.js'; // PURE (B-40f8
 import { collabTrafficStats, collabHeadText, collabRunPart, subAgentStreamLabel } from '../collab-row.js';
 import { TEXT_WINDOW } from '../text-window.js';
 import { createConnectionNotice } from './connection-notice.js'; // a connection state is ONE live notice (lane connection-notice-once)
+import { keepEnd, HAND_MS } from './chat-end.js'; // B-7b3d: a view that stands at its end stays there when the list's box or a line of the page's own takes the room
 import { timeOn } from './owner-facts.js'; // the notice's time is the owner's clock: 24-hour, the page's zone (src/when-words.js)
 import { attachSlab, pageSeen } from './view-visibility.js'; // perf r1: which slab an attach asks for // PURE: the attach slab's numbers (the rescue's harm bound reads maxRecords)
 import { heldText } from './jobs-layout.js';
@@ -718,6 +719,9 @@ class ChatView {
       this._runsTimer = setTimeout(() => this._updateRuns(), 180);
     });
     this._runsObserver.observe(this._messageList, { childList: true });
+    // B-7b3d: a view at its end stays there. Not while a needs card opened by hand holds lent room: the card stands still and the room gives way (_roomCheck)
+    this._endKeeper = keepEnd(this._messageList, { may: () => this._pinned && !this._suspended && !this._disposed && !this._needsCards?._lent,
+      moving: () => this._handOnList(), keep: () => this._keepAtEnd(), follow: () => this._scrollToBottom(), seen: () => this._geomSeen, acted: (t) => this._readerActedSince(t) });
     this._runExpanded = new WeakSet(); // first member of runs the user opened
     // Runs the user opened DELIBERATELY while they were NOT the live tail —
     // exempt from the pinned auto-refold in _updateRuns (2026-09-06: that
@@ -751,6 +755,7 @@ class ChatView {
     // Renderers (extracted rendering methods)
     this._renderers = new ChatRenderers({
       subagentKnown: (id) => !!this._messages?.some((m) => m?.taskInfo?.subId === id), // lane agy-subagent-cards: a conversation:// link's sub has a card here
+      ownLine: (put) => (this._endKeeper ? this._endKeeper.line(put) : put()), // B-7b3d: a line of the page's own, in view for who stands at the end
       getSessionCtx: () => this._getSessionIds(), // view-only/terminated windows keep host+cwd via openSpec
       resumeCancelWords: (c) => this._resumeCancelSay(c), // r12958 (6): this page's Cancel ended the load — «You cancelled», said once
       // lane door-healthy-chat: how many permission prompts this conversation has shown (the loaded ones + the pending set) — the third offers «let it work in this folder»
@@ -1085,6 +1090,7 @@ class ChatView {
       scrollTick = true;
       requestAnimationFrame(() => {
         scrollTick = false;
+        const shWas = this._geomSeen?.sh;   // B-7b3d: as the last scroll was told, for `stays` below
         if (this._suspended) return; // hidden-desktop window: geometry is meaningless, decide nothing
         const { scrollTop, scrollHeight, clientHeight } = this._messageList;
         this._geomSeen = { st: Math.round(scrollTop), sh: scrollHeight, ch: clientHeight, t: Date.now() }; // _armScrollFine's
@@ -1176,6 +1182,7 @@ class ChatView {
             this._scrollToBottom();
             return;
           }
+          if (this._endKeeper?.stays(shWas)) { this._scrollToBottom(); return; }   // B-7b3d: the box got smaller since this scroll, or its end is owed still
           this._setPinned(false, 'scrolledAway', { st: Math.round(scrollTop), wheelAgo: this._lastUserScrollAt ? Date.now() - this._lastUserScrollAt : -1 });
           this._scrollBtn.classList.remove('hidden');
         }
@@ -1726,6 +1733,9 @@ class ChatView {
         this._channelTouches?.onTouch(msg);
       }
     };
+    // B-7b3d: a session's end takes a line of the page's own away and writes others in its place — ONE change of them (chat-end.js `line`)
+    const handle = this._handler;
+    this._handler = (msg) => (msg.type === 'exited' && msg.sessionId === sessionId && this._endKeeper ? this._endKeeper.line(() => handle(msg)) : handle(msg));
     this.ws.onGlobal(this._handler);
     // seed the held chip once — the digest rides broadcasts, and a window
     // opened while notifications are already held would otherwise wait for
@@ -4765,9 +4775,12 @@ class ChatView {
     const h = this._forkHold = { source: (spec && spec.backendSessionId) || null, spec, sent: this._forkSends || 0, asking: false, ac: typeof AbortController === 'function' ? new AbortController() : null, onList: null, el: null };
     if (win) win._forkHeld = true;
     this._resumeCancelPressedAt = 0; this._resumeCancelSaid = false; clearTimeout(this._resumeCancelTimer); this._resumeCancelTimer = null;
-    if (this._resumeLoadingFact) this._resumeLoadingSay({ state: 'none' });   // the loading line goes (its Cancel would end nothing now)
-    if (this._resumeBar) { try { this._resumeBar.remove(); } catch { } this._resumeBar = null; }
-    const el = this._renderers.appendSystem(t('Waiting for VibeSpace to say whether this fork became a conversation.')); el.classList.add('chat-resume-loading'); h.el = el;
+    const swap = () => {   // one change of the page's own lines (B-7b3d)
+      if (this._resumeLoadingFact) this._resumeLoadingSay({ state: 'none' });   // the loading line goes (its Cancel would end nothing now)
+      if (this._resumeBar) { try { this._resumeBar.remove(); } catch { } this._resumeBar = null; }
+      return this._renderers.appendSystem(t('Waiting for VibeSpace to say whether this fork became a conversation.'));
+    };
+    const el = this._endKeeper ? this._endKeeper.line(swap) : swap(); el.classList.add('chat-resume-loading'); h.el = el;
     try { this._chatInput?.setHeld?.(true); } catch { }
     h.onList = (m) => { if (m && m.type === 'active-sessions') this._askForkWord(); };
     try { this.ws?.onGlobal?.(h.onList); } catch { }
@@ -4785,7 +4798,7 @@ class ChatView {
     if (this._forkHold !== h || this._disposed || !word) return;
     if (word.live) this._forkHoldEnds(h, 'live');
     else if (word.landed) this._forkHoldEnds(h, 'landed', word);
-    else if (word.ended) this._forkHoldEnds(h, 'ended');
+    else if (word.ended) { const ends = () => this._forkHoldEnds(h, 'ended'); if (this._endKeeper) this._endKeeper.line(ends); else ends(); }   // one change of the page's own lines (B-7b3d)
   }
   /** the hold ends with the hub's word: LIVE — the window re-attaches as any window does; LANDED — the window names THAT conversation (its
    *  spec, its row by the owed-recipe road) and the rescue runs from the spec just written (S1); ENDED — the mark, the drop, the words (S2),
@@ -8716,6 +8729,19 @@ class ChatView {
     this._forceScrollToBottom();
   }
 
+  /** B-7b3d: did the person move the view just now (a wheel, a finger, a paging key, the scrollbar taken) or hold its scrollbar? A notch begins with a frame
+   *  or two at the end still: what comes in just those frames must not take it back. By the act's own stamp, never by `_reaimT`: the scroll's end of a write of OURS clears
+   *  that one while the hand still moves */
+  _handOnList() { return !!this._pointerDownOnScrollbar || Date.now() - Math.max(this._lastPositionAt || 0, this._gutterPressAt || 0) < HAND_MS; }
+
+  /** B-7b3d (chat-end.js): the end, written in THIS frame, before its paint; the chain behind it mutes our own scroll event and converges */
+  _keepAtEnd() {
+    this._traceExpect('endKept');
+    this._messageList.scrollTop = this._messageList.scrollHeight;
+    this._listMovedAt = performance.now(); // B-ef04: what stands under a still pointer moved
+    this._scrollToBottom();
+  }
+
   /** B-ef04: did the list move the row `key` under a STILL pointer just now? — a row other than the aimed one, the list moved BY
    *  ITSELF after the person last chose where to point (a move of the pointer, the end of their own scroll) and within ARM_MS of
    *  `now` (press-arm.js pressVerdict). Never moved, the aimed row itself, or chosen since ⇒ no. */
@@ -11043,6 +11069,7 @@ class ChatView {
     if (this._autoFillT1) { clearTimeout(this._autoFillT1); this._autoFillT1 = null; }
     if (this._autoFillT2) { clearTimeout(this._autoFillT2); this._autoFillT2 = null; }
     if (this._runsObserver) { this._runsObserver.disconnect(); this._runsObserver = null; }
+    this._endKeeper?.dispose(); this._endKeeper = null;
     if (this._searchBarObserver) { this._searchBarObserver.disconnect(); this._searchBarObserver = null; }
     if (this._searchBarRo) { try { this._searchBarRo.disconnect(); } catch { } this._searchBarRo = null; }   // r9687 (d)
     if (this._runsTimer) { clearTimeout(this._runsTimer); this._runsTimer = null; }

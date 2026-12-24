@@ -49,6 +49,7 @@
   "test-channels-accounts-model",
   "test-channels-aggregate-ui-pins",
   "test-channels-list-polish",
+  "test-chat-end",
   "test-chat-enter-ime",
   "test-claude-hot-switch",
   "test-codex-p2-wrapper-pins",
@@ -147,6 +148,7 @@
   "test-strip-table": "in-process, no child: the reader stays in its own process; nothing to carry",
   "test-ui-language": "one child, `git grep` (not node, so counted «other» and never shimmed), and worker threads of its own process (no child): nothing on node to carry",
   "test-permission-mode-ack": "in-process, no child: the reader stays in its own process; nothing to carry — it left the readers' scope when B-0bd4 U1 (record line 2876) took the adapter's one use of the process-identity reader out of src/adapters/claude-code.js and the display probe (record line 2878) moved from src/server/cli-env.js to src/x-env.js (int361 at the 2.369.429 candidate, 主开发 r7389)",
-  "test-store-writer-edges": "in-process, worker threads only (the store writer's stand-in threads running the real worker's answer; no child process): nothing of it reaches the network (主开发 r10513, lane lg-store-writes)"
+  "test-store-writer-edges": "in-process, worker threads only (the store writer's stand-in threads running the real worker's answer; no child process): nothing of it reaches the network (主开发 r10513, lane lg-store-writes)",
+  "test-chat-end": "in-process, no child (a pure rule over a stand-in list; row B-7b3d, 主开发 r17257): the reader stays in its own process; nothing to carry"
  }
 }
