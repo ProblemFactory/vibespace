@@ -1,6 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
+- (2026-12-24) CODE PASTED WITHOUT A FENCE HELD EVERY PAGE THAT DREW IT (row B-45c9): in one paragraph of some thousand lines each `_` or `*` that opens is looked after to its end. 不变量 = a message is read for a bounded time, whoever wrote it; what goes over stands as words
 - (2026-12-13) AN ANTIGRAVITY USAGE WINDOW STATED WITH NO RESET FIELD READ AS «NOT UNDERSTOOD» — a resting account never refreshed (agy 1.5.30, 主开发 r11691). 不变量 = a window wholly unused with no reset (the epoch, or NO field) has not started; a reset present and not a date stays unparsed
 
 **A new incident = its essay below + ONE line appended at the END of this list (≤ 300 chars, a head + `(kb-bugfix-invariants)`); CLAUDE.md gets a line only for a law or a routing-table change (lane claude-md-diet, B-23e7).**
@@ -1244,6 +1245,20 @@
 - **Caught before it shipped**: the first form of the cure waited for `process.emit(<name>, <number>)`. Node hands a signal over as `(<name>, <name>, <number>)`, so it would never have spoken, and one leg (our own budget's end) would have passed in silence. A wrapper of a runtime's method is written from the runtime's own source line, and a leg about a line first asserts that the line was said.
 - **不变量**: a stop from outside is no red and no green. The fast tier that holds one ends 4 with no red beside it, 1 with one; the slow tier ends 4 and names the reds it had found; neither writes a green marker. A stop the runner itself sent is said to be its own.
 - **Gate**: test-ci-gate-watchdog §13, test-ci-gate-tiers §8e, test-ci-heavy-signal ⑧, test-ci-heavy-verdict §R, test-ci-gate-push.
+
+## CODE PASTED WITHOUT A FENCE HELD EVERY PAGE THAT DREW IT (row B-45c9, lane card-door-in-chat; measured by 主开发 on 2026-12-23)
+
+**What a person saw.** An agent answered with a source file and no fence round it, or handed on a log: every page that showed the message stood still while it was drawn, at each drawing and in each window. A thousand lines with names that begin with an underscore, or with C's pointers (28 KB), took 1.4 s; three thousand took 12 s.
+
+**Why.** marked looks for the end of an emphasis from every `*` or `_` that may open one, to the paragraph's end where nothing closes it. In code nothing does, so the time grows as the square of the length. It runs on the page's one thread.
+
+**The cure.** What a person types is read since row B-59eb by a reader that pays for what marked does from one sum a message (`TYPED_MD`, kb-file-structure). An agent's text, and a peer's, is read by the same reader now, with its markup (`mdReader(true)`, which is what `marked` is in `src/lib/chat-renderers.js`). Below the limits it says what marked says, letter for letter; a text that goes over stands as words, all of them there, and what stands behind it is read on.
+
+**What an agent's text has and a typed one has not.** A comment, a declaration or an instruction that nothing closes is looked after to the end (weighed in `typedCost`). The names it defines for its links are listed by marked for each text and looked through at each bracket (weighed in `typedInline`, which lists them once a message). A name that is asked for writes out its whole address and title each time (weighed in `reflink`: a hundred thousand letters asked for four thousand times were four hundred million). A block of markup that ends in its last line was read over again behind each `</pre>` in it (the rule itself, in `THREE`). And a tag in a text that was given up half-way would have left a link or a raw block open for all that follows (the lexer's `state` is put back).
+
+**A text that is still arriving** is read anew at each frame. A frame that took long is followed by the next one no sooner than twice that time later (`_lastStreamRenderAt`), so the page has two thirds of the time to itself.
+
+**Not cured here.** A markdown file opened in the file viewer, the editor's preview, a job's panel and the Doc window read with marked's own reader: a person opened that one thing. Gate: test-agent-md-bound (the row's texts by the price and by the time, each limit from both sides, the documents of this tree and 6 000 mixtures read as marked reads them), test-path-linkify ⑪ (each price).
 
 ## A HAND-OVER TOLD AGAIN WHAT AN ANSWER WAS ALREADY CARRYING (主开发 r15703, lane bl-fleet — found by a reading of the take-back's follow, row B-0ec4)
 - **WHAT WAS THERE (read in the code, in the release).** A hook answer tells the agent what waits and CLAIMS it (`ho: 'carry'`) until the hook confirms: seconds, five minutes at most. src/turn-carry.js names the law («a hand-over passes them by»); the typed turn's own drains kept it, the park's reader too, the hand-over's own list did not. So a press, the hand-over armed at that very turn's end, or the wake of a conversation that ended before its confirm posted the same words once more, as a frame of their own: read twice, one more billed turn. Its mark stood over the answer's: a refusal then freed words that were on their way, and the sender who took them back was told «not read».

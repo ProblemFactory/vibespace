@@ -1437,7 +1437,7 @@ const MUTP = mutantCopies('midturn-order', REPO);
 const mutantPage = async (rel, edits, name) => {
   let src = read(rel);
   for (const [cut, put] of edits) src = anchored(src, cut, () => put, name);
-  if (src.includes("import { marked, Marked } from 'marked';")) src = anchored(src, "import { marked, Marked } from 'marked';", () => `import { marked, Marked } from ${S(import.meta.resolve('marked'))};`, `${name}: its bare import resolved`);
+  if (src.includes("import { Marked } from 'marked';")) src = anchored(src, "import { Marked } from 'marked';", () => `import { Marked } from ${S(import.meta.resolve('marked'))};`, `${name}: its bare import resolved`);
   return import(pathToFileURL(MUTP.write(rel, src, 'u3f', { esm: true })).href);
 };
 function liveWith(Ctor, records, id) {

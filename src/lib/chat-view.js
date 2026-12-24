@@ -6637,6 +6637,7 @@ class ChatView {
           this._lastStreamRenderAt = Date.now();
           const ids = this._streamRenderPending; this._streamRenderPending = new Set();
           for (const mid of ids) this._renderStreamingText(mid);
+          this._lastStreamRenderAt += Math.max(0, 3 * (Date.now() - this._lastStreamRenderAt) - 150);   // a text that takes long to read is not read again before twice that time has gone by (row B-45c9)
         }), wait);
       }
     }

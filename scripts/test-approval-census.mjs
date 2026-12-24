@@ -934,6 +934,8 @@ function declaredDomPurifyProblems(read) {
   }
   return p;
 }
+/** a file with no page of its own: both the reader and the sanitizer are handed to it (src/lib/doc-window-ui.js hands sanitizeHtml), and it throws without one */
+const READER_DECLARED = { 'src/lib/doc-window-model.js': /^\s*return sanitize\(md\.parse\(/ };
 function sanitizerCensus(read, files) {
   const hits = [], sites = [];
   for (const f of files) {
@@ -944,7 +946,12 @@ function sanitizerCensus(read, files) {
       if (m[1]) names.add(m[1]);
       for (const part of (m[2] || '').split(',')) { const [imp, loc] = part.trim().split(/\s+as\s+/); if (imp === 'marked') names.add(loc || imp); }
     }
-    for (const m of text.matchAll(/\b(?:const|let|var)\s+([\w$]+)\s*=\s*new\s+Marked\(/g)) names.add(m[1]);
+    let own = 0;
+    for (const m of text.matchAll(/\b(?:const|let|var)\s+([\w$]+)\s*=\s*(\([^()]*\)\s*=>\s*)?new\s+Marked\(/g)) {   // a reader, or a function that makes one: then each name it is given to
+      own++;
+      if (!m[2]) names.add(m[1]); else for (const r of text.matchAll(new RegExp('([\\w$]+)\\s*=\\s*' + m[1].replace(/\$/g, '\\$') + '\\(', 'g'))) names.add(r[1]);
+    }
+    if ((text.match(/\bnew\s+Marked\(/g) || []).length !== own && !(READER_DECLARED[f] && lines.some((l) => READER_DECLARED[f].test(l)))) hits.push(`${f}: a markdown reader is made in a form this census cannot follow`);
     for (const n of names) {
       const call = new RegExp('(^|[^\\w$.])' + n.replace(/\$/g, '\\$') + '\\s*(\\.\\s*(parse|parseInline))?\\s*\\(');
       lines.forEach((l, i) => { if (!call.test(l)) return; sites.push(`${f}:${i + 1}`); if (!/\bsanitizeHtml\(/.test(l)) hits.push(`${f}:${i + 1}: markdown (${n}) parsed outside sanitizeHtml( — ${l.trim().slice(0, 90)}`); });
@@ -995,7 +1002,7 @@ console.log('§2 AGENT HTML NEVER RESTYLES AN APPROVAL — one sanitizer: no CSS
 const SH = await import(pathToFileURL(path.join(REPO, SAFE)).href);
 {
   const c = sanitizerCensus(readRepo, SRC_FILES);
-  ok(c.sites.length >= 4, `SITES: the grep finds every markdown parse in src/ (${c.sites.length}: ${c.sites.join(' ')})`, c.sites);
+  ok(c.sites.length >= 5 && gateOf(c.sites.filter((s) => s.startsWith('src/lib/chat-renderers.js:')).length === 2), `SITES: the grep finds every markdown parse in src/ (${c.sites.length}: ${c.sites.join(' ')})`, c.sites);
   ok(c.hits.length === 0, `CENSUS: over ${SRC_FILES.length} tracked src files, DOMPurify lives only in ${SAFE} (and the ${Object.keys(DOMPURIFY_DECLARED).length} declared sandboxed-frame sink) and every markdown parse is handed to sanitizeHtml( on its line`, c.hits);
   { const dp = declaredDomPurifyProblems(readRepo); ok(!dp.length && verdictOf(Object.values(DOMPURIFY_DECLARED).every((d) => d.why.length >= 40)), `DECLARED: each sandboxed-frame DOMPurify sink (${Object.keys(DOMPURIFY_DECLARED).join(', ')}) still feeds only a sandbox="allow-scripts" srcdoc, per-call config, never a shared hook / setConfig, never allow-same-origin`, dp);
     const mfSrc = readRepo('src/lib/channel-mail-frame.js');
@@ -1061,6 +1068,8 @@ const SH = await import(pathToFileURL(path.join(REPO, SAFE)).href);
   const h6 = cr.replace("import { sanitizeHtml } from './safe-html.js';", "import DOMPurify from 'dompurify';").replace("let html = sanitizeHtml(this._fileHrefs(typed ? TYPED_MD.parse(text || '') : marked.parse(text || '')));", "let html = DOMPurify.sanitize(this._fileHrefs(typed ? TYPED_MD.parse(text || '') : marked.parse(text || '')));");
   const copy = M.write(rel, h6, 'h6');
   const c6 = sanitizerCensus((f) => (f === rel ? fs.readFileSync(copy, 'utf8') : readRepo(f)), SRC_FILES);
+  const h7 = cr.replace('const mdReader = (markup) => new Marked(', 'function mdReader(markup) { return new Marked('), c7 = sanitizerCensus((f) => (f === rel ? h7 : readRepo(f)), SRC_FILES);
+  ok(h7 !== cr && verdictOf(c7.hits.some((h) => h.includes('cannot follow'))), 'CONTROL (h7): a reader made in a form the CENSUS cannot follow turns it red, never quiet', c7.hits);
   ok(h6 !== cr && c6.hits.length === 4 && verdictOf(c6.hits.every((h) => h.startsWith(rel + ':'))), 'CONTROL (h6): the pre-fix renderMarkdown (DOMPurify defaults) turns the CENSUS red — the import, the sanitize, the unsanitized parse by each of its two readers', c6.hits);
   for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 6, label: 'mutant-copy (safe-html): ' })) ok(verdictOf(r.pass), r.name, r.detail);
 }

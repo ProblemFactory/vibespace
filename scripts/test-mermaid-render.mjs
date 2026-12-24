@@ -166,7 +166,7 @@ const red = mdCensus([...LIB, ZZ], (f) => (f === ZZ ? "import { marked } from 'm
 ok(red.unlisted.length === 1 && red.unlisted[0] === ZZ, 'RED CONTROL: a scratch copy adding an unlisted consumer (a new markdown door without the diagram door) is caught', red.unlisted);
 const cr = read('src/lib/chat-renderers.js');
 ok(/addDiagrams\(el\) \{ return mountDiagrams\(el, \{ app: this\.app \}\); \}/.test(cr) && /this\.addDiagrams\(el\); \/\/ lane chat-mermaid/.test(cr) && /if \(block\.closest\('\.chat-diagram'\)\) continue;/.test(cr), 'the chat: addWrapToggles (every message create / replace / gap render) draws first and gives a card\'s source no second toolbar');
-ok(/this\._renderers\.addDiagrams\(textDiv\);/.test(read('src/lib/chat-view.js')) && /html = this\._markOpenFences\(text, html, typed \? \(\) => typedRead : undefined\);/.test(cr) && /pre\.setAttribute\('data-fence-open', ''\)/.test(cr), 'the stream: each frame draws its closed fences; an open fence is marked and stays code');
+ok(/this\._renderers\.addDiagrams\(textDiv\);/.test(read('src/lib/chat-view.js')) && /html = this\._markOpenFences\(text, html, \(\) => typedRead\);/.test(cr) && /pre\.setAttribute\('data-fence-open', ''\)/.test(cr), 'the stream: each frame draws its closed fences; an open fence is marked and stays code');
 // no third-party script origin: the CDN the editor's preview used (dead weight under the app's CSP — kb-design-lessons §8)
 // a script LOADED from another origin anywhere in src/ (import / from / <script src> / .src = '….js' / importScripts), and a
 // known script CDN's host anywhere in the client's code (src/lib) — a server-side download URL (src/app-recipes.js's

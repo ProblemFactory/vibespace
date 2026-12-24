@@ -4,7 +4,7 @@
  * and open-in-editor functionality for the chat interface.
  */
 
-import { marked, Marked } from 'marked';
+import { Marked } from 'marked';
 import { sanitizeHtml } from './safe-html.js'; // THE one sanitizer for agent / peer / file HTML (no CSS, no product classes, no forms)
 import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: THE one door that draws a ```mermaid fence (self-hosted, sanitized)
 import { mountChatPictures, pictureOrigin } from './md-images.js'; // r5721 unit two (主开发 r5882): a message's pictures, from the conversation's folder
@@ -153,6 +153,9 @@ import { parseReply as parseInboxReply } from '../inbox-reply.js'; // PURE: the 
 // TYPED_HOLD the sum counts as spent; and by THE LENGTH, for what marked does between two stops: a text longer than TYPED_LONG is not read, whatever stands in it.
 // A block is held by neither while it is read: a list, a quote and a table are one step each. So their time grows as the message does and no faster (THREE), and a
 // message of more than TYPED_LINES lines has no lists
+// AN AGENT'S TEXT, AND A PEER'S, IS READ AT THE SAME PRICES (row B-45c9; the names say «typed», which they were made for): code pasted without a fence, a few thousand
+// lines of it in one paragraph, held every page that drew it for seconds, at each drawing. Its markup is read, as ever: where nothing goes over a limit the reader below
+// says letter for letter what marked says. In this file `marked` is that reader
 const TYPED_READ_MAX = 2e8, TYPED_LONG = 20000;   // about nanoseconds of a test machine: a fifth of a second; characters
 const TYPED_HOLD = 1000;   // milliseconds from a message's first block
 const TYPED_LINES = 60000;   // marked makes four rules anew for each item of a list: about a fifth of a second
@@ -169,27 +172,29 @@ function typedSpent(cost) {
 function typedCost(src) {
   if (src.length > TYPED_LONG) return Infinity;
   const ticks = new Set(); let far = 0, near = 0;   // far: times the text's length
-  for (const { 0: sign, 1: gap, 2: slash, 3: run, 4: escaped, 5: blanks, 6: bang, index } of src.matchAll(/(?:\\|(?<! ) {2,})(\n\s*)|(\\?)(`+)|\\(\S?)|\]\((\s*)|(!?)\[(?=(?:\\.|\[(?:\\.|[^\[\]\\])*\]|[^\[\]\\`])*`)|~+|</gu)) {
+  for (const { 0: sign, 1: gap, 2: slash, 3: run, 4: escaped, 5: blanks, 6: bang, index } of src.matchAll(/(?:\\|(?<! ) {2,})(\n\s*)|(\\?)(`+)|\\(\S?)|\]\((\s*)|(!?)\[(?=(?:\\.|\[(?:\\.|[^\[\]\\])*\]|[^\[\]\\`])*`)|~+|<[!?]?/gu)) {
     if (gap) near += index + sign.length === src.length ? 2.5 * sign.length ** 2 : 3 * gap.length * (gap.split('\n').length - 1);   // a line break: all the blanks behind it are read, at each such break among them; where nothing else follows it is none, and each blank before it is a place to stop at
     else if (run) { ticks.add(run.length); far += 0.15 * (run.length + 1) / 2 + (slash && run.length > 1 ? 11 : 0); }   // the first of a run behind a backslash is a sign, what is left of the run closes nothing
     else if (escaped !== undefined) far += /[\p{P}\p{S}]/u.test(escaped) ? 0.15 : 0;
     else if (blanks !== undefined) { far += 8 * (blanks.length + 1); near += 2.5 * blanks.length ** 2; }   // a link's title may begin behind each of the blanks before its address
     else if (bang !== undefined) far += bang ? 40 : 20;   // code in a link's words, be it behind a bracket in them: its `]` ends nothing, the words are looked for to the end, twice (a picture's four times)
-    else far += sign === '<' ? 0.15 : 5;
+    else far += sign[1] && sign[0] === '<' ? 2 : sign === '<' ? 0.15 : 5;   // a comment, a declaration, an instruction: its end is looked for in all that follows
   }
   return near + (far + 11 * ticks.size) * src.length;   // code: of the runs of one length only the last can miss its end
 }
 const typedWords = (raw) => ({ type: 'text', raw, text: escHtml(raw) }), typedRest = (raw) => ({ type: 'paragraph', raw, text: raw, tokens: [typedWords(raw)] });
 function typedInline(src, tokens = []) {   // `this`: marked's lexer
-  const from = tokens.length, deep = this.typedIn || 0, { typedStar } = this;
+  const from = tokens.length, deep = this.typedIn || 0, { typedStar } = this, within = { ...this.state };
   if (typedStar) { this.typedStar = null; typedStar(src); }   // the words in emphasis: marked has found its end
   else if (typedLeft < 0) typedLeft = typedMost /= 2;   // the blocks took more than there was
+  const names = this.typedNames ??= Object.keys(this.tokens.links || {}).length, brackets = names && src.split('[').length - 1;   // (marked has every definition before it reads the first text)
+  typedLeft -= names * (50 + 5 * brackets) + 0.3 * brackets * src.length;   // the names an agent's text gives its links: marked lists them for each text and looks through them at each bracket, and writes the text anew for one it finds
   const cost = typedCost(src);
   if (deep < TYPED_DEEP && cost <= typedLeft) {
     typedLeft -= cost; this.typedIn = deep + 1;
     try { Object.getPrototypeOf(this).inlineTokens.call(this, src, tokens); } finally { this.typedIn = deep; }
     if (typedLeft >= 0) return tokens;
-    tokens.length = from; typedLeft = typedMost /= 2;   // it took more than was left: it stands as words, and what comes behind it shares half as much (so all of it is twice the sum at most)
+    tokens.length = from; typedLeft = typedMost /= 2; Object.assign(this.state, within);   // it took more than was left: it stands as words (a tag in it opens nothing), and what comes behind it shares half as much (so all of it is twice the sum at most)
   }
   tokens.push(typedWords(src));
   return tokens;
@@ -207,10 +212,11 @@ function typedBlocks(src, tokens = []) {   // …and what stands in a list's ite
 // where a line may end the paragraph above it: marked's own rule is asked there, about that line and the one below it alone. (Asked of all that follows, as marked
 // does, it reads the rest of the message for each `-` that stands alone in a line.) A table is asked for in the same two lines, a heading by an underline in 2 000 characters
 const TYPED_LINE = /\n(?= *(?:\n|$)| {0,3}[-*_#>`~+1<]|[^\n]*\n {0,3}[-:|])/g, TWO_LINES = /^[^\n]*(?:\n[^\n]*(?:\n|$)|$)/, UNDERLINE = /\n(?: {0,3}(=+|-+) *(?:\n|$)|\s*\n)/;
-// THREE: in its rules for a paragraph, a quote and a table marked looks behind each `~` of a run for the line's end; three begin a fence as well as more do
-const THREE = ({ block, inline }) => ({ inline, block: { ...block, ...Object.fromEntries(['paragraph', 'blockquote', 'table'].map((k) => [k, new RegExp(block[k].source.replaceAll('~{3,}', '~~~'), block[k].flags)])) } });
+// THREE: in its rules for a paragraph, a quote and a table marked looks behind each `~` of a run for the line's end; three begin a fence as well as more do. In the one for a
+// block of markup it looks behind each `</pre>` of the last line for a line break that is not there; the end of the text ends the block just as well
+const THREE = ({ block, inline }) => ({ inline, block: { ...block, html: new RegExp(block.html.source.replace('[^\\n]*\\n+|$)', '[^\\n]*(?:\\n+|$)|$)'), block.html.flags), ...Object.fromEntries(['paragraph', 'blockquote', 'table'].map((k) => [k, new RegExp(block[k].source.replaceAll('~{3,}', '~~~'), block[k].flags)])) } });
 let typedRules = null, typedLists = true;
-const TYPED_MD = new Marked({ tokenizer: {
+const mdReader = (markup) => new Marked({ tokenizer: {   // `markup`: an agent's text, whose tags, entities and definitions are read; without it a person's
   space(src) {   // the first rule marked asks in front of every block
     const { lexer } = this;
     if (lexer.inlineTokens !== typedInline) { Object.assign(lexer, { inlineTokens: typedInline, blockTokens: typedBlocks }); typedRead = lexer.tokens; typedLeft = typedMost = TYPED_READ_MAX; typedUntil = typedNow() + TYPED_HOLD; this.rules = typedRules ||= THREE(this.rules); typedLists = src.split('\n').length <= TYPED_LINES; }   // a message begins
@@ -223,9 +229,15 @@ const TYPED_MD = new Marked({ tokenizer: {
     if (lexer.inlineTokens !== typedInline) { lexer.inlineTokens = typedInline; typedLeft -= typedCost(src); }   // a text by itself: more words of the message read last
     return typedSpent(1000) ? typedWords(src) : false;
   },
-  html() { }, tag() { }, def() { },   // no token: the next rule reads the same characters, the last one as words
+  ...(markup ? {
+    reflink(src, links) {   // a name that is defined: each time it is asked for, its address and its title are written out, and the page goes over what is written
+      const cap = this.lexer.typedNames ? this.rules.inline.reflink.exec(src) || this.rules.inline.nolink.exec(src) : null, to = cap && links[(cap[2] || cap[1]).replace(/\s+/g, ' ').toLowerCase()];
+      if (to) typedLeft -= 50 * (to.href.length + (to.title || '').length);
+      return to && typedLeft < 0 ? typedWords(src) : false;
+    },
+  } : { html() { }, tag() { }, def() { },   // no token: the next rule reads the same characters, the last one as words
+    autolink(src) { return /^<(?:(?:https?|ftp|file):\/\/|mailto:[^\s<>]+@|[\w.!#$%&'*+/=?^`{|}~-]+@)/i.test(src) ? false : undefined; } }),
   list() { return typedLists ? false : undefined; },
-  autolink(src) { return /^<(?:(?:https?|ftp|file):\/\/|mailto:[^\s<>]+@|[\w.!#$%&'*+/=?^`{|}~-]+@)/i.test(src) ? false : undefined; },
   table(src) {
     const queue = this.lexer.inlineQueue, n = queue.length, is = Object.getPrototypeOf(this).table.call(this, TWO_LINES.exec(src)[0]);
     queue.length = n;   // …asked for its answer alone
@@ -239,7 +251,7 @@ const TYPED_MD = new Marked({ tokenizer: {
   lheading(src) {   // an empty line comes first, or no such line soon: none
     const head = src.length > 2000 ? src.slice(0, src.lastIndexOf('\n', 1999) + 1) : src, line = UNDERLINE.exec(head);   // whole lines: one that is cut could look like an underline
     typedLeft -= 10 * (line ? line.index : head.length);   // asked at each line of a list's item
-    return line?.[1] && typedLists ? false : undefined;   // where no list is read a `-` alone in a line is no underline either
+    return line?.[1] && (typedLists || line[1][0] === '=') ? false : undefined;   // where no list is read a `-` alone in a line is no underline either
   },
   emStrong(src, masked, prev = '') {
     const { emStrongLDelim: opener, punctuation } = this.rules.inline, is = opener.exec(src);
@@ -249,8 +261,8 @@ const TYPED_MD = new Marked({ tokenizer: {
     if (lexer.typedStar === pay) { lexer.typedStar = null; pay(src); }
     return token;
   },
-  url(src) {   // marked's rule, up to the quote or bracket of a tag it stands in
-    const at = /^(?:(?:https?|ftp):\/\/|www\.)(?=[a-z0-9-])[^\s<">]*?(?='\/?>|[\s<">]|$)/i.exec(src);
+  url(src) {   // marked's rule; in a person's text up to the quote or bracket of a tag it stands in
+    const at = (markup ? /^(?:(?:https?|ftp):\/\/|www\.)(?=[a-z0-9-])[^\s<]*/i : /^(?:(?:https?|ftp):\/\/|www\.)(?=[a-z0-9-])[^\s<">]*?(?='\/?>|[\s<">]|$)/i).exec(src);
     if (!at) return false;
     const [link] = at, cutAt = (end) => { const open = link.indexOf('(', link.lastIndexOf(')', end - 1) + 1); return open < 0 || open > end ? end : open; };   // at the first `(` nothing closes
     let cost = 10 * link.length;
@@ -266,10 +278,10 @@ const TYPED_MD = new Marked({ tokenizer: {
     const cap = this.rules.inline.text.exec(src);
     if (!cap) return undefined;
     typedLeft -= 6 * /^(?:[`~]+|[^`~])[\w.!#$%&'*+/=?^`{|}~-]*(?:@[\w.-]*)?/.exec(src)[0].length;   // wherever the words are cut an e-mail address may begin, before an `@` at each letter
-    return typedWords(cap[0]);   // marked's keeps an entity as one
+    return markup ? false : typedWords(cap[0]);   // marked's keeps an entity as one
   },
   paragraph(src) {
-    const { paragraph: rule, table } = this.rules.block, ends = (two) => (two[0] === '<' ? /[:|]/.test(table.exec(two)?.[2] || '') : rule.exec('x\n' + two)[0].length === 1);
+    const { paragraph: rule, table } = this.rules.block, ends = (two) => (two[0] === '<' && !markup ? /[:|]/.test(table.exec(two)?.[2] || '') : rule.exec('x\n' + two)[0].length === 1);
     let end = src.length;
     TYPED_LINE.lastIndex = 1;
     for (let at; (at = TYPED_LINE.exec(src)?.index);) if ((typedLeft -= 2000) < 0 || ends(TWO_LINES.exec(src.slice(at + 1))[0])) { end = at; break; }
@@ -278,6 +290,7 @@ const TYPED_MD = new Marked({ tokenizer: {
     return { type: 'paragraph', raw, text: raw, tokens: this.lexer.inline(raw) };
   },
 } });
+const TYPED_MD = mdReader(false), marked = mdReader(true);
 
 // (the escaped apostrophe of a tool's output; a message's own text comes from the sanitizer with the apostrophe raw, and there it ends the address)
 const IN_NAME = String.raw`(?:(?![\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}])[\p{L}\p{N}_%]|\/(?!&gt;))`;   // what may follow an apostrophe in a file's name
@@ -3232,7 +3245,7 @@ class ChatRenderers {
       let html = sanitizeHtml(this._fileHrefs(typed ? TYPED_MD.parse(text || '') : marked.parse(text || '')));
       html = conversationLinksHtml(html, { known: (id) => (this._subagentKnown ? this._subagentKnown(id) : true), t, escHtml }); // lane agy-subagent-cards: [x](conversation://<id>) opens that subagent
       html = this._wrapTables(html);
-      html = this._markOpenFences(text, html, typed ? () => typedRead : undefined); // lane chat-mermaid: a fence still being streamed stays code
+      html = this._markOpenFences(text, html, () => typedRead); // lane chat-mermaid: a fence still being streamed stays code
       html = this.linkify(html, { vsLinks, md: typed ? TYPED_MD : marked });
       if (vsLinks && streaming) html = streamTailWords(html, text);   // a door still being written stays words
       html = this._schemeAnchors(html, { vsLinks });   // lane setting-doors pick 1 (+ the option): [x](vibespace://settings/<key>) → the setting span (after linkify: its words are never re-linked)
