@@ -147,8 +147,9 @@ class ClaudeCodeAdapter extends BackendAdapter {
   bringsBack(extraArgs) { return bringsBackIn(normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []).xa); }
   /** WHICH PERMISSION MODE THEY LAY over the one a start names (row B-a545: a fork's dialog says the one it runs in) → { mode: null = they name none, settings: they hand the program settings of their own, which may name one too } */
   modeOfArgs(extraArgs) { const { xa } = normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []); return { mode: claudeSpawnMode(xa), settings: xa.includes('--settings') }; }
-  /** IS THIS MODEL A WORD OF CLAUDE CODE'S OWN, which a login may be commanded with (row B-a545; the rule: src/model-family.js loginWord)? Asked of a pick only where its conversation ran, or may have run, on a provider */
-  loginTakesModel(model) { return require('../model-family.js').loginWord(model); }
+  /** IS THIS MODEL A WORD OF CLAUDE CODE'S OWN, which a login may be commanded with (row B-a545)? Asked of a pick only where its conversation ran, or may have run, on a provider. The rule (src/model-family.js loginWord)
+   *  is handed in by the caller: only the hub asks this, and this file is an input of the signed device agent, which that module is not. No rule handed in ⇒ no. */
+  loginTakesModel(model, loginWord) { return typeof loginWord === 'function' && loginWord(model) === true; }
 
 
   /**

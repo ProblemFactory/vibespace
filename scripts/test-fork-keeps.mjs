@@ -224,10 +224,12 @@ say('— ⑩ MODEL AND EFFORT, as a Resume of the source takes them');
   ok(on.started === true && on.model === null && !('model' in on.own) && on.own.effort === 'low' && on.src.model === 'mirror-1' && left(on) === 1, 'a model that is a provider\'s own row is commanded on no login: the fork starts on the login\'s default, nothing of that pick is saved with it, and it is said once', { model: on.model, own: on.own, src: on.src, said: left(on) });
   ok(rd.model === 'mirror-1' && rd.own.model === 'mirror-1', 'RED, sent as it is: the login is asked for a model it does not have, at every later Resume too', { model: rd.model, own: rd.own });
   ok(pv.model === 'mirror-1' && left(pv) === 0, '…on the provider that serves it, it is the fork\'s model', { model: pv.model });
-  const takes = (m) => W.registry.get('claude').loginTakesModel(m);
+  // the rule is handed in by the caller (the adapter is an input of the signed device agent, src/model-family.js is not); none handed in ⇒ no
+  const FAM = require(path.join(REPO, 'src/model-family.js')), takes = (m) => W.registry.get('claude').loginTakesModel(m, FAM.loginWord);
   ok(['opus', 'sonnet[1m]', 'claude-opus-5-5', 'claude-newword-7', 'claude-newword-7[1m]', 'default', 'best'].every(takes) && !['mirror-1', 'vendor/claude-opus-5-5', 'claude-opus-5@20260101', 'newword', ''].some(takes), 'Claude Code\'s own words and ids are known as such, an id of a family nobody here knows yet too, and no row of a provider\'s');
-  const FAM = require(path.join(REPO, 'src/model-family.js')), named = (map) => { FAM.setCatalogFamilies(map); try { return [takes('newword'), takes('newword[1m]'), takes('mirror-1')]; } finally { FAM.setCatalogFamilies({}); } };
+  const named = (map) => { FAM.setCatalogFamilies(map); try { return [takes('newword'), takes('newword[1m]'), takes('mirror-1')]; } finally { FAM.setCatalogFamilies({}); } };
   ok(same([named({ 'newword-7': 'newword' }), named({})], [[true, true, false], [false, false, false]]), '…and the alias of a new family from the day the installed Claude Code names it');
+  ok(['opus', 'default', 'mirror-1'].every((m) => W.registry.get('claude').loginTakesModel(m) === false), '…and with no rule handed in, no model is one of its words');
   // WHOSE THE PICK IS comes before how it is spelled (round 724): one made on a login goes to a login
   const SPELLED = create("data._branch.pays !== 'login' && ", '', 'the spelling alone is asked'), odd = ['newword', 'plain-gateway-id', 'us.anthropic.claude-opus-5-5', 'claude-opus-5@20260101'];
   const onLogin = async (hub = {}) => { const out = []; for (const model of odd) { const s = await forked({ model, account: 'sub-a1' }, { hub }), l = await forked({ model }, { hub, live: { _accountId: 'sub-a1' } }); out.push([s, l].map((x) => x.model === model && !!x.own && x.own.model === model && left(x) + unsure(x) === 0)); } return out; };
