@@ -367,6 +367,8 @@ const chatSection = (async () => {
   const MAY = "process.stdout.write(JSON.stringify({ type: '_remote_mayrun', pid: 4321, why: 'unread' }) + '\\n'); setTimeout(() => process.exit(4), 400);", OWN = JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'Q4 is VibeSpace\'s own' }] }, webui_origin: 'dispatch' });
   // (its first attach never said that it stood: the next one is given its lines at once)
   const mayRun = (wrapper) => quits(wrapper, { att: anchored(quitting(2, "say('transport dead: x'); say('took ' + (b.indexOf(10) + 1) + ' bytes of its input'); say('transport dead: x'); process.exit(3);"), "say('attached sid=x pid=1 existing=false offset=0'); ", '', 'an attach without its word'), env: { IG_STATE: STATE, IG_INIT: INIT, IG_NEXT: MAY }, late: { when: (recs) => recs.some((r) => r.type === 'system' && r.subtype === 'init'), line: [said('ig-q2', 'Q2 waits behind it'), NOID, OWN, ANSWER].join('\n') }, tell: (recs) => recs.filter((r) => r.type === 'queued_input').length === 3 });
+  // ON THIS MACHINE (主开发 r17161): a turn runs, a message waits behind it with one of VibeSpace's own, and the program ends
+  const endsHere = (wrapper) => quits(wrapper, { att: quitting(1, 'process.exit(0);'), env: { IG_STATE: STATE, IG_INIT: INIT, VIBESPACE_REMOTE_SID: '' }, late: { when: (recs) => recs.some((r) => r.type === 'system' && r.subtype === 'init'), line: [said('ig-q2', 'Q2 waits behind it'), OWN].join('\n') }, tell: (recs) => recs.filter((r) => r.type === 'queued_input').length === 2 });
   // the hub's own clear of a goal, then the person's: the same words
   const clears = (wrapper) => once(wrapper, { env: { IG_AFTER: '2' }, lines: [JSON.stringify({ type: 'set-goal', goal: null, webui_origin: 'goal-sync' }), JSON.stringify({ type: 'set-goal', goal: null })], last: '/goal', ms: 500 });
   let WMEM = 212992; try { WMEM = Math.max(WMEM, Number(fs.readFileSync('/proc/sys/net/core/wmem_default', 'utf8')) || 0); } catch { }   // what a child's input holds unread on this machine: «wider than every pipe» is told from it
@@ -426,6 +428,7 @@ const chatSection = (async () => {
   const RED_MAYRUN = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "const why = remoteMayRun && remoteExited === null ? 'unread' : 'exit'; sayUnread(feed", "const why = 'exit'; sayUnread(feed", 'one that may run said as ended'), 'unread-mayrun');
   const RED_NOID = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, 'promptQueue.filter((q) => !q.origin && !q.jump);', 'promptQueue.filter((q) => !q.origin && !q.jump && q.msgId);', 'a message without an id'), 'unread-noid');
   const RED_BEHIND = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "{ endOwed = line; inputQueue.unshift(''); return; }", "{ endOwed = line; inputQueue.push(''); return; }", 'the end first'), 'unread-behind');
+  const RED_HERE = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "  else takeHeldBack('exit');   // …and on this machine: a message that waits behind a turn never ran\n", '', 'what waits here'), 'held-here');
   const RED_FULL = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "  if (f.code === 'input-full' && !last && f.why === 'unread' && (line === '' || end - f.said === 1)) { if (line !== '') endOwed = line; inputQueue.unshift(''); return; }\n", '', 'the end turned away given again'), 'unread-full');
   // NOTHING IS HANDED OVER BEFORE THE LINK STANDS (主开发 r17161): the first attach says that it stands and goes; a message comes; the next one writes down what it is handed, and beside it WORD as it
   // says that it stands, by its word or by its first byte. It says so once it was handed a line, or after half a second. …one that goes again before it said so, and a third. …and one that never does
@@ -454,7 +457,7 @@ const chatSection = (async () => {
     quits(CW), quits(RED_HELD), endMissing(CW), endMissing(RED_BARE), endNever(CW), endNever(RED_NEVER), failedBefore(CW), failedBefore(RED_FAILED), clears(CW), clears(RED_SAME),
     quitsCut(CW), quitsCut(RED_CUTEND), mayRun(CW), mayRun(RED_MAYRUN), mayRun(RED_NOID), mayRun(RED_OWN), mayRun(RED_GIVEN), endMissing(RED_BEHIND), endFull(CW, 4000), endFull(RED_FULL, 800)]);
   const stand = Promise.all([waited(CW, NOTES + UP + ' then(() => {' + WORD + ' });'), waited(RED_EAGER, NOTES + UP + ' then(() => {' + WORD + ' });'), waited(CW, NOTES + UP + ' then(() => {' + BYTE + ' });'), waited(RED_NOBYTE, NOTES + UP + ' then(() => {' + BYTE + ' });', { ms: 1500 }),
-    waited(CW, AGAIN), waited(RED_EAGER, AGAIN, { last: (g) => g.split('H1 while').length > 2 }), older(CW, 10000), older(RED_FOREVER, 2500), waited(RED_SHORT, NOTES + UP + ' then(() => {' + WORD + ' });'), lacks(CW, 10000), lacks(RED_LACKS, 800)]);
+    waited(CW, AGAIN), waited(RED_EAGER, AGAIN, { last: (g) => g.split('H1 while').length > 2 }), older(CW, 10000), older(RED_FOREVER, 2500), waited(RED_SHORT, NOTES + UP + ' then(() => {' + WORD + ' });'), lacks(CW, 10000), lacks(RED_LACKS, 800), endsHere(CW), endsHere(RED_HERE)]);
   const [rr, rd, b0, bS, bO, bQ, k0, kR, l0, lCB, lSIB, lJ, s0, sR] = await Promise.all([remote(CW), remote(RED), bound(CW), bound(RED_SHIFT), bound(RED_OPEN), bound(RED_QUIET),
     cbBound(CW), cbBound(RED_CB), local(CW, false), local(RED_CB, false), local(RED_SIB, false), local(RED_JUMP, false), local(CW, true), local(RED_C1, true)]);
   if (!rr.closed || !rd.closed || !rr.up || !rd.up) ok(`NOT FORMED (the claude chat wrapper, remote): a transport never closed its input, or the next transport never started (runs ${rr.runs} / ${rd.runs})`, false, { rr, rd });
@@ -506,8 +509,8 @@ const chatSection = (async () => {
   else {
     const handedS = (s) => s.recs.some((r) => r.type === 'input_handover' && r.state === 'handed' && (r.msg_ids || []).includes('ig-s1'));
     const queuedP = (s) => s.recs.some((r) => r.type === 'queued_input' && r.msg_id === 'ig-p4');
-    ok('r14967 C1, local: a steer handed into a RUNNING turn and refused is put back — never counted handed — and the turn runs on: the next message is HELD behind it, not refused',
-      has(s0, 'ig-s1') && !s0.dropped.some((r) => r.ids.includes('ig-p4')) && !handedS(s0) && queuedP(s0), lb(s0));
+    ok('r14967 C1, local: a steer handed into a RUNNING turn and refused is put back — never counted handed — and the turn runs on: the next message is HELD behind it, not refused; the program\'s end gives that one back, once, by a record of its own (主开发 r17161)',
+      has(s0, 'ig-s1') && s0.dropped.filter((r) => r.ids.includes('ig-p4')).map((r) => r.ids.join()).join() === 'ig-p4' && !handedS(s0) && queuedP(s0), lb(s0));
     ok('RED (f81f3d608\'s undo for any turn frame and the hand-over counted whatever the write, in a copy): the refused steer is said handed and marks the running turn not running — the next message is forwarded and refused too',
       handedS(sR) && sR.dropped.some((r) => r.ids.includes('ig-p4')) && !queuedP(sR), lb(sR));
   }
@@ -600,7 +603,7 @@ const chatSection = (async () => {
     ok("B-4f35: the hub's own clear of a goal beside the person's, the same words: the person's is counted, and it alone", cl1.acts.join() === '1', eb(cl1));
     ok('RED (a clear known by its words, in a copy): the person\'s is gone without a word', !cl0.dropped.length, eb(cl0));
   }
-  const S = await stand, [ws1, ws0, wb1, wb0, ag1, ag0, ol1, ol0, sh0, lk1, lk0] = S, sb = (s) => ({ ...s, got: s.got.slice(0, 160) }), times = (s) => s.got.split('H1 while').length - 1;
+  const S = await stand, [ws1, ws0, wb1, wb0, ag1, ag0, ol1, ol0, sh0, lk1, lk0, eh1, eh0] = S, sb = (s) => ({ ...s, got: s.got.slice(0, 160) }), times = (s) => s.got.split('H1 while').length - 1;
   if (HUB.length !== 2 || !S.every(formedAll)) ok("NOT FORMED (the claude chat wrapper, before the link stands): the hub's ssh options are not two, the first attach never ended, or the next one never came", false, S.map((s, i) => ({ i, f: s.f, tail: String(s.tail || '').slice(-200) })));
   else {
     const dead = Number(HUB.find((m) => m[1].startsWith('ServerAliveInterval'))[2]) * (Number(HUB.find((m) => m[1].startsWith('ServerAliveCountMax'))[2]) + 1);   // the longest a dead ssh lives on after its last byte
@@ -616,6 +619,8 @@ const chatSection = (async () => {
     ok('RED (as long as the alive words alone, in a copy): shorter than that', sh0.holds > 0 && sh0.holds < dead, { dead, holds: sh0.holds });
     ok('B-4f35: a line that machine took but for its own end, turned away because too much waits there: the next attach is given that end, and the line is not said: it will run', lk1.came && lk1.got === '\n' && !lk1.dropped.length, sb(lk1));
     ok('RED (said, in a copy): its words are in the box, and the line will run as well', lk0.dropped.length === 1 && lk0.dropped[0].by === 'unread' && lk0.dropped[0].ids.join() === 'ig-g1', sb(lk0));
+    ok("ON THIS MACHINE: a turn runs and its program ends: the person's message that waited behind it is back in the box, once, its cause «exit»; one of VibeSpace's own is not", eh1.dropped.length === 1 && eh1.dropped[0].by === 'exit' && eh1.dropped[0].ids.join() === 'ig-q2' && eh1.taken.join() === 'ig-q2', sb(eh1));
+    ok('RED (the release, in a copy): it is gone without a word', !eh0.dropped.length && !eh0.taken.length, sb(eh0));
   }
   return printOf(lines);
 })();

@@ -2480,6 +2480,7 @@ function finalize(exitCode, signal) {
   // B-4f35: what the program on that machine is known not to have taken, what waited here for the next attach, and every message held behind a turn: said by their kind, the person's words back in the box.
   // One that may still run there (endMayRun) is not said to have ended: its cause is «unread»
   if (OFFSET_MODE) { const why = remoteMayRun && remoteExited === null ? 'unread' : 'exit'; sayUnread(feed, why, true); for (const l of inputQueue.splice(0, inputQueue.length)) refuseLine(l, why); takeHeldBack(why); }
+  else takeHeldBack('exit');   // …and on this machine: a message that waits behind a turn never ran
   if (jumpAwait) { const q = jumpAwait; jumpAwait = null; jumpBack(q, 'its CLI ended before it ran', 'ended'); }   // r13983 N6: drained, but the CLI never began its turn
   for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, 'its CLI ended before it ran', 'ended');   // B-60a0 U3: a waiting jump's words go back
   flushRefused();   // r14967 C4: the messages refused meanwhile, said ONCE before the end (the loop's next turn never comes)
