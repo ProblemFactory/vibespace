@@ -173,11 +173,11 @@ const axesOf = ({ route, service, seek, view }) => {
   }
   return { senders, orphans, replies: [...new Set([...names(handler), ...names(older)])].sort(), doors: [...new Set([...`${seek}\n${view}`.matchAll(/_askRecord(?:\?\.)?\('([a-z]+)'/g)].map((m) => m[1]))].sort(), handlerChars: handler.length, olderChars: older.length };
 };
-const CODE = { route: SRC('src/routes/sessions.js'), service: SRC('src/transcript-service.js'), seek: SRC('src/lib/chat-view-seek.js'), view: SRC('src/lib/chat-view.js') };
+const CODE = { route: SRC('src/routes/sessions.js'), service: SRC('src/transcript-service.js'), seek: SRC('src/lib/chat-view-seek.js'), view: SRC('src/lib/chat-view.js'), road: SRC('src/history-at.js') };
 const AXES = axesOf(CODE);
 const TDOORS = ['UP', 'JUP', 'LATER', 'INFO', 'MAP', 'SEARCH', 'PRESS'], TLANDS = ['ADOPT', 'REDRAW', 'JUMP2', 'NONE'];
 const DOOR_OF = { UP: 'up', JUP: 'up', LATER: 'later', INFO: 'info', MAP: 'tele', SEARCH: 'tele', PRESS: 'probe' };
-const RCODE = { 'history-at-off': 'HAO', 'range-not-ready': 'RNR', 'file-moved': 'FM' };   // a reply name → its column (a name with none is RED)
+const RCODE = { 'history-at-off': 'HAO', 'range-not-ready': 'RNR', 'file-moved': 'FM', 'resident-moved': 'RM' };   // a reply name → its column (a name with none is RED)
 const TREPLY = [['UP', 'HAO'], ['JUP', 'HAO'], ['LATER', 'HAO'], ['INFO', 'HAO'], ['MAP', 'HAO'], ['SEARCH', 'HAO'], ['UP', 'RNR'], ['JUP', 'RNR'], ['UP', 'FM'], ['JUP', 'FM'], ['LATER', 'FM'], ['MAP', 'FM'], ['SEARCH', 'FM']];   // 主开发 r10462 (1): LATER / INFO / MAP / SEARCH x HAO formed
 const TORDER = ['MAP', 'SEARCH'];   // (c) the doors two of whose asks can be in flight at once (the minimap drag, two quick search presses)
 // THE NAMED LIST: each cell that cannot form, its why, and the line(s) of the code that make it so (a moved line makes the entry RED)
@@ -189,7 +189,30 @@ const ASKS_BY = {
   SEARCH: { by: 'startLine (the jump)', pin: { file: 'seek', text: '&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}' } },
   PRESS: { by: 'fullturnmap=1 (the map\'s probe)', pin: { file: 'view', text: '&fullturnmap=1${this._gapSidQ()}${this._atQ()}${press ? \'&press=1\' : \'\'}`);' } },
 };
+// 主开发 r17429: `resident-moved` (B-1309 step A3: a file landed over the copy of a paired machine's conversation that the window was drawn from) forms in no cell of this table. The hub says it
+// of a paired machine's conversation alone, and there the road is closed, so no ask that carries its word is ever answered so. The asks of the same doors without the word are: ONE LINE
+// hears the name for all of them (_gapFetchOnce), counts the copy moved BEFORE the door has its reply, and has the window drawn again, once a mark. Each door then finds its own record
+// of no use and ends there, ahead of its row for a read that failed: `why` says what it leaves, `pins` hold the line and that it stands `before` that row.
+// That hearing runs in scripts/test-hidden-view-suspend.mjs (⑦, step A3), the hub's word in scripts/test-copy-landing-windows.mjs
+const MOVED_COPY = [
+  { file: 'route', text: 'if (ref.host && await transcripts.copyMoved(ref)) return movedOut();' }, { file: 'service', text: 'since: ref.host && ref.byAgent !== true && ' }, { file: 'service', text: 'const copyMovedNow = (r) => r.since !== null && ' },
+  { file: 'road', text: "if (host) return 'paired-machine';" }, { file: 'view', text: "_atQ() { return this._historyAtOn() ? '&at=1' : ''; }" },
+  { file: 'view', text: "if (askedWith && data?.refused === 'resident-moved') { this._residentMoved(askedWith); return { ok: false, error: data.refused, code: data.refused }; }" },
+  { file: 'view', text: 'if (paired) this._copyRedraws = (this._copyRedraws || 0) + 1;', before: 'if (this._residentMovedFor === this._residentMark || this._copyStands === null) return;' },
+  { file: 'view', text: 'if (paired) { if (this._readOnly) this._onCopyMoved(); else this._onHistoryLetGo(); return; }' },
+  { file: 'seek', text: 'if (this._disposed || (rec && (rec.copies || 0) !== (this._copyRedraws || 0))) return false;', before: 'if (!rec || !rec.on) return true;' },
+];
+const OF_COPY = 'said of a paired machine\'s conversation alone, where the road is closed: no ask with its word is answered so. Asked without the word, the window is drawn again from the new file, and ';
+const TELE_STALE = { file: 'seek', text: "this._trace?.('teleport:stale', { line, newer: newer ? 1 : 0 }); this._lastTeleportRefused = true; return null;", before: "this._trace?.('teleport:fail', { line, why: 'fetch' });" };
+const UP_STALE = [{ file: 'seek', text: "|| !this._askStill(recI)) { this._trace?.('gapUp:stale', { after: 'info' }); return; }", before: 'if (!info.ok) { failed(true, info.code); return; }' }, { file: 'seek', text: "if (!this._askStill(rec)) { this._trace?.('gapUp:stale', { record: 1 }); return; }", before: "if (!r.ok) { this._trace?.('gapUp:fail', { why: 'fetch', code: r.code || null });" }];
 const NAMED = [
+  { d: 'UP', col: 'RM', why: `${OF_COPY}the older page writes nothing: no card, no row, its latch let go`, pins: [...MOVED_COPY, ...UP_STALE] },
+  { d: 'JUP', col: 'RM', why: `${OF_COPY}a jumped view's older page, the same function, writes nothing: the slab it stood above goes with that redraw`, pins: [...MOVED_COPY, ...UP_STALE] },
+  { d: 'LATER', col: 'RM', why: `${OF_COPY}the newer page writes nothing: no card, no row, and its cursor stays where it was`, pins: [...MOVED_COPY, { file: 'seek', text: "if (!this._askStill(rec)) { this._trace?.('gapDown:stale', {}); return; }", before: "this._trace?.('gapDown:fail', { cursor: this._gapCursorDown });" }] },
+  { d: 'INFO', col: 'RM', why: `${OF_COPY}no start is written and its caller asks nothing more; asked by a For-you press (_listFromFirst) it is «not known»`, pins: [...MOVED_COPY, { file: 'seek', text: 'if (!this._askStill(rec)) return { ok: true, stale: true };', before: 'if (!info.ok) return { ok: false, code: info.code || null };' }, { file: 'seek', text: 'gap = this._askStill(rec) && r.ok && r.data ? r.data.gap : undefined;' }] },
+  { d: 'MAP', col: 'RM', why: `${OF_COPY}the jump lands nowhere, as one that any redraw crossed: never on a line of the old file`, pins: [...MOVED_COPY, TELE_STALE] },
+  { d: 'SEARCH', col: 'RM', why: `${OF_COPY}the hit's jump lands nowhere, as one that any redraw crossed: never on a line of the old file`, pins: [...MOVED_COPY, TELE_STALE] },
+  { d: 'PRESS', col: 'RM', why: `${OF_COPY}the map's probe writes no map and no start, and is no failed one: the redraw sends its own`, pins: [...MOVED_COPY, { file: 'view', text: "if (!still(rec, { jumps: false })) { this._trace?.('probe:stale', {}); return; }", before: 'if (r.ok || !again) this._gapProbeFailed = ' }] },
   ...['LATER', 'INFO', 'MAP', 'SEARCH', 'PRESS'].map((d) => ({ d, col: 'RNR', why: `the route asks the range (olderAt) only for an OLDER ask; this door asks by ${ASKS_BY[d].by}`, pins: [...OLDER_ONLY, { file: 'route', text: 'if (at && !atWhy && olderAsk) {' }, ASKS_BY[d].pin] })),
   // 主开发 r10462 (1): the press's probe never carries the word with the road off — the press redraws by a fresh attach, and its answer sets the word
   { d: 'PRESS', col: 'HAO', why: 'the press redraws by a fresh attach whose answer sets the page\'s word (the road off: no word) — the probe after it carries the word only when the attach says the road is on', pins: [{ file: 'view', text: 'this._atStart = false; this._historyAt = msg.historyAt === true;' }, { file: 'seek', text: 'if (!this._readOnly) this._seqPoisoned = true;' }] },
@@ -208,7 +231,10 @@ const axesCensus = (axes, code) => {
   for (const door of axes.doors) if (!Object.values(DOOR_OF).includes(door)) red.push(`the door «${door}» has no row`);
   for (const d of TDOORS) if (!TORDER.includes(d) && !NAMED.some((n) => n.d === d && n.col === 'ORDER')) red.push(`${d} has no order (neither both orders nor a named latch)`);
   for (const o of axes.orphans || []) red.push(`the sender of the road word at ${o} has no record of its own`);
-  for (const n of NAMED) for (const p of n.pins) if (!code[p.file].includes(p.text)) red.push(`the named ${n.d} x ${n.col}: its line is gone (${p.file}: ${p.text.slice(0, 60)})`);
+  for (const n of NAMED) for (const p of n.pins) {
+    const at = code[p.file].indexOf(p.text); if (at < 0) red.push(`the named ${n.d} x ${n.col}: its line is gone (${p.file}: ${p.text.slice(0, 60)})`);
+    else if (p.before && code[p.file].indexOf(p.before, at) < 0) red.push(`the named ${n.d} x ${n.col}: its line does not stand before «${p.before.slice(0, 60)}» (${p.file})`);
+  }
   return red;
 };
 const TRED = ['JUP:NONE', 'JUP:ADOPT', 'UP:REDRAW', 'UP:JUMP2', 'MAP:REDRAW', 'MAP:JUMP2', 'SEARCH:JUMP2', 'PRESS:REDRAW', 'MAP:ORDER:L1', 'SEARCH:ORDER:L1', 'JUP:HAO:L2', 'JUP:RNR:L2', 'MAP:HAO:L3', 'SEARCH:HAO:L3', 'LATER:HAO:L3'];
@@ -837,6 +863,11 @@ try {
       PLANTED.route !== CODE.route && redP.filter((r) => /history-paused/.test(r)).length === TDOORS.length, redP.slice(0, 3));
     check(`THE AXES — RED CONTROL (主开发 r10462 (5): the newer page's record taken out of a copy of the page): the census names its sender (${redC.filter((r) => /has no record of its own/.test(r)).join('; ') || 'NOTHING'})`,
       CUT.seek !== CODE.seek && redC.filter((r) => /has no record of its own/.test(r)).length === 1 && AXES.senders.length >= 5 && AXES.orphans.length === 0, redC.slice(0, 3));
+    // 主开发 r17429: `resident-moved` unheard at the one line that hears it; and a door that says «failed» ahead of its record's word (the newer page's two lines changed about)
+    const DEAF = { ...CODE, view: CODE.view.replace("if (askedWith && data?.refused === 'resident-moved') {", 'if (false) {') }, redD = axesCensus(axesOf(DEAF), DEAF).filter((r) => / x RM: its line is gone/.test(r));
+    const STALE = "      if (!this._askStill(rec)) { this._trace?.('gapDown:stale', {}); return; }", LAST = { ...CODE, seek: CODE.seek.replace(STALE, '').replace("      // E7 step two (主开发 r9479 (3)): the teleported view's lines", `${STALE}\n$&`) }, redL = axesCensus(axesOf(LAST), LAST);
+    check(`THE AXES — RED CONTROLS (主开发 r17429): the page deaf to «resident-moved»: ${redD.length} doors named; the newer page's row said ahead of its record's word: ${redL.join('; ') || 'NOTHING'}`,
+      DEAF.view !== CODE.view && redD.length === TDOORS.length && LAST.seek.includes(STALE) && redL.length === 1 && /^the named LATER x RM: its line does not stand before /.test(redL[0]), { redD: redD.slice(0, 2), redL });
   }
   const tableCell = async (c) => {
     const out = { cell: `${c.d} x ${c.l}`, red: c.red, rk: c.rk || null, outcome: OUTCOME(c), formed: false, why: null, bad: [] };
