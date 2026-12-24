@@ -3,7 +3,8 @@
 // AND NEVER ASKED IN A LOOP — the ask again is made by that write's LANDING, never by a timer. Each producer that meets it is driven here
 // over its own real code: the pool's restart (the hub's road, a page's, a cross move), the automatic reset credit and a person's press of
 // it, the auto-resume (at its hour, at once, off the engine's paced queue), an automation key's open, the stop nudge, the wake of a conversation
-// that is back, the hand-over a turn's end makes, the wake of an ENDED conversation. The ladder and the compaction stand in
+// that is back, the hand-over a turn's end makes, the wake of an ENDED conversation, the FIRST wake of one that has ended, ends in the wait or
+// runs elsewhere (r16886). The ladder and the compaction stand in
 // test-spend-held-lift §13, a member-bound pool's move in test-pool-auto-members, the ledger itself in test-spend-ledger-slots.
 // The guard is a real one whose landing a leg places (scripts/lib/ledger-hold.mjs): no clock, no load, no second process. Each has its RED.
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
@@ -382,20 +383,31 @@ const DEL = 'src/server/conversation-deliver.js', DWK = 'src/server/delivery-wak
 const SWR = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
 const roomy = new Proxy(SWR, { get: (t, k) => (k === 'flushSync' ? (f, o) => t.flushSync(f, o && o.budgetMs ? { ...o, budgetMs: 10_000 } : o) : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) });
 /** ONE process over `dir`: the real ladder, park, stash view, resume line and start; a stub registry, reopen and post. `live`: its session lived on */
-function endedWorld(dir, H, { Del = DEL, Wake = DWK, Sho = SHO, live = false, bound = null, job = false, reopen = async () => { } } = {}) {
-  const mod = (x) => (typeof x === 'string' ? require(path.join(REPO, x)) : x), T = { now: 1_790_000_000_000, due: [] }, sessions = new Map(), up = new Set(), W = { posts: [], reopens: 0, asks: 0, wakes: [], notes: 0 }, sid = 'w-ended';
+function endedWorld(dir, H, { Del = DEL, Wake = DWK, Sho = SHO, live = false, bound = null, job = false, reopen = async () => { }, Jobs = null, wrapped = false, far = null } = {}) {   // Jobs: the REAL jobs engine over this ladder (W.fire: its reminder) · wrapped: it runs here behind its wrapper · far: …on a paired machine (what that machine answers)
+  const mod = (x) => (typeof x === 'string' ? require(path.join(REPO, x)) : x), T = { now: 1_790_000_000_000, due: [] }, sessions = new Map(), up = new Set(), W = { posts: [], reopens: 0, asks: 0, wakes: [], notes: 0, held: [], cards: [], away: [], link: 'unknown' }, sid = 'w-ended';
   const start = () => { up.add(ENDED); sessions.set(sid, { claudeSessionId: ENDED, backendSessionId: ENDED, name: 'resumed', mode: 'chat', backend: 'claude' }); };
   if (live) start();
-  W.deliver = mod(Del).create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, log: () => { }, writer: roomy, renderBatch: require(path.join(REPO, RT)).renderMsgStash, getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true,
+  if (wrapped) {
+    fs.mkdirSync(path.join(dir, 'session-buffers'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'session-buffers', `${sid}.json`), JSON.stringify({ pid: process.pid, startedAt: Date.now(), mode: 'chat', backend: 'codex', threadId: ENDED, caps: { peerMessage: true } }));
+    sessions.set(sid, { backendSessionId: ENDED, name: 'wrapped', mode: 'chat', backend: 'codex', host: null, socketPath: path.join(dir, 'sockets', `cw-${sid}`), pty: { write: (x) => { const f = JSON.parse(String(x)); W.posts.push(f.text); W.cards.push(f.cardText); } } });
+  }
+  W.gone = () => { up.delete(ENDED); sessions.delete(sid); }; W.later = (ms) => { T.now += ms; };
+  W.deliver = mod(Del).create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, log: () => { }, writer: roomy, renderBatch: require(path.join(REPO, RT)).renderMsgStash, getHosts: () => (far ? { get: () => ({ id: 'far', name: 'Far' }), linkState: () => W.link, deviceBounded: async () => far(W) } : null), getConvIndex: () => (far ? { ownerHost: () => 'far' } : null), emitPeerCard: () => true,
     retryClock: { now: () => T.now, setTimeout: (fn, ms) => { const t = { at: T.now + Math.max(0, ms), fn }; T.due.push(t); return t; }, clearTimeout: (t) => { const i = T.due.indexOf(t); if (i >= 0) T.due.splice(i, 1); } },
     peerMsg: { findPeer: (c) => (up.has(c) ? { name: c, socketPath: '/dev/null' } : null), postToPeer: async (p, text) => { W.posts.push(text); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
     authorizeSpend: (q) => { W.asks++; return H.guard.authorize({ ...q, identity: ALPHA }); }, noteSpend: (q) => { W.notes++; H.guard.note({ ...q, identity: ALPHA }); }, releaseSpend: (q) => H.guard.release(q) });
   // `job`: the words are a job's notice, owed a wake by the jobs engine too (a stand-in: its claim and its drain land at once) — the view's own chain
   // looks for it as well; its looks are kept, and run by the leg
-  const notes = W.jobNotes = [], jm = job ? { ready: true, pendingNotifs: new Map([[ENDED, notes]]), peekNotifs: (c) => (c === ENDED ? notes.slice() : []), wakeOwed: (c) => (c === ENDED ? notes.slice() : []), claimNotifs: () => () => { }, drainNotifs: (c, set) => Object.assign(notes.splice(0).filter((n) => set.has(n)), { landed: true }), wakeSettled: () => { } } : null;
+  const notes = W.jobNotes = [], jm = job ? { ready: true, pendingNotifs: new Map([[ENDED, notes]]), peekNotifs: (c) => (c === ENDED ? notes.slice() : []), wakeOwed: (c) => (c === ENDED ? notes.slice() : []), claimNotifs: () => () => { }, drainNotifs: (c, set) => Object.assign(notes.splice(0).filter((n) => set.has(n)), { landed: true }), wakeSettled: () => { } }
+    : Jobs ? new Jobs.JobManager({ dataDir: dir, log: () => { }, broadcast: () => { }, notifyUser: () => { }, onStash: () => { if (W.view) W.view.changed(); }, deliverToConversation: (...a) => W.deliver.deliverToConversation(...a), onRetry: (fn) => W.deliver.onRetry(fn), peerReachable: (c) => W.deliver.peerReachable(c), liveForWake: (c) => W.deliver.liveForWake(c), parkEndedWake: (c, o) => W.deliver.parkEndedWake(c, o), machineAwayOf: (h) => W.deliver.machineAwayOf(h), noticeMachineAway: (x) => { W.away.push(x.hid); return null; } }) : null;
+  if (Jobs) {
+    const reminder = { id: 'jb-dddd4444', kind: 'cron', name: 'nightly', state: 'scheduled', owner: { conversation: { id: ENDED } }, access: { view: 'all', control: 'session' }, runs: [] }; jm.jobs.set(reminder.id, reminder);
+    W.fire = () => jm._notifyOwner(reminder, { what: TOLD, wake: 'reminder' }); W.waiting = () => jm.peekNotifs(ENDED);
+  }
   W.looks = []; W.session = () => sessions.get(sid); W.look = async () => { const l = W.looks.splice(0); for (const fn of l) fn(); await turns(); return l.length; };
-  W.deliver.onRetry((ev, c, e, x) => { if (ev === 'wake') W.wakes.push((x.late ? 'late ' : '') + x.outcome); });
-  W.view = mod(Sho).create({ activeSessions: sessions, getDeliver: () => W.deliver, getJobs: () => jm, ...(job ? { schedule: (fn) => { W.looks.push(fn); return null; } } : {}), broadcastSessions: () => { }, renderMsgStash: require(path.join(REPO, RT)).renderMsgStash, renderNotifStash: JMODEL.renderNotifStash, debounceMs: 5, log: { log() { }, warn() { } }, now: () => T.now, dataDir: dir });
+  W.deliver.onRetry((ev, c, e, x) => { if (ev === 'wake') W.wakes.push((x.late ? 'late ' : '') + x.outcome); if (ev === 'held') W.held.push(x.why); });
+  W.view = mod(Sho).create({ activeSessions: sessions, getDeliver: () => W.deliver, getJobs: () => jm, ...(job || Jobs ? { schedule: (fn) => { W.looks.push(fn); return null; } } : {}), broadcastSessions: () => { }, renderMsgStash: require(path.join(REPO, RT)).renderMsgStash, renderNotifStash: JMODEL.renderNotifStash, debounceMs: 5, log: { log() { }, warn() { } }, now: () => T.now, dataDir: dir });
   W.looks.length = 0;   // the view's start put its own first check on that list: from here on they are the chain's alone
   const orch = mod(Wake).create({ resumeLine: RLINE.createResumeLine({ start: (e) => e.payload.run(e), log: () => { }, ...(bound ? { startBoundMs: bound } : {}) }), getStashHandover: () => W.view, now: () => T.now, sleep: () => Promise.resolve(), log: () => { }, identityOf: () => ALPHA, quotaVerdictFor: () => ({ usable: true }), usageCacheKeyFor: () => 'sub-a', jobGrantOf: () => ({ granted: false, by: null }),
     spendGuard: { authorize: (q) => H.guard.authorize({ ...q, identity: ALPHA }) },
@@ -463,6 +475,58 @@ async function endedHeld({ mods = {}, fails = false, kill = false, clear = false
   const u = await endedHeld({ job: true, turn: true, asks: 2 });
   ck('⑧ …and where a person\'s turn ended on that session in the wait the chain asks for itself: held as well, it posts the notice at the landing, one frame, and that wake ends «running»', kept(u) && u.waited === 2 && u.posts === 1 && u.told && u.left === 0 && u.wakes === 'running' && !u.owed, u);
   ck('⑧ RED: the chain asks as well, or leaves it at the lift alone (a change of the stash right after arms it again): it takes the notice first, and the wake is told that it did not go', took.every((x) => kept(x) && x.waited === 2 && x.posts === 1 && x.wakes !== 'delivered' && x.wakes !== ''), took); }
+
+scene('⑨ the FIRST wake of a conversation, asked while the ledger\'s write is out (r16886): whether it runs is no fact of the ledger\'s');
+const FAR = (answer, state) => (W) => ({ peerPost: async ({ text: words }) => { const r = answer; if (r.ok) W.posts.push(words); return r; }, peerState: async () => state });
+const FAR_TAKES = FAR({ ok: true, peerName: 'Far' }), FAR_ENDED = FAR({ ok: false, reason: 'no live inbox for this conversation on this machine' }, { live: false }), FAR_MISSES = FAR({ ok: false, reason: 'the remote daemon could not reach the inbox' });
+const FAR_AWAY = (W) => { if (W.link === 'offline') throw new Error('no answer within the bound'); return FAR_ENDED(W); };
+/** a job's reminder comes due while every booked turn is used — what a hub's start does, whose own write books none. `runs`: where its conversation
+ *  runs then: nowhere (that start ended it), 'here', 'wrapped' (another program behind its wrapper), 'far' (a paired machine) · `ends`: …and ends
+ *  before the landing · `kill`: the process dies hard in the wait, and the next start finds the conversation ended */
+async function firstWake({ mods = {}, runs = null, far = null, ends = false, kill = false, late = 0, misses = false, after = 4000 } = {}) {   // late: how long after the ask that next start is · misses: nothing is to be carried — its end is that the words wait
+  const dir = dirOf('first'), H = hold(), at = { Jobs: JOBS, ...mods, wrapped: runs === 'wrapped', far: runs === 'far' ? far : null };
+  let W = endedWorld(dir, H, { ...at, live: runs === 'here' }); H.useUp(); W.fire(); await W.drive(() => W.held.length > 0); await turns();
+  const held = { why: W.held.join(), posts: W.posts.length, reopens: W.reopens, owed: !!(W.entry() && W.entry().waitsLift), waiting: W.waiting().length }, before = W.asks;
+  if (ends) W.gone();
+  if (kill) { await W.deliver.whenRetryOnDisk({ timeoutMs: 3000 }); const next = dirOf('first-next'); fs.cpSync(dir, next, { recursive: true }); W.end(); H.land(); await turns(); W = endedWorld(next, H, at); W.later(late); }
+  else H.land();
+  await W.drive(() => (misses ? W.waiting().length > 0 : W.posts.length > 0 && !W.entry() && !W.waiting().length), after); await turns();
+  const out = { held, asks: before + (kill ? W.asks : W.asks - before), reopens: W.reopens, posts: W.posts.length, notes: W.notes, told: W.posts.every((x) => x.includes(TOLD)), left: W.waiting().length + W.deliver.stashCount(ENDED), kind: W.waiting().map((x) => x.held && x.held.kind).join(), wakes: W.wakes.join(), owed: !!W.entry(), parked: W.deliver.retryEntries(ENDED).length };
+  W.end(); return out;
+}
+{ const asked = (r) => r.held.why === UNWRITTEN && r.held.posts === 0 && r.held.reopens === 0, resumed = (r) => r.reopens === 1 && r.posts === 1 && r.notes === 1 && r.told && r.left === 0 && r.wakes === 'delivered' && !r.owed, lost = (r) => r.reopens === 0 && r.posts === 0 && r.notes === 0 && r.left === 1 && r.wakes === '' && !r.owed;
+  const EARLY = '        if (SA.isHeldWhy(v.why) && !noWake && !localSessionFor(cid) && !peerReachable(cid)) return { ok: false, reason: NOT_RUNNING_WORDS, notRunning: true };\n';
+  const deaf = red('src/jobs.js', 'if (job && extra.first === true && meta.ev) {', 'if (false) {', 'a fall that is no first answer'), late = red(DEL, EARLY, '', 'an ended conversation parked for the lift'), local = red(DEL, 'const byLadder = (e) => isOwed(e) || neverTried(e),', 'const byLadder = (e) => isOwed(e),', 'a kept first try that looks for a local inbox alone'), belt = red(DEL, 'if (wasDue.has(e) && !e.inflight', 'if (e && !e.inflight', 'a wake owed inside the sweep, paced by its belt');
+  const gone = await firstWake(), ended = await firstWake({ runs: 'here', ends: true }), next = await firstWake({ runs: 'here', kill: true }), far = await firstWake({ runs: 'far', far: FAR_ENDED });
+  ck('⑨ the conversation has ENDED: nothing is parked as a retry — its words wait and it is owed ONE wake, held at the resume line; the landing resumes it once, one frame, one count', asked(gone) && gone.held.owed && gone.held.waiting === 1 && resumed(gone) && gone.asks === 2, gone);
+  ck('⑨ it runs at the ask and ENDS before the landing: kept as a first try, then its owner is owed that ONE wake — resumed once, one frame, one count', asked(ended) && !ended.held.owed && ended.held.waiting === 0 && resumed(ended) && ended.asks === 2, ended);
+  const HOUR = 61 * 60e3, long = await firstWake({ runs: 'here', kill: true, late: HOUR }), longX = await firstWake({ mods: { Del: red(DEL, 'if (!liveForWake(cid)) for (const e of (retry[cid]', 'if (false) for (const e of (retry[cid]', 'a first try nobody made, bounded as a retry') }, runs: 'here', kill: true, late: HOUR, misses: true });
+  ck('⑨ the hub is KILLED in that wait and the next start finds it ended: the same, once; and where that start comes after the park\'s hour (nothing was tried in it) — RED: bounded as a retry, the wake is lost', asked(next) && resumed(next) && asked(long) && resumed(long) && lost(longX) && longX.kind === 'not-reachable', { next, long, longX });
+  ck('⑨ its MACHINE says at the landing that it ended there: the same, once', asked(far) && resumed(far) && far.asks === 3, far);
+  const w = await firstWake({ runs: 'wrapped' }), f = await firstWake({ runs: 'far', far: FAR_TAKES }), m = await firstWake({ runs: 'far', far: FAR_MISSES, misses: true }), carried = (r) => asked(r) && r.reopens === 0 && r.posts === 1 && r.notes === 1 && r.told && r.left === 0 && r.wakes === '' && r.asks === 2;
+  ck('⑨ it RUNS with no inbox of its own here — behind its wrapper, or on a paired machine: the landing carries it there by the whole ladder, one frame, one count, nothing resumed', carried(w) && carried(f), { w, f });
+  ck('⑨ …and that machine misses it: tried ONCE, its words wait for the next turn as at a first try, no schedule of its own, nothing resumed', asked(m) && m.asks === 2 && m.reopens === 0 && m.posts === 0 && m.notes === 0 && m.left === 1 && m.kind === 'not-reachable' && m.wakes === '' && !m.owed && m.parked === 0, m);
+  const a = await firstWake({ mods: { Del: late, Jobs: deaf }, after: 300 }), b = await firstWake({ mods: { Jobs: deaf }, runs: 'here', ends: true, after: 300 }), c = [await firstWake({ mods: { Del: local }, runs: 'wrapped', after: 300 }), await firstWake({ mods: { Del: local }, runs: 'far', far: FAR_TAKES, after: 300 })];
+  ck('⑨ RED: the form before — an ended conversation is parked like one that runs, falls at the landing, and nobody is resumed: the reminder stands in its notices', asked(a) && !a.held.owed && lost(a), a);
+  ck('⑨ RED: a fall its engine does not read as the first answer — ended in the wait, the same loss', asked(b) && lost(b), b);
+  const d = await firstWake({ mods: { Del: belt }, runs: 'here', ends: true, after: 300 });
+  ck('⑨ RED: the sweep\'s own belt paces the wake that came to be owed inside it — nothing is resumed for thirty seconds more', asked(d) && d.owed && d.reopens === 0 && d.posts === 0 && d.left === 1, d);
+  ck('⑨ RED: at the landing a local inbox alone is looked for — one behind its wrapper, or on a paired machine, falls as «not running» though it runs', c.every((x) => asked(x) && lost(x) && x.kind === 'not-running'), c);
+  /** its paired machine cannot be reached at the landing, and is back a minute later: only then is it known that it ended there */
+  const off = async (mods = {}) => { const H = hold(), W = endedWorld(dirOf('off'), H, { Jobs: JOBS, ...mods, far: FAR_AWAY }); W.link = 'offline'; H.useUp(); W.fire(); await W.drive(() => W.held.length > 0); await turns(); const held = { why: W.held.join(), posts: W.posts.length, reopens: W.reopens }; H.land(); await W.drive(() => W.waiting().length > 0 && !!W.entry()); await turns();
+    const n = (W.waiting()[0] || {}).held || {}, then = { kind: n.kind, machine: n.hostId, said: [...new Set(W.away)].join(), owed: !!W.entry(), reopens: W.reopens, posts: W.posts.length, notes: W.notes };
+    W.link = 'online'; W.later(61e3); await W.drive(() => W.posts.length > 0 && !W.entry() && !W.waiting().length); await turns(); W.end();
+    return { held, then, asks: W.asks, reopens: W.reopens, posts: W.posts.length, notes: W.notes, told: W.posts.every((x) => x.includes(TOLD)), left: W.waiting().length + W.deliver.stashCount(ENDED), wakes: W.wakes.join(), owed: !!W.entry() }; };
+  const o = await off(), oX = await off({ Jobs: red('src/jobs.js', 'if (extra.first === true && extra.unreachable === true) Object.assign(held,', 'if (false) Object.assign(held,', 'a machine that is away, not said') }), still = (r) => asked(r) && r.then.owed && r.then.reopens === 0 && r.then.posts === 0 && r.then.notes === 0;
+  ck('⑨ its machine CANNOT BE REACHED at the landing: said so by name, the wake owed and held, nothing resumed; it is back a minute later and says that it ended there: resumed once, one frame, one count — RED: kept as «not running», and nobody is told of the machine', still(o) && o.then.kind === 'machine-away' && o.then.machine === 'far' && o.then.said === 'far' && resumed(o) && o.asks === 3 && still(oX) && oX.then.kind === 'not-running' && oX.then.said === '', { o, oX });
+  /** two notices for one conversation behind its wrapper, both held: one frame at the landing, and what it says of the wait */
+  const two = async (mods = {}) => { const H = hold(), W = endedWorld(dirOf('two'), H, { ...mods, wrapped: true }); H.useUp(); for (const words of [TOLD, 'the second one']) await W.deliver.deliverToConversation(ENDED, words, { fromName: 'nightly', kind: 'notification', spendReason: 'job-notification', retry: { producer: 'a leg', meta: {} } }); H.land(); await W.drive(() => W.posts.length > 0); await turns(); W.end(); return { frames: W.posts.length, asks: W.asks, notes: W.notes, text: W.posts[0] || '', card: String(W.cards[0] || '').split('\n')[0] }; };
+  const p = await two(), pX = await two({ Del: red(DEL, 'cold = batch.some(neverTried);', 'cold = false;', 'a cause said of a notice nobody tried') }), pC = await two({ Del: red(DEL, 'const cold = shown.some(neverTried), kinds', 'const cold = false, kinds', 'the card\'s cause said of it') }), blames = (r) => /did not accept them|was busy|wake pace/.test(r.text);
+  ck('⑨ two of them go in ONE frame, one count, and neither the frame nor its card says that the agent did not take them (nobody had asked it) — RED: the retry\'s words over them', p.frames === 1 && p.asks === 3 && p.notes === 1 && p.text.includes(TOLD) && p.text.includes('the second one') && !blames(p) && p.card.endsWith('they were held until now') && blames(pX) && /being retried/.test(pC.card), { p, pX, pC });
+  /** any other producer's delivery (it keeps nothing in the park) into an ended conversation while that write FAILS: what its own engine reads */
+  const bare = async (mods = {}) => { const H = hold(), W = endedWorld(dirOf('bare'), H, mods); H.useUp(); H.refuse('ENOSPC'); const r = await W.deliver.deliverToConversation(ENDED, TOLD, { fromName: 'Alpha', spendReason: 'peer-message' }); W.end(); return { ended: r.notRunning === true, refused: r.refused || null, why: r.why || null, asks: W.asks, posts: W.posts.length }; };
+  const g = await bare(), x = await bare({ Del: late });
+  ck('⑨ a delivery nobody parks (a group\'s line, an agent\'s message) while that write FAILS: told «not running» at once — a group owes its ended member the wake by that answer; RED: told the gate\'s refusal, it owes nothing', g.ended && g.refused === null && g.asks === 1 && g.posts === 0 && !x.ended && x.refused === 'spend' && x.why === UNWRITTEN, { g, x }); }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

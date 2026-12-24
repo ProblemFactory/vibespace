@@ -439,7 +439,7 @@ console.log('\n§5 the door census: every engine door is a table event, every ev
     ['the attempt: the authorizer threw', CDS, /fellRetry\(e, 'spend-cap', 'spend authorizer failed:/, ['spend-refused']],
     ['the landing', CDS, /emitRetry\('delivered', cid, e, \{ lane: 'message', peerName: peer\.name \|\| null/, ['post-ok']],
     ['the transient miss: rescheduled', CDS, /if \(keep\.length\) rescheduleMany\(keep\.filter\(\(e\) => retry\[cid\] && retry\[cid\]\.includes\(e\)\), clock\.now\(\) \+ step, why\);/, ['post-refused-transient']],
-    ['the final miss', CDS, /fellRetry\(e, 'not-running', attempt\.reason\)/, ['post-refused-final']],
+    ['the final miss', CDS, /fellRetry\(e, 'not-running', attempt\.reason, \{ first: firsts\.has\(e\) \}\)/, ['post-refused-final']],
     ['the stamp on disk before the post', CDS, /const back = await stampedFor\(cid, shown, now, 'the post\\'s claim stamp'\);   \/\/ the claim door: a process that dies inside the post leaves the stamp/, ['server-death-mid-post']],   // B-574d (主开发 r15177): handed and waited for off the loop; r9100 (a): it reads what its write came back with
     ['the graceful stop', CDS, /function settleRetries\(maxMs = 5000\)/, ['graceful-stop-mid-post']],
     ['the poster\'s own bound', PMS, /const POST_BOUND_MS = POST_TIMEOUT_MS \+ WRITE_GRACE_MS \+ FLUSH_GRACE_MS;/, ['poster-never-answers']],

@@ -2466,7 +2466,7 @@ class JobManager {
     // THE RETRY PARK (lane notify-retry): a transient miss on a LIVE pid is parked by the ladder for this producer —
     // the meta is what this engine needs to book the outcome later (the job, the event, the raw text's digest for
     // the floor), with or without the job record still in the registry
-    const retry = { producer: 'jobs', meta: { jobId: job.id, jobName: this.labelOf(job), ev: { what: (ev && ev.what) || job.state, at: (ev && ev.at) || now(), ...(!subscriber && ev && ev.wake === 'result' && ev.personTold !== true && job.state === 'failed' ? { away: M.awayFactsOf(job) } : {}) }, subscriber: !!subscriber, ...(mark ? { sub: true } : {}) } };   // the NAME belted (lane job-notify-user r3)
+    const retry = { producer: 'jobs', meta: { jobId: job.id, jobName: this.labelOf(job), ev: { what: (ev && ev.what) || job.state, at: (ev && ev.at) || now(), ...(ev && ev.wake ? { wake: ev.wake } : {}), ...(!subscriber && ev && ev.wake === 'result' && ev.personTold !== true && job.state === 'failed' ? { away: M.awayFactsOf(job) } : {}) }, subscriber: !!subscriber, ...(mark ? { sub: true } : {}) } };   // the NAME belted (lane job-notify-user r3)
     const deliver = this.d.deliverToConversation
       ? this.d.deliverToConversation(cid, text, { fromName: 'Background Work · ' + this.labelOf(job), noWake: (ev && ev.noWake === true) || undefined, kind: 'notification', spendReason: 'job-notification', retry })   // B-8228 (r5814 MUST 2): a notice of a lost fire NEVER starts a turn — it joins a running one, else the stash keeps it for the next
       : Promise.resolve({ ok: false, reason: 'no delivery lane wired' });
@@ -2596,10 +2596,14 @@ class JobManager {
       // parked Delivery-log line stayed one retry short of the attempts the stash line named (the last attempt's
       // failure IS the fall: no `attempt` event follows it) — the line is closed here with the attempts as counted
       const held = { kind: extra.kind || 'not-reachable', ...(extra.why ? { why: String(extra.why) } : {}), ...(extra.maybeDelivered === true ? { maybeDelivered: true, ...(extra.unanswered === true ? { unanswered: true } : {}) } : {}), ...(extra.evicted === true ? { evicted: true } : {}), ...(extra.expired === true ? { expired: true } : {}), ...(extra.identity ? { identity: String(extra.identity) } : {}), ...(Number.isFinite(Number(extra.cap)) && extra.cap != null ? { cap: Number(extra.cap) } : {}), ...(Number(extra.retryAfter) > 0 ? { retryAfter: Number(extra.retryAfter) } : {}), attempts: Number(extra.attempts) || entry.attempts.length, ...(extra.phase ? { phase: String(extra.phase) } : {}), ...(extra.busy === true || extra.busy === false ? { busy: extra.busy } : {}) };
+      if (extra.first === true && extra.unreachable === true) Object.assign(held, heldOf({ notRunning: true, unreachable: true, hostId: extra.hostId, since: extra.since }, extra.reason));   // r16886: its machine cannot be reached — said as a first answer says it
       if (job) { const line = [...(job.notifyLog || [])].reverse().find((l) => l && l.parked && l.id === entry.id); if (line) { line.retries = retries; line.nextAt = null; delete line.heldWhy; } }
       if (this._parkOnDisk && this._parkOnDisk.has(entry.id)) return true;   // B-54b7 (iv): its copy is already on disk here — never stashed twice
       const target = job || { id: meta.jobId, name: meta.jobName || meta.jobId };   // the record is gone: the stash still names it
       this._stashNotif(cid, target, { what: (meta.ev && meta.ev.what) || meta.jobName, at: (meta.ev && meta.ev.at) || entry.firstAt }, extra.reason || held.kind, { stampLast: !subscriber && !!job, held, mark: !!meta.sub, park: entry.id });
+      // r16886: the first try was held by the spend gate alone, and its conversation is found ENDED now: that is this delivery's first answer — its
+      // words are stashed (above), then its owner is owed ONE wake, as where the ladder says «not running» at once (_deliverTo)
+      if (job && extra.first === true && meta.ev) { this._oweWake(cid, job, meta.ev, { subscriber }); if (extra.unreachable === true) this._machineAway(extra.hostId); }
       if (job && !subscriber && meta.ev && meta.ev.away && held.kind === 'not-running') this._awayFailure(cid, job, { wake: 'result', away: meta.ev.away }, this._lastStashed(cid, job));   // B-2566: a failure parked for a live owner that ENDED before it landed — its OWN run's facts
       this._save();   // the fallen entry's ONE copy is now this store's: an act, urgent (the 2 s tick was the only save — the hunt (2))
       try { this.d.broadcast('jobs-updated', { id: meta.jobId }); } catch { }
