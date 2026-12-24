@@ -1310,47 +1310,39 @@ const endedRuns = new WeakMap();   // activeSessions → Map(webui id → runVal
 // is not to be known). The same list, the same bound. A run that a start of the hub finds dead lands the same way (row B-89ee: src/server/boot-restore.js owedByDead, off its record)
 const endedPicks = new WeakMap();   // activeSessions → Map(webui id → the few facts settlePicks reads)
 const endedOwing = (activeSessions) => (activeSessions && endedPicks.get(activeSessions)) || new Map();
-// …AND WHERE IT WORKED (row B-11fa), by the conversation it addressed (a fork that waits addresses none): one that ends by itself on a paired machine keeps no record, and a record from before that run
-// would be taken for the last word. The same list a server instance, the same bound
-const endedPlaces = new WeakMap();   // activeSessions → Map(conversation id → { backend, cwd, hostId, at })
-function notePlace(activeSessions, session) {
-  const cid = addressableId(session); if (!cid) return;
-  let places = endedPlaces.get(activeSessions);
-  if (!places) endedPlaces.set(activeSessions, places = new Map());
-  places.delete(cid); places.set(cid, { backend: session.backend || 'claude', cwd: session.cwd || null, hostId: session.host || null, at: Date.now() });
-  if (places.size > RUNS_KEPT) places.delete(places.keys().next().value);
-}
-/** `key` = `<program>:<id>` → { cwd, hostId, at } | null: this hub saw no end of it since its own start (or RUNS_KEPT others since) */
-function endedPlaceOf(activeSessions, key) {
-  const k = String(key || ''), i = k.indexOf(':'), n = endedPlaces.get(activeSessions)?.get(k.slice(i + 1));
-  return n && n.backend === k.slice(0, i) ? { cwd: n.cwd, hostId: n.hostId, at: n.at } : null;
-}
 /** a start's pick that is let go is said (主开发 r16791): one journal line a window, by its code, the kinds of pick alone and never a value */
 function saidDropped(id, code, kinds) { if (kinds.length) console.warn(PICKS.droppedLine(id, code, kinds)); }
 const keepsConversations = (backend) => { try { return !!require('../harnesses').harnessOf(backend || 'claude').store; } catch { return false; } };
 /** what it had, as a restart is handed it. A fork that still waits for its first message shows its SOURCE's id: a restart that names both would be the source's, and what the fork's start owes its Task Groups is no debt of that one */
 const valuesOf = (session) => { const v = runValuesOf(session); return v && v.owes && liveForkPending(session) ? { ...v, owes: null } : v; };
-// WHICH RUN A CONVERSATION's UNSENT WORDS STAND UNDER (row B-cf46, 主开发 r17167): its last ended CHAT, by the conversation's OWN id on its own
-// machine: a fork that waits shows its source's id and is nobody's, a copy on another machine is another conversation, a terminal has no
-// box. The same list a server instance, the same bound
-const lastChats = new WeakMap();   // activeSessions → Map(harness, machine, conversation → webui id)
-const chatKey = (backend, host, id) => JSON.stringify([backend || 'claude', host || '', String(id)]);
+// A CONVERSATION's LAST END that this hub saw (主开发 r17255: one list for all who ask), by its program and its OWN id (a fork that waits shows its source's, and is nobody's), of the run the hub still lists
+// as it ends: WHERE IT WORKED, on whatever machine (row B-11fa: a run that ends by itself on a paired machine keeps no record, and one from before it would be taken for the last word); and beside it, machine
+// by machine, WHICH CHAT ITS UNSENT WORDS STAND UNDER (row B-cf46, 主开发 r17167: a copy on another machine has a box of its own; a terminal has none, and leaves the chat's as it is). The same list a
+// server instance, the same bound. (A run that a start of the hub finds dead is asked what it owed alone, `noteOwed`: no end this hub saw, so it moves nothing here)
+const lastEnds = new WeakMap();   // activeSessions → Map(`<program>:<id>` → { cwd, hostId, at, chats: Map(machine → webui id) })
+const endKey = (backend, id) => `${backend || 'claude'}:${id}`;
+function noteEnd(activeSessions, id, session) {
+  const own = session && activeSessions.get(id) === session && !session._metaUnread ? addressableId(session) : null; if (!own) return;   // (a record the hub could not read says no place)
+  let ends = lastEnds.get(activeSessions);
+  if (!ends) lastEnds.set(activeSessions, ends = new Map());
+  const k = endKey(session.backend, own), chats = ends.get(k)?.chats || new Map();
+  if (session.mode === 'chat') chats.set(session.host || '', id);
+  ends.delete(k); ends.set(k, { cwd: session.cwd || null, hostId: session.host || null, at: Date.now(), chats });
+  if (ends.size > RUNS_KEPT) ends.delete(ends.keys().next().value);
+}
+/** `key` = `<program>:<id>` → { cwd, hostId, at } | null: this hub saw no end of it since its own start (or RUNS_KEPT others since) */
+function endedPlaceOf(activeSessions, key) {
+  const n = lastEnds.get(activeSessions)?.get(String(key || ''));
+  return n ? { cwd: n.cwd, hostId: n.hostId, at: n.at } : null;
+}
 function noteRun(activeSessions, id, session, { stands = null } = {}) {   // stands: noteOwed's
-  const v = valuesOf(session);
-  if (!v || !activeSessions || typeof id !== 'string' || !id) return;
-  const own = session.mode === 'chat' && activeSessions.get(id) === session ? addressableId(session) : null;
-  if (own) {
-    let last = lastChats.get(activeSessions);
-    if (!last) lastChats.set(activeSessions, last = new Map());
-    const k = chatKey(session.backend, session.host, own);
-    last.delete(k); last.set(k, id);
-    if (last.size > RUNS_KEPT) last.delete(last.keys().next().value);
-  }
+  if (!activeSessions || typeof id !== 'string' || !id) return;
+  noteEnd(activeSessions, id, session);   // …before its values are asked: a run this hub met on another machine ended there too, though nobody could read what it ran with
+  const v = valuesOf(session); if (!v) return;
   let runs = endedRuns.get(activeSessions);
   if (!runs) endedRuns.set(activeSessions, runs = new Map());
   runs.delete(id); runs.set(id, v);
   if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value);
-  notePlace(activeSessions, session);
   noteOwed(activeSessions, id, session, { stands });
 }
 /** …and what it owed, alone: asked at each end above, and of a run found dead at the hub's start. `sure` = only where the whole of it is known to be for the conversation it showed: anything else stays with its record,
@@ -1396,7 +1388,7 @@ async function runPays(activeSessions, id, { backend, conversationId }) {
 }
 
 /** …the run, where this hub saw its end; else as the conversation's kept record says it (a hub restarted in between) → its id, or null */
-const lastChatOf = (activeSessions, backend, host, id) => lastChats.get(activeSessions)?.get(chatKey(backend, host, id)) || null;
+const lastChatOf = (activeSessions, backend, host, id) => lastEnds.get(activeSessions)?.get(endKey(backend, id))?.chats.get(host || '') || null;
 async function keptChatOf(backend, id) {
   let f = null; try { f = require('./resume-line.js').keptFacts(await require('./boot-restore.js').keptRecordOf(`${backend}:${id}`)); } catch { f = null; }
   return f && f.run && f.mode === 'chat' ? { run: f.run.id, host: f.hostId || '' } : null;

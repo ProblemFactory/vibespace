@@ -190,7 +190,7 @@ say('— ③ who keeps or takes nothing —');
   const notes = (O) => { const live = new Map(), id = CID(), S = (o) => ({ mode: 'chat', backend: 'claude', claudeSessionId: id, ...o }), note = (k, x) => { live.set(k, x); O.noteRun(live, k, x); live.delete(k); };
     note('there', S({ host: 'm-1' })); const here = O.lastChatOf(live, 'claude', null, id), there = O.lastChatOf(live, 'claude', 'm-1', id); note('codex', S({ backend: 'codex' })); note('waits', S({ _forkRequested: true, _forkSourceId: id, claudeSessionId: id })); note('term', S({ mode: 'terminal' }));
     O.noteRun(live, 'stale', S({})); return { here, there, after: O.lastChatOf(live, 'claude', null, id) }; };
-  const n1 = notes(OPS), n2 = notes(M.load(PARTS.ops, anchored(read(PARTS.ops), "[backend || 'claude', host || '', String(id)]", "[backend || 'claude', '', String(id)]", 'the machine is not asked'), 'any-machine'));
+  const n1 = notes(OPS), n2 = notes(M.load(PARTS.ops, anchored(read(PARTS.ops), "?.chats.get(host || '')", '?.chats.values().next().value', 'the machine is not asked'), 'any-machine'));
   ok(n1.here === null && n1.there === 'there' && n1.after === null, 'a run is found by its own machine\'s conversation: never by a copy\'s elsewhere, another harness\'s, a terminal, or a run that is no longer the listed one', n1);
   ok(n2.here === 'there', `RED (the machine not asked): the copy's run is taken for this one's — ${J(n2)}`);
 }
