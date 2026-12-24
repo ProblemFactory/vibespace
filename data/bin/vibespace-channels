@@ -550,6 +550,8 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
       else if (acc) chips.push('no notification (read when you choose)');
       if (c.unread) chips.push(`${c.unread} unread`);
       if (c.awaiting) chips.push(`${c.awaiting} of your proposals awaiting approval`);
+      else if (c.awaiting === null) chips.push('how many of your proposals await approval is not known just now');
+      if (c.awaitingUnshown) chips.push(`${c.awaitingUnshown} awaiting approval may be yours (proposals says why)`);
       if (c.older) chips.push('older mail (read by its key)');   // B-f37d C4d: a conversation of the archive, listed as any other
       console.log(`${c.key}  — ${c.title}  [${c.adapter}]`);
       console.log(`    ${chips.join(' · ')}`);

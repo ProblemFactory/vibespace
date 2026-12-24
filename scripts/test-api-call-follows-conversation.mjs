@@ -110,7 +110,7 @@ console.log('④ the list held unread');
 {
   // the list goes while the call's body is being written to its own file: asked again after it
   const leg = async (o) => { const W = await world(o), dir = path.join(W.dir, 'channels', 'api-bodies'), bodies = () => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.body')).length : 0);
-    W.st.tier = () => { if (!W.st.held && bodies()) W.hold(true); }; const r = word(await W.api.call(who(OLD), WRITE)); W.st.tier = null; for (let i = 0; i < 200 && r === 'owner_unread' && bodies(); i++) await turns(2); const out = `${r} ${W.all()} ${bodies()} ${W.st.held}`; W.end(); return out; };
+    W.st.tier = () => { if (!W.st.held && bodies()) W.hold(true); }; const r = word(await W.api.call(who(OLD), WRITE)); W.st.tier = null; for (let i = 0; i < 400 && r === 'owner_unread' && bodies(); i++) await beat(); const out = `${r} ${W.all()} ${bodies()} ${W.st.held}`; W.end(); return out; };
   const g = await leg(), r = await leg({ api: red(API, 'api-asked-once', [': w2.no ? w2.no : w2.n >=', ': w2.n >=']) }); ok(g === 'owner_unread 0 0 true', '④ …and where the hold comes while the call\'s body is being kept: refused, nothing filed, its body gone', g); ok(r === 'api_pending 1 1 true', '④ RED, asked once: filed past the bound nobody could count', r);
 }
 

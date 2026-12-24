@@ -204,7 +204,7 @@ function create(engineCtx) {
       ...Object.fromEntries(['drafterGroups', 'drafterInherited'].filter((k) => Array.isArray(p[k])).map((k) => [k, GM.livingOf(p[k])])),   // row B-96a4: a mark (an archived group that only leaves out) is no group to a reader of the card
       ...(also ? { also } : {}),   // lane bl-msg B-9b9c: the other replies to this message, resolved now
       ...(!restHeldBy(p) && !p.attachmentsGoneAt && restOf(p).length ? { restLeft: restOf(p).length } : {}),   // lane bl-msg B-da74: «Send the rest» is offered
-      ...(who && who.id && agentDrafted(p) && who.id !== String(p.draftedBy.id) ? { drafterNow: who.id } : {}),
+      ...(who && who.id && agentDrafted(p) && who.id !== String(p.draftedBy.id) ? { drafterNow: who.id } : who && !who.id && agentDrafted(p) ? { drafterUnsaid: who.unread ? 'unread' : 'not-shown' } : {}),
       adapterLabel: rec ? (rec.label || rec.id) : p.adapterId, identityWarning: c ? caps.identityWarning(c) : null, ttlAt, canDecide: p.state === 'awaiting-approval',
       // lane bl-mail (fb-5c2d190c69, 主开发 r6017): a channel whose ROW says its text goes plain, and a text holding Markdown marks —
       // the marks, for the agent's answer and the approval card (they reach the reader as typed); never by an adapter's name
@@ -951,7 +951,7 @@ function create(engineCtx) {
     if (!fresh || !fresh.receipt || receiptWaits(fresh)) return { receiptText: null, receiptPending: true, collectWindowMs: collectWindow() };   // the CLI polls as long as the hold lasts
     let receiptText = null;
     try { receiptText = renderReceiptText(fresh, fresh.receipt); } catch { receiptText = null; }
-    if (receiptText && collectTimers.has(String(fresh.id))) receiptHanded.add(String(fresh.id));
+    if (receiptText && collectTimers.has(String(fresh.id))) receiptHanded.set(String(fresh.id), String(fresh.draftedBy.id));
     return { receiptText, receiptPending: false };
   }
 
@@ -2538,7 +2538,7 @@ function create(engineCtx) {
   // door (GET status?id&collect=1), and `collectReceipt` marks `receipt.road:'inline'`. A CLI that times out or
   // dies before collecting: `armCollect`'s one-shot timer (bounded by the send window) delivers the message after all.
   const collectTimers = new Map();   // proposalId → the fallback timer
-  const receiptHanded = new Set();   // row B-96a4: proposals whose receipt's words went out with the command's own answer; until it confirms, or the timer ends
+  const receiptHanded = new Map();   // row B-96a4: proposals whose receipt's words went out with the command's own answer, → the id that asked; until it confirms, or the timer ends
   const COLLECT_SLACK_MS = 50;
   // B-eca3: the window is channel-policy's CONSTANT (the api-card road and the CLI's budget read the same one); it was read as
   // a setting no schema row ever had — a suite's seam, now the engine's `collectWindowMs` option (null ⇒ the constant)
@@ -2581,11 +2581,13 @@ function create(engineCtx) {
     const p = store.outbox.snapshot().proposals[id];
     // only the drafter, as it is called now (row B-8e40) — uniform not-found. Not known just now: `pending`, and why, to whoever asks and for any id: the command that waits asks again, and past its window the receipt comes as a message
     const whose = whoseDraft(ctx, p);
-    if (whose === 'unread') return { ok: true, pending: true, note: SB.DONE_UNREAD };
-    if (whose !== 'own') return notShownOwn(whose) || ACL.notFound();
-    if (!p.receipt && p.state === 'unknown') return { ok: true, pending: false, unknown: true, state: p.state, receiptText: String(p.reason || 'outcome unknown — check the conversation on the platform').slice(0, 600), proposal: agentProposalView(ctx, p) };   // E2: the collect door says it too
-    // row B-96a4: not «no longer has access» while that is being read: `pending`, and why; past the window it waits for the agent's next turn (collectExpire). One whose words went out with the command's own answer is taken all the same, or it would be told twice
+    // row B-96a4: its words went out with the command's own answer: taken all the same, or it would be told twice. Asked FIRST: also where whose the draft is cannot be said at this moment, of the very id they went out to (`handed`), and then nothing more is said of the draft
     const had = receiptHanded.has(String(id));
+    const handed = had && !!p && (whose === 'unread' || whose === 'unshown') && receiptHanded.get(String(id)) === String(ctx.id);
+    if (whose === 'unread' && !handed) return { ok: true, pending: true, note: SB.DONE_UNREAD };
+    if (whose !== 'own' && !handed) return notShownOwn(whose) || ACL.notFound();
+    if (!p.receipt && p.state === 'unknown') return { ok: true, pending: false, unknown: true, state: p.state, receiptText: String(p.reason || 'outcome unknown — check the conversation on the platform').slice(0, 600), proposal: agentProposalView(ctx, p) };   // E2: the collect door says it too
+    // row B-96a4: not «no longer has access» while that is being read: `pending`, and why; past the window it waits for the agent's next turn (collectExpire)
     if (!p.receipt || (receiptWaits(p) && !had)) return { ok: true, pending: true, state: p.state, ...(p.receipt ? { note: ACCESS_UNREAD_NOTE } : {}), proposal: agentProposalView(ctx, p) };
     const already = !!(p.receiptDelivery && p.receiptDelivery.road && p.receiptDelivery.road !== 'inline');   // the message road already took it
     let told = null;   // row B-96a4: its words, made in the step that asked: a read that begins while the stamp is written does not turn them into «no longer has access»
@@ -2595,6 +2597,7 @@ function create(engineCtx) {
       disarmCollect(id);
       notifyOutbox([id]);
     }
+    if (handed) return { ok: true, collected: !already, messaged: already, receiptText: null };
     const fresh = store.outbox.snapshot().proposals[id];
     return { ok: true, collected: !already, messaged: already, receiptText: receiptWaits(fresh) ? told : renderReceiptText(fresh, fresh.receipt), proposal: agentProposalView(ctx, fresh) };
   }
@@ -2612,8 +2615,9 @@ function create(engineCtx) {
     const key = p.convId ? `${p.adapterId}/${p.convId}` : null;
     // lane channel-direct-send-sync: a DIRECT send whose CLI is waiting reads this receipt INLINE from its own
     // command — the message road is NOT consulted. Hold it for the collect window; the CLI's collect door marks it
-    // read, or armCollect's fallback delivers the message if it never collects.
-    const collecting = !!p.receiptCollect && !(p.receipt && p.receipt.road) && (now() - (Number(p.at) || 0) <= collectWindow());
+    // read, or armCollect's fallback delivers the message if it never collects. The window counts from when THIS draft was written, never from when its verb
+    // came in (`at`): one for each of several recipients, the later ones would go as a message too, and be told twice (row B-8e40).
+    const written = Number(p.history && p.history[0] && p.history[0].at) || Number(p.at) || 0, collecting = !!p.receiptCollect && !(p.receipt && p.receipt.road) && (now() - written <= collectWindow());
     if (P.receiptRoad({ ...p, receipt: rc }, { collecting }).road === 'inline') {
       const t = now();
       await store.outbox.update((ob) => { const q = ob.proposals[id]; if (q) q.receiptDelivery = { at: t, road: 'inline', collecting: true, collected: false, choice: q.receiptChoice || 'next-turn' }; });
@@ -2644,7 +2648,7 @@ function create(engineCtx) {
     const all = proposalsFor().filter(agentDrafted), by = draftersNow(all);
     if (all.some((p) => by.get(p).unread)) return;
     const moved = all.filter((p) => by.get(p).id && by.get(p).id !== String(p.draftedBy.id)), said = moved.map((p) => `${p.id} ${by.get(p).id}`).join();
-    if (said !== namesSaid || (namesOwed && moved.length)) notifyOutbox(moved.map((p) => p.id));
+    if (said !== namesSaid || (namesOwed && all.length)) notifyOutbox(moved.map((p) => p.id));   // (a page told meanwhile has every agent's draft as «not known»)
     namesSaid = said; namesOwed = false;
     const kept = all.filter((p) => p.receiptDelivery && p.receiptDelivery.kept === 'unread').map((p) => p.id);
     if (!kept.length) return;

@@ -102,7 +102,7 @@ import { apiOutboxSection, outboxSecHead, paintSecHead, apiCardsUnread, reasonBo
 import { fateOf as apiFate } from '../channel-api-card.js';
 import { outboxCensus, outboxView } from '../outbox-census.js';   // lane outbox-window-scroll-filter: ONE count, ONE filter
 import { draftBehindSearch } from '../channel-touch.js';   // B-0f26: a row whose press shows the search results says where its draft waits   // lane outbox-window-scroll-filter: ONE count, ONE filter
-import { outboxRowsOf, outboxFilterOf, conversationKeys, partlySent, proposalFaceOf } from '../outbox-chip.js';   // lane outbox-session-chip: «drafted by <conversation>» — the rows the chip counts
+import { outboxRowsOf, filterGoesOn, outboxFilterOf, conversationKeys, partlySent, proposalFaceOf } from '../outbox-chip.js';   // lane outbox-session-chip: «drafted by <conversation>» — the rows the chip counts
 import { noteOutbox, currentOutbox, onOutbox, conversationOutbox, wireOutboxFeed } from './outbox-feed.js';   // lane outbox-session-chip: the client's Outbox rows (the window follows them; its read feeds them) + the chip's ONE verdict
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
 
@@ -1147,9 +1147,9 @@ function setRowOpen(row, open) {
   row.classList.toggle('chan-orow-open', !!open);
   row.setAttribute('aria-expanded', open ? 'true' : 'false');
 }
-/** The signature of what a row PRINTS (its open state is patched, never rebuilt). */
+/** The signature of what a row PRINTS and of whom its two doors name (`drafterNow`: «drafted by», the right-click menu); its open state is patched, never rebuilt. */
 function rowSig(p, badge) {
-  return JSON.stringify([p.state, p.adapterId, p.convId || null, p.title || null, p.convKind || null, p.compose || null, p.replyEnvelope ? p.replyEnvelope.to || null : null, p.audience ? p.audience.kind : null, p.prepared ? (p.prepared.notifies || []).join() : null, p.kind || null, p.reaction || null, p.text || '', p.updatedAt || p.at || 0, !!p.edited, p.replacedBy || null, badge]);
+  return JSON.stringify([p.state, p.adapterId, p.convId || null, p.title || null, p.convKind || null, p.compose || null, p.replyEnvelope ? p.replyEnvelope.to || null : null, p.audience ? p.audience.kind : null, p.prepared ? (p.prepared.notifies || []).join() : null, p.kind || null, p.reaction || null, p.text || '', p.updatedAt || p.at || 0, !!p.edited, p.replacedBy || null, p.drafterNow || null, badge]);
 }
 function keyedRow(app, p, prev, opts) {
   const sig = rowSig(p, opts.badge);
@@ -1494,7 +1494,14 @@ export function openChannelOutbox(app, opts = {}) {
   fx.onclick = () => setOutboxFilter(null);
   fchip.appendChild(fx);
   fbar.appendChild(fchip);
-  const rowsShown = (whole) => outboxRowsOf({ proposals: (whole && whole.proposals) || [], apiCards }, filter);
+  /** What this filter has shown (filterGoesOn's own; null: nothing yet). */
+  let shownIds = null;
+  /** row B-8e40: the filter goes on with the conversation it shows, BEFORE it is asked: a resume gives that conversation another id while the window stands open, and its drafts carry that one from then on. */
+  const rowsShown = (whole) => {
+    const all = { proposals: (whole && whole.proposals) || [], apiCards };
+    ({ filter, held: shownIds } = filterGoesOn(filter, shownIds, all));
+    return outboxRowsOf(all, filter);
+  };
   // lane outbox-session-chip: the API section hands its HELD records to `onRecords` at once on a second open (channel-api-card-view
   // onApiCards) — that draw ran before `apiSec` existed and threw, leaving the window blank (close the Outbox, open it again from
   // any door); a draw waits for the section, the first read draws everything
@@ -1553,6 +1560,7 @@ export function openChannelOutbox(app, opts = {}) {
       const same = !!filter && filter.keys.join('\n') === next.keys.join('\n');
       if (!same) { if (forcedFrom === undefined) forcedFrom = view; view = null; }   // the census decides: what waits, first
       filter = next;
+      shownIds = null;   // what the filter before it showed says nothing of this one
     }
     draw(last);
   }

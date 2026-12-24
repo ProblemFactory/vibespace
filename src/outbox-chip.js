@@ -19,6 +19,12 @@
  *   outboxRowsOf({proposals, apiCards}, filter) — THE ROWS a filter `{keys}` keeps, both sections: the message proposals its
  *     conversation drafted (outboxFilterOf) and the raw-API calls it filed (apiFilterOf); no filter ⇒ both lists as they are.
  *     The filtered Outbox window draws these rows and counts them; the chip counts the same rows.
+ *   filterGoesOn(filter, held, {proposals, apiCards}) — row B-8e40: AN OPEN FILTER GOES ON WITH THE CONVERSATION IT SHOWS → {filter,
+ *     held}, the filter to draw by and what to hand in at the next draw: `held` = the ids of the rows this filter has shown while it
+ *     was known whose they were (null for a new one). One of them that carries another id of now (`drafterNow` / `convNow`) adds that
+ *     id to the keys. Never the other way round: a filter opened on the earlier id afterwards shows none of them, and what it shows
+ *     while nobody can say whose it is (`drafterUnsaid` / `convUnsaid`) is not held, so it gains nothing; nor is what the earlier id,
+ *     opened again, files once the conversation has gone on from it. Where nothing is added the filter is the same object.
  *   outboxChipOf({proposals, apiCards}, conversationKey, {apiFate}) — {total, waiting, edited, sent, partly, failed, replaced,
  *     calls} over the rows the conversation drafted (`conversationKey` = one id or the list conversationKeys gives). total and
  *     waiting ARE the Outbox window's head census (src/outbox-census.js outboxCensus over outboxRowsOf — the same call the window
@@ -89,6 +95,15 @@ function outboxRowsOf({ proposals = [], apiCards = [] } = {}, filter = null) {
   return { proposals: outboxFilterOf(proposals, filter), apiCards: apiFilterOf(apiCards, filter) };
 }
 
+function filterGoesOn(filter, held, { proposals = [], apiCards = [] } = {}) {
+  if (!filter) return { filter, held: null };
+  const keys = keysOf(filter.keys), had = new Set(held || []), filed = (r) => String(r.draftedBy ? r.draftedBy.id : r.conv != null ? r.conv : (r.principal && r.principal.id) || '');
+  const went = [...proposals, ...apiCards].filter((r) => r && had.has(r.id) && (r.drafterNow || r.convNow)), next = keysOf([...keys, ...went.map((r) => r.drafterNow || r.convNow)]), left = new Set(went.map(filed));
+  const on = next.length > keys.length ? { ...filter, keys: next } : filter, shown = outboxRowsOf({ proposals, apiCards }, on);
+  for (const r of [...shown.proposals, ...shown.apiCards]) if (!r.drafterUnsaid && !r.convUnsaid && !left.has(String(r.drafterNow || r.convNow || filed(r)))) had.add(r.id);
+  return { filter: on, held: had };
+}
+
 /** lane outbox-chip-door (userW inc-mw5r944f-60vt: «我还是无法分辨当前 session 相关的待发送 message 是哪些»): WHAT A PROPOSAL SAYS BY NAME —
  *  its state (`partly` = a sent one a part of which did not land) and its two marks. The Outbox card's state chip and marks and
  *  the Channels chip's row wear this ONE verdict, so the row can never say another state than the card it opens. PURE: the
@@ -97,4 +112,4 @@ function proposalFaceOf(p) {
   return { state: partlySent(p) ? 'partly' : String((p && p.state) || ''), edited: !!(p && p.edited), replaced: !!(p && p.state === 'withdrawn' && p.replacedBy) };
 }
 
-module.exports = { conversationKeys, draftedByAny, partlySent, outboxChipOf, outboxRowsOf, outboxFilterOf, apiFilterOf, proposalFaceOf };
+module.exports = { conversationKeys, draftedByAny, partlySent, outboxChipOf, outboxRowsOf, filterGoesOn, outboxFilterOf, apiFilterOf, proposalFaceOf };

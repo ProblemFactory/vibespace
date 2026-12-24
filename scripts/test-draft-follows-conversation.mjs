@@ -4,6 +4,7 @@
 // Whose the draft is NOW is asked at each door, of the Task Groups' list of those changes: the conversation that went on, and that one alone.
 //   ① the word of what the person decided (the receipt) goes to the id of now, whole, once, also where both ids run
 //   ② every door by the id of now: status, collect, resend, replace, withdraw, the two lists; the old id opened again is answered as any other conversation
+//     · the receipt a command waits for, once, also where the list is held meanwhile, and for each of several recipients · the count in `list` · whose another reply is · whose pace a wake is asked by
 //   ③ two changes in a row · a fork takes nothing along · what the old id files after the change is its own
 //   ④ «there is one already» counts one's own alone, both ways · what one's files hold
 //   ⑤ the list held unread: refused by name, nothing filed, nothing told; the receipt waits on its card and goes out once, after a restart too · a replace cut in half, or crossed by a change
@@ -35,7 +36,7 @@ async function world({ runs = [OLD], engine = undefined, on = null, start = fals
   const mod = fake.makeFakeAdapter({ kind: A, receive: 'poll', sendAs: ['user'], revisionsFile: path.join(dir, 'revisions.json'), files: true }), nobody = { notifies: [], unresolved: [], plain: [], mentions: [], tooLong: false, sendMax: 4000 };
   // `each`: an account that sends to each of several recipients by itself (a webhook's callers)
   registry.register(!o.each ? mod : { ...mod, caps: { ...mod.caps, prepareSend: true, replyEnvelope: true }, create: (...a) => Object.assign(Object.create(mod.create(...a)), { replyEnvelope: async () => ({}), prepareSend: async (_c, { text, recipients }) => ({ ...nobody, text, ...(recipients ? { recipients, skipped: [] } : {}) }) }) });
-  const live = runs.map((cid) => ({ cid, name: 'Worker', groups: [], inherited: [] })), W = mkEngine({ name: `draft${k}`, live, registry, namesNow: HOLD.namesNow, whenNames: HOLD.whenNames, engine });
+  const live = runs.map((cid) => ({ cid, name: 'Worker', groups: [], inherited: [] })), W = mkEngine({ name: `draft${k}`, live, registry, namesNow: HOLD.namesNow, whenNames: HOLD.whenNames, engine, settings: { 'channels.guardOffHours': false } });
   if (!on) await prime(W.eng);
   if (start) W.eng.start();
   /** a resume gave the conversation another id: THE ONE hook hears it, and moves what it moves in the hub (its grants among them) */
@@ -61,6 +62,7 @@ const SB = "const SB = require('./stored-by.js');   // row B-8e40", SB_BUT = (mo
 const FILED_ID = SB_BUT('doersNow: (_n, asks) => m.doersNow(null, asks), doneBy: (_n, ...a) => m.doneBy(null, ...a)');   // the release: nobody asks the list
 const BOTH_IDS = SB_BUT('doneBy: (n, me, at, list, of, sees) => { const w = m.doneBy(n, me, at, list, of, sees); return { ...w, own: list.filter((p) => w.own.includes(p) || of(p).id === me) }; }');
 const NO_TIME = SB_BUT('doersNow: (n, asks) => m.doersNow(n, asks.map((q) => ({ ...q, at: 0 }))), doneBy: (n, me, at, list, of, sees) => m.doneBy(n, me, at, list, (p) => ({ ...of(p), at: 0 }), sees)');
+const FILED = red('draft-filed-id', FILED_ID);
 const VERDICT_FILED = ['const asNow = (p) => { if (!agentDrafted(p)) return p;', 'const asNow = (p) => { if (p) return p;'];
 const TOLD_FILED = ['const toldAt = (q) => String(q.receiptTo || q.draftedBy.id);', 'const toldAt = (q) => String(q.draftedBy.id);'];
 const GUESS = ['if (!who.id) return receiptKept(id, rc, who);', 'if (!who.id) who.id = p.draftedBy.id;'];
@@ -78,7 +80,7 @@ console.log('① the word of what the person decided');
   ok(g.told === NEW && g.kept === NEW && g.to === NEW && g.by === OLD, '① the person approves it: the receipt goes to the conversation that filed it, under the id it has now, once, though the old id runs again; the draft goes on saying who filed it', JSON.stringify(g));
   ok(g.whole, '① …whole: it still sees the channel by the grant that moved with it', JSON.stringify(g));
   ok(g.start === 'waiting' && g.fate === 'handed', '① …the card says it waits, as a start finds it waiting; and read with its next message, it says so', JSON.stringify(g));
-  const r = await leg(red('draft-filed-id', FILED_ID)); ok(r.scene && r.told === OLD && r.kept === OLD && !r.whole, '① RED, the filed id alone (the release): the word goes to the old id, and not whole', JSON.stringify(r));
+  const r = await leg(FILED); ok(r.scene && r.told === OLD && r.kept === OLD && !r.whole, '① RED, the filed id alone (the release): the word goes to the old id, and not whole', JSON.stringify(r));
   const r2 = await leg(red('draft-fate-filed', TOLD_FILED, ['(toldAt(q) !== String(cid) && drafterIdOf(q) !== String(cid))', '(toldAt(q) !== String(cid))'])); ok(r2.told === NEW && r2.start === 'handed' && r2.fate === 'handed', '① RED, the card looks where the draft was filed: at a start it says «handed» of a word that waits still', JSON.stringify(r2));
 }
 {
@@ -104,7 +106,7 @@ console.log('② every door, by the id of now');
     const out = [listed(W, OLD), listed(W, NEW), await doors(W, OLD, id), await doors(W, OTHER, id), await doors(W, NEW, id)]; out.push(W.of(id).state); W.eng.stop(); return out; };
   const g = await leg(); ok(g[4] === OWN && g[5] === 'withdrawn' && g[1] === '1 1', '② the conversation that went on reads its draft back, finds it in both lists, may replace it, and takes it back', JSON.stringify(g));
   ok(g[2] === ANOTHER && g[2] === g[3] && g[0] === '0 0', '② the old id opened again, which sees the channel, is answered at every door as any other conversation is', JSON.stringify(g));
-  const r = await leg(red('draft-filed-id-doors', FILED_ID)); ok(r[2] === OWN && r[4].startsWith('not-found not-found not-found not-') && r[0] === '1 1', '② RED, the filed id alone (the release): the old id opened again takes the draft back, and the one that filed it is told there is none', JSON.stringify(r));
+  const r = await leg(FILED); ok(r[2] === OWN && r[4].startsWith('not-found not-found not-found not-') && r[0] === '1 1', '② RED, the filed id alone (the release): the old id opened again takes the draft back, and the one that filed it is told there is none', JSON.stringify(r));
   const b = await leg(red('draft-both-ids', BOTH_IDS)); ok(b[2].startsWith('ok pending rest-not-sent') && b[0] === '1 1', '② RED, both ids (the vault\'s rule for a thing stored): the old id opened again reads the draft', JSON.stringify(b));
   const v = await leg(red('draft-verdict-filed', VERDICT_FILED)); ok(v[2].endsWith('asked ok') && v[5] === 'withdrawn', '② RED, the withdrawal judged by the filed id: the old id opened again takes the draft back', JSON.stringify(v));
 }
@@ -114,11 +116,48 @@ console.log('② every door, by the id of now');
   ok(a === b && a === Array(5).fill('not-found').join(' '), '② …and without the channel it is told what it is told of a draft that is not there', JSON.stringify({ a, b })); W.eng.stop();
 }
 
+{
+  // a message that is sent at once: its command prints the receipt, and says that it read it
+  const atOnce = async (o) => { const W = await world(o); await W.eng.setPolicy(A, C, 'direct'); await W.eng.propose({ kind: 'user' }, A, C, { text: 'the person writes here' }); await W.eng.setGrain(A, { kind: 'conversation', convId: C }, { access: [{ principal: { kind: 'everyone' }, authority: 'send' }] }); return W; };
+  const printed = (r) => /SENT/.test((r && r.receiptText) || '');
+  const leg = async (then, askers, engine) => { const W = await atOnce({ engine }), r = await W.eng.propose(who(OLD), A, C, { text: 'sent at once' }, { collect: true }), out = [printed(r)]; await beat(); then(W); await beat();
+    for (const x of askers) { const c = await W.eng.collectReceipt(who(x), r.proposal.id); out.push(`${word(c)}${c.proposal ? ' and of it' : ''} ${(W.of(r.proposal.id).receiptDelivery || {}).collected === true}`); } W.hold(false); await turns(); out.push(W.told()); W.eng.stop(); return out.join(); };
+  const now = (W) => W.change(), held = (W) => W.hold(true), g = await leg(now, [OLD, NEW]), r = await leg(now, [NEW, OLD], FILED);
+  ok(g === 'true,not-found false,ok and of it true,', '② the receipt a command waits for is read by the conversation that went on, and not by the old id opened again', g); ok(r === 'true,not-found false,ok and of it true,', '② RED, the filed id alone (the release): the other way round', r);
+  const h = await leg(held, [OTHER, OLD]), b = await leg(held, [OTHER, OLD], red('draft-collect-unread-first', ['const handed = had && !!p &&', 'const handed = false && had && !!p &&']));
+  ok(h === 'true,pending false,ok true,', '② the list held between the words and the command\'s «read it»: what was printed is taken, of the one it was printed to alone, and nothing more is said of the draft', h); ok(b === 'true,pending false,pending false,', '② RED, whose it is asked first: what was printed is not taken as read', b);
+  // one for each of several recipients, the second written long after the command came in: each is printed once, and none comes as a message too
+  const several = async (engine) => { const W = await atOnce({ engine, each: true }), push = W.events.push.bind(W.events); let late = false; W.events.push = (m) => { if (!late && m.type === 'channel-outbox-updated' && W.all().some((p) => (p.receiptDelivery || {}).road === 'inline')) { late = true; W.advance(25e3); } return push(m); };
+    const r = await W.eng.composeEach(who(OLD), A, C, { text: 'the build is done', recipients: ['c-0000000a', 'c-0000000b'] }, { collect: true }); await turns(); const out = `${late} ${(r.proposals || []).map(printed).join()} ${W.delivered.length}`; W.eng.stop(); return out; };
+  const e = await several(), l = await several(red('draft-window-from-the-verb', ['const written = Number(p.history && p.history[0] && p.history[0].at) || Number(p.at) || 0,', 'const written = Number(p.at) || 0,']));
+  ok(e === 'true true,true 0', '② one message for each of several recipients, the later one past the time a receipt is held from when the command came in: each receipt is told once', e); ok(l === 'true true,true 1', '② RED, the time counted from when the command came in: the later one is told twice', l);
+}
+{
+  // the count beside the channel in `list`, in the words of the CLI's own two lines
+  const LINES = fs.readFileSync(at('data/bin/vibespace-channels'), 'utf8').split('\n').filter((l) => /^ +(else )?if \(c\.awaiting/.test(l)), chips = new Function('c', 'chips', `${LINES.join('\n')}\nreturn chips.join(' · ');`), beside = (W, id) => { const c = W.eng.listFor(who(id)).conversations.find((q) => q.id === C) || {}; return `${c.awaiting} «${chips(c, [])}»`; };
+  const leg = async (engine) => { const W = await world({ engine }); await W.eng.setReach(A, C, { principal: { kind: 'everyone' }, level: 'visible' }); const id = await W.filed(); W.change(); await beat(); const out = [beside(W, OLD), beside(W, NEW)]; W.hold(true); out.push(beside(W, NEW), beside(W, OTHER)); W.hold(false); await W.eng.withdrawProposal({ proposalId: id, by: who(NEW) }); W.hold(true); out.push(beside(W, OTHER)); W.hold(false); W.eng.stop(); return out; };
+  const g = await leg(), r = await leg(FILED), ONE = '1 «1 of your proposals awaiting approval»';
+  ok(LINES.length === 3 && g[0] === '0 «»' && g[1] === ONE, '② the count in `list` is of the conversation that went on, and of the old id opened again there is none', JSON.stringify(g)); ok(g[2] === 'null «how many of your proposals await approval is not known just now»' && g[3] === g[2] && g[4] === g[2], '② …and while nobody can say, the line says that, never nothing, and the same to another conversation and where none waits: nobody learns from it that one does', JSON.stringify(g.slice(2))); ok(r[0] === ONE && r[1] === '0 «»', '② RED, the filed id alone (the release): the other way round', JSON.stringify(r));
+}
+{
+  // two answers to one message: whether the other one is «yours», by what both conversations are called now
+  const leg = async (engine) => { const W = await world({ engine }), msg = W.eng.store.readTail(A, C, { limit: 50 }).find((r) => r && r.vendorId && !(r.author && r.author.isSelf)).vendorId; await W.eng.setReach(A, C, { principal: { kind: 'everyone' }, level: 'visible' });
+    const reply = async (id) => { const r = await W.eng.propose(who(id), A, C, { text: 'an answer', replyTo: msg }); return r.ok ? (r.proposal.also || []).map((a) => a.mine).join('+') : r.code; };
+    await reply(OLD); W.change(); await beat(); const out = [await reply(NEW), await reply(OLD)]; W.hold(true); out.push(await reply(NEW)); W.hold(false); W.eng.stop(); return out.join(); };
+  const g = await leg(), r = await leg(FILED);
+  ok(g === 'true,false+false,++', '② another reply to the same message: «yours» to the conversation that went on, another\'s to the old id opened again, and not known (never «not yours») while nobody can say', g); ok(r === 'false,true+false,false+true+false', '② RED, the filed id alone (the release): its own answer is another\'s', r);
+}
+{
+  // a wake for the receipt is asked of the pace of the conversation that is to be woken
+  const leg = async (engine) => { const W = await world({ engine }), id = await W.filed(), asked = []; W.change(); await beat(); await W.eng.approve(id, { deliver: 'wake-now', mayWake: (cid) => { asked.push(cid); return true; } }); await settled('the receipt handed over', () => W.delivered.length > 0); W.eng.stop(); return asked.join(); };
+  const g = await leg(), r = await leg(FILED); ok(g === NEW, '② whether a wake may go out now is asked by the id of now', g); ok(r === OLD, '② RED, the filed id alone (the release): the pace of a conversation that is not woken', r);
+}
+
 console.log('③ two changes, a fork, and what the old id files itself');
 {
   const leg = async (engine) => { const W = await world({ engine }), id = await W.filed(); W.change(); await beat(); W.change(NEW, THIRD); const mid = await doors(W, NEW, id), out = [mid, await doors(W, THIRD, id)]; W.eng.stop(); return out; };
   const g = await leg(); ok(g[1] === OWN && !/ok/.test(g[0]), '③ two changes in a row: the third id is the one that filed it, and the one in between is not', JSON.stringify(g));
-  const r = await leg(red('draft-filed-id-twice', FILED_ID)); ok(!/ok/.test(r[1]), '③ RED, the filed id alone (the release): the conversation that filed it is told there is none', JSON.stringify(r));
+  const r = await leg(FILED); ok(!/ok/.test(r[1]), '③ RED, the filed id alone (the release): the conversation that filed it is told there is none', JSON.stringify(r));
   const F = await world(), id = await F.filed(), f = F.change(OLD, NEW, { copy: false }); const o = await doors(F, NEW, id), m = await doors(F, OLD, id);
   ok(f.verdict.go === false && m === OWN && !/ok/.test(o), '③ a fork is a conversation of its own: the draft stays with the one that filed it', JSON.stringify({ f: f.verdict, o, m })); F.eng.stop();
   const own = async (engine) => { const W = await world({ engine }); W.change(); await beat(); await W.sees(OLD); const late = await W.filed(OLD, 'something else'); const a = await doors(W, NEW, late), b = await doors(W, OLD, late); W.eng.stop(); return { a, b }; };
@@ -165,7 +204,7 @@ console.log('④ «there is one already», and what one\'s files hold');
   const g = await leg(); ok(g.before === 'filed 0, filed 1' && g.now === 'already 0, already 1' && g.still === g.now, '④ a reaction, and taking a message back: the conversation that went on is shown the one it proposed before the change, no second card', JSON.stringify(g));
   ok(g.again === 'filed 2, filed 3' && g.once === 'already 2, already 3' && g.n === 4, '④ …the old id opened again is not shown it, and files its own; each sees its own alone', JSON.stringify(g));
   ok(g.held === 'owner_unread, owner_unread' && g.none === 4, '④ …and while the list is held unread both are refused by name, with nothing filed', JSON.stringify(g));
-  const r = await leg(red('draft-already-filed', FILED_ID)); ok(r.now === 'filed 2, filed 3' && r.again === 'already 0, already 1', '④ RED, the filed id alone (the release): one act on two cards, and the old id opened again is shown another\'s', JSON.stringify(r));
+  const r = await leg(FILED); ok(r.now === 'filed 2, filed 3' && r.again === 'already 0, already 1', '④ RED, the filed id alone (the release): one act on two cards, and the old id opened again is shown another\'s', JSON.stringify(r));
 }
 {
   const leg = async (engine) => { const W = await world({ engine }), file = [{ name: 'a.txt', data: Buffer.from('some words').toString('base64') }], first = await W.eng.propose(who(OLD), A, C, { text: 'with a file', attachments: file });
@@ -194,10 +233,17 @@ console.log('⑤ the list held unread');
   const reads = (X, p) => { const l = []; X.events.push = (m) => { if (m.type === 'channel-outbox-updated') l.push((P.receiptFateOf(X.of(p)) || {}).kind); return 0; }; return l; }, page = reads(W, id);
   W.hold(false); await settled('handed over at the lift, and its card told', () => W.delivered.length > 0 && page.length > 0 && page[page.length - 1] !== 'kept'); ok(page.length > 0 && page[page.length - 1] !== 'kept', '⑤ …and an open page is told once it is out', JSON.stringify(page));
   ok(W.told() === NEW && W.kept() === NEW, '⑤ …with no restart, the lift alone sends it, for its next turn where nobody asked for a wake', JSON.stringify({ told: W.told(), kept: W.kept() }));
+  // the page is told that nobody can say it (an open filter takes no id from such a row)
+  W.hold(true); const un = W.eng.outboxView().proposals.find((p) => p.id === id), its = W.eng.statusFor(who(NEW)); W.hold(false); const said = W.eng.outboxView().proposals.find((p) => p.id === id); ok(un.drafterUnsaid === 'unread' && !un.drafterNow && !('drafterUnsaid' in said) && said.drafterNow === NEW && its.proposals.length === 0, '⑤ …the page\'s own view says that nobody can say whose it is, and says whose at the lift', JSON.stringify([un.drafterUnsaid, said.drafterNow]));
   // a plain message asks nothing about an earlier draft: it is filed under the id its conversation has, at the time it has
   W.hold(true); const plain = await W.eng.propose(who(NEW), A, C, { text: 'a plain message' }); W.hold(false); ok(plain.ok && W.of(plain.proposal.id).draftedBy.id === NEW && (await doors(W, NEW, plain.proposal.id)) === OWN, '⑤ …a new message needs no answer of the list: it is filed, and is its own', word(plain)); W.eng.stop();
   const U = await world({ start: true, engine: red('draft-page-untold', ['{ await receipt(id); notifyOutbox([id]); }', '{ await receipt(id); }']) }), uid = await U.filed(); U.change(); U.hold(true); await U.eng.approve(uid, {}); await settled('kept', () => (U.of(uid).receiptDelivery || {}).kept === 'unread'); const old = reads(U, uid); U.hold(false); await settled('handed over at the lift, and its card written', () => U.delivered.length > 0 && (P.receiptFateOf(U.of(uid)) || {}).kind !== 'kept'); await turns(); U.eng.stop();
   ok(old.length > 0 && old[old.length - 1] === 'kept', '⑤ RED, not told: its card goes on saying that it is kept here', JSON.stringify(old));
+  // the end of «not known» is told where no draft has gone on as well: a page opened or told meanwhile has each of them as nobody's to say
+  const end = async (engine) => { const X = await world({ start: true, engine }), xid = await X.filed(), l = []; await turns(); X.events.push = (m) => { if (m.type === 'channel-outbox-updated') l.push((m.outbox.proposals.find((p) => p.id === xid) || {}).drafterUnsaid || 'known'); return 0; };
+    X.hold(true); const page = X.eng.outboxView().proposals.find((p) => p.id === xid).drafterUnsaid; X.hold(false); await turns(); X.hold(false); await turns(); X.eng.stop(); return `${page}, told ${l.join()}`; };
+  const e = await end(), u = await end(red('draft-page-end-untold', ['(namesOwed && all.length)', '(namesOwed && moved.length)']));
+  ok(e === 'unread, told known', '⑤ …and an open page is told of the end of that time, once, though no draft has gone on', e); ok(u === 'unread, told ', '⑤ RED, told only of drafts that have gone on: the page keeps «nobody can say» until the next word about any draft', u);
 }
 {
   // a replace a stop had cut in half (the new one filed, the old one not yet taken back), across a change of the id and a start with the list held
@@ -217,10 +263,10 @@ console.log('⑤ the list held unread');
 console.log('⑥ a change the list does not show');
 {
   const leg = async (engine) => { const W = await world({ engine, start: true }), id = await W.filed(); await W.sees(NEW); await W.sees(OTHER); const map = W.tasks._state.later || (W.tasks._state.later = {}), t = W.of(id).at; TM.laterMove(map, `claude:${OLD}`, `claude:${NEW}`, t - 5, t + 5);
-    const out = { scene: !!(W.tasks.ownersNow([{ id: OLD, at: t, kept: true }])[0].maybe), doors: [await doors(W, OLD, id), await doors(W, NEW, id), await doors(W, OTHER, id)], lists: listed(W, NEW), state: W.of(id).state };
+    const out = { scene: !!(W.tasks.ownersNow([{ id: OLD, at: t, kept: true }])[0].maybe), doors: [await doors(W, OLD, id), await doors(W, NEW, id), await doors(W, OTHER, id)], lists: listed(W, NEW), state: W.of(id).state }, row = W.eng.listFor(who(NEW)).conversations.find((q) => q.id === C) || {}; out.count = `${row.awaiting} ${row.awaitingUnshown}`;
     await W.eng.approve(id, {}); await settled('the decision taken', () => !!(W.of(id).receiptDelivery || {}).at); W.hold(false); await turns(); W.hold(false); await turns(); out.told = W.told() || W.kept(); out.fate = P.receiptFateOf(W.of(id)); out.words = P.receiptFateText(out.fate); W.eng.stop(); return out; };
   const g = await leg(); ok(g.scene, '⑥ (the scene) a change learned from the records at an update: whether the draft went over with it is not shown', JSON.stringify(g));
-  ok(g.doors[0] === UNSHOWN && g.doors[1] === UNSHOWN && g.doors[2] === ANOTHER && g.state === 'awaiting-approval' && g.lists === '0 0 noted', '⑥ both that it may be are refused by name at every door; to another conversation it is another\'s; nothing is done, and the lists say what they leave out', JSON.stringify(g));
+  ok(g.doors[0] === UNSHOWN && g.doors[1] === UNSHOWN && g.doors[2] === ANOTHER && g.state === 'awaiting-approval' && g.lists === '0 0 noted' && g.count === '0 1', '⑥ both that it may be are refused by name at every door; to another conversation it is another\'s; nothing is done, and the lists, and the count beside the channel, say what they leave out', JSON.stringify(g));
   ok(g.told === '' && g.fate.kind === 'kept' && g.fate.why === 'not-shown' && /tell Worker in its chat/.test(g.words), '⑥ the receipt is sent to nobody on a guess: it stays on its card, and the person is told to tell the agent', JSON.stringify({ told: g.told, fate: g.fate, words: g.words }));
   const r = await leg(red('draft-guess-unshown', GUESS)); ok(r.scene && r.told !== '', '⑥ RED, the filed id taken where nothing shows it: somebody is told', JSON.stringify({ told: r.told }));
 }
@@ -233,7 +279,11 @@ console.log('⑥ a change the list does not show');
   ok(g === '1 true owner_not_shown not-found not-found', '⑥ a list that goes back too short for a draft: one that sees the channel hears that it is not shown; a stranger hears what it hears of a draft that is not there', g); ok(r === '1 true owner_not_shown owner_not_shown not-found', '⑥ RED, said to everybody: a stranger learns which ids stand', r);
 }
 
-console.log('⑦ the person\'s page');
+console.log('⑦ the hub hands the list to its engine, and the person\'s page');
+{
+  const src = (f) => fs.readFileSync(at(f), 'utf8');   // every leg above hands the list over itself: the two lines that do it in a hub
+  ok(/^require\('\.\/groups-hold\.js'\)\.setNames\(openedNamesNow\);/m.test(src('src/server/mounts-plugins-wiring.js')) && /^ +const channels = createEngine\(\{[^\n]* namesNow: HOLD\.namesNow, whenNames: HOLD\.whenNames/m.test(src('src/server/channels-wiring.js')), '⑦ the hub\'s own wiring: the Task Groups\' list is set, and the channels engine is handed it and its news');
+}
 {
   const W = await world({ start: true }), id = await W.filed(); const rows = () => W.eng.outboxView().proposals, chip = (k) => CHIP.outboxChipOf({ proposals: rows(), apiCards: [] }, k).waiting, was = [chip(OLD), chip(NEW)].join(); W.events.length = 0; W.change();
   const heard = W.events.filter((m) => m.type === 'channel-outbox-updated' && m.changed.includes(id)).map((m) => m.outbox.proposals.find((p) => p.id === id).drafterNow), row = rows().find((p) => p.id === id), one = W.eng.outboxView({ id }).proposals[0], chat = W.eng.outboxView({ ids: [id] }).proposals.map((p) => p.drafterNow).join();

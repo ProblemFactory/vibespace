@@ -1301,7 +1301,7 @@ async function chatReadLegs(ENGmod, name) {
         ];
         // N1: the raw-API calls (the record shape server/channel-api.js proposalView serves: `conv` = the drafter's id, the
         // principal beside it); one names its agent only by a display name — nobody's (a name is never a key)
-        const CQ = 'c0ffee00-0000-4000-8000-00000000f005';
+        const CQ = 'c0ffee00-0000-4000-8000-00000000f005', CN = 'c0ffee00-0000-4000-8000-00000000a009';   // CN: the id a resume gives Writer (row B-8e40)
         const apiOf = (id, conv, status, k, extra = {}) => ({ id, status, cred: 'lark-1', credLabel: 'Lark · ops', host: 'open.feishu.cn', method: 'POST', path: `/open-apis/im/v1/messages/${id}`, digest: `d-${id}`, tier: 'write-ask', ...(conv ? { conv, principal: { kind: 'agent', id: conv, name: 'x' } } : { principal: { name: 'Writer' } }), ...at(k), ...extra });
         const APIX = [
           apiOf('api-osc-ap', CA, 'pending', 1.5),
@@ -1341,6 +1341,15 @@ async function chatReadLegs(ENGmod, name) {
           }],
           ['N1 a conversation whose ONLY Outbox row is a pending API call: total 1, waiting 1 (it wears the chip)', () => { const v = M.outboxChipOf({ proposals: FX, apiCards: APIX }, [CQ], FATE); return [v.total === 1 && v.waiting === 1 && v.calls === 1, v]; }],
           ['N1 an API call is its conversation\'s by the id the record carries (conv, else principal.id) — never by a display name', () => { const v = M.outboxChipOf({ apiCards: [APIX[4]] }, KA, FATE); const p = M.outboxChipOf({ apiCards: [{ ...APIX[4], principal: { kind: 'agent', id: CA, name: 'Writer' } }] }, KA, FATE); return [v.total === 0 && p.total === 1, { byName: v.total, byId: p.total }]; }],
+          ['GO row B-8e40 an open filter goes on with the conversation it shows: a proposal and an API call it has shown each add the id they carry now, also where nobody could say it for a while in between; what it never showed, or showed only in such a while, adds none; a draft filed after the change by the earlier id, opened again, adds none either; with nothing to add it is the same object', () => {
+            const f = { keys: [CA], name: 'Writer' }, was = { proposals: FX, apiCards: APIX }, one = (x, id, more) => x.map((r) => (r.id === id ? { ...r, ...more } : r)), P2 = one(one(FX, 'p-osc-w', { drafterNow: CN }), 'p-osc-b1', { drafterNow: CE }), A2 = one(one(APIX, 'api-osc-ap', { convNow: CN }), 'api-osc-bp', { convNow: CE });
+            const unsaid = { proposals: FX.map((p) => ({ ...p, drafterUnsaid: 'unread' })), apiCards: APIX.map((r) => ({ ...r, convUnsaid: 'unread' })) }, drafts = { proposals: P2, apiCards: APIX }, both = { proposals: P2, apiCards: A2 };
+            const again = (more) => ({ proposals: [...P2, { ...FX.find((p) => p.id === 'p-osc-w'), id: 'p-osc-again', ...more }], apiCards: APIX });   // the earlier id, opened again, files one; then its conversation gets a third id
+            /** the filter after these draws, one behind the other */
+            const after = (...draws) => { let on = f, held = null; for (const d of draws) ({ filter: on, held } = M.filterGoesOn(on, held, d)); return on; }, keys = (...draws) => after(...draws).keys.join().replaceAll(CA, 'A').replaceAll(CN, 'NOW').replaceAll(CE, 'OTHER');
+            const v = { drafts: keys(was, drafts), calls: keys(was, { proposals: FX, apiCards: A2 }), late: keys(both, both), between: keys(was, unsaid, both), inside: keys(unsaid, both), stranger: keys(was, drafts, again(), again({ drafterNow: CE })), same: after(was, was) === f, none: M.filterGoesOn(null, null, was).filter === null };
+            return [v.drafts === 'A,NOW' && v.calls === 'A,NOW' && v.late === 'A' && v.between === 'A,NOW' && v.inside === 'A' && v.stranger === 'A,NOW' && v.same && v.none, v];
+          }],
           ['N1 a bare array (r1\'s proposals-only call) is refused by name — never read as «no API calls»', () => { let e = null; try { M.outboxChipOf(FX, KA); } catch (x) { e = x; } return [!!e && /\{proposals, apiCards\}/.test(e.message), e ? e.message : 'no throw']; }],
         ];
         for (const [n, fn] of chipLegs(O)) await legOSC(n, fn);
@@ -1372,6 +1381,14 @@ async function chatReadLegs(ENGmod, name) {
           const red = [];
           for (const [n, fn] of chipLegs(M)) { let r; try { r = fn(); } catch { r = [false]; } if (!r[0]) red.push(n); }
           return [red.some((n) => /^N1 the chip counts the SAME rows/.test(n)) && red.some((n) => /^N1 the chip's total \/ waiting ARE the window's head census/.test(n)) && red.some((n) => /^N1 a conversation whose ONLY Outbox row is a pending API call/.test(n)), red];
+        });
+        await legOSC('MUTANT GO the filter taking the id of rows it never showed, of rows it showed while nobody could say whose they are, or of what the earlier id files once its conversation has gone on ⇒ RED by name on the «goes on» leg alone', async () => {
+          const out = [];
+          for (const [name, from, to] of [['goes-on-all', 'r && had.has(r.id) && (', 'r && ('], ['goes-on-unsaid', 'if (!r.drafterUnsaid && !r.convUnsaid && !left', 'if (!left'], ['goes-on-stranger', ' && !left.has(String(r.drafterNow || r.convNow || filed(r)))', '']]) {
+            const M = await mutant(name, from, to);
+            for (const [n, fn] of chipLegs(M)) { let r; try { r = fn(); } catch { r = [false]; } if (!r[0]) out.push(`${n.slice(0, 3)}${['late', 'inside', 'stranger'].map((k) => (r[1] || {})[k]).join(' ')}`); }
+          }
+          return [J(out) === J(['GO A,NOW,OTHER A,NOW,OTHER A,NOW,OTHER', 'GO A A,NOW A,NOW', 'GO A A A,NOW,OTHER']), out];
         });
         await legOSC('① ONE «partly sent» predicate: the card\'s chip reads src/outbox-chip.js partlySent (channel-outbox.js keeps no copy)', () => {
           const s = fs.readFileSync(path.join(REPO, 'src/lib/channel-outbox.js'), 'utf-8');
@@ -1927,6 +1944,49 @@ async function chatReadLegs(ENGmod, name) {
                 return [before.total === 1 && before.waiting === 1 && after.total === 1 && after.waiting === 0 && n(/\/api\/channels\/api$/) === 1 && n(/\/api\/channels\/outbox$/) === 1 && reads.length === 2, { before: [before.total, before.waiting], after: [after.total, after.waiting], reads }];
               });
             }],
+            ['GO A THE OPEN WINDOW GOES ON WITH THE CONVERSATION IT SHOWS (row B-8e40): filtered on Writer, whose conversation gets another id: its drafts and its API calls go on standing there, waiting; the earlier id opened again finds none of them, the id of now all', async () => {
+              const ws = mkWS(), later = OBX.proposals.map((p) => (p.draftedBy && p.draftedBy.id === CA ? { ...p, drafterNow: CN } : p));
+              let cards = APIX.slice(0, 3), view = { ...OBX, at: S0 + 7000 };
+              return withFetch(async (url) => reply(/\/api\/channels\/outbox$/.test(String(url)) ? view : { cards }), async () => {
+                const v = open(ws, { filter: { keys: KA, name: 'Writer' } }), read = async () => { ws.ss.forEach((fn) => fn(false)); ws.ss.forEach((fn) => fn(true)); await settle(); };   // both halves read again (m4)
+                await settle();
+                await read();
+                const says = () => `${v.head()} | ${v.rows().join()}`, was = says();
+                emit(ws, { type: 'channel-outbox-updated', changed: ['p-osc-w'], outbox: (view = { ...OBX, proposals: later, at: S0 + 8000 }) });
+                const drafts = says();
+                cards = cards.map((r) => (r.conv === CA ? { ...r, convNow: CN } : r));
+                await read();
+                const calls = says(), door = (id) => { v.w._outboxDoor({ filter: { keys: [id], name: 'Writer' } }); return says(); }, early = door(CA);
+                emit(ws, { type: 'channel-outbox-updated', changed: ['p-osc-w'], outbox: (view = { ...view, at: S0 + 8500 }) });
+                const still = says(), now = door(CN);
+                return [was === '2 awaiting your approval · 8 proposals | p-osc-w,' /* the draft that waits, and the call's row, which carries no draft's id */ && drafts === was && calls === was && early === 'No proposals yet | ' && still === early && now === was, { was, drafts, calls, early, still, now }];
+              });
+            }],
+            ['GO B A ROW IS DRAWN ANEW WHEN ITS CONVERSATION GETS ANOTHER ID (row B-8e40): in the unfiltered window its «drafted by» and its right-click menu open the Outbox of the conversation of now', async () => {
+              const ws = mkWS(), session = (id) => [{ sessionId: id, claudeSessionId: id, backendSessionId: id, webuiId: 'wv-1', name: 'Writer', status: 'live' }];
+              return withFetch(async (url) => reply(/\/api\/channels\/outbox$/.test(String(url)) ? { ...OBX, at: S0 + 9000 } : { cards: [] }), async () => {
+                W.noteOutbox({ ...OBX, proposals: [], at: S0 + 8800 }, { push: true });   // nothing is held from the leg before
+                const v = open(ws);
+                v.a.sidebar = { _allSessions: session(CA) };
+                await settle();
+                const doors = () => {
+                  const row = v.root().querySelectorAll('.chan-orow').find((r) => r.dataset.orow === 'p-osc-w'), out = [];
+                  calls.length = 0;
+                  row.querySelector('.chan-orow-drafter').onclick({ stopPropagation() {} });
+                  row.oncontextmenu({ clientX: 20, clientY: 20, preventDefault() {}, target: row });
+                  const menu = body.querySelector('.context-menu'), item = menu && menu.children.find((c) => c.textContent === 'Only drafts by Writer');
+                  if (item) item.onclick({ stopPropagation() {} });
+                  if (menu) menu.remove();
+                  for (const c of calls) out.push(c.filter.keys.join('+').replaceAll(CA, 'A').replaceAll(CN, 'NOW'));
+                  return out.join();
+                };
+                const was = doors();
+                v.a.sidebar = { _allSessions: session(CN) };
+                emit(ws, { type: 'channel-outbox-updated', changed: ['p-osc-w'], outbox: { ...OBX, proposals: OBX.proposals.map((p) => (p.id === 'p-osc-w' ? { ...p, drafterNow: CN } : p)), at: S0 + 9500 } });
+                const now = doors();
+                return [was === 'A+webui:wv-1,A+webui:wv-1' && now === 'NOW+webui:wv-1,NOW+webui:wv-1', { was, now }];
+              });
+            }],
           ];
         };
         const runR3 = async (W) => { const out = []; for (const [n, fn] of r3Legs(W)) { let r; try { r = W ? await fn() : [false, 'no bundle']; } catch (e) { r = [false, String((e && e.stack) || e).slice(0, 300)]; } out.push([n, r]); } return out; };
@@ -1959,6 +2019,14 @@ async function chatReadLegs(ENGmod, name) {
           if (!once(feedSrc3, BOTH)) return [false, 'the reconnect read is not spelled once'];
           const red = await r3Red('outbox-feed.js', feedSrc3.replace(BOTH, 'readOutboxView();'), 'm4');
           return [red.some((n) => /^R3 m4 /.test(n)), red];
+        });
+        await legOSC('MUTANT GO the open filter keeping the ids it was opened with, and a row its drawing (row B-8e40, as handed in at first) ⇒ RED by name on both «GO» legs: the window says there is no proposal, the row\'s doors name the earlier id', async () => {
+          // on the built bundle's own text, as §OCD's: no further build
+          const built = fs.readFileSync(path.join(dir, 'osc-r3-real.mjs'), 'utf-8'), ON = /\n *\(\{ filter, held: shownIds \} = [^\n]*filterGoesOn\)?\(filter, shownIds, all\)\);/g, SIG = 'p.replacedBy || null, p.drafterNow || null, badge]', f = path.join(dir, 'osc-r3-go.mjs');
+          if ((built.match(ON) || []).length !== 1 || !once(built, SIG)) return [false, 'the filter\'s line, or the row\'s signature, does not stand once in the bundle'];
+          fs.writeFileSync(f, built.replace(ON, '').replace(SIG, 'p.replacedBy || null, badge]'));
+          const red = (await runR3(await import(f))).filter(([, r]) => !r[0]), of = (x) => (red.find(([n]) => n.startsWith(x)) || [null, []])[1][1] || {}, a = of('GO A '), b = of('GO B ');
+          return [red.length === 2 && a.was === '2 awaiting your approval · 8 proposals | p-osc-w,' && a.calls === 'No proposals yet | ' && b.was === 'A+webui:wv-1,A+webui:wv-1' && b.now === 'A+webui:wv-1,A', { red: red.map(([n]) => n.slice(0, 40)), a, b }];
         });
         // ── lane outbox-chip-door (userW inc-mw5r944f-60vt, 2026-11-07: «我还是无法分辨当前 session 相关的待发送 message 是哪些» — a row
         // that NAMED the message opened the whole Outbox, its own card fifth and unmarked): §OCD. Law 1 a door inside a conversation

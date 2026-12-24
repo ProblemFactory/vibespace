@@ -2496,7 +2496,8 @@ function create(engineCtx) {
         watched: wat.length ? { notify: wat[0].watcher.notify, mode: wat[0].watcher.mode, via: wat[0].source, as: wat[0].watcher.principal.kind, delivery: F.deliveryModeOf(wat[0].watcher), setBy: F.watchOriginOf(wat[0].watcher) } : null,
         // the pre-R4 names (a CLI older than this server reads them)
         assigned: acc.length > 0, assignedVia: acc.length ? acc[0].source : null, authority,
-        awaiting: (() => { const w = proposalsFor(en.key).filter((p) => p.state === 'awaiting-approval'); const own = w.length ? ownDrafts(ctx, w) : null; return !own ? 0 : own.unread ? null : own.own.length; })(),   // row B-8e40: null = not known just now
+        // row B-8e40: null = not known just now, said also where none waits (whether something stands here is told to nobody); `awaitingUnshown` = how many more may be its own and are not shown to be. The CLI says both
+        ...(() => { const own = ownDrafts(ctx, proposalsFor(en.key).filter((p) => p.state === 'awaiting-approval')); return own.unread ? { awaiting: null } : { awaiting: own.own.length, ...(own.unshown.length ? { awaitingUnshown: own.unshown.length } : {}) }; })(),
         ...mark,
       };
     }
