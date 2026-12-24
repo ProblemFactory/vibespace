@@ -111,22 +111,24 @@ function heldPump({ pos = 0, stat, read, send, chunk = 65536 }) {
  * that was stopped, or busy, held every conversation of that machine until it read. Here the pipe is opened for writing only and without
  * waiting: it takes what it has room for, the rest stays here in its order and is offered again after a pause (INPUT_WAITS: longer while not
  * one byte goes, short again as one does). Where the machine can open no more files just now the wait is the same.
- *   put(buf, done) — `done()` once the program's pipe has ALL of it: the sender is given back that much then, not before; `done(code, n)`: the
+ *   put(buf, done, from) — `done()` once the program's pipe has ALL of it: the sender is given back that much then, not before; `done(code, n)`: the
  *                    rest of it never will, `n` bytes of it went. Nobody reads that pipe (ENXIO, EPIPE), its name is gone (ENOENT), or
- *                    `max` bytes wait here already (`input-full`)
+ *                    `max` bytes wait here already (`input-full`). `from`: whose frame it is (a channel). A sender that went in the middle of a
+ *                    line left its head in the pipe: a line end goes in before the first frame of another, or that one's line would join it
  *   end(code)      — what waits never will: its program is over, or its name is another program's now
  * WHAT BOUNDS IT: a link's window. A sender that is given nothing back sends one window (mux.js INITIAL_WINDOW, 256 KiB) and waits, nothing
  * dropped. `max` stands behind that for links that left while theirs waited (each may leave a window) and for a sender that does not wait:
  * what comes past it is refused, and its sender is told. ONE feed a conversation, over all its links: a frame is never split by another's.
- * `idle()` = nothing waits: no file stays open.
+ * `idle()` = nothing waits and no line is open: no file stays open either way. `say(words)`: a pipe that did not close.
  */
 const INPUT_WAITS = Object.freeze([1, 5, 10, 25, 50, 100, 250]);   // ms
 const INPUT_MAX = 2 * 1024 * 1024;
+const LINE_END = Buffer.from('\n');
 const NOT_NOW = new Set(['EAGAIN', 'EWOULDBLOCK', 'EINTR', 'EMFILE', 'ENFILE', 'ENOMEM']);
-function inputFeed({ file, fs, idle = () => { }, later = setTimeout, max = INPUT_MAX }) {
-  const q = []; let fd = null, held = 0, timer = null, tries = 0;
-  const shut = () => { if (fd === null) return; const f = fd; fd = null; try { fs.closeSync(f); } catch { } };
-  const over = (code) => { shut(); held = 0; for (const x of q.splice(0)) x.done(code, x.at); idle(); };
+function inputFeed({ file, fs, idle = () => { }, say = () => { }, later = setTimeout, max = INPUT_MAX }) {
+  const q = []; let fd = null, held = 0, timer = null, tries = 0, open = null;
+  const shut = () => { if (fd === null) return; const f = fd; fd = null; try { fs.closeSync(f); } catch (e) { say(`its input pipe did not close (${(e && e.code) || 'unknown'})`); } };
+  const over = (code) => { shut(); held = 0; open = null; for (const x of q.splice(0)) x.done(code, x.at); idle(); };
   const go = () => {
     timer = null;
     while (q.length) {
@@ -146,15 +148,18 @@ function inputFeed({ file, fs, idle = () => { }, later = setTimeout, max = INPUT
       }
       q.shift(); held -= x.buf.length; x.done();
     }
-    shut(); idle();
+    shut(); if (open === null) idle();
   };
   return {
-    put(buf, done) {
+    put(buf, done, from = null) {
       if (q.length && held + buf.length > max) { done('input-full', 0); return; }
+      const first = !q.length;
+      if (open !== null && open !== from) { q.push({ buf: LINE_END, at: 0, done() { } }); held += LINE_END.length; }
+      open = buf[buf.length - 1] === 10 ? null : from;
       q.push({ buf, at: 0, done }); held += buf.length;
-      if (q.length === 1) go();
+      if (first) go();
     },
-    end(code = 'over') { if (timer !== null) { clearTimeout(timer); timer = null; } if (q.length) over(code); },
+    end(code = 'over') { if (timer !== null) { clearTimeout(timer); timer = null; } if (q.length || open !== null) over(code); },
     get held() { return held; },
   };
 }

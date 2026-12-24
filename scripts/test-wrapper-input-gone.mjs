@@ -284,7 +284,7 @@ const chatSection = (async () => {
       answered: recs.filter((r) => r.type === 'control_response' && r.response && r.response.request_id === 'ig-cu').map((r) => r.response.error), held: recs.some((r) => r.type === 'queued_input' && r.msg_id === 'ig-u3'), tail: j.slice(-400) };
   };
   // …the same stand-ins, one chunk given and nothing after it: `first` = the first attach's own program, `lines` = the chunk; → what the NEXT one is handed
-  const once = async (wrapper, { att = ATT, env = {}, lines, tell = null, after = '', ends = false, last, ms }) => {
+  const once = async (wrapper, { att = ATT, env = {}, lines, tell = null, late = null, seen = null, after = '', ends = false, last, ms }) => {
     const d = fs.mkdtempSync(path.join(tmp, 'o-'));
     const w = spawn(process.execPath, [wrapper, path.join(d, 's.buf'), path.join(d, 's.json'), 'sh', '-c', FAR], { env: { ...CLEAN_ENV, VIBESPACE_REMOTE_SID: 'ig-once-1', IG_DIR: d, IG_NODE: process.execPath, IG_ATT: att, IG_NEXT: NEXT, IG_TAKES: '', IG_AFTER: '1', IG_STATE: '', IG_INIT: '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     const recs = []; let out = '';
@@ -294,14 +294,16 @@ const chatSection = (async () => {
     const until = async (fn, n) => { for (const t0 = Date.now(); Date.now() - t0 < n && w.exitCode === null; await sleep(50)) if (fn()) return true; return !!fn(); };
     const got = () => { try { return fs.readFileSync(path.join(d, 'in.1'), 'utf8'); } catch { return ''; } };
     try { w.stdin.write(lines.join('\n') + '\n'); } catch { }
+    const journal = () => { try { return fs.readFileSync(path.join(d, 'chat-wrapper.log'), 'utf8'); } catch { return ''; } };
+    if (late) { f.when = await until(() => late.when(recs, journal()), 10000); try { w.stdin.write(late.line + '\n'); } catch { } }
     if (tell) { f.given = await until(() => tell(recs), 10000); fs.writeFileSync(path.join(d, 'go'), ''); }
     if (ends) f.ended = await Promise.race([ended.then((c) => c === 0), sleep(15000).then(() => false)]);
     else f.next = await until(() => fs.existsSync(path.join(d, 'up.1')), 15000);
     if (after) { try { w.stdin.write(after + '\n'); } catch { } }
-    const came = !ends && await until(() => got().includes(last), ms); if (!ends) await sleep(200);
+    const came = !ends && await until(() => (seen ? seen(journal()) : got().includes(last)), ms); if (!ends) await sleep(200);
     if (w.exitCode === null) { try { w.kill('SIGKILL'); } catch { } await ended; }
-    let j = ''; try { j = fs.readFileSync(path.join(d, 'chat-wrapper.log'), 'utf8'); } catch { }
-    return { f, came, got: got(), dropped: recs.filter((r) => r.type === 'queue_dropped').map((r) => ({ by: r.by, ids: (r.items || []).map((it) => it.msgId) })), acts: recs.filter((r) => r.type === 'queue_dropped').map((r) => r.acts || 0), taken: recs.filter((r) => r.type === 'queue_op_result' && r.op === 'remove').map((r) => r.msg_id), refused: recs.filter((r) => r.type === 'control_response' && r.response?.subtype === 'error').map((r) => r.response.request_id), tail: j.slice(-400) };
+    const j = journal(), rec = {}; try { for (const n of fs.readdirSync(path.join(d, 'handed'))) { const o = JSON.parse(fs.readFileSync(path.join(d, 'handed', n), 'utf8')); for (const id of ['ig-s2']) rec[id] = rec[id] || deep(o, id); } } catch { }
+    return { f, came, rec, waits: [...j.matchAll(/reconnect #(\d+) in/g)].map((m) => m[1]).join(), got: got(), dropped: recs.filter((r) => r.type === 'queue_dropped').map((r) => ({ by: r.by, ids: (r.items || []).map((it) => it.msgId) })), acts: recs.filter((r) => r.type === 'queue_dropped').map((r) => r.acts || 0), taken: recs.filter((r) => r.type === 'queue_op_result' && r.op === 'remove').map((r) => r.msg_id), refused: recs.filter((r) => r.type === 'control_response' && r.response?.subtype === 'error').map((r) => r.response.request_id), tail: j.slice(-400) };
   };
   // an attach that never opens: it reads nothing, and once the leg has said that a line was given it says so and ends
   const SHUT = "const fs = require('fs'), say = (m) => process.stderr.write('[agentd-attach] ' + m + '\\n'), g = process.env.IG_DIR + '/go', p = process.ppid; setInterval(() => { if (process.ppid !== p) process.exit(0); if (!fs.existsSync(g)) return; say('no link token (hub-unreachable): x'); say('took 0 bytes of its input'); say('no link token (hub-unreachable): x'); process.exit(5); }, 50);";
@@ -311,7 +313,31 @@ const chatSection = (async () => {
   const stopped = (wrapper, ms) => once(wrapper, { env: { IG_AFTER: '2' }, lines: [said('ig-t1', 'T1 opens a turn'), STOP], after: said('ig-t2', 'T2 after the Stop'), last: 'T2 after', ms });
   const dropped = (wrapper) => once(wrapper, { att: DROP, env: { IG_TAKES: '1', IG_AFTER: '2' }, lines: [relay('d0'), said('ig-d1', 'D1 behind the held link')], last: 'D1 behind', ms: 10000 });
   const overThere = (wrapper) => once(wrapper, { att: OVER, env: { IG_TAKES: '1', IG_AFTER: '2' }, lines: [relay('e0'), said('ig-e1', 'E1 never taken'), said('ig-e2', 'E2 waits behind it')], ends: true });
-  const goals = (wrapper) => once(wrapper, { env: { IG_AFTER: '2' }, lines: [JSON.stringify({ type: 'set-goal', goal: 'G1' }), JSON.stringify({ type: 'set-goal', goal: null, webui_origin: 'goal-sync' })], last: '/goal', ms: 500 });
+  const goals = (wrapper) => once(wrapper, { env: { IG_AFTER: '3' }, lines: [JSON.stringify({ type: 'set-goal', goal: 'G1' }), JSON.stringify({ type: 'set-goal', goal: null, webui_origin: 'goal-sync' }), JSON.stringify({ type: 'set-goal', goal: 'G2' })], last: '/goal', ms: 500 });
+  // a link that goes in the middle of the second line it was given
+  const CUT = lined("say('transport dead: x'); say('took ' + (taken + 9) + ' bytes of its input'); say('transport dead: x'); process.exit(3);");
+  const inTwo = (wrapper) => once(wrapper, { att: CUT, env: { IG_TAKES: '1', IG_AFTER: '2' }, lines: [relay('t0'), said('ig-x1', 'X1 cut in two'), said('ig-x2', 'X2 waits behind it')], last: 'X2 waits', ms: 4000 });
+  // its last line, then more of its input for as long as it stands: it ends once the leg says so and it has read a second line, or 1.5 s later
+  const LASTS = "const say = (m) => process.stderr.write('[agentd-attach] ' + m + '\\n'), g = process.env.IG_DIR + '/go', p = process.ppid; say('attached sid=x pid=1 existing=false offset=0'); let b = Buffer.alloc(0), did = false, t = 0; const n = () => b.toString('latin1').split('\\n').length - 1;"
+    + " process.stdin.on('data', (d) => { b = Buffer.concat([b, d]); if (!did && n() >= 1) { did = true; process.stdout.write(JSON.stringify({ type: '_remote_exit', code: 0 }) + '\\n'); } });"
+    + " setInterval(() => { if (process.ppid !== p) process.exit(0); if (!require('fs').existsSync(g)) return; t = t || Date.now(); if (n() < 2 && Date.now() - t < 1500) return; say('took ' + b.length + ' bytes of its input'); process.exit(3); }, 20);";
+  const tooLate = (wrapper) => once(wrapper, { att: LASTS, lines: [relay('l0')], late: { when: (r, j) => /remote session exited on host/.test(j), line: said('ig-l9', 'L9 after its last line') }, tell: (recs) => recs.some((r) => r.type === '_stdin_ack' && r.msg_id === 'ig-l9'), ends: true });
+  // …the write that failed with a line in it that went, by the attach's own count: at a link's end, and at the conversation's
+  const COUNTS = (last) => `const say = (m) => process.stderr.write('[agentd-attach] ' + m + '\\n'), g = setInterval(() => { if (!require('fs').existsSync(process.env.IG_DIR + '/go')) return; clearInterval(g); say('attached sid=x pid=1 existing=false offset=0'); let b = Buffer.alloc(0), did = false; process.stdin.on('data', (d) => { b = Buffer.concat([b, d]); if (did || b.toString('latin1').split('\\n').length - 1 < 2) return; did = true; process.stdin.pause(); ${last ? "process.stdout.write(JSON.stringify({ type: '_remote_exit', code: 0 }) + '\\n'); " : ''}say('took ' + b.length + ' bytes of its input'); setTimeout(() => process.exit(3), 50); }); }, 20);`;
+  const failed = (wrapper, last) => once(wrapper, { att: COUNTS(last), lines: [pad('ig-w0', 3 * WMEM), relay('w1'), pad('ig-w2', 15 * WMEM)], tell: (recs) => recs.some((r) => r.type === '_stdin_ack' && r.msg_id === 'ig-w2'), ends: last, last: 'ig-cw1', ms: 1500 });
+  // a message handed into a running turn, and that program ends without it
+  const STEERS = "const say = (m) => process.stderr.write('[agentd-attach] ' + m + '\\n'); say('attached sid=x pid=1 existing=false offset=0'); let b = Buffer.alloc(0), did = 0, first = 0; process.stdin.on('end', () => process.exit(0)); process.stdin.on('data', (d) => { b = Buffer.concat([b, d]); const n = b.toString('latin1').split('\\n').length - 1;"
+    + " if (!did && n >= 1) { did = 1; first = b.indexOf(10) + 1; process.stdout.write(process.env.IG_STATE + '\\n' + process.env.IG_INIT + '\\n'); } if (did === 1 && n >= 2) { did = 2; setTimeout(() => { say('input lost after byte ' + first + ' (over)'); process.stdout.write(JSON.stringify({ type: '_remote_exit', code: 0 }) + '\\n'); setTimeout(() => { say('took ' + b.length + ' bytes of its input'); process.exit(3); }, 200); }, 200); } });";
+  const steerLost = (wrapper) => once(wrapper, { att: STEERS, env: { IG_STATE: STATE, IG_INIT: INIT }, lines: [said('ig-s0', 'S0 opens a turn')], late: { when: (recs) => recs.some((r) => r.type === 'system' && r.subtype === 'init'), line: JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'S2 into the running turn' }] }, webui_msg_id: 'ig-s2', webui_steer: true }) }, ends: true });
+  // an attach of a conversation that has ended: it reads nothing, its last line comes, it says so and ends; its words may come after its own end
+  const ENDS = (after) => "const say = (m) => process.stderr.write('[agentd-attach] ' + m + '\\n'); say('attached sid=x pid=1 existing=true offset=0'); setTimeout(() => { process.stdout.write(JSON.stringify({ type: '_remote_exit', code: 0 }) + '\\n'); "
+    + (after ? "require('child_process').spawn('/bin/sh', ['-c', 'sleep 0.5; echo \"[agentd-attach] took 0 bytes of its input\" >&2'], { stdio: ['ignore', 'ignore', 'inherit'] }); " : "say('took 0 bytes of its input'); ") + "setTimeout(() => process.exit(3), 50); }, 300);";
+  const wordsAfter = (wrapper) => once(wrapper, { att: ENDS(true), lines: [said('ig-a1', 'A1 to an ended one')], ends: true });
+  const HELD_OVER = lined("say('transport dead: x'); say('took 0 bytes of its input'); say('transport dead: x'); process.exit(3);"), OVER_DROP = lined("say('input lost after byte ' + taken + ' (over)'); say('transport dead: x'); say('took ' + b.length + ' bytes of its input'); say('transport dead: x'); process.exit(3);");
+  const thenEnded = (wrapper) => once(wrapper, { att: HELD_OVER, env: { IG_NEXT: ENDS(false) }, lines: [said('ig-n1', 'N1 given again to an ended one')], ends: true });
+  const overDropped = (wrapper) => once(wrapper, { att: OVER_DROP, env: { IG_NEXT: ENDS(false) }, lines: [said('ig-v1', 'V1 never taken'), said('ig-v2', 'V2 waits behind it')], ends: true });
+  // …and the same loss twice, no output between: how long the wrapper waits each time
+  const twice = (wrapper) => once(wrapper, { env: { IG_NEXT: "require('fs').writeFileSync(process.env.IG_DIR + '/up.1', ''); " + ATT }, lines: [said('ig-r1', 'R1 lost')], after: said('ig-r2', 'R2 lost too'), seen: (j) => (j.match(/reconnect #\d+ in/g) || []).length >= 2, ms: 10000 });
   let WMEM = 212992; try { WMEM = Math.max(WMEM, Number(fs.readFileSync('/proc/sys/net/core/wmem_default', 'utf8')) || 0); } catch { }   // what a child's input holds unread on this machine: «wider than every pipe» is told from it
   // three lines in one chunk: the first leaves alone, the other two in ONE write that the attach's end cuts off in the last; it took the first two
   const LATE = `const g = setInterval(() => { if (!require('fs').existsSync(process.env.IG_DIR + '/go')) return; clearInterval(g); ${ATT} }, 20);`;   // it reads once this wrapper has all three
@@ -332,22 +358,31 @@ const chatSection = (async () => {
     if (w.exitCode === null) { try { w.kill('SIGKILL'); } catch { } await ended; }
     return { f, refused: recs.filter((r) => r.type === 'control_response').map((r) => [r.response.request_id, r.response.error]) };
   };
-  const RED_MUTE = MM.write('data/bin/chat-wrapper.js', anchored(anchored(cwSrc, '      if (me === child) sayUnread(feed);   // B-4f35\n', '', 'nothing said at that end'), ' if (childDead && remoteExited === null) sayUnread(feed); }', ' }', 'nor after it'), 'unread-mute');
+  const RED_MUTE = MM.write('data/bin/chat-wrapper.js', anchored(anchored(cwSrc, '      if (me === child) lostThere(feed);   // B-4f35\n', '', 'nothing said at that end'), ' if (childDead && remoteExited === null) lostThere(feed); }', ' }', 'nor after it'), 'unread-mute');
   const RED_ALL = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, 'f.rows.filter((r) => r.end > f.lostAfter)', 'f.rows.slice()', 'every line put back'), 'unread-all');
   const RED_GROWS = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "    if (OFFSET_MODE && f.wait >= HELD_MAX) { refuseLine(line, f.stood ? 'unread' : 'held'); return false; }", '    ', 'no bound'), 'unread-grows');
   const RED_STUCK = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, 'function goOn() { armBound(); drainPromptQueue(); }', 'function goOn() { armBound(); }', 'what waited behind it left waiting'), 'unread-stuck');
   const RED_QUIET = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "  if (act) { unreadActs++; if (!refusedFlush) refusedFlush = setImmediate(flushRefused); }\n", '', 'an answer not counted'), 'unread-quiet');
-  const RED_TWICE = MM.write('data/bin/chat-wrapper.js', anchored(anchored(cwSrc, "      if (f.said !== null) { if (end > f.said) { refuseLine(line, f.why); if (f.why === 'unread') goOn(); } return; }", '      ', 'the callback after the word'), 'if (OFFSET_MODE) f.again.push({ line, end }); }', '}', 'the lines queued again not known'), 'unread-twice');
+  const RED_TWICE = MM.write('data/bin/chat-wrapper.js', anchored(anchored(cwSrc, "      if (f.said !== null) { if (end > f.said) { refuseLine(line, f.why); if (f.why === 'unread') goOn(); } return; }", '      ', 'the callback after the word'), 'if (OFFSET_MODE) f.again.push({ line, end, size }); }', '}', 'the lines queued again not known'), 'unread-twice');
   const RED_GONE = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, '    if (took) giveAgain(feed, Number(took[1]));\n', '', 'how much of its input went not heard'), 'unread-gone');
-  const RED_AGAIN = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, 'const rows = f.rows.filter((r) => r.end - r.size >= took);', 'const rows = f.rows.slice();', 'every line given again'), 'unread-again');
+  const RED_AGAIN = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, 'const rows = f.rows.filter(whole),', 'const rows = f.rows.slice(),', 'every line given again'), 'unread-again');
   const RED_LEFT = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, " if (f.code !== 'input-full') takeHeldBack('unread');", '', 'what waited behind it handed on'), 'unread-left');
   const RED_WINDOW = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, 'function goOn() { armBound(); drainPromptQueue(); }', 'function goOn() { drainPromptQueue(); }', "the Stop's window without its bound"), 'unread-window');
   const RED_ENDED = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "  if (OFFSET_MODE) { sayUnread(feed, 'exit'); for (const l of inputQueue.splice(0, inputQueue.length)) refuseLine(l, 'exit'); if (refusedRows.exit.length) takeHeldBack('exit'); }\n", '', 'nothing said at the end'), 'unread-ended');
   const RED_CLEAR = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, ' && line !== hubGoalLine', '', "the hub's own clear counted"), 'unread-clear');
+  const RED_CUT = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, '  for (const r of torn) sayCut(r.line);\n', '', 'a line cut in two said'), 'unread-cut');
+  const RED_FAILED = MM.write('data/bin/chat-wrapper.js', anchored(anchored(cwSrc, 'failed = f.again.splice(0);', 'failed = [];', 'the lines whose write failed judged by that count'), '      if (OFFSET_MODE && f.took !== null && f.lostAfter === null && end - size < f.took) {', '      if (false) {', 'nor one whose failure comes after it'), 'unread-failed');
+  const RED_LATE = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, '  if (OFFSET_MODE && remoteExited !== null && inputQueue.length < HELD_MAX) {', '  if (false) {', 'nothing given after the last line'), 'unread-late');
+  const RED_RECORD = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "if (f.by === 'unread' || f.by === 'exit') for", "if (f.by === 'unread') for", 'its record ended at an end too'), 'unread-record');
+  const RED_HEARD = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "const heard = OFFSET_MODE ? new Promise((r) => me.once('close', r)) : null;", 'const heard = null;', 'its last words waited for'), 'unread-heard');
+  const RED_OVER = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, "if (f.code !== 'over') { sayUnread(f); return; }", '{ sayUnread(f); return; }', 'an end said as an end'), 'unread-over');
+  const RED_SLOW = MM.write('data/bin/chat-wrapper.js', anchored(cwSrc, 'if (refusedRows.unread.length) { reconnectAttempts = 0; if', 'if (refusedRows.unread.length) { if', 'the wait short again'), 'unread-slow');
   const formedAll = (s) => Object.values(s.f).every(Boolean);
   const far = Promise.all([unread(CW, true), unread(CW, false), unread(RED_MUTE, false), unread(RED_ALL, true), silent(CW), silent(RED_GROWS)]);
   const more = Promise.all([unread(RED_QUIET, true), behind(CW, 15000), behind(RED_STUCK, 1500), cutOff(CW), cutOff(RED_TWICE), notOpen(CW, 15000), notOpen(RED_GONE, 1500),
     behind(CW, 1500, 'ENXIO'), behind(RED_LEFT, 15000, 'ENXIO'), stopped(CW, 15000), stopped(RED_WINDOW, 3500), dropped(CW), dropped(RED_AGAIN), overThere(CW), overThere(RED_ENDED), goals(CW), goals(RED_CLEAR)]);
+  const lastOnes = Promise.all([inTwo(CW), inTwo(RED_CUT), tooLate(CW), tooLate(RED_LATE), failed(CW, false), failed(RED_FAILED, false), failed(CW, true), failed(RED_FAILED, true), steerLost(CW), steerLost(RED_RECORD),
+    wordsAfter(CW), wordsAfter(RED_HEARD), thenEnded(CW), thenEnded(RED_ENDED), overDropped(CW), overDropped(RED_OVER), twice(CW), twice(RED_SLOW)]);
   const [rr, rd, b0, bS, bO, k0, kR, l0, lCB, lSIB, lJ, s0, sR] = await Promise.all([remote(CW), remote(RED), bound(CW), bound(RED_SHIFT), bound(RED_OPEN),
     cbBound(CW), cbBound(RED_CB), local(CW, false), local(RED_CB, false), local(RED_SIB, false), local(RED_JUMP, false), local(CW, true), local(RED_C1, true)]);
   if (!rr.closed || !rd.closed || !rr.up || !rd.up) ok(`NOT FORMED (the claude chat wrapper, remote): a transport never closed its input, or the next transport never started (runs ${rr.runs} / ${rd.runs})`, false, { rr, rd });
@@ -435,8 +470,32 @@ const chatSection = (async () => {
     ok('RED (every line given again, in a copy): the first one goes twice', dA.came && dA.got.includes('ig-cd0'), hb(dA));
     ok('B-4f35: a conversation that ended there without taking a message: it and the one behind it are back in the box, one record, its cause «exit», before the wrapper ends', e1.dropped.length === 1 && e1.dropped[0].by === 'exit' && e1.dropped[0].ids.join() === 'ig-e1,ig-e2' && !e1.refused.includes('ig-ce0'), hb(e1));
     ok('RED (nothing said at that end, in a copy): both are gone without a word', !eN.dropped.length, hb(eN));
-    ok("B-4f35: a goal the person set that never arrived is counted; the hub's own clear of one is not", g1.acts.join() === '1' && g1.dropped.every((r) => !r.ids.length), hb(g1));
-    ok('RED (that clear counted, in a copy): two', gC.acts.join() === '2', hb(gC));
+    ok("B-4f35: two goals the person set that never arrived are counted; the hub's own clear of one, between them, is not", g1.acts.join() === '2' && g1.dropped.every((r) => !r.ids.length), hb(g1));
+    ok('RED (that clear counted, in a copy): three', gC.acts.join() === '3', hb(gC));
+  }
+  // …and the ends of a link and of a conversation, line by line
+  const E = await lastOnes, [z1, z0, y1, y0, wf1, wf0, we1, we0, st1, st0, wa1, wa0, te1, te0, od1, od0, tw1, tw0] = E, eb = (s) => ({ ...s, got: s.got.slice(0, 200) });
+  if (!E.every(formedAll)) ok('NOT FORMED (the claude chat wrapper, the ends of a link and of a conversation): the next attach never came, a line was never handed over, or a wrapper did not end with its conversation', false, E.map((s, i) => ({ i, f: s.f, dropped: s.dropped, tail: String(s.tail || '').slice(-200) })));
+  else {
+    const back = (s, by, ids) => s.dropped.length === 1 && s.dropped[0].by === by && s.dropped[0].ids.join() === ids;
+    ok('B-4f35: a message the link\'s end cut in two is back in the box, once, and what waited behind it goes on to the next attach', back(z1, 'unread', 'ig-x1') && z1.came && !z1.got.includes('X1 cut') && !z1.got.includes('ig-ct0'), eb(z1));
+    ok('RED (not said, in a copy): it is gone without a word, and the next one waits behind it', !z0.dropped.length && !z0.came, eb(z0));
+    ok('B-4f35: a message given after that program\'s last line, while its attach still stands, is back in the box at the wrapper\'s end', back(y1, 'exit', 'ig-l9'), eb(y1));
+    ok('RED (handed to that attach, in a copy): it reads it, and the message is gone without a word', !y0.dropped.length, eb(y0));
+    ok('B-4f35: a write that failed with its link: the line of it that went is not sent a second time, the one cut in two is answered as failed', !wf1.came && wf1.refused.join() === 'ig-w2', eb(wf1));
+    ok('RED (that count not asked, in a copy): both are sent again', wf0.came && !wf0.refused.length, eb(wf0));
+    ok('…and at that conversation\'s end the line that went is not told as failed', we1.refused.join() === 'ig-w2', eb(we1));
+    ok('RED (that count not asked, in a copy): it is', we0.refused.join() === 'ig-cw1,ig-w2', eb(we0));
+    ok('B-4f35: a message handed into a turn, whose program ends without it: back in the box, and its record ended with it', back(st1, 'exit', 'ig-s2') && st1.rec['ig-s2'] === 'dismissed', eb(st1));
+    ok('RED (its record left, in a copy): a conversation resumed later would draw it as not confirmed beside the words in the box', back(st0, 'exit', 'ig-s2') && st0.rec['ig-s2'] && st0.rec['ig-s2'] !== 'dismissed', eb(st0));
+    ok('B-4f35: what an attach says of its input may be read after its own end: the wrapper hears it before it ends', back(wa1, 'exit', 'ig-a1'), eb(wa1));
+    ok('RED (not waited for, in a copy): that message is gone without a word', !wa0.dropped.length, eb(wa0));
+    ok('B-4f35: a message given again to a conversation that has ended meanwhile is back in the box', back(te1, 'exit', 'ig-n1'), eb(te1));
+    ok('RED (nothing said at that end, in a copy): gone without a word', !te0.dropped.length, eb(te0));
+    ok('B-4f35: a program that is over, its link gone before its last line: its end is what the person is told, the message and the one behind it back', back(od1, 'exit', 'ig-v1,ig-v2'), eb(od1));
+    ok('RED (said as of a program that lives, in a copy)', od0.dropped.length >= 1 && od0.dropped[0].by === 'unread', eb(od0));
+    ok('B-4f35: after a message that came back the wait for the next attach is short again', tw1.came && tw1.waits === '1,1', eb(tw1));
+    ok('RED (it grows on, in a copy)', tw0.came && tw0.waits === '1,2', eb(tw0));
   }
   return printOf(lines);
 })();

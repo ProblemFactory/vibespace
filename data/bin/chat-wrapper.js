@@ -461,7 +461,7 @@ function noteHandWord(type, f) {
   } else if (type === 'queue_dropped') {
     for (const id of Array.isArray(f.keptIds) ? f.keptIds : []) ends.push([String(id), 'kept']);
     for (const id of Array.isArray(f.landedIds) ? f.landedIds : []) ends.push([String(id), 'landed']);
-    if (f.by === 'unread') for (const it of Array.isArray(f.items) ? f.items : []) if (it && it.msgId) ends.push([String(it.msgId), 'dismissed']);   // B-4f35: back in the box: never told again as «not delivered»
+    if (f.by === 'unread' || f.by === 'exit') for (const it of Array.isArray(f.items) ? f.items : []) if (it && it.msgId) ends.push([String(it.msgId), 'dismissed']);   // B-4f35: back in the box: never told again as «not delivered»
   }
   for (const [id, st] of ends) { const r = HR.get(id); if (r && RANK[st] > rankOf(r)) { r.state = st; r.settledAt = Date.now(); r.via = f.via || r.via; changed = true; } }
   if (changed) { if (handedAfterStop) handedDue = true; else writeRecords(); }   // r5172: on a Stop's road, owed to the batch's end
@@ -674,6 +674,8 @@ function sayUnread(f, why = 'unread') {
   if (refusedRows.unread.length) { reconnectAttempts = 0; if (f.code !== 'input-full') takeHeldBack('unread'); }
   goOn();
 }
+/** …at the end of an attach whose program's last line has not come. «over»: that program has ended all the same (the link went first): said as the end it is, with what waited behind it */
+function lostThere(f) { if (f.code !== 'over') { sayUnread(f); return; } sayUnread(f, 'exit'); if (refusedRows.exit.length) takeHeldBack('exit'); }
 /** a line that opened a turn came back: a Stop's window that waited for that turn is given its bound (it had none while the turn stood), and what is held goes on */
 function goOn() { armBound(); drainPromptQueue(); }
 /** the person's messages still held behind one that cannot arrive: none of them can. They come back in the same record, after it, the oldest first */
@@ -689,15 +691,20 @@ function takeHeldBack(why) {
   publishQueue();
   if (!refusedFlush) refusedFlush = setImmediate(flushRefused);
 }
-/** …and what never went on the link is given to the next one, before what came later (what that program is known not to have taken is said, above) */
+/** …and what never went on the link is given to the next one, before what came later (what that program is known not to have taken is said, above).
+ *  A line the link's end cut in two arrived nowhere whole: it is said, and what waited behind it goes on. One that went is not sent again where its write failed */
 function giveAgain(f, took) {
   f.took = took;
   if (f.lostAfter !== null || f.said !== null) return;
-  const rows = f.rows.filter((r) => r.end - r.size >= took); if (!rows.length) return;
-  f.rows = f.rows.filter((r) => r.end - r.size < took);
+  const cut = (r) => r.end > took && r.end - r.size < took, whole = (r) => r.end - r.size >= took, failed = f.again.splice(0);
+  for (const r of failed) { const i = whole(r) ? -1 : inputQueue.indexOf(r.line); if (i >= 0) inputQueue.splice(i, 1); }
+  const rows = f.rows.filter(whole), torn = f.rows.concat(failed).filter(cut);
+  f.rows = f.rows.filter((r) => r.end <= took);
   inputQueue.unshift(...rows.map((r) => r.line));
-  log(`${took} bytes of that attach's input went on the link: ${rows.length} line(s) past them wait for the next one`);
+  if (rows.length) log(`${took} bytes of that attach's input went on the link: ${rows.length} line(s) past them wait for the next one`);
+  for (const r of torn) sayCut(r.line);
 }
+function sayCut(line) { const why = remoteExited === null ? 'unread' : 'exit'; refuseLine(line, why); if (why === 'unread') goOn(); }
 let refusedFlush = null;
 /** r14967 C4: the person's messages refused since the last flush — ONE queue_dropped a cause (one toast), at the loop's next turn or at
  *  the wrapper's end (finalize), whichever comes first */
@@ -744,6 +751,7 @@ function refuseLine(line, why) {
 }
 /** → whether it TOOK the line: written, or held for the CLI that takes it (r14967 C1) — a refused line was said by its kind */
 function sendChild(line) { // line WITHOUT trailing \n
+  if (OFFSET_MODE && remoteExited !== null && inputQueue.length < HELD_MAX) { inputQueue.push(line); return true; }   // B-4f35: that program's last line is here, nobody there takes one any more: it waits for this wrapper's own end (finalize)
   if (child && !childDead && child.stdin && child.stdin.writable && !jumpRestart) {   // r13983 N4: through a kill's restart every line waits, written after the stored settings
     const f = feed;
     if (OFFSET_MODE && f.wait >= HELD_MAX) { refuseLine(line, f.stood ? 'unread' : 'held'); return false; }   // B-4f35: the program there does not read (or the link is not up yet), and this many lines wait here already
@@ -754,11 +762,12 @@ function sendChild(line) { // line WITHOUT trailing \n
     try { child.stdin.write(line + '\n', (err) => {
       f.wait--;
       if (f.said !== null) { if (end > f.said) { refuseLine(line, f.why); if (f.why === 'unread') goOn(); } return; }   // B-4f35: that machine has said where its input stopped
-      if (!err) { if (OFFSET_MODE) { if (f.took !== null && f.lostAfter === null && end - size >= f.took) inputQueue.push(line); else noteFed(f, line, end, size); } return; }
+      if (OFFSET_MODE && f.took !== null && f.lostAfter === null && end - size < f.took) { if (end > f.took) sayCut(line); return; }   // …or how much of it went: this line went, or was cut in two
+      if (!err) { if (OFFSET_MODE) { if (f.took !== null && f.lostAfter === null) inputQueue.push(line); else noteFed(f, line, end, size); } return; }
       const waits = (OFFSET_MODE || jumpRestart) && !shuttingDown;
       const requeue = waits && inputQueue.length < HELD_MAX;
       log(`child input: ${(err && (err.code || err.message)) || err} — ${requeue ? (jumpRestart ? 'the line waits for the new CLI' : 'the line is queued for the reconnect') : shuttingDown ? 'left to the wrapper\'s end' : 'refused, said by its kind'}`);
-      if (requeue) { inputQueue.push(line); if (OFFSET_MODE) f.again.push({ line, end }); }
+      if (requeue) { inputQueue.push(line); if (OFFSET_MODE) f.again.push({ line, end, size }); }
       else if (!shuttingDown) refuseLine(line, waits ? 'held' : 'exit');
     }); return true; } catch {}
   }
@@ -2331,7 +2340,7 @@ function startChild() {
   child.stderr.on('data', (chunk) => {
     const t = chunk.trim(), last = t.split('\n').filter((l) => !TOOK.test(l)).pop() || '';
     const [gone, took] = OFFSET_MODE && me === child ? [INPUT_LOST.exec(chunk), TOOK.exec(chunk)] : [];
-    if (gone) { feed.lostAfter = Number(gone[1]); feed.code = gone[2] || ''; if (childDead && remoteExited === null) sayUnread(feed); }   // B-4f35: its last words may be read after its end
+    if (gone) { feed.lostAfter = Number(gone[1]); feed.code = gone[2] || ''; if (childDead && remoteExited === null) lostThere(feed); }   // B-4f35: its last words may be read after its end
     if (took) giveAgain(feed, Number(took[1]));
     if (OFFSET_MODE && ATTACH_STANDS.test(chunk)) { attachSaid = true; lastChildError = null; linkStands(me); }   // what the last try said is over
     if (last && !ATTACH_STANDS.test(last)) lastChildError = last.slice(0, 200);
@@ -2356,7 +2365,7 @@ function startChild() {
       meta.remote = { state: 'reconnecting', attempts: reconnectAttempts + 1, at: Date.now(), lastError: lastChildError || null };
       meta.streaming = meta.streaming || false; // keep whatever the stream last said
       scheduleMeta();
-      if (me === child) sayUnread(feed);   // B-4f35
+      if (me === child) lostThere(feed);   // B-4f35
       scheduleReconnect();
       return;
     }
@@ -2416,7 +2425,7 @@ function scheduleReconnect() {
 
 let shuttingDown = false;
 function finalize(exitCode, signal) {
-  // B-4f35: what the program on that machine is known not to have taken, and what waited here for it: said by its kind, the person's words back in the box in their order
+  // B-4f35: what the program on that machine is known not to have taken, what waited here for the next attach, and the messages held behind one of those: said by their kind, the person's words back in the box in their order
   if (OFFSET_MODE) { sayUnread(feed, 'exit'); for (const l of inputQueue.splice(0, inputQueue.length)) refuseLine(l, 'exit'); if (refusedRows.exit.length) takeHeldBack('exit'); }
   if (jumpAwait) { const q = jumpAwait; jumpAwait = null; jumpBack(q, 'its CLI ended before it ran', 'ended'); }   // r13983 N6: drained, but the CLI never began its turn
   for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, 'its CLI ended before it ran', 'ended');   // B-60a0 U3: a waiting jump's words go back
@@ -2639,7 +2648,7 @@ try {
           // itself would pass as ours) — the wrapper's meta, its one purpose, is written above
           const hubGoal = typeof parsed.webui_origin === 'string' && !!parsed.webui_origin;
           if (stopHold && hubGoal) { log(`a goal ${meta.goal ? 'set' : 'clear'} of the hub's own (${parsed.webui_origin.slice(0, 40)}) while a Stop holds: the meta written, the CLI not asked, the hold stands`); continue; }
-          hubGoalLine = hubGoal ? JSON.stringify(goalFrame) : null;
+          { const g = JSON.stringify(goalFrame); hubGoalLine = hubGoal ? g : g === hubGoalLine ? null : hubGoalLine; }   // the same words from the person are the person's
           if (stopHold) endStopHold('the person set a goal');   // B-fcd6: the page's goal door is the person's act
           // r13973 J3: a kill's restart in flight — the goal waits for the new CLI, after the jump's message (never the ended CLI's input)
           if (jumpRestart) { promptQueue.push({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), line: JSON.stringify(goalFrame), msgId: '', origin: 'goal', text: '', preview: cmdText, attachments: [], buffered: false }); publishQueue(); log('a goal set while a jump restarts the CLI — held for the new one'); continue; }

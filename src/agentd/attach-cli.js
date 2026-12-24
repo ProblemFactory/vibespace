@@ -255,7 +255,7 @@ if (cfg.pty) {
       // data/bin/chat-wrapper.js INPUT_LOST). A program that is over: its last output is still read here, to its own last line. One that lives: the
       // last line is why the wrapper attaches again (the page says it in its own words: src/lib/chat-status-bar.js INPUT_SHUT, INPUT_LATE)
       if (msg.op === 'input-lost') {
-        log(`input lost after byte ${Number(msg.taken) || 0} (${String(msg.code || 'unknown').slice(0, 40)})`);
+        log(`input lost after byte ${Number(msg.taken) || 0} (${msg.over ? 'over' : String(msg.code || 'unknown').slice(0, 40)})`);
         if (msg.over) return;
         log(msg.code === 'input-full' ? 'the program there did not read in time what was sent to it. It still runs'
           : `the program there no longer takes what is sent to it (${msg.code}). It still runs: end the conversation and resume it to go on`);

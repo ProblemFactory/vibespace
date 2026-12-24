@@ -6921,6 +6921,8 @@ class ChatView {
     if (op.subtype === 'rewind-kept-line' || op.subtype === 'rewind-kept-lines') { this._onKeptMeta(op); return; }   // B-437e U3: a kept line told live to every client; an attach's whole record
     if (op.subtype === 'queue-putback' && op.by === 'exit' && op.n > 0) {
       const said = [t('The conversation ended — {n} queued message(s) put back into the input box', { n: op.n })];
+      if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));   // B-4f35: as at every other put-back
+      if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
       if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));
       if (op.omitted > 0) said.push(t('{k} more queued message(s) were too long to put back', { k: op.omitted }));
       showToast(said.join(' · '), { duration: 6000 });

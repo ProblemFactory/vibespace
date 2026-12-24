@@ -484,6 +484,11 @@ console.log('§5 wiring pins');
   ok(gateOf(!!shut) && verdictOf(read('src/agentd/attach-cli.js').includes(`log(\`the program there ${shut && shut[1]} (`) && bar.includes(`INPUT_SHUT.test(String(err || '')) ? t('${SHUT_KEY}')`) && [zh, ja].every((d) => d.includes(`"${SHUT_KEY}":`))),
     'B-4f35: beside «reconnecting» the page says that case in its own words (never «nothing is lost»): it knows it by the very line the attach writes; zh AND ja entries');
   ok(gateOf(!!late) && verdictOf(read('src/agentd/attach-cli.js').includes(`'the program there ${late && late[1]}. It still runs'`) && bar.includes(`INPUT_LATE.test(String(err || '')) ? t('${LATE_KEY}')`) && [zh, ja].every((d) => d.includes(`"${LATE_KEY}":`))), 'B-4f35: …and one that was given more than its machine keeps waiting has its own: it is not said to have closed anything');
+  // …and at a conversation's end: what of a message could not go back is said beside its words
+  const exitPart = (src) => { const i = src.indexOf("op.subtype === 'queue-putback' && op.by === 'exit'"), k = src.indexOf('return;', i); return i < 0 || k < 0 ? '' : src.slice(i, k); };
+  const lostSaid = (part) => part.includes("if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));") && part.includes("if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));");
+  ok(gateOf(!!exitPart(view)) && verdictOf(lostSaid(exitPart(view))), 'B-4f35: a message with a picture that comes back at a conversation\'s end: its words are back, and that the picture is not is said');
+  ok(!lostSaid(exitPart(view).replace(/^ +if \(op\.(images|others).*$/gm, '')), 'RED (the release\'s branch, those two lines cut): the picture is gone without a word');
   ok(verdictOf(read('src/message-window.js').includes("...(d.by === 'exit' || d.by === 'held' || d.by === 'unread' ? { by: d.by } : {})")), 'src/message-window.js: the meta op carries the causes «held» and «unread» as it carries «exit»');
 }
 

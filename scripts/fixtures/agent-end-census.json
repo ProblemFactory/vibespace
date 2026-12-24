@@ -70,6 +70,11 @@
    "kind": "not-a-start",
    "why": "reads source text only (:226, :239, :256)."
   },
+  "scripts/test-agentd-input-full.mjs": {
+   "kind": "meets",
+   "ender": "endDaemonsAndWait",
+   "start": "c = spawn(process.execPath, [path.join(root, 'current', 'agentd.js')], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: HOMEN, VIBESPACE_AGENTD_ROOT: root, VIBESPACE_DEVICE_ROOT: root } });"
+  },
   "scripts/test-agentd-m3m4.mjs": {
    "kind": "meets",
    "ender": "endDaemonsAndWait",
