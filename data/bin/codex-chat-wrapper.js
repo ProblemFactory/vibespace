@@ -230,7 +230,7 @@ function permissionRow(approvalPolicy, sandbox) {
 }
 function resolvePermissionMode(mode) {
   const row = CP ? CP.codexPermissionOf(mode) : { approval: 'never', sandbox: 'read-only' };
-  return permissionRow(row.approval, row.sandbox);
+  return { ...permissionRow(row.approval, row.sandbox), mode: CP ? CP.codexModeOf(mode) : 'read-only' };   // `mode`: its name, for the row that waits under it (listedRows)
 }
 
 // THE 「可用工具」 PICK (lane new-session-form): the New Session form's codex sandbox / approval over the mode's default
@@ -391,6 +391,9 @@ let currentPermission = asItRuns ? NOT_READ : withToolsPick(resolvePermissionMod
 // It mirrors backend-caps `inputModes.queueVerbs` for codex; a wrapper older
 // than a verb simply never names it, and the server refuses that verb for it.
 const QUEUE_VERBS_SERVED = ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all'];
+// B-b79a: FROM WHEN ON A MODE PICKED HOLDS, said by the process that keeps it (round 772): this one runs the next message in it. A wrapper of an older build lives on over an update and
+// does not, so the menu's sentence stands only where this word was said: in the side file (the attach) and with each list of the queue (a page that was there before the file)
+const MODE_FROM = 'next-message';
 
 // THE PERMISSION-BEARING CONFIG KEYS this wrapper reports for the READ-ONLY
 // "where does this rule come from" view (owner ruling 10). Mirrors
@@ -485,7 +488,7 @@ const meta = {
   // {readFirst:true}` takes ONE account/rateLimits/read BEFORE the consume, pushes it as `rate_limits_updated
   // {beforeReset, idempotencyKey}` and consumes only on the server's `codex-reset-credit-go {go:true}` — a wrapper
   // without this advert ignores the flag and consumes at once (the server's dialog says which it will do)
-  caps: { peerMessage: true, frameFile: true, threadScoped: true, inputQueue: true, queueVerbs: QUEUE_VERBS_SERVED, responseStyle: true, permissionRules: true, queueResync: true, resetCreditKey: true, resetCreditReadFirst: true, receipts: true },
+  caps: { peerMessage: true, frameFile: true, threadScoped: true, inputQueue: true, queueVerbs: QUEUE_VERBS_SERVED, responseStyle: true, permissionRules: true, queueResync: true, resetCreditKey: true, resetCreditReadFirst: true, receipts: true, modeFrom: MODE_FROM },
   // The response style (codex Personality) this session actually runs with.
   // '' = the user made no choice ⇒ the key is never sent and ~/.codex/config.toml
   // decides. Reported so Session Properties can name the EFFECTIVE value.
@@ -2095,14 +2098,15 @@ function turnBefore(frame, as) {
     frame.apart = true;
     if (!frame.linkTurn) lineUp(frame);
   }
-  return !gapStands(frame);
+  return !(frame.steers && frame.steers()) && !gapStands(frame);
 }
 /** THE GAP. It is asked for a second at a time, or as a turn begins or ends. A goal that goes on by itself would begin its next turn at each end: it is paused for as long as anything waits
  *  with us (goalWaits). A row still in the program's queue was typed before this one: where the program does not begin it by itself in the time it has (beginDue), it is begun by hand */
 async function gapOver(frame, row) {
   const live = () => heldRows.includes(row), until = (test, ms) => awaitJumpFact(() => test() || !live(), Date.now() + ms);
-  let unreadLists = 0;
+  let unreadLists = 0, refused = 0;
   while (live() && !jumpNoProcess) {
+    if (frame.steers && frame.steers()) return;   // MONEY: a notification that waits, with nothing before it any more, goes into the first turn that may do no more than its own mode lets it, so ten behind a narrower pick are one turn
     await goalWaits(row);
     if (!(await until(idle, 1000)) || !live()) continue;
     const want = listsAsked + 1, begun = turnsBegunCount;
@@ -2111,7 +2115,7 @@ async function gapOver(frame, row) {
     if (listRead < want && !(listRefused && !programRows.length)) { if (++unreadLists === 3) says('waits-unanswered'); await until(() => false, 1000); continue; }   // not read: asked again, and said once. A program that has no such queue refuses the question: nothing waits there
     if (listRead < want) rowsRead = queueAddsOver;
     if (!rowsWait()) frame.clear = begun;
-    else if (idle() && begun === turnsBegunCount && programRows.length) await starting(() => request('thread/queue/start', { threadId: meta.threadId, queuedSubmissionId: programRows[0].id }, 15000)).catch((e) => { log(`the queued message before it could not be begun: ${codeOf(e)}`); return until(() => turnsBegunCount !== begun, BEGIN_DUE_MS); });
+    else if (idle() && begun === turnsBegunCount && programRows.length) await starting(() => request('thread/queue/start', { threadId: meta.threadId, queuedSubmissionId: programRows[0].id }, 15000)).then(() => { refused = 0; }, (e) => { log(`the queued message before it could not be begun: ${codeOf(e)}`); if (++refused === 3) says('row-refused'); return until(() => turnsBegunCount !== begun, BEGIN_DUE_MS); });
     if (gapStands(frame)) return;
     await until(() => turnsBegunCount !== begun, 200);
   }
@@ -2134,21 +2138,23 @@ async function itsTurn(frame, row, as) {
  *  there on (`begins`) it is no row that waits, and it leaves the list once its turn is known to have begun */
 async function ownStart(frame, row, id, as) {
   if (!encodeUserInput(row.text, row.files).length) { rowLeaves(row); goalGoesOn(); return true; }   // no words, no picture: nothing begins, and nothing is asked again
-  const goes = () => { if (!heldRows.includes(row) || !gapStands(frame, 1)) return false; row.begins = true; row.begun = turnsBegunCount; writeMetaNow(); return encodeUserInput(row.text, row.files); };   // …and once its turn began the file says of it no more that it waits (`left`)
+  const goes = () => { if (!heldRows.includes(row) || !gapStands(frame, 1)) return false; itBegins(row); return encodeUserInput(row.text, row.files); };   // …and once its turn began the file says of it no more that it waits (`left`)
   try {
     const turn = await Promise.race([startTurn(row.text, row.files, id, as, goes), row.out.promise.then(() => null)]);
     if (turn && row.begins) await awaitJumpFact(() => turnsBegun.has(turn) || completedTurns.has(turn), Date.now() + 2000);
   } catch (e) { if (row.begins || heldRows.includes(row)) throw e; } finally { if (row.begins) { rowLeaves(row); goalGoesOn(); } }
   return row.begins || !heldRows.includes(row);
 }
+/** from here on nobody knows from outside whether it ran: the file and the list say so BEFORE its start goes out (`waits` in listedRows), and a list that says that it waits is certain */
+function itBegins(row) { row.begins = true; row.begun = turnsBegunCount; writeMetaNow(); sayRow(row); }
 /** the pause for what waits with us, the same act as a kill's (jumpGoalPause / jumpGoalBack: read first, a goal the person changed is not touched): given back once the last of them has begun or
  *  was taken out. A Stop and the program's end leave it paused, and say so: nothing is to run on by itself behind a Stop */
-let goalPaused = null, goalTried = -1, goalReturns = null;   // `goalReturns`: the giving back that is out
+let goalPaused = null, goalTried = -1, goalRefused = 0, goalReturns = null;   // `goalRefused`: how often in a row it could not be paused; `goalReturns`: the giving back that is out
 async function goalWaits(row) {
   while (goalReturns) await goalReturns.promise;
   if (!heldRows.includes(row) || goalPaused || !meta.goal || meta.goalStatus !== 'active' || goalTried === turnsBegunCount) return;
   goalTried = turnsBegunCount;
-  try { goalPaused = await jumpGoalPause('for what waits'); if (goalPaused) meta.goalStatus = 'paused'; } catch (e) { log(`the goal could not be paused for what waits: ${codeOf(e)}`); }
+  try { goalPaused = await jumpGoalPause('for what waits'); goalRefused = 0; if (goalPaused) { meta.goalStatus = 'paused'; writeMetaNow(); says('goal-waits'); } } catch (e) { log(`the goal could not be paused for what waits: ${codeOf(e)}`); if (++goalRefused === 3) says('goal-not-paused'); }
   if (goalPaused && !apartRows().length) { if (row.stopped) goalKept(); else goalGoesOn(); }   // it went back meanwhile
 }
 function goalGoesOn() {
@@ -2156,7 +2162,7 @@ function goalGoesOn() {
   const entry = goalReturns = { paused: goalPaused, ...gate() }; goalPaused = null; goalTried = -1;   // …and what waits after it pauses it again, in the same turn too
   jumpGoalBack(entry).then((active) => {
     if (active) meta.goalStatus = 'active'; else if (entry.goalStuck) goalSaid('goal-not-resumed');
-  }).finally(() => { goalReturns = null; entry.open(); });
+  }).finally(() => { goalReturns = null; writeMetaNow(); entry.open(); });
 }
 function goalKept() {
   const back = goalReturns && !goalReturns.went && !goalReturns.kept;   // it is being given back and that is not asked yet: it is not asked any more
@@ -2271,12 +2277,12 @@ function listedRows() {
   const from = heldRows.findIndex((r) => r.frame && r.frame.apart);
   return from < 0 ? [] : heldRows.slice(from).filter((r) => r.frame).map((r) => {
     if (!r.id) { r.id = `own-${process.pid}-${r.n}`; r.frame.apart = true; if (r.peer) r.peer.listed(r); }
-    const input = encodeUserInput(r.text, r.files), kind = r.peer ? 'peer' : r.from ? 'system' : 'user', full = queuedFullText(input);
-    return { id: r.id, msgId: r.msgId, preview: queuePreview(input), ...(kind === 'user' && full && full.length <= QUEUE_EDIT_MAX_CHARS && !isOwnCommand(r) ? { text: full } : {}), ...(r.attachments.length ? { attachments: r.attachments } : {}), ts: r.ts, kind, from: r.peer ? r.peer.fromName : null, held: 'mode', steerable: false };
+    const input = encodeUserInput(r.text, r.files), kind = r.peer ? 'peer' : r.from ? 'system' : 'user', full = queuedFullText(input), under = r.as && r.as.permission;
+    return { id: r.id, msgId: r.msgId, preview: queuePreview(input), ...(kind === 'user' && full && full.length <= QUEUE_EDIT_MAX_CHARS && !isOwnCommand(r) ? { text: full } : {}), ...(r.attachments.length ? { attachments: r.attachments } : {}), ts: r.ts, kind, from: r.peer ? r.peer.fromName : null, held: 'mode', ...(under && (under.mode || under.sandbox) ? { mode: under.mode || under.sandbox } : {}), waits: !r.begins, steerable: false };
   });
 }
 const isOwnCommand = (r) => !r.peer && !r.files.length && isWrapperSlashCommand(r.text);
-const peerBack = ({ text, peer: c }, reason) => emitTaskEvent('peer_message_result', { ok: false, reason, text, fromName: c.fromName, kind: c.kind });
+const peerBack = ({ text, peer: c }, reason, maybe, mode) => emitTaskEvent('peer_message_result', { ok: false, reason, text, fromName: c.fromName, kind: c.kind, maybe, mode });   // `maybe`: whether it ran is not known; `mode`: where it is the frame's first answer
 const heldRows = [], waitWord = (link) => (revertOut ? 'a rewind' : linkRead ? 'the link to its machine' : (link && link.linkTurn ? link.linkTurn.before : linkLast) ? 'the message before it' : 'the turn before it'), waitOver = (link, as) => (link ? linkOver(link, { as }) : takeBackOver());
 async function heldByTakeBack(row, link = null, as = null, wait = () => waitOver(link, as)) {   // `link`: the frame that waits in the line (linkOver), `as`: …and what it came in under; none: it waits for a take-back. `wait`: …for something else (gapOver)
   row.wait = waitWord(link);
@@ -2289,7 +2295,7 @@ async function heldByTakeBack(row, link = null, as = null, wait = () => waitOver
   if (!row.frame.apart) rowLeaves(row);   // it waits no more; one that is listed stays till it begins
   return true;
 }
-/** a message that jumps the queue waits as well, in no list: a Stop hands it back by the throw, the program's end by `heldBack` */
+/** a message that jumps the queue waits as well, in no list, and so does a notice on its way into the turn that runs (`maybe`): a Stop hands it back by the throw, or as the program answers, the program's end by `heldBack` */
 const heldPeers = new Set();
 /** …AND THE FILE SAYS THE PERSON'S WORDS THAT WAIT, whole, as the record this wrapper would write at its end (`left`): one that is ended from outside writes none, and then the hub gives them
  *  back from here (src/server/queue-putback.js). Behind its own end it goes on saying what that record held, under the same id: the hub may have been away as it was written */
@@ -2299,7 +2305,7 @@ const askedOnly = (r) => r.begins && r.begun === turnsBegunCount;
 const endRecord = (rows, goal) => ({ ...droppedRecordFor(rows, { dropId: `${process.pid}-end-${endSeq}`, turnId: null }), by: 'exit', ...(goal ? { goal: true } : {}) });
 Object.defineProperty(meta, 'left', { enumerable: true, get: () => {
   const own = [...takenOut, ...heldRows.filter((r) => (!r.begins || askedOnly(r)) && !r.from && !r.peer).map((r) => (r.begins ? { ...r, started: true } : r))];   // …and what a Stop has taken out of the program's queue and not given back yet
-  return own.length ? endRecord(own, !!goalPaused) : endSaid || undefined;
+  return own.length || goalPaused ? endRecord(own, !!goalPaused) : endSaid || undefined;
 } });
 async function peerHeldByTakeBack(frame, link = null, as = null) { frame.wait = waitWord(link); heldPeers.add(frame); try { await waitOver(link, as); } finally { heldPeers.delete(frame); } }
 /** …THE PERSON'S WORDS THAT WAIT GO BACK INTO THE BOX, in one record, the oldest first: at a Stop — no turn began for them, and the hub counts one from
@@ -2307,7 +2313,9 @@ async function peerHeldByTakeBack(frame, link = null, as = null) { frame.wait = 
  *  the person's box: it is dropped, and the conversation says so by a code, with why (`command-not-run`, `automatic-not-run`; `task_failed` would end the turn
  *  that runs, in the hub's eyes). No sender waits for that word: a dispatch waits for the compaction's own end, at most its bound (src/server/worker-dispatch.js) */
 function heldBack(exit = false) {
-  if (exit) for (const c of heldPeers) emitTaskEvent('peer_message_result', { ok: false, reason: 'the agent ended while it waited for ' + c.wait, text: c.text, fromName: c.fromName, kind: c.peerKind });
+  if (exit) for (const c of heldPeers) if (c.card) c.card();
+  if (exit) for (const c of heldPeers) emitTaskEvent('peer_message_result', { ok: false, reason: 'the agent ended while it waited for ' + c.wait, text: c.text, fromName: c.fromName, kind: c.peerKind, maybe: c.maybe, mode: c.card ? 'undelivered' : undefined });   // (`mode`: a notice on its way has had no answer yet, and this is it)
+  if (exit) heldPeers.clear();
   if (exit) for (const m of inPlace) notDone(m, 'end');
   // …and the words of what a Stop had taken out and not given back yet, and of a row whose turn it was to end, unless that turn is over
   if (exit) for (const d of drainedRows.splice(0).reverse()) if (d.row && !completedTurns.has(cidTurns.get(d.cid))) takenOut.splice(d.at, 0, { ...d.row, started: true });
@@ -2319,18 +2327,18 @@ function heldBack(exit = false) {
     if (known ? known.kind !== 'peer' : !AGENT_ROW_CID.test(cid)) heldRows.splice(out.length, 0, { id: asString(q?.id), msgId: known?.msgId || cid, ts: known?.ts || null, text: queuedFullText(q?.input), attachments: attachmentDescriptors(q?.input), ...(begun ? { started: true } : {}) });
     else if (known?.text && !begun) emitTaskEvent('peer_message_result', { ok: false, reason: 'the agent ended while a Stop took it back', text: known.text, fromName: known.from || null, kind: known.via || null });
   }
-  const all = heldRows.splice(0), back = (r) => !r.begins || (exit && askedOnly(r)), rows = all.filter(back), own = rows.filter((r) => !r.from && !r.peer), others = rows.filter((r) => r.from), peers = rows.filter((r) => r.peer), listed = rows.filter((r) => r.frame && r.id);
+  const all = heldRows.splice(0), back = (r) => !r.begins || (exit && (r.into || askedOnly(r))), rows = all.filter(back), own = rows.filter((r) => !r.from && !r.peer), others = rows.filter((r) => r.from), peers = rows.filter((r) => r.peer), listed = rows.filter((r) => r.frame && r.id);
   heldRows.push(...all.filter((r) => !back(r)));   // its start went out: the interrupt is for its turn
   const goal = !!goalPaused;
   goalKept();
   if (!rows.length) return;
   for (const r of rows) {
     if (r.frame) { r.stopped = true; r.out.open(); }
-    if (r.begins) { r.started = true; r.wait = 'its turn to begin'; }
+    if (r.begins) { r.started = true; r.wait = r.into ? 'an answer to turn/steer' : 'its turn to begin'; }
     if (!r.started) retractUserRecord(r.msgId || r.cid, `given back by ${exit ? 'the end' : 'Stop'} before it ran`);
   }
   for (const r of listed) emitTaskEvent('queue_op_result', { op: 'remove', id: r.id, ok: true, msg_id: r.msgId, reason: 'stopped' });   // before the list without them (the sweep's rule (b))
-  for (const r of peers) peerBack(r, exit ? 'the agent ended while it waited for ' + r.wait : 'stopped while it waited for ' + r.wait);
+  for (const r of peers) peerBack(r, exit ? 'the agent ended while it waited for ' + r.wait : 'stopped while it waited for ' + r.wait, r.begins || undefined);   // (asked for and not answered: nobody knows)
   if (others.length && !listed.length) publishQueue(programRows, { force: true });   // their bubbles wait no more
   if (own.length && exit) endSaid = endRecord(own, goal);
   if (own.length) emitTaskEvent('queue_dropped', exit ? endRecord(own) : droppedRecordFor(own, { dropId: `${process.pid}-${++dropSeq}`, turnId: null }));   // (its goal: goalKept said it)
@@ -2929,7 +2937,7 @@ function publishQueue(items, { force = false, fresh = false } = {}) {
   // it will ever see (a publication with no `verbs` = a pre-verb-table build).
   // `fresh` (lane queued-is-not-woke round 4): THIS listing is a real thread/queue/list read, made now — the hub may date it
   // after the turn start it saw; a re-statement of the cached list (the turn-start republish, a resync) is no such evidence
-  emitTaskEvent('queue_changed', { items, turn_id: meta.activeTurnId || null, verbs: QUEUE_VERBS_SERVED, ...(fresh ? { fresh: true } : {}) });
+  emitTaskEvent('queue_changed', { items, turn_id: meta.activeTurnId || null, verbs: QUEUE_VERBS_SERVED, mode_from: MODE_FROM, ...(fresh ? { fresh: true } : {}) });
   for (const r of heldRows) if (r.msgId) emitTaskEvent('queued_input', { msg_id: r.msgId, turn_id: null });   // B-437e unit 3b: they wait too, for a take-back
 }
 
@@ -3113,7 +3121,7 @@ async function steerInput(input, clientUserMessageId) {
     return { ok: true };
   } catch (e) {
     steeredIds.delete(clientUserMessageId);   // it goes on waiting, and may begin a turn yet
-    return { ok: false, detail: e.message, ...classifySteerFailure(e.message) };
+    return { ok: false, unsure: e.rpcCode === undefined, detail: e.message, ...classifySteerFailure(e.message) };   // `unsure`: no answer at all, it may have gone in
   }
 }
 
@@ -3121,7 +3129,7 @@ async function steerOne(item) {
   const cid = asString(item?.clientUserMessageId);
   const known = queueMeta.get(cid) || null;
   const base = { op: 'steer', id: asString(item?.id), msg_id: known ? (known.msgId || '') : cid };
-  const st = await steerInput(item.input, cid);
+  const { unsure, ...st } = await steerInput(item.input, cid);   // (not answered: its row stays in the program's queue)
   if (!st.ok) {
     if (st.detail) log(`turn/steer rejected for ${base.id}: ${st.detail}`);
     return { ...base, ...st };
@@ -3965,7 +3973,7 @@ function reorderedIds(ids, id, afterId) {
 const OWN_ROW = /^own-/, WAITS_OWN = 'it waits for its own permission mode, model or effort, and runs when it is its turn';
 function ownRowOp(op, id, msg) {
   const row = heldRows.find((r) => r.id === id && !r.begins), say = (r) => emitTaskEvent('queue_op_result', { op, id, ...r, ...(row ? { msg_id: row.msgId } : {}) });
-  if (OWN_ROW.test(id) && !row) { say({ ok: false, reason: 'gone', detail: 'it is no longer queued' }); publishQueue(programRows, { force: true }); return; }
+  if (OWN_ROW.test(id) && !row) { say({ ok: false, ...(heldRows.some((r) => r.id === id && r.into) ? { reason: 'on-its-way', detail: 'it is on its way into the turn that runs, try again in a moment' } : { reason: 'gone', detail: 'it is no longer queued' }) }); publishQueue(programRows, { force: true }); return; }
   if (op === 'remove') {
     retractUserRecord(row.msgId || row.cid, 'removed from the queue before it ran');
     if (row.peer) peerBack(row, 'removed from the queue before it was delivered');
@@ -4522,7 +4530,7 @@ async function handleInput(msg, own = false, under = currentPermission) {   // `
       return;
     }
     let as = null;
-    const came = readIn(() => { as = turnOfItsOwn ? ALONE : standing(under); });
+    const came = readIn(() => { as = row.as = turnOfItsOwn ? ALONE : standing(under); });
     if ((linkRead || linkLast) && !(await heldByTakeBack(row, msg))) return;   // B-a134: the link to its machine is down, or what it said meanwhile is not read yet, or one sent before this waits
     if (!as) await came;
     for (;;) {   // B-b79a: one that waits with us begins by its own start alone, in a gap that is its own (ownStart)
@@ -4731,7 +4739,7 @@ async function handleInput(msg, own = false, under = currentPermission) {   // `
       // B-b79a: it waits as a person's message does. Once it is listed its sender is told «queued», under the id its record bears; taken out, or given back by a Stop, that is said by a second word
       const row = rowOf(msg, { text, files: [], peer: { fromName, kind: peerKind, listed: (r) => { r.cid = newPeerCid(); recordPeerMessage(false, r.cid); emitTaskEvent('peer_message_result', { ok: true, mode: 'queued', ...fell }); } } });
       let as = null;
-      const came = readIn(() => { as = cameUnder || standing(under); });
+      const came = readIn(() => { as = row.as = cameUnder || standing(under); });
       // …but a notification goes INTO the turn that runs, past all that waits for a turn of its own: where that turn may do no more than its own mode lets it
       msg.steers = peerKind === 'notification' ? () => !refused && !!as && !!meta.activeTurnId && !linkRead && !revertOut && noWider(turnPolicy || widestTold(), as.permission) : null;
       let room = !(msg.steers && msg.steers());   // is the line asked for room? one that goes into the turn at once asks for none, until it is refused there
@@ -4740,22 +4748,40 @@ async function handleInput(msg, own = false, under = currentPermission) {   // `
       if ((linkRead || linkLast) && !(msg.steers && msg.steers()) && !(await heldByTakeBack(row, msg))) return;   // B-a134
       if (!as) await came;
       for (;;) {
-        if (msg.steers && !msg.apart && msg.steers()) {   // (one that is listed waits for its own turn: its sender was told so)
-          const notifCid = `notif-${process.pid}-${nextId++}`;
+        if (msg.steers && msg.steers()) {
+          const waited = heldRows.includes(row), stop = stopGate;
+          const notifCid = row.cid || `notif-${process.pid}-${nextId++}`;
+          const out = { text, fromName, peerKind, wait: 'an answer to turn/steer', maybe: true, card: () => {
+            noteRecordedUserCid(notifCid);
+            recordPeerMessage(false, notifCid);   // steered: the commit twin lands at the next turn boundary — ours is first
+          } };
+          if (waited) { itBegins(row); row.into = true; } else heldPeers.add(out);   // one that did not wait stands nowhere else while it is on its way
           const st = await steerInput(encodeUserInput(text, []), notifCid);
+          row.into = false;
+          const here = waited ? heldRows.includes(row) : heldPeers.delete(out);   // …else its words went back already
+          if (st.unsure) {   // MONEY: it never begins by itself after that; it has its card, and the hub gives its words on as what may be a repeat
+            if (here && !row.cid) out.card();
+            if (here) peerBack(row, 'no answer to turn/steer: whether it went in is not known', true, waited ? undefined : 'undelivered');   // (one that did not wait has had no answer yet: this is it, by its mode)
+            if (rowLeaves(row)) goalGoesOn();
+            return;
+          }
+          if (waited && st.ok) { rowLeaves(row); goalGoesOn(); }
+          if (row.cid && st.ok) { log('a notification that waited went into the turn that runs'); return; }   // one that was listed: its sender was told so, and its card stands
           if (st.ok) {
             // the app-server knows this submission by `notifCid`, and its
             // item/completed twin arrives at the next turn boundary: record the
             // id FIRST so that twin adds nothing, and carry it on the card the
             // way the queued path does (join + retract by name).
-            noteRecordedUserCid(notifCid);
-            recordPeerMessage(false, notifCid);   // steered: the commit twin lands at the next turn boundary — ours is first
+            out.card();
             emitTaskEvent('peer_message_result', { ok: true, mode: 'steered' });
             log('notification STEERED into the running turn (it carries only itself; the queue is untouched)');
             return;
           }
           refused = true; fell = { steerFailed: st.reason, ...(st.detail ? { steerDetail: st.detail } : {}) };
           log(`notification steer refused (${st.reason}${st.detail ? ': ' + st.detail : ''}) — falling back to the queue lane`);
+          if (waited) row.begins = false;
+          if (stop !== stopGate) { if (here) { retractUserRecord(row.cid, 'given back by Stop before it ran'); peerBack(row, 'stopped while it waited for ' + out.wait, undefined, waited ? undefined : 'undelivered'); rowLeaves(row); } return; }   // a Stop came meanwhile and left it to that steer: no turn begins behind it. Its words first, then the list without it: the hub takes a row that left the list for one that ran
+          if (waited) sayRow(row);
           continue;
         }
         if (!mayAct(msg, as)) { if (!room) { asksRoom(); room = true; } if (!(await itsTurn(msg, row, as))) return; continue; }

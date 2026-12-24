@@ -444,11 +444,12 @@ impossible rather than a review promise.
   model, effort and style that stood when it was sent, whatever is picked behind
   it; never in a wider mode. (One that waits in Codex's own queue runs in a
   narrower one that is picked meanwhile.) One that was sent under other settings
-  than the messages before it, and each one behind it, says `runs as sent` in
-  the strip: a person's can be edited and removed, another conversation's and a
+  than the messages before it, and each one behind it, says in the strip that
+  it `runs as sent`, and in which mode: a person's can be edited and removed, another conversation's and a
   command removed, and it runs by itself when it is its turn; it has no `Steer
   now`, no `Run this one now` and no drag handle. The mode's menu says from when
-  on a pick holds. Where the conversation ends before its turn came, the words
+  on a pick holds (not where the conversation's wrapper is of an older build,
+  which keeps no mode). A goal is paused while one waits, and says so. Where the conversation ends before its turn came, the words
   come back into the input box when it is resumed, and the page says so.
 - **Steered** — "inject it into the RUNNING turn, so the agent reads it at its
   next reply". Codex: `turn/steer {threadId, input, expectedTurnId,

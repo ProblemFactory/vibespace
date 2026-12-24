@@ -105,7 +105,7 @@ console.log('— ① the capability row (backend-caps ⇄ client META)');
     ok(`${id}: queueOps ⇒ queue (nothing to operate on otherwise)`, !m.queueOps || verdictOf(m.queue), m);
   }
   ok('deriveInputModes IS the law (the same function the client mirror uses), and it drops a verb outside the closed set', JSON.stringify(deriveInputModes({ queue: true, queueVerbs: ['steer', 'teleport'] })) === shape(true, ['steer']));
-  ok('codex serves ALL SEVEN verbs (add/list/delete/update/reorder/start + turn/steer, every shape dumped from the 0.153.4 schema)', JSON.stringify(capsOf('codex').inputModes) === JSON.stringify({ ...JSON.parse(shape(true, ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all'])), frameRemove: 'handed-back', modeFrom: 'next-message' }), capsOf('codex').inputModes);   // B-f3d9 (主开发 r10865): its row declares that a frame's remove hands the words back; and from when a picked mode holds (B-b79a)
+  ok('codex serves ALL SEVEN verbs (add/list/delete/update/reorder/start + turn/steer, every shape dumped from the 0.153.4 schema)', JSON.stringify(capsOf('codex').inputModes) === JSON.stringify({ ...JSON.parse(shape(true, ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all'])), frameRemove: 'handed-back' }), capsOf('codex').inputModes);   // B-f3d9 (主开发 r10865): its row declares that a frame's remove hands the words back. From when a picked mode holds is the RUNNING wrapper's word (B-b79a), never the row's
   ok('opencode (ACP v1) removes/reorders/edits its own local queue but cannot steer, and cannot start one early (that queue only exists while a prompt runs)', JSON.stringify(capsOf('opencode').inputModes) === shape(true, ['remove', 'reorder', 'edit']), capsOf('opencode').inputModes);
   // lane claude-steer-inject (2.369.361): «no steer — the CLI takes no input into a running turn» was MEASURED false on 2.1.308
   // (a frame written mid-tool is taken into the turn at the next tool result) — the row gains steer / steer-all and the
@@ -4549,7 +4549,7 @@ console.log('— ⑬ the queue across a restart: a guess says so, and the wrappe
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-qs-skew-'));
       const side = (caps) => { fs.writeFileSync(path.join(dir, 'sess-9.json'), JSON.stringify({ pid: 1, caps })); return wrapperCaps(dir, 'sess-9', path.join(dir, 'cw-9')); };
       const oldSide = side({ peerMessage: true, frameFile: true, threadScoped: true, inputQueue: true, responseStyle: true });
-      const newSide = side({ peerMessage: true, inputQueue: true, queueVerbs: SEVEN });
+      const newSide = side({ peerMessage: true, inputQueue: true, queueVerbs: SEVEN }), modeSide = side({ peerMessage: true, inputQueue: true, queueVerbs: SEVEN, modeFrom: 'next-message' });
       fs.rmSync(dir, { recursive: true, force: true });
       ok('B-d963: a verb-LESS sidecar (the sess-13 advert) ⇒ queueNotifSteer:false on the attach payload', advert(oldSide, { _normalizer: mmCold }, LEGACY_QUEUE_VERBS).queueNotifSteer === false, JSON.stringify(advert(oldSide, { _normalizer: mmCold }, LEGACY_QUEUE_VERBS)));
       ok('…a sidecar naming steer ⇒ true', advert(newSide, { _normalizer: mmCold }, LEGACY_QUEUE_VERBS).queueNotifSteer === true);
@@ -4558,6 +4558,10 @@ console.log('— ⑬ the queue across a restart: a guess says so, and the wrappe
       mmOld.processLive({ timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'queue_changed', items: [], turn_id: 't1' } });
       ok('…a remote publication with NO verb list (a pre-verb-table build) ⇒ false', advert(nothing, { _normalizer: mmOld }, LEGACY_QUEUE_VERBS).queueNotifSteer === false);
       ok('…and a wrapper never heard from ⇒ null (unknown, never a hint)', bare.queueNotifSteer === null, JSON.stringify(bare));
+      // B-b79a: from when on a mode picked holds is the same process's word: in its file, or in a list of its queue where there is none yet
+      const mmMode = new CodexMessageManager('adv-mode'), listed = (more) => mmMode.processLive({ timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'queue_changed', items: [], turn_id: 't1', verbs: SEVEN, ...more } }), from = (wc, mm) => advert(wc, { _normalizer: mm }, LEGACY_QUEUE_VERBS).queueModeFrom;
+      listed({ mode_from: 'next-message' }); const words = [from(modeSide, mmCold), from(nothing, mmMode), from(newSide, mmLive), bare.queueModeFrom]; listed({}); words.push(from(newSide, mmMode));
+      ok('B-b79a: from when on a picked mode holds: by the side file, by the list; a wrapper that says nothing ⇒ null', JSON.stringify(words) === JSON.stringify(['next-message', 'next-message', null, null, null]), words);
     }
     ok('a wrapper this server HAS heard publish ⇒ the queue is a FACT (queueKnown true)',
       live.queueSupported === true && live.queueKnown === true, JSON.stringify(live));

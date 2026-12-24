@@ -178,6 +178,7 @@ const REKEY_HOLDERS = [
   row('mm', '_costSeek', 'cannot', 'the cost reading\'s key'),
   row('mm', '_settling', 'cannot', 'a settle window ({until, hook})'),
   row('mm', '_queueVerbs', 'cannot', 'the queue\'s verb list'),
+  row('mm', '_queueModeFrom', 'cannot', 'the running wrapper\'s word on from when a mode picked holds'),
   row('mm', '_lastServedModel', 'cannot', 'a model name'),
   row('mm', '_listFacts', 'cannot', 'while a list is converted: what it says of the places it passed over and of the answers to close (src/read-once.js listFacts), by record — null outside a conversion'),
   row('mm', 'listeners', 'cannot', 'functions'),

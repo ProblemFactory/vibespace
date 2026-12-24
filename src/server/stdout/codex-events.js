@@ -338,15 +338,16 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             const cid = session.backendSessionId || session.claudeSessionId;
             console.log(`[deliver] rpc-queue wrapper delivery failed (${msg.payload.reason || 'unknown'}) — re-stashing for ${cid}`);
             // lane queued-is-not-woke: the words came back — a queued frame holding them is handed back (its owed charge released)
+            const maybe = msg.payload.maybe === true;   // B-b79a: its program gave no answer, and nobody knows whether the words went in
             let ours = false;   // a frame the ladder holds is stashed BY the ladder (with the ref its drain answers) — never twice
-            try { if (cid && !msg.payload.mode) ours = deliverRef?.noteHandedBack?.(cid, String(msg.payload.text), msg.payload.reason || null) === true; } catch (e) { console.warn(`[deliver] ${id}: hand-back note failed: ${e.message}`); }
+            try { if (cid && !msg.payload.mode) ours = deliverRef?.noteHandedBack?.(cid, String(msg.payload.text), msg.payload.reason || null, maybe) === true; } catch (e) { console.warn(`[deliver] ${id}: hand-back note failed: ${e.message}`); }
             // A HAND-OVER'S FRAME THAT CAME BACK IS ITS ORIGINAL ENTRIES (channel-jump verify r2): the frame's text names
             // its hand-over; the hub restores each entry to its own store with its own kind / label (was: ONE combined
             // notice — "1 VibeSpace notice" for five, the job results gone from their store). Property access on the ref.
             let restored = ours ? 1 : 0;
-            try { if (cid && !ours) restored = deliverRef?.restoreFrame?.(cid, String(msg.payload.text), { kind: msg.payload.kind || null, fromName: msg.payload.fromName || null }) || 0; } catch (e) { console.warn(`[deliver] ${id}: hand-over restore failed: ${e.message}`); }   // kind = the frame's PATH as the wrapper echoes it (verify r4: a peer's frame is never a hand-over)
+            try { if (cid && !ours) restored = deliverRef?.restoreFrame?.(cid, String(msg.payload.text), { kind: msg.payload.kind || null, fromName: msg.payload.fromName || null, maybe }) || 0; } catch (e) { console.warn(`[deliver] ${id}: hand-over restore failed: ${e.message}`); }   // kind = the frame's PATH as the wrapper echoes it (verify r4: a peer's frame is never a hand-over)
             if (!restored) {
-              try { if (cid) deliverRef?.stashFor?.(cid, { source: 'agent', kind: msg.payload.kind || null, fromName: msg.payload.fromName || null, text: String(msg.payload.text) }); } // kind = the wrapper's echo of the frame's PATH (S3 verify F3; an older wrapper echoes none ⇒ unknown, never guessed from the name)
+              try { if (cid) deliverRef?.stashFor?.(cid, { source: 'agent', kind: msg.payload.kind || null, fromName: msg.payload.fromName || null, text: String(msg.payload.text), ...(maybe ? { held: { kind: 'not-reachable', maybeDelivered: true, unanswered: true } } : {}) }); } // kind = the wrapper's echo of the frame's PATH (S3 verify F3; an older wrapper echoes none ⇒ unknown, never guessed from the name)
               catch (e) { console.warn(`[deliver] ${id}: re-stash failed: ${e.message}`); }
             }
             try { sayHandBackNotOnDisk(deliverRef, id, cid, String(msg.payload.text).length); } catch { /* the health is a report */ }   // r5164 (2): the frame's only copy, not on disk — said

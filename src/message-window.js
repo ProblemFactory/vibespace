@@ -446,6 +446,7 @@ class MessageWindow {
   queueState() { return this._queue || []; }
   queuePublished() { return !!this._queuePublished; }
   queueVerbsPublished() { return this._queueVerbs || null; }
+  queueModeFrom() { return this._queueModeFrom || null; }
 }
 
 module.exports = { MessageWindow };

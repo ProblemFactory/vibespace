@@ -457,7 +457,6 @@ function deriveInputModes(row) {
     // DECLARED, never derived (row B-b79a): FROM WHEN ON a permission mode that is picked holds on this harness — 'next-message': the turn that
     // runs keeps the one it began with, and a message that waits is never run in a wider one than stood as it was sent (its wrapper holds it back
     // for a start of its own). The mode picker says so (src/lib/chat-status-bar.js, its one reader). A missing key says nothing
-    ...(row && row.modeFrom === 'next-message' ? { modeFrom: 'next-message' } : {}),
   });
 }
 // sidecarFacts names which of the conversation's facts its WRAPPER keeps in its sidecar (lane conversation-facts, majordomo
@@ -605,7 +604,7 @@ const BACKEND_CAPS = {
     // a peer's frame hands the words back — data/bin/codex-chat-wrapper.js handleQueueOp's remove: the 'peer' row (noted WITH its words,
     // :3218) is deleted from the app-server's queue (thread/queue/delete), then `peer_message_result` ok:false carries its words (:2579)
     // → the hub's src/server/stdout/codex-events.js (:260-272) hands them back: noteHandedBack / restoreFrame / stashFor — read, not measured
-    inputModes: { queue: true, queueVerbs: ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all'], frameRemove: 'handed-back', modeFrom: 'next-message' },
+    inputModes: { queue: true, queueVerbs: ['remove', 'steer', 'steer-all', 'reorder', 'edit', 'run-now', 'run-all'], frameRemove: 'handed-back' },
     // turn/started (+ turn_id) and turn/completed / turn_aborted / task_failed
     // are the app-server's own turn boundaries — already the only thing the
     // codex consumer flips _isStreaming on. No tool-granular set exists.

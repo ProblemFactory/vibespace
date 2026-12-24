@@ -2675,10 +2675,10 @@ export class ChatInput {
       const id = escHtml(String(it.id || ''));
       const st = stateOf(it.id);
       const notif = notifMarked(it);
-      // B-b79a: it waits for a start of its own (src/queue-chips.js queueRowOwn): no grip, no «run now», no ⚡ — a word says why, on every page
+      // B-b79a: it waits for a start of its own (src/queue-chips.js queueRowOwn): no grip, no «run now», no ⚡ — a word says why, and in which mode it will run, on every page
       const own = queueRowOwn(it);
       const from = (it.kind === 'peer' && it.from ? `<span class="chat-queue-from">${escHtml(String(it.from))}</span>` : '')
-        + (own ? `<span class="chat-queue-from" title="${escHtml(t('It waits with VibeSpace and runs by itself when it is its turn, as it was sent'))}">${escHtml(t('runs as sent'))}</span>` : '');
+        + (own ? `<span class="chat-queue-from" title="${escHtml(t('It waits with VibeSpace and runs by itself when it is its turn, as it was sent'))}">${escHtml(it.mode ? t('runs as sent, in {mode}', { mode: String(it.mode) }) : t('runs as sent'))}</span>` : '');
       // The drag handle is chrome for a pointer; Alt+Up/Down on the focused
       // row is the keyboard path, and the title says so.
       const grip = has('reorder') && !own

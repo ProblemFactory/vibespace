@@ -83,6 +83,7 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
       const store = draftsOf();
       if (!store) { log(`[queue-putback] ${id}: drafts store not up — ${d.items.length} message(s) NOT put back (dropId ${d.dropId})`); return; }
       land(session, 'chat:' + id, d, store);
+      if (d.by === 'exit') { session._waitedBack = leftMark(d); return true; }   // its file goes on saying them (`left`), and it may live on for a while (a jump whose restart failed): the caller keeps the mark
     } catch (e) { log(`[queue-putback] ${id}: put-back failed (dropId ${d.dropId}): ${e && e.message ? e.message : e}`); }
   }
   /** the box where the words of the run `id` stand now: its own, or that of the run its conversation went on with (goesOn), as far as that one has ended as well */
@@ -91,23 +92,25 @@ function create({ getSyncStore = () => null, activeSessions = null, log = (...a)
     for (let next; activeSessions && typeof store.goneTo === 'function' && !activeSessions.has(to.slice(5)) && (next = store.goneTo(to));) to = next;
     return to;
   }
-  /** the person's rows that waited with the wrapper as it published them last; none where its record at the end was read */
-  const waitedAt = (session) => ((session._putbackSeen || []).some((x) => /-end-\d+$/.test(x)) ? 0 : ((session._normalizer && session._normalizer._queue) || []).filter((r) => queueRowOwn(r) && r.kind === 'user').length);
+  /** the person's rows that waited with the wrapper as it published them last; none where its record at the end was read, and none whose start had gone out (`waits`) */
+  const waitedAt = (session) => ((session._putbackSeen || []).some((x) => /-end-\d+$/.test(x)) ? [] : ((session._normalizer && session._normalizer._queue) || []).filter((r) => queueRowOwn(r) && r.kind === 'user' && r.waits !== false));
   /** THE RUN `id` ENDED. `left` = what waited with its wrapper by the wrapper's own file (leftOnFile), given back here where its own record was not read (one id for both); `conv` = the conversation
    *  it was, none where it had no id of its own yet: nobody can resume it. → that put-back's facts for the `exited` frame (putbackNotice; `lost`: nothing brings the words back), or null:
    *  nothing waited, or its record said it already */
   function atEnd(session, id, left = null, conv = addressableId(session)) {
     if (!session || !id) return null;
-    let facts = null;
+    let facts = null, gone = [];
     try {
       if (left && !left.unread && session._waitedBefore && session._waitedBefore === leftMark(left)) left = null;   // they were given back at an end this hub saw in its life before: the run's own record says so
-      if (left && left.unread) {   // nobody can give them back; how many there were is known from the list on the page
-        const n = waitedAt(session);
-        log(`[queue-putback] ${id}: ended, and what waited with its wrapper could not be read (${left.unread}): ${n ? `${n} message(s) are not given back` : 'none is known of'}`);
-        if (n) facts = { ...putbackNotice(null), n, lost: true };
+      else {   // nobody can give back what that file does not hold (it was not read, or a full disk kept it from being written); which ones there were is known from the list on the page
+        const has = left && !left.unread ? left : null, kept = new Set(has ? has.items.map((it) => it.msgId) : []);
+        gone = waitedAt(session).filter((r) => !kept.has(r.msgId)).map((r) => r.id);
+        if (has) gone.splice(0, has.omitted || 0);   // …those the record counts as too long
+        if (gone.length || (left && left.unread)) log(`[queue-putback] ${id}: ended, and ${left && left.unread ? `what waited with its wrapper could not be read (${left.unread})` : "its wrapper's file does not hold all that waited with it"}: ${gone.length ? `${gone.length} message(s) are not given back (${gone.slice(0, 8).join(', ')})` : 'none is known of'}`);
+        if (gone.length) facts = { ...putbackNotice(null), n: gone.length, lost: true };
       }
       const d = left && !left.unread ? queueDroppedOf(left) : null, fresh = !!d && firstSeen(session, d.dropId), store = draftsOf(), words = fresh ? mergeDraft('', d.items).text.trim() : '';
-      if (fresh) facts = putbackNotice(d);
+      if (fresh) facts = { ...putbackNotice(d), ...(gone.length ? { missing: gone.length } : {}) };
       if (store && words) {   // (a run found dead at the hub's start: its record may have been read in the hub's life before)
         const to = boxNow(store, id);
         if (!standsAt(String(store.get(to) || ''), words)) land(to === 'chat:' + id ? session : activeSessions.get(to.slice(5)), to, d, store);

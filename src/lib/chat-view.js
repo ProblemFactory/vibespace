@@ -2505,6 +2505,7 @@ class ChatView {
     const rxTick = ('__rxTick' in meta) ? Number(meta.__rxTick) : NaN;
     const rxAt = Number.isFinite(rxTick) ? rxTick : performance.now();
     if ('queueSupported' in meta) this._setQueueSupported(meta.queueSupported, ('queueVerbs' in meta) ? meta.queueVerbs : undefined, { at: rxAt, notifSteer: ('queueNotifSteer' in meta) ? meta.queueNotifSteer : undefined });
+    if ('queueModeFrom' in meta && this._statusBar) this._statusBar.modeFrom = meta.queueModeFrom || null;   // B-b79a: the running process's own word
     // `queueKnown:false` = the server's list is a GUESS (see _setQueue). It is
     // a MODIFIER of `queue`, so it is read inside that key's guard — but it
     // carries its own `in meta` test all the same, because the fact it states
@@ -6979,7 +6980,7 @@ class ChatView {
     // …and the SAME statement answers B-d963: a named list with 'steer' is a
     // wrapper that steers notifications; no list is a pre-verb-table build
     // that queues them (the legacy three are a mapping, not its words).
-    if (op.subtype === 'queue') { if (op.supported) this._setQueueSupported(true, Array.isArray(op.verbs) ? op.verbs : LEGACY_QUEUE_VERBS.slice(), { notifSteer: Array.isArray(op.verbs) ? op.verbs.map((v) => String(v)).includes('steer') : false }); this._setQueue(op.items, { held: op.held }); return; }
+    if (op.subtype === 'queue') { if (op.supported && this._statusBar) this._statusBar.modeFrom = op.modeFrom || null; if (op.supported) this._setQueueSupported(true, Array.isArray(op.verbs) ? op.verbs : LEGACY_QUEUE_VERBS.slice(), { notifSteer: Array.isArray(op.verbs) ? op.verbs.map((v) => String(v)).includes('steer') : false }); this._setQueue(op.items, { held: op.held }); return; }
     // The outcome of ONE queue op: the strip row ends its pending state and,
     // on a refusal, wears the reason (the system card the normalizer also
     // emits scrolls away — the control the user pressed must speak too).
@@ -9148,8 +9149,9 @@ class ChatView {
     if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
     if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));
     if (op.omitted > 0) said.push(t('{k} more queued message(s) were too long to put back', { k: op.omitted }));
+    if (op.missing > 0) said.push(t('{k} more queued message(s) could not be kept: they stand in this window, copy from it what you still want to send', { k: op.missing }));
     if (op.acts > 0) said.push(t('{n} answer(s) or command(s) did not reach the agent: it had ended', { n: op.acts }));   // B-4f35: on another machine
-    if (op.goal) said.push(t('its goal stays paused'));
+    if (op.goal) said.push(said.length ? t('its goal stays paused') : t('The conversation ended — its goal stays paused'));
     if (said.length) showToast(said.join(' · '), { duration: 6000 });
   }
 

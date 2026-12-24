@@ -82,7 +82,9 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, SOCKETS_DIR = null, DTACH_CMD,
   // lane stop-refills-composer: THE ONE WRITER of a Stop put-back (src/server/queue-putback.js) rides that same gate, per
   // attach (it writes the draft of THIS webui id) and BEFORE the normalizer — the draft op precedes the record's meta op
   const putback = require('./queue-putback.js').create({ getSyncStore, activeSessions });
-  const helpersFor = (id) => ({ ...stdoutHelpers, feedLive: (s, m) => { putback.onLiveRecord(s, id, m); stdoutHelpers.feedLive(s, m); } });
+  const helpersFor = (id) => ({ ...stdoutHelpers, feedLive: (s, m) => { if (putback.onLiveRecord(s, id, m)) keepMark(s, id); stdoutHelpers.feedLive(s, m); } });
+  /** B-b79a: what a run's end gave back is said in its own record once the drafts are on the disk: whoever finds that run and its wrapper's file later gives the same words back no second time */
+  const keepMark = (session, id) => { if (session.sockName) putback.keptBack(session).then((mark) => (mark ? patchSessionMeta(session.sockName, { waitedBack: mark }, { owner: id }) : null)).catch(() => { }); };
 // ── PTY setup helper (onData + onExit wiring) ──
 // Live TODO capture — the agent's own TodoWrite (claude) / plan tool (codex)
 // IS the session's (活儿's) checklist; VibeSpace only OBSERVES it (never a
@@ -531,7 +533,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     noteRun(activeSessions, id, session, { stands: { sockName: session.sockName } });   // 主开发 r15027: what this run had, for the restart that names it (row B-89ee: its record stands, and the next start of the hub retires it once more)
     try { require('./window-standing.js').current().ended(id, session); } catch { }   // row B-0848: a conversation this window was not proven to have left is let go (behind the note: what its start still owed it is that one's)
     // …and its record, which stands with its socket file and the wrapper's, says so once the drafts are on the disk: the hub's next start finds all three and would give the same words back again
-    if (session.sockName) putback.keptBack(session).then((mark) => (mark ? patchSessionMeta(session.sockName, { waitedBack: mark }, { owner: id }) : null)).catch(() => { });
+    keepMark(session, id);
     broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: 'process_gone', ...(unsent ? { unsent } : {}), ...left });
     try { require('./helper-asks').forget(session); } catch { }
     try { require('./main-asks').forget(session); } catch { }
@@ -721,6 +723,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       const tombDir = path.join(rootDir, 'data', 'exit-tombs');
       const more = keepTomb(path.join(tombDir, `${id}.meta.json`), { ...(wrapperMeta && typeof wrapperMeta === 'object' ? wrapperMeta : (settle.torn ? { metaUnreadable: true } : { metaMissing: true })),
         exitedAt: Date.now(), socketFate: facts.socketFate, wrapperFate: facts.wrapperFate, settleMs: settle.waitedMs }, id);
+      putback.keptBack(session).then((mark) => { if (mark) more({ left: undefined }); }).catch(() => { });   // B-b79a: the words it held are in the box, on the disk: the copy goes on without them
       buryEnd(tombDir, id, more).catch((e) => console.warn(`[session] ${id}: its end's files were not all put away (${(e && e.code) || 'error'}) — what is left stays for the age sweep`));
     }
     // B-882d (主开发 r7552): a process that ended BY ITSELF after an error ended its turn — its wrapper's meta says so

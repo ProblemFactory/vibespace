@@ -50,7 +50,7 @@ ok(/this\._status\.slashCommands \|\| \[\]/.test(cm) && !/slashCommands: \[\],/.
 // wrapper pins for the rule (the 2.355.0 unstaged-wiring lesson: a behaviour
 // with no call-site pin can be reverted by an extraction and stay green)
 ok(/const peerKind = msg\.kind === 'notification' \? 'notification' : 'peer';/.test(wsrc), "wrapper pin: the frame's typed origin decides the lane, and an untyped frame is a PEER");
-ok(/msg\.steers = peerKind === 'notification' \? \(\) => [^\n]*!!meta\.activeTurnId/.test(wsrc) && /if \(msg\.steers && !msg\.apart && msg\.steers\(\)\) \{[\s\S]{0,200}?await steerInput\(encodeUserInput\(text, \[\]\), /.test(wsrc), 'wrapper pin: a notification on a busy session takes the steer lane');
+ok(/msg\.steers = peerKind === 'notification' \? \(\) => [^\n]*!!meta\.activeTurnId/.test(wsrc) && /if \(msg\.steers && msg\.steers\(\)\) \{[\s\S]{0,900}?await steerInput\(encodeUserInput\(text, \[\]\), /.test(wsrc), 'wrapper pin: a notification on a busy session takes the steer lane');
 ok(/async function steerInput\(input, clientUserMessageId\) \{[\s\S]{0,400}?await request\('turn\/steer'/.test(wsrc) && /steerInput\(item\.input, cid\)/.test(wsrc), 'wrapper pin: ONE turn/steer call site (steerInput), shared by the queue verb and the notification lane');
 ok(!/steerInput[\s\S]{0,300}queue\/list/.test(wsrc) && /input,\n\s*expectedTurnId: meta\.activeTurnId,/.test(wsrc), "wrapper pin: steerInput sends the caller's input and nothing else — it never reads or writes the queue");
 ok(/mode: 'steered'/.test(wsrc) && /steerFailed: st\.reason/.test(wsrc), 'wrapper pin: the result reports the lane, and a fallback names the refused steer');

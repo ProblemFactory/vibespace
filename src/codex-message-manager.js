@@ -846,6 +846,9 @@ class CodexMessageManager extends MessageWindow {
       'goal-left-paused': 'The goal is paused: it was paused for the messages that waited, and stays so until you continue it.',
       'goal-not-resumed': 'The goal is paused: it was paused for the messages that waited, and could not be set active again.',
       'waits-unanswered': 'A message still waits: the agent does not answer what is in its own queue. It is asked again until it does; Stop gives the message back.',
+      'row-refused': 'A message still waits: the agent refuses each time to begin the message before it, which stands in its own queue. Take that one out of the queue, or press Stop to get the messages back.',
+      'goal-waits': 'The goal is paused while a message waits for a turn of its own. It goes on by itself after that.',
+      'goal-not-paused': 'A message still waits: the goal could not be paused for it, and goes on turn by turn. The message runs once the goal ends; Stop gives it back.',
     };
     if (Object.hasOwn(whole, code)) return { says: { code }, text: whole[code] };
     const whys = { stop: 'Stop came before its turn.', end: 'The agent ended before its turn came.', full: 'Too much is waiting for the agent already.', unanswered: 'The agent did not answer.', mode: 'The agent has not taken the permission mode you picked.', waits: 'A message sent before the permission mode was picked still waits.' };
@@ -2224,12 +2227,13 @@ class CodexMessageManager extends MessageWindow {
     this._queue = items;
     this._queuePublished = true;
     if (Array.isArray(event.verbs)) this._queueVerbs = event.verbs.map((v) => String(v));
+    this._queueModeFrom = event.mode_from === 'next-message' ? event.mode_from : null;   // B-b79a: from when on a mode picked holds, by this process's own word; none said, none known
     const live = new Set(items.map((it) => String(it.msgId || '')).filter(Boolean));
     for (const it of items) this._stampQueueChip(it.msgId, 'queued', emit);
     // Left the queue with no explicit steer/remove ⇒ it RAN: drop the chip
     // rather than leave a bubble claiming to be queued forever.
     for (const msgId of [...this._queuedMsgIds]) if (!live.has(msgId)) this._stampQueueChip(msgId, null, emit);
-    if (emit) this._emit({ op: 'meta', subtype: 'queue', items, supported: true, verbs: this._queueVerbs || null });
+    if (emit) this._emit({ op: 'meta', subtype: 'queue', items, supported: true, verbs: this._queueVerbs || null, modeFrom: this._queueModeFrom });
   }
 
   /** The outcome of one queue op. Success = a chip transition (for the two

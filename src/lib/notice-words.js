@@ -161,6 +161,9 @@ export function wrapperWords(says, t) {
   if (s.code === 'goal-left-paused') return t('The goal is paused: it was paused for the messages that waited, and stays so until you continue it.');
   if (s.code === 'goal-not-resumed') return t('The goal is paused: it was paused for the messages that waited, and could not be set active again.');
   if (s.code === 'waits-unanswered') return t('A message still waits: the agent does not answer what is in its own queue. It is asked again until it does; Stop gives the message back.');
+  if (s.code === 'row-refused') return t('A message still waits: the agent refuses each time to begin the message before it, which stands in its own queue. Take that one out of the queue, or press Stop to get the messages back.');
+  if (s.code === 'goal-waits') return t('The goal is paused while a message waits for a turn of its own. It goes on by itself after that.');
+  if (s.code === 'goal-not-paused') return t('A message still waits: the goal could not be paused for it, and goes on turn by turn. The message runs once the goal ends; Stop gives it back.');
   const head = s.code === 'goal-unchanged' ? (s.why === 'unanswered' ? t('It is not known whether the goal was changed.') : t('The goal was not changed.'))
     : s.code === 'review-not-started' ? t('The review was not started.')
     : s.code === 'command-not-run' ? t('A command from another conversation was not run.')

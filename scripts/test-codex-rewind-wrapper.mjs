@@ -174,7 +174,7 @@ section('NEVER — what a press must not do', async (ok) => {
   await p.end();
   // a message and a press in one piece: the message was first, and no line lies between its «no turn runs» and its start
   const both = async (tag, script) => { const x = start(tag, { script }); await three(x); together(x, person(ask(4), 'm-4'), frame('vsr-w', begun(x)[2])); await until(() => answersOf(x).length > 0 && ended(x) >= 4, 8000); const got = { a: answersOf(x)[0], asked: reverts(x).length, ended: ended(x) }; await x.end(); return got; };
-  const [g, gr] = await Promise.all([both('never-together'), both('never-together-red', mut('if (revertOut && !(await heldByTakeBack(', 'if (!(await heldByTakeBack(', 'waits-for-nothing'))]);
+  const [g, gr] = await Promise.all([both('never-together'), both('never-together-red', mut('      if (!mayAct(msg, as)) { if (!(await itsTurn(msg, row, as))) return; continue; }\n      if (!msg.apart || as.alone) break;', '      await new Promise((r) => setTimeout(r, 20));\n      if (!mayAct(msg, as)) { if (!(await itsTurn(msg, row, as))) return; continue; }\n      if (!msg.apart || as.alone) break;', 'waits-for-nothing'))]);
   ok(/^turn-(due|running)$/.test(g.a.refused) && g.asked === 0 && g.ended === 4, 'a message and a press in one piece: the message\'s turn is on its way, the press is refused', g);
   ok(!!gr.a.result && gr.asked === 1, 'RED (a wait where none is out): the press goes in between', gr);
 });
@@ -214,7 +214,9 @@ section('MEANWHILE — a message sent while a take-back is out', async (ok) => {
     const evs = w.evs(), back = evs.findIndex((e) => e.ev === 'reverted'), gone = ((evs[back] || {}).gone || []).length, its = evs.findIndex((e) => e.ev === 'begin' && /VS-U4/.test(e.text)), drawn = page(live(w).messages);
     await w.end(); return { back, gone, its, drawn };
   };
-  const NOWAIT = mut("while (revertOut) if (await Promise.race([revertOut.promise, stop])) throw Object.assign(new Error('stopped while it waited for a rewind'), { stopped: true });", '', 'no-wait'), [w, r] = await Promise.all([scene('meanwhile'), scene('meanwhile-red', NOWAIT)]);
+  // (B-b79a: whether one is out is asked in the last look before the act as well, `mayAct`; a copy that waits for nothing asks neither)
+  const unasked = (src, tag) => anchored(anchored(src, "while (revertOut) if (await Promise.race([revertOut.promise, stop])) throw Object.assign(new Error('stopped while it waited for a rewind'), { stopped: true });", '', tag), '!jumpNoProcess && !revertOut && !lineBefore(frame)', '!jumpNoProcess && !lineBefore(frame)', tag);
+  const NOWAIT = MUT.write(WREL, unasked(WSRC, 'no-wait'), 'no-wait'), [w, r] = await Promise.all([scene('meanwhile'), scene('meanwhile-red', NOWAIT)]);
   ok(w.back >= 0 && w.its > w.back && w.gone === 2 && w.drawn === '1 (1) ~2~ ~(2)~ ~3~ ~(3)~ 4 [back 4/2] (4)', 'its turn begins after the take-back, and it is not struck', w);
   ok(r.its >= 0 && r.its < r.back && r.gone === 3, 'RED (nothing waits): its turn begins first, and the program takes it back with the others', r);
   // …two of them, and the take-back ends well: both go, in the order they were sent, the second behind the turn of the first
@@ -241,9 +243,9 @@ section('MEANWHILE — a message sent while a take-back is out', async (ok) => {
     x.send(person(ask(4), 'm-4')); x.send({ type: 'peer-message', text: ask(5), fromName: 'alpha', cardText: null, kind: 'peer' }); const went = (m) => x.rpc().filter((q) => q.method === m).length; await until(() => went('thread/queue/add') + went('turn/start') >= 5, 8000);
     const got = { started: went('turn/start'), queued: went('thread/queue/add') }; await x.end(); return got;
   };
-  const [q, qr] = await Promise.all([late('late'), late('late-red', MUT.write(WREL, anchored(anchored(WSRC, "while (revertOut) if (await Promise.race([revertOut.promise, stop])) throw Object.assign(new Error('stopped while it waited for a rewind'), { stopped: true });", '', 'asked-before'), '    if (revertOut) await takeBackOver();\n    const before = turnsBegunCount;', '    while (revertOut) await revertOut.promise;\n    const before = turnsBegunCount;', 'asked-before'), 'asked-before'))]);
+  const [q, qr] = await Promise.all([late('late'), late('late-red', MUT.write(WREL, anchored(unasked(WSRC, 'asked-before'), '    if (revertOut) await takeBackOver();\n    const before = turnsBegunCount;', '    while (revertOut) await revertOut.promise;\n    const before = turnsBegunCount;', 'asked-before'), 'asked-before'))]);
   ok(q.started === 3 && q.queued === 2, 'a turn runs once it is over: a person\'s message and another conversation\'s wait for its end', q);
-  ok(qr.started === 4 && qr.queued === 1, 'RED (whether a turn runs asked before it is over alone): the first goes into that turn', qr);
+  ok(qr.started >= 4 && qr.started + qr.queued === 5, 'RED (whether a turn runs asked before it is over alone): the first goes into that turn', qr);
   // …and a message that jumps the queue: it waits, then stops the turn that runs by then and goes first; where none runs it begins a turn of its own
   const jump = async (tag, then, script) => {
     const x = start(tag, { script, env: { STAND_IN_REVERT_MS: '1500', ...(then ? { STAND_IN_REVERT_THEN: 'HOLD-G ' + ask(8) } : {}) } }); await three(x); x.send(frame('vsr-j', begun(x)[1])); await until(() => x.events('rewind_out').length > 0, 4000);

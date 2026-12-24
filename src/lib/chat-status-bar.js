@@ -186,6 +186,7 @@ export class ChatStatusBar {
     this._goal = null;
     this._goalElapsed = 0;
     this._goalStatus = null;
+    this.modeFrom = null;   // B-b79a: from when on a mode picked holds, by the running wrapper's own word (chat-view); null: it said none
 
     // Container reference (set via popupContainer setter for dropdown positioning)
     this._popupContainer = null;
@@ -2673,8 +2674,8 @@ export class ChatStatusBar {
       };
       dropdown.appendChild(item);
     }
-    // B-b79a: from when on a pick holds, where the harness row states it (`inputModes.modeFrom`): the turn that runs goes on under its own
-    if (getBackendMeta(this._backend)?.caps?.inputModes?.modeFrom === 'next-message') {
+    // B-b79a: from when on a pick holds, where the RUNNING wrapper says it (`modeFrom`, set by the chat view: an older one lives on over an update and does not keep it): the turn that runs goes on under its own
+    if (this.modeFrom === 'next-message') {
       const note = document.createElement('div');
       note.className = 'chat-status-dropdown-note';
       note.textContent = t('From your next message on. The turn that runs keeps its mode, and a message that already waits runs in the one it was sent in, or a narrower one.');

@@ -87,7 +87,7 @@ const [tw, twR, tl, tlR, ob, obR, sn, snR, so, soR, nw, nwR, sa, saR, pk, pkR, l
   refused(REAL), stopFirst(REAL), lessRefused(REAL), lessRefused(believed),
   bothRefused(REAL), bothRefused(believed), startRefused(REAL), startRefused(believed), wideRefused(REAL), wideRefused(believed), widened(REAL), widened(redOf('theirs-unheard', ['      if (wide) { tells++; modeTaken = null; }', '      if (wide) tells++;'])), yesOfBefore(REAL), yesOfBefore(redOf('an-older-yes', ['(!modesOut && modeTaken && samePolicy(', '(modeTaken && samePolicy('])), rowFirst(REAL), rowFirst(redOf('goes-anyway', ["  if (rowsWait() && !noWider(picked, modeTaken || NOT_READ)) not('waits');", '  if (rowsWait()) return go();'])),
 ]);
-over();
+over(ok);
 
 console.log('① a turn the program begins by itself, as it is written down');
 ok(is(tw.ran, [`one: ${RO}`, `the goal: ${WIDE}`]) && tw.noted === 'danger-full-access never, dangerFullAccess low, and what stands', 'another client set a wider mode, and the program begins a turn by itself: that turn is written down in the mode it runs in, for the hub too, and what is picked here is said again behind it', show(tw));

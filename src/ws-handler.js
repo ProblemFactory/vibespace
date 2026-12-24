@@ -2704,7 +2704,8 @@ function registerWsHandler(wss, ctx) {
                 // …and whether THIS process steers a notification into a
                 // running turn or queues it as a billed one (B-d963) — the
                 // strip's restart hint; null = unknown, never a hint.
-                return { queueSupported: !!served, queueVerbs: served || null, queueKnown: !served || published, queueNotifSteer: notificationSteerOf(wc, { inBand, published }) };
+                return { queueSupported: !!served, queueVerbs: served || null, queueKnown: !served || published, queueNotifSteer: notificationSteerOf(wc, { inBand, published }),
+                  queueModeFrom: (wc.caps && wc.caps.modeFrom) || session._normalizer?.queueModeFrom?.() || null };   // B-b79a: from when on a mode picked holds, where THIS process says it (one of an older build does not)
               })();
               // ONE builder for every live fact; the slab (messages + turnMap) is
               // the only thing the held rung leaves out.

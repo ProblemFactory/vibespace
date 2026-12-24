@@ -449,10 +449,12 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   /** KNOWN NOT RUN — THE ONE PREDICATE every exit that returns a unit reads (round 4, MUST 1): the frame's item is in a queue
    *  listing that is FRESH (the wrapper read it now — never a cached re-statement, never an old wrapper's unmarked list), stated
    *  by the process that holds the frame, and NEWER than every turn start the hub has seen for that conversation. Anything else
-   *  is unknown: the unit stays, the words are marked. */
+   *  is unknown: the unit stays, the words are marked. AN ITEM THAT WAITS WITH ITS WRAPPER (row B-b79a, `waits`) is in no queue but
+   *  the wrapper's own, which says so in every list and takes the word back before that item's start goes out: any list of it is
+   *  certain, whatever turn began behind it. */
   function knownNotRun(e) {
-    const m = mirrorOf(e.cid);
-    return e.bind.length > 0 && !!m.ids && m.idsFresh === true && m.idsSeq > m.startSeq && (!e.holder || !m.idsBy || m.idsBy === e.holder) && e.bind.every((id) => m.ids.has(id));
+    const m = mirrorOf(e.cid), waits = (id) => !!m.meta && !!m.meta.get(id) && m.meta.get(id).waits;
+    return e.bind.length > 0 && !!m.ids && ((m.idsFresh === true && m.idsSeq > m.startSeq) || e.bind.every(waits)) && (!e.holder || !m.idsBy || m.idsBy === e.holder) && e.bind.every((id) => m.ids.has(id));
   }
   /** before a marked copy: the guard may KNOW it ran (converted) — then it is simply carried, no second copy (round 4, small) */
   const ranPerGuard = (e) => { try { return !!reservationState && reservationState(e.id) === 'converted'; } catch { return false; } };
@@ -576,7 +578,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     m.ids = new Set(idsOf(items)); m.fresh = true; m.idsSeq = ++m.seq; m.idsFresh = fresh === true; m.idsBy = holder || null;
     // what each listed item IS, as the wrapper states it (agy / codex: kind 'peer' | 'user' | 'system', `from` = a peer's name) —
     // what bindNew matches a frame by (follow-up 2026-11-13: never «the newest», whatever it is)
-    m.meta = new Map((Array.isArray(items) ? items : []).filter((it) => it && typeof it === 'object' && typeof it.id === 'string' && it.id).map((it) => [it.id, { kind: typeof it.kind === 'string' ? it.kind : null, from: typeof it.from === 'string' && it.from ? it.from : null }]));
+    m.meta = new Map((Array.isArray(items) ? items : []).filter((it) => it && typeof it === 'object' && typeof it.id === 'string' && it.id).map((it) => [it.id, { kind: typeof it.kind === 'string' ? it.kind : null, from: typeof it.from === 'string' && it.from ? it.from : null, waits: it.waits === true }]));
     bindNew(cid); sweep(cid); watchGone(cid);
     m.fresh = false;
     rejudge();   // B-0a33 (2): a frame bound just now may be one a lowered cap no longer holds
@@ -585,7 +587,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
   function noteTurnEnded(cid) { mirrorOf(cid).ends++; }
   /** A mode-less `ok:false` answer with the words (Stop / remove / the wrapper's exit handed an EARLIER queued item
    *  back): matched by its text to the oldest entry still held for it. → true when one was ours */
-  function noteHandedBack(cid, text, reason = null, stash = null) {
+  function noteHandedBack(cid, text, reason = null, stash = null, maybe = false) {   // `maybe`: its wrapper cannot tell whether it ran (B-b79a: its program ended before it answered; a notice has no entry here: its reader has it marked)
     const d = digestOf(text);
     const same = entries.filter((x) => x.cid === cid && live(x) && x.digest === d);
     const e = same.find(takeAsked) || same[0];   // B-0ec4: two frames of the same words, one asked back — that one ends, the other still waits
@@ -603,7 +605,8 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
       persist();
       return true;
     }
-    if (takeAsked(e)) { settleTaken(e, { words: true }); return true; }   // B-0ec4: ours, and no road stashes it
+    if (takeAsked(e)) { settleTaken(e, { words: true, maybe }); return true; }   // B-0ec4: ours, and no road stashes it
+    if (maybe) { unknownBack(e, reason, stash); return true; }
     // B-0a33 (2): a frame taken back for a lowered cap is HELD — said as the spending ceiling's in the stash, and kept there
     // past the stash's cap (bounded by PER_CONVERSATION_MAX): never dropped
     const capHeld = !!(e.pulled && e.pulled.asked);

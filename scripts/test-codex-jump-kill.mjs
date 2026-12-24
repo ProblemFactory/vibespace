@@ -401,12 +401,16 @@ section('F2 + F3 — the failure roads say what is true; a held frame refuses by
   // r14630 MUST 2: A SETUP STEP NEVER SITS UNDER THE SCENE's OWN SMALL BOUND — the window frame of X0 and F3R is written only to a wrapper
   // still living (their exit bound 5 s, no leg reads its number); an ended wrapper: NOT FORMED by name, nothing written
   const deadDuring = async (w) => { if (w.gone()) { w.unformed.push('the wrapper had ended before its window frame was written (its exit bound)'); return; } w.send({ type: 'chat-input', text: 'P-dead a person\'s message typed in the window', msgId: 'm-dead' }); await until(() => w.gone() || w.log().includes('held until the kill'), HUNG_MS); };
-  const { X0, XR, Y0, F3R } = await scenes({
+  // B-b79a: a message that waits with the wrapper for a start of its own as the kill comes
+  const oneWaits = async (w) => { w.send({ type: 'set-permission-mode', mode: 'read-only' }); w.send({ type: 'chat-input', text: 'P-waits typed under another mode', msgId: 'm-waits' }); if (!(await until(() => w.events('queue_changed').some((q) => (q.items || []).some((r) => r.msgId === 'm-waits' && r.held)), HUNG_MS))) w.unformed.push('the message that waits was never listed'); };
+  const givenBack = (s) => s.w.events('queue_dropped').filter((q) => q.by === 'exit').flatMap((q) => q.items.map((r) => r.msgId)).join();
+  const { X0, XR, Y0, YW, YWR, F3R } = await scenes({
     X0: killScene('f2-noexit', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '5000' }, script: noExitScript('f2-noexit'), during: deadDuring }),
     XR: killScene('f2-noexit-red', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f2-noexit-red', [["  r.entry.stayed = noProcess ? 'no-exit' : 'no-resume';   // r14198 F2: the notice says what holds the message (none)\n", '']]) }),
     Y0: killScene('f2-noresume', { person: false, settle: false, env: { STAND_IN_REFUSE: 'thread/resume' } }),
+    YW: killScene('f2-noresume-waits', { person: false, settle: false, env: { STAND_IN_REFUSE: 'thread/resume' }, inTurn: oneWaits }), YWR: killScene('f2-noresume-waits-red', { person: false, settle: false, env: { STAND_IN_REFUSE: 'thread/resume' }, inTurn: oneWaits, script: mut("  heldBack(true);   // B-b79a: what waited with us goes back as at any end\n", '', 'waits-lost') }),
     F3R: killScene('f3-red', { person: false, settle: false, env: { CODEX_WEBUI_JUMP_EXIT_MS: '5000' }, script: noExitScript('f3-red', [["  if (jumpNoProcess && msg.type === 'chat-input') jumpDeadCheck();   // r14198 F3: a person's message refused by name (its own failure line), never sent to a child that cannot take it\n", '']]), during: deadDuring })});
-  await until(() => X0.w.gone() && XR.w.gone() && Y0.w.gone(), HUNG_MS);
+  await until(() => X0.w.gone() && XR.w.gone() && Y0.w.gone() && YW.w.gone() && YWR.w.gone(), HUNG_MS);
   const oldPid = X0.w.starts()[0] && X0.w.starts()[0].pid;
   const nx = notices(X0.w)[0], tfx = X0.w.events('task_failed').map((x) => String(x.error || ''));
   okw(ok, X0.w, !!nx && nx.jump.stayed === 'no-exit' && NOEXIT.test(nx.text) && !/runs now on a new process/.test(nx.text) && tfx.some((e) => /did not exit after a message that jumped the queue ended it — the conversation ends here; the message stays queued/.test(e)), 'F2: the no-exit road — the notice says the process did not exit and the message stays queued for the next start; the failure card says the same (no «new process» where none holds it)', { nx, tfx });
@@ -418,7 +422,8 @@ section('F2 + F3 — the failure roads say what is true; a held frame refuses by
   okw(ok, F3R.w, !F3R.w.events('task_failed').some((x) => /^not delivered: /.test(String(x.error || ''))), 'RED CONTROL F3 (no dead mark, in a copy): the held message is released to the child the act gave up on — it shows as sent, and no line of its own ever says it was not delivered');
   const ny = notices(Y0.w)[0], tfy = Y0.w.events('task_failed').map((x) => String(x.error || ''));
   okw(ok, Y0.w, !!ny && ny.jump.stayed === 'no-resume' && /and the new process could not take the conversation\./.test(ny.text) && tfy.some((e) => /and the new process could not take the conversation — it ends here/.test(e)), 'F2: the failed resume — the notice and the card say the new process could not take the conversation', { ny, tfy });
-  for (const s of [X0, XR, Y0, F3R]) await s.w.end();
+  okw(ok, [YW.w, YWR.w], givenBack(YW) === 'm-waits' && givenBack(YWR) === '', 'F2: a message that waited with the wrapper goes back to its person where the new process could not take the conversation; RED (not given back there): it is gone without a word', { real: givenBack(YW), red: givenBack(YWR) });
+  for (const s of [X0, XR, Y0, YW, YWR, F3R]) await s.w.end();
 });
 section('F4.3 to F4.5 — the CURRENT settings at the resume; ONE run of the message across both processes, by the wrapper\'s own start too; the made-up end holds no money', async (ok) => {
   // r14630 (d): the three settings waited on the wrapper's OWN facts — the permission's wrapper_meta record, the model's and the style's own
@@ -436,9 +441,10 @@ section('F4.3 to F4.5 — the CURRENT settings at the resume; ONE run of the mes
     if (toldAt(S) !== '' || S.w.log().includes('no turn began on the new process within')) S.w.unformed.push('the frames were held no more as the mode was picked');
     await until(() => S.w.log().includes('no turn began on the new process within'), HUNG_MS); await untilFact(() => toldAt(S) !== '', 3000); return S; };
   const NARROWER = { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', CODEX_WEBUI_JUMP_RUN_MS: '4000' } };
-  const { L0, LR, O0, T0, TR, WD, WDR, WN, WNR } = await scenes({
+  const { L0, LR, O0, T0, TR, TP, TPR, WD, WDR, WN, WNR } = await scenes({
     T0: killScene('told-after', { person: false, inTurn: picksWide }),
     TR: killScene('told-after-red', { person: false, inTurn: picksWide, script: mut(" else threadPolicy = perm;   // B-b79a: …nor for a row that was typed before it\n", '\n', 'resume-untold') }),
+    TP: killScene('told-row', { inTurn: picksWide }), TPR: killScene('told-row-red', { inTurn: picksWide, script: mut('programRows.some((q) => !r.entry || q.id !== r.entry.qid)) {', 'false) {', 'row-not-asked') }),
     WN: killScene('f4-narrower', NARROWER).then(pickNarrower), WNR: killScene('f4-narrower-red', { ...NARROWER, script: mut('if (h) h.open(); tellMode(); }', 'if (h) h.open(); }', 'not-told-behind-the-kill') }).then(pickNarrower),
     WD: killScene('f4-wider', { person: false, during: pickWider }), WDR: killScene('f4-wider-red', { person: false, during: pickWider, script: mut('perm = held && !noWider(currentPermission, held) ? held : currentPermission;', 'perm = currentPermission;', 'wider-at-resume') }),
     L0: killScene('f4-law5', { person: false, before: lawFive }),
@@ -464,7 +470,8 @@ section('F4.3 to F4.5 — the CURRENT settings at the resume; ONE run of the mes
   const D = 'on-request workspace-write', Y = 'never danger-full-access', t0 = toldOf(T0), tR = toldOf(TR);
   okw(ok, T0.w, t0.length >= 2 && t0[0] === D && t0[t0.length - 1] === Y, 'r17094: the turn that ran says the mode it began under, and the message\'s turn on the new process the one picked meanwhile, which the resume told it', t0);
   okw(ok, TR.w, tR.length >= 2 && tR[tR.length - 1] === D, 'RED CONTROL (the resume\'s word not kept, in a copy): that turn is said to run under the mode of the process that is gone', tR);
-  for (const s of [L0, LR, O0, T0, TR, WD, WDR, WN, WNR]) await s.w.end();
+  okw(ok, [TP.w, TPR.w], sandboxAt(TP) === 'workspace-write' && sandboxAt(TPR) === 'danger-full-access', 'B-b79a: a row typed before the wider pick stands in the program\'s queue as its process is replaced: the thread is taken up in the narrower mode, for the program begins that row by itself; RED CONTROL (the row not asked for, in a copy): in the wider one', { real: sandboxAt(TP), red: sandboxAt(TPR) });
+  for (const s of [L0, LR, O0, T0, TR, TP, TPR, WD, WDR, WN, WNR]) await s.w.end();
 });
 
 // ── THE ROW PROOF (B-60a0 U5, 主开发 r14361; the design accepted r14363 with three additions) ──

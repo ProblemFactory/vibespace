@@ -449,11 +449,13 @@ console.log('⑯ THE ONE PREDICATE (round 4, MUST 1) — a unit is returned only
     if (after === 'U3') { W.deliver.noteTurnEnded(X); W.deliver.noteTurnStarted(X); }   // a turn started after the listing (it may carry q1); no listing since
     if (after === 'U3c') { W.deliver.noteTurnEnded(X); W.deliver.noteTurnStarted(X); W.deliver.noteQueueItems(X, [{ id: 'q1' }]); }   // codex: the CACHED queue re-published at the start (no fresh mark)
     if (after === 'person') { W.deliver.noteTurnEnded(X); W.deliver.noteTurnStarted(X); W.deliver.noteQueueItems(X, [{ id: 'q1' }], { fresh: true }); }   // the PERSON's turn started; the wrapper's listing read after it still holds q1
+    if (after.startsWith('apart')) { W.deliver.noteQueueItems(X, [{ id: 'q1', waits: true }], { fresh: true }); W.deliver.noteTurnEnded(X); W.deliver.noteTurnStarted(X); W.deliver.noteQueueItems(X, [{ id: 'q1', waits: after === 'apart' }]); }   // B-b79a: it waits with its wrapper, a turn began for another message; `apart-out`: its own start went out
     const h0 = hourOf(guard);
     if (exit === 'gone') W.deliver.noteProcessGone(X);
     if (exit === 'kill') W.deliver.noteProcessGone(X, 'the conversation was terminated');   // the ws kill road, at the act (U3k)
     if (exit === 'holder') { fs.writeFileSync(path.join(dir, 'session-buffers', 'w-antigravity.json'), JSON.stringify({ pid: noProcessPid(424242), startedAt: Date.now(), mode: 'chat', backend: 'antigravity', caps: { peerMessage: true, notificationSteer: false } })); W.deliver.noteQueueItems(X, [], { fresh: true }); }   // a NEW process states its queue
     if (exit === 'dropped') W.deliver.noteConversationEnded(X, 'archived');
+    if (exit === 'back' || exit === 'maybe') W.deliver.noteHandedBack(X, W.frames[0].text, 'its wrapper gave it back', exit === 'maybe');
     await settleTick();
     return { h0, hour: hourOf(guard), stash: W.deliver.stashEntries(X).map((e) => (e.text.startsWith(QW.REPEAT_HEAD) ? 'marked' : 'plain')), left: W.deliver.queuedEntries(X).filter((e) => e.state !== 'restashed').length };   // live entries left (a marked one waits restashed for its drain)
   }
@@ -479,6 +481,13 @@ console.log('⑯ THE ONE PREDICATE (round 4, MUST 1) — a unit is returned only
     const r = await road('person', exit);
     ok(`⑯ a frame still queued behind a turn the PERSON started, the wrapper's listing read AFTER that start still holding it → ${exit}: known not run — returned (the hour 0)${exit === 'dropped' ? '' : ', one plain copy'}`, verdictOf(same(r, { hour: 0, stash: exit === 'dropped' ? [] : ['plain'] })), JSON.stringify(r));
   }
+  // B-b79a: a message that waits with its wrapper is in no queue but the wrapper's own, which says so, and says so no more before its start goes out
+  for (const exit of ['gone', 'kill', 'holder', 'dropped']) {
+    const r = await road('apart', exit), out = await road('apart-out', exit);
+    ok(`⑯ a frame that waits with its own wrapper, a turn begun since for another message, no list read → ${exit}: known not run — returned (the hour 0)${exit === 'dropped' ? '' : ', one plain copy'}; CONTROL (its start had gone out): unknown, the hour stays 1`, same(r, { hour: 0, stash: exit === 'dropped' ? [] : ['plain'] }) && same(out, { hour: 1, stash: exit === 'dropped' ? [] : ['marked'] }), JSON.stringify([r, out]));
+  }
+  const back = await road('fresh', 'back'), maybe = await road('fresh', 'maybe');
+  ok('⑯ its wrapper gives it back and cannot tell whether it ran (B-b79a, `maybe`): unknown, the hour stays 1, the words marked; CONTROL (it can tell: it did not run): the hour 0, one plain copy', same(maybe, { hour: 1, stash: ['marked'] }) && same(back, { hour: 0, stash: ['plain'] }), JSON.stringify([maybe, back]));
   const ps = await road('U3', 'gone');
   ok('⑯ …and with no listing read after the person\'s start (the U3 shape): kept and marked, never returned', verdictOf(same(ps, { hour: 1, stash: ['marked'] })), JSON.stringify(ps));
   // ONE predicate: every exit that returns a unit reads knownNotRun — no exit carries its own copy of the test
@@ -488,8 +497,22 @@ console.log('⑯ THE ONE PREDICATE (round 4, MUST 1) — a unit is returned only
   // B-f3d9 W4 (主开发 r14074): agy's record carries its wait's facts beside the fresh mark (`waitsFor: wait`) — the pin reads the line as it is
   const cw = read('data/bin/codex-chat-wrapper.js'), aw = read('data/bin/agy-wrapper.js');
   ok('⑯ the fresh mark: codex marks only a complete thread/queue/list read (never the cached re-publish at the turn start); agy marks its own queue as it is; the consumers pass it',
-    gateOf(/publishQueue\(items, \{ fresh: listed\.complete === true \}\)/.test(cw)) && (cw.match(/publishQueue\([^)]*fresh:/g) || []).length === 1 && gateOf(/emitTaskEvent\('queue_changed', \{ items, turn_id: meta\.activeTurnId \|\| null, verbs: QUEUE_VERBS_SERVED, \.\.\.\(fresh \? \{ fresh: true \} : \{\}\) \}\)/.test(cw)) && (cw.match(/fresh: true/g) || []).length === 1 && gateOf(/record\('queue_changed', \{ items, turn_id: meta\.activePromptId \|\| null, verbs: QUEUE_VERBS, fresh: true, waitsFor: wait \}\)/.test(aw))
+    gateOf(/publishQueue\(items, \{ fresh: listed\.complete === true \}\)/.test(cw)) && (cw.match(/publishQueue\([^)]*fresh:/g) || []).length === 1 && gateOf(/emitTaskEvent\('queue_changed', \{ items, turn_id: meta\.activeTurnId \|\| null, verbs: QUEUE_VERBS_SERVED, mode_from: MODE_FROM, \.\.\.\(fresh \? \{ fresh: true \} : \{\}\) \}\)/.test(cw)) && (cw.match(/fresh: true/g) || []).length === 1 && gateOf(/record\('queue_changed', \{ items, turn_id: meta\.activePromptId \|\| null, verbs: QUEUE_VERBS, fresh: true, waitsFor: wait \}\)/.test(aw))
     && gateOf(/noteQueueItems\?\.\(session\.backendSessionId, msg\.items, \{ fresh: msg\.fresh === true \}\)/.test(read('src/server/stdout/acp-events.js'))) && verdictOf(/noteQueueItems\?\.\(qc, payload\.items, \{ fresh: payload\.fresh === true \}\)/.test(read('src/server/stdout/codex-events.js'))));
+  {   // B-b79a: …and the REAL reader of the Codex wrapper's records hands on whether it is known that the words did not run
+    const CE = 'src/server/stdout/codex-events.js', any = new Proxy({}, { get: () => () => { } }), given = { type: 'peer_message_result', ok: false, reason: 'no answer', text: 'a job ended', kind: 'notification' };
+    const told = (CEm) => { const backs = []; let feed = null; CEm.create({ engine: any, deliverRef: new Proxy({}, { get: (_, k) => (k === 'noteHandedBack' ? (...a) => { backs.push(a.slice(1)); return true; } : () => undefined) }), permissionRulesRef: null })
+      .attach({ backend: 'codex', backendSessionId: 'th-back', mode: 'chat' }, 'w-back', { onData: (cb) => { feed = cb; }, onExit() { }, write() { } }, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } });
+      for (const payload of [given, { ...given, maybe: true }]) feed(JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg', payload }) + '\n'); return JSON.stringify(backs); };
+    // …a notice, which no ledger holds: the hand-over its frame names hears of it, and where none is named its words wait again themselves
+    const kept = (CEm) => { const got = []; let feed = null; CEm.create({ engine: any, deliverRef: new Proxy({}, { get: (_, k) => (k === 'noteHandedBack' ? () => false : k === 'restoreFrame' ? (_cid, _text, m) => { got.push(m.maybe); return 0; } : k === 'stashFor' ? (_cid, e) => { got.push(e.text, e.held || null); } : () => undefined) }), permissionRulesRef: null })
+      .attach({ backend: 'codex', backendSessionId: 'th-back', mode: 'chat' }, 'w-kept', { onData: (cb) => { feed = cb; }, onExit() { }, write() { } }, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } });
+      for (const payload of [given, { ...given, maybe: true }]) feed(JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg', payload }) + '\n'); return JSON.stringify(got); };
+    const HELD = { kind: 'not-reachable', maybeDelivered: true, unanswered: true }, MARKED = `...(maybe ? { held: { kind: 'not-reachable', maybeDelivered: true, unanswered: true } } : {}) `, asIs = kept(require(path.join(REPO, CE))), unmarked = kept(mutantCopies('queued-wake-unmarked', REPO).load(CE, editAnchor(read(CE), MARKED, '', CE), 'unmarked')), untold = kept(mutantCopies('queued-wake-untold', REPO).load(CE, editAnchor(read(CE), 'fromName: msg.payload.fromName || null, maybe })', 'fromName: msg.payload.fromName || null })', CE), 'untold'));
+    ok('⑯ …a notice stands in no ledger: one that may have gone in waits again marked as one that was sent and not answered, and the hand-over it names hears that too; REDS (either not said): as if it had not gone in', asIs === JSON.stringify([false, 'a job ended', null, true, 'a job ended', HELD]) && unmarked === JSON.stringify([false, 'a job ended', null, true, 'a job ended', null]) && untold === JSON.stringify([null, 'a job ended', null, null, 'a job ended', HELD]), JSON.stringify({ asIs, unmarked, untold }));
+    const real = told(require(path.join(REPO, CE))), red = told(mutantCopies('queued-wake-maybe', REPO).load(CE, editAnchor(read(CE), ' || null, maybe) === true;', ' || null) === true;', CE), 'no-maybe'));
+    ok('⑯ words the codex wrapper gives back reach the ladder with whether it is known that they did not run (`maybe`); RED (not handed on): both alike', real === JSON.stringify([['a job ended', 'no answer', false], ['a job ended', 'no answer', true]]) && red === JSON.stringify([['a job ended', 'no answer'], ['a job ended', 'no answer']]), JSON.stringify({ real, red }));
+  }
   // the codex record census knows the new field: an undeclared one becomes an «unknown_fields» card IN THE TRANSCRIPT (the
   // round-4 heavy claim caught it — test-codex-p2-wrapper «no queue message ever enters the transcript»)
   {

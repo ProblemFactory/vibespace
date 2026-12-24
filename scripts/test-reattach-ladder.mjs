@@ -283,26 +283,47 @@ console.log('§6 (r6587 (4)) A TERMINAL session through the ladder\'s end — to
 console.log('§6b (row B-b79a) WHAT WAITED WITH THE WRAPPER is given back at the ladder\'s end, and the run\'s own record says so for the hub\'s next start');
 {
   const { SyncStore } = require(path.join(REPO, 'src/sync-store.js')), { leftWaitingOf, leftMark } = require(path.join(REPO, 'src/queue-putback.js'));
-  const unsaid = require(MUT.write(SSF, editAnchor(SSX, '    if (session.sockName) putback.keptBack(session).then(', '    if (false) putback.keptBack(session).then(', SSF), 'waited-unsaid'));
+  const unsaid = require(MUT.write(SSF, editAnchor(SSX, '    keepMark(session, id);\n', '', SSF), 'waited-unsaid'));
+  const once = require(MUT.write(SSF, editAnchor(SSX, '        if (session._ending || session._endState) { if (session._ending) setTimeout(() => ends(waited), 1000).unref?.(); return; }\n        endGone(', '        if (session._ending || session._endState) return;\n        endGone(', SSF), 'asked-once')), PBS = require(path.join(REPO, 'src/server/queue-putback.js'));
   const left = { type: 'queue_dropped', dropId: '7-end-0', by: 'exit', items: [{ id: 'own-1', msgId: 'm1', ts: 1, text: 'typed under another mode', cut: false, attachments: [] }], omitted: 0 };
-  const end = async (mod, { waited = true, unread = false, onDisk = true } = {}) => {
+  const end = async (mod, { waited = true, unread = false, onDisk = true, person = false } = {}) => {   // `person`: that one's own end begins while the wrapper's file is read, and breaks off
     const drafts = new SyncStore('drafts', null, { clients: new Set() }, { saveDelay: 60000 }); if (unread) { drafts.held = () => true; drafts.heldPutBack = () => 'kept'; } if (!onDisk) drafts.durable = async () => false;
     const W = await world(mod, { script: ['refuse'], verdict: false, drafts, seed: () => ({ _reattachAttempts: 4, _ladder: { gone: 4 } }) }), rec = () => W.eng.readSessionMeta(W.session.sockName) || {};
     fs.writeFileSync(path.join(ROOT, 'buffers', W.id + '.json'), JSON.stringify({ mode: 'chat', ...(waited ? { left } : {}) }));
     fs.writeFileSync(path.join(ROOT, 'meta', W.session.sockName + '.json'), JSON.stringify({ webuiSessionId: W.id, name: 'a chat', backend: 'vs-ladder', mode: 'chat', cwd: ROOT, claudeSessionId: 'cid-' + W.id, createdAt: 1 }));
+    const read = PBS.leftOnFile, early = []; let its = null; if (person) PBS.leftOnFile = (...a) => { W.session._ending = { by: 'its person' }; return (its = read(...a)); };
     W.attach();
-    await settled(W, () => W.exited().length > 0);
+    if (person) { await until(() => W.session._ending); PBS.leftOnFile = read; await its; await sleep(100); early.push(W.exited().length); W.session._ending = null; }
+    await settled(W, () => W.exited().length > 0, mod === once ? 1500 : 3000);
     await until(() => rec().waitedBack, mod === realSS && waited && !unread && onDisk ? 5000 : 400);
-    const ex = W.exited()[0] || {}, r = { box: (drafts.get('chat:' + W.id) || '').trim(), n: ex.putBack ? ex.putBack.n : null, says: rec().waitedBack || null, name: rec().name };
+    const ex = W.exited()[0] || {}, r = { box: (drafts.get('chat:' + W.id) || '').trim(), n: ex.putBack ? ex.putBack.n : null, says: rec().waitedBack || null, name: rec().name, ...(person ? { early: early[0] } : {}) };
     W.end();
     return r;
   };
-  const mark = leftMark(leftWaitingOf({ left })), all = { gone: await end(realSS), none: await end(realSS, { waited: false }), unread: await end(realSS, { unread: true }), owed: await end(realSS, { onDisk: false }), red: await end(unsaid) };
+  const mark = leftMark(leftWaitingOf({ left })), all = { gone: await end(realSS), none: await end(realSS, { waited: false }), unread: await end(realSS, { unread: true }), owed: await end(realSS, { onDisk: false }), red: await end(unsaid), broke: await end(realSS, { person: true }), brokeRed: await end(once, { person: true }) };
   const is = (r, want) => JSON.stringify(r) === JSON.stringify({ box: 'typed under another mode', n: 1, says: null, name: 'a chat', ...want });
   ok('the fifth gone attach: the words stand in the box, the exited frame says how many, and the record that stays for the next start bears their mark', !!mark && is(all.gone, { says: mark }), all);
   ok('nothing waited: the box, the frame and the record say nothing', is(all.none, { box: '', n: null }), all);
   ok('the drafts cannot be read (the words are in memory only), or their file is not written yet: the record does not call them given back', is(all.unread, { box: '' }) && is(all.owed, {}), all);
   ok('RED CONTROL (a copy that writes nothing into the record): given back all the same, and the next start is told nothing', is(all.red, {}), all);
+  ok('its person ends it while that file is read: the ladder says nothing beside that end, and where that one breaks off it says it then, with the words', all.broke.early === 0 && is({ ...all.broke, early: undefined }, { says: mark }), all.broke);
+  ok('RED CONTROL (a copy that asks once): that end broke off and nobody says it', all.brokeRed.early === 0 && all.brokeRed.n === null && all.brokeRed.box === '', all.brokeRed);
+  // …AND BEFORE ITS CONVERSATION IS LET GO (row B-0848, src/server/window-standing.js `ended`): a window that let its conversation go names none any more, and words that waited without one are said to be lost. Only a
+  // terminal's window lets one go today and only a chat's wrapper keeps words, so they do not meet yet; each of the two roads by which a run ends keeps the order all the same
+  const WS = require(path.join(REPO, 'src/server/window-standing.js')), lineOf = (...w) => { const l = SSX.split('\n').filter((x) => w.every((y) => x.includes(y))); if (l.length !== 1) ok(`ANCHOR (${SSF}): a line with ${w.join(' and ')} — found ${l.length} times, one meant`, false); return `${l[0]}\n`; };
+  const GIVES = [lineOf('const left = giveBackLeft(waited);'), lineOf('const left = giveBackLeft(wrapperMeta')], LETS = [lineOf('.current().ended(id, session)', 'what its start still owed it'), lineOf('.current().ended(id, session)', 'as above')];
+  const goneFirst = GIVES.map((g, i) => require(MUT.write(SSF, editAnchor(editAnchor(SSX, g, '', SSF), LETS[i], LETS[i] + g, SSF), `let-go-first-${i}`)));
+  const lets = async (mod, itself) => {   // `itself`: the program ended and its socket's file went with it; else the ladder's fifth gone attach
+    const drafts = new SyncStore('drafts', null, { clients: new Set() }, { saveDelay: 60000 }), rootDir = fs.mkdtempSync(path.join(ROOT, 'root-lets-')), stood = WS.current(); let asked = 0;
+    const W = await world(mod, { rootDir, drafts, ...(itself ? { script: ['connect'], verdict: true } : { script: ['refuse'], verdict: false, seed: () => ({ _reattachAttempts: 4, _ladder: { gone: 4 } }) }) });
+    fs.writeFileSync(path.join(ROOT, 'buffers', W.id + '.json'), JSON.stringify({ mode: 'chat', left }));
+    WS.install({ ...stood, ended: (id, s) => { if (id === W.id) { asked++; s.claudeSessionId = null; s.backendSessionId = null; } } });
+    try { if (itself) { const d = duckOf(); W.eng.setupSessionPty(W.session, W.id, d); d.say(PREAMBLE + 'said while it lived\r\n'); fs.rmSync(W.sock); d.end({ exitCode: 0 }); } else W.attach(); await settled(W, () => W.exited().length > 0); } finally { WS.install(stood); }
+    const put = (W.exited()[0] || {}).putBack || {}, r = [asked, put.n, put.lost === true, (drafts.get('chat:' + W.id) || '').trim()]; W.end(); return JSON.stringify(r);
+  };
+  const KEPT = JSON.stringify([1, 1, false, 'typed under another mode']), LOST = JSON.stringify([1, 1, true, 'typed under another mode']), byLadder = [await lets(realSS, false), await lets(goneFirst[0], false)], byItself = [await lets(realSS, true), await lets(goneFirst[1], true)];
+  ok('its conversation is let go at the same end: the words that waited are given back first, on the ladder\'s road and where the program ended by itself', byLadder[0] === KEPT && byItself[0] === KEPT, { byLadder, byItself });
+  ok('RED CONTROLS (let go first, each road): they are said to be lost', byLadder[1] === LOST && byItself[1] === LOST, { byLadder, byItself });
 }
 
 console.log('§7 (r6587 (4)) THE EXCLUSIONS — another machine\'s ssh session, a daemon pipe session, an attach ended by a signal: never asked (each with its red)');

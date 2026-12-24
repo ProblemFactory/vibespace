@@ -118,7 +118,7 @@ try {
   const menu = await desk.menu(); await desk.shot('mode-menu'); const picked = await desk.pick('yolo');
   ok(runs && !!menu.note && menu.note.text === desk.t(NOTE) && menu.note.seen && menu.note.inside && picked, 'the mode\'s menu says, under its rows, from when on a pick holds', menu);
   await desk.send(SIGN); const one = []; for (const p of both) one.push(await p.shows([SIGN]));
-  ok(both.every((p, i) => same(one[i], [{ words: SIGN, says: p.t('runs as sent'), offers: OWN, handle: false }])), 'it stands in the strip of both pages at once and says that it runs as sent; it can be edited and removed, not steered, not run now, not moved', { one, now: await Promise.all(both.map((p) => p.strip())) });
+  ok(both.every((p, i) => same(one[i], [{ words: SIGN, says: p.t('runs as sent, in {mode}', { mode: 'yolo' }), offers: OWN, handle: false }])), 'it stands in the strip of both pages at once and says that it runs as sent, and in which mode; it can be edited and removed, not steered, not run now, not moved', { one, now: await Promise.all(both.map((p) => p.strip())) });
   ok(asked(SHOP, 'thread/queue/add').length === 0 && starts(SHOP).length === 1, 'Codex\'s own queue is asked for nothing, and no turn begins', { adds: asked(SHOP, 'thread/queue/add').length, starts: starts(SHOP) });
   await desk.shot('strip'); await phone.shot('strip');
 

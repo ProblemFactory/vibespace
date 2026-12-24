@@ -87,7 +87,7 @@ console.log('— ③ the ws case gates on the caps row AND the running wrapper')
   ok('client: an attach failure still takes the view-only rescue path', /if \(!this\._tryViewOnlyRescue\(\)\)/.test(cv));
   // the queue rides EVERY window-birth payload (the 2.368.4 rule)
   ok("attach carries the queue from the normalizer", /queue: session\._normalizer\?\.queueState\?\.\(\) \|\| \[\]/.test(read('src/ws-handler.js')));
-  ok("…and the wrapper's queue advert — SUPPORTED **and the verb list** — rides the SAME payload (the client cannot read a sidecar), and it is computed from the ONE sidecar read the attach handler already made (2.369.16: no second /proc walk here)", /const wcapsAttach = wrapperCaps\(BUFFERS_DIR, data\.sessionId, session\.socketPath\);[\s\S]{0,600}const queueAdvert = \(\(\) => \{\s*\n\s*const wc = wcapsAttach;[\s\S]{0,2000}return \{ queueSupported: !!served, queueVerbs: served \|\| null, queueKnown: !served \|\| published, queueNotifSteer: notificationSteerOf\(wc, \{ inBand, published \}\) \};/.test(read('src/ws-handler.js')));
+  ok("…and the wrapper's queue advert — SUPPORTED **and the verb list** — rides the SAME payload (the client cannot read a sidecar), and it is computed from the ONE sidecar read the attach handler already made (2.369.16: no second /proc walk here)", /const wcapsAttach = wrapperCaps\(BUFFERS_DIR, data\.sessionId, session\.socketPath\);[\s\S]{0,600}const queueAdvert = \(\(\) => \{\s*\n\s*const wc = wcapsAttach;[\s\S]{0,2000}return \{ queueSupported: !!served, queueVerbs: served \|\| null, queueKnown: !served \|\| published, queueNotifSteer: notificationSteerOf\(wc, \{ inBand, published \}\),\s*\n\s*queueModeFrom: \(wc\.caps && wc\.caps\.modeFrom\) \|\| session\._normalizer\?\.queueModeFrom\?\.\(\) \|\| null \};/.test(read('src/ws-handler.js')) && read('src/lib/chat-view.js').includes("if ('queueModeFrom' in meta && this._statusBar) this._statusBar.modeFrom = meta.queueModeFrom || null;"));
   { const wsc = read('src/ws-create.js');
     ok("…'created' carries all three, and says the fresh wrapper has reported NOTHING yet", /queue: \[\],/.test(wsc) && /queueSupported: false,[\s\S]{0,400}queueVerbs: null,/.test(wsc)); }
   // …and `queueKnown` carries its OWN `in meta` test even though it is a
@@ -482,7 +482,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
     // owns is stated where it happens: steerOne RETURNS the refusal (whatever
     // `steerInput` classified) BEFORE the line that writes the bubble.
     ok('…and a REFUSED steer records nothing (that message is still queued)',
-      /const st = await steerInput\(item\.input, cid\);\n\s*if \(!st\.ok\) \{[\s\S]{0,220}?return \{ \.\.\.base, \.\.\.st \};\n\s*\}/.test(cw)
+      /const \{ unsure, \.\.\.st \} = await steerInput\(item\.input, cid\);[^\n]*\n\s*if \(!st\.ok\) \{[\s\S]{0,220}?return \{ \.\.\.base, \.\.\.st \};\n\s*\}/.test(cw)
       && /if \(!st\.ok\) \{[\s\S]{0,1200}?recordInboundUserMessage\(cid, userInputToContent\(item\.input\), 'steered'\)/.test(cw)
       && !/steerInput[\s\S]{0,400}?recordInboundUserMessage/.test(cw.slice(cw.indexOf('async function steerInput'), cw.indexOf('async function steerOne'))));
     ok('every id whose bubble we already wrote is remembered — chat-input, the queued cid and the peer cid', (cw.match(/noteRecordedUserCid\(/g) || []).length >= 5);
@@ -554,8 +554,8 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       // minutes, and a wrapper killed inside that window would otherwise leave
       // a claim standing over a message it never sent.
       ok('WIRING PIN: the retraction precedes the await, not the return', cw9.indexOf("retractUserRecord(msg.msgId, 'served by the wrapper as a slash command')") < cw9.indexOf('await starting(() => applySlashCommand(text, msg.msgId, under));'));
-      ok('WIRING PIN: every path where the submission never lands AS WRITTEN retracts — turn/start, thread/queue/add, an explicit remove, the Stop sweep, a wrapper-served slash command, an EDIT, a jump\'s act ended unrun, a Stop while it waited for a rewind, one refused because too many wait; and for a row that waits with the wrapper: taken out, edited, its start refused (a person\'s, another conversation\'s), a typed pick',
-        (cw9.match(/retractUserRecord\(/g) || []).length === 15
+      ok('WIRING PIN: every path where the submission never lands AS WRITTEN retracts — turn/start, thread/queue/add, an explicit remove, the Stop sweep, a wrapper-served slash command, an EDIT, a jump\'s act ended unrun, a Stop while it waited for a rewind, one refused because too many wait; and for a row that waits with the wrapper: taken out, edited, its start refused (a person\'s, another conversation\'s), a typed pick, a Stop while it was on its way into a turn',
+        (cw9.match(/retractUserRecord\(/g) || []).length === 16
         && /retractUserRecord\(msgId, `\$\{HELD_MAX\} wait already`\)/.test(cw9)   // B-a134: heldRefused
         && /retractUserRecord\(entry\.cid, why\);   \/\/ it never reaches the app-server/.test(cw9)   // B-60a0 U4: a jump's act ended, its row known gone (jumpEnd)
         && /retractUserRecord\(msg\.msgId \|\| cid, 'thread\/queue\/add failed: '/.test(cw9)
@@ -565,7 +565,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
         && /retractUserRecord\(msg\.msgId, 'served by the wrapper as a slash command'\)/.test(cw9)
         && /retractUserRecord\(r\.msgId \|\| r\.cid, `given back by /.test(cw9)   // B-437e unit 3b: heldBack
         && /retractUserRecord\(row\.msgId \|\| row\.cid, 'removed from the queue before it ran'\)/.test(cw9) && /retractUserRecord\(row\.msgId, 'edited before it ran'\)/.test(cw9)   // B-b79a: ownRowOp
-        && /if \(msg\.row && msg\.row\.cid\) retractUserRecord\(msg\.row\.cid, 'turn\/start failed: '/.test(cw9)
+        && /if \(msg\.row && msg\.row\.cid\) retractUserRecord\(msg\.row\.cid, 'turn\/start failed: '/.test(cw9) && /retractUserRecord\(row\.cid, 'given back by Stop before it ran'\)/.test(cw9)
         && /retractUserRecord\(cid, 'edited before it ran'\)/.test(cw9),
         (cw9.match(/retractUserRecord\([^)]*\)/g) || []).join(' | '));
       ok('…and a retraction is only ever emitted for a record we actually wrote', /if \(!msgId \|\| !recordedUserCids\.has\(msgId\)\) return false;/.test(cw9));

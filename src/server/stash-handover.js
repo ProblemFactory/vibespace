@@ -891,7 +891,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
           log.log?.(`[stash] ${cid}: the frame kept for hand-over ${id} came back again — already restored (${rec.restored}): taken out, not handed out`);
         } else if (ours) {
           let k = 0, threw = null;
-          try { k = restoreHandedOver(cid, text, { kind: e.kind || null }); } catch (err) { threw = err; }
+          try { k = restoreHandedOver(cid, text, { kind: e.kind || null, maybe: !!e.held && e.held.unanswered === true }); } catch (err) { threw = err; }
           if (threw) {
             failed++;
             if (!rec.restored) rec.restored = -1;   // spent: a later echo of the frame never restores a part twice
@@ -1270,7 +1270,9 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  remembers, put the ORIGINAL entries back in their own stores — returns how many; 0 = not ours (the caller stashes
    *  the frame as itself). `meta.kind` = the PATH the wrapper echoes for the frame (`kind` / `peerKind`): a frame that
    *  went as a PEER's message is never a hand-over, whatever its text (verify r4 — the belt under text equality: an
-   *  agent can quote the whole frame, verbatim, to a peer); an older wrapper echoes none (null = not judged). */
+   *  agent can quote the whole frame, verbatim, to a peer); an older wrapper echoes none (null = not judged).
+   *  `meta.maybe` (B-b79a): its program gave no answer, so it MAY have gone in: each entry goes back marked as one of a frame nobody answered
+   *  for (`noteUnanswered`'s mark: its next line says so, and it is owed no wake) */
   function restoreHandedOver(cid, text, meta = {}) {
     const echoed = String(text || '');
     const m = HANDOVER_TAG_RE.exec(echoed);
@@ -1285,7 +1287,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       if (d && typeof d.stashFor === 'function') {
         // r3772 (must 1): the same frame for the same hand-over already kept (a Stop AND a queue removal both report it) — handled, kept once
         try { if (typeof d.stashPeek === 'function' && d.stashPeek(cid).some((x) => x && x.about && x.about.handover === m[1] && String(x.text || '').trim() === echoed.trim())) { log.log?.(`[stash] ${cid}: hand-over ${m[1]}'s frame echoed again while the memory is held — already kept, kept once`); return 1; } } catch { /* the peek is a belt: a failed one keeps the frame again, judged at the lift */ }
-        let st = null; try { st = d.stashFor(cid, { source: 'agent', kind: (meta && meta.kind) || null, fromName: (meta && typeof meta.fromName === 'string' && meta.fromName) || FROM_NAME, text: echoed, about: { handover: m[1] } }); }   // r3772 (should): the wrapper's own sender label, as the release's re-stash
+        let st = null; try { st = d.stashFor(cid, { source: 'agent', kind: (meta && meta.kind) || null, fromName: (meta && typeof meta.fromName === 'string' && meta.fromName) || FROM_NAME, text: echoed, about: { handover: m[1] }, ...(meta && meta.maybe === true ? { held: { kind: 'not-reachable', maybeDelivered: true, unanswered: true } } : {}) }); }   // r3772 (should): the wrapper's own sender label, as the release's re-stash
         catch (e) { log.warn?.(`[stash] ${cid}: a frame naming hand-over ${m[1]} could not be kept while the hand-over memory is held (${(e && e.message) || e}) — stashed as itself`); return 0; }
         log.log?.(`[stash] ${cid}: a frame names hand-over ${m[1]} while the memory of delivered hand-overs cannot be read — kept as itself, not handed out, until it reads${st && st.stored === false ? ` — in memory only, not on disk yet (${st.why || 'the list did not land it'})` : ''}`);   // U5 (r6989): what stashFor answered
         return 1;
@@ -1314,6 +1316,10 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     // agent never got. Nothing came back at all (a throw): the marks go, the frame goes as itself
     // (each goes back where it stood, under the id its frame went out under, and on from there with the conversation: row B-8893)
     const jm = jobsReady(), toList = !!(rec.msg.length && d && typeof d.restoreStash === 'function');
+    if (meta && meta.maybe === true) {
+      for (const e of rec.msg) e.held = { kind: 'not-reachable', ...(e.held || {}), maybeDelivered: true, unanswered: true };
+      if (jm && typeof jm.noteUnanswered === 'function') jm.noteUnanswered(rec.cid, rec.jobs); else for (const n of rec.jobs) n.held = { kind: 'not-running', ...(n.held || {}), maybeDelivered: true, unanswered: true };
+    }
     rec.restored = rec.msg.length + rec.jobs.length || -1;
     if (toList) rec.msgOwed = true;
     if (rec.jobs.length) rec.jobsOwed = true;

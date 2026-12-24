@@ -178,9 +178,31 @@ console.log('§3c A RESTORE THAT THROWS at the lift: (i) after its messages land
   ok(r1.firsts === 1 && r1.frames === 1, `RED: the follow's first form (a throw after the messages landed reaches the caller) — the message back AND the frame handed out: the same message twice (${r1.firsts} + ${r1.frames})`, r1);
   const n = await run(SH, { msg: false, throwsOnce: false });
   ok(n.frames === 1 && n.firsts === 0 && n.said === 1 && n.spentOnDisk, `(ii) nothing landed (the jobs store refuses, no messages in the record): the frame goes as itself (${n.frames}), ONE count line, the record spent ON DISK (a restart never restores it again)`, n);
-  const OLD = M.load('src/server/stash-handover.js', anchored(SRC, "          try { k = restoreHandedOver(cid, text, { kind: e.kind || null }); } catch (err) { threw = err; }\n", "          if (typeof d.drainStash === 'function') d.drainStash(cid, new Set([e]));\n          try { k = restoreHandedOver(cid, text, { kind: e.kind || null }); } catch (err) { threw = err; }\n", 'frame-out-before-restore'), 'frame-out-before-restore');
+  const OLD = M.load('src/server/stash-handover.js', anchored(SRC, "          try { k = restoreHandedOver(cid, text, { kind: e.kind || null, maybe: !!e.held && e.held.unanswered === true }); } catch (err) { threw = err; }\n", "          if (typeof d.drainStash === 'function') d.drainStash(cid, new Set([e]));\n          try { k = restoreHandedOver(cid, text, { kind: e.kind || null, maybe: !!e.held && e.held.unanswered === true }); } catch (err) { threw = err; }\n", 'frame-out-before-restore'), 'frame-out-before-restore');
   const r = await run(OLD, { msg: false, throwsOnce: false });
   ok(r.frames === 0, `RED: the frame taken out BEFORE its originals are restored — a throw with nothing landed leaves it out: the job result lost (${r.frames})`, r);
+}
+
+console.log('§3f A FRAME THAT MAY HAVE GONE IN (B-b79a: its program gave no answer): its originals are back, each marked as one of a frame nobody answered for; also where the memory reads only later');
+{
+  const run = async (Mod, meta, held = false) => {
+    const d = mk(); const f = await firstLife(d);
+    const j = readJson(fileOf(d)); j[f.id].jobs = [{ jobId: 'jb-m1', jobName: 'nightly', text: 'a job result', at: 5 }]; fs.writeFileSync(fileOf(d), JSON.stringify(j));
+    let backJobs = [];
+    const jobs = { peekNotifs: () => [], restoreNotifs: (c, js) => { backJobs = js; return js.length; }, afterNotifsLanded: () => { }, shutdown: () => { } };
+    const R = held ? heldLife(d, Mod, jobs).R : rig(d, Mod, jobs);
+    R.deliver.restoreFrame(CID, j[f.id].text, { kind: null, ...meta });
+    if (held) await again(R, d);
+    const msgs = R.deliver.stashEntries(CID), said = (e) => (e && e.held && e.held.maybeDelivered === true && e.held.unanswered === true);
+    const out = { n: [msgs.length, backJobs.length], marked: [msgs.filter(said).length, backJobs.filter(said).length], line: /\(sent before, no answer came back\)/.test(renderMsgStash(msgs).text) };
+    R.stop(); return out;
+  };
+  const real = await run(SH, { maybe: true }), late = await run(SH, { maybe: true }, true), known = await run(SH, {});
+  const UNSAID = M.load('src/server/stash-handover.js', anchored(SRC, '    if (meta && meta.maybe === true) {\n', '    if (false) {\n', 'maybe-unsaid'), 'maybe-unsaid'), red = await run(UNSAID, { maybe: true });
+  const FORGOT = M.load('src/server/stash-handover.js', anchored(SRC, 'maybe: !!e.held && e.held.unanswered === true', 'maybe: false', 'maybe-forgot'), 'maybe-forgot'), redLate = await run(FORGOT, { maybe: true }, true);
+  const is = (r, marked, line) => JSON.stringify(r) === JSON.stringify({ n: [1, 1], marked, line });
+  ok(is(real, [1, 1], true) && is(late, [1, 1], true), 'the message and the job result are back, once, and each says that it was sent before; the same where the frame was kept while the memory could not be read', { real, late });
+  ok(is(known, [0, 0], false) && is(red, [0, 0], false) && is(redLate, [0, 0], false), 'CONTROL (it is known that it did not go in): no such word; REDS (not said at the restore; not carried by the kept frame): the same as if it had not gone in, so a wake would post them again', { known, red, redLate });
 }
 
 console.log('§3e THE DOUBLE ECHO IN THE TWO ORDERS NOT YET LEGGED (r3995): one while held and one after the lift; one restored in an earlier life and echoed again while held — the original once, no frame handed out');

@@ -93,7 +93,7 @@ function queueDroppedOf(record) {
  *  id that record has: read where both are there it is one put-back. → the record, validated, or null. `meta`: the file, read at the session's end */
 function leftWaitingOf(meta) {
   const left = meta && typeof meta === 'object' && meta.left && typeof meta.left === 'object' ? queueDroppedOf({ ...meta.left, type: 'queue_dropped' }) : null;
-  return left && (left.items.length || left.omitted) ? { type: 'queue_dropped', ...left } : null;
+  return left && (left.items.length || left.omitted || left.goal) ? { type: 'queue_dropped', ...left } : null;
 }
 /** THE MARK OF THOSE WORDS (that record's id, how many, how long, how many it left out): the hub that gave them back writes it into the run's own record (`waitedBack`), and at a later end of that run asks
  *  by it whether they were (src/server/queue-putback.js `atEnd`). null: nothing waited */
