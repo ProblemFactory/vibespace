@@ -181,6 +181,25 @@ console.log('③ the count itself');
   };
   const all11 = Promise.all([born(ENG, 'mark-born'), born(NEVER, 'mark-born-red')]);
 
+  // B-9692: MORE THAN ONE WINDOW OF OLD REPLIES STANDS BEHIND THE NEWEST MESSAGES (a long thread was opened: its walk writes them at the log's end).
+  // A plain press reads the row up to its newest message all the same, and the program started again counts nothing of it as unread
+  const REPLIES = 45, LONG = 'a long reply. '.repeat(4400);   // 60 KB each: more than one window (2 MiB), less than two
+  const behind = async (E, tag) => {
+    const thread = Array.from({ length: REPLIES }, (_, i) => msg(ROOM, `old${i}`, 1 + (i + 1) / 100, 'cass', LONG, { threadKey: `${ROOM}-top`, root: `${ROOM}-m1`, replyTo: `${ROOM}-m1` }));
+    const w = await world(E, tag, ONE, { verbs: () => ({ threadHistory: async () => ({ records: thread, anchor: 'a1', reachedAnchor: true, complete: true }) }) });
+    await readOver(w, w.file[ROOM].log, () => w.push(ROOM, msg(ROOM, 'first', 12, 'ada', 'the first, and it names you', { mentions: [{ id: 'u-own', name: 'Me' }] })));
+    const named = () => w.eng.digest({ keys: [`${A}/${ROOM}`] }).conversations[0].atYouAts || [];   // the row as a person's list shows it
+    const asked = named().length, walked = await w.eng.threadRefresh(A, ROOM, `${ROOM}-m1`), before = w.row(ROOM).unread;
+    const st = w.eng.store, real = st.readTailSettled; let bytes = 0, reads = 0;
+    st.readTailSettled = async (a, c, o) => { const r = await real.call(st, a, c, o); if (o && o.cold) { reads++; bytes += r.bytes || 0; } return r; };
+    const marked = await w.eng.markRead(A, ROOM), at = (w.row(ROOM).readAt - T0) / MIN, read = { reads, windows: Math.ceil(bytes / (2 * 1024 * 1024)) };
+    const out = { walked: walked && walked.appended, asked, before, marked, at, unread: w.row(ROOM).unread, named: named().length, ...read };
+    await w.restart(); out.stands = w.row(ROOM).unread;
+    await readOver(w, w.file[ROOM].log, () => w.push(ROOM, msg(ROOM, 'next', 30, 'ada', 'one after the start')));   // the first message since the start: its log is counted anew
+    out.after = w.row(ROOM).unread; await w.end(); return out;
+  };
+  const all14 = Promise.all([behind(ENG, 'mark-behind')]);
+
   // the account's own message, from its phone: the row is counted again past it; one more lands under that read and stands in it
   const own = async (E, tag) => {
     const w = await world(E, tag, ONE), h = gate(w.file[ROOM].log);
@@ -347,6 +366,9 @@ console.log('③ the count itself');
   ok(emr.held && emr.under === 50 && emr.after < 0, 'RED, no message taken for the instant nothing: the row is unread from its beginning', emr);
   ok(bn.listed && bn.first && bn.marked === true && bn.at === 12 && bn.later && bn.unread === 1, 'a conversation found by the listing, pressed read, then a message brought that is newer than what stood and older than the link: it is unread', bn);
   ok(bnr.listed && bnr.first && bnr.marked === true && bnr.at === 40 && bnr.later && bnr.unread === 0, 'RED, never back: the mark stays at the link, and that message is in no count', bnr);
+  const [bh] = await all14;
+  ok(bh.walked === REPLIES && bh.asked === 1 && bh.before === UNREAD + 1 && bh.marked === true && bh.at === 12 && bh.unread === 0 && bh.named === 0, 'more than one window of old replies behind the newest messages: a plain mark stands at the newest message all the same, and the row names you no more', bh);
+  ok(bh.stands === 0 && bh.after === 1, 'started again, the log counted anew with the next message: that one alone is unread', bh);
   const [o, t] = await all2;
   ok(o.zero && o.one && o.unread === 2, 'after an own message: the one the log holds past it, and the one that landed under the read — two', o);
   ok(t.zero && t.one && t.unread === 3, 'RED, what stands in the read counted once more: three', t);

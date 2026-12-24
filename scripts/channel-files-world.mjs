@@ -179,6 +179,13 @@ async function world(E, tag, made, opts = {}) {
   }
   await w.eng.setPush(A, { claimedExclusive: 'exclusive', enabled: true });
   if (typeof w.onEvent !== 'function') throw new Error('SETUP: the push lane is not armed');
+  /** the program is started again over the same folder: what stands is what was written */
+  w.restart = async () => {
+    w.eng.stop(); w.onEvent = null; w.eng = engineOver(E, dir, w, opts);
+    if (!opts.cold) for (const [c, recs] of made[1]) { await w.eng.store.appendRecords(A, c, [recs.at(-1)]); await w.eng.store.appendSide(A, c, []); }
+    await w.eng.setPush(A, { claimedExclusive: 'exclusive', enabled: true });
+    if (typeof w.onEvent !== 'function') throw new Error('SETUP: the push lane is not armed again');
+  };
   w.row = (c) => w.eng.store.index.live()[rowKey(c)];
   w.push = (c, r) => w.onEvent({ kind: 'record', eventId: r.vendorId, convId: c, record: r });
   w.send = (c, more = {}) => w.eng.propose({ kind: 'user' }, A, c, { text: 'made-up words', direct: true, ...more });
