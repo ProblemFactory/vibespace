@@ -82,8 +82,8 @@ export function world({ create, handler, parser, ops = OPS, reopen, rule = null,
   /** a run of another harness, as the hub holds one: its record says nothing is owed */
   w.live = (id, backend, o = {}) => { const s = { mode: 'chat', backend, backendSessionId: null, claudeSessionId: null, name: 'Session 4', buffer: '', clients: new Map(), forkedFrom: [], _picks: { saved: true }, ...o }; active.set(id, s); return s; };
   /** the page's own form and create; `rows` = what the form showed, `touched` = the rows the person changed */
-  w.form = (rows = PICK, touched = ['model', 'effort', 'permission'], o = {}) => ({ ...FORM.createPlan({ backend: 'claude', cwd: CWD, name: NAME, accountId: 'subscription', ...rows, ...o,
-    untouched: FORM.untouchedRows(Object.fromEntries(['model', 'effort', 'permission'].map((k) => [k, { value: rows[k], stated: touched.includes(k) ? rows[k] : undefined }]))) }).payload });
+  w.form = (rows = PICK, touched = ['model', 'effort', 'permission', 'account'], o = {}) => ({ ...FORM.createPlan({ backend: 'claude', cwd: CWD, name: NAME, accountId: '', ...rows, ...o,
+    untouched: FORM.untouchedRows(Object.fromEntries(['model', 'effort', 'permission', 'account'].map((k) => { const value = k === 'account' ? o.accountId || '' : rows[k]; return [k, { value, stated: touched.includes(k) ? value : undefined }]; }))) }).payload });
   w.page = () => { const P = page(pageOf, door, [], { app: { _getBackendSessionDefaults: () => ({ ...INST }) }, sidebar: { getSessionConfig: (s) => w.saved(`${s.backend || 'claude'}:${s.backendSessionId || s.sessionId}`), getCustomName: () => null } }); OPS.provide(deps); return P; };   // (a page stand-in brings a hub of its own, which hands the ops ITS list: this world's again)
   w.pageCreate = async (args) => { const P = w.page(); await quiet(() => P.app.createSession(args)); return P.creates[0] || null; };
   /** a conversation opened by `frame` → its run, the CLI's side of it, its key; the id lands with the CLI's first record */
@@ -97,9 +97,9 @@ export function world({ create, handler, parser, ops = OPS, reopen, rule = null,
   w.send = (m) => quiet(async () => { door.send(m); await tick(5); });
   /** it ends, and comes back through each road → {page, hub}: what the new run was started with */
   const REOPEN = (reopen || require(path.join(REPO, IR_REL)));
-  w.resumed = async (c, { row = 'its first message', keptMeta = null } = {}) => {
+  w.resumed = async (c, { row = 'its first message', keptMeta = null, payer = false } = {}) => {
     active.delete(c.run.id);
-    const facts = (x) => { const s = startOf(x); return s.none ? s : { model: flag(x, '--model'), effort: s.effort, permission: s.permission, name: s.name, given: s.given }; };
+    const facts = (x) => { const s = startOf(x); return s.none ? s : { model: flag(x, '--model'), effort: s.effort, permission: s.permission, name: s.name, given: s.given, ...(payer ? { account: s.account } : {}) }; };
     const real = BR.keptRecordOf; BR.keptRecordOf = async (k) => (k === c.key && keptMeta ? { meta: keptMeta } : null);
     try {
       const P = w.page(), shown = w.nameOf(c.key) || row; await quiet(() => P.app.resumeSession(c.cid, CWD, shown, { mode: 'chat', backend: 'claude', backendSessionId: c.cid }));

@@ -1836,7 +1836,7 @@ class App {
         // Only sent when the harness HAS the row (the box is hidden + cleared
         // otherwise, but the read is gated too so a stale DOM cannot leak it).
         worktreeSupported: worktreeCapsFor(backend).supported, worktree: !!document.getElementById('input-worktree')?.checked,
-        untouched: untouchedRows(Object.fromEntries(['model', 'permission', 'effort'].map((k) => { const el = document.getElementById(`input-${k}`); return [k, { value: el?.value, stated: el?.dataset?.stated }]; }))),   // 主开发 r15027: a row still on its prefill is no pick (never saved with the conversation)
+        untouched: untouchedRows(Object.fromEntries(['model', 'permission', 'effort', 'account'].map((k) => { const el = document.getElementById(`input-${k}`); return [k, { value: el?.value, stated: el?.dataset?.stated }]; }))),   // 主开发 r15027: a row still on its prefill is no pick (never saved with the conversation)
       });
       if (plan.login) {
         this.openShellTerminal(plan.login.cwd, { hostId: plan.login.hostId });
@@ -1971,6 +1971,7 @@ class App {
     for (const el of document.querySelectorAll('#row-model .ns-models-src, #row-model .ns-models-none')) el.classList.add('hidden');
     modelSel.classList.remove('hidden');
     if (applyDefaults) for (const el of [modelSel, permissionSel, effortSel]) { if (el?.dataset) delete el.dataset.stated; }   // 主开发 r15027: a form just opened — no row is the person's yet (dataset.stated = the value the person's own change left)
+    { const a = document.getElementById('input-account'); if (a) delete a.dataset.stated; }   // row B-8604: the account that stands there is the one of the form before, or of another harness: this conversation starts on it as ever, and it is nobody's pick for it
     const modelIds = [];
     const seed = cfg.models.map((x) => (typeof x === 'string' ? { id: x, label: x } : x));
     const seedRows = document.getElementById('input-host')?.value ? rowsElsewhere(seed, { named: false }) : seed;
@@ -2547,7 +2548,7 @@ class App {
       this._acctListenersWired = true;
       document.getElementById('input-host')?.addEventListener('change', () => this._refillNewSessionRows()); // identity r3: a host pick hides the profile row
       document.getElementById('input-host')?.addEventListener('change', () => { this._nsHostPicked = true; }); // ci-355-red: a programmatic set fires no `change` — this is the person's pick
-      document.getElementById('input-account')?.addEventListener('change', () => this._refreshModelMenu?.()); // q-053 §3: the menu follows the account's provider
+      document.getElementById('input-account')?.addEventListener('change', (e) => { e.target.dataset.stated = e.target.value; this._refreshModelMenu?.(); }); // q-053 §3: the menu follows the account's provider
       // lane agy-models-report (E1): THE OPENING of the model field — a pointer press or an opening key — is the one act here
       // that may ask a CLI that reports its own models (only when the drawn answer says the harness does: `report`)
       const modelSel = document.getElementById('input-model');

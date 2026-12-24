@@ -550,8 +550,8 @@ console.log('⑨ a wake into a conversation that already runs');
 
 console.log('⑩ which account bills: the stated one is judged, and handed to the reopen');
 {
-  const X = cidOf(52), Y = cidOf(53);
-  const R = rig('account', { kept: { [X]: { ...RESTART, accountId: 'acct-A' }, [Y]: { ...RESTART, accountId: 'acct-A' } }, stated: { [X]: 'acct-B', [Y]: 'acct-B' }, limitOf: (scope) => (scope === 'acct-B' && R.blockB ? { usable: false, blockedUntil: T0 + 7200e3 } : { usable: true }) });
+  const X = cidOf(52), Y = cidOf(53), Z = cidOf(158);
+  const R = rig('account', { kept: { [X]: { ...RESTART, accountId: 'acct-A' }, [Y]: { ...RESTART, accountId: 'acct-A' }, [Z]: { ...RESTART, accountId: 'acct-A' } }, stated: { [X]: 'acct-B', [Y]: 'acct-B', [Z]: 'subscription' }, limitOf: (scope) => (scope === 'acct-B' && R.blockB ? { usable: false, blockedUntil: T0 + 7200e3 } : { usable: true }) });
   R.blockB = true;
   R.result(X, 'jb-x', 'x', 'x done');
   await R.at(10);
@@ -561,6 +561,9 @@ console.log('⑩ which account bills: the stated one is judged, and handed to th
   R.result(Y, 'jb-y', 'y', 'y done');
   await R.at(20);
   ok(R.reopens.length === 1 && R.reopens[0].accountId === 'acct-B', '…usable ⇒ the reopen is handed acct-B — the turn bills the account the gate judged, never another by this road', R.reopens);
+  R.calls.length = 0; R.result(Z, 'jb-z', 'z', 'z done');   // row B-8604: «this machine's login» picked for it
+  await R.at(30);
+  ok(R.calls.includes('limit:k-1') && !R.calls.includes('limit:subscription') && R.reopens.length === 2 && R.reopens[1].accountId === 'subscription', '…picked as «this machine\'s login»: that login\'s own limit is the one read (never one under the word itself, which nobody\'s reading fills), and the reopen is handed the pick', { calls: R.calls, reopens: R.reopens });
 }
 
 console.log('⑪b r3136 / r3285: a usage READING that cannot be told waits by name');

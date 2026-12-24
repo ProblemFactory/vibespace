@@ -233,7 +233,7 @@ const resumeRun = async (am) => {
 const c9 = await resumeRun(world(AM0, { failBoot: 'EIO' }).am);
 ok(c9.code === 'accounts_unread' && c9.spawned === 0 && !c9.gone && !c9.dropped && c9.live === 0, 'held: a resume of a conversation that names an account is REFUSED by name (the error frame, accounts_unread) — nothing spawns on the machine login, no «deleted» notice, no record written with its account dropped', c9);
 const c9x = await resumeRun(world(cut('    if (requested !== \'subscription\' && this.held()) throw this._heldRefusal(\'starting a conversation on an account\');\n', '', 'no refusal at the spawn door', 'acct-spawn-create'), { failBoot: 'EIO' }).am);
-ok(!!c9x.gone && c9x.spawned > 0, 'RED CONTROL (no refusal at the spawn door — the release\'s «unknown account»): the resume DEGRADES — «was deleted» said, and it spawns on the global login — red', c9x);
+ok(c9x.code === 'resume-account-gone' && c9x.spawned === 0, 'RED CONTROL (no refusal at the spawn door — «unknown account»): the resume is refused as «its account was removed», which nobody did, and the person is asked for another one (row B-8604: nothing starts on the machine login any more) — red', c9x);
 
 console.log('⑩ r3129 (1)/(4)/(5): the notice across two starts with the same tray; torn bytes off the ladder; the words by cause');
 const twoStarts = async (AM) => {

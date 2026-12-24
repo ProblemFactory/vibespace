@@ -1180,7 +1180,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     return true;
   };
   // THE STATED PICKS LIVE WITH THE CONVERSATION (主开发 r15027 / r15029, lane lg-providers): what a person or an automation's open STATED —
-  // the model, the effort, the permission mode, the name — into the conversation's own settings, through the same store and broadcast as a
+  // the model, the effort, the permission mode, the account, the name — into the conversation's own settings, through the same store and broadcast as a
   // press of the gear. THE HUB's ONE WRITER of them (src/server/conversation-ops.js settlePicks at the conversation's own id, handPick at
   // a later hand change); the rule is PURE src/stated-picks.js picksInto: an empty field only, but for the fields `over` names. `rows` =
   // [{key, config, name, over, leaving}]: however many conversations land at once, ONE write.

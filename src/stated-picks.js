@@ -22,12 +22,16 @@
  *    goes back to the mode it was in then (none ⇒ none), else by the mode it goes on in.
  *  ⑤ A knob the harness reads back from the conversation's OWN record (`store.lastTurnModel` / `lastTurnEffort`: codex, OpenCode's model)
  *    is not saved here: that record already follows a change made inside the conversation, a typed one included.
- *  ⑥ A TERMINAL conversation saves its name alone: a mode, a model or an effort changed inside it is not heard by the hub.
+ *  ⑥ A TERMINAL conversation saves its name and its account alone: a mode, a model or an effort changed inside it is not heard by the hub.
  *  ⑦ A run from before this rule (its record names no picks) owes NOTHING (r15159): what it was born with may be a default, and a default
  *    is never saved. What is changed by hand from there on is saved as anywhere.
  *  ⑧ THEY ARE FOR THE CONVERSATION THE START BEGAN, AND FOR NO OTHER (`paysOf`, row B-4480): an older one that is brought back in the window gets none of them here.
+ *  ⑨ THE ACCOUNT GOES WITH THE CONVERSATION (row B-8604; the owner 2026-12-23): one a person or an automation's open PICKED is saved as picked, where Session Properties keeps its own («Account on
+ *    resume»: the same field, no other), and every resume runs on it. «Default» is no pick, nor is an account a form still shows from the one before it: nothing is saved, a resume finds its account as ever. Only the conversation
+ *    the start began keeps it (⑧ «own»); where nothing can tell it is not kept: who pays is never moved to a conversation its start did not begin. A harness whose conversation lives in ONE account's
+ *    own store (`store.accountBound`: Antigravity) keeps none: it comes back on the account that holds it.
  *
- * session._picks (record: `picks`): {model?, effort?, permission?, name?} = owed · …with {over: [knobs], leaving?} = a later hand change
+ * session._picks (record: `picks`): {model?, effort?, permission?, account?, name?} = owed · …with {over: [knobs], leaving?, start?: [what of the start is still owed beside it]} = a later hand change
  * the store has not taken yet; an empty list: a start that brings an older one back, which owes nothing of its own · {saved: true} = landed, or a
  * run that owes none (a resume, a restart, a record from before this rule).
  */
@@ -36,21 +40,21 @@ const word = (v) => (typeof v === 'string' ? v.trim() : '');
 const SAVED = Object.freeze({ saved: true });
 const KNOBS = Object.freeze(['model', 'effort', 'permission']);
 
-/** WHICH KNOBS THIS CREATE STATED (①) → {model, effort, permission, name: true | false}. `origins` = the create's own verdict of the model
+/** WHICH KNOBS THIS CREATE STATED (①) → {model, effort, permission, account, name: true | false}. `origins` = the create's own verdict of the model
  *  and the effort; `hint` = the sender's words (`spawnOriginHint`): `untouched` names the rows its form prefilled and nobody touched (`name`:
- *  the field was blank, the folder's name was sent), `permission: 'chosen'` a stated permission. A sender that names no untouched rows (a
+ *  the field was blank, the folder's name was sent), `permission: 'chosen'` a stated permission, `account: 'chosen'` an account picked for this conversation (a form shows the one of before: the start's, nobody's pick). A sender that names no untouched rows (a
  *  page from before this rule: its form said «chosen» for a prefill too) states a value only where it is not the instance's own default. */
 function statedOf({ origins = {}, hint = {}, values = {}, defaults = {} } = {}) {
   const o = origins || {}, h = hint && typeof hint === 'object' ? hint : {}, left = Array.isArray(h.untouched) ? h.untouched : null;
   const one = (k) => o[k] === 'chosen' && (left ? !left.includes(k) : word(values[k]) !== word(defaults[k]));
-  return { model: one('model'), effort: one('effort'), permission: h.permission === 'chosen', name: !(left && left.includes('name')) };
+  return { model: one('model'), effort: one('effort'), permission: h.permission === 'chosen', account: h.account === 'chosen', name: !(left && left.includes('name')) };
 }
 
 /** WHAT A CREATE OWES ITS CONVERSATION. `stated` = statedOf's answer; `reads` = the harness reads the knob back
  *  from the conversation itself (⑤); `askFirst` = the harness's ask-first mode, what a stated «Default» is saved as. The name is bounded as
  *  the rename verb bounds it. → the owed picks (`{}`: nothing stated yet — a press before the id still joins them); a start that CONTINUES a
  *  conversation owes none, nor does one with a flag of the program's own that brings one back (`broughtBack`; `dropped` hears the kinds it stated, for the journal): what a person changes in that window by hand, before it shows its id, is owed as such (`over`). */
-function birthPicks({ continues = false, broughtBack = false, dropped = null, mode = 'chat', model = '', effort = '', permission = '', askFirst = '', name = '', nameGiven = false, stated = {}, reads = {} } = {}) {
+function birthPicks({ continues = false, broughtBack = false, dropped = null, mode = 'chat', model = '', effort = '', permission = '', account = '', askFirst = '', name = '', nameGiven = false, stated = {}, reads = {} } = {}) {
   if (continues) return { ...SAVED };
   const st = stated || {}, r = reads || {}, out = {};
   if (mode === 'chat') {
@@ -59,6 +63,7 @@ function birthPicks({ continues = false, broughtBack = false, dropped = null, mo
     const p = st.permission === true ? word(permission) || word(askFirst) : '';
     if (p) out.permission = p;
   }
+  if (st.account === true && word(account)) out.account = word(account);
   const n = nameGiven && st.name !== false ? boundName(name) : '';
   if (n) out.name = n;
   if (!broughtBack) return out;
@@ -67,12 +72,14 @@ function birthPicks({ continues = false, broughtBack = false, dropped = null, mo
 }
 
 /** the kinds of pick somebody owes, never a value */
-const kindsOf = (p) => [...KNOBS, 'name'].filter((k) => word(p && p[k]));
+const kindsOf = (p) => [...KNOBS, 'account', 'name'].filter((k) => word(p && p[k]));
 const owes = (s) => !!(s && s._picks && typeof s._picks === 'object' && s._picks.saved !== true);
 
 /** A HAND CHANGE THE STORE COULD NOT TAKE (③), a rename too: owed as it was made — over the pick before, an empty one (it was taken away) as
  *  a removal; `leaving` = only where that is the saved one. */
 function lateChange(config, { leaving = '' } = {}) { return { ...config, over: leaving ? [] : Object.keys(config), ...(leaving ? { leaving } : {}) }; }
+/** …A NAME typed for what a TERMINAL shows, which owes its start's name and account alone: over the start's name, its account still owed beside it (`start`: it goes by whose conversation this is, the name by nobody's leave) */
+function lateName(s, name) { const { name: _was, over: _over, start: _start, ...rest } = asksWhose(s) ? s._picks : {}, start = Object.keys(rest); return start.length ? { ...rest, name, over: ['name'], start } : lateChange({ name }); }
 
 /** A HAND CHANGE WHILE SOMETHING IS OWED (③): it takes the owed pick's place; «automatic» (empty) takes the pick away. `leaving` = the
  *  permission it replaces, and no other. → the owed picks as they stand now, or null (nothing is owed, or this change replaces none of it). */
@@ -96,19 +103,20 @@ function handChange(s, change = {}, { reads = {}, leaving = '' } = {}) {
 }
 
 /** WHOSE CONVERSATION THE WINDOW SHOWS DECIDES WHAT ITS START PAYS (⑧, row B-4480; `word` = src/claude-lock-capture.js begunWord). `own` takes all of it · `older`, one that was there before this
- *  window, takes nothing · `cannot`, where nothing can tell, takes the name alone: a name only labels, a mode, a model or an effort changes how a conversation runs, and it may be an older one's ·
+ *  window, takes nothing · `cannot`, where nothing can tell, takes the name alone: a name only labels; a mode, a model, an effort or an account changes how a conversation runs and who pays, and it may be an older one's ·
  *  `asking` and `none`: it waits. What a person changed BY HAND (`over`) is for the conversation the window shows, whoever began it. → 'all' | 'name' | 'nothing' | 'wait' */
+const startsOf = (p) => (Array.isArray(p.over) ? (Array.isArray(p.start) ? p.start : []) : Object.keys(p));   // what is owed of the start itself
 function paysOf(s, word) {
   const p = (s && s._picks) || {};
-  if (Array.isArray(p.over) || !Object.keys(p).length || word === 'own') return 'all';
-  return word === 'older' ? 'nothing' : word === 'cannot' ? 'name' : 'wait';
+  if (!startsOf(p).length || word === 'own') return 'all';
+  return word === 'older' && !Array.isArray(p.over) ? 'nothing' : word === 'older' || word === 'cannot' ? 'name' : 'wait';   // (beside a hand change of the name: that one)
 }
 /** …and is that worth asking: a pick of the start itself is owed */
-const asksWhose = (s) => owes(s) && !Array.isArray(s._picks.over) && Object.keys(s._picks).length > 0;
+const asksWhose = (s) => owes(s) && startsOf(s._picks).length > 0;
 
-/** …AND WHAT OF A START'S PICKS THAT LETS GO, SAID (主开发 r16791): the kinds alone, for the journal's one line a window (`droppedLine`; `code`: older · brought-back · cannot-tell · ended) */
-const droppedOf = (s, pays) => (!asksWhose(s) ? [] : pays === 'nothing' ? kindsOf(s._picks) : pays === 'name' ? kindsOf(s._picks).filter((k) => k !== 'name') : []);
-const droppedLine = (id, code, kinds) => `[picks] ${id}: what was stated for this window is not saved with the conversation it shows (${code}): ${kinds.join(', ')}`;
+/** …AND WHAT OF A START'S PICKS THAT LETS GO, SAID (主开发 r16791): the kinds alone, for the journal's one line a window (`droppedLine`; `code`: older · brought-back · cannot-tell · ended · no-id, a terminal whose id the hub never read) */
+const droppedOf = (s, pays) => (!asksWhose(s) || (pays !== 'nothing' && pays !== 'name') ? [] : kindsOf(s._picks).filter((k) => startsOf(s._picks).includes(k) && (k !== 'name' || pays === 'nothing')));
+const droppedLine = (id, code, kinds) => `[picks] ${id}: what was stated for this window is not saved${code === 'no-id' ? ': it ended before the hub knew its conversation' : ' with the conversation it shows'} (${code}): ${kinds.join(', ')}`;
 /** WHAT LANDS for a session that owes, its own id known → {config, name, over, leaving}, or null (none of it, or not now: `pays`, paysOf's answer). An effort the start (or a model change) dropped —
  *  the model takes none, or carries its own — is not one a resume should ask for again: the run's own word decides (`_effort`). */
 function landingOf(s, pays) {
@@ -119,6 +127,7 @@ function landingOf(s, pays) {
     if (word(p.effort) ? word(s._effort) : over.includes('effort')) out.effort = word(p.effort);
     if (word(p.permission) || over.includes('permission') || leaving) out.permission = word(p.permission);
   }
+  if (word(p.account) && pays === 'all') out.account = word(p.account);   // (⑨: a terminal's too)
   return { config: out, name: word(p.name), over, leaving };
 }
 
@@ -136,7 +145,7 @@ function picksInto(state, key, { config = {}, name = '', over = [], leaving = ''
   const st = state && typeof state === 'object' ? state : {}, out = {};
   const have = ofKey(st.sessionConfigs, key) || {}, next = { ...have }, named = word(ofKey(st.customNames, key));
   let moved = false;
-  for (const k of KNOBS) {
+  for (const k of [...KNOBS, 'account']) {
     if (!config || !(k in config)) continue;
     const v = word(config[k]), was = word(have[k]), may = k === 'permission' && leaving ? was === leaving : !was || over.includes(k);
     if (!may || was === v) continue;
@@ -180,4 +189,4 @@ function refusedPress(s, mode, now = Date.now()) {
 /** SAID after a resume whose saved model the provider it runs on does not serve (src/ws-create.js pvModelHere): it started, and on what */
 const NOT_SERVED = '{name}: {provider} does not serve {picked}, the model picked for this conversation — it started on {model}. The pick is kept.';
 
-module.exports = { statedOf, birthPicks, lateChange, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, SAVED };
+module.exports = { statedOf, birthPicks, lateChange, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, SAVED };

@@ -106,8 +106,8 @@ function renameSession(deps, data) {
   if (liveForkPending(session)) setCustomName = null;   // row B-34bd: the custom name is filed under the id it shows, its source's: the source would be renamed
   // lane peer-card-sender (③): an outside rename (an agent, a script) lands where the sidebar's own rename does —
   // user-state `customNames[<backend>:<id>]`, broadcast to every client — and the name is explicit (②)
-  // r15159: a list that could not take it now: the name stays owed, as any hand change does (src/stated-picks.js); in a terminal, which owes its name alone, over the start's (row B-4480: this one is for the conversation it shows, whoever began it)
-  if (trimmedName) { session._nameExplicit = true; const key = getSessionKey(session); if (key && typeof setCustomName === 'function') { try { setCustomName(key, trimmedName); } catch (e) { const cause = errWord(e); console.warn(`[rename] custom name not stored: ${cause}`); if (!PICKS.owes(session) || PICKS.asksWhose(session) && session.mode !== 'chat') session._picks = PICKS.lateChange({ name: trimmedName }); } } }
+  // r15159: a list that could not take it now: the name stays owed, as any hand change does (src/stated-picks.js); in a terminal, which owes its name and its account alone, over the start's (row B-4480: this one is for the conversation it shows, whoever began it)
+  if (trimmedName) { session._nameExplicit = true; const key = getSessionKey(session); if (key && typeof setCustomName === 'function') { try { setCustomName(key, trimmedName); } catch (e) { const cause = errWord(e); console.warn(`[rename] custom name not stored: ${cause}`); if (!PICKS.owes(session) || PICKS.asksWhose(session) && session.mode !== 'chat') session._picks = PICKS.lateName(session, trimmedName); } } }
   // Write the new name back into the AGENT's own store when the
   // harness has somewhere to write it (caps.renameWriteback — codex's
   // thread name; claude's JSONL has no title field). Never a backend id.
@@ -418,7 +418,7 @@ function opsOver(getDeps) {
     const active = D().activeSessions, save = D().savePicks;
     if (!active || typeof active.entries !== 'function' || typeof save !== 'function') return 0;
     const rows = [], due = [], ended = endedOwing(active);
-    const lost = [], take = (id, s, whose) => { const pays = PICKS.paysOf(s, whose), v = PICKS.landingOf(s, pays), key = v ? ownKeyOf(s) : null; if (key) { due.push(s); lost.push([id, PICKS.droppedOf(s, pays)]); rows.push({ key, ...v }); } };
+    const lost = [], take = (id, s, whose) => { const pays = PICKS.paysOf(s, whose), v = PICKS.landingOf(s, pays), key = v ? ownKeyOf(s) : null; if (key) { due.push(s); lost.push([id, s.endedRun ? 'ended' : whose === 'older' ? whose : 'cannot-tell', PICKS.droppedOf(s, pays)]); rows.push({ key, ...v }); } };
     for (const s of ended.values()) take(s.endedRun, s, s.whose);
     for (const [id, s] of active.entries()) {
       if (!s || s._metaUnread || !PICKS.owes(s)) continue;   // (a record the hub could not read yet says nothing: its own read brings it)
@@ -431,7 +431,7 @@ function opsOver(getDeps) {
     let n = null; try { n = save(rows); } catch (e) { const cause = errWord(e); console.warn(`[picks] ${rows.map((r) => r.key).slice(0, 5).join(', ')}: not saved — ${cause}`); }
     if (n === null) return 0;   // still owed: the next notify asks again
     due.forEach((s, i) => {
-      saidDropped(lost[i][0], s.endedRun ? 'ended' : 'cannot-tell', lost[i][1]);
+      saidDropped(...lost[i]);
       if (!s.endedRun) { noteSaved(s, rows[i]); keepLanded(s); return; }
       ended.delete(s.endedRun); for (const l of active.values()) if (l && ownIdOf(l) === ownIdOf(s)) noteSaved(l, rows[i]);   // (the run that came after it: no pick made since it began)
     });
@@ -1281,6 +1281,7 @@ const endedPicks = new WeakMap();   // activeSessions → Map(webui id → the f
 const endedOwing = (activeSessions) => (activeSessions && endedPicks.get(activeSessions)) || new Map();
 /** a start's pick that is let go is said (主开发 r16791): one journal line a window, by its code, the kinds of pick alone and never a value */
 function saidDropped(id, code, kinds) { if (kinds.length) console.warn(PICKS.droppedLine(id, code, kinds)); }
+const keepsConversations = (backend) => { try { return !!require('../harnesses').harnessOf(backend || 'claude').store; } catch { return false; } };
 function noteRun(activeSessions, id, session) {
   const v = runValuesOf(session);
   if (!v || !activeSessions || typeof id !== 'string' || !id) return;
@@ -1288,7 +1289,9 @@ function noteRun(activeSessions, id, session) {
   if (!runs) endedRuns.set(activeSessions, runs = new Map());
   runs.delete(id); runs.set(id, v);
   if (runs.size > RUNS_KEPT) runs.delete(runs.keys().next().value);
-  if (!PICKS.owes(session) || !v.ids.length || require('../claude-lock-capture.js').liveForkPending(session)) return;
+  if (!PICKS.owes(session)) return;
+  // (a terminal whose id the hub never read, as on a machine whose session files it does not watch for one, may have had a conversation all the same: what was picked for it is gone, and said. A chat names its id with its first turn: none, no conversation; a plain shell never has one)
+  if (!v.ids.length || require('../claude-lock-capture.js').liveForkPending(session)) { if (session.mode === 'terminal' && keepsConversations(session.backend)) { saidDropped(id, 'no-id', PICKS.droppedOf(session, 'nothing')); session._picks = { ...PICKS.SAVED }; } return; }
   const word = begunWord(session), whose = word === 'asking' ? 'cannot' : word;
   if (PICKS.paysOf(session, whose) === 'nothing') { saidDropped(id, 'older', PICKS.droppedOf(session, 'nothing')); session._picks = { ...PICKS.SAVED }; return; }
   let owing = endedPicks.get(activeSessions);

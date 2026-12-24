@@ -356,11 +356,11 @@ export function createPlan(v = {}) {
     },
   };
 }
-/** 主开发 r15027 (src/stated-picks.js): WHICH ROWS NOBODY TOUCHED — `rows` = {model, effort, permission: {value, stated}}, `stated` = the value
+/** 主开发 r15027 (src/stated-picks.js): WHICH ROWS NOBODY TOUCHED — `rows` = {model, effort, permission, account?: {value, stated}}, `stated` = the value
  *  the person's own change left in the field (dataset.stated). A row that a redraw, another harness or the model's own levels moved off that
  *  value is not the person's any more; picked back, it is. */
 export function untouchedRows(rows = {}) {
-  return ['model', 'effort', 'permission'].filter((k) => { const r = rows[k] || {}; return r.stated === undefined || r.stated === null || String(r.stated) !== String(r.value ?? ''); });
+  return ['model', 'effort', 'permission', ...(rows.account ? ['account'] : [])].filter((k) => { const r = rows[k] || {}; return r.stated === undefined || r.stated === null || String(r.stated) !== String(r.value ?? ''); });
 }
 /** The name field's empty placeholder: the chosen folder's own name (null = the field's default words). */
 export function nameHint(path) {

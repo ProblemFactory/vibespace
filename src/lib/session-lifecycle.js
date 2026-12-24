@@ -312,6 +312,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // nobody touched are named here (their values go as before), and a permission a caller gave says so — the hub saves only what was stated
     createMsg.spawnOriginHint.untouched = Array.isArray(untouched) ? untouched : [];
     if (Array.isArray(untouched) ? !untouched.includes('permission') : !!permission) createMsg.spawnOriginHint.permission = 'chosen';   // r15159: a form's row the person set to «Default» (an empty value) is stated too
+    if (accountId && !(Array.isArray(untouched) && untouched.includes('account'))) createMsg.spawnOriginHint.account = 'chosen';   // row B-8604: an account somebody picked for THIS conversation, said so: a sender that says nothing of it (an older page) has none kept
 
     // Request/reply via ws.request (2026-07-03 review structural fix):
     // self-cleanup on window close + the reply watchdog (a create swallowed by

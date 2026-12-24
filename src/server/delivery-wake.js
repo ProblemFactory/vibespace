@@ -120,22 +120,25 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (!stated && !(meta && meta.accountId)) { try { held = typeof seams.heldAccountOf === 'function' ? seams.heldAccountOf(key) : null; } catch { held = null; } }
     if (held && held.refuse) return { ok: false, outcome: 'refused', code: 'account_unknown', why: String(held.refuse).slice(0, 300) };
     const payer = payerOf(meta, backend, stated || (held && held.accountId) || null);
+    // WHO IS JUDGED TO PAY (row B-8604): «this machine's login», picked for the conversation, is that login: a running conversation on it names no account, and its limit and its budget stand under the machine's own name. The reopen is
+    // handed the pick as it stands (nothing named there would start it on the instance's default account)
+    const bills = payer._accountId === 'subscription' ? { ...payer, _accountId: null, accountId: null } : payer;
     // B-87fd (3) (A) follow (主开发 r6464 1.(f)): THE FACT before any identity or the guard — a conversation whose pool has no member to
     // take it is refused BY THAT NAME, with its door (never «the account … cannot be named»); r6490 (b): AFTER the gate's own first two
     // answers, «archived» and «ended on purpose», as on the base (placing it would not send this wake anyway)
-    let nm = null; try { nm = typeof noMemberOf === 'function' ? noMemberOf(payer) : null; } catch { nm = null; }
+    let nm = null; try { nm = typeof noMemberOf === 'function' ? noMemberOf(bills) : null; } catch { nm = null; }
     if (nm && (verdict || { ok: true }).ok && (ended || D.endedRule(null)).ok) return { ok: false, outcome: 'refused', code: 'no-member', why: `this conversation has no account: place it — pick an account for it in pool "${String(nm.pool || 'the pool').slice(0, 80)}" (Manage Agents → «Members & placement…»)`, pool: String(nm.pool || '').slice(0, 80), ended: how.kind, by: how.by || null };
     let identity = null;
-    try { identity = typeof identityOf === 'function' ? identityOf(payer) : null; } catch { identity = null; }   // the guard's OWN identity road (the pool engine's fireIdentityFor)
+    try { identity = typeof identityOf === 'function' ? identityOf(bills) : null; } catch { identity = null; }   // the guard's OWN identity road (the pool engine's fireIdentityFor)
     let limit = null;
     try {
-      const scope = payer._accountId && isPoolScope(payer._accountId) ? payer._accountId : (usageCacheKeyFor ? usageCacheKeyFor(payer) : null);
-      const q = scope && quotaVerdictFor ? quotaVerdictFor(scope, { session: payer }) : null;
+      const scope = bills._accountId && isPoolScope(bills._accountId) ? bills._accountId : (usageCacheKeyFor ? usageCacheKeyFor(bills) : null);
+      const q = scope && quotaVerdictFor ? quotaVerdictFor(scope, { session: bills }) : null;
       limit = q ? (q.readingUnread ? { unread: true, why: `its account's usage reading cannot be told (${q.reason})` } : { usable: q.usable !== false, blockedUntil: Number(q.blockedUntil) || null }) : null;   // r3136: the reading's hold waits by name   // no reading at all: the guard's
     } catch (e) { limit = { unread: true, why: `its account's limit could not be read (${String((e && e.message) || e).slice(0, 120)})` }; log(`[delivery-wake] ${cid}: ${limit.why} — it waits`); }
     let probe = null;
     if (verdict.ok && ended.ok && identity && !(limit && (limit.usable === false || limit.unread))) {
-      try { const v = spendGuard.authorize({ reason: entry.spendReason, session: payer, cid, identity, hold: false }); probe = v && v.ok === true ? { ok: true } : { ok: false, reason: agentSpendWords(v), spendWhy: (v && v.why) || null }; }   // B-ef83 unit 1: the why rides (a held gate keeps the owed wake)
+      try { const v = spendGuard.authorize({ reason: entry.spendReason, session: bills, cid, identity, hold: false }); probe = v && v.ok === true ? { ok: true } : { ok: false, reason: agentSpendWords(v), spendWhy: (v && v.why) || null }; }   // B-ef83 unit 1: the why rides (a held gate keeps the owed wake)
       catch (e) { probe = { ok: false, reason: (e && e.message) || String(e) }; }
     }
     const g = D.gate({ verdict, ended, identity, limit, probe });

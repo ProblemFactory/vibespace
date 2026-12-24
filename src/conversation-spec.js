@@ -15,7 +15,7 @@
  *       {kind: 'agent', cid} (a conversation's own route) · {kind: 'automation', key, keyName?, subject, cid?, sessionKey?}
  *   actByOf(by) — the device-audit subject (src/device-acts.js: human: / agent: / system:) a verb's device acts carry
  *   spendIdentityOf(by) — the identity an automation's billed verb is charged to (the KEY — design §1 summary 7)
- *   wireOf(spec) — the create frame's fields for a judged spec (spawnOriginHint says a model / effort was CHOSEN)
+ *   wireOf(spec) — the create frame's fields for a judged spec (spawnOriginHint says a model / effort / permission / account was CHOSEN)
  */
 
 const { namedModel } = require('./model-providers.js');
@@ -193,6 +193,7 @@ function wireOf(spec) {
   if (s.model !== undefined) hint.model = 'chosen';
   if (s.effort !== undefined) hint.effort = 'chosen';
   if (s.permissionMode !== undefined) hint.permission = 'chosen';   // 主开发 r15027 (src/stated-picks.js): a stated permission is the conversation's own, as its model and its effort
+  if (s.accountId !== undefined) hint.account = 'chosen';   // row B-8604: the account, or the pool, an automation names is the conversation's too
   if (Object.keys(hint).length) w.spawnOriginHint = { ...hint, untouched: [] };   // …and a spec has no form: nothing in it is a prefill
   return w;
 }

@@ -45,6 +45,8 @@ const { openOpencodePty } = require('./server/opencode-pty-bridge'); // S9 remai
 const ocServeFact = () => { try { return SPRI.factOf(require('./opencode-serve').facts()?.locator?.state?.()?.cpuNice); } catch { return null; } };
 const browserProfiles = require('./browser-profiles'); // agent-browser P0: the browser key's continuity ladder + the env composition (PURE)
 const browserKeyMod = require('./server/browser-key'); // B-f7ab: THE mint + THE key's session fields (the spawn and a live session's first use)
+// row B-8604: the account saved with a conversation was removed: refused by the resume bar's own sentence (src/resume-account.js 'missing-account')
+const ACCT_REMOVED = i18nKey('The account this conversation resumes on was removed, so it can’t resume until you pick another.');
 
 /**
  * Is a `WorktreeCreate` hook configured for a claude run in `cwd`? — the
@@ -505,6 +507,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const carry = restarts
             ? restartCarry(data, ended, { keyOpened: () => OPS.keyOpened(data.restartOf.run, data.resumeId), strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
               canStart: data.hostId ? null : canStart, serves }) : null;
+          const savedSaid = data.savedPicks;   // row B-8604: what the sender says is saved NOW: a pick put off is laid over below as what was saved before it
           if (carry) { Object.assign(data, carry.data); data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry, known)); }
           data._loginSaid = !!(carry && carry.loginSaid);   // r16410: this machine's own login, laid by the rule above and stated by nobody: the two looks for a process that still runs on a paired machine go on (src/spawn/ssh.js, dial.js); never a frame's word
           const startedByKey = carry ? carry.byKey : ws && ws._byKey === true ? true : data.keeperSid ? null : false;   // r16359: …an automation key's own open or resume says so on its creator (this side's object, never the frame); a restart goes on as the run it names; one attached to a process that runs already: not known (found only as it is spawned: src/spawn/ssh.js, dial.js say so there)
@@ -1098,10 +1101,14 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // so a hard throw bricks the conversation forever. Degrade to
               // the global login and SAY so; a fresh create keeps the throw
               // (the user just picked that account — failing loud is right).
+              // …ONE PICKED FOR THIS CONVERSATION IS NEVER SWAPPED (row B-8604): saved with it, and removed since: refused by name, in the resume bar's own
+              // sentence; the conversation and its pick untouched. A restart's too, where the removed one is the run's and another is saved: the next resume runs on the saved one, no start on neither. What still degrades is a conversation with none saved
+              // whose last run, or whose list row, names a removed one (`savedSaid`: what is saved now, a pick put off too; a create that says nothing of it, an older page's, states a pick)
               if (data.resumeId && /unknown account/.test(String(e.message))) {
                 // B-a5a4 (1): a harness whose conversation lives in its account's OWN store never degrades — refused by name
                 const gone = (() => { try { return require('./routes/sessions').acctGoneOf(backend); } catch { return null; } })();
                 if (gone && gone.refuse) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-account-gone', resumeId: data.resumeId, message: gone.refuse })); return; }
+                if (data.accountId && (savedSaid ? !!savedSaid.account : !(carry && /^(run|stands-in)$/.test(carry.from.account || '')))) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-account-gone', resumeId: data.resumeId, i18n: { key: ACCT_REMOVED }, message: ACCT_REMOVED })); return; }
                 try { serverNotice?.(`resume-acct-gone-${id}`, `The billing account this conversation used was deleted — it resumed on the default login instead. Pick a new account in its billing switcher if needed.`, { level: 'warn' }); } catch { }
                 console.warn(`[session] resume ${id}: stored account ${String(data.accountId).slice(0, 16)} no longer exists — degrading to global login`);
                 rescued = { id: null, kind: null, _acctGone: true };
@@ -1568,7 +1575,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             _bornHere: !(data.resume && data.resumeId) && !data.fork && !data.keeperSid,
             // 主开发 r15027 / r15029 (src/stated-picks.js): what this create STATED, owed to the conversation's own settings until it has its own id
             // (conversation-ops settlePicks) — an instance default, a form's untouched prefill, is none of it
-            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, broughtBack: !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs), dropped: (kinds) => { held.letGo = kinds; }, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data._modeAsked, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
+            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, broughtBack: !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs), dropped: (kinds) => { held.letGo = kinds; }, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data._modeAsked, account: data.purpose === DAY_ONE.SIGN_IN || harness?.store?.accountBound === true ? '' : data.accountId, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
               stated: data._stated, reads: { model: typeof harness?.store?.lastTurnModel === 'function', effort: typeof harness?.store?.lastTurnEffort === 'function' } }),
             sockName, socketPath, buffer: '',
           };

@@ -543,7 +543,7 @@ await section('§10 B-a5a4 — the r2 reviewer\'s follow-ups: a deleted account 
     '§10 (6) the refusal is ONE constant (src/inbox-reopen.js) — routes/sessions reads it, spells it nowhere');
   // (1) a deleted account on a harness whose conversation lives in its account's own store is REFUSED, never degraded
   ok(gateOf(RS.acctGoneOf('antigravity')) && RS.acctGoneOf('antigravity').refuse === RS.ACCT_GONE_BOUND && RS.acctGoneOf('claude') === null,
-    '§10 (1) acctGoneOf: an account-bound harness (antigravity) ⇒ refused by name; claude ⇒ the degrade to the default login, said, as before');
+    '§10 (1) acctGoneOf: an account-bound harness (antigravity) ⇒ refused by name; claude ⇒ no rule of its own: the create refuses an account picked for the conversation by name (row B-8604) and degrades the one a restart goes on from alone');
   const WSRC = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
   ok(verdictOf(/const gone = \(\(\) => \{ try \{ return require\('\.\/routes\/sessions'\)\.acctGoneOf\(backend\); \} catch \{ return null; \} \}\)\(\);\n\s*if \(gone && gone\.refuse\) \{ ws\.send\(JSON\.stringify\(\{ type: 'error', reqId: data\.reqId, code: 'resume-account-gone'/.test(WSRC)),
     '§10 (1) WIRING: the deleted-account branch asks acctGoneOf BEFORE it degrades');

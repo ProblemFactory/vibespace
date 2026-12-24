@@ -410,7 +410,7 @@ const SESSION_NO_CARD = [
   ["_permissionMode", "a permission mode word"],
   ["_pickedModel", "a model name"],
   ["_pickedModelAt", "a time in ms"],
-  ["_picks", "the stated model, effort, permission and name still owed, or a yes"],
+  ["_picks", "the stated model, effort, permission, account and name still owed, or a yes"],
   ["_picksSent", "model picks sent and not yet echoed"],
   ["_planAllowed", "a time, or a no"],
   ["_poolFallback", "a pool id, member keys, model names and a time"],
