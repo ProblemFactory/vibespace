@@ -90,11 +90,20 @@ console.log('§1 the feed alone, over a stand-in pipe');
   ok(JSON.stringify(ends) === '[[null,null],["EPIPE",2],["EPIPE",0]]' && Q.open === 0 && Q.idle === 2 && Q.due === null, 'nobody reads it any more: each frame that waits is said lost, with the bytes of it that went; its file is closed, nothing is tried again', { ends, open: Q.open, idle: Q.idle });
   const R = pipeOf(0), h = R.feed(AR), over = []; h.put(Buffer.from('abc'), (c, n) => over.push([c, n])); h.end();
   ok(JSON.stringify(over) === '[["over",0]]' && R.open === 0 && R.idle === 1, 'its program is over: what waits is said so at once', over);
+  // …a line that is open, nothing waiting behind it: its end closes the row as well
+  const openEnd = (lib) => { const P = pipeOf(9), k = P.feed(lib), said = []; k.put(Buffer.from('ab'), (c) => said.push(c || 'taken'), {}); const before = P.idle; k.end(); return { said: said.join(), before, after: P.idle }; };
+  const STAYS = MUT.load(ROADS, anchored(roadsSrc, ' if (q.length || open !== null) over(code); }', ' if (q.length) over(code); }', 'the end of an open line'), 'stays'), oe = openEnd(AR), oe0 = openEnd(STAYS);
+  ok(oe.said === 'taken' && oe.before === 0 && oe.after === 1, 'a program that is over in the middle of a line, nothing waiting: its feed goes too', oe);
+  ok(oe0.after === 0, 'RED (only what waits ended, in a copy): the feed stays for good', oe0);
   // a sender that went in the middle of a line, and another after it
   const torn = (lib) => { const P = pipeOf(6), k = P.feed(lib), A = {}, B = {}, said = []; for (const [w, from] of [['one\ntw', A], ['o\n', A], ['thr', A], ['four\n', B], ['five\n', A]]) k.put(Buffer.from(w), (c) => said.push(c || w.length), from); P.room = 99; P.tick(); return { text: P.text(), said: said.join(), held: k.held, idle: P.idle, open: P.open }; };
-  const JOINS = MUT.load(ROADS, anchored(roadsSrc, "      if (open !== null && open !== from) { q.push({ buf: LINE_END, at: 0, done() { } }); held += LINE_END.length; }\n", '', 'no line end between them'), 'joins'), t = torn(AR), j = torn(JOINS);
+  const JOINS = MUT.load(ROADS, anchored(roadsSrc, "      if (open !== null && open !== from && buf[0] !== 10) { q.push({ buf: LINE_END, at: 0, done() { } }); held += LINE_END.length; }\n", '', 'no line end between them'), 'joins'), t = torn(AR), j = torn(JOINS);
   ok(t.text === 'one\ntwo\nthr\nfour\nfive\n' && t.said === '6,2,3,5,5' && t.held === 0 && t.idle === 1 && t.open === 0, "a sender that went in the middle of a line, then another: a line end between them, in nobody's count; the line one sender goes on with stays whole", t);
   ok(j.text === 'one\ntwo\nthrfour\nfive\n', "RED (no line end, in a copy): the next one's line joins it", j);
+  const bare = (lib) => { const P = pipeOf(99), k = P.feed(lib), A = {}, B = {}; k.put(Buffer.from('thr'), () => { }, A); k.put(Buffer.from('\nfour\n'), () => { }, B); return { text: P.text(), idle: P.idle }; };
+  const TWO = MUT.load(ROADS, anchored(roadsSrc, ' && buf[0] !== 10', '', 'a frame that begins with a line end'), 'two'), ba = bare(AR), ba0 = bare(TWO);
+  ok(ba.text === 'thr\nfour\n' && ba.idle === 1, 'a next sender whose frame begins with a line end ends that line with it: no second one', ba);
+  ok(ba0.text === 'thr\n\nfour\n', 'RED (not looked at, in a copy): an empty line between them', ba0);
   // the bound behind the links' windows
   const bound = (lib) => { const B = pipeOf(0), k = B.feed(lib, 8), out = []; for (const w of ['abcd', 'efgh', 'i']) k.put(Buffer.from(w), (c) => out.push(c || 'taken')); const refused = out.slice(), held = k.held; B.room = 99; B.tick(); return { refused, held, out, text: B.text() }; };
   const c = bound(AR), NOBOUND = MUT.load(ROADS, anchored(roadsSrc, "      if (q.length && held + buf.length > max) { done('input-full', 0); return; }\n", '', 'no bound'), 'nobound'), d = bound(NOBOUND);

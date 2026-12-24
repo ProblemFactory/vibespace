@@ -14520,6 +14520,7 @@ export default {
   "The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it": "エージェントが {n} 件のメッセージを受け取らなかったため、入力欄に戻しました。続く場合は、この会話を終了してから再開してください",
   "{n} answer(s) or command(s) did not reach the agent. If this goes on, end the conversation and resume it": "回答またはコマンド {n} 件がエージェントに届きませんでした。続く場合は、会話を終了してから再開してください",
   "A message that held only attachments did not reach the agent": "添付だけのメッセージ 1 件がエージェントに届きませんでした",
+  "{n} answer(s) or command(s) did not reach the agent: it had ended": "回答またはコマンド {n} 件がエージェントに届きませんでした：エージェントはすでに終了していました",
   "The agent there was busy and more was sent to it than its machine keeps waiting. It still runs. What it did not take in comes back into the input box.": "向こうのエージェントは処理中で、送られた量がそのマシンで待たせておける量を超えました。まだ動いています。受け取られなかった内容は入力欄に戻ります。",
   "The agent there no longer takes what is sent to it. It still runs, and what it says still arrives here. To go on, end the conversation and resume it.": "向こうのエージェントは、送られたものをもう受け取りません。まだ動いていて、その発言は引き続きここに届きます。続けるには、会話を終了してから再開してください。",
   ", {n} had already started and was stopped — put back too": "（うち {n} 件はすでに実行が始まっていて停止されました —— それも戻しました）",

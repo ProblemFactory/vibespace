@@ -406,7 +406,7 @@ console.log('§8 the attach CLI\'s roads (B-beaf 1): credited when stdout took i
   }
   const cli = fs.readFileSync(path.join(REPO, 'src/agentd/attach-cli.js'), 'utf8');
   ok('attach-cli.js wires the roads in BOTH modes (terminal and pipe): out / in / writable; no direct credit or unanswered send is left', (cli.match(/roads = AR\.attachRoads\(\{ mux, chan: CHAN, stdin: process\.stdin, stdout: process\.stdout \}\);/g) || []).length === 2
-    && (cli.match(/roads\.out\(buf\)/g) || []).length === 2 && (cli.match(/process\.stdin\.on\('data', \(d\) => \{ roads\.in\(d\); \}\);/g) || []).length === 2 && (cli.match(/onWritable\(chan\) \{ if \(roads\) roads\.writable\(chan\); \}/g) || []).length === 2
+    && (cli.match(/roads\.out\(buf\)/g) || []).length === 2 && (cli.match(/process\.stdin\.on\('data', \(d\) => \{ (?:given \+= d\.length; )?roads\.in\(d\); \}\);/g) || []).length === 2 && (cli.match(/onWritable\(chan\) \{ if \(roads\) roads\.writable\(chan\); \}/g) || []).length === 2
     && !/mux\.credit\(chan, buf\.length\)/.test(cli) && !/mux\.data\(CHAN, d\)/.test(cli));   // stale-pins: kept — absence checks: the release's direct credit and unanswered send are gone from attach-cli.js
 }
 console.log('§9 the device\'s pipe-session tail (B-beaf 2) over a REAL mux pair: read while the link takes it, then nothing until credit');

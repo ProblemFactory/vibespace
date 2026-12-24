@@ -115,6 +115,7 @@ function heldPump({ pos = 0, stat, read, send, chunk = 65536 }) {
  *                    rest of it never will, `n` bytes of it went. Nobody reads that pipe (ENXIO, EPIPE), its name is gone (ENOENT), or
  *                    `max` bytes wait here already (`input-full`). `from`: whose frame it is (a channel). A sender that went in the middle of a
  *                    line left its head in the pipe: a line end goes in before the first frame of another, or that one's line would join it
+ *                    (a frame that begins with one ends that line itself: an attach whose last line lacked only its end is followed by such a one)
  *   end(code)      — what waits never will: its program is over, or its name is another program's now
  * WHAT BOUNDS IT: a link's window. A sender that is given nothing back sends one window (mux.js INITIAL_WINDOW, 256 KiB) and waits, nothing
  * dropped. `max` stands behind that for links that left while theirs waited (each may leave a window) and for a sender that does not wait:
@@ -154,7 +155,7 @@ function inputFeed({ file, fs, idle = () => { }, say = () => { }, later = setTim
     put(buf, done, from = null) {
       if (q.length && held + buf.length > max) { done('input-full', 0); return; }
       const first = !q.length;
-      if (open !== null && open !== from) { q.push({ buf: LINE_END, at: 0, done() { } }); held += LINE_END.length; }
+      if (open !== null && open !== from && buf[0] !== 10) { q.push({ buf: LINE_END, at: 0, done() { } }); held += LINE_END.length; }
       open = buf[buf.length - 1] === 10 ? null : from;
       q.push({ buf, at: 0, done }); held += buf.length;
       if (first) go();

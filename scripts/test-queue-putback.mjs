@@ -435,9 +435,10 @@ console.log('§4 the normalizers — ONE base method, the three envelopes');
     'r14953 (item 5), claude: a message refused at the held bound — its put-back (by «held») marks the bubble removed, and its ONE meta op carries the cause to the toast', { chip: chb && chb.queueState, metas: chm, cards: ch.messages.map((m) => m.noticeKind).filter(Boolean) });
   // B-4f35: an answer or a command the agent did not take in has no text: the record carries its count alone, and it is said
   ch.processLive({ type: 'queue_dropped', dropId: '9-3', by: 'unread', turnId: null, items: [], omitted: 0, acts: 2 });
+  ch.processLive({ type: 'queue_dropped', dropId: '9-5', by: 'exit', turnId: null, items: [], omitted: 0, acts: 1 });
   ch.processLive({ type: 'queue_dropped', dropId: '9-4', by: 'unread', turnId: null, items: [], omitted: 0, acts: 'x' });
   const act = metaOps(chops).slice(1);
-  ok(act.length === 1 && act[0].by === 'unread' && act[0].acts === 2 && act[0].n === 0 && unknown(ch) === 0, 'B-4f35, claude: a record with a count and no message ⇒ its ONE meta op carries the count; a count that is none says nothing', { metas: act });
+  ok(act.length === 2 && act[0].by === 'unread' && act[0].acts === 2 && act[0].n === 0 && act[1].by === 'exit' && act[1].acts === 1 && unknown(ch) === 0, 'B-4f35, claude: a record with a count and no message ⇒ its ONE meta op carries the count, of an agent that lives and of one that has ended; a count that is none says nothing', { metas: act });
 }
 
 // ── §5 WIRING PINS ──
@@ -481,13 +482,16 @@ console.log('§5 wiring pins');
   const bar = read('src/lib/chat-status-bar.js'), shut = /^const INPUT_SHUT = \/([^/]+)\/, /m.exec(bar), late = /, INPUT_LATE = \/([^/]+)\/;/.exec(bar);
   ok(verdictOf(view.includes(`t('${ACTS_KEY}', { n: op.acts })`) && [zh, ja].every((d) => d.includes(`"${ACTS_KEY}":`))), 'B-4f35: an answer or a command the agent did not take in is said by its count, through t() with zh AND ja entries');
   ok(verdictOf(view.includes(`if (!(op.n > 0) && (op.images > 0 || op.others > 0)) said.push(t('${ONLY_KEY}'))`) && [zh, ja].every((d) => d.includes(`"${ONLY_KEY}":`))), 'B-4f35: a message of attachments alone has nothing to put back: that it did not arrive is said, through t() with zh AND ja entries');
-  ok(gateOf(!!shut) && verdictOf(read('src/agentd/attach-cli.js').includes(`log(\`the program there ${shut && shut[1]} (`) && bar.includes(`INPUT_SHUT.test(String(err || '')) ? t('${SHUT_KEY}')`) && [zh, ja].every((d) => d.includes(`"${SHUT_KEY}":`))),
+  ok(gateOf(!!shut) && verdictOf(read('src/agentd/attach-cli.js').includes(`\`the program there ${shut && shut[1]} (`) && bar.includes(`INPUT_SHUT.test(String(err || '')) ? t('${SHUT_KEY}')`) && [zh, ja].every((d) => d.includes(`"${SHUT_KEY}":`))),
     'B-4f35: beside «reconnecting» the page says that case in its own words (never «nothing is lost»): it knows it by the very line the attach writes; zh AND ja entries');
   ok(gateOf(!!late) && verdictOf(read('src/agentd/attach-cli.js').includes(`'the program there ${late && late[1]}. It still runs'`) && bar.includes(`INPUT_LATE.test(String(err || '')) ? t('${LATE_KEY}')`) && [zh, ja].every((d) => d.includes(`"${LATE_KEY}":`))), 'B-4f35: …and one that was given more than its machine keeps waiting has its own: it is not said to have closed anything');
   // …and at a conversation's end: what of a message could not go back is said beside its words
   const exitPart = (src) => { const i = src.indexOf("op.subtype === 'queue-putback' && op.by === 'exit'"), k = src.indexOf('return;', i); return i < 0 || k < 0 ? '' : src.slice(i, k); };
   const lostSaid = (part) => part.includes("if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));") && part.includes("if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));");
   ok(gateOf(!!exitPart(view)) && verdictOf(lostSaid(exitPart(view))), 'B-4f35: a message with a picture that comes back at a conversation\'s end: its words are back, and that the picture is not is said');
+  const ENDED_ACTS = '{n} answer(s) or command(s) did not reach the agent: it had ended', endSaid = (part) => part.startsWith("op.subtype === 'queue-putback' && op.by === 'exit' && (op.n > 0 || op.acts > 0 || op.images > 0 || op.others > 0)) {") && part.includes(`if (op.acts > 0) said.push(t('${ENDED_ACTS}', { n: op.acts }));`) && part.includes(`if (!(op.n > 0) && (op.images > 0 || op.others > 0)) said.push(t('${ONLY_KEY}'));`);
+  ok(verdictOf(endSaid(exitPart(view)) && [zh, ja].every((d) => d.includes(`"${ENDED_ACTS}":`))), 'B-4f35: …and an answer or a command that did not arrive before that end, or a message of attachments alone, is said there too, with no message beside it; zh AND ja entries');
+  ok(!endSaid(exitPart(view).replace(' || op.acts > 0', '')), 'RED (that branch for messages alone, in a copy): the count opens nothing');
   ok(!lostSaid(exitPart(view).replace(/^ +if \(op\.(images|others).*$/gm, '')), 'RED (the release\'s branch, those two lines cut): the picture is gone without a word');
   ok(verdictOf(read('src/message-window.js').includes("...(d.by === 'exit' || d.by === 'held' || d.by === 'unread' ? { by: d.by } : {})")), 'src/message-window.js: the meta op carries the causes «held» and «unread» as it carries «exit»');
 }
