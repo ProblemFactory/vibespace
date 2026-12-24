@@ -755,7 +755,7 @@ function messagesToAcpRecords(messages, session = {}) {
       for (const p of parts) if (p && p.type === 'file') lines.push(fileLine(p));
       const text = lines.join('\n').trim();
       if (!text) continue;
-      push({ ts, type: 'acp', kind: 'user', msgId: String(info.id || ''), content: [{ type: 'text', text }], peer: null });
+      push({ ts, type: 'acp', kind: 'user', msgId: String(info.id || ''), content: [{ type: 'text', text }], peer: null, replay: true });   // the store's id, not one VibeSpace sent
       continue;
     }
     if (info.role !== 'assistant') continue;

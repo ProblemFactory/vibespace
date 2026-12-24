@@ -305,6 +305,7 @@ class AcpMessageManager extends MessageWindow {
   // records — a hash of the record minus its timestamp.
   static recordKey(record) {
     const { ts, ...stable } = record || {};
+    if (stable.kind === 'user') delete stable.replay;   // where a message was read back from says nothing of what it is: its id stays the one it had
     let str;
     try { str = JSON.stringify(stable); } catch { str = String(record?.kind || ''); }
     return MessageWindow.hashKey(str);
@@ -778,7 +779,8 @@ class AcpMessageManager extends MessageWindow {
     // `userMessageIds`. Same stamp as the codex normalizer.
     if (msgId) { msg.webuiMsgId = msgId; this.userMessageIds.set(msgId, msg.id); }
     if (own) Object.assign(msg, own);
-    else if (msgId) msg.typed = true;   // sent from VibeSpace: the person's words, whatever tag they open with (message-manager userRecordOf's stamp)
+    else if (msgId && !rec.replay) msg.typed = true;   // sent from VibeSpace: the person's words, whatever tag they open with (message-manager userRecordOf's stamp).
+    // A record read back from a program's own store (`replay`) has the store's id: a prompt of VibeSpace's own stands in a person's place there too
     this._lastPromptText = text;
     if (emit) this._emit({ op: 'create', message: msg });
   }

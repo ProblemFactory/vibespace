@@ -236,7 +236,7 @@ function stepRecords(step, st, ctx = {}) {
     if (d) {
       const from = d.sender === ctx.parentId ? (ctx.parentName || 'Parent Agent') : `${d.sender.slice(0, 8)}`;
       out.push({ type: 'acp', kind: 'user', msgId: id, peer: { name: from, kind: 'peer', body: clip(d.content, max) }, content: [{ type: 'text', text: clip(d.content, max) }] });
-    } else if (step.type === 'USER_INPUT') out.push({ type: 'acp', kind: 'user', msgId: id, content: [{ type: 'text', text: clip(step.content, max) }] });
+    } else if (step.type === 'USER_INPUT') out.push({ type: 'acp', kind: 'user', msgId: id, content: [{ type: 'text', text: clip(step.content, max) }], replay: true });   // read from agy's store: its id, not one VibeSpace sent
     else out.push({ type: 'acp', kind: 'notice', level: 'info', text: clip(step.content, Math.min(max, 600)), noticeKind: 'agy-system' });
     return out;
   }
@@ -320,7 +320,7 @@ function conversationRecords(steps, { convId, max = 100000, maxSide = 20000 } = 
   for (const step of steps || []) {
     if (!step) continue;
     const key = `${convId}:${step.idx}`, ts = step.at ? new Date(step.at).toISOString() : null;
-    if (step.type === 'USER_INPUT') { const text = userTextOf(step); if (text) out.push({ ts, type: 'acp', kind: 'user', msgId: key, content: [{ type: 'text', text: clip(text, max) }], peer: null }); continue; }
+    if (step.type === 'USER_INPUT') { const text = userTextOf(step); if (text) out.push({ ts, type: 'acp', kind: 'user', msgId: key, content: [{ type: 'text', text: clip(text, max) }], peer: null, replay: true }); continue; }
     if (step.type === 'SYSTEM_MESSAGE') {
       const d = deliveredMessageOf(step.content);
       if (d) out.push({ ts, type: 'acp', kind: 'user', msgId: key, peer: { name: d.sender.slice(0, 8), kind: 'peer', body: clip(d.content, max) }, content: [{ type: 'text', text: clip(d.content, max) }] });

@@ -157,6 +157,7 @@ const TYPED_READ_MAX = 2e8, TYPED_LONG = 20000;   // about nanoseconds of a test
 const TYPED_HOLD = 1000;   // milliseconds from a message's first block
 const TYPED_LINES = 60000;   // marked makes four rules anew for each item of a list: about a fifth of a second
 const TYPED_DEEP = 50;   // lists and quotes in one another, emphasis in emphasis: what stands deeper is words
+let typedRead = [];   // the tokens of the message read last (its open fences are looked for in them: it is read once)
 let typedLeft = TYPED_READ_MAX, typedMost = TYPED_READ_MAX, typedUntil = Infinity;   // the message being read; an address that runs on across a CJK mark is read anew (_cjkAutolink) from what its message left
 const typedNow = () => performance.now();
 /** pays; true where the sum is spent, or the time is up (then nothing is left for what comes behind, either) */
@@ -212,7 +213,7 @@ let typedRules = null, typedLists = true;
 const TYPED_MD = new Marked({ tokenizer: {
   space(src) {   // the first rule marked asks in front of every block
     const { lexer } = this;
-    if (lexer.inlineTokens !== typedInline) { Object.assign(lexer, { inlineTokens: typedInline, blockTokens: typedBlocks }); typedLeft = typedMost = TYPED_READ_MAX; typedUntil = typedNow() + TYPED_HOLD; this.rules = typedRules ||= THREE(this.rules); typedLists = src.split('\n').length <= TYPED_LINES; }   // a message begins
+    if (lexer.inlineTokens !== typedInline) { Object.assign(lexer, { inlineTokens: typedInline, blockTokens: typedBlocks }); typedRead = lexer.tokens; typedLeft = typedMost = TYPED_READ_MAX; typedUntil = typedNow() + TYPED_HOLD; this.rules = typedRules ||= THREE(this.rules); typedLists = src.split('\n').length <= TYPED_LINES; }   // a message begins
     if (src.length < 2 || !typedSpent(3000)) return false;   // marked's own rule goes on (one character handed back here it would take for a line break, and drop)
     typedLeft = typedMost /= 2;
     return typedRest(src);   // the rest of the message, of an item or of a quote
@@ -278,8 +279,9 @@ const TYPED_MD = new Marked({ tokenizer: {
   },
 } });
 
+// (the escaped apostrophe of a tool's output; a message's own text comes from the sanitizer with the apostrophe raw, and there it ends the address)
 const IN_NAME = String.raw`(?:(?![\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}])[\p{L}\p{N}_%]|\/(?!&gt;))`;   // what may follow an apostrophe in a file's name
-const FILE_URL_RE = new RegExp(String.raw`(?<![\w/])file:\/\/?(?:'(?=${IN_NAME})|(?!&(?:lt|gt|quot|#39(?!;${IN_NAME}));)[^\s<>"'${'`'}])+`, 'giu');
+const FILE_URL_RE = new RegExp(String.raw`(?<![\w/])file:\/\/?(?:(?!&(?:lt|gt|quot|#39(?!;${IN_NAME}));)[^\s<>"'${'`'}])+`, 'giu');
 
 // An href or a link's text read back out of HTML (marked's and the sanitizer's entities, a numeric one) — escHtml'd again
 // wherever it is written.
@@ -1827,7 +1829,7 @@ class ChatRenderers {
     // a <task-notification> block when a background task/workflow completes —
     // previously invisible (see the normalizer's origin.kind note), now a
     // first-class dim card naming the task + status, full payload expandable.
-    const taskNotif = !sh && said === null && rawText.match(/<task-notification>[\s\S]*?<\/task-notification>/);   // …never what a line in the shell printed
+    const taskNotif = !sh && !cmd && said === null && rawText.match(/<task-notification>[\s\S]*?<\/task-notification>/);   // …never what a line in the shell printed, nor what a command was given
     let labelIcon = ''; // SVG prefix rendered outside escHtml (label text is escaped)
     if (taskNotif) {
       const tag = (name) => { const m = rawText.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`)); return m ? m[1].trim() : ''; };
@@ -1847,7 +1849,7 @@ class ChatRenderers {
       detail = [cut ? `!${sh.line}` : '', stripAnsi(sh.said).trimEnd()].filter(Boolean).join('\n\n');
     } else if (said !== null) {
       const words = stripAnsi(said), head = words.trim().split('\n', 1)[0].substring(0, 80), cut = head !== words.trim();
-      label = head ? head + (cut ? '…' : '') : t('(no output)');
+      label = head ? head + (cut ? '…' : '') : t('(empty)');   // the list's word for it
       if (cut) detail = words;
     } else if (cmd) {
       label = `/${cmd.name}`;
@@ -3219,7 +3221,7 @@ class ChatRenderers {
       let html = sanitizeHtml(this._fileHrefs(typed ? TYPED_MD.parse(text || '') : marked.parse(text || '')));
       html = conversationLinksHtml(html, { known: (id) => (this._subagentKnown ? this._subagentKnown(id) : true), t, escHtml }); // lane agy-subagent-cards: [x](conversation://<id>) opens that subagent
       html = this._wrapTables(html);
-      html = this._markOpenFences(text, html, typed ? TYPED_MD : marked); // lane chat-mermaid: a fence still being streamed stays code
+      html = this._markOpenFences(text, html, typed ? () => typedRead : undefined); // lane chat-mermaid: a fence still being streamed stays code
       html = this.linkify(html, { vsLinks, md: typed ? TYPED_MD : marked });
       if (vsLinks && streaming) html = streamTailWords(html, text);   // a door still being written stays words
       html = this._schemeAnchors(html, { vsLinks });   // lane setting-doors pick 1 (+ the option): [x](vibespace://settings/<key>) → the setting span (after linkify: its words are never re-linked)
@@ -3233,10 +3235,10 @@ class ChatRenderers {
    *  code block: its <pre> is marked `data-fence-open`, which mountDiagrams leaves alone; a CLOSED one becomes the
    *  diagram card (addDiagrams). Open/closed is read off marked's own tokens (diagramFences), matched to the drawn
    *  <pre>s in order; a count that disagrees keeps every one code (never a half-written diagram). */
-  _markOpenFences(text, html, md = marked) {
+  _markOpenFences(text, html, tokensOf = () => marked.lexer(text || '')) {
     if (!mayHoldDiagram(text)) return html;
     let fences;
-    try { fences = diagramFences(md.lexer(text || '')); } catch { return html; }
+    try { fences = diagramFences(tokensOf()); } catch { return html; }
     if (!fences.some((f) => !f.closed)) return html;
     const tpl = document.createElement('template');
     tpl.innerHTML = html; // html = sanitizeHtml's output (renderMarkdown); only an attribute of ours is added
@@ -3743,8 +3745,9 @@ class ChatRenderers {
   /**
    * A bare `file:` URL in text (Antigravity's tool output: «the full output in a file at file:///…») is ONE path span,
    * the URL as written its label. Before, the path rule linked its `///…` tail. Runs before the path pass, which skips
-   * the span it makes. The text is escaped: a bracket or a quote ends it in that form too. An apostrophe, raw or escaped, belongs to a name
-   * before a letter (`Bob's`) or a slash; not before the slash of a tag's end, nor before a letter of a script written without blanks (`'file:///a.txt'里`).
+   * the span it makes. The text is escaped: a bracket or a quote ends it in that form too. An apostrophe in a tool's output (escaped, `&#39;`)
+   * belongs to a name before a letter (`Bob's`) or a slash; not before the slash of a tag's end, nor before a letter of a script written without blanks
+   * (`'file:///a.txt'里`). In a message, an agent's or a person's, it is raw: it ends the address («see file:///srv/report.md's second part»).
    */
   linkifyFileUrls(text) {
     return this._linkifyBareText(text, (txt) => txt.replace(FILE_URL_RE, (raw) => {
