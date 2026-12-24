@@ -2217,7 +2217,7 @@ leg('§3 IN-PROCESS ㊳ A CUT SCAN PROVES NOTHING — AND IS AN ANSWER: what a s
     if (ST.split(A).length !== 2) ok(false, `ANCHOR (src/jobs.js start): ${JSON.stringify(A)} — found ${ST.split(A).length - 1} time(s): the control builds nothing`);
     else {
       const dir3 = tmp('vs-jobs-mem-'), E3 = engine(dir3, { memorySample: { stopMs: 2000 } });
-      E3.start = new Function('M', 'now', 'return function ' + ST.replace(A, '      if (false && cut0) {   /* MUTANT: the press kept behind a standing stamp */') + ';')(M, () => Date.now());   // eslint-disable-line no-new-func
+      E3.start = new Function('M', 'now', 'oneTimeOver', 'return function ' + ST.replace(A, '      if (false && cut0) {   /* MUTANT: the press kept behind a standing stamp */') + ';')(M, () => Date.now(), () => null);   // eslint-disable-line no-new-func   (B-f576: a service has no schedule, so no time of it is past)
       const c2 = deadJob(dir3, 'jb-cutscan4', { kind: 'service', state: 'down', desiredUp: false });
       Object.assign(c2.runs[0], { endedAt: Date.now() - 1000, cause: 'ok', left: { n: 1, kept: true, pids: [[DEAD, 12345]], boot: BOOT, cut: { at: Date.now() - 500, why: 'could not check 100 of 3100 processes for what it left running' } } }); E3.jobs.set(c2.id, c2);
       MEMBERS.set(c2.id, () => Object.assign([], { scan: { scanned: 3100, total: 3100, unreadable: 0, others: 0, cut: false } }));
