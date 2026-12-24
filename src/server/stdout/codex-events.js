@@ -136,9 +136,11 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             }
           }
           // THE SANDBOX AND THE APPROVAL IT RUNS UNDER, in the wrapper's own words, whoever changed them (src/mode-reach.js): kept with the conversation, for a restart hears no record again
-          if (msg.type === 'wrapper_meta') {
-            const said = require('../../mode-reach.js').codexSaid(payload), was = session._modeSaid || {};
-            if (said && (said.sandbox !== was.sandbox || said.approval !== was.approval)) { session._modeSaid = said; changed = true; }
+          // …and what the turn that begins runs under (its turn_context), for a mode picked while a turn runs holds from the next one on; and, in the memory alone, which command a person said yes to while it runs
+          {
+            const reach = require('../../mode-reach.js'), said = reach.codexHears(session._modeSaid, msg.type, payload);
+            if (said) { session._modeSaid = said; changed = true; }
+            reach.noteCommand(session, msg);
           }
           // A mid-life thread id change (thread/fork, a resume that minted a
           // new id) re-points the session here AND the normalizer's ledger-key

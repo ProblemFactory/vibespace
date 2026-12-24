@@ -1318,7 +1318,7 @@ class MountManager {
   directPaceOf(id) { const m = this._state.mounts.find((x) => x.id === id); return this._directOk(m) ? this._directPace(m) : { flags: [], names: [], oneAtATime: false }; }
   /** The storages an agent may be granted directly — key-less (nothing decrypted): their ids, names, kinds and pace. */
   directStorages() {
-    return this._state.mounts.filter((m) => this._directOk(m)).map((m) => { const p = this._directPace(m); return { mountId: m.id, name: m.name || m.id, type: m.type || 's3', paced: p.names, oneAtATime: p.oneAtATime }; });
+    return this._state.mounts.filter((m) => this._directOk(m)).map((m) => { const p = this._directPace(m); return { mountId: m.id, name: m.name || m.id, type: m.type || 's3', backend: m.rcloneType || null, paced: p.names, oneAtATime: p.oneAtATime }; });
   }
   /** The storage's remote AS RCLONE NAMES IT (`VS:` and its root) — it decrypts, so null while the vault is locked or the record
    *  cannot be read; the agent writes its paths with it (no path grammar of ours) */

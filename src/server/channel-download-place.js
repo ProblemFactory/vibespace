@@ -81,24 +81,26 @@ function create({ safeFs = () => null, dataDir = null, homedir = () => os.homedi
   }
   /** `target` = the download's destination as the command says it · `cwd` = the run's folder · `folder` = the conversation's own, by the
    *  hub's record · `file` = the destination names a file (copyto) · `backups` = the values of its --backup-dir. → `{ ok: true, path }`
-   *  (a read) | `{ ok: false, path (null = not known), lands, why, busy }` (a change; `lands` = every place, for the card; `why` = words an agent and its
-   *  user read; `busy` = nothing speaks against the places but that no file worker was free: asked again in a moment it can be a read). */
-  async function judge({ target, cwd, folder = null, file = false, backups = [] } = {}) {
+   *  (a read) | `{ ok: false, path (null = not known), lands, why, said, inside, busy }` (a change; `lands` = every place, for the card; `why` = words an agent and its
+   *  user read; `said` = of the places alone, `inside` = the places that are none; `busy` = nothing speaks against the places but that no file worker was free: asked again in a moment it can be a read).
+   *  `places` (r17035): the same look at whatever a command changes here, [{ path, file }], for a conversation whose mode keeps to its folder (src/mode-reach.js) */
+  async function judge({ target, cwd, folder = null, file = false, backups = [], places = null } = {}) {
     const home = homedir(), st = { until: performance.now() + judgeMs, busy: false }, from = await realOf(cwd, st);
     const placeOf = async (word, asFile) => {
       const asked = String(word == null ? '' : word), lexical = from ? path.resolve(from, asked) : null, real = await realOf(lexical, st);
       const above = asFile && real && lexical !== '/' ? await realOf(path.dirname(lexical), st) : null;
       return { asked, lexical, real, asFile, beside: above ? path.join(above, path.basename(lexical)) : null, busy: st.busy };   // busy: at ITS end, so a dead link found before is not laid to the workers
     };
-    const first = await placeOf(target, file), seconds = [];
-    for (const b of backups) seconds.push(await placeOf(b, false));
+    const all = [];
+    for (const p of places || [{ path: target, file }, ...backups.map((b) => ({ path: b, file: false }))]) all.push(await placeOf(p.path, p.file));
+    const [first, ...seconds] = all;
     const rFolder = await realOf(folder, st), rHome = await realOf(home, st), rData = await realOf(dataDir, st);
     const unseen = [...(!folder || rFolder ? [] : ['this conversation\'s own folder']), ...(rHome ? [] : ['the home folder']), ...(!dataDir || rData ? [] : ['VibeSpace\'s own data folder'])];   // what the place could not be held against
     const found = (p) => !!(p.real && (!p.asFile || p.beside)), known = (p) => found(p) && !!rHome && (!dataDir || !!rData);
     const holds = (p) => [home, rHome, dataDir, rData].some((d) => d && under(d, p.real));
     const ruled = (candidates, allow) => BV.writePathVerdict(candidates, { allow, homes: [home, rHome].filter(Boolean), dataDir: [dataDir, rData].filter(Boolean), sessionRoot: rFolder });
     const reads = (p, allow) => known(p) && !holds(p) && !ruled([{ file: p.asked, paths: [p.lexical, p.real] }, ...(p.beside && p.beside !== p.real ? [{ file: p.asked, paths: [p.beside] }] : [])], allow);
-    let bad = [first, ...seconds].filter((p) => !reads(p, []));
+    let bad = all.filter((p) => !reads(p, []));
     if (bad.some((p) => known(p) && !holds(p))) {
       const others = [];
       for (const [name, dir] of [['the temp folder', tmpdir()], ['~/Downloads', path.join(home, 'Downloads')]]) { const real = await realOf(dir, st); if (real) others.push(real); else unseen.push(name); }
@@ -107,20 +109,22 @@ function create({ safeFs = () => null, dataDir = null, homedir = () => os.homedi
     if (!bad.length) return { ok: true, path: first.real };
     const own = rFolder || folder ? shown(rFolder || folder) : 'not known here', temp = `the temp folder (${shown(tmpdir())})`;
     const shut = !!rFolder && !!ruled([{ file: 'a', paths: [path.join(rFolder, 'a')] }], []), kept = shut && rFolder.split('/').some((c) => BV.SECRET_COMPONENTS.includes(c));
-    const rule = shut ? `this conversation's own folder (${own}) ${kept ? 'lies in a settings, key or .git folder' : 'is closed to it'}, so a download is a read only under ${temp} or ~/Downloads: name one of those; anywhere else it is a change on this machine`
-      : `a download is a read only under this conversation's own folder (${own}), ${temp} or ~/Downloads, and never in a settings, key or .git folder or VibeSpace's own data; anywhere else it is a change on this machine`;
+    const ownShut = `this conversation's own folder (${own}) ${kept ? 'lies in a settings, key or .git folder' : 'is closed to it'}`, inside = shut ? `${temp} or ~/Downloads (${ownShut})` : `this conversation's own folder (${own}), ${temp} or ~/Downloads, and never in a settings, key or .git folder or VibeSpace's own data`;
+    const rule = shut ? `${ownShut}, so a download is a read only under ${temp} or ~/Downloads: name one of those; anywhere else it is a change on this machine`
+      : `a download is a read only under ${inside}; anywhere else it is a change on this machine`;
     const where = (p) => (p.beside && p.beside !== p.real ? `${p.real} or ${p.beside}` : p.real || 'a place that could not be told when it was asked');
     // the place is told, but not what it was to be held against, and nothing seen so far settles it: that is not «it lies elsewhere»
     const open = (p) => found(p) && !holds(p) && unseen.length > 0 && (!known(p) || reads(p, [p.lexical, p.real, p.beside].filter(Boolean)));
     const waits = (p) => (found(p) ? open(p) && st.busy : p.busy);
     const said = (p) => {
-      const word = p === first ? `«${shown(p.asked)}»` : `the --backup-dir «${shown(p.asked)}» (the files it replaces go there)`;
-      if (waits(p)) return `where ${word} would land was not looked at in full: VibeSpace's file workers were all busy, or not up yet. That is no word about the place: try again in a moment`;
-      if (!found(p)) return `where ${word} would land could not be told now (a folder on the way does not answer, cannot be read or is a file, or a link leads nowhere)`;
-      if (holds(p)) return `${word} is ${shown(p.real)}, which holds a whole home folder or VibeSpace's own data, and a folder of the storage could replace the settings in it: name ${p === first ? 'the file (copyto … ./report.pdf) or ' : ''}a folder of its own`;
-      return `${word} would land at ${shown(p.real)}${p.beside && p.beside !== p.real ? ` or ${shown(p.beside)}` : ''}${open(p) ? `, and ${unseen.join(' and ')} could not be looked at now, so it is not known whether a read may write there` : ''}`;
+      const word = places || p === first ? `«${shown(p.asked)}»` : `the --backup-dir «${shown(p.asked)}» (the files it replaces go there)`, is = places ? 'is' : 'would land';
+      if (waits(p)) return `where ${word} ${is} was not looked at in full: VibeSpace's file workers were all busy, or not up yet. That is no word about the place: try again in a moment`;
+      if (!found(p)) return `where ${word} ${is} could not be told now (a folder on the way does not answer, cannot be read or is a file, or a link leads nowhere)`;
+      if (holds(p)) return `${word} is ${shown(p.real)}, which holds a whole home folder or VibeSpace's own data${places ? '' : `, and a folder of the storage could replace the settings in it: name ${p === first ? 'the file (copyto … ./report.pdf) or ' : ''}a folder of its own`}`;
+      return `${word} ${is} at ${shown(p.real)}${p.beside && p.beside !== p.real ? ` or ${shown(p.beside)}` : ''}${open(p) ? `, and ${unseen.join(' and ')} could not be looked at now, so it is not known whether ${places ? 'that is inside' : 'a read may write there'}` : ''}`;
     };
-    return { ok: false, path: first.real, lands: [where(first), ...seconds.map((p) => `the files it replaces go to ${where(p)}`)].join('; '), why: `${bad.map(said).join('; ')}; ${rule}`, busy: bad.every(waits) };
+    const saidAll = bad.map(said).join('; ');
+    return { ok: false, path: first.real, lands: [where(first), ...seconds.map((p) => `the files it replaces go to ${where(p)}`)].join('; '), why: `${saidAll}; ${rule}`, said: saidAll, inside, busy: bad.every(waits) };
   }
   return { judge };
 }

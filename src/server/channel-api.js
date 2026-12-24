@@ -35,7 +35,7 @@ const TAIL_BYTES = 4 * 1024 * 1024;      // …read backwards from its end, neve
 const PROPOSALS_KEEP = 200;
 const TOKEN_KEYS = /^(access_token|refresh_token|id_token|tenant_access_token|app_access_token|user_access_token|client_secret|authorization|password|secret)$/i;
 
-function create({ dataDir, engine, conversations = null, streamIdleMs = null, streamHeadMs = null, streamTotalMs = null, keptIndexMax = null, getMounts = () => null, downloadPlace = null /* row B-b9e9: async ({ target, cwd, folder, file, backups }) → where a storage's download lands (channel-download-place.js judge); none handed = no download is a read */, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
+function create({ dataDir, engine, conversations = null, streamIdleMs = null, streamHeadMs = null, streamTotalMs = null, keptIndexMax = null, getMounts = () => null, downloadPlace = null /* row B-b9e9: async ({ target, cwd, folder, file, backups }) → where a storage's download lands, or ({ places, cwd, folder }) → where a command changes something here (channel-download-place.js judge); none handed = no download is a read, and no place is known */, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
   if (!dataDir) throw new Error('channel-api: dataDir is required');
   const eng = () => (typeof engine === 'function' ? engine() : engine);
   const dir = path.join(dataDir, 'channels');
@@ -285,13 +285,13 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   /** A credential id → its kind + declared row + bearer + meter. A Channels account id (the engine hands its adapter's
    *  row), or `mount:<id>` (a storage mount's lent client — D3; its row is the mounts' declaration). */
   /** B-1e09 (主开发 r14128): the storages an agent may use DIRECTLY (rclone over the storage's own remote) — every top-level record
-   *  rclone runs, key-less: {mountId, name, type, paced, oneAtATime} */
+   *  rclone runs, key-less: {mountId, name, type, backend (a custom one's rclone kind), paced, oneAtATime} */
   const directStorages = () => { const m = getMounts(); try { const l = m && typeof m.directStorages === 'function' ? m.directStorages() : null; return Array.isArray(l) ? l : []; } catch { return []; } };   // no mounts here (a world without them): none, never a throw
   // a storage credential's source word — its own line (test-mount-argv ⑫ reads a 'mount' cell beside a word spelling rclone as a hand-built argv)
   const MOUNT_SOURCE = 'mount';
   const directOf = (id) => directStorages().find((s) => `mount:${s.mountId}` === id) || null;
   /** the rclone road a storage credential carries (the remote's name every child knows it by; the flags of its pace) */
-  const rcloneRoad = (d) => (d ? { rclone: { name: 'VS' }, paced: d.paced || [], oneAtATime: !!d.oneAtATime } : {});
+  const rcloneRoad = (d) => (d ? { rclone: { name: 'VS', ...(d.backend ? { kind: d.backend } : {}) }, paced: d.paced || [], oneAtATime: !!d.oneAtATime } : {});
   function credentialOf(cred) {
     const id = String(cred || '');
     if (id.startsWith('mount:')) {
@@ -478,7 +478,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (outer) { if (outer.aborted) onOuter(); else outer.addEventListener('abort', onOuter, { once: true }); }
     directRuns.add(entry);
     let r;
-    const mayStart = () => (tierNow(ctx, cred).tier === 'none' ? noTier(ctx) : null);   // r14162 N3: asked again after the folder's await, synchronously before the spawn
+    const mayStart = () => (tierNow(ctx, cred).tier === 'none' ? noTier(ctx) : typeof opts.modeAgain === 'function' ? opts.modeAgain() : null);   // r14162 N3: asked again after the folder's await, synchronously before the spawn
     try { r = await M.runDirect(mountId, argv, { cwd: opts.cwd || (req.headers && req.headers['x-rclone-cwd']) || null, signal: ac.signal, outMax: F.RESPONSE_MAX, totalMs: F.STREAM_TOTAL_MS, onStart: opts.onStart || null, mayStart, endAtCut: F.RCLONE_RESULT_ON_STDOUT.includes(String(args[0] || '')) }); }
     finally { directRuns.delete(entry); if (outer) { try { outer.removeEventListener('abort', onOuter); } catch { } } }
     const started = !!(r && (r.started === true || r.exitCode != null));
@@ -936,33 +936,57 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
    *  directory rides in a header the digest covers, so an approved card runs where it was asked). A conversation on another machine
    *  is not served yet (device_road_later).
    *  Row B-b9e9 (主开发 r16388): A DOWNLOAD IS WRITTEN ON THIS MACHINE, so the place it lands in decides its class, and the hub judges it
-   *  (channel-download-place.js), its --backup-dir with it. Not a read there = a change on every step below: the tier, the card, the kept line. */
+   *  (channel-download-place.js), its --backup-dir with it. Not a read there = a change on every step below: the tier, the card, the kept line.
+   *  THE CONVERSATION'S MODE (src/mode-reach.js, by the agent's route): `modeSays(at)` = its refusal where the mode changes nothing; `modeKeeps(at, look)` = the one where its promise is its FOLDER (主开发 r17002 / r17035) and
+   *  nobody was asked. There a command that would run WITH NO CARD changes only places inside the conversation's own folder, the temp folder and ~/Downloads, each looked at; one whose words name no place is refused too.
+   *  Not by the command's name: under Full trust none of them has a card. Where a card comes, a person's yes counts, as ever */
   async function callRclone(ctx, input, cred, c, tr, line, cameAt) {
     const asked = { method: 'RCLONE', host: cred, path: String((input.rclone || [])[0] || '').slice(0, 60), query: [] };
     if (input.remote === true) { line(asked, { verdict: 'refused', code: 'device_road_later' }); return { ok: false, code: 'device_road_later', error: 'a direct run for a conversation on another machine is not here yet — a run starts for conversations on this machine only' }; }
     const v = F.validateRclone(c, input.rclone, { paced: c.paced || [] });
     if (!v.ok) { line(asked, { verdict: 'refused', code: v.code }); return v; }
     // the asking conversation's mode (src/mode-reach.js, asked by the agent's route): where it changes nothing, a command that changes something ON THIS MACHINE is refused by name, before any place is looked at and before any card
-    { const at = F.rcloneChangesHere(input.rclone, (c.rclone && c.rclone.name) || 'VS'), no = at.here !== 'nothing' && typeof input.modeSays === 'function' ? input.modeSays(at) : null; if (no) { line(v.req, { verdict: 'refused', code: no.code }); return { ok: false, code: no.code, error: no.error }; } }
+    const at = F.rcloneChangesHere(input.rclone, (c.rclone && c.rclone.name) || 'VS', { kind: (c.rclone && c.rclone.kind) || null });
+    const nothing = () => { const no = at.here !== 'nothing' && typeof input.modeSays === 'function' ? input.modeSays(at) : null; return no && { ok: false, code: no.code, error: no.error }; };
+    const changesNothing = () => { const no = nothing(); if (no) line(v.req, { verdict: 'refused', code: no.code }); return no; };
+    { const no = changesNothing(); if (no) return no; }
     // r14130 M4 (a): a run with NO absolute folder is refused by name — never the hub's own folder (the CLI always hands one; a card carries its own)
     const cwd = typeof input.cwd === 'string' && path.isAbsolute(input.cwd) && input.cwd.length <= 4096 ? input.cwd : null;
     if (!cwd) { line(asked, { verdict: 'refused', code: 'cwd_refused' }); return { ok: false, code: 'cwd_refused', error: 'the run\'s folder is not an absolute path here — run the command from your own folder (the CLI hands it); nothing ran' }; }
     let req = { ...v.req, headers: { 'x-rclone-cwd': cwd } };
     // r14130 M2: NO SHAPE for a command in this unit (a shape over a command line swallows words: one approved command would stand for another)
-    let cls = v.cls, unlooked = null, landsSay = v.form ? ` — this copy is a change by its words: ${v.form}` : '';
+    let cls = v.cls, unlooked = null, look = null, landsSay = v.form ? ` — this copy is a change by its words: ${v.form}` : '';
     const touch = { op: 'api', adapterId: cred, title: `rclone ${req.path}`.slice(0, 200), kind: c.kind };
-    if (typeof v.lands === 'string') {
+    /** one look at places of this machine → the refusal that ends the call here, or null (`look` holds what it said) */
+    const looked = async (asks) => {
       // r16409 C5: the budget first (and again below, after the look): a conversation that has spent it costs the hub's file workers nothing
       const spent = F.budgetCheck(stamps.get(`${cred}|${ctx.id}`) || [], now(), { perDay: tr.perDay });
       if (!spent.ok) { line(req, { verdict: 'refused', code: spent.code }); return { ...spent, touch }; }
-      let at = null;
-      try { at = typeof downloadPlace === 'function' ? await downloadPlace({ target: v.lands, cwd, folder: typeof input.folder === 'string' ? input.folder : null, file: v.cmd === 'copyto', backups: v.backups }) : null; } catch { at = null; }
-      // the card says where the links lead too, in the frozen record (the digest covers it), beside the folder it runs in
-      if (!at || at.ok !== true) { cls = 'write'; req = { ...req, headers: { ...req.headers, 'x-rclone-lands': (at && at.lands) || 'a place that could not be told when it was asked' } }; landsSay = ` — this download is a change: ${(at && at.why) || 'where it would land could not be judged now'}`; unlooked = at && at.busy === true ? at.why : null; }
-      // the look is an await: the tier is asked again, and a caller who left files no card
-      if (input.signal && input.signal.aborted) { line(req, { verdict: 'refused', code: 'caller-gone' }); return { ok: false, started: false, code: 'caller-gone', error: 'the asking call ended while the download\'s place was judged — nothing ran' }; }
+      try { look = typeof downloadPlace === 'function' ? await downloadPlace({ ...asks, cwd, folder: typeof input.folder === 'string' ? input.folder : null }) : null; } catch { look = null; }
+      look = look || { ok: false };
+      // the look is an await: the mode and the tier are asked again, and a caller who left files no card
+      if (input.signal && input.signal.aborted) { line(req, { verdict: 'refused', code: 'caller-gone' }); return { ok: false, started: false, code: 'caller-gone', error: 'the asking call ended while the places it names were looked at — nothing ran' }; }
+      { const no = changesNothing(); if (no) return no; }
       tr = tierNow(ctx, cred);
       if (tr.tier === 'none') { const no = noTier(ctx); line(req, { verdict: 'refused', code: no.code }); return no; }
+      return null;
+    };
+    if (typeof v.lands === 'string') {
+      const end = await looked({ target: v.lands, file: v.cmd === 'copyto', backups: v.backups });
+      // the card says where the links lead too, in the frozen record (the digest covers it), beside the folder it runs in
+      if (look && look.ok !== true) { cls = 'write'; req = { ...req, headers: { ...req.headers, 'x-rclone-lands': look.lands || 'a place that could not be told when it was asked' } }; landsSay = ` — this download is a change: ${look.why || 'where it would land could not be judged now'}`; unlooked = look.busy === true ? look.why : null; }
+      if (end) return end;
+    }
+    // a download with a flag behind its paths that is not read here: by its class a read, and nobody can say what else it writes. In a mode that keeps to its folder it is a change like any other whose words do not say
+    if (cls === 'read' && at.here !== 'nothing' && !at.places && typeof input.modeKeeps === 'function' && input.modeKeeps(at, null)) { cls = 'write'; landsSay = ` — in your conversation's mode this command is a change: it ${at.why}. ${at.form}`; }
+    const runsUnasked = () => { const x = F.verdict({ tier: tr.tier, cls, sensitive: v.sensitive }); return x.ok && x.action !== 'propose'; };
+    const keeps = (o) => (typeof input.modeKeeps === 'function' && at.here !== 'nothing' && runsUnasked() ? input.modeKeeps(at, o) : null);
+    const kept = () => (at.places && look && look.ok === true ? null : keeps(at.places ? look || { ok: false } : null));
+    if (keeps()) {
+      if (at.places && !look) { const end = await looked({ places: at.places }); if (end) return end; }   // a download's own places were looked at above, all of them
+      const no = kept();
+      if (no && at.places && look.busy === true) { line(req, { verdict: 'refused', code: 'place_busy' }); return { ok: false, code: 'place_busy', error: `${look.said} — nothing ran`, touch }; }
+      if (no) { line(req, { verdict: 'refused', code: no.code }); return { ok: false, code: no.code, error: no.error, touch }; }
     }
     const vd = F.verdict({ tier: tr.tier, cls, sensitive: v.sensitive });
     // r16453: no file worker was free, so nothing is known against the place: a refusal to try again, and NO card (the second try runs as a read, and
@@ -988,7 +1012,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
     const callAt = Date.now();
     const askStop = input.signal && typeof input.signal.addEventListener === 'function' ? input.signal : null;   // the asking call's own stop
-    const r = await runRclone(ctx, cred, c, req, { cwd, signal: askStop });
+    // the mode once more, where nothing waits any longer: the run's folder is looked at first, and a first run on a storage can wait for its sign-in
+    const modeAgain = () => { const no = nothing(); if (no) return no; const k = kept(); return k && { ok: false, code: k.code, error: k.error }; };
+    const r = await runRclone(ctx, cred, c, req, { cwd, signal: askStop, modeAgain });
     const trusted = vd.why === 'write-all' && v.sensitive ? { trust: 'write-all', sensitive: v.sensitive } : {};
     const ran = r.started === true;
     // r14146 R4: a command that STARTED is a line that says it ran (exit-N, or ended:<why> — its bound, the caller leaving, a lock); a

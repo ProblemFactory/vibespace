@@ -1923,7 +1923,7 @@ function jobAuth(req, res) {
   return { jm, caller: jobsCaller(hit[0], hit[1]), session: hit[0], sessionId: hit[1] };
 }
 const jobModel = require('./job-model.js');
-const { modeDoor, isReminder } = require('./mode-reach.js'), modeRefusal = modeDoor(adapterRegistry);
+const { modeDoor, folderDoor, folderSays, behindYes, yesBeside, isReminder, KEPT: MODE_KEPT } = require('./mode-reach.js'), modeRefusal = modeDoor(adapterRegistry), modeOwnFolder = folderDoor(adapterRegistry);
 const { has: hasHarness, get: getHarness } = require('./harnesses');
 /** S6: does this session's harness honour SessionStart hook output? (claude
  *  yes; codex runs the hook but ignores it — its teaching rides the wrapper's
@@ -2973,7 +2973,7 @@ app.get('/api/agent/channels/watches', (req, res) => {
 const rawApi = () => { const c = channelsEngine(); return c && c.rawApi ? c.rawApi : null; };
 // lane inline-receipts-compose-api: the API proposals' cards (src/server/channel-api-cards.js) — `collect` = the CLI waiting on one
 const apiCardsOf = () => { const c = channelsEngine(); return c && c.apiCards && typeof c.apiCards.collect === 'function' ? c.apiCards : null; };
-const API_STATUS = Object.freeze({ api_unread: 503, owner_unread: 503, owner_not_shown: 409, api_rclone_refused: 400, 'spawn-failed': 503, 'mount-unreadable': 409, api_rclone_failed: 502, cwd_refused: 400, hidden_chars: 400, storage_blocked: 503, storage_busy: 429, storage_limited: 503, place_busy: 503, mode_changes_nothing: 403, device_road_later: 403, 'mount-gone': 404, vault_locked: 423, groups_unreadable: 503, api_groups_unread_bound: 503, api_stream_head: 400, api_stream_empty: 502, api_stream_slow: 504, api_stream_stopped: 409, api_stream_write: 400, api_stream_mount: 400, api_stream_off: 409, api_stream_needs_approval: 409, api_stream_too_large: 413, api_stream_disk: 507, api_stream_broken: 502, api_stream_gone: 410, api_file_removed_with_account: 410, api_file_gone: 410, api_not_granted: 403, api_tier_read: 403, api_pending: 202, api_host_refused: 400, api_header_refused: 400, api_bad_request: 400, api_body_too_large: 413, api_budget: 429, api_redirect_unjudged: 502, api_redirect_loop: 502, api_cred_expired: 409, api_cred_unsupported: 409, api_vendor_unreachable: 502, 'not-found': 404, 'store-blocked': 503 });   // B-f276 (r3230's table): a held store's refusal by name, never a 500
+const API_STATUS = Object.freeze({ api_unread: 503, owner_unread: 503, owner_not_shown: 409, api_rclone_refused: 400, 'spawn-failed': 503, 'mount-unreadable': 409, api_rclone_failed: 502, cwd_refused: 400, hidden_chars: 400, storage_blocked: 503, storage_busy: 429, storage_limited: 503, place_busy: 503, mode_changes_nothing: 403, mode_keeps_folder: 403, device_road_later: 403, 'mount-gone': 404, vault_locked: 423, groups_unreadable: 503, api_groups_unread_bound: 503, api_stream_head: 400, api_stream_empty: 502, api_stream_slow: 504, api_stream_stopped: 409, api_stream_write: 400, api_stream_mount: 400, api_stream_off: 409, api_stream_needs_approval: 409, api_stream_too_large: 413, api_stream_disk: 507, api_stream_broken: 502, api_stream_gone: 410, api_file_removed_with_account: 410, api_file_gone: 410, api_not_granted: 403, api_tier_read: 403, api_pending: 202, api_host_refused: 400, api_header_refused: 400, api_bad_request: 400, api_body_too_large: 413, api_budget: 429, api_redirect_unjudged: 502, api_redirect_loop: 502, api_cred_expired: 409, api_cred_unsupported: 409, api_vendor_unreachable: 502, 'not-found': 404, 'store-blocked': 503 });   // B-f276 (r3230's table): a held store's refusal by name, never a 500
 const apiAnswer = (res, r) => {
   const { touch, ...out } = r || {};
   if (out.ok) return res.json(out);
@@ -2989,6 +2989,20 @@ const FILE_SAYS = Object.freeze({
 /** a storage command that changes something on this machine (`at`: src/channel-api.js rcloneChangesHere), or a file the tool would write (`here`: 'saves' a call's answer, 'kept' a streamed answer the hub holds, 'outcome' of a card a person answers; `id`: that answer's or that card's), asked by a conversation whose mode changes nothing → its refusal, or null */
 const storageModeRefusal = (s, at) => modeRefusal(s, { command: 'vibespace-channels api', ...(FILE_SAYS[at.here] ? FILE_SAYS[at.here](at.id) : { did: at.here === 'writes' ? `Nothing ran: this command ${at.why}.` : `Nothing ran: this command ${at.why}, so whether it changes anything on the VibeSpace machine cannot be told.`,
   goOn: 'go on with what changes nothing there: lsf, lsjson, cat and size read the storage' }) });
+const CHANNELS_TOOL = 'vibespace-channels';
+/** …and where the mode's promise is its folder and nobody was asked: `at` as above, `look` what the hub's look at its places said (src/server/channel-download-place.js), null where its words name none → the refusal, or null */
+const storageKeepsFolder = (s, at, look = null) => {
+  const r = modeOwnFolder(s, { command: 'vibespace-channels api' });
+  if (!r) return null;
+  const did = look ? `Nothing ran: this would write outside your conversation's folder: ${look.said || 'where it would write could not be told now'}.` : `Nothing ran: this command ${at.why}, so it cannot be held to your conversation's folder.`;
+  const way = look ? `Without asking, a storage command changes only what is under ${look.inside || 'this conversation\'s own folder, the temp folder or ~/Downloads'}: name a place there, and move it on from there with your own tools; your program answers for that itself (it asks its person, or refuses).` : at.form;
+  const beside = yesBeside(s, CHANNELS_TOOL) ? ' A yes your person gave this command counts here where the command shown names this very call, written out: its paths in full, no variable, no step of a script.' : '';
+  return { code: MODE_KEPT, error: folderSays(r, { terminal: s.mode !== 'chat', did: `${did}${beside}`, way, person: 'set this storage to ask each time: then a card asks them' }) };
+};
+const OWN_FLAGS = new Map([['--why', 2], ['--wait', 1]]);   // the tool's own words that may stand between the credential and the command, each with its value (data/bin/vibespace-channels rcloneCutAt)
+/** did a person say yes, in the program itself, to this very storage command while it runs? (src/mode-reach.js behindYes) Its folder counts where one of its places hangs on it */
+const storageSaidYes = (s, cred, args, cwd) => (at) => behindYes(s, { tool: CHANNELS_TOOL, cwd: at.places && at.places.every((p) => p.path[0] === '/') ? null : cwd,
+  is: (w) => { let i = 2; while (OWN_FLAGS.has(w[i])) i += OWN_FLAGS.get(w[i]); const call = ['rclone', ...args], rest = w.slice(i); return w[0] === 'api' && w[1] === cred && rest.length === call.length && call.every((a, k) => a === rest[k]); } });
 app.post('/api/agent/channels/api', async (req, res) => {
   const hit = agentSession(req, res);
   if (!hit) return;
@@ -3004,8 +3018,9 @@ app.post('/api/agent/channels/api', async (req, res) => {
   // B-3774 (b) / r8348: a streamed read carries the hub's own session key (the orphans' judge) and STOPS when this call's connection closes
   // before its answer (the agent's turn interrupted): nothing is kept for a caller who is gone
   const stop = b.stream === true || Array.isArray(b.rclone) ? new AbortController() : null;   // B-1e09: a direct rclone run ends with a caller who is gone too
+  const rclone = Array.isArray(b.rclone) ? b.rclone.map((x) => String(x)) : null, cwd = typeof b.cwd === 'string' ? b.cwd : (s && typeof s.cwd === 'string' ? s.cwd : null), saidYes = rclone ? storageSaidYes(s, b.cred, rclone, cwd) : () => false;
   if (stop) res.on('close', () => { if (!res.writableFinished) stop.abort(); });
-  try { r = await api.call(channelPrincipal(s, id), { cred: b.cred, method: b.method, host: b.host, path: b.path, query: b.query, headers: b.headers, body, why: typeof b.why === 'string' ? b.why : null, stream: b.stream === true, saves: b.saves === true, modeSays: (at) => storageModeRefusal(s, at), ...(Array.isArray(b.rclone) ? { rclone: b.rclone.map((x) => String(x)), cwd: typeof b.cwd === 'string' ? b.cwd : (s && typeof s.cwd === 'string' ? s.cwd : null), folder: ownFolderOf(s) /* B-b9e9: the conversation's own folder by the hub's record */, remote: require('./session-schema.js').onAnotherMachine(s), signal: stop.signal } : {}), ...(stop ? { sess: id, signal: stop.signal } : {}) }); }   // B-3774 (b): `stream` — a read kept as a file
+  try { r = await api.call(channelPrincipal(s, id), { cred: b.cred, method: b.method, host: b.host, path: b.path, query: b.query, headers: b.headers, body, why: typeof b.why === 'string' ? b.why : null, stream: b.stream === true, saves: b.saves === true, modeSays: (at) => (saidYes(at) ? null : storageModeRefusal(s, at)), ...(rclone ? { modeKeeps: (at, look) => (saidYes(at) ? null : storageKeepsFolder(s, at, look)), rclone, cwd, folder: ownFolderOf(s) /* B-b9e9: the conversation's own folder by the hub's record */, remote: require('./session-schema.js').onAnotherMachine(s), signal: stop.signal } : {}), ...(stop ? { sess: id, signal: stop.signal } : {}) }); }   // B-3774 (b): `stream` — a read kept as a file
   catch (e) { return chanFail(res, e); }
   if (r && r.touch) touchChannel(id, [r.touch]);
   // lane inline-receipts-compose-api: `collect` (`api … --wait`) on a call that filed a proposal = the CLI waits on it now —

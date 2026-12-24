@@ -81,7 +81,7 @@ const CASES = [
   ['a folder that holds VibeSpace\'s data', '..', at('hub/data'), at('hub'), false],
   ['a copyto to a name elsewhere that is a link into ~/Downloads', at('elsewhere/x.pdf'), PROJ, PROJ, false, true],
   ['a copyto beside', './report.pdf', PROJ, PROJ, true, true],
-  ['a checkout under .claude/worktrees', './a.pdf', at(WT), at(WT), true],
+  ['a checkout under .claude/worktrees', './a.pdf', at(WT), at(WT), true],   // stale-pins: kept — this row's own name
   ['a conversation of a folder in such a checkout', './a.pdf', at(WT, 'sub'), at(WT, 'sub'), true],
   ['a checkout of the home itself', '.bashrc', at(WTH), at(WTH), true],
   ['the checkout beside it', '../w2/a.pdf', at(WT), at(WT), false],
@@ -111,7 +111,7 @@ const wrong = (got) => Object.keys(WANT).filter((k) => got[k].ok !== WANT[k]);
   ok(out.includes(`«out/a.pdf» would land at ${OUT}/a.pdf; `) && out.includes(`own folder (${PROJ})`) && out.includes(`the temp folder (${TMP})`) && out.includes('~/Downloads') && /which holds a whole home folder/.test(held) && held.includes('name the file (copyto … ./report.pdf)') && /could not be told now/.test(dead), 'the reason says where the file would have landed and where a read may put one', { out, held, dead });   // stale-pins: kept — the product puts these words together from two pieces
   const beside = got['its replaced files moved beside the project'], wt = got['a settings folder that is no checkout'].why;
   ok(beside.path === at('home/proj/reports') && beside.lands === `${PROJ}/reports; the files it replaces go to ${HOME}/old` && beside.why.startsWith(`the --backup-dir «../old» (the files it replaces go there) would land at ${HOME}/old; `) && !beside.why.includes('«./reports»'), 'a --backup-dir that is no read\'s place makes the download a change: the words name it alone, the card names both places', beside);
-  ok(wt.includes(`own folder (${at('home/proj/.claude/agents')}) lies in a settings, key or .git folder, so a download is a read only under the temp folder (${TMP}) or ~/Downloads: name one of those`) && !/only under this conversation's own folder/.test(wt), 'in a conversation whose folder is a settings folder the refusal does not call that folder allowed: it says why it is not and names the two that are', wt);
+  ok(wt.includes(`own folder (${at('home/proj/.claude/agents')}) lies in a settings, key or .git folder, so a download is a read only under the temp folder (${TMP}) or ~/Downloads: name one of those`) && !/only under this conversation's own folder/.test(wt), 'in a conversation whose folder is a settings folder the refusal does not call that folder allowed: it says why it is not and names the two that are', wt);   // stale-pins: kept — the product puts these words together when it runs
   ok(got['no folder on the hub\'s record'].why.includes('own folder (not known here)'), 'with no folder on record the reason says so', got['no folder on the hub\'s record'].why);
 
   // a place that cannot be looked at is never a read — and one on a storage known not to answer is not even asked
@@ -146,12 +146,12 @@ const wrong = (got) => Object.keys(WANT).filter((k) => got[k].ok !== WANT[k]);
   const halfOf = (Mod) => { let full = false; return (target) => judgeOf(Mod, { safeFs: () => (full ? null : { call: async (op, p, o) => { try { return await counted.call(op, p, o); } finally { full = p.path === DATA; } } }) })({ ...ask, target }); };
   const half = await halfOf(PLACE)(at('tmp/a.pdf')), settled = await halfOf(PLACE)('.git/a'), halfR = await halfOf(placeCopy(' else unseen.push(name);', '', 'half-unsaid'))(at('tmp/a.pdf'));
   ok([never, none, half].every((r) => r.busy === true) && [late, shut, settled].every((r) => r.ok === false && r.busy === false), '«busy» is said of a judgement only where nothing but the missing worker speaks against the place', { never: never.busy, none: none.busy, half: half.busy, late: late.busy, shut: shut.busy, settled });
-  ok(half.ok === false && BUSY.test(half.why) && !/would land at/.test(half.why) && half.lands === `${TMP}/a.pdf`, 'no worker for the last looks alone: the words say so and to try again, not that the temp folder\'s own file lies elsewhere', half);
+  ok(half.ok === false && BUSY.test(half.why) && !/would land at/.test(half.why) && half.lands === `${TMP}/a.pdf`, 'no worker for the last looks alone: the words say so and to try again, not that the temp folder\'s own file lies elsewhere', half);   // stale-pins: kept — the product puts these words together when it runs
   ok(halfR.ok === false && halfR.why.startsWith(`«${TMP}/a.pdf» would land at ${TMP}/a.pdf; `), 'RED (what was not seen not kept, in a copy): the refusal names the temp folder as allowed and refuses a file in it', halfR.why);
   const away = await judgeOf(PLACE, noDownloads)({ ...ask, target: at('elsewhere/a.pdf') }), git = await judgeOf(PLACE, noDownloads)({ ...ask, target: '.git/a' }), homeless = await judgeOf(PLACE, { homedir: () => at('home/proj/dead') })(ask);
   ok(away.why.startsWith(`«${OUT}/a.pdf» would land at ${OUT}/a.pdf, and ~/Downloads could not be looked at now, so it is not known whether a read may write there; `) && git.ok === false && git.why.startsWith(`«.git/a» would land at ${PROJ}/.git/a; `) && homeless.why.startsWith(`«./a.pdf» would land at ${PROJ}/a.pdf, and the home folder could not be looked at now`), 'a ~/Downloads or a home that does not answer is named as what is not known; a .git folder is refused whatever that would have said', { away: away.why, git: git.why, homeless: homeless.why });
-  const both = await judgeOf(placeCopy('const rule = shut ?', 'const rule = false ?', 'closed-words'))({ target: './a.md', cwd: at('home/proj/.claude/agents'), folder: at('home/proj/.claude/agents') });
-  ok(both.ok === false && both.why.includes(`only under this conversation's own folder (${at('home/proj/.claude/agents')})`), 'RED (that folder not told apart, in a copy): the refusal names as allowed the very folder it refuses', both.why);
+  const both = await judgeOf(placeCopy('const shut = !!rFolder &&', 'const shut = false &&', 'closed-words'))({ target: './a.md', cwd: at('home/proj/.claude/agents'), folder: at('home/proj/.claude/agents') });
+  ok(both.ok === false && both.why.includes(`only under this conversation's own folder (${at('home/proj/.claude/agents')})`), 'RED (that folder not told apart, in a copy): the refusal names as allowed the very folder it refuses', both.why);   // stale-pins: kept — the product puts these words together when it runs
 
   const red = async (a, b, tag, keys, name, o) => { const g = await readsOf(judgeOf(placeCopy(a, b, tag), o)); ok(keys.every((k) => g[k].ok === true), `RED (${name}, in a copy): ${keys.join('; ')} would pass as a read`, keys.map((k) => g[k])); };
   await red('rFolder = await realOf(folder, st)', 'rFolder = await realOf(cwd, st)', 'calls-folder', ['the run\'s folder is not the conversation\'s', 'no folder on the hub\'s record'], 'the folder the call names taken for the conversation\'s');
@@ -159,7 +159,7 @@ const wrong = (got) => Object.keys(WANT).filter((k) => got[k].ok !== WANT[k]);
   await red('      if (!links || links[0] !== false) return null;\n', '', 'dead-link', ['a link that leads nowhere', 'under a link that leads nowhere'], 'a link that leads nowhere read as «no such name»');
   await red('const holds = (p) => [home, rHome, dataDir, rData].some((d) => d && under(d, p.real));', 'const holds = () => false;', 'holds', ['over the whole home', 'a folder that holds VibeSpace\'s data'], 'a folder that holds a store not judged');
   await red(', ...(p.beside && p.beside !== p.real ? [{ file: p.asked, paths: [p.beside] }] : [])]', ']', 'link-replaced', ['a copyto to a name elsewhere that is a link into ~/Downloads'], 'only the link\'s end judged, though rclone puts the file in the link\'s own place');
-  await red('    for (const b of backups) seconds.push(await placeOf(b, false));\n', '', 'one-place', ['its replaced files moved beside the project', 'its replaced files moved over the home'], 'its --backup-dir not judged');
+  await red(', ...backups.map((b) => ({ path: b, file: false }))]', ']', 'one-place', ['its replaced files moved beside the project', 'its replaced files moved over the home'], 'its --backup-dir not judged');
   await red('rest.length <= MISSING_MAX', 'true', 'unbounded', ['seventy parts that are not there'], 'the parts not counted');
   await red('=> BV.writePathVerdict(candidates,', '=> ((c, o) => (c.every((x) => o.allow.concat(o.sessionRoot || []).some((d) => under(x.paths[x.paths.length - 1], d))) ? null : {}))(candidates,', 'no-stores', ['the project\'s .git', 'a key folder made inside the project', 'a settings file of the home', 'a settings folder of the home'], 'the three places without the stores');
 }
@@ -168,7 +168,7 @@ const wrong = (got) => Object.keys(WANT).filter((k) => got[k].ok !== WANT[k]);
 {
   const ruleOf = async (a, b, tag) => readsOf(judgeOf(placeCopy("require('../browser-verbs.js')", `require(${JSON.stringify(MUT.write('src/browser-verbs.js', anchored(text('src/browser-verbs.js'), a, b, tag), tag))})`, `rule-${tag}`)));
   const SKIP = "&& !(mine && i < way && c === '.claude' && w[i + 1] === 'worktrees')", old = await ruleOf(SKIP, '', 'way-closed'), wide = await ruleOf('mine && i < way && c', 'mine && c', 'inner-open'), all = await ruleOf(SKIP, '&& !mine', 'all-open');
-  const own = ['a checkout under .claude/worktrees', 'a conversation of a folder in such a checkout', 'a checkout of the home itself'];
+  const own = ['a checkout under .claude/worktrees', 'a conversation of a folder in such a checkout', 'a checkout of the home itself'];   // stale-pins: kept — this row's own name
   ok(JSON.stringify(wrong(old)) === JSON.stringify(own), 'RED (the way to a checkout taken for a settings folder, the release\'s rule, in a copy): no conversation of one can download into its own folder, and nothing else changes', wrong(old));
   ok(JSON.stringify(wrong(wide)) === JSON.stringify(['a checkout inside a checkout']), 'RED (that not bounded by the checkout\'s own name, in a copy): another checkout inside it is open too', wrong(wide));
   ok(['the settings folder inside a checkout', 'a checkout inside a checkout', 'a checkout\'s .git'].every((k) => all[k].ok === true), 'RED (no store read under the own folder, in a copy): its settings and its .git are open', wrong(all));
@@ -299,7 +299,7 @@ const doorOf = async (Orch, o) => {
 
   const never = await doorOf(orchCopy("    if (typeof v.lands === 'string') {\n", '    if (false) {\n', 'never-asked'));
   ok(never.readAway.ok === true && never.readTo.ok === true && never.readRan === 3 && never.askAway.ok === true && never.cards === 0, 'RED (the place never asked, the release\'s own road, in a copy): under Read the file is written anywhere, and «ask each» asks nobody', { away: never.readAway.code || 'ran', ran: never.readRan, cards: never.cards });
-  const openR = orchCopy('if (!at || at.ok !== true) {', 'if (at && at.ok === false) {', 'unknown-reads'), o1 = await world(openR, { place: null });
+  const openR = orchCopy('look = look || { ok: false };', 'look = look || { ok: true };', 'unknown-reads'), o1 = await world(openR, { place: null });
   await o1.grant('read');
   ok((await call(o1, IN)).ok === true, 'RED (no answer taken for a yes, in a copy): with no judge every download runs as a read', o1.ran);
   const staleR = orchCopy("      tr = tierNow(ctx, cred);\n      if (tr.tier === 'none') { const no = noTier(ctx);", "      if (tr.tier === 'none') { const no = noTier(ctx);", 'tier-once'), s1 = await during(staleR, (w2) => w2.grant(null)), s = await call(s1, AWAY);

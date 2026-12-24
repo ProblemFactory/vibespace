@@ -846,37 +846,41 @@ const RCLONE_CHANGES = Object.freeze({
 });
 /** two kinds a remote's own word can open keep a store in rclone's cache folder on this machine, whatever the command does (rclone.org/cache and rclone.org/hasher, read 2026-12-23) */
 const RCLONE_STORES_HERE = /(?:^|[^A-Za-z0-9_-]):(?:cache|hasher)[,:]/i;
-/** the commands that write, take away or replace the very name they are given, a link's own too; every other one works in the folder behind it */
-const RCLONE_BY_NAME = Object.freeze(['copyto', 'moveto', 'copyurl', 'touch', 'deletefile', 'purge', 'rmdir', 'rmdirs']);
+/** the commands that write, take away or replace the very name they are given, a link's own too; every other one works in the folder behind it. The source of a `move` is such a name: a whole folder moved on one disk is renamed, link and all */
+const RCLONE_BY_NAME = Object.freeze(['copyto', 'moveto', 'copyurl', 'touch', 'deletefile', 'purge', 'rmdir', 'rmdirs']), byName = (cmd, n) => RCLONE_BY_NAME.includes(cmd) || (cmd === 'move' && n === 1);
+/** the kinds of storage whose files may be THIS MACHINE's own: a folder of it, and those that stand on another remote, which may be one */
+const RCLONE_MAY_STAND_HERE = Object.freeze(['local', 'combine', ...RCLONE_STANDS_ON]);
 /** a path of this machine as rclone reads one (READ at v1.76.1, fs/fspath Parse): no colon in it, or a slash before the first one */
 const isLocal = (p) => !p.includes(':') || /^[^:,/\\]*\//.test(p);
 /** → { here: 'nothing' | 'writes' | 'unread', why, places } : `why` ends the sentence «this command …»; `places` = each path of this machine it changes, { path, file: by its own name },
  *  or null where they are not told. Only what the words say is «nothing»: a flag that is not read here (`rclonePaths`), before the paths or behind them, leaves a command that changes something
- *  untold, for it can move a path, or name a file to write itself. A command that only reads has no such path, and the flags by which one writes a file are refused by name (RCLONE_FILE_FLAG) */
-function rcloneChangesHere(args, remoteName) {
-  const cmd = args[0], how = Object.hasOwn(RCLONE_CHANGES, cmd) ? RCLONE_CHANGES[cmd] : 'unread', said = (here, why, places = null) => ({ here, why, places });
-  if (how === 'unread') return said('unread', 'does more than its first word says');
-  if (how === 'here') return said('writes', 'keeps its own lists on the VibeSpace machine');
+ *  untold, for it can move a path, or name a file to write itself. A command that only reads has no such path, and the flags by which one writes a file are refused by name (RCLONE_FILE_FLAG).
+ *  `form` = where the places are not told: how the same is written so that they are, a whole sentence. `kind` = the storage's own (RCLONE_MAY_STAND_HERE): what a command changes on such a one is not told either */
+function rcloneChangesHere(args, remoteName, { kind = null } = {}) {
+  const cmd = args[0], how = Object.hasOwn(RCLONE_CHANGES, cmd) ? RCLONE_CHANGES[cmd] : 'unread', said = (here, why, places = null, form = '') => ({ here, why, places, form });
+  if (how === 'unread') return said('unread', 'does more than its first word says', null, 'Do it in steps whose words say what they change: copy, sync, move, delete.');
+  if (how === 'here') return said('writes', 'keeps its own lists on the VibeSpace machine', null, 'Use sync or copy, one way at a time.');
   const { paths, stop } = rclonePaths(args), places = [], whys = [], changes = (path, file, why) => { places.push({ path, file }); whys.push(why); };
-  if (stop && !RCLONE_READ.includes(cmd)) return said('unread', `carries ${plainName(stop) ? `the flag ${stop}` : 'a flag'}, which is not read here`);
+  if (stop && !RCLONE_READ.includes(cmd)) return said('unread', `carries ${plainName(stop) ? `the flag ${stop}` : 'a flag'}, which is not read here`, null, 'Write it without that flag: the flags that are read stand under «flagsRead» in what `vibespace-channels api docs <cred>` prints.');
   for (const n of how === 'last' ? [Math.max(1, Math.min(2, paths.length))] : how) {
     const p = paths[n - 1];
-    if (p === undefined) return said('unread', 'names fewer paths than it takes');
-    if (onStorage(p, remoteName)) continue;
-    if (!isLocal(p)) return said('unread', `changes ${plainPath(p)}, which is not plainly this storage (its paths begin with ${remoteName}:)`);
-    changes(p, RCLONE_BY_NAME.includes(cmd) && !args.includes('--auto-filename'), `changes ${plainPath(p)} on the VibeSpace machine`);
+    if (p === undefined) return said('unread', 'names fewer paths than it takes', null, 'Write every path it takes.');
+    if (onStorage(p, remoteName) && !RCLONE_MAY_STAND_HERE.includes(kind)) continue;
+    if (onStorage(p, remoteName)) return said('unread', 'changes a storage whose files may be the VibeSpace machine\'s own', null, 'Change those files with your own tools.');
+    if (!isLocal(p)) return said('unread', `changes ${plainPath(p)}, which is not plainly this storage (its paths begin with ${remoteName}:)`, null, `Write a path of the storage as ${remoteName}:…, and one of this machine that holds a colon as ./name.`);
+    changes(p, byName(cmd, n), `changes ${plainPath(p)} on the VibeSpace machine`);
   }
   for (const [i, a] of args.entries()) {
     if (!i) continue;
     const file = rcloneFileRefusal(cmd, a, args[i + 1]), says = file && `writes a file on the VibeSpace machine by its flag ${file.flag}`;
-    if (file && !RCLONE_REPORT_FLAGS.includes(file.flag)) return said('writes', says);
+    if (file && !RCLONE_REPORT_FLAGS.includes(file.flag)) return said('writes', says, null, 'Write it without that flag.');
     if (file) changes(a === file.flag ? args[i + 1] : a.slice(file.flag.length + 1), true, says);
-    if (RCLONE_STORES_HERE.test(a)) return said('writes', 'opens a remote that keeps a store on the VibeSpace machine');
+    if (RCLONE_STORES_HERE.test(a)) return said('writes', 'opens a remote that keeps a store on the VibeSpace machine', null, `Open the storage by its own remote alone, ${remoteName}:…`);
   }
   for (const b of backupsOf(args)) {
     if (onStorage(b, remoteName)) continue;
     const says = `moves what it replaces into ${plainPath(b)}`;
-    if (!isLocal(b)) return said('writes', says);
+    if (!isLocal(b)) return said('writes', says, null, `Name a --backup-dir on this storage (${remoteName}:…), or a folder of this machine whose name holds no colon.`);
     changes(b, false, says);
   }
   return places.length ? said('writes', whys[0], places) : said('nothing', '', []);
@@ -991,7 +995,7 @@ function rcloneDocs(cred, { paced = [], bound = { totalMs: STREAM_TOTAL_MS, outM
 module.exports = {
   RCLONE_VERSION, RCLONE_READ, RCLONE_CHANGE, RCLONE_SENSITIVE, RCLONE_REFUSED, RCLONE_COMMANDS, RCLONE_FLAG_REFUSED, RCLONE_RESULT_ON_STDOUT, RCLONE_DEEP_LISTINGS, RCLONE_DEPTH_FLAGS,   // B-1e09
   RCLONE_PLACE_ENDS, RCLONE_PLACE_FLAG, RCLONE_PLACE_SETTING, RCLONE_PLACE_KEPT, RCLONE_AS_A_FLAG, RCLONE_STANDS_ON, rcloneFlagPlace, rcloneSettingPlace, RCLONE_SETTING_REFUSED,   // r15567 / r16166
-  RCLONE_CHANGES, rcloneChangesHere, rclonePaths, RCLONE_TAKES_NONE, RCLONE_TAKES_ONE, RCLONE_SHORT_NONE,   // a conversation whose mode changes nothing, or its folder alone
+  RCLONE_CHANGES, RCLONE_MAY_STAND_HERE, rcloneChangesHere, rclonePaths, RCLONE_TAKES_NONE, RCLONE_TAKES_ONE, RCLONE_SHORT_NONE,   // a conversation whose mode changes nothing, or its folder alone
   RCLONE_FILE_FLAG, RCLONE_REPORT_FLAGS, rcloneFlagRefusal, rcloneRemoteRefusal, readRemote, rcloneClassOf, validateRclone, rcloneArgv, rcloneDocs, commandLine, parseCommandLine, quoteWord, joinRemote,   // B-1e09
   METHODS, READ_METHODS, BODY_MAX, RESPONSE_MAX, SENSITIVE_BODY, PATH_MAX, TIMEOUT_MS, REDIRECTS_MAX, REDIRECT_STATUSES, BUDGET_DEFAULT, SHOWN_BODY_MAX, PENDING_MAX,
   HEADER_ALLOW, HEADER_REFUSED, RESPONSE_HEADER_ALLOW, TIERS, EVERYONE_TIER, TIER_SAYS, POST_READS_SAY, readsSay, listJudged, REDIRECT_WHY,

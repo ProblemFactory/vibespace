@@ -275,6 +275,7 @@ const SESSION_NO_CARD = [
   ["_cliModel", "a model name"],
   ["_cliSaidId", "the conversation own id the CLI reported"],
   ["_cliTitle", "a title text"],
+  ["_cmdYes", "the commands that run now, their folders and whether a person said yes to each"],
   ["_codexCaptureEnded", "a flag: the codex picker's tries ended with no match (the refusal's true way out, B-7e2d)"],
   ["_codexLastLane", "a codex limit id"],
   ["_codexLastResetsAt", "a time in unix seconds"],
