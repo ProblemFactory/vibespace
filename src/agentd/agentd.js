@@ -2779,7 +2779,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
               if (r.error) { mux.control({ op: 'discovery-result', id: msg.id, error: r.error, code: r.code }); return; }
               snap = r.snap; stale = r.stale || null;
             } else snap = computeDiscoverySnapshot();   // msg.forceInline: a parity suite's pin only (the hub never sends it)
-            mux.control({ op: 'discovery-result', id: msg.id, platform: snap.platform, locks: snap.locks, ...(snap.holds ? { holds: snap.holds } : {}), jsonls: snap.jsonls, codexRollouts: snap.codexRollouts, ...(snap.left ? { left: snap.left } : {}), ...(stale ? { stale } : {}), codexOpen: snap.codexOpen || [], realCwds: snap.realCwds || [] });
+            mux.control({ op: 'discovery-result', id: msg.id, platform: snap.platform, locks: snap.locks, ...(snap.holds ? { holds: snap.holds } : {}), ...(snap.chats ? { chats: snap.chats } : {}), jsonls: snap.jsonls, codexRollouts: snap.codexRollouts, ...(snap.left ? { left: snap.left } : {}), ...(stale ? { stale } : {}), codexOpen: snap.codexOpen || [], realCwds: snap.realCwds || [] });
           } catch (e) { mux.control({ op: 'discovery-result', id: msg.id, error: e.message }); }
         })();
         return;

@@ -384,17 +384,21 @@ function sshLadder(c) {
   const refuseHeld = (e) => ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h, account: spawnAccount, backend, other: e.other, ws })));   // B-9f45
   const refuseLate = (e, script, again, base, inner0) => { if (!e || e.code !== 'remote_command_too_long') throw e; sayTooLong(e.bytes, script, again, base, inner0); };
   const press = !(ws && ws._headless === true);
+  // a start the look refuses is one line in the journal, with the run or the holder that stands there, as on a paired machine (src/spawn/dial.js); never the sentence, which names the machine
+  const refusedBy = (card, sid) => { console.log(`[remote] the look refused the start of ${String(data.resumeId).slice(0, 8)}: ${card.code}${sid ? `, ${sid} stands there` : ''} — nothing is started or ended`); return { card }; };
   /** WHAT STANDS THERE OF THIS CONVERSATION, asked before anything is laid there, for a chat's start and a terminal's (B-a69b, 主开发 r16767 / r16770; r16834): one call to the machine. A run VibeSpace
    *  started there: the verdict is src/spawn/line.js runVerdict's. A terminal the machine holds, opened through its pairing: refused, for no window of this road reaches it
    *  → null: none, or its end is asked for · { sid }: a chat goes into it · { card }: refused */
   const standsThere = async ({ terminal = false } = {}) => {
     if (!(agentdRemote || data.heldSid) || !asksRun(data, { press, terminal })) return null;   // the way back into a run (`heldSid`) starts nothing on any road
     const k = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy, terminals: data.heldSid ? null : locksOf(backend), ...endWaitOf(data, ws, h.name) }).catch(lookBroke);
-    const v = runVerdict(k, { data, h, press, creator: ws, terminal, pays: await paysThere(k, data, runPays) }); if (v) return v;
-    const card = await terminalStands(k && k.terminals, { data, h, rowOf: dialBridge?.holds?.rowOf }); return card && { card };
+    const v = runVerdict(k, { data, h, press, creator: ws, terminal, pays: await paysThere(k, data, runPays) }); if (v) return v.card ? refusedBy(v.card, v.card.heldSid || (k && k.sid)) : v;
+    const t = k && k.terminals;
+    const card = await terminalStands(t, { data, h, rowOf: dialBridge?.holds?.rowOf }); return card && refusedBy(card, t.live[0] || t.lost[0] || t.unread[0]);
   };
   /** the one thing that must be true before a resume (B-4058): no other process still writes this conversation there → true: refused by name, the socket is answered */
   const sweepFirst = async () => {
+    if (!(data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId))) return false;   // asked here, whoever calls: a fork only reads its parent's conversation, so its parent is never swept (2.284.4)
     let sweepRefused = null;
     try {
       const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, rc: RC, ...sweepOpts(h.id), consent: !!endAskedOf(data, { press }) });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
