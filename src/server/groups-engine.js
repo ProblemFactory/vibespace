@@ -1070,12 +1070,12 @@ function create({
       release: (r = null) => { if (!went) { if (mayHaveLanded(r)) way.at = now(); else noMoreOnItsWay(way); } const n = (wakesInFlight.get(flight) || 1) - 1; if (n > 0) wakesInFlight.set(flight, n); else wakesInFlight.delete(flight); },
     };
   }
-  /** ROW B-3a0a: A WAKE THE PARK HELD UNDER THE ID A CONVERSATION HAD (the ladder's files keep it so) found nobody there, or somebody else, whatever that one can take. The promise is the row's, so it is parked again under the
+  /** ROW B-3a0a: A WAKE THE PARK HELD UNDER THE ID A CONVERSATION HAD (the ladder's files keep it so) found nobody there, or somebody else, whatever that one can take, or nobody can say whose it is by the list of changed ids (row B-8893's mover, which takes such a wake along at the change, goes by that one). The promise is the row's, so it is parked again under the
    *  id that one has now: the same words, senders and awaited replies, one entry, its turn of the pace and of the spend gate as before. Not where the first frame may have been read, nor where the
    *  one that goes on cannot take it either: that fall is said, with the cause of that one. → true: parked · its {cause, why} · null */
   function askedUnder(gid, cid, e, extra) {
     const g = getGroup(gid), m = g && G.memberOf(g, cid), at = Number(e.meta && e.meta.at), why = G.owedOutcome(extra);
-    if (!m || Number(m.reportedUpTo) >= at || !deliver || typeof deliver.parkOwedWake !== 'function' || why === 'may-have-landed' || !(extra.why === 'id-changed' || ['not-running', ...G.LIVE_FALLS].includes(why))) return null;
+    if (!m || Number(m.reportedUpTo) >= at || !deliver || typeof deliver.parkOwedWake !== 'function' || why === 'may-have-landed' || !(extra.why === 'id-changed' || ['not-running', 'not-reachable', ...G.LIVE_FALLS].includes(why))) return null;
     let owed = null;
     try { for (const s of (Array.isArray(e.senders) && e.senders.length ? e.senders : [null])) owed = parkOwed(gid, cid, { retryInMs: 1, sender: s && nowOf(gid, s, at), reason: 'its conversation goes on under another id', text: e.text, meta: e.meta }); }
     catch (err) { (log.warn || log.log || (() => {})).call(log, `[groups] a paced wake of ${String(cid).slice(0, 8)} in ${gid} could not be asked for again under its new id: ${(err && (err.code || err.name)) || 'an error'}`); }
@@ -1205,7 +1205,7 @@ function create({
     const carried = Object.entries(g.awaits || {}).filter(([, a]) => a && a.by === who && Number.isFinite(a.heldAt) && !Number.isFinite(a.wokeAt) && Number(m.reportedUpTo) >= Number(a.answeredAt)).map(([vid]) => vid);
     if (carried.length) patchAwaits(gid, carried, { heldAt: undefined, held: undefined }).catch(() => { });
   }
-  if (deliver && typeof deliver.registerOwedWake === 'function') deliver.registerOwedWake(OWED, { held: () => groupsPaused(), render: owedWords, fell: owedFell, cancelled: owedCancelled, merge: mergeOwed, goes: (to, e) => { const g = getGroup(e.meta && e.meta.gid); return !!(g && G.memberOf(g, to)); } });   // `goes` (row B-8893): a wake goes on with its conversation once the group has it under that id   // B-f276 1c (its read r1 M2): HELD while a group family is — set aside, no attempt, no fall
+  if (deliver && typeof deliver.registerOwedWake === 'function') deliver.registerOwedWake(OWED, { held: () => groupsPaused(), render: owedWords, fell: owedFell, cancelled: owedCancelled, merge: mergeOwed, goes: (to, e) => { const g = getGroup(e.meta && e.meta.gid); return !!(g && G.memberOf(g, leaving && leaving.to === to && leaving.from === e.cid ? leaving.from : to)); } });   // `goes` (row B-8893): a wake goes on with its conversation once the group has it under that id, or will have it with its next step   // B-f276 1c (its read r1 M2): HELD while a group family is — set aside, no attempt, no fall
   if (deliver && typeof deliver.registerWakePacer === 'function') deliver.registerWakePacer(Object.assign((sender, e) => pacerFor(e && e.meta ? nowOf(e.meta.gid, sender, e.meta.at) : sender), { held: () => groupsPaused() }));   // B-f276 1c (M2): the pace's own files held ⇒ every paced wake aside (no pace asked, no force)
   /** `consent(n) → true | refusal` — asked of the number of wakes an act
    *  would cause, INSIDE the door, before anything is written. */
@@ -1645,7 +1645,7 @@ function create({
     while (out.length > 50) { const [a, b] = out.splice(0, 2); out.unshift([a[0], b[1]]); }
     return out;
   }
-  let moving = null;
+  let moving = null, leaving = null;   // `leaving`: the change whose step stands next, for who asks in the very turn of the hook (row B-8893's mover)
   const behindMove = (fn) => async (...a) => { while (moving) await moving; return fn(...a); };
   const BEHIND_MOVE = ['create', 'invite', 'leave', 'kick', 'rename', 'archive', 'setNotify', 'post', 'sendToAgent', 'findOrCreatePair', 'wake', 'takeBack', 'ownUnread'];
   /** ROW B-3a0a (主开发 r16993 / r17016): A CONVERSATION GOES ON UNDER ANOTHER ID — a resume brought it back so — AND ITS PLACE IN EVERY GROUP GOES WITH IT, at the change, told by the
@@ -1658,8 +1658,8 @@ function create({
     if (!G.isCid(from) || !G.isCid(to) || from === to) return { inGroups: 0 };
     if (groupsPaused()) { sayGroupsPaused(); return { inGroups: 0, held: true, whenRead: (fn) => store.whenRead && store.whenRead(GROUP_FAMILIES, fn) }; }
     const inGroups = Object.values(all()).filter((g) => G.memberOf(g, from)).length;
-    let done; const step = new Promise((r) => { done = () => { if (moving === step) moving = null; r(); }; }), moved = [];
-    moving = step;
+    let done; const step = new Promise((r) => { done = () => { if (moving === step) moving = null; if (leaving === way) leaving = null; r(); }; }), moved = [], way = { from, to };
+    moving = step; leaving = way;
     // a wake that waited for one of two rows, of words the other one read: it rode. In the move's own turn, before a timer or the write's landing: one that comes due meanwhile would be told as not sent
     step.then(() => { for (const gid of moved) settleOwed(gid, to); }).catch((e) => (log.warn || log.log || (() => {})).call(log, `[groups] a conversation that goes on under another id: the wakes it has read already were not settled (${(e && (e.code || e.name)) || 'an error'})`));
     store.groups.update((gr) => {

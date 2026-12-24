@@ -146,11 +146,10 @@ function tellBrowserEnded(detached, { activeSessions = new Map(), sessionStatus 
  *  live conversation's), handed to every writer, each in its own guard: one that throws stops no other. THE ORDER (G2), all of it
  *  synchronous, so nothing runs between the steps: (1) the Task Groups' keys IN MEMORY, their one write queued, their listeners NOT told;
  *  (1b) the background jobs' records and waiting notices (src/jobs.js followNames), which ask that list what its conversations are called now: before the grants, whose
- *  move judges the jobs that wait for an approval again, by the conversation that owns them; then, asked of the same list, the messages that wait for a conversation, the
+ *  move judges the jobs that wait for an approval again, by the conversation that owns them; (1c) the message groups (row B-3a0a: src/server/groups-engine.js conversationMoved); then, asked of the same list, the messages that wait for a conversation, the
  *  deliveries tried again and the wakes it is owed (src/server/waiting-follow.js);
  *  (2) the grants' move — its landing tells the grants' listeners, which judge the conversation through groups that already name its new
- *  key; (3) the Task Groups' listeners told (the board's broadcast and the re-judges); (4) the status record; (5) the To-do items; (6) the opened rows of the automation keys;
- *  (7) the message groups (row B-3a0a: src/server/groups-engine.js conversationMoved). Then
+ *  key; (3) the Task Groups' listeners told (the board's broadcast and the re-judges); (4) the status record; (5) the To-do items; (6) the opened rows of the automation keys. Then
  *  ONE journal line at EVERY change the hook hears (r11407, so that the next ruling rests on a count): the old id, the new id, copy or
  *  fork, what moved as counts, and each store that did not move by its code — never a name or a path. A store HELD at the change
  *  (the Task Groups, the To-do list) moves at its own lift, once, said in one more line then (r11427 (2)). THE MESSAGE GROUPS HELD: only the change is kept, and the lift
@@ -190,6 +189,16 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
       }
     }
     const j = follow(); if (!j) notMoved.push('background jobs (their owners are not known yet or their records not read: they follow then; a hub that may only read the records moves none)'); else { if (j.jobs) n.jobs = j.jobs; if (j.notices) n.notices = j.notices; }
+    // row B-3a0a: the message groups, by the bare ids (a member is a conversation, whatever program it runs); BEFORE what waits: a wake a group held goes on once its group says that the conversation does
+    if (messageGroups) {
+      try {
+        const r = messageGroups(e.oldId, e.newId) || {};
+        if (r.held) {
+          const later = atLift('the message groups', r.whenRead, () => { const then = again(); return then.go ? `${msgGroups(messageGroups(e.oldId, e.newId).inGroups)}${waitWords(waits())}` : `nothing: ${FOLLOW_SKIP_WORDS[then.why] || then.why}`; });
+          notMoved.push(`message groups (held${later ? ', judged again when they read' : ''})`);
+        } else if (Number.isFinite(r.inGroups)) n.groups = r.inGroups; else notMoved.push(`message groups (${r.code || 'the engine is not up yet'})`);
+      } catch (err) { notMoved.push(`message groups (${codeOf(err)})`); }
+    }
     const w = waits(true); if (!w) notMoved.push('waiting messages and owed wakes (what conversations are called now is not known yet: they are kept, and follow then)'); else { if (w.messages) n.messages = w.messages; if (w.wakes) n.wakes = w.wakes; }
     try {
       const r = require('./grants-store.js').followConversation(e, { store: grants || require('./grants-store.js').store(), log, verdict: v, forkWaits: !!require('../claude-lock-capture.js').forkWaitingOn(activeSessions, e.oldId) });   // row B-3a0a: whoever is left out by the old id stays out by a fork of it that has no id of its own yet
@@ -210,16 +219,6 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
   }
   // the rows of the conversations an automation key opened (automation-engine openedMoved): by the bare ids; held, they follow at the engine's next pass
   if (v.go && opened) { try { const r = opened(e.oldId, e.newId); if (Number.isFinite(r)) n.opened = r; else notMoved.push(`opened rows (${r === null ? 'waiting: held unread or the disk refused, they move once it lands' : (r && r.code) || 'error'})`); } catch (err) { notMoved.push(`opened rows (${codeOf(err)})`); } }
-  // row B-3a0a: the message groups, by the bare ids (a member is a conversation, whatever program it runs)
-  if (v.go && messageGroups) {
-    try {
-      const r = messageGroups(e.oldId, e.newId) || {};
-      if (r.held) {
-        const later = atLift('the message groups', r.whenRead, () => { const then = again(); return then.go ? msgGroups(messageGroups(e.oldId, e.newId).inGroups) : `nothing: ${FOLLOW_SKIP_WORDS[then.why] || then.why}`; });
-        notMoved.push(`message groups (held${later ? ', judged again when they read' : ''})`);
-      } else if (Number.isFinite(r.inGroups)) n.groups = r.inGroups; else notMoved.push(`message groups (${r.code || 'the engine is not up yet'})`);
-    } catch (err) { notMoved.push(`message groups (${codeOf(err)})`); }
-  }
   const words = !v.go ? `nothing moved: ${FOLLOW_SKIP_WORDS[v.why] || v.why}`
     : `moved ${n.memberships} group memberships${leftWords(n.left)}, ${n.backlog} backlog rows, ${n.log} log lines, ${n.grantRows} grant rows, ${n.status} status records, ${n.todo} To-do items${n.opened ? `, ${n.opened} opened rows` : ''}${jobWords(n)}${waitWords(n)}${groupWords(n.groups)}${notMoved.length ? `; not moved: ${notMoved.join(', ')}` : ''}`;
   try { log(`${head}: ${words}`); } catch { /* said nowhere */ }
