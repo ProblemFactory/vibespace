@@ -68,9 +68,16 @@ function nothingSays(r, { backend, terminal = false, did = 'Nothing was done.', 
   return `${did} ${why} Running it again, or doing the same another way, is not the way on: tell the user, who can ${can}. Until then ${goOn}.`;
 }
 /** THE DOOR's QUESTION → null (this door adds nothing), or { code, error } where the mode changes nothing. Only an agent's own call asks it: a person's press, a schedule's fire and the hub's own restarts never do */
-function modeRefusal(s, { command = '', seen = true, ...say } = {}) {
-  const r = reachOfSession(s, { command, seen });
+function modeRefusal(s, { command = '', seen = true, fence = true, ...say } = {}) {
+  const r = reachOfSession(s, { command, seen, fence });
   return r.reach === 'nothing' ? { code: REFUSED, error: nothingSays(r, { backend: s.backend, terminal: s.mode !== 'chat', ...say }) } : null;
 }
+/** DOES THE SANDBOX A PROGRAM RUNS ITS COMMANDS IN WORK WHERE THIS CONVERSATION RUNS? (`fence` above) Its adapter holds the hub's own check of this machine (row B-73e4, src/server/cli-env.js), asked at each call: that
+ *  check answers after the start. A paired machine's is asked by nobody and is taken to work, as at a start there; so is one whose check gave no answer */
+function fenceOf(s, adapters) {
+  try { const ad = s && !s.host && adapters ? adapters.get(s.backend) : null; return !(ad && typeof ad.sandboxMissing === 'function' && ad.sandboxMissing()); } catch { return true; }
+}
+/** A DOOR's QUESTION, over the hub's adapters: modeRefusal, told of each conversation whether that sandbox works. The doors take it here, so that none can leave the fact out */
+const modeDoor = (adapters) => (s, o = {}) => modeRefusal(s, { ...o, fence: fenceOf(s, adapters) });
 
-module.exports = { REACHES, SANDBOX_REACH, REFUSED, codexSaid, modeReach, reachOfSession, isReminder, nothingSays, modeRefusal };
+module.exports = { REACHES, SANDBOX_REACH, REFUSED, codexSaid, modeReach, reachOfSession, isReminder, nothingSays, modeRefusal, fenceOf, modeDoor };

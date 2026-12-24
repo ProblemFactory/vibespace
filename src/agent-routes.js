@@ -475,7 +475,7 @@ function stopNudgeReason(T = {}, extra = '') {
   if (T.task) steps.push('if you completed meaningful work, log it — vibespace-task progress "summary"');
   return (extra ? extra + '\n' : '') + 'VibeSpace bookkeeping before you stop (your board state is stale; this note is from VibeSpace, not from the user): ' + steps.map((t, i) => `(${i + 1}) ${t}`).join('; ') + '. ' + STOP_NUDGE_CLOSE;
 }
-function setupAgentRoutes({ app, activeSessions, tasks, sessionStatus, SessionStatusManager, userTodos, sessionStatusKey, serverSetting, spendGuard = null, integrationEnabled, scheduleCtxSync, remoteCtxBaseFor, readUserState, readUserStatePending = null, getJobs, deliver, getPublishedPages = () => null, getChannels = () => null, getGroups = () => null, getTouches = () => null, getRecordClear = () => null, getSendUserInput = () => null, getSessionMetaStore = () => null, carryDir = null }) {
+function setupAgentRoutes({ app, activeSessions, tasks, sessionStatus, SessionStatusManager, userTodos, sessionStatusKey, serverSetting, spendGuard = null, integrationEnabled, scheduleCtxSync, remoteCtxBaseFor, readUserState, readUserStatePending = null, getJobs, deliver, getPublishedPages = () => null, getChannels = () => null, getGroups = () => null, getTouches = () => null, getRecordClear = () => null, getSendUserInput = () => null, getSessionMetaStore = () => null, carryDir = null, adapterRegistry = null }) {
 // lane report-mark-on-ack r3: deliveries handed out and not yet confirmed, by CONVERSATION — a restart is said from it
 const carryOutstanding = TC.createOutstanding(carryDir);
   // THE NUMBERED LIST EACH SESSION WAS SHOWN (2026-09-22): `vibespace-task
@@ -1922,7 +1922,7 @@ function jobAuth(req, res) {
   return { jm, caller: jobsCaller(hit[0], hit[1]), session: hit[0], sessionId: hit[1] };
 }
 const jobModel = require('./job-model.js');
-const { modeRefusal, isReminder } = require('./mode-reach.js');
+const { modeDoor, isReminder } = require('./mode-reach.js'), modeRefusal = modeDoor(adapterRegistry);
 const { has: hasHarness, get: getHarness } = require('./harnesses');
 /** S6: does this session's harness honour SessionStart hook output? (claude
  *  yes; codex runs the hook but ignores it — its teaching rides the wrapper's

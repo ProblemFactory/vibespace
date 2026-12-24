@@ -14,7 +14,7 @@ const DAU = require('../device-audit.js'); // lane device-act-audit: a cookie re
 
 function create({ app, rootDir, AGENT_BIN_DIR, activeSessions, auth, wss, WS_OPEN,
   bcastAll, integrationEnabled, unpairDialDevice, hosts,
-  getExitProxy, getMounts, getPortForwards, getTasks = null, getJobs = null, toolsLanded = null }) {   // getJobs: B-36d1 — a job's own bearer resolved to its conversation
+  getExitProxy, getMounts, getPortForwards, getTasks = null, getJobs = null, toolsLanded = null, adapters = null }) {   // getJobs: B-36d1 — a job's own bearer resolved to its conversation
   const exitProxy = mk(getExitProxy);
   const mounts = mk(getMounts);
   const portForwards = mk(getPortForwards);
@@ -88,7 +88,7 @@ function exitCallerOr401(req, res) {
   return [id, s, { job: { id: String(job.id) } }];
 }
 /** The conversation's permission mode at this door (src/mode-reach.js): one that changes nothing runs nothing on another machine and hands no file over, either way. A running job's own call is the job's */
-const { modeRefusal } = require('../mode-reach.js');
+const modeRefusal = require('../mode-reach.js').modeDoor(adapters);
 const EXIT_DID = { run: 'The command was not run.', pull: 'The file was not brought here.', push: 'The file was not sent.' };
 function modeAsked([, s, as], verb) {
   const no = as ? null : modeRefusal(s, { command: `vibespace-exit ${verb}`, did: EXIT_DID[verb], goOn: 'go on with what needs no other machine' });

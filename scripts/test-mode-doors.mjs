@@ -5,6 +5,7 @@
 //   ② A PERSON is never asked by it: the panel's own routes, a schedule's fire
 //   ③ THE STORAGE DOOR: which command changes something on this machine, by the lists of src/channel-api.js; then the real route over the real orchestrator (a stand-in storage); a call whose answer its tool saves in a file
 //   ④ A PAIRED MACHINE: run, pull, push, by the real routes over a stand-in manager
+//   ④b A MACHINE WHERE CODEX'S SANDBOX DOES NOT WORK: each of those doors is told so, and refuses nobody behind a person's yes
 //   ⑤ WHAT IS STATED OF THE MODE is heard from the program's own records, kept with the conversation, and read back after a restart of the hub; a start says what it did not hand over; Claude's agent that plans by itself inside a turn
 //   A new act of a job's route and a new verb of the machine's is red until it asks the mode, or stands here by name as one that starts and ends nothing
 //   Each beside a copy of the product without that step (RED)
@@ -43,6 +44,8 @@ const GOES = { 'Claude, Accept edits': { backend: 'claude', _permissionMode: 'ac
   'Codex, read only, each command asked': { backend: 'codex', _permissionMode: 'read-only', _modeSaid: { sandbox: 'read-only', approval: 'untrusted' } }, 'OpenCode, no mode told yet': { backend: 'opencode', _permissionMode: null } };
 const PLAN = { backend: 'claude', _permissionMode: 'plan' };
 
+/** the hub's adapters: Codex's holds this machine's check of its sandbox (src/server/cli-env.js writes it there once the check has answered) */
+const HUBS = load('src/adapters/index.js').createAdapterRegistry({ claudeCmd: 'claude', codexCmd: 'codex', codexSandboxSupported: true, chatWrapper: '/w/chat', codexChatWrapper: '/w/codex', acpWrapper: '/w/acp', acpCommands: { opencode: '/w/opencode' }, ptyWrapper: '/w/pty', buffersDir: '/b' });
 const doors = () => { const routes = {}, put = (m) => (p, ...h) => { routes[`${m} ${p}`] = h[h.length - 1]; };
   const app = { get: put('GET'), post: put('POST'), put: put('PUT'), patch: put('PATCH'), delete: put('DELETE'), use() { }, locals: {} };
   /** one call → { status, body }: `token` null = a person's page */
@@ -53,7 +56,7 @@ const doors = () => { const routes = {}, put = (m) => (p, ...h) => { routes[`${m
   return { app, call, routes }; };
 const agentDoors = (AR, active, parts = {}) => { const d = doors();
   AR.setupAgentRoutes({ app: d.app, activeSessions: active, tasks: { groupsForSession: () => [], grantGroupsOf: () => ({ inherited: [] }), _persistRescueLine: () => '', backlogNudgeFor: () => '', get: () => null }, sessionStatus: { consumeNotices: () => [], pendingNotices: () => [], get: () => null, rekey() { } }, SessionStatusManager: { renderNotices: () => '' }, userTodos: {},
-    sessionStatusKey: (s) => `${s.backend}:${s.claudeSessionId}`, serverSetting: () => undefined, integrationEnabled: () => true, scheduleCtxSync() { }, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => null, deliver: null, getChannels: () => null, ...parts });
+    sessionStatusKey: (s) => `${s.backend}:${s.claudeSessionId}`, serverSetting: () => undefined, integrationEnabled: () => true, scheduleCtxSync() { }, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => null, deliver: null, getChannels: () => null, adapterRegistry: HUBS, ...parts });
   return d; };
 const hushed = async (fn) => { console.log = console.warn = console.error = () => { }; try { return await fn(); } finally { console.log = say; console.warn = console.error = cry; } };
 
@@ -258,10 +261,11 @@ console.log('③ a storage: what a command changes on this machine');
 }
 
 console.log('④ a paired machine');
+let EXITS = null;
 {
-  const exits = (rel = path.join(REPO, EXIT)) => { const ran = [], me = conv({ backend: 'codex' }), active = new Map([['w-a', me]]), d = doors(), jbt = { id: 'jb-poll', kind: 'task', state: 'up', owner: { conversation: { id: CONV } } };
+  const exits = EXITS = (rel = path.join(REPO, EXIT)) => { const ran = [], me = conv({ backend: 'codex' }), active = new Map([['w-a', me]]), d = doors(), jbt = { id: 'jb-poll', kind: 'task', state: 'up', owner: { conversation: { id: CONV } } };
     const did = (v) => async (s, id, machine, x, o) => { ran.push(v); return { ok: true }; }, list = () => [];
-    require(rel).create({ app: d.app, rootDir: REPO, AGENT_BIN_DIR: '/stub/bin', activeSessions: active, auth: {}, wss: { clients: new Set() }, WS_OPEN: 1, bcastAll() { }, integrationEnabled: () => true, unpairDialDevice() { }, hosts: { list, get() { throw new Error('host not found'); }, sweepJsonlCache() { }, sweepKeyFiles() { }, keyInfo: () => ({}) },
+    require(rel).create({ app: d.app, rootDir: REPO, AGENT_BIN_DIR: '/stub/bin', adapters: HUBS, activeSessions: active, auth: {}, wss: { clients: new Set() }, WS_OPEN: 1, bcastAll() { }, integrationEnabled: () => true, unpairDialDevice() { }, hosts: { list, get() { throw new Error('host not found'); }, sweepJsonlCache() { }, sweepKeyFiles() { }, keyInfo: () => ({}) },
       getExitProxy: () => ({ run: did('run'), pull: did('pull'), push: did('push'), listFor: list, runsFor: list }), getMounts: () => null, getPortForwards: () => null, getJobs: () => ({ ready: true, jobs: new Map([[jbt.id, jbt]]), jobByToken: (t) => (t === 'jbt_mode' ? jbt : null), tokenHeldAnswer: () => null, labelOf: (j) => j.id }) });
     const three = async (as, token) => { for (const k of Object.keys(me)) delete me[k]; Object.assign(me, conv(as)); ran.length = 0; const r = []; for (const [v, o] of [['run', { body: { machine: 'Box', cmd: 'id' } }], ['pull', { body: { machine: 'Box', remote: '/tmp/a', local: './a' } }], ['push', { query: { machine: 'Box', remote: '/tmp/a', local: './a', size: '1' } }]]) r.push(await hushed(() => d.call(`POST /api/agent/exit/${v}`, { ...o, ...(token ? { token } : {}) }))); return { codes: r.map((x) => x.code || x.status).join(), ran: ran.join(), errors: r.map((x) => x.body.error) }; };
     return { three, d, me }; };
@@ -281,6 +285,22 @@ console.log('④ a paired machine');
     const r = await exits(MUT.write(EXIT, anchored(text(EXIT), to, to.replace(`modeAsked(e, '${v}');`, ''), `${v}-unasked`), `${v}-unasked`)).three(NOTHING['Codex, read only']);
     ok(r.ran === v, `RED (${v} not asking, in a copy): it goes to the machine`, r);
   }
+}
+
+console.log('④b a machine where Codex\'s sandbox does not work');
+{
+  // read-only by what its wrapper states, with an approval that lets the agent ask: there a command runs only once a person said yes to it, and that yes stood at the door
+  const ASKED = { backend: 'codex', _permissionMode: 'default', _modeSaid: { sandbox: 'read-only', approval: 'on-request' } }, WRITE = [DOWN, ['copyto', 'VS:bucket/r.pdf', './r.pdf']], NO5 = { jobs: ALL5, storage: 'mode_changes_nothing', exit: Array(3).fill('mode_changes_nothing').join() }, GO5 = { jobs: '', storage: 'ran', exit: '200,200,200' };
+  const three = async (as, { AR = load(ROUTES), exit = undefined } = {}) => { const w = await storage({ AR }), s = new Set(); for (const a of WRITE) s.add((await w.call(as, a)).code || 'ran'); return { jobs: refused(await five(await jobsWorld({ AR }), as)), storage: [...s].join(), exit: (await EXITS(exit).three(as)).codes }; };
+  const check = HUBS.get('codex').config, on = await three(ASKED); check.codexSandboxSupported = false;   // the check answers after the start, and its word counts from there
+  const off = await three(ASKED), term = await three({ ...ASKED, mode: 'terminal', _modeSaid: null, _permissionMode: 'read-only' }), far = await three({ ...ASKED, host: 'h1' }), plan = await three({ backend: 'opencode', _permissionMode: 'plan' });
+  ok(same(on, NO5) && same(off, GO5), 'at each door the person\'s yes stands: none is refused behind it; where the sandbox works they are, as before', { on, off });
+  ok([term, plan].every((r) => same(r, NO5)) && same(far, { ...NO5, storage: 'device_road_later' }), '…a terminal there runs without one and was named read-only, a paired machine\'s sandbox is not this one\'s, and another program has none: refused as before', { term, far, plan });
+  const r1 = await three(ASKED, { AR: copy(ROUTES, 'modeDoor(adapterRegistry)', 'modeDoor(null)', 'fence-untold') }), r2 = await three(ASKED, { exit: MUT.write(EXIT, anchored(text(EXIT), 'modeDoor(adapters)', 'modeDoor(null)', 'fence-untold-exit'), 'fence-untold-exit') });
+  ok(same(r1, { ...NO5, exit: GO5.exit }) && same(r2, { ...GO5, exit: NO5.exit }), 'RED (the fact not handed over, in a copy of either file of routes): refused behind a person\'s yes', { r1, r2 });
+  check.codexSandboxSupported = true;
+  const S = text('server.js'), handed = (t) => [/\nsetupAgentRoutes\(\{[^\n]*\badapterRegistry \}\);/, /exit-routes\.js'\)\.create\(\{\n[^\n]*\badapters: adapterRegistry,/].map((re) => re.test(t)).join();
+  ok(handed(S) === 'true,true' && handed(anchored(S, ', adapterRegistry });', ' });', 'the hub without it')) === 'false,true', 'the hub hands its adapters to both; RED (left out, in its text): seen', handed(S));
 }
 
 console.log('⑤ what is stated of the mode');
