@@ -135,13 +135,13 @@ const loaded = async (recs, { from = 0, stores = () => { }, session = {}, live =
   if (lines) await lineAll(w);
   return w;
 };
-/** BORN HERE: every record as the live stream says it, a typed message through the page's send and the wrapper's stamp; `at(i, w)`: what is told after record i */
-const born = async (recs, { at = () => { }, live = true, by = N } = {}) => {
+/** BORN HERE: every record as the live stream says it, a typed message through the page's send and the wrapper's stamp; `at(i, w)`: what is told after record i; `runs`: its last turn has not ended */
+const born = async (recs, { at = () => { }, live = true, by = N, runs = false } = {}) => {
   const w = file(recs); w.from = 0; w.session = sessionOf(w, by, { _bornHere: true, _historyLoaded: true, _normEpoch: 1000 });
   w.session._normalizer.recordsFromStart = true;
   listening(w);
   recs.forEach((r, i) => { say(w, r); at(i, w); });
-  w.mm().processLive(ended(w));
+  if (!runs) w.mm().processLive(ended(w));
   if (live) LIVE.set(w.sid, w.session);
   await lineAll(w);
   return w;
@@ -414,6 +414,7 @@ try {
     refuse('still-open', 'a question', () => set(callCard(), 'permission', { requestId: 'p1', toolName: 'Bash', input: {}, resolved: false }), { card: () => callCard().id });
     refuse('still-open', 'a call with no result', () => { mm.pendingToolCalls.set('toolu_x', { msgId: callCard().id }); return () => mm.pendingToolCalls.delete('toolu_x'); }, { card: () => callCard().id });
     refuse('still-open', 'a helper that runs', () => set(callCard(), 'taskInfo', { status: 'running' }), { card: () => callCard().id });
+    refuse('still-open', 'an answer still being written', () => all(set(said1(), 'status', 'streaming'), set(mm, '_openText', said1())), { card: () => said1().id });
     refuse('still-open', 'a proposal that failed, its buttons live', () => { const c = own('a settled proposal'), list = PROPOSALS.get(s); PROPOSALS.set(s, list.map((x) => (c.id.endsWith(x.id) ? { ...x, state: 'failed' } : x))); return () => PROPOSALS.set(s, list); }, { card: () => own('a settled proposal').id });
     refuse('not-in-file', 'a card that knows no line', () => set(said1(), 'srcLine', null), { card: () => said1().id, over: askFor(w, AT) });
     refuse('not-in-file', 'a message that was sent above and written below', () => set(at(40), 'srcLine', 95), { card: () => L().find((m) => m.uuid === recs[40].uuid).id });
@@ -468,7 +469,22 @@ try {
     ok(J(pulled) === J([[true, 'other-line', true], [true, true, 1], [true, true, 1]]), 'other-line: a pull request\'s card drawn live stays only where the turn it was told in began at or behind the floor: the page above has its pointer', pulled);
     ok(J(anyone) === J([true, true, 2]), 'RED (its place not asked): it stays, and the page above draws it from the file\'s pointer too: twice', anyone);
 
-    // a card that stays and knows no line, laid in the order of the file as every card but those two is, holds nothing; nor does an answer above that is still marked as being written
+    // AN ANSWER STILL BEING WRITTEN, by the real road: its words came at `line`, the turn still runs, and what stands behind them are the program's own lines, none of which closes it. → is it open;
+    // the step's word (it asks for enough cards behind the floor before it asks whose card is open); (refused) is that card named and nothing changed, (cut) does it stay; do the pages hear that it is closed when the agent's `next` record comes; the cut then
+    const BANNER = (t) => ({ type: 'system', subtype: 'informational', level: 'info', content: 'a word of the program\'s own', uuid: uid(), ...stampOf(t) });
+    const writing = async (line, next, F = FL) => {
+      const x = await born(chat(170, Object.fromEntries(Array.from({ length: 120 }, (_, i) => AT + i).filter((i) => i !== line).map((i) => [i, BANNER]))), { runs: true });
+      const c = cardAt(x, line), open = !!c && c.status === 'streaming', b = photo(x.session), one = cut(x, AT, F), same = photo(x.session) === b, n = x.ops.length;
+      say(x, next);
+      const heard = x.ops.slice(n).some((o) => o.op === 'edit' && !!c && o.id === c.id && o.fields.status === 'complete');
+      return [open, one.refused || one.ok, one.refused ? same && one.card === (c && c.id) : x.list().includes(c), heard, one.refused ? cut(x, AT, F).ok === true : null];
+    };
+    const text = () => said(when(170), 'msg_next', 'more');   // a text is written INTO an open answer that is the list's last card, and closes one that has another card behind it; a call closes either
+    const wrote = [await writing(49, text()), await writing(49, call(when(170), 'msg_next', 'toolu_next')), await writing(169, call(when(170), 'msg_next', 'toolu_next'))], unheard = await writing(49, text(), MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', [[' && m !== mm._openText ? null : owes;', ' ? null : owes;']], 'open-text'), 'open-text'));
+    ok(J(wrote) === J([[true, 'still-open', true, true, true], [true, 'still-open', true, true, true], [true, true, true, true, null]]), 'still-open: an answer still being written above the floor holds the cut till the agent\'s next text or call closes it; one that stands behind the floor holds none, and is closed by the next call as ever', wrote);
+    ok(J(unheard) === J([true, true, false, false, null]), 'RED (the open answer not asked for): it leaves, and the pages that drew it never hear that it is whole', unheard);
+
+    // a card that stays and knows no line, laid in the order of the file as every card but those two is, holds nothing; nor does an answer above that wears the mark of one being written and is not the open one
     sent.srcLine = null; at(49).status = 'streaming';
     const marked = above().filter((m) => m.status === 'streaming').map((m) => m.srcLine), r = cut(w, AT);
     ok(r.ok === true && marked.includes(49), 'the scene of all of these is one the step takes: a card with no line among those that stay, an answer still marked as being written among those that leave', { r, marked });
@@ -514,7 +530,7 @@ try {
       mm.userMessageIds.set('w-gone', a); mm.userMessageIds.set('w-here', stays.id);
       Object.assign(mm, { _floatFacts: new Map([[a, { rideBefore: null }], [stays.id, { rideBefore: b, more: 1 }]]), _floatSeq: new Map([[a, 1], [stays.id, 2]]), _landedFloats: new Set([a, stays.id]), _openedBy: { id: stays.id, landed: [L.find((m) => m.id === b), stays] },
         _rewindPressed: { lastId: a, rid: 'r1' }, _rewindAsked: { id: 'r2', at: 1, seenAt: 1, lastId: c }, _rewindAnswers: ['r2'], _rcOffers: [L.find((m) => m.id === a), stays], _webuiCopies: new Map([['w-1', { id: a }], ['w-2', { id: stays.id }]]), _askIds: new Set([a]), _lateWaiting: new Set([b, stays.id]), _autoAllowLines: new Map([['toolu_q', a]]), _initMsgId: a,
-        taskMsgByToolUse: new Map([['toolu_q', a], ['toolu_r', stays.id]]), taskMsgByTaskId: new Map([['t1', b]]), _codeChangeCards: new Map([['https://example.invalid/1', a]]), _cliUserUuids: new Map([['u-1', a]]), _shapeDrift: new Map([['shape', { msgId: a }]]), _lastHookCard: { msgId: a, at: 1 }, _openSafetyStop: { id: a, half: 'notice' } });
+        taskMsgByToolUse: new Map([['toolu_q', a], ['toolu_r', stays.id]]), taskMsgByTaskId: new Map([['t1', b]]), _codeChangeCards: new Map([['https://example.invalid/1', a]]), _cliUserUuids: new Map([['u-1', a]]), _shapeDrift: new Map([['shape', { msgId: a }]]), _lastHookCard: { msgId: a, at: 1 }, _openSafetyStop: { id: a, half: 'notice' }, _openText: L.find((m) => m.id === a) });
       return { gone: new Set(L.slice(0, n).map((m) => m.id)), stays: stays.id, b };
     };
     const left = (w, gone) => {   // which fields still name a card that left
@@ -528,7 +544,7 @@ try {
     ok(x.r.ok === true && x.had.length >= 20 && x.now.every((n) => seeds.includes(n) || n === 'olderDues'), 'after a cut no holder names a card that left, but those whose word is to keep it, and what the older pages lay', { r: x.r, had: x.had.length, now: x.now });
     ok(['_codeChangeCards', '_cliUserUuids', '_shapeDrift', '_lastHookCard', '_openSafetyStop'].every((n) => x.now.includes(n)), '…and those are kept, as a list loaded from inside a file is handed them', x.now);
     ok(mm.userMessageIds.get('w-here') === x.stays && !mm.userMessageIds.has('w-gone') && J([...mm._floatFacts]) === J([[x.stays, { rideBefore: null, more: 1 }]]) && J([...mm._floatSeq]) === J([[x.stays, 2]]) && J([...mm._landedFloats]) === J([x.stays]) && mm._openedBy.id === x.stays && mm._openedBy.landed.length === 1 && mm._rewindPressed.lastId === null && mm._rewindPressed.rid === 'r1'
-      && mm._rcOffers.length === 1 && J([...mm._webuiCopies]) === J([['w-2', { id: x.stays }]]) && mm._askIds === null && J([...mm._lateWaiting]) === J([x.stays]) && mm._initMsgId === null && J([...mm.taskMsgByToolUse]) === J([['toolu_r', x.stays]]), 'what names a card that stays is as it was; an emptied set of asks reads «none»', { facts: [...mm._floatFacts], opened: mm._openedBy && mm._openedBy.id, asks: mm._askIds });
+      && mm._rcOffers.length === 1 && J([...mm._webuiCopies]) === J([['w-2', { id: x.stays }]]) && mm._askIds === null && J([...mm._lateWaiting]) === J([x.stays]) && mm._initMsgId === null && mm._openText === null && J([...mm.taskMsgByToolUse]) === J([['toolu_r', x.stays]]), 'what names a card that stays is as it was; an emptied set of asks reads «none»', { facts: [...mm._floatFacts], opened: mm._openedBy && mm._openedBy.id, asks: mm._askIds });
     // the pile's own count (主开发 r16333: by it the search index knows what it has been sent) goes on over the cut
     const pw = await loaded(chat(LONG), { from: 20, stores: fill }), was = pw.mm().olderDues, count = was.rev, had = was.size, pr = cut(pw, AT), pile = pw.mm().olderDues, joined = [...pile.values()].filter((d) => d.rev > count).length;
     ok(pr.ok === true && had > 0 && count >= had && joined > 0 && joined === pile.size - had && pile.rev === count + joined && [...was].every(([k, d]) => pile.get(k) === d), 'what the older pages lay is one pile made anew: what it held is as it was, and only what just left the list counts as new', { had, count, joined, size: pile.size, rev: pile.rev });
@@ -609,9 +625,9 @@ try {
     ok(J([await aheadOf(FL), cleared]) === J([[true, true], [true, false]]), 'RED (the word «ahead» cleared): the list says it holds nothing from above, which no one looked at', cleared);
     const stands = await again(MUT.load('src/normalizers.js', changed('src/normalizers.js', [['  session._historyFloor = null;   // …and a floor ends where its list does (src/server/history-floor.js)\n', '']], 'floor-stands'), 'floor-stands'), 'loaded');
     ok(stands.cut && !!stands.after && stands.headCut === 0, 'RED (the floor left standing after a load anew): a page is told of a floor in a list that has none', stands.after);
-    const marked = await loaded(recs, { from: 20 }), taken = floorWith('still-written', [["owes === 'open' && m.status === 'streaming' ? null : owes;", 'owes;']]); cardAt(marked, 49).status = 'streaming';
+    const marked = await loaded(recs, { from: 20 }), taken = floorWith('still-written', [["owes === 'open' && m.status === 'streaming' && m !== mm._openText ? null : owes;", 'owes;']]); cardAt(marked, 49).status = 'streaming';
     const open = [cut(marked, AT, taken).refused, cut(marked, AT).ok];
-    ok(J(open) === J(['still-open', true]), 'RED (an answer\'s mark taken at its word): one that kept it holds the cut for good', open);
+    ok(J(open) === J(['still-open', true]), 'RED (the mark of an answer being written taken at its word): one that wears it and is not the open one holds the cut for good', open);
     const twice = await byResult(61, floorWith('late-word', [[' || openedAbove(stay, m)));', '));']]));
     ok(J(twice) === J([true, true, true]), 'RED (a message told with its turn\'s result, its place not asked): it stays, and the page above has its record', twice);
     const asFirst = await byResult(61, floorWith('mark-as-first', [["  while (n > 0 && stay[n - 1].role === 'system') n--;\n", '']]), { lead: true });

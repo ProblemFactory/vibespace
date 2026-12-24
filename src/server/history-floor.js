@@ -42,6 +42,7 @@ const BESIDE = Object.freeze([
   ['_openedBy', 'window', 'the card that opened a turn, and the cards it landed'],
   ['_rewindPressed', 'window', 'a rewind pressed: the last card of its cut'],
   ['_rcOffers', 'window', 'the offers of a credit (one still open never leaves)'],
+  ['_openText', 'window', 'the text of an answer still being written, the card itself (while it is open it never leaves)'],
   ['_cliUserUuids', 'seed', 'a record\'s uuid → its card: the wrapper\'s late copy of a message whose own record was drawn draws no second bubble'],
 ]);
 /** …AND WHO HOLDS ONE OUTSIDE THE LIST: the rows of that census at the session and in the stores whose word is «moved» or «not-moved», each with what a cut means there. The
@@ -137,9 +138,10 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   const rows = new Map(above.map((m) => [m, HOMES.rowOf(m)])), dues = duesFor(session, above.filter((m) => rows.get(m).home === 'kept'));
   for (const m of above) {
     const row = rows.get(m), due = dues.get(m) || null, owes = owedOf(m);   // `queue`: a message whose fate is not said is no waiting work, its home speaks for it
-    // an answer is written into only while its card is the list's last (src/message-manager.js, where a text record is drawn), and the floor's own stands behind every
-    // card here: one still marked `streaming` is whole (before row B-4fba one that a notice or a group's message came right behind keeps that mark)
-    const waits = owes === 'open' && m.status === 'streaming' ? null : owes;
+    // AN ANSWER STILL BEING WRITTEN STAYS. The list holds its one open text by name (`_openText`), whatever was told behind it since (a notice, a group's message): the
+    // next text, call or message, or the turn's end, closes it, and the pages that drew it are owed that (they draw its pictures only then); of a card that left they
+    // would never hear it. The mark `streaming` by itself says nothing of the kind: a card that wears it and is not the open one is whole, and nothing comes for it
+    const waits = owes === 'open' && m.status === 'streaming' && m !== mm._openText ? null : owes;
     if (owed.has(m.id) || calls.has(m.id) || (waits && waits !== 'queue') || (due && dueWaits(due.c))) return no('still-open', m);
     if (m.rewound) return no('taken-back', m);   // the mark is no word of its own record's, and that the file has one was not seen: a page would draw it as if it stood
     if (row.home === 'file' && (row.unproved || lineOf(m) === null || lineOf(m) >= line)) return no('not-in-file', m);
