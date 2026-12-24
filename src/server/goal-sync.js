@@ -10,10 +10,11 @@
 // WHAT MAY MOVE WHILE THE FILE IS READ is asked again when the answer lands: a goal the person set, cleared or resumed, another conversation
 // under the session, a session that ended. An answer about what was is dropped: «goal met» of the goal before would clear the one just set.
 // AND WHAT A PRESS OUTRANKED STAYS SO (主开发 r16036, round 529): the look asked again reads the same tail before the CLI has written the new
-// goal's own record, so the record that was dropped (or taken) before the press is known by its id and never taken again; and while a goal
+// goal's own record, so EVERY record heard of (taken, dropped, passed over) is known by its id and never taken again; and while a goal
 // stands by a press alone (no record taken since), another goal's «met», or a record of the goal it replaced, is not about it.
 // A STRETCH WRITTEN TWICE SAYS NOTHING NEW (row B-72d1): a program that goes on behind a compaction may write a part of the file again, old times
-// and all, and stop short of the newest goal record: an older one then stands last. Which is the newest is src/read-once.js's one rule.
+// and all, and stop short of the newest goal record: an older one then stands last. Which is the newest is src/read-once.js's one rule; one heard of
+// before is nothing new wherever it stands. A hub that has just begun has heard of none: where the stretch alone is read, its last is taken.
 const fs = require('fs');
 const { readWhole } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const { claudeProjects } = require('../disk-turn.js');
@@ -49,8 +50,8 @@ function latestIn(content, known = '') {
 
 /** `findPath(claudeSessionId, cwd, {call, known})` → a promise of the transcript's path | null (src/session-store.js findSessionJsonlPathAsync) */
 function create({ hosts, broadcastToSession, findPath, activeSessions, call = claudeProjects, fsp = fs.promises }) {
-// session → { out: the look under way, again: asked meanwhile, key, fp: where its transcript was found, old: the id of the record last taken
-// or outranked by a press, at: the newest own time of those of this transcript, byPress: the goal stands by a press, no record taken since }
+// session → { out: the look under way, again: asked meanwhile, key, fp: where its transcript was found, heard: the ids of its goal records taken,
+// outranked by a press or passed over, at: the newest own time of those taken, byPress: the goal stands by a press, no record taken since }
 const looks = new WeakMap();
 let marks = 0;
 
@@ -87,7 +88,7 @@ function checkClaudeGoalStatus(session, id) {
     }
   }
   let L = looks.get(session);
-  if (!L) looks.set(session, L = { out: null, again: false, key: null, fp: null, old: null, at: '', byPress: false });
+  if (!L) looks.set(session, L = { out: null, again: false, key: null, fp: null, heard: new Set(), at: '', byPress: false });
   if (L.out) { L.again = true; return L.out; }
   L.out = (async () => {
     do {
@@ -106,17 +107,17 @@ async function look(session, id, L) {
   if (session._lastGoalStatusUuid === null) L.byPress = true;
   if (session._lastGoalStatusUuid == null) session._lastGoalStatusUuid = `look-${++marks}`;
   const cursor = session._lastGoalStatusUuid, goal = session._goal, conv = session.claudeSessionId, key = `${conv}\n${session.cwd || ''}`;
-  if (L.key !== key) { L.key = key; L.fp = null; L.at = ''; }
+  if (L.key !== key) { L.key = key; L.fp = null; L.at = ''; L.heard.clear(); }
   const fp = L.fp = await findPath(conv, session.cwd || '', { call, known: L.fp });
   if (!fp) return;
   const latest = latestIn(await tailOf(fp), L.at);   // Newest goal_status record wins
   if (!latest || !stands(session, id) || session.claudeSessionId !== conv) return;
   const a = latest.attachment, others = words(a.condition) !== words(session._goal);
   if (timeOf(latest) > L.at) L.at = timeOf(latest);
-  if (session._lastGoalStatusUuid !== cursor || session._goal !== goal) { if (others) L.old = latest.uuid; return; }   // outranked by a press
-  if (latest.uuid === cursor || latest.uuid === L.old) return;
-  if (L.byPress && session._goal && others && (a.met || words(a.condition) === words(session._prevGoal))) return;   // the goal before's
-  session._lastGoalStatusUuid = L.old = latest.uuid; L.byPress = false;
+  if (session._lastGoalStatusUuid !== cursor || session._goal !== goal) { if (others) L.heard.add(latest.uuid); return; }   // outranked by a press
+  if (latest.uuid === cursor || L.heard.has(latest.uuid)) return;
+  if (L.byPress && session._goal && others && (a.met || words(a.condition) === words(session._prevGoal))) { L.heard.add(latest.uuid); return; }   // the goal before's
+  session._lastGoalStatusUuid = latest.uuid; L.heard.add(latest.uuid); L.byPress = false;
   const prevGoal = session._goal;
   if (a.durationMs) session._goalElapsed = a.durationMs;
   if (a.tokens) session._goalTokensUsed = a.tokens;

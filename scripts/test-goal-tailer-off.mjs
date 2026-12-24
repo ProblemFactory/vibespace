@@ -12,7 +12,7 @@
 //   ⑤ THE TAILER: no synchronous call; one look out, once more for what came meanwhile — RED; the pool told after each look — RED; a long file a step at a time — RED; a line
 //     longer than a step; a conversation that ended takes nothing more — RED; it is not idle while its look is out — RED
 //   ⑥ A STRETCH OF THE TRANSCRIPT WRITTEN TWICE (row B-72d1): an older goal's record that stands last says nothing new, the newer one in the 64 KB
-//     read or above them — RED each; a machine's clock set back is no such stretch — RED; nor in the list a window's goal is taken from — RED
+//     read or above them, a turn behind the stretch or none — RED each; a machine's clock set back is no such stretch — RED; nor in the list a window's goal is taken from — RED
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -179,8 +179,8 @@ console.log('④ what moved while the file was read');
     return { ...facts(c), told: x.told.length, c, x };
   };
   const brief = ({ goal, status, wrote, told }) => ({ goal, status, wrote, told });
-  const CURSOR = 'session._lastGoalStatusUuid !== cursor || session._goal !== goal', OUTRANKED = `  if (${CURSOR}) { if (others) L.old = latest.uuid; return; }   // outranked by a press\n`,
-    BEFORES = "  if (L.byPress && session._goal && others && (a.met || words(a.condition) === words(session._prevGoal))) return;   // the goal before's\n", OLD = ' || latest.uuid === L.old',
+  const CURSOR = 'session._lastGoalStatusUuid !== cursor || session._goal !== goal', OUTRANKED = `  if (${CURSOR}) { if (others) L.heard.add(latest.uuid); return; }   // outranked by a press\n`,
+    BEFORES = "  if (L.byPress && session._goal && others && (a.met || words(a.condition) === words(session._prevGoal))) { L.heard.add(latest.uuid); return; }   // the goal before's\n", OLD = ' || L.heard.has(latest.uuid)',
     NOCHECK = M.load(GOAL, anchored(anchored(text(GOAL), OUTRANKED, '', 'answer-of-before'), BEFORES, '', 'answer-of-before'), 'answer-of-before');
   const b1 = await during(G, (c) => press(c, 'B')), b2 = await during(NOCHECK, (c) => press(c, 'B'));
   ok(b1.goal === 'B' && b1.status === 'active' && b1.wrote === 0 && b1.told === 0, 'the person sets another goal while the file is read: «met» of the goal before clears nothing', brief(b1));
@@ -325,6 +325,17 @@ console.log('⑥ a stretch of the transcript written twice');
   const l1 = await twice(G, true), l2 = await twice(red(GOAL, HEARD, '', 'nothing-heard-before'), true);
   ok(still(l1), 'the same where the stretch is longer than the 64 KB that are read, so the goal\'s own record stands above them', l1);
   ok(cleared(l2), 'RED (the time of the record taken before not asked): the goal that runs is cleared', l2);
+  // …and that stretch is the file's end (the person's own compaction ended the turn): no record as new as the goal's own stands behind it, the boundary above what is read. A's end was heard of before
+  const atEnd = async (mod) => {
+    const more = Array.from({ length: 90 }, (_, i) => said(1, 300 + i, 'words '.repeat(180))), c = conv('A', lines(A)), x = syncOf(mod);
+    await x.check(c); const met1 = c.s._goal === null && c.wrote.length === 1; c.add(lines(B)); await x.check(c); const runs = c.s._goal === 'B', told = x.told.length;
+    c.add(lines([compacted, ...more, ...A])); await x.check(c);
+    const read = fs.readFileSync(c.file, 'utf8').slice(-G.TAIL);
+    return { premise: met1 && runs && !read.includes(compacted.uuid) && !read.includes(B[0].uuid) && read.includes(A[3].uuid), ...facts(c), told: x.told.length - told, wrote: c.wrote.length - 1 };
+  };
+  const e1 = await atEnd(G), e2 = await atEnd(red(GOAL, ' || L.heard.has(latest.uuid)', '', 'heard-of-before'));
+  ok(still(e1), 'the same where that stretch is the last thing in the file: a record heard of before is nothing new', e1);
+  ok(cleared(e2), 'RED (its id not kept): the goal that runs is cleared, in the CLI too', e2);
   // the clock of a machine was set back between the goal and its end: the later line is the newer one, as ever
   const back = async (mod) => { const c = conv('B', lines([said(1, 20), goalAt(100, 21, { condition: 'B', sentinel: true })])), x = syncOf(mod); await x.check(c); c.add(lines([goalAt(50, 22, { met: true, condition: 'B' }), said(51, 23)])); await x.check(c); return facts(c); };
   const c1 = await back(G), c2 = await back(red(GOAL, 'let again = false;', 'let again = true;', 'always-by-time'));
