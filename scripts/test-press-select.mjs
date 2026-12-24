@@ -367,6 +367,7 @@ const OPT_INS = {
   '.iw-exit-cmd': 'the same command in the For-you window',
   '.chat-exit-out, .chat-exit-out-all': 'a command\'s output on its exit-run chat card (lane exit-run-output — read and copied; joined at the 2.369.200 integration)',
   '.exit-runs-pre': 'a command\'s output in the machine\'s Commands… list (lane exit-run-output; joined at the 2.369.200 integration)',
+  '.chat-run-unsent': 'the message a refused resume carried, in the bar of a window that has no box: nobody was sent it, so its words are read and copied there (row B-a621)',
   '.chat-exit-cmd': 'the command itself on its exit-run chat card, whole under its 技术细节 fold (lane exit-see-whole → exit-card-margin — read and copied)',
   '.exit-runs-cmd-all': 'the whole command in a row of the machine\'s Commands… list, beside Copy (lane exit-see-whole)',
   '.agents-mach-runtime-line': 'a system node\'s upgrade command on the Machines card — the person runs it on that machine (lane device-node-version — read and copied)',
