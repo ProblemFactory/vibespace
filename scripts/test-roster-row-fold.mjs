@@ -132,8 +132,8 @@ ok(gateOf(/^function foldRowByTier\(row, actions, isPhone, signal\) \{\n  if \(s
   const RAIL = read('src/lib/sidebar-rail.js');
   ok(gateOf(/const surface = new AbortController\(\);\n    const shell = container \?/.test(MA)) && gateOf(/escapeToClose: true, onClose: \(\) => \{ surface\.abort\(\); onClose\?\.\(\); \}, opener,/.test(MA))
     && gateOf(/let renderCtl = null;\n    surface\.signal\.addEventListener\('abort', \(\) => renderCtl\?\.abort\(\), \{ once: true \}\);/.test(MA)) && iRen > 0 && iDraw > iRen && iDraw - iRen < 400
-    && gateOf(/refresh\(\);\n    if \(container\) return \(\) => surface\.abort\(\);/.test(MA))
-    && verdictOf(/else if \(this\._activeTab === 'agents'\) \{ const d = this\.app\._showAgentsDialog\?\.\(\{ container: c \}\); this\._panelDispose = typeof d === 'function' \? d : null; \}/.test(RAIL)),
+    && gateOf(/refresh\(\{ byItself \}\);\n    if \(container\) return \(\) => surface\.abort\(\);/.test(MA))
+    && verdictOf(/else if \(this\._activeTab === 'agents'\) \{ const d = this\.app\._showAgentsDialog\?\.\(\{ container: c, byItself: this\._panelPress !== true \}\); this\._panelDispose = typeof d === 'function' \? d : null; \}/.test(RAIL)),
   'THE OWNER: one controller per drawn surface, aborted by its end (every door of the form runs onClose; the rail panel takes the returned dispose as its _panelDispose) — each render holds its own, aborted by the NEXT render right before it draws (a surface that ended draws nothing)', { iRen, iDraw }); }
 // THE LEAK PROBE (r3): foldRowByTier's own text over a stub page — a window that honours { signal }, observers that count
 // what they watch, rows that NEVER get a resize callback (a display:none surface: 0×0 → 0×0). Five renders, each aborting
@@ -190,7 +190,7 @@ const DOORS = {
     names: { [RENDERER]: ['_showAgentsDialog({ container', 'agents-dialog-overlay', 'agents-machine-sec', "'ob-backend", 'agent-actions'] },
     reach: [/_showAgentsDialog\s*(?:\?\.)?\s*\(/, /agents-dialog-overlay/, /\.ob-backend\b|agent-actions|ob-backends|agents-machine-sec/] },
   rail: { door: 'the Agents rail panel (the desktop\'s door: the renderer drawn into the panel)', at: ['src/lib/sidebar-rail.js'],
-    names: { 'src/lib/sidebar-rail.js': ['_railGo(id)', "item('agents'", 'b.dataset.rail', "'rail-panel-'", "this._activeTab === 'agents'"] },
+    names: { 'src/lib/sidebar-rail.js': ['_railGo(id, ', "item('agents'", 'b.dataset.rail', "'rail-panel-'", "this._activeTab === 'agents'"] },
     reach: [/_railGo\(\s*['"`]agents/, /data-rail=\\?["']agents/, /rail-panel-agents/, [/_railGo\(\s*(?!['"`])/, /['"`]agents['"`]/]] },
   relogin: { door: 'the resume bar\'s 「重新登录」 (openResumeAccountDoor)', at: ['src/lib/session-lifecycle.js'],
     names: { 'src/lib/session-lifecycle.js': ['openResumeAccountDoor(door)'], 'src/lib/resume-account-bar.js': ["button('chat-account-relogin'"] },

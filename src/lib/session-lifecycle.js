@@ -13,7 +13,7 @@ import { LAYOUT_ROWS } from './window-layout-rows.js';   // B-cfe6 slice 2: the 
 import { TerminalSession } from './terminal.js';
 import { agentUpdateAction } from './agent-update-door.js';   // B-55ac: «Update its agent…» beside a Terminate its machine's agent is too old for
 import { noticeWords } from './notice-words.js';
-import { api, copyText, escHtml, estDisplayPair, fetchJson, hostStateChip, showConfirmDialog, showContextMenu, showToast, stripCwdHostLabel } from './utils.js';
+import { api, askInit, copyText, escHtml, estDisplayPair, fetchJson, hostStateChip, showConfirmDialog, showContextMenu, showToast, stripCwdHostLabel } from './utils.js';
 import { boundPickWords } from './account-wall-words.js';   // B-4373 unit C: the line after a create (PURE)
 import { endNotice } from '../job-model.js'; // B-70f9 ② (PURE): a conversation's jobs that still run, named at its end
 import { stopWaitsWords } from './value-words.js'; // a Stop that waits, in words (主开发 r15165)
@@ -26,7 +26,8 @@ import * as quotaModel from '../quota-model.js'; // PURE: the display verdict (w
 import { resumeSpawnPick } from '../resume-continuity.js';
 import { locateVerdict, LOCATE_WORDS } from '../locate-verdict.js'; // lane think-tools-phone: «not visible» only when true, with its door
 const LOCATE_WAIT_MS = 3000; // the bounded wait for the row (the list's next frame draws it; a folder's lazy cards are built on the way)
-import { lateFocus, openStart, PAGE_START, unattendedOpen } from './late-focus.js'; // B-c87d: THE ONE late-focus door (the keyboard stays where the person last put it; an open dialog keeps the keys first)
+import { refusedByName } from '../device-acts.js'; // row B-0577: a machine's «no» to an ask nobody pressed, by its name
+import { lateFocus, openStart, PAGE_START, unattendedOpen, asksByItself, itselfWord } from './late-focus.js'; // B-c87d: THE ONE late-focus door (the keyboard stays where the person last put it; an open dialog keeps the keys first)
 // B-c87d (r364 MUST 1): «nobody on this page started it» is a FACT of the page (late-focus.js unattendedOpen), never an id an open reuses
 import { forkGroupPlan } from './fork-groups.js'; // a fork lands in its source's Task Groups (2026-09-25)
 import { showForkStart, forkAgainDoor, sayForkInTerminal, keptForkWords } from './fork-dialog.js'; // row B-a545: what a fork starts in, said
@@ -133,7 +134,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false }) {
+  createSession({ cwd, name, model, permission, permissionByHand = false, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -195,7 +196,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const sessionKey = backendSessionId || resumeId ? `${backend}:${backendSessionId || resumeId}` : '';
     const winType = sessionMode === 'chat' ? 'chat' : 'terminal';
     const titleMeta = this._buildTitleMeta({ backend, agentKind, agentRole, agentNickname, sourceKind, parentThreadId });
-    const winInfo = this.wm.createWindow({ title: sessionName, type: winType, syncId, titleMeta, ...(quiet ? { quiet: true } : {}) }); // `quiet`: drawn, never focused (r4 — a resume nobody pressed)
+    const winInfo = this.wm.createWindow({ title: sessionName, type: winType, syncId, titleMeta, ...(quiet ? { quiet: true } : {}), byItself }); // `quiet`: drawn, never focused (r4) · `byItself`: nobody pressed it (row B-0577) — a person's «Resume all» is quiet and theirs
     // THE WINDOW KNOWS ITS CONVERSATION FROM BIRTH (lane layout-stopped-window — the owner's 个人, 2026-10-30 09:18:22): a create
     // that CONTINUES a conversation (a resume; never a fork, which mints its own) names it before 'created' answers — resume
     // placement captures the window into its desktop's record at once (moveWindowToDesktop `replaces`), and before this it
@@ -280,7 +281,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       // char on remote helper terminals ("claude /login" → "laude").
       initialCommand: initialCommand || undefined,
       forkAtUuid: (fork && forkAtUuid) || undefined,   // «Fork from this message»: the message it is cut at (B-8b7b: the server derives the program's flag from it). Without it the program copies the WHOLE conversation under a window that shows the cut one
-      resume: !!resumeId, resumeId: resumeId||undefined, fork: fork||undefined, cols:120, rows:30, reqId,
+      resume: !!resumeId, resumeId: resumeId||undefined, fork: fork||undefined, cols:120, rows:30, reqId, ...itselfWord(byItself),   // row B-0577: a resume nobody pressed (the respawn after an exit, a page following one) is no press on that machine
       taskId: taskId || (Array.isArray(taskIds) && taskIds[0]) || undefined, // the server's _initialGroupId + session-meta taskId (the task context over the session token from the first turn; no spawn env carries it since the Task refactor P2)
       // lane new-session-form: EVERY group the New Session form picked, in the order picked (the server's _initialGroupIds,
       // meta taskIds); its presence also says "the form judged the browser profile by these groups" (ws-create)
@@ -395,6 +396,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             mode: msg.existingMode || sessionMode, backend,
             backendSessionId: resumeId || undefined, hostId: msg.existingHostId || hostId || undefined,
             openAt, ...(quiet ? { quiet: true } : {}),   // B-c87d r671: the create's own start and its quiet
+            byItself,
           }); }
           return true;
         }
@@ -564,7 +566,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             if (!ok) { rescueViewOnly(); return; }
             const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
             const { heldSid: _h, instead, onCreateEnd: _e, syncId: _s, winBounds: _w, ...asked } = createArgs;
-            this.createSession({ ...asked, ...(instead || {}), hostId: hostId || msg.hostId, endHeld: String(msg.heldSid), quiet: undefined, bulk: undefined, amongMany: undefined, winBounds: winBounds || re?.place, syncId: re?.id });   // the yes is a person's own press, whatever it joined
+            this.createSession({ ...asked, ...(instead || {}), hostId: hostId || msg.hostId, endHeld: String(msg.heldSid), quiet: undefined, byItself: undefined, bulk: undefined, amongMany: undefined, winBounds: winBounds || re?.place, syncId: re?.id });   // the yes is a person's own press, whatever it joined
           });
           return true;
         }
@@ -580,7 +582,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
             const { endHeld: _n, onCreateEnd: _e, syncId: _s, winBounds: _w, ...asked } = createArgs;
             this.createSession({ ...asked, hostId: hostId || msg.hostId, heldSid: String(msg.heldSid), mode: 'terminal', accountId: undefined, onCreateResult: undefined,   // as resumeSession's own way back: that program keeps its account
-              instead: { led: false, accountId, onCreateResult, mode: sessionMode }, quiet: undefined, bulk: undefined, amongMany: undefined, winBounds: winBounds || re?.place, syncId: re?.id });
+              instead: { led: false, accountId, onCreateResult, mode: sessionMode }, quiet: undefined, byItself: undefined, bulk: undefined, amongMany: undefined, winBounds: winBounds || re?.place, syncId: re?.id });
           });
           return true;
         }
@@ -750,7 +752,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           // only because attach/view paths had already cached their transcript.
           if (resumeId) {
             chatView.noteHistoryInFlight(true); // until this page lands nothing is known about what lies above (inc-mvl02dkn-gop0)
-            fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId || resumeId)}&cwd=${encodeURIComponent(cwd||'')}&webuiId=${encodeURIComponent(msg.sessionId || '')}&withStatus=1${hostId ? `&host=${encodeURIComponent(hostId)}${byAgent ? '&by=agent' : ''}` : ''}${forkAtUuid ? `&untilUuid=${encodeURIComponent(forkAtUuid)}` : ''}`)
+            fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId || resumeId)}&cwd=${encodeURIComponent(cwd||'')}&webuiId=${encodeURIComponent(msg.sessionId || '')}&withStatus=1${hostId ? `&host=${encodeURIComponent(hostId)}${byAgent ? '&by=agent' : ''}` : ''}${forkAtUuid ? `&untilUuid=${encodeURIComponent(forkAtUuid)}` : ''}`, askInit({ byItself: asksByItself(winInfo, this) }))
               .then(r => r.json())
               .then(data => {
                 if (chatView._firstPageLate?.(data)) return;   // B-1309 step A: the socket attached again meanwhile, and what it drew stands
@@ -1193,7 +1195,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return { set: (s) => { el.textContent = s; }, remove: () => el.remove() };
   },
 
-  attachSession(serverId, name, cwd, { mode, syncId, backend = 'claude', backendSessionId, hostId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, machine = false, quiet = false, openAt: pressAt = null, shown = true } = {}) {   // shown — STAGE B (r7043): false = the restore knows this window is held off-screen (view-visibility restoredHidden)
+  attachSession(serverId, name, cwd, { mode, syncId, backend = 'claude', backendSessionId, hostId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, machine = false, quiet = false, byItself = quiet, openAt: pressAt = null, shown = true } = {}) {   // shown — STAGE B (r7043): false = the restore knows this window is held off-screen (view-visibility restoredHidden)
     const unattended = unattendedOpen(this, quiet);   // B-c87d (r364): a fact of the page, never the syncId or `machine` an open reuses
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act (the press a road hands on — r558 — else NOW); nobody on this page started it: the page's start
     cwd = stripCwdHostLabel(cwd); // keep openSpec.cwd a REAL path — it persists into layouts and feeds later resumes
@@ -1236,6 +1238,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       openSpec,
       titleMeta: this._buildTitleMeta(openSpec),
       ...(quiet ? { quiet: true } : {}),   // the manager design, piece 4: a page following a resume nobody pressed — drawn, never focused (no apostrophe here: the window-types census reads this body)
+      byItself,
     });
     (this._attachWins || (this._attachWins = new Map())).set(serverId, winInfo); // B-0cc8: the window this attach waits in
     winInfo._lateFocusSince = openAt;   // B-c87d: the start the answer is judged from (a person's re-press while it attaches renews it)
@@ -1258,7 +1261,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // perf r1: the slab this attach asks for — a window just created is
     // displayed, so only the burst rule applies (a page reload / a cold open of
     // many windows shares a few text windows; the rest take the floor).
-    this.ws.request(Object.assign({ type: 'attach', sessionId: serverId, slab: attachSlab({ inFlight: this.ws.attachesInFlight?.() ?? 0 }), ...(shown === false ? { shown: false } : {}) }, pageSeen(shown === false, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {   // E4 line 6 (r9600, law a): `seen` only when a person can see it now   // STAGE B: a window the restore holds off-screen gets no transcript byte until it is shown
+    this.ws.request(Object.assign({ type: 'attach', sessionId: serverId, slab: attachSlab({ inFlight: this.ws.attachesInFlight?.() ?? 0 }), ...(shown === false ? { shown: false } : {}), ...itselfWord(asksByItself(winInfo, this)) }, pageSeen(shown === false, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {   // E4 line 6 (r9600, law a): `seen` only when a person can see it now   // STAGE B: a window the restore holds off-screen gets no transcript byte until it is shown
       // PROOF OF LIFE (2.234.1's ack, consumed here too): the server answers
       // this synchronously at the top of every attach, so a long wait after it
       // is the transcript pull / history rebuild working — not a dead
@@ -1749,7 +1752,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const liveRow = rec ? (runs(rec.openSpec?.serverId) || runs(rec.serverSessionId)) : null;
     if (liveRow) {
       const elsewhere = held && !tile && row.desk && row.desk !== dm?.activeDesktopId; // the row stands on a desktop not on show, unbuilt here
-      if (!elsewhere || (!given && this.stage?.isActive)) this._attachInRow({ ...row, place: winBounds }, liveRow.webuiId, sessionName, cwd, { mode: liveRow.webuiMode || rec.openSpec?.mode || mode, backend, backendSessionId: targetBackendId, hostId, openAt });
+      if (!elsewhere || (!given && this.stage?.isActive)) this._attachInRow({ ...row, place: winBounds }, liveRow.webuiId, sessionName, cwd, { mode: liveRow.webuiMode || rec.openSpec?.mode || mode, backend, backendSessionId: targetBackendId, hostId, openAt, byItself: unattended });
       else if (!given) dm?.revealHeld?.(row.id, row.desk, sessionName || null);
       if (initialMessage) this._wordsUnsent(liveRow.webuiId, initialMessage);
       return { row: row.id, desk: row.desk, live: liveRow.webuiId };
@@ -1806,6 +1809,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       savedPicks: { permission: savedCfg.permission || '', effort: savedCfg.effort || '', account: (accountId !== undefined && !unattended ? accountId : savedCfg.account) || '' },
       syncId: syncId || row?.id, // LAW 1: the row's own id — the record keeps the row, its box and its group
       ...(unpressed ? { quiet: true } : {}), // nobody pressed it: drawn, the person's window keeps the focus (r4 N3)
+      ...(unattended ? { byItself: true } : {}),   // row B-0577: WHO ASKS is another question than what takes the focus — «Resume all» (`stay`) is the person's press on every machine it reaches, an unattended resume nobody's, wherever its window stands
       backend,
       keeperSid,
       openAt, // B-c87d r558: a pressed resume's start is its press, never the create's moment
@@ -1945,7 +1949,7 @@ export function installSessionLifecycle(App, ctx = {}) {
    *  carried, which nobody was sent. Each re-opens the window it was pressed in */
   _runStandsWays(winInfo, asked, { sid, heldIn = 'chat', noBack = false, noEnd = false, why }) {
     const { hostId, backend = 'claude', accountId } = asked, row = (this._accounts?.accounts || []).find((a) => a.id === accountId);
-    const { onCreateResult, onCreateEnd: _e, syncId: _s, winBounds: _w, openAt: _o, quiet: _q, bulk: _b, amongMany: _m, heldSid: _h, endHeld: _n, instead, ...rest } = asked,
+    const { onCreateResult, onCreateEnd: _e, syncId: _s, winBounds: _w, openAt: _o, quiet: _q, byItself: _i, bulk: _b, amongMany: _m, heldSid: _h, endHeld: _n, instead, ...rest } = asked,
       noValues = Object.fromEntries(['accountId', 'poolPin', 'model', 'modelLock', 'lockModel', 'lockContext', 'permission', 'effort', 'outputStyle', 'extraArgs', 'restartOf', 'savedPicks'].map((k) => [k, undefined]));
     const go = (more) => { if (!this._winIs(winInfo)) return; this._markResume(winInfo.id); this.createSession({ ...rest, openAt: this._openStartNow?.(), ...this._reopenedAs(winInfo.id), ...more }); };
     return { why, unsent: asked.initialMessage || '', on: accountId === 'subscription' ? machineLoginWords(this._hostOwnLogin(hostId, backend).login, { t, hostName: this._hostLabel(hostId) }) : row?.name || '',
@@ -1960,7 +1964,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     if (!door || door.kind !== 'relogin') return;
     const a = (this._accounts?.accounts || []).find((x) => x.id === door.accountId) || null;
     this._showAgentsDialog?.();
-    if (door.via === 'login' && a) this._reloginSubscription?.(a.id, a, () => { this._agentsRefreshHook?.(); this.refreshAccounts?.(); });
+    if (door.via === 'login' && a) this._reloginSubscription?.(a.id, a, () => { this._agentsRefreshHook?.({ byItself: true }); this.refreshAccounts?.(); });
   },
   // PERSIST-AFTER-VERIFY (B-77f3, 2.243.0): a picked account used to be written as the on-resume account BEFORE the
   // spawn — a doomed pick (not logged in, can't ship, host down) poisoned the session's config, and every later manual
@@ -2016,8 +2020,11 @@ export function installSessionLifecycle(App, ctx = {}) {
   // same accounts-status probe Manage Agents uses, once per host per page;
   // when the fetch lands while the billing menu is still open, rebuild it in
   // place so the rows un-grey in front of the user.
-  _warmHostAccountCache(hostId) {
+  // `byItself` (row B-0577): a clock of the page or a window laid again asks — that machine may refuse it by its list. Such a refusal never
+  // stands in the way of a PERSON's ask: theirs goes at once (never the 15 s rest), and one that joined it on its way is asked after it
+  _warmHostAccountCache(hostId, { byItself = false } = {}) {
     if (!hostId) return;
+    const own = (this._hostAcctWarmOwn ||= {});   // per machine: was the last ask a person's (true), nobody's (false), nobody's with a person waiting on it ('owed')
     this._hostAcctWarmState = this._hostAcctWarmState || {};
     this._hostAcctWarmAt = this._hostAcctWarmAt || {};
     // TTL, not once-per-page (2.240.1, userN's "左右状态不一致": the host's
@@ -2027,16 +2034,18 @@ export function installSessionLifecycle(App, ctx = {}) {
     // Manage Agents' fresh probe showed the truth. 2min matches the host
     // auto-test cadence.)
     this._hostAcctWarmErrAt = this._hostAcctWarmErrAt || {};
+    if (this._hostAcctWarmState[hostId] === 'pending' && !byItself && own[hostId] === false) own[hostId] = 'owed';
     if (this._hostAcctWarmState[hostId] === 'pending') return this._hostAcctWarmP?.[hostId];   // the ask on its way (B-a69b: the resume bar waits for it, bounded)
-    if (this._hostAcctWarmState[hostId] === 'done' && Date.now() - (this._hostAcctWarmAt[hostId] || 0) < 120000) return;
+    const heard = this._hostAcctWarmState[hostId] === 'done', refusedAt = byItself && own[hostId] === false ? this._hostAcctWarmErrAt[hostId] || 0 : 0;   // …and the page's own ask, refused, rests as long
+    if (heard && Date.now() - Math.max(this._hostAcctWarmAt[hostId] || 0, refusedAt) < 120000) return;
     // A FAILED probe retries in 15s, not 2min (2.272.x lag/silent-failure
     // campaign): the old code stamped a failure as `done` + a FRESH warmAt, so
     // for two whole minutes nothing retried and every consumer kept rendering
     // its legacy fallback as DEFINITIVE ("never finished signing in", "can't
     // ship to {host}") off an answer it never received — a usable host-held
     // login read as broken, with a confident WRONG reason.
-    if (this._hostAcctWarmState[hostId] === 'error' && Date.now() - (this._hostAcctWarmErrAt[hostId] || 0) < 15000) return;
-    this._hostAcctWarmState[hostId] = 'pending';
+    if (this._hostAcctWarmState[hostId] === 'error' && Date.now() - (this._hostAcctWarmErrAt[hostId] || 0) < 15000 && (byItself || own[hostId] !== false)) return;
+    this._hostAcctWarmState[hostId] = 'pending'; own[hostId] = !byItself;
     // Rebuild whichever host-scoped surface is open — on SUCCESS the rows
     // un-grey, on FAILURE they gain the honest "couldn't reach {host}" state.
     const rebuild = () => {
@@ -2050,7 +2059,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       try { this._nsFollowAccounts?.(); } catch { }   // …the pick stands: a machine that refuses it is said in its row, and holds Create
       for (const v of this.sessions?.values?.() || []) { try { v?._reaskAccount?.(hostId); } catch { } }   // a resume bar standing over a conversation of that machine names what it can run on: asked again (B-a69b)
     };
-    const asked = api(`/api/hosts/${encodeURIComponent(hostId)}/accounts-status`).then((r) => {
+    const asked = api(`/api/hosts/${encodeURIComponent(hostId)}/accounts-status`, { byItself }).then((r) => {
       if (!r) throw new Error(t('unreachable'));   // an answer nobody can read is no answer (B-a69b): whose login is there is not known
       this._hostAcctWarmState[hostId] = 'done';
       this._hostAcctWarmAt[hostId] = Date.now();
@@ -2066,11 +2075,14 @@ export function installSessionLifecycle(App, ctx = {}) {
       if (r.verdicts) this._hostVerdicts = { ...(this._hostVerdicts || {}), [hostId]: r.verdicts };
       rebuild();
     }).catch((e) => {
+      // row B-0577: the page's own look, refused by that machine's list, takes nothing from what an earlier look learned: that stands, nothing is drawn anew
+      if (byItself && heard && own[hostId] !== 'owed' && refusedByName(e)) { this._hostAcctWarmState[hostId] = 'done'; this._hostAcctWarmErrAt[hostId] = Date.now(); return; }
       // warmAt is the freshness of the DATA, never of the attempt — leave the
       // last good stamp alone so a previously-warmed host keeps its verdicts.
       this._hostAcctWarmState[hostId] = 'error'; (this._hostUnheard ||= {})[hostId] = true;   // whose login is there is not known from here on (_hostOwnLogin), until it speaks
       this._hostAcctWarmErrAt[hostId] = Date.now();
       this._hostAcctWarmErr = { ...(this._hostAcctWarmErr || {}), [hostId]: e?.message || t('unreachable') };
+      if (own[hostId] === 'owed') { own[hostId] = false; return this._warmHostAccountCache(hostId); }
       rebuild();
     });
     this._hostAcctWarmP = { ...(this._hostAcctWarmP || {}), [hostId]: asked };
@@ -2771,7 +2783,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // E4 line 6 (主开发 r9600, law a): a VIEW's attach states `seen` as the live attach's frame does — only when a person can see it now; the
     // kept spec carries no word, so a re-send says the page's word at its own time
     const askId = chatView._nextAskId?.();   // B-1309 step A: this window takes its own ask's answer, never one a later ask of it (or another window of the same id) is owed
-    this.ws.request(Object.assign({}, viewSpec, askId != null ? { askId } : {}, pageSeen(!!chatView._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {
+    this.ws.request(Object.assign({}, viewSpec, itselfWord(asksByItself(winInfo, this)), askId != null ? { askId } : {}, pageSeen(!!chatView._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {
       if (msg.askId != null && msg.askId !== askId) return false;
       if (msg.type === 'error' && msg.sessionId === viewId) {
         loadingEl?.remove();
@@ -2822,8 +2834,13 @@ export function installSessionLifecycle(App, ctx = {}) {
   // replay in the module that owns it; an unknown action is LOUD there
   // (console.warn + 'openspec-unknown' telemetry) — the switch this replaced
   // had no default, so a spec nobody could replay vanished silently.
-  replayOpenSpec(spec, syncId) {
-    return replayOpenSpecViaRegistry(this, spec, { syncId });
+  // Every caller lays a RECORD again — a layout, a preset, a desktop, the Stage: nobody opened that window (row B-0577: late-focus.js
+  // bornByItself, in the one maker). A person's press that opens by a recipe says `pressed` (or asks the registry itself).
+  replayOpenSpec(spec, syncId, { pressed = false } = {}) {
+    const was = this._byRecord;
+    this._byRecord = !pressed;
+    try { return replayOpenSpecViaRegistry(this, spec, { syncId }); }
+    finally { this._byRecord = was; }
   },
   });
 }
@@ -2936,6 +2953,7 @@ function replayViewSubagent(app, spec, { syncId } = {}) {
     cwd: spec.cwd,
     hostId: spec.hostId || spec.host || undefined, // remote workflow agent → transcript on the host (2.191.0)
     agentId: spec.agentId || undefined, // lane S1: a live helper view whose buffers are gone reads the transcript instead
+    ...itselfWord(asksByItself(winInfo, app)),   // row B-0577: laid again by a layout, nobody opened it
   });
   const handler = (msg) => {
     if (!app.wm.windows.has(winInfo.id)) { app.ws.offGlobal(handler); return; }

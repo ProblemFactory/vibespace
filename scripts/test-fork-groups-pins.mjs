@@ -50,7 +50,7 @@ console.log('④ WIRING + census');
   ok(/if \(data\.fork && Array\.isArray\(data\.joinIds\)\) \{ const all = \[\.\.\.new Set\(\[\.\.\.spawnGroups, \.\.\.spawnGroupIds\(\{ taskIds: data\.joinIds \}\)\]\)\];/.test(rd('src/ws-create.js')), '…and the hub owes it all of them, each id judged by the one rule');
   ok(!/_registerPendingTaskBind|_processPendingTaskBinds|extraTaskBinds/.test(fs.readdirSync(libDir).filter((n) => n.endsWith('.js')).map((n) => fs.readFileSync(path.join(libDir, n), 'utf8')).join('\n')) && lifeSrc.split('_taskBind(').length === 1,
     'CENSUS: no page keeps such an add for later, and the create\'s own answer adds none');
-  ok(/fork: fork\|\|undefined, cols:120, rows:30, reqId,\n\s+taskId: taskId \|\| \(Array\.isArray\(taskIds\) && taskIds\[0\]\) \|\| undefined,/.test(lifeSrc)
+  ok(/fork: fork\|\|undefined, cols:120, rows:30, reqId, \.\.\.itselfWord\(byItself\),[^\n]*\n\s+taskId: taskId \|\| \(Array\.isArray\(taskIds\) && taskIds\[0\]\) \|\| undefined,/.test(lifeSrc)
     && /const spawnGroups = spawnGroupIds\(data\);/.test(rd('src/ws-create.js')) && /_initialGroupId: spawnGroups\[0\] \|\| null,/.test(rd('src/ws-create.js'))
     && /const TASK_ID_RE = \/\^T-\[\\w-\]\{1,60\}\$\/;/.test(rd('src/new-session-spec.js')),
     'the ws create message carries `taskId` (+ the form\'s `taskIds`) and ws-create turns it into `_initialGroupId` — the same id shape, judged in src/new-session-spec.js (the task context from the first turn — no spawn ENV carries it)');

@@ -17,7 +17,7 @@ const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec, buildRemoteShellPrelude, ac
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const { locksOf, hasWriterSweep } = require('../resume-store'); // B-fb3d: where a harness's own locks name a conversation (a held terminal's look), and whether it declares a sweep
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
-const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, paysThere, runVerdict, terminalStands, endAskedOf, endUnheard, sweepUnrun, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
+const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, paysThere, runVerdict, terminalStands, endAskedOf, endUnheard, sweepUnrun, startedBy, pressed, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
 
 // B-3972 unit (ii-c) (主开发 r11806 (B), r11876): THE THREE STARTS RIDE THE ONE BUILDER (src/remote-command.js). The terminal's line and
 // the chat keeper road's line are each a FIXED script run by sh, holding only the hub's own session id and its own priority prefix (from
@@ -383,7 +383,7 @@ function sshLadder(c) {
   };
   const refuseHeld = (e) => ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h, account: spawnAccount, backend, other: e.other, ws })));   // B-9f45
   const refuseLate = (e, script, again, base, inner0) => { if (!e || e.code !== 'remote_command_too_long') throw e; sayTooLong(e.bytes, script, again, base, inner0); };
-  const press = !(ws && ws._headless === true);
+  const press = pressed(ws, data);
   // a start the look refuses is one line in the journal, with the run or the holder that stands there, as on a paired machine (src/spawn/dial.js); never the sentence, which names the machine
   const refusedBy = (card, sid) => { console.log(`[remote] the look refused the start of ${String(data.resumeId).slice(0, 8)}: ${card.code}${sid ? `, ${sid} stands there` : ''} — nothing is started or ended`); return { card }; };
   /** WHAT STANDS THERE OF THIS CONVERSATION, asked before anything is laid there, for a chat's start and a terminal's (B-a69b, 主开发 r16767 / r16770; r16834): one call to the machine. A run VibeSpace
@@ -391,7 +391,7 @@ function sshLadder(c) {
    *  → null: none, or its end is asked for · { sid }: a chat goes into it · { card }: refused */
   const standsThere = async ({ terminal = false } = {}) => {
     if (!(agentdRemote || data.heldSid) || !asksRun(data, { press, terminal })) return null;   // the way back into a run (`heldSid`) starts nothing on any road
-    const k = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy, terminals: data.heldSid ? null : locksOf(backend), ...endWaitOf(data, ws, h.name) }).catch(lookBroke);
+    const k = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: startedBy(ws, data), terminals: data.heldSid ? null : locksOf(backend), ...endWaitOf(data, ws, h.name) }).catch(lookBroke);
     const v = runVerdict(k, { data, h, press, creator: ws, terminal, pays: await paysThere(k, data, runPays) }); if (v) return v.card ? refusedBy(v.card, v.card.heldSid || (k && k.sid)) : v;
     const t = k && k.terminals;
     const card = await terminalStands(t, { data, h, rowOf: dialBridge?.holds?.rowOf }); return card && refusedBy(card, t.live[0] || t.lost[0] || t.unread[0]);
@@ -401,7 +401,7 @@ function sshLadder(c) {
     if (!(data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId))) return false;   // asked here, whoever calls: a fork only reads its parent's conversation, so its parent is never swept (2.284.4)
     let sweepRefused = null;
     try {
-      const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, rc: RC, ...sweepOpts(h.id), press, by: ws && ws._actBy });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
+      const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, rc: RC, ...sweepOpts(h.id), press, by: startedBy(ws, data) });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
       if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
       sweepRefused = sweepBlock(r, h.name);
       // 主开发 r7941 (4): ADMITTED (the sweep refused nothing: a may-run pid read gone) — a kept may-run record of this conversation goes now
@@ -417,7 +417,7 @@ function sshLadder(c) {
       // …but not beside a run the look just saw alive, whose end a person asked for (B-a69b)
       sweepRefused ||= endUnheard(data, h, e);
       if (!sweepRefused) {
-        console.warn('[remote] pre-resume cleanup failed (continuing):', e.message);
+        console.warn('[remote] pre-resume cleanup failed (continuing):', (e && (e.code || e.name)) || 'error');   // its code: a refusal's sentence holds the machine's name
         session._resumeWarning = sweepUnrun(h, e);
       }
     }

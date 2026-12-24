@@ -2,7 +2,7 @@ import { isScopedRefusal } from './ws.js';   // 主开发 r11325 G2: the ONE tes
 import { workflowNameFromAck, shortWorkflowName } from '../workflow-name.js';
 import { quietOpenVerdict, teachVerdict, TAUGHT_KEY } from './artifact-auto-open.js'; // lane artifacts-auto-open-quiet: the doc's automatic open is quiet
 import { agentUpdateDoor, agentUpdateAction, isAgentOld } from './agent-update-door.js';   // B-bd27: «Update its agent…» on the row that says a machine's agent is too old
-import { copyText, escHtml, showToast, showConfirmDialog, collectDroppedFiles, showImageOverlay, fetchJson, showContextMenu, onOutsidePress, hostsHeldWords, pagesListHeldWords, uiScale, toLayoutPx } from './utils.js';
+import { copyText, escHtml, showToast, showConfirmDialog, collectDroppedFiles, showImageOverlay, askInit, fetchJson, showContextMenu, onOutsidePress, hostsHeldWords, pagesListHeldWords, uiScale, toLayoutPx } from './utils.js';
 import { installChatSeek } from './chat-view-seek.js';
 import { turnWaitStep, turnSeq } from '../desktop-switch.js'; // lane phone-take-photo r2/r3 (主开发 ①): the finished turn's mark, the same on every client, ended by the turn sequence (PURE)
 import { metric, track } from './telemetry-client.js';
@@ -74,7 +74,7 @@ import { NeedsCards, hiddenRecord } from './chat-needs-card.js'; // lane chat-ne
 import { endLineWords } from './left-behind-line.js'; // B-69a7: a press's outcome said in place (the line never grows)
 import { askUntilFound } from './usage-ledger-note.js'; // B-54e3: a message the usage ledger does not hold yet is asked for again while its popup is open
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
-import { lateFocus, openClock, PAGE_START } from './late-focus.js'; // B-c87d: the rewind answer's focus goes through THE door (the keyboard stays where the person last put it)
+import { lateFocus, openClock, PAGE_START, asksByItself, itselfWord } from './late-focus.js'; // B-c87d: the rewind answer's focus goes through THE door (the keyboard stays where the person last put it)
 const REWIND_FILES_ASK_MS = 20000;     // B-437e U3: the files dry run's bound (the door's own: its dry run 15 s + the file times 5 s)
 const LOOK_TURN_ASKS = 3;   // 主开发 r14036 (round 323's word): a look card's record is asked again at three turn ends at most — a long cell's line lands within a turn or two
 const REWIND_FILES_PRESS_MS = 150000;  // the files press's (the keep 60 s, the dry run again, the press 60 s)
@@ -318,6 +318,9 @@ const ATTACH_ACK_FRESH_MS = 30000;   // B-a26e (r4875): an acknowledgement this 
 // THE ATTACH's ID, ONE RISING COUNT FOR THE WHOLE PAGE (r4686, the read of 4c2a64f15): two views of one session, or a window opened
 // again while its predecessor's attach is still in the hub's waits, never share or interleave ids; the hub keeps the newest
 let attachIdSeq = 0;
+/** WHO ASKS (row B-0577): what a conversation's window sends AGAIN — a socket that came back, a cut, a stall, the re-ask's clock, the hub's
+ *  word — it sends BY ITSELF; the person's «Try now» is a press, from the press to its answer. (The FIRST ask of a window: its opener's word) */
+const askedAgain = (view, press = false) => itselfWord(!(press || view._historyTryOut));
 /** a history window's own question to the hub (`history-ask`), by the view it is */
 const viewAsk = (spec) => ({ type: 'history-ask', sessionId: spec.sessionId, viewOnly: true, backend: spec.backend, backendSessionId: spec.backendSessionId, claudeSessionId: spec.claudeSessionId, cwd: spec.cwd, host: spec.host });
 // The fresh-height reservation's hold (see _reserveFreshHeights / _cvHoldIO): a
@@ -1782,6 +1785,7 @@ class ChatView {
    *  (主开发 r7927 (4)): a RING slab (`historyNotLoaded: 'not_shown'`, the hub kept the history back) asks the hub NOTHING that reads
    *  the transcript; the full slab of the show's answer runs both. → nothing */
   _probeTurns(meta) {
+    const byItself = this._redrawOwn === true || asksByItself(this.winInfo, this.app);   // row B-0577: drawn again with nobody pressing (a socket that came back, a history that can be read) — so are its asks
     // Render minimap from turn data (attach payload or async fetch fallback)
     // STAGE B, THE LAW (主开发 r7927 (4)): a RING slab (the hub kept the history back: «not_shown») asks the hub nothing that reads the
     // transcript — neither the turn map's fallback nor the gap probe below (a whole-file index and turn scan in the worker, or a whole
@@ -1797,7 +1801,7 @@ class ChatView {
       const { backend, backendSessionId, cwd, host } = this._getSessionIds();
       if (backendSessionId) {
         const askedWith = this._residentMark || null, copies = this._copyRedraws || 0;   // E8 (b) (主开发 r12646 / r12649): the mark this ask goes out with — its answer is acted on only while the view still holds it (B-1309 step A: nor of a copy that moved since)
-        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? this._gapSidQ() : ''}`)   // a view's one turn-map ask carries its list's mark, and its window's id
+        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? this._gapSidQ() : ''}`, askInit({ byItself }))   // a view's one turn-map ask carries its list's mark, and its window's id
           .then(r => r.json()).then(d => { if (askedWith !== (this._residentMark || null) || copies !== (this._copyRedraws || 0)) return; if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; } if (askedWith && d && Array.isArray(d.turns) && !d.notLoaded) this._residentAnswered(); if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // …no minimap drawn from another read: the view is drawn again from the read that stands   // row B-422c: never a minimap of a history the reader refused
       }
     }
@@ -1807,7 +1811,7 @@ class ChatView {
     // sessions — jsonlGapInfo returns null without building an index.)
     // E1 (主开发 r7068 / r7081): the probe runs for EVERY conversation that can paginate (the release: past 50 cards only — a short
     // window over a long transcript was never told it had earlier messages); a short conversation's answer is the hub's free null
-    if (this._canPaginate && !ringSlab) this._initGapMinimap();
+    if (this._canPaginate && !ringSlab) this._initGapMinimap({ byItself });
   }
   loadHistory(messages, totalCount, isStreaming, meta) {
     const _t0 = performance.now();
@@ -3586,7 +3590,7 @@ class ChatView {
     const soon = !!this._residentRefused && Date.now() - (this._residentRefusedAt || 0) < MOVED_TWICE_MS;
     if (soon || this._residentRefused === this._residentMark) {
       this._residentMovedFor = null;
-      this._showHistoryStatus(t('This history could not be read as this window shows it.'), { kind: 'error', retry: () => { this._residentRefused = null; this._residentMovedFor = null; this._reopenForce = true; this._reloadHistory(); } });
+      this._showHistoryStatus(t('This history could not be read as this window shows it.'), { kind: 'error', retry: () => { this._residentRefused = null; this._residentMovedFor = null; this._reopenForce = true; this._reloadHistory({ press: true }); } });
       return;
     }
     this._residentRefused = this._residentMark; this._residentRefusedAt = Date.now();
@@ -3595,13 +3599,13 @@ class ChatView {
     this._reloadHistory();
   }
 
-  // Fetch a range of messages from server
-  async _fetchMessages(offset, limit) {
-    const data = await this._fetchMessagePage(offset, limit);
+  // Fetch a range of messages from server (`byItself`: the page's own catch-up or clock — row B-0577; else the window's own word)
+  async _fetchMessages(offset, limit, { byItself } = {}) {
+    const data = await this._fetchMessagePage(offset, limit, { byItself });
     return data.messages || [];
   }
 
-  async _fetchMessagePage(offset, limit, { withStatus = false, applyTotal = true, quietRefusal = false } = {}) {
+  async _fetchMessagePage(offset, limit, { withStatus = false, applyTotal = true, quietRefusal = false, byItself = asksByItself(this.winInfo, this.app) } = {}) {
     const { backend, backendSessionId, cwd, host } = this._getSessionIds();
     if (!backendSessionId) return { messages: [], total: 0 };
     const query = new URLSearchParams({
@@ -3617,7 +3621,7 @@ class ChatView {
     const totalAsked = this._total;
     const gen = this._windowGen, askedWith = this._residentMark || null;   // E8 (b) (主开发 r12649): the mark this page goes out with — a refusal acts only while the view still holds it
     if (askedWith) { query.set('rs', askedWith); query.set('sid', String(this._residentSid || this.sessionId || '')); }   // E8 (b) (主开发 r12487 (b)): a view's pages are read from the list it drew — only a view the hub handed a mark sends one
-    const res = await fetch(`/api/session-messages?${query.toString()}`);
+    const res = await fetch(`/api/session-messages?${query.toString()}`, askInit({ byItself }));
     // An HTTP failure (500 on an unreadable transcript, a remote fetch that
     // blew up, a proxy error page) used to fall straight into res.json(): when
     // the body happened to parse, `messages` was absent → [] → the caller read
@@ -4510,16 +4514,16 @@ class ChatView {
   /** 主开发 r10462 (1): THE ROAD's END IS KNOWN FROM THE REPLY, NOT FROM WHICH DOOR HEARD IT FIRST — every door's reply is heard here: «the road
    *  is off» ends the page's word at once (_atRoadOff) and an ask that is not an older page goes again ONCE without it (an older page keeps
    *  its own road: the live road's index page, the jumped view's own re-ask) */
-  async _gapFetch(url) {
-    const r = await this._gapFetchOnce(url);
-    if (r.ok && r.data && r.data.refused === 'history-at-off' && /[?&]at=1(?=&|$)/.test(url) && this._atRoadOff?.(url)) return this._gapFetchOnce(url.replace(/&at=1(?=&|$)/, ''));
+  async _gapFetch(url, { byItself } = {}) {   // `byItself`: a redraw nobody pressed (row B-0577); else the window's own word
+    const r = await this._gapFetchOnce(url, byItself);
+    if (r.ok && r.data && r.data.refused === 'history-at-off' && /[?&]at=1(?=&|$)/.test(url) && this._atRoadOff?.(url)) return this._gapFetchOnce(url.replace(/&at=1(?=&|$)/, ''), byItself);
     return r;
   }
 
-  async _gapFetchOnce(url) {
+  async _gapFetchOnce(url, own = asksByItself(this.winInfo, this.app)) {
     const layEdits = /[?&]count=/.test(url) ? this._editsMeanwhile?.() : null;   // 主开发 r15902: a page of cards — what changes while it is on its way (src/lib/chat-view-seek.js)
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, askInit({ byItself: !/[?&]press=1(?=&|$)/.test(url) && own }));   // row B-0577: a Retry is a press
       if (!res.ok) {
         // row B-422c (主开发 r1006 item 3): a read the transcript reader REFUSED asks the person to try again — a toast, never silence
         let body = null; try { body = await res.json(); } catch { }
@@ -4974,6 +4978,7 @@ class ChatView {
     const ask = spec
       ? viewAsk(spec)
       : { type: 'history-ask', sessionId: this.sessionId };
+    Object.assign(ask, askedAgain(this));
     const sid = ask.sessionId, code = () => this._reask?.code;
     if (spec && code() === COPY_STANDS && this._copyStands !== null) ask.copyStands = this._copyStands === true;   // what this window has drawn: the hub answers whether it is still so
     if (spec) this._listenHistoryReady();
@@ -4989,14 +4994,15 @@ class ChatView {
   }
   /** THE RELOAD — only when the hub said the history is readable: a live window re-attaches (its rebuild draws it), a view-only window
    *  re-sends its view request and replaces its slab */
-  _reloadHistory() {
+  _reloadHistory({ press = false } = {}) {
     if (this._disposed) return;
-    if (!this._readOnly) { this._reattach(false); return; }
+    if (!this._readOnly) { this._reattach(false, { press }); return; }
     const spec = this._viewSpecNow();
     if (!spec || !this.ws?.request) return;
     const sid = spec.sessionId, code = () => this._reask?.code, askId = this._nextAskId(), later = () => (code() === COPY_STANDS ? { retryIn: COPY_ASK_MS } : null);   // B-1309 step A: a copy that stands still is asked about at its own pace, also where the draw failed
     try { this._historyReloadCancel?.(); } catch { }
-    this._historyReloadCancel = this.ws.request(Object.assign({}, spec, { askId }, pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {   // E4 line 6 (r9600, law a): the word at this send
+    this._redrawOwn = askedAgain(this, press).byItself === true;   // row B-0577: as a live window's (_reattach)
+    this._historyReloadCancel = this.ws.request(Object.assign({}, spec, { askId }, askedAgain(this, press), pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {   // E4 line 6 (r9600, law a): the word at this send
       if (msg.sessionId !== sid) return;   // its OWN answer only (one socket, every window)
       if (msg.askId != null && msg.askId !== askId) return;   // …and of THIS ask: an earlier one's answer, read before what this one asks about, or another window's of the same id (B-1309 step A)
       if (msg.type === 'error') { this._reaskEvent({ type: 'not-loaded', code: code(), info: later() }); return true; }
@@ -5056,7 +5062,7 @@ class ChatView {
   // Fetch the full-file user-turn map (TIME coordinates) and switch the
   // minimap to full-extent mode so the scrollbar reflects the entire session,
   // not just the loaded head+tail window.
-  async _initGapMinimap({ press = false, mapOnly = false, again = false } = {}) {   // r15270 (4): `again` — asked over the map that stands (chat-view-seek _lineByMap): an ask that fails leaves it, its file and its probe's word as they were   // r9822: `mapOnly` — the map asked again (a jump refused on a moved file): the window's start is not this probe's to move   // r8097 (1): `press` — a person's Retry: the hub asks the machine (never its throttle)
+  async _initGapMinimap({ press = false, mapOnly = false, again = false, byItself } = {}) {   // r15270 (4): `again` — asked over the map that stands (chat-view-seek _lineByMap): an ask that fails leaves it, its file and its probe's word as they were   // r9822: `mapOnly` — the map asked again (a jump refused on a moved file): the window's start is not this probe's to move   // r8097 (1): `press` — a person's Retry: the hub asks the machine (never its throttle)
     // NEVER for subagent viewers (2.233.2, real report "agent日志前面有好多
     // 父会话历史"): _getSessionIds() resolves a sub- viewer to its PARENT
     // session, so the gap probe hits the parent's huge transcript, installs
@@ -5077,7 +5083,7 @@ class ChatView {
     try {
       const base = this._gapQueryBase();
       if (!base) return;
-      const r = await this._gapFetch(`/api/session-history-gap?${base}&fullturnmap=1${this._gapSidQ()}${this._atQ()}${press ? '&press=1' : ''}`);   // E7 (history-at): the turn map by line for every file
+      const r = await this._gapFetch(`/api/session-history-gap?${base}&fullturnmap=1${this._gapSidQ()}${this._atQ()}${press ? '&press=1' : ''}`, { byItself });   // E7 (history-at): the turn map by line for every file
       if (!still(rec, { jumps: false })) { this._trace?.('probe:stale', {}); return; }   // r10016 (a): a redraw / forget crossed it — nothing written
       // A FAILED probe must not latch: _gapMinimapActive stays false, so the
       // next caller re-probes instead of leaving a huge session without its
@@ -8382,7 +8388,7 @@ class ChatView {
       read = Date.now();
       try {
         const nextOffset = this._windowEnd || 0, gen = this._windowGen;
-        const page = await this._fetchMessagePage(nextOffset, 200, { withStatus: true, quietRefusal: true });   // row B-422c: a refused history throws — nothing applied
+        const page = await this._fetchMessagePage(nextOffset, 200, { withStatus: true, quietRefusal: true, byItself: true });   // row B-422c: a refused history throws — nothing applied
         const msgs = page.messages || [];
         if (this._windowGen === gen) {   // …else it was drawn anew meanwhile and its places are another list's: the reply is nobody's, the next tick asks by the new ones
           if (page.chatStatus) this.applyStatus(page.chatStatus);
@@ -8603,7 +8609,7 @@ class ChatView {
   }
 
   // Re-attach to session after reconnect: re-register with server + sync missed messages
-  _reattach(keepDisabled = false) {
+  _reattach(keepDisabled = false, { press = false } = {}) {
     // Read-only windows (view-history, terminated, rescued) have nothing to
     // re-attach — a bare attach of a view-/dead id just errors (2.219.0 audit)
     if (this._readOnly) { this._copyHere?.(); return; }
@@ -8627,7 +8633,8 @@ class ChatView {
     const attachId = ++attachIdSeq;   // r4686: THIS attach's id (the page's one rising count), echoed by the hub on its ack and its answer
     this._liveAttachId = attachId;
     this._walkAsked = false;   // E4 line 6: a new load asks its first turn's walk again
-    const attachFrame = { type: 'attach', sessionId: this.sessionId, attachId, ...(this._suspended ? { shown: false } : {}) };   // STAGE B: a view held off-screen says so (the hub reads it only beside the page's caps word)
+    const attachFrame = { type: 'attach', sessionId: this.sessionId, attachId, ...(this._suspended ? { shown: false } : {}), ...askedAgain(this, press) };   // STAGE B: a view held off-screen says so (the hub reads it only beside the page's caps word)
+    this._redrawOwn = attachFrame.byItself === true;   // row B-0577: what its answer's drawing asks for (_probeTurns), it asks as this ask did
     if (pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null)) attachFrame.seen = true;   // E4 line 6 (主开发 r9600, law a): `seen` only when a person can see it now — the hub never infers it   // STAGE B: a view held off-screen says so (the hub reads it only beside the page's caps word)
     if (this._suspended) this._historyShowAsked = false;   // STAGE B: a hidden ask supersedes a shown one (its late answer is dropped by its id) — the next show asks again
     this._saidShown = !this._suspended; this._hubShownWord = false;   // C2: this attach's own word is the hub's first value — r8512 (b): the hub's word FORGOTTEN at every (re)attach, its answer says it again (a hub rolled back to an older build is never sent a frame it does not know)
@@ -8918,7 +8925,7 @@ class ChatView {
     if (hole || (!this._teleported && missedStart >= knownTotal)) this._missed = ask;
     // same stagger rationale as the epoch reset above — N windows × 200
     // messages rendered in one tick is the non-restart reconnect freeze
-    return this._fetchMessages(from, 200).then(msgs => new Promise((res) => setTimeout(() => res(msgs), Math.random() * 400))).then(msgs => {
+    return this._fetchMessages(from, 200, { byItself: !press }).then(msgs => new Promise((res) => setTimeout(() => res(msgs), Math.random() * 400))).then(msgs => {
       if (this._disposed || (this._catchUp && this._catchUp !== ask)) return;   // a later ask answers for the page
       if (this._catchUp && !this._teleported) {   // (none: the window was drawn anew meanwhile, from the hub's list)
         const n = this._windowEnd - from, own = n > 0 ? this._messages.slice(this._messages.length - n) : [];
@@ -9563,7 +9570,7 @@ class ChatView {
       host: ids.host || undefined, cwd: ids.cwd || '', name: this.winInfo?.title || '',
     };
     this._viewAttachSpec = spec;   // row B-422c (r1243 item 2): the view's own request, re-sent by itself while its history is not loaded
-    this.ws.send(spec);
+    this.ws.send({ ...spec, ...itselfWord(true) });   // row B-0577: the window's own turn to its saved history
     try { track('event', 'chat-attach-rescued'); } catch {}
     return true;
   }

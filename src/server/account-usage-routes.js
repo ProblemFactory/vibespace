@@ -15,6 +15,7 @@ const { spawn } = require('child_process');
 const { mk } = require('./lazy.js');
 const IDENT = require('../account-identity.js');   // PURE (row B-87fd unit 2): the ONE «same account?» comparison
 const { machineLoginOf } = require('../resume-account.js');   // PURE (row B-a69b): whose a machine's own login is, in the page's words
+const { refusedByName } = require('../device-acts.js');   // row B-0577: a machine's «no» to an ask nobody pressed keeps its name
 const { pressOfReq } = require('../routes/vault.js');   // row B-1bcc: whose act a page's request is on another machine
 const AT = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential door's person check; a paired machine's CLI-key tail kept
 
@@ -50,7 +51,7 @@ function answerAfterLanding(accounts, res, ctx = null) {
 
 // 主开发 r3977 (1): A FAILED LANDING IS SAID AS WHAT IT IS — 503 not-durable by its code (the page's own «not on disk» words), never a plain refusal
 const notDurable = (res, e, extra = {}) => res.status(503).json({ error: e.forPerson || e.message, code: 'not-durable', notOnDisk: true, ...(e.landingOwed ? { kept: true } : { notKept: true }), ...extra });   // r14791 (A): the person reads the writer's message (forPerson, bounded) where it gave one
-const failAcct = (res, e) => (e && (e.code === 'accounts_unread' || e.code === 'providers_unread' || e.code === 'providers_damaged') ? res.status(503).json({ error: e.message, code: e.code }) : e && e.code === 'pool_changed_elsewhere' ? res.status(409).json({ error: e.message, code: e.code, ...(e.field ? { field: e.field } : {}) }) : e && e.code === 'not-durable' ? notDurable(res, e) : res.status(400).json({ error: e.message }));   // (r3886 (B), r3908) a list change while the provider store cannot be read, and a stale dialog's edit, answer their codes
+const failAcct = (res, e) => (e && (e.code === 'accounts_unread' || e.code === 'providers_unread' || e.code === 'providers_damaged') ? res.status(503).json({ error: e.message, code: e.code }) : e && e.code === 'pool_changed_elsewhere' ? res.status(409).json({ error: e.message, code: e.code, ...(e.field ? { field: e.field } : {}) }) : e && e.code === 'not-durable' ? notDurable(res, e) : res.status(400).json({ error: e.message, ...(refusedByName(e) ? { code: e.code } : {}) }));   // (r3886 (B), r3908) a list change while the provider store cannot be read, and a stale dialog's edit, answer their codes
 
 function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   CLAUDE_SUBSCRIPTION_LOGIN_HELPER, activeSessions, auth, engine,
@@ -410,7 +411,7 @@ app.get('/api/hosts/:id/accounts-status', async (req, res) => {
             // survivor = the OLDER record; rename the newer's host dir first
             const survivor = (dup.createdAt || 0) <= (rec.createdAt || 0) ? dup : rec;
             const gone = survivor === dup ? rec : dup;
-            if ((r.hostSubs || []).includes(gone.id) && await hosts.renameHostSubDir(req.params.id, gone.id, survivor.id, { by: pressOfReq(req) })) {
+            if ((r.hostSubs || []).includes(gone.id) && await hosts.renameHostSubDir(req.params.id, gone.id, survivor.id)) {
               const i = r.hostSubs.indexOf(gone.id);
               if (i >= 0) r.hostSubs.splice(i, 1, survivor.id);
             }

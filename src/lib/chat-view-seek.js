@@ -893,7 +893,7 @@ export function installChatSeek(ChatView) {
       // road: _fullViewReset, which forgets the resident); a view re-sends its view request (a different file redraws its slab)
       if (!this._readOnly) this._seqPoisoned = true;
       else this._reopenForce = true;   // 主开发 r10016 R5: a view's press forgets and redraws too, even when the slab it gets back is the one drawn
-      this._reloadHistory();
+      this._reloadHistory({ press: true });
     },
     /** 主开发 r10339 LAW (2), EVERY DOOR THAT SENDS THE ROAD WORD HEARS EVERY REFUSAL THE ROAD CAN ANSWER — a jumped view's older page (it
      *  carries the word since r10016; the live road hears them in its own branch): «the road is off» (the owner's one rollback, while the

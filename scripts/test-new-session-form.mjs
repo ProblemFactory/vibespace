@@ -387,7 +387,7 @@ console.log('⑥ what Create sends — the v3 choices give the v2 form\'s bytes 
 // ⑦ THE ACCOUNT ROW'S THIRD VALUE (lane bl-ci, rounds 626 / 631): an account that cannot be used is disabled, and marked `refused` only where somebody ANSWERED so — the hub about this computer, the
 // machine about itself. That mark is what holds Create; a machine whose newest ask failed answers nothing, whatever it said before. The row's own code (app.js updateAcctRow) over a plain list
 {
-  const app = rd('src/lib/app.js'), from = app.indexOf('    const updateAcctRow = () => {\n'), body = app.slice(from, app.indexOf('    this._updateAcctRow = updateAcctRow;'));
+  const app = rd('src/lib/app.js'), from = app.indexOf('    const updateAcctRow = ({ byItself = false } = {}) => {'), body = app.slice(from, app.indexOf('    this._updateAcctRow = updateAcctRow;'));
   const LX = require(path.join(REPO, 'src/login-expiry.js')), say = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != null ? v[k] : ''));
   const fresh = () => ({ _hostVerdicts: {}, _hostAcctWarmState: { h1: 'done' }, _hostAcctWarmErr: {} });
   const row = (acct, { host = '', ship = false, state = fresh(), text = body } = {}) => {
@@ -451,7 +451,7 @@ console.log('⑥ what Create sends — the v3 choices give the v2 form\'s bytes 
 // the form's, over the start's rule (src/resume-account.js; that it IS the start's rule, and that the start compares the word: test-resume-account ③b, ①b)
 {
   const app = rd('src/lib/app.js'), form = rd('src/lib/new-session-form.js'), life = rd('src/lib/session-lifecycle.js'), RA = require(path.join(REPO, 'src/resume-account.js')), LX = require(path.join(REPO, 'src/login-expiry.js'));
-  const from = app.indexOf('    const updateAcctRow = () => {\n'), body = app.slice(from, app.indexOf('    this._updateAcctRow = updateAcctRow;')), say = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != null ? v[k] : ''));
+  const from = app.indexOf('    const updateAcctRow = ({ byItself = false } = {}) => {'), body = app.slice(from, app.indexOf('    this._updateAcctRow = updateAcctRow;')), say = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != null ? v[k] : ''));
   const lift = (name, fn = 'function') => { const a = `  App.prototype.${name} = ${fn} `, i = form.indexOf(a), end = i < 0 ? '' : form.slice(i, form.indexOf('\n', i)).endsWith(' };') ? ' };\n' : '\n  };\n', j = i < 0 ? -1 : form.indexOf(end, i); return i < 0 || j < 0 ? '' : form.slice(i, j) + end; };   // (a function of one line ends on it: read to the next «};» it brought its neighbour in twice)
   const own1 = (head) => { const i = life.indexOf(head), j = i < 0 ? -1 : life.indexOf('\n  },\n', i); return i < 0 || j < 0 || life.indexOf(head, i + 1) >= 0 ? '' : life.slice(i, j) + '\n  },\n'; };
   const ASKS = own1('  async _askHostLogin(hostId, ms = 3000) {\n'), SENDS = own1('  _hostSends(hostId) {') + own1('  _hostOwnLogin(hostId, backend) {\n') + ASKS, BY = form.split('\n').filter((l) => l.startsWith('  const byDefault = () => {') || l.startsWith('  const unheardThere = (host) => (')).join('\n') + '\n';

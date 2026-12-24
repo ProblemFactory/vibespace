@@ -56,6 +56,7 @@
  */
 const { STATUS } = require('../server/design-engine.js');
 const { addressableId } = require('../claude-lock-capture.js');
+const { pressOfReq } = require('./vault.js');   // the person's own press, or nobody (row B-0577): a read of the folder's machine as much as a write
 const { sameToken } = require('../pairing-token.js'); // B-8dda (lane agent-cli-fixes): a raw secret is compared in constant time
 const { CSP: PAGE_CSP, injectShim } = require('../server/published-pages.js'); // lane design-ask: the preview is sandboxed exactly like a published page
 const { contentDisposition } = require('../file-disposition.js'); // lane design-present: the download's name, both forms
@@ -91,7 +92,7 @@ function registerDesignRoutes(app, { design, activeSessions, getJobs = () => nul
   // ── owner ──
   app.get('/api/design', async (req, res) => {
     if (!ownerOnly(req, res)) return;
-    try { answer(res, await design.readDesign(req.query.host || null, String(req.query.dir || ''))); }
+    try { answer(res, await design.readDesign(req.query.host || null, String(req.query.dir || ''), pressOfReq(req))); }
     catch (e) { res.status(500).json({ error: e.message, code: 'read_failed' }); }
   });
   app.get('/api/designs', (req, res) => {
@@ -133,14 +134,14 @@ function registerDesignRoutes(app, { design, activeSessions, getJobs = () => nul
     const b = body(req);
     const row = design.find(b.host || null, b.dir);
     try {
-      answer(res, await design.publish({ host: b.host || null, dir: b.dir, title: b.title, makePublic: b.public === undefined ? undefined : !!b.public, sessionId: row ? row.sessionId : null, conversationId: row ? row.conversationId : null, req }));
+      answer(res, await design.publish({ host: b.host || null, dir: b.dir, title: b.title, makePublic: b.public === undefined ? undefined : !!b.public, sessionId: row ? row.sessionId : null, conversationId: row ? row.conversationId : null, req, by: pressOfReq(req) }));
     } catch (e) { res.status(500).json({ error: e.message, code: 'publish_failed' }); }
   });
 
   app.get('/api/design/bundle', async (req, res) => {
     if (!ownerOnly(req, res)) return;
     try {
-      const r = await design.bundle(req.query.host || null, String(req.query.dir || ''));
+      const r = await design.bundle(req.query.host || null, String(req.query.dir || ''), pressOfReq(req));
       if (!r || !r.ok) return answer(res, r);
       const stem = String(r.read.dir || '').replace(/\/+$/, '').split('/').pop() || 'design';
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -203,13 +204,13 @@ function registerDesignRoutes(app, { design, activeSessions, getJobs = () => nul
   // ── lane design-tweaks: the free knobs (the user's layer is written by the hub, on the owner's act only) ──
   app.get('/api/design/tweaks', async (req, res) => {
     if (!ownerOnly(req, res)) return;
-    try { answer(res, await design.tweaks(req.query.host || null, String(req.query.dir || ''))); }
+    try { answer(res, await design.tweaks(req.query.host || null, String(req.query.dir || ''), pressOfReq(req))); }
     catch (e) { res.status(500).json({ error: e.message, code: 'read_failed' }); }
   });
   app.post('/api/design/tweaks', async (req, res) => {
     if (!ownerOnly(req, res)) return;
     const b = body(req);
-    try { answer(res, await design.setTweaks({ host: b.host || null, dir: b.dir || '', values: b.values === undefined ? {} : b.values, reset: b.reset === true, by: require('../device-audit.js').byOfReq(req) })); }
+    try { answer(res, await design.setTweaks({ host: b.host || null, dir: b.dir || '', values: b.values === undefined ? {} : b.values, reset: b.reset === true, by: pressOfReq(req) })); }
     catch (e) { res.status(500).json({ error: e.message, code: 'write_failed' }); }
   });
   app.post('/api/design/tweaks/request', (req, res) => {

@@ -9,6 +9,7 @@ import { showContextMenu } from './utils.js';
 import { escHtml, fetchJson, showToast, copyText, heldWordsOf } from './utils.js';
 import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
 import { registerWindowType } from './window-types.js';
+import { asksByItself } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
 import { ledgerNoteEl, ledgerNote, ledgerLoadingOf, isEarlyPartial, exportOf, soonerOf, ownAsks, harvestUnreadWords } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
 import { tailOf } from './account-tails.js'; // B-ba7d: a usage row carries no key tail — the person's read does
 import { costWords, unpricedOf, unpricedModels, priceKeyOf, keepUnpriced, alsoPrices, rateProblem, pricesTornWords, pricesHeldOf, usageCsvLines, pricesHeldInLists } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
@@ -465,7 +466,7 @@ export function openUsageWindow(app, opts = {}) {
   // Remote hosts (2.127.0): kick an incremental ledger harvest over ssh on
   // window open (server-throttled 15min/host); reload once if it added events
   // so the host buckets/chips appear without a manual refresh.
-  fetchJson('/api/usage-stats/harvest-hosts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => {
+  fetchJson('/api/usage-stats/harvest-hosts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', byItself: asksByItself(winInfo, app) }).then((r) => {   // row B-0577: the window a layout laid again walks its machines as nobody's press
     if (!alive()) return; // the harvest answered after the close: no load, no paint
     // Per-host {error} entries used to be discarded: a machine whose harvest
     // had been failing for days still showed its OLD events under the Device

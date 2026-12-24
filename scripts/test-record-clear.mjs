@@ -589,7 +589,7 @@ const sigCensus = (src) => {
     ['R4 a cleared entry is never held', 'if (li && !isCleared(h) && histHeld(li)) {', 'if (li && histHeld(li)) {'],
     ['R4 …and its open menu closes (no clear of what is cleared)', 'if (isCleared(h) && hist.menu && hist.menu.k === k && hist.menu.el && hist.menu.el.isConnected) { hist.menu.el.remove(); hist.menu = null; }', ''],
     ['one pair of once-listeners a row (the half that did not fire ends with the other)', "li.addEventListener('mouseleave', again, { once: true, signal: ac.signal });", "li.addEventListener('mouseleave', again, { once: true });"],
-    ['the account check the first draw starts is asked again at every settle (its retry lives)', '    if (s && s.host) app._warmHostAccountCache?.(s.host);', ''],
+    ['the account check the first draw starts is asked again at every settle (its retry lives)', '    if (s && s.host) app._warmHostAccountCache?.(s.host, { byItself: true });', ''],
   ];
   for (const [name, pin, cut] of PINS) {
     ok(SP_SRC.split(pin).length === 2, `r10732 ${name}`);

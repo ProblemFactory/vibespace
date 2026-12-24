@@ -332,9 +332,15 @@ function create({
     try { return DFS.fromWire(await dm.designFs(action, params, { by })); }
     catch (e) { return fail('host_unreachable', `the machine did not answer (${String(e && e.message || e).slice(0, 200)})`); }
   }
+  /** The files layer bound to who asks: the sh rung of every read AND of the write goes through here, so a person's
+   *  press is named on the whole road (row B-0577); no `by` ⇒ the layer's own name (the agent's routes, a ticket). */
+  function filesAs(by) {
+    const own = getRemoteFs();
+    return own && by && typeof own.as === 'function' ? own.as(by) : own;
+  }
   /** The sh rung (a daemon-less ssh host): ONE command through RemoteFs. */
-  async function readRemote(host, dir) {
-    const rfs = getRemoteFs();
+  async function readRemote(host, dir, by) {
+    const rfs = filesAs(by);
     if (!rfs || typeof rfs._run !== 'function') return fail('no_remote', 'reading another machine is not available on this server');
     let out;
     try { out = await rfs._run(host, RC.remoteCommand(remoteReadScript(), [dir]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: REMOTE_MAX_BUFFER }); }   // B-3972 slice 2: built (a refusal of the builder: the read's failure, as before)
@@ -394,12 +400,12 @@ function create({
       tweaks: manifest.tweaks || [], user: { tweaks: ul.set }, userWarnings: ul.warnings,
     };
   }
-  /** `read(host, dir)` — ONE operation for the machine that holds the folder (the registry is asked by the callers). */
-  async function read(host, dir) {
+  /** `read(host, dir, by)` — ONE operation for the machine that holds the folder (the registry is asked by the callers). */
+  async function read(host, dir, by) {
     const d = dirOf(dir);
     if (!d) return fail('bad_dir', 'name the design folder by its absolute path');
     const h = hostOf(host);
-    const raw = (await onMachine(h, 'read', { dir: d })) || await readRemote(h, d);
+    const raw = (await onMachine(h, 'read', { dir: d }, by || undefined)) || await readRemote(h, d, by);
     if (!raw.ok) return raw;
     const r = compose(h, d, raw);
     const k = keyOf(h, d);
@@ -419,11 +425,11 @@ function create({
     w.primed = true; w.listed = true;
   }
   /** The registered folder's read (every route goes through this one). */
-  async function readDesign(host, dir) {
+  async function readDesign(host, dir, by) {
     const d = dirOf(dir);
     if (!d) return fail('bad_dir', 'name the design folder by its absolute path');
     if (!find(hostOf(host), d)) return unregistered(`${d} is not a registered design — vibespace-design new (or open <dir>) registers it`);
-    return read(host, d);
+    return read(host, d, by);
   }
 
   // ── design systems + the home's acts (lane design-systems-home, design 003 §2 S5 + S6) ──
@@ -799,14 +805,14 @@ function create({
   // ── the user's layer: Tweaks (lane design-tweaks — design 003 §2 S4) ──
   /** The Tweaks panel's read and a write's base: design.json + user.json only (this machine: two O_NOFOLLOW reads; an
    *  ssh host: ONE command) → {ok, manifest, refusals, set, values, warnings}. */
-  async function readMeta(h, d) {
+  async function readMeta(h, d, by) {
     let files;
-    const viaFs = await onMachine(h, 'meta', { dir: d });
+    const viaFs = await onMachine(h, 'meta', { dir: d }, by || undefined);
     if (viaFs) {
       if (!viaFs.ok) return viaFs;
       files = viaFs.files;
     } else {
-      const rfs = getRemoteFs();
+      const rfs = filesAs(by);
       if (!rfs || typeof rfs._run !== 'function') return fail('no_remote', 'reading another machine is not available on this server');
       let out;
       try { out = await rfs._run(h, RC.remoteCommand(remoteMetaScript(), [d]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 8 * MiB }); }
@@ -824,12 +830,12 @@ function create({
     return { ok: true, manifest, refusals, ...userLayerFrom(files.get(M.USER_FILE), manifest) };
   }
   /** The panel's read: the declared knobs, the values they show, the user's own. */
-  async function tweaks(host, dir) {
+  async function tweaks(host, dir, by) {
     const d = dirOf(dir);
     if (!d) return fail('bad_dir', 'name the design folder by its absolute path');
     const h = hostOf(host);
     if (!find(h, d)) return unregistered(`${d} is not a registered design`);
-    const r = await readMeta(h, d);
+    const r = await readMeta(h, d, by);
     if (!r.ok) return r;
     return { ok: true, host: h, dir: d, tweaks: r.manifest.tweaks || [], values: r.values, set: r.set, refusals: r.refusals, warnings: r.warnings };
   }
@@ -851,7 +857,7 @@ function create({
     return run;
   }
   async function writeTweaks(h, d, values, reset, by) {
-    const r = await readMeta(h, d);
+    const r = await readMeta(h, d, by);
     if (!r.ok) return r;
     if (r.refusals.length) return fail('not_tweakable', `design.json is refused: ${r.refusals[0].why}`);
     const decl = r.manifest.tweaks || [];
@@ -878,7 +884,7 @@ function create({
   }
   /** user.json on a daemon-less ssh host (the sh rung): ONE command through RemoteFs (remoteUserWriteScript). */
   async function writeUserRemote(h, d, text, by) {
-    const own = getRemoteFs(), rfs = own && by && typeof own.as === 'function' ? own.as(by) : own;
+    const rfs = filesAs(by);
     if (!rfs || typeof rfs._run !== 'function') return fail('no_remote', 'writing on another machine is not available on this server');
     let out;
     try { out = await rfs._run(h, RC.remoteCommand(remoteUserWriteScript(), [d, userBytesArg(text)]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: 64 * 1024 }); }
@@ -912,8 +918,8 @@ function create({
   }
   /** THE BUNDLE (publish's, and the window's Download HTML — lane design-present): read → every frame passes →
    *  bundleCanvas with the runtime inlined, within the published-pages size cap. → {ok, html, size, read} | refusal */
-  async function bundle(host, dir) {
-    const r = await readDesign(host, dir);
+  async function bundle(host, dir, by) {
+    const r = await readDesign(host, dir, by);
     if (!r.ok) return r;
     if (r.refusals.length) return fail('not_publishable', `design.json is refused: ${r.refusals[0].why}`, { refusals: r.refusals });
     if (!r.frames.length) return fail('not_publishable', 'the folder holds no artboard (write Main.html first)');
@@ -928,11 +934,11 @@ function create({
   }
   /** the bundle → the published-pages store (srcKey `<host|local>:<dir>`, or the existing page `pageId` the caller
    *  may write). */
-  async function publish({ host = null, dir, title = '', makePublic, sessionId = null, conversationId = null, req = null, pageId = null } = {}) {
+  async function publish({ host = null, dir, title = '', makePublic, sessionId = null, conversationId = null, req = null, pageId = null, by } = {}) {
     const pages = getPublishedPages();
     if (!pages || typeof pages.publishContent !== 'function') return fail('no_pages', 'published pages are not available on this server');
     if (typeof pages.heldWords === 'function' && pages.heldWords()) return fail('pages_unread', pages.heldWords(), { status: 503 });   // r3107: held — never «no published page» for a page named
-    const b = await bundle(host, dir);
+    const b = await bundle(host, dir, by);
     if (!b.ok) return b;
     const r = b.read;
     let srcKey = `${r.host || 'local'}:${r.dir}`;

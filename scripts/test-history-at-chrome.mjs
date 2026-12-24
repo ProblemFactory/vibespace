@@ -187,7 +187,7 @@ const ASKS_BY = {
   INFO: { by: 'info=1', pin: { file: 'seek', text: '&info=1${this._gapSidQ()}${this._atQ()}' } },
   MAP: { by: 'startLine (the jump)', pin: { file: 'seek', text: '&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}' } },
   SEARCH: { by: 'startLine (the jump)', pin: { file: 'seek', text: '&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}' } },
-  PRESS: { by: 'fullturnmap=1 (the map\'s probe)', pin: { file: 'view', text: '&fullturnmap=1${this._gapSidQ()}${this._atQ()}${press ? \'&press=1\' : \'\'}`);' } },
+  PRESS: { by: 'fullturnmap=1 (the map\'s probe)', pin: { file: 'view', text: '&fullturnmap=1${this._gapSidQ()}${this._atQ()}${press ? \'&press=1\' : \'\'}`, { byItself });' } },
 };
 const NAMED = [
   ...['LATER', 'INFO', 'MAP', 'SEARCH', 'PRESS'].map((d) => ({ d, col: 'RNR', why: `the route asks the range (olderAt) only for an OLDER ask; this door asks by ${ASKS_BY[d].by}`, pins: [...OLDER_ONLY, { file: 'route', text: 'if (at && !atWhy && olderAsk) {' }, ASKS_BY[d].pin] })),

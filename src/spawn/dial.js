@@ -17,7 +17,7 @@ const { buildRemoteExec, nodeFinder, agentNodeOf, buildRemoteShellPrelude, acctF
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const { S0_SH } = require('../login-shell'); // the login-shell ladder, spelled once (lane cli-shell-truth)
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder: a paired machine's start, the hub's SAME verdict
-const { withPriority, pairedLoginCard, asksRun, goesInto, paysThere, runVerdict, endUnheard, sweepUnrun, lookBroke, endWaitOf, endWaited } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
+const { withPriority, pairedLoginCard, asksRun, goesInto, paysThere, runVerdict, endUnheard, sweepUnrun, startedBy, pressed, lookBroke, endWaitOf, endWaited } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
 const HOLD = require('./dial-hold.js'); // B-fb3d: dtach on the machine holds a terminal's program; its start line runs once
 const { hasWriterSweep } = require('../resume-store'); // B-fb3d: a terminal's harness may declare no sweep of its own
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
@@ -84,7 +84,7 @@ function dialLadder(c) {
             { const off = await dm.refusalOf({ op: 'open-pipe-session', sid }); if (off) throw off; }
             // lane device-act-audit: the session's setup acts name WHO created it (the browser sign-in of the socket that asked —
             // ws-handler stamps it), else the spawn ladder itself
-            const by = (ws && ws._actBy) || 'system:spawn';
+            const by = startedBy(ws, data);
             // B-9644 (主开发 r12253 item 21): ON A WINDOWS MACHINE the setup's home is its hello's own, with forward slashes («C:/Users/x»),
             // for EVERY file op and EVERY shell line below (the tools, the editor helper, the session token, the account key, the chmod
             // and register line, EDITOR, the token's read): the agent's file ops read Git Bash's «/c/Users/x» as «C:\c\Users\x», a folder
@@ -205,7 +205,7 @@ function dialLadder(c) {
                 let sweepRefused = null;   // B-0bd4 U1 (r6722 (i)): an unproven writer there ⇒ the resume is refused by name (a later Resume sweeps again)
                 if (data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId)) {
                   try {
-                    const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, ...sweepOpts(h.id), press: !(ws && ws._headless === true), by: ws && ws._actBy });
+                    const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, ...sweepOpts(h.id), press: pressed(ws, data), by: startedBy(ws, data) });
                     if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
                     sweepRefused = sweepBlock(r, h.name);
                     // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)
@@ -214,7 +214,7 @@ function dialLadder(c) {
                   } catch (e) {
                     sweepRefused ||= endUnheard(data, h, e);
                     if (!sweepRefused) {
-                      console.warn('[dial] pre-resume cleanup failed (continuing):', e.message);
+                      console.warn('[dial] pre-resume cleanup failed (continuing):', (e && (e.code || e.name)) || 'error');   // its code: a refusal's sentence holds the machine's name
                       session._resumeWarning = sweepUnrun(h, e);
                     }
                   }
@@ -225,8 +225,8 @@ function dialLadder(c) {
               // THE LOOK FOR A CHAT'S RUN OF THIS CONVERSATION THAT STILL STANDS THERE (B-a69b), one for both kinds of start → null: none, or its end is asked for · { card }: refused ·
               // { sid }: a chat goes into it. The rule: src/spawn/line.js asksRun, runVerdict; a terminal's start attaches to none (`terminal`)
               const chatThere = async (o = {}) => {
-                const press = !(ws && ws._headless === true); if (!asksRun(data, { press, ...o })) return null;
-                const k = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy, ...endWaitOf(data, ws, h.name) }).catch(lookBroke);
+                const press = pressed(ws, data); if (!asksRun(data, { press, ...o })) return null;
+                const k = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: startedBy(ws, data), ...endWaitOf(data, ws, h.name) }).catch(lookBroke);
                 return runVerdict(k, { data, h, press, creator: ws, noBack: typeof SP.deviceChatRefusal === 'function', pays: await paysThere(k, data, runPays), ...o });   // (`chat()` below opens none of that harness here)
               };
               // A LOOK FOR A LIVING HOLDER (B-fb3d; dial-holds.js `find`) that lets nothing start, by its own words → true: the socket is answered
@@ -282,7 +282,7 @@ function dialLadder(c) {
               const back = data.heldSid || null; let heldSid = null;
               if (data.resume && data.resumeId && !data.fork && dialBridge.holds && /^[\w-]+$/.test(data.resumeId)) {
                 // an end of that program is still out (a Terminate whose window went by itself meanwhile): waited for, and the window that waits says so (row B-ce17)
-                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, account: data.accountId || null, back, end: endAsked, ...endWaitOf(data, ws, h.name) });
+                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: startedBy(ws, data), backend, account: data.accountId || null, back, end: endAsked, ...endWaitOf(data, ws, h.name) });
                 if (heldSays(k)) return;
                 if (k.sid) { heldSid = data.keeperSid = k.sid; console.log(`[dial] the held terminal ${k.sid} runs ${data.resumeId.slice(0, 8)} — attaching, nothing started`); }
                 if (k.sid) {   // the program's own account, and that its start left the instance's mode arguments out (row B-4492), as this hub has them on record, or not known; what else it runs with nobody has read: never this start's
@@ -412,7 +412,7 @@ function dialLadder(c) {
               // history window's Resume, a reply in For you, «Resume all», a wake) is refused by name. One whose end is owed, or that this very press asks to end, is ended first, by its record
               const heldThere = async () => {   // → true: the socket is answered
                 if (!dialKeeperSid && data.resume && data.resumeId && !data.fork && dialBridge?.holds && /^[\w-]+$/.test(data.resumeId)) {
-                  const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, look: true, end: endAsked, ...endWaitOf(data, ws, h.name) });
+                  const k = await dialBridge.holds.find(h.id, data.resumeId, { by: startedBy(ws, data), backend, look: true, end: endAsked, ...endWaitOf(data, ws, h.name) });
                   if (!(k && k.refused && k.refused.code === 'windows_no_shell') && heldSays(k)) return true;   // (no shell on that Windows machine: it holds no terminal either)
                 }
                 return false;

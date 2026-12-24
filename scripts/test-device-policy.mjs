@@ -394,7 +394,7 @@ console.log('⑧ B-9644: a Windows paired machine\'s setup home is its hello\'s 
   const reqDial = createRequire(path.join(REPO, 'src/spawn/dial.js'));
   const H = reqDial('../hosts');
   const DIAL = fs.readFileSync(path.join(REPO, 'src/spawn/dial.js'), 'utf8');
-  const mk = (src) => new Function('hosts', 'session', 'integrationOn', 'spawnAccount', 'needsClaudeLoginHelper', 'ws', 'fs', 'path', 'AGENT_BIN_DIR', 'EDITOR_CMD', 'PORT', 'agentNodeOf', 'rootFactsNow', 'nodeFinder', 'ownerWriteRefusal', 'cliConfigPlanB64', 'acctSecretAssign', 'require',
+  const mk = (src) => new Function('hosts', 'session', 'integrationOn', 'spawnAccount', 'needsClaudeLoginHelper', 'ws', 'fs', 'path', 'AGENT_BIN_DIR', 'EDITOR_CMD', 'PORT', 'agentNodeOf', 'rootFactsNow', 'nodeFinder', 'ownerWriteRefusal', 'cliConfigPlanB64', 'acctSecretAssign', 'require', 'data', 'startedBy',
     src.slice(src.indexOf('const deviceAgentSetup = async'), src.indexOf('const dialAcctAssign')) + '\nreturn deviceAgentSetup;');
   const tmp8 = fs.mkdtempSync(path.join(tmp, 'b9644-')), EDITOR = path.join(tmp8, 'code');   // under the suite's own stamped root (B-a2fc), never a root of its own
   fs.writeFileSync(EDITOR, '#!/bin/sh\n');
@@ -407,7 +407,7 @@ console.log('⑧ B-9644: a Windows paired machine\'s setup home is its hello\'s 
       reverseForward: async () => ({ port: 4317 }),
     };
     const setup = mk(src)({ device: async () => dm }, { agentToken: 'made-up-session-word' }, true, null, false, null, fs, path, path.join(REPO, 'data/bin'), EDITOR, 0,
-      () => null, null, () => 'VS_NODE=node; ', () => false, () => '', () => '', reqDial);
+      () => null, null, () => 'VS_NODE=node; ', () => false, () => '', () => '', reqDial, {}, reqDial('./line.js').startedBy);
     const out = await setup({ id: 'host-made-w' }, 'cw-made-1');
     const reg = acts.cmds.find((l) => l.includes('chmod +x')) || '';
     return { acts, out, reg, askedSh: acts.cmds.some((l) => /printf %s "\$HOME"/.test(l)) };

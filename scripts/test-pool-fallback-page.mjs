@@ -251,7 +251,7 @@ console.log('— ⑦ the hub\'s own laws, by the store and by requests (r3886 (B
   const drawn = pushed ? MA.fallbackRowHtml(pushed, T, ESC) : '';
   const APP = read('src/lib/app.js'), SRV = read('server.js');
   ok(pushed && pushed.crossProvider === 'allow' && /2 conversations run on Router/.test(drawn) && /Move them back/.test(drawn)
-    && APP.includes("if (msg.type === 'accounts-updated' && Array.isArray(msg.accounts)) {") && APP.includes('try { this._agentsRefreshHook?.(); } catch {}') && SRV.includes("const json = JSON.stringify({ type: 'accounts-updated', ...list });"),
+    && APP.includes("if (msg.type === 'accounts-updated' && Array.isArray(msg.accounts)) {") && APP.includes('try { this._agentsRefreshHook?.({ byItself: true }); } catch {}') && SRV.includes("const json = JSON.stringify({ type: 'accounts-updated', ...list });"),
     '⑦ (r3886 (F)) TWO PAGES: a change saved on one page is in the push the hub sends every page (accounts-updated, the whole list), and the other page\'s row draws it from that push with no reload (the app redraws an open roster on that frame)', { pushes: pushes.length, cross: pushed && pushed.crossProvider });
 }
 

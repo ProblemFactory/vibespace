@@ -83,7 +83,7 @@ async function world(name, { Engine = DE, Routes = registerDesignRoutes, sendRes
     dataPlaneOn: () => true,
     deviceBounded: async () => ({
       runCmd: (cmd, args, { timeoutMs, by = null } = {}) => new Promise((resolve) => {
-        rec.runs += 1; rec.runBy = by;
+        rec.runs += 1; (rec.runBy = rec.runBy || []).push(by);
         execFile(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: timeoutMs }, (err, stdout, stderr) => resolve({ code: err ? (err.code || 1) : 0, stdout, stderr }));
       }),
       ...(device ? device(rec) : {}),   // dc-twins M1: a daemon that DECLARES ops (status().info.capabilities)
@@ -113,8 +113,8 @@ async function world(name, { Engine = DE, Routes = registerDesignRoutes, sendRes
   Routes(app, { design, activeSessions, getJobs: () => jobs });
   const server = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   const api = `http://127.0.0.1:${server.address().port}`;
-  const call = async (method, p, { body, token } = {}) => {
-    const res = await fetch(api + p, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const call = async (method, p, { body, token, itself } = {}) => {   // `itself`: the page's own word that nobody pressed (src/lib/utils.js askInit)
+    const res = await fetch(api + p, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(itself ? { 'X-VibeSpace-By-Itself': '1' } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
     let j = null; try { j = await res.json(); } catch { }
     return { status: res.status, body: j };
   };
@@ -264,7 +264,7 @@ console.log('§3b a daemon that serves design-fs = ONE op through THE shared mod
   // shell (runCmd) still counts — a machine that serves the op is never asked for sh. A Windows agent has NO sh.
   const daemon = (info) => (rec) => {
     rec.dfs = rec.dfs || [];   // deviceBounded is asked per op: one list for the world
-    return { status: () => ({ connected: true, info }), designFs: async (action, params, o) => { rec.dfs.push(action); rec.dfsBy = (o && o.by) || null; return JSON.parse(JSON.stringify(DFS.toWire(await DFS.run(action, params)))); } };
+    return { status: () => ({ connected: true, info }), designFs: async (action, params, o) => { rec.dfs.push(action); (rec.dfsBy = rec.dfsBy || []).push((o && o.by) || null); return JSON.parse(JSON.stringify(DFS.toWire(await DFS.run(action, params)))); } };
   };
   const secretD = path.join(W.base, 'work/secret-dfs.json');
   fs.writeFileSync(secretD, JSON.stringify({ tweaks: { accent: '#123456' } }));
@@ -277,9 +277,9 @@ console.log('§3b a daemon that serves design-fs = ONE op through THE shared mod
     eq(r.body.frames.map((f) => [f.file, f.verdict.ok, f.html]), READ.frames.map((f) => [f.file, f.verdict.ok, f.html]), `${label}: …the same answer as this machine's read (frames, verdicts, inlined HTML)`);
     const RK = knobFolder(WD.base, 'dknobs');
     await WD.call('POST', '/api/agent/design/register', { token: 'vsst_remote', body: { dir: RK } });
-    const d0 = WD.rec.dfs.length;
+    const d0 = WD.rec.dfs.length; WD.rec.dfsBy = [];
     const rw = await WD.call('POST', '/api/design/tweaks', { body: { host: 'box', dir: RK, values: { accent: '#abcdef', dark: true } } });
-    ok(gateOf(rw.body.ok) && WD.rec.runs === 0 && WD.rec.dfs.slice(d0).join() === 'meta,write-user' && gateOf(/^human:/.test(WD.rec.dfsBy)) && JSON.parse(fs.readFileSync(path.join(RK, 'user.json'), 'utf8')).tweaks.dark === true, `${label}: Tweaks = ONE meta op + ONE write op through the module, no sh (${WD.rec.dfs.slice(d0).join(' + ')}), the write in the name of the person who turned the knob (row B-0577)`, { body: rw.body, by: WD.rec.dfsBy });
+    ok(gateOf(rw.body.ok) && WD.rec.runs === 0 && WD.rec.dfs.slice(d0).join() === 'meta,write-user' && WD.rec.dfsBy.length === 2 && WD.rec.dfsBy.every((x) => /^human:/.test(x)) && JSON.parse(fs.readFileSync(path.join(RK, 'user.json'), 'utf8')).tweaks.dark === true, `${label}: Tweaks = ONE meta op + ONE write op through the module, no sh (${WD.rec.dfs.slice(d0).join(' + ')}), both in the name of the person who turned the knob (row B-0577)`, { body: rw.body, by: WD.rec.dfsBy });
     fs.unlinkSync(path.join(RK, 'user.json'));
     fs.symlinkSync(secretD, path.join(RK, 'user.json'));
     const rl = await WD.call('POST', '/api/design/tweaks', { body: { host: 'box', dir: RK, values: { accent: '#654321' } } });
@@ -295,8 +295,17 @@ console.log('§3b a daemon that serves design-fs = ONE op through THE shared mod
   ok(gateOf(pre.includes('const dm = null;')) && WP.rec.runs === 1 && WP.rec.dfs.length === 0, `CONTROL: the pre-twin engine asks a Windows agent for sh (${WP.rec.runs} sh, ${WP.rec.dfs.length} design-fs) — the leg above goes red on it`);
   const RS = knobFolder(WP.base, 'dknobs-sh');
   await WP.call('POST', '/api/agent/design/register', { token: 'vsst_remote', body: { dir: RS } });
-  const rs = await WP.call('POST', '/api/design/tweaks', { body: { host: 'box', dir: RS, values: { accent: '#abcdef' } } });
-  ok(gateOf(rs.body.ok) && gateOf(/^human:/.test(WP.rec.runBy)) && JSON.parse(fs.readFileSync(path.join(RS, 'user.json'), 'utf8')).tweaks.accent === '#abcdef', 'an agent that serves no design-fs: the knob is written by the one command, in the name of the person who turned it (row B-0577)', { body: rs.body, by: WP.rec.runBy });
+  // EVERY command of it, the look before the write as much as the write (row B-0577), each way a page asks; an agent's order and what the page reads by itself are nobody's press
+  const whoAsked = async (Wx, method, p, o) => { Wx.rec.runBy = []; const r = await Wx.call(method, p, o); return { r, who: Wx.rec.runBy.map((x) => (/^human:/.test(x) ? 'the person' : x)).join(' + ') }; };
+  const { r: rs, who: turned } = await whoAsked(WP, 'POST', '/api/design/tweaks', { body: { host: 'box', dir: RS, values: { accent: '#abcdef' } } });
+  ok(gateOf(rs.body.ok) && turned === 'the person + the person' && JSON.parse(fs.readFileSync(path.join(RS, 'user.json'), 'utf8')).tweaks.accent === '#abcdef', 'an agent that serves no design-fs: the knob is read and written by one command each, both in the name of the person who turned it (row B-0577)', { body: rs.body, turned });
+  const q = `host=box&dir=${encodeURIComponent(RS)}`, asks = [];
+  for (const [p, o] of [[`/api/design?${q}`], [`/api/design/tweaks?${q}`], [`/api/design/bundle?${q}`], [`/api/design?${q}`, { itself: true }], [`/api/design/tweaks?${q}`, { itself: true }]]) asks.push((await whoAsked(WP, 'GET', p, o)).who);
+  eq(asks, ['the person', 'the person', 'the person', 'system:remote-fs', 'system:remote-fs'], '…the window\'s read, its panel\'s and a download go in the person\'s name; the same two, where the page says that it asks by itself, in the hub\'s');
+  const WU = await world('dfs-unnamed', { device: daemon(legs[0][1]), Engine: MUTD.load('src/server/design-engine.js', anchored(pre, '      const rfs = filesAs(by);', '      const rfs = filesAs();', 'the look before the write'), 'look-unnamed') }), RU = knobFolder(WU.base, 'dknobs-un');
+  await WU.call('POST', '/api/agent/design/register', { token: 'vsst_remote', body: { dir: RU } });
+  const { who: dropped } = await whoAsked(WU, 'POST', '/api/design/tweaks', { body: { host: 'box', dir: RU, values: { accent: '#abcdef' } } }); await WU.close();
+  ok(dropped === 'system:remote-fs + the person', 'RED (the look before the write names nobody, a copy): a machine whose list says no refuses the press at its first command', dropped);
   await WP.close();
 }
 

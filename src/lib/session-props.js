@@ -1,5 +1,5 @@
 import { UI_ICONS } from './icons.js';
-import { escHtml, copyText, showConfirmDialog, stripCwdHostLabel, taskGroupColor, fetchJson, showToast, showContextMenu, statusListHeldWords, heldWordsOf } from './utils.js';
+import { escHtml, copyText, showConfirmDialog, stripCwdHostLabel, taskGroupColor, askInit, fetchJson, showToast, showContextMenu, statusListHeldWords, heldWordsOf } from './utils.js';
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): a status entry's menu + the cleared sentence
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
 import { getBackendMeta, getAgentKindMeta, getAgentRoleLabel, responseStyleCaps, responseStyleOrigin, spawnValueOrigin, effortDisplay, composerSendModes, notificationDeliveryFor, worktreeCapsFor, worktreePick, permissionRulesCaps, billingRow, hasEffortMenu, backendFeatureCaps, accountBound, memberBound } from './agent-meta.js';
@@ -14,6 +14,7 @@ import { maskedNoteOf } from './foryou-links.js'; // lane mask-value-shape: a li
 import { placementNote } from './pool-priority-model.js'; // 2026-09-28 (PURE)
 import { poolMarkRefusalWords, boundPickWords, poolSelectChange } from './account-wall-words.js'; // B-4373 unit C: the Pool row's refusals (PURE)
 import { registerOpenAction } from './window-types.js';
+import { asksByItself } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
 import { metaChanged } from '../task-delta.js'; // PURE (lane task-group-fanout): did a tasks-updated delta move anything but a log
 import { ownedJobsView } from '../job-model.js'; // B-70f9 ② (PURE): the jobs this conversation owns, attention first
 import { liveIdOf } from '../task-membership.js'; // PURE (row B-34bd): a row's live session
@@ -170,6 +171,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   let closed = false;   // r10732 R1: the window's work ends with the window (no settle, no read, no draw after its close)
   const histRows = new Map();   // an entry's key (its kind + its time) → its row element, for the window's life
   let drawnJobsKey = null;   // r10600: the owned jobs the last draw showed (their memo's key)
+  let onClock = false;   // row B-0577: this draw is a settle's (a broadcast, a burst's timer), nobody pressed: what it asks of a machine it asks by itself
   let stepsEl = null, stepsTodo = null, stepsGen = 0;   // r11438: the steps list's kept element, the todo its steps are of, the latest fill
   // r11474 (2) (lane bl-accounts' reading): THE LISTS' ARRIVAL. The system conversations list comes by the sidebar's own poll and the
   // accounts list by its first read, so neither is a broadcast: a window drawn before them says «not yet» under «On resume» and
@@ -351,10 +353,10 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   /** r11438 (lane bl-tests-chrome): the «Agent steps» list fetched into `stepList` — a whole draw's, and the settle's alone when only the
    *  row's todo moved (the steps' own signal, no field the draw shows). A refill keeps the shown steps until its answer paints (only a list
    *  never shown says «Loading…», as a draw makes it); the LATEST fill paints (a step burst is one answer at the end) */
-  const fillSteps = (stepList, s) => {
+  const fillSteps = (stepList, s, byItself = onClock || asksByItself(winInfo, app)) => {
     const my = ++stepsGen;
     const rid = s.backendSessionId || s.sessionId;
-    fetch(`/api/session-todos?backend=${encodeURIComponent(s.backend || 'claude')}&backendSessionId=${encodeURIComponent(rid)}&cwd=${encodeURIComponent(s.cwd || '')}${s.host ? `&host=${encodeURIComponent(s.host)}` : ''}${s.webuiId ? `&webuiId=${encodeURIComponent(s.webuiId)}` : ''}`)   // B-952b smalls: the window's own conversation (a fork still on its parent's thread id)
+    fetch(`/api/session-todos?backend=${encodeURIComponent(s.backend || 'claude')}&backendSessionId=${encodeURIComponent(rid)}&cwd=${encodeURIComponent(s.cwd || '')}${s.host ? `&host=${encodeURIComponent(s.host)}` : ''}${s.webuiId ? `&webuiId=${encodeURIComponent(s.webuiId)}` : ''}`, askInit({ byItself }))   // B-952b smalls: the window's own conversation (a fork still on its parent's thread id)
       .then(r => {
         if (!r.ok) throw new Error(`${r.status} ${r.statusText || 'request failed'}`);
         return r.json();
@@ -412,7 +414,10 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
           : t('Couldn’t load the steps — {reason}', { reason: e?.message || t('server unreachable') }))}</div>`;
       });
   };
+  /** a draw that a list's arrival asks for asks of a machine as the draw that sent for that list did (row B-0577) */
+  const drawAs = (clocked) => { const was = onClock; onClock = clocked; try { render(); } finally { onClock = was; } };
   const render = () => {
+    const clocked = onClock;
     const s = findSession();
     if (!s) { body.innerHTML = `<div class="empty-hint">${escHtml(t('Session no longer known (transcript gone from discovery).'))}</div>`; return; }
     // Don't clobber an open native select the user is interacting with — but the STATUS the window shows is a record's
@@ -582,7 +587,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     // "blocked on this host" and only un-greyed if some OTHER surface happened
     // to probe (the 2.239.2 cold-page lie, and it missed every verdict-only
     // reason: held-identity-mismatch, oat rungs, not-on-this-host).
-    if (rHost) app._warmHostAccountCache?.(rHost); // TTL-guarded; the broadcast-driven re-render picks up the answer
+    if (rHost) app._warmHostAccountCache?.(rHost, { byItself: onClock || asksByItself(winInfo, app) }); // TTL-guarded; the broadcast-driven re-render picks up the answer
     const vOf = (x) => (rHost ? app._hostVerdicts?.[rHost]?.[x.id] : null) || null;
     const warmState = rHost ? app._hostAcctWarmState?.[rHost] : null;
     // gated on the warm state: a pre-verdict server sends no `verdicts` at
@@ -749,7 +754,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     // 2026-09-27: "Browser sessions (n)" — every run of this conversation's browser, each with its replay (the replay
     // window's list); a stopped conversation's too (found by its id through the bindings store). Shown once there are some.
     {
-      const bc = browserSessionsCount(s, () => { if (root.isConnected) render(); });
+      const bc = browserSessionsCount(s, () => { if (root.isConnected) drawAs(clocked); });
       if (bc && bc.n > 0) {
         const host = root.querySelector('.task-detail-section.session-props-browser') || section(t('Agent browser'));
         const r = document.createElement('div');
@@ -1104,7 +1109,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
       // panel at that job. Read-only here; when a person ENDS or archives the conversation, one notice names those still running with «Stop these too» (B-70f9 ②).
       {
         const conv = s.backendSessionId || s.claudeSessionId || '';
-        const oj = ownedJobs(conv, () => { if (root.isConnected) render(); });
+        const oj = ownedJobs(conv, () => { if (root.isConnected) drawAs(clocked); });
         drawnJobsKey = oj ? oj.key ?? null : null;   // r10600: what this draw showed of them (a job change draws only when it moved)
         const rows = oj && Array.isArray(oj.rows) ? oj.rows : null;
         const list = document.createElement('div');
@@ -1217,15 +1222,15 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     renderTimer = null; burstAt = 0;
     if (closed) return;
     const s = findSession();
-    if (s && s.host) app._warmHostAccountCache?.(s.host);   // r10732: the check the first draw starts is asked again at every settle (where the old draw asked it): its retry lives
+    if (s && s.host) app._warmHostAccountCache?.(s.host, { byItself: true });   // row B-0577: a burst's settle, nobody pressed · r10732: the check the first draw starts is asked again at every settle (where the old draw asked it): its retry lives
     if (due.status && s) { const nv = root.querySelector('.sp-now-value'); if (nv) { const h = nowHtml(s); if (nv.innerHTML !== h) nv.innerHTML = h; } fetchHistory(); }
-    if (due.jobs && s) { const conv = s.backendSessionId || s.claudeSessionId || ''; ownedJobs(conv, () => { if (root.isConnected && (ownedJobsMemo.get(conv)?.key ?? null) !== drawnJobsKey) render(); }); }
+    if (due.jobs && s) { const conv = s.backendSessionId || s.claudeSessionId || ''; ownedJobs(conv, () => { if (root.isConnected && (ownedJobsMemo.get(conv)?.key ?? null) !== drawnJobsKey) drawAs(true); }); }
     const draw = due.force || !s || (due.draw && viewSig() !== lastViewSig);
     due.draw = due.status = due.jobs = due.force = false;
-    if (draw) render();
+    if (draw) drawAs(true);
     // r11438: the steps' own road — the row's todo moved (a working conversation's step) and nothing the window shows did: the steps list
     // alone is asked again into its kept element, never a whole draw
-    else if (s && stepsEl && stepsEl.isConnected && JSON.stringify(s.todo ?? null) !== stepsTodo) { stepsTodo = JSON.stringify(s.todo ?? null); fillSteps(stepsEl, s); }
+    else if (s && stepsEl && stepsEl.isConnected && JSON.stringify(s.todo ?? null) !== stepsTodo) { stepsTodo = JSON.stringify(s.todo ?? null); fillSteps(stepsEl, s, true); }
   };
   // r10732 R2: a burst that never pauses still settles — the trailing wait is bounded (2 s from the burst's first arrival)
   const soon = () => { const now = Date.now(); if (!burstAt) burstAt = now; clearTimeout(renderTimer); renderTimer = setTimeout(settle, Math.max(0, Math.min(300, burstAt + 2000 - now))); };

@@ -479,18 +479,24 @@ export function installSidebarRail(Sidebar) {
      *  re-click rule): a PROGRAM asking the rail to show a tab ends with the sidebar OPEN on that tab, from any state — never the
      *  re-click's collapse (that stays the rail item's own click, `_railGo`). Every program caller comes here; scripts/
      *  test-locate-verdict's census refuses a `_railGo(` anywhere but the rail's own items. */
-    _railShow(id) {
+    _railShow(id, { byItself = false } = {}) {   // `byItself` (row B-0577): no person asked for it — what the panel asks of a machine, it asks by itself
       // a Task Group's drill-down is the Tasks tab's own (it outlived a switch to Sessions on the phone); cleared, the list is DRAWN
       // again even when the tab is already the one asked for (主开发's verdict, the must: else the stale detail stayed and Locate timed out)
       const hadDrill = id !== 'tasks' && !!this._mobileDrilldown;
       if (id !== 'tasks') this._mobileDrilldown = null;
       if (!this.isOpen) this.toggle(true);
       if (this._activeTab === id) { this._railSync?.(); if (hadDrill) this._render?.(); return; }
-      if (this._railEl) { this._railGo(id); return; }   // open now and on another tab ⇒ the switch (_railGo collapses only its own tab)
-      this._activeTab = id; this._updateTabs?.(); this._render?.();   // the classic tab bar / the phone's drawer: the tab, drawn
+      if (this._railEl) { this._railGo(id, { byItself }); return; }   // open now and on another tab ⇒ the switch (_railGo collapses only its own tab)
+      this._activeTab = id; this._updateTabs?.(); this._renderPressed(!byItself);   // the classic tab bar / the phone's drawer: the tab, drawn
     },
 
-    _railGo(id) {
+    /** the panel a person opens is drawn as theirs; one drawn again at the page's start, or by a list that moved, by nobody's press (row B-0577) */
+    _renderPressed(press = true) {
+      this._panelPress = press;
+      try { this._render?.(); } finally { this._panelPress = false; }
+    },
+
+    _railGo(id, { byItself = false } = {}) {
       this._tabTouched = true;
       try { localStorage.setItem('vibespace.railItem', id); } catch { }
       if (!this.isOpen) { // collapsed strip: any click expands (never re-collapses)
@@ -503,7 +509,7 @@ export function installSidebarRail(Sidebar) {
       this._updateTabs();
       this._railSync();
       this._railApplyTitle();
-      this._render();
+      this._renderPressed(!byItself);
     },
 
     _railSync() {
@@ -527,7 +533,7 @@ export function installSidebarRail(Sidebar) {
         const d = this.app.openPluginsDialog?.({ container: c });
         this._panelDispose = typeof d === 'function' ? d : null;
       }
-      else if (this._activeTab === 'agents') { const d = this.app._showAgentsDialog?.({ container: c }); this._panelDispose = typeof d === 'function' ? d : null; } // its rows' listeners end with the panel (lane phone-roster-fold r3)
+      else if (this._activeTab === 'agents') { const d = this.app._showAgentsDialog?.({ container: c, byItself: this._panelPress !== true }); this._panelDispose = typeof d === 'function' ? d : null; } // its rows' listeners end with the panel (lane phone-roster-fold r3)
       else if (this._activeTab === 'ports') this._renderPortsPanel(c);
       else if (this._activeTab === 'jobs') this._renderJobsRailPanel(c);
       else if (this._activeTab === 'channels') { const d = renderChannelsPanel(this.app, c); this._panelDispose = typeof d === 'function' ? d : null; }
@@ -764,7 +770,7 @@ export function installSidebarRail(Sidebar) {
       syncHist();
       const t = setInterval(() => {
         if (!c.isConnected) { clearInterval(t); return; }
-        if (this._railSysHost) { if (Date.now() - lastRemote < 9500) return; lastRemote = Date.now(); }
+        if (this._railSysHost) { if (document.hidden || Date.now() - lastRemote < 9500) return; lastRemote = Date.now(); }   // another machine is asked only while the person has the page in front (row B-0577)
         render();
         if (!this._prcPaused) this._prcRefresh?.();
       }, 5000);

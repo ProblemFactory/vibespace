@@ -415,7 +415,7 @@ console.log('⑤b the accounts\' own read');
   const MA = read('src/lib/manage-agents.js');
   ok('a paired machine\'s CLI-key tail: the person\'s read lays it on the machine\'s answer (a copy — the answer itself untouched); none asked for no key; a refused read lays nothing; the host roster reads through it',
     laid.cliKey.tail === HT && !('tail' in st.cliKey) && !('tail' in none.cliKey) && !('tail' in refused.cliKey)
-    && verdictOf(MA.includes('racct = await withHostKeyTail(selectedHost, await fetchJson(`/api/hosts/${encodeURIComponent(selectedHost)}/accounts-status`));')), { laid: laid.cliKey, refused: refused.cliKey });
+    && verdictOf(MA.includes("racct = look('accounts', await withHostKeyTail(selectedHost, await fetchJson(`/api/hosts/${encodeURIComponent(selectedHost)}/accounts-status`, { byItself })));")), { laid: laid.cliKey, refused: refused.cliKey });
 }
 
 // ── ⑥ B-4373 UNIT C: THE POOL's PAGES (lane bl-accounts, 主开发 r7362). An Antigravity pool on the REAL store and the REAL

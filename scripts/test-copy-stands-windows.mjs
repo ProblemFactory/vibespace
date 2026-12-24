@@ -48,13 +48,13 @@ console.log('— ④ the windows that are open: told when the copy begins to sta
   const onItsWay = async (WSH) => { const { c, m, srv } = await stood(WSH), p = srv.page(); srv.during = () => again(c, m); const a = await p.open('h', c); return `${drawn(a.messages)}: ${p.order('h')}`; };
   const behind = await onItsWay(hub.WSH), before = await onItsWay(copyOf(SOCKET, 'v.changes++; if (!v.held) sayCopyMoved(ws, v);', 'sayCopyMoved(ws, v);', 'told at once'));
   ok(behind === `${run(1, 2)} |large: attached copy-moved` && before === `${run(1, 2)} |large: copy-moved attached`, `a copy that changes while a window's answer is being made: «${behind}»; RED (told at once): ${before}`, { behind, before });
-  // whose look each is on that machine (row B-1bcc): the person's who opened the window, and while it waits for its history; the quiet ask of the window's own clock is the hub's, for that machine's Hub automation list to judge
+  // whose look each is on that machine (row B-1bcc): the person's who opened the window, and who asks for its history again; the quiet ask of the window's own clock says that nobody pressed it (`byItself`): the hub's, for that machine's Hub automation list to judge
   const whose = async (WSH) => {
     const { c, m, srv } = await stood(WSH), p = srv.page(), by = [], look = m.hm.fetchTranscript; p.sock._actBy = 'human:0123456789ab';
     m.hm.fetchTranscript = (h, b, s, o) => { by.push(!o || !o.by ? 'the hub' : o.by === p.sock._actBy ? 'the person' : o.by); return look(h, b, s, o); };
     await p.open('w', c); await p.ask('w', c); await p.ask('w', c, true); await p.ask('w', c, false); return by.join(', ');
   };
-  const acts = await whose(hub.WSH), clock = await whose(copyOf(SOCKET, "{ by: typeof data.copyStands === 'boolean' ? null : pressedBy(ws) }", '{ by: pressedBy(ws) }', 'the clock in a person\'s name'));
+  const acts = await whose(hub.WSH), clock = await whose(copyOf(SOCKET, "bsid, { by: pressedBy(ws, data) }", 'bsid, { by: pressedBy(ws) }', 'the clock in a person\'s name'));
   ok(acts === 'the person, the person, the hub, the hub' && clock === 'the person, the person, the person, the person', `whose look at that machine it is — opened, waiting for its history, and twice by the window's own clock: ${acts}; RED (the clock's in the person's name): ${clock}`, { acts, clock });
   // two answers of one window on their way at the change: each says so behind itself. One whose making began after it says nothing — each word is
   // one more ask of the page, so an answer that spoke for an older one's change would never let two that overlap come to an end

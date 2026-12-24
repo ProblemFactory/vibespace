@@ -37,6 +37,24 @@ export const openClock = () => pageClock();
  *  open). Such an open starts at PAGE_START; every other one starts NOW, so the person's act that started it counts as inside it. */
 export const unattendedOpen = (app, quiet = false) => !!quiet || !!app?.layoutManager?._bootRestoring || !!app?.layoutManager?._applying;
 
+/** WHO ASKS FOR A WINDOW (row B-0577, beside «nobody on this page started it»): a window NOBODY OPENED — a layout, a preset, a desktop or
+ *  the Stage laid it again (`app._byRecord`, session-lifecycle replayOpenSpec), or an unattended open — asks the hub BY ITSELF, so what
+ *  it makes a machine do is the hub's own act there and that machine's list judges it. It becomes the person's at the person's first
+ *  act IN it (a press, a key, the wheel). window.js createWindow notes it for every window, once; an asker reads asksByItself */
+export function bornByItself(app, win, quiet = false) {
+  if (!win || !(unattendedOpen(app, quiet) || app?._byRecord === true)) return false;
+  win._byItself = true;
+  const heard = new AbortController();
+  const own = (e) => { if (e.isTrusted === false || !insideWindow(win, e.target)) return; win._byItself = false; heard.abort(); };
+  const at = { capture: true, passive: true, signal: heard.signal };
+  for (const el of [win.element, win.content]) for (const ev of ['pointerdown', 'keydown', 'wheel']) el?.addEventListener?.(ev, own, at);   // the content too: a tab group holds it in another window's frame
+  return true;
+}
+/** does this window ask by itself now? (`app`: also while a record or the boot is being laid — whatever the window) */
+export const asksByItself = (win, app = null) => !!(win && win._byItself === true) || (!!app && unattendedOpen(app));
+/** …and the word of a SOCKET frame (utils.js askInit writes an HTTP request's): what a frame spreads — nothing where a person asked */
+export const itselfWord = (itself) => (itself === true ? { byItself: true } : {});
+
 /** the page's current event — the one the browser dispatches right now (window.event: none across an await or a timer; none at all in
  *  a browser that does not expose it — such an open falls to the safe default) */
 const currentEvent = () => { try { return typeof window !== 'undefined' ? window.event : undefined; } catch { return undefined; } };

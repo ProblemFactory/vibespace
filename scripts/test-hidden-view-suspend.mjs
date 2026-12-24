@@ -557,8 +557,8 @@ console.log('— reconnect wiring pins');
   ok('dispose cancels the view\'s slot', verdictOf(/this\.app\?\._reconnectQueue\?\.cancel\(this\)/.test(cv)));
   ok('the App owns ONE queue, ranked by _reconnectRank, its held retries capped by the page\'s attaches in flight too (r4686: the socket\'s own count), reset on every drop', gateOf(/this\._reconnectQueue = createReconnectQueue\(\{ rankOf: \(view\) => this\._reconnectRank\(view\), pageInFlight: \(\) => this\.ws\?\.attachesInFlight\?\.\(\) \?\? 0 \}\);/.test(app)) && verdictOf(/if \(!connected\) \{ this\._reconnectQueue\.reset\(\); return; \}/.test(app)));
   ok('the queue asks the PURE verdict (reconnectSlot), never re-spells the delays', gateOf(/import \{ reconnectSlot \} from '\.\/view-visibility\.js';/.test(rq)) && !/1500|250\b|6000/.test(rq.replace(/^\/\/.*$/gm, '')));
-  ok('the terminal re-attach loop is untouched (still sends attach at once for TerminalSession)', verdictOf(/if \(session instanceof TerminalSession && session\.sessionId\) \{\s*\n\s*this\.ws\.send\(\{ type: 'attach', sessionId: session\.sessionId \}\);/.test(app)));
-  ok('the ladder still stamps reattachAt at the SEND inside _reattach (queue time is never server silence)', verdictOf(/const attachFrame = \{ type: 'attach', sessionId: this\.sessionId, attachId, \.\.\.\(this\._suspended \? \{ shown: false \} : \{\}\) \};[\s\S]{0,2000}this\.ws\.send\(attachFrame\);[\s\S]{0,1600}const reattachAt = Date\.now\(\);/.test(cv))); // (perf D: the frame may carry sinceSeq — built once, sent once: r4686, the ladder no longer re-sends it)
+  ok('the terminal re-attach loop is untouched (still sends attach at once for TerminalSession)', verdictOf(/if \(session instanceof TerminalSession && session\.sessionId\) \{\s*\n\s*this\.ws\.send\(\{ type: 'attach', sessionId: session\.sessionId, byItself: true \}\);/.test(app)));
+  ok('the ladder still stamps reattachAt at the SEND inside _reattach (queue time is never server silence)', verdictOf(/const attachFrame = \{ type: 'attach', sessionId: this\.sessionId, attachId, \.\.\.\(this\._suspended \? \{ shown: false \} : \{\}\), \.\.\.askedAgain\(this, press\) \};[\s\S]{0,2400}this\.ws\.send\(attachFrame\);[\s\S]{0,1600}const reattachAt = Date\.now\(\);/.test(cv))); // (perf D: the frame may carry sinceSeq — built once, sent once: r4686, the ladder no longer re-sends it)
   ok('ci.mjs runs the reconnect-storm harness (heavy)', verdictOf(/name: 'test-reconnect-storm', tier: 'heavy'/.test(read('scripts/ci.mjs'))));
 }
 
@@ -825,9 +825,9 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   ok('⑦ STAGE B (wiring): the restore asks restoredHidden of the saved entry (its facts\' shownOf) and the chat row\'s alive attach carries it; the first attach says shown:false only then',
     /shownOf: \(w\) => !restoredHidden\(w, \{ arrangement: arrangementFor\(layers, w\), windows: \(state && state\.windows\) \|\| \[\] \}\)/.test(layoutSrc)
     && rowsSrc.includes('backendSessionId || undefined, ...(ctx.shownOf ? { shown: ctx.shownOf(ws) } : {}) }')
-    && slSrc.includes('slab: attachSlab({ inFlight: this.ws.attachesInFlight?.() ?? 0 }), ...(shown === false ? { shown: false } : {}) }'));
+    && slSrc.includes('slab: attachSlab({ inFlight: this.ws.attachesInFlight?.() ?? 0 }), ...(shown === false ? { shown: false } : {}), ...itselfWord(asksByItself(winInfo, this)) }'));
   ok('⑦ STAGE B (wiring): a suspended view\'s re-attach says shown:false — and clears the asked mark (the next show asks again)',
-    cvSrc.includes("const attachFrame = { type: 'attach', sessionId: this.sessionId, attachId, ...(this._suspended ? { shown: false } : {}) };")
+    cvSrc.includes("const attachFrame = { type: 'attach', sessionId: this.sessionId, attachId, ...(this._suspended ? { shown: false } : {}), ...askedAgain(this, press) };")
     && cvSrc.includes('    if (this._suspended) this._historyShowAsked = false;'));
 
   // the view's rule, on the real prototype

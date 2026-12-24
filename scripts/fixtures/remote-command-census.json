@@ -831,13 +831,13 @@
   },
   {
    "file": "src/ws-create.js",
-   "at": "hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; [ -d \"$d\" ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, [cwd]), { timeoutMs: 5000, by: pressedBy(ws) }),   // row B-0577: the s",
+   "at": "hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; [ -d \"$d\" ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, [cwd]), { timeoutMs: 5000, by: pressedBy(ws, data) }),   // row B-0577:",
    "n": 1,
    "cls": "built"
   },
   {
    "file": "src/ws-create.js",
-   "at": "const out = hh ? await hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; mkdir -p -- \"$d\" && echo __VS_MKDIR_OK__`, [cwd]), { timeoutMs: 8000, by: pressedBy(ws) }) : '';",
+   "at": "const out = hh ? await hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; mkdir -p -- \"$d\" && echo __VS_MKDIR_OK__`, [cwd]), { timeoutMs: 8000, by: pressedBy(ws, data) }) : '';",
    "n": 1,
    "cls": "built"
   },

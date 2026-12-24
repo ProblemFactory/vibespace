@@ -691,7 +691,7 @@ try {
     try { await send('Target.closeTarget', { targetId: W.target }); } catch { }
     // RED CONTROL (r11438): (a) ALONE — the steps' own road cut on a copy: the same working steps ask the steps list NOTHING (frozen until
     // another draw: worse than the release, the coordinator's word)
-    const ROAD = "    else if (s && stepsEl && stepsEl.isConnected && JSON.stringify(s.todo ?? null) !== stepsTodo) { stepsTodo = JSON.stringify(s.todo ?? null); fillSteps(stepsEl, s); }\n";
+    const ROAD = "    else if (s && stepsEl && stepsEl.isConnected && JSON.stringify(s.todo ?? null) !== stepsTodo) { stepsTodo = JSON.stringify(s.todo ?? null); fillSteps(stepsEl, s, true); }\n";
     check('control: the steps\' road the RED cuts is in the window module exactly once', spSrc.split(ROAD).length === 2);
     const MUTS = mutantCopies('task-detail-sprops-steps-cut', repo);
     const frozen = await buildPatchedBundle(MUTS, SP_REL, spSrc.replace(ROAD, ''), 'steps-road-cut');
@@ -801,7 +801,7 @@ try {
     const SP_REL = 'src/lib/session-props.js', spSrc = fs.readFileSync(path.join(repo, SP_REL), 'utf8');
     const NEW_HEAD = '    const rHost = s.host || null;   // a conversation on a paired machine', CATCH = "    } catch { return `unread ${Date.now()}`; }";
     const OLD_RET = "    try { return JSON.stringify([row, app._accounts?.accounts || [], sidebar.getCustomName(s) || '', sidebar.getSessionConfig?.(s) || {}, groups, (sidebar._getSessionTasks?.(s) || []).map((x) => x.id), (sidebar._getSessionTaskGroups?.(s) || []).map((x) => x.id), !!sidebar._tasksUnread]); } catch { return `unread ${Date.now()}`; }";
-    const WARM = '    if (s && s.host) app._warmHostAccountCache?.(s.host);';
+    const WARM = '    if (s && s.host) app._warmHostAccountCache?.(s.host, { byItself: true });';
     const i0 = spSrc.indexOf(NEW_HEAD), i1 = spSrc.indexOf(CATCH, i0);
     check('control: the signature this follow wrote and the settle\'s ask are in the window module once each (the RED swaps them back)', i0 > 0 && i1 > i0 && spSrc.split(NEW_HEAD).length === 2 && spSrc.split(WARM).length === 2);
     const MUTM = mutantCopies('task-detail-sprops-must', repo);

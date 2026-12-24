@@ -2338,10 +2338,22 @@ export function sayNotOnDisk(body) {
   return true;
 }
 
+/** WHO ASKS (row B-0577) — the ONE place a request of this page says that NOBODY PRESSED IT: `byItself: true` in the options of
+ *  fetchJson / api (or `fetch(url, askInit({ byItself: true }))` where a caller reads the answer itself). A clock, a page that comes
+ *  back, a layout that opens its windows again, an automatic report: the hub reads the word (src/routes/vault.js pressOfReq; a socket
+ *  frame carries `byItself: true` instead — src/spawn/line.js pressedBy) and what such a request makes it do on another machine is the
+ *  hub's own act there, never the person's. Without the key the options go through untouched. */
+export const BY_ITSELF_HEADER = 'X-VibeSpace-By-Itself';
+export function askInit(opts) {
+  if (!opts || typeof opts !== 'object' || !('byItself' in opts)) return opts;
+  const { byItself, ...rest } = opts;
+  return byItself === true ? { ...rest, headers: { ...(rest.headers || {}), [BY_ITSELF_HEADER]: '1' } } : rest;
+}
+
 /** Fetch JSON with silent error handling. Returns null on failure. */
 export async function fetchJson(url, opts) {
   try {
-    const res = await fetch(url, opts);
+    const res = await fetch(url, askInit(opts));
     const body = refusalWords(await res.json());
     sayNotOnDisk(body);
     return body;
@@ -2379,12 +2391,13 @@ export function sessionMatchesFilter(s, f) {
  *  Reads that legitimately tolerate absence keep fetchJson. */
 export async function api(url, opts) {
   let res;
-  try { res = await fetch(url, opts); }
+  try { res = await fetch(url, askInit(opts)); }
   catch { throw new Error('Server unreachable — check your connection and retry'); }
   let body = null;
   try { body = refusalWords(await res.json()); } catch { body = null; }
-  if (!res.ok) throw new Error(body?.error || `${res.status} ${res.statusText || 'request failed'}`);
-  if (body && typeof body === 'object' && body.error) throw new Error(String(body.error));
+  const named = body && typeof body === 'object' && typeof body.code === 'string' ? { code: body.code } : {};   // the refusal's own name goes with its words (a caller tells a machine's «no» from a machine that did not answer)
+  if (!res.ok) throw Object.assign(new Error(body?.error || `${res.status} ${res.statusText || 'request failed'}`), named);
+  if (body && typeof body === 'object' && body.error) throw Object.assign(new Error(String(body.error)), named);
   sayNotOnDisk(body);
   return body;
 }

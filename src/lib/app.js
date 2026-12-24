@@ -420,11 +420,11 @@ class App {
         // key added, a key replaced, a provider re-keyed: the next draw reads the new tail, never the old one. ONE ask a tails
         // generation: the push carries its word; the roster's refresh below takes this read (B-ee0a smalls)
         const laid = this._accounts, rows = accountRowsOf(msg);   // laid anew from the push's own rows, and only while they stand: a read or a push that came since lays its own (an end no longer known is no end)
-        askTails(msg.tailsGen).then(() => { if (this._accounts === laid) this._accounts = { ...laid, accounts: withTails({ accounts: rows }).accounts }; try { this._agentsRefreshHook?.(); } catch {} try { this._usageNow?.(); } catch {} this._nsFollowAccounts?.(); });   // B-ee0a: the usage tips redraw with the read too, and an open New Session form (a replaced key's new end) // every harness's default field (agent-meta) + the providers' rows (lane lg-providers U5)
+        askTails(msg.tailsGen).then(() => { if (this._accounts === laid) this._accounts = { ...laid, accounts: withTails({ accounts: rows }).accounts }; try { this._agentsRefreshHook?.({ byItself: true }); } catch {} try { this._usageNow?.(); } catch {} this._nsFollowAccounts?.(); });   // B-ee0a: the usage tips redraw with the read too, and an open New Session form (a replaced key's new end) // every harness's default field (agent-meta) + the providers' rows (lane lg-providers U5)
         // Live-re-render an OPEN Manage Agents surface — without this the
         // roster only updated on the next manual reopen, so adding an account
         // (esp. one never logged in) left the page unchanged (inc-msl890ua).
-        try { this._agentsRefreshHook?.(); } catch {}
+        try { this._agentsRefreshHook?.({ byItself: true }); } catch {}
         try { this._usageNow?.(); } catch {} // lane account-reset-door: a reset claim / a settled one moved the readings — every device redraws them now
         this._nsFollowAccounts?.();   // an open New Session form: «Default» may name another login now
       }
@@ -749,7 +749,7 @@ class App {
       try { this.sidebar?._fetchStatuses?.(); } catch {} // generation-guarded: an answer older than a status frame that landed meanwhile is dropped (lane-redact verify r6)
       for (const [winId, session] of this.sessions) {
         if (session instanceof TerminalSession && session.sessionId) {
-          this.ws.send({ type: 'attach', sessionId: session.sessionId });
+          this.ws.send({ type: 'attach', sessionId: session.sessionId, byItself: true });   // row B-0577: the socket came back, nobody pressed
           // Re-attach registers this client at the 120×30 placeholder; the
           // DOM size didn't change so ResizeObserver stays quiet and no real
           // resize would follow. Re-fit explicitly, or once the heartbeat
@@ -1794,7 +1794,7 @@ class App {
       // answer. While the hub holds its accounts unread nothing is drawn and no machine is asked (_nsFollowAccounts): the row stands, and the hub would refuse any start then.
       // «Default» naming an account that runs on this machine only (the option's `here`) is no word of the machine's: the accounts are read again, never the machine named
       const here = () => !!hostId && !!document.getElementById('input-account')?.selectedOptions[0]?.dataset.here;
-      const held = () => { if (!this._acctRefused()) return false; if (!hostId || here()) this.refreshAccounts(); else if (this._hostAcctWarmAt) this._hostAcctWarmAt[hostId] = 0; this._nsFollowAccounts?.();
+      const held = () => { if (!this._acctRefused()) return false; if (!hostId || here()) this.refreshAccounts(); else if (this._hostAcctWarmAt) this._hostAcctWarmAt[hostId] = 0; this._nsFollowAccounts?.({ press: true });
         const why = this._acctRefused(); if (!why) return false; const asked = !!hostId && !here() && this._hostAcctWarmState?.[hostId] === 'pending';
         // B-9f45: its folder there holds another account's sign-in — the refusal carries the ONE act that ends it, by its name in Manage agents; the form is kept behind it
         const id = document.getElementById('input-account').value, host = hostId ? this._hostLabel(hostId) : '', name = this._accounts?.accounts?.find((a) => a.id === id)?.name || '';
@@ -2097,11 +2097,11 @@ class App {
    *  open: its account row, the models of whom «Default» names now, and its footer follow. THE PICK NEVER MOVES HERE (updateAcctRow `same`): one signed out,
    *  removed or refused by its machine stands, says so and holds Create (_acctRefused) — a press already under way, or made as the row is redrawn, would start on
    *  another login. A list the hub holds unread redraws no row. */
-  _nsFollowAccounts() {
+  _nsFollowAccounts({ press = false } = {}) {   // `press`: a kept form shown again, a Create that asks anew — else the row asks its machine by itself (row B-0577)
     const dlg = document.getElementById('dialog-new-session'), sel = document.getElementById('input-account'), acc = this._accounts || {};
     if (!dlg || !sel || dlg.classList.contains('hidden')) return;
     const was = sel._drawn;
-    if (acc.answered === true && !acc.held) this._updateAcctRow?.();
+    if (acc.answered === true && !acc.held) this._updateAcctRow?.({ byItself: !press });
     if (sel._drawn !== was) this._nsRender?.();   // the row came, went or says something else: the fold and the chips too
     if (this._modelAsk?.key !== this._modelAskOf(document.getElementById('input-backend')?.value || 'claude').key) this._refreshModelMenu(); else this._nsPaintFoot?.();
   }
@@ -2345,7 +2345,7 @@ class App {
     if (this.isMobile) this.sidebar.toggle(false); // close sidebar so dialog is visible
     if (this._accounts?.answered === false) this.refreshAccounts();   // the accounts could not be read: opening the form asks again
     // r5746: a form a road KEPT comes back as it was — nothing reset; one line says so and offers «Start empty» (this open's own values)
-    if (this._nsKept) { this._nsKept.args = { cwd, backend, hostId, taskId, taskIds }; this._showDialog('dialog-new-session'); this._nsKeptShow?.(this._nsKept); this._nsFollowAccounts?.(); if (this._modelsState() !== 'ok') this._refreshModelMenu(); return; }
+    if (this._nsKept) { this._nsKept.args = { cwd, backend, hostId, taskId, taskIds }; this._showDialog('dialog-new-session'); this._nsKeptShow?.(this._nsKept); this._nsFollowAccounts?.({ press: true }); if (this._modelsState() !== 'ok') this._refreshModelMenu(); return; }
     this._nsKeptShow?.(null);
     this._nsTurn = (this._nsTurn || 0) + 1;   // begun anew («Start empty» in the open form too): a press still under way was the form's before
     this._showDialog('dialog-new-session');
@@ -2370,7 +2370,7 @@ class App {
     // REMOTE machine's own login).
     const acctRow = document.getElementById('row-account');
     const acctSel = document.getElementById('input-account');
-    const updateAcctRow = () => {
+    const updateAcctRow = ({ byItself = false } = {}) => {   // `byItself` (row B-0577): the accounts moved, or a machine answered — nobody pressed
       if (!acctRow || !acctSel) return;
       const be = document.getElementById('input-backend')?.value || 'claude';
       const all = this._accounts?.accounts || [];
@@ -2423,7 +2423,7 @@ class App {
       // SERVER verdicts (B-f531): warm the probe now; the row rebuilds when
       // the answer lands (_warmHostAccountCache calls _nsFollowAccounts). While
       // present, verdicts override the legacy cache-derived linked/held.
-      if (onHost && hostId) this._warmHostAccountCache?.(hostId);
+      if (onHost && hostId) this._warmHostAccountCache?.(hostId, { byItself });
       const vOf = (a) => (onHost ? this._hostVerdicts?.[hostId]?.[a.id] : null) || null;
       // Without verdicts every "not logged in on {host}" below is a confident
       // claim derived from NO data — it read as definitive for the ~15s probe

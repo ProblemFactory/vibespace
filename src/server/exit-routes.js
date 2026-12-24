@@ -547,9 +547,11 @@ app.get('/api/hosts/:id/dir-complete', async (req, res) => {
 // Recent working dirs seen on the host (from its Claude project dirs) — the
 // "path list" the New Session dialog offers as chips for a remote host.
 // Backend (CLI) status on a host — Manage Agents dialog when a host is chosen.
+// a machine that refused the look BY NAME (its Hub automation) answers with that name: the page says so, never «unreachable» (row B-0577)
+const lookFailed = (res, e) => res.status(400).json({ error: e.message, ...(DA.refusedByName(e) ? { code: e.code } : {}) });
 app.get('/api/hosts/:id/backend-status', async (req, res) => {
   try { const st = await hosts.backendStatus(req.params.id, { by: pressOfReq(req) }); const rc = require('./remote-cli.js').remoteCliOf(hosts); res.json(rc ? { ...st, cliWhere: rc.census(req.params.id) } : st); } // B-69ec: where THAT machine's login shell found each CLI (the creates' answers, no ask)
-  catch (e) { res.status(400).json({ error: e.message }); }
+  catch (e) { lookFailed(res, e); }
 });
 // VibeSpace integration on a host (2.129.0, backlog B-34bb): the ~/.vibespace
 // footprint remote sessions leave there — per-tool presence compared against
@@ -568,7 +570,7 @@ app.get('/api/hosts/:id/agent-tools', async (req, res) => {
       delete t.sha256;
     }
     res.json(st);
-  } catch (e) { res.status(400).json({ error: e.message }); }
+  } catch (e) { lookFailed(res, e); }
 });
 app.post('/api/hosts/:id/agent-tools/install', async (req, res) => {
   // Same master-switch guard as the local /api/agent-hooks/install — the

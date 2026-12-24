@@ -275,7 +275,7 @@ export function installIncidentRecorder(app) {
     lastAuto = Date.now();
     const note = `auto: ${reason} — ${detail}`.slice(0, 2000);
     const r = await fetchJson('/api/incident', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, byItself: true,   // row B-0577: a report the page makes by itself — what it reads on a machine is the hub's own look
       body: JSON.stringify({ note, rings, snapshot: snapshot(), version: BUILD_VERSION, auto: true }),
     });
     if (r?.id) showToast(`${t(toastKey, { id: r.id })} ${t(CAPTURE_WORDS.auto)}`);   // r11580 W4: a capture nobody pressed says what it kept and where it stays

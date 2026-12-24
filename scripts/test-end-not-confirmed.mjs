@@ -226,7 +226,7 @@ console.log('\n— ⑦ a held terminal\'s end and a chat\'s, of one conversation
       return { first, second, early: early || early2, waits: waitsOf(r.sent), who: [...new Set(r.sent.map((x) => `${x.reqId} ${x.what} ${x.waitsFor}`))].join(), started: r.started, asked: m.asked.join() };
     } finally { activeSessions.delete(r.id); }
   };
-  const OWN = M.load('src/spawn/dial.js', anchored(text('src/spawn/dial.js'), 'press, by: ws && ws._actBy, ...endWaitOf(data, ws, h.name) }).catch(', 'press, by: ws && ws._actBy, ...endWaitOf({ reqId: data.reqId }, ws, h.name) }).catch(', 'a bound of its own'), 'own-bound');
+  const OWN = M.load('src/spawn/dial.js', anchored(text('src/spawn/dial.js'), 'press, by: startedBy(ws, data), ...endWaitOf(data, ws, h.name) }).catch(', 'press, by: startedBy(ws, data), ...endWaitOf({ reqId: data.reqId }, ws, h.name) }).catch(', 'a bound of its own'), 'own-bound');
   const loud = quietly({ lines: [] }), [one, red] = await Promise.all([both('both-out', DL), both('both-out-red', OWN)]), told = (x) => x.first === 1 && x.second === 3 && !x.early && x.waits[0] === 30000 && x.waits[1] === 'over' && x.waits[3] === 'over' && x.waits.length === 4 && x.who === '7 end Far machine' && x.started && x.asked === 'find,find';
   // …and with nothing left, neither look waits: nothing is met and nothing is started
   const { X, look } = world('none-left'), said = [], frame = { reqId: 7 }, w = LN.endWaitOf(frame, { send: (x) => said.push(JSON.parse(x)) }, 'Far machine'); X.ending('h-two', () => new Promise(() => { })); look.endOut(FAR.id, 'run-1', new Promise(() => { }));

@@ -229,9 +229,9 @@ function launchedByOfReq(req) {
   return f ? { kind: 'agent', sessionId: f.sessionId, name: f.name || null } : { kind: 'agent' };
 }
 /** lane device-act-audit: WHO an act on a device comes from — an agent's session token its session, a job token a job,
- *  anything else the person's sign-in (src/device-audit.js byOfReq). */
+ *  a person's press their sign-in (src/routes/vault.js pressOfReq); what a page does by itself is the desktop's own act. */
 function actByOfReq(req) {
-  if (!isAgentBearer(req)) return require('../device-audit.js').byOfReq(req);
+  if (!isAgentBearer(req)) return require('./vault.js').pressOfReq(req) || 'system:apps';
   if (/^Bearer\s+jbt_/i.test(String(req.headers.authorization || ''))) return 'job:token';
   const lb = launchedByOfReq(req);
   return require('../device-acts.js').byAgent(lb && lb.sessionId) || 'agent:unknown';

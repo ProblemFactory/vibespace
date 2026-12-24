@@ -131,13 +131,14 @@ export const HUB_NAMED = [
   ['src/machine-mounts.js', 'system:machine-mounts', 3, 'no', 'the presser first; the other two are the timer\'s look at each mount'],
   ['src/port-forward.js', 'detect()', 1, 'no', 'a timer looks for new ports; the Ports panel\'s look names its person'],
   ['src/port-forward.js', 'system:port-forward', 1, 'no', 'a forward somebody made keeps their name for its connections; one made before names were kept has none, and the looks at a start, a link or a heal are the hub\'s'],
-  ['src/remote-fs.js', 'system:remote-fs', 1, 'no', 'the files\' doors and the model menu name their person'],
+  ['src/remote-fs.js', 'system:remote-fs', 1, 'no', 'the files\' doors, the model menu and a design\'s reads and knobs name their person (`as`); without one: an agent\'s own routes, a published page\'s ticket, what a page does by itself'],
   ['src/server/apps-engine.js', 'call()', 9, 'no', 'the plans, the lists, the staged files; an agent\'s own app is asked in that agent\'s name'],
   ['src/server/apps-engine.js', 'system:apps', 3, 'no', 'the presser first; the third puts a rebuilt machine\'s apps back at a start'],
   ['src/server/browser-keeper.js', 'call()', 1, 'no', 'a start and a removal hand on their presser (`act`); an agent\'s first command there is no press'],
   ['src/server/conversation-deliver.js', 'bySystem()', 1, 'no', 'a message a person sent is that person\'s, an agent\'s names it; the rest are the hub\'s own'],
   ['src/server/delivery-wake.js', 'system:deliveries', 1, 'no', 'an owed message wakes its conversation: nobody presses then'],
-  ['src/server/design-engine.js', 'onMachine()', 3, 'no', 'reads alone, never asked about; a knob\'s write names its person'],
+  ['src/server/account-usage-routes.js', 'renameHostSubDir()', 1, 'no', 'the hub\'s own fold of two records of one account: whoever looks at that machine\'s accounts asked for the look, never for a folder there to be moved'],
+  ['src/server/design-engine.js', 'onMachine()', 1, 'no', 'the tokens of a design system, read for an agent\'s order: nobody presses then; a design\'s reads and knobs hand on whoever asked'],
   ['src/server/desktop-access.js', 'installPackage()', 1, 'no', 'hands on what its caller gave, the person too'],
   ['src/server/desktop-access.js', 'system:desktop-access', 2, 'no', 'the presser first; the other is a look at the microphone, a read'],
   ['src/server/desktop-app-keeper.js', 'call()', 11, 'no', 'windows opened, closed, listed: never asked about'],
@@ -152,14 +153,156 @@ export const HUB_NAMED = [
   ['src/server/usage-pool-engine.js', 'system:usage-pool', 2, 'no', 'this computer\'s own agent, asked about nowhere'],
   ['src/spawn/dial.js', 'system:session-end', 1, 'no', 'a start that failed clears up after itself'],
   ['src/spawn/local.js', 'sweepWriters()', 1, 'no', 'this computer\'s own programs, asked about nowhere'],
-  ['src/spawn/dial.js', 'system:spawn', 3, 'no', 'the presser first'],
+  ['src/spawn/line.js', 'system:spawn', 1, 'no', 'whoever is behind the socket first; the hub\'s where nobody is, or where the page says that it asks by itself'],
   ['src/writer-sweep.js', 'system:writer-sweep', 1, 'no', 'the presser first'],
-  ['src/ws-create.js', 'system:spawn', 2, 'no', 'the presser first'],
   ['src/ws-handler.js', 'system:session-end', 1, 'no', 'the presser first'],
   ['server.js', 'agentdMintDialPair()', 1, 'no', 'hands on what its caller gave; the name stands in a notice'],
   ['src/routes/apps.js', 'system:apps', 2, 'no', 'an install or a card\'s approval asked for with a credential: no person\'s press'],
   ['src/routes/desktop-apps.js', 'call()', 1, 'no', 'facts read again, never asked about'],
+  ['src/routes/desktop-apps.js', 'system:apps', 1, 'no', 'the presser first; what a desktop\'s window does by itself (a retry\'s clock, a layout that opens it again)'],
   ['src/routes/files.js', 'dirComplete()', 1, 'no', 'the files\' door is bound to its person'],
   ['src/routes/files.js', 'dirSlice()', 1, 'no', 'the files\' door is bound to its person'],
   ['src/routes/opencode.js', 'call()', 1, 'no', 'another function of that name: this computer\'s'],
+];
+
+// ── WHAT A PAGE ASKS WITH NOBODY PRESSING (row B-0577) ───────────────────────────────────────────────────────────────────
+// A door of the hub that reads whose press a request is (pressOfReq, a socket frame's pressedBy) takes the page's word for it: a request
+// the page makes BY ITSELF says so (`byItself` in fetchJson / api / askInit — src/lib/utils.js; `byItself: true` in a frame). censusPageAsks
+// finds, in the page's own sources, every ask of such a door, whether it carries that word, and whether something of the page's own runs it:
+//   · a CLOCK — a timer, a broadcast, a socket that came back, the page seen again;
+//   · a REPLAY — the function a window type names for laying its window again (`replay:`).
+// An ask one of them runs without the word is RED, unless OPEN_BEFORE names it: a surface the person opened that is still in front of them.
+// The road is followed inside ONE file: a call by name, a callback that runs at once, a name kept on the object (`this._x = fn`).
+
+const PRESS_READERS = ['pressOfReq', 'mountBy', 'actByOfReq'];
+const CLOCKS = new Set(['setTimeout', 'setInterval', 'requestIdleCallback', 'onGlobal', 'onStateChange', 'onFileChanged', 'onHeldLists']);
+const SEEN_AGAIN = new Set(['visibilitychange', 'online', 'pageshow', 'focus']);
+const RUNS_AT_ONCE = new Set(['then', 'catch', 'finally', 'forEach', 'map', 'flatMap', 'filter', 'some', 'every', 'find', 'reduce', 'Promise', 'race', 'all', 'allSettled', 'requestAnimationFrame', 'queueMicrotask']);
+/** Functions that lay the word on whatever they are handed (each holds an askInit or a word of its own: the suite reads that). */
+export const LAYS_THE_WORD = { _gapFetch: ['src/lib/chat-view.js', '_gapFetchOnce'], askedAgain: ['src/lib/chat-view.js', 'askedAgain'], itselfWord: ['src/lib/late-focus.js', 'itselfWord'] };
+const HOLE = '\u0001';
+
+const parseEither = (text) => {
+  const opts = (sourceType) => ({ ecmaVersion: 'latest', sourceType, allowHashBang: true, locations: true, allowReturnOutsideFunction: sourceType === 'script', allowAwaitOutsideFunction: true });
+  try { return acorn.parse(text, opts('module')); } catch { return acorn.parse(text, opts('script')); }
+};
+const isFn = (n) => !!n && /Function/.test(n.type);
+const nameOfCall = (c) => (c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' && !c.computed ? c.property.name : null);
+/** The text of a path as it is written, a hole where a value stands. */
+const textOf = (n) => (n.type === 'Literal' && typeof n.value === 'string' ? n.value
+  : n.type === 'TemplateLiteral' ? n.quasis.map((q, i) => (q.value.cooked || '') + (i < n.expressions.length ? HOLE : '')).join('')
+  : n.type === 'BinaryExpression' && n.operator === '+' ? textOf(n.left) + textOf(n.right) : HOLE);
+const isText = (n) => n.type === 'TemplateLiteral' || (n.type === 'Literal' && typeof n.value === 'string') || (n.type === 'BinaryExpression' && n.operator === '+');
+/** walk with the ancestors, the nearest first */
+function walkIn(node, fn, up = []) {
+  fn(node, up);
+  for (const k of Object.keys(node)) {
+    if (k === 'loc') continue;
+    const v = node[k];
+    for (const x of Array.isArray(v) ? v : [v]) if (x && typeof x.type === 'string') walkIn(x, fn, [node, ...up]);
+  }
+}
+const calls = (node, names) => { let yes = false; walk(node, (n) => { if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && names.has(n.callee.name)) yes = true; }); return yes; };
+
+/** The hub's doors that read the press → { http: Map(path → methods), frames: [a frame's type] } */
+export function pressDoors({ root, override = {} } = {}) {
+  const http = new Map(), frames = new Set();
+  for (const f of [...new Set([...censusFiles(root), ...Object.keys(override).filter((x) => !x.startsWith('src/lib/'))])]) {
+    const text = Object.prototype.hasOwnProperty.call(override, f) ? override[f] : fs.readFileSync(path.join(root, f), 'utf8');
+    if (!/\b(?:pressOfReq|mountBy|actByOfReq|pressedBy)\(/.test(text)) continue;
+    const ast = parseEither(text), names = new Set(PRESS_READERS), fns = [];
+    walk(ast, (n) => { if (n.type === 'FunctionDeclaration' && n.id) fns.push([n.id.name, n]); if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && isFn(n.init)) fns.push([n.id.name, n.init]); });
+    for (let grew = true; grew;) { grew = false; for (const [name, fn] of fns) if (!names.has(name) && calls(fn, names)) { names.add(name); grew = true; } }
+    walk(ast, (n) => {
+      if (n.type === 'SwitchCase' && n.test && typeof n.test.value === 'string' && calls({ type: 'BlockStatement', body: n.consequent }, new Set(['pressedBy']))) frames.add(n.test.value);
+      if (n.type !== 'CallExpression' || n.callee.type !== 'MemberExpression' || n.callee.computed || !/^(?:get|post|put|patch|delete)$/.test(n.callee.property.name) || !n.arguments.length) return;
+      const at = n.arguments[0], paths = (at.type === 'ArrayExpression' ? at.elements : [at]).filter((x) => x && typeof x.value === 'string' && x.value.startsWith('/api/'));
+      if (!paths.length || !n.arguments.slice(1).some((a) => calls(a, names))) return;
+      for (const p of paths) { const k = p.value.replace(/:\w+/g, ':'); http.set(k, new Set([...(http.get(k) || []), n.callee.property.name.toUpperCase()])); }
+    });
+  }
+  return { http, frames: [...frames, 'create'].sort() };   // `create` is a function of its own (src/ws-create.js), no case of the switch
+}
+
+/** What the page's own clocks and replays run, inside one file → Map(node → the line of what runs it) */
+function ranByItself(ast) {
+  const parentFn = new Map(), defs = [], kept = new Map();
+  const keep = (name, v, scope) => { if (!kept.has(name)) kept.set(name, []); kept.get(name).push({ v, scope }); };
+  (function scan(node, fn) {
+    if (isFn(node)) { parentFn.set(node, fn); if (node.type === 'FunctionDeclaration' && node.id) defs.push({ name: node.id.name, fn: node, scope: fn }); fn = node; }
+    if (node.type === 'VariableDeclarator' && node.id.type === 'Identifier' && isFn(node.init)) defs.push({ name: node.id.name, fn: node.init, scope: fn });
+    if ((node.type === 'MethodDefinition' || node.type === 'Property') && !node.computed && isFn(node.value)) keep(node.key.name || node.key.value, node.value, fn);
+    if (node.type === 'AssignmentExpression' && node.left.type === 'MemberExpression' && !node.left.computed) keep(node.left.property.name, node.right, fn);
+    for (const k of Object.keys(node)) { if (k === 'loc') continue; const v = node[k]; for (const x of Array.isArray(v) ? v : [v]) if (x && typeof x.type === 'string') scan(x, fn); }
+  })(ast, null);
+  const named = (name, from) => { for (let s = from; ; s = parentFn.get(s) || null) { const d = defs.find((x) => x.name === name && x.scope === s); if (d) return d.fn; if (!s) return null; } };
+  const ran = new Map(), done = new Set();
+  const run = (what, from, line) => {
+    if (!what) return;
+    if (what.type === 'Identifier') return run(named(what.name, from), from, line);
+    if (!isFn(what) || done.has(what)) return;
+    done.add(what); go(what.body, what, line);
+  };
+  const go = (node, fn, line) => {
+    ran.set(node, line);
+    if (node.type === 'CallExpression' || node.type === 'NewExpression') {
+      const c = node.callee, name = nameOfCall(c);
+      if (c.type === 'Identifier') run(named(name, fn), fn, line);
+      else if (isFn(c)) run(c, fn, line);
+      else if (name && c.type === 'MemberExpression' && /^(?:this|self|app|view)$/.test(c.object.type === 'ThisExpression' ? 'this' : c.object.name || '')) { for (const k of kept.get(name) || []) run(k.v, k.scope, line); if (c.object.type !== 'ThisExpression') run(named(name, null), null, line); }
+      if (RUNS_AT_ONCE.has(name)) for (const a of node.arguments) run(a, fn, line);
+    }
+    for (const k of Object.keys(node)) { if (k === 'loc') continue; const v = node[k]; for (const x of Array.isArray(v) ? v : [v]) if (x && typeof x.type === 'string' && !isFn(x)) go(x, fn, line); }
+  };
+  (function seeds(node, fn) {
+    if (isFn(node)) fn = node;
+    const line = node.loc.start.line;
+    if (node.type === 'CallExpression') {
+      const name = nameOfCall(node.callee), first = node.arguments[0];
+      if (CLOCKS.has(name) || (name === 'addEventListener' && first && SEEN_AGAIN.has(first.value))) for (const a of node.arguments) run(a, fn, line);
+    }
+    if (node.type === 'Property' && !node.computed && node.key.name === 'replay') run(node.value, fn, line);
+    for (const k of Object.keys(node)) { if (k === 'loc') continue; const v = node[k]; for (const x of Array.isArray(v) ? v : [v]) if (x && typeof x.type === 'string') seeds(x, fn); }
+  })(ast, null);
+  return ran;
+}
+
+/** → { doors, frames, asks: [{ file, line, door, says, runs }] }: `says` = it carries the word; `runs` = the line of the clock or the replay that
+ *  runs it, or null. `override` = { file: text } (a copy). */
+export function censusPageAsks({ root, override = {} } = {}) {
+  const { http, frames } = pressDoors({ root, override }), asks = [];
+  const doors = [...http].map(([p, methods]) => ({ door: p, methods, at: new RegExp('^' + p.split('/').map((s) => (s === ':' ? '[^/?]+' : s.replace(/[^\w-]/g, '\\$&'))).join('/') + `(?=$|[?${HOLE}])`) }));
+  const page = execFileSync('git', ['-C', root, 'ls-files', '-co', '--exclude-standard', 'src/lib', 'src/client.js'], { encoding: 'utf8' }).split('\n').filter((f) => f.endsWith('.js') && fs.existsSync(path.join(root, f)));
+  const frameText = new RegExp(`\\btype:\\s*['"](?:${frames.join('|')})['"]`);
+  for (const f of [...new Set([...page, ...Object.keys(override).filter((x) => x.startsWith('src/lib/'))])]) {
+    const text = Object.prototype.hasOwnProperty.call(override, f) ? override[f] : fs.readFileSync(path.join(root, f), 'utf8');
+    if (!doors.some((d) => text.includes(d.door.split(':')[0])) && !frameText.test(text)) continue;
+    const ast = parseEither(text), ran = ranByItself(ast);
+    const word = (o) => o.properties.some((p) => (p.type === 'Property' ? (p.key.name || p.key.value) === 'byItself' : p.argument.type === 'CallExpression' && Object.prototype.hasOwnProperty.call(LAYS_THE_WORD, nameOfCall(p.argument.callee))));
+    walkIn(ast, (n, up) => {
+      const add = (door, says) => asks.push({ file: f, line: n.loc.start.line, door, says, runs: ran.get(n) || null });
+      if (n.type === 'ObjectExpression') {
+        const type = n.properties.find((p) => p.type === 'Property' && p.key.name === 'type');
+        if (type && frames.includes(type.value.value) && n.properties.some((p) => p.type === 'Property' && /^(?:sessionId|backend)$/.test(p.key.name))) add(`frame ${type.value.value}`, word(n));
+        return;
+      }
+      if (!isText(n) || (up[0] && up[0].type === 'BinaryExpression' && isText(up[0]))) return;
+      const said = textOf(n), d = doors.find((x) => x.at.test(said));
+      if (!d) return;
+      const i = up.findIndex((x) => x.type === 'CallExpression' || isFn(x)), call = i >= 0 && up[i].type === 'CallExpression' ? up[i] : null;
+      let method = null, says = !!call && Object.prototype.hasOwnProperty.call(LAYS_THE_WORD, nameOfCall(call.callee));
+      if (call) for (const a of call.arguments) if (!isFn(a)) walk(a, (o) => { if (o.type !== 'ObjectExpression') return; if (word(o)) says = true; const m = o.properties.find((p) => p.type === 'Property' && p.key.name === 'method'); if (m && typeof m.value.value === 'string') method = m.value.value.toUpperCase(); });
+      if (!method && call && /^(?:fetch|fetchJson|api)$/.test(nameOfCall(call.callee) || '')) method = 'GET';
+      if (method && !d.methods.has(method)) return;
+      add(d.door, says);
+    });
+  }
+  return { doors: doors.map((d) => d.door).sort(), frames, asks };
+}
+
+/** [file, door, what the person has in front of them] — an ask the page's own clock runs as the person's, without the word. */
+export const OPEN_BEFORE = [
+  ['src/lib/sidebar-rail.js', '/api/sysinfo', 'the System panel on the machine the person picked there: only while it is open and the page is in front'],
+  ['src/lib/sidebar-rail.js', '/api/sysinfo/procs', 'the same panel\'s table of programs'],
+  ['src/lib/manage-agents.js', '/api/hosts/:/accounts-status', 'the wait for the sign-in the person just started there: five minutes at most, then it says that it stopped'],
 ];

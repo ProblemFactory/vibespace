@@ -7,6 +7,7 @@ import { cascadeBox } from './window-min-size.js'; // lane desktop-small: a new 
 const NARROW_TITLE_PX = 440;
 import { fixedWindowPlacement } from './desktop-app-placement.js'; // lane app-window-fit-topleft (B-1f0b): where a window whose app fixed its size stands (PURE)
 import { track } from './telemetry-client.js';
+import { bornByItself } from './late-focus.js'; // row B-0577: a window nobody opened asks the hub by itself until the person acts in it
 import { t } from './i18n.js';
 import { showWindowContextMenu, sessionForWin, closeKeepsWord, sayClosedKeepsRunning } from './taskbar.js';
 import { installTabGroupMixin } from './tab-group.js';
@@ -96,7 +97,7 @@ class WindowManager {
     app.sidebar.toggle(false);
   }
 
-  createWindow({ title, type, x, y, width, height, syncId, openSpec, titleMeta, intoChain, quiet: asked = false }) {
+  createWindow({ title, type, x, y, width, height, syncId, openSpec, titleMeta, intoChain, quiet: asked = false, byItself = asked }) {   // `byItself` (row B-0577): nobody asked for this window — a quiet one, unless a person's one press opens many (Resume all)
     if (!asked) this._mobileYieldSidebar(); // a QUIET open (below) changes nothing the user is looking at — the sidebar too
     const id = syncId || ('win-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6));
     if (type !== 'form') this.windowCounter++; // lane dialog-yield: a FORM (a dialog's small window, this client's own) never moves where the next window opens
@@ -137,6 +138,7 @@ class WindowManager {
       // All document-level listeners for this window register with this signal
       // and are removed together on close (they used to leak per window).
       _listenerCtl: new AbortController() };
+    bornByItself(this.app, winInfo, byItself);
     this.windows.set(id, winInfo);
     this._applyTitleMeta(winInfo);
     this._setupDrag(winInfo); this._setupResize(winInfo); this._setupIconDrag(winInfo);

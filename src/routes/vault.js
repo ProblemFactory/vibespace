@@ -181,8 +181,9 @@ const WORDS = Object.freeze({
 // upgrade reads its raw URL with its own bearerOf, src/server/desktop-stream.js)
 const isAnyBearer = (req) => /^Bearer\s+\S/i.test(String((req.headers && req.headers.authorization) || '')) || typeof (req.body && req.body.token) === 'string' || !!(req.query && (req.query.token != null || req.query.vsst != null));
 /** WHOSE ACT A REQUEST IS on another machine (row B-1bcc): the person's whose page sent it (`human:…`, never asked about by that machine's Hub automation list), or undefined where
- *  it carries a credential (an agent, a job, an automation key): that goes in the hub's own name, for the list to judge */
-const pressOfReq = (req) => (isAnyBearer(req) ? undefined : require('../device-audit.js').byOfReq(req));
+ *  it carries a credential (an agent, a job, an automation key), or where the page says that it asks by itself, nobody pressing (its one word: src/lib/utils.js askInit): that goes in the
+ *  hub's own name, for the list to judge */
+const pressOfReq = (req) => (isAnyBearer(req) || (req.headers && req.headers['x-vibespace-by-itself'] === '1') ? undefined : require('../device-audit.js').byOfReq(req));
 const ipOf = (req) => String(req.ip || (req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/, '') || null;
 
 /** A PERSON on THIS instance's own page — no agent token, and a browser that says it is on this page: the auth middleware

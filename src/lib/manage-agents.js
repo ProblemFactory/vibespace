@@ -62,6 +62,7 @@ import { runtimeLineEl, runtimeFixEl } from './machine-runtime-line.js'; // lane
 import { openExitRunsDialog } from './exit-runs-dialog.js'; // lane-exit-run-output E4: the machine's command list
 import { openDeviceActsDialog } from './device-acts-dialog.js'; // lane device-act-audit: what the hub did on the machine, who asked
 import { allowLineText, allowRemedyText } from './device-allow-words.js'; // lane device-allow-flags: the machine's own allow list in words
+import { refusedByName } from '../device-acts.js'; // row B-0577: a machine's «no» to an ask nobody pressed, by its name
 import { platformLabel } from '../exit-shell.js'; // lane-exit-run-output E1: the device's stated platform on its row (its shell follows it)
 import { enterSubmits } from './chat-enter-keys.js';
 import { revealAccountKey } from './vault-reveal.js'; // lane vault-contents-window r2: Show key… through THIS page's reveal window (验证是你 first)
@@ -2152,16 +2153,17 @@ export function installManageAgents(App, ctx = {}) {
   },
   /** r5855 (4): the update door's outcome, pushed by the hub to every open page — its words in a notice, the rows read again */
   _cliUpdateDone(msg) {
+    const here = !!(msg && msg.backend && Object.hasOwn(this._cliUpdatePressed || {}, msg.backend));   // the press this page made, answered: its rows are read as that press's (row B-0577)
     if (msg && msg.backend && this._cliUpdatePressed) { const { [msg.backend]: _was, ...rest } = this._cliUpdatePressed; this._cliUpdatePressed = rest; }
     const label = (getBackendMeta(msg && msg.backend) || {}).label || String((msg && msg.backend) || '');
     showToast(cliUpdateWords(msg && msg.answer, { cli: label }), { duration: 15000 });
-    this._cliRecheckDue = true; this._agentsRefreshHook?.();
+    this._cliRecheckDue = true; this._agentsRefreshHook?.({ byItself: !here });
   },
   /** r5956 (e): a copy was chosen on some page — every open page reads its rows again */
-  _cliCopiesChanged() { this._agentsRefreshHook?.(); },
+  _cliCopiesChanged() { this._agentsRefreshHook?.({ byItself: true }); },
   /** r5907 (2): the page's link came back — a press whose push may have been missed is read again (the next draw reconciles it) */
   _cliUpdateLinkBack() {
-    if (Object.keys(this._cliUpdatePressed || {}).length) this._agentsRefreshHook?.();
+    if (Object.keys(this._cliUpdatePressed || {}).length) this._agentsRefreshHook?.({ byItself: true });
   },
   // Pool MEMBERS dialog (user request): choose which subscriptions the pool
   // switches over. "All" = members:null in the store — a DYNAMIC default that
@@ -2399,7 +2401,8 @@ export function installManageAgents(App, ctx = {}) {
       // Refresh the open Agents surface in place, else reopen it (the wizard
       // pattern). Since 2.245.0 the surface stacks EVERY machine's section, so
       // there's no machine selection to force — a plain refresh shows it.
-      if (!this._agentsRefreshHook?.()) this._showAgentsDialog({ opener: 'system' });   // (a login the WATCH noticed re-opens it: the system's open — lane dialog-yield r3)
+      if (latest && !latest.error) ((this._agentsRead ||= {})[hostId] ||= {}).accounts = latest;   // the watch's own answer: what the redraw below shows where that machine lets nobody look unasked
+      if (!this._agentsRefreshHook?.({ byItself: true })) this._showAgentsDialog({ opener: 'system' });   // (a login the WATCH noticed re-opens it: the system's open — lane dialog-yield r3)
     };
     this._hostLoginWatch = setInterval(async () => {
       // Silent give-up is the failure mode here (the user was told VibeSpace
@@ -2408,7 +2411,7 @@ export function installManageAgents(App, ctx = {}) {
       if (++tries > 50) {
         clearInterval(this._hostLoginWatch); this._hostLoginWatch = null;
         showToast(t('Stopped watching {host} for the login after 5 min. If you finished signing in there, press Re-check to pick it up.', { host: hostLabel }), { type: 'error', duration: 10000 });
-        this._agentsRefreshHook?.(); // one last repaint in case it did land
+        this._agentsRefreshHook?.({ byItself: true }); // one last repaint in case it did land
         return;
       }
       let cur = null;
@@ -3161,7 +3164,8 @@ export function installManageAgents(App, ctx = {}) {
     if (shown) { try { this._agentsRefreshHook?.(); } catch { } }
     return r;
   },
-  _showAgentsDialog({ container, forceModal, onClose, opener = 'person' } = {}) {
+  /** `byItself` (row B-0577): nobody pressed for this drawing — the watch opened it, or the page's start laid the rail's last panel again */
+  _showAgentsDialog({ container, forceModal, onClose, opener = 'person', byItself = opener === 'system' } = {}) {
     // rail mode: render into the sidebar panel instead of a modal (one source).
     // Skip _railGo when the agents panel is ALREADY active — its re-click
     // semantics COLLAPSE the sidebar (the usage popup's "Full overview" door
@@ -3170,7 +3174,7 @@ export function installManageAgents(App, ctx = {}) {
     // would open BEHIND the wizard overlay.
     if (!container && !forceModal && !this.isMobile && this.sidebar?._railEl) {
       this.sidebar.toggle?.(true);
-      this.sidebar._railShow?.('agents');   // the rail's one show door (never the re-click's collapse)
+      this.sidebar._railShow?.('agents', { byItself });   // the rail's one show door (never the re-click's collapse)
       return;
     }
     // lane dialog-unsaved-guard: the Advanced fold's instructions / stop-nudge numbers typed and not saved ⇒ ✕ / Esc / the
@@ -3189,7 +3193,7 @@ export function installManageAgents(App, ctx = {}) {
     });
     // lane dialog-yield r3: the manager opened again is RAISED — its refresh hook and its countdown tick stay bound to the live
     // body (c3ed5f0a bound them to a detached one: _agentsRefreshHook answered false and the visible manager stopped refreshing)
-    if (shell.raised) { this._agentsRefreshHook?.(); return; }
+    if (shell.raised) { this._agentsRefreshHook?.({ byItself }); return; }
     // rail panel: carry the SAME body class so one stylesheet (incl. the
     // container queries) serves modal and panel — the panel's narrow-width
     // crush came from modal-scoped rules never applying there
@@ -3236,7 +3240,7 @@ export function installManageAgents(App, ctx = {}) {
     // container param is deliberately named `body` so the extensive existing
     // append logic below (backend rows, rosters, integration) runs unchanged
     // inside the section — nothing in it needs the OUTER dialog body.
-    const renderMachine = async (body, selectedHost, hostLabel, hostTransport, stale) => {
+    const renderMachine = async (body, selectedHost, hostLabel, hostTransport, stale, byItself = false) => {
       const run = (cmd, { signIn = false } = {}) => {   // signIn: a login terminal — not a session row (lane door-day-one-landing)
         done();
         const open = signIn ? (c, o) => this.openSignInTerminal(c, o) : (c, o) => this.openShellTerminal(c, o);
@@ -3246,11 +3250,15 @@ export function installManageAgents(App, ctx = {}) {
       // Row actions re-render the WHOLE surface (all machines) — the same
       // full-refresh semantics the single-machine dialog had.
       const refresh = () => { this._agentsRefreshHook?.(); };
+      // WHO LOOKS AT THAT MACHINE (row B-0577): the person who opened it or pressed a row, or this surface drawing itself again (a push, a page laid at
+      // its start): then its asks say so, and one that machine's list refuses takes nothing away — what the last look read stays drawn
+      const read = selectedHost ? ((this._agentsRead ||= {})[selectedHost] ||= {}) : {};
+      const look = (what, r) => { if (r && !r.error) read[what] = r; return byItself && refusedByName(r) && read[what] ? read[what] : r; };
       let st = {};
       // a person's Install / Re-check asked for a fresh look at this machine's CLIs (cliCmds.check's `force`)
       const recheck = !selectedHost && !!this._cliRecheckDue;
       if (recheck) this._cliRecheckDue = false;
-      try { st = (await fetchJson(selectedHost ? `/api/hosts/${selectedHost}/backend-status` : `/api/backend-status${recheck ? '?recheck=1' : ''}`)) || {}; } catch {}
+      try { st = look('status', await fetchJson(selectedHost ? `/api/hosts/${selectedHost}/backend-status` : `/api/backend-status${recheck ? '?recheck=1' : ''}`, { byItself })) || {}; } catch {}
       if (stale() || !body.isConnected) return;
       // Accounts render UNDER their CLI: Anthropic accounts below Claude Code,
       // OpenAI/Codex accounts below Codex. Shared context for the extracted
@@ -3258,7 +3266,7 @@ export function installManageAgents(App, ctx = {}) {
       // Host login identity probed ONCE for both rosters (claude email/key
       // shapes + codex JWT email — 2.188.0).
       let racct = null;
-      if (selectedHost) { try { racct = await withHostKeyTail(selectedHost, await fetchJson(`/api/hosts/${encodeURIComponent(selectedHost)}/accounts-status`)); } catch {} }   // B-ee0a: its CLI-key tail, the person's read
+      if (selectedHost) { try { racct = look('accounts', await withHostKeyTail(selectedHost, await fetchJson(`/api/hosts/${encodeURIComponent(selectedHost)}/accounts-status`, { byItself }))); } catch {} }   // B-ee0a: its CLI-key tail, the person's read
       if (stale() || !body.isConnected) return;
       if (selectedHost) sayHostFoldUnjudged(selectedHost, racct);   // B-360d: the host's fold could not compare these rows — said
       body.querySelector('.ob-loading')?.remove();
@@ -3288,7 +3296,7 @@ export function installManageAgents(App, ctx = {}) {
       // A host whose status probe failed must SAY so — the empty status
       // object otherwise renders "not installed" + Install buttons for a
       // machine that is simply unreachable (honest-state rule).
-      const unreachable = !!selectedHost && (!!st?.error || (!st?.claude && !st?.codex));
+      const unreachable = !!selectedHost && (!!st?.error || (!st?.claude && !st?.codex)), unasked = byItself && refusedByName(st);   // refused by its list, nothing read before: nobody looked, and the row says so — never «unreachable»
       // r5855 (1) / (4): the update door's state — the CLIs updating now (a page opened mid-run sees «Updating…») and each
       // harness's own updater (the paired machine's road); one read per section
       const doorState = (await fetchJson('/api/cli-update').catch(() => null)) || {};
@@ -3298,7 +3306,7 @@ export function installManageAgents(App, ctx = {}) {
         if (unreachable) {
           const row = document.createElement('div'); row.className = 'ob-backend';
           const left = document.createElement('div'); left.className = 'ob-backend-id';
-          left.innerHTML = `<b>${b.label}</b> <span class="ob-warn">${t('unreachable')}</span>`;
+          left.innerHTML = `<b>${b.label}</b> <span class="ob-warn">${unasked ? t('not looked at: this machine’s Hub automation did not let VibeSpace look by itself — press Re-check to look now') : t('unreachable')}</span>`;
           row.append(left);
           body.appendChild(row);
           // Rosters still render — the CLI-login row + note carry the state
@@ -3643,7 +3651,8 @@ export function installManageAgents(App, ctx = {}) {
         probeStub.innerHTML = `<div><b>${t('VibeSpace integration on {host}', { host: escHtml(hostNameStub) })}</b> <span class="ob-ver">${t('checking…')}</span></div>`;
         body.appendChild(probeStub);
         let rs = null, rsErr = null;
-        try { rs = await api(`/api/hosts/${encodeURIComponent(selectedHost)}/agent-tools`); } catch (err) { rsErr = err?.message || t('probe failed'); }
+        try { rs = look('tools', await api(`/api/hosts/${encodeURIComponent(selectedHost)}/agent-tools`, { byItself })); }
+        catch (err) { const had = look('tools', { error: err?.message || t('probe failed'), code: err?.code }); if (had.tools) rs = had; else rsErr = had.error; }
         if (stale()) { probeStub.remove(); return; }
         probeStub.remove();
         if (!rs?.tools) {
@@ -3750,7 +3759,7 @@ export function installManageAgents(App, ctx = {}) {
 
     // Exposed so the host-login watcher can refresh THIS surface in place
     // (returns false once the body left the document — panel rebuilt/closed).
-    const refresh = async () => {
+    const refresh = async ({ byItself = false } = {}) => {
       const myGen = ++refreshGen;
       const stale = () => myGen !== refreshGen;
       let hostsList = [];
@@ -3929,10 +3938,10 @@ export function installManageAgents(App, ctx = {}) {
           }
           { const fx = runtimeFixEl(rtl.words, { onReinstall: isDialDev ? () => this.sidebar?._showDevicePairDialog?.(h) : null }); if (fx) det.appendChild(fx); } // lane device-node-version: the pairing sheet = the re-install
           const sec = mkSection('', h.id, null, det);
-          const fill = () => {
+          const fill = (itself = false) => {   // unfolded by a press: the person's look; standing open as the surface draws itself again: nobody's (row B-0577)
             if (det._filled) return;
             det._filled = true;
-            const p = renderMachine(sec, h.id, h.name, h.transport || null, stale);
+            const p = renderMachine(sec, h.id, h.name, h.transport || null, stale, itself);
             fills.push(p);
             this._agentsFill = Promise.allSettled(fills);
           };
@@ -3945,7 +3954,7 @@ export function installManageAgents(App, ctx = {}) {
             if (det.open) fill();
           });
           body.appendChild(det);
-          if (det.open) fill();
+          if (det.open) fill(byItself);
         }
       }
       // Refresh-all awaits this so a click right after open still sees every
@@ -4073,7 +4082,7 @@ export function installManageAgents(App, ctx = {}) {
         const note = document.createElement('p'); note.className = 'agents-note btn-bar-text';
         note.textContent = t('Actions open in a terminal window so you can see exactly what runs.');
         const recheck = document.createElement('button'); recheck.className = 'agent-btn'; recheck.textContent = t('Re-check');
-        recheck.onclick = refresh;
+        recheck.onclick = () => refresh();
         foot.append(note, recheck);
         body.appendChild(foot);
       }
@@ -4081,9 +4090,9 @@ export function installManageAgents(App, ctx = {}) {
     // Latest surface wins; the watcher checks isConnected so a stale hook
     // (panel rebuilt / modal closed) reports false and triggers a reopen.
     // All machines render at once since 2.245.0 — nothing to select/force.
-    this._agentsRefreshHook = () => {
+    this._agentsRefreshHook = ({ byItself: itself = false } = {}) => {   // a row's own press names nothing; a push, a watch, a link that came back says `byItself`
       if (!body.isConnected) return false;
-      refresh();
+      refresh({ byItself: itself });
       return true;
     };
     // The countdown labels drift between repaints (broadcast / ⟳ only), so
@@ -4095,7 +4104,7 @@ export function installManageAgents(App, ctx = {}) {
       if (!body.isConnected) { clearInterval(this._agentsNextTick); this._agentsNextTick = null; return; }
       this._retickNextLabels(body);
     }, NEXT_TICK_MS);
-    refresh();
+    refresh({ byItself });
     if (container) return () => surface.abort(); // the rail panel's dispose (sidebar-rail _panelDispose): its rows' listeners end with it
   },
 

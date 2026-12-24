@@ -39,7 +39,7 @@ export function micRefusalText(code) {
 
 /** `carrier()` = the stream view the voice rides (null while none plays); `install()` = the 「安装虚拟麦克风…」 door.
  *  → { el, ready(view, ok), ended(view), dispose(), get state() } */
-export function createMicToggle({ hostId, machine = null, strip, before = null, install = null, getUserMedia = null, secure = () => (typeof window === 'undefined' || window.isSecureContext !== false), doc = typeof document !== 'undefined' ? document : null } = {}) {
+export function createMicToggle({ hostId, itself = () => false, machine = null, strip, before = null, install = null, getUserMedia = null, secure = () => (typeof window === 'undefined' || window.isSecureContext !== false), doc = typeof document !== 'undefined' ? document : null } = {}) {
   let st = { state: 'off' }, track = null, view = null, facts = null, askSeq = 0, disposed = false, factsAsked = false, said = '';
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'desktop-strip-btn desktop-strip-mic'; b.hidden = true; b.setAttribute('aria-pressed', 'false');
@@ -56,7 +56,7 @@ export function createMicToggle({ hostId, machine = null, strip, before = null, 
   strip.insertBefore(b, before && before.parentNode === strip ? before : null);
   strip.insertBefore(words, before && before.parentNode === strip ? before : null);
   const ask = getUserMedia || ((c) => navigator.mediaDevices.getUserMedia(c));
-  const readFacts = async () => { factsAsked = true; const r = await fetchJson(`/api/desktop/machine-desktop/mic?host=${encodeURIComponent(hostId)}`); if (!disposed && r && !r.error) { facts = r; draw(); } };
+  const readFacts = async () => { factsAsked = true; const r = await fetchJson(`/api/desktop/machine-desktop/mic?host=${encodeURIComponent(hostId)}`, { byItself: itself() }); if (!disposed && r && !r.error) { facts = r; draw(); } };
   /** Where the voice goes: the machine's own word while it writes (the stream's numbers), else the facts' verdict. */
   function road() {
     const live = view && typeof view.agent === 'function' && view.agent() ? view.agent().mic : null;

@@ -1,5 +1,5 @@
 import { billingPillForms, billingPillHtml } from './title-chips.js'; // lane phone-chip: the billing pill's forms (its «对话设置» row says the full one)
-import { escHtml, showInputDialog, showConfirmDialog, uiScale, showToast, fetchJson, copyText, absUrl, onOutsidePress, followContent, heldWordsOf } from './utils.js';
+import { escHtml, showInputDialog, showConfirmDialog, uiScale, showToast, fetchJson, askInit, copyText, absUrl, onOutsidePress, followContent, heldWordsOf } from './utils.js';
 import { renderArtifactList } from './artifact-card.js'; // lane artifacts-model: the Artifacts chip's list
 import { settingsDoor } from './need-line.js'; // B-5279: the door to ONE setting (the usage-reads-off chip opens its row)
 import { chipSettingOf } from './settings-schema.js'; // B-8a5c: the setting the context chip's panel has a door to
@@ -514,7 +514,7 @@ export class ChatStatusBar {
         if (wf.stalled && now - (wf.checkedAt || 0) < WF_STALLED_POLL_MS - 1000) continue; // (a timer's jitter never skips a whole period)
         wf.checkedAt = now;
         try {
-          const r = await fetch(`/api/workflow?runId=${encodeURIComponent(runId)}&claudeSessionId=${encodeURIComponent(ids.claudeId || '')}&cwd=${encodeURIComponent(ids.cwd || '')}${ids.host ? `&host=${encodeURIComponent(ids.host)}` : ''}`);
+          const r = await fetch(`/api/workflow?runId=${encodeURIComponent(runId)}&claudeSessionId=${encodeURIComponent(ids.claudeId || '')}&cwd=${encodeURIComponent(ids.cwd || '')}${ids.host ? `&host=${encodeURIComponent(ids.host)}` : ''}`, askInit({ byItself: true }));   // row B-0577: the chip's own clock
           if (r.status === 404) { this._workflows.delete(runId); continue; }
           const d = await r.json().catch(() => null);
           // a STALLED run (src/workflow-disk.js: no result, no snapshot, nothing

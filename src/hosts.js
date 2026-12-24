@@ -4557,8 +4557,8 @@ class HostManager {
         // transport-absent one (2.271.0 T3-6). Rethrow the real error and
         // reset the throttle so the next kick retries instead of a silent
         // 15-min block on a misleading message.
-        if (require('./device-acts.js').refusedByName(e2)) (this._usageHarvestHeld ||= new Set()).add(id); else this._usageHarvestHeld?.delete(id);
-        if (h.transport === 'dial') { this._harvestFailed(id); throw e2; }
+        const refused = require('./device-acts.js').refusedByName(e2); if (refused) (this._usageHarvestHeld ||= new Set()).add(id); else this._usageHarvestHeld?.delete(id);
+        if (refused || h.transport === 'dial') { this._harvestFailed(id); throw e2; }   // row B-1bcc: a refusal by name is that machine's answer, an ssh machine's too: its notice says the usage is not recorded, and it is not
         /* ssh host: fall through to the legacy ssh path below */
       }
       // the ingest is the hub's own (an ingest that throws is never a reason to walk the machine again by another road)

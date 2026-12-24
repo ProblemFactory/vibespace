@@ -231,6 +231,14 @@ const sweepUnrun = (h, e) => { const key = refusedByName(e) ? SWEEP_NOT_LET : SW
 /** …told ONCE, to the first page that is there: the one that pressed, else the first window opened on a start nobody pressed (a restore, an automation's). A page whose
  *  socket has closed meanwhile is not there: the next one is told. → that frame's fields */
 const startWarning = (session, ws) => { const w = session && session._resumeWarning; if (!w || (ws && ws.readyState > 1)) return {}; session._resumeWarning = null; return { warning: w.text, warningI18n: w.i18n }; };
+/** WHOSE PRESS A PAGE'S FRAME IS on another machine (rows B-0577, B-1bcc), one rule for a start, an attach and a history asked for: its person's (`human:…`), or undefined, the hub's own
+ *  name, where no person is behind the socket or the page says that it asks by itself (`byItself`: its attach after a break, a window its layout opened again, its clock). `pressed` = …and may
+ *  the sweep before a start say that somebody pressed it */
+const pressedBy = (ws, data) => (!(data && data.byItself === true) && /^human:/.test(String((ws && ws._actBy) || '')) ? ws._actBy : undefined);
+const pressed = (ws, data) => (data && data.byItself === true ? false : !(ws && ws._headless === true));
+/** …and WHO a start's own acts on that machine are named by (the tools, the token, the settings it lays): whoever is behind the socket, an agent or a key too; the start the page made by itself
+ *  is the hub's */
+const startedBy = (ws, data) => (!(data && data.byItself === true) && ws && ws._actBy) || 'system:spawn';
 /** a look that broke, as `k` above: its fault's code, else its kind, never its text (an ssh's text names the machine's address) */
 const lookBroke = (e) => ({ error: true, reason: String((e && (e.code || e.name)) || 'error'), ...faultOf(e) });
 /** ONE WAIT FOR THE ENDS STILL OUT, HOWEVER MANY A CREATE MEETS (rows B-ce17 and B-a621, 主开发 r16915): a held terminal's, known by its holder (src/server/dial-holds.js `ending`), and a
@@ -244,4 +252,4 @@ const endWaitOf = (data, ws, machine) => ({
 /** …did this create wait for one? What it had asked its machine before is then as old as that wait (src/spawn/dial.js chat()) */
 const endWaited = (data) => endsBy.has(data);
 
-module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, onThatLogin, paysThere, runVerdict, endUnheard, sweepUnrun, startWarning, terminalStands, lookBroke, endWaitOf, endWaited };
+module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, onThatLogin, paysThere, runVerdict, endUnheard, sweepUnrun, startWarning, pressedBy, startedBy, pressed, terminalStands, lookBroke, endWaitOf, endWaited };

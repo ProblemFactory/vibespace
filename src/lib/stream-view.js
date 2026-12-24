@@ -44,11 +44,11 @@ import { STREAM_LIMITS, streamStep, fallbackVerdict, stallStep, statsOf, relayPa
 import { viewerPlatform, keyMapFor, keyMessage, pointerMessage, wheelMessage } from './stream-input.js';
 import { hdrStallStep } from '../hdr-viewer.js';
 
-const post = (url, body) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const post = (url, body, byItself = false) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), byItself });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BASE = '/api/desktop/machine-desktop/stream';
 
-/** `opts` = { hostId, hostPlatform?, source?, fp16?, hdr?, onStatus(state, code), onStats(page, agent), onFallback(code, why, taken, info),
+/** `opts` = { hostId, hostPlatform?, source?, fp16?, hdr?, byItself? (row B-0577: a retry's clock or a window laid again starts it, nobody pressed), onStatus(state, code), onStats(page, agent), onFallback(code, why, taken, info),
  *  onInput(refused), onSource(source), onHdrFailed(), onPaused(p) } → { connect(), dispose(why?), focus(), get state, get played, get paused, stats(), agent(), source(), video } —
  *  dispose(why) names the end for the hub and the machine's log ('closed' = the window's ×; 'stopped' = the person's 停止串流 —
  *  lane stream-window-fixes); `info` = a refusal's numbers (`too_many_streams`: the machine's live / cap / displays — lane
@@ -134,7 +134,7 @@ export function createStreamView(host, opts = {}) {
     if (!a || a.error) throw Object.assign(new Error((a && a.error) || 'the answer did not reach the machine'), { code: (a && a.code) || 'answer_failed' });
   }
   async function start() {
-    const r = await post(`${BASE}/start`, { host: hostId, ...(opts.source ? { source: opts.source, ...(opts.fp16 ? { fp16: true } : {}) } : {}), ...(opts.hdr ? { hdr: true } : {}), ...(opts.after ? { after: opts.after } : {}), ...(opts.mic ? { mic: true } : {}), ...(opts.audio ? { audio: true } : {}) }).catch(() => null); // opts.source: a display / ONE window (a Mac's or a Windows machine's — int304's one door)
+    const r = await post(`${BASE}/start`, { host: hostId, ...(opts.source ? { source: opts.source, ...(opts.fp16 ? { fp16: true } : {}) } : {}), ...(opts.hdr ? { hdr: true } : {}), ...(opts.after ? { after: opts.after } : {}), ...(opts.mic ? { mic: true } : {}), ...(opts.audio ? { audio: true } : {}) }, opts.byItself === true).catch(() => null); // opts.source: a display / ONE window (a Mac's or a Windows machine's — int304's one door)
     if (disposed) { if (r && r.key) post(`${BASE}/stop`, { key: r.key, why: closeWhy }); return; }
     if (!r || r.error || !r.take) { why = (r && (r.why || r.error)) || null; refusal = r && Number.isInteger(r.cap) ? { live: r.live, cap: r.cap, displays: r.displays } : null; step('refused', (r && r.code) || 'start_failed'); return; }
     taken = true; key = r.key; micOffered = r.mic === true; audioOffered = r.audio === true;

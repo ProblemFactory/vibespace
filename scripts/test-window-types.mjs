@@ -376,7 +376,7 @@ ok(specActions.size >= 15 && verdictOf([...specActions].every((a) => regActions.
 const sl = src['session-lifecycle.js'];
 ok(!/switch\s*\(\s*spec\.action\s*\)/.test(sl), 'session-lifecycle: no `switch (spec.action)` left');
 ok(!CORE_ACTIONS.some((a) => new RegExp(`case '${a}'`).test(sl)), 'session-lifecycle: no former `case` string survives');
-ok(verdictOf(/replayOpenSpec\(spec, syncId\) \{\s*return replayOpenSpecViaRegistry\(this, spec, \{ syncId \}\);/.test(sl)), 'app.replayOpenSpec delegates to the registry (callers keep their entry point)');
+ok(verdictOf(/replayOpenSpec\(spec, syncId, \{ pressed = false \} = \{\}\) \{\s[^}]*?try \{ return replayOpenSpecViaRegistry\(this, spec, \{ syncId \}\); \}/.test(sl)), 'app.replayOpenSpec delegates to the registry (callers keep their entry point)');
 const tg = src['tab-group.js'];
 ok(!/export const TYPE_ICONS\s*=/.test(tg) && verdictOf(/export \{ TYPE_ICONS \} from '\.\/window-types\.js'/.test(tg)), 'tab-group: TYPE_ICONS literal gone, re-exported as the registry view');
 ok(!/TYPE_ICONS\[/.test(src['window.js']) && (src['window.js'].match(/windowTypeIcon\(type\)/g) || []).length === 2, 'window.js reads icons through windowTypeIcon() (title-bar span + _typeIcon)');

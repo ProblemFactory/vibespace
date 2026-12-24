@@ -1,4 +1,5 @@
-import { escHtml, showToast } from './utils.js';
+import { askInit, escHtml, showToast } from './utils.js';
+import { asksByItself } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
 import { t } from './i18n.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { stallWords, liveNoteKind } from '../workflow-disk.js'; // PURE: the ONE spelling of a stalled run (the chat card's chip reads it too) + which note a live view carries (the stall first)
@@ -101,7 +102,7 @@ export function openWorkflowDetail(app, runId, opts = {}) {
       agentKind: 'subagent',
       sourceKind: 'workflow',
       description: label || 'Workflow agent',
-    });
+    }, undefined, { pressed: true });   // the agent's row the person pressed (row B-0577: never «laid again by a record»)
     const w = [...app.wm.windows.values()].find(x => x._openSpec?.virtualId === virtualId);
     if (w) agentViewers.set(virtualId, w.id);
   };
@@ -286,12 +287,13 @@ export function openWorkflowDetail(app, runId, opts = {}) {
   let pollSlow = false; // 15s re-check of a killed/failed run (resume watch)
   const stopPoll = () => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } };
   const load = async () => {
+    const itself = asksByItself(winInfo, app);   // row B-0577: the person's own window asks as the person, its clock too; one a layout laid again asks as nobody
     const q = new URLSearchParams({ runId });
     if (claudeSessionId) q.set('claudeSessionId', claudeSessionId);
     if (cwd) q.set('cwd', cwd);
     if (host) q.set('host', host);
     try {
-      const res = await fetch(`/api/workflow?${q}`);
+      const res = await fetch(`/api/workflow?${q}`, askInit({ byItself: itself }));
       if (!res.ok) {
         stopPoll();
         const body = await res.json().catch(() => ({}));

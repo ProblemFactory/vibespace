@@ -28,7 +28,7 @@
 // The active hero is SHARED across clients (2.112.6, user directive — the
 // 挂机/walk-over scenario); which tab is staged at all stays per-tab.
 
-import { getStateSync, showToast } from './utils.js';
+import { askInit, getStateSync, showToast } from './utils.js';
 import { t } from './i18n.js';
 import { registerWindowType } from './window-types.js';
 import { stageWindowKind, stageMoveVerdict, carriedGeometry, tornOffBox, tornOffStep, givenHomeOf } from './stage-rules.js'; // inc-muly2izg-cks3: the move rule + its words (PURE); carriedGeometry = the box a half of a split BORROWED frame keeps (verify r2)
@@ -1107,7 +1107,7 @@ export class StageManager {
       // Workflow snapshots/journals can be gone (project dir cleaned) — probe.
       if (spec.action === 'openWorkflowDetail' && spec.runId) {
         try {
-          const r = await fetch(`/api/workflow?runId=${encodeURIComponent(spec.runId)}&claudeSessionId=${encodeURIComponent(spec.claudeSessionId || '')}&cwd=${encodeURIComponent(spec.cwd || '')}${spec.host ? `&host=${encodeURIComponent(spec.host)}` : ''}`);
+          const r = await fetch(`/api/workflow?runId=${encodeURIComponent(spec.runId)}&claudeSessionId=${encodeURIComponent(spec.claudeSessionId || '')}&cwd=${encodeURIComponent(spec.cwd || '')}${spec.host ? `&host=${encodeURIComponent(spec.host)}` : ''}`, askInit({ byItself: true }));   // row B-0577: the look before a replay — nobody pressed
           if (r.status === 404) { skipped++; continue; }
         } catch {}
       }

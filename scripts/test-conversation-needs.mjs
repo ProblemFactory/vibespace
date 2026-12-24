@@ -544,7 +544,8 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const a = CVS.indexOf(head), b = a < 0 ? -1 : CVS.indexOf(next, a);
       if (a < 0 || b < 0) return null;
       const src = CVS.slice(a, b).trim().replace(/^async (\w+)\(/, 'async function $1(').replace(/^(\w+)\(/, 'function $1(');
-      try { return new Function('t', 'toLayoutPx', 'zoomOf', `return (${src});`)((s) => String(s), DOOR.toLayoutPx, DOOR.zoomOf); } catch { return null; }
+      // row B-0577: a page fetch says whether anybody pressed (asksByItself, askInit: their own gate is test-asks-by-itself); here a page a person opened
+      try { return new Function('t', 'toLayoutPx', 'zoomOf', 'asksByItself', 'askInit', `return (${src});`)((s) => String(s), DOOR.toLayoutPx, DOOR.zoomOf, () => false, () => undefined); } catch { return null; }
     };
     const REAL = { jumpToBottom: method('  async jumpToBottom(', '  /** Replay the live ops a tail fetch held'), _releaseTailHold: method('  _releaseTailHold(hold) {', '  /** A FULL-WINDOW REBUILD LANDED'), jumpToIndex: method('  async jumpToIndex(', '  // Jump to the bottom of the conversation.'), revealRecord: method('  revealRecord(el) {', '  /** THE WAITING CHIP') };
     const ACTS = method('  _readerActs(', '  /** Is an atBottom→false transition'); // (r5; absent before it — its jumpToBottom read the stamps inline)

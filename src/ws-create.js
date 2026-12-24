@@ -28,7 +28,7 @@ const HOLD = require('./spawn/dial-hold.js'); // PURE (B-fb3d): the way back int
 const { remoteCmdFor, remoteRefusal } = require('./server/remote-cli'); // B-69ec: a paired machine's OWN login shell says where its CLI is
 const { sessionSpawnLine, splitExtraArgs, sshChatRoad } = require('./spawn/line'); // PURE (lane antigravity-spawn-argv): THE local session line — node <wrapper> <buf> <meta> <ONE executable> …args + the env; the ssh chat's ONE road verdict (B-3972 r12036 (S1))
 const { machineLoginOf, machineLoginKey } = require('./resume-account.js');   // PURE (row B-a69b): whose another machine's own login is, and that as one word
-const { heldLoginCard, defaultThereCard, loginThereCard, wayBackOf, endAskedOf, asksRun, paysThere, runVerdict, endWaitOf, startWarning } = require('./spawn/line'); // PURE (row B-9f45): the refusal of a start whose account's folder on that machine holds another account's sign-in
+const { heldLoginCard, defaultThereCard, loginThereCard, wayBackOf, endAskedOf, asksRun, paysThere, runVerdict, endWaitOf, startWarning, pressedBy, startedBy, pressed } = require('./spawn/line'); // PURE (row B-9f45): the refusal of a start whose account's folder on that machine holds another account's sign-in
 const { clientCaps } = require('./server/session-broadcast.js');   // C3 (r8894): the creator's client entry keeps its page's caps words
 const SPRI = require('./server/spawn-priority.js'); // B-460d: the start's CPU priority — a local conversation starts below the hub (nice +5 on the line itself)
 const { pipePtyShim } = require('./pty-duck'); // B-ae4b: the R6 pipe duck holds a listener SET (the liveness stamp + the consumer)
@@ -94,9 +94,6 @@ async function claudeWorktreeHookConfigured(cwd) {
   }
   return false;  // every readable settings file was silent about the event
 }
-
-/** row B-0577: a start's own looks at its folder on another machine are its presser's; a start nobody pressed looks in the hub's name, one asker, as its sweep does */
-const pressedBy = (ws) => (/^human:/.test(String((ws && ws._actBy) || '')) ? ws._actBy : undefined);
 
 /** THE PIN A RESUME CARRIES (2026-09-28; verify r1): `data.poolPin` = the conversation's own pin from
  *  the client's session config `{memberId, at, poolId?}`. Honoured only when ALL of this holds —
@@ -367,7 +364,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // refusal names the one that runs now, a held terminal's or a chat's, and the yes ends that one alone (主开发 r16837; the page: src/lib/session-lifecycle.js)
           const endNamed = async () => {
             if (!(data.hostId && data.resumeId && endAskedOf(data, { press: !ws._headless }) === true)) return {};
-            const sid = await dialBridge?.holds?.holderOf?.(data.hostId, String(data.resumeId), { by: ws._actBy || 'system:spawn', backend })
+            const sid = await dialBridge?.holds?.holderOf?.(data.hostId, String(data.resumeId), { by: startedBy(ws, data), backend })
               || (await hosts.findKeeperFor(data.hostId, String(data.resumeId), { backend, protectSids: sweepOpts(data.hostId).onOther?.(data.resumeId), press: true, by: ws._actBy, ...endWaitOf(data, ws, machineNameOf(data.hostId)) }).then((k) => (k && !k.part && k.sid) || null, () => null));
             return sid ? { heldSid: sid } : {};
           };
@@ -476,9 +473,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (data._hostFound) {
             // the same rule as with the machine named (asksRun): a CHAT alone goes into a run there. A terminal's start asks for itself (src/spawn/dial.js: this look handed it the run as
             // one to go into, its own look was passed over, and its sweep ENDED that chat); a press that asked for the end goes into nothing
-            if (data.mode === 'chat' && asksRun(data, { press: !(ws && ws._headless === true) })) {
+            if (data.mode === 'chat' && asksRun(data, { press: pressed(ws, data) })) {
               try {
-                const k = await hosts.findKeeperFor(owners[0], data.resumeId, { backend, protectSids: sweepOpts(owners[0]).onOther?.(data.resumeId), press: !(ws && ws._headless === true), by: ws && ws._actBy, ...endWaitOf(data, ws, machineNameOf(owners[0])) });
+                const k = await hosts.findKeeperFor(owners[0], data.resumeId, { backend, protectSids: sweepOpts(owners[0]).onOther?.(data.resumeId), press: pressed(ws, data), by: startedBy(ws, data), ...endWaitOf(data, ws, machineNameOf(owners[0])) });
                 // findKeeperFor scans ~/.vibespace/<each>/state/sessions = AGENTD pipe
                 // sids — tag them (B-218d): the ssh branch must adopt via the
                 // attach-cli, NOT the legacy keeper binary (which only knows
@@ -487,7 +484,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 // sweep+respawn onto a possibly-live claude (2.271.0 T1-1).
                 // The answer is the two roads' own (src/spawn/line.js runVerdict): an end named is not answered by going into the run it was to end, and an account
                 // picked is refused here, unless that run is on the very one (`paysThere`); an automation's own resume goes on with no program that runs already
-                const met = runVerdict(k, { data, h: hosts.get(owners[0]), press: !(ws && ws._headless === true), creator: ws, pays: await paysThere(k, data, runPays) });
+                const met = runVerdict(k, { data, h: hosts.get(owners[0]), press: pressed(ws, data), creator: ws, pays: await paysThere(k, data, runPays) });
                 if (met && met.card) { ws.send(JSON.stringify(met.card)); return; }
                 if (met) { data.keeperSid = met.sid; data.keeperKind = met.kind; data._wentInto = true; data._paysThere = met.pays; console.log(`[session] live ${met.kind} session ${met.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
               } catch { }
@@ -629,7 +626,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           }
           if (!cwd) {
             if (data.hostId && hosts) {
-              try { const hh = hosts.get(data.hostId); cwd = (hh && await hosts.homeDir(hh, { by: pressedBy(ws) })) || ''; } catch { }
+              try { const hh = hosts.get(data.hostId); cwd = (hh && await hosts.homeDir(hh, { by: pressedBy(ws, data) })) || ''; } catch { }
             }
             if (!cwd) cwd = os.homedir();
           } else {   // 主开发 r7317 (6): a SHELL asks the start door too — refused like a conversation, never the bare folder, never $HOME in
@@ -659,7 +656,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   // own `cd` reads it (no home step); a refusal of the builder (a NUL, a length) is a probe failure, never a blocked create
                   const RCW = require('./remote-command.js');
                   const out = await Promise.race([
-                    hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; [ -d "$d" ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, [cwd]), { timeoutMs: 5000, by: pressedBy(ws) }),   // row B-0577: the start's own looks are its presser's
+                    hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; [ -d "$d" ] && echo __VS_DIR_OK__ || echo __VS_DIR_MISSING__`, [cwd]), { timeoutMs: 5000, by: pressedBy(ws, data) }),   // row B-0577: the start's own looks are its presser's
                     new Promise((r) => setTimeout(() => r(''), 5500)),
                   ]);
                   missing = String(out).includes('__VS_DIR_MISSING__');
@@ -707,7 +704,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   const hh = hosts.get(data.hostId);
                   // 主开发 r14049 (B-3972 S2): the folder the builder's encoded argument; mkdir ends its options (a folder «-x» was read as one)
                   const RCW = require('./remote-command.js');
-                  const out = hh ? await hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; mkdir -p -- "$d" && echo __VS_MKDIR_OK__`, [cwd]), { timeoutMs: 8000, by: pressedBy(ws) }) : '';
+                  const out = hh ? await hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; mkdir -p -- "$d" && echo __VS_MKDIR_OK__`, [cwd]), { timeoutMs: 8000, by: pressedBy(ws, data) }) : '';
                   made = String(out).includes('__VS_MKDIR_OK__');
                 }
               } catch { }
@@ -810,7 +807,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   const RCW = require('./remote-command.js');
                   const out = await Promise.race([
                     hosts._hostShell(hh, RCW.remoteCommand(`${RCW.decodeArg('d', 1)}; cd -- "$d" 2>/dev/null && git rev-parse --is-inside-work-tree 2>/dev/null && echo __VS_GIT_OK__ || echo __VS_GIT_NO__; `
-                      + `grep -l '"WorktreeCreate"' "$HOME/.claude/settings.json" .claude/settings.json .claude/settings.local.json 2>/dev/null | head -1 | grep -q . && echo __VS_WTHOOK_YES__ || echo __VS_WTHOOK_NO__`, [cwd]), { timeoutMs: 8000, by: pressedBy(ws) }),
+                      + `grep -l '"WorktreeCreate"' "$HOME/.claude/settings.json" .claude/settings.json .claude/settings.local.json 2>/dev/null | head -1 | grep -q . && echo __VS_WTHOOK_YES__ || echo __VS_WTHOOK_NO__`, [cwd]), { timeoutMs: 8000, by: pressedBy(ws, data) }),
                     new Promise((r) => setTimeout(() => r(''), 8500)),
                   ]);
                   const txt = String(out);
@@ -1166,7 +1163,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   // email-linked; and a held dir whose REPORTED identity
                   // mismatches the account is refused loudly instead of
                   // billing whoever's creds sit in it.
-                  const rs = await hosts.accountsStatus(data.hostId, { by: pressedBy(ws) });
+                  const rs = await hosts.accountsStatus(data.hostId, { by: pressedBy(ws, data) });
                   const facts = { ...rs, hostId: data.hostId, transport: spawnFor(hosts.get(data.hostId) || {}).id };
                   const v = accounts.evaluateOnHost(accounts.get(data.accountId), facts, {});
                   if (v.reason === 'held-identity-mismatch') {
@@ -1300,7 +1297,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   // host's config email goes stale right after a /login
                   // switch — the 2.114.1 class — and a stale match billed
                   // the machine's ACTUAL new login under the picked badge).
-                  const rs = await hosts.accountsStatus(data.hostId, { by: pressedBy(ws) });
+                  const rs = await hosts.accountsStatus(data.hostId, { by: pressedBy(ws, data) });
                   const facts = { ...rs, hostId: data.hostId, transport: spawnFor(hosts.get(data.hostId) || {}).id };
                   const v = accounts.evaluateOnHost(accounts.get(spawnAccount.id), facts, {});
                   if (v.reason === 'held-identity-mismatch') {
@@ -1327,7 +1324,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (spawnAccount) {   // the default itself goes there: named so, or by that machine's login while the two were one
               if (named !== 'default' && named !== machineLoginKey({ email: accounts.identityEmailOf(accounts.get(spawnAccount.id) || {}) })) { no(false); return; }
             } else {
-              const facts = await hosts.accountsStatus(data.hostId, { by: pressedBy(ws) }).catch(() => null);
+              const facts = await hosts.accountsStatus(data.hostId, { by: pressedBy(ws, data) }).catch(() => null);
               if (!facts || facts.error) { no(true); return; }
               if (named !== machineLoginKey(machineLoginOf(facts, harness && harness.creds && harness.creds.hostFactsKey))) { no(false); return; }
             }
@@ -1348,7 +1345,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // start without one never waits on a machine); the spawn's own env places the CLI's settings (agentEnv + the account's env)
           let helperFactP = null;
           const ownRead = {};   // B-e7c0: the fact's read of the person's own file leaves its text here (this start's)
-          const helperFact = () => (helperFactP = helperFactP || readHelperFact({ hostId: data.hostId || null, by: pressedBy(ws), backend, creds: harness && harness.creds, sink: ownRead,
+          const helperFact = () => (helperFactP = helperFactP || readHelperFact({ hostId: data.hostId || null, by: pressedBy(ws, data), backend, creds: harness && harness.creds, sink: ownRead,
             env: { ...agentEnv(), ...((spawnAccount && spawnAccount.localEnv) || {}) },
             cwd, ownFile: typeof adapter.ownSettingsFile === 'function' ? adapter.ownSettingsFile(extraArgs) : null }));
           // (an ADOPTED process — keeperSid known here — keeps the argv it started with: nothing is asked, and its record reads the file as
@@ -1507,7 +1504,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // lane peer-card-sender: a name GIVEN at creation (the client sends `sessionName` only for one — its 'Session N' default
             // stays client-side) outranks the first message on the sidebar card; persisted as meta `nameExplicit`
             _nameExplicit: typeof data.sessionName === 'string' && !!data.sessionName.trim(),
-            _pressedBy: pressedBy(ws) || null,
+            _pressedBy: pressedBy(ws, data) || null,
             // lane resume-all-paced L3: a bulk resume's conversation — its FIRST attach reads its history in the hub's bulk line
             // (codex-session-store.js oneReadAtATime), behind every read a person's own window asks for; every later attach is a person's
             _bulkRead: !!(data.resume && data.resumeId && data.bulk === true),   // B-cd4b r1093: the same resume as the first load's below (with no id there is no history to read)
@@ -1732,7 +1729,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (data.hostId && !data.keeperSid && keyHelperOff && !onProvider && keyHelperNamed !== undefined && keyHelperNamed !== false && !ownRead.late   // a machine whose probe went unanswered is not asked again (no second wait)
             && sessionSpec && Array.isArray(sessionSpec.settingsNotes) && sessionSpec.settingsNotes.some((k) => k === 'billing' || k === 'billingUnread')) {
             const ownFile = typeof adapter.ownSettingsFile === 'function' ? adapter.ownSettingsFile(extraArgs) : null;
-            const r = ownFile ? await require('./server/settings-merge-device.js').askDeviceMerge({ hosts, hostId: data.hostId, id, args: spawnArgs, cwd, ownFile, by: (ws && ws._actBy) || 'system:spawn' }) : null;
+            const r = ownFile ? await require('./server/settings-merge-device.js').askDeviceMerge({ hosts, hostId: data.hostId, id, args: spawnArgs, cwd, ownFile, by: startedBy(ws, data) }) : null;
             if (r && r.args) { spawnArgs = r.args; deviceMerged = r; sessionSpec.settingsNotes = sessionSpec.settingsNotes.filter((k) => k !== 'billing' && k !== 'billingUnread'); }
             else if (r && r.refused) console.warn(`[ws-create] ${id}: the paired machine did not merge the person's settings file (${r.refused}) — it is set aside for this start, as before`);
           }

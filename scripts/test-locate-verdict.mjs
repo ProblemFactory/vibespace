@@ -237,7 +237,7 @@ console.log('③ ONE SHOW DOOR: a program never goes through the rail\'s re-clic
   walk('src');
   const code = (line) => { const t = line.trim(); return t.startsWith('//') || t.startsWith('*') || t.startsWith('/*') ? '' : line.replace(/\/\/.*$/, ''); };
   const census = (text, file) => text.split('\n').map((l, i) => ({ file, n: i + 1, l: code(l) })).filter((x) => /_railGo\s*(\?\.)?\s*\(/.test(x.l))
-    .filter((x) => !(file === 'src/lib/sidebar-rail.js' && (/^\s*item\('(\w+)', tr\('[^']+'\), \(\) => this\._railGo\('\1'\)\),$/.test(x.l) || /^\s*_railGo\(id\) \{$/.test(x.l) || /^\s*if \(this\._railEl\) \{ this\._railGo\(id\); return; \}/.test(x.l))));
+    .filter((x) => !(file === 'src/lib/sidebar-rail.js' && (/^\s*item\('(\w+)', tr\('[^']+'\), \(\) => this\._railGo\('\1'\)\),$/.test(x.l) || /^\s*_railGo\(id, \{ byItself = false \} = \{\}\) \{$/.test(x.l) || /^\s*if \(this\._railEl\) \{ this\._railGo\(id, \{ byItself \}\); return; \}/.test(x.l))));
   const all = files.flatMap((f) => census(fs.readFileSync(path.join(REPO, f), 'utf-8'), f));
   ok(files.length > 250 && !all.length, `no \`_railGo(\` in ${files.length} src files but the rail's own items and _railShow's switch${all.length ? ' — ' + all.map((x) => `${x.file}:${x.n} ${x.l.trim()}`).join(' | ') : ''}`);
   const items = RAIL.split('\n').filter((l) => /^\s*item\('(\w+)', tr\('[^']+'\), \(\) => this\._railGo\('\1'\)\),$/.test(l)).length;
@@ -273,8 +273,8 @@ const RELEASE_LOCATE = `locateSessionInSidebar(backendSessionId) {
   const WAIT = Number((LIFE.match(/const LOCATE_WAIT_MS = (\d+);/) || [])[1]);
   ok(WAIT > 0 && gateOf(/LOCATE_WAIT_MS/.test(LOCATE)) && gateOf(/_railShow\?\.\('folders'\)/.test(LOCATE)) && !/_railGo/.test(LOCATE) && gateOf(/\.session-item-card/.test(LOCATE)) && !/\.session-card'/.test(LOCATE),
     `Locate goes through the show door, looks for the card's real class and waits on a bound (LOCATE_WAIT_MS = ${WAIT})`);
-  const railObj = (() => { const s = RAIL.indexOf('    _railShow(id) {'), e = RAIL.indexOf('    _railSync() {', s); return s > 0 && e > s ? RAIL.slice(s, e) : ''; })();
-  ok(gateOf(/_railShow\(id\) \{/.test(railObj)) && verdictOf(/_railGo\(id\) \{/.test(railObj)), 'the real _railShow and _railGo are read off sidebar-rail.js');
+  const railObj = (() => { const s = RAIL.indexOf('    _railShow(id, { byItself = false } = {}) {'), e = RAIL.indexOf('    _railSync() {', s); return s > 0 && e > s ? RAIL.slice(s, e) : ''; })();
+  ok(gateOf(/_railShow\(id, \{ byItself = false \} = \{\}\) \{/.test(railObj)) && verdictOf(/_railGo\(id, \{ byItself = false \} = \{\}\) \{/.test(railObj)), 'the real _railShow and _railGo are read off sidebar-rail.js');
   const store = { setItem() {}, getItem: () => null };
   const RAILM = new Function('localStorage', 'track', `return ({ ${railObj} });`)(store, () => {});
   // TODAY'S DOOR (主开发's must, its red control): the show door that clears a drill-down but does not draw the list again
