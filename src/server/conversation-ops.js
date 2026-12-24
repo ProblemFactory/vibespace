@@ -1296,9 +1296,22 @@ function saidDropped(id, code, kinds) { if (kinds.length) console.warn(PICKS.dro
 const keepsConversations = (backend) => { try { return !!require('../harnesses').harnessOf(backend || 'claude').store; } catch { return false; } };
 /** what it had, as a restart is handed it. A fork that still waits for its first message shows its SOURCE's id: a restart that names both would be the source's, and what the fork's start owes its Task Groups is no debt of that one */
 const valuesOf = (session) => { const v = runValuesOf(session); return v && v.owes && liveForkPending(session) ? { ...v, owes: null } : v; };
+// WHICH RUN A CONVERSATION's UNSENT WORDS STAND UNDER (row B-cf46, 主开发 r17167): its last ended CHAT, by the conversation's OWN id on its own
+// machine: a fork that waits shows its source's id and is nobody's, a copy on another machine is another conversation, a terminal has no
+// box. The same list a server instance, the same bound
+const lastChats = new WeakMap();   // activeSessions → Map(harness, machine, conversation → webui id)
+const chatKey = (backend, host, id) => JSON.stringify([backend || 'claude', host || '', String(id)]);
 function noteRun(activeSessions, id, session) {
   const v = valuesOf(session);
   if (!v || !activeSessions || typeof id !== 'string' || !id) return;
+  const own = session.mode === 'chat' && activeSessions.get(id) === session ? addressableId(session) : null;
+  if (own) {
+    let last = lastChats.get(activeSessions);
+    if (!last) lastChats.set(activeSessions, last = new Map());
+    const k = chatKey(session.backend, session.host, own);
+    last.delete(k); last.set(k, id);
+    if (last.size > RUNS_KEPT) last.delete(last.keys().next().value);
+  }
   let runs = endedRuns.get(activeSessions);
   if (!runs) endedRuns.set(activeSessions, runs = new Map());
   runs.delete(id); runs.set(id, v);
@@ -1337,6 +1350,13 @@ async function runPays(activeSessions, id, { backend, conversationId }) {
   return paidBy(run, { backend, conversationId });
 }
 
+/** …the run, where this hub saw its end; else as the conversation's kept record says it (a hub restarted in between) → its id, or null */
+const lastChatOf = (activeSessions, backend, host, id) => lastChats.get(activeSessions)?.get(chatKey(backend, host, id)) || null;
+async function keptChatOf(backend, id) {
+  let f = null; try { f = require('./resume-line.js').keptFacts(await require('./boot-restore.js').keptRecordOf(`${backend}:${id}`)); } catch { f = null; }
+  return f && f.run && f.mode === 'chat' ? { run: f.run.id, host: f.hostId || '' } : null;
+}
+
 /** DID A KEY OPEN IT (主开发 r16359): the run `id`, or the conversation it ran: the automation engine's own rows, asked by a restart whose run's note does not say → true | false |
  *  null: they cannot be read (or nobody answers for them yet) */
 function keyOpened(id, conversationId) {
@@ -1345,6 +1365,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, runOf, runPays, keyOpened, beforePlan,
+  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, runOf, runPays, lastChatOf, keptChatOf, keyOpened, beforePlan,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

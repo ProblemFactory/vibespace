@@ -1216,7 +1216,7 @@ console.log('— ⑦c B-bba6: the last stderr words, and the late error of a rep
   ok('⑦c RED CONTROL (no ending mark at the process\'s own exit — its one assignment removed): the switch waiting at the crash spawns a SECOND agy just before the exit', cLate.spawned === 2, cLate);
   ok('⑦c a write to a process that CLOSED its stdin (EPIPE) is a journal line, never a crash — the wrapper lives on', gateOf(df.epipe) && !df.exited, df);
   ok('⑦c RED CONTROL (no stdin error listener): that write kills the wrapper', !!cDf.exited && !cDf.epipe, cDf);
-  ok('⑦c a person\'s line typed INSIDE the exit wait starts no agy (one spawn) and comes back into the box — one `queue_dropped` by «exit» carrying its words (the toast: «The conversation ended — 1 queued message(s) put back into the input box»)',
+  ok('⑦c a person\'s line typed INSIDE the exit wait starts no agy (one spawn) and comes back into the box — one `queue_dropped` by «exit» carrying its words (the notice says that it was kept, and stands in the box at the resume)',
     tw.spawned === 1 && !!tw.dropped && tw.dropped.by === 'exit' && gateOf(Array.isArray(tw.dropped.items)) && tw.dropped.items.length === 1 && tw.dropped.items[0].text === 'typed while it ends', tw);
   ok('⑦c RED CONTROL (the runPrompt guard dropped): that line starts a SECOND agy during the exit wait', cTw.spawned === 2, cTw);
   ok('⑦c a late line read after the NEXT process started is filed under the model of the process that WROTE it (claude-sonnet-4-6), not the new one', ls.served === 'claude-sonnet-4-6' && verdictOf(/model unavailable/.test(ls.text || '')), ls);

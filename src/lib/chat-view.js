@@ -6920,7 +6920,7 @@ class ChatView {
     if (op.subtype === 'left-behind') { this._sayLeftBehind(op.data || {}); return; }
     if (op.subtype === 'rewind-kept-line' || op.subtype === 'rewind-kept-lines') { this._onKeptMeta(op); return; }   // B-437e U3: a kept line told live to every client; an attach's whole record
     if (op.subtype === 'queue-putback' && op.by === 'exit' && (op.n > 0 || op.acts > 0 || op.images > 0 || op.others > 0)) {
-      const said = op.n > 0 ? [t('The conversation ended — {n} queued message(s) put back into the input box', { n: op.n })] : [];
+      const said = op.n > 0 ? [t('The conversation ended — {n} queued message(s) were kept: they stand in the input box when you resume it', { n: op.n })] : [];
       if (!(op.n > 0) && (op.images > 0 || op.others > 0)) said.push(t('A message that held only attachments did not reach the agent'));   // B-4f35
       if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));   // B-4f35: as at every other put-back
       if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));

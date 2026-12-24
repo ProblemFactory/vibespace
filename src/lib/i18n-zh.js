@@ -14516,7 +14516,7 @@ export default {
   "Your folders": "你的文件夹",
   // lane stop-refills-composer: Stop puts the dropped queue back into the composer (the toast)
   "Stop put {n} queued message(s) back into the input box": "已停止 — {n} 条排队的消息已放回输入框",
-  "The conversation ended — {n} queued message(s) put back into the input box": "对话已结束——{n} 条排队的消息已放回输入框",
+  "The conversation ended — {n} queued message(s) were kept: they stand in the input box when you resume it": "对话已结束——{n} 条排队的消息已保留：恢复对话后，它们就在输入框里",
   "While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box": "agent 重启或重连期间放不下更多消息——{n} 条已放回输入框",
   "The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it": "agent 没有收下 {n} 条消息——已放回输入框。如果一直这样，请结束这个对话再恢复它",
   "{n} answer(s) or command(s) did not reach the agent. If this goes on, end the conversation and resume it": "有 {n} 个回答或指令没有送到 agent。如果一直这样，请结束这个对话再恢复它",

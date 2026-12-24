@@ -268,8 +268,10 @@ try {
     // the listing released. (The release's scene released it at 0.4 s for both: at a load of 46.98 the copy's pass ran past 0.4 s, its
     // closes landed after the listing had opened the roads, and RED F2 did not form.) A red scene whose pass did not end inside its
     // bound is NOT FORMED, said by name
+    // …and WHAT STOOD IN THE BOX of a run that is brought back under a new id (row B-cf46): the real store of drafts, one box of the run that comes back, one of a run nobody brings back
+    const { SyncStore } = require(path.join(REPO, 'src/sync-store.js')), WORDS = 'words not sent';
     const readoptScene = async (BRm, tag, { early = false, orph = ORPH, hold = 400 } = {}) => {
-      const sc = roadsScene(tag, { BRm, orphans: orph });
+      const drafts = new SyncStore('drafts', null, { clients: new Set() }), sc = roadsScene(tag, { BRm, orphans: orph, extra: { getSyncStore: (n) => (n === 'drafts' ? drafts : null) } }), boxOf = (id) => (id ? drafts.get('chat:' + id) ?? null : null); for (const n of ['live', 'down']) if (sc.O[n]) drafts.set('chat:' + sc.O[n].id, WORDS);
       sc.active.set('sess-dup-live', { claudeSessionId: 'c0ffee00-0000-4000-8000-0000000000aa', name: 'already live' });
       let pass = null, earlyState = null, atEnd = null;
       if (early) {   // F2: asked before the listing has begun; the listing is held (no restoreOf) until this pass is read
@@ -282,16 +284,18 @@ try {
       const before = nRoads(sc);
       if (!early) await withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions()));
       else if (earlyState === 'late') await pass;
-      const after = nRoads(sc);
+      const after = nRoads(sc), back = [...sc.active].find(([, s]) => s && s.keeperSid === 'k79')?.[0], words = { begun: !!back, back: boxOf(back), was: boxOf(sc.O.live?.id), away: boxOf(sc.O.down?.id) };
       for (const [, s] of sc.active) { try { if (s && s.pty && s.pty.kill) s.pty.kill(); } catch { } }
-      return { before, after, earlyState, atEnd };
+      return { before, after, earlyState, atEnd, words };
     };
     const r = await readoptScene(BR, 'readopt');
     const closed = ['marked', 'noroad', 'dup', 'exit3', 'exit4', 'gone', 'dial', 'live', 'garbled'];
     ok(Object.values(r.before).every((x) => x === 'machine'), `before the re-adoption every paired machine's conversation's road is open («machine» × ${Object.keys(r.before).length})`, r.before);
     ok(closed.every((k) => r.after[k] === null) && r.after.down === 'machine', `the re-adoption closes each road on its own fact — kept stopped by its mark, no road brings it back, already live, the machine says its keeper is gone (exit 3, exit 4), re-adopted, a machine no longer among the hosts, a dial link — and keeps open only a machine that did not answer`, r.after);
-    const rR = await readoptScene(brCopy('no-readopt-closes', [['closeRoad(orphanIdOf(f, ', 'void (orphanIdOf(f, ', 'all']]), 'readopt-red');
+    ok(r.words.begun && r.words.back === WORDS && r.words.was === null && r.words.away === WORDS, 'a run that is brought back has a new id, and what stood in its box goes on with it, once; the box of one whose machine did not answer stays', r.words);
+    const rR = await readoptScene(brCopy('no-readopt-closes', [['closeRoad(orphanIdOf(f, ', 'void (orphanIdOf(f, ', 'all'], ["require('./queue-putback.js').create({ getSyncStore }).goesOn(session, id, orphanIdOf(f, meta), () => activeSessions.has(orphanIdOf(f, meta)));", '']]), 'readopt-red');
     ok(closed.every((k) => rR.after[k] === 'machine'), 'RED (no close at the re-adoption): every road stays open for the hub\'s life — each one\'s link, files, attach config and try held', rR.after);
+    ok(rR.words.begun && rR.words.back === null && rR.words.was === WORDS, 'RED (nobody asks for its box, the same copy): the words stand under a run nobody shows', rR.words);
     const FIND = '  for (const f of marked) closeRoad(orphanIdOf(f, null));\n', SKIP = '    if (marked.has(f)) continue;';
     const findR = await readoptScene(brCopy('find-close-in-pass', [[FIND, ''], [SKIP, '    if (marked.has(f)) closeRoad(orphanIdOf(f, null));\n' + SKIP]]), 'readopt-find-red');
     ok(findR.after.marked === 'machine' && findR.after.noroad === null, 'RED the find (the close put back inside the pass): a landed mark consumes its orphan before the pass lists the folder — the marked conversation\'s road stays open for the hub\'s life', findR.after);
@@ -556,7 +560,7 @@ try {
   const SEARCHED = () => ['server.js', ...fs.readdirSync(path.join(REPO, 'src/server')).filter((f) => f.endsWith('.js')).map((f) => 'src/server/' + f), ...fs.readdirSync(path.join(REPO, 'src')).filter((f) => /^ws-.*\.js$/.test(f)).map((f) => 'src/' + f), 'src/accounts.js'];
   const READS = {
     'server.js': [2, 'the aged files\' sweep (its isActive, its attach configs\' loop) — on the roads (rows above)'],
-    'src/server/boot-restore.js': [3, 'the daemon pipe re-open (no start calls it): a conversation already live is not opened twice — no remover; the hub\'s word on one session a page names (sessionWordOf, 主开发 r13614 / r13622: its id, then its socket, in the live map) — a read for a page, no remover'],
+    'src/server/boot-restore.js': [4, 'the daemon pipe re-open (no start calls it): a conversation already live is not opened twice — no remover; the hub\'s word on one session a page names (sessionWordOf, 主开发 r13614 / r13622: its id, then its socket, in the live map) — a read for a page, no remover; what stood in the box of a run the re-adoption brought back (row B-cf46) goes on with it only while its old id is not live — asked behind this pass, on the one run it has just brought back'],
     'src/server/bridge-watch.js': [1, 'a catch-up poll of ONE conversation stops itself once that conversation is not live — its own timer'],
     'src/server/browser-keeper.js': [4, 'the keeper\'s own live keys (its list rows, the daemon census, the reconcile) — carrying the open roads\' keys and, while the holders are not known, every lease and handle (rows above)'],
     'src/server/browser-kept.js': [4, 'the kept browsers\' live keys — every read fails closed (a throw: nothing ends, nothing is removed); the wiring\'s keys are on the roads (row above)'],
@@ -574,7 +578,7 @@ try {
     'src/server/webui-pids.js': [2, 'the pids cache\'s own memory (the held pids of live conversations) — the process\'s memory'],
     'src/server/window-fill-engine.js': [2, 'a fill ask ends when its asker ended (sessionLive false; unknown is live) — an ask made in this process by a conversation of this hub'],
     'src/server/window-targets-engine.js': [8, 'the window leases: the reconcile, the agent browsers\' end and the attach on the roads (rows above; the attach\'s refusal names a holder not back yet, r11273 G4); the others skip a holder that is not live (nothing removed) or say it in a view'],
-    'src/ws-create.js': [2, 'a retry of ITS conversation\'s thread capture stops once that conversation is not live; the adoption guard of records 3933 and 3941 (lane lg-rewind) asks only about its own conversation before it adopts the thread — no remover'],   // r12020 (D): 1 -> 2
+    'src/ws-create.js': [3, 'a retry of ITS conversation\'s thread capture stops once that conversation is not live; the adoption guard of records 3933 and 3941 (lane lg-rewind) asks only about its own conversation before it adopts the thread — no remover; row B-cf46: the box of the conversation\'s ended run goes on with the new one unless that run is live (again): its own conversation alone'],   // r12020 (D): 1 -> 2; row B-cf46: 2 -> 3
     'src/ws-handler.js': [3, 'a kill resolving its own target, a pty\'s own exit handler, the layout\'s shrink (on the roads, row above)'],
   };
   const readsOf = (src) => (String(src).match(LIVE_READ) || []).length;

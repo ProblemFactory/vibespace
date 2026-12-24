@@ -416,6 +416,8 @@ const I_RECV = {
   'src/server/after-turn-read.js|e': ['error', 'r13008 (3): the after-turn read\'s «failed» journal line'],
   'src/server/stream-wall.js|e': ['error', 'r13008 (3): the wall re-check\'s «failed» journal line'],
   'src/server/browser-stream.js|e': ['error', 'r15455: a tap that threw when it was told its relay moved to another driver — the journal line names the error by its CODE, else its class NAME, never its message'],
+  'src/server/queue-putback.js|e': ['error', 'row B-cf46: the box of an ended run that did not go on with its conversation — the journal names the error by its CODE, else its class NAME, else «error», never its message'],
+  'src/sync-store.js|e': ['error', 'row B-cf46: what waited for a store to read, and failed — the journal names the error by its CODE, else its class NAME, else «error», never its message'],
   'src/message-window.js|e': ['error', '主开发 r16544 (lane lg-vault-file): what a history passed over at its end could not be told — the journal line names the error by its CODE, else its class NAME, never its message'],
   'src/server/browser-helpers.js|e': ['error', '主开发 r14958 (C): a helper\'s end the keeper refused — the journal names the error by its CODE, else its class NAME, else «error», never its message (the parent rule ends the handle with its conversation)'],
   'src/server/usage-pool-engine.js|e': ['error','r13008\'s law beside its lines: the take-back write, the lane write and the banner mark catches — the writer\'s storage error by its code'],

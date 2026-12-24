@@ -224,7 +224,7 @@ export class ChatInput {
       }
     });
 
-    // Restore draft from sessionStorage
+    // What stands in this run's draft (StateSync, in memory; no page keeps a copy of a draft in its own storage)
     const draft = loadDraft('chat', sessionId);
     if (draft) {
       this._textarea.value = draft;
@@ -1299,6 +1299,8 @@ export class ChatInput {
   }
 
   setReadOnly() {
+    // row B-cf46: nobody types here from now on, so what the autosave still owes is saved NOW: a Resume takes what the hub holds
+    if (this._draftTimer && this._textarea) { clearTimeout(this._draftTimer); this._draftTimer = null; saveDraft('chat', this._sessionId, this._textarea.value); }
     if (this._textarea) {
       this._textarea.disabled = true;
       this._textarea.placeholder = t('Session ended');

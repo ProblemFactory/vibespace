@@ -207,8 +207,34 @@ function noteBelt(belt, entry) {
   return out.slice(-PUTBACK_BELT_MAX);
 }
 
+/** A DRAFT GOES ON WITH ITS CONVERSATION (row B-cf46, 主开发 r17167): a chat's box is kept under its RUN's id, and a Resume begins a new
+ *  run. `text` = what stands under the ended run, `now` = what the new one's box holds by then; `shown` = pages may show that box already
+ *  and hold words the hub has not seen: the prefix then ends in a blank line, as a put-back's does.
+ *  → { text, prefix } (the prefix lands in front of a live box, landDraftPrepend), or null: nothing stood there. */
+function draftGoesOn(text, now, shown = false) {
+  const words = typeof text === 'string' ? text : '', rest = typeof now === 'string' ? now : '';
+  if (!words.trim()) return null;
+  const prefix = (rest || shown) && !words.endsWith(PUTBACK_SEP) ? words + PUTBACK_SEP : words;
+  return { text: prefix + rest, prefix };
+}
+/** …AND WHAT A PAGE STILL WRITES UNDER THE ENDED RUN after its words went on (its last autosave, a page that was away). `moved` = what
+ *  went on, `prefix` = how it was laid in the new box, `now` = that box, `value` = the page's write. Old words are never laid a second
+ *  time, new ones are never lost. The write goes on from `moved`, or from its tail behind a blank line (a page that had not seen what the
+ *  end put in front). → null: nothing in it is new · { text, prefix, moved, grown: true }: the words that went on still stand in front
+ *  there, so it takes their place · { …, grown: false }: they were sent or changed since, so what is new in it goes in front. */
+function lateDraft({ moved = '', prefix = '', now = '', value = '' } = {}) {
+  const v = typeof value === 'string' ? value : '', n = typeof now === 'string' ? now : '';
+  if (!v.trim() || moved.includes(v) || n.includes(v)) return null;
+  let at = 0;   // where in `moved` the part begins that the write goes on from
+  while (at >= 0 && !v.startsWith(moved.slice(at))) { const next = moved.indexOf(PUTBACK_SEP, at); at = next < 0 ? -1 : next + PUTBACK_SEP.length; }
+  const whole = v.includes(moved) ? v : at < 0 ? null : moved.slice(0, at) + v;
+  if (whole !== null && prefix && n.startsWith(prefix)) return { ...draftGoesOn(whole, n.slice(prefix.length), prefix !== moved), moved: whole, grown: true };
+  const add = draftGoesOn(at < 0 ? v : v.slice(moved.length - at).trimStart(), n, true);
+  return add && { ...add, moved: v, grown: false };
+}
+
 module.exports = {
   PUTBACK_ITEM_MAX_CHARS, PUTBACK_TOTAL_MAX_CHARS, PUTBACK_SEP, PUTBACK_MAX_ITEMS, PUTBACK_BELT_MAX,
   droppedRecordFor, queueDroppedOf, mergeDraft, landDraftPrepend, putbackNotice, drainedWasStopped, beltValue, noteBelt,
-  DRAFT_LANDING_TABLE, landDraft,
+  DRAFT_LANDING_TABLE, landDraft, draftGoesOn, lateDraft,
 };

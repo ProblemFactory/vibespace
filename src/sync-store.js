@@ -28,9 +28,11 @@ const HOLD = require('./store-read-hold.js');
 //     keeps them as typed text; the hub keeps no copy of words a page was handed. Only with NO page open does the hub OWE them —
 //     bounded (OWED_MAX), said in the journal (kept in memory only: a restart before the file reads loses them) — hands them to the
 //     first page that connects while still held, and at the lift lays each on the ORDINARY put-back road AFTER the snapshot, so a
-//     page's own edit meets it by the release's own rule (the door's belt, noted at its landing). No other hub-side writer of these
-//     stores exists; one would be refused, said once.
+//     page's own edit meets it by the release's own rule (the door's belt, noted at its landing). The one other hub-side write is a
+//     chat's draft that goes on under its conversation's new run (row B-cf46; the same writer, queue-putback.js goesOn): it asks WHEN THE
+//     STORE READS and does nothing before (whenRead); any other hub write would be refused, said once.
 //   AT THE LIFT the hub loads the file and sends ONE snapshot of it; written when torn bytes were set aside (or a put-back lands).
+const ASKED_MAX = 200;   // row B-cf46: the drafts that wait for the lift to go on, and the keys whose unit went on: past it the oldest leaves, its unit stays where it stood
 const OWED_MAX = 20;   // r3890 B: the put-backs owed while held with NO page open (each Stop's text capped by the put-back's own bound); past it the oldest leaves, said
 // THE FLUSH OFF THE LOOP (lane lg-recovery, 主开发 r3321; B-0248's first row, /var/tmp/vibespace-lanes/bl-loop-b/b0248-page.md): the
 // release rewrote the whole file through a rename ON THE MAIN THREAD 2 s after each burst of typing — the hub's loop held for the
@@ -103,6 +105,8 @@ class SyncStore {
     // the follow (r4106 1, r4180 2): key → the text that stood UNDER the put-back's words when first laid, for the keys written in this
     // life ONLY by the hub's own put-back lays — a page's restore JOINS them
     this._lifeLaid = new Map();
+    this._whenRead = [];          // row B-cf46: what waits for the lift
+    this._goneOn = new Map();     // …and key → who takes a page's later write of a unit that went on under another key
     if (this.filePath) this._load();
   }
 
@@ -165,7 +169,24 @@ class SyncStore {
     const msg = JSON.stringify({ type: 'state-snapshot', store: this.name, data: this.data, version: this.version, lifted: true, ...(this._freshLife ? { fresh: true } : {}), ...(facts && facts.setAside ? { setAside: facts.setAside } : {}) });
     this.wss.clients.forEach((client) => { if (client.readyState === 1) { try { client.send(msg); } catch { } } });
     this._layOwed(owed);
+    for (const fn of this._whenRead.splice(0)) { try { fn(true); } catch (e) { console.warn(`[sync] ${this.filePath}: what waited for it to read failed (${(e && (e.code || e.name)) || 'error'})`); } }
   }
+
+  /** WHEN IT READS (row B-cf46): `fn(false)` now; while held, `fn(true)` after the lift's snapshot and its owed put-backs, in the order
+   *  asked. In memory only, bounded: a hub restarted first leaves everything where it stood */
+  whenRead(fn) {
+    if (!this.held()) { fn(false); return; }
+    this._whenRead.push(fn);
+    if (this._whenRead.length > ASKED_MAX) { this._whenRead.shift(); console.warn(`[sync] ${this.filePath}: more than ${ASKED_MAX} drafts wait for it to read — the oldest stays where it stands`); }
+  }
+  /** A UNIT THAT WENT ON UNDER ANOTHER KEY (row B-cf46): a page's later write of the old key is `fn(value)`'s (it says
+   *  false: the key's own again, its run lives); the page is answered as for any set. In memory, bounded, gone at a restart as a page's own late write is */
+  goneOn(key, fn) {
+    this._goneOn.set(key, fn);
+    if (this._goneOn.size > ASKED_MAX) this._goneOn.delete(this._goneOn.keys().next().value);
+  }
+  goesElsewhere(key) { return this._goneOn.has(key); }
+  late(key, value) { const fn = this._goneOn.get(key); return !!fn && fn(value) !== false; }
 
   /** each owed put-back, in order, as the release lays one: in front of the draft now, broadcast with its `prepended` to every page
    *  (each lands the prefix in front of its live box), and `onLanded(version)` for the door's belt */
@@ -263,6 +284,7 @@ class SyncStore {
   // `state-set` passes none. The op rides the ring whole, so a reconnecting client's replay keeps the stamp.
   set(key, value, senderWs, basedOn, extra) {
     if (this._hold && this._hold.held()) { this._whileHeld(key, senderWs, value, extra); return; }
+    if (senderWs && this.late(key, value)) { this._ack(key, senderWs); return; }   // row B-cf46: that unit went on under another key
     // a put-back's lay (its `prepended`) on a key nothing else wrote in this life keeps the key's restore a JOIN (r4106 1); any other write ends that
     const laid = !!(extra && Number.isSafeInteger(extra.prepended) && extra.prepended > 0);
     if (laid && (!this._lifeWrites.has(key) || this._lifeLaid.has(key))) { if (!this._lifeLaid.has(key)) this._lifeLaid.set(key, typeof this.data[key] === 'string' ? this.data[key] : ''); }
