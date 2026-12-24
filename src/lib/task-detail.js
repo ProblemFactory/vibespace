@@ -1013,7 +1013,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   let sigWas = membersSig(), listTimer = null;
   const onListMsg = (msg) => {
     if (msg.type !== 'active-sessions' || listTimer) return;
-    listTimer = setTimeout(() => { listTimer = null; const sig = membersSig(); if (closed || sig === sigWas) return; sigWas = sig; paintTabs(); if (state.tab === 'members') renderMembers(); }, 300);
+    listTimer = setTimeout(() => { listTimer = null; const sig = membersSig(); if (closed || !task || sig === sigWas) return; sigWas = sig; paintTabs(); if (state.tab === 'members') renderMembers(); }, 300);
   };
   app.ws.onGlobal(onListMsg);
   // tasks.autoStyleOrder is render-time-read (Auto swatch + texture chip
