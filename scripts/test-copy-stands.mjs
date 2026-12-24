@@ -146,13 +146,16 @@ console.log('— ② a Codex conversation: of one file, and of three whose first
   const both = machine(hub); put(farCodex, A1, textOf(A1)); put(farCodex, A3 + '.zst', packed(textOf(A3))); put(farCodex, A4, textOf(A4));
   await both.look(ONE, 'codex'); put(farCodex, A1, other); both.cap = 20000; await both.look(ONE, 'codex'); const stood = hub.STANDS.conversation(both.id, 'codex', ONE); await C.refreshCodexRolloutIndex();   // (the look itself answers for the present file, which landed)
   const { SafeFs } = require(path.join(REPO, 'src', 'safe-fs.js')), WORKER = 'src/transcript-worker.js', RULE = 'const withHoles = (records, holes) => { for (const h of holes) {', only = (which) => [RULE, RULE.replace('of holes', `of holes.filter((x) => ${which})`)];
-  /** read by the hub's own worker, or by a copy of it; that one file is answered «too large» in its place */
-  const over = async (cut, read1) => {
+  /** read by the hub's own worker, or by a copy of it (each started once); that one file is answered «too large» in its place */
+  const pools = new Map(); let refusedOne = A3;
+  const poolOf = (cut) => {
+    const name = cut ? cut[1] : 'the hub\'s own'; if (pools.has(name)) return pools.get(name);
     let workerPath = path.join(REPO, WORKER); if (cut) { workerPath = path.join(REPO, 'src', `${cut[1]}.js`); fs.writeFileSync(workerPath, anchored(read(WORKER), cut[0], '', cut[1])); }
     const pool = new SafeFs({ workerPath, name: 'transcript-holes', poolSize: 1, pathKeys: ['fp'], timeouts: { default: 20000 } }), own = pool.call;
-    pool.call = function (op, p, o) { return op === 'unpack' && String(p.fp).includes(F.codexFileIdOf(A3)) ? Promise.resolve({ refused: 'EZSTBIG', state: 'made-up' }) : own.call(this, op, p, o); };
-    C._setTranscriptPoolForTest(pool); try { return await read1(); } finally { C._setTranscriptPoolForTest(null); pool.close(); }
+    pool.call = function (op, p, o) { return op === 'unpack' && String(p.fp).includes(F.codexFileIdOf(refusedOne)) ? Promise.resolve({ refused: 'EZSTBIG', state: 'made-up' }) : own.call(this, op, p, o); };
+    pools.set(name, pool); return pool;
   };
+  const over = async (cut, read1, no = A3) => { refusedOne = no; C._setTranscriptPoolForTest(poolOf(cut)); try { return await read1(); } finally { C._setTranscriptPoolForTest(null); } };
   const seen = (recs) => marks(recs.flatMap((r) => (r.subtype === 'vs_earlier_not_here' && r.why === 'unread' ? [{ type: 'response_item', payload: { type: 'message', content: [{ text: 'VS-U0' }] } }] : [r])));   // the missing part: 0
   const from = (CX) => readersOf({ CX })({ backend: 'codex', mode: 'chat', backendSessionId: ONE, cwd: CWD, buffer: '', host: both.id }), offLoop = (CX) => async () => seen(await from(CX).rawAsync()), atOnce = (CX) => async () => { const s = from(CX), at = path.join(COPIES, both.id, 'codex'); s._passed = new Map([[path.join(at, fs.readdirSync(at).find((n) => n.endsWith('.jsonl') && n.includes(F.codexFileIdOf(A3)))), { message: 'made up', readerCause: 'too-large', stays: true }]]); return seen(s.raw()); };   // …as its unpackHere leaves it behind a file refused for good
   const [EACH, NO_LINE, NO_PART] = ['11 (11) |large-part 0 17 (17) 101 (101)', '11 (11) 0 17 (17) 101 (101)', '11 (11) |large-part 17 (17) 101 (101)'];
@@ -161,7 +164,21 @@ console.log('— ② a Codex conversation: of one file, and of three whose first
   const noLine = [await over([' if (f.stands) holes.push({ record: f.stands, after: S.lastTimeOf(history) });', 'worker-no-line'], offLoop(hub.CX)), await over(null, offLoop(copyOf(CODEX, [SLICES, only('!x.record')], null, 'the copy\'s record not laid'))), await over(null, atOnce(copyOf(CODEX, [only('!x.record')], null, 'the copy\'s record not laid')))];
   const noPart = [await over([' if (STAYS.includes(code)) holes.push({ fp: f.fp, after: S.lastTimeOf(history) });', 'worker-no-part'], offLoop(hub.CX)), await over(null, offLoop(copyOf(CODEX, [SLICES, only('x.record')], null, 'the missing part not laid'))), await over(null, atOnce(copyOf(CODEX, [only('x.record')], null, 'the missing part not laid')))];
   ok(noLine.every((r) => r === NO_LINE) && noPart.every((r) => r === NO_PART), `RED (one of the two words lost, on each road): ${noLine[0]}; ${noPart[0]}`, { noLine, noPart });
-  await leave(both); hub.STANDS.forgetHost(both.id);
+  // …and where that copy ends in records that say no time: the merge lays them first, so both words still lie behind the last record that says one
+  // (the last two that belong to the conversation, the next file says up to where this one is read: the very last one states what an earlier one
+  // stated, and the merge keeps one of those)
+  const at1 = path.join(COPIES, both.id, 'codex'), upTo = JSON.parse(FIX[A3][0]).payload.history_base.end_ordinal_exclusive; fs.writeFileSync(path.join(at1, fs.readdirSync(at1).find((n) => n.endsWith('.jsonl') && n.includes(F.codexFileIdOf(A1)))), FIX[A1].map((l, i) => (i >= upTo - 2 && i < upTo ? l.replace('"timestamp"', '"timestamq"') : l)).join('\n') + '\n');
+  const LAST = ['  sorted.sort(sortCompare);\n', ''], undated = [await over(null, offLoop(hub.CX)), await over(null, offLoop(slices)), await over(null, atOnce(hub.CX))];
+  const top = [await over(null, offLoop(copyOf(CODEX, [SLICES, LAST], null, 'not laid by time'))), await over(null, atOnce(copyOf(CODEX, [LAST], null, 'not laid by time')))], TOP = '|large-part 0 11 (11) 17 (17) 101 (101)';
+  ok(undated.every((r) => r === EACH) && top.every((r) => r === TOP), `the first file's copy ends in records with no time: the same places on every road: «${undated[0]}»; RED (the merged list not laid by time): both words at the top: ${top[0]}`, { undated, top });
+  // …and a copy that stands still whose file is ITSELF refused for good shows nothing: the missing part is said, and no line beside it
+  await leave(both); hub.STANDS.forgetHost(both.id); fs.rmSync(farCodex, { recursive: true, force: true });
+  const alike = machine(hub); put(farCodex, A1 + '.zst', packed(textOf(A1))); put(farCodex, A3, textOf(A3)); put(farCodex, A4, textOf(A4));
+  await alike.look(ONE, 'codex'); put(farCodex, A1 + '.zst', packed(other)); alike.cap = 100; await alike.look(ONE, 'codex'); const itself = hub.STANDS.conversation(alike.id, 'codex', ONE); await C.refreshCodexRolloutIndex();
+  const its = (CX) => async () => seen(await readersOf({ CX })({ backend: 'codex', mode: 'chat', backendSessionId: ONE, cwd: CWD, buffer: '', host: alike.id }).rawAsync()), BOTH = 'stood(fps.get(a)); }', SAYS = [BOTH, '} stood(fps.get(a));'];
+  const [gone1, gone2, twice1] = [await over(null, its(hub.CX), A1), await over(null, its(slices), A1), await over(null, its(copyOf(CODEX, [SLICES, SAYS], null, 'a line for a part that is not shown')), A1)], MISSING = '0 15 (15) 17 (17) 101 (101)';
+  ok(itself && gone1 === MISSING && gone2 === MISSING && twice1 !== MISSING && twice1.includes('|large-part'), `a copy that stands still and cannot be unpacked for good: one word for it, the missing part's: «${gone1}»; RED (its line said beside it): ${twice1}`, { itself, gone1, gone2, twice1 });
+  await leave(alike); hub.STANDS.forgetHost(alike.id); for (const pool of pools.values()) pool.close();
 }
 
 console.log('— …of four, whose third one stands past the bound: the ones before it are asked for all the same');
@@ -331,6 +348,20 @@ console.log('— …and where that machine packed its record and cannot unpack i
   ok(copied.asks[0] === 'no lines' && copied.asks[1] === OLD && copied.asks[2] === 6, `RED (the hub's copy read all the same): above the cards of the new file a page of the old one: ${copied.asks[1]}`, copied);
   const [page, lines] = [await scene({ Service: served("'unreachable', ...cannotThereWhy(r), retryAt: null } };", "'unreachable', retryAt: null } };", 'the page\'s cause not said') }), await scene({ Service: served('    if (r.byAgent && cannotThereWhy(r) && await notItsCopy(r)) return {', '    if (false) return {', 'the lines\' cause not said') })];
   ok(page.asks.join() === `${SAID},unreachable,unreachable` && lines.asks.join() === `device-unreachable,${SAID},${SAID}`, `RED (the cause not said, for the page and for the lines): a machine that answers is said not to: ${page.asks[1]}; ${lines.asks[0]}`, { page, lines });
+  // …packed between two asks: the machine told where its older lines are, and then cannot unpack the record. At the lines it says so; at the whole map and the old search it only fails, as its
+  // agent does (src/agentd/agentd.js), and is asked once more. It answered, and that is the cause; one that gave no answer in time is not asked again
+  const between = async (TS, how) => {
+    const out = []; out.asked = [];
+    for (const ask of [(svc, ref, fp) => svc.gapSlabAt(ref, fp, 0, 1), (svc, ref, fp) => svc.fullTurnmap(ref, fp), (svc, ref, fp) => svc.searchFull(ref, fp, 'VS-')]) {
+      const x = machine(hub), svc = TS.createTranscriptService({ activeSessions: new Map(), createSessionMessages: readersOf(hub), hosts: x.hm }), ref = { backend: 'codex', sessionId: newId(), cwd: CWD, host: x.id }; x.node = NODE;
+      const { fp } = await svc.gapInfo(ref); Object.assign(x, how); out.push(await ask(svc, ref, fp).then(() => 'answered', (e) => (e.readerCause ? `${e.readerCause} ${e.readerDetail.node} on ${e.readerDetail.machine}` : e.code))); out.asked.push(x.ops.length);
+    }
+    return out;
+  };
+  const fails = (more = {}) => ({ tells: (op) => { if (op === 'fullTurnmap' || op === 'searchFull') throw Object.assign(new Error('this file cannot be read here'), more); return refuses(op); } });
+  const midway = await between(hub.TS, fails()), silent = await between(hub.TS, { deaf: true }), late = await between(hub.TS, fails({ code: 'request-timeout' })), once = await between(served('if (r.failed) await tryDevice(r, \'gapInfo\', {}); return nothingThere(r);', 'return nothingThere(r);', 'not asked once more'), fails()), unnamed = await between(served('return why ? Object.assign(new Error(\'the machine cannot unpack this record\')', 'return null ? Object.assign(new Error(\'the machine cannot unpack this record\')', 'the cause at hand not said'), fails());
+  ok(midway.every((a) => a === SAID) && [...silent, ...unnamed].every((a) => a === 'device-unreachable'), `packed between two asks: the lines, the whole map and the old search name the machine and its Node (${midway.join(', ')}), one that gives no answer is not reached (${silent[0]}); RED (the cause not said): ${unnamed[0]}`, { midway, silent, unnamed });
+  ok(once[0] === SAID && once[1] === 'device-unreachable' && once[2] === 'device-unreachable' && late[1] === 'device-unreachable' && late.asked.join() === '2,2,2' && midway.asked.join() === '2,3,3', `the map and the search only failed there: it is asked once more (${midway.asked.join()} asks), and not where its answer never came (${late.asked.join()}); RED (not asked): ${once.slice(1).join(', ')}`, { once, late, asked: [midway.asked, late.asked] });
   // a copy of another file tells nothing of the record that machine holds: its bytes are packed ones, and the small plain conversation there is answered by its agent
   const ITS = '(r.byAgent && await copyOfAnother(r) ? (met.says ? false : null) : copyPacked(r));', plain = await scene({ was: true }), judged = await scene({ was: true, Service: served(ITS, 'copyPacked(r);', 'judged by the copy of another file') });
   ok(plain.drew === '999 its own' && plain.asks.join() === 'no lines,999,1' && judged.asks.every((a) => a === SAID), `beside a packed copy of the file before it a small plain conversation is that machine's to answer: ${plain.asks.join()}; RED (judged by that copy's bytes): ${judged.asks[0]}, for all that follows`, { plain, judged });

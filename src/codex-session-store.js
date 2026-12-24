@@ -597,7 +597,7 @@ const gapRecord = (why) => ({ ...notHereRecord(why), bound: TAKEN_BACK_UP });
 const withGap = (records, why) => { if (why) records.unshift(gapRecord(why)); return records; };
 /** …and a file in the middle that could not be unpacked, said in ITS place: `holes` [{ fp, after }] — after the last record of the files before it */
 const withHoles = (records, holes) => { for (const h of holes) { const i = records.findIndex((r) => (Date.parse(r.timestamp || '') || 0) > h.after); records.splice(i < 0 ? records.length : i, 0, h.record || notHereRecord('unread', h.fp)); } return records; };   // `record`: a line of another kind that has its place there (a copy that stands still: B-1309 step A)
-const lastTimeOf = (records) => Date.parse((records[records.length - 1] || {}).timestamp || '') || 0;
+const lastTimeOf = (records) => Date.parse((records[records.length - 1] || {}).timestamp || '') || 0;   // of a MERGED list: it lies by time, a record that says none first, so its last one says the latest there is
 /** which notice this read's start owes: `held` = adapters/codex.js codexHeld's answer over the files it read */
 const gapSaid = (gap, held) => (gap && gap.gap && (!gap.gapOwn || held.whole) ? gap.gap : null);
 

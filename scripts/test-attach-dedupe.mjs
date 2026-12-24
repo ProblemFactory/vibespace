@@ -121,6 +121,19 @@ console.log('— ⑤ the first answer is the opener\'s: what a window of a paire
   const noted = await of(installSessionLifecycle), unsaid = await of(Deaf);
   ok(noted === 'true false undefined', `⑤ a live window's first answer: the word is noted (${noted})`, noted);
   ok(unsaid === 'undefined undefined undefined', `⑤ CONTROL (the word not noted): a window opened by a page load never knows it (${unsaid})`, unsaid);
+  // a HISTORY window's opener takes the answer of ITS OWN ask: two windows of one view wait at once, and the later one's answer comes first. The page hands a frame to each that
+  // waits, in the order they asked, and one that took it waits no more (src/lib/ws.js)
+  const views = (install) => {
+    const { app } = rig(install), waits = [], drew = []; let n = 0; app.ws.request = (f, cb) => { waits.push({ f, cb }); return () => {}; };
+    attach(app); waits.pop().cb({ type: 'attached', sessionId: 'sess-1', mode: 'chat', messages: [] });
+    Object.assign(Object.getPrototypeOf([...app.sessions.values()][0]), { _nextAskId: () => ++n, loadHistory(m) { drew.push(`${this.no}:${m[0].id}`); }, _renderers: { appendSystem: () => null } }); waits.length = 0;
+    for (const no of ['first', 'second']) app._viewIntoWindow(app.wm.createWindow({}), { backend: 'claude', backendSessionId: 'c-9', cwd: '/home/u', name: 'Old' }).no = no;
+    for (const [askId, id] of [[2, 'B'], [1, 'A']]) for (const w of [...waits]) if (w.cb({ type: 'attached', sessionId: w.f.sessionId, askId, messages: [{ id }] })) waits.splice(waits.indexOf(w), 1);
+    return `${drew.join(' ')} · ${waits.length} waiting`;
+  };
+  const { installSessionLifecycle: Any } = await load(anchored(SRC, '      if (msg.askId != null && msg.askId !== askId) return false;\n', '', 'any answer of that view taken'));
+  const its = views(installSessionLifecycle), anys = views(Any);
+  ok(its === 'second:B first:A · 0 waiting' && anys === 'first:B second:B · 0 waiting', `⑤ two history windows of one view, the later one's answer first: each draws its own (${its}); CONTROL (whose ask it was not looked at): ${anys}`, { its, anys });
   // the page's own ask of a resumed conversation's history: what is done with its answer, as the file writes it
   const ASKED = SRC.slice(SRC.indexOf('fetch(`/api/session-messages?backend=')), THEN = /\n {14}\.then\(data => (\{\n[\s\S]*?\n {14}\})\)\n/.exec(ASKED), LINE = 'chatView._pageCopyStands?.(data.copyStands === true, { fork: !!fork });';
   const drew = (body, data, { hostId = 'h-1', forkAtUuid = null, fork = false } = {}) => {

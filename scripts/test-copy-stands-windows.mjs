@@ -9,7 +9,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { HOME, REPO, COPIES, read, copyOf, HOSTS, STORE, SOCKET, RELEASE, CWD, newId, turns, claude, machine, readersOf, server, routes, drawn, run, start } from './lib/copy-stands-world.mjs';
+import { HOME, REPO, SRC, COPIES, read, copyOf, HOSTS, STORE, SOCKET, RELEASE, CWD, newId, turns, claude, machine, readersOf, server, routes, drawn, run, start } from './lib/copy-stands-world.mjs';
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
 if (!fs.existsSync(path.join(REPO, 'src/lib/build-version.js'))) { console.log('✗ src/lib/build-version.js is missing — run `npm run build` first'); process.exit(1); }   // the page's own modules (⑤, ⑥)
@@ -94,6 +94,19 @@ console.log('— ④ the windows that are open: told when the copy begins to sta
   const liveOnItsWay = async (WSH) => { const { c, m, srv } = await stood(WSH), p = srv.page(); srv.live('sess-1', c); srv.during = () => again(c, m); const a = await p.live('sess-1'); await new Promise((r) => setTimeout(r, 5)); return `${drawn(a.messages)}: ${p.order('sess-1')}`; };
   const twice = await liveOnItsWay(hub.WSH), once = await liveOnItsWay(copyOf(SOCKET, '              copyMovedMeanwhile(session, data.sessionId, ws, !hidden && !livePayload.historyNotLoaded);\n', '', 'not said again'));
   ok(twice === `${run(1, 2)} |large: let-go attached let-go` && once === `${run(1, 2)} |large: let-go attached`, `…and where that happens while its answer is being made, it is said again behind the answer: ${twice}; RED: ${once}`, { twice, once });
+  // two pages attach to it at once and the copy begins to stand still between their reads: it is drawn by the one that comes first, with its line, and the other, held up behind a read of
+  // before, joins what is drawn and says nothing of it (the load line off: with it the second one waits for the first)
+  const LINE = require(path.join(SRC, 'server', 'load-line.js')), together = async (WSH) => {
+    LINE.setLoadLineBound(Infinity);
+    try {
+      const c = newId(), m = machine(hub), srv = server({ ...hub, WSH }, m), [p, q] = [srv.page(), srv.page()], waits = srv.held = []; claude(c, turns(c, 1, 2)); srv.live('sess-1', c);
+      const first = p.live('sess-1'); for (let k = 0; k < 4000 && !waits.length; k++) await new Promise((r) => setTimeout(r, 2));
+      claude(c, turns(c, 7, 12)); m.cap = 1000; const go = () => waits[0]?.(), late = setTimeout(go, 10000), b = await q.live('sess-1'); clearTimeout(late); go(); const a = await first;   // (`late`: a second page that waits for the first one is a red, not a hang)
+      return `${drawn(b.messages)} ${b.copyStands} · ${drawn(a.messages)} ${a.copyStands} · ${p.order('sess-1')} · ${q.order('sess-1')}`;
+    } finally { LINE.setLoadLineBound(); LINE.resetLoadLine(); }
+  };
+  const [joins, says] = [await together(hub.WSH), await together(copyOf(SOCKET, 'const draws = !session._historyLoaded && !settleSaid;', 'const draws = true;', 'the word of what was not drawn'))], WHOLE = `${run(1, 2)} |large true`;
+  ok(joins === `${WHOLE} · ${WHOLE} · attached · attached` && /let-go/.test(says), `two pages attach at once, one of them with a read of before: what is drawn keeps its word: ${joins}; RED (each attach notes its own read): it is let go for nothing: ${says}`, { joins, says });
   // one whose copy only BEGINS to stand still keeps what it has: what ran since is in no copy
   const begins = async (WSH) => {
     const c = newId(), m = machine(hub), srv = server({ ...hub, WSH }, m), [p, q] = [srv.page(), srv.page()]; claude(c, turns(c, 1, 2)); srv.live('sess-1', c);

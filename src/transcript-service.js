@@ -736,7 +736,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       // positions of its list are not the window's. Such an agent is asked only where no copy stands here (r16182): its answer is the only one
       if (LINED_OPS.has(method) && !caps.includes('gap-parts') && runsIn(r) && !(await noCopyHere(r))) return undefined;
       if (capParams && caps.includes(capParams.cap)) { params = { ...(params || {}), ...capParams.params }; named = true; }   // r10681 law 1: never asked of an agent without the word
-      const dref = { backend: r.backend, sessionId: r.sessionId, cwd: r.cwd };
+      const dref = { backend: r.backend, sessionId: r.sessionId, cwd: r.cwd }; met.asked = true;
       if (!SENT_OPS.has(method) || !caps.includes('sent-rows')) return await dm.transcriptOp(method, dref, params || {});
       const SPh = require('./sent-provenance.js'), key = `${r.host}\n${r.sessionId}`;
       const from = [...(sentMore.get(key) || []).filter((id) => SPh.mayHandMore(id, r.sessionId, r.host)), ...(liveSession(r)?.forkedFrom || [])];   // a remembered id passes the gate again at every read
@@ -752,6 +752,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       try { return await dm.transcriptOp(method, dref, { ...(params || {}), ...left, sent: SPh.sentFor(r.sessionId, [...more, ...from]) }); }   // the named ids first: never cut by the cap
       catch { return answer; }   // the first answer stands (today's for those ids)
     } catch (e) {
+      if (met.asked && e && !e.code) r.failed = true;   // the machine's own word (src/agentd/client.js replyError): what the link or a clock ends has a code
       // Degradation must be VISIBLE (the swallowed-degrade lesson): one log
       // per minute, then the legacy path runs — never a silent hang.
       if (Date.now() - _devWarnedAt > 60000) {
@@ -955,6 +956,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   }
   /** what a refusal names of a record that machine is known not to unpack: its Node and the machine's name; null: not known of it */
   const cannotThereWhy = (r) => { const c = cannotThereOf(r); return c && c.node ? { readerCause: 'cannot-unpack', readerDetail: { node: c.node, machine: (typeof hosts?.nameOf === 'function' && hosts.nameOf(r.host)) || String(r.host) } } : null; };
+  /** …and a machine that gave no lines, no map, no hits on its own file's handle: one that says there, first or again, that it cannot unpack the record (packed between two asks) answered, and is
+   *  named by that; any other was not reached */
+  const nothingThere = (r) => { const why = cannotThereWhy(r); return why ? Object.assign(new Error('the machine cannot unpack this record'), { code: 'transcript_reader_restarting', ...why, storageHung: false, readerGone: false, retryAt: null }) : deviceRefusal(); };
+  /** …the whole map and the old search: a machine that FAILED at one answered, but its failure crosses without a name (src/agentd/agentd.js), so it is asked once what it says of its record. One
+   *  that gave no answer (`failed` not said) is not asked again: that would be a second wait */
+  const failedThere = async (r) => { if (r.failed) await tryDevice(r, 'gapInfo', {}); return nothingThere(r); };
   /** …said on the reader `sm` as every refused history is (its notLoaded marks): the page then says it, never an empty page */
   async function sayThere(sm, ref, failed) {
     if (!failed || !sm || sm.notLoaded || (sm.raw() || []).length) return false;
@@ -1327,7 +1334,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       // the machine was not reached (no answer at all). An agent without the word: the old slab, the older agent's road
       const viaDev = await tryDevice(norm(ref), 'gapSlab', { fromLine, toLine, snap: 1, ...(snapEnd ? { snapEnd: 1 } : {}), ...(follows ? { follows: 1 } : {}), ...(Number.isFinite(totalLines) ? { totalLines } : {}), ...(cutKey ? { cutKey } : {}) },
         { capParams: results ? { cap: 'gap-results', params: { results: 1, waitMs: deviceWaitOf(rangeWaitMs) }, late: 'range-not-ready' } : null });
-      if (!viaDev) throw deviceRefusal();
+      if (!viaDev) throw nothingThere(norm(ref));
       if (viaDev.refused) throw deviceCause(viaDev);
       return { messages: viaDev.messages || [], fromLine: Number.isFinite(viaDev.fromLine) ? viaDev.fromLine : fromLine, toLine: Number.isFinite(viaDev.toLine) ? viaDev.toLine : toLine, runCut: viaDev.runCut || null, ...(cards ? { cards } : {}) };
     }
@@ -1416,7 +1423,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  (src/agentd/agentd.js transcript-op 'searchFull' calls it with the machine's own file) and never the hub's for a conversation of
    *  its own (searchPage). It goes with the device's op (E10's block: a new op is a signed agent release). */
   async function searchFull(ref, fp, q) {
-    if (isDeviceHandle(fp)) { const res = await tryDevice(norm(ref), 'searchFull', { q }); if (!res) throw deviceRefusal(); return res; }   // E1: a cause, never «no match»
+    if (isDeviceHandle(fp)) { const r = norm(ref), res = await tryDevice(r, 'searchFull', { q }); if (!res) throw await failedThere(r); return res; }   // E1: a cause, never «no match»
     const { backend } = norm(ref), parts = await linePartsOf(ref, fp);
     if (!parts) return searchJsonlFull(fp, backend, q);
     // B-437e unit 1 B2: a machine's own scan of a conversation in several files — one after the other, each up to where the history left it, the lines counted over all
@@ -1622,8 +1629,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 
   async function fullTurnmap(ref, fp, gap = null) {
     if (isDeviceHandle(fp)) {
-      const viaDev = await tryDevice(norm(ref), 'fullTurnmap', {});
-      if (!viaDev) throw deviceRefusal();   // E1: a cause, never a blank map
+      const r = norm(ref), viaDev = await tryDevice(r, 'fullTurnmap', {});
+      if (!viaDev) throw await failedThere(r);   // E1: a cause, never a blank map
       { const t = viaDev?.turns || []; if (viaDev && viaDev.unjudged) t.unjudged = viaDev.unjudged; return t; }   // E3 r7410 (7): the device's code word kept
     }
     const parts = gap ? partsIn(gap) : await linePartsOf(ref, fp);
