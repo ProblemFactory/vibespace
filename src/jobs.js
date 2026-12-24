@@ -2571,7 +2571,13 @@ class JobManager {
     if (ev === 'dropped') {   // r4/r5: the ladder dropped a subscriber's parked copy — the parked line closes, saying what happened
       const verdict = this._retryVerdicts && this._retryVerdicts.get(entry.id);
       if (this._retryVerdicts) this._retryVerdicts.delete(entry.id);
-      if (verdict === 'held-copy') return true;   // B-54b7 (iv): the copy is already on disk here — nothing to close, nothing stashed again
+      if (verdict === 'held-copy') {   // B-54b7 (iv): the copy is already on disk here — nothing to close, nothing stashed again
+        // r16909: a kill between two landings — the notice with its words landed, the park's file with the wake it is owed did not. Where nothing was tried before its
+        // conversation was found ended, that wake is owed here (one that stands already is joined, a conversation that runs is owed none: parkEndedWake's own answers; a copy that may have been read owes none, wakeOwed's rule)
+        const kept = extra.first === true && job && meta.ev ? (this.pendingNotifs.get(cid) || []).find((n) => n && n.rt === entry.id) : null;
+        if (kept && kept.held && kept.held.maybeDelivered !== true && WAKE_OWED_KINDS.includes(kept.held.kind)) this._oweWake(cid, job, meta.ev, { subscriber });
+        return true;
+      }
       if (verdict === 'held-file') {   // B-54b7 (主开发 r739): the previous process's entry while the file is held — TAKEN, never posted; its line waits with no next attempt
         if (job) { const line = [...(job.notifyLog || [])].reverse().find((l) => l && l.parked && l.id === entry.id); if (line) { line.retries = retries; line.nextAt = null; delete line.heldWhy; } this._dirty = true; }
         this._save(); return this._taken(this._parkCopyIn(cid, entry.id));
@@ -2596,6 +2602,7 @@ class JobManager {
       // parked Delivery-log line stayed one retry short of the attempts the stash line named (the last attempt's
       // failure IS the fall: no `attempt` event follows it) — the line is closed here with the attempts as counted
       const held = { kind: extra.kind || 'not-reachable', ...(extra.why ? { why: String(extra.why) } : {}), ...(extra.maybeDelivered === true ? { maybeDelivered: true, ...(extra.unanswered === true ? { unanswered: true } : {}) } : {}), ...(extra.evicted === true ? { evicted: true } : {}), ...(extra.expired === true ? { expired: true } : {}), ...(extra.identity ? { identity: String(extra.identity) } : {}), ...(Number.isFinite(Number(extra.cap)) && extra.cap != null ? { cap: Number(extra.cap) } : {}), ...(Number(extra.retryAfter) > 0 ? { retryAfter: Number(extra.retryAfter) } : {}), attempts: Number(extra.attempts) || entry.attempts.length, ...(extra.phase ? { phase: String(extra.phase) } : {}), ...(extra.busy === true || extra.busy === false ? { busy: extra.busy } : {}) };
+      if (extra.first === true) { delete held.attempts; delete held.phase; }   // r16909: nobody tried it — the gate's own row is no attempt
       if (extra.first === true && extra.unreachable === true) Object.assign(held, heldOf({ notRunning: true, unreachable: true, hostId: extra.hostId, since: extra.since }, extra.reason));   // r16886: its machine cannot be reached — said as a first answer says it
       if (job) { const line = [...(job.notifyLog || [])].reverse().find((l) => l && l.parked && l.id === entry.id); if (line) { line.retries = retries; line.nextAt = null; delete line.heldWhy; } }
       if (this._parkOnDisk && this._parkOnDisk.has(entry.id)) return true;   // B-54b7 (iv): its copy is already on disk here — never stashed twice
