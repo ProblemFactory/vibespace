@@ -2337,7 +2337,7 @@ export function installManageAgents(App, ctx = {}) {
           if (!there || !again?.accounts) return;   // not read: this dialog stays with what the person changed; the next Save is refused again and reads anew
           close(); this._poolMembersDialog(poolId, a, refresh, poolHandOf(st, { members: membersTouched, order: orderTouched, cross: crossTouched, fb: fbTouched, billing: billingTouched, boundMove: boundMoveTouched }, JSON.parse(st0), hand), again); return;
         }
-        if (!r || r.error) { showToast(r?.error || t('No answer came from the hub — what you changed may have been saved all the same. Press Save again to be sure.'), { type: 'error', duration: 8000 }); return; }   // that press is taken where it was saved: what is asked stands
+        if (!r || r.error) { showToast(r?.error || t('The server did not answer. What you changed may have been saved all the same: press Save again to be sure.'), { type: 'error', duration: 8000 }); return; }   // that press is taken where it was saved: what is asked stands
       } catch (e) { showToast(e?.message || t('Update failed'), { type: 'error' }); return; }
       close(); refresh?.();
       showToast(!whoTouched ? t('Saved.') : (members ? t('Pool members updated ({n} selected)', { n: members.length }) : bound ? t('Pool set to all {login} accounts (incl. future ones)', { login: boundLogin }) : codex ? t('Pool set to all ChatGPT accounts (incl. future ones)') : t('Pool set to all subscriptions (incl. future ones)')) + (bound ? '' : ' · ' + placementWords(st.mode, t)));

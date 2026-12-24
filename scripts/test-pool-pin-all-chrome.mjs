@@ -558,7 +558,7 @@ try {
   await clickEl(SAVE12, 'Save 12'); await waitFor(`typeof window.__lose === 'function'`);
   const mid12 = await ev(`(() => { const b = ${SAVE12}, dead = b.disabled; b.click(); return { dead, sent: window.__patches.slice() }; })()`), landed12 = w12.inPool();
   await ev('window.__lose(); true');
-  const lost12 = await waitToast('No answer came from the hub — what you changed may have been saved all the same.'), alive12 = await waitFor(`${SAVE12}.disabled === false`, 3000), sent12 = await ev('window.__patches.length');
+  const lost12 = await waitToast('The server did not answer. What you changed may have been saved all the same'), alive12 = await waitFor(`${SAVE12}.disabled === false`, 3000), sent12 = await ev('window.__patches.length');
   await clickEl(SAVE12, 'Save again 12');
   const again12 = await waitToast('Pool members updated (2 selected)'), closed12 = await waitFor(`!document.getElementById('pool-members-dialog')`, 4000), all12 = await ev('window.__patches'), toasts12 = await toastsNow();
   ok(mid12.dead === true && J(mid12.sent) === J([200]) && landed12 === 'Member A, Member B' && sent12 === 1, '§12 while a Save is out its button is dead: a second press sends nothing', { mid12, landed12, sent12 });
