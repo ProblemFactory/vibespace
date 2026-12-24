@@ -200,7 +200,7 @@ const MOVED_COPY = [
   { file: 'view', text: "if (askedWith && data?.refused === 'resident-moved') { this._residentMoved(askedWith); return { ok: false, error: data.refused, code: data.refused }; }" },
   { file: 'view', text: 'if (paired) this._copyRedraws = (this._copyRedraws || 0) + 1;', before: 'if (this._residentMovedFor === this._residentMark || this._copyStands === null) return;' },
   { file: 'view', text: 'if (paired) { if (this._readOnly) this._onCopyMoved(); else this._onHistoryLetGo(); return; }' },
-  { file: 'seek', text: 'if (this._disposed || (rec && (rec.copies || 0) !== (this._copyRedraws || 0))) return false;', before: 'if (!rec || !rec.on) return true;' },
+  { file: 'seek', text: 'if (this._disposed || (rec && (rec.copies || 0) !== (this._copyRedraws || 0))) return false;', before: 'if (!rec) return true;' },
 ];
 const OF_COPY = 'said of a paired machine\'s conversation alone, where the road is closed: no ask with its word is answered so. Asked without the word, the window is drawn again from the new file, and ';
 const TELE_STALE = { file: 'seek', text: "this._trace?.('teleport:stale', { line, newer: newer ? 1 : 0 }); this._lastTeleportRefused = true; return null;", before: "this._trace?.('teleport:fail', { line, why: 'fetch' });" };

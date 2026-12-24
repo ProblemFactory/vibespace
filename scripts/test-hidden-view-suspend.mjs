@@ -1069,7 +1069,7 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   ok('⑦ B-1309 step A: the window is drawn from its own newest ask\'s answer, and nothing of the file before stays: its start, sentinel and map gone, what was still asked of it dropped, a page that is out already at the hub\'s word, before anything is drawn', JSON.stringify(OF) === JSON.stringify(OFwant), JSON.stringify(OF));
   for (const [name, cut, to, red] of [
     ['an older ask\'s answer taken', /\n      if \(msg\.askId != null && msg\.askId !== askId\) return;[^\n]*/, '', (R) => R.early === 'true true 3' || R.early.startsWith('true')],
-    ['the old file\'s start and map kept', /\n    if \(moved\) \{ this\._copyMoved = false; this\._forgetCopy\?\.\(\); \}[^\n]*/, '', (R) => R.did === 'n1' && R.start === '[object Object] the old one'],
+    ['the old file\'s sentinel and map kept', /\n    if \(moved\) \{ this\._copyMoved = false; this\._forgetCopy\?\.\(\); \}[^\n]*/, '', (R) => R.did === 'n1' && R.start === 'null null'],   // (its start goes at any redraw of a view, from another file or not: 主开发 r16897 (2a1), test-chat-list-made-anew)
     ['the places of the old slab kept', '    this._placesVoid(); this._ofAgent = false;\n', '    this._ofAgent = false;\n', (R) => R.out === 'false false' && R.heard === OFwant.heard],
     ['its places void from the redraw alone', /\n    this\._placesVoid\(\); this\._copyRedraws[^\n]*/, '', (R) => R.heard === 'false false true 0' && R.out === OFwant.out],
   ]) {
@@ -1091,7 +1091,7 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   const LATE = await lateMap(ChatView.prototype), LATE_WANT = 'true 1 true · false 0 false · false 0 false';
   ok(`⑦ B-1309 step A: a window drawn from another file has no map of the old one, nor takes it when it comes late: ${LATE}`, LATE === LATE_WANT, LATE);
   const redOf = async (file, src, cut, to, tag) => { try { return await import(mutantCopies(tag, REPO).write(file, anchored(src, cut, to, tag), tag)); } catch (e) { return { error: String((e && e.message) || e) }; } };
-  const TakesCV = await redOf('src/lib/chat-view.js', cvSrc, ' || copies !== (this._copyRedraws || 0)) return;', ') return;', 'copy-late-map'), KeepsCM = await redOf('src/lib/chat-minimap.js', mapSrc, 'startOver() { this._fullExtent = null; this.render([]); }', 'startOver() { this.render([]); }', 'copy-map-kept');
+  const TakesCV = await redOf('src/lib/chat-view.js', cvSrc, ' || copies !== (this._copyRedraws || 0)) return;', ') return;', 'copy-late-map'), KeepsCM = await redOf('src/lib/chat-minimap.js', anchored(mapSrc, '  forgetExtent() {\n', '  forgetExtent() {\n    return;\n', 'copy-map-kept'), 'startOver() { this._fullExtent = null; this.render([]); }', 'startOver() { this.render([]); }', 'copy-map-kept');   // (both roads: a list made anew forgets the map too, 主开发 r16897 (2a1))
   const TAKES = TakesCV.ChatView && await lateMap(TakesCV.ChatView.prototype), KEEPS = KeepsCM.ChatMinimap && await lateMap(ChatView.prototype, KeepsCM.ChatMinimap);
   ok(`⑦ B-1309 RED controls (the late map taken; the old map's extent kept): ${TAKES}; ${KEEPS}`, TAKES === 'true 1 true · false 0 false · false 5 true' && KEEPS === 'true 1 true · true 1 true · true 1 true', TakesCV.error || KeepsCM.error || { TAKES, KEEPS });
   // …A WINDOW ITS MACHINE's AGENT DREW, past a copy of another file (`byAgent` of its first page: session-lifecycle), says whose it is with every ask of its
@@ -1117,9 +1117,9 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   // file's end began at, the map and what a search found count the old one. «Not loaded» that replaces no card leaves it its mark
   const liveAgain = (proto, Search = ChatSearch) => {
     const v = stageView(proto), did = [], said = [], bar = Object.assign(Object.create(Search.prototype), { _searchQuery: 'x', _updateSearchStatus() { } });
-    Object.assign(v, { _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'b-1', host: 'h-1', cwd: '/w' }), _residentMark: '41', _resetGapAfterJump() { }, _elements: new Map(), _renderedMsgIds: new Set(), _messages: [{ id: 'o1' }], _messageList: { querySelectorAll: () => [] },
+    Object.assign(v, { _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'b-1', host: 'h-1', cwd: '/w' }), _residentMark: '41', _drawnEpoch: 3, _resetGapAfterJump() { }, _elements: new Map(), _renderedMsgIds: new Set(), _messages: [{ id: 'o1' }], _messageList: { querySelectorAll: () => [] },
       loadHistory(ms) { v._messages = ms; }, _drainResetQueue() { }, _chatMinimap: { startOver: () => did.push('gone') }, _search: bar, _showHistoryStatus: () => said.push(1) });
-    const drawn = (mark, id) => { Object.assign(v, { _gapMinimapActive: true, _gapBounds: { tailStartLine: 5000 } }); bar._serverSearchResults = [{ id: 'o1', line: 9, index: 3 }]; did.length = 0; v._noteResidentMark({ residentMark: mark }); v._fullViewReset({ messages: [{ id }], totalCount: 1 }); return `${v._gapBounds ? v._gapBounds.tailStartLine : 'no'} ${v._gapMinimapActive} ${did.join() || 'kept'} ${bar._serverSearchResults.length}`; };
+    const drawn = (mark, id) => { Object.assign(v, { _gapMinimapActive: true, _gapBounds: { tailStartLine: 5000 } }); bar._serverSearchResults = [{ id: 'o1', line: 9, index: 3 }]; did.length = 0; v._noteResidentMark({ residentMark: mark }); v._fullViewReset({ messages: [{ id }], totalCount: 1, normEpoch: 3 }); return `${v._gapBounds ? v._gapBounds.tailStartLine : 'no'} ${v._gapMinimapActive} ${did.join() || 'kept'} ${bar._serverSearchResults.length}`; };
     const told = (how, msg) => { v._suspended = how === 'hidden'; said.length = 0; v._onHistoryLetGo(msg); return said.length; };
     return { same: drawn('41', 'o2'), other: drawn('42', 'n1'), told: [told('shown', {}), told('hidden', {}), told('shown', { epoch: 'e-7' })].join() };
   };

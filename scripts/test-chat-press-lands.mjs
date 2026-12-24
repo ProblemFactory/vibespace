@@ -205,7 +205,7 @@ await leg('§2 its place', async () => {
   ok(!!r && r.dataset.msgId === TURN.id && JSON.stringify(seen.indexJumps) === '[[280,"s:u:42",false]]' && seen.asks.length === 0, 'not drawn: the page of its place in the hub\'s list is read, the card looked for by its id', { jumps: seen.indexJumps, asks: seen.asks });
 });
 /** the whole-conversation map a view stands on, its drawing left out: what it is given is kept, and how often */
-const fileMap = () => Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: { fullTurns: [], live: [] }, drawn: 0, renderFullExtent(x) { this._fullExtent = { ...x, live: [] }; this.drawn++; } });
+const fileMap = () => Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: { fullTurns: [], live: [] }, _minimap: { children: [] }, _markerByTurn: new Map(), render() { }, drawn: 0, renderFullExtent(x) { this._fullExtent = { ...x, live: [] }; this.drawn++; } });
 /** the hub's map of the file as it is now: `line` = the pressed turn's, saved 1.2 s off the card's own time; null = it holds no such turn; undefined = the read failed */
 const mapReply = (line) => (line === undefined ? { ok: false, data: null, code: 'storage' } : { ok: true, data: { fullTurns: [{ ts: T0 - 9000000, line: 0 }, ...(line === null ? [] : [{ ts: TURN.ts + 1200, line }])], firstTs: T0 - 9000000, lastTs: TURN.ts + 1200, tailStartLine: 8000, totalLines: 9000, file: 'the-file-now' } });
 /** the row's place holds it no longer (jumpToIndex answers null); the map asked again — the view's REAL _initGapMinimap — is answered `line` */

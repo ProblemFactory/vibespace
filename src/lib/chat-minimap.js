@@ -154,6 +154,17 @@ export class ChatMinimap {
     this.updateThumb();
   }
 
+  /** THE LIST WAS MADE ANEW (chat-view-seek _forgetResident; 主开发 r16897 (2a1)): the map drawn is the list before's. Its rows go, the ones that came
+   *  live among them; what the new load brings is drawn (`render`) till its own whole map is home, or for good where that ask fails */
+  forgetExtent() {
+    if (!this._fullExtent) return;
+    this._fullExtent = null; this._thumbTsRange = null;
+    this._tocPop?.remove(); this._tocPop = null;   // its rows go by the old file's lines
+    for (const el of [...this._minimap.children]) { if (el !== this._thumb) el.remove(); }
+    this._markerByTurn.clear();
+    this.render([]);
+  }
+
   /** E5 commit 3 (above, unknownRunsOf): each run of the fold's unjudged lines as ONE «not known» mark on TODAY's axis — never a person's
    *  mark, no turn moved, no axis changed. Kept in _markerByTurn by its RUN (its own ts, never a turn): a live turn's re-span
    *  (appendFullTurn, unchanged) moves it with the turns; the hover asks only a turn */
@@ -216,6 +227,7 @@ export class ChatMinimap {
       this._markerByTurn.set(turn, marker);
     }
     this._tocBtn.classList.remove('hidden');
+    this.updateThumb();   // the window's place on this strip: it was set while the strip was hidden, or on the map before
   }
 
   /** Add a single turn incrementally (for live messages) */
@@ -536,7 +548,7 @@ export class ChatMinimap {
     const unknownLines = runs.reduce((sum, r) => sum + r.n, 0);
     const folded = turns.filter((tt) => tt.other).length;
     let showOther = readShowOther();
-    const pop = createPopover(this._tocBtn, 'chat-minimap-toc');
+    const pop = this._tocPop = createPopover(this._tocBtn, 'chat-minimap-toc');
     const filter = document.createElement('input');
     filter.className = 'chat-minimap-toc-filter';
     pop.appendChild(filter);

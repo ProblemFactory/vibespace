@@ -975,6 +975,7 @@ class ChatView {
     });
     this._messageList.addEventListener('wheel', (e) => {
       if (!this._canPaginate) return;
+      if (e.deltaY > 0) this._startWait?.end();   // turned round: the notch that waits for the start is taken back
       const list = this._messageList;
       // the notch in px (deltaMode 1 = lines, 2 = pages) — in the LIST's layout px, the unit of scrollTop and of the carry it
       // lands (B-3e8b, measured: at a chat font of 16 or a UI scale of 125 % a notch moves the view its viewport px over the
@@ -999,7 +1000,7 @@ class ChatView {
         // NOTHING EARLIER (inc-mvl02dkn-gop0): the conversation's start is the
         // window's start — the notch pages nothing, so it carries nothing and
         // unpins nothing (a one-screen live chat at the top IS at the tail).
-        if (!this._hasEarlier()) { this._noEarlier(roomUp < 10); return; }
+        if (!this._hasEarlier()) { if (this._startUnknown()) this._awaitStart(px - roomUp); else this._noEarlier(roomUp < 10); return; }
         // THE NOTCH IS NOT LOST (inc-mubvu3a4-x8sb): at the top edge a wheel-up
         // has nothing to scroll into, and while a slab is in flight (`_loading`,
         // held 300 ms past the landing) this handler used to drop it outright —
@@ -1806,7 +1807,7 @@ class ChatView {
       const { backend, backendSessionId, cwd, host } = this._getSessionIds();
       if (backendSessionId) {
         const askedWith = this._residentMark || null, copies = this._copyRedraws || 0;   // E8 (b) (主开发 r12646 / r12649): the mark this ask goes out with — its answer is acted on only while the view still holds it (B-1309 step A: nor of a copy that moved since)
-        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}${host ? `&webuiId=${encodeURIComponent(this.sessionId || '')}` : ''}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? this._gapSidQ() : ''}`, askInit({ byItself: asksByItself(this.winInfo, this.app) }))   // a view's one turn-map ask carries its list's mark, and its window's id
+        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}${host || !this._readOnly ? `&webuiId=${encodeURIComponent(this.sessionId || '')}` : ''}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? this._gapSidQ() : ''}`, askInit({ byItself: asksByItself(this.winInfo, this.app) }))   // a view's one turn-map ask carries its list's mark, and its window's id
           .then(r => r.json()).then(d => { if (askedWith !== (this._residentMark || null) || copies !== (this._copyRedraws || 0)) return; if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; } if (askedWith && d && Array.isArray(d.turns) && !d.notLoaded) this._residentAnswered(); if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // …no minimap drawn from another read: the view is drawn again from the read that stands   // row B-422c: never a minimap of a history the reader refused
       }
     }
@@ -1853,6 +1854,7 @@ class ChatView {
       }
     } catch { }
     if (meta?.normEpoch) this._normEpoch = meta.normEpoch;
+    this._drawnEpoch = meta?.normEpoch || null;   // the list this window is drawn from, by its epoch (null: not said): what _fullViewReset compares
     this._total = totalCount || messages.length;
     this._windowStart = this._total - messages.length;
     this._windowEnd = this._total;
@@ -3661,6 +3663,7 @@ class ChatView {
     });
     if (host) { query.set('host', host); if (this.sessionId) query.set('webuiId', this.sessionId); } // remote transcript: refresh local cache server-side (…of the conversation this window is of: a fork shares its parent's id, and each has a list and a mark of its own)
     if (this._ofAgent) query.set('by', 'agent');   // B-1309 step A: whose page this window was drawn from (_ofAgent)
+    if (!host && !this._readOnly) query.set('webuiId', this.sessionId);   // …and of a live window here (主开发 r16897 (2a1)): a fork that still shows its parent's id is answered from its own list, never from the first one of that id
     if (withStatus) query.set('withStatus', '1');
     const totalAsked = this._total;
     const gen = this._windowGen, askedWith = this._residentMark || null;   // E8 (b) (主开发 r12649): the mark this page goes out with — a refusal acts only while the view still holds it
@@ -4434,6 +4437,7 @@ class ChatView {
    *  during a gap load survived the scroll-to-bottom button and would have
    *  landed the first extend a viewport further than the reader asked). */
   _clearWheelCarry(why) {
+    this._startWait?.end();   // …nor may the one that waits for the start (_awaitStart)
     if (!this._wheelCarryDir && !this._wheelPending) return;
     this._trace('wheelCarry:clear', { why, px: Math.round(this._wheelCarry || 0), dir: this._wheelCarryDir || '' });
     this._wheelCarry = 0; this._wheelCarryDir = null; this._wheelPending = null;
@@ -5112,7 +5116,7 @@ class ChatView {
     // compaction notice) — and the page's own lines are said again after the slab (the «not loaded» one by the caller)
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
     this._slabGoes(moved);
-    this._gapRedraws = (this._gapRedraws || 0) + 1; this._resetGapAfterJump(); if (this._historyAt === true) this._forgetResident?.(); this._elements.clear(); this._renderedMsgIds.clear(); this._messages = []; this._newMsgCount = 0;   // r10016: counted; R3 the forget behind the switch
+    this._gapRedraws = (this._gapRedraws || 0) + 1; this._resetGapAfterJump(); this._forgetResident?.(); this._elements.clear(); this._renderedMsgIds.clear(); this._messages = []; this._newMsgCount = 0;   // r10016: counted; the start forgotten (主开发 r16897 (2a1)): a view's slab is another reading
     this._noteResidentMark(msg);   // E8 (b), r12651 b3: the slab IS replaced — its read's mark, noted before the draw (the draw's minimap ask carries it)
     this.loadHistory(ms, msg.totalCount, false, { chatStatus: msg.chatStatus });
     if (this._rescueNoteSaid) this._renderers.appendSystem(t('The session is no longer running — showing saved history.'));
@@ -5165,6 +5169,7 @@ class ChatView {
       // E1 (r7081): a FAILED probe latches its CAUSE (a code word) — the wheel at the top then draws the retry row with it, never
       // «No earlier messages»; an answered probe (a gap or none) clears it
       if (r.ok || !again) this._gapProbeFailed = r.ok ? null : { code: r.code || null };
+      if (r.ok && this._historyStatusAbout === 'start') this._hideHistoryStatus();   // it came after all (_awaitStart)
       if (r.own && r.code === 'device-not-looked') this._oweProbe({ mapOnly, again });
       // E5 commit 3 (lane bl-chat-c, 主开发 r9267 (4)): a fold that judged NO turn but left lines unjudged takes the same road — its map is
       // those lines drawn «not known», never an absent map (an answer with neither returns as before)
@@ -5182,7 +5187,7 @@ class ChatView {
       this._reportVisibleTsRange();
     } finally {
       if (this._gapMinimapLoading === rec) this._gapMinimapLoading = false;
-      probeDone();
+      probeDone(); this._startWait?.look();   // a notch at the top may wait for it (_awaitStart)
     }
   }
 
@@ -5748,8 +5753,43 @@ class ChatView {
     if (lineStands) return;
     // E1 (主开发 r7068 / r7081): «No earlier messages» only where the START IS KNOWN — a probe that failed knows nothing: the retry
     // row with its cause (a code word's own sentence), and Retry probes again
-    if (this._gapProbeFailed) { this._showHistoryStatus(this._probeFailedWords(this._gapProbeFailed.code), { kind: 'error', code: this._gapProbeFailed.code, retry: () => { this._gapProbeFailed = null; this._noEarlierSaid = false; this._initGapMinimap({ press: true }); } }); return; }
+    if (this._gapProbeFailed) { this._showHistoryStatus(this._probeFailedWords(this._gapProbeFailed.code), { kind: 'error', code: this._gapProbeFailed.code, about: 'start', retry: () => { this._gapProbeFailed = null; this._noEarlierSaid = false; this._initGapMinimap({ press: true }); } }); return; }
     this._showHistoryStatus(t('No earlier messages'), { kind: 'info', autoHideMs: 2500 });
+  }
+
+  /** IS IT NOT KNOWN YET WHAT LIES ABOVE POSITION 0, and is it the wheel's to say? The map's probe is still out (a window just opened, or drawn anew
+   *  from another list); where the «not loaded» line stands it alone speaks (r8097 L1, r8396) */
+  _startUnknown() { return !this._teleported && this._windowStart === 0 && !this._gapMinimapActive && !!this._gapMinimapLoading && !this._historyNotLoadedEl?.isConnected; }
+
+  /** A WHEEL-UP AT THE TOP MEANWHILE (主开发 r16897 (2a1)): neither «No earlier messages», which nobody knows, nor a wheel that does nothing. The notch
+   *  waits under «Loading earlier messages…» and is answered when a probe is home (`look`, asked by each that ends), as if it were made then: a page,
+   *  «No earlier messages», or the probe's failure with its Retry. The ask has no bound of its own, so the wait has one: past it, said with a Retry that
+   *  asks anew. Turned round, or the window left (a jump, a redraw), the notch is gone and nothing is said */
+  async _awaitStart(px) {
+    if (this._startWait) { this._startWait.px += px; return; }
+    let ended = null, left = null; const over = new Promise((res) => { ended = res; }), gone = new Promise((res) => { left = res; });
+    const wait = this._startWait = { px, end: () => { if (this._startWait === wait) this._startWait = null; ended('gone'); left(); }, look: () => { if (!this._startUnknown()) ended('home'); } };
+    const bound = setTimeout(() => ended('late'), this._mapSayMs || 15000), endLoad = this._beginHistoryLoad(t('Loading earlier messages…'));
+    this._trace('startWait', { ws: this._windowStart, total: this._total });
+    let how = await over;
+    clearTimeout(bound);
+    // home while the cards still settle (a window just shown or drawn): a page asked now is held back as nobody's (_autoPagingBlocked), so the word stands till they have
+    const settles = Math.max((this._lastStructuralAt || 0) + 1500, this._resumeSettleUntil || 0) - Date.now();
+    if (how === 'home' && settles > 0 && this._hasEarlier()) await Promise.race([gone, new Promise((res) => setTimeout(res, settles + 20))]);
+    if (this._startWait === wait) this._startWait = null; else how = 'gone';
+    endLoad();
+    this._trace('startWait:end', { how, earlier: this._hasEarlier() ? 1 : 0 });
+    if (how === 'gone' || this._disposed || this._suspended || this._messageList.scrollTop >= 10) return;
+    if (how === 'late') {
+      if (this._startUnknown()) this._showHistoryStatus(t('Couldn\'t load earlier messages'), { kind: 'error', about: 'start', retry: () => { this._gapMinimapLoading = false; this._initGapMinimap({ press: true }); if (this._startUnknown()) this._awaitStart(wait.px); } });
+      return;
+    }
+    if (!this._hasEarlier()) { this._noEarlier(true); return; }
+    this._noteUserInput();   // the reader's own notch, kept for this moment: what an automatic page asks for (_autoPagingBlocked)
+    this._addWheelCarry('up', wait.px);
+    if (this._loading) { this._wheelPending = 'up'; return; }
+    this._setPinned(false, 'wheelUp');
+    if (this._windowStart > 0) this._extendTop(); else this._maybeSeekEarlier();
   }
 
   /** The window's first history page is on its way (a resumed chat's creator, session-lifecycle): nothing is known
@@ -9132,7 +9172,7 @@ class ChatView {
     if (this._ofAgent) this._residentGen = (this._residentGen || 0) + 1;   // B-1309 step A: a jump that is out was asked by the places of the slab before, another list's: it is dropped, and any other lands as ever
     this._ofAgent = false;   // …and this slab is the hub's
     this._resetGapAfterJump();
-    if (this._listOther) { this._listOther = false; this._forgetCopy?.(); } else if (this._historyAt === true) this._forgetResident?.();   // B-1309 step A3: a paired machine's list read anew. E7 step two's follow (r9822 MUST TWO): a start belongs to the window it was learned for; r10016 R3: behind the switch (off, the release)
+    if (this._listOther) { this._listOther = false; this._forgetCopy?.(); } else if (this._historyAt === true || !msg.normEpoch || msg.normEpoch !== this._drawnEpoch) this._forgetResident?.();   // B-1309 step A3: a paired machine's list read anew. E7 step two's follow (r9822 MUST TWO): a start belongs to the window it was learned for; r10016 R3: behind the switch, but for A LIST MADE ANEW (主开发 r16897 (2a1)): it may begin at another line, and the lines between the two starts would be on no page
     this._elements.clear();
     this._renderedMsgIds.clear();
     this._messages = [];

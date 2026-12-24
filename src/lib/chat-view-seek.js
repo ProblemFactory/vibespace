@@ -502,8 +502,8 @@ export function installChatSeek(ChatView) {
     // Restore content-visibility for the live tail (we forced it off to stabilize
     // a jumped-to slab's scroll — the tail can be long, so it wants the culling).
     this._setStableHeights(false);
-    if (!this._gapMinimapActive) return;
-    const s = this._installSeekSentinel();   // re-create if a prior seek removed it
+    // re-create it if a prior seek removed it; one that stands with no map home (its ask out, or failed) has paged by a start asked for itself: it begins again too
+    const s = this._gapMinimapActive ? this._installSeekSentinel() : this._seekSentinel;
     if (s) { s._gapCursor = null; s._gapAnchor = null; s._gapLoading = false; s._gapRetryAt = 0; s._gapFile = null; s._gapMoved = false; s._gapReanchor = null; }
   },
 
@@ -872,9 +872,12 @@ export function installChatSeek(ChatView) {
      *  another kind) — a jump's own door never counts its OLDER asks' landings (a drag's replies in flight: the release point lands) */
     _askStill(rec, { jumps = true } = {}) {
       if (this._disposed || (rec && (rec.copies || 0) !== (this._copyRedraws || 0))) return false;   // B-1309 step A: asked of a file this window is no longer drawn from, the road's word or not
-      if (!rec || !rec.on) return true;
+      if (!rec) return true;
+      const gone = rec.redraws !== (this._gapRedraws || 0) || rec.forgets !== (this._gapForgets || 0);
+      if (gone && (rec.door === 'probe' || rec.door === 'info')) return false;   // 主开发 r16897 (2a1), WHATEVER THE SWITCH SAYS: what these two bring is the START, and the start belongs to the list the window was drawn from
+      if (!rec.on) return true;
       if (rec.seq != null && rec.seq !== ((this._askSent && this._askSent[rec.door]) || 0)) return false;   // a newer ask of its own door was sent
-      if (rec.redraws !== (this._gapRedraws || 0) || rec.forgets !== (this._gapForgets || 0)) return false;
+      if (gone) return false;
       if (!jumps) return true;
       if (rec.door === 'tele') return rec.jumps - (rec.teleLands || 0) === (this._gapJumps || 0) - (this._gapTeleLands || 0);   // a jump of another kind
       return rec.jumps === (this._gapJumps || 0);
@@ -892,8 +895,10 @@ export function installChatSeek(ChatView) {
     _atHeldFile(markerEl) { return (markerEl && markerEl._gapFile) || this._gapStartFile || null; },
     /** r9822 MUST TWO, THE LAW: A START BELONGS TO THE WINDOW IT WAS LEARNED FOR — a redraw of the window from an attach answer (a re-attach,
      *  the press «Open again», a full reset) forgets what the page knew of the resident: its start, the start's file, the map's file; the
-     *  map's probe asks again (loadHistory → _initGapMinimap) and the road learns a start before a line is asked by it (the info ask) */
-    _forgetResident() { this._gapForgets = (this._gapForgets || 0) + 1; this._gapMinimapActive = false; this._gapBounds = null; this._gapStartFile = null; this._gapMapFile = null; this._trace?.('gap:forget', {}); },   // r10016 (a): counted — a reply asked before it writes nothing
+     *  map's probe asks again (loadHistory → _initGapMinimap) and the road learns a start before a line is asked by it (the info ask). A probe
+     *  still out for the list before blocks the new one no more: its mark goes with the rest, and the strip drawn from the old map (chat-minimap.js
+     *  forgetExtent), and «No earlier messages» said of the old list */
+    _forgetResident() { this._gapForgets = (this._gapForgets || 0) + 1; this._chatMinimap?.forgetExtent?.(); if (this._historyStatusAbout === 'start') this._hideHistoryStatus?.(); this._noEarlierSaid = false; this._gapMinimapLoading = false; this._gapMinimapActive = false; this._gapBounds = null; this._gapStartFile = null; this._gapMapFile = null; this._trace?.('gap:forget', {}); },   // r10016 (a): counted — a reply asked before it writes nothing
     /** B-1309 step A: this window is drawn again from ANOTHER file (a history window: its copy moved; a live one: its list was read anew): the old
      *  one's lines, start, sentinel and map go, what a search found too, and an ask still out answers nobody (_askStill) — the new file's
      *  own probe asks again (loadHistory) */
