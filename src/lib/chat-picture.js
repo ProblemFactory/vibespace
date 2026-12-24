@@ -200,8 +200,8 @@ export function installChatPicture(ChatView) {
     /** no link to the hub: a live window is told so, a View History is not (chat-view's own listener) */
     _linkLost() { return !!this._disconnected || this.ws?.connected === false; },
     async _pageByPlace(at, signal) {
-      const start = Math.max(0, at - ABOVE), got = await this._fetchMessagePage(start, PAGE, { applyTotal: false, quietRefusal: true, signal }), messages = got.messages || [];
-      return { start, len: messages.length, find: finderOf(messages), messages };
+      const start = Math.max(0, at - ABOVE), { messages, at: from } = await this._fetchMessagePage(start, PAGE, { applyTotal: false, quietRefusal: true, signal });
+      return { start: from, len: messages.length, find: finderOf(messages), messages };
     },
     async _pageByLine(line, signal) {
       this._teleOnlyNext = { signal };

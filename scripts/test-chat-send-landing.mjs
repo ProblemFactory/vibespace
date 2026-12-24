@@ -91,7 +91,7 @@ const FIXES = {
   // inc-mvl02dkn-gop0 (2.369.346): jumpToBottom lands on the SERVER's tail — an answer whose total runs past the slab
   // refetches the slab that ends there. The echo that arrived during the fetch is in that total, so this belt ALSO
   // recovers ①: ctl-hold reverts both (either alone keeps the echo), belt-tail reverts the hold only and stays GREEN.
-  tail: { file: 'src/lib/chat-view.js', fixed: 'if (Number.isFinite(page?.total) && page.total > start + (page.messages || []).length) {', pre: "if ((window.__tailCtl = 'tail reverted') && false) {" },
+  tail: { file: 'src/lib/chat-view.js', fixed: 'if (Number.isFinite(page.total) && page.total > page.at + page.messages.length) {', pre: "if ((window.__tailCtl = 'tail reverted') && false) {" },
   newest: { file: 'src/lib/chat-view.js', pairs: [
     ['const call = this._tailCall = (this._tailCall || 0) + 1;', "const call = this._tailCall = (this._tailCall || 0) + 1; hold.n = (hold.n || 0) + 1; window.__newestCtl = 'newest reverted';"],
     ['if (!hold || this._tailHold !== hold) return;', 'if (!hold || this._tailHold !== hold || --hold.n > 0) return;'],

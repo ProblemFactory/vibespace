@@ -283,7 +283,7 @@ console.log('⑩ THE TAIL — a card whose record is not on screen is drawn NOWH
   const CONV = Array.from({ length: 300 }, (_, k) => ({ id: `c${k}`, role: k % 2 ? 'assistant' : 'tool', ts: NOW - 300 * 60e3 + k * 60e3, tool: k % 2 ? null : 'Bash', cmd: k === 40 ? 'vibespace-ask "the ask at 40"' : '', out: '' }));
   const at40 = { ...FIX['agents: an ask'], id: 'ut-tail00040', text: 'the ask at 40', createdAt: CONV[40].ts + 1200 };
   const reads = [];
-  const readPage = async (offset, limit) => { reads.push([offset, limit]); return CONV.slice(offset, offset + limit); };
+  const readPage = async (offset, limit) => { reads.push([offset, limit]); return { rows: CONV.slice(offset, offset + limit), at: offset }; };
   const find = hasFind ? CN.filingIndex : async () => undefined;
   const W0 = 250, after = CONV.slice(W0, W0 + 40);
   eq(baseAtEnd([{ item: at40, kind: 'question' }], CONV.slice(W0)), 1, 'RED (the base): the ask filed at record 40 of 300, the window loaded at the tail ⇒ its card at the END (its record out of sight)');
@@ -294,7 +294,7 @@ console.log('⑩ THE TAIL — a card whose record is not on screen is drawn NOWH
   eq(await find({ ...at40, createdAt: CONV[0].ts - 3 * H }, readPage, { start: W0, after, fromFirst }), -1, 'an ask filed before the conversation\'s first record ⇒ -1 (no record: the landing ends at the live end and says so — r10, never docked)');
   eq(await find(at40, async () => { throw new Error('500'); }, { start: W0, after }), null, 'a page that fails ⇒ null (unknown — never claimed «no record»)');
   eq(await find({ ...at40, createdAt: CONV[120].ts + 500 }, readPage, { start: W0, after }), 120, 'an ask with no CLI record (the record at the filing) ⇒ that record');
-  { const named = CONV.map((r, k) => (k === 77 ? { ...r, role: 'tool', out: 'Filed for you … (ut-tail00040)' } : r)); eq(await find(at40, async (o, l) => named.slice(o, o + l), { start: W0, after }), 77, 'the result naming it wins (placementOf\'s named rung) when that page is read'); }
+  { const named = CONV.map((r, k) => (k === 77 ? { ...r, role: 'tool', out: 'Filed for you … (ut-tail00040)' } : r)); eq(await find(at40, async (o, l) => ({ rows: named.slice(o, o + l), at: o }), { start: W0, after }), 77, 'the result naming it wins (placementOf\'s named rung) when that page is read'); }
   // (⑩'s words-gone check and its wiring source pins: MOVED to the fast scripts/test-conversation-needs-pins.mjs — lane text-legs, B-94d3: a leg that reads only source text runs in every lane's gate)
 }
 
@@ -315,7 +315,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
     const R = Array.from({ length: 600 }, (_, i) => lean(i, i <= 199 ? T0 + i * M : at + 500 + (i - 200) * M));
     R[199] = lean(199, T0 + 199 * M, { role: 'tool', tool: 'Bash', cmd: 'vibespace-ask "Ship it?" --options yes|no', out: 'Filed for you: a question (ut-pageedge01)' });
     const edge = { ...FIX['agents: an ask'], id: 'ut-pageedge01', text: 'Ship it?', createdAt: at };
-    const rp = async (o, l) => R.slice(o, o + l);
+    const rp = async (o, l) => ({ rows: R.slice(o, o + l), at: o });
     eq(await find(edge, rp, { start: 400, end: 600, total: 600, rows: R.slice(400), after: R.slice(400, 440) }), 199, 'RED-able (r2 minor — 9de5c902: −1, «no record» for good): the record after the filing opens a page within the skew margin ⇒ the page above is read too — record 199, the CLI call that filed it');
     eq(await find(edge, rp, { start: 401, end: 600, total: 600, rows: R.slice(401), after: R.slice(401, 441) }), 199, '…and one record later (the control the verdict ran) the same');
   }
@@ -324,7 +324,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
   { const T1 = NOW - 400 * M;
     const B = Array.from({ length: 310 }, (_, i) => lean(i, T1 + i * M, i % 3 ? {} : { role: 'tool', tool: 'Bash', cmd: 'git status' }));
     const below = { ...FIX['agents: an ask'], id: 'ut-belowwin1', text: 'q?', createdAt: B[200].ts + 1000 };
-    const reads = [], rp = async (o, l) => { reads.push([o, l]); return B.slice(o, o + l); };
+    const reads = [], rp = async (o, l) => { reads.push([o, l]); return { rows: B.slice(o, o + l), at: o }; };
     eq(await find(below, rp, { start: 100, end: 150, total: 310, rows: B.slice(100, 150), after: B.slice(100, 140) }), 200, 'RED-able (r2 #2 — 9de5c902: −1, the ask docked with «asked before this conversation\'s record was kept»): an ask filed BELOW the window ⇒ read DOWN from its end: record 200');
     eq(reads, [[150, 160]], '…a page at a time toward it (the window\'s end to the first record past the filing)');
     reads.length = 0;
@@ -420,7 +420,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
     v._statusBar = {}; // (lane needs-card-tail r10: no chip — the pass's dock list is read off `dock`, below)
     v.setWindow = (a, b) => { for (const c of list.children) c.parentNode = null; list.children = []; v._elements.clear(); v._windowStart = a; v._windowEnd = b; v._messages = C.slice(a, b); for (const m of v._messages) { if (hidden.has(m.id)) continue; const el = new El(); el.classList.add('chat-msg'); el.dataset.msgId = m.id; list.append(el); v._elements.set(m.id, el); } };
     v.setWindow(s, e);
-    v._fetchMessages = async (o, l) => { v.log.push(`fetch(${o},${l})`); if (v.gate) await v.gate.p; return C.slice(o, o + l); };
+    v._fetchMessages = async (o, l) => { v.log.push(`fetch(${o},${l})`); if (v.gate) await v.gate.p; return { messages: C.slice(o, o + l), at: o }; };
     v._listFromFirst = async () => true;   // this list begins at its file's first line (one that does not: test-chat-press-lands §8)
     v.jumpToIndex = async (idx, { land = null, stale = null } = {}) => { v.log.push(`jumpToIndex(${idx})`); v._lastNavAt = Date.now(); await (v.gate ? v.gate.p : null); /* the real one awaits its page read before it asks */ if (stale && stale()) { v.log.push('stale'); return; } const a = Math.max(0, idx - 20); v.setWindow(a, Math.min(C.length, a + 50)); if (land) land(null); };
     v.jumpToBottom = async () => { v.log.push('jumpToBottom'); v._lastNavAt = Date.now(); v.setWindow(C.length - 50, C.length); };
@@ -545,7 +545,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       if (a < 0 || b < 0) return null;
       const src = CVS.slice(a, b).trim().replace(/^async (\w+)\(/, 'async function $1(').replace(/^(\w+)\(/, 'function $1(');
       // row B-0577: a page fetch says whether anybody pressed (asksByItself, askInit: their own gate is test-asks-by-itself); here a page a person opened
-      try { return new Function('t', 'toLayoutPx', 'zoomOf', 'asksByItself', 'askInit', `return (${src});`)((s) => String(s), DOOR.toLayoutPx, DOOR.zoomOf, () => false, () => undefined); } catch { return null; }
+      try { return new Function('t', 'toLayoutPx', 'zoomOf', 'asksByItself', 'askInit', 'HISTORY_FLOOR', `return (${src});`)((s) => String(s), DOOR.toLayoutPx, DOOR.zoomOf, () => false, () => undefined, 'history-floor'); } catch { return null; }
     };
     const REAL = { jumpToBottom: method('  async jumpToBottom(', '  /** Replay the live ops a tail fetch held'), _releaseTailHold: method('  _releaseTailHold(hold) {', '  /** A FULL-WINDOW REBUILD LANDED'), jumpToIndex: method('  async jumpToIndex(', '  // Jump to the bottom of the conversation.'), revealRecord: method('  revealRecord(el) {', '  /** THE WAITING CHIP') };
     const ACTS = method('  _readerActs(', '  /** Is an atBottom→false transition'); // (r5; absent before it — its jumpToBottom read the stamps inline)
@@ -559,8 +559,8 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         _beginHistoryLoad: () => () => { }, _forceScrollToBottom() { v.log.push('forceScrollToBottom'); },
         _noteUserNav(via) { v._lastNavAt = Date.now(); v.log.push(`nav:${via}`); },
         _setPinned(p, why) { v._pinned = !!p; v.log.push(`pinned=${!!p}(${why})`); },
-        _fetchMessagePage: async (o, l) => { v.log.push(`fetchPage(${o},${l})`); if (v.tailGate) await v.tailGate.p; return { messages: C.slice(o, o + l), total: C.length }; },
-        _fetchMessages: async (o, l) => { v.log.push(`fetch(${o},${l})`); if (v.jumpGate && v.log.includes('nav:jumpToIndex')) await v.jumpGate.p; return C.slice(o, o + l); } });
+        _fetchMessagePage: async (o, l) => { v.log.push(`fetchPage(${o},${l})`); if (v.tailGate) await v.tailGate.p; return { messages: C.slice(o, o + l), at: o, total: C.length }; },
+        _fetchMessages: async (o, l) => { v.log.push(`fetch(${o},${l})`); if (v.jumpGate && v.log.includes('nav:jumpToIndex')) await v.jumpGate.p; return { messages: C.slice(o, o + l), at: o }; } });
       v.jumpToBottom = function (o) { v.log.push('jumpToBottom(REAL)'); return REAL.jumpToBottom.call(this, o); };
       v._releaseTailHold = REAL._releaseTailHold; v.jumpToIndex = REAL.jumpToIndex;
       if (ACTS) v._readerActs = ACTS; // r5: THE one list of reader-act stamps — the REAL jumpToBottom's default reads it
@@ -804,7 +804,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const a = SRC.indexOf(head), b = a < 0 ? -1 : SRC.indexOf(next, a);
       if (a < 0 || b < 0) return null;
       const src = SRC.slice(a, b).trim().replace(/,$/, '').replace(/^async (\w+)\(/, 'async function $1(').replace(/^(\w+)\(/, 'function $1(');
-      try { return new Function('t', 'toLayoutPx', 'zoomOf', `return (${src}\n);`)((s) => String(s), DOOR.toLayoutPx, DOOR.zoomOf); } catch { return null; }   // the line's end: a one-line method may close with a comment behind it
+      try { return new Function('t', 'toLayoutPx', 'zoomOf', 'HISTORY_FLOOR', `return (${src}\n);`)((s) => String(s), DOOR.toLayoutPx, DOOR.zoomOf, 'history-floor'); } catch { return null; }   // the line's end: a one-line method may close with a comment behind it
     };
     // a method read to its OWN close (the first `  }` at the class's indent after its head): a method the product later puts after
     // it never joins the slice (B-ef04 cure 2 put _chooseAim right after _notePositioning, and the slice to the next doc comment held
@@ -828,7 +828,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         _container: { classList: { contains: (c) => cls.has(c), add: (c) => cls.add(c), remove: (c) => cls.delete(c) } }, _tailHold: null, _tailCall: 0, _windowGen: 0, _lastNavAt: 0, _lastPositionAt: 0, _lastUserScrollAt: 0, tailGate: null,
         _trace(k, d) { log.push(`trace:${k}${d && d.replay ? ':' + d.replay : ''}`); }, _traceExpect() { }, _cancelForcedScroll() { }, _clearWheelCarry() { }, _endResumeSettle() { },
         _beginHistoryLoad: () => () => { }, _showHistoryStatus(m) { log.push(`status:${m}`); }, _onCreateMessage(m) { v._messages.push(m); }, _onOp() { }, _resetGapAfterJump() { v._teleported = false; },
-        _fetchMessagePage: async (o, l) => { log.push(`fetchPage(${o},${l})`); if (v.tailGate) await v.tailGate.p; return { messages: C.slice(o, o + l), total: C.length }; },
+        _fetchMessagePage: async (o, l) => { log.push(`fetchPage(${o},${l})`); if (v.tailGate) await v.tailGate.p; return { messages: C.slice(o, o + l), at: o, total: C.length }; },
         _setPinned(p, why) { v._pinned = !!p; log.push(`pinned=${!!p}(${why})`); }, _forceScrollToBottom() { log.push('forceScrollToBottom'); } };
       Object.assign(v, { jumpToBottom: REAL.jumpToBottom, _releaseTailHold: REAL._releaseTailHold, _noteUserNav: REAL5._noteUserNav, _navigatedSince: REAL5._navigatedSince, _readerActedSince: REAL5._readerActedSince, _setStableHeights: REAL5._setStableHeights, _scrollElStable: REAL5._scrollElStable });
       if (ACTS) v._readerActs = ACTS;
@@ -908,7 +908,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const draw0 = v._onCreateMessage;
       v._onCreateMessage = (m) => { draw0(m); const el = v._elements.get(m.id); if (el && m.id === 'c300') el._box = false; };
       v.revealRecord = () => false; v._traceExpect = (k) => v.log.push(`expect:${k}`);
-      v._fetchMessages = async (o, l) => { if (!v.log.includes('nav:jumpToIndex')) { v.log.push(`fetch(${o},${l}) FAILS`); throw new Error('read failed'); } v.log.push(`fetch(${o},${l})`); return C.slice(o, o + l); }; // the landing's read fails; the put-back's page answers
+      v._fetchMessages = async (o, l) => { if (!v.log.includes('nav:jumpToIndex')) { v.log.push(`fetch(${o},${l}) FAILS`); throw new Error('read failed'); } v.log.push(`fetch(${o},${l})`); return { messages: C.slice(o, o + l), at: o }; }; // the landing's read fails; the put-back's page answers
       v._pinned = false; nc._pass(); globalThis.__cnToasts = [];
       nc._readerLine = () => { const el = v._elements.get('c120'); return el && el.isConnected ? { el, top: 40 } : null; };
       const res = await nc.land(A.id);
@@ -992,7 +992,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         const v = roads(fakeView(C, [A], 100, 150), C), nc = cardsFor(v);
         const gates = [deferred(), deferred()]; let calls = 0;
         Object.assign(v, { _scrollElStable: REAL5._scrollElStable, _navigatedSince: REAL5._navigatedSince, _lastJumpAt: 0 });
-        v._fetchMessages = async (o, l) => { const g = gates[Math.min(calls++, 1)]; v.log.push(`fetch(${o},${l})`); await g.p; return C.slice(o, o + l); }; // the minimap's page on gate 0, the card's reads on gate 1
+        v._fetchMessages = async (o, l) => { const g = gates[Math.min(calls++, 1)]; v.log.push(`fetch(${o},${l})`); await g.p; return { messages: C.slice(o, o + l), at: o }; }; // the minimap's page on gate 0, the card's reads on gate 1
         v._pinned = false; nc._pass();
         v._noteUserNav('minimap'); const first = v.jumpToIndex(200);
         await tick(3);
@@ -1097,7 +1097,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
           _nearestElByTs: () => v._elements.get('c120'), _tsOfRenderedEl: () => 0, _gapElForLine: () => null, _reportVisibleTsRange() { }, _scrollToBottom() { v.log.push('scrollToBottom'); } });
         for (const el of v._elements.values()) { el.scrollIntoView = () => v.log.push('scrollIntoView'); el.contains = () => false; }
         if (newer === 'search') { v._elements.get('c120').dataset.ts = String(C[120].ts); searchOf(v, { file: true, rendered: false }); v._search._messageList = v._messageList; v._search._serverSearchResults = [{ line: 4000, ts: C[120].ts }]; }
-        v._fetchMessages = async (o, l) => { calls++; v.log.push(`fetch(${o},${l})`); await gate.p; return C.slice(o, o + l); };
+        v._fetchMessages = async (o, l) => { calls++; v.log.push(`fetch(${o},${l})`); await gate.p; return { messages: C.slice(o, o + l), at: o }; };
         v._pinned = newer === 'send'; nc._pass();
         const card = nc.land(A.id);                                  // the OLDER press: the card's landing, its read out
         for (let i = 0; i < 60 && calls < 1; i++) await tick(2);
@@ -1262,7 +1262,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       v._noteUserNav('jumpToFileTime'); await v._seekTeleport(4000);           // the first press (a minimap time jump): its teleport FAILS — the notice, its Retry
       const armed = typeof retry === 'function';
       await tick(3);
-      v._fetchMessages = async (o, l) => { calls++; v.log.push(`fetch(${o},${l})`); await gate.p; return C.slice(o, o + l); };
+      v._fetchMessages = async (o, l) => { calls++; v.log.push(`fetch(${o},${l})`); await gate.p; return { messages: C.slice(o, o + l), at: o }; };
       v._pinned = false; nc._pass();
       const landing = nc.land(A.id);                                            // the OLDER press: a needs card landing, its read out
       for (let k = 0; k < 60 && calls < 1; k++) await tick(2);

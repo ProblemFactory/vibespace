@@ -58,7 +58,7 @@ ok('the card target is SOFT (TRIM_SOFT_CARDS) and the zone wins: the bottom loop
 ok('the ceiling is ONE named number ≥ 2000 (fold members are display:none — cheap) and the only thing that removes INSIDE the zone (`must`)', gateOf(/const FOLD_DOM_CEILING = (\d+);/.test(cv)) && Number(cv.match(/const FOLD_DOM_CEILING = (\d+);/)[1]) >= 2000 && verdictOf(/const must = Math\.max\(0, els\.length - FOLD_DOM_CEILING\);/.test(cv)));
 ok('the pre-fix COUNT trim is gone: no `maxRendered` parameter, no three-viewport gate, no bare `.chat-msg` selector (a nested card could match)', !/_trimBottom\(maxRendered/.test(cv) && !/_trimTop\(maxRendered/.test(cv) && !/scrollHeight < list\.clientHeight \* 3/.test(cv) && verdictOf(/querySelectorAll\(':scope > \.chat-msg:not\(\.chat-gap-msg\)'\)/.test(cv)));
 ok('folded cards take the span of the nearest VISIBLE thing above them — _cardPositions, one layout pass, reads only', gateOf(/_cardPositions\(els\) \{/.test(cv)) && verdictOf(/if \(h > 0 && c\.offsetParent !== null\) \{ lastTop = c\.offsetTop; lastBottom = lastTop \+ h; \}/.test(cv)));
-ok('_extendTop grows by the history ABOVE THE VIEWPORT (the restored scrollTop), not the whole window\'s height: a bounded loop (never while pinned, never past the top), doubling the slab, naming the landing once', gateOf(/let slab = count, passes = 0;\s*for \(;;\) \{/.test(cv)) && gateOf(/const short = above < this\._messageList\.clientHeight;/.test(cv)) && gateOf(/if \(!short \|\| this\._pinned \|\| this\._windowStart <= 0 \|\| passes >= FOLD_GROW_PASSES \|\| !msgs\.length\)/.test(cv)) && gateOf(/slab = Math\.min\(200, slab \* 2\);/.test(cv)) && verdictOf(/_trace\('extendTop:grown'/.test(cv)));
+ok('_extendTop grows by the history ABOVE THE VIEWPORT (the restored scrollTop), not the whole window\'s height: a bounded loop (never while pinned, never past the top), doubling the slab, naming the landing once', gateOf(/let slab = count, passes = 0;\s*for \(;;\) \{/.test(cv)) && gateOf(/const short = above < this\._messageList\.clientHeight;/.test(cv)) && gateOf(/if \(!short \|\| this\._pinned \|\| this\._windowStart <= 0 \|\| passes >= FOLD_GROW_PASSES \|\| newStart > askedFrom\)/.test(cv)) && gateOf(/slab = Math\.min\(200, slab \* 2\);/.test(cv)) && verdictOf(/_trace\('extendTop:grown'/.test(cv)));
 ok('_extendBottom grows by the content BELOW THE VIEWPORT — the mirror loop under the same bound', gateOf(/const short = below < list\.clientHeight;/.test(cv)) && gateOf(/if \(!short \|\| this\._windowEnd >= this\._total \|\| passes >= FOLD_GROW_PASSES \|\| !msgs\.length\)/.test(cv)) && verdictOf(/_trace\('extendBottom:grown'/.test(cv)));
 ok('all three incidents are named at the trim (future readers find the bundles)', gateOf(/inc-mtajy6wr/.test(cv)) && gateOf(/inc-mub8xwrb-z57x/.test(cv)) && verdictOf(/inc-mubvu3a4-x8sb/.test(cv)));
 ok('_extendTop measures the fresh slab and folds INSIDE the anchored landing, and trims AFTER it (a trim that reads the restored scrollTop cannot take the anchor with it), re-folding after a trim', verdictOf(/this\._reserveFreshHeights\(fresh\);[\s\S]{0,400}this\._updateRuns\(\);\s*\}\);[\s\S]{0,1600}if \(this\._pinned\) this\._trace\('trimSkipPinned'[\s\S]{0,200}this\._trimBottom\(\); if \(this\._windowEnd !== before\) this\._updateRuns\(\);/.test(cv)));
@@ -1010,7 +1010,7 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
       _statusBar: null, _channelTouches: null, app: null, _search: null,
       _beginHistoryLoad() { return () => { }; }, _reserveFreshHeights() { }, _updateRuns() { }, _applyWheelCarry() { }, _dropWheelCarry() { }, _liftLoadLock() { this._loading = false; },
       _setPinned(p) { this._pinned = p; }, _dropGapSlab() { }, _showHistoryStatus(m) { throw new Error('history status: ' + m); },
-      async _fetchMessages(offset, limit) { return S.slice(offset, offset + limit).map((m) => ({ ...m })); },
+      async _fetchMessages(offset, limit) { return { messages: S.slice(offset, offset + limit).map((m) => ({ ...m })), at: offset }; },
       _withViewportAnchor(fn) { const st = list.scrollTop; const a = list.children.find((e) => e.offsetTop + 100 > st); const off = a ? st - a.offsetTop : 0; fn(); if (a && a.isConnected) { list.scrollTop = a.offsetTop + off; return true; } return false; },
       _renderers: { renderToolMsg: (m) => mkEl(m.id), renderSystemMsg: () => null, addWrapToggles() { }, addOpenInEditorBtn() { } },
     });
@@ -1093,7 +1093,7 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
         async _fetchMessages(start, count) {
           // the browser delivers the wheel's own scroll while the first slab is in flight: the handler's decision, applied as it applies it
           if (!verdicts.length) { const d = this._repinVerdict(true); verdicts.push(d); if (d === 'repin') this._pinned = true; }
-          return Array.from({ length: count }, (_, i) => ({ id: 'm' + (start + i) }));
+          return { messages: Array.from({ length: count }, (_, i) => ({ id: 'm' + (start + i) })), at: start };
         },
         _withViewportAnchor(fn) { const n0 = list._slabs.length; fn(); const n = list._slabs[n0] || 0; contentPx += n * PX_PER_RECORD; list.scrollTop += n * PX_PER_RECORD; return true; },
       });
@@ -1134,7 +1134,7 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
         _reserveFreshHeights() {}, _updateRuns() {}, _trimBottom() { return 0; }, _scheduleAxSync() {}, _liftLoadLock() {},
         _scrollToBottom() { this._retailed = (this._retailed || 0) + 1; list.scrollTop = list.scrollHeight - CHB; },
         _showHistoryStatus(msg) { errors.push(String(msg)); },
-        async _fetchMessages(start, count) { return Array.from({ length: count }, (_, i) => ({ id: 'm' + (start + i) })); },
+        async _fetchMessages(start, count) { return { messages: Array.from({ length: count }, (_, i) => ({ id: 'm' + (start + i) })), at: start }; },
         // the anchored restore keeps the anchor where it was — as far as the list's range allows (a browser clamps scrollTop)
         _withViewportAnchor(fn) { const n0 = list._slabs.length; fn(); const add = (list._slabs[n0] || 0) * PX_PER_RECORD; contentPx += add; list.scrollTop = Math.min(list.scrollTop + add, Math.max(0, contentPx - CHB)); return true; },
       });
@@ -1525,7 +1525,7 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
     const calls = { add: 0, full: [], status: 0 };
     const v = Object.assign(Object.create(CV.prototype), {
       _windowEnd: windowEnd, _windowStart: 0, _total: total, _disposed: false, _pinned: false, _search: null, _gapMinimapActive: gap,
-      _messages: [{ id: 'last' }], _fetchMessages: async () => [{ id: 'last' }, ...missed], _onCreateMessage() { }, _updatePosIndicator() { }, _showHistoryStatus() { calls.status++; }, _trace() { },
+      _messages: [{ id: 'last' }], _fetchMessages: async (at) => ({ messages: [{ id: 'last' }, ...missed], at }), _onCreateMessage() { }, _updatePosIndicator() { }, _showHistoryStatus() { calls.status++; }, _trace() { },
       _chatMinimap: { addTurn() { calls.add++; }, appendFullTurn(t, o) { calls.full.push({ t, o }); }, setViewport() { } },
     });
     const rnd = Math.random; Math.random = () => 0;   // the catch-up's own stagger (Math.random() × 400 ms) at 0: the leg awaits the work, never a sleep
@@ -1540,7 +1540,7 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
   // the reader's F1: a window TRIMMED at its bottom (paged up) re-fetches its own tail — those turns are on the map
   const trimmed = await catchUp(ChatView, true, { windowEnd: 8, total: 10 }); // fetched from 8: indices 8, 9 known, 10 new
   ok(`…a trimmed window's re-fetched tail is not handed again — only the turn past the total the view knew (${trimmed.full.length}: ${trimmed.full.map((c) => c.t.ts).join(', ')})`, trimmed.full.length === 1 && trimmed.full[0].t.ts === 5002);
-  const LINE = "        if (this._gapMinimapActive && missedStart + i >= knownTotal && m.role === 'user' && !m.imageAttachment) this._chatMinimap.appendFullTurn({ turnIndex: m.turnIndex, ts: m.ts, role: 'user', ...turnPreviewOf(m) }, { once: true });\n";
+  const LINE = "        if (this._gapMinimapActive && next + i >= knownTotal && m.role === 'user' && !m.imageAttachment) this._chatMinimap.appendFullTurn({ turnIndex: m.turnIndex, ts: m.ts, role: 'user', ...turnPreviewOf(m) }, { once: true });\n";
   ok('…the control\'s anchor is in chat-view.js once', cv.split(LINE).length === 2);
   const { pathToFileURL } = await import('node:url');
   const pre = await import(pathToFileURL(MUT.write('src/lib/chat-view.js', editAnchor(cv, LINE, '', "src/lib/chat-view.js"), 'nofull', { esm: true })).href);
@@ -1689,8 +1689,8 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
       _total: 300, _windowGen: 1, _residentGen: 0, _traces: [],
       _noteUserNav() { }, _trace(tag) { this._traces.push(tag); }, _traceExpect() { }, _beginHistoryLoad() { return () => { }; },
       _readerActs() { return []; },   // the reader moved nothing meanwhile (the tail jump's own stale check stays quiet)
-      async _fetchMessages() { await gate; return Array.from({ length: 50 }, (_, i) => ({ id: 'm' + i })); },   // a page that holds the target: an answer without it clears nothing (r15242 (a), test-chat-press-lands)
-      async _fetchMessagePage() { await gate; return { messages: [{ id: 'm0' }] }; },
+      async _fetchMessages(at) { await gate; return { messages: Array.from({ length: 50 }, (_, i) => ({ id: 'm' + i })), at }; },   // a page that holds the target: an answer without it clears nothing (r15242 (a), test-chat-press-lands)
+      async _fetchMessagePage(at) { await gate; return { messages: [{ id: 'm0' }], at }; },
       _messageList: { querySelectorAll() { cleared++; return []; } },
       _resetGapAfterJump() { throw new Error('past the drop'); },
     });

@@ -1189,20 +1189,20 @@ export class NeedsCards {
     let cut = cutOff(view._messages);
     const fromFirst = async () => !cut && await view._listFromFirst?.();
     const readPage = async (offset, limit) => {
-      let msgs;
+      let page;
       if (stale()) throw new Error('the landing is over');
       if (this._aboveList(item)) throw new Error('above the list');
-      try { msgs = await view._fetchMessages(offset, limit); } catch (e) { read[e?.code === 'resident-moved' ? 'crossed' : 'failed'] = true; throw e; }
-      cut = cut || cutOff(msgs);
+      try { page = await view._fetchMessages(offset, limit); } catch (e) { read[e?.code === 'resident-moved' ? 'crossed' : 'failed'] = true; throw e; }
+      cut = cut || cutOff(page.messages);
       if (view._disposed) throw new Error('the view is gone');
-      return (msgs || []).map(leanRecord);
+      return { rows: page.messages.map(leanRecord), at: page.at };
     };
     let start = view._windowStart || 0, end = Number.isFinite(view._windowEnd) ? view._windowEnd : null, rows = null;
     if (view._teleported) { // a page drawn by its lines stands in no index: the list is read from its end, and the page stays on screen
       const total = Number(view._total) || 0;
       if (!(total > 0)) return null;
       start = Math.max(0, total - 200);
-      try { rows = await readPage(start, total - start); } catch { return null; }
+      try { ({ rows, at: start } = await readPage(start, total - start)); } catch { return null; }
       end = start + rows.length;
     }
     return filingIndex(item, readPage, { start, end, total: Number.isFinite(view._total) ? view._total : null, rows: rows || this._records(), onHit, fromFirst });
@@ -1231,7 +1231,7 @@ export class NeedsCards {
       const file = view._gapMapFile || null, turns = view._chatMinimap?.fileTurns?.();
       let moved = false, until = Math.max(newest(this._records()), Number(view._convoLastTs) || 0);
       // a page drawn by its lines holds none of the list's cards, and an item filed in the newest turn is past all the map knows: the list's last card is asked for
-      if (view._teleported && !stale() && turnSpan(item, turns).next === Infinity) try { until = Math.max(until, newest(await view._fetchMessages(Math.max(0, (Number(view._total) || 0) - 1), 1))); } catch { read.failed = true; }
+      if (view._teleported && !stale() && turnSpan(item, turns).next === Infinity) try { until = Math.max(until, newest((await view._fetchMessages(Math.max(0, (Number(view._total) || 0) - 1), 1)).messages)); } catch { read.failed = true; }
       const readLines = async (line, count) => {
         const p = stale() ? null : await view._readLines(line, count, file);
         if (p && !p.miss) return { from: p.from, to: p.to, rows: p.messages.map((m) => ({ ...leanRecord(m), line: m.srcLine })), holes: p.messages.some((m) => m?.content?.[0]?.say === 'earlier-not-here') };

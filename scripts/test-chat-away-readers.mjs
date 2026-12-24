@@ -67,8 +67,8 @@ const viewOf = (Of, msgs, { end, total, ...over } = {}) => {
     _scheduleAxSync() { }, _liftLoadLock() { }, _forceScrollToBottom() { }, _resetGapAfterJump() { this._teleported = false; }, _noteUserNav() { }, _applyElementMarks() { }, _turnSeqNote() { }, _applyInitHealth() { }, _fillHole() { },
     _withViewportAnchor(fn) { fn(); return true; }, _trimBottom() { }, _historyAtOn: () => false, _updatePosIndicator() { }, _chatMinimap: { setViewport() { }, addTurn() { } }, _normEpoch: 'e1',
     _onCreateMessage(m) { this._messages.push(m); this._syncReviewAvailability(); const el = this._messageList.appendChild(new Card(m)); this._elements.set(m.id, el); const live = this._noteCollabHeadPainted(m.id, this._liveCollabId() === m.id); if (el.head) el.head.textContent = collabHeadText(collabTrafficStats(m.collab), { live }); },   // Review, then the renderer's own question (isCollabLive), each asked where the page asks it: the card stands in the list, the window's end has not moved
-    async _fetchMessages(at, n) { seen.asks.push([at, n]); return this.hub.slice(at, at + n); },
-    async _fetchMessagePage(at, n) { seen.asks.push([at, n]); return { messages: this.hub.slice(at, at + n), total: this.hub.length }; },
+    async _fetchMessages(at, n) { seen.asks.push([at, n]); return { messages: this.hub.slice(at, at + n), at }; },
+    async _fetchMessagePage(at, n) { seen.asks.push([at, n]); return { messages: this.hub.slice(at, at + n), at, total: this.hub.length }; },
     ...over,
   });
   return { v, seen, head: (id) => v._elements.get(id)?.head?.textContent ?? null, done: () => v._stopCollabTick() };

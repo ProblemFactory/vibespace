@@ -615,7 +615,7 @@ const tsOf = (r) => Number(r && r.ts) || 0;
 /** THE LANDING's read (lane needs-card-tail — R2: a chip row, R5: a For-you door, whose ask was filed outside what the chat
  *  has loaded): where in the WHOLE conversation is the record that filed `item`? The loaded window (`rows` = its lean records
  *  in display order, `start`/`end` = its first record's index and the one past its last, `total` = the conversation's count)
- *  first; else the history read a page at a time by `readPage(offset, limit)` → lean records, TOWARD the filing (round 2: a
+ *  first; else the history read a page at a time by `readPage(offset, limit)` → { rows: lean records, at: the first one's own index }, TOWARD the filing (round 2: a
  *  landing read only upward, and an ask filed BELOW a window loaded mid-history — after any landing, search or minimap jump
  *  — was called «no record»):
  *    DOWN from the window's end — nothing loaded lies past the filing and the conversation goes on;
@@ -639,34 +639,37 @@ async function filingIndex(item, readPage, { start = 0, end = null, total = null
   if (Array.isArray(rows)) { const k = hit(win, s0, e0 < t0); if (k != null) return k; }
   // DOWN: the filing lies after what is loaded
   if (e0 < t0 && !past(win)) {
-    const ctx = win.slice(-200), base = e0 - ctx.length, got = [];
-    let from = e0, found = false, ended = false;
+    let ctx = win.slice(-200), base = e0 - ctx.length, got = [], from = e0, found = false, ended = false, gap = false;
     for (let n = 0; from < t0 && n < pages; n++) {
-      let rs;
-      try { rs = await readPage(from, Math.min(page, t0 - from)); } catch { return null; }
+      let p;
+      try { p = await readPage(from, Math.min(page, t0 - from)); } catch { return null; }
+      const rs = p && p.rows;
       if (!Array.isArray(rs)) return null;
       if (!rs.length) { ended = true; break; } // the conversation ends sooner than it was counted
-      got.push(...rs); from += rs.length;
+      if (p.at !== from) { ctx = []; got = []; base = p.at; gap = true; } // it begins elsewhere than it was asked for (主开发 r16897 (2b)): what lies between was not read, and what was read before is not beside it
+      got.push(...rs); from = p.at + rs.length;
       if (past(rs)) { found = true; break; } // a record past the filing (+ the skew margin): the filing lies inside what was read
     }
     if (!found && !ended && from < t0) return null; // out of pages
+    if (gap && !(tsOf(got.find((r) => tsOf(r))) <= at - FILED_WINDOW_MS)) return null; // the call that filed it may stand in what was not read: its neighbour is no answer
     return hit([...ctx, ...got], base, found && from < t0); // found, or the conversation's end reached (the filing at its very end)
   }
   // UP: the filing lies before what is loaded
   let top = s0, next = win.slice(0, 40);
   for (let n = 0; top > 0 && n < pages; n++) {
     const from = Math.max(0, top - page);
-    let rs;
-    try { rs = await readPage(from, top - from); } catch { return null; }
-    if (!Array.isArray(rs) || !rs.length) return null;
+    let p;
+    try { p = await readPage(from, top - from); } catch { return null; }
+    const rs = p && p.rows;
+    if (!Array.isArray(rs) || !rs.length || p.at + rs.length !== top) return null; // nothing came, or it ends before the records that were read
     const first = rs.find((r) => tsOf(r));
-    top = from;
-    if (from > 0 && first && tsOf(first) > at + SKEW_MS) { next = rs.slice(0, 40); continue; } // the whole page came after the filing
-    if (from > 0 && first && tsOf(first) > at - SKEW_MS) { next = [...rs, ...next]; continue; } // its first record inside the skew margin: the page above too
+    top = p.at;
+    if (top > 0 && first && tsOf(first) > at + SKEW_MS) { next = rs.slice(0, 40); continue; } // the whole page came after the filing
+    if (top > 0 && first && tsOf(first) > at - SKEW_MS) { next = [...rs, ...next]; continue; } // its first record inside the skew margin: the page above too
     const seg = [...rs, ...next]; // contiguous: the page, then the records that follow it
-    const k = hit(seg, from, true);
+    const k = hit(seg, top, true);
     if (k != null) return k;
-    return from === 0 && past(seg) && await fromFirst() === true ? -1 : null;
+    return top === 0 && past(seg) && await fromFirst() === true ? -1 : null;
   }
   if (top > 0) return null;
   return past(win) && await fromFirst() === true ? -1 : null; // the window starts at the first record and lies after the filing

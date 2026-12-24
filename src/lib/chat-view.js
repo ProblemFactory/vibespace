@@ -35,6 +35,7 @@ const AT_NEED_WAIT_MS = 3000;
 const pressKeyOf = (row) => (!row ? null : row.dataset?.key ? 'k:' + row.dataset.key : 'm:' + (row.closest?.('[data-msg-id]')?.dataset?.msgId || '') + '|' + (row.textContent || ''));
 import { stampAt as when, num, span, stampSpan, clockOf, dateOf } from './page-time.js';
 import { reaskNext, retryAtOf, endsNotFound } from './history-reask.js';
+import { HISTORY_FLOOR } from '../history-at.js';   // E8 cut (ii): the hub's list may begin later than the conversation (src/server/history-floor.js)
 import { COPY_STANDS, COPY_ASK_MS } from './history-reask.js';   // B-1309 step A: a window drawn from a copy that stands still
 import { readerKindOf, readerFinal, readerAskWords, readerLineWords } from './reader-words.js'; // row B-422c (r3077): the reader's refusal in the words of the cause it has // row B-422c (r1461): the page's re-ask of a history «not loaded» — PURE // lane ui-language: the ONE formatter of a time / number a person reads
 import { valueWord } from './value-words.js'; // lane ui-language: the message details' stored values in words (the walk's chat-core-4)
@@ -324,6 +325,9 @@ let attachIdSeq = 0;
 /** WHO ASKS (row B-0577): THE WINDOW — a conversation its person opened or acted in asks as the person in all it sends again (a socket that came
  *  back, a cut, a stall, the re-ask's clock, the hub's word); one that a layout laid and nobody touched asks by itself (late-focus.js asksByItself) */
 const askedAgain = (view, press = false) => itselfWord(!press && asksByItself(view.winInfo, view.app));
+/** A PAGE THAT LIES BELOW THE HUB's LIST, REFUSED BY ITS NAME (主开发 r16897 (2b)): `said` = the hub's word to a window that reads about a floor (the floor,
+ *  the list's count); null = the bare refusal an ask gets that did not say so. Never an empty page: that reads as «No earlier messages» */
+const floorRefusal = (said) => Object.assign(new Error(t('Couldn\'t load that part of the conversation')), { code: HISTORY_FLOOR, bare: !said, floor: said?.historyFloor || null, total: said?.total });
 /** a history window's own question to the hub (`history-ask`), by the view it is, and who asks */
 const viewAsk = (spec, view) => ({ type: 'history-ask', sessionId: spec.sessionId, viewOnly: true, backend: spec.backend, backendSessionId: spec.backendSessionId, claudeSessionId: spec.claudeSessionId, cwd: spec.cwd, host: spec.host, ...askedAgain(view) });
 // The fresh-height reservation's hold (see _reserveFreshHeights / _cvHoldIO): a
@@ -3654,14 +3658,12 @@ class ChatView {
   }
 
   // Fetch a range of messages from server (`byItself`: false at a person's press; else the window's own word — row B-0577)
-  async _fetchMessages(offset, limit, { byItself, quietRefusal = false } = {}) {
-    const data = await this._fetchMessagePage(offset, limit, { byItself, quietRefusal });
-    return data.messages || [];
-  }
+  // → { messages, at, total }: THE ANSWER SAYS WHERE ITS FIRST CARD STANDS (`at`), and every asker lays it there, never where it was asked (主开发 r16897 (2b); row B-54e3)
+  async _fetchMessages(offset, limit, { byItself, quietRefusal = false } = {}) { return this._fetchMessagePage(offset, limit, { byItself, quietRefusal }); }
 
   async _fetchMessagePage(offset, limit, { withStatus = false, applyTotal = true, end = false, signal = null, quietRefusal = false, byItself = asksByItself(this.winInfo, this.app) } = {}) {
     const { backend, backendSessionId, cwd, host } = this._getSessionIds();
-    if (!backendSessionId) return { messages: [], total: 0 };
+    if (!backendSessionId) return { messages: [], at: offset, total: 0 };
     const query = new URLSearchParams({
       backend: backend || 'claude',
       backendSessionId,
@@ -3683,6 +3685,7 @@ class ChatView {
     // the body happened to parse, `messages` was absent → [] → the caller read
     // it as "no more history" and pagination silently died. Throw instead so
     // the scroll paths can surface a retry row (静默失败零容忍).
+    if (res.status === 409 && (await res.json().catch(() => null))?.code === HISTORY_FLOOR) throw floorRefusal(null);   // the hub's list begins later than this ask, and the ask did not say that it reads about that
     if (!res.ok) throw Object.assign(new Error(t('Server error {code}', { code: res.status })), { away: res.status > 501 });   // `away`: no hub was there to answer (src/lib/chat-picture.js asks once more)
     const data = await res.json();
     // row B-422c: a history the transcript reader refused (its kept copy, or nothing) is a FAILED fetch — the view that stands is never
@@ -3695,10 +3698,11 @@ class ChatView {
     // E8 (b) (主开发 r12487 (b)): the hub cannot have the list this view drew any more (it was restarted, the file is another one, or grew past
     // the bound): no page of another list is drawn here, the view is drawn again (the re-anchor), said once
     if (data && data.refused === 'resident-moved') { this._residentMoved(askedWith); throw Object.assign(new Error(t('This window lost its place in the history, so it is drawn again from the newest messages.')), { code: 'resident-moved' }); }
+    if (data && data.refused === HISTORY_FLOOR) throw floorRefusal(data);   // by its name, never an empty page: that is «No earlier messages»
     if (askedWith && data && askedWith === this._residentMark) this._residentAnswered();
     // B-437e: a card counted while this page was on its way is past the total it was cut at: that total never takes it back (the window would pass for the end)
     if (applyTotal && gen === this._windowGen && typeof data.total === 'number') this._total = this._total > totalAsked ? Math.max(this._total, data.total) : data.total; // of the list its places were counted in (B-1309 step A: one drawn anew meanwhile has its own) (a tail fetch applies its own once its slab is the view — r4)
-    return data;
+    return { ...data, messages: data.messages || [], at: Number.isInteger(data.first) ? data.first : offset };   // `first`: the hub says it where its list begins later than position 0 (src/transcript-service.js floorSaid)
   }
 
   // ── History-load transition + failure surface ──
@@ -4194,7 +4198,8 @@ class ChatView {
       const gen = this._windowGen;
       // A failed fetch (server restart mid-scroll) must NOT leave _loading stuck
       // true forever — that permanently blocks all pagination. The finally resets it.
-      const msgs = await this._fetchMessages(askedFrom, top - askedFrom, { quietRefusal: quiet });
+      const page = await this._fetchMessages(askedFrom, top - askedFrom, { quietRefusal: quiet });
+      const whole = page.at + page.messages.length === top, msgs = whole ? page.messages : [];   // …AND IS LAID ONLY WHERE IT REACHES THE WINDOW's FIRST CARD (主开发 r16897 (2b)): cards that end before it stood right above it, with a stretch missing between that nobody saw
       const newStart = top - msgs.length;   // THE WINDOW's EDGE MOVES BY WHAT CAME, never to where it was asked (主开发 r16806; the end: _extendBottom, jumpToIndex): a shorter answer left a hole nobody was told of
       if (this._windowMoved(gen, 'top', newStart)) break;
 
@@ -4278,10 +4283,10 @@ class ChatView {
       this._scheduleAxSync('extendTop');
       if (this._search?.hasHighlight) this._search.applyHighlightLayer();
       passes++;
-      if (newStart > askedFrom) { if (!quiet) this._showHistoryStatus(t('Couldn\'t load earlier messages'), { kind: 'error', about: 'above', retry: () => this._extendTop(count, { index }) }); break; }   // less came than stands above: said, and no further page is laid over the gap
+      if (!whole) { if (!quiet) this._showHistoryStatus(t('Couldn\'t load earlier messages'), { kind: 'error', about: 'above', retry: () => this._extendTop(count, { index }) }); break; }   // less came than stands above: said, and no further page is laid over the gap
       this._edgeWhole?.('above');
       const short = above < this._messageList.clientHeight;
-      if (!short || this._pinned || this._windowStart <= 0 || passes >= FOLD_GROW_PASSES || !msgs.length) { if (passes > 1) this._trace('extendTop:grown', { passes, ws: this._windowStart, st: above, sh: this._messageList.scrollHeight, ch: this._messageList.clientHeight }); break; }
+      if (!short || this._pinned || this._windowStart <= 0 || passes >= FOLD_GROW_PASSES || newStart > askedFrom) { if (passes > 1) this._trace('extendTop:grown', { passes, ws: this._windowStart, st: above, sh: this._messageList.scrollHeight, ch: this._messageList.clientHeight }); break; }
       slab = Math.min(200, slab * 2);
       }
       this._askBack?.();   // a half-written answer kept aside: its card may stand here now (src/lib/chat-place.js)
@@ -5303,7 +5308,7 @@ class ChatView {
       const from = this._windowEnd, asked = Math.min(this._total, from + slab);
       const gen = this._windowGen;
       // finally resets _loading even if the fetch rejects — else pagination locks.
-      const msgs = await this._fetchMessages(from, asked - from, { quietRefusal: quiet });
+      const page = await this._fetchMessages(from, asked - from, { quietRefusal: quiet }), msgs = page.at === from ? page.messages : [];   // one that begins later than the window ends is not laid on: what lies between is in no list
       const end = Math.max(from, Math.min(this._total, from + msgs.length));   // what came, as the page up; never past the count the answer said, nor back above the cards that are drawn
       if (this._windowMoved(gen, 'bottom', end)) break;
 
@@ -5856,13 +5861,14 @@ class ChatView {
     const asked = Math.min(this._total, start + windowSize);
     // Fetch BEFORE clearing the DOM, and abort the jump on failure — a throw
     // past this point would leave the view wiped with nothing rendered.
-    let msgs;
+    let got;
     const endLoad = page ? () => { } : this._beginHistoryLoad(t('Loading messages…'));
     const movesAsked = this._residentGen;   // r12651 b2: the view's resident moves this jump asked under — a move since (its redraw) leaves its answer unused
-    try { msgs = page ? page.messages : await this._fetchMessages(start, asked - start); }
+    try { got = page ? { messages: page.messages, at: start } : await this._fetchMessages(start, asked - start); }
     catch (e) {
       if (stale && stale()) return false;
       if (e?.code === 'resident-moved') return false;   // E8 (b): the view is drawn again from the read that stands (_residentMoved)
+      if (id != null && e?.code === HISTORY_FLOOR) return miss(0);   // the asked card is in the list no more: its caller has another road (chat-view-seek _jumpToFileTime)
       this._showHistoryStatus(t('Couldn\'t load that part of the conversation'), {
         kind: 'error', retry: again || (() => this.jumpToIndex(targetIdx)),
       });
@@ -5870,8 +5876,8 @@ class ChatView {
     } finally { endLoad(); }
     if (stale && stale()) { this._trace('jumpToIndex:stale', { idx: targetIdx }); return false; } // a newer press / the reader's own move came first
     if (movesAsked !== this._residentGen) { this._trace('jumpToIndex:moved', { idx: targetIdx }); return false; }   // r12651 b2: the view's resident moved since this ask (an answer of the old read never replaces the slab of the new)
-    const at = id != null ? msgs.findIndex((m) => m && m.id === id) : targetIdx - start;   // r15242 (a): the target, looked for before anything is cleared
-    const end = start + msgs.length;   // what came, as the pages up and down (_extendTop, _extendBottom)
+    const { messages: msgs, at: from } = got, at = id != null ? msgs.findIndex((m) => m && m.id === id) : targetIdx - from;   // r15242 (a): the target, looked for before anything is cleared; both edges and its place by the answer's own (主开发 r16897 (2b))
+    const end = from + msgs.length;   // what came, as the pages up and down (_extendTop, _extendBottom)
     if (!(at >= 0 && at < msgs.length)) return miss(msgs.length);
     this._letSlabIn?.('jumpToIndex');   // a press made before the picture began: its page is the new list's
 
@@ -5883,7 +5889,7 @@ class ChatView {
     this._elements.clear();
     this._renderedMsgIds.clear();
     this._messages = [];
-    this._windowStart = start;
+    this._windowStart = from;
     this._windowEnd = end;
     this._setPinned(false, 'jumpToIndex');
 
@@ -5966,18 +5972,18 @@ class ChatView {
     const endLoad = this._beginHistoryLoad(t('Loading messages…'));
     const movesAsked = this._residentGen;   // r12651 b2: as jumpToIndex — a move of the view's resident since this ask leaves its answer unused
     try {
-      let page = await this._fetchMessagePage(start, known - start, { applyTotal: false });
+      let page = await this._fetchMessagePage(start, known - start, { applyTotal: false }).catch((e) => { if (e?.code === HISTORY_FLOOR && Number.isFinite(e.total)) return { messages: [], at: start, total: e.total }; throw e; });   // the hub's list begins later than all of this page: the refusal says how long it is, and the page is asked for by that
       // THE TAIL IS THE SERVER'S (inc-mvl02dkn-gop0): the slab above is sized by
       // OUR count, and a count that fell short (a create that rendered no card is
       // never counted) ends the slab before the conversation does — the newest
       // messages were missing from the view ↓ had just "pinned". The answer names
       // the server's total: past the slab ⇒ fetch the slab that ends there.
-      if (Number.isFinite(page?.total) && page.total > start + (page.messages || []).length) {
-        this._trace('tailRefetch', { known, total: page.total, start, n: (page.messages || []).length });
+      if (Number.isFinite(page.total) && page.total > page.at + page.messages.length) {
+        this._trace('tailRefetch', { known, total: page.total, start, n: page.messages.length });
         start = Math.max(0, page.total - windowSize);
         page = await this._fetchMessagePage(start, page.total - start, { applyTotal: false });
       }
-      msgs = page?.messages || [];
+      ({ messages: msgs, at: start } = page);
     }
     catch (e) {
       if (call !== this._tailCall) return;   // a newer tail call answers for the view
@@ -9098,15 +9104,15 @@ class ChatView {
     if (hole || (!this._teleported && missedStart >= knownTotal)) this._missed = ask;
     // same stagger rationale as the epoch reset above — N windows × 200
     // messages rendered in one tick is the non-restart reconnect freeze
-    return this._fetchMessages(from, 200, press ? { byItself: false } : undefined).then(msgs => new Promise((res) => setTimeout(() => res(msgs), Math.random() * 400))).then(msgs => {
+    return this._fetchMessages(from, 200, press ? { byItself: false } : undefined).then(page => new Promise((res) => setTimeout(() => res(page), Math.random() * 400))).then(({ messages: msgs, at }) => {   // `at`: where the answer begins, by its own word
       if (this._disposed || (this._catchUp && this._catchUp !== ask)) return;   // a later ask answers for the page
       if (this._catchUp && !this._teleported) {   // (none: the window was drawn anew meanwhile, from the hub's list)
         const n = this._windowEnd - from, own = n > 0 ? this._messages.slice(this._messages.length - n) : [];
         // THEY FIT where the hub's list, from that card on, is what stands here and then what is missing. Not so: a card came live since (they belong above
         // it), a message waits at the end (they went above it), a card moved, the end was let go of. Then nothing is drawn, and the page keeps the mark
-        const fits = this._windowEnd >= missedStart && msgs.length >= missedStart - from && own.every((m, i) => !msgs[i] || msgs[i].id === m.id);
+        const fits = this._windowEnd >= missedStart && at === from && msgs.length >= missedStart - from && own.every((m, i) => !msgs[i] || msgs[i].id === m.id);
         // …and a cut among them: this fetch strikes none of the cards that stand here, so the window is drawn anew at once, whoever reads it
-        const struck = msgs.some((m, i) => m && m.noticeKind === 'rewound' && from + i >= knownTotal);
+        const struck = msgs.some((m, i) => m && m.noticeKind === 'rewound' && at + i >= knownTotal);
         if (!fits || struck) {
           ask.out = false; this._missed = ask;
           if (struck || press || this._pinned) { this._fillHole(struck ? 'missed-cut' : 'missed-late'); return; }
@@ -9134,15 +9140,15 @@ class ChatView {
       this._chatMinimap.setViewport(this._windowStart, this._windowEnd, this._total);
       this._updatePosIndicator();
       // Missed user turns also belong on the minimap
-      const came = msgs.slice(missedStart - from);
+      const next = Math.max(missedStart, at), came = msgs.slice(next - at);
       for (let i = 0; i < came.length; i++) {
         const m = came[i];
-        if (m.role === 'user' && !m.imageAttachment && !this._chatMinimap.holdsTurn?.(m.ts)) this._chatMinimap.addTurn({ turnIndex: m.turnIndex, startIdx: missedStart + i, ts: m.ts, role: 'user', ...turnPreviewOf(m) }, this._total); // lane minimap-person-rows: the live append's facts (preview + the person-row verdict) — it listed «(empty)», as the person's
+        if (m.role === 'user' && !m.imageAttachment && !this._chatMinimap.holdsTurn?.(m.ts)) this._chatMinimap.addTurn({ turnIndex: m.turnIndex, startIdx: next + i, ts: m.ts, role: 'user', ...turnPreviewOf(m) }, this._total); // lane minimap-person-rows: the live append's facts (preview + the person-row verdict) — it listed «(empty)», as the person's
         // B-4735: a huge session's (full-extent) minimap takes the missed turns too — addTurn is a no-op there, and the live
         // append's own appendFullTurn never runs for them (the catch-up renders under _loadingHistory); only past knownTotal
         // (a trimmed window's tail is re-fetched too — its turns are on the map already), once by instant
-        if (this._gapMinimapActive && missedStart + i >= knownTotal && m.role === 'user' && !m.imageAttachment) this._chatMinimap.appendFullTurn({ turnIndex: m.turnIndex, ts: m.ts, role: 'user', ...turnPreviewOf(m) }, { once: true });
-        if (this._gapMinimapActive) this._chatMinimap.knowTurn?.(m, missedStart + i);   // 主开发 r15242 (b): as the live append's (a card with no row of its own: nothing)
+        if (this._gapMinimapActive && next + i >= knownTotal && m.role === 'user' && !m.imageAttachment) this._chatMinimap.appendFullTurn({ turnIndex: m.turnIndex, ts: m.ts, role: 'user', ...turnPreviewOf(m) }, { once: true });
+        if (this._gapMinimapActive) this._chatMinimap.knowTurn?.(m, next + i);   // 主开发 r15242 (b): as the live append's (a card with no row of its own: nothing)
       }
       if (this._search?.hasHighlight) this._search.applyHighlightLayer();
       if (this._pinned) this._scrollToBottom();

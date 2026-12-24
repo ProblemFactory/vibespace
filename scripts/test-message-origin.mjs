@@ -549,7 +549,7 @@ console.log('§4 THE CENSUS — every role === \'user\' site in src/lib/ reads t
     ['src/lib/chat-view.js', "if (msg.role === 'user' && !msg.imageAttachment) {", true],
     ['src/lib/chat-view.js', "this._renderers?.resolveContextFullCards && isCompactSummaryText(", 'the compaction marks retire the "Prompt is too long" cards by the summary\'s own text rule (isCompactSummaryText — personRow asks it for a record nobody typed): a retirement of advice cards, not a list of who wrote what'],
     ['src/lib/chat-view.js', "if (m.role === 'user' && !m.imageAttachment && !this._chatMinimap.holdsTurn?.(m.ts)) this._chatMinimap.addTurn(", true],
-    ['src/lib/chat-view.js', "if (this._gapMinimapActive && missedStart + i >= knownTotal && m.role === 'user' && !m.imageAttachment) this._chatMinimap.appendFullTurn(", true], // B-4735
+    ['src/lib/chat-view.js', "if (this._gapMinimapActive && next + i >= knownTotal && m.role === 'user' && !m.imageAttachment) this._chatMinimap.appendFullTurn(", true], // B-4735
     ['src/lib/chat-view.js', "const own = !requestId && ids.slice(0, ids.indexOf(late.msgId))", 'whose take-back it is (B-437e): any user record, whoever wrote it, begins a turn, so a cut that takes one before the pressed message is not that press\'s; no list of the person\'s words'],
     ['src/lib/chat-view.js', "if (this._shownTo && !this._loadingHistory && msg.role === 'user' && this._awayFromEnd()) this._shownTo = null;", 'what this page has shown (B-437e): any user record, whoever wrote it, begins a turn that an older part does not show; no list of the person\'s words'],
     ['src/lib/search-window.js', "const hitWho = (h) => (h.role === 'user'", true], // B-19bd (was a NAMED GAP): the index keeps the verdict per row
@@ -559,7 +559,7 @@ console.log('§4 THE CENSUS — every role === \'user\' site in src/lib/ reads t
     "src/lib/chat-view.js|if (msg.role === 'user' && !msg.imageAttachment) {": (s) => /role: 'user', \.\.\.turnPreviewOf\(msg\) \};/.test(s),
     "src/lib/chat-view.js|if (m.role === 'user' && !m.imageAttachment && !this._chatMinimap.holdsTurn?.(m.ts)) this._chatMinimap.addTurn(": (s) => /\.\.\.turnPreviewOf\(m\) \}, this\._total\)/.test(s),
     "src/lib/search-window.js|const hitWho = (h) => (h.role === 'user'": (s) => /h\.other \? otherWord\(h\.other\)/.test(s) && /const v = AN\.personRow\(m\); return v\.person \? null : v\.why;/.test(read('src/search-index-worker.js')) && /who: whoWrote\(m\)/.test(read('src/server/search-index.js')),
-    "src/lib/chat-view.js|if (this._gapMinimapActive && missedStart + i >= knownTotal && m.role === 'user' && !m.imageAttachment) this._chatMinimap.appendFullTurn(": (s) => /appendFullTurn\(\{ turnIndex: m\.turnIndex, ts: m\.ts, role: 'user', \.\.\.turnPreviewOf\(m\) \}, \{ once: true \}\);/.test(s) };
+    "src/lib/chat-view.js|if (this._gapMinimapActive && next + i >= knownTotal && m.role === 'user' && !m.imageAttachment) this._chatMinimap.appendFullTurn(": (s) => /appendFullTurn\(\{ turnIndex: m\.turnIndex, ts: m\.ts, role: 'user', \.\.\.turnPreviewOf\(m\) \}, \{ once: true \}\);/.test(s) };
   const ROLE_RE = /\brole\s*[!=]==?\s*['"]user['"]/;
   const libDir = path.join(REPO, 'src/lib');
   const hits = [];

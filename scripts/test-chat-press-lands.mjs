@@ -174,13 +174,17 @@ await leg('§1 a card put in above it while the reader stands in history', async
 await leg('§1 a reconnect\'s catch-up', async () => {
   const catchUp = async (Of) => {
     const map = Object.assign(Object.create(ChatMinimap.prototype), { _fullExtent: null, _turnMap: [{ ts: NEW_TURN.ts, role: 'user', startIdx: 300 }], _total: 301, _markerByTurn: new Map(), _minimap: { classList: { contains: () => true } }, setViewport() { }, updateThumb() { } });
-    const { v, seen } = viewOf(Of, { _chatMinimap: map, _gapMinimapActive: false, _total: 301, _pinned: false, _onCreateMessage() { }, async _fetchMessages(from) { return [{ id: 's:u:9', role: 'user', ts: live(9).ts }, NEW_TURN].slice(from - 299); } });   // the hub's list from the place it is asked for: 299 is the last card that stands here
+    const { v, seen } = viewOf(Of, { _chatMinimap: map, _gapMinimapActive: false, _total: 301, _pinned: false, _onCreateMessage() { }, async _fetchMessages(from) { return { messages: [{ id: 's:u:9', role: 'user', ts: live(9).ts }, NEW_TURN].slice(from - 299), at: from }; } });   // the hub's list from the place it is asked for: 299 is the last card that stands here
     const rnd = Math.random; Math.random = () => 0;   // the catch-up's stagger
     try { await v._reattachCatchUp(); } finally { Math.random = rnd; }
     return { rows: map._turnMap.filter((x) => x.ts === NEW_TURN.ts).length, said: seen.said };
   };
   const g = await catchUp(ChatView), R = await viewWithout('catchup', [[' && !this._chatMinimap.holdsTurn?.(m.ts)) this._chatMinimap.addTurn(', ') this._chatMinimap.addTurn(']]), r = await catchUp(R);
   ok(g.rows === 1 && g.said.length === 0 && r.rows === 2, 'a message the map was told of already, read again by a reconnect: one row; RED (not asked): two', { g, r });
+  // …and one from a list that begins later than the place asked from: the map is told where it stands
+  const placed = async (Of) => { const told = [], { v } = viewOf(Of, { _chatMinimap: { addTurn: (x) => told.push(x.startIdx), setViewport() { } }, _gapMinimapActive: false, _total: 303, _pinned: false, _syncScrollBtn() { }, _onCreateMessage() { }, _fetchMessages: async () => ({ messages: [{ ...NEW_TURN }], at: 302 }) }), rnd = Math.random; Math.random = () => 0; try { await v._reattachCatchUp(); } finally { Math.random = rnd; } return told.join(); };
+  const own = await placed(ChatView), off = await placed(await viewWithout('turnasked', [['const next = Math.max(missedStart, at), came', 'const next = missedStart, came']]));
+  ok(own === '302' && off === '300', 'its place on the map is the answer\'s; RED (counted from where it was asked): two cards off', { own, off });
 });
 globalThis.document = doc0;
 {
@@ -277,7 +281,7 @@ await leg('§2 a Retry carries what the press carried', async () => {
   /** the page of the row's place failed; the Retry reads that place again and it holds other cards now */
   const place = async (Of) => {
     let n = 0; const x = viewOf(Of, {
-      _chatMinimap: fileMap(), _resetGapAfterJump() { throw new Error('the pane is replaced'); }, async _fetchMessages() { if (!n++) throw new Error('Server error 503'); return Array.from({ length: 40 }, (_, i) => ({ id: `s:u:other${i}` })); },
+      _chatMinimap: fileMap(), _resetGapAfterJump() { throw new Error('the pane is replaced'); }, async _fetchMessages(at) { if (!n++) throw new Error('Server error 503'); return { messages: Array.from({ length: 40 }, (_, i) => ({ id: `s:u:other${i}` })), at }; },
       async _gapFetch(url) { if (/[?&]fullturnmap=1/.test(url)) { x.seen.maps++; return mapReply(4320); } x.seen.asks.push(url); return pageOf(4000, 4600); } });
     const first = await x.v._jumpToFileTime(TURN.ts, undefined, TURN), row = x.seen.rows[0]; let r = null, wiped = false;
     try { r = await row.retry(); } catch (e) { if (e.message !== 'the pane is replaced') throw e; wiped = true; }
@@ -736,7 +740,7 @@ console.log('\n§4 so does a jump by index, and the way back to the newest');
 /** jumpToIndex / jumpToBottom up to the moment the pane is replaced (the rebuild after it is not this suite's): `wiped` = it got there */
 const byIndex = async (Of, run, cards, { total = 300, over = {} } = {}) => {
   const x = viewOf(Of, { _total: 300, _fetches: 0, _releaseTailHold() { x.released = true; }, _resetGapAfterJump() { throw new Error('the pane is replaced'); },
-    async _fetchMessages() { this._fetches++; this._total = total; return cards; }, async _fetchMessagePage() { this._fetches++; return { messages: cards }; }, ...over });
+    async _fetchMessages(at) { this._fetches++; this._total = total; return { messages: cards, at }; }, async _fetchMessagePage(at) { this._fetches++; return { messages: cards, at }; }, ...over });
   const before = x.list.ids; let r, wiped = false;
   try { r = await run(x.v); } catch (e) { if (e.message !== 'the pane is replaced') throw e; wiped = true; }
   return { ...x, r, wiped, kept: !wiped && x.list.ids === before };
@@ -751,6 +755,8 @@ await leg('§4 the index', async () => {
   ok(gone.kept && gone.r === null && gone.seen.said.length === 0 && there.wiped, 'asked for a card by its id: a page without it changes nothing and says nothing (null: its caller has another road), a page with it at another place lands', { gone: gone.r, said: gone.seen.said, there: there.wiped });
   const nan = await byIndex(ChatView, (v) => v.jumpToIndex(undefined), fifty), good = await byIndex(ChatView, (v) => v.jumpToIndex(200), fifty);
   ok(nan.kept && nan.r === false && nan.v._fetches === 0 && nan.seen.said.length === 1 && good.wiped, 'an index that is no number asks nothing and is said; a page that holds the card replaces the pane', { nan: [nan.r, nan.v._fetches], good: good.wiped });
+  const below = { over: { async _fetchMessages() { throw Object.assign(new Error('below'), { code: 'history-floor' }); } } }, byId = (v) => v.jumpToIndex(200, { id: 's:u:200' }), left = await byIndex(ChatView, byId, [], below), bare = await byIndex(ChatView, (v) => v.jumpToIndex(200), [], below), dead = await byIndex(await viewWithout('belowrow', [['if (id != null && e?.code === HISTORY_FLOOR) return miss(0);', '']]), byId, [], below);
+  ok(left.kept && left.r === null && left.seen.said.length === 0 && bare.kept && bare.r === false && bare.seen.said.length === 1 && dead.r === false && dead.seen.said.length === 1, 'a card the hub\'s list has no more: asked for by its id, null as above; by its place alone, said. RED: said, with a Retry that is refused each time, and the other road never taken', { left: left.r, bare: bare.r, dead: [dead.r, dead.seen.said] });
   const R = await viewWithout('index', [['if (!(at >= 0 && at < msgs.length)) return miss(msgs.length);', '']]), rn = await byIndex(R, (v) => v.jumpToIndex(200), [], { total: 30 });
   ok(rn.wiped && rn.list.cards.length === 0, 'RED (the target not looked for): the empty answer empties the pane', { wiped: rn.wiped, left: rn.list.cards.length });
 });
@@ -764,9 +770,9 @@ await leg('§4 the way back', async () => {
   ok(rn.wiped && rn.list.cards.length === 0, 'RED (no look): the empty answer empties the pane', { wiped: rn.wiped, left: rn.list.cards.length });
 });
 /** jumpToIndex run to its end over a hub's list of `total` cards (`bare` = an id that draws none): what it asked, said and landed on */
-const wholeRoad = (Of, total, bare = null) => {
+const wholeRoad = (Of, total, bare = null, first = 0) => {   // `first`: the hub's list begins there, and an answer that begins later than it was asked for says so
   const hub = Array.from({ length: total }, (_, i) => ({ id: `s:u:${i}`, ts: T0 + i * 1000 }));
-  const x = viewOf(Of, { _total: total, _windowStart: Math.max(0, total - 50), _windowEnd: total, _resetGapAfterJump() { }, _updateRuns() { }, async _fetchMessages(from, n) { return hub.slice(from, from + n); },
+  const x = viewOf(Of, { _total: total, _windowStart: Math.max(0, total - 50), _windowEnd: total, _resetGapAfterJump() { }, _updateRuns() { }, async _fetchMessages(from, n) { const at = Math.max(from, first); return { messages: hub.slice(at, from + n), at }; },
     _onCreateMessage(m) { if (m.id === bare) return; const el = new Card({ msgId: m.id, ts: m.ts }); this._messageList.appendChild(el); this._elements.set(m.id, el); } });
   return x;
 };
@@ -897,10 +903,10 @@ await leg('§7', async () => {
   // cards past the window's first end | its end / the count | how it is drawn anew, if it is | does the row with Retry stand
   const words = (text) => [{ type: 'text', text }], M = [{ id: 'u1', role: 'user', ts: 5000, turnIndex: 3, content: words('missed while offline') }, { id: 'a1', role: 'assistant', ts: 5001, content: words('the reply') }, { id: 'u2', role: 'user', ts: 5002, turnIndex: 4, content: words('one more') }];
   const H = Array.from({ length: 10 }, (_, i) => ({ id: 'h' + i, role: 'assistant' })), hub = (...more) => [...H, ...more], CUT = { id: 'cut', role: 'system', noticeKind: 'rewound', ts: 5003, content: [] }, LIVE = { id: 'L', role: 'user', ts: 5004, content: [] }, NEXT = { id: 'N', role: 'assistant', ts: 5005 };
-  const holeOf = async (CV, list, { known = 10, end = 10, pinned = false, meanwhile = null, since = null, far = false, retry = null, again = null, twice = false } = {}) => {
+  const holeOf = async (CV, list, { known = 10, end = 10, pinned = false, meanwhile = null, since = null, far = false, retry = null, again = null, twice = false, first = 0 } = {}) => {
     const seen = { anew: [], out: null, press: null, asks: 0 }; let page = list;
     const v = Object.assign(Object.create(CV.prototype), { _messages: H.slice(0, end), _windowStart: 0, _windowEnd: end, _total: known, _shownTo: 'x', _missed: null, _teleported: far, _disposed: false, _readOnly: false, _pinned: pinned, _search: null, _gapMinimapActive: false,
-      async _fetchMessages(from, n) { if (seen.out === null) seen.out = v._missed?.out ? 'marked' : ''; if (++seen.asks === 1) { meanwhile?.(v, live); if (twice) { await v._reattachCatchUp(); throw new Error('gone'); } } if (!page) throw new Error('gone'); v._total = Math.max(v._total, page.length); return page.slice(from, from + n); },
+      async _fetchMessages(from, n) { if (seen.out === null) seen.out = v._missed?.out ? 'marked' : ''; if (++seen.asks === 1) { meanwhile?.(v, live); if (twice) { await v._reattachCatchUp(); throw new Error('gone'); } } if (!page) throw new Error('gone'); v._total = Math.max(v._total, page.length); const at = Math.max(from, first); return { messages: page.slice(at, from + n), at }; },
       _onCreateMessage(m) { if (!v._messages.some((x) => x.id === m.id)) v._messages.push(m); }, _updatePosIndicator() { }, _scrollToBottom() { }, _setStableHeights() { }, _syncScrollBtn() { }, _trace() { }, _chatMinimap: { addTurn() { }, appendFullTurn() { }, setViewport() { } },
       _showHistoryStatus(text, o) { v._historyStatusAbout = o.about; seen.press = o.retry; }, _hideHistoryStatus() { v._historyStatusAbout = null; seen.press = null; }, _reorderStale(why) { seen.anew.push(why); v._seqPoisoned = true; }, jumpToBottom() { seen.anew.push('the end'); } });
     const live = (m) => { v._messages.push(m); v._windowEnd++; v._total++; };   // as _onCreateMessage draws a live card at the window's end
@@ -948,6 +954,10 @@ await leg('§7', async () => {
     ['…and a cut among them, the count known already', null, { since: (v) => { v._total = 14; }, again: hub(...M, CUT) }, 'marked | left | - | 10/14 | missed-cut | row'],
     ['asked for twice, the first answer fails last', hub(...M), { twice: true }, 'marked | - | u1,a1,u2 | 13/13 | - | -'],
     ['a cut among them', hub(...M, CUT), {}, 'marked | left | - | 10/14 | missed-cut | -'],
+    ['the hub\'s list begins later than the card asked from: what lies between is in no list', hub(...M), { first: 11 }, 'marked | left | - | 10/13 | - | -'],
+    ['…right where the window ends, one of them above a message that waits', [...H.slice(0, 9), M[0], M[1], H[9]], { first: 10 }, 'marked | left | - | 10/12 | - | -'],
+    ['…and no card stands here yet', hub(...M), { known: 0, end: 0, first: 5 }, 'marked | left | - | 0/13 | - | -'],
+    ['…with a cut behind what the page had counted', hub(...M, CUT), { known: 12, first: 12 }, '- | left | - | 10/14 | missed-cut | -'],
     ['an older cut, in what the window had let go', [...H.slice(0, 8), CUT, H[9], ...M], { end: 8 }, '- | - | cut,h9,u1,a1,u2 | 13/13 | - | -'],
   ], wrong = [];
   for (const [what, list, o, want] of WAYS) { const got = await holeOf(ChatView, list, o); if (got !== want) wrong.push(`${what}: ${got}`); }
@@ -956,11 +966,13 @@ await leg('§7', async () => {
   for (const [what, from, to, tag, way] of [
     ['no mark', '    if (hole || (!this._teleported && missedStart >= knownTotal)) this._missed = ask;\n', '', 'nohole', 'not come'],
     ['marked for an older part too', '(!this._teleported && missedStart >= knownTotal)', '!this._teleported', 'holeany', '…and its fetch failed'],
-    ['drawn without asking whether they fit', 'const fits = this._windowEnd >= missedStart && msgs.length >= missedStart - from && own.every((m, i) => !msgs[i] || msgs[i].id === m.id);', 'const fits = true;', 'anyfit', 'they went above two that wait, the end followed'],
+    ['drawn without asking whether they fit', 'const fits = this._windowEnd >= missedStart && at === from && msgs.length >= missedStart - from && own.every((m, i) => !msgs[i] || msgs[i].id === m.id);', 'const fits = true;', 'anyfit', 'they went above two that wait, the end followed'],
     ['a window drawn anew judged by the old ask', 'if (this._catchUp && !this._teleported) {', 'if (!this._teleported) {', 'oldask', 'the window drawn anew at an older part meanwhile'],
     ['an ask that is over still says it failed', 'if (this._disposed || this._catchUp !== ask) return;', 'if (this._disposed) return;', 'lateask', 'asked for twice, the first answer fails last'],
     ['the second ask counts from the new total', 'const knownTotal = hole ? hole.known : this._total;', 'const knownTotal = this._total;', 'oldknown', '…and a cut among them, the count known already'],
-    ['any cut taken for a new one', " && from + i >= knownTotal);", ");", 'anycut', 'an older cut, in what the window had let go'],
+    ['drawn below the window wherever it begins', 'at === from && ', '', 'anyplace', '…and no card stands here yet'],
+    ['a cut told by the place that was asked for', ' && at + i >= knownTotal);', ' && from + i >= knownTotal);', 'cutasked', '…with a cut behind what the page had counted'],   // stale-pins: kept — the red copy's own text
+    ['any cut taken for a new one', " && at + i >= knownTotal);", ");", 'anycut', 'an older cut, in what the window had let go'],
     ['back at the end, nothing done', "    else if (this._missed && !this._missed.out && !this._seqPoisoned) this._fillHole('missed');", '', 'nopin', '…and then back at the end'],
     ['…asked for at every return', ' && !this._missed.out && !this._seqPoisoned)', ' && !this._missed.out)', 'everypin', '…and away, and back once more: asked for once'],
     ['…asked for with no connection', ' else if (this._disconnected) this._seqPoisoned = true;', '', 'nolinepin', '…and then back at the end, the connection gone'],
@@ -979,11 +991,11 @@ await leg('§7', async () => {
 // ── §8 ──
 console.log('\n§8 the two edges of the hub\'s list');
 await leg('§8 a window\'s edge moves by what came', async () => {
-  /** a window of the cards from `at[0]` to `at[1]` of a hub's 300, paged once each way by a hub that answers at most `most` a page, the last ones of what was asked where it goes up and the first where it goes down: the edges, what was drawn, how many rows
+  /** a window of the cards from `at[0]` to `at[1]` of a hub's 300, paged once each way by a hub that answers at most `most` a page, the first ones of what was asked, or (`late`) the last ones, and says that it begins later: the edges, what was drawn, how many rows
    *  with a Retry, how many asks */
-  const paged = async (Of, way, most, at = [100, 150], { pane = way === 'up' ? 5000 : 300, opts = {}, over = {} } = {}) => {
+  const paged = async (Of, way, most, at = [100, 150], { pane = way === 'up' ? 5000 : 300, opts = {}, over = {}, late = false } = {}) => {
     const drawn = [], asks = [], tall = { childElementCount: 0, children: [], scrollTop: 0, scrollHeight: 5000, clientHeight: pane, querySelector: () => null, insertBefore() { } };
-    const { v, seen } = viewOf(Of, { _messageList: tall, _windowStart: at[0], _windowEnd: at[1], _total: 300, async _fetchMessages(from, n) { asks.push(`${from}+${n}`); const all = Array.from({ length: n }, (_, i) => ({ id: from + i })); return way === 'up' ? all.slice(Math.max(0, n - most)) : all.slice(0, most); },
+    const { v, seen } = viewOf(Of, { _messageList: tall, _windowStart: at[0], _windowEnd: at[1], _total: 300, async _fetchMessages(from, n) { asks.push(`${from}+${n}`); const first = late ? from + Math.max(0, n - most) : from; return { messages: Array.from({ length: Math.min(n, most) }, (_, i) => ({ id: first + i })), at: first }; },
       _onCreateMessage(m) { drawn.push(m.id); }, _renderDetached(m) { drawn.push(m.id); return {}; }, _withViewportAnchor(f) { f(); return true; }, _historyAtOn() { return false; },
       _reserveFreshHeights() { }, _updateRuns() { }, _trimTop() { }, _trimBottom() { }, _applyWheelCarry() { }, _dropWheelCarry() { }, _liftLoadLock() { }, ...over });
     const doc = globalThis.document; globalThis.document = { createDocumentFragment: () => ({ appendChild() { } }) };
@@ -996,13 +1008,15 @@ await leg('§8 a window\'s edge moves by what came', async () => {
     return `${v._windowStart}-${v._windowEnd} ${drawn.length === hi - lo && drawn.every((id, i) => id === lo + i) ? 'whole' : 'a hole'} ${seen.rows.filter((r) => typeof r.retry === 'function').map((r) => r.text).join('|') || 'silent'} ${asks.join()}`;
   };
   const DOWN = 'Couldn\'t load more messages', UP = 'Couldn\'t load earlier messages';
-  const down = [await page(ChatView, 'down', 50), await page(ChatView, 'down', 30), await page(ChatView, 'down', 0), await page(ChatView, 'down', 50, [200, 270])], up = [await page(ChatView, 'up', 200, [40, 90]), await page(ChatView, 'up', 30), await page(ChatView, 'up', 0)];
+  const down = [await page(ChatView, 'down', 50), await page(ChatView, 'down', 30), await page(ChatView, 'down', 0), await page(ChatView, 'down', 50, [200, 270])], up = [await page(ChatView, 'up', 200, [40, 90]), await page(ChatView, 'up', 30), await page(ChatView, 'up', 0)], LATE = { late: true }, begins = [await page(ChatView, 'up', 30, [100, 150], LATE), await page(ChatView, 'down', 30, [100, 150], LATE)];
   ok(down[0] === '100-200 whole silent 150+50' && down[1] === `100-180 whole ${DOWN} 150+50` && down[2] === `100-150 whole ${DOWN} 150+50` && down[3] === '200-300 whole silent 270+30', 'a page down of 50, of 30 (less than was asked), of none, and the list\'s last 30: the window ends with what came, and what is short inside the list is said, with its Retry', down);
-  ok(up[0] === '0-90 whole silent 0+40' && up[1] === `70-150 whole ${UP} 50+50` && up[2] === `100-150 whole ${UP} 50+50`, 'the same page up: the window begins with what came, no further page is laid over the gap, and it is said', up);
-  const E = await viewWithout('askedend', [['const end = Math.max(from, Math.min(this._total, from + msgs.length));', 'const end = asked;']]), S = await viewWithout('askedstart', [['const newStart = top - msgs.length;', 'const newStart = askedFrom;']]);
-  const red = [await page(E, 'down', 30), await page(E, 'down', 0), await page(S, 'up', 30), await page(S, 'up', 0)];
-  ok(red[0] === '100-200 a hole silent 150+50' && red[1] === '100-200 a hole silent 150+50' && /^0-150 a hole silent /.test(red[2]) && / a hole silent /.test(red[3]), 'RED (the edge by what was asked): cards drawn nowhere and never asked for, and nobody is told', red);
-  const mute = [await page(await viewWithout('mutedown', [["if (end < asked && end < this._total) {", 'if (false) {']]), 'down', 0), await page(await viewWithout('muteup', [['if (newStart > askedFrom) {', 'if (false) {']]), 'up', 0)];
+  ok(up[0] === '0-90 whole silent 0+40' && up[1] === `100-150 whole ${UP} 50+50` && up[2] === `100-150 whole ${UP} 50+50`, 'the same page up: one that ends before the window\'s first card is not laid on it, no further page is asked for over the gap, and it is said', up);
+  ok(begins[0] === '70-150 whole silent 50+50' && begins[1] === `100-150 whole ${DOWN} 150+50`, 'an answer that begins later than it was asked for, by its own word (the hub\'s list begins there): up, it reaches the window and is laid on it, and nothing older is asked for by its place; down, it does not, and that is said', begins);
+  const E = await viewWithout('askedend', [['const end = Math.max(from, Math.min(this._total, from + msgs.length));', 'const end = asked;']]), S = await viewWithout('askedstart', [['const newStart = top - msgs.length;', 'const newStart = askedFrom;']]), anyUp = await viewWithout('anyup', [['const whole = page.at + page.messages.length === top, ', 'const whole = true, ']]), anyDown = await viewWithout('anydown', [['msgs = page.at === from ? page.messages : [];', 'msgs = page.messages;']]);
+  const red = [await page(E, 'down', 30), await page(E, 'down', 0), await page(S, 'up', 30, [100, 150], LATE), await page(S, 'up', 0)], laid = [await page(anyUp, 'up', 30), await page(anyDown, 'down', 30, [100, 150], LATE)];
+  ok(red[0] === '100-200 a hole silent 150+50' && red[1] === '100-200 a hole silent 150+50' && /^0-150 a hole silent /.test(red[2]) && / a hole /.test(red[3]), 'RED (the edge by what was asked): cards drawn nowhere and never asked for', red);
+  ok(/^70-150 a hole silent /.test(laid[0]) && /^100-180 a hole /.test(laid[1]), 'RED (laid on wherever it lies): cards with a stretch missing between them and the window, and every place beyond is off by it', laid);
+  const mute = [await page(await viewWithout('mutedown', [["if (end < asked && end < this._total) {", 'if (false) {']]), 'down', 0), await page(await viewWithout('muteup', [['if (!whole) {', 'if (false) {']]), 'up', 0)];
   ok(mute.every((x) => / silent /.test(x)), 'RED (a short page not said): the page that brought nothing ends in silence', mute);
   // a pane that is far from full asks on while pages come whole; behind a short one it asks nothing more
   const full = { pane: 5000 }, on = await page(ChatView, 'down', 200, [100, 150], full), stop = await page(ChatView, 'down', 30, [100, 150], full), goes = await page(await viewWithout('goesdown', [['retry: () => this._extendBottom(count) }); break; }', 'retry: () => this._extendBottom(count) }); }']]), 'down', 30, [100, 150], full);
@@ -1016,15 +1030,15 @@ await leg('§8 a window\'s edge moves by what came', async () => {
   const later = await comes(ChatView), under = await comes(E);
   ok(later === 'counted 1 180/201' && /^drawn 0 /.test(under), 'a card that comes live then is counted, with the way down to it; RED (the edge by what was asked): the window passes for the end, and the card is drawn under twenty that stand nowhere', { later, under });
   // the count the answer says is the last word: a list that is shorter now than it was counted ends there, and nothing is said of more
-  const fewer = async () => { const x = viewOf(ChatView, { _messageList: { childElementCount: 0, children: [], scrollTop: 0, scrollHeight: 5000, clientHeight: 300 }, _windowStart: 100, _windowEnd: 150, _total: 300, async _fetchMessages() { this._total = 160; return Array.from({ length: 10 }, (_, i) => ({ id: 150 + i })); }, _onCreateMessage() { }, _reserveFreshHeights() { }, _updateRuns() { }, _trimTop() { }, _applyWheelCarry() { }, _dropWheelCarry() { }, _liftLoadLock() { } }); await x.v._extendBottom(); return `${x.v._windowEnd} ${x.seen.rows.length}`; };
+  const fewer = async () => { const x = viewOf(ChatView, { _messageList: { childElementCount: 0, children: [], scrollTop: 0, scrollHeight: 5000, clientHeight: 300 }, _windowStart: 100, _windowEnd: 150, _total: 300, async _fetchMessages(at) { this._total = 160; return { messages: Array.from({ length: 10 }, (_, i) => ({ id: 150 + i })), at }; }, _onCreateMessage() { }, _reserveFreshHeights() { }, _updateRuns() { }, _trimTop() { }, _applyWheelCarry() { }, _dropWheelCarry() { }, _liftLoadLock() { } }); await x.v._extendBottom(); return `${x.v._windowEnd} ${x.seen.rows.length}`; };
   ok(await fewer() === '160 0', 'a list shorter than it was counted: the window ends at its end, and that is no short page', await fewer());
   // …and one that is shorter than the window: the end stays with the cards that are drawn (round 731)
-  const shrunk = async (Of) => { const { v, seen } = await paged(Of, 'down', 0, [100, 150], { over: { async _fetchMessages() { this._total = 120; return []; } } }); return `${v._windowEnd} ${seen.rows.length}`; };
+  const shrunk = async (Of) => { const { v, seen } = await paged(Of, 'down', 0, [100, 150], { over: { async _fetchMessages(at) { this._total = 120; return { messages: [], at }; } } }); return `${v._windowEnd} ${seen.rows.length}`; };
   const stands = await shrunk(ChatView), backed = await shrunk(await viewWithout('backed', [['const end = Math.max(from, Math.min(this._total, from + msgs.length));', 'const end = Math.min(this._total, from + msgs.length);']]));   // stale-pins: kept — the red copy's own text
   ok(stands === '150 0' && backed === '120 0', 'a list shorter than the window: its end stays below the cards that are drawn; RED: thirty drawn cards stand past the end, and every place under them is thirty off', { stands, backed });
   // a page that comes whole takes down the row its own edge had put up, of a page that came short or not at all; the other edge's row stands
   const rowOver = async (Of, way, first, then = way) => {
-    let n = 0; const over = { _showHistoryStatus(text, o = {}) { this._historyStatusAbout = o.about || null; this.row = text; }, _hideHistoryStatus() { this._historyStatusAbout = null; this.row = null; }, async _fetchMessages(from, k) { const all = Array.from({ length: k }, (_, i) => ({ id: from + i })); if (++n > 1) return all; if (first === null) throw new Error('gone'); return way === 'up' ? all.slice(k - first) : all.slice(0, first); }, _liftLoadLock() { this._loading = false; } };
+    let n = 0; const over = { _showHistoryStatus(text, o = {}) { this._historyStatusAbout = o.about || null; this.row = text; }, _hideHistoryStatus() { this._historyStatusAbout = null; this.row = null; }, async _fetchMessages(from, k) { const all = Array.from({ length: k }, (_, i) => ({ id: from + i })); if (++n > 1) return { messages: all, at: from }; if (first === null) throw new Error('gone'); return { messages: all.slice(0, first), at: from }; }, _liftLoadLock() { this._loading = false; } };
     const { v } = await paged(Of, way, 0, [100, 150], { over }), said = v.row, doc = globalThis.document; globalThis.document = { createDocumentFragment: () => ({ appendChild() { } }) };
     v._messageList.clientHeight = then === 'up' ? 5000 : 300; v._messageList.scrollTop = 0; v._loading = false;   // the lock a page leaves for 300 ms is lifted
     try { await (then === 'up' ? v._extendTop(50) : v._extendBottom()); } finally { globalThis.document = doc; }
@@ -1035,7 +1049,7 @@ await leg('§8 a window\'s edge moves by what came', async () => {
   const across = await rowOver(ChatView, 'down', 30, 'up');
   ok(over.every((x) => x === 'said, then gone') && across === 'said, then stands' && stay.every((x) => x === 'said, then stands'), 'the page that comes whole takes down the row its edge had put up, not the other edge\'s; RED: «couldn\'t load» stands over a window that has everything, till it is pressed', { over, across, stay });
   const jump = async (Of) => { const x = wholeRoad(Of, 300), all = x.v._fetchMessages; x.v._fetchMessages = async (from, n) => all.call(x.v, from, Math.min(n, 30)); const r = await x.v.jumpToIndex(200); return `${r} ${x.v._windowStart}-${x.v._windowEnd} ${x.list.cards.length}`; };
-  const j = await jump(ChatView), rj = await jump(await viewWithout('jumpend', [['const end = start + msgs.length;', 'const end = asked;']]));
+  const j = await jump(ChatView), rj = await jump(await viewWithout('jumpend', [['const end = from + msgs.length;', 'const end = asked;']]));
   ok(j === 'true 180-210 30' && rj === 'true 180-230 30', 'a jump by position whose page is shorter than asked: the window ends with it; RED: twenty cards below it are never asked for', { j, rj });
 });
 /** the page's needs cards with their toasts kept (`landSaid`), and with cures taken out */
@@ -1049,7 +1063,7 @@ await leg('§8 «no record» is said only of the file\'s first line', async () =
   const end = async (NC, gap, { Of = ChatView, list = LIST, start = 200, over = {} } = {}) => {
     landSaid.length = 0; let asks = 0;
     const x = viewOf(Of, { _gapMinimapActive: false, _total: 250, _windowStart: start, _windowEnd: 250, _messages: list.slice(start), _pinned: true, _lastNavAt: 0, app: { _inboxModel: { todos: { open: [item], resolved: [] } } }, _noteTailPress() { }, _scrollToBottom() { },
-      async _fetchMessages(o, n) { return list.slice(o, o + n); }, async _gapFetch(url) { if (/[?&]info=1&/.test(url)) asks++; return gap === undefined ? { ok: false, data: null, code: 'storage' } : { ok: true, data: { gap } }; }, ...over });
+      async _fetchMessages(o, n) { return { messages: list.slice(o, o + n), at: o }; }, async _gapFetch(url) { if (/[?&]info=1&/.test(url)) asks++; return gap === undefined ? { ok: false, data: null, code: 'storage' } : { ok: true, data: { gap } }; }, ...over });
     const nc = Object.assign(new NC(x.v), { keys: () => ['claude:y'], render() { }, _cardOf: () => null, _onScreen: () => false, _dockMark() { return true; } });
     const r = await nc.land(item.id);
     return `${r} ${landSaid.map((s) => (KEPT.test(s) ? 'kept' : s === SAID.part ? 'unread' : s === 'The record that filed it is not drawn in this chat' ? 'unfound' : s)).join('|') || 'silent'} ${asks}`;
@@ -1070,7 +1084,7 @@ await leg('§8 «no record» is said only of the file\'s first line', async () =
     kept: await end(NC, null, { ...kept, Of: await seekWithout('kept', [[' || this._historyNotShown || this._historyNotLoadedEl?.isConnected) return false;', ' || this._historyNotLoadedEl?.isConnected) return false;']]) }),
     unread: await end(NC, null, { ...unread, Of: await seekWithout('unread', [[' || this._historyNotLoadedEl?.isConnected) return false;', ') return false;']]) }),
     window: await end(await needsWithout('cutwindow', [['let cut = cutOff(view._messages);', 'let cut = false;']]), null, { list: ofPart, start: 0 }),
-    page: await end(await needsWithout('cutpage', [['cut = cut || cutOff(msgs);', '']]), null, { list: ofPart }),
+    page: await end(await needsWithout('cutpage', [['cut = cut || cutOff(page.messages);', '']]), null, { list: ofPart }),
   };
   ok(Object.values(red).every((x) => /^end kept /.test(x)), 'RED (as released; a failed ask, an answer crossed by a redraw, a history kept back, one not loaded, a missing part in the window, on the page): the false sentence', red);
 });
@@ -1148,6 +1162,35 @@ await leg('§8 the record by the file\'s lines', async () => {
   ok(reds.ended === `s:u:L996@2996 ${READ}` && reds.behind === `s:u:L1196@2804 ${READ}` && reds.same === `s:u:L3396@6196 ${passed}` && reds.above === 'null 3000+401 0', 'RED (judged in the order of the file\'s lines): the copy\'s last card, twenty minutes older than the ask; (the halves believed): a card of the copy; (the lines above not told apart): nobody learns that they were not read', [reds.ended, reds.behind, reds.same, reds.above]);
   ok(reds.onepage === 's:u:L1796@1796 1200+600' && reds.untimed === 's:u:L2396@2396 1200+600 1800+600' && /^s:u:L2508@2508 /.test(reds.early) && /^s:u:same@1240 /.test(reds.named) && /^s:hub:1@undefined /.test(reds.laid), 'RED (one page taken for enough; a card with no time taken for a record past the filing; begun at the last turn; by the name alone; the laid card kept): another record than the one that filed it, and no word of doubt', reds);
 });
+await leg('§8 every asker lays a page where the answer says it begins', async () => {
+  // the ask itself: the place of the first card by the hub's own word, else where it was asked for; a page below the hub's list is refused by name, on both of its forms, and is no empty page
+  const said = async (CV, body, status = 200) => { const v = Object.assign(Object.create(CV.prototype), { _total: 10, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'x', cwd: '/w' }) }), f0 = globalThis.fetch;
+    globalThis.fetch = async () => ({ ok: status < 400, status, json: async () => { if (body === null) throw new Error('no such body'); return body; } });
+    try { const p = await v._fetchMessages(5, 5); return `${p.messages.length} from ${p.at}`; } catch (e) { return [e.code || e.message, e.bare, e.floor && e.floor.at, e.total].filter((x) => x != null).join(' '); } finally { globalThis.fetch = f0; } };
+  const two = { messages: [{}, {}], total: 9 }, below = { messages: [], total: 300, refused: 'history-floor', first: 40, historyFloor: { at: 40, line: 9 } }, g = [await said(ChatView, two), await said(ChatView, { ...two, first: 7 }), await said(ChatView, below), await said(ChatView, { error: 'x', code: 'history-floor' }, 409), await said(ChatView, { error: 'x', code: 'other' }, 409), await said(ChatView, null, 409)];
+  const empty = await said(await viewWithout('floorempty', [['if (data && data.refused === HISTORY_FLOOR) throw floorRefusal(data);', '']]), below), number = await said(await viewWithout('floorbare', [['if (res.status === 409 && ', 'if (false && ']]), { error: 'x', code: 'history-floor' }, 409);
+  ok(J(g) === J(['2 from 5', '2 from 7', 'history-floor false 40 300', 'history-floor true', 'Server error 409', 'Server error 409']) && empty === '0 from 40' && number === 'Server error 409', 'the answer\'s place, and the refusal by its name (what was said with it kept); RED (not read): an empty page, which reads as «No earlier messages»; (its bare form not read): a number', { g, empty, number });
+  // a jump by position: the asked card is found among what came by the answer's own place, and the window begins there
+  const jumped = async (Of, to = 200) => { const x = wholeRoad(Of, 300, null, 190), r = await x.v.jumpToIndex(to); return `${r} ${x.seen.landed.map((c) => c.dataset.msgId).join()} ${x.v._windowStart}-${x.v._windowEnd} ${x.seen.said.length}`; };
+  const j = [await jumped(ChatView), await jumped(ChatView, 185)], rj = [await jumped(await viewWithout('placeasked', [[': targetIdx - from;', ': targetIdx - start;']])), await jumped(await viewWithout('startasked', [['this._windowStart = from;', 'this._windowStart = start;']]))];   // stale-pins: kept — the red copy's own text
+  ok(j[0] === 'true s:u:200 190-230 0' && j[1] === 'false  250-300 1' && rj[0] === 'true s:u:210 190-230 0' && rj[1] === 'true s:u:200 180-230 0', 'a jump to card 200 answered from card 190 on: that card, in a window that begins at 190; to one that lies before the answer: the pane stays, and it is said. RED (by what was asked): the tenth card after it; a window that says ten cards more than it has', { j, rj });
+  // the way back to the newest, counted too short by the page: the refusal says how long the list is
+  const tail = async (Of, word = { total: 300 }) => { const asks = [], x = wholeRoad(Of, 250); Object.assign(x.v, { _releaseTailHold() { }, _forceScrollToBottom() { }, async _fetchMessagePage(o, n) { asks.push(`${o}+${n}`); if (o + n <= 260) throw Object.assign(new Error('below'), { code: 'history-floor', ...word }); const at = Math.max(o, 260); return { messages: Array.from({ length: o + n - at }, (_, i) => ({ id: `s:u:${at + i}`, ts: T0 })), at, total: 300 }; } }); const r = await x.v.jumpToBottom(); return `${r} ${asks.join()} ${x.v._windowStart}-${x.v._windowEnd} ${x.seen.said.length}`; };
+  const t2 = [await tail(ChatView), await tail(ChatView, {})], rt = [await tail(await viewWithout('tailfloor', [['if (e?.code === HISTORY_FLOOR && Number.isFinite(e.total)) return { messages: [], at: start, total: e.total }; throw e;', 'throw e;']])), await tail(await viewWithout('tailasked', [['({ messages: msgs, at: start } = page);', 'msgs = page.messages;']]))];
+  ok(t2[0] === 'true 200+50,250+50 260-300 0' && t2[1] === 'false 200+50 200-250 1' && rt[0] === 'false 200+50 200-250 1' && rt[1] === 'true 200+50,250+50 250-290 0', 'the way back to the newest where the hub\'s list begins later than the whole page: asked again by the length the refusal says, and laid where that answer begins; refused with no length: said. RED: «couldn\'t load the latest» at every press; a window ten cards off', { t2, rt });
+  // the needs card's walk: rows a minute apart, the list begins at `first`, `half` = the hub answers half of what it was asked
+  const rows = Array.from({ length: 600 }, (_, i) => ({ id: `r${i}`, ts: T0 + i * 60000, role: 'assistant', content: [] })), filed = (i) => askAt(0, { createdAt: rows[i].ts + 500 }), { filingIndex } = (await import(pathToFileURL(path.join(REPO, FORYOU_JS)).href)).default;
+  const walk = async (fn, place, [start, end], first = 0, half = false) => { const reads = [], lean = rows.map(leanRecord), r = await fn(filed(place), async (o, n) => { reads.push(`${o}+${n}`); if (o + n <= first) throw new Error('below'); const at = Math.max(o, first); return { rows: lean.slice(at, half ? at + n / 2 : o + n), at }; }, { start, end, total: 600, rows: lean.slice(start, end) }); return `${r} ${reads.join()}`; };
+  const DOWN = [300, 350], UP = [500, 550], w = [await walk(filingIndex, 460, DOWN, 400), await walk(filingIndex, 560, DOWN, 400), await walk(filingIndex, 400, UP, 350), await walk(filingIndex, 200, UP, 350), await walk(filingIndex, 400, UP, 0, true), await walk(filingIndex, 405, DOWN, 400)], plain = [await walk(filingIndex, 460, DOWN), await walk(filingIndex, 400, UP)];
+  ok(J(w) === J(['460 350+200', '560 350+200,550+50', '400 300+200', 'null 300+200,150+200', 'null 300+200', 'null 350+200']) && J(plain) === J(['460 350+200', '400 300+200']), 'the needs card\'s walk to the record that filed an item: down over a stretch the list no longer has, and up to where it begins; what lies above that is not known, never «no record»; a page that ends before the records already read is no road either, nor one whose first card is less than a quarter of an hour older than the item (the call that filed it may stand in the stretch that was not read); a list from its first card on: the same as ever', { w, plain });
+  const src = read(FORYOU_JS), other = (tag, from, to) => MU.load(FORYOU_JS, anchored(src, from, to, `${tag}: the place in ${FORYOU_JS}`), tag).filingIndex;
+  const rw = [await walk(other('walkgap', 'if (p.at !== from) { ctx = []; got = []; base = p.at; gap = true; }', ''), 460, DOWN, 400), await walk(other('walkon', 'from = p.at + rs.length;', 'from += rs.length;'), 560, DOWN, 400), await walk(other('walkup', 'top = p.at;', 'top = from;'), 400, UP, 350), await walk(other('walkshort', ' || p.at + rs.length !== top) return null;', ') return null;'), 400, UP, 0, true), await walk(other('walkcall', 'if (gap && !(tsOf(got.find((r) => tsOf(r))) <= at - FILED_WINDOW_MS)) return null;', ''), 405, DOWN, 400)];   // stale-pins: kept — the red copy's own text
+  ok(rw[0] === '410 350+200' && rw[1] === '610 350+200,500+100' && rw[2] === '350 300+200' && rw[3] === '399 300+200' && rw[4] === '405 350+200', 'RED (each place by what was asked): fifty cards off, one past the list\'s end, fifty off; (the gap not seen): the last card before it; (the call not thought of): the card at the filing, as if it were proved', rw);
+  // …and where that walk starts from the list's end, of a window drawn by its lines
+  const starts = async (NC) => { const v = { _teleported: true, _total: 300, _messages: [], async _fetchMessages(o, n) { const at = Math.max(o, 250); return { messages: rows.slice(at, o + n), at }; } }; return Object.assign(Object.create(NC.prototype), { view: v, _aboveList: () => false, _records: () => [] })._anchorIndex(filed(270)); };
+  const at0 = await starts(await needsWithout('startplace')), rs0 = await starts(await needsWithout('startasks', [['({ rows, at: start } = await readPage(start, total - start));', '({ rows } = await readPage(start, total - start));']]));
+  ok(at0 === 270 && rs0 === 120, 'the walk\'s start at the list\'s end, answered from card 250 on: the record is card 270; RED: card 120', { at0, rs0 });
+});
 /** THE LANDING of an item filed at line `at`, over the REAL view's own roads: the hub's list begins at line `from` of the file (0: it holds the file whole), its last fifty cards drawn, the reader at the end. `answer(what, n)` = the hub's
  *  reply in place of the true one (undefined: the true one); `box` false: what is landed on has no box; `acted` = the reader wheels while that ask is out; `listFails` = a page of the list cannot be read; `mapped` = the page's map is drawn
  *  before the press ('late': it is asked, and comes behind the first page of the list); `mapOf` = what it says otherwise; `crossed` = the asks under which the conversation is drawn anew, one each time (its page keeps a record of each ask then:
@@ -1159,7 +1202,7 @@ const landOn = async (NC, at, { Of = ChatView, from = 6000, filed = [at], answer
   const x = viewOf(Of, { _gapMinimapActive: false, _gapMapFile: null, _historyAt: crossed.length > 0, _total: held.length, _windowStart: held.length - 50, _windowEnd: held.length, _messages: held.slice(-50), _elements: new Map(), _pinned: true, _chatMinimap: fileMap(), _lastNavAt: 0,
     app: { _inboxModel: { todos: { open: open ? [it] : [], resolved: open ? [] : [it] } } }, _noteUserNav(via) { out.navs.push(via); this._lastNavAt = Date.now(); }, _noteTailPress() { }, _scrollToBottom() { out.ends++; }, async jumpToBottom() { out.back++; this._teleported = false; return true; }, _updateRuns() { },
     _onCreateMessage(m) { const el = new Card({ msgId: m.id, ts: m.ts, line: m.srcLine }); this._messageList.appendChild(el); this._elements.set(m.id, el); this._messages.push(m); },
-    async _fetchMessages(o, n) { out.lists++; if (listFails) throw new Error('storage'); if (mapped === 'late') { comes(); await tick(); } if (acted === 'list') { await tick(); this._lastPositionAt = Date.now(); await tick(); } return held.slice(o, o + n); },
+    async _fetchMessages(o, n) { out.lists++; if (listFails) throw new Error('storage'); if (mapped === 'late') { comes(); await tick(); } if (acted === 'list') { await tick(); this._lastPositionAt = Date.now(); await tick(); } return { messages: held.slice(o, o + n), at: o }; },
     async _gapFetch(url) {
       const q = new URLSearchParams(url.split('?')[1]), line = Number(q.get('startLine')), what = q.get('info') === '1' ? 'info' : q.get('fullturnmap') === '1' ? 'map' : line, to = Math.min(9000, line + Number(q.get('count')));
       out.asks.push(what);
@@ -1279,13 +1322,13 @@ await leg('§8 what the landing waits for, and what crosses it', async () => {
   // no record, proved by the file, behind a page of the list that failed; the place in the list holds another record by the time of the jump
   const done = { listFails: true, item: { status: 'done', resolvedBy: 'replied', resolvedAt: T0 } }, none = await landOn(NC, null, done), rn = await landOn(await needsWithout('proof', [['idx = -1; read.failed = false; }', 'idx = -1; }']]), null, done);
   ok(none.res === null && none.said === NO_BOX && rn.said === SAID.part, 'the file\'s first line read, and no record: «not drawn», whatever a page of the list did; RED: «couldn\'t load», though everything was read', [on(none), on(rn)]);
-  const shifted = async (N) => { let n = 0; const list = savedOf({ filed: [7004] }).filter((m) => m.srcLine >= 6000); return landOn(N, 7004, { over: { async _fetchMessages(o, k) { return o === 231 && ++n === 1 ? list.slice(o + 60, o + 60 + k) : list.slice(o, o + k); } } }); };
+  const shifted = async (N) => { let n = 0; const list = savedOf({ filed: [7004] }).filter((m) => m.srcLine >= 6000); return landOn(N, 7004, { over: { async _fetchMessages(o, k) { return { messages: o === 231 && ++n === 1 ? list.slice(o + 60, o + 60 + k) : list.slice(o, o + k), at: o }; } } }); };
   const moves2 = await shifted(NC), rs = await shifted(await needsWithout('byplace', [[', id: rec ? rec.id : null,', ',']]));
   ok(moves2.res === 'record' && moves2.shown.join() === '7004' && moves2.said === '' && moves2.list.wiped === 3 && rs.res === null, 'the list\'s places moved between the look and the jump: looked for once more, and nothing is emptied for the first; RED: the window is rebuilt at another record, and «not drawn» is said', { moves: [...on(moves2), moves2.list.wiped], red: on(rs) });
   // from a page read by its lines, an item filed in the newest turn, above the list: what the map knows of ends before it
   const newestAsks = [], tail = async (N) => { const x = await landOn(N, 1204, { filed: [1204, 5004], mapOf: { fullTurns: [{ ts: secondOf(0), line: 0 }, { ts: secondOf(2000), line: 2000 }], lastTs: secondOf(2000) } }); x.asked = x.out.asks.length; const r = await x.land({ ...askAt(5004), id: 'ut-ask0000043' }); newestAsks.push(x.out.asks.slice(x.asked).filter(Number.isInteger).join()); return `${x.res} ${r} ${x.out.shown.join()} ${landSaid.join('|')}`; };
   const t = await tail(NC), unbound = await tail(await needsWithout('unbound', [[', end: view._gapBounds?.totalLines, onCut:', ', onCut:']])), rt = await tail(await needsWithout('newest', [['if (view._teleported && !stale() && ', 'if (false && ']]));
-  const lastGone = async (N) => { const list = savedOf({ filed: [1204, 5004] }).filter((m) => m.srcLine >= 6000), x = await landOn(N, 1204, { filed: [1204, 5004], mapOf: { fullTurns: [{ ts: secondOf(0), line: 0 }, { ts: secondOf(2000), line: 2000 }], lastTs: secondOf(2000) }, over: { async _fetchMessages(o, k) { if (k === 1) throw new Error('storage'); return list.slice(o, o + k); } } }); const r = await x.land({ ...askAt(5004), id: 'ut-ask0000043' }); return `${r} ${landSaid.join('|')}`; };
+  const lastGone = async (N) => { const list = savedOf({ filed: [1204, 5004] }).filter((m) => m.srcLine >= 6000), x = await landOn(N, 1204, { filed: [1204, 5004], mapOf: { fullTurns: [{ ts: secondOf(0), line: 0 }, { ts: secondOf(2000), line: 2000 }], lastTs: secondOf(2000) }, over: { async _fetchMessages(o, k) { if (k === 1) throw new Error('storage'); return { messages: list.slice(o, o + k), at: o }; } } }); const r = await x.land({ ...askAt(5004), id: 'ut-ask0000043' }); return `${r} ${landSaid.join('|')}`; };
   const lg = await lastGone(NC), rlg = await lastGone(await needsWithout('lastgone', [['catch { read.failed = true; }', 'catch { }']]));
   ok(lg === `null ${SAID.part}` && rlg === `null ${NO_BOX}`, 'that card cannot be read: the part could not be loaded; RED: «not drawn»', [lg, rlg]);
   ok(t === 'record record 1204,5004 ' && rt === `record null 1204 ${NO_BOX}`, 'pressed from a page read by its lines, an item of the newest turn: the list\'s last card says how far the conversation goes; RED: «not drawn», though the same press from the live end finds it', [t, rt]);
@@ -1318,7 +1361,7 @@ await leg('§8 the landing\'s jump', async () => {
   ok(t2 === '[null,true,"",1,0] 2404' && ra === '[null,true,"",1,0] ', 'the page round the record could not be read: the pane stays, one row says it, and its Retry lands on the record; RED (the row\'s own Retry, which carries the first press): it is taken for an older press than itself, and nothing happens', { t2, ra });
   // …the same for a record that stands in the list: the page at its place fails, and the Retry is the press again, by the record's name; the bare one goes to a number
   const byPlace = async (N) => {
-    let n = 0; const list = savedOf({ filed: [7004] }).filter((m) => m.srcLine >= 6000), x = await landOn(N, 7004, { over: { async _fetchMessages(o, k) { if (o === 231 && ++n === 1) throw new Error('storage'); return list.slice(o, o + k); } } });
+    let n = 0; const list = savedOf({ filed: [7004] }).filter((m) => m.srcLine >= 6000), x = await landOn(N, 7004, { over: { async _fetchMessages(o, k) { if (o === 231 && ++n === 1) throw new Error('storage'); return { messages: list.slice(o, o + k), at: o }; } } });
     const first = [x.res, x.kept, x.said, x.seen.rows.length, x.out.shown.length], real = x.v.jumpToIndex, by = []; x.v.jumpToIndex = function (i, o) { by.push(o && o.id ? 'by its name' : 'by the number'); return o && o.land ? real.call(this, i, o) : Promise.resolve(false); };
     await x.seen.rows[0].retry(); clearTimeout(x.v._cvRestoreTimer); clearTimeout(x.v._jumpGuardTimer); return `${J(first)} ${by.join()} ${x.out.shown.join()}`;
   };

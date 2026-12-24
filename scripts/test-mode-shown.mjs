@@ -56,7 +56,7 @@ const page = (Bar, View = Product, name = 'w1') => {
     release: () => v._releaseTailHold(v._tailHold),
     away: () => { v._pinned = false; v._total = 9; },   // its reader has scrolled back: the newest cards are not drawn here
     /** the press on ↓, whose page of history is on its way → the road that hands it over */
-    jump: () => { let land; v._fetchMessagePage = () => new Promise((give) => { land = give; }); const done = v.jumpToBottom(); return (slab) => { land({ messages: slab, total: slab.length }); return done; }; },
+    jump: () => { let land; v._fetchMessagePage = () => new Promise((give) => { land = give; }); const done = v.jumpToBottom(); return (slab) => { land({ messages: slab, at: 0, total: slab.length }); return done; }; },
     /** the hub came back: its answer waits to be drawn → the road that draws it */
     rebuild: (permissionMode, slab = []) => { v._armViewReset({ messages: slab, totalCount: slab.length, normEpoch: 'e1', opSeq: 0, chatStatus: { permissionMode } }); return () => v._fullViewReset(v._resetPending); },
     again: (permissionMode, turns) => v._armViewReset({ slab: 'held', chatStatus: { permissionMode }, replay: turns.map((m, i) => create(began(m), i + 1)) }),
