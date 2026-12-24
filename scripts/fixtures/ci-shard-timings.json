@@ -1,6 +1,7 @@
 {
  "about": "per-suite wall ms on the hosted Actions runner (2 lanes, 4 cpus) — the hosted shards are packed by THE SHARD LAW (heavyShardPlan: a suite's time is the larger of this file's and its row's «· N s»), and test-ci-gate-hosts judges each shard's need against the job's bound; refresh with `node scripts/ci.mjs --shard-timings <gh run view --log output>…` (a time rises on one reading, is lowered only on two)",
  "sources": [
+  "the train 2.369.458 (int361, by the rule of 主开发 r15368 (6)): test-pool-restart-rest-reds 74937 ms (read green on the kit, run 158e35a2f-20261224175024-box); test-view-own-read-holds 10491 ms (read green on the kit, run a246c6e6a-20261224141330-both); the next refresh replaces them",
   "the train 2.369.457 (int361, by the rule of 主开发 r15368 (6)): test-remote-profile-start-owner 12377 ms (read green on the kit, run c18d8121b-20261223181021-box); test-copy-stands-chrome 43157 ms (read green on the kit, run 4c3c165e9-20261224071059-box); test-chat-press-lands-chrome 103854 ms (read green on the kit, run 235e978cb-20261224025916-both); test-codex-rewind-wrapper 58785 ms (read green on the kit, run 9608bd4d9-20261224003907-both); test-codex-rewind-chrome 32527 ms (read green on the kit, run 4c3c165e9-20261224071059-box); test-codex-unpack-full 5559 ms (read green on the kit, run 468c1afff-20261223085523-both); test-page-named-ends 12313 ms (read green on the kit, run 1055d754d-20261223134638-box); test-process-table-ends 23174 ms (read green on the kit, run de745e854-20261223064452-box); the next refresh replaces them",
   "the train 2.369.454, its fourth pick (int361, 主开发 r15368 (6)): test-browser-env-hubs 10106 ms (our own test machine 1, run 1b133a0dc-20261222103439h-box; no hosted reading yet); test-ci-step-bound 72988 ms (hosted run 51025840992, green); test-claude-rewind-standin 22460 ms (our own test machine 1, run 1b133a0dc-20261222103439h-box; no hosted reading yet); test-job-log-reads 16201 ms (the larger of its two hosted readings); test-channels-accounts 50768 ms (hosted run 51025840992, green); test-fleet-stage 480461 ms (hosted run 51025840992, green); test-history-at-chrome 345348 ms (hosted run 51025840992, green); test-inbox-reply-ui 256790 ms (hosted run 51025840992, green); test-midturn-order-chrome 296365 ms (hosted run 51025840992, green); test-restore-liveness 338598 ms (hosted run 51025840992, green); test-tab-close-confirm-ui 156954 ms (hosted run 51025840992, green); test-task-detail-chrome 175846 ms (hosted run 51025840992, green); the next refresh replaces them",
   "7bb251bd3-20261224023859-box (test-spend-ledger-producers-reds only: the FIRST test machine's read among 384 suites, the box zone, load 5, of the same whole file with every red copy — test-spend-ledger-producers at 7bb251bd3, before the red copies of its section ⑨ were guarded into this twin — lane lg-store-writes, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
@@ -418,6 +419,7 @@
   "test-pool-pin-all-chrome": 9904,
   "test-pool-restart-gaps-reds": 20098,
   "test-pool-restart-page-reds": 14369,
+  "test-pool-restart-rest-reds": 74937,
   "test-popover-frame-close": 34907,
   "test-port-forward": 1799,
   "test-preset-load-ui": 33138,
@@ -555,6 +557,7 @@
   "test-vault-use-grants-chrome": 29618,
   "test-vault-window-chrome": 141220,
   "test-vendor-bypass-chrome": 2640,
+  "test-view-own-read-holds": 10491,
   "test-viewer-download-chrome": 28037,
   "test-voice-chrome": 16357,
   "test-voice-follow-chrome": 80764,
