@@ -23,7 +23,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf } from './lib/check.mjs';
-import { commandsOfHelp, flagsOfHelp } from './lib/rclone-help.mjs';   // the ONE parse (its fast proof: test-channel-api ⑪)
+import { commandsOfHelp, flagsOfHelp, shapesOfHelp } from './lib/rclone-help.mjs';   // the ONE parse (its fast proof: test-channel-api ⑪)
 import { SETTINGS, unread } from './lib/rclone-settings.mjs';   // ⑪c: what was read, held to the program's own list
 import { deadUrl } from './scratch.mjs';   // ⑪c, ⑪d (主开发 r14386 (ii), r16692): the child's proxies name a dead loopback address
 const require = createRequire(import.meta.url);
@@ -515,6 +515,11 @@ console.log('⑪c B-1e09: the real-binary section — only on the box\'s named o
       for (const words of [[c], ...(commandsOfHelp(text) || []).filter((s) => c !== 'help').map((s) => [c, s])]) { const f = flagsOfHelp(words.length > 1 ? run([...words, '--help']) : text); if (f) own[words.join(' ')] = f.own; else mute.push(words.join(' ')); }
     }
     const taken = Object.entries(own).flatMap(([c, list]) => list.filter((f) => F.rcloneFlagRefusal(`--${f}`)).map((f) => `${c} --${f}`));
+    // r17035: the flags the door reads a command's paths past (`rclonePaths`): each is the program's own, and takes the next word or not as the door has it; a wrong one would move every path by a word
+    const shapes = shapesOfHelp(run(['help', 'flags'])); for (const c of ['copy', 'copyurl', 'move', 'sync', 'delete', 'rmdirs', 'link']) Object.assign(shapes, shapesOfHelp(run([c, '--help'])));
+    const says = (f, takes) => { const x = shapes[f.slice(2)]; return x && x.takes === takes ? null : `${f} ${x ? `takes ${x.takes ? 'a' : 'no'} value` : 'is no flag of it'}`; }, letters = (l, takes) => Object.values(shapes).some((x) => x.short === l && x.takes === takes);
+    const wrongShape = [...F.RCLONE_TAKES_NONE.map((f) => says(f, false)), ...F.RCLONE_TAKES_ONE.map((f) => says(f, true)), ...[...'PqvnucI'].filter((l) => !letters(l, false)).map((l) => `-${l}`), ...(letters('f', true) ? [] : ['-f'])].filter(Boolean);
+    ok(Object.keys(shapes).length > 200 && wrongShape.length === 0, `r17035: the ${F.RCLONE_TAKES_NONE.length + F.RCLONE_TAKES_ONE.length} flags whose shape the door knows are the pinned program's, with that shape (${Object.keys(shapes).length} read): is one red? correct its list in src/channel-api.js and FLAG_SHAPES in scripts/lib/rclone-settings.mjs`, wrongShape);
     ok(Object.keys(own).length > 40 && mute.length === 0 && taken.length === 0, `r16166: no command's own flag is refused by the end of its name (${Object.keys(own).length} commands, ${new Set(Object.values(own).flat()).size} flags)`, { taken, mute });
     wantedLine(wanted);
   }

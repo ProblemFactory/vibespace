@@ -25,3 +25,14 @@ export const flagsOfHelp = (help) => {
   }
   return at ? out : null;
 };
+/** r17035 (lane bl-storage): THE SAME LINES' SHAPES → { name: { takes: does it take the next word, short } }. A flag's line is its short form, its name and, for one that takes a value, that
+ *  value's kind behind ONE space (`--transfers int   …`); a yes or no has none (two spaces or more), and `count` (-v) takes nothing. A text without such lines: {} */
+export const shapesOfHelp = (help) => {
+  const out = {}; let at = false;
+  for (const l of String(help || '').split('\n')) {
+    if (/^Flags:\s*$/.test(l) || / \(flag group [^)]+\):\s*$/.test(l)) { at = true; continue; }
+    const m = at && /^\s+(?:-(\w), )?--([a-z0-9][a-z0-9-]*)(?: (\S+))?(?:\s{2,}|\s*$)/.exec(l);
+    if (m) out[m[2]] = { takes: !!m[3] && m[3] !== 'count', short: m[1] || null };
+  }
+  return out;
+};
