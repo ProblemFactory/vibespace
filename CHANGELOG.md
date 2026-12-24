@@ -2,6 +2,113 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.457 — 2026-12-24
+
+### Added
+- Codex: "Rewind to here" now takes back one of your messages and all after it, leaving files as they are; resume a chat from before the update first.
+- "Rewind to here": when you are not at the end of the conversation, the question also quotes the newest message that will be taken back.
+- Starting or resuming on another machine where your default account is not used now says, before you press, which sign-in it will run on.
+- New Session: when Codex's sandbox does not work on VibeSpace's own machine, a line says if a start will not run in the mode you picked.
+- Account pools: with Auto-continue on, an Antigravity conversation moved to another account at a limit goes on there by itself, once.
+- Gmail: older mails saved without their full text now get it slowly in the background; the account card shows how long is left or why it waits.
+- An agent can take back a message to another agent or a group while it is still unread; nobody is woken, and the row says who took it back.
+- Manage Agents: a row now says when your shell runs an older copy of an agent program than another on the machine, and where the newer one is.
+
+### Changed
+- New Session: the account row now starts on Default each time you open the form.
+- Claude: the model menu now lists the models your installed Claude Code reports first, then VibeSpace's own list; not for paired machines.
+- Resuming a conversation that still runs on another machine no longer ends it by itself: you choose to go back into it or to end it.
+- In a mode that changes nothing (Plan, Read only), background jobs, storage writes and commands on other machines are now refused too.
+- Memory: long Claude chats on screen take less, and so do agent browser connections left unread, which now end after ten minutes.
+- Channels: a conversation's "read" tag now also names agents that got its messages through a search, a thread, an older page, a file or a watch.
+- Paired machines: a folder that cannot be mounted says why; with an updated agent, one its account may not open fails instead of mounting empty.
+- Storage on VibeSpace's own machine: rclone 1.76.1 is used from the next connection if it runs; S3 with temporary keys can then connect behind a rewriting proxy.
+- Google Drive: a storage on rclone's shared built-in client now says that it will be heavily rate limited from 1 April 2027.
+- Update VibeSpace, from the next update on: a server started by hand or by your own launcher is not stopped; the dialog says why the old version still runs.
+- Manage Agents: in a container built from this version's image, Update puts agents installed by npm into your home folder, where a rebuild keeps them.
+
+### Fixed
+- Chats: a minimap click lands on the right message, a jump that cannot load stays put and says so, and scrolling is not cut short while messages load.
+- Claude chats on VibeSpace's own machine: scrolling, jumps and search no longer miss answers or parts of them; resuming no longer shows some messages twice.
+- Running Claude chats on VibeSpace's own machine: notices and other agents' messages no longer pile up on top, vanish with the one above or hide its pictures.
+- Chats show HTML, slash commands and ! lines as you typed them, and pasting a long text full of symbols no longer freezes the page for seconds.
+- "Fork from here" again starts from the message you picked, not from the end of the conversation.
+- On VibeSpace's own machine: Allow, Deny, Stop or a mode or model picked while the agent reconnects is sent afterwards, or the chat says it was not.
+- Chats opened from this version on resume with the model, effort, permission mode and name picked for them, not with the defaults.
+- An account you pick in New Session stays with that conversation at every Resume; if it was removed, Resume says so and asks for another.
+- The permission mode shown in a chat no longer jumps back to an older turn's, and it follows Claude after you approve a plan.
+- Slow disk writes no longer freeze VibeSpace when a conversation starts, changes or ends; if it cannot be saved, it does not start and you are told why.
+- Claude and Codex: slow storage no longer freezes VibeSpace while older messages or compressed Codex chats load, or as Claude sub-agents and workflows finish.
+- Slow storage no longer freezes VibeSpace while it saves Channels messages or Agent browser steps, reads long channels or saved jobs, or deletes old files.
+- Slow storage no longer freezes VibeSpace while it counts usage or checks account pools, and no longer makes a pool leave an account early.
+- Usage: one unreadable file no longer holds back the rest (paired machines: once their agent is updated); the window says so if figures are missing.
+- Running conversations no longer leave the list when the disk fails for a moment, nor stopped ones when VibeSpace starts before the home folder is there.
+- For you: a helper's permission request is listed even if the chat has no card for it, shows the request itself, and is no longer cut off without a sign.
+- For you: you can reply to an idle conversation minutes after its machine is back; if a paired machine refuses an end you approved, its card says so.
+- New Session: Create waits until the account and its models are ready and keeps what you typed; a missing default model is no longer swapped silently.
+- A message a Claude agent cannot take, or one sent with a resume that starts nothing, goes back into the input box or is shown to you.
+- Claude chats: a Stop that does not reach the agent no longer ends its whole program.
+- After a jump back in a long chat, tool cards there update; in Claude chats on VibeSpace's own machine, one waiting for your answer shows its buttons.
+- Chats started after this update no longer miss what comes just as VibeSpace restarts, such as an OpenCode permission request.
+- A Claude conversation just started in a terminal no longer appears under an ended one's name, nor one that ended on an ssh machine as still running.
+- After a long Claude conversation is compacted, a goal already met no longer ends the goal that is running or comes back in its place.
+- Claude: a conversation on a third-party provider no longer adds its model name to your own sign-in's model menu; names already there stay.
+- Codex: a chat rewound in Codex's own terminal keeps up with it and no longer looks stopped; on a paired machine, once its agent is updated.
+- Codex: what Codex itself adds to a conversation, such as its environment or an AGENTS.md, is now one grey line, not a message that looks like yours.
+- Antigravity: long conversations keep skipped-tool, notice and sub-agent cards; a very long one may begin later but has no gap in the middle.
+- Limits on turns nobody typed now hold through a crash or a full disk; while the count cannot be saved, only a few more start and For you says so.
+- Reset credits: a second press is now refused while the first is being sent, and a Codex request that got no answer says the credit may have been spent.
+- Paired machines with dtach: a terminal opened after this update survives a dropped connection or a VibeSpace restart; a terminal that is over says why.
+- Other machines: a resume no longer ends a fork at work there or re-enters a program that is stopping; going back into a running one shows its account.
+- Paired machines: when a conversation's file is replaced there, the copy here no longer mixes old and new, and it stays readable.
+- Paired machines, once their agent is updated: a mounted folder reached through a link opens, and an empty file no longer stops the agent.
+- Large replies through a paired machine's port forward or mounted folder no longer silently lose their end; live streams under /svc/ arrive as they are sent.
+- Web view: a large or oddly built page no longer freezes VibeSpace; one from a paired machine's forwarded port drops its live connections when closed.
+- Terminate on a conversation started outside VibeSpace, and Kill on an orphaned process in Ports, now end only the process shown.
+- Importing a configuration from another computer now brings its SSH machines' keys; an import cut short no longer leaves a machine you cannot sign in to.
+- Agent browser: the live view no longer gets stuck on a closed tab, and Take over drives the page the agent asked you about or the tab you picked.
+- Agent browser: a start that timed out or a Stop that did not go through now says so, and a browser that came up late no longer blocks the next start.
+- Agent browser (not on paired machines): a start that finds another program's browser on the profile is refused with advice; Stop ends only its own.
+- Paired machines, once their agent is updated: a browser another VibeSpace uses says so; "Use it here" closes it there and takes it over.
+- Desktop apps: Chinese, accents and curly quotes typed by an agent or from the vault are no longer lost or swapped when the window is a moment late.
+- A waiting message or job notice on its way to an agent is no longer sent again as an extra billed turn; a resend after no answer says it may be a repeat.
+- Messages waiting for an agent go out even if a disk write takes up to 3 seconds, and queueing one no longer stalls VibeSpace for up to 30 seconds.
+- A conversation resumed under a new id keeps its background jobs and their vault approvals; a waiting message no longer starts the old one beside it.
+- Vault: a conversation resumed as a copy after this update can still use what it stored there, instead of being refused and asking you.
+- Background Work: a stop signal that could not be sent is tried again and the row says why; a forced stop names any job process it could not check.
+- Background Work: a job stopped just before a restart is shown as stopped, and a job's notice stays until you close it, even if the agent removed the job.
+- Automation keys: OpenCode models can be set as a limit or named when opening; a key no longer archives a conversation with a card only you can answer.
+- A conversation an automation opened without naming a permission mode now resumes in the mode your settings say.
+- Channels: saved messages that cannot be read for a moment can be retried, not called missing; the list stays at the newest when one above is recalled.
+- Channels: a message sent again after a failed save is no longer dropped, and messages saved before a fetch broke off wake the agents watching.
+- Task Groups: Codex and OpenCode forks made in a group, and chats restarted right after opening there, stay in it; add older forks yourself.
+- Task Groups: an older conversation brought back in a group's window is offered with a button, not added; one picked later, or of unknown age, still joins.
+- Search now finds a notice or a message from another agent once, and opens the right card, also after VibeSpace restarts.
+- "Clear content…" now also covers a hand-over prepared earlier, a cleared job's waiting notice and the saved copy of a message an agent has just taken.
+- Storage: files saved just before a disconnect upload at the next connect, or the row counts them; Remove… says how many it would delete, if known.
+- Storage: a cloud storage that cannot connect now says if its sign-in ended (Re-authorize) or if Google refuses its OAuth client (what to change in Edit).
+- Storage: connecting Google Drive, OneDrive or Dropbox no longer fails with "address already in use" because of VibeSpace's own connections.
+- Tailscale: Stop, turning it off and MagicDNS changes now take effect, or Stop says what to run; an unusable networking setting no longer ends it silently.
+- Update VibeSpace: in the plain Docker image it now says that it cannot update there and what to do, instead of just failing.
+
+### Security
+- A conversation VibeSpace restarts by itself keeps its account and gets no looser permission mode; one ended before the update may ask before edits.
+- A fork no longer starts with more permission than the conversation it came from; the Fork dialog says the mode.
+- Claude chats: once you leave bypass mode, VibeSpace stops allowing requests by itself at once, even before the program has taken the change.
+- Codex: a sandbox check that only timed out no longer leaves terminals unsandboxed; paired machines keep their sandbox when the one on VibeSpace's machine fails.
+- Remote hosts: a Claude or Codex start that finds someone else's sign-in saved there for the account is refused, says whose it is and offers to sign in again.
+- Deleting a Task Group now takes back everything it was allowed to use, and the confirmation lists it; a new group can no longer get those rights.
+- A Task Group left out by an "Except" list stays out after you archive it; for automation keys and jobs, so do its stopped conversations found by folder.
+- Task Groups: "Remove from group" now also works for conversations started in the group or found by folder; they lose its context and grants.
+- Automation keys no longer open or resume a conversation in a mode they do not allow; if Codex's sandbox fails, terminals count as yolo, read-only as default.
+- Automation keys: a key still reaches a conversation whose id changed on resume, but no longer others a person starts later in the same terminal.
+- System panel: only your own press on the page can end or pause a process, and only the one its row shows; paired machines need their agent updated first.
+- Paired machines, once their agent is updated: other accounts and web pages there can no longer read a mounted folder; until then, its row says that they can.
+- Storage: more rclone options that would print a saved sign-in, hand it to a program or send it to another address are refused in an agent's command.
+- Storage: an agent with Read access can download only into its conversation's folder, the temp folder or Downloads; any other place counts as a write.
+- Plugins: a Tailscale or Public URLs relay client download that is not the file its maker published is refused; those already installed are not re-checked.
+- Server log lines copied into a problem report or a deployment's shared log now mask email addresses and user@host logins.
+
 ## 2.369.456 — 2026-12-23
 
 ### Fixed
