@@ -432,7 +432,28 @@ try {
   await evalJs(`(() => { const w = [...(app.wm?.windows?.values?.() || [])].find((x) => x && app.sessions.get(x.id)?.sessionId === window.__sid); if (w) app.wm.closeWindow(w.id); return true; })()`);
   await sleep(800);
   const say2 = (text) => ws.send(JSON.stringify({ type: 'chat-input', sessionId: sid2, text }));
-  const geo2 = () => evalJs(`(() => { const v = ${V2}, l = v._messageList; return { st: Math.round(l.scrollTop), sh: l.scrollHeight, ch: l.clientHeight, ws: v._windowStart, we: v._windowEnd, total: v._total, n: v._messages.length, pin: v._pinned, btn: !v._scrollBtn.classList.contains('hidden') }; })()`);
+  const GEO2 = `((v) => { const l = v._messageList; return { st: Math.round(l.scrollTop), sh: l.scrollHeight, ch: l.clientHeight, ws: v._windowStart, we: v._windowEnd, total: v._total, n: v._messages.length, pin: v._pinned, btn: !v._scrollBtn.classList.contains('hidden') }; })`;
+  const geo2 = () => evalJs(`${GEO2}(${V2})`);
+  // AT THE END, AS IT IS PAINTED. geo2 is a task of its own, and a task can come between a card's draw (the socket's task) and the next frame, in which
+  // the view follows and the fold pass folds that card: a pinned view then reads as that card's own height short of the end, in a state no frame ever
+  // shows (a hosted run, 12-24: 85 px at 95 cards, a tool card not folded yet). An element a ResizeObserver has just begun to watch is told of after
+  // every frame step and the layout, before the paint: no task comes between. NEAR = less than the lowest thing that can land (a run's header).
+  const NEAR = 10, short = (g) => g.sh - g.st - g.ch;
+  const painted2 = () => evalJs(`new Promise((done) => requestAnimationFrame(() => { const v = ${V2}, ro = new ResizeObserver(() => { ro.disconnect(); done(${GEO2}(v)); }); ro.observe(v._messageList); }))`);
+  /** EVERY frame painted until `cards` more have come (a fact, whatever the machine's pace): `worst` = the most a frame was short of the end, `drawn` = the
+   *  same view read where a card or its result was drawn, before the frame. `held`: the view's follow is taken away meanwhile (the red control), a follow
+   *  still running from the card before too: on a slow page it would go on for up to ten frames, and follow the new cards */
+  const follow2 = (cards, held = false) => evalJs(`new Promise((done) => {
+    const v = ${V2}, l = v._messageList, follow = v._scrollToBottom, from = v._total, t0 = performance.now(), o = { frames: 0, cards: 0, worst: 0, at: null, drawn: 0, pin: true };
+    const short = () => l.scrollHeight - Math.round(l.scrollTop) - l.clientHeight;
+    if (${held}) { v._cancelForcedScroll('control'); v._programmaticScroll = true; }
+    v._scrollToBottom = () => { o.drawn = Math.max(o.drawn, short()); if (${held}) v._programmaticScroll = true; else follow.call(v); };
+    const look = () => requestAnimationFrame(() => ro.observe(l)), ro = new ResizeObserver(() => {
+      ro.disconnect(); const g = ${GEO2}(v), far = short(); o.frames++; o.cards = g.total - from; o.pin = o.pin && g.pin; if (far > o.worst) { o.worst = far; o.at = g; }
+      if (o.cards < ${cards} && performance.now() - t0 < 15000) look(); else { delete v._scrollToBottom; done(o); }
+    });
+    look();
+  })`);
   const seq2 = () => evalJs(`${V2}._traceSeq || 0`);
   const ring2 = (since) => evalJs(`(${V2}._traceRing || []).filter((e) => e.seq > ${Number(since) || 0}).map((e) => ({ ...e }))`);
   const at2 = async () => { const r = await rectOf(L2); return { x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) }; };
@@ -461,10 +482,10 @@ try {
   await sleep(1500);
   m11 = await seq2();
   const samples = [];
-  for (let i = 0; i < 8; i++) { await sleep(500); samples.push(await geo2()); }
+  for (let i = 0; i < 8; i++) { await sleep(500); samples.push(await painted2()); }
   r11 = await ring2(m11);
   check(`it streams on while pinned: the pin holds through ${samples.length} samples, each at the bottom, the window defined (we = total)`,
-    gateOf(samples.every((g) => g.pin === true && g.sh - g.st - g.ch < 60 && Number.isFinite(g.total) && g.we === g.total)) && samples[samples.length - 1].total > samples[0].total && !r11.some((e) => e.tag === 'unpin'), samples);
+    gateOf(samples.every((g) => g.pin === true && short(g) < NEAR && Number.isFinite(g.total) && g.we === g.total)) && samples[samples.length - 1].total > samples[0].total && !r11.some((e) => e.tag === 'unpin'), samples);
   check('…the stream\'s tool cards fold under run headers', await evalJs(`${L2}.querySelectorAll('.chat-run-header').length`) > 0);
   // a run header press — open, then close — never unpins. B-1217 (6): ONE run, named by its first card (the header is rebuilt
   // each pass, always before that card), pressed twice through the real-click door (measured, hit-tested at the press, aimed
@@ -539,15 +560,16 @@ try {
   m11 = await seq2();
   if (btn2) await press(btn2.x, btn2.y);
   await sleep(1800);
-  const gBtn = await geo2(); r11 = await ring2(m11);
+  const gBtn = await painted2(); r11 = await ring2(m11);
   const newest = await evalJs(`(() => { const v = ${V2}; const els = [...v._messageList.querySelectorAll(':scope > .chat-msg')]; const last = els[els.length - 1]; const ticks = [...v._messageList.textContent.matchAll(/TICK-(\\d+)/g)].map((m) => +m[1]); const u = [...new Set(ticks)].sort((a, b) => a - b); return { lastId: last?.dataset.msgId || null, newestId: v._messages[v._messages.length - 1]?.id || null, maxTick: u.length ? u[u.length - 1] : -1, holes: u.filter((x, i) => i && x !== u[i - 1] + 1).length, first: u[0] }; })()`);
-  check(`↓ PINS and hides until a real scroll: pinned, at the bottom, ↓ hidden (pin {why: ${r11.find((e) => e.tag === 'pin')?.why}})`, gBtn.pin === true && gBtn.btn === false && gBtn.sh - gBtn.st - gBtn.ch < 60 && verdictOf(r11.some((e) => e.tag === 'pin' && e.why === 'scrollBtn')), gBtn);
+  check(`↓ PINS and hides until a real scroll: pinned, at the bottom, ↓ hidden (pin {why: ${r11.find((e) => e.tag === 'pin')?.why}})`, gBtn.pin === true && gBtn.btn === false && short(gBtn) < NEAR && verdictOf(r11.some((e) => e.tag === 'pin' && e.why === 'scrollBtn')), gBtn);
   check(`…at the LIVE tail, not the conversation's start: the newest record is the last card (TICK-${newest.maxTick}) and the window runs to it unbroken (${newest.holes} holes from TICK-${newest.first}) — the base fetched offset NaN, which the server read as 0, and «pinned» the first fifty messages`, !!newest.lastId && newest.lastId === newest.newestId && newest.maxTick >= 15 && newest.holes === 0, newest);
   // (the base landed the FIRST slab and the stream appended below it: TICK-0 … TICK-11, a hole, then the live ticks)
   check('…without rebuilding a window that already ended at the tail (no tail refetch: no gapReset)', !r11.some((e) => e.tag === 'gapReset' || e.tag === 'tailRefetch'), r11.map((e) => e.tag));
-  m11 = await seq2(); await sleep(2500);
-  const gAfter = await geo2(); r11 = await ring2(m11);
-  check('…and it keeps following the stream (live edits never unpin)', gAfter.pin === true && gAfter.sh - gAfter.st - gAfter.ch < 60 && gAfter.total > gBtn.total && !r11.some((e) => e.tag === 'unpin'), { gBtn, gAfter });
+  m11 = await seq2();
+  const f11 = await follow2(4); r11 = await ring2(m11);   // four cards: a whole group of the stream, its results landing as edits between them
+  check(`…and it keeps following the stream (live edits never unpin): ${f11.cards} more cards, ${f11.frames} painted frames, the worst of them ${f11.worst} px short of the end`, f11.pin === true && f11.worst < NEAR && f11.cards >= 4 && !r11.some((e) => e.tag === 'unpin'), { gBtn, f11, ring: r11.slice(-12) });
+  check(`CONTROL: the same view read where those cards and their results were drawn, before the frame, is ${f11.drawn} px short — what one look of the suite's own could meet`, f11.drawn >= NEAR, f11);
 
   // ── ⑪ THE INCIDENT NAMES THE INPUT (lane run-open-jump, B-a7a9 — inc-mvzai8oc-j70t: a 767 px move 0–1 ms after a stamp
   // no ring could name): the REAL capture of this page, read back from the hub's bundle — the −700 wheel-up above is a
@@ -576,8 +598,11 @@ try {
   const gNow = await geo2();
   check(`a history page of the created chat is served by its LIVE normalizer (ids ${JSON.stringify((pg.messages || []).map((m) => String(m.id).split(':')[0]))}, total ${pg.total} vs the view's ${gNow.total}) — the base re-converted the transcript under other ids every page`,
     gateOf(Array.isArray(pg.messages)) && pg.messages.length === 3 && gateOf(pg.messages.every((m) => String(m.id).startsWith(sid2 + ':'))) && Math.abs(pg.total - gNow.total) <= 8, { ids: (pg.messages || []).map((m) => m.id), total: pg.total, view: gNow.total });
+  const fRed = await follow2(4, true);
+  check(`RED (the view's follow taken away while four cards come): the painted frames say so — ${fRed.worst} px short of the end`, fRed.cards >= 4 && fRed.worst >= NEAR, fRed);
   ws.send(JSON.stringify({ type: 'interrupt', sessionId: sid2 }));   // Stop (a typed message mid-turn is held by the wrapper since 2.369.354)
-  check('the turn ends (LIVE-END) and the view is still pinned at the bottom', gateOf(await waitFor(`/LIVE-END/.test(${L2}.textContent)`, 15000)) && (await sleep(800), (await geo2()).pin === true));
+  const ended = await waitFor(`/LIVE-END/.test(${L2}.textContent)`, 15000); await sleep(800); const gEnd = await painted2();
+  check('the turn ends (LIVE-END) and the view is still pinned at the bottom', gateOf(ended) && gEnd.pin === true && short(gEnd) < NEAR, gEnd);
 
   { // CONTROL (ci358-reds): the base's shrink put back on the cards ⇒ the census finds collapsed cards; taken off ⇒ none
     await evalJs(`(() => { const st = document.createElement('style'); st.id = 'cs-shrink-ctl'; st.textContent = '.chat-msg { flex-shrink: 1 !important; }'; document.head.appendChild(st); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))); })()`);
