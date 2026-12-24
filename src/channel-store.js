@@ -237,7 +237,7 @@ const DEDUP_READ_BYTES = 64 * 1024 * 1024, DEDUP_WINDOW_BYTES = 256 * 1024;
  *  until it has enough — r3; it used to read exactly one and stop). */
 const FIND_SYNC_BYTES = 64 * 1024 * 1024;   // row B-5ab4 unit 2a: findRecord's synchronous walk reads at most the newest 64 MiB of a log
 const TAIL_BYTES = 2 * 1024 * 1024;
-const REACH_BYTES = 8 * 1024 * 1024;   // B-9692: how far from the log's end readTailAsync reads on for a message as new as its caller knows of
+const REACH_BYTES = 8 * 1024 * 1024;   // B-9692: how far readTailAsync reads on past `limit`: for a message as new as its caller knows of, or for a page's own messages behind old replies
 /** B-dbe2 (主开发 r9003, r9135 (5)): the head of a kept formatted body read for an agent's read or a derived picture — the one bound,
  *  readHeadAsync's own (its callers pass none) */
 const KEPT_BODY_HEAD_BYTES = 2 * 1024 * 1024;
@@ -2438,11 +2438,16 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  B-9692: `reach` = the instant of the newest message its caller knows of (its row's). THE LOG'S END IS WHAT WAS WRITTEN LAST, NOT WHAT WAS
    *  SAID LAST: a thread's walk writes its old replies there, and more than a window of them may stand behind the newest messages. With `limit`
    *  in hand the walk goes on until it holds a record as new as `reach`, REACH_BYTES from the end at most. A notice of the service and an unsent
-   *  draft are no message there, as in the row's own time (appendInLine's `lastAt`): one that stands behind the old replies ends no walk. */
+   *  draft are no message there, as in the row's own time (appendInLine's `lastAt`): one that stands behind the old replies ends no walk.
+   *  B-9692 unit 2: `apart` = the service lists a thread's replies by themselves, so a walk of a thread may have filed any number of old ones between
+   *  the conversation's own messages. No such reply counts toward `limit`: the walk goes on until it holds `limit` messages that are none, and the page
+   *  is the newest `limit` of ALL it read, replies among them. Its bound is REACH_BYTES past the last window that held an own message from the
+   *  boundary on (such a window says that the boundary is not reached yet: the way there is as long as it is). */
+  const isThreadReply = (r) => !!(r.threadKey && (r.root || r.replyTo));
   const coldRecords = (recs) => recs.map(asSystemRecord).map(asDraftRecord);
-  async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null, cold = false, raw = false, placed = false, pick = null, reach = -Infinity } = {}) {
+  async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null, cold = false, raw = false, placed = false, pick = null, reach = -Infinity, apart = false } = {}) {
     const fp = logPath(adapterId, convId);
-    const want = Math.max(1, limit);
+    const want = Math.max(1, limit), need = apart ? want : 0;
     const out = [];
     const pl = raw || cold ? null : await placesFirst(adapterId, convId);
     if (placed && pl && pl.unread) return { records: [], sidesUnread: pl.unread };   // no use without its places: the log is not read for it (B-54e3)
@@ -2452,8 +2457,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     let stale = false;   // the chain's follow (主开发 r6836 (1)): a clear or a fold renamed a new file in during the walk
     try {
       end = (await fh.stat()).size;
-      let carry = Buffer.alloc(0), read = 0, newest = -Infinity;
-      while (end > 0 && (out.length < want || (newest < reach && read < REACH_BYTES)) && read < maxBytes) {
+      let carry = Buffer.alloc(0), read = 0, newest = -Infinity, own = 0, past = 0;   // `own` = the messages in hand that are no thread's reply, `past` = where the boundary was last seen to lie further up
+      while (end > 0 && (out.length < want || ((newest < reach || own < need) && read - past < REACH_BYTES)) && read < maxBytes) {
         const start = Math.max(0, end - Math.max(1, Math.min(windowBytes, maxBytes - read)));
         read += end - start; bytes = read;
         const buf = Buffer.allocUnsafe(end - start);
@@ -2468,10 +2473,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         for (const line of chunk.toString('utf-8').split('\n')) {
           if (!line) continue;
           let r; try { r = JSON.parse(line); } catch { continue; }
-          if (before !== null && !ordersBefore(r, before, beforeId)) continue;   // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): readTail's boundary, off the loop
+          const reply = apart && isThreadReply(r);
+          if (before !== null && !ordersBefore(r, before, beforeId)) { if (!reply) past = read; continue; }   // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): readTail's boundary, off the loop
+          if (!reply) own++;
           if (Number(r.at) > newest && !isSystemRecord(r) && !isDraftRecord(r)) newest = Number(r.at);
           out.push(pick ? pick(r) : r);   // `pick` (B-54e3): what is kept of a record, of many read
         }
+        if (apart && out.length > want) { out.sort(cmpRecord); out.splice(0, out.length - want); }   // the old replies met on the way are not kept
         end = start;
       }
       stale = !(await sameFile(fh, fp));   // asked while the handle is open: its inode cannot have come back
