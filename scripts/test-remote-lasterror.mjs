@@ -29,6 +29,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf } from './lib/check.mjs';
+import modeReach from '../src/mode-reach.js';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-lasterr-'));
 const buf = path.join(dir, 't.buf');
 const metaPath = path.join(dir, 't.json');
@@ -414,7 +415,12 @@ const lateWord = async (s) => { const got = await firstTry(s); return [...s.line
 // a narrower mode is picked while the link is down, nothing behind it, and the time for its answer is over before the link is back
 const MODE_SOON = ['sandboxPolicy: want.sandboxPolicy }, LINK_READ_MS)', 'sandboxPolicy: want.sandboxPolicy }, 1200)'];
 const narrowed = async (s) => { await s.drop(); s.frame({ type: 'set-permission-mode', mode: 'read-only' }); await s.until(() => s.stood(2)); const modes = () => s.lines().filter((e) => e.m.method === 'thread/settings/update').map((e) => `${e.run} ${e.m.params.sandboxPolicy.type}`); await s.until(() => modes().length > 0, 3000); await s.wait(400); return [...modes(), ...s.told()]; };
-const [cStop, cStopRed, cHeld, cHeldLast, cHeldOpen, cBehind, cBehindEnd, cBehindCopy, xFull, xFullRed, xOver, xOverRed, xPeer, xPeerRed, xPeerOver, xPeerOverRed, cNever, cNeverRed, xLateWord, xLateWordRed, xNarrow, xNarrowRed, xNoWord, xNoWordRed] = await Promise.all([
+// a message, and another mode picked behind it while the link is down: what its turn says it runs under, and what a tool of VibeSpace may do in it, by the hub's own reading of these records (src/mode-reach.js: the narrower of that turn and the pick)
+const pickedBehind = (to) => async (s) => { await s.drop(); s.type('m1', 'the first'); s.frame({ type: 'set-permission-mode', mode: to }); await s.until(() => s.stood(2)); await s.until(() => s.out().some((o) => o.type === 'turn_context'), 6000); await s.wait(400);
+  const at = { backend: 'codex', mode: 'chat', _permissionMode: 'default', _modeSaid: null }; let told = 'nothing';
+  for (const { type, payload: p } of s.out()) { at._modeSaid = modeReach.codexHears(at._modeSaid, type, p) || at._modeSaid; if (type === 'wrapper_meta' && p.permissionMode) at._permissionMode = p.permissionMode; if (type === 'turn_context') told = p.told ? `${p.told.approvalPolicy} ${p.told.sandbox}` : 'nothing'; }
+  const { reach, turn } = modeReach.reachOfSession(at, { command: 'vibespace-job stop' }); return [...s.got(), told, `${at._permissionMode} picked: ${reach}${turn ? ', by the turn' : ''}`]; };
+const [cStop, cStopRed, cHeld, cHeldLast, cHeldOpen, cBehind, cBehindEnd, cBehindCopy, xFull, xFullRed, xOver, xOverRed, xPeer, xPeerRed, xPeerOver, xPeerOverRed, cNever, cNeverRed, xLateWord, xLateWordRed, xNarrow, xNarrowRed, xWiderBehind, xWiderBehindRed, xNarrowerBehind, xNarrowerBehindRed, xNoWord, xNoWordRed] = await Promise.all([
   ...[CW, redOf(false, 'hold-stop-behind', ['OFFSET_MODE && !keep ? takeWaitingBack()', 'false ? takeWaitingBack()'])].map((file) => hold(false, file, 'up,fails,late', stopBehind)),
   ...[CW, redOf(false, 'hold-held-last', ['const at = putBack.findIndex((q) => q.n > r.n);', 'const at = 0;']), redOf(false, 'hold-held-open', ["  if (via === 'stop' || via === 'held') endTakenBack([mid], via);", ''])].map((file) => hold(false, file, 'up,fails,late', heldAndHanded)),
   ...[CW, redOf(false, 'hold-behind-end', ['putBack.findIndex((q) => q.n > r.n);', '-1;']), redOf(false, 'hold-behind-copy', ['putBack.findIndex((q) => q.n > r.n);', 'putBack.findIndex((q) => copies.has(q.msgId) && q.n > r.n);'])].map((file) => hold(false, file, 'up,fails,late', handedAndHeld)),
@@ -425,6 +431,7 @@ const [cStop, cStopRed, cHeld, cHeldLast, cHeldOpen, cBehind, cBehindEnd, cBehin
   ...[redOf(false, 'hold-stop-long', LONG_WAIT), redOf(false, 'hold-stop-first', LONG_WAIT, ['  if (feed.heard && remoteExited === null) neverStood(feed);', ''])].map((file) => hold(false, file, 'fails,up', stopNeverStood)),
   ...[redOf(true, 'hold-late-word', FAILS_LATE), redOf(true, 'hold-late-twice', FAILS_LATE, ['if (!err || given.back) return;', 'if (!err) return;'])].map((file) => hold(true, file, 'fails,up', lateWord)),
   ...[redOf(true, 'hold-narrow', MODE_SOON), redOf(true, 'hold-narrow-left', MODE_SOON, ['linkReadAt = Date.now(); tellMode(); if (g) g.open(); }', 'linkReadAt = Date.now(); if (g) g.open(); }'])].map((file) => hold(true, file, 'up,fails,late', narrowed)),
+  ...['yolo', 'read-only'].flatMap((to) => [XW, redOf(true, 'hold-pick-told', ['told: { approvalPolicy: under.permission.approvalPolicy, sandbox: under.permission.sandbox }', 'told: { approvalPolicy: currentPermission.approvalPolicy, sandbox: currentPermission.sandbox }'])].map((file) => hold(true, file, 'up,fails,late', pickedBehind(to)))),
   // …on a link that stands, or is dead and does not say so: a Stop asks for a row back, and nobody answers
   ...[XW, redOf(true, 'hold-no-word', ["noAnswer ? 'removal-unanswered' : 'error'", "'error'"])].map((file) => hold(true, file, 'up', async (s) => { s.mark('keeps'); await s.begun(); s.type('m1', 'the first'); await waits(s, 1); s.cut(0, 'thread/queue/delete', 'unanswered'); s.frame({ type: 'interrupt' }); const told = () => s.out().filter((o) => o.type === 'queue_op_result' && o.ok === false).map((o) => `${o.reason}${o.detail ? ': ' + o.detail : ''}`); await s.until(() => told().length > 0, 12000); return told(); }))]);
 const is = (a, b) => JSON.stringify(a) === JSON.stringify(b), show = (...a) => JSON.stringify(a);
@@ -531,6 +538,9 @@ check('RED: put into the queue at both, it goes twice', xLateWordRed.filter((x) 
 check('…a Stop whose ask for a waiting message is answered by nobody: a word of its own, which the page says in its reader\'s language', is(xNoWord, ['removal-unanswered']) && is(xNoWordRed, ['error']), show(xNoWord, xNoWordRed) + ' (RED: one word for this and for a refusal)');
 check('…a narrower permission mode picked while the link is down, with nothing behind it, whose time was over by then: told once the link is read, and nobody is told that it was refused', is(xNarrow, ['2 readOnly']), show(xNarrow));
 check('RED: not told then, a goal\'s next turn runs under the wide one', is(xNarrowRed, []), show(xNarrowRed));
+const CAME_IN = ['2 start the first', 'on-request workspace-write'];
+check('…a wider mode or a narrower one, picked behind a message that waits for the link: its turn says the mode it came in under, and a tool of VibeSpace is held to the narrower of the two', is(xWiderBehind, [...CAME_IN, 'yolo picked: folder, by the turn']) && is(xNarrowerBehind, [...CAME_IN, 'read-only picked: nothing']), show(xWiderBehind, xNarrowerBehind));
+check('RED: the pick said in its place: behind the wider one that tool goes as far as it, behind the narrower one the turn is said to be read only', is(xWiderBehindRed, ['2 start the first', 'never danger-full-access', 'yolo picked: own']) && is(xNarrowerBehindRed, ['2 start the first', 'never read-only', 'read-only picked: nothing']), show(xWiderBehindRed, xNarrowerBehindRed));
 check('…a request whose time was up before it was written is not done later', is(xName, []), show(xName));
 check('RED: left in the line, the new name is set though it was said to have failed', is(xNameRed, ['2 name Shelves']), show(xNameRed));
 check('…nor one that a silent try had been given', is(xGiven, ['1 early name Shelves']), show(xGiven));

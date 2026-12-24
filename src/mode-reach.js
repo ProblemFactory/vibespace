@@ -25,9 +25,11 @@ function codexSaid(p) {
   return p && own(SANDBOX_REACH, p.sandbox) ? { sandbox: p.sandbox, approval: word(p.approvalPolicy).slice(0, 40) } : null;
 }
 /** TWO MODES IN ONE CODEX TURN (主开发 r17017 / r17035): a mode told to the program holds from its NEXT turn on (measured, 0.177.3, 2026-12-24). So `wrapper_meta` names the mode PICKED, at the pick, and
- *  `turn_context`, as `told`, what the turn that begins runs under: `turn` beside it. → what is stated now, or null where the record brings nothing new; a wrapper of an older start tells no `told` */
+ *  `turn_context`, as `told`, what the turn that begins runs under: `turn` beside it. → what is stated now, or null where the record brings nothing new; a wrapper of an older start tells no `told`. A turn whose mode nobody has read tells
+ *  none either, and may come behind one that did (the program refused the mode it was told meanwhile): what the turn before it ran under is no word of this one */
 function codexHears(was, type, p) {
   const at = was || {}, said = codexSaid(type === 'turn_context' ? p && p.told : type === 'wrapper_meta' ? p : null);
+  if (!said && type === 'turn_context' && p && p.wrapper && at.turn) { const { turn, ...rest } = at; return rest; }
   if (!said) return null;
   const now = type === 'turn_context' ? { ...at, turn: said } : { ...said, ...(at.turn ? { turn: at.turn } : {}) };
   return JSON.stringify(now) === JSON.stringify(at) ? null : now;
