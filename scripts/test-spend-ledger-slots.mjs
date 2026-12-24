@@ -531,12 +531,15 @@ console.log('§7b a turn a stop cut, told after the start by its producer (a res
 
 console.log('§8 a person\'s own hand is no loss: the ledger removed, an older copy put back');
 {
-  const scene = (Guard) => {
+  const scene = async (Guard) => {
     const d = newDir('hand'), D = disk(d), g = guard(d, { Guard, writer: D.writer }); spend(g); spend(g); g.flush(); const kept = fs.readFileSync(path.join(d, LEDGER));
+    // a loss is a turn NEWER than the copy's newest (countLost): the two turns behind the copy wait for the clock to read past that stamp, else a quick
+    // machine lets them go in its very millisecond and the rule rightly sees none
+    const newest = SA.countedOf(JSON.parse(kept).budget).newestAt; await until(() => Date.now() > newest, 'the clock reads past the copy\'s newest stamp');
     spend(g); spend(g); g.flush(); stop(g, D.writer); const at = killed(d); fs.writeFileSync(path.join(at, LEDGER), kept);
     const T = forYou(), s = start(at, { Guard, todos: T }); return { hour: s.hour, said: s.said.length, items: T.items.map((i) => i.text) };
   };
-  const a = scene(SG), r = scene(redGuard('an older copy\'s slots counted', '    if (!o || (marker && (seqOf(raw) || 0) < marker.seq)) return null;', '    if (!o) return null;'));
+  const a = await scene(SG), r = await scene(redGuard('an older copy\'s slots counted', '    if (!o || (marker && (seqOf(raw) || 0) < marker.seq)) return null;', '    if (!o) return null;'));
   ok(!!(a.hour === 2 && a.said === 0 && a.items.length === 1 && /^An older copy/.test(a.items[0])), 'an older copy put back starts as its own notice says: its two turns, no slot counted', J(a));
   ok(!!(r.hour > 2), 'RED CONTROL: the older copy\'s slots counted as a loss', J(r));
   const d = newDir('removed'), g = guard(d); spend(g); g.flush(); const at = killed(d); fs.unlinkSync(path.join(at, LEDGER));
