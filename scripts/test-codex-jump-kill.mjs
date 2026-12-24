@@ -67,7 +67,7 @@ void FROM;
 
 // ── KILL (主开发 r14085 (5); r14081 R3-R6) ──
 const OBJ = 'finish the report';
-async function killScene(tag, { script = undefined, env = {}, person = true, during = null, settle = true, before = null } = {}) {
+async function killScene(tag, { script = undefined, env = {}, person = true, during = null, settle = true, before = null, inTurn = null } = {}) {
   const state = path.join(ROOT, tag + '-state'); fs.mkdirSync(state, { recursive: true });
   const hold = during ? path.join(ROOT, tag + '-hold') : null;
   const w = start(tag, { script, env: { STAND_IN_STATE_DIR: state, ...(hold ? { CODEX_WEBUI_JUMP_RESTART_HOLD: hold } : {}), ...env } });
@@ -79,6 +79,7 @@ async function killScene(tag, { script = undefined, env = {}, person = true, dur
     w.send({ type: 'chat-input', text: 'HOLD-P2 the person\'s queued row', msgId: 'm-k' });
     await until(() => methods(w, 'thread/queue/add').some((r) => r.params.clientUserMessageId === 'm-k'), HUNG_MS);
   }
+  if (inTurn) await inTurn(w);   // r17094: what the person picks while the turn the kill ends still runs
   w.send(frame('kill'));
   await until(() => answers(w).length >= 1, HUNG_MS);   // r14324: the kill frame's answer WHATEVER it is (a refused add answers {ok: false} with no jump and no mode) — no other peer frame goes before it
   if (during) { await during(w, state); fs.writeFileSync(hold, 'go'); }
@@ -423,7 +424,12 @@ section('F4.3 to F4.5 — the CURRENT settings at the resume; ONE run of the mes
   // r14630 (d): the three settings waited on the wrapper's OWN facts — the permission's wrapper_meta record, the model's and the style's own
   // lines — never a sleep; not seen: NOT FORMED by name
   const lawFive = async (w) => { w.send({ type: 'set-permission-mode', mode: 'read-only' }); w.send({ type: 'set-model', model: 'gpt-law-five' }); w.send({ type: 'set-response-style', style: 'friendly' }); if (!(await until(() => idxOf(w, '"permissionMode":"read-only"') >= 0 && w.log().includes('Model set for next turn: gpt-law-five') && w.log().includes('Response style set live: friendly'), HUNG_MS))) w.unformed.push('the three settings were not all taken before the kill (law five)'); };
-  const { L0, LR, O0 } = await scenes({
+  // r17094: a wider mode picked while the turn runs. The new process is told it at the resume, so the message's own turn there says it ran under it (its record's `told`, which the hub's doors read)
+  const picksWide = async (w) => { w.send({ type: 'set-permission-mode', mode: 'yolo' }); if (!(await until(() => idxOf(w, '"permissionMode":"yolo"') >= 0, HUNG_MS))) w.unformed.push('the mode picked in the running turn was not taken before the kill'); };
+  const toldOf = (s) => s.w.recs.filter((r) => r && r.type === 'turn_context').map((r) => (r.payload.told ? `${r.payload.told.approvalPolicy} ${r.payload.told.sandbox}` : 'nothing'));
+  const { L0, LR, O0, T0, TR } = await scenes({
+    T0: killScene('told-after', { person: false, inTurn: picksWide }),
+    TR: killScene('told-after-red', { person: false, inTurn: picksWide, script: mut("  threadPolicies = [{ policy: asItRuns ? null : currentPermission }];\n  if (personality) params.personality = personality;", '  if (personality) params.personality = personality;', 'resume-untold') }),
     L0: killScene('f4-law5', { person: false, before: lawFive }),
     LR: killScene('f4-law5-red', { person: false, before: lawFive, script: mut("  { const pinned = meta.modelPinned === false ? null : (meta.model || model); if (pinned) params.model = pinned; }", "  { if (model) params.model = model; }", 'boot-model') }),
     O0: killScene('f4-onerun', { person: false, env: { STAND_IN_RESUME_NO_DRAIN: '1' } })});
@@ -439,7 +445,10 @@ section('F4.3 to F4.5 — the CURRENT settings at the resume; ONE run of the mes
   okw(ok, O0.w, runs.length === 1 && st2.length === 1, 'F4.4: ONE run of the message across the two processes — the resume started nothing (the stand-in), so the wrapper\'s own start of its row ran it, once', { runs: runs.length, starts: st2.length });
   const ab = L0.w.events('turn_aborted').find((x) => x.jump && x.jump.level === 'kill');
   okw(ok, L0.w, !!ab && Object.keys(ab).filter((k) => !['type', 'turn_id', 'jump', 'webui_history_mode'].includes(k)).length === 0 && ab.webui_history_mode === 'paginated', 'F4.5: the killed turn\'s made-up end holds no money field (no usage, no cost, no tokens) — its keys are the turn, the jump and the thread\'s kind alone, and the kind is the word the program gave its thread', ab);
-  for (const s of [L0, LR, O0]) await s.w.end();
+  const D = 'on-request workspace-write', Y = 'never danger-full-access', t0 = toldOf(T0), tR = toldOf(TR);
+  okw(ok, T0.w, t0.length >= 2 && t0[0] === D && t0[t0.length - 1] === Y, 'r17094: the turn that ran says the mode it began under, and the message\'s turn on the new process the one picked meanwhile, which the resume told it', t0);
+  okw(ok, TR.w, tR.length >= 2 && tR[tR.length - 1] === D, 'RED CONTROL (the resume\'s word not kept, in a copy): that turn is said to run under the mode of the process that is gone', tR);
+  for (const s of [L0, LR, O0, T0, TR]) await s.w.end();
 });
 
 // ── THE ROW PROOF (B-60a0 U5, 主开发 r14361; the design accepted r14363 with three additions) ──

@@ -463,7 +463,7 @@ class ClaudeCodeAdapter extends BackendAdapter {
       wrapper: mode === 'chat' ? this.config.chatWrapper : this.config.ptyWrapper,
       cwd: cwd || os.homedir(),
       mode,
-      ...(notes.length ? { notes } : {}), ...(oursHanded ? {} : { oursAsked: true }),
+      ...(notes.length ? { notes } : {}), ...(oursHanded ? {} : { oursAsked: true }), ...(!permissionMode && spawnPermissionMode(args) ? { modeNamed: spawnPermissionMode(args) } : {}),   // none was picked, and a person's own arguments name one (src/mode-reach.js)
       ...(settingsNotes.length ? { settingsNotes } : {}),   // B-8dcf item two: the kinds the create SAYS to the person (src/settings-file-words.js)
       ...(fileGoverns ? { settingsFileGoverns: true } : {}),   // batch 21's cure: the file governs EVERY kind it covers (the create records them all)
       ...(ownFileMerged ? { ownFileMerged: true, setAside: { merged: args[args.indexOf('--settings') + 1], settings: aside.args[aside.args.indexOf('--settings') + 1], settingsNotes: aside.settingsNotes || [] } } : {}),   // B-e7c0 (the create writes <id>.settings)

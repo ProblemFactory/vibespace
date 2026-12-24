@@ -11,6 +11,7 @@ export function hubFiles(REPO) {
   'src/routes/sessions.js', 'src/agent-routes.js', 'src/usage-routes.js',
   'src/harnesses/codex-quota.js', // the live quota read's waiters (_codexLimitsWaiters) moved here from the pool engine (lane dc-pool-quota)
   'src/copied-from.js', // row B-98ea unit 3 (主开发 r11278 P2): the copied-from list's writer, called by the three stdout parsers (_forkAdopted)
+  'src/mode-reach.js', // the commands of Codex that run now and which of them a person said yes to (_cmdYes), called by its stdout parser (主开发 r17094)
   ...fs.readdirSync(path.join(REPO, 'src/server')).filter((f) => f.endsWith('.js')).map((f) => 'src/server/' + f),
   ...fs.readdirSync(path.join(REPO, 'src/server/stdout')).filter((f) => f.endsWith('.js')).map((f) => 'src/server/stdout/' + f), // S5: the per-protocol stdout consumers (owner 'stdout')
   ];

@@ -64,22 +64,33 @@ export const FLAGS_OF_NO_KIND = Object.freeze(('check-first checksum compare-des
 export const HIDDEN_FLAGS = Object.freeze('windows-event-log-level rc-web-gui rc-web-gui-update rc-web-gui-force-update rc-web-gui-no-open-browser rc-web-fetch-url'.split(' '));
 /** r17035 (lane bl-storage): DOES A FLAG TAKE THE NEXT WORD? as READ at the version above: rclone's own flags in docs/content/flags.md (the word behind a name is its value's kind; a yes or
  *  no has none, `count` is one) and in fs/config.go (the kind of each default), the commands' own in cmd/{copy,sync,move,delete,rmdirs,link,copyurl} and fs/operations/operationsflags. Not every flag:
- *  the ones that were read. src/channel-api.js `rclonePaths` reads past a flag only by its own short list, and each of those stands here with the same answer */
+ *  the ones that were read. src/channel-api.js `rclonePaths` reads past a flag only by its own list: each of those stands here with the same answer, and what stands here and not there has its reason in
+ *  NOT_READ_PAST (主开发 r17094: a flag nobody listed refuses a command that ran the day before, so the two are held to each other name by name) */
 export const FLAG_SHAPES = Object.freeze({
   none: Object.freeze(('allow-https-downgrade ask-password auto-confirm check-first checksum delete-after delete-before delete-during delete-excluded disable-http-keep-alives disable-http2 dry-run '
     + 'error-on-no-transfer fast-list fix-case human-readable ignore-case ignore-case-sync ignore-checksum ignore-errors ignore-existing ignore-size ignore-times immutable inplace interactive links '
     + 'metadata no-check-certificate no-check-dest no-console no-gzip-encoding no-traverse no-unicode-normalization no-update-dir-modtime no-update-modtime progress progress-terminal-title quiet '
     + 'refresh-times server-side-across-configs size-only stats-one-line stats-one-line-date suffix-keep-extension track-renames update use-cookies use-json-log use-mmap use-server-modtime verbose '
-    + 'copy-links drive-acknowledge-abuse drive-shared-with-me s3-no-check-bucket '
+    + 'copy-links drive-acknowledge-abuse drive-shared-with-me drive-skip-gdocs drive-use-trash s3-disable-checksum s3-no-check-bucket s3-no-head '
     + 'auto-filename create-empty-src-dirs delete-empty-src-dirs header-filename leave-root no-clobber print-filename rmdirs stdout unlink urls').split(' ')),
   one: Object.freeze(('backup-dir buffer-size bwlimit bwlimit-file ca-cert checkers client-cert client-key client-pass color compare-dest contimeout copy-dest cutoff-mode default-time dump exclude '
     + 'exclude-from expect-continue-timeout files-from files-from-raw filter filter-from fs-cache-expire-duration fs-cache-expire-interval header http-proxy include include-from kv-lock-time list-cutoff '
     + 'log-level low-level-retries max-age max-backlog max-buffer-memory max-connections max-delete max-delete-size max-depth max-duration max-size max-stats-groups max-transfer metadata-mapper min-age '
     + 'min-size modify-window multi-thread-chunk-size multi-thread-cutoff multi-thread-streams multi-thread-write-buffer-size name-transform order-by partial-suffix password-command retries '
     + 'retries-sleep stats stats-file-name-length stats-log-level stats-one-line-date-format stats-unit streaming-upload-cutoff suffix timeout tpslimit tpslimit-burst track-renames-strategy transfers '
-    + 'user-agent drive-chunk-size local-encoding s3-chunk-size s3-storage-class s3-upload-concurrency s3-upload-cutoff '
+    + 'user-agent exclude-if-present files-from0 hash-filter header-download header-upload '
+    + 'drive-chunk-size drive-export-formats drive-import-formats dropbox-chunk-size local-encoding onedrive-chunk-size s3-acl s3-chunk-size s3-storage-class s3-upload-concurrency s3-upload-cutoff '
     + 'combined dest-after differ error expire match missing-on-dst missing-on-src').split(' ')),
   short: Object.freeze({ I: 'ignore-times', L: 'copy-links', M: 'metadata', P: 'progress', c: 'checksum', f: 'filter', i: 'interactive', l: 'links', n: 'dry-run', q: 'quiet', u: 'update', v: 'verbose' }),
+});
+/** read above, and NOT read past by `rclonePaths`: each names a file of the VibeSpace machine that nothing there judges, or changes what is written on it or under which name, or is refused before by its own name */
+const REFUSED_BY_NAME = 'refused by name before any path is read', CERTIFICATE = 'names a file of the VibeSpace machine for the connection';
+export const NOT_READ_PAST = Object.freeze({
+  suffix: 'the replaced file is kept beside the new one, under a name the value makes', 'suffix-keep-extension': 'belongs to --suffix', 'partial-suffix': 'the value ends the name of the file being written',
+  inplace: 'writes into the file itself, so through a link that stands at its name', links: 'a file of the storage becomes a link here, and the next one can land through it', metadata: 'sets the owner, the mode and the times the storage says',
+  'header-filename': 'the file\'s name comes from the answer', urls: 'the file\'s names come from a list', 'local-encoding': 'changes how a name is written here',
+  interactive: REFUSED_BY_NAME, dump: REFUSED_BY_NAME, 'http-proxy': REFUSED_BY_NAME, 'metadata-mapper': REFUSED_BY_NAME, 'password-command': REFUSED_BY_NAME,
+  'ca-cert': CERTIFICATE, 'client-cert': CERTIFICATE, 'client-key': CERTIFICATE, 'client-pass': 'the word that opens such a file',
 });
 /** PURE — what the program lists and this file does not. `providers` = the parsed answer of `rclone config providers`, `flags` = the global names in `rclone help flags`.
  *  A flag is a kind's when it is one of that kind's settings by name; `gone` (here, and no longer in the program) is said, never a red. */

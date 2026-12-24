@@ -691,7 +691,7 @@ function checkoutOf(p) {
   for (let i = w.length - 1; i > 2; i--) if (w[i - 2] === '.claude' && w[i - 1] === 'worktrees' && w[i]) return w.slice(0, i + 1).join('/');
   return null;
 }
-function writePathVerdict(candidates, { allow = [], homes = [], dataDir = null, sessionRoot = null, job = false, tempDir = null } = {}) {
+function writePathVerdict(candidates, { allow = [], homes = [], dataDir = null, sessionRoot = null, sessionSpelled = null, job = false, tempDir = null } = {}) {
   // THE WORDS NAME THE TEMP FOLDER THE CALLER ALLOWS (主开发 r2886): `tempDir` = the OS temp folder as the CALLER's process sees it
   // (its real path), the one in `allow` — a machine whose temp folder is not /tmp (a Mac, a shell that sets TMPDIR) was told to save
   // under «/tmp», which is then refused; a caller that hands none is told «the temp folder», never a folder that may be wrong
@@ -705,17 +705,19 @@ function writePathVerdict(candidates, { allow = [], homes = [], dataDir = null, 
   // `dataDir`: one directory or several spellings of it (as installed, and its realpath)
   const dataRoots = (Array.isArray(dataDir) ? dataDir : [dataDir]).filter((d) => typeof d === 'string' && d[0] === '/' && normDir(d) !== '/')
     .flatMap((d) => [...SECRET_DATA_DIRS.map((n) => ({ dir: normDir(`${d}/${n}`), shown: `<VibeSpace data>/${n}` })), { dir: normDir(d), shown: '<VibeSpace data>' }]);
-  const checkout = root ? checkoutOf(root) : null, way = checkout ? checkout.split('/').length - 1 : 0;   // `way`: where the checkout's own name stands
+  // the session's folder in each spelling that was handed over: its real path, and the one on record where a link stands on the way (`sessionSpelled`, 主开发 r17094: a path is judged in both
+  // spellings, so its folder is known in both; what may be written is asked of the real path alone, below). `way`: where the checkout's own name stands
+  const ownAs = root ? [root, ...(typeof sessionSpelled === 'string' && sessionSpelled[0] === '/' && normDir(sessionSpelled) !== '/' ? [normDir(sessionSpelled)] : [])].map((dir) => { const checkout = checkoutOf(dir); return { dir, checkout, way: checkout ? checkout.split('/').length - 1 : 0 }; }) : [];
   const storeHit = (p) => {
     for (const r of dataRoots) if (under(p, r.dir)) return r.shown;
-    const mine = !!checkout && under(p, root);
+    const { dir: own = null, checkout = null, way = 0 } = ownAs.find((o) => under(p, o.dir)) || {}, mine = !!checkout;
     for (const h of homeRoots) {
       if (p === h || !under(p, h)) continue;
       const seg = p.slice(h.length + 1).split('/')[0];
       if (!seg || seg[0] !== '.') continue;
       if (SECRET_COMPONENTS.includes(seg) && !(mine && under(checkout, `${h}/.claude/worktrees`))) return `~/${seg}`;
       // F6: the session root wins for its own subtree when the root itself sits inside this dot-entry
-      if (root && under(root, `${h}/${seg}`) && under(p, root)) continue;
+      if (own && under(own, `${h}/${seg}`)) continue;
       return `~/${seg}`;
     }
     const named = p.split('/').find((c, i, w) => SECRET_COMPONENTS.includes(c) && !(mine && i < way && c === '.claude' && w[i + 1] === 'worktrees'));

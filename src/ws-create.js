@@ -1562,7 +1562,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // so attach can restore the status bar immediately
             _permissionMode: data.permissionMode || null,
             _openedMode: require('./resume-line.js').openedAs({ named: data.permissionMode, again: !!(data.resume && data.resumeId), prior: openedBefore }),   // …beside what its conversation was OPENED with (r16227 (4)): a key's resume is judged as that opening was
-            _modeSaid: sessionSpec && sessionSpec.oursAsked === true ? { oursAsked: true } : null,   // what is STATED of the permission it runs under (src/mode-reach.js): the start's own fact now, the program's words as they come
+            _modeSaid: sessionSpec && (sessionSpec.oursAsked === true || sessionSpec.modeNamed) ? { ...(sessionSpec.oursAsked === true ? { oursAsked: true } : {}), ...(sessionSpec.modeNamed ? { named: sessionSpec.modeNamed } : {}) } : null,   // what is STATED of the permission it runs under (src/mode-reach.js): the start's own fact now, the program's words as they come
             // Effort is never reported back by claude — remember the commanded
             // value (spawn flag now, set-effort later) for the status bar
             _effort: data.effort || null,

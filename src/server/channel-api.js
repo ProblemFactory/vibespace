@@ -977,8 +977,10 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       if (look && look.ok !== true) { cls = 'write'; req = { ...req, headers: { ...req.headers, 'x-rclone-lands': look.lands || 'a place that could not be told when it was asked' } }; landsSay = ` — this download is a change: ${look.why || 'where it would land could not be judged now'}`; unlooked = look.busy === true ? look.why : null; }
       if (end) return end;
     }
-    // a download with a flag behind its paths that is not read here: by its class a read, and nobody can say what else it writes. In a mode that keeps to its folder it is a change like any other whose words do not say
-    if (cls === 'read' && at.here !== 'nothing' && !at.places && typeof input.modeKeeps === 'function' && input.modeKeeps(at, null)) { cls = 'write'; landsSay = ` — in your conversation's mode this command is a change: it ${at.why}. ${at.form}`; }
+    // a download with a flag behind its paths that is not read here: by its class a read, and nobody can say what else it writes. In a mode that keeps to its folder it is a change like any other whose words do not say.
+    // One with such a flag BEFORE its paths is a change by its words, and there the flag's place is not what would help: the first refusal names the step that is right in this mode (主开发 r17094)
+    const untold = at.here !== 'nothing' && !at.places && typeof input.modeKeeps === 'function' && !!input.modeKeeps(at, null);
+    if (untold && (cls === 'read' || v.form === F.RCLONE_FORM.order)) { cls = 'write'; landsSay = ` — in your conversation's mode this command is a change: it ${at.why}. ${at.form} Where that cannot be done, tell your user.`; }
     const runsUnasked = () => { const x = F.verdict({ tier: tr.tier, cls, sensitive: v.sensitive }); return x.ok && x.action !== 'propose'; };
     const keeps = (o) => (typeof input.modeKeeps === 'function' && at.here !== 'nothing' && runsUnasked() ? input.modeKeeps(at, o) : null);
     const kept = () => (at.places && look && look.ok === true ? null : keeps(at.places ? look || { ok: false } : null));
@@ -1013,7 +1015,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const callAt = Date.now();
     const askStop = input.signal && typeof input.signal.addEventListener === 'function' ? input.signal : null;   // the asking call's own stop
     // the mode once more, where nothing waits any longer: the run's folder is looked at first, and a first run on a storage can wait for its sign-in
-    const modeAgain = () => { const no = nothing(); if (no) return no; const k = kept(); return k && { ok: false, code: k.code, error: k.error }; };
+    // (a mode in which nothing was held to a folder, narrowed on the way: no place was looked at, so nothing is known against one)
+    const modeAgain = () => { const no = nothing(); if (no) return no; if (at.places && !look && keeps()) return { ok: false, code: 'place_busy', error: 'the mode was changed while this command was on its way, and where it writes was not looked at for the new one. Nothing ran: run it again' }; const k = kept(); return k && { ok: false, code: k.code, error: k.error }; };
     const r = await runRclone(ctx, cred, c, req, { cwd, signal: askStop, modeAgain });
     const trusted = vd.why === 'write-all' && v.sensitive ? { trust: 'write-all', sensitive: v.sensitive } : {};
     const ran = r.started === true;

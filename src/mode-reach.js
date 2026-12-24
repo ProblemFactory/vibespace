@@ -35,7 +35,7 @@ function codexHears(was, type, p) {
 
 /** `said`: what the program or its wrapper states itself. Codex (codexSaid's answer): it goes before `pick`, the sandbox and approval picked by hand in New Session, and before
  *  the mode's row: those two are what was asked for, and stand until the first word, and in a terminal, where none comes. Antigravity ({ mode } its start named): only where no mode was picked, as at the badge. Claude ({ mode } its agent went into by itself, inside a turn):
- *  before the mode the run is on, unless a person chose there never to be asked. `fence` false: Codex's sandbox does not work on this machine.
+ *  before the mode the run is on, unless a person chose there never to be asked; and { named }, the mode its own arguments name where none was picked (src/adapters/claude-code.js: a terminal says no other word). `fence` false: Codex's sandbox does not work on this machine.
  *  `held`: the program was NOT handed this command as allowed. `seen`: its line shows the whole of what runs (a stored command shows an id only) → { reach, mode, byHand?, itself? } */
 function modeReach({ backend, mode = '', terminal = false, said = null, pick = null, fence = true, held = false, seen = true } = {}) {
   const caps = capsOf(backend).modeReach || null, m = word(mode);
@@ -48,7 +48,7 @@ function modeReach({ backend, mode = '', terminal = false, said = null, pick = n
   }
   const rows = caps && !(terminal && caps.terminal === false) ? caps.rows : null;
   const itself = caps && caps.within && !(own(rows, m) && rows[m].reach === 'own') ? word(said && said.mode) : '';
-  const m1 = itself || m || (caps && caps.named ? word(said && said.mode) : '');   // a mode picked stands before the one its start named: that one may be the setting saved there
+  const m1 = itself || m || (caps && caps.named ? word(said && said.mode) : '') || word(said && said.named);   // a mode picked stands before the one its start named: that one may be the setting saved there
   if (!own(rows, m1)) return { reach: 'unknown', mode: m1 };
   const r = rows[m1], answers = r.asks === 'every' || (held && (r.asks === 'held' || (r.asks === 'seen' && seen)));
   return { reach: answers ? 'own' : r.reach, mode: m1, ...(itself && itself !== m ? { itself: true } : {}) };
@@ -80,10 +80,10 @@ function noteCommand(s, msg) {
   const put = (m, id, v) => { m.set(String(id), v); s._cmdYes = st; if (m.size > RUNS_MAX) { st.runs.clear(); st.asks.clear(); } };   // more than that at once is not counted: every yes is dropped
   const line = (o, yes) => ({ command: typeof o.command === 'string' && o.command.length <= LINE_MAX ? o.command : '', cwd: word(o.cwd), yes });
   if (TURN_EDGES.includes(kind)) s._cmdYes = null;
-  else if (kind === 'exec_command_begin') { const had = st.runs.get(String(p.call_id)); if (!had || !had.yes) put(st.runs, p.call_id, line(p, false)); }   // said yes to before its own start was told: the words shown stay
+  else if (kind === 'exec_command_begin') { const had = st.runs.get(String(p.call_id)); if (!had || !had.yes || !had.command) put(st.runs, p.call_id, line(p, !!had && had.yes)); }   // said yes to before its own start was told: the words shown stay
   else if (kind === 'exec_command_end') st.runs.delete(String(p.call_id));
   else if (kind === 'server_request' && p.method === ASKED_COMMAND && p.params && !p.params.networkApprovalContext && (!p.params.threadId || p.params.threadId === (s.backendSessionId || s.claudeSessionId))) put(st.asks, p.id, { item: p.params.itemId, ...line(p.params, true) });   // a yes to one address of the network is no yes to the command, and of a command of another thread (a sub-agent's) the wrapper tells no end, so its yes is not counted
-  else if (kind === 'server_request_resolved' && st.asks.has(String(p.id))) { const { item, ...run } = st.asks.get(String(p.id)); st.asks.delete(String(p.id)); if (item && SAID_YES.includes(p.decision)) put(st.runs, item, run); }
+  else if (kind === 'server_request_resolved' && st.asks.has(String(p.id))) { const { item, ...run } = st.asks.get(String(p.id)); st.asks.delete(String(p.id)); const now = st.runs.get(String(item)); if (item && SAID_YES.includes(p.decision)) put(st.runs, item, run.command || !now ? run : { ...now, yes: true }); }   // an ask that brings no line of its own, or a list, stands at its command's own row: the yes is to that row's line
 }
 /** the calls of `tool` that a command line shows → [{ words: those behind the tool's name, cwd: where it stands }]. A call is a command of the line that BEGINS with the tool (settings of its environment may stand before it), never its
  *  name behind another command's. A line the splitter does not read or that holds a comment shows none, and neither does a call with a word the shell makes at run time or one glued to a redirection («--dry-run>log») */
@@ -113,7 +113,8 @@ const isReminder = (j) => !!j && j.kind === 'cron' && !j.cmd && !!j.action && j.
 
 // ── THE REFUSAL's WORDS ── read by the agent, so English; the mode is called as its badge calls it, and each says what its person can do (the program's row, `nothing`)
 const REFUSED = 'mode_changes_nothing', ANOTHER = 'pick another mode in this chat';
-const TURN_KEEPS = 'the mode picked since then counts from the next turn on', NEXT_TURN = 'send the next message, which begins a turn in the mode picked', LEAVE_TERMINAL = 'end this terminal and resume the conversation in another mode';
+// a message sent while a turn runs waits in the program's own line, and the program begins its turn by itself, in the mode it was told last; so do the turns of a goal (主开发 r17094)
+const TURN_KEEPS = 'a mode picked while a turn runs counts from the first message sent when none runs any longer', NEXT_TURN = 'send a message once this turn has ended, which begins one in the mode picked (one sent before that waits in line and runs in the old mode, and so do the turns of a goal: clear a goal first)', LEAVE_TERMINAL = 'end this terminal and resume the conversation in another mode';
 /** `did`: what was not done, a whole sentence · `person`: what the person can do beside changing the mode · `goOn`: what still works */
 function nothingSays(r, { backend, terminal = false, did = 'Nothing was done.', person = '', goOn = 'go on with what changes nothing' } = {}) {
   const said = (capsOf(backend).modeReach || {}).nothing, [face, way] = (!r.byHand && own(said, r.mode) && said[r.mode]) || [null, ANOTHER];
@@ -134,9 +135,9 @@ const KEPT = 'mode_keeps_folder';
  *  beside changing the mode */
 function folderSays(r, { terminal = false, did = 'Nothing was done.', way = '', person = '' } = {}) {
   const mode = 'in a mode in which nothing outside its folder is changed without asking';
-  const why = terminal ? `This terminal was started ${mode}, and VibeSpace hears neither a mode changed nor a yes given inside a terminal.` : `${r.turn ? 'This turn began' : 'This conversation is'} ${mode}, and nobody was asked about this${r.turn ? `; ${TURN_KEEPS}` : ''}.`;
+  const why = terminal ? `${r.mode || r.byHand ? `This terminal was started ${mode}, and VibeSpace` : 'No mode was picked for this terminal, so VibeSpace takes it for one in which nothing outside its folder is changed without asking, and'} hears neither a mode changed nor a yes given inside a terminal.` : `${r.turn ? 'This turn began' : 'This conversation is'} ${mode}, and nobody was asked about this${r.turn ? `; ${TURN_KEEPS}` : ''}.`;
   const can = [terminal ? LEAVE_TERMINAL : r.turn ? NEXT_TURN : ANOTHER, person].filter(Boolean).join('; or ');
-  return `${did} ${why} ${way ? `${way} ` : ''}Or tell the user, who can ${can}. Running it again as it is changes nothing about that.`;
+  return `${did} ${why} ${way ? `${way} Where that cannot be done, tell` : 'Tell'} the user, who can ${can}. Running it again as it is changes nothing about that.`;
 }
 /** DOES THE SANDBOX A PROGRAM RUNS ITS COMMANDS IN WORK WHERE THIS CONVERSATION RUNS? (`fence` above) Its adapter holds the hub's own check of this machine (row B-73e4, src/server/cli-env.js), asked at each call: that
  *  check answers after the start. A paired machine's is asked by nobody and is taken to work, as at a start there; so is one whose check gave no answer */

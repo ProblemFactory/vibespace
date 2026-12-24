@@ -98,7 +98,7 @@ function create({ safeFs = () => null, dataDir = null, homedir = () => os.homedi
     const unseen = [...(!folder || rFolder ? [] : ['this conversation\'s own folder']), ...(rHome ? [] : ['the home folder']), ...(!dataDir || rData ? [] : ['VibeSpace\'s own data folder'])];   // what the place could not be held against
     const found = (p) => !!(p.real && (!p.asFile || p.beside)), known = (p) => found(p) && !!rHome && (!dataDir || !!rData);
     const holds = (p) => [home, rHome, dataDir, rData].some((d) => d && under(d, p.real));
-    const ruled = (candidates, allow) => BV.writePathVerdict(candidates, { allow, homes: [home, rHome].filter(Boolean), dataDir: [dataDir, rData].filter(Boolean), sessionRoot: rFolder });
+    const ruled = (candidates, allow) => BV.writePathVerdict(candidates, { allow, homes: [home, rHome].filter(Boolean), dataDir: [dataDir, rData].filter(Boolean), sessionRoot: rFolder, sessionSpelled: folder });
     const reads = (p, allow) => known(p) && !holds(p) && !ruled([{ file: p.asked, paths: [p.lexical, p.real] }, ...(p.beside && p.beside !== p.real ? [{ file: p.asked, paths: [p.beside] }] : [])], allow);
     let bad = all.filter((p) => !reads(p, []));
     if (bad.some((p) => known(p) && !holds(p))) {
@@ -120,7 +120,7 @@ function create({ safeFs = () => null, dataDir = null, homedir = () => os.homedi
       const word = places || p === first ? `«${shown(p.asked)}»` : `the --backup-dir «${shown(p.asked)}» (the files it replaces go there)`, is = places ? 'is' : 'would land';
       if (waits(p)) return `where ${word} ${is} was not looked at in full: VibeSpace's file workers were all busy, or not up yet. That is no word about the place: try again in a moment`;
       if (!found(p)) return `where ${word} ${is} could not be told now (a folder on the way does not answer, cannot be read or is a file, or a link leads nowhere)`;
-      if (holds(p)) return `${word} is ${shown(p.real)}, which holds a whole home folder or VibeSpace's own data${places ? '' : `, and a folder of the storage could replace the settings in it: name ${p === first ? 'the file (copyto … ./report.pdf) or ' : ''}a folder of its own`}`;
+      if (holds(p)) return `${word} is ${shown(p.real)}, which holds a whole home folder or VibeSpace's own data${places ? ': name a folder inside it' : `, and a folder of the storage could replace the settings in it: name ${p === first ? 'the file (copyto … ./report.pdf) or ' : ''}a folder of its own`}`;
       return `${word} ${is} at ${shown(p.real)}${p.beside && p.beside !== p.real ? ` or ${shown(p.beside)}` : ''}${open(p) ? `, and ${unseen.join(' and ')} could not be looked at now, so it is not known whether ${places ? 'that is inside' : 'a read may write there'}` : ''}`;
     };
     const saidAll = bad.map(said).join('; ');

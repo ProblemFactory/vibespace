@@ -770,32 +770,45 @@ function rcloneFileRefusal(cmd, a, next) {
   return RCLONE_REPORT_FLAGS.includes(name) && (a === name ? next : a.slice(name.length + 1)) === '-' ? null : { flag: name, why: RCLONE_FILE_FLAG[name] };
 }
 // ── THE ONE READER OF A COMMAND's PATHS ── (主开发 r17035, lane bl-storage) for its class and for what it changes on this machine, so that the two never differ.
-// rclone takes its flags anywhere among the paths, and a flag that takes the next word moves every path behind it by one. So only these are read past: what agents
-// write, a closed and short list, each shape READ at v1.76.1 (docs/content/flags.md, fs/config.go, and the commands' own files under cmd/) and held to the program's
-// own list (scripts/lib/rclone-settings.mjs `FLAG_SHAPES`; the real one: test-channel-api-rclone ⑪c). NOT here, though agents may write them: --suffix, --links,
-// --metadata, --inplace, --local-… (each changes what is written, or where), and what a kind of storage has of its own but the few below. --name-transform stands
-// here: a name it makes holds no slash (lib/transform validateSegment), and one that runs a program is refused before
+// rclone takes its flags anywhere among the paths, and a flag that takes the next word moves every path behind it by one. So only these are read past: a closed
+// list, every flag whose shape was READ at v1.76.1 (docs/content/flags.md, fs/config.go, and the commands' own files under cmd/) and that names no place to write on
+// this machine but the ones judged below (主开发 r17094: a flag that is not here refuses an upload that ran yesterday). Held to the program's own list (scripts/lib/
+// rclone-settings.mjs `FLAG_SHAPES`; the real one: test-channel-api-rclone ⑪c). What was read and is NOT here stands there with its reason (`NOT_READ_PAST`: --suffix,
+// --links, --metadata, --inplace, …); of what one kind of storage has of its own only a few are. --name-transform stands here: a name it makes holds no slash
+// (lib/transform validateSegment), and one that runs a program is refused before
 /** a yes or no, or a count: the next word is not its value */
 const RCLONE_TAKES_NONE = Object.freeze(('progress quiet verbose dry-run checksum update ignore-times ignore-existing size-only immutable no-traverse fast-list delete-after delete-excluded track-renames '
-  + 'stats-one-line create-empty-src-dirs delete-empty-src-dirs rmdirs leave-root auto-filename s3-no-check-bucket drive-acknowledge-abuse').split(' ').map((f) => `--${f}`));
+  + 'stats-one-line create-empty-src-dirs delete-empty-src-dirs rmdirs leave-root auto-filename s3-no-check-bucket drive-acknowledge-abuse '
+  + 'unlink no-clobber print-filename stdout copy-links check-first ignore-checksum ignore-size ignore-errors ignore-case ignore-case-sync fix-case no-check-dest no-check-certificate '
+  + 'no-update-modtime no-update-dir-modtime use-server-modtime refresh-times delete-before delete-during server-side-across-configs no-unicode-normalization error-on-no-transfer '
+  + 'human-readable use-json-log stats-one-line-date progress-terminal-title no-console ask-password auto-confirm use-mmap use-cookies disable-http2 disable-http-keep-alives '
+  + 'no-gzip-encoding allow-https-downgrade drive-shared-with-me drive-skip-gdocs drive-use-trash s3-no-head s3-disable-checksum').split(' ').map((f) => `--${f}`));
 /** …joined with «=», else the next word whatever it begins with */
 const RCLONE_TAKES_ONE = Object.freeze([...('transfers checkers bwlimit retries low-level-retries retries-sleep timeout contimeout tpslimit stats log-level buffer-size multi-thread-streams multi-thread-cutoff '
   + 'max-depth max-age min-age max-size min-size max-transfer max-delete include exclude filter include-from exclude-from filter-from files-from order-by name-transform backup-dir compare-dest copy-dest expire '
-  + 's3-chunk-size s3-upload-cutoff s3-upload-concurrency drive-chunk-size').split(' ').map((f) => `--${f}`), ...RCLONE_REPORT_FLAGS]);
+  + 's3-chunk-size s3-upload-cutoff s3-upload-concurrency drive-chunk-size '
+  + 'files-from-raw files-from0 exclude-if-present hash-filter max-delete-size max-duration cutoff-mode modify-window max-backlog track-renames-strategy streaming-upload-cutoff '
+  + 'multi-thread-chunk-size multi-thread-write-buffer-size max-buffer-memory max-connections tpslimit-burst bwlimit-file expect-continue-timeout header header-upload header-download '
+  + 'user-agent stats-unit stats-file-name-length stats-log-level stats-one-line-date-format max-stats-groups color default-time list-cutoff kv-lock-time fs-cache-expire-duration '
+  + 'fs-cache-expire-interval drive-export-formats drive-import-formats s3-storage-class s3-acl onedrive-chunk-size dropbox-chunk-size').split(' ').map((f) => `--${f}`), ...RCLONE_REPORT_FLAGS]);
 /** their short forms: a cluster of the first kind, and -f, a filter */
-const RCLONE_SHORT_NONE = /^-[PqvnucI]+$/;
-/** → { paths: those that are told, in their order, stop: the first flag that is not read here (or one with no value behind it), or null } */
+const RCLONE_SHORT_NONE = /^-[PqvnucIL]+$/;
+/** a switch of the first kind, on or off: alone, or joined with a yes (one it cannot read ends the run) */
+const switchedOn = (a, name) => a === name || /^(?:1|t|true)$/i.test(a.slice(name.length + 1));
+/** → { paths: those that are told, in their order, stop: the first flag that is not read here (or one with no value behind it), or null,
+ *  dry: a trial run is asked (--dry-run, the last one counts), follows: links are followed (--copy-links) } */
 function rclonePaths(args) {
-  const paths = [];
+  const paths = []; let dry = false, follows = false;
   for (let i = 1; i < args.length; i++) {
     const a = args[i];
     if (a[0] !== '-' || a === '-') { paths.push(a); continue; }
-    if (RCLONE_SHORT_NONE.test(a)) continue;
+    if (RCLONE_SHORT_NONE.test(a)) { dry = dry || a.includes('n'); follows = follows || a.includes('L'); continue; }
     const short = /^-f/.test(a), name = short ? '--filter' : flagNameOf(a), joined = short ? a.length > 2 : a !== name;
+    if (name === '--dry-run') dry = switchedOn(a, name); else if (name === '--copy-links') follows = switchedOn(a, name);
     if (RCLONE_TAKES_NONE.includes(name)) continue;
-    if (!RCLONE_TAKES_ONE.includes(name) || (!joined && ++i >= args.length)) return { paths, stop: short ? '-f' : name };
+    if (!RCLONE_TAKES_ONE.includes(name) || (!joined && ++i >= args.length)) return { paths, stop: short ? '-f' : name, dry, follows };
   }
-  return { paths, stop: null };
+  return { paths, stop: null, dry, follows };
 }
 /** the values of --backup-dir, joined or as the next word (rclone takes the last; every one is judged) */
 const backupsOf = (args) => [...new Set(args.flatMap((a, i) => (a === '--backup-dir' ? args.slice(i + 1, i + 2) : a.startsWith('--backup-dir=') ? [a.slice(13)] : [])))];
@@ -850,34 +863,40 @@ const RCLONE_STORES_HERE = /(?:^|[^A-Za-z0-9_-]):(?:cache|hasher)[,:]/i;
 const RCLONE_BY_NAME = Object.freeze(['copyto', 'moveto', 'copyurl', 'touch', 'deletefile', 'purge', 'rmdir', 'rmdirs']), byName = (cmd, n) => RCLONE_BY_NAME.includes(cmd) || (cmd === 'move' && n === 1);
 /** the kinds of storage whose files may be THIS MACHINE's own: a folder of it, and those that stand on another remote, which may be one */
 const RCLONE_MAY_STAND_HERE = Object.freeze(['local', 'combine', ...RCLONE_STANDS_ON]);
+/** the commands whose trial run is taken at its word: «-n, --dry-run: do a trial run with no permanent changes» (docs/content/flags.md; fs/operations Copy returns before it opens anything). A report's file is written all the same */
+const RCLONE_TRIAL = Object.freeze(['copy', 'copyto', 'move', 'moveto', 'sync', 'delete']);
+/** how a command is said with the flags that are read. NEVER «leave the flag out»: a filter, --suffix or --unlink left out makes it do more, and that would run with nobody asked (主开发 r17094) */
+const RCLONE_SAY_SAME = 'Say the same with the flags that are read: they stand under «flagsRead» in what `vibespace-channels api docs <cred>` prints. A flag that limits or protects something stays: without it the command does more than was meant.';
 /** a path of this machine as rclone reads one (READ at v1.76.1, fs/fspath Parse): no colon in it, or a slash before the first one */
 const isLocal = (p) => !p.includes(':') || /^[^:,/\\]*\//.test(p);
 /** → { here: 'nothing' | 'writes' | 'unread', why, places } : `why` ends the sentence «this command …»; `places` = each path of this machine it changes, { path, file: by its own name },
  *  or null where they are not told. Only what the words say is «nothing»: a flag that is not read here (`rclonePaths`), before the paths or behind them, leaves a command that changes something
  *  untold, for it can move a path, or name a file to write itself. A command that only reads has no such path, and the flags by which one writes a file are refused by name (RCLONE_FILE_FLAG).
- *  `form` = where the places are not told: how the same is written so that they are, a whole sentence. `kind` = the storage's own (RCLONE_MAY_STAND_HERE): what a command changes on such a one is not told either */
+ *  A trial run (RCLONE_TRIAL) changes none of its paths. With --copy-links the links INSIDE a folder of this machine are followed (READ at v1.76.1, backend/local List and Remove), so a sync into it, or a move or a delete out of it, reaches
+ *  files that no path names: untold. `form` = where the places are not told: how the same is written so that they are, a whole sentence. `kind` = the storage's own (RCLONE_MAY_STAND_HERE): what a command changes on such a one is not told either */
 function rcloneChangesHere(args, remoteName, { kind = null } = {}) {
   const cmd = args[0], how = Object.hasOwn(RCLONE_CHANGES, cmd) ? RCLONE_CHANGES[cmd] : 'unread', said = (here, why, places = null, form = '') => ({ here, why, places, form });
   if (how === 'unread') return said('unread', 'does more than its first word says', null, 'Do it in steps whose words say what they change: copy, sync, move, delete.');
   if (how === 'here') return said('writes', 'keeps its own lists on the VibeSpace machine', null, 'Use sync or copy, one way at a time.');
-  const { paths, stop } = rclonePaths(args), places = [], whys = [], changes = (path, file, why) => { places.push({ path, file }); whys.push(why); };
-  if (stop && !RCLONE_READ.includes(cmd)) return said('unread', `carries ${plainName(stop) ? `the flag ${stop}` : 'a flag'}, which is not read here`, null, 'Write it without that flag: the flags that are read stand under «flagsRead» in what `vibespace-channels api docs <cred>` prints.');
-  for (const n of how === 'last' ? [Math.max(1, Math.min(2, paths.length))] : how) {
+  const { paths, stop, dry, follows } = rclonePaths(args), trial = dry && RCLONE_TRIAL.includes(cmd), places = [], whys = [], changes = (path, file, why) => { places.push({ path, file }); whys.push(why); };
+  if (stop && !RCLONE_READ.includes(cmd)) return said('unread', `carries ${plainName(stop) ? `the flag ${stop}` : 'a flag'}, which is not read here`, null, RCLONE_SAY_SAME);
+  for (const n of trial ? [] : how === 'last' ? [Math.max(1, Math.min(2, paths.length))] : how) {
     const p = paths[n - 1];
     if (p === undefined) return said('unread', 'names fewer paths than it takes', null, 'Write every path it takes.');
     if (onStorage(p, remoteName) && !RCLONE_MAY_STAND_HERE.includes(kind)) continue;
-    if (onStorage(p, remoteName)) return said('unread', 'changes a storage whose files may be the VibeSpace machine\'s own', null, 'Change those files with your own tools.');
+    if (onStorage(p, remoteName)) return said('unread', 'changes a storage whose files may be the VibeSpace machine\'s own', null, 'Where those files stand on this machine, change them with your own tools.');
     if (!isLocal(p)) return said('unread', `changes ${plainPath(p)}, which is not plainly this storage (its paths begin with ${remoteName}:)`, null, `Write a path of the storage as ${remoteName}:…, and one of this machine that holds a colon as ./name.`);
     changes(p, byName(cmd, n), `changes ${plainPath(p)} on the VibeSpace machine`);
   }
+  if (follows && places.length) return said('unread', 'follows the links inside a folder that it changes on the VibeSpace machine (--copy-links)', null, 'Leave --copy-links out there: the links inside that folder then stay as they are. To send what they lead to, use copy with it, and take files away with your own tools.');
   for (const [i, a] of args.entries()) {
     if (!i) continue;
     const file = rcloneFileRefusal(cmd, a, args[i + 1]), says = file && `writes a file on the VibeSpace machine by its flag ${file.flag}`;
-    if (file && !RCLONE_REPORT_FLAGS.includes(file.flag)) return said('writes', says, null, 'Write it without that flag.');
+    if (file && !RCLONE_REPORT_FLAGS.includes(file.flag)) return said('writes', says, null, 'Leave that flag out: the result comes back on stdout.');
     if (file) changes(a === file.flag ? args[i + 1] : a.slice(file.flag.length + 1), true, says);
     if (RCLONE_STORES_HERE.test(a)) return said('writes', 'opens a remote that keeps a store on the VibeSpace machine', null, `Open the storage by its own remote alone, ${remoteName}:…`);
   }
-  for (const b of backupsOf(args)) {
+  for (const b of trial ? [] : backupsOf(args)) {
     if (onStorage(b, remoteName)) continue;
     const says = `moves what it replaces into ${plainPath(b)}`;
     if (!isLocal(b)) return said('writes', says, null, `Name a --backup-dir on this storage (${remoteName}:…), or a folder of this machine whose name holds no colon.`);
@@ -971,7 +990,7 @@ function rcloneDocs(cred, { paced = [], bound = { totalMs: STREAM_TOTAL_MS, outM
     cutNote: `${RCLONE_RESULT_ON_STDOUT.join(', ')} print their result on stdout: such a run is ENDED at the output's cut (a file's bytes come by a copy to a local path; a listing by a narrower path or depth); every other command goes on past it`,   // r14146 R2 (b)
     logNote: 'the log of a run comes back as its stderr, filtered (-v and -vv are fine); --log-file, --syslog and --log-systemd are refused',   // r14146 R6
     flagsRefused: { ...RCLONE_FLAG_REFUSED, [`${RCLONE_REPORT_FLAGS.join(', ')} (on a command that reads, a download too)`]: RCLONE_REPORT_WHY, '--output-file, and --output or -o of tree': RCLONE_RESULT_WHY, '--rc…': RCLONE_FLAG_REFUSED['--rc'], '--metrics…': RCLONE_FLAG_REFUSED['--metrics'], '--dump…': RCLONE_FLAG_REFUSED['--dump'], '--name-transform command=…': RCLONE_RUNS_A_STEP, ...RCLONE_PLACE_FLAG, [`a flag that ends in ${RCLONE_PLACE_ENDS.join(', ')}`]: RCLONE_ELSEWHERE, '--alias-remote, --crypt-remote, --union-upstreams and the like': 'a remote that stands on another one names it in its own word', 'a flag with a capital or an underscore in its name': RCLONE_SPELLING },
-    flagsRead: { flags: [...RCLONE_TAKES_NONE, ...RCLONE_TAKES_ONE].join(' '), why: 'which words of a command are its paths is told only past these flags, a value joined with = or as the next word (-P -q -v -n -u -c -I and -f too)' },
+    flagsRead: { flags: [...RCLONE_TAKES_NONE, ...RCLONE_TAKES_ONE].join(' '), why: 'which words of a command are its paths is told only past these flags, a value joined with = or as the next word (-P -q -v -n -u -c -I -L and -f too)' },
     flagsKept: { ...RCLONE_PLACE_KEPT, '--s3-provider': 'a provider\'s habits, no address (koofr\'s is one: refused)', '--<kind>-region, but zoho\'s': 'the vendor\'s own address of that region (letters, digits and dashes)', '--azureblob-account, --azurefiles-account, --qingstor-zone': 'the vendor\'s own address of that account or zone (letters, digits and dashes)' },
     settingsRefused: { 'global.… / override.…': rcloneSettingRefusal('global.x'), ...RCLONE_SETTING_REFUSED, ...RCLONE_PLACE_SETTING, ...Object.fromEntries(Object.keys(RCLONE_AS_A_FLAG).map((k) => [k, rcloneSettingPlace(k)])), 'account and zone, with more than letters, digits and dashes': RCLONE_PIECE_WHY, [`one that ends in ${RCLONE_PLACE_ENDS.join(', ')}`]: RCLONE_ELSEWHERE },   // in a remote's own name (`name,key=value:path`), and as an option of `backend`
     pacedFlags: paced.length ? { flags: paced.map(flagNameOf), why: 'this storage\'s own pace is set by VibeSpace: your copy of these flags is refused' } : null,
@@ -995,7 +1014,7 @@ function rcloneDocs(cred, { paced = [], bound = { totalMs: STREAM_TOTAL_MS, outM
 module.exports = {
   RCLONE_VERSION, RCLONE_READ, RCLONE_CHANGE, RCLONE_SENSITIVE, RCLONE_REFUSED, RCLONE_COMMANDS, RCLONE_FLAG_REFUSED, RCLONE_RESULT_ON_STDOUT, RCLONE_DEEP_LISTINGS, RCLONE_DEPTH_FLAGS,   // B-1e09
   RCLONE_PLACE_ENDS, RCLONE_PLACE_FLAG, RCLONE_PLACE_SETTING, RCLONE_PLACE_KEPT, RCLONE_AS_A_FLAG, RCLONE_STANDS_ON, rcloneFlagPlace, rcloneSettingPlace, RCLONE_SETTING_REFUSED,   // r15567 / r16166
-  RCLONE_CHANGES, RCLONE_MAY_STAND_HERE, rcloneChangesHere, rclonePaths, RCLONE_TAKES_NONE, RCLONE_TAKES_ONE, RCLONE_SHORT_NONE,   // a conversation whose mode changes nothing, or its folder alone
+  RCLONE_CHANGES, RCLONE_MAY_STAND_HERE, rcloneChangesHere, rclonePaths, RCLONE_FORM, RCLONE_TRIAL, RCLONE_TAKES_NONE, RCLONE_TAKES_ONE, RCLONE_SHORT_NONE,   // a conversation whose mode changes nothing, or its folder alone
   RCLONE_FILE_FLAG, RCLONE_REPORT_FLAGS, rcloneFlagRefusal, rcloneRemoteRefusal, readRemote, rcloneClassOf, validateRclone, rcloneArgv, rcloneDocs, commandLine, parseCommandLine, quoteWord, joinRemote,   // B-1e09
   METHODS, READ_METHODS, BODY_MAX, RESPONSE_MAX, SENSITIVE_BODY, PATH_MAX, TIMEOUT_MS, REDIRECTS_MAX, REDIRECT_STATUSES, BUDGET_DEFAULT, SHOWN_BODY_MAX, PENDING_MAX,
   HEADER_ALLOW, HEADER_REFUSED, RESPONSE_HEADER_ALLOW, TIERS, EVERYONE_TIER, TIER_SAYS, POST_READS_SAY, readsSay, listJudged, REDIRECT_WHY,

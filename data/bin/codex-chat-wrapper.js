@@ -366,8 +366,8 @@ let permissionMode = backendPermissionMode;
 // its own, until a person sets a mode in this window
 let asItRuns = process.env.CODEX_WEBUI_AS_IT_RUNS === '1';
 let currentPermission = withToolsPick(resolvePermissionMode(permissionMode), process.env.CODEX_WEBUI_TOOLS_PICK || '');
-// `currentPermission` is the PICK. A mode told to the program holds from its next turn on (主开发 r17017), so: what the thread was told last (null: nothing, `asItRuns`), and what the turn that runs began under, stated in its turn_context as `told`
-let threadPolicy = null, turnPolicy = null;
+// `currentPermission` is the PICK. A mode told to the program holds from its next turn on (主开发 r17017), so: what the thread was told, one entry a start, the last one last (its `policy` null: nothing, `asItRuns`), and what the turn that runs began under, stated in its turn_context as `told`
+let threadPolicies = [], turnPolicy = null;
 
 // THE VERBS THIS BUILD SERVES — one list, read by the sidecar advert (what a
 // LOCAL server reads) and by every `queue_changed` publication (what a REMOTE
@@ -1460,7 +1460,7 @@ function handleNotification(method, params) {
     turnEffort = threadEffort || effort || '';
     meta.effort = turnEffort;
     noteTurnBegun(currentTurnId);
-    turnPolicy = threadPolicy;
+    turnPolicy = threadPolicies.length ? threadPolicies[threadPolicies.length - 1].policy : null;
     record('turn_context', buildTurnContext(currentTurnId));
     emitTaskEvent('task_started', { turn_id: currentTurnId, model_context_window: meta.contextWindow || 0 });
     // Re-publish the queue with the NEW turn id: a client attaching mid-turn
@@ -1673,7 +1673,7 @@ async function startThread() {
     cwd: baseCwd,
     ...(asItRuns ? {} : { approvalPolicy: currentPermission.approvalPolicy, sandbox: currentPermission.sandbox }),
   };
-  threadPolicy = asItRuns ? null : currentPermission;
+  threadPolicies = [{ policy: asItRuns ? null : currentPermission }];
   // ONLY when the user chose one (see PERSONALITY_VALUES above). thread/fork
   // has no `personality` field at all in the 0.153.4 schema — the fork
   // inherits its parent's, and a live `set-response-style` re-points it.
@@ -1934,9 +1934,9 @@ async function beginTurn(text, attachments, msgId) {
   // the turn_context synthesized when `turn/started` comes back (usually BEFORE
   // this reply resolves) quotes the value this turn really runs at. Reverted if
   // the call is refused, so a rejected command never relabels a later turn.
-  const priorThreadEffort = threadEffort, priorPolicy = threadPolicy;
+  const priorThreadEffort = threadEffort, told = { policy: asItRuns ? null : currentPermission };
   if (effort) { threadEffort = effort; meta.threadEffort = threadEffort; }
-  threadPolicy = asItRuns ? null : currentPermission;   // the same of the permission, and taken back in the same way
+  threadPolicies.push(told);   // the same of the permission. Refused, its own entry leaves the list, so that a start which came behind it stands (two at once: 主开发 r17094); taken, those before it do
   turnStartsInFlight++;
   let resp;
   try {
@@ -1955,11 +1955,12 @@ async function beginTurn(text, attachments, msgId) {
   } catch (e) {
     threadEffort = priorThreadEffort;
     meta.threadEffort = threadEffort;
-    threadPolicy = priorPolicy;
+    threadPolicies = threadPolicies.filter((x) => x !== told);
     throw e;
   } finally {
     turnStartsInFlight--;
   }
+  threadPolicies.splice(0, threadPolicies.indexOf(told));
   const startedId = resp?.turn?.id || currentTurnId;
   // B-437e unit 3a: two starts at once, and the program put this one INTO the turn that runs: the id it answers with begins no turn
   if (meta.activeTurnId && turnsBegun.has(meta.activeTurnId) && !turnsBegun.has(startedId)) return false;   // no turn of its own is due
@@ -3264,7 +3265,7 @@ async function jumpRestartGo(r) {
   await request('initialize', { clientInfo, capabilities: { experimentalApi: true } }, 30000);
   notify('initialized');
   const params = { cwd: baseCwd, ...(asItRuns ? {} : { approvalPolicy: currentPermission.approvalPolicy, sandbox: currentPermission.sandbox }), threadId: meta.threadId };   // the CURRENT settings — never wider; none where nobody read them (B-a69b)
-  threadPolicy = asItRuns ? null : currentPermission;
+  threadPolicies = [{ policy: asItRuns ? null : currentPermission }];
   if (personality) params.personality = personality;
   { const pinned = meta.modelPinned === false ? null : (meta.model || model); if (pinned) params.model = pinned; }   // r14198 F6: a model only where one is pinned now (the person's «no model» passes none)
   if (asksExcludeTurns()) params.excludeTurns = true;

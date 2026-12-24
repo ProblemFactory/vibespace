@@ -2994,7 +2994,8 @@ const CHANNELS_TOOL = 'vibespace-channels';
 const storageKeepsFolder = (s, at, look = null) => {
   const r = modeOwnFolder(s, { command: 'vibespace-channels api' });
   if (!r) return null;
-  const did = look ? `Nothing ran: this would write outside your conversation's folder: ${look.said || 'where it would write could not be told now'}.` : `Nothing ran: this command ${at.why}, so it cannot be held to your conversation's folder.`;
+  // one head that is true of every place it is said of: one inside the folder too (its .git), or the folder itself (a whole home)
+  const did = !look ? `Nothing ran: this command ${at.why}, so it cannot be held to your conversation's folder.` : look.said ? `Nothing ran: this would write where this mode does not reach without asking: ${look.said}.` : 'Nothing ran: where this would write could not be told now, so it cannot be held to your conversation\'s folder.';
   const way = look ? `Without asking, a storage command changes only what is under ${look.inside || 'this conversation\'s own folder, the temp folder or ~/Downloads'}: name a place there, and move it on from there with your own tools; your program answers for that itself (it asks its person, or refuses).` : at.form;
   const beside = yesBeside(s, CHANNELS_TOOL) ? ' A yes your person gave this command counts here where the command shown names this very call, written out: its paths in full, no variable, no step of a script.' : '';
   return { code: MODE_KEPT, error: folderSays(r, { terminal: s.mode !== 'chat', did: `${did}${beside}`, way, person: 'set this storage to ask each time: then a card asks them' }) };
