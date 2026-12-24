@@ -86,6 +86,7 @@ const CASES = [
   ['a conversation of a folder in such a checkout', './a.pdf', at(WT, 'sub'), at(WT, 'sub'), true],
   ['a checkout of the home itself', '.bashrc', at(WTH), at(WTH), true],
   ['a checkout reached through a link', './a.pdf', WAY, WAY, true],
+  ['such a checkout, its file named by that way', `${WAY}/a.pdf`, WAY, WAY, true],
   ['its settings folder, reached so', '.claude/settings.json', WAY, WAY, false],
   ['its project, reached so', '../../../a.pdf', WAY, WAY, false],
   ['the checkout beside it', '../w2/a.pdf', at(WT), at(WT), false],
@@ -109,7 +110,7 @@ const WANT = Object.fromEntries(CASES.map((c) => [c[0], c[4]]));
 const wrong = (got) => Object.keys(WANT).filter((k) => got[k].ok !== WANT[k]);
 {
   const got = await readsOf(judgeOf(PLACE)), bad = wrong(got);
-  ok(CASES.length === 49 && bad.length === 0, 'a download is a read under the conversation\'s own folder, the temp folder and ~/Downloads, by the place it really lands in; every other place is a change', bad.map((k) => `${k}: ${JSON.stringify(got[k])}`));
+  ok(CASES.length === 50 && bad.length === 0, 'a download is a read under the conversation\'s own folder, the temp folder and ~/Downloads, by the place it really lands in; every other place is a change', bad.map((k) => `${k}: ${JSON.stringify(got[k])}`));
   ok(got['a file beside'].path === at('home/proj/report.pdf') && got['by another way into the project'].path === at('home/proj/a.pdf') && got['a name spelled ~ (rclone does not read it as the home)'].path === at('home/proj/~/x'), 'the place is the real one, links followed, and a ~ stays a name', [got['a file beside'], got['by another way into the project']]);
   const out = got['through a link that leads out'].why, held = got['over the whole home'].why, dead = got['a link that leads nowhere'].why;
   ok(out.includes(`«out/a.pdf» would land at ${OUT}/a.pdf; `) && out.includes(`own folder (${PROJ})`) && out.includes(`the temp folder (${TMP})`) && out.includes('~/Downloads') && /which holds a whole home folder/.test(held) && held.includes('name the file (copyto … ./report.pdf)') && /could not be told now/.test(dead), 'the reason says where the file would have landed and where a read may put one', { out, held, dead });   // stale-pins: kept — the product puts these words together from two pieces
@@ -172,12 +173,12 @@ const wrong = (got) => Object.keys(WANT).filter((k) => got[k].ok !== WANT[k]);
 {
   const ruleOf = async (a, b, tag) => readsOf(judgeOf(placeCopy("require('../browser-verbs.js')", `require(${JSON.stringify(MUT.write('src/browser-verbs.js', anchored(text('src/browser-verbs.js'), a, b, tag), tag))})`, `rule-${tag}`)));
   const SKIP = "&& !(mine && i < way && c === '.claude' && w[i + 1] === 'worktrees')", old = await ruleOf(SKIP, '', 'way-closed'), wide = await ruleOf('mine && i < way && c', 'mine && c', 'inner-open'), all = await ruleOf(SKIP, '&& !mine', 'all-open');
-  const own = ['a checkout under .claude/worktrees', 'a conversation of a folder in such a checkout', 'a checkout of the home itself', 'a checkout reached through a link'];   // stale-pins: kept — this row's own name
+  const own = ['a checkout under .claude/worktrees', 'a conversation of a folder in such a checkout', 'a checkout of the home itself', 'a checkout reached through a link', 'such a checkout, its file named by that way'];   // stale-pins: kept — this row's own name
   ok(JSON.stringify(wrong(old)) === JSON.stringify(own), 'RED (the way to a checkout taken for a settings folder, the release\'s rule, in a copy): no conversation of one can download into its own folder, and nothing else changes', wrong(old));
   ok(JSON.stringify(wrong(wide)) === JSON.stringify(['a checkout inside a checkout']), 'RED (that not bounded by the checkout\'s own name, in a copy): another checkout inside it is open too', wrong(wide));
   ok(['the settings folder inside a checkout', 'a checkout inside a checkout', 'a checkout\'s .git'].every((k) => all[k].ok === true), 'RED (no store read under the own folder, in a copy): its settings and its .git are open', wrong(all));
   const spelled = await readsOf(judgeOf(placeCopy(', sessionSpelled: folder });', ' });', 'one-spelling')));
-  ok(JSON.stringify(wrong(spelled)) === JSON.stringify(['a checkout reached through a link']), 'RED (the folder known by its real path alone, in a copy): a conversation started through a link cannot write into its own checkout', wrong(spelled));
+  ok(JSON.stringify(wrong(spelled)) === JSON.stringify(['such a checkout, its file named by that way']), 'RED (the folder known by its real path alone, in a copy): a conversation started through a link cannot write into its own checkout by the name it knows it by', wrong(spelled));
   const homeR = await ruleOf(' && !(mine && under(checkout, `${h}/.claude/worktrees`))', '', 'home-closed');
   ok(JSON.stringify(wrong(homeR)) === JSON.stringify(['a checkout of the home itself']), 'RED (a home\'s own checkout not told from its settings, in a copy): that one stays closed', wrong(homeR));
 }
