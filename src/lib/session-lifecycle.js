@@ -2522,9 +2522,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const titleInput = document.getElementById('fork-title');
     if (titleInput) titleInput.value = (typed && typed.title) || this._defaultForkName(sessionInfo); // editable default
     const ta = document.getElementById('fork-first-message');
-    const btn = document.getElementById('btn-fork-send');
     if (ta) { ta.value = (typed && typed.text) || ''; }
-    if (btn) { btn.disabled = true; }
     showForkStart(this, sessionInfo);
     if (ta) setTimeout(() => ta.focus(), 0);
   },

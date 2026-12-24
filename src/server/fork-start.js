@@ -4,7 +4,10 @@
  * sender of a fork, is held to it too. ONE reader for the create (src/ws-create.js) and for the line of the fork dialog (the socket's `fork-start`, src/ws-handler.js): both hand it the create's own words.
  *
  * WHAT THE SOURCE KEEPS is what is saved with it (Session Properties, a mode pressed in its chat); with none saved, what its program runs in now (r16912 (a)). One that ended with nothing saved keeps nothing:
- * its Resume takes the default too. Where the list of saved settings cannot be read now, nobody knows, and the fork is refused by name: never started on a guess.
+ * its Resume takes the default too. Where the list of saved settings cannot be read now, nobody knows, and the fork is refused by name: never started on a guess. Right after a restart of the hub a run whose
+ * record or files are still being read is listed without its conversation's id (src/server/boot-restore.js `_metaUnread`): while one stands, a source with nothing saved and no run of its own here may be that one.
+ * THE INSTANCE'S OWN «Default extra args» ARE THE PERSON'S WORD FOR EVERY START, a branch's too (r16920): none is ever taken out here. Where one lays a mode, every conversation runs in that one whatever is saved
+ * with it, a source and its branch alike; what is ordered here is the mode a start NAMES, and what is told is the one it runs in.
  */
 const KEEPS = require('../fork-keeps.js');
 const { capsOf } = require('../backend-caps.js');
@@ -13,12 +16,17 @@ const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const UNREAD = i18nKey('The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.');
 const NO_MODE_THERE = i18nKey('The conversation you are forking keeps a narrower permission mode than this agent program can be started in as a terminal, so nothing was started. Open it as a chat and fork it there.');
 const word = (v) => (typeof v === 'string' ? v.trim() : '');
+const OWN_MS = 4000;   // the program's settings files lie in the conversation's folder too, and that may be a mount that does not answer
+const bounded = (p, ms) => { let h = null; return Promise.race([p, new Promise((r) => { h = setTimeout(() => r(null), ms); })]).finally(() => clearTimeout(h)); };
 
-/** the session the source's program runs in now, or null */
+/** → { live: the session the source's program runs in now, or null · unread: some run of that program (or of one nobody knows yet) is listed whose conversation the hub cannot name yet } */
 function runningOf(activeSessions, backend, id) {
-  const { addressableId } = require('../claude-lock-capture.js');
-  for (const s of activeSessions && typeof activeSessions.values === 'function' ? activeSessions.values() : []) if (s && (s.backend || 'claude') === backend && addressableId(s) === id) return s;
-  return null;
+  const { addressableId } = require('../claude-lock-capture.js'), out = { live: null, unread: false };
+  for (const s of activeSessions && typeof activeSessions.values === 'function' ? activeSessions.values() : []) {
+    if (!s) continue;
+    if (s._metaUnread) { if (!s._metaUnread.backend || s._metaUnread.backend === backend) out.unread = true; } else if (!out.live && (s.backend || 'claude') === backend && addressableId(s) === id) out.live = s;
+  }
+  return out;
 }
 /** WHICH MODE A START RUNS IN THAT NAMES NONE → its word, or null: not known. A copy the program's own store makes goes on in the mode of the one it copies (OpenCode). Claude's own setting is read as the automation
  *  keys read it, for a folder of this machine; settings of another machine, or handed over in the start's own arguments, are read by nobody here. Else the word the settings table names for its empty row (Codex: `default`) */
@@ -27,30 +35,30 @@ async function ownModeOf({ harness, backend, hostId, cwd, settings, live }) {
   if (caps.forkBy === 'store') return word(live && live._permissionMode) || null;
   if (((caps.permissionRules || {}).source) !== 'settings-files') { const row = ((harness && harness.settings && harness.settings.rows) || []).find((r) => r && r.key === 'defaultPermissionMode'); return word(row && row.apply && row.apply.builtIn) || null; }
   if (hostId || settings) return null;
-  try { const r = await require('./permission-rules.js').resolveDefaultMode({ backend, cwd: word(cwd) }); return (r && r.ok && word(r.mode)) || null; } catch { return null; }
+  try { const r = await bounded(require('./permission-rules.js').resolveDefaultMode({ backend, cwd: word(cwd) }), OWN_MS); return (r && r.ok && word(r.mode)) || null; } catch { return null; }
 }
 
 /**
  * @param {object} ask  the create in its sender's words: {backend, resumeId, hostId, cwd, mode, permissionMode, extraArgs, tools}
  * @param {{activeSessions: Map, adapter?: object, harness?: object}} on
- * @returns {Promise<{ok: true, mode: string, runs: string, from: 'today'|'same'|'kept'|'asks', keep: boolean, keeps: object|null, tools: object|null, extraArgs?: string[]} | {ok: false, code: string, message: string, i18n: object}>}
- *   `mode` = the one the start names now ('' = none) · `runs` = the one it runs in, as far as anything names one · `keep` = it is saved with the branch · `keeps`, `tools` = branchTools' answer (`keeps` is saved with the branch) · `extraArgs` = the ones to go on with, where one of them would have laid
- *   another mode over it (the instance's «skip every question» flag goes before any mode). A program whose terminal is started in no mode (`terminalTakesMode` false: OpenCode's) is told none: one that would have to be narrower there is refused by name
+ * @returns {Promise<{ok: true, mode: string, runs: string, from: 'today'|'same'|'kept'|'asks'|'args', keep: boolean, keeps: object|null, tools: object|null} | {ok: false, code: string, message: string, i18n: object}>}
+ *   `mode` = the one the start names now ('' = none) · `runs` = the one it runs in, as far as anything names one, and `from` why (`args`: an argument of the start lays it) · `keep` = the named one is saved with the branch · `keeps`, `tools` = branchTools' answer (`keeps` is saved with the branch).
+ *   A program whose terminal is started in no mode (`terminalTakesMode` false: OpenCode's) is told none: one that would have to be narrower there is refused by name
  */
 async function branchOf(ask, { activeSessions, adapter = null, harness = null } = {}) {
   const backend = ask.backend || 'claude', id = String(ask.resumeId || '');
   let saved = null; try { saved = require('./conversation-ops.js').savedWith(`${backend}:${id}`) || {}; } catch (e) { return { ok: false, code: (e && e.code) || 'store_unread', message: UNREAD, i18n: { key: UNREAD } }; }
-  const live = runningOf(activeSessions, backend, id), args = splitExtraArgs(ask.extraArgs), SP = (harness && harness.spawn) || {};
-  const laid = adapter && typeof adapter.modeOfArgs === 'function' ? adapter.modeOfArgs(args) : { mode: null, settings: false }, today = laid.mode || word(ask.permissionMode);
+  const { live, unread } = runningOf(activeSessions, backend, id), SP = (harness && harness.spawn) || {}, today = word(ask.permissionMode);
+  const laid = adapter && typeof adapter.modeOfArgs === 'function' ? adapter.modeOfArgs(splitExtraArgs(ask.extraArgs)) : { mode: null, settings: false };
   const own = () => ownModeOf({ harness, backend, hostId: ask.hostId, cwd: ask.cwd, settings: laid.settings, live });
   const deaf = (s) => !!(adapter && adapter.terminalTakesMode === false && s.mode !== 'chat'), picked = word(saved.permission);
-  // (a run that was started with none named and has not said its mode yet is in the program's own; one whose record nobody could read is in a mode nobody knows)
-  const kept = picked || (!live || deaf(live) ? '' : live._metaUnread ? null : word(live._permissionMode) || (today ? await own() : ''));
+  // (a run that was started with none named and has not said its mode yet is in the program's own; one the instance's arguments lay a mode over is in that one, and so is its branch)
+  const kept = picked || (laid.mode ? '' : live ? (deaf(live) ? '' : word(live._permissionMode) || (today ? await own() : '')) : unread ? null : '');
   const m = KEEPS.branchMode({ kept, today, own: kept !== '' && !today ? await own() : null, order: SP.permissionOrder, asks: SP.strictestPermission });
-  const taken = m.from === 'kept' || m.from === 'asks' || (m.from === 'same' && !!laid.mode && !!picked);   // (one mode for both, saved with the source and laid by an argument here: named, so that it can be saved with the fork)
-  if (deaf(ask) && taken && !KEEPS.isWidest(m.mode, SP.permissionOrder)) return { ok: false, code: 'fork_mode_not_taken', message: NO_MODE_THERE, i18n: { key: NO_MODE_THERE } };
-  return { ok: true, mode: taken ? m.mode : word(ask.permissionMode), runs: deaf(ask) ? '' : taken ? m.mode : today, from: m.from, keep: !!m.mode && (m.from === 'same' ? !!picked : taken),
-    ...KEEPS.branchTools({ backend, kept: saved.tools || (live && live._toolPick) || null, asked: ask.tools, mode: m.mode }), ...(taken && laid.mode ? { extraArgs: adapter.withoutMode(args) } : {}) };
+  const taken = m.from === 'kept' || m.from === 'asks', mode = taken ? m.mode : today;
+  if (deaf(ask) && m.from !== 'today' && !KEEPS.isWidest(m.mode, SP.permissionOrder)) return kept === null ? { ok: false, code: 'store_unread', message: UNREAD, i18n: { key: UNREAD } } : { ok: false, code: 'fork_mode_not_taken', message: NO_MODE_THERE, i18n: { key: NO_MODE_THERE } };
+  return { ok: true, mode, runs: deaf(ask) ? '' : laid.mode || mode, from: laid.mode ? 'args' : m.from, keep: !!m.mode && (m.from === 'same' ? !!picked : taken),
+    ...KEEPS.branchTools({ backend, kept: saved.tools || (live && live._toolPick) || null, asked: ask.tools, mode: m.mode }) };
 }
 
 /** THE DIALOG ASKS BEFORE ANYTHING IS STARTED (the socket's `fork-start`: src/ws-handler.js) → the frame of the same name, by its `reqId`: what the create would do with these words, a refusal in its own sentence. Nothing is started and nothing is saved */

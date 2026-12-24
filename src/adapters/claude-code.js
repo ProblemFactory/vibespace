@@ -13,7 +13,7 @@
  */
 
 const { BackendAdapter } = require('./base');
-const { CHAT_TRANSPORT_ARGS, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, CLAUDE_SKIP_PERMISSIONS_FLAG, claudeSpawnMode, claudeRestartArgs } = require('../harnesses/claude-transport'); // the ONE spelling (chat-wrapper reads it too) — B-60a0 U3: the fork / resume flags and the in-wrapper restart's list (claudeRestartArgs) with it
+const { CHAT_TRANSPORT_ARGS, CLAUDE_RESUME_FLAG, CLAUDE_FORK_FLAG, CLAUDE_FORK_AT_FLAG, claudeSpawnMode, claudeRestartArgs } = require('../harnesses/claude-transport'); // the ONE spelling (chat-wrapper reads it too) — B-60a0 U3: the fork / resume flags and the in-wrapper restart's list (claudeRestartArgs) with it
 const { worktreeSpawnArgs, toolAllowlistArgs } = require('../backend-caps');
 const { claudeAllowRules, claudeAskRulesFor, spawnPermissionMode } = require('../agent-tool-rules.js'); // lane L: VibeSpace's own agent tools never ask per command (publish asks in a mode that asks anyway)
 // PURE (imports nothing): `parseGetUsageResponse` marks whether its own parse
@@ -145,10 +145,8 @@ class ClaudeCodeAdapter extends BackendAdapter {
   ownSettingsFile(extraArgs) { return settingsFileIn(normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []).xa); }
   /** …and do they bring an earlier conversation back: such a start began nothing that a Task Group of its window takes (row B-16eb) */
   bringsBack(extraArgs) { return bringsBackIn(normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []).xa); }
-  /** WHICH PERMISSION MODE THEY LAY over the one a start names (row B-a545: a branch is held to its source's, whoever names a wider one) → { mode: null = they name none, settings: they hand the program settings of
-   *  their own, which may name one too } …and the same args with every spelling of a mode taken out */
+  /** WHICH PERMISSION MODE THEY LAY over the one a start names (row B-a545: a fork's dialog says the one it runs in) → { mode: null = they name none, settings: they hand the program settings of their own, which may name one too } */
   modeOfArgs(extraArgs) { const { xa } = normalizeExtraArgs(Array.isArray(extraArgs) ? extraArgs : []); return { mode: claudeSpawnMode(xa), settings: xa.includes('--settings') }; }
-  withoutMode(extraArgs) { return (Array.isArray(extraArgs) ? extraArgs : []).filter((a, i, all) => a !== CLAUDE_SKIP_PERMISSIONS_FLAG && a !== '--permission-mode' && !String(a).startsWith('--permission-mode=') && all[i - 1] !== '--permission-mode'); }
 
 
   /**

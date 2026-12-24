@@ -107,7 +107,7 @@ const disabledAssigns = (src) => { let n = 0; walk(parse(src), (x) => { if (x.ty
 // THE FROZEN LEDGER (2026-11-13, pick 3: 114 sites in 47 files; 118 on 935960b7e — the four the walk named moved onto
 // pressSays / not drawn). A site that moves lowers its row; a new one is RED.
 const STATE_LEDGER = {
-  'src/lib/app-install-dialog.js': 1, 'src/lib/app.js': 1, 'src/lib/browser-build-dialog.js': 1, 'src/lib/browser-live-window.js': 9,
+  'src/lib/app-install-dialog.js': 1, 'src/lib/browser-build-dialog.js': 1, 'src/lib/browser-live-window.js': 9,
   'src/lib/browser-new-profile.js': 4, 'src/lib/browser-proposal-card.js': 2, 'src/lib/browser-replay-window.js': 3, 'src/lib/browser-trace-view.js': 3,
   'src/lib/channel-api-dialog.js': 1, 'src/lib/channel-filter-editor.js': 2, 'src/lib/channel-group-dialogs.js': 1, 'src/lib/channel-outbox.js': 1,
   'src/lib/channel-webhook.js': 1, 'src/lib/chat-renderers.js': 2, 'src/lib/desktop-app-launcher.js': 14, 'src/lib/desktop-app-window.js': 1,

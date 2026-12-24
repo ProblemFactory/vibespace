@@ -364,8 +364,8 @@ console.log('— ⑥ ONE ANSWER to who mints a session\'s fork — the create, t
   // written over a card's facts) carries the fork word AND the conversation it forks — the one source rule reads it, so the create's two
   // lines flag it and keep that source. RED: the literal without the conversation it resumes — a fork word with no source, no fork fact
   const slSrc = read('src/lib/session-lifecycle.js');
-  const litOf = (t) => { const m = /const forkGroups = forkGroupPlan\([^\n]*\n\s+this\.createSession\((\{[\s\S]*?\n {4}\})\);/.exec(t); return m ? new Function('sessionInfo', 'forkName', 'resumeId', 'mode', 'openAt', 'backend', 'forkWorktree', 'initialMessage', 'resumeAt', 'forkGroups', `return (${m[1]});`) : null; };
-  const reqOf = (t) => { const f = litOf(t); return f ? f({ cwd: '/w', host: null }, 'the card (forked)', 'thr-card-1', 'chat', null, 'codex', null, '', null, { taskId: null, joinIds: [] }) : null; };
+  const litOf = (t) => { const m = /const forkGroups = forkGroupPlan\([^\n]*\n[^\n]*\n\s+const win = this\.createSession\((\{[\s\S]*?\n {4}\})\);/.exec(t); return m ? new Function('sessionInfo', 'forkName', 'resumeId', 'mode', 'openAt', 'backend', 'forkWorktree', 'initialMessage', 'resumeAt', 'forkGroups', 'forkCfg', `return (${m[1]});`) : null; };
+  const reqOf = (t) => { const f = litOf(t); return f ? f({ cwd: '/w', host: null }, 'the card (forked)', 'thr-card-1', 'chat', null, 'codex', null, '', null, { taskId: null, joinIds: [] }, {}) : null; };
   const pageReq = reqOf(slSrc), pageReqR = reqOf(editAnchor(slSrc, '      resumeId,\n      mode,\n      openAt,\n      backend,\n      backendSessionId: resumeId,\n      fork: true,', '      mode,\n      openAt,\n      backend,\n      fork: true,', 'src/lib/session-lifecycle.js'));
   const facts = (req) => { if (!req) return null; const f = lineOf(wcSrc, '_forkRequested'), g = lineOf(wcSrc, '_forkSourceId'); return f && g ? { flag: f(req, req.backend, BC.capsOf, LC6.forkSourceOf, WC.forkMinterHere), src: g(req, req.backend, BC.capsOf, LC6.forkSourceOf, WC.forkMinterHere) } : null; };
   const pf = facts(pageReq), pfr = facts(pageReqR);

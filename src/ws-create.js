@@ -361,15 +361,6 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               || (await hosts.findKeeperFor(data.hostId, String(data.resumeId), { backend, protectSids: sweepOpts(data.hostId).onOther?.(data.resumeId), press: true, by: ws._actBy, ...endWaitOf(data, ws, machineNameOf(data.hostId)) }).then((k) => (k && !k.part && k.sid) || null, () => null));
             return sid ? { heldSid: sid } : {};
           };
-          // ROW B-a545 (主开发 r16905 / r16912): A BRANCH STARTS WITH NO MORE LEAVE THAN ITS SOURCE KEEPS, whoever asked for it and whatever that create names: the narrower permission mode of the two, and what of the
-          // source's tools narrows (the rule is PURE src/fork-keeps.js). What was taken from the source is saved with the branch. Judged before the store mints a copy: a refusal leaves nothing behind
-          data._branch = null;
-          if (data.fork && data.resumeId) {
-            const b = await require('./server/fork-start.js').branchOf(data, { activeSessions, adapter, harness });
-            if (!b.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: b.code, resumeId: data.resumeId, message: b.message, i18n: b.i18n })); break; }
-            Object.assign(data, { _branch: b, permissionMode: b.mode || undefined, tools: b.tools || undefined, ...(b.extraArgs ? { extraArgs: b.extraArgs } : {}), ...(b.keep ? { spawnOriginHint: { ...(data.spawnOriginHint || {}), permission: 'chosen' } } : {}) });
-            console.log(`[session] a fork of ${backend} ${String(data.resumeId).slice(0, 8)}: permission=${b.runs || '∅'}(${b.from})${b.keeps ? ' and what of its tools narrows' : ''}`);
-          }
           // ...and the guard below waves a request through only for a fork that something MINTS, never for the word alone
           if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMinter) {
             // B-f698 verify r1: TWO resumes of one conversation in flight at once BOTH passed this guard — a create
@@ -840,6 +831,16 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const sockName = 'cw-' + id.slice('sess-'.length);
           const socketPath = path.join(SOCKETS_DIR, sockName);
           const sessionMode = data.mode === 'chat' ? 'chat' : 'terminal';
+          // ROW B-a545 (主开发 r16905 / r16912): A BRANCH STARTS WITH NO MORE LEAVE THAN ITS SOURCE KEEPS, whoever asked for it and whatever that create names: the narrower permission mode of the two, and what of the
+          // source's tools narrows (the rule is PURE src/fork-keeps.js). What was taken from the source is saved with the branch. Judged behind the
+          // checks of its machine and its folder (what the program's own setting is read from), and before the store mints a copy: a refusal leaves nothing behind
+          data._branch = null;
+          if (data.fork && data.resumeId) {
+            const b = await require('./server/fork-start.js').branchOf({ ...data, cwd }, { activeSessions, adapter, harness });
+            if (!b.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: b.code, resumeId: data.resumeId, message: b.message, i18n: b.i18n })); break; }
+            Object.assign(data, { _branch: b, permissionMode: b.mode || undefined, tools: b.tools || undefined, ...(b.keep ? { spawnOriginHint: { ...(data.spawnOriginHint || {}), permission: 'chosen' } } : {}) });
+            console.log(`[session] a fork of ${backend} ${String(data.resumeId).slice(0, 8)}: permission=${b.runs || '∅'}(${b.from})${b.keeps ? ' and what of its tools narrows' : ''}`);
+          }
           // Shell-style tokenization: quoted segments stay one argument (plain split broke e.g. --append-system-prompt "two words") —
           // THE ONE SPLIT (src/spawn/line.js), shared with the start's failure card (B-3972 (ii-c), r11890 M2)
           const extraArgs = splitExtraArgs(data.extraArgs);
@@ -1549,7 +1550,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // Permission mode is not recoverable from the JSONL (init records
             // are stdout-only) — remember what this session was started with
             // so attach can restore the status bar immediately
-            _permissionMode: adapter.modeOfArgs?.(extraArgs).mode || data.permissionMode || null,   // (an argument of the start's own goes before the mode it names: the «skip every question» flag; a fork is held to it, row B-a545)
+            _permissionMode: data.permissionMode || null,
             _openedMode: require('./resume-line.js').openedAs({ named: data.permissionMode, again: !!(data.resume && data.resumeId), prior: openedBefore }),   // …beside what its conversation was OPENED with (r16227 (4)): a key's resume is judged as that opening was
             // Effort is never reported back by claude — remember the commanded
             // value (spawn flag now, set-effort later) for the status bar
