@@ -1260,7 +1260,7 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
     ['the mark twice in one ask', 'if (askedWith && !/[?&]rs=/.test(url)) url', 'if (askedWith) url', (R) => R[0].startsWith('41,41+end,41,41+41 ')],
     ['a page that names no conversation', "if (this.sessionId) query.set('webuiId', this.sessionId);", '', (R) => R[0].startsWith('41 unnamed,41+end unnamed,41,41 ') && R[2] === MARKED[2]],
     ['refused as a window of this machine', 'const paired = !!this._getSessionIds?.()?.host;', 'const paired = false;', (R) => R[0].endsWith(' · own,said · said,said') && R[1].endsWith(' ·  · ')],
-    ['drawn again at every refusal', '\n    if (this._residentMovedFor === this._residentMark || this._copyStands === null) return;', '', (R) => R[0].endsWith(' · view,said,view · said,said')],
+    ['drawn again at every refusal', 'if (this._residentMovedFor === this._residentMark || this._copyStands === null) return;', 'if (this._copyStands === null) return;', (R) => R[0].endsWith(' · view,said,view · said,said')],
     ['the second refusal of one mark not said', 'if (soon || this._residentRefused === this._residentMark) {', 'if (false) {', (R) => R[0].endsWith(' · view,view · view')],
     ['a second file within the minute not drawn', 'const soon = !paired && ', 'const soon = ', (R) => R[0].endsWith(' · view,said · said,said')],
   ]) {

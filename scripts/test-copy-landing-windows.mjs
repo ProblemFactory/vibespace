@@ -49,10 +49,10 @@ console.log('— ⑧ the landing: another file comes over the copy, and the wind
   const kinds = async (TS) => {
     const c = newId(), m = machine(hub), svc = service(m, TS), fp = path.join(COPIES, m.id, `${c}.jsonl`); claude(c, turns(c, 1, 3)); const { residentMark: rs } = await server(hub, m).page().open('v', c), ref = of(m, c, rs), by = { rs, sid: 'v' };
     const a = await svc.page(ref, { offset: 0, limit: 50, ...by }), t = await svc.turnmap(ref, by), s = await svc.searchPage(ref, fp, 'VS-A2 ', { gap: { tailStartLine: 0, totalLines: 6 }, ...by });
-    return `${a.refused || drawn(a.messages)} · ${t.refused || `${t.turns.length} turns`} · ${s.hits.map((h) => (h.index === undefined ? 'no place' : drawn([a.messages[h.index]]))).join()}${s.listMoved ? ', moved' : ''}`;
+    return `${a.refused || drawn(a.messages)} · ${t.refused || `${t.turns.length} turns`} · ${s.hits.map((h) => (h.index === undefined ? 'no place' : a.messages[h.index] ? drawn([a.messages[h.index]]) : 'at its place')).join()}${s.listMoved ? ', moved' : ''}`;
   };
-  const apart = await kinds(), asList = await kinds(copyOf(SERVICE, [['    if (r.host) rs = null;', '    '], ['=> !ref.host && ((typeof rs', '=> ((typeof rs']], null, 'one kind read as the other'));
-  ok(apart === `${run(1, 3)} · 3 turns · (2)` && asList === `${MOVED} · ${MOVED} · no place, moved`, `a paired machine's mark is never read as a list's: ${apart}; RED (read as one): each page and the map refused though no file landed, and a hit without its place: ${asList}`, { apart, asList });
+  const apart = await kinds(), asList = await kinds(copyOf(SERVICE, '    if (r.host) rs = null;', '    ', 'one kind read as the other, a page and the map')), found = await kinds(copyOf(SERVICE, '=> !ref.host && ((typeof rs', '=> ((typeof rs', 'one kind read as the other, a search'));
+  ok(apart === `${run(1, 3)} · 3 turns · (2)` && asList === `${MOVED} · ${MOVED} · at its place` && found === `${run(1, 3)} · 3 turns · no place, moved`, `a paired machine's mark is never read as a list's: ${apart}; RED (read as one by a page and the map): both refused though no file landed: ${asList}; RED (by a search): its hit without a place: ${found}`, { apart, asList, found });
   // the ask's own look lands it: nothing of the new file goes out under the old mark
   const itself = async ({ TS, R } = {}) => {
     const out = [];
@@ -81,6 +81,23 @@ console.log('— ⑧ the landing: another file comes over the copy, and the wind
   };
   const lets = await waited(hub.WSH), keepsOld = await waited(copyOf(SOCKET, '(had === true || landedSince(s)) &&', 'had === true &&', 'its landing not looked for'));
   ok(lets === `${run(1, 3)} |waits · attached · attached let-go` && keepsOld === `${run(1, 3)} |waits · attached · attached`, `a live conversation whose copy stood still, and then its file lands: ${lets}; RED: ${keepsOld}`, { lets, keepsOld });
+  // A LOOK THAT MACHINE'S LIST HELD BACK (row B-0577), AND THE COPY UNDER IT: a window that nobody opened is drawn from the kept copy and says «not looked at». No load, yet its cards are
+  // that copy's, whole: it bears the copy's mark, so where a person's look lands another file its pages are refused by name and it is drawn anew, a live one too — whose line goes with it
+  const nobody = async (WSH, still, HM) => {
+    const c = newId(), m = machine(hub, HM), srv = server({ ...hub, WSH }, m), [p, q] = [srv.page(), srv.page()], svc = service(m); q.sock._actBy = 'human:0123456789ab';
+    claude(c, turns(c, 1, 3)); await m.look(c); if (still) { claude(c, turns(c, 4, 6)); m.cut = true; await m.look(c); m.cut = false; m.hm._hostDownUntil?.clear(); }
+    m.holds = true; srv.live('sess-1', c); const cause = (f) => (f.historyNotLoadedInfo || {}).readerCause || 'loaded';
+    const a = await p.live('sess-1'), v = await p.open('v', c), clock = still ? ` · ${(await p.ask('v', c, true)).historyNotLoaded}` : '', first = `${drawn(a.messages)} ${cause(a)} ${typeof a.residentMark} · ${drawn(v.messages)} ${cause(v)} ${typeof v.residentMark}${clock}`;
+    claude(c, turns(c, 7, 12)); await q.open('w', c); const told = `${p.moved()} ${p.order('sess-1')}`, old = [await page(svc, m, c, v.residentMark, { by: q.sock._actBy }), await page(svc, m, c, a.residentMark, { by: q.sock._actBy })].join(' '), b = await p.live('sess-1');
+    return { first, told, old, then: `${drawn(b.messages)} ${cause(b)} ${p.order('sess-1')}` };
+  };
+  const held = await nobody(hub.WSH), heldStill = await nobody(hub.WSH, true), UNMARKED = [['s._historyLoaded || notLooked(s._historyNotLoadedInfo) ? at : null', 's._historyLoaded ? at : null'], ['(!sm.notLoaded || notLooked({ readerCause: sm.notLoadedReaderCause }))', '!sm.notLoaded']], bare = await nobody(copyOf(SOCKET, UNMARKED, null, 'no mark where nobody looked'));
+  ok(held.first === `${run(1, 3)} not-looked string · ${run(1, 3)} not-looked string` && held.told === 'v attached let-go' && held.old === `${MOVED} ${MOVED}` && held.then === `${NEW} not-looked attached let-go attached`, `nobody looked at that machine, and then a person's look lands another file: ${held.first}; told: ${held.told}; asked under the old marks: ${held.old}; then ${held.then}`, held);
+  ok(heldStill.first === `${run(1, 3)} |waits not-looked string · ${run(1, 3)} |waits not-looked string · copy-stands` && heldStill.told === held.told && heldStill.old === held.old && heldStill.then === held.then, `…and the kept copy stood still: ${heldStill.first}; told: ${heldStill.told}; then ${heldStill.then}`, heldStill);
+  ok(bare.first === `${run(1, 3)} not-looked undefined · ${run(1, 3)} not-looked undefined` && bare.told === 'v attached' && bare.old === `${NEW} ${NEW}`, `RED (no mark where nobody looked): another file's pages beside the cards of the old one, and the live window is told nothing: ${bare.told}; ${bare.old}`, bare);
+  // …AND THAT PERSON'S LOOK GOES OUT IN THE PERSON'S NAME, or it would be held back as the others are: no file would land
+  const unnamed = await nobody(hub.WSH, false, copyOf(HOSTS, 'root: rf.root, later, by, over: ', 'root: rf.root, later, over: ', 'the fetch without who asked').HostManager);
+  ok(unnamed.first === held.first && unnamed.told === ' attached' && unnamed.then === `${run(1, 3)} not-looked attached attached`, `RED (the fetch does not say who asked): the person's look is held back too, nothing lands and nobody is told: ${unnamed.told}; then ${unnamed.then}`, unnamed);
   // …and one that is attached just as the bytes are written: what ran since is in no copy, so its history goes when they stand, and stays where they never do
   const during = async (WSH, stands) => {
     const c = newId(), m = machine(hub), srv = server({ ...hub, WSH }, m), p = srv.page(), fp = path.join(COPIES, m.id, `${c}.jsonl`); claude(c, turns(c, 1, 3)); srv.live('sess-1', c);

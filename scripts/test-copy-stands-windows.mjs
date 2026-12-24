@@ -102,7 +102,7 @@ console.log('— ④ the windows that are open: told when the copy begins to sta
   ok(goes === `${run(1, 2)} |large true · attached let-go · ${run(7, 12)} false`, `a live conversation of it: ${goes}`, goes);
   ok(stays === `${run(1, 2)} |large true · attached · ${run(7, 12)} false`, `RED (not let go): its page keeps the line of a copy that is the file's again until it attaches: ${stays}`, stays);
   const liveOnItsWay = async (WSH) => { const { c, m, srv } = await stood(WSH), p = srv.page(); srv.live('sess-1', c); srv.during = () => again(c, m); const a = await p.live('sess-1'); await new Promise((r) => setTimeout(r, 5)); return `${drawn(a.messages)}: ${p.order('sess-1')}`; };
-  const twice = await liveOnItsWay(hub.WSH), once = await liveOnItsWay(copyOf(SOCKET, '              copyMovedMeanwhile(session, data.sessionId, ws, !hidden && !livePayload.historyNotLoaded);\n', '', 'not said again'));
+  const twice = await liveOnItsWay(hub.WSH), once = await liveOnItsWay(copyOf(SOCKET, '              copyMovedMeanwhile(session, data.sessionId, ws, !hidden && (!livePayload.historyNotLoaded || notLooked(livePayload.historyNotLoadedInfo)));\n', '', 'not said again'));
   ok(twice === `${run(1, 2)} |large: let-go attached let-go` && once === `${run(1, 2)} |large: let-go attached`, `…and where that happens while its answer is being made, it is said again behind the answer: ${twice}; RED: ${once}`, { twice, once });
   // two pages attach to it at once and the copy begins to stand still between their reads: it is drawn by the one that comes first, with its line, and the other, held up behind a read of
   // before, joins what is drawn and says nothing of it (the load line off: with it the second one waits for the first)
