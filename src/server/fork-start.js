@@ -14,10 +14,16 @@ const { capsOf } = require('../backend-caps.js');
 const { splitExtraArgs } = require('../spawn/line.js');
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const UNREAD = i18nKey('The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.');
-const NO_MODE_THERE = i18nKey('The conversation you are forking keeps a narrower permission mode than this agent program can be started in as a terminal, so nothing was started. Open it as a chat and fork it there.');
+const NO_MODE_THERE = i18nKey('The conversation you are forking keeps a permission mode that this agent program cannot be started in as a terminal, so nothing was started. Open it as a chat and fork it there.');
 const word = (v) => (typeof v === 'string' ? v.trim() : '');
 const OWN_MS = 4000;   // the program's settings files lie in the conversation's folder too, and that may be a mount that does not answer
+const reading = new Map();   // …one read a folder at a time: an ask that finds one still out joins it, so a mount that answers nobody holds one thread, not one more a press
 const bounded = (p, ms) => { let h = null; return Promise.race([p, new Promise((r) => { h = setTimeout(() => r(null), ms); })]).finally(() => clearTimeout(h)); };
+
+const ownSetting = (backend, cwd) => {
+  const k = `${backend}|${cwd}`, had = reading.get(k); if (had) return had;
+  const p = require('./permission-rules.js').resolveDefaultMode({ backend, cwd }).finally(() => reading.delete(k)); reading.set(k, p); return p;
+};
 
 /** → { live: the session the source's program runs in now, or null · unread: some run of that program (or of one nobody knows yet) is listed whose conversation the hub cannot name yet } */
 function runningOf(activeSessions, backend, id) {
@@ -35,7 +41,7 @@ async function ownModeOf({ harness, backend, hostId, cwd, settings, live }) {
   if (caps.forkBy === 'store') return word(live && live._permissionMode) || null;
   if (((caps.permissionRules || {}).source) !== 'settings-files') { const row = ((harness && harness.settings && harness.settings.rows) || []).find((r) => r && r.key === 'defaultPermissionMode'); return word(row && row.apply && row.apply.builtIn) || null; }
   if (hostId || settings) return null;
-  try { const r = await bounded(require('./permission-rules.js').resolveDefaultMode({ backend, cwd: word(cwd) }), OWN_MS); return (r && r.ok && word(r.mode)) || null; } catch { return null; }
+  try { const r = await bounded(ownSetting(backend, word(cwd)), OWN_MS); return (r && r.ok && word(r.mode)) || null; } catch { return null; }
 }
 
 /**
@@ -43,7 +49,7 @@ async function ownModeOf({ harness, backend, hostId, cwd, settings, live }) {
  * @param {{activeSessions: Map, adapter?: object, harness?: object}} on
  * @returns {Promise<{ok: true, mode: string, runs: string, from: 'today'|'same'|'kept'|'asks'|'args', keep: boolean, keeps: object|null, tools: object|null} | {ok: false, code: string, message: string, i18n: object}>}
  *   `mode` = the one the start names now ('' = none) · `runs` = the one it runs in, as far as anything names one, and `from` why (`args`: an argument of the start lays it) · `keep` = the named one is saved with the branch · `keeps`, `tools` = branchTools' answer (`keeps` is saved with the branch).
- *   A program whose terminal is started in no mode (`terminalTakesMode` false: OpenCode's) is told none: one that would have to be narrower there is refused by name
+ *   A program whose terminal is started in no mode (`terminalTakesMode` false: OpenCode's) is told none: the fork of a source that keeps any mode but the program's widest is refused there by name, whatever the default is
  */
 async function branchOf(ask, { activeSessions, adapter = null, harness = null } = {}) {
   const backend = ask.backend || 'claude', id = String(ask.resumeId || '');
@@ -56,7 +62,7 @@ async function branchOf(ask, { activeSessions, adapter = null, harness = null } 
   const kept = picked || (laid.mode ? '' : live ? (deaf(live) ? '' : word(live._permissionMode) || (today ? await own() : '')) : unread ? null : '');
   const m = KEEPS.branchMode({ kept, today, own: kept !== '' && !today ? await own() : null, order: SP.permissionOrder, asks: SP.strictestPermission });
   const taken = m.from === 'kept' || m.from === 'asks', mode = taken ? m.mode : today;
-  if (deaf(ask) && m.from !== 'today' && !KEEPS.isWidest(m.mode, SP.permissionOrder)) return kept === null ? { ok: false, code: 'store_unread', message: UNREAD, i18n: { key: UNREAD } } : { ok: false, code: 'fork_mode_not_taken', message: NO_MODE_THERE, i18n: { key: NO_MODE_THERE } };
+  if (deaf(ask) && kept !== '' && !KEEPS.isWidest(kept, SP.permissionOrder)) return kept === null ? { ok: false, code: 'store_unread', message: UNREAD, i18n: { key: UNREAD } } : { ok: false, code: 'fork_mode_not_taken', message: NO_MODE_THERE, i18n: { key: NO_MODE_THERE } };
   return { ok: true, mode, runs: deaf(ask) ? '' : laid.mode || mode, from: laid.mode ? 'args' : m.from, keep: !!m.mode && (m.from === 'same' ? !!picked : taken),
     ...KEEPS.branchTools({ backend, kept: saved.tools || (live && live._toolPick) || null, asked: ask.tools, mode: m.mode }) };
 }

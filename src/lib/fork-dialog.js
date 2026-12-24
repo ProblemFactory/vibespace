@@ -13,7 +13,7 @@ import { enterSubmits } from './chat-enter-keys.js';
 import { pressSays, showToast, stripCwdHostLabel } from './utils.js';
 
 const el = (id) => document.getElementById(id);
-const ANSWER_MS = 15000;
+const ANSWER_MS = 15000, SAY_MS = 300;   // …and when a press that is still being asked says so
 
 /** what the hub is asked: the words `createSession` puts into the fork's create, its instance defaults among them */
 export function forkAsk(app, info) {
@@ -47,15 +47,25 @@ function line(text, refused = false) {
 /** why a press starts nothing now (the button stays live and says it: utils.js pressSays), or null */
 function whyNot(app) {
   if (!(el('fork-first-message')?.value || '').trim()) return t('Type the first message of the fork first.');
-  return app._forkTurn && app._forkAsking === app._forkTurn ? t('Checking what this fork may start with. It starts as soon as VibeSpace answers.') : null;
+  return app._forkTurn && app._forkAsking === app._forkTurn ? t('Checking what this fork may start with.') : null;
 }
 const sync = (app) => app._forkSays?.refresh();
+const says = (text) => { const p = el('fork-press-says'); if (p) p.textContent = text || ''; };
+const typed = (at) => ({ text: (el('fork-first-message')?.value || '').trim(), title: (el('fork-title')?.value || '').trim(), at });
+/** a fork whose dialog was closed while the hub was asked: said, with the way back to its words. Where that button takes the dialog from another fork, the words typed for that one are offered back in the same way */
+function closedUnasked(app, info, was) {
+  showToast(t('The Fork dialog was closed before VibeSpace answered, so nothing was started.'), { duration: 9000, action: { label: AGAIN(), run: () => {
+    const other = !el('dialog-fork')?.classList.contains('hidden') && app._pendingFork, words = typed(app._pendingForkAt);
+    app._openForkDialog(info, was.at, was);
+    if (other && words.text) closedUnasked(app, other, words);
+  } } });
+}
 const stands = (app, turn) => app._forkTurn === turn && !el('dialog-fork')?.classList.contains('hidden');
 
 /** The dialog was opened for `info` (App._openForkDialog): its line. `_forkTurn` = this showing of it: an answer for an earlier one is nobody's */
 export function showForkStart(app, info) {
   const turn = (app._forkTurn = (app._forkTurn || 0) + 1);
-  line(''); if (el('fork-press-says')) el('fork-press-says').textContent = '';
+  line(''); says('');
   askForkStart(app, info).then((v) => {
     if (!stands(app, turn) || app._forkAsking === turn || app._forkSaid === turn) return;   // (closed, or a press has asked since: that answer is the newer one)
     if (v.ok) line(forkStartWords(v, info.backend || 'claude')); else if (!v.unanswered) line(refusalWords(v), true);
@@ -65,18 +75,19 @@ export function showForkStart(app, info) {
 export async function sendFork(app) {
   const ta = el('fork-first-message'), info = app._pendingFork, turn = app._forkTurn;
   if (!ta || !ta.value.trim() || !info || app._forkAsking === turn) return;
-  const typed = () => ({ text: ta.value.trim(), at: app._pendingForkAt, title: (el('fork-title')?.value || '').trim() }), was = typed();
+  const was = typed(app._pendingForkAt);
   app._forkAsking = turn; app._forkSaid = turn; sync(app);
+  setTimeout(() => { if (app._forkAsking === turn && app._forkTurn === turn) says(whyNot(app)); }, SAY_MS);
   const v = await askForkStart(app, info);
   if (app._forkAsking === turn) app._forkAsking = 0;
   if (!stands(app, turn) || app._pendingFork !== info) {   // (closed, or opened for another conversation meanwhile: nobody asks for this fork any more)
-    showToast(t('The Fork dialog was closed before VibeSpace answered, so nothing was started.'), { duration: 9000, action: { label: AGAIN(), run: () => app._openForkDialog(info, was.at, was) } });
+    closedUnasked(app, info, app._forkTurn === turn ? { ...typed(was.at) } : was);   // (closed only: its fields still hold what was typed since the press)
     return;
   }
   sync(app);
   if (!v.ok) { line(refusalWords(v), true); return; }
-  const { text, at, title } = typed();
-  if (!text) return;
+  const { text, at, title } = typed(app._pendingForkAt);
+  if (!text) { says(whyNot(app)); return; }
   app._pendingFork = null; app._pendingForkAt = null;
   app.hideDialogs();
   app._doForkSession(info, text, at, title);
