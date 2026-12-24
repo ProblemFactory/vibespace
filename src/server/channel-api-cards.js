@@ -210,8 +210,8 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
       if (p.status === 'running') continue;
       if (st.moved) { delete st.moved; st.answered = true; dirty = true; }   // its own item says it moved onto the card; the card's item ends below
       if (st.todoId && !st.answered && userTodos && typeof userTodos.resolveAnswered === 'function') {
-        try { userTodos.resolveAnswered([st.todoId], 'channel-api', C.resolvedFactOf(p)); } catch {}
-        st.answered = true; dirty = true;
+        try { userTodos.resolveAnswered([st.todoId], 'channel-api', C.resolvedFactOf(p)); st.answered = true; dirty = true; }
+        catch (e) { log.warn(`[channel-api-cards] ${p.id}: its For-you item did not end (${(e && e.code) || 'an error'}) — tried again at the next pass`); }   // row B-46db: never marked as told (the list may be held unread)
       }
       if (!st.receipt && now() - (p.decidedAt || p.at || 0) < C.TTL_MS && heldInline(p)) continue;   // its CLI is reading it inline
       if (!st.receipt && now() - (p.decidedAt || p.at || 0) < C.TTL_MS) { await receiptFor(p, st); dirty = true; }

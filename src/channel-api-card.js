@@ -220,7 +220,7 @@ function partsOf(p) {
   return (Array.isArray(p && p.bodyParts) ? p.bodyParts : []).slice(0, PARTS_SHOWN).filter((x) => x && typeof x === 'object').map((x) => ({
     n: Number(x.n) || 0, name: String(x.name || '').slice(0, 200), file: x.file == null ? null : String(x.file).slice(0, 200),
     kind: x.kind ? String(x.kind).slice(0, 100) : null, bytes: Number(x.size) || 0, size: sizeText(x.size),
-    ...(x.text != null ? { text: HC.revealHidden(String(x.text), TEXT_MARKS), cut: !!x.cut, m: Number.isInteger(x.m) ? x.m : String(x.text).length } : {}), ...(x.picture ? { picture: String(x.picture).slice(0, 40) } : {}),
+    ...(x.text != null ? { text: HC.revealHidden(String(x.text), TEXT_MARKS), cut: !!x.cut, m: Number.isInteger(x.m) ? x.m : String(x.text).length, ...(x.signs ? { signs: true } : {}) } : {}), ...(x.picture ? { picture: String(x.picture).slice(0, 40) } : {}),
   }));
 }
 
@@ -236,6 +236,7 @@ function cardModel(p, { now = Date.now() } = {}) {
     headers: isRclone(p) ? [] : Object.entries(p.headers || {}).map(([k, v]) => techLine(`${k}: ${v}`)),
     tech: isRclone(p) ? rcloneTech(p) : null,   // r14146 R1: a command's technical line is «rclone <command line>» and the folder it runs in
     body, bodyCut: p.body != null ? Number(p.bodyCut) || 0 : 0,   // row B-46db: 0 = the whole body stands in `body`, else how many of its characters do (the hub's count)
+    bodySigns: p.body != null && !!p.bodySigns,   // …and some of its bytes are no text: what is drawn of them is a sign
     bodyBytes: Number(p.bodyBytes) || 0, bodySha: p.bodySha || null,
     bodyKind: p.bodyKind ? String(p.bodyKind).slice(0, 100) : null,   // r5729: a body that is not text — drawn as its kind and size, never as text
     parts: partsOf(p), partsMore: Number(p.bodyPartsMore) || 0,   // r5789 must 1: a form drawn by its parts
@@ -251,7 +252,7 @@ function cardModel(p, { now = Date.now() } = {}) {
     redirect: redirectOf(p) ? { status: Number(p.result.status) || null, to: String(p.result.to), why: { key: REDIRECT_WHY_WORDS[p.result.why] || REDIRECT_WHY_WORDS['bad-path'], params: {} } } : null,
     resubmit: fate === 'failed' && !!redirectOf(p) && p.result.resubmit === true && !p.resubmittedAs,
   };
-  m.sig = JSON.stringify([m.fate, m.head, m.note, m.request, m.headers, m.tech, m.body, m.bodyCut, m.bodyBytes, m.bodySha, m.bodyKind, m.parts, m.partsMore, m.tier, m.sensitive, m.always, m.outcome, m.redirect, m.resubmit]);
+  m.sig = JSON.stringify([m.fate, m.head, m.note, m.request, m.headers, m.tech, m.body, m.bodyCut, m.bodySigns, m.bodyBytes, m.bodySha, m.bodyKind, m.parts, m.partsMore, m.tier, m.sensitive, m.always, m.outcome, m.redirect, m.resubmit]);
   return m;
 }
 

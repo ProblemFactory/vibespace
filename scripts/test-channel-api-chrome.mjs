@@ -35,10 +35,11 @@
 //      the screen. RED CONTROL: the same read of the same card with those lines drawn inline. The storage is a planted record nobody
 //      connects, its program a stand-in that runs nothing; the command is never approved
 //   ⑫ A LONG BODY ON A PHONE (row B-46db): a call's item and its card, each fold opened with a press: the whole body stands in a fold of its
-//      own, read once when it is opened, in the item as on the card
+//      own, read once when it is opened, in the item as on the card; the item in the For you list of a desktop the same, in one scrolling box
+//      (RED CONTROL: the detail's own bound left on it)
 // PNGs (for the owner): $API_CHROME_SHOTS, or a folder of this suite's under $VS_UI_SHOTS_DIR (the kit's --shots), else the scratch dir:
 // api-dialog-zh.png, api-card-chat-zh.png, api-card-phone-zh.png, foryou-api-row-zh.png (the For-you row: the card's title, the call folded),
-// api-card-longest-phone-zh.png + foryou-longest-phone-zh.png (⑪), foryou-long-body-phone-zh.png + api-card-long-body-phone-zh.png (⑫). Run: node scripts/test-channel-api-chrome.mjs
+// api-card-longest-phone-zh.png + foryou-longest-phone-zh.png (⑪), foryou-long-body-phone-zh.png + api-card-long-body-phone-zh.png + foryou-long-body-desktop-zh.png (⑫). Run: node scripts/test-channel-api-chrome.mjs
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -550,6 +551,18 @@ console.log('⑫ a call with a long body on a phone: what can be approved in For
   ok(right(card), '390 px: the call\'s card in the chat the same', brief(card));
   ok(verdictOf(await p.shot('api-card-long-body-phone-zh.png')), 'api-card-long-body-phone-zh.png');
   p.close();
+  // a desktop: there an item's detail is a box of 120 px that scrolls (on a phone it has no bound of its own); the call's card drawn in it must not be
+  const d = await newPage({ lang: 'zh' });
+  await d.evaljs('app.ready.then(() => new Promise((r) => setTimeout(r, 800)))');
+  const inTray = `document.querySelector('#user-todos-popup .ut-api-tech[data-api=${JSON.stringify(pid)}]')`;
+  const readTray = () => d.evaljs(`(async () => { const tb = document.getElementById('taskbar-user-todos'); if (tb && !(document.getElementById('user-todos-popup') || {}).offsetWidth) { tb.click(); await new Promise((r) => setTimeout(r, 500)); } const f = ${inTray}; if (!f || !f.offsetWidth) return null; ${WHOLE(`${inTray}.parentNode`)} })()`);
+  const desk = await until(readTray, 30000);
+  ok(right(desk), '1400 px: the item\'s fold in the For you list the same, and it scrolls in one box alone', brief(desk));
+  ok(verdictOf(await d.shot('foryou-long-body-desktop-zh.png')), 'foryou-long-body-desktop-zh.png');
+  await d.evaljs(`(() => { const s = document.createElement('style'); s.textContent = '.ut-api-tech .ut-detail:has(> .chan-api-in-item) { max-height: 120px !important; }'; document.head.append(s); return 1; })()`);
+  const twice = await d.evaljs(`(() => { const o = ${inTray}.querySelector('.ut-detail'); return { over: o.scrollHeight > o.clientHeight + 1, tall: o.clientHeight }; })()`);
+  ok(gateOf(twice) && twice.over === true && twice.tall <= 120, 'RED CONTROL: the same fold with the detail\'s own bound left on it: a scrolling box inside a scrolling box', twice);
+  d.close();
   await api('POST', `/api/channels/api/proposals/${pid}/reject`, {});
 }
 

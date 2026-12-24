@@ -144,11 +144,11 @@ console.log('⑧ r5729 a body is its proposal\'s own file: the record stays smal
   const sm = await now8.api.approve(oid, { by: 'user', digest: odig });
   ok(!!(typeof oldRec.proposals[oid].frozen.body === 'string' && mp.frozen.body === null && mp.frozen.digest === odig && !!mf && (fs.statSync(mf).mode & 0o777) === 0o600 && fs.readFileSync(mf).equals(old.bodies[oid]) && sm.ok && now8.sent.length === 1 && now8.sent[0].equals(old.bodies[oid])),
     '⑧ an OLDER record (the release\'s road: the body inside it) still reads: its body moves to its own file once (0600, byte for byte), the record keeps the same digest — the card drawn before is the card — and Approve sends exactly those bytes', { was: typeof oldRec.proposals[oid].frozen.body, now: mp.frozen.body, same: mp.frozen.digest === odig, ok: sm.ok, sent: now8.sent.length });
-  // (e) REMOVED WITH ITS PROPOSAL: the record keeps the 200 newest; an older decided one leaves with its file
-  const clock8 = { t: Date.now() };   // the per-minute budget (30 calls a conversation): a minute on, each round
+  // (e) REMOVED WITH ITS PROPOSAL: the record keeps the 200 newest; an older one that ended over an hour ago leaves with its file
+  const clock8 = { t: Date.now() };   // the per-minute budget (30 calls a conversation); and the oldest ended over an hour before the last is filed (row B-46db): six minutes on, each round
   const many = await world8(ORCH, { n: 0, clock: clock8, writer: nullW() });   // the record is not what is judged here: nothing written
   for (let round = 0; round < 21; round++) {
-    clock8.t += 61000;
+    clock8.t += 361000;
     for (let i = 0; i < 10; i++) { const r = await many.api.call(many.A, { cred: 'lark-1', method: 'POST', path: '/open-apis/drive/v1/files/upload_all', headers: { 'content-type': 'multipart/form-data; boundary=zz8' }, body: Buffer.from([round, i]) }); if (r.proposal) many.ids.push(r.proposal.id); }
     for (const id of many.ids.slice(-10)) many.api.reject(id, { by: 'user' });
   }

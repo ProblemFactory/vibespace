@@ -666,8 +666,8 @@ if (B) {
   ok(!!silent && silent.s.card && !silent.s.says && silent.s.pointsIn && !silent.j.strip && storageRight(storageFacts(R2.en, 401), 401), 'RED (a bundle that cuts and does not say so): the item\'s title sends the reader into the item for the whole; the strip says nothing (its short command stays right)', silent || String(rErr));
 }
 // ── ⑤c row B-46db: A TEXT WHOSE START ALONE STANDS ON THE CARD SAYS SO BY NUMBER and names the fold that holds the whole, READ WHEN THE FOLD IS
-// OPENED: a vendor call's body, a form's text field. WHAT CAN BE APPROVED IN FOR YOU CAN BE READ THERE: the item's own fold, opened, draws what the
-// call's card draws. A read that fails says why. RED: a view without the line · a row whose fold draws the item's own lines alone
+// OPENED: a vendor call's body, a form's text field; bytes that are no text are said; what a person has open stays open when the card is drawn anew. WHAT CAN BE APPROVED IN FOR YOU CAN BE READ THERE: the item's own fold, opened, draws what the
+// call's card draws. A read that fails says why. RED: a view without the line · a card drawn anew from nothing · a row whose fold draws the item's own lines alone
 console.log('⑤c row B-46db: a long body says how much of it stands on the card, and a fold holds the whole; the For-you item\'s fold draws the same');
 {
   const WHOLE = JSON.stringify({ receive_id: 'oc_fixture', text: 'x'.repeat(9000), end: 'the last word\u202e' }), BYTES = Buffer.byteLength(WHOLE), NOTE = `${'n'.repeat(3000)}end`;
@@ -675,8 +675,8 @@ console.log('⑤c row B-46db: a long body says how much of it stands on the card
   const long = { ...FX.send, id: 'api-long-body', body: WHOLE.slice(0, 4096), bodyCut: 4096, bodyBytes: BYTES };
   const formRec = { ...FX.send, id: 'api-long-field', body: null, bodyKind: 'multipart/form-data', bodyBytes: 3300, bodyParts: [{ n: 0, name: 'note', file: null, kind: null, size: 3003, text: 'n'.repeat(1024), cut: true, m: 1024 }, { n: 1, name: 'short', file: null, kind: null, size: 2, text: 'hi', cut: false }] };
   const SAY = {
-    en: { body: (n, m) => `The request body is ${n} bytes long; its first ${m} characters stand here — the whole is under “Whole request body”.`, field: (n, m) => `This field is ${n} bytes long; its first ${m} characters stand here — the whole is under “Whole field”.`, far: (n) => `This field is ${n} bytes long — the whole is under “Whole field”.`, bodyFold: 'Whole request body', fieldFold: 'Whole field', again: 'It could not be read right now. Close this and open it again to try once more.', other: 'The kept body is not the one this card was filed with, so it is not shown. Approving this card runs nothing.', gone: 'That request is gone', line: (n) => `A line of the call is ${n} characters long — the whole of it is under “Technical details”.` },
-    zh: { body: (n, m) => `请求正文共 ${n} 字节，这里只显示前 ${m} 个字符 — 完整正文在「完整请求正文」里。`, field: (n, m) => `这个字段共 ${n} 字节，这里只显示前 ${m} 个字符 — 完整内容在「完整字段」里。`, far: (n) => `这个字段共 ${n} 字节 — 完整内容在「完整字段」里。`, bodyFold: '完整请求正文', fieldFold: '完整字段', again: '现在读取不了。请收起后再展开，重试一次。', other: '保存的正文与这张卡片提交时的不一致，因此不显示。批准这张卡片不会执行任何操作。', gone: '这个请求已不存在', line: (n) => `这次调用有一行共 ${n} 个字符 — 完整的一行在「技术细节」里。` },
+    en: { body: (n, m) => `The request body is ${n} bytes long; its first ${m} characters stand here — the whole is under “Whole request body”.`, field: (n, m) => `This field is ${n} bytes long; its first ${m} characters stand here — the whole is under “Whole field”.`, far: (n) => `This field is ${n} bytes long — the whole is under “Whole field”.`, bodyFold: 'Whole request body', fieldFold: 'Whole field', again: 'It could not be read right now. Close this and open it again to try once more.', other: 'The kept body is not the one this card was filed with, so it is not shown.', lost: 'The kept body is no longer on disk, so it cannot be shown.', none: 'Approving this card runs nothing.', signs: 'Some of this is not text and is drawn as “\ufffd”; the call sends its bytes as they are.', gone: 'That request is gone', line: (n) => `A line of the call is ${n} characters long — the whole of it is under “Technical details”.` },
+    zh: { body: (n, m) => `请求正文共 ${n} 字节，这里只显示前 ${m} 个字符 — 完整正文在「完整请求正文」里。`, field: (n, m) => `这个字段共 ${n} 字节，这里只显示前 ${m} 个字符 — 完整内容在「完整字段」里。`, far: (n) => `这个字段共 ${n} 字节 — 完整内容在「完整字段」里。`, bodyFold: '完整请求正文', fieldFold: '完整字段', again: '现在读取不了。请收起后再展开，重试一次。', other: '保存的正文与这张卡片提交时的不一致，因此不显示。', lost: '保存的正文已不在磁盘上，无法显示。', none: '批准这张卡片不会执行任何操作。', signs: '其中有一部分不是文本，用「\ufffd」代替显示；调用发送的是原来的字节。', gone: '这个请求已不存在', line: (n) => `这次调用有一行共 ${n} 个字符 — 完整的一行在「技术细节」里。` },
   };
   const turn = async (fold, open) => { fold.open = open; fold.dispatch('toggle'); await tick(); await tick(); await tick(); };
   const foldFacts = (fold) => (fold ? { label: fold.childNodes[0].textContent, text: fold.querySelector('.chan-api-body').textContent } : null);
@@ -687,11 +687,11 @@ console.log('⑤c row B-46db: a long body says how much of it stands on the card
     const card = VV.renderApiCard(rec, null, { app }), lines = card.querySelectorAll('.chan-api-body-cut').map((x) => x.textContent), fold = card.querySelector('.chan-api-whole'), start = card.querySelector('.chan-api-body') && !rec.bodyParts ? card.querySelector('.chan-api-body') : null;
     const before = { start: start && start.textContent, shut: !fold || (!fold.open && foldFacts(fold).text === ''), asked: asked.length };
     if (fold) await turn(fold, true);
-    const first = foldFacts(fold);
+    const first = foldFacts(fold), foldSays = fold && fold.querySelector('.chan-api-body-cut') ? fold.querySelector('.chan-api-body-cut').textContent : null;
     say = then;
     if (fold) { await turn(fold, false); await turn(fold, true); }
     globalThis.__fetchJson = real;
-    return { lines, before, first, second: foldFacts(fold), asked, startStays: !start || start.textContent === before.start, kept: VV.renderApiCard(rec, card, { app }) === card, toasts: globalThis.__toasts.length, presses: card.querySelectorAll('button').length, v: violations(card) };
+    return { lines, before, first, foldSays, second: foldFacts(fold), asked, startStays: !start || start.textContent === before.start, kept: VV.renderApiCard(rec, card, { app }) === card, toasts: globalThis.__toasts.length, presses: card.querySelectorAll('button').length, v: violations(card) };
   };
   const plainPresses = V.renderApiCard(FX.send, null, { app }).querySelectorAll('button').length;
   for (const lang of ['en', 'zh']) {
@@ -704,12 +704,41 @@ console.log('⑤c row B-46db: a long body says how much of it stands on the card
     const z = await foldRead(V, { ...formRec, id: 'api-far-field', bodyParts: [{ n: 5, name: 'far', file: null, kind: null, size: 1000, text: '', cut: true, m: 0 }] }, { ok: true, text: NOTE, bytes: 1000 });
     ok(z.lines.join('|') === W.far(1000) && z.first.text === NOTE && z.asked.join() === '/api/channels/api/proposals/api-far-field/body?part=5', `(${lang}) a field nothing of which stands on the card: its length and its fold, no «first 0 characters»`, { lines: z.lines, asked: z.asked });
     const bad = [];
-    for (const [answer, words] of [[{ error: 'x', code: 'api_body_unread' }, W.again], [{ error: 'x', code: 'api_frozen_mismatch' }, W.other], [null, W.again]]) { const r = await foldRead(V, long, answer, { ok: true, text: WHOLE, bytes: BYTES }); bad.push(r.first.text === words && r.startStays && r.asked.length === 2 && r.second.text === LAID); }
-    ok(bad.every((x) => x === true), `(${lang}) a read that fails says why in the fold and the start stays; closed and opened again it is read again`, bad);
+    for (const [answer, words] of [[{ error: 'x', code: 'api_body_unread' }, W.again], [{ error: 'x', code: 'api_frozen_mismatch' }, `${W.other}\n${W.none}`], [{ error: 'x', code: 'api_body_gone' }, `${W.lost}\n${W.none}`], [{ error: 'x', code: 'not-found' }, W.gone], [null, W.again]]) { const r = await foldRead(V, long, answer, { ok: true, text: WHOLE, bytes: BYTES }); bad.push(r.first.text === words && r.startStays && r.asked.length === 2 && r.second.text === LAID); }
+    ok(bad.every((x) => x === true), `(${lang}) a read that fails says why in the fold and the start stays: read later, other bytes, a file that is gone, a request that is gone; closed and opened again it is read again`, bad);
+    const over = { ...long, status: 'ran', decidedAt: T0, result: { status: 200, bytes: 3 } }, late = [await foldRead(V, over, { error: 'x', code: 'api_body_gone' }), await foldRead(V, over, { error: 'x', code: 'api_frozen_mismatch' })];
+    ok(late[0].first.text === W.lost && late[1].first.text === W.other, `(${lang}) …and on a card already decided nothing of what an Approve would do`, late.map((x) => x.first.text));
+    // bytes that are no text: said where the text stands, before the press, and in the fold that holds the whole
+    const mixed = await foldRead(V, { ...long, bodySigns: true }, { ok: true, text: 'a\ufffdb', bytes: BYTES, signs: true }), small = V.renderApiCard({ ...FX.send, bodySigns: true }, null, { app }), inForm = V.renderApiCard({ ...formRec, bodyParts: [{ ...formRec.bodyParts[1], signs: true }] }, null, { app }), lines = (c) => c.querySelectorAll('.chan-api-body-cut').map((x) => x.textContent).join('|');
+    ok(mixed.lines.join('|') === `${W.body(BYTES, 4096)}|${W.signs}` && mixed.foldSays === W.signs && mixed.first.text === 'a\ufffdb' && lines(small) === W.signs && lines(inForm) === W.signs && b.foldSays === null && docOrder(small, small.querySelector('.chan-api-body-cut'), small.querySelector('.chan-api-body')), `(${lang}) a text some of whose bytes are no text says so over it: a long body and in its fold, a short one, a form's field; one that is text does not`, { long: mixed.lines, fold: mixed.foldSays, small: lines(small), form: lines(inForm) });
   }
   globalThis.__LANG = null;
   const short = V.renderApiCard(FX.send, null, { app });
   ok(!short.querySelector('.chan-api-body-cut') && !short.querySelector('.chan-api-whole') && !short.querySelector('.chan-api-body').textContent.includes('…'), 'a body that stands whole says nothing of a cut and has no second fold');
+  // the card drawn anew by its hours («expires in …») while a person reads in it
+  const redrawn = async (VV) => {
+    const real = globalThis.__fetchJson, asked = []; globalThis.__fetchJson = async (url) => { asked.push(url); return { ok: true, text: WHOLE, bytes: BYTES }; };
+    const card = VV.renderApiCard(long, null, { app }), list = document.createElement('div'); list.appendChild(card);
+    const shut = VV.renderApiCard({ ...long, at: long.at - 3600e3 }, card, { app }), tech = shut.querySelector('.chan-api-tech'), fold = shut.querySelector('.chan-api-whole');
+    const before = { anew: shut !== card && shut.parentNode === list, shut: !tech.open && !fold.open };
+    tech.open = true; await turn(fold, true); fold.querySelector('.chan-api-body').scrollTop = 120; shut.querySelector('.chan-api-body').scrollTop = 7;
+    const next = VV.renderApiCard({ ...long, at: long.at - 7200e3 }, shut, { app }), now = next.querySelector('.chan-api-whole'), boxes = next.querySelectorAll('.chan-api-body');
+    globalThis.__fetchJson = real;
+    return { ...before, again: next !== shut && next.parentNode === list && list.childNodes.length === 1, tech: next.querySelector('.chan-api-tech').open, same: now === fold, open: now.open, text: foldFacts(now).text === LAID, asked: asked.length, at: boxes.map((x) => x.scrollTop || 0), folds: next.querySelectorAll('.chan-api-whole').length };
+  };
+  const keeps = await redrawn(V);
+  ok(keeps.anew && keeps.shut && keeps.again && keeps.tech && keeps.same && keeps.open && keeps.text && keeps.asked === 1 && keeps.at.join() === '7,120' && keeps.folds === 1, 'a card drawn anew by its hours: one nobody opened stays shut; the technical fold and the fold of the whole body stay open, with what was read (read once) and at the line it was scrolled to', keeps);
+  // a fold that could not be read, open while the card is decided: its words are the new card's
+  const decidedOver = async (VV) => {
+    const real = globalThis.__fetchJson; globalThis.__fetchJson = async () => ({ error: 'x', code: 'api_body_gone' });
+    const card = VV.renderApiCard(long, null, { app }), list = document.createElement('div'); list.appendChild(card);
+    const fold = card.querySelector('.chan-api-whole'); await turn(fold, true);
+    const next = VV.renderApiCard({ ...long, status: 'rejected', decidedAt: T0 }, card, { app }), now = next.querySelector('.chan-api-whole'), open = now.open;
+    await turn(now, true); globalThis.__fetchJson = real;   // (a browser says «toggle» by itself when a fold is opened)
+    return { anew: next !== card, waits: foldFacts(fold).text, open, after: foldFacts(now).text };
+  };
+  const over = await decidedOver(V);
+  ok(over.anew && over.waits === `${SAY.en.lost}\n${SAY.en.none}` && over.open && over.after === SAY.en.lost, 'a fold that could not be read stays open when the card is decided, and says nothing more of what an Approve would do', over);
 
   // ── the For-you item: the REAL row, its fold opened over the hub's records ──
   const itemOf = (M, rec) => todos.add(`channels-${rec.id}`, { ...M.forYouOf(rec), origin: 'channels' });
@@ -763,6 +792,10 @@ console.log('⑤c row B-46db: a long body says how much of it stands on the card
   ok(HEADLESS !== VIEW_SRC && VIEW_SRC.split('if (m.bodyCut) tech.append(startLine(').length === 2, 'control setup: the line and its fold are one statement of the view');
   const R = await foldRead(await viewOf(HEADLESS, 'b46db-silent'), long, { ok: true, text: WHOLE, bytes: BYTES });
   ok(!R.lines.length && R.first === null && R.before.start.endsWith('…') && !R.asked.length, 'RED (a view without the line): the start ends in a bare «…», and nothing says how much is missing or shows it', { lines: R.lines });
+  const SHUT = VIEW_SRC.replace('  if (reopen) reopen(card);\n', ''), lostFold = SHUT !== VIEW_SRC ? await redrawn(await viewOf(SHUT, 'b46db-shut')) : null;
+  ok(!!lostFold && lostFold.again && !lostFold.tech && !lostFold.same && !lostFold.open && !lostFold.text, 'RED (a card drawn anew from nothing): the hour turns, and what a person was reading before the press is shut', lostFold);
+  const OLD_WORDS = VIEW_SRC.replace('if (had && had.dataset.read) x.replaceWith(had); else if (had) x.open = true;', 'if (had) x.replaceWith(had);'), stale = OLD_WORDS !== VIEW_SRC ? await decidedOver(await viewOf(OLD_WORDS, 'b46db-old-words')) : null;
+  ok(!!stale && stale.anew && stale.open && stale.after === `${SAY.en.lost}\n${SAY.en.none}`, 'RED (every open fold moved over as it is): a call already decided still says what approving it would do', stale);
   let RB = null, rbErr = null;
   try { RB = await cardBundle('b46db-lines-alone', { 'src/lib/user-todos-row.js': ['  apiTechInItem(el);   // row B-46db\n', ''] }); } catch (e) { rbErr = e; }
   const alone = RB ? await itemFacts(RB.en, long) : null;

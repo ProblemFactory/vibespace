@@ -21,6 +21,7 @@
  *  · the API log's tail: one credential's lines only, the last n (`logTail`, lane channel-api-log-blank).
  */
 const crypto = require('crypto');
+const { isUtf8 } = require('buffer');
 const { posix } = require('path');
 const ACL = require('./channel-acl.js');
 const HC = require('./hidden-chars.js');   // PURE: a character that is not drawn as what it does
@@ -273,8 +274,8 @@ function boundaryOf(ct) {
 }
 const headField = (head, name) => { const m = new RegExp(`(?:^|\\r\\n)${name}\\s*:\\s*([^\\r\\n]*)`, 'i').exec(head); return m ? m[1].trim() : null; };
 const paramOf = (v, name) => { const m = new RegExp(`(?:^|;)\\s*${name}\\s*=\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|([^;\\s]*))`, 'i').exec(String(v || '')); return m ? (m[1] != null ? m[1].replace(/\\(.)/g, '$1') : m[2]).slice(0, 200) : null; };
-/** → null (no multipart body, or one whose parts cannot be read as parts) | { parts: [{ n, name, file, kind, size, text?, cut?, m?, picture?, at? }], more }
- *  (`m` = how many characters of a cut field stand in `text`); `ranges` (partTextOf's) is handed each listed part's place in the body */
+/** → null (no multipart body, or one whose parts cannot be read as parts) | { parts: [{ n, name, file, kind, size, text?, cut?, m?, signs?, picture?, at? }], more }
+ *  (`m` = how many characters of a cut field stand in `text`; `signs`: some of the field's bytes are no text); `ranges` (partTextOf's) is handed each listed part's place in the body */
 function bodyPartsOf(headers, buf, ranges = null) {
   const boundary = boundaryOf(headers && headers['content-type']);
   if (!boundary || !Buffer.isBuffer(buf) || !buf.length || buf.length > BODY_MAX) return null;
@@ -301,6 +302,7 @@ function bodyPartsOf(headers, buf, ranges = null) {
         const take = Math.max(0, Math.min(size, PART_TEXT_MAX, SHOWN_BODY_MAX - said));
         x.text = buf.subarray(start, start + take).toString('utf8'); x.cut = take < size; said += take;
         if (x.cut) { x.text = x.text.replace(/\uFFFD+$/, ''); x.m = x.text.length; }   // a character the cut split is not drawn as a broken one
+        if (!isUtf8(buf.subarray(start, start + size))) x.signs = true;
       } else {
         const pic = size <= PICTURE_MAX ? pictureKindOf(buf.subarray(start, start + 12)) : null;
         if (pic) { x.picture = pic; x.at = start; }
@@ -318,6 +320,15 @@ function partTextOf(headers, buf, n) {
   const x = bodyPartsOf(headers, buf, ranges) ? ranges[n] : null;
   return x && x.isText ? buf.subarray(x.start, x.start + x.size) : null;
 }
+
+/** row B-46db: THE CALLS A PERSON'S PAGES AND THE CARDS READ, newest first: the newest OWNER_LIST_MAX, and whatever came after it a call that WAITS or
+ *  runs (a press can still run it, and the sweep ends it by its clock) and one that ENDED less than ENDED_LISTED_MS ago: its cards read the list to
+ *  tell it (the outcome on its item in For you, the receipt to its agent). `statusOf` = the status its readers are shown while a press lands.
+ *  Such a call stays in the RECORD as long (`callStays`: the hub drops the oldest past its newest 200). PURE */
+const OWNER_LIST_MAX = 50;
+const ENDED_LISTED_MS = 60 * 60 * 1000;
+const callStays = (p, now, status = p.status) => status === 'pending' || status === 'running' || now - (Number(p.endedAt || p.decidedAt) || 0) < ENDED_LISTED_MS;
+const ownerListed = (list, now, statusOf = (p) => p.status) => [...list].sort((a, b) => b.at - a.at).filter((p, i) => i < OWNER_LIST_MAX || callStays(p, now, statusOf(p)));
 
 /** The URL the ONE fetch site builds — https, the vetted host, the path, the query. */
 function urlOf(req) {
@@ -1046,7 +1057,7 @@ module.exports = {
   METHODS, READ_METHODS, BODY_MAX, RESPONSE_MAX, SENSITIVE_BODY, PATH_MAX, TIMEOUT_MS, REDIRECTS_MAX, REDIRECT_STATUSES, BUDGET_DEFAULT, SHOWN_BODY_MAX, PENDING_MAX,
   HEADER_ALLOW, HEADER_REFUSED, RESPONSE_HEADER_ALLOW, TIERS, EVERYONE_TIER, TIER_SAYS, POST_READS_SAY, readsSay, listJudged, REDIRECT_WHY,
   vendorRowOf, reachOf, insufficientScopeOf, validateRequest, classOf, sensitiveOf, shapeOf, verdict, offersAlways, freeze, thaw, digestOf, urlOf,
-  bodyKindOf, base64Bytes, SHOWN_PREFIX_BYTES, shownPrefixOf, shownStartOf, BODY_MARKS, bodyPartsOf, partTextOf, pictureKindOf, PARTS_MAX, PART_TEXT_MAX, PICTURE_MAX,
+  bodyKindOf, base64Bytes, SHOWN_PREFIX_BYTES, shownPrefixOf, shownStartOf, BODY_MARKS, bodyPartsOf, partTextOf, pictureKindOf, PARTS_MAX, PART_TEXT_MAX, PICTURE_MAX, OWNER_LIST_MAX, ENDED_LISTED_MS, callStays, ownerListed,
   callText, addressOf, redirectRequest, judgeRedirect, retarget, boundResponse, responseHeaders, budgetCheck, auditLine, logTail, LOG_TAIL_MAX, apiGrant,
   STREAM_IDLE_MS, STREAM_TOTAL_MS, STREAM_LAND_MARGIN_MS, STREAM_NAME_MAX, GROUPS_UNREAD_BOUND_MS, groupsUnreadNow, groupsUnreadBound, GROUPS_UNREAD_WITHHELD, streamRefusal, streamTooLarge, streamTooSlow, keptNameOf,   // B-3774 (b): the streamed read
 };

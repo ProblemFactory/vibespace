@@ -84,22 +84,31 @@ const chip = (text, cls = '') => el('span', `chan-api-chip${cls ? ` ${cls}` : ''
 
 /** row B-46db: THE WHOLE OF A TEXT whose start alone stands on the card, in a fold of its own, READ WHEN IT IS OPENED: the bytes an Approve
  *  sends (src/routes/channels.js …/body). A read that fails says why in the fold, and opening it again asks again. */
-function wholeFold(label, id, part = null) {
+function wholeFold(label, m, part = null) {
   const fold = el('details', 'chan-api-whole'), box = el('pre', 'chan-api-body');
+  fold.dataset.part = part === null ? 'body' : String(part);
   fold.append(el('summary', '', label), box);
   let asked = false;
   fold.addEventListener('toggle', async () => {
     if (!fold.open || asked) return;
     asked = true; box.textContent = t('Loading…');
-    const r = await fetchJson(`/api/channels/api/proposals/${encodeURIComponent(String(id))}/body${part === null ? '' : `?part=${Number(part)}`}`).catch(() => null);
-    if (r && r.ok && typeof r.text === 'string') { box.textContent = C.bodyWords(r.text); return; }
+    const r = await fetchJson(`/api/channels/api/proposals/${encodeURIComponent(String(m.id))}/body${part === null ? '' : `?part=${Number(part)}`}`).catch(() => null);
+    if (r && r.ok && typeof r.text === 'string') { if (r.signs) fold.insertBefore(signsLine(), box); box.textContent = C.bodyWords(r.text); fold.dataset.read = '1'; return; }
     asked = false;
-    box.textContent = r && r.code === 'api_frozen_mismatch' ? t('The kept body is not the one this card was filed with, so it is not shown. Approving this card runs nothing.') : notReadWords();
+    box.textContent = notShownWords(r && r.code, m.actionable);
   });
   return fold;
 }
 const notReadWords = () => t('It could not be read right now. Close this and open it again to try once more.');
+/** why nothing of a kept text stands in its fold, by the hub's word; `waits`: the card can still be approved */
+function notShownWords(code, waits) {
+  if (code === 'not-found') return t('That request is gone');
+  const why = code === 'api_frozen_mismatch' ? t('The kept body is not the one this card was filed with, so it is not shown.') : code === 'api_body_gone' ? t('The kept body is no longer on disk, so it cannot be shown.') : null;
+  return !why ? notReadWords() : waits ? `${why}\n${t('Approving this card runs nothing.')}` : why;
+}
 const startLine = (text) => el('div', 'chat-status-dim chan-api-body-cut', text);
+/** some bytes of a text are no text: what is drawn is not every byte the call sends, said where the text stands */
+const signsLine = () => startLine(t('Some of this is not text and is drawn as “{sign}”; the call sends its bytes as they are.', { sign: '\ufffd' }));
 
 /** THE CARD's 技术细节 FOLD — the call's own card draws it, and its For-you item when the person opens the item's (apiTechInItem below;
  *  `item`: no line of what «never ask again» would allow, for an item has no such press) */
@@ -120,8 +129,9 @@ function techEl(m, rec, { head = true, item = false } = {}) {
     tech.appendChild(el('div', 'chat-status-dim chan-api-bodyline', t('Body · {size} · sha256 {sha}', { size: C.sizeText(m.bodyBytes), sha: String(m.bodySha || '').slice(0, 16) })));
     const pre = el('pre', 'chan-api-body', m.body + (m.bodyCut ? '…' : ''));
     const whole = t('Whole request body');
-    if (m.bodyCut) tech.append(startLine(t('The request body is {n} bytes long; its first {m} characters stand here — the whole is under “{fold}”.', { n: m.bodyBytes, m: m.bodyCut, fold: whole })), pre, wholeFold(whole, m.id));
+    if (m.bodyCut) tech.append(startLine(t('The request body is {n} bytes long; its first {m} characters stand here — the whole is under “{fold}”.', { n: m.bodyBytes, m: m.bodyCut, fold: whole })), pre, wholeFold(whole, m));
     else tech.appendChild(pre);
+    if (m.bodySigns) tech.insertBefore(signsLine(), pre);
   } else if (m.bodyKind) {   // r5729: a body that is not text (an upload) — its kind and size, never its bytes as text
     tech.appendChild(el('div', 'chat-status-dim chan-api-bodyline', t(m.parts.length ? 'Body · {kind} · {size} · sha256 {sha} — drawn by its parts above' : 'Body · {kind} · {size} · sha256 {sha} — not text, so not shown', { kind: m.bodyKind, size: C.sizeText(m.bodyBytes), sha: String(m.bodySha || '').slice(0, 16) })));
   }
@@ -190,8 +200,23 @@ export function renderApiCard(rec, prev = null, { app = null, head = true } = {}
     b(t('Reject'), 'mounts-btn chan-api-reject', () => rejectPop(row, m.id));
     card.appendChild(row);
   }
+  const reopen = prev ? openIn(prev) : null;   // (read while it still stands on the page)
   if (prev && prev.parentNode) prev.replaceWith(card);
+  if (reopen) reopen(card);
   return card;
+}
+/** row B-46db: WHAT A PERSON HAS OPEN STAYS OPEN when the card is drawn anew (its hours count down): the technical fold, and each fold of a whole text
+ *  itself, with what it read, every text at the line it was scrolled to; one that could not be read is asked for anew, for its words are this card's
+ *  (what an Approve would do is said only while it waits) */
+function openIn(prev) {
+  const tech = prev.querySelector('.chan-api-tech'), folds = [...prev.querySelectorAll('.chan-api-whole')].filter((x) => x.open), at = [...prev.querySelectorAll('.chan-api-body')].map((x) => x.scrollTop);
+  if (!(tech && tech.open) && !folds.length) return null;
+  return (card) => {
+    const is = card.querySelector('.chan-api-tech');
+    if (tech && tech.open && is) is.open = true;
+    for (const x of [...card.querySelectorAll('.chan-api-whole')]) { const had = folds.find((f) => f.dataset.part === x.dataset.part); if (had && had.dataset.read) x.replaceWith(had); else if (had) x.open = true; }
+    [...card.querySelectorAll('.chan-api-body')].forEach((x, i) => { if (at[i]) x.scrollTop = at[i]; });
+  };
 }
 /** B-c507 (the owner's report on 2.369.429: «Shift+Enter does not make a new line but sends»): A REFUSAL'S REASON BOX HOLDS
  *  LINES — a text area that grows with its text (six lines, then it scrolls). A sent refusal cannot be taken back, so ONLY a
@@ -362,7 +387,8 @@ function partsEl(m) {
       const value = el('span', 'chan-api-part-value', x.text + (x.cut ? '…' : ''));
       r.append(el('span', 'chan-api-part-name', x.name || t('(a field with no name)')), value);
       box.appendChild(r);
-      if (x.cut) { const whole = t('Whole field'); box.append(startLine(x.m ? t('This field is {n} bytes long; its first {m} characters stand here — the whole is under “{fold}”.', { n: x.bytes, m: x.m, fold: whole }) : t('This field is {n} bytes long — the whole is under “{fold}”.', { n: x.bytes, fold: whole })), wholeFold(whole, m.id, x.n)); }
+      if (x.signs) box.append(signsLine());
+      if (x.cut) { const whole = t('Whole field'); box.append(startLine(x.m ? t('This field is {n} bytes long; its first {m} characters stand here — the whole is under “{fold}”.', { n: x.bytes, m: x.m, fold: whole }) : t('This field is {n} bytes long — the whole is under “{fold}”.', { n: x.bytes, fold: whole })), wholeFold(whole, m, x.n)); }
       continue;
     }
     const label = t('{file} · {kind} · {size}', { file: x.file || x.name || t('a file'), kind: x.picture || x.kind || t('binary'), size: x.size });

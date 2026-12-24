@@ -33,7 +33,6 @@ const AUDIT_RING_BYTES = 16 * 1024 * 1024;
 const TAIL_LINES = 2000;                 // the log's read window: the newest lines of the file (lane channel-api-log-blank)…
 const TAIL_BYTES = 4 * 1024 * 1024;      // …read backwards from its end, never the whole 16 MB ring
 const PROPOSALS_KEEP = 200;
-const OWNER_LIST_MAX = 50;   // the owner's pages list the newest so many, and past them each one that still waits or runs (ownerListed)
 const TOKEN_KEYS = /^(access_token|refresh_token|id_token|tenant_access_token|app_access_token|user_access_token|client_secret|authorization|password|secret)$/i;
 
 function create({ dataDir, engine, conversations = null, streamIdleMs = null, streamHeadMs = null, streamTotalMs = null, keptIndexMax = null, getMounts = () => null, downloadPlace = null /* row B-b9e9: async ({ target, cwd, folder, file, backups }) → where a storage's download lands, or ({ places, cwd, folder }) → where a command changes something here (channel-download-place.js judge); none handed = no download is a read, and no place is known */, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
@@ -132,8 +131,10 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   const beforeOf = (p) => ({ status: p.status, decidedAt: p.decidedAt, decidedBy: p.decidedBy, reason: p.reason });
   const shownOf = (p) => (p && landingView.has(p.id) ? { ...p, ...landingView.get(p.id) } : p);
   const holdViews = (pairs) => { for (const [id, b] of pairs) if (b && !landingView.has(id)) landingView.set(id, b); };
+  /** its readers read the decision from here on, so its hour in the owner's list counts from here (row B-46db, F.ownerListed) */
+  const viewsGo = (ids) => { for (const id of ids) { landingView.delete(id); const p = state.proposals[id]; if (p && p.endedAt) p.endedAt = now(); } };
   function releaseViews(ids, landed) {
-    if (landed) { for (const id of ids) landingView.delete(id); return; }
+    if (landed) { viewsGo(ids); return; }
     const W = SW();
     if (stopping() || typeof W.durable !== 'function') return;
     // r12488: guarded as land()'s own ask is — a durable() that threw reads «not on disk» (never a press rejected after its landing,
@@ -141,7 +142,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     let asked = false;
     try { asked = W.durable(stateFile); } catch { asked = false; }
     Promise.resolve(asked).then((ok) => {
-      if (ok === true) { for (const id of ids) landingView.delete(id); try { notifyOwner(ids); } catch { } return; }
+      if (ok === true) { viewsGo(ids); try { notifyOwner(ids); } catch { } return; }
       if (!stopping()) { const t = setTimeout(() => releaseViews(ids, false), 1000); if (t.unref) t.unref(); }
     }, () => { });
   }
@@ -177,8 +178,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     } catch (e) { await fs.promises.unlink(tmp).catch(() => {}); log.warn(`[channel-api] a proposal's body could not be kept (${(e && e.code) || (e && e.message) || e})`); return null; }
   }
   /** r5733: A PROPOSAL's BODY, BY ITS PROPOSAL — the absolute path of its own file (byte for byte what is sent), or null (an older record
-   *  whose body is still inside it, not moved yet; no body). Kept until its proposal leaves the record (PROPOSALS_KEEP: the oldest decided
-   *  beyond the 200 newest go, their files with them). A later reader (lane bl-proposals: the picture, a form's parts) reads it here */
+   *  whose body is still inside it, not moved yet; no body). Kept until its proposal leaves the record (PROPOSALS_KEEP: the oldest
+   *  beyond the 200 newest that ended over an hour ago go, their files with them). A later reader (lane bl-proposals: the picture, a form's parts) reads it here */
   const bodyFileOf = (id) => { const p = state.proposals[String(id || '')]; return p && p.frozen && p.frozen.bodyFile ? bodyPath(p.frozen.bodyFile) : null; };
   // r5729 (its readers' should): only a MISSING file is «not on disk» (the card ends); any other error of the read (EIO, EMFILE, a slow
   // mount) refuses the press BY NAME and leaves the card pending — a passing error never uses up a person's card
@@ -192,10 +193,12 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
    *  stands as its code, where the agents' belt takes it out with no word; an agent's own view is belted where it is made (proposalView) */
   const startFacts = (kind, prefix, bytes) => { if (kind) return { shown: null, cut: 0 }; const s = F.shownStartOf(prefix(), bytes); return { shown: s.text, cut: s.cut }; };
   /** …of facts a version before kept (no `cut`): their text went through the agents' belt, which may have changed it with no word ⇒ never
-   *  said to be the whole: its length is told, and the fold holds the bytes themselves */
-  const cutOf = (bf) => (bf.cut !== undefined ? bf.cut : bf.shown != null ? bf.shown.length : 0);
-  /** the facts a card draws of a body, made ONCE from its bytes at its filing (or its move): size, kind, the shown text, the sha256 */
-  const rawFacts = (headers, buf) => { const kind = F.bodyKindOf(headers); return { bytes: buf.length, kind, ...startFacts(kind, () => buf.subarray(0, F.SHOWN_PREFIX_BYTES), buf.length), sha256: crypto.createHash('sha256').update(buf).digest('hex'), ...partsFacts(headers, buf) }; };
+   *  said to be the whole: its length is told, and the fold holds the bytes themselves; a form's text field the same (partOf) */
+  const cutOf = (bf) => (bf.cut !== undefined ? bf.cut : bf.shown != null ? bf.shown.length || 1 : 0);   // (0 would say the whole stands there)
+  const partOf = (bf, x) => (bf.cut === undefined && x.text != null && x.size > 0 ? { ...x, cut: true, m: x.text.length } : x);
+  /** the facts a card draws of a body, made ONCE from its bytes at its filing (or its move): size, kind, the shown text, the sha256;
+   *  `signs`: some bytes of a text body are no text, so what is drawn is not every byte of it (row B-46db) */
+  const rawFacts = (headers, buf) => { const kind = F.bodyKindOf(headers); return { bytes: buf.length, kind, ...startFacts(kind, () => buf.subarray(0, F.SHOWN_PREFIX_BYTES), buf.length), ...(kind || isUtf8(buf) ? {} : { signs: true }), sha256: crypto.createHash('sha256').update(buf).digest('hex'), ...partsFacts(headers, buf) }; };
   const notOnDisk = (what) => ({ ok: false, code: 'not-durable', status: 503, notOnDisk: true, error: `${what}, but data/channels/api-proposals.json is not on disk yet (the storage did not write it) — it is kept and written again` });
   const credDir = (cred) => path.join(dir, String(cred).replace(/[^A-Za-z0-9._-]/g, '_'), 'api.ndjson');
   const pkOf = (ctx) => `${ctx.kind}:${ctx.id}`;
@@ -772,9 +775,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       id: p.id, status: p.status, cred: p.cred, credLabel: p.credLabel, at: p.at, conv: p.conv, ...(!who || who.id === p.conv ? {} : who.id ? { convNow: who.id } : { convUnsaid: who.unread ? 'unread' : 'not-shown' }), principal: agent ? undefined : shownPrincipal(p.principal),
       method: f.method, host: f.host, path: f.path, query: f.query, digest: f.digest, sensitive: p.sensitive, offersAlways: p.offersAlways,
       body: bf ? bf.shown : null, bodyBytes: bf ? bf.bytes : 0, ...(bf && bf.kind ? { bodyKind: bf.kind } : {}),
-      ...(bf && cutOf(bf) ? { bodyCut: cutOf(bf) } : {}),   // row B-46db: only the start stands in `body`: so many of the body's characters
+      ...(bf && cutOf(bf) ? { bodyCut: cutOf(bf) } : {}), ...(bf && bf.signs ? { bodySigns: true } : {}),   // row B-46db: only the start stands in `body`: so many of the body's characters
       ...(agent && bf && bf.shown != null ? { body: toAgentText(bf.shown, { max: F.SHOWN_BODY_MAX }) } : {}),
-      ...(bf && bf.parts ? { bodyParts: bf.parts.parts.map(({ at, ...x }) => (agent && x.text != null ? { ...x, text: toAgentText(x.text) } : x)), ...(bf.parts.more ? { bodyPartsMore: bf.parts.more } : {}) } : {}),   // r5789 must 1: a form drawn by its parts (a picture's byte range stays here)
+      ...(bf && bf.parts ? { bodyParts: bf.parts.parts.map(({ at, ...y }) => { const x = partOf(bf, y); return agent && x.text != null ? { ...x, text: toAgentText(x.text) } : x; }), ...(bf.parts.more ? { bodyPartsMore: bf.parts.more } : {}) } : {}),   // r5789 must 1: a form drawn by its parts (a picture's byte range stays here)
       decidedAt: p.decidedAt || null, decidedBy: agent ? undefined : p.decidedBy || null, reason: p.reason || null, result: p.result || null, note: p.note || null,
       resubmitOf: p.resubmitOf || null, resubmittedAs: p.resubmittedAs || null,
       ...(p.words ? { words: p.words } : {}),   // r5730 / r5731: the describer's words the hub filed (the card draws them)
@@ -803,16 +806,18 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   }
   /** row B-46db: THE WHOLE TEXT of a body whose card shows the start — or of ONE text field of a form (`part`: its number) —, for the owner's
    *  page only (its route), read when a person asks: the very bytes an Approve sends, checked as it checks them (F.thaw: the digest over
-   *  them); any other bytes are not shown. → {ok, text, bytes} | {ok: false, code} */
+   *  them); any other bytes are not shown. → {ok, text, bytes, signs?: some of them are no text} | {ok: false, code} */
   async function bodyTextOf(id, part = null) {
+    if (hold.held()) return { ...heldRefusal(), status: 503 };   // unread, never gone
     const p = state.proposals[String(id || '')], f = p && p.frozen, bf = f ? bodyFactsOf(f) : null;
     if (!bf || (part === null ? bf.kind : !bf.parts)) return { ok: false, code: 'not-found' };
     const rb = f.bodyFile ? await readBody(f.bodyFile) : { buf: null };
     if (rb.error) return { ok: false, code: 'api_body_unread', status: 503 };
+    if (f.bodyFile && !rb.buf) return state.proposals[p.id] ? { ok: false, code: 'api_body_gone', status: 410 } : { ok: false, code: 'not-found' };   // (its file goes with its record)
     const req = F.thaw(f, rb.buf);
     if (!req || !req.body) return { ok: false, code: 'api_frozen_mismatch', status: 409 };
     const buf = part === null ? req.body : F.partTextOf(f.headers, req.body, part);
-    return buf ? { ok: true, text: buf.toString('utf8'), bytes: buf.length } : { ok: false, code: 'not-found' };
+    return buf ? { ok: true, text: buf.toString('utf8'), bytes: buf.length, ...(isUtf8(buf) ? {} : { signs: true }) } : { ok: false, code: 'not-found' };
   }
   const newId = () => `api-${crypto.randomBytes(6).toString('hex')}`;
   const pending = () => Object.values(state.proposals).filter((p) => p.status === 'pending');
@@ -859,8 +864,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const r = F.reachOf(v, c && typeof c.scopes === 'function' ? c.scopes() : null);
     return { ok: true, cred, vendor: v.label, docs: v.docs, hosts: r.reach, ...(r.needs.length ? { needsScope: r.needs, needsScopeSays: 'these hosts need a permission this account\'s sign-in did not ask for — calls there are refused (403); whether its sign-in asks for more is the user\'s decision' } : {}), tier: tr.tier, tierSays: F.TIER_SAYS[tr.tier] || tr.tier, fence: { readByPost: v.readByPost.map(String), ...(v.methodsInPath ? { methodsInPath: true, methodsInPathSays: 'this API names its method in the path: a GET or a HEAD reads only at the paths listed under readByPost too; any other is a write' } : {}), sensitive: v.sensitive.map(String), sensitiveAlso: ['DELETE', `a body over ${F.SENSITIVE_BODY / 1024} KiB`, 'an upload'], budget: { perMin: F.BUDGET_DEFAULT.perMin, perDay: tr.perDay || F.BUDGET_DEFAULT.perDay }, bodyMax: F.BODY_MAX, responseMax: F.RESPONSE_MAX }, ...(rc ? { rclone: rc } : {}) };   // B-1e09: a storage whose vendor lends its own client carries both roads (both lists)
   }
-  /** ONE PROPOSAL: the FROZEN request (what the user's Approve runs), the policy, the agent's note; the oldest decided
-   *  ones beyond PROPOSALS_KEEP are dropped. The caller saves + tells the owner. */
+  /** ONE PROPOSAL: the FROZEN request (what the user's Approve runs), the policy, the agent's note; the oldest
+   *  beyond PROPOSALS_KEEP that ended over an hour ago are dropped. The caller saves + tells the owner. */
   function fileProposal(ctx, cred, c, req, { cls, sensitive, note = null, why, extra = {}, id = newId(), bodyFile = null, at = now() }) {   // `at`: when its conversation asked, under the id it had then (row B-8e40)
     const fz = F.freeze(req);
     const frozen = bodyFile && req.body ? { ...fz, body: null, bodyFile, bodyFacts: rawFacts(req.headers, req.body) } : fz;   // r5729: the body is its own file
@@ -869,7 +874,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // describer's own answer (the table's words are the view's, at every draw). A view of the frozen request, outside its digest.
     const said = req.method !== 'RCLONE' && c && c.api && typeof c.api.describe === 'function' ? W.describeCall(c.api, { ...req, body: req.body && req.body.length <= 64 * 1024 ? req.body : null, bodyBytes: req.body ? req.body.length : 0, credLabel: c.label }) : null;
     state.proposals[id] = { ...(said && said.row === W.DESCRIBED_ROW ? { words: said } : {}), id, status: 'pending', cred, credLabel: c.label, kind: c.kind, at, conv: ctx.id, principal: { kind: ctx.kind, id: ctx.id, name: ctx.name || null, groups: ctx.groups || [], ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : Array.isArray(ctx.inheritedGroups) && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...(ctx.groupsUnreadable === true ? { groupsUnreadable: true } : {}) }, frozen, sensitive, offersAlways: F.offersAlways({ cls, sensitive, method: req && req.method }), note, why, ...extra };
-    const keep = Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(PROPOSALS_KEEP).filter((p) => p.status !== 'pending' && p.status !== 'running');   // r14162: a RUNNING card is never pruned
+    const keep = Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(PROPOSALS_KEEP).filter((p) => !F.callStays(p, now(), shownOf(p).status));   // r14162: a RUNNING card is never pruned; row B-46db: nor one whose end its cards may still have to tell
     for (const p of keep) delete state.proposals[p.id];
     dropBodies(keep.map((p) => p.frozen && p.frozen.bodyFile));   // r5729: removed with its proposal
     return state.proposals[id];
@@ -1166,9 +1171,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   }
 
   // ── THE OWNER'S VERBS (cookie routes in src/routes/channels.js; an agent bearer is refused there first) ──
-  /** row B-46db: a call that WAITS can be approved however many came after it, so its card stands to be read and the sweep ends it by its
-   *  clock: every one that waits or runs, and the newest OWNER_LIST_MAX (newest first) */
-  const ownerListed = () => Object.values(state.proposals).sort((a, b) => b.at - a.at).filter((p, i) => i < OWNER_LIST_MAX || p.status === 'pending' || p.status === 'running');
+  /** row B-46db: a call that waits stands to be read however many came after it, and one that ended until its cards have told it; its status as
+   *  its readers are shown it (shownOf: a press whose landing is awaited still waits) */
+  const ownerListed = () => F.ownerListed(Object.values(state.proposals), now(), (p) => shownOf(p).status);
   function ownerView() {
     const e = eng();
     const rows = e && typeof e.apiGrants === 'function' ? e.apiGrants() : [];
@@ -1321,7 +1326,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // the follow, G1's second half (主开发 r11562; the lane's find (2)): a press that ran nothing lands its record AND its refused line
     // in its one flush; whatever was left is SAID — the record not on disk (notOnDisk), the line not on disk (its own owed words)
     const pre = beforeOf(p);   // r12388 (1): the card as it stood before this press (every reader's until a refusal has landed)
-    const refusedSaid = async (code, error, before = pre) => { holdViews([[p.id, before]]); const { landed, left } = await land({ deadline, lines: [p.cred] }); releaseViews([p.id], landed); notifyOwner([p.id]); return { ok: false, code, error, ...(landed ? {} : { notOnDisk: true }), ...(linesLeft(left, [p.cred]) ? owedOf('nothing ran') : {}) }; };   // S-channels: awaited
+    const refusedSaid = async (code, error, before = pre) => { p.endedAt = now(); holdViews([[p.id, before]]); const { landed, left } = await land({ deadline, lines: [p.cred] }); releaseViews([p.id], landed); notifyOwner([p.id]); return { ok: false, code, error, ...(landed ? {} : { notOnDisk: true }), ...(linesLeft(left, [p.cred]) ? owedOf('nothing ran') : {}) }; };   // S-channels: awaited
     if (!req || !c) { p.status = 'failed'; p.reason = !req ? (p.frozen && p.frozen.bodyFile && !bodyKept ? 'the request\'s body is not on disk any more — nothing ran' : 'the frozen request no longer matches its digest — nothing ran') : 'the credential is gone'; refused('api_frozen_mismatch'); return refusedSaid('api_frozen_mismatch', p.reason); }
     // the follow-owed read: Task Groups HELD and the card's access comes through a group — its tier is UNKNOWN: refused BY NAME, the card
     // stays pending (never used up on «no longer holds API access», a false end)
@@ -1385,7 +1390,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     }
     const kept = {};
     const r = await run(ctx, p.cred, c, req, kept);
-    p.status = r.ok ? 'ran' : 'failed';
+    p.status = r.ok ? 'ran' : 'failed'; p.endedAt = now();   // (its end, not the press: its hour in the owner's list)
     p.result = r.ok ? { status: r.status, headers: r.headers, json: r.json, text: r.text, binary: r.binary || false, bytes: r.bytes, truncated: r.truncated, ...(r.scopeSays ? { scopeSays: r.scopeSays } : {}) } : { code: r.code, error: r.error, ...(r.to ? { status: r.status || null, from: r.from, to: r.to, why: r.why, resubmit: r.resubmit === true } : {}) };
     // 重新提交 (B-fc37): the target the vendor pointed at, kept SERVER-side (its query may be signed) for resubmit()
     if (!r.ok && r.resubmit === true && kept.target) p.redirect = { status: r.status, ...kept.target };
@@ -1411,7 +1416,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       p.status = 'pending'; p.decidedAt = was ? was.decidedAt : null; p.decidedBy = was ? was.decidedBy : null; p.result = { notStarted: true, code: r.code, error: r.error || null };
       save(); notifyOwner([id]); return;
     }
-    p.status = started ? 'ran' : 'failed';
+    p.status = started ? 'ran' : 'failed'; p.endedAt = now();
     p.result = started ? { road: 'rclone', command: r.command, started: true, exitCode: r.exitCode, ...(r.ended ? { ended: r.ended, endedSays: r.endedSays } : {}), ...(r.withheld ? { withheld: true } : { stdout: r.stdout, stderr: r.stderr }), bytes: r.bytes || 0, truncated: !!r.truncated, ...(r.depthSays ? { depthSays: r.depthSays } : {}) }
       : { code: (r && r.code) || 'api_rclone_failed', error: (r && r.error) || 'the run did not start' };
     if (!started) p.reason = p.result.error;
@@ -1432,7 +1437,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     let n = 0;
     for (const p of Object.values(state.proposals || {})) {
       if (!p || p.status !== 'running' || String((p.frozen && p.frozen.method) || p.method || '').toUpperCase() !== 'RCLONE') continue;
-      p.status = 'ran'; p.result = { road: 'rclone', started: true, exitCode: null, ended: 'restart', endedSays: 'ended by a restart of VibeSpace — what it had done by then stays done' };
+      p.status = 'ran'; p.endedAt = now(); p.result = { road: 'rclone', started: true, exitCode: null, ended: 'restart', endedSays: 'ended by a restart of VibeSpace — what it had done by then stays done' };
       audit(p.cred, F.auditLine({ at: now(), principal: p.principal || null, conv: p.conv, cred: p.cred, req: p.frozen || null, verdict: 'approved', code: 'ended:restart', proposal: p.id, by: p.decidedBy || null }), { keep: true });
       n++;
     }
@@ -1493,7 +1498,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const p = state.proposals[String(id || '')];
     if (!p) return { ok: false, code: 'not-found', error: 'no such API proposal' };
     if (p.status !== 'pending') return { ok: false, code: 'not-pending', error: `this proposal is ${p.status} already` };
-    p.status = 'rejected'; p.decidedAt = now(); p.decidedBy = by; p.reason = reason ? String(reason).slice(0, 500) : null;
+    p.status = 'rejected'; p.decidedAt = now(); p.decidedBy = by; p.reason = reason ? String(reason).slice(0, 500) : null; p.endedAt = p.decidedAt;
     audit(p.cred, F.auditLine({ at: now(), principal: p.principal, conv: p.conv, cred: p.cred, req: p.frozen, verdict: 'rejected', proposal: p.id, by }), { keep: by === 'user' });   // G5: a person's Reject is kept (a sweep's rides the pace); r5729: the line names method, host, path, query keys — never a thaw (a whole body decoded) for it
     return { ok: true, p };
   }

@@ -53,6 +53,7 @@ const WORDS = { owedWords: 'r11877 S4: the receipt message says the owed word wh
 
 console.log('① PURE card model (src/channel-api-card.js)');
 const C = require(path.join(ROOT, 'src/channel-api-card.js'));
+const { ownerListed } = require(path.join(ROOT, 'src/channel-api.js'));   // the hub's own rule of what its list holds: no stand-in below lists by another
 const R = pureRows(C);
 for (const k of Object.keys(WORDS)) ok(verdictOf(R[k]), WORDS[k]);
 
@@ -69,7 +70,7 @@ function harness(cardsPath = path.join(ROOT, 'src/server/channel-api-cards.js'),
   const SHA_X1 = require('crypto').createHash('sha256').update('{"x":1}').digest('hex');
   const api = {
     frozenFactsOf: (id) => (props[id] ? { headers: { 'Content-Type': 'application/json' }, bodySha: SHA_X1, bodyBytes: 7, bodyKind: null } : null),
-    ownerView: () => ({ ok: true, creds: creds.slice(), proposals: Object.values(props).sort((a, b) => b.at - a.at).map((p) => ({ ...p })) }),
+    ownerView: () => ({ ok: true, creds: creds.slice(), proposals: ownerListed(Object.values(props), clock).map((p) => ({ ...p })) }),
     creds: (ctx) => ({ ok: true, creds: creds.filter((c) => granted.has(`${ctx.id}|${c.id}`)) }),
     reject: (id, { by = 'user', reason = null } = {}) => { const p = props[id]; if (!p || p.status !== 'pending') return { ok: false }; p.status = 'rejected'; p.decidedBy = by; p.reason = reason; p.decidedAt = clock; return { ok: true }; },
     lineOwedOf: (id) => owedIds.has(id),   // r11877 S4: the orchestrator's word — a card's line in the API log not on disk yet
@@ -250,6 +251,18 @@ pm("shown: p.digest || null", 'shown: null', 'forYou');
 const om = async (from, to, row) => { const f = mutant('src/server/channel-api-cards.js', from, to); ok(!!f && (await orchRows(harness(f)))[row] === false, `CONTROL: ${row} red without its rule`); };
 await om("userTodos.resolveAnswered([st.todoId], 'channel-api', C.resolvedFactOf(p));", '', 'decisionResolves');
 await om("if ((st.todoId && !st.moved) || !todos('add')) continue;", "if (!todos('add')) continue;", 'oneItem');
+{
+  // row B-46db: the For-you list cannot take the end just then (it is held unread): the item is not marked as ended, the next pass ends it
+  const held = async (cardsPath) => {
+    let unread = true; const ended = [], ut = { add: (key, it) => ({ id: 't-1', key, ...it }), resolveAnswered: (ids) => { if (unread) throw Object.assign(new Error('the list is held unread'), { code: 'store-blocked' }); ended.push(...ids); return ids; } };
+    const h = harness(cardsPath, { userTodos: ut }); h.add({ id: 'api-1', at: T0 }); await h.cards.sync(); h.api.ran('api-1'); await h.cards.sync();
+    const during = ended.length; unread = false; await h.cards.sync(); await h.cards.sync();
+    return { during, ended: ended.join(), receipts: h.delivered.length };
+  };
+  const r = await held(), red = await held(mutant('src/server/channel-api-cards.js', 'catch (e) { log.warn(`[channel-api-cards] ${p.id}: its For-you item did not end', 'catch (e) { st.answered = true; log.warn(`[channel-api-cards] ${p.id}: its For-you item did not end'));
+  ok(r.during === 0 && r.ended === 't-1' && r.receipts === 1, 'row B-46db: a decided call whose item cannot be ended just then (the For-you list is held unread): ended at the next pass, once, and its receipt goes once', r);
+  ok(red.ended === '' && red.receipts === 1, 'CONTROL (marked as ended although it was not): the item keeps its Approve for good', red);
+}
 await om("{ await receiptFor(p, st); dirty = true; }", '{ dirty = true; }', 'receipt');
 { const r = await redrawRows(mutant('src/server/channel-api-cards.js', 'if (st.todoId && !st.moved && redrawCut(p, st)) dirty = true;', '')); ok(r.old && !r.redrawn && r.fresh, 'CONTROL (the pass that does not look): the item of the version before keeps its line, and nothing says that it ends early', r); }   // row B-60d4
 await om('const text = C.receiptText(p, { owed });', 'const text = C.receiptText(p);', 'receiptOwed');   // r11877 S4: the release's receipt road (the word not asked)
@@ -527,6 +540,70 @@ await cm('if (onCard.has(String(p.id))) {', 'if (false) {', 'oneCard');
 await cm("      if (cards.has(k)) continue;\n", '      continue;\n', 'shrinks');
 await cm("if ((st.todoId && !st.moved) || !todos('add')) continue;", "if (st.todoId || !todos('add')) continue;", 'reopens');
 await cm('const known = Array.isArray(cs.ids) && cs.ids.some((id) => held.has(id));', 'const known = true;', 'lostList');
+
+// ── ⑨ row B-46db: A CALL BEHIND SIXTY NEWER ONES IS TOLD HOW IT ENDED — the REAL orchestrator, the REAL cards module and the REAL For-you store.
+// A call that waits is listed whatever its age; decided, it stays listed until its cards have told it, and a press whose landing is awaited
+// reads as waiting however long that takes. RED: a list that keeps such a call only while it waits · an hour counted from the press and not from
+// the landing · a record that drops an ended call by its rank alone (in a copy that keeps the newest twenty)
+console.log('⑨ row B-46db: a call behind sixty newer ones: approved, rejected, ended by the clock — its item ends with the outcome, its agent gets one receipt');
+{
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const { anchored, scratchDir } = await import('./scratch.mjs');
+  const M9 = mutantCopies('apicards-b46db', ROOT), root9 = scratchDir('apicards-b46db'), ORCHP = path.join(ROOT, 'src/server/channel-api.js'), SRC = fs.readFileSync(ORCHP, 'utf8'); let n9 = 0;
+  const CARDS9 = require(path.join(ROOT, 'src/server/channel-api-cards.js')), ACL = require(path.join(ROOT, 'src/channel-acl.js')), LARK = require(path.join(ROOT, 'src/channels/lark.js')), quiet = { log() {}, info() {}, warn() {}, error() {} };
+  const behind = async (Orch) => {
+    const dataDir = path.join(root9, String(++n9)); fs.mkdirSync(dataDir, { recursive: true });
+    let clock = T0, gate = null, cards = null;
+    const now = () => clock, W0 = landingWriter(), delivered = [], who = (id) => ({ kind: 'agent', id, name: id, groups: [] });
+    const writer = { ...W0, durable: (f, o) => (gate ? gate.then(() => W0.durable(f, o)) : W0.durable(f, o)) };   // `gate`: a storage that has not answered yet
+    const e = { rows: [], apiAccounts: () => [{ id: 'lark-1', kind: 'lark', label: 'Lark · ops' }], apiGrants: () => e.rows, apiTierFor: (ctx, cred) => ACL.effectiveApi(ctx, cred, e.rows),
+      setApiGrants: async (cred, rows) => { e.rows = rows; return { ok: true, rows }; },
+      apiCredential: (id) => (id === 'lark-1' ? { id, kind: 'lark', api: LARK.API_ROW, label: 'Lark · ops', source: 'channels', bearer: async () => 'u-TOKEN-9', gate: () => null, charge: () => {}, rateLimited: () => {} } : null) };
+    const api = Orch.create({ dataDir, engine: e, fetchFn: async () => new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }), broadcast: (m) => { if (cards) cards.onUpdate(m); }, writer, log: quiet, now });
+    const ut = new UTM8({ dataDir, writer: landingWriter(), expirySweepMs: 0, now });
+    cards = CARDS9.create({ dataDir, api, userTodos: ut, deliver: { deliverToConversation: async (cid, text) => { delivered.push({ cid, text }); return { ok: true }; } }, writer: landingWriter(), timer: false, log: quiet, now });
+    const first = ['conv-run', 'conv-no', 'conv-late'].map(who), others = ['conv-x', 'conv-y', 'conv-z'].map(who);
+    await api.setTiers('lark-1', [...first, ...others].map((principal) => ({ principal, tier: 'write-ask' })), { by: 'user' });
+    const ask = async (a, i = 0) => (await api.call(a, { cred: 'lark-1', method: 'POST', path: '/open-apis/im/v1/messages', headers: { 'content-type': 'application/json' }, body: Buffer.from(`{"i":${i}}`) })).proposal;
+    const mine = []; for (const a of first) mine.push(await ask(a));
+    clock += H; let filed = 0;
+    for (const a of others) for (let i = 0; i < 20; i++) if (await ask(a, i)) filed++;
+    await cards.sync();
+    const items = mine.map((p) => p && ut.snapshot().open.find((i) => i.action && i.action.id === p.id)), listed = (p) => (api.ownerView().proposals.find((x) => x.id === p.id) || {}).status || null;
+    const told = (k) => { const it = items[k] && ut.get(items[k].id), got = delivered.filter((d) => d.text.includes(mine[k].id)); return { item: it && it.status, says: (it && it.resolvedFact && it.resolvedFact.apiOutcome && it.resolvedFact.apiOutcome.key) || null, receipts: got.length, to: got.map((d) => d.cid).join(), word: ((got[0] || {}).text || '').match(/RAN — HTTP 200|REJECTED|EXPIRED/)?.[0] || null }; };
+    clock += H;
+    const ran = await api.approve(mine[0].id, { by: 'user', digest: mine[0].digest }), more = await ask(others[0], 21), waits = api.proposalFor(first[0], mine[0].id);   // one more call comes before the agent asks for its outcome
+    await cards.sync();
+    let go = null; gate = new Promise((r) => { go = r; });
+    const press = api.reject(mine[1].id, { by: 'user' }); clock += 2 * H; await cards.sync();
+    const landing = { listed: listed(mine[1]), item: told(1).item, receipts: told(1).receipts };
+    gate = null; go(); const no = await press; await cards.sync();
+    clock = T0 + 24 * H; await cards.sync(); await cards.sync();
+    const out = { filed, items: items.filter(Boolean).length, more: !!more, ran: ran.ok === true, no: no.ok === true, waits: (waits.proposal || {}).status || waits.code, landing, told: [told(0), told(1), told(2)], listed: mine.map(listed), n: api.ownerView().proposals.length };
+    try { api.close(); cards.stop(); } catch { }
+    return out;
+  };
+  const OPEN = JSON.stringify({ item: 'open', says: null, receipts: 0, to: '', word: null });
+  const right = [{ item: 'done', says: 'Ran · {status} · {size}', receipts: 1, to: 'conv-run', word: 'RAN — HTTP 200' }, { item: 'done', says: 'Rejected by you', receipts: 1, to: 'conv-no', word: 'REJECTED' }, { item: 'done', says: 'Expired — unanswered for 24 h, nothing ran', receipts: 1, to: 'conv-late', word: 'EXPIRED' }].map((x) => JSON.stringify(x));
+  const same = (r) => r.told.map((x, k) => JSON.stringify(x) === right[k]);
+  const g = await behind(require(ORCHP));
+  ok(g.filed === 60 && g.items === 3 && g.more && g.ran && g.no && g.waits === 'ran' && same(g).every((x) => x === true), 'three calls behind sixty newer ones, one approved, one rejected, one ended by the clock: each item is resolved with its outcome, and one receipt goes to its agent', g);
+  ok(g.landing.listed === 'pending' && g.landing.item === 'open' && g.landing.receipts === 0, 'a press whose landing is awaited two hours: listed as waiting, its item open, nothing told — and told once it has landed (above)', g.landing);
+  ok(g.listed[0] === null && g.listed[1] === null && g.listed[2] === 'rejected', 'once told they leave: the two decided the day before are listed no more, the one that ended now is', g.listed);
+  const old = await behind(M9.load('src/server/channel-api.js', anchored(SRC, 'const ownerListed = () => F.ownerListed(Object.values(state.proposals), now(), (p) => shownOf(p).status);', "const ownerListed = () => Object.values(state.proposals).sort((a, b) => b.at - a.at).filter((p, i) => i < F.OWNER_LIST_MAX || p.status === 'pending' || p.status === 'running');   /* RED: listed only while it waits */", 'listed only while it waits'), 'orch-while-it-waits'));
+  ok(old.filed === 60 && old.items === 3 && old.ran && old.no && old.told.every((x) => JSON.stringify(x) === OPEN) && old.landing.listed === null, 'RED (listed only while it waits): each decided call leaves the list in that moment, its item keeps its Approve for good, and its agent hears nothing', { told: old.told, landing: old.landing });
+  const press = await behind(M9.load('src/server/channel-api.js', anchored(SRC, 'if (p && p.endedAt) p.endedAt = now(); } };', '} };   /* RED: the hour counted from the press */', 'the hour from the press'), 'orch-from-the-press'));
+  ok(press.no && JSON.stringify(same(press)) === '[true,false,true]' && JSON.stringify(press.told[1]) === OPEN, 'RED (the hour counted from the press): a press that took two hours to land is never told', press.told);
+  // the record's own bound, in copies that keep the newest twenty (two hundred calls would be filed for the same)
+  const few = anchored(SRC, 'const PROPOSALS_KEEP = 200;', 'const PROPOSALS_KEEP = 20;', 'the newest twenty kept');
+  const kept = await behind(M9.load('src/server/channel-api.js', few, 'orch-twenty')), lost = await behind(M9.load('src/server/channel-api.js', anchored(few, '!F.callStays(p, now(), shownOf(p).status)', "p.status !== 'pending' && p.status !== 'running'", 'dropped by rank'), 'orch-dropped-by-rank'));
+  ok(kept.waits === 'ran' && same(kept).every((x) => x === true), 'past the record\'s own bound the same: a call that just ended stays in the record when the next one is filed, and its agent\'s wait reads the outcome', { waits: kept.waits, told: kept.told });
+  ok(lost.ran && lost.waits === 'not-found', 'RED (a record that drops an ended call by its rank alone): the agent\'s wait finds no such proposal, a moment after it ran', lost.waits);
+  // the rule itself, over a list whose newest sixty ended long ago
+  const x = (o, shown) => ownerListed([{ id: 'x', at: 0, status: 'ran', ...o }, ...Array.from({ length: 60 }, (_, i) => ({ id: `n${i}`, at: i + 1, status: 'ran', endedAt: 1 }))], T0, shown).some((p) => p.id === 'x');
+  const rule = [x({ status: 'pending' }), x({ status: 'running' }), x({ endedAt: T0 - 59 * MIN }), x({ decidedAt: T0 - 59 * MIN }), x({ decidedAt: T0 - 20 * H, endedAt: T0 - 59 * MIN }), x({ status: 'rejected', endedAt: T0 - 5 * H }, (p) => (p.id === 'x' ? 'pending' : p.status))], not = [x({ endedAt: T0 - 61 * MIN }), x({ decidedAt: T0 - 61 * MIN }), x({})];
+  ok(rule.every((v) => v === true) && not.every((v) => v === false), 'the rule: a call that waits, that runs, that ended less than an hour ago (by its end, when it ran long after its press; by its decision where a version before kept no end), or whose press is still landing; any other past the newest fifty is not listed', { rule, not });
+}
 
 console.log(fail ? `FAILED: ${fail} of ${pass + fail}` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
