@@ -3647,7 +3647,7 @@ class ChatView {
   // message list — an in-flow row would be picked up by _withViewportAnchor /
   // _trimTop / the ':scope > .chat-msg' insert reference and would shift the
   // very scroll position those paths exist to preserve.
-  _showHistoryStatus(text, { spinner = false, retry = null, retryLabel = null, kind = 'info', autoHideMs = 0, final = false, about = null, code = null } = {}) {   // `about`: whose row it is, for _noHole, which takes it down · E7 step two (主开发 r9479 (3)): `retryLabel` — a row's press that is not a Retry (Open again)
+  _showHistoryStatus(text, { spinner = false, retry = null, retryLabel = null, kind = 'info', autoHideMs = 0, final = false, about = null, code = null } = {}) {   // `about`: whose row it is, for _noHole and _edgeWhole, which take it down · E7 step two (主开发 r9479 (3)): `retryLabel` — a row's press that is not a Retry (Open again)
     if (this._disposed || !this._container) return;
     // E7 step two's follow (主开发 r9822 (d)) + r10016 MUST B: a row that STOPS the road for good (a cause final for this file, a file
     // that moved) is never ended by a PASSING status while the road stays stopped — standing, or waiting under a passing error: info and
@@ -3704,6 +3704,9 @@ class ChatView {
 
   /** 主开发 r10016 MUST B: a passing status leaves — the final row it covered comes back (its words and its press) */
   _passHistoryStatus() { const back = this._historyFinalRow; this._hideHistoryStatus(); if (back) this._showHistoryStatus(back.text, back.opts); }
+
+  /** a page of the window's edge came whole: the row that this edge had put up (a page that failed, or came short) is true no more; no `edge` = the window was replaced, and neither edge is there any more */
+  _edgeWhole(edge = null) { const of = this._historyStatusAbout; if (edge ? of === edge : of === 'above' || of === 'below') this._hideHistoryStatus(); }
 
   _hideHistoryStatus() {
     this._historyFinal = false; this._historyFinalWaits = false; this._historyFinalRow = null; this._historyStatusAbout = null;
@@ -4206,7 +4209,8 @@ class ChatView {
       this._scheduleAxSync('extendTop');
       if (this._search?.hasHighlight) this._search.applyHighlightLayer();
       passes++;
-      if (newStart > askedFrom) { this._showHistoryStatus(t('Couldn\'t load earlier messages'), { kind: 'error', retry: () => this._extendTop(count, { index }) }); break; }   // less came than stands above: said, and no further page is laid over the gap
+      if (newStart > askedFrom) { this._showHistoryStatus(t('Couldn\'t load earlier messages'), { kind: 'error', about: 'above', retry: () => this._extendTop(count, { index }) }); break; }   // less came than stands above: said, and no further page is laid over the gap
+      this._edgeWhole?.('above');
       const short = above < this._messageList.clientHeight;
       if (!short || this._pinned || this._windowStart <= 0 || passes >= FOLD_GROW_PASSES || !msgs.length) { if (passes > 1) this._trace('extendTop:grown', { passes, ws: this._windowStart, st: above, sh: this._messageList.scrollHeight, ch: this._messageList.clientHeight }); break; }
       slab = Math.min(200, slab * 2);
@@ -4216,7 +4220,7 @@ class ChatView {
       // Unhandled before: the scroll handler calls this un-awaited, so a
       // rejection just vanished into the console and scroll-up "did nothing".
       this._showHistoryStatus(t('Couldn\'t load earlier messages'), {
-        kind: 'error',
+        kind: 'error', about: 'above',
         retry: () => this._extendTop(count, { index }),   // the ask that failed, by the same road
       });
       try { track('event', 'chat-extend-top-failed', String(e?.message || e).slice(0, 120)); } catch {}
@@ -5184,7 +5188,7 @@ class ChatView {
       const gen = this._windowGen;
       // finally resets _loading even if the fetch rejects — else pagination locks.
       const msgs = await this._fetchMessages(from, asked - from);
-      const end = Math.min(this._total, from + msgs.length);   // what came, as the page up; never past the count the answer said
+      const end = Math.max(from, Math.min(this._total, from + msgs.length));   // what came, as the page up; never past the count the answer said, nor back above the cards that are drawn
       if (this._windowMoved(gen, 'bottom', end)) break;
 
       const list = this._messageList;
@@ -5213,7 +5217,8 @@ class ChatView {
       // Newly rendered messages need the search highlight re-applied
       if (this._search?.hasHighlight) this._search.applyHighlightLayer();
       passes++;
-      if (end < asked && end < this._total) { this._showHistoryStatus(t('Couldn\'t load more messages'), { kind: 'error', retry: () => this._extendBottom(count) }); break; }   // …said, as the page up
+      if (end < asked && end < this._total) { this._showHistoryStatus(t('Couldn\'t load more messages'), { kind: 'error', about: 'below', retry: () => this._extendBottom(count) }); break; }   // …said, as the page up
+      this._edgeWhole?.('below');
       const short = below < list.clientHeight;
       if (!short || this._windowEnd >= this._total || passes >= FOLD_GROW_PASSES || !msgs.length) { if (passes > 1) this._trace('extendBottom:grown', { passes, we: this._windowEnd, below, sh: list.scrollHeight, ch: list.clientHeight }); break; }
       slab = Math.min(200, slab * 2);
@@ -5222,7 +5227,7 @@ class ChatView {
       if (e?.code === 'resident-moved') return;   // E8 (b): the view is drawn again from the read that stands (_residentMoved) — no error row
       // Same silent class as _extendTop: the scroll handler never awaits this.
       this._showHistoryStatus(t('Couldn\'t load more messages'), {
-        kind: 'error',
+        kind: 'error', about: 'below',
         retry: () => this._extendBottom(count),
       });
       try { track('event', 'chat-extend-bottom-failed', String(e?.message || e).slice(0, 120)); } catch {}
@@ -7973,7 +7978,8 @@ class ChatView {
   }
 
   /** lane needs-card-tail (R5): a For-you door to this conversation lands `item` at the record that filed it — THE ONE
-   *  LANDING (chat-needs-card.js land: its card opened there, the history loaded up to it, or the dock at the end). */
+   *  LANDING (chat-needs-card.js land: its card opened there, the history read up to it; not found: nothing moves, but an open one proven to have
+   *  no record ends at the newest message; either is said). */
   landOnItem(item, opts) { return this._needsCards ? this._needsCards.land(item, opts) : Promise.resolve(null); }
 
   /** THE LOADED RECORDS IN DISPLAY ORDER (lane needs-card-tail r2): the window's records first to last as the list draws them

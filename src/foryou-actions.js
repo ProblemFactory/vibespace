@@ -722,7 +722,8 @@ async function filingLine(item, readLines, { turns = [], until = Infinity, end =
     for (let whole = false; !whole; n++) {
       if (n >= pages) { onCut?.(); return undefined; }
       const left = next - line, p = await read(line, left >= 0 && left <= page ? left + 1 : page);
-      if (!p || !(Number(p.to) > line)) return undefined;
+      if (!p) return undefined;
+      if (!(Number(p.to) > line)) { onCut?.(); return undefined; } // (a page that ends where it began: what stands behind it was not read)
       if (first == null) first = Number.isFinite(p.from) ? p.from : line;
       rows.push(...p.rows); line = Number(p.to); holes = holes || p.holes === true;
       whole = p.rows.some((r) => tsOf(r) > at + SKEW_MS && tsOf(r) <= until);

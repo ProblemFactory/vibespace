@@ -466,6 +466,7 @@ export function installChatSeek(ChatView) {
     this._clearWheelCarry?.('gapReset');   // a carried notch is stale after a full-window jump (verifier r1)
     if (this._historyFinal || this._historyFinalRow) this._hideHistoryStatus?.();   // r9822 (d): a jump starts the road anew — the row that stopped it goes (standing, or waiting under a passing error)
     this._noHole?.();   // B-437e: every road that empties the window comes by here or by the teleport's landing
+    this._edgeWhole?.();
     this._teleported = false;   // a full-window jump exits teleport mode
     this._gapCursorDown = null;
     this._atStart = false;   // E7: the window moved — the road asks again from its first card
@@ -1408,6 +1409,7 @@ export function installChatSeek(ChatView) {
     this._stopGapSettle?.('teleport');   // (2) ends: the whole view is replaced
     this._noteShown?.();   // B-437e: what stands last is noted while the window still ends there
     this._noHole?.();
+    this._edgeWhole?.();
     this._clearWheelCarry?.('teleport');   // the reader chose a destination — no carried notch rides into it
     this._teleported = true;
     this._updatePosIndicator?.();   // 主开发 r9484 (e): the window's «a–b / n» pill reads no file position — hidden NOW (the jump's own scrolls are programmatic: the scroll handler never reached it, the pill read the window it left)
@@ -1483,7 +1485,7 @@ export function installChatSeek(ChatView) {
     }
     // row B-54e3: a jump that came to another line of the hit's record (`_teleLine`) tells the hit too, for whoever looks for its card next (src/lib/chat-search.js)
     let el = byId() || (match.held === true ? null : this._gapElForLine(line));          // fast path: already in the loaded slab (a HELD card: by id only — unit C, r11663 (a))
-    if (el && match.id && Number(el.dataset?.line) !== line && el !== byId()) el = null;   // …nor the card before it, where a loaded page left the hit's record out (as _jumpToFileTime)
+    if (el && match.id && Number(el.dataset?.line) !== line && el !== byId()) el = null;   // …nor the card before it, where a loaded page left the hit's record out (as _jumpToFileTime) or ends just before its line (round 731: an item just below the page of another landed on that page's last card, shown as its own): its own page is read
     const came = this._cameTo;   // …and what an earlier press came to for this line, as there
     if (!el && match.held !== true && came && came.el.isConnected && came.file === (match.file || null) && came.lines.includes(line)) { el = came.el; line = match.line = came.line; }
     this._trace?.('jumpMatch', { line, path: el ? 'loaded' : 'teleport' });

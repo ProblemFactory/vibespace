@@ -190,7 +190,8 @@ export function inboxModel(app) {
    *  直接跳转到对应的上下文（agent发送这个inbox消息的时候的聊天位置）可能更有用一些»): once the conversation's chat view
    *  stands (a window opened just now learns its history and the store a moment later — retried for a few seconds), `item`
    *  lands at the record that filed it (chat-view.js landOnItem → chat-needs-card.js land: its card opened there, the
-   *  history loaded up to it, else the dock at the end). A door is a PRESS — nothing else calls it, so a broadcast never
+   *  history read up to it; not found: nothing moves, but an open one
+   *  proven to have no record ends at the newest message; either is said). A door is a PRESS — nothing else calls it, so a broadcast never
    *  moves a reader. scripts/test-user-todos-layout.mjs's door census: every conversation open from a For-you row is in
    *  `jump`, and each lands through here. THE DISPLACEMENT LAW (r2): a newer door press drops an older one still waiting
    *  for its view, and the press time goes with the landing (a move the reader made while the window opened cancels it). */

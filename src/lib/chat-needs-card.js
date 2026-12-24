@@ -1092,7 +1092,7 @@ export class NeedsCards {
     } else if (idx != null && idx >= 0) {
       let landed = null;
       const back = view._teleported ? null : backOf(), list = view._residentGen;
-      const moved = await ours(view.jumpToIndex(idx, { land: () => { if (!gone()) landed = here(); }, stale: gone, id: rec ? rec.id : null }));
+      const moved = await ours(view.jumpToIndex(idx, { land: () => { if (!gone()) landed = here(); }, stale: gone, id: rec ? rec.id : null, again: () => this.land(item) }));
       if (landed) return landed;
       if (gone()) return null;
       if (moved === null || view._residentGen !== list) return relook(); // the list was read again since: that place holds another record now
