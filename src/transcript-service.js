@@ -863,6 +863,11 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     return copyMovedNow(r);
   }
   const COPY_MOVED = 'resident-moved';   // said by the name a list's move has: the window does the same, it draws itself again
+  /** …BUT A LIVE CONVERSATION's LIST THAT THE HUB HOLDS UNDER THE VERY MARK ITS WINDOW SAYS is the list that window was drawn from, whatever landed since: its
+   *  pages and its map are that list's, by its own places, and nothing of them is judged. One whose copy stands still keeps its list while another of its files
+   *  lands (src/ws-handler.js takesBack), and judged, each of its pages would be refused for as long as this hub runs. The older lines and the search are read
+   *  from the copies themselves: they stay judged. null: not held, or another mark */
+  const heldUnder = (r) => { const s = r.since === null ? null : liveSession(r); return s && s._copyMark === r.since && liveWithHistory(r) ? s._normalizer : null; };
   /** ?host= transcript cache refresh. throttled=true is the gap-family mode.
    *  Returns an error MESSAGE (never throws): "no transcript" and "the
    *  machine holding it was unreachable" must stay distinguishable. */
@@ -1087,7 +1092,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   }
   /** the list an ask counts by, where the machine's agent gave none: its window's own, or the conversation's as `view` has it, told what was learned of that agent */
   function listFor(ref, r, { rs, sid }) {
-    if (typeof rs === 'string' && rs && !r.host) return ownView(ref, rs, sid);   // (a paired machine's mark is the time its copy was read, of no list: `copyMoved` alone judges it. Taken for one, each page, the map and the search would be refused)
+    if (r.host) rs = null;   // a paired machine's mark is the time its copy was read and names no list (B-1309 step A3): `copyMoved` alone judges it. Taken for a list's, each page and the map would be refused
+    if (typeof rs === 'string' && rs) return ownView(ref, rs, sid);
     return view({ ...ref, agentOld: r.agentOld });
   }
   const saidOf = (v) => (v && v.notLoaded ? { notLoaded: v.notLoaded, ...(v.notLoadedInfo ? { storageHung: v.notLoadedInfo.storageHung, readerGone: !!v.notLoadedInfo.readerGone, readerCause: v.notLoadedInfo.readerCause || null, ...(v.notLoadedInfo.readerDetail ? { readerDetail: v.notLoadedInfo.readerDetail } : {}), ...(v.notLoadedInfo.notKnownYet ? { notKnownYet: v.notLoadedInfo.notKnownYet } : {}), retryAt: v.notLoadedInfo.retryAt, retryIn: Number(v.notLoadedInfo.retryAt) ? Math.max(0, v.notLoadedInfo.retryAt - Date.now()) : null } : {}) } : {});   // retryIn: the delay from the hub's now (a page's clock is not the hub's)
@@ -1110,16 +1116,17 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   const belowFloor = () => Object.assign(new Error('this part of the history is no longer in the list this window counts by'), { code: 'history-floor', status: 409 });
 
   async function page(ref, { offset, limit, untilUuid, rs, sid } = {}) {
-    const r0 = norm(ref);
-    if (r0.host && await copyMoved(ref)) return { messages: [], total: 0, refused: COPY_MOVED };
-    const viaDev = await tryDevice(r0, 'page', { offset, limit, untilUuid });
+    const r0 = norm(ref), held = (offset !== undefined || limit !== undefined) && !untilUuid ? heldUnder(r0) : null;
+    if (held) refreshRemote(r0, { throttled: true });   // (the look goes on beside it, at most every ten seconds)
+    else if (r0.host && await copyMoved(ref)) return { messages: [], total: 0, refused: COPY_MOVED };
+    const viaDev = held ? null : await tryDevice(r0, 'page', { offset, limit, untilUuid });
     if (viaDev) {
       if (r0.end) refreshRemote(r0, { throttled: true });   // step A3: an ask at the end looks at the file at most every ten seconds, beside its answer
       if (await copyMoved(ref)) return { messages: [], total: 0, refused: COPY_MOVED };
       return (await firstOfAnother(r0, viaDev, offset === undefined && limit === undefined)) ? { ...viaDev, byAgent: true } : viaDev;
     }
-    const v = await listFor(ref, r0, { rs, sid }), { mm } = v;
-    if (v.moved || (r0.host && await copyMoved(ref))) return { messages: [], total: 0, refused: 'resident-moved' };   // by name, never a page of another list (主开发 r12487 (b))
+    const v = held ? { mm: held, session: liveSession(r0) } : await listFor(ref, r0, { rs, sid }), { mm } = v;   // (a held list is sliced below as any other is: from where it begins)
+    if (v.moved || (r0.host && !held && await copyMoved(ref))) return { messages: [], total: 0, refused: 'resident-moved' };   // by name, never a page of another list (主开发 r12487 (b))
     if (untilUuid) {
       // E8 cut (i) (主开发 r14499): THE MISS IS ANSWERED ABSENT, BY NAME — a uuid this read does not hold (older than the part read, or no
       // card's) answers no card and says so; the release answered the NEWEST fifty as if they were the fork's place (a fork preview that
@@ -1147,8 +1154,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   }
 
   async function turnmap(ref, { rs, sid } = {}) {
-    if (ref.host && await copyMoved(ref)) return { turns: [], total: 0, refused: COPY_MOVED };
-    const r = norm(ref), viaDev = await tryDevice(r, 'turnmap', {});
+    const r = norm(ref), held = heldUnder(r);
+    if (held) { refreshRemote(r, { throttled: true }); return { turns: held.turnMap(), total: held.total, ...floorSaid(r, { mm: held, session: liveSession(r) }) }; }   // (…its look beside it, as a page's)
+    if (r.host && await copyMoved(ref)) return { turns: [], total: 0, refused: COPY_MOVED };
+    const viaDev = await tryDevice(r, 'turnmap', {});
     if (viaDev) return (await copyMoved(ref)) ? { turns: [], total: 0, refused: COPY_MOVED } : viaDev;
     const v = await listFor(ref, r, { rs, sid }), { mm } = v;
     if (v.moved || (r.host && await copyMoved(ref))) return { turns: [], total: 0, refused: 'resident-moved' };   // …its minimap as its pages (主开发 r12646): never markers placed in another list
@@ -1667,7 +1676,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  (never counted twice; a later page's copy the page keeps once, by its id). The streaming reply, whose record is not a whole line yet,
    *  is found so.
    *  A VIEW HISTORY's HITS ARE PLACED IN ITS OWN LIST (E8 unit 11, 主开发 r16307): the one its bar's mark names; never by another list's count */
-  const ownsItsList = (ref, { rs, sid }) => (typeof rs === 'string' && !!rs) || (!ref.host && /^view-/.test(String(sid || '')) && !activeSessions.get(sid) && (() => { try { return harnessOf(ref.backend || 'claude').Normalizer?.CARD_UUID === true; } catch { return false; } })());
+  const ownsItsList = (ref, { rs, sid }) => !ref.host && ((typeof rs === 'string' && !!rs) || (/^view-/.test(String(sid || '')) && !activeSessions.get(sid) && (() => { try { return harnessOf(ref.backend || 'claude').Normalizer?.CARD_UUID === true; } catch { return false; } })()));   // (a paired machine's window has none here, and its mark is of another kind: `listFor`)
   async function joinResident(ref, page, q, { gap = null, first = true, lineOwn = false, listFrom = null, rs = null, sid = null } = {}) {
     const lo = gap && Number.isFinite(gap.tailStartLine) ? gap.tailStartLine : 0;   // the resident's first line (the whole file: no gap)
     const span = page.covered;
@@ -2065,6 +2074,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   const NOT_DOORS = {
     copyMoved: 'did a file land over the copy an asking window was drawn from (B-1309 step A3) — it reads the copies\' records, never the history',
     copyMovedNow: 'the same, of what is known this moment',
+    holdsUnder: 'does the hub keep the live list a window was drawn from, under the mark it says, for a copy of it that stands still — it reads nothing',
     filePath: 'the file\'s place on this machine — it reads none of it',
     refreshRemote: 'pulls the paired machine\'s copy into the cache — it replies an error or nothing, never the history',
     rescue: 'a person\'s repair of the file (POST) — it replies what it rewrote; the page then reads the history through a door',
@@ -2086,7 +2096,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { copyMoved, copyMovedNow: (ref) => copyMovedNow(norm(ref)), view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, olderAt, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, rescues: () => rescuesView(), picture, pictureHere, folds, foldsHere, personAsk, bulkOf, sayThere };
+  const api = { copyMoved, copyMovedNow: (ref) => copyMovedNow(norm(ref)), holdsUnder: (ref) => { const r = norm(ref); return !!heldUnder(r) && STANDS.conversation(r.host, r.backend, r.sessionId); }, view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, olderAt, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, rescues: () => rescuesView(), picture, pictureHere, folds, foldsHere, personAsk, bulkOf, sayThere };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }

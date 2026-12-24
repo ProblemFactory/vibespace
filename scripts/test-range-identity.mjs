@@ -1664,8 +1664,8 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     const fo = await ftOff(TSM), foRed = await ftOff(copyOf([['  if (rangeOn !== true || !fp ||', '  if (!fp ||']]));
     const RTf = read('src/routes/sessions.js');
     ok(fo.walk === false && fo.asks === 0 && foRed.asks === 1 && TSM.rangeCardsOn(() => undefined) === false && TSM.rangeCardsOn(() => false) === false && TSM.rangeCardsOn(() => true) === true
-      && /if \(req\.query\.walk && \(req\.query\.host \|\| !createTranscriptService\.rangeCardsOn\(serverSetting\)\)\) return res\.json\(\{ walk: false \}\);\n    const seam = seamOf\(\);/.test(RTf)
-      && RTf.indexOf('return res.json({ walk: false });') < RTf.indexOf('await transcripts.gapInfo(ref,'),
+      && /if \(req\.query\.walk && \(req\.query\.host \|\| !createTranscriptService\.rangeCardsOn\(serverSetting\)\)\) return res\.json\(\{ walk: false \}\);\n/.test(RTf)
+      && ['await transcripts.copyMoved(ref)', 'const seam = seamOf();', 'await transcripts.gapInfo(ref,'].every((later) => RTf.indexOf('return res.json({ walk: false });') < RTf.indexOf(later)),
       `THE FIRST TURN's GUARD (r9835 (g)): with the switch off a first turn asks the lane nothing (${fo.asks}) — RED (no guard): ${foRed.asks}; an UNSET switch reads ${TSM.rangeCardsOn(() => undefined)} (the train's one reading: on only when set on); the route refuses walk=1 before any read with the switch off or for a paired machine's conversation (r9835 (f))`, { fo, foRed });
 
     // 主开发 r9835 (g): LINE 8 BY BEHAVIOUR — the route's one decision (rangeRoad), driven: seeded → the range; unseeded → E1, said

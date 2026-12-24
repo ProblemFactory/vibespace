@@ -290,7 +290,7 @@ console.log('§7 who is handed no mark, and the page\'s half');
 {
   X.told = []; X.small = false;
   const w = world(SHORT), none = await HUB.attach({ ...w, conv: sess(), vid: 'view-none' }), paired = await HUB.attach(w, { host: 'a-machine' }), plain = await HUB.attach(w);
-  ok([none, paired, plain].every((x) => x.type === 'attached') && paired.totalCount === plain.totalCount && !('residentMark' in none) && !('residentMark' in paired) && typeof plain.residentMark === 'string', 'a conversation with no file here and a paired machine\'s window are handed no mark; a window of a file of this machine is, with no setting asked', [none, paired, plain].map((x) => [x.type, x.totalCount, x.residentMark || null]));
+  ok([none, paired, plain].every((x) => x.type === 'attached') && paired.totalCount === plain.totalCount && !('residentMark' in none) && /^\d{1,16}$/.test(paired.residentMark) && typeof plain.residentMark === 'string' && !/^\d+$/.test(plain.residentMark), 'a conversation with no file here is handed no mark; a window of a file of this machine its list\'s, with no setting asked; a paired machine\'s the time its copy was read, which names no list (row B-1309, step A3)', [none, paired, plain].map((x) => [x.type, x.totalCount, x.residentMark || null]));
   for (const x of [none, paired, plain]) x.shut();
   ok((await REAL.TS.ownListOf({ id: 'v', conv: w.conv, cwd: CWD, stamp: null })) === null, 'a reader that makes no stamp (every other harness\'s): no list to name');
   const CV = read('src/lib/chat-view.js'), CS = read('src/lib/chat-search.js'), SL = read('src/lib/session-lifecycle.js'), said = 'This window lost its place in the history, so it is drawn again from the newest messages.';

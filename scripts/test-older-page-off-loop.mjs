@@ -296,18 +296,19 @@ try {
     const once = await armed(TWO(svc)), each = await armed(TWO(apart));
     ok(once.hits.length === 0 && once.out === '1 1' && each.out === '2 3', `two asks at once are one, and a page's facts, its lines and its turn map are one (${once.out}); RED (each asks for itself): ${each.out}`, { once, each });
     // …but one made after another file landed over a copy joins no walk that began before it (row B-1309 step A3). The files here are this hub's own, so the
-    // walks are timed in these copies as a paired machine's are; the first one is held until the second ask is out
+    // walks are timed in these copies as a paired machine's are, and say it where an ask joins one; the first one is held until the second ask has joined it or walks
     const STANDS = require(path.join(REPO, 'src/copy-stands.js')), COPY = path.join(HOME, 'remote-jsonl', 'one', 'a.jsonl'), timed = anchored(TSRC, 'const since = r.host ? STANDS.tick() : null;', 'const since = STANDS.tick();', 'each walk timed');
     STANDS.readBy(COPY, { backend: 'codex', id: bid });
     const walked = async (own, lands) => {
       let go; const held = new Promise((r) => { go = r; }), walks = () => asked.filter((x) => x === 'earlierFiles').length, until = async (n, most) => { for (let i = 0; i < most && walks() < n; i++) await new Promise((r) => setTimeout(r, 5)); };
-      asked = []; standIn = (op, p) => (op === 'earlierFiles' && walks() === 1 ? held.then(() => realCall(op, p)) : undefined);
+      let came; const second = new Promise((r) => { came = r; }); globalThis.vsWalkJoined = () => came(true);
+      asked = []; standIn = (op, p) => { if (op !== 'earlierFiles') return undefined; if (walks() === 1) return held.then(() => realCall(op, p)); came(true); return undefined; };
       const a = own.gapInfo(back, { always: true }); await until(1, 2000);
       if (lands) STANDS.landed(COPY, true);
-      const b = own.gapInfo(back, { always: true }); await until(2, 60);
-      go(); const lines = (await Promise.all([a, b])).map((g) => g.gap.totalLines).join(); standIn = null; return `${walks()} (${lines})`;
+      const b = own.gapInfo(back, { always: true }); let bound; const heard = await Promise.race([second, new Promise((r) => { bound = setTimeout(r, 10000, false); })]); clearTimeout(bound);
+      go(); const lines = (await Promise.all([a, b])).map((g) => g.gap.totalLines).join(); standIn = null; delete globalThis.vsWalkJoined; return `${walks()} (${lines})${heard ? '' : ' unheard'}`;
     };
-    const asOne = over(MC.load('src/transcript-service.js', timed, 'timed')), joinsOld = over(MC.load('src/transcript-service.js', anchored(timed, JOINS, '    if (p) return p;', 'the walk before joined'), 'joins-old'));
+    const told = (line) => line.replace('return p;', '{ globalThis.vsWalkJoined(); return p; }'), asOne = over(MC.load('src/transcript-service.js', anchored(timed, JOINS, told(JOINS), 'its joining told'), 'timed')), joinsOld = over(MC.load('src/transcript-service.js', anchored(timed, JOINS, told('    if (p) return p;'), 'the walk before joined'), 'joins-old'));
     const still = await walked(asOne, false), anew = await walked(asOne, true), old = await walked(joinsOld, true);
     ok(still === '1 (8,8)' && anew === '2 (8,8)' && old === '1 (8,8)', `an ask made after another file landed walks for itself (${anew}), with nothing landed it joins (${still}); RED (joined all the same): ${old}`, { still, anew, old });
     // an ask that ran out its bound read several files and may have walked every folder: the file it was handed is not taken for one that does not

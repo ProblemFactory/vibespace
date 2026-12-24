@@ -110,6 +110,7 @@ async function releaseHistory(session, sid) {
   const kind = SHOWN.residentKind(session, weightOf(session)) || 'loaded';
   const first = kind === 'grown' && session._historyNotLoaded !== 'not_shown';   // r9049: a manager never drawn since the hub started
   const stamps = attachStamps(session, sid);   // r9049 (2): each page's attach stamp, right before the act
+  session._copyMark = null;   // the mark of the paired machine's copy it was drawn from goes with it (B-1309 step A3): what is drawn next has its own
   session._historyLoaded = false;   // in the SAME turn the rebuild swaps its new manager in (rebuildHistory's synchronous head)
   session._loadedAt = 0;
   const done = deps.rebuildHistory(session, sid, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, notLoaded: 'not_shown', notLoadedInfo: null });

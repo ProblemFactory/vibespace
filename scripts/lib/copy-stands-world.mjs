@@ -57,12 +57,12 @@ export const refused = () => Object.assign(new Error('ssh: connect to host stand
 /** a hub's way to it: its agent answers the looks (`looks`: the searches for a file) and, where it is asked, the questions about a
  *  transcript (`ops`); `cap`: the fetch's bound; `cut`: a whole read is lost on the way; `away`: it does not answer; `gone`: no file of that
  *  name is there; `also`: another machine beside it, which holds none; `bare`: it names its files by no number and no birth; `says`: …by these; `deaf`: its
- *  agent fails at every question about a transcript (or at the one named); `old`: …is one that tells no lines by their place ('parts': …that tells them by the rule before this one's; 'places': …that tells them by this one's, and counts a record its file holds twice at both places; 'none': …that reads no transcript at all); `node`: the Node it runs on; `tells`: what it answers to a question, in place of the answers below; `lost`: its link counts as up still, and nothing asked over it comes back; `stuck`: a stat asked of it is answered by nothing (`stats`: those asked) */
+ *  agent fails at every question about a transcript (or at the one named); `old`: …is one that tells no lines by their place ('parts': …that tells them by the rule before this one's; 'places': …that tells them by this one's, and counts a record its file holds twice at both places; 'none': …that reads no transcript at all); `node`: the Node it runs on; `ssh`: …and ssh reaches it, its agent there or not; `tells`: what it answers to a question, in place of the answers below; `lost`: its link counts as up still, and nothing asked over it comes back; `stuck`: a stat asked of it is answered by nothing (`stats`: those asked) */
 export function machine(hub, HM = hub.HostManager, id = `tb${process.pid}n${++hosts}`) {
-  const hm = new HM({ dataDir: path.join(HOME, 'hub', id + '-' + (++hosts)) }), m = { id, hm, cap: null, cut: false, away: false, gone: false, bare: false, says: null, also: null, deaf: false, old: false, node: null, tells: null, lost: false, stuck: false, looks: 0, stats: 0, ops: [] };
+  const hm = new HM({ dataDir: path.join(HOME, 'hub', id + '-' + (++hosts)) }), m = { id, hm, cap: null, cut: false, away: false, gone: false, bare: false, says: null, also: null, deaf: false, old: false, node: null, ssh: false, tells: null, lost: false, stuck: false, looks: 0, stats: 0, ops: [] };
   hm.dataDir = path.join(REPO, 'data');
   hm._state.hosts.push({ id, name: 'P', transport: 'dial' });
-  hm._ssh = async () => { throw refused(); };
+  hm._ssh = async (h, cmd) => { if (!m.ssh) throw refused(); return execFileSync('sh', ['-c', cmd], { env: { PATH: process.env.PATH, HOME: FAR }, cwd: FAR, stdio: ['ignore', 'pipe', 'ignore'] }); };
   hm.deviceBounded = async (h) => {
     if (m.away || (h !== id && h !== m.also)) throw new Error('no route to that machine');
     const there = m.gone || h === m.also ? NONE : FAR;
@@ -90,7 +90,7 @@ export async function cutLanding(m, conv) {
   await m.look(conv); delete m.hm._landCacheWhole; delete m.hm._landCacheMeta; m.hm._hostDownUntil?.clear();
   return stopped;
 }
-export const readersOf = ({ SS, CX }) => (shape, id) => (shape.backend === 'codex' ? new CX.CodexSessionMessages(shape, id || 'api', { buffersDir }) : new SS.SessionMessages(shape, id || 'api', { buffersDir, permissionModes: [] }));
+export const readersOf = ({ SS, CX }) => (shape, id, o) => (shape.backend === 'codex' ? new CX.CodexSessionMessages(shape, id || 'api', { buffersDir, ...o }) : new SS.SessionMessages(shape, id || 'api', { buffersDir, permissionModes: [], ...o }));
 /** the hub's socket side over that machine: the real handler. `reads`: the readers it built; `during`: done once, while the next answer is being
  *  made (its history is read and converted); `gates`: set, each history window's read waits for its own; `live`: a conversation of that machine that runs;
  *  `held`: the next reader hands its records out when that is done, once (they are read by then);
@@ -99,8 +99,9 @@ export function server(hub, m) {
   const readers = readersOf(hub), on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } }, srv = { reads: 0, during: null, gates: null, held: null };
   const has = { activeSessions: new Map(), WS_OPEN: 1, BUFFERS_DIR: buffersDir, SOCKETS_DIR: buffersDir, fs, path, os, hosts: m.hm, serverSetting: () => undefined, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { },
     broadcastActiveSessions() { }, broadcastToSession: (s, id, frame) => { for (const ws of s.clients.keys()) ws.send(JSON.stringify(frame)); }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { },
-    createSessionMessages: (s, id) => { srv.reads++; const r = readers(s, id), status = r.chatStatus.bind(r); r.chatStatus = () => { const then = srv.during; srv.during = null; if (then) then(); return status(); }; if (srv.gates) r.prepare = () => new Promise((go) => srv.gates.push(go)); if (srv.held) { const wait = srv.held, records = r.rawAsync.bind(r); srv.held = null; r.rawAsync = async (...a) => { r.rawAsync = records; const all = await records(...a); await wait(); return all; }; } return r; } };
+    createSessionMessages: (s, id, o) => { srv.reads++; const r = readers(s, id, o), status = r.chatStatus.bind(r); r.chatStatus = () => { const then = srv.during; srv.during = null; if (then) then(); return status(); }; if (srv.gates) r.prepare = () => new Promise((go) => srv.gates.push(go)); if (srv.held) { const wait = srv.held, records = r.rawAsync.bind(r); srv.held = null; r.rawAsync = async (...a) => { r.rawAsync = records; const all = await records(...a); await wait(); return all; }; } return r; } };
   hub.WSH.registerWsHandler(wss, new Proxy(has, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) }));
+  srv.sessions = has.activeSessions;
   srv.live = (sid, conv, host = m.id, backend = 'claude') => { has.activeSessions.set(sid, { backend, mode: 'chat', host, name: sid, claudeSessionId: conv, backendSessionId: conv, cwd: CWD, buffer: '', clients: new Map(), _normalizer: hub.NORM.createMessageManager(backend, sid), _historyLoaded: false, _normEpoch: 1 }); };
   srv.runs = (sid, n) => has.activeSessions.get(sid)._normalizer.processLive({ type: 'assistant', uuid: newId(), message: { id: `msg_live_${n}`, role: 'assistant', model: 'stand-in', content: [{ type: 'text', text: `VS-A${n} said while it runs` }] } });
   srv.madeBy = (sid, page) => { has.activeSessions.get(sid).clients.set(page.sock, {}); return has.activeSessions; };
@@ -115,20 +116,21 @@ export function server(hub, m) {
       return found() || null;
     };
     let attaches = 0; const say = (frame) => h.message(JSON.stringify(frame)), order = (sid) => frames.filter((f) => f.sessionId === sid && ['attached', 'history-copy-moved', 'history-let-go'].includes(f.type)).map((f) => f.type.replace('history-', '')).join(' ');
-    return { frames, sock, order, view: (sid, conv, o) => say({ type: 'attach', ...of(sid, conv, o) }), here: (sid, conv, copyStands, o) => say({ type: 'history-ask', here: true, ...of(sid, conv, o), copyStands, ...(o && o.mark ? { residentMark: o.mark } : {}) }), made: (sid, copyStands) => say({ type: 'history-ask', sessionId: sid, here: true, copyStands }), live: (sid) => answer({ type: 'attach', sessionId: sid, attachId: ++attaches, caps: ['op-seq', 'history-on-show', 'history-let-go'] }, ['attached', 'error']), open: (sid, conv, o) => answer({ type: 'attach', ...of(sid, conv, o) }, ['attached', 'error']), ask: (sid, conv, copyStands, o) => answer({ type: 'history-ask', ...of(sid, conv, o), ...(copyStands === undefined ? {} : { copyStands, byItself: true }) }, ['history-ready', 'history-not-loaded']),
+    return { frames, sock, order, say, view: (sid, conv, o) => say({ type: 'attach', ...of(sid, conv, o) }), here: (sid, conv, copyStands, o) => say({ type: 'history-ask', here: true, ...of(sid, conv, o), copyStands, ...(o && o.mark ? { residentMark: o.mark } : {}) }), made: (sid, copyStands) => say({ type: 'history-ask', sessionId: sid, here: true, copyStands }), live: (sid) => answer({ type: 'attach', sessionId: sid, attachId: ++attaches, caps: ['op-seq', 'history-on-show', 'history-let-go'] }, ['attached', 'error']), open: (sid, conv, o) => answer({ type: 'attach', ...of(sid, conv, o) }, ['attached', 'error']), ask: (sid, conv, copyStands, o) => answer({ type: 'history-ask', ...of(sid, conv, o), ...(copyStands === undefined ? {} : { copyStands, byItself: true }) }, ['history-ready', 'history-not-loaded']),
       close: (sid) => h.message(JSON.stringify({ type: 'view-close', sessionId: sid })), moved: () => frames.filter((f) => f.type === 'history-copy-moved').map((f) => f.sessionId + (f.host === m.id ? '' : f.host === m.also ? '@the other' : `@${f.host}`)).sort().join(' ') };
   };
   return srv;
 }
-/** that hub's own two routes over the machine, in a router of their own; `Service`: the transcript service they are given (none: the hub's); `Route`: a red copy's own [text, what it becomes] */
+/** that hub's own two routes over the machine, in a router of their own; `Service`: the transcript service they are given (none: the hub's); `Route`: a red copy's own [text, what it becomes]. Each answer's number stands in `.status` */
 export function routes(hub, activeSessions, hosts, Service, Route) {
   const at = path.join(SRC, 'transcript-service.js'), own = require(at), mod = require.cache[at]; mod.exports = Service || own;
   const R = copyOf('src/routes/sessions.js', [['const router = express.Router();', 'const router = express.Router({});'], ...(Route ? [Route] : [])], null, 'a router of its own');
   try { R.setup({ activeSessions, hosts, createSessionMessages: readersOf(hub), BUFFERS_DIR: buffersDir, PERMISSION_MODES: [], serverSetting: () => undefined, webuiPids: new Set(), refreshWebuiPids() { } }); } finally { mod.exports = own; }
-  return (which, query) => new Promise((done, fail) => {
-    const res = { on() { }, set: () => res, status: () => res, json: done, end: () => done(null) };
+  const ask = (which, query) => new Promise((done, fail) => {
+    const res = { statusCode: 200, on() { }, set: () => res, status: (n) => { res.statusCode = n; return res; }, json: (body) => { ask.status = res.statusCode; done(body); }, end: () => done(null) };
     Promise.resolve(R.router.stack.find((l) => l.route && l.route.path === `/api/session-${which}`).route.stack[0].handle({ query, socket: {}, headers: {} }, res)).catch(fail);
   });
+  return ask;
 }
 // what is drawn: a person's turns as numbers, an answer's in brackets, the line as |large or |waits (…-part: of one file of several)
 export const numberOf = (text) => { const n = /VS-([UA])(\d+)/.exec(text); return n && (n[1] === 'U' ? n[2] : `(${n[2]})`); };

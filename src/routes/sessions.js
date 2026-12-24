@@ -122,10 +122,16 @@ function setup(ctx) {
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
     const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, byAgent: req.query.by === 'agent', rs: req.query.rs, host: req.query.host, by: pressOfReq(req), memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
+    // 主开发 r9835 (f): WITH THE SWITCH OFF NOTHING LEAVES THE PAGE THAT DID NOT BEFORE — the first turn's walk ask (and a paired machine's)
+    // is refused before any read (no seam, no gap facts, no judging whose copy it is: it asks for no line)
+    if (req.query.walk && (req.query.host || !createTranscriptService.rangeCardsOn(serverSetting))) return res.json({ walk: false });
     // B-1309 step A3: a window's mark of a paired machine's copy: lines of another file than it was drawn from are never answered — judged
     // before anything is read, and at each answer below. Asked of a paired machine's alone: behind a wait a local ask would judge whose window it is a turn too late
-    if (ref.host && await transcripts.copyMoved(ref)) return res.json({ refused: 'resident-moved' });
-    { const json = res.json.bind(res); res.json = (body) => (res.statusCode !== 200 || !transcripts.copyMovedNow(ref) ? json(body) : transcripts.copyMoved(ref).then((moved) => json(moved ? { refused: 'resident-moved' } : body))); }
+    // …where the hub KEEPS the live list that window was drawn from, under that very mark (one of its copies stands still), these lines alone are not its: a cause of its own, for drawn again it would be drawn from the same list and
+    // refused again. Held with none that stands still, it is a landing nobody was told of: drawn again, the attach lets that list go
+    const json = res.json.bind(res), movedOut = () => (transcripts.holdsUnder({ ...ref, webuiId: req.query.sid }) ? res.status(503).json({ error: 'copy-moved', code: 'copy-moved' }) : json({ refused: 'resident-moved' }));
+    if (ref.host && await transcripts.copyMoved(ref)) return movedOut();
+    res.json = (body) => (res.statusCode !== 200 || !transcripts.copyMovedNow(ref) ? json(body) : transcripts.copyMoved(ref).then((moved) => (moved ? movedOut() : json(body))));
     // E5 unit 1 (lane bl-chat-c; 主开发 r9267): THE PAGE ASK — `search=<q>&page=1[&before=<line>]`. Asked of EVERY file of the hub's own
     // conversations: it passes the `{gap:null}` gate below (this ask only — the range asks keep it: lane bl-chat-a's E7 opens those).
     // The whole-file scan's asks (`search=` without `page=1`, `&stream=1`) are retired (ruling (2)): refused by name, nothing read
@@ -134,15 +140,12 @@ function setup(ctx) {
     // E1 (主开发 r7068 / r7081 (d)): `sid` = the page's hub session. Taken ONLY when it is an active session of THIS conversation —
     // anything else is never an error: the release's ids and ceiling are answered (no conversation's cards for another's sid; the
     // route's own sign-in check is unchanged). Its stamp (the load's resident start) is the ceiling of every older read.
-    const rs = !req.query.host && typeof req.query.rs === 'string' && req.query.rs ? req.query.rs : null;   // (a paired machine's is judged above, and names no list) E8 unit 11: a View History's mark: its own stamp, of the several its conversation may have
+    const rs = typeof req.query.rs === 'string' && req.query.rs ? req.query.rs : null;   // E8 unit 11: a View History's mark: its own stamp, of the several its conversation may have
     const viewOf = () => { const sid = typeof req.query.sid === 'string' ? req.query.sid : ''; return sid ? require('../session-store').viewStampOf(sid, resolvedSessionId, rs) : null; };
     const seamOf = () => { const sid = typeof req.query.sid === 'string' ? req.query.sid : '';   // r8097: the decision is src/history-seam.js seamOfAsk (a fast leg drives every arm)
       const active = sid && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(sid) || null : null;
       const view = sid && !active ? viewOf() : null;
       return require('../history-seam').seamOfAsk({ sid, host: req.query.host || '', conv: resolvedSessionId, active, view }); };
-    // 主开发 r9835 (f): WITH THE SWITCH OFF NOTHING LEAVES THE PAGE THAT DID NOT BEFORE — the first turn's walk ask (and a paired machine's)
-    // is refused before any read (no seam, no gap facts)
-    if (req.query.walk && (req.query.host || !createTranscriptService.rangeCardsOn(serverSetting))) return res.json({ walk: false });
     const seam = seamOf();
     const HELD = require('../server/card-lines.js');
     const listOf = () => { const s = seamOf().by === 'live' ? activeSessions.get(req.query.sid) : null; return (s && s._normalizer) || null; };   // the list the hub holds of THIS conversation, judged at each reading; null: none

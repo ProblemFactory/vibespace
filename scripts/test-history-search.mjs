@@ -1770,7 +1770,7 @@ SECT.push(['㉕', Date.now()]);
   // row B-1309 step A3: of a paired machine's conversation the asks carry the mark of the view's own read of the copy. Refused (another file landed
   // over it) the search stops, what it found is dropped, and the VIEW is told: it is drawn again. RED: the bar that does not know the refusal
   const PAIRED = [{ hits: [hitP(5, 50)], covered: null, notSearched: [], more: true, before: 40 }, { refused: 'resident-moved' }], ofCopy = async (CSm) => {
-    const told = [], urls = [], cs = pageOf(CSm, { _getSessionIds: () => ({ backend: 'claude', backendSessionId: CSID, cwd: CWD, host: 'h-1' }), _copyMark: () => '41', _copyMoved: (m) => told.push(m) });
+    const told = [], urls = [], cs = pageOf(CSm, { _getSessionIds: () => ({ backend: 'claude', backendSessionId: CSID, cwd: CWD, host: 'h-1' }), _listMark: () => '41', _listSid: () => 'v-1', _listMoved: (m) => told.push(m) });
     await withFetch(async (u) => { urls.push(urlOf(u)); return answer(PAIRED[urls.length - 1] || { hits: [], covered: null, notSearched: [], more: false, before: null }); }, () => cs._executeSearch('Lantern '));
     return { asked: urls.map((u) => u.searchParams.get('rs')), told, ids: cs._serverSearchResults.map((h) => keyOf(h.id)), said: cs._searchStatus.textContent };
   };

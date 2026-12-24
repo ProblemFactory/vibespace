@@ -8,6 +8,7 @@
 //   ③ that hub is started again under an open window: it keeps its line and is paged up from the same copy; then its socket is lost, the file lands
 //      meanwhile, and the window hears of it on its next socket
 //   ④ on a phone, in Chinese and in English
+//   after ①, and on the phone: a small file takes the place of an ordinary window's file, and that window draws itself again from it (step A3)
 //   after ③, and in ④ at each width: an agent too old to give lines (its refusal put in the hub's place: this machine has no agent) is named over
 //   the list and under the search box, whole, each with the way to its update
 // PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`), one a scene, language and width.
@@ -44,7 +45,7 @@ exit 1
 /** a file put there as a program puts it, over the one that stands under that name; \`large\`: past what the hub fetches whole (a hole behind its text: no byte of it is ever read) */
 const put = (dir, name, text, large = false) => { const beside = path.join(dir, name + '.new'); fs.writeFileSync(beside, text); if (large) fs.truncateSync(beside, 65 * 1048576); fs.renameSync(beside, path.join(dir, name)); };
 let ids = 0, clock = Date.UTC(2026, 11, 22, 9);
-const newId = () => `7b7b7b7b-0000-4000-8000-${String(++ids).padStart(12, '0')}`, SHOP = newId(), BASKET = newId(), TILL = newId();
+const newId = () => `7b7b7b7b-0000-4000-8000-${String(++ids).padStart(12, '0')}`, SHOP = newId(), BASKET = newId(), TILL = newId(), CARTS = [newId(), newId(), newId()];
 const turns = (id, n, what) => Array.from({ length: n }, (_, k) => k + 1).flatMap((i) => {
   const rec = (type, message) => JSON.stringify({ type, uuid: newId(), timestamp: new Date(clock += 1000).toISOString(), cwd: CWD, sessionId: id, message }) + '\n';
   return [rec('user', { role: 'user', content: `Question ${i}: what does step ${i} of ${what} do?` }), rec('assistant', { id: `msg_${id.slice(-4)}_${i}`, role: 'assistant', model: 'claude-opus-4-6', content: [{ type: 'text', text: `Step ${i} of ${what} reads the list and writes it back.` }] })];
@@ -118,6 +119,15 @@ const aged = async (conv, name, width) => {
   ok(!!found && bar.said.includes(t(OLD_SEARCH)) && bar.said.includes(t('Update its agent…')), `an agent too old to give lines (${lang}, ${width}): a search says so under its box, whole, with the way to its update`, bar);
   ok(!!seen && row.said.includes(t(OLD)) && row.said.includes(t('Update its agent…')) && !!sheet, `…and so does the row over the list; its press opens where that machine's agent is updated`, { row, sheet });
 };
+/** an ordinary window, and a small file that takes the place of the one it was drawn from: nobody touches the window, and it is the new file's */
+const lands = async (conv, name, width) => {
+  put(farClaude, conv + '.jsonl', turns(conv, 5, 'the cart')); const before = await open(conv, name);
+  put(farClaude, conv + '.jsonl', turns(conv, 6, 'the new cart')); await look(conv);
+  const after = await until(async () => { const c = await cards(); return at(c, 'Step 6 of the new cart') >= 0 ? c : null; }, 15000), AGAIN = t('This history was read again while this window was open, so the window is drawn again from it.');
+  const says = await ev(`${VIEW}._container.querySelector('.chat-history-status')?.textContent || ''`);
+  ok(!!before && at(before, 'Step 5 of the cart') >= 0 && !!after && after.length === 12 && after.every((x) => x.includes('the new cart')) && says.includes(AGAIN), `a small file takes the place of an ordinary window's file (${lang}, ${width}): the window draws itself again from it, every card, and says so in a passing line`, { before: (before || []).slice(-2), after: after || await cards(), says });
+  await shot(`landed-${lang}-${width}.png`);
+};
 const bottom = () => ev(`(${VIEW}._messageList.scrollTop = ${VIEW}._messageList.scrollHeight, true)`);
 
 try {
@@ -136,6 +146,8 @@ try {
   await ev(`(${VIEW}._reaskEvent({ type: 'due' }), true)`);   // the minute is over
   const landed = await until(async () => { const c = await cards(); return at(c, 'Step 4 of the new shop') >= 0 ? c : null; }, 20000);
   ok(!!landed && at(landed, 'replaced or rewritten') < 0 && at(landed, 'Step 90 of the shop') < 0, 'a file the hub can fetch stands there: the window\'s own ask brings it, and the line is gone', (landed || await cards()).slice(-3));
+
+  await lands(CARTS[0], 'Cart page', 1280);
 
   console.log('② a Codex conversation of three files, its first one replaced');
   const whole = await open(THREAD, 'Counting', 'codex'), order = (c) => ['VS-A11', said(PART), 'VS-U15', 'VS-A101'].map((w) => at(c, w));
@@ -172,6 +184,7 @@ try {
     await page(390, 844, true, to); const c = await open(BASKET, to === 'zh' ? '购物篮' : 'Basket'), wide = await ev(`(() => { const l = ${VIEW}._messageList; return l.scrollWidth - l.clientWidth; })()`);
     ok(!!c && at(c, said(LINE)) === c.length - 1 && wide <= 0, `on a phone (${to}): the line is whole, nothing runs out of the list`, { tail: (c || []).slice(-2), wide }); await bottom(); await shot(`claude-${to}-390.png`);
     await open(THREAD, to === 'zh' ? '计数' : 'Counting', 'codex'); await toLine(); await shot(`codex-${to}-390.png`);
+    await lands(CARTS[to === 'zh' ? 1 : 2], to === 'zh' ? '购物车' : 'Cart page', 390);
     await aged(TILL, to === 'zh' ? '收银台' : 'Till page', 390);
   }
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));

@@ -44,13 +44,22 @@ console.log('— ⑧ the landing: another file comes over the copy, and the wind
   const unjudged = await story(copyOf(SERVICE, 'const copyMovedNow = (r) => r.since !== null && STANDS', 'const copyMovedNow = (r) => false && STANDS', 'the mark not judged')), byAgent = await story(copyOf(SERVICE, '    if (r.since !== null && !r.end) return undefined;', '    ', 'the agent asked for a marked window')), atEnd = await story(copyOf(SERVICE, 'if (r.since !== null && !r.end) return undefined;', 'if (r.since !== null) return undefined;', 'its end asked of the copy'));
   ok(unjudged.old === `${NEW} · 999 · 6 turns · ${MOVED}`, `RED (the mark not judged): pages and a map of another file beside the old window: ${unjudged.old}`, unjudged);
   ok(byAgent.own === '999, 1 asked' && atEnd.end === `${run(1, 3)}, 0 asked`, `RED (its older pages the agent's: ${byAgent.own}); (its end the copy's: nothing new until a look): ${atEnd.end}`, { byAgent: byAgent.own, atEnd: atEnd.end });
+  // TWO KINDS OF MARK IN ONE FIELD: a View History of this machine says which list it drew (src/view-list.js), a paired machine's window when its copy was read. The
+  // second is judged by the landings alone and names no list, so where nothing landed its page, its map and a search of the copy are answered, each hit at its place
+  const kinds = async (TS) => {
+    const c = newId(), m = machine(hub), svc = service(m, TS), fp = path.join(COPIES, m.id, `${c}.jsonl`); claude(c, turns(c, 1, 3)); const { residentMark: rs } = await server(hub, m).page().open('v', c), ref = of(m, c, rs), by = { rs, sid: 'v' };
+    const a = await svc.page(ref, { offset: 0, limit: 50, ...by }), t = await svc.turnmap(ref, by), s = await svc.searchPage(ref, fp, 'VS-A2 ', { gap: { tailStartLine: 0, totalLines: 6 }, ...by });
+    return `${a.refused || drawn(a.messages)} · ${t.refused || `${t.turns.length} turns`} · ${s.hits.map((h) => (h.index === undefined ? 'no place' : drawn([a.messages[h.index]]))).join()}${s.listMoved ? ', moved' : ''}`;
+  };
+  const apart = await kinds(), asList = await kinds(copyOf(SERVICE, [['    if (r.host) rs = null;', '    '], ['=> !ref.host && ((typeof rs', '=> ((typeof rs']], null, 'one kind read as the other'));
+  ok(apart === `${run(1, 3)} · 3 turns · (2)` && asList === `${MOVED} · ${MOVED} · no place, moved`, `a paired machine's mark is never read as a list's: ${apart}; RED (read as one): each page and the map refused though no file landed, and a hit without its place: ${asList}`, { apart, asList });
   // the ask's own look lands it: nothing of the new file goes out under the old mark
   const itself = async ({ TS, R } = {}) => {
     const out = [];
     for (const how of ['page', 'search']) { const c = newId(), m = machine(hub), p = server(hub, m).page(); claude(c, turns(c, 1, 3)); const { residentMark: mark } = await p.open('v', c); claude(c, turns(c, 7, 12)); out.push(how === 'page' ? await page(service(m, TS && TS()), m, c, mark) : await finds(m, R && R())(c, mark, 'VS-A8 ')); }
     return out.join(' · ');
   };
-  const within = await itself(), late = await itself({ TS: () => copyOf(SERVICE, '    const v = await viaView(ref, r0, rs), { mm } = v;\n    if (r0.host && await copyMoved(ref)) return { messages: [], total: 0, refused: MOVED };\n', '    const v = await viaView(ref, r0, rs), { mm } = v;\n', 'judged before alone'), R: () => copyOf(ROUTES, '    { const json = res.json.bind(res); res.json = (body) => (res.statusCode !== 200 || !transcripts.copyMovedNow(ref) ? json(body) : transcripts.copyMoved(ref).then((moved) => json(moved ? { refused: \'resident-moved\' } : body))); }\n', '', 'its answer not judged') });
+  const within = await itself(), late = await itself({ TS: () => copyOf(SERVICE, 'if (v.moved || (r0.host && !held && await copyMoved(ref))) return', 'if (v.moved) return', 'judged before alone'), R: () => copyOf(ROUTES, '    res.json = (body) => (res.statusCode !== 200 || !transcripts.copyMovedNow(ref) ? json(body) : transcripts.copyMoved(ref).then((moved) => (moved ? movedOut() : json(body))));\n', '', 'its answer not judged') });
   ok(within === `${MOVED} · ${MOVED}` && late === `${NEW} · 1 found`, `the ask whose own look lands the file is refused too: ${within}; RED (judged before the look alone): ${late}`, { within, late });
   // a landing that did not come about takes nothing from anybody
   const cut = async (HM) => { const c = newId(), m = machine(hub, HM), p = server(hub, m).page(), svc = service(m); claude(c, turns(c, 1, 3)); const { residentMark: mark } = await p.open('v', c); claude(c, turns(c, 7, 12)); return `${await cutLanding(m, c)} ${svc.copyMovedNow(of(m, c, mark))}`; };
@@ -100,7 +109,7 @@ console.log('— ⑧ the landing: another file comes over the copy, and the wind
     hub.STANDS.movedSince = (...x) => { const r = movedSince(...x); if (r && !asked++) setImmediate(() => (stands ? hub.STANDS.landed(fp, true) : hub.STANDS.notLanded(fp))); return r; };
     try { return `${await finds(m, R)(c, mark, 'VS-A2 ')} ${asked > 0}`; } finally { Object.assign(hub.STANDS, { movedSince, recordsHome }); }
   };
-  const ready = `${await readyMid(false)} · ${await readyMid(true)}`, hasty = await readyMid(false, copyOf(ROUTES, "transcripts.copyMoved(ref).then((moved) => json(moved ? { refused: 'resident-moved' } : body))", "json({ refused: 'resident-moved' })", 'an answer refused while the bytes are written'));
+  const ready = `${await readyMid(false)} · ${await readyMid(true)}`, hasty = await readyMid(false, copyOf(ROUTES, 'transcripts.copyMoved(ref).then((moved) => (moved ? movedOut() : json(body)))', "json({ refused: 'resident-moved' })", 'an answer refused while the bytes are written'));
   ok(ready === `1 found true · ${MOVED} true` && hasty === `${MOVED} true`, `an answer that is ready while the bytes are written goes out where they never stand, and is refused where they do: ${ready}; RED (refused at once): ${hasty}`, { ready, hasty });
   // a window drawn from the new file joins no read of the old one that is still on its way
   const unjoinedRead = async (TS) => {

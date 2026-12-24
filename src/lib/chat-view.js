@@ -1667,7 +1667,7 @@ class ChatView {
         // H3 (主开发 r7174): the log's HEAD LINE from every attach of this view — set when the hub says the earlier part is not shown or
         // answers only the newest part (B-12e0, headLineText), cleared when an attach answers the whole log (a later open read the disk)
         this.setHeadNote(headLineText(msg));
-        if (this._readOnly || !msg.historyNotLoaded || msg.normEpoch !== this._normEpoch) this._noteResidentMark(msg);   // E8 (b) (主开发 r12487 (b)): a view's resident mark from every attach of it (a live window's answer carries one of a paired machine's copy alone; «not loaded» under the epoch it is drawn in replaces no card, so their mark stays)
+        if (!this._readOnly && (!msg.historyNotLoaded || msg.normEpoch !== this._normEpoch)) this._noteResidentMark(msg);   // B-1309 step A3: THE MARK GOES WITH THE CARDS. A live window's cards are this answer's (it carries the mark of a paired machine's copy alone); «not loaded» under the epoch it is drawn in replaces none, so theirs stays. A read-only window takes one where its cards are replaced, and nowhere else (_reloadViewSlab, its first draw, the rescue): what comes by here may be an answer that kept them
         if (!this._readOnly && !msg.historyNotLoaded) this._residentMovedFor = null;   // B-1309 step A3: its draw is in — the same mark refused again is said, never a window that does nothing in silence
         this._channelTouches?.onAttached(); // §26: the witness's ring is the server's (it survived a restart) — read it again
         this._refreshArtifacts({ open: true }); // lane artifacts-model: the Artifacts chip reads the server's registry (the whole conversation, not the loaded slab)
@@ -1803,7 +1803,7 @@ class ChatView {
       const { backend, backendSessionId, cwd, host } = this._getSessionIds();
       if (backendSessionId) {
         const askedWith = this._residentMark || null, copies = this._copyRedraws || 0;   // E8 (b) (主开发 r12646 / r12649): the mark this ask goes out with — its answer is acted on only while the view still holds it (B-1309 step A: nor of a copy that moved since)
-        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? this._gapSidQ() : ''}`, askInit({ byItself: asksByItself(this.winInfo, this.app) }))   // a view's one turn-map ask carries its list's mark, and its window's id
+        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}${host ? `&webuiId=${encodeURIComponent(this.sessionId || '')}` : ''}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? this._gapSidQ() : ''}`, askInit({ byItself: asksByItself(this.winInfo, this.app) }))   // a view's one turn-map ask carries its list's mark, and its window's id
           .then(r => r.json()).then(d => { if (askedWith !== (this._residentMark || null) || copies !== (this._copyRedraws || 0)) return; if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; } if (askedWith && d && Array.isArray(d.turns) && !d.notLoaded) this._residentAnswered(); if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // …no minimap drawn from another read: the view is drawn again from the read that stands   // row B-422c: never a minimap of a history the reader refused
       }
     }
@@ -3626,7 +3626,7 @@ class ChatView {
       offset: String(offset),
       limit: String(limit),
     });
-    if (host) query.set('host', host); // remote transcript: refresh local cache server-side
+    if (host) { query.set('host', host); if (this.sessionId) query.set('webuiId', this.sessionId); } // remote transcript: refresh local cache server-side (…of the conversation this window is of: a fork shares its parent's id, and each has a list and a mark of its own)
     if (this._ofAgent) query.set('by', 'agent');   // B-1309 step A: whose page this window was drawn from (_ofAgent)
     if (withStatus) query.set('withStatus', '1');
     const totalAsked = this._total;

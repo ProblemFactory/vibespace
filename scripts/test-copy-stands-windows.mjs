@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // ROW B-1309, STEP A: THE WINDOWS THAT ARE OPEN WHEN A COPY BEGINS TO STAND STILL, and when it is the file's again. Every window drawn from that copy is told,
 // whichever window's look found it; its own quiet ask is answered without a read of the history; a live conversation keeps what only it holds; and the hub's
-// note itself: whose a copy is no more, and which of two words is the newer. What such a window shows is scripts/test-copy-stands.mjs.
+// note itself: whose a copy is no more, and which of two words is the newer. Then, of another file that lands over the copy (step A3): a live conversation of
+// several files, the look beside an ask at a window's end, a landing over ssh, one that a first load meets, one behind a history let go for room, and the
+// hub's clock. What such a window shows is scripts/test-copy-stands.mjs.
 // No CLI, no machine, no network: scripts/lib/copy-stands-world.mjs.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -9,7 +11,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { HOME, REPO, SRC, COPIES, read, copyOf, HOSTS, STORE, SOCKET, RELEASE, CWD, newId, turns, claude, machine, readersOf, server, routes, drawn, run, start } from './lib/copy-stands-world.mjs';
+import { CHECKOUT, HOME, REPO, SRC, COPIES, read, copyOf, HOSTS, STORE, SERVICE, SOCKET, RELEASE, CWD, farCodex, put, newId, turns, claude, machine, readersOf, server, routes, drawn, run, start } from './lib/copy-stands-world.mjs';
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
 if (!fs.existsSync(path.join(REPO, 'src/lib/build-version.js'))) { console.log('✗ src/lib/build-version.js is missing — run `npm run build` first'); process.exit(1); }   // the page's own modules (⑤, ⑥)
@@ -189,6 +191,109 @@ console.log('— …of the hub\'s note itself: whose a copy is no more, and whic
   ok(newer === false && older === true, 'a look that ends while the copy\'s record is being read has the newer word; RED: the record\'s, of before that look, stands', { newer, older });
 }
 
+console.log('— ⑧ another file lands over the copy (the rest of it: scripts/test-copy-landing-windows.mjs)');
+{
+  const MOVED = 'resident-moved', NEW = run(7, 12), codex = { backend: 'codex' };
+  const service = (m, { TS = hub.TS, sessions = new Map() } = {}) => TS.createTranscriptService({ activeSessions: sessions, createSessionMessages: readersOf(hub), hosts: m.hm });
+  /** the looks at that machine from now on: `home`, when all of them are over */
+  const looksOf = (m) => { const look = m.hm.fetchTranscript, all = []; m.hm.fetchTranscript = (...a) => { const one = look(...a); one.catch(() => { }); all.push(one); return one; }; return { all, home: () => Promise.allSettled(all) }; };
+  // ONE OF SEVERAL FILES LANDS WHILE ANOTHER STANDS STILL: a live conversation keeps its list (④), so its pages and its map are that list's, under the mark it was drawn with
+  const FIX = JSON.parse(fs.readFileSync(path.join(CHECKOUT, 'scripts/fixtures/codex-taken-back-0.177.3.json'), 'utf8')).files, F = require(path.join(REPO, 'src/discovery-facts.js')), C = require(path.join(REPO, 'src/adapters/codex.js'));
+  const [A1, A3] = ['01', '25'].map((t) => Object.keys(FIX).find((n) => F.codexFileIdOf(n).endsWith('0000000000' + t))), THREAD = F.codexThreadIdOf(A1), textOf = (n) => FIX[n].join('\n') + '\n', other = (n, was, is) => textOf(n).replaceAll(was, is) + FIX[n].at(-1) + '\n';
+  /** …and by the hub's own doors, with this route's red copy: its older lines and their search under the mark it has and under an older one, what the first turn's walk is told, and a second conversation of the same id (a fork's) */
+  const doors = async (m, sessions, mark, twin, Route) => {
+    const ask = routes(hub, sessions, m.hm, undefined, Route), of = { ...codex, backendSessionId: THREAD, cwd: CWD, host: m.id }, gap = async (o) => { const a = await ask('history-gap', { ...of, sid: 'sess-1', rs: mark, ...o }); return `${ask.status} ${a.code || a.refused || JSON.stringify(a).slice(0, 80)}`; };
+    const page = async (o) => { const a = await ask('messages', { ...of, offset: '0', limit: '50', rs: twin, ...o }); return a.refused || drawn(a.messages); };
+    return { map: await gap({ fullturnmap: '1' }), lines: await gap({ endLine: '5', count: '5' }), find: await gap({ search: 'VS-A15 ', page: '1' }), older: await gap({ info: '1', rs: String(Number(mark) - 1) }), walk: await gap({ walk: '1' }), twin: `${await page({ webuiId: 'sess-2' })} · ${await page({})}` };
+  };
+  const several = async (TS, reds = null) => {
+    fs.rmSync(farCodex, { recursive: true, force: true }); for (const n of [A1, A3]) put(farCodex, n, textOf(n));
+    const m = machine(hub), srv = server(hub, m), p = srv.page(), svc = service(m, { TS, sessions: srv.sessions }); srv.live('sess-1', THREAD, m.id, 'codex');
+    const { residentMark: mark } = await p.live('sess-1'), looks = looksOf(m);
+    const ask = async (rs) => { const ref = { ...codex, sessionId: THREAD, cwd: CWD, host: m.id, webuiId: 'sess-1', rs }, a = await svc.page(ref, { offset: 0, limit: 50, rs }), b = await svc.turnmap(ref, { rs }); await looks.home(); return `${a.refused || drawn(a.messages)}, ${b.refused || `${b.turns.length} turns`}`; };
+    const before = `${await ask(mark)}, ${looks.all.length} look`; srv.live('sess-2', THREAD, m.id, 'codex'); const { residentMark: twin } = await p.live('sess-2');
+    put(farCodex, A1, other(A1, 'VS-U11', 'VS-U81')); m.cap = 20000; await m.look(THREAD, 'codex'); const stands = hub.STANDS.conversation(m.id, 'codex', THREAD);   // past the bound
+    put(farCodex, A3, other(A3, 'VS-U15', 'VS-U85')); await m.look(THREAD, 'codex'); const landed = hub.STANDS.movedSince(m.id, 'codex', THREAD, Number(mark));
+    const same = (await p.live('sess-1')).residentMark === mark, now = await ask(mark), older = await ask(String(Number(mark) - 1)), door = [];
+    if (reds) for (const Route of [undefined, ...reds]) door.push(await doors(m, srv.sessions, mark, twin, Route));
+    // …and where that list begins at a floor (E8 unit 11), what lies below it is said and never answered, as of any live list
+    const s1 = srv.sessions.get('sess-1'), low = { ...codex, sessionId: THREAD, cwd: CWD, host: m.id, webuiId: 'sess-1', rs: mark, floorWord: true }; s1._historyFloor = { at: 3, line: 9, file: 'f-1' };
+    const below = await svc.page(low, { offset: 0, limit: 2, rs: mark }), its = await svc.turnmap(low, { rs: mark }), floor = `${below.refused || `${below.messages.length} cards`}, ${its.historyFloor ? its.historyFloor.at : 'not said'}`; delete s1._historyFloor; await looks.home();
+    fs.rmSync(path.join(COPIES, m.id), { recursive: true, force: true }); C._resetRolloutIndexForTests(); await C.refreshCodexRolloutIndex();   // the next machine's copies are the conversation's
+    return { before, stood: `${stands} ${landed} ${same} ${p.order('sess-1')}`, now, older, door, floor };
+  };
+  const HELD = 's && s._copyMark === r.since && liveWithHistory(r) ? s._normalizer : null', HOLDS = ['(transcripts.holdsUnder({ ...ref, webuiId: req.query.sid }) ? ', '(false ? '], WALK = ['    if (req.query.walk && (req.query.host || !createTranscriptService.rangeCardsOn(serverSetting))) return res.json({ walk: false });\n', ''], kept = await several(hub.TS, [HOLDS, WALK]), WAS = '11 (11) 15 (15) 16 (16), ';
+  const judged = await several(copyOf(SERVICE, HELD, 'null', 'its own list judged too')), anyMark = await several(copyOf(SERVICE, HELD, 's && liveWithHistory(r) ? s._normalizer : null', 'under any mark')), BESIDE = [['if (held) refreshRemote(r0, { throttled: true });', 'if (held) { }'], ['if (held) { refreshRemote(r, { throttled: true }); return {', 'if (held) { return {']];
+  const lookOf = async (cuts, why) => (await several(copyOf(SERVICE, cuts, null, why))).before.split(', ').pop(), noLook = [await lookOf(BESIDE, 'no look beside them'), await lookOf([BESIDE[0]], 'the map\'s look alone'), await lookOf([BESIDE[1]], 'the page\'s look alone')].join();
+  ok(kept.stood === 'true true true attached attached' && kept.before.startsWith(WAS) && kept.before.endsWith(' turns, 1 look') && kept.now === kept.before.replace(', 1 look', '') && kept.older === `${MOVED}, ${MOVED}`,
+    `a live conversation of two files, the first one's copy stands still and the second one lands: its list stays, and its older pages and its map are read from it: «${kept.now}»; an ask under an older mark is refused (${kept.older})`, kept);
+  ok(judged.stood === kept.stood && judged.now === `${MOVED}, ${MOVED}` && anyMark.older === kept.now && noLook === '0 look,1 look,1 look', `RED (judged as any other): refused for as long as the hub runs: ${judged.now}; (under any mark): pages of another list: ${anyMark.older}; (no look beside a page and the map, beside the page, beside the map): ${noLook}`, { judged, anyMark, noLook });
+  const noFloor = await several(copyOf(SERVICE, [['{ mm: held, session: liveSession(r0) }', '{ mm: held, session: null }'], ['{ mm: held, session: liveSession(r) }', '{ mm: held, session: null }']], null, 'its floor not asked'));
+  ok(kept.floor === 'history-floor, 3' && noFloor.floor === '2 cards, not said', `a kept list that begins at a floor: what lies below is said and not answered, and its map says the floor: ${kept.floor}; RED (its floor not asked): ${noFloor.floor}`, { kept: kept.floor, noFloor: noFloor.floor });
+  const [own, again, walked] = kept.door, CAUSE = '503 copy-moved', DRAWN = `200 ${MOVED}`;
+  ok(own.map === CAUSE && own.lines === CAUSE && own.find === CAUSE && own.older === DRAWN && own.walk === '200 {"walk":false}', `the lines before that list, their map and the search are read from the copies: a cause of their own is said, and the window is not drawn again (${own.map}); under an older mark it is (${own.older}); the first turn's walk asks for no line: ${own.walk}`, own);
+  ok(again.map === DRAWN && again.find === DRAWN && walked.walk === CAUSE, `RED (refused as a window drawn from a file that is gone): drawn again from the very same list, and refused again: ${again.map}; (the walk judged as a line): ${walked.walk}`, { again, walked });
+  const [mine, unnamed] = own.twin.split(' · '); ok(kept.now.startsWith(mine) && mine.startsWith('11 (11) 15 (15)') && unnamed === MOVED, `a second conversation of the same id: its page names it, and is read from its own list: «${mine}»; RED (not named, as before): judged by the other one's mark: ${unnamed}`, own);
+  // …held with no copy that stands still, it is a landing nobody was told of (learnt from a copy's record): that window is drawn again, and its attach lets the list go
+  const unheard = async (TS) => {
+    const c = newId(), m = machine(hub), srv = server(hub, m), p = srv.page(); claude(c, turns(c, 1, 3)); srv.live('sess-1', c); const { residentMark: rs } = await p.live('sess-1');
+    hub.STANDS.landedAt(path.join(COPIES, m.id, `${c}.jsonl`), hub.STANDS.tick()); const ask = routes(hub, srv.sessions, m.hm, TS), a = await ask('history-gap', { backend: 'claude', backendSessionId: c, cwd: CWD, host: m.id, sid: 'sess-1', rs, info: '1' });
+    return `${ask.status} ${a.code || a.refused}, then ${Number((await p.live('sess-1')).residentMark) > Number(rs) ? 'another mark' : 'the same'}`;
+  };
+  const untold = await unheard(), kept1 = await unheard(copyOf(SERVICE, 'return !!heldUnder(r) && STANDS.conversation(r.host, r.backend, r.sessionId); }', 'return !!heldUnder(r); }', 'held, whatever for'));
+  ok(untold === `200 ${MOVED}, then another mark` && kept1 === '503 copy-moved, then another mark', `a landing nobody was told of: ${untold}; RED (every held list taken for one that is kept): the window stays as it is, though an attach would draw the new file: ${kept1}`, { untold, kept1 });
+  // AN ASK AT A WINDOW's END is the agent's, and names no file: the hub's own look goes beside it, at most one in ten seconds, and is what tells the window
+  const beside = async (lands, TS) => {
+    const c = newId(), m = machine(hub), p = server(hub, m).page(), svc = service(m, { TS }), said = []; claude(c, turns(c, 1, 3)); const { residentMark: rs } = await p.open('v', c), looks = looksOf(m);
+    if (lands) claude(c, turns(c, 7, 12));
+    for (let k = 0; k < (lands ? 1 : 3); k++) { const a = await svc.page({ backend: 'claude', sessionId: c, cwd: CWD, host: m.id, end: true, rs }, { offset: 0, limit: 50, rs }); said.push(a.refused || drawn(a.messages)); await looks.home(); }
+    return `${said.join(' ')}, ${looks.all.length} look, told: ${p.moved() || 'nothing'}`;
+  };
+  const LOOK = 'if (r0.end) refreshRemote(r0, { throttled: true });', ends = [await beside(true), await beside(false)], blind = await beside(true, copyOf(SERVICE, LOOK, '', 'no look at its end')), each = await beside(false, copyOf(SERVICE, LOOK, 'if (r0.end) refreshRemote(r0);', 'a look each'));
+  ok(ends[0] === '999, 1 look, told: v' && ends[1] === '999 999 999, 1 look, told: nothing', `asked for what is new at its end, the window hears of the file that landed by the look beside that answer: ${ends[0]}; three such asks: ${ends[1]}`, ends);
+  ok(blind === '999, 0 look, told: nothing' && each === '999 999 999, 3 look, told: nothing', `RED (no look): the agent's answers under the old cards, and nobody told: ${blind}; (a look each): ${each}`, { blind, each });
+  // …over ssh, where that machine's agent is away
+  const bySsh = async (HM) => {
+    const c = newId(), m = machine(hub, HM), srv = server(hub, m), [p, q] = [srv.page(), srv.page()]; m.away = m.ssh = true; claude(c, turns(c, 1, 3));
+    const a = await p.open('v', c); claude(c, turns(c, 7, 12)); const b = await q.open('w', c), rs = a.residentMark, told = p.moved(), old = await service(m).page({ backend: 'claude', sessionId: c, cwd: CWD, host: m.id, rs }, { offset: 0, limit: 50, rs });
+    return { drawn: `${drawn(a.messages)}, then ${drawn(b.messages)}`, told: told || 'nobody', old: old.refused || drawn(old.messages) };
+  };
+  const ssh = await bySsh(hub.HostManager), hushed = await bySsh(copyOf(HOSTS, [['      if (copyNowSsh && other) over?.();   // B-1309 step A3: as on the rung above\n', ''], ['      if (other) over?.(true, !copyNowSsh);\n', '']], null, 'that rung lands unsaid').HostManager);
+  ok(ssh.drawn === `${run(1, 3)}, then ${NEW}` && ssh.told === 'v' && ssh.old === MOVED, `a file that lands over ssh: the window drawn from the one before is told (${ssh.told}), and its older page is refused (${ssh.old})`, ssh);
+  ok(hushed.drawn === ssh.drawn && hushed.told === 'nobody', `RED (that road says nothing of it): it lands all the same, and told is ${hushed.told}`, hushed);
+  // THE FIRST LOAD of a live conversation meets the landing: what it read is the file before, so it goes at once, and its page draws the file that stands. Not
+  // noticed there, it is let go at the next attach; noticed at neither it stays for good
+  const first = async (WSH) => {
+    const c = newId(), m = machine(hub), srv = server({ ...hub, WSH }, m), p = srv.page(); claude(c, turns(c, 1, 3)); srv.live('sess-1', c);
+    srv.held = async () => { claude(c, turns(c, 7, 12)); await m.look(c); };
+    const a = await p.live('sess-1'); for (let k = 0; k < 50; k++) await new Promise((go) => setImmediate(go)); const then = p.order('sess-1');
+    return `${drawn(a.messages)} · ${then} · ${drawn((await p.live('sess-1')).messages)}`;
+  };
+  const AT_LOAD = ['((!agrees && s._copyLet !== now) || landedSince(s))) letCopyGo(s, sid);', '(!agrees && s._copyLet !== now)) letCopyGo(s, sid);'], AT_ATTACH = ['if (s0._historyLoaded && landedSince(s0) && !copyStandsNow(s0)) letCopyGo(s0, data.sessionId);', ''];
+  const meets = await first(hub.WSH), later = await first(copyOf(SOCKET, [AT_LOAD], null, 'its first load asks nothing')), never = await first(copyOf(SOCKET, [AT_LOAD, AT_ATTACH], null, 'nor its next attach'));
+  ok(meets === `${run(1, 3)} · let-go attached let-go · ${NEW}`, `a live conversation's first load meets the landing: ${meets}`, meets);
+  ok(later === `${run(1, 3)} · attached · ${NEW}` && never === `${run(1, 3)} · attached · ${run(1, 3)}`, `RED (not asked at the load): its page is told nothing: ${later}; (nor at the next attach): ${never}`, { later, never });
+  // a history let go for room has no mark any more: a file that lands later is no second letting go
+  const freed = async (R) => {
+    const c = newId(), m = machine(hub), srv = server(hub, m), p = srv.page(), H = R || hub.HR; claude(c, turns(c, 1, 3)); srv.live('sess-1', c); await p.live('sess-1'); m.hm.linkState = () => 'online';
+    if (R) R.wire({ activeSessions: srv.sessions, createSessionMessages: readersOf(hub), harnessOf: require(path.join(SRC, 'harnesses')).get, rebuildHistory: hub.NORM.rebuildHistory, serverSetting: () => undefined, hosts: m.hm });
+    p.say({ type: 'view-shown', sessionId: 'sess-1', shown: false }); H.setNow(() => Date.now() + 3600000);
+    let act; try { act = await H.releaseHistory(srv.sessions.get('sess-1'), 'sess-1'); } finally { H.setNow(null); }
+    const then = p.order('sess-1'); claude(c, turns(c, 7, 12)); await m.look(c); return `${act.why || 'done'} · ${then} · ${p.order('sess-1')}`;
+  };
+  const room = await freed(), marked = await freed(copyOf(RELEASE, '  session._copyMark = null;', '  ', 'its mark kept'));
+  ok(room === 'done · attached let-go · attached let-go' && marked === 'done · attached let-go · attached let-go let-go', `a history let go for room, then a file lands: ${room}; RED (its mark kept): ${marked}`, { room, marked });
+  // the hub's clock set back, and standing: a mark and the landing behind it are still one before the other, also where a record says a time that has not come yet
+  const NOTE = 'src/copy-stands.js', clock = (S) => {
+    const real = Date.now, t = real() - 3600000, [a, b] = ['c-7', 'c-6'].map((id) => ({ fp: path.join(COPIES, 'm7', `${id}.jsonl`), id })), moved = (x, mark) => S.movedSince('m7', 'claude', x.id, mark), out = [];
+    for (const x of [a, b]) S.readBy(x.fp, { host: 'm7', backend: 'claude', id: x.id }); S.tick(); Date.now = () => t;
+    try { for (let k = 0; k < 3; k++) { const mark = S.tick(); S.landed(a.fp, true); out.push(moved(a, mark) && !moved(a, S.tick()) ? 'told' : 'missed'); } S.landedAt(b.fp, t + 7200000); out.push(moved(b, S.tick()) ? 'for ever' : 'once'); } finally { Date.now = real; }
+    return out.join(' ');
+  };
+  const keepsTime = clock(copyOf(NOTE, 'const MAX = 512;', 'const MAX = 511;', 'a note of its own')), wall = clock(copyOf(NOTE, 'const tick = () => (_tick = Math.max(Date.now(), _tick + 1));', 'const tick = () => Date.now();', 'the clock\'s own time')), ahead = clock(copyOf(NOTE, '_tick = Math.max(_tick, Number(t)); keepLanded(', 'keepLanded(', 'the record\'s time not taken'));
+  ok(keepsTime === 'told told told once' && /missed/.test(wall) && wall.endsWith('for ever') && ahead === 'told told told for ever', `a clock set back that stands: each landing is behind the mark before it, and before the next one: ${keepsTime}; RED (the clock's own time): ${wall}; (a record's later time not taken): ${ahead}`, { keepsTime, wall, ahead });
+}
+
 console.log('— ⑤ a window the machine\'s agent drew, over a new start of the hub and over a new socket: from then on the hub\'s own list, and its pages with it');
 {
   // the hub's two sides and the page's own methods joined: the opener's first page, a page asked by the window, the answer to its attach. What it draws is counted, not drawn
@@ -240,6 +345,8 @@ console.log('— ⑥ an agent too old to give lines: its words on the row and in
     const bare = [row('device-agent-old', BareRow), bar('device-agent-old', BareBar)];
     ok(bare.every((x) => !x.door && x.said.includes('is too old to')) && opened.length === 2, 'RED (its door left out): the words alone, and no way on', bare);
     ok(silent.every((x) => !x.door && x.said.includes('did not answer') && !x.said.includes(UPDATE)), 'a machine that did not answer is not told to update', silent);
+    const other = [row('copy-moved'), bar('copy-moved')], nameless = [row('no-such-cause'), bar('no-such-cause')], CHANGED = 'have changed, and this hub does not have all of the new ones';
+    ok(other.every((x) => x.said.includes(CHANGED) && !x.door) && !other[1].said.includes('press Enter') && nameless.every((x) => !x.said.includes(CHANGED)), `lines of other files than the list's (step A3): the row and the bar say why, and the bar promises no try; RED (a cause without its sentence): ${nameless.map((x) => x.said).join(' / ')}`, { other, nameless });
     const reads = [line('agent-old'), await read1('agent-old'), toast('agent-old')], away = [line('unreachable'), await read1('unreachable'), toast('unreachable')], none = [line('agent-old', BareLine), await read1('agent-old', BareRead)];
     ok(reads.every((x) => x.door && x.said.endsWith('|' + UPDATE)) && reads.slice(0, 2).every((x) => x.said.includes('is too old to read this conversation\'s history')) && reads[2].asked === 'agent-old' && opened.join() === 'h-1,h-1,h-1,h-1,h-1', `…so do the line where the history would be, a search the reader refused, and the toast of a page: «${reads[0].said}»`, { reads, opened });
     ok(away.every((x) => !x.door) && none.every((x) => !x.door && x.said.includes('is too old to read')), 'RED (their door left out): the words alone; and none beside a machine that did not answer', { away, none });
