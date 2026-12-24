@@ -960,9 +960,38 @@ function heldProgramsOf(home, { sockDir = '/tmp', uid = typeof process.getuid ==
   return { holds, left };
 }
 
+/** THE CHATS VIBESPACE STARTED ON THIS MACHINE THAT STILL RUN (row B-fb3d, 主开发 r16834 / r16850), read by the device agent's snapshot child: an agent's own
+ *  record of a pipe chat, ~/.vibespace/<agent's folder>/state/sessions/<sid>.json — its program's pid and birth, and its start line. One is named only where
+ *  that very program lives (the birth proven) and no end is on record, and only from the folder of the agent this list is made for (`agent`, `ownAgentOf`): it attaches to no
+ *  other's. `conv` = the conversation a CLI with no lock file of its own was started to go on with (`startedToGoOn`); a Claude one is told by its lock, on the row. `fork` = the
+ *  one a Claude fork was made from: its lock may name that one until its first message (writer-sweep.js vs_rec_forks). Nothing else of the start line leaves this function: it names
+ *  an account's folder. → { chats: [{ sid, pid, start, conv, fork? }], left } · null = a folder that could not be read: nothing is said, never «none» */
+const CHAT_RECORDS_MAX = 200, CHAT_RECORD_BYTES = 256 * 1024;
+/** the ChatGPT conversation a start line goes on with, '' = none: a new one, or a fork, whose parent it only reads */
+const startedToGoOn = (line) => (/\bCODEX_WEBUI_FORK=1/.test(line) ? '' : (/\bCODEX_WEBUI_RESUME_ID=([0-9A-Za-z_-]{1,200})/.exec(line) || [])[1] || '');
+/** the conversation a Claude start line is a FORK of, '' = it is none: the flag stands right behind the id it resumes, as the adapter writes it */
+const startedAsForkOf = (line) => (/--resume[^0-9A-Za-z]*([0-9A-Za-z_-]+)['", ]*--fork-session/.exec(line) || [])[1] || '';
+/** the folder of the agent whose environment this is, its name alone (the same rule in sh: src/writer-sweep.js ownAgentFn; src/agentd/agentd.js ROOT) */
+const ownAgentOf = (env = {}) => String(env.VIBESPACE_DEVICE_ROOT || env.VIBESPACE_AGENTD_ROOT || 'agentd').replace(/[/\\]$/, '').split(/[/\\]/).pop() || 'agentd';
+function chatRunsOf(home, agent = 'agentd') {
+  const dir = path.join(home, '.vibespace', agent, 'state', 'sessions'), found = [];
+  let names = []; try { names = fs.readdirSync(dir); } catch (e) { return e && e.code === 'ENOENT' ? { chats: [], left: 0 } : null; }
+  for (const n of names) if (n.endsWith('.json') && HELD_SID.test(n.slice(0, -5))) { try { const st = fs.statSync(path.join(dir, n)); if (st.isFile() && st.size <= CHAT_RECORD_BYTES) found.push([path.join(dir, n), n.slice(0, -5), st.mtimeMs]); } catch { } }
+  const left = Math.max(0, found.length - CHAT_RECORDS_MAX), chats = [];
+  for (const [f, sid] of found.sort((x, y) => y[2] - x[2]).slice(0, CHAT_RECORDS_MAX)) {
+    try {
+      const m = JSON.parse(fs.readFileSync(f, 'utf8')), pid = Number(m.childPid);
+      if (m.exited !== undefined || !(pid > 1) || !PI.shownStart(m.startTime)) continue;   // an end on record costs no look at a birth (a Mac runs one `ps` for each)
+      const line = (Array.isArray(m.cmd) ? m.cmd : []).join(' '), fork = startedAsForkOf(line);
+      if (PI.tokenVerdict(pid, m.startTime, '') === 'same') chats.push({ sid, pid, start: m.startTime, conv: startedToGoOn(line), ...(fork ? { fork } : {}) });
+    } catch { }   // no such process, a record half written: no way back to that one
+  }
+  return { chats, left };
+}
+
 /**
  * interpretDiscoveryLines — the ONE interpretation of the discovery fact
- * lines (OS/LOCK/LT/J/H/N/T/C/HC/NC/SC/CO/K/HOLD) into resumable session cards. It was ~120 lines
+ * lines (OS/LOCK/LT/J/H/N/T/C/HC/NC/SC/CO/K/HOLD/CHAT) into resumable session cards. It was ~120 lines
  * inline in hosts.discoverSessions; extracting it (R5 step 2 of
  * docs/design-three-tier.md) lets the DEVICE compute its own claims (the
  * `discovery.v2` op) with the byte-identical logic the server used to run
@@ -986,6 +1015,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
   const startOf = new Map(); // B-55ac: a live lock's pid -> the start THAT machine read of the process under it (LT lines)
   let mac = false; // …and whether that machine says it is a Mac (the OS line; an older agent says nothing): lockOutlived
   const realOf = new Map(); // B-16d7: a listed cwd -> the real path THAT machine resolved (R lines; only when they differ)
+  const chatByProc = new Map(), chatByConv = new Map(); // B-fb3d (CHAT lines): the same of a chat VibeSpace started there that still runs -> its record's id
   const heldByProc = new Map(), heldByConv = new Map(); // B-fb3d (HOLD lines): «pid start» of a held program, and the conversation it was started to resume -> its holder
   for (const line of out.split('\n')) {
     if (line.startsWith('K ')) {
@@ -1010,6 +1040,14 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
         if (!HELD_SID.test(sid)) continue;
         if (Number(h.pid) > 1 && PI.shownStart(h.start)) heldByProc.set(`${Number(h.pid)} ${h.start}`, sid);
         if (typeof h.conv === 'string' && h.conv) heldByConv.set(h.conv.toLowerCase(), sid);
+      } catch { }
+    }
+    else if (line.startsWith('CHAT ')) {
+      try {
+        const t = line.indexOf('\t'), sid = line.slice(5, t), c = JSON.parse(line.slice(t + 1));
+        if (!HELD_SID.test(sid)) continue;
+        if (Number(c.pid) > 1 && PI.shownStart(c.start)) chatByProc.set(`${Number(c.pid)} ${c.start}`, { sid, fork: typeof c.fork === 'string' ? c.fork : '' });
+        if (typeof c.conv === 'string' && c.conv) chatByConv.set(c.conv.toLowerCase(), sid);
       } catch { }
     }
     else if (line.startsWith('J ')) {
@@ -1102,7 +1140,9 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
   for (const lock of locks) dirGroup(encode(lock.cwd)).locks.push(lock);
   // B-fb3d: the holder of the very process a lock names (its number AND the start that machine reads under it now) — the row then says which
   // (`heldSid`: a way back into the running program, src/lib/session-card.js). Never `keeperSid`: that is another road's, and its card reads STOPPED
-  const heldOf = (l) => { const now = lockNowStart(l, startOf), sid = now && heldByProc.get(`${Number(l.pid)} ${now}`); return sid ? { heldSid: sid } : {}; };
+  // `chatSid`: the same of a chat's program (the agent's own record of it); never beside a `heldSid`, one process has one keeper; a fork whose lock still names the conversation it
+  // was made from is none of that one's (its own card names it from its first message on)
+  const heldOf = (l) => { const now = lockNowStart(l, startOf), sid = now && heldByProc.get(`${Number(l.pid)} ${now}`), chat = now && !sid && chatByProc.get(`${Number(l.pid)} ${now}`); return sid ? { heldSid: sid } : chat && !(chat.fork && chat.fork === l.sessionId) ? { chatSid: chat.sid } : {}; };
   const claimed = new Set(); // jsonl paths
   const runningIds = new Set();
   const sessions = [];
@@ -1179,6 +1219,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
     const running = codexOpen.has(key);
     const card = { sessionId: r.tid, backend: 'codex', cwd: r.cwd || null, name: r.name || null, status: running ? 'remote-running' : 'remote-stopped', host: hostId, hostName: hostName, mtime: r.mtime };
     if (running && heldByConv.has(key)) card.heldSid = heldByConv.get(key);   // B-fb3d: codex keeps no lock of its own — the conversation its holder was started to resume, as FIND reads it
+    else if (running && chatByConv.has(key)) card.chatSid = chatByConv.get(key);   // …and of a chat: the one its start line went on with (startedToGoOn)
     // A SUB-AGENT (or review) thread says so, with its parent — the listing
     // and the sidebar's agent-kind filter treat it exactly like a local one.
     // Its NC name would be the PARENT's first message (a v2 child copies the
@@ -1238,7 +1279,7 @@ async function realCwdsOf(snap, { eachMs = 1000, budgetMs = 3000, fsp = fs.promi
 
 /**
  * synthesizeDiscoveryLines — device SNAPSHOT (raw facts) → the LOCK/J/H/N/TT/T/
- * C/HC/NC/SC/CO/HOLD line format interpretDiscoveryLines consumes. It was inline in
+ * C/HC/NC/SC/CO/HOLD/CHAT line format interpretDiscoveryLines consumes. It was inline in
  * hosts.discoverSessions; extracted with the interpreter (R5) so the whole
  * chain (snapshot → synthesize → interpret) can run ON the device — the
  * `discovery.v2` op — with byte-identical logic. The ssh script emits these
@@ -1264,6 +1305,7 @@ function synthesizeDiscoveryLines(snap) {
   }
   for (const p of (snap?.codexOpen || [])) lines.push(`CO ${p}`); // S3: open rollouts = running threads
   for (const h of (Array.isArray(snap?.holds) ? snap.holds : [])) if (h && HELD_SID.test(String(h.sid))) lines.push(`HOLD ${h.sid}\t${JSON.stringify({ pid: h.pid, start: h.start, conv: h.conv })}`); // B-fb3d; an older agent's snapshot has no such list: nothing is said
+  for (const c of (Array.isArray(snap?.chats) ? snap.chats : [])) if (c && HELD_SID.test(String(c.sid))) lines.push(`CHAT ${c.sid}\t${JSON.stringify({ pid: c.pid, start: c.start, conv: c.conv, ...(c.fork ? { fork: c.fork } : {}) })}`); // …the chats VibeSpace started there; an older HUB reads no such line
   for (const e of (Array.isArray(snap?.realCwds) ? snap.realCwds : [])) { const [c, r] = Array.isArray(e) ? e : []; if (typeof c === 'string' && typeof r === 'string' && !/[\t\n\r]/.test(c + r)) lines.push(`R ${c}\t${r}`); } // B-16d7: the device's own real paths
   return lines.join('\n');
 }
@@ -1352,7 +1394,7 @@ module.exports = {
   snapshotChildVerdict, snapshotReply, DISCOVERY_ANSWER_MS, DISCOVERY_STUCK_MS,
   pickLockFiles, DISCOVERY_LOCKS_MAX, DISCOVERY_LOCK_FILE_MAX, DISCOVERY_CODEX_OPEN_MAX, DISCOVERY_CHILD_MAX_BYTES, // B-5278 unit 2, part 3
   cwdsToResolve, realCwdsOf, // B-16d7: one list for both roads, the device's bounded resolver
-  heldProgramsOf, HELD_MARKS_MAX, // B-fb3d: the programs held for a paired terminal (the snapshot child's read)
+  heldProgramsOf, HELD_MARKS_MAX, chatRunsOf, ownAgentOf, CHAT_RECORDS_MAX, startedToGoOn, startedAsForkOf, // B-fb3d: the programs held for a paired terminal, the chats VibeSpace started there (the snapshot child's reads)
   extractTailIds, nameFromUserRecord, nameFromUserLine, nameFromText, titleFromRecord, titleFromText, titleLinesOf, TITLE_NEEDLE, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pidLooksClaude, lockStart, interpretDiscoveryLines, synthesizeDiscoveryLines, NAME_MAX,
   // S3 (codex facts + zstd rollouts)
   deriveCodexSessionName, nameFromCodexUserLine,

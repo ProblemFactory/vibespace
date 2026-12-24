@@ -426,18 +426,21 @@ export function installSessionLifecycle(App, ctx = {}) {
         // the layout (userL lost "Mega Fish 训练" this way). Flip the shell
         // into the view-only pipeline with a REAL viewSession openSpec so the
         // window shows history + Resume and persists/syncs like any other.
-        const rescueViewOnly = () => {
+        const keepWindow = () => {   // …and before each dialog below, which may stand for hours: a page reloaded meanwhile opens this window again, as that history
           winInfo._openSpec = {
             action: 'viewSession', sessionId: resumeId, backend,
             backendSessionId: resumeId, sessionKey: `${backend}:${resumeId}`,
-            hostId: hostId || undefined, cwd: cwd || '', name: sessionName || '',
+            hostId: hostId || msg.hostId || undefined, cwd: cwd || '', name: sessionName || '',   // the machine is the hub's word where this window named none
           };
           this.wm.setTitle(winInfo.id, `${sessionName || resumeId.slice(0, 8)} — ${cwd || ''}`);
-          this._viewIntoWindow(winInfo, { backend, backendSessionId: resumeId, cwd, name: sessionName, hostId });
+          this.layoutManager?.scheduleAutoSave?.();
+        };
+        const rescueViewOnly = () => {
+          keepWindow();
+          this._viewIntoWindow(winInfo, { backend, backendSessionId: resumeId, cwd, name: sessionName, hostId: hostId || msg.hostId });
           this.sessions.get(winInfo.id)?._renderers?.appendSystem(text);
           // …and the message this resume carried stands there, for nobody was sent it: not where it waits for the vault, nor where the bar says it (`standsBar`)
           if (createArgs.initialMessage && !msg.resumesAtUnlock && !(msg.code === 'held-running' && msg.heldSid)) this.sessions.get(winInfo.id)?._renderers?.appendSystem(`${t('Your message was not sent:')}\n${createArgs.initialMessage}`);
-          this.layoutManager?.scheduleAutoSave?.();
           try { track('event', 'create-failed-rescued'); } catch { }
         };
         // B-fb3d (主开发 r16837): the two dialogs below may stand for hours. A press that asked for the end of whichever program runs there asks, by their yes, for the end of the one
@@ -466,6 +469,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           // saw it — "还是resume不了"). Decline falls back to the rescued
           // view + the bar, exactly the old behavior.
           if (msg.transcriptKnown) {
+            keepWindow();
             showConfirmDialog({
               title: t('Conversation found — retry now?'),
               message: t('The last resume failed because the CLI looked in the wrong folder, but this conversation\u2019s transcript EXISTS — nothing is lost. Retry the resume right now (this skips the retry cooldown)?'),
@@ -524,6 +528,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // false premise that its files still exist.
         if (msg.code === 'cwd-missing' && resumeId && !recreateCwd && sessionMode === 'chat' && !fork) {
           const missingCwd = msg.cwd || cwd || '';
+          keepWindow();
           showConfirmDialog({
             title: t('Working directory is gone'),
             message: `${missingCwd}\n\n` + t('This folder no longer exists on {machine}. You can recreate it as an EMPTY folder and resume — but every file the agent worked with there is GONE and is not coming back. The agent will be told the folder was recreated empty.', { machine: msg.hostName || t('this machine') }),
@@ -545,6 +550,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // The yes is that person's ask for its end (`endHeld`: that very program) and starts what the press would have started (`instead`: a way back names no
         // account, and its start is not one on the default). A resume nobody pressed, or one of many, asks nobody: its refusal stands as any other's
         if (msg.code === 'held-lost' && msg.heldSid && resumeId && !fork && (winInfo._joinedByPress || (!quiet && !amongMany && !restartOf?.alone))) {
+          keepWindow();
           showConfirmDialog({
             title: t('End the program that still runs?'),
             message: t('This conversation’s program still runs on {machine}, but nobody can read or answer it. If it is in the middle of a turn, that turn is cut.', { machine: i18nParams(msg.i18n).machine || t('another machine') }),
@@ -564,6 +570,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // (a chat's run has its two ways in a bar over its history, below: `heldIn`)
         const standsBar = () => { if (msg.code === 'held-running' && msg.heldSid && (hostId || msg.hostId)) this.sessions.get(winInfo.id)?._showRunStandsBar?.(this._runStandsWays(winInfo, { ...createArgs, mode: sessionMode, hostId: hostId || msg.hostId }, { sid: msg.heldSid, heldIn: msg.heldIn, noBack: msg.noBack === true, noEnd: msg.noEnd === true, why: text })); };   // the machine is the hub's word where this window named none
         if (msg.code === 'held-running' && msg.heldIn !== 'chat' && msg.heldSid && resumeId && !fork && !createArgs.initialMessage && (winInfo._joinedByPress || !(quiet || amongMany || restartOf?.alone))) {
+          keepWindow();
           showConfirmDialog({ title: t('Go back into its terminal?'), message: text, confirmText: t('Go back into it'), cancelDefault: true }).then((ok) => {
             if (!this._winIs(winInfo)) return; // the answer came after the window was re-made / closed (r3 N4)
             if (!ok) { rescueViewOnly(); standsBar(); return; }
@@ -1619,7 +1626,7 @@ export function installSessionLifecycle(App, ctx = {}) {
   },
   /** is session `webuiId` a fork that waits for its first message (it names its source's id until then)? row B-34bd */
   _isWaitingFork(webuiId) { return !!webuiId && (this.sidebar?._allSessions || []).some((s) => s.early?.fork && s.webuiId === webuiId); },
-  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, endHeld, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null } = {}) {
+  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, heldSid, chatSid, endHeld, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, landed = false, modelKept = false, bulk = false, amongMany = false, unknownOk = false, openAt = null, goOn = null } = {}) {
     const shown = this.wm.activeWindowId; // the window the person is in, before anything here moves the focus (r4 N3)
     this._closeSidebarOnMobile();
     const targetBackendId = backendSessionId || sessionId;
@@ -1638,8 +1645,10 @@ export function installSessionLifecycle(App, ctx = {}) {
     // a kept row): the mode it names, and the account that is SAVED with the conversation, are a start's, and nothing starts. A restart ended its own run first (`excludeWebuiId`); a press
     // that asks for its end is no way back; nor is one with an account PICKED for it (the Resume bar's; r16767): that is a start on it, which the hub refuses by name
     const picked = accountId !== undefined && accountId !== this.sidebar?.getSessionConfig?.({ backend, sessionId, backendSessionId: targetBackendId })?.account;
-    const led = !heldSid && !excludeWebuiId && !endHeld && !picked && !initialMessage && hostId ? wayBackOn(this.sidebar?._remoteHostState?.(hostId), backend, targetBackendId) : null;   // (nor one that carries a message: a terminal takes none)
-    if (led) heldSid = led;
+    // (nor one that carries a message: a terminal takes none, and the words of a chat's go to the hub's own look) A CHAT that still runs on its machine is gone back into by the same rule (r16834)
+    const there = !heldSid && !chatSid && !excludeWebuiId && !endHeld && !picked && !initialMessage && hostId ? this.sidebar?._remoteHostState?.(hostId) : null;
+    const led = wayBackOn(there, backend, targetBackendId), ledChat = led ? null : wayBackOn(there, backend, targetBackendId, 'chatSid'), intoChat = heldSid || led ? null : chatSid || ledChat;
+    if (led || intoChat) heldSid = led || intoChat;
     // B-f64b cure (主开发 11:47Z, as if a must): A ROW WHOSE LIVENESS IS NOT KNOWN YET IS NEVER STARTED UNASKED — a codex the person
     // runs in another terminal may be it (a second CLI on one transcript). Unattended or bulk (`stay`): nothing starts; a person's
     // own press: «still checking» is said first, and only a yes starts it
@@ -1744,7 +1753,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // chainless first, and a card resume of a grouped row on a desktop not visited dissolved the group on the hub)
     if (row) dm?.reopenedRow?.(row.id, row.desk);
 
-    const sessionMode = heldSid ? 'terminal' : mode || (this.settings.get('session.defaultMode') ?? 'chat');   // B-fb3d: the program it goes back into is a terminal's
+    const sessionMode = heldSid ? (intoChat ? 'chat' : 'terminal') : mode || (this.settings.get('session.defaultMode') ?? 'chat');   // B-fb3d: the program it goes back into is a terminal's, or a chat's
     // Apply persisted per-session config (gear popover) for any param the caller
     // didn't specify — covers card click, resume-all, chat resume bar, etc.
     const savedCfg = this.sidebar?.getSessionConfig?.({ backend, sessionId, backendSessionId: targetBackendId }) || {};
@@ -1754,7 +1763,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const contextTask = this.sidebar?._getSessionTasks?.({ backend, backendSessionId: targetBackendId })?.[0];
     // THE WAY BACK (B-fb3d, r16717) names no account, whatever is said below, and saves none from its answer: that program keeps its own. `instead` = what a start would be, for the
     // case that it must end first (r16746) or is gone (`led`: this page's list named it, no press on its card)
-    const goesBack = (a) => (heldSid ? { ...a, heldSid, accountId: undefined, onCreateResult: undefined, instead: { led: !!led, accountId: a.accountId, onCreateResult: a.onCreateResult, mode: mode || (this.settings.get('session.defaultMode') ?? 'chat') } } : a);
+    const goesBack = (a) => (heldSid ? { ...a, heldSid, accountId: undefined, onCreateResult: undefined, instead: { led: !!(led || ledChat), accountId: a.accountId, onCreateResult: a.onCreateResult, mode: mode || (this.settings.get('session.defaultMode') ?? 'chat') } } : a);
     const created = this.createSession(goesBack({
       cwd,
       name: sessionName,
@@ -1822,7 +1831,7 @@ export function installSessionLifecycle(App, ctx = {}) {
   // accounts list (login-expiry's loginState), the usage route's logins (login-state's `since`), the host's verdicts — so
   // a pinned account that cannot serve is said IN THE RESUME BAR with its two doors, not by a create failing into a toast.
   _resumeAccountVerdict({ backend = 'claude', backendSessionId, hostId } = {}) {
-    if (hostId && wayBackOn(this.sidebar?._remoteHostState?.(hostId), backend, backendSessionId)) return { ok: true };   // B-fb3d: the press goes back into a running program, which no account is chosen for
+    if (hostId && ['heldSid', 'chatSid'].some((of) => wayBackOn(this.sidebar?._remoteHostState?.(hostId), backend, backendSessionId, of))) return { ok: true };   // B-fb3d: the press goes back into a running program, which no account is chosen for
     const acc = this._accounts || {};
     if (!backendFeatureCaps(backend).accounts || !backendSessionId) return { ok: true };
     const saved = this.sidebar?.getSessionConfig?.({ backend, backendSessionId }) || {};

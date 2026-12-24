@@ -145,6 +145,17 @@ function buildRemoteExec({ cwd, shq, pre = '', browser = '', resolve = '', token
  *  side; a secret read from its 0600 file by $(cat), never a value in argv. Both ride buildRemoteExec's acctEnv / tokenAssign. */
 const acctFolderAssign = (envVar, dir) => `${envVar}="${dir}" `;
 const acctSecretAssign = (name, file) => `${name}="$(cat "${file}")" `;
+/** WHICH ACCOUNT A CHAT THAT STILL RUNS THERE WAS STARTED ON (row B-fb3d, 主开发 r16850 (2)), read on that machine: sh text, `vs_rec_acct <record>`, the record a
+ *  device agent keeps of a pipe chat (its start line, as JSON). It reads back the two shapes above and nothing else, where buildRemoteExec writes them: between
+ *  the unset and the mark, beside the run's own token and editor (a folder's name or a prompt that quotes such a line holds no mark of this form: its quotes are
+ *  escaped). ONE word: the account's id · `-` = the line names none, the machine's own login · `?` = not known (an older hub's line, the old keeper's record,
+ *  which holds only the program after its `--`, two accounts, a folder that is no account's, any other text there). Never a folder, a file name or a piece of the record */
+const RUN_ACCOUNT_FN = `vs_rec_acct() {
+  vs_ra=$(sed -n "s/.*${AMBIENT_OAT_UNSET.replace(/[/.]/g, '\\$&')}\\(.*\\)${HANDED_MARK}='[A-Za-z0-9_,]*' exec env .*/=\\1/p" "$1" 2>/dev/null | head -n 1 | sed -e 's/VIBESPACE_SESSION_TOKEN=\\\\"[$](cat \\\\"[^"]*\\\\")\\\\" //' -e 's/EDITOR=\\\\"[^"]*\\\\" //')
+  case "$vs_ra" in '') echo '?'; return 0 ;; '=') echo '-'; return 0 ;; esac
+  vs_ra=$(printf '%s\\n' "$vs_ra" | sed -n -e 's/^=[A-Za-z_][A-Za-z0-9_]*=\\\\"[$]HOME\\/\\.vibespace\\/[A-Za-z0-9_-]*\\/\\([a-z][a-z]*-[0-9a-f][0-9a-f]*\\)\\\\" $/\\1/p' -e 's/^=[A-Za-z_][A-Za-z0-9_]*=\\\\"[$](cat \\\\"[^"]*\\/\\.vibespace\\/\\([a-z][a-z]*-[0-9a-f][0-9a-f]*\\)\\.key\\\\")\\\\" $/\\1/p')
+  echo "\${vs_ra:-?}"
+}`;
 /** THE KEEPER ROAD'S TAIL (ssh chat's keeper fallback): ` node <keeper> run <sid> __VS_OFFSET__` — a resume — or with ` -- <cmd> …`
  *  a start (`cmd` = the program and its args, each already quoted by the caller). */
 const keeperRunTail = ({ sid, shq, cmd = null }) => ` node "$HOME/.vibespace/bin/vibespace-remote-keeper" run ${shq(sid)} __VS_OFFSET__ --caps mayrun` + (cmd ? ' -- ' + cmd.join(' ') : '');   // B-0bd4 U2 (r7574 (1)): the hub's wrappers read the may-live sentinel
@@ -278,4 +289,4 @@ function saveScriptOf({ syncFile } = {}) {
   return script;
 }
 
-module.exports = { REMOTE_PRELUDE, shqSh, saveScriptOf, saveArgsOf, TOOLS_ON_PATH, nodeFinder, agentNodeOf, buildRemoteShellPrelude, buildRemoteExec, remoteWrittenNames, acctFolderAssign, acctSecretAssign, keeperRunTail, AMBIENT_OAT_UNSET, sessionCwdExport };
+module.exports = { REMOTE_PRELUDE, shqSh, saveScriptOf, saveArgsOf, TOOLS_ON_PATH, nodeFinder, agentNodeOf, buildRemoteShellPrelude, buildRemoteExec, remoteWrittenNames, acctFolderAssign, acctSecretAssign, RUN_ACCOUNT_FN, keeperRunTail, AMBIENT_OAT_UNSET, sessionCwdExport };

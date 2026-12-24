@@ -421,7 +421,7 @@ function dialLadder(c) {
               // by its record, a chat's run by the sweep alone, once both looks let the start go. So a start that goes into no run there asks for the terminal FIRST, as a terminal's own does:
               // the other way round each yes was met by the other one's refusal, and nothing was ever ended
               const heldFirst = !!endAsked || !goesInto(data);
-              // …A START THAT NAMES AN ACCOUNT may yet go into the run there, where that run's own record names the same one (row B-8604, `paysThere`). That is known of a run and of nothing else, so
+              // …A START THAT NAMES AN ACCOUNT may yet go into the run there, where that run is on the very one (`onThatLogin`; row B-8604, r16850). That is known of a run and of nothing else, so
               // the run is looked for before the terminal is asked about, and the one answer serves both: gone into, the terminal beside it is left alone, as with no account; else it is said first, as ever.
               // With no account a run that is met answers the start by itself, and the terminal is asked about only where none is
               let run = endAsked ? undefined : await chatThere();

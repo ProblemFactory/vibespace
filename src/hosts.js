@@ -26,7 +26,7 @@ const HOSTS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v);   
 const READ_WAITS_MAX = 256;   // 主开发 01:20Z (4): the waits for a held hosts.json's read are BOUNDED (keyed ones replace: one a key)
 const crypto = require('crypto');
 const SOCK = require('./sock-path.js');   // B-3767 unit 2: THE folder verdict (ensureSocketDir) for the ssh control folder
-const { REMOTE_PRELUDE, nodeFinder, agentNodeOf } = require('./remote-shell.js');
+const { REMOTE_PRELUDE, nodeFinder, agentNodeOf, RUN_ACCOUNT_FN } = require('./remote-shell.js');
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies that stand still, this hub's own note
 const RC = require('./remote-command.js');   // B-3972: the one road a command takes to another machine's login shell
 // 主开发 r14059 F1 (B-3972 S1): THE FOLDER FIELD's ASK NEVER DIES OF ITS LENGTH on the ssh road — its paths ride the one builder, whose bound
@@ -228,8 +228,12 @@ const discoveryCodeOf = (e) => (e && typeof e.code === 'string' && /^discovery-/
 // second time while the first walks on. The hub goes to its last list with the device's reason at once. A child that failed or
 // could not start is another matter: the ssh rung's shell walk is a different road, and it is still tried.
 const NO_SECOND_WALK = new Set(['discovery-slow', 'discovery-timeout', 'discovery-too-large']);
-/** B-fb3d: a row names a holder (`heldSid`) only on a machine paired by its own link: the same machine reached over ssh too has no road back into it */
-const heldOnDial = (h, rows) => { if (h.transport !== 'dial') for (const s of rows) if (s) delete s.heldSid; };
+/** B-fb3d: a row names a way back only where its road has one. A terminal's holder (`heldSid`): on a machine paired by its own link (the same machine reached over ssh too has no road
+ *  into it); a chat's run (`chatSid`): not on a paired one where the harness's chats are not carried there (the descriptor's `deviceChatRefusal`, ChatGPT's) */
+const waysOnRoad = (h, rows) => {
+  const noChat = (s) => { try { return typeof require('./harnesses').get(s.backend || 'claude').spawn.deviceChatRefusal === 'function'; } catch { return false; } };
+  for (const s of rows) if (s) { if (h.transport !== 'dial') delete s.heldSid; else if (s.chatSid && noChat(s)) delete s.chatSid; }
+};
 const staleSessions = (sessions, stale) => { const at = Date.now() - Math.max(0, Number(stale && stale.ageMs) || 0); return sessions.map((x) => ({ ...x, stale: true, staleAt: at, staleWhy: (stale && stale.why) || undefined })); };
 const usageScanBound = (L) => ({ maxBytes: Math.floor(L.maxBuffer / 2), maxMs: Math.floor(L.timeoutMs / 3) });
 // …and a harvest that failed backs off: 1 min, doubling, at most 30 min (a forced harvest — the owner's own ask — goes)
@@ -3151,11 +3155,15 @@ class HostManager {
   // `store.runHolder`: Codex, by the history it holds open); asked where the records named none. `protectSids` = this hub's own live windows of that
   // harness there that run ANOTHER conversation now (src/resume-store.js `onOther`): their runs are none of it where a start line names it (the program
   // copied it by itself) or an open history does. Two answers are of this moment and stand beside that list: `lock`, the program's own lock
-  // file names this conversation, and `part`, a helper's thread that run holds. `press` = a person's press: it alone
+  // file names this conversation, and `part`, a helper's thread that run holds. `press` = a person's press (a page's create, r16950): it alone
   // carries consent past that machine's Hub automation list (src/hub-act-policy.js), as the press itself would. `by` = whose press or reply it is, a
   // person's alone: a start nobody pressed asks as this hub, so an asking machine files its one standing notice and no card a resume (B-fb3d, r16837). The answer: { sid, kind, all } — `all` = every run of it
-  // that stands, `part` = this thread is a helper's, inside that run
-  async findKeeperFor(id, conversationId, { backend = null, protectSids = [], press = false, by = '', onWait = null, bound = null, settled = false } = {}) {
+  // that stands, `part` = this thread is a helper's, inside that run. Whose login a run is on, by that machine's own record of it (r16850): `account` = that account's id,
+  // `own` = the machine's own login, neither = not known. `apart` = it lives, and this road has no way into it: another agent of that machine keeps it (one machine reached by ssh
+  // AND paired, or paired with two hubs), or a paired machine's old keeper does: no window goes into it from here, its end alone can be asked for
+  // `terminals` (a harness's lock folder or '', src/resume-store.js locksOf; over ssh only): the same call asks which terminals of this conversation the machine HOLDS (src/spawn/dial-hold.js
+  // FIND: opened through its pairing, each under dtach there) → the answer's `terminals`, parseFind's, where no run stands too. On a paired road src/server/dial-holds.js asks for them
+  async findKeeperFor(id, conversationId, { backend = null, protectSids = [], press = false, by = '', onWait = null, bound = null, settled = false, terminals = null } = {}) {
     if (!/^[\w-]+$/.test(conversationId)) return null;
     const h = this.get(id);
     if (!h) return null;
@@ -3175,7 +3183,8 @@ class HostManager {
     // Resume was refused as the machine not responding, every time. The text is src/writer-sweep.js runLookScript, beside the sweep it comes before
     try {
       const { runLookScript, RUN_LOOK_END } = require('./writer-sweep');
-      const holder = (backend && require('./harnesses').get(backend).store?.runHolder) || '';
+      const holder = (backend && require('./harnesses').get(backend).store?.runHolder) || '', look = runLookScript(holder, RUN_ACCOUNT_FN);
+      const DH = terminals === null || h.transport === 'dial' ? null : require('./spawn/dial-hold'), held = DH && DH.findSpec({ conversationId, locks: terminals }).args;
       // SESSION-ESTABLISHING (review catch, do not re-bound BELOW 15s): this
       // probe decides ADOPT-a-live-claude vs sweep+respawn — a deadline here
       // reads as "no live keeper" and the writer sweep then SIGTERMs the
@@ -3183,10 +3192,13 @@ class HostManager {
       // documented invariant (the ssh leg was 10s, below the bar the dial
       // leg already honored — 2.271.0 audit T1-1/T1-7). With a holder's scan (the
       // whole open-file table, as the sweep that comes next reads it) the sweep's bound: 20s
-      const out = String(await this._hostShell(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', runLookScript(holder), 'sh', conversationId]), { timeoutMs: holder ? 20000 : 15000, by: /^human:/.test(by || '') ? by : undefined, consent: press === true }) || '');   // a refusal of the builder: a probe failure (the sentinel below)
+      const out = String(await this._hostShell(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', held ? `${look}\n${held[1]}` : look, 'sh', conversationId, ...(held ? held.slice(4) : [])]), { timeoutMs: holder ? 20000 : 15000, by: /^human:/.test(by || '') ? by : undefined, consent: press === true }) || '');   // a refusal of the builder: a probe failure (the sentinel below)
       if (!out.split('\n').some((l) => l.trim() === RUN_LOOK_END)) throw new Error('the look for the run of this conversation did not run to its end');
-      const hits = out.split('\n').map((l) => /^(agentd|keeper)\|(\w[\w-]*)(?:\|(held|part|lock))?$/.exec(l.trim())).filter((m) => m && (!protectSids.includes(m[2]) || /^(?:lock|part)$/.test(m[3])))
-        .map(([, kind, sid, how]) => ({ kind, sid, ...(how === 'part' ? { part: true } : {}) })).sort((x, y) => (x.kind === 'agentd' ? 0 : 1) - (y.kind === 'agentd' ? 0 : 1));
+      const inTerm = DH && DH.parseFind(out); if (DH && !inTerm) throw new Error('the look for a terminal of this conversation did not run to its end');
+      const rank = (x) => (x.apart ? 2 : x.kind === 'agentd' ? 0 : 1);
+      const hits = out.split('\n').map((l) => /^(agentd|keeper|apart)\|(\w[\w-]*)(?:\|(held|part|lock))?(?:\|@(-|\?|[a-z]+-[0-9a-f]+))?$/.exec(l.trim())).filter((m) => m && (!protectSids.includes(m[2]) || /^(?:lock|part)$/.test(m[3])))
+        .map(([, kind, sid, how, on]) => ({ kind: kind === 'keeper' ? kind : 'agentd', sid, ...(kind === 'apart' || (kind === 'keeper' && h.transport === 'dial') ? { apart: true } : {}), ...(how === 'part' ? { part: true } : {}), ...(on === '-' ? { own: true } : on && on !== '?' ? { account: on } : {}) }))
+        .sort((x, y) => rank(x) - rank(y));   // a run this road has a way into comes first; newest transport first: an agentd one before a legacy keeper's
       // A RUN WHOSE END IS STILL OUT (`endOut`, row B-a621) is met by nobody before that end is over: waited for, then all of it is asked again (`settled`) — ended: none;
       // not ended there: met as ever. Over the bound: no answer to that end, so nothing is started and nothing is gone into. Another end out by then has what the bound has left
       const outs = hits.map((x) => this._endsOut?.get(`${id} ${x.sid}`)).filter(Boolean);
@@ -3198,17 +3210,16 @@ class HostManager {
           try { onWait?.(0); } catch { }
         }
         if (!over) throw Object.assign(new Error('the end asked for the run of this conversation is not answered yet'), { code: 'end-out' });   // the machine did answer the look: said as that (dial-holds.js lookRefused)
-        return await this.findKeeperFor(id, conversationId, { backend, protectSids, press, by, onWait, bound, settled: true });
+        return await this.findKeeperFor(id, conversationId, { backend, protectSids, press, by, onWait, bound, settled: true, terminals });
       }
-      // newest-transport first: an agentd hit wins over a legacy keeper one
-      return hits.length ? { ...hits[0], all: hits } : null;
+      return hits.length || inTerm ? { ...hits[0], all: hits, ...(inTerm ? { terminals: inTerm } : {}) } : null;
     } catch (e) {
       // CRITICAL DISTINCTION (2.271.0, the sweep-kills-healthy-claude class):
       // a FAILED probe (timeout/host lag) must NOT read as "no keeper" — the
       // caller would sweep+respawn and SIGTERM the surviving claude it should
       // have adopted, corrupting the transcript with a second writer. Return a
       // distinct sentinel so every consumer can refuse-and-retry instead.
-      return { error: true, reason: String(e?.message || e), ...(e && e.code ? { code: e.code, params: e.params } : {}) };   // its code: one refused by name for good is said as that (src/server/dial-holds.js lookRefused)
+      return { error: true, reason: String(e?.message || e), ...require('./spawn/dial-hold').faultOf(e) };   // its code: one refused by name for good is said as that (src/server/dial-holds.js lookRefused)
     }
   }
   // Remote SUBAGENT transcript (2.191.0, remote workflow viewer's View Log):
@@ -4766,6 +4777,7 @@ class HostManager {
       # left by a CLI that has ended (discovery-facts lockOutlived); where it states none (a Mac's) the row's Terminate hands it back (lockStart).
       # OS = which system answers: ps's text of a birth is a proof on a Mac alone
       ${PI.startTokShellFn()}
+      ${require('./writer-sweep').ownAgentFn()}
       echo "OS $(uname -s 2>/dev/null)"
       find "$HOME"/.claude/sessions -maxdepth 1 -name '*.json' 2>/dev/null | while read -r f; do
         pid=$(basename "$f" .json)
@@ -4788,6 +4800,17 @@ class HostManager {
       # (B-4058: pod rebuild loses local state; the keeper+claude survive)
       find "$HOME"/.vibespace/run -maxdepth 1 -name '*.json' 2>/dev/null | while read -r kf; do
         printf 'K %s\\t' "$(basename "$kf" .json)"; head -c 4000 "$kf" | tr -d '\\n'; echo
+      done
+      # CHAT = B-fb3d: the chats VibeSpace started here that still run, by the own records of the agent that answers this road (discovery-facts chatRunsOf, the
+      # same rule read here): the program's pid and its birth, proven now, the conversation a ChatGPT one goes on with (never a fork's parent), and the one a Claude
+      # fork was made from. The newest 200
+      find "$HOME/.vibespace/$(vs_own_agent)/state/sessions" -maxdepth 1 -name '*.json' -type f -exec ls -t {} + 2>/dev/null | head -200 | while read -r cf; do
+        grep -q '"exited"' "$cf" 2>/dev/null && continue
+        vs_cp=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$cf" 2>/dev/null | head -n 1); vs_cs=$(sed -n 's/.*"startTime":"\\([^"]*\\)".*/\\1/p' "$cf" 2>/dev/null | head -n 1)
+        [ -n "$vs_cp" ] && [ -n "$vs_cs" ] && [ "$(vs_start_tok "$vs_cp")" = "$vs_cs" ] || continue
+        vs_cv=; grep -q 'CODEX_WEBUI_FORK=1' "$cf" 2>/dev/null || vs_cv=$(grep -o 'CODEX_WEBUI_RESUME_ID=[0-9A-Za-z_-]*' "$cf" 2>/dev/null | head -n 1 | cut -d= -f2)
+        vs_fk=$(sed -n "s/.*--resume[^0-9A-Za-z]*\\([0-9A-Za-z_-][0-9A-Za-z_-]*\\)['\\", ]*--fork-session.*/\\1/p" "$cf" 2>/dev/null | head -n 1)
+        printf 'CHAT %s\\t{"pid":%s,"start":"%s","conv":"%s","fork":"%s"}\\n' "$(basename "$cf" .json)" "$vs_cp" "$vs_cs" "$vs_cv" "$vs_fk"
       done
       # cwd from the head of each JSONL (projDir decode is ambiguous; the first
       # record may be a summary without cwd, so grep the first cwd field instead)
@@ -4895,7 +4918,7 @@ ${codexOpenRolloutsShell()}
             try {
               const res = await deadline(dm.discoveryClaims({ hostId: h.id, hostName: h.name }), 15000, 'device-claims');
               if (res?.error) throw new Error(res.error);
-              if (Array.isArray(res?.sessions)) { claimed = res.stale ? staleSessions(res.sessions, res.stale) : res.sessions; heldOnDial(h, claimed); }
+              if (Array.isArray(res?.sessions)) { claimed = res.stale ? staleSessions(res.sessions, res.stale) : res.sessions; waysOnRoad(h, claimed); }
             } catch (e3) {
               if (discoveryCodeOf(e3)) { deviceWhy = discoveryCodeOf(e3); deviceErr = e3; }
               // B-5278 unit 2 (r849): a refusal is said ONCE a machine and reason (the rungs below stay as they were)
@@ -4939,7 +4962,7 @@ ${codexOpenRolloutsShell()}
     }
     const read = interpretDiscoveryLines(out, { hostId: h.id, hostName: h.name, claimJsonls });
     const sessions = snapStale ? staleSessions(read, snapStale) : read;
-    heldOnDial(h, sessions);
+    waysOnRoad(h, sessions);
     this._discoveryCache.set(id, { at: Date.now(), sessions, ...(agentOld ? { agentOld } : {}) });   // …read from an agent that says no start (_startUntold)
     this._noteRealCwds(id, sessions);   // B-16d7
     try { this.convIndex.noteDiscovery(id, sessions); } catch { }

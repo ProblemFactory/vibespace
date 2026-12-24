@@ -50,6 +50,7 @@ export function agentOptsOf(s) {
     hostId: s.host || undefined, // remote sessions resume/view ON their host
     keeperSid: s.keeperSid || undefined, // live remote keeper session — resume ADOPTS it (B-4058)
     heldSid: wayBackOf(s) || undefined, // a terminal's program its paired machine still holds — «Resume in Terminal» goes back into it (B-fb3d)
+    chatSid: wayBackOf(s, 'chatSid') || undefined, // …and a chat's program that still runs on its machine — «Resume in Chat» goes back into it
     agentKind: s.agentKind || 'primary',
     agentRole: s.agentRole || '',
     agentNickname: s.agentNickname || '',
@@ -82,7 +83,7 @@ export function registerSessionCardMenu() {
   const M = 'session-card';
   const live = (c) => c.s.status === 'live' && !!c.s.webuiId;
   const stopped = (c) => c.s.status === 'stopped';
-  const wayBack = (c) => !!(c.agentOpts && c.agentOpts.heldSid);   // B-fb3d: it runs on its paired machine, and this card leads back into it — never «Resume in Chat», which is a start
+  const wayBack = (c, of = 'heldSid') => !!(c.agentOpts && c.agentOpts[of]);   // B-fb3d: it runs on its paired machine, and this card leads back into it, a terminal by «Resume in Terminal» alone, a chat by «Resume in Chat» alone: the other one is a start
   const resumeWith = (c, mode) => {
     const cfgA = c.state.getSessionConfig?.(c.s) || {};
     // r11177 K1: a conversation that lives under one account (`c.heldBy`) is handed no pick — it resumes where its files are
@@ -178,7 +179,7 @@ export function registerSessionCardMenu() {
   registerMenuItem({ menu: M, group: '0_primary', order: 10, command: 'session.focusWindow', when: (c) => live(c) && wmVerbs(c) });
   registerMenuItem({ menu: M, group: '0_primary', order: 20, command: 'session.restart', when: live, label: (c, title) => '⟳ ' + title });
   registerMenuItem({ menu: M, group: '0_primary', order: 10, command: 'session.viewTmux', when: (c) => c.s.status === 'tmux' });
-  registerMenuItem({ menu: M, group: '0_primary', order: 10, command: 'session.resumeChat', when: stopped });
+  registerMenuItem({ menu: M, group: '0_primary', order: 10, command: 'session.resumeChat', when: (c) => stopped(c) || wayBack(c, 'chatSid') });
   registerMenuItem({ menu: M, group: '0_primary', order: 20, command: 'session.resumeTerminal', when: (c) => stopped(c) || wayBack(c) });
   registerMenuItem({ menu: M, group: '0_primary', order: 30, command: 'session.viewHistory' });
   registerMenuItem({ menu: M, group: '0_primary', order: 40, command: 'session.fork' });   // its condition: the command's own (above)
@@ -944,11 +945,11 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     detailTmuxBtn.innerHTML = ICON.terminal + ' ' + tr('View');
     detailTmuxBtn.onclick = (e) => { e.stopPropagation(); app.attachTmuxSession(s.tmuxTarget, displayName, s.cwd); };
     actionsDiv.appendChild(detailTmuxBtn);
-  } else if (agentOpts.heldSid) {
-    const backBtn = document.createElement('button');
+  } else if (agentOpts.heldSid || agentOpts.chatSid) {
+    const backBtn = document.createElement('button'), inChat = !agentOpts.heldSid;
     backBtn.className = 'session-detail-btn session-detail-btn-primary';
-    backBtn.innerHTML = ICON.terminal + ' ' + tr('Resume in Terminal');
-    backBtn.onclick = (e) => { e.stopPropagation(); app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts, mode: 'terminal' }); };
+    backBtn.innerHTML = (inChat ? ICON.chat : ICON.terminal) + ' ' + (inChat ? tr('Resume in Chat') : tr('Resume in Terminal'));
+    backBtn.onclick = (e) => { e.stopPropagation(); app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts, mode: inChat ? 'chat' : 'terminal' }); };
     actionsDiv.appendChild(backBtn);
   } else if (s.status === 'stopped') {
     const savedMode = state.getSessionMode(s);
@@ -1244,7 +1245,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   }
 
   const clickBehavior = settings?.get('sessionCard.clickBehavior') ?? 'focus';
-  const pressResumes = s.status === 'stopped' || !!agentOpts.heldSid;   // B-fb3d: a press goes back into a program its machine still holds
+  const pressResumes = s.status === 'stopped' || !!(agentOpts.heldSid || agentOpts.chatSid);   // B-fb3d: a press goes back into a program its machine still holds
   if (s.status === 'external' && !pressResumes) {
     card.style.opacity = '0.7';
     if (clickBehavior === 'focus') card.style.cursor = 'default';

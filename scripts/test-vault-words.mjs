@@ -48,6 +48,7 @@ const ROWS = {
   'src/server/usage-pool-engine.js': [['but the vault is locked — For you names what waits on it; Unlock… there', 'person', 'the pool\'s fallback waits for the vault: its own line in the conversation, once an episode (lane lg-providers)']],
   // lane human-cli: `vibespace chat` opened read-only on a session the hub last said waits for the vault (its row's inputHeld) — the person at the machine
   'src/lib/window-fill-panel.js': [['the vault is locked — Unlock… in the dialog that opened', 'foryou', 'B-47aa U1: the window fill panel\'s row a locked vault stopped — nothing was typed; like a For-you item this line IS the telling (主开发 r6441 (A): the fill\'s own read checks the lock first and files NO hub notice); the unlock dialog opens right there, the person presses again']],
+  'src/spawn/dial-hold.js': [['so VibeSpace cannot ask {machine} whether this conversation still runs there', 'person', 'row B-fb3d (主开发 r16834): a start on another machine asks what runs there first; the link and its key lie in this vault, so nothing is started: the refusal\'s own card']],
   'data/bin/vibespace': [['the hub\'s vault is locked and the session waits for it', 'person', 'lane human-cli: the person\'s CLI says why a chat is read-only (inputHeld vault-locked, the hub\'s last word with its age)']],
   // lane passkey-sink: the kernel road's refusal when the passkeys' sealed key cannot be opened (refusedText 'webauthn_key_locked') —
   // toward the AGENT: the user already knows, a person unlocks it on this instance's page, never ask them

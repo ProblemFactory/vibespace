@@ -401,8 +401,11 @@ const HELD_GONE_KEY = i18nKey('No program on {machine} runs this conversation an
 const HELD_RUNS_KEY = i18nKey('This conversation still runs in a terminal on {machine}, so nothing was started. You can go back into it from its window, and end it there.');
 const HELD_OTHER_KEY = i18nKey('This conversation still runs in a terminal on {machine}, on another account than the one chosen for it, so nothing was started. You can go back into it as it runs from its window, and end it there.');
 const HELD_UNKNOWN_KEY = i18nKey('This conversation still runs in a terminal on {machine}, on an account VibeSpace does not know, so nothing was started. You can go back into it as it runs from its window, and end it there.');
+const HELD_ROW_KEY = i18nKey('This conversation still runs in a terminal on {machine}, so nothing was started. That terminal is listed under the machine {row}: go back into it there, or end it there first.');
+const HELD_NO_ROW_KEY = i18nKey('This conversation still runs in a terminal on {machine}, so nothing was started. This VibeSpace has no window for that terminal: end it on that machine first.');
 const HELD_LOST_KEY = i18nKey('The program of this conversation still runs on {machine}, where nobody can read or answer it, so nothing was started. Resume it from its window and confirm to end it first.');
 const MUTE_KEY = i18nKey('{machine} isn’t responding — couldn’t verify whether this conversation is still running there. Retry in a moment.');
+const LOCKED_KEY = i18nKey('The vault is locked, so VibeSpace cannot ask {machine} whether this conversation still runs there. Nothing was started. Unlock it first (Unlock… at the top of the page; For you names what is waiting on it), then try again.');
 const ENDING_KEY = i18nKey('An earlier Terminate still waits for {machine} to answer, so nothing was started. Try again in a moment.');
 const BARRED_KEY = i18nKey('{machine} does not allow VibeSpace to start sessions there, so nothing was started. Its own allow list leaves that off; only re-running its pairing command changes the list (Remote → its row → Pairing command).');
 const SHUT_KEY = i18nKey('{machine} and this VibeSpace do not accept each other, so it is not known whether this conversation still runs there. Nothing was started. Look at its row under Remote.');
@@ -418,10 +421,18 @@ const refusalAt = (h, code, key) => { const at = placeOf(h, key.startsWith('{mac
  *  `heldIn`: what it stands in, a terminal or a chat (src/spawn/line.js runStandsCard): the way back opens that */
 const heldRuns = (h, sid, why = null) => ({ ...refusalAt(h, HELD_RUNS, why === 'other' ? HELD_OTHER_KEY : why === 'unknown' ? HELD_UNKNOWN_KEY : HELD_RUNS_KEY), heldSid: String(sid), hostId: h.id, heldIn: 'terminal' });
 const heldLost = (h, sid) => ({ ...refusalAt(h, HELD_LOST, HELD_LOST_KEY), heldSid: String(sid), hostId: h.id });
+/** …met by a start over that machine's OTHER road, ssh, whose windows have no way into it (主开发 r16834): it was opened through the machine's pairing, and its card is under that row
+ *  of the machines list. `row` = that row, by the hub's own record of the holder; null: this hub has none of it (another hub's, or one long gone); undefined: its records could not be read */
+const heldElsewhere = (h, row) => { const at = row && givenName(row); if (!at) return refusalAt(h, HELD_RUNS, row === null ? HELD_NO_ROW_KEY : HELD_RUNS_KEY);
+  const r = refusalAt(h, HELD_RUNS, HELD_ROW_KEY); return { ...r, message: r.message.replace(/\{row\}/g, () => at), i18n: { ...r.i18n, params: { ...r.i18n.params, row: at } } }; };
 /** the look was not answered: never read as «nothing runs there» */
 const heldMute = (h) => refusalAt(h, 'keeper-probe-failed', MUTE_KEY);
 /** …and where it did answer, and only the end somebody asked for earlier is out still, past this create's one wait: that is said, never that the machine is silent */
 const heldEnding = (h) => refusalAt(h, 'keeper-probe-failed', ENDING_KEY);
+/** …and where this hub could not ask at all, for its own vault is locked: the link's token and this hub's key lie in it */
+const heldLocked = (h) => refusalAt(h, 'vault_locked', LOCKED_KEY);
+/** a fault as the two looks keep it: its code, its words' values, whose word a refusal was (`ask`), and that only an unlock of the vault ends it (`vault`); never its text */
+const faultOf = (e) => (e && e.code ? { code: e.code, params: e.params, ...(e.ask ? { ask: e.ask } : {}), ...(e.vault === true ? { vault: true } : {}) } : {});
 /** …and the look refused by name for good, by the machine's own allow list or by the link between the two: nobody is told to try again in a moment (主开发 r16837) */
 const heldBarred = (h, code) => refusalAt(h, code, code === 'op-not-allowed' ? BARRED_KEY : SHUT_KEY);
 /** …and the look its Hub automation list refuses, or asks a person about who does not answer (src/hub-act-policy.js): a start nobody pressed; a person's press passes that list */
@@ -439,4 +450,4 @@ const wayBackOf = (data, { dial = false } = {}) => (!data || data.heldSid == nul
 /** …and its refusal where no program of that conversation is met there any more */
 const heldGone = (h) => refusalAt(h, 'held-gone', HELD_GONE_KEY);
 
-module.exports = { wayBackOf, heldGone, heldRuns, heldLost, heldMute, heldEnding, heldBarred, heldUnasked, endAskedOf, placeOf, refusalAt, givenName, HELD_RUNS, HELD_LOST, startSpec, againSpec, stopSpec, stopOf, findSpec, parseStop, parseFind, stopped, sidOk, WORDS, HELD_WORD, UNREAD_WORD, EXIT_ENDED, EXIT_CLIENT_LOST, EXIT_NO_ROAD, OVER, overOf, _texts: { LAUNCH, START, AGAIN, STOP, FIND, INNER } };
+module.exports = { wayBackOf, heldGone, heldRuns, heldElsewhere, heldLost, heldMute, heldLocked, faultOf, heldEnding, heldBarred, heldUnasked, endAskedOf, placeOf, refusalAt, givenName, HELD_RUNS, HELD_LOST, startSpec, againSpec, stopSpec, stopOf, findSpec, parseStop, parseFind, stopped, sidOk, WORDS, HELD_WORD, UNREAD_WORD, EXIT_ENDED, EXIT_CLIENT_LOST, EXIT_NO_ROAD, OVER, overOf, _texts: { LAUNCH, START, AGAIN, STOP, FIND, INNER } };

@@ -468,6 +468,10 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
   calls.length = 0; const wayBack = heldItems.find((i) => i.label === 'Resume in Terminal'); wayBack?.action();
   ok(!!wayBack && J(labels(heldItems)) === J(['Resume in Terminal', ...labels(plainItems)]) && labels(heldItems).includes('Terminate') && !labels(heldItems).includes('Resume in Chat') && J(calls) === J([['resumeSession', 'abc', '/w', 'C', { mode: 'terminal', accountId: 'acct-1', backend: 'claude', heldSid: 'h-7' }]]),
     'a card whose machine named the holder of its running program adds «Resume in Terminal» alone (never «Resume in Chat», which is a start), keeps its Terminate, and hands the holder on; with none named it is as before', { held: labels(heldItems), plain: labels(plainItems), calls });
+  // …and (主开发 r16834) a chat VibeSpace started there that still runs: «Resume in Chat» alone, the same way
+  const chatItems = menuItems('session-card', { ...heldCtx, agentOpts: { backend: 'claude', chatSid: 'run-7' } }); calls.length = 0; chatItems.find((i) => i.label === 'Resume in Chat')?.action();
+  ok(J(labels(chatItems)) === J(['Resume in Chat', ...labels(plainItems)]) && labels(chatItems).includes('Terminate') && J(calls) === J([['resumeSession', 'abc', '/w', 'C', { mode: 'chat', accountId: 'acct-1', backend: 'claude', chatSid: 'run-7' }]]),
+    'a card whose machine named the chat that still runs there adds «Resume in Chat» alone, keeps its Terminate, and hands that chat on', { chat: labels(chatItems), calls });
   const stoppedItems = menuItems('session-card', { ...ctx, s: { ...s, status: 'stopped', webuiId: null } });
   calls.length = 0; stoppedItems.find((i) => i.label === 'Resume in Terminal').action();
   ok(J(calls) === J([['resumeSession', 'abc', '/w', 'C', { mode: 'terminal', accountId: 'acct-1', backend: 'claude' }]]), 'Resume in Terminal reads the per-session account config at click time (legacy cfgA)', J(calls));

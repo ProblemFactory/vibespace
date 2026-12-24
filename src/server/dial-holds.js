@@ -71,7 +71,8 @@ function lookRefused(h, e) {
   const code = (e && e.code) || '';
   if (code === 'end-out') return HOLD.heldEnding(h);
   if (code === 'windows_no_shell') return { code, message: e.message || e.reason, i18n: { key: NO_SHELL_KEY, params: { shell: (e.params && e.params.shell) || 'sh' } } };
-  if (code !== 'act_without_by' && POLICY_REFUSALS.includes(code)) return HOLD.heldUnasked(h, code);   // (an asker spelled wrong is this hub's own fault, no list's) a start nobody pressed, on a machine whose Hub automation list lets nobody in, or asks first and nobody answered
+  if (code === 'vault_locked' || (e && e.vault === true)) return HOLD.heldLocked(h);   // this hub's own vault, never that machine's silence
+  if (code !== 'act_without_by' && e?.ask !== 'error' && POLICY_REFUSALS.includes(code)) return HOLD.heldUnasked(h, code);   // (an asker spelled wrong, or a gate that threw (`ask`), is this hub's own fault, no list's) a start nobody pressed, on a machine whose Hub automation list lets nobody in, or asks first and nobody answered
   return ROAD_REFUSALS.has(code) ? HOLD.heldBarred(h, code) : null;
 }
 const absent = (e) => !!e && e.code === 'ENOENT';
@@ -507,6 +508,13 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
     const spec = HOLD.findSpec({ conversationId, locks: locksOf(backend) });
     return HOLD.parseFind((await dm.runCmd(spec.cmd, spec.args, { timeoutMs: 15000, by, consent: true }))?.stdout);   // the create is the consent (as src/server/remote-cli.js). Never the STOP below
   }
+  /** UNDER WHICH ROW OF THE MACHINES LIST THIS HUB HAS THAT HOLDER → the paired machine's record · null: it knows none of it · undefined: its records could not be read just now. For a start
+   *  over the same machine's ssh road (主开发 r16834): it says where the person finds that terminal */
+  async function rowOf(sid) {
+    const w = windowOf(sid); let d = (w && w[1]._dialDeviceId) || (ranOn.get(sid) || {}).deviceId;
+    if (!d) { const kept = await orphans(), of = kept.list.find(({ m }) => String(m.keeperSid || '') === sid && leftOn(m, m.dialDeviceId)); if (!of) return kept.unread || kept.mayName(sid) ? undefined : null; d = of.m.dialDeviceId; }
+    try { return hosts.findByDeviceId(d) || null; } catch { return undefined; }
+  }
   /** WHICH HOLDER RUNS THAT CONVERSATION THERE NOW → its id, or null: none, or not known. For a question whose yes a person may give much later (a create that asked for the end of whichever
    *  runs, refused for another cause: src/ws-create.js): that yes ends the one that ran when it was asked, never one that somebody went back into since (主开发 r16837) */
   async function holderOf(hostId, conversationId, { by = 'system:spawn', backend = 'claude' } = {}) {
@@ -602,7 +610,7 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
       let h = null; try { h = hosts.get(hostId); } catch { } const refused = h && lookRefused(h, e); return refused ? { refused } : null;
     }
   }
-  return { stop, ending, owe, forget, take, settle, find, holderOf, leave, windowGone, holdOf, resumableOf, _waiting: () => timers.size, _known: () => ranOn.size, _swept: () => swept, _owing: () => owing };
+  return { stop, ending, owe, forget, take, settle, find, holderOf, rowOf, leave, windowGone, holdOf, resumableOf, _waiting: () => timers.size, _known: () => ranOn.size, _swept: () => swept, _owing: () => owing };
 }
 
 module.exports = { create, lookRefused };

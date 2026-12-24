@@ -1410,7 +1410,7 @@ try {
     // the first glob that matched nothing aborts the whole text, and both answer the failure sentinel the Resume refuses as the machine not
     // responding (主开发 r14163: the zsh red is the unit's own); the release's road under every other shell is said as read
     const H_REL = 'src/hosts.js', H_SRC = readRel(H_REL), { HostManager } = require(path.join(REPO, H_REL));
-    const RED14 = MC.load(H_REL, anchored(H_SRC, "RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', runLookScript(holder), 'sh', conversationId])", '`set -- ${JSON.stringify(conversationId)}; ${runLookScript(holder)}`', 'the keeper probe as text to the login shell'), 'hosts-keeper-text').HostManager;
+    const RED14 = MC.load(H_REL, anchored(H_SRC, "RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', held ? `${look}\\n${held[1]}` : look, 'sh', conversationId, ...(held ? held.slice(4) : [])])", '`set -- ${JSON.stringify(conversationId)}; ${look}`', 'the keeper probe as text to the login shell'), 'hosts-keeper-text').HostManager;
     const CID = 'b3972_cid-14', SID = 'agentd-sid-14';
     const drive = async (HM, argv, withStore) => {
       const home = freshDir('kp14');

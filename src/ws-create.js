@@ -343,7 +343,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // THE WAY BACK INTO A PROGRAM THAT STILL RUNS ON ANOTHER MACHINE (rows B-fb3d and B-a69b, 主开发 r16717 / r16770): the press on the card of a held terminal, or on a refused
           // resume's bar, names it (`heldSid`). It only attaches (src/spawn/dial.js, ssh.js: that machine is asked again, and a program that is over is said), so it carries no
           // account: one saved with the conversation, or the default, would be a start's. A terminal's is an adopted process from here (`keeperSid`), as a chat's card names one
-          delete data._wentInto; delete data._endsRun; delete data._loginSaid; delete data._paysThere;   // the hub's own words, never a frame's: a look found a run of this conversation, and the create goes into it (src/spawn/ssh.js, dial.js), or ends it · the login its own rule laid (below) · whose account that run is on, as this hub's own record of it says
+          delete data._wentInto; delete data._endsRun; delete data._loginSaid; delete data._paysThere;   // the hub's own words, never a frame's: a look found a run of this conversation, and the create goes into it (src/spawn/ssh.js, dial.js), or ends it · the login its own rule laid (below) · whose account that run is on, as its machine's record or this hub's own says
+          if (data.keeperSid != null && !(typeof data.keeperSid === 'string' && /^[\w-]+$/.test(data.keeperSid))) delete data.keeperSid;   // it names no run by a lawful id: each road passes it by, so nothing below may tell this start as one that entered a run
           if (data.heldSid != null) {
             let heldOn = null; try { heldOn = hosts.get(data.hostId); } catch { }   // a list not read is refused by its own words below
             const way = wayBackOf(data, { dial: !heldOn || spawnFor(heldOn).id === 'dial' }), chat = data.mode === 'chat';
@@ -361,6 +362,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               || (await hosts.findKeeperFor(data.hostId, String(data.resumeId), { backend, protectSids: sweepOpts(data.hostId).onOther?.(data.resumeId), press: true, by: ws._actBy, ...endWaitOf(data, ws, machineNameOf(data.hostId)) }).then((k) => (k && !k.part && k.sid) || null, () => null));
             return sid ? { heldSid: sid } : {};
           };
+          // …at a refusal that is about this hub alone (the conversation is not found), the person does not wait for a machine that is away: past 4 s the refusal names no program, and its yes then asks for no end
+          const endNamedSoon = async (ms = 4000) => { let t = null; const late = new Promise((r) => { t = setTimeout(() => r({}), ms); }); try { return await Promise.race([endNamed(), late]); } finally { clearTimeout(t); } };
           // ...and the guard below waves a request through only for a fork that something MINTS, never for the word alone
           if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMinter) {
             // B-f698 verify r1: TWO resumes of one conversation in flight at once BOTH passed this guard — a create
@@ -425,7 +428,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               const known = (() => { try { return !!findSessionJsonlPath(data.resumeId, data.cwd || ''); } catch { return false; } })();
               global.__vsEvent?.('resume-refused-no-transcript', known ? 'transcript-exists' : 'transcript-absent');
               ws.send(JSON.stringify({
-                type: 'error', reqId: data.reqId, code: 'no-convo-breaker', resumeId: data.resumeId, transcriptKnown: known, ...(known ? await endNamed() : {}),
+                type: 'error', reqId: data.reqId, code: 'no-convo-breaker', resumeId: data.resumeId, transcriptKnown: known, ...(known ? await endNamedSoon() : {}),
                 message: known
                   ? 'The last resume attempt failed: the CLI could not find this conversation in the folder it was started from — but a transcript for it DOES exist, so the conversation is NOT lost. Check the session\'s working directory / machine, then try again (further attempts are paused for a few minutes to avoid a crash loop).'
                   : 'The last resume attempt failed with "no conversation found", and no transcript for it turned up on this machine or in the cache. It may have ended before anything was written — or it lives on a machine this instance can\'t see right now. Further attempts are paused for a few minutes; nothing has been deleted.',
@@ -1048,11 +1051,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // the SURVIVING child's original billing — the requested account
           // would be stamped on the badge but never take effect (billing lie,
           // exactly what the switcher exists to change). With an explicit
-          // pick, skip adoption entirely: fall through to the writer sweep +
-          // respawn so the pick is real. Adoption probes below carry the same
-          // !data.accountId gate. (Not where the look above found that very run on that very account: row B-8604, `_paysThere`)
+          // pick, the run its card named is let go here: the road looks at that
+          // machine again, and goes into a run on that very account or refuses by
+          // name (rows B-a69b, B-8604). Not where the look above found that very one: `_paysThere`
           if (data.accountId && data.keeperSid && data._paysThere !== data.accountId) {
-            console.log(`[session] explicit account pick ${String(data.accountId).slice(0, 12)} — skipping keeper adopt of ${data.keeperSid} (respawn applies the pick)`);
+            console.log(`[session] explicit account pick ${String(data.accountId).slice(0, 12)} — ${data.keeperSid} is not entered by its name alone (the road looks there again: into it, or refused)`);
             delete data.keeperSid; delete data.keeperKind; delete data._wentInto;
           }
           // the DECLARED pool row (caps.pool) on a harness whose credentials VibeSpace manages — or a harness whose creds
@@ -1982,12 +1985,16 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             for (const fl of ta) { if (!rargs.includes(fl[0])) rargs.push(...fl); }
             const sp = await spawnFor(h).chat(ladderCtx({ h, shq, rcmd: rcmdR, rargs }));
             if (!sp) return; // the ladder answered the socket
-            // B-a69b: back in a run that stood there on its own (`_wentInto`: by the way back, by a resume that named no account and met it, or by one that named the very account it is on) — nobody read what THAT
+            // B-a69b: back in a run that stood there on its own (`_wentInto`: by the way back, by a resume that named no account and met it, or by one that named the very account it is on; `keeperSid` alone: its card named it, and nobody looked) — nobody read what THAT
             // one runs with, so no account, billing road, token or permission of this create (on the way back its effort too) is told as its own: the badge says «unknown», and a restart of it takes what is saved
             // with the conversation (resume-continuity runValuesOf)
-            // …BUT WHO PAYS FOR IT is told and kept where this hub's own record of that run says it (`_paysThere`, row B-8604; on every way in: 主开发 r17050), as on the way back into a held terminal (src/spawn/
+            // …BUT WHO PAYS FOR IT is told and kept where that machine's own record of the run says it (r16850), else this hub's own (`_paysThere`, row B-8604; on every way in: 主开发 r17050), as on the way back into a held terminal (src/spawn/
             // dial.js): that account, or that machine's own login, SAID. Left blank, a restart with nothing saved went where a start with no account goes (this hub's default one, or that machine's own login), and who pays moved with nobody told
-            if (data.heldSid || data._wentInto) { const on = data._paysThere || null, own = on === 'subscription'; for (const k of ['_accountId', '_billingHow', '_oatRoad', '_oatGen', '_authAtSpawn', '_permissionMode', ...(data.heldSid ? ['_effort', '_modelOrigin', '_effortOrigin'] : [])]) session[k] = null; if (own) session._authAtSpawn = 'remote-global'; else session._accountId = on; session._valuesNotKnown = own ? 'own-login' : true; }
+            if (data.keeperSid && !data._wentInto) data._paysThere = await runPays(data.keeperSid);
+            // …AN ACCOUNT THIS HUB HAS NOT is not known: the run is another hub's, on a machine that both reach. Kept as if it were one of here, the next Restart asked for it, was told that it «was deleted», and went to that machine's own login past this hub's
+            // default one. One that was here and is removed since is told as before (this hub's own record of the run names it), and a list that is not read takes nothing away
+            { const payer = data._paysThere; if (payer && payer !== 'subscription' && !accounts?.held?.() && !(accounts?.get?.(payer) || accounts?.providerRecordOf?.(payer)) && (await runPays(data.keeperSid)) !== payer) data._paysThere = null; }
+            if (data.heldSid || data._wentInto || data.keeperSid) { const on = data._paysThere || null, own = on === 'subscription'; for (const k of ['_accountId', '_billingHow', '_oatRoad', '_oatGen', '_authAtSpawn', '_permissionMode', ...(data.heldSid ? ['_effort', '_modelOrigin', '_effortOrigin'] : [])]) session[k] = null; if (own) session._authAtSpawn = 'remote-global'; else session._accountId = on; session._valuesNotKnown = own ? 'own-login' : true; }
             ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = sp); held.takeBack = sp.takeBack || null;
           }
           // SPAWN-TIME RE-RESOLVE (B-a18e) + THE CLI LOCATION LAW (lane cli-shell-truth): the pty terminal, the chat

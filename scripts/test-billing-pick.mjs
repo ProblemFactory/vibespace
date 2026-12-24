@@ -628,8 +628,8 @@ const helperSaid = (x) => x.notices.filter((n) => n.key.startsWith('billing-pick
   // AN ADOPTED PROCESS (the default the person starred, a resume a live keeper holds): it keeps the argv it started with — nothing asked, nothing said
   const ADOPT = { resume: true, resumeId: 'b3c4d5e6-0000-4000-8000-000000000001', _adoptHere: true };
   const ah = hostsStub({ helper: true }), ad = await makeCreate(remoteCreate, { hosts: ah, accounts: accountsStub({ defaultId: 'sub-a1' }) }).create(R(ADOPT));
-  ok(ad.session && ad.session._accountId === 'sub-a1' && ah.asked.length === 0 && helperSaid(ad).length === 0,
-    'an ADOPTED process (the default the person starred; a live keeper holds the resumed conversation): no machine asked, no helper notice — none of this start\'s argv is its own', { asked: ah.asked, notices: ad.notices.map((n) => n.key) });
+  ok(ad.session && ad.session._accountId === null && ad.session._valuesNotKnown === true && ah.asked.length === 0 && helperSaid(ad).length === 0,
+    'an ADOPTED process (the default the person starred; a live keeper holds the resumed conversation): no machine asked, no helper notice — none of this start\'s argv is its own, nor is that default told as who pays for it', { account: ad.session && ad.session._accountId, asked: ah.asked, notices: ad.notices.map((n) => n.key) });
   // (the ladder decides an adoption AFTER the one build, so a start carrying the person's file has asked the fact already — once)
   const ahF = hostsStub({ helper: true }), adF = await makeCreate(remoteCreate, { hosts: ahF, accounts: accountsStub({ defaultId: 'sub-a1' }) }).create(R({ ...ADOPT, extraArgs: FILE }));
   // an adoption the create KNOWS before its build (a host-less resume of a conversation a paired machine's live keeper holds — the host

@@ -112,16 +112,26 @@ vs_rec_forks() { grep -q -e "--resume[^0-9A-Za-z]*$2['\\", ]*--fork-session" "$1
 vs_rec_names() {
   sed -e 's/"resumeId":"[^"]*"//g' -e 's/CODEX_WEBUI_FORKED_FROM=[0-9A-Za-z_,-]*//g' -e "s/--resume[^0-9A-Za-z]*[0-9A-Za-z_-]*['\\", ]*--fork-session//g" -e '/CODEX_WEBUI_FORK=1/s/CODEX_WEBUI_RESUME_ID=[0-9A-Za-z_-]*//g' -e "/CODEX_WEBUI_FORK=1/s/CODEX_WEBUI_RESUME_FILE=[^']*//g" "$1" 2>/dev/null | grep -q -e "$2"
 }`;
+/** THE FOLDER OF THE AGENT THAT ANSWERS THIS ROAD (row B-fb3d), its name alone under ~/.vibespace: `vs_own_agent`, sh text; the same rule in JS: src/discovery-facts.js ownAgentOf. An
+ *  agent attaches only to the runs of its own folder (src/agentd/agentd.js ROOT), and a machine may have several: one reached by ssh (`agentd`), and one for each hub it is
+ *  paired with (`device@<hub>`). An agent's child is born with its folder in the environment; an ssh login has none, and that road's agent is `agentd` */
+const ownAgentFn = () => `vs_own_agent() { vs_ar=\${VIBESPACE_DEVICE_ROOT:-\${VIBESPACE_AGENTD_ROOT:-agentd}}; vs_ar=\${vs_ar%[/\\\\]}; vs_ar=\${vs_ar##*[/\\\\]}; echo "\${vs_ar:-agentd}"; }`;
 /** THE LOOK FOR A RUN THAT STILL STANDS (B-a69b; src/hosts.js findKeeperFor), sh text, `$1` = the conversation: one line a run of it, `<transport>|<sid>`, then the end
  *  mark (without it the look did not run to its end). A run lives while its recorded birth still names its process: a pid that belongs to another program since is no
  *  run. Claude's own lock file of that process names its conversation (not a waiting fork's: vs_rec_forks): that line ends `|lock`, the conversation that program is in now,
  *  asked first; or its record does, by its start line. `holder` = a harness's own text (its descriptor's
- *  `store.runHolder`), run only where neither named one and a run lives there: `$runs` holds the living ones, a line `<pid> <transport> <sid> <record>` each. It only reads. */
+ *  `store.runHolder`), run only where neither named one and a run lives there: `$runs` holds the living ones, a line `<pid> <transport> <sid> <record>` each. It only reads.
+ *  Every line ends `|@<account>`, WHOSE LOGIN THAT RUN IS ON, by its own record (row B-fb3d, 主开发 r16850): `acct` = the text that defines `vs_rec_acct <record>` (src/remote-shell.js
+ *  RUN_ACCOUNT_FN, handed in by the hub), one word: an account's id, `-` the machine's own login, `?` not known, which is every run's where none is handed in.
+ *  The transport is `agentd`, `keeper` (the old keeper's record), or `apart`: a run that ANOTHER agent of that machine keeps (`vs_own_agent`): it lives, and this road has no way into it */
 const RUN_LOOK_END = '__VS_RUNS_END__';
-const runLookScript = (holder = '') => `RID=$1
+const runLookScript = (holder = '', acct = '') => `RID=$1
 [ -n "$RID" ] || exit 3
 ${procIdentityShellFns()}
 ${recordShellFns()}
+${acct || "vs_rec_acct() { echo '?'; }"}
+${ownAgentFn()}
+own=$(vs_own_agent)
 named=; runs=
 vs_look() {
   [ -f "$1" ] || return 0
@@ -132,11 +142,13 @@ vs_look() {
   sid=$(basename "$1" .json)
   runs="$runs
 $cpid $2 $sid $1"
-  if ! vs_rec_forks "$1" "$RID" && grep -q -e "\\"sessionId\\":\\"$RID\\"" "$HOME/.claude/sessions/$cpid.json" 2>/dev/null; then echo "$2|$sid|lock"; named=1
-  elif vs_rec_names "$1" "$RID"; then echo "$2|$sid"; named=1; fi
+  if ! vs_rec_forks "$1" "$RID" && grep -q -e "\\"sessionId\\":\\"$RID\\"" "$HOME/.claude/sessions/$cpid.json" 2>/dev/null; then echo "$2|$sid|lock|@$(vs_rec_acct "$1")"; named=1
+  elif vs_rec_names "$1" "$RID"; then echo "$2|$sid|@$(vs_rec_acct "$1")"; named=1; fi
   return 0
 }
-for f in "$HOME"/.vibespace/*/state/sessions/*.json; do vs_look "$f" agentd; done
+for f in "$HOME"/.vibespace/*/state/sessions/*.json; do
+  case "$f" in "$HOME/.vibespace/$own/state/"*) vs_look "$f" agentd;; *) vs_look "$f" apart;; esac
+done
 for f in "$HOME"/.vibespace/run/*.json; do vs_look "$f" keeper; done
 if [ -z "$named" ] && [ -n "$runs" ]; then
 :
@@ -314,4 +326,4 @@ function parseSwept(stdout) {
   return out;
 }
 
-module.exports = { sweepSharedLegs, sweepSharedFns, sweepSharedRun, parentShellFn, runLookScript, RUN_LOOK_END, sweepWriters, parseSwept, parseRefused, sweepBlock, SWEEP_BLOCK_KEY, fdScanShellFns, cliIdentityShellFns, procIdentityShellFns };
+module.exports = { sweepSharedLegs, sweepSharedFns, sweepSharedRun, parentShellFn, ownAgentFn, runLookScript, RUN_LOOK_END, sweepWriters, parseSwept, parseRefused, sweepBlock, SWEEP_BLOCK_KEY, fdScanShellFns, cliIdentityShellFns, procIdentityShellFns };

@@ -22,28 +22,29 @@ export const livenessUnknown = (s) => !!s && s.status === 'stopped' && s.livenes
 export const unknownRowOf = (rows, backend, id) => (rows || []).find((s) => livenessUnknown(s) && (s.backend || 'claude') === (backend || 'claude') && (s.backendSessionId || s.sessionId) === id) || null;
 
 /** THE WAY BACK (row B-fb3d, 主开发 r16717): the holder's id where a paired machine told that this running conversation is a terminal's program that it
- *  still holds, else null. A press then goes back into that program (resumeSession `heldSid`): it attaches, starts nothing and names no account */
-export const wayBackOf = (s) => (s && s.status === 'external' && s.host && typeof s.heldSid === 'string' && s.heldSid) || null;
+ *  still holds, else null. A press then goes back into that program (resumeSession `heldSid`): it attaches, starts nothing and names no account.
+ *  `of` 'chatSid' (主开发 r16834): the same of a chat's program that VibeSpace started on any other machine (resumeSession `chatSid`) */
+export const wayBackOf = (s, of = 'heldSid') => (s && s.status === 'external' && s.host && typeof s[of] === 'string' && s[of]) || null;
 
 /** …for a door that holds a conversation's id and no row (the history window's Resume, «Resume all», a kept row): `host` = that machine's list as this page last
  *  read it. Every resume goes the way back where that list names a holder: a start beside it is refused by the hub */
-export const wayBackOn = (host, backend, id) => { const s = ((host && host.sessions) || []).find((x) => x && x.status === 'remote-running' && typeof x.heldSid === 'string' && x.heldSid && (x.backend || 'claude') === (backend || 'claude') && (x.backendSessionId || x.sessionId) === id); return s ? s.heldSid : null; };
+export const wayBackOn = (host, backend, id, of = 'heldSid') => { const s = ((host && host.sessions) || []).find((x) => x && x.status === 'remote-running' && typeof x[of] === 'string' && x[of] && (x.backend || 'claude') === (backend || 'claude') && (x.backendSessionId || x.sessionId) === id); return s ? s[of] : null; };
 
 /** ENTER ON A ROW OF THE Ctrl+K PALETTE, by what the row is (主开发 r16717). A RUNNING PROGRAM IS NEVER STARTED BESIDE: that start's writer sweep would end
  *  it. A session of this hub or a tmux pane is opened; a program that its paired machine still holds is gone back to; one that runs elsewhere, or
  *  whose machine did not tell (an older agent), is said and nothing starts; only a stopped one is resumed */
 export function enterRow(app, s, name = '') {
-  const label = String(name || s.sessionId || '').slice(0, 60), opts = { backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.sessionId }, heldSid = wayBackOf(s);
+  const label = String(name || s.sessionId || '').slice(0, 60), opts = { backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.sessionId }, heldSid = wayBackOf(s), chatSid = wayBackOf(s, 'chatSid');
   if (s.webuiId) return app.attachSession(s.webuiId, s.webuiName || name, s.cwd, { mode: s.webuiMode, ...opts });
   if (s.status === 'tmux' && s.tmuxTarget) return app.attachTmuxSession(s.tmuxTarget, name, s.cwd);
-  if ((s.status === 'external' || s.status === 'tmux') && !heldSid) {
+  if ((s.status === 'external' || s.status === 'tmux') && !heldSid && !chatSid) {
     showToast(s.host ? t('“{name}” runs on {machine}, as VibeSpace last read it. Nothing was started.', { name: label, machine: s.hostName || s.host })
       : t('«{name}» was not resumed: it is running in another terminal', { name: label }), { type: 'info', duration: 8000 });
     return null;
   }
   // hostId is REQUIRED for remote sessions or resume runs locally against a
   // non-existent id (remote sessions reach the palette via _wbRemoteHosts now)
-  return app.resumeSession(s.sessionId, s.cwd, name, { ...opts, hostId: s.host || undefined, keeperSid: s.keeperSid || undefined, heldSid: heldSid || undefined });
+  return app.resumeSession(s.sessionId, s.cwd, name, { ...opts, hostId: s.host || undefined, keeperSid: s.keeperSid || undefined, heldSid: heldSid || undefined, chatSid: chatSid || undefined });
 }
 
 const FOREVER_MS = 24 * 3600e3;   // the progress line stays until the bulk ends (a toast's timer must stay under 2^31 ms)

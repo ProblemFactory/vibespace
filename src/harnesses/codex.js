@@ -53,8 +53,9 @@ fi`;
  *  names its thread nowhere in that machine's record of it (its start line had none to name), and Codex keeps no lock file. So it is known as the sweep above knows
  *  a writer, by the history it holds open, and the run is the one whose record names a parent of that program: never the mark in its environment, which a start
  *  without the agent tools does not carry and which every program an agent starts inherits. A Codex started by a tool inside a run is none of VibeSpace's (another Codex
- *  stands above a program that is none). One line, `<transport>|<sid>|held`, or `|part`: a helper's thread, which that run holds beside its own. It only reads */
-const codexRunHolder = `cxruns=$(printf '%s\\n' "$runs" | while read -r a b c d; do [ -n "$d" ] && grep -q "[ '\\"]app-server[ '\\"]" "$d" 2>/dev/null && echo "$a $b $c"; done)
+ *  stands above a program that is none). One line, `<transport>|<sid>|held`, or `|part`: a helper's thread, which that run holds beside its own; then whose login that run is
+ *  on, by its record (`vs_rec_acct`, the look's). It only reads */
+const codexRunHolder = `cxruns=$(printf '%s\\n' "$runs" | while read -r a b c d; do [ -n "$d" ] && grep -q "[ '\\"]app-server[ '\\"]" "$d" 2>/dev/null && echo "$a $b $c $d"; done)
 if [ -n "$cxruns" ]; then
 [ -d /proc/self ] || command -v lsof >/dev/null 2>&1 || exit 4
 ${fdScanShellFns()}
@@ -72,7 +73,8 @@ vs_run_of() {
     run=$(printf '%s\\n' "$cxruns" | sed -n "s/^$up //p" | head -1)
     if [ -n "$run" ]; then
       how=held; vs_helpers_thread "$1" && how=part
-      echo "\${run%% *}|\${run##* }|$how"; return 0
+      rest=\${run#* }
+      echo "\${run%% *}|\${rest%% *}|$how|@$(vs_rec_acct "\${rest#* }")"; return 0
     fi
     up=$(vs_up "$up"); hops=$((hops+1))
   done

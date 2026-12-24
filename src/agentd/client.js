@@ -1037,7 +1037,7 @@ class DeviceManager {
                 : code === 'hub_identity_unavailable' ? `this hub could not use its own key (${String((identErr && identErr.message) || '').slice(0, 160)}) — the machine pins it and waits for its proof`
                 : `the machine refused this hub's key — ${String(msg.error || msg.code).slice(0, 200)}`;
               if (settled) { this._log(`[agentd] after the link opened, ${words}`); try { this._conn = null; } catch { } try { sock.destroy?.(); } catch { } return; } // a refusal of the signed ok arrives after the settle: the link goes, nothing is muted
-              return fail(Object.assign(new Error(words), { code }));
+              return fail(Object.assign(new Error(words), { code, ...(own && identErr.code === 'vault_locked' ? { vault: true } : {}) }));   // `vault`: only an unlock ends it
             }
             fail(Object.assign(new Error('agentd auth failed — token mismatch'), { code: 'auth_failed' }));
           }
@@ -1772,6 +1772,7 @@ class DeviceManager {
     // B-5278 unit 2, part 3: the lock files and open codex rollouts past their bounds, each said ONCE too
     const L = (r && r.left) || {}, nl = Number(L.locks) || 0, nc = Number(L.codexOpen) || 0;
     if (Number(L.holds) > 0 && !this._discoHoldsLeftSaid) { this._discoHoldsLeftSaid = true; try { this._log(`[discovery] ${this._machineName() || 'the machine'}: ${Number(L.holds)} record(s) of held terminals left out of its list (more than 200; the oldest)`); } catch { } }   // B-fb3d
+    if (Number(L.chats) > 0 && !this._discoChatsLeftSaid) { this._discoChatsLeftSaid = true; try { this._log(`[discovery] ${this._machineName() || 'the machine'}: ${Number(L.chats)} record(s) of chats left out of its list (more than 200; the oldest)`); } catch { } }
     if (nl > 0 && !this._discoLocksLeftSaid) { this._discoLocksLeftSaid = true; try { this._log(`[discovery] ${this._machineName() || 'the machine'}: ${nl} running-session lock file(s) left out of its list (more than 1000 live, or one over 64 KiB)`); } catch { } }
     if (nc > 0 && !this._discoCodexLeftSaid) { this._discoCodexLeftSaid = true; try { this._log(`[discovery] ${this._machineName() || 'the machine'}: ${nc} open codex rollout(s) left out of its list (more than 1000)`); } catch { } }
     const n = r && r.left && Number(r.left.folders);

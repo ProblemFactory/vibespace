@@ -1020,7 +1020,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
   const nRel = await interrupts(relPath);
   ok(nSaid === 1 && relFlag !== CC && nRel === 0, `the withheld second step: a fallback stop (no say) says nothing and leaves the flag; the person's Stop then says it ONCE (${nSaid}); RED: the U1 tip's flag set by the fallback stop — the person's Stop is never told (${nRel})`);
   const lad = ['dial', 'ssh', 'local'].map((n) => [n, fs.readFileSync(path.join(REPO, `src/spawn/${n}.js`), 'utf8')]);
-  ok(verdictOf(lad.every(([n, t]) => t.includes('sweepBlock(r, ') && /if \(sweepRefused\) \{[^\n]*ws\.send\(JSON\.stringify\(\{ type: 'error', reqId: data\.reqId, sessionId: (c\.)?id, \.\.\.sweepRefused \}\)\); return( null)?; \}/.test(t))), 'each spawn ladder (dial, ssh, local) refuses a resume beside an unproven writer by name, and starts nothing');
+  ok(verdictOf(lad.every(([n, t]) => t.includes('sweepBlock(r, ') && /if \(sweepRefused\) \{[^\n]*ws\.send\(JSON\.stringify\(\{ type: 'error', reqId: data\.reqId, sessionId: (c\.)?id, \.\.\.sweepRefused \}\)\);(?: await dropShipped\(ra0\);)? return( null| true)?; \}/.test(t))) && verdictOf((lad[1][1].match(/await sweepFirst\(ra\)\) return;/g) || []).length === (lad[1][1].match(/await sweepFirst\(/g) || []).length), 'each spawn ladder (dial, ssh, local) refuses a resume beside an unproven writer by name, and starts nothing');
 }
 
 // ── B-a2b0 (主开发 r7811 / r7820), r7403 (2): THE FAST TWIN OF test-remote-keeper's AGE-SWEEP SETUP. That heavy suite runs rarely; the

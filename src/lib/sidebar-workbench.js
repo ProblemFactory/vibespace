@@ -504,7 +504,7 @@ export function installSidebarWorkbench(Sidebar) {
         status: s.keeperSid ? 'stopped' : (s.status === 'remote-running' ? 'external' : 'stopped'),
         keeperSid: s.keeperSid || undefined,
         // B-fb3d: a terminal's program its paired machine still holds — the card stays EXTERNAL with its Terminate, and gains the way back
-        heldSid: s.heldSid || undefined,
+        heldSid: s.heldSid || undefined, chatSid: s.chatSid || undefined,   // …or a chat's, on any machine
         // pid travels from the host's lock file → Terminate on an EXTERNAL
         // remote card can reach killRemotePid (without it the card's confirm
         // dialog ended in a silent no-op — real report, 2.191.0)

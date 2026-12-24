@@ -15,8 +15,9 @@
  */
 const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec, buildRemoteShellPrelude, acctFolderAssign, keeperRunTail } = require('../remote-shell');
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
+const { locksOf, hasWriterSweep } = require('../resume-store'); // B-fb3d: where a harness's own locks name a conversation (a held terminal's look), and whether it declares a sweep
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
-const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, paysThere, runVerdict, endAskedOf, endUnheard, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
+const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, paysThere, runVerdict, terminalStands, endAskedOf, endUnheard, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
 
 // B-3972 unit (ii-c) (主开发 r11806 (B), r11876): THE THREE STARTS RIDE THE ONE BUILDER (src/remote-command.js). The terminal's line and
 // the chat keeper road's line are each a FIXED script run by sh, holding only the hub's own session id and its own priority prefix (from
@@ -105,7 +106,7 @@ const sayNoLook = (code, h, account) => {
 function sshLadder(c) {
   const { ctx, execFileAsync, ws, data, id, backend, sessionMode, session, cwd, spawnAccount, integrationOn,
     spawnBrowserPre, needsClaudeLoginHelper, sweepOpts, runPays, h, shq, rcmd, rargs, laid } = c;
-  const { hosts, path, fs, os, AGENT_BIN_DIR, EDITOR_CMD, PORT, ownerWriteRefusal, rootFactsNow, cliConfigPlanB64, serverSetting, ensureDir, NODE_CMD, agentdRemote } = ctx;
+  const { hosts, path, fs, os, AGENT_BIN_DIR, EDITOR_CMD, PORT, ownerWriteRefusal, rootFactsNow, cliConfigPlanB64, serverSetting, ensureDir, NODE_CMD, agentdRemote, dialBridge } = ctx;
   let { spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd } = c;
   const answer = () => ({ spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd });
   // B-460d's remainder (主开发 r1362 (3)): a FRESH start on this machine (new or resumed — one door) starts below ITS agent when the
@@ -382,6 +383,43 @@ function sshLadder(c) {
   };
   const refuseHeld = (e) => ws.send(JSON.stringify(heldLoginCard({ reqId: data.reqId, h, account: spawnAccount, backend, other: e.other, ws })));   // B-9f45
   const refuseLate = (e, script, again, base, inner0) => { if (!e || e.code !== 'remote_command_too_long') throw e; sayTooLong(e.bytes, script, again, base, inner0); };
+  const press = !(ws && ws._headless === true);
+  /** WHAT STANDS THERE OF THIS CONVERSATION, asked before anything is laid there, for a chat's start and a terminal's (B-a69b, 主开发 r16767 / r16770; r16834): one call to the machine. A run VibeSpace
+   *  started there: the verdict is src/spawn/line.js runVerdict's. A terminal the machine holds, opened through its pairing: refused, for no window of this road reaches it
+   *  → null: none, or its end is asked for · { sid }: a chat goes into it · { card }: refused */
+  const standsThere = async ({ terminal = false } = {}) => {
+    if (!(agentdRemote || data.heldSid) || !asksRun(data, { press, terminal })) return null;   // the way back into a run (`heldSid`) starts nothing on any road
+    const k = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy, terminals: data.heldSid ? null : locksOf(backend), ...endWaitOf(data, ws, h.name) }).catch(lookBroke);
+    const v = runVerdict(k, { data, h, press, creator: ws, terminal, pays: await paysThere(k, data, runPays) }); if (v) return v;
+    const card = await terminalStands(k && k.terminals, { data, h, rowOf: dialBridge?.holds?.rowOf }); return card && { card };
+  };
+  /** the one thing that must be true before a resume (B-4058): no other process still writes this conversation there → true: refused by name, the socket is answered */
+  const sweepFirst = async () => {
+    let sweepRefused = null;
+    try {
+      const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, rc: RC, ...sweepOpts(h.id), consent: !!endAskedOf(data, { press }) });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
+      if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
+      sweepRefused = sweepBlock(r, h.name);
+      // 主开发 r7941 (4): ADMITTED (the sweep refused nothing: a may-run pid read gone) — a kept may-run record of this conversation goes now
+      if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId).catch(() => { });
+      hosts.invalidateDiscovery(h.id);
+    } catch (e) {
+      // The sweep exists to guarantee no other writer holds this
+      // transcript; it fails exactly under the host lag that makes
+      // a second writer likely (2.271.0 T1-2). Proceed (the user
+      // asked to resume) but SURFACE it — the created reply carries
+      // a warning so the window can show it, not a silent double-
+      // write risk.
+      // …but not beside a run the look just saw alive, whose end a person asked for (B-a69b)
+      sweepRefused ||= endUnheard(data, h, e);
+      if (!sweepRefused) {
+        console.warn('[remote] pre-resume cleanup failed (continuing):', e.message);
+        session._resumeWarning = `Couldn’t verify no other process is writing this conversation on ${h.name} — if it was still running there, the transcript may double-write. Watch for duplicated messages.`;
+      }
+    }
+    if (sweepRefused) { console.warn(`[remote] resume of ${data.resumeId} refused: ${sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return true; }
+    return false;
+  };
   async function terminal() {
             // locally-resolved binary paths mean nothing on the remote
             // the LOCAL shell's answer is LOCAL (lane cli-shell-truth r3): the CLI's configured NAME, never a local path's basename
@@ -394,10 +432,15 @@ function sshLadder(c) {
               parts: ['TERM=xterm-256color', 'COLORTERM=truecolor', ...ra0.envPairs.map(shq), ...spawnEnvPairs.map(shq), rcmdT, ...spawnArgs.map(shq)],
             });
             if (await refusedFirst(tInner, TERMINAL_SCRIPT(id, tPri.priority), tBase)) return;
+            const stands = await standsThere({ terminal: true }); if (stands) { ws.send(JSON.stringify({ ...stands.card, sessionId: id })); return; }
+            // …and the end a person's press asked for (a Restart, a move to another account, the yes on the refusal's bar) is the sweep's, as a chat's start has it; with none asked for, a terminal's start ends nothing here
+            // …where that end is of something: whatever runs there, or the very run the look just met (`_endsRun`); a yes that named one which is gone meanwhile ends none, and a harness without a sweep has nothing to do it with
+            const ends = data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId) && (data._endsRun === true || endAskedOf(data, { press }) === true) && hasWriterSweep(backend);
             const ra = await remoteAgentSetup();
             let acctEnv = '';
             try { acctEnv = await remoteAccountEnv(h); }
             catch (e) { if (e && e.code === 'held_login_other') { refuseHeld(e); return; } ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: 'Failed to place the account key on ' + h.name + ': ' + e.message })); return; }
+            if (ends && await sweepFirst()) return;   // the last thing before the start, as a chat's: an account that cannot be laid there refused it above, and nothing had ended
             // acctEnv rides as a SHELL PREFIX ASSIGNMENT before exec — the shell
             // setenvs it internally, so the VALUE never appears in any argv
             // (an `env KEY=$(cat …)` argument would expand into env's argv).
@@ -439,13 +482,13 @@ function sshLadder(c) {
             // a hit skips the sweep below and adopts via the attach-cli.
             // B-a69b (主开发 r16767 / r16770): asked of a create WITH an account too, and before anything is laid there: a run that stands is refused by name,
             // never swept, unless a person's press asked for its end (src/spawn/line.js runVerdict)
-            const press = !(ws && ws._headless === true);
-            if ((agentdRemote || data.heldSid) && asksRun(data, { press })) {   // the way back into a run (`heldSid`) starts nothing on any road
-              const met = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy, ...endWaitOf(data, ws, h.name) }).catch(lookBroke);
-              const k = runVerdict(met, { data, h, press, creator: ws, pays: await paysThere(met, data, runPays) });
-              if (k && k.card) { ws.send(JSON.stringify(k.card)); if (k.card.code === 'held-gone') hosts.invalidateDiscovery(h.id); return; }
-              if (k) { data.keeperSid = k.sid; data.keeperKind = k.kind; data._wentInto = true; data._paysThere = k.pays; console.log(`[remote] live ${k.kind} session ${k.sid} holds ${data.resumeId.slice(0, 8)} — adopting instead of sweep+respawn`); }
-            }
+            const k = await standsThere();
+            if (k && k.card) { ws.send(JSON.stringify(k.card)); if (k.card.code === 'held-gone') hosts.invalidateDiscovery(h.id); return; }
+            if (k) { data.keeperSid = k.sid; data.keeperKind = k.kind; data._wentInto = true; data._paysThere = k.pays; console.log(`[remote] live ${k.kind} session ${k.sid} holds ${data.resumeId.slice(0, 8)} — adopting instead of sweep+respawn`); }
+            // lane vault-e2e-password-fix-r2: the machine's link token is the vault's — LOCKED ⇒ the device road is refused BY
+            // NAME (never a silent fall back to the keeper road: the page opens the vault's door on `vault_locked`). Before anything is laid there or ended, as on a paired machine
+            // (row B-fb3d): the sweep goes by ssh and needs no vault, so it ended a run for a start that could not begin
+            if (agentdRemote && (data.keeperKind === 'agentd' || !(data.keeperSid && /^[\w-]+$/.test(data.keeperSid)))) { const lw = typeof agentdRemote.lockedWhy === 'function' ? agentdRemote.lockedWhy(h.id) : null; if (lw) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, code: 'vault_locked', message: lw })); return; } }
             const ra = await remoteAgentSetup();
             let acctEnv = '', heldBy = null;   // B-9f45: another account's sign-in is kept there — judged once it is known whether this START is an attach
             if (!data._wentInto) try { acctEnv = await remoteAccountEnv(h); }   // (a run that was met starts nothing: no sign-in is laid there for it, B-a69b)
@@ -471,44 +514,21 @@ function sshLadder(c) {
             if (heldBy && !(data.keeperSid && /^[\w-]+$/.test(data.keeperSid))) { refuseHeld(heldBy); return; }
             // !data.fork: a fork's resume target is the LIVE parent's own
             // conversation — sweeping it kills the parent (2.284.4).
-            let sweepRefused = null;   // B-0bd4 U1 (r6722 (i)): an unproven writer there ⇒ the resume is refused by name (a later Resume sweeps again)
-            if (data.resume && data.resumeId && !data.fork && !data.keeperSid && /^[\w-]+$/.test(data.resumeId)) {
-              try {
-                // ROOT-CAUSE writer sweep (mechanism-agnostic): the ONE thing
-                // that must be true before a resume is that NO other process is
-                // still writing this conversation's transcript — else we get
-                // multiple concurrent writers on one JSONL ("resume did
-                // nothing / session ends"; real incident with agentd remote
-                // sessions, whose setsid-detached claude survives a local pod
-                // rebuild that the sidebar-driven cold resume then races). The
-                // fd scan kills ANY claude holding <RID>.jsonl open regardless
-                // of how it was spawned (bare / keeper / agentd pipe-session) —
-                // it subsumes the id-lock grep (a --resumed claude's lock
-                // carries a NEW session id, so grepping the lock for RID missed
-                // it); a fork of it and a window that moved on are left alone. The pipe-meta + keeper legs clean their own bookkeeping.
-                // Codex sessions get the codex legs (open rollout / argv).
-                const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, rc: RC, ...sweepOpts(h.id), consent: !!endAskedOf(data, { press }) });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
-                if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
-                sweepRefused = sweepBlock(r, h.name);
-                // 主开发 r7941 (4): ADMITTED (the sweep refused nothing: a may-run pid read gone) — a kept may-run record of this conversation goes now
-                if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId).catch(() => { });
-                hosts.invalidateDiscovery(h.id);
-              } catch (e) {
-                // The sweep exists to guarantee no other writer holds this
-                // transcript; it fails exactly under the host lag that makes
-                // a second writer likely (2.271.0 T1-2). Proceed (the user
-                // asked to resume) but SURFACE it — the created reply carries
-                // a warning so the window can show it, not a silent double-
-                // write risk.
-                // …but not beside a run the look just saw alive, whose end a person asked for (B-a69b)
-                sweepRefused ||= endUnheard(data, h, e);
-                if (!sweepRefused) {
-                  console.warn('[remote] pre-resume cleanup failed (continuing):', e.message);
-                  session._resumeWarning = `Couldn’t verify no other process is writing this conversation on ${h.name} — if it was still running there, the transcript may double-write. Watch for duplicated messages.`;
-                }
-              }
-            }
-            if (sweepRefused) { console.warn(`[remote] resume of ${data.resumeId} refused: ${sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return; }
+            // ROOT-CAUSE writer sweep (mechanism-agnostic): the ONE thing
+            // that must be true before a resume is that NO other process is
+            // still writing this conversation's transcript — else we get
+            // multiple concurrent writers on one JSONL ("resume did
+            // nothing / session ends"; real incident with agentd remote
+            // sessions, whose setsid-detached claude survives a local pod
+            // rebuild that the sidebar-driven cold resume then races). The
+            // fd scan kills ANY claude holding <RID>.jsonl open regardless
+            // of how it was spawned (bare / keeper / agentd pipe-session) —
+            // it subsumes the id-lock grep (a --resumed claude's lock
+            // carries a NEW session id, so grepping the lock for RID missed
+            // it); a fork of it and a window that moved on are left alone. The pipe-meta + keeper legs clean their own bookkeeping.
+            // Codex sessions get the codex legs (open rollout / argv).
+            // B-0bd4 U1 (r6722 (i)): an unproven writer there ⇒ the resume is refused by name (a later Resume sweeps again)
+            if (data.resume && data.resumeId && !data.fork && !data.keeperSid && /^[\w-]+$/.test(data.resumeId) && await sweepFirst()) return;
             // keeper-ATTACH (B-4058): the card carried a live keeper sid —
             // reattach to the surviving remote claude from byte 0 (full
             // replay rebuilds the view) instead of killing + respawning.
@@ -534,12 +554,6 @@ function sshLadder(c) {
             // ~/.vibespace/run and has never heard of these sids, so the
             // keeper-attach optimization never worked on modern ssh sessions.
             const agentdAttach = !!(agentdMode && keeperSid && data.keeperKind === 'agentd');
-            // lane vault-e2e-password-fix-r2: the machine's link token is the vault's — LOCKED ⇒ the device road is refused BY
-            // NAME (never a silent fall back to the keeper road: the page opens the vault's door on `vault_locked`)
-            if (agentdMode && (!keeperSid || agentdAttach)) {
-              const lw = typeof agentdRemote.lockedWhy === 'function' ? agentdRemote.lockedWhy(h.id) : null;
-              if (lw) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, code: 'vault_locked', message: lw })); return; }
-            }
             if (agentdMode && (!keeperSid || agentdAttach)) {
               try {
                 await agentdRemote.ensureAgentdOnHost(h.id);
