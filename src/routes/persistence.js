@@ -1195,6 +1195,14 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (n) writeUserState(next);
     return n;
   };
+  /** row B-ea64: WHAT A PERSON SAVED WITH A CONVERSATION GOES ON WITH IT, through the same store and broadcast (PURE src/stated-picks.js savedInto). `from`, `to` = the two keys,
+   *  `at` = when the id changed: the act's time, so a page's press for the new one made after it stands, though the list was held then and is written later. → {n: what went, as counts, config: the settings it took} · null (the list is HELD unread: ask again) */
+  router.carrySaved = (from, to, opts = {}) => {
+    let cur; try { cur = readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }
+    const r = require('../stated-picks.js').savedInto(cur, String(from || ''), String(to || ''), opts);
+    if (r) writeUserState({ ...cur, ...r.state }, Number.isFinite(opts.at) ? { writer: { page: null, counter: 0, t: opts.at } } : {});
+    return r ? { n: r.n, config: r.config } : { n: null, config: {} };
+  };
   /** …ON DISK (r15159: a session's record says its picks landed only then) → a promise: true once what the list owes now is written, false
    *  when that write failed or passed the writer's bound (kept, written again) */
   router.picksLanded = () => landedOf(userStateHold);

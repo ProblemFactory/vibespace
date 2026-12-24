@@ -49,7 +49,7 @@ const { capsOf } = require('../backend-caps');
 const SPEC = require('../conversation-spec.js');
 const { birthBindVerdict, birthBindWithout, sameConversation, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
 const { liveForkPending, waitingForkOf, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, transcriptBegan } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
-const { runValuesOf, paidBy, savedByHub } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
+const { runValuesOf, paidBy, savedByHub, savedMoved } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 /** An error in a journal line: its CODE, else its class NAME, else «error» — never its message (a store's error names its file). Bound to a name before the line is written: a caught error handed on inside a journal call counts as printed (test-journal-names, r14812). */
 const errWord = (e) => (e && (e.code || e.name)) || 'error';
@@ -416,14 +416,17 @@ function opsOver(getDeps) {
    *  fields only — by the store's one writer (`savePicks`). A list that cannot be read or written now leaves them owed (kept in the
    *  session's record: a restart asks again); a hand change it could not take lands with them, over the pick before. What a run that ENDED
    *  still owes (`noteRun`) lands first: a later run's own change goes over it. The record says «landed» once the list is on disk. */
-  function settlePicks() {
+  function settlePicks() { if (carries.length) carriesNow(); return landPicks(); }   // (row B-ea64: what is still to be carried goes in before what its new id owes, each after what its old one does: savedGoesOn)
+  /** `only` = that one conversation's, by its key */
+  function landPicks(only = null) {
     const active = D().activeSessions, save = D().savePicks;
     if (!active || typeof active.entries !== 'function' || typeof save !== 'function') return 0;
     const rows = [], due = [], ended = endedOwing(active);
-    const lost = [], take = (id, s, whose) => { const pays = PICKS.paysOf(s, whose), v = PICKS.landingOf(s, pays), key = v ? ownKeyOf(s) : null; if (key) { due.push(s); lost.push([id, s.endedRun ? 'ended' : whose === 'older' ? whose : 'cannot-tell', PICKS.droppedOf(s, pays)]); rows.push({ key, ...v }); } };
+    const lost = [], take = (id, s, whose) => { const pays = PICKS.paysOf(s, whose), v = PICKS.landingOf(s, pays), key = v ? ownKeyOf(s) : null; if (key && (!only || key === only)) { due.push(s); lost.push([id, s.endedRun ? 'ended' : whose === 'older' ? whose : 'cannot-tell', PICKS.droppedOf(s, pays)]); rows.push({ key, ...v }); } };
     for (const s of [...ended.values()]) { if (s.letGo) { ended.delete(s.endedRun); keepPicks(s, { ...PICKS.SAVED }); } else take(s.endedRun, s, s.whose); }   // (let go and said as it ended: its record, where one stands, says so too)
     for (const [id, s] of active.entries()) {
       if (!s || s._metaUnread || !PICKS.owes(s)) continue;   // (a record the hub could not read yet says nothing: its own read brings it)
+      if (only && ownKeyOf(s) !== only) continue;
       const whose = begunWord(s);
       if (PICKS.paysOf(s, whose) === 'nothing') { saidDropped(id, 'older', PICKS.droppedOf(s, 'nothing')); keepPicks(s, { ...PICKS.SAVED }); continue; }
       if (whose === 'asking' && PICKS.asksWhose(s)) settleBegun(id, s).catch(() => { });
@@ -443,21 +446,75 @@ function opsOver(getDeps) {
   }
   /** A pick is settled in memory at once, in the session's RECORD once the list that holds it is ON DISK (`picksLanded`; false = not yet, the
    *  store writes it again): the hub ending in between finds it owed still. One question at a time, asked again at the next notify. */
-  const unkept = new Map(); let asking = false;   // session → the «landed» it keeps then
+  const unkept = new Map(), toMove = new Map(); let asking = false;   // session → the «landed» it keeps then · session → where its note of what was saved goes then (moveNote)
   function keepLanded(s) { s._picks = { ...PICKS.SAVED }; unkept.set(s, s._picks); }
   function askLanded() {
-    if (asking || !unkept.size) return;
-    const landed = D().picksLanded, batch = [...unkept], mark = () => { for (const [s, p] of batch) { if (unkept.get(s) === p) unkept.delete(s); if (s._picks === p) keepPicks(s, p); } };
+    if (asking || !(unkept.size || toMove.size)) return;
+    const landed = D().picksLanded, batch = [...unkept], notes = [...toMove], mark = () => { for (const [s, m] of notes) if (toMove.get(s) === m) moveNote(s); for (const [s, p] of batch) { if (unkept.get(s) === p) unkept.delete(s); if (s._picks === p) keepPicks(s, p); } };
     if (typeof landed !== 'function') { mark(); return; }
     asking = true;
     Promise.resolve().then(landed).then((ok) => ok !== false, () => false).then((ok) => { asking = false; if (ok) { mark(); askLanded(); } });
+  }
+  /** WHAT A PERSON SAVED WITH IT GOES ON WITH A CONVERSATION THAT GOES ON UNDER ANOTHER ID (row B-ea64; the rule is PURE src/stated-picks.js savedInto): `from`, `to` = its two ids. What is already
+   *  saved with the new one stands, so this comes AFTER what the old one still owes and BEFORE what the new one does: a start's own pick fills what is empty then, a change by hand goes over it. A list that takes
+   *  nothing now: owed in this hub's memory, in order, whoever holds the new id by then, and carried in the turn its hold lifts (settlePicks), dated by the change (`at`): what a
+   *  page pressed for the new one meanwhile is the newer act → {n, config}, or null: owed. `pays`: the account this run was started on, as it stood at the change: no other one goes along (savedInto) */
+  const carries = [], paysNow = (s) => { const v = runValuesOf(s); return !v ? null : v.accountId || (v.accountOnly ? null : 'subscription'); };
+  function savedGoesOn(s, from, to, { settingsOnly = false, late = false, at = Date.now(), pays = paysNow(s) } = {}) {
+    const carry = D().carrySaved, keyed = (id) => `${s.backend || 'claude'}:${id}`, none = { n: null, config: {} }; if (!from || !to || from === to || typeof carry !== 'function') return none;
+    const shows = (o) => [o.claudeSessionId, o.backendSessionId].includes(to), active = D().activeSessions;
+    if (!late) for (const o of active?.values?.() || []) if (o && o !== s && !liveForkPending(o) && shows(o)) return none;   // (another window's conversation: its own settings are its own. A fork that has not sent its first message shows its source's id, and is none: as the hook's verdict has it, row B-3a0a)
+    landPicks(keyed(from));
+    const how = { settingsOnly, at, pays }, r = carry(keyed(from), keyed(to), how);
+    if (!r) {
+      if (!late) { carries.push([s, from, to, how]); if (carries.length > RUNS_KEPT) { const [o, was, is] = carries.shift(); console.warn(`[picks] ${o.backend || 'claude'}:${is}: what was saved with it under its earlier id ${was} is not carried — too_many_waiting`); } }
+      return null;
+    }
+    const p = toMove.get(s), on = p && p.to === from ? p : null;   // (it went on once more before the list was on disk: the note is still the first one's)
+    toMove.set(s, { from: on ? on.from : from, to, config: r.config, over: on ? on.over : null }); askLanded();
+    return r;
+  }
+  /** …and what a restart compares with goes on too (the hub carried it, nobody picked it since), ONCE THE LIST IS ON DISK (askLanded): the pages hear of it only then, and a restart a page asks before that
+   *  names nothing saved with the new id: held against the moved note it would read as all of it taken away, and lose the run's own mode and account. What the hub saves for the run in between (a mode pressed
+   *  in it) is laid over the move (`over`, noteSaved), and that landing, the one that has both on disk, notes both */
+  const laid = (note, m) => { const then = savedMoved(note, m.from, m.to, m.config); return m.over ? savedByHub(then, m.to, m.over) : then; };
+  function moveNote(s) {
+    const m = toMove.get(s); if (!m) return; toMove.delete(s);
+    const noted = s._savedAtStart; if (![s.claudeSessionId, s.backendSessionId].includes(m.to) && !(noted && noted.id === m.from)) return;   // (it has gone on since, and its note is the next one's; one that is still the earlier one's comes along, for the carry behind this one)
+    const then = laid(noted, m); if (then === noted) return; s._savedAtStart = then;
+    if (s.sockName && typeof D().keepStart === 'function') try { D().keepStart(s, { savedAtStart: then }, s._webuiId || null); } catch (e) { const cause = errWord(e); console.warn(`[picks] ${s.backend || 'claude'}:${m.to}: its record does not name what was saved with it — ${cause}`); }
+  }
+  function carriesNow() {
+    while (carries.length) {
+      const [s, from, to, how] = carries[0]; let r = null;
+      try { r = savedGoesOn(s, from, to, { ...how, late: true }); } catch (e) { const cause = errWord(e); console.warn(`[picks] ${s.backend || 'claude'}:${to}: what was saved with it under its earlier id was not carried — ${cause}`); r = {}; }
+      if (!r) return;   // still held: at the next notify
+      carries.shift(); if (r.n) console.log(`[picks] ${s.backend || 'claude'}:${to}: what was saved with it under its earlier id went with it, once the list was read`);
+    }
   }
   const ownIdOf = (s) => s.claudeSessionId || s.backendSessionId || null;
   /** r15096: the hub's own save is no change by the person — the run's note takes it. A `leaving` row writes only over the mode it names, and the write does not say whether it did: its permission is noted where that is what is
    *  saved now (else a person's own pick stands there, which is news to the run). Not noted, the run's restart took it for a pick made since, and the instance's arguments came back over a mode that nobody picked (row B-4492) */
   function noteSaved(s, { key, config, leaving }) {
     const { permission, ...rest } = config || {}, now = () => { try { return ((savedWith(key) || {}).permission || '') === permission; } catch { return false; } };
-    s._savedAtStart = savedByHub(s._savedAtStart, ownIdOf(s), leaving && !now() ? rest : { ...rest, permission });
+    const said = Object.fromEntries(Object.entries(leaving && !now() ? rest : { ...rest, permission }).filter(([, v]) => typeof v === 'string')), m = toMove.get(s);
+    if (m && m.to === ownIdOf(s)) { toMove.set(s, { ...m, over: { ...m.over, ...said } }); return; }   // (another move from here on: the landing asked for the one before it does not have this write)
+    s._savedAtStart = savedByHub(s._savedAtStart, ownIdOf(s), said);
+  }
+  /** A run's note as it will stand: while what was saved is on its way to its new id (row B-ea64: a carry that waits, or one not on disk yet) it is the earlier one's still, and is read as the run's own */
+  function noteNow(s) {
+    const own = ownIdOf(s), p = toMove.get(s), way = [...(p ? [p] : []), ...carries.filter(([x]) => x === s).map(([, from, to]) => ({ from, to }))], last = way[way.length - 1], note = s._savedAtStart;
+    return note && last && last.to === own ? laid(note, { ...p, from: way[0].from, to: own }) : note;
+  }
+  /** WHAT STOOD BEFORE A PERSON's «plan» (主开发 r15159) → {mode: what the run was in, saved: the permission saved then, '' = none}, or null where
+   *  that is not known: an allowed plan that goes back to that mode puts that pick back (src/server/stdout/claude-stream-json.js). `hand` = that pick where it was made by hand, else ''. A run started on a new id while the
+   *  carry to it waits has a note that says «nothing saved»: there the note of the run whose carry that is says it. While a carry waits the list is held and nobody can read the mark: `hand` is '', and what is carried at the lift has it (the same
+   *  mode saved again takes no mark away: picksInto) */
+  function beforePlan(s) {
+    const own = ownIdOf(s), p = PICKS.owes(s) ? s._picks : {}, mine = noteNow(s), waits = mine && !mine.permission ? carries.find(([x, , to]) => x !== s && to === own) : null, n = (waits && noteNow(waits[0])) || mine;
+    const saved = p.permission || (Array.isArray(p.over) && p.over.includes('permission')) ? p.permission || '' : !n ? null : n.id && n.id !== String(own) ? '' : n.permission || '';
+    let hand = PICKS.byHandOf(p); if (!hand && saved && saved !== p.permission && own) { try { hand = PICKS.byHandOf(savedWith(`${s.backend || 'claude'}:${own}`)); } catch { hand = ''; } }
+    return saved === null ? null : { mode: s._permissionMode || 'default', saved, hand: hand === saved ? hand : '' };
   }
   /** the conversation's own key, once it has its own id (never a fork's source: the question is liveForkPending's — a codex fork keeps the
    *  raw flag for life — never the run's) */
@@ -476,7 +533,7 @@ function opsOver(getDeps) {
    *  saved permission. Never called for a fallback, a limit's step down, a lock's repin or any other switch the hub or the CLI made. */
   function handPick(s, change, { leaving = '' } = {}) {
     if (!s || !change || s.mode !== 'chat') return false;
-    if (endedOwing(D().activeSessions).size) settlePicks();   // what a run before it still owes lands first
+    if (carries.length || endedOwing(D().activeSessions).size) settlePicks();   // what a run before it still owes, or is still to be carried to it, lands first
     const reads = readsOf(s.backend);
     if (PICKS.owes(s)) { const next = PICKS.handChange(s, change, { reads, leaving }); if (next) keepPicks(s, next); return !!next; }
     const config = {}; for (const k of ['model', 'effort', 'permission']) if (k in change && !reads[k]) config[k] = String(change[k] || '').trim();   // (empty = taken away: the saved one goes)
@@ -844,7 +901,7 @@ function opsOver(getDeps) {
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, savedWith, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { savedGoesOn, beforePlan, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, savedWith, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */
@@ -1365,14 +1422,6 @@ function noteOwed(activeSessions, id, session, { sure = false, stands = null } =
 /** …AND GIVEN BACK where that run's window comes back (row B-89ee): what is not laid yet is its session's to owe again, as its record says, and the note ends. Owed by the note alone, a change by hand would take the place of what
  *  that record holds, and a hub that ended then lost the rest. → false: it was laid, and the note stays to have the record say so */
 function giveBack(activeSessions, note) { if (!PICKS.owes(note)) return false; endedOwing(activeSessions).delete(note.endedRun); return true; }
-/** WHAT STOOD BEFORE A PERSON's «plan» (主开发 r15159) → {mode: what the run was in, saved: the permission saved then, '' = none}, or null where
- *  that is not known: an allowed plan that goes back to that mode puts that pick back (src/server/stdout/claude-stream-json.js). `hand` = that pick where it was made by hand, else ''. */
-function beforePlan(s) {
-  const p = PICKS.owes(s) ? s._picks : {}, n = s._savedAtStart, own = s.claudeSessionId || s.backendSessionId;
-  const saved = p.permission || (Array.isArray(p.over) && p.over.includes('permission')) ? p.permission || '' : !n ? null : n.id && n.id !== String(own) ? '' : n.permission || '';
-  let hand = PICKS.byHandOf(p); if (!hand && saved && saved !== p.permission && own) { try { hand = PICKS.byHandOf(sharedOps.savedWith(`${s.backend || 'claude'}:${own}`)); } catch { hand = ''; } }
-  return saved === null ? null : { mode: s._permissionMode || 'default', saved, hand: hand === saved ? hand : '' };
-}
 /** The values of the run a restart names: noted at its end, or read off it while the hub still lists it; null = not known. */
 function runOf(activeSessions, id) {
   if (!activeSessions || typeof id !== 'string' || !id) return null;
@@ -1412,6 +1461,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, noteOwed, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, keyOpened, beforePlan,
+  OPEN_REASON, OPEN_TIMEOUT_MS, noteRun, noteOwed, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, keyOpened,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

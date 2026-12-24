@@ -192,6 +192,55 @@ function handsKept(cur, next, person) {
   return out ? { ...next, sessionConfigs: out } : next;
 }
 
+// ═══ WHAT A PERSON SAVED WITH A CONVERSATION GOES ON WITH IT (row B-ea64, lane lg-providers) ═══
+// A conversation can go on under another id: a resume whose conversation another program holds is a copy (src/copied-from.js). What was saved by hand
+// stood under the old id alone, and a resume of the new one ran on the defaults instead. Every key of the conversation list says here what becomes of it:
+//   copied   both have it: the old conversation is still there, can be resumed by itself, and must not come back wider than it was saved
+//   moved    it is the going-on conversation's now, as its Task Groups and its grants are
+//   stays    it is no word about the conversation that goes on
+const SAVED_GOES = Object.freeze({ sessionConfigs: 'copied', customNames: 'copied', sessionModes: 'copied', starredSessions: 'moved', sessionGroups: 'moved', archivedSessions: 'stays', archivedFolders: 'stays', groupFolders: 'stays' });
+/** …and inside the settings: a power is one conversation's, as a grant is (the rest is how it runs: copied) */
+const SAVED_POWERS = Object.freeze(['groupManager']);
+/** …A SETTING THAT MEANS SOMETHING ONLY BESIDE ANOTHER ONE'S VALUE goes with that one, or not at all (主开发 r17336): `permissionByHand` (⑪) names the mode that was picked, and says of no other one that it was. So it goes
+ *  where the mode it names goes, in the place of whatever mark stood there alone; where the new one has a mode of its own the old one's mark stays, and so does one that no longer names the mode beside it */
+const SAVED_BESIDE = Object.freeze({ permissionByHand: 'permission' });
+
+/** …and what a line calls it, counted (a key without a word here is counted under its own name) */
+const SAVED_WORDS = Object.freeze({ sessionConfigs: 'settings', customNames: 'name', sessionModes: 'view', starredSessions: 'star', sessionGroups: 'groups' });
+
+/** THE CARRY, PURE: what stands under `from` goes to `to`, key by key as SAVED_GOES says it, into EMPTY fields alone (what was saved with the new one itself stands). `settingsOnly` = how it runs and nothing
+ *  else (a copy whose original still runs here): no name, no star, no group, no power, and nothing leaves the old one. `pays` = the account the run that goes on was started on ('subscription' = that machine's
+ *  own login; null = not known): WHO PAYS goes along only where that is the one saved (主开发 r17298). A page saves an account picked at a Resume once that start is confirmed, under the id it knew: an
+ *  earlier one still saved there is not what this run pays by, and carried it would read as a pick made since. → {state: the changed keys, n: {settings, name, view, star, groups}, config: the settings it took} or null (nothing to carry) */
+function savedInto(state, from, to, { settingsOnly = false, pays = null } = {}) {
+  const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), bare = (key) => String(key).slice(String(key).indexOf(':') + 1);
+  const st = obj(state), out = {}, n = { settings: 0, name: 0, view: 0, star: 0, groups: 0 }, config = {};
+  if (!from || !to || from === to || !bare(from) || !bare(to)) return null;
+  const is = (x) => x === from || x === bare(from), oldIn = (map) => (Object.hasOwn(map, from) ? from : bare(from));
+  const inList = (list, moves) => (Array.isArray(list) && list.some(is) ? [...new Set(list.flatMap((x) => (!is(x) ? [x] : moves ? [to] : [x, to])))] : null);   // (in its place)
+  for (const [key, goes] of Object.entries(SAVED_GOES)) {
+    const all = st[key], moves = goes === 'moved'; let now = null, went = 0;
+    if (goes === 'stays' || !all || (settingsOnly && key !== 'sessionConfigs')) continue;
+    const was = Array.isArray(all) ? null : ofKey(all, from), there = Array.isArray(all) ? null : ofKey(all, to);
+    if (Array.isArray(all)) { now = inList(all, moves); went = now ? 1 : 0; }                          // a list of conversations
+    else if (word(was)) { if (!word(there)) { now = { ...all, [to]: word(was) }; if (moves) delete now[oldIn(all)]; went = 1; } }   // a conversation's one value
+    else if (was && typeof was === 'object' && !Array.isArray(was)) {                                   // a conversation's settings
+      const have = obj(there), next = { ...have }, left = moves ? {} : { ...was };
+      for (const k of Object.keys(was)) {
+        const power = SAVED_POWERS.includes(k); if ((power && settingsOnly) || (k === 'account' && word(was[k]) !== pays)) continue;
+        if (power) delete left[k];
+        if (Object.hasOwn(have, k) || Object.hasOwn(SAVED_BESIDE, k)) continue;
+        next[k] = config[k] = was[k]; went++;
+      }
+      for (const [mark, of] of Object.entries(SAVED_BESIDE)) { if (!Object.hasOwn(config, of)) continue; delete next[mark]; if (word(was[mark]) && word(was[mark]) === word(was[of])) next[mark] = config[mark] = was[mark]; }   // (no setting of its own: it is not counted)
+      if (went || Object.keys(left).length < Object.keys(was).length) { now = { ...all, [to]: next }; if (Object.keys(left).length) now[oldIn(all)] = left; else delete now[oldIn(all)]; }
+    } else for (const [name, list] of Object.entries(all)) { const l = inList(list, moves); if (l) { now = { ...(now || all), [name]: l }; went++; } }   // groups of conversations
+    if (now) out[key] = now;
+    if (went) { const w = SAVED_WORDS[key] || key; n[w] = (n[w] || 0) + went; }
+  }
+  return Object.keys(out).length ? { state: out, n, config } : null;
+}
+
 /** `/model <one word>` as a person types it → {word, ends}, else null. `ends` = the turn ends that come before the one it runs in (typed
  *  while a turn ran, it waits for that turn's end); at its own turn's end, or at a press, the word is over: no later echo is its answer. */
 function typedModelOf(text, { running = false } = {}) { const m = /^\/model[ \t]+(\S+)$/.exec(String(text == null ? '' : text).trim()); return m ? { word: m[1], ends: running ? 1 : 0 } : null; }
@@ -231,4 +280,4 @@ const LEFT_UNKNOWN = '{name}: {picked}, the model picked for the conversation th
 /** …and of a Codex fork whose source ran on a provider, by an account that nobody had picked and that was removed (that provider, or a pool that held it): its model was picked, or is read back from the conversation */
 const LEFT_GONE = '{name}: the account of the conversation it was forked from was removed, so the fork was started without asking for that conversation’s model, {picked}.';
 
-module.exports = { ofKey, handMark, byHandOf, knobsIn, handsKept, pressedMode, statedOf, birthPicks, lateChange, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, SAVED };
+module.exports = { ofKey, handMark, byHandOf, knobsIn, handsKept, pressedMode, statedOf, birthPicks, lateChange, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, SAVED };

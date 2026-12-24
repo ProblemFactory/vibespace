@@ -196,6 +196,16 @@ function savedByHub(note, id, config) {
   return next;
 }
 
+/** …and where the conversation goes on under another id with what was saved (row B-ea64: `from` → `to`, `config` = the settings it took): the note of this run goes on with it, so what
+ *  stands under the new id is no change by a person either. WHO PAYS is noted as what was carried of it, or as nothing (主开发 r17298): the hub carries only the account this run pays by, and with none
+ *  carried the run goes on on its own. A note that is neither id's (a new conversation's, before anything was saved with it) says «nothing saved»: what stood there was saved while the run went on, and is
+ *  the person's word for the next start. `to`: the note is the new one's already, and takes what the hub carried. */
+function savedMoved(note, from, to, config = {}) {
+  if (!note || !to) return note || null;
+  if (note.id === String(to)) return savedByHub(note, to, config);
+  return note.id === String(from) ? { ...note, id: String(to), account: (savedPicksOf(config) || NONE_SAVED).account } : { ...NONE_SAVED, id: String(to) };
+}
+
 /** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read; a run whose values nobody has read, `_valuesNotKnown`: B-fb3d, B-a69b,
  *  of which neither who pays it, nor the mode it has named, nor that its start left arguments out is known: else the note says those alone). */
 function runValuesOf(s) {
@@ -334,4 +344,4 @@ const PUT_OFF_GONE = '{name}: the account picked for this conversation was remov
 /** SAID of a start whose conversation has no account saved and last ran on one that was removed since: it runs on its machine's own login, this one's or a paired one's (src/ws-create.js) */
 const RAN_GONE = '{name}: the account this conversation ran on was removed — it started on its machine’s own login. Pick another account for it.';
 
-module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, restartLine, savedPicksOf, savedAtStart, savedByHub, PUT_OFF, PUT_OFF_GONE, RAN_GONE };
+module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, restartLine, savedPicksOf, savedAtStart, savedByHub, savedMoved, PUT_OFF, PUT_OFF_GONE, RAN_GONE };
