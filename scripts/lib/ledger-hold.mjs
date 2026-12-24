@@ -12,6 +12,14 @@ const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const quiet = { log() { }, warn() { }, error() { }, info() { } };
 let before = null;   // the hold made last
+/** a scene's world is over and its folder (`dataDir`) goes: what its own guard still owes the ledger there lands first, the write on its way
+ *  too, and is owed no more. Every guard of the process that was handed no writer of its own shares ONE; its ledger write fails once the
+ *  folder is gone, is tried again, and each failure ends EVERY wait for a landing (src/server/spend-guard.js whenLedgerLands), the next scene's too */
+export function endLedgerOf(dataDir) {
+  const shared = require(path.join(REPO, 'src/store-writer.js')).storeWriter(), files = ['spend-budget.json', 'spend-budget.born.json'].map((n) => path.join(dataDir, n));
+  for (const f of files) shared.flushSync([f], { waitedBy: 'a scene that ends' });   // one after the other: the ledger's landing asks for its marker's
+  for (const f of files) shared.forget(f);
+}
 export function ledgerHold(dir, { Guard = require(path.join(REPO, 'src/server/spend-guard.js')), cap = 1000, deps = {} } = {}) {
   if (before) before.end();
   fs.mkdirSync(dir, { recursive: true });

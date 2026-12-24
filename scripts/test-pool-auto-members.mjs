@@ -1205,6 +1205,8 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
     ck('unit A r6904: the hunt\'s readings hang on the run\'s own clock — Home on the run\'s day and three hours later alike (the engine legs read the real clock)',
       at(runForm, RUN).member === 'Home' && at(runForm, RUN + 3 * 3600).member === 'Home' && at(runForm, RUN).basis === 'read');
   }
+  const { ledgerHold, endLedgerOf } = await import('./lib/ledger-hold.mjs');
+  const endWorld = (W) => { endLedgerOf(W.dataDir); fsx.rmSync(W.root, { recursive: true, force: true }); };   // its ledger's owed write first (B-574d): it would fail, in a later scene's wait
   const mbWorld = (AM = AccountManager, E = null, todos = null) => {   // E: an engine module (a red's copy); todos: B-4373 step 2's For-you stub (r13915)
     const root = fsx.mkdtempSync(path.join(scr, 'mb-')), dataDir = path.join(root, 'data');
     const am = new AM({ dataDir });
@@ -1284,7 +1286,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
     const wr = mbWorld(Mod.AccountManager);
     quietly(() => wr.am.createPool({ name: 'Team', backend: MBID }));
     ck('unit A RED (the hunt can fail): a store whose create makes the link leaves a pool-* path the hunt names', wr.poolPaths().length === 1);
-    fsx.rmSync(wr.root, { recursive: true, force: true });
+    endWorld(wr);
   }
   // ── B-4373 UNIT B: THE CREATE AND THE RESUME SEAMS (the memo's unit 3; the mark's home 主开发 r6902) — through the REAL ws-create ──
   {
@@ -1560,7 +1562,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         const other = quietly(() => v.eng.setConversationPoolMark('sm', VC)), nonMember = quietly(() => v.eng.setConversationPoolMark('sm', VQ));
         homes(path.join(scr, 'marks-route-torn-' + Math.random().toString(36).slice(2, 7)), '{"v":1,"marks":{"x');
         const held = quietly(() => v.eng.setConversationPoolMark('sm', null)), live2 = s._poolMark && s._poolMark.pool;
-        fsx.rmSync(v.root, { recursive: true, force: true });
+        endWorld(v);
         return { ok: !!(r1 && r1.ok) && !!home1 && home1.pool === VP && live1 === VP, other: other && other.code, nonMember: nonMember && nonMember.code, held: held && held.code, mirrorKept: live2 === VP };
       };
       const r = markRun(null);
@@ -1577,7 +1579,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
     }
     SESS._noteSweptRows([]);
     homes(path.join(scr, 'marks-end'));
-    fsx.rmSync(sw0.root, { recursive: true, force: true }); fsx.rmSync(sw2.root, { recursive: true, force: true });
+    endWorld(sw0); endWorld(sw2);
   }
   // ── B-4373 STEP 2's LAST PIECE (主开发 r13912 / r13915 / r13916): THE MOVE AT A LIMIT ON A MEMBER-BOUND POOL ────────────────────
   // At a turn's end a member-bound pool's conversation that met its wall gets ONE decision over the readings already held (decideBoundMove):
@@ -1905,7 +1907,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       ck('step 2 (8) the store keeps boundMove as chosen; another value is refused by name; a stale dialog\'s edit is refused by name (field boundMove)',
         B.wb.am.get(B.PB).boundMove === 'ask' && !!e8a && /boundMove must be 'ask' or 'allow'/.test(e8a.message) && !!e8b && e8b.code === 'pool_changed_elsewhere' && e8b.field === 'boundMove');
       ck('step 2 (8) the pure mode: anything but «allow» reads as the default, «ask»', APA.boundMoveMode(undefined) === 'ask' && APA.boundMoveMode('allow') === 'allow' && APA.boundMoveMode('x') === 'ask');
-      fsx.rmSync(B.wb.root, { recursive: true, force: true });
+      endWorld(B.wb);
 
       // R2 (r13962): A HUB WHOSE ONLY POOL IS MEMBER-BOUND — an orphan card of a past process closed at the pool's pass; the tray's close a Deny
       const R2w = boundWorld();
@@ -1920,7 +1922,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
       const k2 = `${MBID}:${c2r.s.backendSessionId}`;
       ck('step 2 R2 (r13962) + S4 (r13972) on a hub whose only pool is member-bound (its record saying no «auto»): the pool\'s pass closes a card a past process filed; a card closed in the tray is a Deny (no card stands, held until its limit lifts)',
         orphanClosed && R2w.todos.listeners.length >= 1 && !R2w.wb.eng._boundAsks.has(k2) && ((R2w.wb.eng._boundQuiet.get(k2) || {}).until || 0) > Date.now(), JSON.stringify({ orphanClosed, listeners: R2w.todos.listeners.length }));
-      fsx.rmSync(R2w.wb.root, { recursive: true, force: true });
+      endWorld(R2w.wb);
 
       // R1 + R9 (r13962): THE ROUTES, by real requests over the real person verdict
       {
@@ -1933,7 +1935,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
           set1.code === 200 && row1 === 'allow' && set2.code === 200 && R1w.wb.am.get(R1w.PB).boundMove === 'ask' && rowOf(R1w).boundMove === 'ask', JSON.stringify({ s1: set1.code, row1, s2: set2.code, b2: set2.body && set2.body.code }));
         ck('step 2 R9 (r13962) the PATCH carrying it with an agent\'s bearer, on a MEMBER-BOUND pool, is refused by name (human_only) and changes nothing',
           agent.code === 403 && !!agent.body && agent.body.code === 'human_only' && R1w.wb.am.get(R1w.PB).boundMove === 'ask', JSON.stringify(agent));
-        fsx.rmSync(R1w.wb.root, { recursive: true, force: true });
+        endWorld(R1w.wb);
       }
       {
         const RW = boundWorld(), bc = [], call = mountR(RW, bc);
@@ -1965,7 +1967,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         const qD = RW.todos.added[RW.todos.added.length - 1].o.action;
         const dn = await call(ASK, { askId: qD.askId }, { answer: 'deny' }, PERSON);
         ck('step 2 R9 …deny ⇒ denied, nothing moved', dn.code === 200 && dn.body.state === 'denied' && moves.length === 2, JSON.stringify(dn.body));
-        fsx.rmSync(RW.wb.root, { recursive: true, force: true });
+        endWorld(RW.wb);
       }
 
       // ── THE REDS: an engine (or store) copy per law
@@ -1984,7 +1986,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         const R = boundWorld(E), cr = R.conv();
         quietly(() => { R.wb.eng.noteBoundWall(cr.s, R.wall); R.wb.eng.noteBoundWall(cr.s, R.wall); });
         ck('step 2 RED (2) a copy without «one card a conversation»: a second wall files a SECOND card (the leg above can fail)', R.todos.added.length === 2);
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red (3): the Deny's hold out ⇒ a new wall asks again before the limit lifts
       {
@@ -1994,13 +1996,12 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         const q = R.todos.added[0] && R.todos.added[0].o.action;
         quietly(() => { R.wb.eng.answerBoundMoveAsk(q.askId, { answer: 'deny' }); R.wb.eng.noteBoundWall(cr.s, R.wall); });
         ck('step 2 RED (3) a copy whose Deny holds nothing: a new wall asks AGAIN before the limit lifts', R.todos.added.length === 2);
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // B-574d (主开发 r15568 (1)): HELD ONLY FOR THE SPEND LEDGER's OWN WRITE, the pool's move waits for that landing and is judged again —
       // asked once more, never by a timer; while that write FAILS the owner is asked, as at every refusal. The ledger is a real guard whose
       // landing the leg places (scripts/lib/ledger-hold.mjs)
       {
-        const { ledgerHold } = await import('./lib/ledger-hold.mjs');
         const sharedWas = CM.shared, movesWas = moves.length;
         const heldMove = async (E, end, meanwhile = null) => {   // meanwhile: what changed while the move waited
           const R = allowWorld(E), H = ledgerHold(fsx.mkdtempSync(path.join(scr, 'lh-'))), SG = R.wb.eng.spendGuard, asked = [], c = R.conv(), m0 = moves.length;
@@ -2011,7 +2012,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
           if (meanwhile) quietly(() => meanwhile(R));
           quietly(() => end(H)); await settle(d);
           const out = { before, asked: asked.length, moves: moves.length - m0, cards: R.todos.added.length };
-          fsx.rmSync(R.wb.root, { recursive: true, force: true });
+          endWorld(R.wb);
           return out;
         };
         const landed = await heldMove(null, (H) => H.land()), failed = await heldMove(null, (H) => H.refuse('ENOSPC'));
@@ -2042,7 +2043,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
           meanwhile({ Home: (n) => pct(R.bHm, n), Spare: (n) => pct(R.bSp, n) }); quietly(() => H.land());
           const fin = a && a.done ? await quietB(() => a.done) : null, nameOfId = { [R.bHm]: 'Home', [R.bSp]: 'Spare', [fourth]: 'Fourth' };
           const out = { before, asked: asked.length, to: moves.slice(m0).map((m) => nameOfId[m.to] || '?').join(), state: fin && fin.state, next: fin && fin.next, cards: R.todos.added.length };
-          fsx.rmSync(R.wb.root, { recursive: true, force: true });
+          endWorld(R.wb);
           return out;
         };
         const homeBack = (set) => set.Home(5), spareFull = (set) => set.Spare(100);
@@ -2051,6 +2052,21 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         ck('step 2 (5) «Always» at a full account, the pool\'s move held for the ledger\'s write: the account the press named reads empty again meanwhile and is still not picked (Spare); Spare fills meanwhile and the move lands on the Fourth — the reply names the account it landed on', waited(pBack) && pBack.to === 'Spare' && pBack.next === 'Spare' && waited(pFull) && pFull.to === 'Fourth' && pFull.next === 'Fourth', JSON.stringify({ pBack, pFull }));
         const xBack = await heldPress(redEng([['...(notAlso ? [{ account: notAlso, until: null }] : [])', '']], 'bound-press-named-again'), homeBack), xFull = await heldPress(redEng([['const moved = r && r.to ? nameOf(r.to) : nm;', 'const moved = nm;']], 'bound-reply-first-choice'), spareFull);
         ck('step 2 RED (5) a copy that forgets the account the press named moves back to it; one that answers with its first choice names an account the conversation is not on', xBack.to === 'Home' && xFull.to === 'Fourth' && xFull.next === 'Spare', JSON.stringify({ xBack, xFull }));
+        // a world that ENDED leaves no write behind it: tried after its folder is gone, that write fails and ends the wait of the scene that
+        // stands then (seen on a loaded machine: the copy above asked the owner, for no fault of its own)
+        const waitBeside = async (over) => {
+          const R = allowWorld(null), dir = R.wb.dataDir, SW = require(path.resolve('src/store-writer.js')).storeWriter(), v = { early: null, end: null };
+          R.wb.eng.spendGuard.notePress({ reason: 'owner', press: 'made-up' });   // its own guard owes the ledger a write
+          over(R.wb);
+          const H = ledgerHold(fsx.mkdtempSync(path.join(scr, 'lh-'))); H.useUp();
+          const w = require(path.resolve('src/server/spend-guard.js')).whenLedgerLands().then((x) => { v.end = x; });
+          await quietB(async () => { SW.flushSync([path.join(dir, 'spend-budget.json')], { waitedBy: 'a leg' }); await settle({ done: new Promise((r) => setTimeout(r, 0)) }); });   // the shared writer's try, placed in the wait
+          v.early = v.end; quietly(() => H.land()); await w; endLedgerOf(dir);
+          return v;
+        };
+        const ended = await waitBeside(endWorld), left = await waitBeside((W) => fsx.rmSync(W.root, { recursive: true, force: true }));
+        ck('step 2 (5) a world that ended owes the ledger nothing: the next scene\'s wait stands until its own landing', ended.early === null && ended.end === true, JSON.stringify(ended));
+        ck('step 2 CONTROL (5) …its folder removed alone: the write it still owed fails and ends that wait', left.early === false && left.end === false, JSON.stringify(left));
         CM.shared = sharedWas; moves.length = movesWas;
       }
       // red (5a): the setting ignored ⇒ under «allow» a card is filed and nothing moves
@@ -2060,7 +2076,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         const cr = R.conv();
         await settle(atEnd(R, cr.s, R.wall));
         ck('step 2 RED (5a) a copy that ignores the pool\'s setting: under «Move without asking» it still asks and nothing moves', R.todos.added.length === 1 && moves.length === 0);
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red (5b): the pool's own move without the spend guard ⇒ the guard is never asked (the leg's «asked first» reads it)
       {
@@ -2071,7 +2087,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         await settle(atEnd(R, cr.s, R.wall));
         GR.restore();
         ck('step 2 RED (5b) a copy whose pool move asks no spend guard: it moves with the guard never asked (the hourly limit would count nothing)', moves.length === 1 && GR.asked.length === 0);
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red R9: the failure road without its release ⇒ the hold is never given back (the counting stand-in reads it)
       {
@@ -2082,7 +2098,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         await settle(atEnd(R, cr.s, R.wall));
         GR.restore();
         ck('step 2 RED R9 a copy whose refused move releases nothing: the hold is never given back (the failure-road legs above can fail)', GR.asked.length === 1 && GR.released.length === 0);
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red R3: the taken-back move tells no page ⇒ the conversation is left stopped
       {
@@ -2093,7 +2109,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         await settle(atEnd(R, cr.s, R.wall));
         GR.restore();
         ck('step 2 RED R3 a copy that tells no page of a move taken back: its page is never asked to start it again (left stopped)', !cr.page.sent.some((m) => m && m.type === 'pool-bound-moved'));
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red R10: the pool's own move broadcasts nothing ⇒ another page waits for its poll
       {
@@ -2106,7 +2122,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         await settle(atEnd(R, cr.s, R.wall));
         GR.restore();
         ck('step 2 RED R10 a copy whose pool move broadcasts nothing: another page learns nothing of it', !pg.sent.some((m) => m && m.type === 'conversation-moved'));
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red R7: «shown» forced ⇒ the pool moves by itself to an account no reading shows
       {
@@ -2118,7 +2134,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         await settle(atEnd(R, cr.s, R.wall));
         GR.restore();
         ck('step 2 RED R7 a copy that takes «not read» for room: the pool moves it by itself to Spare, which no reading shows', moves.length === 1 && moves[0].to === R.bSp);
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red R6: the press judged no more ⇒ the move goes to the account at its limit
       {
@@ -2129,7 +2145,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         R.wb.reading(R.bHm, [rlim(G, [['7d', 100, rwk]])]);
         const rr = quietly(() => R.wb.eng.answerBoundMoveAsk(q.askId, { answer: 'once' }));
         ck('step 2 RED R6 a copy whose press judges nothing again: it answers «move» to Home, at its limit', !!rr && rr.ok === true && rr.state === 'move' && rr.to === R.bHm);
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red r13971 (2): a reply that does not wait for the pool's move ⇒ the guard refuses and the reply still says «moved»
       {
@@ -2145,7 +2161,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         const fin = a0 && a0.done ? await quietB(() => a0.done) : a0;
         GR.restore();
         ck('step 2 RED r13971 (2) a copy whose reply does not follow the move\'s outcome: the guard refused, nothing moved, and the reply still says «The pool moved it to Spare by itself.»', !!fin && fin.state === 'pool-moved' && moves.length === 0);
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red r13972 S3: no in-flight mark ⇒ a second press answers «move» again (a second call of the mover)
       {
@@ -2156,7 +2172,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         quietly(() => R.wb.eng.answerBoundMoveAsk(q.askId, { answer: 'once' }));
         const second = quietly(() => R.wb.eng.answerBoundMoveAsk(q.askId, { answer: 'once' }));
         ck('step 2 RED r13972 S3 a copy without the in-flight mark: a second press while the first move runs answers «move» again (a second call of the mover)', !!second && second.state === 'move');
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red r13972 S1 (both roads): the mark cleared only on a reply that is not live ⇒ a refusal before the CLI's end drops every later true wall
       {
@@ -2170,7 +2186,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         await settle(again);
         GR.restore();
         ck('step 2 RED r13972 S1 (the pool\'s road) a copy that keeps the mark on a live refusal: the session\'s next true wall decides NOTHING', again === null);
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       {
         const R = boundWorld(redEng([['  if (!r || !r.ok) { if (!(r && r.restartOn)) _boundEnded.delete(String(a.sid)); return false; }', '  if (!r || !r.ok) { if (!(r && r.live === true)) _boundEnded.delete(String(a.sid)); return false; }']], 'bound-mark-kept-person'));
@@ -2182,7 +2198,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         R.wb.eng._boundAsks.clear();
         quietly(() => R.wb.eng.noteBoundWall(cr.s, R.wall));
         ck('step 2 RED r13972 S1 (the person\'s road) a copy that keeps the mark on a live refusal: the next true wall files no card', R.todos.added.length === 1);
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red r13972 S4: the member-bound reconcile after the pool's «auto» test ⇒ a pool whose record says no «auto» never closes a past card
       {
@@ -2191,7 +2207,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         R.todos.open.push({ id: 'old-2', status: 'open', action: { type: 'pool-bound-move', askId: 'a-past-process', poolId: R.PB } });
         quietly(() => R.wb.eng.maybePoolAutoSwitchForPool(R.PB));
         ck('step 2 RED r13972 S4 a copy whose bound reconcile waits on the pool\'s «auto»: a pool whose record says no «auto» never closes a past process\'s card', !!rec && rec.auto === false && !R.todos.statuses.some((x) => x.id === 'old-2'));
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red r13970 (a): «Always» at a press whose account has no room answered by a second card ⇒ the pool does not act
       {
@@ -2204,7 +2220,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         fakeMover(); moves.length = 0;
         const rr = quietly(() => R.wb.eng.answerBoundMoveAsk(q.askId, { answer: 'always' }));
         ck('step 2 RED r13970 (a) a copy that answers «always» at a full account with a second card: the person is asked again and the pool does not act', !!rr && rr.state === 'not-moved' && R.todos.added.length === 2 && moves.length === 0);
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red R4: a wall whose stated reset has passed, kept ⇒ a card for a limit already lifted
       {
@@ -2212,7 +2228,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         const cr = R.conv();
         quietly(() => R.wb.eng.noteBoundWall(cr.s, { limitId: G, resetsAtMs: Date.now() - 60e3 }));
         ck('step 2 RED R4 a copy that keeps a wall whose reset has passed: it asks about a limit already lifted', R.todos.added.length === 1);
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // R4: a LATE record decides nothing (an engine whose lateness verdict says «late» for every record), its red the lateness line removed
       {
@@ -2220,13 +2236,13 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         const cr = R.conv();
         quietly(() => R.wb.eng.noteBoundWall(cr.s, R.wall, { type: 'notice' }));
         const ok4 = R.todos.added.length === 0 && !cr.s._boundWall;
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
         const RR = boundWorld(redEng([[LATE, '  return !!msg;\n'], ['  try { if (rec && recordIsLate(session, rec)) return; } catch { }\n', '']], 'bound-late-taken'));
         const cr2 = RR.conv();
         quietly(() => RR.wb.eng.noteBoundWall(cr2.s, RR.wall, { type: 'notice' }));
         ck('step 2 R4 (r13962) a wall carried by a LATE record (a replay at a re-attach, a backlog) decides nothing — as the turn end asks it', ok4);
         ck('step 2 RED R4 a copy that does not ask the record\'s lateness: the replayed wall files a card', RR.todos.added.length === 1);
-        fsx.rmSync(RR.wb.root, { recursive: true, force: true });
+        endWorld(RR.wb);
       }
       // r13972 S6: the ACP consumer hands the wall's note the record WITH ITS OWN STAMP (the wrapper's ts), as it hands the turn's start and
       // end — the lateness test reads `timestamp`; a bare ACP record has none and is always judged «live, no stamp»
@@ -2254,7 +2270,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         R.wb.eng._boundLinesOwed.get(k).at -= 2 * 3600e3;
         R.wb.eng.feedOwedLine(cr.s);
         ck('step 2 RED R11 a copy whose owed line keeps a 30-minute clock: two hours later it is gone before the conversation starts again', !R.wb.eng._boundLinesOwed.has(k));
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red R11: the landing read off the card ⇒ a Deny meanwhile loses the account it left and the line
       {
@@ -2266,7 +2282,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         quietly(() => R.wb.eng.answerBoundMoveAsk(q.askId, { answer: 'deny' }));
         quietly(() => R.wb.eng.boundMoveAnswered(rr, { ok: true, code: 'moved', live: true, restartOn: R.bHm }));
         ck('step 2 RED R11 a copy that records a landing only through its card: a Deny while the move ran loses the line and the account it left', !R.wb.eng._boundLinesOwed.has(String(cr.s.backendSessionId)));
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red R2: the member-bound pool's pass without the bound reconcile ⇒ the orphan card of a past process stays open
       {
@@ -2274,7 +2290,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         R.todos.open.push({ id: 'old-1', status: 'open', action: { type: 'pool-bound-move', askId: 'a-past-process', poolId: R.PB } });
         quietly(() => R.wb.eng.maybePoolAutoSwitchForPool(R.PB));
         ck('step 2 RED R2 a copy whose member-bound pass runs no bound reconcile: a past process\'s card is never closed', !R.todos.statuses.some((x) => x.id === 'old-1'));
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red R8: no keeper ⇒ the long move's hold expires (counted «never said what happened»)
       {
@@ -2288,7 +2304,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         const e1 = SG.snapshot().holdsExpired;
         free(); await settle(d);
         ck('step 2 RED R8 a copy with no keeper: the long move\'s hold EXPIRES mid-move (the guard logs «never said what happened»; the leg above can fail)', e1 === e0 + 1, JSON.stringify({ e0, e1 }));
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // red R1: the member-bound row without boundMove ⇒ the dialog opens on «Ask me first» and cannot set «allow» back
       {
@@ -2300,7 +2316,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
         const back = await call('PATCH /api/accounts/pool/:id', { id: R.PB }, { boundMove: 'ask', boundMoveOpened: opened(R) }, PERSON);
         ck('step 2 RED R1 a store copy whose row carries no boundMove: the dialog opens on «Ask me first» and its save back is refused as changed elsewhere — «Move without asking» cannot be turned off',
           back.code !== 200 && R.wb.am.get(R.PB).boundMove === 'allow', JSON.stringify({ code: back.code, body: back.body && back.body.code }));
-        fsx.rmSync(R.wb.root, { recursive: true, force: true });
+        endWorld(R.wb);
       }
       // B-4373 THE MOVE A HUB STOP CUT (主开发 r14074 (B) / r14145): the pool's own move writes ONE field on its holder row; a hub stop that
       // cut the move leaves it; the hub's start finishes it (usage-pool-engine.js resumeCutMoves) after the mover's recover(). The rows are
@@ -2742,7 +2758,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
           ck('cut-move (32) AN ALLOW REFUSED KEEPS THE DENY (r14607 (6)): on a card of another scope, «Always» the pool refuses and then «Allow once» with no room left — nothing moved, and the kept Deny stands after each',
             s32.card && s32.refused === 'pool_refused' && s32.afterRefused && s32.noRoom === 'no_room' && s32.afterNoRoom, JSON.stringify(s32));
           // ── r14602's REDS: each law's copy over its own scene (a world of its own, the shared record)
-          const quietRed = async (name, edits, scene) => { const W = boundWorld(redEng(edits, name)); const G2 = guardOf(W.wb.eng, { ok: true, hold: 'h-' + name }); try { return await scene(W); } finally { G2.restore(); try { fsx.rmSync(W.wb.root, { recursive: true, force: true }); } catch { } } };
+          const quietRed = async (name, edits, scene) => { const W = boundWorld(redEng(edits, name)); const G2 = guardOf(W.wb.eng, { ok: true, hold: 'h-' + name }); try { return await scene(W); } finally { G2.restore(); try { endWorld(W.wb); } catch { } } };
           const KEEP_LINE = "  try { return Promise.resolve(CH.keepQuiet(q.backend || 'claude', q.conv, quiet)).catch(() => false); } catch { return null; }\n";
           const END_LINE = "  if (q.until <= now || q.account !== from) { endDenyQuiet(backend, conv, key); return false; }\n";
           const r22 = await quietRed('deny-memory-only', [[KEEP_LINE, '  return null;\n']], async (W) => { const c = W.conv(uidC()); await denyIn(W, c); W.wb.eng._boundQuiet.clear(); return cardsAt(W, c); });
@@ -2851,7 +2867,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
               RR14.wb.eng._boundLinesOwed.delete(c14r.s.backendSessionId);
               RR14.wb.eng.feedOwedLine(rs14('sb-r14b'));   // the next start
               ck('cut-move RED (14) an engine copy that marks FIRST and says after: a stop between the mark and the saying leaves the line NEVER said (the next start finds the row marked)', cards14.length === 0, JSON.stringify({ said: cards14.length }));
-            } finally { G14.restore(); try { fsx.rmSync(RR14.wb.root, { recursive: true, force: true }); } catch { } }
+            } finally { G14.restore(); try { endWorld(RR14.wb); } catch { } }
           }
           // RED (19): an engine copy without round 345's compare — the same scene says the OLDER line into a conversation on a third account
           {
@@ -2864,7 +2880,7 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
               await CH.beginMove(MBID, c19r.s.backendSessionId, { from: R.bHm, to: R.bSp, now: at19r + 1000 }); await CH.land(MBID, c19r.s.backendSessionId, {});
               RR19.wb.eng.feedOwedLine({ _webuiId: 'sb-r19r', backend: MBID, backendSessionId: c19r.s.backendSessionId, _historyLoaded: true, _normalizer: { injectPeerCard(card) { cards19r.push(card); return {}; } } });
               ck('cut-move RED (19) an engine copy without the compare: the same scene says the OLDER move\'s line into a conversation a person moved since', cards19r.length === 1, JSON.stringify({ said: cards19r.length }));
-            } finally { G19.restore(); try { fsx.rmSync(RR19.wb.root, { recursive: true, force: true }); } catch { } }
+            } finally { G19.restore(); try { endWorld(RR19.wb); } catch { } }
           }
           // RED (15), run last (its start reads every row still carrying a field): a copy whose start owes the line again whatever the row
           // says (today's re-owing) — the same scene says it TWICE
@@ -2882,13 +2898,13 @@ console.log('── pool-silent-members r2: the roster is read ONCE per evaluati
               await quietB(() => RR.wb.eng.resumeCutMoves(Date.now()));
               RR.wb.eng.feedOwedLine(rsR('sb-rr2'));
               ck('cut-move RED (15) a copy whose start owes the line again whatever the row says (today\'s re-owing): the same scene says it TWICE', cardsR.length === 2, JSON.stringify({ said: cardsR.length }));
-            } finally { GR.restore(); try { fsx.rmSync(RR.wb.root, { recursive: true, force: true }); } catch { } }
+            } finally { GR.restore(); try { endWorld(RR.wb); } catch { } }
           }
-        } finally { G.restore(); try { fsx.rmSync(R.wb.root, { recursive: true, force: true }); } catch { } }
+        } finally { G.restore(); try { endWorld(R.wb); } catch { } }
       }
     } finally { CM.shared = realShared; }
   }
-  fsx.rmSync(w.root, { recursive: true, force: true });
+  endWorld(w);
   H.unregister(MBID);
 }
 
