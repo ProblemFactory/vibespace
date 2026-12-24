@@ -566,6 +566,20 @@ app.patch('/api/accounts/pool/:id', (req, res) => {
     // the Members… dialog and the member's own "Exclude from pool" both land here
     let membersBefore = [];
     try { membersBefore = accounts.poolMembership(id) || []; } catch { }
+    // B-6f71 (主开发 r16975): ONLY A PAGE THAT SAYS WHAT IT READ PUTS A MEMBER IN (`membersOpened`, asked by the store). A body that does not (a page
+    // older than this, a script) may take members out; one that would put any in is refused by name, never trimmed. «Exclude from pool»
+    // names ONE member (`withoutMember`): taken out of what stands NOW, whatever else moved since that page read the list
+    const rec = accounts.get(id), listed = rec && Array.isArray(rec.members) && rec.members.length ? rec.members : null, gone = req.body?.withoutMember;
+    let members = req.body?.members;
+    if (gone !== undefined) {
+      // the ACCOUNTS it has now: a removed account's or a provider's id left on the record is no member to stay. Out already: the list is left alone
+      members = membersBefore.includes(gone) ? membersBefore.filter((m) => m !== gone) : undefined;
+      if (members && !members.length) return res.status(409).json({ error: 'this is the pool\'s only member — add another account first, or remove the pool', code: 'last_member' });   // an empty list is «all» in the store
+      const on = (x) => members.includes(x.id) && (x.loggedIn || (x.facts && x.facts.state !== 'read'));   // as the dialog judges its own save: one not read yet is no «not signed in»
+      if (members && !(accounts.list().accounts || []).some(on)) return res.status(409).json({ error: 'none of the pool\'s other members is signed in — it would go on with this one. Sign one in first', code: 'none_signed_in' });
+    } else if (rec && members !== undefined && req.body?.membersOpened === undefined && (Array.isArray(members) && members.length ? members.some((m) => !membersBefore.includes(m) && !(listed || []).includes(m)) : !!listed)) {
+      return res.status(409).json({ error: 'nothing was saved: this would put an account into the pool without saying which members were read before. Reload the page and save again (a script sends membersOpened)', code: 'members_unsaid' });
+    }
     // (the chooser's answer is kept: `null` = the engine found NOBODY who can take the default over)
     let decided;
     // …and when it answers nobody, the store still places the default on a member the pool LISTS — the
@@ -575,7 +589,7 @@ app.patch('/api/accounts/pool/:id', (req, res) => {
     // validated by the store (members only, deduped, ≤ 40); `auto:false` is ignored —
     // the whole-pool manual switch is retired, so the device reflex stays armed
     // (B-d578) `fallbackProviders` = the third-party providers the pool uses only when every member is out — judged by the store, by name
-    accounts.updatePool(id, { members: req.body?.members, auto: req.body?.auto, hot: req.body?.hot, priority: req.body?.priority, crossProvider: req.body?.crossProvider, billedLastResort: req.body?.billedLastResort, billedLastResortOpened: req.body?.billedLastResortOpened, fallbackProviders: req.body?.fallbackProviders, crossProviderOpened: req.body?.crossProviderOpened, fallbackProvidersOpened: req.body?.fallbackProvidersOpened, boundMove: req.body?.boundMove, boundMoveOpened: req.body?.boundMoveOpened }, { chooseMember: decide });   // (r3908 (1)) the values the dialog OPENED with: a stale edit is refused by name
+    accounts.updatePool(id, { members, membersOpened: gone === undefined ? req.body?.membersOpened : undefined, auto: req.body?.auto, hot: req.body?.hot, priority: req.body?.priority, priorityOpened: req.body?.priorityOpened, crossProvider: req.body?.crossProvider, billedLastResort: req.body?.billedLastResort, billedLastResortOpened: req.body?.billedLastResortOpened, fallbackProviders: req.body?.fallbackProviders, crossProviderOpened: req.body?.crossProviderOpened, fallbackProvidersOpened: req.body?.fallbackProvidersOpened, boundMove: req.body?.boundMove, boundMoveOpened: req.body?.boundMoveOpened }, { chooseMember: decide });   // (r3908 (1)) the values the dialog OPENED with: a stale edit is refused by name
     // (B-d578 F2 cure, r2939 MUST) a change of the pool's setting empties its POOL-MADE fallback moves at once (a person's press stays)
     if (req.body?.crossProvider !== undefined && typeof engine.purgePoolMadeMoves === 'function') { try { engine.purgePoolMadeMoves(id); } catch { } }
     let membersAfter = [];
@@ -589,7 +603,8 @@ app.patch('/api/accounts/pool/:id', (req, res) => {
     // a new ORDER takes effect now: the default returns to the top usable member at
     // once, each linked conversation at its next stop (the engine's pass, forced)
     // …and so does the pool's own «When no account with quota left can take the work» (r5525): the pass, forced, and with it the device's sealed list
-    if ((req.body?.priority !== undefined || req.body?.billedLastResort !== undefined) && typeof engine.maybePoolAutoSwitchForPool === 'function') { try { engine.maybePoolAutoSwitchForPool(id, { force: true }); } catch { } }
+    // …and the keys, their switch and the bound move: each of them came with the order while a save sent it always (B-6f71), and asked the pass so
+    if (['priority', 'billedLastResort', 'crossProvider', 'fallbackProviders', 'boundMove'].some((k) => req.body?.[k] !== undefined) && typeof engine.maybePoolAutoSwitchForPool === 'function') { try { engine.maybePoolAutoSwitchForPool(id, { force: true }); } catch { } }
     const after = accounts.poolCurrent(id);
     const affected = [];
     // WHO THIS ANSWER HANDS TO THE CLIENT FOR A RESTART (verify r1, money): the FOLLOWERS of the
@@ -613,7 +628,7 @@ app.patch('/api/accounts/pool/:id', (req, res) => {
         affected.push({ serverId: sid, backend: sess.backend || 'claude', backendSessionId: sess.claudeSessionId || sess.backendSessionId || null, cwd: sess.cwd || null, name: sess.name || null, host: sess.host || null });
       }
     }
-    res.json({ success: true, retargeted: before !== after ? { from: before, to: after, name: after ? (accounts.get(after)?.name || after) : null } : null, evicted: evicted ? { removed: evicted.removed, moved: evicted.moved.length, restarted: evicted.restarted.length, stayed: evicted.stayed.length, held: (evicted.held || []).length } : null, restart: handed.affected.length ? handed : null, affected: claimRestarts(affected) });   // restart: the removed members' restarts the press handed to THIS page (it runs them)
+    res.json({ success: true, ...(gone !== undefined && members ? { wasAll: !listed } : {}), retargeted: before !== after ? { from: before, to: after, name: after ? (accounts.get(after)?.name || after) : null } : null, evicted: evicted ? { removed: evicted.removed, moved: evicted.moved.length, restarted: evicted.restarted.length, stayed: evicted.stayed.length, held: (evicted.held || []).length } : null, restart: handed.affected.length ? handed : null, affected: claimRestarts(affected) });   // restart: the removed members' restarts the press handed to THIS page (it runs them)
   }
   catch (e) { failAcct(res, e); }
 });

@@ -1139,6 +1139,7 @@
 - (2026-12-22) THE HUB STOOD STILL WITH ITS DISK, A CONVERSATION'S RECORD AT A TIME (B-54e3, 主开发 r15710). 不变量 = a record this hub has read or written is answered from memory, a whole answer only; whoever writes these files goes through the one door ⇒ «THE HUB STOOD STILL WITH ITS DISK»
 - (2026-12-22) THE POOL'S ROUND READ ITS FILES ON THE HUB'S MAIN THREAD, SO A DISK THAT HELD ONE HELD THE HUB (B-54e3, 主开发 r15710). 不变量 = a round that begins of itself reads its files off the loop, afresh, right before it decides; no answer in its bound = left out, said ⇒ «HELD ONE»
 - (2026-12-23) A MEMBER BY ITS FOLDER WAS LET IN BEFORE THE FOLDER WAS READ (B-96a4, 主开发 r16057): «everyone but the group» passed it; a stopped one was «in no group». 不变量 = who may be left out is «not known», never «no» ⇒ «BEFORE THE FOLDER WAS READ»
+- (2026-12-24) AN ACCOUNT TAKEN OUT OF A POOL CAME BACK BY A SAVE ON ANOTHER DEVICE, AND WAS SPENT (B-6f71, 主开发 r16974): every Save sent the whole list as that dialog had read it. 不变量 = a save writes only what this page's hand changed, and says what it had read ⇒ essay below
 - (2026-12-22) «EVERYONE EXCEPT THIS GROUP» LET ITS CONVERSATIONS IN THE DAY IT WAS ARCHIVED (B-96a4, 主开发 r15860 / r15950): an archived group was dropped from a conversation's list. 不变量 = what is archived gives nothing and still leaves out; the list says which ⇒ «THE DAY IT WAS ARCHIVED»
 - (2026-12-22) A GROUP MADE AGAIN UNDER ONE TITLE ON ONE DAY HAD THE DELETED ONE'S RIGHTS (B-96a4, 主开发 r15843): its id was the day and the title. 不变量 = an id is never given twice; a delete takes every row that names it, in an order that never hands a right out ⇒ «HAD THE DELETED ONE'S RIGHTS»
 - (2026-12-22) A PAGE-UP PUT AN OLDER TURN'S PERMISSION MODE ON THE BADGE; A LOST PRESS WAS SAID TO NOBODY (B-54e3, 主开发 r15763 / r15767). 不变量 = a live turn's start moves the badge where it ARRIVES, a replayed record never; whose loss it is, the press's own name says (kb-bugfix-invariants)
@@ -13556,6 +13557,16 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - 不变量: the mark goes wherever the entry is taken to, on a road that is no fall too: the jobs' judge built its own copy of a parked entry by hand and brought it as news (主开发 r16805).
 - 不变量: the page never says «not handed over» of a frame that went: it asks the person for a second press, a second turn (`unanswered` in the hand-over's answer).
 - 不变量: one notice never counts more units than its tries that went with no verdict, plus the one that landed; a try refused by an answer counts nothing.
+
+## AN ACCOUNT TAKEN OUT OF A POOL CAME BACK BY A SAVE ON ANOTHER DEVICE (row B-6f71, 主开发 r16974 / r16975, lane bl-scratch, 2026-12-24; found by lane bl-design by reading, never seen on an instance)
+
+- WHAT A PERSON MEETS: they take an account out of a pool on one device. On another the pool's dialog has been open since before; they change something else in it and save. The account is in the pool again and is spent, and nobody is told. The same undid an order, a pool narrowed from «all», and an account put in elsewhere; «Exclude from pool» pressed on rows read before did it too.
+- WHY: every Save carried the whole member list and the order as that dialog had read them (`poolSaveBody`: «the members and their order always»), and the store took them. The four other choices of the form were asked «was this changed on another page», these two were not.
+- CURE: the fifth question, by the same code and words; a list nobody touched is not sent; a body that does not say what it read may take away and gives nothing; the one-name press names one member (src/accounts.js, src/server/account-usage-routes.js, src/lib/manage-agents.js) ⇒ kb-file-structure «WHO MAY CHANGE WHO IS IN A POOL».
+- 不变量: a page writes only what its own hand changed, and says what it had read of it; where that moved, the hub refuses by name and writes nothing.
+- 不变量: a press about one name is a word about one name, never a list its page happens to hold.
+- 不变量: what a person changed is not lost by a refusal: it stays on the screen with what stands beside it, and only their next Save writes it.
+- 不变量: an EMPTY list of members means everybody: no road may come to one by dropping ids (a provider's, a removed account's) — count the accounts, then write.
 
 ## AN END ITS MACHINE REFUSES, AND WHAT WAS DONE BEFORE ITS ANSWER (row B-ce17, 主开发 r16687 / r16690 / r16709 / r16715, lane bl-accounts, 2026-12-23 — read from the code; no case of it was looked for on an instance)
 

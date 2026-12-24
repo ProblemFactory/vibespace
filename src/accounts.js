@@ -3708,13 +3708,16 @@ class AccountManager {
   // membership narrows. `auto` is ALWAYS true now: a pool is placed automatically
   // or by its priority, never pinned by hand as a whole — `auto:false` is ignored
   // (said once in the journal; the record keeps `auto` for old clients).
-  updatePool(id, { members, auto, hot, priority, crossProvider, fallbackProviders, crossProviderOpened, fallbackProvidersOpened, billedLastResort, billedLastResortOpened, boundMove, boundMoveOpened } = {}, { chooseMember = null } = {}) {
+  updatePool(id, { members, membersOpened, auto, hot, priority, priorityOpened, crossProvider, fallbackProviders, crossProviderOpened, fallbackProvidersOpened, billedLastResort, billedLastResortOpened, boundMove, boundMoveOpened } = {}, { chooseMember = null } = {}) {
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'pooled') throw new Error('not a pooled account');
     // (B-d578) a third-party provider is never a MEMBER — it is a fallback (below); judged before anything is written
-    // (a provider id ALREADY on the record — a save an older hub took — is dropped by this save, never refused: the member's own «Exclude
-    // from pool» re-sends the list as it stands; round wokm0ktwv)
-    if (Array.isArray(members) && members.some((m) => /^pv-/.test(String(m || '')) && !(Array.isArray(a.members) && a.members.includes(m)))) throw new Error('a provider is never a pool member — list it as a fallback provider');
+    // (a provider id ALREADY on the record — a save an older hub took — is dropped by this save, never refused: «Exclude from pool»
+    // writes the list as it stands less one member; round wokm0ktwv)
+    // …and a list of nothing but such ids is refused too (B-6f71): dropped, it would be an EMPTY list, which is «all»
+    const isPv = (m) => /^pv-/.test(String(m || ''));
+    if (members !== undefined && members !== null && !Array.isArray(members)) throw new Error('members must be a list of account ids, or null for all of them');   // anything else would be kept as «all»
+    if (Array.isArray(members) && members.length && (members.some((m) => isPv(m) && !(Array.isArray(a.members) && a.members.includes(m))) || members.every(isPv))) throw new Error('a provider is never a pool member — list it as a fallback provider');
     // (r3886 (B)) THE LAW ON THE HUB: while the provider store cannot be read (held, or lifted EMPTY over torn bytes — the prune's own
     // fact), a CHANGE of the list is refused by name: no page and no caller can empty or shorten it then
     // (r3908 (1)) A STALE DIALOG's EDIT IS REFUSED BY NAME: a request that carries a spend field with the value its dialog OPENED with is
@@ -3734,6 +3737,13 @@ class AccountManager {
     }
     if (fallbackProviders !== undefined && fallbackProvidersOpened !== undefined && idsOf(a.fallbackProviders) !== idsOf(fallbackProvidersOpened)) {
       const e = new Error('the pool\'s fallback providers were changed on another page — nothing was saved; the dialog shows them as they are now'); e.code = 'pool_changed_elsewhere'; throw e;
+    }
+    // B-6f71: WHO IS IN THE POOL AND IN WHICH ORDER IT USES THEM (who pays), the fifth question, ONE for both. `membersOpened` = {all, ids} as the
+    // dialog read them; a pool of all accounts is told by every id it showed: one added since was never seen, so no list picked without it is taken
+    const setOf = (x) => idsOf(Array.isArray(x) ? x.map(String).sort() : []), listed = Array.isArray(a.members) && a.members.length > 0, wantsAll = !(Array.isArray(members) && members.length);
+    const membersMoved = (read) => !read || !!read.all === listed || (setOf(read.ids) !== setOf(listed ? a.members : this.poolMembership(id)) && (listed || !wantsAll));
+    if ((members !== undefined && membersOpened !== undefined && membersMoved(membersOpened)) || (priority !== undefined && priorityOpened !== undefined && idsOf(a.priority) !== idsOf(priorityOpened))) {
+      const e = new Error('the pool\'s members or their order were changed on another page — nothing was saved; the dialog shows them as they are now'); e.code = 'pool_changed_elsewhere'; e.field = 'members'; throw e;
     }
     if (fallbackProviders !== undefined && typeof this._providerStoreClean === 'function' && this._providerStoreClean() === false) {
       if (idsOf(fallbackProviders) !== idsOf(a.fallbackProviders)) {

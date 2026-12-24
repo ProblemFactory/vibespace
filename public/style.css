@@ -6718,6 +6718,7 @@ button.am-cap { cursor: pointer; }
    when the body's sections outgrow the dialog (80vh) the list was the ONE item that shrank, to nothing, and its ⋯ were clipped away
    (the owner's setting's section made it so at 1280×860); now the body scrolls instead */
 .pool-mem-list { max-height: 300px; overflow-y: auto; flex-shrink: 0; }
+.usage-note.pool-saved-now { color: var(--text); font-size: 11px; }
 /* Manual priority (2026-09-28): the Placement choice + ordered rows. A member's state
    is WORDS on the row (never a greyed row); the ⋯ menu offers only what applies. */
 .pool-place-row { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }

@@ -135,7 +135,7 @@ console.log('— §1 the list: kept, listed by label, refused by name');
   am.get(P).members = [A, 'pv-older-hub-1'];
   const legacy = tried(() => am.updatePool(P, { members: [A, 'pv-older-hub-1'] }));
   ok(legacy === 'taken' && eq(am.get(P).members, [A]) && tried(() => am.updatePool(P, { members: [A, ds.id] })) === 'a provider is never a pool member — list it as a fallback provider',
-    'a provider id ALREADY in the members (an older hub\'s save) is not refused — the member\'s own «Exclude from pool» re-sends the list — and this save drops it; a NEW provider in members is refused by name', { legacy, members: am.get(P).members });
+    'a provider id ALREADY in the members (an older hub\'s save) is not refused — a page older than B-6f71 re-sends the list — and this save drops it; a NEW provider in members is refused by name', { legacy, members: am.get(P).members });
 }
 
 console.log('— §2 a provider removed leaves every pool\'s list in the same act');

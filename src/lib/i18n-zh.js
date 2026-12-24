@@ -8721,7 +8721,6 @@ export default {
   "Not woken yet — VibeSpace cannot tell now which account this conversation would be billed to; it asks again by itself once it can": "尚未唤醒——VibeSpace 现在说不出这个对话会由哪个账号付费；一旦能说出来，它会自己再问一次",   // B-b189: who pays cannot be told now
   "VibeSpace could not tell which account it would be billed to": "VibeSpace 说不出它会由哪个账号付费",   // B-b189: who pays cannot be told now
   "VibeSpace could not tell which account this conversation would be billed to, so they were held": "VibeSpace 说不出这个对话会由哪个账号付费，所以把它们暂扣了",   // B-b189: who pays cannot be told now
-  "«When no account with quota left can take the work» was changed on another page — nothing was saved; the dialog opens again with the pool as it is now": "「没有剩余额度的账号可接手时」已在另一个页面被修改——没有保存任何内容；对话框会按池现在的状态重新打开", // lane bl-accounts B-87fd (1), the owner's setting (r5525: the stale dialog's toast names the row)
   "Go on, billed (paid overage, or usage credits past their quota)": "继续，按量计费（付费超额，或超出额度的用量积分）", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
   "Wait for a reset — only my own press spends": "等待额度重置——只有我自己的操作才会花钱", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
   "The pool never moves a conversation, or starts one, on an account that bills by itself: it waits at the wall and goes on at the reset. A pin, or a press of yours, still spends.": "这个池不会自己把对话移到、或在一个会计费的账号上开始对话：它在额度墙前等待，重置后继续。固定账号或你自己的操作仍会花钱。", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
@@ -13351,7 +13350,12 @@ export default {
   "This conversation is already on its way to {provider}": "这个对话已经在移到 {provider} 的路上", // lane lg-providers B-d578 the conversation's own press (r3918; r4199's cure)
   "This conversation is already on its way — it says in its own line where it went": "这个对话已经在移动的路上——去了哪里，会在它自己的对话里说明", // lane hub-loop-stalls: a press on a conversation whose place the hub cannot say yet
   "This conversation is queued to move to {provider} — it restarts there now if it is idle, or when its turn is over": "这个对话已排队移到 {provider}——空闲的话现在就在那里重启，否则在当前回合结束后重启", // lane lg-providers B-d578 the conversation's own press (r3918)
-  "This pool's fallback setting was changed on another page — nothing was saved; the dialog opens again with the pool as it is now": "这个号池的备用设置已在另一个页面上改过——这次没有保存；对话框会按号池现在的样子重新打开", // lane lg-providers B-d578 F3b's follow (round w3d6fa3b6, r3908)
+  "«{what}» was changed on another page — nothing was saved. The dialog shows the pool as it is now; what you changed is still there, with what is saved beside it.": "「{what}」已在另一个页面被修改——没有保存任何内容。对话框显示的是池现在的状态；你改过的仍然保留，旁边写着现在保存的内容。",   // row B-6f71 (lane bl-scratch): a save refused because the pool moved on another page
+  "Saved now: {what}. Save replaces it with your choice.": "现在保存的是：{what}。按「保存」会用你的选择取代它。",   // row B-6f71 (lane bl-scratch): a save refused because the pool moved on another page
+  "Save puts in: {names}.": "按「保存」会放进：{names}。",   // row B-6f71 (lane bl-scratch): a save refused because the pool moved on another page
+  "Save takes out: {names}.": "按「保存」会移出：{names}。",   // row B-6f71 (lane bl-scratch): a save refused because the pool moved on another page
+  "Pool members or their order": "池成员或其顺序",   // row B-6f71 (lane bl-scratch): a save refused because the pool moved on another page
+  "«{what}» was changed on another page — nothing was saved, and the pool could not be read again. What you changed is still here: press Save again in a moment.": "「{what}」已在另一个页面被修改——没有保存任何内容，池的现状也没能重新读取。你改过的仍在这里：请稍后再按「保存」。",   // row B-6f71 (lane bl-scratch): a save refused because the pool moved on another page
   "The pool's fallback providers stay as they are until VibeSpace restarts with the list it reads now.": "在 VibeSpace 用现在能读到的列表重新启动之前，号池的备用提供方保持不变。", // lane lg-providers B-d578 F3b's follow (round w3d6fa3b6, r3908)
   "{n} cannot come back yet: the pool's default member has lapsed": "{n} 个还不能移回：号池的默认成员已失效", // lane lg-providers B-d578 F3b (r3338 (2) (4))
   "{n} cannot come back yet: VibeSpace cannot tell their first model's family": "{n} 个还不能移回：VibeSpace 分不清它们原来模型的系列", // lane lg-providers B-d578 F3b (r3338 (2) (4))
@@ -19404,7 +19408,6 @@ export default {
   "When a conversation reaches its limit": "当对话达到额度上限时",   // lane bl-accounts B-4373 step 2 (the member-bound pool's row)
   "The pool moves a conversation by itself to another of its accounts with room, each move counted in the pool's hourly limit. With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type.": "号池会自行把对话移到池里另一个还有额度的账号，每次移动都计入号池每小时的上限。「自动继续」开着时，它会在那里自己继续；否则你输入之前不会发送任何内容。",   // lane bl-accounts B-4373 step 2; round 425 (r15234 M2)
   "A card in For you asks each time before a conversation moves to another of the pool's accounts.": "每次把对话移到池里另一个账号之前，都会在「待你处理」里用一张卡片问你。",   // lane bl-accounts B-4373 step 2
-  "«When a conversation reaches its limit» was changed on another page — nothing was saved; the dialog opens again with the pool as it is now": "「当对话达到额度上限时」已在另一个页面被修改——没有保存任何内容；对话框会按池现在的状态重新打开",   // lane bl-accounts B-4373 step 2 (the stale dialog's toast names the row)
   // B-574d «browser-trace» (lane lg-store-writes, 主开发 r14078): a set-aside or a permanent delete whose ledger row did not land
   "Set aside — but its row in the list of the browsers you set aside is not on disk yet (the storage is slow or failing). It is written when the storage can; a restart before then leaves the folder set aside with no row naming it.": "已搁置——但它在已搁置的浏览器列表中的那一行还没写到磁盘（存储很慢或出错）。存储可以写时就会写入；在那之前重启，这个文件夹仍被搁置，却没有任何一行列出它。",
   "Deleted permanently — but the list's record of it is not on disk yet (the storage is slow or failing). It is written when the storage can; a restart before then shows its row again, for a folder that is gone — delete it again to clear the row.": "已永久删除——但列表中关于它的记录还没写到磁盘（存储很慢或出错）。存储可以写时就会写入；在那之前重启，它的那一行会再次出现，而文件夹已经不在了——再删除一次即可清除这一行。",

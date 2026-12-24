@@ -17,6 +17,9 @@
 //      hears that notice (head + only the parts that hold a conversation); §9 its red copy (the press sent unmarked: two toasts)
 //   §7 RED COPY of manage-agents.js (ONE anchored edit: the press falls through to the order move) — judged only on its plant's witness
 //      (the copy's line ran at the press): no plan asked, no confirm shown; without the witness it is a named SKIP, never a red
+//   §10 (row B-6f71) TWO PAGES, ONE POOL, a pool of its own: the dialog is open, the SECOND page takes B out, the person unticks C and presses Save ⇒
+//      refused by name, nothing written; the dialog opens again with the person's ticks and, beside them, what is saved now; Save again ⇒ taken.
+//      Through the hub's PATCH route AS WRITTEN (its text, compiled). §11 its red copy (the hand let go: no such line, the stored ticks) on its witness
 //   B-ca30 unit 2 (lane bl-accounts, 主开发 r9539 / r9542): THE PICTURES of the terminal notice's press. Its OWN world: a pool «Team T» of
 //   two — D (its reading says paid overage IN USE) and Q (within its quota) — the REAL engine over the REAL AccountManager with the hub's
 //   restart road standing, the REAL For-you store (src/user-todos.js) over a scratch folder, ONE terminal conversation on D that no page
@@ -131,6 +134,11 @@ app.get('/api/accounts', (req, res) => res.json(am.list()));
 app.get('/api/test-sessions', (req, res) => res.json([...sessions.values()].map((s) => ({ webuiId: s._webuiId, name: s.name, backend: s.backend, accountId: s._accountId || null,
   poolPin: s._poolPin && s._poolPin.memberId ? { memberId: s._poolPin.memberId, name: (am.get(s._poolPin.memberId) || {}).name || s._poolPin.memberId, at: s._poolPin.at || null } : null }))));
 vm.runInThisContext('(function (app, engine, broadcastActiveSessions, require) {\n' + RSRC.slice(R0, R1) + '\n})', { filename: ROUTES_FILE })(app, counted, () => { }, createRequire(ROUTES_FILE));
+// §10 (row B-6f71): the pool's PATCH route AS WRITTEN, with the two lines it answers by — over a pool of its own, which no conversation uses
+const E0 = RSRC.indexOf("app.patch('/api/accounts/pool/:id', (req, res) => {"), E1 = RSRC.indexOf('\n});\n', E0) + 4, lineOf = (head) => { const i = RSRC.indexOf('\n' + head) + 1; return i > 0 ? RSRC.slice(i, RSRC.indexOf('\n', i)) : ''; };
+const FAIL_LINE = lineOf('const failAcct = '), BEARER_LINE = lineOf('const isAgentBearer = ');
+ok(E0 > 0 && E1 > E0 && once("app.patch('/api/accounts/pool/:id'") && !!FAIL_LINE && !!BEARER_LINE, '§10 the PATCH route\'s text and its two lines are found once in account-usage-routes.js', { E0, E1 });
+vm.runInThisContext('(function (app, engine, accounts, fs, activeSessions, claimRestarts, recordUsageAttribution, notDurable, require) {\n' + FAIL_LINE + '\n' + BEARER_LINE + '\n' + RSRC.slice(E0, E1) + '\n})', { filename: ROUTES_FILE })(app, eng, am, fs, sessions, (x) => x, () => { }, (res) => res.status(503).json({ error: 'not durable' }), createRequire(ROUTES_FILE));
 
 // ── B-ca30 unit 2 (lane bl-accounts, 主开发 r9539 / r9542): THE TERMINAL WORLD — its own pool «Team T» of two, D (its reading says paid
 // overage IN USE) and Q (within its quota, nothing billed past it), its own data folder; the REAL engine over the REAL AccountManager with
@@ -197,6 +205,8 @@ const stub = { name: 'stub-build-version', setup(b) { b.onResolve({ filter: /bui
 const RED_MARK_SRC = anchored(MA_SRC, "    const press = newPressMark('pa'); markOwnNotice('pool-pin-all-' + press);   // marked BEFORE the press: its notice may come first\n",
   "    const press = newPressMark('pa'); window.__plantNoMark = (window.__plantNoMark || 0) + 1;   // RED COPY: the press is sent unmarked\n", 'press sent unmarked');
 const redMark = { name: 'red-mark-manage-agents', setup(b) { b.onLoad({ filter: /src[\\/]lib[\\/]manage-agents\.js$/ }, () => ({ contents: RED_MARK_SRC, loader: 'js', resolveDir: path.join(REPO, 'src/lib') })); } };
+const RED_HAND_SRC = anchored(MA_SRC, "this._poolMembersDialog(poolId, a, refresh, poolHandOf(st, {", "this._poolMembersDialog(poolId, a, refresh, (window.__plantNoHand = 1, null) && poolHandOf(st, {", 'the hand let go');   // §11
+const redHand = { name: 'red-hand-manage-agents', setup(b) { b.onLoad({ filter: /src[\\/]lib[\\/]manage-agents\.js$/ }, () => ({ contents: RED_HAND_SRC, loader: 'js', resolveDir: path.join(REPO, 'src/lib') })); } };
 const redCopy = { name: 'red-manage-agents', setup(b) { b.onLoad({ filter: /src[\\/]lib[\\/]manage-agents\.js$/ }, () => ({ contents: RED_SRC, loader: 'js', resolveDir: path.join(REPO, 'src/lib') })); } };
 const entry = `import { installManageAgents } from './manage-agents.js';
 import { showToast } from './utils.js';
@@ -216,7 +226,7 @@ window.connectNotices = () => new Promise((res) => { const ws = new WebSocket(lo
   ws.onmessage = (e) => { let msg = null; try { msg = JSON.parse(e.data); } catch { return; } if (msg && msg.type === 'server-notice' && msg.text) { window.__noticeKeys.push(msg.key); if (!takeOwnNotice(msg.key)) showToast(noticeWords(msg, t), { type: msg.level >= 2 ? 'error' : undefined }); } }; });
 window.ready = true;`;
 fs.mkdirSync(path.join(dir, 'www'), { recursive: true });
-for (const [out, plugins] of [['door.js', [stub]], ['door-red.js', [stub, redCopy]], ['door-red-mark.js', [stub, redMark]]]) {
+for (const [out, plugins] of [['door.js', [stub]], ['door-red.js', [stub, redCopy]], ['door-red-mark.js', [stub, redMark]], ['door-red-hand.js', [stub, redHand]]]) {
   await esbuild.build({ stdin: { contents: entry, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'pin-all-entry.js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'www', out), logLevel: 'silent', loader: { '.css': 'text' }, plugins });
 }
 ok(fs.readFileSync(path.join(dir, 'www/door-red.js'), 'utf8').includes('__plantPinAll') && !fs.readFileSync(path.join(dir, 'www/door.js'), 'utf8').includes('__plantPinAll'), 'the red copy is in its own bundle only');
@@ -226,6 +236,7 @@ const page = (bundle) => '<!doctype html><html data-theme="dark"><head><meta cha
 fs.writeFileSync(path.join(dir, 'www/index.html'), page('door.js'));
 fs.writeFileSync(path.join(dir, 'www/red.html'), page('door-red.js'));
 fs.writeFileSync(path.join(dir, 'www/red-mark.html'), page('door-red-mark.js'));
+fs.writeFileSync(path.join(dir, 'www/red-hand.html'), page('door-red-hand.js'));
 // ── B-ca30 unit 2: the terminal notice's page — the REAL row renderer (src/lib/user-todos-row.js), the REAL For-you model (its row context
 // and its ONE press door: src/lib/user-todos-actions.js runAction → the declared button's door → src/lib/pool-terminal-move-dialog.js),
 // one bundle; its red copy of src/pool-terminal-move.js (ONE anchored edit: «It stops billing» said whatever the target bills) in its own ──
@@ -499,6 +510,34 @@ try {
   else ok(red9.toasts.length === 2 && red9.toasts.some((x) => x.startsWith('Pool "Team":')), 'RED (witness: the copy\'s unmarked press ran): the pressing page shows the notice beside its own reply — two toasts for one press', red9);
 
   console.log(`    (§9 took ${Date.now() - t9} ms)`);
+  // §10 / §11 (row B-6f71): one pool of A, B and C; `two` = the second page (its own tab)
+  const stale10 = async (url, tag, png) => {
+    const PX = am.createPool({ name: 'Team ' + tag, members: [A, B, C] }).id, inPool = () => (am.get(PX).members || []).map((x) => (am.get(x) || {}).name).join(', ');
+    const ticks = () => ev(`[...document.querySelectorAll('#pool-members-dialog .pool-mem-cb')].filter((c) => c.checked).map((c) => c.closest('.pool-prio-row').querySelector('.pool-prio-name').firstChild.textContent.trim()).join(', ')`);
+    const box = (id) => `document.querySelector('#pool-members-dialog .pool-mem-cb[data-id=' + ${J(J(id))} + ']')`, SAVE = `document.querySelector('#pool-members-dialog #pool-mem-save')`;
+    await cdp('Page.bringToFront'); await cdp('Page.navigate', { url: ORIGIN + url }); await waitFor('window.ready === true');
+    await ev(`openMembers(${J(PX)})`); await waitFor(`document.querySelectorAll('#pool-members-dialog .pool-mem-cb').length === 3`);
+    const other = await ev2(`(async () => (await fetch('/api/accounts/pool/' + ${J(PX)}, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ withoutMember: ${J(B)} }) })).status)()`), after = inPool();
+    await clickEl(box(C), 'untick C ' + tag); await clickEl(SAVE, 'Save ' + tag);
+    const said = await waitToast('«Pool members or their order» was changed on another page — nothing was saved.');
+    await waitFor(`!!(${SAVE}) && !!document.querySelector('#pool-members-dialog .pool-mem-cb')`); await waitFor(`!!document.querySelector('.pool-saved-now')`, 1500);
+    const out = { other, after, said, kept: await ticks(), beside: await ev(`[...document.querySelectorAll('#pool-members-dialog .pool-saved-now')].map((e) => e.textContent).join(' | ')`), stood: inPool(), plant: await ev('window.__plantNoHand || 0') };
+    if (png) { await ev(`(() => { const e = document.querySelector('.pool-saved-now'); if (e) e.scrollIntoView({ block: 'center', behavior: 'instant' }); return true; })()`); await shot(png); }
+    if (!png) return out;
+    await clickEl(box(B), 'untick B ' + tag); await clickEl(SAVE, 'Save again ' + tag);
+    out.again = await waitToast('Pool members updated (1 selected)'); out.end = inPool(); out.closed = await waitFor(`!document.getElementById('pool-members-dialog')`, 4000);
+    return out;
+  };
+  console.log('§10 TWO PAGES, ONE POOL (B-6f71) — another page takes B out while this dialog is open; the person unticks C and saves');
+  const t10 = Date.now(), r10 = await stale10('/?lang=en', '10', '10-refused-en.png');
+  ok(r10.other === 200 && r10.after === 'Member A, Member C' && typeof r10.said === 'string' && r10.stood === 'Member A, Member C', '§10 refused by name, nothing written: B is not back, C is still in', r10);
+  ok(r10.kept === 'Member A, Member B' && r10.beside === 'Saved now: Member A, Member C. Save replaces it with your choice. Save puts in: Member B. Save takes out: Member C.', '§10 the dialog opens again with the person\'s ticks and, beside them, what is saved now and whom the next Save puts in and takes out', r10);
+  ok(typeof r10.again === 'string' && r10.end === 'Member A' && r10.closed === true, '§10 …the person unticks B too and saves: taken, the dialog closes', r10);
+  console.log('§11 RED COPY — the hand let go over the refusal');
+  const r11 = await stale10('/red-hand.html?lang=en', '11', null);
+  if (r11.plant !== 1) { skipped++; console.log('  ⊘ SKIP §11 — the copy\'s line never ran at the refusal (witness ' + J(r11) + '): no red judged'); }
+  else ok(r11.kept === 'Member A, Member C' && r11.beside === '' && r11.stood === 'Member A, Member C', 'RED (witness: the copy\'s line ran at the refusal): the dialog opens on the stored ticks, the person\'s own are gone and nothing says so', r11);
+  console.log(`    (§10 and §11 took ${Date.now() - t10} ms)`);
   // ── B-ca30 unit 2 (lane bl-accounts, 主开发 r9539 / r9542): THE PICTURES of the terminal notice's press ──
   console.log('§P1 B-ca30 unit 2 — the For-you row of the terminal notice (the REAL row renderer); its «Move now…» where it is drawn');
   const tP = Date.now();

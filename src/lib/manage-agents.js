@@ -365,11 +365,12 @@ export function fallbackRowsInOrder(choices, picked) {
   return [...on.map((id) => byId.get(id)).filter(Boolean), ...list.filter((c) => !on.includes(c.id))];
 }
 const sameIds = (a, b) => (Array.isArray(a) ? a : []).join('\n') === (Array.isArray(b) ? b : []).join('\n');
-/** (r3886 (A)) THE DIALOG's SAVE SENDS WHAT THE PERSON CHANGED: the members and their order always (as at the base); the switch only
- *  when it differs from its value at the dialog's opening, the list only when it differs from the opening list — a members-only save
+/** (r3886 (A)) THE DIALOG's SAVE SENDS WHAT THE PERSON CHANGED: the members and their order, together, only when the person touched either
+ *  (B-6f71: sent at every save, a page opened before put back a member taken out on another), with what the dialog READ of them; the switch
+ *  only when it differs from its value at the dialog's opening, the list only when it differs from the opening list — a members-only save
  *  carries neither (the pool's setting and its queued moves are left alone). → the PATCH body */
-export function poolSaveBody({ members, priority, codex = false, cross, fb, cross0, fb0, crossTouched = false, fbTouched = false, billing, billing0, billingTouched = false, boundMove, boundMove0, boundMoveTouched = false } = {}) {
-  const body = { members, priority };
+export function poolSaveBody({ members, priority, codex = false, cross, fb, cross0, fb0, crossTouched = false, fbTouched = false, billing, billing0, billingTouched = false, boundMove, boundMove0, boundMoveTouched = false, membersRead = null, priorityRead = [], membersTouched = false, ordered = true } = {}) {
+  const body = membersTouched ? { members, membersOpened: membersRead, ...(ordered ? { priority, priorityOpened: priorityRead } : {}) } : {};   // a member-bound pool has no order
   // B-4373 step 2 (r13915): a member-bound pool's «When a conversation reaches its limit» — sent only when touched, with its opening value
   if (boundMove !== undefined && (boundMoveTouched || boundMove !== boundMove0)) { body.boundMove = boundMove === 'allow' ? 'allow' : 'ask'; body.boundMoveOpened = boundMove0 === 'allow' ? 'allow' : 'ask'; }
   if (codex) return body;
@@ -380,6 +381,56 @@ export function poolSaveBody({ members, priority, codex = false, cross, fb, cros
   // B-87fd (1), the owner's setting: sent only when the person touched it, with its value at the dialog's opening
   if (billing !== undefined && (billingTouched || billing !== billing0)) { body.billedLastResort = billing === 'never' ? 'never' : 'allow'; body.billedLastResortOpened = billing0 === 'never' ? 'never' : 'allow'; }
   return body;
+}
+/** B-6f71 (主开发 r16974 / r16975) — A SAVE REFUSED BECAUSE THE POOL MOVED ON ANOTHER PAGE: the dialog opens again on what stands now; a field the
+ *  person did not change takes it, one they CHANGED keeps their hand, with what stands beside it. Nothing is merged: the next Save says what this
+ *  dialog has just shown. Who is ticked and the order are two fields here (one question to the hub): a hand that moved a row alone ticks nobody. */
+const POOL_FIELDS = { members: ['all', 'checked'], order: ['mode', 'order'], cross: ['cross'], fb: ['fb'], billing: ['billing'], boundMove: ['boundMove'] };
+const holds = (hand, f) => !!hand && POOL_FIELDS[f][0] in hand.set;
+const fieldDiffers = (a, b, f) => POOL_FIELDS[f].some((k) => { const of = (s) => JSON.stringify(k === 'checked' ? s.checked.slice().sort() : s[k]); return of(a) !== of(b); });   // the ticks are a set; an order and the keys, a sequence
+/** what the person's hand CHANGED, by field → { set, was }: `set` = the state's own values of those fields, `was` = what the person changed them FROM.
+ *  Changed = it differs from the pool as this dialog `read` it, or, for a field the hand came with (`before`), from what it was changed from: a
+ *  second refusal lets none of it go, and what the person took back is not held as theirs */
+export function poolHandOf(st, touched, read, before = null) {
+  const set = {}, was = {};
+  for (const f of Object.keys(POOL_FIELDS)) {
+    const from = holds(before, f) ? before.was : read;
+    if (touched[f] && (fieldDiffers(st, read, f) || fieldDiffers(st, from, f))) for (const k of POOL_FIELDS[f]) { set[k] = st[k]; was[k] = from[k]; }
+  }
+  return { set, was };
+}
+/** that hand laid on a state read anew. `ids` = the accounts there are now, `keys` = the keys the dialog can show (null: not read): one removed
+ *  meanwhile has no row to untick, so it is not kept. An order names who is ticked, each of them: one without a place in it (ticked here, or
+ *  put in on the other page) stands last, as a tick puts them; «All» leaves the others unranked, as its own box does */
+export function keepPoolHand(st, hand, { ids, keys = null }) {
+  const here = (l, of) => (of ? l.filter((x) => of.includes(x)) : l.slice()), stood = st.order;
+  Object.assign(st, hand.set);
+  if (holds(hand, 'members')) st.checked = st.all ? ids.slice() : here(st.checked, ids);
+  if (holds(hand, 'members') || holds(hand, 'order')) st.order = st.mode === 'priority' ? here([...new Set([...st.order, ...stood, ...(st.all ? [] : st.checked)])], st.checked) : [];
+  if (holds(hand, 'fb')) st.fb = here(st.fb, keys);
+  return st;
+}
+/** per field of a kept hand what is saved now, where the hand differs from it → { [field]: { what, puts?, takes? } } in words: `puts` / `takes` =
+ *  whom, or which keys, the next Save puts in and takes out. `now` = the state as read, `st` = with the hand on it; a name not known here is not said */
+export function poolSavedNow({ now, st, hand, nameOf, keyName, allWords }, t) {
+  const names = (l, of) => l.map(of).filter(Boolean).join(', '), out = {}, had = { ...now, checked: now.checked.filter(nameOf) };
+  const say = (f, words) => { if (holds(hand, f) && fieldDiffers(had, st, f)) out[f] = words(); };
+  const list = (k, of, all) => ({ what: all || names(had[k], of) || t('None'), puts: names(st[k].filter((x) => !had[k].includes(x)), of), takes: names(had[k].filter((x) => !st[k].includes(x)), of) });
+  say('members', () => list('checked', nameOf, had.all ? allWords : ''));
+  say('order', () => ({ what: placementWords(had.mode, t) + (had.mode === 'priority' ? ' (' + names(had.order, nameOf) + ')' : '') }));
+  say('cross', () => ({ what: had.cross === 'allow' ? t('Move without asking') : t('Ask me first') }));
+  say('fb', () => list('fb', keyName));
+  say('billing', () => ({ what: had.billing === 'never' ? t('Wait for a reset — only my own press spends') : t('Go on, billed (paid overage, or usage credits past their quota)') }));
+  say('boundMove', () => ({ what: had.boundMove === 'allow' ? t('Move without asking') : t('Ask me first') }));
+  return out;
+}
+/** the line beside such a field ('' = nothing to say) */
+export const poolSavedNowHtml = (x, t, esc) => (x ? `<div class="usage-note pool-saved-now">${esc([t('Saved now: {what}. Save replaces it with your choice.', { what: x.what }), x.puts ? t('Save puts in: {names}.', { names: x.puts }) : '', x.takes ? t('Save takes out: {names}.', { names: x.takes }) : ''].filter(Boolean).join(' '))}</div>` : '');
+/** the refusal in words, by the field the hub names (none: the pool's keys and their switch); `read` = the pool could be read again */
+export function poolMovedWords(field, t, read = true) {
+  const what = field === 'members' ? t('Pool members or their order') : field === 'billedLastResort' ? t('When no account with quota left can take the work') : field === 'boundMove' ? t('When a conversation reaches its limit') : t('When every member is out: pay-as-you-go API keys');
+  return read ? t('«{what}» was changed on another page — nothing was saved. The dialog shows the pool as it is now; what you changed is still there, with what is saved beside it.', { what })
+    : t('«{what}» was changed on another page — nothing was saved, and the pool could not be read again. What you changed is still here: press Save again in a moment.', { what });
 }
 /** the word a provider that cannot start wears beside its row (never a greyed control: its press says it too) */
 export function fallbackNotReadyWords(code, t) {
@@ -435,7 +486,7 @@ export function poolDialogParts({ bound = false } = {}) {
   return bound ? { placement: false, keys: false, memberActs: false } : { placement: true, keys: true, memberActs: true };
 }
 /** the section's HTML — the switch (its words say the BILL, r3316 (4)) and the list (r3316 (5)) */
-export function fallbackSectionHtml({ codex = false, cross = 'never', picked = [], choices = [], unread = null, damaged = null } = {}, t, esc) {
+export function fallbackSectionHtml({ codex = false, cross = 'never', picked = [], choices = [], unread = null, damaged = null, besideSwitch = '', besideList = '' } = {}, t, esc) {   // beside…: B-6f71, what is saved now (html)
   const head = `<div class="pool-fb-head">${esc(t('When every member is out: pay-as-you-go API keys'))}</div>`;   // (r3945 (2)) METERED keys, never «provider» alone (read as a vendor)
   if (codex) return `<div class="pool-fb-section">${head}<div class="usage-note">${esc(t('Pay-as-you-go API keys are for Claude pools — a ChatGPT pool waits for its own accounts.'))}</div></div>`;
   const allow = cross === 'allow';
@@ -450,11 +501,11 @@ export function fallbackSectionHtml({ codex = false, cross = 'never', picked = [
     <div class="pool-place-row pool-fb-switch" role="radiogroup" aria-label="${esc(t('When every member is out: pay-as-you-go API keys'))}">
       <label><input type="radio" name="pool-fb-mode" value="never" ${allow ? '' : 'checked'}> ${esc(t('Ask me first'))}</label>
       <label><input type="radio" name="pool-fb-mode" value="allow" ${allow ? 'checked' : ''}> ${esc(t('Move without asking'))}</label>
-    </div>
+    </div>${besideSwitch}
     <div class="usage-note pool-fb-bill">${esc(bill)}</div>
     ${unread ? `<div class="usage-note pool-fb-unread">${esc(unread)}</div>` : ''}
     ${damaged ? `<div class="usage-note pool-fb-unread">${esc(fallbackLockWords({ damaged }, t))}</div><div class="usage-note pool-fb-copy"><code>${esc(String(damaged.copy || ''))}</code></div>` : ''}
-    <div class="pool-fb-list">${rows || (unread || damaged ? '' : `<div class="empty-hint">${esc(t('No pay-as-you-go API key serves Claude yet — add one in the account dialog'))}</div>`)}</div>
+    <div class="pool-fb-list">${rows || (unread || damaged ? '' : `<div class="empty-hint">${esc(t('No pay-as-you-go API key serves Claude yet — add one in the account dialog'))}</div>`)}</div>${besideList}
     <div class="usage-note pool-fb-bound">${esc(t('Each row is one API key you added, paid as you go: its vendor bills its use on that key\'s own bill — never on this pool\'s subscriptions. Used only when every member is out, top first: the first key that can take the conversation then. At most {n}.', { n: FALLBACK_MAX }))}</div>
   </div>`;
 }
@@ -1984,7 +2035,6 @@ export function installManageAgents(App, ctx = {}) {
   _excludeFromPoolItems(a, allAccts, refresh) {
     if (!a || a.type !== 'subscription' || a.pooled) return [];
     const be = a.backend || 'claude';
-    const subs = (allAccts || []).filter((x) => x.type === 'subscription' && (x.backend || 'claude') === be && !x.pooled);
     const pools = (allAccts || []).filter((p) => p.pooled && (p.backend || 'claude') === be
       && (Array.isArray(p.members) && p.members.length ? p.members.includes(a.id) : true));
     return pools.map((p) => ({
@@ -1992,20 +2042,17 @@ export function installManageAgents(App, ctx = {}) {
       title: p.memberBound ? t('Removes “{name}” from the pool’s member list: new conversations of the pool no longer start on it; conversations already on it stay there.', { name: a.name })   // B-4373 unit C: nothing moves off a member-bound pool's account
         : t('Removes “{name}” from the pool’s member list. The pool’s conversations running on it move to another member at once — or, when no other member can take them, stop after their current turn and wait; conversations that picked it directly keep running on it.', { name: a.name }),
       action: async () => {
-        const explicit = Array.isArray(p.members) && p.members.length > 0;
-        const members = (explicit ? p.members : subs.map((x) => x.id)).filter((id) => id !== a.id);
-        if (!members.length) { showToast(t('“{name}” is the pool’s only member — add another subscription first, or remove the pool.', { name: a.name }), { type: 'error', duration: 8000 }); return; }
-        if (!members.some((mid) => { const x = subs.find((y) => y.id === mid); return !!(x && (x.loggedIn || signinUnread(x))); })) {   // B-360d: a member not read yet is no «not signed in»
-          showToast(p.memberBound ? t('None of the selected members is signed in — the pool could start no conversation. Sign one in first.') : t('None of the selected members is signed in — the pool would keep billing its current (non-member) target. Sign one in first.'), { type: 'error', duration: 8000 }); return;
-        }
         let r;
         try {
-          r = await fetchJson('/api/accounts/pool/' + encodeURIComponent(p.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ members }) });
-          if (r?.error) { showToast(r.error, { type: 'error' }); return; }
+          // B-6f71: this ONE out of what stands now — never the list as this page read it, and the hub judges what would be left (the last one, nobody signed in)
+          r = await fetchJson('/api/accounts/pool/' + encodeURIComponent(p.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ withoutMember: a.id }) });
+          const why = r?.code === 'last_member' ? t('“{name}” is the pool’s only member — add another subscription first, or remove the pool.', { name: a.name })
+            : r?.code !== 'none_signed_in' ? null : p.memberBound ? t('None of the selected members is signed in — the pool could start no conversation. Sign one in first.') : t('None of the selected members is signed in — the pool would keep billing its current (non-member) target. Sign one in first.');
+          if (!r || r.error) { showToast(why || r?.error || t('Update failed'), { type: 'error', duration: 8000 }); return; }
         } catch (e) { showToast(e?.message || t('Update failed'), { type: 'error' }); return; }
         refresh?.();
         showToast(t('Excluded “{name}” from pool “{pool}”', { name: a.name, pool: p.name })
-          + (explicit ? '' : ' — ' + t('the pool now lists its members explicitly (subscriptions added later no longer join it automatically)')), { duration: 7000 });
+          + (!r.wasAll ? '' : ' — ' + t('the pool now lists its members explicitly (subscriptions added later no longer join it automatically)')), { duration: 7000 });
         { const kept = evictedWords(r?.evicted, t); if (kept) showToast(kept, { type: 'error', duration: 10000 }); } // the act's own answer: what could NOT leave it (verify r1)
         // B-ca30 (the owner's A, 主开发 r13566 (4)): the removed members' restarts this press handed to THIS page — run here (attended: not counted)
         if (r?.restart && Array.isArray(r.restart.affected)) oneAfterAnother(r.restart.affected, (sess) => this._poolColdRestart(sess, r.restart.poolId)).catch(() => { });   /* r13588 small 2: one after another */
@@ -2088,9 +2135,10 @@ export function installManageAgents(App, ctx = {}) {
   // conversation's next stop). Rows are the PURE model's (src/lib/pool-priority-model.js):
   // the place, the state in words (never greyed), a ⋯ menu with only what applies, a
   // drag handle — and on #1 "Move every conversation here now" (never greyed).
-  async _poolMembersDialog(poolId, a, refresh) {
-    let list;
-    try { list = await accountsWithTails(); } catch { showToast(t('Could not load accounts'), { type: 'error' }); return; }   // (r3945) the roster's own read: GET /api/accounts + the PERSON's tails (B-ba7d) laid on its rows
+  async _poolMembersDialog(poolId, a, refresh, hand = null, read = null) {   // B-6f71, a save refused because the pool moved: hand = what the person had changed, read = the accounts as read since
+    let list = read;
+    if (!list) try { list = await accountsWithTails(); } catch { }
+    if (!list?.accounts) { showToast(t('Could not load accounts'), { type: 'error' }); return; }   // (r3945) the roster's own read: GET /api/accounts + the PERSON's tails (B-ba7d) laid on its rows
     // Members are the pool's OWN backend's logins (a codex pool switches
     // among ChatGPT accounts — 2.369.18; the dialog was claude-only)
     const be = a?.backend || 'claude';
@@ -2131,8 +2179,12 @@ export function installManageAgents(App, ctx = {}) {
     const cross0 = st.cross, fb0 = st.fb.slice();   // (r3886 (A)) the switch and the list as the dialog OPENED: a save sends only what changed
     const billing0 = st.billing;   // (B-87fd (1)) the owner's setting as the dialog OPENED
     const boundMove0 = st.boundMove;   // B-4373 step 2 (r13915): the member-bound pool's row as the dialog OPENED
-    let crossTouched = false, fbTouched = false, billingTouched = false, boundMoveTouched = false;   // (r3908 (1)) what the person touched is sent with its opening value
+    let crossTouched = holds(hand, 'cross'), fbTouched = holds(hand, 'fb'), billingTouched = holds(hand, 'billing'), boundMoveTouched = holds(hand, 'boundMove'), membersTouched = holds(hand, 'members'), orderTouched = holds(hand, 'order');   // (r3908 (1)) what the person touched is sent with its opening value
+    const membersRead = { all: st.all, ids: st.checked.slice() }, priorityRead = st.order.slice();   // B-6f71: the members and their order as the dialog READ them
     const st0 = JSON.stringify(st);
+    if (hand) keepPoolHand(st, hand, { ids: subs.map((x) => x.id), keys: fbLock ? null : fbChoices.map((c) => c.id) });
+    const allWords = bound ? t('All {login} accounts', { login: boundLogin }) : codex ? t('All ChatGPT accounts') : t('All subscriptions');
+    const savedNow = () => poolSavedNow({ now: JSON.parse(st0), st, hand, nameOf: (id) => subs.find((x) => x.id === id)?.name, keyName: (id) => fbChoices.find((c) => c.id === id)?.name, allWords }, t), beside = (x) => poolSavedNowHtml(x, t, escHtml);
     const nowSec = () => Date.now() / 1000;
     const stateOf = (id) => { const x = subs.find((y) => y.id === id) || {}; return (bound ? boundMemberState : memberState)({ serve: x.serve || null, loggedIn: signinUnread(x) ? true : !!x.loggedIn, loginState: x.loginState || null, usage: this._accountUsage?.[id] || null, nowSec: nowSec() }); };
     const fmtTime = (ms) => when(ms);
@@ -2140,6 +2192,7 @@ export function installManageAgents(App, ctx = {}) {
       // B-2083 unit B: how many live conversations of THIS pool are pinned to each member (the row's «Back to automatic» shows only then)
       const pinnedHere = (id) => (this.sidebar?._webuiSessions || []).filter((x) => x && x.accountId === poolId && x.poolPin && x.poolPin.memberId === id).length;
       const rows = priorityRows({ members: subs, checked: st.checked, order: st.order, mode: st.mode, current: fresh.current || null, stateOf, pinnedHere }).map((r) => (parts.memberActs ? r : { ...r, actions: [] }));
+      const now = savedNow();   // B-6f71: beside each field the person had changed when the pool moved, what is saved now
       body.innerHTML = `
       <div class="usage-note">${escHtml(bound ? boundPoolLine(be) : codex ? t('The pool switches between these ChatGPT accounts. Not-signed-in accounts are skipped until they log in.') : t('The pool switches between these subscriptions. Not-signed-in accounts are skipped until they log in.'))}</div>
       ${!parts.placement ? '' : `<div class="pool-place-row" role="radiogroup" aria-label="${escHtml(t('Placement'))}">
@@ -2157,10 +2210,10 @@ export function installManageAgents(App, ctx = {}) {
           <span class="pool-prio-name">${escHtml(w.name)}${r.sub ? ` <span class="pool-mem-sub">${escHtml(r.sub)}</span>` : ''}<br><span class="pool-mem-sub pool-prio-state" data-state="${escHtml(r.state?.code || '')}">${escHtml(w.state)}${w.note ? ' · ' + escHtml(w.note) : ''}</span></span>
           ${r.actions.length ? `<button class="agent-btn pool-prio-menu" data-id="${escHtml(r.id)}" title="${escHtml(t('More actions'))}" aria-label="${escHtml(t('More actions'))}">⋯</button>` : ''}
         </div>`; }).join('')}
-        ${subs.length ? '' : `<div class="empty-hint">${escHtml(t('No subscription accounts yet'))}</div>`}</div>
-      ${!parts.keys ? '' : fallbackSectionHtml({ codex, cross: st.cross, picked: st.fb, choices: fbChoices, unread: fbUnread, damaged: fbDamaged }, t, escHtml)}
-      ${billingRowHtml({ codex, billing: st.billing }, t, escHtml)}
-      ${boundMoveRowHtml({ bound, boundMove: st.boundMove }, t, escHtml)}
+        ${subs.length ? '' : `<div class="empty-hint">${escHtml(t('No subscription accounts yet'))}</div>`}</div>${beside(now.members)}${beside(now.order)}
+      ${!parts.keys ? '' : fallbackSectionHtml({ codex, cross: st.cross, picked: st.fb, choices: fbChoices, unread: fbUnread, damaged: fbDamaged, besideSwitch: beside(now.cross), besideList: beside(now.fb) }, t, escHtml)}
+      ${billingRowHtml({ codex, billing: st.billing }, t, escHtml)}${beside(now.billing)}
+      ${boundMoveRowHtml({ bound, boundMove: st.boundMove }, t, escHtml)}${beside(now.boundMove)}
       <div class="dialog-buttons"><button class="btn-create" id="pool-mem-save">${escHtml(t('Save'))}</button></div>`;
       wire(rows);
     };
@@ -2181,7 +2234,7 @@ export function installManageAgents(App, ctx = {}) {
         draw();   // (r3945 (3)) the row stands where the pool will use it: the checked ones first, in the list's order
       };
       for (const r of body.querySelectorAll('input[name="pool-place"]')) r.onchange = () => {
-        st.mode = r.value;
+        st.mode = r.value; orderTouched = true;
         // ON seeds the order with the member the pool sits on at the top (nothing moves
         // by the switch itself); OFF clears it
         st.order = st.mode === 'priority' ? seedPriority({ current: fresh.current || null, memberIds: subs.map((x) => x.id).filter((id) => st.checked.includes(id)) }) : [];
@@ -2189,9 +2242,9 @@ export function installManageAgents(App, ctx = {}) {
       };
       const allCb = body.querySelector('#pool-mem-all');
       // ticking ALL keeps the person's own list aside; unticking brings THAT list back — never every subscription silently ticked
-      allCb.onchange = () => { st.all = allCb.checked; if (st.all) { st.picked = st.checked.slice(); st.checked = subs.map((x) => x.id); } else if (st.picked) st.checked = st.picked.slice(); draw(); };
+      allCb.onchange = () => { st.all = allCb.checked; membersTouched = true; if (st.all) { st.picked = st.checked.slice(); st.checked = subs.map((x) => x.id); } else if (st.picked) st.checked = st.picked.slice(); draw(); };
       for (const cb of body.querySelectorAll('.pool-mem-cb')) cb.onchange = () => {
-        const id = cb.dataset.id;
+        const id = cb.dataset.id; membersTouched = true;
         st.checked = cb.checked ? [...new Set([...st.checked, id])] : st.checked.filter((x) => x !== id);
         if (st.mode === 'priority') st.order = cb.checked ? [...st.order.filter((x) => x !== id), id] : st.order.filter((x) => x !== id);
         draw();
@@ -2206,7 +2259,7 @@ export function installManageAgents(App, ctx = {}) {
             if (ac.act === 'gather') { close(); this._poolGather(poolId, row.id, row.name, a?.name || '', effHot); return; }
             if (ac.act === 'pin-all') { close(); this._poolPinAll(poolId, row.id, row.name, a?.name || ''); return; }   // B-2083 unit B
             if (ac.act === 'pin-clear') { close(); this._poolPinClear(poolId, row.id, row.name, a?.name || ''); return; }
-            st.order = movePriority(st.order, row.id, ac.act); draw();
+            st.order = movePriority(st.order, row.id, ac.act); orderTouched = true; draw();
           },
         })));
       };
@@ -2221,7 +2274,7 @@ export function installManageAgents(App, ctx = {}) {
           if (!dragId || dragId === to) return;
           const rest = st.order.filter((x) => x !== dragId);
           rest.splice(rest.indexOf(to), 0, dragId);
-          st.order = rest; dragId = null; draw();
+          st.order = rest; orderTouched = true; dragId = null; draw();
         });
       }
       body.querySelector('#pool-mem-save').onclick = save;
@@ -2229,24 +2282,29 @@ export function installManageAgents(App, ctx = {}) {
     const save = async () => {
       // empty explicit selection would silently mean ALL in the store
       // (updatePool maps [] → null) — refuse instead of surprising
-      const members = st.all ? null : st.checked.slice();
-      if (members && !members.length) { showToast(t('Pick at least one member (or choose All)'), { type: 'error' }); return false; }
+      const whoTouched = membersTouched || orderTouched, members = st.all ? null : st.checked.slice(), judged = whoTouched ? members : null;   // B-6f71: a list nobody touched is not sent, so it is not judged here
+      if (judged && !judged.length) { showToast(t('Pick at least one member (or choose All)'), { type: 'error' }); return false; }
       // review B2: a selection with ZERO signed-in members can never take over
       // — the pool would keep billing the current (now non-member) target
       // while the row still shows it, with nothing telling the user why
-      if (members && !members.some((mid) => { const x = subs.find((y) => y.id === mid); return !!(x && (x.loggedIn || signinUnread(x))); })) {   // B-360d
+      if (judged && !judged.some((mid) => { const x = subs.find((y) => y.id === mid); return !!(x && (x.loggedIn || signinUnread(x))); })) {   // B-360d
         showToast(bound ? t('None of the selected members is signed in — the pool could start no conversation. Sign one in first.') : t('None of the selected members is signed in — the pool would keep billing its current (non-member) target. Sign one in first.'), { type: 'error', duration: 8000 }); return;
       }
       const priority = st.mode === 'priority' ? st.order.filter((id) => (members ? members.includes(id) : true)) : [];
-      if (st.mode === 'priority' && !priority.length) { showToast(t('Put at least one member in the order (or choose Automatic)'), { type: 'error' }); return; }
+      if (whoTouched && st.mode === 'priority' && !priority.length) { showToast(t('Put at least one member in the order (or choose Automatic)'), { type: 'error' }); return; }
       let r;
       try {
-        r = await fetchJson('/api/accounts/pool/' + encodeURIComponent(poolId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(poolSaveBody({ members, priority, codex, cross: st.cross, fb: st.fb, cross0, fb0, crossTouched, fbTouched, billing: st.billing, billing0, billingTouched, boundMove: bound ? st.boundMove : undefined, boundMove0, boundMoveTouched })) });   // (B-d578 F3b) the switch and the list ride the same save
-        if (r?.code === 'pool_changed_elsewhere') { showToast(r?.field === 'billedLastResort' ? t('«When no account with quota left can take the work» was changed on another page — nothing was saved; the dialog opens again with the pool as it is now') : r?.field === 'boundMove' ? t('«When a conversation reaches its limit» was changed on another page — nothing was saved; the dialog opens again with the pool as it is now') : t('This pool\'s fallback setting was changed on another page — nothing was saved; the dialog opens again with the pool as it is now'), { type: 'error', duration: 8000 }); close(); this._poolMembersDialog(poolId, a, refresh); return; }   // (r3908 (1)) the person chooses again on what is true
-        if (r?.error) { showToast(r.error, { type: 'error' }); return; }
+        r = await fetchJson('/api/accounts/pool/' + encodeURIComponent(poolId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(poolSaveBody({ members, priority, codex, cross: st.cross, fb: st.fb, cross0, fb0, crossTouched, fbTouched, billing: st.billing, billing0, billingTouched, boundMove: bound ? st.boundMove : undefined, boundMove0, boundMoveTouched, membersRead, priorityRead, membersTouched: whoTouched, ordered: !bound })) });   // (B-d578 F3b) the switch and the list ride the same save
+        if (r?.code === 'pool_changed_elsewhere') {   // (r3908 (1), B-6f71) the person chooses again on what is true, their own changes kept
+          let again = null; try { again = await accountsWithTails(); } catch { }
+          showToast(poolMovedWords(r.field, t, !!again?.accounts), { type: 'error', duration: 8000 });
+          if (!again?.accounts) return;   // not read: this dialog stays with what the person changed; the next Save is refused again and reads anew
+          close(); this._poolMembersDialog(poolId, a, refresh, poolHandOf(st, { members: membersTouched, order: orderTouched, cross: crossTouched, fb: fbTouched, billing: billingTouched, boundMove: boundMoveTouched }, JSON.parse(st0), hand), again); return;
+        }
+        if (!r || r.error) { showToast(r?.error || t('Not saved — the server did not answer; press Save again'), { type: 'error' }); return; }
       } catch (e) { showToast(e?.message || t('Update failed'), { type: 'error' }); return; }
       close(); refresh?.();
-      showToast((members ? t('Pool members updated ({n} selected)', { n: members.length }) : bound ? t('Pool set to all {login} accounts (incl. future ones)', { login: boundLogin }) : codex ? t('Pool set to all ChatGPT accounts (incl. future ones)') : t('Pool set to all subscriptions (incl. future ones)')) + (bound ? '' : ' · ' + placementWords(st.mode, t)));
+      showToast(!whoTouched ? t('Saved.') : (members ? t('Pool members updated ({n} selected)', { n: members.length }) : bound ? t('Pool set to all {login} accounts (incl. future ones)', { login: boundLogin }) : codex ? t('Pool set to all ChatGPT accounts (incl. future ones)') : t('Pool set to all subscriptions (incl. future ones)')) + (bound ? '' : ' · ' + placementWords(st.mode, t)));
       { const kept = evictedWords(r?.evicted, t); if (kept) showToast(kept, { type: 'error', duration: 10000 }); } // the act's own answer: what could NOT leave a removed member (verify r1)
       // B-ca30 (the owner's A, 主开发 r13566 (4)): the removed members' restarts this press handed to THIS page — run here (attended: not counted)
       if (r?.restart && Array.isArray(r.restart.affected)) oneAfterAnother(r.restart.affected, (sess) => this._poolColdRestart(sess, r.restart.poolId)).catch(() => { });   /* r13588 small 2: one after another */

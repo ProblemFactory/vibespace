@@ -3,7 +3,7 @@
 // injected; imports only the PURE pool module (the verdict that says what "out of
 // quota" means — the pool's own hard bars, never a second copy of them). The
 // Members… dialog (src/lib/manage-agents.js) is the DOM half: it draws these rows,
-// sends PATCH {members, priority} and the one act, "Move every conversation here
+// sends PATCH {members, priority} where the person touched either (B-6f71) and the one act, "Move every conversation here
 // now" (POST …/gather).
 // Laws: a member's state is said in WORDS (usable / out of quota until <time> /
 // login expired / not signed in) and never greys the row; a row's menu offers only
