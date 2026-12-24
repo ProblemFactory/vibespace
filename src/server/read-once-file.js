@@ -44,12 +44,12 @@ function placesOf({ fp, gap, backend, host = null } = {}) {
   while (KEPT.size > KEEP) KEPT.delete(KEPT.keys().next().value);
   if (!row.out && !(same && m.line >= gap.totalLines) && steady() - row.at >= AGAIN_MS) look(fp, backend, row);
   if (!same || !m.runs.length) return null;
-  const alone = ONCE.placesFor(m.runs);
-  return { list: at.held ? ONCE.placesFor(m.runs, { begin: at.held[0], end: at.held[1] }) : alone, alone, known: !!at.held };
+  const alone = ONCE.placesFor(m.runs, { to: m.line });
+  return { list: at.held ? ONCE.placesFor(m.runs, { begin: at.held[0], end: at.held[1], to: m.line }) : alone, alone, known: !!at.held };
 }
 
 const PAGES = 4;
-/** A PAGE OF A WINDOW, each record at its one place (`once`): `read(at)` → the page from the line `at` on (null: the ask's own), `wear(page)` → { cards, said } its cards as the file's own
+/** A PAGE OF A WINDOW, each record at its one place (`once`): `read(at)` → the page from the line `at` on (null: the ask's own), `wear(page)` → { cards, said, took } its cards as the file's own
  *  rows left them, by the places the page itself is shown by (`once`, none where the page came without its records); what goes is left out behind that (`page.apart`, src/read-once.js onePlace), for a rewind names a message by the card it was said behind,
  *  and a rewind's notice counts those that stay (src/server/card-lines.js countAgain). A page whose every card went is read on, up to PAGES of them: a
  *  person who scrolled is not left before an empty one. → { page: the lines covered in all, cards, said }, or { page } where the reader answered none (a refusal by its name) */
@@ -62,7 +62,7 @@ async function pageOf(once, read, wear, { down = false, end = Infinity } = {}) {
     back = await wear(next, by, by && next.apart.extra);
     first = first || next; said = said || back.said;
     page = first === next ? next : { ...first, ...next, ...(down ? { fromLine: first.fromLine } : { toLine: first.toLine }) };
-    const cards = by ? require('./card-lines.js').countAgain(back.cards, ONCE.onePlace(back.cards, by, next.apart)) : back.cards;
+    const cards = by ? require('./card-lines.js').countAgain(back.cards, ONCE.onePlace(back.cards, by, next.apart), back.took) : back.cards;
     const more = down ? next.toLine < end : next.fromLine > 0;
     if (more && once) {   // nothing but second places from there on: the page says that it is the last one that way, or the person would be offered one more, with nothing in it
       const l = ONCE.pageLines(once, down ? next.toLine : next.fromLine, 1, down ? { down, end } : {});

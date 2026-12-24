@@ -1607,7 +1607,8 @@ const _turnScanOf = (backend) => (backend === 'codex' ? { backend: 'codex', cand
 /** E3's op `folds` (inert: its reader is E4) — q.kind 'turnsIn' {from, to} (a range's seed: the turns before it, its base, and the
  *  turns in it), 'cutsIn' {from} (every cut row at or after a line), 'status' (what this worker holds of the file), 'idLines' {uuid}
  *  (E4: the lines whose record's own uuid it is, verified; `long` lines past the long bound handed to foldLineJudged kind 'id';
- *  `unjudged` lines no string holds), 'repeats' (the second places of the file's records: `runs` up to the line `to`) */
+ *  `unjudged` lines no string holds), 'repeats' (the second places of the file's records: `runs` up to the line `to`), 'newestBefore'
+ *  {line, lines, named} (the newest record of the conversation above a line, and the newest one of a turn, by their ids; is the one at the line `named` a compaction's summary) */
 function transcriptFolds(fp, backend, q = {}, sent = null) {
   const kind = q && q.kind;
   if (kind === 'turnsIn') return FOLDS.turnsIn(scanJsonlUserTurns(fp, backend, sent), Number(q.from) || 0, q.to == null ? Infinity : Number(q.to));
@@ -1635,9 +1636,26 @@ function transcriptFolds(fp, backend, q = {}, sent = null) {
   }
   if (kind === 'idLines') { const lines = _folds.idLines(plainJsonlPath(fp), String(q.uuid || '')); return { lines: lines.slice(), ...(lines.long ? { long: lines.long } : {}), ...(lines.unjudged ? { unjudged: lines.unjudged } : {}) }; }   // E4: the id column — a uuid's own lines, verified
   if (kind === 'repeats') return _folds.repeats(plainJsonlPath(fp));   // row B-54e3: the lines whose record stands further up already
+  if (kind === 'newestBefore') return newestBefore(fp, Number(q.line) || 0, Number(q.lines) || 0, Number.isInteger(q.named) ? q.named : -1);
   if (kind === 'keysAt') return _folds.keysAt(plainJsonlPath(fp), { from: Number(q.from) || 0, fromByte: Number.isFinite(q.fromByte) ? q.fromByte : null, ino: q.ino != null ? q.ino : null, keys: Array.isArray(q.keys) ? q.keys : [] });   // E7 step three: the keys of the appended lines, read back
   if (kind === 'momentsAt') return _folds.momentsAt(plainJsonlPath(fp), { moments: Array.isArray(q.moments) ? q.moments.map(Number) : [], end: Number.isInteger(q.end) ? q.end : null });   // E8 unit 10: the lines the cards of no record stand before
   throw Object.assign(new Error('unknown folds ask: ' + String(kind)), { code: 'EBADQ' });
+}
+/** THE NEWEST RECORD OF THE CONVERSATION above `line`, and the newest one of a turn: what a program names as its uncut tip (row B-54e3; src/server/card-lines.js cutFactsOf). Read back 64 lines at a time
+ *  till a turn's record is met, `lines` of them at most; a helper's records are none of the conversation's. TWO IDS LEAVE THE WORKER, never a line → { record, turn, met: false where no turn's was,
+ *  summary: is the record at the line `named` a compaction's } */
+function newestBefore(fp, line, lines, named) {
+  let record = null, turn = null, a = line;
+  while (a > 0 && !turn && line - a < lines) {
+    const b = a; a = Math.max(0, b - 64);
+    for (const x of readJsonlLineRange(fp, a, b).reverse()) {
+      if (!x || typeof x.uuid !== 'string' || x.isSidechain || x.parent_tool_use_id) continue;
+      record = record || x.uuid;
+      if (x.type === 'user' || x.type === 'assistant') { turn = x.uuid; break; }
+    }
+  }
+  const one = named < 0 ? null : readJsonlLineRange(fp, named, named + 1)[0];
+  return { record, turn, met: !!turn || a === 0, summary: !!one && one.isCompactSummary === true };
 }
 async function transcriptFoldsAsync(fp, backend, q = {}, sent = null, opts = undefined) { return poolRead('folds', { fp, backend, q, sent }, opts); }   // `opts.background`: a look nobody waits on (backgroundRead)
 // ROW B-422c (lane hub-loop-stalls, 主开发 r1006 — A for every road): AFTER A TRANSCRIPT-POOL FAILURE NOTHING IS READ ON THE HUB'S

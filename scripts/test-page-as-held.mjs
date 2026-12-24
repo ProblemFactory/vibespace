@@ -315,7 +315,7 @@ try {
       'a helper\'s row read': copyOf('helper-row', { lines: [PATIENT, ['const all = ans.rows.filter((r) => !r.side),', 'const all = ans.rows,']] }),
       'the heal not read': copyOf('no-heal', { lines: [PATIENT, ["if (!n || n.kind !== 'last-prompt'", "if (true || n.kind !== 'last-prompt'"]] }),
       'the heal only on the next line': copyOf('near-heal', { lines: [PATIENT, ['n.line - r.line > HEAL_NEAR', 'n.line - r.line > 1']] }),
-      'a twin is a cut': copyOf('no-twin', { lines: [PATIENT, ['const taken = (l) => spans.some((s) => l >= s.start && l < s.end);', 'const taken = () => false;']] }),
+      'a twin is a cut': copyOf('no-twin', { lines: [PATIENT, ['const taken = (l, by) => spans.some((s) => l >= s.start && l < s.end && (!by || s.cut === by));', 'const taken = () => false;']] }),
       'a row above not read': copyOf('no-above', { lines: [PATIENT, ['(all[i].line >= from || all[i].line > low)', 'all[i].line >= from']] }),
       'every anchor a card': copyOf('no-bare', { lines: [PATIENT, ['if (!mm.messages.some((m) => m.uuid === u)) bare.add(u);', '']] }),
     };
