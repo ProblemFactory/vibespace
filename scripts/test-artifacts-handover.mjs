@@ -28,6 +28,9 @@ const REG = require(path.join(REPO, 'src/server/artifact-registry.js'));
 const ACL = require(path.join(REPO, 'src/msg-acl.js'));
 const HT = require(path.join(REPO, 'src/harnesses/helper-transcripts.js'));
 const C = require(path.join(REPO, 'src/adapters/codex.js'));
+// a page of ONE file's paged read can be held on its way to the reader (`pageHeld`): laid before the pool is made, for the pool's door keeps the call it finds
+const POOL = require(path.join(REPO, 'src/safe-fs.js')).SafeFs.prototype, poolCall = POOL.call; let pageHeld = null;
+POOL.call = function (op, p, ...a) { const h = pageHeld; if (!h || op !== 'boundedParsedPage' || !p || p.fp !== h.fp || !(p.start >= h.from)) return poolCall.call(this, op, p, ...a); h.came(); return h.free.then(() => poolCall.call(this, op, p, ...a)); };
 const M = mutantCopies('artifacts-handover', REPO);
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? ' — ' + JSON.stringify(e) : '')); } return !!c; };
@@ -359,16 +362,21 @@ console.log('⑤ B-299b: a helper\'s transcript is read OFF the hub\'s loop (the
     const tuid = 'toolu_P' + aid, desc = 'Beside ' + aid;
     helper(aid, tuid, desc, { mb: 0.05, writes: [{ atMb: 0.01, file: CWD + '/beside/' + aid + '.md' }] });
     const st0 = C.pagedReadStats();
+    // THE HELPER'S READ FALLS INSIDE THE PERSON'S: its fourth page waits till the helper's whole read is over. Left to the pace the person's 300 pages were
+    // done before the helper's read began (red once on the runner, the control), and then «keeps every page» would have been said of two reads apart
+    let free = () => {}, came = () => {}; const under = new Promise((r) => { came = r; });
+    pageHeld = { fp: PF, from: 30, came, free: new Promise((r) => { free = r; }) };
     const person = C.readJsonlBoundedParsedPagedAsync(PF, { page: 10 }); // 300 pages, the history slot
-    for (let k = 0; k < 100000 && C.pagedReadStats().pages < st0.pages + 3; k++) await new Promise((r) => setImmediate(r)); // the person's read is under way
+    const inside = await Promise.race([under.then(() => true), person.then(() => false, () => false)]);
     const s = await liveOf(reg, 'P' + aid, [agentUse(tuid, desc, 70), ends(tuid, aid, 71)]);
+    pageHeld = null; free();
     const recs = await person, st1 = C.pagedReadStats();
-    return { records: recs && recs.length, gone: st1.gone - st0.gone, oneShot: st1.oneShot - st0.oneShot, row: !!rows(s)[':' + CWD + '/beside/' + aid + '.md'] };
+    return { inside, records: recs && recs.length, gone: st1.gone - st0.gone, oneShot: st1.oneShot - st0.oneShot, row: !!rows(s)[':' + CWD + '/beside/' + aid + '.md'] };
   };
   const MP = M.load('src/server/artifact-registry.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/artifact-registry.js'), 'utf8'), "{ tailOnly: false, slot: 'helper', note: false, onFail: (w) => { why = w; } }", /* stale-pins: kept — the control's PLANT (a helper read in the history slot), not a pin */ "{ tailOnly: false, note: false, onFail: (w) => { why = w; } }", 'a helper read without its slot'), 'noslot');
   const bOwn = await beside(REG, 'a10'), bShared = await beside(MP, 'a11');
   REG.configure({ activeSessions: () => new Map(), log: quiet }); // the copy's configure pointed the rebuild's helper seam at itself — the real one again
-  ok(bOwn.records === 3000 && bOwn.gone === 0 && bOwn.oneShot === 0 && gateOf(bOwn.row) && bShared.gone >= 1 && verdictOf(bShared.row),
+  ok(bOwn.inside && bShared.inside && bOwn.records === 3000 && bOwn.gone === 0 && bOwn.oneShot === 0 && gateOf(bOwn.row) && bShared.gone >= 1 && verdictOf(bShared.row),
     'a person\'s 300-page history read beside a helper\'s read keeps every page (no snapshot gone, no one-shot read); CONTROL a helper read in the history slot cuts it (gone)', { own: bOwn, shared: bShared });
 
   // (f) 主开发 r604 ②: a conversation killed while its helper is read gets NO rows and NO save (its meta would come back holding only the rows)
