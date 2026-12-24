@@ -95,6 +95,8 @@ is_code_path() {
     # and that every user entry has its engineering section; test-codex-effort-meta reads release topics off the log
     CHANGELOG.zh.md|CHANGELOG.ja.md|docs/changelog-engineering.md) return 0 ;;
     docs/README.md|docs/plugins.md|docs/settings.md|docs/keyboard-shortcuts.md) return 0 ;;
+    # the accounts guide: test-held-login holds its words on a program's own sign-in to what the code does (record 4976)
+    docs/accounts.md) return 0 ;;
     # the desktop copy hint links its "## HTTPS for seamless copy" section and test-xpra-client reads it (2.369.166)
     docs/getting-started.md) return 0 ;;
     # the r4 integrations mockups: test-oauth-field-parity reads the Edit dialog's button order off one (2.369.165)
