@@ -584,7 +584,7 @@ async function rebuildUnderFault(PS, name, code) {
   const src = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf-8');
   // B-54e3: two readers — the page's, and the one the dedup set is made by (off the loop, by its own windows): each pinned to its first window
   const ONE_PAGE = editAnchor(src, '      while (end > 0 && out.length < want) {', '      while (end === size) {', "src/channel-store.js");
-  const PRE = editAnchor(ONE_PAGE, '      while (end > 0 && out.length < want && read < maxBytes) {', '      while (end > 0 && !read) {', "src/channel-store.js");
+  const PRE = editAnchor(ONE_PAGE, '      while (end > 0 && (out.length < want || (newest < reach && read < REACH_BYTES)) && read < maxBytes) {', '      while (end > 0 && !read) {', "src/channel-store.js");
   ok(PRE !== ONE_PAGE && ONE_PAGE !== src, 'NEGATIVE CONTROL setup: the one-window readers were reconstructed from the shipped bytes');
   const pf = MUTCS.write('src/channel-store.js', PRE, 'prefix');
   try {

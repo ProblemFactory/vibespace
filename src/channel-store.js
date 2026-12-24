@@ -237,6 +237,7 @@ const DEDUP_READ_BYTES = 64 * 1024 * 1024, DEDUP_WINDOW_BYTES = 256 * 1024;
  *  until it has enough — r3; it used to read exactly one and stop). */
 const FIND_SYNC_BYTES = 64 * 1024 * 1024;   // row B-5ab4 unit 2a: findRecord's synchronous walk reads at most the newest 64 MiB of a log
 const TAIL_BYTES = 2 * 1024 * 1024;
+const REACH_BYTES = 8 * 1024 * 1024;   // B-9692: how far from the log's end readTailAsync reads on for a message as new as its caller knows of
 /** B-dbe2 (主开发 r9003, r9135 (5)): the head of a kept formatted body read for an agent's read or a derived picture — the one bound,
  *  readHeadAsync's own (its callers pass none) */
 const KEPT_BODY_HEAD_BYTES = 2 * 1024 * 1024;
@@ -2373,7 +2374,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    * the whole file is read only by a caller that asks for more than a window
    * holds — `countSince`, whose answer is about the
    * whole log. Ordering is exact within what was read; a record filed more
-   * than a window out of `at` order is the one shape this cannot see, and
+   * than a window out of `at` order is the one shape this cannot see (the
+   * newest page and a mark-read ask readTailAsync to read on: `reach`), and
    * the r2 reader could not either.
    */
   // r7390 (9): TWO FLAGS — `strict`: a failure is thrown (only ENOENT reads empty); `raw` (by default as `strict`): the records as written,
@@ -2432,9 +2434,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  place patch — placesOf is never asked, so the place cache (the poll's hot places) is neither filled nor let go and no side file is
    *  read on the loop at a miss; this walk keeps no count and builds no set: the store's caches stay as it found them.
    *  B-54e3 (主开发 r16155): the PLACES are read off the loop too, before the walk (placesFirst) — `sidesUnread` names the error when
-   *  they could not be (the records come as written); `bytes` = what the walk read of the log. */
+   *  they could not be (the records come as written); `bytes` = what the walk read of the log.
+   *  B-9692: `reach` = the instant of the newest message its caller knows of (its row's). THE LOG'S END IS WHAT WAS WRITTEN LAST, NOT WHAT WAS
+   *  SAID LAST: a thread's walk writes its old replies there, and more than a window of them may stand behind the newest messages. With `limit`
+   *  in hand the walk goes on until it holds a record as new as `reach`, REACH_BYTES from the end at most. */
   const coldRecords = (recs) => recs.map(asSystemRecord).map(asDraftRecord);
-  async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null, cold = false, raw = false, placed = false, pick = null } = {}) {
+  async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null, cold = false, raw = false, placed = false, pick = null, reach = -Infinity } = {}) {
     const fp = logPath(adapterId, convId);
     const want = Math.max(1, limit);
     const out = [];
@@ -2446,8 +2451,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     let stale = false;   // the chain's follow (主开发 r6836 (1)): a clear or a fold renamed a new file in during the walk
     try {
       end = (await fh.stat()).size;
-      let carry = Buffer.alloc(0), read = 0;
-      while (end > 0 && out.length < want && read < maxBytes) {
+      let carry = Buffer.alloc(0), read = 0, newest = -Infinity;
+      while (end > 0 && (out.length < want || (newest < reach && read < REACH_BYTES)) && read < maxBytes) {
         const start = Math.max(0, end - Math.max(1, Math.min(windowBytes, maxBytes - read)));
         read += end - start; bytes = read;
         const buf = Buffer.allocUnsafe(end - start);
@@ -2463,6 +2468,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           if (!line) continue;
           let r; try { r = JSON.parse(line); } catch { continue; }
           if (before !== null && !ordersBefore(r, before, beforeId)) continue;   // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): readTail's boundary, off the loop
+          if (Number(r.at) > newest) newest = Number(r.at);
           out.push(pick ? pick(r) : r);   // `pick` (B-54e3): what is kept of a record, of many read
         }
         end = start;

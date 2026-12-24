@@ -3649,16 +3649,19 @@ function create(deps = {}) {
   const unreadPast = (recs, sinceAt, self) => unreadOf(recs, sinceAt, self).length;
   /** The row's count made anew of these records of its log: their number, and their ids kept (`logCounted`). */
   const countOf = (key, recs, sinceAt, self) => { const u = unreadOf(recs, sinceAt, self); countedNow(key, new Set(u.map((r) => String(r.vendorId)))); return u.length; };
+  /** B-9692: the instant of the newest message its row knows of — what a reader of the newest reads the log on for (`reach`). Never an instant to
+   *  stand at: a listing may tell of a message that is not stored yet. */
+  const newestKnown = (adapterId, convId) => Number((store.index.live()[`${adapterId}/${convId}`] || {}).lastAt) || -Infinity;
   /** The newest `limit` records of a log, read while the row is listened to: `write(records, meanwhile, marked)` writes them into the row —
    *  `meanwhile()`, asked in that very step, = those counted since, and `marked()` = the last mark a person's press wrote since (0: none).
-   *  A log that cannot be read throws «mark-unreadable»: nothing is written. */
-  async function withCountedTail(adapterId, convId, limit, write) {
+   *  `reach` = an instant to read on for, past `limit`. A log that cannot be read throws «mark-unreadable»: nothing is written. */
+  async function withCountedTail(adapterId, convId, limit, write, reach = -Infinity) {
     const key = `${adapterId}/${convId}`, heard = [], ears = countEars.get(key) || new Set();
     countEars.set(key, ears.add(heard));
     try {
       let t;
       try {
-        t = await readWithin(`count ${key}`, () => store.readTailSettled(adapterId, convId, { limit, maxBytes: COUNT_BYTES, cold: true }));
+        t = await readWithin(`count ${key}`, () => store.readTailSettled(adapterId, convId, { limit, reach, maxBytes: COUNT_BYTES, cold: true }));
         if (!t.records.length && !t.whole) throw Object.assign(new Error('its newest message is longer than the read'), { code: 'E2BIG' });
       } catch (err) {
         const why = (err && err.code) || 'error';
@@ -6950,6 +6953,7 @@ function create(deps = {}) {
    *  the synchronous walk from the end back to a boundary near the head read the whole log in one turn (twice a vendor page in
    *  loadOlder). → {records} | {failed: true, error} (the chain's follow, r6836 (2): its callers answer `page-unreadable` by name). */
   async function pageBefore(adapterId, convId, opts) {
+    if (opts.before === null || opts.before === undefined) opts = { ...opts, reach: newestKnown(adapterId, convId) };   // B-9692: the newest page reads on for the newest message
     // the chain's follow (主开发 r6836 (1)(2)): read from the file that stands (at most twice — a clear or a fold renamed in under the
     // first walk); a page that still cannot be read is a NAMED failure the window says — never an empty page that looks like the start
     let err = null;
@@ -12134,7 +12138,8 @@ function create(deps = {}) {
     if (!known(adapterId, convId)) return false;
     let changed = false, found = false;
     const upTo = Number.isFinite(at) ? at : null;
-    // B-54e3: the log is read off the loop first — its newest record, or, for a mark up to an instant, the newest that are counted past it
+    // B-54e3: the log is read off the loop first — its newest record, or, for a mark up to an instant, the newest that are counted past it. B-9692: the newest
+    // in time, read on for past the log's last window (2 MiB) where the row knows of a newer one than stands there
     await withCountedTail(adapterId, convId, upTo === null ? 1 : COUNT_RECORDS, async (records, meanwhile, marked) => {
       const self = selfIdOf({ id: adapterId }), newest = records[records.length - 1];
       await store.index.update(() => {
@@ -12153,7 +12158,7 @@ function create(deps = {}) {
         en.unread = unread;
         heardMark(en.key, stamp);
       }, { durable: true });
-    });
+    }, upTo === null ? newestKnown(adapterId, convId) : -Infinity);
     if (!found) return false;
     // B-f32b: the KEY — a bare id makes notify scan every key of the index (50 274 at userW's)
     if (changed) notify([`${adapterId}/${convId}`]);

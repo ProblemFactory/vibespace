@@ -276,6 +276,10 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "newestKnown": {
+    "n": 1,
+    "kind": "paused-road"
+   },
    "noteConvRefusal": {
     "n": 1,
     "kind": "paused-road"
