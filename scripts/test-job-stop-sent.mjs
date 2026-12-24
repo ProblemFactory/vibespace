@@ -565,13 +565,15 @@ process.env.VIBESPACE_JOBS_GRACE_MS = '20';   // the until-marker's grace
 // ════════ §2, §3 the real wrapper ════════
 const REAL_PROC = { procRoot: '/proc' };   // this suite's own seam points nowhere: the wrapper's legs name the machine's
 const startOf = (pid) => Number(PI.starttimeOf(pid, REAL_PROC)) || 0;
-/** the job's wrapper started by this suite; its job hears SIGTERM, says so and ends */
-async function wrapperRun(tag, text, { memory, bin = null } = {}) {
+/** the job's wrapper started by this suite; its job hears SIGTERM and ends. `heard`: only once its wrapper's log says that the wrapper heard it too —
+ *  the group's signal ends a job that waits for nothing, and a wrapper with no processor may write that end before it reads its own signal (red at
+ *  load 84, 12-24): a scene about a stop that was HEARD is formed by that, never by who came first */
+async function wrapperRun(tag, text, { memory, bin = null, heard = false } = {}) {
   const dir = path.join(D, 'w-' + tag), ctl = path.join(dir, 'job-logs', 'jb-w', '1700000000000'), up = path.join(dir, 'up');
   fs.mkdirSync(ctl, { recursive: true, mode: 0o700 });
   const wrapper = path.join(dir, 'job-wrapper.js'), spec = path.join(ctl, 'spec.1.json'), PATH = (bin ? bin + ':' : '') + (process.env.PATH || '/usr/bin:/bin');
   fs.writeFileSync(wrapper, text);
-  fs.writeFileSync(spec, JSON.stringify({ argv: ['sh', '-c', `trap 'exit 0' TERM; echo up > '${up}'; while :; do sleep 0.02; done`], env: { PATH }, cwd: dir, kind: 'task', logCapBytes: 1 << 20, memory }), { mode: 0o600 });
+  fs.writeFileSync(spec, JSON.stringify({ argv: ['sh', '-c', `trap '${heard ? `until grep -q "job-wrapper. stop: SIGTERM" "${path.join(ctl, 'current.log')}"; do sleep 0.02; done; ` : ''}exit 0' TERM; echo up > '${up}'; while :; do sleep 0.02; done`], env: { PATH }, cwd: dir, kind: 'task', logCapBytes: 1 << 20, memory }), { mode: 0o600 });
   const w = spawn(process.execPath, [wrapper, ctl, spec, '--proto=3'], { detached: true, stdio: 'ignore', env: { PATH, HOME: D, LANG: 'C' } });
   held.push(w);
   const read = (n) => { try { return JSON.parse(fs.readFileSync(path.join(ctl, n), 'utf8')); } catch { return null; } };
@@ -583,7 +585,7 @@ const LOOK = '  const until = Math.min(Date.now() + INTENT_LATE_MS,';
 const looking = (text, ms) => anchored(anchored(text, 'const INTENT_LATE_MS = 3000;', `const INTENT_LATE_MS = ${ms};`, 'the late intent\'s wait'), LOOK, `  try { fs.writeFileSync(path.join(ctlDir, 'late-looked'), ''); } catch { }\n${LOOK}`, 'the late intent\'s look says itself');
 /** P1: the engine of a machine with no process table — its intent on disk names its sender with no start ([pid, 0]) */
 async function unreadSenderScene(text, tag, { lateIntent = false } = {}) {
-  const s = await wrapperRun(tag, looking(text, lateIntent ? 15000 : 300), { memory: { mb: 0, rungs: [], stopMs: 10000 } });
+  const s = await wrapperRun(tag, looking(text, lateIntent ? 15000 : 300), { memory: { mb: 0, rungs: [], stopMs: 10000 }, heard: true });
   const out = { up: await until(() => s.isUp() && !!s.read('pid.json'), 15000) };
   if (!lateIntent) s.intent([process.pid, 0]);
   endChild(s.w, 'SIGTERM', { group: true });
