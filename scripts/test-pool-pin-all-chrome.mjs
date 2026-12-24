@@ -18,8 +18,12 @@
 //   §7 RED COPY of manage-agents.js (ONE anchored edit: the press falls through to the order move) — judged only on its plant's witness
 //      (the copy's line ran at the press): no plan asked, no confirm shown; without the witness it is a named SKIP, never a red
 //   §10 (row B-6f71) TWO PAGES, ONE POOL, a pool of its own: the dialog is open, the SECOND page takes B out, the person unticks C and presses Save ⇒
-//      refused by name, nothing written; the dialog opens again with the person's ticks and, beside them, what is saved now; Save again ⇒ taken.
+//      refused by name, nothing written; the dialog opens again on what stands with the person's own tick laid on it (B stays out, C unticked) and,
+//      beside it, what is saved now; Save again ⇒ taken.
 //      Through the hub's PATCH route AS WRITTEN (its text, compiled). §11 its red copy (the hand let go: no such line, the stored ticks) on its witness
+//   §12 (r17233) ONE SAVE AT A TIME, ITS ANSWER LOST: the Save lands and its answer never comes; the button is dead meanwhile and a second press sends
+//      nothing; the page says that it may have been saved; pressed again it is taken, no «changed on another page» · §13 a dialog closed while the pool
+//      is read again after a refusal stays closed: the refusal is said, what was let go does not come back in a new dialog
 //   B-ca30 unit 2 (lane bl-accounts, 主开发 r9539 / r9542): THE PICTURES of the terminal notice's press. Its OWN world: a pool «Team T» of
 //   two — D (its reading says paid overage IN USE) and Q (within its quota) — the REAL engine over the REAL AccountManager with the hub's
 //   restart road standing, the REAL For-you store (src/user-todos.js) over a scratch folder, ONE terminal conversation on D that no page
@@ -524,20 +528,54 @@ try {
     const out = { other, after, said, kept: await ticks(), beside: await ev(`[...document.querySelectorAll('#pool-members-dialog .pool-saved-now')].map((e) => e.textContent).join(' | ')`), stood: inPool(), plant: await ev('window.__plantNoHand || 0') };
     if (png) { await ev(`(() => { const e = document.querySelector('.pool-saved-now'); if (e) e.scrollIntoView({ block: 'center', behavior: 'instant' }); return true; })()`); await shot(png); }
     if (!png) return out;
-    await clickEl(box(B), 'untick B ' + tag); await clickEl(SAVE, 'Save again ' + tag);
+    await clickEl(SAVE, 'Save again ' + tag);
     out.again = await waitToast('Pool members updated (1 selected)'); out.end = inPool(); out.closed = await waitFor(`!document.getElementById('pool-members-dialog')`, 4000);
     return out;
   };
   console.log('§10 TWO PAGES, ONE POOL (B-6f71) — another page takes B out while this dialog is open; the person unticks C and saves');
   const t10 = Date.now(), r10 = await stale10('/?lang=en', '10', '10-refused-en.png');
   ok(r10.other === 200 && r10.after === 'Member A, Member C' && typeof r10.said === 'string' && r10.stood === 'Member A, Member C', '§10 refused by name, nothing written: B is not back, C is still in', r10);
-  ok(r10.kept === 'Member A, Member B' && r10.beside === 'Saved now: Member A, Member C. Save replaces it with your choice. Save puts in: Member B. Save takes out: Member C.', '§10 the dialog opens again with the person\'s ticks and, beside them, what is saved now and whom the next Save puts in and takes out', r10);
-  ok(typeof r10.again === 'string' && r10.end === 'Member A' && r10.closed === true, '§10 …the person unticks B too and saves: taken, the dialog closes', r10);
+  ok(r10.kept === 'Member A' && r10.beside === 'Saved now: Member A, Member C. Save replaces it with your choice. Save takes out: Member C.', '§10 the dialog opens again on what stands, B out, with the person\'s own tick laid on it, C out, and beside it what is saved now and whom the next Save takes out', r10);
+  ok(typeof r10.again === 'string' && r10.end === 'Member A' && r10.closed === true, '§10 …the person saves what is shown: taken, the dialog closes', r10);
   console.log('§11 RED COPY — the hand let go over the refusal');
   const r11 = await stale10('/red-hand.html?lang=en', '11', null);
   if (r11.plant !== 1) { skipped++; console.log('  ⊘ SKIP §11 — the copy\'s line never ran at the refusal (witness ' + J(r11) + '): no red judged'); }
   else ok(r11.kept === 'Member A, Member C' && r11.beside === '' && r11.stood === 'Member A, Member C', 'RED (witness: the copy\'s line ran at the refusal): the dialog opens on the stored ticks, the person\'s own are gone and nothing says so', r11);
   console.log(`    (§10 and §11 took ${Date.now() - t10} ms)`);
+  const t12 = Date.now(), SAVE12 = `document.querySelector('#pool-members-dialog #pool-mem-save')`;
+  /** a pool of A, B and C, its dialog open, C unticked → its name for the hub's side */
+  const opened12 = async (tag) => {
+    const PX = am.createPool({ name: 'Team ' + tag, members: [A, B, C] }).id;
+    await cdp('Page.bringToFront'); await cdp('Page.navigate', { url: ORIGIN + '/?lang=en' }); await waitFor('window.ready === true');
+    await ev(`openMembers(${J(PX)})`); await waitFor(`document.querySelectorAll('#pool-members-dialog .pool-mem-cb').length === 3`);
+    await clickEl(`document.querySelector('#pool-members-dialog .pool-mem-cb[data-id=' + ${J(J(C))} + ']')`, 'untick C ' + tag);
+    return { PX, inPool: () => (am.get(PX).members || []).map((x) => (am.get(x) || {}).name).join(', ') };
+  };
+  console.log('§12 ONE SAVE AT A TIME, ITS ANSWER LOST (r17233) — the first Save lands, its answer never comes');
+  const w12 = await opened12('12');
+  await ev(`(() => { const f0 = window.fetch; window.__patches = []; window.fetch = async (u, o) => { if (!o || o.method !== 'PATCH') return f0(u, o); const r = await f0(u, o); window.__patches.push(r.status);
+    if (window.__patches.length > 1) return r; await new Promise((z) => { window.__lose = z; }); throw new TypeError('Failed to fetch'); }; return true; })()`);
+  await clickEl(SAVE12, 'Save 12'); await waitFor(`typeof window.__lose === 'function'`);
+  const mid12 = await ev(`(() => { const b = ${SAVE12}, dead = b.disabled; b.click(); return { dead, sent: window.__patches.slice() }; })()`), landed12 = w12.inPool();
+  await ev('window.__lose(); true');
+  const lost12 = await waitToast('No answer came from the hub — what you changed may have been saved all the same.'), alive12 = await waitFor(`${SAVE12}.disabled === false`, 3000), sent12 = await ev('window.__patches.length');
+  await clickEl(SAVE12, 'Save again 12');
+  const again12 = await waitToast('Pool members updated (2 selected)'), closed12 = await waitFor(`!document.getElementById('pool-members-dialog')`, 4000), all12 = await ev('window.__patches'), toasts12 = await toastsNow();
+  ok(mid12.dead === true && J(mid12.sent) === J([200]) && landed12 === 'Member A, Member B' && sent12 === 1, '§12 while a Save is out its button is dead: a second press sends nothing', { mid12, landed12, sent12 });
+  ok(typeof lost12 === 'string' && alive12 === true && typeof again12 === 'string' && J(all12) === J([200, 200]) && closed12 === true && w12.inPool() === 'Member A, Member B' && !toasts12.some((x) => x.includes('was changed on another page')), '§12 the answer lost: the page says it may have been saved, and Save pressed again is taken, not refused as another page\'s change', { lost12, alive12, again12, all12, toasts12 });
+  console.log('§13 CLOSED WHILE THE POOL IS READ AGAIN (r17233) — a refused Save, the dialog closed and its changes let go before the answer');
+  const w13 = await opened12('13');
+  await ev2(`(async () => (await fetch('/api/accounts/pool/' + ${J(w13.PX)}, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ withoutMember: ${J(B)} }) })).status)()`);
+  await ev(`(() => { const f0 = window.fetch; window.fetch = async (u, o) => { if (String(u) === '/api/accounts') await new Promise((z) => { window.__goOn = z; }); return f0(u, o); }; return true; })()`);
+  await clickEl(SAVE12, 'Save 13'); const held13 = await waitFor(`typeof window.__goOn === 'function'`);
+  await clickEl(`document.querySelector('#pool-members-dialog .dialog-close')`, 'close 13'); await waitFor(`!!document.querySelector('#pool-members-dialog .dialog-unsaved-discard')`);
+  await clickEl(`document.querySelector('#pool-members-dialog .dialog-unsaved-discard')`, 'Discard 13'); const gone13 = await waitFor(`!document.getElementById('pool-members-dialog')`, 4000);
+  await ev('window.__goOn(); true');
+  const said13 = await waitToast('«Pool members or their order» was changed on another page — nothing was saved.');
+  await sleep(600);   // a dialog that would open again has had its time
+  const back13 = await ev(`!!document.getElementById('pool-members-dialog')`);
+  ok(held13 && gone13 && said13 === '«Pool members or their order» was changed on another page — nothing was saved.' && back13 === false && w13.inPool() === 'Member A, Member C', '§13 the refusal is said, and no dialog opens again with what the person let go', { held13, gone13, said13, back13, stood: w13.inPool() });
+  console.log(`    (§12 and §13 took ${Date.now() - t12} ms)`);
   // ── B-ca30 unit 2 (lane bl-accounts, 主开发 r9539 / r9542): THE PICTURES of the terminal notice's press ──
   console.log('§P1 B-ca30 unit 2 — the For-you row of the terminal notice (the REAL row renderer); its «Move now…» where it is drawn');
   const tP = Date.now();

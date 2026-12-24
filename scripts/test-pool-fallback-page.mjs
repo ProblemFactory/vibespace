@@ -306,7 +306,7 @@ const membersWorld = async (MOD, AM, { members = 'ABC', order = '' } = {}) => {
   if (order) am.updatePool(P, { priority: ids(order) });
   const { call } = mount(MOD, am, { memberRemoved: (_p, gone) => { asked.push('removed ' + gone.map(nameOf).join('')); return { removed: gone, moved: [], restarted: [], stayed: [] }; }, maybePoolAutoSwitchForPool: () => { asked.push('pass'); } });
   const patch = (body) => call('PATCH /api/accounts/pool/:id', { id: P }, JSON.parse(JSON.stringify(body)), PAGE);   // what JSON does not carry never arrives
-  const stands = () => { const a = am.get(P), p = Array.isArray(a.priority) ? a.priority : []; return `${a.members ? a.members.map(nameOf).join('') : 'all'} · ${p.map(nameOf).join('') || 'automatic'} · ${a.billedLastResort === 'never' ? 'never' : 'allow'} · on ${nameOf(am.poolCurrent(P))}`; };
+  const stands = () => { const a = am.get(P), p = Array.isArray(a.priority) ? a.priority : []; return `${a.members && a.members.length ? a.members.map(nameOf).join('') : 'all'} · ${p.map(nameOf).join('') || 'automatic'} · ${a.billedLastResort === 'never' ? 'never' : 'allow'} · on ${nameOf(am.poolCurrent(P))}`; };
   return { am, id, ids, nameOf, P, asked, patch, sign, stands, rows: () => am.list().accounts };
 };
 /** a page: the dialog opened on what the hub says NOW; `save(hand)` = the person's hand on it (members: letters or 'all', order: letters, billing), sent as the dialog sends it */
@@ -335,11 +335,13 @@ const poolPage = (X, w) => {
 const legs12 = async (X, MOD, AM, only = null) => {
   const out = {}, refusedOf = (r) => [r.code, r.body && r.body.code, r.body && r.body.field].filter(Boolean).join(' ');
   /** page 1 opens, page 2 does `other`, page 1 saves `hand` → what stood before that save, what it answered, what stands, and what the engine was asked to do */
+  /** the same save sent TWICE (the button pressed twice; or the first one's answer was lost and the person pressed again) → the second's answer, how the first was answered, how often the store wrote for it */
+  const twice = async (w, press) => { const first = await press(), save = w.am._save.bind(w.am); let wrote = 0; w.am._save = (...x) => { wrote++; return save(...x); }; w.asked.length = 0; return { ...await press(), first: first.code, wrote }; };
   const run = async (name, start, other, hand) => {
     if (only && !only.includes(name)) return;
     const w = await membersWorld(MOD, AM, start), one = poolPage(X, w); await other(w, poolPage(X, w)); const before = w.stands(); w.asked.length = 0;
     const r = typeof hand === 'function' ? await hand(w, one) : await one.save(hand);
-    out[name] = { before, answer: refusedOf(r), stands: w.stands(), asked: w.asked.join(', '), ...(r.said ? { said: r.said } : {}), error: (r.body && r.body.error) || undefined };
+    out[name] = { before, answer: refusedOf(r), stands: w.stands(), asked: w.asked.join(', '), ...(r.said ? { said: r.said } : {}), ...('wrote' in r ? { first: r.first, wrote: r.wrote } : {}), error: (r.body && r.body.error) || undefined };
     w.am.close();
   };
   const nobody = async () => { };
@@ -355,12 +357,15 @@ const legs12 = async (X, MOD, AM, only = null) => {
   await run('exclude', {}, (w, two) => two.save({ members: 'AC' }), (w, one) => one.exclude('C'));
   await run('excludeAll', { members: 'all' }, nobody, (w, one) => one.exclude('C'));
   await run('goneAlready', {}, (w, two) => two.save({ members: 'AC' }), (w) => w.patch({ withoutMember: w.id.B }));
+  await run('goneFromAll', { members: 'all' }, async (w) => { w.am.remove(w.id.D); }, (w, one) => one.exclude('D'));   // the account itself was removed on the other page
   await run('last', { members: 'A' }, nobody, (w) => w.patch({ withoutMember: w.id.A }));
   // an id on the record that is no account of the pool (a save an older hub took) keeps nobody in it; one that is not signed in takes no conversation over
   const older = async (w) => { w.am.get(w.P).members = [w.id.A, 'pv-old-1']; };
   await run('provLeft', { members: 'A' }, older, (w) => w.patch({ withoutMember: w.id.A }));
   await run('provOnly', { members: 'A' }, older, (w) => w.patch({ members: ['pv-old-1'] }));
   await run('noList', {}, nobody, (w) => w.patch({ members: w.id.A, membersOpened: { all: false, ids: w.ids('ABC') } }));   // a script's slip: one id, no list
+  await run('noOne', {}, nobody, (w) => w.patch({ members: [], membersOpened: { all: false, ids: w.ids('ABC') } }));   // …and a list of nobody
+  await run('noOneSaid', {}, nobody, (w) => w.patch({ members: [] }));
   await run('madeAll', {}, async (w) => { w.am.updatePool(w.P, { members: null }); }, (w, one) => one.exclude('C'));   // the page still shows a list of three
   await run('noneOn', { members: 'A' }, async (w) => { w.id.E = w.am.createSubscription({ name: 'E' }).id; w.am.updatePool(w.P, { members: w.ids('AE') }); }, (w) => w.patch({ withoutMember: w.id.A }));
   await run('notRead', { members: 'A' }, async (w) => {   // E's folder was not read yet
@@ -368,6 +373,11 @@ const legs12 = async (X, MOD, AM, only = null) => {
     const list = w.am.list.bind(w.am); w.am.list = (...a) => { const l = list(...a); return { ...l, accounts: l.accounts.map((x) => (x.id === w.id.E ? { ...x, loggedIn: null, facts: { state: 'unread' } } : x)) }; };
   }, (w) => w.patch({ withoutMember: w.id.A }));
   await run('switchAlone', {}, nobody, (w) => w.patch({ crossProvider: 'allow', crossProviderOpened: 'never' }));
+  await run('pressedTwice', {}, nobody, (w, one) => twice(w, () => one.save({ members: 'AC', order: 'CA', billing: 'never' })));
+  await run('allTwice', {}, nobody, (w, one) => twice(w, () => one.save({ members: 'all' })));
+  await run('switchTwice', {}, nobody, (w) => twice(w, () => w.patch({ crossProvider: 'allow', crossProviderOpened: 'never' })));
+  await run('boundTwice', {}, async (w) => { w.am.memberBoundPool = () => true; }, (w) => twice(w, () => w.patch({ boundMove: 'allow', boundMoveOpened: 'ask' })));   // a pool that starts each conversation on one of its accounts
+  await run('bothPages', { order: 'ABC' }, (w, two) => two.save({ members: 'AC' }), { members: 'AC' });   // the same change made on the other page
   await run('again', {}, (w, two) => two.save({ members: 'AC' }), async (w, one) => { const first = await one.save({ members: 'ABCD' }); return first.code === 409 ? poolPage(X, w).save({ members: 'ABCD' }) : { code: 0 }; });
   // a body that says nothing of what it read (a page older than the update, a script)
   await run('bareGives', {}, (w, two) => two.save({ members: 'AC' }), (w) => w.patch({ members: w.ids('ABC'), priority: [] }));
@@ -387,8 +397,9 @@ const kept12 = (X) => {
   };
   const byTick = { not: ['order'] };   // a tick changes the order's text too; nobody touched the placement or a row's place
   return {
-    ticked: again(asRead('ABC'), asRead('ABCD', { billing: 'never' }), asRead('AC', { cross: 'allow' })),   // D ticked, «Wait for a reset» picked; B is out, the switch moved
-    gone: again(asRead('ABC'), asRead('ABCD'), asRead('AC'), { ids: 'ACD' }),   // …and B's account was removed
+    ticked: again(asRead('ABC'), asRead('ABCD', { billing: 'never' }), asRead('AC', { cross: 'allow' })),   // D ticked, «Wait for a reset» picked; B is out on the other page, the switch moved
+    unticked: again(asRead('ABC'), asRead('AB'), asRead('ABCD')),   // C unticked; D was put in on the other page
+    gone: again(asRead('ABC'), asRead('ABCD'), asRead('AC'), { ids: 'ABC' }),   // D ticked, and D's account was removed
     moved: again(ranked('ABC', 'ABC'), ranked('ABC', 'CAB'), ranked('AC', 'AC')),   // a row moved, nobody ticked
     unmoved: again(ranked('ABC', 'ABC'), ranked('ACB', 'ACB'), ranked('AC', 'AC'), byTick),   // B unticked and ticked again
     all: again(asRead('ABC'), { ...asRead('ABCDE', { all: true }), picked: [...'ABC'] }, asRead('AC')),   // «All» ticked
@@ -398,19 +409,33 @@ const kept12 = (X) => {
     joined: again(ranked('ABC', 'ABC'), ranked('ABC', 'CAB'), ranked('ABCE', 'EABC')),   // a row moved here, E put in first on the other page
     key: again(asRead('A', { fb: ['x', 'y'] }), asRead('A', { fb: ['x', 'y', 'z'] }), asRead('A', { fb: ['x'] }), { keys: ['x', 'z'] }),   // z ticked; the key y was removed
     keyOff: again(asRead('A', { fb: ['x', 'y'] }), asRead('A', { fb: ['x', 'y', 'z'] }), asRead('A', { fb: ['x'] })),   // z ticked; y was only taken off the list
+    keyOrder: again(asRead('A', { fb: ['x', 'y'] }), asRead('A', { fb: ['y', 'x'] }), asRead('A', { fb: ['x', 'y', 'z'] })),   // x unticked and ticked again: used after y; z was put on the list elsewhere
     chosen: again(asRead('ABC'), ranked('ABC', 'ABC'), asRead('ABCE')),   // «Manual priority» chosen here, E put in on the other page
     toAll: again(ranked('AB', 'AB'), ranked('ABD', 'ABD'), { ...ranked('ABCDE', 'AB'), all: true }, byTick),   // D ticked here, «All» on the other page
+    outOfAll: again(asRead('ABC'), asRead('AB'), asRead('ABCDE', { all: true })),   // C unticked here, «All» on the other page
+    allOff: again(asRead('ABCD', { all: true }), asRead('AB'), asRead('ABCDE', { all: true })),   // «All» unticked, C and D too; E was added since
+    fixed: again(asRead('ABC', { all: true }), asRead('ABC'), asRead('ABCDE', { all: true })),   // «All» unticked alone: the accounts of today, no later one
     twice: again(asRead('AC'), asRead('AC'), asRead('ABC'), { before: { set: { all: false, checked: ['A', 'C'] }, was: { all: false, checked: ['A', 'B', 'C'] } } }),   // refused before with B unticked; the pool stood alike then, and holds B now
+    second: again(asRead('A'), asRead('AC'), asRead('ABD'), { before: { set: { all: false, checked: ['A', 'B', 'C'] }, was: { all: false, checked: ['A', 'B'] } } }),   // refused before with C ticked, B taken out by the other page; now that page has put B in again, and D
+    tookBack: again(asRead('AB'), asRead('AB'), asRead('ABC'), { before: { set: { all: false, checked: ['A', 'B', 'C'] }, was: { all: false, checked: ['A', 'B'] } } }),   // refused before with C ticked; unticked again, and the other page put C in since
     back: again(asRead('AC'), asRead('AC', { billing: 'allow' }), asRead('AC', { billing: 'never' }), { before: { set: { billing: 'never' }, was: { billing: 'allow' } } }),   // refused before with «Wait for a reset»; the person took it back, and the other page chose it since
     alike: again(asRead('ABC'), asRead('AC'), asRead('AC')),   // the same change was made on the other page
     stray: again(asRead(['A', 'B', 'old-1']), asRead(['A', 'old-1']), asRead(['A', 'old-1'])),   // a removed account's id on the record
     line: X.poolSavedNowHtml({ what: 'Team A, <b>', puts: 'Team B', takes: '' }, T, ESC), noLine: X.poolSavedNowHtml(undefined, T, ESC),
-    toast: X.poolMovedWords('members', T), other: X.poolMovedWords(undefined, T), unread: X.poolMovedWords('members', T, false),
+    toast: X.poolMovedWords('members', T), other: X.poolMovedWords(undefined, T), unread: X.poolMovedWords('members', T, false), closed: X.poolMovedWords('members', T, null),
   };
+};
+/** the same save of the keys sent twice to the store */
+const keysTwice = (AM) => { const w = hubWorld(AM), body = { fallbackProviders: ['pv-x', 'pv-z'], fallbackProvidersOpened: ['pv-x', 'pv-y'] }; try { w.am.updatePool(w.P, body); w.am.updatePool(w.P, body); return 'taken ' + w.am.get(w.P).fallbackProviders.join(); } catch (e) { return e.code || e.message; } };
+/** the dialog's Save pressed twice before the first answer came, and once after it → what was sent, what each press was answered, and when its button was dead */
+const press12 = async (X) => {
+  const out = [], dead = [], save = X.oneSave(() => new Promise((r) => { out.push(r); }), (on) => dead.push(on)), two = [save(), save()], sentByTwo = out.length;
+  for (const r of out) r('one'); const got = await Promise.all(two), next = save(); out[out.length - 1]('two');
+  return { sentByTwo, got: got.join(), next: await next, sent: out.length, dead: dead.join() };
 };
 /** the dialog's controls that change who is in the pool (`members`) or its placement and order (`order`), and which of them do not say so (text) */
 const handlers12 = (src) => {
-  const i = src.indexOf('    const wire = (rows) => {'), j = src.indexOf('    const save = async () => {', i), who = (x) => (/\bst\.(all|checked) = /.test(x) ? 'members' : 'order');
+  const i = src.indexOf('    const wire = (rows) => {'), j = src.indexOf('    const send = async () => {', i), who = (x) => (/\bst\.(all|checked) = /.test(x) ? 'members' : 'order');
   const own = src.slice(i, j).split(/(?=\.onchange = |action: \(\) => \{|addEventListener\('drop')/).filter((x) => /\bst\.(all|checked|mode|order) = /.test(x));
   return { of: own.map(who).join(), silent: own.filter((x) => !x.includes(who(x) + 'Touched = true;')).length };
 };
@@ -431,27 +456,36 @@ console.log('— ⑫ two pages, one pool: the members and their order (B-6f71)')
   ok(m.exclude.answer === '200' && m.exclude.stands === 'A · automatic · allow · on A', '⑫ «Exclude from pool» on C pressed on a page that still shows B in it: C goes, B is not back', m.exclude);
   ok(m.bareGives.answer.startsWith('409 ') && m.bareGives.stands === m.bareGives.before && m.bareGives.asked === '' && m.bareAll.answer.startsWith('409 ') && m.bareAll.stands === m.bareAll.before, '⑫ a body that does not say what it read puts nobody in, by a list or by «all»: refused by name, nothing written', { gives: m.bareGives, all: m.bareAll });
   ok(m.bareTakes.answer === '200' && m.bareTakes.stands === 'A · automatic · allow · on A', '⑫ …and it may take a member out', m.bareTakes);
-  ok(m.excludeAll.answer === '200' && m.excludeAll.stands === 'ABD · automatic · allow · on A' && m.goneAlready.answer === '200' && m.goneAlready.stands === 'AC · automatic · allow · on A' && m.goneAlready.asked === '', '⑫ the one-name press on a pool of all names the others; on a member that is out already it writes no list and moves nobody', { all: m.excludeAll, gone: m.goneAlready });
+  ok(m.excludeAll.answer === '200' && m.excludeAll.stands === 'ABD · automatic · allow · on A' && m.goneAlready.answer === '200' && m.goneAlready.stands === 'AC · automatic · allow · on A' && m.goneAlready.asked === '' && m.goneFromAll.answer === '200' && m.goneFromAll.stands === 'all · automatic · allow · on A', '⑫ the one-name press on a pool of all names the others; on a member that is out already it writes no list and moves nobody: a pool of all stays one', { all: m.excludeAll, gone: m.goneAlready, goneFromAll: m.goneFromAll });
   ok(m.last.answer === '409 last_member' && m.last.stands === 'A · automatic · allow · on A', '⑫ …and never the last one (an empty list is «all» in the store): refused by name', m.last);
   ok(m.provLeft.answer === '409 last_member' && m.provLeft.stands === m.provLeft.before && m.provLeft.asked === '' && m.provOnly.answer === '400' && m.provOnly.stands === m.provOnly.before && /never a pool member/.test(m.provOnly.error), '⑫ …an id on the record that is no account keeps nobody in the pool: the last account stays, and a list of nothing but such ids is refused (dropped, it would be «all»)', { left: m.provLeft, only: m.provOnly });
   ok(m.noneOn.answer === '409 none_signed_in' && m.noneOn.stands === 'AE · automatic · allow · on A' && m.noneOn.asked === '', '⑫ …nor is a member taken out that leaves nobody signed in (the pool would go on with the one taken out): refused by name', m.noneOn);
   ok(m.notRead.answer === '200' && m.notRead.stands.startsWith('E ·'), '⑫ …while one whose sign-in was not read yet is no «not signed in», as in the dialog', m.notRead);
   ok(m.noList.answer === '400' && m.noList.stands === m.noList.before && m.noList.asked === '', '⑫ …and a body whose `members` is no list is refused, never taken for «all»', m.noList);
+  let made = null; { const w = await membersWorld(AUR, AccountManager); try { made = w.am.createPool({ name: 'Nobody', members: [] }); } catch (e) { made = e.message; } w.am.close(); }
+  ok(m.noOne.answer === '400' && m.noOne.stands === m.noOne.before && m.noOneSaid.answer === '400' && m.noOneSaid.stands === m.noOneSaid.before && /at least one account id, or null for all of them/.test(m.noOne.error) && made === m.noOne.error, '⑫ …nor is a list of nobody (r17233): null is the one word for «all», of a pool that stands and of a new one', { opened: m.noOne, unsaid: m.noOneSaid, made });
+  ok(['pressedTwice', 'allTwice', 'switchTwice', 'boundTwice'].every((k) => m[k].first === 200 && m[k].answer === '200' && m[k].wrote === 0 && !/removed/.test(m[k].asked)) && m.pressedTwice.stands === 'AC · CA · never · on A' && m.allTwice.stands.startsWith('all ·') && m.bothPages.answer === '200' && m.bothPages.stands === 'AC · AC · allow · on A',
+    '⑫ (r17233) Save pressed twice, or again after its answer was lost: what is asked stands already, so it is answered yes and nothing is written; the same change made on both pages is no refusal either', { pressedTwice: m.pressedTwice, allTwice: m.allTwice, switchTwice: m.switchTwice, boundTwice: m.boundTwice, bothPages: m.bothPages });
+  ok(keysTwice(AccountManager) === 'taken pv-x,pv-z', '⑫ …and so are the keys', keysTwice(AccountManager));
+  const p2 = await press12(MA);
+  ok(eqA(p2, { sentByTwo: 1, got: 'one,one', next: 'two', sent: 2, dead: 'true,false,true,false' }), '⑫ …the page sends one save at a time: a second press gets the first one\'s answer, the button is dead meanwhile and alive after it', p2);
   ok(m.madeAll.answer === '200' && m.madeAll.stands === 'ABD · automatic · allow · on A' && /lists its members explicitly/.test(m.madeAll.said.join()) && !/explicitly/.test(m.exclude.said.join()), '⑫ the press says that the pool now lists its members by what the hub found, not by what the page had read', { all: m.madeAll, list: m.exclude });
   ok(m.switchAlone.answer === '200' && m.switchAlone.asked === 'pass', '⑫ a save of the keys\' switch alone asks the pool\'s pass at once, as when the order rode with it', m.switchAlone);
   ok(m.again.answer === '200' && m.again.stands === 'ABCD · automatic · allow · on A', '⑫ refused, read anew, saved again by the person: their list is taken as it was shown', m.again);
   const k = kept12(MA);
-  ok(k.ticked.hand === 'all,checked,billing' && k.ticked.ticks === 'ABCD' && k.ticked.billing === 'never' && k.ticked.cross === 'allow' && k.gone.ticks === 'ACD', '⑫ after a refusal the fields the person changed keep their hand (an account removed meanwhile is not ticked), the others take what stands now', k);
+  ok(k.ticked.hand === 'all,checked,billing' && k.ticked.ticks === 'ACD' && k.ticked.billing === 'never' && k.ticked.cross === 'allow' && k.gone.ticks === 'AC', '⑫ after a refusal the fields the person changed keep their hand (an account removed meanwhile is not ticked), the others take what stands now', k);
+  ok(k.unticked.ticks === 'ABD' && k.outOfAll.ticks === 'ABDE' && k.outOfAll.all === false && k.allOff.ticks === 'ABE' && k.allOff.all === false && k.fixed.ticks === 'ABCDE' && k.fixed.all === false && k.keyOff.fb === 'xz', '⑫ …the ticks one by one (r17227): only those this hand changed lie on what stands; whom the other page took out stands out, whom it put in stands in, an account and a key alike', { ticked: k.ticked, unticked: k.unticked, outOfAll: k.outOfAll, allOff: k.allOff, fixed: k.fixed, keyOff: k.keyOff });
   ok(k.moved.hand === 'mode,order' && k.moved.ticks === 'AC' && k.moved.order === 'CA' && k.unmoved.hand === '' && k.unmoved.ticks === 'AC' && k.all.ticks === 'ABCDE' && k.all.picked === 'AC', '⑫ …a tick the hand did not make does not come back: a row moved, or a box ticked back, keeps nobody the pool has let go, and «All» unticked brings what stands', { moved: k.moved, unmoved: k.unmoved, all: k.all });
   ok(k.toAuto.hand === 'all,checked' && k.toAuto.mode === 'automatic' && k.toAuto.order === '' && k.toAuto.ticks === 'ABCD' && k.turned.order === 'BA' && k.turned.ticks === 'AB' && k.unmoved.order === 'AC', '⑫ …a tick claims no order: the placement and the order chosen on the other page stay', { toAuto: k.toAuto, turned: k.turned, unmoved: k.unmoved });
-  ok(k.toManual.order === 'CABD' && k.joined.hand === 'mode,order' && k.joined.ticks === 'ABCE' && k.joined.order === 'CABE' && k.chosen.order === 'ABCE' && k.toAll.all === false && k.toAll.order === 'ABD', '⑫ …and nobody ticked is without a place in that order: whom the hand ticked, or the other page put in, stands last', { toManual: k.toManual, joined: k.joined, chosen: k.chosen, toAll: k.toAll });
-  ok(k.twice.hand === 'all,checked' && k.twice.ticks === 'AC' && k.twice.words.members.takes === 'Team B', '⑫ …a second refusal lets nothing of the hand go', k.twice);
-  ok(k.back.hand === '' && k.back.billing === 'never' && eqA(k.back.words, {}), '⑫ …and what the person took back is not held as theirs', k.back);
+  ok(k.toManual.order === 'CABD' && k.joined.hand === 'mode,order' && k.joined.ticks === 'ABCE' && k.joined.order === 'CABE' && k.chosen.order === 'ABCE' && k.toAll.all === true && k.toAll.order === 'AB', '⑫ …and nobody ticked is without a place in that order: whom the hand ticked, or the other page put in, stands last (a pool made one of all has the one ticked here, and ranks nobody by it)', { toManual: k.toManual, joined: k.joined, chosen: k.chosen, toAll: k.toAll });
+  ok(k.twice.hand === 'all,checked' && k.twice.ticks === 'AC' && k.twice.words.members.takes === 'Team B' && k.second.ticks === 'ABDC' && eqA(k.second.words.members, { what: 'Team A, Team B, Team D', puts: 'Team C', takes: '' }), '⑫ …a second refusal lets nothing of the hand go, and takes nothing the other page did for the hand\'s', { twice: k.twice, second: k.second });
+  ok(k.back.hand === '' && k.back.billing === 'never' && eqA(k.back.words, {}) && k.tookBack.hand === '' && k.tookBack.ticks === 'ABC', '⑫ …and what the person took back is not held as theirs', { back: k.back, tookBack: k.tookBack });
+  ok(k.keyOrder.hand === 'fb' && k.keyOrder.fb === 'yxz', '⑫ …the keys in the hand\'s own order, which is the order they are used in (r17233); one put on the list elsewhere stands last', k.keyOrder);
   ok(k.key.hand === 'fb' && k.key.fb === 'xz', '⑫ …and a key removed meanwhile is not kept (it has no row to untick, and the hub refuses it at every save)', k.key);
-  ok(eqA(k.ticked.words.members, { what: 'Team A, Team C', puts: 'Team B, Team D', takes: '' }) && /^Go on, billed/.test(k.ticked.words.billing.what) && !('cross' in k.ticked.words) && eqA(k.moved.words, { order: { what: 'Placement: Manual priority (Team A, Team C)' } }) && eqA(k.keyOff.words.fb, { what: 'Key x', puts: 'Key y, Key z', takes: '' }),
+  ok(eqA(k.ticked.words.members, { what: 'Team A, Team C', puts: 'Team D', takes: '' }) && eqA(k.outOfAll.words.members, { what: 'All subscriptions', puts: '', takes: 'Team C' }) && eqA(k.toAll.words, {}) && /^Go on, billed/.test(k.ticked.words.billing.what) && !('cross' in k.ticked.words) && eqA(k.moved.words, { order: { what: 'Placement: Manual priority (Team A, Team C)' } }) && eqA(k.keyOff.words.fb, { what: 'Key x', puts: 'Key z', takes: '' }),
     '⑫ …with what is saved now beside each of them, and whom the next Save puts in and takes out', k);
   ok(eqA(k.alike.words, {}) && k.alike.hand === 'all,checked' && eqA(k.stray.words, {}) && eqA(k.unmoved.words, {}) && k.noLine === '' && k.line === '<div class="usage-note pool-saved-now">Saved now: Team A, &lt;b&gt;. Save replaces it with your choice. Save puts in: Team B.</div>', '⑫ …no line where the kept hand and the pool agree, the names escaped', { alike: k.alike, stray: k.stray, line: k.line });
-  ok(/^«Pool members or their order» was changed on another page — nothing was saved\./.test(k.toast) && /^«When every member is out: pay-as-you-go API keys» was changed/.test(k.other) && /could not be read again/.test(k.unread), '⑫ the toast names the field that moved and says that nothing was saved', k);
+  ok(/^«Pool members or their order» was changed on another page — nothing was saved\./.test(k.toast) && /^«When every member is out: pay-as-you-go API keys» was changed/.test(k.other) && /could not be read again/.test(k.unread) && k.closed === '«Pool members or their order» was changed on another page — nothing was saved.', '⑫ the toast names the field that moved and says that nothing was saved (the dialog closed meanwhile: that alone)', k);
   const S12 = read('src/lib/manage-agents.js'), own = handlers12(S12);
   ok(own.of === 'order,members,members,order,order' && own.silent === 0 && S12.includes("poolHandOf(st, { members: membersTouched, order: orderTouched, cross: crossTouched, fb: fbTouched, billing: billingTouched, boundMove: boundMoveTouched }, JSON.parse(st0), hand), again)"), '⑫ each of the dialog\'s five controls says what the person touched, who is in or the order, and a refusal keeps the hand by that', own);
   const src = (await import(pathToFileURL(path.join(REPO, 'scripts/tracked-files.mjs')).href)).trackedFiles(REPO, 'src', 'server.js').filter((f) => /\.(c|m)?js$/.test(f)).map((f) => [f, read(f)]), calls = listGivers(src);
@@ -603,10 +637,10 @@ console.log('— RED COPIES (each LOADED, its leg RUN on it — r3886 (E))');
   const noLaw = M.load('src/accounts.js', anchored(ACC, REFUSE, '      if (false) {', 'the hub\'s refusal cut'), 'no-law').AccountManager;
   const bx = lawB(noLaw);
   ok(!bx.refused && eqA(bx.afterTry, ['pv-x']), 'CONTROL (loaded, run): a store copy without the refusal SHORTENS the list while the provider store cannot be read ⇒ ⑦\'s (B) leg goes RED', bx);
-  const STALE_LIST = "    if (fallbackProviders !== undefined && fallbackProvidersOpened !== undefined && idsOf(a.fallbackProviders) !== idsOf(fallbackProvidersOpened)) {";
+  const STALE_LIST = "    if (fallbackProviders !== undefined && fallbackProvidersOpened !== undefined && idsOf(fallbackProviders) !== idsOf(a.fallbackProviders) && idsOf(a.fallbackProviders) !== idsOf(fallbackProvidersOpened)) {";
   const ex = lawE(M.load('src/accounts.js', anchored(ACC, STALE_LIST, '    if (false) {', 'the stale list let through'), 'stale-list').AccountManager);
   ok(!ex.list && eqA(ex.listAfter, ['pv-x', 'pv-y', 'pv-z']), 'CONTROL (loaded, run): a store copy without the list\'s check takes the stale [X, Y, Z] — Y back on the spend list, nobody choosing it ⇒ ⑧\'s list leg goes RED', ex);
-  const STALE_SW = "    if (crossProvider !== undefined && crossProviderOpened !== undefined && (a.crossProvider === 'allow' ? 'allow' : 'never') !== (crossProviderOpened === 'allow' ? 'allow' : 'never')) {";
+  const STALE_SW = "    if (crossProvider !== undefined && crossProviderOpened !== undefined && crossProvider !== crossNow && crossNow !== (crossProviderOpened === 'allow' ? 'allow' : 'never')) {";
   const ey = lawE(M.load('src/accounts.js', anchored(ACC, STALE_SW, '    if (false) {', 'the stale switch let through'), 'stale-switch').AccountManager);
   ok(!ey.sw && ey.swAfter === 'never', 'CONTROL (loaded, run): a store copy without the switch\'s check writes the stale «Ask me first» over the other page\'s choice ⇒ ⑧\'s switch leg goes RED', ey);
   const KEEP = "      if (!p || p.known === false) { if (listed) { if (!out.includes(pv)) out.push(pv); continue; } throw new Error('no such provider on this hub: ' + pv); }";
@@ -615,21 +649,37 @@ console.log('— RED COPIES (each LOADED, its leg RUN on it — r3886 (E))');
   ok(cx.kept !== 'ok', 'CONTROL (loaded, run): a store copy that refuses a listed id the store does not know refuses the person\'s save ⇒ ⑦\'s (C) leg goes RED', cx);
   const AURS = read('src/server/account-usage-routes.js');
   // ⑫ (B-6f71): each rule's own copy, the scenes it answers for run on it
-  const MOVED_Q = "    if ((members !== undefined && membersOpened !== undefined && membersMoved(membersOpened)) || (priority !== undefined && priorityOpened !== undefined && idsOf(a.priority) !== idsOf(priorityOpened))) {";
+  const MOVED_Q = "    if ((members !== undefined && membersOpened !== undefined && !asStands && membersMoved(membersOpened)) || (priority !== undefined && priorityOpened !== undefined && idsOf(priority) !== idsOf(a.priority) && idsOf(a.priority) !== idsOf(priorityOpened))) {";
   const e12 = await legs12(MA, AUR, M.load('src/accounts.js', anchored(ACC, MOVED_Q, '    if (false) {', 'the stale members let through'), 'stale-members').AccountManager, ['handAdds', 'handTakes', 'handOrders', 'handAll']);
   ok(e12.handAdds.stands.startsWith('ABCD ·') && e12.handTakes.stands.startsWith('AB ·') && e12.handOrders.stands.startsWith('ABC · BAC') && e12.handAll.stands.startsWith('ABCD ·'), 'CONTROL (loaded, run): a store copy without the fifth question puts B back, takes D out, writes the old order over the new one and drops the account never shown ⇒ ⑫\'s four refusals go RED', e12);
-  const SHOWN = " && (listed || !wantsAll));", n12 = await legs12(MA, AUR, M.load('src/accounts.js', anchored(ACC, "(setOf(read.ids) !== setOf(listed ? a.members : this.poolMembership(id))" + SHOWN, "(listed && setOf(read.ids) !== setOf(a.members));", 'what a pool of all showed not asked'), 'all-unshown').AccountManager, ['handAll', 'handAdds']);
+  const SHOWN = " && (listed || !!kept));", n12 = await legs12(MA, AUR, M.load('src/accounts.js', anchored(ACC, "(setOf(read.ids) !== setOf(listed ? a.members : this.poolMembership(id))" + SHOWN, "(listed && setOf(read.ids) !== setOf(a.members));", 'what a pool of all showed not asked'), 'all-unshown').AccountManager, ['handAll', 'handAdds']);
   ok(n12.handAll.stands.startsWith('ABCD ·') && n12.handAdds.answer.startsWith('409 '), 'CONTROL (loaded, run): a store copy that does not ask which accounts a pool of all showed drops the one added since ⇒ that leg alone goes RED', n12);
   const BODY = "  const body = membersTouched ? { members, membersOpened: membersRead, ...(ordered ? { priority, priorityOpened: priorityRead } : {}) } : {};";
   const s12 = await legs12(await loadMA(anchored(S, BODY, "  const body = { members, priority };", 'the list sent at every save'), 'list-always'), AUR, AccountManager, ['takenOut', 'putIn', 'same']);   // stale-pins: kept — the red plants the body as it was before B-6f71
   ok(s12.takenOut.answer !== '200' && s12.putIn.stands.startsWith('ABC ·') && s12.same.answer === '200', 'CONTROL (loaded, run): a page copy that sends its list at every save (the release before the cure) saves no billed row over a member taken out, and takes out the one put in ⇒ ⑫\'s untouched legs go RED', s12);
+  // (r17233) the five questions as they were asked before: of what stands already too; and a save that changes nothing written all the same
+  const asked12 = [[' && crossProvider !== crossNow', ''], [' && billedLastResort !== billedNow', ''], [' && boundMove !== boundNow', ''], [' && idsOf(fallbackProviders) !== idsOf(a.fallbackProviders) && idsOf(a', ' && idsOf(a'], [' && !asStands', '']].reduce((src, [was, now]) => anchored(src, was, now, 'what stands asked too'), ACC);
+  const askedAM = M.load('src/accounts.js', asked12, 'stands-asked').AccountManager, q12 = await legs12(MA, AUR, askedAM, ['pressedTwice', 'allTwice', 'switchTwice', 'boundTwice', 'bothPages']);
+  ok(Object.keys(q12).length === 5 && Object.values(q12).every((x) => x.answer.startsWith('409 pool_changed_elsewhere')) && keysTwice(askedAM) === 'pool_changed_elsewhere', 'CONTROL (loaded, run): a store copy that asks its five questions of what stands already too refuses the person\'s own second press ⇒ ⑫\'s twice legs go RED', q12);
+  const y12 = await legs12(MA, AUR, M.load('src/accounts.js', anchored(ACC, '    if (changed) this._save();', '    this._save();', 'written all the same'), 'writes-same').AccountManager, ['pressedTwice']);
+  ok(y12.pressedTwice.answer === '200' && y12.pressedTwice.wrote === 1, 'CONTROL (loaded, run): a store copy that writes a save which changes nothing ⇒ ⑫\'s «nothing is written» goes RED', y12);
+  const two12 = await press12(await loadMA(anchored(S, '  return () => { if (!out) { out = send()', '  return () => { if (true) { out = send()', 'every press sent'), 'every-press'));
+  ok(two12.sentByTwo === 2, 'CONTROL (loaded, run): a page copy that sends at every press sends two saves ⇒ ⑫\'s one-at-a-time leg goes RED', two12);
+  // the one-name press's three facts
+  const wasAll12 = await legs12(MA, M.load('src/server/account-usage-routes.js', anchored(AURS, '{ wasAll: !listed }', '{ wasAll: false }', 'never said to be a pool of all'), 'was-all'), AccountManager, ['madeAll']);
+  ok(wasAll12.madeAll.answer === '200' && !/explicitly/.test(wasAll12.madeAll.said.join()), 'CONTROL (loaded, run): a routes copy that does not say it was a pool of all: the press says nothing of the list the pool now has ⇒ ⑫\'s leg goes RED', wasAll12);
+  const gone12 = await legs12(MA, M.load('src/server/account-usage-routes.js', anchored(AURS, 'members = membersBefore.includes(gone) ? membersBefore.filter((m) => m !== gone) : undefined;', 'members = membersBefore.filter((m) => m !== gone);', 'a list written for one who is out'), 'out-listed'), AccountManager, ['goneFromAll']);
+  ok(gone12.goneFromAll.stands.startsWith('ABC ·'), 'CONTROL (loaded, run): a routes copy that writes a list for one who is out already makes a pool of all one of a list, and no later account is in it ⇒ ⑫\'s leg goes RED', gone12);
+  const all12 = await legs12(MA, M.load('src/server/account-usage-routes.js', anchored(AURS, 'members = membersBefore.includes(gone) ? membersBefore.filter((m) => m !== gone) : undefined;', 'members = (listed || []).filter((m) => m !== gone);', 'the record\'s list alone'), 'listed-alone'), AccountManager, ['excludeAll']);
+  ok(all12.excludeAll.answer === '409 last_member', 'CONTROL (loaded, run): a routes copy that reads the record\'s list alone finds nobody in a pool of all and refuses the press ⇒ ⑫\'s leg goes RED', all12);
   const x12 = await legs12(await loadMA(anchored(S, "body: JSON.stringify({ withoutMember: a.id }) });", "body: JSON.stringify({ members: p.members.filter((x) => x !== a.id) }) });", 'the press sends its list'), 'exclude-list'), AUR, AccountManager, ['exclude']);
   ok(x12.exclude.answer === '409 members_unsaid' && x12.exclude.stands.startsWith('AC ·'), 'CONTROL (loaded, run): a page copy whose «Exclude from pool» sends the list it read is refused, C stays ⇒ ⑫\'s press leg goes RED', x12);
   const UNSAID = "    } else if (rec && members !== undefined && req.body?.membersOpened === undefined && (", ONLY = "      if (members && !members.length) return res.status(409)", NONE = "      if (members && !(accounts.list().accounts || []).some(on)) return", LEFT = "      members = membersBefore.includes(gone) ? membersBefore.filter((m) => m !== gone) : undefined;";
   const u12 = await legs12(MA, M.load('src/server/account-usage-routes.js', anchored(AURS, UNSAID, "    } else if (false && (", 'a silent body taken'), 'unsaid'), AccountManager, ['bareGives', 'bareAll', 'bareTakes']);
   ok(u12.bareGives.stands.startsWith('ABC ·') && u12.bareAll.stands.startsWith('all ·') && u12.bareTakes.answer === '200', 'CONTROL (loaded, run): a routes copy that asks nothing of a body that says nothing puts B back, and everybody in ⇒ ⑫\'s silent-body leg goes RED', u12);
-  const l12 = await legs12(MA, M.load('src/server/account-usage-routes.js', anchored(anchored(AURS, ONLY, "      if (false) return res.status(409)", 'the last one taken out'), NONE, "      if (false) return", 'nobody left'), 'last-out'), AccountManager, ['last']);
-  ok(l12.last.stands.startsWith('all ·'), 'CONTROL (loaded, run): a routes copy without the last member\'s refusal makes the pool one of ALL accounts ⇒ ⑫\'s last leg goes RED', l12);
+  const noListAM = M.load('src/accounts.js', anchored(ACC, "    refuseNoMembers(members);\n    if (Array.isArray(members) && (", "    if (Array.isArray(members) && members.length && (", 'anything taken for a list'), 'no-list').AccountManager;   // stale-pins: kept — the red plants the store as it was before r17233: an empty list is one of ALL
+  const l12 = await legs12(MA, M.load('src/server/account-usage-routes.js', anchored(anchored(AURS, ONLY, "      if (false) return res.status(409)", 'the last one taken out'), NONE, "      if (false) return", 'nobody left'), 'last-out'), noListAM, ['last']);
+  ok(l12.last.stands.startsWith('all ·'), 'CONTROL (loaded, run): a routes copy without the last member\'s refusal, over a store that takes an empty list, makes the pool one of ALL accounts ⇒ ⑫\'s last leg goes RED', l12);
   const o12 = await legs12(MA, M.load('src/server/account-usage-routes.js', anchored(AURS, NONE, "      if (false) return", 'nobody signed in left'), 'none-on'), AccountManager, ['noneOn']);
   ok(o12.noneOn.answer === '200' && o12.noneOn.stands === 'E · automatic · allow · on A', 'CONTROL (loaded, run): a routes copy that does not ask who is left signed in takes A out and goes on with A ⇒ ⑫\'s signed-in leg goes RED', o12);
   const r12 = await legs12(MA, M.load('src/server/account-usage-routes.js', anchored(AURS, "(x.loggedIn || (x.facts && x.facts.state !== 'read'));", "x.loggedIn;", 'not read taken for signed out'), 'not-read'), AccountManager, ['notRead']);
@@ -641,14 +691,20 @@ console.log('— RED COPIES (each LOADED, its leg RUN on it — r3886 (E))');
   ok(w12.switchAlone.answer === '200' && w12.switchAlone.asked === '', 'CONTROL (loaded, run): a routes copy that asks the pass at the order and the billed row alone leaves the switch to the next one ⇒ ⑫\'s leg goes RED', w12);
   const h12 = kept12(await loadMA(anchored(S, "  Object.assign(st, hand.set);\n", "", 'the hand let go'), 'hand-lost'));
   ok(h12.ticked.billing === 'allow', 'CONTROL (loaded, run): a page copy that lets the hand go shows the stored «Go on, billed» as the person\'s choice ⇒ ⑫\'s kept-hand leg goes RED', h12.ticked);
-  const t12 = kept12(await loadMA(anchored(anchored(S, "members: ['all', 'checked'], order: ['mode', 'order'],", "members: ['all', 'checked', 'mode', 'order'], order: ['mode'],", 'ticks and order one field'), " && (fieldDiffers(st, read, f) || fieldDiffers(st, from, f))) for (", ") for (", 'touched is changed'), 'old-ticks'));
-  const g12 = kept12(await loadMA(anchored(anchored(S, "const from = holds(before, f) ? before.was : read;", "const from = read;", 'the first hand forgotten'), "here([...new Set([...st.order, ...stood, ...(st.all ? [] : st.checked)])], st.checked)", "here(st.order, st.checked)", 'an order of the ranked alone'), 'one-refusal'));
+  const WHOLE = ["here(layTicks(now.checked, own), ids);", "here(hand.set.checked, ids);"], w = kept12(await loadMA(anchored(anchored(S, ...WHOLE, 'the hand\'s whole list kept'), "const list = layTicks(now.fb, ticksOf(hand, 'fb'));", "const list = hand.set.fb;", 'its whole list of keys'), 'whole-list'));
+  ok(w.ticked.ticks === 'ABCD' && w.unticked.ticks === 'AB' && w.keyOff.fb === 'xyz', 'CONTROL (loaded, run): a page copy that keeps the hand\'s whole list puts B back, whom the other page took out, leaves out D, whom it put in, and puts the key y back ⇒ ⑫\'s one-by-one leg goes RED', { ticked: w.ticked, unticked: w.unticked, keyOff: w.keyOff });
+  const v12 = kept12(await loadMA(anchored(S, "st.fb = here([...hand.set.fb.filter((x) => list.includes(x)), ...less(list, hand.set.fb)], keys);", "st.fb = here(list, keys);", 'the stored order'), 'stored-order'));
+  ok(v12.keyOrder.fb === 'xyz' && v12.keyOff.fb === 'xz', 'CONTROL (loaded, run): a page copy that lists the keys as they are stored uses x before y again ⇒ ⑫\'s order leg goes RED', v12.keyOrder);
+  const a12 = kept12(await loadMA(anchored(S, "changedFrom(f, st, read, holds(before, f) ? before : null);", "holds(before, f) ? before.was : read;", 'the first dialog\'s list as the measure'), 'others-hand'));   // stale-pins: kept — the red plants the measure as it was before r17227
+  ok(a12.second.ticks === 'ADC', 'CONTROL (loaded, run): a page copy that measures a second refusal by the list the FIRST dialog read takes the other page\'s change for the hand\'s, B goes out again ⇒ ⑫\'s second-refusal leg goes RED', a12.second);
+  const t12 = kept12(await loadMA(anchored(anchored(S, ...WHOLE, 'the whole list kept'), " && (fieldDiffers(st, read, f) || fieldDiffers(st, from, f))) for (", ") for (", 'touched is changed'), 'old-ticks'));
+  const g12 = kept12(await loadMA(anchored(anchored(S, "holds(before, f) ? before : null);", "null);", 'the first hand forgotten'), "here([...new Set([...st.order, ...stood, ...(st.all ? [] : st.checked)])], st.checked)", "here(st.order, st.checked)", 'an order of the ranked alone'), 'one-refusal'));
   ok(g12.twice.ticks === 'ABC' && g12.toManual.order === 'CAB' && g12.joined.order === 'CAB', 'CONTROL (loaded, run): a page copy that forgets the first hand at a second refusal, and gives a newcomer no place ⇒ ⑫\'s two legs go RED', { twice: g12.twice, toManual: g12.toManual, joined: g12.joined });
   ok(t12.back.billing === 'allow', 'CONTROL (loaded, run): the copy that holds whatever was touched holds what the person took back ⇒ ⑫\'s leg goes RED', t12.back);
   ok(t12.moved.ticks === 'ABC' && t12.unmoved.ticks === 'ACB', 'CONTROL (loaded, run): a page copy that keeps the ticks with the order, or whatever was touched, ticks B again after a row was moved ⇒ ⑫\'s old-tick leg goes RED', { moved: t12.moved, unmoved: t12.unmoved });
-  const c12 = await legs12(MA, AUR, M.load('src/accounts.js', anchored(ACC, "    if (members !== undefined && members !== null && !Array.isArray(members)) throw", "    if (false) throw", 'anything taken for a list'), 'no-list').AccountManager, ['noList']);
-  ok(c12.noList.stands.startsWith('all ·'), 'CONTROL (loaded, run): a store copy that takes one id for a list makes the pool one of ALL accounts ⇒ ⑫\'s leg goes RED', c12);
-  const f12 = kept12(await loadMA(anchored(anchored(S, "  if (holds(hand, 'fb')) st.fb = here(st.fb, keys);\n", "", 'the removed key kept'), "if (holds(hand, f) && fieldDiffers(had, st, f)) out[f]", "if (holds(hand, f)) out[f]", 'a line for every kept field'), 'key-kept'));
+  const c12 = await legs12(MA, AUR, noListAM, ['noList', 'noOne', 'noOneSaid']);
+  ok(['noList', 'noOne', 'noOneSaid'].every((k) => c12[k].stands.startsWith('all ·')), 'CONTROL (loaded, run): a store copy that takes one id, or nobody, for a list makes the pool one of ALL accounts ⇒ ⑫\'s two legs go RED', c12);
+  const f12 = kept12(await loadMA(anchored(anchored(S, /  if \(holds\(hand, 'fb'\)\) \{ const list = [^\n]*\n/, "", 'the removed key kept'), "if (holds(hand, f) && fieldDiffers(had, st, f)) out[f]", "if (holds(hand, f)) out[f]", 'a line for every kept field'), 'key-kept'));
   ok(f12.key.fb === 'xyz' && Object.keys(f12.alike.words).join() === 'members', 'CONTROL (loaded, run): a page copy that keeps a removed key, and says «saved now» where nothing differs ⇒ ⑫\'s two legs go RED', { key: f12.key, alike: f12.alike });
   const said12 = [...S.matchAll(/(members|order)Touched = true;/g)].map((x) => handlers12(S.slice(0, x.index) + S.slice(x.index + x[0].length)).silent);
   ok(said12.length === 5 && said12.every((n) => n === 1), 'CONTROL (text): the page with any one of the five controls silent is caught ⇒ ⑫\'s control leg goes RED', said12);

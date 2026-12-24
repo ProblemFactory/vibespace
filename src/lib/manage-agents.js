@@ -383,31 +383,58 @@ export function poolSaveBody({ members, priority, codex = false, cross, fb, cros
   return body;
 }
 /** B-6f71 (主开发 r16974 / r16975) — a save refused because the pool moved on another page: the dialog opens again on what stands now; a field the
- *  person did not change takes it, one they CHANGED keeps their hand, with what stands beside it. Nothing is merged: the next Save says what this
- *  dialog has just shown. Who is ticked and the order are two fields here (one question to the hub): a hand that moved a row alone ticks nobody. */
+ *  person did not change takes it, one they CHANGED keeps their hand, with what stands beside it. TICKS (accounts, keys) are kept one by one
+ *  (主开发 r17227): the list is what stands now with this hand's own puts and takes laid on it, so whom another page took out stands out, whom it
+ *  put in stands in. The dialog shows that whole list and the next Save says it. Who is ticked and the order are two fields here (one question
+ *  to the hub): a hand that moved a row alone ticks nobody. */
 const POOL_FIELDS = { members: ['all', 'checked'], order: ['mode', 'order'], cross: ['cross'], fb: ['fb'], billing: ['billing'], boundMove: ['boundMove'] };
 const holds = (hand, f) => !!hand && POOL_FIELDS[f][0] in hand.set;
 const fieldDiffers = (a, b, f) => POOL_FIELDS[f].some((k) => { const of = (s) => JSON.stringify(k === 'checked' ? s.checked.slice().sort() : s[k]); return of(a) !== of(b); });   // the ticks are a set; an order and the keys, a sequence
+const TICKS = { members: 'checked', fb: 'fb' }, less = (a, b) => a.filter((x) => !b.includes(x));
+/** the ticks of a kept hand, one by one: whom, or which keys, it put in and took out; and such a pair laid on a list */
+const ticksOf = (h, k) => ({ puts: less(h.set[k], h.was[k]), takes: less(h.was[k], h.set[k]) });
+const layTicks = (list, { puts, takes }) => less([...new Set([...list, ...puts])], takes);
+/** what a field was changed FROM. A list: the state's own with this hand's ticks turned back, never what another page moved in it meanwhile. A tick
+ *  is this hand's where it differs from what the dialog showed at its opening (`read` with the ticks it `came` with), or came with it and stands;
+ *  one taken back is nobody's. «All» ticks everyone: no tick is the hand's own under it */
+function changedFrom(f, st, read, came) {
+  const k = TICKS[f]; if (!k) return came ? came.was : read;
+  const had = came ? ticksOf(came, k) : { puts: [], takes: [] }, shown = layTicks(read[k], had), all = f === 'members' && st.all;
+  const puts = all ? [] : st[k].filter((x) => had.puts.includes(x) || !(shown.includes(x) || had.takes.includes(x)));
+  const takes = all ? [] : [...had.takes, ...shown].filter((x) => !(st[k].includes(x) || had.puts.includes(x)));
+  const was = { [k]: layTicks(st[k], { puts: takes, takes: puts }) };
+  if (f === 'members') {   // the «All» box by itself: a take from a pool of all makes a list of it, and that is not the box
+    const box = !!came && came.set.all !== came.was.all, stood = box ? came.set.all : read.all && !had.takes.some((x) => read.checked.includes(x));
+    was.all = st.all !== stood ? read.all : box ? came.was.all : st.all;
+  }
+  return was;
+}
 /** what the person's hand CHANGED, by field → { set, was }: `set` = the state's own values of those fields, `was` = what the person changed them FROM.
  *  Changed = it differs from the pool as this dialog `read` it, or, for a field the hand came with (`before`), from what it was changed from: a
  *  second refusal lets none of it go, and what the person took back is not held as theirs */
 export function poolHandOf(st, touched, read, before = null) {
   const set = {}, was = {};
   for (const f of Object.keys(POOL_FIELDS)) {
-    const from = holds(before, f) ? before.was : read;
+    const from = changedFrom(f, st, read, holds(before, f) ? before : null);
     if (touched[f] && (fieldDiffers(st, read, f) || fieldDiffers(st, from, f))) for (const k of POOL_FIELDS[f]) { set[k] = st[k]; was[k] = from[k]; }
   }
   return { set, was };
 }
-/** that hand laid on a state read anew. `ids` = the accounts there are now, `keys` = the keys the dialog can show (null: not read): one removed
- *  meanwhile has no row to untick, so it is not kept. An order names who is ticked, each of them: one without a place in it (ticked here, or
- *  put in on the other page) stands last, as a tick puts them; «All» leaves the others unranked, as its own box does */
+/** that hand laid on a state read anew: a value as the hand left it, a list tick by tick on what stands, in the order that stands. `ids` = the
+ *  accounts there are now, `keys` = the keys the dialog can show (null: not read): one removed meanwhile has no row to untick, so it is not kept.
+ *  The keys are used in the order they are listed in: the hand's own among those that remain, one put in elsewhere last (r17233).
+ *  An order names who is ticked, each of them: one without a place in it (ticked here, or put in on the other page) stands last, as a tick puts
+ *  them; «All» leaves the others unranked, as its own box does */
 export function keepPoolHand(st, hand, { ids, keys = null }) {
-  const here = (l, of) => (of ? l.filter((x) => of.includes(x)) : l.slice()), stood = st.order;
+  const here = (l, of) => (of ? l.filter((x) => of.includes(x)) : l.slice()), now = { ...st }, stood = st.order;
   Object.assign(st, hand.set);
-  if (holds(hand, 'members')) st.checked = st.all ? ids.slice() : here(st.checked, ids);
+  if (holds(hand, 'members')) {
+    const own = ticksOf(hand, 'checked');
+    st.all = hand.set.all !== hand.was.all ? hand.set.all : now.all && !here(own.takes, ids).length;   // the box as the hand left it; else as it stands, a list once somebody is taken out
+    st.checked = st.all ? ids.slice() : here(layTicks(now.checked, own), ids);
+  }
   if (holds(hand, 'members') || holds(hand, 'order')) st.order = st.mode === 'priority' ? here([...new Set([...st.order, ...stood, ...(st.all ? [] : st.checked)])], st.checked) : [];
-  if (holds(hand, 'fb')) st.fb = here(st.fb, keys);
+  if (holds(hand, 'fb')) { const list = layTicks(now.fb, ticksOf(hand, 'fb')); st.fb = here([...hand.set.fb.filter((x) => list.includes(x)), ...less(list, hand.set.fb)], keys); }
   return st;
 }
 /** per field of a kept hand what is saved now, where the hand differs from it → { [field]: { what, puts?, takes? } } in words: `puts` / `takes` =
@@ -426,11 +453,17 @@ export function poolSavedNow({ now, st, hand, nameOf, keyName, allWords }, t) {
 }
 /** the line beside such a field ('' = nothing to say) */
 export const poolSavedNowHtml = (x, t, esc) => (x ? `<div class="usage-note pool-saved-now">${esc([t('Saved now: {what}. Save replaces it with your choice.', { what: x.what }), x.puts ? t('Save puts in: {names}.', { names: x.puts }) : '', x.takes ? t('Save takes out: {names}.', { names: x.takes }) : ''].filter(Boolean).join(' '))}</div>` : '');
-/** the refusal in words, by the field the hub names (none: the pool's keys and their switch); `read` = the pool could be read again */
+/** the refusal in words, by the field the hub names (none: the pool's keys and their switch); `read` = the pool could be read again (null: nobody waits
+ *  for it, the person closed the dialog meanwhile) */
 export function poolMovedWords(field, t, read = true) {
   const what = field === 'members' ? t('Pool members or their order') : field === 'billedLastResort' ? t('When no account with quota left can take the work') : field === 'boundMove' ? t('When a conversation reaches its limit') : t('When every member is out: pay-as-you-go API keys');
-  return read ? t('«{what}» was changed on another page — nothing was saved. The dialog shows the pool as it is now; what you changed is still there, with what is saved beside it.', { what })
+  return read === null ? t('«{what}» was changed on another page — nothing was saved.', { what }) : read ? t('«{what}» was changed on another page — nothing was saved. The dialog shows the pool as it is now; what you changed is still there, with what is saved beside it.', { what })
     : t('«{what}» was changed on another page — nothing was saved, and the pool could not be read again. What you changed is still here: press Save again in a moment.', { what });
+}
+/** ONE SAVE AT A TIME (r17233): a press while one is out sends nothing and gets that one's answer; `dead(on)` = its button, dead meanwhile */
+export function oneSave(send, dead) {
+  let out = null;
+  return () => { if (!out) { out = send().finally(() => { out = null; dead(false); }); dead(true); } return out; };
 }
 /** the word a provider that cannot start wears beside its row (never a greyed control: its press says it too) */
 export function fallbackNotReadyWords(code, t) {
@@ -2157,7 +2190,7 @@ export function installManageAgents(App, ctx = {}) {
     // lane dialog-unsaved-guard: members / placement / order changed and not saved ⇒ ✕ / Esc / the backdrop asks
     // not the subject: hand — what the person had changed in THIS pool's form, handed over by its own refused Save, which closes that form first
     // not the subject: read — the accounts as that Save read them again: with it nothing is awaited between the close and this form
-    const { body, close, raised } = createModalShell({ id: 'pool-members-dialog', key: poolId, title: t('Pool members — {name}', { name: a?.name || '' }), minWidth: '460px', escapeToClose: true,   // not the subject: a — the pool's own row as the list drew it (its id is the key)
+    const { body, close, live, raised } = createModalShell({ id: 'pool-members-dialog', key: poolId, title: t('Pool members — {name}', { name: a?.name || '' }), minWidth: '460px', escapeToClose: true,   // not the subject: a — the pool's own row as the list drew it (its id is the key)
       unsaved: { isDirty: () => JSON.stringify(st) !== st0, save: () => save() }, kind: 'form' });
     if (raised) return null;   // raised: the same subject's form, as it was
     const explicit = Array.isArray(fresh.members) && fresh.members.length ? fresh.members : null;
@@ -2184,6 +2217,7 @@ export function installManageAgents(App, ctx = {}) {
     let crossTouched = holds(hand, 'cross'), fbTouched = holds(hand, 'fb'), billingTouched = holds(hand, 'billing'), boundMoveTouched = holds(hand, 'boundMove'), membersTouched = holds(hand, 'members'), orderTouched = holds(hand, 'order');   // (r3908 (1)) what the person touched is sent with its opening value
     const membersRead = { all: st.all, ids: st.checked.slice() }, priorityRead = st.order.slice();   // B-6f71: the members and their order as the dialog READ them
     const st0 = JSON.stringify(st);
+    let saving = false;   // a Save is out: its button is dead, over a redraw too
     if (hand) keepPoolHand(st, hand, { ids: subs.map((x) => x.id), keys: fbLock ? null : fbChoices.map((c) => c.id) });
     const allWords = bound ? t('All {login} accounts', { login: boundLogin }) : codex ? t('All ChatGPT accounts') : t('All subscriptions');
     const savedNow = () => poolSavedNow({ now: JSON.parse(st0), st, hand, nameOf: (id) => subs.find((x) => x.id === id)?.name, keyName: (id) => fbChoices.find((c) => c.id === id)?.name, allWords }, t), beside = (x) => poolSavedNowHtml(x, t, escHtml);
@@ -2216,7 +2250,7 @@ export function installManageAgents(App, ctx = {}) {
       ${!parts.keys ? '' : fallbackSectionHtml({ codex, cross: st.cross, picked: st.fb, choices: fbChoices, unread: fbUnread, damaged: fbDamaged, besideSwitch: beside(now.cross), besideList: beside(now.fb) }, t, escHtml)}
       ${billingRowHtml({ codex, billing: st.billing }, t, escHtml)}${beside(now.billing)}
       ${boundMoveRowHtml({ bound, boundMove: st.boundMove }, t, escHtml)}${beside(now.boundMove)}
-      <div class="dialog-buttons"><button class="btn-create" id="pool-mem-save">${escHtml(t('Save'))}</button></div>`;
+      <div class="dialog-buttons"><button class="btn-create" id="pool-mem-save"${saving ? ' disabled' : ''}>${escHtml(t('Save'))}</button></div>`;
       wire(rows);
     };
     const wire = (rows) => {
@@ -2281,9 +2315,8 @@ export function installManageAgents(App, ctx = {}) {
       }
       body.querySelector('#pool-mem-save').onclick = save;
     };
-    const save = async () => {
-      // empty explicit selection would silently mean ALL in the store
-      // (updatePool maps [] → null) — refuse instead of surprising
+    const send = async () => {
+      // nobody ticked is no pool, and never «all»: said here, before the store refuses the empty list
       const whoTouched = membersTouched || orderTouched, members = st.all ? null : st.checked.slice(), judged = whoTouched ? members : null;   // B-6f71: a list nobody touched is not sent, so it is not judged here
       if (judged && !judged.length) { showToast(t('Pick at least one member (or choose All)'), { type: 'error' }); return false; }
       // review B2: a selection with ZERO signed-in members can never take over
@@ -2299,11 +2332,12 @@ export function installManageAgents(App, ctx = {}) {
         r = await fetchJson('/api/accounts/pool/' + encodeURIComponent(poolId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(poolSaveBody({ members, priority, codex, cross: st.cross, fb: st.fb, cross0, fb0, crossTouched, fbTouched, billing: st.billing, billing0, billingTouched, boundMove: bound ? st.boundMove : undefined, boundMove0, boundMoveTouched, membersRead, priorityRead, membersTouched: whoTouched, ordered: !bound })) });   // (B-d578 F3b) the switch and the list ride the same save
         if (r?.code === 'pool_changed_elsewhere') {   // (r3908 (1), B-6f71) the person chooses again on what is true, their own changes kept
           let again = null; try { again = await accountsWithTails(); } catch { }
-          showToast(poolMovedWords(r.field, t, !!again?.accounts), { type: 'error', duration: 8000 });
-          if (!again?.accounts) return;   // not read: this dialog stays with what the person changed; the next Save is refused again and reads anew
+          const there = live();   // closed while the pool was read again: what the person let go does not come back in a new dialog
+          showToast(poolMovedWords(r.field, t, there ? !!again?.accounts : null), { type: 'error', duration: 8000 });
+          if (!there || !again?.accounts) return;   // not read: this dialog stays with what the person changed; the next Save is refused again and reads anew
           close(); this._poolMembersDialog(poolId, a, refresh, poolHandOf(st, { members: membersTouched, order: orderTouched, cross: crossTouched, fb: fbTouched, billing: billingTouched, boundMove: boundMoveTouched }, JSON.parse(st0), hand), again); return;
         }
-        if (!r || r.error) { showToast(r?.error || t('Not saved — the server did not answer; press Save again'), { type: 'error' }); return; }
+        if (!r || r.error) { showToast(r?.error || t('No answer came from the hub — what you changed may have been saved all the same. Press Save again to be sure.'), { type: 'error', duration: 8000 }); return; }   // that press is taken where it was saved: what is asked stands
       } catch (e) { showToast(e?.message || t('Update failed'), { type: 'error' }); return; }
       close(); refresh?.();
       showToast(!whoTouched ? t('Saved.') : (members ? t('Pool members updated ({n} selected)', { n: members.length }) : bound ? t('Pool set to all {login} accounts (incl. future ones)', { login: boundLogin }) : codex ? t('Pool set to all ChatGPT accounts (incl. future ones)') : t('Pool set to all subscriptions (incl. future ones)')) + (bound ? '' : ' · ' + placementWords(st.mode, t)));
@@ -2319,6 +2353,7 @@ export function installManageAgents(App, ctx = {}) {
         if (!effHot) for (const sess of (r.affected || [])) this._poolColdRestart(sess, poolId);
       }
     };
+    const save = oneSave(send, (on) => { saving = on; const b = body.querySelector('#pool-mem-save'); if (b && on) b.disabled = true; else if (b) b.disabled = false; });
     draw();
   },
 

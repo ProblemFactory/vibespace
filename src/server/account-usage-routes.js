@@ -577,7 +577,7 @@ app.patch('/api/accounts/pool/:id', (req, res) => {
       if (members && !members.length) return res.status(409).json({ error: 'this is the pool\'s only member — add another account first, or remove the pool', code: 'last_member' });   // an empty list is «all» in the store
       const on = (x) => members.includes(x.id) && (x.loggedIn || (x.facts && x.facts.state !== 'read'));   // as the dialog judges its own save: one not read yet is no «not signed in»
       if (members && !(accounts.list().accounts || []).some(on)) return res.status(409).json({ error: 'none of the pool\'s other members is signed in — it would go on with this one. Sign one in first', code: 'none_signed_in' });
-    } else if (rec && members !== undefined && req.body?.membersOpened === undefined && (Array.isArray(members) && members.length ? members.some((m) => !membersBefore.includes(m) && !(listed || []).includes(m)) : !!listed)) {
+    } else if (rec && members !== undefined && req.body?.membersOpened === undefined && (members === null ? !!listed : Array.isArray(members) && members.some((m) => !membersBefore.includes(m) && !(listed || []).includes(m)))) {   // no list, or an empty one: the store refuses it by name
       return res.status(409).json({ error: 'nothing was saved: this would put an account into the pool without saying which members were read before. Reload the page and save again (a script sends membersOpened)', code: 'members_unsaid' });
     }
     // (the chooser's answer is kept: `null` = the engine found NOBODY who can take the default over)

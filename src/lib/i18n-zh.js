@@ -13350,6 +13350,8 @@ export default {
   "This conversation is already on its way to {provider}": "这个对话已经在移到 {provider} 的路上", // lane lg-providers B-d578 the conversation's own press (r3918; r4199's cure)
   "This conversation is already on its way — it says in its own line where it went": "这个对话已经在移动的路上——去了哪里，会在它自己的对话里说明", // lane hub-loop-stalls: a press on a conversation whose place the hub cannot say yet
   "This conversation is queued to move to {provider} — it restarts there now if it is idle, or when its turn is over": "这个对话已排队移到 {provider}——空闲的话现在就在那里重启，否则在当前回合结束后重启", // lane lg-providers B-d578 the conversation's own press (r3918)
+  "«{what}» was changed on another page — nothing was saved.": "「{what}」已在另一个页面被修改——没有保存任何内容。",   // row B-6f71 (lane bl-scratch): a save refused because the pool moved on another page
+  "No answer came from the hub — what you changed may have been saved all the same. Press Save again to be sure.": "没有收到中心的回答——你改过的内容可能已经保存。再按一次「保存」即可确认。",   // row B-6f71 (lane bl-scratch): the pool dialog's Save whose answer was lost
   "«{what}» was changed on another page — nothing was saved. The dialog shows the pool as it is now; what you changed is still there, with what is saved beside it.": "「{what}」已在另一个页面被修改——没有保存任何内容。对话框显示的是池现在的状态；你改过的仍然保留，旁边写着现在保存的内容。",   // row B-6f71 (lane bl-scratch): a save refused because the pool moved on another page
   "Saved now: {what}. Save replaces it with your choice.": "现在保存的是：{what}。按「保存」会用你的选择取代它。",   // row B-6f71 (lane bl-scratch): a save refused because the pool moved on another page
   "Save puts in: {names}.": "按「保存」会放进：{names}。",   // row B-6f71 (lane bl-scratch): a save refused because the pool moved on another page

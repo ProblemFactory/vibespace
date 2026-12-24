@@ -102,6 +102,9 @@ const { isLedgerHeld } = require('./slot-transitions.js');   // B-f276 slot-ledg
 // — accountProviderId + the rows filled from the harness's catalog); its presets then answer every account and this
 // fallback only covers a harness with no preset.
 const CROSS_PROVIDER_VALUES = Object.freeze(['never', 'allow']); // a pool's crossProvider (absent = 'never', the owner's default)
+/** a pool's members as a caller hands them in (B-6f71, r17233): null is the ONE word for «all of them»; an empty list, or what is no list, is refused by
+ *  name, never kept as «all» */
+const refuseNoMembers = (members) => { if (members !== undefined && members !== null && !(Array.isArray(members) && members.length)) throw new Error('members must be a list of at least one account id, or null for all of them'); };
 // B-87fd item (1), THE OWNER's SETTING (主开发 r5465 / r5472, «甲，但是这个行为应该是可以调整的»): a pool's billedLastResort — 'allow' (absent: the
 // built behaviour, a member that bills is the last resort) or 'never' (the pool never lands on a member that bills by itself; it waits)
 const BILLED_LAST_RESORT_VALUES = Object.freeze(['allow', 'never']);
@@ -3680,11 +3683,12 @@ class AccountManager {
     // of the env string) — codex auth.json is a plain file, pools work anywhere
     // directory symlinks do.
     if (this._credsOf(be).keychainSensitive && !this.poolSupported()) throw new Error('pooled accounts need a platform with directory symlinks and no keychain-backed credentials (Linux)');
+    refuseNoMembers(members);
     if (Array.isArray(members) && members.some((m) => /^pv-/.test(String(m || '')))) throw new Error('a provider is never a pool member — list it as a fallback provider'); // (B-d578)
     const id = 'pool-' + crypto.randomBytes(6).toString('hex');
     // auto:true ALWAYS (2026-09-28): the whole-pool manual switch is retired — a pool is
     // placed automatically or by its manual `priority` list (empty = automatic)
-    const a = { id, name: String(name || '').trim().slice(0, 60) || 'Pool', type: 'pooled', backend: be, members: Array.isArray(members) && members.length ? members.slice(0, 40) : null, auto: true, priority: [], hot: false, createdAt: Date.now() };
+    const a = { id, name: String(name || '').trim().slice(0, 60) || 'Pool', type: 'pooled', backend: be, members: members ? members.slice(0, 40) : null, auto: true, priority: [], hot: false, createdAt: Date.now() };
     this._state.accounts.push(a);
     this._save();
     const first = this.poolMembers(id)[0];
@@ -3716,33 +3720,37 @@ class AccountManager {
     // writes the list as it stands less one member; round wokm0ktwv)
     // …and a list of nothing but such ids is refused too (B-6f71): dropped, it would be an EMPTY list, which is «all»
     const isPv = (m) => /^pv-/.test(String(m || ''));
-    if (members !== undefined && members !== null && !Array.isArray(members)) throw new Error('members must be a list of account ids, or null for all of them');   // anything else would be kept as «all»
-    if (Array.isArray(members) && members.length && (members.some((m) => isPv(m) && !(Array.isArray(a.members) && a.members.includes(m))) || members.every(isPv))) throw new Error('a provider is never a pool member — list it as a fallback provider');
+    refuseNoMembers(members);
+    if (Array.isArray(members) && (members.some((m) => isPv(m) && !(Array.isArray(a.members) && a.members.includes(m))) || members.every(isPv))) throw new Error('a provider is never a pool member — list it as a fallback provider');
     // (r3886 (B)) THE LAW ON THE HUB: while the provider store cannot be read (held, or lifted EMPTY over torn bytes — the prune's own
     // fact), a CHANGE of the list is refused by name: no page and no caller can empty or shorten it then
     // (r3908 (1)) A STALE DIALOG's EDIT IS REFUSED BY NAME: a request that carries a spend field with the value its dialog OPENED with is
     // refused when the stored value is no longer that one (changed on another page) — the switch, the list as a set and its order; a
     // caller that sends no opening value is judged as before
+    // (r17233) WHERE WHAT IS ASKED IS WHAT STANDS THERE IS NOTHING TO REFUSE, for all five questions: a Save pressed twice, one pressed again after a
+    // lost answer, the same change made on both pages. Such a save is answered yes, and where it changes nothing nothing is written (below)
     const idsOf = (x) => (Array.isArray(x) ? x.map(String) : []).join('\n');
-    if (crossProvider !== undefined && crossProviderOpened !== undefined && (a.crossProvider === 'allow' ? 'allow' : 'never') !== (crossProviderOpened === 'allow' ? 'allow' : 'never')) {
+    const crossNow = a.crossProvider === 'allow' ? 'allow' : 'never', billedNow = a.billedLastResort === 'never' ? 'never' : 'allow', boundNow = a.boundMove === 'allow' ? 'allow' : 'ask';
+    if (crossProvider !== undefined && crossProviderOpened !== undefined && crossProvider !== crossNow && crossNow !== (crossProviderOpened === 'allow' ? 'allow' : 'never')) {
       const e = new Error(`«When every member is out» was changed on another page (it is now ${a.crossProvider === 'allow' ? '«Move without asking»' : '«Ask me first»'}) — nothing was saved; the dialog shows it as it is now`); e.code = 'pool_changed_elsewhere'; throw e;
     }
     // B-87fd (1), the owner's setting: a stale dialog's choice is refused by name the same way (its value at the dialog's opening, not the record's now)
-    if (billedLastResort !== undefined && billedLastResortOpened !== undefined && (a.billedLastResort === 'never' ? 'never' : 'allow') !== (billedLastResortOpened === 'never' ? 'never' : 'allow')) {
+    if (billedLastResort !== undefined && billedLastResortOpened !== undefined && billedLastResort !== billedNow && billedNow !== (billedLastResortOpened === 'never' ? 'never' : 'allow')) {
       const e = new Error(`«When no account with quota left can take the work» was changed on another page (it is now ${a.billedLastResort === 'never' ? '«Wait for a reset»' : '«Go on, billed»'}) — nothing was saved; the dialog shows it as it is now`); e.code = 'pool_changed_elsewhere'; e.field = 'billedLastResort'; throw e;
     }
     // B-4373 step 2 (主开发 r13915): the member-bound pool's «When a conversation reaches its limit», refused by name the same way
-    if (boundMove !== undefined && boundMoveOpened !== undefined && (a.boundMove === 'allow' ? 'allow' : 'ask') !== (boundMoveOpened === 'allow' ? 'allow' : 'ask')) {
+    if (boundMove !== undefined && boundMoveOpened !== undefined && boundMove !== boundNow && boundNow !== (boundMoveOpened === 'allow' ? 'allow' : 'ask')) {
       const e = new Error(`«When a conversation reaches its limit» was changed on another page (it is now ${a.boundMove === 'allow' ? '«Move without asking»' : '«Ask me first»'}) — nothing was saved; the dialog shows it as it is now`); e.code = 'pool_changed_elsewhere'; e.field = 'boundMove'; throw e;
     }
-    if (fallbackProviders !== undefined && fallbackProvidersOpened !== undefined && idsOf(a.fallbackProviders) !== idsOf(fallbackProvidersOpened)) {
+    if (fallbackProviders !== undefined && fallbackProvidersOpened !== undefined && idsOf(fallbackProviders) !== idsOf(a.fallbackProviders) && idsOf(a.fallbackProviders) !== idsOf(fallbackProvidersOpened)) {
       const e = new Error('the pool\'s fallback providers were changed on another page — nothing was saved; the dialog shows them as they are now'); e.code = 'pool_changed_elsewhere'; throw e;
     }
     // B-6f71: WHO IS IN THE POOL AND IN WHICH ORDER IT USES THEM (who pays), the fifth question, ONE for both. `membersOpened` = {all, ids} as the
     // dialog read them; a pool of all accounts is told by every id it showed: one added since was never seen, so no list picked without it is taken
-    const setOf = (x) => idsOf(Array.isArray(x) ? x.map(String).sort() : []), listed = Array.isArray(a.members) && a.members.length > 0, wantsAll = !(Array.isArray(members) && members.length);
-    const membersMoved = (read) => !read || !!read.all === listed || (setOf(read.ids) !== setOf(listed ? a.members : this.poolMembership(id)) && (listed || !wantsAll));
-    if ((members !== undefined && membersOpened !== undefined && membersMoved(membersOpened)) || (priority !== undefined && priorityOpened !== undefined && idsOf(a.priority) !== idsOf(priorityOpened))) {
+    const setOf = (x) => idsOf(Array.isArray(x) ? x.map(String).sort() : []), listed = Array.isArray(a.members) && a.members.length > 0;
+    const kept = Array.isArray(members) ? members.filter((m) => !isPv(m)).slice(0, 40) : null, asStands = kept ? listed && setOf(kept) === setOf(a.members) : !listed;   // the list as this save would keep it (null = all)
+    const membersMoved = (read) => !read || !!read.all === listed || (setOf(read.ids) !== setOf(listed ? a.members : this.poolMembership(id)) && (listed || !!kept));
+    if ((members !== undefined && membersOpened !== undefined && !asStands && membersMoved(membersOpened)) || (priority !== undefined && priorityOpened !== undefined && idsOf(priority) !== idsOf(a.priority) && idsOf(a.priority) !== idsOf(priorityOpened))) {
       const e = new Error('the pool\'s members or their order were changed on another page — nothing was saved; the dialog shows them as they are now'); e.code = 'pool_changed_elsewhere'; e.field = 'members'; throw e;
     }
     if (fallbackProviders !== undefined && typeof this._providerStoreClean === 'function' && this._providerStoreClean() === false) {
@@ -3778,7 +3786,7 @@ class AccountManager {
     }
     // (B-d578) the pool's FALLBACK PROVIDERS — used only when every member is out (poolFallbacksOf); absent = none
     if (fallbackList !== undefined) { if (fallbackList) a.fallbackProviders = fallbackList; else delete a.fallbackProviders; }
-    if (members !== undefined) { const ms = Array.isArray(members) ? members.filter((m) => !/^pv-/.test(String(m || ''))) : null; a.members = ms && ms.length ? ms.slice(0, 40) : null; }
+    if (members !== undefined) a.members = kept;
     if (auto === false && !AccountManager._autoOffSaid) { AccountManager._autoOffSaid = true; console.log('[pool] auto:false ignored — a pool is placed automatically or by its manual priority (the whole-pool manual switch is retired, 2026-09-28)'); }
     a.auto = true;
     if (hot !== undefined) a.hot = !!hot;
@@ -3796,8 +3804,9 @@ class AccountManager {
     // a narrowed membership prunes the order (a removed member has no place in it)
     if (Array.isArray(a.priority) && a.priority.length) { const m = this.poolMembership(id); a.priority = a.priority.filter((x) => m.includes(x)); }
     } catch (e) { for (const k of Object.keys(a)) delete a[k]; Object.assign(a, was); throw e; }
-    this._save();
-    if (this.memberBoundPool(a)) { this._notify(); return this.get(id); }   // B-4373 unit A: a member-bound pool is never re-pointed (it has no link)
+    const changed = JSON.stringify(a) !== JSON.stringify(was);   // (r17233) nothing changed: nothing is written, nobody is told
+    if (changed) this._save();
+    if (this.memberBoundPool(a)) { if (changed) this._notify(); return this.get(id); }   // B-4373 unit A: a member-bound pool is never re-pointed (it has no link)
     const cur = this.poolCurrent(id);
     // (a LAPSED member is no default either — verify r2 ①, the signed-out twin: every listed member lapsed ⇒ the default stays put)
     const list = this.poolMembers(id).filter((m) => this.serveStateOf(m.id)?.state !== 'lapsed');
@@ -3806,7 +3815,7 @@ class AccountManager {
       try { const c = chooseMember ? chooseMember(cur, list) : null; if (list.some((m) => m.id === c)) pick = c; } catch { }
       this.setPoolTarget(id, pick || list[0].id, { why: 'removed-from-pool' });
     }
-    this._notify();
+    if (changed) this._notify();
     return this.get(id);
   }
 

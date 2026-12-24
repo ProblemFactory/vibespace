@@ -13566,7 +13566,8 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - 不变量: a page writes only what its own hand changed, and says what it had read of it; where that moved, the hub refuses by name and writes nothing.
 - 不变量: a press about one name is a word about one name, never a list its page happens to hold.
 - 不变量: what a person changed is not lost by a refusal: it stays on the screen with what stands beside it, and only their next Save writes it.
-- 不变量: an EMPTY list of members means everybody: no road may come to one by dropping ids (a provider's, a removed account's) — count the accounts, then write.
+- 不变量: an EMPTY list of members once meant everybody: no road may come to one by dropping ids (a provider's, a removed account's) — count the accounts, then write; `null` alone says «all» (r17233).
+- 不变量: a question «was this changed on another page» is asked only where the save would change something: a person's own second press is no other page.
 
 ## AN END ITS MACHINE REFUSES, AND WHAT WAS DONE BEFORE ITS ANSWER (row B-ce17, 主开发 r16687 / r16690 / r16709 / r16715, lane bl-accounts, 2026-12-23 — read from the code; no case of it was looked for on an instance)
 
