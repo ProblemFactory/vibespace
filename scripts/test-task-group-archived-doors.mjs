@@ -340,7 +340,8 @@ ok(cells === Object.keys(DOORS).length * SHAPES.length * STATES.length - skipped
     try {
       const all = { kind: 'everyone' }, counts = () => ['conv-far', 'conv-near'].map((c) => woken.filter((x) => x === c).length).join(), save = () => eng.setGrain(FEED, { kind: 'conversation', convId: ROOM }, { access: [{ principal: all, authority: 'draft' }], watchers: [{ principal: all, delivery: 'wake', notify: 'wake' }], watchExcept: [g(CREW)] });
       await eng.pass(FEED, { force: true });
-      const set = await save(), got = eng.messages(FEED, ROOM, { limit: 1 }), last = (got.records || got).slice(-1), rec = eng.adapterRecords().adapters.find((r) => r.id === FEED), reading = GM.stillReading(listOf()) && !listOf().unread;
+      const set = await save();
+      const last = eng.store.readTail(FEED, ROOM, { limit: 1 }).slice(-1), rec = eng.adapterRecords().adapters.find((r) => r.id === FEED), reading = GM.stillReading(listOf()) && !listOf().unread;
       if (!set.ok || last.length !== 1 || !slow.held.length || !reading) throw new Error(`NOT FORMED: one room wakes everyone but the crew, which is archived and whose folder is being read: ${JSON.stringify([set, last.length, slow.held.length, reading]).slice(0, 400)}`);
       if (tidy) {
         const ix = eng.store.index, waits = () => ((ix.peek(`${FEED}/${ROOM}`) || {}).pending || []).filter((p) => p && p.for === 'everyone:*>conv-far').length;
