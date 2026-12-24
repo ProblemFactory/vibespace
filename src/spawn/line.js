@@ -183,5 +183,13 @@ function runVerdict(k, { data, h, press = true, creator = null, terminal = false
   if (!terminal && goesInto(data)) { const to = named(data.heldSid) || k; return { sid: to.sid, kind: to.kind }; }
   return named(endAskedOf(data, { press })) ? null : { card: runStandsCard({ reqId: data.reqId, h, sid: k.sid }) };
 }
+/** ONE WAIT FOR THE ENDS STILL OUT, HOWEVER MANY A CREATE MEETS (rows B-ce17 and B-a621, 主开发 r16915): a held terminal's, known by its holder (src/server/dial-holds.js `ending`), and a
+ *  chat's, known by its run (src/hosts.js `endOut`). Each look waits for the end of what IT found, neither knows the other's; the create's first wait sets the bound for both, and
+ *  the next one has what is left of it (`bound(ms)` → ms, 0: none, nothing is started). The window that waits says so (`onWait`: the length as a wait begins, 0 as it is over) */
+const endsBy = new WeakMap();   // a create's own frame → when its wait for ends is over
+const endWaitOf = (data, ws, machine) => ({
+  bound: (ms) => { const now = Date.now(); if (!endsBy.has(data)) { endsBy.set(data, now + ms); return ms; } return Math.max(0, endsBy.get(data) - now); },
+  onWait: (ms) => { try { ws.send(JSON.stringify({ type: 'create-waiting', reqId: data.reqId, what: 'end', waitsFor: machine, ...(ms ? { ms } : { done: true }) })); } catch { } },
+});
 
-module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, runVerdict };
+module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, runVerdict, endWaitOf };

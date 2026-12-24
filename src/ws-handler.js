@@ -644,6 +644,7 @@ function registerWsHandler(wss, ctx) {
         // r7364: ONE press, ONE refusal in every timing (killPressAsk, above registerWsHandler)
         const press = typeof data.press === 'string' && /^[a-z0-9]{4,16}$/.test(data.press) ? data.press : '';
         const { asker, asking } = killPressAsk(pre, press, () => (async () => { try { if (heldSid) return await heldAsk(); const dm = await askDm(); return (await dm.killPipeSession(sidSafe)) || null; } catch (e) { console.warn('[session] terminate: the agent could not be asked first:', e.message); return null; } })());
+        if (!heldSid && pre.host && asker) hosts.endOut?.(pre.host, sidSafe, asking);   // row B-a621: its window may go by itself meanwhile; a Resume that meets this run waits for its end
         try { ans = await asking; } finally { if (pre._killAsk === asking) pre._killAsk = null; }
         // the window's own end came while the machine was asked (its exit left the row to this end): no row is kept for a window that is
         // over — its program's end is owed, and the teardown goes on
@@ -896,7 +897,7 @@ function registerWsHandler(wss, ctx) {
               // double-writer precursor). Tell the user when we could not
               // confirm; the sidebar re-discovery then shows the truth.
               let heard = null; if (!session._killAnswered) askedAgain = new Promise((r) => { heard = r; });
-              hosts.deviceBounded(session.host, 8000).then(async (dm) => {
+              const over = hosts.deviceBounded(session.host, 8000).then(async (dm) => {
                 // B-0bd4 U0: an agent that says 'kill-result' ANSWERS (PI.killAnswerOutcome): a refusal for a record with no birth is
                 // said by name, never «stopped»; an unread birth, no answer or a lost link: it may run on (the unconfirmed words); an
                 // older agent answers nothing — as before
@@ -909,6 +910,8 @@ function registerWsHandler(wss, ctx) {
                 if (outcome === 'no-birth') { console.warn(`[dial] kill-pipe-session ${sidSafe} on ${session.host}: refused — its record has no birth, not signalled`); notifyKillNoBirth(session.name || sidSafe, h.name, { host: session.host, conv: data.sessionId }); }
                 else if (outcome !== 'stopped') notifyKillUnconfirmed(h.name, { host: session.host, outcome });   // B-ae8c step two (E11): the outcome, by its code
               }).catch((e) => { console.warn('[dial] terminate teardown unreachable:', e.message); notifyKillUnconfirmed(h.name, { host: session.host }); heard?.(false); });
+              // row B-a621: …and so does one pressed now, with the row gone. That agent answers at its first signal; its second, by force, comes 2.5 s after it (agentd.js pipeSessions.kill)
+              hosts.endOut?.(session.host, sidSafe, over.then(() => new Promise((r) => { setTimeout(r, 3000).unref(); })));
             } else {
               // B-fb3d: a held terminal's answer was asked FIRST (above) and is told here; the stop that waited for the machines to read
               // is asked now. Nothing recorded there (NONE, BARE): the window's end was the program's, as before
@@ -950,8 +953,10 @@ function registerWsHandler(wss, ctx) {
             // no longer reaches the token files' removal. r13955 (1): the END-OF-OPTIONS word — an id keeps a leading dash through the strip, and
             // without it the far sh read «-e» or «-x» as its own option: the first argument was then the wrong one and a token file stayed
             const RCT = require('./remote-command.js'), convSafe = String(data.sessionId).replace(/[^\w-]/g, '');
+            let over = () => { }; hosts.endOut?.(session.host, sshSidSafe, new Promise((r) => { over = r; }));   // row B-a621: a Resume that meets this run waits for its end
             const termChild = execFile('ssh', [...hosts.sshArgs(h), '--', RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', '--', sshSidSafe, convSafe])],
               { env: hosts.sshEnv(), timeout: 15000 }, (err, stdout) => {
+                over();
                 try { hosts.invalidateDiscovery(session.host); } catch {}
                 try { sayKillWithheld(stdout, h.name, session); } catch {}
                 // ssh leg failed (host lag/down) — the remote claude may

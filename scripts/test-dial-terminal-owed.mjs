@@ -13,7 +13,8 @@
 //      that may still write it, this hub's own record not read, no shell on that machine, no answer ⇒ nothing started, each by its own words; a start that fails owes the end
 //      again. RED: no look; the live window not answered; the refusal not read; the end forgotten
 //   ⑥ TERMINATE (the real ws kill): the machine first; away ⇒ the chat's words and act, and owed. RED: the window ended first; a window
-//      that ended during the ask left as a row with nothing behind it; a press's second frame that nobody answers
+//      that ended during the ask left as a row with nothing behind it; a press's second frame that nobody answers; A CHAT'S END STILL OUT as its row goes, and the Resume that
+//      meets its run then (row B-a621, lane bl-ci). RED: the agent's first word taken for the end; a look that waits for none
 //   (⑦ and ⑧, the way back from the card and the doors that start beside a running terminal: test-dial-terminal-back)
 // FAST, in-process: every file in this suite's own folder; no child is started, nothing is signalled.
 // Run: node scripts/test-dial-terminal-owed.mjs
@@ -762,13 +763,14 @@ console.log('⑥ Terminate ends the held program: the machine is asked first, by
   const NOROW = M.load('src/ws-handler.js', anchored(WSH, "if (heldSid && ans && ans.ok === false && ans.why !== 'owed' && hadPty && !pre.pty && await", 'if (false && await', 'a window that ended under the ask'), 'norow');
   const NOJOIN = M.load('src/ws-handler.js', anchored(WSH, '{ const js = activeSessions.get(data.sessionId); if (js && js._ending) {', '{ const js = activeSessions.get(data.sessionId); if (js && js._ending) return; if (js && js._ending) {', 'a frame that meets the end under way answered by nobody'), 'nojoin');
   let kn = 0;
-  const kill = async (answer, { lib = require(path.join(REPO, 'src/ws-handler.js')), oweOk = true, mode = 'terminal', hostsHeld = false, ptyGone = false, removed = false, looks = 300 } = {}) => {
-    const id = `end-${++kn}`, ord = [], notices = [], frames = [[], []], owed = [], late = [], owedBy = [];
-    const H = { id: 'dial-k', name: 'desk', transport: 'dial', deviceId: 'dk' };
+  const kill = async (answer, { lib = require(path.join(REPO, 'src/ws-handler.js')), oweOk = true, mode = 'terminal', hostsHeld = false, ptyGone = false, removed = false, looks = 300, link = null, ssh = false } = {}) => {
+    const id = `end-${++kn}`, outs = [], ord = [], notices = [], frames = [[], []], owed = [], late = [], owedBy = [];
+    const H = { id: 'dial-k', name: 'desk', transport: ssh ? 'ssh' : 'dial', deviceId: 'dk' };
     const session = { mode, backend: 'claude', name: 'the scene', host: H.id, hostName: 'desk', keeperSid: 'h-' + id, _dialDeviceId: 'dk', _bridgePort: 41, sockName: 'cw-' + id, buffer: '', clients: new Map(), pty: { kill: () => ord.push('window'), write() { }, resize() { } } };
     const sessions = new Map([[id, session]]);
     const holds = { stop: async (h, s, o) => { ord.push('asked ' + s + (o && o.by ? '' : ' UNNAMED')); await sleep(5); if (!sessions.has(id)) ord.push('ROW GONE'); if (ptyGone) session.pty = null; return answer; }, owe: async (s, d, why, o) => { owed.push(s); owedBy.push(o && o.by); return oweOk; }, forget: async () => true, ending: (s, work) => work() };
-    const hosts = { held: () => hostsHeld, get: () => { if (removed) throw new Error('no such machine'); return H; }, unread: () => null, deviceBounded: async () => { throw new Error('the machine is away'); }, device: async () => { throw new Error('the machine is away'); }, invalidateDiscovery() { }, whenRead: (f) => late.push(f) };
+    const hosts = { held: () => hostsHeld, get: () => { if (removed) throw new Error('no such machine'); return H; }, unread: () => null, deviceBounded: async () => { if (link) return link; throw new Error('the machine is away'); }, device: async () => { throw new Error('the machine is away'); }, invalidateDiscovery() { }, whenRead: (f) => late.push(f),
+      sshArgs: () => [], sshEnv: () => ({}), endOut: (h, sid, p) => outs.push({ at: `${h} ${sid.replace(id, 'end')} ${sessions.has(id) ? 'listed' : 'gone'}`, p }) };
     const ctx = new Proxy({ activeSessions: sessions, WS_OPEN: 1, BUFFERS_DIR: ROOT, SOCKETS_DIR: ROOT, fs, path, os, telemetry: { record() { } }, hosts, dialBridge: { holds, close: () => ord.push('bridge') },
       serverNotice: (k, t) => { notices.push([k, t]); return 1; }, activeSessionsPayload: () => [], broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, deleteSessionMeta() { }, readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(true), readLayouts: () => ({}), writeLayouts() { } },
       { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
@@ -778,7 +780,7 @@ console.log('⑥ Terminate ends the held program: the machine is asked first, by
     const heard = () => frames.map((got) => got.filter((f) => f.type === 'killed')), killed = () => heard().flat();
     for (const h of press) h.message(JSON.stringify({ type: 'kill', sessionId: id, press: 'press1' }));
     await waitFor(() => killed().length >= 2, looks); await sleep(20);
-    return { ord, notices, owed, owedBy, late: late.length, row: sessions.has(id), killed: killed().map(({ ok: k, reason }) => ({ ok: k, ...(reason ? { reason } : {}) })), heard: heard().map((l) => l.length), named: killed().every((f) => f.sessionId === id), ending: !!session._ending };
+    return { outs, ord, notices, owed, owedBy, late: late.length, row: sessions.has(id), killed: killed().map(({ ok: k, reason }) => ({ ok: k, ...(reason ? { reason } : {}) })), heard: heard().map((l) => l.length), named: killed().every((f) => f.sessionId === id), ending: !!session._ending };
   };
   const NOGONE = M.load('src/ws-handler.js', anchored(WSH, 'machineGone = !!heldSid && !hostsHeld && !h0;', 'machineGone = false;', 'a removed machine not seen'), 'nogone');
   const quietLog = [console.log, console.warn]; console.log = (...x) => (/^\[(session|dial|remote)\]/.test(String(x[0])) ? undefined : quietLog[0](...x)); console.warn = () => { };
@@ -801,6 +803,31 @@ console.log('⑥ Terminate ends the held program: the machine is asked first, by
   const yes = { ok: true }, not = (reason) => ({ ok: false, reason }), wanted = [['done', done, yes], ['away', away, yes], ['still', still, yes], ['listHeld', listHeld, yes], ['left', left, yes], ['ended', ended, yes], ['rem', rem, yes], ['noRecord', noRecord, not('not-confirmed')], ['listFail', listFail, not('not-confirmed')], ['remFail', remFail, not('not-confirmed')], ['unread', unread, not('no-birth')], ['heldUn', heldUn, not('not-read')]];
   const short = wanted.filter(([, x, w]) => !(J(x.heard) === '[1,1]' && J(x.killed) === J([w, w]) && x.named)).map(([n, x]) => [n, x.heard, x.killed, x.named]);
   ok(short.length === 0 && J(joinRed.heard) === '[1,0]' && !joinRed.row, 'BOTH FRAMES OF ONE PRESS ARE ANSWERED, each once, the same, under the id it sent, in every scene of a held terminal above (`every` over the answers alone is true of an empty list too): the second meets the end the first began. RED (that meeting answered by nobody, a copy): the first alone is answered, the row gone', { short, red: [joinRed.heard, joinRed.killed, joinRed.row] });
+
+  // ── A CHAT'S END STILL OUT (row B-a621): its row goes while its machine is still being asked, and a Resume pressed then meets the living run ──
+  const SSHEND = M.load('src/ws-handler.js', anchored(WSH, "const { execFile } = require('child_process');", 'const execFile = (...a) => globalThis.__vsSshEnd(...a);', "the ssh of a Terminate, a stand-in"), 'sshend');
+  const secondStep = (to, tag) => M.load('src/ws-handler.js', anchored(WSH, 'over.then(() => new Promise((r) => { setTimeout(r, 3000).unref(); }))', to, tag), tag), FIRSTWORD = secondStep('over', 'firstword'), SOON = secondStep('over.then(() => new Promise((r) => { setTimeout(r, 30).unref(); }))', 'soon');
+  const sent = []; globalThis.__vsSshEnd = (cmd, _args, o, cb) => { sent.push({ cmd, ms: o.timeout, cb }); return { stdin: { on() { }, end() { } } }; };
+  const link = { killPipeSession: async () => ({ ok: true }), runCmd: async () => ({ stdout: '' }) }, isOut = (p) => Promise.race([p.then(() => 'over'), sleep(80).then(() => 'out')]);
+  console.log = (...x) => (/^\[(session|dial|remote)\]/.test(String(x[0])) ? undefined : quietLog[0](...x)); console.warn = () => { };
+  const [byLink, redWord, soon, mute, bySsh, heldOne] = await Promise.all([kill(null, { mode: 'chat', link }), kill(null, { mode: 'chat', link, lib: FIRSTWORD }), kill(null, { mode: 'chat', link, lib: SOON }), kill(null, { mode: 'chat' }), kill(null, { mode: 'chat', ssh: true, lib: SSHEND }), kill(null)]);
+  const now = [], last = (x) => x.outs[x.outs.length - 1].p; for (const x of [byLink, redWord, soon, mute, bySsh]) now.push(await isOut(last(x)));
+  const answered = !bySsh.row && bySsh.killed.length === 2 && bySsh.killed[0].ok === true && bySsh.killed[1].reason === 'not-found';   // nobody is asked first by ssh: the row went with the press's first frame, its second finds none
+  sent[0].cb(null, ''); now.push(await isOut(last(bySsh)));
+  [console.log, console.warn] = quietLog;
+  ok([byLink, mute].every((x) => !x.row && x.outs.map((o) => o.at).join() === 'dial-k h-end listed,dial-k h-end listed') && bySsh.outs.map((o) => o.at).join() === 'dial-k h-end listed' && sent.length === 1 && sent[0].cmd === 'ssh' && sent[0].ms === 15000 && answered && heldOne.outs.length === 0 && now.join() === 'out,over,over,out,out,over',
+    "A CHAT'S TERMINATE SAYS WHILE ITS END IS OUT, by the run it asks for, before its row goes: on a paired machine at its first ask and at the stop (which that agent answers at its first signal, the second comes 2.5 s later: out until past it, where nobody answered too), by ssh until that command is over, the row gone long before; a held terminal's end has its own record. RED (the agent's word taken for the end, a copy): over while the program may still live", { at: [byLink, mute, bySsh].map((x) => x.outs.map((o) => o.at)), now, sent: sent.length, answered, held: heldOne.outs.length });
+  // …and the hub's real look waits for it (src/hosts.js), whatever start asks: what it then answers, by the one verdict (src/spawn/line.js)
+  const HMS = read('src/hosts.js'), { HostManager } = require(path.join(REPO, 'src/hosts.js')), { RUN_LOOK_END } = require(path.join(REPO, 'src/writer-sweep.js')), LN = require(path.join(REPO, 'src/spawn/line.js')), CONV = 'fade0000-0000-4000-8000-0000000ba621';
+  const box = (HM = HostManager, ms = 30000) => { const m = { looks: 0, lives: true, endOutMs: ms, get: () => ({ id: 'm1', name: 'desk' }), endOut: HM.prototype.endOut, findKeeperFor: HM.prototype.findKeeperFor, _hostShell: async () => { m.looks++; return `${m.lives ? 'agentd|run-1\n' : ''}${RUN_LOOK_END}\n`; } }; return m; };
+  const start = async (m, data = {}) => { const v = LN.runVerdict(await m.findKeeperFor('m1', CONV, { press: true }), { data: { reqId: 1, hostId: 'm1', mode: 'chat', resume: true, resumeId: CONV, ...data }, h: m.get() }); return v ? (v.card ? v.card.code : `into ${v.sid}`) : 'starts'; };
+  const meets = async (m, then, data) => { let over; m.endOut('m1', 'run-1', new Promise((res, rej) => { over = [res, rej]; })); let said = ''; const p = start(m, data).then((x) => { said = x; }); await sleep(20); const first = said || 'waits'; then(m, over); await p; return `${first} · ${said} · ${m.looks}`; };
+  const ends = (m, [res]) => { m.lives = false; res(); }, NOLOOK = M.load('src/hosts.js', anchored(HMS, 'if (outs.length) {', 'if (false) {', 'a look that waits for no end'), 'nolook').HostManager, apart = box(), one = box();
+  apart.endOut('m2', 'run-1', new Promise(() => { })); apart.endOut('m1', 'run-9', new Promise(() => { }));
+  const got = { ended: await meets(one, ends), stays: await meets(box(), (m, [res]) => res()), broke: await meets(box(), (m, [, rej]) => rej(new Error('the link'))), account: await meets(box(), (m, [res]) => res(), { accountId: 'a1' }),
+    late: await meets(box(HostManager, 60), () => { }), another: await meets(box(), (m, [res]) => { m.endOut('m1', 'run-1', new Promise(() => { })); res(); }), others: `${await start(apart)} · ${apart.looks}`, red: await meets(box(NOLOOK), ends) };
+  ok(J(got) === J({ ended: 'waits · starts · 2', stays: 'waits · into run-1 · 2', broke: 'waits · into run-1 · 2', account: 'waits · held-running · 2', late: 'waits · keeper-probe-failed · 1', another: 'waits · keeper-probe-failed · 2', others: 'into run-1 · 1', red: 'into run-1 · into run-1 · 1' }) && one._endsOut.size === 0 && /this\.endOutMs = 30000;/.test(HMS),
+    "A CHAT'S RESUME THAT MEETS A RUN WHOSE END IS OUT WAITS FOR IT, then asks again: ended there ⇒ a start of its own; not ended, or the ask broke ⇒ met as ever, gone into with no account and refused by name with one; no answer past the bound (30 s), or another end out by then ⇒ refused as not answered, nothing started; another run's end, or another machine's, holds nobody. RED (a look that waits for none, a copy): the press goes into the run that is about to end", got);
 }
 
 report();

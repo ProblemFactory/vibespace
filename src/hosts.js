@@ -385,6 +385,7 @@ class HostManager {
   constructor({ dataDir }) {
     this._seatFp = new Map(); // lane lg-remote-hardening (主开发 00:36Z small 2): `${id}|${road}|${code}` → the fingerprint that refusal was said with
     this._upgrades = new Map(); // lane lg-remote-hardening (unit 3's cure, at the restack): id → the open upgrade attempt's mark
+    this.endOutMs = 30000;   // how long a Resume waits for the end of the run it meets (`endOut`)
     this.convIndex = new (require('./conversation-index.js').ConversationIndex)({ dataDir });
     this.dataDir = dataDir;
     // lane device-act-audit: THE hub's record of every act / code op it sends a device (src/device-audit.js —
@@ -3125,6 +3126,15 @@ class HostManager {
   // search all work unchanged. Invalidation by remote size+mtime (one ssh stat
   // when fresh; stat+cat when stale). Session ids are UUIDs — no collisions.
   async fetchSessionJsonl(id, sessionId, opts = {}) { return this.fetchTranscript(id, 'claude', sessionId, opts); }
+  /** AN END IS OUT FOR THIS RUN (row B-a621): a chat's Terminate takes its row away while its machine is still being asked (by ssh up to 15 s; a paired one that did not
+   *  answer is asked again), and a Resume pressed in that time met the living run, went into it, and saw it end. `work` = that whole ask (src/ws-handler.js); the look
+   *  below waits for it, `endOutMs` at most: an end not answered by then is no end, and the Resume is refused by name. */
+  endOut(id, sid, work) {
+    const all = (this._endsOut ||= new Map()), k = `${id} ${sid}`; let t = null;
+    const p = Promise.race([Promise.allSettled([all.get(k), work]).then(() => true), new Promise((r) => { t = setTimeout(r, this.endOutMs, false); t.unref?.(); })])
+      .then((over) => { clearTimeout(t); if (all.get(k) === p) all.delete(k); return over; });
+    all.set(k, p);
+  }
   // Does the host still run a LIVE keeper child for this claude conversation?
   // Returns the keeper sid to ATTACH to (ws create keeperSid path — never a
   // second writer), or null. One read-only probe: scan the persistence-layer
@@ -3141,7 +3151,7 @@ class HostManager {
   // carries consent past that machine's Hub automation list (src/hub-act-policy.js), as the press itself would. `by` = whose press or reply it is, a
   // person's alone: a start nobody pressed asks as this hub, so an asking machine files its one standing notice and no card a resume (B-fb3d, r16837). The answer: { sid, kind, all } — `all` = every run of it
   // that stands, `part` = this thread is a helper's, inside that run
-  async findKeeperFor(id, conversationId, { backend = null, protectSids = [], press = false, by = '' } = {}) {
+  async findKeeperFor(id, conversationId, { backend = null, protectSids = [], press = false, by = '', onWait = null, bound = null, settled = false } = {}) {
     if (!/^[\w-]+$/.test(conversationId)) return null;
     const h = this.get(id);
     if (!h) return null;
@@ -3173,6 +3183,19 @@ class HostManager {
       if (!out.split('\n').some((l) => l.trim() === RUN_LOOK_END)) throw new Error('the look for the run of this conversation did not run to its end');
       const hits = out.split('\n').map((l) => /^(agentd|keeper)\|(\w[\w-]*)(?:\|(held|part|lock))?$/.exec(l.trim())).filter((m) => m && (!protectSids.includes(m[2]) || /^(?:lock|part)$/.test(m[3])))
         .map(([, kind, sid, how]) => ({ kind, sid, ...(how === 'part' ? { part: true } : {}) })).sort((x, y) => (x.kind === 'agentd' ? 0 : 1) - (y.kind === 'agentd' ? 0 : 1));
+      // A RUN WHOSE END IS STILL OUT (`endOut`, row B-a621) is met by nobody before that end is over: waited for, then all of it is asked again (`settled`) — ended: none;
+      // not ended there: met as ever. Over the bound, or another end out by then: no answer, so nothing is started and nothing is gone into
+      const outs = hits.map((x) => this._endsOut?.get(`${id} ${x.sid}`)).filter(Boolean);
+      if (outs.length) {
+        const ms = settled ? 0 : bound ? bound(this.endOutMs) : this.endOutMs; let t = null, over = false;   // `bound`: what is left of this create's one wait, a held terminal's end may have had some of it (src/spawn/line.js endWaitOf)
+        if (ms > 0) {
+          try { onWait?.(ms); } catch { }
+          over = await Promise.race([Promise.all(outs).then((a) => !a.includes(false)), new Promise((r) => { t = setTimeout(r, ms, false); t.unref?.(); })]); clearTimeout(t);
+          try { onWait?.(0); } catch { }
+        }
+        if (!over) throw new Error('the end asked for the run of this conversation is not answered yet');
+        return await this.findKeeperFor(id, conversationId, { backend, protectSids, press, by, onWait, bound, settled: true });
+      }
       // newest-transport first: an agentd hit wins over a legacy keeper one
       return hits.length ? { ...hits[0], all: hits } : null;
     } catch (e) {

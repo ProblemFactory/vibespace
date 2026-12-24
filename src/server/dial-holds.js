@@ -534,8 +534,8 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
    * `look`: THE CHAT'S QUESTION before its writer sweep, which would end such a program: it attaches to none, so a living one is { held } whatever it runs on.
    * One whose conversation nobody can tell is not asked about (the sweep's, as before).
    */
-  async function find(hostId, conversationId, { by = 'system:spawn', backend = 'claude', account = null, back = null, look = false, end = null, waited = false, onWait = null, settled = false } = {}) {
-    const again = (more) => find(hostId, conversationId, { by, backend, account, back, look, end, waited, onWait, settled, ...more });
+  async function find(hostId, conversationId, { by = 'system:spawn', backend = 'claude', account = null, back = null, look = false, end = null, waited = false, onWait = null, bound = null, settled = false } = {}) {
+    const again = (more) => find(hostId, conversationId, { by, backend, account, back, look, end, waited, onWait, bound, settled, ...more });
     try {
       const h = hosts.get(hostId);
       for (const w of bridge?.goneNow?.(h.deviceId) || []) await oweGone(w);
@@ -552,10 +552,10 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
       if (w) return { window: { existingId: w[0], existingName: w[1].name || '', existingCwd: w[1].cwd || '', existingMode: w[1].mode || 'terminal' } };
       const outOf = [...named, ...r.noid.filter((sid) => !windowOf(sid))].filter((sid) => asking.has(sid));
       if (outOf.length) {
-        if (settled) return mayWrite(outOf[0]);
+        const ms = settled ? 0 : bound ? bound(endMs) : endMs; if (!(ms > 0)) return mayWrite(outOf[0]);   // `bound`: what is left of this create's one wait, a chat's end may have had some of it (src/spawn/line.js endWaitOf)
         log(`${outOf.join(', ')}: its end was asked for and is not answered yet: the Resume of ${String(conversationId).slice(0, 8)} waits for it`);
-        let t = null; const outs = outOf.map((sid) => asking.get(sid)); try { onWait?.(endMs); } catch { }
-        const late = await Promise.race([Promise.all(outs).then(() => false), new Promise((res) => { t = setTimeout(() => res(true), endMs); t.unref?.(); })]); clearTimeout(t);
+        let t = null; const outs = outOf.map((sid) => asking.get(sid)); try { onWait?.(ms); } catch { }
+        const late = await Promise.race([Promise.all(outs).then(() => false), new Promise((res) => { t = setTimeout(() => res(true), ms); t.unref?.(); })]); clearTimeout(t);
         try { onWait?.(0); } catch { }
         return late ? mayWrite(outOf[0]) : await again({ settled: true });
       }

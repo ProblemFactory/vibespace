@@ -28,7 +28,7 @@ const HOLD = require('./spawn/dial-hold.js'); // PURE (B-fb3d): the way back int
 const { remoteCmdFor, remoteRefusal } = require('./server/remote-cli'); // B-69ec: a paired machine's OWN login shell says where its CLI is
 const { sessionSpawnLine, splitExtraArgs, sshChatRoad } = require('./spawn/line'); // PURE (lane antigravity-spawn-argv): THE local session line — node <wrapper> <buf> <meta> <ONE executable> …args + the env; the ssh chat's ONE road verdict (B-3972 r12036 (S1))
 const { machineLoginOf, machineLoginKey } = require('./resume-account.js');   // PURE (row B-a69b): whose another machine's own login is, and that as one word
-const { heldLoginCard, defaultThereCard, loginThereCard, wayBackOf, endAskedOf, asksRun } = require('./spawn/line'); // PURE (row B-9f45): the refusal of a start whose account's folder on that machine holds another account's sign-in
+const { heldLoginCard, defaultThereCard, loginThereCard, wayBackOf, endAskedOf, asksRun, endWaitOf } = require('./spawn/line'); // PURE (row B-9f45): the refusal of a start whose account's folder on that machine holds another account's sign-in
 const { clientCaps } = require('./server/session-broadcast.js');   // C3 (r8894): the creator's client entry keeps its page's caps words
 const SPRI = require('./server/spawn-priority.js'); // B-460d: the start's CPU priority — a local conversation starts below the hub (nice +5 on the line itself)
 const { pipePtyShim } = require('./pty-duck'); // B-ae4b: the R6 pipe duck holds a listener SET (the liveness stamp + the consumer)
@@ -353,7 +353,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const endNamed = async () => {
             if (!(data.hostId && data.resumeId && endAskedOf(data, { press: !ws._headless }) === true)) return {};
             const sid = await dialBridge?.holds?.holderOf?.(data.hostId, String(data.resumeId), { by: ws._actBy || 'system:spawn', backend })
-              || (await hosts.findKeeperFor(data.hostId, String(data.resumeId), { backend, protectSids: sweepOpts(data.hostId).onOther?.(data.resumeId), press: true, by: ws._actBy }).then((k) => (k && !k.part && k.sid) || null, () => null));
+              || (await hosts.findKeeperFor(data.hostId, String(data.resumeId), { backend, protectSids: sweepOpts(data.hostId).onOther?.(data.resumeId), press: true, by: ws._actBy, ...endWaitOf(data, ws, machineNameOf(data.hostId)) }).then((k) => (k && !k.part && k.sid) || null, () => null));
             return sid ? { heldSid: sid } : {};
           };
           // ...and the guard below waves a request through only for a fork that something MINTS, never for the word alone
@@ -473,7 +473,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   // one to go into, its own look was passed over, and its sweep ENDED that chat); a press that asked for the end goes into nothing
                   if (data.mode === 'chat' && asksRun(data, { press: !(ws && ws._headless === true) })) {
                     try {
-                      const k = await hosts.findKeeperFor(owners[0], data.resumeId, { backend, protectSids: sweepOpts(owners[0]).onOther?.(data.resumeId), press: !(ws && ws._headless === true), by: ws && ws._actBy });
+                      const k = await hosts.findKeeperFor(owners[0], data.resumeId, { backend, protectSids: sweepOpts(owners[0]).onOther?.(data.resumeId), press: !(ws && ws._headless === true), by: ws && ws._actBy, ...endWaitOf(data, ws, machineNameOf(owners[0])) });
                       // findKeeperFor scans ~/.vibespace/<each>/state/sessions = AGENTD pipe
                       // sids — tag them (B-218d): the ssh branch must adopt via the
                       // attach-cli, NOT the legacy keeper binary (which only knows

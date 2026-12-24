@@ -17,7 +17,7 @@ const { buildRemoteExec, nodeFinder, agentNodeOf, buildRemoteShellPrelude, acctF
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const { S0_SH } = require('../login-shell'); // the login-shell ladder, spelled once (lane cli-shell-truth)
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder: a paired machine's start, the hub's SAME verdict
-const { withPriority, pairedLoginCard, asksRun, goesInto, runVerdict } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
+const { withPriority, pairedLoginCard, asksRun, goesInto, runVerdict, endWaitOf } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
 const HOLD = require('./dial-hold.js'); // B-fb3d: dtach on the machine holds a terminal's program; its start line runs once
 const { hasWriterSweep } = require('../resume-store'); // B-fb3d: a terminal's harness may declare no sweep of its own
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
@@ -213,7 +213,7 @@ function dialLadder(c) {
               // { sid }: a chat goes into it. The rule: src/spawn/line.js asksRun, runVerdict; a terminal's start attaches to none (`terminal`)
               const chatThere = async (o = {}) => {
                 const press = !(ws && ws._headless === true); if (!asksRun(data, { press })) return null;
-                const k = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy }).catch((e) => ({ error: true, reason: String((e && e.message) || e) }));
+                const k = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy, ...endWaitOf(data, ws, h.name) }).catch((e) => ({ error: true, reason: String((e && e.message) || e) }));
                 return runVerdict(k, { data, h, press, creator: ws, ...o });
               };
               // A LOOK FOR A LIVING HOLDER (B-fb3d; dial-holds.js `find`) that lets nothing start, by its own words → true: the socket is answered
@@ -269,8 +269,7 @@ function dialLadder(c) {
               const back = data.heldSid || null; let heldSid = null;
               if (data.resume && data.resumeId && !data.fork && dialBridge.holds && /^[\w-]+$/.test(data.resumeId)) {
                 // an end of that program is still out (a Terminate whose window went by itself meanwhile): waited for, and the window that waits says so (row B-ce17)
-                const wait = (o) => { try { ws.send(JSON.stringify({ type: 'create-waiting', reqId: data.reqId, what: 'end', waitsFor: h.name, ...o })); } catch { } };
-                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, account: data.accountId || null, back, end: endAsked, onWait: (ms) => wait(ms ? { ms } : { done: true }) });
+                const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, account: data.accountId || null, back, end: endAsked, ...endWaitOf(data, ws, h.name) });
                 if (heldSays(k)) return;
                 if (k.sid) { heldSid = k.sid; console.log(`[dial] the held terminal ${k.sid} runs ${data.resumeId.slice(0, 8)} — attaching, nothing started`); }
                 if (k.sid) {   // the program's own account, as this hub has it on record, or not known; what else it runs with nobody has read: never this start's
@@ -399,7 +398,7 @@ function dialLadder(c) {
               // history window's Resume, a reply in For you, «Resume all», a wake) is refused by name. One whose end is owed, or that this very press asks to end, is ended first, by its record
               const heldThere = async () => {   // → true: the socket is answered
                 if (!dialKeeperSid && data.resume && data.resumeId && !data.fork && dialBridge?.holds && /^[\w-]+$/.test(data.resumeId)) {
-                  const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, look: true, end: endAsked });
+                  const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, look: true, end: endAsked, ...endWaitOf(data, ws, h.name) });
                   if (!(k && k.refused && k.refused.code === 'windows_no_shell') && heldSays(k)) return true;   // (no shell on that Windows machine: it holds no terminal either)
                 }
                 return false;

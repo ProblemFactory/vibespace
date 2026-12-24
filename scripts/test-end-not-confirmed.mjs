@@ -14,6 +14,8 @@
 //   ⑤ a chat this machine's own agent holds: an end that is not confirmed, or refused at the second ask, is said to the person, once, in the reader's language
 //   ⑥ the stop of a held terminal that waited until the hub could read its machines: a Resume waits for that one too (RED: it is not known to be out); one that
 //      cannot be written as owed is refused before anybody is asked, with the doubt where its row went meanwhile (RED: without it)
+//   ⑦ a held terminal's end and a chat's (row B-a621), of one conversation, both out: the Resume waits for each by its own kind, and for the two together thirty
+//      seconds at most, never twice (RED: the second wait is given a bound of its own); its window says each wait
 import './scratch.mjs';   // FIRST (§113): the re-home before any of this suite's code
 import { REPO, SHORT, activeSessions, cleared, conv, copies, doorOf, hub, quietly, require, sleep, until } from './lib/conversation-end-hub.mjs';
 import fs from 'node:fs';
@@ -46,13 +48,13 @@ function machineOf({ answers, as = 'LIVE' }) {
   return m;
 }
 let n = 0;
-/** THE RESUME of that conversation, by the real start on a paired machine; its window is seated as the hub seats one that opened */
-function resumeOf(h, X) {
+/** THE RESUME of that conversation, by the real start on a paired machine (`lib`: a copy of it; `look`: more of the hub's list of machines); its window is seated as the hub seats one that opened */
+function resumeOf(h, X, { lib = DL, look = {} } = {}) {
   const id = `sess-new-${++n}`, sent = [], session = { _startedByKey: false }, dir = path.join(h.root, 'agentd'), cfgFile = path.join(dir, `session-${id}.json`), r = { id, sent, done: false };
-  const ctx = { hosts: { askDtach: () => new Promise(() => { }), findKeeperFor: async () => null }, path, fs, os, AGENT_BIN_DIR: '/x/bin', EDITOR_CMD: '/x/code', PORT: 3999, ownerWriteRefusal: () => null, cliConfigPlanB64: () => '', serverSetting: () => undefined,
+  const ctx = { hosts: { askDtach: () => new Promise(() => { }), findKeeperFor: async () => null, ...look }, path, fs, os, AGENT_BIN_DIR: '/x/bin', EDITOR_CMD: '/x/code', PORT: 3999, ownerWriteRefusal: () => null, cliConfigPlanB64: () => '', serverSetting: () => undefined,
     ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), NODE_CMD: '/n/node', agentdRemote: { lockedWhy: () => null, agentdDir: dir, attachBundle: '/a/attach.js' }, dialBridge: { ensure: async () => 41234, holds: X } };
   r.over = (async () => {
-    await DL.terminal({ ctx, execFileAsync: async () => ({ stdout: '' }), ws: { send: (m) => sent.push(JSON.parse(m)) }, data: { reqId: 7, resume: true, resumeId: 'conv-1' }, id, backend: 'claude', SP: {}, sessionMode: 'terminal', session, cwd: '/w', spawnAccount: null, integrationOn: false,
+    await lib.terminal({ ctx, execFileAsync: async () => ({ stdout: '' }), ws: { send: (m) => sent.push(JSON.parse(m)) }, data: { reqId: 7, resume: true, resumeId: 'conv-1' }, id, backend: 'claude', SP: {}, sessionMode: 'terminal', session, cwd: '/w', spawnAccount: null, integrationOn: false,
       spawnBrowserPre: '', needsClaudeLoginHelper: false, sweepOpts: () => ({}), h: FAR, shq: (x) => `'${String(x)}'`, rcmd: 'claude', rargs: [], spawnCmd: 'claude', spawnArgs: ['--a-typed-prompt'], spawnEnvPairs: [], spawnCwd: '/w' });
     let cfg = null; try { cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8')); } catch { }
     r.started = !!cfg && J(cfg.pty).includes('--a-typed-prompt'); r.met = !!cfg && !r.started ? session.keeperSid : null; r.done = true;
@@ -193,6 +195,32 @@ console.log('\n— ⑥ the stop that waited until the machines could be read');
   const eg = [await early('early-gone', true), await early('early-stands', false), await early('early-red', true, wsCopy([["reason: rowGone() ? 'not-found' : 'not-confirmed', ...(rowGone() ? { unconfirmed: true } : {}) };", "reason: rowGone() ? 'not-found' : 'not-confirmed' };"]], 'early-unsaid'))], SAID = 'kill-unconfirmed:h-far';
   ok(J(eg) === J([[false, 'not-found', true, 0, SAID], [false, 'not-confirmed', false, 0, SAID], [false, 'not-found', false, 0, SAID]]), '⑥ …an end that cannot even be written as owed is refused before its machine is asked: «not found» where its row went meanwhile, with it that the program is not confirmed gone; «not confirmed» where the row stands; RED (the doubt not handed on, a copy): a plain «not found»', eg);
   ok(J(on) === '[true,"","out,stop,forget,over"]' && J(off) === '[true,"","stop,forget"]', '⑥ its machine is asked once the hub can read its machines, and that end is out until its answer is home, so a Resume that finds the program waits for it; RED (a copy): it is asked, and no Resume could know', { on, off });
+}
+
+console.log('\n— ⑦ a held terminal\'s end and a chat\'s, of one conversation, both out');
+{
+  const { HostManager: HM } = require(path.join(REPO, 'src/hosts.js')), { RUN_LOOK_END } = require(path.join(REPO, 'src/writer-sweep.js')), LN = require(path.join(REPO, 'src/spawn/line.js')), text = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+  const waitsOf = (sent) => sent.filter((x) => x.type === 'create-waiting').map((x) => (x.done ? 'over' : x.ms)), chatAt = (o) => ({ endOutMs: 30000, get: () => FAR, invalidateDiscovery() { }, endOut: HM.prototype.endOut, findKeeperFor: HM.prototype.findKeeperFor, _hostShell: async () => `${o.chat ? 'agentd|run-1\n' : ''}${RUN_LOOK_END}\n` });
+  const world = (tag) => { const h = hub(tag, 0), m = machineOf({ answers: [] }), o = { chat: true }, look = chatAt(o), X = DH.create({ rootDir: h.root, hosts: m.hosts, bridge: {}, activeSessions, locksOf: () => '', retryMs: 1e6, log() { } }); fs.mkdirSync(path.join(h.root, 'data', 'session-meta'), { recursive: true }); m.alive.set('h-two', RUNS); return { h, m, o, look, X }; };
+  /** both ends are out as the Resume is pressed; the terminal's comes first, then the chat's */
+  const both = async (tag, lib) => {
+    const { h, m, o, look, X } = world(tag); let held = null, chat = null; X.ending('h-two', () => new Promise((res) => { held = res; })); look.endOut(FAR.id, 'run-1', new Promise((res) => { chat = res; }));
+    const r = resumeOf(h, X, { lib, look });
+    try {
+      await until(() => r.sent.length > 0, 5000); await sleep(40); const first = waitsOf(r.sent).length, early = r.done; m.alive.clear(); held();
+      await until(() => r.done || r.sent.length > 2, 5000); await sleep(20); const second = waitsOf(r.sent).length, early2 = r.done; o.chat = false; chat(); await until(() => r.done, 5000);
+      return { first, second, early: early || early2, waits: waitsOf(r.sent), who: [...new Set(r.sent.map((x) => `${x.reqId} ${x.what} ${x.waitsFor}`))].join(), started: r.started, asked: m.asked.join() };
+    } finally { activeSessions.delete(r.id); }
+  };
+  const OWN = M.load('src/spawn/dial.js', anchored(text('src/spawn/dial.js'), 'press, by: ws && ws._actBy, ...endWaitOf(data, ws, h.name) }).catch(', 'press, by: ws && ws._actBy, ...endWaitOf({ reqId: data.reqId }, ws, h.name) }).catch(', 'a bound of its own'), 'own-bound');
+  const loud = quietly({ lines: [] }), [one, red] = await Promise.all([both('both-out', DL), both('both-out-red', OWN)]), told = (x) => x.first === 1 && x.second === 3 && !x.early && x.waits[0] === 30000 && x.waits[1] === 'over' && x.waits[3] === 'over' && x.waits.length === 4 && x.who === '7 end Far machine' && x.started && x.asked === 'find,find';
+  // …and with nothing left, neither look waits: nothing is met and nothing is started
+  const { X, look } = world('none-left'), said = [], frame = { reqId: 7 }, w = LN.endWaitOf(frame, { send: (x) => said.push(JSON.parse(x)) }, 'Far machine'); X.ending('h-two', () => new Promise(() => { })); look.endOut(FAR.id, 'run-1', new Promise(() => { }));
+  const spent = w.bound(20); await sleep(40); const none = [w.bound(30000), LN.endWaitOf(frame, null, 'x').bound(30000), await X.find(FAR.id, 'conv-1', { ...w }), await look.findKeeperFor(FAR.id, 'conv-1', { press: true, ...w })], other = LN.endWaitOf({ reqId: 8 }, null, 'x').bound(30000); loud();
+  ok(told(one) && one.waits[2] > 0 && one.waits[2] < 30000 && told(red) && red.waits[2] === 30000, '⑦ EACH WAIT IS FOR ITS OWN KIND, the terminal\'s end first, then the chat\'s, and the window says both; the second has what the first left of the thirty seconds; both over, a new start. RED (a bound of its own, a copy): thirty seconds more', { one, red });
+  ok(spent === 20 && none[0] === 0 && none[1] === 0 && J(none[2]) === J({ mayWrite: RUNS }) && none[3] && none[3].error && !none[3].sid && said.length === 0 && other === 30000, '⑦ the thirty seconds over: neither look waits again, each says that nothing may start; another create has its own', { none, said, other });
+  const asks = ['src/ws-create.js', 'src/spawn/ssh.js', 'src/spawn/dial.js'].flatMap((f) => text(f).split('\n').filter((l) => /hosts\.findKeeperFor\(|holds\.find\(/.test(l) && !/^\s*(\/\/|\*)/.test(l)));
+  ok(asks.length === 6 && asks.every((l) => l.includes(', ...endWaitOf(data, ws, ')), '⑦ every look a create makes for a program that still runs carries that one wait', asks.length);
 }
 cleared();
 report();
