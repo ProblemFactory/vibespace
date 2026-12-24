@@ -142,8 +142,8 @@ const isReminder = (j) => !!j && j.kind === 'cron' && !j.cmd && !!j.action && j.
 
 // ── THE REFUSAL's WORDS ── read by the agent, so English; the mode is called as its badge calls it, and each says what its person can do (the program's row, `nothing`)
 const REFUSED = 'mode_changes_nothing', ANOTHER = 'pick another mode in this chat';
-// a message sent while a turn runs waits in the program's own line, and the program begins its turn by itself, in the mode it was told last; so do the turns of a goal (主开发 r17094)
-const TURN_KEEPS = 'a mode picked while a turn runs counts from the first message sent when none runs any longer', NEXT_TURN = 'send a message once this turn has ended, which begins one in the mode picked (one sent before that waits in line and runs in the old mode, and so do the turns of a goal: clear a goal first)', LEAVE_TERMINAL = 'end this terminal and resume the conversation in another mode';
+// a message sent while a turn runs waits in the program's own line, and the program begins its turn by itself, in the mode it was told last; so do the turns of a goal (主开发 r17094). True of a WIDER pick alone: a narrower one is told to the program as it is picked, so where the answer is `late` nothing runs in the old mode behind this turn (AT_ITS_END)
+const TURN_KEEPS = 'a mode picked while a turn runs counts from the first message sent when none runs any longer', AT_ITS_END = 'send a message once this turn has ended, which begins one in the mode picked', NEXT_TURN = `${AT_ITS_END} (one sent before that waits in line and runs in the old mode, and so do the turns of a goal: clear a goal first)`, LEAVE_TERMINAL = 'end this terminal and resume the conversation in another mode';
 /** `did`: what was not done, a whole sentence · `person`: what the person can do beside changing the mode · `goOn`: what still works */
 function nothingSays(r, { backend, terminal = false, did = 'Nothing was done.', person = '', goOn = 'go on with what changes nothing' } = {}) {
   const said = (capsOf(backend).modeReach || {}).nothing, [face, way] = (!r.byHand && own(said, r.mode) && said[r.mode]) || [null, ANOTHER];
@@ -165,7 +165,7 @@ const KEPT = 'mode_keeps_folder', LATE = `this turn began in a mode in which nob
 function folderSays(r, { terminal = false, did = 'Nothing was done.', way = '', person = '' } = {}) {
   const mode = 'in a mode in which nothing outside its folder is changed without asking';
   const why = terminal ? `${r.mode || r.byHand ? `This terminal was started ${mode}, and VibeSpace` : 'No mode was picked for this terminal, so VibeSpace takes it for one in which nothing outside its folder is changed without asking, and'} hears neither a mode changed nor a yes given inside a terminal.` : `${r.turn ? 'This turn began' : 'This conversation is'} ${mode}, and nobody was asked about this${r.turn ? `; ${TURN_KEEPS}` : r.late ? `; ${LATE}` : ''}.`;
-  const can = [terminal ? LEAVE_TERMINAL : r.turn || r.late ? NEXT_TURN : ANOTHER, person].filter(Boolean).join('; or ');
+  const can = [terminal ? LEAVE_TERMINAL : r.turn ? NEXT_TURN : r.late ? AT_ITS_END : ANOTHER, person].filter(Boolean).join('; or ');
   return `${did} ${why} ${way ? `${way} Where that cannot be done, tell` : 'Tell'} the user, who can ${can}. Running it again as it is changes nothing about that.`;
 }
 /** DOES THE SANDBOX A PROGRAM RUNS ITS COMMANDS IN WORK WHERE THIS CONVERSATION RUNS? (`fence` above) Its adapter holds the hub's own check of this machine (row B-73e4, src/server/cli-env.js), asked at each call: that
@@ -190,7 +190,7 @@ const jobDoor = (adapters) => (s) => {
   const asked = !r.never && yesBeside(s, '') ? 'the yes your person gave is not one to this very job.' : !r.never && otherYes(s, JOB_TOOL) ? 'a yes to a sub-agent\'s command does not count here, so run it from this conversation itself.' : 'nobody was asked about this one.';
   const did = `Nothing was made. A job runs outside the sandbox your own commands run in, and ${asked}`, turn = r.turn ? ` This turn began in a mode in which nothing outside its folder is changed without asking; ${TURN_KEEPS}.` : '', person = `your person, who can ${r.turn ? NEXT_TURN : ANOTHER}`;
   if (r.never) return { code: KEPT, error: `${did} In this mode you cannot ask for that.${turn} Tell ${person}.` };
-  if (r.late) return { code: KEPT, error: `${did} You cannot ask for that now: ${LATE}. Tell your person, who can ${NEXT_TURN}. In the turn that begins then, run the same command again and ask to leave the sandbox for it: with a yes the job is made.${JOB_YES}` };
+  if (r.late) return { code: KEPT, error: `${did} You cannot ask for that now: ${LATE}. Tell your person, who can ${AT_ITS_END}. In the turn that begins then, run the same command again and ask to leave the sandbox for it: with a yes the job is made.${JOB_YES}` };
   return { code: KEPT, error: `${did} Run the same command again and ask to leave the sandbox for it: your person is asked in this chat, and with a yes the job is made.${JOB_YES}${turn} If nobody is asked, tell ${person}.` };
 };
 

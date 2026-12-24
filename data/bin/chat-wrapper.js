@@ -738,7 +738,8 @@ function flushRefused() {
 }
 /** A TURN WHOSE OPENING MESSAGE CAME BACK is over, and no CLI says so: the state word is said here (row B-a134). A hub that heard one from this
  *  conversation takes a turn for over at that word alone; one that heard none is not told one its CLI does not say. NOT where the CLI's own last word is a
- *  busy one: a helper of an earlier turn still works, or asks for a permission, and the CLI says its idle itself when that is over. `webui_unsent`: nothing
+ *  busy one: a helper of an earlier turn still works, or asks for a permission, and the CLI says its idle itself when that is over. One that has said no word yet, as behind a jump's kill (null), is not busy: the word is said, so this asks
+ *  for the two busy ones and never for «idle». `webui_unsent`: nothing
  *  of that turn reached the CLI, so it left nothing running */
 function saysIdle() { if (stateProven && cliState !== 'running' && cliState !== 'requires_action') record('system', { subtype: 'session_state_changed', state: 'idle', session_id: convId, webui_unsent: true }); }
 /** the line whose forwarding opened the turn is taken back before the CLI began it: the opening goes with it → did it? */

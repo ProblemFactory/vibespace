@@ -820,7 +820,7 @@ function liveTurnEffort() {
 }
 
 function buildTurnContext(turnId) {
-  const under = turnUnder || threadUnder();   // THE ONE BOOK of what a turn runs under. A turn of ours: what its message came in under (`standing`), whatever was picked since; one the program began: what the thread was told
+  const under = turnUnder || { ...threadUnder(), ...(itsOwn.id === turnId ? { permission: itsOwn.permission } : {}) };   // THE ONE BOOK of what a turn runs under. A turn of ours: what its message came in under (`standing`), whatever was picked since; one the program began: what the thread was told, its mode as it stood when the turn began (this record may be written again while it runs, and a mode told since is the next one's)
   return {
     turn_id: turnId,
     cwd: meta.cwd,
@@ -1483,6 +1483,7 @@ function handleNotification(method, params) {
     const answered = startAnswered && startAnswered.id === currentTurnId ? startAnswered.under : null;   // the answer may come first
     activeTurnOwned = turnStartsInFlight > 0 || !!answered;
     turnUnder = answered || (activeTurnOwned ? startUnder : null);
+    if (!turnUnder) itsOwn = { id: currentTurnId, permission: threadUnder().permission };
     turnEffort = turnUnder ? turnUnder.level || turnUnder.threadEffort || '' : threadEffort || effort || '';
     meta.effort = turnEffort;
     noteTurnBegun(currentTurnId);
@@ -2125,7 +2126,7 @@ async function startPeerTurn(text, as) {
 let stylesOut = 0;
 function styleAsked(v) { if (!stylesOut++) styleBefore = threadStyle; threadStyle = v; }
 function styleAnswered(v, taken) { stylesOut--; if (taken) styleBefore = v; if (!stylesOut) threadStyle = styleBefore; }
-let startUnder = null, startAnswered = null, turnUnder = null;   // what our start that is out goes under; {id, under} of the last one answered; what the turn it began runs under (none: the program began it)
+let startUnder = null, startAnswered = null, turnUnder = null, itsOwn = { id: null, permission: null };   // what our start that is out goes under; {id, under} of the last one answered; what the turn it began runs under (none: the program began it); the last turn that the program began, and the mode the thread stood at then
 async function beginTurn(text, attachments, msgId, as = standing(), goes = null) {
   if (!meta.threadId) throw new Error('No threadId available for turn/start');
   const input = encodeUserInput(text, attachments);
