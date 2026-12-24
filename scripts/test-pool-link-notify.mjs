@@ -147,7 +147,7 @@ const MUT = mutantCopies('badge-link', REPO);
 {
   const src = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   const NOTIFY = /\n[ \t]*this\._notifyLinks\(\);[^\n]*(\n[ \t]*return link;)/;
-  ok(gateOf(NOTIFY.test(src)) && src.match(/this\._notifyLinks\(\);/g).length === 4, 'the notify is spelled once in ensureSessionPoolLink (+ once in noteCkptMeasured — B-437e U1: the files check\'s state rides the session list, + once in linksListed and once in _tellShown — B-54e3 U1c: a link a listing no longer holds; a read that shows another member, whoever read it) — the control patches exactly it');
+  ok(gateOf(NOTIFY.test(src)) && src.match(/this\._notifyLinks\(\);/g).length === 5, 'the notify is spelled once in ensureSessionPoolLink (+ once in noteCkptMeasured — B-437e U1: the files check\'s state rides the session list, + once in linksListed and once in _tellShown — B-54e3 U1c: a link a listing no longer holds; a read that shows another member, whoever read it, + once in linksRound: what one round of the links\' beat gathered) — the control patches exactly it');
   const { AccountManager: Pre } = MUT.load('src/accounts.js', editAnchor(src, NOTIFY, '$1', "src/accounts.js"), 'pre-fix');
   const { am, B, pool, seen } = mk(Pre);
   await settledOf(am, '§3');   // r4434: the set-up settled — never one tick
@@ -178,7 +178,7 @@ console.log('§4 the writer census');
   });
   ok(sites.length >= 4 && verdictOf(judged.every((s) => s.ok)), `every re-point of a pool link in accounts.js notifies (${judged.map((s) => `${s.method}:${s.line}${s.by !== s.method ? ' via ' + s.by : ''}`).join(', ')})`, judged.filter((s) => !s.ok));
   ok(verdictOf(/this\._noteSlot\(\{ sessionId: sessKey, poolId, from, to: memberId, why \}\);\s*\n\s*this\._notifyLinks\(\);\s*\n\s*return link;/.test(bodyOf('ensureSessionPoolLink'))), 'ensureSessionPoolLink: re-point → slot row → notify → return (the ONE per-session writer)');
-  ok(verdictOf(/if \(listed\) this\._tellShown\(poolId, sessionId, before\);/.test(bodyOf('noteDeviceRepoint'))) && verdictOf(/this\._notifyLinks\(\);\s*\n\s*if \(sessKey == null\) \{[^\n]*this\._notifyRowsSoon\(\); \}/.test(bodyOf('_tellShown'))) && verdictOf(/this\._tellShown\(poolId, sessKey, before\);/.test(bodyOf('_landLink'))), 'noteDeviceRepoint, and each read of a link that lands: where what a list shows changed → the links hook, a default\'s → the accounts list too');
+  ok(verdictOf(/if \(listed\) this\._tellShown\(poolId, sessionId, before\);/.test(bodyOf('noteDeviceRepoint'))) && verdictOf(/this\._notifyLinks\(\);\s*\n\s*if \(sessKey == null\) \{[^\n]*this\._notifyRowsSoon\(\); \}/.test(bodyOf('_tellShown'))) && verdictOf(/this\._tellShown\(poolId, sessKey, before, words\);/.test(bodyOf('_landLink'))) && verdictOf(/if \(words\) words\.links = true; else this\._notifyLinks\(\);/.test(bodyOf('_tellShown'))) && verdictOf(/finally \{ words\.told\(\); \}/.test(fs.readFileSync(path.join(REPO, 'src/server/pool-links-beat.js'), 'utf8'))), 'noteDeviceRepoint, and each read of a link that lands: where what a list shows changed → the links hook (the beat\'s once a round, at its end), a default\'s → the accounts list too');
   ok(gateOf(/setImmediate\(/.test(bodyOf('_notifyLinks'))) && verdictOf(/this\._linksNotifyArmed/.test(bodyOf('_notifyLinks'))), '_notifyLinks coalesces a burst (one armed setImmediate)');
   // no other server file re-points a pool credential link (browser-env re-points BROWSER config links; the
   // daemon's reflex runs on the device and lands here through noteDeviceRepoint)

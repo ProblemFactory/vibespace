@@ -1470,7 +1470,7 @@ console.log('㉗ THE LIST OF CONVERSATIONS ASKS NO LINK OF THE DISK — whom a c
   const rd = await roads(AccountManager);
   ok(rd.bad === '', 'the hub\'s clock stepped back, a link gone before anything read it, one the sweep took, a conversation\'s own link that names no account, a pool\'s own link gone or naming no account, a pool removed, an ended conversation\'s link removed off the loop: the lists show what the links say, told once each; the start\'s sweep asks no link', rd);
   for (const [road, from, to, words, tag = road] of [
-    ['clock', 'this._links.word(poolId, this._linkName(sessionId), to) ?', '(this._links.wrote(poolId, this._linkName(sessionId), to), false) ?', 'believes a device\'s late word shows a member the link has left'],
+    ['clock', 'this._links.word(poolId, this._linkName(sessionId), to)) this._askLink', '(this._links.wrote(poolId, this._linkName(sessionId), to), false)) this._askLink', 'believes a device\'s late word shows a member the link has left'],
     ['away', 'this._links.shown(poolId, name) === raw) return', '(this._links.shown(poolId, name) || null) === raw) return', 'takes «never told» for «not there» tells nobody that the member it showed is gone'],
     ['default', 'sub = path.basename(this._readLink(id, null, lp));', 'sub = path.basename(RR.readlink(lp));', 'keeps nothing of a default it read goes on showing its member'],
     ['nobody,default', '    if (!start || !this._poolOfLinks(poolId)) return false;\n', '    if (!start || !this._poolOfLinks(poolId) || (ans.to && !this.get(ans.to))) return false;\n', 'keeps nothing where a link names no account goes on showing the member before'],

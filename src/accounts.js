@@ -138,9 +138,9 @@ const { publicNameOf, maskDefaultKeyName } = require('./key-names.js');
 const SAVES = new (require('async_hooks').AsyncLocalStorage)();
 /** run `fn` with `ctx` ({ saves: 0 }) as the saves' context — the count of the saves made in fn's async chain lands in ctx.saves */
 function countingSaves(ctx, fn) { return SAVES.run(ctx, fn); }
-/** B-b189: a link reader's «nobody», with its reason for a caller that asks why (see poolCurrentFor's `told`) */
 /** B-54e3 U1c: an answer of the links' keeper that names no member. Reading one off it throws: neither «nobody» nor «not known» can pass for a name */
 const noMember = (o) => Object.freeze(Object.defineProperty(o, 'member', { get() { throw new Error(`this answer names no member (${o.nobody || o.unknown})`); } }));
+/** B-b189: a link reader's «nobody», with its reason for a caller that asks why (see poolCurrentFor's `told`) */
 const nobodyFor = (told, why, e = null, own = false) => { if (told) { told.why = why; told.code = (e && (e.code || e.name)) || null; told.own = own; } return null; };
 class AccountManager {
   constructor({ dataDir, onChange, onSessionLinks, platform = process.platform, oatFixture = null, mintFixture = null, ckptFixture = null, safeFs = null, displayMaxAgeMs = 60000, storeWriter = null, linkClocks = null }) {
@@ -3368,12 +3368,10 @@ class AccountManager {
    *
    *  THE WORD IS A REASON TO READ, NEVER THE ANSWER (B-54e3 U1c, 主开发 r15972): the link lies on this very disk, and the word comes late.
    *  Where it says something else than what is kept, the link is not known until a read that begins now has landed (the beat's reader);
-   *  no instant of the word is compared with ours. `onLanded(member id | null)`: whom the link names once it is known again — null where
-   *  it could not be read, or names nobody. */
-  noteDeviceRepoint({ link = null, poolId = null, from = null, to = null, at = Date.now(), why = 'sealed-orders', onLanded = null } = {}) {
-    const landed = (m) => { const f = onLanded; onLanded = null; if (typeof f === 'function') { try { f(m); } catch { } } };   // once, whatever this answers
+   *  no instant of the word is compared with ours. */
+  noteDeviceRepoint({ link = null, poolId = null, from = null, to = null, at = Date.now(), why = 'sealed-orders' } = {}) {
     try {
-      if (!to || !poolId) { landed(null); return null; }
+      if (!to || !poolId) return null;
       let sessionId = null;
       const lp = String(link || '');
       if (lp && path.dirname(lp) === this.poolLinksDir(poolId)) sessionId = path.basename(lp);
@@ -3381,8 +3379,7 @@ class AccountManager {
       const fromId = fromBase && this.get(fromBase) ? fromBase : null; // unresolvable ⇒ say nothing, never guess
       const ts = Number(at) || Date.now();
       const listed = this._poolOfLinks(poolId), before = listed && this.linkShown(poolId, sessionId);
-      const asks = listed && this._links.word(poolId, this._linkName(sessionId), to) ? this._askLink(poolId, sessionId) : Promise.resolve();
-      asks.then(() => { const k = listed ? this._links.known(poolId, this._linkName(sessionId)) : {}; landed(k.to && this.get(k.to) ? k.to : null); });
+      if (listed && this._links.word(poolId, this._linkName(sessionId), to)) this._askLink(poolId, sessionId);
       let seen = false;
       try { seen = this.slotTransitions.all().some((r) => r.at === ts && r.to === to && (r.sessionId || null) === sessionId); } catch (e) { if (!isLedgerHeld(e)) throw e; }   // HELD: the dedup cannot look — the row appends (an identical row is one fact to every reader)
       if (seen) return null;
@@ -3392,7 +3389,7 @@ class AccountManager {
       // read's landing, or here where nothing was kept of the link and the record's row answers for it
       if (listed) this._tellShown(poolId, sessionId, before);
       return row;
-    } catch { landed(null); return null; }
+    } catch { return null; }
   }
   /** The real account THIS session bills to: its own link's target, else the
    *  pool default. The link IS the state at both granularities.
@@ -3506,39 +3503,43 @@ class AccountManager {
     return to;
   }
   /** one read's answer lands ({ to } | { gone } | { code }, with its start): the keeper judges whether it is new; the pages are told only where
-   *  what a list SHOWS changed. → whether what is kept of the target changed */
-  _landLink(poolId, sessKey, ans, start) {
+   *  what a list SHOWS changed. `words`: the beat's round, whose words are gathered (linksRound). → whether what is kept of the target changed */
+  _landLink(poolId, sessKey, ans, start, words = null) {
     if (!start || !this._poolOfLinks(poolId)) return false;
     if (sessKey != null && !this._linksItsOwn(poolId)) return false;   // such a harness's folder is never listed: «not there» of each conversation it ever had would stay for good, and nobody reads it
     const name = this._linkName(sessKey), raw = ans.gone ? null : ans.to;
     if (ans.code || this._links.shown(poolId, name) === raw) return this._links.landLink(poolId, name, ans, start);   // nothing a list shows can change
     const before = this.linkShown(poolId, sessKey), moved = this._links.landLink(poolId, name, ans, start);
-    this._tellShown(poolId, sessKey, before);
+    this._tellShown(poolId, sessKey, before, words);
     return moved;
   }
-  _tellShown(poolId, sessKey, before) {
+  _tellShown(poolId, sessKey, before, words = null) {
     const now = this.linkShown(poolId, sessKey);
     if (now.id === before.id && now.own === before.own) return;
-    this._notifyLinks();
+    if (words) words.links = true; else this._notifyLinks();
     if (sessKey == null) { this._displayRead(this.get(poolId), { after: this._display.clock() }); this._notifyRowsSoon(); }   // the accounts list's «current», and the sign-in files behind the link
   }
   /** THE BEAT's HANDS ON THIS STORE (src/server/pool-links-beat.js). The places it reads: each pool that has links, its default's and the folder of its
    *  conversations' (null: this harness's process reads none) */
   linkPlaces() { return this._state.accounts.filter((a) => a && this._acctType(a) === 'pooled' && !this.memberBoundPool(a)).map((a) => ({ poolId: a.id, link: this._poolLinkDir(a), dir: capsOf(this._acctBackend(a) || 'claude').planC ? this.poolLinksDir(a.id) : null })); }
   linkReadBegins() { return this._links.begin(); }
+  /** ONE ROUND's WORDS TO THE PAGES (主开发 r17234): each answer lands by itself, a turn of the loop apart, and each changed link sent the whole list. What a
+   *  round changed is gathered in the object this hands out, and its `told()` sends the list once; a write of this hub meanwhile tells at once, as ever */
+  linksRound() { const words = { links: false, told: () => { if (words.links) { words.links = false; this._notifyLinks(); } } }; return words; }
   /** …a link it read (`sessKey` null: the pool's default). A target that was not compared with the slot record yet is compared now, and where the
    *  record names another member (or has no row of that name in that pool) the link's row is written — else a cost goes to the member before.
    *  Compared once a target, and again after every row and every write of this hub (_noteSlot, noteDeviceRepoint, _takeLink); a row the
    *  record could not take is asked for at the next beat (a line the disk refuses is its own queue's).
    *  B-87fd (3), r6642 (2), THE CHECK AT A START, is this comparison over the first beat's answers (`why` 'start-check'); a move another hand
-   *  made later is 'beat-check'. A held ledger writes nothing (said once): asked again at the next beat. → { moved, rowed } */
-  linkLanded(poolId, sessKey, ans, start, { why = 'beat-check' } = {}) {
-    const moved = this._landLink(poolId, sessKey, ans, start), name = this._linkName(sessKey), key = `${poolId}|${name}`, st = this.slotTransitions;
+   *  made later is 'beat-check'. Either row says `seen`: its moment is that of this look, never that of the move (src/slot-transitions.js seenOnly).
+   *  A held ledger writes nothing (said once): asked again at the next beat. → { moved, rowed } */
+  linkLanded(poolId, sessKey, ans, start, { why = 'beat-check', words = null } = {}) {
+    const moved = this._landLink(poolId, sessKey, ans, start, words), name = this._linkName(sessKey), key = `${poolId}|${name}`, st = this.slotTransitions;
     const to = this._links.known(poolId, name).to; let rowed = false;
     if (!to || !this.get(to) || this._linkRowed.get(key) === to || !st || typeof st.latestAt !== 'function') return { moved, rowed };
     try {
       const r = st.latestAt(sessKey, { poolId }), was = r && !r.unplaced && (sessKey == null || r.scope === 'session') ? r.id : null;
-      if (was !== to) rowed = !!st.record({ sessionId: sessKey, poolId, from: was, to, at: Date.now(), why });
+      if (was !== to) rowed = !!st.record({ sessionId: sessKey, poolId, from: was, to, at: Date.now(), why, seen: true });
       if (was === to || rowed) this._linkRowed.set(key, to);
       this._linkRowsHeld = false;
     } catch (e) {
@@ -3548,7 +3549,7 @@ class AccountManager {
     return { moved, rowed };
   }
   /** …and a folder it listed (`names`, or { code }): a link it no longer holds is not there */
-  linksListed(poolId, names, start) { if (this._poolOfLinks(poolId) && this._links.landList(poolId, names, start)) this._notifyLinks(); }
+  linksListed(poolId, names, start, { words = null } = {}) { if (this._poolOfLinks(poolId) && this._links.landList(poolId, names, start)) { if (words) words.links = true; else this._notifyLinks(); } }
   /** the read a device's word, or a removal the disk refused, asks for: `reader(poolId, sessKey)` settles when it has landed or its bound is over */
   setLinkReader(reader) { this._linkReader = typeof reader === 'function' ? reader : null; }
   _askLink(poolId, sessKey) {

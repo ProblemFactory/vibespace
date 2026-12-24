@@ -230,7 +230,7 @@ const { UsageAnchors, identityKeyFor, costBetweenMulti } = require('../usage-anc
 // Every re-point now appends {sessionId, from, to, at, why} here, so the past
 // is a lookup. Bounded + archive-never-destroy: src/slot-transitions.js.
 const { SlotTransitions } = require('../slot-transitions.js');
-const { isLedgerHeld } = require('../slot-transitions.js');   // B-f276 slot-ledger-gap: the held ledger's one answer (every caller of its doors asks it)
+const { isLedgerHeld, seenOnly } = require('../slot-transitions.js');   // B-f276 slot-ledger-gap: the held ledger's one answer (every caller of its doors asks it); `seenOnly`: a row that says when a link was SEEN moved, never when it moved
 // THE credential-state readers, BOTH of them (src/login-state.js documents the
 // split): `loginState` answers for a credential SLOT — the file a re-pointed
 // symlink hands a running CLI — and `accountLoginState` answers for an ACCOUNT,
@@ -564,14 +564,10 @@ async function pushSealedOrders(poolId) {
     // confident wrong answer about the exact window (server down) where late
     // attribution has nothing else to go on. accounts.js stays the single
     // writer; the event already carries every field it needs.
-    // B-54e3 U1c (主开发 r16656): the words come late (the hub was down, or not attached), and the link may have moved since. The LAST word of each link is
-    // said once that link was read, with the member it names NOW (its own word where the read did not land); an earlier one says its own.
-    const lastOf = new Map(events.map((ev) => [`${ev.poolId}|${ev.link || ''}`, ev]));
     for (const ev of events) {
-      const say = (to) => sayPoolNotice('sealed-orders-' + ev.ts, said(PNK.sealed, { pool: accounts.get(ev.poolId)?.name || ev.poolId, to: accounts.get(to)?.name || to }), { level: 'warn' });   // r8373: its Chinese is now its zh row
-      const last = lastOf.get(`${ev.poolId}|${ev.link || ''}`) === ev; if (!last) say(ev.to);
+      sayPoolNotice('sealed-orders-' + ev.ts, said(PNK.sealed, { pool: accounts.get(ev.poolId)?.name || ev.poolId, to: accounts.get(ev.to)?.name || ev.to }), { level: 'warn' });   // r8373: its Chinese is now its zh row
       try { console.log('[sealed-orders] device-executed fallback switch:', JSON.stringify(ev)); } catch { }
-      try { accounts.noteDeviceRepoint({ link: ev.link, poolId: ev.poolId, from: ev.from, to: ev.to, at: ev.ts, why: 'sealed-orders', ...(last ? { onLanded: (now) => say(now || ev.to) } : {}) }); } catch { }
+      try { accounts.noteDeviceRepoint({ link: ev.link, poolId: ev.poolId, from: ev.from, to: ev.to, at: ev.ts, why: 'sealed-orders' }); } catch { }
     }
     // THE ACK WAITS FOR THE DISK (主开发 r15162 (c)): the device clears its log at it, and a row is only QUEUED in this turn (B-574d) — a
     // hard kill after an earlier ack lost the move for good. Not written ⇒ no ack: the device keeps its rows and tells them again with the
@@ -2811,7 +2807,7 @@ function rejectionStampFor(session, at = Date.now()) {
       if (r.at <= t0) break;
       if (r.poolId && r.poolId !== poolId) continue;
       if (!r.from || r.from === r.to) continue;
-      if (own ? r.sessionId === sid : !r.sessionId) return { unknown: `the conversation's link moved (${journalWordOf(r.from)} → ${journalWordOf(r.to)} at ${OF.when(r.at)}) while its turn's requests were out — the hub cannot tell which sign-in the refused request used` };
+      if (own ? r.sessionId === sid : !r.sessionId) return { unknown: `the conversation's link moved (${journalWordOf(r.from)} → ${journalWordOf(r.to)} ${seenOnly(r) ? 'by another hand, seen at' : 'at'} ${OF.when(r.at)}) while its turn's requests were out — the hub cannot tell which sign-in the refused request used` };
     }
   } catch { }
   return null;
@@ -3008,6 +3004,7 @@ function requestSlotFor(session, at = Date.now(), { requestOutAt = null } = {}) 
       if (r.at <= t) break;
       if (poolId && r.poolId && r.poolId !== poolId) continue;
       if (!r.from || r.from === r.to) continue;   // a row that moved nothing (a re-link to the same member) is no move: walk on to the first that did
+      if (seenOnly(r)) continue;   // …nor is the moment a link was seen moved by another hand: the request may have gone out on the member it was moved to
       if (hasOwnLink ? (sid && r.sessionId === sid) : !r.sessionId) first = r;
     }
     if (first && first.from && first.from !== first.to) {
@@ -3117,6 +3114,7 @@ function lastRepointRow(session, { at = Date.now(), minAt = at - readingLag.SHAD
       if (r.at > at) continue;
       if (r.at < minAt) break;
       if (poolId && r.poolId && r.poolId !== poolId) continue;
+      if (seenOnly(r)) continue;   // when a link was SEEN moved says nothing of when it moved
       if (hasOwnLink ? (sid && r.sessionId === sid) : !r.sessionId) { row = r; break; }
     }
     if (!row || !row.from || row.from === row.to) return null;

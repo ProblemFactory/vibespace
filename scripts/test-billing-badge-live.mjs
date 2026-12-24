@@ -142,7 +142,7 @@ const PRE = M.write('src/accounts.js', preSrc, 'pre-fix');
 const ROWS_CALLERS = [
   ['the kept sign-in facts\' landing (B-360d): onLanded → its landing counter + the rows road', /onLanded: \(\) => \{ this\._landedN = \(this\._landedN \|\| 0\) \+ 1; this\._notifyRowsSoon\(\); \}/],
   ['the home-storage reading\'s landing, only when its word changed (B-4373 slice 1b, 764408a09)', /if \(storageVerdictOf\(named, machine\) !== before\) this\._notifyRowsSoon\(\);/],
-  ['a pool\'s default link landing, only when what a list shows of it changed (B-54e3 U1c)', /if \(now\.id === before\.id && now\.own === before\.own\) return;\n    this\._notifyLinks\(\);\n    if \(sessKey == null\) \{[^\n]*this\._notifyRowsSoon\(\); \}/],
+  ['a pool\'s default link landing, only when what a list shows of it changed (B-54e3 U1c)', /if \(now\.id === before\.id && now\.own === before\.own\) return;\n    if \(words\) words\.links = true; else this\._notifyLinks\(\);\n    if \(sessKey == null\) \{[^\n]*this\._notifyRowsSoon\(\); \}/],
 ];
 const rowsCalls = (accSrc.match(/\._notifyRowsSoon\(/g) || []).length;
 check(`the rows road the control cuts has its ${ROWS_CALLERS.length} NAMED callers and no other — ${ROWS_CALLERS.map(([w]) => w).join('; ')} — ${rowsCalls} call(s) of it in src/accounts.js`,

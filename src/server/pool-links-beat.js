@@ -8,12 +8,14 @@
  * folder whose conversation is not held stays unread: nobody asks for it.
  *
  * THE BOUNDS. Each call goes through the file door in a lane of its own (src/safe-fs.js `links`: one worker thread, a call at a time) and has
- * 5 s. A folder where a call ran into that waits for the next beat; the other pools are read in the same round. A round has 25 s: past it, it
- * ends where it stands and the next begins there. One round at a time; a tick while one is out starts nothing. A thread ended with a call that
+ * 5 s. A folder where a call ran into that is left for that round; the other pools are read in it. The file door then refuses what hung by its
+ * name, 30 s the first time and twice as long each time after, up to 8 minutes: a folder that hung is asked again only then, not at the next
+ * beat, and what is known of its links grows older meanwhile. A round has 25 s: past it, it ends where it stands and the next begins there. One round at a time; a tick while one is out starts nothing. A thread ended with a call that
  * never came back stays until the system gives it back: with four of those nothing new is read, said once, and once when it reads again.
  *
  * EACH ANSWER LANDS BY ITSELF, with the start of its own read (accounts.linkLanded / linksListed judge whether it is new). An answer that did not
- * come leaves what was known: it only grows older, and whoever asks sees the age.
+ * come leaves what was known: it only grows older, and whoever asks sees the age. What the lists show of a round's changes goes to the pages
+ * ONCE, at the round's end (accounts.linksRound).
  */
 const EVERY_MS = 30e3, CALL_MS = 5e3, ROUND_MS = 25e3, ENDS_MOST = 4, ASIDE_MS = 1e3;
 const TEMP_NAME = /\.swap-[0-9a-f]+$/;   // a re-point's own name, there for a moment (src/account-material.js repointPoolSymlink)
@@ -42,11 +44,11 @@ function create({ accounts, door, held = () => [], aside = () => false, clock = 
   const codeOf = (e) => (e && (e.code || (e.safeFsTimeout ? 'timed-out' : e.name))) || 'error';
   const crowded = () => door.ends() >= ENDS_MOST;
   /** one link: read, and landed */
-  async function readOne(poolId, sessKey, at, why) {
+  async function readOne(poolId, sessKey, at, why, words = null) {
     const start = accounts.linkReadBegins();
     let ans, late = false;
     try { ans = { to: basename(await door.readlink(at)) }; } catch (e) { ans = e && e.code === 'ENOENT' ? { gone: true } : { code: codeOf(e) }; late = !!(e && e.safeFsTimeout); }
-    return { ...accounts.linkLanded(poolId, sessKey, ans, start, { why }), code: ans.code || null, late };
+    return { ...accounts.linkLanded(poolId, sessKey, ans, start, { why, words }), code: ans.code || null, late };
   }
   const basename = (t) => { const s = String(t).replace(/\/+$/, ''); return s.slice(s.lastIndexOf('/') + 1); };
 
@@ -62,7 +64,8 @@ function create({ accounts, door, held = () => [], aside = () => false, clock = 
     }
     return all;
   }
-  async function round() {
+  async function round() { const words = accounts.linksRound(); try { return await pass(words); } finally { words.told(); } }
+  async function pass(words) {
     const all = steps(); if (!all.length) return { asked: 0 };
     const at0 = from ? all.findIndex((s) => s.key === from) + 1 : 0, line = [...all.slice(at0), ...all.slice(0, at0)];
     const t0 = clock(), left = new Set(), bad = new Map(), seen = new Set(), sum = { asked: 0, moved: 0, rowed: 0, crowded: false }; let cut = false, last = from;
@@ -77,11 +80,11 @@ function create({ accounts, door, held = () => [], aside = () => false, clock = 
       if (s.folder) {
         const start = accounts.linkReadBegins(); let names;
         try { names = (await door.names(s.folder)).filter((n) => !TEMP_NAME.test(n)); } catch (e) { names = e && e.code === 'ENOENT' ? [] : { code: codeOf(e) }; if (e && e.safeFsTimeout) left.add(place); }   // no folder: no conversation has a link of its own
-        accounts.linksListed(s.poolId, names, start);
+        accounts.linksListed(s.poolId, names, start, { words });
         if (names.code && !bad.has(s.poolId)) bad.set(s.poolId, names.code);
         continue;
       }
-      const r = await readOne(s.poolId, s.sessKey, s.at, first ? 'start-check' : 'beat-check');
+      const r = await readOne(s.poolId, s.sessKey, s.at, first ? 'start-check' : 'beat-check', words);
       if (r.late && place) left.add(place);
       if (r.code && !bad.has(s.poolId)) bad.set(s.poolId, r.code);
       sum.moved += r.moved ? 1 : 0; sum.rowed += r.rowed ? 1 : 0;

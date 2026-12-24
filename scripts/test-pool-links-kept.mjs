@@ -6,14 +6,15 @@
 //   ② an older read behind a newer one lands nothing — a beat's, a deciding round's (its files read ahead of it), one behind a device's word
 //   ③ a removal stands against a read that was out; a removal HANDED OFF THE LOOP has two instants, and its floor is set at its landing
 //   ④ a device's word is a reason to read, never the answer
-//   ⑤ another hand's move is known after one beat: told once, its row written; an unchanged folder tells nobody
+//   ⑤ another hand's move is known after one beat: the pages told once a round, its row written (a Codex pool's default too; after a held record's lift); an unchanged folder tells nobody
 //   ⑥ a link or a folder that does not answer only grows older; a listed name whose first read failed is never «not there»
 //   ⑦ the age is that of the oldest fact the answer stands on
 //   ⑧ a call that never answers holds no other pool, no next beat and no deciding round; four threads out: nothing new is read, said once
 //   ⑨ the age on two clocks; a read held 40 s lands 40 s old
 //   ⑩ on the loop: the first beat, and a link another hand added, ask the disk nothing there
 //   ⑪ the shapes: a member read off an answer that names none throws; nobody in the product asks it yet; the writers are nine: eight in their own step, an end's removal at its ask and at its landing
-//   ⑫ the file door's two calls, and the notice a device's word brings: said at the landing, with the member the link names now
+//   ⑫ the file door's two calls, the notice of a device's own switch (the member the device chose), and the wiring
+//   ⑬ seen is not moved: a row the beat wrote says when the link was seen, and a request that went out before it is the link's
 // Every account, sign-in and folder is made up; the clocks are handed in; no leg waits for a tick of the beat.
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { mutantCopies } from './mutant-copy.mjs';
@@ -91,6 +92,17 @@ function beatOf(w, { door = handDoor(), held = [], B = BEAT, clock = undefined, 
   return { b, door, said, timers, beat: async () => { const s = await b.beat(); await turn(); return s; } };
 }
 const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
+/** THE POOLS' ENGINE over a world's store, with nothing else behind it */
+const ENG = 'src/server/usage-pool-engine.js', { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
+function engineOver(engMod, v, over = {}) {
+  fs.mkdirSync(path.join(v.dataDir, 'usage-cache'), { recursive: true });
+  return quietly(() => engMod.create({
+    app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: path.dirname(v.dataDir), USAGE_CACHE_DIR: path.join(v.dataDir, 'usage-cache'), activeSessions: new Map(), wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { },
+    serverNotice() { }, serverSetting: () => undefined, getAccounts: () => v.am, getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }),
+    getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
+    getAutoResume: () => ({ armIfEnabled() { return true; }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null }), getQuotaProbe: () => null, getSessionMetaStore: () => null, ...over,
+  }));
+}
 
 console.log('① ASKED FIRST, THEN THE DISK: after every writer the keeper names whom the link names; an unlink the disk refuses is never «gone»');
 {
@@ -108,11 +120,17 @@ console.log('① ASKED FIRST, THEN THE DISK: after every writer the keeper names
     // …the disk refuses the removal of a link: whatever the store asked, its program bills the member the link names
     const at = link('own'), un = fs.unlinkSync; fs.unlinkSync = function (p, ...a) { if (path.resolve(String(p)) === path.resolve(at)) throw Object.assign(new Error('a placed refusal'), { code: 'EACCES' }); return un.call(this, p, ...a); };
     let refused, asked; try { quietly(() => am.dropSessionPoolLink(P[0], 'own', fs.unlinkSync)); refused = says('own'); await am.linkSettled(P[0], 'own'); asked = says('own'); } finally { fs.unlinkSync = un; }
-    return { parted, steps: seen.size, refused, asked, disk: disk('own') };
+    // …and one of the start's sweep, made in its step
+    fs.unlinkSync = function (p, ...a) { if (path.resolve(String(p)) === path.resolve(at)) throw Object.assign(new Error('a placed refusal'), { code: 'EACCES' }); return un.call(this, p, ...a); };
+    let swept, sweptAsked; try { quietly(() => am.sweepSessionPoolLinks(new Set())); swept = says('own'); await am.linkSettled(P[0], 'own'); sweptAsked = says('own'); } finally { fs.unlinkSync = un; }
+    return { parted, steps: seen.size, refused, asked, swept, sweptAsked, disk: disk('own') };
   };
   const r = await scene(AccountManager);
   ok(Object.keys(r.parted).length === 0 && r.steps === 7, 'a start, a switch, the default\'s move with and without the links, an end, the start\'s sweep, a member\'s removal: the keeper and the disk name the same one, without a beat between', r);
   ok(r.refused === 'not known (unread EACCES)' && r.asked === 'B' && r.disk === 'B', 'a removal the disk refused: not known, and read at once — the link stands and names its member', r);
+  ok(r.swept === 'not known (unread EACCES)' && r.sweptAsked === 'B', '…also one a sweep asked for in its own step', r);
+  const g1 = await scene(amWith("    const away = !err || err.code === 'ENOENT';\n", '    const away = true;\n', 'swept-anyway'));
+  ok(g1.swept === 'A' && g1.disk === 'B', 'RED CONTROL: a copy whose sweep says «gone» after a refusal names the pool\'s default for it', g1);
   const g = await scene(amWith('landed(why ? { code: why } : null);', 'landed(null);', 'gone-anyway'));
   ok(g.refused === 'A' && g.disk === 'B', 'RED CONTROL: a copy that says «gone» after a refused removal names the pool\'s default for a conversation whose program bills another', g);
 }
@@ -172,7 +190,7 @@ console.log('② AN OLDER READ BEHIND A NEWER ONE LANDS NOTHING');
   };
   const wd = await worded(BEAT);
   ok(wd === 'not known (reading)', 'a read that was out when a device\'s word came lands nothing: the link is not known until a read that began after it', wd);
-  const wl = await worded(beatWith('    return { ...accounts.linkLanded(poolId, sessKey, ans, start, { why })', '    return { ...accounts.linkLanded(poolId, sessKey, ans, accounts.linkReadBegins(), { why })', 'word-overrun'));
+  const wl = await worded(beatWith('    return { ...accounts.linkLanded(poolId, sessKey, ans, start, { why, words })', '    return { ...accounts.linkLanded(poolId, sessKey, ans, accounts.linkReadBegins(), { why, words })', 'word-overrun'));
   ok(wl === 'B', 'RED CONTROL: a copy that lands it with the instant of its landing names the member the device moved it from', wl);
 }
 
@@ -218,29 +236,27 @@ console.log('④ A DEVICE\'S WORD IS A REASON TO READ, NEVER THE ANSWER');
 {
   const scene = async (AMC) => {
     const w = world({ AMC }), { am, id, P, place, link, says } = w, out = {}; for (const s of ['agrees', 'differs', 'lies', 'meanwhile', 'clock']) place(s, 'A');
-    const { beat, door } = beatOf(w); await beat(); const landed = [];
-    const word = (s, to, at = Date.now()) => quietly(() => am.noteDeviceRepoint({ link: link(s), poolId: P[0], from: am.subDir(id.A), to: id[to], at, onLanded: (m) => landed.push(`${s} ${w.nameOf(m)}`) }));
+    const { beat, door } = beatOf(w); await beat();
+    const word = (s, to, at = Date.now()) => quietly(() => am.noteDeviceRepoint({ link: link(s), poolId: P[0], from: am.subDir(id.A), to: id[to], at }));
     const calls = door.calls.length; word('agrees', 'A'); out.agrees = [says('agrees'), door.calls.length - calls].join();
     hand.move(link('differs'), am.subDir(id.B)); word('differs', 'B'); out.asked = says('differs'); await am.linkSettled(P[0], 'differs'); out.differs = says('differs');
     word('lies', 'C'); await am.linkSettled(P[0], 'lies'); out.lies = says('lies');   // the link moved on since: it says what it says
     word('meanwhile', 'B'); place('meanwhile', 'C'); await am.linkSettled(P[0], 'meanwhile'); out.meanwhile = says('meanwhile');
     { const real = Date.now; Date.now = () => real() - 3600e3; try { hand.move(link('clock'), am.subDir(id.B)); word('clock', 'B', Date.now()); } finally { Date.now = real; } await am.linkSettled(P[0], 'clock'); out.clock = says('clock'); }
-    await turn(); out.landed = landed.sort().join(' · ');
     return out;
   };
   const r = await scene(AccountManager);
   ok(r.agrees === 'A,0', 'a word that says what is known changes nothing and asks nothing', r);
   ok(r.asked === 'not known (reading)' && r.differs === 'B' && r.lies === 'A' && r.meanwhile === 'C' && r.clock === 'B', 'one that says something else: not known, then what the link says — also where the word is wrong, where a switch was made meanwhile, and where the clock was behind', r);
-  ok(r.landed === 'agrees A · clock B · differs B · lies A · meanwhile C', 'whoever waits for the landing is told once, with the member the link names', r.landed);
-  const b = await scene(amWith('      const asks = listed && this._links.word(poolId, this._linkName(sessionId), to) ? this._askLink(poolId, sessionId) : Promise.resolve();\n', '      this._links.wrote(poolId, this._linkName(sessionId), to); const asks = Promise.resolve();\n', 'word-believed'));
+  const b = await scene(amWith('      if (listed && this._links.word(poolId, this._linkName(sessionId), to)) this._askLink(poolId, sessionId);\n', '      this._links.wrote(poolId, this._linkName(sessionId), to);\n', 'word-believed'));
   ok(b.asked === 'B' && b.lies === 'C', 'RED CONTROL: a copy that believes the word names a member the link does not', b);
 }
 
 console.log('⑤ ANOTHER HAND ON THE FOLDER: known after one beat, told once, its row written; an unchanged folder tells nobody');
 {
-  const scene = async (AMC, { beats = true } = {}) => {
+  const scene = async (AMC, { beats = true, B = BEAT } = {}) => {
     const w = world({ AMC }), { am, id, P, place, link, says, told } = w; for (const s of ['moves', 'goes', 'stays']) place(s, 'A'); await am.displaySettled();
-    const { beat } = beatOf(w, { held: ['moves', 'goes', 'stays'] }); await beat(); await turn();
+    const { beat } = beatOf(w, { B, held: ['moves', 'goes', 'stays'] }); await beat(); await turn();
     const rows0 = am.slotTransitions.all().length, quiet = [told.links]; await beat(); await turn(); quiet.push(told.links);
     hand.move(link('moves'), am.subDir(id.B)); hand.take(link('goes')); hand.move(link(null), am.subDir(id.C)); const before = [says('moves'), says('goes'), says(null)].join(), t0 = told.links, l0 = told.list;
     if (beats) { await beat(); await until(() => told.list > l0); } await turn(); await am.displaySettled();
@@ -251,12 +267,49 @@ console.log('⑤ ANOTHER HAND ON THE FOLDER: known after one beat, told once, it
   };
   const r = await scene(AccountManager);
   ok(r.before === 'A,A,A' && r.after === 'B,C,A,C', 'a link moved, one taken away and the default moved by another hand: known after one beat', r);
-  ok(r.told >= 1 && r.told <= 3 && r.list && r.quiet === 0 && r.again === 0, 'the pages are told of what changed — once a change at the most —, the accounts list of its new current too; a beat over an unchanged folder tells nobody', r);
+  ok(r.told === 1 && r.list && r.quiet === 0 && r.again === 0, 'the pages are told of the three changes of that round ONCE, the accounts list of its new current too; a beat over an unchanged folder tells nobody', r);
+  const each = await scene(AccountManager, { B: beatWith('return await pass(words);', 'return await pass(null);', 'told-each-link') });
+  ok(each.after === 'B,C,A,C' && each.told > 1, 'RED CONTROL: a copy that gathers nothing sends the whole list again for each link', each);
   ok(r.rows === 'moves A>B beat-check · the pool A>C beat-check' && r.rowsAgain === 0, 'each move the beat found is written to the record that books a cost, once', r.rows);
   const no = await scene(AccountManager, { beats: false });
   ok(no.after === 'A,A,A,A' && no.told === 0, 'RED CONTROL: with no beat the hub goes on naming the member before', no);
   const loud = await scene(waitEverySave(MU.load('src/accounts.js', anchored(anchored(SRC.am, '    if (ans.code || this._links.shown(poolId, name) === raw) return', '    if (ans.code) return', 'loud'), '    if (now.id === before.id && now.own === before.own) return;\n', '', 'loud'), 'loud').AccountManager));
   ok(loud.quiet > 0, 'RED CONTROL: a copy that tells the pages at every landing tells them at every beat', loud);
+
+  // THE LISTING ALONE: one link taken away of a conversation this hub does not hold — nobody reads that link, the folder's names tell of it
+  const alone = async (AMC) => { const w = world({ AMC }), { am, place, link, told } = w; for (const s of ['goes', 'stays']) place(s, 'B'); await am.displaySettled(); const { beat, door } = beatOf(w, { held: ['stays'] }); await beat(); const t0 = told.links; hand.take(link('goes')); door.calls.length = 0; await beat(); await turn(); return { told: told.links - t0, shown: w.nameOf(am.linkShown(w.P[0], 'goes').id), read: door.calls.includes(link('goes')) }; };
+  const al = await alone(AccountManager);
+  ok(al.told === 1 && al.shown === 'A' && al.read === false, 'a link the folder no longer holds, of a conversation nobody here holds: the listing alone tells the pages, once', al);
+  const mute = await alone(amWith('{ if (words) words.links = true; else this._notifyLinks(); } }', '{ } }', 'listing-mute'));
+  ok(mute.told === 0 && mute.shown === 'A', 'RED CONTROL: a copy whose listing says nothing leaves the pages on the member before', mute);
+
+  // A CODEX POOL: its conversations have no link of their own and no folder is listed; its default is read like any other
+  const codexMoves = async (B) => {
+    const w = world(), { am } = w; process.env.CODEX_HOME = path.join(w.dataDir, 'shared-codex'); const c = {};
+    for (const t of ['X', 'Y']) { c[t] = am.createCodexSubscription({ name: 'acct-codex-' + t }).id; fs.writeFileSync(path.join(am.codexSubDir(c[t]), 'auth.json'), JSON.stringify({ auth_mode: 'chatgpt', tokens: { access_token: ['tok', t].join('-') } }), { mode: 0o600 }); }
+    const p = quietly(() => am.createPool({ name: 'pool-made-up-codex', backend: 'codex', members: [c.X, c.Y] }).id); quietly(() => am.setPoolTarget(p, c.X)); await turn();
+    const nameOf = (x) => Object.keys(c).find((k) => c[k] === x) || 'nobody', { beat, door } = beatOf(w, { B, held: [] }), st = am.slotTransitions; await beat();
+    const n = st.all().length; hand.move(am._poolLinkDir(am.get(p)), am.codexSubDir(c.Y)); door.calls.length = 0; await beat();
+    const rows = () => st.all().slice(n).filter((q) => q.poolId === p).map((q) => `${q.sessionId || 'the pool'} ${nameOf(q.from)}>${nameOf(q.to)} ${q.why}`).join(' · '), one = rows(); await beat();
+    return { shown: nameOf(am.linkShown(p, null).id), rows: one, again: rows() === one, folder: door.calls.some((q) => q.startsWith(am.poolLinksDir(p))) };
+  };
+  const cm = await codexMoves(BEAT);
+  ok(cm.shown === 'Y' && cm.rows === 'the pool X>Y beat-check' && cm.again && cm.folder === false, 'a Codex pool\'s default moved by another hand: shown and written to the record after one beat, once, and no folder of links asked', cm);
+  const cs = await codexMoves(beatWith('    for (const p of accounts.linkPlaces()) {\n', '    for (const p of accounts.linkPlaces()) {\n      if (!p.dir) continue;\n', 'codex-left-out'));
+  ok(cs.shown === 'X' && cs.rows === '', 'RED CONTROL: a copy that leaves such a pool out goes on with the member before', cs);
+
+  // A HELD RECORD (it could not be read): the move is shown, no row is written while it is held, and the beat after its lift writes it
+  const heldBack = async (AMC) => {
+    const w = world({ AMC }), { am, id, P, place, link, says } = w; place('s', 'A'); const { beat } = beatOf(w, { held: ['s'] }), st = am.slotTransitions, said = []; await beat(); await am.persisted(); await st.whenWritten();
+    const n = st.all().length, real = console.warn; hand.move(link('s'), am.subDir(id.B)); st._hold({ file: 'slot-transitions.jsonl', code: 'EIO' }); console.warn = (...a) => said.push(a.join(' '));
+    let shown, still; try { await beat(); await beat(); shown = says('s'); still = st.held(); await st._readAgain(); } finally { console.warn = real; }
+    const rows = () => st.all().slice(n).map((q) => `${w.nameOf(q.from)}>${w.nameOf(q.to)} ${q.why}`).join(' · '), before = rows(); await beat(); const after = rows(); await beat();
+    return { shown, still, before, after, again: rows() === after, said: said.filter((m) => /it is held/.test(m)).length };
+  };
+  const hb = await heldBack(AccountManager);
+  ok(hb.shown === 'B' && hb.still === true && hb.before === '' && hb.after === 'A>B beat-check' && hb.again && hb.said === 1, 'the record held for two beats: the lists name the member, nothing is written, said once; the beat after it reads again writes the row, once', hb);
+  const hf = await heldBack(amWith('      if (!isLedgerHeld(e)) this._linkRowed.set(key, to);\n      else if', '      this._linkRowed.set(key, to);\n      if (!isLedgerHeld(e)) { } else if', 'held-forgotten'));
+  ok(hf.after === '', 'RED CONTROL: a copy that calls a link compared while the record was held never writes its row: a cost goes on to the member before', hf);
 
   // MOVED, AND MOVED BACK UNSEEN: this hub, or a device's word, moves a link the beat has compared with the record, and another hand puts it back
   // before the next beat: the record follows the link, else a cost goes on to the other one. And a row the record could not take is written at a later beat (a line the disk refuses stands in the record's own queue)
@@ -373,7 +426,7 @@ console.log('⑨ THE AGE ON TWO CLOCKS');
   const held = async (B) => { const c = handClocks(), w = world({ clocks: c }), hold = gate(), x = beatOf(w, { B, clock: c.steady }); w.place('s', 'B'); c.go(10); x.door.hold.set(w.link(null), hold.p); const out = x.b.beat(); await turn(); c.go(40e3); hold.open(); await out; return w.am.linkKnown(w.P[0], null).age; };
   const h = await held(BEAT);
   ok(h === 40e3, 'a read that was held 40 s lands 40 s old (it began after this hub\'s own write: it does land)', h);
-  const l = await held(beatWith('    return { ...accounts.linkLanded(poolId, sessKey, ans, start, { why })', '    return { ...accounts.linkLanded(poolId, sessKey, ans, accounts.linkReadBegins(), { why })', 'age-at-landing'));
+  const l = await held(beatWith('    return { ...accounts.linkLanded(poolId, sessKey, ans, start, { why, words })', '    return { ...accounts.linkLanded(poolId, sessKey, ans, accounts.linkReadBegins(), { why, words })', 'age-at-landing'));
   ok(l === 0, 'RED CONTROL: a copy that lands it with the instant of its landing calls it new', l);
 }
 
@@ -453,30 +506,53 @@ console.log('⑫ THE FILE DOOR\'S TWO CALLS, AND THE NOTICE OF A DEVICE\'S WORD'
   } finally { clearInterval(awake); pool.close(); }
   ok(await (async () => { const d = BEAT.doorOver(() => null); try { await d.names('x'); return 'answered'; } catch (e) { return `${e.code} ${d.ends()}`; } })() === 'no-file-door 0', 'a hub whose file door could not start: refused by its code, no round is lost to a fault');
 
-  // THE NOTICE «its target moved to …»: the last word of each link is said at the landing, from the link; an earlier one says its own
-  const ENG = 'src/server/usage-pool-engine.js', { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
-  const notice = async (engMod, { answers = true } = {}) => {
-    const v = world(), said = []; let hand1 = null; fs.mkdirSync(path.join(v.dataDir, 'usage-cache'), { recursive: true }); v.place('s', 'A'); const x = beatOf(v, { held: ['s'] }); await x.beat(); if (!answers) x.door.fail.set(v.link('s'), 'EIO');
-    const eng = quietly(() => engMod.create({
-      app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: path.dirname(v.dataDir), USAGE_CACHE_DIR: path.join(v.dataDir, 'usage-cache'), activeSessions: new Map(), wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { },
-      serverNotice: (key, text) => { if (/^sealed-orders-/.test(key)) said.push(String(text)); }, serverSetting: () => undefined, getAccounts: () => v.am, getHosts: () => ({ device: async () => ({ poolOrders: async (o, f) => { hand1 = f; }, ackPoolOrdersLog() { } }) }),
-      getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
-      getAutoResume: () => ({ armIfEnabled() { return true; }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null }), getQuotaProbe: () => null, getSessionMetaStore: () => null,
-    }));
+  // THE NOTICE «switched to … by itself while the server was offline»: what the device did, whatever the link names by the time it is said
+  const notice = async (engMod) => {
+    const v = world(), said = []; let hand1 = null; v.place('s', 'A'); await beatOf(v, { held: ['s'] }).beat();
+    const eng = engineOver(engMod, v, { serverNotice: (key, text) => { if (/^sealed-orders-/.test(key)) said.push(String(text)); }, getHosts: () => ({ device: async () => ({ poolOrders: async (o, f) => { hand1 = f; }, ackPoolOrdersLog() { } }) }) });
     v.am.updatePool(v.P[0], { auto: true }); await quietly(() => eng.pushSealedOrders(v.P[0])).catch(() => { }); if (!hand1) return { said: ['the device was handed no order'] };
     hand.move(v.link('s'), v.am.subDir(v.id.C)); const ev = (to, ts) => ({ poolId: v.P[0], link: v.link('s'), from: v.am.subDir(v.id.A), to: v.id[to], ts });
     quietly(() => hand1([ev('A', 1), ev('B', 2)], 'r')); const atOnce = said.length; await v.am.linkSettled(v.P[0], 's'); await turn();
-    return { atOnce, said: said.map((m) => (m.match(/acct-[ABC]/g) || []).join()) };
+    return { atOnce, said: said.map((m) => (m.match(/acct-[ABC]/g) || []).join()), link: v.says('s') };
   };
-  const engNow = require(path.join(REPO, ENG)), r = await notice(engNow);
-  ok(r.atOnce === 1 && r.said.length === 2 && r.said[0] === 'acct-A' && r.said[1] === 'acct-C', 'two late words of one link, and it moved on since: the first says its own, the last says the member the link names now, once it was read', r);
-  const un = await notice(engNow, { answers: false });
-  ok(un.said.length === 2 && un.said[1] === 'acct-B', 'a link that cannot be read then: the word itself is said', un);
-  const old = await notice(MU.load(ENG, anchored(read(ENG), '=== ev; if (!last) say(ev.to);\n', '=== ev; say(ev.to);\n', 'the word is said as the answer'), 'word-said'));
-  ok(old.said[1] === 'acct-B', 'RED CONTROL: a copy that says the word at once names a member the link no longer names', old);
+  const r = await notice(require(path.join(REPO, ENG)));
+  ok(r.atOnce === 2 && r.said.join() === 'acct-A,acct-B' && r.link === 'C', 'two late words of one link, and another hand moved it on since: each notice names the member the device chose, at once; the lists name whom the link names', r);
+  const now1 = await notice(MU.load(ENG, anchored(read(ENG), 'to: accounts.get(ev.to)?.name || ev.to }), { level:', "to: accounts.get(path.basename(fs.readlinkSync(ev.link)))?.name || ev.to }), { level:", 'the link named for the device'), 'link-for-word'));
+  ok(now1.said.join() === 'acct-C,acct-C', 'RED CONTROL: a copy that names whom the link names now tells of a switch the device never made', now1);
 
   // THE WIRING: made over the hub's file door, beside the pools' own round; begun once the conversations are registered, before the machines' roads are waited for
   const srv = read('server.js'), at = (s) => srv.indexOf(s);
   ok(at('  poolLinksBeat.start();') > at('  restoreSessions(); hub.turn(') && at('  poolLinksBeat.start();') < at('  whenRoadsKnown().then((f) => { if (!f.done) return; try { const n = accounts.sweepSessionPoolLinks(') && /door: doorOver\(\(\) => app\.locals\.safeFs\), aside: require\('\.\/src\/run-reads\.js'\)\.readingAhead/.test(srv) && /function shutdownNow\(\) \{\n(?:  try \{[^\n]*\n){2}  try \{ poolLinksBeat\.stop\(\); \}/.test(srv), 'WIRING PIN: server.js makes the beat over the file door, starts it after the restore and before the roads, stops it at the exit');
+  // …and WHICH CONVERSATIONS it is told of: the line itself, asked with sessions made up here (an empty list there leaves every leg above green)
+  const line = /\n  held: (\(\) => .*) \}\)\)\(require\('\.\/src\/server\/pool-links-beat\.js'\)\);\n/.exec(srv), heldOf = (src) => new Function('activeSessions', `return (${src})();`)(new Map([['s1', { _accountId: 'pool-1' }], ['s2', { _accountId: 'pool-1', host: 'far' }], ['s3', {}], ['s4', { _accountId: 'pool-2' }]])).map((h) => `${h.poolId} ${h.sessKey}`).join();
+  ok(!!line && heldOf(line[1]) === 'pool-1 s1,pool-2 s4', 'WIRING PIN: the beat is told of every conversation of this machine that has an account, by its pool and its own name', line && heldOf(line[1]));
+}
+
+console.log('⑬ SEEN IS NOT MOVED: a row the beat wrote carries the moment the link was seen, and a request that went out before it is the link\'s');
+{
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), SEEN_REQ = /\n      if \(seenOnly\(r\)\) continue;   \/\/ …nor is [^\n]*/, SEEN_LAST = /\n      if \(seenOnly\(r\)\) continue;   \/\/ when a link was SEEN [^\n]*/;
+  // another hand moves the link A → B; a request goes out on B; the beat sees the move and writes its row; then the request's reading arrives
+  const scene = async (engMod, { why = null } = {}) => {
+    const v = world(), { am, id, P } = v; v.place('s', 'A'); const x = beatOf(v, { held: ['s'] }); await x.beat(); const eng = engineOver(engMod, v), s = { _webuiId: 's', _accountId: P[0], backend: 'claude', mode: 'chat' }; await wait(3);
+    hand.move(v.link('s'), am.subDir(id.B)); s._turnStartedAt = s._lastRequestOutAt = Date.now(); await wait(3); await x.beat(); await wait(3);
+    if (why) { const st = am.slotTransitions; st._cache = null; await st.whenWritten(); fs.writeFileSync(st.file, fs.readFileSync(st.file, 'utf8').split('\n').map((l) => { if (!l) return l; const q = JSON.parse(l); if (q.seen) { delete q.seen; q.why = why; } return JSON.stringify(q); }).join('\n')); st._cache = null; }   // the row as an older hub's start wrote it
+    const row = am.slotTransitions.all().filter((q) => q.sessionId === 's').pop(), slot = quietly(() => eng.readingSlotFor(s)), last = eng.lastRepointRow(s), out = { row: `${v.nameOf(row.from)}>${v.nameOf(row.to)} ${row.why}${row.seen ? ' seen' : ''}`, filed: v.nameOf(slot.key), movedAt: slot.movedAt || null, last: last ? v.nameOf(last.from) : null };
+    // …a refusal of that turn: whose it is cannot be told, and the journal says what the row is
+    const said = [], real = [console.log, console.warn]; console.log = console.warn = (...a) => said.push(a.join(' ')); const at = Math.floor(Date.now() / 1000) + 3600;
+    try { eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: at, resets_at: at, overageStatus: 'rejected', isUsingOverage: false } }); } finally { [console.log, console.warn] = real; }
+    out.refusal = said.some((m) => /marked on no account — the conversation's link moved \(\S+ → \S+ by another hand, seen at /.test(m));
+    // …and this hub's own switch after it is a move, from the member the link named: the request went out before it
+    v.place('s', 'C'); await wait(3); const own = quietly(() => eng.readingSlotFor(s)), l2 = eng.lastRepointRow(s); out.own = `${v.nameOf(own.key)} ${l2 ? v.nameOf(l2.from) + '>' + v.nameOf(l2.to) : 'no move'}`;
+    return out;
+  };
+  const engNow = require(path.join(REPO, ENG)), r = await scene(engNow);
+  ok(r.row === 'A>B beat-check seen' && r.filed === 'B' && r.movedAt === null && r.last === null, 'the row says «seen»; the reading of a request that went out on the new member before the beat saw the move is filed on the new member, and no move is read off the row', r);
+  ok(r.own === 'B B>C', 'this hub\'s own switch after it is read as a move: the request before it is the member\'s it left', r);
+  ok(r.refusal === true, 'a refusal of that turn is booked on no account, as with any move that cannot be placed, and the journal says the move was SEEN then', r);
+  const older = await scene(engNow, { why: 'start-check' });
+  ok(older.row === 'A>B start-check' && older.filed === 'B' && older.last === null, 'a row an older hub\'s check at its start wrote, with no such mark: read the same', older);
+  const text = read(ENG), one = (re) => text.match(new RegExp(re.source, 'g')).length === 1; ok(one(SEEN_REQ) && one(SEEN_LAST), 'each of the two lines stands once');
+  const red = await scene(MU.load(ENG, anchored(anchored(text, SEEN_REQ.exec(text)[0], '', 'seen-as-moved'), SEEN_LAST.exec(text)[0], '', 'seen-as-moved'), 'seen-as-moved'));
+  ok(red.filed === 'A' && red.last === 'A', 'RED CONTROL: a copy that takes the moment it was seen for the moment it moved files that reading on the member before', red);
 }
 report();

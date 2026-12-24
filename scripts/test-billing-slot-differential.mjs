@@ -787,7 +787,7 @@ ck('COST (the cure): the line, found or not found, names what the process really
       const line = lineOf(w, conv(w, sid), false, { UAm: M.load('src/server/usage-attribution.js', uaText, 'attribution-restart-' + (++worlds), { same: true }) });
       return { before: w.name(before.id), after: `${w.name(after.id)} (${after.scope}, ${after.why})`, dflt: `${w.name(dRow.id)} (${dRow.why})`, line: nameC(w, line) }; };
     const now = await quiet(async () => restart(AccountManager));
-    const AMnoCheck = amCopy('      if (was !== to) rowed = !!st.record({ sessionId: sessKey, poolId, from: was, to, at: Date.now(), why });\n', '', 'the first beat without the check', 'no-start-check');
+    const AMnoCheck = amCopy('      if (was !== to) rowed = !!st.record({ sessionId: sessKey, poolId, from: was, to, at: Date.now(), why, seen: true });\n', '', 'the first beat without the check', 'no-start-check');
     const red = await quiet(async () => restart(AMnoCheck));
     ck(`COST r6642 (2): after a restart the record answered ${now.before}; the check of the first beat wrote the links' rows — its own ${now.after}, the default ${now.dflt} — and the writer names ${now.line}`, now.before === 'A' && now.after === 'B (session, start-check)' && now.dflt === 'B (start-check)' && now.line === 'B', now);
     ck(`COST RED: a first beat without the check leaves the record on ${red.after.split(' ')[0]}, and the writer names ${red.line} where the process bills B`, red.line === 'A', red); }

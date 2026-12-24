@@ -113,6 +113,11 @@ function answerOf(own, dflt, namedSize) {
       ...(!own && named.size ? { ownLinkUnknown: true } : {}),
   };
 }
+/** SEEN IS NOT MOVED (B-54e3 U1c, 主开发 r17234): a row the links' beat wrote for a move of another hand (`seen`; an older hub's check at its start: the word
+ *  alone) carries the moment this hub SAW the link there; it moved some time before. Whoever asks which member a request went out on passes over such a row:
+ *  the link answers, or this hub's own move after it. Whoever asks whether a move can be ruled out (whose refusal, is a wall taken back, whose five hours)
+ *  counts it: there it is «not known» or «it stands», the careful answer */
+const seenOnly = (row) => !!row && (row.seen === true || row.why === 'start-check');
 /** r6642 (1): a kept failure's key — the conversation (or the pool's default) AND its pool, so a row landing in another pool never drops it */
 const failKey = (sessionId, poolId) => `${sessionId || '__default__'}\u0000${poolId || ''}`;
 /** the latest-row index's key (r6570 4.): a conversation's rows by its name and pool (a pool null: a row written before rows named one) */
@@ -150,7 +155,7 @@ class SlotTransitions {
    *  A SAME-TARGET re-point IS recorded (it is evidence that the link was
    *  confirmed on `to` at that instant — the 740 "re-point, same target"
    *  lines in the fire-loop journal were the only trace anyone had). */
-  record({ sessionId = null, poolId = null, from = null, to = null, at = Date.now(), why = null, unplaced = false } = {}) {
+  record({ sessionId = null, poolId = null, from = null, to = null, at = Date.now(), why = null, unplaced = false, seen = false } = {}) {
     if (!to) return null;
     const k = this._key(sessionId, poolId);
     const prev = this._last.get(k);
@@ -162,7 +167,7 @@ class SlotTransitions {
     // B-87fd (3) (A), 主开发 r6417 / r6434: an UNPLACED row (the conversation, or the pool's default, has NO member since `at`; its `to`
     // is the removed member, kept so an older reader reads today's record) is never folded into the row before it, nor one after it into it
     if (prev && prev.to === to && !unplaced && !prev.unplaced && at - prev.at < DEDUP_MS && (!from || from === prev.to)) return null;
-    const row = { sessionId: sessionId || null, poolId: poolId || null, from: from || null, to, at, ...(why ? { why: String(why).slice(0, 40) } : {}), ...(unplaced ? { unplaced: true } : {}) };
+    const row = { sessionId: sessionId || null, poolId: poolId || null, from: from || null, to, at, ...(why ? { why: String(why).slice(0, 40) } : {}), ...(unplaced ? { unplaced: true } : {}), ...(seen ? { seen: true } : {}) };
     const st = this._st, line = JSON.stringify(row) + '\n';
     // a file whose last line was torn when it was read: this one starts on a line of its own, never glued onto it (the readers skip the empty line)
     try { st.q.append((st.clean ? '' : '\n') + line, { keep: true, act: true, landed: ({ first, n, bytes }) => { if (first) this._landed(n, bytes); } }); st.clean = true; }
@@ -411,4 +416,4 @@ class SlotTransitions {
   }
 }
 
-module.exports = { SlotTransitions, MAX_LINES, DEDUP_MS, LOOK_EVERY_MS, LEDGER_HELD, isLedgerHeld, _ledgerTestSeam: (o) => { for (const k of Object.keys(_test)) delete _test[k]; Object.assign(_test, o || {}); } };
+module.exports = { SlotTransitions, MAX_LINES, DEDUP_MS, LOOK_EVERY_MS, LEDGER_HELD, isLedgerHeld, seenOnly, _ledgerTestSeam: (o) => { for (const k of Object.keys(_test)) delete _test[k]; Object.assign(_test, o || {}); } };
