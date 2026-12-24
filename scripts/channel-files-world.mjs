@@ -143,7 +143,7 @@ function engineOver(E, dir, w, { limits = null, settings = {}, caps = {}, verbs 
 }
 const rowKey = (c) => `${A}/${c}`;
 const UNREAD = 3;   // what a row says before the scene: read up to its third newest message
-/** a folder whose conversations are on the disk already, made once: [[conversation, its records, its place lines]] */
+/** a folder whose conversations are on the disk already, made once: [[conversation, its records, its place lines]]. `looked`: its logs were not written by a program from before B-7169, and the start asks nothing of them */
 const folders = new Map();
 async function folder(name, convs) {
   if (!folders.has(name)) {
@@ -153,7 +153,7 @@ async function folder(name, convs) {
       const eng = engineOver(ENG, dir, { sent: [], told: [], woke: [] });
       for (const [c, recs, lines] of convs) { await eng.store.appendRecords(A, c, recs); await eng.store.widenPlaces(A, c, lines, { src: 'walk' }); }
       await eng.store.index.update(() => {
-        for (const [c, recs] of convs) Object.assign(eng.store.index.entry(A, c), { title: c, kind: 'group', lastAt: recs.at(-1).at, unread: UNREAD, readAt: recs.at(-1 - UNREAD).at, trimmedAt: NOW, convCaps: { read: 'yes', sendAs: ['user'], why: null, at: NOW, threads: { replyInto: true, mode: 'thread', why: null } } });
+        for (const [c, recs] of convs) Object.assign(eng.store.index.entry(A, c), { title: c, kind: 'group', lastAt: recs.at(-1).at, looked: 1, unread: UNREAD, readAt: recs.at(-1 - UNREAD).at, trimmedAt: NOW, convCaps: { read: 'yes', sendAs: ['user'], why: null, at: NOW, threads: { replyInto: true, mode: 'thread', why: null } } });
       }, { durable: true });
       await eng.store.adapters.update(() => {}); eng.stop();
       return dir;

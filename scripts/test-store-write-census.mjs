@@ -767,6 +767,7 @@ console.log('⑤ the channels index in two columns: a person\'s act / a decision
   const IX = [
     [G, 'create > land', 1, 0, 'B-7169: what a catch-up left out, brought: how far it is, counted and said — durable behind the log, so that a kill between the two costs those pages asked once more and no message'],
     [G, 'create > fault', 0, 1, 'B-7169: a try counted, or the end the service named — a lost one asks once more'],
+    [G, 'create > lookBack > file', 0, 1, 'B-7169: what a log tells of the catch-ups before, and that it was looked at — a lost one is looked at again at the next start'],
     ['src/routes/webhook.js', 'syncRow', 1, 0, 'a webhook\'s options — the person\'s setting'],
     ['src/server/channels-auth.js', 'create > removeRecord', 2, 0, 'an account removed — its rows leave with it, once more behind its record'],
     ['src/server/channels-cold-doors.js', 'create > promote', 0, 1, 'B-f37d C3: a promote\'s birth — paced, then store.index.durable() AWAITED before any door answers (the gate is the key\'s landed fact)'],

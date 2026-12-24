@@ -415,8 +415,8 @@ console.log('⑦ the pane: an answer, the words of a box, a line it says of itse
   ok(W1.done === 'm1 m2 [done] m3 day m8 m9' && verdictOf(/^5 messages from .+ to .+ were brought later$/.test(W1.words)) && W1.told === W1.done, 'a finished one says how many came, and stays while the window stands though the hub has let go of it', J(W1));
   // what a finished one says of those that name the person, and what an end is the hub's own; which finished lines were looked at
   const GR = await gapsOf('gaps-words'), saysOf = (more) => GR.gapText({ before: 'm8', at: 1008, from: 1002, to: 1007, n: 5, ...more });
-  const says4 = [saysOf({ state: 'done', you: 2 }), saysOf({ state: 'ended' }), saysOf({ state: 'ended', code: 'too-far' })];
-  ok(/^5 messages from .+ to .+ were brought later, 2 naming you$/.test(says4[0]), 'a finished one says how many of them name the person', says4[0]);
+  const says4 = [saysOf({ state: 'done', you: 2 }), saysOf({ state: 'ended' }), saysOf({ state: 'ended', code: 'too-far' }), saysOf({ state: 'open', you: 3 }), saysOf({ state: 'ended', you: 1 })];
+  ok(/^5 messages from .+ to .+ were brought later, 2 naming you$/.test(says4[0]) && /still being brought… \(3 of those that came name you\)$/.test(says4[3]) && /the service does not give them \(1 of those that came name you\)$/.test(says4[4]), 'a finished one says how many of them name the person, and so does one that is not finished, of those that came', J(says4));
   ok(/the service does not give them$/.test(says4[1]) && /^Messages from .+ to .+ are missing here: VibeSpace stopped asking for them$/.test(says4[2]), 'where the hub gave up, the words do not say it of the service', J(says4));
   const looked = async (mod) => {
     const eyes = [], was = globalThis.IntersectionObserver; globalThis.IntersectionObserver = class { constructor(cb) { this.cb = cb; this.on = []; eyes.push(this); } observe(x) { this.on.push(x); } disconnect() { this.on = []; } };
@@ -427,7 +427,8 @@ console.log('⑦ the pane: an answer, the words of a box, a line it says of itse
       g.heard([{ ...S, state: 'open' }]); g.draw(); look(true); o.open = seen();
       g.heard([{ ...S, state: 'done', n: 6 }]); g.draw(); onDesk(); look(false); o.far = seen(); document.hidden = true; look(true); o.hidden = seen(); document.hidden = false; desk = false; o.elsewhere = seen();
       desk = true; o.seen = seen(); o.other = mod.seenGaps('a/d').join(); mod.gapsTold('a/c', ['top1']); o.told = seen(); look(false); look(true); o.again = seen();
-      g.heard([{ ...S, key: 'top2', state: 'done', n: 1 }]); g.draw(); onDesk(); desk = false; look(true); desk = true; look(false); o.left = seen(); g.cleared(); o.on = eyes[0].on.length;
+      g.heard([{ ...S, key: 'top2', state: 'done', n: 1 }]); g.draw(); onDesk(); desk = false; look(true); desk = true; look(false); o.left = seen(); g.cleared(); o.on = eyes[0].on.length; mod.gapsTold('a/c', ['top2']);
+      const names = (you) => { g.heard([{ ...S, key: 'top3', state: 'open', you }]); g.draw(); onDesk(); look(true); return seen(); }; o.names = names(2); mod.gapsTold('a/c', ['top3@2']); o.same = names(2); o.more = names(4);
       return o;
     } finally { globalThis.IntersectionObserver = was; }
   };
@@ -435,6 +436,9 @@ console.log('⑦ the pane: an answer, the words of a box, a line it says of itse
   ok(L1.open === '' && L1.far === '' && L1.hidden === '' && L1.seen === 'top1' && L1.other === '' && L1.told === '' && L1.on === 0, 'a finished line counts as seen once it stood in the view of a page that is looked at, for its own conversation, until a Mark read has told the hub', J(L1));
   ok(L1.elsewhere === '' && L1.again === '' && L1.left === 'top2', 'its window stood on another desktop when it came into view, and no observer calls when that one is shown: it is asked again at the Mark read, and when the line leaves the view. Told once, it is not told with every touch', J(L1));
   ok(L3.seen === '' && L4.told === 'top1', 'RED, asked by the observer alone: the line was read and stays. RED, not kept that it was told: a line in view sends a Mark read with every touch', J({ L3, L4 }));
+  const L5 = await looked(await gapsOf('gaps-open-unseen', 'if (io && sight)', "if (io && spot.state === 'done')"));
+  ok(L1.names === 'top3@2' && L1.same === '' && L1.more === 'top3@4', 'one that is still being brought, and says that two of those that came name the person: seen with that number, told once; two more came, and it is seen anew', J(L1));
+  ok(L5.names === '', 'RED, the finished ones alone: the mark on the row of one that never comes to its end stands for good', J(L5));
   ok(L2.far.split(',').includes('top1'), 'RED, drawn taken for seen: a line far above the view is marked read with the rest', J(L2));
   const W4 = await inWindow(await gapsOf('gaps-view-moves', 'if (moved) list.scrollTop += moved;', ''));
   ok(W1.stale === ' / m8 / m8 gone', 'a line whose spot moved, or went, names the row that has the brought messages right before it', J(W1));

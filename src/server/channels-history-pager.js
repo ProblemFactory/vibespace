@@ -129,12 +129,12 @@ const sameCursor = (a, b) => !!a && !!b && a.start === b.start && a.phase === b.
  *  «changed» (ECHANGED): answered as a failure — the step says «not read», the place stands, and the conversation is asked again at the
  *  pass's next kick; never a page of a file that went. A settled answer still `stale` reads the same way. */
 function coldPageOf(store) {
-  return async (adapterId, convId, { before = null, beforeId = null, limit = PAGE, cursor = null } = {}) => {
+  return async (adapterId, convId, { before = null, beforeId = null, limit = PAGE, cursor = null, again = false } = {}) => {
     try {
       // r8656 (1): THE DEEP PAGE — the store's keep page reads from the page's byte cursor while its log is the very one it was taken from
       // (else by time from the end, as before); the answer carries the cursor of its own oldest line
       if (typeof store.readKeepPageSettled === 'function') {
-        const k = await store.readKeepPageSettled(adapterId, convId, { before, beforeId, limit, cursor });
+        const k = await store.readKeepPageSettled(adapterId, convId, { before, beforeId, limit, cursor, again });   // again (B-9692): a conversation read right before answers nothing, and so ends
         return k && !k.stale && Array.isArray(k.records) ? { records: k.records, cursor: k.cursor || null, road: k.road } : { failed: true, error: 'ECHANGED' };
       }
       const r = await store.readTailSettled(adapterId, convId, { before, beforeId, limit, cold: true });
@@ -157,7 +157,7 @@ const nextTurn = () => new Promise((r) => setImmediate(r));
  * `createHistoryPager({ index, pageOf, page, scanSlice, turn })` → { step, moved, touched, forget, held, stats }
  *   index  — the store's index (`keysKept`, `keysReady`, `rows`)
  *   step(adapterId, span, place) → { records, convId, place, done, failed? } — ONE conversation's ONE page. `span` = { from, to }
- *            (from: the newest time read, INCLUSIVE, null = the newest; to: the oldest, inclusive, absent = the start). The
+ *            (from: the newest time read, INCLUSIVE, null = the newest; to: the oldest, inclusive, absent = the start; again: the pass that comes back once, B-9692). The
  *            records are the page's records inside the span. `failed`: the place stands, nothing is skipped; ask again later.
  *            `unread` (主开发 r8539 (1)): that conversation's page failed FAIL_PASS_BY times in a row — it is PASSED BY (its place
  *            moved to its end, nothing of it handed): the pass goes on, and the caller says it (the card counts it).
@@ -307,7 +307,7 @@ function createHistoryPager({ index, pageOf, page = PAGE, scanSlice = SCAN_SLICE
       const to = sp.to === undefined || sp.to === null ? null : num(sp.to);
       const bAt = p.msg ? p.msg.at : from, beforeId = p.msg ? p.msg.id : (from === null ? null : HIGH);
       let pg;
-      try { pg = await pageOf(id, convId, { before: bAt, beforeId, limit: page, cursor: p.msg && p.msg.off ? p.msg.off : null }); } catch (e) { pg = { failed: true, error: (e && (e.code || e.message)) || String(e) }; }
+      try { pg = await pageOf(id, convId, { before: bAt, beforeId, limit: page, cursor: p.msg && p.msg.off ? p.msg.off : null, again: sp.again === true }); } catch (e) { pg = { failed: true, error: (e && (e.code || e.message)) || String(e) }; }
       if (!pg || pg.failed || !Array.isArray(pg.records)) {
         // the form's follow (主开发 r8539 (1)): ONE unreadable log never stops the account's pass for ever — a conversation whose page
         // fails FAIL_PASS_BY times in a row is PASSED BY (its place to its end, nothing of it handed) and said `unread`; a failure

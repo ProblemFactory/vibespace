@@ -120,7 +120,7 @@ console.log('④b THE KEEP\'s ONE WRITER (主开发 r7334 / r7336): the PURE red
   ok(stk.state.pass === null && stk.state.ended === 'pager-stuck' && stk.said === 'stuck', 'a page that neither moved the place nor said done ENDS the pass, said once (a lowered ceiling alone is no move)', stk);
   const sr = A.keepStep(st0, { t: 'start', place: P(3, 42) }).state;
   ok(sr.pass && sr.pass.place.c === 42 && sr.pass.from === st0.pass.from, 'the hub\'s START: the running pass takes the place the engine\'s restart rule gave it (r7779), its span unchanged', sr.pass);
-  const RS = MUT.load('src/attachment-auto.js', anchored(SRC, "      if (!placeMoved(s.pass.place, e.place)) { s.pass = null; s.ended = 'pager-stuck'; said = 'stuck'; break; }   // neither moved nor done: ENDS, said once\n", '', 'the stuck page kept'), 'stuck-kept');
+  const RS = MUT.load('src/attachment-auto.js', anchored(SRC, "      if (!placeMoved(s.pass.place, e.place)) { over(); s.ended = 'pager-stuck'; said = 'stuck'; break; }   // neither moved nor done: ENDS, said once\n", '', 'the stuck page kept'), 'stuck-kept');
   ok(RS.keepStep(st0, { t: 'page', place: P(3, 50), done: false }).state.pass !== null, 'RED: a reducer that does not judge the pager\'s place keeps the pass on the same page for ever');
   // THE FINDS of r7334: failures counted (3), a low disk's cut (one more try), each lifted by a raise, the round judged
   const f1 = A.failFind(null, 4, 200 * MB, 1), f3 = A.failFind(A.failFind(f1.over, 5, 200 * MB, 2).over, 6, 200 * MB, 3);
@@ -551,7 +551,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const stop = (R) => { try { R.eng.stop(); } catch { /* stopped */ } };
   const SPEC0 = { account: 'pics', kind: 'pics', conv: 'room', msg: 'm0', msgAt: Date.UTC(2026, 10, 30, 12, 0, 0), att: 'f0' };
   const specOf = (i) => ({ ...SPEC0, msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` });
-  const DONE = { v: 3, pass: null, owed: null, queued: null, retry: null, round: 0, mb: 200, by: 'update' };   // an account whose update pass ran already
+  const DONE = { v: 3, pass: null, owed: null, queued: null, retry: null, round: 0, mb: 200, by: 'update', again: 'done' };   // an account whose update pass ran already, and the one that comes back once (B-9692)
   const keepNow = (R) => R.eng.autoView('pics').keep;   // the keep state as the engine holds it NOW (the file is written after)
   const OPENW = { ...OPEN, openHold: async () => null };   // the open floor WIRED (the form's): a person's open unbounded, stopped only by it
   const CC0 = require(path.join(REPO, 'src/channel-caps.js'));

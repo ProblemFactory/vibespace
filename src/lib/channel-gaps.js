@@ -7,6 +7,7 @@ import { stampAt } from './page-time.js';
 
 /** The words of a spot. */
 export function gapText(spot) {
+  if (spot.state !== 'done' && spot.you) return t('{line} ({m} of those that came name you)', { line: gapText({ ...spot, you: 0 }), m: spot.you });
   if (spot.later) return spot.state === 'ended' ? t('Later replies of this thread are missing here: the service does not give them') : spot.state === 'waits' ? t('Later replies of this thread are missing here: they come once this conversation is read again') : t('Later replies of this thread are still being brought…');
   const span = { from: stampAt(spot.from, { words: true }), to: stampAt(spot.to, { words: true }) };
   if (spot.state === 'done') return spot.you ? t('{n} messages from {from} to {to} were brought later, {m} naming you', { n: spot.n, m: spot.you, ...span }) : t('{n} messages from {from} to {to} were brought later', { n: spot.n, ...span });
@@ -29,8 +30,8 @@ export function gapLine(spot, { behind = false, show = null } = {}) {
   return line;
 }
 /**
- * WHOSE FINISHED LINE STOOD BEFORE THE PERSON'S EYES (主开发 r17365): conversation → the keys of its spots, as long as this page lives. A Mark read hands them to the
- * hub, which lets go of those words only then: opening a busy chat marks it read at once, before anybody scrolled up to that line.
+ * WHAT LINE STOOD BEFORE THE PERSON'S EYES (主开发 r17365), a finished one or one that says how many name the person: conversation → what was seen (`Stretch.sightOf`), as long as this
+ * page lives. A Mark read hands it to the hub, which lets go of those words, or of the mark on the chat's row, only then: opening a busy chat marks it read at once, before anybody scrolled up to that line.
  */
 const seenIn = new Map(), toldIn = new Map();   // …and the keys that a Mark read has told: each is told once
 const inView = new Map();   // line → its conversation: where it stands is inside its list's view, whoever looks at it
@@ -82,10 +83,10 @@ export function createGapLines(list, { show = null, conv = null } = {}) {
       if (spot.later) continue;   // a thread's end: the pane's own
       const p = Stretch.spotIn(at, spot);
       if (!p) continue;
-      const key = keyOf(spot), was = lines.get(key), sign = `${gapText(spot)} ${p.behind}`;
+      const key = keyOf(spot), was = lines.get(key), sight = Stretch.sightOf({ ...spot, key }), sign = `${gapText(spot)} ${p.behind}`;
       stands.add(key);
       let line = was;
-      if (!was || was._sign !== sign) { const made = gapLine(spot, { behind: p.behind, show: show && (() => show(rowAfter(made))) }); line = made; line._sign = sign; if (was) { heed(conv, was, false); was.remove(); } lines.set(key, line); if (io && spot.state === 'done') { line._key = key; io.observe(line); } }
+      if (!was || was._sign !== sign) { const made = gapLine(spot, { behind: p.behind, show: show && (() => show(rowAfter(made))) }); line = made; line._sign = sign; if (was) { heed(conv, was, false); was.remove(); } lines.set(key, line); if (io && sight) { line._key = sight; io.observe(line); } }
       const head = headOf(rows[p.i]);
       if (line.nextElementSibling !== head) list.insertBefore(line, head);
     }

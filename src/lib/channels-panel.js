@@ -423,12 +423,14 @@ function accountLines(app, a, kinds, { open = true } = {}) {   // `open`: the se
     });
   };
   const walkOn = !!(a.walk && a.walk.on);
+  const missed = () => { const text = chanCaps.missedLineText(a, { t }); return text ? [noteLine('chan-sec-note', text)] : []; };   // B-7169: what was missed before is brought by itself
   let walkDrawn = false;
   if (a.enabled === false) {
     const n = noteLine('chan-sec-note', t('disabled'));
     const v = btn(t('Enable'), () => put(`/api/channels/adapters/${encodeURIComponent(a.id)}`, { enabled: true }));
     v.classList.add('chan-sec-verb'); n.appendChild(v);
     out.push(n);
+    out.push(...missed());
     if (walkOn) out.push(...walkCard());   // r7863 (1): a walk that is on and will go on once the account is turned on
     return out;
   }
@@ -527,6 +529,8 @@ function accountLines(app, a, kinds, { open = true } = {}) {   // `open`: the se
       }
       const cl = chanCaps.feedCatchUpText(a.feed.catchUp, { t });
       if (cl) { const n = noteLine('chan-sec-note', cl); n.dataset.chanFeedCatchup = a.id; out.push(n); }
+      const tl = chanCaps.feedTopicsText(a.feed, { t, stamp: (ms) => when(ms, { words: true }), now: Date.now() });   // B-7169
+      if (tl) out.push(noteLine('chan-sec-note', tl));
       // B-2f6c: how far back the feed read after a gap (a dead sign-in, a Disconnect, a restart) — said for a day
       const rl = chanCaps.feedResumeText(a.feed, { t, stamp: (ms) => when(ms, { words: true }), now: Date.now() });
       if (rl) { const n = noteLine('chan-sec-note', rl); n.dataset.chanFeedResume = a.id; out.push(n); }
@@ -574,6 +578,7 @@ function accountLines(app, a, kinds, { open = true } = {}) {   // `open`: the se
   // U3c unit C (主开发 r11120 C1–C3): THE OLDER MAILS' RUN — ONE quiet line on this account's own page (the engine's facts, built off
   // its loop; nothing while the run is dark); never a card, a push, a toast or an item; an end line stands until the page was seen once
   { const om = a.oldMail ? chanCaps.oldMailLineText(a.oldMail, { t, vendor: a.vendor ? t(a.vendor) : (a.label || a.kind) }) : ''; if (om && oldMailLineShown(a.id, a.oldMail, open)) { const n = noteLine('chan-sec-note', om); n.dataset.chanOldMail = String(a.oldMail.line); out.push(n); } }
+  out.push(...missed());
   if (walkOn && !walkDrawn) out.push(...walkCard());   // r7863 (1): the vault locked, the sign-in expired, no client, signing in — a walk that is on is drawn with its hold's words and its Stop
   if (a.lastAuthError && !(a.flow && a.flow.running)) out.push(noteLine('chan-sec-note', t('Last connect failed: {error}', { error: a.lastAuthError }), { warn: true }));
   // lane slack-grid-identity: an ACCEPTED sign-in whose vendor now names the organisation the workspace joined says so —

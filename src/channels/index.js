@@ -201,7 +201,8 @@ const PACE_COSTS = Object.freeze(['fetch', 'discover', 'scanHost', 'feed']);
  * messages (Lark's empty-query message search). Declared per ADAPTER; nothing downstream names the vendor:
  *   changeFeed { via: 'search' | 'history' (FEED_VIA; 'history' = authority 'authoritative' — lane channel-feed-authority), scope: the HELD scope that turns it on (null = none needed),
  *                option: the account option that switches it off (null = none), pageSize, pagesPerPass, perMin (pages
- *                per sliding minute), maxWindowSec, catchUp: {chatType, pagesMax} | null, describes: bool,
+ *                per sliding minute), maxWindowSec, catchUp: {chatType, pagesMax, topicPages? (B-7169: pages asked of a long
+ *                stop's older span for replies in topics; absent: not asked)} | null, describes: bool,
  *                timeUnit: 'ms' | 's' | 'iso' (THE ONE declared form a hit's instant is read in — never guessed),
  *                reader?: the hit reader's revision (lane lark-p2p — a bump restarts a feed row the old reader wrote),
  *                blind?: {msgTypes, chatTypes, bots, threadReplies} — what the search does NOT return, measured (lane
@@ -430,6 +431,7 @@ function validateCaps(kind, caps, { channelSettings } = {}) {
   if (c.avatarKinds !== undefined && !(Array.isArray(c.avatarKinds) && c.avatarKinds.length && c.avatarKinds.every((k) => ['person', 'chat', 'bot'].includes(k)))) bad(`caps.avatarKinds must list 'person' / 'chat' / 'bot' (got ${JSON.stringify(c.avatarKinds)})`);
   if (Array.isArray(c.avatarKinds) && c.avatarKinds.length < 3 && !(typeof c.avatarKindsWhy === 'string' && c.avatarKindsWhy.trim())) bad('caps.avatarKinds leaves a kind out without caps.avatarKindsWhy (why a bot / a group shows its glyph is said by name)');
   if (c.olderHistory !== undefined && !OLDER_HISTORY.includes(c.olderHistory)) bad(`caps.olderHistory must be one of ${OLDER_HISTORY.join('|')}`);
+  if (c.historyPageMax !== undefined && !(Number.isInteger(c.historyPageMax) && c.historyPageMax > 0)) bad('caps.historyPageMax must be a positive integer or absent (the service hands as many as the setting asks)');   // B-7169
   if (c.walk !== undefined && !WALK_KINDS.includes(c.walk)) bad(`caps.walk must be one of ${WALK_KINDS.join('|')} or absent (no walk)`);
   if (c.walk === 'older-pager' && c.olderHistory !== 'page') bad("caps.walk 'older-pager' loops the older pager — it needs caps.olderHistory: 'page'");
   // U2: WHY there is no walk, said on the card in one line: 'made-here' = nothing earlier exists at a vendor; 'all-mail-later' = the
@@ -604,6 +606,7 @@ function validateCaps(kind, caps, { channelSettings } = {}) {
     for (const k of authoritative ? ['pagesPerPass', 'perMin'] : ['pageSize', 'pagesPerPass', 'perMin', 'maxWindowSec']) if (!(Number.isInteger(f[k]) && f[k] > 0)) bad(`caps.changeFeed.${k} must be a positive integer`);
     if (!authoritative && f.catchUp !== null && f.catchUp !== undefined) {
       if (!f.catchUp || typeof f.catchUp !== 'object' || typeof f.catchUp.chatType !== 'string' || !(Number.isInteger(f.catchUp.pagesMax) && f.catchUp.pagesMax > 0)) bad('caps.changeFeed.catchUp must be {chatType, pagesMax (a positive integer)} or null');
+      else if (f.catchUp.topicPages !== undefined && !(Number.isInteger(f.catchUp.topicPages) && f.catchUp.topicPages > 0)) bad('caps.changeFeed.catchUp.topicPages must be a positive integer or absent');
     }
     if (!authoritative && typeof f.describes !== 'boolean') bad('caps.changeFeed.describes must be a boolean');
     if (!authoritative && !Feed.TIME_UNITS.includes(f.timeUnit)) bad(`caps.changeFeed.timeUnit must be one of ${Feed.TIME_UNITS.join('|')} — ONE declared unit, never guessed from a value's size`);

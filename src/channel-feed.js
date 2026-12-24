@@ -153,6 +153,22 @@ function window(feed, now, decl = {}, { overlapSec = OVERLAP_DEFAULT_SEC, tokenA
   return { act: 'new', from, to: t, gap, first };
 }
 
+/** THE SPAN A LONG STOP LEFT UNSEARCHED FOR TOPICS (B-7169), one still waiting made wider: a reply in a topic stands in no chat listing, so what a chat's own catch-up brings holds none of them */
+function topicsSpan(prev, gap) {
+  const from = prev && !prev.done && num(prev.from) !== null ? Math.min(Number(prev.from), Number(gap.from)) : Number(gap.from);
+  return { from, to: Number(gap.to), pages: 0, run: 0, named: 0, done: false, bounded: false };
+}
+/** so many failures of that search end it */
+const TOPICS_TRIES = 3;
+/** …it ended before all of it was looked through (its pages spent, a row without a place for more, a refusal) */
+const topicsEnded = (span, at) => ({ ...span, done: true, bounded: true, doneAt: at });
+/** WHICH OF THOSE TOPICS A ROW TAKES (`owed` = its marks, `named` = Map<threadKey, at>): one that is owed already, and the newest others that find a free place. A
+ *  reply of now keeps the place it has: a mark of this instant would push it out (`mergeThreadOwed` keeps the newest). → { take: Map, dropped } */
+function topicsFit(owed, named) {
+  const has = owed && typeof owed === 'object' ? owed : {}, rest = [...named].filter(([k]) => has[k] === undefined).sort((a, b) => Number(b[1]) - Number(a[1])), free = Math.max(0, THREAD_OWED_MAX - Object.keys(has).length);
+  return { take: new Map([...[...named].filter(([k]) => has[k] !== undefined), ...rest.slice(0, free)]), dropped: Math.max(0, rest.length - free) };
+}
+
 /** ISO 8601, whole seconds, UTC (`2026-09-28T12:00:00Z`) — the vendor's `time_range` spelling. */
 function isoSec(ms) { return new Date(floorSec(ms)).toISOString().replace(/\.\d{3}Z$/, 'Z'); }
 
@@ -380,6 +396,7 @@ function recentUnreadableCount(ring, now) {
  *   stateOf(cid)  'live' | 'paused' | 'unlisted' | null (the index does not hold it)
  *   hasRecord(cid, vendorId)  the store already holds this message (a push-delivered record, our own send)
  *   separateThreads  the adapter's thread replies are NOT in the conversation listing (`threads.listing:'separate'`)
+ *   topicsOnly  a long stop's older span asked for its topics (B-7169): the threads named in known conversations, and nothing else of the page
  * → { owed: Map<convId, at>, threadOwed: Map<convId, Map<threadKey, at>>, births: Map<convId, {at, created, fromIds: []}>,
  *     groups: Map<convId, {at, threads: Map}>, seenAdd: [[vendorId, at]], repeats, stored, unlisted,
  *     threadHits (lane lark-threads A5: the new hits that carry a thread id — the measurement),
@@ -388,12 +405,17 @@ function recentUnreadableCount(ring, now) {
  * U6: until a page pins a thread ROOT's `thread_position`, a hit with a thread marks BOTH the conversation (the
  * chat listing returns roots) and the thread (the thread walk returns replies).
  */
-function foldHits(hits, { seen = new Map(), stateOf = () => null, hasRecord = () => false, separateThreads = false } = {}) {
+function foldHits(hits, { seen = new Map(), stateOf = () => null, hasRecord = () => false, separateThreads = false, topicsOnly = false } = {}) {
   const out = { owed: new Map(), threadOwed: new Map(), births: new Map(), groups: new Map(), seenAdd: [], repeats: 0, stored: 0, unlisted: 0, threadHits: 0, owedHits: [] };
   const inPage = new Set();
   const up = (m, k, at) => { if (!(m.get(k) >= at)) m.set(k, at); };
   for (const h of Array.isArray(hits) ? hits : []) {
     if (!h || !h.convId || !h.vendorId) continue;
+    if (topicsOnly) {
+      const st = h.threadKey && separateThreads ? stateOf(h.convId) : null;
+      if (st && st !== 'unlisted') { if (!out.threadOwed.has(h.convId)) out.threadOwed.set(h.convId, new Map()); up(out.threadOwed.get(h.convId), h.threadKey, Math.max(Number(h.at) || 0, Number(h.updatedAt) || 0)); }
+      continue;
+    }
     if (inPage.has(h.vendorId) || (seen && typeof seen.has === 'function' && seen.has(h.vendorId))) { out.repeats++; continue; }
     inPage.add(h.vendorId);
     const at = Math.max(Number(h.at) || 0, Number(h.updatedAt) || 0);
@@ -816,7 +838,7 @@ module.exports = {
   PROMOTE_MIN, DEMOTE_MIN, MISS_THRESHOLD, OVERLAP_MIN_SEC, OVERLAP_DEFAULT_SEC, PAGE_TOKEN_TTL_MS, PAGE_SIGS_MAX, PENDING_SAMPLES_MAX,
   FEED_VIA, FEED_AUTHORITY, TIME_UNITS, HIT_FIELDS, PARK_CODES, MODES, EPOCH_MIN_MS, ID_MAX, THREAD_KEY_SEP,
   SHAPE_BAD_SHARE, SHAPE_MIN_ITEMS, SHAPE_FIELDS_MAX, SHAPE_FIELD_NAMES_MAX, UNREADABLE_RECENT_MS, UNREADABLE_RING_MAX,
-  window, isoSec, isoMs, readTime, normalizeHit, cleanHit, pageVerdict, pageSig, foldHits, mergeThreadOwed, mergeThreadReach, owedSatisfied, birthFacts,
+  window, TOPICS_TRIES, topicsSpan, topicsEnded, topicsFit, isoSec, isoMs, readTime, normalizeHit, cleanHit, pageVerdict, pageSig, foldHits, mergeThreadOwed, mergeThreadReach, owedSatisfied, birthFacts,
   sample, minuteAt, pagesLeft, modeVerdict, trimSeen, threadDueKey, splitThreadDueKey, freshMs, idOf,
   fieldList, mergeFieldLists, shapeVerdict, recentUnreadable, recentUnreadableCount,
   GAPS_MAX, gapVerdict, addGap, coverageOf,

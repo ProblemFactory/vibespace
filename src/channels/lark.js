@@ -477,6 +477,7 @@ const caps = Object.freeze({
   avatarKinds: ['person', 'chat'],
   avatarKindsWhy: 'a Lark bot\'s picture is its app\'s avatar, which no user sign-in can read (the application API takes the tenant token) — a bot keeps its robot glyph',
   olderHistory: 'page',
+  historyPageMax: 50,   // B-7169: `page_size` of a message listing, whatever the setting says
   walk: 'older-pager',   // B-5ab4 step 3A: a person's «fetch all earlier messages» loops the older pager
   budget: { unit: 'request', metered: true, ...budgetOf(MANIFEST.settings) },
   // lane R5 (2026-09-26): PACED PER SECOND as well (drain rule 18). The
@@ -510,7 +511,8 @@ const caps = Object.freeze({
   // lane lark-search-poll (B-5aab, design §1.3): THE CHANGE FEED — `im/v1/messages/search` with an EMPTY query and a
   // `time_range` (V1): one page of ≤ 30 hits names every conversation with a new message the user can see (groups,
   // single chats, thread replies). 10 pages per sliding minute = 10 % of the vendor's 100/min TENANT tier (V3); the
-  // window never reaches further back than an hour (a long stop's older span is a single-chat catch-up).
+  // window never reaches further back than an hour (a long stop's older span is a single-chat catch-up, and one more search
+  // of every chat for the replies in topics, `topicPages`: no chat listing holds those, B-7169).
   // lane lark-p2p (2026-09-30): a hit's `create_time` is an ISO 8601 STRING (`2026-03-21T16:15:30+08:00`) — the vendor's
   // doc (im-v1/message/search, response `meta_data.create_time` "创建时间(iso8601)") and the production answer agree; the
   // .197 declaration `ms` read every one of 241 260 hits malformed. `reader: 2` = the hit reader's revision (a feed row
@@ -519,7 +521,7 @@ const caps = Object.freeze({
   // `system` records (a member joined / left: 6 of the 7 misses that demoted the feed, 51 of 59 lifetime) — and the thread
   // replies, whose declared source is the topic check (the recent-roots recheck, 检查新话题): a miss of either is named,
   // never counted. Bot messages ARE returned (no app-sent card was ever missed), so `bots: false`
-  changeFeed: Object.freeze({ via: 'search', scope: SEARCH_SCOPE, option: 'search', pageSize: 30, pagesPerPass: 5, perMin: 10, maxWindowSec: 3600, catchUp: Object.freeze({ chatType: 'p2p', pagesMax: 20 }),
+  changeFeed: Object.freeze({ via: 'search', scope: SEARCH_SCOPE, option: 'search', pageSize: 30, pagesPerPass: 5, perMin: 10, maxWindowSec: 3600, catchUp: Object.freeze({ chatType: 'p2p', pagesMax: 20, topicPages: 20 }),
     blind: Object.freeze({ msgTypes: Object.freeze(['system']), chatTypes: Object.freeze([]), bots: false, threadReplies: true }), describes: true, timeUnit: 'iso', reader: 2 }),
   // design 010 (B-c9be, lane channels-full-search): THE OWNER'S FULL SEARCH — the same endpoint with the owner's WORDS and
   // no time filter (F6: no filter = the whole searchable history), on a person's press only. 3 pages a press, 12 pages a

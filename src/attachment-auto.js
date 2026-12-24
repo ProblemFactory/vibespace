@@ -108,12 +108,16 @@ function mergeSpan(span, from = null, to = undefined) {
  *   queued — the queue's SHADOW: the span of what the account's one queue object (and its aside) holds, at every change of it;
  *   retry  — what failed by itself, folded into `owed` only at a FRESH ARRIVAL (never at a history page of the timed sync, never at
  *            a wake); round — raised at each fresh arrival (a file that failed in this round is not asked again before the next).
+ *   again  — B-9692 (主开发 r17267): THE PASS THAT COMES BACK ONCE. The reader a page was read with before 2.369.458 passed by what stood behind more
+ *            than a window of a thread's old replies, and the pass said that it was done. Absent = owed: a pass of its own over the whole history,
+ *            taken when nothing else is owed, of which a conversation that was read right is passed by at its first page (`pass.again`); 'done'
+ *            at its end. A record made new, and a whole history taken since, need none.
  * A state of another version, or a broken one, reads as NO RECORD: the whole history owed once (the engine says so, once). */
 const KEEP_V = 3, FAIL_MAX = 3, DISK_TRIES = 2, ASIDE_MAX = 32;   // v 3 (the form): the pass carries the pager's place
 const spanOk = (x) => !!x && typeof x === 'object' && (x.from === null || Number.isFinite(x.from)) && (x.to === undefined || Number.isFinite(x.to));
 const cloneSpan = (x) => (x ? (x.to === undefined ? { from: x.from } : { from: x.from, to: x.to }) : null);
 const placeOk = (p) => p === null || p === undefined || (typeof p === 'object' && !Array.isArray(p));
-const clonePass = (x) => (x ? { ...cloneSpan(x), place: x.place && typeof x.place === 'object' ? JSON.parse(JSON.stringify(x.place)) : null } : null);
+const clonePass = (x) => (x ? { ...cloneSpan(x), ...(x.again === true ? { again: true } : {}), place: x.place && typeof x.place === 'object' ? JSON.parse(JSON.stringify(x.place)) : null } : null);
 /** the same pass: its place's `start` (the take's instant); the place moved: anything but its ceiling changed (a ceiling only falls) */
 const samePass = (a, b) => !!a && !!b && a.start !== undefined && a.start === b.start;
 const placeMoved = (a, b) => JSON.stringify({ ...a, ceil: undefined }) !== JSON.stringify({ ...b, ceil: undefined });
@@ -124,12 +128,13 @@ function keepRead(raw) {
   if (!Number.isInteger(raw.round) || raw.round < 0) return null;
   const out = { v: KEEP_V, pass: clonePass(raw.pass), owed: cloneSpan(raw.owed), queued: cloneSpan(raw.queued), retry: cloneSpan(raw.retry), round: raw.round, mb: raw.mb ?? null, by: raw.by ?? null };
   if (raw.ended) out.ended = String(raw.ended);
+  if (raw.again === 'done') out.again = 'done';
   return out;
 }
 const mergeInto = (a, b) => (b ? mergeSpan(a, b.from, b.to) : a);
 function keepStep(state, ev = {}) {
   const e = ev && typeof ev === 'object' ? ev : {};
-  const s = state ? { ...state } : { v: KEEP_V, pass: null, owed: { from: null }, queued: null, retry: null, round: 0, mb: e.mb ?? null, by: 'update' };   // NO RECORD: the whole history owed once
+  const s = state ? { ...state } : { v: KEEP_V, pass: null, owed: { from: null }, queued: null, retry: null, round: 0, mb: e.mb ?? null, by: 'update', again: 'done' };   // NO RECORD: the whole history owed once
   let said = null;
   switch (e.t) {
     case 'raise': if (isRaise(s.mb, e.mb)) { s.owed = mergeInto(s.owed, { from: null }); s.by = 'raise'; } s.mb = e.mb ?? s.mb; break;   // a lowering is remembered, nothing owed
@@ -141,17 +146,24 @@ function keepStep(state, ev = {}) {
     case 'shadow': s.queued = e.span && spanOk(e.span) ? cloneSpan(e.span) : null; break;
     case 'overflow': s.owed = mergeInto(s.owed, { from: e.from ?? null, to: e.to }); break;
     case 'fail': if (e.at != null && Number.isFinite(Number(e.at))) s.retry = mergeSpan(s.retry, Number(e.at), Number(e.at)); break;   // r7437 (6): a failure owes ITS file's place — one with no time owes nothing (its find counts it), never the whole history
-    case 'take': if (!s.pass && s.owed) { s.pass = { ...s.owed, place: e.place && typeof e.place === 'object' ? e.place : null }; s.owed = null; delete s.ended; } break;
+    case 'take': {
+      if (s.pass || !(s.owed || s.again !== 'done')) break;
+      const own = !s.owed;   // nothing else is owed: the one that comes back
+      s.pass = { ...(own ? { from: null, again: true } : s.owed), place: e.place && typeof e.place === 'object' ? e.place : null };
+      if (!own && s.owed.from === null && s.owed.to === undefined) s.again = 'done';   // the whole history, read by the reader of now: that is it
+      s.owed = null; delete s.ended; break;
+    }
     case 'page': {
       if (!s.pass || !s.pass.place || !e.place || !samePass(s.pass.place, e.place)) break;   // a page of a pass that is no longer the running one moves nothing
-      if (e.done) { s.pass = null; break; }   // its span walked
-      if (!placeMoved(s.pass.place, e.place)) { s.pass = null; s.ended = 'pager-stuck'; said = 'stuck'; break; }   // neither moved nor done: ENDS, said once
+      const over = () => { if (s.pass.again) s.again = 'done'; s.pass = null; };
+      if (e.done) { over(); break; }   // its span walked
+      if (!placeMoved(s.pass.place, e.place)) { over(); s.ended = 'pager-stuck'; said = 'stuck'; break; }   // neither moved nor done: ENDS, said once
       s.pass = { ...s.pass, place: e.place };
       break;
     }
     default: break;
   }
-  return { state: s, asks: { take: !s.pass && !!s.owed }, said };
+  return { state: s, asks: { take: !s.pass && (!!s.owed || s.again !== 'done') }, said };
 }
 /** the span of the files the queue object and its aside hold (by their messages' times), or null — the shadow, derived */
 function spanOfItems(...lists) {

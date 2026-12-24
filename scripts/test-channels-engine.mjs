@@ -5939,13 +5939,13 @@ console.log('\n㉒ lane lark-search-poll: the change feed over the real engine')
   };
   const qf1 = await quietFlush(ENG, 'real');
   ok(qf1.quiet.pages >= 4 && qf1.quiet.flushes === 0 && qf1.quiet.updates === 0 && qf1.hitFlushes === 1, `${qf1.quiet.pages} quiet feed pages force ${qf1.quiet.flushes} index flushes and run ${qf1.quiet.updates} index updates (nothing marked dirty for the debounced rewrite); a page with a hit flushes once (owed before cursor)`, JSON.stringify(qf1));
-  const QFL = "    const writes = (kind === 'steady' && (fold.owed.size > 0 || fold.threadOwed.size > 0)) || fold.births.size > 0;";
+  const QFL = "    const writes = (kind !== 'catchUp' && (fold.owed.size > 0 || fold.threadOwed.size > 0)) || fold.births.size > 0;";
   ok(esrcF.split(QFL).length === 2, 'CONTROL setup: the page\'s write verdict is spelled once');
   const qf0 = await quietFlush(MUTE.load('src/server/channels-engine.js', esrcF.replace(QFL, '    const writes = true;'), 'feed-quiet-flush'), 'mut');
   ok(qf0.quiet.flushes >= 4, `CONTROL: the copy that always writes rewrites the index on every quiet page (${qf0.quiet.flushes} flushes)`, JSON.stringify(qf0));
-  const QUP = "    if (writes) await store.index.update(() => {\n      if (kind === 'steady') {";
+  const QUP = "    if (writes) await store.index.update(() => {\n      if (kind !== 'catchUp') {";
   ok(esrcF.split(QUP).length === 2, 'CONTROL setup: the page\'s index update is gated once');
-  const qf9 = await quietFlush(MUTE.load('src/server/channels-engine.js', esrcF.replace(QUP, "    await store.index.update(() => {\n      if (kind === 'steady') {"), 'feed-quiet-update'), 'mut-u');
+  const qf9 = await quietFlush(MUTE.load('src/server/channels-engine.js', esrcF.replace(QUP, "    await store.index.update(() => {\n      if (kind !== 'catchUp') {"), 'feed-quiet-update'), 'mut-u');
   ok(qf9.quiet.updates >= 4 && qf9.quiet.flushes === 0, `CONTROL: the copy whose quiet page still UPDATES the index (${qf9.quiet.updates} updates, ${qf9.quiet.flushes} forced flushes) marks it dirty every page — the leg above would be red`, JSON.stringify(qf9));
 
   // ── (T) verify r2 (MONEY, #4): AN EDIT IS NOT ACTIVITY. A year-old message in a single chat nobody knew, edited NOW:

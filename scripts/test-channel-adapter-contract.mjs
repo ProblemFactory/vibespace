@@ -446,6 +446,7 @@ for (const { kind, caps } of REGISTERED) {
     ['a zero hit-reader revision', { ...F, reader: 0 }, /changeFeed\.reader must be a positive integer/],
     ['a guessed time unit', { ...F, timeUnit: 'auto' }, /timeUnit must be one of ms\|s/],
     ['a malformed catch-up', { ...F, catchUp: { chatType: 'p2p', pagesMax: -1 } }, /changeFeed\.catchUp must be/],
+    ['no whole number of pages for a stop\'s topics', { ...F, catchUp: { chatType: 'p2p', pagesMax: 20, topicPages: 0 } }, /changeFeed\.catchUp\.topicPages must be/],
     ['describes as a string', { ...F, describes: 'yes' }, /changeFeed\.describes must be a boolean/],
     ['a scope of 300 characters', { ...F, scope: 'x'.repeat(300) }, /changeFeed\.scope must be a scope name or null/],
   ];

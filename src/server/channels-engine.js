@@ -493,13 +493,15 @@ function atYouLastOf(prev, recs, selfId) {
   }
   return best;
 }
-/** The row's @-me facts: the kept instants past the read line + the newest one's words ({} when none is unread). */
+/** The row's @-me facts: the kept instants past the read line + the newest one's words ({} when none is unread); beside them those before it that were brought after
+ *  it was drawn (B-321f). */
 function atYouView(en) {
   const line = Number(en.readAt) || 0;
   const ats = (Array.isArray(en.atYouAts) ? en.atYouAts : []).filter((at) => Number(at) > line);
-  if (!ats.length) return {};
-  const l = en.atYouLast && Number(en.atYouLast.at) > line ? en.atYouLast : null;
-  return { atYouAts: ats, ...(l ? { atYouText: l.text || '', atYouWho: l.who || '' } : {}) };
+  const late = (Array.isArray(en.atYouLate) ? en.atYouLate : []).filter((at) => Number(at) <= line);
+  if (!ats.length && !late.length) return {};
+  const l = en.atYouLast && (Number(en.atYouLast.at) > line || late.includes(Number(en.atYouLast.at))) ? en.atYouLast : null;
+  return { atYouAts: ats, ...(late.length ? { atYouLate: late } : {}), ...(l ? { atYouText: l.text || '', atYouWho: l.who || '' } : {}) };
 }
 const COALESCE_MAX_SECONDS = 600;
 // r7390 (2): THE WHY SAID TO A PERSON IS TRUE — an abandoned prepend says «rewritten» only when the log was (the store's whys
@@ -1170,7 +1172,7 @@ function create(deps = {}) {
         // cleared by a complete discovery walk), the page tokens (the engine's — never the drain's), the start of this
         // process's first window (the measurement never judges before it), the sliding minute's page instants, the
         // records waiting for a complete window to cover them, the describe budget
-        feedSeen: new Map(), feedGroups: new Map(), feedUnlisted: new Map(), feedTokens: { steady: null, catchUp: null }, feedMemStart: null, feedCalls: [], feedPending: [], feedDescribe: { at: 0, n: 0 }, feedPrevSig: null,
+        feedSeen: new Map(), feedGroups: new Map(), feedUnlisted: new Map(), feedTokens: { steady: null, catchUp: null, topics: null }, feedMemStart: null, feedCalls: [], feedPending: [], feedDescribe: { at: 0, n: 0 }, feedPrevSig: null,
         // lane lark-search-miss: the completed windows (≤ Feed.SEARCH_WINS_MAX `[from, to]` — which windows searched a missed
         // record) and the newest instant a hit named per conversation (≤ Feed.FEED_SEEN_MAX — a miss's `hadSearchHit`)
         feedWins: [], feedConvAt: new Map(),
@@ -2147,7 +2149,7 @@ function create(deps = {}) {
     // lane lark-p2p: a row born now is written by THIS reader (no restart); an older row is healed first
     if (born) { const d = feedDecl(rec); f.readerRev = (d && d.reader) || 1; }
     else feedReaderHeal(rec);
-    for (const k of ['firstRunAt', 'backlogUntil', 'cursorAt', 'window', 'catchUp', 'promotedAt', 'demotedAt', 'refused', 'backoffUntil', 'backoffWhy', 'lastOkAt', 'lastRunAt', 'lastFlip', 'strikeWhy', 'shapeRun']) if (!(k in f)) f[k] = null;
+    for (const k of ['firstRunAt', 'backlogUntil', 'cursorAt', 'window', 'catchUp', 'topics', 'promotedAt', 'demotedAt', 'refused', 'backoffUntil', 'backoffWhy', 'lastOkAt', 'lastRunAt', 'lastFlip', 'strikeWhy', 'shapeRun']) if (!(k in f)) f[k] = null;
     if (!caps.FEED_MODES.includes(f.mode)) f.mode = 'measuring';
     if (!Array.isArray(f.samples)) f.samples = [];
     if (!(Number(f.strikes) >= 0)) f.strikes = 0;
@@ -2205,14 +2207,14 @@ function create(deps = {}) {
     const had = Number(f.readerRev) || 1;
     if (had >= want) { if (f.readerRev !== had) f.readerRev = had; return false; }
     const hadAny = !!(f.cursorAt || f.window || f.catchUp || (f.counters && Number(f.counters.pages) > 0));
-    for (const k of ['firstRunAt', 'backlogUntil', 'cursorAt', 'window', 'catchUp', 'promotedAt', 'demotedAt', 'backoffUntil', 'backoffWhy', 'lastOkAt', 'lastRunAt', 'lastFlip', 'strikeWhy', 'shapeRun']) f[k] = null;
+    for (const k of ['firstRunAt', 'backlogUntil', 'cursorAt', 'window', 'catchUp', 'topics', 'promotedAt', 'demotedAt', 'backoffUntil', 'backoffWhy', 'lastOkAt', 'lastRunAt', 'lastFlip', 'strikeWhy', 'shapeRun']) f[k] = null;
     if (f.refused && f.refused.code !== 'forbidden') f.refused = null;
     f.mode = 'measuring'; f.samples = []; f.strikes = 0;
     const c = f.counters && typeof f.counters === 'object' ? f.counters : {};
     f.counters = { ...c, malformed: 0, malformedFields: [], missedTypes: {}, unreadableRecent: [] };
     f.readerRev = want;
     const e = live.get(rec.id);
-    if (e) { e.feedTokens = { steady: null, catchUp: null }; e.feedPrevSig = null; e.feedPending = []; e.feedMemStart = null; }
+    if (e) { e.feedTokens = { steady: null, catchUp: null, topics: null }; e.feedPrevSig = null; e.feedPending = []; e.feedMemStart = null; }
     if (hadAny) log.log(`[channels] ${rec.id}: the change feed's hit reader changed (revision ${had} → ${want}) — the feed starts over: a fresh window and the single-chat catch-up of the last ${setting('channels.feedBackfillDays')} days`);
     return true;
   }
@@ -2230,9 +2232,14 @@ function create(deps = {}) {
     if (Number(f.backoffUntil) > t) return false;
     // its own sliding minute spent ⇒ not due (a window in flight never makes the tick run an empty pass every 5 s)
     if (e && Feed.pagesLeft(e.feedCalls, t, decl.perMin) <= 0) return false;
-    if (f.window || (f.catchUp && !f.catchUp.done)) return true;
+    if (f.window || (f.catchUp && !f.catchUp.done) || (f.topics && !f.topics.done)) return true;
     const last = Number(f.lastRunAt) || 0;
     return !last || t - last >= feedOpts().everySec * 1000;
+  }
+  /** B-7169: that search is over before its end; the account's card says that not all was looked through (`feedTopicsText`) */
+  function endTopics(rec, e, f, t, why) {
+    f.topics = Feed.topicsEnded(f.topics, t); e.feedTokens.topics = null;
+    log.warn(`[channels] ${rec.id}: a long stop's messages were not all searched for topics (${why}) — not asked again; the change feed goes on`);
   }
   /** A feed-LOCAL refusal of a page (§2.5): the SEARCH's own tier / scope / shape — the feed parks or waits, the
    *  account's back-off, failure count and pace bucket are NOT touched (the per-conversation polling carries on). An
@@ -2258,6 +2265,13 @@ function create(deps = {}) {
       f.backoffUntil = t + (Number.isFinite(hint) && hint > 0 ? Math.min(RATE_RETRY_AFTER_MAX_MS, Math.max(1e3, Math.ceil(hint * 1000))) : RATE_BACKOFF_MS[Math.min(f.strikes - 1, RATE_BACKOFF_MS.length - 1)]);
       f.backoffWhy = 'rate-limited';
       if (f.strikes === RATE_STRIKES_LOUD) log.warn(`[channels] ${rec.id}: the vendor limited the change feed ${f.strikes} times in a row — per-conversation polling carries on; the search resumes by itself`);
+    } else if (kind === 'topics' && code !== 'forbidden') {
+      // B-7169: THE SEARCH FOR A LONG STOP'S TOPICS FAILS ALONE. The feed's own window was answered in this very pass, so nothing of the feed waits or parks: that span
+      // is asked again from its first page, `TOPICS_TRIES` failures in all, and an answer outside the contract ends it at once
+      e.feedTokens.topics = null;
+      const fails = (Number(f.topics.fails) || 0) + 1, over = !!d.contract || fails >= Feed.TOPICS_TRIES;
+      f.topics = { ...f.topics, fails };
+      if (over) endTopics(rec, e, f, t, `${code}${d.contract ? `, ${d.contract}` : ''}`);
     } else if (code === 'transport') {
       // the search's own failure ladder (30 s → 15 min), inside the feed only — the per-conversation polling carries on
       strike('transport');
@@ -2271,8 +2285,8 @@ function create(deps = {}) {
       log.warn(`[channels] ${rec.id}: the change feed was refused (${req.join(' + ') || 'a permission'}) — parked until the account is re-authorized; each conversation is polled on its own`);
     } else if (hadToken && (code === 'not-found' || code === 'vendor-error')) {
       // U8: a page token the vendor no longer honours — the SAME window restarts from page 1 (the dedup absorbs it)
-      e.feedTokens[kind === 'catchUp' ? 'catchUp' : 'steady'] = null;
-      if (f.window && kind !== 'catchUp') f.window = { ...f.window, pages: 0 };
+      e.feedTokens[kind] = null;
+      if (f.window && kind === 'steady') f.window = { ...f.window, pages: 0 };
       strike('token');
       if (f.strikes >= 3) { f.backoffUntil = t + BACKOFF_MS[Math.min(f.strikes - 2, BACKOFF_MS.length - 1)]; f.backoffWhy = 'failed'; }
       // verify r3: said ONCE in the journal (at the outage line's count) with the vendor's own reason — a continuation
@@ -2306,7 +2320,8 @@ function create(deps = {}) {
   }
   /**
    * ONE CHANGE-FEED PAGE (the drain's `feed` action). Which page: the steady window in flight, else a NEW steady window
-   * once a tick's worth of time passed, else the single-chat catch-up (the first run's backfill / a long stop's gap).
+   * once a tick's worth of time passed, else the single-chat catch-up (the first run's backfill / a long stop's gap),
+   * else that gap's topics (`f.topics`, B-7169: every chat's hits, of which only the threads they name are taken).
    * THE ORDER IS THE INVARIANT: the page is judged (`pageVerdict` — an ignored time range parks after ONE page), folded
    * (owed marks / births / group hints / repeats), the OWED MARKS and the births are written to the index and FLUSHED,
    * and only then does the cursor move (a window completes only when its last page is durable). → `{due, more}` for the
@@ -2336,6 +2351,8 @@ function create(deps = {}) {
       // lane gmail-feed-gap: a long stop's older span is DECLARED a gap — no window of the feed searched it, so the coverage
       // net never judges a record there a miss (silence is not evidence the feed misses messages)
       if (w.gap) f.gaps = Feed.addGap(f.gaps, w.gap);
+      // B-7169: that span is asked once for its TOPICS too. What was said in the chats comes by their own catch-up (`en.stretches`); a reply in a topic is in no listing of a chat
+      if (w.gap && decl.catchUp && decl.catchUp.topicPages && threadsRow(registry.capsOf(rec.kind)).listing === 'separate') { f.topics = Feed.topicsSpan(f.topics, w.gap); e.feedTokens.topics = null; }
       if (e.feedMemStart === null) e.feedMemStart = w.from;
       const days = setting('channels.feedBackfillDays');
       if (w.first) {
@@ -2360,6 +2377,11 @@ function create(deps = {}) {
       kind = 'catchUp'; win = { from: f.catchUp.from, to: f.catchUp.to };
       const tk = e.feedTokens.catchUp;
       token = tk && t - tk.at < Feed.PAGE_TOKEN_TTL_MS ? tk.token : null;
+    } else if (f.topics && !f.topics.done) {
+      kind = 'topics'; win = { from: f.topics.from, to: f.topics.to };
+      const tk = e.feedTokens.topics;
+      token = tk && t - tk.at < Feed.PAGE_TOKEN_TTL_MS ? tk.token : null;
+      if (!token) f.topics.run = 0;   // from its first page again (a start between two pages, a token that is no more taken); its pages in all (`pages`) stay counted, so it ends
     } else return { noCall: true };
     // the page is charged to the feed's OWN sliding minute when it is SENT (the account's minute + pace through the gate)
     e.feedCalls = Feed.minuteAt(e.feedCalls, t).calls.concat([t]);
@@ -2382,7 +2404,7 @@ function create(deps = {}) {
     const wkey = `${kind}:${win.from}:${win.to}`;
     // lane lark-p2p verify r1: the pages THIS window already read — the count's own ceiling (a vendor answering
     // `has_more` for ever with fresh ids and no `total` paged one window at the feed's whole minute for ever)
-    const pagesBefore = kind === 'steady' ? Number(f.window.pages) || 0 : Number(f.catchUp.pages) || 0;
+    const pagesBefore = Number(kind === 'steady' ? f.window.pages : kind === 'topics' ? f.topics.run : f.catchUp.pages) || 0;
     // verify r3: a continuation is judged against EVERY page of this window since its page 1 (a bounded list of signatures,
     // restarted with every page 1 — a restart re-reads the same pages legitimately): a vendor looping with a period of two
     // (A → B → A …, fresh tokens) repeated nothing the PREVIOUS page held and paged 161 times in 77 minutes before the
@@ -2390,6 +2412,7 @@ function create(deps = {}) {
     const sigList = token && e.feedPrevSig && e.feedPrevSig.key === wkey && Array.isArray(e.feedPrevSig.sigs) ? e.feedPrevSig.sigs : null;
     const verdict = Feed.pageVerdict(page, win, { pageSize: decl.pageSize, now: t, sent: token, prevSig: sigList, pages: pagesBefore });
     if (verdict.ok) e.feedPrevSig = { key: wkey, sigs: (sigList || []).concat([verdict.sig || '']).slice(-Feed.PAGE_SIGS_MAX) };
+    if (!verdict.ok && kind === 'topics') { endTopics(rec, e, f, t, verdict.why); await store.adapters.update(() => {}, { paced: true }); notify([]); return { skip: verdict.park }; }
     if (!verdict.ok) {
       // BOUND BEFORE TRUST (§2.6): an ignored time range would turn "since the cursor" into "the whole history" — PARKED
       // by name after ONE page, retried in 24 h (a vendor fix); every conversation is polled on its own meanwhile
@@ -2432,7 +2455,7 @@ function create(deps = {}) {
     const separate = threadsRow(registry.capsOf(rec.kind)).listing === 'separate';
     const liveIx = store.index.live();
     const stateOf = (cid) => { const en = liveIx[`${rec.id}/${cid}`]; if (!en) return null; if (en.unlistedAt) return 'unlisted'; if (en.refresh && en.refresh.every === 'paused') return 'paused'; return 'live'; };
-    const fold = Feed.foldHits(verdict.hits, { seen: e.feedSeen, stateOf, hasRecord: (cid, vid) => msgConv.get(`${rec.id}\u0000${vid}`) === cid, separateThreads: separate });
+    const fold = Feed.foldHits(verdict.hits, { seen: e.feedSeen, stateOf, hasRecord: (cid, vid) => msgConv.get(`${rec.id}\u0000${vid}`) === cid, separateThreads: separate, topicsOnly: kind === 'topics' });
     // lane lark-threads (A5): the measurement — how many of this page's new hits carry a thread id at all
     f.counters.threadHits += fold.threadHits;
     // A4: the hits behind an owed chat read (no thread id) wait for that read; one it does not find is read by id —
@@ -2451,9 +2474,9 @@ function create(deps = {}) {
     let threadDropped = 0;
     // verify r1 (LOW): a page with nothing to write (the quiet account's every tick) neither touches the index nor forces
     // its flush — it used to rewrite the whole index.json synchronously every 30 s (≈ 1 MB at 873 conversations)
-    const writes = (kind === 'steady' && (fold.owed.size > 0 || fold.threadOwed.size > 0)) || fold.births.size > 0;
+    const writes = (kind !== 'catchUp' && (fold.owed.size > 0 || fold.threadOwed.size > 0)) || fold.births.size > 0;
     if (writes) await store.index.update(() => {
-      if (kind === 'steady') {
+      if (kind !== 'catchUp') {
         for (const [cid] of fold.owed) {
           const en = store.index.entry(rec.id, cid, { create: false });
           if (en) en.feedOwedAt = Math.max(Number(en.feedOwedAt) || 0, observed);
@@ -2461,10 +2484,10 @@ function create(deps = {}) {
         for (const [cid, m] of fold.threadOwed) {
           const en = store.index.entry(rec.id, cid, { create: false });
           if (!en) continue;
-          const prevOwed = en.threadOwed;
-          const mt = Feed.mergeThreadOwed(en.threadOwed, new Map([...m].map(([k]) => [k, observed])));
-          en.threadOwed = mt.marks; threadDropped += mt.dropped;
-          en.threadReach = Feed.mergeThreadReach(en.threadReach, prevOwed, [...m.keys()], win.from, mt.marks);   // verify r2: the window's own reach
+          const prevOwed = en.threadOwed, fit = kind === 'topics' ? Feed.topicsFit(prevOwed, m) : { take: m, dropped: 0 };   // B-7169: a topic of a long stop takes a free place, never a live one's
+          const mt = Feed.mergeThreadOwed(en.threadOwed, new Map([...fit.take].map(([k]) => [k, observed])));
+          en.threadOwed = mt.marks; threadDropped += mt.dropped + fit.dropped;
+          en.threadReach = Feed.mergeThreadReach(en.threadReach, prevOwed, [...fit.take.keys()], win.from, mt.marks);   // verify r2: the window's own reach
         }
       }
       for (const [cid, b] of fold.births) {
@@ -2518,12 +2541,18 @@ function create(deps = {}) {
         // pass when a tick's worth of time has passed — the feed catches up inside the rule-21 bound, never a pass late
         if (t - (Number(f.lastRunAt) || 0) >= opts.everySec * 1000) more = true;
       }
-      if (!more && f.catchUp && !f.catchUp.done) more = true;   // news first, then the backfill — inside the same bound and ceiling
+      if (!more && ((f.catchUp && !f.catchUp.done) || (f.topics && !f.topics.done))) more = true;   // news first, then the backfill — inside the same bound and ceiling
+    } else if (kind === 'topics') {
+      const tp = f.topics;
+      tp.pages++; tp.run++; for (const m of fold.threadOwed.values()) tp.named += m.size;
+      if (threadDropped) tp.bounded = true;   // a chat holds so many owed topics at most
+      if (durable && page.more && tp.pages < decl.catchUp.topicPages) { e.feedTokens.topics = { token: page.pageToken, at: t }; more = true; }
+      else if (durable) { tp.done = true; tp.bounded = tp.bounded || !!page.more; tp.doneAt = t; e.feedTokens.topics = null; log.log(`[channels] ${rec.id}: a long stop's messages were searched for topics: ${tp.named} named in ${tp.pages} page(s)${tp.bounded ? ' — not all of them were looked at' : ''}`); }
     } else {
       const cu = f.catchUp;
       cu.pages++; cu.found += born.length;
       if (durable && page.more && cu.pages < decl.catchUp.pagesMax) { e.feedTokens.catchUp = { token: page.pageToken, at: t }; more = true; }
-      else if (durable) { cu.done = true; cu.bounded = !!page.more; cu.doneAt = t; e.feedTokens.catchUp = null; log.log(`[channels] ${rec.id}: the single-chat catch-up found ${cu.found} single chat(s) in ${cu.pages} page(s)${cu.bounded ? ' — bounded; quieter ones appear with their next message' : ''}`); }
+      else if (durable) { cu.done = true; cu.bounded = !!page.more; cu.doneAt = t; e.feedTokens.catchUp = null; if (f.topics && !f.topics.done) more = true; log.log(`[channels] ${rec.id}: the single-chat catch-up found ${cu.found} single chat(s) in ${cu.pages} page(s)${cu.bounded ? ' — bounded; quieter ones appear with their next message' : ''}`); }
     }
     // the cursor moved: records fetched before a complete window covered them are judged now (the measurement's pending)
     if (kind === 'steady' && !f.window && e.feedPending.length) { try { feedSample(rec, e, []); } catch (err) { log.warn(`[channels] ${rec.id}: the change feed's measurement failed: ${(err && err.message) || err}`); } }
@@ -2538,7 +2567,7 @@ function create(deps = {}) {
     if (separate) await fetchMissing(rec, e);
     const due = [];
     for (const cid of born) due.push({ key: `${rec.id}/${cid}`, dueAt: observed });
-    if (kind === 'steady') {
+    if (kind === 'steady') {   // B-7169: the topics of a long stop stand among the due rows by their marks (`dueRow`), behind what is said now
       for (const [cid] of fold.owed) if (stateOf(cid) === 'live') due.push({ key: `${rec.id}/${cid}`, dueAt: observed });
       for (const [cid, m] of fold.threadOwed) if (stateOf(cid) === 'live') for (const [tk2] of m) due.push({ key: Feed.threadDueKey(`${rec.id}/${cid}`, tk2), dueAt: observed });
     }
@@ -2962,6 +2991,7 @@ function create(deps = {}) {
       ...(() => { const memo = feedMemoOf(rec); return { misses: memo.slice(-Feed.MISS_SHOW_MAX).map((x) => ({ id: x.id, convId: x.convId, msgType: x.msgType, chatType: x.chatType, at: x.createdAt, ageSec: x.ageAtFirstSeen, searchAgeSec: Feed.searchAgeSec(x), inThread: !!x.inThread, fromBot: !!x.fromBot, hadSearchHit: !!x.hadSearchHit, cls: x.cls })), missClasses: Feed.memoCounts(memo), missUncounted: Object.fromEntries(Object.entries(Feed.memoCounts(memo)).filter(([k]) => !Feed.MISS_COUNTED.includes(k))) }; })(),
       measured: { total: m.total, missed: m.missed, rate: m.rate }, lastOkAt: f.lastOkAt || null, cursorAt: f.cursorAt || null,
       catchUp: cu, lastFlip: f.lastFlip || null,
+      topics: f.topics && f.topics.done && f.topics.bounded ? { from: f.topics.from, to: f.topics.to, at: f.topics.doneAt || null } : null,   // B-7169: a long stop's topics, of which not all were looked up
       // lane gmail-feed-gap: the cursor feed's gap — "catching up since <t>" (the last good page), the carrying fact's `since`
       gapSince: fs.gapSince || null, since: fs.since || null, lastCatchUp: f.lastCatchUp || null,
       // verify r2: `malformedRecent` / `malformedAt` = the last hour's unreadable hits (the card's line reads these, never the
@@ -3490,7 +3520,7 @@ function create(deps = {}) {
     // the hub, nothing of the walk is written and the place stands: the next pass asks again. Where the service refuses a later page (`refusal`) or the
     // minute's budget is spent, what is in hand is written, in its order; the next pass files the older ones behind it. While pages are in hand (`held`) a
     // reaction whose message is not found is refused as one on a message being saved: the service sends it again
-    let refusal = null, held = null, left = null;   // `left` (B-7169): that walk ended by its count, with older messages behind it
+    let refusal = null, held = null, left = null, askAgain = false;   // `left` (B-7169): that walk ended by its count, with older messages behind it
     const answer = async (opts) => {
       const r = await vendor(rec, e, () => e.adapter.history(convId, opts));
       if (!r.newestFirst) return r;
@@ -3582,8 +3612,9 @@ function create(deps = {}) {
       const en = store.index.entry(rec.id, convId, rosterListed(rec) ? { create: false } : {});
       if (!en) { rowGone = true; return; }
       if (firstWalk && !(Number(en.readAt) > 0)) en.readAt = Number(rec.linkedAt) || 0;   // a first walk: the backlog before the link is read
+      if (firstWalk) en.looked = 1;   // B-7169: from now on a catch-up says itself what it left out
       if (complete && anchor && anchor !== en.anchor) { en.anchor = anchor; anchorMoved = true; }
-      if (complete && left) { const was = Stretch.read(en), list = Stretch.filed(was, left); if (list !== was) en.stretches = list; }   // B-7169: in the update that moves the place, so that neither stands without the other
+      if (complete && left) { const was = Stretch.read(en), list = Stretch.filed(was, left); if (list !== was) Stretch.put(en, list); }   // B-7169: in the update that moves the place, so that neither stands without the other
       if (complete && !en.walkedAt) en.walkedAt = now();
       if (judged) { en.lane = en.lane || {}; en.lane.firstSeenTotal = (en.lane.firstSeenTotal || 0) + judged; en.lane.firstSeenByPoll = (en.lane.firstSeenByPoll || 0) + missed; }
       if (lastAt && (!en.lastAt || lastAt > en.lastAt)) en.lastAt = lastAt;
@@ -3610,6 +3641,7 @@ function create(deps = {}) {
       // bytes as they were, and the index is not written
       if (cut) { readAt = Number(en.readAt) || 0; return; }   // B-54e3: a cut fetch moves no clock, lifts no refusal and trims nothing
       store.stamps.set(en.key, { [lane.via === 'scan' ? 'lastScanAt' : 'lastPollAt']: now(), ...(complete ? { walkStartedAt } : {}) });
+      if (stretches.readAgain(rec, en, refusedOf(en))) askAgain = true;   // B-7169: what it had refused before is asked for again
       if (en.lane.lastError) delete en.lane.lastError;
       // lane lark-search-poll: a COMPLETE walk that started after the feed saw the message clears its owed mark (in the
       // SAME index update that stamps the walk); an incomplete one, a refusal or a cut leaves it owed
@@ -3622,7 +3654,7 @@ function create(deps = {}) {
       readAt = Number(en.readAt) || 0;
     }).catch((err) => { tell(); return orOwed(rec, freshRecs.length ? [convId] : [])((cut && cut.err) || err); });   // B-54e3: a row the index refused is news all the same — the next fetch meets a copy
     if (rowGone) { if (cut && cut.err) throw cut.err; return { appended, duplicates, anchorMoved: false, complete, judged, missed, readAt: 0, why: 'the row left the index during its walk' }; }
-    if (left) stretches.want(rec.id, convId);
+    if (left || askAgain) stretches.want(rec.id, convId);
     tell();   // P2: the funnel (B-54e3, 主开发 r16411: before the demotion's write, which a disk may refuse — that costs no wake)
     if (judged) await (cut ? checkDemotion(rec).catch(noteUnwritten(rec)) : checkDemotion(rec));   // …and beside a cut it never takes the place of what cut the fetch (主开发 r16460 (b))
     // the change feed's COVERAGE MEASUREMENT: what this fetch appended, judged against what the feed saw (§2.8)
@@ -5851,6 +5883,7 @@ function create(deps = {}) {
       // B-5ab4 step 3A U2: THE EARLIER-MESSAGES WALK as the card words it (channel-caps walkLines): the adapter's walk or why none,
       // the hub's keeping (bounded ⇒ no control), the person's record, the account's logs' size on disk (read off the loop)
       ...(() => { const c = registry.capsOf(rec.kind); return { walkKind: c.walk || null, walkWhy: c.walkWhy || null }; })(), walkBounded: !historyKept(), walk: isAllMail(rec) ? coldWalkView(rec) : walkView(rec), walkLogBytes: walkLogBytesOf(rec), walkLogPartial: walkLogPartialOf(rec),
+      missed: reading ? null : stretches.oldLeft(rec.id),   // B-7169: what was left out before is being brought, and about how long that takes
       auto: autoView(rec.id),   // B-5ab4 unit 2: what the card says of the fetch by itself
       scheduler: reading ? null : schedulerView(rec, t),
       ...(reading ? { indexReading: true } : {}),   // r12738 t5: the pages tell «unknown while the index reads» from «none»
@@ -8271,7 +8304,7 @@ function create(deps = {}) {
         const kept = HP.placeRead(st.pass.place), live = keepLive.get(rec.id);
         const place = kept && live && live.start === kept.start ? HP.nextPlace(kept, live) : kept || HP.startPlace(now());
         keepLive.set(rec.id, place);
-        const r = await keepPager.step(rec.id, { from: st.pass.from, to: st.pass.to }, place);
+        const r = await keepPager.step(rec.id, { from: st.pass.from, to: st.pass.to, again: st.pass.again === true }, place);
         if (stopped) { keepWriteLive(rec); break; }   // r8656 (2): the place as it stood before this step (its page not handed)
         const lowered = keepLive.get(rec.id);   // a touch during the step lowered its ceiling
         const next = HP.nextPlace(lowered && lowered.start === place.start ? lowered : place, r.place);
@@ -10600,7 +10633,7 @@ function create(deps = {}) {
    * where replies are NOT in the listing (`threads.listing === 'separate'`); one flight per thread, a per-thread
    * floor, the vendor back-off and the minute's budget first. Charged to the owner's window (origin `open`).
    */
-  async function threadRefresh(adapterId, convId, msg, { older = false, depth = null, by = 'owner', vendorNamed = false, sees = null, hears = null } = {}) {
+  async function threadRefresh(adapterId, convId, msg, { older: past = false, depth = null, by = 'owner', vendorNamed = false, sees = null, hears = null } = {}) {
     const g0 = convOr404(adapterId, convId);
     if (g0.refusal) return g0.refusal;
     if (threadsRow(g0.c).listing !== 'separate') return { ok: false, code: 'not-supported', error: `${g0.rec.label || g0.rec.id} lists thread replies with the conversation — there is nothing to walk` };
@@ -10638,7 +10671,6 @@ function create(deps = {}) {
     // B-24f6: a thread that its service lists from the first reply on is held up to a PLACE of its own, never up to the newest reply the log holds (one
     // shown in the channel too, or one of a release that stopped at the first page, stands there with others missing before it)
     const onward = threadsRow(c).order === 'oldest', place0 = onward ? threadPlaceAt(adapterId, convId, key) : null;
-    const anchor = onward ? place0 && place0.to : older || !th || !th.replies.length ? null : th.replies[th.replies.length - 1];
     // THE CUT WALK'S STOP (verify r3, MONEY/completeness — the r2 held LOW): the anchor above is DERIVED from the log,
     // and a walk appends page by page, so a walk cut mid-way (a transport error, the budget, MAX_PAGES) moved it past a
     // range it never read; the continuation lived only in the adapter's memory (Lark `walks`, 5 min), and after a
@@ -10649,6 +10681,10 @@ function create(deps = {}) {
     // (a restart) walks from the newest back to it (bounded by the adapter's first-ingest bound, like an uncut walk).
     const en0 = store.index.peek(`${adapterId}/${convId}`) || {};
     const cut0 = onward ? null : threadCutOf(en0, key);
+    // B-7169: A TOPIC NOBODY WALKED, OF WHICH A FEW REPLIES ARE HELD (they came by themselves): a stop at the newest or at the oldest of them says nothing of those before it, and they
+    // stood nowhere until somebody pressed «Load older». Its first walk takes the newest page, as one of which nothing is held does; where that does not reach them, the rest is owed
+    const first = !past && !onward && !cut0 && !!th && th.replies.length > 0 && th.replies.length < historyPageSize() && !walkedAt(en0, key), older = past || first;
+    const anchor = onward ? place0 && place0.to : older || !th || !th.replies.length ? null : th.replies[th.replies.length - 1];
     e.th.set(fk, Drain.threadApply(thMemOf(e, fk), 'ask', now()));
     // lane lark-search-poll: a walk the change feed named runs on the TIMER's charge (rule 20a's exception)
     const prevBy = e.chargeBy; e.chargeBy = by === 'agent' ? 'agent' : by === 'timer' ? 'timer' : 'owner';
@@ -10698,7 +10734,7 @@ function create(deps = {}) {
       } catch (err) { e.th.set(fk, Drain.threadApply(thMemOf(e, fk), 'failed', now())); if (stored) countOwed(rec, convId); if (!fresh.length || removedUnder(rec)) throw err; cut = err; }   // those messages stand in the log, and every later walk meets them as copies: counted and told below, by this act alone; the walk ends refused
       finally { e.chargeBy = prevBy; }
       if (foreign) log.warn(`[channels] ${adapterId}/${convId}: the thread walk of ${key} answered ${foreign} message(s) of another conversation — dropped`);
-      return { appended, fresh, foreign, complete: complete && (onward || !older), whole: complete, bounded, reachedStart: older && complete && !bounded, cut, asOf, began: walkStartedAt, low };
+      return { appended, fresh, foreign, complete: complete && (onward || !older || (first && (!bounded || (!!low && !!hole && low.at <= hole.stopTime)))), whole: complete, bounded, reachedStart: older && complete && !bounded, cut, asOf, began: walkStartedAt, low };
     })();
     thFlights.set(fk, flight);
     const refused = (err) => ({ ok: false, code: err instanceof ChannelError ? err.code : diskFullOf(err) ? 'disk-full' : 'vendor-error', error: String((err && err.message) || err), ...(err && /^E(?!RR_)[A-Z]/.test(String(err.code)) ? { errno: err.code } : {}) });   // `errno`: the system's own word (a disk, a line that broke), never an answer of the vendor, nor a fault of the program (`ERR_…`)
@@ -12387,7 +12423,7 @@ function create(deps = {}) {
         const stamp = upTo !== null ? upTo : Math.max(newest ? (Number(newest.at) || 0) : (Number(en.readAt) || 0), marked(), selfAtOf(heard, self));
         const unread = countOf(en.key, upTo === null ? heard : [...records, ...heard], stamp, self);   // a plain mark: all that was read is read; what came meanwhile is not
         changed = en.readAt !== stamp || en.unread !== unread;
-        if (en.stretches) { const was = Stretch.read(en), left = Stretch.markedRead(was, seen); if (left.length !== was.length) { changed = true; if (left.length) en.stretches = left; else delete en.stretches; } }   // B-7169: how many earlier messages came was told, where the line was seen
+        if (en.stretches) { const was = Stretch.read(en), left = Stretch.markedRead(was, seen); if (left !== was) { changed = true; Stretch.put(en, left); } }   // B-7169: how many earlier messages came was told, where the line was seen
         en.readAt = stamp;
         en.unread = unread;
         heardMark(en.key, stamp);

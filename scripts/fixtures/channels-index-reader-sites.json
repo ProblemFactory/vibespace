@@ -1068,11 +1068,23 @@
     "n": 1,
     "kind": "paused-road"
    },
+   "file": {
+    "n": 2,
+    "kind": "paused-road"
+   },
    "handOf": {
     "n": 1,
     "kind": "paused-road"
    },
    "land": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "lookBack": {
+    "n": 1,
+    "kind": "paused-road"
+   },
+   "oldLeft": {
     "n": 1,
     "kind": "paused-road"
    },

@@ -154,15 +154,20 @@ function keepAtYou(ats, recs, selfId = null) {
   for (const r of Array.isArray(recs) ? recs : []) if (mentionsSelf(r, selfId) && num(r.at) > 0) set.add(num(r.at));
   return [...set].sort((a, b) => a - b).slice(-AT_YOU_MAX);
 }
-/** THE @-YOU COUNT of a row: an agent group's own `atYou`, else its conversation's kept instants past `readAt`, inside the window. */
+/** The instants a conversation's count is made of: the kept ones past `readAt`, and those that were brought later, wherever that mark stands (`atYouLate`, B-321f: they
+ *  stand until the line in the chat that tells of them was seen and marked read; src/channel-stretch.js `put`). Each once, inside the window. A digest's row has no `readAt`: its
+ *  `atYouAts` are past it already. */
+function atYouInstants(c, now) {
+  const line = num(c.readAt), out = new Set();
+  for (const at of Array.isArray(c.atYouAts) ? c.atYouAts : []) if (num(at) > line && within(at, now, FOCUS_WINDOW_MS)) out.add(num(at));
+  for (const at of Array.isArray(c.atYouLate) ? c.atYouLate : []) if (within(at, now, FOCUS_WINDOW_MS)) out.add(num(at));
+  return [...out];
+}
+/** THE @-YOU COUNT of a row: an agent group's own `atYou`, else its conversation's instants (`atYouInstants`). */
 function atYouOf(row, now = Date.now()) {
   if (!row) return 0;
   if (num(row.atYou) > 0) return num(row.atYou);
-  const c = row.conv || row;
-  const line = num(c.readAt);
-  let n = 0;
-  for (const at of Array.isArray(c.atYouAts) ? c.atYouAts : []) if (num(at) > line && within(at, now, FOCUS_WINDOW_MS)) n++;
-  return n;
+  return atYouInstants(row.conv || row, now).length;
 }
 
 // lane decision-attention (D2 of docs/design-decision-api.zh.md §2.4): THE JUDGED TAG — a row no FACT tag claims, judged by
@@ -376,7 +381,7 @@ function candidateOf(en, ob, now = Date.now(), judged = null) {
   // awaiting / unknown — the outbox's count for the key
   if (ob && (num(ob.awaiting) > 0 || num(ob.unknown) > 0)) return true;
   // at-you — the kept @ instants past the read line (atYouOf reads `en.atYouAts` / `en.readAt` raw)
-  if ((en.atYou || (en.atYouAts && en.atYouAts.length)) && atYouOf(en, now) > 0) return true;   // int265 seam: no kept instants ⇒ 0 (index-scale ⑨: the per-row pre-filter stays at base cost)
+  if ((en.atYou || (en.atYouAts && en.atYouAts.length) || en.atYouLate) && atYouOf(en, now) > 0) return true;   // int265 seam: no kept instants ⇒ 0 (index-scale ⑨: the per-row pre-filter stays at base cost)
   // assigned, the CONVERSATION grain — the conversation's own rows (convGrainOf reads exactly these three)
   if ((Array.isArray(en.access) && en.access.length) || (Array.isArray(en.watchers) && en.watchers.length) || (en.assignment && en.assignment.principal)) return true;
   // the LAST wake (touchView's `wake`): delivered inside the window (a pattern / account grain that acted) or held
@@ -464,7 +469,7 @@ function attentionRowOf(row, now = Date.now(), policy = null) {
   // the clock edge: a direct chat's newest message, the oldest counted @ of me (an agent group's count has none)
   const edges = [];
   if (direct) edges.push(num(c.lastAt) + FOCUS_WINDOW_MS);
-  if (atYou && !(num(c.atYou) > 0)) { const line = num(c.readAt); for (const at of Array.isArray(c.atYouAts) ? c.atYouAts : []) if (num(at) > line && within(at, now, FOCUS_WINDOW_MS)) edges.push(num(at) + FOCUS_WINDOW_MS); }
+  if (atYou && !(num(c.atYou) > 0)) for (const at of atYouInstants(c, now)) edges.push(at + FOCUS_WINDOW_MS);
   const key = String(row.key || c.key || '');
   return {
     id: key, key, source: 'channels', band: null, at: num(c.lastAt), due: null, urgency: 'normal', origin: null, kind: 'action',

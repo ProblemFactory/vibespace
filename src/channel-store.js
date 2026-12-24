@@ -2526,22 +2526,31 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  is never read from a stale offset. 主开发 r8767 THE ORDER LAW: the cursor's page is the time road's page ONLY on a log filed in the
    *  store's strict order — and the store appends in arrival order, never sorting (a thread's replies with old instants land at the END,
    *  a poll files an older record after a newer one, a vendor's instants are skewed) — so the cursor is trusted only on a log PROVEN in
-   *  order (provenOrdered: one read of the log whole, kept for the file as it stands); on any other log every page goes by time (the
-   *  release's cost, said once for that file). The file's numbers are compared as TEXT (a BigInt stat: an inode past 2^53 is never
-   *  rounded). → { records, cursor, road: 'cursor' | 'time' } (`stale` when a rename landed meanwhile) */
+   *  order (provenOrdered: one read of the log whole, kept for the file as it stands); on any other log every page goes by time (said
+   *  once for that file). The file's numbers are compared as TEXT (a BigInt stat: an inode past 2^53 is never rounded).
+   *  B-9692 (主开发 r17267): THE ROAD BY TIME IS EXACT ON ANY LOG. It read windows from the log's end until `limit` records stood in hand, so what was
+   *  said behind more than a window of old replies (a walk of a thread files them at the end) stood on no page: their files were never fetched, and
+   *  the pass said that it was done. The proof's one read keeps each PART of the log too (whole lines, about a window), with the oldest and the
+   *  newest instant in it (keepShape); a page reads the parts by their newest record, newest first, and ends where no part left can hold a
+   *  record newer than its oldest. A log of one window or less is one part. `again` (the pass that comes back once, attachment-auto.js): a
+   *  conversation the former road read right, one window or less or proven in order, answers `passed` with nothing at its first page.
+   *  → { records, cursor, road: 'cursor' | 'time' | 'passed' } (`stale` when a rename landed meanwhile) */
   const KEEP_CURSOR_WINDOW = 256 * 1024;   // r8656 (1): the cursor road's window — a page of 200 records is far under it
   /** 主开发 r8767: THE ORDER PROOF — is the log, as it stands, filed in the store's strict order ((at, vendorId) rising from each line to
    *  the next)? Read ONCE whole through the page's own handle (off the loop, a yield between windows; a line that does not parse is
    *  passed by, as every reader passes it by), and kept for the file as it stands: its inode, device, size and modified time — any write
    *  moves one of them. ONE entry a conversation, dropped with its count (forgetCount / forgetCounts). A log not in order is SAID once
-   *  for that file: its pages go by time. key → { id, ordered } */
+   *  for that file: its pages go by time, over its `parts` (B-9692: four numbers for each window of it). key → { id, ordered, parts } */
   const keepOrder = new Map();
-  async function provenOrdered(adapterId, convId, fh, st) {
+  const provenOrdered = async (...log) => (await keepShape(...log)).ordered;
+  /** `each` = every record of it, in the log's own order, for one who asks more of the same read (tracesAsync): then the log is read though its shape is kept. */
+  async function keepShape(adapterId, convId, fh, st, each = null) {
     const key = `${adapterId}/${convId}`, id = `${st.ino}:${st.dev}:${st.size}:${st.mtime}`;
     const k = keepOrder.get(key);
-    if (k && k.id === id) return k.ordered;
-    let ordered = true, prev = null, pos = 0, carry = Buffer.alloc(0);
-    while (ordered && pos < st.size) {
+    if (!each && k && k.id === id) return k;
+    let ordered = true, prev = null, pos = 0, from = 0, carry = Buffer.alloc(0);
+    const parts = [];
+    while (pos < st.size) {
       const n = Math.min(TAIL_BYTES, st.size - pos);
       const buf = Buffer.allocUnsafe(n);
       await readExactly(fh, buf, n, pos);   // within the size it stood at: a shorter read is a log cut under the handle (R4)
@@ -2552,19 +2561,44 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         carry = nl < 0 ? chunk : chunk.subarray(nl + 1);
         chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(0, nl);
       } else carry = Buffer.alloc(0);
+      let oldest = Infinity, newest = -Infinity;
       for (const line of chunk.toString('utf-8').split('\n')) {
         if (!line) continue;
         let r; try { r = JSON.parse(line); } catch { continue; }
-        if (prev && cmpRecord(prev, r) >= 0) { ordered = false; break; }
+        if (prev && cmpRecord(prev, r) >= 0) ordered = false;
         prev = r;
+        const at = Number(r.at) || 0;   // the order's own reading of an instant (cmpRecord)
+        if (at < oldest) oldest = at;
+        if (at > newest) newest = at;
+        if (each) each(r);
       }
-      if (ordered && pos < st.size) await pageTurn();
+      const to = pos - carry.length;   // the end of the last whole line read
+      if (oldest <= newest) parts.push({ from, to, oldest, newest });
+      from = to;
+      if (pos < st.size) await pageTurn();
     }
-    keepOrder.set(key, { id, ordered });
-    if (!ordered) warn(`[channels] ${key}: the keep pass reads this log's pages by time — it is not filed in order (a record filed after a later one; ${st.size} bytes): the cursor's gain does not cover it`);
-    return ordered;
+    const shape = { id, ordered, parts };
+    keepOrder.set(key, shape);
+    if (!ordered && !each) warn(`[channels] ${key}: the keep pass reads this log's pages by time — it is not filed in order (a record filed after a later one; ${st.size} bytes): the cursor's gain does not cover it`);
+    return shape;
   }
-  async function readKeepPageAsync(adapterId, convId, { limit = 200, before = null, beforeId = null, cursor = null, windowBytes = TAIL_BYTES } = {}) {
+  /** the records of whole lines (`chunk`, its first byte at `base` in the log) before the boundary, into `hits`, each with its line's place; read
+   *  from the last line back, until `most` are in hand */
+  function keepHits(hits, chunk, base, before, beforeId, most) {
+    const lines = [];
+    for (let a = 0, i = chunk.indexOf(0x0a); ; i = chunk.indexOf(0x0a, a)) {
+      const b = i < 0 ? chunk.length : i;
+      if (b > a) lines.push([a, b]);
+      if (i < 0) break;
+      a = i + 1;
+    }
+    for (let k = lines.length - 1; k >= 0 && hits.length < most; k--) {
+      const [a, b] = lines[k];
+      let r = null; try { r = JSON.parse(chunk.toString('utf-8', a, b)); } catch { r = null; }
+      if (r && (before === null || ordersBefore(r, before, beforeId))) hits.push({ r, so: base + a });
+    }
+  }
+  async function readKeepPageAsync(adapterId, convId, { limit = 200, before = null, beforeId = null, cursor = null, windowBytes = TAIL_BYTES, again = false } = {}) {
     const fp = logPath(adapterId, convId);
     const want = Math.max(1, limit);
     const win = Math.max(1, Number(windowBytes) || TAIL_BYTES);
@@ -2574,6 +2608,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       const sb = await fh.stat({ bigint: true });   // r8767: the file's numbers whole — an inode past 2^53 is compared as text, never rounded
       const st = { size: Number(sb.size), ino: String(sb.ino), dev: String(sb.dev), mtime: String(sb.mtimeNs) };
       let end = st.size, road = 'time';
+      if (again && before === null && (st.size <= win || await provenOrdered(adapterId, convId, fh, st))) return { records: [], cursor: null, road: 'passed' };   // B-9692: the former road read it right
       const c = cursor && typeof cursor === 'object' ? cursor : null;
       if (c && before !== null && Number.isInteger(c.off) && c.off >= 0 && c.off < st.size && c.ino === st.ino && c.dev === st.dev && c.size === st.size) {
         const from = c.off > 0 ? c.off - 1 : 0;
@@ -2586,12 +2621,25 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         if (r0 && Number(r0.at) === Number(before) && String(r0.vendorId == null ? '' : r0.vendorId) === String(beforeId == null ? '' : beforeId)) { end = c.off; road = 'cursor'; }
         if (road === 'cursor' && !(await provenOrdered(adapterId, convId, fh, st))) { end = st.size; road = 'time'; }   // r8767: the order law — a log not proven in order is paged by time
       }
-      const hits = [];
+      const hits = [], byTime = (x, y) => cmpRecord(x.r, y.r);
       let carry = Buffer.alloc(0);
+      if (road === 'time' && st.size > 0) {
+        // B-9692: the parts by their newest record, newest first. A part wholly past the boundary holds nothing of the page; and once the page is
+        // full, neither does any part whose newest is older than the page's oldest
+        const parts = st.size <= win ? [{ from: 0, to: st.size, newest: Infinity }] : (await keepShape(adapterId, convId, fh, st)).parts.filter((p) => before === null || p.oldest <= (Number(before) || 0)).sort((x, y) => y.newest - x.newest);
+        for (const p of parts) {
+          if (hits.length >= want && p.newest < (Number(hits[0].r.at) || 0)) break;
+          const buf = Buffer.allocUnsafe(p.to - p.from);
+          await readExactly(fh, buf, buf.length, p.from);
+          keepHits(hits, buf, p.from, before, beforeId, Infinity);
+          hits.sort(byTime);
+          hits.splice(0, Math.max(0, hits.length - want));
+        }
+      }
       // the cursor's road reads smaller windows and parses its lines from the NEWEST back, stopping at the page (on the log the cursor
-      // was taken from, the newest `want` lines before the boundary ARE the page); the road by time keeps readTailAsync's rule whole
-      const step = road === 'cursor' ? Math.min(win, KEEP_CURSOR_WINDOW) : win;
-      while (end > 0 && hits.length < want) {
+      // was taken from, the newest `want` lines before the boundary ARE the page)
+      const step = Math.min(win, KEEP_CURSOR_WINDOW);
+      while (road === 'cursor' && end > 0 && hits.length < want) {
         const start = Math.max(0, end - step);
         const buf = Buffer.allocUnsafe(end - start);
         await readExactly(fh, buf, buf.length, start);
@@ -2602,24 +2650,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           if (nl < 0) { carry = chunk; end = start; continue; }   // a line longer than the window: carried whole
           carry = chunk.subarray(0, nl); chunk = chunk.subarray(nl + 1); base = start + nl + 1;
         } else carry = Buffer.alloc(0);
-        const lines = [];
-        for (let a = 0, i = chunk.indexOf(0x0a); ; i = chunk.indexOf(0x0a, a)) {
-          const b = i < 0 ? chunk.length : i;
-          if (b > a) lines.push([a, b]);
-          if (i < 0) break;
-          a = i + 1;
-        }
-        for (let k = lines.length - 1; k >= 0; k--) {
-          if (road === 'cursor' && hits.length >= want) break;
-          const [a, b] = lines[k];
-          let r = null; try { r = JSON.parse(chunk.toString('utf-8', a, b)); } catch { r = null; }
-          if (r && (before === null || ordersBefore(r, before, beforeId))) hits.push({ r, so: base + a });
-        }
+        keepHits(hits, chunk, base, before, beforeId, want);
         end = start;
       }
       const stale = !(await sameFile(fh, fp));
       if (stale) return { records: [], cursor: null, road, stale: true };
-      hits.sort((x, y) => cmpRecord(x.r, y.r));
+      hits.sort(byTime);
       const tp = hits.slice(-want);
       const oldest = tp[0];
       return { records: coldRecords(tp.map((x) => x.r)), cursor: oldest ? { off: oldest.so, ino: st.ino, dev: st.dev, size: st.size } : null, road };
@@ -2634,6 +2670,41 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const again = await readKeepPageAsync(adapterId, convId, { ...opts, cursor: null });
     if (again.stale) throw logChanged();
     return again;
+  }
+  /** B-7169: ONE READ OF A LOG for what it tells of the catch-ups that wrote it (PURE channel-stretch.js `traces`): `tell.feed` gets every message, in the
+   *  log's own order. The shape that the keep pass asks for is kept from the same read. → true, or false: the file changed meanwhile (asked again later); a conversation without a log has nothing to tell. */
+  async function tracesAsync(adapterId, convId, tell) {
+    const fp = logPath(adapterId, convId);
+    let fh;
+    try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return true; throw e; }
+    try {
+      const sb = await fh.stat({ bigint: true });
+      await keepShape(adapterId, convId, fh, { size: Number(sb.size), ino: String(sb.ino), dev: String(sb.dev), mtime: String(sb.mtimeNs) }, (r) => tell.feed(r));
+      return await sameFile(fh, fp);
+    } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
+  }
+  /** B-7169: WHICH OF THESE THE LOG DOES NOT HOLD, by id: first what the store knows by heart, then the parts of the log (keepShape) that hold messages of their
+   *  time. A page that is held whole costs that read and no write. */
+  async function notHeldAsync(adapterId, convId, records) {
+    const { set } = await dedupSetAsync(adapterId, convId);
+    let left = (Array.isArray(records) ? records : []).filter((r) => r && r.vendorId && !set.has(r.vendorId));
+    if (!left.length) return left;
+    const fp = logPath(adapterId, convId), at = left.map((r) => Number(r.at) || 0), low = Math.min(...at), high = Math.max(...at);
+    let fh;
+    try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return left; throw e; }
+    try {
+      const sb = await fh.stat({ bigint: true }), { parts } = await keepShape(adapterId, convId, fh, { size: Number(sb.size), ino: String(sb.ino), dev: String(sb.dev), mtime: String(sb.mtimeNs) });
+      for (const p of parts) {
+        if (p.newest < low || p.oldest > high || !left.length) continue;
+        const buf = Buffer.allocUnsafe(p.to - p.from), ids = new Set();
+        await readExactly(fh, buf, buf.length, p.from);
+        for (const line of buf.toString('utf-8').split('\n')) { if (!line) continue; let r; try { r = JSON.parse(line); } catch { continue; } ids.add(String(r.vendorId)); }
+        left = left.filter((r) => !ids.has(String(r.vendorId)));
+        await pageTurn();
+      }
+      if (!(await sameFile(fh, fp))) throw logChanged();
+      return left;
+    } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
   }
   /** row B-5ab4 unit one follow (主开发 r6617 R3): THE KEPT COUNT of a log's newlines — counted ONCE (a pass off the loop), then moved
    *  by the bytes appended since (the store appends at the end: only the bytes past the size it was counted at are read). A log whose
@@ -6098,6 +6169,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     findRecord: toldRead(findRecord), rewriteRecords, lruFlush, trimAsync, keptFromAsync,
     rewriteRecordsAsync,   // row B-5ab4 unit 2b cure (主开发 r6814): the webhook clear off the loop
     readTailSettled,   // the chain's follow (主开发 r6836 (1)): a page read from the file that stands (the person's window)
+    tracesAsync, notHeldAsync,   // B-7169: what a log tells of its catch-ups; which of a page it does not hold
     readKeepPageAsync, readKeepPageSettled,   // 主开发 r8656 (1): the keep pass's page by a byte cursor (the deep page), cold
     // lane channel-threads: the side log (invariant 8) + which conversation holds a message
     logBytes,    // B-5ab4 step 3A U2: one account's message logs' size on disk, off the loop (the card's line)

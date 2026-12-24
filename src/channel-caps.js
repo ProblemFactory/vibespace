@@ -1269,6 +1269,19 @@ function walkLines(a, { t = defaultT, stamp = (ms) => new Date(ms).toISOString()
   if (Number(x.walkLogBytes) > 0) lines.push({ text: x.walkLogPartial ? t('At least {size} of messages kept on this hub for this account', { size: size(Number(x.walkLogBytes)) }) : t('{size} of messages kept on this hub for this account', { size: size(Number(x.walkLogBytes)) }), warn: false });
   return { lines, verb };
 }
+/** B-7169 (主开发 r17285): WHAT WAS MISSED EARLIER IS BEING FETCHED — one quiet line on the account's card while anything of it is left (the engine's `missed`:
+ *  {days, perDay, checking?}), in the words of the older mails' run: a hold a PERSON must lift is its own sentence, one that lifts by itself says nothing. `checking` =
+ *  of none of it is it known that anything was missed: then the line says no more than that. '' = nothing left. */
+function missedLineText(a, { t = defaultT } = {}) {
+  const m = a && a.missed;
+  if (!m || !(Number(m.days) > 0)) return '';
+  const st = a.auth && a.auth.state, k = Number(m.perDay) || 0, n = Number(m.days);
+  if (m.checking) return a.enabled === false || (st && st !== 'connected') ? '' : n > 1 ? t('Checking whether messages were missed earlier — about {n} days (at most {k} requests a day).', { n, k }) : t('Checking whether messages were missed earlier — less than a day (at most {k} requests a day).', { k });
+  if (a.enabled === false) return t('Messages missed earlier wait: this account is turned off.');
+  if (st === 'vault-locked') return t('Messages missed earlier wait: the vault is locked.');
+  if (st && st !== 'connected') return t('Messages missed earlier wait: sign in to this account again to fetch them.');
+  return n > 1 ? t('Fetching messages missed earlier — about {n} days (at most {k} requests a day).', { n, k }) : t('Fetching messages missed earlier — less than a day (at most {k} requests a day).', { k });
+}
 /** r7863 / r7958 (2): THE WINDOW's ⋯ ITEM for one conversation's walk — 'fetch' | 'stop' | null, from the account's row as the panel
  *  keeps it (`{kind, bounded, walk, enabled}`). FIRST the Stop: this conversation's own walk that is on has «Stop» in EVERY state
  *  (the hub's keeping since bounded, the account turned off — the card draws its Stop there too). Inside the account's walk nothing
@@ -1829,6 +1842,12 @@ function feedCatchUpText(cu, { t = defaultT } = {}) {
  *  conversation is checked; `stamp` words an instant on the device's clock. */
 const CATCHUP_SAY_GAP_MS = 30 * 60 * 1000;
 const CATCHUP_SAY_FOR_MS = 24 * 3600 * 1000;
+/** B-7169: a long stop's messages were searched for topics, and not all of them were looked through: said for as long as the line below */
+function feedTopicsText(v, { t = defaultT, stamp = (ms) => new Date(ms).toISOString(), now = Date.now() } = {}) {
+  const s = v && v.topics && typeof v.topics === 'object' ? v.topics : null;
+  if (!s || !(Number(s.from) > 0) || !(Number(s.to) > Number(s.from)) || !(now - Number(s.at) <= CATCHUP_SAY_FOR_MS)) return '';
+  return t('Not every message between {from} and {to} could be looked through for replies in threads. Open a thread to load what it misses', { from: stamp(Number(s.from)), to: stamp(Number(s.to)) });
+}
 function feedResumeText(v, { t = defaultT, stamp = (ms) => new Date(ms).toISOString(), now = Date.now() } = {}) {
   const c = v && v.lastCatchUp && typeof v.lastCatchUp === 'object' ? v.lastCatchUp : null;
   const at = c ? Number(c.at) : 0, gap = c ? Number(c.gapMs) : 0;
@@ -2088,14 +2107,14 @@ module.exports = {
   identityWarning, identityWarningText, freshnessClaim, freshnessText, humanAge,
   markdownMarksOf, plainTextNote,   // lane bl-mail (fb-5c2d190c69): how a send's text is carried
   // 2026-09-26: the per-conversation cadence, the override choices, the vendor budget + push remedies
-  walkLines, walkWaitText, walkEndText, walkMenuOf, walkCoversOf, walkPressToast, coldWalkLines, coldEndText, coldWaitText, archiveKeptText, coversText,   // B-5ab4 step 3A U2: the earlier-messages walk's card words
+  walkLines, missedLineText, walkWaitText, walkEndText, walkMenuOf, walkCoversOf, walkPressToast, coldWalkLines, coldEndText, coldWaitText, archiveKeptText, coversText,   // B-5ab4 step 3A U2: the earlier-messages walk's card words
   TIER_DEFAULTS, COLD_MAX_SEC, REFRESH_CHOICES, validRefresh, pollTier, tierUntil, cadenceFor, budgetText, learnedBudgetText, passStateText, firstReadText, pushUnavailableText,
   authWhyText, laneWhyText, errorCodeText, deliveryLaneText, scanSourceText, wakeRefusalText,
   pushWindow, pushSamplesAdd, pushMissRate, pushDemotionVerdict, pushLaneText,
   // lane channel-row-notices: the push lane's one-line notice + the re-authorization line's words
   pushLaneNotice, REAUTH_WHYS, SCOPE_FAMILIES, scopeFamilies, reauthWhyText,
   // lane lark-search-poll: the change feed's one lane answer + its words
-  FEED_MODES, FEED_DEFAULTS, feedState, FEED_AUTHORITIES, feedAuthoritative, feedText, feedFactsText, missClassWord, feedCatchUpText, feedResumeText, CATCHUP_SAY_GAP_MS, CATCHUP_SAY_FOR_MS, grantsText, untitledText, credentialChangedAt, feedBoundSec, feedFreshMs, changeFeedRow,
+  FEED_MODES, FEED_DEFAULTS, feedState, FEED_AUTHORITIES, feedAuthoritative, feedText, feedFactsText, missClassWord, feedCatchUpText, feedTopicsText, feedResumeText, CATCHUP_SAY_GAP_MS, CATCHUP_SAY_FOR_MS, grantsText, untitledText, credentialChangedAt, feedBoundSec, feedFreshMs, changeFeedRow,
   // lane lark-p2p: a shape park's bounded field lists + the unreadable-hits line; verify r1: the lone-miss bound
   shapeFields, feedUnreadableText, FEED_LOUD_STRIKES,
   // lane lark-threads (A5): the thread measurement's one sentence

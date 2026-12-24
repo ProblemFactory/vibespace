@@ -156,8 +156,8 @@ console.log('④ the disk refuses');
   ok(all(d1) && d1.asked === 17 && d1.waited, 'the pages cannot be written: they stay in hand and are laid again five minutes later, nothing asked twice', d1);
   ok(d1r.missing === 200 && d1r.state === 'done', `RED, taken for written: ${d1r.missing} messages are lost, and the stretch is called whole`, d1r);
   const d2 = await disk(ENG, 'log-moved', moved); ok(all(d2) && d2.asked === 17, 'the log changed under the rewrite: laid once more', d2);
-  const d3 = await disk(ENG, 'row-refused', rowOf(false)), d3r = await disk(withOwn('row-taken-for-written', 'countOwed(rec, convId); hands.delete(rec.id); throw err; }', ' }'), 'row-refused-red', rowOf(false));
-  ok(all(d3) && d3.asked === 21 && d3.waited, "the pages stand in the log and the row cannot be written: they are asked once more, and what the row says is true", d3);
+  const d3 = await disk(ENG, 'row-refused', rowOf(false)), d3r = await disk(withOwn('row-taken-for-written', 'hand.wrote = w; countOwed(rec, convId); throw err; }', ' }'), 'row-refused-red', rowOf(false));
+  ok(all(d3) && d3.asked === 17 && d3.waited, 'the pages stand in the log and the row cannot be written: the row alone is written five minutes later, nothing asked twice, and what it says is true', d3);
   ok(d3r.n !== 800, `RED, gone on as if it were: eight hundred came, and it is said of ${d3r.n}`, d3r);
   const d4 = await disk(ENG, 'not-on-disk-yet', rowOf(true)); ok(all(d4) && d4.asked === 17, 'the row stands and is not on the disk yet: it goes on', d4);
 }

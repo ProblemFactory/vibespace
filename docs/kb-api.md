@@ -1307,6 +1307,9 @@ question about another machine is the failure the rule exists to stop.
   `connectable`, `integration`, `credential`, `flow`, `lastAuthError`,
   `lastAuthAt`, `failureItem {id, code, at}`, `options`, `optionsSchema` and
   `auth.user`/`auth.scopes`/`auth.credentialSource` — never a token.
+  Per adapter also (B-7169) `missed: {days, perDay, checking?} | null` — messages that a catch-up left out before are being brought,
+  about how many days that takes, and how many calls a day it may cost (`checking`: it is not known yet that anything was missed); and in `feed`, `topics: {from, to, at} | null` —
+  set only where a stop was too long to look up every topic that got a reply in it (Lark): that span, and when the look ended.
   **The account model (2026-09-22):** per adapter `credentialKey`
   (`cluster:<presetKey>` | `own` | null = legacy, follows the row's pick),
   `credentialLabel` (a preset's env label; `own` is worded by the client),

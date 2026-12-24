@@ -408,7 +408,7 @@ function fakeR5Caps(receive, env = process.env) {
 /** design 010 (lane channels-full-search): the vendor-free FULL SEARCH leg — declared by the poll fake when the NAMED seam
  *  VIBESPACE_CHANNELS_FAKE_SEARCH=1 is set (module load, like the feed's). Small pages so a press leaves more to scroll to. */
 const FAKE_SEARCH = Object.freeze({ via: 'query', scope: null, pageSize: 10, pagesPerPress: 2, perMin: 30, cost: 1, snippet: true, context: 'around', match: 'substring', adds: 'older' });
-const FAKE_FEED = Object.freeze({ via: 'search', scope: null, option: null, pageSize: 30, pagesPerPass: 5, perMin: 10, maxWindowSec: 3600, catchUp: Object.freeze({ chatType: 'p2p', pagesMax: 20 }), describes: true, timeUnit: 'ms' });
+const FAKE_FEED = Object.freeze({ via: 'search', scope: null, option: null, pageSize: 30, pagesPerPass: 5, perMin: 10, maxWindowSec: 3600, catchUp: Object.freeze({ chatType: 'p2p', pagesMax: 20, topicPages: 20 }), describes: true, timeUnit: 'ms' });
 const FAKE_DMS = Object.freeze([{ id: 'dm-ada', peer: PEOPLE[0] }, { id: 'dm-brook', peer: PEOPLE[1] }, { id: 'dm-cass', peer: PEOPLE[2] }]);
 
 /**

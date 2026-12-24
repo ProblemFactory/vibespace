@@ -289,6 +289,11 @@ function legFold(F) {
   ok(J(f.owedHits.map((x) => x.vendorId).sort()) === J(['om_1', 'om_2', 'om_p']) && gateOf(f.owedHits.every((x) => x.convId && x.at > 0)) && stTh.owedHits.length === 0, '③ lane lark-threads (A4): owedHits lists the hits behind an owed chat read (no thread id) — never a stored one, never a thread hit', J(f.owedHits));
   const noSep = F.foldHits([hit({ convId: 'oc_live', vendorId: 'om_x', threadKey: 'omt_1' })], { stateOf: () => 'live', separateThreads: false });
   ok(noSep.threadOwed.size === 0 && noSep.owed.size === 1, '③ an adapter whose replies ride the listing gets no thread mark (nothing to walk)');
+  // B-7169: a long stop's older span, asked for its topics alone
+  const tp = F.foldHits([...hits, hits[0]], { seen: new Map(hits.map((h) => [h.vendorId, 1])), stateOf: (c) => state[c] || null, separateThreads: true, topicsOnly: true });
+  ok(J([...tp.threadOwed].map(([c, m]) => [c, [...m.keys()]])) === J([['oc_live', ['omt_7']]]) && !tp.owed.size && !tp.births.size && !tp.groups.size && !tp.seenAdd.length && !tp.owedHits.length, '③ B-7169: of such a page the topics of known chats are taken, seen before or not, and nothing else', J([...tp.threadOwed.keys()]));
+  const sp = F.topicsSpan(null, { from: 5e3, to: 9e3 }), sw = F.topicsSpan({ ...sp, pages: 3 }, { from: 8e3, to: 20e3 }), sd = F.topicsSpan({ ...sp, done: true }, { from: 8e3, to: 20e3 });
+  ok(sp.from === 5e3 && sp.to === 9e3 && sw.from === 5e3 && sw.to === 20e3 && sw.pages === 0 && sd.from === 8e3, '③ B-7169: one that still waits is made wider by the next stop, one that is over is not', J([sp, sw, sd]));
   const big = {}; for (let i = 0; i < 70; i++) big[`omt_${i}`] = T0 + i;
   const mt = F.mergeThreadOwed(big, new Map([['omt_new', T0 + 1000]]));
   ok(Object.keys(mt.marks).length === F.THREAD_OWED_MAX && mt.dropped === 71 - F.THREAD_OWED_MAX && gateOf(mt.marks.omt_new) && !mt.marks.omt_0, `③ thread owed marks are bounded to ${F.THREAD_OWED_MAX} per conversation — the OLDEST dropped and counted`, J([Object.keys(mt.marks).length, mt.dropped]));
