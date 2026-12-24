@@ -296,7 +296,6 @@ export const ROWS = Object.freeze([
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],
   ['wallKeyFor', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'pinLands', 'pool', 1],   // B-3fc9: a person's pin takes a plain restart, but for one of another provider than the link's member
-  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'pinLands', 'pool', 1],   // …or, where no link says, than the member its process holds
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'besidePin', 'pool', 1],   // …and where the pool put it, for a pin the guard refuses
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'besidePin', 'pool', 1],   // …which is no place for a restart where its process is with that one
   ['pinLands', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],   // B-3fc9: …and each asks it: the restart is judged and counted on the pin it lands on
@@ -304,7 +303,6 @@ export const ROWS = Object.freeze([
   ['pinLands', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],   // …the same two, read again at its start in the line
   ['besidePin', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],   // …
   ['pinLands', 'src/server/usage-pool-engine.js', 'requestHeldRestart', 'pool', 1],   // …the held road's target
-  ['pinLands', 'src/server/usage-pool-engine.js', 'notePoolAuthFailure', 'pool', 1],   // …the place the notice of a failed sign-in names
   ['pinLands', 'src/server/usage-pool-engine.js', 'notMade', 'pool', 1],   // …the place its line names
   ['pinLands', 'src/server/usage-pool-engine.js', 'wayNow', 'pool', 1],   // …the place the door's words name
   ['pinLands', 'src/server/usage-pool-engine.js', 'terminalMovePlan', 'pool', 1],   // …the place a terminal's confirm names

@@ -52,8 +52,8 @@ ok(eq(pl.before.map((r) => r.status), [400, 409]) && pl.after.every((r) => alrea
 ok(goes(plL), '(r16801) …and refused for the spend ledger\'s write, which holds that restart without a word: the press asks the guard itself and goes on, one move', plL);
 ok(alreadyTo(plN.door, plN.B, 'Member B') && plN.asked === 1 && plN.gone === 0 && plN.notMade === 1, '(r16801) …and with a member that can take it by then, the press has nothing to move for: the conversation says so, once', plN);
 const plG = await plain({ pinned: true }), plGX = await plain({ pinned: true, engM: engX('pinLands(s._accountId, {}, s, now) || linkMemberOf(s, told)', 'linkMemberOf(s, told)', 'a place that asks no pin', 'engine-press-way-asks-no-pin') });
-ok(goes(plG), 'B-3fc9: …and where a person pinned the conversation to an account of the pool, that restart goes there, and so says the door', plG);
-ok(plGX.door.already === 1 && plGX.door.toLabel === 'Member A', 'CONTROL (loaded, run): an engine copy that asks no pin names the member its link names, where that restart does not go ⇒ RED', plGX);
+ok(goes(plG), 'B-3fc9: …and where a person pinned the conversation to an account of the pool, and its link names another, the door names the pin', plG);
+ok(plGX.door.already === 1 && plGX.door.toLabel === 'Member A', 'CONTROL (loaded, run): an engine copy that asks no pin names the member its link names ⇒ RED', plGX);
 const unsaid = (r, asked) => placeUnsaid(r.door) && eq(r.before.map((x) => x.status), [400, 409]) && r.after.length === 2 && r.after.every(placeUnsaid) && r.later === 400 && r.asked === asked && r.gone === 1 && eq(r.own, [true]) && r.notMade === 0;
 const plR = await plain({ unread: 'press', late: true }), plRP = await plain({ unread: 'place', late: true }), plRW = await plain({ unread: 'press', all: true });
 const plRN = await plain({ unread: 'press', late: true, engM: engX('  return { to };\n', '  return to && { to };\n', 'a place not known read as nothing on its way', 'engine-press-place-unknown-is-none') });
