@@ -163,6 +163,7 @@ export const TABLES = Object.freeze([
   ['test-ci-gate-pass', SCRIPTS, ['returns its last read as an answer'], 'each'],
   // THE WIDEST LAST (2.5 … 27 s each when the diff moved what they hold), those that were red more often before the others: a cut costs the end of this list
   ['test-store-write-census', CODE, ['the main thread still WAITS on', 'the SERVING waits (the debt', 'exported index.flush() by no file', 'every durable index update is AWAITED', 'index updates durable before', 'a first version written synchronously', 'every store with a set-aside', 'files outside the cache module', 'reads the readings folder ONLY', 'forget ONLY where a file', 'each of a lawful kind', 'every hub caller of src/fd-close.js', 'the agent tools: made again']],
+  ['test-walk-reach-census', SCRIPTS, ['?and WALKS does not hold it', '?and its code walks no', "WALKS equals the walks the suites' code runs", 'holds every WALKS entry as a prefix', 'WALKS is sorted by name']],
   ['test-egress-census', /^scripts\/(?:ci\.mjs|egress-carried-rows\.json)$/, ['the CARRIED rows are exactly']],
   ['test-architecture', CODE, ['THE NAME CENSUS (by data flow']],
   ['test-needs-doors-stored-words', SRC, ['the census reads every For-you filing', 'that carries words is PLACED', 'a filing the store REFUSES', 'a legacy row whose sentence']],
