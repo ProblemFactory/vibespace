@@ -810,7 +810,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
       const exact = onSite.find((e) => holdsPair(e, spec.origin, spec.user)) || null;
       const gm = exact && isOwn(exact) ? { ok: true } : checkGrantFor(spec.user, exact);
       if (!gm.ok) {
-        return notShown(exact, spec.user, gm.code) || no('login_not_granted', grantWords(gm.code || 'no_grant', spec.origin, false, spec.user, cause, GM.archivedWords(gm, nameOf)), {
+        return notShown(exact, spec.user, gm.code) || no('login_not_granted', grantWords(gm.code || 'no_grant', spec.origin, false, spec.user, cause, leftWordsOf(gm, nameOf)), {
           grant: gm.code || 'no_grant',
           origin: spec.origin,
         });
@@ -827,7 +827,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
       if (!onSite.length) {
         const gmSite = checkGrantFor('');
         if (!gmSite.ok) {
-          return notShown(null, '', gmSite.code) || no('login_not_granted', grantWords(gmSite.code || 'no_grant', spec.origin, false, '', cause, GM.archivedWords(gmSite, nameOf)), {
+          return notShown(null, '', gmSite.code) || no('login_not_granted', grantWords(gmSite.code || 'no_grant', spec.origin, false, '', cause, leftWordsOf(gmSite, nameOf)), {
             grant: gmSite.code || 'no_grant',
             origin: spec.origin,
           });
@@ -852,7 +852,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
         // several logins, one answer: what could not be read of ANY of them first, a Task Group list before a permission row (the model's own order), for it may open that one; then one that may be
         // its own; else the first refusal. The code, the words and the archived Task Group they name are all of that ONE verdict: never one login's reason with another's group
         const of = (c) => denied.find((d) => d.gm.code === c), { gm: deny, said } = of('groups_unreadable') || of('unknown_shape') || denied.find((d) => d.said) || denied[0], denyCode = deny.code || 'no_grant';
-        return said || no('login_not_granted', grantWords(denyCode, spec.origin, false, '', cause, GM.archivedWords(deny, nameOf)), {
+        return said || no('login_not_granted', grantWords(denyCode, spec.origin, false, '', cause, leftWordsOf(deny, nameOf)), {
           grant: denyCode,
           origin: spec.origin,
         });

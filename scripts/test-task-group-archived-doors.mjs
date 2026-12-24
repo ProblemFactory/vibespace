@@ -377,6 +377,15 @@ const unknown = (w, d) => (d.hides ? w === HIDES : /^\? .*(unread|cannot be read
     put('exit', 'host-1:run', row(TOP, 'above')); const x = new SHORT.ExitProxyManager({ hosts: { list: () => [HOST], get: () => HOST }, log: () => { }, grants, groupNameOf: nameOf, ...hub.exit }), v = x._judge(activeSessions.get(me), me, HOST.id, 'run').verdict;
     ok(v.code === 'groups_unreadable' && !READING.test(E.lineageOfVerdict(v, nameOf)), '⑦ RED (the groups above are not asked for a list still being read): the refusal says the whole list could not be read', { code: v.code, words: E.lineageOfVerdict(v, nameOf) });
   }
+  // a login's Fill, asked for one that stands: an account named, none named, nothing stored on the site. Each of the three refusals asks for its own words
+  {
+    const LF = 'src/browser-login.js', M0 = mutantCopies('living-logins', REPO), AT = { named: ['alice', logins.names(), 'gm'], 'none named': ['', logins.names(), 'deny'], 'nothing stored': ['', [], 'gmSite'] };
+    put('browser-login', `${SITE}#*`, row(NEAR, 'near logins'));
+    const fill = (S, [user, entries]) => { const v = S.fillVerdict({ tabOrigin: SITE, spec: { ok: true, origin: SITE, user, field: 'password' }, entries, grantRows: (r) => grants.rowsFor('browser-login', r), facts: hub.loginFacts(me) }); return `${v.grant} ${v.error}`; };
+    const told = Object.values(AT).map((x) => fill(BL, x)), RED = Object.entries(AT).map(([k, x]) => fill(M0.load(LF, anchored(text(LF), `leftWordsOf(${x[2]}, nameOf)`, `GM.archivedWords(${x[2]}, nameOf)`, `${k}: an archived group alone is named`), `fill-${x[2]}`), x));
+    ok(told.length === 3 && told.every((w) => /^groups_unreadable /.test(w) && READING.test(w)), '⑦ a login\'s Fill, an account named, none named and nothing stored on the site: each refusal says that a group is still being read', told);
+    ok(RED.every((w) => /^groups_unreadable /.test(w) && !READING.test(w)), '⑦ RED (each of the three asks for an archived group\'s name alone): it says that the whole list could not be read', RED);
+  }
   // a connection keeps nothing and nobody is woken for it: its words say what to do, and only where a read decides
   const M7 = mutantCopies('living-roads', REPO), CONN = 'src/server/connection-door.js', TAIL = ' — nothing waits here for that: call again in a moment; if it repeats, tell the user', linkSays = (from, to, why) => { put('connection', LINK, row(NEAR, 'near')); return (from ? connectionsOf(M7.load(CONN, anchored(text(CONN), from, to, why), 'conn')) : connections).judge(LINK, { s: activeSessions.get(me), id: me }); };
   const link = linkSays(), CURT = linkSays(TAIL, '', 'nothing is said of what to do'), DEAF = linkSays("not_granted', v.code === 'groups_unreadable' ?", "not_granted', false ?", 'the cause is not asked'); put('connection', LINK, { to: [{ kind: 'conversation', key: conv(PEOPLE.mate) }] }); if (!listOf('other').unread) throw new Error('NOT FORMED: the other one\'s list is being read as well'); const plain = connections.judge(LINK, { s: activeSessions.get(other), id: other });
