@@ -143,20 +143,23 @@ const asPerson = (w, conv, more) => w.send(conv, more), asAgent = (w, conv, more
 
 console.log('② an index that never gets ready');
 {
+  // THE GATE HOLDS ONE READ, THE SECOND OF THE LOG. The page answers «later» at its 40 ms, and on a slow machine that is before the index's read has
+  // opened the file: a reply sent then was the second reader, and stood in the index's place till its own bound (red once in the candidate's hosted run)
+  const indexHeld = (w) => until(() => (seam.opens.get(w.file[ROOM].log) || 0) >= 2);
   const run = async (E, tag, ask) => {
     const w = await world(E, tag, MADE[ROOM], { ...LARK, settings: ON, limits: { pageMs: 40, waitMs: 60000 } });
     await direct(w, ROOM);
     const h = gate(w.file[ROOM].log, { skip: 1, only: true });   // the page's own read comes back; the index's stands; every read after it comes back
-    const page = await w.eng.messagesAsync(A, ROOM, { limit: 50 });
+    const page = await w.eng.messagesAsync(A, ROOM, { limit: 50 }), held = await indexHeld(w);
     const p = look(ask(w, ROOM, { replyTo: `${ROOM}-m2` }));
-    await until(() => p.ended, 80);
-    const out = { later: page.places || null, ended: p.ended, sent: w.sent.length, ...said(p.value && p.value.proposal) };
+    await until(() => p.ended, tag.endsWith('-red') ? 80 : 1200);
+    const out = { held, later: page.places || null, ended: p.ended, sent: w.sent.length, ...said(p.value && p.value.proposal) };
     h.go(); await until(() => p.ended); await sleep(20); out.then = w.sent.length;
     await w.end(); return out;
   };
   const [me, agent, waits] = await Promise.all([run(ENG, 'no-end-person', asPerson), run(ENG, 'no-end-agent', asAgent), run(WAITS, 'no-end-red', asAgent)]);
-  for (const [who, x] of [['a person', me], ['an agent', agent]]) ok(x.later === 'later' && x.ended && x.sent === 1 && x.then === 1 && x.placement === 'thread' && x.key === `${ROOM}-top`, `${who}'s reply goes while the index stands on its read, into its thread, once`, x);
-  ok(waits.later === 'later' && !waits.ended && waits.sent === 0 && waits.then === 1, 'RED, the index waited for: the reply stands as long as that read does', waits);
+  for (const [who, x] of [['a person', me], ['an agent', agent]]) ok(x.held && x.later === 'later' && x.ended && x.sent === 1 && x.then === 1 && x.placement === 'thread' && x.key === `${ROOM}-top`, `${who}'s reply goes while the index stands on its read, into its thread, once`, x);
+  ok(waits.held && waits.later === 'later' && !waits.ended && waits.sent === 0 && waits.then === 1, 'RED, the index waited for: the reply stands as long as that read does', waits);
 
   // the walk that brings the reply back into its thread begins at the newest one held: it waits for the index, and the thread is owed it from before that
   const owes = async (E, tag, how) => {
@@ -164,19 +167,19 @@ console.log('② an index that never gets ready');
     const w = await world(E, tag, MADE[ROOM], { ...LARK, limits: { pageMs: 40, waitMs: how === 'in time' ? 60000 : 60 }, verbs: () => ({ threadHistory }) });
     const h = gate(w.file[ROOM].log, { skip: 1, only: true }), mark = () => !!(w.row(ROOM).threadOwed || {})[`${ROOM}-top`];
     await w.eng.messagesAsync(A, ROOM, { limit: 50 });
-    const r = await w.send(ROOM, { replyTo: `${ROOM}-m2` });
-    const out = { ok: !!(r && r.ok), sent: w.sent.length, owed: await until(mark, tag.endsWith('-red') ? 60 : 1200), walks };
+    const held = await indexHeld(w), r = await w.send(ROOM, { replyTo: `${ROOM}-m2` });
+    const out = { held, ok: !!(r && r.ok), code: (r && r.code) || null, sent: w.sent.length, owed: await until(mark, tag.endsWith('-red') ? 60 : 1200), walks };
     if (how === 'late') await sleep(300);   // its own wait is over, and refused by name
     h.go();
-    if (how === 'late') for (let i = 1; i <= 20 && !(walks && !mark()); i++) { w.now = NOW + i * 60e3; await w.eng.pass(A); await sleep(5); }   // the timer's turns
+    if (how === 'late') for (let i = 1; i <= (tag.endsWith('-red') ? 20 : 400) && !(walks && !mark()); i++) { w.now = NOW + i * 60e3; await w.eng.pass(A); await sleep(5); }   // the timer's turns
     out.paid = await until(() => walks === 1 && !mark(), tag.endsWith('-red') ? 60 : 1200); out.then = walks;
     await w.end(); return out;
   };
   const FORGETS = engineWith('owes-nothing', 'const owe = () => markPlaces(p.adapterId, p.convId, [p]), ', 'const owe = () => null, ');
   const [time, late, lateRed] = await Promise.all([owes(ENG, 'owes-in-time', 'in time'), owes(ENG, 'owes-late', 'late'), owes(FORGETS, 'owes-late-red', 'late')]);
-  ok(time.ok && time.sent === 1 && time.owed && time.walks === 0 && time.paid && time.then === 1, 'the reply went, and its thread is owed its walk while that walk still waits for the index; the index landed: one walk, nothing owed', time);
-  ok(late.ok && late.sent === 1 && late.owed && late.walks === 0 && late.paid && late.then === 1, 'the index late past that wait: the timer makes the walk once it can be had, and nothing is owed', late);
-  ok(lateRed.ok && lateRed.sent === 1 && !lateRed.owed && !lateRed.paid && lateRed.then === 0, 'RED, the refusal swallowed as it was: nobody will bring the reply back', lateRed);
+  ok(time.held && time.ok && time.sent === 1 && time.owed && time.walks === 0 && time.paid && time.then === 1, 'the reply went, and its thread is owed its walk while that walk still waits for the index; the index landed: one walk, nothing owed', time);
+  ok(late.held && late.ok && late.sent === 1 && late.owed && late.walks === 0 && late.paid && late.then === 1, 'the index late past that wait: the timer makes the walk once it can be had, and nothing is owed', late);
+  ok(lateRed.held && lateRed.ok && lateRed.sent === 1 && !lateRed.owed && !lateRed.paid && lateRed.then === 0, 'RED, the refusal swallowed as it was: nobody will bring the reply back', lateRed);
 
   // the account switched off while the timer's walk waits: the walk is refused by that name, the mark stands for when it is switched on
   const off = async (E, tag) => {
