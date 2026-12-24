@@ -166,7 +166,7 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
     if (st.whole || !todos('get') || !todos('setCard') || (todos('isHeldUnread') && userTodos.isHeldUnread())) return false;
     const it = userTodos.get(st.todoId), want = C.forYouOf(p).card, drawn = (c) => JSON.stringify([c.tech, c.cut]);
     try { if (it && it.status === 'open' && it.card && drawn(it.card) !== drawn(want)) userTodos.setCard(st.todoId, want); }
-    catch (e) { log.warn(`[channel-api-cards] ${p.id}: its For-you item could not be drawn again (${(e && e.message) || e}) — tried again at the next pass`); return false; }
+    catch (e) { log.warn(`[channel-api-cards] ${p.id}: its For-you item could not be drawn again (${(e && e.code) || 'an error'}) — tried again at the next pass`); return false; }
     st.whole = true;
     return true;
   }

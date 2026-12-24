@@ -616,7 +616,7 @@ if (B) {
     // the For-you window's pane: the same words and the same fold as the row
     const past = itemOf(M, call(lineOf(2001))), more = new El('div'); more.innerHTML = M.apiMoreHtml(past, (x, p) => (p ? x.replace(/\{(\w+)\}/g, (m, key) => (p[key] !== undefined ? String(p[key]) : m)) : x));
     const IW = fs.readFileSync(path.join(ROOT, 'src/lib/inbox-window.js'), 'utf8');
-    ok(oneText(more, '.ut-api-cut').includes('2008') && !!more.querySelector('[data-fold="tech"]') && M.apiMoreHtml(bi, (x) => x).includes('ut-api-tech') && M.apiMoreHtml({ card: null }, (x) => x) === '' && IW.includes("const more = card || run ? '' : apiMoreHtml(it, t);") && IW.includes("if (more) { const box = mk('div', 'iw-api-more'); box.innerHTML = more; c.detail.append(box); }"),
+    ok(oneText(more, '.ut-api-cut').includes('2008') && !!more.querySelector('[data-fold="tech"]') && M.apiMoreHtml(bi, (x) => x).includes('ut-api-tech') && M.apiMoreHtml({ card: null }, (x) => x) === '' && IW.includes("const more = card || run ? '' : apiMoreHtml(it, t);") && IW.includes("if (more) { const box = mk('div', 'iw-api-more'); box.innerHTML = apiMoreHtml(it, t); c.detail.append(box); }"),
       'the For-you window\'s pane draws the item\'s fold and what it does not show, as the row does (its title sends the reader to that fold)', { cut: oneText(more, '.ut-api-cut') });
     const q = '"\\'.repeat(3000), wide = itemOf(M, call(`copy ${q}`, { headers: { 'x-rclone-cwd': `/${q}`, 'x-rclone-lands': `/${q}` } }));
     ok(!!wide && wide.status === 'open' && wide.card.tech.length === 3 && wide.card.cut.length === 3 && JSON.stringify(wide.card).length < 24000, 'three lines of quotes and backslashes, each past the bound, still file their item (inside the store\'s 24 000 characters)', wide && JSON.stringify(wide.card).length);
@@ -659,7 +659,7 @@ if (B) {
   let R1 = null, R2 = null, rErr = null;
   try {
     R1 = await cardBundle('b60d4-early', { 'src/channel-api-card.js': [RC, `${RC}.slice(0, 2000)`], 'src/foryou-actions.js': [JR, "rest = '';"] });
-    R2 = await cardBundle('b60d4-silent', { 'src/channel-api-card.js': ['cutHead(titleOf(p), cut[0].n) : titleOf(p);', 'titleOf(p) : titleOf(p);'], 'src/lib/user-todos-row.js': ['${apiCutHtml(apiCardOf(i), t)}', ''], 'src/foryou-actions.js': ['stripCut: whole.length > RUN_STRIP_SEG', 'stripCut: false'] });
+    R2 = await cardBundle('b60d4-silent', { 'src/channel-api-card.js': ['cutTitle(titleOf(p), cut[0].n) : titleOf(p);', 'titleOf(p) : titleOf(p);'], 'src/lib/user-todos-row.js': ['${apiCutHtml(apiCardOf(i), t)}', ''], 'src/foryou-actions.js': ['stripCut: whole.length > RUN_STRIP_SEG', 'stripCut: false'] });
   } catch (e) { rErr = e; }
   const early = R1 ? { s: storageFacts(R1.en, 2001), j: jobFacts(R1.en, 2001) } : null, silent = R2 ? { s: storageFacts(R2.en, 2001), j: jobFacts(R2.en, 401) } : null;
   ok(!!early && !early.s.card && !early.s.says && early.s.pointsIn && !early.j.says && !early.j.full, 'RED (a bundle whose lines end at 2 000): the storage\'s card has no last word and its item says nothing of it; the job\'s card neither', early || String(rErr));

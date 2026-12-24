@@ -239,7 +239,7 @@ function itemLines(lines) {
   const tech = lines.map((l) => (l.length > ITEM_LINE_MAX ? `${HC.headAt(l, ITEM_LINE_MAX - 1)}…` : l));
   return { tech, cut: lines.flatMap((l, line) => (l.length > ITEM_LINE_MAX ? [{ line, n: l.length, m: tech[line].length - 1 }] : [])) };
 }
-const cutHead = (head, n) => ({ ...head, what: { key: 'run: rclone {command}… (cut: {n} characters in all)', params: { command: head.what.params.command, n }, text: null } });
+const cutTitle = (head, n) => ({ ...head, what: { key: 'run: rclone {command}… (cut: {n} characters in all)', params: { command: head.what.params.command, n }, text: null } });
 
 /** THE FOR-YOU ITEM (origin `channels`) — one per proposal (ACTION_IDENTITY `id`); its Approve names the frozen digest.
  *  Card grammar (lane card-grammar-exceptions): its sentence is the CARD's title — `card.head`, worded on each device
@@ -250,7 +250,7 @@ function forYouOf(p) {
   const call = isRclone(p) ? `rclone ${p.path}` : `${p.method} ${p.host}${p.path}`, cred = p.credLabel || p.cred;
   const m = cardModel(p);
   const { tech, cut } = itemLines(isRclone(p) ? m.tech : [m.address, ...(m.bodyBytes || m.bodySha ? [`body ${sizeText(m.bodyBytes)}${m.bodySha ? ` · sha256 ${m.bodySha}` : ''}`] : [])]);
-  const head = isRclone(p) && cut.some((c) => c.line === 0) ? cutHead(titleOf(p), cut[0].n) : titleOf(p);
+  const head = isRclone(p) && cut.some((c) => c.line === 0) ? cutTitle(titleOf(p), cut[0].n) : titleOf(p);
   return {
     origin: 'channels', urgency: 'normal', by: 'agent', sessionName: 'Channels',
     text: titleWords(head),

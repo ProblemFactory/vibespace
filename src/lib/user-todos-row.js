@@ -404,13 +404,14 @@ const passkeyAskHtml = (i, t, detail) => {
  *  fold above Approve; the row's sentence is the card's title (wordsOf). Nothing raw outside the fold. */
 const apiCardOf = (i) => (i && i.action && i.action.type === 'channel-api-proposal' && i.card && i.card.kind === 'api-call' ? i.card : null);
 const apiChipHtml = (c, t) => (c && c.chip && c.chip.key ? `<span class="ut-api-chip">${escHtml(t(c.chip.key, c.chip.params || {}))}</span> ` : '');
+const apiFoldName = (t) => t('Technical details');
 const apiTechHtml = (c, t) => (c && Array.isArray(c.tech) && c.tech.length
-  ? `<details class="ut-detail-exp ut-api-tech" data-fold="tech"><summary>${escHtml(t('Technical details'))}</summary><div class="ut-detail">${c.tech.map((l) => escHtml(String(l))).join('\n')}</div></details>` : '');
+  ? `<details class="ut-detail-exp ut-api-tech" data-fold="tech"><summary>${escHtml(apiFoldName(t))}</summary><div class="ut-detail">${c.tech.map((l) => escHtml(String(l))).join('\n')}</div></details>` : '');
 /** row B-60d4: WHAT THE ITEM DOES NOT SHOW IS SAID, by number, above Approve and outside the fold, with the way to the whole (the call's own
  *  card draws every character of it: src/lib/channel-api-card-view.js). `cut` = src/channel-api-card.js itemLines. */
 const apiCutHtml = (c, t) => (c && Array.isArray(c.cut) ? c.cut : []).filter((x) => x && Number(x.n) > 0).map((x) => `<div class="ut-run-cut ut-api-cut">${escHtml(x.line === 0
   ? t('The call is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.', { n: Number(x.n), m: Number(x.m) || 0 })
-  : t('A line under “{fold}” is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.', { fold: t('Technical details'), n: Number(x.n), m: Number(x.m) || 0 }))}</div>`).join('');
+  : t('A line under “{fold}” is {n} characters long; this item shows its first {m}. The whole is on its card, in the conversation and in the Outbox.', { fold: apiFoldName(t), n: Number(x.n), m: Number(x.m) || 0 }))}</div>`).join('');
 /** …the same two in the For-you window's pane (its title names the fold) → HTML, '' for any other item */
 export const apiMoreHtml = (i, t) => apiCutHtml(apiCardOf(i), t) + apiTechHtml(apiCardOf(i), t);
 /** lane browser-surfaces: a BROWSER PROMPT only the owner can answer (a kernel's surface — a sign-in, a certificate, a device…):

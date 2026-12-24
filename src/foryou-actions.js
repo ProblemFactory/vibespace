@@ -1253,7 +1253,7 @@ function runCardOf(item, { t = fmt } = {}) {
   ];
   const cmd0 = str(f.cmd), shown = full ? cmd0.replace(/\u2026$/, '').length : cmd0.length;
   const cmd = full && !/\u2026$/.test(cmd0) ? cmd0 + '\u2026' : cmd0;   // the body's cut is drawn as one
-  const cutText = !full ? null : !foldCut ? t('The command is {n} characters long; the card shows its first {m} — the whole command is under “{fold}”.', { n: total, m: shown, fold: t('Technical details') })
+  const cutText = !full ? null : !foldCut ? cmdCutSays(t, total, shown)
     : t('The command is over {max} characters, so the whole command was not kept: see its run record in the Vault window. The card shows its first {m}.', { max: full.length, m: shown });   // r12: the cut point is what ARRIVED (the store's 4 096) — no producer states a total past it
   return { headline, cmd, cut: full ? { n: total, whole: !foldCut, shown, text: cutText } : null, again, rows, changes, output: f.masking ? said(RUN_MASKING, f.masking) : null, always: { offered: a.offered === true && !alwaysGone, hint }, window: win ? { offered: true, hint: [{ text: t(WINDOW_HINT_WORDS) }], short: [{ text: t(WINDOW_SHORT_WORDS) }], ...(win.turnBy && typeof win.turnBy === 'object' ? { by: [{ text: turnByWords(win.turnBy, t) }] } : {}), lines: winLines } : { offered: false, hint: null, ...(winOff.length ? { excepted: [{ text: t(WINDOW_EXCEPTED_WORDS, { entry: winOff.join('”, “') }) }] } : {}) }, fold };   // r7: `window` — «Allow for 1 hour» and its words; r8: `excepted` — why it is not offered
 }
@@ -1336,6 +1336,8 @@ const STANDING_ENDS_WORDS = i18nKey('Until you revoke it — the same as «Who m
 // script's real paths — «an agent can change it» a PLAIN line (design D1: a fact, never an alarm — no warn accent), the folder,
 // where it sends (unknown), what a lock does; the command in its mono box (`cmd`), a long one whole under the fold (row B-60d4). No «Always»:
 // 允许 / 拒绝 are its two verbs (user-todos-row heldAnswers). A record without facts v1 draws its prose (null).
+/** a command longer than its card shows: by number, with the fold that holds the whole (the run card's and the job card's) */
+function cmdCutSays(t, n, m) { return t('The command is {n} characters long; the card shows its first {m} — the whole command is under “{fold}”.', { n, m, fold: t('Technical details') }); }
 const JOB_LABEL = Object.freeze({ job: i18nKey('Background job'), secret: i18nKey('Will use'), standing: i18nKey('Already allowed'), program: i18nKey('Program'), folder: i18nKey('Working folder'), masked: i18nKey('Not shown'), hosts: i18nKey('Sends to'), lock: i18nKey('When the vault locks') });
 const JOB_KIND_WORDS = Object.freeze({
   service: i18nKey('a service — it starts again by itself when it stops, and after a VibeSpace restart once the vault is unlocked; each start gets the secret'),
@@ -1364,7 +1366,7 @@ function jobCardOf(item, { t = fmt } = {}) {
   // the start and says by number that it is one, the fold holds every character. A card filed before says that the rest is not there
   const start = str(f.command), rest = (Array.isArray(f.commandRest) ? f.commandRest : []).filter((x) => typeof x === 'string').join('');
   const head = rest ? start.replace(/\u2026$/, '') : start, whole = head + rest, lost = f.whole !== true && [start, str(f.folder), str(prog.path), script ? str(script.path) : ''].some((s) => s.length >= 400 && s.endsWith('\u2026'));
-  const cut = rest ? { n: whole.length, whole: true, shown: head.length, text: t('The command is {n} characters long; the card shows its first {m} — the whole command is under “{fold}”.', { n: whole.length, m: head.length, fold: t('Technical details') }) }
+  const cut = rest ? { n: whole.length, whole: true, shown: head.length, text: cmdCutSays(t, whole.length, head.length) }
     : lost ? { n: null, whole: false, shown: start.length - 1, text: t('(cut — the rest is not available)') } : null;
   const whenOf = (ms) => { const d = new Date(Number(ms)); return Number.isFinite(d.getTime()) ? `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC` : ''; };   // the instant as the card's prose says it (UTC) — no clock built by hand in the bundle (test-ui-language ⑦)
   const rows = [

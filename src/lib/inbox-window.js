@@ -582,7 +582,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
       else if (plain) { const pre = mk('pre', 'iw-exit-cmd'); pre.textContent = v.detail; c.detail.replaceChildren(pre); }
       else wordsInto(c.detail, v.detail, fieldWhole(it, 'detail', v.detail), plainOf(it)); // lane foryou-honest: THE tray's renderer (never markdown)
       // lane vault-scrub-forms (q-043 verify M1): a RUN card says what the scrubbing does not promise — the owner reads the command
-      if (more) { const box = mk('div', 'iw-api-more'); box.innerHTML = more; c.detail.append(box); }
+      if (more) { const box = mk('div', 'iw-api-more'); box.innerHTML = apiMoreHtml(it, t); c.detail.append(box); }
       if (dropped) c.detail.prepend(mk('div', 'ut-run-cut ut-facts-dropped', dropped));
       if (!card && it.action && it.action.type === 'vault-run-ask') c.detail.append(mk('div', 'iw-run-note', t('The output is scrubbed of the secret\'s common spellings; a command that re-encodes it can still show it — read the whole command before you allow it.')));
       if (plain) linkifyInto(c.detail); // lane foryou-attachments: text nodes only — the words stay as written (a command's <pre>; the words' own renderer makes its links)
