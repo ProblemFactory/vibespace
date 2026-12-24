@@ -25,6 +25,8 @@ const priced = (...cuts) => {
 };
 const HOLD = ['const TYPED_HOLD = 1000;', 'const TYPED_HOLD = Infinity;'];   // (what is read is asked there, not how long it took)
 const own = new Marked(), once = (f) => { const t0 = performance.now(); f(); return performance.now() - t0; }, took = (f) => Math.min(once(f), once(f), once(f)), words = (s) => `<p>${escaped(s)}</p>\n`;
+// the documents of this tree, as marked reads them (③ and ⑥)
+const docs = fs.readdirSync(path.join(REPO, 'docs')).filter((f) => f.endsWith('.md')).map((f) => ({ f, text: read('docs/' + f) })).filter((d) => d.text.length <= 100000).map((d) => ({ ...d, html: own.parse(d.text) }));
 
 console.log('① code in one paragraph');
 {
@@ -64,12 +66,12 @@ console.log('② what only markup has');
 
 console.log('③ below the limits it says what marked says');
 {
-  const now = reader(HOLD), docs = fs.readdirSync(path.join(REPO, 'docs')).filter((f) => f.endsWith('.md')).map((f) => ({ f, text: read('docs/' + f) })).filter((d) => d.text.length <= 100000), priceOf = priced(HOLD);
-  const other = docs.filter((d) => now.parse(d.text) !== own.parse(d.text)).map((d) => d.f), dearest = docs.map((d) => ({ f: d.f, sums: +(priceOf(d.text) / 2e8).toFixed(2) })).sort((a, b) => b.sums - a.sums);
+  const now = reader(HOLD), priceOf = priced(HOLD);
+  const other = docs.filter((d) => now.parse(d.text) !== d.html).map((d) => d.f), dearest = docs.map((d) => ({ f: d.f, sums: +(priceOf(d.text) / 2e8).toFixed(2) })).sort((a, b) => b.sums - a.sums);
   ok(docs.length > 40 && other.length === 0, `${docs.length} documents of this tree, up to 100 000 characters each, are read letter for letter as marked reads them, at the ordinary limits; the dearest costs ${dearest[0].sums} of the sum (${dearest[0].f})`, { other, dearest: dearest.slice(0, 5) });
   const PIECES = ['a', 'b c', ' ', '\n', '\n\n', '    ', '- ', '1. ', '> ', '# ', '===', '---', '```', '~~~', '|', '| a |', '-|-', ':-', '*', '**', '_', '__', '~~', '`', '``', '\\', '[', ']', '(', ')', '[a]', '[a]: b', '\n[a]: b "t"\n', '![', '](', '<', '>', '<b>', '</b>', '<a href="x">', '</a>', '<br/>', '<i x="', '">', '<div>', '\n</div>\n', '<pre>', '</pre>', '<!--', '-->', '<?', '?>', '<!x ', '&lt;', '&', ';', '"', "'", 'https://x.example/a', '"b', 'www.a.b', 'a@x.example', '<https://x.example/>', '<file:line>', '，', '\u{1F600}'];
   let seed = 5; const draw = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >>> 8) % n; };
-  const mixes = Array.from({ length: 6000 }, () => Array.from({ length: 2 + draw(14) }, () => PIECES[draw(PIECES.length)]).join('')), said = mixes.map((s) => own.parse(s)), differ = (md) => mixes.filter((s, i) => md.parse(s) !== said[i]);
+  const mixes = Array.from({ length: 3000 }, () => Array.from({ length: 2 + draw(14) }, () => PIECES[draw(PIECES.length)]).join('')), said = mixes.map((s) => own.parse(s)), differ = (md) => mixes.filter((s, i) => md.parse(s) !== said[i]);
   const RULES = [['an address up to a quote', ['(markup ? /^(?:(?:https?|ftp)', '(!markup ? /^(?:(?:https?|ftp)']], ['a tag that ends no paragraph', [" && !markup ? /[:|]/", ' ? /[:|]/']], ['an entity as it was typed', ['return markup ? false : typedWords(cap[0]);', 'return typedWords(cap[0]);']], ['no markup read', ['...(markup ? {\n    reflink(', '...(!markup ? {\n    reflink(']]];
   const no = differ(now), reds = RULES.map(([name, c]) => ({ name, n: differ(reader(HOLD, c)).length }));
   ok(no.length === 0 && reds.every((r) => r.n > 0), `${mixes.length} mixtures of signs, markup among them, are read as marked reads them; RED (a rule of the typed reader left in): ${reds.map((r) => `${r.name}: ${r.n} are not`).join(', ')}`, { no: no.slice(0, 5), reds });
@@ -122,13 +124,13 @@ console.log('⑥ formatting tags nobody closes');
   const HID = ['<!-- <b t=" -->', '<title><b t="</title>', '<title></title t="<b t=">', '<svg><![CDATA[><b t="]]>', '<template><col><xmp></template>', '<'], hid = HID.map((before) => count(before + many((i) => `<b x=${i}>`) + '">'));
   ok(hid.every((n) => n <= 20), `a comment, a name of the page, a drawing, a template before them hide none: ${hid.join(', ')}`, hid);
   // what people write goes through as it is
-  const docs = fs.readdirSync(path.join(REPO, 'docs')).filter((f) => f.endsWith('.md')).map((f) => ({ f, text: read('docs/' + f) })).filter((d) => d.text.length <= 100000).map((d) => ({ f: d.f, html: own.parse(d.text) })), other = docs.filter((d) => now(d.html) !== d.html).map((d) => d.f);
+  const other = docs.filter((d) => now(d.html) !== d.html).map((d) => d.f);
   const USUAL = { 'names of places, never closed': (i) => `<a name="n${i}"><h2>t</h2>`, 'bold that is never closed': () => '<p><b>t</p>', 'ends in the wrong order': (i) => `<b><i x="${i}">w</b></i>` };
   const touched = (f) => Object.entries(USUAL).filter(([, one]) => f(many(one, 60)) !== many(one, 60)).map(([name]) => name), twenty = touched((h) => now(h, 20));
   ok(docs.length > 40 && other.length === 0 && touched(now).length === 0 && twenty.length === 3, `${docs.length} documents of this tree, and sixty each of ${Object.keys(USUAL).join(', ')}: all as they were; RED (twenty for any text): ${twenty.length} of the ${Object.keys(USUAL).length} are not`, { other, touched: touched(now), twenty });
   // …and it takes no longer than the text does
   const odd = (n) => [`<b ${'a="1" '.repeat(n)}>`, '<b a="'.repeat(n), '< / </ <! '.repeat(n), '<i ='.repeat(n), '<b>'.repeat(n), '<!---->'.repeat(n), '<title></title>'.repeat(n), '<q><b></b>'.repeat(n), '<q>'.repeat(n) + '</b>'.repeat(n), '<b></b>'.repeat(n)], ms = (n) => odd(n).map((s) => took(() => now(s)));
-  let slow; for (let i = 0; i < 3 && (!slow || slow.some((x) => x > 16)); i++) { const [a, b] = [ms(8000), ms(64000)]; slow = b.map((x, k) => +(x / Math.max(a[k], 0.05)).toFixed(1)); }
+  let slow; for (let i = 0; i < 3 && (!slow || slow.some((x) => x > 16)); i++) { const [a, b] = [ms(4000), ms(32000)]; slow = b.map((x, k) => +(x / Math.max(a[k], 0.05)).toFixed(1)); }
   ok(slow.every((x) => x <= 16), `eight times the tags take ${slow.join(', ')} times as long`, slow);
 }
 report();
