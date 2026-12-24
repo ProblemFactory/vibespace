@@ -156,33 +156,43 @@ const loginThereCard = ({ reqId, h, unheard = false }) => refusal(unheard ? MUTE
  *  flight with it: refused by name (`heldSid`: which run), nothing swept, nothing started. The page offers the two ways where it was pressed: back into it as it
  *  runs (the create names it as `heldSid`: no account, it only attaches), or its end asked for (`endHeld`) */
 const RUNS_THERE = i18nKey('This conversation still runs on {machine}, on an account VibeSpace does not know, so nothing was started. Go back into it as it runs, or end it first.');
+const SHUT_THERE = i18nKey('This conversation still runs in a chat on {machine}, and that chat cannot be opened from here, so nothing was started. End it first to start it again.');   // a harness whose chats the paired road does not carry: that run was begun over ssh
 const PART_THERE = i18nKey('This is a sub-agent’s conversation, and the one that started it still runs on {machine}, so nothing was started. Go on in that one, or end it first.');
-const runStandsCard = ({ reqId, h, sid }) => ({ type: 'error', reqId, ...refusalAt(h, HELD_RUNS, RUNS_THERE), heldSid: String(sid), hostId: h && h.id, heldIn: 'chat' });   // `hostId`: on which machine, for a page that named none (the create inferred it)
+const runStandsCard = ({ reqId, h, sid, noBack = false }) => ({ type: 'error', reqId, ...refusalAt(h, HELD_RUNS, noBack ? SHUT_THERE : RUNS_THERE), heldSid: String(sid), hostId: h && h.id, heldIn: 'chat', ...(noBack ? { noBack: true } : {}) });   // `hostId`: on which machine, for a page that named none (the create inferred it) · `noBack`: this road opens no chat of that harness, so the page offers its end alone
 /** the way back a create names (`heldSid`), judged once, by its mode → null: no such create · { sid } · { sid: null }: it names none, or is no resume of that kind there. A
  *  chat's: on any other machine; a terminal's: on a paired one, whose terminals dtach holds (src/spawn/dial-hold.js) */
 const wayBackOf = (data, { dial = false } = {}) => (!data || data.heldSid == null ? null : data.mode !== 'chat' ? terminalBackOf(data, { dial })
   : { sid: data.hostId && data.resume && data.resumeId && !data.fork && typeof data.heldSid === 'string' && sidOk(data.heldSid) ? data.heldSid : null });
 /** THE LOOK FOR A RUN THAT STILL STANDS THERE, one rule for both roads (src/spawn/ssh.js, src/spawn/dial.js: each asks its machine, before anything is laid
  *  there). Is it asked? Not for a fork (it reads its parent's conversation and starts another: a run of the parent is no reason to attach), nor where a card named the
- *  run it attaches to, nor where a person's press asked for the end of whatever stands */
-const asksRun = (data, { press = true } = {}) => !!(data && data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId)
-  && (data.heldSid || (!(data.keeperSid && /^[\w-]+$/.test(data.keeperSid)) && endAskedOf(data, { press }) !== true)));
+ *  run it attaches to (a chat's start alone: a terminal's attaches to none, whatever its card named), nor where a person's press asked for the end of whatever stands */
+const asksRun = (data, { press = true, terminal = false } = {}) => !!(data && data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId)
+  && (data.heldSid || (!(!terminal && data.keeperSid && /^[\w-]+$/.test(data.keeperSid)) && endAskedOf(data, { press }) !== true)));
 /** does a chat's start go INTO a run it meets: back into it by a press, or with no login that anybody chose */
 const goesInto = (data) => !!(data.heldSid || !data.accountId || data._loginSaid === true);
+/** an ask that was not answered (`k` = the fault): refused by its own name where it has one, else not answered just now */
+const unheard = (h, k) => require('../server/dial-holds.js').lookRefused(h, k) || heldMute(h);
 /** …and its answer (`k` = hosts.findKeeperFor's) → { sid, kind }: attach to it · { card }: refused, nothing starts · null: the start goes on (its sweep ends what a person
  *  asked to end: every run of that conversation). A look that was not answered is never «nothing runs there»; a helper's thread inside a living run is neither gone
  *  into nor started: its run is another conversation's; an automation's own resume goes on with no program that runs already (`creator`, src/resume-line.js). An account the
- *  hub's own rule laid (`_loginSaid`, r16410) was stated by nobody: it is gone into as with none. `terminal`: a terminal's start, which attaches to no chat's run */
-function runVerdict(k, { data, h, press = true, creator = null, terminal = false }) {
+ *  hub's own rule laid (`_loginSaid`, r16410) was stated by nobody: it is gone into as with none. THE END A PERSON NAMED IS JUDGED FIRST: that yes is never answered by going
+ *  into the run it was to end, account or none (a way back carries no such end: the create takes it off). `terminal`: a terminal's start, which attaches to no chat's run */
+function runVerdict(k, { data, h, press = true, creator = null, terminal = false, noBack = false }) {
   const card = (m) => ({ card: { type: 'error', reqId: data.reqId, ...m } });
-  if (k && k.error) return card(require('../server/dial-holds.js').lookRefused(h, k) || heldMute(h));   // refused by name for good, or not answered just now
+  if (k && k.error) return card(unheard(h, k));   // refused by name for good, or not answered just now
   if (!(k && k.sid)) return data.heldSid ? card(heldGone(h)) : null;
   const no = attachRefusal(creator, h && h.name); if (no) return card(no);
   if (k.part) return card(refusalAt(h, HELD_RUNS, PART_THERE));   // no `heldSid`: there is no way back into it, nor an end of its own
   const all = k.all || [k], named = (sid) => all.find((x) => x.sid === sid);
+  if (named(endAskedOf(data, { press }))) { data._endsRun = true; return null; }   // (a yes that named the held terminal beside it is none of these) · seen alive: `endUnheard`
   if (!terminal && goesInto(data)) { const to = named(data.heldSid) || k; return { sid: to.sid, kind: to.kind }; }
-  return named(endAskedOf(data, { press })) ? null : { card: runStandsCard({ reqId: data.reqId, h, sid: k.sid }) };
+  return { card: runStandsCard({ reqId: data.reqId, h, sid: k.sid, noBack }) };
 }
+/** THE SWEEP BEFORE A START BROKE, so nobody knows whether it ended anything. Where the look just saw alive the run whose end was asked for (`_endsRun`), nothing is started beside it → the
+ *  refusal, by its cause where that is one with a name of its own; else null: the start goes on and says so, as ever */
+const endUnheard = (data, h, e) => (data && data._endsRun === true ? unheard(h, lookBroke(e)) : null);
+/** a look that broke, as `k` above: its fault's code, else its kind, never its text (an ssh's text names the machine's address) */
+const lookBroke = (e) => ({ error: true, reason: String((e && (e.code || e.name)) || 'error'), ...(e && e.code ? { code: e.code, params: e.params } : {}) });
 /** ONE WAIT FOR THE ENDS STILL OUT, HOWEVER MANY A CREATE MEETS (rows B-ce17 and B-a621, 主开发 r16915): a held terminal's, known by its holder (src/server/dial-holds.js `ending`), and a
  *  chat's, known by its run (src/hosts.js `endOut`). Each look waits for the end of what IT found, neither knows the other's; the create's first wait sets the bound for both, and
  *  the next one has what is left of it (`bound(ms)` → ms, 0: none, nothing is started). The window that waits says so (`onWait`: the length as a wait begins, 0 as it is over) */
@@ -192,4 +202,4 @@ const endWaitOf = (data, ws, machine) => ({
   onWait: (ms) => { try { ws.send(JSON.stringify({ type: 'create-waiting', reqId: data.reqId, what: 'end', waitsFor: machine, ...(ms ? { ms } : { done: true }) })); } catch { } },
 });
 
-module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, runVerdict, endWaitOf };
+module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, runVerdict, endUnheard, lookBroke, endWaitOf };

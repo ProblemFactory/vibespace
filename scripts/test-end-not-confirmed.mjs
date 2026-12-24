@@ -113,6 +113,20 @@ ok(rNoid.formed && rNoid.early && rNoid.started && rNoid.asked === 'stop,find', 
   ok(J(r) === J({ mayWrite: RUNS }) && J(after) === '{"sid":"h-two"}' && m.asked.join() === 'find,find,find', '① the end is over and another one is out by then: not waited for a second time; the program is named and nothing is started (both over: it is met)', { r, after, asked: m.asked });
 }
 
+{
+  // WHAT THE RESUME ASKED FOR GOES THROUGH THE WAIT: the end of that holder by its name, and the way back into it
+  const DHS = fs.readFileSync(path.join(REPO, DH_REL), 'utf8'), HANDS = 'find(hostId, conversationId, { by, backend, account, back, look, end, waited, onWait, bound, settled, ...more })', without = (word) => M.load(DH_REL, anchored(DHS, HANDS, HANDS.replace(` ${word},`, ''), `${word} not handed through the wait`), `no-${word}`);
+  const through = async (tag, q, { lib = DH, owed = false } = {}) => {
+    const h = hub(tag, 0), m = machineOf({ answers: ['ENDED'] }); fs.mkdirSync(path.join(h.root, 'data', 'session-meta'), { recursive: true }); m.alive.set('h-two', RUNS); m.go();
+    const X = lib.create({ rootDir: h.root, hosts: m.hosts, bridge: {}, activeSessions, locksOf: () => '', retryMs: 1e6, log() { } }); let over = null, waits = 0; X.ending('h-two', () => new Promise((res) => { over = res; }));
+    if (owed) await X.owe('h-two', FAR.deviceId, 'its stop was not confirmed', { by: 'human:local' });   // that end came to be owed as it went out
+    const r = await X.find(FAR.id, 'conv-1', { ...q, onWait: (ms) => { if (ms) { waits++; over(); } } }); return `${J(r)} · ${waits} · ${m.asked.join()} · ${m.alive.size}`;
+  };
+  const END2 = { end: 'h-two' }, BACK2 = { back: 'h-two' }, got = [await through('through-end', END2), await through('through-back', BACK2, { owed: true })], red = [await through('through-end-red', END2, { lib: without('end') }), await through('through-back-red', BACK2, { lib: without('back'), owed: true })];
+  ok(J(got) === J(['{} · 1 · find,find,stop · 0', '{"sid":"h-two","account":null} · 1 · find,find · 1']), '① a Resume that itself asks for that program\'s end, by its holder, and finds an earlier end out: waited for, then its own end is carried out and a start may follow; a way back into it pressed then goes back into it once the wait is over, though its end is owed by then', got);
+  ok(J(red) === J(['{"sid":"h-two"} · 1 · find,find · 1', '{} · 1 · find,find,stop · 0']), '① RED, each a copy of the wait that hands one word less on: the end the person asked for is forgotten and the program is met; the program a person goes back into is ended', red);
+}
+
 console.log('\n— ② no order for a program a new window holds');
 ok(formed(paid) && !paid.met && paid.owedUnder === 0 && paid.after === '' && refused.met && refused.owedUnder === 0 && refused.after === '' && refused.aliveAfter === true, '② the order of an end that got no answer is paid before the new window is there, and that window holds another program; a program the Resume met again has no order. When either window goes, nothing is asked of that machine', [paid, refused].map((o) => ({ met: o.met, owed: o.owedUnder, asked: o.after, alive: o.aliveAfter })));
 ok(rOwed.formed && rOwed.met && rOwed.owedUnder === 1 && rOwed.after === 'stop' && rOwed.aliveAfter === false, '② RED (the same answers, without the wait): the earlier end\'s order is written for a program the new window holds, and ends it when that window goes', { owed: rOwed.owedUnder, asked: rOwed.after, alive: rOwed.aliveAfter });

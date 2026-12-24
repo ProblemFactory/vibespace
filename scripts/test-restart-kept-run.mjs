@@ -255,7 +255,7 @@ say('— ③ WHO STARTED IT: a key\'s run goes on without the instance\'s extra 
   ok(own.x.session._accountId == null && same(own.d.judged, [null]) && own.d.out.account === null, 'a run on this machine\'s own login: the gate judged that one, the start is on it', { judged: own.d.judged, out: own.d.out });
   ok(same(ownRed.d.judged, [null]) && ownRed.d.out.account === 'sub-b2', 'RED, the judged login not said: the start is on the instance\'s default account, which nobody judged', ownRed.d.out);
   // r16410 C2: that login is the rule's word and no person's. The create says so to the roads to a paired machine (test-session-spawn-line drives them); a judged account, a page's restart and a frame that says it of itself do not
-  const MARK = "          data._loginSaid = !!(carry && carry.loginSaid);", unmarked = M.load('src/ws-create.js', anchored(WC, MARK, '', 'the create does not say it'), 'login-unmarked');
+  const MARK = "          data._loginSaid = !!(carry && carry.loginSaid);", unmarked = M.load('src/ws-create.js', anchored(anchored(WC, MARK, '', 'the create does not say it'), ' delete data._loginSaid;', '', 'nor takes a frame\'s word off'), 'login-unmarked');
   const claimed = async (mod) => { const h = hubOn(folders(), { creatorMod: mod }), f = frameOf(CID(), { accountId: 'subscription', _loginSaid: true }); await quiet(() => h.H.handle({ readyState: 1, send() { } }, f)); return f._loginSaid; };
   const ownNo = await wake({ accountId: 'subscription' }, { creatorMod: unmarked }), marks = [own.d.made._loginSaid, g.d.made._loginSaid, await claimed()];
   ok(same(marks, [true, false, false]), 'the create of such a start says that nobody named its account; one on a judged account does not, and a frame is not believed', marks);

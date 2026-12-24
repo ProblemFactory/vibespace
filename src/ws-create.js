@@ -28,7 +28,7 @@ const HOLD = require('./spawn/dial-hold.js'); // PURE (B-fb3d): the way back int
 const { remoteCmdFor, remoteRefusal } = require('./server/remote-cli'); // B-69ec: a paired machine's OWN login shell says where its CLI is
 const { sessionSpawnLine, splitExtraArgs, sshChatRoad } = require('./spawn/line'); // PURE (lane antigravity-spawn-argv): THE local session line — node <wrapper> <buf> <meta> <ONE executable> …args + the env; the ssh chat's ONE road verdict (B-3972 r12036 (S1))
 const { machineLoginOf, machineLoginKey } = require('./resume-account.js');   // PURE (row B-a69b): whose another machine's own login is, and that as one word
-const { heldLoginCard, defaultThereCard, loginThereCard, wayBackOf, endAskedOf, asksRun, endWaitOf } = require('./spawn/line'); // PURE (row B-9f45): the refusal of a start whose account's folder on that machine holds another account's sign-in
+const { heldLoginCard, defaultThereCard, loginThereCard, wayBackOf, endAskedOf, asksRun, runVerdict, endWaitOf } = require('./spawn/line'); // PURE (row B-9f45): the refusal of a start whose account's folder on that machine holds another account's sign-in
 const { clientCaps } = require('./server/session-broadcast.js');   // C3 (r8894): the creator's client entry keeps its page's caps words
 const SPRI = require('./server/spawn-priority.js'); // B-460d: the start's CPU priority — a local conversation starts below the hub (nice +5 on the line itself)
 const { pipePtyShim } = require('./pty-duck'); // B-ae4b: the R6 pipe duck holds a listener SET (the liveness stamp + the consumer)
@@ -338,7 +338,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // THE WAY BACK INTO A PROGRAM THAT STILL RUNS ON ANOTHER MACHINE (rows B-fb3d and B-a69b, 主开发 r16717 / r16770): the press on the card of a held terminal, or on a refused
           // resume's bar, names it (`heldSid`). It only attaches (src/spawn/dial.js, ssh.js: that machine is asked again, and a program that is over is said), so it carries no
           // account: one saved with the conversation, or the default, would be a start's. A terminal's is an adopted process from here (`keeperSid`), as a chat's card names one
-          delete data._wentInto;   // the hub's own word: a look found a run of this conversation, and the create goes into it (src/spawn/ssh.js, dial.js)
+          delete data._wentInto; delete data._endsRun; delete data._loginSaid;   // the hub's own words, never a frame's: a look found a run of this conversation, and the create goes into it (src/spawn/ssh.js, dial.js), or ends it · the login its own rule laid (below)
           if (data.heldSid != null) {
             let heldOn = null; try { heldOn = hosts.get(data.hostId); } catch { }   // a list not read is refused by its own words below
             const way = wayBackOf(data, { dial: !heldOn || spawnFor(heldOn).id === 'dial' }), chat = data.mode === 'chat';
@@ -480,13 +480,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                       // ~/.vibespace/run and can never find these sids).
                       // k.error = the probe FAILED (host lag) — refuse rather than
                       // sweep+respawn onto a possibly-live claude (2.271.0 T1-1).
-                      if (k?.error) {
-                        const at = hosts.get(owners[0]); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...(require('./server/dial-holds.js').lookRefused(at, k) || HOLD.heldMute(at)) }));   // refused by name for good, or not answered just now
-                        return;
-                      }
-                      const no = k && require('./resume-line.js').attachRefusal(ws, machineNameOf(owners[0]));   // an automation's own resume goes on with no program that runs already
-                      if (no) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...no })); return; }
-                      if (k && !k.part) { data.keeperSid = k.sid; data.keeperKind = k.kind; data._wentInto = true; console.log(`[session] live ${k.kind} session ${k.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
+                      // The answer is the two roads' own (src/spawn/line.js runVerdict): an end named is not answered by going into the run it was to end, and an account
+                      // picked is refused here; an automation's own resume goes on with no program that runs already
+                      const met = runVerdict(k, { data, h: hosts.get(owners[0]), press: !(ws && ws._headless === true), creator: ws });
+                      if (met && met.card) { ws.send(JSON.stringify(met.card)); return; }
+                      if (met) { data.keeperSid = met.sid; data.keeperKind = met.kind; data._wentInto = true; console.log(`[session] live ${met.kind} session ${met.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
                     } catch { }
                   }
                 }

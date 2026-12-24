@@ -58,7 +58,7 @@ const TABLE = [
   { file: 'src/server/mounts-plugins-wiring.js', has: "await dm.runCmd('sh', ['-c', 'printf %s \"${VIBESPACE_DEVICE_ROOT", verdict: 'refused', how: DOOR },
   { file: 'src/server/mounts-plugins-wiring.js', has: "await dm.runCmd('chmod', ['600', root + '/state/dial.json']", verdict: 'n/a', how: 'reached only past the root read above it (refused at the door on Windows)', argv: true, guard: { has: "const root = String((await dm.runCmd('sh', ['-c', 'printf %s \"${VIBESPACE_DEVICE_ROOT", within: 13 } },
   { file: 'src/server/sysinfo-wiring.js', has: "out = String((await dm.runCmd('sh', ['-c', script], { timeoutMs: 8000, by })).stdout", verdict: 'refused', how: DOOR },
-  { file: 'src/writer-sweep.js', has: "const r = await dm.runCmd('sh', ['-c', script], { timeoutMs, by: 'system:writer-sweep' });", verdict: 'refused', how: DOOR },
+  { file: 'src/writer-sweep.js', has: "const r = await dm.runCmd('sh', ['-c', script], { timeoutMs, by: 'system:writer-sweep', ...(consent === true ? { consent: true } : {}) });", verdict: 'refused', how: DOOR },
   { file: 'src/spawn/dial.js', has: "await dm.runCmd('sh', ['-c', 'printf %s \"$HOME\"'], { timeoutMs: 8000, by })", verdict: 'refused', how: DOOR },
   { file: 'src/spawn/dial.js', has: "session._noticeThere = await require('../server/sign-in-notice.js').registerBounded(() => dm.runCmd('sh', ['-c',", exact: true, verdict: 'refused', how: DOOR },   // B-1bdf unit 2a's follow: the register's run, bounded
   { file: 'src/spawn/dial.js', has: "await dm.runCmd('sh', ['-c', `chmod 600", verdict: 'refused', how: DOOR },

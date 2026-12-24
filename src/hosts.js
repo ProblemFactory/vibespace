@@ -3184,16 +3184,16 @@ class HostManager {
       const hits = out.split('\n').map((l) => /^(agentd|keeper)\|(\w[\w-]*)(?:\|(held|part|lock))?$/.exec(l.trim())).filter((m) => m && (!protectSids.includes(m[2]) || /^(?:lock|part)$/.test(m[3])))
         .map(([, kind, sid, how]) => ({ kind, sid, ...(how === 'part' ? { part: true } : {}) })).sort((x, y) => (x.kind === 'agentd' ? 0 : 1) - (y.kind === 'agentd' ? 0 : 1));
       // A RUN WHOSE END IS STILL OUT (`endOut`, row B-a621) is met by nobody before that end is over: waited for, then all of it is asked again (`settled`) — ended: none;
-      // not ended there: met as ever. Over the bound, or another end out by then: no answer, so nothing is started and nothing is gone into
+      // not ended there: met as ever. Over the bound: no answer to that end, so nothing is started and nothing is gone into. Another end out by then has what the bound has left
       const outs = hits.map((x) => this._endsOut?.get(`${id} ${x.sid}`)).filter(Boolean);
       if (outs.length) {
-        const ms = settled ? 0 : bound ? bound(this.endOutMs) : this.endOutMs; let t = null, over = false;   // `bound`: what is left of this create's one wait, a held terminal's end may have had some of it (src/spawn/line.js endWaitOf)
+        const ms = bound ? bound(this.endOutMs) : settled ? 0 : this.endOutMs; let t = null, over = false;   // `bound`: what is left of this create's one wait, a held terminal's end or an earlier wait here may have had some of it (src/spawn/line.js endWaitOf); without one, one wait and no more
         if (ms > 0) {
           try { onWait?.(ms); } catch { }
           over = await Promise.race([Promise.all(outs).then((a) => !a.includes(false)), new Promise((r) => { t = setTimeout(r, ms, false); t.unref?.(); })]); clearTimeout(t);
           try { onWait?.(0); } catch { }
         }
-        if (!over) throw new Error('the end asked for the run of this conversation is not answered yet');
+        if (!over) throw Object.assign(new Error('the end asked for the run of this conversation is not answered yet'), { code: 'end-out' });   // the machine did answer the look: said as that (dial-holds.js lookRefused)
         return await this.findKeeperFor(id, conversationId, { backend, protectSids, press, by, onWait, bound, settled: true });
       }
       // newest-transport first: an agentd hit wins over a legacy keeper one

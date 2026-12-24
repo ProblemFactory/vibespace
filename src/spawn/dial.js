@@ -17,7 +17,7 @@ const { buildRemoteExec, nodeFinder, agentNodeOf, buildRemoteShellPrelude, acctF
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const { S0_SH } = require('../login-shell'); // the login-shell ladder, spelled once (lane cli-shell-truth)
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder: a paired machine's start, the hub's SAME verdict
-const { withPriority, pairedLoginCard, asksRun, goesInto, runVerdict, endWaitOf } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
+const { withPriority, pairedLoginCard, asksRun, goesInto, runVerdict, endUnheard, lookBroke, endWaitOf } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
 const HOLD = require('./dial-hold.js'); // B-fb3d: dtach on the machine holds a terminal's program; its start line runs once
 const { hasWriterSweep } = require('../resume-store'); // B-fb3d: a terminal's harness may declare no sweep of its own
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
@@ -195,15 +195,18 @@ function dialLadder(c) {
                 let sweepRefused = null;   // B-0bd4 U1 (r6722 (i)): an unproven writer there ⇒ the resume is refused by name (a later Resume sweeps again)
                 if (data.resume && data.resumeId && !data.fork && /^[\w-]+$/.test(data.resumeId)) {
                   try {
-                    const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, ...sweepOpts(h.id) });
+                    const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, ...sweepOpts(h.id), consent: !!endAsked });
                     if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
                     sweepRefused = sweepBlock(r, h.name);
                     // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)
                     if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId).catch(() => { });
                     hosts.invalidateDiscovery(h.id);
                   } catch (e) {
-                    console.warn('[dial] pre-resume cleanup failed (continuing):', e.message);
-                    session._resumeWarning = `Couldn’t verify no other process is writing this conversation on ${h.name} — if it was still running there, the transcript may double-write. Watch for duplicated messages.`;
+                    sweepRefused ||= endUnheard(data, h, e);
+                    if (!sweepRefused) {
+                      console.warn('[dial] pre-resume cleanup failed (continuing):', e.message);
+                      session._resumeWarning = `Couldn’t verify no other process is writing this conversation on ${h.name} — if it was still running there, the transcript may double-write. Watch for duplicated messages.`;
+                    }
                   }
                   if (sweepRefused) { console.warn(`[dial] resume of ${data.resumeId} refused: ${sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return null; }
                 }
@@ -212,9 +215,9 @@ function dialLadder(c) {
               // THE LOOK FOR A CHAT'S RUN OF THIS CONVERSATION THAT STILL STANDS THERE (B-a69b), one for both kinds of start → null: none, or its end is asked for · { card }: refused ·
               // { sid }: a chat goes into it. The rule: src/spawn/line.js asksRun, runVerdict; a terminal's start attaches to none (`terminal`)
               const chatThere = async (o = {}) => {
-                const press = !(ws && ws._headless === true); if (!asksRun(data, { press })) return null;
-                const k = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy, ...endWaitOf(data, ws, h.name) }).catch((e) => ({ error: true, reason: String((e && e.message) || e) }));
-                return runVerdict(k, { data, h, press, creator: ws, ...o });
+                const press = !(ws && ws._headless === true); if (!asksRun(data, { press, ...o })) return null;
+                const k = await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy, ...endWaitOf(data, ws, h.name) }).catch(lookBroke);
+                return runVerdict(k, { data, h, press, creator: ws, noBack: typeof SP.deviceChatRefusal === 'function', ...o });   // (`chat()` below opens none of that harness here)
               };
               // A LOOK FOR A LIVING HOLDER (B-fb3d; dial-holds.js `find`) that lets nothing start, by its own words → true: the socket is answered
               const endAsked = HOLD.endAskedOf(data, { press: !(ws && ws._headless) });   // a person's press that says so: a Restart, a move to another account, the yes of the question about one nobody can reach

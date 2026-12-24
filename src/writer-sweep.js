@@ -224,13 +224,13 @@ done`;
  *  (src/remote-command.js), HANDED by the hub's caller: the ssh road is the
  *  hub's alone, and the signed device agent bundles this file — its require
  *  graph never reaches the builder (test-remote-command ⑧). */
-async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], onOther = null, rc = null } = {}) {
+async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], onOther = null, rc = null, consent = false } = {}) {
   if (typeof sweep !== 'function') throw new Error('sweepWriters: no store.writerSweep hook for this harness');
   const lists = { protectSids, otherSids: typeof onOther === 'function' ? onOther(rid) : [] };
   const script = sweep(rid, shq, lists);
   try {
     const dm = await hosts.deviceBounded(hostId, connectMs);
-    const r = await dm.runCmd('sh', ['-c', script], { timeoutMs, by: 'system:writer-sweep' }); // lane device-act-audit: the resume's double-writer sweep
+    const r = await dm.runCmd('sh', ['-c', script], { timeoutMs, by: 'system:writer-sweep', ...(consent === true ? { consent: true } : {}) }); // lane device-act-audit: the resume's double-writer sweep · `consent` (B-a69b): a person's press asked for the end it is to carry out
     return { swept: parseSwept(r?.stdout), ...sayRefused(r?.stdout, hostId), via: 'device' };
   } catch (e) {
     // ssh hosts keep the legacy per-op channel as the fallback the data plane

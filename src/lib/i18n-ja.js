@@ -19487,4 +19487,8 @@ export default {
   "{name} (signed in there as {email})": "{name}（そこでは {email} としてサインイン）",
   "· signed in on {host} as {email}": "· {host} では {email} としてサインイン",
   "not used on {host}": "{host} では使われません",
+  "This conversation still runs in a chat on {machine}, and that chat cannot be opened from here, so nothing was started. End it first to start it again.": "この会話は {machine} のチャットでまだ動いていて、そのチャットはここからは開けません。そのため何も起動していません。先に終了すれば、始め直せます。",
+  "An earlier Terminate still waits for {machine} to answer, so nothing was started. Try again in a moment.": "先ほどの終了操作がまだ {machine} の応答を待っているため、何も起動していません。少ししてからもう一度お試しください。",
+  "This conversation still runs in a terminal on {machine}, and a terminal takes no message from here, so nothing was started and your message was not sent. If you end it and start again, the message is sent then.": "この会話は {machine} のターミナルでまだ動いていて、ターミナルはここからのメッセージを受け取れません。そのため何も起動せず、メッセージも送信していません。終了して始め直すと、そのときに送信されます。",
+  "Your message was not sent:": "メッセージは送信されていません：",
 };

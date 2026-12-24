@@ -411,7 +411,9 @@ export function installSessionLifecycle(App, ctx = {}) {
             ? t('This conversation\u2019s folder is on {name}, which opens after the vault is unlocked \u2014 while this page is open it resumes by itself once you unlock, and then sends the message you wrote; nothing is lost.', where)
             : t('This conversation\u2019s folder is on {name}, which opens after the vault is unlocked \u2014 while this page is open it resumes by itself once you unlock; nothing is lost.', where))
             : t('The folder is on {name}, which opens after the vault is unlocked \u2014 unlock it, then start again.', where);
-        const text = (msg.code === 'cli-missing' && cliMissingWords(msg).what) || folderWords || (msg.i18n && msg.i18n.key ? t(msg.i18n.key, i18nParams(msg.i18n)) : '') || (msg.message ? t(msg.message) : '') || t('Session create failed');   // B-a5a4 follow-up: a sentence with a name rides its key + params   // B-a5a4 r1: a server sentence in the reader's words (t() answers an unknown one as it is)
+        // a terminal takes no message from here: a resume that carries one says so, and the bar over its history shows the words (`unsent`); that window has no box to put them in
+        const unsentWords = msg.code === 'held-running' && msg.heldIn === 'terminal' && createArgs.initialMessage ? t('This conversation still runs in a terminal on {machine}, and a terminal takes no message from here, so nothing was started and your message was not sent. If you end it and start again, the message is sent then.', { machine: i18nParams(msg.i18n).machine || t('another machine') }) : '';
+        const text = (msg.code === 'cli-missing' && cliMissingWords(msg).what) || folderWords || unsentWords || (msg.i18n && msg.i18n.key ? t(msg.i18n.key, i18nParams(msg.i18n)) : '') || (msg.message ? t(msg.message) : '') || t('Session create failed');   // B-a5a4 follow-up: a sentence with a name rides its key + params   // B-a5a4 r1: a server sentence in the reader's words (t() answers an unknown one as it is)
         // Failed RESUME rescue (2.219.0, real window-loss class): resumeSession
         // CLOSES the old read-only window before creating, so a failed create
         // used to leave only a spec-less "Create failed" shell — which
@@ -429,6 +431,8 @@ export function installSessionLifecycle(App, ctx = {}) {
           this.wm.setTitle(winInfo.id, `${sessionName || resumeId.slice(0, 8)} — ${cwd || ''}`);
           this._viewIntoWindow(winInfo, { backend, backendSessionId: resumeId, cwd, name: sessionName, hostId });
           this.sessions.get(winInfo.id)?._renderers?.appendSystem(text);
+          // …and the message this resume carried stands there, for nobody was sent it: not where it waits for the vault, nor where the bar says it (`standsBar`)
+          if (createArgs.initialMessage && !msg.resumesAtUnlock && !(msg.code === 'held-running' && msg.heldSid)) this.sessions.get(winInfo.id)?._renderers?.appendSystem(`${t('Your message was not sent:')}\n${createArgs.initialMessage}`);
           this.layoutManager?.scheduleAutoSave?.();
           try { track('event', 'create-failed-rescued'); } catch { }
         };
@@ -469,7 +473,7 @@ export function installSessionLifecycle(App, ctx = {}) {
                 this.createSession({
                   cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
                   backend, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
-                  sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, ignoreNoConvo: true,
+                  sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, ignoreNoConvo: true, initialMessage,
                 });
                 return;
               }
@@ -528,7 +532,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             this.createSession({
               cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
               backend, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
-              sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, recreateCwd: true,
+              sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, recreateCwd: true, initialMessage,
             });
           });
           return true;
@@ -554,7 +558,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // …AND IT STILL RUNS IN ITS TERMINAL THERE (主开发 r16837): the person who pressed is offered the way back into it, by the holder the hub named, for its card may have none (an older
         // agent there, a row under another id). Nothing is started or ended by that. Not offered to a resume that carries a message: a terminal takes none
         // (a chat's run has its two ways in a bar over its history, below: `heldIn`)
-        const standsBar = () => { if (msg.code === 'held-running' && msg.heldSid && (hostId || msg.hostId)) this.sessions.get(winInfo.id)?._showRunStandsBar?.(this._runStandsWays(winInfo, { ...createArgs, mode: sessionMode, hostId: hostId || msg.hostId }, { sid: msg.heldSid, heldIn: msg.heldIn, why: text })); };   // the machine is the hub's word where this window named none
+        const standsBar = () => { if (msg.code === 'held-running' && msg.heldSid && (hostId || msg.hostId)) this.sessions.get(winInfo.id)?._showRunStandsBar?.(this._runStandsWays(winInfo, { ...createArgs, mode: sessionMode, hostId: hostId || msg.hostId }, { sid: msg.heldSid, heldIn: msg.heldIn, noBack: msg.noBack === true, why: text })); };   // the machine is the hub's word where this window named none
         if (msg.code === 'held-running' && msg.heldIn !== 'chat' && msg.heldSid && resumeId && !fork && !createArgs.initialMessage && (winInfo._joinedByPress || !(quiet || amongMany || restartOf?.alone))) {
           showConfirmDialog({ title: t('Go back into its terminal?'), message: text, confirmText: t('Go back into it'), cancelDefault: true }).then((ok) => {
             if (!this._winIs(winInfo)) return; // the answer came after the window was re-made / closed (r3 N4)
@@ -1856,15 +1860,16 @@ export function installSessionLifecycle(App, ctx = {}) {
   },
   /** THE TWO WAYS ON WHERE A CONVERSATION'S OWN PROGRAM STILL RUNS ON ANOTHER MACHINE (row B-a69b, 主开发 r16770) — nothing was ended, nothing started, no pick saved:
    *  `back` = into it as it runs (it only attaches: no account, no model, no pick), in what it stands in, a chat or a terminal (`heldIn`, the hub's word); a terminal takes no
-   *  message, so a resume that carries one is offered the other alone. `end` = the end of THAT one (`sid`) asked for, then the start as it was asked, its pick saved once it
-   *  runs. Each re-opens the window it was pressed in */
-  _runStandsWays(winInfo, asked, { sid, heldIn = 'chat', why }) {
+   *  message, so a resume that carries one is offered the other alone, as is one on a machine whose road opens no chat of that harness (`noBack`). `end` = the end of THAT one (`sid`)
+   *  asked for, then the start as it was asked, its pick saved once it runs (a chat's: the hub then ends every chat run of that conversation there). `unsent` = the message it
+   *  carried, which nobody was sent. Each re-opens the window it was pressed in */
+  _runStandsWays(winInfo, asked, { sid, heldIn = 'chat', noBack = false, why }) {
     const { hostId, backend = 'claude', accountId } = asked, row = (this._accounts?.accounts || []).find((a) => a.id === accountId);
     const { onCreateResult, onCreateEnd: _e, syncId: _s, winBounds: _w, openAt: _o, quiet: _q, bulk: _b, amongMany: _m, heldSid: _h, endHeld: _n, instead, ...rest } = asked,
       noValues = Object.fromEntries(['accountId', 'poolPin', 'model', 'modelLock', 'lockModel', 'lockContext', 'permission', 'effort', 'outputStyle', 'extraArgs', 'restartOf', 'savedPicks'].map((k) => [k, undefined]));
     const go = (more) => { if (!this._winIs(winInfo)) return; this._markResume(winInfo.id); this.createSession({ ...rest, openAt: this._openStartNow?.(), ...this._reopenedAs(winInfo.id), ...more }); };
-    return { why, on: accountId === 'subscription' ? machineLoginWords(this._hostOwnLogin(hostId, backend).login, { t, hostName: this._hostLabel(hostId) }) : row?.name || '',
-      back: heldIn === 'terminal' && asked.initialMessage ? null : () => go({ ...noValues, heldSid: sid, mode: heldIn === 'terminal' ? 'terminal' : 'chat',
+    return { why, unsent: asked.initialMessage || '', on: accountId === 'subscription' ? machineLoginWords(this._hostOwnLogin(hostId, backend).login, { t, hostName: this._hostLabel(hostId) }) : row?.name || '',
+      back: noBack || (heldIn === 'terminal' && asked.initialMessage) ? null : () => go({ ...noValues, heldSid: sid, mode: heldIn === 'terminal' ? 'terminal' : 'chat',
         ...(heldIn === 'terminal' ? { instead: { led: false, accountId, onCreateResult, mode: asked.mode } } : {}) }),   // `instead`: what a start would be, where that terminal cannot be reached and must end first
       end: () => go({ endHeld: sid, onCreateResult, ...(instead || {}) }) };
   },

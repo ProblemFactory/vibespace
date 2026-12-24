@@ -19488,4 +19488,8 @@ export default {
   "{name} (signed in there as {email})": "{name}（在那里登录的是 {email}）",
   "· signed in on {host} as {email}": "· 在 {host} 上登录的是 {email}",
   "not used on {host}": "不会在 {host} 上使用",
+  "This conversation still runs in a chat on {machine}, and that chat cannot be opened from here, so nothing was started. End it first to start it again.": "这个对话还在 {machine} 上的一个聊天里运行，而那个聊天无法从这里打开，所以没有启动任何程序。先结束它，才能重新启动。",
+  "An earlier Terminate still waits for {machine} to answer, so nothing was started. Try again in a moment.": "之前的一个终止请求还在等 {machine} 回应，所以没有启动任何程序。请稍后再试。",
+  "This conversation still runs in a terminal on {machine}, and a terminal takes no message from here, so nothing was started and your message was not sent. If you end it and start again, the message is sent then.": "这个对话还在 {machine} 的终端里运行，而终端不能从这里接收消息，所以没有启动任何程序，你的消息也没有发出。如果你结束它并重新启动，消息会在那时发出。",
+  "Your message was not sent:": "你的消息没有发出：",
 };

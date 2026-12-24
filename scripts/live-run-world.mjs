@@ -79,7 +79,7 @@ const PAGE_HUB = loadHandler();   // (the pages' own hub: its frames are kept, n
 function page(install, door, rows, { cfg = {}, app = {}, sidebar = {} } = {}) {   // `cfg` = what is saved with every conversation; `app` / `sidebar` = a suite's own parts
   const P = pageOn(hub(PAGE_HUB, DOC({ 'desk-v': [] }), { alive: [S, T] }), install, 'desk-v', { attachMs: 60000 });
   class Life { } install(Life);
-  for (const k of ['resumeSession', 'createSession', '_windowPending', '_snapshotWinBounds', '_placeCarried', '_reopenWin', '_reopenedAs', '_attachInRow', '_closeSecondView', '_markResume', '_closeFenced', '_fenceSays', '_winIs', '_pendingResumeWin', '_openStartNow',
+  for (const k of ['resumeSession', 'createSession', '_windowPending', '_snapshotWinBounds', '_placeCarried', '_reopenWin', '_reopenedAs', '_attachInRow', '_closeSecondView', '_markResume', '_closeFenced', '_fenceSays', '_winIs', '_pendingResumeWin', '_openStartNow', '_runStandsWays',
     'restartConversationInPlace', '_respawnAfterExit', '_poolBoundRestart', '_poolBoundRowOf']) if (Life.prototype[k]) P.app[k] = Life.prototype[k].bind(P.app);
   Object.assign(P.app, { isMobile: false, _viewIntoWindow: () => null, _getBackendSessionDefaults: () => ({ ...DEFAULTS }), ...app });
   Object.assign(P.app.sidebar, { _allSessions: rows, getSessionConfig: () => ({ ...cfg }), _getSessionTasks: () => [], getCustomName: () => null, refresh() { }, ...sidebar });

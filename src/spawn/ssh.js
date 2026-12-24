@@ -16,7 +16,7 @@
 const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec, buildRemoteShellPrelude, acctFolderAssign, keeperRunTail } = require('../remote-shell');
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
-const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, runVerdict, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
+const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, runVerdict, endAskedOf, endUnheard, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
 
 // B-3972 unit (ii-c) (主开发 r11806 (B), r11876): THE THREE STARTS RIDE THE ONE BUILDER (src/remote-command.js). The terminal's line and
 // the chat keeper road's line are each a FIXED script run by sh, holding only the hub's own session id and its own priority prefix (from
@@ -437,7 +437,7 @@ function sshLadder(c) {
             // never swept, unless a person's press asked for its end (src/spawn/line.js runVerdict)
             const press = !(ws && ws._headless === true);
             if ((agentdRemote || data.heldSid) && asksRun(data, { press })) {   // the way back into a run (`heldSid`) starts nothing on any road
-              const k = runVerdict(await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy, ...endWaitOf(data, ws, h.name) }).catch((e) => ({ error: true, reason: String((e && e.message) || e) })), { data, h, press, creator: ws });
+              const k = runVerdict(await hosts.findKeeperFor(h.id, data.resumeId, { backend, protectSids: sweepOpts(h.id).onOther?.(data.resumeId), press, by: ws && ws._actBy, ...endWaitOf(data, ws, h.name) }).catch(lookBroke), { data, h, press, creator: ws });
               if (k && k.card) { ws.send(JSON.stringify(k.card)); if (k.card.code === 'held-gone') hosts.invalidateDiscovery(h.id); return; }
               if (k) { data.keeperSid = k.sid; data.keeperKind = k.kind; data._wentInto = true; console.log(`[remote] live ${k.kind} session ${k.sid} holds ${data.resumeId.slice(0, 8)} — adopting instead of sweep+respawn`); }
             }
@@ -482,7 +482,7 @@ function sshLadder(c) {
                 // carries a NEW session id, so grepping the lock for RID missed
                 // it); a fork of it and a window that moved on are left alone. The pipe-meta + keeper legs clean their own bookkeeping.
                 // Codex sessions get the codex legs (open rollout / argv).
-                const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, rc: RC, ...sweepOpts(h.id) });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
+                const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, rc: RC, ...sweepOpts(h.id), consent: !!endAskedOf(data, { press }) });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
                 if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
                 sweepRefused = sweepBlock(r, h.name);
                 // 主开发 r7941 (4): ADMITTED (the sweep refused nothing: a may-run pid read gone) — a kept may-run record of this conversation goes now
@@ -495,8 +495,12 @@ function sshLadder(c) {
                 // asked to resume) but SURFACE it — the created reply carries
                 // a warning so the window can show it, not a silent double-
                 // write risk.
-                console.warn('[remote] pre-resume cleanup failed (continuing):', e.message);
-                session._resumeWarning = `Couldn’t verify no other process is writing this conversation on ${h.name} — if it was still running there, the transcript may double-write. Watch for duplicated messages.`;
+                // …but not beside a run the look just saw alive, whose end a person asked for (B-a69b)
+                sweepRefused ||= endUnheard(data, h, e);
+                if (!sweepRefused) {
+                  console.warn('[remote] pre-resume cleanup failed (continuing):', e.message);
+                  session._resumeWarning = `Couldn’t verify no other process is writing this conversation on ${h.name} — if it was still running there, the transcript may double-write. Watch for duplicated messages.`;
+                }
               }
             }
             if (sweepRefused) { console.warn(`[remote] resume of ${data.resumeId} refused: ${sweepRefused.message}`); ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: id, ...sweepRefused })); return; }

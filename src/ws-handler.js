@@ -956,7 +956,7 @@ function registerWsHandler(wss, ctx) {
             let over = () => { }; hosts.endOut?.(session.host, sshSidSafe, new Promise((r) => { over = r; }));   // row B-a621: a Resume that meets this run waits for its end
             const termChild = execFile('ssh', [...hosts.sshArgs(h), '--', RCT.remoteCommand(RCT.ARGV_SCRIPT, ['sh', '-s', '--', sshSidSafe, convSafe])],
               { env: hosts.sshEnv(), timeout: 15000 }, (err, stdout) => {
-                over();
+                if (err) setTimeout(over, 3000).unref(); else over();   // …as on a paired machine: this side gave up, and the far one may be between its two signals still
                 try { hosts.invalidateDiscovery(session.host); } catch {}
                 try { sayKillWithheld(stdout, h.name, session); } catch {}
                 // ssh leg failed (host lag/down) — the remote claude may

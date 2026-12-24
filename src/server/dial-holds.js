@@ -65,9 +65,11 @@ const UNJUDGED_KEY = i18nKey('“{name}” may still run on {machine}, and VibeS
 const UNJUDGED_WHY_KEY = i18nKey('VibeSpace cannot make sure which process it is, so it does not end it. Only you can end it there.');
 const UNJUDGED_PID_KEY = i18nKey('It was started as process {pid}; check that this is still that program before you end it.');
 /** A LOOK REFUSED BY NAME FOR GOOD (`e`: its error, or what hosts.findKeeperFor kept of one) → the refusal a person reads, else null: not answered just now. The machine's own allow
- *  list, a link the two do not accept, no shell on that Windows machine (主开发 r16837: «retry in a moment» would be tried for ever) */
+ *  list, a link the two do not accept, no shell on that Windows machine (主开发 r16837: «retry in a moment» would be tried for ever). `end-out` is no refusal of that machine's: it
+ *  answered, and only an earlier end of that run is not answered yet (src/hosts.js findKeeperFor): said as that */
 function lookRefused(h, e) {
   const code = (e && e.code) || '';
+  if (code === 'end-out') return HOLD.heldEnding(h);
   if (code === 'windows_no_shell') return { code, message: e.message || e.reason, i18n: { key: NO_SHELL_KEY, params: { shell: (e.params && e.params.shell) || 'sh' } } };
   if (code !== 'act_without_by' && POLICY_REFUSALS.includes(code)) return HOLD.heldUnasked(h, code);   // (an asker spelled wrong is this hub's own fault, no list's) a start nobody pressed, on a machine whose Hub automation list lets nobody in, or asks first and nobody answered
   return ROAD_REFUSALS.has(code) ? HOLD.heldBarred(h, code) : null;
@@ -526,8 +528,8 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
    * and a program of THIS hub that is owed an end, that no window holds and whose conversation nobody can tell — it may be this one. One such a press
    * could not end is owed it, as a Terminate's is. One a live window holds is neither ended nor started beside.
    * A HOLDER WHOSE END IS STILL OUT (`ending`; its window went by itself meanwhile) is waited for, then all of it is asked again: ended ⇒ a start;
-   * owed ⇒ as every one owed, above; refused by the machine ⇒ met again. `onWait(ms)`: told as that wait begins, with its bound, and with 0 as it is over. Over the bound, or
-   * another one out by then: it may write, and nothing is started. No order is written for a holder a new window holds.
+   * owed ⇒ as every one owed, above; refused by the machine ⇒ met again. `onWait(ms)`: told as that wait begins, with its bound, and with 0 as it is over. Over the bound:
+   * it may write, and nothing is started; another one out by then has what the bound has left (`bound`; none without one). No order is written for a holder a new window holds.
    * `back` (主开发 r16717): THE WAY BACK, a press on the card of that very program, which named its holder. Nothing is ended for it and nothing may be
    * started after it: a living holder of this conversation is met whatever account it runs on, and whatever end was owed it (a person goes back
    * to it: `take` lets that end go); {} says that there is none any more.
@@ -552,7 +554,7 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
       if (w) return { window: { existingId: w[0], existingName: w[1].name || '', existingCwd: w[1].cwd || '', existingMode: w[1].mode || 'terminal' } };
       const outOf = [...named, ...r.noid.filter((sid) => !windowOf(sid))].filter((sid) => asking.has(sid));
       if (outOf.length) {
-        const ms = settled ? 0 : bound ? bound(endMs) : endMs; if (!(ms > 0)) return mayWrite(outOf[0]);   // `bound`: what is left of this create's one wait, a chat's end may have had some of it (src/spawn/line.js endWaitOf)
+        const ms = bound ? bound(endMs) : settled ? 0 : endMs; if (!(ms > 0)) return mayWrite(outOf[0]);   // `bound`: what is left of this create's one wait, a chat's end or an earlier wait here may have had some of it (src/spawn/line.js endWaitOf); without one, one wait and no more
         log(`${outOf.join(', ')}: its end was asked for and is not answered yet: the Resume of ${String(conversationId).slice(0, 8)} waits for it`);
         let t = null; const outs = outOf.map((sid) => asking.get(sid)); try { onWait?.(ms); } catch { }
         const late = await Promise.race([Promise.all(outs).then(() => false), new Promise((res) => { t = setTimeout(() => res(true), ms); t.unref?.(); })]); clearTimeout(t);

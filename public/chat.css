@@ -1012,6 +1012,7 @@
 .chat-account-bar .chat-resume-btn.secondary:hover { background: var(--bg-hover, rgba(127,127,127,.12)); border-color: var(--border); }
 .chat-account-bar .chat-resume-btn:disabled { opacity: .5; cursor: default; }
 .chat-account-none { flex-basis: 100%; font-size: 12px; color: var(--text-dim); }
+.chat-run-unsent { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow-y: auto; user-select: text; } /* the message a refused resume carried (B-a69b) */
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) {
   .chat-account-doors { flex-basis: 100%; }
   .chat-account-doors .chat-resume-btn, .chat-account-pick .chat-resume-btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
