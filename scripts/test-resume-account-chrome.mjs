@@ -41,6 +41,7 @@ if (!CHROME) { console.log('SKIP: no chrome for the client'); process.exit(0); }
 let failed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 1400) : ''}`); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const phoneSaid = [];   // whose button was the first of the phone's page, at each tap
 const until = async (fn, ms = 30000, step = 250) => { const t = Date.now() + ms; while (Date.now() < t) { let v = null; try { v = await fn(); } catch { } if (v) return v; await sleep(step); } return null; };
 const PNG_DIR = process.env.VIBESPACE_RAD_PNG_DIR || null;
 const [PORT, CDP_PORT] = await freePorts(2);
@@ -364,17 +365,31 @@ try {
   await Ph.ev(view(SID_PHONE));
   const pbar0 = await until(() => Ph.ev(`(() => { const f = ${barFacts(SID_PHONE)}; return f && !f.account && f.btns.length ? f : null; })()`), 30000);
   check('phone: the Resume bar', !!pbar0, pbar0);
-  await tap(Ph.S, Ph.ev, '.chat-resume-btn');
+  // THE PHONE'S PAGE HAS THE DESK'S WINDOWS TOO (the layout is the hub's), one of them pressed a moment ago: which Resume button is the first of the page is
+  // a matter of when that layout was saved. A tap is at the button of THIS conversation's window, once that button stands under its own point; what the page
+  // held is said (`first` = whose button the first of the page is)
+  const phoneAt = (sel) => Ph.ev(`(() => { const w = ${winSel(SID_PHONE)}; if (!w) return { win: false }; w.element.classList.add('vs-rad-phone');
+    const all = [...document.querySelectorAll(${JSON.stringify(sel)})], e = w.element.querySelector(${JSON.stringify(sel)}), of = (x) => ([...app.wm.windows.values()].find((y) => y.element.contains(x)) || {})._openSpec || {};
+    if (e) e.scrollIntoView({ block: 'nearest' }); const q = e && e.getBoundingClientRect(), u = q && document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+    return { win: true, onShow: app.wm.activeWindowId === w.id, windows: app.wm.windows.size, buttons: all.length, first: all[0] ? (of(all[0]).action || 'no window') + ' ' + String(of(all[0]).backendSessionId || '').slice(-4) : null, own: !!e, under: !u ? null : u === e || e.contains(u) ? 'the button' : u.tagName + ' ' + String(u.className || u.id).slice(0, 60) }; })()`);
+  const tapPhone = async (sel) => { const first = await phoneAt(sel), then = first.under === 'the button' ? first : await until(async () => { const f = await phoneAt(sel); return f.under === 'the button' ? f : null; }, 10000, 100);
+    console.log(`  [probe] phone tap ${sel}: ${JSON.stringify(first)}${then === first ? '' : ` then ${JSON.stringify(then)}`}`); phoneSaid.push(first.first); return then ? tap(Ph.S, Ph.ev, `.vs-rad-phone ${sel}`) : false; };
+  // PLACED (red at will): another Resume button first in the page, as a window of the desk's leaves one — the tap of old goes there, and this conversation says nothing
+  await Ph.ev(`(() => { const c = document.createElement('div'); c.className = 'vs-rad-other'; c.style.cssText = 'position:fixed;left:50%;top:50%;opacity:0;z-index:99999'; c.innerHTML = '<button class="chat-resume-btn">x</button>'; document.body.prepend(c); return true; })()`);
+  const beside = await phoneAt('.chat-resume-btn'); await tap(Ph.S, Ph.ev, '.chat-resume-btn'); await sleep(1500);
+  const unheard = await Ph.ev(`(() => { const f = ${barFacts(SID_PHONE)}; document.querySelectorAll('.vs-rad-other').forEach((c) => c.remove()); return f; })()`);
+  check('PLACED (red at will): with another Resume button first in the page, a tap at «the page\'s Resume button» asks this conversation nothing', String(beside.first).startsWith('no window') && beside.own === true && !!unheard && unheard.account === false, { beside, unheard });
+  await tapPhone('.chat-resume-btn');
   const pref = await until(() => Ph.ev(`(() => { const f = ${barFacts(SID_PHONE)}; return f && f.account ? f : null; })()`), 15000, 150);
   check(`phone: the refusal in the bar — 「${pref?.note}」`, !!pref && pref.why === 'wiped' && verdictOf(pref.note.includes('Account B')), pref);
   check('phone: both doors ≥ 44 px tall and inside the viewport', !!pref && pref.btns.length === 2 && verdictOf(pref.btns.every((b) => b.h >= 44 && b.l >= 0 && b.r <= pref.vw)), pref?.btns);
   const pPhone = await shot(Ph.S, 'phone.png');
-  await tap(Ph.S, Ph.ev, '.chat-account-switch');
+  await tapPhone('.chat-account-switch');
   const ppick = await until(() => Ph.ev(`(() => { const f = ${barFacts(SID_PHONE)}; return f && f.pickOpen ? f : null; })()`), 5000, 100);
   check('phone: the picker opens pre-filled with the pool, its buttons ≥ 44 px inside the viewport', !!ppick && ppick.picked === P && verdictOf(ppick.btns.filter((b) => /chat-account-(go|cancel)/.test(b.cls)).every((b) => b.h >= 44 && b.r <= ppick.vw)), ppick);
   const pPhonePick = await shot(Ph.S, 'phone-picker.png');
   const away1 = await goAway(Ph.ev, SID_PHONE); await until(() => Ph.ev(`(() => { const f = ${barFacts(SID_PHONE)}; return f && !f.account && f.btns.length ? f : null; })()`), 10000, 150);
-  await tap(Ph.S, Ph.ev, '.chat-resume-btn'); const asksP = await awayBar(Ph.ev, SID_PHONE); await answers(Ph.ev, SID_PHONE, THERE_C, { email: LONG }); const longP = await awayBar(Ph.ev, SID_PHONE);
+  await tapPhone('.chat-resume-btn'); const asksP = await awayBar(Ph.ev, SID_PHONE); await answers(Ph.ev, SID_PHONE, THERE_C, { email: LONG }); const longP = await awayBar(Ph.ev, SID_PHONE);
   check('phone, another machine: the same question; both ways on ≥ 44 px and inside the viewport, a long address folded inside its button', away1 === true && !!asksP && !!longP && longP.btns.length === 2 && longP.btns[0].text === ON(LONG) && verdictOf(longP.btns.every((b) => b.h >= 44 && b.l >= 0 && b.r <= longP.vw)), { away1, asksP, longP });
   const pPhoneAway = await shot(Ph.S, 'away-phone.png');
   if (PNG_DIR) console.log('  PNGs:', [pDesk, pDeskPick, pRed, pAway, pStands, pPhone, pPhonePick, pPhoneAway].filter(Boolean).join(' '));
@@ -390,5 +405,5 @@ try {
   const lit = fixtureLitter(added);
   check(`the real ~/.claude/projects gained no fixture entry (${added.length} new from concurrent real sessions, 0 fixtures)`, lit.offenders.length === 0, JSON.stringify(lit.offenders.slice(0, 3)));
 }
-console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');
+console.log(failed ? `\n${failed} FAILED` : `\nALL PASS — the phone's taps: the first such button of the page was ${phoneSaid.join(', ') || 'not asked'}`);   // the last line is all a green slow row keeps
 process.exit(failed ? 1 : 0);
