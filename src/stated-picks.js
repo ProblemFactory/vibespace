@@ -22,7 +22,7 @@
  *    goes back to the mode it was in then (none ⇒ none), else by the mode it goes on in.
  *  ⑤ A knob the harness reads back from the conversation's OWN record (`store.lastTurnModel` / `lastTurnEffort`: codex, OpenCode's model)
  *    is not saved here: that record already follows a change made inside the conversation, a typed one included.
- *  ⑥ A TERMINAL conversation saves its name and its account alone: a mode, a model or an effort changed inside it is not heard by the hub.
+ *  ⑥ A TERMINAL conversation saves its name and its account alone: a mode, a model or an effort changed inside it is not heard by the hub. But for ⑨.
  *  ⑦ A run from before this rule (its record names no picks) owes NOTHING (r15159): what it was born with may be a default, and a default
  *    is never saved. What is changed by hand from there on is saved as anywhere.
  *  ⑧ THEY ARE FOR THE CONVERSATION THE START BEGAN, AND FOR NO OTHER (`paysOf`, row B-4480): an older one that is brought back in the window gets none of them here.
@@ -30,8 +30,9 @@
  *    resume»: the same field, no other), and every resume runs on it. «Default» is no pick, nor is an account a form still shows from the one before it: nothing is saved, a resume finds its account as ever. Only the conversation
  *    the start began keeps it (⑧ «own»); where nothing can tell it is not kept: who pays is never moved to a conversation its start did not begin. A harness whose conversation lives in ONE account's
  *    own store (`store.accountBound`: Antigravity) keeps none: it comes back on the account that holds it.
+ *  ⑨ WHAT A BRANCH TOOK FROM ITS SOURCE IS SAVED WITH THE BRANCH (row B-a545, src/fork-keeps.js): the narrower mode, a terminal's too, and what of the source's tools narrows (`tools`): else its next start would take the default again.
  *
- * session._picks (record: `picks`): {model?, effort?, permission?, account?, name?} = owed · …with {over: [knobs], leaving?, start?: [what of the start is still owed beside it]} = a later hand change
+ * session._picks (record: `picks`): {model?, effort?, permission?, tools?, account?, name?} = owed · …with {over: [knobs], leaving?, start?: [what of the start is still owed beside it]} = a later hand change
  * the store has not taken yet; an empty list: a start that brings an older one back, which owes nothing of its own · {saved: true} = landed, or a
  * run that owes none (a resume, a restart, a record from before this rule).
  */
@@ -52,9 +53,9 @@ function statedOf({ origins = {}, hint = {}, values = {}, defaults = {} } = {}) 
 
 /** WHAT A CREATE OWES ITS CONVERSATION. `stated` = statedOf's answer; `reads` = the harness reads the knob back
  *  from the conversation itself (⑤); `askFirst` = the harness's ask-first mode, what a stated «Default» is saved as. The name is bounded as
- *  the rename verb bounds it. → the owed picks (`{}`: nothing stated yet — a press before the id still joins them); a start that CONTINUES a
+ *  the rename verb bounds it; `branch` = what a fork takes from its source (⑨, src/server/fork-start.js: `keep` its mode, `keeps` of its tools). → the owed picks (`{}`: nothing stated yet — a press before the id still joins them); a start that CONTINUES a
  *  conversation owes none, nor does one with a flag of the program's own that brings one back (`broughtBack`; `dropped` hears the kinds it stated, for the journal): what a person changes in that window by hand, before it shows its id, is owed as such (`over`). */
-function birthPicks({ continues = false, broughtBack = false, dropped = null, mode = 'chat', model = '', effort = '', permission = '', account = '', askFirst = '', name = '', nameGiven = false, stated = {}, reads = {} } = {}) {
+function birthPicks({ continues = false, broughtBack = false, dropped = null, branch = null, mode = 'chat', model = '', effort = '', permission = '', account = '', askFirst = '', name = '', nameGiven = false, stated = {}, reads = {} } = {}) {
   if (continues) return { ...SAVED };
   const st = stated || {}, r = reads || {}, out = {};
   if (mode === 'chat') {
@@ -62,7 +63,8 @@ function birthPicks({ continues = false, broughtBack = false, dropped = null, mo
     if (st.effort === true && word(effort) && !r.effort) out.effort = word(effort);
     const p = st.permission === true ? word(permission) || word(askFirst) : '';
     if (p) out.permission = p;
-  }
+  } else if (branch && branch.keep && word(permission)) out.permission = word(permission);
+  if (branch && branch.keeps) out.tools = branch.keeps;
   if (st.account === true && word(account)) out.account = word(account);
   const n = nameGiven && st.name !== false ? boundName(name) : '';
   if (n) out.name = n;
@@ -72,7 +74,7 @@ function birthPicks({ continues = false, broughtBack = false, dropped = null, mo
 }
 
 /** the kinds of pick somebody owes, never a value */
-const kindsOf = (p) => [...KNOBS, 'account', 'name'].filter((k) => word(p && p[k]));
+const kindsOf = (p) => [...KNOBS, 'account', 'tools', 'name'].filter((k) => (k === 'tools' ? !!(p && p.tools) : word(p && p[k])));
 const owes = (s) => !!(s && s._picks && typeof s._picks === 'object' && s._picks.saved !== true);
 
 /** A HAND CHANGE THE STORE COULD NOT TAKE (③), a rename too: owed as it was made — over the pick before, an empty one (it was taken away) as
@@ -126,7 +128,8 @@ function landingOf(s, pays) {
     if (word(p.model) || over.includes('model')) out.model = word(p.model);
     if (word(p.effort) ? word(s._effort) : over.includes('effort')) out.effort = word(p.effort);
     if (word(p.permission) || over.includes('permission') || leaving) out.permission = word(p.permission);
-  }
+  } else if (pays === 'all' && word(p.permission) && !Array.isArray(p.over)) out.permission = word(p.permission);   // (⑨: a terminal owes a mode only as a branch)
+  if (pays === 'all' && p.tools) out.tools = p.tools;
   if (word(p.account) && pays === 'all') out.account = word(p.account);   // (⑨: a terminal's too)
   return { config: out, name: word(p.name), over, leaving };
 }
@@ -152,6 +155,7 @@ function picksInto(state, key, { config = {}, name = '', over = [], leaving = ''
     if (v) next[k] = v; else delete next[k];
     moved = true;
   }
+  if (config && config.tools && !have.tools) { next.tools = config.tools; moved = true; }   // (⑨)
   if (moved) out.sessionConfigs = { ...(st.sessionConfigs || {}), [key]: next };
   if (word(name) && word(name) !== named && (!named || over.includes('name'))) out.customNames = { ...(st.customNames || {}), [key]: word(name) };
   return Object.keys(out).length ? out : null;
@@ -189,4 +193,4 @@ function refusedPress(s, mode, now = Date.now()) {
 /** SAID after a resume whose saved model the provider it runs on does not serve (src/ws-create.js pvModelHere): it started, and on what */
 const NOT_SERVED = '{name}: {provider} does not serve {picked}, the model picked for this conversation — it started on {model}. The pick is kept.';
 
-module.exports = { statedOf, birthPicks, lateChange, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, SAVED };
+module.exports = { ofKey, statedOf, birthPicks, lateChange, lateName, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, SAVED };

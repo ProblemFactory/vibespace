@@ -24,7 +24,7 @@ const lifeSrc = rd('src/lib/session-lifecycle.js');
 console.log('④ WIRING + census');
 {
   ok(/if \(mode !== 'chat'\) \{ this\._doForkSession\(sessionInfo, ''\); return; \}/.test(lifeSrc), 'terminal-mode forkSession goes through _doForkSession');
-  ok(/forkFromMessage\(sessionInfo, messageUuid\) \{\s*this\._openForkDialog\(/.test(lifeSrc) && /this\._doForkSession\(info, text, at, customName\)/.test(rd('src/lib/app.js')),
+  ok(/forkFromMessage\(sessionInfo, messageUuid\) \{\s*this\._openForkDialog\(/.test(lifeSrc) && /\n\s*wireForkDialog\(this\);/.test(rd('src/lib/app.js')) && /app\._doForkSession\(info, text, at, title\)/.test(rd('src/lib/fork-dialog.js')),
     'fork-at-message and the Fork dialog\'s send button both land in _doForkSession');
   const libDir = path.join(REPO, 'src/lib');
   const forkCreates = [], doForkCallers = [];
@@ -43,7 +43,7 @@ console.log('④ WIRING + census');
     for (const m of s.matchAll(/_doForkSession\(/g)) doForkCallers.push(f);
   }
   ok(forkCreates.length === 1 && forkCreates[0].startsWith('session-lifecycle.js:') && lifeSrc.slice(0, lifeSrc.indexOf('async _doForkSession(')).split('\n').length < Number(forkCreates[0].split(':')[1]), 'CENSUS: exactly ONE client createSession({…}) names a `fork` key (the one in _doForkSession) — a second fork path would bypass the plan', forkCreates.join(' '));
-  ok(doForkCallers.every((f) => f === 'session-lifecycle.js' || f === 'app.js') && doForkCallers.length >= 3, 'CENSUS: _doForkSession is called only from session-lifecycle.js / app.js', doForkCallers.join(' '));
+  ok(doForkCallers.every((f) => f === 'session-lifecycle.js' || f === 'fork-dialog.js') && doForkCallers.length >= 3, 'CENSUS: _doForkSession is called only from session-lifecycle.js / fork-dialog.js', doForkCallers.join(' '));
   // row B-16eb: the groups a conversation was started in are THE HUB's to add; this page keeps no list of its own and adds none later (an older one brought back in the window joined by it)
   ok(/joinIds: fork && Array\.isArray\(joinIds\) && joinIds\.length \? joinIds : undefined,/.test(lifeSrc) && /taskId: forkGroups\.taskId \|\| undefined,\n\s+joinIds: forkGroups\.joinIds,/.test(lifeSrc),
     'a fork\'s create carries every group of its source: the first as `taskId`, the others as `joinIds`');

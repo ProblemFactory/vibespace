@@ -19509,4 +19509,14 @@ export default {
   "Your message was not sent:": "你的消息没有发出：",
   "This conversation still runs in a chat on {machine}, and VibeSpace cannot end a run of this program from here, so nothing was started. Go back into it as it runs, then end it in its own window.": "这个对话还在 {machine} 上的一个聊天里运行，而 VibeSpace 无法从这里结束这个程序的运行，所以没有启动任何程序。先回到它正在运行的那个聊天，再在它自己的窗口里结束它。",
   "Nothing new was started: this conversation still ran in a chat on {machine}, and this window is back in that run. To end it, terminate this session, then start the conversation again.": "没有启动新的程序：这个对话还在 {machine} 上的一个聊天里运行，这个窗口已回到那次运行。要结束它，请先终止这个会话，再重新启动对话。",
+  // row B-a545 (lane bl-accounts): what a fork starts in — no more leave than the conversation it comes from
+  "The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.": "现在读不到你要分叉的这个对话保存的设置，所以什么都没有启动。请稍后再试。",
+  "The conversation you are forking keeps a narrower permission mode than this agent program can be started in as a terminal, so nothing was started. Open it as a chat and fork it there.": "你要分叉的这个对话保存的权限模式更严，而这个 agent 程序以终端启动时无法设为该模式，所以什么都没有启动。请以聊天方式打开它，再在那里分叉。",
+  "Permission mode of the fork, taken from this conversation: {mode}.": "分叉的权限模式沿用这个对话的：{mode}。",
+  "Permission mode of the fork: {mode}. How this conversation’s own mode compares with your default is not known, so the fork takes the one that asks more.": "分叉的权限模式：{mode}。无法判断这个对话自己的模式与你的默认模式哪个更严，所以分叉取询问更多的那个。",
+  "Permission mode of the fork: {mode}.": "分叉的权限模式：{mode}。",
+  "The tools switched off for this conversation are off in it too.": "这个对话里关闭的工具，在分叉里也是关闭的。",
+  "The sandbox and approvals picked for this conversation come along.": "为这个对话选定的沙盒和批准方式会一起带过去。",
+  "VibeSpace did not answer, so nothing was started. What you typed is still here: try again in a moment.": "VibeSpace 没有回应，所以什么都没有启动。你输入的内容还在这里：请稍后再试。",
+  "Open the fork again with what you typed": "带着你输入的内容重新打开分叉",
 };

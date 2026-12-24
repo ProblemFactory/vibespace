@@ -361,6 +361,15 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               || (await hosts.findKeeperFor(data.hostId, String(data.resumeId), { backend, protectSids: sweepOpts(data.hostId).onOther?.(data.resumeId), press: true, by: ws._actBy, ...endWaitOf(data, ws, machineNameOf(data.hostId)) }).then((k) => (k && !k.part && k.sid) || null, () => null));
             return sid ? { heldSid: sid } : {};
           };
+          // ROW B-a545 (主开发 r16905 / r16912): A BRANCH STARTS WITH NO MORE LEAVE THAN ITS SOURCE KEEPS, whoever asked for it and whatever that create names: the narrower permission mode of the two, and what of the
+          // source's tools narrows (the rule is PURE src/fork-keeps.js). What was taken from the source is saved with the branch. Judged before the store mints a copy: a refusal leaves nothing behind
+          data._branch = null;
+          if (data.fork && data.resumeId) {
+            const b = await require('./server/fork-start.js').branchOf(data, { activeSessions, adapter, harness });
+            if (!b.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: b.code, resumeId: data.resumeId, message: b.message, i18n: b.i18n })); break; }
+            Object.assign(data, { _branch: b, permissionMode: b.mode || undefined, tools: b.tools || undefined, ...(b.extraArgs ? { extraArgs: b.extraArgs } : {}), ...(b.keep ? { spawnOriginHint: { ...(data.spawnOriginHint || {}), permission: 'chosen' } } : {}) });
+            console.log(`[session] a fork of ${backend} ${String(data.resumeId).slice(0, 8)}: permission=${b.runs || '∅'}(${b.from})${b.keeps ? ' and what of its tools narrows' : ''}`);
+          }
           // ...and the guard below waves a request through only for a fork that something MINTS, never for the word alone
           if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMinter) {
             // B-f698 verify r1: TWO resumes of one conversation in flight at once BOTH passed this guard — a create
@@ -978,7 +987,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // LOCKED one are refused by name as in the release — the sentence would call them the person's pick, and a lock starts on nothing else.
           // A NEW conversation's pick is refused by name too: the person is there to pick another
           const pickedHere = data._modelOrigin === 'chosen' && !data.modelLock && !(data.restartOf && (data.restartOf.modelOf || data.restartOf.modelKept) && !(carry && /^(saved|picked)$/.test(carry.from.model || '')));
-          const pvModelHere = (id) => { const r = pvModelOf(id); if (!(r && !r.ok && r.code === 'model-not-served' && pickedHere && data.resume && data.resumeId && !data.fork)) return r; const own = accounts.providerModelFor(id, backend, ''); if (!own || !own.ok) return r; data._pickNotServed = { id, picked: String(data.model || ''), runs: String(own.model || '') }; data._modelOrigin = 'harness'; return own; };
+          const pvModelHere = (id) => { const r = pvModelOf(id); if (!(r && !r.ok && r.code === 'model-not-served' && pickedHere && data.resume && data.resumeId)) return r; const own = accounts.providerModelFor(id, backend, ''); if (!own || !own.ok) return r; data._pickNotServed = { id, picked: String(data.model || ''), runs: String(own.model || '') }; data._modelOrigin = 'harness'; return own; };
           const pvModel = pvModelHere(data.accountId);   // (the same rule for a pooled create the store places on a provider member: pool unit (d), below)
           if (pvModel && !pvModel.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: pvModel.code, message: pvModel.message })); break; }
           if (pvModel) data.model = pvModel.model;
@@ -1578,7 +1587,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             _bornHere: !(data.resume && data.resumeId) && !data.fork && !data.keeperSid,
             // 主开发 r15027 / r15029 (src/stated-picks.js): what this create STATED, owed to the conversation's own settings until it has its own id
             // (conversation-ops settlePicks) — an instance default, a form's untouched prefill, is none of it
-            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, broughtBack: !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs), dropped: (kinds) => { held.letGo = kinds; }, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data._modeAsked, account: data.purpose === DAY_ONE.SIGN_IN || harness?.store?.accountBound === true ? '' : data.accountId, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
+            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, broughtBack: !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs), dropped: (kinds) => { held.letGo = kinds; }, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data._modeAsked, account: data.purpose === DAY_ONE.SIGN_IN || harness?.store?.accountBound === true ? '' : data.accountId, branch: data._branch, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
               stated: data._stated, reads: { model: typeof harness?.store?.lastTurnModel === 'function', effort: typeof harness?.store?.lastTurnEffort === 'function' } }),
             sockName, socketPath, buffer: '',
           };
@@ -2687,6 +2696,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             worktreePath: session._worktreePath || null,
             fileCheckpoints: session._fileCheckpoints === true,   // B-437e U1 (r5839 (1)): the creator's window learns its files fact
             toolPick: session._toolPick || null, // lane new-session-form: the creator latches it as the conversation's own pick (its resume carry)
+            ...(data._branch ? { branch: { mode: data._branch.runs, from: data._branch.from, keeps: data._branch.keeps } } : {}),   // row B-a545: a terminal's fork has no dialog: its window says what it started in
             autoResume: autoResume?.statusFor?.(id) || null,
             // A freshly spawned/resumed wrapper always starts with an EMPTY
             // input queue — stated explicitly (not omitted) so the creator's

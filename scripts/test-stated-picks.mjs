@@ -355,7 +355,7 @@ say('— ⑥ A PICKED MODEL THAT IS NOT SERVED: the resume starts, says so, and 
   ok(g.again === 'vendor-default' && g.said.some((x) => /retired-model/.test(x) && /vendor-default/.test(x) && /Vendor/.test(x) && /The pick is kept/.test(x)), 'a resume whose saved model the provider does not serve starts on the provider\'s own default and names both', g);
   ok(/does not serve/.test(String(g.fresh)), '…a NEW conversation\'s pick is refused by name, as before: the person is there to pick another', g.fresh);
   ok(g.alias.runs === 'vendor-served-1' && g.alias.saved === 'served', '…a pick the provider answers with a row of its own is commanded as that row and saved AS PICKED', g.alias);
-  const HERE = 'data.resume && data.resumeId && !data.fork)) return r; const own = ', r = await run({ create: M.load(WC_REL, anchored(read(WC_REL), HERE, 'false)) return r; const own = ', 'a resume is refused'), 'resume-refused') });
+  const HERE = 'data.resume && data.resumeId)) return r; const own = ', r = await run({ create: M.load(WC_REL, anchored(read(WC_REL), HERE, 'false)) return r; const own = ', 'a resume is refused'), 'resume-refused') });
   ok(/does not serve/.test(String(r.again)), 'RED, the release: the resume itself is refused', r.again);
   const AS = 'mode: sessionMode, model: data._pickedAs, ', r2 = await run({ create: M.load(WC_REL, anchored(read(WC_REL), AS, 'mode: sessionMode, model: data.model, ', 'the command is saved'), 'saves-command') });
   ok(r2.alias.saved === 'vendor-served-1', 'RED, the command saved for the pick: the provider\'s row, which another account does not know', r2.alias);

@@ -462,6 +462,9 @@ function opsOver(getDeps) {
   function keepPicks(s, picks) { s._picks = picks; try { if (!s._metaUnread && typeof D().keepPicks === 'function') D().keepPicks(s, picks); } catch (e) { const cause = errWord(e); console.warn(`[picks] the record was not written — ${cause}`); } }
   /** which knobs the harness reads back from the conversation's own record (never saved here: that record follows every change) */
   function readsOf(backend) { let st = null; try { st = require('../harnesses').harnessOf(backend || 'claude').store; } catch { st = null; } return { model: typeof (st && st.lastTurnModel) === 'function', effort: typeof (st && st.lastTurnEffort) === 'function' }; }
+  /** WHAT IS SAVED WITH A CONVERSATION (Session Properties, a pick of its own) → its settings, or null: none. Of the list as it stands NOW, a change of this moment in it; a list held unread throws `store_unread` (row B-a545: a
+   *  branch is held to what its source keeps, src/server/fork-start.js) */
+  function savedWith(key) { const read = D().userState; return typeof read === 'function' ? PICKS.ofKey((read() || {}).sessionConfigs, key) : null; }
   /** A HAND CHANGE of a running conversation (the last one wins): while something is owed it joins that; else it is saved over the pick
    *  before, and one the store cannot take now stays owed. `change` = {model | effort | permission}; `leaving` = only where that is the
    *  saved permission. Never called for a fallback, a limit's step down, a lock's repin or any other switch the hub or the CLI made. */
@@ -823,7 +826,7 @@ function opsOver(getDeps) {
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, savedWith, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */

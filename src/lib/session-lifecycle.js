@@ -28,6 +28,7 @@ const LOCATE_WAIT_MS = 3000; // the bounded wait for the row (the list's next fr
 import { lateFocus, openStart, PAGE_START, unattendedOpen } from './late-focus.js'; // B-c87d: THE ONE late-focus door (the keyboard stays where the person last put it; an open dialog keeps the keys first)
 // B-c87d (r364 MUST 1): «nobody on this page started it» is a FACT of the page (late-focus.js unattendedOpen), never an id an open reuses
 import { forkGroupPlan } from './fork-groups.js'; // a fork lands in its source's Task Groups (2026-09-25)
+import { showForkStart, forkAgainDoor, sayForkInTerminal } from './fork-dialog.js'; // row B-a545: what a fork starts in, said
 import { carriedGeometry } from './stage-rules.js'; // the geometry a replaced window carries: a borrowed hero's HOME, never the Stage's slot (verify r1 of inc-munl8jkl-gaih)
 import { attachSlab, pageSeen } from './view-visibility.js'; // perf r1: the slab an attach asks for (floor | text)
 import { memberState, poolSubmenuModel, submenuNoteWords, pinRowWords } from './pool-priority-model.js';
@@ -772,6 +773,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             this._openExternalEditor(filePath, signalPath);
           }, {}, this.settings);
           this.sessions.set(winInfo.id, term);
+          sayForkInTerminal(term, msg.branch, backend, sessionName);   // row B-a545: a terminal's fork has no dialog
           // Automation-command terminals (Log in / Update helpers) are
           // throwaway — closing the window should terminate them directly,
           // never leave a detached login shell lingering, regardless of the
@@ -2506,7 +2508,8 @@ export function installSessionLifecycle(App, ctx = {}) {
     this._openForkDialog(sessionInfo, messageUuid || null);
   },
 
-  _openForkDialog(sessionInfo, forkAtUuid) {
+  /** `typed` = {title, text}: opened again for a fork that was refused, with what the person had typed */
+  _openForkDialog(sessionInfo, forkAtUuid, typed = null) {
     this._pendingFork = sessionInfo;
     this._pendingForkAt = forkAtUuid;
     if (this.isMobile) this.sidebar.toggle(false);
@@ -2517,11 +2520,12 @@ export function installSessionLifecycle(App, ctx = {}) {
     if (genHint) genHint.classList.toggle('hidden', !!forkAtUuid);
     if (atHint) atHint.classList.toggle('hidden', !forkAtUuid);
     const titleInput = document.getElementById('fork-title');
-    if (titleInput) titleInput.value = this._defaultForkName(sessionInfo); // editable default
+    if (titleInput) titleInput.value = (typed && typed.title) || this._defaultForkName(sessionInfo); // editable default
     const ta = document.getElementById('fork-first-message');
     const btn = document.getElementById('btn-fork-send');
-    if (ta) { ta.value = ''; }
+    if (ta) { ta.value = (typed && typed.text) || ''; }
     if (btn) { btn.disabled = true; }
+    showForkStart(this, sessionInfo);
     if (ta) setTimeout(() => ta.focus(), 0);
   },
 
@@ -2582,7 +2586,8 @@ export function installSessionLifecycle(App, ctx = {}) {
     // src/lib/fork-groups.js). Folder auto-include needs nothing
     // (same cwd). The star is NOT inherited (not asked for).
     const forkGroups = forkGroupPlan(this.sidebar?._getSessionTasks?.(sessionInfo) || []);
-    this.createSession({
+    const typed = initialMessage ? { info: sessionInfo, at: resumeAt, title: forkName, text: initialMessage } : null;
+    const win = this.createSession({
       cwd: sessionInfo.cwd,
       name: forkName,
       resumeId,
@@ -2591,6 +2596,9 @@ export function installSessionLifecycle(App, ctx = {}) {
       backend,
       backendSessionId: resumeId,
       fork: true,
+      // row B-a545: the model and the effort saved with the source, as a Resume of it would take them (an alias stays the alias). Its permission mode and tools are THE HUB's to hold the fork to: none is named here
+      model: forkCfg.model, effort: forkCfg.effort,
+      onCreateEnd: (how) => { if (how === 'refused' && typed) setTimeout(() => forkAgainDoor(this, win, typed), 0); },   // (after the window has said why)
       worktree: forkWorktree || undefined,
       // remote sessions fork ON their host — omitting this spawned a LOCAL
       // `claude --resume <remote-id> --fork-session` against a transcript

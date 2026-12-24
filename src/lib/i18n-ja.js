@@ -19508,4 +19508,14 @@ export default {
   "Your message was not sent:": "メッセージは送信されていません：",
   "This conversation still runs in a chat on {machine}, and VibeSpace cannot end a run of this program from here, so nothing was started. Go back into it as it runs, then end it in its own window.": "この会話は {machine} のチャットでまだ動いていて、このプログラムの実行は VibeSpace がここから終了できません。そのため何も起動していません。動いているままのチャットに戻り、そのウィンドウで終了してください。",
   "Nothing new was started: this conversation still ran in a chat on {machine}, and this window is back in that run. To end it, terminate this session, then start the conversation again.": "新しく起動したものはありません：この会話は {machine} のチャットでまだ動いていて、このウィンドウはその実行に戻りました。終了するには、このセッションを終了してから、会話を始め直してください。",
+  // row B-a545 (lane bl-accounts): what a fork starts in — no more leave than the conversation it comes from
+  "The settings saved with the conversation you are forking cannot be read right now, so nothing was started. Try again in a moment.": "フォークしようとしている会話に保存された設定を今は読み取れないため、何も開始していません。しばらくしてからもう一度お試しください。",
+  "The conversation you are forking keeps a narrower permission mode than this agent program can be started in as a terminal, so nothing was started. Open it as a chat and fork it there.": "フォークしようとしている会話にはより厳しい権限モードが保存されていますが、このエージェントプログラムはターミナルとしてそのモードでは起動できないため、何も開始していません。チャットとして開き、そこでフォークしてください。",
+  "Permission mode of the fork, taken from this conversation: {mode}.": "フォークの権限モード（この会話から引き継ぎ）：{mode}。",
+  "Permission mode of the fork: {mode}. How this conversation’s own mode compares with your default is not known, so the fork takes the one that asks more.": "フォークの権限モード：{mode}。この会話のモードと既定のモードのどちらが厳しいか判断できないため、より多く確認するほうにします。",
+  "Permission mode of the fork: {mode}.": "フォークの権限モード：{mode}。",
+  "The tools switched off for this conversation are off in it too.": "この会話でオフにしたツールは、フォークでもオフです。",
+  "The sandbox and approvals picked for this conversation come along.": "この会話で選んだサンドボックスと承認の設定も引き継ぎます。",
+  "VibeSpace did not answer, so nothing was started. What you typed is still here: try again in a moment.": "VibeSpace が応答しなかったため、何も開始していません。入力した内容はここに残っています。しばらくしてからもう一度お試しください。",
+  "Open the fork again with what you typed": "入力した内容のままフォークをもう一度開く",
 };

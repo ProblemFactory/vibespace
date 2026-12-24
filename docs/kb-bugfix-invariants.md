@@ -1195,6 +1195,7 @@
 - (2026-12-23) A GOAL THAT WAS MET COULD END THE ONE THAT RUNS (row B-72d1): a program writes a stretch of its file again, old times and all; the last goal record was taken for the newest. 不变量 = which record is the newest is asked of read-once.js, never of the line (kb-bugfix-invariants)
 - (2026-12-23) A CONVERSATION OPENED ON A PICKED ACCOUNT CAME BACK ON THE DEFAULT ONE (B-8604): the pick lived with the run. 不变量 = who pays goes with the conversation its start began, as picked; a removed account refuses the resume by name, never another in its place ⇒ «A CONVERSATION FORGOT»
 - (2026-12-24) AN AGENT'S REMOVAL OF A JOB TOOK ITS UNREAD NOTICES AWAY (row B-dffb; by reading): the end or the park its person had not seen left For you. 不变量 = what a job told its person is closed by them; an agent's `rm` closes the job's question alone ⇒ «ITS UNREAD NOTICES»
+- (2026-12-23) A FORK RAN WITH MORE LEAVE THAN THE CONVERSATION IT CAME FROM (row B-a545, 主开发 r16905): its create named the instance's default mode. 不变量 = the hub holds every fork to the narrower of the two modes, and saves it with the fork; not known asks ⇒ «MORE LEAVE THAN»
 
 ## A START BEFORE THE HOME WAS MOUNTED TOOK EVERY STOPPED CONVERSATION'S RECORD (row B-85cb, 主开发 r16662 / r16668, lane bl-tests-a)
 
@@ -13529,3 +13530,9 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - 不变量: a notice can outlive its job, so a press on one says «Job not found» instead of opening a list with nothing marked (src/lib/jobs-panel.js `sayIfGone`; an archived job and a schedule's run are answered by the hub and say nothing).
 - NAMED LIMIT: a kept notice counts toward the twenty open items a conversation may have. An archived record's removal never touched the items, on either door.
 - Gates: test-record-clear-stores (h) (both doors, the real tray, a red copy), test-control-says-why (the press), test-jobs-engine 7i.
+
+## A FORK RAN WITH MORE LEAVE THAN THE CONVERSATION IT CAME FROM (row B-a545, 主开发 r16905 / r16912, lane bl-accounts)
+- WHAT IT DID (read from the code while the account of a fork was designed; formed by legs, no report): a conversation kept at «plan» or «ask before acting», on an instance whose default is «never ask», was forked. The fork's create named the default, so the fork acted without a question; a tool switched off for the source was on in the fork. Nothing said so.
+- WHY: a Resume reads what is saved with the conversation; the fork's create was its own list of fields, and named none of them. A page is also the wrong place for the rule: an older page, or any other sender, forks without it.
+- 不变量: (1) a fork never starts wider than its source keeps, and never wider than a fork starts by default; the hub's create decides, for every sender. (2) The order of a program's modes is written once, in its descriptor; a pair it cannot order takes the one that asks more. (3) What was taken from the source is saved with the fork, or its next Resume would be wide again. (4) What cannot be read is not guessed: the fork is refused by name and the typed words stay.
+- Gate: scripts/test-fork-keeps.mjs; the whole of it: docs/kb-file-structure.md «### src/fork-keeps.js».

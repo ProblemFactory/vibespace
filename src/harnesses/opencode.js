@@ -38,6 +38,9 @@ const harness = acpHarness({
   terminal: { args: [], resumeFlag: '--session', modelFlag: '--model' },
 });
 
+// the ORDER of its agent modes (row B-a545): «plan» reads and proposes, «build» makes changes; a mode of the person's own config is in no order. It has no mode of its own that asks before each act, so it names none (`strictestPermission`)
+harness.spawn = { permissionOrder: 'plan < build' };
+
 Object.assign(harness.store, {
   // The background service is OPT-IN and lives behind a built-in plugin
   // (2026-09-07 owner decision, default OFF): naming it here is how the

@@ -105,7 +105,7 @@ import { landedAway } from './agent-meta.js';   // 主开发 r13622 P2: the one 
 import { BACKEND_META, createBackendIconHtml, getSessionKey, pickAgentIdentity, settingsPrefixFor, effortLabel, effortOptions, hasEffortMenu, effortDoorViewFor, uiRow, noteModelCatalog, worktreeCapsFor, backendFeatureCaps, billingRow, terminalOnly, accountDefaultsOf, accountRowsOf } from './agent-meta.js';
 import { sessionGivenName } from '../session-name.js'; // lane session-title-record: THE name ladder's given rungs (the window title)
 import { noteVoicePlugins, followFocus } from './voice-input.js'; // lane voice-everywhere: every microphone follows the voice plugin (absent when off); lane voice-follows-focus: dictation follows the focus
-import { enterSubmits } from './chat-enter-keys.js';
+import { wireForkDialog } from './fork-dialog.js';   // row B-a545: the Fork dialog says what the fork starts in, and is judged before it closes
 import { placeWarmthChip } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): the prompt-cache warmth summary chip follows For-you like the lock chip
 import { initPodUpdate } from './pod-update.js'; // row B-079b U4 (lane lg-vault-file): the pod update's strip, its cost dialog and its progress view
 import { initVault, listenVaultDoor, maybeNagVault, unlockFirst, placeVaultChip } from './vault-unlock.js'; // lane vault-e2e-password: the unlock modal after every start, the setup ask until set (lane vault-locked-loud: the ⚙ press unlocks first)
@@ -1860,25 +1860,8 @@ class App {
     // Fork dialog: textarea + "Fork & Send". Sending a first message is what
     // makes the fork actually diverge (claude only mints the fork's new id once
     // it receives input), so the primary action requires non-empty text.
-    const forkTa = document.getElementById('fork-first-message');
-    const forkBtn = document.getElementById('btn-fork-send');
-    if (forkTa && forkBtn) {
-      const sync = () => { forkBtn.disabled = !forkTa.value.trim(); };
-      forkTa.addEventListener('input', sync);
-      forkBtn.addEventListener('click', () => {
-        const text = forkTa.value.trim();
-        if (!text || !this._pendingFork) return;
-        const titleInput = document.getElementById('fork-title');
-        const customName = titleInput ? titleInput.value.trim() : '';
-        const info = this._pendingFork; const at = this._pendingForkAt;
-        this._pendingFork = null; this._pendingForkAt = null;
-        this.hideDialogs();
-        this._doForkSession(info, text, at, customName);
-      });
-      forkTa.addEventListener('keydown', (e) => {
-        if (enterSubmits(e) && !e.shiftKey) { e.preventDefault(); forkBtn.click(); }
-      });
-    }
+    // WHAT IT STARTS IN IS SAID THERE, and the hub is asked before it closes: src/lib/fork-dialog.js
+    wireForkDialog(this);
 
     // CWD autocomplete
     this._setupCwdAutocomplete();

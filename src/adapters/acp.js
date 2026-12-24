@@ -25,6 +25,9 @@ class AcpAdapter extends BackendAdapter {
   /** Is the agent binary resolvable on this machine (spawn would work)? */
   get installed() { return !!this.config.command; }
 
+  /** Its own terminal program is started in no permission mode (chat hands one over in the environment, below): a start that must name one there is refused by name (row B-a545, src/server/fork-start.js) */
+  get terminalTakesMode() { return false; }
+
   buildSessionArgs(options = {}) {
     const { cwd, model, permissionMode, resumeId, extraArgs = [], mode = 'chat', sessionName = '', initialPrompt = '' } = options;
     const command = this.config.command || this.config.commandName || this.config.harnessId || 'acp-agent';
