@@ -1318,22 +1318,24 @@ const valuesOf = (session) => { const v = runValuesOf(session); return v && v.ow
 // A CONVERSATION's LAST END that this hub saw (主开发 r17255: one list for all who ask), by its program and its OWN id (a fork that waits shows its source's, and is nobody's), of the run the hub still lists
 // as it ends: WHERE IT WORKED, on whatever machine (row B-11fa: a run that ends by itself on a paired machine keeps no record, and one from before it would be taken for the last word); and beside it, machine
 // by machine, WHICH CHAT ITS UNSENT WORDS STAND UNDER (row B-cf46, 主开发 r17167: a copy on another machine has a box of its own; a terminal has none, and leaves the chat's as it is). The same list a
-// server instance, the same bound. (A run that a start of the hub finds dead is asked what it owed alone, `noteOwed`: no end this hub saw, so it moves nothing here)
-const lastEnds = new WeakMap();   // activeSessions → Map(`<program>:<id>` → { cwd, hostId, at, chats: Map(machine → webui id) })
+// server instance, the same bound. A survivor of a restart whose files are still being read ends as a listing that says WHICH conversation it is and no more (boot-restore filesPending, `conv`): the place noted before
+// it is the last word no longer, and none is said in its stead (主开发 r17296). One whose record could not be read names no conversation: nobody can say whose earlier end it follows. A run that a
+// start of the hub finds dead is asked what it owed alone (`noteOwed`): no end this hub saw, so it moves nothing here
+const lastEnds = new WeakMap();   // activeSessions → Map(`<program>:<id>` → { cwd, hostId, at, chats: Map(machine → webui id) }, or `chats` alone: where it ended is not known)
 const endKey = (backend, id) => `${backend || 'claude'}:${id}`;
 function noteEnd(activeSessions, id, session) {
-  const own = session && activeSessions.get(id) === session && !session._metaUnread ? addressableId(session) : null; if (!own) return;   // (a record the hub could not read says no place)
+  const unread = session ? session._metaUnread : null, own = session && activeSessions.get(id) === session ? (unread ? unread.conv : addressableId(session)) : null; if (!own) return;
   let ends = lastEnds.get(activeSessions);
   if (!ends) lastEnds.set(activeSessions, ends = new Map());
-  const k = endKey(session.backend, own), chats = ends.get(k)?.chats || new Map();
-  if (session.mode === 'chat') chats.set(session.host || '', id);
-  ends.delete(k); ends.set(k, { cwd: session.cwd || null, hostId: session.host || null, at: Date.now(), chats });
+  const k = endKey((unread || session).backend, own), chats = ends.get(k)?.chats || new Map();
+  if (!unread && session.mode === 'chat') chats.set(session.host || '', id);
+  ends.delete(k); ends.set(k, unread ? { chats } : { cwd: session.cwd || null, hostId: session.host || null, at: Date.now(), chats });
   if (ends.size > RUNS_KEPT) ends.delete(ends.keys().next().value);
 }
-/** `key` = `<program>:<id>` → { cwd, hostId, at } | null: this hub saw no end of it since its own start (or RUNS_KEPT others since) */
+/** `key` = `<program>:<id>` → { cwd, hostId, at } | null: this hub saw no end of it since its own start (or RUNS_KEPT others since), or the last one says no place */
 function endedPlaceOf(activeSessions, key) {
   const n = lastEnds.get(activeSessions)?.get(String(key || ''));
-  return n ? { cwd: n.cwd, hostId: n.hostId, at: n.at } : null;
+  return n && n.at ? { cwd: n.cwd, hostId: n.hostId, at: n.at } : null;
 }
 function noteRun(activeSessions, id, session, { stands = null } = {}) {   // stands: noteOwed's
   if (!activeSessions || typeof id !== 'string' || !id) return;

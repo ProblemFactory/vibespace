@@ -40,7 +40,7 @@ const { ok, report } = checker();
 const M = mutantCopies('restore-reads', REPO);
 const DIR = scratchDir('restore-reads');
 const BR_REL = 'src/server/boot-restore.js', BR_SRC = fs.readFileSync(path.join(REPO, BR_REL), 'utf8');
-const WP = require(path.join(REPO, 'src/server/webui-pids.js'));
+const WP = require(path.join(REPO, 'src/server/webui-pids.js')), OPS = require(path.join(REPO, 'src/server/conversation-ops.js'));
 const quiet = { warn() { }, log() { } };
 // a bound that HOLDS the loop (a ref'd timer, cleared once the race is decided): an unref'd one beside a top-level await is exit 13
 const within = (p, ms, late = 'late') => { let t = null; const bound = new Promise((r) => { t = setTimeout(() => r(late), ms); }); return Promise.race([p, bound]).finally(() => clearTimeout(t)); };
@@ -216,7 +216,7 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
     // A STOP WHILE LISTED, THEN ITS READ LANDS: never registered — its end in flight (the end awaits the process reader before the
     // listing leaves the live map: _exitAsked marked) and its end done (the listing gone)
     const stopScene = async (tag, mod, mark) => {
-      const sc = sceneOf(tag, [{ fifo: true, buf: 'stopped while listed\n' }], { mod });
+      const sc = sceneOf(tag, [{ fifo: true, buf: 'stopped while listed\n', meta: { claudeSessionId: 'conv-listed' } }], { mod });
       const fifo = path.join(sc.BUF, sc.ids[0].id + '.json');
       await restoreCapped(sc);
       const sock = sc.ids[0].sock, listed = sc.active.get(sock);
@@ -227,18 +227,28 @@ console.log('③b a Stop while listed; a read that never lands; a read landing b
       await until(() => sc.lates.n > 0, 3000);   // its read landed and its late turn RAN (the step's own count: a fact, never a fixed wait)
       w.postMessage('stop');
       await settleFifo(fifo, JSON.stringify({ pid: NP(801), childPid: NP(802) }));
-      return { listedNow: !!listed, registered: sc.active.has(sc.ids[0].id), attached: sc.attached.length, served: st.n, late: sc.lates.n };
+      return { listedNow: !!listed, registered: sc.active.has(sc.ids[0].id), attached: sc.attached.length, served: st.n, late: sc.lates.n, listing: sc.active.has(sock), place: (OPS.endedPlaceOf(sc.active, 'shell:conv-listed') || {}).hostId || null };
     };
-    const inFlight = (sc, sock, l) => { l._exitAsked = { by: 'terminate', at: Date.now() }; };
+    // 主开发 r17296: its conversation ended on another machine meanwhile, and that was noted; the end of the listing takes that word back (it says which conversation, and no place)
+    const elsewhere = (sc) => { const far = { backend: 'shell', claudeSessionId: 'conv-listed', cwd: '/far', host: 'm-2', mode: 'terminal' }; sc.active.set('far', far); OPS.noteRun(sc.active, 'far', far); sc.active.delete('far'); };
+    const inFlight = (sc, sock, l) => { elsewhere(sc); OPS.noteRun(sc.active, sock, l); l._exitAsked = { by: 'terminate', at: Date.now() }; };
     const ended = (sc, sock, l) => { l._exitAsked = { by: 'terminate', at: Date.now() }; sc.active.delete(sock); };
     const a1 = await stopScene('stop-flight', path.join(REPO, BR_REL), inFlight);
     ok(a1.listedNow && a1.served > 0 && a1.late === 1 && !a1.registered && a1.attached === 0, `A STOP IN FLIGHT while it was listed (its end awaiting the process reader, the listing still in the map): its read landed (${a1.served} served), its late turn ran (${a1.late}) and it is NOT registered, never attached`, a1);
     const a2 = await stopScene('stop-done', path.join(REPO, BR_REL), ended);
     ok(a2.listedNow && a2.served > 0 && a2.late === 1 && !a2.registered && a2.attached === 0, 'A STOP DONE while it was listed: its late read lands, its late turn runs and nothing comes back', a2);
-    const r1 = await stopScene('stop-flight-red', M.write(BR_REL, anchored(BR_SRC, LR, '    if (activeSessions.get(sockFile) !== listed) return;', 'the guard without the Stop in flight'), 'stop-flight-red'), inFlight);   // stale-pins: kept — unit 2's guard (the Stop in flight not read), planted back as the RED
+    const NOBODY = (src) => anchored(src, 'conv: restoredForkPending(meta) ? null : meta.claudeSessionId || meta.backendSessionId || null', 'conv: null', 'the listing names no conversation');
+    const r1 = await stopScene('stop-flight-red', M.write(BR_REL, NOBODY(anchored(BR_SRC, LR, '    if (activeSessions.get(sockFile) !== listed) return;', 'the guard without the Stop in flight')), 'stop-flight-red'), inFlight);   // stale-pins: kept — unit 2's guard (the Stop in flight not read), planted back as the RED
     ok(r1.registered, 'RED (unit 2\'s guard, the Stop in flight not read): the stopped survivor is registered when its read lands', r1);
     const r2 = await stopScene('stop-done-red', M.write(BR_REL, anchored(BR_SRC, LR, '    if (false) return;', 'no guard'), 'stop-done-red'), ended);
     ok(r2.registered, 'RED (no guard): a survivor stopped while listed comes back running when its read lands', r2);
+
+    ok(a1.place === null && r1.place === 'm-2', 'r17296: a Stop of the listing ends ITS conversation: the machine where that one ended before is the last word no longer; RED (the listing names no conversation): it still is', { a1: a1.place, r1: r1.place });
+    // …and one whose socket is gone when its files are read ended by itself while it was listed
+    const gone = (sc, sock) => { elsewhere(sc); fs.unlinkSync(path.join(sc.SOCK, sock)); }, GONE_LINE = "    if (!pre || !pre.sockOk) { try { require('./conversation-ops.js').noteRun(activeSessions, sockFile, listed); } catch { } }";
+    const a3 = await stopScene('gone', path.join(REPO, BR_REL), gone), r3 = await stopScene('gone-red', M.write(BR_REL, anchored(BR_SRC, GONE_LINE, '   ', 'an end while listed is not noted'), 'gone-red'), gone);
+    ok(a3.listedNow && a3.late === 1 && !a3.listing && !a3.registered && a3.place === null, 'r17296: ENDED BY ITSELF WHILE LISTED: the listing goes, nothing is registered, and the machine of the end before it is said no more', a3);
+    ok(r3.late === 1 && !r3.listing && !r3.registered && r3.place === 'm-2', 'RED (that end is not noted): the machine of the end before it is still the last word', r3);
 
     // r6937 small (3): A SOCKET WHOSE LOOK FAILS WITH ANOTHER ERROR than «not there» (an input-output error of a flaky mount, placed in
     // process on that one path): the listing STAYS, nothing of it removed, and ONE journal line names its socket and the error

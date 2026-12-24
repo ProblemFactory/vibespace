@@ -2499,7 +2499,7 @@ function restoreSessionsBody() {
   let backfilled = false;
   function filesPending(sockFile, socketPath, meta, asked) {
     const listed = sessionFromMeta({ name: meta.name || sockFile, cwd: meta.cwd }, { mode: 'terminal', pty: null, name: meta.name || sockFile, buffer: '', _remoteState: { state: 'files-reading', at: Date.now() } });
-    listed._metaUnread = { sock: sockFile, socketPath, why: 'files', id: meta.webuiSessionId || null, name: meta.name || null, remote: !!meta.host, backend: typeof meta.backend === 'string' && meta.backend ? meta.backend : null }; listed._webuiId = sockFile;   // r11870 C6: its harness, handed to its end (the wrapper's stated bound)   // r6695 (3) (6): its record WAS read — its name, where it ran and the id its own wrapper files carry
+    listed._metaUnread = { sock: sockFile, socketPath, why: 'files', id: meta.webuiSessionId || null, name: meta.name || null, remote: !!meta.host, backend: typeof meta.backend === 'string' && meta.backend ? meta.backend : null, conv: restoredForkPending(meta) ? null : meta.claudeSessionId || meta.backendSessionId || null }; listed._webuiId = sockFile;   // `conv` (r17296): whose end its own end is (conversation-ops noteEnd)   // r11870 C6: its harness, handed to its end (the wrapper's stated bound)   // r6695 (3) (6): its record WAS read — its name, where it ran and the id its own wrapper files carry
     activeSessions.set(sockFile, listed);
     roads.late.set(meta.webuiSessionId || sockFile, (typeof meta.browserKey === 'string' && meta.browserKey) || null);   // r10918: its road open until its own registration
     broadcastActiveSessions();   // the list's ONE notify point (test-architecture §104a): the listing enters the list
@@ -2524,6 +2524,7 @@ function restoreSessionsBody() {
     if (pre && pre.sockOk === null) { console.log(`  ⏳ ${sockFile}: its files were read, but its socket could not be looked at (${pre.sockErr}) — it STAYS LISTED, nothing of it removed, until a person stops it or VibeSpace starts again`); return; }
     try { require('./journal-head.js').endLife(listed); } catch { }   // B-54e3 round 395 R7: the listing's kept head's life ends with it
     try { exitProxyRef.onSessionEnd?.(listed, sockFile); } catch { }   // the LISTING's id leaves the live map (the exit path's rule: THE ONE re-judge told first); the survivor comes back under its own id
+    if (!pre || !pre.sockOk) { try { require('./conversation-ops.js').noteRun(activeSessions, sockFile, listed); } catch { } }   // it ended while it was listed (below): noted while it still is (r17296)
     activeSessions.delete(sockFile);
     loadLeaves(listed, sockFile);   // r13238 (3): a load on the listing ends with it (the survivor's attach draws its own)
     if (!pre || !pre.sockOk) {   // its socket went while its files were read: the conversation ended while listed — nothing to register (the release skips a gone socket at its registration)
