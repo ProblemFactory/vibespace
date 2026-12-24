@@ -146,6 +146,10 @@ const HANDED = {   // the row's site hands something other than the live convers
   'wallKeyFor|src/server/usage-pool-engine.js|sendColdRestart': 'asked of a stand-in session naming where the restart lands: the identity the guard judges the restart under',
   'linkMemberOf|src/server/usage-pool-engine.js|hubStart': 'the hub road\'s landing, as the page road\'s: the move\'s target, else the link a cold restart reads',
   'wallKeyFor|src/server/usage-pool-engine.js|hubStart': 'asked of a stand-in session naming where the hub\'s restart lands',
+  'pinLands|src/server/usage-pool-engine.js|sendColdRestart': 'B-3fc9: a plain restart\'s landing where a person pinned its conversation: the pin (its own suite, test-pool-restart-pin, asks it scene by scene)',
+  'besidePin|src/server/usage-pool-engine.js|sendColdRestart': 'B-3fc9: …and where the guard refuses the pin: the member the pool put the conversation on',
+  'pinLands|src/server/usage-pool-engine.js|hubStart': 'the hub road\'s landing, as the page road\'s: the pin',
+  'besidePin|src/server/usage-pool-engine.js|hubStart': 'the hub road\'s, as the page road\'s: the member the pool put it on',
   // B-4373 step 2 (r13915): a member-bound pool's OWN move at a limit (no link: the conversation runs on a real account) — the guard
   // counts the move on the account it LANDS on, so wallKeyFor is asked of a stand-in naming that account
   'wallKeyFor|src/server/usage-pool-engine.js|boundMoveByPool': 'asked of a stand-in session naming the account the pool\'s own move lands on (a member-bound pool has no link)',
@@ -1073,12 +1077,13 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
 {
   const POOL_ROWS = [];
   for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'pool') POOL_ROWS.push({ resolver: m[1], file: m[2], fn: m[3], n: Number(m[5]) });
-  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 95, POOL_ROWS.length);   // B-b189: − the held restart's fallback to the pool's default; B-4b27 (主开发 r17021): + the three of who asks a restart again; B-4b27: + the two asks of a restart that was not made, asked again, the two of whether its process is there already, and where its link, or a person's own choice, goes for the line; B-574d (主开发 r16801): + where a restart ahead of a press goes, for the door's words; B-574d: + the two asks of a restart held for the spend ledger, at its landing; + U1c's one (the conversation's strip in a list: poolMemberOfSession from memory); less the start's check of the default links (the first beat makes it: src/server/pool-links-beat.js); the cure (r9268): 80 − the five reads it replace; B-ca30 unit 2: + the press plan's two asks and the warned mark's oned + its three asks of the one answer; + B-ca30 unit 1's two asks; + B-0444's one ask of the pool's default (accounts.cliHomes: the home a NEW conversation of a pool would run under, never a bill — a DEFAULT row; 主开发 r12020 A2)
+  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 109, POOL_ROWS.length);   // B-3fc9 (主开发 r17311): + the six of a restart that a person's pin takes, the seven that ask where it lands (pinLands), and the own link of a conversation whose process holds a member that was taken out; B-b189: − the held restart's fallback to the pool's default; B-4b27 (主开发 r17021): + the three of who asks a restart again; B-4b27: + the two asks of a restart that was not made, asked again, the two of whether its process is there already, and where its link, or a person's own choice, goes for the line; B-574d (主开发 r16801): + where a restart ahead of a press goes, for the door's words; B-574d: + the two asks of a restart held for the spend ledger, at its landing; + U1c's one (the conversation's strip in a list: poolMemberOfSession from memory); less the start's check of the default links (the first beat makes it: src/server/pool-links-beat.js); the cure (r9268): 80 − the five reads it replace; B-ca30 unit 2: + the press plan's two asks and the warned mark's oned + its three asks of the one answer; + B-ca30 unit 1's two asks; + B-0444's one ask of the pool's default (accounts.cliHomes: the home a NEW conversation of a pool would run under, never a bill — a DEFAULT row; 主开发 r12020 A2)
   const accText = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   const CHOOSER_P = {   // the row picks a target (a member to move to, a default to set, a way back): it reads no conversation's payer
     fallbackBackVerdict: 'the way back from a fallback: its verdict on the member to return to', fallbackBackTarget: 'the way back\'s target', fallbackDefaultTarget: 'the fallback\'s target for the default',
     poolChooserForModel: 'the pool\'s choice for a NEW conversation of a model', 'chooseMember@src/accounts.js': 'the pool\'s choice of a member (a spawn\'s, a heal\'s)', 'chooseDefault@src/accounts.js': 'the pool\'s choice of its default',
     setConversationPin: 'a person\'s pin: the member they chose',
+    pinLands: 'B-3fc9: a person\'s pin, as the place a plain restart lands on',
   };
   const LINK_P = {   // resolver|fn → why the LINK is the row's subject (printed, not judged)
     'poolCurrentFor|ensureSessionPoolLink': 'the link before its own re-point: the transition the slot record writes (from → to)',
@@ -1090,6 +1095,9 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
     'poolCurrentFor|memberRemoved': 'a removed member\'s links, re-pointed off it',
     'poolCurrentFor|sweepNonMemberLinks': 'a link to a member no longer in the pool, swept',
     'linkMemberOf|requestHeldRestart': 'where a held restart LANDS: the new process reads the link (the held member is the one it leaves)',
+    'linkMemberOf|pinLands': 'B-3fc9: the place a plain restart has without the pin, to find whose provider that is: the link the new process reads',
+    'linkMemberOf|besidePin': 'B-3fc9: where the pool put a conversation whose pin the guard refuses: the link the new process reads (the member it holds is its own row)',
+    'linkMemberOf|memberRemoved': 'B-3fc9: where a restart off a member that was taken out LANDS: the link the new process reads, put on the pool\'s default where it names a removed one too (the member it holds is the one it leaves)',
     'linkMemberOf|askRestartsOwed': 'B-4b27: where a restart that was not made LANDS when it is asked again: the link the new process reads (the member it holds, its own row, says whether there is still anything to restart)',
     'linkMemberOf|thereAlready': 'B-4b27: the link a Claude process reads by itself, against the place a plain restart was to take it to (one that holds a member is judged by that one, its own row)',
     'linkMemberOf|asksAgain': 'B-4b27: the place the line names, to find how long a page\'s misses of it rest: the link, where the restart carries no target of its own',

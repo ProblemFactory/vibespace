@@ -34,6 +34,7 @@ export const RESOLVERS = Object.freeze(['fireIdentityFor', 'sessionBillingMember
   // identity, the reading's slot, the billing chip. «name@file» = a generic name read in that file only; «spendGuard.authorize» = the
   // guard's verdict called through its own handle (another handle is the alias gap)
   'poolDefaultOf', '_resolveHomeSpawn', '_resolveMemberBoundSpawn', 'resolveForSpawn', 'poolChooserForModel', 'fallbackDefaultTarget', 'fallbackBackTarget', 'fallbackBackVerdict', '_wallScope', 'cliTarget', 'identityOf@src/server/spend-guard.js',
+  'pinLands', 'besidePin',   // B-3fc9: the member a plain restart lands on and is counted on: a person's pin, or the one the pool put it on where the guard refuses that
   'identityFor@src/server/spend-guard.js', 'fireIdentity@src/server/auto-resume.js', 'identityFor@src/server/auto-resume.js', 'setConversationPin', 'resetCreditOffer',
   'writeResetCredit', 'writeCodexReading', 'demoteWalledAccount', 'refreshCodexForPerson', 'resetCreditPreview', 'projectionBillingIndex', 'claudeBillingIdentity',
   'codexBillingIdentity', 'poolAuth@src/harnesses/claude.js', 'poolAuth@src/harnesses/codex.js', 'billingIdentity@server.js', 'sessionAuth@server.js', 'sessionAuth@src/routes/sessions.js',
@@ -294,6 +295,24 @@ export const ROWS = Object.freeze([
   ['spendGuard.authorize', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],   // the hub's count, at its own start in the line
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],
   ['wallKeyFor', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'pinLands', 'pool', 1],   // B-3fc9: a person's pin takes a plain restart, but for one of another provider than the link's member
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'pinLands', 'pool', 1],   // …or, where no link says, than the member its process holds
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'besidePin', 'pool', 1],   // …and where the pool put it, for a pin the guard refuses
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'besidePin', 'pool', 1],   // …which is no place for a restart where its process is with that one
+  ['pinLands', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],   // B-3fc9: …and each asks it: the restart is judged and counted on the pin it lands on
+  ['besidePin', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],   // …or, where the guard refuses the pin, on the member the pool put it on
+  ['pinLands', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],   // …the same two, read again at its start in the line
+  ['besidePin', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],   // …
+  ['pinLands', 'src/server/usage-pool-engine.js', 'requestHeldRestart', 'pool', 1],   // …the held road's target
+  ['pinLands', 'src/server/usage-pool-engine.js', 'askRestartsAtLanding', 'pool', 1],   // …of one held for the spend ledger
+  ['pinLands', 'src/server/usage-pool-engine.js', 'askRestartsOwed', 'pool', 1],   // …of one that was not made
+  ['pinLands', 'src/server/usage-pool-engine.js', 'notMade', 'pool', 1],   // …the place its line names
+  ['pinLands', 'src/server/usage-pool-engine.js', 'wayNow', 'pool', 1],   // …the place the door's words name
+  ['pinLands', 'src/server/usage-pool-engine.js', 'terminalMovePlan', 'pool', 1],   // …the place a terminal's confirm names
+  ['pinLands', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 1],   // …of one off a member that was taken out
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'pool', 1],   // …and none is asked where its process is with its pin
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'hubStart', 'pool', 1],   // …the same at its start in the line
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 1],   // B-3fc9: does the own link of a conversation whose process holds a member that was taken out name one too
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'askRestartsOwed', 'pool', 1],   // B-4b27: a plain restart that gave way to a turn, or that its page never made, asked again — where it lands now
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'askRestartsOwed', 'pool', 1],   // …and whether that still differs from the member it holds
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'thereAlready', 'pool', 1],   // B-4b27: is a plain restart's process with the member it is to land on already: the one it holds
@@ -382,6 +401,8 @@ export const HOME = Object.freeze({
   "fallbackBackVerdict": ["src/server/usage-pool-engine.js"],   // B-d578 F3a small (r3338 (2)): the way back's verdict WITH its reason (no first model, family unknown, the default lapsed, no member)
   "fallbackBackTarget": ["src/server/usage-pool-engine.js"],   // B-d578 F3a: the member a conversation on the fallback comes BACK to (the chooser's new-conversation verdict, then memberCanServe)
   "_wallScope": ["src/server/usage-pool-engine.js"],
+  "pinLands": ["src/server/usage-pool-engine.js"],   // B-3fc9
+  "besidePin": ["src/server/usage-pool-engine.js"],
   "cliTarget": ["src/routes/provider-models.js"],
   "setConversationPin": ["src/server/usage-pool-engine.js"],
   "resetCreditOffer": ["server.js", "src/server/usage-pool-engine.js"],

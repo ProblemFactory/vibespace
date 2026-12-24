@@ -33,7 +33,7 @@ console.log('㉔ the resume line block: its later legs (moved from test-pool-nev
     ck('㉔ a move is JUDGED AND CHARGED WHERE IT LANDS: off a member billing paid overage onto a free one (the link still naming the one it leaves) it goes — ended and resumed on its model',
       r.hub.length === 1 && holder.road.ended.join() === sid && (holder.road.reopened[0] || {}).model === 'deepseek-chat' && countOfKey(w, w.id.Q) === 1, { r, re: holder.road.reopened });
     const onLink = M.load(ENG_REL, anchored(anchored(engText, "    const told = {}, landsOn = t.to || linkMemberOf(s, told);", "    const told = {}, landsOn = linkMemberOf(s, told);", 'where it lands (the door)'),
-      "  const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));", "  const told = {}, landsNow = linkMemberOf(s, told);", 'where it lands (its start)'), 'restart-judged-on-link');
+      "  const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (pin || linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));", "  const told = {}, landsNow = linkMemberOf(s, told);", 'where it lands (its start)'), 'restart-judged-on-link');
     const w2 = cold(onLink, { scene: { D: PAYING, Q: LIVE } }), sid2 = 'sess-rs-lands2'; conv(w2, sid2); if (w2.am.poolCurrentFor(w2.P, sid2) !== w2.id.D) w2.am.ensureSessionPoolLink(w2.P, sid2, w2.id.D, { why: 'test' });
     quietSync(() => w2.eng.sendColdRestart(w2.P, target(sid2, { to: w2.id.Q, model: 'deepseek-chat' }))); await until(() => w2.notices.some((n) => /-waitsOverage-\d+$/.test(n.key)));
     ck('㉔ RED: a door judging the LINK (the member it leaves) refuses the very move off paid overage — nothing ended, its line names the overage setting', holder.road.ended.length === 0 && w2.notices.some((n) => /-waitsOverage-\d+$/.test(n.key)), w2.notices.map((n) => n.key)); }
@@ -269,7 +269,7 @@ console.log('㉔ the resume line block: its later legs (moved from test-pool-nev
   { const c = await noModel(engMod);
     ck(`㉔ (r6083 (e)) a move that names no model still lands on the member it hands to: charged on Q (${countOfKey(c.w, c.w.id.Q)}), on D (${countOfKey(c.w, c.w.id.D)}), its resume's chooser answers ${c.w.tagOf(c.landed)}`,
       c.landed === c.w.id.Q && countOfKey(c.w, c.w.id.Q) === 1 && countOfKey(c.w, c.w.id.D) === 0, null);
-    const byModel = M.load(ENG_REL, anchored(engText, "  const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));", "  const told = {}, landsNow = (t.model && t.to) ? t.to : (linkMemberOf(s, told) || t.to);", 'where a move hands to'), 'lands-by-model-only');   // stale-pins: kept — the earlier form is the RED's own text
+    const byModel = M.load(ENG_REL, anchored(engText, "  const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (pin || linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));", "  const told = {}, landsNow = (t.model && t.to) ? t.to : (linkMemberOf(s, told) || t.to);", 'where a move hands to'), 'lands-by-model-only');   // stale-pins: kept — the earlier form is the RED's own text
     const r = await noModel(byModel);
     ck(`㉔ RED (the earlier form: a move kept its target only with a model): it is judged on the link's member and its resume lands on ${r.w.tagOf(r.landed)}`, r.landed !== r.w.id.Q, null); }
   // 主开发 r6039 (7): the restart's carry is swept by age at a WRITE too (a restart whose resume never came leaves none for ever)
@@ -308,7 +308,7 @@ console.log('㉔ the resume line block: its later legs (moved from test-pool-nev
           r.sent === false && r.waits.length === 1 && r.waits[0].why === 'payer-unknown' && holder.road.ended.length === 0 && !s._heldRestartAskedAt && waitLines(w) === 1 && c0 === c1, { r, notices: w.notices.map((n) => n.key), c0, c1 });
         bad.delete(link); await turn(); const r2 = quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await until(() => holder.road.reopened.length > 0);
         ck('㉔ …and once the link reads the same ask goes', r2.hub.length === 1 && holder.road.ended.join() === sid && holder.road.reopened.length === 1, r2); }
-      const START = "  const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));";
+      const START = "  const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (pin || linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));";
       const decided = M.load(ENG_REL, anchored(engText, START, "  const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s, told) || t.to);", 'its start, a link that does not say'), 'restart-decided-before');
       for (const E of [engMod, decided]) { const w = cold(E), sid = 'sess-rs-link-start'; const s = conv(w, sid), link = w.am.sessionPoolLinkPath(w.P, sid); bad.add(link); await turn();
         const c0 = counts(w); quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q }))); await until(() => waitLines(w) > 0 || holder.road.reopened.length > 0); const c1 = counts(w);
