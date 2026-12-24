@@ -929,7 +929,7 @@ class DeviceManager {
                 if (m.op === 'session-open' || m.op === 'pipe-session-open') { sessions.get(m.chan)?.onOpen?.(m); return; }
                 if (m.op === 'session-exit') { const h = sessions.get(m.chan); sessions.delete(m.chan); h?.onExit?.(m.code); return; }
                 if (m.op === 'session-error') { const h = sessions.get(m.chan); sessions.delete(m.chan); h?.onError?.(m.error); return; }
-                if (m.op === 'input-lost') { this._log(`[agentd] ${this._machineName() || 'the machine'}: what was sent to the conversation ${m.sid} did not reach its program after byte ${m.taken} (${m.code})`); try { sessions.get(m.chan)?.onInputLost?.(m); } catch { } return; } // B-4f35: its program lives, its input is gone (unsolicited push branch; the agent's hello says that it can say it: 'input-lost')
+                if (m.op === 'input-lost') { this._log(`[agentd] ${this._machineName() || 'the machine'}: what was sent to the conversation ${m.sid} did not reach its program after byte ${m.taken} (${m.code})`); try { sessions.get(m.chan)?.onInputLost?.(m); } catch { } return; } // B-4f35: what its program did not take, `over` where that program has ended (unsolicited push branch; the agent's hello says that it can say it: 'input-lost')
                 prevControl(m);
               };
               mux.onDead = (why) => {

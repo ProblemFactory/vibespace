@@ -642,40 +642,61 @@ function heldJumpOf(line) {
   return promptQueue.find((q) => q.jump && q.line === line) || at(writingJump) || at(jumpAwait) || (jumpAct && at(jumpAct.entry)) || (jumpRestart && at(jumpRestart.entry)) || null;
 }
 const refusedRows = { held: [], exit: [], unread: [] };
-let unreadActs = 0;   // B-4f35: what the person gave that is no message (an answer to the agent's own ask, a goal, a command) and that the agent did not take in: counted, and said in the same record
+let unreadActs = 0, hubGoalLine = null;   // B-4f35: what is no message (an answer to the agent's own ask, a goal, a command) and did not reach the agent: counted, and said in the same record · the hub's own last clear of a goal
 // B-4f35 (主开发 r16949): WHAT THIS ATTACH WAS GIVEN, and which of it the program on that machine took. A program there can live and take nothing more
 // (its input closed): its machine says after which byte of this attach (`input lost after byte N`, src/agentd/attach-cli.js), the attach ends, and
 // every line that ends past that byte is said by its kind, its cause «unread»: a person's words go back into the box. One that lives and does not
 // read holds the link: its lines wait here, no more than HELD_MAX of them, as while a link is down; past it the new line is refused, same cause.
 //   at: the bytes given · rows: the lines that left this wrapper, each with its last byte (FED_KEEP: more than the link, the attach and the pipes
 //   between can hold; the newest line always stays) · wait: lines that have not left it · stood: it said that it attached · again: the lines whose
-//   write failed, queued for the next attach (a write of several lines fails whole, the ones before that byte with it) · said: that byte, once said
-// AN ATTACH THAT ENDED BEFORE IT OPENED read nothing and says so (TOOK_NONE): every line it was given waits for the next one.
+//   write failed, queued for the next attach (a write of several lines fails whole, the ones before that byte with it) · said: that byte, once said ·
+//   why: the cause its lines are said with · took: how many bytes of it went on the link, once the attach has said so
+// AT ITS END AN ATTACH SAYS HOW MUCH OF ITS INPUT WENT ON THE LINK (TOOK; none where it never opened): the lines wholly past that wait for the next one.
+// WHERE THE PROGRAM IS OVER, what it did not take is said by the wrapper's own end (finalize), its cause «exit», as a conversation of this machine has it.
 const FED_KEEP = 1024 * 1024;
-const INPUT_LOST = /^\[agentd-attach\] input lost after byte (\d+)$/m, TOOK_NONE = /^\[agentd-attach\] took no input$/m;
-const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, said: null, none: false, stood: false, rows: [], again: [] });
+const INPUT_LOST = /^\[agentd-attach\] input lost after byte (\d+)(?: \((\S+)\))?$/m, TOOK = /^\[agentd-attach\] took (\d+) bytes of its input$/m;
+const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, code: '', said: null, why: 'unread', took: null, stood: false, rows: [], again: [] });
 let feed = freshFeed();
-function noteFed(f, line, end) {
-  f.rows.push({ line, end });
+function noteFed(f, line, end, size) {
+  f.rows.push({ line, end, size });
   while (f.rows.length > 1 && end - f.rows[0].end > FED_KEEP) f.rows.shift();   // by what LEFT this wrapper: a wide line that still waits here says nothing of the ones before it
 }
-/** the attach has ended: the lines its program never took are said by their kind; what waited behind a turn that never began goes on */
-function sayUnread(f) {
+/** the attach has ended: the lines its program never took are said by their kind; what waited behind a turn that never began goes on, or, where that
+ *  program's input is closed for good, comes back with them. The wait for the next attach is short again after a person's message: its output is owed */
+function sayUnread(f, why = 'unread') {
   if (f.lostAfter === null) return;
   const rows = f.rows.filter((r) => r.end > f.lostAfter); f.rows = [];
   for (const r of f.again.splice(0)) { const i = inputQueue.indexOf(r.line); if (i < 0) continue; inputQueue.splice(i, 1); if (r.end > f.lostAfter) rows.push(r); }   // a line it took is not sent again
   log(`the program on that machine took the input up to byte ${f.lostAfter} of ${f.at}: ${rows.length} line(s) did not reach it`);
-  f.said = f.lostAfter; f.lostAfter = null;
-  for (const r of rows) refuseLine(r.line, 'unread');
-  drainPromptQueue();
+  f.said = f.lostAfter; f.lostAfter = null; f.why = why;
+  for (const r of rows) refuseLine(r.line, why);
+  if (why !== 'unread') return;
+  if (refusedRows.unread.length) { reconnectAttempts = 0; if (f.code !== 'input-full') takeHeldBack('unread'); }
+  goOn();
 }
-/** …or it never opened: what it was given is given to the next one, before what came later */
-function giveAgain(f) {
-  f.none = true;
-  const rows = f.rows; f.rows = [];
-  if (!rows.length) return;
+/** a line that opened a turn came back: a Stop's window that waited for that turn is given its bound (it had none while the turn stood), and what is held goes on */
+function goOn() { armBound(); drainPromptQueue(); }
+/** the person's messages still held behind one that cannot arrive: none of them can. They come back in the same record, after it, the oldest first */
+function takeHeldBack(why) {
+  const back = promptQueue.filter((q) => !q.origin && !q.jump && q.msgId);
+  if (!back.length) return;
+  for (const q of back) {
+    promptQueue.splice(promptQueue.indexOf(q), 1);
+    record('queue_op_result', { op: 'remove', id: q.id, ok: true, msg_id: q.msgId, reason: why });
+    refusedRows[why].push({ id: q.id, msgId: q.msgId, ts: q.ts, text: q.text, attachments: q.attachments });
+  }
+  endTakenBack(back.map((q) => q.msgId), why); settleCopies(back.map((q) => q.msgId));
+  publishQueue();
+  if (!refusedFlush) refusedFlush = setImmediate(flushRefused);
+}
+/** …and what never went on the link is given to the next one, before what came later (what that program is known not to have taken is said, above) */
+function giveAgain(f, took) {
+  f.took = took;
+  if (f.lostAfter !== null || f.said !== null) return;
+  const rows = f.rows.filter((r) => r.end - r.size >= took); if (!rows.length) return;
+  f.rows = f.rows.filter((r) => r.end - r.size < took);
   inputQueue.unshift(...rows.map((r) => r.line));
-  log(`that attach never opened: ${rows.length} line(s) it was given wait for the next one`);
+  log(`${took} bytes of that attach's input went on the link: ${rows.length} line(s) past them wait for the next one`);
 }
 let refusedFlush = null;
 /** r14967 C4: the person's messages refused since the last flush — ONE queue_dropped a cause (one toast), at the loop's next turn or at
@@ -717,7 +738,7 @@ function refuseLine(line, why) {
     log(`input refused (${cause}): the control request ${o.request_id} answered as failed`);
     return;
   }
-  const act = why === 'unread' && (kind === 'control_response' || (kind === 'user' && (!origin || origin === 'goal')));   // B-4f35: a person's answer, or words that carry no id (a goal, a command)
+  const act = why === 'unread' && line !== hubGoalLine && (kind === 'control_response' || (kind === 'user' && (!origin || origin === 'goal')));   // B-4f35: an answer, or words that carry no id (a goal, a command); not the hub's own clear of a goal
   if (act) { unreadActs++; if (!refusedFlush) refusedFlush = setImmediate(flushRefused); }
   log(`input refused (${cause}): a ${origin ? origin + ' ' : ''}${kind} line not written — ${act ? 'counted for the person' : 'said here only'}`);
 }
@@ -726,14 +747,14 @@ function sendChild(line) { // line WITHOUT trailing \n
   if (child && !childDead && child.stdin && child.stdin.writable && !jumpRestart) {   // r13983 N4: through a kill's restart every line waits, written after the stored settings
     const f = feed;
     if (OFFSET_MODE && f.wait >= HELD_MAX) { refuseLine(line, f.stood ? 'unread' : 'held'); return false; }   // B-4f35: the program there does not read (or the link is not up yet), and this many lines wait here already
-    const end = f.at += OFFSET_MODE ? Buffer.byteLength(line) + 1 : 0; f.wait++;
+    const size = OFFSET_MODE ? Buffer.byteLength(line) + 1 : 0, end = f.at += size; f.wait++;
     // 主开发 r8121: the write's OWN callback says a failed write (an input already gone: EPIPE) — remote, the line goes back to the queue
     // the reconnect flushes; through a kill's restart, to the held list for the new CLI; at the bound, refused «held»; local, refused
     // «exit», said by its kind (r14967 C3). Never the wrapper's own end with a stack
     try { child.stdin.write(line + '\n', (err) => {
       f.wait--;
-      if (f.said !== null) { if (end > f.said) refuseLine(line, 'unread'); return; }   // B-4f35: that machine has said where its input stopped
-      if (!err) { if (OFFSET_MODE) { if (f.none) inputQueue.push(line); else noteFed(f, line, end); } return; }
+      if (f.said !== null) { if (end > f.said) { refuseLine(line, f.why); if (f.why === 'unread') goOn(); } return; }   // B-4f35: that machine has said where its input stopped
+      if (!err) { if (OFFSET_MODE) { if (f.took !== null && f.lostAfter === null && end - size >= f.took) inputQueue.push(line); else noteFed(f, line, end, size); } return; }
       const waits = (OFFSET_MODE || jumpRestart) && !shuttingDown;
       const requeue = waits && inputQueue.length < HELD_MAX;
       log(`child input: ${(err && (err.code || err.message)) || err} — ${requeue ? (jumpRestart ? 'the line waits for the new CLI' : 'the line is queued for the reconnect') : shuttingDown ? 'left to the wrapper\'s end' : 'refused, said by its kind'}`);
@@ -2308,9 +2329,10 @@ function startChild() {
   // meta.remote.lastError → _remote_state → the status-bar chip tooltip.
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', (chunk) => {
-    const t = chunk.trim(), last = t.split('\n').filter((l) => !TOOK_NONE.test(l)).pop() || '';
-    const gone = OFFSET_MODE && me === child ? INPUT_LOST.exec(chunk) : null; if (gone) { feed.lostAfter = Number(gone[1]); if (childDead) sayUnread(feed); }   // B-4f35: its last words may be read after its end
-    if (OFFSET_MODE && me === child && TOOK_NONE.test(chunk)) giveAgain(feed);
+    const t = chunk.trim(), last = t.split('\n').filter((l) => !TOOK.test(l)).pop() || '';
+    const [gone, took] = OFFSET_MODE && me === child ? [INPUT_LOST.exec(chunk), TOOK.exec(chunk)] : [];
+    if (gone) { feed.lostAfter = Number(gone[1]); feed.code = gone[2] || ''; if (childDead && remoteExited === null) sayUnread(feed); }   // B-4f35: its last words may be read after its end
+    if (took) giveAgain(feed, Number(took[1]));
     if (OFFSET_MODE && ATTACH_STANDS.test(chunk)) { attachSaid = true; lastChildError = null; linkStands(me); }   // what the last try said is over
     if (last && !ATTACH_STANDS.test(last)) lastChildError = last.slice(0, 200);
     log(`[stderr] ${t}`);
@@ -2343,7 +2365,8 @@ function startChild() {
     // B-5a4d's root: what this wrapper handed to THAT child is settled first (bounded: the exit is never held past it)
     const code = remoteExited !== null ? remoteExited : exitCode, sig = remoteExited !== null ? remoteExitSignal : signal;
     const bound = new Promise((r) => { const t = setTimeout(r, DEAD_READ_MS + 500); if (t.unref) t.unref(); });
-    Promise.race([settleOnExit().catch((e) => log(`handed at the CLI's exit: not settled (${e && e.message})`)), bound]).finally(() => finalize(code, sig));
+    const heard = OFFSET_MODE ? new Promise((r) => me.once('close', r)) : null;   // B-4f35: which of its input went is among its last words, read after its end
+    Promise.race([Promise.all([settleOnExit().catch((e) => log(`handed at the CLI's exit: not settled (${e && e.message})`)), heard]), bound]).finally(() => finalize(code, sig));
   });
 
   child.on('error', (err) => {
@@ -2393,6 +2416,8 @@ function scheduleReconnect() {
 
 let shuttingDown = false;
 function finalize(exitCode, signal) {
+  // B-4f35: what the program on that machine is known not to have taken, and what waited here for it: said by its kind, the person's words back in the box in their order
+  if (OFFSET_MODE) { sayUnread(feed, 'exit'); for (const l of inputQueue.splice(0, inputQueue.length)) refuseLine(l, 'exit'); if (refusedRows.exit.length) takeHeldBack('exit'); }
   if (jumpAwait) { const q = jumpAwait; jumpAwait = null; jumpBack(q, 'its CLI ended before it ran', 'ended'); }   // r13983 N6: drained, but the CLI never began its turn
   for (const q of promptQueue.slice()) if (q.jump) jumpBack(q, 'its CLI ended before it ran', 'ended');   // B-60a0 U3: a waiting jump's words go back
   flushRefused();   // r14967 C4: the messages refused meanwhile, said ONCE before the end (the loop's next turn never comes)
@@ -2614,6 +2639,7 @@ try {
           // itself would pass as ours) — the wrapper's meta, its one purpose, is written above
           const hubGoal = typeof parsed.webui_origin === 'string' && !!parsed.webui_origin;
           if (stopHold && hubGoal) { log(`a goal ${meta.goal ? 'set' : 'clear'} of the hub's own (${parsed.webui_origin.slice(0, 40)}) while a Stop holds: the meta written, the CLI not asked, the hold stands`); continue; }
+          hubGoalLine = hubGoal ? JSON.stringify(goalFrame) : null;
           if (stopHold) endStopHold('the person set a goal');   // B-fcd6: the page's goal door is the person's act
           // r13973 J3: a kill's restart in flight — the goal waits for the new CLI, after the jump's message (never the ended CLI's input)
           if (jumpRestart) { promptQueue.push({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), line: JSON.stringify(goalFrame), msgId: '', origin: 'goal', text: '', preview: cmdText, attachments: [], buffered: false }); publishQueue(); log('a goal set while a jump restarts the CLI — held for the new one'); continue; }

@@ -24,7 +24,7 @@ const PHONE_MQ = typeof window !== 'undefined' && window.matchMedia ? window.mat
  *  this starts its composer at one line. The NARROW one is the strip's arrangement now (src/lib/strip-table.js — lane
  *  mask-value-shape): the SAME two rows below ONE_ROW_PX, the short forms at SHORT_FORM_PX; nothing behind ⋯ / ﹀. */
 export const SHORT_WINDOW_PX = 300;
-const INPUT_SHUT = /no longer takes what is sent to it/;   // B-4f35: src/agentd/attach-cli.js's line for a program that lives and has closed its input
+const INPUT_SHUT = /no longer takes what is sent to it/, INPUT_LATE = /did not read in time what was sent to it/;   // B-4f35: src/agentd/attach-cli.js's lines for a program that lives and has closed its input, or was given more than its machine holds for it
 import { waitingChip } from '../helper-ask.js'; // PURE (lane S1): the waiting chip names who waits
 import { billingAuthKey, placementNote, fallbackStripOf, fallbackPressToasts, notMadeWords } from './pool-priority-model.js'; // PURE: THE ONE billing re-render key + the placement note (the title chip's twin)
 import { chipText as channelChipText, rowName as channelRowName, rowWords as channelRowWords, glyphFor as channelGlyphFor } from '../channel-touch.js'; // PURE (§26, B-099e): the channels chip's words
@@ -1244,6 +1244,7 @@ export class ChatStatusBar {
       // which tells host-address problems apart from transient drops.
       const err = this._remoteState.lastError;
       const tip = INPUT_SHUT.test(String(err || '')) ? t('The agent there no longer takes what is sent to it. It still runs, and what it says still arrives here. To go on, end the conversation and resume it.')   // B-4f35: src/agentd/attach-cli.js's own line, in the page's words
+        : INPUT_LATE.test(String(err || '')) ? t('The agent there was busy and more was sent to it than its machine keeps waiting. It still runs. What it did not take in comes back into the input box.')
         : t('The connection to the remote host dropped — reconnecting. The session keeps running on the host; nothing is lost.') + (err ? `\n${t('Last error:')} ${err}` : '');
       chip('remote', 'chat-status-remote', tip, `⟳ ${escHtml(t('host reconnecting'))}${n > 1 ? ` (${n})` : ''}…`);
     }

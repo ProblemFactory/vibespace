@@ -1795,13 +1795,13 @@ const pipeSessions = {
     const P2 = this._paths(sid);
     const m = this._meta(sid);
     if (m && m.exited === undefined && this._childAlive(m)) { this._adopt(sid, m); return { pid: m.childPid, existing: true }; }
-    if (m && m.exited !== undefined) return { pid: m.childPid, existing: true }; // drain-only: sentinel in buffer
+    if (m && m.exited !== undefined) return { pid: m.childPid, existing: true, exited: m.exited }; // drain-only: sentinel in buffer (B-4f35: said, as an attach's answer says it: nothing is to be given to it)
     if (m && !this._childAlive(m)) {
       // crashed without a sentinel — synthesize (never silently respawn: B-0343)
       try { fs.appendFileSync(P2.out, JSON.stringify({ type: '_remote_exit', code: 143, crashed: true }) + '\n'); } catch { }
       fs.writeFileSync(P2.meta, JSON.stringify({ ...m, exited: 143, crashed: true }));
       this._feeds.get(sid)?.end();   // B-4f35
-      return { pid: m.childPid, existing: true };
+      return { pid: m.childPid, existing: true, exited: 143 };
     }
     // fresh spawn: setsid-detached, stdout→file fd, stdin←O_RDWR fifo
     this._feeds.get(sid)?.end();   // B-4f35: what still waited was another program's
@@ -1865,7 +1865,8 @@ const pipeSessions = {
     return { pid: child.pid, existing: false };
   },
   attach(sid, chan, mux, offset) {
-    const P2 = this._paths(sid);
+    const P2 = this._paths(sid), m = this._meta(sid);
+    if (m && m.childPid && m.exited === undefined) this._adopt(sid, m);   // B-4f35: a way back into a program an EARLIER agent started asks for no start, so nobody watched it here: its end was never said, and what was sent to it afterwards had no answer
     // B-beaf: the tail under credit (src/agentd/attach-roads.js fileTail → heldPump) — a held link stops the reading until the
     // channel is writable again (pipeSessions.writable), one window + one chunk queued at most; the timer's pass reads nothing
     // while held; the wake reads only a HELD tail (the mux says writable after every flushed send)
@@ -1892,21 +1893,23 @@ const pipeSessions = {
   /** One frame of a conversation's input → is this channel a conversation's. ROW B-4f35: nothing here waits for the program, and what it did not
    *  take is never answered as taken. The channel is given back what the program's pipe took, as it takes it. A program that is OVER is
    *  written nothing: its own last line says it, and what came for it is given back at once, so the channel can still end. One that LIVES and can
-   *  be handed nothing more: no credit, and one word on the link with how many bytes of this channel it did take (`input-lost`; a hub or an
-   *  attach that does not know the word passes it by). From that word on nothing of this channel is handed on: it would stand behind a hole.
+   *  be handed nothing more: no credit. Both are told in one word on the link with how many bytes of this channel it did take (`input-lost`, `over`
+   *  for a program that is; a hub or an attach that does not know the word passes it by). From that word on nothing of this channel is handed on: it would stand behind a hole.
    *  A frame refused at the feed's bound is that word too, said once what THIS channel had waiting before it has gone: the count is whole then */
   writeStdin(mux, chan, buf) {
     const t = this._tails.get(mux)?.get(chan);
     if (!t) return false;
-    const { sid } = t, mine = () => this._tails.get(mux)?.get(chan) === t, back = () => { if (mine()) mux.credit(chan, buf.length); };
+    const { sid } = t, mine = () => this._tails.get(mux)?.get(chan) === t, back = (n) => { if (n && mine()) mux.credit(chan, n); };
     const say = (code, over) => {
       t.lost = over ? 'over' : 'lives';
       log(`pipe-session ${sid}: its input did not arrive (${code})${over ? ': its program is over' : ' while its program lives'}`);
-      if (!over && mine()) mux.control({ op: 'input-lost', chan, sid, code, taken: t.taken || 0 });
+      if (mine()) mux.control({ op: 'input-lost', chan, sid, code, taken: t.taken || 0, ...(over ? { over: true } : {}) });
+      if (over) { back(t.owed); t.owed = 0; }
     };
-    if (t.lost || t.full) { if (t.lost === 'over') back(); return true; }
+    const keep = (n) => { if (t.lost === 'over') back(n); else t.owed = (t.owed || 0) + n; };   // what is not given back: it is, once that program is over, so a side that still queues on this channel can end it
+    if (t.lost || t.full) { keep(buf.length); return true; }
     if (!this._feeds.has(sid)) {
-      if (this._meta(sid)?.exited !== undefined) { say('over', true); back(); return true; }
+      if (this._meta(sid)?.exited !== undefined) { say('over', true); back(buf.length); return true; }
       this._feeds.set(sid, AR.inputFeed({ file: this._paths(sid).fifo, fs, idle: () => this._feeds.delete(sid) }));
     }
     t.waits = (t.waits || 0) + 1;
@@ -1918,7 +1921,7 @@ const pipeSessions = {
         else if (code) { const m = this._meta(sid); say(code, !!m && (m.exited !== undefined || ['gone', 'zombie', 'pid-recycled'].includes(this._birthVerdict(m)))); }   // judged once a channel: a Mac runs one `ps` for it
         if (t.full && !t.lost && !t.waits) say('input-full', false);
       }
-      if (!code || t.lost === 'over') back();
+      if (code) keep(buf.length); else back(buf.length);
     });
     return true;
   },
@@ -2646,7 +2649,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       if (msg.op === 'open-pipe-session') {
         try {
           const r = pipeSessions.open(msg);
-          mux.control({ op: 'pipe-session-open', chan: msg.chan, sid: msg.sid, pid: r.pid, existing: r.existing });
+          mux.control({ op: 'pipe-session-open', chan: msg.chan, sid: msg.sid, pid: r.pid, existing: r.existing, exited: r.exited });
           pipeSessions.attach(msg.sid, msg.chan, mux, Number(msg.offset) || 0);
         } catch (e) { mux.control({ op: 'session-error', chan: msg.chan, error: e.message }); }
         return;

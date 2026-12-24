@@ -337,7 +337,7 @@ class DialSessionBridge {
               offset: msg.offset || 0,
               manualCredit: true,
             });
-            handle.onInputLost = (m) => { try { mux.control({ op: 'input-lost', chan, sid: m.sid, code: m.code, taken: m.taken }); } catch { } };   // B-4f35: said on, on the attach's own channel (its bytes went on one for one, so the count holds); from the start: it may come in one read with the answer to the open
+            handle.onInputLost = (m) => { try { mux.control({ op: 'input-lost', chan, sid: m.sid, code: m.code, taken: m.taken, ...(m.over ? { over: true } : {}) }); } catch { } };   // B-4f35: said on, on the attach's own channel (its bytes went on one for one, so the count holds); from the start: it may come in one read with the answer to the open
             prewire(chan);   // B-beaf: an attach already gone is let go here; the bridge still awaits `ready` (a refusal is caught)
             const ready = await handle.ready;
             // A real CHILD exit arrives as the _remote_exit sentinel in the

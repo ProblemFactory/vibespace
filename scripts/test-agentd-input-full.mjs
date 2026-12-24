@@ -6,12 +6,15 @@
 //  §2 THE AGENT's BUILT bundle (esbuild, as test-agentd-debts): daemons of their own roots and HOME, the hub's links stand-ins on each socket,
 //     the programs sh and cat, never an agent program. In each scene a SECOND conversation is asked an echo and the agent its own ping:
 //     ① the program reads nothing · ② it has ended, one large frame · ③ it lives and has closed its input · ④ it ends while a program it
-//     left behind holds its pipe open · ⑤ the same, the program one an EARLIER agent started · ⑥ more than the agent's bound waits.
-//     RED: the release's write in a second bundle (①②③); the end at the exit cut (④⑤); the word said before what waited has gone (⑥).
+//     left behind holds its pipe open · ⑤ the same, the program one an EARLIER agent started, opened again or gone back into (no start asked) ·
+//     ⑥ more than the agent's bound waits · ⑦ the same, and the program ends.
+//     RED: the release's write in a second bundle (①②③); the end at the exit cut (④⑤); nobody watching the one gone back into (⑤); the word said
+//     before what waited has gone (⑥); what was refused never given back (⑦).
 //  §3 THE HUB'S OWN ROAD, whole: the real client (src/agentd/client.js), the real bridge, the real attach as a child of its own, that agent: the
 //     word reaches the attach, which says after which byte and comes back. RED: the client without its branch, the reader of an OLDER hub: the
 //     word is passed by, the conversation goes on. And an input given BEFORE the attach has opened arrives (RED: the release's attach, which reads
-//     at once); one that never opened says that it read nothing; a hub that leaves a channel no machine will ever read closes it (RED: it waits).
+//     at once); at its end it says how much of it went on the link: none where it never opened, or met an ended conversation; what a link held back is
+//     not counted (RED: all it read); a hub that leaves a channel no machine will ever read closes it (RED: it waits).
 // What the wrapper does with that byte: scripts/test-wrapper-input-gone.mjs (7). Every wait is bounded on what happened.
 // Run: node scripts/test-agentd-input-full.mjs
 import './scratch.mjs';
@@ -115,10 +118,11 @@ const bundleOf = async (name, src = null, roads = null) => {
 // ⑤ the agent looks after a program it did not start every 4 s: here every 200 ms · ⑥ its bound: here three of the scene's frames
 const WATCH = anchored(agentSrc, '    }, 4000);\n    if (t.unref) t.unref();\n    this._adoptWatch.set(sid, t);\n', '    }, 200);\n    if (t.unref) t.unref();\n    this._adoptWatch.set(sid, t);\n', 'the watch over an adopted program');
 const FRAME = 32768, SMALL = anchored(roadsSrc, 'const INPUT_MAX = 2 * 1024 * 1024;', `const INPUT_MAX = ${3 * FRAME};`, 'a small bound');
-const [SRC, SRC_RELEASE, SRC_WATCH, SRC_WATCH_NOEND, SRC_SMALL, SRC_SMALL_ATONCE, SRC_NOEND] = await Promise.all([bundleOf('agent'), bundleOf('agent-release', agentSrc.slice(0, w0) + RELEASE_WRITE + agentSrc.slice(w1)),
+const [SRC, SRC_RELEASE, SRC_WATCH, SRC_WATCH_NOEND, SRC_SMALL, SRC_SMALL_ATONCE, SRC_NOEND, SRC_WATCH_BACK, SRC_SMALL_KEEPS] = await Promise.all([bundleOf('agent'), bundleOf('agent-release', agentSrc.slice(0, w0) + RELEASE_WRITE + agentSrc.slice(w1)),
   bundleOf('agent-watch', WATCH), bundleOf('agent-watch-noend', anchored(WATCH, '      this._feeds.get(sid)?.end();   // B-4f35: as at the end of a child of its own, below\n', '', "the end at an adopted program's end")),
   bundleOf('agent-small', agentSrc, SMALL), bundleOf('agent-small-atonce', anchored(agentSrc, 'if (t.full && !t.lost && !t.waits) say(', 'if (t.full && !t.lost) say(', 'the word before what waited has gone'), SMALL),
-  bundleOf('agent-noend', anchored(agentSrc, '      this._feeds.get(sid)?.end();   // B-4f35: nothing waits for a program that is over', '      // ', 'the end at the exit'))]);
+  bundleOf('agent-noend', anchored(agentSrc, '      this._feeds.get(sid)?.end();   // B-4f35: nothing waits for a program that is over', '      // ', 'the end at the exit')),
+  bundleOf('agent-watch-back', anchored(WATCH, 'if (m && m.childPid && m.exited === undefined) this._adopt(sid, m);', '', 'the watch over a program gone back into')), bundleOf('agent-small-keeps', anchored(agentSrc, '      if (over) { back(t.owed); t.owed = 0; }\n', '', 'what was refused given back at the end'), SMALL)]);
 const VERSION = (/\bVERSION\s*:\s*"(\d+\.\d+\.\d+)"/.exec(SRC) || [])[1];
 const HOMEN = path.join(T, 'home'); fs.mkdirSync(HOMEN, { recursive: true });   // never the person's HOME
 
@@ -152,6 +156,7 @@ const agent = async (name, src = SRC) => {
       /** what the agent gave back of what this side sent: the bytes it says it took */
       credited: (ch) => (mux._sendWin.get(ch) ?? INITIAL_WINDOW) - INITIAL_WINDOW + (sent.get(ch) || 0) - mux.queued(ch),
       ping: (ms) => mux.ping(ms),
+      back: async (ch, sid) => { mux.control({ op: 'attach-pipe-session', chan: ch, sid, offset: 0 }); return heard((x) => (x.op === 'pipe-session-open' || x.op === 'session-error') && x.chan === ch); },   // a way back: no start is asked for
       open: async (ch, sid, script, ...args) => {
         mux.control({ op: 'open-pipe-session', chan: ch, sid, cmd: '/bin/sh', args: ['-c', script, 'sh', ...args], cwd: HOMEN, env: {}, offset: 0 });
         const m = await heard((x) => (x.op === 'pipe-session-open' || x.op === 'session-error') && x.chan === ch);
@@ -196,7 +201,8 @@ const s2 = async (d, ms = LONG) => {
   let lay = 0; const fifo = path.join(d.state, 'sessions', 'over.in');
   const empty = () => { try { const fd = fs.openSync(fifo, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK), b = Buffer.alloc(65536); try { for (;;) { const n = fs.readSync(fd, b, 0, b.length, null); if (!(n > 0)) break; lay += n; } } catch { } fs.closeSync(fd); } catch { } };
   await until(() => { empty(); return O.text(2).includes('during'); }, 10000);
-  return { during, given, sent, lay, lost: L.lostSaid().length };
+  const again = await O.open(3, 'over', 'echo up');
+  return { during, given, sent, lay, lost: L.lostSaid(), ended: again && again.exited };
 };
 const SHUTS = 'echo up; read x; echo "got $x"; exec 0<&-; echo shut; while [ ! -e "$1" ]; do sleep 0.05; done; echo on; exec sleep 30';   // it takes one line, closes its input and lives
 const s3 = async (d, ms = LONG) => {
@@ -210,16 +216,25 @@ const s3 = async (d, ms = LONG) => {
   return { during, given, lost: L.lostSaid(), goesOn };
 };
 const LEAVES = 'echo up; exec 3<&0; sleep 30 <&3 & echo "kept $!"; while [ ! -e "$1" ]; do sleep 0.05; done; exit 0';   // it ends, and a program it started keeps its pipe open
-const s4 = async (d, ms = LONG, adopted = false) => {
-  let L = await d.link(); const flag = path.join(T, d.name + '.go');
+const s4 = async (d, ms = LONG, adopted = false, exitMs = 10000) => {
+  let L = await d.link(); const flag = path.join(T, d.name + '.go'), CALM = 'echo up; while [ ! -e "$1" ]; do sleep 0.05; done; exit 0';
   await L.open(2, 'leaves', LEAVES, flag); await until(() => /kept \d+/.test(L.text(2)), 10000);
   const id = idOf(Number((/kept (\d+)/.exec(L.text(2)) || [])[1])); if (id) started.push(id);
-  let taken = null; if (adopted) { await d.again(); L = await d.link(); taken = (await L.open(2, 'leaves', LEAVES, flag))?.existing === true; }
+  let taken = null, back = null; if (adopted) { await L.open(3, 'calm', CALM, flag); await d.again(); L = await d.link(); taken = (await L.open(2, 'leaves', LEAVES, flag))?.existing === true; back = (await L.back(3, 'calm'))?.existing === true; }
   for (const f of frames(4, FRAME, 'k')) L.send(2, f);
   await until(() => L.credited(2) >= 2 * FRAME, 10000); const before = L.credited(2);
   fs.writeFileSync(flag, ''); await until(() => L.text(2).includes('_remote_exit'), 10000);
   await until(() => L.credited(2) >= 4 * FRAME, ms);
-  return { kept: !!id, taken, over: L.text(2).includes('_remote_exit'), before, after: L.credited(2), lost: L.lostSaid().length };
+  if (adopted) await until(() => L.text(3).includes('_remote_exit'), exitMs);
+  return { kept: !!id, taken, back, backEnd: L.text(3).includes('_remote_exit'), over: L.text(2).includes('_remote_exit'), before, after: L.credited(2), lost: L.lostSaid() };
+};
+const s7 = async (d, ms = LONG) => {   // the frames of ⑥, and that program ends without having read one
+  const L = await d.link(), flag = path.join(T, d.name + '-7.go');
+  await L.open(4, 'full-ends', 'echo up; while [ ! -e "$1" ]; do sleep 0.05; done; exit 0', flag); await until(() => L.text(4).includes('up'), 10000);
+  for (const f of frames(8, FRAME, 'e')) L.send(4, f);
+  await until(() => L.credited(4) >= 2 * FRAME, 10000); await L.ping(LONG); const before = L.credited(4);
+  fs.writeFileSync(flag, ''); await until(() => L.text(4).includes('_remote_exit'), 10000); await until(() => L.credited(4) >= 8 * FRAME, ms);
+  return { before, after: L.credited(4), over: L.text(4).includes('_remote_exit'), lost: L.lostSaid().filter((m) => m.chan === 4) };
 };
 
 const s6 = async (d) => {   // as many frames as a link's window holds: two in the pipe, three wait at the agent, the sixth is past its bound
@@ -234,27 +249,32 @@ const s6 = async (d) => {   // as many frames as a link's window holds: two in t
 };
 
 console.log("§2 the agent's own bundle: a second conversation and the agent's ping beside each scene");
-const [A, B, C, D, E, F6, A0, B0, C0, D0, E0, F0] = await Promise.all([['reads-nothing'], ['has-ended'], ['shuts-input'], ['leaves-one'], ['taken-over', SRC_WATCH], ['past-bound', SRC_SMALL],
-  ['red-1', SRC_RELEASE], ['red-2', SRC_RELEASE], ['red-3', SRC_RELEASE], ['red-4', SRC_NOEND], ['red-5', SRC_WATCH_NOEND], ['red-6', SRC_SMALL_ATONCE]].map(([n, src]) => agent(n, src || SRC)));
-const [m1, m2, m3, m4, m5, m6, r1, r2, r3, r4, r5, r6] = await Promise.all([s1(A), s2(B), s3(C), s4(D), s4(E, LONG, true), s6(F6), s1(A0, HOLD), s2(B0, HOLD), s3(C0, HOLD), s4(D0, HOLD), s4(E0, HOLD, true), s6(F0)]);
-const quick = (x) => x.echo !== null && x.pong !== null;
+const [A, B, C, D, E, F6, A0, B0, C0, D0, E0, F0, E1, F1] = await Promise.all([['reads-nothing'], ['has-ended'], ['shuts-input'], ['leaves-one'], ['taken-over', SRC_WATCH], ['past-bound', SRC_SMALL],
+  ['red-1', SRC_RELEASE], ['red-2', SRC_RELEASE], ['red-3', SRC_RELEASE], ['red-4', SRC_NOEND], ['red-5', SRC_WATCH_NOEND], ['red-6', SRC_SMALL_ATONCE], ['red-5b', SRC_WATCH_BACK], ['red-7', SRC_SMALL_KEEPS]].map(([n, src]) => agent(n, src || SRC)));
+const [m1, m2, m3, m4, m5, m6, r1, r2, r3, r4, r5, r6, r5b, m7, r7] = await Promise.all([s1(A), s2(B), s3(C), s4(D), s4(E, LONG, true), s6(F6), s1(A0, HOLD), s2(B0, HOLD), s3(C0, HOLD), s4(D0, HOLD), s4(E0, HOLD, true), s6(F0), s4(E1, LONG, true, HOLD), s7(F6), s7(F1, HOLD)]);
+const quick = (x) => x.echo !== null && x.pong !== null, mute = (x) => x.echo === null && x.pong === null;
 ok(quick(m1.before) && quick(r1.before), `(the scene of ①: the second conversation answers before the frames: ${m1.before.echo} ms, the RED's ${r1.before.echo} ms)`, [m1.before, r1.before]);
 ok(quick(m1.during), `① a program that reads nothing holds nobody else: the second conversation answers (${m1.during.echo} ms), the agent's ping too (${m1.during.pong} ms)`, m1);
 ok(m1.given > 0 && m1.given < m1.sent, `① its sender is given back what the program's pipe took and no more (${m1.given} of ${m1.sent})`, m1);
 ok(m1.inOrder && m1.givenAtEnd === m1.sent, '① it reads again: every byte came, in order, and all of it is given back', m1);
-ok(!quick(r1.during) && r1.otherCame, `RED ① (the release's write): in ${HOLD} ms neither answers; both do once that program reads`, r1);
-ok(quick(m2.during) && m2.given === m2.sent && m2.lay === 0 && m2.lost === 0, `② a program that has ended: one large frame holds nobody (${m2.during.echo} ms, ${m2.during.pong} ms); nothing is written to its pipe, all of it is given back, and its own last line is what says it`, m2);
-ok(!quick(r2.during) && r2.lay > 0, `RED ② (the release's write): nobody is answered until something reads that pipe empty (the suite: ${r2.lay} bytes)`, r2);
+ok(mute(r1.during) && r1.otherCame, `RED ① (the release's write): in ${HOLD} ms neither answers; both do once that program reads`, r1);
+ok(quick(m2.during) && m2.given === m2.sent && m2.lay === 0 && m2.lost.length === 1 && m2.lost[0].over === true && m2.lost[0].taken === 0, `② a program that has ended: one large frame holds nobody (${m2.during.echo} ms, ${m2.during.pong} ms); nothing is written to its pipe, all of it is given back, and one word says that it is over and took none of it`, m2);
+ok(m2.ended === 0, '② the open of a conversation that has ended says so in its answer, as a way back is told: nothing is to be given to it', m2);
+ok(mute(r2.during) && r2.lay > 0, `RED ② (the release's write): nobody is answered until something reads that pipe empty (the suite: ${r2.lay} bytes)`, r2);
 ok(quick(m3.during) && m3.goesOn, `③ a program that lives and has closed its input: the second conversation and the ping answer (${m3.during.echo} ms, ${m3.during.pong} ms), its output goes on`, m3);
-ok(m3.given === 4 && m3.lost.length === 1 && m3.lost[0].taken === 4 && m3.lost[0].code === 'ENXIO' && m3.lost[0].chan === 2, '③ what it can never be handed is not given back; one word says it, once, with the bytes it did take (4: the line it read)', m3);
+ok(m3.given === 4 && m3.lost.length === 1 && m3.lost[0].taken === 4 && !('over' in m3.lost[0]) && m3.lost[0].code === 'ENXIO' && m3.lost[0].chan === 2, '③ what it can never be handed is not given back; one word says it, once, with the bytes it did take (4: the line it read)', m3);
 ok(r3.given > 4 && !r3.lost.length, `RED ③ (the release's write): ${r3.given} given back as taken, nothing said`, r3);
-ok(m4.kept && m4.over && m4.before < 4 * FRAME && m4.after === 4 * FRAME && m4.lost === 0, '④ a program that ends while one it left behind holds its pipe open: what waited is over with it, given back at its exit', m4);
+ok(m4.kept && m4.over && m4.before < 4 * FRAME && m4.after === 4 * FRAME && m4.lost.length === 1 && m4.lost[0].over === true && m4.lost[0].taken >= m4.before && m4.lost[0].taken < 4 * FRAME, `④ a program that ends while one it left behind holds its pipe open: what waited is over with it, given back at its exit, and one word says how much its pipe had taken (${m4.lost[0]?.taken})`, m4);
 ok(r4.kept && r4.over && r4.after < 4 * FRAME, `RED ④ (nothing at the exit): it goes on waiting (${r4.after} of ${4 * FRAME} given back)`, r4);
-ok(m5.kept && m5.taken && m5.over && m5.before < 4 * FRAME && m5.after === 4 * FRAME && m5.lost === 0, '⑤ the same of a program an earlier agent started: what waited is given back once this one sees its end', m5);
+ok(m5.kept && m5.taken && m5.over && m5.before < 4 * FRAME && m5.after === 4 * FRAME && m5.lost.length === 1 && m5.lost[0].over === true, '⑤ the same of a program an earlier agent started: what waited is given back once this one sees its end', m5);
+ok(m5.back && m5.backEnd, '⑤ …and of one that is only gone back into, no start asked for: its end is seen and said too', m5);
+ok(r5b.back && r5b.over && !r5b.backEnd, `RED ⑤ (nobody watches the one gone back into): in ${HOLD} ms nothing says that it has ended, and a message to it has no answer`, r5b);
 ok(r5.kept && r5.taken && r5.over && r5.after < 4 * FRAME, `RED ⑤ (nothing at that end): it goes on waiting (${r5.after} of ${4 * FRAME} given back)`, r5);
 ok(m6.early === 0 && m6.lost.length === 1 && m6.lost[0].code === 'input-full' && m6.lost[0].taken === m6.came && m6.whole && m6.came < 8 * FRAME,
   `⑥ past the agent's bound: what waited before it still goes, then ONE word, with just what the program was handed (${m6.came} of ${8 * FRAME}); nothing of that channel follows`, m6);
 ok(r6.lost.length === 1 && r6.lost[0].taken < r6.came, `RED ⑥ (said at once): the word says ${r6.lost[0]?.taken}, the program was handed ${r6.came}: the difference would come back into the box and be there twice`, r6);
+ok(m7.before < 8 * FRAME && m7.over && m7.after === 8 * FRAME && m7.lost.length === 1 && m7.lost[0].over === true, `⑦ the same, and that program ends: what was refused is given back with what waited, so the channel can end (${m7.after} of ${8 * FRAME})`, m7);
+ok(r7.over && r7.after < 8 * FRAME, `RED ⑦ (what was refused never given back): ${r7.after} of ${8 * FRAME}`, r7);
 { const L = await A.link(); ok((L.ack.capabilities || []).includes('input-lost'), "the agent says in its hello that it can say the word: 'input-lost'", L.ack.capabilities); }
 
 // ── §3 THE HUB'S OWN ROAD ──
@@ -267,10 +287,23 @@ console.log("§3 the hub's own road: client, bridge, attach, that agent");
   const WAITS = MUT.load(CLIENT, anchored(clientSrc, 'if (!inputOver && conn.mux.queued(chan) > 0) drainThenClose = close; else close();', 'if (conn.mux.queued(chan) > 0) drainThenClose = close; else close();', 'a leave that waits for a machine that takes nothing'), 'leave-waits');
   const ATTACH = path.join(REPO, 'src/agentd/attach-cli.js'), attachSrc = fs.readFileSync(ATTACH, 'utf8');
   const AT_ONCE = MUT.write(ATTACH, anchored(anchored(attachSrc, ' takeInput(); return; }', ' return; }', 'the input from the open on'), '  function takeInput() {', '  takeInput();\n  function takeInput() {', "the release's: read at once"), 'reads-at-once');
+  const ALL_READ = MUT.write(ATTACH, anchored(attachSrc, 'log(`took ${given - unsent()} bytes of its input`)', 'log(`took ${given} bytes of its input`)', 'what a link held back counted as gone'), 'all-it-read');
   const { DeviceManager } = require(path.join(REPO, CLIENT)), { DialSessionBridge } = require(path.join(REPO, 'src/dial-session-bridge.js'));
   const hub = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, token: C.word })); });
   await new Promise((r) => hub.listen(0, '127.0.0.1', r));
   const ends = [];
+  /** the real attach against a stand-in for the hub's bridge that gives nothing back: `ended` = its conversation is over; `n` bytes are given to it, then the link goes → what came over the link, what the attach says of it */
+  const heldAttach = async (name, file, n, ended = false) => {
+    let came = 0, sock = null, open = false; const srv = net.createServer((s) => { sock = s; s.on('error', () => { }); const m = new Mux(s, { heartbeat: false, onDead() { }, onData: (c, b) => { came += b.length; },
+      onControl: (x) => { if (x.op === 'hello') m.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: VERSION, capabilities: [] }); if (x.op === 'attach-pipe-session') { open = true; m.control({ op: 'pipe-session-open', chan: x.chan, sid: x.sid, pid: 1, existing: true, ...(ended ? { exited: 0 } : {}) }); } } }); });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const f = path.join(T, name + '.json'); fs.writeFileSync(f, JSON.stringify({ tcp: { port: srv.address().port }, hub: { port: hub.address().port }, sid: name, version: VERSION }), { mode: 0o600 });
+    const c = spawn(process.execPath, [file, '--config', f, '--offset', '0'], { env: { PATH: process.env.PATH, HOME: HOMEN, VIBESPACE_SESSION_TOKEN: 'fixture' }, stdio: ['pipe', 'pipe', 'pipe'] }); kids.push(c);
+    let err = ''; c.stderr.on('data', (d) => { err += d; }); c.stdout.on('data', () => { }); c.stdin.on('error', () => { }); const closed = new Promise((r) => c.once('close', r));
+    c.stdin.write(Buffer.alloc(n, 120)); await until(() => /attached sid=/.test(err) && (ended || came >= Math.min(n, INITIAL_WINDOW)), LONG); await sleep(300);   // what must not come is given its time
+    if (sock) sock.destroy(); await Promise.race([closed, sleep(LONG)]); await new Promise((r) => srv.close(r));
+    const m = /took (\d+) bytes of its input/.exec(err); return { open, came, took: m && Number(m[1]), exit: c.exitCode, last: err.trim().split('\n').at(-1) };
+  };
   const roadOf = async (sid, DM, file = ATTACH) => {
     const flag = path.join(T, sid + '.go'), log = [], dataDir = path.join(T, sid + '-data'); fs.mkdirSync(dataDir, { recursive: true });
     const dm = new DM({ dataDir, bundlePath: path.join(T, 'agent.js'), version: VERSION, log: (l) => log.push(String(l)), transport: { kind: 'stream', hostToken: C.word, getStream: () => net.connect({ path: C.at }) } });
@@ -280,7 +313,7 @@ console.log("§3 the hub's own road: client, bridge, attach, that agent");
     config();
     const attach = (offset) => {
       const c = spawn(process.execPath, [file, '--config', f, '--offset', String(offset)], { env: { PATH: process.env.PATH, HOME: HOMEN, VIBESPACE_SESSION_TOKEN: 'fixture' }, stdio: ['pipe', 'pipe', 'pipe'] });
-      kids.push(c); const o = { c, out: '', err: '', bytes: 0 }; c.stdout.on('data', (d) => { o.out += d; o.bytes += d.length; }); c.stderr.on('data', (d) => { o.err += d; }); c.stdin.on('error', () => { });
+      kids.push(c); const o = { c, out: '', err: '', bytes: 0, closed: new Promise((r) => c.once('close', r)) }; c.stdout.on('data', (d) => { o.out += d; o.bytes += d.length; }); c.stderr.on('data', (d) => { o.err += d; }); c.stdin.on('error', () => { });
       return o;
     };
     ends.push(() => { try { bridge.close(sid); } catch { } try { dm.stop?.(); } catch { } });
@@ -291,7 +324,7 @@ console.log("§3 the hub's own road: client, bridge, attach, that agent");
     const { flag, log, attach, stands } = await roadOf(sid, DM), one = attach(0); await stands(one);
     one.c.stdin.write('one\n'); await until(() => one.out.includes('shut\n'), LONG);
     one.c.stdin.write('two\n'); await until(() => one.c.exitCode !== null, ms);
-    const said = { exit: one.c.exitCode, err: one.err.split('\n').filter((x) => /input lost|no longer takes|took no input/.test(x)), log: log.filter((x) => /did not reach its program/.test(x)).length };
+    const said = { exit: one.c.exitCode, err: one.err.split('\n').filter((x) => /input lost|no longer takes|bytes of its input/.test(x)), log: log.filter((x) => /did not reach its program/.test(x)).length };
     fs.writeFileSync(flag, '');
     const on = one.c.exitCode === null ? one : attach(one.bytes);
     said.goesOn = !!(await until(() => on.out.includes('on\n'), 10000));
@@ -306,7 +339,7 @@ console.log("§3 the hub's own road: client, bridge, attach, that agent");
   // …and one that never opens: nobody at the machine's door · no word from the hub
   const never = async () => {
     const { config, attach } = await roadOf('never', DeviceManager), gone = http.createServer(() => { }); await new Promise((r) => gone.listen(0, '127.0.0.1', r)); const shut = gone.address().port; await new Promise((r) => gone.close(r));
-    const one = async (over) => { config(over); const a = attach(0); a.c.stdin.write('one\n'); await until(() => a.c.exitCode !== null, LONG); await sleep(50); return { exit: a.c.exitCode, err: a.err.trim().split('\n') }; };
+    const one = async (over) => { config(over); const a = attach(0); a.c.stdin.write('one\n'); await Promise.race([a.closed, sleep(LONG)]); return { exit: a.c.exitCode, err: a.err.trim().split('\n') }; };
     return [await one({ tcp: { port: shut } }), await one({ hub: { port: shut } })];
   };
   // the hub's own end of a channel that no machine will ever read again: left after the word, and left before it
@@ -325,13 +358,16 @@ console.log("§3 the hub's own road: client, bridge, attach, that agent");
     fs.writeFileSync(flag, '');
     return out;
   };
-  const [now, older, e1, e0, no, l1s, l0s] = await Promise.all([road('road', DeviceManager), road('road-older', OLDER.DeviceManager, HOLD), early('early', ATTACH, LONG), early('early-red', AT_ONCE, HOLD), never(), leave('leave', DeviceManager, LONG), leave('leave-red', WAITS.DeviceManager, HOLD)]);
-  ok(now.exit === 6 && now.err[0] === '[agentd-attach] input lost after byte 4' && /still runs: end the conversation and resume it/.test(now.err.at(-1) || '') && now.log === 1,
+  const [now, older, e1, e0, no, l1s, l0s, h1, h0, hEnd] = await Promise.all([road('road', DeviceManager), road('road-older', OLDER.DeviceManager, HOLD), early('early', ATTACH, LONG), early('early-red', AT_ONCE, HOLD), never(), leave('leave', DeviceManager, LONG), leave('leave-red', WAITS.DeviceManager, HOLD), heldAttach('held', ATTACH, 600000), heldAttach('held-red', ALL_READ, 600000), heldAttach('held-ended', ATTACH, 4, true)]);
+  ok(now.exit === 6 && now.err[0] === '[agentd-attach] input lost after byte 4 (ENXIO)' && /still runs: end the conversation and resume it/.test(now.err.at(-1) || '') && now.log === 1,
     'the word goes the whole way: the attach says after which byte its program took nothing more, then why in plain words, and ends to come back; the hub writes it down once', now);
   ok(e1.up && e1.got, 'a line given with the start of the attach, before it has opened, reaches the program', e1);
   ok(e0.up && !e0.got, "RED (the release's attach, which reads at once): it is taken from the wrapper and reaches nobody", e0);
-  ok(no.every((x) => x.exit !== 0 && x.err.length === 3 && x.err[1] === '[agentd-attach] took no input' && x.err[0] === x.err[2]) && /bridge connect failed/.test(no[0].err[0]) && /no link token/.test(no[1].err[0]),
+  ok(no.every((x) => x.exit !== 0 && x.err.length === 3 && x.err[1] === '[agentd-attach] took 0 bytes of its input' && x.err[0] === x.err[2]) && /bridge connect failed/.test(no[0].err[0]) && /no link token/.test(no[1].err[0]),
     'an attach that ends before it opened says that it read nothing, wherever it ended, and its last line is why (what a wrapper of an older release shows)', no);
+  ok(h1.open && h1.came === INITIAL_WINDOW && h1.took === h1.came && h1.exit === 3 && /transport dead/.test(h1.last), `a link that gives nothing back, then goes: the attach says how much of its input went on it, to the byte (${h1.took}); what it had read and still held is not in that count`, h1);
+  ok(h0.open && h0.took > h0.came, `RED (all it had read, a copy): it says ${h0.took} where ${h0.came} went, and the rest is lost without a word`, h0);
+  ok(hEnd.open && hEnd.came === 0 && hEnd.took === 0, 'an attach whose conversation has ended gives nothing to it and says so: the wrapper still has those words', hEnd);
   ok(l1s.length === 2 && l1s.every((x) => x.waits && x.left === true && !x.there) && l1s[0].lost === 1, 'the hub leaves a channel whose machine takes no more, with more queued than its window: closed at once, after the word and before it', l1s);
   ok(l0s.length === 2 && l0s[0].waits && l0s[0].lost === 1 && l0s[0].there, 'RED (it waits for the queue to go): that channel is kept for as long as the link stands', l0s);
   ok(now.goesOn, 'the attach that comes back reads the rest of what that program says', now);

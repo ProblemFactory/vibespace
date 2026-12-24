@@ -6928,13 +6928,14 @@ class ChatView {
     }
     // r14953 (item 5): a message the input that waits (a restart, a reconnect) could not hold — refused at its bound, put back, said
     // B-4f35: «unread» — the agent on another machine lives and did not take it in
-    if (op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'unread') && (op.n > 0 || op.acts > 0)) {
+    if (op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'unread') && (op.n > 0 || op.acts > 0 || op.images > 0 || op.others > 0)) {
       const said = !(op.n > 0) ? [] : [op.by === 'unread' ? t('The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it', { n: op.n }) : t('While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box', { n: op.n })];
+      if (!(op.n > 0) && (op.images > 0 || op.others > 0)) said.push(t('A message that held only attachments did not reach the agent'));
       if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));
       if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
       if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));
       if (op.omitted > 0) said.push(t('{k} more queued message(s) were too long to put back', { k: op.omitted }));
-      if (op.acts > 0) said.push(t('The agent did not take in {n} answer(s) or command(s) from you. If this goes on, end the conversation and resume it', { n: op.acts }));
+      if (op.acts > 0) said.push(t('{n} answer(s) or command(s) did not reach the agent. If this goes on, end the conversation and resume it', { n: op.acts }));
       showToast(said.join(' · '), { duration: 6000 });
       return;
     }

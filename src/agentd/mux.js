@@ -38,7 +38,7 @@ function encodeFrame(type, chan, payload = Buffer.alloc(0)) {
  *   onData(chan, buf)           — byte-channel data (consumer MUST call
  *                                 mux.credit(chan, n) as it consumes)
  *   onClose(chan)               — peer half-closed a byte channel
- *   onDead(reason)              — heartbeat death or stream close
+ *   onDead(reason, unsent)      — heartbeat death or stream close; `unsent`: chan → bytes that never left (row B-4f35)
  *   onWritable(chan)            — a previously queued channel's send queue
  *                                 drained (producers that paused on a false
  *                                 data() return may resume). Local only — no
@@ -239,9 +239,10 @@ class Mux {
     if (this._dead) return;
     this._dead = true;
     if (this._hb) clearInterval(this._hb);
+    const unsent = new Map([...this._sendQ.keys()].map((c) => [c, this.queued(c)]));
     this._wireQ = []; this._wireWaiters.clear(); this._sendQ.clear(); this._closeAfter.clear();
     for (const w of (this._pongWaiters || []).splice(0)) { try { w(false); } catch { } }
-    this.onDead(reason);
+    this.onDead(reason, unsent);
   }
 
   _feed(d) {
