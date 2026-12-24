@@ -1399,6 +1399,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (!r.ok && r.callerMistake !== true && !TK.TEAM_CODES.includes(r.code) && attention && typeof attention.useFailed === 'function') { try { const k = keyId ? keyById(keyId) : null; attention.useFailed({ entry: keyId ? `apikey:${keyId}` : null, name: k ? k.name : null, code: r.code, who: caller && caller.name, verb, target: (extra.noticeName != null ? String(extra.noticeName) : null) || (r.target != null ? String(r.target) : null) || (args && args.target != null ? String(args.target) : null) || (caller && caller.name) || null, why: r.why || null, reach: r.reach || null, missing: extra.missing || null, ended: r.ended === true }); } catch { } }   // lane key-instance-scope: a reach refusal names the reach; `missing`: a resume refused for its permission mode names the mode
       return r;
     };
+    if (caller && caller.forkPending) return done(named('fork_pending'));   // row B-f7b2: what a key does is written down under its caller's conversation, and a copy that waits has none of its own yet
     if (!subject || !A.isSubject(subject)) return done(named('unauthorized', 'the calling conversation has no id yet — send it one message first'));
     const scope = A.scopeOf(verb);
     if (!scope) return done(named('unknown_verb', `no such verb (one of: ${A.VERBS.join(', ')})`));
@@ -1642,7 +1643,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   function mayUseFor(facts = {}) {
     db = read();
     if (db.bad) return [{ door: 'automation-key-use', resource: '*', name: '', ok: false, code: 'automation_unread' }];   // the round w2y5w89y4 (4): the TRUE reason, its own code (never «a row this release cannot read»)   // r3104 (a): could not be read (the section's own word for a door it cannot read), never «no keys»
-    const F = { conversationKeys: (facts.conversationKeys || []).map(String), groupIds: (facts.groupIds || []).map(String), inheritedGroupIds: (facts.inheritedGroupIds || []).map(String), groupsUnreadable: !!facts.groupsUnreadable };
+    const F = { conversationKeys: (facts.conversationKeys || []).map(String), groupIds: (facts.groupIds || []).map(String), inheritedGroupIds: (facts.inheritedGroupIds || []).map(String), groupsUnreadable: !!facts.groupsUnreadable, forkOf: facts.forkOf || null };
     const out = [];
     for (const k of keysSeen()) {   // r5889 (2): a taken revoke is not «what it may use»
       if (k.revokedAt) continue;
@@ -1652,7 +1653,8 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
         const base = { door: 'automation-key-use', resource: String(g.id), name: String(k.name || k.id), detail: { mode: g.mode, keyId: String(k.id), scopes: Array.isArray(k.scopes) ? k.scopes.slice() : [], ...(k.team ? { team: k.team } : {}) } };
         if (!row) { out.push({ ...base, ok: false, code: 'unknown_shape' }); continue; }
         const v = GM.admits([row], F);
-        if (v.ok) out.push({ ...base, ok: true, via: v.via, ...(v.via === 'group' && v.entry ? { groupId: String(v.entry.id) } : {}) });
+        if (v.ok && F.forkOf) out.push({ ...base, ok: false, code: 'fork_pending' });   // row B-f7b2: the door's own answer to a copy that waits (use)
+        else if (v.ok) out.push({ ...base, ok: true, via: v.via, ...(v.via === 'group' && v.entry ? { groupId: String(v.entry.id) } : {}) });
         else if (v.code === 'excepted') out.push({ ...base, ok: false, code: 'excepted', ...(v.entry ? { except: GM.bareOf(v.entry) } : {}) });
         else if (v.code === 'groups_unreadable' || v.code === 'unknown_shape') out.push({ ...base, ok: false, code: v.code });
       }

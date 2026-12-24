@@ -2,7 +2,10 @@
 // closed over, which is handed in here. scripts/test-caller-facts.mjs holds the doors of today against them: nothing may change for a conversation that has a name of its own.
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url), GM = require('../../src/grant-model.js'), R = require('../../src/window-reach.js');
-const { goneOn, windowNames } = require('../../src/window-standing.js'), { addressableId, liveForkPending, waitingForkOf } = require('../../src/claude-lock-capture.js'), str = (v) => (v === undefined || v === null ? '' : String(v));
+const { goneOn, windowNames, windowKeys, windowScope } = require('../../src/window-standing.js'), { addressableId, liveForkPending, waitingForkOf } = require('../../src/claude-lock-capture.js'), str = (v) => (v === undefined || v === null ? '' : String(v));
+
+/** server.js sessionStatusKey: the name a conversation has in the group store */
+const statusKey = (session, id) => { const bsid = session?.backendSessionId || session?.claudeSessionId; return bsid ? `${session.backend || 'claude'}:${bsid}` : `webui:${id}`; };
 
 /** src/server/connection-door.js factsOf */
 export function connection(s, id, { groupsOf = null, lineageOf = null } = {}) {
@@ -62,6 +65,37 @@ export function mayUse(live, row, key, browserKeyOf = () => '') {
   const conversationKeys = [...new Set([...(cid ? [cid] : []), ...named])];
   const sessionKeys = [...new Set([...(cid ? [`${backend}:${cid}`] : []), ...named.filter((k) => k.startsWith('webui:'))])];
   return { cid, browserKey: named.includes(bk) ? bk : '', forkOf: live ? waitingForkOf(s) : null, conversationKeys, sessionKeys };
+}
+/** src/routes/vault.js runCallerOf: whose run it is */
+export function vaultCaller(s, k) {
+  const cid = s.backendSessionId || s.claudeSessionId || null;
+  return { conversationId: cid, sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, name: s.name || s.webuiName || null, scope: windowScope(s, String(s._webuiId || k)), conv: addressableId(s) };
+}
+/** src/server/mounts-plugins-wiring.js vaultUseFacts of that caller */
+export function vaultFacts(s, id, tasks) {
+  let groupIds = [], inheritedGroupIds = [], groupsUnreadable = false;
+  if (tasks) { try { const ids = tasks.memberIds({ sessionKey: statusKey(s, id) }); const gg = tasks.grantGroupsOf(ids); groupIds = gg.ids; inheritedGroupIds = gg.inherited; if (ids.unread) groupsUnreadable = true; } catch { groupsUnreadable = true; } }
+  return { conversationKeys: windowKeys(s, s._webuiId || id), groupIds, inheritedGroupIds, groupsUnreadable, turnBy: null };
+}
+/** src/server/mounts-plugins-wiring.js sessionCallerOf: whoever uses an automation key or a two-step code */
+export function keyCaller(s, id, tasks) {
+  const g = (() => { if (!tasks) return { ids: [], unreadable: true }; try { const ids = tasks.memberIds({ sessionKey: statusKey(s, id) }); const gg = tasks.grantGroupsOf(ids); return { ids: gg.ids, inherited: gg.inherited, unreadable: !!ids.unread }; } catch { return { ids: [], unreadable: true }; } })();
+  const cid = s.backendSessionId || s.claudeSessionId || null;
+  return { conversationId: cid, sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, name: s.name || s.webuiName || null, live: !s.isTmuxView, groups: g.ids, inherited: g.inherited || [], groupsUnreadable: g.unreadable, scope: windowScope(s, String(s._webuiId || id)), conv: addressableId(s) };
+}
+/** src/routes/sign-in-notice.js callerOf and keysOfConversation; src/server/mounts-plugins-wiring.js keyNow */
+export function signIn(s, id) {
+  const cid = s.backendSessionId || s.claudeSessionId || null, wid = s._webuiId || id, at = `webui:${windowScope(s, wid)}`;
+  return { conversationKey: s._nobody ? at : GM.conversationKeyOf(s, wid), conversationKeys: s._nobody ? [at] : windowKeys(s, wid), ...(s._nobody ? { nobody: true } : {}), sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, name: s.name || s.webuiName || null };
+}
+export const signInKeys = (s, id, c) => { const keys = windowKeys(s, s._webuiId || id); return keys.includes(c) ? keys : [c]; };
+export const signInNow = (s, id, k) => (windowKeys(s, s._webuiId || id).includes(k) ? GM.conversationKeyOf(s, s._webuiId || id) : null);
+/** src/agent-routes.js channelPrincipal: whoever asks at a channel's door */
+export function channel(s, id, tasks) {
+  const cid = s.claudeSessionId || s.backendSessionId || null, myGroups = [...tasks.memberIds({ sessionKey: statusKey(s, id) })];
+  let inheritedGroups = [];
+  try { inheritedGroups = tasks.grantGroupsOf(myGroups).inherited; } catch { inheritedGroups = null; }
+  return { kind: 'agent', id: cid || `webui:${id}`, name: s.name || null, groups: myGroups, inheritedGroups, sessionKey: statusKey(s, id) };
 }
 /** src/server/conversation-ops.js windowOf: the source of a target an automation's key would reach */
 export const target = (s) => { const of = waitingForkOf(s); return of ? { forkOf: of } : {}; };

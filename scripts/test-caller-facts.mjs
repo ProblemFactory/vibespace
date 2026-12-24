@@ -23,14 +23,15 @@ let pass = 0, fail = 0;
 const ok = (c, name, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}`); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.error(`  ✗ ${name}${extra === undefined ? '' : ` — ${JSON.stringify(extra).slice(0, 1500)}`}`); } };
 const M = mutantCopies('caller-facts', REPO), read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const CF = 'src/caller-facts.js', CD = 'src/server/connection-door.js', EP = 'src/exit-proxy.js', BR = 'src/routes/browser.js', MU = 'src/server/may-use.js', OP = 'src/server/conversation-ops.js',
-  WE = 'src/server/window-targets-engine.js', MP = 'src/server/mounts-plugins-wiring.js', KP = 'src/server/browser-keeper.js';
-const GM = R('src/grant-model.js'), A = R('src/automation-keys.js'), E = R('src/exit-reach.js'), GS = R('src/server/grants-store.js'), DIR = scratchDir('caller-facts'), ends = [];
+  WE = 'src/server/window-targets-engine.js', MP = 'src/server/mounts-plugins-wiring.js', KP = 'src/server/browser-keeper.js', SN = 'src/routes/sign-in-notice.js', AR = 'src/agent-routes.js';
+const GM = R('src/grant-model.js'), A = R('src/automation-keys.js'), E = R('src/exit-reach.js'), GS = R('src/server/grants-store.js'), SINE = R('src/server/sign-in-notice.js'), ACL = R('src/channel-acl.js'), F = R('src/channel-filter.js'), DIR = scratchDir('caller-facts'), ends = [];
+const TOKEN = ['vsst', 'caller-facts'].join('_');
 
 /** the doors, over the tree's own builder or a changed copy of it (`file`) */
 function doors(file = null, tag = '') {
-  const over = (rel, ask) => (file ? M.load(rel, anchored(read(rel), ask, `require(${JSON.stringify(file)})`, `${tag}: ${rel}`), tag) : R(rel));
+  const over = (rel, ask, o) => (file ? M.load(rel, anchored(read(rel), ask, `require(${JSON.stringify(file)})`, `${tag}: ${rel}`, o), tag) : R(rel));
   return { CD: over(CD, "require('../caller-facts.js')"), EP: over(EP, "require('./caller-facts.js')").ExitProxyManager, BR: over(BR, "require('../caller-facts.js')"), MU: over(MU, "require('../caller-facts.js')"), OP: over(OP, "require('../caller-facts.js')"),
-    WE: over(WE, "require('../caller-facts.js')"), keysIn: over(MP, "require('../caller-facts.js')").conversationKeysIn, tag: tag || 'tree',
+    WE: over(WE, "require('../caller-facts.js')"), keysIn: over(MP, "require('../caller-facts.js')", { count: 'any' }).conversationKeysIn, SN: over(SN, "require('../caller-facts.js')"), CF: file ? require(file) : R(CF), tag: tag || 'tree',
     /** the window engine once more, handing out what it makes of a caller */
     WEsays: M.load(WE, anchored(file ? anchored(read(WE), "require('../caller-facts.js')", `require(${JSON.stringify(file)})`, `${tag}: says`) : read(WE), '  const reachOfFacts = (rec, facts) =>', '  log.ctxOf?.(ctxOf);\n  const reachOfFacts = (rec, facts) =>', `${tag}: what it makes of a caller`), `${tag}-says`) };
 }
@@ -42,6 +43,31 @@ function windowsOf(Mod, more) {
   const e = Mod.create({ keeper: { listApps: () => APPS, get: (id) => APPS.find((a) => a.id === id) || null, sessionPids: () => [4242], x11EnvFor: () => null, launch: async () => null, registry: () => [] }, dataDir, env: () => ({}), bins: { xdotool: null, gdbus: null }, procExe: () => null, ...more });
   ends.push(async () => { await e.auditWritten(); e.shutdown(); }); return e;
 }
+/** THE HUB'S OWN LINES that say who a caller is, where no module hands them out: cut from their files as they stand. `cut` = the piece from `head`, which stands once, to the first `tail` */
+const cut = (of, head, tail) => { const at = of.indexOf(head), end = at < 0 ? -1 : of.indexOf(tail, at + head.length); if (end < 0 || of.indexOf(head, at + 1) >= 0) throw new Error(`NOT FORMED: «${head.trim().slice(0, 60)}» stands once in the hub's text, with its end`); return of.slice(at, end + tail.length); };
+const HUB = ((wiring) => `const getTasks = () => tasks, getJobs = null, tokenOf = (req) => req.token;
+  ${cut(read('server.js'), 'function sessionStatusKey(session, id) {\n', '\n}\n')}
+  ${cut(wiring, 'const grantMemberIds = (tasks, a, reader) =>', '\n')}
+  ${cut(wiring, 'const vaultUseFacts = (caller) => {\n', '\n};\n')}
+  ${cut(wiring, 'const automationGroupsRead = (s, id) =>', '\n')}
+  ${cut(wiring, 'const sessionCallerOf = (token) =>', '} return null; };')}
+  const { keyNow } = { ${cut(wiring, 'keyNow: (k) => {', 'return null; }')} };
+  const { windowScope } = require('../window-standing.js');
+  ${cut(read('src/routes/vault.js'), '  function runCallerOf(req) {\n', '\n  }\n')}
+  ${cut(read('src/server/vault-run-door.js'), '  const itself = (caller) =>', '\n')}
+  const channelPrincipal = ((require) => { const _myGroupIds = (s, id) => [...tasks.memberIds({ sessionKey: sessionStatusKey(s, id) })], _msgEndpoints = () => [], msgAcl = null, _groupExtVis = null;
+    ${cut(read(AR), 'function channelPrincipal(s, id) {\n', '\n}\n')} return channelPrincipal; })(requireOfAgents);
+  return { runCaller: () => itself(runCallerOf({ token: '${TOKEN}' })), vaultUseFacts, keyCaller: () => sessionCallerOf('${TOKEN}'), keyNow, channelPrincipal };`)(read(MP));
+const { sameToken } = R('src/pairing-token.js');
+/** …over these conversations and this group store, the builder as this set of doors has it */
+const hubOf = (D, activeSessions, tasks = NO_GROUPS) => { const by = (rel) => { const q = createRequire(path.join(REPO, rel)); return (p) => (/(^|\/)caller-facts\.js$/.test(p) ? D.CF : q(p)); }; return new Function('activeSessions', 'tasks', 'require', 'requireOfAgents', 'sameToken', HUB)(activeSessions, tasks, by(MP), by(AR), sameToken); };
+/** the group store as those lines ask it, out of one answer of GROUPS */
+const storeOf = (g) => (g.groupsOf ? { memberIds: () => { const said = g.groupsOf(), ids = said.map((x) => (x && typeof x === 'object' ? x.id : x)); if (said.unread) Object.defineProperty(ids, 'unread', { value: true, enumerable: false }); return ids; }, grantGroupsOf: (ids) => ({ ids: [...ids], inherited: g.lineageOf([...ids]) }) } : null);
+const NO_GROUPS = { memberIds: () => [], grantGroupsOf: () => ({ ids: [], inherited: [] }) };
+/** the sign-in notice's two doors over these conversations and this engine: `ask(method, path, request)` → the answer's body */
+const signInOf = (D, activeSessions, engine) => { const at = {}; D.SN.register({ post: (p, fn) => { at[`post ${p}`] = fn; }, delete: (p, fn) => { at[`delete ${p}`] = fn; } }, { engine, activeSessions });
+  return (method, p, req) => { let out = null; const res = { set: () => res, status: () => res, json: (b) => { out = b; return res; } }; at[`${method} ${p}`]({ headers: {}, body: {}, params: {}, query: {}, ...req }, res); return out; }; };
+const BEARER = { authorization: `Bearer ${TOKEN}` }, PAGE = { host: 'hub.example', 'sec-fetch-site': 'same-origin' };
 /** …over the builder with one place changed */
 const changed = (from, to, tag) => doors(M.write(CF, anchored(read(CF), from, to, tag), tag), tag);
 const quiet = async (said, fn) => { const w = console.warn; console.warn = (m) => said.push(String(m)); try { return await fn(); } finally { console.warn = w; } };
@@ -70,6 +96,7 @@ const KINDS = {
   'a copy whose own conversation is known': { backend: 'claude', claudeSessionId: 'c-4', backendSessionId: 'c-4', _forkRequested: false, _forkSourceId: 'c-1', forkedFrom: ['c-1'] },
   'a terminal whose program went on': { backend: 'claude', mode: 'terminal', claudeSessionId: 'c-5', backendSessionId: 'c-5', _letGoThreads: ['c-0'], _browserKey: 'bk-00000005' },
   'a terminal that is nobody': { backend: 'claude', mode: 'terminal', claudeSessionId: null, backendSessionId: null, _nobody: { named: 'c-0' }, _letGoThreads: ['c-0'], _browserKey: 'bk-00000006' },
+  'an OpenCode conversation': { backend: 'opencode', claudeSessionId: null, backendSessionId: 'ses_01' },
   'a Codex copy with its own thread': { backend: 'codex', claudeSessionId: null, backendSessionId: 'th-2', _forkRequested: true, _forkSourceId: 'th-1', forkedFrom: ['th-1'] },
 };
 const WAITS = { backend: 'claude', claudeSessionId: 'c-1', backendSessionId: 'c-1', _forkRequested: true, _forkSourceId: 'c-1', _browserKey: 'bk-0000000c' };
@@ -90,8 +117,8 @@ const GROUPS = {
 
 console.log('① NOTHING CHANGES FOR A CONVERSATION WITH A NAME OF ITS OWN');
 /** every kind × every answer, a door at a time → the places where today's facts are not those of before */
-async function differ(D) {
-  const out = [], kinds = { ...KINDS, 'a copy that waits': WAITS };
+async function differ(D, all = KINDS) {
+  const out = [], kinds = { ...all, 'a copy that waits': WAITS };
   const same = (door, what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${door} · ${what}`); };
   for (const [kn, s] of Object.entries(kinds)) for (const [gn, g] of Object.entries(GROUPS)) {
     const at = `${kn} · ${gn}`;
@@ -109,19 +136,35 @@ async function differ(D) {
     let t = null; await D.OP.automationVerbs({ activeSessions: new Map([['w-1', s]]), ops: { conversationStatus: () => ({ ok: true }) } })['conversations.status']({ target: 'w-1' }, { caller: { conversationId: 'c-x' }, keyId: 'k-1', reach: (x) => { t = x; return { ok: false }; } });
     same('an automation key\'s reach', kn, t && (t.forkOf ? { forkOf: t.forkOf } : {}), BEFORE.target(s));
   }
+  // the doors that took a waiting copy for the conversation it shows: a conversation with a name of its own, or none yet, is told there as it was (what a copy is told: ②)
+  const tried = (fn) => { try { return fn(); } catch (e) { return `throws ${e.code || e.message}`; } }, like = (f, was) => (f && typeof f === 'object' && typeof was === 'object' ? pick(f, was) : f);
+  for (const [kn, k] of Object.entries(all)) {
+    const s = { ...k, agentToken: TOKEN, name: 'One' }, one = new Map([['w-1', s]]);
+    for (const [gn, g] of Object.entries(GROUPS)) {
+      const at = `${kn} · ${gn}`, tasks = storeOf(g), h = hubOf(D, one, tasks), c = h.runCaller(), who = BEFORE.vaultCaller(s, 'w-1');
+      same('a stored value\'s run', at, like(c, who), who);
+      if (who.conversationId) { const was = BEFORE.vaultFacts(s, 'w-1', tasks); same('a stored value', at, like(h.vaultUseFacts(c), was), was); }   // one with no id yet is refused before anything is asked
+      { const was = BEFORE.keyCaller(s, 'w-1', tasks); same('an automation key', at, like(h.keyCaller(), was), was); }
+      if (tasks) { const was = tried(() => BEFORE.channel(s, 'w-1', tasks)); same('a channel', at, like(tried(() => h.channelPrincipal(s, 'w-1')), was), was); }
+    }
+    const seen = [], h = hubOf(D, one), ask = signInOf(D, one, { verdict: (c) => { seen.push(c); return { decision: 'pass' }; }, revoke: (kind, keys) => { seen.push(keys); return { ok: true }; } }), was = BEFORE.signIn(s, 'w-1');
+    ask('post', '/api/agent/sign-in-notice', { headers: BEARER }); same('a sign-in', kn, like(seen[0], was), was);
+    for (const c of [was.conversationKey, 'webui:w-1', 'c-77']) { ask('delete', '/api/sign-in-notices/always/:kind', { headers: PAGE, params: { kind: 'ssh' }, query: { conversation: c } }); same('a sign-in', `${kn} · taken back for «${c}»`, [seen.at(-1), h.keyNow(c)], [BEFORE.signInKeys(s, 'w-1', c), BEFORE.signInNow(s, 'w-1', c)]); }
+  }
   return out;
 }
 {
   const d = await differ(doors()), n = (Object.keys(KINDS).length + 1) * Object.keys(GROUPS).length;
-  ok(d.length === 0, `each door hands the model what it handed before, field by field, and says the same in the journal: ${Object.keys(KINDS).length + 1} kinds of conversation × ${n / (Object.keys(KINDS).length + 1)} answers of the Task Groups' store; stopped ones at «What it may use»; a key's targets`, d.slice(0, 6));
+  ok(d.length === 0, `each door hands the model what it handed before, field by field, and says the same in the journal: ${Object.keys(KINDS).length + 1} kinds of conversation × ${n / (Object.keys(KINDS).length + 1)} answers of the Task Groups' store; stopped ones at «What it may use»; a key's targets. And, for each kind but a copy that waits: a stored value, an automation key, a channel, the sign-in notice`, d.slice(0, 6));
   // one place of the builder changed at a time → which doors tell it from before (first word of each)
   const RED = [
     ["{ browser: browserKey }", "{ browser: false }", 'no-browser-key', 'the browser\'s routes,«What it may use»'],
-    ["{ browser: browserKey }", "{ browser: true }", 'browser-key-to-all', 'a connection,a machine\'s exit,a window,a browser\'s key'],
-    [".filter((k) => k !== 'webui:');", ".filter((k) => !k.startsWith('webui:') || !own);", 'no-page-beside-an-id', 'a connection,a machine\'s exit,the browser\'s routes,«What it may use»,a window,a browser\'s key'],
-    ["windowNames(s, id === undefined || id === null ? '' : id, { browser: browserKey })", "[`webui:${id}`, browserKey && s._browserKey ? s._browserKey : ''].filter(Boolean)", 'a-window-that-went-on-keeps-its-names', 'a connection,a machine\'s exit,the browser\'s routes,«What it may use»,a window,a browser\'s key'],
+    ["{ browser: browserKey }", "{ browser: true }", 'browser-key-to-all', 'a connection,a machine\'s exit,a window,a browser\'s key,a stored value,a sign-in'],
+    [".filter((k) => k !== 'webui:');", ".filter((k) => !k.startsWith('webui:') || !own);", 'no-page-beside-an-id', 'a connection,a machine\'s exit,the browser\'s routes,«What it may use»,a window,a browser\'s key,a stored value,a sign-in'],
+    ["windowNames(s, id === undefined || id === null ? '' : id, { browser: browserKey })", "[`webui:${id}`, browserKey && s._browserKey ? s._browserKey : ''].filter(Boolean)", 'a-window-that-went-on-keeps-its-names', 'a connection,a machine\'s exit,the browser\'s routes,«What it may use»,a window,a browser\'s key,a stored value,a sign-in'],
     ["...(s._nobody ? { nobody: true } : {}),", "", 'nobody-is-not-said', 'a machine\'s exit,a window'],
-    ["`${s.backend || 'claude'}:${own}`", "`claude:${own}`", 'always-claude', 'a machine\'s exit,«What it may use»,a window'],
+    ["`${s.backend || 'claude'}:${own}`", "`claude:${own}`", 'always-claude', 'a machine\'s exit,«What it may use»,a window,an automation key,a sign-in'],
+    ["if (first && !first.startsWith('webui:')) return", "if (false) return", 'nobody-has-a-name', 'an automation key,a channel,a sign-in'],
     ["own = addressableId(s)", "own = s.claudeSessionId || s.backendSessionId || null", 'the-shown-id-its-own', 'a connection,a machine\'s exit,the browser\'s routes,«What it may use»,a window,a browser\'s key'],
     ["{ forkPending: true, forkOf: waitingForkOf(s) }", "NO_COPY", 'no-word-of-its-source', 'a connection,a machine\'s exit,the browser\'s routes,«What it may use»,an automation key\'s reach'],
     ["if (said.unread) { groupsUnreadable = true; unread = true; } else", "", 'being-read-taken-for-known', 'a connection,a machine\'s exit,the browser\'s routes,a window'],
@@ -167,6 +210,13 @@ const DOORS = {
   'the browser profiles an agent lists': async (D, s, id, to) => { const l = await asked(D, rigOf(D), s, 'get', '/api/agent/browser/profiles'), u = l.profiles.find((p) => p.id === (to === EVERYONE ? PROFILE.butX : PROFILE.X)).use; return u.you ? 'in' : u.excepted ? 'excepted' : 'not_owner'; },
   'a window': (D, s, id, to) => { const rig = rigOf(D), sid = rig.idOf(s), no = refusal(() => rig.windows.fillReach(APPS[to === EVERYONE ? 1 : 0].id, { sessionId: sid, session: rig.sessions.get(sid) })); return no ? no.code : 'in'; },
 };
+/** …and of the hub's own lines: `s` alone in the hub, asked with its own token */
+const alone = (D, s, id) => hubOf(D, new Map([[id, { ...s, agentToken: TOKEN }]]));
+Object.assign(DOORS, {
+  'a stored value': (D, s, id, to, except) => { const h = alone(D, s, id), c = h.runCaller(); if (!c.conversationId) return 'unauthorized'; /* as the run door answers one that shows no id at all, before anything is asked */ const v = GM.admits([{ door: 'vault-use', resource: 'secrets:one#secret', to, except }], h.vaultUseFacts(c)); return v.ok ? 'in' : v.code; },
+  'a channel': (D, s, id, to, except) => { const c = alone(D, s, id).channelPrincipal(s, id), row = { principal: to === EVERYONE ? { kind: 'everyone', id: '*' } : { kind: 'agent', id: X }, except }, v = F.rowVerdict(row, c); return ACL.principalApplies({ ...c }, row) !== v.ok ? 'two answers' : v.ok ? 'in' : v.code; },
+  'the sign-in «Always»': (D, s, id, to, except) => { const g = GS.create({ memory: true }), r = g.set(SINE.DOOR, 'ssh', { to, except }); if (!r.ok) throw new Error(`the row is refused: ${r.code}`); return signInOf(D, new Map([[id, { ...s, agentToken: TOKEN }]]), SINE.create({ grants: () => g, userTodos: { add: () => ({ id: 't-1' }), openItems: () => [] } }))('post', '/api/agent/sign-in-notice', { headers: BEARER, body: { tool: 'Read', kind: 'ssh', file: '~/.ssh/id_one', act: 'read' } }).decision === 'pass' ? 'in' : 'not_allowed'; },
+});
 /** → per door: `<row let in>/<row left out>` for each of WHO, in order */
 async function table(D) {
   const out = {};
@@ -174,12 +224,14 @@ async function table(D) {
   return out;
 }
 {
-  const T = doors(), t = await table(T), of = (no, waits = no) => ['in/excepted', `${waits}/excepted`, `${no}/in`, `${no}/in`, `${waits}/excepted`].join(), law = { 'a connection': of('not_granted', 'fork_pending'), 'a machine\'s exit': of('not_granted', 'fork_pending'), 'an automation key\'s reach': of('not_granted'), 'a browser profile': of('not_owner'), 'the browser profiles an agent lists': of('not_owner'), 'a window': of('not_exposed') };
-  ok(Object.keys(t).length === 6 && Object.entries(law).every(([door, want]) => t[door].join() === want), `what X was given is X's alone, and what X is left out of its copy is left out of too, while it waits; with a conversation of its own the copy is anybody (${Object.keys(law).join(' · ')}; a website login: test-vault-seed-login-own ⑦)`, t);
+  const T = doors(), t = await table(T), of = (no, waits = no) => ['in/excepted', `${waits}/excepted`, `${no}/in`, `${no}/in`, `${waits}/excepted`].join(), law = { 'a connection': of('not_granted', 'fork_pending'), 'a machine\'s exit': of('not_granted', 'fork_pending'), 'an automation key\'s reach': of('not_granted'), 'a browser profile': of('not_owner'), 'the browser profiles an agent lists': of('not_owner'), 'a window': of('not_exposed'),
+    'a stored value': of('not_granted', 'fork_pending').replace(/[^,]*$/, 'unauthorized/unauthorized'), 'a channel': of('not_granted'), 'the sign-in «Always»': of('not_allowed').replaceAll('excepted', 'not_allowed') };
+  ok(Object.keys(t).length === 9 && Object.entries(law).every(([door, want]) => t[door].join() === want), `what X was given is X's alone, and what X is left out of its copy is left out of too, while it waits; with a conversation of its own the copy is anybody (${Object.keys(law).join(' · ')}; a website login: test-vault-seed-login-own ⑦)`, t);
   const [own, dumb, unsaid] = [await table(changed("own = addressableId(s)", "own = s.claudeSessionId || s.backendSessionId || null", 'table-shown-id')), await table(changed("{ forkPending: true, forkOf: waitingForkOf(s) }", "NO_COPY", 'table-no-source')), await table(changed("forkOf: waitingForkOf(s) }", "forkOf: s.backendSessionId || s.claudeSessionId || null }", 'table-by-the-shown-id-alone'))];
-  ok(['a connection', 'a machine\'s exit', 'a browser profile', 'the browser profiles an agent lists', 'a window'].every((d) => own[d][1].startsWith('in/')), 'RED, the id it shows taken for its own: the copy is let in by what its source was given', own);
-  ok(Object.values(dumb).every((l) => /^not_\w+\/in$/.test(l[1]) && /\/in$/.test(l[4])), 'RED, no word of what it is a copy of: everyone but its source is everyone, and the copy too', dumb);
-  ok(Object.values(unsaid).every((l) => /\/excepted$/.test(l[1]) && /\/in$/.test(l[4])), 'RED, the source told by the id it shows alone: a copy that shows none yet is everyone', unsaid);
+  ok(Object.keys(own).filter((d) => d !== 'an automation key\'s reach').every((d) => own[d][1].startsWith('in/')), 'RED, the id it shows taken for its own: the copy is let in by what its source was given', own);
+  const NAMED = 'a stored value';   // that door answers a copy that shows no id yet by itself, before any row is asked
+  ok(Object.entries(dumb).every(([d, l]) => /^not_\w+\/in$/.test(l[1]) && (d === NAMED || /\/in$/.test(l[4]))), 'RED, no word of what it is a copy of: everyone but its source is everyone, and the copy too', dumb);
+  ok(Object.entries(unsaid).every(([d, l]) => /\/(?:excepted|not_allowed)$/.test(l[1]) && (d === NAMED || /\/in$/.test(l[4]))), 'RED, the source told by the id it shows alone: a copy that shows none yet is everyone', unsaid);
 
   // what a door says to a copy, and to nobody else
   const rig = rigOf(T), [, X1] = WHO.X, [, C1] = WHO['its copy that waits'], [, S1] = WHO['a stranger'], [, N1] = WHO['its copy that shows no id yet'], UNTIL = /until this copy's own conversation is known/;
@@ -211,18 +263,27 @@ async function table(D) {
   ok(L === 'page waits,page waits,page waits,page waits,c-1,c-1,c-6,c-6' && Lred === 'page,page,page,page,c-1,c-1,c-6,c-6', 'both asks of a linked VibeSpace mark a copy that waits, and nobody else; RED, unmarked', { L, Lred });
 }
 
+{
+  // what is written down of a copy goes by its page's name while it waits, and a word about X never finds the copy that shows X's id, though it stands first in the list
+  const [, X1] = WHO.X, [, C1] = WHO['its copy that waits'], both = new Map([['w-c', { ...C1, agentToken: TOKEN }], ['w-x', X1]]), named = (D) => {
+    const h = hubOf(D, both), run = h.runCaller(), key = h.keyCaller(), ch = h.channelPrincipal(both.get('w-c'), 'w-c'), kept = []; signInOf(D, both, { revoke: (k, keys) => { kept.push(...keys); return { ok: true }; } })('delete', '/api/sign-in-notices/always/:kind', { headers: PAGE, params: { kind: 'ssh' }, query: { conversation: X } });
+    return [run.conversationId, run.sessionKey, run.conv, key.conversationId, key.sessionKey, ch.id, ch.sessionKey, h.keyNow(X), kept.join('+'), h.vaultUseFacts({ conversationId: X }).conversationKeys.join('+'), h.vaultUseFacts(run).conversationKeys.join('+')].map(String); };
+  const now = named(doors()), red = named(changed("own = addressableId(s)", "own = s.claudeSessionId || s.backendSessionId || null", 'named-by-the-shown-id'));
+  ok(now.join() === 'webui:w-c,webui:w-c,null,webui:w-c,webui:w-c,webui:w-c,webui:w-c,c-1,c-1+webui:w-x,c-1+webui:w-x,webui:w-c' && red[3] === X && red[5] === X && red[8] === 'c-1+webui:w-c' && red[10] === 'c-1+webui:w-c', 'a run, a key\'s use, a channel\'s ask keep a waiting copy under its page\'s name; an «Always» taken back for X and a stored value\'s facts for X are X\'s, the copy first in the list or not. RED, by the id it shows: a key\'s use and a channel\'s ask in X\'s name, the copy found for X\'s «Always», a stored value asked for with X\'s name beside its own', { now, red });
+}
+
 console.log('③ WHO JUDGES A CALLER, BY WHOSE FACTS');
 {
   // file → [how often it judges (`admits(` / `prepareFacts(` / `hitsOf(`), how often it writes a caller's keys down, where the facts come from]
   const B = 'the builder', ROWS = {
     'src/server/connection-door.js': [1, 0, B], 'src/exit-reach.js': [1, 1, `${B}, by src/exit-proxy.js ctxFor`], 'src/exit-proxy.js': [0, 2, `${B}; what «What it may use» hands`], 'src/server/may-use.js': [1, 3, `${B}; the kept row of one that is stopped`],
-    'src/automation-keys.js': [2, 2, 'the reach: the target conversation-ops hands, its source by the builder · the use: the caller\'s own subject'], 'src/server/automation-engine.js': [5, 3, 'the caller as its door resolved it'],
+    'src/automation-keys.js': [2, 2, 'the reach: the target conversation-ops hands, its source by the builder · the use: the caller\'s own subject'], 'src/server/automation-engine.js': [5, 3, `the caller as its door resolved it, by ${B}`],
     'src/browser-login.js': [2, 4, 'what its door hands: the fill\'s (src/routes/browser.js, by the builder); the subjects of the person\'s page'], 'src/server/browser-logins.js': [4, 0, 'the same'],
     'src/browser-profiles.js': [2, 4, 'what the keeper and the routes hand; a linked VibeSpace\'s conversation by the name its side states'], 'src/server/browser-keeper.js': [0, 10, `a caller by its browser key: ${B}, by src/server/mounts-plugins-wiring.js conversationKeysIn; the record of a request`], 'src/routes/browser.js': [0, 4, B], 'src/server/browser-peer-door.js': [0, 1, 'a linked VibeSpace\'s conversation, by the name its side states'],
     'src/window-reach.js': [1, 1, 'the window engine\'s'], 'src/server/window-targets-engine.js': [1, 3, B],
-    'src/vault-use-grant.js': [1, 0, 'the run\'s'], 'src/server/vault-run-door.js': [0, 3, 'the caller as its door resolved it'], 'src/server/mounts-plugins-wiring.js': [0, 3, 'the live session, read there'], 'src/vault-job.js': [1, 1, 'a job\'s own record: its owner as it is called now'],
+    'src/vault-use-grant.js': [1, 0, 'the run\'s'], 'src/server/vault-run-door.js': [0, 3, `the caller as its door resolved it; its names by ${B}`], 'src/server/mounts-plugins-wiring.js': [0, 2, `${B}; one that no live conversation answers to, by the name its door hands`], 'src/vault-job.js': [1, 1, 'a job\'s own record: its owner as it is called now'],
     'src/channel-acl.js': [2, 1, 'one conversation id, as the asker\'s door or the roster holds it'], 'src/channel-filter.js': [7, 6, 'the same'], 'src/server/channels-engine.js': [2, 2, 'the roster\'s members'], 'src/server/channels-grants.js': [2, 2, 'the roster\'s members; the person\'s page'], 'src/server/channels-access.js': [0, 1, 'the person\'s page'],
-    'src/server/sign-in-notice.js': [1, 2, 'the asker its route resolved'], 'src/routes/sign-in-notice.js': [0, 2, 'the live session, read there'], 'src/msg-acl.js': [1, 1, 'the conversation written TO, from the roster'],
+    'src/server/sign-in-notice.js': [1, 2, `the asker its route resolved, by ${B}`], 'src/routes/sign-in-notice.js': [0, 1, B], 'src/msg-acl.js': [1, 1, 'the conversation written TO, from the roster'],
     'src/server/grants-store.js': [1, 0, 'one principal\'s rows, for the person\'s page'], 'src/server/grants-migration.js': [6, 20, 'written examples, no caller'], 'src/lib/login-grant-model.js': [1, 1, 'a preview on the page, no caller'], 'src/lib/new-session-form.js': [1, 0, 'the same'], 'src/lib/new-session-model.js': [1, 1, 'the same: a conversation that does not exist yet'],
     'src/server/window-fill-engine.js': [0, 2, 'no facts: whose card it is'], 'src/server/browser-handback.js': [0, 1, 'no facts: whose card it is'], 'src/browser-takeover-request.js': [0, 2, 'no facts: whose card it is'],
   };

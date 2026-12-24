@@ -5,6 +5,7 @@
 // instance's mode; what its program said, an opening's own word, a sandbox or an approval picked by hand, a list held unread and two asks at
 // once are judged there too. This was section ⑫g of test-automation-keys, word for word: that suite read 10294 ms with it in a whole gate
 // (run 2900a9749-20261223142738-both), so it is a suite of its own (r16213, r16309). Every law here has its red beside it, by a changed copy.
+// ⑫h beside it: a copy of a conversation that waits for its own uses no key (row B-f7b2).
 // Run: node scripts/test-automation-key-resume.mjs
 import { scratch, anchored as editAnchor } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker, verdictOf } from './lib/check.mjs';
@@ -222,5 +223,25 @@ console.log('⑫g A KEY\'S RESUME (round 561, 主开发 r16199 M1): ended and re
   // a person's own reopen is as it was
   const person = await W1.reopen.reopen({ sessionKey: one, cwd: LOOSE }, { by: 'human:me' }), pl = W1.last();
   ok(verdictOf(person.ok) && pl[1] === undefined && pl[2] === SKIP, 'a person\'s own reopen takes the instance\'s settings, as before', pl);
+}
+
+console.log('⑫h A COPY THAT WAITS USES NO KEY (row B-f7b2, 主开发 r16908 (1)): what a key does is written down under its caller\'s conversation, and the copy has none of its own yet');
+{
+  const EF = 'src/server/automation-engine.js', RF = 'src/routes/automation.js', srcOf = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const COPY = caller({ conversationId: 'webui:sess-9-1793500000000', sessionKey: 'webui:sess-9-1793500000000', forkPending: true, forkOf: 'conv-1' });
+  const scene = async (tag, { eng = ENG, routes = R(RF) } = {}) => {
+    const w = await mkWorld('copy-' + tag, { E: eng }), k = w.engine.mint({ name: 'keeper', scopes: ['conversations.rename'] }); w.engine.grant(k.key.id, ['everyone:*'], { reach: 'instance' });
+    const use = async (who) => { const r = await w.engine.use({ caller: who, verb: 'conversations.rename', args: { name: 'x' } }); return r.ok ? 'ok' : r.code; };
+    const may = (forkOf) => w.engine.mayUseFor({ conversationKeys: [forkOf ? COPY.conversationId : 'conv-1'], ...(forkOf ? { forkOf } : {}) }).map((r) => (r.ok ? 'ok' : r.code)).join();
+    const list = (who) => { const at = {}, app = new Proxy({}, { get: (_, verb) => (p, ...h) => { at[`${verb} ${p}`] = h.pop(); } }); routes.registerAutomationRoutes(app, { engine: w.engine, callerOf: () => who });
+      let st = 200, said = null; const res = { set() { return res; }, status(n) { st = n; return res; }, json(b) { said = b; return res; } }; at['get /api/agent/automation/keys']({ headers: { authorization: 'Bearer vsst_' + 'a-copy' }, query: {} }, res); return `${st} ${said.code || said.keys.map((x) => x.name).join()}`; };
+    return { use: [await use(caller()), await use(COPY)].join(), ran: w.renamed.length, cards: (w.userTodos.snapshot().open || []).length, may: [may(null), may('conv-1')].join(), list: [list(caller()), list(COPY)].join() };
+  };
+  const now = await scene('now'), LAW = { use: 'ok,fork_pending', ran: 1, cards: 0, may: 'ok,fork_pending', list: '200 keeper,409 fork_pending' };
+  ok(JSON.stringify(now) === JSON.stringify(LAW), 'a key granted to every conversation: its source uses it; the copy is refused by name, nothing ran and no card is filed; «What it may use» says the same of it, and its list of keys is that refusal, never an empty list', now);
+  const REDS = [['use', { eng: M.load(EF, editAnchor(srcOf(EF), "    if (caller && caller.forkPending) return done(named('fork_pending'));", '', EF), 'copy-uses') }, { ...LAW, use: 'ok,ok', ran: 2 }],
+    ['page', { eng: M.load(EF, editAnchor(srcOf(EF), "if (v.ok && F.forkOf) out.push({ ...base, ok: false, code: 'fork_pending' });", 'if (false) { }', EF), 'copy-page') }, { ...LAW, may: 'ok,ok' }],
+    ['list', { routes: M.load(RF, editAnchor(srcOf(RF), "    if (caller.forkPending) return answer(res, { ok: false, code: 'fork_pending' });", '', RF), 'copy-list') }, { ...LAW, list: '200 keeper,200 keeper' }]];
+  for (const [tag, o, want] of REDS) { const g = await scene(tag, o); ok(JSON.stringify(g) === JSON.stringify(want), `RED (${tag}): without its line the copy is served there, and nothing else moves`, g); }
 }
 report();

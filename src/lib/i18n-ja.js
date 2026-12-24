@@ -7483,6 +7483,7 @@ export default {
   "Each conversation sees and drives only its own tabs through a mediated CDP endpoint; while you drive, its input and navigation are refused.": "各会話は仲介された CDP エンドポイントを通じて自分のタブだけを見て操作します。あなたが操作している間、その入力とナビゲーションは拒否されます。",
   "Who can use it": "使える会話",
   "not open to this conversation": "この会話には開かれていません",
+  "not until this copy’s own conversation is known": "このコピー自身の会話が確定するまでは使えません", // row B-f7b2
   "If a browser profile is signed in to {site}, it can be used instead of a new sign-in.": "{site} にサインイン済みのブラウザプロファイルがあれば、新しいサインインの代わりに使えます。",
   "Allow this conversation to use one": "この会話にどれかを使わせる",
   "Any of your conversations can use this browser and its logins — one browser, each conversation in its own tab.": "あなたのどの会話もこのブラウザとそのログインを使えます — ブラウザは 1 つ、各会話は自分のタブで動きます。",

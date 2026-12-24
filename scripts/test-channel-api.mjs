@@ -424,6 +424,19 @@ const B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
   ok(gateOf(r.ok) && r.status === 200, '"always allow this call shape" runs the next call of the same shape (ids as *) at once', r.code);
   r = await api.call(B, { cred: 'lark-1', method: 'POST', path: '/open-apis/docx/v1/documents/doxBBBB2222/blocks', body: '{}' });
   ok(r.code === 'api_not_granted', 'the shape is per conversation (another conversation has no grant at all here)');
+  // row B-f7b2 (主开发 r16908 (1)): A COPY THAT WAITS FOR ITS OWN CONVERSATION reads as everyone may, and where its call would need the user's word it is refused by name: nothing sent,
+  // nothing filed (its card and its receipt would go by a name it is about to lose). What its source alone was given is not its own, and the refusal says so
+  { const COPY = { kind: 'agent', id: 'webui:sess-copy-1', forkOf: 'conv-A', name: 'Agent A', groups: [] }, W1 = { cred: 'lark-1', method: 'POST', path: '/open-apis/docx/v1/documents/doxAAAA1111/blocks', body: '{"title":"copy"}' };
+    const scene = async (Mod) => { const e2 = fakeEngine(), a2 = mkOrch(Mod, e2, fs.mkdtempSync(path.join(tmpRoot, 'd-'))), code = async (who, q) => { const x = await a2.call(who, q); return x.ok ? 'ok' : x.code; };
+      await a2.setTiers('lark-1', [{ principal: { kind: 'everyone', id: '*' }, tier: 'write-ask', allWrite: true }]);
+      const read = await code(COPY, { cred: 'lark-1', method: 'GET', path: '/open-apis/b' }), n = seen.length, w = await a2.call(COPY, W1), filed = a2.pending().length, other = await code(B, W1);
+      await a2.setTiers('lark-1', [{ principal: { kind: 'agent', id: 'conv-A' }, tier: 'write-ask' }]);
+      const no = await a2.call(COPY, { cred: 'lark-1', method: 'GET', path: '/open-apis/b' }), nowhere = await a2.call(COPY, { cred: 'nope', method: 'GET', path: '/x' }), str = await a2.call(B, { cred: 'lark-1', method: 'GET', path: '/open-apis/b' });
+      return { read, write: w.code, sent: seen.length - n, filed, other, sourceOnly: no.code, says: /what was approved for the conversation it was made from is not approved for it/.test(no.error || ''), oneAnswer: no.error === nowhere.error, stranger: str.code, strangerHears: str.error === no.error, why: no.error }; };
+    const cp = await scene(ORCH), rd = await scene(MUT.load('src/server/channel-api.js', mutate(OSRC, "    if (vd.action === 'propose' && !underHour && ctx.forkOf) {", '    if (false) {'), 'copy-files-a-card'));
+    ok(cp.read === 'ok' && cp.write === 'fork_pending' && cp.sent === 0 && cp.filed === 0 && cp.other === 'api_pending', 'row B-f7b2: every conversation may read and ask to write: a copy that waits reads; its write is refused by name, nothing sent and no card; another conversation\'s same write waits for its card', cp);
+    ok(cp.sourceOnly === 'api_not_granted' && cp.says && cp.oneAnswer && cp.stranger === 'api_not_granted' && !cp.strangerHears, '…what its source alone was given is not given to it: the answer to anyone without access, with the one sentence more, the same for a credential that is not there', cp);
+    ok(rd.write === 'api_pending' && rd.filed === 1, 'RED (B-f7b2): without the line the copy\'s write files a card in the name it is about to lose', rd); }
   r = await api.call(A, { cred: 'lark-1', method: 'DELETE', path: '/open-apis/docx/v1/documents/doxBBBB2222' });
   ok(r.code === 'api_pending' && r.proposal.sensitive === 'delete' && r.proposal.offersAlways === false, 'DELETE is always a proposal, never "always allow"', r.proposal);
   const sh = api.ownerView().creds[0].shapes;

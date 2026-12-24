@@ -67,6 +67,7 @@ const WORDS = Object.freeze({
   ended_by_person: 'a person ended that conversation', effort_by_person: 'a worker\'s effort is the person\'s to set', permission_by_person: 'what a worker may do without asking is the person\'s to set', asks_by_person: 'a worker\'s open question is the person\'s to answer',   // (src/team-key.js: `why` says the way that is open)
   plan_moved: 'what a worker may do there without asking is not what the person confirmed', folder_differs: 'that folder has settings of its own', agent_no_line: 'the team has no such worker there', plan_unread: 'what a worker may do there without asking could not be read',   // (src/team-line.js)
   TASK_GROUPS_UNREAD: 'the Task Groups could not be read just now',
+  fork_pending: 'this conversation is a copy, and until this copy\'s own conversation is known it uses no automation key: nothing was done. It becomes known by itself: try again in a moment',   // row B-f7b2
   // the manager design's piece 4 (conversations.resume) — the answer's `why` says which and the door
   not_ended: 'that conversation is running', archived: 'that conversation is archived',
   needs_a_page: 'that conversation resumes only in a window a person opens',
@@ -173,6 +174,7 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
     res.set('Cache-Control', 'no-store');
     const caller = callerFrom(req, res);
     if (!caller) return;
+    if (caller.forkPending) return answer(res, { ok: false, code: 'fork_pending' });   // row B-f7b2: as a use is answered, never an empty list
     const keys = engine.keysFor(caller), h = typeof engine.held === 'function' ? engine.held() : null;   // r3104 (a): while held, the hold's words — never an empty key list
     if (h) answer(res, { ok: false, code: 'automation_unread', why: h.why });   // r3285 (9): by its code, 503
     else res.json({ ok: true, keys, verbs: A.SCOPES.map((s) => ({ verb: s.verb, billed: s.billed })) });

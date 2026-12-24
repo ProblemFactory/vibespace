@@ -16,7 +16,7 @@
 //                                    may use): the conversation leaves the door's grants row (the store's one writer); its next key
 //                                    read is asked again. The person's alone, as the answer.
 const { sameToken } = require('../pairing-token.js');
-const { agentTokenOf, windowScope, windowKeys } = require('../window-standing.js');   // the one reader of the token a window's agent hands, and what the window's name stands for (row B-0848)
+const { agentTokenOf, windowScope } = require('../window-standing.js');   // the one reader of the token a window's agent hands, and what the window's name stands for (row B-0848)
 const { personOnlyDoor } = require('./account-tails.js');
 
 const BODY_MAX = 4096;   // {tool, kind, file, act} is a few hundred bytes: the door's own bound, under the app's parser
@@ -41,7 +41,7 @@ function namesAnother(b, c) {
 }
 
 function register(app, { engine, activeSessions, machineOf = () => null, log = () => { } }) {
-  const GM = require('../grant-model.js');
+  const CF = require('../caller-facts.js');   // row B-f7b2: who the caller is, by the one builder: a copy that waits is called by its page's name, never by the id it shows
   const tokenOf = (req) => agentTokenOf(req, { body: false });
   /** the vsst_'s conversation → { conversationKey, conversationKeys (the grant model's one spelling), sessionKey (the For-you
    *  item's key), name, remote, machine (unit 2a: a paired machine's name from the hosts store — never its address; null when it has
@@ -51,13 +51,11 @@ function register(app, { engine, activeSessions, machineOf = () => null, log = (
     if (!token.startsWith('vsst_')) return null;
     for (const [id, s] of activeSessions) {
       if (!s || !sameToken(token, s.agentToken)) continue;
-      const cid = s.backendSessionId || s.claudeSessionId || null;
-      const wid = s._webuiId || id;
-      const keys = windowKeys(s, wid), at = `webui:${windowScope(s, wid)}`;   // row B-0848: a window that went on with another conversation is not known by its name; one that is nobody files its card under this going-on of it, and only this one's
+      const wid = s._webuiId || id, { conversationKeys: keys, forkOf } = CF.namesOf(s, wid), at = `webui:${windowScope(s, wid)}`;   // row B-0848: a window that went on with another conversation is not known by its name; one that is nobody files its card under this going-on of it, and only this one's
       const remote = !!(s._dialDeviceId || (s.host && s.host !== 'local'));
       let machine = null;
       if (remote) { try { const m = machineOf(s); machine = typeof m === 'string' && m.trim() && !CONTROL.test(m) ? m.trim().slice(0, 60) : null; } catch { machine = null; } }
-      return { conversationKey: s._nobody ? at : GM.conversationKeyOf(s, wid), conversationKeys: s._nobody ? [at] : keys, ...(s._nobody ? { nobody: true } : {}), sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, name: s.name || s.webuiName || null, remote, machine, hostId: remote && s.host ? String(s.host) : null, deviceId: remote && s._dialDeviceId ? String(s._dialDeviceId) : null, session: s, wid: id };
+      return { conversationKey: s._nobody ? at : keys[0], conversationKeys: s._nobody ? [at] : keys, ...(forkOf ? { forkOf } : {}), ...(s._nobody ? { nobody: true } : {}), sessionKey: CF.askerOf(s, wid).sessionKey, name: s.name || s.webuiName || null, remote, machine, hostId: remote && s.host ? String(s.host) : null, deviceId: remote && s._dialDeviceId ? String(s._dialDeviceId) : null, session: s, wid: id };
     }
     return null;
   }
@@ -67,7 +65,7 @@ function register(app, { engine, activeSessions, machineOf = () => null, log = (
     if (!c || c.length > 200 || CONTROL.test(c)) return [];
     for (const [id, s] of activeSessions) {
       if (!s) continue;
-      const keys = windowKeys(s, s._webuiId || id);
+      const keys = CF.namesOf(s, s._webuiId || id).conversationKeys;
       if (keys.includes(c)) return keys;
     }
     return [c];

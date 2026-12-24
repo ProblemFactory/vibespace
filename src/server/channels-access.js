@@ -4568,10 +4568,10 @@ function create(engineCtx) {
    *     answers: [may-use-model answer rows under each account (`parent`)] }
    */
   function mayUseFor(facts = {}) {
-    const cid = facts.cid ? String(facts.cid) : '';
+    const cid = String(facts.cid || (facts.conversationKeys || [])[0] || '');   // row B-f7b2: one with no id of its own is asked by its page's name, as the channel door asks it
     const groups = (facts.groupIds || []).map(String), inh = (facts.inheritedGroupIds || []).map(String);   // lane lg-group-parents: + the lineage
-    const ctx = { kind: 'agent', id: cid, groups, inheritedGroups: inh, ...(facts.groupsUnreadable ? { groupsUnreadable: true } : {}) };   // THE channel door's asker (channel-acl / channel-filter) — the facts' hold rides it (the follow's census: an unread list is never «in no group»)
-    const RF = { conversationKey: cid, groupIds: groups, inheritedGroupIds: inh, groupsUnreadable: !!facts.groupsUnreadable };
+    const ctx = { kind: 'agent', id: cid, groups, inheritedGroups: inh, ...(facts.groupsUnreadable ? { groupsUnreadable: true } : {}), ...(facts.forkOf ? { forkOf: String(facts.forkOf) } : {}) };   // THE channel door's asker (channel-acl / channel-filter) — the facts' hold rides it (the follow's census: an unread list is never «in no group»)
+    const RF = { conversationKey: cid, groupIds: groups, inheritedGroupIds: inh, groupsUnreadable: !!facts.groupsUnreadable, forkOf: facts.forkOf || null };
     const VIA = { agent: 'conversation', group: 'group', everyone: 'everyone' };
     const best = (ps) => ps.find((p) => p.kind === 'agent') || ps.find((p) => p.kind === 'group') || ps[0];
     const okOf = (ps, extra = {}) => { const b = best(ps); return { ok: true, via: VIA[b.kind] || 'unknown', ...(b.kind === 'group' ? { groupId: String(b.id) } : {}), ...extra }; };

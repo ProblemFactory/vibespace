@@ -285,6 +285,7 @@ const CODES = Object.freeze({
   team_no_key: 409, say_which: 409, team_key: 403, team_key_only: 403, team_worker: 403, team_resting: 409, team_gone: 409, ended_by_person: 409, effort_by_person: 403, permission_by_person: 403, asks_by_person: 403,
   // …and the line a worker starts under (src/team-line.js): not what the person confirmed any more · a folder with settings of its own · nobody was shown one · not read
   plan_moved: 409, folder_differs: 409, agent_no_line: 409, plan_unread: 409,
+  fork_pending: 409,   // row B-f7b2: a copy whose own conversation is not known yet uses no key
   // lane grants-unify: the owner LEFT THIS CONVERSATION OUT of the Task Group grant (or the reach) that would have covered it
   excepted: 403,
   // lane key-grant-everyone r2: the caller's Task Groups could not be read while a grant's Task Group (in `to` or «除了»)

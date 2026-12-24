@@ -903,7 +903,9 @@ vibespace-channels api log <cred>                # your own calls on that creden
   message in your next turn.
 - Refusals name the next step: `api_not_granted` (ask the user to grant API access on the account), `api_tier_read`,
   `api_budget` (30 calls a minute, 1 000 a day per conversation, and the account's own minute — wait the seconds it
-  names), `api_host_refused`, `api_header_refused`, `api_body_too_large`, `api_cred_expired`.
+  names), `api_host_refused`, `api_header_refused`, `api_body_too_large`, `api_cred_expired`, `fork_pending` (this
+  conversation is a copy whose own conversation is not known yet: a call that needs the user's approval files nothing,
+  one your tier runs without the user runs as ever; ask again in a moment).
 - A vendor redirect is judged like your call before anything is sent there: followed only on the same host, when your
   tier runs the target without the user and it does no more than your call. Otherwise `api_redirect_unjudged` names
   where the vendor pointed and why; call that path yourself if you still mean it (it is judged like any call).

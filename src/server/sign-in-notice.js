@@ -194,7 +194,7 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
     const g = G();
     if (!g || typeof g.rowsFor !== 'function') return false;
     let v;
-    try { v = GM.admits(g.rowsFor(DOOR, kind), { conversationKeys: keysOf(caller) }); } catch { return false; }
+    try { v = GM.admits(g.rowsFor(DOOR, kind), { conversationKeys: keysOf(caller), forkOf: caller.forkOf || null }); } catch { return false; }
     if (!v || v.ok !== true || (caller.nobody && v.entry && v.entry.kind !== 'conversation')) return false;   // (row B-0848: a window that is nobody: by an answer for this very window alone)
     // a row written under the conversation's webui key (before it had its lasting id) is RE-KEYED to that id now — so the person
     // still sees and takes it back once this conversation is no longer live (r7031 (3))
@@ -242,7 +242,8 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
     if (!kindOf(kind)) { log(`[sign-in] an unknown kind was asked (${String(kind).slice(0, 20).replace(/[^\w-]/g, '?')}) — the step passes`); return { decision: 'pass' }; }
     const how = ACTS.includes(act) ? (kind === 'ssh' && act === 'print' ? 'name' : act) : 'name';
     if (!fileFits(kind, file, how)) return { decision: 'pass' };
-    const ck = caller.conversationKey, pair = pairOf(ck, kind), t = now();
+    // row B-f7b2: what was asked, allowed once or refused while the conversation had no id of its own stands under its page's name: the first of its names under which something stands, else the one it has now
+    const ck = caller.conversationKey, pair = keysOf(caller).map((k) => pairOf(k, kind)).find((p) => open.has(p) || once.has(p) || saidNo.has(p)) || pairOf(ck, kind), t = now();
     if (alwaysFor(caller, kind)) return { decision: 'pass' };
     if (once.has(pair)) { const until = once.get(pair); once.delete(pair); if (until > t) { log(`[sign-in] ${ck}: an allow-once pass spent (${kind})`); return { decision: 'pass' }; } }
     const no = saidNo.get(pair);
@@ -268,7 +269,7 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
       });
       rec.todoId = it && it.id;
     } catch (e) { log(`[sign-in] ${ck}: the card could not be filed in For you (${e.message}) — the step passes`); return { decision: 'pass' }; }
-    open.set(pair, rec); byAsk.set(askId, rec);
+    open.set(pairOf(ck, kind), rec); byAsk.set(askId, rec);
     log(`[sign-in] ${ck}${machineId ? ' on ' + machineId : ''}: ${kind === 'ssh' ? 'an ssh key' : `a ${kind} credential`} was named by ${rec.tool} — held, the owner asked (${noticeId})`);
     return { decision: 'deny', reason: denyWords({ file, noticeId, act: how, machine, kind, tool }), noticeId };
   }

@@ -1908,7 +1908,7 @@ const _namedFacts = new WeakMap();  // ctx → its facts as the model last prepa
 const NO_GROUPS = Object.freeze([]);
 function namedFactsOf(ctx) {
   const held = ctx.groupsUnreadable === true || ctx.inheritedGroups === null;   // THE STORE HELD UNREAD (lane bl-windows): a fact the hub's principal carries — the groups UNKNOWN, never «in none» (a row's except)
-  const F = GM.prepareFacts({ conversationKey: str(ctx.id), groupIds: Array.isArray(ctx.groups) ? ctx.groups : NO_GROUPS, inheritedGroupIds: Array.isArray(ctx.inheritedGroups) ? ctx.inheritedGroups : NO_GROUPS, ...(held ? { groupsUnreadable: true } : {}) }, _namedFacts.get(ctx));
+  const F = GM.prepareFacts({ conversationKey: str(ctx.id), groupIds: Array.isArray(ctx.groups) ? ctx.groups : NO_GROUPS, inheritedGroupIds: Array.isArray(ctx.inheritedGroups) ? ctx.inheritedGroups : NO_GROUPS, ...(held ? { groupsUnreadable: true } : {}), forkOf: ctx.forkOf || null }, _namedFacts.get(ctx));   // forkOf (row B-f7b2): what a copy that waits is a copy of
   _namedFacts.set(ctx, F);
   return F;
 }

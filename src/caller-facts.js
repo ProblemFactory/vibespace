@@ -29,7 +29,7 @@ const GM = require('./grant-model.js');
 const { addressableId, liveForkPending, waitingForkOf } = require('./claude-lock-capture.js');
 const { windowNames } = require('./window-standing.js');   // row B-0848: what carries a window's name
 
-/** Each name once. None is dropped for its form: an id no grant row can hold (an OpenCode conversation's `ses_…`) is this conversation's name all the same, and it finds its own things by it */
+/** Each name once, none dropped for its form: whether a grant row can hold it is the model's to say */
 const spelled = (keys) => [...new Set(keys.filter((k) => k !== undefined && k !== null && k !== '').map(String))];
 const NO_COPY = Object.freeze({ forkPending: false, forkOf: null });
 
@@ -46,6 +46,15 @@ function namesOf(session, id, { browserKey = false } = {}) {
  *  first): no copy waits there, and it has no page */
 function namesOfStopped({ id = null, backend = null, browserKey = null } = {}) {
   return { conversationKeys: spelled([id, browserKey]), sessionKeys: id ? [`${backend || 'claude'}:${id}`] : [], ...NO_COPY };
+}
+
+/** THE ONE NAME A DOOR KEEPS ITS CALLER UNDER where it writes something down of it (a key's use, a budget, a card): its own id. A copy
+ *  that waits goes by its page's name, never by the id it shows, `forkPending` and `forkOf` beside it. One that has no id yet and is no copy has no such name
+ *  (null): the door says so by its own word, as it did */
+function askerOf(session, id) {
+  const { sessionKeys: [first = null], forkPending, forkOf } = namesOf(session, id);
+  if (first && !first.startsWith('webui:')) return { conversationId: first.slice(first.indexOf(':') + 1), sessionKey: first };
+  return forkPending ? { conversationId: first, sessionKey: first, forkPending, forkOf } : { conversationId: null, sessionKey: null };
 }
 
 const idsOf = (list) => (Array.isArray(list) ? list : []).map((g) => (g && typeof g === 'object' ? g.id : g)).filter((g) => g !== undefined && g !== null && g !== '').map(String);
@@ -66,4 +75,4 @@ function callerFacts(session, id, { groupsOf = null, lineageOf = null, browserKe
   return { ...namesOf(s, id, { browserKey }), groupIds, inheritedGroupIds, groupsUnreadable, unread };
 }
 
-module.exports = { namesOf, namesOfStopped, callerFacts };
+module.exports = { namesOf, namesOfStopped, askerOf, callerFacts };

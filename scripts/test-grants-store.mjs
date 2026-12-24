@@ -594,7 +594,7 @@ console.log('⑪ lane lg-group-parents: every wired door — a parent\'s grant a
   const PENDING = [];   // lane lg-group-parents U3d: every door is wired (the automation doors last, on B-3190's tip)
   const listed = [...EXEMPT, ...PENDING];
   const walk = (d) => fs.readdirSync(path.join(REPO, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'node_modules' ? [] : walk(path.join(d, e.name))) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []));
-  const ASKS = /grant-model(?:\.js)?'\)|GM\.(?:admits|prepareFacts|hitsOf)\(/;
+  const ASKS = /(?:grant-model|caller-facts)(?:\.js)?'\)|GM\.(?:admits|prepareFacts|hitsOf)\(/;   // (row B-f7b2: a door that takes its facts from the one builder asks it too)
   // U3b: every file is read — a facts-shaped line (groupIds beside a caller's keys or the fault flag) counts in a file that never
   // imports the model too (src/routes/browser.js builds a web login's facts for src/browser-login.js). THE LINE TEST (the U3a
   // read, 5): `groupIds:` or the shorthand `{ …, groupIds, … }` names a caller's groups; it CARRIES the lineage only when the

@@ -156,7 +156,7 @@ const NO_GROUPS = Object.freeze([]);
 // carries (`groupsUnreadable`, src/server/groups-hold.js); this pure judge reads only its arguments
 function factsFor(ctx) {
   const held = ctx.groupsUnreadable === true || ctx.inheritedGroups === null;   // lane lg-group-parents (the restack's cure): + a lineage that could not be read (null) is unknown by name
-  const F = GM.prepareFacts({ conversationKey: String(ctx.id), groupIds: Array.isArray(ctx.groups) ? ctx.groups : NO_GROUPS, inheritedGroupIds: Array.isArray(ctx.inheritedGroups) ? ctx.inheritedGroups : NO_GROUPS, ...(held ? { groupsUnreadable: true } : {}) }, _facts.get(ctx));
+  const F = GM.prepareFacts({ conversationKey: String(ctx.id), groupIds: Array.isArray(ctx.groups) ? ctx.groups : NO_GROUPS, inheritedGroupIds: Array.isArray(ctx.inheritedGroups) ? ctx.inheritedGroups : NO_GROUPS, ...(held ? { groupsUnreadable: true } : {}), forkOf: ctx.forkOf || null }, _facts.get(ctx));   // forkOf (row B-f7b2): what a copy that waits is a copy of
   _facts.set(ctx, F);
   return F;
 }

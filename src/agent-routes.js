@@ -2450,7 +2450,8 @@ const groupsOfPrincipal = (p) => ({ groups: p.groups, inheritedGroups: p.inherit
  *  built-in Agents adapter's reach — msg-acl's answer, the same one
  *  vibespace-msg gets — crosswalked by the engine (§12.3). */
 function channelPrincipal(s, id) {
-  const cid = s.claudeSessionId || s.backendSessionId || null;
+  // row B-f7b2: a copy that waits goes by its page's name and says what it is a copy of (`forkOf`, read for «left out» alone; never part of a stored principal), never by the id it shows
+  const asker = require('./caller-facts.js').askerOf(s, id), cid = asker.forkPending ? null : asker.conversationId;
   const myGroups = _myGroupIds(s, id);
   let endpoints = null;   // the other conversations, looked up where the Agents adapter's reach is asked and nowhere else
   // lane lg-group-parents U3c: the ancestors of those groups (the ONE reader) — the channel doors' lineage; `groups` stays own
@@ -2458,10 +2459,10 @@ function channelPrincipal(s, id) {
   let inheritedGroups = [];
   try { inheritedGroups = tasks.grantGroupsOf(myGroups).inherited; } catch { inheritedGroups = null; }   // the restack's cure: a lineage that cannot be read is UNKNOWN (the channel facts read null as groupsUnreadable), never «no parents»
   return {
-    kind: 'agent', id: cid || `webui:${id}`, name: s.name || null, groups: myGroups, inheritedGroups, ...(require('./server/groups-hold.js').fact()),   // THE STORE HELD UNREAD (lane bl-windows): the hub's fact, for the channel judges
+    kind: 'agent', id: cid || `webui:${id}`, ...(asker.forkOf ? { forkOf: asker.forkOf } : {}), name: s.name || null, groups: myGroups, inheritedGroups, ...(require('./server/groups-hold.js').fact()),   // THE STORE HELD UNREAD (lane bl-windows): the hub's fact, for the channel judges
     // lane chat-needs-you-card: the CONVERSATION's own key — a request the engine files under 'channels' names it (`about`),
     // so its chat draws the card; never part of a stored principal (every record builds its own {kind, id, name})
-    sessionKey: (() => { try { return sessionStatusKey(s, id); } catch { return `webui:${id}`; } })(),
+    sessionKey: (() => { try { return sessionStatusKey(s, id); } catch { return `webui:${id}`; } })(), ...(asker.forkPending ? { sessionKey: asker.sessionKey } : {}),   // …a copy that waits: its own page's
     // row B-574d: its Task Groups, and whom it reaches by them, as they are when somebody asks (a proposal, behind the write of its files): the ones above are a copy from when the request came
     groupsNow: () => groupsOfPrincipal(channelPrincipal(s, id)),
     msgLevelFor: (targetCid) => {
@@ -3044,7 +3045,7 @@ app.get('/api/agent/channels/watches', (req, res) => {
 const rawApi = () => { const c = channelsEngine(); return c && c.rawApi ? c.rawApi : null; };
 // lane inline-receipts-compose-api: the API proposals' cards (src/server/channel-api-cards.js) — `collect` = the CLI waiting on one
 const apiCardsOf = () => { const c = channelsEngine(); return c && c.apiCards && typeof c.apiCards.collect === 'function' ? c.apiCards : null; };
-const API_STATUS = Object.freeze({ api_unread: 503, owner_unread: 503, owner_not_shown: 409, api_rclone_refused: 400, 'spawn-failed': 503, 'mount-unreadable': 409, api_rclone_failed: 502, cwd_refused: 400, hidden_chars: 400, storage_blocked: 503, storage_busy: 429, storage_limited: 503, place_busy: 503, mode_changes_nothing: 403, mode_keeps_folder: 403, device_road_later: 403, 'mount-gone': 404, vault_locked: 423, groups_unreadable: 503, api_groups_unread_bound: 503, api_stream_head: 400, api_stream_empty: 502, api_stream_slow: 504, api_stream_stopped: 409, api_stream_write: 400, api_stream_mount: 400, api_stream_off: 409, api_stream_needs_approval: 409, api_stream_too_large: 413, api_stream_disk: 507, api_stream_broken: 502, api_stream_gone: 410, api_file_removed_with_account: 410, api_file_gone: 410, api_not_granted: 403, api_tier_read: 403, api_pending: 202, api_host_refused: 400, api_header_refused: 400, api_bad_request: 400, api_body_too_large: 413, api_budget: 429, api_redirect_unjudged: 502, api_redirect_loop: 502, api_cred_expired: 409, api_cred_unsupported: 409, api_vendor_unreachable: 502, 'not-found': 404, 'store-blocked': 503 });   // B-f276 (r3230's table): a held store's refusal by name, never a 500
+const API_STATUS = Object.freeze({ api_unread: 503, fork_pending: 409, owner_unread: 503, owner_not_shown: 409, api_rclone_refused: 400, 'spawn-failed': 503, 'mount-unreadable': 409, api_rclone_failed: 502, cwd_refused: 400, hidden_chars: 400, storage_blocked: 503, storage_busy: 429, storage_limited: 503, place_busy: 503, mode_changes_nothing: 403, mode_keeps_folder: 403, device_road_later: 403, 'mount-gone': 404, vault_locked: 423, groups_unreadable: 503, api_groups_unread_bound: 503, api_stream_head: 400, api_stream_empty: 502, api_stream_slow: 504, api_stream_stopped: 409, api_stream_write: 400, api_stream_mount: 400, api_stream_off: 409, api_stream_needs_approval: 409, api_stream_too_large: 413, api_stream_disk: 507, api_stream_broken: 502, api_stream_gone: 410, api_file_removed_with_account: 410, api_file_gone: 410, api_not_granted: 403, api_tier_read: 403, api_pending: 202, api_host_refused: 400, api_header_refused: 400, api_bad_request: 400, api_body_too_large: 413, api_budget: 429, api_redirect_unjudged: 502, api_redirect_loop: 502, api_cred_expired: 409, api_cred_unsupported: 409, api_vendor_unreachable: 502, 'not-found': 404, 'store-blocked': 503 });   // B-f276 (r3230's table): a held store's refusal by name, never a 500
 const apiAnswer = (res, r) => {
   const { touch, ...out } = r || {};
   if (out.ok) return res.json(out);
