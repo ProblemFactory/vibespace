@@ -28,7 +28,7 @@ import { copiesCensus } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { require, REPO, fail, pass, ck, quietSync, quiet, NOW, S, reading, LIVE, WALLED, PAYING, ENG_REL, engMod, AccountManager, world, OPUS, M, onLink, srcP, SRC_P, engText, onBill, holder, cold, conv, target, countOfKey, countOf, until, page, restartedSaid } from './pool-never-bill-world.mjs';   // THE ONE WORLD of the suite and its fast twin (B-7e49, 主开发 r11415)
+import { require, REPO, fail, pass, ck, quietSync, quiet, NOW, S, reading, LIVE, WALLED, PAYING, ENG_REL, engMod, AccountManager, world, OPUS, M, onLink, srcP, SRC_P, engText, onBill, holder, cold, conv, target, countOfKey, countOf, until, page, pageSaysYes, restartedSaid } from './pool-never-bill-world.mjs';   // THE ONE WORLD of the suite and its fast twin (B-7e49, 主开发 r11415)
 const CREDITS_SPENT = { credits: true, u5: 0.1, u7: 0.99 }, CREDITS_LIVE = { credits: true, u5: 0.1, u7: 0.4 };   // r5570: a credits member past its quota, and the same after its reset
 const PAYING_OUT = { paying: true, u5: 0.1, u7: 0.99 };   // a paying member past its quota (overage in use, its week spent): a pin on it «cannot serve» by the bars
 
@@ -678,9 +678,9 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   // the page that has it open — and a second connected page that does not
   { const other = page(), shows = page(), w = cold(engMod, { extra: { wss: { clients: new Set([other, shows]) } } }), sid = 'sess-rs-page';
     conv(w, sid, { page: shows }); const c0 = countOf(w, sid);
-    const r = quietSync(() => w.eng.sendColdRestart(w.P, target(sid)));
-    ck(`㉔ a page that has the conversation OPEN keeps its own restart: THAT page alone is asked (${shows.sent.length}), a second connected page is not (${other.sent.length}), the hub ends nothing, ONE count (${c0} → ${countOf(w, sid)})`,
-      r.page.length === 1 && r.hub.length === 0 && shows.sent.length === 1 && /"type":"pool-auto-switched"/.test(shows.sent[0]) && other.sent.length === 0 && holder.road.ended.length === 0 && countOf(w, sid) === c0 + 1, r); }
+    const r = quietSync(() => w.eng.sendColdRestart(w.P, target(sid))), atAsk = countOf(w, sid), yes = quietSync(() => pageSaysYes(w, shows));   // B-4b27: counted when the page makes it
+    ck(`㉔ a page that has the conversation OPEN keeps its own restart: THAT page alone is asked (${shows.sent.length}), a second connected page is not (${other.sent.length}), the hub ends nothing, ONE count, at the page's yes (${c0} → ${atAsk} → ${countOf(w, sid)})`,
+      r.page.length === 1 && r.hub.length === 0 && shows.sent.length === 1 && /"type":"pool-auto-switched"/.test(shows.sent[0]) && other.sent.length === 0 && holder.road.ended.length === 0 && yes && atAsk === c0 && countOf(w, sid) === c0 + 1, r); }
   // no page: the hub, inside its place in the line
   { const w = cold(), sid = 'sess-rs-hub'; conv(w, sid); const c0 = countOf(w, sid);
     const r = quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { model: 'deepseek-chat' })));
@@ -732,11 +732,11 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     // the page's twin: a page has it open and its member is already gone (held on D)
     const pageTwin = async (E) => { const pg = page(), w = cold(E, { extra: { wss: { clients: new Set([pg]) } } }), sid = 'sess-rs-page-gone'; conv(w, sid, { page: pg }); const D = w.id.D, c0 = countOfKey(w, D);
       heldOn(w, sid, D); unplace(w, sid, D); const asks = asking(w);
-      const r = quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await until(() => false, 50);
+      const r = quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await until(() => false, 50); quietSync(() => pageSaysYes(w, pg));
       return { page: r.page.length, sent: pg.sent.filter((x) => /pool-auto-switched/.test(x)).length, asks, counted: countOfKey(w, D) - c0, waits: r.waits.map((x) => x.why), said: said(w), live: w.sessions.has(sid) }; };
     const pNow = await pageTwin(engMod), pRed = await pageTwin(engAskDoor);
     ck(`㉔ r6742: the PAGE's twin — its member gone, its process held: nothing asked (${pNow.asks.length}), the page NOT asked (${pNow.sent}), nothing counted (${pNow.counted}), a wait by name (${pNow.waits.join(',')}) in its own words`, pNow.page === 0 && pNow.sent === 0 && pNow.asks.length === 0 && pNow.counted === 0 && pNow.waits.join() === 'nothing-lands' && pNow.said && pNow.live, pNow);
-    ck(`㉔ RED: a page road that asks the guard when nothing lands — the guard allows through the hold, the page is asked (${pRed.sent}) and the restart counted (${pRed.counted})`, pRed.asks.length >= 1 && pRed.sent === 1 && pRed.counted === 1, pRed); }
+    ck(`㉔ RED: a page road that asks the guard when nothing lands — the guard allows through the hold, the page is asked (${pRed.sent}) and its restart counted at its yes (${pRed.counted})`, pRed.asks.length >= 1 && pRed.sent === 1 && pRed.counted === 1, pRed); }
   // a terminal conversation: nothing ended, it waits for a page
   { const w = cold(), sid = 'sess-rs-term'; conv(w, sid, { mode: 'terminal' });
     const r = quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await until(() => false, 50);
@@ -855,7 +855,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       ck(`B-ca30 unit 2 ① the press restarts it ONCE on the pressing page: the plan names the target the pool chose and says it first (${words}); the answer carries ONE pool-auto-switched restart of it; ONE pool-restart-press (attended, the owner's A) authorized and noted; nothing ended at the hub; the item STAYS; a second press is refused, in flight (${JSON.stringify({ to: plan.to, r: r && { ok: r.ok, code: r.code }, a, again: again && again.code })})`,
         plan.ok === true && plan.to === w.id.Q && plan.toPays === null && plan.toBillsOverage === false && plan.counted === false && plan.turnSeen === false
         && /^It stops billing paid overage on acct-d\.$/.test(PTM.moveLines(plan)[2].key.replace('{member}', plan.memberName)) && PTM.moveLines(plan).length === 3 && !PTM.moveLines(plan).some((l) => /spending ceiling counts/.test(l.key))
-        && r && r.ok === true && r.restart && r.restart.type === 'pool-auto-switched' && r.restart.poolId === w.P && r.restart.affected.length === 1 && r.restart.affected[0].serverId === sid && r.restart.affected[0].to === w.id.Q && !('byPerson' in r.restart.affected[0]) && !('pressed' in r.restart.affected[0]) && r.restart.affected[0].own === true && r.restart.affected[0].mode === 'terminal'
+        && r && r.ok === true && r.restart && r.restart.type === 'pool-auto-switched' && r.restart.poolId === w.P && r.restart.affected.length === 1 && r.restart.affected[0].serverId === sid && r.restart.affected[0].to === w.id.Q && !('byPerson' in r.restart.affected[0]) && !('pressed' in r.restart.affected[0]) && r.restart.affected[0].tell === true && r.restart.affected[0].own === true && r.restart.affected[0].mode === 'terminal'
         && a.filter((x) => x.reason === 'pool-restart-press' && x.ok).length === 1 && a.filter((x) => x.note === 'pool-restart-press').length === 1 && !a.some((x) => x.reason === 'pool-restart' || x.note === 'pool-restart')
         && w.sessions.has(sid) && itemsOf(sid).length === 1 && again && again.ok === false && again.code === 'in-flight', { plan, r, a, again }); }
     // a target that bills paid overage too: never «stops billing»

@@ -1,5 +1,5 @@
 // pool-press-world.mjs — ONE HUB WHOSE POOL HAS A FALLBACK PROVIDER, AND A PERSON WHO PRESSES «Move to» OR «Move back», for the five suites that ask what
-// becomes of that press (B-574d, 主开发 r16801, lane lg-store-writes: one suite stood over ten seconds): scripts/test-pool-fallback-press.mjs (the fact, the
+// becomes of that press, and for test-pool-restart-gaps.mjs and -page.mjs (B-4b27) (B-574d, 主开发 r16801, lane lg-store-writes: one suite stood over ten seconds): scripts/test-pool-fallback-press.mjs (the fact, the
 // two doors, the push), test-pool-fallback-press-held.mjs (held for the spend ledger's write), test-pool-fallback-press-ahead.mjs (a move or a restart ahead of
 // it), test-pool-fallback-press-plain.mjs (the pool's plain restart ahead of it) and test-pool-fallback-press-ends.mjs (how it ends). All in one process, nothing spawned: the REAL engine, AccountManager, provider store, vault, resume
 // line and spend guard on a scratch dir; stood in: the pages' sockets, the hub's end and reopen, the session list's notify. NOT a test-*.mjs: the tier census
@@ -117,7 +117,7 @@ export const STOPPED = (to) => `Could not move to ${to}: VibeSpace was stopping 
 export const NOT_MADE = (to) => `Could not move to ${to}: when it came to your press, the move could not be made — nothing moved`;
 export const hubRoad = () => { const r = { ended: [], reopened: [], own: [], w: null, gate: null }; r.shut = () => { let go = null; r.gate = new Promise((res) => { go = res; }); return () => { r.gate = null; go(); }; };   // shut: what is handed to the hub's line waits there
   r.end = async (t) => { r.ended.push(t.sessionId); r.w.sessions.delete(t.sessionId); return { ok: true }; }; r.reopen = async (item) => { r.reopened.push(item.sessionKey); r.own.push(item.own === true); return { ok: true }; };
-  r.line = RL.createResumeLine({ start: (e) => (r.gate ? r.gate.then(() => e.payload.run(e)) : e.payload.run(e)), maxStarts: 2, perAskerMax: 20, log: () => { } }); return r; };
+  r.line = RL.createResumeLine({ start: (e) => (r.gate ? r.gate.then(() => e.payload.run(e)) : e.payload.run(e)), log: () => { } }); return r; };   // the product's own bounds: two run, ten of one asker wait
 let n = 0;
 export const nextSid = () => 'cw' + (++n);
 export const pressHeld = async ({ engM = null, back = false, hub = false, none = false, landingMs = 90e3, end = (H) => H.land() } = {}) => {   // none: nothing is expected at the end — a few turns are given, no bound is waited out

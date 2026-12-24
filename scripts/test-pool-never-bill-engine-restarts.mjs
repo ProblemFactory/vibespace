@@ -52,7 +52,7 @@ console.log('㉔ the resume line block: its later legs (moved from test-pool-nev
     quietSync(() => w.eng.sendColdRestart(w.P, [...target(a), ...target(b)]));
     await until(() => holder.road.reopened.length === 1);
     w.sessions.delete(b); w.sessions.set('sess-rs-q2-page', { ...sb, _webuiId: 'sess-rs-q2-page', clients: new Map() });   // the page restarted it: the old process gone, its resumed one live
-    w.eng.spendGuard.note({ reason: 'pool-restart', session: null, identity: { key: w.am.poolCurrentFor(w.P, b), name: 'x' }, hold: null });   // …and the page's restart was counted at its ask
+    w.eng.spendGuard.note({ reason: 'pool-restart', session: null, identity: { key: w.am.poolCurrentFor(w.P, b), name: 'x' }, hold: null });   // …and the page's restart was counted when that page made it
     release(); await until(() => false, 200);
     ck(`㉔ a conversation a PAGE restarted while the hub's place waited: the place's start does nothing — the hub ended only the first (${holder.road.ended.join(',')}) and resumed it alone; the one member both land on counts the two restarts once each (${cb0} → ${countOf(w, b)}: the hub's of the first, the page's of the second — the waiting place none)`,
       holder.road.ended.join() === a && holder.road.reopened.length === 1 && countOf(w, b) === cb0 + 2, { ended: holder.road.ended }); }
@@ -93,7 +93,9 @@ console.log('㉔ the resume line block: its later legs (moved from test-pool-nev
     return { w, a, b, ended: holder.road.ended.slice() }; };
   { const c = await leftScene(engMod);
     ck(`㉔ (r5961 (c)) a member that LEFT the pool while the place waited is caught at its start: nothing done (the hub ended ${c.ended.join(',')}), nothing counted on it (${countOfKey(c.w, c.w.id.Q)}), its line says the move waits`,
-      c.ended.join() === c.a && c.w.sessions.has(c.b) && countOfKey(c.w, c.w.id.Q) === 0 && !c.w.sessions.get(c.b)._heldRestartAskedAt && c.w.notices.some((n) => n.key.includes(c.b) && /-waitsLeft-\d+$/.test(n.key)), c.w.notices.map((n) => n.key));
+      c.ended.join() === c.a && c.w.sessions.has(c.b) && countOfKey(c.w, c.w.id.Q) === 0 && !c.w.sessions.get(c.b)._heldRestartAskedAt && c.w.notices.some((n) => n.key.includes(c.b) && /-waitsLeft-\d+$/.test(n.key) && n.text.includes(' has left the pool.')), c.w.notices.map((n) => `${n.key} ${n.text}`));
+    const used = await leftScene(M.load(ENG_REL, anchored(engText, " && kind !== 'waitsLeft' && thereAlready(", ' && thereAlready(', 'the member that left, as the one in use'), 'restart-left-in-use'));
+    ck('㉔ (B-4b27) RED: an engine that takes the link that still names that member for its place says that nothing need be done', used.w.notices.some((n) => n.key.includes(used.b) && /-waitsLeft-\d+$/.test(n.key) && n.text.includes(' it need not be: ')), used.w.notices.map((n) => n.text));
     const noLeft = M.load(ENG_REL, anchored(engText, 'if (landsNow && Array.isArray(listed) && listed.length > 0 && !listed.includes(landsNow) && !fb.has(landsNow)) {', 'if (false) {', 'the member-left judge'), 'restart-no-left-judge');
     const r = await leftScene(noLeft);
     ck(`㉔ RED (r6039 (5)): a start that does not ask the pool's list again ends and restarts it onto the member that left (the hub ended ${r.ended.join(',')})`, r.ended.includes(r.b), { ended: r.ended }); }

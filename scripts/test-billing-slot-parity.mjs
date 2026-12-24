@@ -295,6 +295,15 @@ export const ROWS = Object.freeze([
   ['spendGuard.authorize', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],   // the hub's count, at its own start in the line
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],
   ['wallKeyFor', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'askRestartsOwed', 'pool', 1],   // B-4b27: a plain restart that gave way to a turn, or that its page never made, asked again — where it lands now
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'askRestartsOwed', 'pool', 1],   // …and whether that still differs from the member it holds
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'thereAlready', 'pool', 1],   // B-4b27: is a plain restart's process with the member it is to land on already: the one it holds
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'thereAlready', 'pool', 1],   // …else the link it reads
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'passAsks', 'pool', 1],   // B-4b27 (主开发 r17021): does a pass decide this restart anew: is the member its process holds one the pool lists no more
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'asksAgain', 'pool', 1],   // …who asks again, for a wait's line: how long a page's misses of the place it lands on rest
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'asksAgain', 'pool', 1],   // …and whether the pool asks it again at a limit: only of a member it knows the process to hold
+  ['poolCurrent', 'src/server/usage-pool-engine.js', 'claimColdRestarts', 'pool', 1],   // B-4b27: where a restart the person's own page was handed lands: the pool's default, for the line where it was not made
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'notMade', 'pool', 1],   // …and where that link goes when a page's time to restart it is over, for the line
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'askRestartsAtLanding', 'pool', 1],   // B-574d: a restart held for the spend ledger, asked again at its landing — where it lands now
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'askRestartsAtLanding', 'pool', 1],   // …and whether that still differs from the member it holds
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'restartLine', 'pool', 1],
@@ -627,6 +636,12 @@ export const CONSUMERS = Object.freeze({
   // B-574d (主开发 r15568 (1)): a turn held for the spend ledger's own write is asked again by that landing — the ask is a closure of its own
   "askSpend@src/agent-routes.js": {"file": "src/agent-routes.js", "fields": ["identity"], "why": "the stop-nudge route's one ask of the guard before it nudges (asked again at the landing): the verdict, which echoes the identity the charge hands back"},
   "askSpend@src/server/conversation-ops.js": {"file": "src/server/conversation-ops.js", "fields": ["identity"], "why": "an automation's open asks the guard (asked again at the landing): the verdict, which echoes its identity to the opener's words"},
+  "claimColdRestarts": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4b27: the conversations a person's page restarts itself, marked and handed back as they came — the pool's default only names, in a line, where such a restart was to land"},
+  "thereAlready": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4b27: a yes or a no — is the process of a plain restart that waits with the member it is to land on already (its line says so, and nobody asks again)"},
+  "notMade": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4b27: a page's time to make a plain restart is over — linkMemberOf only names, in the conversation's line, where its link goes; returns nothing"},
+  "passAsks": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4b27: a yes or a no — does a pass of the pool decide this restart anew (its process holds a member the pool lists no more: the members' sweep takes it off that one at every pass)"},
+  "asksAgain": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4b27: the sentence behind a wait's line, who asks again — where it lands only finds how long a page's misses of that place rest, and the member it holds only says whether the pool asks again at a limit"},
+  "askRestartsOwed": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4b27: the pool's plain restarts that were not made, handed to sendColdRestart again: linkMemberOf and heldPoolMemberFor only say where each lands now and that it still differs from the member it holds; returns nothing"},
   "askRestartsAtLanding": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "the pool's restarts held for the spend ledger, handed to sendColdRestart again at the landing: linkMemberOf and heldPoolMemberFor only say where each lands now and that it still differs from the member it holds; returns nothing"},
   "sendColdRestart": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd r5804 the restart's door: linkMemberOf + wallKeyFor name the slot its one count is charged to (spendGuard.authorize); returns {sent, affected, page, hub, waits} — conversations and roads, no account"},
   "wayNow": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-574d (主开发 r16801): the place a move or a restart on its way takes the conversation to — linkMemberOf names the member a plain restart lands on; answered to the press's door as a place (its id and label), never a spend's account"},

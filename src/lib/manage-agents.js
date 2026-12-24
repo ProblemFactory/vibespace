@@ -2130,10 +2130,11 @@ export function installManageAgents(App, ctx = {}) {
   },
   _poolColdRestart(sess, poolId) {
     if (!sess.backendSessionId) return Promise.resolve(false); // nothing to resume by — leave it be (B-ca30 r13588: the answer a list waits on)
-    try { window.__vsOp?.('pool-cold-restart', { pool: poolId, sid: sess.backendSessionId, serverId: sess.serverId, host: sess.host || null }); } catch {}
     const live = (this.sidebar?._allSessions || []).find((x) => x.webuiId === sess.serverId);
     if (live?.early?.fork || this._forkHolds?.({ backend: sess.backend, id: sess.backendSessionId, hostId: sess.host, except: sess.serverId })) return Promise.resolve(false);   // row B-34bd: a waiting fork, or one whose fork waits: left as it runs, for it could not be started again
     const name = this.sidebar?.getCustomName?.({ backend: sess.backend, backendSessionId: sess.backendSessionId }) || live?.name || sess.name || '';
+    if (sess.asked) return this._restartStillWanted(sess, name).then((yes) => (yes ? this._poolColdRestart({ ...sess, asked: 0 }, poolId) : false));   // B-4b27: the hub asked for it (`asked`): a page that slept makes none that was given up meanwhile
+    try { window.__vsOp?.('pool-cold-restart', { pool: poolId, sid: sess.backendSessionId, serverId: sess.serverId, host: sess.host || null }); } catch {}   // behind the question: one for each restart that is made
     const mode = sess.mode || live?.webuiMode || 'chat';   // B-ca30 unit 2 (r9719 (a)): the press's restart carries its own mode (a page whose list has not drawn it yet)
     const finish = () => this.resumeSession(sess.backendSessionId, sess.cwd || live?.cwd || '', name, { mode, backend: sess.backend, backendSessionId: sess.backendSessionId, accountId: poolId, hostId: sess.host || undefined, excludeWebuiId: sess.serverId, unattended: true, ...(sess.own === true ? { statesAccount: true } : {}), ...(sess.model ? { model: sess.model, ...(sess.modelKept === true ? { modelKept: true } : {}) } : {}) }); // (q-053 P0b) a move to another provider names the model its list serves; nobody pressed it (r4 N3: the record's z, the person's window keeps the keys); `own` = the person moved THIS conversation (r15131: the newest act, over an account saved before it)
     let done = false, settle = () => { }; const ran = new Promise((r) => { settle = r; });   // B-ca30 (主开发 r13588 small 2): answered when its resume is asked — a list runs one after another
@@ -2143,6 +2144,11 @@ export function installManageAgents(App, ctx = {}) {
     this.killSession(sess.serverId, sess.backendSessionId);
     setTimeout(go, 15000); // a lost exited must not strand the restart
     return ran;
+  },
+  /** B-4b27: is the restart the hub asked this page for still wanted? No answer is no: nothing is ended, and a person whose own press asked for it (`tell`, the hub's mark) hears so at once */
+  async _restartStillWanted(sess, name) {
+    try { return (await api('/api/accounts/pool-restart/take', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid: sess.serverId, asked: sess.asked }) })).wanted === true; }
+    catch { if (sess.tell) showToast(t('“{name}” was not restarted: VibeSpace did not answer, so nothing was ended.', { name: name || sess.serverId }), { type: 'error', duration: 10000 }); return false; }
   },
   /** r5855 (4): the update door's outcome, pushed by the hub to every open page — its words in a notice, the rows read again */
   _cliUpdateDone(msg) {

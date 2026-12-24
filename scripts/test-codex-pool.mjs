@@ -387,7 +387,9 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     const charges = () => { const id = eng.spendGuard.snapshot().budget.identities || {}; return { A: (id[A] || []).length, B: (id[B] || []).length }; };
     const reading = (s = s1, usedPct = 60, resetsAt = nowS + 3 * 86400) => eng.recordCodexQuotaSignal(s, { type: 'rate_limits_updated', rateLimits: { primary: { used_percent: usedPct, window_minutes: 10080, resets_at: resetsAt }, secondary: null } });
     const cacheOf = (k) => { try { return JSON.parse(fs.readFileSync(path.join(cacheDir, k + '.json'), 'utf8')); } catch { return null; } };
-    return { root, wam, eng, newEngine, ar: arRef, P, A, B, s1, ss, mk, wall, reading, verbs, charges, notices, inbox, cards, arms, recovered, sentWs, attrib, sent, cacheOf, current: () => wam.poolCurrent(P), settings, cacheDir, nowS, sessions };
+    // B-4b27: each page that was asked says its yes, at the instant before it ends the conversation: the restart is counted then, never at the ask. → how many were still wanted
+    const pagesMake = () => sentWs.filter((m) => m.type === 'pool-auto-switched').flatMap((m) => m.affected).filter((t) => eng.takeRestartAsk(t.serverId, t.asked)).length;
+    return { root, wam, eng, newEngine, pagesMake, ar: arRef, P, A, B, s1, ss, mk, wall, reading, verbs, charges, notices, inbox, cards, arms, recovered, sentWs, attrib, sent, cacheOf, current: () => wam.poolCurrent(P), settings, cacheDir, nowS, sessions };
   };
   const quietlyAwait = async (fn) => { const o = console.log, w = console.warn; console.log = console.warn = () => { }; try { return await fn(); } finally { console.log = o; console.warn = w; } };   // B-360d U3: the usage route awaits its folder refresh
   const quietly = (fn) => { const o = console.log, w = console.warn; const lines = []; console.log = (...a) => lines.push(a.join(' ')); console.warn = (...a) => lines.push(a.join(' ')); try { fn(); } finally { console.log = o; console.warn = w; } return lines; };
@@ -815,8 +817,8 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     };
     const { w, went } = run2();
     const a0 = (w.sentWs[0] && w.sentWs[0].affected && w.sentWs[0].affected[0]) || {};
-    ok('R14b2 the held road carries the move\'s OWN target and its model: the cross carry names B on gpt-5-codex-mini while the default still names the held A — ONE request for B on that model, charged on B',
-      went === true && w.current() === w.A && w.sentWs.length === 1 && a0.to === w.B && a0.model === 'gpt-5-codex-mini' && w.charges().B === 1, JSON.stringify({ went, sent: w.sentWs, charges: w.charges() }));
+    ok('R14b2 the held road carries the move\'s OWN target and its model: the cross carry names B on gpt-5-codex-mini while the default still names the held A — ONE request for B on that model, charged on B when its page makes it, not at the ask',
+      went === true && w.current() === w.A && w.sentWs.length === 1 && a0.to === w.B && a0.model === 'gpt-5-codex-mini' && w.charges().B === 0 && w.pagesMake() === 1 && w.charges().B === 1, JSON.stringify({ went, sent: w.sentWs, charges: w.charges() }));
     // r15159: a move BACK asked again names its model as the conversation's own, as its first ask did
     const kept = (engineModule) => { const c = run2(engineModule, { back: Date.now() }), x = (c.w.sentWs[0] && c.w.sentWs[0].affected && c.w.sentWs[0].affected[0]) || {}; return { model: x.model, kept: x.modelKept === true }; };
     const lost = patchedEngine('heldBackPlain', [['...(live.back ? { modelKept: true } : {})', '']]), kb = kept(engMod), kl = lost ? kept(lost) : {};
@@ -852,7 +854,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
       ok(`R14c [${how}] setup: the pool is on B, A is not a logged-in member, cx1 holds A`, verdictOf(r.setup));
       ok(`R14c [${how}] the held process's wall DEMOTES A on its own slot's authority (never held back as "slot-not-a-member")`, r.aSpent === 100 && gateOf(r.lw.some((l) => new RegExp('\\[wall\\] demoted ' + r.w.A + '').test(l))) && !r.lw.some((l) => /slot-not-a-member/.test(l)), `A=${r.aSpent} | ${r.lw.filter((l) => /\[wall\]/.test(l)).join(' | ').slice(0, 300)}`);
       ok(`R14c [${how}] the verdict is the held member's, known, and not usable (never "pool has no members")`, r.v.usable === false && r.v.held === r.w.A && !/pool has no members/.test(r.v.reason || ''), JSON.stringify({ usable: r.v.usable, known: r.v.known, reason: r.v.reason }));
-      ok(`R14c [${how}] the real auto-resume + the real pre-fire gate deliver NO continue and charge nothing (B-87fd r5804: the one count is the restart's own — one per restart the page was asked, on the member it lands on)`, r.w.sent.length === 0 && JSON.stringify(r.w.charges()) === JSON.stringify({ A: 0, B: r.w.sentWs.filter((m) => m.type === 'pool-auto-switched').length }), `sent=${r.w.sent.length} ${JSON.stringify(r.w.charges())} | ${r.lt.filter((l) => /auto-resume/.test(l)).join(' | ').slice(0, 300)}`);
+      ok(`R14c [${how}] the real auto-resume + the real pre-fire gate deliver NO continue and charge nothing (B-87fd r5804: the one count is the restart's own — one per restart its page makes, on the member it lands on)`, r.w.sent.length === 0 && JSON.stringify(r.w.charges()) === JSON.stringify({ A: 0, B: 0 }) && r.w.pagesMake() === r.w.sentWs.filter((m) => m.type === 'pool-auto-switched').length && JSON.stringify(r.w.charges()) === JSON.stringify({ A: 0, B: r.w.sentWs.filter((m) => m.type === 'pool-auto-switched').length }), `sent=${r.w.sent.length} ${JSON.stringify(r.w.charges())} | ${r.lt.filter((l) => /auto-resume/.test(l)).join(' | ').slice(0, 300)}`);
     }
     const pre = patchedEngine('r3HeldVerdict', [
       ['    const listed = heldId ? (heldRec ? [{ id: heldId, name: heldRec.name || heldId }] : []) : (accounts.poolMembers(scope) || []);\n', '    const listed = (accounts.poolMembers(scope) || []).filter((m) => !heldId || m.id === heldId);\n'],
@@ -900,7 +902,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
       const r = await run(how);
       ok(`R14c r5 [${how}] before A's reset: nothing fired`, r.before === 0, String(r.before));
       ok(`R14c r5 [${how}] the held verdict still refuses — A is no longer a logged-in member of this pool — with no timer wait`, r.v.usable === false && r.v.held === r.w.A && verdictOf(/no longer a logged-in member of this pool/.test(r.v.reason || '')), JSON.stringify({ usable: r.v.usable, reason: r.v.reason, blockedUntil: r.v.blockedUntil }));
-      ok(`R14c r5 [${how}] the real auto-resume + the real pre-fire gate deliver NO continue into the process still holding A (B-87fd r5804: the restart's own count aside)`, r.w.sent.length === 0 && JSON.stringify(r.w.charges()) === JSON.stringify({ A: 0, B: r.w.sentWs.filter((m) => m.type === 'pool-auto-switched').length }), `sent=${r.w.sent.length} | ${r.lt.filter((l) => /auto-resume/.test(l)).join(' | ').slice(0, 300)}`);
+      ok(`R14c r5 [${how}] the real auto-resume + the real pre-fire gate deliver NO continue into the process still holding A (B-87fd r5804: the restart's own count aside)`, r.w.sent.length === 0 && JSON.stringify(r.w.charges()) === JSON.stringify({ A: 0, B: 0 }) && r.w.pagesMake() === r.w.sentWs.filter((m) => m.type === 'pool-auto-switched').length && JSON.stringify(r.w.charges()) === JSON.stringify({ A: 0, B: r.w.sentWs.filter((m) => m.type === 'pool-auto-switched').length }), `sent=${r.w.sent.length} | ${r.lt.filter((l) => /auto-resume/.test(l)).join(' | ').slice(0, 300)}`);
     }
     const pre = patchedEngine('r4HeldListed', [['      if (heldId && m.id === heldId && !heldListed) return', '      if (false) return']]);
     ok('R14c r5 NEGATIVE CONTROL: the patch hit the product source', !!pre);
@@ -937,7 +939,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     ok('R14d CENSUS NEGATIVE CONTROL: a second builder is counted', census(four) === 2);
     const aur = read('src/server/account-usage-routes.js');
     // 2026-09-28: the whole-pool target pick is retired (410); its successor, "Move every conversation here now" (gather), is the second manual route
-    const routePin = (txt) => /affected: claimRestarts\(affected\) \}\);/.test(txt) && /affected: hot \? \[\] : claimRestarts\(affected\) \}\);/.test(txt);
+    const routePin = (txt) => /affected: hotPool\(id\) \? \[\] : claimRestarts\(affected\) \}\);/.test(txt) && /affected: hot \? \[\] : claimRestarts\(affected\) \}\);/.test(txt);
     ok('R14d WIRING: both manual routes (member narrowing, move-everything-here) answer only claimed conversations', verdictOf(routePin(aur)));
     ok('R14d WIRING NEGATIVE CONTROL: the pin fails on the r3 routes', !routePin(aur.split('claimRestarts(affected)').join('affected')));
   }

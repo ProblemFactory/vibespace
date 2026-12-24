@@ -59,6 +59,7 @@ function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   const { clearSealedOrders } = engine;
   // r4: a conversation whose cold restart is already in flight is never handed to
   // a client again (a second request resumes it twice) — the engine's ONE rule
+  const hotPool = (id) => { const p = accounts.get(id); return !!(p && p.hot) && require('../backend-caps.js').capsOf(p.backend || 'claude').hotSwitch === 'verified'; };   // B-4b27: its running conversations read the moved link by themselves: no page restarts one, so none is claimed
   const claimRestarts = (affected) => (typeof engine.claimColdRestarts === 'function' ? engine.claimColdRestarts(affected) : affected);
   const accounts = mk(getAccounts);
   // the B-f276 family (lane bl-windows, 主开发 r3104 (a)) — registered FIRST, before every /api/accounts route of this module: while the accounts are HELD every road that looks an account up — by id, a
@@ -628,7 +629,7 @@ app.patch('/api/accounts/pool/:id', (req, res) => {
         affected.push({ serverId: sid, backend: sess.backend || 'claude', backendSessionId: sess.claudeSessionId || sess.backendSessionId || null, cwd: sess.cwd || null, name: sess.name || null, host: sess.host || null });
       }
     }
-    res.json({ success: true, ...(gone !== undefined && members ? { wasAll: !listed } : {}), retargeted: before !== after ? { from: before, to: after, name: after ? (accounts.get(after)?.name || after) : null } : null, evicted: evicted ? { removed: evicted.removed, moved: evicted.moved.length, restarted: evicted.restarted.length, stayed: evicted.stayed.length, held: (evicted.held || []).length } : null, restart: handed.affected.length ? handed : null, affected: claimRestarts(affected) });   // restart: the removed members' restarts the press handed to THIS page (it runs them)
+    res.json({ success: true, ...(gone !== undefined && members ? { wasAll: !listed } : {}), retargeted: before !== after ? { from: before, to: after, name: after ? (accounts.get(after)?.name || after) : null } : null, evicted: evicted ? { removed: evicted.removed, moved: evicted.moved.length, restarted: evicted.restarted.length, stayed: evicted.stayed.length, held: (evicted.held || []).length } : null, restart: handed.affected.length ? handed : null, affected: hotPool(id) ? [] : claimRestarts(affected) });   // restart: the removed members' restarts the press handed to THIS page (it runs them)
   }
   catch (e) { failAcct(res, e); }
 });
@@ -733,6 +734,11 @@ app.post('/api/accounts/pool/:id/gather', (req, res) => {
 // (active-sessions carries `poolPin` + auth.pinned). Codes: not_pooled · not_member ·
 // remote_session · no_session · not_on_pool · agent_forbidden; a pool that cannot re-point a
 // running conversation answers 200 with code codex_cold / cold_pool (applies at the next restart).
+app.post('/api/accounts/pool-restart/take', (req, res) => {   // B-4b27: a page about to end a conversation for the restart it was asked for asks whether that one is still wanted {sid, asked}; no answer, or no: nothing is ended
+  const who = require('../routes/vault.js').personVerdict(req);
+  if (!who.ok) return res.status(who.status || 403).json({ ok: false, code: who.code || 'human_only', error: who.error || 'a person\'s page only' });
+  res.json({ ok: true, wanted: typeof engine.takeRestartAsk === 'function' && engine.takeRestartAsk(String((req.body || {}).sid || ''), (req.body || {}).asked) });
+});
 // (q-053 P0b, decision ①) THE OWNER'S ANSWER to a pool's cross-provider card — once (this conversation, now) / always
 // (the pool's crossProvider = 'allow') / deny. A person's act only: an agent's bearer is refused; the engine re-judges
 // before anything moves and answers what it found ({ok, state, moved, why}) or a named refusal (ask_unknown, bad_args).

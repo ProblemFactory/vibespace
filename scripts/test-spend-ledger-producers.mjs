@@ -14,7 +14,7 @@ import { ledgerHold } from './lib/ledger-hold.mjs';
 import { rig } from './lib/notify-retry-rigs.mjs';   // the ladder's rig: a stub registry, a scripted post
 import fs from 'node:fs';
 import path from 'node:path';
-import { require, REPO, fail, pass, ck, quietSync, ENG_REL, engMod, engText, holder, cold, conv, target, until, page, world, onBill, reading, LIVE, AccountManager } from './pool-never-bill-world.mjs';   // the one pool world of the never-bill suites
+import { require, REPO, fail, pass, ck, quietSync, ENG_REL, engMod, engText, holder, cold, conv, target, until, page, pageSaysYes, world, onBill, reading, LIVE, AccountManager } from './pool-never-bill-world.mjs';   // the one pool world of the never-bill suites
 const M = mutantCopies('spend-ledger-producers', REPO), RED = process.env.SPEND_LEDGER_PRODUCERS_REDS === '1';
 const text = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const red = (rel, from, to, tag) => M.load(rel, anchored(text(rel), from, to, tag), tag);
@@ -48,13 +48,14 @@ async function restartHeld(E, { onPage = false } = {}) {
   H.land(); await until(() => asked.length > before.asked, 300);
   if (asked.length > before.asked) await until(() => (pg ? pg.sent.length > 0 : road.reopened.length > 0));
   await turns();
-  return { before, asked: asked.length, ended: road.ended.length, reopened: road.reopened.length, paged: pg ? pg.sent.length : 0, counted: counted(H) };
+  const atAsk = counted(H); if (pg) quietSync(() => pageSaysYes(w, pg));   // B-4b27: a page's restart is counted when that page makes it
+  return { before, atAsk, asked: asked.length, ended: road.ended.length, reopened: road.reopened.length, paged: pg ? pg.sent.length : 0, counted: counted(H) };
 }
 const heldStill = (b) => b.used === SLOTS && b.asked === 1 && b.waits.join() === UNWRITTEN && b.ended === 0 && b.paged === 0 && b.counted === 0 && b.said === 0;
 { const r = await restartHeld(engMod);
   ck('① the hub\'s road: held for the ledger\'s write, nothing is ended, counted or said, and a second pass of the pool asks nothing; the landing asks it ONCE: ended, resumed, counted once', heldStill(r.before) && r.asked === 2 && r.ended === 1 && r.reopened === 1 && r.counted === 1, r);
   const p = await restartHeld(engMod, { onPage: true });
-  ck('① a page\'s road: the page is asked nothing while it is held; the landing asks the page ONCE, counted once — the hub ends nothing', heldStill(p.before) && p.asked === 2 && p.paged === 1 && p.ended === 0 && p.counted === 1, p);
+  ck('① a page\'s road: the page is asked nothing while it is held; the landing asks the page ONCE, counted once, at the page\'s yes — the hub ends nothing', heldStill(p.before) && p.asked === 2 && p.paged === 1 && p.ended === 0 && p.atAsk === 0 && p.counted === 1, p);
   const noHold = M.load(ENG_REL, anchored(engText, "  if (why === 'ledger-unwritten') { holdRestartForLedger(poolId, t); return; }\n", '', 'the restart kept for no landing'), 'restart-no-landing');
   const x = await restartHeld(noHold);
   ck('① RED: a restart kept for no landing — every pass of the pool asks it again, the landing asks nothing, nothing is restarted', x.before.asked === 2 && x.asked === 2 && x.ended === 0, x); }

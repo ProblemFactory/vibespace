@@ -700,9 +700,11 @@ import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail
           g.authorize = (q) => { const v = orig.call(g, q); if (q && q.reason === 'pool-restart') asks.push({ key: q.identity && q.identity.key, ok: !!(v && v.ok), why: v && v.why }); return v; };
           g.note = (q) => { if (q && q.reason === 'pool-restart') notes.push((q.identity && q.identity.key) || null); return origNote.call(g, q); };   // r6721 (4): the count too
           w.client(); let ans = null; w.quietly(() => { ans = c ? w.eng.answerCrossProviderAsk(c.action.askId, { answer: 'once' }) : null; });
-          return { card: !!c, moved: !!(ans && ans.moved), on: w.on('t'), sent: w.sent.length, unplaced: !!w.am.unplacedOf(w.Pl, 't'), asks, notes, B: Bx }; };
+          const atAsk = notes.length, asked = w.sent.map((x) => (typeof x === 'string' ? JSON.parse(x) : x)).filter((x) => x && x.type === 'pool-auto-switched').flatMap((x) => x.affected || []);   // B-4b27: counted when its page makes it, never at the ask
+          w.quietly(() => { for (const t of asked) w.eng.takeRestartAsk(t.serverId, t.asked); });
+          return { atAsk, card: !!c, moved: !!(ans && ans.moved), on: w.on('t'), sent: w.sent.length, unplaced: !!w.am.unplacedOf(w.Pl, 't'), asks, notes, B: Bx }; };
         const now = scene(null);
-        ck('M2 r6716 K1: the restart of the conversation the person allowed is judged ONCE and counted ONCE, both under the member it lands on (B, handed by the restart), and ONE restart is sent', gateOf(now.card) && gateOf(now.moved) && now.on === 'B' && !now.unplaced && now.sent === 1 && now.asks.length === 1 && now.asks[0].ok === true && now.asks[0].key === now.B && now.notes.length === 1 && now.notes[0] === now.B, J(now));
+        ck('M2 r6716 K1: the restart of the conversation the person allowed is judged ONCE and counted ONCE, both under the member it lands on (B, handed by the restart), and ONE restart is sent', gateOf(now.card) && gateOf(now.moved) && now.on === 'B' && !now.unplaced && now.sent === 1 && now.asks.length === 1 && now.asks[0].ok === true && now.asks[0].key === now.B && now.atAsk === 0 && now.notes.length === 1 && now.notes[0] === now.B, J(now));
         const red = scene(Ered);
         ck('M2 RED (the meeting itself): the guard that answers «no member» first refuses the restart, and the conversation stays on the deleted member, nothing sent', red.on === 'none' && gateOf(red.unplaced) && red.sent === 0 && red.asks.length >= 1 && verdictOf(red.asks.every((a) => a.ok === false && a.why === 'no-member')), J(red));
       }

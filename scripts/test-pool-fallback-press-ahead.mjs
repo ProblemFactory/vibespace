@@ -106,7 +106,7 @@ const refusedAhead = async (engM = null) => {
   return at.words;
 };
 const UNREAD = 'DeepSeek cannot take this conversation now: its refusals could not be checked — nothing moved';
-const rf = await refusedAhead(), rfX = await refusedAhead(engX("const byPress = e.by === 'person' || !!(e.press && e.press.to === e.to)", "const byPress = e.by === 'person'", 'the pool\'s words for a press', 'engine-press-the-pools-words'));
+const rf = await refusedAhead(), rfX = await refusedAhead(engX("const byPress = underPress(e)", "const byPress = e.by === 'person'", 'the pool\'s words for a press', 'engine-press-the-pools-words'));
 ok(eq(rf, [UNREAD]), '(r16801) the pool\'s own move to the place pressed is refused by the provider\'s check: the conversation is told once, in a press\'s words, that nothing moved', rf);
 ok(eq(rfX, [UNREAD + '; the pool asks again later']), 'CONTROL (loaded, run): an engine copy that hands the press the pool\'s wording promises that the pool asks again ⇒ the leg goes RED', rfX);
 

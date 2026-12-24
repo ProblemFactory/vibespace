@@ -4069,6 +4069,7 @@ function noteSessionProduced(session, rec = null) {
 /** The turn ended (claude `result` record / codex task_complete|task_failed).
  *  ALL wall-state transitions happen here and only here. */
 function noteTurnEnd(session, rec = null) {
+  if (rec) noteTurnOver(session);   // B-4b27: turnMark
   // A BACKLOG'S TURN END (lane-hot-switch) settles nothing: its walls and
   // readings were not taken (gateLiveFact), and "a turn completed normally"
   // hours ago proves nothing about now — no pool evaluation, no disarm, no
@@ -4775,7 +4776,7 @@ function restartInFlight(s, now = Date.now()) { return !!s && now - (Number(s._h
 //  · JUDGED AND CHARGED WHERE IT LANDS: one 'pool-restart' under the ceiling of turns nobody typed. The restart starts nothing and sends
 //    nothing; what the person left running (a goal, a queued message, a CLI timer) goes on after it. REFUSED ⇒ NOTHING is ended: it
 //    stays on its member, its line says the move waits and why (ONCE an episode), and the pool's next pass asks again;
-//  · a page that has the conversation OPEN keeps its own restart: the request goes to THAT page alone, counted when it is asked;
+//  · a page that has the conversation OPEN keeps its own restart: the request goes to THAT page alone, its slot of the ceiling held from the ask on and counted when that page makes it;
 //  · else the HUB, for a local CHAT conversation only (a terminal one, a remote one: it waits for a page, nothing ended). It takes a PLACE
 //    in the resume line FIRST, and its count, its end (the hub's own, then the old CLI's exit and a moment more), and its resume (its
 //    mode, the move's model, recorded as the pool's restart) all run INSIDE that place — counted ONCE, at its own start; a conversation
@@ -4793,23 +4794,46 @@ function openPageOf(s) {
 }
 const restartLineKeys = () => ({   // lazy: create()'s i18nKey marker is declared further down (a const read before it is a TDZ throw at boot)
   restarted: i18nKey('Pool "{pool}": conversation "{title}" was restarted on {target} — what it had running goes on there'),
-  waitsHour: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: this hour\'s limit of turns nobody typed is reached. The pool asks again on its next pass.'),
-  waitsDay: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: today\'s limit of turns nobody typed is reached. The pool asks again on its next pass.'),
-  waitsOverage: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: {target} is billing paid overage, and «Allow unattended turns while an account bills paid overage» is off. The pool asks again on its next pass.'),
-  waitsCannotServe: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: {target} cannot take a turn now. The pool asks again on its next pass.'),
-  waitsPool: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: the pool waits by its own setting («When no account with quota left can take the work»). The pool asks again on its next pass.'),
-  waitsRead: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: what {target} bills cannot be read yet. The pool asks again on its next pass.'),
-  waitsOther: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: the spending ceiling refused it. The pool asks again on its next pass.'),
-  waitsLine: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits for a moment the hub can restart it (another restart is in line). The pool asks again on its next pass.'),
-  waitsPage: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits for a page that has it open (it runs on a paired machine). The pool asks again on its next pass.'),
-  waitsLeft: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: {target} has left the pool. The pool asks again on its next pass.'),
-  waitsNothing: i18nKey('Pool "{pool}": conversation "{title}" is not restarted for now — no account of the pool is placed for it, so nothing was ended and nothing was counted. The pool asks again on its next pass.'),   // r6742 (3): the wait's own words (no guard is asked on that branch)
+  waitsHour: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: this hour\'s limit of turns nobody typed is reached.'),
+  waitsDay: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: today\'s limit of turns nobody typed is reached.'),
+  waitsOverage: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: {target} is billing paid overage, and «Allow unattended turns while an account bills paid overage» is off.'),
+  waitsCannotServe: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: {target} cannot take a turn now.'),
+  waitsPool: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: the pool waits by its own setting («When no account with quota left can take the work»).'),
+  waitsRead: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: what {target} bills cannot be read yet.'),
+  waitsOther: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: the spending ceiling refused it.'),
+  waitsLine: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits for a moment the hub can restart it (another restart is in line).'),
+  waitsPage: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits for a page that has it open (it runs on a paired machine).'),
+  waitsLeft: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: {target} has left the pool.'),
+  waitsNothing: i18nKey('Pool "{pool}": conversation "{title}" is not restarted for now — no account of the pool is placed for it, so nothing was ended and nothing was counted.'),   // r6742 (3): the wait's own words (no guard is asked on that branch)
   waitsLink: i18nKey('Pool "{pool}": conversation "{title}" is not restarted for now — the pool cannot say which account it would go on, so nothing was ended and nothing was counted. It runs on as it is.'),   // B-b189
-  waitsEnd: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: its program could not be ended now. The pool asks again on its next pass.'),
-  waitsTerminal: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits for a page that has it open (it runs in a terminal window). The pool asks again on its next pass.'),
-  waitsFork: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: its fork “{fork}” still waits for its first message. Send the fork one, or end it; the pool asks again on its next pass.'),   // row B-34bd (主开发 r16098 (d))
+  waitsEnd: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: its program could not be ended now.'),
+  waitsTerminal: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits for a page that has it open (it runs in a terminal window).'),
+  waitsFork: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: its fork “{fork}” still waits for its first message. Send the fork one, or end it.'),   // row B-34bd (主开发 r16098 (d))
+  waitsTurn: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: it was in the middle of a turn.'),   // B-4b27 (1): it gave way to a turn a second time
+  waitsPageGone: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: the page that was asked to restart it did not.'),   // B-4b27 (2)
+  notNeeded: i18nKey('Pool "{pool}": conversation "{title}" was not restarted now, and it need not be: it uses {target} from its next message on.'),   // B-4b27 (3): any wait of a plain restart whose process is with that account already (thereAlready)
   notFinished: i18nKey('Pool "{pool}": conversation "{title}" could not be restarted on {target}. It was not resumed by itself — resume it from its window.'),
 });
+// who asks again, a sentence of its own behind each wait (B-4b27 (3), 主开发 r17021), and it tells what is true:
+//  · what a pass decides anew (`passAsks`) the pool asks again: on its next pass; a few minutes on while its restart rests (`restsNow`, a stamp after a page's miss); after a page's second miss when that longer rest is over;
+//  · a plain one was decided once, when its link moved. One of the two that are kept (`_restartsOwed`) is asked again in a few minutes. Any other is NOT kept: the conversation stays where it is, and the pool
+//    asks again when it meets a limit there (requestHeldRestart); to move it now a person ends it and resumes it. Of a terminal, of a paired machine's and of one whose member nobody can name that person alone does it;
+//  · nobody: a move to another provider a person pressed under a pool set to «never» (`t.once`, applyCrossMove).
+// One whose process is there already has no such sentence: its line says so (`notNeeded`)
+const asksAgain = (kind, poolId, t, s) => {
+  if (t.once) return said(i18nKey('Nothing asks again by itself: press again in a while.'));
+  const rests = passAsks(poolId, t, s) ? Math.max(kind === 'waitsPageGone' || restsNow(t.serverId, s, Date.now()) ? 1 : 0, pageRests(t.serverId, t.to || linkMemberOf(s), Date.now())) : keptNow(poolId, t) ? 1 : null;
+  if (rests > HELD_RESTART_GAP_MS) return said(i18nKey('The pool asks again in about {min} minutes.'), { min: 5 * Math.ceil(rests / 300e3) });
+  if (rests !== null) return said(rests ? i18nKey('The pool asks again in a few minutes.') : i18nKey('The pool asks again on its next pass.'));
+  return said(s.mode === 'chat' && heldPoolMemberFor(s, poolId) ? i18nKey('The pool asks again when the conversation meets a usage limit. To move it now, end it and resume it.') : i18nKey('It is not asked again: end the conversation and resume it to move it.'));
+};
+const plainRestart = (t) => typeof t.go !== 'function' && typeof t.waited !== 'function';   // no move of its own: its link moved already
+/** Is the process with the member it is to land on already? One that holds a member for its life is with that one; a Claude process reads its moved link by itself. Of a paired
+ *  machine's, and of one nobody can name the member of, nothing is known */
+const thereAlready = (poolId, t, s) => { if (!plainRestart(t) || t.model || !s || s.host) return false; const link = linkMemberOf(s), to = t.to || link, held = heldPoolMemberFor(s, poolId); return !!to && (held ? held === to : link === to && !heldPoolUnknown(s)); };
+/** Is this restart decided anew by a pass of its pool? A move of its own is; one that parks a conversation (`byPass`, holdRemoved); and any whose process holds a member the pool lists no more: the members' sweep takes it off that one at every pass, whoever took the member out (主开发 r17021) */
+const passAsks = (poolId, t, s) => !plainRestart(t) || t.byPass === true || (!!s && !s.host && outsidePool(poolId, s, heldPoolMemberFor(s, poolId)));
+const poolStands = (poolId) => (accounts.get(poolId) || {}).type === 'pooled';   // a pool a person removed asks and makes no restart: its conversations keep working as they are
 // each refusal code of the ceiling → its own wait words (never an English reason inside another language's sentence)
 const RESTART_WAIT_OF = Object.freeze({ 'hour-cap': 'waitsHour', 'day-cap': 'waitsDay', 'instance-cap': 'waitsDay', 'overage-in-use': 'waitsOverage', 'identity-cannot-serve': 'waitsCannotServe', 'spend-control-reached': 'waitsCannotServe', 'pool-waits': 'waitsPool', 'reading-unread': 'waitsRead' });
 // THE DOOR's OWN LINE (主开发 r5810 / r5913): a wait put into the live conversation (its card, held for a page that opens it later) and the
@@ -4820,13 +4844,13 @@ let _restartEp = 0;
 const waitSaidSince = (sid, ep) => ((_restartSaid.get(sid) || {}).ep || 0) > ep;   // a wait's line was written for it after `ep` (said once an episode: the same wait met again writes none)
 function restartLine(poolId, t, s, kind, more = null) {
   try {
-    const key = restartLineKeys()[kind]; if (!key) return;
+    const there = kind.startsWith('waits') && kind !== 'waitsLeft' && thereAlready(poolId, t, s), key = restartLineKeys()[there ? 'notNeeded' : kind]; if (!key) return;
     const was = _restartSaid.get(t.serverId);
     if (kind.startsWith('waits')) { if (was && was.kind === kind && (kind !== 'waitsFork' || holdsStill(was.fork, s, t.serverId))) return; _restartSaid.set(t.serverId, { kind, ep: ++_restartEp, ...(kind === 'waitsFork' ? { fork: (forkOnIt(s, t.serverId) || {})._webuiId } : {}) }); }
     else _restartSaid.delete(t.serverId);
-    const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s, t.serverId), target: nameOf(t.to || linkMemberOf(s)) || '?', from: nameOf(heldPoolMemberFor(s, poolId)) || '?', ...(more || {}) };
-    const fill = (tpl) => tpl.replace(/\{(\w+)\}/g, (m, x) => (params[x] !== undefined ? String(params[x]) : m));
-    const text = fill(key), notice = { key: `pool-restart-${poolId}-${t.serverId}-${kind}-${_restartEp}`, level: kind === 'restarted' ? 1 : 2, i18n: { key, params } };
+    const link = linkMemberOf(s), to = t.to || link, on = heldPoolMemberFor(s, poolId) || ((s && s.host) || heldPoolUnknown(s) ? null : link !== to ? link : typeof t.stays === 'function' ? t.stays() : null);   // where it stays: the member it holds, else the link it reads, which a cross move that is about to be undone puts back (`stays`; a paired machine's, an unknown one: nobody can say)
+    const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s, t.serverId), target: nameOf(to) || '?', from: nameOf(on) || '?', ...(more || {}) };
+    const words = said(key, params, kind.startsWith('waits') && !there ? [asksAgain(kind, poolId, t, s)] : null), text = enOfSaid(words), notice = { key: `pool-restart-${poolId}-${t.serverId}-${kind}-${_restartEp}`, level: kind === 'restarted' || there ? 1 : 2, i18n: i18nOfSaid(words) };
     if (kind === 'restarted') { if (t.backendSessionId && !_crossLinesOwed.has(String(t.backendSessionId))) _crossLinesOwed.set(String(t.backendSessionId), { text, i18n: { key, params }, at: Date.now(), fromSid: t.serverId, notice, poolId }); return; }
     if (kind === 'notFinished' && t.backendSessionId) _crossLinesOwed.delete(String(t.backendSessionId));
     if (kind.startsWith('waits')) { try { feedPeerCard(s, { fromName: 'VibeSpace', kind: 'notification', text }); } catch { } }
@@ -4835,9 +4859,10 @@ function restartLine(poolId, t, s, kind, more = null) {
 }
 function restartWait(poolId, t, s, kind, why, more = null) {
   if (why === 'ledger-unwritten') { holdRestartForLedger(poolId, t); return; }
-  console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended${kind === 'waitsLink' ? '' : '; asked again on the next pass'}`);
+  console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended; ${whoAsks(poolId, t, s)}`);
   restartLine(poolId, t, s, kind, more);
 }
+const whoAsks = (poolId, t, s) => (!t.once && passAsks(poolId, t, s) ? 'asked again on the next pass' : keptNow(poolId, t) ? 'asked again in a few minutes' : 'not asked again');   // the journal's word of the same
 /** B-574d (主开发 r15568 (1)): A RESTART HELD FOR THE SPEND LEDGER'S OWN WRITE — nothing ended, nothing counted — is asked again by that
  *  write's LANDING, never by a pass: a pass that meets it meanwhile answers the wait and asks nothing (sendColdRestart). A plain restart
  *  is sent again as it was, onto the member its link names THEN (a move's own model keeps its target; B-b189: a link that does not say
@@ -4856,11 +4881,76 @@ function askRestartsAtLanding() {
   for (const { poolId, t, cross } of held) {
     const s = activeSessions.get(t.serverId);
     if (cross || !s || (s.claudeSessionId || s.backendSessionId || null) !== t.backendSessionId) continue;   // ended, or its window holds another conversation now (a /clear)
+    if (!poolStands(poolId)) continue;
     const told = {}, landsNow = t.model ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // B-b189: a link that does not say hands no member — it waits there by its own word
     if (landsNow && heldPoolMemberFor(s, poolId) === landsNow) continue;   // its link came back to the member it holds: nothing to restart
     try { sendColdRestart(poolId, [{ ...t, to: landsNow }]); } catch (e) { console.warn(`[pool] restart ${poolId}/${t.serverId}: asked at the spend ledger's landing, it threw: ${(e && e.code) || (e && e.name) || 'error'}`); }
   }
   if (held.some((h) => h.cross)) poolPass().catch(() => { });
+}
+/** B-4b27 (主开发 r17021): TWO PLAIN RESTARTS ARE KEPT, EACH ASKED ONE TIME MORE: one that gave way to a turn (`turn`), when that turn is over; one its page never made, once its stamp has run out. A plain
+ *  one was decided once, when its link moved, and no pass decides it anew (`passAsks`: what a pass does is not kept). Of a CHAT alone: a terminal shows the hub no turn, so nobody could say that its restart cuts
+ *  none. Any other that waits (the guard, the line, a fork, nothing to land on, no road, a page that could not be told) is NOT kept, as before this row: its line says what moves it (asksAgain). Never asked
+ *  in a turn of its conversation, however long it runs, nor beside a restart or a press of it on its way; not at all once its pool was removed, or its window holds another conversation. A newer one handed out
+ *  takes its place, but for a move to another provider: made, the conversation it names has ended; not made, the kept one is asked as before. Never by the door that handed it out (`toPage`: that answer is over).
+ *  In memory alone: a hub that starts again asks none of them */
+const _restartsOwed = new Map();   // server id → { poolId, t, turn }
+const keptNow = (poolId, t) => { const o = _restartsOwed.get(t.serverId); return !!o && o.poolId === poolId && o.t.backendSessionId === t.backendSessionId; };
+/** …AND WHAT NO PASS ASKS AT EVERY ROUND, whoever decides it: a new place in the turn a restart gave way to (`turn`; one that runs longer than HELD_RESTART_GAP_MS is a turn
+ *  whoever asks has seen), and an end that was sent and not seen (that long, whole). A person's press asks at once (`pastRest`), and leaves the rest as it stands for whoever asks next: it may end nothing.
+ *  A page's miss rests beside them (`pageRests`) */
+const _restartsRest = new Map();   // server id → { turn, at, end }: the turn it gave way to (turnMark) and when, when an end of it was not seen — the one never ends the other's time
+function letRest(sid, turn = null) { for (const k of _restartsRest.keys()) if (!activeSessions.has(k)) _restartsRest.delete(k); _restartsRest.set(sid, { ...(_restartsRest.get(sid) || {}), ...(turn === null ? { end: Date.now() } : { turn, at: Date.now() }) }); }
+function restsNow(sid, s, now) {
+  const r = _restartsRest.get(sid), still = (at) => !!at && now - at < HELD_RESTART_GAP_MS; if (!r) return false;
+  if (still(r.end) || (still(r.at) && r.turn && r.turn === turnMark(s))) return true;
+  _restartsRest.delete(sid); return false;
+}
+/** WHAT A PASS DECIDES ANEW, AND A PAGE DID NOT MAKE (主开发 r17021): it would be asked at the end of every stamp, without end, a line in the conversation each time. The first miss waits for its stamp alone.
+ *  From the second of the same conversation to the same place on it rests longer, twice as long each time and an hour at most, as a provider's refusals do (_fbBackoff), counted from the ask; an hour without one
+ *  behind that rest begins anew. Asked by whoever would make it by itself: the pass, the queue, the members' sweep, the one sender. A person's press asks at once */
+const _pageMissed = new Map();   // server id → { conv, to, n, until }: of the conversation its window held then (another one begins anew)
+const convHeld = (s) => (s && (s.claudeSessionId || s.backendSessionId)) || null;   // the conversation a window holds, as the hub knows it: a terminal's /clear changes it, and an id a CLI takes at its start; a chat's /clear does not (its CLI alone says so: `_cliSaidId`)
+function notePageMiss(sid, conv, to, at) {
+  for (const k of _pageMissed.keys()) if (!activeSessions.has(k)) _pageMissed.delete(k);
+  const was = _pageMissed.get(sid), n = was && was.conv === conv && was.to === to && at < was.until + FALLBACK_REFUSED_BACKOFF_MAX_MS ? was.n + 1 : 1;
+  _pageMissed.set(sid, { conv, to, n, until: at + (n > 1 ? Math.min(FALLBACK_REFUSED_BACKOFF_MAX_MS, HELD_RESTART_GAP_MS * 2 ** n) : HELD_RESTART_GAP_MS) });
+}
+const pageRests = (sid, to, now) => { const m = _pageMissed.get(sid); return m && m.to === to && m.conv === convHeld(activeSessions.get(sid)) ? Math.max(0, m.until - now) : 0; };   // how much longer
+/** WHICH TURN RUNS NOW: 0 none, else one more than the ends heard of it here: the record of each turn's end (noteTurnEnd; a failed codex turn's comes to recordCodexQuotaSignal alone) and the
+ *  harness's own word that the conversation stopped (noteTurnStopped). A claude turn has both: the pool decides at its `result`, while the conversation still runs, and a place taken there must not hold the
+ *  number of the turn that comes after the `idle` (主开发 r17021). It is compared for equality alone, so one end heard twice is no harm. Never the instant a turn opened: a conversation runs from its message on, its
+ *  harness says that the turn opened a while later, and until then the instant of the turn BEFORE stands there — one turn had two marks, two turns had one. ITS BOUND: a message the CLI held and runs at once,
+ *  with no `idle` between, runs on under the same number */
+const _turnsEnded = new WeakMap();   // conversation → how many
+const noteTurnOver = (s) => { _turnsEnded.set(s, (_turnsEnded.get(s) || 0) + 1); };
+const turnMark = (s) => (inTurnOf(s) ? 1 + (_turnsEnded.get(s) || 0) : 0);
+function oweRestart(poolId, { toPage: _door, ...t }, s, { turn = false, at = Date.now() } = {}) {   // → is it kept?
+  if (t.again || !s || s.mode !== 'chat' || convHeld(s) !== t.backendSessionId || passAsks(poolId, t, s)) return false;
+  const o = { poolId, t, turn };
+  _restartsOwed.set(t.serverId, o);
+  const look = (ms) => { const timer = setTimeout(() => { if (_restartsOwed.get(t.serverId) !== o) return; try { askRestartsOwed(); } catch (e) { console.warn(`[pool] restart ${poolId}/${t.serverId}: could not be asked again: ${(e && e.code) || (e && e.name) || 'error'}`); } if (_restartsOwed.get(t.serverId) === o) look(HELD_RESTART_GAP_MS); }, ms); if (timer.unref) timer.unref(); };
+  look(Math.max(0, at + HELD_RESTART_GAP_MS - Date.now()) + 1000);   // a stop asks sooner; this one where none is heard
+  return true;
+}
+/** IT GAVE WAY TO THE TURN THAT RUNS: a plain one is kept for that turn's end; one that was kept already has had its one more ask, and the conversation says where it stays. → its journal's word */
+function waitsForTurn(poolId, t, s) {
+  if (passAsks(poolId, t, s) || keptNow(poolId, t) || oweRestart(poolId, t, s, { turn: true })) return 'asked again when that turn is over';
+  restartLine(poolId, t, s, 'waitsTurn');
+  return 'not asked again';
+}
+const switchesHot = (poolId) => { const a = accounts.get(poolId); return !!(a && a.hot) && capsOf(a.backend).hotSwitch === 'verified'; };
+function askRestartsOwed(now = Date.now()) {
+  for (const [sid, { poolId, t, turn }] of [..._restartsOwed]) {
+    const s = activeSessions.get(sid), here = s && s._accountId === poolId && (s.claudeSessionId || s.backendSessionId || null) === t.backendSessionId && poolStands(poolId);
+    if (here && (inTurnOf(s) || restartInFlight(s, now) || _fbInFlight.has(sid) || _fbQueue.has(sid) || restsNow(sid, s, now))) continue;
+    _restartsOwed.delete(sid);
+    if (!here) continue;   // ended, its pool removed, or its window holds another conversation now
+    const told = {}, landsNow = t.model ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // B-b189: a link that does not say hands no member — it waits there by its own word
+    if (landsNow && landsNow === heldPoolMemberFor(s, poolId)) continue;   // its link came back to the member it holds: nothing to restart
+    if (thereAlready(poolId, { ...t, to: landsNow }, s) && !(turn && !switchesHot(poolId))) continue;   // nor of a process that reads its link: a pool set to restart at every switch still restarts the one that gave way to a turn
+    try { sendColdRestart(poolId, [{ ...t, to: landsNow, again: true }], now); } catch (e) { console.warn(`[pool] restart ${poolId}/${sid}: asked again, it threw: ${(e && e.code) || (e && e.name) || 'error'}`); }
+  }
 }
 /** B-ca30 unit 1 (主开发 r9377 (3), r9382, r9431): A PERSON IS TOLD WHEN A TERMINAL CONVERSATION KEEPS PAYING. At a TERMINAL conversation's
  *  wait (the hub's road restarts no terminal window), when the member it STAYS on is billing paid overage, a For-you notice under the
@@ -5036,6 +5126,9 @@ function restartRoadNow() { try { return getRestartRoad(); } catch { return null
  *  the moment), hub: it stands in the hub's line, move: the fallback move whose restart it is, over: nothing is on its way behind that stamp (it only keeps the pool from
  *  asking again) }. A press made meanwhile reads there where the conversation goes (wayNow); a place in the hub's line goes at its end (restartOver), any other with its conversation */
 const _restartsOut = new Map();
+const takesPlace = (sid, place) => { const was = _restartsOut.get(sid); if (was && was.settle) was.settle(false); _restartsOut.set(sid, place); };   // …and the one it follows was not made
+const _handed = new WeakMap();   // a person's press → how many restarts it handed out already: its page makes the whole answer's one after another, whichever call handed them (主开发 r17021 (S2))
+const handedBefore = (pressed, n) => { if (!isPress(pressed)) return n; const k = _handed.get(pressed) || 0; _handed.set(pressed, k + 1); return k; };
 /** (r5961 (c)) THE RESUME LANDS WHERE IT WAS JUDGED AND CHARGED: its member is left in the carry the resume's own chooser reads
  *  (ws-create's `resumeOf` → crossCarryFor; still judged there by memberCanServe), unless the move's own carry names it already. → the
  *  carry it wrote, or null */
@@ -5053,7 +5146,7 @@ function carryRestartTo(poolId, t, to, now = Date.now()) {
 // ceiling; the credential, spend-control and paid-overage refusals still bind) and NEVER the hub's road: no page to hand it ⇒ it waits by
 // name ('press-no-page'), nothing ended, nothing counted (a press never rides into a queued run). `toPage` = the PRESSING page, the last
 // page asked (after the press's own t.toPage and the page that has the conversation open). Without a press: 'pool-restart', as before.
-function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, toPage = null } = {}) {
+function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, toPage = null, pastRest = false } = {}) {   // `pastRest`: a press of the fallback queue's (underPress)
   for (const m of [_restartSaid, _restartsOut]) for (const k of m.keys()) if (!activeSessions.has(k)) m.delete(k);   // a conversation that ended otherwise forgets its wait
   const paid = isPress(pressed) ? { spendReason: 'pool-restart-press' } : { spendReason: 'pool-restart' };   // THE ONE SITE of the press row
   const all = Array.isArray(affected) ? affected : [];
@@ -5064,7 +5157,13 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     const s = activeSessions.get(t.serverId);
     if (!s) continue;
     if (!t.backendSessionId) { out.waits.push({ serverId: t.serverId, why: 'no-id' }); console.log(`[pool] restart ${poolId}/${t.serverId}: no conversation id to resume it by — nothing asked`); continue; }
+    if (!isPress(pressed) && !pastRest && restsNow(t.serverId, s, now)) {   // B-4b27 (1): its restart gave way to the turn that still runs, or its end was sent and not seen
+      const unseen = now - (_restartsRest.get(t.serverId).end || 0) < HELD_RESTART_GAP_MS; out.waits.push({ serverId: t.serverId, why: unseen ? 'end-not-confirmed' : 'turn-began' });
+      if (plainRestart(t)) { if (unseen) restartLine(poolId, t, s, 'waitsEnd'); else waitsForTurn(poolId, t, s); }
+      continue;
+    }
     const told = {}, landsOn = t.to || linkMemberOf(s, told);   // WHERE IT LANDS: the move's own target (a fallback provider's member too), else its link's member now
+    if (!isPress(pressed) && !pastRest && passAsks(poolId, t, s) && pageRests(t.serverId, landsOn, now)) { out.waits.push({ serverId: t.serverId, why: 'page-never-did' }); continue; }   // B-4b27 (2): said at that miss
     // row B-34bd: A FORK THAT WAITS FOR ITS FIRST MESSAGE shows its source's id: it has none to be resumed by, and its source is not started
     // beside it (resume-fork-waits). Asked before the page's road and the hub's part: nothing asked, ended or counted
     { const FK = require('../claude-lock-capture.js'); if (FK.liveForkPending(s)) { out.waits.push({ serverId: t.serverId, why: 'no-id' }); console.log(`[pool] restart ${poolId}/${t.serverId}: a fork that waits for its first message has no conversation id of its own yet — nothing asked`); continue; }
@@ -5080,18 +5179,19 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     // press, the pressing page (r13566 (8))
     const page = typeof t.toPage === 'function' ? { send: t.toPage } : openPageOf(s) || (isPress(pressed) && typeof toPage === 'function' ? { send: toPage } : null);
     if (!isPress(pressed) && _restartsForLedger.has(t.serverId)) { holdRestartForLedger(poolId, t); out.waits.push({ serverId: t.serverId, why: 'ledger-unwritten' }); continue; }   // B-574d: asked again by the landing, never by a pass
-    if (page) {   // the page that has it open keeps its own restart — counted when it is asked (a press's: attended)
+    if (page) {   // the page that has it open keeps its own restart — counted when that page makes it (a press's: attended)
       let av = null;
       try { av = spendGuard.authorize({ reason: paid.spendReason, session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }
       if (!av || !av.ok) { const code = (av && av.why) || 'refused'; out.waits.push({ serverId: t.serverId, why: code, ...(av && av.limits ? { retryAfter: Number(av.retryAfter) || 0, limits: av.limits } : {}) }); restartWait(poolId, t, s, RESTART_WAIT_OF[code] || 'waitsOther', code); continue; }
       // (主开发 r6083 (c)) THE PAGE ROAD's GO COMES FIRST: a cross move is made before its page is asked and before its count; a go that is not
       // made is a WAIT — nothing sent, nothing carried, the hold released
       if (typeof t.go === 'function') { const g = t.go(); if (g !== true) { const why = typeof g === 'string' ? g : 'repoint-failed'; try { spendGuard.release({ hold: av.hold }); } catch { } out.waits.push({ serverId: t.serverId, why }); console.log(`[pool] restart ${poolId}/${t.serverId}: its move was not made (${why}) — its page not asked, nothing carried`); continue; } }
-      try { page.send(JSON.stringify({ type: 'pool-auto-switched', poolId, affected: [t] })); } catch { try { spendGuard.release({ hold: av.hold }); } catch { } if (typeof t.waited === 'function') { try { t.waited('page-send-failed'); } catch { } } out.waits.push({ serverId: t.serverId, why: 'page-send-failed' }); continue; }
+      try { page.send(JSON.stringify({ type: 'pool-auto-switched', poolId, affected: [{ ...t, asked: now, ...(isPress(pressed) || pastRest ? { tell: true } : {}) }] })); } catch { try { spendGuard.release({ hold: av.hold }); } catch { } if (typeof t.waited === 'function') { try { t.waited('page-send-failed'); } catch { } } out.waits.push({ serverId: t.serverId, why: 'page-send-failed' }); if (plainRestart(t)) restartLine(poolId, t, s, 'waitsPageGone'); continue; }
       s._heldRestartAskedAt = now;   // the stamp: one road, never both, never twice
-      _restartsOut.set(t.serverId, { at: now, to: landsOn, own: true, hub: false, move: null });
-      carryRestartTo(poolId, t, landsOn, now);   // its resume lands on the member it is charged on (r5961 (c))
-      try { spendGuard.note({ reason: paid.spendReason, session: s, identity, hold: av.hold }); } catch { }
+      // B-4b27 (主开发 r17021): EVERY COUNT IS ONE RESTART THAT IS MADE. The guard's hold stands from the ask on (a slot of the ceiling, renewed) and is counted at the page's yes (takeRestartAsk), or once
+      // the conversation has ended and runs again, for a page from before that asks nothing; it is given back where that page makes none. A person's press holds nothing: it is told at the ask
+      const count = () => { try { spendGuard.note({ reason: paid.spendReason, session: s, identity, hold: av.hold }); } catch { } };
+      askedOfPage(poolId, t, s, { at: now, to: landsOn, own: true, hub: false, move: null }, { carried: carryRestartTo(poolId, t, landsOn, now), nth: handedBefore(pressed, out.page.length), byPerson: isPress(pressed), hold: av.hold, count });   // its resume lands on the member it is charged on (r5961 (c))
       restartLine(poolId, t, s, 'restarted');   // owed to the resumed conversation: said only when the page's restart made it
       out.page.push(t); out.affected.push(t); out.sent = true;
       continue;
@@ -5104,17 +5204,17 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     const no = hubRoadWhyNot(road, s, t.host);
     if (no) {
       out.waits.push({ serverId: t.serverId, why: no });
-      if (no === 'no-road') console.log(`[pool] restart ${poolId}/${t.serverId}: no page has it open and the hub's road is not built yet — nothing ended; asked again on the next pass`);
+      if (no === 'no-road') console.log(`[pool] restart ${poolId}/${t.serverId}: no page has it open and the hub's road is not built yet — nothing ended; ${whoAsks(poolId, t, s)}`);   // no line says a word of this one: the hub's first moments
       else { restartWait(poolId, t, s, no === 'remote' ? 'waitsPage' : 'waitsTerminal', no); if (no === 'terminal') terminalPayingItem(poolId, t, s); }   // B-ca30 unit 1: a terminal one that keeps paying is told For you
       continue;
     }
-    const key = `${t.backend || 'claude'}:${t.backendSessionId}`, place = { at: now, to: t.to || null, own: !!t.to && (typeof t.go === 'function' || !!t.model), hub: true, move: null };   // `own`: a move's own target (hubStart's rule)
+    const key = `${t.backend || 'claude'}:${t.backendSessionId}`, place = { at: now, to: t.to || null, own: !!t.to && (typeof t.go === 'function' || !!t.model), hub: true, move: null, turn: turnMark(s) };   // `own`: a move's own target (hubStart's rule); `turn`: the turn of it that ran already
     let q = null;
-    try { q = road.line.submit({ target: key, by: 'pool-restart', payload: { cwd: t.cwd || '', actBy: 'pool-restart', run: () => hubStart(poolId, t, road, identity).finally(() => setImmediate(placeLeft, poolId, t.serverId, place)) } }); } catch { q = null; }
+    try { q = road.line.submit({ target: key, by: 'pool-restart', payload: { cwd: t.cwd || '', actBy: 'pool-restart', run: () => hubStart(poolId, t, road, identity, place).finally(() => setImmediate(placeLeft, poolId, t.serverId, place)) } }); } catch { q = null; }
     if (!q || !q.ok) { out.waits.push({ serverId: t.serverId, why: (q && q.code) || 'line-refused' }); restartWait(poolId, t, s, 'waitsLine', (q && q.code) || 'line-refused'); continue; }
     if (q.joined) { out.waits.push({ serverId: t.serverId, why: 'joined' }); restartWait(poolId, t, s, 'waitsLine', 'joined: another resume of it is in line'); continue; }   // (r5961 (d)) not a restart sent
     s._heldRestartAskedAt = now;   // its place is taken: not asked again while it waits there
-    _restartsOut.set(t.serverId, place);
+    takesPlace(t.serverId, place); if (plainRestart(t)) _restartsOwed.delete(t.serverId);
     out.hub.push(t); out.affected.push(t); out.sent = true;
   }
   return out;
@@ -5122,7 +5222,7 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
 /** ONE hub restart, run INSIDE its place in the resume line (r5913 (1)): its count at its own start (once), then the hub's own end, the old
  *  CLI's exit and a moment more (its transcript whole), then its resume — its mode chat, the move's model, recorded as the pool's restart.
  *  → the line's answer { ok, why? } */
-async function hubStart(poolId, t, road, identity) {
+async function hubStart(poolId, t, road, identity, place = null) {
   // WHAT WAS DECIDED WHEN THE PLACE WAS TAKEN IS JUDGED AGAIN HERE (主开发 r5915): a conversation that ended by itself, or that a page
   // restarted, while this place waited is not this restart's any more — nothing done, nothing counted; the member is read again now
   // (主开发 r6039 (2)) every wait tells the move that handed it (`t.waited`: a cross move undoes what it made and restores its caller's record)
@@ -5130,6 +5230,9 @@ async function hubStart(poolId, t, road, identity) {
   const s = activeSessions.get(t.serverId);
   if (!s) { waited('gone'); return { ok: false, why: 'it ended (or a page restarted it) before its place came' }; }
   if (t.backendSessionId && [...activeSessions].some(([id, x]) => id !== t.serverId && x && require('../claude-lock-capture.js').addressableId(x) === t.backendSessionId)) { waited('a page restarted it'); return { ok: false, why: 'a page restarted it before its place came' }; }   // the conversation's ONE addressing reader
+  // B-4b27: A PAGE WAS ASKED FOR IT SINCE this place was taken (more than HELD_RESTART_GAP_MS in the line, then a pass or a person's own choice): one restart, the page's
+  if (place && (Number(s._heldRestartAskedAt) || 0) > place.at) { waited('asked-anew'); return { ok: false, why: 'a page was asked for it since' }; }
+  if (!poolStands(poolId)) { waited('its pool was removed'); return { ok: false, why: 'its pool was removed before its place came' }; }   // B-4b27: its resume would name a pool that is no more, and land on this machine's own login
   // row B-34bd: a fork of it that waits for its first message came while this place waited (sendColdRestart asks the same): nothing is ended
   const waitsOn = require('../claude-lock-capture.js').forkWaitingOn(activeSessions, t.backendSessionId, t.serverId);
   if (waitsOn) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsFork', 'fork-waits', { fork: waitsOn.name || '?' }); waited('fork-waits'); return { ok: false, why: 'a fork of it waits for its first message' }; }
@@ -5142,6 +5245,8 @@ async function hubStart(poolId, t, road, identity) {
   // r6742 (1): its member taken while its place waited (nothing lands NOW) — a wait by name BEFORE the guard: nothing asked, ended or counted
   if (!landsNow && linkUnsaid(told)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsLink', 'payer-unknown'); waited('payer-unknown'); return { ok: false, why: 'its link does not say which account it lands on now — nothing asked, ended or counted' }; }
   if (!landsNow) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); waited('nothing-lands'); return { ok: false, why: 'nothing lands: no member of the pool is placed for it now — nothing asked, ended or counted' }; }
+  // (B-4b27 (1)) A TURN BEGAN WHILE ITS PLACE WAITED (a wake, a job, a message from elsewhere): the end would cut it. It gives way: nothing asked, ended or counted
+  if (place && inTurnOf(s) && turnMark(s) !== place.turn) { try { s._heldRestartAskedAt = 0; } catch { } letRest(t.serverId, turnMark(s)); console.log(`[pool] restart ${poolId}/${t.serverId}: waits (turn-began) — nothing ended; ${waitsForTurn(poolId, t, s)}`); waited('turn-began'); return { ok: false, why: 'a turn of it began before its place came' }; }
   identity = { key: wallKeyFor({ _accountId: landsNow, backend: t.backend || 'claude', _webuiId: t.serverId }), name: nameOf(landsNow) };   // r6721: the handed member is where it lands NOW
   const tl = landsNow ? { ...t, to: landsNow } : t;   // its lines name the member it is judged and charged on
   let av = null;
@@ -5194,11 +5299,71 @@ async function hubStart(poolId, t, road, identity) {
     return { ok: true };
   } catch (e) {
     try { if (!ended) spendGuard.release({ hold: av.hold }); else spendGuard.note({ reason: 'pool-restart', session: s, identity, hold: av.hold }); } catch { }
-    if (!ended) { try { s._heldRestartAskedAt = 0; } catch { } if (t.backendSessionId) { _crossLinesOwed.delete(String(t.backendSessionId)); if (carried && _crossPlacementOwed.get(String(t.backendSessionId)) === carried) _crossPlacementOwed.delete(String(t.backendSessionId)); } restartLine(poolId, tl, s, 'waitsEnd'); waited('end-not-confirmed'); }   // (r5961 (f)) it runs on as it was, and says so; its move undone (r6039 (2))
+    if (!ended) { try { s._heldRestartAskedAt = 0; } catch { } if (t.backendSessionId) { _crossLinesOwed.delete(String(t.backendSessionId)); if (carried && _crossPlacementOwed.get(String(t.backendSessionId)) === carried) _crossPlacementOwed.delete(String(t.backendSessionId)); } letRest(t.serverId); restartWait(poolId, tl, s, 'waitsEnd', 'end-not-confirmed'); waited('end-not-confirmed'); }   // (r5961 (f)) it runs on as it was, and says so; its move undone (r6039 (2))
     else restartLine(poolId, tl, s, 'notFinished');
     console.log(`[pool] restart ${poolId}/${t.serverId}: the hub's restart ${ended ? 'ended it but its resume did not answer' : 'did not end it'} — ${e && e.message}`);
     return { ok: false, why: String(e && e.message) };
   } finally { if (flies) _boundHolds.delete(flies); }
+}
+/** B-4b27 (2): A PAGE WAS ASKED TO RESTART IT. It ends the conversation at once, so one still here after the time a restart has to land (and a little: that wait's own
+ *  word comes first) was not restarted: the page closed at that instant, it sleeps, the message was lost. Then the move is undone as any wait undoes it, what the
+ *  resume would have read is taken back, the conversation says so, and a press behind it has its end. A page that wakes later asks first (takeRestartAsk) and is told
+ *  that it is wanted no more. The stamp stays its ten minutes: one restart asked, and counted, in that time. `nth`: a page makes the restarts of one answer one after
+ *  another, at most PAGE_RESTART_MS each (a lost end), so a later one has that much more time. A page that was told «yes» ends it at once: one still here PAGE_RESTART_MS after
+ *  that word was not restarted either (its answer was lost, the page closed, a fork came). `place.turn`: the turn that ran when it was asked — in a newer one the page is told
+ *  «no», and the restart gives way to that turn as the hub's own does (hubStart), but for a press of the person's own, which its page makes at that instant. `place.settle`: its count, told once: made, or not */
+const PAGE_RESTART_MS = 16e3;
+function askedOfPage(poolId, t, s, place, { carried = null, nth = 0, byPerson = false, hold = null, count = null } = {}) {   // byPerson: a person's own choice handed it out (a mark, never the press: nothing is authorized by it)
+  const waits = Math.min(Math.round(fallbackLandingMs * 1.1) + nth * PAGE_RESTART_MS, HELD_RESTART_GAP_MS), plain = plainRestart(t), held = hold != null ? String(hold) : null;
+  let timer = null, settled = false; place.conv = t.backendSessionId; place.turn = byPerson ? null : turnMark(s);
+  place.settle = (made) => { if (settled) return; settled = true; if (held) _boundHolds.delete(held); if (made) { if (count) count(); } else if (held) { try { spendGuard.release({ hold }); } catch { } } };
+  if (held) { boundKeeper(); _boundHolds.add(held); } else place.settle(true);   // a list its page works through outlasts the hold's own minutes
+  if (plain) _restartsOwed.delete(t.serverId);
+  takesPlace(t.serverId, place);
+  const takenBack = () => {   // what its resume would have read; a cross move's own undo takes its line back
+    const conv = String(t.backendSessionId || ''), owed = _crossLinesOwed.get(conv);
+    if (carried && _crossPlacementOwed.get(conv) === carried) _crossPlacementOwed.delete(conv);
+    if (plain && owed && owed.fromSid === t.serverId && owed.at >= place.at) _crossLinesOwed.delete(conv);
+  };
+  const notMade = () => {
+    const ended = activeSessions.get(t.serverId) !== s, made = ended && [...activeSessions.values()].some((x) => x && x !== s && require('../claude-lock-capture.js').addressableId(x) === t.backendSessionId), cur = _restartsOut.get(t.serverId); place.settle(made);   // it ended and runs again: a page from before, which asks nothing, made it
+    if (ended && !made && !place.yes && (!cur || cur === place)) takenBack();   // one that a person ended, or that ended by itself, is no restart: its next start does not say so. One whose page had its «yes» was ended BY THAT PAGE, and its new start may come later than this (a lost end is waited for 15 s, then it is made): it still reads where it lands and what it says, for as long as those two last (CROSS_CARRY_MS)
+    if (ended || _restartsOut.get(t.serverId) !== place || place.over) return;
+    if (!poolStands(poolId)) { takenBack(); return; }
+    const tn = plain ? { ...t, ...((byPerson || t.model) && t.to ? {} : { to: linkMemberOf(s) || t.to }) } : t;   // a plain one of the pool's: where its link goes at this instant
+    console.log(`[pool] restart ${poolId}/${t.serverId}: the page that was asked did not restart it (${Math.round((Date.now() - place.at) / 1000)} s) — nothing ended`);
+    takenBack();
+    if (passAsks(poolId, t, s)) { if (!t.once) notePageMiss(t.serverId, t.backendSessionId, place.to, place.at); } else if (!byPerson) oweRestart(poolId, t, s, { at: place.at });
+    restartLine(poolId, tn, s, 'waitsPageGone');
+    if (!plain) { try { t.waited('page-never-did'); } catch { } }
+    placeLeft(poolId, t.serverId, place);
+  };
+  place.within = (ms) => { clearTimeout(timer); timer = setTimeout(notMade, ms); if (typeof timer.unref === 'function') timer.unref(); };
+  place.giveWay = () => {
+    clearTimeout(timer); place.settle(false); takenBack(); s._heldRestartAskedAt = 0; letRest(t.serverId, turnMark(s));
+    console.log(`[pool] restart ${poolId}/${t.serverId}: waits (turn-began) — its page is told no, nothing ended; ${waitsForTurn(poolId, t, s)}`);
+    if (!plain) { try { t.waited('turn-began'); } catch { } }
+    placeLeft(poolId, t.serverId, place);
+  };
+  place.drop = () => {   // its window holds another conversation now: that one is not this restart's to end
+    clearTimeout(timer); place.settle(false); takenBack(); s._heldRestartAskedAt = 0;
+    console.log(`[pool] restart ${poolId}/${t.serverId}: its window holds another conversation now — its page is told no, nothing ended`);
+    if (!plain) { try { t.waited('its window holds another conversation'); } catch { } }
+    placeLeft(poolId, t.serverId, place);
+  };
+  place.within(waits);
+}
+/** …THE PAGE's OWN QUESTION, at the instant before it ends the conversation: is the restart it was asked for at `asked` still wanted? Not one given up above, not one
+ *  asked anew since, not one of a hub that started again meanwhile (what its resume would have read went with it). → true: it is the page's now */
+function takeRestartAsk(sid, asked) {
+  const r = _restartsOut.get(String(sid || ''));
+  const s = activeSessions.get(String(sid || ''));
+  if (!r || r.hub || r.over || r.at !== Number(asked) || !s || s._heldRestartAskedAt !== r.at || !poolStands(s._accountId)) return false;   // …nor one whose conversation has ended: its page would open it again
+  if (r.conv && r.conv !== convHeld(s)) { if (r.drop) r.drop(); return false; }   // the page would end whatever the window holds
+  if (r.turn !== null && inTurnOf(s) && turnMark(s) !== r.turn) { if (r.giveWay) r.giveWay(); return false; }   // a turn began since the page was asked: its end would cut that one
+  r.yes = true; if (r.settle) r.settle(true);   // its end comes now: counted
+  if (r.within) r.within(Math.min(PAGE_RESTART_MS, fallbackLandingMs));
+  return true;
 }
 /** The MANUAL routes (pool target / member narrowing) answer `affected` to the
  *  client that asked, which restarts them itself: the same rule — a conversation
@@ -5208,8 +5373,14 @@ async function hubStart(poolId, t, road, identity) {
 function claimColdRestarts(affected, now = Date.now()) {
   const FK = require('../claude-lock-capture.js');
   const fresh = (Array.isArray(affected) ? affected : []).filter((t) => !restartInFlight(activeSessions.get(t.serverId), now) && !FK.liveForkPending(activeSessions.get(t.serverId)));
-  for (const t of fresh) { const s3 = activeSessions.get(t.serverId); if (s3 && !FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId)) s3._heldRestartAskedAt = now; }
-  return fresh;
+  let nth = 0;
+  return fresh.map((t) => { const s3 = activeSessions.get(t.serverId); if (s3 && !FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId)) s3._heldRestartAskedAt = now;
+    if (!s3 || s3._heldRestartAskedAt !== now || !t.backendSessionId) return t;   // none was asked: a page restarts no conversation without an id
+    _restartSaid.delete(t.serverId);   // a new ask: what comes of it is said again
+    const to = t.to || accounts.poolCurrent(s3._accountId) || null;   // its new start lands on the pool's default the person moved, whatever its own link names (a pool that restarts sweeps none)
+    askedOfPage(s3._accountId, { ...t, to }, s3, { at: now, to, own: !!to, hub: false, move: null }, { nth: nth++, byPerson: true });   // a person's own choice in a pool's row: asked again by nobody
+    return { ...t, asked: now, tell: true };
+  });
 }
 
 // ── CAPS-ROUTED QUOTA PROBE (S4): ONE dispatcher for every "refresh this
@@ -9174,6 +9345,7 @@ function writeCodexReading(snap, source, { session = null, key: forKey = null } 
   return { key, snap };
 }
 function recordCodexQuotaSignal(session, payload, rec = null, { asOf = null } = {}) {
+  if (rec && asOf === null && payload && payload.type === 'task_failed') noteTurnOver(session);   // B-4b27: turnMark — the one end no noteTurnEnd hears by its record
   try {
     // verify r8 ②: a held fact replayed at the declaration is stamped at ITS instant (`asOf` = its arrival on the skewed
     // stream), never at the replay's — the cache writer and the settle rules then see it in its true order
@@ -9586,6 +9758,7 @@ function maybePoolAutoSwitch(session, { stop = false, now = null, force: forced 
  *  gate evaluated nothing and recorded nothing to owe). */
 function noteTurnStopped(session) {
   try {
+    if (session) noteTurnOver(session);   // B-4b27: turnMark — a place taken at the `result` before it holds this turn's number, not the next one's
     if (!session || !session._accountId) return;
     maybePoolAutoSwitch(session, { stop: true });
   } catch { }
@@ -10828,7 +11001,7 @@ const _crossPlacementOwed = new Map(); // backend session id → {poolId, to, at
 const CROSS_CARRY_MS = 30 * 60e3; // the carry's life = the owed line's: a restart that never came carries nothing
 /** (r3148 (6)) the backend a conversation's cold restart names — the fallback's pre-kill check asks with the SAME expression */
 function convBackend(s) { return (s && s.backend) || 'claude'; }
-function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'cross-provider', record = null, quiet = false, onWait = null, pressed = null, toPage = null, own = isPress(pressed) } = {}) {   // pressed / toPage: a person's press handed down (B-ca30, r13566) — never kept
+function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'cross-provider', record = null, quiet = false, onWait = null, pressed = null, toPage = null, own = isPress(pressed), pastRest = false } = {}) {   // pressed / toPage: a person's press handed down (B-ca30, r13566) — never kept; pastRest: sendColdRestart's
   const x = d && d.cross;
   if (!x || !d.to || !s2) return { moved: false, why: 'no-move' };
   // (B-d578 F2) a move onto the pool's FALLBACK PROVIDER: no link can point at a provider (its key rides the env) — nothing is
@@ -10894,6 +11067,13 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
     try { if (capsOf((accounts.get(poolId) || {}).backend).sealedOrders) pushSealedOrders(poolId).catch(() => { }); } catch { }
     return true;
   };
+  // (r6083 (d)) a link goes back only when nothing but the move wrote it since: it still names the move's member, the ledger's last row
+  // for this conversation is the move's own, and no person pinned it since. Its undo asks this, and so does the line said just before it (B-4b27)
+  const sinceMade = () => {
+    const last = lastRowOf(), held = last === LEDGER_HELD || made.row === LEDGER_HELD;
+    return { held, own: !held && (!made.row || !last || (last.at === made.row.at && last.to === made.row.to)), pinned: !!(s2._poolPin && Number(s2._poolPin.at) >= made.at) };
+  };
+  const stays = () => { if (!made || prevLink === d.to) return null; const { own: mine, pinned } = sinceMade(); return mine && !pinned ? prevLink : null; };   // its link names the move's member now: where it will be once undone; null: it stays there, so nobody can say
   let waitedOnce = false;
   const waited = (whyWait) => {
     if (waitedOnce) return; waitedOnce = true;
@@ -10902,11 +11082,7 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
       if (toFallback) linkWord = 'nothing re-pointed (a provider has no link)';
       else if (!prevLink) linkWord = `its link stays on ${d.to} (it had none to go back to)`;
       else {
-        // (r6083 (d)) a link goes back only when nothing but the move wrote it since: it still names the move's member, the ledger's last row
-        // for this conversation is the move's own, and no person pinned it since
-        const last = lastRowOf(), held = last === LEDGER_HELD || made.row === LEDGER_HELD;
-        const own = !held && (!made.row || !last || (last.at === made.row.at && last.to === made.row.to));
-        const pinned = !!(s2._poolPin && Number(s2._poolPin.at) >= made.at);
+        const { held, own, pinned } = sinceMade();
         try {
           const names = accounts.poolCurrentFor(poolId, sid) === d.to;
           if (prevLink !== d.to && names && own && !pinned) { accounts.ensureSessionPoolLink(poolId, sid, prevLink, { why: 'cross-provider' }); linkWord = `its link back on ${prevLink}`; }
@@ -10923,7 +11099,7 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
     console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} — its restart waits (${whyWait}): ${made ? `the move is undone — ${linkWord}, nothing carried` : 'nothing re-pointed'}`);
     if (typeof onWait === 'function') { try { onWait(whyWait); } catch { } }
   };
-  const r = sendColdRestart(poolId, [{ serverId: sid, backend: convBackend(s2), backendSessionId: bsid, cwd: s2.cwd || null, name: s2.name || null, host: s2.host || null, model: x.toModel, ...(x.back ? { modelKept: true } : {}), to: d.to, ...(own ? { own: true } : {}), go, waited }], now, { pressed, toPage });
+  const r = sendColdRestart(poolId, [{ serverId: sid, backend: convBackend(s2), backendSessionId: bsid, cwd: s2.cwd || null, name: s2.name || null, host: s2.host || null, model: x.toModel, ...(x.back ? { modelKept: true } : {}), to: d.to, ...(own ? { own: true } : {}), ...(why !== 'pin' && !/^pin/.test(String(d.reason || '')) && crossProviderMode((accounts.get(poolId) || {}).crossProvider) !== 'allow' ? { once: true } : {}), go, waited, stays }], now, { pressed, toPage, pastRest });   // `once`: under «never» the pool's pass makes no such move by itself (a pin's it does): a wait's line says so
   if (!r.sent) {
     const w = (r.waits[0] || {}).why || 'in-flight';
     if (!waitedOnce) console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} waits — its restart could not be asked now (${w}); nothing re-pointed`);
@@ -11014,7 +11190,7 @@ function wayNow(sid, s, now = Date.now(), { noted = false } = {}) {
   const e = _fbInFlight.get(String(sid)); if (e && e.to) return { to: e.to };
   const r = _restartsOut.get(String(sid)), hub = !!r && r.hub;
   if (!s || !(restartInFlight(s, now) || (hub && (noted || !openPageOf(s) || inTurnOf(s))))) return null;
-  const known = hub || (r && r.at === s._heldRestartAskedAt) ? r : null;   // a stamp set by another door (claimColdRestarts) names no place of its own: its link does
+  const known = hub || (r && r.at === s._heldRestartAskedAt) ? r : null;   // one with no place of its own: its link names it
   if (known && known.over) return null;
   const told = {}, to = (known && known.own && known.to) || linkMemberOf(s, told) || (linkLost(told, s._accountId) ? null : known && known.to) || null;
   return { to };
@@ -11052,6 +11228,7 @@ const inTurnOf = (s) => conversationInTurn({ isStreaming: s && s._isStreaming, t
 /** Queue a move of conversation `sid` onto fallback `to` (`by` 'person' = a press: at the head, outside the pace). */
 function queueFallbackMove(poolId, sid, to, by = 'pool', now = Date.now()) {
   if (_fbInFlight.has(sid)) return _fbInFlight.get(sid);
+  if (by !== 'person' && pageRests(sid, to, now)) return null;   // B-4b27 (2): a page did not make it — no record of it written meanwhile
   if (by !== 'person') { const b = _fbBackoff.get(sid); if (b && b.to === to && b.until > now) return null; }   // (r3041 (c)) refused: backed off (a press is its own authority)
   const q = _fbQueue.get(sid);
   if (q && q.to === to && (q.by === 'person' || by === 'pool')) return q;
@@ -11165,7 +11342,7 @@ async function executeFallbackMove(e, now = Date.now()) {
     const b = _fbBackoff.get(e.sid), n = b && b.to === e.to ? b.n + 1 : 1, wait = Math.min(FALLBACK_REFUSED_BACKOFF_MAX_MS, FALLBACK_REFUSED_BACKOFF_MS * 2 ** (n - 1));
     _fbBackoff.set(e.sid, { to: e.to, n, until: Date.now() + wait });   // (r3041 (c)) not queued by the pool again before then (a pool slot is not spent on it each pass)
     while (_fbBackoff.size > 4096) _fbBackoff.delete(_fbBackoff.keys().next().value);   // (r3148 (2)) capped as the said-once map is
-    const byPress = e.by === 'person' || !!(e.press && e.press.to === e.to), key = byPress && refused.key === FALLBACK_REFUSED_UNCHECKED ? FALLBACK_REFUSED_UNCHECKED_PRESS : refused.key;   // (r3148 (4)) under a press nothing asks again; one that rides the pool's move there reads its words
+    const byPress = underPress(e), key = byPress && refused.key === FALLBACK_REFUSED_UNCHECKED ? FALLBACK_REFUSED_UNCHECKED_PRESS : refused.key;   // (r3148 (4)) under a press nothing asks again; one that rides the pool's move there reads its words
     const line = fillWith(key, { provider: nameOf(e.to), ...refused.params });
     if (byPress) { try { feedPeerCard(j.s2, { fromName: 'VibeSpace', kind: 'notification', text: line }); } catch { } }   // (r3148 (3)) a PRESS refused is said each time (its toast promised the line)
     else sayOnce(j.s2, e.sid, 'refused:' + e.to, line);
@@ -11176,7 +11353,7 @@ async function executeFallbackMove(e, now = Date.now()) {
   const saved = await writeFallbackRecord(j.s2, record);
   if (!saved) {
     const params = { provider: nameOf(e.to) };
-    try { feedPeerCard(j.s2, { fromName: 'VibeSpace', kind: 'notification', text: FALLBACK_UNSAVED_LINE.replace('{provider}', params.provider) }); } catch { }
+    try { feedPeerCard(j.s2, { fromName: 'VibeSpace', kind: 'notification', text: unsavedLineOf(e).replace('{provider}', params.provider) }); } catch { }
     console.warn(`[pool] fallback ${e.poolId}/${e.sid}: its record could not be written — nothing moved`);
     return { moved: false, why: 'record-unsaved' };
   }
@@ -11187,7 +11364,7 @@ async function executeFallbackMove(e, now = Date.now()) {
   if (inTurnOf(s3)) { clearFallbackRecord(s3); queueBehindTurn(e, e.to, now); return { moved: false, why: 'in-turn' }; }   // a turn began meanwhile: it waits for the stop
   // (r6039 (2)) a hub restart that waits AFTER this answered: the record cleared as on a move not made — never half-moved
   const onWait = (whyWait) => { clearFallbackRecord(s3); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); if (endPress(e, { why: whyWait, told: waitSaidSince(e.sid, ep) })) pumpFallbackMoves(); };
-  const ep = askedAnew(e), r = applyCrossMove(e.poolId, e.sid, s3, j2.curFor, j2.d, Date.now(), { why: 'fallback', record, quiet: true, onWait, own: e.own === true });
+  const ep = askedAnew(e), r = applyCrossMove(e.poolId, e.sid, s3, j2.curFor, j2.d, Date.now(), { why: 'fallback', record, quiet: true, onWait, own: e.own === true, pastRest: underPress(e) });
   if (!r.moved) { clearFallbackRecord(s3); r.told = waitSaidSince(e.sid, ep); }   // (r2939 (1)) no record left on a conversation that did not move (no client)
   else { moveAsked(e, s3); endFallbackEpisode(e.sid); noteFallbackMoveMade(e.sid, e.to); if (e.by === 'person') r.landing = awaitFallbackLanding(s3.claudeSessionId || s3.backendSessionId, e.sid); }   // (r3041 MUST) a press's slot waits for the LANDING
   return r;
@@ -11197,6 +11374,9 @@ const FALLBACK_REFUSED_MODEL = '{provider} cannot take this conversation: it doe
 const FALLBACK_REFUSED_MANAGED = '{provider} cannot take this conversation: this machine\'s managed Claude settings keep a provider\'s key out — nothing moved';
 const FALLBACK_REFUSED_UNCHECKED = '{provider} cannot take this conversation now: its refusals could not be checked — nothing moved; the pool asks again later';
 const FALLBACK_REFUSED_UNCHECKED_PRESS = '{provider} cannot take this conversation now: its refusals could not be checked — nothing moved';   // (r3148 (4)) a press: nothing asks again by itself
+const FALLBACK_UNSAVED_PRESS = 'Could not move to {provider}: the record of the move could not be saved — nothing moved; press again in a moment';   // B-4b27 (3): the same law
+const underPress = (e) => e.by === 'person' || !!(e.press && e.press.to === e.to);   // a press's own move, or one that carries a press to the same place
+const unsavedLineOf = (e) => (underPress(e) ? FALLBACK_UNSAVED_PRESS : FALLBACK_UNSAVED_LINE);
 const FALLBACK_NO_RESUME_ID = '{provider} cannot take this conversation yet: it has no conversation of its own the provider could resume — nothing moved';   // (r3148 (5))
 const FALLBACK_LEDGER_UNWRITTEN = 'Could not move to {provider}: VibeSpace could not save its record of turns nobody typed — nothing moved; press again in a moment';
 const FALLBACK_HUB_STOPPED = 'Could not move to {provider}: VibeSpace was stopping — nothing moved; press again';
@@ -11224,6 +11404,7 @@ function endPress(e, { why = null, told = false } = {}) {
   p.behind = 0;
   if (e.own && here) p.own = true;
   if (why === 'ledger-unwritten') { pressAtLanding(e, p); return false; }
+  if (why === 'turn-began') return !!pressFallbackMove(e.poolId, e.sid, p.to, { again: p });   // the queue holds it for that turn's end
   const r = _restartsOut.get(e.sid), ahead = r && r.hub ? r.at : 0;
   if (why === 'joined' && ahead) { p.behind = ahead; return false; }   // a restart of the pool's still stands in the line: its end answers for this one too. Another asker's resume answers for no press
   if (!here || (e.by !== 'person' && !said)) return !!pressFallbackMove(e.poolId, e.sid, p.to, { again: p });
@@ -11422,7 +11603,7 @@ async function executeFallbackBack(e, now = Date.now()) {
   const removed = !(poolFallbackSet(a) || new Set()).has(held);
   const back = { ...rec, back: { to, at: now, by: e.by } };
   const saved = await writeFallbackRecord(s2, back);
-  if (!saved) { try { feedPeerCard(s2, { fromName: 'VibeSpace', kind: 'notification', text: FALLBACK_UNSAVED_LINE.replace('{provider}', nameOf(to)) }); } catch { } return { moved: false, why: 'record-unsaved' }; }
+  if (!saved) { try { feedPeerCard(s2, { fromName: 'VibeSpace', kind: 'notification', text: unsavedLineOf(e).replace('{provider}', nameOf(to)) }); } catch { } return { moved: false, why: 'record-unsaved' }; }
   const s3 = activeSessions.get(e.sid);
   // JUDGED AGAIN AFTER THE WRITE LANDED (a held write can land minutes later: the setting, the member, the list may have moved)
   const a2 = accounts.get(e.poolId), to2 = s3 ? fallbackBackTarget(e.poolId, rec, Date.now(), s3, e.sid) : null;
@@ -11436,7 +11617,7 @@ async function executeFallbackBack(e, now = Date.now()) {
   const d = { to, cross: { from: providerLabel(pv(held)), fromId: held, to: providerLabel(pv(to)), toId: providerKey(pv(to)), model: rec.toModel || null, toModel: backModelOf(rec, s3) || null, fallbackOnly: false, back: true, removed: removed2 } };
   // (r6039 (2)) a hub restart that waits AFTER this answered: the record as it was (no `back`) — never half-moved
   const onWait = (whyWait) => { const told = waitSaidSince(e.sid, ep); s3._poolFallback = rec; Promise.resolve().then(() => writeFallbackRecord(s3, rec)).catch(() => { }).then(() => { if (endPress(e, { why: whyWait, told })) pumpFallbackMoves(); }); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); };
-  const ep = askedAnew(e), r = applyCrossMove(e.poolId, e.sid, s3, held, d, Date.now(), { why: 'fallback-back', quiet: true, onWait, own: e.own === true });
+  const ep = askedAnew(e), r = applyCrossMove(e.poolId, e.sid, s3, held, d, Date.now(), { why: 'fallback-back', quiet: true, onWait, own: e.own === true, pastRest: underPress(e) });
   if (!r.moved) { r.told = waitSaidSince(e.sid, ep); s3._poolFallback = rec; try { await writeFallbackRecord(s3, rec); } catch { } }   // a restart that could not be made (no page open): the record as it was — never half-moved
   if (r.moved) { moveAsked(e, s3); noteFallbackMoveMade(e.sid, to); }   // (r4204) a move BACK is a move made too: a stale page's «Move to» on it is never «already»
   if (r.moved && e.by === 'person') r.landing = awaitFallbackLanding(s3.claudeSessionId || s3.backendSessionId, e.sid);   // a press's slot waits for the LANDING (its resumed conversation is seen)
@@ -13087,8 +13268,8 @@ function holdRemoved(poolId, sid, s, fromId, d, now = Date.now(), why = 'removed
       // a process that HOLDS its member (a pool that cannot hot-switch): the only way off is a restart onto the
       // pool DEFAULT — parked on the hold target first; the restart is a resume, never a turn
       try { if (accounts.poolCurrent(poolId) !== to) accounts.setPoolTarget(poolId, to, { why: waits ? 'pool-waits' : 'removed-from-pool' }); } catch (e) { console.warn(`[pool] ${what}: default park failed:`, e.message); return out; }
-      if (!restartInFlight(s, now)) {
-        const rr = sendColdRestart(poolId, [{ serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null }], now, { pressed, toPage });
+      if (!restartInFlight(s, now) && (isPress(pressed) || !pageRests(sid, to, now))) {
+        const rr = sendColdRestart(poolId, [{ serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null, byPass: true }], now, { pressed, toPage });
         if (rr && rr.sent) {   // 主开发 r13601 (3): «restarted», its notice and its line only when the restart was SENT
           out.restarted = true;
           holdNotice(poolId, sid, s, fromId, waits ? 'waits-idle' : 'idle', to, true);
@@ -13260,7 +13441,7 @@ function memberRemoved(poolId, removedIds, { why = 'removed-from-pool', rosters 
         if (dv && dv.reason === 'removed-hold') { const h = holdRemoved(poolId, sid, s, on, dv, now, undefined, { pressed, toPage }); if (h.held || h.deferred) out.held.push({ sid, on, to: h.to, deferred: h.deferred }); else out.stayed.push({ sid, on }); continue; } // 全B: stop and wait (a mid-turn one at its stop)
         if (!dv || !dv.to) { stay(sid, s, on, dv); continue; }
         if (dv.to !== to && !memberCanServe(poolId, to, s, sid, now)) { stay(sid, s, on, null); continue; }
-        if (restartInFlight(s, now)) continue; // its restart is already on the way
+        if (restartInFlight(s, now) || (!isPress(pressed) && pageRests(sid, to, now))) continue; // its restart is already on the way, or a page did not make it (B-4b27)
         restart.push(pack(sid, s));
       } else {
         const d = removalVerdict(poolId, on, s, sid, now, sweepRoster);
@@ -13288,6 +13469,8 @@ function memberRemoved(poolId, removedIds, { why = 'removed-from-pool', rosters 
     return out;
   } catch (e) { console.warn('[pool] removed-member evict failed:', e.message); return out; }
 }
+/** Is `on`, the member a conversation's process holds or its own link names, outside the pool, so that the sweep below takes the conversation off it? One rule: the line of a restart that waits asks it too (passAsks) */
+const outsidePool = (poolId, s, on, membership = poolMembershipOf(poolId)) => !!on && !!membership && membership.length > 0 && !membership.includes(on) && !(poolFallbackSet(accounts.get(poolId)) || new Set()).has(on) && !(/^pv-/.test(String(on)) && s._poolFallback && s._poolFallback.poolId === poolId);
 /** THE STALE-LINK SWEEP (the removed-member wall's boot half): a pool default, a
  *  per-session link or a held member that names an account the pool no longer
  *  lists — a removal made while the server was down, a link older than the
@@ -13307,7 +13490,7 @@ function sweepNonMemberLinks({ why = 'removed-from-pool', rosters = null } = {})
         if (s._accountId !== a.id || s.host) continue;
         let on = heldPoolMemberFor(s, a.id);
         if (!on && hasOwnPoolLink(a.id, sid)) { try { on = accounts.poolCurrentFor(a.id, sid); } catch { } }
-        if (on && !membership.includes(on) && !(poolFallbackSet(accounts.get(a.id)) || new Set()).has(on) && !(/^pv-/.test(String(on)) && s._poolFallback && s._poolFallback.poolId === a.id)) stale.add(on); // (B-d578) a conversation on a LISTED fallback provider is the pool's; (F3a) one on a REMOVED fallback with its record is the coming-back road's (judgeFallbackReturns), never the removed-member wall's
+        if (outsidePool(a.id, s, on, membership)) stale.add(on); // (B-d578) a conversation on a LISTED fallback provider is the pool's; (F3a) one on a REMOVED fallback with its record is the coming-back road's (judgeFallbackReturns), never the removed-member wall's
       }
       if (stale.size) out.push(memberRemoved(a.id, [...stale], { why, rosters }));
     }
@@ -13433,6 +13616,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
     if (!poolId) return;
     const a = accounts.get(poolId);
     if (a && a.type === 'pooled' && memberBoundPool(a)) { reconcileBoundAsks(); return; }   // B-4373 unit A: no engine pass decides anything for a member-bound pool (no default, no switch) — step 2 R2 / r13972 S4: but its cards' reconcile runs here, BEFORE the «auto» test
+    if (_restartsOwed.size) askRestartsOwed(nowIn != null ? nowIn : Date.now());   // B-4b27: whatever the pool's mode
     if (!a || a.type !== 'pooled' || !a.auto) return;
     if (_wholeLedger.holds()) return; // lane ledger-dedup-law r2: the estimate + dark-host pessimism below would read half the ledger — decided again at the warm's end
     const now = nowIn != null ? nowIn : Date.now(); // the pre-fire gate's ONE clock when it asks (pool-silent-members R4)
@@ -13660,7 +13844,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
       // (B-d578 F2) onto the pool's FALLBACK PROVIDER: through the hub's ONE queue (paced, idle first, the record first)
       if (ds.cross && ds.cross.fallbackOnly && /^pv-/.test(String(ds.to))) { let dw = Number(s2._poolFallbackDwell) || _fbDwell.get(String(s2.claudeSessionId || s2.backendSessionId || '')) || 0; if (dw > now) { stampFallbackDwell(s2, now); dw = now; }   /* (r3319 (7), the F3a small) a stamp in the future (a clock set back) is written back as NOW at its first read: the dwell then lasts its length from that read — a bare min(now, stamp) read it as now at EVERY pass, a hold until the future stamp */ if (!restartInFlight(s2, now) && now - dw >= FALLBACK_DWELL_MS) queueFallbackMove(poolId, sid, ds.to, 'pool', now); continue; }   // (F3a) NO FLAP: moved back inside the DWELL ⇒ held
       if (_fbSaid.has(sid) || _fbBackoff.has(sid)) endFallbackEpisode(sid);   // (r3041 (c)) a member takes it: the fallback episode is over
-      if (ds.cross && !sameProvider(poolProviderOf(a)(curFor), poolProviderOf(a)(ds.to))) { applyCrossMove(poolId, sid, s2, curFor, ds, now); continue; }
+      if (ds.cross && !sameProvider(poolProviderOf(a)(curFor), poolProviderOf(a)(ds.to))) { if (!pageRests(sid, ds.to, now)) applyCrossMove(poolId, sid, s2, curFor, ds, now); continue; }
       const dwellKey = poolId + ':' + sid;
       const lastS = _poolSwitchAt.get(dwellKey) || 0;
       // A DEAD LOGIN is hard death, so it is exempt from the dwell belt exactly
@@ -13966,7 +14150,7 @@ function maybeStopOnFallback(session, id, from, to) {
     liveCostDropCounts: () => Object.fromEntries(liveCostDrops), // r12966 (3): the live costs dropped for a key of nothing, by cause
     refreshCodexForPerson, // lane reset-path R4: the usage menu's codex ⟳, answered at its round trip
     settleResetCreditByRead, settleResetCreditByReading, // verify r1: the unknown consume — a reading settles an unanswered attempt; the session path's read before a press
-    resetCreditRung, resetCreditOffer, poolAlternativeFor, conversationWarmth, cacheFactsOf, shownCacheFactsOf, noteModelRequest, noteCompacted, persistRequestStamp, flushRequestStamps, resetCreditPreview, consumeResetCreditFor, creditIdentityFor, heldPoolMemberFor, heldPoolUnknown, requestHeldRestart, sendColdRestart, claimColdRestarts, sweepResetCreditAsks, _resetCreditAsks, _resetCreditPending, _resetCreditTries, _resetCreditTriesHeld: () => _resetCreditTriesHeld, _resetCreditTriesReading: () => _resetCreditTriesReading, _writeResetCreditViaHelper: writeResetCreditViaHelper, catchUpResetCreditFromBuffer, // verify r10: the stdout consumer's attach reads the wrapper's buffer file back for this session's open attempts // r2: the credit's identity (the member the process HOLDS), the per-identity attempt record (WALL-CLOCK floor — a suite winds `.at` back instead of sleeping, the _poolAutoLast seam); p2: the manual use (src/routes/reset-credit.js) — the preview the dialog shows and the one writer the auto rung shares; THE RESET-CREDIT RUNG (design-reset-credits §4): the verdict's consumer, the offer the wall/arm cards carry, and its two inputs
+    resetCreditRung, resetCreditOffer, poolAlternativeFor, conversationWarmth, cacheFactsOf, shownCacheFactsOf, noteModelRequest, noteCompacted, persistRequestStamp, flushRequestStamps, resetCreditPreview, consumeResetCreditFor, creditIdentityFor, heldPoolMemberFor, heldPoolUnknown, requestHeldRestart, sendColdRestart, claimColdRestarts, takeRestartAsk, sweepResetCreditAsks, _resetCreditAsks, _resetCreditPending, _resetCreditTries, _resetCreditTriesHeld: () => _resetCreditTriesHeld, _resetCreditTriesReading: () => _resetCreditTriesReading, _writeResetCreditViaHelper: writeResetCreditViaHelper, catchUpResetCreditFromBuffer, // verify r10: the stdout consumer's attach reads the wrapper's buffer file back for this session's open attempts // r2: the credit's identity (the member the process HOLDS), the per-identity attempt record (WALL-CLOCK floor — a suite winds `.at` back instead of sleeping, the _poolAutoLast seam); p2: the manual use (src/routes/reset-credit.js) — the preview the dialog shows and the one writer the auto rung shares; THE RESET-CREDIT RUNG (design-reset-credits §4): the verdict's consumer, the offer the wall/arm cards carry, and its two inputs
     probeQuotaForKey, quotaSourceFor, quotaBackendFor, // S4 caps-routed quota probe + the per-harness QuotaSignalSource lookup (functional seams for test-quota-source)
     usageReadingKnownOf, usageReadingLabelOf, // r3349: the reading file's known names and the item's label (the legs ask production's own)
     overageState, readRawUsageCache, shownUsageCache, reserveFloorPct, overageMemberIds, creditsMemberIds, spendGuard, // the ONE overage reader, the two voluntary-move bars (D2/D3) and THE SPEND CEILING (§4.4c)
