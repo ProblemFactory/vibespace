@@ -250,7 +250,7 @@ class ExitProxyManager {
   /** 主开发 r5918 (2): THE DOOR AND THE RE-JUDGE AGREE — does the live window `s` a job was judged by still carry the job's OWNER
    *  conversation (the door's own test: addressableId === the job's owner id)? A window whose conversation changed (a new thread in
    *  the same session) no longer lends the job anything; a job the engine cannot say keeps (as its liveness) */
-  _ownerStill(jobId, s) { const j = this._jobOf(jobId); if (!j) return true; const H = require('./server/groups-hold.js'), cid = H.ownerNow(j); if (!cid && H.held()) return true;   /* row B-34bd: not known while the store is held: what is open stays, a new ask is refused by name (ownerUnread), and the read again judges it (rejudgeAll) */
+  _ownerStill(jobId, s) { const j = this._jobOf(jobId); if (!j) return true; const H = require('./server/groups-hold.js'), cid = H.ownerNow(j); if (!cid && (H.held() || H.learning())) return true;   /* row B-34bd: not known while the store is held, or its repair learns the ids: what is open stays, a new ask is refused by name (ownerUnread), and the read again, or the repair's end, judges it (rejudgeAll) */
     return !!cid && !!s && addressableId(s) === cid; }
   /** A job's run ended (the jobs engine's onRunEnded): its pairs go with their connections (the one re-judge). Never throws. */
   onJobEnd(jobId) { if (jobId == null || jobId === '') return null; return this.rejudgeAll('job-ended', { goneJobs: [String(jobId)] }); }

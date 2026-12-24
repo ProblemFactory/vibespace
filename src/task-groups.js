@@ -3598,7 +3598,8 @@ class TaskGroupManager {
    *  repair says which of those showed nobody). Whoever has to wait asks whenWhole: run now, or once the store reads again and the repair has ended.
    *  `first`: at a lift it runs among the id changes, before any listener is told (readAgain); `fn(true)` = that telling is still to come, it tells nobody itself */
   repairStarts() { this._repairOwes = this._repairOwes || []; this._repairMoved = this._repairMoved || []; }
-  repairEnds() { const owed = this._repairOwes || []; this._repairOwes = null; this._repairMoved = null; for (const fn of owed) this.whenWhole(fn); }
+  // (its end is told though no list moved: what was kept because a name was not known yet is judged again then: an open exit, and the browsers whose list names a Task Group)
+  repairEnds() { const owed = this._repairOwes; if (!owed) return; this._repairOwes = null; this._repairMoved = null; for (const fn of owed) this.whenWhole(fn); this._notify([]); }
   whenWhole(fn, { first = false, untold = false } = {}) {
     if (this._unread) { const off = this.onLift(Object.assign(() => { off(); this.whenWhole(fn, { first, untold: first }); }, { first })); return false; }
     if (this._repairOwes) { this._repairOwes.push(fn); return false; }

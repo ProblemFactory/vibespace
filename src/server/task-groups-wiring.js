@@ -65,12 +65,13 @@ function startIn(tasks, sessionStatusKey) {
 const readoptedIn = (tasks) => (was, id) => { tasks.whenWhole((untold) => { const r = tasks.rekeyConversation(`webui:${was}`, `webui:${id}`); if (!untold) r.tell(); }, { first: true }); };
 
 /** row B-34bd: A JOB'S OWNER as the doors ask it (groups-hold ownerNow) → the bare id its conversation has now, or null. While the store is held unread what an old id
- *  became is not known (it reads EMPTY then, and the old id would be lent as it is): sure is the very live session the job was made in, by its name here and its
+ *  became is not known (it reads EMPTY then, and the old id would be lent as it is), nor while the start's repair still learns the ids that changed under an earlier version (主开发 r16889: the
+ *  old id, opened again since, would be lent for the one that went on): sure is the very live session the job was made in, by its name here and its
  *  beginning, while it still carries that id; any other job's owner is not known, and the doors say so (ownerUnread) */
 function ownerIn(tasks, activeSessions) {
   const { addressableId } = require('../claude-lock-capture.js');
   return (cid, owner) => {
-    if (!tasks.isHeldUnread()) return tasks.ownerIdNow(cid, owner);
+    if (!tasks.isHeldUnread() && !tasks.isRepairing()) return tasks.ownerIdNow(cid, owner);
     const s = owner && owner.sessionId && owner.sessionCreatedAt ? activeSessions.get(owner.sessionId) : null;
     return s && Number(s.createdAt) === Number(owner.sessionCreatedAt) && addressableId(s) === cid ? cid : null;
   };
@@ -113,6 +114,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
     hostRealOf: (hostId, cwd) => { const h = hosts(); if (h && !h.onRealCwdsMoved) h.onRealCwdsMoved = (pairs, hostId) => tasks.hostRealMoved(pairs, hostId); return h && typeof h.realCwdOf === 'function' ? h.realCwdOf(hostId, cwd) : null; },   // B-16d7: another machine's own real folder (its discovery's R fact); a moved one re-judges its groups
   });
   require('./groups-hold.js').setOwnerNow(ownerIn(tasks, activeSessions));   // row B-34bd: whose live session a job is lent
+  require('./groups-hold.js').setLearning(() => tasks.isRepairing());   // …and the start's repair still learning what the old ids became
   require('./groups-hold.js').setHeld(() => tasks.isHeldUnread());   // THE STORE HELD UNREAD (lane bl-windows): the hub's fact the roster doors hand their verdicts
   const taskFanout = require('./task-fanout.js').create({ list: () => tasks.list(), send: (json) => wss.clients.forEach((c) => { if (c.readyState === WS_OPEN) { try { c.send(json); } catch {} } }) }); // lane task-group-fanout: the ONE tasks-updated broadcaster ({epoch, base, seq} — a client off `base` re-fetches)
   // B-fcc7 (read 6): a TASK.md skipped while a machine's pull folder was away (isPathShadowed) is written once the pull is up again —
