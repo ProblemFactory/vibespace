@@ -503,7 +503,7 @@ function armNoticeSaid(armReason, resetsAtMs, nowMs, cause) {
   if (c && c.scope === 'account' && c.until && c.until.label) return said(K.account, { label: c.until.label, when: at(c.until.resetsAt ? Number(c.until.resetsAt) : resetsAtMs) });
   return said(K.plain, { when: at(resetsAtMs) });
 }
-function create({ dataDir, activeSessions, sendToSession, serverSetting, broadcast = () => { }, notify = null, beforeFire = null, fireIdentity = null, noMemberOf = null, resumeVerb = null, authorizeSpend = null, noteSpend = null, releaseSpend = null, resetCreditOffer = null, notifyDelayMs = 90000, log = () => { },
+function create({ dataDir, activeSessions, sendToSession, serverSetting, broadcast = () => { }, notify = null, beforeFire = null, fireIdentity = null, noMemberOf = null, payerUnknownOf = null, resumeVerb = null, authorizeSpend = null, noteSpend = null, releaseSpend = null, resetCreditOffer = null, notifyDelayMs = 90000, log = () => { },
   modelOf = null, beforeClaim = null, noteDelivered = null, previewSpendBatch = null, notePress = null, notePressEnd = null, workflowRunAtWall = null, restoreSettled = () => true, authorizeSpendBatch = null, noteBatchSpend = null, renewSpend = null, wallVerdict = null, clearStopped = null, persistFlag = null, onListChange = null, bulkPaceMs = BULK_PACE_MS, bulkGateWaitMs = BULK_GATE_WAIT_MS, bulkGateHoldMs = BULK_GATE_HOLD_MS, storeWriter = null }) {   // clearStopped: the engine's clear of the stop fact (at a continue's delivery — U1 restack cure; the bulk resume's too)
   const file = path.join(dataDir, 'auto-resume.json');
   // r3004 (lane bl-loop-b): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure of this file as «nothing armed,
@@ -1024,7 +1024,10 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     if (plan.eligible.some((e) => !(e.identity && e.identity.key))) {
       // B-87fd (3) (A) follow (主开发 r6464 1.(a)): a conversation with NO member is said as itself — «no account: place it in pool X», its door
       const nmOf = (e) => { try { const s0 = activeSessions.get(e.id); return s0 && typeof noMemberOf === 'function' ? noMemberOf(s0) : null; } catch { return null; } };
-      plan.skipped.push(...plan.eligible.filter((e) => !(e.identity && e.identity.key)).map((e) => { const nm = nmOf(e); return nm ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-member', pool: String(nm.pool || '').slice(0, 80), until: null } : { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-slot', until: null }; }));
+      // B-b189: …and one whose account cannot be told now as THAT, with its pool — it is not a conversation without a billing slot
+      const puOf = (e) => { try { const s0 = activeSessions.get(e.id); return s0 && typeof payerUnknownOf === 'function' ? payerUnknownOf(s0) : null; } catch { return null; } };
+      const payerRow = (e, nm) => { const pu = nm ? null : puOf(e); return pu ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'payer-unknown', pool: String(pu.pool || '').slice(0, 80), until: null } : null; };
+      plan.skipped.push(...plan.eligible.filter((e) => !(e.identity && e.identity.key)).map((e) => { const nm = nmOf(e), pu = payerRow(e, nm); return pu ? pu : nm ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-member', pool: String(nm.pool || '').slice(0, 80), until: null } : { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-slot', until: null }; }));
       plan.eligible = plan.eligible.filter((e) => e.identity && e.identity.key);
     }
     plan.overage = null;
@@ -1113,7 +1116,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         const ix = chosen.findIndex((e) => e.id === String(x.sessionId));
         if (ix < 0) continue;
         const [e] = chosen.splice(ix, 1);
-        rec.skipped.push(x.why === 'identity-unknown' ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-slot', until: null } : x.why === 'no-member' ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-member', pool: x.pool || null, until: null } : accountSkip(e, { why: x.why, identity: x.identity }));   // r6464 1.(b): the race road says it as itself
+        rec.skipped.push(x.why === 'identity-unknown' ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-slot', until: null } : x.why === 'no-member' ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-member', pool: x.pool || null, until: null } : x.why === 'payer-unknown' ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'payer-unknown', pool: x.pool || null, until: null } : accountSkip(e, { why: x.why, identity: x.identity }));   // r6464 1.(b): the race road says it as itself
       }
       rec.planned = chosen.length;
       rec.planSkipped += preSkip.length;   // skipped before the run, like the plan's: the not-reached count subtracts them ONCE (the cure's should)
@@ -1249,6 +1252,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           // r6490 (a), THE SEVENTH DOOR: the account removed while the batch runs — the re-ask is refused «no member»; its row says the place
           // sentence with its pool (as the plan's and the race road's rows), never a plain «the spend guard refused it now»
           if (why === 'no-member') { skip('no-member', null, null, null, (v2 && v2.pool) || null); continue; }
+          if (why === 'payer-unknown') { skip('payer-unknown', null, null, null, (v2 && v2.pool) || null); continue; }   // B-b189: the link stopped answering while the batch ran
           if (ACCOUNT_REFUSALS.has(why)) { skip('account-refused', null, why, (bill && (bill.name || bill.key)) || null); continue; }
           skip(moved ? 'moved-refused' : 'refused', null, why); continue;
         }

@@ -16,7 +16,8 @@
  *          reset-path, `via:'helper'` — ONE bounded `codex app-server` child on the account's own
  *          login when no conversation's wrapper can carry it (src/codex-reset-helper.js; the one
  *          vendor act a person's click starts, allowlisted in test-vendor-whitelist §8)
- *        | {error, code} by NAME: not_supported 400 · no_live_session 409 ·
+ *        | {error, code} by NAME: not_supported 400 · payer_unknown 409 (the pool cannot say which
+ *          account it is on, B-b189) · no_live_session 409 ·
  *          no_credits 409 · in_flight 409 (lane reset-path: a request handed to codex, not yet
  *          sent) · restart_pending 409 · cooldown 429 (only a consume that WENT OUT arms it) ·
  *          spend_refused 429 · agent_forbidden 403
@@ -32,7 +33,7 @@
  * repaints from. The GET preview names `via` ('session' | 'helper') and, for the
  * helper, `helperWhy` ('no-session' | 'wrapper-predates') — the dialog says it.
  */
-const STATUS = Object.freeze({ not_supported: 400, no_live_session: 409, no_credits: 409, in_flight: 409, unsettled: 409, restart_pending: 409, preview_changed: 409, attempts_unread: 409, attempts_unwritten: 409, cooldown: 429, spend_refused: 429, agent_forbidden: 403 });
+const STATUS = Object.freeze({ not_supported: 400, payer_unknown: 409, no_live_session: 409, no_credits: 409, in_flight: 409, unsettled: 409, restart_pending: 409, preview_changed: 409, attempts_unread: 409, attempts_unwritten: 409, cooldown: 429, spend_refused: 429, agent_forbidden: 403 });
 const isAgentBearer = (req) => /^Bearer\s+(vsst_|jbt_)/i.test(String((req.headers && req.headers.authorization) || ''));
 const sid = (v) => (typeof v === 'string' && /^[\w.:-]{1,120}$/.test(v) ? v : null);
 
@@ -82,14 +83,14 @@ function registerResetCreditRoutes(app, { engine }) {
   // → 200 {ok, key, name, reading: {fiveHour, sevenDay, fetchedAt, source}, resetCredits} once the session's own
   // app-server answered (the reading already written through the one cache writer), or {ok:false, code, error}:
   // no_live_session 409 · holder_unknown 409 (B-87fd: the conversation's held pool member cannot be named — its reading would be
-  // filed nowhere, so none is read) · refused 502 · archived 502 · timeout 504. A person's press (agent tokens refused).
+  // filed nowhere, so none is read) · payer_unknown 409 (a pool that cannot say which account it is on) · refused 502 · archived 502 · timeout 504. A person's press (agent tokens refused).
   app.post('/api/usage/codex-refresh', async (req, res) => {
     try {
       if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
       if (typeof engine.refreshCodexForPerson !== 'function') return res.status(503).json({ error: 'codex refresh unavailable', code: 'no_engine' });
       const key = req.body && typeof req.body.key === 'string' && /^[\w.:@-]{1,120}$/.test(req.body.key) ? req.body.key : null;
       const r = await engine.refreshCodexForPerson({ key, sessionId: sid(req.body && req.body.sessionId) });
-      if (!r || !r.ok) return res.status({ no_live_session: 409, holder_unknown: 409, refused: 502, archived: 502, timeout: 504 }[r && r.code] || 400).json(r || { ok: false, code: 'refused', error: 'no answer' });
+      if (!r || !r.ok) return res.status({ no_live_session: 409, holder_unknown: 409, payer_unknown: 409, refused: 502, archived: 502, timeout: 504 }[r && r.code] || 400).json(r || { ok: false, code: 'refused', error: 'no answer' });
       res.json(r);
     } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
   });

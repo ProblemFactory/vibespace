@@ -133,6 +133,8 @@ const { publicNameOf, maskDefaultKeyName } = require('./key-names.js');
 const SAVES = new (require('async_hooks').AsyncLocalStorage)();
 /** run `fn` with `ctx` ({ saves: 0 }) as the saves' context — the count of the saves made in fn's async chain lands in ctx.saves */
 function countingSaves(ctx, fn) { return SAVES.run(ctx, fn); }
+/** B-b189: a link reader's «nobody», with its reason for a caller that asks why (see poolCurrentFor's `told`) */
+const nobodyFor = (told, why, e = null, own = false) => { if (told) { told.why = why; told.code = (e && (e.code || e.name)) || null; told.own = own; } return null; };
 class AccountManager {
   constructor({ dataDir, onChange, onSessionLinks, platform = process.platform, oatFixture = null, mintFixture = null, ckptFixture = null, safeFs = null, displayMaxAgeMs = 60000, storeWriter = null }) {
     this.dataDir = dataDir;
@@ -2911,9 +2913,10 @@ class AccountManager {
     if (!u || typeof u !== 'object') return null;
     const row = sessKey == null ? u.default : (u.links && u.links[String(sessKey)]);
     if (!(row && typeof row === 'object' && row.member)) return null;
-    let placed = false;
-    if (sessKey == null) placed = !!this.poolCurrent(poolId);
-    else { try { placed = RR.entryExists(this.sessionPoolLinkPath(poolId, sessKey)); } catch { } }
+    let placed = false; const told = {};
+    if (sessKey == null) placed = !!this.poolCurrent(poolId, { told });
+    else { try { RR.readlink(this.sessionPoolLinkPath(poolId, sessKey)); placed = true; } catch (e) { if (e && e.code === 'EINVAL') placed = true; else if (!(e && e.code === 'ENOENT')) told.why = 'unread'; } }
+    if (told.why === 'unread') return null;   // B-b189: a link that could not be read says neither «placed» nor «unplaced» — the mark stays, and who pays is not known (poolCurrentFor)
     if (placed) { if (this._clearUnplaced(poolId, sessKey)) this._save(); return null; }
     return row;
   }
@@ -3200,17 +3203,17 @@ class AccountManager {
    *  (backend-caps deriveMemberBound, derived, never hand-set). It has NO link and NO default member: nothing writes a link for it, its
    *  «current» answers nobody, and a conversation started on it is bound to the REAL account its pick names (the pool rides as a mark). */
   memberBoundPool(a) { try { return !!(a && this._acctType(a) === 'pooled' && capsOf(this._acctBackend(a) || 'claude').memberBound === true); } catch { return false; } }
-  poolCurrent(id, { shown = false } = {}) {
+  poolCurrent(id, { shown = false, told = null } = {}) {
     if (shown) return this.linkShown(id).id;   // B-54e3 U1c: a list's ask
     try {
       const a = this.get(id);
-      if (this.memberBoundPool(a)) return null;   // B-4373: a member-bound pool has no current member — it answers nobody
+      if (this.memberBoundPool(a)) return nobodyFor(told, 'bound');   // B-4373: a member-bound pool has no current member — it answers nobody
       const t = RR.readlink(this._poolLinkDir(a || { id }));
       const sub = path.basename(t);
-      if (!this.get(sub)) { this._seenLink(id, null, null); return null; }
+      if (!this.get(sub)) { this._seenLink(id, null, null); return nobodyFor(told, 'nobody'); }
       this._seenLink(id, null, sub);
       return sub;
-    } catch (e) { if (e && e.code === 'ENOENT') this._seenLink(id, null, null); return null; }   // not there: the lists show nobody, as for a conversation's own link
+    } catch (e) { if (e && e.code === 'ENOENT') { this._seenLink(id, null, null); return nobodyFor(told, 'absent'); } return nobodyFor(told, 'unread', e); }   // not there: the lists show nobody, as for a conversation's own link
   }
 
   // ── Per-SESSION pool links (B-a612 plan C, 2.315.0) ─────────────────────
@@ -3367,19 +3370,44 @@ class AccountManager {
     } catch { return null; }
   }
   /** The real account THIS session bills to: its own link's target, else the
-   *  pool default. The link IS the state at both granularities. */
-  poolCurrentFor(poolId, sessKey, { withProvider = false } = {}) {
+   *  pool default. The link IS the state at both granularities.
+   *  B-b189 (主开发 r16615): A LINK THAT WAS NOT READ NAMES NOBODY — never the default. «Not there» (ENOENT) is the one answer that sends a
+   *  conversation to the pool's default: with any other error its program goes on billing the member its own link names, and with a link
+   *  that names no account of the list the program is on no account the hub knows. `told` (an object handed in) learns why nobody is
+   *  named — why: 'unread' (with the error's `code`) | 'absent' (no link of its own, no default) | 'nobody' (a link that names no account)
+   *  | 'unplaced' (the removal's mark) | 'bound' (a member-bound pool has no link) — and `own`: it is the conversation's OWN link. */
+  poolCurrentFor(poolId, sessKey, { withProvider = false, told = null } = {}) {
     // (q-053 P0b) `withProvider` ⇒ {memberId, provider:{id, kind, label}} — the member AND the provider it bills through;
     // the plain answer (an id) is unchanged for every existing caller
     const answer = (id) => (withProvider ? (id ? { memberId: id, provider: this._providerBrief(this.memberProviderOf(id)) } : null) : id);
     if (sessKey) {
       try {
         const sub = path.basename(RR.readlink(this.sessionPoolLinkPath(poolId, sessKey)));
-        if (this.get(sub)) { this._seenLink(poolId, sessKey, sub); return answer(sub); }
-        this._seenLink(poolId, sessKey, null);   // it names no account: the default answers, here and in the lists
-      } catch (e) { if (e && e.code === 'ENOENT') this._seenLink(poolId, sessKey, null); if (this.unplacedOf(poolId, sessKey)) return answer(null); } // (q-055 M2) UNPLACED: it bills nobody — never "the default"
+        this._seenLink(poolId, sessKey, sub);
+        return this.get(sub) ? answer(sub) : answer(nobodyFor(told, 'nobody', null, true));   // the lists say it the same way: a link of its own, and nobody (linkShown)
+      } catch (e) {
+        if (!(e && e.code === 'ENOENT')) return answer(nobodyFor(told, 'unread', e, true));
+        this._seenLink(poolId, sessKey, null);
+        if (this.unplacedOf(poolId, sessKey)) return answer(nobodyFor(told, 'unplaced', null, true));   // (q-055 M2) UNPLACED: it bills nobody — never "the default"
+      }
     }
-    return answer(this.poolCurrent(poolId));
+    return answer(this.poolCurrent(poolId, { told }));
+  }
+  /** B-b189: DOES THE LINK ANSWER AGAIN — asked off the loop, for the lift of what the spend gate refused because it could not be read
+   *  (a disk that does not answer holds a thread of the pool, never the hub). A link that is not there answers too: who pays is then
+   *  judged where it is judged, by poolCurrentFor. In that one's order (主开发 r16772 (C1)): the conversation's OWN link reads ⇒ that is the
+   *  answer, whatever the pool's default does; it is not there ⇒ a removal's mark, else the default's. `own`: only an answer of its own
+   *  counts — what lifts a conversation that waits for the default, once somebody gave it a link. → does it answer */
+  async linkAnswers(poolId, sessKey = null, { own = false } = {}) {
+    const a = this.get(poolId); if (!a || this._acctType(a) !== 'pooled') return true;   // no such pool: nothing here to wait for
+    const asks = async (p) => { try { await fs.promises.readlink(p); return 'reads'; } catch (e) { const c = e && e.code; return c === 'ENOENT' ? 'absent' : c === 'EINVAL' ? 'reads' : 'unread'; } };   // EINVAL: something else stands there, and answers
+    if (sessKey) {
+      const mine = await asks(this.sessionPoolLinkPath(poolId, sessKey));
+      if (mine !== 'absent') return mine === 'reads';
+      if (this.unplacedOf(poolId, sessKey)) return true;
+      if (own) return false;
+    }
+    return (await asks(this._poolLinkDir(a))) !== 'unread';
   }
   /** B-54e3 U1c (主开发 r15710) — THE LINK AS A LIST SHOWS IT, from memory: the list of conversations goes out at every change and every
    *  poll, a row a conversation, and each row asked its link and its pool's link of the disk on the loop. Every writer of a link keeps
@@ -3393,10 +3421,12 @@ class AccountManager {
     const a = this.get(poolId);
     if (!a || this._acctType(a) !== 'pooled' || this.memberBoundPool(a)) return { id: null, own: false };
     const kept = (key) => { const k = this._linkNow.get(this._linkKey(poolId, key)); return k && k.to && this.get(k.to) ? k.to : null; };
+    const names = (key) => { const k = this._linkNow.get(this._linkKey(poolId, key)); return !!(k && k.to); };
     const row = (key, since = 0) => { let r = null; try { r = this.slotTransitions.latestAt(key, { poolId }); } catch { r = null; } return r && r.id && r.at >= since && r.scope === (key ? 'session' : 'default') && this.get(r.id) ? r.id : null; };   // a held ledger names nobody
     if (sessKey && capsOf(this._acctBackend(a)).planC) {   // a harness without per-session links holds or follows the default: its own rows name no link
       const mine = kept(sessKey);
       if (mine) return { id: mine, own: true };
+      if (names(sessKey)) return { id: null, own: true };   // B-b189: its own link names no account of the list — nobody, never the default (as poolCurrentFor answers)
       const mark = a.unplaced && a.unplaced.links && a.unplaced.links[String(sessKey)];
       const was = this._linksRead || this._linkNow.has(this._linkKey(poolId, sessKey)) ? null : row(sessKey, mark ? Number(mark.at) || 0 : 0);   // kept as gone, or not among the links the sweep read: it follows the default
       if (was) return { id: was, own: true };   // …placed again since its mark, too: a mark is taken down where it is next asked for (unplacedOf), and a hub may stop before that
@@ -3836,7 +3866,8 @@ class AccountManager {
         if (fb && this.poolFallbacksOf(id).includes(fb)) return { ...this._providerSpawn(String(fb), backend, opts), id: a.id, name: a.name, pooled: true, poolTarget: String(fb), kind: 'provider' };
       }
       RR.forget(this._poolLinkDir(a)); // B-403e: the spawn's self-heal looks again before it re-points the pool default
-      let cur = this.poolCurrent(id);
+      const told = {};
+      let cur = this.poolCurrent(id, { told }); if (told.why === 'absent' && this.unplacedOf(id, null)) told.why = 'unplaced';   // read before the self-heal takes the mark off
       if (cur) RR.forget(this.subDir(cur));
       // SELF-HEAL (2.330.2, real outage: BOTH the pool's target and every
       // per-session link pointed at accounts whose refresh token had aged out
@@ -3964,9 +3995,9 @@ class AccountManager {
         // it is the SLOT, and a consumer that needs it (the statusline's
         // per-write resolution) must not have to guess which localEnv key holds
         // it. poolTarget is only where the link points RIGHT NOW.
-        return { id: a.id, name: a.name, kind: 'subscription', pooled: true, poolTarget: member, sessionLink: true, linkPath: link, localEnv: { [this._credsOf('claude').spawnEnvVar]: link }, secret: null };
+        return { id: a.id, name: a.name, kind: 'subscription', pooled: true, poolTarget: member, ...this._hubChose(told, member), sessionLink: true, linkPath: link, localEnv: { [this._credsOf('claude').spawnEnvVar]: link }, secret: null };
       }
-      return { id: a.id, name: a.name, kind: 'subscription', pooled: true, poolTarget: cur, linkPath: this._acctDir('claude', id), localEnv: { [this._credsOf('claude').spawnEnvVar]: this._acctDir('claude', id) }, secret: null };
+      return { id: a.id, name: a.name, kind: 'subscription', pooled: true, poolTarget: cur, ...this._hubChose(told, cur), linkPath: this._acctDir('claude', id), localEnv: { [this._credsOf('claude').spawnEnvVar]: this._acctDir('claude', id) }, secret: null };
     }
     if (this._acctType(a) === 'subscription') {
       const info = this.readSubCreds(id);
@@ -4020,6 +4051,11 @@ class AccountManager {
     return { id: a.id, name: a.name, tail: a.tail, kind: 'api', localEnv: { ANTHROPIC_API_KEY: key }, secret: { var: 'ANTHROPIC_API_KEY', value: key } };
   }
 
+  /** B-b189 (主开发 r16772 (C3)): the pool's default did not say who pays (`told`: its link did not read, names no account of the hub, or is not
+   *  there with no mark of a removal) ⇒ who does is this start's OWN choice, and the window that starts names that member. The default said
+   *  it ⇒ nothing to say */
+  _hubChose(told, m) { return m && ['unread', 'nobody', 'absent'].includes(told.why) ? { hubChose: { id: m, name: this.get(m)?.name || m } } : {}; }
+
   // ISOLATED-HOME spawn (creds.spawnForm 'isolated-home' — codex): undefined/null → the harness's own global
   // login (default) or its shared home when none; an account id → that account's own dir as spawnEnvVar.
   _resolveHomeSpawn(backend, requested, opts = {}) {
@@ -4039,7 +4075,8 @@ class AccountManager {
       if (this._acctBackend(a) !== backend) throw new Error('not a ' + harnessOf(backend).label + ' account: ' + a.name);
       if (this.memberBoundPool(a)) return this._resolveMemberBoundSpawn(a, backend, opts);   // B-4373 unit A: the member, never a link
       RR.forget(this._poolLinkDir(a)); // B-403e: the self-heal looks again before it re-points the pool default
-      let cur = this.poolCurrent(id);
+      const told = {};
+      let cur = this.poolCurrent(id, { told }); if (told.why === 'absent' && this.unplacedOf(id, null)) told.why = 'unplaced';   // read before the self-heal takes the mark off
       if (cur) RR.forget(this._acctDir(backend, cur));
       if (!cur || !this._readAuthFor(backend, cur).loggedIn) {
         const first = this.poolMembers(id)[0];
@@ -4054,7 +4091,7 @@ class AccountManager {
       let pinned = null;
       try { const m = opts.pinned && opts.chooseMember ? opts.chooseMember(id) : null; if (m && m !== cur && this.poolMembers(id).some((x) => x.id === m) && this._readAuthFor(backend, m).loggedIn) pinned = m; } catch { pinned = null; }
       if (pinned) return { id: a.id, name: a.name, kind: backend + '-pooled', pinnedMember: pinned, localEnv: this._homeSpawnEnv(backend, this._acctDir(backend, pinned)), secret: null, remoteCreds: null };
-      return { id: a.id, name: a.name, kind: backend + '-pooled', localEnv: this._homeSpawnEnv(backend, this._acctDir(backend, id)), secret: null, remoteCreds: null };
+      return { id: a.id, name: a.name, kind: backend + '-pooled', ...this._hubChose(told, cur), localEnv: this._homeSpawnEnv(backend, this._acctDir(backend, id)), secret: null, remoteCreds: null };
     }
     if (this._acctBackend(a) !== backend) throw new Error('not a ' + harnessOf(backend).label + ' account: ' + a.name);
     const info = this._readAuthFor(backend, id);
@@ -4215,4 +4252,10 @@ for (const [name, namers] of LOOK_AGAIN_SLOT_WRITERS) {
   AccountManager.prototype[name] = { [name](...args) { for (const nameOf of namers) { let d = null; try { d = nameOf.apply(this, args); } catch { RR.dropRun(); continue; } if (d) RR.forget(d); } return writer.apply(this, args); } }[name];
 }
 
-module.exports = { countingSaves, AccountManager, publicNameOf, maskDefaultKeyName, storageVerdictOf };
+/** B-b189 (主开发 r16772 (C3)): the pool could not say which account pays, so a start chose one (`_hubChose`) — said by that account's name in the
+ *  window that starts. A person's own pin is that person's choice, never the hub's → { hubChose: { name, pool } } or {} */
+function hubChoseSaid(spawnAccount, pin) {
+  const c = spawnAccount && spawnAccount.hubChose;
+  return c && !(pin && pin.memberId === c.id) ? { hubChose: { name: c.name, pool: spawnAccount.name || null } } : {};
+}
+module.exports = { countingSaves, AccountManager, publicNameOf, maskDefaultKeyName, storageVerdictOf, hubChoseSaid };

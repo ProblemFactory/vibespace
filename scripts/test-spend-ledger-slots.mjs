@@ -670,7 +670,7 @@ console.log('§14 a START books nothing (主开发 r16329): what stands booked w
     const d = newDir('first'), g = guard(d, { Guard, asked: false }), lifts = [], off = Guard.onGateFree((e) => lifts.push(e.whys.join())), before = [free(g), openOf(d)], held = ask(g).why || 'let go', killedThen = start(killed(d), { asked: false }).hour;
     g.flush(); await turn(); off(); const next = ask(g).ok; return { before, held, killedThen, lifts, open: openOf(d), next, after: start(killed(d)).hour };
   };
-  const f = await first(SG), rf = await first(redGuard('an ask that books nothing', '    if (A.isHeldWhy(v.why)) wanted = true;   // held by the lock', '    // held by the lock'));
+  const f = await first(SG), rf = await first(redGuard('an ask that books nothing', '    if (A.isHeldWhy(v.why) && v.why !== \'payer-unknown\') wanted = true;   // held by the lock', '    // held by the lock'));
   ok(!!(J(f.before) === '[0,0]' && f.held === 'ledger-unwritten' && f.killedThen === 0 && J(f.lifts) === '["ledger-unwritten"]' && f.open === SLOTS && f.next === true && f.after === SLOTS), 'the first turn asked for waits for ONE landing, which books them: it is let go then, and a kill behind it counts it', J(f));
   ok(!!(rf.open === 0 && rf.next === false), 'RED CONTROL: an ask that books none waits for ever', J(rf));
   /** never more booked than the smallest cap in force: a cap of two, of none, and one lowered while more stand booked */

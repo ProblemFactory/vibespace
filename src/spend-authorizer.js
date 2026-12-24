@@ -754,6 +754,34 @@ function spendControlState(cache, { now = Date.now(), staleMs = OVERAGE_STALE_MS
 
 /** PURE. The one sentence every surface says about it. null = nothing to say. */
 
+/** B-b189 (主开发 r16772 (C4)): WHAT BECOMES OF A TURN REFUSED BECAUSE WHO PAYS CANNOT BE TOLD — every declared reason has its row, and the words
+ *  a person reads say that and nothing else: 'lift' = kept and asked again when the link reads; 'turn' = what it carried goes with the
+ *  conversation's next turn (kept for the lift only where its sender parks it: `owed`, said at the ask); 'press' = a person did it, and
+ *  does it again; 'skipped' = kept nowhere, it comes up again when the conversation next stops; 'live' = as 'lift' while its conversation and
+ *  this process run on, its mark being in memory: past that its notices go with the next turn (r16942). A sender whose turn ends otherwise
+ *  than its reason's row says so at the ask by one of these words (`owed: 'press'`). 'automation-open' is asked with no conversation
+ *  (src/server/conversation-ops.js), so nobody reads its row: with one, «when it next stops» would not be true of it */
+const PAYER_WAITS = Object.freeze({
+  'auto-resume': 'lift', 'peer-compact': 'lift', 'stash-retry': 'live', 'stash-reachable': 'live', 'pool-restart': 'lift',
+  'job-notification': 'turn', 'peer-message': 'turn', 'channel-message': 'turn', 'channel-receipt': 'turn', 'browser-handback-idle': 'turn', 'connection-approved-auto': 'turn',
+  'connection-approved': 'turn', 'outbox-wake-now': 'turn', 'owner-group-wake': 'turn', 'browser-handback': 'turn', 'window-share-request': 'turn',   // a press whose words are kept for the next turn: pressed again, it would send them twice
+  'pool-restart-press': 'press', 'owner-channel-send': 'press', 'stash-handover': 'press', 'group-handover': 'press', 'held-deliver': 'press', 'bulk-resume': 'press',
+  'stop-nudge': 'skipped', 'codex-reset-credit': 'skipped', 'automation-open': 'skipped',
+});
+/** PURE. → 'lift' | 'live' | 'turn' | 'press' | 'skipped' (a reason with no row: 'turn', which promises no start) */
+function payerWaits(reason, owed = false) { if (typeof owed === 'string') return Object.keys(PAYER_WAIT_WORDS).includes(owed) ? owed : 'turn'; const w = Object.prototype.hasOwnProperty.call(PAYER_WAITS, reason) ? PAYER_WAITS[reason] : 'turn'; return w === 'turn' && owed === true ? 'lift' : w; }
+const PAYER_WAIT_WORDS = Object.freeze({ lift: 'it goes on by itself once the link reads again', live: 'it goes on by itself once the link reads again; if the conversation has ended or VibeSpace was restarted by then, what it carried goes with the next turn', turn: 'what it carried goes with the conversation\'s next turn', press: 'do it again once the link reads', skipped: 'it was skipped, and comes up again when the conversation next stops' });
+/** …and where the link names nobody: the way on is an account for it */
+const PAYER_NONE_WORDS = Object.freeze({ ...PAYER_WAIT_WORDS, lift: 'it goes on by itself once the conversation has an account', live: 'it goes on by itself once the conversation has an account; if the conversation has ended or VibeSpace was restarted by then, what it carried goes with the next turn', press: 'do it again once the conversation has an account' });
+/** PURE. B-b189: a lift said for `places` (none: every one) — does it lift what is owed to `owed` (a place or several; none: any lift does)? */
+function liftCovers(places, owed) { const o = [].concat(owed || []); return !Array.isArray(places) || !o.length || o.some((p) => places.includes(p)); }
+/** PURE. B-b189: the one sentence of «who pays cannot be told», the pool said by the word handed in (a person's: its name; the journal's: its id) */
+function payerUnknownDetail(u, pool) {
+  return u && u.cause === 'unread'
+    ? `which account this conversation would be billed to cannot be told right now: the link of pool "${pool}" to its account could not be read (${String(u.code || 'error').slice(0, 20)}) — ${PAYER_WAIT_WORDS[u.waits] || PAYER_WAIT_WORDS.lift}`
+    : `which account this conversation would be billed to cannot be told: pool "${pool}" names no account for it — pick an account for it; ${PAYER_NONE_WORDS[u && u.waits] || PAYER_NONE_WORDS.lift}`;
+}
+
 /** PURE. THE DECISION. Everything it needs is an argument; nothing is read.
  *  @param reason      one of SPEND_REASONS
  *  @param identity    {key, name} — the credential slot this turn will BILL
@@ -782,6 +810,9 @@ function authorizeUnattendedSpend({
   // B-87fd (3) (A), 主开发 r6417 / r6434: the engine's fact that the conversation has NO member (an unplaced conversation: its
   // account removed, none of its provider left to take it) — { pool } or null. A refusal ADDED: nothing else here moves
   noMember = null,
+  // B-b189 (主开发 r16615): the engine's fact that WHO PAYS CANNOT BE TOLD — the pool's link could not be read (`cause` 'unread'), or it
+  // names nobody and no removal's mark says so — { cause, pool, journalPool } or null. A refusal ADDED, like the one above
+  payerUnknown = null,
   // B-ae8c unit 2b (主开发 r12056): the journal's word for an account (the caller's: src/account-pool-auto.js journalWordOf on the hub) —
   // only the detail's journal twin reads it; none given: no twin — the verdict is byte for byte as before
   journalWord = null,
@@ -793,9 +824,9 @@ function authorizeUnattendedSpend({
   // person's words (the account's name, the lock holder's host name, the pool's name: as ever) and with the journal's (the account by
   // the caller's journalWord — a row's id as itself —, the holder by its kind, the pool by its id). A detail with no such word is one
   // text. Nothing decided moves: every check, code and number is the same
-  const words = { name, host: ledger && ledger.host ? String(ledger.host).slice(0, 60) : null, pool: noMember ? String(noMember.pool || 'the pool').slice(0, 80) : null };
+  const words = { name, host: ledger && ledger.host ? String(ledger.host).slice(0, 60) : null, pool: noMember || payerUnknown ? String((noMember || payerUnknown).pool || 'the pool').slice(0, 80) : null };
   const twin = typeof journalWord === 'function';   // the twin only where the caller asks for the journal's word (spend-guard): any other caller's verdict is byte for byte as before
-  const jwords = { name: key && twin ? journalWord(key) : name, host: ledger && ledger.host ? (ledger.hostKind || 'another machine') : null, pool: noMember ? String(noMember.poolId || 'the pool') : null };
+  const jwords = { name: key && twin ? journalWord(key) : name, host: ledger && ledger.host ? (ledger.hostKind || 'another machine') : null, pool: noMember ? String(noMember.poolId || 'the pool') : payerUnknown ? String(payerUnknown.journalPool || 'the pool') : null };
   const counts = spendCounts(state, key || '__no-identity__', now);
   // COUNTS ARE WHAT WAS SPENT; inFlight IS WHAT WAS AUTHORIZED AND NOT YET
   // SETTLED. Kept apart on purpose: every surface that reports "N of M turns
@@ -816,6 +847,10 @@ function authorizeUnattendedSpend({
   // B-87fd (3) (A): A CONVERSATION WITH NO MEMBER is refused BY NAME before it is asked under any identity (never the pool's own id,
   // never counted) — the guard fails closed for an identity it cannot name, and this one names why
   if (noMember) return no('no-member', (w) => `this conversation has no account: place it — pick an account for it in pool "${w.pool}"`, 0, null, { pool: String(noMember.pool || '').slice(0, 80) });
+  // B-b189: WHO PAYS CANNOT BE TOLD — refused BY ITS OWN NAME, as no member is: before any identity is asked (never the pool's own id, which
+  // has no reading and would pass every rule), never counted, a person's press refused too (nothing would say what it bills). It is owed to
+  // the lift, as a gate that could not judge (HELD_WHYS): the link answers again, or an account is picked
+  if (payerUnknown) return no('payer-unknown', (w) => payerUnknownDetail(payerUnknown, w.pool), 0, null, { pool: String(payerUnknown.pool || '').slice(0, 80), payerCause: payerUnknown.cause === 'unread' ? 'unread' : 'none', payerWaits: payerUnknown.waits || 'lift' });
   if (!key) return no('identity-unknown', 'the credential slot this turn would bill could not be resolved');
   // A credential that CANNOT serve (expired/wiped login, no long-lived token)
   // spends nothing but a failed turn and a junk card. 'unknown' passes: P6.
@@ -1155,6 +1190,18 @@ const REFUSAL_WORDS = Object.freeze({
   'settings-unread': Object.freeze(['VibeSpace held {producer} in «{conversation}»: its settings could not be read, so the spending limits are not known and it starts none until they read again.', 'VibeSpace held {producer}: its settings could not be read, so the spending limits are not known and it starts none until they read again.']),   // B-225b
   'pool-waits': Object.freeze(["VibeSpace held {producer} in «{conversation}»: the account it is on bills, and its pool waits by its own setting rather than bill — only your own message sends it on.", "VibeSpace held {producer}: the account it is on bills, and its pool waits by its own setting rather than bill — only your own message sends it on."]),   // B-87fd (1), the pool's own setting (r5525 (2))
   'no-member': Object.freeze(['VibeSpace held {producer} in «{conversation}»: this conversation has no account — place it in pool «{pool}».', 'VibeSpace held {producer}: a conversation has no account — place it in pool «{pool}».']),   // B-87fd (3) (A), 主开发 r6434 (c)
+  'payer-unknown': Object.freeze(['VibeSpace held {producer} in «{conversation}»: it cannot tell right now which account this conversation would be billed to — the link of pool «{pool}» to its account could not be read. It goes on by itself once the link reads again.', 'VibeSpace held {producer}: it cannot tell right now which account a conversation would be billed to — the link of pool «{pool}» to its account could not be read. It goes on by itself once the link reads again.']),   // B-b189 (主开发 r16615): the pool's link could not be read
+  // …and the same for a turn that no lift asks again (r16772 (C4), payerWaits): what becomes of it, never «it goes on by itself»
+  'payer-unknown-live': Object.freeze(['VibeSpace held {producer} in «{conversation}»: it cannot tell right now which account this conversation would be billed to — the link of pool «{pool}» to its account could not be read. It goes on by itself once the link reads again; if the conversation has ended or VibeSpace was restarted by then, what it carried goes with that conversation’s next turn.', 'VibeSpace held {producer}: it cannot tell right now which account a conversation would be billed to — the link of pool «{pool}» to its account could not be read. It goes on by itself once the link reads again; if the conversation has ended or VibeSpace was restarted by then, what it carried goes with that conversation’s next turn.']),   // …only while it runs on (r16942)
+  'payer-unknown-turn': Object.freeze(['VibeSpace held {producer} in «{conversation}»: it cannot tell right now which account this conversation would be billed to — the link of pool «{pool}» to its account could not be read. It is not started later by itself: what it carried goes with that conversation’s next turn.', 'VibeSpace held {producer}: it cannot tell right now which account a conversation would be billed to — the link of pool «{pool}» to its account could not be read. It is not started later by itself: what it carried goes with that conversation’s next turn.']),
+  'payer-unknown-press': Object.freeze(['VibeSpace held {producer} in «{conversation}»: it cannot tell right now which account this conversation would be billed to — the link of pool «{pool}» to its account could not be read. Nothing was started: do it again once the link reads.', 'VibeSpace held {producer}: it cannot tell right now which account a conversation would be billed to — the link of pool «{pool}» to its account could not be read. Nothing was started: do it again once the link reads.']),
+  'payer-unknown-skipped': Object.freeze(['VibeSpace skipped {producer} in «{conversation}»: it cannot tell right now which account this conversation would be billed to — the link of pool «{pool}» to its account could not be read. This one is not kept: it comes up again when that conversation next stops.', 'VibeSpace skipped {producer}: it cannot tell right now which account a conversation would be billed to — the link of pool «{pool}» to its account could not be read. This one is not kept: it comes up again when that conversation next stops.']),
+  // …and where the link names nobody, with no removal's mark that says why: the same five ends
+  'payer-none': Object.freeze(['VibeSpace held {producer} in «{conversation}»: it cannot tell which account this conversation would be billed to — pool «{pool}» names none for it. Pick an account for it, or for its pool: it goes on by itself once VibeSpace can tell who pays.', 'VibeSpace held {producer}: it cannot tell which account a conversation would be billed to — pool «{pool}» names none for it. Pick an account for it, or for its pool: it goes on by itself once VibeSpace can tell who pays.']),
+  'payer-none-live': Object.freeze(['VibeSpace held {producer} in «{conversation}»: it cannot tell which account this conversation would be billed to — pool «{pool}» names none for it. Pick an account for it, or for its pool: it goes on by itself once VibeSpace can tell who pays; if the conversation has ended or VibeSpace was restarted by then, what it carried goes with that conversation’s next turn.', 'VibeSpace held {producer}: it cannot tell which account a conversation would be billed to — pool «{pool}» names none for it. Pick an account for it, or for its pool: it goes on by itself once VibeSpace can tell who pays; if the conversation has ended or VibeSpace was restarted by then, what it carried goes with that conversation’s next turn.']),
+  'payer-none-turn': Object.freeze(['VibeSpace held {producer} in «{conversation}»: it cannot tell which account this conversation would be billed to — pool «{pool}» names none for it. Pick an account for it. It is not started later by itself: what it carried goes with that conversation’s next turn.', 'VibeSpace held {producer}: it cannot tell which account a conversation would be billed to — pool «{pool}» names none for it. Pick an account for it. It is not started later by itself: what it carried goes with that conversation’s next turn.']),
+  'payer-none-press': Object.freeze(['VibeSpace held {producer} in «{conversation}»: it cannot tell which account this conversation would be billed to — pool «{pool}» names none for it. Nothing was started: pick an account for it, then do it again.', 'VibeSpace held {producer}: it cannot tell which account a conversation would be billed to — pool «{pool}» names none for it. Nothing was started: pick an account for it, then do it again.']),
+  'payer-none-skipped': Object.freeze(['VibeSpace skipped {producer} in «{conversation}»: it cannot tell which account this conversation would be billed to — pool «{pool}» names none for it. Pick an account for it. This one is not kept: it comes up again when that conversation next stops.', 'VibeSpace skipped {producer}: it cannot tell which account a conversation would be billed to — pool «{pool}» names none for it. Pick an account for it. This one is not kept: it comes up again when that conversation next stops.']),
   'unknown-reason': Object.freeze(['VibeSpace refused a turn nobody typed in «{conversation}»: «{producer}» is not a declared reason.', 'VibeSpace refused a turn nobody typed: «{producer}» is not a declared reason.']),
   other: Object.freeze(['VibeSpace held {producer} in «{conversation}»: the spend ceiling refused it ({why}).', 'VibeSpace held {producer}: the spend ceiling refused it ({why}).']),
 });
@@ -1196,6 +1243,8 @@ const DOOR_WORDS = Object.freeze({
   settings: 'This is VibeSpace failing closed, not a limit: the hub could not read data/settings.json, so your limits are not known. Nothing was used up: turns nobody typed are judged again against your limits the moment the file reads again. The limits in Settings → Spending cannot help here.',   // B-225b
   pool: "This is the pool's own setting, not a limit: «When no account with quota left can take the work» in Manage Agents → «Members & placement…». Your own messages are never held.",   // B-87fd (1), the pool's own setting (r5525 (2))
   place: 'Place it: pick an account for it in pool «{pool}» — Manage Agents → «Members & placement…», or answer its For-you card. Your own messages are never held.',   // B-87fd (3) (A): the door of a conversation with no account
+  payer: 'This is VibeSpace failing closed, not a limit: the link by which pool «{pool}» says who pays could not be read. Nothing was started and nothing was counted; VibeSpace looks again by itself, and what is kept for it is asked again once it reads. To go on sooner, pick an account for the conversation on its account chip (if the page says the pick moves it at its next restart, end it and resume it). Your own messages are never held.',   // B-b189
+  payernone: 'This is VibeSpace failing closed, not a limit: nothing was started and nothing was counted. Pick an account of pool «{pool}» for the conversation on its account chip (if the page says the pick moves it at its next restart, end it and resume it); what is kept for it is asked again by itself once the conversation has an account. Your own messages are never held.',   // B-b189
   wiring: 'This is VibeSpace failing closed, not a limit: the Usage window lists the accounts and the hub log’s [spend] lines name the conversation — the limits in Settings → Spending cannot help here.',
 });
 // lane setting-doors pick 1 (2026-11-14): a refusal that names a value names where to change it — THE ROW, as its link
@@ -1218,16 +1267,18 @@ function spendRowOf(v) {
 function spendRowLink(v) { const row = spendRowOf(v); return row ? SL.settingLink(row) : ''; }
 /** PURE. The ceiling an 80 % warning is about. */
 function warnRowOf(warn) { return warn ? SPEND_ROW_KEYS[warn.scope === 'hour' ? 'perIdentityHour' : warn.scope === 'instance' ? 'perInstanceDay' : 'perIdentityDay'] : null; }
-const ROW_DOOR = Object.freeze({ 'hour-cap': 'spending', 'day-cap': 'spending', 'instance-cap': 'spending', 'switched-off': 'spending', 'switched-off-instance': 'spending', 'cap-unset': 'unset', 'cap-unset-instance': 'unset', 'overage-in-use': 'overage', 'identity-cannot-serve': 'usage', 'spend-control-reached': 'vendor', 'identity-unknown': 'wiring', 'ledger-unreadable': 'ledger', 'ledger-unwritten': 'unwritten', 'ledger-held-elsewhere': 'held', 'ledger-lock-unwritable': 'lock', 'ledger-lock-unreadable': 'lockread', 'settings-unread': 'settings', 'reading-unread': 'reading', 'pool-waits': 'pool', 'no-member': 'place', 'unknown-reason': 'wiring', other: 'wiring' });
+const ROW_DOOR = Object.freeze({ 'hour-cap': 'spending', 'day-cap': 'spending', 'instance-cap': 'spending', 'switched-off': 'spending', 'switched-off-instance': 'spending', 'cap-unset': 'unset', 'cap-unset-instance': 'unset', 'overage-in-use': 'overage', 'identity-cannot-serve': 'usage', 'spend-control-reached': 'vendor', 'identity-unknown': 'wiring', 'ledger-unreadable': 'ledger', 'ledger-unwritten': 'unwritten', 'ledger-held-elsewhere': 'held', 'ledger-lock-unwritable': 'lock', 'ledger-lock-unreadable': 'lockread', 'settings-unread': 'settings', 'reading-unread': 'reading', 'pool-waits': 'pool', 'no-member': 'place', 'payer-unknown': 'payer', 'payer-unknown-live': 'payer', 'payer-unknown-turn': 'payer', 'payer-unknown-press': 'payer', 'payer-unknown-skipped': 'payer', 'payer-none': 'payernone', 'payer-none-live': 'payernone', 'payer-none-turn': 'payernone', 'payer-none-press': 'payernone', 'payer-none-skipped': 'payernone', 'unknown-reason': 'wiring', other: 'wiring' });
 const SPENT_ROWS = 6;
 const CAP_OF = Object.freeze({ 'hour-cap': ['perIdentityHour', 'hour'], 'day-cap': ['perIdentityDay', 'day'], 'instance-cap': ['perInstanceDay', 'instance'] });
 /** a producer as words: a declared reason says its `what` in the viewer's language; a legacy stamp says so */
 const producerWords = (r) => (SPEND_REASONS[r] ? { key: SPEND_REASONS[r].what } : r === 'unknown' ? { key: LINE_WORDS.legacy } : r === LEFT_OPEN ? { key: LINE_WORDS.leftOpen } : String(r || '?'));
+const PAYER_ENDS = Object.freeze({ lift: '', live: '-live', turn: '-turn', press: '-press', skipped: '-skipped' });   // what becomes of the turn (payerWaits), as the row's ending
 /** PURE. Which REFUSAL_WORDS row a refused verdict reads (a cap set to 0 is «switched off», never «used its 0 turns»). */
 function refusalRow(v) {
   const capOf = CAP_OF[v && v.why];
   if (capOf && Number((v.limits || {})[capOf[0]]) === 0 && capUnset(v.limits, capOf[0])) return v.why === 'instance-cap' ? 'cap-unset-instance' : 'cap-unset';   // B-0a33 (3): said as itself
   if (capOf) return Number((v.limits || {})[capOf[0]]) === 0 ? (v.why === 'instance-cap' ? 'switched-off-instance' : 'switched-off') : v.why;
+  if (v && v.why === 'payer-unknown') return (v.payerCause === 'none' ? 'payer-none' : 'payer-unknown') + (PAYER_ENDS[v.payerWaits] || '');   // B-b189
   return v && REFUSAL_WORDS[v.why] ? v.why : 'other';
 }
 function refusalI18n(v, { sessionName = null, behind = null } = {}) {
@@ -1244,7 +1295,7 @@ function refusalI18n(v, { sessionName = null, behind = null } = {}) {
     producer, account, ...(conversation ? { conversation } : {}), next, why: String(v.why || ''),
     ...(capOf ? { cap: Number(L[capOf[0]]) || 0, scope: capOf[1] } : {}),
     ...(row === 'identity-cannot-serve' ? { state: String(v.credentialState || 'signed out') } : {}),
-    ...(row === 'no-member' ? { pool: String(v.pool || '').slice(0, 80) } : {}),   // B-87fd (3) (A)
+    ...(row === 'no-member' || v.why === 'payer-unknown' ? { pool: String(v.pool || '').slice(0, 80) } : {}),   // B-87fd (3) (A); B-b189
   };
   const text = { key: REFUSAL_WORDS[row][conversation ? 0 : 1], params };
   const c = v.counts || {};
@@ -1253,6 +1304,7 @@ function refusalI18n(v, { sessionName = null, behind = null } = {}) {
   if (row === 'settings-unread') { /* B-225b: no count is said against limits that are not known */ }
   else if (row === 'pool-waits') { /* r5584 (s2): the pool's own setting, never a limit — no count is said */ }
   else if (row === 'no-member') { /* B-87fd (3) (A): a conversation with no account — no count is said, none was touched */ }
+  else if (v.why === 'payer-unknown') { /* B-b189: nobody can be named, so nobody's count is said */ }
   else if (row === 'ledger-unreadable' || row === 'ledger-held-elsewhere' || row === 'ledger-lock-unwritable' || row === 'ledger-lock-unreadable' || row === 'ledger-unwritten') { /* B-3b0f / B-ef83: no count can be said — the ledger they live in could not be read, or another process keeps it */ }
   else if (account && v.counts) detail.push({ key: LINE_WORDS.counts, params: { hour: c.hour || 0, hourCap: Number(L.perIdentityHour) || 0, day: c.day || 0, dayCap: Number(L.perIdentityDay) || 0, instance: c.instanceDay || 0, instanceCap: Number(L.perInstanceDay) || 0 } });
   else if (v.counts) detail.push({ key: LINE_WORDS.countsInstance, params: { instance: c.instanceDay || 0, instanceCap: Number(L.perInstanceDay) || 0 } });   // r3: identity-unknown kept «(instance 7/800)» only in English
@@ -1273,7 +1325,7 @@ function refusalI18n(v, { sessionName = null, behind = null } = {}) {
   if (by.length > SPENT_ROWS) detail.push({ key: LINE_WORDS.more, params: { n: by.length - SPENT_ROWS }, more: by.slice(SPENT_ROWS).map(spentRow) });
   const door = waits ? 'waiting' : ROW_DOOR[row];
   const rowKey = spendRowOf(v);   // lane setting-doors pick 1: the row this refusal names, as its link
-  detail.push(door === 'usage' ? { key: DOOR_WORDS.usage, params: { account } } : door === 'place' ? { key: DOOR_WORDS.place, params: { pool: String(v.pool || '').slice(0, 80) } } : rowKey && DOOR_LINK_WORDS[door] ? { key: DOOR_LINK_WORDS[door], params: { link: SL.settingLink(rowKey) } } : { key: DOOR_WORDS[door] });
+  detail.push(door === 'usage' ? { key: DOOR_WORDS.usage, params: { account } } : door === 'place' || door === 'payer' || door === 'payernone' ? { key: DOOR_WORDS[door], params: { pool: String(v.pool || '').slice(0, 80) } } : rowKey && DOOR_LINK_WORDS[door] ? { key: DOOR_LINK_WORDS[door], params: { link: SL.settingLink(rowKey) } } : { key: DOOR_WORDS[door] });
   return { text, detail, door };
 }
 
@@ -1296,9 +1348,11 @@ function noticeText(warn, { journalWord = null } = {}) {   // B-ae8c unit 2b (�
 /** B-ef83 unit 1 (主开发 r4320 / r4323): THE GATE COULD NOT JUDGE — the refusals that say nothing of a cap, a budget or a wall: the
  *  ledger's lock held by another process (or unwritable / unreadable), the ledger unread, the settings unread. Each hold lifts by its
  *  OWN event (spend-guard onGateFree); a turn refused ONLY for one of these is owed to that lift — asked ONCE when it comes. A cap,
- *  a switch, an overage or an identity refusal is never in this family. */
+ *  a switch, an overage or an identity refusal is never in this family. B-b189 (主开发 r16625 (b)): «who pays cannot be told» is — the
+ *  pool's link did not read (or names nobody yet); its lift is one conversation's or one pool's own (`place`), and it is the one of the
+ *  family that a person's PRESS meets too: a press is answered at the press, never owed. */
 // B-574d: + 'ledger-unwritten' — the ledger's own write has not landed; its lift is that landing
-const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread', 'ledger-unwritten']);
+const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread', 'ledger-unwritten', 'payer-unknown']);
 const isHeldWhy = (why) => HELD_WHYS.includes(String(why || ''));
 
 module.exports = {
@@ -1311,6 +1365,6 @@ module.exports = {
   budgetLimits, capUnset, CAP_SETTING_KEYS, UNHELD_WORDS, unheldI18n, waitingOverCap, emptyBudget, pruneBudget, mergeBudget, countedOf, countLost, spendCounts, stampAt, countAt, waitingStamp, waitingRids, waitingBehind, stampReason, producerCounts, producersText, notePressRow, notePressEnd, pressesOf,
   pendingCounts, reservePending, releasePending, renewPending, expirePending,
   overageState, overageAllowed, overageText, spendControlState,
-  authorizeUnattendedSpend, noteUnattendedSpend, returnReservation, reservationState, refusalText, refusalI18n, refusalRow, noticeText,
+  authorizeUnattendedSpend, payerUnknownDetail, PAYER_WAITS, PAYER_WAIT_WORDS, PAYER_NONE_WORDS, payerWaits, liftCovers, noteUnattendedSpend, returnReservation, reservationState, refusalText, refusalI18n, refusalRow, noticeText,
   REFUSAL_WORDS, NEXT_WORDS, LINE_WORDS, DOOR_WORDS,
 };

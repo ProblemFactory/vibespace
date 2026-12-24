@@ -106,7 +106,7 @@ function create(record = {}, deps = {}) {
       // r2: AND only with the door's PRESS (`pressed`, write-origin isPress) — a retry nobody pressed, or a request with no
       // page, sends as peer-message
       const paid = byUser === true && isPress(pressed) ? { spendReason: 'owner-channel-send' } : { spendReason: 'peer-message' };
-      const r = await deliver.deliverToConversation(convId, framed, { kind: 'peer', ...paid, fromName: 'You · via Channels', cardText: String(text || '') });
+      const r = await deliver.deliverToConversation(convId, framed, { kind: 'peer', ...paid, heldMeans: 'press', fromName: 'You · via Channels', cardText: String(text || '') });   // B-b189: refused, the proposal fails and nothing keeps its words for the conversation: it is sent anew
       if (r && r.ok) return { ok: true, vendorMessageId: `agents-${idemKey || clock()}`, at: clock(), sentAs: as || 'user', lane: r.lane || null };
       return { ok: false, code: 'transport', retryable: true, detail: { reason: (r && r.reason) || 'undelivered', refused: (r && r.refused) || null } };
     },

@@ -1843,10 +1843,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // mark the last process left ONCE (adoptRetryDoc). A person's press never reaches this road (an attended verdict is never held).
   // r16886: a first try kept here goes at its lift as a first try goes (`neverTried`): its local inbox, else the WHOLE ladder; «not running» is its producer's first answer
   const SA = require('../spend-authorizer.js');
-  function waitLift(entries, why, at = clock.now()) {
+  // B-b189: «who pays cannot be told» lifts by PLACE (the pool, or one conversation's own link — spend-guard payerLifted): `places` says whose
+  // link the entry waits for (any of them lifts it), where the refusal named them; one that names none is asked at any lift of its why
+  function waitLift(entries, why, at = clock.now(), places = null) {
     const marked = (entries || []).filter(inPark);
     if (!marked.length) return 0;
-    for (const e of marked) { e.waitsLift = { why: String(why), since: at }; delete e.inflight; }
+    for (const e of marked) { e.waitsLift = { why: String(why), since: at, ...(places ? { places } : {}) }; delete e.inflight; }
     handRetry();
     return saidLift(marked, why, at);
   }
@@ -1865,14 +1867,14 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     scheduleRetry();
     // B-574d: the refusal may be some loop turns old (an ended conversation's wake is asked inside the resume line) — a lift that passed
     // before this mark stood is said again
-    require('./spend-guard.js').noteGateWait(why);
+    require('./spend-guard.js').noteGateWait(why, marked[0].waitsLift ? marked[0].waitsLift.places || null : null);
     return marked.length;
   }
   /** the words of a kept owed wake to the agents that asked for it: their own stash, read on their next turn (free) */
   function tellSenders(e, why, at) {
     for (const to of e.senders.filter((x) => x && localSessionFor(x))) {
       const name = (e.meta && (e.meta.name || e.meta.memberName)) || e.fromName || null;
-      try { stashFor(to, { source: 'agent', kind: 'notification', fromName: FROM_NAME, text: `${name ? `Your wake of ${name}` : 'A wake you asked for'} is not sent yet: the spend gate could not judge just now (${why} — its record of turns nobody typed is ${why === 'ledger-unwritten' ? 'not on disk yet' : 'held, a restart\'s seconds or another VibeSpace process'}). It is asked again once, by itself, when that hold lifts. The message is in the group and reaches them on their next turn (free).`, ts: at, held: { kind: 'spend-cap', why: String(why), lift: true } }); } catch (err) { log(`[deliver] the held notice could not reach ${String(to).slice(0, 8)}: ${err && err.message}`); }
+      try { stashFor(to, { source: 'agent', kind: 'notification', fromName: FROM_NAME, text: `${name ? `Your wake of ${name}` : 'A wake you asked for'} is not sent yet: ${String(why) === 'payer-unknown' ? 'which account its conversation would be billed to cannot be told just now (payer-unknown).' : `the spend gate could not judge just now (${why} — its record of turns nobody typed is ${why === 'ledger-unwritten' ? 'not on disk yet' : 'held, a restart\'s seconds or another VibeSpace process'}).`} It is asked again once, by itself, when that hold lifts. The message is in the group and reaches them on their next turn (free).`, ts: at, held: { kind: 'spend-cap', why: String(why), lift: true } }); } catch (err) { log(`[deliver] the held notice could not reach ${String(to).slice(0, 8)}: ${err && err.message}`); }
     }
   }
   /** B-574d (主开发 r16329): the ledger's write FAILED, or hangs, after a wake was marked for its landing — the senders nothing was said to
@@ -1884,11 +1886,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (n) handRetry();
   }
   /** the lift of a hold of the family: every wake owed to THAT hold is due now, ONCE (its own road asks the gate again) */
-  function gateLifted({ whys = [], at = clock.now() } = {}) {
+  function gateLifted({ whys = [], at = clock.now(), places = null } = {}) {
     if (retryClosed) return 0;   // a closed park (a stopping hub) answers no lift: the next start's own road asks what it left
     let n = 0;
     for (const q of Object.values(retry)) for (const e of q) {
       if (!e || !e.waitsLift || !whys.includes(e.waitsLift.why)) continue;
+      if (!SA.liftCovers(places, e.waitsLift.places)) continue;   // B-b189: another pool's link lifted — this one stays owed to its own
       // the bound clock moved by the hold, as a producer's hold is (liftHeld): the time the gate could not judge never fells it at its lift
       const span = Math.max(0, at - Math.max(Number(e.waitsLift.since) || at, parkBootAt));
       e.firstAt = Math.max(Number(e.firstAt || at), parkBootAt) + span;
@@ -2200,7 +2203,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // B-574d: …and refused at its hand-over's own door, AFTER its reopen and its posting mark: NOTHING was posted — the mark comes off (a hard
         // kill during the wait reads an owed wake, never «it may have landed»), and the lift hands the frame, rendered anew, to THAT session
         if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy) && r.sessionId) { delete e.posting; markResumed(e, r); }
-        if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy)) { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); endedAnswers.set(e.cid, { outcome: 'waits', code: 'spend-held', why: r.why || null, until: null, at: clock.now() }); waitLift([e], r.spendWhy); return; }   // B-ef83 unit 1: kept, asked at the lift
+        if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy)) { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); endedAnswers.set(e.cid, { outcome: 'waits', code: r.spendWhy === 'payer-unknown' ? 'payer-unknown' : 'spend-held', why: r.why || null, until: null, at: clock.now() }); waitLift([e], r.spendWhy, clock.now(), r.places || null); return; }   // B-ef83 unit 1: kept, asked at the lift
         // row B-8893: its conversation went on under another id while this wake stood in the line, or by its own resume: it is owed to that one, and asked there anew, through the gate. Not one whose
         // frame was on the wire (its answer is the end of it), and not one the line gave up on (its start may still answer)
         if (r && !['delivered', 'running', 'dropped', 'held', 'waits'].includes(r.outcome) && !['start_bound', 'handover_failed'].includes(r.code) && follows.follow({ say: true }) && (!inPark(e) || e.cid !== cid)) {
@@ -2671,7 +2674,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       giveBack({ attempted: true });
       if (sentUnanswered(r)) for (const e of shown) e.counted = true;   // counted by the ladder at the first such try
       for (const e of shown) { const w = words.get(e); if (w) w.missed = r; }   // B-0ec4: whether the words may have left the hub is its producer's to read (release)
-      if (r && r.refused === 'spend' && SA.isHeldWhy(r.why)) { waitLift(shown, r.why); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift
+      if (r && r.refused === 'spend' && SA.isHeldWhy(r.why)) { waitLift(shown, r.why, clock.now(), r.places || null); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift
       if (r && r.refused === 'spend') { for (const e of shown) fellRetry(e, 'spend-cap', r.reason || 'spend budget', { why: r.why || undefined, identity: r.identity ? String(r.identity.name || r.identity.key) : undefined, cap: Number.isFinite(Number(r.cap)) && r.cap != null ? Number(r.cap) : undefined, retryAfter: Number(r.retryAfter) > 0 ? Number(r.retryAfter) : undefined, capUnset: r.capUnset === true ? true : undefined }); return; }   // B-0a33 (3)
       if (r && r.notRunning) { for (const e of stillHere(cid, shown)) fellRetry(e, 'not-running', r.reason || 'the conversation is no longer running', neverTried(e) && r.unreachable === true ? { unreachable: true, hostId: r.hostId || null, since: r.since } : {}); return; }
       const attempt = { at: now, reason: (r && r.reason) || 'unknown', phase: (r && r.phase) || null, busy: null, late: 0, why, ...(sentUnanswered(r) ? { unanswered: true } : {}) };   // the other machine's lost answer has no phase of its own
@@ -2699,12 +2702,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const identity = session ? null : (prev && prev.charged.identity) || { key: '__unattributed__', name: 'unattributed conversation' };
       const spendReason = shown[0].spendReason;
       let v = null;
-      try { v = authorizeSpend({ reason: spendReason, session, identity, cid }); }
+      try { v = authorizeSpend({ reason: spendReason, session, identity, cid, owed: true }); }   // `owed`: the park keeps what is refused held (B-b189: the words a person reads say so)
       catch (err) { log('[deliver] spend authorizer threw at a retry (refusing, the stash keeps the message):', err.message); giveBack({ attempted: true }); for (const e of shown) fellRetry(e, 'spend-cap', 'spend authorizer failed: ' + err.message); return; }   // FAIL CLOSED
       if (v && v.ok === false) {
         const cap = v.why === 'hour-cap' ? v.limits?.perIdentityHour : v.why === 'day-cap' ? v.limits?.perIdentityDay : v.why === 'instance-cap' ? v.limits?.perInstanceDay : null;
         giveBack({ attempted: true });
-        if (SA.isHeldWhy(v.why)) { waitLift(shown, v.why); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift
+        if (SA.isHeldWhy(v.why)) { waitLift(shown, v.why, clock.now(), v.places || null); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift
         for (const e of shown) fellRetry(e, 'spend-cap', `spend budget: ${agentSpendWords(v)}`, { why: v.why, identity: v.identity ? String(v.identity.name || v.identity.key) : undefined, cap: Number.isFinite(Number(cap)) ? Number(cap) : undefined, retryAfter: Number(v.retryAfter) > 0 ? Number(v.retryAfter) : undefined, capUnset: v.capUnset === true ? true : undefined });   // B-0a33 (3)
         return;
       }
@@ -3533,7 +3536,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const hid0 = session ? null : ownerHostOf(cid);
       const identity = session ? null : { key: hid0 ? 'host:' + hid0 : '__unattributed__', name: hid0 ? `conversation on ${hid0}` : 'unattributed conversation' };
       let v = null;
-      try { v = authorizeSpend({ reason: spendReason, session, identity, cid }); }
+      try { v = authorizeSpend({ reason: spendReason, session, identity, cid, owed: opts.retry && typeof opts.retry === 'object' ? true : opts.heldMeans || false }); }   // `owed` (B-b189): a caller that parks is kept for the lift, below; `heldMeans`: what becomes of one that is not, where its reason's row says otherwise
       catch (e) { log('[deliver] spend authorizer threw (refusing, the stash keeps the message):', e.message); return { ok: false, reason: 'spend authorizer failed: ' + e.message, refused: 'spend' }; } // FAIL CLOSED (P8)
       // a spend refusal is TYPED for the stash (5b ①): the caller's held
       // entry names the slot and the ceiling it hit, so the panel can say why
@@ -3553,7 +3556,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
           const waitingNow = () => (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !x.maybeDelivered);
           if (waitingNow().length < RETRY_CAP || waitingNow().some((x) => !x.waitsHeld)) {
             const at = clock.now();
-            const e = parkRetry(cid, text, opts, { kind, spendReason, charged: null, attempt: { at, reason: agentSpendWords(v), phase: 'spend', busy: null, late: 0, why: 'first' }, waitsLift: { why: String(v.why), since: at } });
+            const e = parkRetry(cid, text, opts, { kind, spendReason, charged: null, attempt: { at, reason: agentSpendWords(v), phase: 'spend', busy: null, late: 0, why: 'first' }, waitsLift: { why: String(v.why), since: at, ...(v.places ? { places: v.places } : {}) } });
             if (retry[cid] && retry[cid].includes(e)) {
               saidLift([e], v.why);   // the mark rode parkRetry's one write: said, nothing written again
               return { ok: false, lane: 'message', reason: `not woken yet — the spend gate could not judge (${v.why}); kept, asked again when it lifts`, parked: true, id: e.id, retryAt: null, phase: 'spend', busy: null, late: 0, waitsLift: true, refused: 'spend', why: v.why };
@@ -3570,7 +3573,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         }
         // B-ef83 unit 2's cure (主开发 r4668, law (b) on every road): a HELD verdict's words are code-only — its detail names another
         // process's id and host (spend-authorizer's ledger-held-elsewhere), and this reason reaches a sending agent and a job's notice
-        return { ok: false, reason: `spend budget: ${agentSpendWords(v)}`, refused: 'spend', why: v.why, retryAfter: v.retryAfter || 0, identity: v.identity ? { key: v.identity.key, name: v.identity.name || v.identity.key } : null, cap: Number.isFinite(Number(cap)) ? Number(cap) : null, ...(v.capUnset ? { capUnset: true } : {}) };   // B-0a33 (3): an empty cap is said as itself
+        // B-b189: the pool a person is sent to rides the answer, and the places whose lift asks again (read by the retry park and the stash's hand-over)
+        const no = { ok: false, reason: `spend budget: ${agentSpendWords(v)}`, refused: 'spend', why: v.why, retryAfter: v.retryAfter || 0, identity: v.identity ? { key: v.identity.key, name: v.identity.name || v.identity.key } : null, cap: Number.isFinite(Number(cap)) ? Number(cap) : null, ...(v.capUnset ? { capUnset: true } : {}), ...(v.pool ? { pool: String(v.pool).slice(0, 80) } : {}) };   // B-0a33 (3): an empty cap is said as itself
+        return v.places ? Object.defineProperty(no, 'places', { value: v.places }) : no;   // a place can hold the hub's own id of a conversation: for the hub's own roads alone, in no copy and none that is sent (r16942)
       }
       // CHARGE WHAT YOU AUTHORIZED (r4, reproduced). `identity` is null on the
       // local-session branch, and handing that null to the charge made

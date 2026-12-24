@@ -89,6 +89,7 @@ function batchRefusalWords(f) {
   const who = (f.identity && f.identity.name) ? memberWords(f.identity.name, t) : t('this account');   // the machine's own login in words, never its key
   const left = Number.isFinite(f.left) ? f.left : null, need = Number.isFinite(f.need) ? f.need : f.n;
   const where = capDoorWords(f.why);
+  if (f.why === 'payer-unknown') return t('Nothing was started: VibeSpace cannot tell now which account these conversations would be billed to. Press again in a moment, or pick an account for each on its account chip (where the page says a pick moves the conversation at its next restart, end it and resume it).');   // B-b189: no conversation of the press can be told its payer — nobody is named, nothing was started
   // EVERY account refused (form two): the press starts nothing and names each one
   if (Array.isArray(f.slots) && f.slots.length > 1) return f.slots.map((x) => t('The spend guard refused it on {member} ({why}).', { member: x.name ? memberWords(x.name, t) : t('this account'), why: refusedWords(x.why, t) || x.why || '?' })).join(' ') + capDoorWords(f.slots.some((x) => x.why === 'overage-in-use') ? 'overage-in-use' : null);
   if (f.why === 'hour-cap' && left !== null) return t('{member} can take {left} more turns nobody typed this hour; this batch needs {need}.', { member: who, left, need }) + where;

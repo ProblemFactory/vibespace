@@ -203,6 +203,7 @@ const SKIP_KEYS = Object.freeze({
   'account-refused': 'left stopped',            // form two (主开发 2026-11-18 16:20Z): the press is refused on ITS account — named
   'no-slot': 'its billing account could not be named',   // the cure's should: said before the press, never the whole press refused
   'no-member': 'it has no account — place it in pool «{pool}»: Manage Agents → «Members & placement…»',   // B-87fd (3) (A) follow (主开发 r6464 1.(a)(b)): no account — its pool and its door
+  'payer-unknown': 'left stopped — VibeSpace cannot tell now which account it would be billed to: press again in a moment, or pick an account of pool «{pool}» for it on its account chip (if the page says the pick moves it at its next restart, end it and resume it)',   // B-b189 (主开发 r16625): nothing was started, and the ways on
 });
 /** The authorizer's OWN reasons (src/spend-authorizer.js `why`) in a person's words — a skipped row says WHICH rule refused
  *  it (U2 cure, law 1). A reason not listed says the skip alone (never a raw code). */
@@ -213,6 +214,7 @@ const REFUSED_KEYS = Object.freeze({
   'hour-cap': 'its account used its turns nobody typed this hour',
   'day-cap': 'its account used its turns nobody typed today',
   'instance-cap': 'this VibeSpace used its turns nobody typed today',
+  'payer-unknown': 'which account it would be billed to cannot be told now',   // B-b189
 });
 /** …the same refusals with the ACCOUNT named (form two — 主开发 2026-11-18 16:20Z: «B is billing paid overage»). */
 const REFUSED_NAMED_KEYS = Object.freeze({
@@ -245,7 +247,7 @@ function refusedWords(why, tIn) { const k = REFUSED_KEYS[why]; return k ? tOf(tI
 /** One skipped row's words: «仍在限额内，至 14:00». */
 function skipWords(s, tIn, { now = Date.now(), clock = isoClock } = {}) {
   const t = tOf(tIn);
-  let why = t(SKIP_KEYS[s && s.why] || 'skipped', s && s.why === 'no-member' ? { pool: String(s.pool || '?') } : undefined);
+  let why = t(SKIP_KEYS[s && s.why] || 'skipped', s && (s.why === 'no-member' || s.why === 'payer-unknown') ? { pool: String(s.pool || '?') } : undefined);
   const named = s && s.member && s.reason ? REFUSED_NAMED_KEYS[s.reason] : null;   // the account BY NAME (form two)
   const r = s && s.reason ? REFUSED_KEYS[s.reason] : null;
   if (named) why = t('{why} ({reason})', { why, reason: t(named, { member: memberWords(s.member, t) }) });

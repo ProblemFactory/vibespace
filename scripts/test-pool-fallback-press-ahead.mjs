@@ -61,7 +61,7 @@ ok(goesOn(rp) && rp.by === 'person' && rp.own === true && goesOn(ro) && ro.by ==
 const rpX = await rides(false, judgedByAnother), paX = await passed(judgedByAnother), pcX = await passed(engX("try { s._heldRestartAskedAt = 0; } catch { } waited('its window holds another conversation');", "waited('its window holds another conversation');", 'a stamp left behind', 'engine-press-behind-nothing'), true), roX = await rides(true, engX('  if (e.to === p.to) e.own = p.own', '  e.own = p.own', 'the mark lent to another place', 'engine-press-lends-its-mark'));
 ok(eq(rpX.to, []) && eq(paX.to, []) && eq(pcX.to, []) && roX.own === true, 'CONTROL (loaded, run): an engine copy that ends such a press with the move it rode, one that leaves the stamp of a restart that is over, and one that marks a move to a place nobody pressed ⇒ the leg goes RED', { person: rpX.to, line: paX.to, cleared: pcX.to, own: roX.own });
 // …THE PLACE THE DOOR NAMES is where what is ahead really goes: a move that has its place in the hub's line has not touched the conversation's link yet
-const paL = await passed(engX('return (known && known.own && known.to) || linkMemberOf(s)', 'return linkMemberOf(s)', 'the link read for the move', 'engine-press-door-reads-the-link'));
+const paL = await passed(engX('to = (known && known.own && known.to) || linkMemberOf(s, told)', 'to = linkMemberOf(s, told)', 'the link read for the move', 'engine-press-door-reads-the-link'));
 ok(paL.door.already === 1 && paL.door.toLabel === 'Member A', 'CONTROL (loaded, run): an engine copy whose door reads the link alone names the member the conversation is leaving ⇒ the leg goes RED', paL.door);
 // …and «Move back» goes to the member that can take the conversation NOW, not the one of the press's instant: whoever presses while it is under way hears THAT one. The pool's
 // default moves twice here: the member pressed first is A, the move goes to B, and A is the one again before its record is written
@@ -76,7 +76,7 @@ const elsewhere = async (engM = null) => {
 };
 const toB = (r) => alreadyTo(r.second, r.B, 'Member B') && alreadyTo(r.third, r.B, 'Member B'), ew = await elsewhere();
 ok(toB(ew) && eq(ew.to, [ew.A]) && ew.quiet, '(r16801) «Move back» whose move goes to another member than at the press: pressed again, the page is told that one, whatever a press made now would choose; that move not made, the last press goes on to its own place, one move', ew);
-const ewX = await elsewhere(engX("  e.to = to;   // a press goes to", "  // a press goes to", 'the member of the press\'s instant', 'engine-press-back-elsewhere')), ewT = await elsewhere(engX('going = way || to;', 'going = to;', 'the place pressed for the place it goes to', 'engine-press-back-names-the-press'));
+const ewX = await elsewhere(engX("  e.to = to;   // a press goes to", "  // a press goes to", 'the member of the press\'s instant', 'engine-press-back-elsewhere')), ewT = await elsewhere(engX('going = way ? way.to : to;', 'going = to;', 'the place pressed for the place it goes to', 'engine-press-back-names-the-press'));
 ok(!toB(ewX) && ewX.second.toLabel === 'Member A' && !toB(ewT) && ewT.third.toLabel === 'Member A', 'CONTROL (loaded, run): an engine copy that keeps the member of the press\'s instant, and one whose «Move back» names the place pressed ⇒ the leg goes RED', { ewX, ewT });
 
 // (主开发 r16801 (S2) (S3)) A RESUME SOMEBODY ELSE ASKED FOR stands in the line (a delivery's wake, a person's): the press's restart joins it, and nothing of that

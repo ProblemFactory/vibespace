@@ -509,6 +509,6 @@ export async function openAskDialog(app, id, { label = '' } = {}) {
 export function askResultText(r, name) {
   if (r && r.delivered === 'woken') return t('Woken — {name} is taking control now', { name });
   if (!r || !r.whyCode) return t('Sent — {name} sees it on its next turn', { name });
-  const why = r.whyCode === 'spend' ? t('the unattended-turn budget is used up') : r.whyCode === 'wake_paced' ? t('it was woken less than 30 s ago') : t('no live connection to it');
+  const why = r.whyCode === 'spend' ? t('the unattended-turn budget is used up') : r.whyCode === 'payer-unknown' ? t('VibeSpace could not tell which account it would be billed to') : r.whyCode === 'wake_paced' ? t('it was woken less than 30 s ago') : t('no live connection to it');
   return t('Not woken ({why}) — {name} sees it on its next turn', { why, name });
 }

@@ -264,12 +264,13 @@ function resetCreditCardView(rc, { fmtTime = isoMinute } = {}) {
 //   {key, name, vendor, creditsLeft, resetsAtSec, periodSec, remainingPct,
 //    sessionId, cooldownUntilSec, code?}
 // `code` = the refusal the POST would answer, BY NAME (REFUSAL_CODES).
-const REFUSAL_CODES = Object.freeze(['not_supported', 'attempts_unread', 'attempts_unwritten', 'no_live_session', 'no_credits', 'in_flight', 'cooldown', 'unsettled', 'spend_refused', 'restart_pending']);
+const REFUSAL_CODES = Object.freeze(['not_supported', 'payer_unknown', 'attempts_unread', 'attempts_unwritten', 'no_live_session', 'no_credits', 'in_flight', 'cooldown', 'unsettled', 'spend_refused', 'restart_pending']);
 /** The refusal in words, as structure `{key, params}` (the client runs t()). */
 function refusalLine(code, { until = null, why = null, member = null, appeared = false } = {}) {
   switch (code) {
     // r3154 (2): an attempt whose save did not land — nothing sent, nothing used
     case 'attempts_unwritten': return { key: i18nKey('The reset-credit attempt could not be written to disk — nothing was sent and no credit was used. Try again in a moment; if it stays, check that VibeSpace’s data folder can be written.'), params: {} };
+    case 'payer_unknown': return { key: i18nKey('The pool cannot say right now which of its accounts it is on, so no reset credit is used. Try again in a moment.'), params: {} };   // B-b189
     case 'not_supported': return { key: i18nKey('This agent offers no reset-credit interface VibeSpace can use.'), params: {} };
     // B-f276's remainder (主开发 r1694): data/reset-credit-tries.json could not be read — held, read again; no credit until it reads
     case 'attempts_unread': if (appeared) return { key: i18nKey('The reset-credit attempt records appeared after they had been read as not there — nothing is sent until they are read. They are read at the next press: try again in a moment.'), params: {} };   // r3154 (2): the «appeared» hold's own line

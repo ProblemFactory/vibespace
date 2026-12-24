@@ -87,9 +87,11 @@ export const ROWS = Object.freeze([
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'claimPressTest', 'pool', 1],   // the owner's ruling of 2026-12-03: the press's try remembers the member its pick's link named, to put it back if the try does not go
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'markTryAnswered', 'pool', 1],   // …and its answer asks whether the link still names the marked member at the turn's end (r8810 (a): served on that member)   // 主开发 r6978: the reset mark's proof at a wall skips the member the conversation is on
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'maybePoolAutoSwitchForPool', 'pool', 2],
+  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'payerUnknownNow', 'spend', 1],   // B-b189: does the conversation's link say who pays — asked before a turn nobody typed; never a member
+  ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'payerAnswers', 'spend', 1],   // B-b189: …and does a place a refusal waits for say it again
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'quotaVerdictFor', 'spend', 1],   // the verdict that authorises a billed continue (its own comment: «authorises money»)
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'projectionBillingIndex', 'pool', 1],
-  ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'liveQuotaKeyFor', 'readings', 1],   // the key a live quota probe reads
+  ['wallSlotFor', 'src/server/usage-pool-engine.js', 'liveQuotaKeyFor', 'readings', 1],   // the key a live quota probe reads (B-b189: the slot's own answer — nobody where the link did not say who pays; it asked the link, else the default, else the pool's own id)
   ['readingSlotFor', 'src/server/usage-pool-engine.js', 'markLimitBannerNow', 'readings', 1],
   ['readingSlotFor', 'src/server/usage-pool-engine.js', 'recordRateLimitEventNow', 'readings', 1],
   ['readingSlotFor', 'src/server/usage-pool-engine.js', 'writeCodexReading', 'readings', 1],
@@ -201,7 +203,6 @@ export const ROWS = Object.freeze([
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'fallbackDefaultTarget', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'holdRemoved', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'leavingTo', 'pool', 2],
-  ['poolCurrent', 'src/server/usage-pool-engine.js', 'liveQuotaKeyFor', 'pile', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'maybePoolAutoSwitchForPool', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 2],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'notePoolAuthFailure', 'pool', 1],
@@ -209,7 +210,6 @@ export const ROWS = Object.freeze([
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'poolDefaultOf', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'pushSealedOrders', 'pool', 2],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'refreshCodexForPerson', 'readings', 1],
-  ['poolCurrent', 'src/server/usage-pool-engine.js', 'requestHeldRestart', 'pool', 1],
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'requestHeldRestart', 'pool', 1],   // the held road's target with no cross carry: the conversation's link now (B-87fd r5961 (b))
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'resetCreditPreview', 'spend', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'sweepNonMemberLinks', 'pool', 1],
@@ -288,7 +288,7 @@ export const ROWS = Object.freeze([
   ['setConversationPin', 'src/server/account-usage-routes.js', 'pinRoad', 'routes', 1],   // B-2083 unit A: the pin road handed to the automation verb conversations.pin
   ['spendGuard.authorizeBatch', 'server.js', 'authorizeSpendBatch', 'pile', 1],
   ['spendGuard.authorize', 'server.js', 'authorizeSpend', 'pile', 2],
-  ['spendGuard.authorize', 'src/server/delivery-wake.js', 'startOne', 'spend', 1],   // piece 7: the guard's probe before a delivery starts (hold: false)
+  ['spendGuard.authorize', 'src/server/delivery-wake.js', 'askGuard', 'spend', 1],   // piece 7: the guard's probe before a delivery starts (hold: false); B-b189: the one probe, a name of its own — also asked where who pays cannot be told
   // B-87fd, the server-side restart (r5804): the door counts each restart on the member it lands on (its link's member now), and its
   // own line names both members — the hub's road names the member it restarted on
   ['spendGuard.authorize', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],   // the page's count
@@ -690,6 +690,8 @@ export const CONSUMERS = Object.freeze({
   "handOverGroups": {"file": "src/server/stash-handover.js", "fields": [], "why": "the group hand-over's spend check per group; returns {ok, code, error} and counts — the verdict's identity is said in words only"},
   "handleResetCreditResult": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Settles a reset-credit answer; liveQuotaKeyFor names the attempt's key for the lookup and the ladder walk; returns nothing."},
   "noMemberNow": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd (3) (A) follow (r6464 3.): the one no-member fact the guard, the drop sites, auto-resume and the wake ask — heldPoolMemberFor only says the process HOLDS a member (then there is no fact); returns {since, by, pool} or null, never a member"},
+  "payerUnknownNow": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-b189: the one «who pays cannot be told» fact the guard, auto-resume and the wake ask — sessionBillingMember's own answer read for its `unknown` alone; returns {cause, code, own, poolId, pool} or null, never a member"},
+  "payerAnswers": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-b189: the lift's look — whether the place a refusal waits for (a conversation of a pool, or the pool's default) names a member again; returns a boolean, never the member"},
   "heldPoolUnknown": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns a boolean (the held member's origin is unknown): a gate that refuses money moves and (B-87fd) files no reading, never the member itself."},
   "judgeFallbackReturns": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-d578 F3a: after a pass, each conversation held by a fallback (heldPoolMemberFor) is judged for coming back (fallbackBackTarget): said or queued; returns nothing."},
   "holdRemoved": {"file": "src/server/usage-pool-engine.js", "fields": ["to"], "why": "Parks a removed member's conversation; heldPoolMemberFor/poolCurrent/_wallScope only gate the act; to is the verdict's parking target."},
@@ -733,7 +735,7 @@ export const CONSUMERS = Object.freeze({
   "rejectionStampFor": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "L2 (主开发 r8287 / r8297 (1), the turn-wall unit): heldPoolMemberFor only says a process holds its member (nothing to judge); returns null or {unknown: <why>} — a verdict on the stamp, never an account"},
   "registerProviderModelRoutes": {"file": "src/routes/provider-models.js", "fields": [], "why": "Registers routes whose handlers send accountOfSession's account in the HTTP menu answer (display); the registrar returns nothing."},
   "registerResetCreditRoutes": {"file": "src/routes/reset-credit.js", "fields": [], "why": "Registers the reset-credit routes; resetCreditPreview's and refreshCodexForPerson's answers go out as HTTP JSON; returns nothing."},
-  "requestHeldRestart": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns a boolean (a cold restart was asked); heldPoolMemberFor versus poolCurrent only decides whether to send it."},
+  "requestHeldRestart": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns a boolean (a cold restart was asked); heldPoolMemberFor versus the link's member (linkMemberOf) only decides whether to send it."},
   "resetCreditCarriers": {"file": "src/server/usage-pool-engine.js", "fields": null, "why": "Lists live sessions able to carry a reset credit for key; liveQuotaKeyFor only filters them by the key's identity group.", "gap": "Returns an array of live session objects (whole mutable records); callers take a carrier's _webuiId, so no fixed answer field exists."},
   "resetCreditRung": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns an outcome word (consumed, asked, skipped, switch-first); creditIdentityFor only names the credit for the act."},
   "resumeBatch": {"file": "src/server/auto-resume.js", "fields": ["refused", "skipped"], "why": "Bulk resume: charges each continue on identityFor's slot inside; returns the batch status, whose refused/skipped rows name accounts in words."},
@@ -743,7 +745,8 @@ export const CONSUMERS = Object.freeze({
   "setPoolTarget": {"file": "src/accounts.js", "fields": ["id", "current", "name"], "why": "Re-points the pool default; poolCurrent/poolCurrentFor only feed the ledger's from rows; it returns its input target echoed as current."},
   "setup": {"file": "src/routes/sessions.js", "fields": [], "why": "Registers the session routes; /api/active puts sessionAuth's billing chip in each row (display); setup itself returns nothing."},
   "spendOk": {"file": "src/server/auto-resume.js", "fields": [], "why": "auto-resume's spend check before a continue: asks the guard and returns true / false — the charge is noted inside, nothing handed on"},
-  "startOne": {"file": "src/server/delivery-wake.js", "fields": [], "why": "Piece 7 (deliveries resume): the delivery's start judge — usageCacheKeyFor scopes the account's quota verdict, spendGuard.authorize probes the guard (hold: false); returns the outcome and the session id, never an account."},
+  "startOne": {"file": "src/server/delivery-wake.js", "fields": [], "why": "Piece 7 (deliveries resume): the delivery's start judge — usageCacheKeyFor scopes the account's quota verdict, askGuard probes the guard (hold: false); returns the outcome and the session id, never an account."},
+  "askGuard": {"file": "src/server/delivery-wake.js", "fields": [], "why": "Piece 7 / B-b189: startOne's one probe of the guard (spendGuard.authorize, hold: false): returns the guard's verdict to startOne alone, which reads its ok, its words and its place."},
   "stopped": {"file": "src/server/bulk-resume-routes.js", "fields": null, "why": "the bulk resume's GET route: hands the stopped plan to the page — the rows' identities are the page's words", "gap": "a route handler: the plan (its rows carry each identity) goes into the HTTP response, not a return"},
   "summarizeCodexRateLimits": {"file": "src/usage-routes.js", "fields": ["byAccount", "overall"], "why": "the codex usage summary for the page and the cache: each reading filed under codexKeyOf's account — a map keyed BY account and the newest reading, not an answer of which account a conversation bills"},
   "sweepNonMemberLinks": {"file": "src/server/usage-pool-engine.js", "fields": ["pool", "removed", "moved", "stayed", "held", "defaultMoved"], "why": "Runs memberRemoved for each pool with stale links; returns the array of those reports, which echo members for the journal and suites."},

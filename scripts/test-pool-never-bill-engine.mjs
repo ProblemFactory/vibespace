@@ -414,7 +414,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
 // person to Settings → Spending and counts their turns
 { const AZ = require(path.join(REPO, 'src/spend-authorizer.js'));
   const GSRC = fs.readFileSync(path.join(REPO, 'src/server/spend-guard.js'), 'utf8');
-  const gNotice = M.load('src/server/spend-guard.js', anchored(anchored(GSRC, "          : v.why === 'pool-waits' ? \"This conversation's pool waits by its own setting rather than bill: the account it is on bills, and it is not there by a person's pin. This is the pool's own setting, not a limit — change «When no account with quota left can take the work» in Manage Agents → «Members & placement…», or send it a message of your own: your own turns are never held.\\n\\n\"   // r5584 (s2): its own door\n", '', "the pool's notice"), "        + (v.why === 'pool-waits' || v.why === 'no-member' ? '' : 'These ceilings bound every turn", "        + ('These ceilings bound every turn", "the ceilings' sentence → under every refusal"), 'guard-notice-g');
+  const gNotice = M.load('src/server/spend-guard.js', anchored(anchored(GSRC, "          : v.why === 'pool-waits' ? \"This conversation's pool waits by its own setting rather than bill: the account it is on bills, and it is not there by a person's pin. This is the pool's own setting, not a limit — change «When no account with quota left can take the work» in Manage Agents → «Members & placement…», or send it a message of your own: your own turns are never held.\\n\\n\"   // r5584 (s2): its own door\n", '', "the pool's notice"), "        + (v.why === 'pool-waits' || v.why === 'no-member' || v.why === 'payer-unknown' ? '' : 'These ceilings bound every turn", "        + ('These ceilings bound every turn", "the ceilings' sentence → under every refusal"), 'guard-notice-g');
   const noticeOf = (mod) => {
     const adds = [];
     const g = mod.create({ dataDir: scratchDir('pool-never-bill-notice'), identityOf: (s) => (s ? { key: 'sub-notice-1', name: 'Credits Max' } : null), poolWaitsNow: () => true, getUserTodos: () => ({ items: [], add(key, it) { adds.push(it); return { id: 'ut' + adds.length }; }, idsWhere: () => [], setStatus() { }, forSession: () => [] }), log: () => { } });
@@ -880,7 +880,18 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-press-none'; conv(w, sid, { mode: 'terminal' }); quietSync(() => w.eng.sendColdRestart(w.P, target(sid)));
       const p = w.eng.terminalMovePlan('claude:c-' + sid);
       ck(`B-ca30 unit 2 ② no other account for it (the wait wanted no target and its link is the member it stays on): the plan opens to its sentence, no move offered (${p.code}: ${PTM.refusalLine(p.code, p).key})`,
-        p.ok === false && p.code === 'no-target' && /^The pool has no other account for it now/.test(PTM.refusalLine(p.code, p).key), p); }
+        p.ok === false && p.code === 'no-target' && /^The pool has no other account for it now/.test(PTM.refusalLine(p.code, p).key), p);
+      // B-b189 (主开发 r16942): its link cannot be read just now — where it would go is not known, which is not «no other account»
+      const noWord = M.load(ENG_REL, anchored(engText, "  if (!to && linkLost(told, poolId)) return { ok: false, code: 'payer-unknown', status: 409, ...base };", '  if (false) return null;', 'a link that does not say, read as no account'), 'plan-no-word');
+      const unread = async (E) => {
+        let served = null; const x = cold(E, { scene: { D: PAYING, Q: LIVE }, extra: { getUserTodos: () => null, memberAnswerFor: () => served } }), id = 'sess-term-press-unread-' + (++tdN); served = x.id.D;   // as the hub wires it: the slot record names the member it stays on
+        conv(x, id, { mode: 'terminal' }); await until(() => false, 10);   // a link is asked of the disk once a run of the loop
+        const own = x.am.sessionPoolLinkPath(x.P, id), link = fs.readlinkSync; fs.readlinkSync = function (f, ...a) { if (String(f) === own) throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); return link.call(this, f, ...a); };
+        try { return x.eng.terminalMovePlan('claude:c-' + id); } finally { fs.readlinkSync = link; }
+      };
+      const u = await unread(engMod), red = await unread(noWord);
+      ck(`B-b189 its link does not say where it goes: the plan says that, with its own sentence (${u.code}: ${PTM.refusalLine(u.code, u).key}); RED: a copy without that line says there is no other account (${red.code})`,
+        u.ok === false && u.code === 'payer-unknown' && u.status === 409 && /^The pool cannot say right now which account this conversation would go to, so nothing is moved/.test(PTM.refusalLine(u.code, u).key) && red.code === 'no-target', { u, red }); }
     // B-ca30 (the owner's A, «你自己按的都不算», 主开发 r13566): AT THE CAP A PERSON's PRESS GOES and the count does not move; a call that
     // carries no press (a program's) at the cap is still refused BY NAME, with its bound and when it frees; nothing ended; the item stays
     { const { w, sid, key } = pressWorld(); const plan = w.eng.terminalMovePlan(key); fillCap(w, w.id.Q); const c0 = countOfKey(w, w.id.Q);

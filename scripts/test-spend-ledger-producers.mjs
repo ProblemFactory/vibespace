@@ -71,11 +71,11 @@ async function restartLong(E) {
   const x = await restartLong(M.load(ENG_REL, anchored(engText, '  if (flies) { boundKeeper(); _boundHolds.add(flies); }\n', '', 'the restart nobody keeps'), 'restart-not-kept'));
   ck('① RED: nobody keeps it — retired after three minutes, the file lists it no more, and a kill before its count loses the turn', x.out.retired === 1 && x.out.listed === 0, x); }
 /** nothing is left to restart when the write lands: `change` is what happened to the conversation while it waited (a page has it open) */
-async function restartMoot(E, change) {
+async function restartMoot(E, change, { to = false } = {}) {
   const w = cold(E), H = hold(), asked = wire(w.eng.spendGuard, H), sid = 'sess-lp-' + (++n), pg = page(), s = conv(w, sid, { page: pg });
-  H.useUp(); quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await turns();
+  H.useUp(); quietSync(() => w.eng.sendColdRestart(w.P, target(sid, to ? { to: w.id.Q } : {}))); await turns();
   const before = asked.length; change(w, s, sid); quietSync(() => H.land()); await turns(30);
-  return { before, asked: asked.length, paged: pg.sent.length, ended: holder.road.ended.length };
+  return { before, asked: asked.length, paged: pg.sent.length, ended: holder.road.ended.length, said: w.notices.filter((x) => /-waitsLink-\d+$/.test(x.key)).length };
 }
 { const cameBack = (w) => { const D = w.id.D; w.am.poolMemberOfSession = () => ({ id: D, held: true, origin: 'stamp' }); }, cleared = (w, s) => { s.claudeSessionId = 'c-another'; }, ended = (w, s, sid) => { w.sessions.delete(sid); };
   const none = (r) => r.before === 1 && r.asked === 1 && r.paged === 0 && r.ended === 0, got = { cameBack: await restartMoot(engMod, cameBack), cleared: await restartMoot(engMod, cleared), ended: await restartMoot(engMod, ended) };
@@ -83,6 +83,11 @@ async function restartMoot(E, change) {
   const x = await restartMoot(M.load(ENG_REL, anchored(engText, '    if (landsNow && heldPoolMemberFor(s, poolId) === landsNow) continue;', '    ', 'restarted onto the member it holds'), 'restart-moot-link'), cameBack);
   const y = await restartMoot(M.load(ENG_REL, anchored(engText, 'if (cross || !s || (s.claudeSessionId || s.backendSessionId || null) !== t.backendSessionId) continue;', 'if (cross || !s) continue;', 'the window that took another conversation'), 'restart-moot-clear'), cleared);
   ck('① RED: without either look its page is asked to restart it all the same — for the member it already holds, or by the id of the conversation that left', x.asked === 2 && x.paged === 1 && y.asked === 2 && y.paged === 1, { x, y }); }
+{ const unread = (w) => { w.am.poolCurrentFor = (p, sid, { told = {} } = {}) => { told.why = 'unread'; told.code = 'EIO'; told.own = true; return null; }; };   // B-b189: its own link does not read when the write lands
+  const r = await restartMoot(engMod, unread, { to: true });
+  ck('① while it waited its own link stopped answering: the landing puts nobody in its place, not even the member decided before the wait — its page is asked nothing, nothing is ended or counted, its line says why once', r.before === 1 && r.asked === 1 && r.paged === 0 && r.ended === 0 && r.said === 1, r);
+  const x = await restartMoot(M.load(ENG_REL, anchored(engText, '(linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // B-b189: a link that does not say hands no member', '(linkMemberOf(s, told) || t.to);   // B-b189: a link that does not say hands no member', 'the member decided before the wait'), 'restart-moot-unread'), unread, { to: true });
+  ck('① RED: a landing that falls back to that member asks the page to restart it there', x.asked === 2 && x.paged === 1, x); }
 /** a cross move (it hands its own go): undone at the wait, decided anew by the pool's pass at the landing — never made by the landing itself */
 async function crossHeld(E) {
   let scans = 0, made = 0; const undone = [];
@@ -348,7 +353,7 @@ async function wakeHeld(mod, { why = UNWRITTEN, closed = false, slow = false, po
   ck('⑥ the write FAILED: quiet (no step of its chain, no other hold\'s lift asks); that write\'s landing checks it ONCE — one post, counted once, nothing armed after', once(r) && r.lift === '0', r);
   const c = await wakeHeld(mod, { closed: true }), cap = await wakeHeld(mod, { why: 'hour-cap' });
   ck('⑥ the hub stopping, or a CAP\'s refusal (the person\'s word): the landing asks nothing, the notice waits for the prompt', c.lift === '' && c.posts === 0 && c.owed === 1 && cap.lift === '' && cap.asks === 1 && cap.posts === 0 && cap.owed === 1, { c, cap });
-  const x = await wakeHeld(red(SHO, 'quietUntilLift(cid, r.why); return; }', "quiet(cid, 'refused'); return; }", 'a held wake read as a refusal'));
+  const x = await wakeHeld(red(SHO, 'quietUntilLift(cid, r.why, r.places); return; }', "quiet(cid, 'refused'); return; }", 'a held wake read as a refusal'));
   ck('⑥ RED: a held wake read as the person\'s refusal — the landing asks nothing and the notice stays', x.held.asks === 1 && x.lift === '' && x.posts === 0 && x.owed === 1, x);
   const RESUMED = { resumedAs: { sessionId: 'w1' } }, ASIDE = { ...RESUMED, waitsHeld: { since: 0, why: 'its producer holds it' } };
   const own = await wakeHeld(mod, { beside: RESUMED }), aside = await wakeHeld(mod, { beside: ASIDE }), y = await wakeHeld(red(SHO, 'e && e.resumedAs && !e.waitsHeld', 'e && e.resumedAs', 'a wake set aside that keeps the chain off'), { beside: ASIDE });
@@ -375,7 +380,7 @@ async function armedHeld(mod, { clear = false, closed = false, back = 4000, afte
   ck('⑦ a «Clear content…» pressed while it is held reaches the frame (it is rendered anew at the landing); the hub stopping meanwhile: the landing posts nothing, the notices stay', c.posts === 1 && !c.told && c.cleared && s.posts === 0 && s.left === 1, { c, s });
   const kept = red(SHO, "spendReason: 'stash-retry', fromName: FROM_NAME, cardText, atLanding: false })", "spendReason: 'stash-retry', fromName: FROM_NAME, cardText })", 'the armed hand-over that waits inside its claim'), x = await armedHeld(kept, { clear: true, back: 300 });
   ck('⑦ RED: waiting inside its claim — the frame rendered before the clear goes out with the cleared words', x.held.claimed === 1 && x.posts === 1 && x.told, x);
-  const y = await armedHeld(red(SHO, 'armedHeld.set(marking(cid), { held: String(r.why), why }); waitForLift(r.why); return;', 'return;', 'the armed hand-over owed to no lift'), { after: 300 });
+  const y = await armedHeld(red(SHO, 'armedHeld.set(marking(cid), { held: String(r.why), places: r.places || null, why, upTo: Math.max(0, ...noticesOf(cid).map(tsOf)) }); waitForLift(r.why, r.places); return;', 'return;', 'the armed hand-over owed to no lift'), { after: 300 });
   ck('⑦ RED: owed to no lift — the landing asks nothing, the notices wait for a next prompt', y.asks === 1 && y.posts === 0 && y.left === 1, y); }
 
 scene('⑧ the wake of an ENDED conversation: refused at its hand-over\'s own door, after its reopen and its posting mark');

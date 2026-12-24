@@ -103,6 +103,7 @@ const { clientSwapStep } = require('../client-swap-step.js');   // B-166e part 2
 const { createChannelRegistry, ChannelError } = require('../channels/index.js');
 const { identityOf, identityMismatch, heldIdentity, mismatchSentence, namelessSentence, cancelledSentence, stampIdentity } = require('../channel-identity.js');   // verify r5: whose account a consent may land on; r6: the held identity read off the token it holds, a nameless consent; r7: a cancelled consent; lane slack-grid-identity: the one stamp rule
 const caps = require('../channel-caps.js');
+const { wakeRefusedCode } = require('../spend-words.js');   // B-b189: the spend gate's «who pays cannot be told» keeps its own code
 const LoopBlame = require('./loop-blame.js');   // lane lark-refresh-stall r2: what held the loop — the slow sync fs calls it timed (a stall's words name only that)
 const { turn: loopTurn } = require('./loop-turns.js');   // B-f37d A2: one job a loop turn (the boot's queue) — each account's boot re-judge a turn of its own
 const fake = require('../channels/fake.js');
@@ -13801,7 +13802,7 @@ function create(deps = {}) {
     : still.reading ? { why: 'whether the conversation is left out is not known: a Task Group it may be in is still being read — held, and judged again once that is read', refused: 'still-reading' } : !still.watched
     ? { why: `notification removed while the ${unit} was in flight`, refused: 'access-removed' }
     : still.targetGone ? { why: `the group member woken left the group while the ${unit} was in flight — held for the next ${unit}`, refused: 'member-gone' }
-      : { why: String((r && r.reason) || 'refused').slice(0, 200), refused: (r && r.refused) || null });
+      : { why: String((r && r.reason) || 'refused').slice(0, 200), refused: wakeRefusedCode(r) });
 
   /**
    * THE WAKE — one delivery for one batch of hits, for ONE watcher (`pk`).

@@ -137,8 +137,9 @@ const DEFAULT = {   // no conversation: the pool's default, or where a NEW start
   },
 };
 const HANDED = {   // the row's site hands something other than the live conversation (resolver|file|fn), with what it hands
-  'spendGuard.authorize|src/server/delivery-wake.js|startOne': 'an ENDED conversation\'s reopen: the payer it builds names the account and no conversation (webuiId null) — so it is the pool\'s default',
+  'spendGuard.authorize|src/server/delivery-wake.js|askGuard': 'an ENDED conversation\'s reopen: the payer it builds names the account and no conversation (webuiId null) — so it is the pool\'s default',
   'spendGuard.authorize|src/server/conversation-ops.js|openConversation': 'an automation key\'s NEW conversation: no account and no conversation yet',
+  'poolCurrentFor|src/server/usage-pool-engine.js|payerAnswers': 'B-b189: the place a refusal waits for (a conversation of a pool, or the pool\'s default), asked whether its link names a member again',
   // the restart form's cold restart (主开发 r6708 / r6721): its identity is WHERE THE RESTART LANDS at that moment — the move's own target, else
   // the conversation's live link (none for an unplaced conversation: nothing is handed); wallKeyFor is asked of a stand-in naming that member
   'linkMemberOf|src/server/usage-pool-engine.js|sendColdRestart': 'the restart\'s landing: the move\'s own target, else the link a cold restart reads (a restarted process reads its link)',
@@ -222,8 +223,8 @@ ck('the scenes are what they say: H1/H2/H4/H5 a conversation row, H3 the default
 ck('H7/H8: the record names A, the member the process holds — the held-aware resolver says the same (no resolver\'s answer moved: A, as before r6418)', OUT.one.H7.name === 'A' && OUT.one.H8.name === 'A' && OUT.ans.H7.ans.heldPoolMemberFor === OUT.ans.H7.ans.sessionBillingMember && OUT.ans.H7.name(OUT.ans.H7.ans.sessionBillingMember) === 'A' && OUT.ans.H8.name(OUT.ans.H8.ans.sessionBillingMember) === 'A');
 
 // RED CONTROL: the default for every conversation — the differential reads the partings OWED does not list
-{ const SBM = '  let linkedId = null;\n  try { linkedId = accounts.poolCurrentFor(poolId, session?._webuiId || null) || null; } catch { }\n';
-  const mut = M.load(ENG_REL, withExports(anchored(engText, SBM, '  let linkedId = null;\n  try { linkedId = accounts.poolCurrent(poolId) || null; } catch { }\n', 'sessionBillingMember asks the default')), 'sbm-default');
+{ const SBM = '  try { linkedId = accounts.poolCurrentFor(poolId, session?._webuiId || null, { told }) || null; }';
+  const mut = M.load(ENG_REL, withExports(anchored(engText, SBM, '  try { linkedId = accounts.poolCurrent(poolId, { told }) || null; }', 'sessionBillingMember asks the default')), 'sbm-default');
   const red = partsOf(await measure(mut)), extra = [...red].filter((p) => !owed.has(p));
   ck(`RED CONTROL: a sessionBillingMember that answers the pool's default for every conversation parts where a conversation has its own link — partings OWED does not list (${extra.slice(0, 6).join(', ')})`, extra.includes('sessionBillingMember|H1') && extra.includes('sessionBillingMember|H4') && extra.includes('fireIdentityFor|H4') && extra.includes('spendGuard.authorize|H4'), extra); }
 
@@ -458,7 +459,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
   const arText = fs.readFileSync(path.join(REPO, 'src/server/auto-resume.js'), 'utf8'), shText = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf8'), dwText = fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'), 'utf8');
   ck('(A) r6464 1.(a)(b)(c)(f): the plan and the race road write the no-member row with its pool; the group hand-over says the place sentence; the wake asks the fact FIRST and answers by that name (their own text)',
     arText.includes("why: 'no-member', pool: String(nm.pool || '').slice(0, 80), until: null }") && arText.includes("x.why === 'no-member' ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-member', pool: x.pool || null, until: null }") && shText.includes("v.why === 'no-member' ? `this conversation has no account: place it") && dwText.indexOf("noMemberOf(bills)") > 0 && dwText.indexOf("noMemberOf(bills)") < dwText.indexOf('identity = typeof identityOf'));
-  ck('(A) r6464 1.: server.js hands the one fact to auto-resume and to the wake through its existing lines (no new line)', serverText.includes("noMemberOf: (s) => { try { return noMemberOf(s); } catch { return null; } }, ") && serverText.includes('deliveryWakeDeps: () => ({ spendGuard, identityOf: fireIdentityFor, noMemberOf, ') && serverText.includes('fireIdentityFor, noMemberOf, memberLoginState,')); }
+  ck('(A) r6464 1.: server.js hands the one fact to auto-resume and to the wake through its existing lines (no new line)', serverText.includes("noMemberOf: (s) => { try { return noMemberOf(s); } catch { return null; } }, ") && serverText.includes('deliveryWakeDeps: () => ({ spendGuard, identityOf: fireIdentityFor, noMemberOf, ') && serverText.includes('fireIdentityFor, noMemberOf, payerUnknownOf, memberLoginState,')); }
 { // 2. THE BATCH ASKS THE FACT FOR EVERY ITEM: an item that arrives with an earlier identity (the removed member's) among named ones
   const sgText = fs.readFileSync(path.join(REPO, 'src/server/spend-guard.js'), 'utf8');
   const PRESS = Object.entries(A.SPEND_REASONS).find(([, x]) => x && x.attended === true)[0];
@@ -467,7 +468,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
     const gated = w.eng.spendGuard.authorizeBatch({ reason: 'auto-resume', items }) || {}, press = w.eng.spendGuard.authorizeBatch({ reason: PRESS, items }) || {};
     return { gated: { ok: gated.ok, why: gated.why }, pressOk: press.ok, skipped: (press.skipped || []).map((x) => x.why), held: (press.holds || []).length }; };
   const now = await run(engX);
-  const SGold = M.write('src/server/spend-guard.js', anchored(sgText, "return { ...it, nm, identity: nm ? null : identityFor(it.session || null, it.identity || null) }; });", "return { ...it, nm: it.identity ? null : nm, identity: it.identity ? identityFor(it.session || null, it.identity) : (nm ? null : identityFor(it.session || null, null)) }; });", 'the fact asked only for the unnamed'), 'batch-base');
+  const SGold = M.write('src/server/spend-guard.js', anchored(sgText, "return { ...it, nm, pu: pu && { ...pu, waits: A.payerWaits(reason) }, identity: nm || pu ? null : identityFor(it.session || null, it.identity || null) }; });", "return { ...it, nm: it.identity ? null : nm, pu: it.identity ? null : pu, identity: it.identity ? identityFor(it.session || null, it.identity) : (nm || pu ? null : identityFor(it.session || null, null)) }; });", 'the fact asked only for the unnamed'), 'batch-base');
   askedCopy(require(SGold));
   const engOld = M.load(ENG_REL, withExports(engText.split("require('./spend-guard.js')").join(`require(${JSON.stringify(SGold)})`)), 'batch-base-eng');
   const red = await run(engOld);
@@ -891,7 +892,6 @@ const RUN_R = {
   poolMemberOfSession: (w, s) => (w.am.poolMemberOfSession(w.P, RS(s), null, { shown: true }) || {}).id ?? null,   // B-54e3 U1c (shownCacheFactsOf): the member as a list asks it, from memory
 };
 const DERIVED_R = {   // the row's answer IS that resolver's, by its own text
-  'poolCurrentFor|liveQuotaKeyFor': { from: 'liveQuotaKeyFor', pin: [engText, 'accounts.poolCurrentFor(key, session._webuiId) || accounts.poolCurrent(key) || key', 'liveQuotaKeyFor answers the link, the default or the pool\'s own id'] },
   'demoteWalledAccount|onWalledTurn': { from: 'wallKeyFor', pin: [engText, '  const wallKey = (last && last.key) || wallKeyFor(session);', 'demoteWalledAccount demotes the wall\'s key, else wallKeyFor\'s'] },
   'writeSnap@src/server/usage-pool-engine.js|recordCodexQuotaSignal': { from: 'readingSlotFor', pin: [engText, '    const writeSnap = (snap, source) => writeCodexReading(snap, source, { session });', 'writeSnap files through writeCodexReading with no key: readingSlotFor\'s, else liveQuotaKeyFor\'s'] },
   'codexKeyOf@src/usage-routes.js|summarizeCodexRateLimits': { from: 'poolMemberOfSessionFor', pin: [fs.readFileSync(path.join(REPO, 'src/usage-routes.js'), 'utf8'), 'accounts.poolMemberOfSession(a.id, session, session._webuiId || null); return (m && m.origin !== \'unknown\' && m.id) || null;', 'codexKeyOf files a live codex reading under poolMemberOfSession\'s member'] },
@@ -1068,7 +1068,7 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
 {
   const POOL_ROWS = [];
   for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'pool') POOL_ROWS.push({ resolver: m[1], file: m[2], fn: m[3], n: Number(m[5]) });
-  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 88, POOL_ROWS.length);   // B-574d (主开发 r16801): + where a restart ahead of a press goes, for the door's words; B-574d: + the two asks of a restart held for the spend ledger, at its landing; + U1c's one (the conversation's strip in a list: poolMemberOfSession from memory); the cure (r9268): 80 − the five reads it replace; B-ca30 unit 2: + the press plan's two asks and the warned mark's oned + its three asks of the one answer; + B-ca30 unit 1's two asks; + B-0444's one ask of the pool's default (accounts.cliHomes: the home a NEW conversation of a pool would run under, never a bill — a DEFAULT row; 主开发 r12020 A2)
+  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 87, POOL_ROWS.length);   // B-b189: − the held restart's fallback to the pool's default; B-574d (主开发 r16801): + where a restart ahead of a press goes, for the door's words; B-574d: + the two asks of a restart held for the spend ledger, at its landing; + U1c's one (the conversation's strip in a list: poolMemberOfSession from memory); the cure (r9268): 80 − the five reads it replace; B-ca30 unit 2: + the press plan's two asks and the warned mark's oned + its three asks of the one answer; + B-ca30 unit 1's two asks; + B-0444's one ask of the pool's default (accounts.cliHomes: the home a NEW conversation of a pool would run under, never a bill — a DEFAULT row; 主开发 r12020 A2)
   const accText = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   const CHOOSER_P = {   // the row picks a target (a member to move to, a default to set, a way back): it reads no conversation's payer
     fallbackBackVerdict: 'the way back from a fallback: its verdict on the member to return to', fallbackBackTarget: 'the way back\'s target', fallbackDefaultTarget: 'the fallback\'s target for the default',

@@ -140,14 +140,14 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
       let v = null;
       try { v = authorizeSpend({ reason: 'peer-compact', session: s, cid }); }
       catch (e) { v = { ok: false, why: 'authorizer-failed', detail: 'spend authorizer failed: ' + (e && e.message) }; }
-      if (v && v.ok === false) spend = { why: v.why || 'refused', detail: agentSpendWords(v) || 'refused', ...(SA.isHeldWhy(v.why) ? { held: v.why } : {}) };   // B-ef83 unit 2's cure (r4668): a held verdict's words code-only (its detail names another process)   // B-ef83 unit 1 (i): the gate could not judge
+      if (v && v.ok === false) spend = { why: v.why || 'refused', detail: agentSpendWords(v) || 'refused', ...(SA.isHeldWhy(v.why) ? { held: v.why, places: v.places || null } : {}) };   // B-ef83 unit 2's cure (r4668): a held verdict's words code-only (its detail names another process)   // B-ef83 unit 1 (i): the gate could not judge
       else charge = { counted: false, identity: (v && v.identity) || null, hold: (v && v.hold) || null, session: s };
     }
     const verdict = M.dispatchVerdict({ ...base, pacer: pace, spend });
     // r4410 (c): an owed compaction's RECORD stands BEFORE the awaited send — in MEMORY ONLY (主开发 r4473: no owed mark goes to
     // disk) — so a lift during the send finds it (marked lifted, asked once the brief is posted)
     const owedHere = spend !== true && spend && spend.held && compactFirst === true;
-    if (owedHere) owe(key, { from, to: cid, name, why: spend.held, since: now(), mayWake: typeof mayWake === 'function' ? mayWake : null, pending: true });
+    if (owedHere) owe(key, { from, to: cid, name, why: spend.held, places: spend.places, since: now(), mayWake: typeof mayWake === 'function' ? mayWake : null, pending: true });
     if (pace === true && verdict.steps[0] === 'stash' && typeof mayWake === 'function' && typeof mayWake.refund === 'function') {
       try { mayWake.refund(cid, { attempted: false }); } catch { }   // the reservation never reached the ladder
     }
@@ -243,6 +243,7 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     try { v = authorizeSpend ? authorizeSpend({ reason: 'peer-compact', session: s, cid: o.to }) : { ok: true }; }
     catch (e) { v = { ok: false, why: 'authorizer-failed', detail: 'spend authorizer failed: ' + (e && e.message) }; }
     if (v && v.ok === false) {
+      o.places = v.places || null;   // B-b189: the places whose lift it waits for, where the hold is one link's
       if (SA.isHeldWhy(v.why)) { giveBack({ attempted: false }); owe(key, { ...o, why: v.why }); log(`[dispatch] ${String(o.to).slice(0, 8)}: the owed compaction is held again (${v.why}) — asked once more when that hold lifts`); return; }
       // 主开发 r4859: a journal line names the verdict's CODE, never its detail (an hour or a day cap's detail begins with an account's name)
       return end(`the spend ceiling refused the compaction (${v.why})`);
@@ -270,9 +271,10 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     if (!(woke && woke.ok)) giveBack({ attempted: true }); else paced = false;   // the grant spent by the wake, or given back
     end(`asked at the lift: ${compaction && compaction.sent === false ? 'the compaction was not sent' : 'compacted'}; ${woke && woke.ok ? 'the worker woken for its brief' : `not woken (${(woke && woke.reason) || 'no wake road'}) — the brief rides its next turn`}`);
   }
-  const offGateFree = require('./spend-guard.js').onGateFree(({ whys = [] } = {}) => {   // r4410 (g): its off handle kept for close()
+  const offGateFree = require('./spend-guard.js').onGateFree(({ whys = [], places = null } = {}) => {   // r4410 (g): its off handle kept for close()
     for (const [key, o] of [...owedCompactions]) {
       if (!whys.includes(o.why)) continue;
+      if (!SA.liftCovers(places, o.places)) continue;   // B-b189: another pool's link lifted — this one stays owed to its own
       if (o.pending) { o.lifted = true; continue; }   // its brief still on its way: asked once it is posted (r4410 (c))
       owedCompactions.delete(key); askOwedCompaction(key, o).catch((e) => log('[dispatch] the owed compaction failed: ' + (e && e.message)));
     }

@@ -10,8 +10,12 @@ const SA = require('./spend-authorizer.js');
 /** → string | null (null: no verdict, or one with neither detail nor why) */
 function agentSpendWords(v) {
   if (!v || typeof v !== 'object') return null;
+  if (v.why === 'payer-unknown') return 'which account this conversation would be billed to cannot be told right now (payer-unknown)';   // B-b189: said as itself — no pool named, no error of the disk
   if (SA.isHeldWhy(v.why)) return `the spend gate could not judge (${v.why})`;
   const w = v.detail || v.why;
   return w ? String(w) : null;
 }
-module.exports = { agentSpendWords };
+/** B-b189: a refused wake's closed code for a stored row or an answer whose words a person reads (channel-caps wakeRefusalText): the
+ *  spend gate's «who pays cannot be told» is a code of its own — it is no budget that ran out. Any other refusal keeps the ladder's code */
+const wakeRefusedCode = (r) => (r && r.refused === 'spend' && r.why === 'payer-unknown' ? 'payer-unknown' : (r && r.refused) || null);
+module.exports = { agentSpendWords, wakeRefusedCode };

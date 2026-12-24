@@ -325,6 +325,7 @@ function handOverRefusalWords(r, t, { now = Date.now(), locale = undefined, time
     if (why === 'ledger-lock-unreadable') return { text: t('Not handed over — the lock of the record of turns nobody typed is there and cannot be read, so VibeSpace starts none until it reads; it asks again by itself. The notices keep waiting.'), door: null };
     if (why === 'ledger-held-elsewhere') return { text: t('Not handed over — another VibeSpace process on this data folder keeps the record of turns nobody typed, so this one starts none until that process ends. The notices keep waiting.'), door: null };   // B-ef83
     if (why === 'no-member') return { text: t('Not handed over — this conversation has no account: place it in pool «{pool}» (Manage Agents → «Members & placement…»). The notices keep waiting.', { pool: String(r.pool || '?').slice(0, 80) }), door: null };   // B-87fd (3) (A) follow (r6464 1.(d)): words only — the place sentence, never a raw code
+    if (why === 'payer-unknown') return { text: t('Not handed over — VibeSpace cannot tell now which account this conversation would be billed to, so nothing was started. Press again in a moment, or pick an account of pool «{pool}» for it on its account chip (if the page says the pick moves it at its next restart, end it and resume it). The notices keep waiting.', { pool: String(r.pool || '?').slice(0, 80) }), door: null };   // B-b189 (主开发 r16625): said at the press, with the ways on
     if (why) return { text: t('Not handed over — the spend ceiling refused this turn ({why}). The notices keep waiting.', { why: String(why).slice(0, 60) }), door: null };
     // r3 (accept-r2 claim 0): a refusal with NO `why` is not a cap — the current hub sends one when the authorizer itself
     // threw (conversation-deliver fails closed with refused:'spend' and no why); never «the limit is reached» for it.
@@ -373,12 +374,13 @@ const HELD_WHY = Object.freeze({
   'spend-lockread': 'the lock of the record of turns nobody typed was there and could not be read, so they were held',   // r1801 (1)
   'spend-lock': 'VibeSpace could not write the lock of its record of turns nobody typed, so they were held',   // B-ef83 r1648: the lock unwritable, no other process
   'spend-held': 'another VibeSpace process on this data folder kept the record of turns nobody typed, so they were held',   // B-ef83 smalls: a restart's overlap held them (ledger-held-elsewhere), never the cap's words
+  'spend-payer': 'VibeSpace could not tell which account this conversation would be billed to, so they were held',   // B-b189
   'wrapper-no-steer': 'this agent’s process predates mid-turn notifications',
   'off': 'auto-notify was off for this conversation',
   'groups-unread': "VibeSpace could not read its Task Groups, so only a group could say whether this conversation may see them — judged now",   // lane bl-windows: the Task Groups store held unread (job-model HELD_KINDS)
 });
 /** the why-key of a held record: its kind, except a may-have-landed one (verify r2) — the hand-over card must say a repeat is possible */
-function heldKeyOf(held) { return held && typeof held === 'object' ? (held.maybeDelivered === true ? (held.unanswered === true ? 'maybe-unanswered' : 'maybe-delivered') : held.kind === 'spend-cap' && held.why === 'ledger-unreadable' ? 'spend-ledger' : held.kind === 'spend-cap' && held.why === 'ledger-held-elsewhere' ? 'spend-held' : held.kind === 'spend-cap' && held.why === 'ledger-lock-unwritable' ? 'spend-lock' : held.kind === 'spend-cap' && held.why === 'ledger-lock-unreadable' ? 'spend-lockread' : held.kind === 'spend-cap' && held.why === 'ledger-unwritten' ? 'spend-unwritten' : held.kind || null) : null; }
+function heldKeyOf(held) { return held && typeof held === 'object' ? (held.maybeDelivered === true ? (held.unanswered === true ? 'maybe-unanswered' : 'maybe-delivered') : held.kind === 'spend-cap' && held.why === 'ledger-unreadable' ? 'spend-ledger' : held.kind === 'spend-cap' && held.why === 'ledger-held-elsewhere' ? 'spend-held' : held.kind === 'spend-cap' && held.why === 'ledger-lock-unwritable' ? 'spend-lock' : held.kind === 'spend-cap' && held.why === 'ledger-lock-unreadable' ? 'spend-lockread' : held.kind === 'spend-cap' && held.why === 'ledger-unwritten' ? 'spend-unwritten' : held.kind === 'spend-cap' && held.why === 'payer-unknown' ? 'spend-payer' : held.kind || null) : null; }
 function heldWhyOf(kinds) {
   const ks = [...new Set((Array.isArray(kinds) ? kinds : []).filter((k) => HELD_WHY[k]))];
   if (!ks.length) return null;

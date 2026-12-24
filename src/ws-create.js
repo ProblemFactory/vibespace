@@ -2697,6 +2697,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               ...(session._poolMark ? { pool: { id: session._poolMark.pool, name: (() => { try { return accounts?.get?.(session._poolMark.pool)?.name || null; } catch { return null; } })() },
                 ...(spawnAccount && spawnAccount.pool && spawnAccount.pool.pick ? { pick: { basis: spawnAccount.pool.pick.basis, pct: spawnAccount.pool.pick.pct, readAt: spawnAccount.pool.pick.readAt, liftsAt: spawnAccount.pool.pick.liftsAt, group: spawnAccount.pool.pick.group || null } } : {}) } : {}),
               ...(() => { try { const pf = markProofStartBind?.(session, { startProofId: data._startProofId || null, sent: !!data.initialPrompt }); return pf ? { proof: pf } : {}; } catch { return {}; } })(),   // 主开发 r7397 (3): a new conversation placed as a reset mark's proof — said on the page
+              ...require('./accounts.js').hubChoseSaid(spawnAccount, session._poolPin),   // B-b189: the account this start chose because the pool could not say who pays
             },
             // The CREATOR never gets an 'attached' payload, so the live style /
             // auto-resume state must ride here or the resumed window shows

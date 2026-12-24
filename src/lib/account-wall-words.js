@@ -242,6 +242,7 @@ export function staleLaneAge(readAt, freshestAt, nowMs = Date.now(), { t = id } 
 const MARK_TRY_NOT_RUN = Object.freeze({
   breaker: 'the conversation was tried on it in the last minutes',
   spend: 'the spend control held the turn',
+  'payer-unknown': 'VibeSpace could not tell which account it would be billed to',   // B-b189
   hold: 'its turn did not start in time',
   gone: 'the conversation it was to continue has ended',
   'other-limit': 'another of its limits is used up',

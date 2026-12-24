@@ -335,6 +335,7 @@ const SESSION_NO_CARD = [
   ["_headIdent", "a yes or one word"],
   ["_headPassed", "a yes or no"],
   ["_heldLate", "late facts with replay functions"],
+  ["_heldLinkSaid", "a yes or no"],
   ["_heldPeerCards", "peer card inputs, held before the normalizer mints an id"],
   ["_heldPoolMember", "a pool member key"],
   ["_heldPoolOrigin", "an origin word"],

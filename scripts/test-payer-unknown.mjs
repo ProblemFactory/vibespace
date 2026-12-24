@@ -1,0 +1,324 @@
+#!/usr/bin/env node
+// test-payer-unknown — row B-b189 (主开发 r16615 / r16625), lane hub-loop-stalls: WHERE A POOL'S LINK DOES NOT SAY WHO PAYS, NOBODY IS NAMED,
+// AND NO TURN NOBODY TYPED IS STARTED. The link of a pool (its default, or one conversation's own) is the only place that says which account
+// a conversation bills. It could not be read (any error but «it is not there»), it is not there with no removal's mark, or it names an
+// account the hub does not know: until now the pool's own id, or the default's member, answered in its place — a name with no reading, so
+// every look before an automatic turn passed it, and the program went on billing the account its own sign-in names.
+//   §1 the one answer over every scene, beside the release's own answer (a copy of its lines)
+//   §2 the gate: every reason refused by the one word, before an identity; one item a place; nothing counted
+//   §3 the four producers — the stop reminder, the timed continue, the wake of a stopped conversation, the hand-over of kept messages —
+//      each through its REAL module, the REAL guard, the REAL pool engine and accounts: nothing is started; the release starts it
+//   §4 the lift: test-payer-unknown-lift; how what it held comes to its end: test-payer-unknown-ends
+//   §5 a person's press: said in words, in three languages; the pick those words name works; the bulk resume leaves that conversation by
+//      name and the others go
+//      …and the words of every declared reason say what becomes of its turn; a start that chose the account itself says so
+//   §6 readings and walls of such a conversation are filed on no account; the lists name nobody; a sign-in that fails marks nobody
+// THE CONTROLS are copies of this tree with the release's own lines put back (accounts.js's fall to the default, the engine's fall to the
+// pool's id). A link that fails is a PLACED refusal of that one path; every account, token and folder is made up; nothing is spawned.
+import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
+import { checker } from './lib/check.mjs';
+import { REPO, read, sleep, tick, until, ROOT, waitEverySave, SA, AR, ROUTES, PRESS, M, ENG, withExports, engNow, disk, quietly, world, scene, guardOf, timedRig,
+  wakeRig, words, diskBack } from './lib/payer-world.mjs';   // the ONE world of the two suites
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { ok, report } = checker();
+const engText = read(ENG);
+
+const pinDeaf = M.load(ENG, withExports(anchored(engText, "  if (d && d.reason === 'pin' && !d.to && payerUnknownNow(s)) d.to = memberId;", '', 'a pick of the account the record already names writes nothing')), 'pin-deaf');
+const coldDeaf = M.load(ENG, withExports(anchored(engText, '    out.placed = current === memberId && !payerUnknownNow(s);', '    out.placed = current === memberId;', 'a pick on a pool that moves nothing while it runs, answered by the record')), 'cold-deaf');
+const evictDeaf = M.load(ENG, withExports(anchored(engText, "    const astray = !linkId && told.why === 'nobody' && told.own === true;", '    const astray = false;', 'a sign-in failure leaves a link that names nobody')), 'evict-deaf');
+const unreadDeaf = M.load(ENG, withExports(anchored(engText, '    if (!linkId && !astray) { const pu', '    if (false) { const pu', 'a sign-in failure behind a link that was not read goes on')), 'unread-deaf');
+
+const KINDS = {
+  'own-error': 'its OWN link names B and answers EIO (the pool\'s default names A)',
+  'own-nobody': 'its OWN link names an account the hub does not know',
+  'default-error': 'it follows the pool\'s default, and the default\'s link answers EIO',
+  absent: 'it follows the pool\'s default, and no link is there (no removal\'s mark)',
+};
+
+console.log('§1 THE ONE ANSWER: who pays, over every scene — this tree, and the release\'s own lines beside it');
+{
+  const answers = (sc) => ({ bill: sc.name(sc.eng.sessionBillingMember(sc.s, sc.P).id), fire: sc.name((sc.eng.fireIdentityFor(sc.s) || {}).key), wall: sc.name(sc.eng.wallKeyFor(sc.s)), unknown: sc.eng.payerUnknownOf(sc.s) });
+  const want = { 'own-error': ['unread', true, 'A'], 'own-nobody': ['nobody', true, 'A'], 'default-error': ['unread', false, 'the pool\'s own id'], absent: ['absent', false, 'the pool\'s own id'] };
+  for (const kind of Object.keys(KINDS)) {
+    const now = await scene(kind), a = answers(now), old = await scene(kind, { release: true }), b = answers(old), [cause, own, was] = want[kind];
+    ok(a.bill === 'nobody' && a.fire === 'nobody' && a.wall === 'nobody' && !!a.unknown && a.unknown.cause === cause && a.unknown.own === own && a.unknown.poolId === now.P && a.unknown.pool === 'pool-made-up',
+      `§1 ${kind} — ${KINDS[kind]}: nobody is named, and the fact says why (${a.unknown && a.unknown.cause}, ${a.unknown && a.unknown.own ? 'its own link' : 'the pool\'s link'})`, a);
+    ok(b.fire === was && b.unknown === null, `§1 ${kind} CONTROL: the release names ${was} as the one who pays, and knows of nothing unsaid`, b);
+    await now.heal(); const h = answers(now), whom = kind.startsWith('own') ? 'B' : 'A';
+    ok(h.fire === whom && h.unknown === null, `§1 ${kind}: once the link reads, ${whom} pays again and nothing is unknown`, h);
+    await old.heal();
+  }
+  const codes = [];
+  for (const code of ['EACCES', 'ESTALE', 'ETIMEDOUT', 'ENOTDIR', 'ELOOP']) { const sc = await scene('own-error', { code }), a = answers(sc); codes.push([code, a.fire, a.unknown && a.unknown.cause, a.unknown && a.unknown.code]); await sc.heal(); }
+  ok(codes.every(([c, fire, cause, said]) => fire === 'nobody' && cause === 'unread' && said === c), '§1 every error but «it is not there» is «not read», said by its own code — never the default\'s member', codes);
+  // the ordinary cases beside it: a link that is not there follows the default, a conversation with its own link bills it, a removal's mark is its own word
+  const W = world(), follower = await scene('plain', { w: W }), pinned = await scene('own', { w: W });
+  const f = answers(follower), p = answers(pinned);
+  ok(f.fire === 'A' && f.unknown === null && p.fire === 'B' && p.unknown === null, '§1 the ordinary cases stand: no link of its own ⇒ the default\'s member; its own link ⇒ that member', { f, p });
+  // a Codex process holds the member it was started on, whatever its pool's link does: it is named; where nothing says what it holds, the link is asked
+  const cxHeld = await scene('default-error', { backend: 'codex' }), c2 = answers(cxHeld); await cxHeld.heal();
+  const cx = await scene('default-error', { backend: 'codex' }), cxOld = await scene('default-error', { backend: 'codex', release: true });
+  cx.s._heldPoolOrigin = cxOld.s._heldPoolOrigin = 'no-start';
+  const c1 = answers(cx), c0 = answers(cxOld);
+  ok(c2.fire === 'A' && c2.unknown === null, '§1 a Codex process holds its member: it pays, whether its pool\'s link reads or not', c2);
+  ok(c1.fire === 'nobody' && !!c1.unknown && c1.unknown.cause === 'unread' && c0.fire === 'the pool\'s own id', '§1 a Codex pool whose link does not read, its process\'s member not known: the same answer (the release: the pool\'s own id)', { c1, c0 });
+  await cx.heal(); await cxOld.heal();
+  const thrown = await scene('own'), real = thrown.am.poolCurrentFor;
+  thrown.am.poolCurrentFor = () => { throw Object.assign(new Error('a reader that throws'), { code: 'EIO' }); };
+  const t = answers(thrown); thrown.am.poolCurrentFor = real;
+  ok(t.fire === 'nobody' && !!t.unknown && t.unknown.cause === 'unread', '§1 a reader that throws is «not known» — the closed road, never the pool\'s id', t);
+}
+
+console.log('§2 THE GATE: refused by the one word before an identity is asked; one item a place; nothing counted');
+{
+  const reasons = Object.keys(SA.SPEND_REASONS);
+  for (const kind of ['own-error', 'absent']) {
+    const sc = await scene(kind), G = guardOf(sc);
+    const vs = reasons.map((reason) => [reason, G.g.authorize({ reason, session: sc.s, cid: 'conv-payer', hold: false })]);
+    ok(vs.length > 10 && vs.every(([, v]) => v && v.ok === false && v.why === 'payer-unknown' && !v.identity), `§2 ${kind}: every declared reason (${vs.length}, a person's presses with them) is refused by the one word, and no account is named`, vs.filter(([, v]) => !v || v.ok !== false || v.why !== 'payer-unknown').map(([r, v]) => [r, v && v.why]));
+    const handed = G.g.authorize({ reason: 'auto-resume', session: sc.s, identity: { key: sc.id.A, name: 'acct-a' }, hold: false });
+    ok(handed.ok === false && handed.why === 'payer-unknown', `§2 ${kind}: an identity handed in from an earlier look is not passed under a link that cannot be told now`, handed.why);
+    ok(Object.keys(G.charged()).length === 0 && G.todos.items.length === 1 && G.todos.open().length === 1 && /pool-made-up/.test(G.todos.items[0].text), `§2 ${kind}: nothing is counted under any name, and the person has ONE item, naming the pool (${G.todos.items.length})`, { charged: G.charged(), items: G.todos.items.map((i) => i.text) });
+    ok(!G.logs.some((l) => /pool-made-up|acct-|Made Up/.test(l)), `§2 ${kind}: no journal line of it carries a name`, G.logs.filter((l) => /pool-made-up|acct-|Made Up/.test(l)));
+    await sc.heal();
+  }
+  const sc = await scene('default-error'), G = guardOf(sc);
+  const landing = G.g.authorize({ reason: 'pool-restart', session: sc.s, identity: { key: sc.id.B, name: 'acct-b' }, hold: false });
+  ok(landing.ok === true && !!landing.identity && landing.identity.key === sc.id.B, '§2 the pool\'s own restart is judged under the member it HANDS (it lands the conversation there), as before', { ok: landing.ok, why: landing.why || null, identity: landing.identity });
+  const wired = sc.eng.spendGuard.authorize({ reason: 'auto-resume', session: sc.s, hold: false });
+  ok(wired.ok === false && wired.why === 'payer-unknown', '§2 the engine hands the fact to the hub\'s own guard (its own wiring, not this suite\'s)', wired.why);
+  await sc.heal();
+  const authText = read('src/spend-authorizer.js');
+  const noLine = M.load('src/spend-authorizer.js', anchored(authText, "  if (payerUnknown) return no('payer-unknown',", "  if (false) return no('payer-unknown',", 'the authorizer without its line'), 'no-line');
+  const handedFact = { reason: 'auto-resume', identity: null, state: null, payerUnknown: { cause: 'unread', pool: 'pool-made-up' }, now: Date.now() };
+  const red = noLine.authorizeUnattendedSpend(handedFact), green = SA.authorizeUnattendedSpend(handedFact);
+  ok(green.why === 'payer-unknown' && SA.isHeldWhy(green.why) && red.ok === false && red.why === 'identity-unknown' && !SA.isHeldWhy(red.why), '§2 RED: the authorizer without its line refuses the same turn as «identity-unknown» — a refusal that waits for no lift', { green: green.why, red: red.why });
+  const typed = read('src/server/user-input.js');
+  ok(!/spendGuard|authorizeSpend|authorizeUnattended/.test(typed), '§2 a message a person types is asked nowhere: the typing road (src/server/user-input.js) names no spend gate');
+}
+
+console.log('§3 THE FOUR PRODUCERS, each through its real module: nothing is started; the release\'s lines start it');
+// (a) the stop reminder: the real route, one server for every scene
+const AGENT = ['vsst', 'payer', 'made', 'up'].join('_');
+const stopRig = await (async () => {
+  const express = require('express');
+  const { SessionStatusManager } = require(path.join(REPO, 'src/session-status.js')), { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js')), { TaskGroupManager } = require(path.join(REPO, 'src/task-groups.js'));
+  const dataDir = path.join(ROOT, 'stop-data'), work = path.join(ROOT, 'stop-work'); fs.mkdirSync(dataDir); fs.mkdirSync(work);
+  const settings = { 'agents.stopNudgeStaleMinutes': 5, 'agents.stopNudgeCooldownMinutes': 5 }, sessions = new Map(), MIN = 60e3;
+  const real = new SessionStatusManager({ dataDir, onChange: () => { } }), status = {};
+  for (const k of Object.getOwnPropertyNames(SessionStatusManager.prototype)) if (k !== 'constructor' && typeof real[k] === 'function') status[k] = real[k].bind(real);
+  status.get = (k) => { const r = real.get(k); return r ? { ...r, at: Date.now() - 30 * MIN } : r; };   // a board nobody touched for half an hour
+  const tasks = new TaskGroupManager({ dataDir, onChange: () => { }, getSetting: (k) => settings[k] }); tasks.create({ title: 'lane', objective: 'o', folders: [work] });
+  let cur = null;
+  const app = express(); app.use(express.json());
+  ROUTES.setupAgentRoutes({ app, activeSessions: sessions, tasks, sessionStatus: status, SessionStatusManager, userTodos: new UserTodoManager({ dataDir, onChange: () => { } }), sessionStatusKey: (s, id) => `${s.backend}:${id}`, serverSetting: (k) => settings[k],
+    spendGuard: { nudgeRec: () => null, noteNudge: () => { }, authorize: (q) => cur.g.authorize(q), note: (r) => cur.g.note(r) }, scheduleCtxSync: () => { }, remoteCtxBaseFor: () => null });
+  const server = await new Promise((r) => { const sv = app.listen(0, '127.0.0.1', () => r(sv)); });
+  return {
+    ask: async (sc, G) => {
+      const now = Date.now(); cur = G; sessions.clear(); sessions.set(sc.sid, sc.s); real.setByAgent(`${sc.s.backend}:${sc.sid}`, { state: 'working' });
+      Object.assign(sc.s, { agentToken: AGENT, cwd: work, _userInputAt: now - 20 * MIN, _bookkeptAt: now - 30 * MIN }); delete sc.s._lastStopNudge;
+      const r = await fetch(`http://127.0.0.1:${server.address().port}/api/agent/stop-check`, { headers: { Authorization: 'Bearer ' + AGENT } });
+      return (await r.json()).block === true;
+    },
+    close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(() => r()); }),
+  };
+})();
+const T0 = Date.now();
+{
+  const producers = {
+    'the stop reminder': { kinds: ['own-error', 'own-nobody', 'default-error', 'absent'], go: async (sc, G) => { const block = await stopRig.ask(sc, G); return { started: block }; } },
+    'the timed continue': { kinds: ['own-error', 'own-nobody', 'default-error', 'absent'], go: async (sc, G) => { const R = timedRig(sc, G); R.arm(); const n = await R.fire(); return { started: n > 0, stands: (R.ar.statusFor(sc.sid) || {}).armed === true }; } },
+    // a stopped conversation has no live link of its own: the account it is held on is the pool, so the pool's default says who pays
+    'the wake of a stopped conversation': { kinds: ['default-error', 'absent'], go: async (sc, G) => { const R = wakeRig(sc, G); R.result(); await R.run(10); return { started: R.reopens.length > 0 || R.posts.length > 0, stands: R.owed() === 1 && R.deliver.stashCount(R.cid) === 1, code: (R.waiting() || {}).code || null }; } },
+    'the hand-over of kept messages (nobody pressed)': { kinds: ['own-error', 'own-nobody', 'default-error', 'absent'], go: async (sc, G) => { const R = wakeRig(sc, G, { live: true }); R.keep('a kept notice'); const r = await R.view.handOver(sc.sid, { auto: true }); return { started: r.ok === true || R.posts.length > 0, stands: R.deliver.stashCount(R.cid) === 1, code: r.why || null }; } },
+  };
+  for (const [name, p] of Object.entries(producers)) for (const kind of p.kinds) {
+    const now = await scene(kind), G = guardOf(now), a = await p.go(now, G), chargedNow = G.charged(); await now.heal();
+    const old = await scene(kind, { release: true }), GO = guardOf(old), b = await p.go(old, GO), chargedOld = GO.charged(); await old.heal();
+    const was = kind.startsWith('own') ? 'A' : 'the pool\'s own id';
+    ok(a.started === false && a.stands !== false && Object.keys(chargedNow).length === 0 && G.todos.open().length === 1 && (!('code' in a) || a.code === 'payer-unknown'), `§3 ${name}, ${kind}: nothing is started and nothing counted; what waited still waits${a.code ? ` («${a.code}»)` : ''}; the person has one item`, { a, chargedNow, items: G.todos.items.length });
+    ok(b.started === true && Object.keys(chargedOld).join() === was && GO.todos.items.length === 0, `§3 ${name}, ${kind} CONTROL: the release starts it, counted under ${was}`, { b, chargedOld });
+  }
+}
+
+console.log('§5 A PERSON\'S PRESS: refused in words, with the ways on, in three languages; the others of a bulk press go');
+{
+  const dictOf = (m) => m.default || m.ZH || m.JA || m.dict || m;
+  const zh = dictOf(await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)), ja = dictOf(await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href));
+  const tr = (d) => (k, p) => { let x = d && typeof d[k] === 'string' ? d[k] : k; for (const [a, b] of Object.entries(p || {})) x = x.split('{' + a + '}').join(String(b)); return x; };
+  const T = { en: tr(null), zh: tr(zh), ja: tr(ja) };
+  const SS = require(path.join(REPO, 'src/stash-summary.js')), SB = require(path.join(REPO, 'src/stopped-by.js')), AW = await import(pathToFileURL(path.join(REPO, 'src/lib/account-wall-words.js')).href);
+  // the press itself: the real hand-over, refused by the real guard — its answer is what the page words
+  const sc = await scene('own-error'), G = guardOf(sc), R = wakeRig(sc, G, { live: true }); R.keep('a kept notice');
+  const r = await R.view.handOver(sc.sid, { pressed: PRESS });
+  ok(r.ok === false && r.code === 'spend_refused' && r.why === 'payer-unknown' && r.pool === 'pool-made-up' && R.posts.length === 0 && R.deliver.stashCount(R.cid) === 1, '§5 a press of «hand over» is refused by the one word with its pool; nothing is posted, the notices keep waiting', { r, posts: R.posts.length });
+  const say = Object.fromEntries(Object.entries(T).map(([l, t]) => [l, [(SS.handOverRefusalWords(r, t) || {}).text || '', SB.skipWords({ why: 'payer-unknown', pool: r.pool }, t) || '']]));
+  const cannot = { en: /cannot tell now which account/, zh: /账号/, ja: /アカウント/ }, door = { en: /on its account chip/, zh: /账号标签上/, ja: /アカウントチップ/ }, later = { en: /end it and resume it/, zh: /就结束它再恢复/, ja: /終了して再開してください/ };
+  ok(Object.entries(say).every(([l, xs]) => xs.length === 2 && xs.every((x) => cannot[l].test(x) && door[l].test(x) && later[l].test(x) && /pool-made-up/.test(x) && !/payer-unknown|\{pool\}/.test(x))) && new Set(Object.values(say).flat()).size === 6,
+    '§5 «hand over» and the bulk row each say, in English, Chinese and Japanese: VibeSpace cannot tell now which account it would be billed to, and the way on, a pick on its account chip, with what to do where it is for the next restart — never a code', say);
+  const rows = Object.fromEntries(Object.entries(T).map(([l, t]) => [l, ['payer', 'payernone'].map((k) => t(SA.DOOR_WORDS[k], { pool: r.pool }))]));
+  ok(Object.entries(rows).every(([l, xs]) => xs.every((x) => door[l].test(x) && later[l].test(x) && !/Members & placement|成员与分配方式|メンバーと割り当て/.test(x))) && new Set(Object.values(rows).flat()).size === 6, '§5 the For-you item says the same door, in the three languages', rows);
+  ok(/nothing was started/i.test(say.en[0]) && say.en.every((x) => /press again in a moment/i.test(x)), '§5 …that nothing was started, and that a press in a moment may do', say.en);
+  // the mark's own test: what the press produces is «not tried», with this reason — in each language, and the engine hands that word for both shapes of the refusal
+  const tried = Object.fromEntries(Object.entries(T).map(([l, t]) => [l, AW.claimTestWords({ code: 'not-sent', why: 'payer-unknown', title: 'Made Up Talk' }, { t })]));
+  ok(tried.en === 'Your reset mark was not tried: VibeSpace could not tell which account it would be billed to.' && /账号付费/.test(tried.zh) && /アカウントに課金/.test(tried.ja) && !Object.values(tried).some((x) => /payer-unknown|\{why\}/.test(x))
+    && engText.includes("rec.refused.why === 'payer-unknown' ? 'payer-unknown' : 'spend'") && engText.includes("'payer-unknown': 'payer-unknown'") && AW.claimTestWords({ code: 'refused', why: 'payer-unknown' }, { t: T.en }) === 'Nothing was sent: it could not be authorized right now.',
+    '§5 a reset mark whose one try is refused so says it was not tried, and why, in the three languages; «refused» has no sentence of its own for it: no press produces one', tried);
+  // (r16772 (C4)) WHAT BECOMES OF EACH TURN, SAID AS IT IS: every declared reason has its row, and its words are true for its producer
+  const reasons = Object.keys(SA.SPEND_REASONS), rowsOf = Object.keys(SA.PAYER_WAITS), KEPT_PRESSES = ['connection-approved', 'outbox-wake-now', 'owner-group-wake', 'browser-handback', 'window-share-request'];
+  ok(reasons.every((x) => rowsOf.includes(x)) && rowsOf.every((x) => reasons.includes(x)) && rowsOf.every((x) => Object.keys(SA.PAYER_WAIT_WORDS).includes(SA.PAYER_WAITS[x])) && rowsOf.filter((x) => (SA.PAYER_WAITS[x] === 'press') !== (SA.SPEND_REASONS[x].attended === true)).join() === KEPT_PRESSES.join(),
+    `§5 every declared reason (${reasons.length}) says what becomes of its turn; «do it again» is said to a press alone, and to each but the five whose words are kept for the next turn: done again, they would go twice`, { none: reasons.filter((x) => !rowsOf.includes(x)), gone: rowsOf.filter((x) => !reasons.includes(x)), press: rowsOf.filter((x) => (SA.PAYER_WAITS[x] === 'press') !== (SA.SPEND_REASONS[x].attended === true)) });
+  // …the five as their own producers keep them: the words of a refused wake wait in the stash, a group's in its log
+  const KEEPS = { 'connection-approved': ['src/server/connection-engine.js', 'deliver.stashFor(', 1], 'outbox-wake-now': ['src/server/channels-outbound.js', "deliver.stashFor(cid, { source: 'channel-receipt'", 1], 'owner-group-wake': ['src/server/groups-engine.js', "it rides that member's next report", 1], 'browser-handback': ['src/server/browser-handback.js', "deliver.stashFor(cid, { source: 'agent', kind: 'notification', fromName: FROM_NAME, text })", 1], 'window-share-request': ['src/server/window-request.js', '// a refusal loses nothing: the words ride the next turn, and the answer says why it did not wake\n    stash();', 1] };
+  const loses = KEPT_PRESSES.filter((x) => { const [f, piece, n] = KEEPS[x], text = read(f); return !text.includes(x) || text.split(piece).length - 1 < n; });
+  ok(loses.length === 0, '§5 …each of the five keeps its words itself where it is refused', loses);
+  ok(SA.payerWaits('peer-message', 'press') === 'press' && SA.payerWaits('auto-resume', 'no such word') === 'turn' && SA.payerWaits('peer-message', true) === 'lift' && SA.payerWaits('codex-reset-credit') === 'skipped'
+    && read('src/channels/agents.js').includes("{ kind: 'peer', ...paid, heldMeans: 'press',") && engText.includes("owed: origin === 'user' ? 'press' : false });"), '§5 a sender whose turn ends otherwise than its reason\'s row says so at the ask: a proposal, whose words nothing keeps for the conversation, a reset credit a person pressed for');
+  const TRUE_FOR = {
+    lift: { en: /it goes on by itself once (the link reads again|VibeSpace can tell who pays)\./i, zh: /它会自己继续。/, ja: /自動で続きます。$/ },
+    live: { en: /it goes on by itself once (the link reads again|VibeSpace can tell who pays); if the conversation has ended or VibeSpace was restarted by then, what it carried goes with that conversation’s next turn\.$/i, zh: /它会自己继续；如果到那时.*对话已经结束，或 VibeSpace 重启过，它带来的内容就随.*下一轮一起送到。$/, ja: /自動で続きます。その時までに.*終わっているか、VibeSpace が再起動していれば、.*次のターンで届きます。$/ },   // r16942: the hand-over nobody pressed, whose debt is in memory
+    turn: { en: /not started later by itself: what it carried goes with that conversation’s next turn/, zh: /不会自己开始：它带来的内容随/, ja: /自動では始まりません/ },
+    press: { en: /Nothing was started: .*do it again/, zh: /什么都没有开始：.*再做一次/, ja: /何も開始していません。.*もう一度行ってください/ }, skipped: { en: /skipped .* not kept: it comes up again when that conversation next stops/, zh: /跳过了.*不会留着/, ja: /見送りました.*残しません/ },
+  };
+  const itemOf = (reason, owed, name, cause = 'unread') => { const v = SA.authorizeUnattendedSpend({ reason, identity: null, state: null, payerUnknown: { cause, pool: 'pool-made-up', waits: SA.payerWaits(reason, owed) }, now: Date.now() }), x = SA.refusalI18n(v, { sessionName: name }).text; return Object.fromEntries(Object.entries(T).map(([l, t]) => [l, t(x.key, { ...x.params, producer: t(x.params.producer.key) })])); };
+  const wrong = [];
+  for (const cause of ['unread', 'absent', 'nobody']) for (const reason of reasons) for (const owed of [false, true]) for (const name of ['Made Up Talk', null]) {
+    const kind = SA.PAYER_WAITS[reason] === 'turn' && owed ? 'lift' : SA.PAYER_WAITS[reason], x = itemOf(reason, owed, name, cause);
+    for (const l of ['en', 'zh', 'ja']) for (const [k, re] of Object.entries(TRUE_FOR)) if (re[l].test(x[l]) !== (k === kind)) wrong.push([cause, reason, owed, l, k, x[l]]);
+    if (cause !== 'unread' && !(/Pick an account|pick an account/.test(x.en) && /请给它选一个账号/.test(x.zh) && /アカウントを選んで/.test(x.ja))) wrong.push([cause, reason, 'no way on', x]);
+  }
+  ok(wrong.length === 0, '§5 the item of each says that and nothing else, where the link did not read and where it names nobody (there with the way on, an account for it), with a name and without, in the three languages', wrong.slice(0, 4));
+  { // …and through the real roads: the stop reminder is skipped; a job's notice with no park of its own goes with the next turn, a parked one is asked again
+    const said = async (go, kind = 'own-error') => { const a = await scene(kind), g = guardOf(a); await go(a, g); await a.heal(); return g.todos.items.map((i) => { const x = i.i18n.text; return T.en(x.key, { ...x.params, producer: T.en(x.params.producer.key) }); }).join(' | '); };
+    const stopSaid = await said((a, g) => stopRig.ask(a, g)), job = (retry, more = {}) => said(async (a, g) => { const r1 = wakeRig(a, g, { live: true }); await r1.deliver.deliverToConversation(r1.cid, 'a made-up notice', { fromName: 'Background Work', kind: 'notification', spendReason: 'job-notification', ...(retry ? { retry } : {}), ...more }); });
+    const alone = await job(null), parked = await job({ producer: 'jobs', meta: { jobId: 'jb-1', jobName: 'nightly' } }), drafted = await job(null, { kind: 'peer', spendReason: 'peer-message', heldMeans: 'press' });
+    const woken = await said(async (a, g) => { const r1 = wakeRig(a, g); r1.hook.onReopen = async () => { disk.bad.set(a.dflt, 'EIO'); await tick(); }; r1.result(); await r1.run(10); }, 'default');
+    ok(TRUE_FOR.skipped.en.test(stopSaid) && TRUE_FOR.turn.en.test(alone) && TRUE_FOR.lift.en.test(parked) && TRUE_FOR.press.en.test(drafted) && TRUE_FOR.lift.en.test(woken), '§5 …as the real roads file it: the stop reminder skipped, a notice nobody parks with the next turn, a parked one asked again, a proposal\'s message to be sent anew, the words of a wake held after its resume asked again', { stopSaid, alone, parked, drafted, woken });
+  }
+  await sc.heal(); const r2 = await R.view.handOver(sc.sid, { pressed: PRESS });
+  ok(r2.ok === true && R.posts.length === 1, '§5 pressed again once the link reads, the same notices go', { r2, posts: R.posts.length });
+}
+const noMark = waitEverySave(M.load('src/accounts.js', anchored(read('src/accounts.js'), "if (told.why === 'absent' && this.unplacedOf(id, null)) told.why = 'unplaced';", '', 'a removal\'s mark on the default not read', { count: 2 }), 'no-mark').AccountManager);
+for (const Am of [null, noMark]) for (const backend of ['claude', 'codex']) { // …and over a default a removal left its mark on: that account is gone, and known to be — the start picks another as before, and says nothing of it
+  const sc = await scene('default', { backend, Am }); fs.unlinkSync(sc.dflt); sc.am._unplace(sc.am.get(sc.P), null, sc.id.A, sc.am.memberProviderOf(sc.id.A)); await tick();
+  const r = quietly(() => sc.am.resolveForSpawn(sc.P, backend, { sessionKey: `sess-mark-${backend}`, chooseMember: () => sc.id.B }));
+  if (!Am) ok(!!r && !r.hubChose, `§5 a ${backend} start over a default whose account was removed carries nothing: no link failed to say`, { chose: r && r.hubChose });
+  else ok(!!(r && r.hubChose), `§5 RED: a ${backend} start that does not read the mark first names its account as if the link had not told`, { chose: r && r.hubChose });
+}
+for (const E of [engNow, pinDeaf]) { // THE WAY ON WORKS: the person picks, on the chip, the very account the record already names
+  const sc = await scene('own-nobody', { E }); sc.am.updatePool(sc.P, { hot: true });
+  const before = sc.eng.payerUnknownOf(sc.s), r = quietly(() => sc.eng.setConversationPin(sc.sid, sc.id.B, { by: 'user', quiet: true })); await tick();
+  const paid = sc.name((sc.eng.fireIdentityFor(sc.s) || {}).key), after = sc.eng.payerUnknownOf(sc.s);
+  if (E === engNow) ok(!!before && r.ok === true && r.placed === true && paid === 'B' && after === null, '§5 a pick on the account chip of the very account the record names writes the link: who pays is known at once', { before, r, paid, after });
+  else ok(r.ok === true && r.placed === true && paid === 'nobody' && !!after, '§5 RED: a copy that takes the record\'s word answers «placed» and writes no link — the next look refuses again', { r, paid, after });
+}
+for (const E of [engNow, coldDeaf]) { // …and where a pool moves nothing while its conversations run, the same pick is for the restart, and says so
+  const sc = await scene('own-nobody', { E }), r = quietly(() => sc.eng.setConversationPin(sc.sid, sc.id.B, { by: 'user', quiet: true })); await tick();
+  if (E === engNow) ok(r.ok === true && r.placed === false && r.reason === 'applies-at-restart' && r.code === 'cold_pool' && !!sc.s._poolPin && sc.s._poolPin.memberId === sc.id.B, '§5 on a pool that moves nothing while its conversations run, that pick is kept for the restart and says so', { r, pin: sc.s._poolPin });
+  else ok(r.ok === true && r.placed === true && !!sc.eng.payerUnknownOf(sc.s), '§5 RED: a copy that takes the record\'s word answers «placed», and the next look refuses again', r);
+}
+for (const release of [false, true]) { // the resume of every stopped one: one conversation cannot be told, two can
+  const W = world({ release }), bad = await scene('own-error', { w: W }), a = await scene('plain', { w: W }), b = await scene('own', { w: W }), G = guardOf(bad), R = timedRig(bad, G);
+  for (const x of [bad, a, b]) x.s._stoppedBy = { kind: 'quota', at: T0 - 3600e3, resetsAt: T0 - 60e3, said: 'You\'ve hit your limit' };
+  const plan = R.ar.stoppedPlan();
+  let rec = R.ar.resumeBatch({ pressed: PRESS }); for (let i = 0; i < 200 && rec && rec.batchId && !rec.done; i++) { await sleep(10); rec = R.ar.batchStatus(rec.batchId); }
+  const went = R.sent.map((x) => x.id).sort().join(), others = [a.sid, b.sid].sort().join(), skip = ((rec && rec.skipped) || []).find((x) => x.id === bad.sid) || null;
+  if (!release) ok(went === others && plan.eligible.length === 2 && plan.skipped.some((x) => x.id === bad.sid && x.why === 'payer-unknown' && x.pool === 'pool-made-up') && !!skip && skip.why === 'payer-unknown' && skip.pool === 'pool-made-up', '§5 the resume of every stopped one: the conversation that cannot be told is left BY NAME, before the press and in its record; the two others go', { went, plan: plan.skipped, rec });
+  else ok(went.split(',').includes(bad.sid), '§5 CONTROL: the release continues that conversation with the others, by the name of the default\'s account', { went, rec });
+  await bad.heal();
+}
+
+// (r16772 (C3)) A START WHOSE POOL CANNOT SAY WHO PAYS chooses the account itself — and names it in the window that starts
+for (const backend of ['claude', 'codex']) {
+  for (const kind of ['default-error', 'absent']) {
+  const sc = await scene(kind, { backend }), start = (n) => quietly(() => sc.am.resolveForSpawn(sc.P, backend, { sessionKey: `sess-start-${backend}-${n}`, chooseMember: () => sc.id.B }));
+  const r = start(1); await sc.heal(); const again = start(2);
+  ok(!!r.hubChose && [sc.id.A, sc.id.B].includes(r.hubChose.id) && r.hubChose.name === sc.am.get(r.hubChose.id).name && (backend === 'codex' || (r.hubChose.id === sc.id.B && r.poolTarget === sc.id.B)) && again.hubChose === undefined,
+    `§5 a ${backend} start over a default ${kind === 'absent' ? 'that is not there, with no mark of a removal,' : 'that does not read'} carries the account it chose, by name; over one that reads it carries nothing`, { chose: r.hubChose, target: r.poolTarget || null, again: again.hubChose });
+  }
+}
+{
+  const create = read('src/ws-create.js'), page = read('src/lib/session-lifecycle.js'), key = 'Started on {name}: pool «{pool}» could not say which account pays, so VibeSpace chose this one.';
+  ok(create.includes("...require('./accounts.js').hubChoseSaid(spawnAccount, session._poolPin),")   // what it answers, with a pin and without: test-payer-unknown-ends §4
+    && page.includes(`if (msg.billing && msg.billing.hubChose) { try { showToast(t('${key}', {`) && ['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes(JSON.stringify(key) + ': "')), '§5 …the answer of the start hands it to the page (never for the account a person pinned), which says it in the three languages');
+}
+const plainSkip = M.load('src/server/auto-resume.js', anchored(read('src/server/auto-resume.js'), "          if (why === 'payer-unknown') { skip('payer-unknown', null, null, null, (v2 && v2.pool) || null); continue; }   // B-b189: the link stopped answering while the batch ran\n", '', 'the batch without that row'), 'plain-skip');
+for (const ARm of [AR, plainSkip]) { // the resume of every stopped one, a link that stops answering WHILE it runs: at the first one's turn the next one's link fails
+  const W = world(), a = await scene('own', { w: W }), b = await scene('own', { w: W }), G = guardOf(a);
+  const R = timedRig(a, G, { ARm, onSend: (id) => { const x = [a, b].find((y) => y.sid !== id); if (x && R.sent.length === 1) disk.bad.set(x.own, 'EIO'); } });
+  for (const x of [a, b]) x.s._stoppedBy = { kind: 'quota', at: T0 - 3600e3, resetsAt: T0 - 60e3, said: 'You\'ve hit your limit' };
+  let rec = R.ar.resumeBatch({ pressed: PRESS }); await until(() => { if (rec && rec.batchId && !rec.done) rec = R.ar.batchStatus(rec.batchId); return !rec || !rec.batchId || !!rec.done; }, 1000);
+  const first = (R.sent[0] || {}).id, other = first === a.sid ? b.sid : a.sid, row = ((rec && rec.skipped) || []).find((x) => x.id === other) || null;
+  if (ARm === AR) ok(R.sent.length === 1 && !!row && row.why === 'payer-unknown' && row.pool === 'pool-made-up', '§5 …and a link that stops answering while the batch runs: that conversation is left by the same name, with its pool', { sent: R.sent.map((x) => x.id), row });
+  else ok(R.sent.length === 1 && !!row && row.why === 'refused', '§5 RED: a batch without that row leaves it as «refused», with no way on said', { sent: R.sent.map((x) => x.id), row });
+  await a.heal(); await b.heal();
+}
+
+console.log('§6 WHAT ARRIVES MEANWHILE: filed on no account, said once; the lists name nobody');
+for (const release of [false, true]) {
+  const sc = await scene('own-error', { release }), lines = [], keep = console.log, at = Math.floor(Date.now() / 1000) + 3 * 86400;
+  const files = () => fs.readdirSync(sc.cacheDir).sort().join(), f0 = files();
+  const landed = async () => { for (let i = 0; i < (release ? 600 : 20) && files() === f0; i++) await sleep(5); };   // a reading's file is the writer's: waited for
+  console.log = (...x) => lines.push(x.join(' '));
+  try { for (const [status, utilization] of [['allowed', 0.4], ['allowed', 0.5], ['rejected', 1], ['allowed', 0.6]]) { sc.eng.recordRateLimitEvent(sc.s, { type: 'rate_limit_event', rate_limit_info: { status, rateLimitType: 'seven_day', utilization, resets_at: at } }); await tick(); } await landed(); } finally { console.log = keep; }
+  const said = lines.filter((l) => /is filed nowhere/.test(l));
+  if (!release) ok(files() === f0 && said.length === 1 && /its own|own link/.test(said[0]) && !/pool-made-up|acct-/.test(lines.join('\n')), '§6 readings and a refusal of such a conversation change no account\'s file, and the journal says it once, by no name', { f0, now: files(), said });
+  else ok(files() !== f0 && files().includes(sc.id.A), '§6 CONTROL: the release files them on the default\'s account — not the one that was billed', { f0, now: files() });
+  await sc.heal();
+}
+for (const release of [false, true]) { // …the Codex road: its reading and its wall
+  const sc = await scene('default-error', { backend: 'codex', release }), lines = [], keep = console.log, at = Math.floor(Date.now() / 1000) + 3 * 86400; sc.s._heldPoolOrigin = 'no-start';
+  const files = () => fs.readdirSync(sc.cacheDir).sort().join(), f0 = files();
+  console.log = (...x) => lines.push(x.join(' '));
+  try {
+    sc.eng.recordCodexQuotaSignal(sc.s, { type: 'rate_limits_updated', rateLimits: { primary: { used_percent: 30, window_minutes: 300, resets_at: at }, secondary: { used_percent: 40, window_minutes: 10080, resets_at: at } } }); await tick();
+    sc.eng.recordCodexQuotaSignal(sc.s, { type: 'task_failed', codexErrorInfo: 'usage_limit_reached', resetsAt: at });
+    await (release ? until(() => files() !== f0, 600) : sleep(100));   // a reading's file is the writer's: waited for where one is due
+  } finally { console.log = keep; }
+  // its process's member is not known either: the reading is dropped by THAT word (B-87fd's, asked first), the wall by this one
+  if (!release) ok(files() === f0 && lines.some((l) => /a codex:codex-rate-limits reading is filed nowhere/.test(l)) && lines.some((l) => /a codex usage-limit wall is marked on no account — which account pays is not known/.test(l)) && !/pool-made-up|cx-/.test(lines.join('\n')), '§6 a Codex conversation\'s reading and its wall are filed on no account either, and the journal says so by no name', { f0, now: files(), lines: lines.slice(0, 8) });
+  else ok(files() !== f0, '§6 CONTROL: the release files them under the pool\'s own id', { f0, now: files() });
+  await sc.heal();
+}
+{ // …and the two askers a person has for a Codex pool: said by that reason, nothing read, nothing used
+  const sc = await scene('default-error', { backend: 'codex' });
+  const r = await sc.eng.refreshCodexForPerson({ key: sc.P }), p = sc.eng.resetCreditPreview(sc.P); await sc.heal();
+  const p2 = sc.eng.resetCreditPreview(sc.P);
+  ok(r.ok === false && r.code === 'payer_unknown' && r.key === sc.P && p.code === 'payer_unknown' && p.canUse !== true && p2.code !== 'payer_unknown', '§6 «read this account now» and the reset credit of a pool that cannot say which account it is on: refused by that reason; once it reads, by their own', { r, p: { code: p.code, error: p.error }, p2: p2.code });
+}
+{ // THE WIRING of the two producers this suite builds with its own hands
+  const hub = read('server.js');
+  ok(/auto-resume\.js'\)\.create\(\{[^\n]*payerUnknownOf: \(s\) => payerUnknownOf\(s\),/.test(hub) && /deliveryWakeDeps: \(\) => \(\{ spendGuard, identityOf: fireIdentityFor, noMemberOf, payerUnknownOf,/.test(hub), '§6 the hub hands the same fact to the timed continue and to the wake of a stopped conversation (server.js)');
+}
+{
+  const sc = await scene('own-nobody'); sc.am.poolCurrentFor(sc.P, sc.sid);
+  const shown = sc.am.linkShown(sc.P, sc.sid), other = await scene('plain', { w: sc.W }), follows = sc.am.linkShown(sc.P, other.sid);
+  ok(shown.id === null && shown.own === true && follows.id === sc.id.A && follows.own === false, '§6 the lists say the same: a link of its own that names nobody known shows nobody — never «follows the default»', { shown, follows });
+}
+
+for (const E of [engNow, evictDeaf]) { // A SIGN-IN THAT FAILED behind a link that names nobody: no account is marked, and the link is put on a member again
+  const sc = await scene('own-nobody', { E }); sc.am.updatePool(sc.P, { hot: true });
+  const marked = [], ev0 = global.__vsEvent; global.__vsEvent = (k, d) => { if (k === 'pool-member-auth-failed') marked.push(d && d.detail); };
+  const dflt = sc.am.poolCurrent(sc.P);
+  try { quietly(() => sc.eng.notePoolAuthFailure(sc.s, sc.sid, { status: 403, message: 'API Error: 403 permission_error' })); await tick(); } finally { global.__vsEvent = ev0; }
+  const now = sc.am.poolCurrentFor(sc.P, sc.sid), got = { marked, now: sc.name(now), dflt: sc.name(sc.am.poolCurrent(sc.P)), said: sc.notices.length };
+  if (E === engNow) ok(marked.length === 0 && (now === sc.id.A || now === sc.id.B) && sc.am.poolCurrent(sc.P) === dflt && sc.notices.length === 1 && /pool-made-up/.test(sc.notices[0]), '§6 a sign-in failure behind a link that names no account of this hub: nobody is marked, the default stays, and the conversation\'s own link is put on a member, said once', got);
+  else ok(now === null && sc.notices.length === 0, '§6 RED: a copy without it leaves that link on nobody, and says nothing', got);
+}
+for (const E of [engNow, unreadDeaf]) { // the same failure where the link could not be READ: nobody is marked and nothing is written over a disk that does not answer (wired as the hub is: the record names B, so there was somebody to mark)
+  const sc = await scene('own-error', { E }); sc.am.updatePool(sc.P, { hot: true });
+  const marked = [], ev0 = global.__vsEvent; global.__vsEvent = (k, d) => { if (k === 'pool-member-auth-failed') marked.push(d && d.detail); };
+  try { quietly(() => sc.eng.notePoolAuthFailure(sc.s, sc.sid, { status: 403, message: 'API Error: 403 permission_error' })); await tick(); } finally { global.__vsEvent = ev0; }
+  const said = sc.notices.length; await sc.heal(); const got = { marked, said, now: sc.name(sc.am.poolCurrentFor(sc.P, sc.sid)) };
+  if (E === engNow) ok(got.now === 'B' && said === 0 && marked.length === 0, '§6 …and behind a link that could not be read nobody is marked and nothing is moved: once it reads, it names what it named', got);
+  else ok(said + marked.length > 0, '§6 RED: a copy that goes on marks the account the record names, or says a move', got);
+}
+
+await stopRig.close();
+diskBack();
+report();

@@ -1564,6 +1564,7 @@ function wakeRefusalText(refused, { t = defaultT } = {}) {
     case 'unwired': return t('no delivery ladder is wired');
     case 'error': return t('the delivery ladder threw');
     case 'spend': return t('the spend budget refused it');
+    case 'payer-unknown': return t('VibeSpace could not tell which account it would be billed to');   // B-b189: src/spend-words.js wakeRefusedCode
     case 'row-unwritten': return t('its wake could not be recorded (the store write failed) — kept for its next turn');   // verify r4
     case 'stash-failed': return t('it could not be stored for the next turn (the disk write failed) — the receipt stays on this card');   // verify r4
     // verify r5: the ladder's other closed codes were shown RAW ("wrapper-no-steer") on the card and the chip

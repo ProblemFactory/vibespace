@@ -91,7 +91,7 @@ const SKIPS = Object.freeze({
   replay: 'this same brief already reached this worker (an earlier attempt whose answer was lost) — nothing re-sent, nothing re-compacted, nobody woken',
   paced: 'the wake pace said no',
   spend: 'the spend ceiling said no',
-  'spend-held': 'not compacted yet — the spend gate could not judge just now (its record of turns nobody typed is held); asked again ONCE when that hold lifts',   // B-ef83 unit 1 (i)
+  'spend-held': 'not compacted yet — the spend gate could not judge just now; asked again ONCE when that hold lifts',   // B-ef83 unit 1 (i)
 });
 
 const reasonOf = (v, dflt) => (v && typeof v === 'object' && (v.reason || v.why || v.detail)) ? String(v.reason || v.detail || v.why) : dflt;

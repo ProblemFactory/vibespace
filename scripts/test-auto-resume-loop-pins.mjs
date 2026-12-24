@@ -67,6 +67,8 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
   //    request-out (the link the ledger proves it had at the request) — per request, not per record.
   //  · guardReadingTarget (r8298 (B), 主开发 r8302; r8387 MUST 2): the link NOW, read once per moved reading — the fact pair (the link
   //    moved to the very member the reading's window names) — never per record.
+  //  · liveQuotaKeyFor (B-b189): whose quota a probe, a wait or a reset asks for NOW — it always read the link as it is now (its own call of
+  //    the store, which this census never saw), and named the pool's default where a link did not say who pays; the fresh slot names nobody then.
   // A producer that asks fresh, per record, is a reader with no name here and goes red (noteTurnAsk's fallback was one).
   const turnEndBody = (() => { const i = eng.indexOf('function noteTurnEnd(session'); const j = i < 0 ? -1 : eng.indexOf('\nfunction ', i + 1); return i < 0 ? '' : eng.slice(i, j < 0 ? undefined : j); })();
   const fnBody = (src, name) => { const i = src.indexOf(`\nfunction ${name}(`); const j = i < 0 ? -1 : src.indexOf('\nfunction ', i + 1); return i < 0 ? '' : src.slice(i, j < 0 ? undefined : j); };
@@ -75,6 +77,7 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
     ['rejectionSlotFor', /if \(first\) return \{ key: first\.key, slotOk: !!first\.slot, slotReason: 'turn-pinned' \};[\s\S]{0,900}const st = rejectionStampFor\(session\), w = wallSlotFor\(session\);[^\n]*\n  return st && st\.unknown \? \{ \.\.\.w, unknown: st\.unknown \} : w;/],   // the turn-wall unit (主开发 r8297; r8387 MUST 2: ONE read): the stamp's verdict rides the same fallback
     ['guardReadingTarget', /if \(d\.action === 'refile' && noRefile && session && slot && slot\.movedAt && d\.key\) \{\n    let linkNow = null; try \{ linkNow = wallSlotFor\(session\)\.key; \} catch \{ \}/],   // r8298 (B) (r8387 MUST 2): the link now, once per moved reading
     ['readingSlotFor', /const fresh = wallSlotFor\(session\);/],
+    ['liveQuotaKeyFor', /key = heldPoolMemberFor\(session, key\) \|\| \(unplacedOfSession\(session, key\) \? null : wallSlotFor\(session\)\.key\);/],
     ['noteOatFileGen', /const key = wallSlotFor\(session\)\.key;/],
     ['requestSlotFor', /if \(!poolId \|\| accounts\.get\(poolId\)\?\.type !== 'pooled'\) \{ const w = wallSlotFor\(session\); return \{ key: w\.key, slotOk: !!w\.slotOk, reqAt: t \}; \}/],
     ['requestSlotFor', /if \(heldPoolMemberFor\(session, poolId\)\) \{ const w = wallSlotFor\(session\); return \{ key: w\.key, slotOk: !!w\.slotOk, reqAt: t \}; \}/],
@@ -88,12 +91,12 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
     return { ok: !named.length && Object.keys(want).every((n) => per[n] === want[n]) && /\nfunction wallSlotFor\(session\) \{/.test(src) && total === 1 + WALL_READERS.length, per, total, unnamedMissing: named };
   };
   const WR = wallReaders(eng);
-  ok('WIRING: NOTHING resolves the slot per RECORD — the fresh slot\'s readers are NAMED (wallKeyFor; the two turn pins\' fresh rungs; noteOatFileGen, called only from noteTurnEnd; requestSlotFor\'s three answers fixed since the request; (B)\'s link read once per moved reading) and nothing else reads it', WR.ok && (eng.match(/noteOatFileGen\(session\)/g) || []).length === 2 && /\bnoteOatFileGen\(session\)/.test(turnEndBody), JSON.stringify(WR));
+  ok('WIRING: NOTHING resolves the slot per RECORD — the fresh slot\'s readers are NAMED (wallKeyFor; the two turn pins\' fresh rungs; noteOatFileGen, called only from noteTurnEnd; requestSlotFor\'s three answers fixed since the request; (B)\'s link read once per moved reading; liveQuotaKeyFor, whose quota is asked now) and nothing else reads it', WR.ok && (eng.match(/noteOatFileGen\(session\)/g) || []).length === 2 && /\bnoteOatFileGen\(session\)/.test(turnEndBody), JSON.stringify(WR));
   {
     // the CONTROL: a NINTH reader — a producer asking fresh, per record (noteTurnAsk's old fallback put back) — is red
     const CURE = 'const k = (requestSlotFor(session) || {}).key; if (!k) return;';
     const ninth = eng.includes(CURE) ? wallReaders(eng.split(CURE).join('const k = (requestSlotFor(session) || wallSlotFor(session)).key; if (!k) return;')) : null;
-    ok('CONTROL: a tenth reader of the fresh slot (noteTurnAsk\'s per-record fallback put back) ⇒ the census is red', !!ninth && !ninth.ok && ninth.total === 10, JSON.stringify(ninth));
+    ok('CONTROL: one more reader of the fresh slot (noteTurnAsk\'s per-record fallback put back) ⇒ the census is red', !!ninth && !ninth.ok && ninth.total === WR.total + 1 && WR.ok, JSON.stringify(ninth));
   }
   ok('WIRING: the READING pin dies with the turn, exactly like the rejection pin', /session\._turnWallSigs = \[\]; session\._turnWorkAfterSig = 0;[\s\S]{0,400}session\._turnReadingSlot = null;/.test(eng));
   // THE MECHANISM, NOT THE COUNT (r2). This used to require EXACTLY TWO call
@@ -118,7 +121,7 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
       calls.filter((c) => !/\bslot:/.test(c)).every((c) => /\blane:/.test(c)),
       calls.filter((c) => !/\bslot:/.test(c) && !/\blane:/.test(c)).join(' | ').slice(0, 200));
   }
-  ok('WIRING: EVERY decision — blocking and value — reads sessionBillingMember; the observation routes nothing', (eng.match(/sessionBillingMember\(/g) || []).length >= 6 && /const b = sessionBillingMember\(session, acct\); if \(b\.slotReason === 'unplaced'\) return null; acct = b\.id \|\| acct;/.test(eng) && !/sessionReadingMember/.test(engCode) && !/sessionCurrentMember/.test(eng));
+  ok('WIRING: EVERY decision — blocking and value — reads sessionBillingMember; the observation routes nothing', (eng.match(/sessionBillingMember\(/g) || []).length >= 6 && /const b = sessionBillingMember\(session, acct\); if \(b\.slotReason === 'unplaced' \|\| b\.unknown\) return null; acct = b\.id \|\| acct;/.test(eng) && !/sessionReadingMember/.test(engCode) && !/sessionCurrentMember/.test(eng));
   ok('WIRING: the per-session switch excludes members that already rejected this conversation', /const rejected = \[\.\.\.sessionWalledMembers\(sid, now\)\];[\s\S]{0,400}exclude: rejected/.test(eng));
   ok('WIRING: the verdict cannot answer `usable` through a member that rejected this session', /const walled = session \? sessionWalledMembers\(session\._webuiId\) : new Set\(\);[\s\S]{0,600}walled\.has\(m\.id\) && v\.usable !== false/.test(eng));
   ok('WIRING: the near-arm ASSERTION re-reads the same store the verdict read (round 2 compared viaId to demoted.key — unreachable, and pinned as if it were the defence)', /const veto = nearArmVeto\(v\.viaId, sessionWalledMembers\(id\)\);/.test(eng) && !/v\.viaId === demoted/.test(eng) && /wall-usable-is-rejector/.test(eng));

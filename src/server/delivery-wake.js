@@ -30,11 +30,11 @@
  */
 const D = require('../delivery-wake.js');
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a caller that is not a person
-const { isHeldWhy } = require('../spend-authorizer.js');
+const { isHeldWhy, liftCovers } = require('../spend-authorizer.js');
 const SG = require('./spend-guard.js');   // the ledger's landing (B-574d)
 const BY = 'system:deliveries';   // the resume's actor in the activity log: «VibeSpace, by itself» (device-acts-dialog whoText) — never a person
 
-function create({ resumeLine, seams, getStashHandover, spendGuard = null, identityOf = null, quotaVerdictFor = null, usageCacheKeyFor = null, isPoolScope = () => false, jobGrantOf = () => false, noMemberOf = null, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => { } } = {}) {
+function create({ resumeLine, seams, getStashHandover, spendGuard = null, identityOf = null, quotaVerdictFor = null, usageCacheKeyFor = null, isPoolScope = () => false, jobGrantOf = () => false, noMemberOf = null, payerUnknownOf = null, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => { } } = {}) {
   /** The facts object the guard and the pool engine read for an ENDED conversation: the fields a RESTORED session carries
    *  (boot-restore: `_accountId: meta.accountId`, `host`, `backend`) — read off the KEPT RECORD's meta, nothing invented. */
   function payerOf(meta, backend, stated = null) {
@@ -155,6 +155,18 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // answers, «archived» and «ended on purpose», as on the base (placing it would not send this wake anyway)
     let nm = null; try { nm = typeof noMemberOf === 'function' ? noMemberOf(bills) : null; } catch { nm = null; }
     if (nm && (verdict || { ok: true }).ok && (ended || D.endedRule(null)).ok) return { ok: false, outcome: 'refused', code: 'no-member', why: `this conversation has no account: place it — pick an account for it in pool "${String(nm.pool || 'the pool').slice(0, 80)}" (Manage Agents → «Members & placement…»)`, pool: String(nm.pool || '').slice(0, 80), ended: how.kind, by: how.by || null };
+    // B-b189 (主开发 r16615 / r16625 (b)): WHO WOULD PAY CANNOT BE TOLD — the same place and order. Judged by the guard itself (its one word, its
+    // notice, its lift armed), never «the account … cannot be named»; the wake stays OWED (`spendWhy`: the park keeps it) and is asked again
+    // once, when the pool's link answers. A fact that throws is «not known»: the guard asks it again and closes
+    const askGuard = (identity) => spendGuard.authorize({ reason: entry.spendReason, session: bills, cid, identity, hold: false, owed: true });   // the one probe: it holds nothing and starts nothing (`owed`: the park keeps this wake for the lift)
+    let pu = null; try { pu = typeof payerUnknownOf === 'function' ? payerUnknownOf(bills) : null; } catch { pu = { cause: 'unread' }; }
+    if (pu && (verdict || { ok: true }).ok && (ended || D.endedRule(null)).ok) {
+      let v = null; try { v = askGuard(null); } catch { v = null; }
+      if (!(v && v.ok === true)) {
+        const why = v && v.why && v.why !== 'payer-unknown' ? v.why : 'payer-unknown';
+        return Object.defineProperty({ ok: false, outcome: 'refused', code: 'spend', why: agentSpendWords(v && v.why ? v : { why }), until: null, spendWhy: why, ended: how.kind, by: how.by || null }, 'places', { value: (v && v.places) || null });
+      }
+    }
     let identity = null;
     try { identity = typeof identityOf === 'function' ? identityOf(bills) : null; } catch { identity = null; }   // the guard's OWN identity road (the pool engine's fireIdentityFor)
     let limit = null;
@@ -165,7 +177,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     } catch (e) { limit = { unread: true, why: `its account's limit could not be read (${String((e && e.message) || e).slice(0, 120)})` }; log(`[delivery-wake] ${cid}: ${limit.why} — it waits`); }
     let probe = null;
     if (verdict.ok && ended.ok && identity && !(limit && (limit.usable === false || limit.unread))) {
-      try { const v = spendGuard.authorize({ reason: entry.spendReason, session: bills, cid, identity, hold: false }); probe = v && v.ok === true ? { ok: true } : { ok: false, reason: agentSpendWords(v), spendWhy: (v && v.why) || null }; }   // B-ef83 unit 1: the why rides (a held gate keeps the owed wake)
+      try { const v = askGuard(identity); probe = v && v.ok === true ? { ok: true } : { ok: false, reason: agentSpendWords(v), spendWhy: (v && v.why) || null }; }   // B-ef83 unit 1: the why rides (a held gate keeps the owed wake)
       catch (e) { probe = { ok: false, reason: (e && e.message) || String(e) }; }
     }
     const g = D.gate({ verdict, ended, identity, limit, probe });
@@ -234,7 +246,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     return { ok: false, outcome: 'failed', code: 'handover_failed', why, sessionId: r.sessionId };
   }
   /** B-574d: ONE wait for the lift of a hold that refused a turn (each hold says its own; a landing already gone is said again: noteGateWait) */
-  const liftOf = (why) => new Promise((resolve) => { const off = SG.onGateFree(({ whys = [] } = {}) => { if (!whys.includes(why)) return; off(); resolve(); }); SG.noteGateWait(why); });
+  const liftOf = (why, places = null) => new Promise((resolve) => { const off = SG.onGateFree(({ whys = [], places: at = null } = {}) => { if (!whys.includes(why) || !liftCovers(at, places)) return; off(); resolve(); }); SG.noteGateWait(why, places); });   // `places` (B-b189): whose lift, where the hold is a place's
   /** r10846 L2: the words of a posting mark that did not land after the wake's own reopen — the inbox road's: the message waits */
   const notPostedWhy = (sid) => `it was resumed as ${sid}, but its posting mark did not land on disk — the message waits for its next turn (sending anything starts it)`;
   /** AFTER THE REOPEN, off the line (place-8): the wait for the resumed session's inbox, then ONE hand-over — or the claim back, said.
@@ -276,7 +288,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       try { if (typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, D.resumedRefusedLine(namesOf(entry), now(), { code: 'stamp-not-landed', why: notPostedWhy(r.sessionId) })); } catch { }
       return { ok: false, outcome: 'not-posted', code: 'stamp-not-landed', why: 'the posting mark did not land on disk', sessionId: r.sessionId, rule: rule || null, grantBy, jobs };
     }
-    const hand = (c) => sh.handOverWake(cid, c, { reason: entry.spendReason, tail: D.FRAME_TAIL, lead: peer ? D.peerLead(entry.fromName) : '', from: entry.fromName || null, card: entry.cardText || null, sessionId: r.sessionId, ...(inbox.remote ? { inboxWaitMs: INBOX_WAIT_MS } : {}) });
+    const hand = (c) => sh.handOverWake(cid, c, { reason: entry.spendReason, tail: D.FRAME_TAIL, lead: peer ? D.peerLead(entry.fromName) : '', from: entry.fromName || null, card: entry.cardText || null, sessionId: r.sessionId, ...(inbox.remote ? { inboxWaitMs: INBOX_WAIT_MS } : {}), heldMeans: 'lift' });   // B-b189: held there, it is asked at the lift — by the park, or here (a late start)
     let ho = await hand(claim);
     // B-574d (主开发 r15568 (1)): REFUSED ONLY BECAUSE THE SPEND GATE COULD NOT JUDGE (the ledger's own write, its lock, the settings) — nothing
     // was posted and the wake stays owed: the park takes its posting mark off, keeps THIS session on it, asks once at that hold's lift
@@ -284,9 +296,9 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // the strip says what waits. A LATE start has no entry in the park to wait in: it waits here for that hold's lift, in memory, its claim
     // given back meanwhile and taken anew (the frame says what waits THEN; a person's turn meanwhile leaves it nothing to claim)
     const heldFor = (h) => (h && h.code === 'spend_refused' && isHeldWhy(h.why) ? h.why : null);
-    if (heldFor(ho) && !late.has(entry)) return { ok: false, outcome: 'refused', code: 'spend', spendWhy: ho.why, why: ho.error, sessionId: r.sessionId, rule: rule || null, grantBy, jobs };
+    if (heldFor(ho) && !late.has(entry)) return Object.defineProperty({ ok: false, outcome: 'refused', code: 'spend', spendWhy: ho.why, why: ho.error, sessionId: r.sessionId, rule: rule || null, grantBy, jobs }, 'places', { value: ho.places || null });
     while (heldFor(ho)) {
-      await liftOf(heldFor(ho));
+      await liftOf(heldFor(ho), ho.places || null);
       if (entry.withdrawn) return takenBack;   // …or in this wait (its claim was given back at the refusal), unless another delivery took the start over
       const anew = sh.claimForWake(cid, { bare: peer, back: true });
       if (anew.code === 'in_flight' || (anew.code === 'nothing_waiting' && !Number(anew.kept))) { ho = anew; break; }   // told while it waited for the lift, by an answer of its own (its confirm still to come, or in), or on their way by another hand-over (a turn's end that waited for the same lift): no frame, said below as at the last door

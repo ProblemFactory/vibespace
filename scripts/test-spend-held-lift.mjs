@@ -88,7 +88,7 @@ const lift = async (R, whys) => { SG.noteGateFree(whys); await tick(); for (let 
 const HELD = 'ledger-held-elsewhere';
 
 console.log('§0 the family and the lift event');
-{ ok(!!(SA.HELD_WHYS.length === 6 && SA.isHeldWhy(HELD) && !SA.isHeldWhy('hour-cap') && !SA.isHeldWhy('day-cap') && !SA.isHeldWhy('switched-off') && !SA.isHeldWhy('reading-unread')), 'the family «the gate could not judge»: six reasons — never a cap, a switch or a budget (pinned to the authorizer in §0a, not to a literal)', JSON.stringify(SA.HELD_WHYS));
+{ ok(!!(SA.HELD_WHYS.length === 7 && SA.isHeldWhy(HELD) && SA.isHeldWhy('payer-unknown') && !SA.isHeldWhy('hour-cap') && !SA.isHeldWhy('day-cap') && !SA.isHeldWhy('switched-off') && !SA.isHeldWhy('reading-unread')), 'the family «the gate could not judge»: seven reasons — never a cap, a switch or a budget (pinned to the authorizer in §0a, not to a literal)', JSON.stringify(SA.HELD_WHYS));
   const seen = []; const off = SG.onGateFree((x) => seen.push(x.whys.join()));
   SG.noteGateFree(['hour-cap']); SG.noteGateFree([HELD, 'day-cap']);
   const inside = seen.length;
@@ -100,17 +100,19 @@ console.log('§0 the family and the lift event');
 console.log('§0a (r4410 (a)) the family is pinned to the AUTHORIZER, not to a literal');
 { const ask = (ledger, limits) => SA.authorizeUnattendedSpend({ reason: 'job-notification', identity: { key: 'acct', name: 'Work' }, state: SA.emptyBudget(), ...(limits ? { limits } : {}), ledger, now: Date.now() });
   const facts = [{ lockUnwritable: true, error: 'EACCES' }, { lockUnreadable: true, error: 'EIO' }, { held: true, pid: 4242, host: 'another-machine.example.invalid' }, { unreadable: true, error: 'not JSON' }, { settingsUnread: true, code: 'EIO' }, { free: 0, code: 'ENOSPC' }];   // B-574d: + no slot left in the landed ledger
-  const whys = facts.map((f) => ask(f).why);
-  ok(!!(whys.every((w) => SA.isHeldWhy(w)) && new Set(whys).size === 6 && [...whys].sort().join() === [...SA.HELD_WHYS].sort().join()), 'each of the six ledger facts, run through the PURE authorizer, answers a reason of the family — the six, each once', JSON.stringify(whys));
+  // B-b189: …and the one that is no fact of the ledger — who pays cannot be told (its own suite: test-payer-unknown)
+  const payer = SA.authorizeUnattendedSpend({ reason: 'job-notification', identity: null, state: SA.emptyBudget(), payerUnknown: { cause: 'unread', code: 'EIO', pool: 'P' }, ledger: null, now: Date.now() }).why;
+  const whys = [...facts.map((f) => ask(f).why), payer];
+  ok(!!(whys.every((w) => SA.isHeldWhy(w)) && new Set(whys).size === 7 && [...whys].sort().join() === [...SA.HELD_WHYS].sort().join()), 'each of the six ledger facts, and a link that did not say who pays, run through the PURE authorizer, answers a reason of the family — the seven, each once', JSON.stringify(whys));
   const free = ask(null), cap = ask(null, SA.budgetLimits((k) => (k === 'spend.unattendedPerIdentityHour' ? 0 : undefined)));
   const overage = SA.authorizeUnattendedSpend({ reason: 'job-notification', identity: { key: 'acct', name: 'Work' }, state: SA.emptyBudget(), overage: { inUse: 'yes' }, overagePolicy: 'refuse', ledger: null, now: Date.now() });
   ok(!!(free.ok === true && cap.ok === false && cap.why === 'hour-cap' && !SA.isHeldWhy(cap.why) && overage.ok === false && !SA.isHeldWhy(overage.why)), 'a free ledger is allowed; a cap\'s answer and a switch\'s answer (paid overage refused) are no reason of the family', JSON.stringify({ free: free.ok, cap: cap.why, overage: overage.why }));
-  const heldBranch = (text) => [...String(text).matchAll(/if \(ledger && (?:ledger\.\w+|Number\.isFinite\(ledger\.free\) && ledger\.free < nAll)\) return no\('([a-z-]+)'/g)].map((m) => m[1]);
+  const heldBranch = (text) => [...String(text).matchAll(/if \((?:ledger && (?:ledger\.\w+|Number\.isFinite\(ledger\.free\) && ledger\.free < nAll)|payerUnknown)\) return no\('([a-z-]+)'/g)].map((m) => m[1]);
   const same = (a) => a.length === SA.HELD_WHYS.length && [...a].sort().join() === [...SA.HELD_WHYS].sort().join();
   const AS = fs.readFileSync(path.join(REPO, 'src/spend-authorizer.js'), 'utf8');
-  ok(!!(same(heldBranch(AS))), 'the authorizer\'s held branch (`if (ledger && ledger.X) return no(…)`, and the slots\' own at its end) names EXACTLY the family', JSON.stringify(heldBranch(AS)));
-  const seventh = anchored(AS, "  if (ledger && ledger.unreadable) return no('ledger-unreadable'", "  if (ledger && ledger.mountGone) return no('ledger-mount-gone', 'a made-up seventh hold');\n  if (ledger && ledger.unreadable) return no('ledger-unreadable'", 'a seventh held reason');
-  ok(!!(!same(heldBranch(seventh))), 'RED CONTROL: a seventh held reason added to the authorizer\'s branch (not to the list) turns this pin red', JSON.stringify(heldBranch(seventh))); }
+  ok(!!(same(heldBranch(AS))), 'the authorizer\'s held branch (`if (ledger && ledger.X) return no(…)`, the slots\' own at its end, and who pays: `if (payerUnknown)`) names EXACTLY the family', JSON.stringify(heldBranch(AS)));
+  const sixth = anchored(AS, "  if (ledger && ledger.unreadable) return no('ledger-unreadable'", "  if (ledger && ledger.mountGone) return no('ledger-mount-gone', 'a made-up sixth hold');\n  if (ledger && ledger.unreadable) return no('ledger-unreadable'", 'a further held reason');
+  ok(!!(!same(heldBranch(sixth))), 'RED CONTROL: a further held reason added to the authorizer\'s branch (not to the list) turns this pin red', JSON.stringify(heldBranch(sixth))); }
 
 console.log('§1 (iii) a parked frame the gate could not judge is KEPT, asked ONCE at the lift');
 async function parkedHeld(Deliver = CD) {
@@ -151,7 +153,7 @@ async function parkedHeld(Deliver = CD) {
   ok(!!(R.posts.length === 0 && R.deliver.retryCount(R.cid) === 0 && R.events.some((e) => e.ev === 'fell') && !onDisk(R).length), 'a CAP that refuses it at the lift refuses it as a cap: it falls, never owed again', JSON.stringify(R.events.map((e) => e.ev)));
   const R2 = rig('p1cap', {}); await NOTIFY(R2); R2.setRefuse('hour-cap'); await R2.advance(4 * 60_000);
   ok(!!(R2.deliver.retryCount(R2.cid) === 0 && R2.events.some((e) => e.ev === 'fell') && !R2.events.some((e) => e.ev === 'held')), 'a cap refusal is never owed (it falls as today)'); }
-{ const RED = copyOf('src/server/conversation-deliver.js', "        if (SA.isHeldWhy(v.why)) { waitLift(shown, v.why); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift\n", '', 'the park felling a held entry (today)');
+{ const RED = copyOf('src/server/conversation-deliver.js', "        if (SA.isHeldWhy(v.why)) { waitLift(shown, v.why, clock.now(), v.places || null); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift\n", '', 'the park felling a held entry (today)');
   ok(!!(!RED.err), 'RED CONTROL built: the park\'s attempt with no held branch', RED.err);
   if (!RED.err) { const R = await parkedHeld(RED); ok(!!(R.deliver.retryCount(R.cid) === 0 && R.events.some((e) => e.ev === 'fell')), 'RED (today): the held refusal FELLS the parked frame — its wake is lost', JSON.stringify(R.events.map((e) => e.ev))); } }
 
@@ -215,7 +217,7 @@ function dispatchWorld(Mod = WD, { reported = 0, workers = 1, sendGate = null, w
   W.setRefuse = (w) => { refuse = w; };
   W.setDetail = (d) => { detail = d; };   // r4668: the REAL authorizer's words for a held ledger (another process's id and host)
   W.make = () => Mod.create({ activeSessions: sessions, getGroups: () => ge, getSendUserInput: () => typing || ((wid, text) => { typed.push(text); return { ok: true }; }),
-    authorizeSpend: (q) => { asked.push(q.reason); if (auth) return auth(q); return refuse ? { ok: false, why: refuse, detail: detail || refuse } : { ok: true, identity: { key: 'acct' }, hold: 'h' + asked.length }; },
+    authorizeSpend: (q) => { asked.push(q.reason); if (auth) return auth(q); return refuse ? { ok: false, why: refuse, detail: detail || refuse, ...(W.place ? { places: [W.place] } : {}) } : { ok: true, identity: { key: 'acct' }, hold: 'h' + asked.length }; },   // `places` (B-b189): whose lift the hold waits for
     noteSpend: () => { }, releaseSpend: (q) => releases.push(q && q.hold), log: (...a) => logs.push(a.join(' ')), waitMs: 50, awaitEnd: async () => ({ ended: true, ms: 5 }), ...(clock ? { now: clock } : {}) });
   W.D = W.make();
   W.close = () => { try { if (W.D && typeof W.D.close === 'function') W.D.close(); } catch { } };
@@ -448,6 +450,15 @@ const nine = Array.from({ length: 9 }, (_, k) => [k, 'brief ' + k]);
   W.setRefuse('ledger-unreadable');
   await liftD(W, 1);
   ok(!!(W.typed.length === 0 && W.pace.live() === 0 && W.D._owedCompactions.size === 1), 'held AGAIN at the lift: the pace\'s grant is given back and the compaction stays owed to that hold\'s lift', JSON.stringify({ live: W.pace.live(), owed: W.D._owedCompactions.size })); W.close(); }
+{ // B-b189: a hold of ONE pool's link is lifted for that pool alone — a compaction owed to another place is not asked early (an ask at the wrong lift can END it: the pace, a busy worker)
+  const LIFTS = [['pool-b'], ['pool-a'], ['pool-c']], placed = async (Mod) => {
+    const W = dispatchWorld(Mod); W.place = 'pool-a'; W.setRefuse('payer-unknown'); await BRIEF(W); const out = [];
+    for (const at of LIFTS) { if (at[0] === 'pool-a') W.place = 'pool-c'; if (at[0] === 'pool-c') W.setRefuse(null); SG.noteGateFree(['payer-unknown'], Date.now(), at); await tick(); await waitFor(() => W.typed.length === 1 || W.D._owedCompactions.size === 1, 'the lift settled'); await tick(); out.push([at[0], W.asked.length, W.typed.length, [...W.D._owedCompactions.values()].map((o) => o.places).join()].join(':')); }
+    W.close(); return out.join(' ');
+  };
+  const got = await placed(WD), RED = copyOf('src/server/worker-dispatch.js', '      if (!SA.liftCovers(places, o.places)) continue;', '', 'a lift that is heard by every place'), was = RED.err ? RED.err : await placed(RED);
+  ok(!!(got === 'pool-b:1:0:pool-a pool-a:2:0:pool-c pool-c:3:1:'), 'BY PLACE: another pool\'s lift asks nothing; its own asks once (held again there by a third place: owed to that one), and that one\'s makes the compaction', got);
+  ok(!!(!RED.err && was !== got && /^pool-b:2:/.test(was)), 'RED CONTROL: a dispatch that hears no place asks at another pool\'s lift', String(was)); }
 { const RED = copyOf('src/server/worker-dispatch.js', '    const pace = pacer ? pacer(o.to) : true;', '    const pace = true;', 'the lift asking no pace (83fc0f481)');
   ok(!!(!RED.err), 'RED CONTROL built: the owed compaction asking no pace at the lift', RED.err);
   if (!RED.err) { const W = await owedMany(RED, 9, nine); W.setRefuse(null); await liftD(W, 9);
@@ -590,7 +601,7 @@ async function ladderHeld(Deliver = CD) {
   SG.noteGateFree([HELD]); await tick(); await L.run(0);
   ok(!!(L.asks.length === 2 && !L.disk().length && L.events.some((e) => e.ev === 'fell' && e.extra && e.extra.kind === 'spend-cap')), '…at the lift asked ONCE more by the same road; a cap there refuses it as a cap (it falls, never owed again)', JSON.stringify({ asks: L.asks.length, evs: L.events.map((e) => e.ev + ':' + ((e.extra && e.extra.kind) || '')) }));
   try { L.D.closeRetries(); } catch { } }
-{ const RED = copyOf('src/server/conversation-deliver.js', "      if (r && r.refused === 'spend' && SA.isHeldWhy(r.why)) { waitLift(shown, r.why); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift\n", '', 'the ladder road felling a held wake (today)');
+{ const RED = copyOf('src/server/conversation-deliver.js', "      if (r && r.refused === 'spend' && SA.isHeldWhy(r.why)) { waitLift(shown, r.why, clock.now(), r.places || null); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift\n", '', 'the ladder road felling a held wake (today)');
   ok(!!(!RED.err), 'RED CONTROL built: the ladder road with no held branch', RED.err);
   if (!RED.err) { const L = await ladderHeld(RED); ok(!!(!L.disk().length && L.events.some((e) => e.ev === 'fell')), 'RED (today): the held refusal FELLS the owed wake down the ladder road — its wake is lost', JSON.stringify(L.events.map((e) => e.ev))); try { L.D.closeRetries(); } catch { } } }
 
@@ -653,7 +664,7 @@ async function deliverHeldRoad(Deliver = CD) {
 }
 { const W = await deliverHeldRoad();
   ok(!!(W.plain.refused === 'spend' && W.plain.why === HELD && !LEAK.test(String(W.plain.reason)) && String(W.plain.reason).includes(HELD) && W.parked.parked === true && !LEAK.test(String(W.attempt.reason)) && !LEAK.test(String(W.parked.reason))), '(b) r4668 MUST, the DELIVER road: a plain send\'s held refusal (answered to the sending agent) and a parked first try\'s attempt carry the code only — no process id, no host', JSON.stringify({ plain: W.plain.reason, attempt: W.attempt.reason })); }
-{ const RED = copyOf('src/server/conversation-deliver.js', "return { ok: false, reason: `spend budget: ${agentSpendWords(v)}`, refused: 'spend',", "return { ok: false, reason: `spend budget: ${v.detail || v.why}`, refused: 'spend',", 'the plain refusal saying the gate\'s detail (ec95cf642)');   // stale-pins: kept (the RED's text IS 089a6fe3f's line)
+{ const RED = copyOf('src/server/conversation-deliver.js', "const no = { ok: false, reason: `spend budget: ${agentSpendWords(v)}`, refused: 'spend',", "const no = { ok: false, reason: `spend budget: ${v.detail || v.why}`, refused: 'spend',", 'the plain refusal saying the gate\'s detail (ec95cf642)');   // stale-pins: kept (the RED's text IS 089a6fe3f's line)
   ok(!!(!RED.err), 'RED CONTROL built: the plain refusal saying the gate\'s detail', RED.err);
   if (!RED.err) { const W = await deliverHeldRoad(RED); ok(!!(LEAK.test(String(W.plain.reason))), 'RED (ec95cf642): the plain send\'s held refusal tells the sending agent another process\'s id and host', JSON.stringify(W.plain.reason)); } }
 { const RED = copyOf('src/server/automation-engine.js', "result && result.code === 'spend_refused' && SA.isHeldWhy(result.bucket) ? `${agentSpendWords(", "'once' in heldOnce ? `${agentSpendWords(", 'the once-only scrub (ec95cf642)');   // stale-pins: kept (the mutant's text IS ec95cf642's line)
@@ -698,8 +709,8 @@ async function deliverHeldRoad(Deliver = CD) {
 
 console.log('§12b (主开发 r4696 / r4705) THE ONE DOOR: a spend verdict\'s words for any caller that is not a person (src/spend-words.js)');
 const SW = require(path.join(REPO, 'src/spend-words.js'));
-{ const held = SA.HELD_WHYS.map((w) => SW.agentSpendWords({ ok: false, why: w, detail: HELD_V.detail }));
-  ok(!!(held.every((t, i) => t === `the spend gate could not judge (${SA.HELD_WHYS[i]})`) && !held.some((t) => LEAK.test(t))), 'the door: each of the six held reasons gives «the spend gate could not judge (CODE)» — the code and the family, nothing else (no id, no host)', JSON.stringify(held));
+{ const SIX = SA.HELD_WHYS.filter((w) => w !== 'payer-unknown'), held = SIX.map((w) => SW.agentSpendWords({ ok: false, why: w, detail: HELD_V.detail })), pays = SW.agentSpendWords({ ok: false, why: 'payer-unknown', detail: HELD_V.detail });
+  ok(!!(SIX.length === 6 && /cannot be told right now \(payer-unknown\)$/.test(pays) && !LEAK.test(pays) && held.every((t, i) => t === `the spend gate could not judge (${SIX[i]})`) && !held.some((t) => LEAK.test(t))), 'the door: each of the six held reasons gives «the spend gate could not judge (CODE)» — the code and the family, nothing else (no id, no host); the seventh says itself: which account pays cannot be told (its code, no pool, no error of the disk)', JSON.stringify({ held, pays }));
   const capV = { ok: false, why: 'hour-cap', detail: 'Work has 30 unattended turns this hour' };
   ok(!!(SW.agentSpendWords(capV) === capV.detail && SW.agentSpendWords(null) === null && SW.agentSpendWords({ why: 'x' }) === 'x'), 'the door: any other verdict keeps its detail, as before; no verdict, no words'); }
 // THE FOURTH ROAD: an ended conversation's wake, started through the REAL resume line and the REAL delivery-wake start, probes the gate
@@ -891,7 +902,7 @@ async function markedLate(Deliver) {
 }
 { const r = await markedLate(CD);
   ok(!!(r.mark === UNWRITTEN && r.again === 1 && r.posts === 1 && r.left === 0), 'the ladder, a sender with a park: a wake marked after the lift had passed is asked ONCE by the next landing, and delivered', JSON.stringify(r));
-  const RED = copyOf('src/server/conversation-deliver.js', "require('./spend-guard.js').noteGateWait(why);", 'void why;', 'a mark the guard is not told of');
+  const RED = copyOf('src/server/conversation-deliver.js', "require('./spend-guard.js').noteGateWait(why, ", 'void (why, ', 'a mark the guard is not told of');
   ok(!!(!RED.err), 'RED CONTROL built: a mark the guard is not told of', RED.err);
   if (!RED.err) { const x = await markedLate(RED); ok(!!(x.mark === UNWRITTEN && x.again === 0 && x.posts === 0 && x.left === 1), 'RED: a mark the guard is not told of waits for a lift nobody says — the landing passes and nothing is asked', JSON.stringify(x)); } }
 /** an owed wake of another conversation, asked while every booked turn is used. `failing`: the ledger's write is refused by the disk before the

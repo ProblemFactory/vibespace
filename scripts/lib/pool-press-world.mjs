@@ -152,4 +152,5 @@ export const waiting = (w) => [...w.eng._fbQueue.values()].map((e) => e.to);
 export const failed = async (H, w, sid, until) => { H.refuse('ENOSPC'); if (!(await until(() => w.cards.some((c) => c.sid === sid && c.text === SAID('Member A'))))) throw new Error('NOT FORMED: the first press ended with its word'); };
 // a door that finds a move or a restart of the conversation on its way: never «queued», and the place it really goes to (主开发 r16801)
 export const alreadyTo = (r, to, label) => !!r && r.queued === 0 && r.already === 1 && r.to === to && r.toLabel === label;
+export const placeUnsaid = (r) => !!r && r.ok !== false && r.queued === 0 && r.already === 1 && !('to' in r) && !('toLabel' in r);   // …and where its link does not say which: no place at all (B-b189)
 export const NOBODY = ["  pressFallbackMove(poolId, sid, p.to, { again: p });\n  pumpFallbackMoves();\n}", '}'];   // a copy whose restart answers for no press behind it (restartOver)

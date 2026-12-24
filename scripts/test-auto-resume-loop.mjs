@@ -707,7 +707,7 @@ if (!probe) {
     // pool link is a directory symlink and rmSync throws on it)
     const noLink = { backend: 'claude', mode: 'chat', _webuiId: 'nolink', _accountId: w2.P, pty: { write() { } } };
     fs.unlinkSync(w2.am.subDir(w2.P));
-    return w2.eng.sessionBillingMember(noLink, w2.P).slotReason === 'no-slot';
+    return w2.eng.sessionBillingMember(noLink, w2.P).slotReason === 'payer-unknown';   // B-b189: nobody is named, by a word of its own ('no-slot' until then)
   })()));
   ok("…while a non-pooled session's slot is trivially its own account (one creds dir, fixed at spawn)", verdictOf((() => {
     const solo = { backend: 'claude', mode: 'chat', host: null, _webuiId: 'solo', claudeSessionId: 'cid-solo', _accountId: w.SPARE, pty: { write() { } } };

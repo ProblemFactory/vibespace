@@ -417,7 +417,7 @@ console.log('— the page: the door, the dialog, the words in zh + ja —');
       ok(/^Made Up Owner has used 8 of its 10/.test(nP) && /^sub-made-0001 has used 8 of its 10/.test(nJ) && nJ.replace('sub-made-0001', 'Made Up Owner') === nP,
         'B-ae8c (r12056): the 80% notice\'s journal twin is the SAME sentence with the account by its journal word (the For-you item keeps the name)', { nP, nJ });
       const SRC = read('src/spend-authorizer.js');
-      const JW = "  const jwords = { name: key && twin ? journalWord(key) : name, host: ledger && ledger.host ? (ledger.hostKind || 'another machine') : null, pool: noMember ? String(noMember.poolId || 'the pool') : null };\n";
+      const JW = "  const jwords = { name: key && twin ? journalWord(key) : name, host: ledger && ledger.host ? (ledger.hostKind || 'another machine') : null, pool: noMember ? String(noMember.poolId || 'the pool') : payerUnknown ? String(payerUnknown.journalPool || 'the pool') : null };\n";
       const flat = mutantCopies('host-key-bae8c-2b', REPO).load('src/spend-authorizer.js', anchored(SRC, JW, '  const jwords = words;\n', 'bae8c-2b-one-words'), 'bae8c-2b-one-words');
       ok(!twinsOk(scenes(flat)), 'RED CONTROL (r12056): a twin said with the PERSON\'s words (a copy) carries the names into the journal — the leg refuses it');
       // the three files' journal lines, read: no line prints a name a person gave; the shared texts print their twin

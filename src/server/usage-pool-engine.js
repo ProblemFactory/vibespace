@@ -1075,6 +1075,8 @@ const spendGuard = require('./spend-guard.js').create({
   identityOf: (session) => fireIdentityFor(session),
   // B-87fd (3) (A), 主开发 r6434 (c): a conversation with NO member — refused by name before any identity (its pool named for the door)
   noMemberOf: (session) => noMemberNow(session),   // r6464 3.: the one helper, the held member first
+  payerUnknownOf: (session) => payerUnknownNow(session),   // B-b189: the pool's link could not be read, or names nobody — who pays is not known
+  payerAnswers: (poolId, sid, how) => payerAnswers(poolId, sid, how),   // …and its lift: asked off the loop
   listHeld: () => accountsHeld(),   // r3088: a refusal while the accounts list is unread names that cause
   readCacheFor: (key) => readRawReading(key),   // r3136: the guard reads the UNREAD mark as «overage unknown by name»
   readingItemOpen: (key, kind) => usageReadingForYou.noteHeld(key, kind),   // r3285 (1): the producer's item, truly OPEN (filed when not)
@@ -1678,7 +1680,7 @@ function resolveUsageKey(session) {
       // "follow the observation" filed every hot-switched session's readings
       // under the account it started on. The link, slot-validated, is the
       // only identity we can actually prove is being read.
-      { const b = sessionBillingMember(session, acct); if (b.slotReason === 'unplaced') return null; acct = b.id || acct; }   // B-87fd (3) (A): no member → null (never the pool's id, never the machine's login below)
+      { const b = sessionBillingMember(session, acct); if (b.slotReason === 'unplaced' || b.unknown) return null; acct = b.id || acct; }   // B-87fd (3) (A): no member → null (never the pool's id, never the machine's login below); B-b189: who pays not known → null too
     }
   } catch {}
   // The two CLIs' machine logins are DIFFERENT identities and always were —
@@ -2603,7 +2605,7 @@ function unplacedOfSession(session, poolId = null) {
     if (!a || a.type !== 'pooled' || !a.unplaced) return null;   // no mark on the pool: nothing of it is unplaced (the fast answer)
     const sid = session._webuiId || null;
     let mark = sid ? accounts.unplacedOf(pid, sid) : null;
-    if (!mark) { let linked = false; try { linked = !!sid && RR.entryExists(accounts.sessionPoolLinkPath(pid, sid)); } catch { } if (!linked) mark = accounts.unplacedOf(pid, null); }
+    if (!mark && !(sid && sessionHasOwnLink(pid, sid))) mark = accounts.unplacedOf(pid, null);
     if (!mark) return null;
     const withMark = (o) => Object.defineProperty(o, 'mark', { value: mark });   // r6505 (2): the mark this one check found rides its answer (not enumerable: never copied, said or sent)
     let one = null;
@@ -2643,6 +2645,57 @@ function noMemberDropped(session, what, fact = null) {
   if (said) { said.add(k); _noMemberSaid.set(mark, said); }
   console.log(`[pool] ${(session && session._webuiId) || '?'}: a ${what} arrived for a conversation with no member (no-member) — filed nowhere, never under the pool's own id`);
 }
+/** B-b189 (主开发 r16615): WHO PAYS THIS CONVERSATION'S NEXT TURN IS NOT KNOWN — its pool's link could not be read (any error but «it is
+ *  not there»), is not there with no mark of a removal, or names no account the hub knows. Its program goes on billing the member its own
+ *  sign-in names; the hub can name nobody, so no turn nobody typed is sent (spend-authorizer, right behind «no member»), and what arrives
+ *  meanwhile is booked on no account (a turn whose member was stamped while the link read keeps its stamp). Asked in sessionBillingMember's own order (the held member first, then the unplaced mark: both are
+ *  answers of their own). A fact that throws answers «not known»: the closed road, never the default. → { cause: 'unread' | 'absent' |
+ *  'nobody', code: the read's own error, own: the conversation's own link, poolId, pool, cid: the conversation } or null */
+function payerUnknownNow(session) {
+  const pid = (session && session._accountId) || null;
+  if (!pid) return null;
+  let a = null; try { a = accounts.get(pid); } catch { a = null; }
+  if (!a || a.type !== 'pooled') return null;
+  let u = null; try { u = sessionBillingMember(session, pid).unknown || null; } catch (e) { u = { cause: 'unread', code: (e && e.code) || null, own: false }; }
+  return u ? { ...u, poolId: pid, pool: a.name || 'the pool', cid: require('../claude-lock-capture.js').addressableId(session) || null } : null;
+}
+/** CAN WHO PAYS BE TOLD AGAIN for one place (a conversation of a pool, or the pool's default)? The disk is asked off the loop first; only a
+ *  link that answered is then read here, by the reader every bill asks. A removal's mark and a member-bound pool are answers of their own
+ *  (each refused by its own word, or not at all): the place is done with. An accounts list that could not be read answers for nothing.
+ *  `own`: a conversation that waits for the pool's default — does it have an answer of its OWN now (r16772 (C1): a pick on its chip).
+ *  `cid`: the conversation. Ended and resumed, it runs under another id, with a link of its own there (where a pick made while it followed
+ *  the default takes effect): whom it bills is that one's to say. → true · false · 'gone': one that follows the default runs no more */
+async function payerAnswers(poolId, sid = null, { own = false, cid = null } = {}) {
+  if (accountsHeld()) return false;
+  const again = cid && sid && !activeSessions.get(String(sid)) ? [...activeSessions].find(([, x]) => x && require('../claude-lock-capture.js').addressableId(x) === cid) : null;
+  if (again) return again[1]._accountId ? payerAnswers(again[1]._accountId, again[0]) : true;
+  if (own && sid && !activeSessions.get(String(sid))) return 'gone';   // it follows the default and runs no more: no answer of its own can come (the guard counts these)
+  if (!(await accounts.linkAnswers(poolId, sid, { own }))) return false;
+  if (accountsHeld()) return false;
+  const a = accounts.get(poolId); if (!a || a.type !== 'pooled') return true;   // no such pool any more: nothing waits for it
+  const told = {}; let m = null; try { m = accounts.poolCurrentFor(poolId, sid, { told }); } catch { return false; }
+  return !!m || told.why === 'unplaced' || told.why === 'bound' || (told.why === 'absent' && !!accounts.unplacedOf(poolId, null));   // the default's own removal's mark
+}
+/** the journal's words for it (no name: B-ae8c) */
+function payerWords(u) {
+  const whose = u && u.own ? 'the conversation\'s own link' : 'the pool\'s link';
+  return `which account pays is not known — ${whose} ${u && u.cause === 'absent' ? 'is not there' : u && u.cause === 'nobody' ? 'names no account of this hub' : `could not be read (${(u && u.code) || 'error'})`}`;
+}
+const _payerUnknownSaid = new Map();   // sid → the cause a reading was dropped under: said once a conversation and cause, forgotten when a reading of it is filed again
+function payerUnknownReading(session, what, u) {
+  const sid = (session && session._webuiId) || '?', k = `${u.cause}|${u.code || ''}`;
+  if (_payerUnknownSaid.get(sid) === k) return;
+  if (_payerUnknownSaid.size > 2000) _payerUnknownSaid.clear();
+  _payerUnknownSaid.set(sid, k);
+  console.log(`[pool] ${sid}: a ${what} is filed nowhere — ${payerWords(u)}`);
+}
+/** …and a rate-limit event of such a conversation: a refusal is its own wall and no account's, a reading is filed nowhere. false: the slot names who pays */
+function payerHoldsEvent(session, slot, ev) {
+  if (slot && slot.key) { _payerUnknownSaid.delete((session && session._webuiId) || '?'); return false; }
+  const pu = payerUnknownNow(session); if (!pu) return false;
+  if (ev.status === 'rejected') unknownRejection(session, ev, payerWords(pu)); else payerUnknownReading(session, 'rate-limit-event reading', pu);
+  return true;
+}
 /** THE member a pooled session's requests are BILLED to: its link, validated
  *  against the credential slot. Every blocking decision uses this — the wall's
  *  demotion target, the verdict order, the per-session switch's `currentId`,
@@ -2660,8 +2713,11 @@ function sessionBillingMember(session, poolId) {
   // B-87fd (3) (A): a conversation with NO member answers no member — slot reason `unplaced`, never the default
   const np = unplacedOfSession(session, poolId);
   if (np) return { id: null, linkedId: null, slotOk: false, slotReason: 'unplaced', unplaced: np };
-  let linkedId = null;
-  try { linkedId = accounts.poolCurrentFor(poolId, session?._webuiId || null) || null; } catch { }
+  let linkedId = null; const told = {};
+  try { linkedId = accounts.poolCurrentFor(poolId, session?._webuiId || null, { told }) || null; } catch (e) { told.why = 'unread'; told.code = (e && e.code) || null; }
+  // B-b189 (主开发 r16615): NOBODY NAMED IS NOBODY — the link could not be read, or is not there with no mark, or names no account: never
+  // the default's member, never the pool's own id. (A member-bound pool has no link by design: today's answer.)
+  if (!linkedId && told.why !== 'bound') return { id: null, linkedId: null, slotOk: false, slotReason: 'payer-unknown', unknown: { cause: told.why || 'unread', code: told.code || null, own: !!told.own } };
   const slot = validateBillingSlot(poolId, linkedId);
   return { id: linkedId, linkedId, slotOk: slot.ok, slotReason: slot.reason };
 }
@@ -2681,6 +2737,7 @@ function wallSlotFor(session) {
     const a = poolId && accounts.get(poolId);
     if (a && a.type === 'pooled') {
       const b = sessionBillingMember(session, poolId);
+      if (b.unknown) return { key: null, slotOk: false, slotReason: b.slotReason, unknown: payerWords(b.unknown) };   // B-b189: who pays is not known → null, as for no member; `unknown`: a refusal's stamp nobody can vouch for (rejectionSlotFor)
       return { key: b.id || (b.slotReason === 'unplaced' ? null : poolId), slotOk: !!b.slotOk && !!b.id, slotReason: b.slotReason };   // B-87fd (3) (A): no member → null, never the pool's own id
     }
   } catch { }
@@ -3023,7 +3080,7 @@ function readingSlotFor(session, at = Date.now(), opts = {}) {
  *  open). */
 /** Does this conversation have its OWN pool link (then its own ledger rows decide for it, never the pool default)? The ONE
  *  reader of that fact for lastRepointRow and requestSlotFor (lane readings-attribution-2). */
-function sessionHasOwnLink(poolId, sid) { try { return RR.entryExists(accounts.sessionPoolLinkPath(poolId, sid)); } catch { return false; } }
+function sessionHasOwnLink(poolId, sid) { try { RR.readlink(accounts.sessionPoolLinkPath(poolId, sid)); return true; } catch (e) { return !(e && e.code === 'ENOENT'); } }   // B-b189: only «it is not there» is none — a link that could not be read is its own still, never a follower of the pool's default
 function recentRepointRow(session, at = Date.now()) { return lastRepointRow(session, { at, minAt: at - readingLag.SHADOW_MS }); }
 /** The newest re-point of THIS conversation at or before `at` and not older
  *  than `minAt`, or null. The witness eligibility test asks it with `minAt` =
@@ -4687,7 +4744,9 @@ function requestHeldRestart(session, now = Date.now()) {
     const bsid = session.claudeSessionId || session.backendSessionId || null;
     // (r5961 (b)) THE MOVE's OWN TARGET AND ITS MODEL: a cross move's carry (where its resume lands, the model it chose), else the link now
     const carry = bsid ? _crossPlacementOwed.get(String(bsid)) : null, live = carry && carry.poolId === poolId && now - carry.at <= CROSS_CARRY_MS ? carry : null;
-    const cur = (live && live.to) || linkMemberOf(session) || accounts.poolCurrent(poolId);
+    const told = {}, cur = (live && live.to) || linkMemberOf(session, told);   // B-b189 (r16772 (C2)): the link's own answer — never the pool's default in the place of one that did not read
+    if (cur) session._heldLinkSaid = false;   // …said once, until its link says again
+    else if (!session._heldLinkSaid && linkLost(told, poolId)) { session._heldLinkSaid = true; console.log(`[pool] ${session._webuiId}: holds ${held}'s login, and ${payerWords({ cause: told.why, code: told.code, own: told.own })} — no restart asked, nothing ended; asked again at its next refusal`); }
     if (!cur || cur === held) return false;
     if (now - (Number(session._heldRestartAskedAt) || 0) < HELD_RESTART_GAP_MS) return false;
     if (!bsid) { console.log(`[pool] ${session._webuiId}: holds ${held}'s login while the pool is on ${cur}, and has no conversation id to restart by — it waits for ${held}'s reset`); session._heldRestartAskedAt = now; _restartsOut.set(session._webuiId, { at: now, over: true }); return false; }   // members by their codes (r5961 (f)); a stamp nothing is on its way behind
@@ -4745,6 +4804,7 @@ const restartLineKeys = () => ({   // lazy: create()'s i18nKey marker is declare
   waitsPage: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits for a page that has it open (it runs on a paired machine). The pool asks again on its next pass.'),
   waitsLeft: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: {target} has left the pool. The pool asks again on its next pass.'),
   waitsNothing: i18nKey('Pool "{pool}": conversation "{title}" is not restarted for now — no account of the pool is placed for it, so nothing was ended and nothing was counted. The pool asks again on its next pass.'),   // r6742 (3): the wait's own words (no guard is asked on that branch)
+  waitsLink: i18nKey('Pool "{pool}": conversation "{title}" is not restarted for now — the pool cannot say which account it would go on, so nothing was ended and nothing was counted. It runs on as it is.'),   // B-b189
   waitsEnd: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: its program could not be ended now. The pool asks again on its next pass.'),
   waitsTerminal: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits for a page that has it open (it runs in a terminal window). The pool asks again on its next pass.'),
   waitsFork: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: its fork “{fork}” still waits for its first message. Send the fork one, or end it; the pool asks again on its next pass.'),   // row B-34bd (主开发 r16098 (d))
@@ -4775,13 +4835,13 @@ function restartLine(poolId, t, s, kind, more = null) {
 }
 function restartWait(poolId, t, s, kind, why, more = null) {
   if (why === 'ledger-unwritten') { holdRestartForLedger(poolId, t); return; }
-  console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended; asked again on the next pass`);
+  console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended${kind === 'waitsLink' ? '' : '; asked again on the next pass'}`);
   restartLine(poolId, t, s, kind, more);
 }
 /** B-574d (主开发 r15568 (1)): A RESTART HELD FOR THE SPEND LEDGER'S OWN WRITE — nothing ended, nothing counted — is asked again by that
  *  write's LANDING, never by a pass: a pass that meets it meanwhile answers the wait and asks nothing (sendColdRestart). A plain restart
- *  is sent again as it was, onto the member its link names THEN (a move's own model keeps its target), and only while its process still
- *  holds another; a cross move is decided anew by the pool's pass (its go was judged for its own moment). No line in the conversation
+ *  is sent again as it was, onto the member its link names THEN (a move's own model keeps its target; B-b189: a link that does not say
+ *  names none, and nothing is ended or counted), and only while its process still holds another; a cross move is decided anew by the pool's pass (its go was judged for its own moment). No line in the conversation
  *  and no notice: the wait is a write's few milliseconds, and a storage that does not write is said by the guard's one For-you item */
 const _restartsForLedger = new Map();   // server id → { poolId, t, cross }
 let _offRestartsForLedger = null;
@@ -4796,7 +4856,7 @@ function askRestartsAtLanding() {
   for (const { poolId, t, cross } of held) {
     const s = activeSessions.get(t.serverId);
     if (cross || !s || (s.claudeSessionId || s.backendSessionId || null) !== t.backendSessionId) continue;   // ended, or its window holds another conversation now (a /clear)
-    const landsNow = t.model ? t.to : (linkMemberOf(s) || t.to);
+    const told = {}, landsNow = t.model ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // B-b189: a link that does not say hands no member — it waits there by its own word
     if (landsNow && heldPoolMemberFor(s, poolId) === landsNow) continue;   // its link came back to the member it holds: nothing to restart
     try { sendColdRestart(poolId, [{ ...t, to: landsNow }]); } catch (e) { console.warn(`[pool] restart ${poolId}/${t.serverId}: asked at the spend ledger's landing, it threw: ${(e && e.code) || (e && e.name) || 'error'}`); }
   }
@@ -4938,7 +4998,8 @@ function terminalMovePlan(key, now = Date.now()) {
   if (!memberPaysOverage(member)) return { ok: false, code: 'not-paying', status: 409, ...base };
   const w = _terminalWanted.get(sid);
   if (w && w.poolId === poolId && w.cross) return { ok: false, code: 'cross-move', status: 409, ...base };   // a provider change: its own ask carries it
-  const to = (w && w.poolId === poolId && w.to) || linkMemberOf(s) || null;
+  const told = {}, to = (w && w.poolId === poolId && w.to) || linkMemberOf(s, told) || null;
+  if (!to && linkLost(told, poolId)) return { ok: false, code: 'payer-unknown', status: 409, ...base };   // B-b189: its link does not say where it goes — that is not «no other account»
   if (!to || to === member) return { ok: false, code: 'no-target', status: 409, ...base };
   const tgt = { to, toName: nameOf(to) };
   if (!memberCanServe(poolId, to, s, sid, now)) return { ok: false, code: 'cannot-serve', status: 409, ...base, ...tgt };
@@ -5003,7 +5064,7 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     const s = activeSessions.get(t.serverId);
     if (!s) continue;
     if (!t.backendSessionId) { out.waits.push({ serverId: t.serverId, why: 'no-id' }); console.log(`[pool] restart ${poolId}/${t.serverId}: no conversation id to resume it by — nothing asked`); continue; }
-    const landsOn = t.to || linkMemberOf(s);   // WHERE IT LANDS: the move's own target (a fallback provider's member too), else its link's member now
+    const told = {}, landsOn = t.to || linkMemberOf(s, told);   // WHERE IT LANDS: the move's own target (a fallback provider's member too), else its link's member now
     // row B-34bd: A FORK THAT WAITS FOR ITS FIRST MESSAGE shows its source's id: it has none to be resumed by, and its source is not started
     // beside it (resume-fork-waits). Asked before the page's road and the hub's part: nothing asked, ended or counted
     { const FK = require('../claude-lock-capture.js'); if (FK.liveForkPending(s)) { out.waits.push({ serverId: t.serverId, why: 'no-id' }); console.log(`[pool] restart ${poolId}/${t.serverId}: a fork that waits for its first message has no conversation id of its own yet — nothing asked`); continue; }
@@ -5012,6 +5073,7 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     // (the hub's road reads its member again at its place: hubStart). A process still HELD on a member that exists (its stamp) while its
     // link is gone would answer the guard through that held member — the guard could allow, and the restart would end the person's live
     // conversation and reopen it with nothing carried
+    if (!landsOn && linkUnsaid(told)) { out.waits.push({ serverId: t.serverId, why: 'payer-unknown' }); restartWait(poolId, t, s, 'waitsLink', 'payer-unknown'); continue; }   // B-b189: its link did not say — no word of an account that is not placed
     if (!landsOn) { out.waits.push({ serverId: t.serverId, why: 'nothing-lands' }); restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); continue; }
     const identity = landsOn ? { key: wallKeyFor({ _accountId: landsOn, backend: t.backend || 'claude', _webuiId: t.serverId }), name: nameOf(landsOn) } : null;
     // B-ca30 unit 2: a person press names its own page (the press answer carries it); else the page that has it open; else, under a
@@ -5072,11 +5134,13 @@ async function hubStart(poolId, t, road, identity) {
   const waitsOn = require('../claude-lock-capture.js').forkWaitingOn(activeSessions, t.backendSessionId, t.serverId);
   if (waitsOn) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsFork', 'fork-waits', { fork: waitsOn.name || '?' }); waited('fork-waits'); return { ok: false, why: 'a fork of it waits for its first message' }; }
   if (t.backendSessionId && require('../claude-lock-capture.js').addressableId(s) !== t.backendSessionId) { try { s._heldRestartAskedAt = 0; } catch { } waited('its window holds another conversation'); return { ok: false, why: 'its window now holds another conversation (a clear or a fork)' }; }   // (r5961 (a)) never the person's CURRENT conversation
-  const landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s) || t.to);   // a move that hands a go (r6083 (e)) or a model keeps its own target; else the pool's choice of THIS moment
+  // B-b189 (r16772 (C2)): …and where its link does not say who that is, nobody is put in its place — not even the member decided before the wait
+  const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));   // a move that hands a go (r6083 (e)) or a model keeps its own target; else the pool's choice of THIS moment
   // (r5961 (c)) it LANDS where it is judged and charged: a member the pool no longer lists (nor its fallback) is caught here — nothing done
   { const listed = poolMembershipOf(poolId), fb = poolFallbackSet(accounts.get(poolId)) || new Set();
     if (landsNow && Array.isArray(listed) && listed.length > 0 && !listed.includes(landsNow) && !fb.has(landsNow)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, Object.assign({}, t, { to: landsNow }), s, 'waitsLeft', 'left-the-pool'); waited('left-the-pool'); return { ok: false, why: 'its member left the pool' }; } }
   // r6742 (1): its member taken while its place waited (nothing lands NOW) — a wait by name BEFORE the guard: nothing asked, ended or counted
+  if (!landsNow && linkUnsaid(told)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsLink', 'payer-unknown'); waited('payer-unknown'); return { ok: false, why: 'its link does not say which account it lands on now — nothing asked, ended or counted' }; }
   if (!landsNow) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsNothing', 'nothing-lands'); waited('nothing-lands'); return { ok: false, why: 'nothing lands: no member of the pool is placed for it now — nothing asked, ended or counted' }; }
   identity = { key: wallKeyFor({ _accountId: landsNow, backend: t.backend || 'claude', _webuiId: t.serverId }), name: nameOf(landsNow) };   // r6721: the handed member is where it lands NOW
   const tl = landsNow ? { ...t, to: landsNow } : t;   // its lines name the member it is judged and charged on
@@ -5169,7 +5233,7 @@ function liveQuotaKeyFor(session) {
   // a pool wrapper never owns quota — the reading belongs to the member its
   // app-server HOLDS (stamped at spawn: it cannot hot-switch, see
   // heldPoolMemberFor), else the pool's CURRENT member (no stamp)
-  try { const a = accounts.get(key); if (a && a.type === 'pooled') key = heldPoolMemberFor(session, key) || (unplacedOfSession(session, key) ? null : (accounts.poolCurrentFor(key, session._webuiId) || accounts.poolCurrent(key) || key)); } catch { }   // B-87fd (3) (A): no member → null, never the default
+  try { const a = accounts.get(key); if (a && a.type === 'pooled') key = heldPoolMemberFor(session, key) || (unplacedOfSession(session, key) ? null : wallSlotFor(session).key); } catch { }   // B-87fd (3) (A): no member → null, never the default; B-b189: nor where who pays is not known
   return key;
 }
 /** B-87fd follow: a running local codex chat conversation that MIGHT hold `key` (its pool lists it, or the pool's link is it) but whose
@@ -5230,7 +5294,10 @@ async function refreshCodexForPerson({ key = null, sessionId = null, timeoutMs =
   // account, which may be a pool — its sessions carry MEMBER keys, so the pool id matched none and the press was
   // refused "no running session on CxPool" while a member's session was live. The pool resolves to its current
   // member (the same rule a pool-billed reading lands by); the answer names the member
-  if (key) { try { const a = accounts.get(String(key)); if (a && a.type === 'pooled') key = accounts.poolCurrentFor(String(key), null) || accounts.poolCurrent(String(key)) || key; } catch { } }
+  // B-b189 (r16772 (C8)): …and a pool whose link does not say which member that is, is said so — never «no session of the pool»
+  const told = {};
+  if (key) { try { const a = accounts.get(String(key)); if (a && a.type === 'pooled') key = accounts.poolCurrentFor(String(key), null, { told }) || accounts.poolCurrent(String(key)) || key; } catch { } }
+  if (key && linkUnsaid(told)) return { ok: false, code: 'payer_unknown', key: String(key), name: nameOf(key), sessionId: null, error: 'the pool cannot say right now which account it is on — nothing was read' };
   let s = null;
   if (key) { try { s = pickLiveProbeSession(String(key), null); } catch { s = null; } }
   else { const c = sessionId ? activeSessions.get(String(sessionId)) : null; if (live(c)) s = c; }
@@ -6211,7 +6278,7 @@ function claimPressTest(key, lanes, { pressed = null } = {}) {
   if (_markProofs.get(sid) !== mp) { const r0 = markTryRowFor(key) || {}; return { code: 'not-sent', why: r0.why || 'hold', title }; }   // the batch's `ended` already said it
   if (!rec || rec.ok === false || rec.refused || !(Number(rec.planned) > 0) || skNow || failNow) {
     const sk = skNow;
-    const why = rec && rec.refused ? 'spend' : MARK_TRY_SKIP[(sk && sk.why) || (failNow && failNow.why) || (rec && rec.why) || ''] || 'not-pressed';
+    const why = rec && rec.refused ? (rec.refused.why === 'payer-unknown' ? 'payer-unknown' : 'spend') : MARK_TRY_SKIP[(sk && sk.why) || (failNow && failNow.why) || (rec && rec.why) || ''] || 'not-pressed';
     markTryEnded(sid, mp, { kind: 'not-run', why });
     return { code: 'not-sent', why, title };
   }
@@ -6220,7 +6287,7 @@ function claimPressTest(key, lanes, { pressed = null } = {}) {
   return { code: 'moved', title, pool, ...(pay ? { payingUnknown: true } : {}) };
 }
 // the batch's own reasons for not taking the try's one id → the row's «not tried» reason (src/lib/account-wall-words.js MARK_TRY_NOT_RUN)
-const MARK_TRY_SKIP = Object.freeze({ walled: 'other-limit', running: 'typed', resumed: 'typed', pending: 'typed', gone: 'gone', 'no-verb': 'gone', quarantined: 'breaker', 'account-refused': 'spend', refused: 'spend', 'moved-refused': 'spend', 'no-member': 'gone', 'no-slot': 'gone', 'in-flight': 'hold', held: 'hold', 'no-answer': 'hold', stopped: 'hold', lost: 'hold', 'storage-busy': 'not-durable', 'not-delivered': 'not-delivered' });
+const MARK_TRY_SKIP = Object.freeze({ walled: 'other-limit', running: 'typed', resumed: 'typed', pending: 'typed', gone: 'gone', 'no-verb': 'gone', quarantined: 'breaker', 'account-refused': 'spend', refused: 'spend', 'moved-refused': 'spend', 'payer-unknown': 'payer-unknown', 'no-member': 'gone', 'no-slot': 'gone', 'in-flight': 'hold', held: 'hold', 'no-answer': 'hold', stopped: 'hold', lost: 'hold', 'storage-busy': 'not-durable', 'not-delivered': 'not-delivered' });
 /** (主开发 r8829 (6) / r8830 A) THE BATCH HANDS THE TRY's CONTINUE NOW: the try is SENT — its record says so and every part it carries is
  *  SPENT, one act ON DISK BEFORE THE CONTINUE LEAVES (this answers once the store's write is durable). false: the try ended meanwhile (an undo,
  *  its hold) or the sending could not reach the disk (then it ends here, not sent) — the batch hands nothing */
@@ -6652,6 +6719,7 @@ function recordRateLimitEventNow(session, msg) {
     const fp = win ? `${readingLag.windowFingerprint(win)}|k:${ev.kind}|u:${ev.utilization ?? '-'}` : null;
     const slot = ev.status === 'rejected' ? rejectionSlotFor(session) : readingSlotFor(session, Date.now(), { window: win, fingerprint: fp });
     if (slot && slot.held) return;   // B-f276: the slot ledger held — this reading is filed nowhere (said by ledgerHeldSlot)
+    if (payerHoldsEvent(session, slot, ev)) return;   // B-b189: who pays is not known
     let key = (slot && slot.key) || usageCacheKeyFor(session);
     // THE WITNESS ELIGIBILITY of this reading is judged BEFORE the guard, on
     // the slot it arrived on, with the corroboration the write below reuses:
@@ -7603,13 +7671,17 @@ function noteCompacted(session, rec, now = Date.now()) {
  *  provider bills a member the link does not name. The link's reading stands for those two only in an engine made without the hub's
  *  wire (a test world). Round 4's fact holds for the link itself: the CLI re-reads its credential at EVERY request
  *  (inc-mttbrtc0-6049); never the turn's reading pin (`_turnReadingSlot`). */
-function linkMemberOf(session) {
+function linkMemberOf(session, told = null) {   // `told` (an object handed in): why nobody is named, in poolCurrentFor's own words
   try {
     const poolId = session && session._accountId;
     if (!poolId || accounts.get(poolId)?.type !== 'pooled') return null;
-    return accounts.poolCurrentFor(poolId, session._webuiId || null) || null;
-  } catch { return null; }
+    return accounts.poolCurrentFor(poolId, session._webuiId || null, { told }) || null;
+  } catch (e) { if (told) { told.why = 'unread'; told.code = (e && e.code) || null; } return null; }
 }
+/** B-b189: nobody is named, and no answer of the hub's own says so — the link did not read or names no account it knows (`linkUnsaid`), or
+ *  the pool's default is not there with no mark of a removal: no member is put in its place, the move waits */
+const linkUnsaid = (told) => told.why === 'unread' || told.why === 'nobody';
+const linkLost = (told, poolId) => linkUnsaid(told) || (told.why === 'absent' && !accounts.unplacedOf(poolId, null));
 /** B-87fd (3), THE READINGS STAGE's CURE (主开发 r6701 (b), r9206): THE MEMBER A CONVERSATION's REQUESTS GO TO — the member its last
  *  request went to (noteModelRequest's stamp, where its prompt cache lives) and the one its next goes to (cacheFactsOf's «lost» side)
  *  are the cost writer's ONE ANSWER (usage-attribution memberAnswerFor: the process's hold first, then the slot record), never the link
@@ -7864,7 +7936,7 @@ function writeResetCredit(session, { resetsAtSec = 0, lane = null, origin = 'aut
   // person's press, only a wrapper that advertises the verb; the auto rung reads nothing extra
   const rf = readFirst === true && origin === 'user' && readBeforePress() && wrapperReadsFirst(session);
   let av = null;
-  try { av = spendGuard.authorize({ reason: 'codex-reset-credit', session, sessionId: session._webuiId, sessionName: session.name || null, identity: key ? { key, name: nameOf(key) || key } : null }); }
+  try { av = spendGuard.authorize({ reason: 'codex-reset-credit', session, sessionId: session._webuiId, sessionName: session.name || null, identity: key ? { key, name: nameOf(key) || key } : null, owed: origin === 'user' ? 'press' : false }); }   // `owed` (B-b189): what becomes of one refused — a person's press is pressed again
   catch (e) { console.warn('[codex] spend authorizer threw — not spending a reset credit:', e.message); return { ok: false, why: null }; }
   if (av && av.ok === false) { console.log(`[codex] reset credit refused for ${session._webuiId} (spend budget: ${av.why})`); return { ok: false, why: av.why || 'refused', detail: av.detail || null }; }
   // THE PRESS'S IDEMPOTENCY KEY (lane-codex-0159): codex-cli >= 0.159 REFUSES a
@@ -8209,7 +8281,7 @@ function spentWindowOf(snap) {
 }
 /**
  * What the confirm dialog shows AND what the POST would answer (the refusal is
- * named here once, in precedence order): not_supported → no_live_session →
+ * named here once, in precedence order): not_supported → payer_unknown → no_live_session →
  * no_credits → cooldown. `preferSessionId` = the session the entry point sat in
  * (the wall card's window, the item's session) — used as the carrier when it is one.
  */
@@ -8217,7 +8289,8 @@ function resetCreditPreview(key, { preferSessionId = null, now = Date.now() } = 
   try { fileResetCreditTriesLost(); } catch { } // verify r2: the boot's unreadable-file notice, filed once the inbox exists
   try { fileResetCreditTriesHeld(); rereadResetCreditTries('press'); } catch { } // B-f276's remainder: the held file's notice (filed once the inbox exists) and its read again at the press
   key = String(key || '');
-  try { const a = accounts.get(key); if (a && a.type === 'pooled') key = accounts.poolCurrent(key) || key; } catch { }
+  const told = {};
+  try { const a = accounts.get(key); if (a && a.type === 'pooled') key = accounts.poolCurrent(key, { told }) || key; } catch { }
   const backend = quotaBackendFor(key);
   const vendor = quotaSourceFor(backend).resetCreditVendor || null;
   let recName = null; try { recName = accounts.get(key)?.name || null; } catch { }
@@ -8225,6 +8298,7 @@ function resetCreditPreview(key, { preferSessionId = null, now = Date.now() } = 
   const base = { key, name: recName, backend, vendor, creditsLeft: null, resetsAtSec: null, periodSec: null, remainingPct: null, sessionId: null, cooldownUntilSec: null };
   if (capsOf(backend).resetCredit !== true) return { ...base, code: 'not_supported', error: 'this agent has no reset-credit interface (Claude Code offers only the interactive /limit-reset)' };
   if (!machineLoginKey(key)) { const lh = accountsHeld(); if (lh) return { ...base, code: 'accounts_unread', error: 'the accounts list could not be read — no reset credit is used until it reads' }; }   // 主开发 r3197: the list's own words, never «no helper process can use it here»
+  if (linkUnsaid(told)) return { ...base, code: 'payer_unknown', error: 'the pool cannot say right now which account it is on — no reset credit is used' };   // B-b189 (r16772 (C8))
   if (_resetCreditTriesHeld) return { ...base, code: 'attempts_unread', error: `${resetCreditTriesHeldWords(_resetCreditTriesHeld)}: a request made before the restart may have gone out` };   // B-f276's remainder (主开发 r1694, r1702)
   // ONLY A WRAPPER THAT SENDS THE KEY carries a person's press (lane reset-path): an older one would
   // be refused by codex (the key is required on every measured CLI), so the press goes to the HELPER
@@ -9061,6 +9135,7 @@ function writeCodexReading(snap, source, { session = null, key: forKey = null } 
   if (!forKey && session && session._accountId) { const lh = accountsHeld(); if (lh) { sayHeldOnce('reading:' + (session._webuiId || '?'), lh, `[usage] codex:${source}: ${session._webuiId || '?'}'s readings are not filed — the accounts list could not be read (${lh.code || 'unread'})`); return { key: null, snap, archived: true, why: 'accounts-held' }; } }
   const _rs = forKey ? null : readingSlotFor(session);
   if (_rs && _rs.held) return { key: null, snap, archived: true, why: 'ledger-held' };   // B-f276: filed nowhere while the slot ledger is held
+  if (!forKey && session && !_rs.key) { const pu = payerUnknownNow(session); if (pu) { if (source !== 'limit-banner') payerUnknownReading(session, `codex:${source} reading`, pu); return { key: null, snap, archived: true, why: 'payer-unknown', unknown: payerWords(pu) }; } } else if (session) _payerUnknownSaid.delete(session._webuiId);   // B-b189: filed nowhere; the wall's road says its own line
   const _k0 = forKey || _rs.key || liveQuotaKeyFor(session);
   const key = guardReadingTarget(_k0, readingLag.windowOf(snap), { session, what: 'codex:' + source, entry: snap });
   // an ARCHIVED reading is not an unparseable one — the waiter must be told
@@ -9268,9 +9343,9 @@ function recordCodexQuotaSignal(session, payload, rec = null, { asOf = null } = 
         // B-f276 (主开发 r5188 (3)): the wall's reading ARCHIVED because the slot ledger is held — whose login met it cannot be read:
         // the TURN's mark is set (as the claude rejection's), and the road asks no switch, walks no credit rung and rings no account;
         // only the conversation's own wall signal stays, and the turn ends on it (its end is the held verdict: noteTurnEnd)
-        if (w2 && w2.why === 'ledger-held') {
-          try { session._turnLedgerHeld = session._turnLedgerHeld || { at: Date.now() }; } catch { }
-          console.log(`[wall] ${session._webuiId}: a codex usage-limit wall is marked on no account — ${LEDGER_HELD_WORDS} — the wall's road asks no switch`);   // 主开发 r5230: the turn's end keeps its own pass
+        if (w2 && (w2.why === 'ledger-held' || w2.why === 'payer-unknown')) {   // B-b189: …or because nobody can be named as the one who pays
+          try { session._turnLedgerHeld = session._turnLedgerHeld || { at: Date.now(), ...(w2.unknown ? { unknown: w2.unknown } : {}) }; } catch { }
+          console.log(`[wall] ${session._webuiId}: a codex usage-limit wall is marked on no account — ${heldWordsOf(session)} — the wall's road asks no switch`);   // 主开发 r5230: the turn's end keeps its own pass
           try { noteWallSignal(session, { resetsAtMs: resets > nowSec ? resets * 1000 : 0, bucket: 'sevenDay', key: liveQuotaKeyFor(session), lane: arSignal.laneOf(snap) }); noteTurnEnd(session); } catch { }
           return;
         }
@@ -10462,8 +10537,11 @@ function notePoolAuthFailure(session, sid, info = {}) {
     // the process's hold first, then the slot record) — never the link's member by default. A held Codex process on A whose default
     // moved to B failed on A (the release booked B, moved the default off a good member and restarted every follower); a provider's
     // spawn failed on the provider's member. The LINK stays what a move re-points (the eviction's own road, below)
-    const linkId = accounts.poolCurrentFor(poolId, sid);
-    if (!linkId) return;   // no link: nothing for the eviction to move (an unplaced conversation is its own road's)
+    const told = {}, linkId = accounts.poolCurrentFor(poolId, sid, { told });
+    // B-b189: AN OWN LINK THAT NAMES NO ACCOUNT OF THIS HUB is re-pointed by this road too, as a broken link always was. The sign-in that
+    // failed is that folder's, no account's here: nobody is marked (a process that holds its member failed on that member, as ever)
+    const astray = !linkId && told.why === 'nobody' && told.own === true;
+    if (!linkId && !astray) { const pu = payerUnknownNow(session); if (pu) payerUnknownReading(session, 'sign-in failure', pu); return; }   // no link: nothing for the eviction to move (an unplaced conversation is its own road's; B-b189: one whose link did not say who pays marks and moves nobody, said once)
     const now = Date.now();
     const memberId = servedMemberOf(session && session._webuiId === sid ? session : { ...session, _webuiId: sid });   // asked for the conversation the failure is (its sid), as the link is
     // 主开发 r9268 (3), ruling (b): NOBODY — the one answer names no member (the record lags a failed write, the ledger is held or unread,
@@ -10473,12 +10551,13 @@ function notePoolAuthFailure(session, sid, info = {}) {
     // the pool is not hot — one 'pool-restart', never a turn: no continue is called here), so a row lands and the next failure has a
     // member to book it on. A FOLLOWER of the default (no own link) is moved by nothing: said, and its row lands at the default's next
     // move or its next start
-    const nobody = !memberId;
+    const nobody = !memberId || (astray && !!payerUnknownNow(session));
     const fromId = memberId || linkId;   // the member a move leaves: the one that failed — at nobody the link's, never marked
     const hasOwnLink = (() => { try { return RR.entryExists(accounts.sessionPoolLinkPath(poolId, sid)); } catch { return false; } })();
     const sayNobody = (line) => { for (const k of _authNobodySaid.keys()) if (!activeSessions.has(k)) _authNobodySaid.delete(k); for (const k of _authNoteAt.keys()) if (k.startsWith('nobody:') && !activeSessions.has(k.slice(7))) _authNoteAt.delete(k);   // r9360: a conversation that ended forgets its nobody line and its throttle
-      if (_authNobodySaid.get(sid) === linkId) return; _authNobodySaid.set(sid, linkId); console.log(`[pool] auth-failure ${poolId}/${sid}: the member it ran on cannot be named (the cost writer's one answer names nobody: the record's own line says why) — nothing marked, the default not moved; ${line} (${info.message ? journalTextOf(info.message, 120) : `HTTP ${info.status}`})`); };
+      if (_authNobodySaid.get(sid) === linkId) return; _authNobodySaid.set(sid, linkId); console.log(`[pool] auth-failure ${poolId}/${sid}: the member it ran on cannot be named (${astray ? 'its own link names no account of this hub' : "the cost writer's one answer names nobody: the record's own line says why"}) — nothing marked, the default not moved; ${line} (${info.message ? journalTextOf(info.message, 120) : `HTTP ${info.status}`})`); };
     if (nobody && !hasOwnLink) { if (now - (_authNoteAt.get('nobody:' + sid) || 0) < 60000) return; _authNoteAt.set('nobody:' + sid, now); sayNobody('it follows the pool\'s default, so nothing is moved: its row lands at the default\'s next move or its next start'); return; }
+    if (astray && !fromId) { sayNobody('nothing names the provider it is on, so nothing is moved: a pick on its account chip places it'); return; }   // B-b189: never onto another provider by itself
     // throttle PER (member, session) — the member-keyed version left every
     // OTHER conversation pinned to the banned account for 60s each (review
     // finding: 3 sessions on A, A banned, only the first escaped)
@@ -10517,7 +10596,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
     // same rule as healthyPoolMembers: an evicted session may not be moved onto
     // credentials that cannot authorize a request (2026-09-07)
     // (q-053 P0b) …and never onto another provider: an eviction re-points a link — a cross-provider move is the owner's card
-    const alive = healthyPoolMembers(poolId).filter((m) => m.id !== fromId && sameProvider(poolProviderOf(a)(fromId), poolProviderOf(a)(m.id)));
+    const alive = healthyPoolMembers(poolId).filter((m) => (m.id !== fromId || (astray && nobody)) && sameProvider(poolProviderOf(a)(fromId), poolProviderOf(a)(m.id)));
     if (!alive.length) {
       if (nobody) { sayNobody(`no other member of its provider can take it: it stays on ${journalWordOf(linkId)}`); return; }
       if (lapsed) { console.log(`[pool] auth-failure ${poolId}/${sid}: ${memberId} lapsed and no other member can take over`); return; } // the episode's For-you item already said it
@@ -10570,7 +10649,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
       if (defaultMoved) {
         for (const [sid2, s2] of activeSessions) {
           if (sid2 === sid || s2._accountId !== poolId || s2.host) continue;
-          const own = (() => { try { return RR.entryExists(accounts.sessionPoolLinkPath(poolId, sid2)); } catch { return false; } })();
+          const own = sessionHasOwnLink(poolId, sid2);
           if (!own) affected.push(pack(sid2, s2));
         }
       }
@@ -10586,7 +10665,7 @@ const _authNobodySaid = new Map();   // B-87fd (3) r9268 (3): server id → the 
 // switch's `affected` list ask the SAME question through this one predicate.
 function hasOwnPoolLink(poolId, sid, { shown = false } = {}) {
   if (shown) { try { return accounts.linkShown(poolId, sid).own; } catch { return false; } }   // B-54e3 U1c: a list's ask — the same answer from memory
-  try { if (RR.entryExists(accounts.sessionPoolLinkPath(poolId, sid))) return true; } catch { }
+  if (sessionHasOwnLink(poolId, sid)) return true;
   // (lane pool-provider-latents, q-055 M2) an UNPLACED conversation (its member deleted, nobody of its provider left) has
   // its own placement — none: it is never a follower the default's moves restart or carry onto another provider
   try { return !!accounts.unplacedOf(poolId, sid); } catch { return false; }
@@ -10924,19 +11003,24 @@ function fallbackMoveOf(sid, now = Date.now(), { made = true } = {}) {
   const m = _fbMovedRecently.get(k);
   return m && now - m.at >= 0 && now - m.at < FALLBACK_DWELL_MS ? m.to : null;
 }
-/** WHERE A MOVE OR A RESTART ALREADY ON ITS WAY TAKES IT, read now (主开发 r16801), or null: a press made now does not turn it round, so its door answers «already
+/** WHERE A MOVE OR A RESTART ALREADY ON ITS WAY TAKES IT, read now (主开发 r16801) → {to}, or null where nothing is: a press made now does not turn it round, so its door answers «already
  *  on its way to …» with this place, never the one pressed and never «queued». The press is noted all the same: where what is ahead of it is not made after all, it has
  *  its one end (endPress, restartOver). A place in the hub's line is on its way however long it stands there — but past HELD_RESTART_GAP_MS the queue lets no press go for it
  *  any more, and a page that has the conversation open makes the press's own restart at once: then nothing is ahead of a press made now (主开发 r16849) — but in a turn of the
- *  conversation: that press could not go before the turn's end, and the place may come sooner. `noted`: of a press made before, which stands behind that place still */
+ *  conversation: that press could not go before the turn's end, and the place may come sooner. `noted`: of a press made before, which stands behind that place still.
+ *  `to` null: it is on its way, and which member it goes to is not known: the conversation's link does not say (B-b189), or names none yet; a provider is always named. While the
+ *  link still does not say at that restart's turn, nobody is put in its place: it waits, and the press goes on by itself; where it reads again by then, the restart goes there */
 function wayNow(sid, s, now = Date.now(), { noted = false } = {}) {
-  const e = _fbInFlight.get(String(sid)); if (e && e.to) return e.to;
+  const e = _fbInFlight.get(String(sid)); if (e && e.to) return { to: e.to };
   const r = _restartsOut.get(String(sid)), hub = !!r && r.hub;
   if (!s || !(restartInFlight(s, now) || (hub && (noted || !openPageOf(s) || inTurnOf(s))))) return null;
   const known = hub || (r && r.at === s._heldRestartAskedAt) ? r : null;   // a stamp set by another door (claimColdRestarts) names no place of its own: its link does
   if (known && known.over) return null;
-  return (known && known.own && known.to) || linkMemberOf(s) || (known && known.to) || null;
+  const told = {}, to = (known && known.own && known.to) || linkMemberOf(s, told) || (linkLost(told, s._accountId) ? null : known && known.to) || null;
+  return { to };
 }
+/** …and the door's answer to a press on it: `already`, with that place where it is known */
+const onItsWay = (sid, { to }) => ({ ok: true, state: 'already', moved: false, queued: 0, already: 1, sid: String(sid), ...(to ? { to, toLabel: labelOf(to) } : {}) });
 /** …of a press made AGAIN by a page that has not heard of the first one, whose ask is answered: while the noted press stands behind a move or a restart, where that goes; else null.
  *  `pv`: only a press to this provider */
 function pressGoes(sid, now = Date.now(), pv = null) {
@@ -11419,7 +11503,7 @@ function fallbackFactOf(sid, now = Date.now(), { shown = false } = {}) {
   return null;
 }
 /** THE PERSON's press (the page, unit F3b): move these conversations of the pool — or every one on a fallback — back NOW (at the head of
- *  the queue, never counted; each still re-judged). → {queued, already, …}; pressed on ONE conversation that is on its way already, `to` and `toLabel` name where it really goes */
+ *  the queue, never counted; each still re-judged). → {queued, already, …}; pressed on ONE conversation that is on its way already, `to` and `toLabel` name where it really goes, where that is known */
 function fallbackMoveBack(poolId, sids = null, now = Date.now()) {
   const a = accounts.get(poolId);
   if (!a) return { queued: 0 };
@@ -11435,10 +11519,10 @@ function fallbackMoveBack(poolId, sids = null, now = Date.now()) {
     if (!to) { if (v.why === 'no-first-model') noModel++; else if (v.why === 'default-lapsed') lapsed++; else if (v.why === 'family-unknown') familyUnknown++; continue; }   // (r3338 (2)) each reason counted, said in the reply
     // (r3886 (F)) PRESSED TWICE LANDS ONCE: a conversation whose move back is already the person's (queued by a press, or out) is
     // counted apart — `already` — never as queued a second time (the queue is keyed by the conversation)
-    const q0 = _fbQueue.get(sid), h0 = _fbPress.get(sid), way = wayNow(sid, s2, now), was = !!(way && (one || !/^pv-/.test(String(way)))) || !!(q0 && q0.to === to && q0.by === 'person') || !!(h0 && h0.waits && h0.to === to);
+    const q0 = _fbQueue.get(sid), h0 = _fbPress.get(sid), way = wayNow(sid, s2, now), was = !!(way && (one || !/^pv-/.test(String(way.to)))) || !!(q0 && q0.to === to && q0.by === 'person') || !!(h0 && h0.waits && h0.to === to);
     const e = pressFallbackMove(poolId, sid, to, { own: Array.isArray(sids) && sids.length === 1, now }); if (was) already++; else n++;
     if (!was) queued.push(e.press);
-    if (was && one) going = way || to;
+    if (was && one) going = way ? way.to : to;
   }
   if (n || already) pumpFallbackMoves(now);
   tellFallbackStatus(poolId); tellFallbackFacts(poolId, now);   // (r4199 (6)) the strip's fact pushed after a move back
@@ -11558,8 +11642,8 @@ function answerFallbackAsk(q, answer, now = Date.now(), { sid = null } = {}) {
     if (answer !== 'once') return { ok: false, status: 400, code: 'bad_args', error: 'one conversation is answered «once» only' };
     const s1 = activeSessions.get(String(sid));
     if (!q.sids.has(String(sid)) || !s1 || s1._accountId !== q.poolId) {
-      const way = fallbackMoveOf(sid, now) === q.pv ? q.pv : pressGoes(sid, now, q.pv);   // (r4199 (4)) pressed again (a second page): its move is on its way — said as that, never a failure
-      if (way) return { ok: true, state: 'already', moved: false, queued: 0, already: 1, sid: String(sid), to: way, toLabel: labelOf(way) };   // (r4204) ONLY to the place the press named (this ask's provider), or where the press noted for that place waits (r16801)
+      const way = fallbackMoveOf(sid, now) === q.pv ? { to: q.pv } : pressGoes(sid, now, q.pv);   // (r4199 (4)) pressed again (a second page): its move is on its way — said as that, never a failure
+      if (way) return onItsWay(sid, way);   // (r4204) ONLY to the place the press named (this ask's provider), or where the press noted for that place waits (r16801)
       return { ok: false, status: 409, code: 'not_waiting', error: 'that conversation is not one of this pool\'s waiting for this provider' };
     }
     const under = wayNow(sid, s1, now);
@@ -11568,7 +11652,7 @@ function answerFallbackAsk(q, answer, now = Date.now(), { sid = null } = {}) {
     if (!q.sids.size) settle('allowed');
     else { try { drawFallbackAsk(q, accounts.get(q.poolId)); } catch { } }   // (r4199 (5)) the For-you item's count drawn again at once: the others still wait
     pumpFallbackMoves(now); tellFallbackFacts(q.poolId, now);
-    if (under) return { ok: true, state: 'already', moved: false, queued: 0, already: 1, sid: String(sid), to: under, toLabel: labelOf(under) };
+    if (under) return onItsWay(sid, under);
     if (notMadeOf([e.press])) return { ok: true, state: 'not-made', moved: false, queued: 0, notMade: 1, sid: String(sid) };
     return { ok: true, state: 'allowed', moved: false, queued: 1, sid: String(sid) };
   }
@@ -11639,7 +11723,7 @@ function closeCrossAsksFor(poolId, sid, by) { for (const q of [..._crossAsks.val
 function answerCrossProviderAsk(askId, { answer, now = Date.now(), sid = null, pressed = null, toPage = null } = {}) {   // pressed / toPage (B-ca30, r13566 (7)): the press's restart AT THAT MOMENT only
   const fk = _fbAskById.get(String(askId || '')), fq = fk ? _fbAsks.get(fk) : null; // (B-d578 F2) a fallback item — one a pool and provider
   if (fq) { if (!['once', 'always', 'deny'].includes(answer)) return { ok: false, status: 400, code: 'bad_args', error: 'the answer is once, always or deny' }; return answerFallbackAsk(fq, answer, now, { sid }); }
-  if (sid && !_crossAsks.has(String(askId || ''))) { const to = fallbackMoveOf(sid, now), way = to && /^pv-/.test(String(to)) ? to : pressGoes(sid, now); if (way) return { ok: true, state: 'already', moved: false, queued: 0, already: 1, sid: String(sid), to: way, toLabel: labelOf(way) }; }   // (r4199 (4), r4204) the ask settled by the first page's press: «already» only when its move goes to a PROVIDER, or the press noted for one waits behind a restart (pressGoes: the place may be a member), named by the hub's answer (the page says that place, never the one it assumed)
+  if (sid && !_crossAsks.has(String(askId || ''))) { const to = fallbackMoveOf(sid, now), way = to && /^pv-/.test(String(to)) ? { to } : pressGoes(sid, now); if (way) return onItsWay(sid, way); }   // (r4199 (4), r4204) the ask settled by the first page's press: «already» only when its move goes to a PROVIDER, or the press noted for one waits behind a restart (pressGoes: the place may be a member), named by the hub's answer (the page says that place, never the one it assumed)
   if (sid) return { ok: false, status: 400, code: 'bad_args', error: 'one conversation is named only on a fallback provider\'s ask' };   // (r3918) the conversation's own press answers a fallback ask only
   const q = _crossAsks.get(String(askId || ''));
   if (!q) return { ok: false, status: 404, code: 'ask_unknown', error: 'that request is gone' };
@@ -12675,7 +12759,7 @@ function setConversationPin(sid, memberId, { by = 'user', now = Date.now(), quie
   if (!hotNow) {
     out.reason = 'applies-at-restart';
     out.code = caps.hotSwitch !== 'verified' ? 'codex_cold' : !a.hot ? 'cold_pool' : 'no_own_link'; // no_own_link = a legacy follower of the pool default (its CLI reads the pool's own link)
-    out.placed = current === memberId;
+    out.placed = current === memberId && !payerUnknownNow(s);   // B-b189: «already there» is the record's word — where the link does not say who pays, the pick is for the restart, and the page says so
     console.log(`[pool] pin ${poolId}/${sid}: → ${memberId} (${out.placed ? 'already there' : 'applies at the next restart'} — ${out.code})`);
     if (!quiet) pinNotice(poolId, sid, s, out.placed ? 'pinned' : 'pinned-later', { member: memberId, pays: pinAllPaysOf(memberId) });
     return out;
@@ -12685,6 +12769,7 @@ function setConversationPin(sid, memberId, { by = 'user', now = Date.now(), quie
   const fam = projectionFamilyFor(s, sessionModelFor(s));
   const readCache = (id) => projectCacheForFamily(base(id), fam);
   const d = decidePinnedPlacement({ explicit: true, pin: memberId, currentId: current, members, readCache, nowSec: nowSecOf(now), proactive: false, hot: true, ...providerIn(a, s), pessimism: darkTaintedAccounts(now), exclude: [...sessionWalledMembers(sid, now)], readLogin: poolReadLogin(), membership, priority: poolPriorityOf(a), reserveFloorPct: reserveFloorPct(), overageIds: overageMemberIds(members), creditsIds: creditsMemberIds(members), payingIds: overageInUseIds(members) });
+  if (d && d.reason === 'pin' && !d.to && payerUnknownNow(s)) d.to = memberId;   // B-b189: «already there» is the record's word — a link that does not say who pays is written by the person's pick, whichever member it is
   if (d && d.reason === 'pin' && d.to && d.cross) {
     // (q-053 P0b) the owner pinned a member of ANOTHER provider: the owner's own act (never silent) — a COLD move, the model
     // re-resolved, the line in the conversation (applyCrossMove); no client to restart it ⇒ it waits, the pin kept
@@ -13155,6 +13240,7 @@ function memberRemoved(poolId, removedIds, { why = 'removed-from-pool', rosters 
       if (own) { try { linkCur = accounts.poolCurrentFor(poolId, sid); } catch { } }
       const on = held || linkCur;
       if (!on) {
+        if (own) continue;   // B-b189: its own link could not be read, or names nobody — no follower of the default: left as it is
         // a FOLLOWER of the pool default moved with ① — a hot CLI re-reads the
         // default link by itself, a cold one restarts onto it
         if (out.defaultMoved && !out.defaultMoved.fallback && !hot) restart.push(pack(sid, s)); // never restarted onto a fallback nobody can serve from
@@ -13893,6 +13979,7 @@ function maybeStopOnFallback(session, id, from, to) {
     closeTerminalPayingItems,   // B-ca30 unit 1: the terminal-paying item's end (the pool's pass calls it; its legs too)
     terminalMovePlan, pressTerminalMove,   // B-ca30 unit 2: the press on that item (its plan, read-only; the press), handed to the routes
     hasOwnPoolLink,   // B-87fd (3) r9377: the own-link predicate setConversationPin re-points by, handed to the chip (server.js sessionAuth)
+    payerUnknownOf: payerUnknownNow,   // B-b189: who pays is not known — handed to auto-resume and to the wake (server.js)
     noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor, rejectionSlotFor, readingSlotFor, memberLoginState, accountCredentialState, healthyPoolMembers, switchCandidates, poolReadLogin, slotTransitions, nearArmVeto, armCauseFor, fireIdentityFor, demoteWalledAccount, wallCount, sessionWalledMembers,
     heldWordsLifted, _scheduleWallProbe: scheduleWallProbe, _ladderOf: (t) => _ladders.get(String(t)) || null, _ladderRung: ladderRung, _forgetLadders: () => { for (const L of _ladders.values()) if (L.timer) clearTimeout(L.timer); _ladders.clear(); }, _ladderReadBound: (ms) => { ladderReadBoundMs = Number(ms) > 0 ? Number(ms) : LADDER_READ_BOUND_MS; }, _forgetPreFireFloor: () => _preFireProbe.clear(),   /* r5806: a suite's «restart» of the in-memory floor */ _holdForResetReading: holdForResetReading,   // B-5279: the wall ladder and the reset-credit hold, driven by test-usage-reads-off
     _wallRing, _sessionWalls, _sessionWallLanes, noteSessionWall, WALL_RING_MS, SESSION_WALL_MS, // wall-ground-truth + token-slot + session-wall seams (test-auto-resume §11, test-auto-resume-loop)

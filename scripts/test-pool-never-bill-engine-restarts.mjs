@@ -32,8 +32,8 @@ console.log('㉔ the resume line block: its later legs (moved from test-pool-nev
     await until(() => holder.road.reopened.length > 0);
     ck('㉔ a move is JUDGED AND CHARGED WHERE IT LANDS: off a member billing paid overage onto a free one (the link still naming the one it leaves) it goes — ended and resumed on its model',
       r.hub.length === 1 && holder.road.ended.join() === sid && (holder.road.reopened[0] || {}).model === 'deepseek-chat' && countOfKey(w, w.id.Q) === 1, { r, re: holder.road.reopened });
-    const onLink = M.load(ENG_REL, anchored(anchored(engText, "    const landsOn = t.to || linkMemberOf(s);", "    const landsOn = linkMemberOf(s);", 'where it lands (the door)'),
-      "  const landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s) || t.to);", "  const landsNow = linkMemberOf(s);", 'where it lands (its start)'), 'restart-judged-on-link');
+    const onLink = M.load(ENG_REL, anchored(anchored(engText, "    const told = {}, landsOn = t.to || linkMemberOf(s, told);", "    const told = {}, landsOn = linkMemberOf(s, told);", 'where it lands (the door)'),
+      "  const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));", "  const told = {}, landsNow = linkMemberOf(s, told);", 'where it lands (its start)'), 'restart-judged-on-link');
     const w2 = cold(onLink, { scene: { D: PAYING, Q: LIVE } }), sid2 = 'sess-rs-lands2'; conv(w2, sid2); if (w2.am.poolCurrentFor(w2.P, sid2) !== w2.id.D) w2.am.ensureSessionPoolLink(w2.P, sid2, w2.id.D, { why: 'test' });
     quietSync(() => w2.eng.sendColdRestart(w2.P, target(sid2, { to: w2.id.Q, model: 'deepseek-chat' }))); await until(() => w2.notices.some((n) => /-waitsOverage-\d+$/.test(n.key)));
     ck('㉔ RED: a door judging the LINK (the member it leaves) refuses the very move off paid overage — nothing ended, its line names the overage setting', holder.road.ended.length === 0 && w2.notices.some((n) => /-waitsOverage-\d+$/.test(n.key)), w2.notices.map((n) => n.key)); }
@@ -267,7 +267,7 @@ console.log('㉔ the resume line block: its later legs (moved from test-pool-nev
   { const c = await noModel(engMod);
     ck(`㉔ (r6083 (e)) a move that names no model still lands on the member it hands to: charged on Q (${countOfKey(c.w, c.w.id.Q)}), on D (${countOfKey(c.w, c.w.id.D)}), its resume's chooser answers ${c.w.tagOf(c.landed)}`,
       c.landed === c.w.id.Q && countOfKey(c.w, c.w.id.Q) === 1 && countOfKey(c.w, c.w.id.D) === 0, null);
-    const byModel = M.load(ENG_REL, anchored(engText, "  const landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s) || t.to);", "  const landsNow = (t.model && t.to) ? t.to : (linkMemberOf(s) || t.to);", 'where a move hands to'), 'lands-by-model-only');   // stale-pins: kept — the earlier form is the RED's own text
+    const byModel = M.load(ENG_REL, anchored(engText, "  const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));", "  const told = {}, landsNow = (t.model && t.to) ? t.to : (linkMemberOf(s, told) || t.to);", 'where a move hands to'), 'lands-by-model-only');   // stale-pins: kept — the earlier form is the RED's own text
     const r = await noModel(byModel);
     ck(`㉔ RED (the earlier form: a move kept its target only with a model): it is judged on the link's member and its resume lands on ${r.w.tagOf(r.landed)}`, r.landed !== r.w.id.Q, null); }
   // 主开发 r6039 (7): the restart's carry is swept by age at a WRITE too (a restart whose resume never came leaves none for ever)
@@ -294,6 +294,52 @@ console.log('㉔ the resume line block: its later legs (moved from test-pool-nev
     const p = page(), w = cold(uncounted), sid = 'sess-rs-red'; conv(w, sid, { page: p }); const c0 = countOf(w, sid);
     quietSync(() => w.eng.sendColdRestart(w.P, target(sid)));
     ck(`㉔ RED: a door without the count restarts uncounted (${c0} → ${countOf(w, sid)}, the page asked ${p.sent.length})`, p.sent.length === 1 && countOf(w, sid) === c0); }
+  // B-b189 (主开发 r16772 (C2)): A RESTART WHOSE LINK DOES NOT SAY WHERE IT LANDS WAITS — at the door, at its place's start and on the held
+  // road alike: nothing ended, asked or counted, its line says why; and it goes once the link reads
+  { const bad = new Set(), real = fs.readlinkSync, turn = () => new Promise((r) => setTimeout(r, 5));   // the next run of the loop: a path is asked once a run
+    fs.readlinkSync = function (p, ...a) { if (bad.has(String(p))) throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); return real.call(this, p, ...a); };
+    const waitLines = (w) => w.notices.filter((n) => /-waitsLink-\d+$/.test(n.key)).length, counts = (w) => [w.id.D, w.id.Q].map((k) => countOfKey(w, k)).join();
+    try {
+      { const w = cold(), sid = 'sess-rs-link-door'; const s = conv(w, sid), link = w.am.sessionPoolLinkPath(w.P, sid); bad.add(link); await turn();
+        const c0 = counts(w), r = quietSync(() => w.eng.sendColdRestart(w.P, target(sid))), c1 = counts(w);
+        ck('㉔ (r16772 (C2)) THE DOOR, the conversation\'s link not read and no target handed: a wait by its own word — nothing asked, ended or counted, its line says the pool cannot say which account it would go on',
+          r.sent === false && r.waits.length === 1 && r.waits[0].why === 'payer-unknown' && holder.road.ended.length === 0 && !s._heldRestartAskedAt && waitLines(w) === 1 && c0 === c1, { r, notices: w.notices.map((n) => n.key), c0, c1 });
+        bad.delete(link); await turn(); const r2 = quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await until(() => holder.road.reopened.length > 0);
+        ck('㉔ …and once the link reads the same ask goes', r2.hub.length === 1 && holder.road.ended.join() === sid && holder.road.reopened.length === 1, r2); }
+      const START = "  const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s, told) || (linkLost(told, poolId) ? null : t.to));";
+      const decided = M.load(ENG_REL, anchored(engText, START, "  const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s, told) || t.to);", 'its start, a link that does not say'), 'restart-decided-before');
+      for (const E of [engMod, decided]) { const w = cold(E), sid = 'sess-rs-link-start'; const s = conv(w, sid), link = w.am.sessionPoolLinkPath(w.P, sid); bad.add(link); await turn();
+        const c0 = counts(w); quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q }))); await until(() => waitLines(w) > 0 || holder.road.reopened.length > 0); const c1 = counts(w);
+        if (E === engMod) ck('㉔ (r16772 (C2)) ITS PLACE\'S START, the link not read by then: the member decided before the wait is not put in its place — nothing ended or counted, it may be asked again at once, its line says why',
+          holder.road.ended.length === 0 && holder.road.reopened.length === 0 && w.sessions.get(sid) === s && !s._heldRestartAskedAt && waitLines(w) === 1 && c0 === c1, { ended: holder.road.ended, notices: w.notices.map((n) => n.key), c0, c1 });
+        else ck('㉔ RED: a start that falls back to the member decided before the wait ends the conversation and lands it there', holder.road.ended.join() === sid && holder.road.reopened.length === 1, { ended: holder.road.ended, c0, c1 });
+        bad.delete(link); }
+      const byDefault = M.load(ENG_REL, anchored(engText, '    const told = {}, cur = (live && live.to) || linkMemberOf(session, told);', '    const told = {}, cur = (live && live.to) || linkMemberOf(session, told) || accounts.poolCurrent(poolId);', 'where a held restart lands').replace(START, () => "  const told = {}, landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s, told) || t.to);"), 'held-restart-by-default');   // (its place's start as it was, too: it would wait there)
+      const saidEach = M.load(ENG_REL, anchored(engText, '    else if (!session._heldLinkSaid && linkLost(told, poolId)) {', '    else if (linkLost(told, poolId)) {', 'its wait said at each refusal'), 'held-restart-said-each');
+      for (const E of [engMod, saidEach, byDefault]) { const w = cold(E), sid = 'sess-rs-link-held'; const s = conv(w, sid), link = w.am.sessionPoolLinkPath(w.P, sid);
+        w.am.poolMemberOfSession = () => ({ id: w.id.D, held: true, origin: 'stamp' }); w.am.setPoolTarget(w.P, w.id.Q); bad.add(link); await turn();
+        const said = [], heard = (fn) => { const keep = console.log; console.log = (...a) => said.push(a.join(' ')); try { return fn(); } finally { console.log = keep; } };
+        const c0 = counts(w), went = heard(() => w.eng.requestHeldRestart(s)); if (went) await until(() => holder.road.reopened.length > 0); const c1 = counts(w);
+        if (E === engMod) { ck('㉔ (r16772 (C2)) THE HELD ROAD, the conversation\'s own link not read: no restart onto the pool\'s default in its place — nothing asked, ended or counted', went === false && holder.road.ended.length === 0 && !s._heldRestartAskedAt && c0 === c1, { went, ended: holder.road.ended, c0, c1 });
+          heard(() => { for (let i = 0; i < 3; i++) w.eng.requestHeldRestart(s); });
+          ck('㉔ …said once in the journal, however often it is refused before the link reads', said.filter((l) => /no restart asked, nothing ended/.test(l)).length === 1, said);
+          bad.delete(link); w.am.ensureSessionPoolLink(w.P, sid, w.id.Q, { why: 'test' }); await turn(); const again = quietSync(() => w.eng.requestHeldRestart(s)); await until(() => holder.road.reopened.length > 0);
+          ck('㉔ …and once its link reads, naming another member, the held restart goes there', again === true && holder.road.ended.join() === sid && holder.road.reopened.length === 1, { again, ended: holder.road.ended }); }
+        else if (E === saidEach) { heard(() => { for (let i = 0; i < 3; i++) w.eng.requestHeldRestart(s); }); ck('㉔ RED: a copy with no memory of it says the wait at every refusal', said.filter((l) => /no restart asked, nothing ended/.test(l)).length === 4, said); }
+        else ck('㉔ RED: a held road that falls back to the pool\'s default ends the conversation and lands it on the default\'s member', went === true && holder.road.ended.join() === sid, { went, ended: holder.road.ended });
+        bad.delete(link); }
+      // …and a member taken out of the pool: the followers of the default go with it; a conversation whose OWN link did not read is no follower, and is left as it is
+      const asFollower = M.load(ENG_REL, anchored(engText, "        if (own) continue;   // B-b189: its own link could not be read, or names nobody — no follower of the default: left as it is\n", '', 'a removal\'s pass, an own link that did not read'), 'removal-as-follower');
+      for (const E of [engMod, asFollower]) { const w = cold(E), sid = 'sess-rs-link-own', follows = 'sess-rs-link-follows'; const s = conv(w, sid); conv(w, follows);
+        w.am.ensureSessionPoolLink(w.P, sid, w.id.Q, { why: 'test' }); fs.unlinkSync(w.am.sessionPoolLinkPath(w.P, follows));
+        const link = w.am.sessionPoolLinkPath(w.P, sid); bad.add(link); await turn();
+        const rec = w.am._state.accounts.find((x) => x.id === w.P); rec.members = [w.id.Q];   // D is taken out of the pool: its record alone, the pass is what is asked here
+        const r = quietSync(() => w.eng.memberRemoved(w.P, [w.id.D])); await until(() => holder.road.reopened.length > 0); bad.delete(link); await turn();
+        const got = { moved: r.defaultMoved, restarted: r.restarted, ended: holder.road.ended, lines: waitLines(w), now: w.tagOf(w.am.poolCurrentFor(w.P, sid)) };
+        if (E === engMod) ck('㉔ (r16772 (C7)) a member taken out: the default\'s follower goes with the default; the conversation whose own link did not read is not asked, moved or told — once it reads, it names what it named',
+          !!r.defaultMoved && r.defaultMoved.to === w.id.Q && holder.road.ended.join() === follows && waitLines(w) === 0 && !s._heldRestartAskedAt && got.now === 'Q', got);
+        else ck('㉔ RED: a pass that takes it for a follower asks its restart (which waits, and says so)', holder.road.ended.join() === follows && waitLines(w) === 1, got); }
+    } finally { fs.readlinkSync = real; } }
   // the stand-in rule (主开发 r5913, accepted): every session the hub MAKES writes its viewers record at its creation
   { const src = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
     ck('㉔ the stand-in rule\'s premise: a real creation at each of the three sites writes the viewers record (ws-create, ws-handler, boot-restore)',

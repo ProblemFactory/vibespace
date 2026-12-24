@@ -45,6 +45,7 @@ function refusalLine(code, p = {}, { fmtTime = (ms) => new Date(ms).toISOString(
     case 'nobody': return { key: i18nKey('VibeSpace cannot tell which account serves it now, so nothing is moved.'), params: {} };
     case 'not-paying': return { key: i18nKey('{member} no longer bills paid overage: there is nothing to move.'), params: { member } };
     case 'cross-move': return { key: i18nKey('Its move changes provider: the pool asks that on its own item, so nothing is moved here.'), params: {} };
+    case 'payer-unknown': return { key: i18nKey('The pool cannot say right now which account this conversation would go to, so nothing is moved. Try again in a moment; if it stays so, pick its account on its account chip, then end it and resume it.'), params: {} };   // B-b189
     case 'no-target': return { key: i18nKey('The pool has no other account for it now. To move it, end it and resume it: its account chip choice applies then.'), params: {} };
     case 'cannot-serve': return { key: i18nKey('{target} cannot take a turn now, so nothing is moved. The pool asks again on its next pass.'), params: { target } };
     case 'in-flight': return Number(p && p.until) > 0

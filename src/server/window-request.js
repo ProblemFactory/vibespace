@@ -92,7 +92,7 @@ function create({ engine, deliver = null, activeSessions = null, now = Date.now,
     stash();
     const spend = r && r.refused === 'spend';
     log.log?.(`[window] request: ${view.handle} → ${sessionId} — NOT woken (${(r && r.reason) || 'refused'}); stashed for its next turn`);
-    return { ...out, delivered: 'next-turn', whyCode: spend ? 'spend' : 'no_lane', why: spend ? `the unattended-turn budget refused the wake (${(r && r.why) || 'spend'}) — it will see the request on its next turn` : `${(r && r.reason) || 'no live lane'} — it will see the request on its next turn` };
+    return { ...out, delivered: 'next-turn', whyCode: spend ? (r.why === 'payer-unknown' ? 'payer-unknown' : 'spend') : 'no_lane', why: spend && r.why === 'payer-unknown' ? `${r.reason || 'which account would pay cannot be told'} — it will see the request on its next turn` : spend ? `the unattended-turn budget refused the wake (${(r && r.why) || 'spend'}) — it will see the request on its next turn` : `${(r && r.reason) || 'no live lane'} — it will see the request on its next turn` };
   }
   return { request, FROM_NAME, WAKE_FLOOR_MS };
 }

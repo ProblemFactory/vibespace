@@ -639,7 +639,7 @@ console.log('\n§3 the route over the real engine');
       const ap = await wp.quietly(() => routeP({ key: pid }));
       ok('R4 pool: the popup shows the POOL (the default account) — the read rides its current MEMBER\'s session and the answer names the member', ap.code === 200 && ap.body.ok === true && ap.body.key === wp.A && ap.body.name === 'Cx Alpha' && wp.wrote.filter((x) => /"codex-read-limits"/.test(x)).length === 1, JSON.stringify([ap.code, ap.body && ap.body.code, ap.body && ap.body.key, ap.body && ap.body.name]));
       const esrcP = read('src/server/usage-pool-engine.js');
-      const fromP = "  if (key) { try { const a = accounts.get(String(key)); if (a && a.type === 'pooled') key = accounts.poolCurrentFor(String(key), null) || accounts.poolCurrent(String(key)) || key; } catch { } }\n";
+      const fromP = "  if (key) { try { const a = accounts.get(String(key)); if (a && a.type === 'pooled') key = accounts.poolCurrentFor(String(key), null, { told }) || accounts.poolCurrent(String(key)) || key; } catch { } }\n";
       ok('R4 pool CONTROL: the patch hits the product source', verdictOf(esrcP.includes(fromP)));
       const noPool = require(MUTRC.write('src/server/usage-pool-engine.js', editAnchor(esrcP, fromP, '', "src/server/usage-pool-engine.js"), 'nopool'));
       const wq = world({ credits: null, engine: noPool });
@@ -1547,7 +1547,7 @@ console.log('\n§3 the route over the real engine');
   // NEGATIVE CONTROL: a patched engine whose manual path SKIPS the writer's authorizer is caught by the charge leg
   {
     const src = read('src/server/usage-pool-engine.js');
-    const from = "  try { av = spendGuard.authorize({ reason: 'codex-reset-credit', session, sessionId: session._webuiId, sessionName: session.name || null, identity: key ? { key, name: nameOf(key) || key } : null }); }";
+    const from = "  try { av = spendGuard.authorize({ reason: 'codex-reset-credit', session, sessionId: session._webuiId, sessionName: session.name || null, identity: key ? { key, name: nameOf(key) || key } : null, owed: origin === 'user' ? 'press' : false }); }";
     ok('NEGATIVE CONTROL: the patch hits the product source', verdictOf(src.includes(from)));
     const f = MUTRC.write('src/server/usage-pool-engine.js', editAnchor(src, from, '  try { av = { ok: true }; }', "src/server/usage-pool-engine.js"), 'rcui');
     try {

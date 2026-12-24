@@ -560,7 +560,7 @@ await run('⑧ a look for what was left', async () => {
     form(H.units.join() === 'stash-reachable' && H.posts.length === 0 && H.later.length === 0, `the look that comes back is refused by a gate that cannot judge (${H.units.join()}, ${H.later.length})`);
     await lift(H); await minutes(2); return { posts: H.posts.length, units: H.units.join(), left: STORES.message.all(H).length };
   });
-  const x = await go(SH), drops = await go(copyOf(SP, [["if (why !== 'handed' && why !== 'held') leftTo.delete(cid);", "if (why !== 'handed') leftTo.delete(cid);"]], 'a held look lets go of what was left')), deaf = await go(copyOf(SP, [[' else if (leftOf(c).length) armWake(c, 0, 0, true); }', ' }']], 'the lift looks for owed notices alone'));
+  const x = await go(SH), drops = await go(copyOf(SP, [["if (why !== 'handed' && why !== 'held') leftTo.delete(cid);", "if (why !== 'handed') leftTo.delete(cid);"]], 'a held look lets go of what was left')), deaf = await go(copyOf(SP, [[' else if (leftOf(c).length || owedHeld(c).some((n) => n.ho === CLAIM_TAG)) armWake(c, 0, 0, true); }', ' }']], 'the lift looks for owed notices alone'));
   ok(x.posts === 1 && x.units === 'stash-reachable,stash-reachable' && x.left === 0, 'the look for words an answer had held, itself held: asked once more at the lift, handed once', x);
   ok(drops.posts === 0 && drops.left === 1 && deaf.posts === 0 && deaf.left === 1, 'RED CONTROLS (a held look lets go of them; the lift looks for owed notices alone): they wait for a prompt nobody types', { drops, deaf });
 });
