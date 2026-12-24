@@ -739,7 +739,7 @@ function create(record = {}, deps = {}) {
     if (done) walks.delete(key); else w.cursor = next;
     const ctx = await ctxFor(fresh);
     const records = fresh.slice(0, size).reverse().map((m) => toRecord(adapterId, convId, m, ctx));
-    return { records, anchor: w.newest || w.stopAt || null, reachedAnchor: done, complete: done, ...(bounded ? { bounded: true } : {}) };
+    return { records, anchor: w.newest || w.stopAt || null, reachedAnchor: done, complete: done, newestFirst: method === 'conversations.history', ...(bounded ? { bounded: true } : {}) };
   }
 
   // ── prepareSend: who an @Name is, decided ONCE (D21) ──

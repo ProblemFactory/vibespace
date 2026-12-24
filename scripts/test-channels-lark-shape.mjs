@@ -256,6 +256,7 @@ const world = (() => {
   const p1 = await a.history(C, { anchor: 'om_ops_005', limit: 4 });
   ok(p1.records.length === 4 && p1.records.map((r) => r.vendorId).join(',') === 'om_ops_007,om_ops_008,om_ops_009,om_ops_010', `page 1: the four records newer than the anchor, OLDEST-FIRST within the batch (${p1.records.map((r) => r.vendorId).join(',')})`);
   ok(p1.reachedAnchor === false && p1.complete === false && p1.anchor === 'om_ops_010', 'page 1 did not meet the anchor ⇒ reachedAnchor:false, complete:false, and the anchor it returns is the NEWEST id');
+  ok(p1.newestFirst === true, '…and it says that the next page of this walk is an older one (`newestFirst`): the engine writes such a walk in the order it was said (B-9692)');
   const m1 = v.calls.filter((c) => c.path === '/open-apis/im/v1/messages');
   ok(m1.length === 1 && m1[0].q.container_id === C && m1[0].q.sort_type === 'ByCreateTimeDesc' && m1[0].q.page_size === '4' && !m1[0].q.page_token, 'ONE vendor page was fetched, newest-first, sized to `limit`');
   const p2 = await a.history(C, { anchor: p1.anchor, limit: 4 });

@@ -237,6 +237,7 @@ const DEDUP_READ_BYTES = 64 * 1024 * 1024, DEDUP_WINDOW_BYTES = 256 * 1024;
  *  until it has enough — r3; it used to read exactly one and stop). */
 const FIND_SYNC_BYTES = 64 * 1024 * 1024;   // row B-5ab4 unit 2a: findRecord's synchronous walk reads at most the newest 64 MiB of a log
 const TAIL_BYTES = 2 * 1024 * 1024;
+const CATCH_UP_MAX = 200;   // B-9692 unit 3: a walk back from the newest ends with the page that reaches this many (the services' FIRST_INGEST_MAX): fewer were filed behind a newer one
 const REACH_BYTES = 8 * 1024 * 1024;   // B-9692: how far readTailAsync reads on past `limit`: for a message as new as its caller knows of, or for a page's own messages behind old replies
 /** B-dbe2 (主开发 r9003, r9135 (5)): the head of a kept formatted body read for an agent's read or a derived picture — the one bound,
  *  readHeadAsync's own (its callers pass none) */
@@ -2445,13 +2446,16 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  the conversation's own messages. No such reply counts toward `limit`: the walk goes on until it holds `limit` messages that are none, and the page
    *  is the newest `limit` of ALL it read, replies among them. Its bound is REACH_BYTES past the last window that held an own message from the
    *  boundary on (such a window says that the boundary is not reached yet: the way there is as long as it is). Both may be asked: then both must hold.
+   *  AND A CATCH-UP MAY LIE THE WRONG WAY ROUND (unit 3): its pages were filed newest first until 2.369.457, and one that was cut has its older ones
+   *  behind it still. Fewer than CATCH_UP_MAX messages of such a walk stand behind a newer one of it, so this one goes on until that many more of the conversation's own
+   *  are in hand than the page holds: then nothing further up is newer than the page's oldest.
    *  WHAT COUNTS AS A REPLY is told by the record: it stands in a thread and is not its first message. A Lark quote does so too, though its chat lists
    *  it: that costs reading and loses no message. */
   const isThreadReply = (r) => !!(r.threadKey && (r.root || r.replyTo));
   const coldRecords = (recs) => recs.map(asSystemRecord).map(asDraftRecord);
   async function readTailAsync(adapterId, convId, { limit = 50, maxBytes = Infinity, windowBytes = TAIL_BYTES, before = null, beforeId = null, cold = false, raw = false, placed = false, pick = null, reach = -Infinity, apart = false } = {}) {
     const fp = logPath(adapterId, convId);
-    const want = Math.max(1, limit), need = apart ? want : 0;
+    const want = Math.max(1, limit), need = apart ? want + CATCH_UP_MAX : 0;
     const out = [];
     const pl = raw || cold ? null : await placesFirst(adapterId, convId);
     if (placed && pl && pl.unread) return { records: [], sidesUnread: pl.unread };   // no use without its places: the log is not read for it (B-54e3)

@@ -23,7 +23,9 @@
  *    stack trace become the product's error handling.
  *  · `history()` never returns records the caller did not ask for, reports
  *    `reachedAnchor` honestly, and ADVANCES NOTHING — the cursor belongs to
- *    the store (design §5 invariant 4).
+ *    the store (design §5 invariant 4). A page is oldest first. A walk whose
+ *    NEXT page is OLDER than this one says so (`newestFirst: true`): the engine
+ *    holds such a walk and writes it in one go, in the order it was said (B-9692).
  *  · `convCaps()` IS NEVER WIDER THAN `caps`. The direction is load-bearing:
  *    the static declaration is an UPPER BOUND and the per-conversation
  *    resolution may only narrow, so "we have never verified sending on this
@@ -1077,7 +1079,7 @@ function createChannelRegistry({ channelSettings } = {}) {
         // messages (Gmail's history.list names threads) — a HINT the engine
         // turns into "due now", bounded, never records
         const changed = Array.isArray(r.changed) ? r.changed.filter((x) => typeof x === 'string' && x).slice(0, 2000) : undefined;
-        return { records, anchor: r.anchor === undefined ? null : r.anchor, reachedAnchor: r.reachedAnchor, complete: r.complete !== false, ...(changed ? { changed } : {}) };
+        return { records, anchor: r.anchor === undefined ? null : r.anchor, reachedAnchor: r.reachedAnchor, complete: r.complete !== false, ...(r.newestFirst === true ? { newestFirst: true } : {}), ...(changed ? { changed } : {}) };
       },
       /** HISTORY ON DEMAND (2026-09-26): at most `limit` records strictly
        *  OLDER than `before` ({at, vendorId}; null = the newest page), plus

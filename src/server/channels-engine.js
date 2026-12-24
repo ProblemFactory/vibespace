@@ -3469,12 +3469,30 @@ function create(deps = {}) {
     // under a call. Those messages stand in the log and every later fetch meets them as copies: this act alone counts them, names their row and
     // hands them to the funnel, as a fetch that came to its end does. Its place, its stamp and its error stay a cut fetch's
     let cut = null;
+    // B-9692 unit 3: A WALK BACK FROM THE NEWEST MESSAGE IS ONE ANSWER. A service that lists the newest first (`newestFirst`) gives a catch-up newest page
+    // first. Written as they came, its pages stood in the log the wrong way round, and a reader of the log's end took the oldest missed messages for the
+    // newest. They are held (a walk ends with the page that reaches 200 messages) and handed on as one answer, in the order they were said. Where the entry ends meanwhile, or
+    // the hub, nothing of the walk is written and the place stands: the next pass asks again. Where the service refuses a later page (`refusal`) or the
+    // minute's budget is spent, what is in hand is written, in its order; the next pass files the older ones behind it
+    let refusal = null;
+    const answer = async (opts) => {
+      const r = await vendor(rec, e, () => e.adapter.history(convId, opts));
+      if (!r.newestFirst) return r;
+      let last = r, records = r.records;
+      const on = { ...opts, anchor: r.anchor || opts.anchor };   // the walk goes on by the place its first page answered
+      while (!(last.reachedAnchor && last.complete) && last.records.length && !outlived(rec, e) && pages + 1 < MAX_PAGES && affordable(rec, e)) {
+        pages++;
+        try { last = await vendor(rec, e, () => e.adapter.history(convId, on)); } catch (err) { refusal = err; break; }
+        records = [...last.records, ...records];
+      }
+      return { ...last, records };
+    };
 
     try { for (;;) {
       const opts = { anchor, limit: pageSize };
       if (firstWalk) opts.initialMax = pageSize;
       if (lane.via === 'scan') opts.source = lane.source;   // HANDED DOWN, never re-derived by the adapter
-      const r = await vendor(rec, e, () => e.adapter.history(convId, opts));
+      const r = await answer(opts);
       // verify r4: the entry ended under this fetch (a remove / disable / disconnect / rebuild, or the engine stopped) —
       // the page is DROPPED, never written: a remove() mid-fetch used to resurrect the removed account's index row + log
       if (outlived(rec, e)) { if (freshRecs.length && !removedUnder(rec)) { cut = { ended: true }; complete = false; break; } return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' }; }
@@ -3492,7 +3510,9 @@ function create(deps = {}) {
       if (w.lastAt && (!lastAt || w.lastAt > lastAt)) lastAt = w.lastAt;
       if (w.lastAt && w.lastAt >= lastTextAt && typeof w.lastText === 'string') { lastTextAt = w.lastAt; lastText = previewText(w); }
       anchor = r.anchor || anchor;
+      if (refusal) throw refusal;
       if (r.reachedAnchor && r.complete) break;
+      if (r.newestFirst) { complete = false; break; }   // that walk went as far as it could
       if (outlived(rec, e)) { complete = false; break; }   // B-574d: ended while the page was written — it stands in the log: counted below, no further page asked
       if (++pages >= MAX_PAGES || !r.records.length) { complete = false; break; }
       if (!affordable(rec, e)) { complete = false; break; }

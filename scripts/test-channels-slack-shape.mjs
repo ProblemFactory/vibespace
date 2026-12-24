@@ -159,6 +159,7 @@ const page = await H.a.history('C0GENERAL', { limit: 50 });
 const byTs = new Map(page.records.map((r) => [r.vendorId, r]));
 {
   ok(page.records.length === FX.history.C0GENERAL.messages.length && page.reachedAnchor === true && page.anchor === ts(12), `a first read takes the page oldest-first (${page.records.length} records), anchor = the newest ts`);
+  ok(page.newestFirst === true, '…and it says that the next page of this walk is an older one (`newestFirst`): the engine writes such a walk in the order it was said (B-9692)');
   const rich = byTs.get(ts(12));
   const kinds = rich.blocks.map((b) => b.k).join(',');
   ok(kinds === 'p,p,p,code,quote', `rich_text: a section, two list items, preformatted, a quote (${kinds})`);

@@ -200,7 +200,7 @@ const placeOf = (r, id) => { const list = Array.isArray(r) ? r : (r && r.records
 const look = (p) => { const s = { ended: false, value: null, code: null }; p.then((v) => { s.ended = true; s.value = v; }, (e) => { s.ended = true; s.code = e && e.code; }); return s; };
 
 // ── copies ──
-const overStore = (src, tag) => M.load(ENG_REL, anchored(ENG_SRC, "require('../channel-store.js')", `require(${J(M.write(ST_REL, src, tag, { esm: false }))})`, 'the engine over that store', { count: 2 }), `${tag}-engine`);
+const overStore = (src, tag, eng = ENG_SRC) => M.load(ENG_REL, anchored(eng, "require('../channel-store.js')", `require(${J(M.write(ST_REL, src, tag, { esm: false }))})`, 'the engine over that store', { count: 2 }), `${tag}-engine`);
 const overPlaces = (src, tag) => M.load(ENG_REL, anchored(ENG_SRC, "require('./channel-places.js')", `require(${J(M.write(PL_REL, src, tag, { esm: false }))})`, 'the engine over that copy'), `${tag}-engine`);
 const engineWith = (tag, from, to) => M.load(ENG_REL, anchored(ENG_SRC, from, to, tag), tag);
 

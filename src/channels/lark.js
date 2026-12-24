@@ -2832,7 +2832,7 @@ function create(record = {}, deps = {}) {
       if (done && w.stopAt && !reached) log.warn && log.warn(`[channels] lark: the stored anchor ${w.stopAt} of ${convId} is no longer served — walked ${w.count} records to ${!next ? "the vendor's last page" : `the ${FIRST_INGEST_MAX}-record bound`} and re-anchored on ${w.newest || w.stopAt}`);
       // Oldest-first within the batch (the store orders by (at, vendorId) anyway).
       const records = fresh.reverse().map((m) => toRecord(adapterId, convId, m, { names, selfId, selfTenant: selfTenant() }));
-      return { records, anchor: w.newest || w.stopAt || null, reachedAnchor: done, complete: done };
+      return { records, anchor: w.newest || w.stopAt || null, reachedAnchor: done, complete: done, newestFirst: true };
     },
 
     /**
