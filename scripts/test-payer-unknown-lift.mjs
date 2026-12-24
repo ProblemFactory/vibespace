@@ -225,7 +225,7 @@ for (const Am of [null, bothLinks]) {
   else ok(R.posts.length === 0 && G.open() === 1, '§4 RED: a copy that asks the default too keeps it waiting for a link it does not follow', { posts: R.posts.length, open: G.open() });
   await sc.heal();
 }
-const aloneDeaf = askedCopy(M.load('src/server/spend-guard.js', anchored(guardText, '    if (u.follower) { const own = `${u.poolId}/${u.follower}`; p.who.add(own); if (!payerHeld.has(own)) holdPlace(own, u.poolId, u.follower, u.place, u); } else p.more = true;', '    p.more = true;', 'a follower\'s own link not looked at'), 'alone-deaf'));
+const aloneDeaf = askedCopy(M.load('src/server/spend-guard.js', anchored(guardText, '    if (u.follower) { const own = `${u.poolId}/${u.follower}`; p.who.add(own); if (!payerHeld.has(own)) holdPlace(own, u.poolId, u.follower, u.place, u.cid); } else p.more = true;', '    p.more = true;', 'a follower\'s own link not looked at'), 'alone-deaf'));
 for (const G0 of [GUARD, aloneDeaf]) { // two conversations follow a default that does not read; one is given a link of its own while it runs
   const x = await scene('default-error'), y = await scene('default-error', { w: x.W }), G = guardOf(x, { G: G0 }), off = G0 === GUARD ? () => { } : relay(G0);
   const begin = ROADS['the hand-over armed for a turn\'s end'][1], R1 = wakeRig(x, G, { live: true }), R2 = wakeRig(y, G, { live: true }); await begin(R1, x); await begin(R2, y);
