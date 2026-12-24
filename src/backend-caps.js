@@ -302,7 +302,7 @@ const CODEX_TOOL_ALLOWLIST = Object.freeze({ kind: 'sandbox', sandboxFlag: '--sa
 //   kind 'modes'   — `rows`: mode → { reach, asks }. reach: 'folder' (it writes in its folder) · 'nothing' (it changes nothing) · 'own' (its person
 //                    chose never to be asked). asks = what the program answers for by itself: 'held' a command VibeSpace's rules did not hand it as
 //                    allowed (it asks, or refuses it) · 'seen' the same, by a check that reads the command line, so only where the line shows the
-//                    whole of what runs · 'every' each command · null none. A mode with no row is «not known»
+//                    whole of what runs (Claude's Auto, and its Plan: there too the check reads the command, as it ships, and no card comes) · 'every' each command · null none. A mode with no row is «not known»
 //   kind 'sandbox' — the sandbox it runs under answers, by the one table of its modes (src/codex-permission-table.js)
 //   named          — where no mode was picked, the one its start NAMED counts (stdout consumer → session._modeSaid)
 //   within         — its agent may go into a mode by itself inside a turn, and says so: that word goes before the mode the run is on, except an 'own' one
@@ -315,7 +315,7 @@ const CLAUDE_MODE_REACH = Object.freeze({
   rows: Object.freeze({
     '': reachRow('folder', 'held'),   // none named: its settings file decides, and every mode but one answers for a command that is held back
     default: reachRow('folder', 'held'), manual: reachRow('folder', 'held'), acceptEdits: reachRow('folder', 'held'), dontAsk: reachRow('folder', 'held'),
-    auto: reachRow('folder', 'seen'), plan: reachRow('nothing', 'held'), bypassPermissions: reachRow('own'),
+    auto: reachRow('folder', 'seen'), plan: reachRow('nothing', 'seen'), bypassPermissions: reachRow('own'),
   }),
   nothing: Object.freeze({ plan: Object.freeze(['Plan only', `approve your plan, or ${ANOTHER_MODE}`]) }),
 });

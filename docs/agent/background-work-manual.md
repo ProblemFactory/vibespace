@@ -439,9 +439,10 @@ control; `subscribe` needs view only.
 
 **Your conversation's permission mode counts here too.** In a mode that changes
 nothing (Plan only, Read only), where your program did not ask the user about the
-command itself, `run`, a schedule, `start` and `restart`, and `stop` / `rm` of a job
+command or check it itself, `run`, a schedule, `start` and `restart`, and `stop` / `rm` of a job
 that runs or may still run, are refused by name (`mode_changes_nothing`): nothing was
-started and nothing was ended. Do not try again and do not look for another tool: tell the user
+started and nothing was ended. In Claude's Plan, `start` and `restart` of a job another
+conversation made are always refused: the line shows an id, not what runs. Do not try again and do not look for another tool: tell the user
 what you want to run, and go on with what needs no job. The user can change the mode,
 or press Start or Stop in Background Work. What still works: `notify-cron` (a reminder
 runs no command), `list`, `poll`, `logs`, `show`, and `stop` / `rm` of a job VibeSpace

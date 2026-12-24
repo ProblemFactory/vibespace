@@ -134,7 +134,7 @@ does it).
 - A command carrying Unicode direction controls or invisible characters is refused before it is shown
   (the user must read exactly what runs).
 - In a permission mode that changes nothing (Plan only, Read only), where your program did not ask the
-  user about the command itself, `run`, `pull` and `push` are refused by name (`mode_changes_nothing`):
+  user about the command or check it itself, `run`, `pull` and `push` are refused by name (`mode_changes_nothing`):
   nothing ran. Tell the user, and go on with what needs no other machine. Where VibeSpace does not know
   your mode, they go as before (an OpenCode terminal started in Plan is one such case): keep to your mode
   yourself there.
