@@ -441,6 +441,12 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   const _ctxSkipNoticed = new Set(); // one honest notice per host:group:file per boot
   const notLetIn = require('./shared-folder-notice.js').create({ getUserTodos });   // row B-907c
   const _ctxFailSaid = new Map(); // `${hostId}:${groupId}` → the cause last said (B-3972 unit 3, 主开发 r14608 (5)): a failure's cause said ONCE, again only when it changes; a sync that lands clears it
+  // the machine and the group by their ids, the cause by its code and a closed kind (a full disk, a denied folder: src/ctx-sync.js kindOf), never a
+  // machine's words nor a refusal's sentence, which name the machine or a folder (B-ae8c, row B-907c); a machine simply down (the 60 s tick) says it once
+  const failSaid = (key, h, g, e) => {
+    const cause = `${(e && (e.code || e.name)) || 'no cause named'}${e && e.copyKind ? ` (${e.copyKind})` : ''}`;
+    if (_ctxFailSaid.get(key) !== cause) { _ctxFailSaid.set(key, cause); console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${cause}`); }
+  };
   async function syncRemoteGroupCtx(h, g) {
     const key = `${h.id}:${g.id}`;
     if (_ctxSyncBusy.has(key)) return;
@@ -456,7 +462,7 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
       // rsync pair when the link is down. The old split (ssh=rsync uncapped,
       // dial=hashed with a SILENT 2MB/400-file cap) meant a 3MB context file
       // reached every ssh host and never reached a dial device, invisibly.
-      await syncGroupCtx({
+      const r = await syncGroupCtx({
         hosts: hosts(), host: h, group: g, remoteDir: rdir,
         onSkip: (rel, why, size) => {
           const k = `${key}:${rel}:${why}`;
@@ -470,12 +476,14 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
           try { serverNotice(`ctx-skip:${k}`, msg, { level: 2 }); } catch { }
         },
       });
-      _ctxFailSaid.delete(key); notLetIn.over(key);
+      if (r && r.failed) failSaid(key, h, g, r.failed);   // the machine let the copy in, and files of it did not get through
+      else _ctxFailSaid.delete(key);
+      notLetIn.over(key);
     } catch (e) {
       // the list's own Never, by the asker's word for it: a card its person closed reads `denied`, and then the asker's own notice has said it; another answer of that machine ends it, a judge that failed (`error`) says nothing
       if (refusedByName(e) && e.code === 'hub_act_denied' && e.ask === 'never') notLetIn.refused(key, { machine: h.name, group: g.title }); else if (e && (e.code === 'op-not-allowed' || (refusedByName(e) && e.ask !== 'error'))) notLetIn.over(key);
-      const cause = (e && (e.code || e.name)) || 'no cause named'; if (_ctxFailSaid.get(key) !== cause) { _ctxFailSaid.set(key, cause); console.warn(`[ctx-sync] group ${g.id} on machine ${h.id}: ${cause}`); }
-    }   // B-ae8c: the machine by its id, the cause by its code (a refusal's sentence names the machine); a machine simply down (the 60 s tick) says it once
+      failSaid(key, h, g, e);
+    }
     finally { _ctxSyncBusy.delete(key); }
   }
   // Groups a session belongs to that have a syncable context folder.

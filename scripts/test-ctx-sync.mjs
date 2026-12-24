@@ -103,6 +103,12 @@ const hostsSsh = {
 };
 try { await syncGroupCtx({ hosts: hostsSsh, host: { id: 's', transport: 'ssh' }, group, remoteDir: rdir }); } catch { }
 ok(verdictOf(rsyncTried), 'ssh with a dead link degrades to the legacy rsync pair');
+{
+  // row B-907c: a machine that is not there has a code of its own, with what stopped the link where that is known; a refusal by name keeps its own
+  const why = async (e) => { try { await syncGroupCtxOverDevice({ hosts: { async deviceBounded() { if (e) throw e; return null; } }, hostId: 'h9', group, remoteDir: rdir }); return 'nothing thrown'; } catch (x) { return `${x.code} ${x.copyKind || '-'}`; } };
+  const [none, late, named] = [await why(null), await why(new Error('connect ETIMEDOUT 192.0.2.7:22')), await why(Object.assign(new Error('this machine does not let that in'), { code: 'op-not-allowed' }))];
+  ok(none === 'device_offline -' && late === 'device_offline timed out' && named === 'op-not-allowed -', 'a machine that is not there: device_offline and what stopped the link; one that refuses by name keeps its own code');
+}
 
 // B-5278 (a): a file over LINE_FILE_MAX rides the agent's byte STREAM (fs-write-stream), never ONE control line (a 16 MiB file
 // was ≈21 MiB of base64 in one line); an older agent — the client refuses the stream BEFORE anything is sent — keeps the one line
@@ -178,16 +184,16 @@ ok(verdictOf(rsyncTried), 'ssh with a dead link degrades to the legacy rsync pai
   const made = [], stores = [], storeOf = (d) => { const s = new UserTodoManager({ dataDir: d, expirySweepMs: 0 }); stores.push(s); return s; };
   const world = ({ Wiring = require(`../${TGW}`), Home = HostManager, at = null } = {}) => {
     const d = at || fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ctx-notice-')), folder = path.join(d, 'folder'); if (!at) { made.push(d); fs.mkdirSync(folder); fs.writeFileSync(path.join(folder, 'plan.md'), 'the plan'); }
-    const store = storeOf(d), h = { id: 'far', name: 'the far one', transport: 'dial' }, g = { id: 'T-1', title: 'Tax papers', contextDir: folder };
-    const w = { list: 'lets', acts: [], store, d, judge: null, held: null }, open = new Map([['w1', { host: 'far', cwd: '/x' }]]);
+    const store = storeOf(d), h = { id: 'far', name: 'the far one', transport: 'dial' }, g = { id: 'T-1', title: 'Tax papers', contextDir: folder }, plainGroup = { id: 'T-0', title: 'No folder', contextDir: null };
+    const w = { list: 'lets', acts: [], store, d, judge: null, held: null, two: false, disk: null }, open = new Map([['w1', { host: 'far', cwd: '/x' }]]);
     const act = async (payload) => {
       w.acts.push(payload.by);
       if (w.judge) { const r = await w.judge(payload); if (r && !r.ok) throw coded(r.code, r.ask); return; }
       if (w.list !== 'lets') throw coded(...ANSWERS[w.list]);
     };
-    const dm = { status: () => ({ info: {} }), runCmd: async (cmd, args, o) => { await act({ op: 'run-cmd', cmd, args, by: o && o.by }); return { stdout: args[1] === 'echo "$HOME"' ? '/home/u\n' : '' }; }, fsMkdir: async (p, o) => act({ op: 'fs-op', action: 'mkdir', path: p, by: o && o.by }), fsWrite: async (p, b, o) => act({ op: 'fs-op', action: 'write', path: p, by: o && o.by }) };
+    const dm = { status: () => ({ info: {} }), runCmd: async (cmd, args, o) => { await act({ op: 'run-cmd', cmd, args, by: o && o.by }); return { stdout: args[1] === 'echo "$HOME"' ? '/home/u\n' : '' }; }, fsMkdir: async (p, o) => act({ op: 'fs-op', action: 'mkdir', path: p, by: o && o.by }), fsWrite: async (p, b, o) => { await act({ op: 'fs-op', action: 'write', path: p, by: o && o.by }); if (w.disk) throw new Error(`${w.disk}, open '${p}'`); } };
     const hosts = { _homes: new Map(), get: () => { if (w.held === 'machines') throw coded('hosts-unread'); return h; }, deviceBounded: async () => dm, homeDir(x, o) { return Home.prototype.homeDir.call(this, x, o); } };
-    const tasks = { isHeldUnread: () => w.held === 'groups', view: () => g, groupsForSession: () => { const l = w.held ? [] : [g]; if (w.held === 'member') Object.defineProperty(l, 'unread', { value: true, enumerable: false }); return l; } };
+    const tasks = { isHeldUnread: () => w.held === 'groups', view: (id) => (id === 'T-0' ? plainGroup : g), groupsForSession: () => { const l = w.held ? [] : w.two ? [plainGroup, g] : [g]; if (w.held === 'member') Object.defineProperty(l, 'unread', { value: true, enumerable: false }); return l; } };
     const every = globalThis.setInterval; let tick = null; globalThis.setInterval = (fn) => { tick = fn; return 0; };
     let api; try { api = Wiring.ctxSync({ tasks, hosts: () => hosts, activeSessions: open, integrationEnabled: () => w.on !== false, serverNotice: () => { }, sessionStatusKey: () => 'k', getUserTodos: () => store }); } finally { globalThis.setInterval = every; }
     /** one try of the copy, ended (one that is still on its way answers a second at once, so it is asked until its own act was seen; bounded) */
@@ -195,7 +201,7 @@ ok(verdictOf(rsyncTried), 'ssh with a dead link degrades to the legacy rsync pai
     /** one round of the 60 s timer, and the copy it asked for (none where no conversation is there, or who is there could not be read) */
     w.round = () => quiet(async () => { tick(); if (open.size && w.on !== false && !w.held) await w.try(); });
     /** a turn of a conversation there asks where its groups' folders stand on that machine (an agent's next turn: the injection's paths) */
-    w.base = () => quiet(async () => { const of = api.remoteCtxBaseFor({ host: 'far', cwd: '/x' }, 'w1'); for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r)); return of && of('T-1'); }); w.folder = (on) => { g.contextDir = on ? folder : null; };
+    w.base = () => quiet(async () => { const of = api.remoteCtxBaseFor({ host: 'far', cwd: '/x' }, 'w1'); for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r)); return of && of('T-1'); }); w.synced = () => api.ctxGroupsOf({ host: 'far', cwd: '/x' }, 'w1').map((x) => x.id).join(); w.folder = (on) => { g.contextDir = on ? folder : null; };
     w.leave = () => open.clear(); w.back = () => open.set('w1', { host: 'far', cwd: '/x' });
     w.items = () => store.itemsWithKeyPrefix(N.FOLDER_KEY); w.now = () => w.items().map((i) => i.status).join();
     w.rows = () => store.snapshot().open.map((i) => (i.itemKey ? 'ours' : i.action.type)).sort().join();
@@ -210,6 +216,10 @@ ok(verdictOf(rsyncTried), 'ssh with a dead link degrades to the legacy rsync pai
   ok(journal.length === 1 && journal[0] === '[ctx-sync] group T-1 on machine far: hub_act_denied', '…the journal says it once, by the ids and the code: a refusal\'s own sentence, which may name the machine, is not printed');
   a.store.stop(); const a2 = await never({ at: a.d }), kept = a2.items().map((i) => i.id).join() === it.id && a2.now() === 'open';
   ok(kept, '…a hub started again reads it from the disk and finds it by its key: no second one');
+  // …A FILE THAT DOES NOT GET THROUGH though the machine lets the copy in: its cause by a code and a closed kind, once a cause, never that machine's words
+  const said = async (o = {}) => { const w = world(o), n = journal.length; for (const disk of ['ENOSPC: no space left on device', 'ENOSPC: no space left on device', 'EACCES: permission denied', null, 'EACCES: permission denied']) { w.disk = disk; await w.try(); } return journal.slice(n).map((l) => l.replace('[ctx-sync] group T-1 on machine far: ', '')); };
+  const FULL = 'ctx_sync_push_failed (disk full)', SHUT = 'ctx_sync_push_failed (folder denied)', causes = await said();
+  ok(J(causes) === J([FULL, SHUT, SHUT]), 'B-907c: the journal tells a full disk from a denied folder on that machine, each cause once, said again after a copy that got through; the path and the machine\'s own words are not printed');
   // ② gone by itself, and told again when it happens again
   await after(a2, 'lets'); const gone = a2.items()[0], was = `${gone.status} ${gone.resolvedBy}`; await after(a2, 'never');
   ok(was === 'done system' && a2.now() === 'open', '…gone by itself once a copy got through; refused again later, it is told again');
@@ -252,6 +262,10 @@ ok(verdictOf(rsyncTried), 'ssh with a dead link degrades to the legacy rsync pai
   const turn = async (on, o) => { const w = asked(world(o)); w.folder(on); const first = await w.base(), told = w.rows(), acts = w.acts.join(); w.set('everyone'); await w.base(); return J([first, acts, told, await w.base()]); };
   const bare = await turn(false), kept1 = await turn(true);
   ok(bare === J([null, '', '', null]), 'B-907c: a conversation whose Task Groups have no shared folder, on a machine that asks first: its turn asks nothing of that machine and nobody is told of a folder');
+  const pair = asked(world()); pair.two = true; const looked = [pair.synced(), await pair.base(), pair.acts.join()]; pair.folder(false); const none = pair.synced(); pair.folder(true); pair.set('everyone'); await pair.base(); looked.push(none, await pair.base());
+  ok(J(looked) === J(['T-1', null, 'system:ctx-sync', '', '/home/u/.vibespace/ctx/T-1']), '…a conversation of two Task Groups, one with a folder: that one is copied and looked for, the other never; with its folder taken away nothing is, and set again it is met by the next turn');
+  const callers = [...read('src/agent-routes.js').matchAll(/(?<![.\w])remoteCtxBaseFor\(([^()]*)\)/g)].map((m) => m[1]);
+  ok(callers.join(' | ') === 's, id | s, id | hit[0], hit[1]', '…and each of the three routes that ask for it hands the conversation\'s id with it: a conversation with no id is in no group');
   ok(kept1 === J([null, 'system:ctx-sync', 'hub-act-standing', '/home/u/.vibespace/ctx/T-1']), '…where one has a folder the look goes in the copy\'s name and is asked about; let through, the next turn names the copy there');
   // ⑦ RED COPIES
   const wire = (from, to, name) => M4.load(TGW, anchored(read(TGW), from, to, name), name), note = (from, to, name) => wire("require('./shared-folder-notice.js')", `require(${J(M4.write(NOTE, anchored(read(NOTE), from, to, name), name))})`, `${name}-wire`);
@@ -265,8 +279,12 @@ ok(verdictOf(rsyncTried), 'ssh with a dead link degrades to the legacy rsync pai
   ok(plain.acts[0] === 'system:hosts', 'RED (the look at the home not named): it goes in the hub\'s general name, and that machine\'s list is asked about something else');
   const rash = await after(await never({ Wiring: wire("(refusedByName(e) && e.ask !== 'error')", 'refusedByName(e)', 'notice-ends-on-error') }), 'broken');
   ok(rash.now() === 'done', 'RED (a judge that failed read as an answer): the notice goes though nothing got through');
-  const stays = await after(await never({ Wiring: wire('_ctxFailSaid.delete(key); notLetIn.over(key);', '_ctxFailSaid.delete(key);', 'notice-stays') }), 'lets');
+  const stays = await after(await never({ Wiring: wire('_ctxFailSaid.delete(key);\n      notLetIn.over(key);', '_ctxFailSaid.delete(key);', 'notice-stays') }), 'lets');
   ok(stays.now() === 'open', 'RED (a copy that got through not told): the notice stands though the folder is there');
+  const CSF = 'src/ctx-sync.js', sync = (from, to, name) => wire("} = require('../ctx-sync');", `} = require(${J(M4.write(CSF, anchored(read(CSF), from, to, name), name))});`, `${name}-wire`);
+  const swallowed = await said({ Wiring: sync("catch (e) { lost('ctx_sync_push_failed', e); }", 'catch { }', 'copy-swallowed') }), kindless = await said({ Wiring: wire(" (${e.copyKind})", '', 'copy-kindless') });
+  ok(swallowed.length === 0, 'RED (a file that did not get through swallowed): a full disk on that machine is said nowhere');
+  ok(J(kindless) === J(['ctx_sync_push_failed', 'ctx_sync_push_failed']), 'RED (the code with no kind): a full disk and a denied folder read the same, and the second is not said');
   const nags = await never({ Wiring: note('if (was && !endedOf(was) && (was.status !== \'open\' || was.clearedAt || was.text === w.text)) return;', '', 'notice-nags') }); nags.store.setStatus(nags.items()[0].id, 'done', 'user'); await nags.try();
   ok(nags.now() === 'open', 'RED (an episode not remembered): the notice its person closed is back a minute later');
   const back = await wiped(await never({ Wiring: note(' || was.clearedAt', '', 'notice-comes-back') }));

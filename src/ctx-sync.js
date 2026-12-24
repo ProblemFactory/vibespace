@@ -48,6 +48,25 @@ const MAX_FILES = 1000;            // per group dir
 
 const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
+// Row B-907c: THE KIND OF A COPY THAT FAILED, a CLOSED word of ours. The journal prints the failure's code and this kind (task-groups-wiring's
+// `failSaid`), never the machine's words: they can hold a folder or an address. Read from an errno — its name (node's own errors, a paired
+// machine's «ENOSPC: …») or its number at the end of a line of rsync's («… (28)») —, else from the English words, else what stopped the link
+// (causeOf), else the failure's own code. A sign-in that ssh refused is no denied folder
+const DISK_FULL = 'disk full', DENIED = 'folder denied', READ_ONLY = 'read-only';
+const ERRNO_KIND = { ENOSPC: DISK_FULL, EDQUOT: DISK_FULL, 28: DISK_FULL, 122: DISK_FULL, EROFS: READ_ONLY, 30: READ_ONLY, EACCES: DENIED, EPERM: DENIED, 13: DENIED, 1: DENIED };
+function kindOf(e, words = '') {
+  const code = e && typeof e.code === 'string' ? e.code : '', t = `${(e && e.message) || ''}\n${words}`;   // a number is a program's exit status, no errno
+  if (ERRNO_KIND[code]) return ERRNO_KIND[code];
+  if (/Permission denied \([a-z]|Host key verification failed/i.test(t)) return 'sign-in denied';
+  const no = /\b(ENOSPC|EDQUOT|EROFS|EACCES|EPERM)\b/.exec(t) || /\((28|122|30|13|1)\)[ \t\r]*$/m.exec(t);
+  if (no) return ERRNO_KIND[no[1]];
+  if (/No space left on device|quota exceeded/i.test(t)) return DISK_FULL;
+  if (/Read-only file system/i.test(t)) return READ_ONLY;
+  if (/Permission denied|Operation not permitted/i.test(t)) return DENIED;
+  const link = causeOf(e, words);
+  return link === 'other' && /^[A-Za-z][\w-]{1,40}$/.test(code) ? code : link;
+}
+
 /**
  * @param {object} o
  * @param {object} o.hosts       HostManager (deviceBounded resolves any machine)
@@ -61,8 +80,10 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
   const local = group.contextDir.replace(/\/+$/, '');
   const blockedMp = DOOR.blocked(local);   // B-afc4: a context folder on a storage that is not answering — never walked
   if (blockedMp) throw DOOR.refusal(blockedMp);
-  const dm = await hosts.deviceBounded(hostId, connectMs);
-  if (!dm) throw new Error('device offline');
+  // a link that did not answer has a code of its own; a refusal by name keeps its own (the caller reads it)
+  const offline = (e) => { const kind = kindOf(e); return Object.assign(new Error('device offline'), { code: 'device_offline', ...(kind === 'other' ? {} : { copyKind: kind }) }); };
+  let dm; try { dm = await hosts.deviceBounded(hostId, connectMs); } catch (e) { throw e && e.code ? e : offline(e); }
+  if (!dm) throw offline(null);
   const BY = 'system:ctx-sync'; // lane device-act-audit: the Task Group context folder's two-way sync
   const inv = await dm.runCmd('sh', ['-c',
     // 主开发 r6759 (the stat forms): each form asked ON ITS OWN and only digits taken (0 when neither gives them, as before) — on GNU `-f`
@@ -103,7 +124,9 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
   const shaOf = async (p) => { try { return crypto.createHash('sha256').update(await fsp.readFile(p)).digest('hex'); } catch { return null; } };
   const mkdirs = new Set();
   const localByRel = new Map(localFiles.map((f) => [f.r, f]));
-  let pushed = 0, pulled = 0;
+  let pushed = 0, pulled = 0, failed = null;
+  // a file that did not get through: the pass goes on with the others, and its end hands on how many and the first one's cause; a file gone meanwhile is none
+  const lost = (code, e) => { if (/\bENOENT\b/.test(`${(e && e.code) || ''} ${(e && e.message) || ''}`)) return; failed = failed || { files: 0, code, copyKind: kindOf(e) }; failed.files++; };
   for (const f of localFiles) {
     const rm = remote.get(f.r);
     f.sha = await shaOf(f.p);
@@ -121,7 +144,7 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
         if (streamed) { pushed++; continue; }
       }
       await dm.fsWrite(`${remoteDir}/${f.r}`, buf, { by: BY }); pushed++;
-    } catch { }
+    } catch (e) { lost('ctx_sync_push_failed', e); }
   }
   for (const [rel, rm] of remote) {
     const lf = localByRel.get(rel);
@@ -141,9 +164,9 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
       await fsp.mkdir(path.dirname(lp), { recursive: true });
       await fsp.writeFile(lp, r.data);
       pulled++;
-    } catch { }
+    } catch (e) { lost('ctx_sync_pull_failed', e); }
   }
-  return { pushed, pulled, via: 'device' };
+  return { pushed, pulled, via: 'device', ...(failed ? { failed } : {}) };
 }
 
 // ── B-3972 unit 3 (主开发 r14604 / r14613, round 365): THE FOLDER NEVER BECOMES TEXT OF A FAR COMMAND ──
@@ -162,9 +185,9 @@ const PATTERN_CHARS = /[*?[]/;   // THE SECLUDED ROAD's one closed check: the fa
 const SECLUDED_WORDS = /--secluded-args|--protect-args/;   // the option's two names in rsync's own --help
 const FAR_RSYNC_PROBE = 'command -v rsync >/dev/null 2>&1 || { echo VS-RSYNC-NONE; exit 0; }; h=$(rsync --help 2>&1); case $h in *--secluded-args*|*--protect-args*) echo VS-RSYNC-SECLUDED ;; *) echo VS-RSYNC-PLAIN ;; esac';
 const PROBE_MS = 10000;
-const refused = (code, words) => Object.assign(new Error(`the context sync over rsync did not run: ${words} (${code})`), { code });
+const refused = (code, words, copyKind) => Object.assign(new Error(`the context sync over rsync did not run: ${words} (${code})`), { code, ...(copyKind ? { copyKind } : {}) });
 // an unread probe says its cause by a CLOSED word, never ssh's own message (it can hold an address)
-const causeOf = (e) => { const t = `${(e && e.message) || ''} ${(e && e.code) || ''}`; return (e && e.killed) || /timed? ?out|ETIMEDOUT/i.test(t) ? 'timed out' : /refused|ECONNREFUSED/i.test(t) ? 'refused' : /denied|Host key verification failed|publickey/i.test(t) ? 'denied' : /No route to host|could not resolve|unreachable|Name or service not known|EHOSTUNREACH|ENETUNREACH/i.test(t) ? 'unreachable' : 'other'; };
+const causeOf = (e, words = '') => { const t = `${(e && e.message) || ''} ${(e && e.code) || ''} ${words}`; return (e && e.killed) || /timed? ?out|ETIMEDOUT/i.test(t) ? 'timed out' : /refused|ECONNREFUSED/i.test(t) ? 'refused' : /denied|Host key verification failed|publickey/i.test(t) ? 'denied' : /No route to host|could not resolve|unreachable|Name or service not known|EHOSTUNREACH|ENETUNREACH/i.test(t) ? 'unreachable' : 'other'; };
 // THE ONE rsync START of this file (主开发 r14613, round 365's must): the hub's own --help (once a hub life) and the two transfers —
 // one site, on the ssh road's env and its bound (the start census row and the kb name both uses)
 const rsyncRun = (hosts, args) => new Promise((resolve) => {
@@ -184,12 +207,12 @@ async function rsyncRoadOf(hosts, host) {
     let out = '', cause = 'other';
     try { out = String(await hosts._ssh(host, RC.remoteCommand(FAR_RSYNC_PROBE), { timeoutMs: PROBE_MS })); } catch (e) { out = ''; cause = causeOf(e); }
     const m = /VS-RSYNC-(SECLUDED|PLAIN|NONE)/.exec(out);
-    if (!m) throw refused('ctx_sync_probe_unread', `that machine's rsync could not be asked what it speaks (${cause})`);
+    if (!m) throw refused('ctx_sync_probe_unread', `that machine's rsync could not be asked what it speaks (${cause})`, cause);
     far = m[1].toLowerCase(); farSecluded.set(host.id, far);
   }
   if (far !== 'secluded') return 'plain';   // the hub's own rsync is asked only where the far one speaks it
   const local = await localSpeaks(hosts);
-  if (!local.read) throw refused('ctx_sync_probe_unread', `this hub's rsync could not be asked what it speaks (${local.cause})`);
+  if (!local.read) throw refused('ctx_sync_probe_unread', `this hub's rsync could not be asked what it speaks (${local.cause})`, local.cause);
   return local.speaks ? 'secluded' : 'plain';
 }
 
@@ -199,23 +222,24 @@ async function rsyncRoadOf(hosts, host) {
 async function syncGroupCtxOverRsync({ hosts, host, group, remoteDir }) {
   const road = await rsyncRoadOf(hosts, host), dir = String(remoteDir);
   if (road === 'secluded' ? PATTERN_CHARS.test(dir) : !SAFE_PATH.test(dir)) throw refused('ctx_sync_path_refused', road === 'secluded' ? "the folder holds a character that machine's rsync reads as a pattern" : "the folder holds a character that machine's login shell would read, and its rsync cannot keep the path from it");
-  // a failure's words never hold a folder (the journal names the machine and the group by their ids): each by its role
+  // a failure's words never hold a folder: each by its role (the journal prints none of them: the ids, the code and the kind)
   const noPath = (t) => String(t || '').split(dir).join('<the group folder on that machine>').split(group.contextDir).join('<the group folder here>');
   try { await hosts._ssh(host, RC.remoteCommand(`${RC.decodeArg('d', 1)}; mkdir -p -- "$d"`, [remoteDir])); }
-  catch (err) { throw refused('ctx_sync_mkdir_failed', `the folder could not be made on that machine (${causeOf(err)})`); }   // r14620: a code word of its own and the closed cause word — never ssh's text (its command line holds the address and the encoded folder)
+  catch (err) { throw refused('ctx_sync_mkdir_failed', `the folder could not be made on that machine (${kindOf(err)})`, kindOf(err)); }   // r14620: a code word of its own and the closed cause word — never ssh's text (its command line holds the address and the encoded folder)
   const e = hosts.sshCmd(host);
   const local = group.contextDir.replace(/\/+$/, '') + '/';
   const remote = `${hosts.dest(host)}:${remoteDir}/`;
   const opts = ['-az', ...(road === 'secluded' ? ['-s'] : []), '--update', '--exclude', '.vibespace', '--timeout', '25', '-e', e];
-  const rsync = async (args) => {
+  const rsync = async (code, args) => {
     const r = await rsyncRun(hosts, args);
     if (!r.err) return;
     farSecluded.delete(host.id); if (road === 'secluded') localSecluded = null;   // r14613 (1): the kept answer dropped — the next sync asks again
     // its error stream (its folders by role), or with none its exit status — never the command line (it holds the folder)
-    throw new Error((noPath(r.se).trim() || `rsync ended with exit status ${r.err.code != null ? r.err.code : (r.err.signal || '?')}`).slice(0, 200));
+    const ended = r.err.code != null ? r.err.code : (r.err.signal || '?'), kind = kindOf({ killed: r.err.killed }, r.se);   // its own message is the command line: never read
+    throw Object.assign(new Error((noPath(r.se).trim() || `rsync ended with exit status ${ended}`).slice(0, 200)), { code, copyKind: kind === 'other' ? `rsync exit ${ended}` : kind });
   };
-  await rsync([...opts, local, remote]); // push newer local files
-  await rsync([...opts, remote, local]); // pull newer remote artifacts back
+  await rsync('ctx_sync_push_failed', [...opts, local, remote]); // push newer local files
+  await rsync('ctx_sync_pull_failed', [...opts, remote, local]); // pull newer remote artifacts back
   return { via: 'rsync' };
 }
 

@@ -23,6 +23,8 @@
 //     probe; RED: a copy that never keeps
 //   ⑧ a far side that refuses the mkdir: ctx_sync_mkdir_failed and a closed cause word, nothing of ssh's text (its address, the
 //     command line, the folder); RED: the copy that passes ssh's message through
+//   ⑨ a transfer that failed says its KIND by a closed word (row B-907c): a full disk, a denied folder, a read-only disk, a sign-in that ssh
+//     refused, else rsync's exit status; RED: the copy that reads no number of rsync's
 // Run: node scripts/test-ctx-sync-rsync.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -214,7 +216,7 @@ try {
     ok(!!e1 && e1.code === 'ctx_sync_probe_unread' && /\(timed out\)/.test(e1.message) && !e1.message.includes('192.0.2.7') && !!e2 && e2.code === 'ctx_sync_probe_unread' && probesOf(runs) === 2 && !fs.existsSync(dir)
       && !!eh && eh.code === 'ctx_sync_probe_unread' && /this hub's rsync/.test(eh.message) && !fs.existsSync(dh),
       'a far probe that could not be read: no sync (ctx_sync_probe_unread), its cause a closed word «timed out» (never ssh\'s own words, which named an address), nothing made, asked again next time; the hub\'s own rsync unread (where the far one speaks it): no sync either', { e1: e1 && e1.message, eh: eh && eh.message });
-    const TAKEN = require(MC.write(CS_REL, anchored(CS_SRC, "    if (!m) throw refused('ctx_sync_probe_unread', `that machine's rsync could not be asked what it speaks (${cause})`);\n    far = m[1].toLowerCase();", "    far = m ? m[1].toLowerCase() : 'plain';", 'an unread probe taken for plain'), 'unread-as-plain'));
+    const TAKEN = require(MC.write(CS_REL, anchored(CS_SRC, "    if (!m) throw refused('ctx_sync_probe_unread', `that machine's rsync could not be asked what it speaks (${cause})`, cause);\n    far = m[1].toLowerCase();", "    far = m ? m[1].toLowerCase() : 'plain';", 'an unread probe taken for plain'), 'unread-as-plain'));
     const m2 = machineOf('plain'), h2 = hubOf('speaks'), x2 = hostsOf(m2, h2), g2 = groupWith('notes.md'), d2 = path.join(m2.home, 'u3', '.vibespace', 'ctx', g2.id);
     await tryRun(TAKEN, x2.hosts, { id: 'munread2', unread: true }, g2, d2);
     ok(fs.existsSync(d2), 'RED (the copy that takes an unread probe for «plain»): the sync RUNS on an unread probe (the folder made there)');
@@ -254,12 +256,41 @@ try {
     const m = machineOf('plain'), h = hubOf('speaks'), { hosts } = hostsOf(m, h), g = groupWith('notes.md'), dir = path.join(m.home, 'mk1', '.vibespace', 'ctx', g.id);
     const e = await tryRun(CS, hosts, { id: 'mmkdir', mkdirRefused: true }, g, dir);
     const clean = (x) => !!x && !x.message.includes('192.0.2.7') && !x.message.includes(dir) && !x.message.includes(RC.encodeArg(dir)) && !x.message.includes('mkdir -p');
-    ok(!!e && e.code === 'ctx_sync_mkdir_failed' && /\(denied\)/.test(e.message) && clean(e),
-      'the mkdir refused on that machine: ctx_sync_mkdir_failed with the cause word «denied» — neither the folder, its encoded form, the command line nor the address in its words', { e: e && { code: e.code, message: e.message } });
-    const PASSED = require(MC.write(CS_REL, anchored(CS_SRC, "  catch (err) { throw refused('ctx_sync_mkdir_failed', `the folder could not be made on that machine (${causeOf(err)})`); }", "  catch (err) { throw Object.assign(new Error(String(err && err.message).slice(0, 200)), { code: err && err.code }); }", 'the mkdir failure passed through'), 'mkdir-passed'));
+    ok(!!e && e.code === 'ctx_sync_mkdir_failed' && e.copyKind === 'folder denied' && /\(folder denied\)/.test(e.message) && clean(e),
+      'the mkdir refused on that machine: ctx_sync_mkdir_failed with the cause words «folder denied» — neither the folder, its encoded form, the command line nor the address in its words', { e: e && { code: e.code, message: e.message } });
+    const PASSED = require(MC.write(CS_REL, anchored(CS_SRC, "  catch (err) { throw refused('ctx_sync_mkdir_failed', `the folder could not be made on that machine (${kindOf(err)})`, kindOf(err)); }", "  catch (err) { throw Object.assign(new Error(String(err && err.message).slice(0, 200)), { code: err && err.code }); }", 'the mkdir failure passed through'), 'mkdir-passed'));
     const m2 = machineOf('plain'), h2 = hubOf('speaks'), x2 = hostsOf(m2, h2), g2 = groupWith('notes.md'), d2 = path.join(m2.home, 'mk2', '.vibespace', 'ctx', g2.id);
     const e2 = await tryRun(PASSED, x2.hosts, { id: 'mmkdir2', mkdirRefused: true }, g2, d2);
     ok(!!e2 && e2.message.includes('192.0.2.7'), 'RED (the copy that passes the mkdir failure through): ssh\'s own words — the address and the command line — reach the journal', { e2: e2 && e2.message.slice(0, 160) });
+  }
+
+  console.log('⑨ a transfer that failed: its kind by a closed word, read from rsync\'s own number');
+  {
+    // rsync's own forms (the errno at the line's end), with folders that name another kind's words; ssh's refusal of the sign-in
+    const at = '"/home/u/No space left (28)/plan.md"', FAILS = [
+      ['disk full', 11, `rsync: [receiver] write failed on ${at}: No space left on device (28)\nrsync error: error in file IO (code 11) at receiver.c(381) [receiver=3.2.7]`],
+      ['disk full', 23, `rsync: [receiver] mkstemp ${at} failed: Disk quota exceeded (122)`],
+      ['folder denied', 23, `rsync: [generator] recv_generator: mkdir ${at} failed: Permission denied (13)\nrsync error: some files/attrs were not transferred (see previous errors) (code 23) at main.c(1338) [sender=3.2.7]`],
+      ['read-only', 23, `rsync: [receiver] mkstemp ${at} failed: Read-only file system (30)`],
+      ['sign-in denied', 255, 'u@192.0.2.7: Permission denied (publickey,password).\nrsync: connection unexpectedly closed (0 bytes received so far) [sender]'],
+      ['timed out', 255, 'ssh: connect to host 192.0.2.7 port 22: Connection timed out'],
+      ['rsync exit 12', 12, 'rsync: connection unexpectedly closed (0 bytes received so far) [sender]\nrsync error: error in rsync protocol data stream (code 12) at io.c(231) [sender=3.2.7]'],
+      ['rsync exit 1', 1, '']];
+    const m = machineOf('plain'), kindsOf = async (Mod) => {
+      const out = [];
+      for (const [, status, words] of FAILS) {
+        const d = path.join(ROOT, `hub-${++seq}`); fs.mkdirSync(d, { recursive: true });
+        fs.writeFileSync(path.join(d, 'words'), words); fs.writeFileSync(path.join(d, 'rsync'), `#!/bin/sh\nwhile IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l" >&2; done < ${shq(path.join(d, 'words'))}\nexit ${status}\n`, { mode: 0o755 });
+        const { hosts } = hostsOf(m, { d }), g = groupWith('notes.md'), e = await tryRun(Mod, hosts, { id: `mk${seq}` }, g, path.join(m.home, `f${seq}`));
+        out.push(e ? `${e.code} (${e.copyKind})` : 'nothing');
+      }
+      return out;
+    };
+    const kinds = await kindsOf(CS), want = FAILS.map(([k]) => `ctx_sync_push_failed (${k})`);
+    ok(rootSafe && kinds.join() === want.join(), 'each failure of a transfer: one code and a closed kind, a full disk told from a denied folder, a denied sign-in from both, though the folder\'s own name holds another\'s words', { kinds });
+    const numbers = "/\\((28|122|30|13|1)\\)[ \\t\\r]*$/m.exec(t)", BLIND = require(MC.write(CS_REL, anchored(anchored(CS_SRC, numbers, 'null', 'no number read'), '/No space left on device|quota exceeded/i.test(t)', '/No space left/i.test(t)', 'the words read loosely'), 'number-blind'));
+    const blind = await kindsOf(BLIND);
+    ok(rootSafe && blind[2] === 'ctx_sync_push_failed (disk full)', 'RED (the copy that reads no number of rsync\'s, only words): a denied folder whose own name says «No space left» reads as a full disk', { blind });
   }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
 report();
