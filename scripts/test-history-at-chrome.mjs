@@ -806,7 +806,9 @@ try {
   // never a Retry that cannot read (law (2)). REDS: R665 today's judge at 665a6788b (no record: a reply judged against the view's marks
   // after the wait, nothing stale by count) · L1 02832c78c's record (a jump stale by ANY landing — an older jump's too) · L2 02832c78c's
   // jumped view (its older page sends the road's word and hears none of its refusals)
-  const TODAY_JUDGE = 'v._askStill = () => true; v._atJudge = (rec, data) => ((data && data.refused === \'file-moved\') ? \'moved\' : (rec && rec.door === \'up\' && data && data.file && v._atHeldFile(v._seekSentinel) && data.file !== v._atHeldFile(v._seekSentinel)) ? \'moved\' : \'read\');';
+  // (the mark of the lines an older page was asked at stands guard too since record 4909: a redraw or a jump forgets it, and the late answer is
+  // dropped for that alone. Today's judge had no such guard: the plant gives the mark back as the answer is judged)
+  const TODAY_JUDGE = 'const ask0 = v._askRecord.bind(v); v._askRecord = (door, file) => { const r = ask0(door, file), s = v._seekSentinel, at = s && s._gapCursor; if (door === \'up\' && s) r.markBack = () => { s._gapCursor = at; }; return r; }; v._askStill = (rec) => { if (rec && rec.markBack) rec.markBack(); return true; }; v._atJudge = (rec, data) => ((data && data.refused === \'file-moved\') ? \'moved\' : (rec && rec.door === \'up\' && data && data.file && v._atHeldFile(v._seekSentinel) && data.file !== v._atHeldFile(v._seekSentinel)) ? \'moved\' : \'read\');';
   const STILL_02832 = 'v._askStill = (rec, { jumps = true } = {}) => { if (v._disposed) return false; if (!rec || !rec.on) return true; return rec.redraws === (v._gapRedraws || 0) && rec.forgets === (v._gapForgets || 0) && (!jumps || rec.jumps === (v._gapJumps || 0)); };';
   const PLANT = { R665: TODAY_JUDGE, L1: STILL_02832, L2: 'v._atRefusalHeard = () => false;', L3: 'v._atRoadOff = () => false;' };   // L3 (主开发 r10462 (1)): the hearing of the reply planted away — the tip 22a265c1a's doors
   const STALE_CELL = (c) => TLANDS.includes(c.l) && (c.l === 'REDRAW' || (c.l === 'JUMP2' && c.d !== 'PRESS'));   // a map probe's facts are the file's: a jump leaves it current
