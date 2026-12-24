@@ -39,7 +39,7 @@ export function forkStartWords(v, backend) {
 }
 const refusalWords = (v) => (v.unanswered ? t('VibeSpace did not answer, so nothing was started. What you typed is still here: try again in a moment.') : (v.i18n && v.i18n.key ? t(v.i18n.key, i18nParams(v.i18n)) : t(v.message || 'Session create failed')));
 
-function line(text, refused = false) {
+function startsLine(text, refused = false) {
   const p = el('fork-starts-in');
   if (!p) return;
   p.textContent = text; p.classList.toggle('hidden', !text); p.classList.toggle('dialog-error', refused);
@@ -66,10 +66,10 @@ const stands = (app, turn) => app._forkTurn === turn && !el('dialog-fork')?.clas
 /** The dialog was opened for `info` (App._openForkDialog): its line. `_forkTurn` = this showing of it: an answer for an earlier one is nobody's */
 export function showForkStart(app, info) {
   const turn = (app._forkTurn = (app._forkTurn || 0) + 1);
-  line(''); says('');
+  startsLine(''); says('');
   askForkStart(app, info).then((v) => {
     if (!stands(app, turn) || app._forkAsking === turn || app._forkSaid === turn) return;   // (closed, or a press has asked since: that answer is the newer one)
-    if (v.ok) line(forkStartWords(v, info.backend || 'claude')); else if (!v.unanswered) line(refusalWords(v), true);
+    if (v.ok) startsLine(forkStartWords(v, info.backend || 'claude')); else if (!v.unanswered) startsLine(refusalWords(v), true);
   });
 }
 /** «Fork & Send»: judged first; the dialog closes only for a fork the hub would start */
@@ -86,7 +86,7 @@ export async function sendFork(app) {
     return;
   }
   sync(app);
-  if (!v.ok) { line(refusalWords(v), true); return; }
+  if (!v.ok) { startsLine(refusalWords(v), true); return; }
   const { text, at, title } = typed(app._pendingForkAt);
   if (!text) { says(whyNot(app)); return; }
   app._pendingFork = null; app._pendingForkAt = null;
