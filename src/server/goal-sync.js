@@ -10,11 +10,12 @@
 // WHAT MAY MOVE WHILE THE FILE IS READ is asked again when the answer lands: a goal the person set, cleared or resumed, another conversation
 // under the session, a session that ended. An answer about what was is dropped: «goal met» of the goal before would clear the one just set.
 // AND WHAT A PRESS OUTRANKED STAYS SO (主开发 r16036, round 529): the look asked again reads the same tail before the CLI has written the new
-// goal's own record, so EVERY record heard of (taken, dropped, passed over) is known by its id and never taken again; and while a goal
-// stands by a press alone (no record taken since), another goal's «met», or a record of the goal it replaced, is not about it.
+// goal's own record, so the one record a look finds the newest (taken, dropped, passed over) is known by its id and never taken again (the others
+// that stood in the text with it are not); and while a goal stands by a press alone (no record taken since), another goal's «met», or a record of the goal it replaced, is not about it.
 // A STRETCH WRITTEN TWICE SAYS NOTHING NEW (row B-72d1): a program that goes on behind a compaction may write a part of the file again, old times
 // and all, and stop short of the newest goal record: an older one then stands last. Which is the newest is src/read-once.js's one rule; one heard of
-// before is nothing new wherever it stands. A hub that has just begun has heard of none: where the stretch alone is read, its last is taken.
+// before is nothing new wherever it stands, and one older than the newest taken, about another goal than the one that stands, is old whether this hub
+// met it or not. A hub that has just begun has taken none: where the stretch alone is read, its last is taken, and a «met» there ends the goal.
 const fs = require('fs');
 const { readWhole } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const { claudeProjects } = require('../disk-turn.js');
@@ -116,6 +117,7 @@ async function look(session, id, L) {
   if (timeOf(latest) > L.at) L.at = timeOf(latest);
   if (session._lastGoalStatusUuid !== cursor || session._goal !== goal) { if (others) L.heard.add(latest.uuid); return; }   // outranked by a press
   if (latest.uuid === cursor || L.heard.has(latest.uuid)) return;
+  if (others && timeOf(latest) && timeOf(latest) < L.at) { L.heard.add(latest.uuid); return; }   // older than one taken before, and another goal's: written again. The standing goal's own end under a clock set back has its words. No goal standing asks the same: one back from the dead would stay (主开发 r16962)
   if (L.byPress && session._goal && others && (a.met || words(a.condition) === words(session._prevGoal))) { L.heard.add(latest.uuid); return; }   // the goal before's
   session._lastGoalStatusUuid = latest.uuid; L.heard.add(latest.uuid); L.byPress = false;
   const prevGoal = session._goal;

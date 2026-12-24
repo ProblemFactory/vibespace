@@ -2470,7 +2470,7 @@ function registerWsHandler(wss, ctx) {
                 // Claude fallback: goal_status attachments in JSONL
                 if (!session._goal && session.backend === 'claude') {
                   const gs = session._normalizer?.goalState?.();
-                  if (gs?.condition) {
+                  if (gs?.condition && !gs.above) {   // one said above the list alone (a stretch written twice, src/read-once.js): the hub and the program say there is none, so it is an old one (row B-72d1)
                     if (!gs.met) session._goal = gs.condition;
                     else session._prevGoal = gs.condition;
                   }

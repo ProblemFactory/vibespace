@@ -12,7 +12,8 @@
 //   ⑤ THE TAILER: no synchronous call; one look out, once more for what came meanwhile — RED; the pool told after each look — RED; a long file a step at a time — RED; a line
 //     longer than a step; a conversation that ended takes nothing more — RED; it is not idle while its look is out — RED
 //   ⑥ A STRETCH OF THE TRANSCRIPT WRITTEN TWICE (row B-72d1): an older goal's record that stands last says nothing new, the newer one in the 64 KB
-//     read or above them, a turn behind the stretch or none — RED each; a machine's clock set back is no such stretch — RED; nor in the list a window's goal is taken from — RED
+//     read or above them, a turn behind the stretch or none, met by this hub or not — RED each; a machine's clock set back is no such stretch — RED; nor in the list a window's
+//     goal is taken from, nor at the door that gives an attached conversation its goal — RED each
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -314,28 +315,41 @@ console.log('⑥ a stretch of the transcript written twice');
   };
   const still = (x) => x.premise && x.goal === 'B' && x.status === 'active' && x.wrote === 0 && x.told === 0, cleared = (x) => x.premise && x.goal === null && x.wrote === 1;
   const LINE = ['{ again }).goal, latest =', '{ again }).goal && records.findLastIndex(GOAL.goal), latest ='], HEARD = "  if (latest && timeOf(latest) && timeOf(latest) < known && records.some((rec, i) => i > at && timeOf(rec) >= known)) return null;\n";
-  const w1 = await twice(G), w2 = await twice(M.load(GOAL, anchored(anchored(text(GOAL), ...LINE, 'as-released'), HEARD, '', 'as-released'), 'as-released'));
+  const OLDER = /  if \(others && timeOf\(latest\) && timeOf\(latest\) < L\.at\) \{[^\n]*\n/, without = (tag, ...edits) => M.load(GOAL, edits.reduce((src, [from, to]) => anchored(src, from, to, tag), text(GOAL)), tag);
+  const w1 = await twice(G), w2 = await twice(without('as-released', LINE, [HEARD, ''], [OLDER, '']));
   ok(still(w1), 'a goal runs, and the stretch in which the one before was met is written again behind it: nothing is cleared, nothing said', w1);
   ok(cleared(w2), 'RED (as released, the last goal record by its line): the goal that runs is cleared, in the CLI too', w2);
   // …and a hub started since, which has heard no record of this conversation: the person had set B while A ran
-  const fresh = async (mod) => { const c = conv('B', lines([...A.slice(0, 3), ...B, compacted, ...A.slice(0, 3), ...after])), x = syncOf(mod); await x.check(c); return { ...facts(c), told: x.told.length }; };
+  const begun = (c) => { delete c.s._lastGoalStatusUuid; return c; };   // a session given back at a hub's start holds no cursor (a press leaves null there)
+  const fresh = async (mod) => { const c = begun(conv('B', lines([...A.slice(0, 3), ...B, compacted, ...A.slice(0, 3), ...after]))), x = syncOf(mod); await x.check(c); return { ...facts(c), told: x.told.length }; };
   const n1 = await fresh(G), n2 = await fresh(red(GOAL, ...LINE, 'the-last-line'));
   ok(n1.goal === 'B' && n1.told === 0, 'the hub has started since and has heard no goal record yet: the newest one of the file is the one that is taken', n1);
   ok(n2.goal === 'A' && n2.told === 1, 'RED (the last one by its line): the goal the person had replaced is back, and said to be set', n2);
-  const l1 = await twice(G, true), l2 = await twice(red(GOAL, HEARD, '', 'nothing-heard-before'), true);
+  const l1 = await twice(G, true), l2 = await twice(without('nothing-heard-before', [HEARD, ''], [OLDER, '']), true);
   ok(still(l1), 'the same where the stretch is longer than the 64 KB that are read, so the goal\'s own record stands above them', l1);
   ok(cleared(l2), 'RED (the time of the record taken before not asked): the goal that runs is cleared', l2);
   // …and that stretch is the file's end (the person's own compaction ended the turn): no record as new as the goal's own stands behind it, the boundary above what is read. A's end was heard of before
-  const atEnd = async (mod) => {
-    const more = Array.from({ length: 90 }, (_, i) => said(1, 300 + i, 'words '.repeat(180))), c = conv('A', lines(A)), x = syncOf(mod);
-    await x.check(c); const met1 = c.s._goal === null && c.wrote.length === 1; c.add(lines(B)); await x.check(c); const runs = c.s._goal === 'B', told = x.told.length;
-    c.add(lines([compacted, ...more, ...A])); await x.check(c);
+  const atEnd = async (mod, { hub = 'the same', upTo = A.length, over = false } = {}) => {
+    const more = Array.from({ length: 90 }, (_, i) => said(1, 300 + i, 'words '.repeat(180))), later = hub === 'a later one', c = later ? begun(conv('B', lines([...A, ...B]))) : conv('A', lines(A)), x = syncOf(mod);
+    await x.check(c); const met1 = later || (c.s._goal === null && c.wrote.length === 1); if (!later) { c.add(lines(B)); await x.check(c); } const runs = c.s._goal === 'B' && c.s._lastGoalStatusUuid === B[0].uuid;
+    if (over) { c.add(lines([goalAt(12, 11, { met: true, condition: 'B' })])); await x.check(c); } const ended = !over || c.s._goal === null, told = x.told.length, wrote = c.wrote.length;
+    c.add(lines([compacted, ...more, ...A.slice(0, upTo)])); await x.check(c);
     const read = fs.readFileSync(c.file, 'utf8').slice(-G.TAIL);
-    return { premise: met1 && runs && !read.includes(compacted.uuid) && !read.includes(B[0].uuid) && read.includes(A[3].uuid), ...facts(c), told: x.told.length - told, wrote: c.wrote.length - 1 };
+    return { premise: met1 && runs && ended && !read.includes(compacted.uuid) && !read.includes(B[0].uuid) && read.includes(A[1].uuid) && read.includes(A[3].uuid) === upTo > 3, ...facts(c), told: x.told.length - told, wrote: c.wrote.length - wrote };
   };
-  const e1 = await atEnd(G), e2 = await atEnd(red(GOAL, ' || L.heard.has(latest.uuid)', '', 'heard-of-before'));
+  const e1 = await atEnd(G), e2 = await atEnd(without('heard-of-before', [' || L.heard.has(latest.uuid)', ''], [OLDER, '']));
   ok(still(e1), 'the same where that stretch is the last thing in the file: a record heard of before is nothing new', e1);
   ok(cleared(e2), 'RED (its id not kept): the goal that runs is cleared, in the CLI too', e2);
+  // …and one this hub never took: it began while B ran, so it knows A's end by nothing but its time; or A was set and met inside one turn, and the look saw its end alone
+  const unmet = without('taken-though-older', [OLDER, '']), h1 = await atEnd(G, { hub: 'a later one' }), h2 = await atEnd(unmet, { hub: 'a later one' });
+  ok(still(h1), 'the same in a hub started since, which has taken the running goal\'s record and no other: the end of the goal before is older than that one', h1);
+  ok(cleared(h2), 'RED (an older record of another goal taken where it was not heard of): the goal that runs is cleared, in the CLI too', h2);
+  const b1 = await atEnd(G, { upTo: 3 }), b2 = await atEnd(unmet, { upTo: 3 });
+  ok(still(b1), 'the stretch ends behind the first record of the goal before, set and met inside one turn, so that record was never the newest of a look: nothing new', b1);
+  ok(b2.premise && b2.goal === 'A' && b2.told === 1, 'RED (the same): the goal before is back in its place, and said to be set', b2);
+  const o1 = await atEnd(G, { upTo: 3, over: true }), o2 = await atEnd(without('only-where-one-stands', ['if (others && timeOf(latest)', 'if (session._goal && others && timeOf(latest)']), { upTo: 3, over: true });
+  ok(o1.premise && o1.goal === null && o1.told === 0, 'the running goal was met too, and no goal stands: the first one does not come back', o1);
+  ok(o2.premise && o2.goal === 'A', 'RED (asked only while a goal stands): it does', o2);
   // the clock of a machine was set back between the goal and its end: the later line is the newer one, as ever
   const back = async (mod) => { const c = conv('B', lines([said(1, 20), goalAt(100, 21, { condition: 'B', sentinel: true })])), x = syncOf(mod); await x.check(c); c.add(lines([goalAt(50, 22, { met: true, condition: 'B' }), said(51, 23)])); await x.check(c); return facts(c); };
   const c1 = await back(G), c2 = await back(red(GOAL, 'let again = false;', 'let again = true;', 'always-by-time'));
@@ -347,5 +361,10 @@ console.log('⑥ a stretch of the transcript written twice');
   const g1 = await goalOf(require(at(MANAGER)), records), g2 = await goalOf(red(MANAGER, "      if (above && this._goalState && !this._goalState.above) return;\n", '', 'the-last-of-the-list'), records), g3 = await goalOf(require(at(MANAGER)), [said(9, 30), compacted, ...A, ...after]);
   ok(g1.above === A.length && g1.goal === 'B' && g3.goal === 'A', 'a list that holds the stretch behind the goal that runs: its goal is that one; where the list knows no other, the stretch\'s last', { g1, g3 });
   ok(g2.goal === 'A', 'RED (the last goal record of the list): the goal of the stretch', g2);
+  // …and the attach that asks that list, where neither the hub nor the program's wrapper knows a goal: src/ws-handler.js's own lines
+  const DOOR = 'src/ws-handler.js', given = async (src, recs) => { const from = src.indexOf('              if (!session._goal) {\n                const wMeta'), to = src.indexOf('              // THE ATTACH SLAB is a TEXT window'), mm = new (require(at(MANAGER)).MessageManager)('ui-door'); await mm.convertHistoryAsync(listFacts(recs, new Set())); const s = { backend: 'claude', _normalizer: mm }; new Function('session', 'sm', src.slice(from, to))(s, { wrapperMeta: () => ({}) }); return { held: from > 0 && to > from && mm.goalState().condition, goal: s._goal || null }; };
+  const old = [said(9, 30), compacted, ...A.slice(0, 3), ...after], d1 = await given(text(DOOR), old), d2 = await given(text(DOOR), [said(9, 30), ...B]), d3 = await given(anchored(text(DOOR), 'if (gs?.condition && !gs.above) {', 'if (gs?.condition) {', 'above-taken'), old);   // stale-pins: kept — the red copy's own text
+  ok(d1.held === 'A' && d1.goal === null && d2.goal === 'B', 'an attached conversation of which neither the hub nor the program knows a goal: a goal the list knows from above it alone is an old one; one said in the list is taken, as before', { d1, d2 });
+  ok(d3.goal === 'A', 'RED (taken all the same): a goal of long ago is shown as running', d3);
 }
 report();
