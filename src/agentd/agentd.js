@@ -1802,6 +1802,7 @@ const pipeSessions = {
       return { pid: m.childPid, existing: true };
     }
     // fresh spawn: setsid-detached, stdout→file fd, stdin←O_RDWR fifo
+    this._feeds.get(sid)?.end();   // B-4f35: what still waited was another program's
     try { fs.unlinkSync(P2.fifo); } catch { }
     const mk = require('child_process').spawnSync('mkfifo', ['-m', '600', P2.fifo]);
     if (mk.status !== 0) throw new Error('mkfifo unavailable');
@@ -1855,6 +1856,7 @@ const pipeSessions = {
       try { fs.appendFileSync(P2.out, JSON.stringify({ type: '_remote_exit', code: code ?? 0, ...(signal ? { signal } : {}) }) + '\n'); } catch { }
       const cur = this._meta(sid) || {};
       fs.writeFileSync(P2.meta, JSON.stringify({ ...cur, exited: code ?? 0, ...(signal ? { exitSignal: signal } : {}), exitedAt: Date.now() }));
+      this._feeds.get(sid)?.end();   // B-4f35: nothing waits for a program that is over (one it left behind may hold its pipe open)
     });
     fs.closeSync(outFd); fs.closeSync(errFd); fs.closeSync(inFd); // child holds its own copies (B-147f, ALSO CURED: the fifo's too — its own stdin is O_RDWR, so it never reads EOF; each write opens its own; one handle leaked a start)
     log(`pipe-session ${sid} spawned pid=${child.pid}`);
@@ -1884,15 +1886,34 @@ const pipeSessions = {
     try { mux.forget(chan); } catch { }   // what it still queued for the gone consumer goes too
     return true;
   },
+  _feeds: new Map(),   // sid → what waits for a program that has not read yet (src/agentd/attach-roads.js inputFeed); no row = nothing waits
+  /** One frame of a conversation's input → is this channel a conversation's. ROW B-4f35: nothing here waits for the program, and what it did not
+   *  take is never answered as taken. The channel is given back what the program's pipe took, as it takes it. A program that is OVER is
+   *  written nothing: its own last line says it, and what came for it is given back at once, so the channel can still end. One that LIVES and can
+   *  be handed nothing more: no credit, and one word on the link with how many bytes of this channel it did take (`input-lost`; a hub or an
+   *  attach that does not know the word passes it by) */
   writeStdin(mux, chan, buf) {
     const t = this._tails.get(mux)?.get(chan);
     if (!t) return false;
-    try {
-      const inFd = fs.openSync(this._paths(t.sid).fifo, 'r+');
-      fs.writeSync(inFd, buf);
-      fs.closeSync(inFd);
-      return true;
-    } catch { return true; } // attached but stdin gone (exited) — swallow
+    const { sid } = t, back = () => { if (this._tails.get(mux)?.get(chan) === t) mux.credit(chan, buf.length); };
+    const lost = (code, over) => {
+      if (over) back();
+      if (t.lost) return;
+      t.lost = true;
+      log(`pipe-session ${sid}: its input did not arrive (${code})${over ? ': its program is over' : ' while its program lives'}`);
+      if (!over && this._tails.get(mux)?.get(chan) === t) mux.control({ op: 'input-lost', chan, sid, code, taken: t.taken || 0 });
+    };
+    if (!this._feeds.has(sid)) {
+      if (this._meta(sid)?.exited !== undefined) { lost('over', true); return true; }
+      this._feeds.set(sid, AR.inputFeed({ file: this._paths(sid).fifo, fs, idle: () => this._feeds.delete(sid) }));
+    }
+    this._feeds.get(sid).put(buf, (code, n = 0) => {
+      if (!t.lost) t.taken = (t.taken || 0) + (code ? n : buf.length);
+      if (!code) { back(); return; }
+      const m = this._meta(sid);
+      lost(code, !!m && (m.exited !== undefined || ['gone', 'zombie', 'pid-recycled'].includes(this._birthVerdict(m))));
+    });
+    return true;
   },
   detachAll(mux) {
     const tails = this._tails.get(mux);
@@ -1937,6 +1958,7 @@ const pipeSessions = {
     return out;
   },
   _gcFiles(sid) {
+    this._feeds.get(sid)?.end();   // B-4f35
     const P2 = this._paths(sid);
     for (const f of [P2.out, P2.err, P2.fifo, P2.meta]) { try { fs.unlinkSync(f); } catch { } }
     const w = this._adoptWatch.get(sid);
@@ -2585,7 +2607,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           // per-op capability gating (three-tier design): consumers check the
           // capability, NEVER parse daemonVersion — unknown ops on an old
           // daemon get no reply and hang the request until its timeout
-          capabilities: ['probe', 'transcript-op', 'transcript-picture', 'pipe-detach' /* B-beaf: a CLOSE on a pipe session's channel ends its tail */, 'pipe-attach-end' /* B-5a4d: attach-pipe-session's offset 'end' = its file's end at the attach (a hub that read the history from the wrapper's own file) */, 'device-key', 'hub-key', 'answer-bounds' /* lane lg-remote-hardening (q-042 D8): an over-long answer or push is refused by name, the link kept */, 'producer-bounds' /* B-5278 unit 2: each producer bounded by construction — the hub lowers its caps for this agent (answer-caps BOUNDED_CAPS) */, 'probe-sandbox' /* lane lg-providers (r5751): this machine's command-sandbox fact */, 'kill-result' /* B-0bd4 U0: kill-pipe-session asked with an id answers its outcome — a kill refused (no birth) is said where the person pressed */, 'usage-scan', 'usage-scan-hub-cursor', 'discovery-claims', 'discovery-pid-start' /* B-55ac: a card discovery-claims finishes HERE carries its process's start (pidStart) — the hub asks for finished cards only then; without it, for the snapshot, and reads the lock's own start itself */, 'place-secret', 'quota-refresh', 'quota-refresh-bearer-law' /* B-5e0d: this agent's quota-refresh never sends a long-lived token */, 'settings-reveal' /* B-cef0 U1: settings-open's `reveal: 'helper'` — a Finder window with the Mac's screen helper selected beside the pane */, 'usage-events', 'pool-orders', 'sysinfo', 'dir-collect' /* r1636: the folder field's facts collected HERE (src/dir-collect.js; the hub plans and shapes) — an agent without it is asked nothing (the hub keeps the sh road) */, 'design-fs', 'session-events', 'proc-list', 'left-behind' /* B-69a7: a READ of what a stopped turn's tool left (pid, name, start only) */, 'left-behind-end' /* B-69a7 (b): a person's press on that line, ended HERE (each row re-proven) */, 'settings-merge' /* B-e7c0: a subscription pick's merge of the person's own settings file, made HERE */, 'peer-post', 'opencode-serve', 'browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts' /* B-e799: the stop answers its outcome in fields */, 'browser-owner' /* row B-456e: a profile's folder names the VibeSpace that started it; another one is refused by name, and a person's press takes it over */, 'desktop-serve', 'window-track', 'window-pin', 'dial-status', 'run-shell', 'app-install', 'fs-portable', 'fs-write-stream', 'read-range-counted' /* r7308 (lane card-door-in-chat): read-range sends a short read SHORT — never zeros padded and hashed as the file's bytes; the hub trusts such a read by its count (an agent without it: re-stated) */, 'desktop-apps-list', 'display-facts', 'remoteapp-facts', 'codex-own-thread' /* B-7e2d (主开发 r14696 / r14710): a terminal this agent opened under a conversation's id answers the thread its own CLI holds */, 'run-stream-end' /* r10878 (2): the hub ends ONE run-stream it started, by its channel on this link — the one program it started, nothing that program started (src/agentd/stream-end.js) — an agent without it is never asked: an unknown op HANGS; placed before cli-level (the run from cli-level to stream-offer is pinned whole) */, 'cli-level' /* B-24e2: probe-cli answers `level` for the build a conversation runs (an agent without it is asked nothing) — placed before the stream run: suites pin the list's head, its last twelve and its tail */, 'dtach-fact' /* B-fb3d (主开发 r15441 3): probe-cli with `dtach` answers whether this machine can keep a terminal's program (src/dtach-fact.js); an agent without the word is never asked it */, 'transcript-folds' /* E3 (lane lg-store-writes, 主开发 r7106): transcript-op 'folds' — an agent without the word is never asked it */, 'gap-snap' /* E1 (主开发 r8097 / r8119): this agent's gap info and slabs keep the ONE cut rule (its unstamped ceiling snapped on the file, its slab run-snapped when the hub asks `snap`) — a hub asks an agent's gap ONLY when it names this; else its own road on its own copy */, 'gap-results' /* THE SLAB's RESULTS (主开发 r10681, lane lg-rewind): this agent's slab draws the calls it leaves open WITH their results when the hub asks `results` (inside the page's wait it hands down, `waitMs`), and says every cause BY NAME as its answer ({ refused }) — a hub asks it so ONLY when it names this; else the old slab, the older agent's road */, 'gap-parts' /* 主开发 r16099: the ONE cut rule reads a message whose parts do not touch (src/history-seam.js): a hub asks an agent's gap ONLY when it names this too, for two rules cut one file at two lines */, 'peer-state' /* B-95fc U1: is a conversation running here and its inbox open (an agent without it is asked nothing) */, 'folder-secret' /* r15982: serve-folder's `secret` is asked of every request to that folder's port */, 'peer-post-wait' /* B-95fc U2: peer-post's waitMs — the machine waits for its own registry record, then posts */, 'sent-rows' /* B-9a2e: a transcript op's params may carry {id: rows} — what VibeSpace sent, held for that op's reads */, 'stream-offer', 'input-events', 'stream-facts', 'stream-screen', 'stream-mac', 'stream-window', 'stream-windows', 'settings-open', 'desktop-grab', 'desktop-input', 'stream-mic', 'stream-audio'],
+          capabilities: ['probe', 'transcript-op', 'transcript-picture', 'pipe-detach' /* B-beaf: a CLOSE on a pipe session's channel ends its tail */, 'pipe-attach-end' /* B-5a4d: attach-pipe-session's offset 'end' = its file's end at the attach (a hub that read the history from the wrapper's own file) */, 'device-key', 'hub-key', 'answer-bounds' /* lane lg-remote-hardening (q-042 D8): an over-long answer or push is refused by name, the link kept */, 'producer-bounds' /* B-5278 unit 2: each producer bounded by construction — the hub lowers its caps for this agent (answer-caps BOUNDED_CAPS) */, 'probe-sandbox' /* lane lg-providers (r5751): this machine's command-sandbox fact */, 'kill-result' /* B-0bd4 U0: kill-pipe-session asked with an id answers its outcome — a kill refused (no birth) is said where the person pressed */, 'usage-scan', 'usage-scan-hub-cursor', 'discovery-claims', 'discovery-pid-start' /* B-55ac: a card discovery-claims finishes HERE carries its process's start (pidStart) — the hub asks for finished cards only then; without it, for the snapshot, and reads the lock's own start itself */, 'place-secret', 'quota-refresh', 'quota-refresh-bearer-law' /* B-5e0d: this agent's quota-refresh never sends a long-lived token */, 'settings-reveal' /* B-cef0 U1: settings-open's `reveal: 'helper'` — a Finder window with the Mac's screen helper selected beside the pane */, 'usage-events', 'pool-orders', 'sysinfo', 'dir-collect' /* r1636: the folder field's facts collected HERE (src/dir-collect.js; the hub plans and shapes) — an agent without it is asked nothing (the hub keeps the sh road) */, 'design-fs', 'session-events', 'proc-list', 'left-behind' /* B-69a7: a READ of what a stopped turn's tool left (pid, name, start only) */, 'left-behind-end' /* B-69a7 (b): a person's press on that line, ended HERE (each row re-proven) */, 'settings-merge' /* B-e7c0: a subscription pick's merge of the person's own settings file, made HERE */, 'peer-post', 'opencode-serve', 'browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts' /* B-e799: the stop answers its outcome in fields */, 'browser-owner' /* row B-456e: a profile's folder names the VibeSpace that started it; another one is refused by name, and a person's press takes it over */, 'desktop-serve', 'window-track', 'window-pin', 'dial-status', 'run-shell', 'app-install', 'fs-portable', 'fs-write-stream', 'read-range-counted' /* r7308 (lane card-door-in-chat): read-range sends a short read SHORT — never zeros padded and hashed as the file's bytes; the hub trusts such a read by its count (an agent without it: re-stated) */, 'desktop-apps-list', 'display-facts', 'remoteapp-facts', 'codex-own-thread' /* B-7e2d (主开发 r14696 / r14710): a terminal this agent opened under a conversation's id answers the thread its own CLI holds */, 'run-stream-end' /* r10878 (2): the hub ends ONE run-stream it started, by its channel on this link — the one program it started, nothing that program started (src/agentd/stream-end.js) — an agent without it is never asked: an unknown op HANGS; placed before cli-level (the run from cli-level to stream-offer is pinned whole) */, 'cli-level' /* B-24e2: probe-cli answers `level` for the build a conversation runs (an agent without it is asked nothing) — placed before the stream run: suites pin the list's head, its last twelve and its tail */, 'dtach-fact' /* B-fb3d (主开发 r15441 3): probe-cli with `dtach` answers whether this machine can keep a terminal's program (src/dtach-fact.js); an agent without the word is never asked it */, 'transcript-folds' /* E3 (lane lg-store-writes, 主开发 r7106): transcript-op 'folds' — an agent without the word is never asked it */, 'gap-snap' /* E1 (主开发 r8097 / r8119): this agent's gap info and slabs keep the ONE cut rule (its unstamped ceiling snapped on the file, its slab run-snapped when the hub asks `snap`) — a hub asks an agent's gap ONLY when it names this; else its own road on its own copy */, 'gap-results' /* THE SLAB's RESULTS (主开发 r10681, lane lg-rewind): this agent's slab draws the calls it leaves open WITH their results when the hub asks `results` (inside the page's wait it hands down, `waitMs`), and says every cause BY NAME as its answer ({ refused }) — a hub asks it so ONLY when it names this; else the old slab, the older agent's road */, 'gap-parts' /* 主开发 r16099: the ONE cut rule reads a message whose parts do not touch (src/history-seam.js): a hub asks an agent's gap ONLY when it names this too, for two rules cut one file at two lines */, 'peer-state' /* B-95fc U1: is a conversation running here and its inbox open (an agent without it is asked nothing) */, 'folder-secret' /* r15982: serve-folder's `secret` is asked of every request to that folder's port */, 'peer-post-wait' /* B-95fc U2: peer-post's waitMs — the machine waits for its own registry record, then posts */, 'sent-rows' /* B-9a2e: a transcript op's params may carry {id: rows} — what VibeSpace sent, held for that op's reads */, 'input-lost' /* B-4f35: this agent SAYS an input its living program could not be handed (unasked, on that conversation's channel); one without it says nothing, and gives it back as taken */, 'stream-offer', 'input-events', 'stream-facts', 'stream-screen', 'stream-mac', 'stream-window', 'stream-windows', 'settings-open', 'desktop-grab', 'desktop-input', 'stream-mic', 'stream-audio'],
         }));
         return;
       }
@@ -3691,7 +3713,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       if (chan === 1 && upgrade) { upgrade.data(buf); return; }
       const sx = sessions.get(chan);
       if (sx) { try { sx.input(buf); } catch { } mux.credit(chan, buf.length); return; }
-      if (pipeSessions.writeStdin(mux, chan, buf)) { mux.credit(chan, buf.length); return; }
+      if (pipeSessions.writeStdin(mux, chan, buf)) return;   // B-4f35: credited as its program's pipe takes it
       if (wsData(chan, buf)) return; // lane exit-transfer: a push's bytes (credited as the disk takes them)
       const t = tcpChans.get(chan);
       if (t) t._vsTunnel.take(buf);

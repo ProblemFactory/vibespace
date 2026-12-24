@@ -461,6 +461,7 @@ function noteHandWord(type, f) {
   } else if (type === 'queue_dropped') {
     for (const id of Array.isArray(f.keptIds) ? f.keptIds : []) ends.push([String(id), 'kept']);
     for (const id of Array.isArray(f.landedIds) ? f.landedIds : []) ends.push([String(id), 'landed']);
+    if (f.by === 'unread') for (const it of Array.isArray(f.items) ? f.items : []) if (it && it.msgId) ends.push([String(it.msgId), 'dismissed']);   // B-4f35: back in the box: never told again as «not delivered»
   }
   for (const [id, st] of ends) { const r = HR.get(id); if (r && RANK[st] > rankOf(r)) { r.state = st; r.settledAt = Date.now(); r.via = f.via || r.via; changed = true; } }
   if (changed) { if (handedAfterStop) handedDue = true; else writeRecords(); }   // r5172: on a Stop's road, owed to the batch's end
@@ -640,13 +641,35 @@ function heldJumpOf(line) {
   const at = (e) => (e && e.line === line ? e : null);
   return promptQueue.find((q) => q.jump && q.line === line) || at(writingJump) || at(jumpAwait) || (jumpAct && at(jumpAct.entry)) || (jumpRestart && at(jumpRestart.entry)) || null;
 }
-const refusedRows = { held: [], exit: [] };
+const refusedRows = { held: [], exit: [], unread: [] };
+// B-4f35 (主开发 r16949): WHAT THIS ATTACH WAS GIVEN, and which of it the program on that machine took. A program there can live and take nothing more
+// (its input closed): its machine says after which byte of this attach (`input lost after byte N`, src/agentd/attach-cli.js), the attach ends, and
+// every line that ends past that byte is said by its kind, its cause «unread»: a person's words go back into the box. One that lives and does not
+// read holds the link: its lines wait here, no more than HELD_MAX of them, as while a link is down; past it the new line is refused, same cause.
+//   at: the bytes given · rows: the lines that left this wrapper, each with its last byte (FED_KEEP: more than the link, the attach and the pipes
+//   between can hold; the newest line always stays) · wait: lines that have not left it
+const FED_KEEP = 1024 * 1024;
+const INPUT_LOST = /^\[agentd-attach\] input lost after byte (\d+)$/m;
+const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, rows: [] });
+let feed = freshFeed();
+function noteFed(f, line, end) {
+  f.rows.push({ line, end });
+  while (f.rows.length > 1 && end - f.rows[0].end > FED_KEEP) f.rows.shift();   // by what LEFT this wrapper: a wide line that still waits here says nothing of the ones before it
+}
+/** the attach has ended: the lines its program never took are said by their kind */
+function sayUnread(f) {
+  if (f.lostAfter === null) return;
+  const rows = f.rows.filter((r) => r.end > f.lostAfter); f.rows = [];
+  log(`the program on that machine took the input up to byte ${f.lostAfter} of ${f.at}: ${rows.length} line(s) did not reach it`);
+  f.lostAfter = null;
+  for (const r of rows) refuseLine(r.line, 'unread');
+}
 let refusedFlush = null;
 /** r14967 C4: the person's messages refused since the last flush — ONE queue_dropped a cause (one toast), at the loop's next turn or at
  *  the wrapper's end (finalize), whichever comes first */
 function flushRefused() {
   if (refusedFlush) { clearImmediate(refusedFlush); refusedFlush = null; }
-  for (const why of ['held', 'exit']) {
+  for (const why of ['held', 'exit', 'unread']) {
     const rows = refusedRows[why].splice(0, refusedRows[why].length);
     if (rows.length) record('queue_dropped', { ...droppedRecordFor(rows, { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), by: why });
   }
@@ -654,14 +677,14 @@ function flushRefused() {
 function refuseLine(line, why) {
   let o = null; try { o = JSON.parse(line); } catch { o = null; }
   const kind = o && typeof o.type === 'string' ? o.type : 'unreadable';
-  const cause = why === 'held' ? `the held input is at its bound of ${HELD_MAX}` : 'the CLI has ended';
+  const cause = why === 'held' ? `the held input is at its bound of ${HELD_MAX}` : why === 'unread' ? 'the agent did not take it in' : 'the CLI has ended';
   const origin = o && typeof o.webui_origin === 'string' ? o.webui_origin : '';
   if (turnOpener !== null && line === turnOpener && awaitingStart) { turnBusy = false; awaitingStart = false; turnOpener = null; }   // C1
   if (kind === 'user' && origin === 'jump') {
     const entry = heldJumpOf(line);
     if (entry) {
       if (entry === jumpAwait) jumpAwait = null;
-      jumpBack(entry, why === 'held' ? 'the agent could not hold it while it restarted or reconnected' : 'its CLI ended before it was written', why === 'held' ? 'held' : 'ended');   // C2
+      jumpBack(entry, why === 'held' ? 'the agent could not hold it while it restarted or reconnected' : why === 'unread' ? 'the agent did not take it in' : 'its CLI ended before it was written', why === 'exit' ? 'ended' : 'held');   // C2
       log(`input refused (${cause}): a jump's message — its words back to its sender`);
       return;
     }
@@ -671,12 +694,12 @@ function refuseLine(line, why) {
     const si = startingCopies.indexOf(mid); if (si >= 0) startingCopies.splice(si, 1);
     const hi = handed.findIndex((h) => h.msgId === mid); if (hi >= 0) handed.splice(hi, 1);
     settleCopies([mid]);
-    refusedRows[why === 'held' ? 'held' : 'exit'].push({ id: '', msgId: mid, ts: Date.now(), text: frameText(o), attachments: frameAttachments(o) });
+    refusedRows[why === 'held' || why === 'unread' ? why : 'exit'].push({ id: '', msgId: mid, ts: Date.now(), text: frameText(o), attachments: frameAttachments(o) });
     if (!refusedFlush) refusedFlush = setImmediate(flushRefused);
     log(`input refused (${cause}): the person's message ${mid} put back into the input box`);
     return;
   } else if (kind === 'control_request' && typeof o.request_id === 'string' && o.request_id) {
-    record('control_response', { response: { subtype: 'error', request_id: o.request_id, error: why === 'held' ? 'Not sent: the agent was restarting or reconnecting and could not hold this request.' : 'Not sent: the agent has ended.' } });   // C4: plain words
+    record('control_response', { response: { subtype: 'error', request_id: o.request_id, error: why === 'held' ? 'Not sent: the agent was restarting or reconnecting and could not hold this request.' : why === 'unread' ? 'Not sent: the agent did not take it in.' : 'Not sent: the agent has ended.' } });   // C4: plain words
     log(`input refused (${cause}): the control request ${o.request_id} answered as failed`);
     return;
   }
@@ -685,11 +708,15 @@ function refuseLine(line, why) {
 /** → whether it TOOK the line: written, or held for the CLI that takes it (r14967 C1) — a refused line was said by its kind */
 function sendChild(line) { // line WITHOUT trailing \n
   if (child && !childDead && child.stdin && child.stdin.writable && !jumpRestart) {   // r13983 N4: through a kill's restart every line waits, written after the stored settings
+    const f = feed;
+    if (OFFSET_MODE && f.wait >= HELD_MAX) { refuseLine(line, 'unread'); return false; }   // B-4f35: the program there does not read, and this many lines wait here already
+    const end = f.at += OFFSET_MODE ? Buffer.byteLength(line) + 1 : 0; f.wait++;
     // 主开发 r8121: the write's OWN callback says a failed write (an input already gone: EPIPE) — remote, the line goes back to the queue
     // the reconnect flushes; through a kill's restart, to the held list for the new CLI; at the bound, refused «held»; local, refused
     // «exit», said by its kind (r14967 C3). Never the wrapper's own end with a stack
     try { child.stdin.write(line + '\n', (err) => {
-      if (!err) return;
+      f.wait--;
+      if (!err) { if (OFFSET_MODE) noteFed(f, line, end); return; }
       const waits = (OFFSET_MODE || jumpRestart) && !shuttingDown;
       const requeue = waits && inputQueue.length < HELD_MAX;
       log(`child input: ${(err && (err.code || err.message)) || err} — ${requeue ? (jumpRestart ? 'the line waits for the new CLI' : 'the line is queued for the reconnect') : shuttingDown ? 'left to the wrapper\'s end' : 'refused, said by its kind'}`);
@@ -2217,6 +2244,7 @@ function startChild() {
     process.exit(1);
   }
   childDead = false;
+  feed = freshFeed();   // B-4f35: an attach counts its own bytes
   const me = child;   // B-60a0 U3: THIS start's handle — a kill's replaced one is told apart from the next
   // 主开发 r8121: the child's input has its error listener from the spawn — an input stream's error with no listener ended the whole
   // wrapper with 1 (and a stack), where the child's own end was meant; the write's callback (sendChild) says it
@@ -2263,6 +2291,7 @@ function startChild() {
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', (chunk) => {
     const t = chunk.trim(), last = t.split('\n').pop();
+    const gone = OFFSET_MODE && me === child ? INPUT_LOST.exec(chunk) : null; if (gone) feed.lostAfter = Number(gone[1]);   // B-4f35
     if (OFFSET_MODE && ATTACH_STANDS.test(chunk)) { attachSaid = true; lastChildError = null; linkStands(me); }   // what the last try said is over
     if (t && !ATTACH_STANDS.test(last)) lastChildError = last.slice(0, 200);
     log(`[stderr] ${t}`);
@@ -2286,6 +2315,7 @@ function startChild() {
       meta.remote = { state: 'reconnecting', attempts: reconnectAttempts + 1, at: Date.now(), lastError: lastChildError || null };
       meta.streaming = meta.streaming || false; // keep whatever the stream last said
       scheduleMeta();
+      if (me === child) sayUnread(feed);   // B-4f35
       scheduleReconnect();
       return;
     }

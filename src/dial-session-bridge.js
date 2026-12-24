@@ -348,6 +348,7 @@ class DialSessionBridge {
             // the loopback DOWN so the attach client dies and chat-wrapper's
             // backoff respawns it against a re-dialed device.
             handle.onExit = () => { try { mux.destroy?.(); } catch { } try { sock.destroy(); } catch { } };
+            handle.onInputLost = (m) => { try { mux.control({ op: 'input-lost', chan, sid: m.sid, code: m.code, taken: m.taken }); } catch { } };   // B-4f35: said on, on the attach's own channel (its bytes went on one for one, so the count holds)
             mux.control({ op: 'pipe-session-open', chan, pid: ready.pid, existing: !!ready.existing, exited: ready.exited });
             wire(chan);   // after the open: the kept bytes (a replay's first part) follow it, in order
           } catch (e) {

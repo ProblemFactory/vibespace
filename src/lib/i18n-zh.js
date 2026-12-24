@@ -14518,6 +14518,7 @@ export default {
   "Stop put {n} queued message(s) back into the input box": "已停止 — {n} 条排队的消息已放回输入框",
   "The conversation ended — {n} queued message(s) put back into the input box": "对话已结束——{n} 条排队的消息已放回输入框",
   "While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box": "agent 重启或重连期间放不下更多消息——{n} 条已放回输入框",
+  "The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it": "agent 没有收下 {n} 条消息——已放回输入框。如果一直这样，请结束这个对话再恢复它",
   ", {n} had already started and was stopped — put back too": "，{n} 条已开始运行、被停止，也放回了",
   "{k} attached image(s) were not put back — attach them again": "{k} 张附带的图片没有放回 — 请重新附加",
   "{k} other attachment(s) were not put back — attach them again": "另有 {k} 个附件没有放回 — 请重新附加",

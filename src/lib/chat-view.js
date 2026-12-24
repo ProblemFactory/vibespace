@@ -6927,8 +6927,9 @@ class ChatView {
       return;
     }
     // r14953 (item 5): a message the input that waits (a restart, a reconnect) could not hold — refused at its bound, put back, said
-    if (op.subtype === 'queue-putback' && op.by === 'held' && op.n > 0) {
-      const said = [t('While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box', { n: op.n })];
+    // B-4f35: «unread» — the agent on another machine lives and did not take it in
+    if (op.subtype === 'queue-putback' && (op.by === 'held' || op.by === 'unread') && op.n > 0) {
+      const said = [op.by === 'unread' ? t('The agent did not take in {n} message(s) — put back into the input box. If this goes on, end the conversation and resume it', { n: op.n }) : t('While the agent was restarting or reconnecting it could not hold {n} more message(s) — put back into the input box', { n: op.n })];
       if (op.images > 0) said.push(t('{k} attached image(s) were not put back — attach them again', { k: op.images }));
       if (op.others > 0) said.push(t('{k} other attachment(s) were not put back — attach them again', { k: op.others }));
       if (op.cut > 0) said.push(t('{m} message(s) came back shortened', { m: op.cut }));

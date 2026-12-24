@@ -929,6 +929,7 @@ class DeviceManager {
                 if (m.op === 'session-open' || m.op === 'pipe-session-open') { sessions.get(m.chan)?.onOpen?.(m); return; }
                 if (m.op === 'session-exit') { const h = sessions.get(m.chan); sessions.delete(m.chan); h?.onExit?.(m.code); return; }
                 if (m.op === 'session-error') { const h = sessions.get(m.chan); sessions.delete(m.chan); h?.onError?.(m.error); return; }
+                if (m.op === 'input-lost') { this._log(`[agentd] ${this._machineName() || 'the machine'}: what was sent to the conversation ${m.sid} did not reach its program after byte ${m.taken} (${m.code})`); try { sessions.get(m.chan)?.onInputLost?.(m); } catch { } return; } // B-4f35: its program lives, its input is gone (unsolicited push branch; the agent's hello says that it can say it: 'input-lost')
                 prevControl(m);
               };
               mux.onDead = (why) => {
@@ -1218,6 +1219,7 @@ class DeviceManager {
       // Reject ready when the link dies unsettled; else pass the real exit on.
       onExit: (code) => { if (!readySettled) rejectReady(new Error('device link lost before session opened')); else handle.onExit?.(code); },
       onClose: () => { if (!readySettled) rejectReady(new Error('device link lost before session opened')); },
+      onInputLost: (m) => handle.onInputLost?.(m),
     });
     handle.write = (b) => conn.mux.data(chan, Buffer.isBuffer(b) ? b : Buffer.from(String(b), 'utf-8'));   // text or bytes; false = queued for the device's credit (onWritable follows)
     handle.credit = (n) => conn.mux.credit(chan, n);

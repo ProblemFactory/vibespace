@@ -245,6 +245,14 @@ if (cfg.pty) {
       if (msg.op === 'auth-fail') { log(msg.code ? `refused by the device (${msg.code}): ${String(msg.error || '').slice(0, 200)}` : 'auth failed — host token mismatch'); process.exit(4); }
       if (msg.op === 'proto-mismatch') { log('protocol mismatch'); process.exit(4); }
       if (msg.op === 'session-error') { log('session error: ' + msg.error); process.exit(6); }
+      // B-4f35: that machine could not hand the program what came after byte N, and the program lives. The first line is the wrapper's (it puts those
+      // words back: data/bin/chat-wrapper.js INPUT_LOST), the last one is the person's (shown beside «reconnecting»); then the wrapper attaches again
+      // and the conversation's output goes on
+      if (msg.op === 'input-lost') {
+        log(`input lost after byte ${Number(msg.taken) || 0}`);
+        log(`the program there no longer takes what is sent to it (${msg.code}). It still runs: end the conversation and resume it to go on`);
+        process.exit(6);
+      }
     },
     onData(chan, buf) {
       if (chan !== CHAN) return;
