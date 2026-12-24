@@ -206,7 +206,7 @@ function runValuesOf(s) {
   return {
     backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)),
     permission: word(s._permissionMode), effort: word(s._effort), effortOrigin: word(s._effortOrigin),
-    accountId: word(s._accountId), name: word(s.name), nameExplicit: s._nameExplicit === true,
+    accountId: word(s._accountId), billingHow: word(s._billingHow), name: word(s.name), nameExplicit: s._nameExplicit === true,   // `billingHow`: how it billed (`paidBy` asks it); null = not said
     saved: s._savedAtStart && typeof s._savedAtStart === 'object' ? { ...NONE_SAVED, ...s._savedAtStart } : null,   // r15096: what was saved with the conversation as this run began; null = not known
     savedAtFallback: s._poolFallback && typeof s._poolFallback.savedModel === 'string' ? s._poolFallback.savedModel : null,   // r15186: the model saved with it as the pool moved it onto its fallback; null = not there, or not known
     byKey: typeof s._startedByKey === 'boolean' ? s._startedByKey : null,   // r16359: did an automation key start it; null = not known
@@ -228,7 +228,7 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
   if (meta.valuesNotKnown) { const run = runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _accountId: meta.accountId, _valuesNotKnown: meta.valuesNotKnown }); return run ? { run } : no('it had gone back into a program that ran already, and nobody read what that one ran with'); }   // B-fb3d
   if (!('permissionMode' in meta)) return no('its record does not say what it ran with');   // (an older one, or of a run whose own record could not be read)
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
-    _accountId: meta.accountId, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _openedMode: meta.openedMode,
+    _accountId: meta.accountId, _billingHow: meta.billingHow, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _openedMode: meta.openedMode,
     mode: meta.mode, host: meta.host, createdAt: meta.createdAt, _birthBind: meta.startOwes, _begunNot: meta.begunNot, _begunId: meta.begunId, _openedThere: meta.openedThere, _letGoAt: meta.letGoAt, _initialGroupId: meta.taskId, _initialGroupIds: meta.taskIds }) };
 }
 /** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record; of a run that went back
@@ -236,7 +236,7 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
 function keptRunFacts(s) {
   if (s && s._valuesNotKnown && !s._metaUnread) return { valuesNotKnown: s._valuesNotKnown };
   const v = runValuesOf(s); if (!v) return {};
-  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId } : {}) };
+  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.billingHow === null ? {} : { billingHow: v.billingHow }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId } : {}) };
 }
 
 /** Has nobody read which permission mode such a window's run is in? Neither that run's own word (its init, a pick it confirmed) stands on the record nor a start's: the page
@@ -245,8 +245,11 @@ const modeNotRead = (s) => !!(s && s._valuesNotKnown) && !s._permissionMode;
 
 /** WHO PAYS FOR A RUN, from its own note (runValuesOf; its kept record's, keptRunValues), asked by a start that met it where it still stands (row B-8604, 主开发 r16968) → an account's id, a pool's
  *  its own; 'subscription' = that machine's own login, where the note says what the run was started with and names no account; '' = not known: no note, one of a window that went
- *  into a program that ran already (`accountOnly`: the word of that window, not of the run), or the note of another conversation's run */
-const paidBy = (run, { backend, conversationId }) => (run && run.accountOnly !== true && run.backend === backend && run.ids.includes(conversationId) ? run.accountId || 'subscription' : '');
+ *  into a program that ran already (`accountOnly`: the word of that window, not of the run), or the note of another conversation's run; nor by a note that names an account and does not
+ *  show that the program has that account's own sign-in (`billingHow`, 主开发 r17014): «host-login» = the account was that machine's own login as the run began, so the program reads that machine's
+ *  sign-in file and pays as whoever is signed in there now, and this hub hears nothing of a change. A note that does not say how is no better known */
+const paidBy = (run, { backend, conversationId }) => (!(run && run.accountOnly !== true && run.backend === backend && run.ids.includes(conversationId)) ? ''
+  : !run.accountId ? 'subscription' : run.billingHow && run.billingHow !== 'host-login' ? run.accountId : '');
 
 /**
  * The create a restart sends, with the ending run's values over its own.

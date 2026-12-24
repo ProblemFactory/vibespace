@@ -1315,9 +1315,11 @@ function runOf(activeSessions, id) {
 }
 /** WHOSE ACCOUNT A RUN IS ON THAT STILL STANDS ON ANOTHER MACHINE while no window of this hub shows it (row B-8604, 主开发 r16968): this hub's own word for THAT run by its id, the note
  *  above, its kept record, or the one a start of the hub kept as an orphan (boot-restore keptRunOf, leftRunOf) → an account's id, 'subscription' = that machine's own login, '' = not known (src/resume-continuity.js paidBy). Never what is
- *  saved with the conversation. Asked by a start that names an account and met it (src/spawn/line.js paysThere) */
+ *  saved with the conversation. Asked by a start that names an account and met it (src/spawn/line.js paysThere). A record that is there and could not be read is no answer either: the start is refused in
+ *  the same words as with none, and the journal says which, by the fault's code (主开发 r17014) */
 async function runPays(activeSessions, id, { backend, conversationId }) {
-  const BOOT = require('./boot-restore.js'), run = runOf(activeSessions, id) || (await BOOT.keptRunOf(backend, conversationId, { run: id })).run || (await BOOT.leftRunOf(id)).run;
+  const BOOT = require('./boot-restore.js'), said = (r) => { if (r.unread) console.warn(`[session] whose account the run ${id} is on is not known here: ${r.why}`); return r.run; };
+  const run = runOf(activeSessions, id) || said(await BOOT.keptRunOf(backend, conversationId, { run: id })) || said(await BOOT.leftRunOf(id));
   return paidBy(run, { backend, conversationId });
 }
 

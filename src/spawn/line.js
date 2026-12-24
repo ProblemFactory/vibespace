@@ -206,5 +206,7 @@ const endWaitOf = (data, ws, machine) => ({
   bound: (ms) => { const now = Date.now(); if (!endsBy.has(data)) { endsBy.set(data, now + ms); return ms; } return Math.max(0, endsBy.get(data) - now); },
   onWait: (ms) => { try { ws.send(JSON.stringify({ type: 'create-waiting', reqId: data.reqId, what: 'end', waitsFor: machine, ...(ms ? { ms } : { done: true }) })); } catch { } },
 });
+/** …did this create wait for one? What it had asked its machine before is then as old as that wait (src/spawn/dial.js chat()) */
+const endWaited = (data) => endsBy.has(data);
 
-module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, paysThere, runVerdict, endUnheard, lookBroke, endWaitOf };
+module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, paysThere, runVerdict, endUnheard, lookBroke, endWaitOf, endWaited };

@@ -17,7 +17,7 @@ const { buildRemoteExec, nodeFinder, agentNodeOf, buildRemoteShellPrelude, acctF
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const { S0_SH } = require('../login-shell'); // the login-shell ladder, spelled once (lane cli-shell-truth)
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder: a paired machine's start, the hub's SAME verdict
-const { withPriority, pairedLoginCard, asksRun, goesInto, paysThere, runVerdict, endUnheard, lookBroke, endWaitOf } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
+const { withPriority, pairedLoginCard, asksRun, goesInto, paysThere, runVerdict, endUnheard, lookBroke, endWaitOf, endWaited } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
 const HOLD = require('./dial-hold.js'); // B-fb3d: dtach on the machine holds a terminal's program; its start line runs once
 const { hasWriterSweep } = require('../resume-store'); // B-fb3d: a terminal's harness may declare no sweep of its own
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
@@ -274,7 +274,7 @@ function dialLadder(c) {
                 // an end of that program is still out (a Terminate whose window went by itself meanwhile): waited for, and the window that waits says so (row B-ce17)
                 const k = await dialBridge.holds.find(h.id, data.resumeId, { by: (ws && ws._actBy) || 'system:spawn', backend, account: data.accountId || null, back, end: endAsked, ...endWaitOf(data, ws, h.name) });
                 if (heldSays(k)) return;
-                if (k.sid) { heldSid = k.sid; console.log(`[dial] the held terminal ${k.sid} runs ${data.resumeId.slice(0, 8)} — attaching, nothing started`); }
+                if (k.sid) { heldSid = data.keeperSid = k.sid; console.log(`[dial] the held terminal ${k.sid} runs ${data.resumeId.slice(0, 8)} — attaching, nothing started`); }
                 if (k.sid) {   // the program's own account, as this hub has it on record, or not known; what else it runs with nobody has read: never this start's
                   session._accountId = k.account || null; session._billingHow = null; session._authAtSpawn = k.own ? 'remote-global' : null; session._valuesNotKnown = k.own ? 'own-login' : true;
                   session._permissionMode = null; session._effort = null; session._modelOrigin = null; session._effortOrigin = null;
@@ -411,15 +411,15 @@ function dialLadder(c) {
               // the other way round each yes was met by the other one's refusal, and nothing was ever ended
               const heldFirst = !!endAsked || !goesInto(data);
               // …A START THAT NAMES AN ACCOUNT may yet go into the run there, where that run's own record names the same one (row B-8604, `paysThere`). That is known of a run and of nothing else, so
-              // the run is looked for before the terminal is asked about, and the one answer serves both: gone into, the terminal beside it is left alone, as with no account; else it is said first, as ever
-              let run = heldFirst && !endAsked ? await chatThere() : undefined;
-              if (heldFirst && !(run && run.sid) && await heldThere()) return;
+              // the run is looked for before the terminal is asked about, and the one answer serves both: gone into, the terminal beside it is left alone, as with no account; else it is said first, as ever.
+              // With no account a run that is met answers the start by itself, and the terminal is asked about only where none is
+              let run = endAsked ? undefined : await chatThere();
+              if (!(run && (run.sid || !heldFirst)) && await heldThere()) return;
               // B-a69b (主开发 r16767 / r16770): asked of a create WITH an account too: a run that stands is refused by name, never swept, unless a person's press
-              // asked for its end (`chatThere`)
-              if (run === undefined) run = await chatThere();
+              // asked for its end (`chatThere`). …And asked again where none was met before the wait for an end (thirty seconds at the most): the sweep below acts on what stands there now (主开发 r17014)
+              if (run === undefined || (!run && endWaited(data))) run = await chatThere();
               if (run && run.card) { ws.send(JSON.stringify(run.card)); if (run.card.code === 'held-gone') hosts.invalidateDiscovery(h.id); return; }
-              if (run) { dialKeeperSid = run.sid; data._wentInto = true; data._paysThere = run.pays; console.log(`[dial] live pipe session ${run.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
-              if (!heldFirst && await heldThere()) return;
+              if (run) { dialKeeperSid = data.keeperSid = run.sid; data._wentInto = true; data._paysThere = run.pays; console.log(`[dial] live pipe session ${run.sid} holds ${data.resumeId.slice(0, 8)} — attaching instead of spawning a second writer`); }
               if (!dialKeeperSid && (await sweepBeforeResume()) === null) return;   // never for a pipe-ATTACH (above, beside its text)
               try {
                 const bridgePort = await dialBridge.ensure({ sid: id, deviceId: h.deviceId });

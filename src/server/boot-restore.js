@@ -163,12 +163,12 @@ function keptMetaOfSession(s, id) {
     ...forkFactsOf(s) };
 }
 /** 主开发 r16359: WHAT THE RUN A RESTART NAMES HAD, where this hub has no note of it (it was restarted in between) — its own kept record, the hub's own write → { run: the note
- *  (src/resume-continuity.js runValuesOf) } | { run: null, why }: the restart then takes the narrower road, and the journal says why. `named` = {run: its id, at: its start, where the
+ *  (src/resume-continuity.js runValuesOf) } | { run: null, why } (`unread`: one is there and could not be read): the restart then takes the narrower road, and the journal says why. `named` = {run: its id, at: its start, where the
  *  one who asks knows it}. The record is the one that stands for that conversation (an end on purpose stands over a later exit by itself: keepRank): one of another run of it, under another socket or of another start, is never taken for it */
 async function keptRunOf(backend, conversationId, named) {
   const id = named && typeof named.run === 'string' ? named.run : '', sock = 'cw-' + id.slice('sess-'.length); let k = null;
-  try { k = liveKeptRecordOf ? await liveKeptRecordOf(`${backend}:${conversationId}`) : null; } catch (e) { return { run: null, why: `its record could not be read (${(e && (e.code || e.name)) || 'an error'})` }; }
-  if ((!k || k.sockFile !== sock) && liveKeptUnreadOf && liveKeptUnreadOf(sock)) return { run: null, why: 'its record could not be read' };
+  try { k = liveKeptRecordOf ? await liveKeptRecordOf(`${backend}:${conversationId}`) : null; } catch (e) { return { run: null, why: `its record could not be read (${(e && (e.code || e.name)) || 'an error'})`, unread: true }; }
+  const bad = (!k || k.sockFile !== sock) && liveKeptUnreadOf && liveKeptUnreadOf(sock); if (bad) return { run: null, why: `its record could not be read${typeof bad === 'string' ? ` (${bad})` : ''}`, unread: true };
   if (k && k.sockFile !== sock) return { run: null, why: 'the record kept is another run\'s' };
   return require('../resume-continuity.js').keptRunValues(k && k.meta, { id, at: Number(named && named.at) || 0 });
 }
@@ -176,7 +176,7 @@ async function keptRunOf(backend, conversationId, named) {
  *  (retireDeadSocket), and no kept record is made of it → as keptRunOf. By the run's own name alone: a window that went into that run later has a record of its own name */
 async function leftRunOf(run) {
   const id = /^sess-[\w-]+$/.test(run || '') ? String(run) : ''; let m = null;
-  try { m = id && liveLeftRecordOf ? await liveLeftRecordOf('cw-' + id.slice('sess-'.length)) : null; } catch (e) { if (!e || e.code !== 'ENOENT') return { run: null, why: `what a start of this hub kept of it could not be read (${(e && (e.code || e.name)) || 'an error'})` }; }
+  try { m = id && liveLeftRecordOf ? await liveLeftRecordOf('cw-' + id.slice('sess-'.length)) : null; } catch (e) { if (!e || e.code !== 'ENOENT') return { run: null, why: `what a start of this hub kept of it could not be read (${(e && (e.code || e.name)) || 'an error'})`, unread: true }; }
   return require('../resume-continuity.js').keptRunValues(m, { id });
 }
 /** 主开发 r13621 (1): A FORK's FACTS RIDE ITS KEPT RECORD as the live meta carries them (ws-create writes them; the boot's copy spreads that
@@ -1056,7 +1056,7 @@ const accountBoundOf = (backend) => { try { return require('../harnesses').get(b
 const keptStopped = new Map();
 let keptLoaded = null;
 const keepsUnsettled = new Map();   // 主开发 r13622 H1: socket → 'pending' (an end's keep begun, not landed) | 'failed' (it did not land: the hub cannot say)
-const keptUnread = new Set();   // 主开发 r13622 H2: the sockets whose kept file the load could not read (not «no record»)
+const keptUnread = new Map();   // 主开发 r13622 H2: the sockets whose kept file the load could not read (not «no record») → the fault's code, else its own name
 let keptWhole = false;   // 主开发 r13614 (A): the kept records are WHOLE in memory — set when loadKept's read of the meta folder has landed (never on its failure)
 const keptFile = (sockFile) => path.join(META_DIR, sockFile + '.json.stopped');
 const keptKey = (sockFile, meta, id) => (restoredForkPending(meta) ? `sock:${sockFile}` : `${meta.backend || 'claude'}:${id}`);
@@ -1294,7 +1294,7 @@ function loadKept() {
       const sockFile = f.slice(0, -'.json.stopped'.length);
       if ([...keptStopped.values()].some((e) => e.sockFile === sockFile)) continue; // this boot's own — already here
       let m = null;
-      try { m = JSON.parse(await fs.promises.readFile(path.join(META_DIR, f), 'utf-8')); } catch { keptUnread.add(sockFile); continue; }   // 主开发 r13622 H2: unread is not «no record»
+      try { m = JSON.parse(await fs.promises.readFile(path.join(META_DIR, f), 'utf-8')); } catch (e) { keptUnread.set(sockFile, (e && (e.code || e.name)) || 'an error'); continue; }   // 主开发 r13622 H2: unread is not «no record»
       // B-a5a4 (9): a PENDING FORK's copy an earlier boot kept is swept — its own id never arrived, so nothing can ever resume
       // it (its id is its parent's) and nothing consumed it (keyed by its socket): kept and listed for the boot that made it
       if (restoredForkPending(m)) { fs.promises.unlink(path.join(META_DIR, f)).catch((err) => saidUnlinkFailure(sockFile, err)); say(`kept copies: a pending fork's copy swept (nothing to resume: ${sockFile})`); continue; }
@@ -2911,7 +2911,7 @@ async function readoptOrphanKeeperSessions() {
 
   liveKeepExitedAfterError = keepExitedAfterError;   // B-882d: this hub's instance (session-stdout's teardown reaches it through the module)
   liveMarkAfterErrorStart = markAfterErrorStart;   // r7701 (2): the wake road's start mark, the same way
-  liveKeptUnreadOf = (sock) => keepsUnsettled.has(sock) || keptUnread.has(sock);   // 主开发 r16359: a record that stands and could not be read is said as that, never as none
+  liveKeptUnreadOf = (sock) => keptUnread.get(sock) || keepsUnsettled.has(sock);   // 主开发 r16359: a record that stands and could not be read is said as that, never as none
   liveFollowHolder = followHolder; liveKeptRecordOf = keptRecordOf;   // B-4373 slice 1a (r10995 (b)): a moved conversation's kept record, the same way
   liveLeftRecordOf = async (sock) => JSON.parse(await fs.promises.readFile(path.join(META_DIR, sock + '.json.orphan'), 'utf-8'));   // row B-8604: one file, by its name, off the loop
   liveKept = { keepMayRun, dropMayRunOf };   // B-0bd4 U2: the teardown's road to the may-run record (session-stdout, keepMayRunNow)
