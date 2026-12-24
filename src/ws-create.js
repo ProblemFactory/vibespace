@@ -1067,6 +1067,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // and the billing switcher's ✓ degrade to "CLI login @ host" and a
           // successful switch reads as failed (2.241.0, userN's report).
           let linkedAccountId = null;
+          let acctGone = false;   // …and the account it last ran on was removed: said once its program runs (below, RAN_GONE)
           // ADOPT vs explicit billing pick (B-b87b): an adopted session keeps
           // the SURVIVING child's original billing — the requested account
           // would be stamped on the badge but never take effect (billing lie,
@@ -1150,7 +1151,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 const gone = (() => { try { return require('./routes/sessions').acctGoneOf(backend); } catch { return null; } })();
                 if (gone && gone.refuse) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-account-gone', resumeId: data.resumeId, message: gone.refuse })); return; }
                 if (data.accountId && (data.fork || (savedSaid ? !!savedSaid.account : !(carry && /^(run|stands-in)$/.test(carry.from.account || ''))))) { const key = data.fork ? (!savedSaid ? ACCT_REMOVED_FORK : savedSaid.account ? ACCT_REMOVED_SOURCE : ACCT_GONE_NOW) : savedSaid && savedSaid.account !== data.accountId ? ACCT_REMOVED_RUN : ACCT_REMOVED; ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'resume-account-gone', resumeId: data.resumeId, i18n: { key }, message: key })); return; }
-                try { serverNotice?.(`resume-acct-gone-${id}`, `The billing account this conversation used was deleted — it resumed on the default login instead. Pick a new account in its billing switcher if needed.`, { level: 'warn' }); } catch { }
+                acctGone = true;
                 console.warn(`[session] resume ${id}: stored account ${String(data.accountId).slice(0, 16)} no longer exists — degrading to global login`);
                 rescued = { id: null, kind: null, _acctGone: true };
                 data.accountId = null; // the dead id must not hold the keeper-adopt gates closed downstream
@@ -2328,6 +2329,12 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // r3784 (said in the note): ONE notice a cause and a spell — the FIRST conversation started on the old config in that spell is named;
             // a later one in the same spell is not (r1407 / r3064: the person is told the config is late once, not once a conversation)
             try { serverNotice?.(`cli-config-late-${cliLate.spell || 0}-${causeKey}`, w.replace('{name}', () => name).replace('{why}', () => why), { level: 1, i18n: { key: w, params: { name, why } }, journal: require('./account-pool-auto.js').journalTextOf(why, 200) }); } catch { }   // B-ae8c step two (W5)
+          }
+          // The account it last ran on was removed, none is saved for it: this start is on its machine's own login. Said HERE, of a program this start began: before the start it was said of one that was refused
+          // further down too, and of one that went into a run still standing on that machine, whoever pays for that one
+          if (acctGone && !data.keeperSid) {
+            const { RAN_GONE } = require('./resume-continuity.js'), params = { name: String(session.name || '').slice(0, 80) || 'This conversation' };
+            try { serverNotice?.(`resume-acct-gone-${id}`, RAN_GONE.replace(/\{(name)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: RAN_GONE, params } }); } catch { }
           }
           // B-6c55 (c): the CLI's own catalog gives the locked model no 1M form — SAID here, after the start's refusals (batch 21's cure);
           // an adopted process keeps the context it started with

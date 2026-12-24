@@ -331,5 +331,7 @@ function restartLine(backend, resumeId, carry, known = '') {
 /** SAID after such a stand-in (from.account «stands-in»): nobody pressed, so nobody was there to see where the conversation went (src/ws-create.js) */
 const PUT_OFF = '{name}: {account}, the account picked for this conversation, cannot start it now — it was restarted where it ran before. The pick is kept: once that account can start it, the next restart goes there.';
 const PUT_OFF_GONE = '{name}: the account picked for this conversation was removed — it was restarted where it ran before. Pick another account for it.';   // (row B-8604: …or was removed since)
+/** SAID of a start whose conversation has no account saved and last ran on one that was removed since: it runs on its machine's own login, this one's or a paired one's (src/ws-create.js) */
+const RAN_GONE = '{name}: the account this conversation ran on was removed — it started on its machine’s own login. Pick another account for it.';
 
-module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, restartLine, savedPicksOf, savedAtStart, savedByHub, PUT_OFF, PUT_OFF_GONE };
+module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, keptRunValues, keptRunFacts, modeNotRead, paidBy, restartCarry, restartLine, savedPicksOf, savedAtStart, savedByHub, PUT_OFF, PUT_OFF_GONE, RAN_GONE };

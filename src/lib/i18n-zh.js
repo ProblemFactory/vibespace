@@ -4197,6 +4197,7 @@ export default {
   "checking…": "检查中…",
   "{name}: {account}, the account picked for this conversation, cannot start it now — it was restarted where it ran before. The pick is kept: once that account can start it, the next restart goes there.": "「{name}」：为这个对话选定的账号 {account} 现在无法启动它——已在原来的账号上重启。所选账号仍然保留：等它可以启动后，下一次重启就会转过去。",
   "{name}: the account picked for this conversation was removed — it was restarted where it ran before. Pick another account for it.": "「{name}」：为这个对话选定的账号已被删除——已在原来的账号上重启。请为它换一个账号。",
+  "{name}: the account this conversation ran on was removed — it started on its machine’s own login. Pick another account for it.": "「{name}」：这个对话上次使用的账号已被删除——已用它所在机器自己的登录启动。请为它另选一个账号。",
   "click “List shared drives” or paste an id": "点击“列出共享云端硬盘”或粘贴 id",
   "couldn’t reach {host} — account availability unknown": "无法连上 {host} — 账号可用性未知",
   "e.g. 5173, or 10.0.0.5:8080 to forward a machine on its LAN": "如 5173，或 10.0.0.5:8080 以转发局域网内某机器的端口",
